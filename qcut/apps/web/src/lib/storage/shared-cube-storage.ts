@@ -65,6 +65,21 @@ function referredIds({
 }
 
 /**
+ * A cube's own fields, which is all a record holds. A cube from a request
+ * can carry more (an `id`, a name), and the timeline's store files a record
+ * under its `id` field: a cube written with its own `id` would land under
+ * that id and not be found under the record's key again.
+ */
+function cubeRecord(cube: ColorCubeLut): ColorCubeLut {
+	return {
+		size: cube.size,
+		domainMin: cube.domainMin,
+		domainMax: cube.domainMax,
+		values: cube.values,
+	};
+}
+
+/**
  * Writes the cubes `tracks` refer to that the location does not hold yet.
  * Runs before the timeline itself is written, so a stored timeline never
  * refers to a cube that is not there. A timeline without shared cubes
@@ -85,7 +100,7 @@ export async function saveSharedCubes({
 		// never written; either way there is nothing to add.
 		const cube = getSharedCube({ id });
 		if (!cube) continue;
-		await records.set(`${KEY_PREFIX}${id}`, cube);
+		await records.set(`${KEY_PREFIX}${id}`, cubeRecord(cube));
 		stored.add(id);
 	}
 }
@@ -93,25 +108,68 @@ export async function saveSharedCubes({
 /**
  * Reads the cubes `tracks` refer to into the editor's cube store. Cubes the
  * store already holds are not read again.
+ *
+ * A record that cannot be read does not fail the load: the timeline was
+ * read and still refers to the cube, so only that filter goes undrawn (and
+ * is reported) until a later read succeeds. Failing here would leave the
+ * editor without the timeline it had just read. The ids that could not be
+ * read are answered for a caller that must not go on without them.
  */
 export async function loadSharedCubes({
 	records,
 	tracks,
-}: SharedCubeLocation & { tracks: readonly TimelineTrack[] }): Promise<void> {
+}: SharedCubeLocation & { tracks: readonly TimelineTrack[] }): Promise<{
+	unreadable: string[];
+}> {
 	const table: Record<string, ColorCubeLut> = {};
+	const unreadable: string[] = [];
 	for (const id of referredIds({ tracks })) {
 		if (getSharedCube({ id })) continue;
-		const record = await records.get(`${KEY_PREFIX}${id}`);
+		let record: ColorCubeLut | null;
+		try {
+			record = await records.get(`${KEY_PREFIX}${id}`);
+		} catch (error) {
+			unreadable.push(id);
+			console.error(
+				`[SharedCubes] 3D LUT ${id} could not be read from the project's storage; its filter is not drawn until it can be.`,
+				error
+			);
+			continue;
+		}
 		if (!record) continue;
 		// The record's own key stays behind: only the cube goes on.
-		table[id] = {
-			size: record.size,
-			domainMin: record.domainMin,
-			domainMax: record.domainMax,
-			values: record.values,
-		};
+		table[id] = cubeRecord(record);
 	}
 	registerSharedCubes({ table });
+	return { unreadable };
+}
+
+/**
+ * Copies one timeline's cube records to another timeline's storage, for a
+ * timeline that is moved without being opened (its cubes are then not in
+ * the editor's store for a save to write). Records the target already
+ * holds are left alone.
+ *
+ * A record that cannot be read fails the copy, so the caller does not go
+ * on to remove what may be the only copy.
+ */
+export async function copySharedCubes({
+	from,
+	to,
+}: {
+	from: SharedCubeLocation;
+	to: SharedCubeLocation;
+}): Promise<void> {
+	const held = await storedIdsOf(to);
+	for (const key of await from.records.list()) {
+		if (!key.startsWith(KEY_PREFIX)) continue;
+		const id = key.slice(KEY_PREFIX.length);
+		if (held.has(id)) continue;
+		const record = await from.records.get(key);
+		if (!record) continue;
+		await to.records.set(key, cubeRecord(record));
+		held.add(id);
+	}
 }
 
 /** Removes every cube record of a timeline that is being deleted. */
