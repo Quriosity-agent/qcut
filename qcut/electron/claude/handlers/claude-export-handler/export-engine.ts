@@ -1134,7 +1134,6 @@ export function buildExportSegmentScaleFilter({
 					width: settings.width,
 					height: settings.height,
 					playbackRate: segment.playbackRate ?? 1,
-					fps: settings.fps,
 				});
 	// A retimed clip's time is divided by its rate where the segment is cut
 	// (buildExportSegmentEncodeArgs), after these stages, which all read the
