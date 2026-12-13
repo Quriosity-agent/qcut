@@ -12,6 +12,22 @@ type JsonRecord = Record<string, unknown>;
 
 /** Lists shorter than this are not what makes a value too large. */
 const HEAVY_LIST_LENGTH = 1024;
+/** About what a number takes as JSON text, with its comma. */
+const NUMBER_JSON_SIZE = 19;
+
+/**
+ * About how many characters a list of plain values takes as JSON. A list of
+ * numbers is not walked: its length says enough. A list of strings is as
+ * large as its strings, however few they are.
+ */
+function plainListSize(list: readonly unknown[]): number {
+	if (typeof list[0] !== "string") return list.length * NUMBER_JSON_SIZE;
+	let size = 0;
+	for (const item of list) {
+		size += typeof item === "string" ? item.length + 3 : NUMBER_JSON_SIZE;
+	}
+	return size;
+}
 
 /** A value's JSON text would not fit in one string. */
 export class OversizedJsonError extends Error {
@@ -28,33 +44,40 @@ function isStringLengthError(error: unknown): boolean {
 }
 
 /**
- * Where the bulk of `value` is: its long lists of numbers and its long
+ * Where the bulk of `value` is: its long lists of plain values and its long
  * strings, added up by where they sit (`tracks[].elements[].name`). The
- * heaviest place first.
+ * heaviest place first, by the text each would take: `items` counts a
+ * list's values, which says little about a list of long strings.
  */
 export function heaviestJsonParts({
 	value,
 }: {
 	value: unknown;
 }): Array<{ path: string; count: number; items: number }> {
-	const totals = new Map<string, { count: number; items: number }>();
+	const totals = new Map<
+		string,
+		{ count: number; items: number; size: number }
+	>();
 	const seen = new Set<object>();
-	const note = (path: string, items: number) => {
-		const total = totals.get(path) ?? { count: 0, items: 0 };
+	const note = (path: string, items: number, size: number) => {
+		const total = totals.get(path) ?? { count: 0, items: 0, size: 0 };
 		total.count += 1;
 		total.items += items;
+		total.size += size;
 		totals.set(path, total);
 	};
 	const visit = (node: unknown, path: string) => {
 		if (typeof node === "string") {
-			if (node.length >= HEAVY_LIST_LENGTH) note(`${path} (text)`, node.length);
+			if (node.length >= HEAVY_LIST_LENGTH) {
+				note(`${path} (text)`, node.length, node.length);
+			}
 			return;
 		}
 		if (typeof node !== "object" || node === null) return;
 		if (Array.isArray(node)) {
 			if (node.length >= HEAVY_LIST_LENGTH && typeof node[0] !== "object") {
 				// Counted each time it is reached: JSON writes it out each time.
-				note(path, node.length);
+				note(path, node.length, plainListSize(node));
 				return;
 			}
 			for (const item of node) visit(item, `${path}[]`);
@@ -70,8 +93,8 @@ export function heaviestJsonParts({
 	};
 	visit(value, "");
 	return [...totals.entries()]
-		.map(([path, total]) => ({ path, ...total }))
-		.sort((left, right) => right.items - left.items);
+		.sort(([, left], [, right]) => right.size - left.size)
+		.map(([path, { count, items }]) => ({ path, count, items }));
 }
 
 /** What to tell whoever asked for a value that is too large to write. */
