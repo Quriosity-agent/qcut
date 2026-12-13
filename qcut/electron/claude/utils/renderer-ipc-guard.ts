@@ -1,4 +1,5 @@
 import type { BrowserWindow } from "electron";
+import { describeUnusableEditorWindow } from "../../editor-renderer-watch.js";
 import { HttpError } from "./http-router.js";
 
 type WindowLike = {
@@ -6,6 +7,7 @@ type WindowLike = {
 	webContents?: {
 		send?: (...args: unknown[]) => unknown;
 		isDestroyed?: () => boolean;
+		isCrashed?: () => boolean;
 	};
 };
 
@@ -49,6 +51,19 @@ export function assertRendererWindowReady({
 			candidateWebContents.isDestroyed()
 		) {
 			throw new HttpError(503, `Editor renderer closed during ${action}`);
+		}
+
+		// The window is there but its renderer process is not: a message
+		// sent now would never be answered.
+		if (
+			typeof candidateWebContents.isCrashed === "function" &&
+			candidateWebContents.isCrashed()
+		) {
+			throw new HttpError(
+				503,
+				describeUnusableEditorWindow({ win }) ??
+					`The editor window crashed; ${action} cannot run until it is reloaded`
+			);
 		}
 	} catch (error) {
 		if (error instanceof HttpError) {
