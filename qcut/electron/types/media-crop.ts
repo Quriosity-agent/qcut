@@ -41,9 +41,17 @@ export function mediaCropProblem({
 			return `crop.${side} must be between 0 and 0.95`;
 		}
 	}
-	const sum = (first: MediaCropSide, second: MediaCropSide) =>
-		Number(sides[first] ?? 0) + Number(sides[second] ?? 0);
-	if (sum("left", "right") >= 0.99 || sum("top", "bottom") >= 0.99) {
+	const sum = ({
+		first,
+		second,
+	}: {
+		first: MediaCropSide;
+		second: MediaCropSide;
+	}) => Number(sides[first] ?? 0) + Number(sides[second] ?? 0);
+	if (
+		sum({ first: "left", second: "right" }) >= 0.99 ||
+		sum({ first: "top", second: "bottom" }) >= 0.99
+	) {
 		return "crop must leave some of the picture: two facing sides add up to under 0.99";
 	}
 	return undefined;
