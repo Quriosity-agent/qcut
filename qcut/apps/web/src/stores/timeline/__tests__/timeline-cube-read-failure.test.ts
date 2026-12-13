@@ -65,7 +65,7 @@ import type {
 	TimelineTrack,
 } from "@/types/timeline";
 import { sharedCubeId } from "../../../../../../electron/types/shared-cube-luts";
-import { noteTimelineLoaded } from "../timeline-load-guard";
+import { resetTimelineLoadGuard } from "../timeline-load-guard";
 import { clearAutoSaveTimer } from "../timeline-store-autosave";
 import { useTimelineStore } from "../timeline-store";
 
@@ -137,7 +137,7 @@ function cubeSlotOf(tracks: readonly TimelineTrack[]): unknown {
 function newSession(): void {
 	resetSharedCubeStore();
 	resetSharedCubeStorage();
-	noteTimelineLoaded();
+	resetTimelineLoadGuard();
 }
 
 async function editAndLetAutosaveRun(): Promise<void> {
