@@ -93,6 +93,20 @@ export interface ClaudeTimeline {
 	fps: number;
 	tracks: ClaudeTrack[];
 	/**
+	 * The 3D LUT cubes the clips' filter effects refer to, by id: an effect
+	 * holds `{ sharedCubeId }` where its cube would be, so a filter on many
+	 * clips is carried once. Absent when no clip refers to one.
+	 */
+	sharedCubes?: Record<
+		string,
+		{
+			size: number;
+			domainMin: [number, number, number];
+			domainMax: [number, number, number];
+			values: number[];
+		}
+	>;
+	/**
 	 * Id of the project this snapshot was taken from. A request without a
 	 * projectId snapshots the currently open project, so consumers that
 	 * receive an explicit target projectId must compare it against this value.
