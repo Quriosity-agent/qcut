@@ -30,6 +30,7 @@ import {
 	registerSharedRoutes,
 	type WindowAccessor,
 } from "../claude/http/claude-http-shared-routes.js";
+import type { EditorWindowState } from "../claude/http/claude-http-meta-routes.js";
 import { registerStateRoutes } from "../claude/http/claude-http-state-routes.js";
 import { registerQCutImportEvidenceRoutes } from "../claude/http/claude-http-import-evidence-routes.js";
 import { registerQCutSameProfileWritebackRoutes } from "../claude/http/claude-http-same-profile-writeback-routes.js";
@@ -499,13 +500,16 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 
 	// Register all shared routes
 	registerSharedRoutes(router, accessor, {
-		/** Asks the main process whether the editor window is open. */
+		/**
+		 * Asks the main process whether the editor window is open and its
+		 * renderer process alive.
+		 */
 		getWindowState: async () =>
 			(await withTimeout(
 				requestFromMain("window:state", {}),
 				2_000,
 				"Window state timed out"
-			)) as { hasWindow: boolean; count: number },
+			)) as EditorWindowState,
 		/** Runs deep health checks through the main-process bridge. */
 		runDeepHealthChecks: async () => {
 			const startedAt = Date.now();
