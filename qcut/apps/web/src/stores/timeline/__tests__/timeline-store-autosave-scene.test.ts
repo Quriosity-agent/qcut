@@ -20,6 +20,7 @@ vi.mock("@/stores/project-store", () => ({
 				currentSceneId: "project-scene",
 				id: "project-1",
 			},
+			loadedProjectId: "project-1",
 			markProjectContentChanged: mocks.markProjectContentChanged,
 		}),
 	},
