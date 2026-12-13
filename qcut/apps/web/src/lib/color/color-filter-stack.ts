@@ -6,11 +6,15 @@
  * color grade, so effect order is render order and the two renderers stay
  * in parity by construction. `safe-passthrough` and disabled effects
  * contribute no layer.
+ *
+ * An effect's 3D LUT is a reference to the project's shared cube store;
+ * the layers carry the cube itself, the same object for every clip.
  */
 
 import type { MediaFilterStack } from "@/types/timeline";
 import type { BrowserColorGradeLayer } from "./browser-color-rendering";
 import { DEFAULT_MEDIA_COLOR_SETTINGS } from "./color-properties";
+import { resolveFilterEffectColor } from "./shared-cube-store";
 
 export function hasEnabledFilterStack({
 	filterStack,
@@ -36,13 +40,12 @@ export function mediaFilterStackLayers({
 	const layers: BrowserColorGradeLayer[] = [];
 	for (const effect of filterStack.effects) {
 		if (!effect.enabled) continue;
-		const lut =
-			effect.color.lut?.enabled && effect.color.lut.cube
-				? effect.color.lut
-				: undefined;
-		const multiPass = effect.color.multiPass?.enabled
-			? effect.color.multiPass
-			: undefined;
+		// Null when a cube the effect refers to is missing: nothing is drawn
+		// for it, and the store reports the missing cube.
+		const color = resolveFilterEffectColor({ color: effect.color });
+		if (!color) continue;
+		const lut = color.lut?.enabled && color.lut.cube ? color.lut : undefined;
+		const multiPass = color.multiPass?.enabled ? color.multiPass : undefined;
 		if (!lut && !multiPass) continue;
 		layers.push({
 			settings: {
