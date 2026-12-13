@@ -22,6 +22,8 @@ function fakeWindow() {
 	const windowEvents = new EventEmitter();
 	const contentsEvents = new EventEmitter();
 	let crashed = false;
+	// What reaches the page: the watcher puts its own check in front of it.
+	const sent = vi.fn();
 	const win = {
 		isDestroyed: () => false,
 		on: (event: string, listener: () => void) =>
@@ -30,7 +32,7 @@ function fakeWindow() {
 			isDestroyed: () => false,
 			isCrashed: () => crashed,
 			isLoading: () => false,
-			send: vi.fn(),
+			send: sent as (channel: string, ...args: unknown[]) => void,
 			executeJavaScript: vi.fn(async () => true),
 			once: (event: string, listener: () => void) =>
 				contentsEvents.once(event, listener),
@@ -42,6 +44,31 @@ function fakeWindow() {
 	return {
 		win: win as unknown as WatchedWindow,
 		reload: win.webContents.reload,
+		sent,
+		/** A new renderer process is there; its page has not loaded yet. */
+		revive: () => {
+			crashed = false;
+		},
+		/** The page that was to come back did not load. */
+		failLoad: ({
+			errorCode = -105,
+			description = "ERR_NAME_NOT_RESOLVED",
+			isMainFrame = true,
+		}: {
+			errorCode?: number;
+			description?: string;
+			isMainFrame?: boolean;
+		} = {}) => {
+			crashed = false;
+			contentsEvents.emit(
+				"did-fail-load",
+				{},
+				errorCode,
+				description,
+				"app://./index.html",
+				isMainFrame
+			);
+		},
 		/** The renderer process dies. */
 		lose: (details = { reason: "oom", exitCode: 5 }) => {
 			crashed = true;
@@ -150,7 +177,7 @@ describe("the editor window's renderer", () => {
 		const context = await setup();
 		const waiting = context.watch.failWhenEditorRendererGoes({
 			// The renderer would have answered this; now nothing will.
-			work: new Promise<never>(() => {}),
+			run: () => new Promise<never>(() => {}),
 			doing: "batch-update-elements",
 		});
 		context.lose();
@@ -168,18 +195,87 @@ describe("the editor window's renderer", () => {
 		const context = await setup();
 		await expect(
 			context.watch.failWhenEditorRendererGoes({
-				work: Promise.resolve("done"),
+				run: async () => "done",
 				doing: "get-timeline",
 			})
 		).resolves.toBe("done");
 		await expect(
 			context.watch.failWhenEditorRendererGoes({
-				work: Promise.reject(new Error("Element not found: e1")),
+				run: async () => {
+					throw new Error("Element not found: e1");
+				},
 				doing: "batch-update-elements",
 			})
 		).rejects.toThrow("Element not found: e1");
+		// One that throws before it waits on anything fails the same way.
+		await expect(
+			context.watch.failWhenEditorRendererGoes({
+				run: () => {
+					throw new Error("elements must be an array");
+				},
+				doing: "batch-add-elements",
+			})
+		).rejects.toThrow("elements must be an array");
 		// A later loss does not touch what already settled.
 		context.lose();
+	});
+
+	/**
+	 * A batch add was waiting on media probes when the renderer died. Its
+	 * caller was told to read the timeline and retry; the old request then
+	 * went on and added its clips to the reloaded page as well.
+	 */
+	it("keeps a request it failed from reaching the window that comes back", async () => {
+		const context = await setup();
+		const { send } = context.win.webContents;
+		if (!send) throw new Error("the fake window has no send");
+		let probesDone: () => void = () => {};
+		const probes = new Promise<void>((resolve) => {
+			probesDone = resolve;
+		});
+		let leftover: unknown;
+		const request = context.watch.failWhenEditorRendererGoes({
+			run: async () => {
+				send("claude:timeline:request", { requestId: "r1" });
+				await probes;
+				// What is left of the request, after its caller has moved on.
+				try {
+					send("claude:timeline:batchAddElements", { requestId: "r2" });
+				} catch (error) {
+					leftover = error;
+					throw error;
+				}
+			},
+			doing: "batch-add-elements",
+		});
+		expect(context.sent).toHaveBeenCalledTimes(1);
+
+		context.lose();
+		await expect(request).rejects.toThrow("read the timeline before retrying");
+		context.runScheduled();
+		context.finishLoad();
+		expect(context.watch.getEditorRendererState().status).toBe("ok");
+
+		probesDone();
+		await vi.waitFor(() => expect(leftover).toBeInstanceOf(Error));
+		expect(String(leftover)).toContain(
+			"The editor window crashed (reason: oom, exit code 5) while QCut was handling batch-add-elements; what was left of that request was not sent to the window that came back."
+		);
+		expect(context.sent).toHaveBeenCalledTimes(1);
+
+		// The retry, and anything sent outside a request, goes through.
+		await context.watch.failWhenEditorRendererGoes({
+			run: async () => {
+				send("claude:timeline:batchAddElements", { requestId: "r3" });
+			},
+			doing: "batch-add-elements",
+		});
+		send("claude:ui:toast", { text: "ok" });
+		expect(context.sent.mock.calls.map(([channel]) => channel)).toEqual([
+			"claude:timeline:request",
+			"claude:timeline:batchAddElements",
+			"claude:ui:toast",
+		]);
 	});
 
 	it("does not count a renderer that exits because its window closes", async () => {
@@ -227,6 +323,120 @@ describe("the editor window's renderer", () => {
 		expect(context.logger.error).toHaveBeenLastCalledWith(
 			"[EditorWindow] The editor's renderer process is gone again (reason: oom, exit code 5): 3 times within 60 s. Not reloading the window any more; restart QCut."
 		);
+	});
+
+	/** A project that takes a few minutes to exhaust the renderer each time. */
+	it("stops reopening a page that keeps losing the renderer minutes apart", async () => {
+		const context = await setup();
+		context.lose();
+		context.runScheduled();
+		context.finishLoad();
+		expect(context.reload).toHaveBeenCalledOnce();
+
+		// Past the 60 s that count towards giving up, but not long after.
+		for (const _round of [1, 2]) {
+			context.clock.now += 3 * 60_000;
+			context.lose();
+			expect(context.logger.error).toHaveBeenLastCalledWith(
+				"[EditorWindow] The editor's renderer process is gone (reason: oom, exit code 5). Loading the start page."
+			);
+			context.runScheduled();
+			context.finishLoad();
+		}
+		expect(context.reload).toHaveBeenCalledOnce();
+		expect(context.loadStartPage).toHaveBeenCalledTimes(2);
+		// Each time the window came back and took commands again.
+		expect(context.watch.getEditorRendererState()).toMatchObject({
+			status: "ok",
+			crashCount: 3,
+			lastCrash: { recovery: "reloaded" },
+		});
+	});
+
+	it("takes commands again after a reload from the menu, once it had given up", async () => {
+		const context = await setup();
+		for (const _loss of [1, 2, 3]) {
+			context.lose();
+			context.runScheduled();
+			context.clock.now += 1000;
+		}
+		expect(context.watch.getEditorRendererState()).toMatchObject({
+			status: "crashed",
+			lastCrash: { recovery: "gave-up" },
+		});
+
+		// The user reloads the window; the page loads.
+		context.finishLoad();
+		expect(context.watch.getEditorRendererState()).toMatchObject({
+			status: "ok",
+			crashCount: 3,
+			lastCrash: { recovery: "reloaded" },
+		});
+		expect(context.watch.describeUnusableEditorWindow()).toBeUndefined();
+	});
+
+	it("leaves a page alone that was already reloaded when its own reload comes due", async () => {
+		const context = await setup();
+		context.lose();
+		// Reload from the menu, quicker than the watcher's timer.
+		context.finishLoad();
+		context.runScheduled();
+		expect(context.reload).not.toHaveBeenCalled();
+		expect(context.loadStartPage).not.toHaveBeenCalled();
+		expect(context.watch.getEditorRendererState().status).toBe("ok");
+	});
+
+	it("lets only the latest loss reload the window", async () => {
+		const context = await setup();
+		context.lose();
+		context.clock.now += 100;
+		// Lost again before the first reload ran.
+		context.lose();
+		context.runScheduled();
+		expect(context.reload).not.toHaveBeenCalled();
+		expect(context.loadStartPage).toHaveBeenCalledOnce();
+	});
+
+	it("says so when the window cannot be loaded again", async () => {
+		const context = await setup();
+		context.lose();
+		context.runScheduled();
+		// A frame inside the page, and a load another one took over, are
+		// not the page failing to come back.
+		context.failLoad({ isMainFrame: false });
+		context.failLoad({ errorCode: -3, description: "ERR_ABORTED" });
+		expect(context.watch.getEditorRendererState()).toMatchObject({
+			lastCrash: { recovery: "reloading" },
+		});
+
+		context.failLoad();
+		expect(context.watch.getEditorRendererState()).toMatchObject({
+			status: "crashed",
+			lastCrash: { recovery: "failed" },
+		});
+		expect(context.logger.error).toHaveBeenLastCalledWith(
+			"[EditorWindow] The window could not be loaded again after the renderer was lost; reload it from the View menu or restart QCut:",
+			"ERR_NAME_NOT_RESOLVED (-105)"
+		);
+		expect(context.watch.describeUnusableEditorWindow()).toBe(
+			"The editor window crashed (reason: oom, exit code 5) at 2026-12-13T12:08:38.000Z and QCut could not load it again. Reload the window from the View menu, or restart QCut."
+		);
+		// A reload from the menu that loads brings it back.
+		context.finishLoad();
+		expect(context.watch.getEditorRendererState().status).toBe("ok");
+	});
+
+	it("records a reload that throws as a window that did not come back", async () => {
+		const context = await setup();
+		vi.mocked(context.reload).mockImplementation(() => {
+			throw new Error("Object has been destroyed");
+		});
+		context.lose();
+		context.runScheduled();
+		expect(context.watch.getEditorRendererState()).toMatchObject({
+			status: "crashed",
+			lastCrash: { recovery: "failed" },
+		});
 	});
 
 	it("reloads again after a crash long after the last one", async () => {
@@ -304,6 +514,18 @@ describe("editor commands and a crashed window", () => {
 		expect(() =>
 			assertRendererWindowReady({ win, action: "timeline request" })
 		).toThrow(/^The editor window crashed \(reason: oom, exit code 5\)/);
+
+		// A new renderer process is there, but its page is still loading: a
+		// request would wait out its timeout, so it is refused the same way.
+		context.runScheduled();
+		context.revive();
+		expect(() =>
+			assertRendererWindowReady({ win, action: "timeline request" })
+		).toThrow(/QCut is reloading it\. Retry in a few seconds/);
+		context.finishLoad();
+		expect(() =>
+			assertRendererWindowReady({ win, action: "timeline request" })
+		).not.toThrow();
 	});
 
 	it("keep the crash as the reason when the open project cannot be confirmed", async () => {
@@ -402,6 +624,22 @@ describe("editor health", () => {
 			renderer: { status: "ok", lastCrash: { recovery: "reloaded" } },
 		});
 		expect(back.window).not.toHaveProperty("note");
+	});
+
+	it("says when the window could not be loaded again", async () => {
+		const context = await setup();
+		const { getMainWindowState } = await import("../main-window-recovery.js");
+		electron.windows = [context.win];
+		context.lose();
+		context.runScheduled();
+		context.failLoad();
+
+		const failed = await health(getMainWindowState());
+		expect(failed.status).toBe("degraded");
+		expect(failed.window).toMatchObject({
+			note: "The editor window crashed (reason: oom, exit code 5) at 2026-12-13T12:08:38.000Z and QCut could not load it again. Reload the window from the View menu, or restart QCut.",
+			renderer: { status: "crashed", lastCrash: { recovery: "failed" } },
+		});
 	});
 
 	it("says when the window has stopped responding", async () => {
