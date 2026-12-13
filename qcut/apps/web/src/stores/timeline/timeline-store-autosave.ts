@@ -84,8 +84,7 @@ export function createAutoSaveHelpers(get: StoreGet, set: StoreSet) {
 	) => {
 		try {
 			const { useProjectStore } = await import("../project-store");
-			const { activeProject, loadedProjectId, isLoading } =
-				useProjectStore.getState();
+			const { activeProject, loadedProjectId } = useProjectStore.getState();
 
 			// Guard: Skip save if project changed since scheduling
 			if (!activeProject || activeProject.id !== scheduledProjectId) {
@@ -106,13 +105,11 @@ export function createAutoSaveHelpers(get: StoreGet, set: StoreSet) {
 				projectId: activeProject.id,
 				loadedProjectId,
 			});
-			if (
-				refusal === "project-loading" &&
-				isLoading &&
-				attempt < LOADING_RETRY_LIMIT
-			) {
-				// An edit the load itself made (a legacy sticker moved onto the
-				// timeline) is saved once the project is there.
+			if (refusal === "project-loading" && attempt < LOADING_RETRY_LIMIT) {
+				// An edit made while the project was still opening, by the load
+				// itself (a legacy sticker moved onto the timeline) or by the
+				// user once the timeline was there, is saved when the project
+				// is open, without waiting for another edit.
 				autoSaveTimer = setTimeout(
 					() => autoSaveTimelineGuarded(scheduledProjectId, attempt + 1),
 					LOADING_RETRY_MS
