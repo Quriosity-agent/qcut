@@ -64,6 +64,7 @@ import {
 } from "../../../ffmpeg/video-enhancement-filter.js";
 import {
 	buildSegmentTransformFilter,
+	clampSegmentCrop,
 	isIdentitySegmentTransform,
 	type SegmentPositionKeyframe,
 	type SegmentTransform,
@@ -1001,7 +1002,8 @@ function readLinearKeyframeTrack({
 /**
  * Reads the element's visual transform for export, or undefined at defaults.
  * The timeline snapshot carries the full element state; the typed contract
- * lags behind for scaleX/scaleY, so those are read defensively.
+ * lags behind for scaleX/scaleY, so those are read defensively, and so are
+ * the crop and the two flips, which are untrusted JSON.
  */
 function readElementTransform({
 	element,
@@ -1017,9 +1019,16 @@ function readElementTransform({
 	};
 	fps: number;
 }): SegmentTransform | undefined {
-	const loose = element as { scaleX?: unknown; scaleY?: unknown };
+	const loose = element as {
+		scaleX?: unknown;
+		scaleY?: unknown;
+		crop?: unknown;
+		flipHorizontal?: unknown;
+		flipVertical?: unknown;
+	};
 	const asFinite = (value: unknown, fallback: number) =>
 		typeof value === "number" && Number.isFinite(value) ? value : fallback;
+	const crop = clampSegmentCrop({ crop: loose.crop });
 	const xKeyframes = readLinearKeyframeTrack({
 		channel: element.keyframes?.x,
 		fps,
@@ -1041,6 +1050,9 @@ function readElementTransform({
 		scaleX: asFinite(loose.scaleX, 1),
 		scaleY: asFinite(loose.scaleY, 1),
 		opacity: blendOn ? asFinite(element.opacity, 1) : 1,
+		...(loose.flipHorizontal === true ? { flipHorizontal: true } : {}),
+		...(loose.flipVertical === true ? { flipVertical: true } : {}),
+		...(crop === undefined ? {} : { crop }),
 		...(xKeyframes === undefined ? {} : { xKeyframes }),
 		...(yKeyframes === undefined ? {} : { yKeyframes }),
 		...(opacityKeyframes === undefined ? {} : { opacityKeyframes }),
