@@ -11,6 +11,7 @@
 
 import { useEffect } from "react";
 import { storageService } from "@/lib/storage/storage-service";
+import { isTimelinePlaceholder } from "@/stores/timeline/timeline-load-guard";
 
 /**
  * Saves timeline and project data when the page becomes hidden.
@@ -30,12 +31,16 @@ export function useSaveOnVisibilityChange() {
 					const tracks = useTimelineStore.getState()._tracks;
 
 					if (activeProject && tracks.length > 0) {
-						// Save timeline immediately (no debounce)
-						await storageService.saveProjectTimeline({
-							projectId: activeProject.id,
-							tracks,
-							sceneId: activeProject.currentSceneId,
-						});
+						// Not the empty timeline shown for one that failed to load:
+						// the stored tracks are intact and stay that way.
+						if (!isTimelinePlaceholder({ projectId: activeProject.id })) {
+							// Save timeline immediately (no debounce)
+							await storageService.saveProjectTimeline({
+								projectId: activeProject.id,
+								tracks,
+								sceneId: activeProject.currentSceneId,
+							});
+						}
 
 						// Also save project metadata
 						await storageService.saveProject({ project: activeProject });
