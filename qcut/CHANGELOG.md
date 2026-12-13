@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.13.1] - 2026-12-13
+
 ### Added
 
 - A clip's `crop` and its `flipHorizontal` and `flipVertical` are in the timeline: `timeline export` shows them, and `element patch`, `timeline apply` and a batch add set them. `crop` is `{top, right, bottom, left}`, the fraction of the canvas cut from each side (0 to 0.95, two facing sides under 0.99 together; a side left out is not cut). They could be set in the editor's panels only, and a timeline written out and applied again lost them. (#548)
