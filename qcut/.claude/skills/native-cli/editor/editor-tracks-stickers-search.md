@@ -77,7 +77,8 @@ qcut editor timeline apply --manifest @timeline.json --replace --atomic --verify
 
 `element patch` on a clip takes `name`, timing (`startTime`, `duration`, `endTime`,
 `trimStart`, `trimEnd`), `colorLabel`, placement (`x`, `y`, `rotation`,
-`scaleX`, `scaleY`, `opacity`, `fitMode`), blending (`blendMode`,
+`scaleX`, `scaleY`, `opacity`, `fitMode`), `crop` and the flips
+(`flipHorizontal`, `flipVertical`), blending (`blendMode`,
 `blendEnabled`), speed fields, `style.volume`, `audio`,
 `filterStack`, `portraitAdjustments`, `enhancements`, `keyframes`, and the
 grade: `color` (a partial `MediaColorSettings`, merged into the clip's current
@@ -88,6 +89,18 @@ applies the former and returns the latter as `ignoredFields`; the error lists
 the fields the element's type takes. `timeline export`
 shows each clip's `color`, `adjustments`, resolved `colorSettings` and
 `filterStack`, so a grade can be read back.
+
+`crop` is `{"top":…,"right":…,"bottom":…,"left":…}`: the fraction of the
+canvas cut from each side of the fitted clip, 0 to 0.95, two facing sides
+under 0.99 together. A side left out is not cut, and `{}` takes the crop
+off. The cut is made in the clip's own frame, then the clip is mirrored
+(`flipHorizontal`, `flipVertical`), then scaled, rotated and moved: a clip
+cut on its left and flipped shows the cut on its right. Both engines draw
+them. A value outside those limits is refused rather than clamped.
+
+```bash
+qcut editor element patch --element-id <clip-id> --set '{"crop":{"top":0.1,"bottom":0.1},"flipHorizontal":true}' --project-id <id> --json
+```
 
 #### A custom 3D LUT on clips
 
@@ -169,7 +182,8 @@ applied back (`--replace` into the same project restores a backup):
   mute and visibility are set as the track is made; a lock is applied after
   its clips are in, so the adds are not refused.
 - **Clips** carry their `name`, placement (`x`, `y`, `rotation`, `scaleX`,
-  `scaleY`, `opacity`, `fitMode`), blending (`blendMode`, `blendEnabled`),
+  `scaleY`, `opacity`, `fitMode`), `crop`, `flipHorizontal` and
+  `flipVertical`, blending (`blendMode`, `blendEnabled`),
   timing (an exported clip's `duration` is the span after its trims, beside
   `timelineDuration`; a hand-written one may give the span before its trims
   instead, which must then be the file's whole length: see
@@ -179,9 +193,9 @@ applied back (`--replace` into the same project restores a backup):
   `portraitAdjustments`; a batch add stores all of them. A media clip also
   reports `hasAlpha` (its source video has an alpha channel); that is read
   from the file and ignored on apply. And it reports `rendererOnlyVisuals`
-  when it shows something the file has no field for: any of `crop`, `flip`,
-  `perspective`, `mask`, `custom cutout`, `chroma key`, `in animation`,
-  `out animation` and `combo animation`, set in the editor's panels. The
+  when it shows something the file has no field for: any of `perspective`,
+  `mask`, `custom cutout`, `chroma key`, `in animation`, `out animation`
+  and `combo animation`, set in the editor's panels. The
   field is ignored on apply, and those settings cannot be written from
   here: a clip rebuilt from the file (`--replace`) comes back without them.
   A timeline with such a clip exports through the renderer engine (see
