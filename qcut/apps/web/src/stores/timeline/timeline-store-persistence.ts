@@ -19,6 +19,12 @@ import { debugLog } from "@/lib/debug/debug-config";
 import type { TimelineStore } from "./index";
 import type { StoreGet, StoreSet } from "./timeline-store-operations";
 import { normalizeLoadedTracks } from "./timeline-store-normalization";
+import {
+	TIMELINE_NOT_LOADED_STATUS,
+	assertTimelineSaveSafe,
+	noteTimelineLoadFailed,
+	noteTimelineLoaded,
+} from "./timeline-load-guard";
 import { clearAutoSaveTimer } from "./timeline-store-autosave";
 import { repointMediaReferences } from "./media-references";
 import {
@@ -198,6 +204,7 @@ export function createPersistenceOperations(
 					const defaultTracks = ensureMainTrack([]);
 					updateTracks(defaultTracks);
 				}
+				noteTimelineLoaded();
 				// Clear history when loading a project
 				set({ history: [], redoStack: [] });
 			} catch (error) {
@@ -207,15 +214,23 @@ export function createPersistenceOperations(
 					severity: ErrorSeverity.HIGH,
 					metadata: { projectId, sceneId },
 				});
-				// Initialize with default on error
+				// The stored timeline is still there. The empty one shown in its
+				// place must never be saved over it (see timeline-load-guard).
+				noteTimelineLoadFailed({ projectId });
 				const defaultTracks = ensureMainTrack([]);
 				updateTracks(defaultTracks);
-				set({ history: [], redoStack: [] });
+				set({
+					history: [],
+					redoStack: [],
+					isAutoSaving: false,
+					autoSaveStatus: TIMELINE_NOT_LOADED_STATUS,
+				});
 			}
 		},
 
 		saveProjectTimeline: async ({ projectId, sceneId }) => {
 			try {
+				assertTimelineSaveSafe({ projectId });
 				await storageService.saveProjectTimeline({
 					projectId,
 					tracks: get()._tracks,
@@ -243,6 +258,7 @@ export function createPersistenceOperations(
 				const { useProjectStore } = await import("../project-store");
 				const activeProject = useProjectStore.getState().activeProject;
 				if (!activeProject) return false;
+				assertTimelineSaveSafe({ projectId: activeProject.id });
 				await storageService.saveProjectTimeline({
 					projectId: activeProject.id,
 					tracks: get()._tracks,
