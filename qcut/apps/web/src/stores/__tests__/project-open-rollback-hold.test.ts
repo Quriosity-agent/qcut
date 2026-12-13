@@ -171,4 +171,29 @@ describe("an open that fails after it read the timeline", () => {
 		expect(await useTimelineStore.getState().saveImmediate()).toBe(true);
 		expect(save).toHaveBeenCalledTimes(1);
 	});
+
+	it("leaves it saveable when the failed open could not read the timeline either", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		const read = vi
+			.spyOn(storageService, "loadProjectTimeline")
+			.mockResolvedValue(storedTracks());
+		const { loadProject } = useProjectStore.getState();
+		await loadProject(PROJECT.id);
+
+		// Opened again: the timeline cannot be read this time, and then the
+		// open fails. The tracks from the first open come back.
+		read.mockRejectedValueOnce(
+			new Error("the timeline record could not be read")
+		);
+		loadStickers.mockRejectedValueOnce(new Error("stickers could not be read"));
+		await expect(loadProject(PROJECT.id)).rejects.toThrow();
+		expect(clipIds()).toEqual(["clip-1"]);
+
+		// They are the project's timeline, so they are saved as before.
+		expect(await useTimelineStore.getState().saveImmediate()).toBe(true);
+		expect(save).toHaveBeenCalledTimes(1);
+		expect(save.mock.calls[0][0].tracks[0].elements).toHaveLength(1);
+	});
 });
