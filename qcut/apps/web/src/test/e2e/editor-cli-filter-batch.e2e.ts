@@ -23,6 +23,13 @@ const FFMPEG = path.resolve("electron/resources/ffmpeg/darwin-arm64/ffmpeg");
 const CLIPS = 47;
 /** 电影柔光 of the local catalogue: the filter of the report. */
 const SOFT_GLOW = "7447126702137904420";
+/**
+ * What `element filter` answers when this machine does not have the filter:
+ * it is not in the local catalogue, its package cannot be used here, or the
+ * filter runtime is not there (compose-filter-stack-resolver.ts).
+ */
+const FILTER_NOT_ON_THIS_MACHINE =
+	/is not in the local catalog|no supported native|No supported single LUT|could not be decoded|not available in Filter Lab|runtime is not ready/;
 
 type Json = Record<string, unknown>;
 
@@ -329,9 +336,10 @@ test("a filter on a 47-clip track is one cube, and a lost renderer comes back", 
 		expect(catalogued.data.updated).toBe(CLIPS);
 		expect(await rendererHeapMb()).toBeLessThan(600);
 	} else {
-		// Without the filter in a local catalogue the command says so; it
-		// must not be the editor that failed.
-		expect(catalogued.error).not.toMatch(/Timeout|timed out|crashed/i);
+		// Without the filter on this machine the command says so, and only
+		// that is taken for "not here": any other failure (a refused update,
+		// a timeout, a crash) is a failure of the request this test is for.
+		expect(catalogued.error).toMatch(FILTER_NOT_ON_THIS_MACHINE);
 		// Put the E2E filter back for the checks below.
 		expect(
 			(
