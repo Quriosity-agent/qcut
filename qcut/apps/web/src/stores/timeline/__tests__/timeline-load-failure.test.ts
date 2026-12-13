@@ -63,6 +63,8 @@ describe("a timeline that fails to load", () => {
 		noteTimelineLoaded();
 		useProjectStore.setState({
 			activeProject: { id: PROJECT, currentSceneId: SCENE } as TProject,
+			loadedProjectId: PROJECT,
+			isLoading: false,
 		});
 		vi.spyOn(storageService, "loadProject").mockResolvedValue(null);
 		vi.spyOn(console, "error").mockImplementation(() => {});
@@ -73,7 +75,7 @@ describe("a timeline that fails to load", () => {
 		vi.useRealTimers();
 		vi.restoreAllMocks();
 		noteTimelineLoaded();
-		useProjectStore.setState({ activeProject: null });
+		useProjectStore.setState({ activeProject: null, loadedProjectId: null });
 	});
 
 	it("is never written over by the empty timeline shown in its place", async () => {
@@ -151,6 +153,63 @@ describe("a timeline that fails to load", () => {
 		});
 	});
 
+	/**
+	 * Opening a project makes it the active one before its timeline is read;
+	 * until then the editor holds the empty timeline the load starts from.
+	 */
+	it("is not written over while its project is still being opened", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		useTimelineStore.getState().clearTimeline();
+		useProjectStore.setState({ loadedProjectId: null, isLoading: true });
+
+		await useTimelineStore
+			.getState()
+			.saveProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+		expect(await useTimelineStore.getState().saveImmediate()).toBe(false);
+		expect(save).not.toHaveBeenCalled();
+	});
+
+	it("saves an edit made while the project was being opened once it is open", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		vi.spyOn(storageService, "loadProjectTimeline").mockResolvedValue(
+			storedTracks()
+		);
+		useProjectStore.setState({ loadedProjectId: null, isLoading: true });
+		await useTimelineStore
+			.getState()
+			.loadProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+
+		// The load goes on (stickers, skills) and edits the timeline itself.
+		vi.useFakeTimers();
+		useTimelineStore.getState().addTrack("media");
+		await vi.dynamicImportSettled();
+		await vi.advanceTimersByTimeAsync(600);
+		expect(save).not.toHaveBeenCalled();
+
+		useProjectStore.setState({ loadedProjectId: PROJECT, isLoading: false });
+		await vi.advanceTimersByTimeAsync(600);
+		expect(save).toHaveBeenCalledTimes(1);
+		expect(
+			save.mock.calls[0][0].tracks.flatMap((track: TimelineTrack) =>
+				track.elements.map((element) => element.id)
+			)
+		).toEqual(["clip-1"]);
+	});
+
+	it("gives up on an edit's save when the project never finishes opening", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		useProjectStore.setState({ loadedProjectId: null, isLoading: false });
+		await editAndLetAutosaveRun();
+		expect(save).not.toHaveBeenCalled();
+		expect(useTimelineStore.getState().autoSaveStatus).toBe("Auto-save idle");
+	});
+
 	it("does not hold back another project", async () => {
 		const save = vi
 			.spyOn(storageService, "saveProjectTimeline")
@@ -165,6 +224,7 @@ describe("a timeline that fails to load", () => {
 		// A new project takes the editor: its timeline is the editor's own.
 		useProjectStore.setState({
 			activeProject: { id: "project-2", currentSceneId: "scene-9" } as TProject,
+			loadedProjectId: "project-2",
 		});
 		useTimelineStore.getState().clearTimeline();
 		expect(await useTimelineStore.getState().saveImmediate()).toBe(true);
