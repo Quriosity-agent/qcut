@@ -230,7 +230,11 @@ export function createPersistenceOperations(
 
 		saveProjectTimeline: async ({ projectId, sceneId }) => {
 			try {
-				assertTimelineSaveSafe({ projectId });
+				const { useProjectStore } = await import("../project-store");
+				assertTimelineSaveSafe({
+					projectId,
+					loadedProjectId: useProjectStore.getState().loadedProjectId,
+				});
 				await storageService.saveProjectTimeline({
 					projectId,
 					tracks: get()._tracks,
@@ -256,9 +260,12 @@ export function createPersistenceOperations(
 
 			try {
 				const { useProjectStore } = await import("../project-store");
-				const activeProject = useProjectStore.getState().activeProject;
+				const { activeProject, loadedProjectId } = useProjectStore.getState();
 				if (!activeProject) return false;
-				assertTimelineSaveSafe({ projectId: activeProject.id });
+				assertTimelineSaveSafe({
+					projectId: activeProject.id,
+					loadedProjectId,
+				});
 				await storageService.saveProjectTimeline({
 					projectId: activeProject.id,
 					tracks: get()._tracks,
