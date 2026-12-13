@@ -248,9 +248,13 @@ function describeUnusableRenderer({
 	const cause = crash
 		? ` (reason: ${crash.reason}, exit code ${crash.exitCode}) at ${crash.at}`
 		: "";
-	return crash?.recovery === "gave-up"
-		? `The editor window crashed${cause}, repeatedly, and QCut stopped reloading it. Restart QCut.`
-		: `The editor window crashed${cause}. QCut is reloading it; editor commands fail until it is back.`;
+	if (crash?.recovery === "gave-up") {
+		return `The editor window crashed${cause}, repeatedly, and QCut stopped reloading it. Restart QCut.`;
+	}
+	if (crash?.recovery === "failed") {
+		return `The editor window crashed${cause} and QCut could not load it again. Reload the window from the View menu, or restart QCut.`;
+	}
+	return `The editor window crashed${cause}. QCut is reloading it; editor commands fail until it is back.`;
 }
 
 /** Register meta routes. */
