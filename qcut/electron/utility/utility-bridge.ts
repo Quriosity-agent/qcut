@@ -548,7 +548,7 @@ async function handleMainRequest(
 	// process goes away meanwhile, no answer can come: the request fails at
 	// once with the reason instead of running into its timeout.
 	return failWhenEditorRendererGoes({
-		work: handleWindowRequest({ win, channel, data }),
+		run: () => handleWindowRequest({ win, channel, data }),
 		doing: channel,
 	});
 }
