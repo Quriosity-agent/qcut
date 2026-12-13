@@ -5,7 +5,7 @@ import type { TProject } from "@/types/project";
 import type { TimelineTrack } from "@/types/timeline";
 import {
 	TIMELINE_NOT_LOADED_STATUS,
-	noteTimelineLoaded,
+	resetTimelineLoadGuard,
 } from "../timeline-load-guard";
 import { clearAutoSaveTimer } from "../timeline-store-autosave";
 import { useTimelineStore } from "../timeline-store";
@@ -60,7 +60,7 @@ async function editAndLetAutosaveRun(): Promise<void> {
 
 describe("a timeline that fails to load", () => {
 	beforeEach(() => {
-		noteTimelineLoaded();
+		resetTimelineLoadGuard();
 		useProjectStore.setState({
 			activeProject: { id: PROJECT, currentSceneId: SCENE } as TProject,
 			loadedProjectId: PROJECT,
@@ -74,7 +74,7 @@ describe("a timeline that fails to load", () => {
 		clearAutoSaveTimer();
 		vi.useRealTimers();
 		vi.restoreAllMocks();
-		noteTimelineLoaded();
+		resetTimelineLoadGuard();
 		useProjectStore.setState({ activeProject: null, loadedProjectId: null });
 	});
 
@@ -178,7 +178,9 @@ describe("a timeline that fails to load", () => {
 		vi.spyOn(storageService, "loadProjectTimeline").mockResolvedValue(
 			storedTracks()
 		);
-		useProjectStore.setState({ loadedProjectId: null, isLoading: true });
+		// Switching projects in a running app: the project store does not
+		// say "loading" then, only that no project is loaded yet.
+		useProjectStore.setState({ loadedProjectId: null, isLoading: false });
 		await useTimelineStore
 			.getState()
 			.loadProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
@@ -205,9 +207,54 @@ describe("a timeline that fails to load", () => {
 			.spyOn(storageService, "saveProjectTimeline")
 			.mockResolvedValue();
 		useProjectStore.setState({ loadedProjectId: null, isLoading: false });
-		await editAndLetAutosaveRun();
+		vi.useFakeTimers();
+		useTimelineStore.getState().addTrack("media");
+		await vi.dynamicImportSettled();
+		// It keeps trying for a minute, then lets go.
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(useTimelineStore.getState().autoSaveStatus).toBe("Auto-saving...");
+		await vi.advanceTimersByTimeAsync(40_000);
 		expect(save).not.toHaveBeenCalled();
 		expect(useTimelineStore.getState().autoSaveStatus).toBe("Auto-save idle");
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	/**
+	 * A's timeline cannot be read. B is opened and its timeline is read, but
+	 * a later step of opening B fails, and the project store puts A back as
+	 * the open project with the tracks it had: A's placeholder.
+	 */
+	it("stays held back when another project's timeline loads in between", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		vi.spyOn(storageService, "loadProjectTimeline").mockImplementation(
+			async ({ projectId }) => {
+				if (projectId === PROJECT) throw new Error("cannot read the timeline");
+				return storedTracks();
+			}
+		);
+		const { loadProjectTimeline, restoreTracks, saveImmediate } =
+			useTimelineStore.getState();
+		await loadProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+		const placeholder = useTimelineStore.getState().tracks;
+
+		// Opening B reads its timeline...
+		useProjectStore.setState({
+			activeProject: { id: "project-2", currentSceneId: "scene-9" } as TProject,
+			loadedProjectId: null,
+		});
+		await loadProjectTimeline({ projectId: "project-2", sceneId: "scene-9" });
+		// ... then fails, and A is the open project again.
+		useProjectStore.setState({
+			activeProject: { id: PROJECT, currentSceneId: SCENE } as TProject,
+			loadedProjectId: PROJECT,
+		});
+		restoreTracks(placeholder);
+
+		expect(await saveImmediate()).toBe(false);
+		await editAndLetAutosaveRun();
+		expect(save).not.toHaveBeenCalled();
 	});
 
 	it("does not hold back another project", async () => {
