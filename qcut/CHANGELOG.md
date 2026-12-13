@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.14.1] - 2026-12-13
+
 ### Changed
 
 - A filter effect's 3D LUT is kept once per project instead of once in every clip. In `timeline export` a clip's `filterStack` holds `{"sharedCubeId": "cube64-…"}` where the cube was, and the cubes are in a new top-level `sharedCubes` table. `timeline apply`, `element patch` and a batch add or update take that shape and, as before, a cube written in place. A project saved with a copy of the cube in every clip opens and draws the same, and keeps each cube once from its next save. (#549)
