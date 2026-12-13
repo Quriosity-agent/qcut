@@ -142,29 +142,18 @@ describe("animated opacity", () => {
 			.join(";");
 	}
 
-	/** How far through its stretch the output frame a source frame is shown on is. */
-	function progress(framesPerSourceSecond: number): string {
-		return `(ceil(T*${framesPerSourceSecond}-0.000001)/${framesPerSourceSecond}-TS)/(TE-TS)`;
-	}
-
 	it("sets the level of every frame between two keyframes", () => {
-		const chain = buildSegmentTransformFilter({
-			transform: {
-				...IDENTITY,
-				opacityKeyframes: [
-					{ timeSeconds: 5.5, value: 1 },
-					{ timeSeconds: 6.5, value: 0 },
-				],
-			},
-			width: 640,
-			height: 360,
-			fps: 30,
+		const chain = buildOpacityTrackFilter({
+			keyframes: [
+				{ timeSeconds: 5.5, value: 1 },
+				{ timeSeconds: 6.5, value: 0 },
+			],
 		});
 		expect(chain).toBe(
 			[
 				"null[opacity_in]",
 				`[opacity_level]${MIXER}=rr=1:gg=1:bb=1[opacity_out]`,
-				`[opacity_in]sendcmd=c='${gains("5.5-6.5 [expr]", `1+(-1)*${progress(30)}`)};${gains("6.5 [enter]", "0")}'[opacity_level]`,
+				`[opacity_in]sendcmd=c='${gains("5.5-6.5 [expr]", "1+(-1)*(T-5.5)/1")};${gains("6.5 [enter]", "0")}'[opacity_level]`,
 				"[opacity_out]null",
 			].join(";")
 		);
@@ -178,7 +167,6 @@ describe("animated opacity", () => {
 				{ timeSeconds: 0, value: 0 },
 				{ timeSeconds: 1, value: 1 },
 			],
-			fps: 30,
 		});
 		expect(chain.indexOf(`${MIXER}=`)).toBeLessThan(chain.indexOf("sendcmd="));
 		// A comma would end the command it is in.
@@ -192,36 +180,48 @@ describe("animated opacity", () => {
 				{ timeSeconds: 2, value: 1 },
 				{ timeSeconds: 4, value: 0.5 },
 			],
-			fps: 24,
 		});
 		expect(chain).toContain(`${MIXER}=rr=0.25:gg=0.25:bb=0.25[opacity_out]`);
 		expect(chain).toContain(
 			[
-				gains("1-2 [expr]", `0.25+(0.75)*${progress(24)}`),
-				gains("2-4 [expr]", `1+(-0.5)*${progress(24)}`),
+				gains("1-2 [expr]", "0.25+(0.75)*(T-1)/1"),
+				gains("2-4 [expr]", "1+(-0.5)*(T-2)/2"),
 				gains("4 [enter]", "0.5"),
 			].join(";")
 		);
 	});
 
-	it("reads keyframe times and output frames on the source clock of a retimed clip", () => {
-		const chain = buildSegmentTransformFilter({
-			transform: {
-				...IDENTITY,
-				opacityKeyframes: [
-					{ timeSeconds: 1, value: 1 },
-					{ timeSeconds: 2, value: 0 },
-				],
-			},
-			width: 640,
-			height: 360,
-			playbackRate: 2,
-			fps: 30,
+	it("reads a stretch that starts on the first frame from the frame's time", () => {
+		const chain = buildOpacityTrackFilter({
+			keyframes: [
+				{ timeSeconds: 0, value: 0 },
+				{ timeSeconds: 2, value: 1 },
+			],
 		});
-		// A second of the timeline is two of the source, which 15 output
-		// frames a second pass by.
-		expect(chain).toContain(gains("2-4 [expr]", `1+(-1)*${progress(15)}`));
-		expect(chain).toContain(gains("4 [enter]", "0"));
+		expect(chain).toContain(gains("0-2 [expr]", "0+(1)*T/2"));
+	});
+
+	it("starts part of the way through a stretch that began before the first frame", () => {
+		const chain = buildOpacityTrackFilter({
+			keyframes: [
+				{ timeSeconds: -1, value: 0 },
+				{ timeSeconds: 1, value: 1 },
+			],
+		});
+		expect(chain).toContain(`${MIXER}=rr=0.5:gg=0.5:bb=0.5[opacity_out]`);
+		expect(chain).toContain(gains("0-1 [expr]", "0+(1)*(T+1)/2"));
+		expect(chain).toContain(gains("1 [enter]", "1"));
+	});
+
+	it("holds the last level when every keyframe lies before the first frame", () => {
+		expect(
+			buildOpacityTrackFilter({
+				keyframes: [
+					{ timeSeconds: -2, value: 0.2 },
+					{ timeSeconds: -1, value: 0.6 },
+				],
+			})
+		).toBe(`${MIXER}=rr=0.6:gg=0.6:bb=0.6`);
 	});
 
 	it("keeps levels between 0 and 1", () => {
@@ -230,9 +230,8 @@ describe("animated opacity", () => {
 				{ timeSeconds: 0, value: 1.4 },
 				{ timeSeconds: 1, value: -0.2 },
 			],
-			fps: 30,
 		});
-		expect(chain).toContain(gains("0-1 [expr]", `1+(-1)*${progress(30)}`));
+		expect(chain).toContain(gains("0-1 [expr]", "1+(-1)*T/1"));
 		expect(chain).toContain(gains("1 [enter]", "0"));
 	});
 
@@ -243,46 +242,29 @@ describe("animated opacity", () => {
 					{ timeSeconds: 1, value: 0.5 },
 					{ timeSeconds: 1, value: 0.8 },
 				],
-				fps: 30,
 			})
 		).toBe(`${MIXER}=rr=0.5:gg=0.5:bb=0.5`);
 	});
 
-	it("overrides the static opacity and comes after the geometry", () => {
-		const chain = buildSegmentTransformFilter({
-			transform: {
-				...IDENTITY,
-				x: 100,
-				opacity: 0.3,
-				opacityKeyframes: [
-					{ timeSeconds: 0, value: 1 },
-					{ timeSeconds: 1, value: 0 },
-				],
-			},
-			width: 640,
-			height: 360,
-			fps: 30,
-		});
-		expect(chain).toMatch(
-			/^pad=840:360:\(ow-iw\)\/2:\(oh-ih\)\/2:color=black,crop=640:360:0:0,null\[opacity_in\];/
-		);
-		expect(chain).not.toContain("rr=0.3");
-	});
-
-	it("needs the export's frame rate", () => {
-		expect(() =>
+	it("leaves the track to the segment encode, and the static level with it", () => {
+		const opacityKeyframes = [
+			{ timeSeconds: 0, value: 1 },
+			{ timeSeconds: 1, value: 0 },
+		];
+		expect(
 			buildSegmentTransformFilter({
-				transform: {
-					...IDENTITY,
-					opacityKeyframes: [
-						{ timeSeconds: 0, value: 1 },
-						{ timeSeconds: 1, value: 0 },
-					],
-				},
+				transform: { ...IDENTITY, x: 100, opacity: 0.3, opacityKeyframes },
 				width: 640,
 				height: 360,
 			})
-		).toThrow(RangeError);
+		).toBe("pad=840:360:(ow-iw)/2:(oh-ih)/2:color=black,crop=640:360:0:0");
+		expect(
+			buildSegmentTransformFilter({
+				transform: { ...IDENTITY, opacity: 0.3, opacityKeyframes },
+				width: 640,
+				height: 360,
+			})
+		).toBe("");
 	});
 
 	it("is not the identity transform", () => {
