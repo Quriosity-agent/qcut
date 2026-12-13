@@ -28,6 +28,10 @@ import { toast } from "sonner";
 import { getMediaStore } from "./media/media-store-loader";
 import { saveProjectContentChange } from "./project-content-change";
 import { saveProjectRecordChange } from "./project-record-change";
+import {
+	isTimelineUnread,
+	noteTimelineLoadFailed,
+} from "./timeline/timeline-load-guard";
 // Dynamic import to break circular dependency
 // import { useTimelineStore } from "./timeline-store";
 // Dynamic import to break circular dependency
@@ -325,11 +329,17 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 		const sceneStore = useSceneStore.getState();
 
 		// Backup current state for rollback on failure
+		const openProject = get().activeProject;
 		const backup = {
 			media: [...mediaStore.mediaItems],
 			timeline: [...timelineStore._tracks],
-			activeProject: get().activeProject,
+			activeProject: openProject,
 			loadedProjectId: get().loadedProjectId,
+			// Whether those tracks stand in for a timeline that could not be
+			// read: they must never be saved over it.
+			timelineUnread: openProject
+				? isTimelineUnread({ projectId: openProject.id })
+				: false,
 		};
 
 		try {
@@ -405,6 +415,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 				// Restore timeline tracks
 				if (backup.timeline.length > 0) {
 					timelineStore.restoreTracks(backup.timeline);
+				}
+				// The tracks that are back are the ones from before this open. If
+				// they stood in for a timeline that could not be read, they do
+				// again, whatever this open read before it failed.
+				if (backup.timelineUnread) {
+					noteTimelineLoadFailed({ projectId: backup.activeProject.id });
 				}
 				// Restore media items
 				if (backup.media.length > 0) {
