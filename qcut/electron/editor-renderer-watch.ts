@@ -48,8 +48,6 @@ export interface WatchedWindow {
 	webContents: {
 		isDestroyed: () => boolean;
 		reload: () => void;
-		/** Wrapped by the watcher: see `holdBackSendsOfLostRequests`. */
-		send?: (channel: string, ...args: unknown[]) => void;
 		on: {
 			(
 				event: "render-process-gone",
@@ -150,37 +148,55 @@ export function isEditorWindowCrashMessage(message: string): boolean {
 }
 
 /**
+ * The ways a request acts on the window's page, and what each answers when
+ * it is held back: a message, an input event (a key, a click), typed text.
+ * `insertText` is awaited by its callers, so it answers with a promise.
+ */
+const PAGE_DISPATCH: ReadonlyArray<{
+	method: string;
+	heldBack: () => unknown;
+}> = [
+	{ method: "send", heldBack: () => undefined },
+	{ method: "sendInputEvent", heldBack: () => undefined },
+	{ method: "insertText", heldBack: () => Promise.resolve() },
+];
+
+/**
  * A request that was failed because the renderer went away can still be
- * running here: it was waiting on a file or a probe, not on the renderer.
- * What it sends afterwards would reach the page that came back, after its
- * caller was told to read the timeline and retry, and the same clips would
- * be added twice. So a message from such a request is held back, whichever
- * handler sends it.
+ * running here: it was waiting on a file, a probe or the pause between two
+ * key presses, not on the renderer. What it does afterwards would reach
+ * the page that came back, after its caller was told to read the timeline
+ * and retry: the same clips added twice, or text typed into whatever has
+ * the focus now. So what such a request sends, clicks or types is held
+ * back, whichever handler does it.
  *
  * Held back, not thrown: the sender can be a timer or an event callback of
  * that request, where nothing would catch the error. A handler that waits
  * for the page's answer runs into its own timeout and ends there.
  */
-function holdBackSendsOfLostRequests({
+function holdBackLostRequests({
 	win,
 	logger,
 }: Pick<WatchOptions, "win" | "logger">): void {
-	const contents = win.webContents;
-	const send = contents.send;
-	if (typeof send !== "function") return;
-	contents.send = (channel, ...args) => {
-		const request = requests.getStore();
-		if (request?.lost) {
+	const contents = win.webContents as unknown as Record<string, unknown>;
+	for (const { method, heldBack } of PAGE_DISPATCH) {
+		const dispatch = contents[method];
+		if (typeof dispatch !== "function") continue;
+		contents[method] = (...args: unknown[]) => {
+			const request = requests.getStore();
+			if (!request?.lost) return dispatch.apply(contents, args);
 			if (!request.heldBackLogged) {
 				request.heldBackLogged = true;
+				// A message is named by its channel.
+				const what =
+					method === "send" && typeof args[0] === "string" ? args[0] : method;
 				logger.warn(
-					`[EditorWindow] ${describeCrash(request.lost)} while QCut was handling ${request.doing}; what is left of that request (${channel}) is not sent to the window that came back.`
+					`[EditorWindow] ${describeCrash(request.lost)} while QCut was handling ${request.doing}; what is left of that request (${what}) is not sent to the window that came back.`
 				);
 			}
-			return;
-		}
-		send.call(contents, channel, ...args);
-	};
+			return heldBack();
+		};
+	}
 }
 
 /**
@@ -196,7 +212,7 @@ export function watchEditorRenderer({
 	const watch: Watch = { crashCount: 0, recentCrashes: [] };
 	watches.set(win, watch);
 	current = win;
-	holdBackSendsOfLostRequests({ win, logger });
+	holdBackLostRequests({ win, logger });
 
 	/** The page did not come back: said once, and kept as the state. */
 	const recoveryFailed = (crash: EditorRendererCrash, why: unknown) => {
@@ -355,7 +371,7 @@ export function describeUnusableEditorWindow({
  * answered. `doing` names the work in the error.
  *
  * `run` may still be going when its caller has been told so. From then on
- * nothing it sends reaches the window (see `holdBackSendsOfLostRequests`),
+ * nothing it sends or types reaches the window (see `holdBackLostRequests`),
  * so "read the timeline, then retry" stays true for the caller.
  */
 export function failWhenEditorRendererGoes<T>({
