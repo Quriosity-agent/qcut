@@ -406,6 +406,15 @@ export interface ClaudeElement
 	 * alpha channel. Read-only; `timeline apply` ignores it.
 	 */
 	hasAlpha?: boolean;
+	/**
+	 * Reported by `timeline export`: what a media clip shows that the
+	 * snapshot has no field for, any of crop, flip, perspective, mask, custom
+	 * cutout, chroma key, in animation, out animation, combo animation. Only
+	 * the editor's renderer draws these, so a timeline with one is a renderer
+	 * export (clip-settings-export-policy.ts). Absent when the clip has none.
+	 * Read-only; `timeline apply` ignores it.
+	 */
+	rendererOnlyVisuals?: string[];
 	volume?: number;
 	audioFadeIn?: number;
 	audioFadeOut?: number;
