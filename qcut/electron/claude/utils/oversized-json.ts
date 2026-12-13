@@ -16,12 +16,11 @@ const HEAVY_LIST_LENGTH = 1024;
 const NUMBER_JSON_SIZE = 19;
 
 /**
- * About how many characters a list of plain values takes as JSON. A list of
- * numbers is not walked: its length says enough. A list of strings is as
- * large as its strings, however few they are.
+ * About how many characters a list of plain values takes as JSON. Numbers
+ * count the same each; a string counts as long as it is, wherever it sits
+ * in the list, so a few long strings among numbers are not missed.
  */
 function plainListSize(list: readonly unknown[]): number {
-	if (typeof list[0] !== "string") return list.length * NUMBER_JSON_SIZE;
 	let size = 0;
 	for (const item of list) {
 		size += typeof item === "string" ? item.length + 3 : NUMBER_JSON_SIZE;
