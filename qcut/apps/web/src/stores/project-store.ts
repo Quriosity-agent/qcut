@@ -30,7 +30,7 @@ import { saveProjectContentChange } from "./project-content-change";
 import { saveProjectRecordChange } from "./project-record-change";
 import {
 	isTimelineUnread,
-	noteTimelineLoadFailed,
+	restoreTimelineUnread,
 } from "./timeline/timeline-load-guard";
 // Dynamic import to break circular dependency
 // import { useTimelineStore } from "./timeline-store";
@@ -416,12 +416,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 				if (backup.timeline.length > 0) {
 					timelineStore.restoreTracks(backup.timeline);
 				}
-				// The tracks that are back are the ones from before this open. If
-				// they stood in for a timeline that could not be read, they do
-				// again, whatever this open read before it failed.
-				if (backup.timelineUnread) {
-					noteTimelineLoadFailed({ projectId: backup.activeProject.id });
-				}
+				// The tracks that are back are the ones from before this open,
+				// so they are what they were then: the project's timeline, or
+				// the stand-in for one that could not be read. What this open
+				// read, or failed to read, before it failed says nothing of them.
+				restoreTimelineUnread({
+					projectId: backup.activeProject.id,
+					unread: backup.timelineUnread,
+				});
 				// Restore media items
 				if (backup.media.length > 0) {
 					mediaStore.restoreMediaItems(backup.media);
