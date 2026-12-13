@@ -42,6 +42,8 @@ const cubes = new Map<string, ColorCubeLut>();
 let idsByCube = new WeakMap<object, string>();
 let resolvedColors = new WeakMap<object, ResolvedFilterEffectColor>();
 const reportedMissing = new Set<string>();
+/** The color degradation a filter with a missing cube is reported as. */
+export const FILTER_CUBE_MISSING = "filter-cube-missing";
 
 /**
  * Keeps `cube` and answers its id. A cube the store already holds is not
@@ -146,8 +148,8 @@ export function collectSharedCubes({
 /**
  * An effect's payload with its cubes filled in from the store, or null when
  * a cube it refers to is not there (the effect then draws nothing, and the
- * missing id is reported once). The answer is remembered per payload
- * object, so a clip's layers keep their identity from frame to frame.
+ * missing id is reported). The answer is remembered per payload object, so
+ * a clip's layers keep their identity from frame to frame.
  */
 export function resolveFilterEffectColor({
 	color,
@@ -167,14 +169,16 @@ export function resolveFilterEffectColor({
 		},
 	}).filterStack.effects[0].color as ResolvedFilterEffectColor;
 	if (missing !== undefined) {
+		const detail = `A filter refers to 3D LUT ${missing}, which this project does not hold; the filter is not drawn.`;
 		if (!reportedMissing.has(missing)) {
 			reportedMissing.add(missing);
-			const detail = `A filter refers to 3D LUT ${missing}, which this project does not hold; the filter is not drawn.`;
-			// Said in every build, and to whoever listens for a picture that
-			// is not what the timeline asks for.
+			// Said once per cube, in every build.
 			console.error(`[SharedCubes] ${detail}`);
-			reportColorDegradation({ reason: "filter-cube-missing", detail });
 		}
+		// Offered each time, to whoever listens for a picture that is not
+		// what the timeline asks for: a report nobody hears yet is not used
+		// up, and once heard the reporter keeps it to one per session.
+		reportColorDegradation({ reason: FILTER_CUBE_MISSING, detail });
 		// Not remembered: the cube may still arrive (a project that is loading).
 		return null;
 	}
