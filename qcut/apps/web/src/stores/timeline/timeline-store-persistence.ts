@@ -204,7 +204,7 @@ export function createPersistenceOperations(
 					const defaultTracks = ensureMainTrack([]);
 					updateTracks(defaultTracks);
 				}
-				noteTimelineLoaded();
+				noteTimelineLoaded({ projectId });
 				// Clear history when loading a project
 				set({ history: [], redoStack: [] });
 			} catch (error) {
