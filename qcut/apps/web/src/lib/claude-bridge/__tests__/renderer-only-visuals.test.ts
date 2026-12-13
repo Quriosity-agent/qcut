@@ -65,9 +65,6 @@ describe("rendererOnlyMediaVisuals", () => {
 	});
 
 	it.each([
-		["crop", { crop: { top: 0.1, right: 0, bottom: 0, left: 0 } }],
-		["flip", { flipHorizontal: true }],
-		["flip", { flipVertical: true }],
 		["perspective", { perspective: TILTED }],
 		["mask", { mask: MASK }],
 		["mask", { masks: [MASK] }],
@@ -107,21 +104,31 @@ describe("rendererOnlyMediaVisuals", () => {
 		expect(
 			rendererOnlyMediaVisuals({
 				element: clip({
+					mask: MASK,
+					masks: [MASK],
+					chromaKey: CHROMA_KEY,
+					animationOutType: "fade",
+				}),
+			})
+		).toEqual(["mask", "chroma key", "out animation"]);
+	});
+
+	it("leaves out a crop and the flips, which the snapshot carries", () => {
+		expect(
+			rendererOnlyMediaVisuals({
+				element: clip({
 					crop: { top: 0.1, right: 0.1, bottom: 0, left: 0 },
 					flipHorizontal: true,
 					flipVertical: true,
-					chromaKey: CHROMA_KEY,
 				}),
 			})
-		).toEqual(["crop", "flip", "chroma key"]);
+		).toEqual([]);
 	});
 
 	it("leaves out what changes no pixel", () => {
 		expect(
 			rendererOnlyMediaVisuals({
 				element: clip({
-					crop: { top: 0, right: 0, bottom: 0, left: 0 },
-					flipHorizontal: false,
 					perspective: TILTED,
 					perspectiveEnabled: false,
 					mask: { ...MASK, type: "none" },
@@ -146,13 +153,16 @@ describe("a media clip in the timeline snapshot", () => {
 
 	it("says which of its settings the snapshot leaves out", () => {
 		expect(
-			exported(
-				clip({
-					crop: { top: 0.2, right: 0, bottom: 0, left: 0 },
-					animationInType: "fade",
-				})
-			).rendererOnlyVisuals
-		).toEqual(["crop", "in animation"]);
+			exported(clip({ mask: MASK, animationInType: "fade" }))
+				.rendererOnlyVisuals
+		).toEqual(["mask", "in animation"]);
+	});
+
+	it("carries its crop and its flips", () => {
+		const crop = { top: 0.2, right: 0, bottom: 0.1, left: 0 };
+		const snapshot = exported(clip({ crop, flipHorizontal: true }));
+		expect(snapshot).toMatchObject({ crop, flipHorizontal: true });
+		expect(snapshot).not.toHaveProperty("rendererOnlyVisuals");
 	});
 
 	it("has no such field when it leaves none out", () => {
