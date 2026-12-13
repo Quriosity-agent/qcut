@@ -10,9 +10,11 @@ import { isolatedElectronTest as test } from "./helpers/isolated-electron-fixtur
  *
  * - a fade made with opacity keyframes is in the native export, at the
  *   levels the renderer engine gives it (it used to be left out);
- * - a setting the native engine has no way to draw (a crop, here) makes the
- *   export a renderer export, which draws it, and an option only the native
- *   engine takes is refused by name instead of writing the file without it.
+ * - a crop and a flip, set through the CLI, are drawn by both engines in
+ *   the same place (the native engine used to write the whole picture);
+ * - a setting the native engine has no way to draw (an in animation, here)
+ *   makes the export a renderer export, and an option only the native engine
+ *   takes is refused by name instead of writing the file without it.
  *
  * It leaves no project folder in ~/Documents/QCut/Projects.
  */
@@ -52,8 +54,24 @@ function cli<T>({
 	});
 }
 
-/** Mean luma of the frame at `time`, in 8-bit levels of the decoded picture. */
-function frameLuma({ file, time }: { file: string; time: number }): number {
+type Quarter = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+/**
+ * Mean luma at `time`, in 8-bit levels of the decoded picture: of the whole
+ * frame, or of one quarter of it.
+ */
+function frameLuma({
+	file,
+	time,
+	quarter,
+}: {
+	file: string;
+	time: number;
+	quarter?: Quarter;
+}): number {
+	const corner = quarter
+		? `crop=iw/2:ih/2:${quarter.endsWith("right") ? "iw/2" : "0"}:${quarter.startsWith("bottom") ? "ih/2" : "0"},`
+		: "";
 	const result = spawnSync(
 		FFMPEG,
 		[
@@ -66,7 +84,7 @@ function frameLuma({ file, time }: { file: string; time: number }): number {
 			"-frames:v",
 			"1",
 			"-vf",
-			"scale=1:1:flags=area",
+			`${corner}scale=1:1:flags=area`,
 			"-f",
 			"rawvideo",
 			"-pix_fmt",
@@ -89,6 +107,8 @@ interface Exported {
 			id: string;
 			type: string;
 			rendererOnlyVisuals?: string[];
+			crop?: Record<string, number>;
+			flipHorizontal?: boolean;
 		}>;
 	}>;
 }
@@ -98,18 +118,25 @@ interface ExportJob {
 	engine?: string;
 }
 
-/** A project with three seconds of white on its main track. */
-async function projectWithWhiteClip({
+const WHITE = "color=c=white:s=640x360:r=30:d=3,format=yuv420p";
+/** White on its left half, black on its right. */
+const HALVES =
+	"color=c=black:s=640x360:r=30:d=3,drawbox=x=0:y=0:w=320:h=360:color=white:t=fill,format=yuv420p";
+
+/** A project with three seconds of `picture` (a lavfi source) on its main track. */
+async function projectWithClip({
 	apiPort,
 	workDir,
+	picture = WHITE,
 	onCreated,
 }: {
 	apiPort: number;
 	workDir: string;
+	picture?: string;
 	/** Told the project's id as soon as it exists, for the clean-up. */
 	onCreated: (projectId: string) => void;
 }): Promise<{ projectId: string; trackId: string; elementId: string }> {
-	const source = path.join(workDir, "white.mp4");
+	const source = path.join(workDir, "clip.mp4");
 	const made = spawnSync(FFMPEG, [
 		"-y",
 		"-v",
@@ -117,7 +144,7 @@ async function projectWithWhiteClip({
 		"-f",
 		"lavfi",
 		"-i",
-		"color=c=white:s=640x360:r=30:d=3,format=yuv420p",
+		picture,
 		"-c:v",
 		"libx264",
 		"-preset",
@@ -235,7 +262,7 @@ test("the native export fades a main-track clip's opacity keyframes as the rende
 	const workDir = mkdtempSync(path.join(tmpdir(), "qcut-clip-fade-"));
 	let createdProjectId: string | undefined;
 	try {
-		const { projectId, trackId, elementId } = await projectWithWhiteClip({
+		const { projectId, trackId, elementId } = await projectWithClip({
 			apiPort,
 			workDir,
 			onCreated: (id) => {
@@ -316,7 +343,7 @@ test("the native export fades a main-track clip's opacity keyframes as the rende
 	}
 });
 
-test("a cropped clip is exported by the renderer, which draws the crop and says why", async ({
+test("both engines draw a clip's crop and flip, set through the CLI, in the same place", async ({
 	apiPort,
 	page,
 }) => {
@@ -325,14 +352,110 @@ test("a cropped clip is exported by the renderer, which draws the crop and says 
 	const workDir = mkdtempSync(path.join(tmpdir(), "qcut-clip-crop-"));
 	let createdProjectId: string | undefined;
 	try {
-		const { projectId, trackId, elementId } = await projectWithWhiteClip({
+		const { projectId, elementId } = await projectWithClip({
+			apiPort,
+			workDir,
+			picture: HALVES,
+			onCreated: (id) => {
+				createdProjectId = id;
+			},
+		});
+		// The top half is cut away, then the picture is mirrored: its white
+		// half ends on the right, and only the bottom of it is left.
+		await cli({
+			apiPort,
+			args: [
+				"editor:element:patch",
+				"--project-id",
+				projectId,
+				"--element-id",
+				elementId,
+				"--set",
+				JSON.stringify({ crop: { top: 0.5 }, flipHorizontal: true }),
+			],
+		});
+		const { clip } = await exportedClip({ apiPort, projectId });
+		expect(clip.crop).toEqual({ top: 0.5, right: 0, bottom: 0, left: 0 });
+		expect(clip.flipHorizontal).toBe(true);
+		expect(clip.rendererOnlyVisuals).toBeUndefined();
+
+		const files: Record<string, string> = {};
+		for (const engine of ["native", "muxer"] as const) {
+			files[engine] = path.join(workDir, `${engine}.mp4`);
+			const job = await cli<ExportJob>({
+				apiPort,
+				timeout: 420_000,
+				args: exportArgs({
+					projectId,
+					outputPath: files[engine],
+					extra: ["--engine", engine],
+				}),
+			});
+			expect(job.status, `${engine} export`).toBe("completed");
+			expect(job.engine === "renderer-muxer", `${engine} engine`).toBe(
+				engine === "muxer"
+			);
+		}
+		for (const [quarter, level] of [
+			["bottom-right", 255],
+			["bottom-left", 0],
+			["top-right", 0],
+			["top-left", 0],
+		] as Array<[Quarter, number]>) {
+			const native = frameLuma({ file: files.native, time: 1.5, quarter });
+			const muxer = frameLuma({ file: files.muxer, time: 1.5, quarter });
+			console.log(
+				`crop and flip, ${quarter}: native ${native.toFixed(1)}, renderer ${muxer.toFixed(1)}, expected ${level}`
+			);
+			expect(Math.abs(native - level), `native ${quarter}`).toBeLessThan(
+				ENGINE_TOLERANCE
+			);
+			expect(Math.abs(muxer - level), `renderer ${quarter}`).toBeLessThan(
+				ENGINE_TOLERANCE
+			);
+		}
+		// What only the native engine takes still works with them: a range.
+		const rangePath = path.join(workDir, "range.mp4");
+		const range = await cli<ExportJob>({
+			apiPort,
+			timeout: 420_000,
+			args: exportArgs({
+				projectId,
+				outputPath: rangePath,
+				extra: ["--start-time", "1", "--end-time", "2"],
+			}),
+		});
+		expect(range.status).toBe("completed");
+		expect(range.engine).not.toBe("renderer-muxer");
+		expect(
+			Math.abs(
+				frameLuma({ file: rangePath, time: 0.5, quarter: "bottom-right" }) - 255
+			)
+		).toBeLessThan(ENGINE_TOLERANCE);
+	} finally {
+		await deleteProject({ apiPort, page, projectId: createdProjectId });
+		rmSync(workDir, { recursive: true, force: true });
+	}
+});
+
+test("a clip with a setting only the renderer draws is exported by it, which says why", async ({
+	apiPort,
+	page,
+}) => {
+	test.skip(!existsSync(FFMPEG), "bundled ffmpeg missing");
+	await page.waitForLoadState("domcontentloaded");
+	const workDir = mkdtempSync(path.join(tmpdir(), "qcut-clip-animation-"));
+	let createdProjectId: string | undefined;
+	try {
+		const { projectId, trackId, elementId } = await projectWithClip({
 			apiPort,
 			workDir,
 			onCreated: (id) => {
 				createdProjectId = id;
 			},
 		});
-		// The crop is set in the editor's panel; the API has no field for it.
+		// A fade in over the first second, set in the editor's panel: the API
+		// has no field for a clip's animations.
 		await page.evaluate(
 			({ trackId, elementId }) => {
 				const store = (
@@ -350,17 +473,18 @@ test("a cropped clip is exported by the renderer, which draws the crop and says 
 					}
 				).__timelineStore.getState();
 				store.updateMediaElement(trackId, elementId, {
-					crop: { top: 0.5, right: 0, bottom: 0, left: 0 },
+					animationInType: "fade",
+					animationInDuration: 1,
 				});
 			},
 			{ trackId, elementId }
 		);
 		expect(
 			(await exportedClip({ apiPort, projectId })).clip.rendererOnlyVisuals
-		).toEqual(["crop"]);
+		).toEqual(["in animation"]);
 
 		// No engine is asked for: the timeline chooses.
-		const outputPath = path.join(workDir, "cropped.mp4");
+		const outputPath = path.join(workDir, "animated.mp4");
 		const job = await cli<ExportJob>({
 			apiPort,
 			timeout: 420_000,
@@ -368,14 +492,18 @@ test("a cropped clip is exported by the renderer, which draws the crop and says 
 		});
 		expect(job.status).toBe("completed");
 		expect(job.engine).toBe("renderer-muxer");
-		// The top half is cut away: half the picture is white, half black. The
-		// native engine wrote all of it white.
-		const luma = frameLuma({ file: outputPath, time: 1.5 });
-		console.log(`cropped clip: mean luma ${luma.toFixed(1)} of 255`);
-		expect(Math.abs(luma - 127.5)).toBeLessThan(ENGINE_TOLERANCE);
+		// Part of the way into the fade the picture is dimmer than after it;
+		// the native engine wrote it at full level from the first frame.
+		const during = frameLuma({ file: outputPath, time: 0.3 });
+		const after = frameLuma({ file: outputPath, time: 2 });
+		console.log(
+			`in animation: ${during.toFixed(1)} during the fade, ${after.toFixed(1)} after it`
+		);
+		expect(after).toBeGreaterThan(255 - ENGINE_TOLERANCE);
+		expect(during).toBeLessThan(after - 40);
 
 		// What only the native engine takes is refused, and the refusal names
-		// the setting, where the range used to be written without the crop.
+		// the setting, where the range used to be written without the fade.
 		await expect(
 			cli({
 				apiPort,
@@ -385,7 +513,9 @@ test("a cropped clip is exported by the renderer, which draws the crop and says 
 					extra: ["--start-time", "0", "--end-time", "1"],
 				}),
 			})
-		).rejects.toThrow(/clip settings the native export does not draw \(crop\)/);
+		).rejects.toThrow(
+			/clip settings the native export does not draw \(in animation\)/
+		);
 	} finally {
 		await deleteProject({ apiPort, page, projectId: createdProjectId });
 		rmSync(workDir, { recursive: true, force: true });
