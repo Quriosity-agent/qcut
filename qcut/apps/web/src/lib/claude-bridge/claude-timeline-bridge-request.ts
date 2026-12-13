@@ -9,11 +9,26 @@ import {
 	applyTimelineToStore,
 } from "./claude-timeline-bridge-helpers";
 import type { ClaudeTimelineBridgeAPI } from "./claude-timeline-bridge";
+import { collectSharedCubes } from "@/lib/color/shared-cube-store";
+import type { TimelineTrack } from "@/types/timeline";
 import {
 	isLoadedProject,
 	loadStoredProjectView,
 	storedProjectNotFound,
 } from "./claude-stored-project";
+
+/**
+ * The 3D LUT cubes the tracks' filter effects refer to, once each, for the
+ * export's `sharedCubes`; nothing when no clip refers to one.
+ */
+function sharedCubesOf({
+	tracks,
+}: {
+	tracks: readonly TimelineTrack[];
+}): Pick<ClaudeTimeline, "sharedCubes"> {
+	const sharedCubes = collectSharedCubes({ tracks });
+	return Object.keys(sharedCubes).length > 0 ? { sharedCubes } : {};
+}
 
 function liveTimeline(): ClaudeTimeline {
 	const project = useProjectStore.getState().activeProject;
@@ -26,6 +41,7 @@ function liveTimeline(): ClaudeTimeline {
 		height: project?.canvasSize?.height || 1080,
 		fps,
 		tracks: formatTracksForExport({ tracks, fps }),
+		...sharedCubesOf({ tracks }),
 		projectId: project?.id,
 		audioMix: normalizeProjectAudioMixSettings({
 			audioMix: project?.audioMix,
@@ -55,6 +71,7 @@ async function storedTimeline({
 			fps,
 			mediaName: (mediaId) => names.get(mediaId),
 		}),
+		...sharedCubesOf({ tracks }),
 		projectId: project.id,
 		audioMix: normalizeProjectAudioMixSettings({ audioMix: project.audioMix }),
 		readFromStorage: true,
