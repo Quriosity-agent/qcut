@@ -276,6 +276,36 @@ describe("a catalogue filter on every clip of a track", () => {
 		expect(isSharedCubeRef(passCube(clips()[0]))).toBe(true);
 	});
 
+	it("names a cube the timeline refers to but the project does not hold", async () => {
+		// A cube record that could not be read back, or was never stored: the
+		// clip keeps its reference and the export cannot carry the cube.
+		const lost = "cube64-0000000000000000";
+		const [first, ...rest] = clips();
+		const tracks: TimelineTrack[] = [
+			{
+				...useTimelineStore.getState().tracks[0],
+				elements: [
+					{
+						...first,
+						filterStack: softGlowStack({ cube: { sharedCubeId: lost } }),
+					} as MediaElement,
+					...rest,
+				],
+			},
+		];
+		useTimelineStore.setState({ _tracks: tracks, tracks });
+
+		const exported = await exportTimeline();
+		// Still an answer, so the clip can be found and its filter redone.
+		expect(exported.tracks[0].elements).toHaveLength(CLIPS);
+		expect(exported.missingSharedCubes).toEqual([lost]);
+		expect(exported.sharedCubes).toBeUndefined();
+	});
+
+	it("says nothing about missing cubes when every cube is there", async () => {
+		expect((await exportTimeline()).missingSharedCubes).toBeUndefined();
+	});
+
 	it("refuses a reference to a cube the project does not hold, naming it", async () => {
 		const answer = await batchUpdate()([
 			{
