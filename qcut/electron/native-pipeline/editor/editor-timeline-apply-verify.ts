@@ -5,6 +5,7 @@
  *
  * @module electron/native-pipeline/editor/editor-timeline-apply-verify
  */
+import { MEDIA_CROP_SIDES } from "../../types/media-crop.js";
 import {
 	aliasFor,
 	collectTransitions,
@@ -212,6 +213,21 @@ function expectedTimelineSpan({
 	return afterTrims / playbackRate + freeze;
 }
 
+/**
+ * A crop with every side given. A side a manifest leaves out is not cut, so
+ * it is 0 on both sides of the comparison: a clip still cut there did not
+ * take the manifest's crop.
+ */
+function cropSides({ crop }: { crop: unknown }): Record<string, number> {
+	const sides = isRecord(crop) ? crop : {};
+	return Object.fromEntries(
+		MEDIA_CROP_SIDES.map((side) => {
+			const value = sides[side];
+			return [side, typeof value === "number" ? value : 0];
+		})
+	);
+}
+
 function expectedReadBackValue({
 	expected,
 	key,
@@ -224,6 +240,7 @@ function expectedReadBackValue({
 		return stringValue(value, "presetId");
 	}
 	if (!MEDIA_FAMILY_TYPES.has(expected.type ?? "")) return value;
+	if (key === "crop" && value !== undefined) return cropSides({ crop: value });
 	// The timeline reports where a clip shows: its source span after the
 	// trims (`duration`), how long that lasts on the timeline
 	// (`timelineDuration`) and where it ends (`endTime`). The end is checked
@@ -263,6 +280,7 @@ function actualReadBackValue({
 		const sourcePreset = phaseState.sourcePreset;
 		return isRecord(sourcePreset) ? stringValue(sourcePreset, "id") : undefined;
 	}
+	if (key === "crop") return cropSides({ crop: actual.crop });
 	return actual[key] ?? (actual.style as JsonRecord | undefined)?.[key];
 }
 
