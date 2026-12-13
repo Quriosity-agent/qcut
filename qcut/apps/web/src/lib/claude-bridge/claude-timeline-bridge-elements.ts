@@ -9,6 +9,7 @@ import type {
 } from "@/types/timeline";
 import { DEFAULT_MEDIA_ENHANCEMENTS } from "@/lib/video/video-properties";
 import { normalizeMediaColorSettings } from "@/lib/color/color-properties";
+import { takeInFilterStack } from "@/lib/color/shared-cube-store";
 import {
 	assertAdjustmentsPatchInRange,
 	assertColorPatchInRange,
@@ -192,9 +193,15 @@ export const applyElementChanges = ({
 		}
 		// Validate up front: a malformed stack must fail the whole update
 		// before any state (history, timing, trims) has been touched.
+		// The stack's 3D LUTs go to the shared cube store; the clip refers to
+		// them, so a filter on many clips is held once.
 		const parsedFilterStack =
 			changes.filterStack !== undefined
-				? parseClaudeMediaFilterStack({ value: changes.filterStack })
+				? takeInFilterStack({
+						filterStack: parseClaudeMediaFilterStack({
+							value: changes.filterStack,
+						}),
+					})
 				: undefined;
 		const parsedAudio =
 			changes.audio !== undefined && element.type === "media"
