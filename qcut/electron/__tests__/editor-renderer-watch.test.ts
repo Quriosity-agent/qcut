@@ -233,18 +233,15 @@ describe("the editor window's renderer", () => {
 		const probes = new Promise<void>((resolve) => {
 			probesDone = resolve;
 		});
-		let leftover: unknown;
+		let wentOn = false;
 		const request = context.watch.failWhenEditorRendererGoes({
 			run: async () => {
 				send("claude:timeline:request", { requestId: "r1" });
 				await probes;
 				// What is left of the request, after its caller has moved on.
-				try {
-					send("claude:timeline:batchAddElements", { requestId: "r2" });
-				} catch (error) {
-					leftover = error;
-					throw error;
-				}
+				send("claude:timeline:batchAddElements", { requestId: "r2" });
+				send("claude:timeline:batchAddElements", { requestId: "r2b" });
+				wentOn = true;
 			},
 			doing: "batch-add-elements",
 		});
@@ -257,11 +254,14 @@ describe("the editor window's renderer", () => {
 		expect(context.watch.getEditorRendererState().status).toBe("ok");
 
 		probesDone();
-		await vi.waitFor(() => expect(leftover).toBeInstanceOf(Error));
-		expect(String(leftover)).toContain(
-			"The editor window crashed (reason: oom, exit code 5) while QCut was handling batch-add-elements; what was left of that request was not sent to the window that came back."
-		);
+		await vi.waitFor(() => expect(wentOn).toBe(true));
+		// Neither message reached the page, and nothing was thrown at a
+		// sender that may have nobody to catch it. Said once.
 		expect(context.sent).toHaveBeenCalledTimes(1);
+		expect(context.logger.warn).toHaveBeenCalledTimes(1);
+		expect(context.logger.warn).toHaveBeenCalledWith(
+			"[EditorWindow] The editor window crashed (reason: oom, exit code 5) while QCut was handling batch-add-elements; what is left of that request (claude:timeline:batchAddElements) is not sent to the window that came back."
+		);
 
 		// The retry, and anything sent outside a request, goes through.
 		await context.watch.failWhenEditorRendererGoes({
