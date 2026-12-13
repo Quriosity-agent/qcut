@@ -48,7 +48,7 @@ export interface WatchedWindow {
 	webContents: {
 		isDestroyed: () => boolean;
 		reload: () => void;
-		/** Wrapped by the watcher: see `refuseSendsOfLostRequests`. */
+		/** Wrapped by the watcher: see `holdBackSendsOfLostRequests`. */
 		send?: (channel: string, ...args: unknown[]) => void;
 		on: {
 			(
@@ -109,6 +109,8 @@ interface Watch {
 interface RendererRequest {
 	doing: string;
 	lost?: EditorRendererCrash;
+	/** Its first message held back has been logged. */
+	heldBackLogged?: boolean;
 }
 
 interface WatchOptions {
@@ -152,19 +154,30 @@ export function isEditorWindowCrashMessage(message: string): boolean {
  * running here: it was waiting on a file or a probe, not on the renderer.
  * What it sends afterwards would reach the page that came back, after its
  * caller was told to read the timeline and retry, and the same clips would
- * be added twice. So a message from such a request is refused, whichever
+ * be added twice. So a message from such a request is held back, whichever
  * handler sends it.
+ *
+ * Held back, not thrown: the sender can be a timer or an event callback of
+ * that request, where nothing would catch the error. A handler that waits
+ * for the page's answer runs into its own timeout and ends there.
  */
-function refuseSendsOfLostRequests({ win }: { win: WatchedWindow }): void {
+function holdBackSendsOfLostRequests({
+	win,
+	logger,
+}: Pick<WatchOptions, "win" | "logger">): void {
 	const contents = win.webContents;
 	const send = contents.send;
 	if (typeof send !== "function") return;
 	contents.send = (channel, ...args) => {
 		const request = requests.getStore();
 		if (request?.lost) {
-			throw new Error(
-				`${describeCrash(request.lost)} while QCut was handling ${request.doing}; what was left of that request was not sent to the window that came back.`
-			);
+			if (!request.heldBackLogged) {
+				request.heldBackLogged = true;
+				logger.warn(
+					`[EditorWindow] ${describeCrash(request.lost)} while QCut was handling ${request.doing}; what is left of that request (${channel}) is not sent to the window that came back.`
+				);
+			}
+			return;
 		}
 		send.call(contents, channel, ...args);
 	};
@@ -183,7 +196,7 @@ export function watchEditorRenderer({
 	const watch: Watch = { crashCount: 0, recentCrashes: [] };
 	watches.set(win, watch);
 	current = win;
-	refuseSendsOfLostRequests({ win });
+	holdBackSendsOfLostRequests({ win, logger });
 
 	/** The page did not come back: said once, and kept as the state. */
 	const recoveryFailed = (crash: EditorRendererCrash, why: unknown) => {
@@ -342,7 +355,7 @@ export function describeUnusableEditorWindow({
  * answered. `doing` names the work in the error.
  *
  * `run` may still be going when its caller has been told so. From then on
- * nothing it sends reaches the window (see `refuseSendsOfLostRequests`),
+ * nothing it sends reaches the window (see `holdBackSendsOfLostRequests`),
  * so "read the timeline, then retry" stays true for the caller.
  */
 export function failWhenEditorRendererGoes<T>({
