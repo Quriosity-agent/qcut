@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { storageService } from "@/lib/storage/storage-service";
+import { useProjectStore } from "@/stores/project-store";
+import type { TProject } from "@/types/project";
+import type { TimelineTrack } from "@/types/timeline";
+import {
+	TIMELINE_NOT_LOADED_STATUS,
+	noteTimelineLoaded,
+} from "../timeline-load-guard";
+import { clearAutoSaveTimer } from "../timeline-store-autosave";
+import { useTimelineStore } from "../timeline-store";
+
+/**
+ * A timeline that cannot be read leaves the editor with an empty one in its
+ * place. The stored tracks are still intact: nothing the editor does then
+ * (an explicit save, an edit's autosave, a save before a copy) may write the
+ * empty timeline over them.
+ */
+
+const PROJECT = "project-1";
+const SCENE = "scene-1";
+
+function storedTracks(): TimelineTrack[] {
+	return [
+		{
+			id: "track-1",
+			name: "Main Track",
+			type: "media",
+			isMain: true,
+			elements: [
+				{
+					id: "clip-1",
+					name: "clip-1",
+					type: "media",
+					mediaId: "media-1",
+					startTime: 0,
+					duration: 4,
+					trimStart: 0,
+					trimEnd: 0,
+				},
+			],
+		},
+	];
+}
+
+function clipIds(): string[] {
+	return useTimelineStore
+		.getState()
+		.tracks.flatMap((track) => track.elements.map((element) => element.id));
+}
+
+/** An edit, and the autosave it schedules run to its end. */
+async function editAndLetAutosaveRun(): Promise<void> {
+	vi.useFakeTimers();
+	useTimelineStore.getState().addTrack("media");
+	await vi.dynamicImportSettled();
+	await vi.advanceTimersByTimeAsync(500);
+	vi.useRealTimers();
+}
+
+describe("a timeline that fails to load", () => {
+	beforeEach(() => {
+		noteTimelineLoaded();
+		useProjectStore.setState({
+			activeProject: { id: PROJECT, currentSceneId: SCENE } as TProject,
+		});
+		vi.spyOn(storageService, "loadProject").mockResolvedValue(null);
+		vi.spyOn(console, "error").mockImplementation(() => {});
+	});
+
+	afterEach(() => {
+		clearAutoSaveTimer();
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+		noteTimelineLoaded();
+		useProjectStore.setState({ activeProject: null });
+	});
+
+	it("is never written over by the empty timeline shown in its place", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		vi.spyOn(storageService, "loadProjectTimeline").mockRejectedValue(
+			new Error("the timeline record could not be read")
+		);
+
+		await useTimelineStore
+			.getState()
+			.loadProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+		expect(clipIds()).toEqual([]);
+		expect(useTimelineStore.getState().autoSaveStatus).toBe(
+			TIMELINE_NOT_LOADED_STATUS
+		);
+
+		// A scene switch and "save project" go through this one.
+		await useTimelineStore
+			.getState()
+			.saveProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+		// Whichever scene the save names, the tracks are not that project's.
+		await useTimelineStore
+			.getState()
+			.saveProjectTimeline({ projectId: PROJECT, sceneId: "scene-2" });
+		expect(await useTimelineStore.getState().saveImmediate()).toBe(false);
+		await editAndLetAutosaveRun();
+
+		expect(save).not.toHaveBeenCalled();
+		expect(useTimelineStore.getState().autoSaveStatus).toBe(
+			TIMELINE_NOT_LOADED_STATUS
+		);
+	});
+
+	it("is not written over when its tracks cannot be made ready either", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		// Read, but not a timeline the editor can take in.
+		vi.spyOn(storageService, "loadProjectTimeline").mockResolvedValue([
+			{ id: "track-1", name: "Main Track", type: "media", isMain: true },
+		] as unknown as TimelineTrack[]);
+
+		await useTimelineStore
+			.getState()
+			.loadProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+		await editAndLetAutosaveRun();
+
+		expect(save).not.toHaveBeenCalled();
+	});
+
+	it("is saved again once it loads", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		const load = vi
+			.spyOn(storageService, "loadProjectTimeline")
+			.mockRejectedValueOnce(new Error("the timeline record could not be read"))
+			.mockResolvedValue(storedTracks());
+
+		const { loadProjectTimeline, saveImmediate } = useTimelineStore.getState();
+		await loadProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+		expect(await saveImmediate()).toBe(false);
+
+		// Reopening the project reads it.
+		await loadProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(clipIds()).toEqual(["clip-1"]);
+		expect(await saveImmediate()).toBe(true);
+		expect(save).toHaveBeenCalledTimes(1);
+		expect(save.mock.calls[0][0]).toMatchObject({
+			projectId: PROJECT,
+			sceneId: SCENE,
+		});
+	});
+
+	it("does not hold back another project", async () => {
+		const save = vi
+			.spyOn(storageService, "saveProjectTimeline")
+			.mockResolvedValue();
+		vi.spyOn(storageService, "loadProjectTimeline").mockRejectedValue(
+			new Error("the timeline record could not be read")
+		);
+		await useTimelineStore
+			.getState()
+			.loadProjectTimeline({ projectId: PROJECT, sceneId: SCENE });
+
+		// A new project takes the editor: its timeline is the editor's own.
+		useProjectStore.setState({
+			activeProject: { id: "project-2", currentSceneId: "scene-9" } as TProject,
+		});
+		useTimelineStore.getState().clearTimeline();
+		expect(await useTimelineStore.getState().saveImmediate()).toBe(true);
+		expect(save).toHaveBeenCalledTimes(1);
+		expect(save.mock.calls[0][0]).toMatchObject({ projectId: "project-2" });
+	});
+});
