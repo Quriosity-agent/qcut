@@ -9,6 +9,11 @@ import type { CLIRunOptions, CLIResult } from "../cli/cli-runner/types.js";
 import type { EditorApiClient } from "./editor-api-client.js";
 import { resolveJsonInput } from "./editor-api-types.js";
 import { ensureEditorProjectReady } from "./editor-project-readiness.js";
+import {
+	type ManifestCubes,
+	shareManifestCubes,
+	takeBatchWithCubes,
+} from "./editor-timeline-apply-cubes.js";
 import { importManifestMedia } from "./editor-timeline-apply-media.js";
 import {
 	describeManifestProblems,
@@ -301,6 +306,7 @@ async function addManifestElements({
 	mediaIds,
 	elementIds,
 	expectedElements,
+	cubes,
 }: {
 	client: EditorApiClient;
 	projectId: string;
@@ -309,11 +315,12 @@ async function addManifestElements({
 	mediaIds: Map<string, string>;
 	elementIds: Map<string, string>;
 	expectedElements: Map<string, ManifestElement>;
+	cubes: ManifestCubes;
 }): Promise<void> {
 	const collected = collectElements(manifest);
-	for (let offset = 0; offset < collected.length; offset += BATCH_SIZE) {
-		const chunk = collected.slice(offset, offset + BATCH_SIZE);
-		const payload = chunk.map(({ element, trackRef }, localIndex) => {
+	for (let offset = 0, taken = 0; offset < collected.length; offset += taken) {
+		const candidates = collected.slice(offset, offset + BATCH_SIZE);
+		const bodies = candidates.map(({ element, trackRef }, localIndex) => {
 			const alias = aliasFor(element, `element-${offset + localIndex}`);
 			const resolvedTrackId = mapReference(
 				trackIds,
@@ -356,6 +363,15 @@ async function addManifestElements({
 			});
 			return body;
 		});
+		// A request carries the 3D LUT cubes its filters first use, and stops
+		// short of a full batch when those would not fit.
+		const { count, body: payload } = takeBatchWithCubes({
+			items: bodies,
+			cubes,
+			maxItems: BATCH_SIZE,
+		});
+		taken = count;
+		const chunk = candidates.slice(0, count);
 
 		const result = await client
 			.post<{
@@ -403,12 +419,14 @@ async function updateManifestElements({
 	manifest,
 	elementIds,
 	expectedElements,
+	cubes,
 }: {
 	client: EditorApiClient;
 	projectId: string;
 	manifest: TimelineManifest;
 	elementIds: Map<string, string>;
 	expectedElements: Map<string, ManifestElement>;
+	cubes: ManifestCubes;
 }): Promise<void> {
 	const updates = manifest.updates ?? [];
 	if (updates.length === 0) return;
@@ -426,8 +444,13 @@ async function updateManifestElements({
 		expectedElements.set(alias, body);
 		return { elementId, ...body };
 	});
-	for (let offset = 0; offset < payload.length; offset += BATCH_SIZE) {
-		const chunk = payload.slice(offset, offset + BATCH_SIZE);
+	for (let offset = 0, taken = 0; offset < payload.length; offset += taken) {
+		const { count, body: chunk } = takeBatchWithCubes({
+			items: payload.slice(offset, offset + BATCH_SIZE),
+			cubes,
+			maxItems: BATCH_SIZE,
+		});
+		taken = count;
 		const result = await client.patch<{
 			results: Array<{ index: number; success: boolean; error?: string }>;
 			failedCount: number;
@@ -507,10 +530,13 @@ export async function timelineApplyManifest(
 	const parsed = await resolveJsonInput(opts.manifest);
 	if (!isRecord(parsed))
 		return { success: false, error: "Manifest must be a JSON object" };
-	const manifest = parsed as TimelineManifest;
-	if (!Array.isArray(manifest.tracks)) {
+	if (!Array.isArray(parsed.tracks)) {
 		return { success: false, error: "Manifest must contain a tracks array" };
 	}
+	// From here on a filter's 3D LUT is a reference and `cubes` holds it once.
+	const { manifest, cubes } = shareManifestCubes({
+		manifest: parsed as TimelineManifest,
+	});
 	const projectId =
 		opts.projectId ??
 		manifest.projectId ??
@@ -614,6 +640,7 @@ export async function timelineApplyManifest(
 			mediaIds,
 			elementIds,
 			expectedElements,
+			cubes,
 		});
 		await updateManifestElements({
 			client,
@@ -621,6 +648,7 @@ export async function timelineApplyManifest(
 			manifest,
 			elementIds,
 			expectedElements,
+			cubes,
 		});
 		const transitionIds = await addManifestTransitions({
 			client,
