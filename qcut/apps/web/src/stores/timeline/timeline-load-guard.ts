@@ -17,9 +17,9 @@
  *   that project, whichever scene a save names. Only a read of that same
  *   project lifts it: the project can come back as the open one without
  *   being read again, when opening another project fails halfway. And when
- *   an open fails after it read the timeline, the tracks from before come
- *   back, so what they were comes back with them (`isTimelineUnread`,
- *   asked before the open and noted again by its rollback).
+ *   an open fails, the tracks from before come back, so what they were
+ *   comes back with them, either way (`isTimelineUnread` before the open,
+ *   `restoreTimelineUnread` in its rollback).
  *
  * Every save of the editor's tracks asks here first.
  *
@@ -60,6 +60,22 @@ export function isTimelineUnread({
 	projectId: string;
 }): boolean {
 	return unreadProjectIds.has(projectId);
+}
+
+/**
+ * Puts back what `isTimelineUnread` answered before an open that failed:
+ * the editor has the tracks from then again, the project's own or the
+ * stand-in, whatever the failed open read or could not read in between.
+ */
+export function restoreTimelineUnread({
+	projectId,
+	unread,
+}: {
+	projectId: string;
+	unread: boolean;
+}): void {
+	if (unread) unreadProjectIds.add(projectId);
+	else unreadProjectIds.delete(projectId);
 }
 
 /** Test seam: no project is held back. */
