@@ -177,6 +177,7 @@ import {
 import { registerSearchRoutes } from "./claude-http-search-routes.js";
 import { registerGenerateRoutes } from "./claude-http-generate-routes.js";
 import {
+	type EditorWindowState,
 	getRequestCorrelationId,
 	registerMetaRoutes,
 	wrapRouterWithCorrelationTracking,
@@ -369,7 +370,7 @@ export interface WindowAccessor {
 
 export interface SharedRouteOptions {
 	runDeepHealthChecks?: () => Promise<DeepHealthReport>;
-	getWindowState?: () => Promise<{ hasWindow: boolean; count: number }>;
+	getWindowState?: () => Promise<EditorWindowState>;
 }
 
 /**
