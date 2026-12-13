@@ -6,6 +6,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { parse } from "node:url";
 import { generateId } from "./helpers.js";
+import { stringifyJson } from "./oversized-json.js";
 import type {
 	CommandLifecycle,
 	CorrelationId,
@@ -178,13 +179,36 @@ export function createRouter(): Router {
 			responseBody.lifecycle = meta.lifecycle;
 		}
 
-		res.writeHead(status, {
+		// The text is made before any header goes out: an answer that cannot
+		// be written (too large for one string) is then reported as an error
+		// instead of leaving the caller with headers and no body.
+		let responseStatus = status;
+		let responseText: string;
+		try {
+			responseText = stringifyJson({
+				value: responseBody,
+				what: "The answer",
+			});
+		} catch (error) {
+			responseStatus = 500;
+			responseText = JSON.stringify({
+				success: false,
+				error:
+					error instanceof Error
+						? error.message
+						: "The answer could not be written as JSON",
+				timestamp: Date.now(),
+				correlationId,
+			});
+		}
+
+		res.writeHead(responseStatus, {
 			"Content-Type": "application/json",
 			"X-Correlation-Id": correlationId,
 			// A refused body may still be streaming in; the socket is not reusable.
-			...(status === 413 ? { Connection: "close" } : {}),
+			...(responseStatus === 413 ? { Connection: "close" } : {}),
 		});
-		res.end(JSON.stringify(responseBody));
+		res.end(responseText);
 	}
 
 	async function handle(req: IncomingMessage, res: ServerResponse) {
