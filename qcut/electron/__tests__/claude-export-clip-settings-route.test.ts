@@ -140,7 +140,16 @@ describe("export start and clip settings the native export does not draw", () =>
 
 	it("exports a clip it can draw in full natively", async () => {
 		await expect(
-			startExport([mainTrack(clip({ x: 100, opacity: 0.5 }))])
+			startExport([
+				mainTrack(
+					clip({
+						x: 100,
+						opacity: 0.5,
+						flipHorizontal: true,
+						crop: { top: 0.2, right: 0, bottom: 0, left: 0 },
+					})
+				),
+			])
 		).resolves.toMatchObject({ jobId: "native-job" });
 		expect(startRendererExportJob).not.toHaveBeenCalled();
 	});
@@ -148,12 +157,12 @@ describe("export start and clip settings the native export does not draw", () =>
 	it("sends a clip with a setting the snapshot has no field for to the renderer, by name", async () => {
 		await expect(
 			startExport([
-				mainTrack(clip({ rendererOnlyVisuals: ["crop", "chroma key"] })),
+				mainTrack(clip({ rendererOnlyVisuals: ["mask", "chroma key"] })),
 			])
 		).resolves.toMatchObject({ jobId: "renderer-job" });
 		expect(startExportJob).not.toHaveBeenCalled();
 		expect(rendererReasons()).toEqual([
-			"clip settings the native export does not draw (crop, chroma key)",
+			"clip settings the native export does not draw (mask, chroma key)",
 		]);
 	});
 
@@ -202,7 +211,7 @@ describe("export start and clip settings the native export does not draw", () =>
 	it("exports natively when the clip is on a hidden track", async () => {
 		await expect(
 			startExport([
-				{ ...mainTrack(clip({ rendererOnlyVisuals: ["crop"] })), hidden: true },
+				{ ...mainTrack(clip({ rendererOnlyVisuals: ["mask"] })), hidden: true },
 				{ ...mainTrack(clip({ id: "clip-2" })), id: "second", index: 1 },
 			])
 		).resolves.toMatchObject({ jobId: "native-job" });
