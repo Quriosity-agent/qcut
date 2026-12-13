@@ -44,6 +44,10 @@ vi.mock("@/stores/timeline/scene-store", () => ({
 	},
 }));
 
+import {
+	noteTimelineLoadFailed,
+	noteTimelineLoaded,
+} from "@/stores/timeline/timeline-load-guard";
 import { useSaveOnVisibilityChange } from "../use-save-on-visibility-change";
 
 describe("visibility save scene authority", () => {
@@ -55,6 +59,7 @@ describe("visibility save scene authority", () => {
 			configurable: true,
 			value: "hidden",
 		});
+		noteTimelineLoaded();
 	});
 
 	it("saves to the scene selected by the active project", async () => {
@@ -71,5 +76,23 @@ describe("visibility save scene authority", () => {
 				tracks,
 			});
 		});
+	});
+
+	it("leaves the stored timeline alone when the one on screen failed to load", async () => {
+		// The editor shows an empty timeline in place of the one it could not
+		// read; hiding the window must not write it over the stored tracks.
+		noteTimelineLoadFailed({ projectId: "project-1" });
+		renderHook(() => useSaveOnVisibilityChange());
+
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+
+		// The project's own record is still saved, which is how the save's end
+		// is seen here.
+		await waitFor(() => {
+			expect(mocks.saveProject).toHaveBeenCalledTimes(1);
+		});
+		expect(mocks.saveProjectTimeline).not.toHaveBeenCalled();
 	});
 });
