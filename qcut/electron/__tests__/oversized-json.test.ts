@@ -105,6 +105,16 @@ describe("where a value's bulk is", () => {
 		).toContain("Most of it is in labels: 1 of them, 1,024 values in all.");
 	});
 
+	it("counts long strings wherever they sit in a list", () => {
+		// A number first, then the strings that make up nearly all of it.
+		const mixed = [0, ...new Array(1023).fill("x".repeat(600_000))];
+		const parts = heaviestJsonParts({
+			value: { notes: "n".repeat(20_000), mixed },
+		});
+		expect(parts.map((part) => part.path)).toEqual(["mixed", "notes (text)"]);
+		expect(parts[0]).toEqual({ path: "mixed", count: 1, items: 1024 });
+	});
+
 	it("names the place and, for clips' own LUTs, what to do about it", () => {
 		expect(
 			describeOversizedJson({
