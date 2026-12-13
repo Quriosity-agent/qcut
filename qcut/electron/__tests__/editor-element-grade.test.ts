@@ -10,6 +10,8 @@ import {
 	elementColor,
 	elementFilter,
 } from "../native-pipeline/editor/editor-handlers-element-grade.js";
+import type { CubeLut } from "../types/color-cube-lut.js";
+import { sharedCubeId } from "../types/shared-cube-luts.js";
 
 /** A client that records PATCH bodies and serves one timeline snapshot. */
 function fakeClient({ timeline }: { timeline?: unknown } = {}) {
@@ -269,6 +271,158 @@ describe("editor element filter", () => {
 		).toMatchObject({
 			success: false,
 			error: expect.stringContaining("0 and 100"),
+		});
+	});
+
+	/**
+	 * 2026-12-13: a catalogue filter on a 47-clip track went out as 47
+	 * requests of 14.7 MB, one copy of its 64³ LUT per clip.
+	 */
+	describe("on a whole track", () => {
+		const cube = {
+			size: 64,
+			domainMin: [0, 0, 0],
+			domainMax: [1, 1, 1],
+			values: Array.from({ length: 64 ** 3 * 3 }, (_, index) =>
+				Math.fround(((index * 31) % 255) / 255)
+			),
+		};
+		const softGlow = {
+			...effect,
+			id: "filter-x-1",
+			resourceId: "7447126702137904420",
+			implementation: "shader",
+			fidelity: "structural" as const,
+			color: {
+				multiPass: {
+					enabled: true,
+					intensity: 55,
+					passes: [
+						{ kind: "bloom", threshold: 0.86, radius: 13, amount: 70 },
+						{ kind: "lut", cube, intensity: 80 },
+					],
+				},
+			},
+		};
+		const cubeId = sharedCubeId({ cube: cube as CubeLut });
+		const mainTrack = ({ withStacks = false } = {}) => ({
+			tracks: [
+				{
+					id: "main",
+					elements: Array.from({ length: 47 }, (_, index) => ({
+						id: `clip-${index + 1}`,
+						type: "media",
+						...(withStacks
+							? {
+									filterStack: {
+										effects: [{ ...effect, id: `old-${index + 1}` }],
+									},
+								}
+							: {}),
+					})),
+				},
+			],
+		});
+		type Sent = {
+			updates: Array<{
+				elementId: string;
+				changes: { filterStack: { effects: Array<typeof softGlow> } };
+			}>;
+		};
+		const lutOf = (update: Sent["updates"][number]) =>
+			update.changes.filterStack.effects.at(-1)?.color.multiPass.passes[1].cube;
+
+		it("sends the filter's cube once and refers to it from the other clips", async () => {
+			const { client, patches } = fakeClient({ timeline: mainTrack() });
+			const resolve = vi.fn(async () => ({
+				effects: [softGlow],
+				warnings: [],
+			}));
+			const result = await elementFilter(
+				client,
+				opts({
+					command: "editor:element:filter",
+					trackId: "main",
+					resourceIds: ["7447126702137904420"],
+					intensity: 55,
+				}),
+				{ resolve }
+			);
+			expect(result).toMatchObject({ success: true, data: { updated: 47 } });
+			expect(patches).toHaveLength(1);
+			const { updates } = patches[0].body as Sent;
+			expect(updates.map((update) => update.elementId)).toEqual(
+				Array.from({ length: 47 }, (_, index) => `clip-${index + 1}`)
+			);
+			expect(lutOf(updates[0])).toBe(cube);
+			for (const update of updates.slice(1)) {
+				expect(lutOf(update)).toEqual({ sharedCubeId: cubeId });
+			}
+			const oneClipBytes = JSON.stringify({
+				filterStack: { enabled: true, effects: [softGlow] },
+			}).length;
+			expect(oneClipBytes).toBeGreaterThan(10 * 1024 * 1024);
+			expect(JSON.stringify(patches[0].body).length).toBeLessThan(
+				oneClipBytes + 64 * 1024
+			);
+		});
+
+		it("appends to every clip's own stack in one request", async () => {
+			const { client, patches } = fakeClient({
+				timeline: mainTrack({ withStacks: true }),
+			});
+			const resolve = vi.fn(async () => ({
+				effects: [softGlow],
+				warnings: [],
+			}));
+			const result = await elementFilter(
+				client,
+				opts({
+					command: "editor:element:filter",
+					trackId: "main",
+					resourceIds: ["7447126702137904420"],
+					append: true,
+				}),
+				{ resolve }
+			);
+			expect(result).toMatchObject({ success: true, data: { updated: 47 } });
+			expect(patches).toHaveLength(1);
+			const { updates } = patches[0].body as Sent;
+			expect(updates).toHaveLength(47);
+			for (const [index, update] of updates.entries()) {
+				const { effects } = update.changes.filterStack;
+				expect(effects.map((item) => item.id)).toEqual([
+					`old-${index + 1}`,
+					"filter-x-1",
+				]);
+				expect(lutOf(update)).toEqual(
+					index === 0 ? cube : { sharedCubeId: cubeId }
+				);
+			}
+		});
+
+		it("says how far it got when a request gets no answer", async () => {
+			const { client } = fakeClient({ timeline: mainTrack() });
+			(client.patch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+				new Error("The editor window crashed (reason: oom, exit code 5)")
+			);
+			const resolve = vi.fn(async () => ({
+				effects: [softGlow],
+				warnings: [],
+			}));
+			await expect(
+				elementFilter(
+					client,
+					opts({
+						command: "editor:element:filter",
+						trackId: "main",
+						resourceIds: ["7447126702137904420"],
+					}),
+					{ resolve }
+				)
+			).rejects.toThrow(
+				"The editor window crashed (reason: oom, exit code 5) (0 of 47 clips were updated before this; the request for the next 47 got no answer and may still be applied. Read the timeline before retrying.)"
+			);
 		});
 	});
 });
