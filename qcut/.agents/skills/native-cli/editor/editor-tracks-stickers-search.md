@@ -146,7 +146,9 @@ any `warnings` (a safe-passthrough resolution is reported, not applied).
 `--append` keeps the clip's current effects; `--clear` removes them all.
 
 `timeline apply --replace` overwrites the whole timeline. Export the current
-timeline first (`editor timeline export`) so the change can be reverted.
+timeline first (`editor timeline export`) so the change can be reverted. The
+export is not a full backup of a clip that lists `rendererOnlyVisuals` (see
+below): those settings are not in the file and do not come back with it.
 
 How an apply fails:
 
@@ -174,7 +176,10 @@ A manifest's `media` list may be any length; files are imported 20 at a time.
 ### What a manifest carries, and what comes back from `timeline export`
 
 `timeline export` writes everything `timeline apply` reads, so an export can be
-applied back (`--replace` into the same project restores a backup):
+applied back (`--replace` into the same project restores what is listed
+here). What a clip names in `rendererOnlyVisuals` is the exception: it is not
+in the file, so a clip restored from it has lost its perspective, mask,
+custom cutout, chroma key or animations.
 
 - **Tracks** carry `type`, `name`, `colorLabel`, `muted`, `hidden`, `locked`
   and, for audio and media tracks, `audio` (level, pan, bus, solo, ducking,
