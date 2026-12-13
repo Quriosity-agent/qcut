@@ -14,7 +14,9 @@
  * - When reading the timeline failed, the editor shows an empty timeline in
  *   its place for good. That is kept here, by project: the editor holds one
  *   timeline at a time, and after a failed load nothing it holds belongs in
- *   that project, whichever scene a save names.
+ *   that project, whichever scene a save names. Only a read of that same
+ *   project lifts it: the project can come back as the open one without
+ *   being read again, when opening another project fails halfway.
  *
  * Every save of the editor's tracks asks here first.
  *
@@ -28,7 +30,8 @@ export const TIMELINE_NOT_LOADED_STATUS =
 /** Why the editor's tracks are not a project's timeline. */
 export type TimelineSaveRefusal = "project-loading" | "timeline-not-loaded";
 
-let unreadProjectId: string | null = null;
+/** Projects whose timeline could not be read and has not been read since. */
+const unreadProjectIds = new Set<string>();
 
 /** The editor shows a placeholder for this project's timeline. */
 export function noteTimelineLoadFailed({
@@ -36,12 +39,17 @@ export function noteTimelineLoadFailed({
 }: {
 	projectId: string;
 }): void {
-	unreadProjectId = projectId;
+	unreadProjectIds.add(projectId);
 }
 
-/** A timeline was read into the editor: what it holds is real again. */
-export function noteTimelineLoaded(): void {
-	unreadProjectId = null;
+/** This project's timeline was read into the editor. */
+export function noteTimelineLoaded({ projectId }: { projectId: string }): void {
+	unreadProjectIds.delete(projectId);
+}
+
+/** Test seam: no project is held back. */
+export function resetTimelineLoadGuard(): void {
+	unreadProjectIds.clear();
 }
 
 /**
@@ -57,7 +65,7 @@ export function timelineSaveRefusal({
 	loadedProjectId: string | null;
 }): TimelineSaveRefusal | null {
 	if (loadedProjectId !== projectId) return "project-loading";
-	if (unreadProjectId === projectId) return "timeline-not-loaded";
+	if (unreadProjectIds.has(projectId)) return "timeline-not-loaded";
 	return null;
 }
 
