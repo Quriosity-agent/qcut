@@ -624,6 +624,8 @@ describe("Claude HTTP Server", () => {
 			hasWindow: false,
 			count: 0,
 			note: "QCut's window is closed; editor commands reopen it.",
+			// No renderer process was lost (editor-renderer-watch.test.ts).
+			renderer: { status: "ok", crashCount: 0 },
 		});
 	});
 
