@@ -52,7 +52,6 @@ import {
 	ClipMediaMissingError,
 	type MissingClipMedia,
 } from "./missing-clip-media.js";
-import { clipSettingsRendererReasons } from "../../../types/clip-settings-export-policy.js";
 import { mediaOverlayRendererReason } from "../../../types/media-overlay-export-policy.js";
 import { probeHasAudioStream } from "../../../ffmpeg/utils.js";
 import {
@@ -168,9 +167,14 @@ function isTimelineEmpty({ timeline }: { timeline: ClaudeTimeline }): boolean {
  * from its in-memory stores, but those can lag behind the persisted policy
  * inputs (disk sidecars, serialized timeline) after a project reopen, so the
  * decision made here from the durable inputs is pinned onto the request.
- * Media overlays the native engine cannot stack go to the muxer too, and so
- * do clip settings and effect layers it cannot draw: the muxer draws every
- * layer the way the preview does.
+ * Media overlays the native engine cannot stack go to the muxer too: it
+ * draws every layer the way the preview does.
+ *
+ * Clip settings the native engine cannot draw (clip-settings-export-policy)
+ * are not pinned: the renderer's own choice, its FFmpeg engine unless
+ * something else on the timeline needs the muxer, is the one that draws a
+ * clip's animations, chroma key, cutout, freeze frame and speed curve. The
+ * muxer draws none of those.
  */
 function rendererExportRequiresMuxer({
 	mediaFiles,
@@ -189,8 +193,7 @@ function rendererExportRequiresMuxer({
 			scope: "timeline",
 			tracks: timeline.tracks,
 		}).length > 0 ||
-		mediaOverlayRendererReason({ timeline }) !== null ||
-		clipSettingsRendererReasons({ timeline }).length > 0
+		mediaOverlayRendererReason({ timeline }) !== null
 	);
 }
 
