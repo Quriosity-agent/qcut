@@ -15,7 +15,13 @@ import {
 	FolderData,
 } from "./types";
 import type { MediaFolder } from "@/stores/media/media-store-types";
-import { TimelineTrack } from "@/types/timeline";
+import type { ColorCubeLut, TimelineTrack } from "@/types/timeline";
+import {
+	type SharedCubeLocation,
+	loadSharedCubes,
+	removeSharedCubes,
+	saveSharedCubes,
+} from "./shared-cube-storage";
 import { generateImageThumbnailDataUrl } from "@/lib/media/image-utils";
 import { debugLog, debugError, debugWarn } from "@/lib/debug/debug-config";
 import type { ChunkedFileSource } from "./chunked-file-source";
@@ -234,6 +240,27 @@ class StorageService {
 			"timeline",
 			this.config.version
 		);
+	}
+
+	/** Where a timeline's shared 3D LUT cubes are kept: beside its record. */
+	private getTimelineSharedCubes({
+		projectId,
+		sceneId,
+	}: {
+		projectId: string;
+		sceneId?: string;
+	}): SharedCubeLocation {
+		const scope = sceneId
+			? `${this.config.timelineDb}-${projectId}-${sceneId}`
+			: `${this.config.timelineDb}-${projectId}`;
+		return {
+			scope,
+			records: new IndexedDBAdapter<ColorCubeLut>(
+				scope,
+				"timeline",
+				this.config.version
+			),
+		};
 	}
 
 	// Project operations
@@ -872,6 +899,11 @@ class StorageService {
 		return this.saveTimeline({ projectId, tracks, sceneId });
 	}
 
+	/**
+	 * A timeline for the editor: its tracks, with the 3D LUT cubes its filter
+	 * effects refer to read into the shared cube store. `loadTimeline` reads
+	 * the tracks alone, which is all a duration or a thumbnail needs.
+	 */
 	async loadProjectTimeline({
 		projectId,
 		sceneId,
@@ -879,7 +911,14 @@ class StorageService {
 		projectId: string;
 		sceneId?: string;
 	}): Promise<TimelineTrack[] | null> {
-		return this.loadTimeline({ projectId, sceneId });
+		const tracks = await this.loadTimeline({ projectId, sceneId });
+		if (tracks) {
+			await loadSharedCubes({
+				...this.getTimelineSharedCubes({ projectId, sceneId }),
+				tracks,
+			});
+		}
+		return tracks;
 	}
 
 	async deleteProjectTimeline({
@@ -894,6 +933,9 @@ class StorageService {
 			sceneId,
 		});
 		await timelineAdapter.remove("timeline");
+		await removeSharedCubes(
+			this.getTimelineSharedCubes({ projectId, sceneId })
+		);
 	}
 
 	// Scene-aware timeline operations
@@ -914,6 +956,11 @@ class StorageService {
 			tracks,
 			lastModified: new Date().toISOString(),
 		};
+		// The cubes first, so the stored timeline never refers to a missing one.
+		await saveSharedCubes({
+			...this.getTimelineSharedCubes({ projectId, sceneId }),
+			tracks,
+		});
 		await timelineAdapter.set("timeline", timelineData);
 	}
 
