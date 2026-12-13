@@ -16,7 +16,10 @@
  *   timeline at a time, and after a failed load nothing it holds belongs in
  *   that project, whichever scene a save names. Only a read of that same
  *   project lifts it: the project can come back as the open one without
- *   being read again, when opening another project fails halfway.
+ *   being read again, when opening another project fails halfway. And when
+ *   an open fails after it read the timeline, the tracks from before come
+ *   back, so what they were comes back with them (`isTimelineUnread`,
+ *   asked before the open and noted again by its rollback).
  *
  * Every save of the editor's tracks asks here first.
  *
@@ -45,6 +48,18 @@ export function noteTimelineLoadFailed({
 /** This project's timeline was read into the editor. */
 export function noteTimelineLoaded({ projectId }: { projectId: string }): void {
 	unreadProjectIds.delete(projectId);
+}
+
+/**
+ * Whether the editor's tracks stand in for `projectId`'s timeline, which
+ * could not be read.
+ */
+export function isTimelineUnread({
+	projectId,
+}: {
+	projectId: string;
+}): boolean {
+	return unreadProjectIds.has(projectId);
 }
 
 /** Test seam: no project is held back. */
