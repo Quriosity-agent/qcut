@@ -3,25 +3,30 @@
  * way to draw, and for effect layers, which it has no pass for.
  *
  * The native export draws a clip from the timeline snapshot: its place,
- * size, turn, opacity, fit, grade, enhancements, constant speed, its blend
- * mode over a clip below, and the keyframes listed here. Whatever else the
- * preview shows of the clip used to be left out of the file without a word.
- * A timeline with any of it is a renderer export instead, which draws what
- * the preview draws:
+ * size, turn, opacity, fit, crop, flips, grade, enhancements, constant
+ * speed, its blend mode over a clip below, and the keyframes listed here.
+ * Whatever else the preview shows of the clip used to be left out of the
+ * file without a word. A timeline with any of it is a renderer export
+ * instead: the editor exports it the way it does an export started in its
+ * window, with the engine it picks itself (see `rendererExportRequiresMuxer`
+ * for why none is pinned).
  *
- * - `rendererOnlyVisuals`: what the snapshot has no field for (crop, flip,
- *   perspective, mask, custom cutout, chroma key, the in, out and combo
- *   animations). The editor names them, see
+ * - `rendererOnlyVisuals`: what the snapshot has no field for (perspective,
+ *   mask, custom cutout, chroma key, the in, out and combo animations). The
+ *   editor names them, see
  *   apps/web/src/lib/claude-bridge/renderer-only-visuals.ts.
  * - Reverse, a freeze frame and a speed curve: they are in the snapshot,
  *   and the picture is cut as if they were not.
- * - A keyframe track with an easing: the native curves are not the
- *   preview's (up to 7% of the move apart for the three eases; the spring
- *   never overshoots), and on a joined clip the track is not animated at
- *   all.
  * - On a joined clip (one with no clip under it), every keyframe track the
  *   joined picture does not animate. It animates x, y and opacity along
- *   straight lines; an overlay is drawn with all of its tracks.
+ *   straight lines; an eased track stayed still.
+ *
+ * An overlay is drawn with all of its tracks, eased ones on the curves of
+ * electron/ffmpeg/keyframe-expression.ts. Those are not the preview's (up to
+ * 7% of the move apart for the three eases, and the spring never
+ * overshoots), but they are the renderer's FFmpeg engine's too, so sending
+ * an overlay there would change nothing: `--engine muxer` is the engine
+ * that draws the preview's curves.
  *
  * @module electron/types/clip-settings-export-policy
  */
@@ -63,7 +68,7 @@ const MEDIA_CLIP_TYPES: ReadonlySet<string> = new Set([
 	"image",
 ]);
 
-/** The easings whose native curve is not the preview's. */
+/** The easings a keyframe can have besides linear. */
 const EASINGS: ReadonlySet<string> = new Set([
 	"easeIn",
 	"easeOut",
@@ -91,7 +96,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The keyframe tracks of `element` the native export would not draw as the preview does. */
+/**
+ * The keyframe tracks of a joined clip that the joined picture leaves still:
+ * every track but an all-linear x, y or opacity one. An overlay has none.
+ */
 function undrawnKeyframes({
 	element,
 	joined,
@@ -99,37 +107,35 @@ function undrawnKeyframes({
 	element: Record<string, unknown>;
 	joined: boolean;
 }): string[] {
-	if (!isRecord(element.keyframes)) return [];
+	if (!joined || !isRecord(element.keyframes)) return [];
 	const names: string[] = [];
 	for (const [property, channel] of Object.entries(element.keyframes)) {
 		if (!Array.isArray(channel) || channel.length === 0) continue;
 		// The preview sets these aside with the blend section switched off.
 		if (property === "opacity" && element.blendEnabled === false) continue;
+		const fallback = JOINED_TRACK_DEFAULTS[property];
+		if (fallback !== undefined && isLinearKeyframeTrack(channel)) continue;
 		const keyframes = channel
 			.filter(isRecord)
 			.sort((left, right) => Number(left.frame) - Number(right.frame));
-		// A keyframe's easing shapes the way to it, so the first one's is unused.
-		if (
-			keyframes
-				.slice(1)
-				.some(({ easing }) => typeof easing === "string" && EASINGS.has(easing))
-		) {
-			names.push("eased keyframes");
-			continue;
-		}
-		if (!joined) continue;
-		const fallback = JOINED_TRACK_DEFAULTS[property];
-		if (fallback === undefined) {
-			names.push(`${trackSubject({ property })} keyframes`);
-			continue;
-		}
-		if (isLinearKeyframeTrack(channel)) continue;
 		const staticValue =
 			typeof element[property] === "number" ? element[property] : fallback;
 		// One keyframe is a constant: the same picture when it is the clip's
 		// static value, which the joined picture draws.
-		if (keyframes.length === 1 && keyframes[0].value === staticValue) continue;
-		names.push(`${trackSubject({ property })} keyframes`);
+		if (
+			fallback !== undefined &&
+			keyframes.length === 1 &&
+			keyframes[0].value === staticValue
+		) {
+			continue;
+		}
+		// A keyframe's easing shapes the way to it, so the first one's is unused.
+		const eased = keyframes
+			.slice(1)
+			.some(({ easing }) => typeof easing === "string" && EASINGS.has(easing));
+		names.push(
+			eased ? "eased keyframes" : `${trackSubject({ property })} keyframes`
+		);
 	}
 	return names;
 }
