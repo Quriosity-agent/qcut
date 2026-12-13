@@ -154,6 +154,12 @@ name the cubes in its own `sharedCubes` as it likes) and also a cube written
 in place, which the editor moves to the table. A reference to a cube that
 neither the request nor the project holds is refused, naming the id.
 
+If a clip refers to a cube the project no longer holds (its record could not
+be read), `timeline export` still answers and lists the ids in a top-level
+`missingSharedCubes`. Those filters draw nothing in the preview, and a video
+export stops with the id instead of writing a file without the filter. Put
+the filter on those clips again (`element filter`) or remove it.
+
 `timeline apply --replace` overwrites the whole timeline. Export the current
 timeline first (`editor timeline export`) so the change can be reverted. The
 export is not a full backup of a clip that lists `rendererOnlyVisuals` (see
