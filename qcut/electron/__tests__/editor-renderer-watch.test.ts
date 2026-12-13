@@ -24,6 +24,7 @@ function fakeWindow() {
 	let crashed = false;
 	// What reaches the page: the watcher puts its own check in front of it.
 	const sent = vi.fn();
+	const typed = vi.fn();
 	const win = {
 		isDestroyed: () => false,
 		on: (event: string, listener: () => void) =>
@@ -33,6 +34,10 @@ function fakeWindow() {
 			isCrashed: () => crashed,
 			isLoading: () => false,
 			send: sent as (channel: string, ...args: unknown[]) => void,
+			sendInputEvent: typed as (event: unknown) => void,
+			insertText: vi.fn(async (text: string) => {
+				typed(text);
+			}),
 			executeJavaScript: vi.fn(async () => true),
 			once: (event: string, listener: () => void) =>
 				contentsEvents.once(event, listener),
@@ -45,6 +50,7 @@ function fakeWindow() {
 		win: win as unknown as WatchedWindow,
 		reload: win.webContents.reload,
 		sent,
+		typed,
 		/** A new renderer process is there; its page has not loaded yet. */
 		revive: () => {
 			crashed = false;
@@ -82,6 +88,15 @@ function fakeWindow() {
 		},
 		emit: (event: "unresponsive" | "responsive" | "closed") =>
 			windowEvents.emit(event),
+	};
+}
+
+/** The window's page as handlers reach it. */
+function pageOf(win: WatchedWindow) {
+	return win.webContents as unknown as {
+		send: (channel: string, ...args: unknown[]) => void;
+		sendInputEvent: (event: unknown) => void;
+		insertText: (text: string) => Promise<void>;
 	};
 }
 
@@ -227,8 +242,7 @@ describe("the editor window's renderer", () => {
 	 */
 	it("keeps a request it failed from reaching the window that comes back", async () => {
 		const context = await setup();
-		const { send } = context.win.webContents;
-		if (!send) throw new Error("the fake window has no send");
+		const { send } = pageOf(context.win);
 		let probesDone: () => void = () => {};
 		const probes = new Promise<void>((resolve) => {
 			probesDone = resolve;
@@ -323,6 +337,54 @@ describe("the editor window's renderer", () => {
 		expect(context.logger.error).toHaveBeenLastCalledWith(
 			"[EditorWindow] The editor's renderer process is gone again (reason: oom, exit code 5): 3 times within 60 s. Not reloading the window any more; restart QCut."
 		);
+	});
+
+	/**
+	 * Typing waits between characters. A request that was typing when the
+	 * renderer died would go on typing into whatever has the focus in the
+	 * window that came back.
+	 */
+	it("stops a request it failed from typing into the window that comes back", async () => {
+		const context = await setup();
+		const page = pageOf(context.win);
+		let nextCharacter: () => void = () => {};
+		const pause = new Promise<void>((resolve) => {
+			nextCharacter = resolve;
+		});
+		let finished = false;
+		const typing = context.watch.failWhenEditorRendererGoes({
+			run: async () => {
+				await page.insertText("a");
+				page.sendInputEvent({ type: "keyDown", keyCode: "Tab" });
+				await pause;
+				await page.insertText("b");
+				page.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
+				finished = true;
+			},
+			doing: "pointer:type",
+		});
+		await vi.waitFor(() => expect(context.typed).toHaveBeenCalledTimes(2));
+
+		context.lose();
+		await expect(typing).rejects.toThrow(
+			"while QCut was handling pointer:type"
+		);
+		context.runScheduled();
+		context.finishLoad();
+
+		nextCharacter();
+		// The request ran to its end; nothing of it reached the page.
+		await vi.waitFor(() => expect(finished).toBe(true));
+		expect(context.typed).toHaveBeenCalledTimes(2);
+		expect(context.logger.warn).toHaveBeenCalledWith(
+			"[EditorWindow] The editor window crashed (reason: oom, exit code 5) while QCut was handling pointer:type; what is left of that request (insertText) is not sent to the window that came back."
+		);
+		// Typing by a request of its own time goes through.
+		await context.watch.failWhenEditorRendererGoes({
+			run: () => page.insertText("c"),
+			doing: "pointer:type",
+		});
+		expect(context.typed).toHaveBeenLastCalledWith("c");
 	});
 
 	/** A project that takes a few minutes to exhaust the renderer each time. */
