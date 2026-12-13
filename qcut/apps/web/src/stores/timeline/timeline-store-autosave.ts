@@ -24,11 +24,15 @@ import type { StoreGet, StoreSet } from "./timeline-store-operations";
 import { getTimelineElementDuration } from "@/lib/timeline";
 import {
 	TIMELINE_NOT_LOADED_STATUS,
-	isTimelinePlaceholder,
+	timelineSaveRefusal,
 } from "./timeline-load-guard";
 
 // Module-level timer for debounced auto-save
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+/** How soon an autosave held back by a project still loading is tried again. */
+const LOADING_RETRY_MS = 250;
+/** A minute of retries: a load that takes longer has stalled. */
+const LOADING_RETRY_LIMIT = 240;
 
 /**
  * Returns the auto-save timer reference for external cancellation (e.g., saveImmediate).
@@ -74,10 +78,14 @@ export function createAutoSaveHelpers(get: StoreGet, set: StoreSet) {
 		});
 	};
 
-	const autoSaveTimelineGuarded = async (scheduledProjectId: string) => {
+	const autoSaveTimelineGuarded = async (
+		scheduledProjectId: string,
+		attempt = 0
+	) => {
 		try {
 			const { useProjectStore } = await import("../project-store");
-			const activeProject = useProjectStore.getState().activeProject;
+			const { activeProject, loadedProjectId, isLoading } =
+				useProjectStore.getState();
 
 			// Guard: Skip save if project changed since scheduling
 			if (!activeProject || activeProject.id !== scheduledProjectId) {
@@ -91,12 +99,33 @@ export function createAutoSaveHelpers(get: StoreGet, set: StoreSet) {
 				return;
 			}
 
-			// The tracks stand in for a timeline that failed to load: saving them
-			// would write an empty timeline over the stored one.
-			if (isTimelinePlaceholder({ projectId: activeProject.id })) {
+			// The tracks are not this project's timeline: they stand in for one
+			// that failed to load, or the project is still being opened. Saving
+			// them would write over the stored timeline.
+			const refusal = timelineSaveRefusal({
+				projectId: activeProject.id,
+				loadedProjectId,
+			});
+			if (
+				refusal === "project-loading" &&
+				isLoading &&
+				attempt < LOADING_RETRY_LIMIT
+			) {
+				// An edit the load itself made (a legacy sticker moved onto the
+				// timeline) is saved once the project is there.
+				autoSaveTimer = setTimeout(
+					() => autoSaveTimelineGuarded(scheduledProjectId, attempt + 1),
+					LOADING_RETRY_MS
+				);
+				return;
+			}
+			if (refusal) {
 				set({
 					isAutoSaving: false,
-					autoSaveStatus: TIMELINE_NOT_LOADED_STATUS,
+					autoSaveStatus:
+						refusal === "timeline-not-loaded"
+							? TIMELINE_NOT_LOADED_STATUS
+							: "Auto-save idle",
 				});
 				return;
 			}
