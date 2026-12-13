@@ -979,11 +979,12 @@ async function runFFmpegCommand({
 }
 
 /**
- * Converts one media keyframe channel to timeline-seconds tracks. Only the
- * all-linear shape animates in export (matching what draft import produces);
- * any other easing keeps the legacy static behavior for the channel.
+ * Converts one media keyframe channel (x, y or opacity) to a timeline-seconds
+ * track, in time order. Only the all-linear shape animates in export
+ * (matching what draft import produces); any other easing keeps the legacy
+ * static behavior for the channel.
  */
-function readPositionKeyframeTrack({
+function readLinearKeyframeTrack({
 	channel,
 	fps,
 }: {
@@ -1007,7 +1008,7 @@ function readPositionKeyframeTrack({
 			value: (entry as { value: number }).value,
 		});
 	}
-	return track;
+	return track.sort((left, right) => left.timeSeconds - right.timeSeconds);
 }
 
 /**
@@ -1032,24 +1033,30 @@ function readElementTransform({
 	const loose = element as { scaleX?: unknown; scaleY?: unknown };
 	const asFinite = (value: unknown, fallback: number) =>
 		typeof value === "number" && Number.isFinite(value) ? value : fallback;
-	const xKeyframes = readPositionKeyframeTrack({
+	const xKeyframes = readLinearKeyframeTrack({
 		channel: element.keyframes?.x,
 		fps,
 	});
-	const yKeyframes = readPositionKeyframeTrack({
+	const yKeyframes = readLinearKeyframeTrack({
 		channel: element.keyframes?.y,
 		fps,
 	});
+	// The preview switches opacity, and its keyframes, off with the blend
+	// section.
+	const blendOn = element.blendEnabled !== false;
+	const opacityKeyframes = blendOn
+		? readLinearKeyframeTrack({ channel: element.keyframes?.opacity, fps })
+		: undefined;
 	const transform: SegmentTransform = {
 		x: asFinite(element.x, 0),
 		y: asFinite(element.y, 0),
 		rotationDegrees: asFinite(element.rotation, 0),
 		scaleX: asFinite(loose.scaleX, 1),
 		scaleY: asFinite(loose.scaleY, 1),
-		// The preview switches opacity off with the blend section.
-		opacity: element.blendEnabled === false ? 1 : asFinite(element.opacity, 1),
+		opacity: blendOn ? asFinite(element.opacity, 1) : 1,
 		...(xKeyframes === undefined ? {} : { xKeyframes }),
 		...(yKeyframes === undefined ? {} : { yKeyframes }),
+		...(opacityKeyframes === undefined ? {} : { opacityKeyframes }),
 	};
 	return isIdentitySegmentTransform({ transform }) ? undefined : transform;
 }
@@ -1127,6 +1134,7 @@ export function buildExportSegmentScaleFilter({
 					width: settings.width,
 					height: settings.height,
 					playbackRate: segment.playbackRate ?? 1,
+					fps: settings.fps,
 				});
 	// A retimed clip's time is divided by its rate where the segment is cut
 	// (buildExportSegmentEncodeArgs), after these stages, which all read the
