@@ -59,6 +59,9 @@ describe("what a manifest shows to be wrong before it is applied", () => {
 									...clip,
 									blendMode: "overlay",
 									blendEnabled: true,
+									flipHorizontal: true,
+									flipVertical: false,
+									crop: { top: 0.25, left: 0.1 },
 									opacity: 0.8,
 									fitMode: "contain",
 									color: {
@@ -149,6 +152,30 @@ describe("what a manifest shows to be wrong before it is applied", () => {
 			"Element 'element-4': color.lut.cube.values must hold 81 numbers (size³ × 3 for size 3); it holds 24",
 			"Element 'element-5' is missing type",
 			"Element 'element-5' is missing startTime",
+		]);
+	});
+
+	it("names a crop or a flip the editor would refuse", () => {
+		expect(
+			manifestProblems({
+				manifest: {
+					elements: [
+						{ ...clip, alias: "sideways", crop: { upper: 0.2 } },
+						{ ...clip, alias: "deep", crop: { top: 0.97 } },
+						{ ...clip, alias: "gone", crop: { left: 0.5, right: 0.5 } },
+						{ ...clip, alias: "flat", crop: "half" },
+						{ ...clip, alias: "mirror", flipVertical: 1 },
+						// Text has no crop of its own to check.
+						{ type: "text", startTime: 0, duration: 1, crop: "anything" },
+					],
+				},
+			})
+		).toEqual([
+			"Element 'sideways': crop has no side 'upper': top, right, bottom, left",
+			"Element 'deep': crop.top must be between 0 and 0.95",
+			"Element 'gone': crop must leave some of the picture: two facing sides add up to under 0.99",
+			"Element 'flat': crop must be an object with top, right, bottom, left",
+			"Element 'mirror': flipVertical must be true or false",
 		]);
 	});
 
