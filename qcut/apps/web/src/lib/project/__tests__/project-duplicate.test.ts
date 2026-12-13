@@ -9,7 +9,8 @@ const storage = vi.hoisted(() => ({
 	copyProjectMedia: vi.fn(),
 	loadFolders: vi.fn(),
 	saveFolders: vi.fn(),
-	loadTimeline: vi.fn(),
+	// The read that also brings in the 3D LUT cubes filters refer to.
+	loadProjectTimeline: vi.fn(),
 	saveTimeline: vi.fn(),
 }));
 const platformStorage = vi.hoisted(() => ({
@@ -57,7 +58,7 @@ describe("copyProjectContents", () => {
 		vi.clearAllMocks();
 		storage.copyProjectMedia.mockResolvedValue(3);
 		storage.loadFolders.mockResolvedValue([{ id: "f1", name: "B-roll" }]);
-		storage.loadTimeline.mockImplementation(
+		storage.loadProjectTimeline.mockImplementation(
 			async ({ sceneId }: { sceneId?: string }) =>
 				sceneId === "scene-b" ? null : [{ id: `track-${sceneId ?? "legacy"}` }]
 		);
