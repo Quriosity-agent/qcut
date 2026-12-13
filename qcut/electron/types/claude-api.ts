@@ -401,6 +401,17 @@ export interface ClaudeElement
 	opacity?: number;
 	/** False switches a media clip's opacity and blend mode off, keeping their values. */
 	blendEnabled?: boolean;
+	/** Mirrors a media clip left to right, in its own frame (before scale, rotation and position). */
+	flipHorizontal?: boolean;
+	/** Mirrors a media clip top to bottom, in its own frame. */
+	flipVertical?: boolean;
+	/**
+	 * What is cut from each side of a media clip, as a fraction (0–0.95) of
+	 * the canvas the fitted clip fills; two facing sides add up to under
+	 * 0.99. The cut is made before the clip is flipped, scaled, rotated and
+	 * moved.
+	 */
+	crop?: { top?: number; right?: number; bottom?: number; left?: number };
 	/**
 	 * Reported by `timeline export`: the media clip's source video carries an
 	 * alpha channel. Read-only; `timeline apply` ignores it.
@@ -408,9 +419,9 @@ export interface ClaudeElement
 	hasAlpha?: boolean;
 	/**
 	 * Reported by `timeline export`: what a media clip shows that the
-	 * snapshot has no field for, any of crop, flip, perspective, mask, custom
-	 * cutout, chroma key, in animation, out animation, combo animation. Only
-	 * the editor's renderer draws these, so a timeline with one is a renderer
+	 * snapshot has no field for, any of perspective, mask, custom cutout,
+	 * chroma key, in animation, out animation, combo animation. Only the
+	 * editor's renderer draws these, so a timeline with one is a renderer
 	 * export (clip-settings-export-policy.ts). Absent when the clip has none.
 	 * Read-only; `timeline apply` ignores it.
 	 */
