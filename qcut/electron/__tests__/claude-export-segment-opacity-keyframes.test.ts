@@ -3,6 +3,11 @@ import {
 	buildExportSegmentScaleFilter,
 	collectExportSegments,
 } from "../claude/handlers/claude-export-handler/export-engine.js";
+import {
+	buildExportSegmentEncodeArgs,
+	buildExportSegmentInputArgs,
+} from "../claude/handlers/claude-export-handler/export-segment-encode.js";
+import type { ExportSegment } from "../claude/handlers/claude-export-handler/types.js";
 import type { ClaudeTimeline, MediaFile } from "../types/claude-api.js";
 
 /**
@@ -67,6 +72,26 @@ async function onlySegment(element: Record<string, unknown>) {
 	return segments[0];
 }
 
+/** The picture filter of the command that encodes `segment`. */
+function pictureFilter(segment: ExportSegment): string {
+	const settings = {
+		width: 1080,
+		height: 1920,
+		fps: 30,
+		codec: "libx264",
+		bitrate: "8M",
+	};
+	const args = buildExportSegmentEncodeArgs({
+		inputArgs: buildExportSegmentInputArgs({ segment }),
+		scaleFilter: buildExportSegmentScaleFilter({ segment, settings }),
+		segment,
+		settings,
+		audio: null,
+		outputPath: "/tmp/segment.mov",
+	});
+	return args[args.indexOf("-vf") + 1];
+}
+
 describe("native export of a main-track clip's opacity keyframes", () => {
 	it("reads linear opacity keyframes as a track in timeline seconds", async () => {
 		const segment = await onlySegment({ keyframes: { opacity: fadeOut } });
@@ -76,22 +101,40 @@ describe("native export of a main-track clip's opacity keyframes", () => {
 		]);
 	});
 
-	it("draws the track with the segment's picture filter", async () => {
-		const segment = await onlySegment({ keyframes: { opacity: fadeOut } });
-		const filter = buildExportSegmentScaleFilter({
-			segment,
-			settings: { width: 1080, height: 1920, fps: 30 },
-		});
-		// Each frame at the level of the output frame, of 30 a second, it is
-		// shown on.
+	it("draws the track on the segment's finished frames, ahead of the colour conversion", async () => {
+		const filter = pictureFilter(
+			await onlySegment({ keyframes: { opacity: fadeOut } })
+		);
+		const stage = filter.indexOf("null[opacity_in]");
+		// After the cut to the export's frames, each at its own time.
+		expect(filter.indexOf("fps=30:start_time=0:round=up")).toBeLessThan(stage);
+		expect(filter.indexOf("trim=end_frame=195")).toBeLessThan(stage);
 		expect(filter).toContain(
-			"5.5-6.5 [expr] colorchannelmixer@segment_opacity rr 1+(-1)*(ceil(T*30-0.000001)/30-TS)/(TE-TS)"
+			"5.5-6.5 [expr] colorchannelmixer@segment_opacity rr 1+(-1)*(T-5.5)/1"
 		);
 		expect(filter).toContain(
 			"6.5 [enter] colorchannelmixer@segment_opacity bb 0"
 		);
-		// The stage closes on a filter the rest of the chain is joined to.
-		expect(filter.endsWith("[opacity_out]null")).toBe(true);
+		// The conversion is the mixer's way back from RGB.
+		expect(filter.indexOf("[opacity_out]null,scale=out_color_matrix")).toBe(
+			filter.lastIndexOf("[opacity_out]null")
+		);
+		// Nothing of the track among the transform stages before the cut.
+		expect(filter.slice(0, filter.indexOf("tpad="))).not.toContain(
+			"colorchannelmixer"
+		);
+	});
+
+	it("leaves a clip without a track as it was", async () => {
+		const filter = pictureFilter(await onlySegment({ opacity: 0.5 }));
+		expect(filter).not.toContain("sendcmd");
+		expect(filter.indexOf("colorchannelmixer=rr=0.5")).toBeLessThan(
+			filter.indexOf("scale=out_color_matrix")
+		);
+		expect(filter.indexOf("scale=out_color_matrix")).toBeLessThan(
+			filter.indexOf("tpad=")
+		);
+		expect(filter.endsWith("trim=end_frame=195")).toBe(true);
 	});
 
 	it("puts keyframes in time order", async () => {
