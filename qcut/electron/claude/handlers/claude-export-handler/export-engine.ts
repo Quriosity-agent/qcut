@@ -171,6 +171,7 @@ import { buildStickerOverlayPass } from "./sticker-overlay.js";
 import { renderJianyingTextRasterLayers } from "./jianying-text-raster.js";
 import { buildTextRasterOverlayPassArgs } from "./text-raster-overlay-pass.js";
 import { readMediaRestrictedMetadata } from "../claude-media-restricted-metadata.js";
+import { isLinearKeyframeTrack } from "../../../types/clip-settings-export-policy.js";
 import {
 	isRestrictedMediaExportError,
 	isRestrictedStickerLabMetadata,
@@ -980,9 +981,9 @@ async function runFFmpegCommand({
 
 /**
  * Converts one media keyframe channel (x, y or opacity) to a timeline-seconds
- * track, in time order. Only the all-linear shape animates in export
- * (matching what draft import produces); any other easing keeps the legacy
- * static behavior for the channel.
+ * track, in time order. Only the all-linear shape animates in the joined
+ * picture (matching what draft import produces); a timeline with any other
+ * track on a joined clip is a renderer export (clip-settings-export-policy).
  */
 function readLinearKeyframeTrack({
 	channel,
@@ -991,24 +992,10 @@ function readLinearKeyframeTrack({
 	channel: unknown;
 	fps: number;
 }): SegmentPositionKeyframe[] | undefined {
-	if (!Array.isArray(channel) || channel.length < 2) return undefined;
-	const track: SegmentPositionKeyframe[] = [];
-	for (const entry of channel) {
-		if (
-			typeof entry !== "object" ||
-			entry === null ||
-			typeof (entry as { frame?: unknown }).frame !== "number" ||
-			typeof (entry as { value?: unknown }).value !== "number" ||
-			(entry as { easing?: unknown }).easing !== "linear"
-		) {
-			return undefined;
-		}
-		track.push({
-			timeSeconds: (entry as { frame: number }).frame / fps,
-			value: (entry as { value: number }).value,
-		});
-	}
-	return track.sort((left, right) => left.timeSeconds - right.timeSeconds);
+	if (!isLinearKeyframeTrack(channel)) return undefined;
+	return channel
+		.map(({ frame, value }) => ({ timeSeconds: frame / fps, value }))
+		.sort((left, right) => left.timeSeconds - right.timeSeconds);
 }
 
 /**
