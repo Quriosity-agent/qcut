@@ -72,6 +72,7 @@ import {
 import type { TextAnimationPhase } from "@/lib/text/text-animation-presets";
 import { assertTimelineProjectActive } from "./claude-timeline-project-guard";
 import { resolveNamedTrack } from "./claude-named-track";
+import { rendererOnlyMediaVisuals } from "./renderer-only-visuals";
 import {
 	normalizeCaptionStyleInput,
 	secondaryCaptionText,
@@ -2316,6 +2317,7 @@ function formatElementForExport({
 			const sourceName =
 				(element.mediaId ? mediaName(element.mediaId) : undefined) ||
 				element.name;
+			const rendererOnlyVisuals = rendererOnlyMediaVisuals({ element });
 			return {
 				...baseElement,
 				name: element.name,
@@ -2355,6 +2357,8 @@ function formatElementForExport({
 				// Raw ordered Filter Lab stack; identity + payload round-trips
 				// verbatim so apply-side read-back can digest-compare it.
 				filterStack: element.filterStack,
+				// What the clip shows that has no field here; read-only.
+				...(rendererOnlyVisuals.length > 0 ? { rendererOnlyVisuals } : {}),
 				timelineDuration,
 			};
 		}
