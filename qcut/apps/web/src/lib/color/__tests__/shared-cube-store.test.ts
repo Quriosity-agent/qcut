@@ -7,6 +7,12 @@ import type {
 } from "@/types/timeline";
 import { sharedCubeId } from "../../../../../../electron/types/shared-cube-luts";
 import {
+	resetColorDegradationForTests,
+	subscribeColorDegradation,
+} from "../color-degradation";
+import { mediaFilterStackLayers } from "../color-filter-stack";
+import {
+	FILTER_CUBE_MISSING,
 	collectSharedCubes,
 	getSharedCube,
 	internSharedCube,
@@ -132,6 +138,64 @@ describe("the editor's shared cube store", () => {
 			late
 		);
 		report.mockRestore();
+	});
+
+	it("tells whoever starts listening later, once, about a missing cube", () => {
+		const said = vi.spyOn(console, "error").mockImplementation(() => {});
+		resetColorDegradationForTests();
+		const id = sharedCubeId({ cube: cube({ seed: 4 }) });
+		const effect = lutEffect({ lut: { sharedCubeId: id } });
+		// The first frames are drawn before anything listens.
+		expect(resolveFilterEffectColor({ color: effect.color })).toBeNull();
+
+		const heard: string[] = [];
+		const stop = subscribeColorDegradation(({ reason, detail }) => {
+			heard.push(`${reason}: ${detail}`);
+		});
+		try {
+			expect(resolveFilterEffectColor({ color: effect.color })).toBeNull();
+			expect(resolveFilterEffectColor({ color: effect.color })).toBeNull();
+			expect(heard).toEqual([
+				`${FILTER_CUBE_MISSING}: A filter refers to 3D LUT ${id}, which this project does not hold; the filter is not drawn.`,
+			]);
+			// The console line stays at one per cube.
+			expect(said).toHaveBeenCalledTimes(1);
+		} finally {
+			stop();
+			resetColorDegradationForTests();
+			said.mockRestore();
+		}
+	});
+
+	it("leaves a filter with a missing cube out of a preview and fails an export", () => {
+		const said = vi.spyOn(console, "error").mockImplementation(() => {});
+		const held = cube({ seed: 1 });
+		const heldId = internSharedCube({ cube: held });
+		const missingId = sharedCubeId({ cube: cube({ seed: 5 }) });
+		const filterStack = {
+			enabled: true,
+			effects: [
+				lutEffect({ id: "held", lut: { sharedCubeId: String(heldId) } }),
+				lutEffect({ id: "lost", lut: { sharedCubeId: missingId } }),
+			],
+		} as MediaElement["filterStack"];
+		try {
+			// The preview draws what it can.
+			const layers = mediaFilterStackLayers({ filterStack });
+			expect(layers).toHaveLength(1);
+			expect(layers[0].settings.lut.cube).toBe(held);
+			// A file without the filter would not be the timeline's picture.
+			expect(() =>
+				mediaFilterStackLayers({ filterStack, whenCubeMissing: "fail" })
+			).toThrow(new RegExp(`3D LUT ${missingId}.*does not hold`));
+			// With every cube there, an export draws the same layers.
+			registerSharedCubes({ table: { [missingId]: cube({ seed: 5 }) } });
+			expect(
+				mediaFilterStackLayers({ filterStack, whenCubeMissing: "fail" })
+			).toHaveLength(2);
+		} finally {
+			said.mockRestore();
+		}
 	});
 
 	it("takes in stored cubes by id and skips what is not a cube", () => {
