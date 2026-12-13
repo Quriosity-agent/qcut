@@ -1,7 +1,8 @@
 /**
  * Media element transform → ffmpeg filter chain for the segment export
- * pipeline. Mirrors the preview's application order (scale, then rotate,
- * then translate; opacity last) so exports match what the editor shows.
+ * pipeline. Mirrors the preview's application order (crop and flip in the
+ * picture's own frame, then scale, then rotate, then translate; opacity
+ * last) so exports match what the editor shows.
  * Static sizes are computed numerically in TS; linear position keyframes
  * (L4) become time-varying crop expressions with `\,`-escaped commas. The
  * pipeline composites segments over an opaque black canvas, so opacity is
@@ -21,6 +22,14 @@ export interface SegmentPositionKeyframe {
 	value: number;
 }
 
+/** What is cut away from each side of the picture, as a fraction of the canvas. */
+export interface SegmentCrop {
+	top: number;
+	right: number;
+	bottom: number;
+	left: number;
+}
+
 export interface SegmentTransform {
 	x: number;
 	y: number;
@@ -28,6 +37,14 @@ export interface SegmentTransform {
 	scaleX: number;
 	scaleY: number;
 	opacity: number;
+	/**
+	 * Mirrors the picture about the canvas's centre, in the picture's own
+	 * frame: before it is scaled, turned and moved.
+	 */
+	flipHorizontal?: boolean;
+	flipVertical?: boolean;
+	/** Cut from the canvas-sized picture before it is flipped; black is left there. */
+	crop?: SegmentCrop;
 	/** When present, animates the axis and overrides the static offset. */
 	xKeyframes?: SegmentPositionKeyframe[];
 	yKeyframes?: SegmentPositionKeyframe[];
@@ -38,12 +55,82 @@ export interface SegmentTransform {
 	opacityKeyframes?: SegmentPositionKeyframe[];
 }
 
+/**
+ * A crop as the preview draws it (`clampMediaCrop` in the editor): each side
+ * between 0 and 0.95, and two facing sides leaving 2% of the picture at
+ * least. Undefined when nothing is cut.
+ */
+export function clampSegmentCrop({
+	crop,
+}: {
+	crop: unknown;
+}): SegmentCrop | undefined {
+	if (typeof crop !== "object" || crop === null) return undefined;
+	const side = (name: keyof SegmentCrop) => {
+		const value = (crop as Partial<Record<keyof SegmentCrop, unknown>>)[name];
+		return typeof value === "number" && Number.isFinite(value)
+			? Math.min(0.95, Math.max(0, value))
+			: 0;
+	};
+	const next = {
+		top: side("top"),
+		right: side("right"),
+		bottom: side("bottom"),
+		left: side("left"),
+	};
+	if (next.left + next.right >= 0.99) {
+		const factor = 0.98 / (next.left + next.right);
+		next.left *= factor;
+		next.right *= factor;
+	}
+	if (next.top + next.bottom >= 0.99) {
+		const factor = 0.98 / (next.top + next.bottom);
+		next.top *= factor;
+		next.bottom *= factor;
+	}
+	return Object.values(next).some((inset) => inset !== 0) ? next : undefined;
+}
+
+/**
+ * The crop as two stages on the canvas-sized picture: the kept rectangle
+ * cut out, and put back where it was on black. Its edges land on even
+ * pixels, which every chroma layout the pipeline meets can be cut on, so an
+ * edge is at most a pixel from where the preview's lies.
+ */
+function buildCropStages({
+	crop,
+	width,
+	height,
+}: {
+	crop: SegmentCrop | undefined;
+	width: number;
+	height: number;
+}): string[] {
+	if (!crop) return [];
+	const evenPixels = (value: number) => Math.round(value / 2) * 2;
+	const left = evenPixels(width * crop.left);
+	const top = evenPixels(height * crop.top);
+	const keptWidth = Math.max(2, width - left - evenPixels(width * crop.right));
+	const keptHeight = Math.max(
+		2,
+		height - top - evenPixels(height * crop.bottom)
+	);
+	if (keptWidth === width && keptHeight === height) return [];
+	return [
+		`crop=${keptWidth}:${keptHeight}:${left}:${top}`,
+		`pad=${width}:${height}:${left}:${top}:color=black`,
+	];
+}
+
 export function isIdentitySegmentTransform({
 	transform,
 }: {
 	transform: SegmentTransform;
 }): boolean {
 	return (
+		!transform.flipHorizontal &&
+		!transform.flipVertical &&
+		transform.crop === undefined &&
 		transform.x === 0 &&
 		transform.y === 0 &&
 		transform.rotationDegrees === 0 &&
@@ -112,7 +199,11 @@ export function buildSegmentTransformFilter({
 	playbackRate?: number;
 }): string {
 	if (isIdentitySegmentTransform({ transform })) return "";
-	const stages: string[] = [];
+	const stages: string[] = [
+		...buildCropStages({ crop: transform.crop, width, height }),
+		...(transform.flipHorizontal ? ["hflip"] : []),
+		...(transform.flipVertical ? ["vflip"] : []),
+	];
 	let currentWidth = width;
 	let currentHeight = height;
 
