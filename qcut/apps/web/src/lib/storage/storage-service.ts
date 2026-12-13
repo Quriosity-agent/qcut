@@ -18,6 +18,7 @@ import type { MediaFolder } from "@/stores/media/media-store-types";
 import type { ColorCubeLut, TimelineTrack } from "@/types/timeline";
 import {
 	type SharedCubeLocation,
+	copySharedCubes,
 	loadSharedCubes,
 	removeSharedCubes,
 	saveSharedCubes,
@@ -919,6 +920,26 @@ class StorageService {
 			});
 		}
 		return tracks;
+	}
+
+	/**
+	 * Copies a timeline's shared 3D LUT cubes to another scene of the same
+	 * project, for a timeline that is moved without being opened. Without
+	 * `fromSceneId` the source is the project's timeline from before scenes.
+	 */
+	async copyTimelineSharedCubes({
+		projectId,
+		fromSceneId,
+		toSceneId,
+	}: {
+		projectId: string;
+		fromSceneId?: string;
+		toSceneId: string;
+	}): Promise<void> {
+		await copySharedCubes({
+			from: this.getTimelineSharedCubes({ projectId, sceneId: fromSceneId }),
+			to: this.getTimelineSharedCubes({ projectId, sceneId: toSceneId }),
+		});
 	}
 
 	async deleteProjectTimeline({
