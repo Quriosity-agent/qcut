@@ -82,6 +82,9 @@ describe("clipSettingsRendererReasons", () => {
 			opacity: 0.5,
 			blendMode: "screen",
 			fitMode: "contain",
+			flipHorizontal: true,
+			flipVertical: true,
+			crop: { top: 0.1, right: 0, bottom: 0, left: 0.25 },
 			playbackRate: 2,
 			keyframes: {
 				x: keyframes([0, 0], [60, 100]),
@@ -99,9 +102,9 @@ describe("clipSettingsRendererReasons", () => {
 	it("names what the snapshot has no field for", () => {
 		expect(
 			clipSettingsRendererReasons({
-				timeline: joined({ rendererOnlyVisuals: ["crop", "mask"] }),
+				timeline: joined({ rendererOnlyVisuals: ["perspective", "mask"] }),
 			})
-		).toEqual(reason("crop", "mask"));
+		).toEqual(reason("perspective", "mask"));
 		expect(
 			clipSettingsRendererReasons({
 				timeline: overlay({ rendererOnlyVisuals: ["chroma key"] }),
@@ -122,7 +125,7 @@ describe("clipSettingsRendererReasons", () => {
 		).toEqual(reason(name));
 	});
 
-	it("names an eased track on a joined clip and on an overlay", () => {
+	it("names an eased track on a joined clip, where it would stay still", () => {
 		for (const easing of ["easeIn", "easeOut", "easeInOut", "spring"]) {
 			const settings = {
 				keyframes: { x: keyframes([0, 0], [60, 100, easing]) },
@@ -130,23 +133,24 @@ describe("clipSettingsRendererReasons", () => {
 			expect(
 				clipSettingsRendererReasons({ timeline: joined(settings) })
 			).toEqual(reason("eased keyframes"));
+			// An overlay is drawn with it, on the curves the renderer's FFmpeg
+			// engine has too.
 			expect(
 				clipSettingsRendererReasons({ timeline: overlay(settings) })
-			).toEqual(reason("eased keyframes"));
+			).toEqual([]);
 		}
 	});
 
-	it("passes over the first keyframe's easing on an overlay, which shapes nothing", () => {
-		const settings = {
-			keyframes: { x: keyframes([0, 0, "easeIn"], [60, 100]) },
-		};
+	it("names a track the joined picture's reader does not take", () => {
+		// The first keyframe's easing shapes nothing, but the reader takes
+		// all-linear tracks only.
 		expect(
-			clipSettingsRendererReasons({ timeline: overlay(settings) })
-		).toEqual([]);
-		// The joined picture's reader takes all-linear tracks only.
-		expect(clipSettingsRendererReasons({ timeline: joined(settings) })).toEqual(
-			reason("position keyframes")
-		);
+			clipSettingsRendererReasons({
+				timeline: joined({
+					keyframes: { x: keyframes([0, 0, "easeIn"], [60, 100]) },
+				}),
+			})
+		).toEqual(reason("position keyframes"));
 	});
 
 	it.each([
@@ -208,23 +212,23 @@ describe("clipSettingsRendererReasons", () => {
 						{
 							type: "media",
 							elements: [
-								clip({ rendererOnlyVisuals: ["crop"], reverse: true }),
+								clip({ rendererOnlyVisuals: ["mask"], reverse: true }),
 								clip({
 									id: "next",
 									startTime: 3,
 									endTime: 6,
-									rendererOnlyVisuals: ["flip", "crop"],
+									rendererOnlyVisuals: ["in animation", "mask"],
 								}),
 							],
 						},
 					],
 				},
 			})
-		).toEqual(reason("crop", "reverse", "flip"));
+		).toEqual(reason("mask", "reverse", "in animation"));
 	});
 
 	it("passes over hidden clips, hidden tracks and clips on sound tracks", () => {
-		const settings = { rendererOnlyVisuals: ["crop"], reverse: true };
+		const settings = { rendererOnlyVisuals: ["mask"], reverse: true };
 		expect(
 			clipSettingsRendererReasons({
 				timeline: {
