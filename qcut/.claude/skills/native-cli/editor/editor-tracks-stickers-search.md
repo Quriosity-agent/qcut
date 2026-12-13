@@ -178,7 +178,14 @@ applied back (`--replace` into the same project restores a backup):
   `color`/`adjustments`, `filterStack`, `keyframes`, `enhancements` and
   `portraitAdjustments`; a batch add stores all of them. A media clip also
   reports `hasAlpha` (its source video has an alpha channel); that is read
-  from the file and ignored on apply.
+  from the file and ignored on apply. And it reports `rendererOnlyVisuals`
+  when it shows something the file has no field for: any of `crop`, `flip`,
+  `perspective`, `mask`, `custom cutout`, `chroma key`, `in animation`,
+  `out animation` and `combo animation`, set in the editor's panels. The
+  field is ignored on apply, and those settings cannot be written from
+  here: a clip rebuilt from the file (`--replace`) comes back without them.
+  A timeline with such a clip exports through the renderer engine (see
+  [Which engine draws the export](editor-output.md#which-engine-draws-the-export)).
 - **`mix`** holds the project's `buses` and `master` as `editor mix export`
   shows them. Buses are matched by `id` (created when missing, with the id
   kept), the master is patched (its name is left alone), and with `--replace`
