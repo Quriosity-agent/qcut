@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The native export fades a main-track clip that has opacity keyframes. A fade to black made with two linear keyframes exported at full brightness, with no warning, while the preview and the renderer engine faded. Every frame now has the level the preview shows on it, behind frame interpolation and on a clip whose frame rate differs from the timeline's too. A track with a non-linear easing still exports at the clip's static opacity, as an eased position track does. (#548)
+
 ## [2026.12.01.1] - 2026-11-30
 
 ### Fixed
