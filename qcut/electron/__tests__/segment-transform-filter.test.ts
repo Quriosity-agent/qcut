@@ -5,6 +5,7 @@ import {
 	buildLinearTrackExpression,
 	buildOpacityTrackFilter,
 	buildSegmentTransformFilter,
+	clampSegmentCrop,
 	isIdentitySegmentTransform,
 	type SegmentTransform,
 } from "../ffmpeg/segment-transform-filter.js";
@@ -81,6 +82,88 @@ describe("buildSegmentTransformFilter", () => {
 			height: 360,
 		});
 		expect(chain).toBe("colorchannelmixer=rr=0.5:gg=0.5:bb=0.5");
+	});
+});
+
+describe("crop and flip", () => {
+	const filter = (transform: Partial<SegmentTransform>) =>
+		buildSegmentTransformFilter({
+			transform: { ...IDENTITY, ...transform },
+			width: 640,
+			height: 360,
+		});
+
+	it("cuts the kept rectangle out and puts it back on black", () => {
+		expect(
+			filter({ crop: { top: 0.25, right: 0.1, bottom: 0, left: 0.5 } })
+		).toBe("crop=256:270:320:90,pad=640:360:320:90:color=black");
+	});
+
+	it("lands the edges on even pixels", () => {
+		// 640 × 0.33 = 211.2 and 360 × 0.33 = 118.8.
+		expect(
+			filter({ crop: { top: 0.33, right: 0, bottom: 0, left: 0.33 } })
+		).toBe("crop=428:242:212:118,pad=640:360:212:118:color=black");
+	});
+
+	it("mirrors the picture", () => {
+		expect(filter({ flipHorizontal: true })).toBe("hflip");
+		expect(filter({ flipVertical: true })).toBe("vflip");
+		expect(filter({ flipHorizontal: true, flipVertical: true })).toBe(
+			"hflip,vflip"
+		);
+	});
+
+	it("crops, then flips, then scales, turns and moves, as the preview does", () => {
+		expect(
+			filter({
+				crop: { top: 0, right: 0, bottom: 0, left: 0.5 },
+				flipHorizontal: true,
+				scaleX: 0.5,
+				scaleY: 0.5,
+				x: 40,
+				opacity: 0.5,
+			})
+		).toBe(
+			"crop=320:360:320:0,pad=640:360:320:0:color=black,hflip," +
+				"scale=320:180,pad=720:360:(ow-iw)/2:(oh-ih)/2:color=black," +
+				"crop=640:360:0:0,colorchannelmixer=rr=0.5:gg=0.5:bb=0.5"
+		);
+	});
+
+	it("is not the identity transform", () => {
+		for (const transform of [
+			{ flipHorizontal: true },
+			{ flipVertical: true },
+			{ crop: { top: 0.1, right: 0, bottom: 0, left: 0 } },
+		]) {
+			expect(
+				isIdentitySegmentTransform({
+					transform: { ...IDENTITY, ...transform },
+				})
+			).toBe(false);
+		}
+		expect(
+			isIdentitySegmentTransform({
+				transform: { ...IDENTITY, flipHorizontal: false, flipVertical: false },
+			})
+		).toBe(true);
+	});
+
+	it("reads a crop from untrusted JSON, and none from nothing cut", () => {
+		expect(
+			clampSegmentCrop({ crop: { top: 0.2, left: "0.3", up: 1 } })
+		).toEqual({ top: 0.2, right: 0, bottom: 0, left: 0 });
+		for (const crop of [
+			undefined,
+			null,
+			"0.2",
+			{},
+			{ top: 0, right: 0, bottom: 0, left: 0 },
+			{ top: -0.2 },
+		]) {
+			expect(clampSegmentCrop({ crop })).toBeUndefined();
+		}
 	});
 });
 
