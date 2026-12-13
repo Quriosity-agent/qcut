@@ -81,7 +81,9 @@ export async function copyProjectContents({
 		...source.scenes.map((scene) => scene.id),
 	];
 	for (const sceneId of sceneIds) {
-		const tracks = await storageService.loadTimeline({
+		// With the 3D LUT cubes its filters refer to, so the save below can
+		// write them beside the copy's timeline.
+		const tracks = await storageService.loadProjectTimeline({
 			projectId: source.id,
 			sceneId,
 		});

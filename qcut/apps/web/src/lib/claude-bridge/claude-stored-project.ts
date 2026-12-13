@@ -1,3 +1,4 @@
+import { shareCubes } from "@/lib/color/shared-cube-store";
 import { storageService } from "@/lib/storage/storage-service";
 import type { MediaFileData } from "@/lib/storage/types";
 import { useProjectStore } from "@/stores/project-store";
@@ -45,11 +46,13 @@ export async function loadStoredProjectView({
 	const project = await storageService.loadProject({ id: projectId });
 	if (!project) return null;
 	const [tracks, media] = await Promise.all([
-		storageService.loadTimeline({
+		// With the 3D LUT cubes its filters refer to, which an export carries.
+		storageService.loadProjectTimeline({
 			projectId,
 			sceneId: project.currentSceneId || undefined,
 		}),
 		storageService.loadAllMediaSummaries(projectId),
 	]);
-	return { project, tracks: tracks ?? [], media };
+	// A project saved with a cube in every clip reads as one that shares it.
+	return { project, tracks: shareCubes({ holder: tracks ?? [] }), media };
 }

@@ -55,6 +55,13 @@ export function ScenesMigrator({ children }: { children: React.ReactNode }) {
 
 			// 2) Migrate timeline first so operation is idempotent/restartable
 			if (legacyTimeline?.length) {
+				// The 3D LUT cubes its filters refer to move with it, and first:
+				// step 4 removes the legacy copies. A cube that cannot be read
+				// stops the migration here, with everything still in place.
+				await storageService.copyTimelineSharedCubes({
+					projectId: project.id,
+					toSceneId: mainScene.id,
+				});
 				await storageService.saveTimeline({
 					projectId: project.id,
 					tracks: legacyTimeline,

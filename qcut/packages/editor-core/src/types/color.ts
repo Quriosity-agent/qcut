@@ -303,6 +303,23 @@ export interface ColorPropertyKeyframe {
 }
 
 /**
+ * Stands where a 3D LUT would be: the cube is kept once for the project
+ * (the editor's shared cube store) under this id, because a catalogue
+ * filter's cube is the same for every clip and far too heavy to copy into
+ * each one.
+ */
+export interface ColorCubeLutRef {
+	sharedCubeId: string;
+}
+
+/** `T` with every 3D LUT slot also taking a reference to a shared cube. */
+export type WithSharedCubes<T> = T extends ColorCubeLut
+	? ColorCubeLut | ColorCubeLutRef
+	: T extends object
+		? { [K in keyof T]: WithSharedCubes<T[K]> }
+		: T;
+
+/**
  * One ordered Filter Lab effect inside a media element's filter stack.
  * `color` carries only the renderable payload (a raw LUT or a multi-pass
  * program); identity fields lock the resolved resource for provenance and
@@ -320,8 +337,14 @@ export interface MediaFilterEffect {
 	intensity: number;
 	implementation: string;
 	fidelity: "lut" | "structural" | "native-local" | "safe-passthrough";
-	/** Both slots optional: safe-passthrough effects carry no payload. */
-	color: Partial<Pick<MediaColorSettings, "lut" | "multiPass">>;
+	/**
+	 * Both slots optional: safe-passthrough effects carry no payload. A cube
+	 * is a reference once the editor has taken the effect in; a cube written
+	 * in place (older projects) renders the same.
+	 */
+	color: WithSharedCubes<
+		Partial<Pick<MediaColorSettings, "lut" | "multiPass">>
+	>;
 }
 
 /**

@@ -25,6 +25,7 @@ import type {
 	ClaudeTimelineBridgeSharedUtils,
 } from "./claude-timeline-bridge";
 import { applyElementChanges } from "./claude-timeline-bridge-elements";
+import { shareCubes } from "@/lib/color/shared-cube-store";
 import { setupArrangeHandler } from "./claude-timeline-bridge-arrange";
 import { beginHistoryStep } from "./claude-history-step";
 import { resolveClaudePlacement } from "./claude-placement";
@@ -184,6 +185,8 @@ export function setupBatchHandlers({
 				);
 
 				assertTimelineProjectActive({ projectId });
+				// As in an update batch: the request's cubes are stored first.
+				shareCubes({ holder: elements });
 				const historyStep = beginHistoryStep();
 
 				const added: ClaudeBatchAddResponse["added"] = [];
@@ -581,6 +584,9 @@ export function setupBatchHandlers({
 					return;
 				}
 
+				// A cube is written once per request; the other updates refer to
+				// it, so every cube goes to the store before any update is applied.
+				shareCubes({ holder: updates });
 				const historyStep = beginHistoryStep();
 				const results: ClaudeBatchUpdateResponse["results"] = [];
 				let updatedCount = 0;

@@ -27,6 +27,7 @@ import {
 	ensureMainWindow,
 	getMainWindowState,
 } from "../main-window-recovery.js";
+import { failWhenEditorRendererGoes } from "../editor-renderer-watch.js";
 import {
 	getProjectPath,
 	getProjectsRootPath,
@@ -543,6 +544,25 @@ async function handleMainRequest(
 			`QCut's window was not ready in time for ${channel}; it was not run`
 		);
 	}
+	// From here on the request waits on the editor's renderer. If that
+	// process goes away meanwhile, no answer can come: the request fails at
+	// once with the reason instead of running into its timeout.
+	return failWhenEditorRendererGoes({
+		run: () => handleWindowRequest({ win, channel, data }),
+		doing: channel,
+	});
+}
+
+/** What the utility process asks of the editor window, once it is ready. */
+async function handleWindowRequest({
+	win,
+	channel,
+	data,
+}: {
+	win: BrowserWindow;
+	channel: string;
+	data: Record<string, unknown>;
+}): Promise<unknown> {
 	const windowFor = (request?: { windowId?: number }) =>
 		resolveEditorWindow({ windowId: request?.windowId, fallback: () => win });
 	const controllerFor = (request?: { windowId?: number }) =>

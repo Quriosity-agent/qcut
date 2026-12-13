@@ -77,6 +77,11 @@ export interface TimelineManifest extends JsonRecord {
 	elements?: ManifestElement[];
 	updates?: ManifestElement[];
 	transitions?: ManifestTransition[];
+	/**
+	 * The 3D LUT cubes that filter effects name by `{ sharedCubeId }`, as
+	 * `timeline export` writes them. A cube may also be written in place.
+	 */
+	sharedCubes?: JsonRecord;
 	/** The project's buses and master, as `timeline export` writes them. */
 	mix?: JsonRecord;
 	audioMix?: JsonRecord;

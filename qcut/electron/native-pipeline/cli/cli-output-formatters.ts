@@ -7,6 +7,7 @@
  * @module electron/native-pipeline/cli-output-formatters
  */
 
+import { stringifyJsonForReading } from "../../claude/utils/oversized-json.js";
 import type { CLIResult } from "./cli-runner/types.js";
 
 /**
@@ -392,7 +393,13 @@ export function formatCommandOutput(command: string, result: CLIResult): void {
 		) {
 			console.log((result.data as { markdown: string }).markdown);
 		} else {
-			console.log(JSON.stringify(result.data, null, 2));
+			// One line when the indented text would be too long for a string.
+			console.log(
+				stringifyJsonForReading({
+					value: result.data,
+					what: "This command's result",
+				}).text
+			);
 			// Array payloads keep their shape, so the view rides alongside them.
 			if (result.view) {
 				console.log(JSON.stringify({ view: result.view }, null, 2));

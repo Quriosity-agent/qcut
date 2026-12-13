@@ -149,11 +149,21 @@ describe("ensureMainWindow", () => {
 });
 
 describe("getMainWindowState", () => {
-	it("counts open windows only", async () => {
+	it("counts open windows only, and reports the editor's renderer", async () => {
 		const { getMainWindowState } = await loadModule();
+		// No renderer was lost: editor-renderer-watch.test.ts covers one that is.
+		const renderer = { status: "ok", crashCount: 0 };
 		electron.windows = [];
-		expect(getMainWindowState()).toEqual({ hasWindow: false, count: 0 });
+		expect(getMainWindowState()).toEqual({
+			hasWindow: false,
+			count: 0,
+			renderer,
+		});
 		electron.windows = [fakeWindow(), fakeWindow({ destroyed: true })];
-		expect(getMainWindowState()).toEqual({ hasWindow: true, count: 1 });
+		expect(getMainWindowState()).toEqual({
+			hasWindow: true,
+			count: 1,
+			renderer,
+		});
 	});
 });

@@ -22,9 +22,17 @@ import {
 import { debugLog } from "@/lib/debug/debug-config";
 import type { StoreGet, StoreSet } from "./timeline-store-operations";
 import { getTimelineElementDuration } from "@/lib/timeline";
+import {
+	TIMELINE_NOT_LOADED_STATUS,
+	timelineSaveRefusal,
+} from "./timeline-load-guard";
 
 // Module-level timer for debounced auto-save
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+/** How soon an autosave held back by a project still loading is tried again. */
+const LOADING_RETRY_MS = 250;
+/** A minute of retries: a load that takes longer has stalled. */
+const LOADING_RETRY_LIMIT = 240;
 
 /**
  * Returns the auto-save timer reference for external cancellation (e.g., saveImmediate).
@@ -70,10 +78,13 @@ export function createAutoSaveHelpers(get: StoreGet, set: StoreSet) {
 		});
 	};
 
-	const autoSaveTimelineGuarded = async (scheduledProjectId: string) => {
+	const autoSaveTimelineGuarded = async (
+		scheduledProjectId: string,
+		attempt = 0
+	) => {
 		try {
 			const { useProjectStore } = await import("../project-store");
-			const activeProject = useProjectStore.getState().activeProject;
+			const { activeProject, loadedProjectId } = useProjectStore.getState();
 
 			// Guard: Skip save if project changed since scheduling
 			if (!activeProject || activeProject.id !== scheduledProjectId) {
@@ -83,6 +94,35 @@ export function createAutoSaveHelpers(get: StoreGet, set: StoreSet) {
 				set({
 					isAutoSaving: false,
 					autoSaveStatus: "Auto-save idle",
+				});
+				return;
+			}
+
+			// The tracks are not this project's timeline: they stand in for one
+			// that failed to load, or the project is still being opened. Saving
+			// them would write over the stored timeline.
+			const refusal = timelineSaveRefusal({
+				projectId: activeProject.id,
+				loadedProjectId,
+			});
+			if (refusal === "project-loading" && attempt < LOADING_RETRY_LIMIT) {
+				// An edit made while the project was still opening, by the load
+				// itself (a legacy sticker moved onto the timeline) or by the
+				// user once the timeline was there, is saved when the project
+				// is open, without waiting for another edit.
+				autoSaveTimer = setTimeout(
+					() => autoSaveTimelineGuarded(scheduledProjectId, attempt + 1),
+					LOADING_RETRY_MS
+				);
+				return;
+			}
+			if (refusal) {
+				set({
+					isAutoSaving: false,
+					autoSaveStatus:
+						refusal === "timeline-not-loaded"
+							? TIMELINE_NOT_LOADED_STATUS
+							: "Auto-save idle",
 				});
 				return;
 			}

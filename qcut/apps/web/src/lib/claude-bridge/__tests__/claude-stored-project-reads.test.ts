@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => ({
 	loadProject: vi.fn(),
-	loadTimeline: vi.fn(),
+	loadProjectTimeline: vi.fn(),
 	loadAllMediaSummaries: vi.fn(),
 }));
 vi.mock("@/lib/storage/storage-service", () => ({ storageService: storage }));
@@ -84,7 +84,7 @@ beforeEach(() => {
 		canvasSize: { width: 1470, height: 630 },
 		updatedAt: new Date("2026-10-29T10:00:00Z"),
 	});
-	storage.loadTimeline.mockResolvedValue(storedTracks);
+	storage.loadProjectTimeline.mockResolvedValue(storedTracks);
 	storage.loadAllMediaSummaries.mockResolvedValue([
 		{ id: "media-1", name: "05_拳域_01.mp4", type: "video" },
 	]);
@@ -97,7 +97,7 @@ describe("timeline reads of a project that is not open", () => {
 			projectId: "v19",
 		});
 		await done;
-		expect(storage.loadTimeline).toHaveBeenCalledWith({
+		expect(storage.loadProjectTimeline).toHaveBeenCalledWith({
 			projectId: "v19",
 			sceneId: "scene-1",
 		});

@@ -11,6 +11,11 @@
  */
 
 import { BrowserWindow, type WebContents } from "electron";
+import {
+	type EditorRendererState,
+	describeUnusableEditorWindow,
+	getEditorRendererState,
+} from "./editor-renderer-watch.js";
 
 const REOPEN_TIMEOUT_MS = 30_000;
 const READY_POLL_MS = 100;
@@ -24,6 +29,12 @@ const REOPEN_PENDING_MESSAGE =
 export interface MainWindowState {
 	hasWindow: boolean;
 	count: number;
+	/**
+	 * Whether the editor window's renderer process is there and answering,
+	 * and the last time it was lost. A window can be open with its renderer
+	 * gone.
+	 */
+	renderer: EditorRendererState;
 }
 
 let createMainWindow: (() => void) | null = null;
@@ -45,7 +56,7 @@ export function getMainWindowState(): MainWindowState {
 	const count = BrowserWindow.getAllWindows().filter(
 		(win) => !win.isDestroyed()
 	).length;
-	return { hasWindow: count > 0, count };
+	return { hasWindow: count > 0, count, renderer: getEditorRendererState() };
 }
 
 function delay(ms: number): Promise<void> {
@@ -153,6 +164,10 @@ export async function ensureMainWindow({
 
 	const existing = findOpenWindow();
 	if (existing) {
+		// A window whose renderer crashed cannot answer until it is reloaded:
+		// the request fails now, saying so, instead of waiting out a timeout.
+		const unusable = describeUnusableEditorWindow({ win: existing });
+		if (unusable) throw new Error(unusable);
 		await waitUntilEditorReady({ win: existing, deadline, timeoutMs });
 		return existing;
 	}

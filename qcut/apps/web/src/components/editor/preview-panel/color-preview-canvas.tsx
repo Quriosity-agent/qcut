@@ -10,6 +10,7 @@ import {
 	type BrowserColorGradeLayer,
 } from "@/lib/color/browser-color-rendering";
 import { subscribeColorDegradation } from "@/lib/color/color-degradation";
+import { FILTER_CUBE_MISSING } from "@/lib/color/shared-cube-store";
 import { prepareColorPreviewInput } from "@/lib/color/color-preview-input";
 import {
 	colorPreviewCanvasSize,
@@ -156,6 +157,13 @@ export function ColorPreviewCanvas({
 		return subscribeColorDegradation(({ detail, reason }) => {
 			if (reason === "qcut-independent-filter-unavailable") {
 				toast.error("QCut Metal 渲染失败，预览未更新", {
+					description: detail,
+					id: reason,
+				});
+				return;
+			}
+			if (reason === FILTER_CUBE_MISSING) {
+				toast.error("滤镜的 3D LUT 数据缺失，该滤镜未绘制", {
 					description: detail,
 					id: reason,
 				});

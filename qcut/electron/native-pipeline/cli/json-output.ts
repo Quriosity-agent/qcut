@@ -7,6 +7,10 @@
  * @module electron/native-pipeline/cli/json-output
  */
 
+import {
+	OversizedJsonError,
+	stringifyJsonForReading,
+} from "../../claude/utils/oversized-json.js";
 import type { CLIResult } from "./cli-runner/types.js";
 
 export const SCHEMA_VERSION = "1";
@@ -37,6 +41,18 @@ export type JsonEnvelope =
 	| JsonErrorEnvelope
 	| JsonPendingEnvelope;
 
+/**
+ * An envelope as the text the CLI prints: indented, or on one line when
+ * the indented text would be too long for a string. A result too large
+ * even for that throws an `OversizedJsonError` that says where its bulk is.
+ */
+function envelopeText(envelope: unknown): string {
+	return stringifyJsonForReading({
+		value: envelope,
+		what: "This command's result",
+	}).text;
+}
+
 /** Print a successful JSON result to stdout. */
 export function jsonOk(
 	data: unknown,
@@ -46,7 +62,7 @@ export function jsonOk(
 	const envelope: JsonOkEnvelope = { status: "ok", data };
 	if (commandId) envelope.command_id = commandId;
 	if (durationMs !== undefined) envelope.duration_ms = durationMs;
-	process.stdout.write(`${JSON.stringify(envelope, null, 2)}\n`);
+	process.stdout.write(`${envelopeText(envelope)}\n`);
 }
 
 /** Print a JSON error to stdout with optional partial-result data. */
@@ -63,7 +79,7 @@ export function jsonError(
 	if (data && Object.keys(data).length > 0) {
 		envelope.data = data;
 	}
-	process.stdout.write(`${JSON.stringify(envelope, null, 2)}\n`);
+	process.stdout.write(`${envelopeText(envelope)}\n`);
 }
 
 /**
@@ -100,16 +116,31 @@ export function emitJsonResult(
 ): void {
 	if (result.success) {
 		const { success: _, ...rest } = result;
-		if (options?.flat) {
-			const payload = rest.data !== undefined ? rest.data : rest;
-			process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-			return;
+		try {
+			if (options?.flat) {
+				const payload = rest.data !== undefined ? rest.data : rest;
+				process.stdout.write(`${envelopeText(payload)}\n`);
+				return;
+			}
+			jsonOk(
+				{ schema_version: SCHEMA_VERSION, command, ...rest },
+				extra?.command_id,
+				extra?.duration_ms
+			);
+		} catch (error) {
+			if (!(error instanceof OversizedJsonError)) throw error;
+			// The command worked; its result cannot be printed. Say that, in
+			// the envelope a `--json` caller reads, instead of a bare
+			// "Invalid string length".
+			jsonError(
+				error.message,
+				`${command}:result-too-large`,
+				undefined,
+				extra?.command_id,
+				extra?.duration_ms
+			);
+			process.exitCode = 1;
 		}
-		jsonOk(
-			{ schema_version: SCHEMA_VERSION, command, ...rest },
-			extra?.command_id,
-			extra?.duration_ms
-		);
 	} else {
 		const { success: _, error, ...rest } = result;
 		const { command_id: errCmdId, duration_ms: errDurMs } = extra ?? {};

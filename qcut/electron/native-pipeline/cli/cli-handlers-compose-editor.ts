@@ -7,6 +7,7 @@ import {
 } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
 import { verifyExportFrames } from "../editor/editor-export-verification.js";
+import { shareManifestCubes } from "../editor/editor-timeline-apply-cubes.js";
 import { timelineApplyManifest } from "../editor/editor-timeline-apply.js";
 import { probeComposeMedia } from "../compose/compose-resolver.js";
 import { resolveComposePatchAssets } from "../compose/compose-asset-resolver.js";
@@ -425,7 +426,12 @@ export async function handleComposeApply(
 		const applyResult = await dependencies.applyManifest(client, {
 			...options,
 			projectId,
-			manifest: JSON.stringify(plan.manifest),
+			// A filter's 3D LUT goes in once, however many clips use the
+			// filter: with a copy per clip the text can pass what one string
+			// holds.
+			manifest: JSON.stringify(
+				shareManifestCubes({ manifest: plan.manifest }).manifest
+			),
 		});
 		if (!applyResult.success) {
 			// Apply or read-back verification failed: the timeline rolled back,

@@ -10,10 +10,37 @@ import {
 } from "./claude-timeline-bridge-helpers";
 import type { ClaudeTimelineBridgeAPI } from "./claude-timeline-bridge";
 import {
+	collectSharedCubes,
+	missingSharedCubeIds,
+} from "@/lib/color/shared-cube-store";
+import type { TimelineTrack } from "@/types/timeline";
+import {
 	isLoadedProject,
 	loadStoredProjectView,
 	storedProjectNotFound,
 } from "./claude-stored-project";
+
+/**
+ * The 3D LUT cubes the tracks' filter effects refer to, once each, for the
+ * export's `sharedCubes`; nothing when no clip refers to one.
+ *
+ * A cube a clip refers to but the project does not hold cannot be carried.
+ * It is named in `missingSharedCubes` instead of being left out without a
+ * word. The export still answers: it is how the timeline is read, and the
+ * way to find the clips whose filter has to be put on again.
+ */
+function sharedCubesOf({
+	tracks,
+}: {
+	tracks: readonly TimelineTrack[];
+}): Pick<ClaudeTimeline, "sharedCubes" | "missingSharedCubes"> {
+	const sharedCubes = collectSharedCubes({ tracks });
+	const missingSharedCubes = missingSharedCubeIds({ holder: tracks });
+	return {
+		...(Object.keys(sharedCubes).length > 0 ? { sharedCubes } : {}),
+		...(missingSharedCubes.length > 0 ? { missingSharedCubes } : {}),
+	};
+}
 
 function liveTimeline(): ClaudeTimeline {
 	const project = useProjectStore.getState().activeProject;
@@ -26,6 +53,7 @@ function liveTimeline(): ClaudeTimeline {
 		height: project?.canvasSize?.height || 1080,
 		fps,
 		tracks: formatTracksForExport({ tracks, fps }),
+		...sharedCubesOf({ tracks }),
 		projectId: project?.id,
 		audioMix: normalizeProjectAudioMixSettings({
 			audioMix: project?.audioMix,
@@ -55,6 +83,7 @@ async function storedTimeline({
 			fps,
 			mediaName: (mediaId) => names.get(mediaId),
 		}),
+		...sharedCubesOf({ tracks }),
 		projectId: project.id,
 		audioMix: normalizeProjectAudioMixSettings({ audioMix: project.audioMix }),
 		readFromStorage: true,

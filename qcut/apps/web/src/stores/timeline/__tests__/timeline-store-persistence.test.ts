@@ -27,6 +27,8 @@ vi.mock("@/stores/project-store", () => ({
 				currentSceneId: "project-scene",
 				id: "project-1",
 			},
+			// The project is open: only then is its timeline saved.
+			loadedProjectId: "project-1",
 		}),
 	},
 }));

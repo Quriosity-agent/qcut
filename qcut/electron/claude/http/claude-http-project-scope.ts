@@ -10,6 +10,7 @@
  * @module electron/claude/http/claude-http-project-scope
  */
 
+import { isEditorWindowCrashMessage } from "../../editor-renderer-watch.js";
 import { HttpError } from "../utils/http-router.js";
 import type { WindowAccessor } from "./claude-http-shared-routes.js";
 
@@ -41,7 +42,11 @@ export async function assertProjectIsOpen({
 		]);
 		const project = snapshot.state?.project;
 		openProjectId = project?.activeProject?.id;
-	} catch {
+	} catch (error) {
+		// A crashed editor window is why nothing could be confirmed: say that.
+		if (error instanceof Error && isEditorWindowCrashMessage(error.message)) {
+			throw new HttpError(503, error.message);
+		}
 		throw new HttpError(
 			503,
 			"No active editor project could be confirmed. Try again after QCut finishes loading."

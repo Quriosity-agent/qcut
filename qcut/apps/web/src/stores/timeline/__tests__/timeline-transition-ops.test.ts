@@ -5,6 +5,7 @@ import {
 	type TimelineTrack,
 } from "@/types/timeline";
 import { storageService } from "@/lib/storage/storage-service";
+import { useProjectStore } from "@/stores/project-store";
 import { clearAutoSaveTimer } from "../timeline-store-autosave";
 import { useTimelineStore } from "../timeline-store";
 
@@ -60,6 +61,7 @@ describe("timeline transition operations", () => {
 	afterEach(() => {
 		clearAutoSaveTimer();
 		vi.restoreAllMocks();
+		useProjectStore.setState({ loadedProjectId: null });
 	});
 
 	it("adds and selects a transition at a valid seam", () => {
@@ -477,6 +479,8 @@ describe("timeline transition operations", () => {
 		const save = vi
 			.spyOn(storageService, "saveProjectTimeline")
 			.mockResolvedValue();
+		// The project is open: only then is its timeline saved.
+		useProjectStore.setState({ loadedProjectId: "project-1" });
 		await useTimelineStore
 			.getState()
 			.saveProjectTimeline({ projectId: "project-1" });

@@ -31,6 +31,7 @@ import {
 	buildLegacyColorAdjustments,
 	normalizeMediaColorSettings,
 } from "@/lib/color/color-properties";
+import { shareCubes } from "@/lib/color/shared-cube-store";
 
 export function normalizeMarkdownElement({
 	element,
@@ -66,11 +67,15 @@ export function normalizeMarkdownElement({
 }
 
 export function normalizeMediaElement({
-	element,
+	element: loaded,
 }: {
 	element: TimelineElement;
 }): TimelineElement {
-	if (element.type !== "media") return element;
+	if (loaded.type !== "media") return loaded;
+	// A project saved before filters shared their 3D LUTs holds a copy of
+	// the cube in every clip; each goes to the shared cube store here and
+	// the clip refers to it, so the next save keeps the cube once.
+	const element = shareCubes({ holder: loaded });
 	const masks = resolveMediaMasks(element);
 	const audio = normalizeMediaAudioSettings({ element });
 	const legacyAudio = buildLegacyAudioFields({ settings: audio });

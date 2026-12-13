@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => ({
 	loadProject: vi.fn(),
-	loadTimeline: vi.fn(),
+	loadProjectTimeline: vi.fn(),
 	loadAllMediaSummaries: vi.fn(async () => []),
 	saveProject: vi.fn(async () => {}),
 	saveProjectTimeline: vi.fn(async () => {}),
@@ -107,7 +107,7 @@ describe("mixer over the editor API", () => {
 			currentSceneId: "scene-1",
 			audioMix: mix,
 		});
-		storage.loadTimeline.mockResolvedValueOnce([
+		storage.loadProjectTimeline.mockResolvedValueOnce([
 			{
 				id: "score",
 				name: "Score",
@@ -119,7 +119,7 @@ describe("mixer over the editor API", () => {
 		]);
 		const run = setup();
 		const response = await run({ action: "get", projectId: "other" });
-		expect(storage.loadTimeline).toHaveBeenCalledWith({
+		expect(storage.loadProjectTimeline).toHaveBeenCalledWith({
 			projectId: "other",
 			sceneId: "scene-1",
 		});
