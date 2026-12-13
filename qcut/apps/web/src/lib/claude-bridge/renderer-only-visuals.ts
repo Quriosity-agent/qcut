@@ -8,12 +8,14 @@ import type { MediaElement, MediaPerspective } from "@/types/timeline";
  * What a media clip shows that the timeline snapshot has no field for, by
  * the names its reader is told (`rendererOnlyVisuals`). A snapshot is all
  * the native export has to draw from, so a clip with any of these is one
- * only this renderer draws right; electron/types/clip-settings-export-policy
+ * only the editor's own export draws; electron/types/clip-settings-export-policy
  * sends such a timeline to it.
  *
- * Each is counted by the values the preview itself resolves: a crop of
- * nothing, a switched-off perspective, a mask of no shape, a chroma key that
- * is off and a cutout without strokes change no pixel and are not named.
+ * Each is counted by the values the preview itself resolves: a switched-off
+ * perspective, a mask of no shape, a chroma key that is off and a cutout
+ * without strokes change no pixel and are not named. A crop and the two
+ * flips are not here: the snapshot carries them and the native export draws
+ * them.
  */
 export function rendererOnlyMediaVisuals({
 	element,
@@ -22,10 +24,6 @@ export function rendererOnlyMediaVisuals({
 }): string[] {
 	const visual = resolveMediaVisualProperties(element);
 	const names: string[] = [];
-	if (Object.values(visual.crop).some((side) => side !== 0)) {
-		names.push("crop");
-	}
-	if (visual.flipHorizontal || visual.flipVertical) names.push("flip");
 	if (
 		Object.entries(visual.perspective).some(
 			([corner, value]) =>
