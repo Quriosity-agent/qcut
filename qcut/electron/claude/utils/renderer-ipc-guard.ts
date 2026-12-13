@@ -53,16 +53,19 @@ export function assertRendererWindowReady({
 			throw new HttpError(503, `Editor renderer closed during ${action}`);
 		}
 
-		// The window is there but its renderer process is not: a message
-		// sent now would never be answered.
+		// The window is there but its renderer process is not, or the page
+		// that replaces a lost one has not finished loading (a new process
+		// is alive by then, so `isCrashed` alone says nothing): a message
+		// sent now would not be answered.
+		const unusable = describeUnusableEditorWindow({ win });
+		if (unusable) throw new HttpError(503, unusable);
 		if (
 			typeof candidateWebContents.isCrashed === "function" &&
 			candidateWebContents.isCrashed()
 		) {
 			throw new HttpError(
 				503,
-				describeUnusableEditorWindow({ win }) ??
-					`The editor window crashed; ${action} cannot run until it is reloaded`
+				`The editor window crashed; ${action} cannot run until it is reloaded`
 			);
 		}
 	} catch (error) {
