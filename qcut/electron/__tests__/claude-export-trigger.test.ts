@@ -1105,7 +1105,7 @@ describe("Claude export trigger", () => {
 		});
 	});
 
-	it("pins the muxer for clip settings and effect layers only it draws", async () => {
+	it("leaves the engine to the renderer for clip settings and effect layers the native export cannot draw", async () => {
 		const [track] = testTimeline.tracks;
 		const timelines = [
 			{
@@ -1113,7 +1113,7 @@ describe("Claude export trigger", () => {
 				tracks: [
 					{
 						...track,
-						elements: [{ ...track.elements[0], rendererOnlyVisuals: ["crop"] }],
+						elements: [{ ...track.elements[0], rendererOnlyVisuals: ["mask"] }],
 					},
 				],
 			},
@@ -1149,10 +1149,11 @@ describe("Claude export trigger", () => {
 				timeline,
 			});
 			await vi.waitFor(() => {
-				// The renderer's other engine draws from the snapshot too, and
-				// would leave the same settings out.
+				// The renderer's own choice draws a clip's animations, chroma key
+				// and cutout; the muxer draws none of them.
+				expect(dispatch).toHaveBeenCalledOnce();
 				expect(dispatch).toHaveBeenCalledWith(
-					expect.objectContaining({ engine: "muxer" })
+					expect.not.objectContaining({ engine: "muxer" })
 				);
 				expect(getExportJobStatus(result.jobId)).toMatchObject({
 					status: "completed",
