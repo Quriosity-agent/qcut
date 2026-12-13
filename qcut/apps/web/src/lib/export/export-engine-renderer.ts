@@ -941,6 +941,7 @@ export async function renderImage(
 								{ settings: visual.color, masks: visual.masks },
 								...mediaFilterStackLayers({
 									filterStack: (element as MediaElement).filterStack,
+									whenCubeMissing: "fail",
 								}),
 							],
 							portraitAdjustments: visual.portraitAdjustments,
@@ -1247,6 +1248,7 @@ async function renderVideoAttempt(
 										{ settings: visual.color, masks: visual.masks },
 										...mediaFilterStackLayers({
 											filterStack: (element as MediaElement).filterStack,
+											whenCubeMissing: "fail",
 										}),
 									],
 									portraitAdjustments: visual.portraitAdjustments,
