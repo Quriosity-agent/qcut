@@ -107,6 +107,13 @@ export interface ClaudeTimeline {
 		}
 	>;
 	/**
+	 * Ids of cubes that clips refer to but the project does not hold, so
+	 * `sharedCubes` cannot carry them: those filters draw nothing, and a
+	 * manifest that refers to them is refused until the filter is put on
+	 * the clip again. Absent when every cube is there.
+	 */
+	missingSharedCubes?: string[];
+	/**
 	 * Id of the project this snapshot was taken from. A request without a
 	 * projectId snapshots the currently open project, so consumers that
 	 * receive an explicit target projectId must compare it against this value.
