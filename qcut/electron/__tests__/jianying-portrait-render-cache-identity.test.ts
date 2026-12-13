@@ -29,6 +29,29 @@ afterEach(async () => {
 			.map((directory) => rm(directory, { force: true, recursive: true }))
 	);
 });
+/**
+ * Waits until a change made now is stamped later than `since`.
+ *
+ * A file's change time comes from a clock that Windows moves about every
+ * 16 ms, so two changes a few milliseconds apart can carry the same one,
+ * and the fingerprinter then has nothing to tell them apart by. A test
+ * that makes two changes in a row has to let that clock move in between.
+ */
+async function untilChangeTimeMoves({
+	root,
+	since,
+}: {
+	root: string;
+	since: bigint;
+}): Promise<void> {
+	const probe = path.join(root, ".change-clock");
+	for (;;) {
+		await writeFile(probe, String(Date.now()));
+		if ((await stat(probe, { bigint: true })).ctimeNs > since) return;
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+}
+
 function request(): JianyingPortraitAdjustmentRenderRequest {
 	return {
 		width: 1,
@@ -238,6 +261,7 @@ describe("native source-window render identity", () => {
 		const read = () =>
 			identity.fingerprint({ paths: [model], configuration: {} });
 		const first = await read();
+		await untilChangeTimeMoves({ root, since: before.ctimeNs });
 		await writeFile(model, "other");
 		await utimes(model, timestamp, timestamp);
 		const after = await stat(model, { bigint: true });
@@ -276,6 +300,10 @@ describe("native source-window render identity", () => {
 		const timestamp = new Date("2000-01-01T00:00:00Z");
 		await writeFile(model, Buffer.alloc(128 * 1024, 1));
 		await utimes(model, timestamp, timestamp);
+		await untilChangeTimeMoves({
+			root,
+			since: (await stat(model, { bigint: true })).ctimeNs,
+		});
 		const createReadStream = fs.createReadStream;
 		vi.spyOn(fs, "createReadStream").mockImplementationOnce(
 			(filePath, options) => {
