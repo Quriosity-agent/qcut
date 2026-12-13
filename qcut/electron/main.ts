@@ -55,6 +55,7 @@ import {
 	ensureMainWindow,
 	registerMainWindowFactory,
 } from "./main-window-recovery.js";
+import { watchEditorRenderer } from "./editor-renderer-watch.js";
 import {
 	reopenProjectAfterUpdate,
 	trackOpenProject,
@@ -868,14 +869,27 @@ function createWindow(): void {
 		logger.log("[E2E] Window hidden (opacity=0, ignoreMouseEvents=true)");
 	}
 
-	// Load the app
+	// Load the app: the dev server, or the custom app protocol (which
+	// avoids file:// restrictions).
+	const startUrl = isDev ? "http://localhost:5173" : "app://./index.html";
+	{
+		// A lost renderer process is logged, reported to editor commands and
+		// `editor health`, and the window reloaded.
+		const window = mainWindow;
+		watchEditorRenderer({
+			win: window,
+			logger,
+			loadStartPage: () => {
+				window.loadURL(startUrl).catch((error: unknown) => {
+					logger.error("[EditorWindow] Loading the start page failed:", error);
+				});
+			},
+		});
+	}
+	mainWindow.loadURL(startUrl);
 	if (isDev) {
-		mainWindow.loadURL("http://localhost:5173");
 		// Open DevTools in development
 		mainWindow.webContents.openDevTools();
-	} else {
-		// Use custom app protocol to avoid file:// restrictions
-		mainWindow.loadURL("app://./index.html");
 	}
 
 	mainWindow.webContents.on("did-finish-load", () => {
