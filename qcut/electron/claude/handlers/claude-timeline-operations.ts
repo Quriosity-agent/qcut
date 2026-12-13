@@ -600,14 +600,17 @@ export async function requestBatchUpdateElementsFromRenderer(
 	updates: ClaudeBatchUpdateItemRequest[],
 	correlationId?: string
 ): Promise<ClaudeBatchUpdateResponse> {
+	const timeoutMs = batchRequestTimeoutMs({ count: updates.length });
 	return requestRendererResult<ClaudeBatchUpdateResponse>({
 		win,
 		requestChannel: "claude:timeline:batchUpdateElements",
 		responseChannel: "claude:timeline:batchUpdateElements:response",
 		payload: { updates },
-		timeoutErrorMessage: "Timeout waiting for batch update result",
+		// The editor answers a queued request once it is free, so a timeout
+		// says nothing about whether the updates were applied.
+		timeoutErrorMessage: `Timeout waiting for batch update result: the editor did not answer within ${timeoutMs / 1000} s for ${updates.length} update(s). It may still be applying them; read the timeline before retrying.`,
 		correlationId,
-		timeoutMs: batchRequestTimeoutMs({ count: updates.length }),
+		timeoutMs,
 	});
 }
 
