@@ -35,6 +35,11 @@ const PATCH_FIELDS_BY_TYPE: Partial<Record<string, ReadonlySet<string>>> = {
 		// the mode and opacity but stops applying them.
 		"blendMode",
 		"blendEnabled",
+		// Both in the clip's own frame: cut first, then mirrored, before it is
+		// scaled, turned and moved.
+		"flipHorizontal",
+		"flipVertical",
+		"crop",
 		"playbackRate",
 		"speedKeyframes",
 		"reverse",

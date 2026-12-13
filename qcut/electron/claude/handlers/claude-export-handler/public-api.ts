@@ -169,6 +169,12 @@ function isTimelineEmpty({ timeline }: { timeline: ClaudeTimeline }): boolean {
  * decision made here from the durable inputs is pinned onto the request.
  * Media overlays the native engine cannot stack go to the muxer too: it
  * draws every layer the way the preview does.
+ *
+ * Clip settings the native engine cannot draw (clip-settings-export-policy)
+ * are not pinned: the renderer's own choice, its FFmpeg engine unless
+ * something else on the timeline needs the muxer, is the one that draws a
+ * clip's animations, chroma key, cutout, freeze frame and speed curve. The
+ * muxer draws none of those.
  */
 function rendererExportRequiresMuxer({
 	mediaFiles,

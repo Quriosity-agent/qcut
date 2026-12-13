@@ -162,6 +162,45 @@ needs the editor window's engine (clips with a `filterStack`, say) makes the
 rest a native export. Native exports only: an export that still runs in the
 editor window refuses the option, naming what in the timeline sent it there.
 
+### Which engine draws the export
+
+The native engine draws each clip from what `timeline export` shows of it.
+What it has no way to draw makes the whole timeline a renderer export: the
+editor window exports it, the way an export started in the editor does. The
+job reports `engine: "renderer-muxer"`, and a refused option names what in
+the timeline needs the renderer. That is:
+
+- **A clip setting the native engine does not draw**: anything a clip lists
+  in `rendererOnlyVisuals` (perspective, mask, custom cutout, chroma key,
+  the in, out and combo animations); `reverse`, a freeze frame and a speed
+  curve (`speedKeyframes`); and, on a clip with no clip under it, every
+  keyframe track but a straight-line `x`, `y` or `opacity` one. A `crop` and
+  the two flips are drawn by both engines.
+- **An effect layer.**
+- Sticker Lab runtime stickers, restricted media, portrait adjustments, a
+  `filterStack`, shader transitions, masked or multi-pass adjustment layers,
+  animated tonal controls of a grade, and overlays the native engine cannot
+  stack (a transition into or out of one, neural frame interpolation on one,
+  a text, sticker or effect layer under one).
+
+For the first two the editor picks its engine as its export dialog does:
+its FFmpeg engine, which draws a clip's animations, chroma key, cutout,
+freeze frame and speed curve, unless something else on the timeline needs
+its canvas engine. `--engine muxer` asks for the canvas engine outright; it
+draws the preview's keyframe curves and no clip animation.
+
+An overlay (a clip over another clip) is drawn natively with all of its
+keyframes. One with an easing other than `linear` moves on FFmpeg's own
+curve, which is the editor's FFmpeg engine's too and not quite the
+preview's: up to 7% of the move apart for the three eases, and the spring
+does not overshoot. `--engine muxer` draws the preview's.
+
+Up to 2026.12.01.1 the first two exported natively with those settings left
+out of the file, and no warning; so did a crop and a flip, which had no
+field in the timeline either. The renderer engine takes no range, bitrate
+or `--keep-temp`, so an export that passes one of them and used to finish
+with the wrong picture is now refused, naming the setting.
+
 ### What the timeline's gaps and frames become
 
 - **Gaps on the main track are black and silent.** Wherever no main-track

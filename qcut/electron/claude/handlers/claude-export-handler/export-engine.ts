@@ -64,6 +64,7 @@ import {
 } from "../../../ffmpeg/video-enhancement-filter.js";
 import {
 	buildSegmentTransformFilter,
+	clampSegmentCrop,
 	isIdentitySegmentTransform,
 	type SegmentPositionKeyframe,
 	type SegmentTransform,
@@ -171,6 +172,7 @@ import { buildStickerOverlayPass } from "./sticker-overlay.js";
 import { renderJianyingTextRasterLayers } from "./jianying-text-raster.js";
 import { buildTextRasterOverlayPassArgs } from "./text-raster-overlay-pass.js";
 import { readMediaRestrictedMetadata } from "../claude-media-restricted-metadata.js";
+import { isLinearKeyframeTrack } from "../../../types/clip-settings-export-policy.js";
 import {
 	isRestrictedMediaExportError,
 	isRestrictedStickerLabMetadata,
@@ -979,41 +981,29 @@ async function runFFmpegCommand({
 }
 
 /**
- * Converts one media keyframe channel to timeline-seconds tracks. Only the
- * all-linear shape animates in export (matching what draft import produces);
- * any other easing keeps the legacy static behavior for the channel.
+ * Converts one media keyframe channel (x, y or opacity) to a timeline-seconds
+ * track, in time order. Only the all-linear shape animates in the joined
+ * picture (matching what draft import produces); a timeline with any other
+ * track on a joined clip is a renderer export (clip-settings-export-policy).
  */
-function readPositionKeyframeTrack({
+function readLinearKeyframeTrack({
 	channel,
 	fps,
 }: {
 	channel: unknown;
 	fps: number;
 }): SegmentPositionKeyframe[] | undefined {
-	if (!Array.isArray(channel) || channel.length < 2) return undefined;
-	const track: SegmentPositionKeyframe[] = [];
-	for (const entry of channel) {
-		if (
-			typeof entry !== "object" ||
-			entry === null ||
-			typeof (entry as { frame?: unknown }).frame !== "number" ||
-			typeof (entry as { value?: unknown }).value !== "number" ||
-			(entry as { easing?: unknown }).easing !== "linear"
-		) {
-			return undefined;
-		}
-		track.push({
-			timeSeconds: (entry as { frame: number }).frame / fps,
-			value: (entry as { value: number }).value,
-		});
-	}
-	return track;
+	if (!isLinearKeyframeTrack(channel)) return undefined;
+	return channel
+		.map(({ frame, value }) => ({ timeSeconds: frame / fps, value }))
+		.sort((left, right) => left.timeSeconds - right.timeSeconds);
 }
 
 /**
  * Reads the element's visual transform for export, or undefined at defaults.
  * The timeline snapshot carries the full element state; the typed contract
- * lags behind for scaleX/scaleY, so those are read defensively.
+ * lags behind for scaleX/scaleY, so those are read defensively, and so are
+ * the crop and the two flips, which are untrusted JSON.
  */
 function readElementTransform({
 	element,
@@ -1029,27 +1019,43 @@ function readElementTransform({
 	};
 	fps: number;
 }): SegmentTransform | undefined {
-	const loose = element as { scaleX?: unknown; scaleY?: unknown };
+	const loose = element as {
+		scaleX?: unknown;
+		scaleY?: unknown;
+		crop?: unknown;
+		flipHorizontal?: unknown;
+		flipVertical?: unknown;
+	};
 	const asFinite = (value: unknown, fallback: number) =>
 		typeof value === "number" && Number.isFinite(value) ? value : fallback;
-	const xKeyframes = readPositionKeyframeTrack({
+	const crop = clampSegmentCrop({ crop: loose.crop });
+	const xKeyframes = readLinearKeyframeTrack({
 		channel: element.keyframes?.x,
 		fps,
 	});
-	const yKeyframes = readPositionKeyframeTrack({
+	const yKeyframes = readLinearKeyframeTrack({
 		channel: element.keyframes?.y,
 		fps,
 	});
+	// The preview switches opacity, and its keyframes, off with the blend
+	// section.
+	const blendOn = element.blendEnabled !== false;
+	const opacityKeyframes = blendOn
+		? readLinearKeyframeTrack({ channel: element.keyframes?.opacity, fps })
+		: undefined;
 	const transform: SegmentTransform = {
 		x: asFinite(element.x, 0),
 		y: asFinite(element.y, 0),
 		rotationDegrees: asFinite(element.rotation, 0),
 		scaleX: asFinite(loose.scaleX, 1),
 		scaleY: asFinite(loose.scaleY, 1),
-		// The preview switches opacity off with the blend section.
-		opacity: element.blendEnabled === false ? 1 : asFinite(element.opacity, 1),
+		opacity: blendOn ? asFinite(element.opacity, 1) : 1,
+		...(loose.flipHorizontal === true ? { flipHorizontal: true } : {}),
+		...(loose.flipVertical === true ? { flipVertical: true } : {}),
+		...(crop === undefined ? {} : { crop }),
 		...(xKeyframes === undefined ? {} : { xKeyframes }),
 		...(yKeyframes === undefined ? {} : { yKeyframes }),
+		...(opacityKeyframes === undefined ? {} : { opacityKeyframes }),
 	};
 	return isIdentitySegmentTransform({ transform }) ? undefined : transform;
 }

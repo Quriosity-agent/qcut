@@ -77,7 +77,8 @@ qcut editor timeline apply --manifest @timeline.json --replace --atomic --verify
 
 `element patch` on a clip takes `name`, timing (`startTime`, `duration`, `endTime`,
 `trimStart`, `trimEnd`), `colorLabel`, placement (`x`, `y`, `rotation`,
-`scaleX`, `scaleY`, `opacity`, `fitMode`), blending (`blendMode`,
+`scaleX`, `scaleY`, `opacity`, `fitMode`), `crop` and the flips
+(`flipHorizontal`, `flipVertical`), blending (`blendMode`,
 `blendEnabled`), speed fields, `style.volume`, `audio`,
 `filterStack`, `portraitAdjustments`, `enhancements`, `keyframes`, and the
 grade: `color` (a partial `MediaColorSettings`, merged into the clip's current
@@ -88,6 +89,18 @@ applies the former and returns the latter as `ignoredFields`; the error lists
 the fields the element's type takes. `timeline export`
 shows each clip's `color`, `adjustments`, resolved `colorSettings` and
 `filterStack`, so a grade can be read back.
+
+`crop` is `{"top":…,"right":…,"bottom":…,"left":…}`: the fraction of the
+canvas cut from each side of the fitted clip, 0 to 0.95, two facing sides
+under 0.99 together. A side left out is not cut, and `{}` takes the crop
+off. The cut is made in the clip's own frame, then the clip is mirrored
+(`flipHorizontal`, `flipVertical`), then scaled, rotated and moved: a clip
+cut on its left and flipped shows the cut on its right. Both engines draw
+them. A value outside those limits is refused rather than clamped.
+
+```bash
+qcut editor element patch --element-id <clip-id> --set '{"crop":{"top":0.1,"bottom":0.1},"flipHorizontal":true}' --project-id <id> --json
+```
 
 #### A custom 3D LUT on clips
 
@@ -133,7 +146,9 @@ any `warnings` (a safe-passthrough resolution is reported, not applied).
 `--append` keeps the clip's current effects; `--clear` removes them all.
 
 `timeline apply --replace` overwrites the whole timeline. Export the current
-timeline first (`editor timeline export`) so the change can be reverted.
+timeline first (`editor timeline export`) so the change can be reverted. The
+export is not a full backup of a clip that lists `rendererOnlyVisuals` (see
+below): those settings are not in the file and do not come back with it.
 
 How an apply fails:
 
@@ -161,7 +176,10 @@ A manifest's `media` list may be any length; files are imported 20 at a time.
 ### What a manifest carries, and what comes back from `timeline export`
 
 `timeline export` writes everything `timeline apply` reads, so an export can be
-applied back (`--replace` into the same project restores a backup):
+applied back (`--replace` into the same project restores what is listed
+here). What a clip names in `rendererOnlyVisuals` is the exception: it is not
+in the file, so a clip restored from it has lost its perspective, mask,
+custom cutout, chroma key or animations.
 
 - **Tracks** carry `type`, `name`, `colorLabel`, `muted`, `hidden`, `locked`
   and, for audio and media tracks, `audio` (level, pan, bus, solo, ducking,
@@ -169,7 +187,8 @@ applied back (`--replace` into the same project restores a backup):
   mute and visibility are set as the track is made; a lock is applied after
   its clips are in, so the adds are not refused.
 - **Clips** carry their `name`, placement (`x`, `y`, `rotation`, `scaleX`,
-  `scaleY`, `opacity`, `fitMode`), blending (`blendMode`, `blendEnabled`),
+  `scaleY`, `opacity`, `fitMode`), `crop`, `flipHorizontal` and
+  `flipVertical`, blending (`blendMode`, `blendEnabled`),
   timing (an exported clip's `duration` is the span after its trims, beside
   `timelineDuration`; a hand-written one may give the span before its trims
   instead, which must then be the file's whole length: see
@@ -178,7 +197,14 @@ applied back (`--replace` into the same project restores a backup):
   `color`/`adjustments`, `filterStack`, `keyframes`, `enhancements` and
   `portraitAdjustments`; a batch add stores all of them. A media clip also
   reports `hasAlpha` (its source video has an alpha channel); that is read
-  from the file and ignored on apply.
+  from the file and ignored on apply. And it reports `rendererOnlyVisuals`
+  when it shows something the file has no field for: any of `perspective`,
+  `mask`, `custom cutout`, `chroma key`, `in animation`, `out animation`
+  and `combo animation`, set in the editor's panels. The
+  field is ignored on apply, and those settings cannot be written from
+  here: a clip rebuilt from the file (`--replace`) comes back without them.
+  A timeline with such a clip exports through the renderer engine (see
+  [Which engine draws the export](editor-output.md#which-engine-draws-the-export)).
 - **`mix`** holds the project's `buses` and `master` as `editor mix export`
   shows them. Buses are matched by `id` (created when missing, with the id
   kept), the master is patched (its name is left alone), and with `--replace`

@@ -24,6 +24,7 @@ import { timelineRequiresRendererPortraitExport } from "../../types/portrait-exp
 import { timelineRequiresRendererShaderTransitionExport } from "../../types/shader-transition-export-policy.js";
 import { timelineRequiresRendererAdjustmentLayerExport } from "../../types/adjustment-layer-export-policy.js";
 import { timelineRequiresRendererColorKeyframeExport } from "../../types/color-keyframe-export-policy.js";
+import { clipSettingsRendererReasons } from "../../types/clip-settings-export-policy.js";
 import { mediaOverlayRendererReason } from "../../types/media-overlay-export-policy.js";
 import { assertProjectIsOpen } from "./claude-http-project-scope.js";
 import { answerBatchImport } from "./claude-http-batch-import-editor.js";
@@ -2264,6 +2265,7 @@ export function registerSharedRoutes(
 				...[mediaOverlayRendererReason({ timeline: drawnTimeline })].filter(
 					(reason): reason is string => reason !== null
 				),
+				...clipSettingsRendererReasons({ timeline: drawnTimeline }),
 			];
 			if (rendererExportReasons.length > 0) {
 				// The renderer draws from the editor's copies: with a stale one

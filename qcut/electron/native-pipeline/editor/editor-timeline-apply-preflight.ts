@@ -15,6 +15,7 @@ import {
 	isClaudeTimelineColorLabel,
 } from "../../types/claude-api.js";
 import { readGradeCubeLuts } from "../../types/color-cube-lut.js";
+import { mediaCropProblem } from "../../types/media-crop.js";
 import {
 	aliasFor,
 	collectTransitions,
@@ -182,6 +183,15 @@ function elementProblems({
 		typeof element.blendEnabled !== "boolean"
 	) {
 		problems.push(`${name}: blendEnabled must be true or false`);
+	}
+	if (isClipType({ element })) {
+		for (const field of ["flipHorizontal", "flipVertical"] as const) {
+			if (element[field] !== undefined && typeof element[field] !== "boolean") {
+				problems.push(`${name}: ${field} must be true or false`);
+			}
+		}
+		const crop = mediaCropProblem({ crop: element.crop });
+		if (crop) problems.push(`${name}: ${crop}`);
 	}
 	// Placement and grade are a clip's; text has a `color` and an `x` of its own.
 	const isClip = isClipType({ element });

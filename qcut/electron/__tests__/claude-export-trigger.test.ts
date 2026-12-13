@@ -1105,6 +1105,63 @@ describe("Claude export trigger", () => {
 		});
 	});
 
+	it("leaves the engine to the renderer for clip settings and effect layers the native export cannot draw", async () => {
+		const [track] = testTimeline.tracks;
+		const timelines = [
+			{
+				...testTimeline,
+				tracks: [
+					{
+						...track,
+						elements: [{ ...track.elements[0], rendererOnlyVisuals: ["mask"] }],
+					},
+				],
+			},
+			{
+				...testTimeline,
+				tracks: [
+					{
+						index: 0,
+						name: "Effects",
+						type: "effect",
+						elements: [
+							{
+								id: "fx",
+								trackIndex: 0,
+								startTime: 0,
+								endTime: 5,
+								duration: 5,
+								type: "effect" as const,
+							},
+						],
+					},
+					{ ...track, index: 1 },
+				],
+			},
+		];
+		for (const [index, timeline] of timelines.entries()) {
+			const dispatch = vi.fn(async () => {});
+			const result = await startRendererExportJob({
+				dispatch,
+				mediaFiles: testMediaFiles,
+				projectId: `project_renderer_clip_settings_${index}`,
+				request: { outputPath: `/tmp/renderer-clip-settings-${index}.mp4` },
+				timeline,
+			});
+			await vi.waitFor(() => {
+				// The renderer's own choice draws a clip's animations, chroma key
+				// and cutout; the muxer draws none of them.
+				expect(dispatch).toHaveBeenCalledOnce();
+				expect(dispatch).toHaveBeenCalledWith(
+					expect.not.objectContaining({ engine: "muxer" })
+				);
+				expect(getExportJobStatus(result.jobId)).toMatchObject({
+					status: "completed",
+				});
+			});
+		}
+	});
+
 	it("rejects native-only CLI overrides instead of silently changing renderer output", async () => {
 		const dispatch = vi.fn(async () => {});
 

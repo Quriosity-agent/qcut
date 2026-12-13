@@ -415,7 +415,7 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 	]),
 	"editor:element:patch": ed(
 		"editor:element:patch",
-		"Patch timeline element fields. A clip takes: name, startTime, duration, trimStart, trimEnd, colorLabel, fitMode, x, y, rotation, scaleX, scaleY, opacity, blendMode (normal|multiply|screen|overlay|darken|lighten), blendEnabled, playbackRate, color, adjustments, filterStack, audio, keyframes; a refusal lists the fields the element's type takes",
+		"Patch timeline element fields. A clip takes: name, startTime, duration, trimStart, trimEnd, colorLabel, fitMode, x, y, rotation, scaleX, scaleY, opacity, blendMode (normal|multiply|screen|overlay|darken|lighten), blendEnabled, flipHorizontal, flipVertical, crop ({top,right,bottom,left} as fractions of the canvas), playbackRate, color, adjustments, filterStack, audio, keyframes; a refusal lists the fields the element's type takes",
 		[
 			PID_ACTIVE,
 			f("--element-id", "string", "Element ID", { required: true }),

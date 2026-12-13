@@ -72,10 +72,12 @@ import {
 import type { TextAnimationPhase } from "@/lib/text/text-animation-presets";
 import { assertTimelineProjectActive } from "./claude-timeline-project-guard";
 import { resolveNamedTrack } from "./claude-named-track";
+import { rendererOnlyMediaVisuals } from "./renderer-only-visuals";
 import {
 	normalizeCaptionStyleInput,
 	secondaryCaptionText,
 } from "../../../../../electron/types/caption-style-input";
+import { readMediaCrop } from "../../../../../electron/types/media-crop";
 import { resolveClaudeStickerGeometry } from "./claude-sticker-geometry";
 import {
 	parseTimelineColorLabel,
@@ -603,15 +605,19 @@ type ClaudeMediaVisualFields = Partial<
 		| "opacity"
 		| "blendMode"
 		| "blendEnabled"
+		| "flipHorizontal"
+		| "flipVertical"
+		| "crop"
 	>
 >;
 
 /**
  * A clip's place on the canvas (`x`, `y` pixel offsets from the centre,
- * `rotation`, `scaleX`, `scaleY`, `opacity`), its `fitMode` and how it blends
- * with what is under it (`blendMode`, `blendEnabled`), read the same way for
- * an add and a patch so an exported clip round-trips through `timeline
- * apply`. A malformed value throws before anything is stored.
+ * `rotation`, `scaleX`, `scaleY`, `opacity`), its `fitMode`, its `crop` and
+ * flips (`flipHorizontal`, `flipVertical`) and how it blends with what is
+ * under it (`blendMode`, `blendEnabled`), read the same way for an add and a
+ * patch so an exported clip round-trips through `timeline apply`. A
+ * malformed value throws before anything is stored.
  */
 export function readClaudeMediaVisualFields({
 	element,
@@ -652,6 +658,17 @@ export function readClaudeMediaVisualFields({
 			throw new Error("blendEnabled must be true or false");
 		}
 		fields.blendEnabled = element.blendEnabled;
+	}
+	for (const key of ["flipHorizontal", "flipVertical"] as const) {
+		const value = element[key];
+		if (value === undefined) continue;
+		if (typeof value !== "boolean") {
+			throw new Error(`${key} must be true or false`);
+		}
+		fields[key] = value;
+	}
+	if (element.crop !== undefined) {
+		fields.crop = readMediaCrop({ crop: element.crop });
 	}
 	return fields;
 }
@@ -2316,6 +2333,7 @@ function formatElementForExport({
 			const sourceName =
 				(element.mediaId ? mediaName(element.mediaId) : undefined) ||
 				element.name;
+			const rendererOnlyVisuals = rendererOnlyMediaVisuals({ element });
 			return {
 				...baseElement,
 				name: element.name,
@@ -2341,6 +2359,9 @@ function formatElementForExport({
 				opacity: element.opacity,
 				blendMode: element.blendMode,
 				blendEnabled: element.blendEnabled,
+				flipHorizontal: element.flipHorizontal,
+				flipVertical: element.flipVertical,
+				crop: element.crop,
 				volume: element.volume,
 				audioFadeIn: element.audioFadeIn,
 				audioFadeOut: element.audioFadeOut,
@@ -2355,6 +2376,8 @@ function formatElementForExport({
 				// Raw ordered Filter Lab stack; identity + payload round-trips
 				// verbatim so apply-side read-back can digest-compare it.
 				filterStack: element.filterStack,
+				// What the clip shows that has no field here; read-only.
+				...(rendererOnlyVisuals.length > 0 ? { rendererOnlyVisuals } : {}),
 				timelineDuration,
 			};
 		}

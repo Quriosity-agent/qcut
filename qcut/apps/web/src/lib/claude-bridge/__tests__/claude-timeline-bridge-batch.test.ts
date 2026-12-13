@@ -609,6 +609,62 @@ describe("Claude timeline batch audio fades", () => {
 		);
 	});
 
+	it("keeps a clip's crop and flips, like an export round-trip", async () => {
+		const { batchHandler, sendResponse } = setupAddHandler();
+		await batchHandler({
+			requestId: "request-crop",
+			projectId: "project-1",
+			elements: [
+				{
+					...baseAudio,
+					duration: 10,
+					flipHorizontal: true,
+					flipVertical: false,
+					// Sides that are left out are not cut.
+					crop: { top: 0.25, left: 0.1 },
+				},
+			],
+		});
+		expect(sendResponse).toHaveBeenCalledWith("request-crop", {
+			added: [{ index: 0, success: true, elementId: "element-1" }],
+			failedCount: 0,
+		});
+		const [, stored] = storeMocks.state.addElementToTrack.mock.calls[0];
+		expect(stored).toMatchObject({
+			flipHorizontal: true,
+			flipVertical: false,
+			crop: { top: 0.25, right: 0, bottom: 0, left: 0.1 },
+		});
+	});
+
+	it("refuses a crop or a flip the preview would not draw as given", async () => {
+		const { batchHandler, sendResponse } = setupAddHandler();
+		await batchHandler({
+			requestId: "request-bad-crop",
+			projectId: "project-1",
+			elements: [
+				{ ...baseAudio, duration: 10, crop: 0.2 },
+				{ ...baseAudio, duration: 10, crop: { upper: 0.2 } },
+				{ ...baseAudio, duration: 10, crop: { top: "0.2" } },
+				{ ...baseAudio, duration: 10, crop: { top: 0.97 } },
+				{ ...baseAudio, duration: 10, crop: { left: 0.5, right: 0.5 } },
+				{ ...baseAudio, duration: 10, flipHorizontal: "yes" },
+			],
+		});
+		expect(sendResponse).toHaveBeenCalledWith("request-bad-crop", {
+			added: [
+				"crop must be an object with top, right, bottom, left",
+				"crop has no side 'upper': top, right, bottom, left",
+				"crop.top must be a finite number",
+				"crop.top must be between 0 and 0.95",
+				"crop must leave some of the picture: two facing sides add up to under 0.99",
+				"flipHorizontal must be true or false",
+			].map((error, index) => ({ index, success: false, error })),
+			failedCount: 6,
+		});
+		expect(storeMocks.state.addElementToTrack).not.toHaveBeenCalled();
+	});
+
 	it("refuses a bad fit mode before adding and removes a clip whose grade is refused", async () => {
 		const { batchHandler, sendResponse } = setupAddHandler();
 		await batchHandler({

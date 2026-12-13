@@ -358,6 +358,68 @@ describe.skipIf(!fs.existsSync(ffmpegPath))("media overlay pass", () => {
 		expectNear(pixel(frame, 200, 30), BASE, 8);
 	}, 60_000);
 
+	it("cuts an overlay's crop away down to the picture, in the clip's own frame", async () => {
+		const placed = {
+			x: 0,
+			y: 0,
+			rotationDegrees: 0,
+			scaleX: 1,
+			scaleY: 1,
+			opacity: 1,
+			crop: { top: 0, right: 0, bottom: 0.25, left: 0.5 },
+		};
+		const cropped = decode(
+			await composite("cropped", [
+				overlay(source("opaque.mp4"), 1, { transform: placed }),
+			])
+		).frames[30];
+		// The left half and the bottom quarter are cut: the picture shows there.
+		expectNear(pixel(cropped, 240, 60), [255, 255, 255], 8, "kept");
+		expectNear(pixel(cropped, 80, 60), BASE, 8, "cut left");
+		expectNear(pixel(cropped, 240, 160), BASE, 8, "cut bottom");
+
+		// Mirrored both ways, the cuts are on the right and at the top.
+		const flipped = decode(
+			await composite("cropped-flipped", [
+				overlay(source("opaque.mp4"), 1, {
+					transform: { ...placed, flipHorizontal: true, flipVertical: true },
+				}),
+			])
+		).frames[30];
+		expectNear(pixel(flipped, 80, 120), [255, 255, 255], 8, "kept");
+		expectNear(pixel(flipped, 240, 120), BASE, 8, "cut right");
+		expectNear(pixel(flipped, 80, 20), BASE, 8, "cut top");
+	}, 60_000);
+
+	it("animates an overlay's crop keyframes", async () => {
+		// The top of the clip is cut away over its first ten frames, down to
+		// half of it: frames count from the clip's start, at the project's rate.
+		const frames = decode(
+			await composite("crop-keyframes", [
+				overlay(source("opaque.mp4"), 1, {
+					keyframes: {
+						cropTop: [
+							{ id: "from", frame: 0, value: 0, easing: "linear" },
+							{ id: "to", frame: 10, value: 0.5, easing: "linear" },
+						],
+					},
+				}),
+			])
+		).frames;
+		// The clip's first frame is whole; five frames on a quarter is cut;
+		// from the tenth, half.
+		expectNear(pixel(frames[24], 160, 20), [255, 255, 255], 8, "frame 0 top");
+		expectNear(pixel(frames[29], 160, 20), BASE, 8, "frame 5, cut");
+		expectNear(pixel(frames[29], 160, 70), [255, 255, 255], 8, "frame 5, kept");
+		expectNear(pixel(frames[35], 160, 70), BASE, 8, "frame 11, cut");
+		expectNear(
+			pixel(frames[35], 160, 120),
+			[255, 255, 255],
+			8,
+			"frame 11, kept"
+		);
+	}, 60_000);
+
 	it("scales a still's own alpha by the clip's opacity", async () => {
 		const output = await composite("still-opacity", [
 			overlay(source("still.png"), 1, {

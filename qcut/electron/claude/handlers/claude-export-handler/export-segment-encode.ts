@@ -4,7 +4,10 @@
  * @module electron/claude/handlers/claude-export-handler/export-segment-encode
  */
 
-import { buildAtempoChain } from "../../../ffmpeg/segment-transform-filter.js";
+import {
+	buildAtempoChain,
+	buildOpacityTrackFilter,
+} from "../../../ffmpeg/segment-transform-filter.js";
 import {
 	type ConcatSpan,
 	concatSpan,
@@ -276,6 +279,12 @@ export async function resolveExportSegmentAudio({
  * source-color.ts): what an untagged source is taken to be is stated first
  * (`color`), and the last thing before the cut is the conversion to BT.709,
  * limited range. An HDR source keeps its own.
+ *
+ * A clip's opacity keyframes are drawn on the frames the cut leaves, each at
+ * its own time on the timeline, and the conversion comes after them: it is
+ * the mixer's way back from RGB, as it is for a static opacity. Keyframe
+ * time zero is the segment's first frame, which is the clip's start unless
+ * the clip starts between two output frames.
  */
 export function buildExportSegmentEncodeArgs({
 	inputArgs,
@@ -346,16 +355,26 @@ export function buildExportSegmentEncodeArgs({
 	const audioStream = soundFromPictureInput ? "0:a:0" : "1:a:0";
 	const rate = segment.isImage ? 1 : (segment.playbackRate ?? 1);
 	const keepsOwnColor = !blackPicture && color?.hdr === true;
+	const colorFilters = keepsOwnColor ? [] : EXPORT_PICTURE_COLOR_FILTERS;
+	const cutToFrames = [
+		"tpad=stop_mode=clone:stop=-1",
+		`fps=${settings.fps}:start_time=0:round=up`,
+		`trim=end_frame=${frames}`,
+	];
+	const opacityTrack = segment.transform?.opacityKeyframes;
 	const picture = [
 		...(color?.declare ? [color.declare] : []),
 		// Microseconds, so the shift is exact whatever the source counts in.
 		...(read ? ["settb=AVTB", `setpts=PTS-${read.pictureShiftMicros}`] : []),
 		scaleFilter,
 		...(rate === 1 ? [] : [`setpts=PTS/${rate}`]),
-		...(keepsOwnColor ? [] : EXPORT_PICTURE_COLOR_FILTERS),
-		"tpad=stop_mode=clone:stop=-1",
-		`fps=${settings.fps}:start_time=0:round=up`,
-		`trim=end_frame=${frames}`,
+		...(opacityTrack?.length
+			? [
+					...cutToFrames,
+					buildOpacityTrackFilter({ keyframes: opacityTrack }),
+					...colorFilters,
+				]
+			: [...colorFilters, ...cutToFrames]),
 	].join(",");
 	// The input opens before the in-point for the picture's sake; its own
 	// sound starts at the in-point.
