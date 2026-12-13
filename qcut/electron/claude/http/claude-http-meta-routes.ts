@@ -1,3 +1,4 @@
+import type { EditorRendererState } from "../../editor-renderer-watch.js";
 import type { UpdateRecord } from "../../update-notice.js";
 import { toReleaseVersion } from "../../update-version.js";
 import type { ParsedRequest, Router } from "../utils/http-router.js";
@@ -222,6 +223,36 @@ export function wrapRouterWithCorrelationTracking({
 	}
 }
 
+/** The editor window as `editor health` reports it. */
+export interface EditorWindowState {
+	hasWindow: boolean;
+	count: number;
+	/** Absent from a main process that does not watch its renderer. */
+	renderer?: EditorRendererState;
+}
+
+/**
+ * What `editor health` says about an editor window that cannot take
+ * commands: its renderer process is gone, or it has stopped responding.
+ */
+function describeUnusableRenderer({
+	renderer,
+}: {
+	renderer: EditorRendererState | undefined;
+}): string | undefined {
+	if (!renderer || renderer.status === "ok") return;
+	if (renderer.status === "unresponsive") {
+		return `The editor window has not responded since ${renderer.unresponsiveSince}; editor commands wait until it does.`;
+	}
+	const crash = renderer.lastCrash;
+	const cause = crash
+		? ` (reason: ${crash.reason}, exit code ${crash.exitCode}) at ${crash.at}`
+		: "";
+	return crash?.recovery === "gave-up"
+		? `The editor window crashed${cause}, repeatedly, and QCut stopped reloading it. Restart QCut.`
+		: `The editor window crashed${cause}. QCut is reloading it; editor commands fail until it is back.`;
+}
+
 /** Register meta routes. */
 export function registerMetaRoutes({
 	router,
@@ -235,8 +266,11 @@ export function registerMetaRoutes({
 	/** The last update QCut found it had at launch (N26). */
 	getLastUpdate?: () => UpdateRecord | undefined;
 	runDeepHealthChecks?: () => Promise<DeepHealthReport>;
-	/** Whether the editor window is open; editor commands need one. */
-	getWindowState?: () => Promise<{ hasWindow: boolean; count: number }>;
+	/**
+	 * Whether the editor window is open and its renderer process alive;
+	 * editor commands need both.
+	 */
+	getWindowState?: () => Promise<EditorWindowState>;
 }): void {
 	try {
 		router.get("/api/claude/health", async (req) => {
@@ -276,12 +310,19 @@ export function registerMetaRoutes({
 				if (getWindowState) {
 					try {
 						const windowState = await getWindowState();
-						response.window = windowState.hasWindow
-							? windowState
-							: {
-									...windowState,
-									note: "QCut's window is closed; editor commands reopen it.",
-								};
+						const unusable = describeUnusableRenderer({
+							renderer: windowState.renderer,
+						});
+						// The process answers, but editor commands cannot run.
+						if (unusable) response.status = "degraded";
+						response.window = unusable
+							? { ...windowState, note: unusable }
+							: windowState.hasWindow
+								? windowState
+								: {
+										...windowState,
+										note: "QCut's window is closed; editor commands reopen it.",
+									};
 					} catch {
 						// The process is up even when the window state is unknown.
 					}
