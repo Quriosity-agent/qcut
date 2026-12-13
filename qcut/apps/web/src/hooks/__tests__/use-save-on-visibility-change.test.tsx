@@ -49,7 +49,7 @@ vi.mock("@/stores/timeline/scene-store", () => ({
 
 import {
 	noteTimelineLoadFailed,
-	noteTimelineLoaded,
+	resetTimelineLoadGuard,
 } from "@/stores/timeline/timeline-load-guard";
 import { useSaveOnVisibilityChange } from "../use-save-on-visibility-change";
 
@@ -62,7 +62,7 @@ describe("visibility save scene authority", () => {
 			configurable: true,
 			value: "hidden",
 		});
-		noteTimelineLoaded();
+		resetTimelineLoadGuard();
 		loaded.projectId = "project-1";
 	});
 
