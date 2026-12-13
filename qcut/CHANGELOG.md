@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The native export fades a main-track clip that has opacity keyframes. A fade to black made with two linear keyframes exported at full brightness, with no warning, while the preview and the renderer engine faded. Every frame now has the level the preview shows on it, behind frame interpolation and on a clip whose frame rate differs from the timeline's too. A track with a non-linear easing still exports at the clip's static opacity, as an eased position track does. (#548)
+- The native export fades a main-track clip that has opacity keyframes. A fade to black made with two linear keyframes exported at full brightness, with no warning, while the preview and the renderer engine faded. Every output frame now has the level the preview shows on it, a still, a held frame of a screen recording, the last frame of a source that ends early and the frames of a clip whose rate is not the timeline's included. (#548)
+- An export no longer leaves out, without a word, what the native engine cannot draw. A timeline with a cropped, flipped, masked, keyed or perspective-warped clip, a clip's in, out or combo animation, a reversed clip, a freeze frame, a speed curve, a keyframe with an easing, a main-track clip with scale, rotation, crop or perspective keyframes, or an effect layer now exports through the renderer engine, which draws it as the preview does. The native engine wrote the file as if none of it were there: the timeline snapshot it draws from has no field for most of these, and the rest it never read for the picture. `timeline export` now lists the first group per clip in `rendererOnlyVisuals`. The renderer engine takes no range, bitrate or `--keep-temp`, so an export that passes one of them on such a timeline is refused, naming the setting, where it used to finish with the wrong picture. (#548)
 
 ## [2026.12.01.1] - 2026-11-30
 
