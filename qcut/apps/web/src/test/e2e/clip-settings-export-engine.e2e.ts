@@ -199,6 +199,15 @@ async function exportedClip({
 
 const PROJECTS_DIR = path.join(homedir(), "Documents", "QCut", "Projects");
 
+/** Removes a folder; a failure is reported, not thrown over the test's own error. */
+function removeQuietly(folder: string): void {
+	try {
+		if (existsSync(folder)) rmSync(folder, { recursive: true, force: true });
+	} catch (error) {
+		console.warn(`${folder} was not removed: ${error}`);
+	}
+}
+
 /**
  * Removes the project and its folder. It leaves the editor first, so no
  * empty Untitled Project is left behind. Nothing it meets is thrown: the
@@ -227,8 +236,7 @@ async function deleteProject({
 	} catch (error) {
 		console.warn(`project ${projectId} was not deleted: ${error}`);
 	} finally {
-		const folder = path.join(PROJECTS_DIR, projectId);
-		if (existsSync(folder)) rmSync(folder, { recursive: true, force: true });
+		removeQuietly(path.join(PROJECTS_DIR, projectId));
 	}
 }
 
@@ -347,7 +355,7 @@ test("the native export fades a main-track clip's opacity keyframes as the rende
 		try {
 			await deleteProject({ apiPort, page, projectId: createdProjectId });
 		} finally {
-			rmSync(workDir, { recursive: true, force: true });
+			removeQuietly(workDir);
 		}
 	}
 });
@@ -445,7 +453,7 @@ test("both engines draw a clip's crop and flip, set through the CLI, in the same
 		try {
 			await deleteProject({ apiPort, page, projectId: createdProjectId });
 		} finally {
-			rmSync(workDir, { recursive: true, force: true });
+			removeQuietly(workDir);
 		}
 	}
 });
@@ -532,7 +540,7 @@ test("a clip with a setting only the renderer draws is exported by it, which say
 		try {
 			await deleteProject({ apiPort, page, projectId: createdProjectId });
 		} finally {
-			rmSync(workDir, { recursive: true, force: true });
+			removeQuietly(workDir);
 		}
 	}
 });
