@@ -85,6 +85,26 @@ describe("where a value's bulk is", () => {
 		]);
 	});
 
+	it("ranks a list of long strings by its text, not by how many it holds", () => {
+		// 1024 strings of 600,000 characters are what overflows, though a
+		// note of 2,000 characters holds more "items" than the list.
+		const label = "x".repeat(600_000);
+		const parts = heaviestJsonParts({
+			value: {
+				notes: "n".repeat(2000),
+				labels: new Array(1024).fill(label),
+			},
+		});
+		expect(parts[0]).toEqual({ path: "labels", count: 1, items: 1024 });
+		expect(parts[1]).toEqual({ path: "notes (text)", count: 1, items: 2000 });
+		expect(
+			describeOversizedJson({
+				value: { notes: "n".repeat(2000), labels: new Array(1024).fill(label) },
+				what: "This command's result",
+			})
+		).toContain("Most of it is in labels: 1 of them, 1,024 values in all.");
+	});
+
 	it("names the place and, for clips' own LUTs, what to do about it", () => {
 		expect(
 			describeOversizedJson({
