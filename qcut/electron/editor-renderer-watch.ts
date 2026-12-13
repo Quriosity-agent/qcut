@@ -14,12 +14,23 @@
  * @module electron/editor-renderer-watch
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 /** A crash this soon after another counts towards giving up. */
 const CRASH_LOOP_WINDOW_MS = 60_000;
 /** Losses within the window after which the window is left as it is. */
 const CRASH_LOOP_LIMIT = 3;
+/**
+ * A loss this soon after another is taken to be the open page's doing: the
+ * start page is loaded instead of that page. A project that needs minutes
+ * to bring the renderer down is then not opened again without end, which
+ * the 60 s window alone would allow.
+ */
+const SAME_PAGE_RETRY_WINDOW_MS = 10 * 60_000;
 const RELOAD_DELAY_MS = 300;
 const CRASH_MESSAGE_PREFIX = "The editor window crashed";
+/** Chromium's code for a load that another navigation took over. */
+const LOAD_ABORTED = -3;
 
 export interface RendererGoneDetails {
 	reason: string;
@@ -37,12 +48,24 @@ export interface WatchedWindow {
 	webContents: {
 		isDestroyed: () => boolean;
 		reload: () => void;
+		/** Wrapped by the watcher: see `refuseSendsOfLostRequests`. */
+		send?: (channel: string, ...args: unknown[]) => void;
 		on: {
 			(
 				event: "render-process-gone",
 				listener: (event: unknown, details: RendererGoneDetails) => void
 			): unknown;
 			(event: "did-finish-load", listener: () => void): unknown;
+			(
+				event: "did-fail-load",
+				listener: (
+					event: unknown,
+					errorCode: number,
+					errorDescription: string,
+					validatedURL: string,
+					isMainFrame: boolean
+				) => void
+			): unknown;
 		};
 	};
 }
@@ -54,9 +77,11 @@ export interface EditorRendererCrash {
 	exitCode: number;
 	/**
 	 * What QCut did about it: `reloading` until the window's page is back,
-	 * `reloaded` once it is, `gave-up` after repeated crashes.
+	 * `reloaded` once it is (by QCut or by a reload from the menu),
+	 * `gave-up` after repeated crashes, `failed` when the page could not be
+	 * loaded again.
 	 */
-	recovery: "reloading" | "reloaded" | "gave-up";
+	recovery: "reloading" | "reloaded" | "gave-up" | "failed";
 }
 
 export interface EditorRendererState {
@@ -71,8 +96,19 @@ export interface EditorRendererState {
 interface Watch {
 	crashCount: number;
 	recentCrashes: number[];
+	/** When the renderer was last lost, on the watcher's clock. */
+	lastLossAt?: number;
 	lastCrash?: EditorRendererCrash;
 	unresponsiveSince?: string;
+}
+
+/**
+ * A request under way for the editor's renderer. `lost` is the crash that
+ * took the renderer it was meant for.
+ */
+interface RendererRequest {
+	doing: string;
+	lost?: EditorRendererCrash;
 }
 
 interface WatchOptions {
@@ -95,6 +131,8 @@ const watches = new WeakMap<object, Watch>();
 /** The window most recently put under watch: the editor's main window. */
 let current: object | undefined;
 const goneListeners = new Set<(crash: EditorRendererCrash) => void>();
+/** The request the running code belongs to, across its awaits. */
+const requests = new AsyncLocalStorage<RendererRequest>();
 
 function isUsable(crash: EditorRendererCrash | undefined): boolean {
 	return !crash || crash.recovery === "reloaded";
@@ -110,6 +148,29 @@ export function isEditorWindowCrashMessage(message: string): boolean {
 }
 
 /**
+ * A request that was failed because the renderer went away can still be
+ * running here: it was waiting on a file or a probe, not on the renderer.
+ * What it sends afterwards would reach the page that came back, after its
+ * caller was told to read the timeline and retry, and the same clips would
+ * be added twice. So a message from such a request is refused, whichever
+ * handler sends it.
+ */
+function refuseSendsOfLostRequests({ win }: { win: WatchedWindow }): void {
+	const contents = win.webContents;
+	const send = contents.send;
+	if (typeof send !== "function") return;
+	contents.send = (channel, ...args) => {
+		const request = requests.getStore();
+		if (request?.lost) {
+			throw new Error(
+				`${describeCrash(request.lost)} while QCut was handling ${request.doing}; what was left of that request was not sent to the window that came back.`
+			);
+		}
+		send.call(contents, channel, ...args);
+	};
+}
+
+/**
  * Starts watching `win`. Called once per window, when it is created.
  */
 export function watchEditorRenderer({
@@ -122,6 +183,16 @@ export function watchEditorRenderer({
 	const watch: Watch = { crashCount: 0, recentCrashes: [] };
 	watches.set(win, watch);
 	current = win;
+	refuseSendsOfLostRequests({ win });
+
+	/** The page did not come back: said once, and kept as the state. */
+	const recoveryFailed = (crash: EditorRendererCrash, why: unknown) => {
+		crash.recovery = "failed";
+		logger.error(
+			"[EditorWindow] The window could not be loaded again after the renderer was lost; reload it from the View menu or restart QCut:",
+			why
+		);
+	};
 
 	win.webContents.on("render-process-gone", (_event, details) => {
 		// A renderer that exits because its window is closing is not a loss.
@@ -133,6 +204,10 @@ export function watchEditorRenderer({
 			at,
 		];
 		const loops = watch.recentCrashes.length;
+		const soonAfterAnother =
+			watch.lastLossAt !== undefined &&
+			at - watch.lastLossAt < SAME_PAGE_RETRY_WINDOW_MS;
+		watch.lastLossAt = at;
 		const crash: EditorRendererCrash = {
 			at: new Date(at).toISOString(),
 			reason: details.reason,
@@ -147,18 +222,24 @@ export function watchEditorRenderer({
 			);
 		} else {
 			logger.error(
-				`[EditorWindow] The editor's renderer process is gone (reason: ${details.reason}, exit code ${details.exitCode}). ${loops > 1 ? "Loading the start page" : "Reloading the window"}.`
+				`[EditorWindow] The editor's renderer process is gone (reason: ${details.reason}, exit code ${details.exitCode}). ${soonAfterAnother ? "Loading the start page" : "Reloading the window"}.`
 			);
 			schedule(() => {
 				if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+				// Not this loss's turn any more: the page is already back (a
+				// reload from the menu was quicker), or the renderer was lost
+				// again and that loss has its own reload.
+				if (watch.lastCrash !== crash || crash.recovery !== "reloading") {
+					return;
+				}
 				try {
-					// The page that was open comes back with a reload. If that
-					// page crashed straight away again, the start page is loaded
-					// instead, so one project cannot keep the editor down.
-					if (loops > 1) loadStartPage();
+					// The page that was open comes back with a reload. If the
+					// renderer was lost not long before, the start page is
+					// loaded instead, so one project cannot keep the editor down.
+					if (soonAfterAnother) loadStartPage();
 					else win.webContents.reload();
 				} catch (error) {
-					logger.error("[EditorWindow] Reloading the window failed:", error);
+					recoveryFailed(crash, error);
 				}
 			}, RELOAD_DELAY_MS);
 		}
@@ -166,13 +247,28 @@ export function watchEditorRenderer({
 	});
 
 	win.webContents.on("did-finish-load", () => {
+		// A page finished loading, so a renderer is there again: by QCut's
+		// reload, or by one from the menu after QCut gave up or failed.
 		const crash = watch.lastCrash;
-		if (crash?.recovery !== "reloading") return;
+		if (!crash || crash.recovery === "reloaded") return;
 		crash.recovery = "reloaded";
 		logger.log(
 			`[EditorWindow] The window is back after the renderer was lost at ${crash.at}.`
 		);
 	});
+
+	win.webContents.on(
+		"did-fail-load",
+		(_event, errorCode, errorDescription, _url, isMainFrame) => {
+			// The load that was to bring the page back did not finish, so
+			// `did-finish-load` will not come. An aborted load was taken over
+			// by another one, which reports for itself.
+			const crash = watch.lastCrash;
+			if (!isMainFrame || errorCode === LOAD_ABORTED) return;
+			if (crash?.recovery !== "reloading") return;
+			recoveryFailed(crash, `${errorDescription} (${errorCode})`);
+		}
+	);
 
 	win.on("unresponsive", () => {
 		watch.unresponsiveSince = new Date(now()).toISOString();
@@ -230,6 +326,9 @@ export function describeUnusableEditorWindow({
 	if (crash.recovery === "gave-up") {
 		return `${describeCrash(crash)} at ${crash.at}, repeatedly, and QCut stopped reloading it. Restart QCut.`;
 	}
+	if (crash.recovery === "failed") {
+		return `${describeCrash(crash)} at ${crash.at} and QCut could not load it again. Reload the window from the View menu, or restart QCut.`;
+	}
 	const seconds = Math.max(
 		0,
 		Math.round((now() - Date.parse(crash.at)) / 1000)
@@ -238,20 +337,26 @@ export function describeUnusableEditorWindow({
 }
 
 /**
- * `work`, failed at once when the editor's renderer goes away while it is
- * under way: nothing the renderer was asked can still be answered. `doing`
- * names the work in the error.
+ * What `run` does, failed at once when the editor's renderer goes away
+ * while it is under way: nothing the renderer was asked can still be
+ * answered. `doing` names the work in the error.
+ *
+ * `run` may still be going when its caller has been told so. From then on
+ * nothing it sends reaches the window (see `refuseSendsOfLostRequests`),
+ * so "read the timeline, then retry" stays true for the caller.
  */
 export function failWhenEditorRendererGoes<T>({
-	work,
+	run,
 	doing,
 }: {
-	work: Promise<T>;
+	run: () => Promise<T>;
 	doing: string;
 }): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
+		const request: RendererRequest = { doing };
 		const onGone = (crash: EditorRendererCrash) => {
 			goneListeners.delete(onGone);
+			request.lost = crash;
 			reject(
 				new Error(
 					`${describeCrash(crash)} while QCut was handling ${doing}. It may be half done: ${crash.recovery === "gave-up" ? "restart QCut" : "QCut is reloading the window"}, then read the timeline before retrying.`
@@ -259,6 +364,14 @@ export function failWhenEditorRendererGoes<T>({
 			);
 		};
 		goneListeners.add(onGone);
+		let work: Promise<T>;
+		try {
+			work = requests.run(request, run);
+		} catch (error) {
+			goneListeners.delete(onGone);
+			reject(error);
+			return;
+		}
 		work.then(
 			(value) => {
 				goneListeners.delete(onGone);
