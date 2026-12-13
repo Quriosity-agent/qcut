@@ -1,15 +1,22 @@
 /**
- * A project whose timeline the editor could not load, and so must not save.
+ * When the editor's tracks may be saved as a project's timeline.
  *
- * When reading a project's timeline fails, the editor shows an empty
- * timeline in its place. The stored tracks are still intact, and saving the
- * empty one (an edit's autosave, the save when the window is hidden, a
- * scene switch) would write it over them. Every save of that project's
- * timeline from the editor is therefore refused until a timeline loads.
+ * The tracks on screen are a project's timeline only once that project has
+ * been read into the editor. Before that they are something else, and a
+ * save (an edit's autosave, the save when the window is hidden, a scene
+ * switch, "save project") would write that something over the stored
+ * timeline:
  *
- * Kept by project, not by scene: the editor holds one timeline at a time,
- * and after a failed load nothing it holds belongs in that project,
- * whichever scene a save names.
+ * - While a project is being opened, the editor holds the empty timeline a
+ *   load starts from, and the project is already the active one. The
+ *   project store's `loadedProjectId` names the project only when its load
+ *   has finished.
+ * - When reading the timeline failed, the editor shows an empty timeline in
+ *   its place for good. That is kept here, by project: the editor holds one
+ *   timeline at a time, and after a failed load nothing it holds belongs in
+ *   that project, whichever scene a save names.
+ *
+ * Every save of the editor's tracks asks here first.
  *
  * @module stores/timeline/timeline-load-guard
  */
@@ -17,6 +24,9 @@
 /** What the auto-save status says while a placeholder is on screen. */
 export const TIMELINE_NOT_LOADED_STATUS =
 	"Not saved: this timeline failed to load";
+
+/** Why the editor's tracks are not a project's timeline. */
+export type TimelineSaveRefusal = "project-loading" | "timeline-not-loaded";
 
 let unreadProjectId: string | null = null;
 
@@ -35,32 +45,45 @@ export function noteTimelineLoaded(): void {
 }
 
 /**
- * Whether the editor's tracks are a placeholder for `projectId`'s timeline,
- * which a save would write over the stored one.
+ * Why the editor's tracks must not be saved as `projectId`'s timeline right
+ * now, or null when they are that timeline. `loadedProjectId` is the
+ * project store's.
  */
-export function isTimelinePlaceholder({
+export function timelineSaveRefusal({
 	projectId,
+	loadedProjectId,
 }: {
 	projectId: string;
-}): boolean {
-	return unreadProjectId === projectId;
+	loadedProjectId: string | null;
+}): TimelineSaveRefusal | null {
+	if (loadedProjectId !== projectId) return "project-loading";
+	if (unreadProjectId === projectId) return "timeline-not-loaded";
+	return null;
 }
 
-/** A save that would write a placeholder over a timeline that did not load. */
+/** A save that would write something else over a project's stored timeline. */
 export class TimelineNotLoadedError extends Error {
-	constructor() {
+	readonly refusal: TimelineSaveRefusal;
+
+	constructor({ refusal }: { refusal: TimelineSaveRefusal }) {
 		super(
-			"This project's timeline could not be loaded, so the empty timeline shown in its place is not saved over it. Reopen the project to load it again."
+			refusal === "project-loading"
+				? "This project is still being opened: the timeline on screen is not the project's yet, so it is not saved over the stored one."
+				: "This project's timeline could not be loaded, so the empty timeline shown in its place is not saved over it. Reopen the project to load it again."
 		);
 		this.name = "TimelineNotLoadedError";
+		this.refusal = refusal;
 	}
 }
 
-/** Refuses a save of the editor's tracks into a project that did not load. */
+/** Refuses a save of the editor's tracks that are not `projectId`'s timeline. */
 export function assertTimelineSaveSafe({
 	projectId,
+	loadedProjectId,
 }: {
 	projectId: string;
+	loadedProjectId: string | null;
 }): void {
-	if (isTimelinePlaceholder({ projectId })) throw new TimelineNotLoadedError();
+	const refusal = timelineSaveRefusal({ projectId, loadedProjectId });
+	if (refusal) throw new TimelineNotLoadedError({ refusal });
 }
