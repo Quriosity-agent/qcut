@@ -22,6 +22,10 @@ import {
 import { debugLog } from "@/lib/debug/debug-config";
 import type { StoreGet, StoreSet } from "./timeline-store-operations";
 import { getTimelineElementDuration } from "@/lib/timeline";
+import {
+	TIMELINE_NOT_LOADED_STATUS,
+	isTimelinePlaceholder,
+} from "./timeline-load-guard";
 
 // Module-level timer for debounced auto-save
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -83,6 +87,16 @@ export function createAutoSaveHelpers(get: StoreGet, set: StoreSet) {
 				set({
 					isAutoSaving: false,
 					autoSaveStatus: "Auto-save idle",
+				});
+				return;
+			}
+
+			// The tracks stand in for a timeline that failed to load: saving them
+			// would write an empty timeline over the stored one.
+			if (isTimelinePlaceholder({ projectId: activeProject.id })) {
+				set({
+					isAutoSaving: false,
+					autoSaveStatus: TIMELINE_NOT_LOADED_STATUS,
 				});
 				return;
 			}
