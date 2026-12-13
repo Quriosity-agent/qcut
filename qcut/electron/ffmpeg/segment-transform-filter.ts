@@ -6,9 +6,10 @@
  * (L4) become time-varying crop expressions with `\,`-escaped commas. The
  * pipeline composites segments over an opaque black canvas, so opacity is
  * premultiplied against black via colorchannelmixer; linear opacity keyframes
- * drive that same filter frame by frame. Rotation is degrees,
- * screen-clockwise positive (ffmpeg rotate's own convention, same as the
- * editor's element rotation).
+ * drive that same filter frame by frame, in a stage of their own that the
+ * segment encode places once the frames are complete
+ * (`buildOpacityTrackFilter`). Rotation is degrees, screen-clockwise positive
+ * (ffmpeg rotate's own convention, same as the editor's element rotation).
  */
 
 /**
@@ -30,7 +31,10 @@ export interface SegmentTransform {
 	/** When present, animates the axis and overrides the static offset. */
 	xKeyframes?: SegmentPositionKeyframe[];
 	yKeyframes?: SegmentPositionKeyframe[];
-	/** When present, animates the opacity and overrides the static value. */
+	/**
+	 * When present, animates the opacity and overrides the static value. Not
+	 * drawn by `buildSegmentTransformFilter`: see `buildOpacityTrackFilter`.
+	 */
 	opacityKeyframes?: SegmentPositionKeyframe[];
 }
 
@@ -92,22 +96,20 @@ export function buildLinearTrackExpression({
 
 /**
  * Builds the transform stages to append after the canvas fit filter, or ""
- * for the identity transform. `width`/`height` are the canvas (and final
- * output) dimensions the fitted input already has.
+ * when there is nothing to draw here: the identity transform, or one whose
+ * only change is an opacity track. `width`/`height` are the canvas (and
+ * final output) dimensions the fitted input already has.
  */
 export function buildSegmentTransformFilter({
 	transform,
 	width,
 	height,
 	playbackRate = 1,
-	fps,
 }: {
 	transform: SegmentTransform;
 	width: number;
 	height: number;
 	playbackRate?: number;
-	/** The export's frame rate, which opacity keyframes are read on. */
-	fps?: number;
 }): string {
 	if (isIdentitySegmentTransform({ transform })) return "";
 	const stages: string[] = [];
@@ -175,15 +177,9 @@ export function buildSegmentTransformFilter({
 		stages.push(`crop=${width}:${height}:${cropX}:${cropY}`);
 	}
 
-	if (transform.opacityKeyframes?.length) {
-		stages.push(
-			buildOpacityTrackFilter({
-				keyframes: transform.opacityKeyframes,
-				playbackRate,
-				fps,
-			})
-		);
-	} else if (transform.opacity !== 1) {
+	// An opacity track stands in for the static level and is drawn later, on
+	// the finished frames.
+	if (!transform.opacityKeyframes?.length && transform.opacity !== 1) {
 		const alpha = clampOpacity({ value: transform.opacity });
 		stages.push(`colorchannelmixer=rr=${alpha}:gg=${alpha}:bb=${alpha}`);
 	}
@@ -203,26 +199,59 @@ function tidy({ value }: { value: number }): number {
 /** The mixer a segment's opacity commands are addressed to. */
 const OPACITY_MIXER = "colorchannelmixer@segment_opacity";
 
+interface OpacityLevel {
+	time: number;
+	level: number;
+}
+
+/** The track's level at `time`: held before the first keyframe and after the last. */
+function opacityLevelAt({
+	levels,
+	time,
+}: {
+	levels: OpacityLevel[];
+	time: number;
+}): number {
+	if (time <= levels[0].time) return levels[0].level;
+	for (let index = 0; index < levels.length - 1; index += 1) {
+		const from = levels[index];
+		const to = levels[index + 1];
+		if (time >= to.time) continue;
+		return (
+			from.level +
+			((to.level - from.level) * (time - from.time)) / (to.time - from.time)
+		);
+	}
+	return levels[levels.length - 1].level;
+}
+
 /**
- * Piecewise-linear opacity through the static opacity's own filter, so a
- * keyframed level and a static one give the same pixels. `sendcmd` sets the
- * mixer's three gains for every frame: the first keyframe's level before it,
- * the last one's after it. Keyframe times are timeline seconds; the chain
- * reads the source clock, which runs `playbackRate` times as fast.
+ * Piecewise-linear opacity for a segment whose frames are complete: every
+ * output frame, on the export's own clock, takes the level its time falls
+ * on, which is what the preview draws. `keyframes` are in time order, in
+ * seconds from the segment's first frame.
  *
- * A frame takes the level of the output frame it is shown on, which is what
- * the preview draws. The export shows a source frame on the first output
- * frame at or after its time (`fps=…:round=up` where the segment is cut):
- * `ceil(T*rate)` here, less a millionth of a frame so that a time on the
- * grid stays on it. Read at the source frame's own time instead, a 29.97 fps
- * clip on a 30 fps timeline faded most of a frame late.
+ * The stage belongs after the segment is cut to the export's frames (`tpad`,
+ * `fps`, `trim` in the segment encode), not with the transform, which reads
+ * the source's frames: a source frame the export shows more than once (a
+ * still, a held frame of a screen recording, the last frame of a source that
+ * ends early, the one a 29.97 fps clip repeats on a 30 fps timeline) is one
+ * frame there and would keep one level while the fade moves on.
+ *
+ * It drives the static opacity's own filter, so a keyframed level and a
+ * static one give the same pixels: `sendcmd` sets the mixer's three gains on
+ * every frame of a stretch between two keyframes, and once at the last one.
+ * A frame's stretch and its level are read from the same time, so a level
+ * never runs past a keyframe.
  *
  * The mixer is written before `sendcmd` although the picture reaches it
  * after. libavfilter runs, of the filters that are ready, the one it created
- * first, and a filter that hands on several frames at once (minterpolate, of
- * frame interpolation) would otherwise let `sendcmd` set the level of a later
- * frame before the mixer has drawn the earlier ones. The real-FFmpeg test of
- * this filter exports through minterpolate and fails if that ever changes.
+ * first, and behind a filter that hands on several frames at once
+ * (minterpolate) `sendcmd` would otherwise set the level of a later frame
+ * before the mixer has drawn the earlier ones. Nothing ahead of the stage
+ * does that where the segment encode puts it; the order keeps the stage
+ * right wherever it stands, and the real-FFmpeg test of this filter fails if
+ * libavfilter ever changes it.
  *
  * The level expressions hold no comma (no `lerp`, no `min`): `sendcmd` reads
  * one as the end of a command. One segment is filtered per ffmpeg run, so
@@ -230,29 +259,17 @@ const OPACITY_MIXER = "colorchannelmixer@segment_opacity";
  */
 export function buildOpacityTrackFilter({
 	keyframes,
-	playbackRate = 1,
-	fps,
 }: {
 	keyframes: SegmentPositionKeyframe[];
-	playbackRate?: number;
-	/** The export's frame rate. */
-	fps: number | undefined;
 }): string {
-	if (fps === undefined || !Number.isFinite(fps) || fps <= 0) {
-		throw new RangeError(
-			"Opacity keyframes need the export's frame rate: fps must be a positive finite number"
-		);
-	}
-	const levels = keyframes.map(({ timeSeconds, value }) => ({
-		time: tidy({ value: timeSeconds * playbackRate }),
+	const levels: OpacityLevel[] = keyframes.map(({ timeSeconds, value }) => ({
+		time: tidy({ value: timeSeconds }),
 		level: tidy({ value: clampOpacity({ value }) }),
 	}));
-	const first = levels[0].level;
+	// Until the first command, which is at once when a keyframe lies before
+	// the first frame.
+	const first = tidy({ value: opacityLevelAt({ levels, time: 0 }) });
 	const mixer = `${OPACITY_MIXER}=rr=${first}:gg=${first}:bb=${first}`;
-	// Output frames per source second. TS and TE are the two ends, in source
-	// seconds, of the stretch a command is given for.
-	const frameRate = tidy({ value: fps / playbackRate });
-	const shownAt = `ceil(T*${frameRate}-0.000001)/${frameRate}`;
 	const commands: string[] = [];
 	const setLevel = ({ when, level }: { when: string; level: string }) => {
 		for (const gain of ["rr", "gg", "bb"]) {
@@ -262,11 +279,19 @@ export function buildOpacityTrackFilter({
 	for (let index = 0; index < levels.length - 1; index += 1) {
 		const from = levels[index];
 		const to = levels[index + 1];
-		if (to.time <= from.time) continue;
+		const length = tidy({ value: to.time - from.time });
+		if (length <= 0 || to.time <= 0) continue;
 		const change = tidy({ value: to.level - from.level });
+		// Seconds into the stretch; it may have begun before the first frame.
+		const elapsed =
+			from.time === 0
+				? "T"
+				: from.time > 0
+					? `(T-${from.time})`
+					: `(T+${-from.time})`;
 		setLevel({
-			when: `${from.time}-${to.time} [expr]`,
-			level: `${from.level}+(${change})*(${shownAt}-TS)/(TE-TS)`,
+			when: `${Math.max(0, from.time)}-${to.time} [expr]`,
+			level: `${from.level}+(${change})*${elapsed}/${length}`,
 		});
 	}
 	if (commands.length === 0) return mixer;
