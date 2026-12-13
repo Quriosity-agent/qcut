@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { exportFfmpeg } from "./helpers/desktop-export-evidence";
 import { isolatedElectronTest as test } from "./helpers/isolated-electron-fixture";
 
 /**
@@ -19,7 +20,8 @@ import { isolatedElectronTest as test } from "./helpers/isolated-electron-fixtur
  * It leaves no project folder in ~/Documents/QCut/Projects.
  */
 
-const FFMPEG = path.resolve("electron/resources/ffmpeg/darwin-arm64/ffmpeg");
+/** The bundled FFmpeg of the machine the test runs on. */
+const FFMPEG = exportFfmpeg;
 /** Agreement of the two engines on a flat picture, in 8-bit levels. */
 const ENGINE_TOLERANCE = 8;
 
@@ -199,7 +201,8 @@ const PROJECTS_DIR = path.join(homedir(), "Documents", "QCut", "Projects");
 
 /**
  * Removes the project and its folder. It leaves the editor first, so no
- * empty Untitled Project is left behind; a test that failed keeps its own
+ * empty Untitled Project is left behind. Nothing it meets is thrown: the
+ * page may be gone when a test has failed, and that test keeps its own
  * error.
  */
 async function deleteProject({
@@ -212,18 +215,21 @@ async function deleteProject({
 	projectId: string | undefined;
 }): Promise<void> {
 	if (!projectId) return;
-	await page.evaluate(() => {
-		window.location.hash = "#/projects";
-	});
-	await page.waitForTimeout(1000);
-	await cli({
-		apiPort,
-		args: ["editor:project:delete", "--project-id", projectId, "--force"],
-	}).catch((error) => {
+	try {
+		await page.evaluate(() => {
+			window.location.hash = "#/projects";
+		});
+		await page.waitForTimeout(1000);
+		await cli({
+			apiPort,
+			args: ["editor:project:delete", "--project-id", projectId, "--force"],
+		});
+	} catch (error) {
 		console.warn(`project ${projectId} was not deleted: ${error}`);
-	});
-	const folder = path.join(PROJECTS_DIR, projectId);
-	if (existsSync(folder)) rmSync(folder, { recursive: true, force: true });
+	} finally {
+		const folder = path.join(PROJECTS_DIR, projectId);
+		if (existsSync(folder)) rmSync(folder, { recursive: true, force: true });
+	}
 }
 
 function exportArgs({
@@ -338,8 +344,11 @@ test("the native export fades a main-track clip's opacity keyframes as the rende
 			);
 		}
 	} finally {
-		await deleteProject({ apiPort, page, projectId: createdProjectId });
-		rmSync(workDir, { recursive: true, force: true });
+		try {
+			await deleteProject({ apiPort, page, projectId: createdProjectId });
+		} finally {
+			rmSync(workDir, { recursive: true, force: true });
+		}
 	}
 });
 
@@ -433,8 +442,11 @@ test("both engines draw a clip's crop and flip, set through the CLI, in the same
 			)
 		).toBeLessThan(ENGINE_TOLERANCE);
 	} finally {
-		await deleteProject({ apiPort, page, projectId: createdProjectId });
-		rmSync(workDir, { recursive: true, force: true });
+		try {
+			await deleteProject({ apiPort, page, projectId: createdProjectId });
+		} finally {
+			rmSync(workDir, { recursive: true, force: true });
+		}
 	}
 });
 
@@ -517,7 +529,10 @@ test("a clip with a setting only the renderer draws is exported by it, which say
 			/clip settings the native export does not draw \(in animation\)/
 		);
 	} finally {
-		await deleteProject({ apiPort, page, projectId: createdProjectId });
-		rmSync(workDir, { recursive: true, force: true });
+		try {
+			await deleteProject({ apiPort, page, projectId: createdProjectId });
+		} finally {
+			rmSync(workDir, { recursive: true, force: true });
+		}
 	}
 });
