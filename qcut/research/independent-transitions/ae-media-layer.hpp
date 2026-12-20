@@ -103,7 +103,7 @@ struct MediaLayer {
     };
     checkMedia(oneOf(p.source, {"A", "B", "image", "composite"}) &&
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
-               (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "cover-clip", "fit", "fit-top", "height"}) ||
+               (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "cover-clip", "fit", "fit-top", "fit-adaptive", "height"}) ||
                 (p.crop == "split" && p.source == "image") ||
                 (p.crop == "canvas" && p.motion && p.source == "image")) &&
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
@@ -192,8 +192,9 @@ struct LayerMapping {
       saturation = layer.motion->saturation.at(at);
       offsetX = layer.motion->offsetX.at(at);
     }
+    if (layer.crop == "fit-adaptive") scale *= .5f * (1 + std::max(aspect, 1.f / aspect));
     const float pivotScale = scale;
-    if ((layer.crop == "fit" || layer.crop == "fit-top") && !stretch) scale *= std::min(ratio, 1 / ratio);
+    if ((layer.crop == "fit" || layer.crop == "fit-top" || layer.crop == "fit-adaptive") && !stretch) scale *= std::min(ratio, 1 / ratio);
     sx = (stretch ? 1 : std::min(1.f, ratio)) / scale;
     sy = (stretch ? 1 : std::min(1.f, 1 / ratio)) / scale;
     if (layer.crop == "height") {
