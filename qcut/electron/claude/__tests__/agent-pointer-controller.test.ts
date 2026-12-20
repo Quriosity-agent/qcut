@@ -19,8 +19,10 @@ const INTERCEPTED_DRAG_DATA = {
 
 function createPointerHarness({
 	dragIntercept = "never",
+	sleep = async () => {},
 }: {
 	dragIntercept?: "on-first-move" | "never";
+	sleep?: () => Promise<void>;
 } = {}) {
 	const inputEvents: MouseInputEvent[] = [];
 	const debuggerCommands: Array<{
@@ -108,7 +110,7 @@ function createPointerHarness({
 	const controller = new AgentPointerController({
 		win,
 		resolveRef,
-		sleep: async () => {},
+		sleep,
 	});
 	return {
 		controller,
@@ -755,5 +757,192 @@ describe("buildPointerMovementPath", () => {
 
 		expect(path.length).toBeGreaterThan(3);
 		expect(path.at(-1)).toEqual({ x: 700, y: 350 });
+	});
+});
+
+describe("named pointers", () => {
+	it("animates refs and coordinates together without dispatching input", async () => {
+		const { controller, visualStates, inputEvents, debuggerCommands, focus } =
+			createPointerHarness();
+		const states = await controller.swarm({
+			durationMs: 60,
+			pointers: [
+				{ pointerId: "A", ref: "@e12" },
+				{ pointerId: "B", x: 80, y: 120 },
+			],
+		});
+		expect(states).toMatchObject([
+			{ pointerId: "A", x: 240, y: 180, colorIndex: 0 },
+			{ pointerId: "B", x: 80, y: 120, colorIndex: 1 },
+		]);
+		expect(visualStates.map(({ pointerId }) => pointerId)).toEqual([
+			"A",
+			"B",
+			"A",
+			"B",
+			"A",
+			"B",
+			"A",
+			"B",
+		]);
+		expect(controller.getState().visible).toBe(false);
+		expect(inputEvents).toEqual([]);
+		expect(debuggerCommands).toEqual([]);
+		expect(focus).not.toHaveBeenCalled();
+		await controller.hide();
+	});
+	it("keeps the original formation after an invalid destination", async () => {
+		const { controller, visualStates } = createPointerHarness();
+		const first = { pointerId: "one", x: 10, y: 20 };
+		await controller.swarm({ durationMs: 0, pointers: [first] });
+		await expect(
+			controller.swarm({
+				pointers: [
+					{ ...first, x: 90 },
+					{ pointerId: "two", x: -10, y: 100 },
+				],
+			})
+		).rejects.toThrow();
+		expect(visualStates).toHaveLength(1);
+		expect(controller.getState(first)).toMatchObject(first);
+		expect(controller.getState({ pointerId: "two" }).visible).toBe(false);
+		await controller.hide();
+	});
+	it("reclaims slots on failed first input and individual hide", async () => {
+		const { controller } = createPointerHarness();
+		const pointers = Array.from({ length: 12 }, (_, i) => ({
+			pointerId: String(i),
+			x: i + 30,
+			y: 20,
+		}));
+		await expect(
+			controller.move({ pointerId: "invalid", x: 2000, y: 40 })
+		).rejects.toThrow();
+		await controller.swarm({ pointers, durationMs: 0 });
+		const next = { pointerId: "next", x: 87, y: 42 };
+		await expect(controller.move(next)).rejects.toThrow(/12 pointers/);
+		await controller.hide({ pointerId: "3" });
+		await controller.move(next);
+		expect(controller.getState(next)).toMatchObject({ ...next, colorIndex: 3 });
+		expect(controller.getState({ pointerId: "3" }).visible).toBe(false);
+		expect(controller.getState(pointers[0])).toMatchObject(pointers[0]);
+		await controller.hide();
+		expect(controller.getState(next).visible).toBe(false);
+	});
+	it("serializes real input and preserves the unnamed cursor", async () => {
+		const { controller, debuggerCommands } = createPointerHarness();
+		await controller.move({ x: 70, y: 90 });
+		const first = { pointerId: "A", x: 140, y: 200 };
+		const second = { pointerId: "B", x: 240, y: 290 };
+		await Promise.all([controller.click(first), controller.click(second)]);
+		expect(
+			debuggerCommands
+				.filter(({ params }) => params?.type !== "mouseMoved")
+				.map(({ params }) => [params?.type, params?.x])
+		).toEqual([
+			["mousePressed", 140],
+			["mouseReleased", 140],
+			["mousePressed", 240],
+			["mouseReleased", 240],
+		]);
+		expect(controller.getState(first)).toMatchObject({ ...first, pulseId: 1 });
+		expect(controller.getState(second)).toMatchObject({
+			...second,
+			pulseId: 1,
+		});
+		await controller.hide(first);
+		expect(controller.getState()).toMatchObject({
+			x: 70,
+			y: 90,
+			visible: true,
+		});
+		expect(controller.getState(second).visible).toBe(true);
+		expect(controller.getRecordingState()).toMatchObject(second);
+		await controller.hide(second);
+		expect(controller.getRecordingState()).toMatchObject({ x: 70, y: 90 });
+		await controller.hide();
+	});
+});
+
+describe("named pointer recovery", () => {
+	it("retains the recording cursor when an existing or new target fails before input", async () => {
+		const { controller } = createPointerHarness();
+		await controller.swarm({
+			durationMs: 0,
+			pointers: [{ pointerId: "B", x: 20, y: 10 }],
+		});
+		const valid = { pointerId: "A", x: 230, y: 300 };
+		await controller.move(valid);
+		await expect(
+			controller.move({ pointerId: "B", x: -1, y: 10 })
+		).rejects.toThrow();
+		expect(controller.getRecordingState()).toMatchObject(valid);
+		await expect(
+			controller.move({ pointerId: "C", x: -1, y: 10 })
+		).rejects.toThrow();
+		expect(controller.getRecordingState()).toMatchObject(valid);
+		await controller.hide();
+	});
+	it("retires a failed click even when the next action uses another cursor", async () => {
+		vi.useFakeTimers();
+		try {
+			const { controller, resolveRef, resolvedTarget } = createPointerHarness();
+			resolveRef.mockResolvedValueOnce({ ...resolvedTarget, disabled: true });
+			await expect(
+				controller.click({ pointerId: "A", ref: "@e12" })
+			).rejects.toThrow("disabled");
+			await controller.click({ pointerId: "B", x: 5, y: 10 });
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(controller.getState({ pointerId: "A" })).toMatchObject({
+				active: false,
+				action: "idle",
+				pressed: false,
+			});
+			expect(controller.getState({ pointerId: "B" })).toMatchObject({
+				active: false,
+				action: "idle",
+			});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("reports a closed window during a formation", async () => {
+		let close = () => {};
+		const { controller, destroy } = createPointerHarness({
+			sleep: async () => close(),
+		});
+		close = destroy;
+		await expect(
+			controller.swarm({
+				durationMs: 100,
+				pointers: [{ pointerId: "A", x: 50, y: 60 }],
+			})
+		).rejects.toMatchObject({ statusCode: 503 });
+	});
+	it("drops a queued click after its request expires and accepts fresh input", async () => {
+		vi.useFakeTimers();
+		try {
+			const { controller, debuggerCommands } = createPointerHarness({
+				sleep: async () => {
+					vi.advanceTimersByTime(15_001);
+				},
+			});
+			const first = controller.swarm({
+				durationMs: 20,
+				pointers: [{ pointerId: "A", x: 20, y: 30 }],
+			});
+			const expired = controller.click({ pointerId: "B", x: 10, y: 20 });
+			await first;
+			await expect(expired).rejects.toMatchObject({ statusCode: 504 });
+			expect(debuggerCommands).toHaveLength(0);
+			await controller.move({ pointerId: "B", x: 100, y: 40 });
+			expect(controller.getRecordingState()).toMatchObject({
+				pointerId: "B",
+				x: 100,
+			});
+			await controller.hide();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
