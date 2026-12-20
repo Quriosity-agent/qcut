@@ -2,11 +2,21 @@
 
 #include "ae-archive.hpp"
 #include "ae-keyframes.hpp"
+#include "ae-blend.hpp"
 #include "ae-transform.hpp"
 
 namespace qcut::transitions::ae {
 
+struct AspectVariant {
+  float minAspect, shiftX, shiftY, scale;
+  int rotation;
+};
+
 struct MediaLayer {
+  std::vector<AspectVariant> variants;
+  BlendMode blend = BlendMode::Normal;
+  float postScale = 1, unmultUpper = 0;
+  float minVisible = 0, maxVisible = 65536;
   std::string source, matte, crop, curve, clock;
   int texture, loop;
   double start, stop, fadeStart, fadeEnd, from, to, fps, offset, span;
@@ -20,6 +30,28 @@ struct MediaLayer {
                    p.fadeStart, p.fadeEnd, p.from, p.to, p.curve, p.fps, p.clock, p.offset, p.span, p.loop);
     archive.record(p.minAspect, p.shift, p.stretch, p.mirror, p.times[0], p.zoom[0],
                    p.times[1], p.zoom[1], p.times[2], p.zoom[2]);
+    if (p.source == "extended") {
+      std::string blend;
+      int count;
+      archive.record(p.source, blend, p.postScale, p.unmultUpper, p.minVisible, p.maxVisible, count);
+      p.blend = parseBlend(blend);
+      checkMedia(p.minVisible >= 0 && p.minVisible < p.maxVisible && p.maxVisible <= 65536 &&
+                 (p.unmultUpper == 0 || (p.source == "image" && p.unmultUpper >= .001f &&
+                                         p.unmultUpper <= 1)) &&
+                 (p.texture >= 0 || (p.postScale == 1 && count == 0)) &&
+                 p.postScale >= .01f && p.postScale <= 100 &&
+                 (p.source == "image" || p.blend == BlendMode::Normal) && count >= 0 && count <= 8);
+      for (int i = 0; i < count; ++i) {
+        AspectVariant v{};
+        archive.record(v.minAspect, v.shiftX, v.shiftY, v.scale, v.rotation);
+        checkMedia(v.minAspect >= 0 && v.minAspect <= 100 &&
+                   (p.variants.empty() || v.minAspect > p.variants.back().minAspect) &&
+                   std::abs(v.shiftX) <= 2 && std::abs(v.shiftY) <= 2 &&
+                   v.scale >= .01f && v.scale <= 100 && v.rotation >= 0 &&
+                   v.rotation <= 270 && v.rotation % 90 == 0);
+        p.variants.push_back(v);
+      }
+    }
     checkMedia(p.minAspect >= 0 && p.minAspect <= 100 && p.shift >= -2 && p.shift <= 2 &&
                (p.stretch == 0 || p.stretch == 1) && (p.mirror == 0 || p.mirror == 1) &&
                p.times[0] >= 0 && p.times[2] <= 60 && std::is_sorted(p.times.begin(), p.times.end()));
@@ -67,16 +99,23 @@ struct MediaLayer {
 };
 
 struct LayerMapping {
-  float sx, sy, dy;
+  float sx, sy, dy, dx = 0;
+  int rotation = 0;
   bool mirror;
 
   LayerMapping(const MediaLayer& layer, const Sampler& output, const Sampler& texture, double at) {
     const float aspect = float(output.width) / output.height;
+    AspectVariant geometry{0, 0, 0, 1, 0};
+    for (const auto& candidate : layer.variants) {
+      if (candidate.minAspect > aspect) break;
+      geometry = candidate;
+    }
+    rotation = geometry.rotation;
     const float ratio = aspect * texture.height / texture.width;
     const bool wide = aspect >= layer.minAspect;
     const bool stretch = layer.crop == "stretch" || (wide && layer.stretch);
     mirror = wide && layer.mirror;
-    float scale = layer.scale;
+    float scale = layer.scale * geometry.scale;
     if (wide) {
       constexpr Easing ease{1./3, 0, 2./3, 1};
       const auto& keys = layer.times;
@@ -87,13 +126,24 @@ struct LayerMapping {
     }
     sx = (stretch ? 1 : std::min(1.f, ratio)) / scale;
     sy = (stretch ? 1 : std::min(1.f, 1 / ratio)) / scale;
-    dy = wide ? layer.shift : 0;
+    // The rotation is in output pixels, after the center crop.
+    if (rotation == 90 || rotation == 270) {
+      const float original = sx;
+      sx = sy * aspect;
+      sy = original / aspect;
+    }
+    dx = geometry.shiftX;
+    dy = (wide ? layer.shift : 0) + geometry.shiftY;
   }
 
   UV map(float u, float v) const {
-    u = .5f + (u - .5f) * sx;
+    u = .5f + (u - .5f + dx) * sx;
     v = .5f + (v - .5f + dy) * sy;
-    return mirror ? UV{ae::mirror(u), ae::mirror(v)} : UV{u, v};
+    UV uv{u, v};
+    if (rotation == 90) uv = {v, 1 - u};
+    if (rotation == 180) uv = {1 - u, 1 - v};
+    if (rotation == 270) uv = {1 - v, u};
+    return mirror ? UV{ae::mirror(uv.u), ae::mirror(uv.v)} : uv;
   }
 };
 
