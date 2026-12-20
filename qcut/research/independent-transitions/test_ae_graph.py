@@ -1,0 +1,151 @@
+"""Exercise named compositions through the pack compiler and the independent CLI."""
+
+import shutil
+import subprocess
+import unittest
+from unittest.mock import patch
+
+from test_ae_media import A, B, MediaFixture, np
+
+
+@unittest.skipUnless(np is not None, "numpy and Pillow required")
+class GraphTests(MediaFixture):
+    def setUp(self):
+        super().setUp()
+        self.recipe.pop("layers")
+        self.recipe.pop("base")
+        self.recipe["graph"] = [dict(id="result", op="blend")]
+
+    def test_shared_matte_and_out_of_order_groups(self):
+        self.recipe.update(output="final", graph=[
+            dict(id="final", op="blend", inputs=["cut", "B", "white"], matte="inverse-alpha"),
+            dict(id="cut", op="blend", inputs=["A", "child", "white"], matte="luma"),
+            dict(id="white", op="layers", base="white"),
+            dict(id="child", op="layers", inputs=["B", "A"], base="A"),
+        ])
+        self.build()
+        self.assertEqual(self.render(), [A] + [B] * 8)
+
+    def test_reverse_clock_and_gate(self):
+        self.recipe["graph"][0].update(start=.25, stop=.75, origin=.75, rate=-2,
+                                       opacity=[[0, 0], [1, 1]])
+        self.build()
+        frames = self.render(width=1, height=1)
+        self.assertEqual(frames[:3], [A, A, B])
+        self.assertEqual(frames[4], (90, 20, 100, 255))
+        self.assertEqual(frames[6:], [A, A, B])
+
+    def test_card_crop_movement_and_hold(self):
+        self.recipe["graph"] = [
+            dict(id="left", op="window", pose=dict(right=.5, opacity=[[0, 0, "hold"], [.5, 1]])),
+            dict(id="right", op="window", inputs=["left", "B"],
+                 pose=dict(left=.5, top=.5, opacity=[[0, 0, [.25, .1, .25, 1]], [1, 1]])),
+        ]
+        self.build()
+        self.render(width=8, height=8)
+        data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(9, 8, 8, 4)
+        self.assertTrue((data[3, :4] == A).all())
+        self.assertTrue((data[4, :, :4] == B).all())
+        self.assertTrue((data[4, :4, 4:] == A).all())
+        self.assertTrue((data[4, 4:, 4:, 2] > 100).all())
+
+    def test_rounded_rotating_window_with_zero_area_key(self):
+        self.recipe["graph"] = [dict(id="card", op="window", inner=True, pose=dict(
+            degrees=[[0, 0], [1, 90]], radius=100, feather=8, width=[[0, 0, "hold"], [.5, .8]],
+            height=.8, cx=[[0, 0, "ease"], [1, 1]]))]
+        self.build()
+        self.render(width=31, height=17)
+        data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(9, 17, 31, 4)
+        self.assertTrue((data[3] == A).all())
+        self.assertEqual(tuple(data[4, 8, 15]), B)
+        self.assertEqual(tuple(data[4, 0, 0]), A)
+
+    def test_recycled_slots_and_animated_glow(self):
+        nodes = [dict(id="s0", op="layers", base="A")]
+        nodes.extend(dict(id=f"s{i}", op="blend", inputs=[f"s{i-1}", "B"], opacity=0)
+                     for i in range(1, 23))
+        nodes.append(dict(id="lit", op="glow", inputs=["s22"], quality=.75,
+                          exposure=[[0, 0, "hold"], [.5, .8]]))
+        self.recipe["graph"] = nodes
+        self.build()
+        frames = self.render(width=19, height=13)
+        self.assertEqual(frames[3], A)
+        self.assertGreater(frames[4][0], A[0])
+
+    def test_displace_uses_width_on_both_axes(self):
+        self.recipe["graph"] = [
+            dict(id="white", op="layers", base="white"),
+            dict(id="split", op="window", pose=dict(right=.5, bottom=.5)),
+            dict(id="shift", op="displace", inputs=["split", "white"], dx=.25, dy=.25),
+        ]
+        self.build()
+        self.render(width=8, height=16)
+        data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(9, 16, 8, 4)
+        self.assertEqual(tuple(data[4, 9, 5]), B)
+        self.assertEqual(tuple(data[4, 10, 5]), A)
+        self.assertEqual(tuple(data[4, 9, 6]), A)
+
+    def test_invalid_graphs_leave_no_partial_pack(self):
+        seed = self.recipe["graph"][0]
+        for graph in (
+            [], [seed, seed], [seed, dict(seed, id="unused")],
+            [dict(seed, op=[])], [dict(seed, inputs=["result", "A"])],
+            [dict(seed, inputs=["missing", "B"])], [dict(seed, matte="luma")],
+            [dict(seed, op="layers", layers=42)], [dict(seed, op="wave", mode="bad", inputs=["A"]*3)],
+            [dict(seed, op="window", pose={"unsupported": 1})],
+            [dict(seed, op="glow", quality=.1)], [dict(seed, rate=float("nan"))],
+            [dict(seed, start=.6, stop=.4)], [dict(seed, opacity=[[1, 0], [1, 1]])],
+            [dict(seed, opacity=[[0, 0, [.2, .3, 2, 1]], [1, 1]])],
+            [dict(seed, id=f"n{i}") for i in range(25)],
+        ):
+            with self.subTest(graph=graph):
+                self.recipe["graph"] = graph
+                with self.assertRaises(ValueError):
+                    self.build()
+                self.assertFalse(list(self.root.glob("*.qcae")))
+
+    def test_refuse_excess_simultaneous_surfaces(self):
+        self.recipe["graph"] = [dict(id="end", op="blend")]
+        for i in range(5):
+            self.recipe["graph"].extend([
+                dict(id=f"a{i}", op="layers", base="white"),
+                dict(id=f"b{i}", op="blend", inputs=[f"a{i}", "end" if not i else f"b{i-1}"]),
+            ])
+        with self.assertRaisesRegex(ValueError, "surfaces"):
+            self.build()
+
+    def test_host_rechecks_compiled_plan(self):
+        path = self.build()
+        payload = path.read_bytes()
+        for replacement in (b"blend 2 1", b"blend 0 0", b"blend 0 1"):
+            bad = payload.replace(b"blend 0 1", replacement)
+            if replacement == b"blend 0 0":
+                bad = bad.replace(b"normal none", b"normal luma")
+            if replacement == b"blend 0 1":
+                bad = bad.replace(b"normal none", b"normal nope")
+            self.assertNotEqual(payload, bad)
+            path.write_bytes(bad)
+            self.probe_failure("ae-unit")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg required")
+    def test_bounded_hevc_decode_and_reject_ten_bit(self):
+        from ae_video import _dimensions, decode_video
+        encoders = subprocess.check_output(["ffmpeg", "-v", "error", "-encoders"], text=True)
+        if "libx265" not in encoders:
+            self.skipTest("libx265 required")
+        movie = self.root / "clip.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=white:s=32x32",
+                        "-frames:v", "2", "-c:v", "libx265", "-x265-params", "log-level=error",
+                        "-pix_fmt", "yuv420p", movie], check=True, timeout=20)
+        frames = list(decode_video(movie, False))
+        self.assertEqual(len(frames), 2)
+        self.assertEqual(frames[0].shape, (32, 32, 4))
+        self.assertTrue((frames[0] >= 254).all())
+        with patch("ae_video.subprocess.run") as run:
+            run.return_value.stdout = b'{"streams":[{"codec_name":"hevc","pix_fmt":"yuv420p10le"}]}'
+            with self.assertRaisesRegex(ValueError, "planar"):
+                _dimensions(movie)
+
+
+if __name__ == "__main__":
+    unittest.main()
