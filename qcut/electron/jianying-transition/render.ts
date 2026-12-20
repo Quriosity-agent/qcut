@@ -13,6 +13,10 @@ import {
 	type JianyingTransitionRenderResult,
 } from "./jianying-transition-contract.js";
 import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
+import {
+	renderIndependentTimeline,
+	timelineWindow,
+} from "../native-pipeline/transitions/independent-timeline.js";
 import { renderIndependentWindow } from "../native-pipeline/transitions/independent-window.js";
 import { renderIndependentTransition } from "../native-pipeline/transitions/independent-render.js";
 import { getFFmpegPath } from "../ffmpeg/paths.js";
@@ -369,17 +373,12 @@ async function applyTimelineTransition({
 			signal,
 		});
 	}
-	const duration = requirePositiveNumber({
-		value: spec.duration ?? transition.defaultDuration,
-		label: "Duration",
-		maximum: 5,
+	const { duration, cutFrame, frames } = timelineWindow({
+		duration: spec.duration ?? transition.defaultDuration,
+		cutTime: spec.cutTime,
+		fps,
+		frameCount,
 	});
-	const cutTime = requirePositiveNumber({
-		value: spec.cutTime,
-		label: "Cut time",
-		maximum: frameCount / fps,
-	});
-	const cutFrame = Math.round(cutTime * fps);
 	const percent = 25 + Math.round((index / cuts.length) * 55);
 	if (preset) {
 		onProgress({
@@ -393,7 +392,7 @@ async function applyTimelineTransition({
 			width,
 			height,
 			cutFrame,
-			frames: Math.round(duration * fps),
+			frames,
 			frameCount,
 			signal,
 		});
@@ -687,12 +686,37 @@ export async function renderJianyingTimelineTransitions({
 		label: "FPS",
 		maximum: 240,
 	});
+	const ffmpegPath = getFFmpegPath();
+	if (!native.length && process.platform !== "win32") {
+		return renderIndependentTimeline({
+			inputPath,
+			outputPath,
+			width,
+			height,
+			fps,
+			ffmpegPath,
+			overwrite: request.overwrite ?? false,
+			cuts: cuts.map(({ spec, preset, transition }) => {
+				if (!preset) throw new Error("Missing independent transition preset.");
+				return {
+					preset,
+					...timelineWindow({
+						cutTime: spec.cutTime,
+						duration: spec.duration ?? transition.defaultDuration,
+						fps,
+					}),
+				};
+			}),
+			signal,
+			onProgress,
+		});
+	}
+
 	await mkdir(path.dirname(outputPath), { recursive: true });
 	const temporaryDirectory = await mkdtemp(
 		path.join(os.tmpdir(), "qcut-jianying-timeline-")
 	);
 	const rawInput = path.join(temporaryDirectory, "timeline-input.rgba");
-	const ffmpegPath = getFFmpegPath();
 
 	try {
 		onProgress({ stage: "decode", percent: 15, message: "解码 QCut 合成视频" });
