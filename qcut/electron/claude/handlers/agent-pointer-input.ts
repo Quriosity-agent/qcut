@@ -676,6 +676,7 @@ export class AgentPointerInput {
 					? "Tab"
 					: character;
 		if (session.inputMode === "foreground") {
+			assertInputDeadline(session);
 			const webContents = this.win.webContents;
 			webContents.sendInputEvent({ type: "keyDown", keyCode: key });
 			if (key.length === 1) {
