@@ -13,10 +13,12 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { getFFmpegPath, getFFprobePath } from "../../ffmpeg/paths.js";
+import { installedMediaIds } from "./ae-media-catalog.js";
 import { runProcess } from "./transition-media.js";
 
 import {
-	INDEPENDENT_TRANSITIONS,
+	withAvailableMedia,
+	syncRendererMediaPresets,
 	MOVE_LEFT,
 	PAGE_TURN,
 	type IndependentPreset,
@@ -176,6 +178,42 @@ export function renderIndependentFrames({
 	});
 }
 
+async function probeCatalog({ binary }: { binary: string }) {
+	const candidates = withAvailableMedia({ nativeIds: installedMediaIds() });
+	const check = ({ presets }: { presets: readonly IndependentPreset[] }) =>
+		runProcess({
+			command: binary,
+			args: ["--check-presets", ...presets.map(({ id }) => id)],
+		});
+	try {
+		await check({ presets: candidates });
+		return { valid: candidates, unavailablePresets: [] };
+	} catch (error) {
+		// One damaged optional archive must not disable the built-in renderer.
+		const media = candidates.filter(({ id }) => id.startsWith("ae-"));
+		if (!media.length) throw error;
+		await check({
+			presets: candidates.filter(({ id }) => !id.startsWith("ae-")),
+		});
+		const failed = await Promise.all(
+			media.map(async (preset) => {
+				try {
+					await check({ presets: [preset] });
+					return [];
+				} catch {
+					return [preset.id];
+				}
+			})
+		);
+		const unavailablePresets = failed.flat();
+		if (!unavailablePresets.length) throw error;
+		return {
+			valid: candidates.filter(({ id }) => !unavailablePresets.includes(id)),
+			unavailablePresets,
+		};
+	}
+}
+
 export async function inspectIndependentRuntime() {
 	const { binary, compiled } = await prepareIndependentRuntime();
 	const dir = await mkdtemp(path.join(os.tmpdir(), "qcut-left-check-"));
@@ -192,11 +230,7 @@ export async function inspectIndependentRuntime() {
 		);
 		await writeFile(inputA, a);
 		await writeFile(inputB, Buffer.concat([b, b]));
-		const verifiedPresets = INDEPENDENT_TRANSITIONS.map(({ id }) => id);
-		await runProcess({
-			command: binary,
-			args: ["--check-presets", ...verifiedPresets],
-		});
+		const { valid, unavailablePresets } = await probeCatalog({ binary });
 		const settings = { binary, inputA, inputB, width: 2, height: 1, frames: 3 };
 		await renderIndependentFrames({ ...settings, preset: MOVE_LEFT, output });
 		const expected = Buffer.concat([a, a.subarray(4), b.subarray(0, 4), b]);
@@ -222,13 +256,17 @@ export async function inspectIndependentRuntime() {
 		) {
 			throw new Error("Independent page-turn pixel check failed.");
 		}
+		syncRendererMediaPresets({
+			nativeIds: valid.map(({ nativeId }) => nativeId),
+		});
 		return {
 			backend: "independent",
 			state: "ready",
 			presetId: MOVE_LEFT.id,
 			compiled,
 			verifiedFrames: 3,
-			verifiedPresets,
+			verifiedPresets: valid.map(({ id }) => id),
+			unavailablePresets,
 		};
 	} finally {
 		await rm(dir, { recursive: true, force: true });
