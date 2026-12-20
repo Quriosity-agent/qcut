@@ -10,8 +10,9 @@ class Composition {
   MediaArchive archive_;
   AEInputs inputs_;
   std::string base_;
+  std::vector<std::uint8_t> plate_;
   double duration_, trim_;
-  LayerStack<MediaLayer, 8> layers_;
+  LayerStack<MediaLayer, 12> layers_;
   std::vector<MediaArchive::Texture> textures_;
 
   void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time) {
@@ -28,15 +29,30 @@ class Composition {
       data = archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
     }
     const LayerMapping mapping(layer, image_, *size, time);
-    pass(image_, out, [&](float x, float y, std::size_t offset) {
+    // Some transforms sample an already cropped, rounded RGBA8 layer.
+    const bool resample = layer.postScale != 1;
+    if (resample) {
+      plate_.resize(out.size());
+      parallelPass(image_, plate_, [&](float x, float y, std::size_t) {
+        return texture(*size, data, mapping.map(x / image_.width, y / image_.height));
+      });
+    }
+    parallelPass(image_, out, [&](float x, float y, std::size_t offset) {
       Color front{};
       float weight = opacity;
       if (!paint) front = readColor(source, offset);
       if (!data.empty()) {
-        const auto uv = mapping.map(x / image_.width, y / image_.height);
-        const auto pixel = quantize(texture(*size, data, uv));
+        const float u = x / image_.width, v = y / image_.height;
+        const auto pixel = resample
+            ? quantize(texture(image_, plate_, {.5f + (u - .5f) / layer.postScale,
+                                                .5f + (v - .5f) / layer.postScale}))
+            : quantize(texture(*size, data, mapping.map(u, v)));
         if (paint) {
           front = pixel;
+          if (layer.unmultUpper > 0) {
+            const float peak = std::max({front[0], front[1], front[2]});
+            front[3] = std::nearbyint(std::min(255.f, peak / layer.unmultUpper));
+          }
         } else {
           const float luma = pixel[0] * .299f + pixel[1] * .587f + pixel[2] * .114f;
           const float coverage = (alpha ? pixel[3] : luma) / 255;
@@ -44,7 +60,7 @@ class Composition {
         }
       }
       const auto back = readColor(out, offset);
-      return normal(back, front, weight);
+      return composite(back, front, weight, layer.blend);
     });
   }
 
@@ -55,8 +71,17 @@ class Composition {
     archive_.record(duration_, trim_, base_, layers, textures);
     checkMedia(duration_ > 0 && duration_ <= 60 && trim_ >= 0 && trim_ < duration_ &&
                (base_ == "A" || base_ == "B" || base_ == "clear") &&
-               layers > 0 && layers <= 8 && textures > 0 && textures <= 4);
-    for (int i = 0; i < layers; ++i) layers_.append(MediaLayer::parse(archive_, textures));
+               layers > 0 && layers <= 12 && textures > 0 && textures <= 10);
+    // Index all assets, but only decode layers for this output aspect.
+    const float aspect = float(width) / height;
+    std::array<bool, 10> used{};
+    for (int i = 0; i < layers; ++i) {
+      auto layer = MediaLayer::parse(archive_, textures);
+      if (aspect < layer.minVisible || aspect >= layer.maxVisible) continue;
+      if (layer.texture >= 0) used[layer.texture] = true;
+      layers_.append(std::move(layer));
+    }
+    checkMedia(!layers_.visible().empty() && std::count(used.begin(), used.end(), true) <= 4);
     for (int i = 0; i < textures; ++i) textures_.push_back(archive_.readTexture());
     archive_.finishIndex();
   }
