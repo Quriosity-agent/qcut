@@ -6,6 +6,47 @@ import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transit
 // The label and default duration still belong to the editor catalog.
 const versions = [
 	[
+		"flash-strips",
+		"jianying-local-7570545071817362750",
+		"e91596bcd75a74b0c517a4b8782666b9",
+	],
+	[
+		"camera-photo-flip",
+		"jianying-local-7604753462227684662",
+		"b84307ae8fe46040793da7bcb6cd257e",
+	],
+	[
+		"camera-film-drop",
+		"jianying-local-7612570632609353002",
+		"5f5c9cba849231c3282f0ffba83fbb3d",
+	],
+	[
+		"camera-page-glint",
+		"jianying-local-7643817804600462616",
+		"c971c819516156372a17b86746b70fbe",
+	],
+	[
+		"camera-blocks",
+		"jianying-local-7642575956053429566",
+		"11b24927503a59c76a0e6d06671b7675",
+	],
+	[
+		"camera-blue-flame",
+		"jianying-local-7594755643194559763",
+		"303d006c24ab13cb6f84028106b06d51",
+	],
+	[
+		"camera-ripple",
+		"jianying-local-7651587498962947353",
+		"7cfb7f57b29da342f2e643a573f47ba6",
+	],
+	[
+		"camera-collapse",
+		"jianying-local-7649341764767075646",
+		"9535ecca7fdf15930010d7045351683d",
+	],
+
+	[
 		"star-zoom",
 		"jianying-local-7452559875839627786",
 		"7eeeca7c07e67b54519995ebdf71d6fc",
