@@ -9034,6 +9034,7 @@
 		"resourceId": "7440002160588231194",
 		"packageHash": "4247f7139136b7cdbd200de950acd128",
 		"seconds": 1.6,
+		"trim": 0.00001,
 		"graph": [
 			{
 				"id": "book",
@@ -9123,6 +9124,7 @@
 		"resourceId": "7397337005387944457",
 		"packageHash": "a36874761962ca030cc533baf382e198",
 		"seconds": 0.833333,
+		"trim": 0.00001,
 		"graph": [
 			{
 				"id": "clear",
@@ -9208,6 +9210,7 @@
 		"resourceId": "7397337004507140618",
 		"packageHash": "f11834850df054beb7db5f009d612be7",
 		"seconds": 1.0,
+		"trim": 0.00001,
 		"graph": [
 			{
 				"id": "field",
@@ -9233,7 +9236,7 @@
 						150.0,
 						[0.166666667, 0.166666667, 0.833333333, 0.833333333]
 					],
-					[0.700001, 255.0]
+					[0.7, 255.0]
 				]
 			},
 			{
@@ -9259,7 +9262,7 @@
 			},
 			{
 				"id": "prism",
-				"op": "radial-prism",
+				"op": "fixed-radial-prism",
 				"inputs": ["split"],
 				"amount": [
 					[0.666667, 1.0, [0.166666667, 0.166666667, 0.833333333, 0.833333333]],
@@ -9520,6 +9523,7 @@
 		"resourceId": "7538354455968779539",
 		"packageHash": "86ed3cc5088373f6a60dc19914d77cee",
 		"seconds": 1.0,
+		"trim": 0.00001,
 		"graph": [
 			{
 				"id": "depth",
@@ -9622,6 +9626,7 @@
 		"resourceId": "7538354099171921188",
 		"packageHash": "c4bc3cadc33f236a14daf9c4da76c63d",
 		"seconds": 1.53333333333333,
+		"trim": 0.00001,
 		"graph": [
 			{
 				"id": "depth",
