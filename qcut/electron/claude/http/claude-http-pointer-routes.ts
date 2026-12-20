@@ -23,10 +23,11 @@ import type {
 } from "../../types/claude-api.js";
 import {
 	MAX_NAMED_POINTERS,
+	MAX_SWARM_DURATION_MS,
+	POINTER_REQUEST_TIMEOUT_MS,
 	DEFAULT_AGENT_POINTER_INPUT_MODE,
 } from "../../types/claude-api.js";
 import { AgentPointerError } from "../handlers/agent-pointer-error.js";
-import { POINTER_REQUEST_TIMEOUT_MS } from "../handlers/agent-pointer-operation-queue.js";
 import { EditorSnapshotActionError } from "../handlers/claude-snapshot-handler.js";
 import type { Router } from "../utils/http-router.js";
 import { HttpError } from "../utils/http-router.js";
@@ -310,8 +311,14 @@ export function parseSwarmRequest({
 		value: parsed.durationMs,
 		field: "durationMs",
 	});
-	if (durationMs !== undefined && (durationMs < 0 || durationMs > 5000)) {
-		throw new HttpError(400, "Swarm durationMs must be between 0 and 5000.");
+	if (
+		durationMs !== undefined &&
+		(durationMs < 0 || durationMs > MAX_SWARM_DURATION_MS)
+	) {
+		throw new HttpError(
+			400,
+			"Swarm durationMs must be between 0 and " + MAX_SWARM_DURATION_MS + "."
+		);
 	}
 	const ids = new Set<string>();
 	const pointers = parsed.pointers.map((item: unknown) => {
