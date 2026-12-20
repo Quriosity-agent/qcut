@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { constants, createReadStream, createWriteStream } from "node:fs";
 import { access, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import os from "node:os";
@@ -13,7 +12,7 @@ import {
 	type JianyingTransitionRenderRequest,
 	type JianyingTransitionRenderResult,
 } from "./jianying-transition-contract.js";
-import { getFFmpegPath, getFFprobePath } from "../ffmpeg/paths.js";
+import { getFFmpegPath } from "../ffmpeg/paths.js";
 import {
 	inspectJianyingTransitionRuntime,
 	type JianyingRuntimeInspection,
@@ -26,9 +25,16 @@ import {
 	repairIsolatedRawTransitionBoundary,
 	type RawTransitionFrameIssue,
 } from "./raw-video-validation.js";
-import { buildJianyingRawDecodeFilter } from "./video-filters.js";
+import {
+	countRawFrames,
+	decodeInput,
+	encodeOutput,
+	evenDimension,
+	probeDimensions,
+	requirePositiveNumber,
+	runProcess,
+} from "../native-pipeline/transitions/transition-media.js";
 
-const MAX_CAPTURED_PROCESS_OUTPUT = 64 * 1024;
 const MAX_RAW_TRANSITION_RENDER_ATTEMPTS = 5;
 
 function requireLocalTransitionSegment({
@@ -55,253 +61,6 @@ async function isReadableFile({ filePath }: { filePath: string }) {
 	} catch {
 		return false;
 	}
-}
-
-function appendBounded({ current, chunk }: { current: string; chunk: Buffer }) {
-	const combined = current + chunk.toString();
-	return combined.length <= MAX_CAPTURED_PROCESS_OUTPUT
-		? combined
-		: combined.slice(-MAX_CAPTURED_PROCESS_OUTPUT);
-}
-
-function runProcess({
-	command,
-	args,
-	env,
-}: {
-	command: string;
-	args: string[];
-	env?: NodeJS.ProcessEnv;
-}): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, args, {
-			env,
-			stdio: ["ignore", "pipe", "pipe"],
-			windowsHide: true,
-		});
-		let output = "";
-		child.stdout.on("data", (chunk: Buffer) => {
-			output = appendBounded({ current: output, chunk });
-		});
-		child.stderr.on("data", (chunk: Buffer) => {
-			output = appendBounded({ current: output, chunk });
-		});
-		child.on("error", reject);
-		child.on("close", (code, signal) => {
-			if (code === 0) {
-				resolve();
-				return;
-			}
-			reject(
-				new Error(
-					`${path.basename(command)} failed (${signal ?? code ?? "unknown"}): ${output.trim()}`
-				)
-			);
-		});
-	});
-}
-
-function captureProcess({
-	command,
-	args,
-}: {
-	command: string;
-	args: string[];
-}): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, args, {
-			stdio: ["ignore", "pipe", "pipe"],
-			windowsHide: true,
-		});
-		let stdout = "";
-		let stderr = "";
-		child.stdout.on("data", (chunk: Buffer) => {
-			stdout = appendBounded({ current: stdout, chunk });
-		});
-		child.stderr.on("data", (chunk: Buffer) => {
-			stderr = appendBounded({ current: stderr, chunk });
-		});
-		child.on("error", reject);
-		child.on("close", (code) => {
-			if (code === 0) {
-				resolve(stdout);
-				return;
-			}
-			reject(
-				new Error(
-					`${path.basename(command)} failed (${code ?? "unknown"}): ${stderr.trim()}`
-				)
-			);
-		});
-	});
-}
-
-function requirePositiveNumber({
-	value,
-	label,
-	maximum,
-}: {
-	value: number;
-	label: string;
-	maximum: number;
-}) {
-	if (!Number.isFinite(value) || value <= 0 || value > maximum) {
-		throw new Error(
-			`${label} must be greater than 0 and no more than ${maximum}.`
-		);
-	}
-	return value;
-}
-
-async function probeDimensions({
-	inputPath,
-}: {
-	inputPath: string;
-}): Promise<{ width: number; height: number }> {
-	const ffprobePath = await getFFprobePath();
-	const output = await captureProcess({
-		command: ffprobePath,
-		args: [
-			"-v",
-			"error",
-			"-select_streams",
-			"v:0",
-			"-show_entries",
-			"stream=width,height",
-			"-of",
-			"csv=s=x:p=0",
-			inputPath,
-		],
-	});
-	const match = /^(\d+)x(\d+)$/.exec(output.trim());
-	if (!match) throw new Error(`Could not read video dimensions: ${inputPath}`);
-	return { width: Number(match[1]), height: Number(match[2]) };
-}
-
-function evenDimension({ value }: { value: number }) {
-	const rounded = Math.round(value);
-	return rounded % 2 === 0 ? rounded : rounded + 1;
-}
-
-async function decodeInput({
-	ffmpegPath,
-	inputPath,
-	outputPath,
-	width,
-	height,
-	fps,
-}: {
-	ffmpegPath: string;
-	inputPath: string;
-	outputPath: string;
-	width: number;
-	height: number;
-	fps: number;
-}) {
-	const normalizeFilter = buildJianyingRawDecodeFilter({ fps, width, height });
-	await runProcess({
-		command: ffmpegPath,
-		args: [
-			"-hide_banner",
-			"-loglevel",
-			"error",
-			"-y",
-			"-i",
-			inputPath,
-			"-map",
-			"0:v:0",
-			"-an",
-			"-sn",
-			"-dn",
-			"-vf",
-			normalizeFilter,
-			"-pix_fmt",
-			"rgba",
-			"-f",
-			"rawvideo",
-			outputPath,
-		],
-	});
-}
-
-async function encodeOutput({
-	ffmpegPath,
-	rawPath,
-	outputPath,
-	width,
-	height,
-	fps,
-	audioInputPath,
-}: {
-	ffmpegPath: string;
-	rawPath: string;
-	outputPath: string;
-	width: number;
-	height: number;
-	fps: number;
-	audioInputPath?: string;
-}) {
-	const audioInputArgs = audioInputPath ? ["-i", audioInputPath] : [];
-	const audioOutputArgs = audioInputPath
-		? ["-map", "0:v:0", "-map", "1:a:0?", "-c:a", "copy"]
-		: ["-an"];
-	await runProcess({
-		command: ffmpegPath,
-		args: [
-			"-hide_banner",
-			"-loglevel",
-			"error",
-			"-y",
-			"-f",
-			"rawvideo",
-			"-pixel_format",
-			"rgba",
-			"-video_size",
-			`${width}x${height}`,
-			"-framerate",
-			String(fps),
-			"-i",
-			rawPath,
-			...audioInputArgs,
-			...audioOutputArgs,
-			"-vf",
-			"scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
-			"-c:v",
-			"libx264",
-			"-preset",
-			"medium",
-			"-crf",
-			"18",
-			"-color_range",
-			"tv",
-			"-colorspace",
-			"bt709",
-			"-color_trc",
-			"bt709",
-			"-color_primaries",
-			"bt709",
-			"-movflags",
-			"+faststart",
-			outputPath,
-		],
-	});
-}
-
-async function countRawFrames({
-	rawPath,
-	width,
-	height,
-}: {
-	rawPath: string;
-	width: number;
-	height: number;
-}) {
-	const byteCount = (await stat(rawPath)).size;
-	const frameBytes = width * height * 4;
-	if (byteCount <= 0 || byteCount % frameBytes !== 0) {
-		throw new Error("Jianying runtime produced an invalid RGBA frame stream.");
-	}
-	return byteCount / frameBytes;
 }
 
 async function renderRawTransition({
