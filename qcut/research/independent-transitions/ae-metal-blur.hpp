@@ -46,7 +46,8 @@ float4 zoomBlur(texture2d<float> a, float2 uv, float intensity, float centerY = 
   float4 sum = a.sample(linear, uv);
   for (uint i = 1; i <= uint(count); ++i) {
     const float2 tap = start - float(i) * step;
-    sum += a.sample(linear, float2(tap.x, 1 - tap.y));
+    const float2 src(tap.x, 1 - tap.y);
+    sum += a.sample(linear, intensity < 0 ? 1 - abs(1 - 2 * fract(.5f * src)) : src);
   }
   return sum / (floor(count) + 1);
 }
