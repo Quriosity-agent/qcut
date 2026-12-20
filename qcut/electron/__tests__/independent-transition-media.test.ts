@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
-import { installedMediaIds } from "../native-pipeline/transitions/ae-media-catalog";
+import {
+	installedMediaIds,
+	MEDIA_VERSIONS,
+} from "../native-pipeline/transitions/ae-media-catalog";
 import { MEDIA_CATALOG } from "../native-pipeline/transitions/independent-catalog";
 import {
 	INDEPENDENT_TRANSITIONS,
@@ -27,12 +30,15 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		expect.arrayContaining(["horizontal-blur", "thriller-flash"])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(65);
-	expect(MEDIA_CATALOG).toHaveLength(20);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(20);
+	expect(MEDIA_CATALOG).toHaveLength(MEDIA_VERSIONS.length);
 	const selected = MEDIA_CATALOG.map(({ nativeId }) => nativeId);
 	const all = withAvailableMedia({
 		nativeIds: [...selected, ...selected, "unknown"],
 	});
-	expect(new Set(all.map(({ id }) => id)).size).toBe(base.length + 20);
+	expect(new Set(all.map(({ id }) => id)).size).toBe(
+		base.length + MEDIA_VERSIONS.length
+	);
 	const previous = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
 	try {
 		const { nativeId, packageHash, id, localizedName } = MEDIA_CATALOG[0];
