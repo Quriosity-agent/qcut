@@ -133,7 +133,7 @@ class SequenceFilms {
         auto result = lens.sample(image, x, y);
         // The lens's startup draw still uses the plate's premultiplied color.
         if (firstLens_) {
-          result = mixColor(result, fg, fg[3] * fg[3] / (255 * 255));
+          result = mixColor(base, fg, fg[3] * fg[3] / (255 * 255));
           result[3] = 255;
           return result;
         }
