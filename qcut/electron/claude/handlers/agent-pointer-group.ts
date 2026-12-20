@@ -6,6 +6,7 @@ import {
 } from "../../types/claude-pointer-api.js";
 import { AgentPointerError } from "./agent-pointer-error.js";
 import { assertPointerWindowAvailable } from "./agent-pointer-input.js";
+import { assertInputDeadline } from "./agent-pointer-operation-queue.js";
 import { buildPointerMovementPath } from "./agent-pointer-motion.js";
 import type { AgentPointerTargetResolver } from "./agent-pointer-target-resolver.js";
 import { AgentPointerVisualStateStore } from "./agent-pointer-visual-state.js";
@@ -110,6 +111,7 @@ export class AgentPointerGroup {
 			pointers.map((target) => targets.resolve({ target }))
 		);
 		assertPointerWindowAvailable({ win: this.win });
+		assertInputDeadline(request);
 		const steps = Math.max(1, Math.ceil(durationMs / 20));
 		const paths = pointers.map(({ pointerId }, index) => {
 			const pointer = this.select({ pointerId });
