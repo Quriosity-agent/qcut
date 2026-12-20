@@ -1,4 +1,5 @@
-import type { MediaColorSettings } from "@/types/timeline";
+import type { MediaColorSettings, TimelineTrack } from "@/types/timeline";
+import type { MediaItem } from "@/stores/media/media-store-types";
 import { generateUUID } from "@/types/timeline";
 import { DEFAULT_MEDIA_COLOR_SETTINGS } from "./color-properties";
 import {
@@ -60,6 +61,50 @@ export function persistColorPresets({
 	});
 }
 
+export function getGradeTargets({
+	tracks,
+	mediaItems,
+	sourceId,
+}: {
+	tracks: TimelineTrack[];
+	mediaItems: Pick<MediaItem, "id" | "type">[];
+	sourceId: string;
+}) {
+	const visualIds = new Set(
+		mediaItems
+			.filter(({ type }) => type === "image" || type === "video")
+			.map(({ id }) => id)
+	);
+	return tracks.flatMap((track) => {
+		if (track.locked || track.type !== "media") return [];
+		return track.elements.flatMap((element) => {
+			if (
+				element.type !== "media" ||
+				element.id === sourceId ||
+				!visualIds.has(element.mediaId)
+			)
+				return [];
+			return [{ trackId: track.id, element }];
+		});
+	});
+}
+
+/** Mask IDs and animation frames belong to the destination clip. */
+export function copyGradeToClip({
+	source,
+	target,
+}: {
+	source: MediaColorSettings;
+	target?: MediaColorSettings;
+}): MediaColorSettings {
+	return structuredClone({
+		...source,
+		mask: target?.mask ?? DEFAULT_MEDIA_COLOR_SETTINGS.mask,
+		keyframes: target?.keyframes ?? {},
+		curveShapeKeyframes: target?.curveShapeKeyframes ?? {},
+	});
+}
+
 export function createColorPreset({
 	settings,
 	name,
@@ -73,11 +118,6 @@ export function createColorPreset({
 		name:
 			name?.trim() || `Color preset ${new Date(createdAt).toLocaleString()}`,
 		createdAt,
-		color: {
-			...structuredClone(settings),
-			mask: { ...DEFAULT_MEDIA_COLOR_SETTINGS.mask },
-			keyframes: {},
-			curveShapeKeyframes: {},
-		},
+		color: copyGradeToClip({ source: settings }),
 	};
 }
