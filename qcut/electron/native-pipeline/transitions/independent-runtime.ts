@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import {
 	access,
 	mkdir,
+	readdir,
 	mkdtemp,
 	readFile,
 	rename,
@@ -15,6 +16,7 @@ import { getFFmpegPath, getFFprobePath } from "../../ffmpeg/paths.js";
 import { runProcess } from "./transition-media.js";
 
 import {
+	INDEPENDENT_TRANSITIONS,
 	MOVE_LEFT,
 	PAGE_TURN,
 	type IndependentPreset,
@@ -28,10 +30,6 @@ const root =
 	path.basename(moduleRoot) === "dist" ? path.dirname(moduleRoot) : moduleRoot;
 const directory = path.join(root, "research", "independent-transitions");
 const flags = ["-std=c++20", "-O3", "-Wall", "-Wextra"];
-const sources = ["transition-cli.cpp", "move-left.hpp", "page-turn.hpp"].map(
-	(file) => path.join(directory, file)
-);
-
 export async function prepareIndependentRuntime({
 	signal,
 }: {
@@ -52,18 +50,28 @@ export async function prepareIndependentRuntime({
 		});
 		return { binary, compiled: false };
 	}
-	const contents = await Promise.all(
-		sources.map((file) => readFile(file))
-	).catch((error: unknown) => {
-		throw new Error(
-			"Independent transition sources are missing from this QCut checkout.",
-			{ cause: error }
-		);
-	});
+	const entry = path.join(directory, "transition-cli.cpp");
+	const contents = await readdir(directory)
+		.then((files) => {
+			const headers = files.filter((file) => file.endsWith(".hpp")).sort();
+			return Promise.all(
+				["transition-cli.cpp", ...headers].map(async (file) => ({
+					file,
+					data: await readFile(path.join(directory, file)),
+				}))
+			);
+		})
+		.catch((error: unknown) => {
+			throw new Error(
+				"Independent transition sources are missing from this QCut checkout.",
+				{ cause: error }
+			);
+		});
 	const hash = createHash("sha256").update(
 		JSON.stringify([process.platform, process.arch, flags])
 	);
-	for (const data of contents) hash.update(data);
+	for (const { file, data } of contents)
+		hash.update(JSON.stringify([file, data.length])).update(data);
 	const cache = path.join(root, "node_modules", ".cache", "qcut-transitions");
 	const binary = path.join(cache, hash.digest("hex"));
 	try {
@@ -79,7 +87,7 @@ export async function prepareIndependentRuntime({
 		const candidate = path.join(work, "render");
 		await runProcess({
 			command: "c++",
-			args: [...flags, sources[0], "-o", candidate],
+			args: [...flags, entry, "-o", candidate],
 			signal,
 		});
 		signal?.throwIfAborted();
@@ -149,6 +157,11 @@ export async function inspectIndependentRuntime() {
 		);
 		await writeFile(inputA, a);
 		await writeFile(inputB, Buffer.concat([b, b]));
+		const verifiedPresets = INDEPENDENT_TRANSITIONS.map(({ id }) => id);
+		await runProcess({
+			command: binary,
+			args: ["--check-presets", ...verifiedPresets],
+		});
 		const settings = { binary, inputA, inputB, width: 2, height: 1, frames: 3 };
 		await renderIndependentFrames({ ...settings, preset: MOVE_LEFT, output });
 		const expected = Buffer.concat([a, a.subarray(4), b.subarray(0, 4), b]);
@@ -180,7 +193,7 @@ export async function inspectIndependentRuntime() {
 			presetId: MOVE_LEFT.id,
 			compiled,
 			verifiedFrames: 3,
-			verifiedPresets: [MOVE_LEFT.id, PAGE_TURN.id],
+			verifiedPresets,
 		};
 	} finally {
 		await rm(dir, { recursive: true, force: true });
