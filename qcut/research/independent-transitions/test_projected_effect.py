@@ -51,6 +51,7 @@ void check(std::string_view id, Color early, Color middle, Color late) {
     const auto actual = readColor(out, 4 * (y * width + x));
     for (unsigned c = 0; c < 4; ++c) assert(std::abs(actual[c] - expected[c]) <= 2);
   };
+  if (id == "wave-light") checkSeed(20, 64, 45, {245, 178, 205, 249});
   if (id == "stripe-pull") checkSeed(20, 145, 34, {99, 139, 121, 255});
   if (id == "center-wash") checkSeed(17, 106, 57, {185, 54, 69, 240});
   if (id == "crystal-fog") checkSeed(8, 108, 56, {153, 82, 159, 235});
@@ -377,6 +378,9 @@ int main() {
   check("ember-square", {176.158f, 169.289f, 164.456f, 243.916f},
         {189.842f, 166.608f, 155.788f, 243.595f},
         {189.842f, 166.608f, 155.788f, 243.595f});
+  check("wave-light", {216.347f, 191.524f, 184.692f, 243.649f},
+        {234.768f, 213.899f, 201.368f, 243.501f},
+        {222.685f, 190.755f, 181.891f, 243.678f});
   check("static-flash", {215.752f, 204.565f, 193.062f, 243.662f},
         {216.948f, 235.267f, 243.146f, 243.087f},
         {189.843f, 166.613f, 155.789f, 243.595f});
