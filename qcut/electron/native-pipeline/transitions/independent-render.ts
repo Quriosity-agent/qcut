@@ -84,7 +84,14 @@ export async function renderIndependentTransition({
 		value: request.height ?? source.height,
 		label: "Height",
 	});
-	const settings = { ffmpegPath: getFFmpegPath(), width, height, fps, signal };
+	const settings = {
+		strict: true,
+		ffmpegPath: getFFmpegPath(),
+		width,
+		height,
+		fps,
+		signal,
+	};
 	onProgress({
 		stage: "prepare",
 		percent: 5,
