@@ -19,7 +19,7 @@ A = (180, 20, 0, 255)
 B = (0, 20, 200, 255)
 
 
-class HostTests(unittest.TestCase):
+class MediaFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         folder = tempfile.TemporaryDirectory()
@@ -69,6 +69,8 @@ class HostTests(unittest.TestCase):
         self.assertEqual(pixels[-4 * stride:], bytes(B) * stride)
         return [tuple(pixels[i:i + 4]) for i in range(0, len(pixels), stride * 4)]
 
+
+class HostTests(MediaFixture):
     def test_directional_native_plateaus_and_center_hold(self):
         cases = {
             "star-zoom": [(55, 19, 137), (0, 19, 200), (0, 19, 200), (0, 19, 200)],
