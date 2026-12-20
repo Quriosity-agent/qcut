@@ -179,7 +179,7 @@ def write_layer(stream, layer, textures, *, clock=None):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
     crop = layer.get("crop", "cover")
-    if (crop not in ("cover", "stretch", "fit", "cover-repeat", "split", "height")
+    if (crop not in ("cover", "stretch", "fit", "cover-repeat", "cover-clip", "split", "height")
             or (crop == "split" and (source != "image" or layer.get("packed")))):
         raise ValueError("Invalid layer crop or split plate")
     blend = layer.get("blend", "normal")
