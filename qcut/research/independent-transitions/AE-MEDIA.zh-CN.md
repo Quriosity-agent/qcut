@@ -2,6 +2,8 @@
 
 macOS 上两批共 42 项。横向模糊和惊悚屏闪完全由参数驱动，其余 40 项读取本地导入的遮罩或装饰画面，共用一套图层解释器。装齐后，QCut 可在同一条时间线上用一个独立进程处理这些切点。惊悚屏闪和蜂巢爆闪等含快速闪光。
 
+[第三批的安装与原生对照](BATCH-RENDER.zh-CN.md)另列复杂模糊、三维、粒子与 33 个序列转场。以下统计保留前两批的测试范围。
+
 ## 使用
 
 在仓库的 `qcut/` 目录运行。只用两个参数效果可以跳过导入。准备本地素材需要 Python 3.10 以上、NumPy、Pillow、FFmpeg 和 FFprobe。安装路径里的 `Packages` 目录应按资源 ID 和版本分层，使用自己有权使用的文件。
@@ -16,7 +18,7 @@ bun --silent run qcut transition render --engine independent \
 ```
 
 - 默认输出到 `~/Library/Application Support/QCut/TransitionMedia/v1`。设置 `QCUT_TRANSITION_MEDIA_ROOT` 可同时改变导入与渲染目录。单独使用 `--output` 时，启动 QCut 前也要把环境变量指向该目录。
-- 可重复传 `--preset ae-grid-fade --preset ae-basketball` 只装指定项。导入逐项完成，已存在的文件默认拒绝覆盖。指定 `--replace` 后，每项都先写临时文件，成功后才替换原包。40 项在本机共约 804 MiB。旧版用户可加 `--replace` 重新转换，获得修正的透明度和颜色采样。转换时请保留原始素材。
+- 可重复传 `--preset ae-grid-fade --preset ae-basketball` 只装指定项。导入逐项完成，已存在的文件默认拒绝覆盖。指定 `--replace` 后，每项都先写临时文件，成功后才替换原包。这里的 40 项在本机共约 804 MiB。不指定 `--preset` 时，当前导入器还会安装第三批的 33 个序列转场。旧版用户可加 `--replace` 重新转换，获得修正的透明度和颜色采样。转换时请保留原始素材。
 - CLI 每次启动检查包头，桌面版在转场实验室刷新运行时状态。未安装或版本不匹配的项不计入独立预设，时间线仍可使用原有剪映路径。显式独立渲染缺包会报错。自检会抽测每项的三个中间位置，如果某个素材包未通过，`unavailablePresets` 列出该项，`verifiedPresets` 保留通过的项。抽测无法发现所有未读帧损坏。
 - 可执行程序链接系统 zlib、Metal、Foundation 等。渲染时不读取剪映 App、脚本、动态库、原包或模型。仓库只包含代码、参数和素材文件名。转换后的像素仍来源于本机素材，不能仅凭本仓库在新机器上重建这些图像。
 
