@@ -322,6 +322,7 @@ def write_sequence(stream, recipe, package):
         "alpha": ("resource/texture",),
     }
     sprites = {
+        "heart-blur": (("src1", 44),),
         "star-blur": (("xy", 79),),
         "flow-light": (("mask1", 38), ("light1", 38)),
         "doodle-zoom": (("1x1_mask", 51), ("1x1_line", 50), ("3x4_mask", 51), ("3x4_line", 50)),
@@ -363,6 +364,14 @@ def write_sequence(stream, recipe, package):
             if not folder.is_relative_to(package.resolve()):
                 raise ValueError("Sequence must be inside the package")
             write_texture(stream, sequence_frames(folder, expected=expected))
+        if mode == "heart-blur":
+            cube = (root / "image" / "filter.png").resolve(strict=True)
+            if not cube.is_relative_to(package.resolve()) or not cube.is_file():
+                raise ValueError("Color cube must be inside the package")
+            with Image.open(cube) as image:
+                if image.format != "PNG" or image.size != (512, 512):
+                    raise ValueError("Expected 64 slices in an 8 by 8 color cube")
+                write_texture(stream, [np.array(image.convert("RGBA"))])
         return
     if mode not in directories:
         raise ValueError("Invalid sequence mode")
