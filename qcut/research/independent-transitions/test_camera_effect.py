@@ -189,6 +189,8 @@ int main() {
   assert(camera::phaseAt(211, 200, 400) == 11. / 400);
   assert(camera::ranked(210, 200, 400, 25) == 3. / 400);
   // Mean RGBA from the 41-frame native solid-color probe, sampled at frames 10, 20 and 30.
+  check("camera-blue-flame", {180, 20.08f, .182f, 255}, {60.679f, 88.621f, 197.806f, 255},
+        {0, 20, 200, 255});
   check("camera-photo-flip", {90.471f, 34.881f, 27.933f, 255}, {0, 0, 0, 255},
         {27.933f, 34.881f, 97.42f, 255});
   check("camera-film-drop", {79, 66, 52, 255}, {50.662f, 49.5f, 105.089f, 255},
