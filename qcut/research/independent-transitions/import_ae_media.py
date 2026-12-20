@@ -133,7 +133,8 @@ def write_filter(stream, effect, source, matte, token):
     radius, strength = effect.get("radius", 0), effect.get("strength", 0)
     quality = effect.get("quality", .2)
     if kind == "sharpen":
-        if ((keys and not 2 <= len(keys) <= 8) or not matte.endswith("luma") or
+        target = matte.endswith("luma") or (source == "image" and not keys)
+        if ((keys and not 2 <= len(keys) <= 8) or not target or
                 not (0 < radius <= 1 and 0 <= strength <= 1 and .1 <= quality <= 1)):
             raise ValueError("Invalid sharpening parameters")
     else:
@@ -162,6 +163,10 @@ def write_layer(stream, layer, textures):
             "none", "alpha", "luma", "inverse-alpha", "inverse-luma"):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
+    crop = layer.get("crop", "cover")
+    if (crop not in ("cover", "stretch", "fit", "cover-repeat", "split")
+            or (crop == "split" and (source != "image" or layer.get("packed")))):
+        raise ValueError("Invalid layer crop or split plate")
     blend = layer.get("blend", "normal")
     post_scale = layer.get("postScale", 1)
     variants = layer.get("variants", [])
@@ -184,7 +189,7 @@ def write_layer(stream, layer, textures):
     token = "extended" if extended else source
     line(stream, "filtered" if effect is not None else token, matte,
          textures.index((media, layer.get("packed", False))) if media else -1,
-         layer.get("crop", "cover"), layer.get("scale", 1),
+         crop, layer.get("scale", 1),
          layer.get("start", 0), layer.get("stop", 60), *fade, layer.get("curve", "linear"),
          layer.get("fps", 1), layer.get("clock", "round"), layer.get("offset", 0),
          layer.get("span", 2), int(layer.get("loop", False)))
