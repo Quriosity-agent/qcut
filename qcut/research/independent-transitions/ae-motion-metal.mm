@@ -1,4 +1,5 @@
 #include "ae-graph-motion.hpp"
+#include "ae-tilt-shutter.hpp"
 #include "ae-metal-blur.hpp"
 
 namespace qcut::transitions::ae {
@@ -18,19 +19,58 @@ fragment float4 blurFrame(Varying pixel [[stage_in]], texture2d<float> image [[t
   if (p.zoomAmount == 0) return motionBlur(image, pixel.uv, p.offsets, p.taps);
   return zoomBlur(image, float2(pixel.uv.x, 1 - pixel.uv.y), p.zoomAmount, .5f);
 }
+
+struct Plane {
+  float invScale, cosine, depth, cx, cy, pivotX, pivotY, distance;
+};
+struct Tilt { Plane frames[6]; uint taps; };
+
+float2 intersectPlane(Plane p, float2 uv) {
+  const float y = .5f - uv.y;
+  const float denominator = p.cosine + y * p.depth;
+  if (denominator <= 0 || p.cosine <= 0) return float2(-10000.f);
+  const float k = p.invScale / denominator;
+  const float projected = p.distance * p.cosine + (.5f - p.cy) * p.depth;
+  const float2 point(p.pivotX + (uv.x - .5f) * k * projected + (.5f - p.cx) * p.invScale,
+                     p.pivotY - (p.cy - uv.y + y * (p.distance - 1)) * k);
+  return any(abs(point - .5f) > 5.f) ? float2(-10000.f) : point;
+}
+
+fragment float4 tiltFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                          constant Tilt& tilt [[buffer(0)]]) {
+  float2 point = pixel.point.xy / float2(image.get_width(), image.get_height());
+  float2 trajectory[6];
+  for (uint i = 0; i < 6; ++i) trajectory[i] = intersectPlane(tilt.frames[i], point);
+  float4 sum = 0;
+  for (uint k = 0; k < tilt.taps; ++k) {
+    const float2 seed((k + pixel.uv.x) * 13.517f, k * (pixel.uv.y * 13.517f));
+    const float t = (float(k) / (tilt.taps - 1) + jitter(seed) / tilt.taps) * 5;
+    const int lo = clamp(int(t), 0, 4);
+    float2 uv = mix(trajectory[lo], trajectory[lo + 1], t - lo);
+    if (all(uv >= 0.f) && all(uv <= 1.f)) sum += image.sample(linear, uv);
+  }
+  return sum / tilt.taps;
+}
 )";
 
 struct MotionGPU : Compute {
   id<MTLRenderPipelineState> pipeline;
-  MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")) {}
+  id<MTLRenderPipelineState> tilt;
+  MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
+                tilt(raster(@"fullFrame", @"tiltFrame")) {}
 };
-}  // namespace
 
-bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
-  static_assert(sizeof(MotionBlur) == 32);
+const MotionGPU& motionGPU() {
+  static const MotionGPU gpu;
+  return gpu;
+}
+
+template<class Parameters>
+bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& params, bool tilt) {
   @autoreleasepool {
-    static const MotionGPU gpu;
-    if (!gpu.pipeline) return false;
+    const auto& gpu = motionGPU();
+    auto pipeline = tilt ? gpu.tilt : gpu.pipeline;
+    if (!pipeline) return false;
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                   width:image.width height:image.height mipmapped:NO];
     desc.usage = MTLTextureUsageShaderRead;
@@ -46,9 +86,9 @@ bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     auto enc = [command renderCommandEncoderWithDescriptor:pass];
     if (!enc) return false;
-    [enc setRenderPipelineState:gpu.pipeline];
+    [enc setRenderPipelineState:pipeline];
     [enc setFragmentTexture:input atIndex:0];
-    [enc setFragmentBytes:this length:sizeof(*this) atIndex:0];
+    [enc setFragmentBytes:&params length:sizeof(params) atIndex:0];
     [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
     [enc endEncoding];
     if (!Compute::complete(command)) throw std::runtime_error("Cannot render AE motion blur");
@@ -56,4 +96,21 @@ bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
     return true;
   }
 }
+}  // namespace
+
+bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
+  static_assert(sizeof(MotionBlur) == 32);
+  return motionPass(image, src, out, *this, false);
+}
+
+bool TiltShutter::metal(const Sampler& image, Pixels src, Output out,
+                        const std::array<Plane, 6>& planes, unsigned taps) {
+  struct Tilt {
+    std::array<Plane, 6> planes;
+    unsigned taps;
+  };
+  static_assert(sizeof(Tilt) == 196);
+  return motionPass(image, src, out, Tilt{planes, taps}, true);
+}
+
 }  // namespace qcut::transitions::ae
