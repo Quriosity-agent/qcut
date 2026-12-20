@@ -1,0 +1,179 @@
+"""Build local, seekable RGBA media for the independent AE layer interpreter."""
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import re
+import struct
+import tempfile
+import zlib
+
+import numpy as np
+from PIL import Image
+
+CATALOG = (Path(__file__).resolve().parents[2] / "electron" / "native-pipeline"
+           / "transitions" / "ae-media-recipes.json")
+DEFAULT_ROOT = Path.home() / "Library/Application Support/QCut/TransitionMedia/v1"
+HEADER_SIZE = 128
+MAX_FRAMES = 300
+
+
+def valid_name(name):
+    return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_ -]+(?:\.mp4)?", name)
+
+
+def sequence_frames(folder):
+    paths = sorted(folder.glob("*.png"))
+    if not 1 <= len(paths) <= MAX_FRAMES:
+        raise ValueError(f"Invalid sequence length in {folder}")
+    for path in paths:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Invalid sequence entry {path}")
+        with Image.open(path) as image:
+            if image.format != "PNG" or max(image.size) > 4096:
+                raise ValueError(f"Invalid frame {path}")
+            pixels = np.array(image.convert("RGBA"))
+        rgb = pixels[:, :, :3].astype(np.uint16)
+        pixels[:, :, :3] = (rgb * (pixels[:, :, 3:].astype(np.uint16) + 1)) >> 8
+        yield pixels
+
+
+def media_frames(root, asset, packed):
+    if not valid_name(asset):
+        raise ValueError("Invalid media name")
+    video = asset.endswith(".mp4")
+    folder = root / ("video" if video else "seq")
+    path = (folder / asset).resolve(strict=True)
+    if not path.is_relative_to(root.resolve()):
+        raise ValueError("Media must be inside the resource directory")
+    if video:
+        from ae_video import decode_video
+        return decode_video(path, packed)
+    return sequence_frames(path)
+
+
+def line(stream, *fields):
+    text = " ".join(map(str, fields))
+    if len(text) > 480 or "\n" in text:
+        raise ValueError("Invalid layer record")
+    stream.write((text + "\n").encode("ascii"))
+
+
+def write_texture(stream, frames):
+    offset = stream.tell()
+    stream.write(bytes(12))
+    count = 0
+    size = None
+    for frame in frames:
+        height, width, channels = frame.shape
+        if (not 1 <= min(width, height) <= max(width, height) <= 4096 or
+                channels != 4 or frame.dtype != np.uint8 or count >= MAX_FRAMES):
+            raise ValueError("Unsupported RGBA texture")
+        if size is None:
+            size = (width, height)
+        if size != (width, height):
+            raise ValueError("Texture dimensions changed within a sequence")
+        compressed = zlib.compress(frame.tobytes(), level=1)
+        stream.write(struct.pack("<I", len(compressed)))
+        stream.write(compressed)
+        count += 1
+    if not count:
+        raise ValueError("Empty layer")
+    end = stream.tell()
+    stream.seek(offset)
+    stream.write(struct.pack("<III", *size, count))
+    stream.seek(end)
+
+
+def write_layer(stream, layer, textures):
+    source = layer["source"]
+    matte = layer.get("matte", "none")
+    if source not in ("A", "B", "image") or matte not in (
+            "none", "alpha", "luma", "inverse-alpha", "inverse-luma"):
+        raise ValueError("Invalid layer")
+    media = layer.get("asset")
+    if (source == "image" and matte != "none") or layer.get("blend", "normal") != "normal":
+        raise ValueError("Unsupported layer blend or matte")
+    if (source == "image" or matte != "none") != bool(media):
+        raise ValueError("Missing or unused layer media")
+    fade = layer.get("fade", [0, 0, 1, 1])
+    if len(fade) != 4 or any(not math.isfinite(x) for x in fade):
+        raise ValueError("Invalid fade")
+    line(stream, source, matte,
+         textures.index((media, layer.get("packed", False))) if media else -1,
+         layer.get("crop", "cover"), layer.get("scale", 1),
+         layer.get("start", 0), layer.get("stop", 60), *fade, layer.get("curve", "linear"),
+         layer.get("fps", 1), layer.get("clock", "round"), layer.get("offset", 0),
+         layer.get("span", 2), int(layer.get("loop", False)))
+    wide = layer.get("wide", {})
+    keys = wide.get("zoom", [[0, 1], [0, 1], [0, 1]])
+    if len(keys) != 3 or any(len(key) != 2 for key in keys):
+        raise ValueError("Expected three zoom keyframes")
+    line(stream, wide.get("minAspect", 0), wide.get("shift", 0),
+         int(wide.get("stretch", False)), int(wide.get("mirror", False)),
+         *keys[0], *keys[1], *keys[2])
+
+
+def compile_pack(recipe, packages, destination, *, replace=False):
+    name = recipe["id"]
+    version = recipe["packageHash"]
+    resource = recipe["resourceId"]
+    if not (re.fullmatch(r"ae-[a-z0-9-]{1,48}", name) and
+            re.fullmatch(r"[0-9a-f]{32}", version) and re.fullmatch(r"[0-9]{1,24}", resource)):
+        raise ValueError("Invalid recipe identity")
+    root = packages / resource / version / "AmazingFeature" / "resource"
+    output = destination / (name + ".qcae")
+    destination.mkdir(parents=True, exist_ok=True)
+    if output.exists() and not replace:
+        raise FileExistsError(f"Pack already installed: {output}")
+    layers = recipe["layers"]
+    textures = list(dict.fromkeys((item["asset"], item.get("packed", False))
+                                  for item in layers if "asset" in item))
+    if not 1 <= len(layers) <= 8 or not 1 <= len(textures) <= 4:
+        raise ValueError("Invalid layer or texture count")
+    with tempfile.NamedTemporaryFile(dir=destination, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(bytes(HEADER_SIZE))
+            line(f, recipe["seconds"], recipe.get("trim", 0), recipe["base"], len(layers), len(textures))
+            for layer in layers:
+                write_layer(f, layer, textures)
+            for asset, packed in textures:
+                write_texture(f, media_frames(root, asset, packed))
+            length = f.tell()
+            header = f"QCUTAE1 {name} {version} {length}".encode("ascii")
+            if len(header) >= HEADER_SIZE or length > 2**31:
+                raise ValueError("Pack too large")
+            f.seek(0)
+            f.write(header.ljust(HEADER_SIZE - 1) + b"\n")
+            f.close()
+            if replace:
+                tmp.replace(output)
+            else:
+                os.link(tmp, output)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--packages", required=True, type=Path)
+    parser.add_argument("--output", type=Path,
+                        default=Path(os.environ.get("QCUT_TRANSITION_MEDIA_ROOT") or DEFAULT_ROOT))
+    parser.add_argument("--preset", action="append", help="Repeat to install a subset")
+    parser.add_argument("--replace", action="store_true")
+    args = parser.parse_args()
+    catalog = {row["id"]: row for row in json.loads(CATALOG.read_text(encoding="utf8"))}
+    requested = list(dict.fromkeys(args.preset or catalog))
+    if not set(requested).issubset(catalog):
+        parser.error("Unknown media preset")
+    for name in requested:
+        path = compile_pack(catalog[name], args.packages, args.output, replace=args.replace)
+        print(path, flush=True)
+
+
+if __name__ == "__main__":
+    main()
