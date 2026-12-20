@@ -2,6 +2,12 @@
 #ifdef QCUT_METAL_BLOOM_TILES
 #include "bloom-tiles.hpp"
 #endif
+#ifdef QCUT_METAL_LENS
+#include "lens-effect.hpp"
+#endif
+#ifdef QCUT_METAL_PIVOT_SHAKE
+#include "pivot-shake.hpp"
+#endif
 #ifdef QCUT_METAL_BOKEH
 #include "bokeh.hpp"
 #endif
@@ -120,6 +126,12 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (CameraEffect::supports(id)) return action(CameraEffect(width, height, id));
 #ifdef QCUT_METAL_BLOOM_TILES
   if (id == "bloom-tiles") return action(BloomTiles(width, height));
+#endif
+#ifdef QCUT_METAL_LENS
+  if (id == "lens-pull" || id == "vertical-glow") return action(LensEffect(width, height, id));
+#endif
+#ifdef QCUT_METAL_PIVOT_SHAKE
+  if (id == "pivot-shake" || id == "pivot-shake-ii") return action(PivotShake(width, height, id));
 #endif
 #ifdef QCUT_METAL_BOKEH
   if (id == "bubble-blur") return action(Bokeh(width, height));
