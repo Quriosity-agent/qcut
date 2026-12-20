@@ -1,3 +1,4 @@
+import { desktopPreviewIdentity } from "../transitions/jianying-timeline-preview";
 import { hasMediaPortraitAdjustments } from "@qcut/editor-core";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type { MediaElement, TimelineTrack } from "@/types/timeline";
@@ -95,7 +96,9 @@ export function createCanvasCompositionPreviewPlan({
 		if (track.hidden || track.type === "audio") continue;
 		if (
 			track.transitions?.some(
-				(transition) => transition.engine === "jianying-local"
+				(transition) =>
+					transition.engine === "jianying-local" ||
+					desktopPreviewIdentity(transition) !== null
 			)
 		)
 			return null;
