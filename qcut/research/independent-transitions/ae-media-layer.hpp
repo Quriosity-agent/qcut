@@ -90,7 +90,7 @@ struct MediaLayer {
     };
     checkMedia(oneOf(p.source, {"A", "B", "image", "composite"}) &&
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
-               (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "fit", "height"}) ||
+               (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "cover-clip", "fit", "height"}) ||
                 (p.crop == "split" && p.source == "image")) &&
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
