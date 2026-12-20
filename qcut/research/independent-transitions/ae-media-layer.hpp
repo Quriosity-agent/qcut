@@ -62,7 +62,7 @@ struct MediaLayer {
     checkMedia(oneOf(p.source, {"A", "B", "image"}) &&
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
                oneOf(p.crop, {"stretch", "cover"}) &&
-               oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video"}));
+               oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
     checkMedia(p.texture >= -1 && p.texture < textures &&
                !(p.source == "image" && p.matte != "none") &&
                ((p.texture >= 0) == (p.source == "image" || p.matte != "none")));
@@ -92,8 +92,11 @@ struct MediaLayer {
   int frame(double at, int count) const {
     const double time = span * ramp(at, offset, offset + span, linear);
     int index = int(std::floor(time * fps + .5));
-    // Video playback holds the penultimate decoded plate even on a direct seek.
-    if (clock == "video") return std::clamp(index - 1, 0, std::max(0, count - 2));
+    // Some movie clocks can reach the last plate. Others hold the preceding one even on a seek.
+    if (clock != "round") {
+      const int last = count - (clock == "video-last" ? 1 : 2);
+      return std::clamp(index - 1, 0, std::max(0, last));
+    }
     return loop ? index % count : std::min(index, count - 1);
   }
 };
