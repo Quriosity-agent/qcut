@@ -42,6 +42,7 @@ const sources = [
 				"band-slide-metal.mm",
 				"ae-directional-metal.mm",
 				"complex-blur-metal.mm",
+				"channel-blur-metal.mm",
 				"particle-metal.mm",
 			]
 		: []),
@@ -59,6 +60,7 @@ const flags = [
 				"-DQCUT_METAL_BANDS",
 				"-DQCUT_METAL_DIRECTIONAL",
 				"-DQCUT_METAL_APERTURE",
+				"-DQCUT_METAL_CHANNEL_BLUR",
 				"-DQCUT_METAL_PARTICLES",
 				"-DQCUT_AE_MEDIA",
 				"-lz",
