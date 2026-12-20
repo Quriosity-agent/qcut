@@ -9,6 +9,8 @@ import type { EditorApiClient } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
 import type { CLIRunOptions, CLIResult } from "./cli-runner/types.js";
 import {
+	NAMED_POINTER_CAPABILITY,
+	requiresNamedPointerSupport,
 	sleep,
 	getEditorSnapshot,
 	speedMultiplier,
@@ -21,6 +23,8 @@ import {
 	isRecord,
 } from "./cli-handlers-pointer-targets.js";
 import {
+	pointerScope,
+	windowScopeError,
 	postTargetAction,
 	handleDrag,
 	handleScroll,
@@ -50,6 +54,7 @@ async function executeSequenceAction({
 	}
 	const actionOptions: CLIRunOptions = {
 		...baseOptions,
+		pointerId: stringValue(action, "pointerId") ?? baseOptions.pointerId,
 		foreground,
 		speed,
 		waitFor: undefined,
@@ -152,8 +157,20 @@ async function executeSequenceAction({
 		});
 	}
 
+	if (name === "swarm") {
+		const data = await client.post("/api/claude/pointer/swarm", {
+			pointers: action.pointers,
+			windowId: actionOptions.windowId,
+			durationMs: (numberValue(action, "durationMs") ?? 550) / speed,
+		});
+		return { success: true, data };
+	}
+
 	if (name === "hide") {
-		const data = await client.post("/api/claude/pointer/hide", {});
+		const data = await client.post(
+			"/api/claude/pointer/hide",
+			pointerScope(actionOptions)
+		);
 		return { success: true, data };
 	}
 
@@ -281,11 +298,6 @@ async function executeSequenceAction({
 
 	if (name === "snapshot") {
 		return { success: true, data: await getEditorSnapshot(client) };
-	}
-
-	if (name === "hide") {
-		const data = await client.post("/api/claude/pointer/hide", {});
-		return { success: true, data };
 	}
 
 	return { success: false, error: `Unsupported sequence action: ${name}` };
@@ -430,6 +442,8 @@ export async function runPointerSequence({
 	client: EditorApiClient;
 	options: CLIRunOptions;
 }): Promise<CLIResult> {
+	const invalid = windowScopeError(options);
+	if (invalid) return invalid;
 	if (!options.actions) return { success: false, error: "Missing --actions" };
 	const parsed = await resolveJsonInput(options.actions);
 	const actions = Array.isArray(parsed)
@@ -439,6 +453,22 @@ export async function runPointerSequence({
 			: undefined;
 	if (!actions)
 		return { success: false, error: "--actions must be a JSON array" };
+
+	// Demo runs enter here directly. Check the entire sequence before recording or sending input.
+	let needsNamedPointers = false;
+	for (const step of actions) {
+		if (!isRecord(step) || (options.skipIdle && step.idle === true)) continue;
+		if (step.pointerId !== undefined && typeof step.pointerId !== "string") {
+			return { success: false, error: "Sequence pointerId must be a string" };
+		}
+		needsNamedPointers ||= requiresNamedPointerSupport({
+			action: stringValue(step, "action") ?? stringValue(step, "type"),
+			pointerId: step.pointerId ?? options.pointerId,
+			windowId: options.windowId,
+		});
+	}
+	if (needsNamedPointers)
+		await client.requireCapability(NAMED_POINTER_CAPABILITY);
 
 	let recordingStarted = false;
 	let recordingStart: unknown;
