@@ -1,6 +1,8 @@
 """Read the effective seek clock of an unfragmented MP4 without decoding pixels."""
 
+from bisect import bisect_right
 from dataclasses import dataclass
+from fractions import Fraction
 import json
 import math
 from pathlib import Path
@@ -14,6 +16,7 @@ from typing import BinaryIO
 class VideoClock:
     frames: int
     milliseconds: float
+    seek_table: tuple[int, ...] = ()
 
     @property
     def fps(self) -> float:
@@ -102,7 +105,7 @@ function run(argv) {
 """
 
 
-def _asset_clock(path: Path) -> tuple[int, int]:
+def _asset_clock(path: Path) -> tuple[int, int, float]:
     if sys.platform != "darwin":
         raise ValueError("Complex video plate timing requires AVFoundation at import")
     try:
@@ -114,9 +117,35 @@ def _asset_clock(path: Path) -> tuple[int, int]:
         ticks, scale = int(ticks), int(scale)
         if ticks <= 0 or scale <= 0 or not math.isfinite(rate) or rate <= 0:
             raise ValueError("Invalid asset timing")
-        return math.floor(rate * ticks / scale + .5), ticks * 1_000_000 // scale
+        return math.floor(rate * ticks / scale + .5), ticks * 1_000_000 // scale, rate
     except (OSError, subprocess.SubprocessError, TypeError, OverflowError, ValueError) as exc:
         raise ValueError("Unable to measure the local video plate clock") from exc
+
+
+def _seek_table(path: Path, frames: int, rate: float) -> tuple[int, ...]:
+    # A decoder restart seeks in presentation time. Sequential reads instead
+    # advance the decode cursor, even if sample durations are unequal.
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "mov",
+             "-threads", "1", "-max_pixels", str(4096 * 2160), "-read_intervals", "%+#241",
+             "-select_streams", "v:0", "-show_entries", "frame=pts:stream=time_base",
+             "-of", "json", str(path.resolve())],
+            capture_output=True, text=True, timeout=15, check=True,
+        )
+        data = json.loads(result.stdout)
+        unit = Fraction(data["streams"][0]["time_base"])
+        times = [int(item["pts"]) * unit for item in data["frames"]]
+        if unit <= 0 or not 1 <= len(times) <= 240 or times != sorted(times):
+            raise ValueError("Invalid video plate timestamps")
+    except (OSError, subprocess.SubprocessError, KeyError, IndexError, TypeError,
+            ArithmeticError, ValueError) as exc:
+        raise ValueError("Unable to read video plate presentation timestamps") from exc
+    table = []
+    for index in range(frames):
+        target, = struct.unpack(">f", struct.pack(">f", index / rate))
+        table.append(max(0, bisect_right(times, target) - 1))
+    return tuple(table)
 
 
 def _timing(file: BinaryIO, media: _Box, ticks: int, scale: int) -> tuple[int, bool]:
@@ -182,8 +211,9 @@ def video_clock(path: Path) -> VideoClock:
             count, variable = _timing(file, media, ticks, scale)
             has_other_tracks = any(next(t.children(file, b"tkhd"), None)
                                    for t in tracks if t != track)
+            rate = None
             if variable or has_other_tracks:
-                frames, micros = _asset_clock(path)
+                frames, micros, rate = _asset_clock(path)
             else:
                 frames, micros = count, ticks * 1_000_000 // scale
             # The animation API exposes truncated microseconds as float milliseconds.
@@ -193,5 +223,7 @@ def video_clock(path: Path) -> VideoClock:
             clock = VideoClock(frames, ms)
             if not 0 < clock.fps <= 240:
                 raise ValueError("Invalid video rate")
+            if rate is not None:
+                return VideoClock(frames, ms, _seek_table(path, frames, rate))
             return clock
     raise ValueError("Missing video track")
