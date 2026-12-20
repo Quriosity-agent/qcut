@@ -8,9 +8,10 @@ import { renderJianyingTransition } from "../../jianying-transition/render.js";
 import { inspectJianyingTransitionRuntime } from "../../jianying-transition/runtime-discovery.js";
 import { renderIndependentTransition } from "../transitions/independent-render.js";
 import {
-	inspectIndependentRuntime,
-	MOVE_LEFT,
-} from "../transitions/independent-runtime.js";
+	INDEPENDENT_TRANSITIONS,
+	resolveIndependentPreset,
+} from "../transitions/independent-presets.js";
+import { inspectIndependentRuntime } from "../transitions/independent-runtime.js";
 import type {
 	CLIRunOptions,
 	CLIResult,
@@ -29,7 +30,10 @@ export function handleTransitionList(
 ): CLIResult {
 	const backend = transitionEngine(options);
 	if (backend === "independent") {
-		return { success: true, data: { backend, transitions: [MOVE_LEFT] } };
+		return {
+			success: true,
+			data: { backend, transitions: INDEPENDENT_TRANSITIONS },
+		};
 	}
 	return {
 		success: true,
@@ -92,14 +96,11 @@ function resolveRenderPreset({
 	value: string;
 }) {
 	if (independent) {
-		if (
-			value === MOVE_LEFT.id ||
-			value === "lab-quint-move-left" ||
-			value === MOVE_LEFT.localizedName
-		)
-			return MOVE_LEFT;
+		const preset = resolveIndependentPreset({ value });
+		if (preset) return preset;
+		const choices = INDEPENDENT_TRANSITIONS.map(({ id }) => id).join(", ");
 		throw new Error(
-			`Unknown independent transition preset: ${value}. Use --preset ${MOVE_LEFT.id}.`
+			`Unknown independent transition preset: ${value}. Choose ${choices}.`
 		);
 	}
 	const transition = resolveJianyingTransition({ value });
@@ -119,11 +120,14 @@ export async function handleTransitionRender(
 	onProgress: ProgressFn,
 	signal?: AbortSignal
 ): Promise<CLIResult> {
-	const independent = transitionEngine(options) === "independent";
-	const transition = resolveRenderPreset({
-		independent,
-		value: requireOption({ value: options.preset, flag: "--preset" }),
-	});
+	const value = requireOption({ value: options.preset, flag: "--preset" });
+	const preset = resolveIndependentPreset({ value });
+	const independent =
+		transitionEngine(options) === "independent" ||
+		(options.engine === undefined &&
+			preset !== undefined &&
+			value !== preset.localizedName);
+	const transition = resolveRenderPreset({ independent, value });
 	const inputA = path.resolve(
 		requireOption({ value: options.inputA, flag: "--input-a" })
 	);
