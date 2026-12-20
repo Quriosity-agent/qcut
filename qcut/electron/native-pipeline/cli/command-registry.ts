@@ -297,7 +297,7 @@ export const CATEGORIES: CategoryDef[] = [
 const TRANSITION_ENGINE = f(
 	"--engine",
 	"string",
-	"Select jianying-local or independent. QCut IDs move-left and page-turn auto-select independent when rendering",
+	"Select jianying-local or independent. IDs from transition list --engine independent automatically use QCut C++ when rendering",
 	{ enum: ["jianying-local", "independent"], default: "jianying-local" }
 );
 
@@ -494,6 +494,7 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 		],
 		examples: [
 			"qcut transition render --preset jianying-local-traverse-3 --input-a a.mp4 --input-b b.mp4 --output joined.mp4",
+			"qcut transition render --preset wipe-up --input-a a.mp4 --input-b b.mp4 --output wipe.mp4 --json",
 			"qcut transition render --preset page-turn --input-a a.mp4 --input-b b.mp4 --output page.mp4 --json",
 			"qcut transition render --engine independent --preset move-left --input-a a.mp4 --input-b b.mp4 --output joined.mp4 --json",
 		],
