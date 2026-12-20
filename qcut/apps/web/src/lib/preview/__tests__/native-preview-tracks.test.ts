@@ -33,6 +33,54 @@ function track({
 }
 
 describe("native preview track selection", () => {
+	it("keeps proxy effects out of xfade without mutating the project or dropping adjacent effects", () => {
+		const heart = {
+			id: "ab",
+			fromElementId: "a",
+			toElementId: "b",
+			duration: 0.5,
+			type: "texture-mask",
+			maskShape: "heart",
+			presetId: "jianying-local-heart",
+			engine: "jianying-local",
+			packageHash: "a".repeat(32),
+			easing: "linear",
+		} as const;
+		const fade = {
+			id: "bc",
+			fromElementId: "b",
+			toElementId: "c",
+			duration: 1,
+			type: "dissolve",
+			presetId: "dissolve",
+			easing: "linear",
+		} as const;
+		const elements = [
+			clip({ id: "a" }),
+			clip({ id: "b", startTime: 4 }),
+			clip({ id: "c", startTime: 8 }),
+		];
+		const project = track({ elements, transitions: [heart, fade] });
+		const [mixed] = selectNativePreviewTracks({
+			tracks: [project],
+			timelineTime: 8,
+			fps: 30,
+		});
+		expect(mixed.transitions).toEqual([fade]);
+		expect(mixed.elements).toEqual(elements);
+		expect(project.transitions).toEqual([heart, fade]);
+		const [single] = selectNativePreviewTracks({
+			tracks: [track({ elements, transitions: [heart] })],
+			timelineTime: 3.9,
+			fps: 30,
+		});
+		expect(single.transitions).toEqual([]);
+		expect(single.elements.map((element) => Boolean(element.hidden))).toEqual([
+			false,
+			true,
+			true,
+		]);
+	});
 	it("builds only the current caption instead of exceeding the native layer limit", () => {
 		const elements: CaptionElement[] = Array.from(
 			{ length: 1200 },
