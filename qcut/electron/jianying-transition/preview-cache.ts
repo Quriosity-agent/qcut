@@ -8,6 +8,7 @@ import type {
 } from "./jianying-transition-contract.js";
 import { resolveJianyingTransition } from "./jianying-transition-contract.js";
 import { getFFmpegPath } from "../ffmpeg/paths.js";
+import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
 import { renderDesktopTransition } from "./render.js";
 import {
 	getJianyingTransitionPreviewCacheDir,
@@ -148,6 +149,10 @@ function buildPreviewCacheKey({
 				version: PREVIEW_CACHE_VERSION,
 				presetId,
 				packageHash,
+				independentPreset: resolveIndependentTimelinePreset({
+					presetId,
+					packageHash,
+				})?.id,
 				width: PREVIEW_WIDTH,
 				height: PREVIEW_HEIGHT,
 				fps: PREVIEW_FPS,
