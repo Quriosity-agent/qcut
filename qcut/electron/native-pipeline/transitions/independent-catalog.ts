@@ -1,8 +1,19 @@
+import { MEDIA_VERSIONS } from "./ae-media-catalog.js";
 import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transition-catalog.js";
 
 // Only enable the independent renderer for a tested version of each recipe.
 // The label and default duration still belong to the editor catalog.
 const versions = [
+	[
+		"thriller-flash",
+		"jianying-local-7425528298395931187",
+		"849080a883cca57368a536958cc04b0a",
+	],
+	[
+		"horizontal-blur",
+		"jianying-local-7450031573958660645",
+		"38f584c24f4383e9d10037ad4ce6fa00",
+	],
 	[
 		"band-slide",
 		"jianying-local-7433711910727455242",
@@ -280,8 +291,12 @@ const versions = [
 
 const catalog = new Map(JIANYING_TRANSITIONS.map((entry) => [entry.id, entry]));
 
-export const INDEPENDENT_CATALOG = versions.flatMap(
-	([id, nativeId, packageHash]) => {
+function matchVersions({
+	entries,
+}: {
+	entries: readonly (readonly [string, string, string])[];
+}) {
+	return entries.flatMap(([id, nativeId, packageHash]) => {
 		const entry = catalog.get(nativeId);
 		if (
 			!entry ||
@@ -297,5 +312,7 @@ export const INDEPENDENT_CATALOG = versions.flatMap(
 		return [
 			{ id, name, localizedName, defaultDuration, nativeId, packageHash },
 		];
-	}
-);
+	});
+}
+export const INDEPENDENT_CATALOG = matchVersions({ entries: versions });
+export const MEDIA_CATALOG = matchVersions({ entries: MEDIA_VERSIONS });
