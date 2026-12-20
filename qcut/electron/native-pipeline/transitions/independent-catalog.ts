@@ -498,6 +498,21 @@ const versions = [
 		"jianying-local-7252544556799889975",
 		"1ff27de25dc9b67473e9fcb52be0e385",
 	],
+	[
+		"speed-push",
+		"jianying-local-7543552414985637144",
+		"c828a1e1891415b7af717d0c90f764e6",
+	],
+	[
+		"exposure-push",
+		"jianying-local-7651862309685710104",
+		"192581ac485a1fef7406f9afdab2577f",
+	],
+	[
+		"twister",
+		"jianying-local-7476375043098873098",
+		"c946f7f4b689603f519bdbac5796d2f0",
+	],
 ] as const;
 
 const catalog = new Map(JIANYING_TRANSITIONS.map((entry) => [entry.id, entry]));
