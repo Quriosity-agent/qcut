@@ -248,6 +248,7 @@ async function buildCacheKey({
 				version: TIMELINE_PREVIEW_CACHE_VERSION,
 				presetId: request.presetId,
 				packageHash: request.packageHash,
+				independentPreset: resolveIndependentTimelinePreset(request)?.id,
 				duration: request.duration,
 				fps: request.fps,
 				width: request.width,
