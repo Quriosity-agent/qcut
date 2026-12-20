@@ -10,6 +10,8 @@ import unittest
 
 
 PROBE = r"""
+#include "ae-layers.hpp"
+#include "band-slide-animation.hpp"
 #include "circle-split-animation.hpp"
 #include "smoke-animation.hpp"
 #include <iomanip>
@@ -68,6 +70,16 @@ int main(int argc, char** argv) {
     const auto start = path.sample(-.1), end = path.sample(1.1);
     std::cout << p[0] << ' ' << p[1] << ' ' << start[0] << ' ' << start[1]
               << ' ' << end[0] << ' ' << end[1];
+  } else if (mode == "band-slide") {
+    const qcut::transitions::BandSlideAnimation slide;
+    for (int i = 2; i < argc; ++i) {
+      const auto p = slide.sample(std::stod(argv[i]));
+      std::cout << p.base << ' ' << p.outgoing << ' ' << p.x << ' ' << p.y << ' ' << p.scale;
+      for (const auto& m : p.bands)
+        std::cout << ' ' << m.position << ' ' << m.previousPosition << ' '
+                  << m.anchor << ' ' << m.previousAnchor;
+      std::cout << '\n';
+    }
   } else if (mode == "circle-split") {
     const qcut::transitions::CircleSplitAnimation split;
     for (int i = 2; i < argc; ++i) {
@@ -107,6 +119,26 @@ class AEKeyframeTests(unittest.TestCase):
         return subprocess.check_output(
             [self.binary, mode, *map(str, args)], text=True, timeout=10,
         ).splitlines()
+
+    def test_band_visibility_on_composition_clock(self):
+        times = [0, .217392, .217393, .869570, .869571, 1]
+        states = [line.split()[:2] for line in self.probe("band-slide", *times)]
+        self.assertEqual(states, [["0", "1"]] * 2 + [["1", "1"]] * 2 + [["1", "0"]] * 2)
+
+    def test_band_parent_and_previous_shutter_positions(self):
+        row = list(map(float, self.probe("band-slide", .5)[0].split()))
+        self.assertEqual(len(row), 29)
+        expected = [
+            .54086417, .53064811, 1.19308138,
+            .84222430, .90591615, .5, .5,
+            .14440751, .07822769, .5, .5,
+            .84222430, .90591615, .5, .5,
+            .55172414, .55172414, .89117265, .73115236,
+            .43103448, .43103448, .09354717, .25981826,
+            .55172414, .55172414, .89117265, .73115236,
+        ]
+        for actual, target in zip(row[2:], expected):
+            self.assertAlmostEqual(actual, target, delta=1e-7)
 
     def test_invalid_intervals_and_nonfinite_seek(self):
         self.assertEqual(self.probe("invalid"), ["1 1 1 1 1 1"])
@@ -192,7 +224,7 @@ class AEKeyframeTests(unittest.TestCase):
         ordered = sorted({i / ticks for ticks in (24, 44, 100) for i in range(ticks + 1)})
         indices = list(range(len(ordered))) * 2
         random.Random(47).shuffle(indices)
-        for mode in ("smoke", "circle-split"):
+        for mode in ("smoke", "circle-split", "band-slide"):
             with self.subTest(mode=mode):
                 expected = self.probe(mode, *ordered)
                 self.assertEqual(len(expected), len(ordered))
