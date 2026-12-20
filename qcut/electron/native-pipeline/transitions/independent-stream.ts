@@ -1,3 +1,4 @@
+import { closeSync, constants, openSync } from "node:fs";
 import { link, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -98,6 +99,21 @@ async function transcode({
 	if (!Number.isSafeInteger(count) || count <= 0)
 		throw new Error("FFmpeg emitted no complete video frames.");
 	return count;
+}
+
+function signalDecoderEnd({ pipe }: { pipe: string }) {
+	if (process.platform !== "darwin") return;
+	// A blocked macOS FIFO read can miss the last writer closing. Repeat the
+	// close without sending a frame or waiting for a reader that already left.
+	try {
+		const fd = openSync(
+			pipe,
+			constants.O_WRONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW
+		);
+		closeSync(fd);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENXIO") throw error;
+	}
 }
 
 function checkPair({ source, counts }: { source: ClipPair; counts: number[] }) {
@@ -240,14 +256,14 @@ export async function streamIndependentVideo({
 		const started = performance.now();
 		const elapsed = () => Math.round(performance.now() - started);
 		const timingsMs = { decode: 0, render: 0, encode: 0 };
-		const decode = decoders.map((run, index) =>
-			transcode({ run, outputPath: index ? second : input, signal: stop }).then(
-				(count) => {
-					timingsMs.decode = elapsed();
-					return count;
-				}
-			)
-		);
+		const decode = decoders.map(async (run, index) => {
+			const pipe = index ? second : input;
+			const count = await transcode({ run, outputPath: pipe, signal: stop });
+			stop.throwIfAborted();
+			signalDecoderEnd({ pipe });
+			timingsMs.decode = elapsed();
+			return count;
+		});
 		const host = runProcess({
 			command: binary,
 			args,
