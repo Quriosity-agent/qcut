@@ -155,16 +155,20 @@ def write_filter(stream, effect, source, matte, token):
         previous = time
 
 
-def write_video_seek(stream, layer, frame_count):
+def write_video_seek(stream, layer, clock):
     from ae_graph import write_track
 
     if ("seqTime" in layer and ("offset" in layer or "span" in layer)):
         raise ValueError("A video time track replaces offset and span")
-    line(stream, frame_count, int("seqTime" in layer))
+    line(stream, clock.frames, int("seqTime" in layer))
     for name in ("speed", "globalSpeed"):
         write_track(stream, line, layer.get(name, 1), (1, -100, 100))
     if "seqTime" in layer:
         write_track(stream, line, layer["seqTime"], (0, 0, 60))
+    if clock.seek_table and len(clock.seek_table) != clock.frames:
+        raise ValueError("Invalid video seek table")
+    for index in clock.seek_table:
+        line(stream, index)
 
 
 def write_layer(stream, layer, textures, *, clock=None):
@@ -203,6 +207,8 @@ def write_layer(stream, layer, textures, *, clock=None):
     seek = clock is not None and timing == "video"
     if not seek and ({"speed", "globalSpeed", "seqTime"} & layer.keys()):
         raise ValueError("Video remapping requires an MP4 with a video clock")
+    if seek:
+        timing = "video-pts" if clock.seek_table else "video-seek"
     token = "extended" if extended else source
     head = "filtered" if effect is not None else token
     motion = layer.get("motion")
@@ -210,7 +216,7 @@ def write_layer(stream, layer, textures, *, clock=None):
          textures.index((media, layer.get("packed", False))) if media else -1,
          crop, layer.get("scale", 1),
          layer.get("start", 0), layer.get("stop", 60), *fade, layer.get("curve", "linear"),
-         clock.fps if clock else layer.get("fps", 1), "video-seek" if seek else timing,
+         clock.fps if clock else layer.get("fps", 1), timing,
          layer.get("offset", 0),
          layer.get("span", 2), int(layer.get("loop", False)))
     wide = layer.get("wide", {})
@@ -221,7 +227,7 @@ def write_layer(stream, layer, textures, *, clock=None):
          int(wide.get("stretch", False)), int(wide.get("mirror", False)),
          *keys[0], *keys[1], *keys[2])
     if seek:
-        write_video_seek(stream, layer, clock.frames)
+        write_video_seek(stream, layer, clock)
     if motion is not None:
         from ae_graph import number, write_track
         fields = {"scale", "angle", "saturation", "x", "y", "offsetX"}
