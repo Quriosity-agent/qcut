@@ -1,6 +1,7 @@
 #pragma once
 #include "camera-cards.hpp"
 #include "camera-flame.hpp"
+#include "camera-collapse.hpp"
 #include "camera-blocks.hpp"
 
 namespace qcut::transitions::camera {
@@ -36,6 +37,7 @@ class CameraEffect {
     Crane,
     Mosaic,
     Blocks,
+    Collapse,
     Flame,
     Ripple,
     FilmDrop,
@@ -61,6 +63,7 @@ class CameraEffect {
     if (id == "camera-crane") return Crane;
     if (id == "dissolving-cubes") return Mosaic;
     if (id == "camera-blocks") return Blocks;
+    if (id == "camera-collapse") return Collapse;
     if (id == "camera-blue-flame") return Flame;
     if (id == "camera-ripple") return Ripple;
     if (id == "camera-film-drop") return FilmDrop;
@@ -99,6 +102,8 @@ class CameraEffect {
         return camera::crane(a, tick * .0018);
       case Blocks:
         return camera::blocks(a, b, ms);
+      case Collapse:
+        return camera::collapse(a, tick * .0018);
       case FilmDrop:
         return camera::filmDrop(a, b, ms);
       case PhotoFlip:
@@ -141,6 +146,7 @@ class CameraEffect {
     const float flash = ms <= 310 ? camera::quintic(camera::ranked(ms, 200, 100, 2))
                                   : 1 - camera::quintic(depth::progress(ms, 300, 100));
     const float film = camera::quintic(camera::ranked(ms, 200, 200, 3));
+    const float gain = mode_ == Collapse ? camera::collapseGain(tick * .0018) : 1;
     const float glint = camera::quad(camera::phaseAt(tick * .0015, 1300, 200));
     // The folded panels are open on both sides, even with opaque input.
     scene.draw(image_, out, surface_, mode_ != Crane && opaque,
@@ -174,7 +180,10 @@ class CameraEffect {
                  if (mode_ == Voxel)
                    amount = smoothStep(threshold - .5f, threshold,
                                        (1 + 2 * (u - f.offset - v + f.row)) * .707f);
-                 return mixColor(left, right, amount);
+                 auto c = mixColor(left, right, amount);
+                 if (mode_ == Collapse)
+                   for (auto& k : c) k *= gain;
+                 return c;
                });
   }
 };
