@@ -195,6 +195,7 @@ export class AgentPointerController {
 
 	swarm(request: AgentPointerSwarmRequest) {
 		return this.operations.run({
+			deadline: request.deadline,
 			operation: () =>
 				this.pointers.swarm({
 					request,
@@ -216,6 +217,7 @@ export class AgentPointerController {
 		}) => Promise<AgentPointerResult>;
 	}) {
 		return this.operations.runInput({
+			deadline: request.deadline,
 			inputMode: request.inputMode,
 			operation: async ({ session }) => {
 				this.visual = this.pointers.select(request);
@@ -425,6 +427,7 @@ export class AgentPointerController {
 
 	pressKeys(request: AgentKeyboardPressRequest): Promise<AgentKeyboardResult> {
 		return this.operations.runInput({
+			deadline: request.deadline,
 			inputMode: request.inputMode,
 			operation: async ({ session }) => {
 				for (const [index, value] of request.keys.entries()) {
@@ -464,6 +467,7 @@ export class AgentPointerController {
 
 	typeText(request: AgentKeyboardTypeRequest): Promise<AgentKeyboardResult> {
 		return this.operations.runInput({
+			deadline: request.deadline,
 			inputMode: request.inputMode,
 			operation: async ({ session }) => {
 				const characters = Array.from(request.text);
@@ -643,6 +647,7 @@ export class AgentPointerController {
 
 	hide(scope: AgentPointerScope = {}): Promise<AgentPointerResult> {
 		return this.operations.run({
+			deadline: scope.deadline,
 			operation: async () => {
 				const { x, y } = this.getState(scope);
 				this.pointers.hide(scope);
