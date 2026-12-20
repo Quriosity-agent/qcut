@@ -56,7 +56,7 @@ def sequence_frames(folder, *, expected=None, keep_rgb=False):
         yield pixels
 
 
-def media_frames(root, asset, packed):
+def media_path(root, asset):
     if not valid_name(asset):
         raise ValueError("Invalid media name")
     video = asset.endswith(".mp4")
@@ -64,10 +64,20 @@ def media_frames(root, asset, packed):
     path = (folder / asset).resolve(strict=True)
     if not path.is_relative_to(root.resolve()):
         raise ValueError("Media must be inside the resource directory")
-    if video:
+    return path
+
+
+def media_frames(root, asset, packed):
+    path = media_path(root, asset)
+    if asset.endswith(".mp4"):
         from ae_video import decode_video
         return decode_video(path, packed)
     return sequence_frames(path)
+
+
+def video_rate(root, asset):
+    from ae_video_clock import video_clock
+    return video_clock(media_path(root, asset)).fps
 
 
 def line(stream, *fields):
@@ -302,16 +312,27 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                 write_sequence(f, recipe, package)
             else:
                 root = package / "AmazingFeature" / "resource"
+                rates = {}
+
+                def emit_layer(stream, layer, textures):
+                    asset = layer.get("asset")
+                    if (isinstance(asset, str) and asset.endswith(".mp4")
+                            and layer.get("clock") in ("video", "video-last")):
+                        if asset not in rates:
+                            rates[asset] = video_rate(root, asset)
+                        layer = dict(layer, fps=rates[asset])
+                    write_layer(stream, layer, textures)
+
                 if "graph" in recipe:
                     from ae_graph import write_graph
                     textures = write_graph(f, recipe, line=line, collect_textures=collect_textures,
-                                           write_layer=write_layer)
+                                           write_layer=emit_layer)
                 else:
                     layers = recipe["layers"]
                     textures = collect_textures(layers)
                     line(f, recipe["seconds"], recipe.get("trim", 0), recipe["base"], len(layers), len(textures))
                     for layer in layers:
-                        write_layer(f, layer, textures)
+                        emit_layer(f, layer, textures)
                 for asset, packed in textures:
                     write_texture(f, media_frames(root, asset, packed))
             length = f.tell()
