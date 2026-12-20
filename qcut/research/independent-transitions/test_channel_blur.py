@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parent
 
 PROBE = r"""
 #include "channel-blur.hpp"
+#include "spin-blur.hpp"
 #include <cassert>
+#include <type_traits>
 #ifdef QCUT_METAL_CHANNEL_BLUR
 #import <Metal/Metal.h>
 #endif
@@ -21,7 +23,9 @@ PROBE = r"""
 using namespace qcut::transitions;
 using Frame = std::vector<std::uint8_t>;
 
+template<class Effect = ChannelBlur>
 void check(std::string_view id, Color middle, Color right, Color after, Color late) {
+  constexpr bool spinBlur = std::is_same_v<Effect, SpinBlur>;
   constexpr unsigned width = 128, height = 80;
   Frame a(width * height * 4), b(a.size()), out(a.size());
   for (unsigned y = 0; y < height; ++y) {
@@ -40,20 +44,21 @@ void check(std::string_view id, Color middle, Color right, Color after, Color la
     Color actual = readColor(out, 4 * (y * width + x));
     for (unsigned k = 0; k < 4; ++k) assert(std::abs(expected[k] - actual[k]) <= 2);
   };
-  ChannelBlur effect(width, height, id);
-  assert(ChannelBlur::supports(id));
+  Effect effect(width, height, id);
+  assert(Effect::supports(id));
   for (int run = 0; run < 2; ++run) {
     effect.render(a, b, out, 0);
     assert(out == a);
     effect.render(a, b, out, 19./40);
     if (id.starts_with("chroma-")) assert(out == a);
-    effect.render(a, b, out, .5);
+    effect.render(a, b, out, spinBlur ? .375 : .5);
     compare(19, 13, middle);
+    if (spinBlur) effect.render(a, b, out, .4);
     compare(96, 26, right);
     effect.render(a, b, out, 21./40);
     compare(37, 62, after);
     effect.render(a, b, out, .6);
-    effect.render(a, b, out, .625);
+    effect.render(a, b, out, spinBlur ? .975 : .625);
     compare(76, 20, late);
     effect.render(a, b, out, 1);
     assert(out == b);
@@ -64,11 +69,33 @@ void check(std::string_view id, Color middle, Color right, Color after, Color la
   } catch (const std::invalid_argument&) {}
 }
 
+void checkSpin() {
+  // The 33/25 cut falls between frames 15 and 16. The last spatial interval
+  // affects the incoming motion exposure at frame 39.
+  check<SpinBlur>("spin-ccw-ii", {133,49,20,255}, {165,201,121,255},
+                  {244,80,182,255}, {232,160,128,255});
+  check<SpinBlur>("spin-cw-ii", {79,200,8,255}, {55,142,197,255},
+                  {148,233,117,255}, {232,160,128,255});
+  const auto p = spin::exposure(Sampler(320, 180), 1.56, false);
+  assert(std::abs(p.arc - .04011379f) < .000001f);
+  assert(std::abs(p.taps.front().sine - .9056727f) < .00001f);
+  assert(std::abs(p.taps.front().x - 24.02825f) < .001f);
+  Frame a(7*13*4, 255), b(a.size(), 0), out(a.size());
+  SpinBlur effect(7, 13, "spin-cw-ii");
+  effect.render(a, b, out, .3);
+  assert(out == a);
+  effect.render(b, b, out, .5);
+  assert(out == b);
+}
+
 int main() {
 #ifdef QCUT_METAL_CHANNEL_BLUR
   if (!MTLCreateSystemDefaultDevice()) return 77;
   Frame white(32 * 4, 255), result(white.size());
   const Sampler frame(4, 8);
+  assert(spin::renderMetal(frame, spin::extent(frame, false), white, result,
+                           spin::exposure(frame, 1.32, false)));
+  assert(result == white);
   assert(channel::renderMetal(frame, white, white, result, channel::foreground(frame, .5, false)));
   for (std::size_t i = 0; i < result.size(); i += 4) assert(result[i] == 255);
 #endif
@@ -80,6 +107,7 @@ int main() {
   check("chroma-cw", {64,135,3,255}, {200,28,18,255}, {190,232,75,255}, {200,101,54,255});
   check("abstract-foreground", {83,128,23,248}, {93,132,29,255}, {89,138,27,255}, {102,133,35,247});
   check("abstract-foreground-ii", {108,129,73,230}, {107,129,83,244}, {109,142,79,253}, {178,146,100,192});
+  checkSpin();
   assert(!ChannelBlur::supports("chroma"));
   try {
     ChannelBlur effect(4, 4, "chroma");
@@ -97,8 +125,10 @@ class ChannelBlurTests(unittest.TestCase):
             source = root / ("probe.mm" if metal else "probe.cpp")
             source.write_text(PROBE)
             binary = root / "check"
-            flags = ["-DQCUT_METAL_CHANNEL_BLUR", "-fobjc-arc", "-framework", "Metal",
-                     "-framework", "Foundation", ROOT / "channel-blur-metal.mm"] if metal else []
+            flags = ["-DQCUT_METAL_CHANNEL_BLUR", "-DQCUT_METAL_SPIN_BLUR",
+                     "-fobjc-arc", "-framework", "Metal",
+                     "-framework", "Foundation", ROOT / "channel-blur-metal.mm",
+                     ROOT / "spin-blur-metal.mm"] if metal else []
             subprocess.run(
                 [*compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
                  "-I", ROOT, source, *flags, "-o", binary],
