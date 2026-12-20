@@ -49,7 +49,10 @@ class AxisMotion {
       for (std::size_t x = 0; x < frame_.width; ++x) {
         const float u = (x + 0.5f) / frame_.width;
         const float axis = horizontal ? u : v;
-        const bool incoming = recipe_->offset > 0 ? axis >= seam : axis < seam;
+        // A pixel centered on a horizontal wipe boundary stays on the
+        // lower-coordinate side. The vertical raster has the opposite tie.
+        const bool lower = wipe && horizontal ? axis <= seam : axis < seam;
+        const bool incoming = recipe_->offset > 0 ? !lower : lower;
         const Pixels src = incoming ? b : a;
         const auto offset = 4 * (y * frame_.width + x);
         if (wipe) {
