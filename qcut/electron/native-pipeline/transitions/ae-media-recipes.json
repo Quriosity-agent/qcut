@@ -1728,5 +1728,355 @@
 				"clock": "video"
 			}
 		]
+	},
+	{
+		"id": "ae-water-memory",
+		"resourceId": "7639644542387457343",
+		"packageHash": "8a9f133250992e0cc5ecb2b98cc4d645",
+		"seconds": 1.53333330154419,
+		"graph": [
+			{
+				"id": "plate",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "i2v-960-30fps-warm.mp4",
+						"fps": 29.99,
+						"span": 1.5333333333333334,
+						"clock": "video"
+					}
+				]
+			},
+			{
+				"id": "warp",
+				"op": "wave",
+				"mode": "water",
+				"inputs": ["A", "B", "plate"]
+			}
+		]
+	},
+	{
+		"id": "ae-fire-spread",
+		"resourceId": "7645187570330029354",
+		"packageHash": "990f90157ebbaee96d7c87eab1361ddd",
+		"seconds": 1.53333333333333,
+		"graph": [
+			{
+				"id": "plate",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "spp.mp4",
+						"fps": 30,
+						"span": 1.5333333333333334,
+						"clock": "video"
+					}
+				]
+			},
+			{
+				"id": "warp",
+				"op": "wave",
+				"mode": "fire",
+				"inputs": ["A", "B", "plate"]
+			}
+		]
+	},
+	{
+		"id": "ae-smoke-dissolve",
+		"resourceId": "7645265016677059903",
+		"packageHash": "0dafa095349f967bcdef5e6d11aa137f",
+		"seconds": 1.5,
+		"graph": [
+			{
+				"id": "plate",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "sp4.mp4",
+						"fps": 29.995,
+						"span": 1.5,
+						"clock": "video"
+					}
+				]
+			},
+			{
+				"id": "warp",
+				"op": "wave",
+				"mode": "smoke",
+				"inputs": ["A", "B", "plate"]
+			}
+		]
+	},
+	{
+		"id": "ae-rose-petals",
+		"resourceId": "7642767296183667993",
+		"packageHash": "e9df06c410a6b293be76193765bd7abe",
+		"seconds": 1.12,
+		"graph": [
+			{
+				"id": "matte",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "zhezhaoheng.mp4",
+						"fps": 25,
+						"span": 1.12,
+						"minAspect": 1,
+						"clock": "video"
+					},
+					{
+						"source": "image",
+						"asset": "zhezhaoshu.mp4",
+						"fps": 25,
+						"span": 1.12,
+						"maxAspect": 1,
+						"clock": "video"
+					}
+				]
+			},
+			{
+				"id": "sources",
+				"op": "blend",
+				"inputs": ["B", "A", "matte"],
+				"matte": "luma"
+			},
+			{
+				"id": "dust",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "lizi.mp4",
+						"fps": 25,
+						"span": 1.12,
+						"clock": "video"
+					}
+				]
+			},
+			{
+				"id": "particles",
+				"op": "blend",
+				"inputs": ["sources", "dust", "matte"],
+				"mode": "screen",
+				"opacity": [[0.96, 1], [1.12, 0]],
+				"matte": "inverse-luma"
+			},
+			{
+				"id": "result",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "rose-heng",
+						"fps": 25,
+						"span": 1.12,
+						"minAspect": 1
+					},
+					{
+						"source": "image",
+						"asset": "rose-shu",
+						"fps": 25,
+						"span": 1.12,
+						"maxAspect": 1
+					}
+				],
+				"base": "A",
+				"inputs": ["particles", "B"]
+			}
+		]
+	},
+	{
+		"id": "ae-window-open",
+		"resourceId": "7652742225981590809",
+		"packageHash": "292a7b11e45a93c9f4a495a0e28c59c7",
+		"seconds": 2.0,
+		"graph": [
+			{
+				"id": "matte",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "fangk.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [0.28, 0.32, 0, 1],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 0,
+						"maxAspect": 0.65,
+						"scale": 1,
+						"wide": {
+							"zoom": [[0, 0.52], [1.6, 0.52], [1.96, 1.3]]
+						}
+					},
+					{
+						"source": "image",
+						"asset": "fangk.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [0.28, 0.32, 0, 1],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 0.65,
+						"maxAspect": 0.875,
+						"scale": 1,
+						"wide": {
+							"zoom": [[0, 0.7], [1.6, 0.7], [1.96, 1.3]]
+						}
+					},
+					{
+						"source": "image",
+						"asset": "fangk.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [0.28, 0.32, 0, 1],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 0.875,
+						"maxAspect": 1.2,
+						"scale": 1,
+						"wide": {
+							"zoom": [[0, 0.8], [1.6, 0.8], [1.96, 1.3]]
+						}
+					},
+					{
+						"source": "image",
+						"asset": "fangk.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [0.28, 0.32, 0, 1],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 1.2,
+						"maxAspect": 1.89,
+						"scale": 1,
+						"wide": {
+							"zoom": [[0, 0.6], [1.6, 0.6], [1.96, 1.3]]
+						}
+					},
+					{
+						"source": "image",
+						"asset": "fangk.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [0.28, 0.32, 0, 1],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 1.89,
+						"maxAspect": 5,
+						"scale": 1,
+						"wide": {
+							"zoom": [[0, 0.52], [1.6, 0.52], [1.96, 1.3]]
+						}
+					}
+				]
+			},
+			{
+				"id": "reveal",
+				"op": "blend",
+				"inputs": ["A", "B", "matte"],
+				"matte": "alpha"
+			},
+			{
+				"id": "pointer",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "shubiao.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [1.6, 1.96, 1, 0],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 0,
+						"maxAspect": 0.65,
+						"scale": 0.52
+					},
+					{
+						"source": "image",
+						"asset": "shubiao.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [1.6, 1.96, 1, 0],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 0.65,
+						"maxAspect": 0.875,
+						"scale": 0.7
+					},
+					{
+						"source": "image",
+						"asset": "shubiao.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [1.6, 1.96, 1, 0],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 0.875,
+						"maxAspect": 1.2,
+						"scale": 0.8
+					},
+					{
+						"source": "image",
+						"asset": "shubiao.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [1.6, 1.96, 1, 0],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 1.2,
+						"maxAspect": 1.89,
+						"scale": 0.6
+					},
+					{
+						"source": "image",
+						"asset": "shubiao.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [1.6, 1.96, 1, 0],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 1.89,
+						"maxAspect": 5,
+						"scale": 0.52
+					}
+				],
+				"base": "A",
+				"inputs": ["reveal", "B"]
+			}
+		]
+	},
+	{
+		"id": "ae-wave-refraction",
+		"resourceId": "7645184687723334955",
+		"packageHash": "dfba6e6913189335e94a2b7245b0abf2",
+		"seconds": 1.53333333333333,
+		"graph": [
+			{
+				"id": "plate",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "sp4.mp4",
+						"fps": 29.995,
+						"span": 1.5333333333333334,
+						"clock": "video"
+					}
+				]
+			},
+			{
+				"id": "warp",
+				"op": "wave",
+				"mode": "caustics",
+				"inputs": ["A", "B", "plate"]
+			}
+		]
 	}
 ]
