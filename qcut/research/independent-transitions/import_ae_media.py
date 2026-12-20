@@ -212,10 +212,12 @@ def write_layer(stream, layer, textures):
             previous = np.float32(aspect)
 
 
-def collect_textures(layers):
+def collect_textures(layers, *, graph=False):
     assets = [(item.get("asset"), item.get("packed", False)) for item in layers]
     textures = list(dict.fromkeys(asset for asset in assets if asset[0]))
-    if not 1 <= len(layers) <= 12 or not 1 <= len(textures) <= 10:
+    if len(layers) > (64 if graph else 12) or len(textures) > 10:
+        raise ValueError("Invalid layer or texture count")
+    if not graph and (not layers or not textures):
         raise ValueError("Invalid layer or texture count")
 
     # Visibility can only change at a bound. Validate at host float precision.
@@ -224,7 +226,7 @@ def collect_textures(layers):
     boundaries = {0, *(value for pair in ranges for value in pair if value < 65536)}
     for aspect in boundaries:
         active = {asset for asset, (low, high) in zip(assets, ranges) if low <= aspect < high}
-        if not active or len(active.intersection(textures)) > 4:
+        if (not graph and not active) or len(active.intersection(textures)) > 4:
             raise ValueError("Empty composition or too many active textures")
     return textures
 
@@ -299,12 +301,17 @@ def compile_pack(recipe, packages, destination, *, replace=False):
             if name.startswith("seq-"):
                 write_sequence(f, recipe, package)
             else:
-                layers = recipe["layers"]
-                textures = collect_textures(layers)
                 root = package / "AmazingFeature" / "resource"
-                line(f, recipe["seconds"], recipe.get("trim", 0), recipe["base"], len(layers), len(textures))
-                for layer in layers:
-                    write_layer(f, layer, textures)
+                if "graph" in recipe:
+                    from ae_graph import write_graph
+                    textures = write_graph(f, recipe, line=line, collect_textures=collect_textures,
+                                           write_layer=write_layer)
+                else:
+                    layers = recipe["layers"]
+                    textures = collect_textures(layers)
+                    line(f, recipe["seconds"], recipe.get("trim", 0), recipe["base"], len(layers), len(textures))
+                    for layer in layers:
+                        write_layer(f, layer, textures)
                 for asset, packed in textures:
                     write_texture(f, media_frames(root, asset, packed))
             length = f.tell()
