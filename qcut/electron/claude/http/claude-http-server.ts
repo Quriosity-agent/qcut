@@ -387,7 +387,8 @@ export function startClaudeHTTPServer(
 		setPaused: async (paused) => setUpdatesPaused({ paused }),
 	});
 	registerAgentPointerRoutes(router, {
-		getState: async (request) => pointerController(request).getState(),
+		getState: async (request) => pointerController(request).getState(request),
+		swarm: (request) => pointerController(request).swarm(request),
 		listWindows: async () => describeEditorWindows(),
 		focusWindow: async (request) =>
 			focusEditorWindow({ win: windowFor(request) }),
@@ -398,7 +399,7 @@ export function startClaudeHTTPServer(
 		rightClick: (request) => pointerController(request).rightClick(request),
 		drag: (request) => pointerController(request).drag(request),
 		scroll: (request) => pointerController(request).scroll(request),
-		hide: () => pointerController().hide(),
+		hide: (request) => pointerController(request).hide(request),
 		hitTest: (request) => hitTestEditorPoint(windowFor(request), request),
 		rulerLabels: (request) => readTimelineRulerLabels(windowFor(request)),
 		dropFiles: (request) => pointerController(request).dropFiles(request),
