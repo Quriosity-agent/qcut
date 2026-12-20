@@ -488,6 +488,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			files: { type: "string" },
 			"seek-mode": { type: "string" },
 			"window-id": { type: "string" },
+			"pointer-id": { type: "string" },
 			"hold-ms": { type: "string" },
 			"duration-ms": { type: "string" },
 			steps: { type: "string" },
@@ -1214,6 +1215,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		// Strict: text that is not a number stays visible as NaN, so
 		// `windows focus --window-id nope` is refused instead of raising
 		// the first window.
+		pointerId: values["pointer-id"] as string | undefined,
 		windowId: parseStrictCliNumber({ value: values["window-id"] }),
 		holdMs: parseFiniteCliNumber({ value: values["hold-ms"] }),
 		durationMs: parseFiniteCliNumber({ value: values["duration-ms"] }),
