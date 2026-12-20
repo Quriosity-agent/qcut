@@ -33,7 +33,7 @@ export async function prepareCaption({ page }: { page: Page }) {
 		({ cues }) => {
 			const editor = window as unknown as CaptionWindow;
 			const timeline = editor.__timelineStore.getState();
-			const trackId = timeline.addTrack("captions");
+			const trackId = timeline.findOrCreateTrack("captions");
 			const ids = cues.map((cue) => timeline.addElementToTrack(trackId, cue));
 			const [elementId, neighborId] = ids;
 			if (!elementId || !neighborId)
@@ -42,10 +42,17 @@ export async function prepareCaption({ page }: { page: Page }) {
 				trackId,
 				elementId,
 				scope: "element",
-				style: { bold: false },
+				style: { bold: false, fontSize: 72, outlineWidth: 4 },
 			});
 			timeline.selectElement(trackId, elementId);
 			editor.__playbackStore.getState().seek(1);
+			const tracks = editor.__timelineStore.getState().tracks;
+			const captionIndex = tracks.findIndex((track) => track.id === trackId);
+			const videoIndex = tracks.findIndex(
+				(track) => track.type === "media" && track.elements.length > 0
+			);
+			if (captionIndex < 0 || captionIndex >= videoIndex)
+				throw new Error("Captions must be above the sample video");
 			return trackId;
 		},
 		{ cues }
@@ -80,6 +87,8 @@ export async function prepareCaption({ page }: { page: Page }) {
 		style: { ...initial[0].style, bold: true },
 	};
 	await expect(locator).toHaveValue(original);
+	await expect(preview).toBeVisible();
+	await expect(preview).toBeInViewport();
 	await expect(preview).toHaveText(original);
 	await expect(preview).toHaveCSS("font-weight", "400");
 
