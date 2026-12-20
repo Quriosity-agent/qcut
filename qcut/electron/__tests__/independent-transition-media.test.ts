@@ -38,12 +38,24 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	const base = withAvailableMedia({ nativeIds: [] });
 	const ids = base.map(({ id }) => id);
 	expect(ids).toEqual(
-		expect.arrayContaining(["horizontal-blur", "thriller-flash"])
+		expect.arrayContaining([
+			"horizontal-blur",
+			"thriller-flash",
+			"dissolving-cubes",
+		])
 	);
-	expect(base.length).toBeGreaterThanOrEqual(103);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(96);
+	expect(base.length).toBeGreaterThanOrEqual(104);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(111);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
-		expect.arrayContaining(["ae-leaf-window", "ae-tile-slant", "ae-net-shot"])
+		expect.arrayContaining([
+			"ae-leaf-window",
+			"ae-tile-slant",
+			"ae-net-shot",
+			"ae-cream-cloud",
+			"ae-spiral-draw",
+			"ae-newspaper",
+			"ae-snow-circle",
+		])
 	);
 	expect(MEDIA_CATALOG).toHaveLength(MEDIA_VERSIONS.length);
 	const selected = MEDIA_CATALOG.map(({ nativeId }) => nativeId);
@@ -95,9 +107,15 @@ it("enables only the Metal projections validated by the host", () => {
 			"bubble-blur",
 			"ember-square",
 			"ripple-flow",
+			"lens-pull",
+			"vertical-glow",
+			"wave-light",
+			"pivot-shake",
+			"pivot-shake-ii",
+			"shake-zoom",
 		])
 	);
-	expect(PROJECTED_VERSIONS.length).toBeGreaterThanOrEqual(85);
+	expect(PROJECTED_VERSIONS.length).toBeGreaterThanOrEqual(91);
 	expect(METAL_CATALOG.length).toBeGreaterThanOrEqual(
 		18 + PROJECTED_VERSIONS.length
 	);
@@ -127,7 +145,7 @@ it("enables only the Metal projections validated by the host", () => {
 
 it("preserves named legacy sequence IDs alongside the new local overlays", () => {
 	const sequences = MEDIA_CATALOG.filter(({ id }) => id.startsWith("seq-"));
-	expect(sequences.length).toBeGreaterThanOrEqual(46);
+	expect(sequences.length).toBeGreaterThanOrEqual(54);
 	expect(sequences.find(({ id }) => id === "seq-white-ink")?.nativeId).toBe(
 		"jianying-local-white-ink"
 	);
@@ -137,6 +155,9 @@ it("preserves named legacy sequence IDs alongside the new local overlays", () =>
 			"seq-flare",
 			"seq-beam",
 			"seq-film",
+			"seq-iris-shutter",
+			"seq-blink",
+			"seq-entry-frame",
 		])
 	);
 });
