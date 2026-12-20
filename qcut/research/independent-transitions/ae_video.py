@@ -1,5 +1,7 @@
 """Stream precomposited AE video plates as RGBA8 without a private decoder."""
 
+from __future__ import annotations
+
 from collections.abc import Iterator
 import json
 from pathlib import Path
