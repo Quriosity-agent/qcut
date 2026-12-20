@@ -1,4 +1,3 @@
-import { desktopPreviewIdentity } from "../transitions/jianying-timeline-preview";
 /**
  * Preview smooth-time gating.
  *
@@ -18,12 +17,13 @@ import { desktopPreviewIdentity } from "../transitions/jianying-timeline-preview
  */
 
 import { resolveActiveAudioCrossfadePreview } from "@/lib/audio/audio-crossfade-preview";
-import { getTimelineElementDuration } from "@/lib/timeline";
 import { resolveActiveClipTransitionPreview } from "@/lib/transitions/clip-transition-preview";
-import { JIANYING_TIMELINE_PREFETCH_SECONDS } from "@/lib/transitions/jianying-timeline-preview";
+import {
+	JIANYING_TIMELINE_PREFETCH_SECONDS,
+	resolveDesktopTransitionWindow,
+} from "@/lib/transitions/jianying-timeline-preview";
 import { getMediaTimelineDuration } from "@/lib/video/video-timing";
 import {
-	resolveClipTransition,
 	type MediaElement,
 	type StickerElement,
 	type TextElement,
@@ -178,12 +178,10 @@ export function resolveJianyingTransitionPrefetchWindows({
 	for (const track of tracks) {
 		if (track.type !== "media" || track.hidden) continue;
 		for (const transition of track.transitions ?? []) {
-			if (!desktopPreviewIdentity(transition)) continue;
-			const resolved = resolveClipTransition({
+			const resolved = resolveDesktopTransitionWindow({
 				track,
 				transition,
-				getElementDuration: ({ element }) =>
-					getTimelineElementDuration({ element, fps }),
+				fps,
 			});
 			if (!resolved) continue;
 			windows.push({
