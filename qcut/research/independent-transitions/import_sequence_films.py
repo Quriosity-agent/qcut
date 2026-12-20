@@ -24,7 +24,11 @@ def write_films(stream, package, mode, *, write_texture, sequence_frames):
         write_texture(stream, frames)
     if not mode.startswith("fire-"):
         return
-    path = (root / "resource/filter.png").resolve(strict=True)
+    write_color_cube(stream, package, root / "resource/filter.png", write_texture=write_texture)
+
+
+def write_color_cube(stream, package, path, *, write_texture):
+    path = path.resolve(strict=True)
     if not path.is_relative_to(package.resolve()) or not path.is_file():
         raise ValueError("Color cube must be inside the package")
     with Image.open(path) as image:
