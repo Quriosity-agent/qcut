@@ -3,7 +3,7 @@
 		"id": "ae-ink-brush",
 		"resourceId": "7435897594078843419",
 		"packageHash": "a9a902192af431692c0bffaec6fcb86a",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -19,7 +19,7 @@
 				"fade": [1.833333, 1.966667, 0, 1]
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-flip-wall",
@@ -59,7 +59,7 @@
 				"fade": [1.066667, 1.2, 0, 1]
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-grid-fade",
@@ -99,7 +99,7 @@
 		"id": "ae-chalk-wipe",
 		"resourceId": "7433711910723260979",
 		"packageHash": "0c8847f22daf619139445aed001e7926",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "B",
 		"layers": [
 			{
@@ -116,7 +116,7 @@
 		"id": "ae-outline-reveal",
 		"resourceId": "7571397702920228121",
 		"packageHash": "b2d9c579b978540aeeabf7d9194a0348",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "B",
 		"layers": [
 			{
@@ -138,7 +138,7 @@
 		"id": "ae-glitch-butterfly",
 		"resourceId": "7643355005692726590",
 		"packageHash": "2fc6b0554cffa8baf7f718f42c3e469b",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -162,7 +162,7 @@
 		"id": "ae-cherry-blossoms",
 		"resourceId": "7620382675651677465",
 		"packageHash": "2fcafb2a4e690d8ccfe45291a6809d2d",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -183,7 +183,7 @@
 		"id": "ae-daisy-sweep",
 		"resourceId": "7632270698853027096",
 		"packageHash": "25a8b1618776a92df187727c6b401418",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -204,7 +204,7 @@
 		"id": "ae-flying-birds",
 		"resourceId": "7646987369379286296",
 		"packageHash": "d9bf7c86a74a42fc65d82fed5af66d60",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -230,7 +230,7 @@
 		"id": "ae-receding-wave",
 		"resourceId": "7660750293692353817",
 		"packageHash": "813c47ec7a1b1dcec9af4ad2b5a51ff9",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "B",
 		"layers": [
 			{
@@ -253,7 +253,7 @@
 		"id": "ae-ink-wash",
 		"resourceId": "7550647755450944794",
 		"packageHash": "5adb20febb2915c3316296625d982afa",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -266,13 +266,13 @@
 				"loop": true
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-leaf-sweep",
 		"resourceId": "7613335306028207385",
 		"packageHash": "159fa9b57cadbd2f0b880ccb282e1391",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -356,7 +356,7 @@
 		"id": "ae-basketball",
 		"resourceId": "7646747089136848190",
 		"packageHash": "567af141f204302a538038794f9cbe7f",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "B",
 		"layers": [
 			{
@@ -376,7 +376,7 @@
 		"id": "ae-bamboo-leaves",
 		"resourceId": "7653833637221158168",
 		"packageHash": "a6c9af7926ba3f97fade35cf442475c4",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "clear",
 		"layers": [
 			{
@@ -422,7 +422,7 @@
 		"id": "ae-rolling-wave",
 		"resourceId": "7520512774330486054",
 		"packageHash": "570ef1a9d27d2c55c0b3ea22fdf5c8d1",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -440,13 +440,13 @@
 				}
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-cloud-sweep",
 		"resourceId": "7535406951501466916",
 		"packageHash": "1ec4556ad3a92936a5797cd5eecef43e",
-		"seconds": 2.0,
+		"seconds": 2,
 		"base": "A",
 		"layers": [
 			{
@@ -466,6 +466,646 @@
 				}
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
+	},
+	{
+		"id": "ae-popup-error",
+		"resourceId": "7569193028049554750",
+		"packageHash": "02bb5bdc38efa9beea5427e825e27188",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.6333333333333333
+			},
+			{
+				"source": "image",
+				"asset": "tanchuang.mp4",
+				"fps": 30,
+				"packed": true,
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-honeycomb-flash",
+		"resourceId": "7615254694591761688",
+		"packageHash": "debb453abe436f350c9db380561d374d",
+		"seconds": 1.56,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "mask.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"scale": 1.32,
+				"clock": "video",
+				"span": 1.56
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 30,
+				"packed": true,
+				"blend": "add",
+				"fade": [0, 0, 0.8, 0.8],
+				"clock": "video",
+				"span": 1.56
+			}
+		]
+	},
+	{
+		"id": "ae-light-dissolve",
+		"resourceId": "7503130912905907518",
+		"packageHash": "60b965b1fe43c91ae5f8cb19b82b5b49",
+		"seconds": 2,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "M.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "G.mp4",
+				"fps": 30,
+				"blend": "add",
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-spring-leaves",
+		"resourceId": "7632311982510738712",
+		"packageHash": "43942b259cde5e571e6fc0497cc42a21",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "mask.mp4",
+				"fps": 25,
+				"matte": "inverse-luma",
+				"scale": 1.32,
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 25,
+				"packed": true,
+				"blend": "add",
+				"fade": [0, 0, 0.8, 0.8],
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-sparkle-snow",
+		"resourceId": "7598120125958458686",
+		"packageHash": "276b95f01fe0d1537e13dac97aebf8e6",
+		"seconds": 2,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "mask.mp4",
+				"fps": 29.97002997002997,
+				"matte": "luma",
+				"packed": true,
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 29.97002997002997,
+				"packed": true,
+				"blend": "lighten",
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-snow-opening",
+		"resourceId": "7576899021806226713",
+		"packageHash": "45d4357267b0a242fbdd36a7d36380b4",
+		"seconds": 2,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "mask1.mp4",
+				"fps": 25,
+				"matte": "inverse-luma",
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "de_1.mp4",
+				"fps": 25,
+				"packed": true,
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-snow-sweep",
+		"resourceId": "7567226915463990590",
+		"packageHash": "e2a5b6e8c907540b7e6ccea24315ee32",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "01_hb-500.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"packed": true,
+				"clock": "video",
+				"variants": [
+					{
+						"minAspect": 0,
+						"shiftX": -0.065972209
+					},
+					{
+						"minAspect": 0.6562500596046448
+					}
+				]
+			},
+			{
+				"source": "image",
+				"asset": "01_hb.mp4",
+				"fps": 30,
+				"packed": true,
+				"clock": "video",
+				"variants": [
+					{
+						"minAspect": 0,
+						"shiftX": -0.065972209
+					},
+					{
+						"minAspect": 0.6562500596046448
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-scattered-snow",
+		"resourceId": "7445177785405936165",
+		"packageHash": "3982224ea3c1b93e9d6aab2f3039dc78",
+		"seconds": 2,
+		"base": "clear",
+		"layers": [
+			{
+				"source": "B",
+				"start": 0.08
+			},
+			{
+				"source": "A",
+				"stop": 0.16,
+				"fade": [0.08, 0.16, 1, 0]
+			},
+			{
+				"source": "image",
+				"asset": "pre1noalpha.mp4",
+				"fps": 25,
+				"clock": "video",
+				"blend": "screen"
+			}
+		]
+	},
+	{
+		"id": "ae-sakura-flutter",
+		"resourceId": "7462198817211814426",
+		"packageHash": "ecd91f7ebaa7817d7eab538a50147fb4",
+		"seconds": 2,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "shuZZ",
+				"fps": 24,
+				"matte": "alpha",
+				"maxAspect": 0.875
+			},
+			{
+				"source": "image",
+				"asset": "shuYH.mp4",
+				"fps": 24,
+				"packed": true,
+				"clock": "video",
+				"blend": "screen",
+				"maxAspect": 0.875
+			},
+			{
+				"source": "B",
+				"asset": "hengZZ",
+				"fps": 24,
+				"matte": "alpha",
+				"minAspect": 0.875
+			},
+			{
+				"source": "image",
+				"asset": "hengYH.mp4",
+				"fps": 24,
+				"packed": true,
+				"clock": "video",
+				"blend": "screen",
+				"minAspect": 0.875
+			}
+		]
+	},
+	{
+		"id": "ae-paper-fold",
+		"resourceId": "7593728119433956670",
+		"packageHash": "0ddbf98a8d6e6cb1048fe586780f2b9e",
+		"seconds": 1.24,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "mask.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"clock": "video",
+				"span": 1.24,
+				"variants": [
+					{
+						"minAspect": 1.1666666666666667,
+						"rotate": 90
+					}
+				]
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 30,
+				"packed": true,
+				"clock": "video",
+				"span": 1.24,
+				"variants": [
+					{
+						"minAspect": 1.1666666666666667,
+						"rotate": 90
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-rice-dumpling",
+		"resourceId": "7651599491916762393",
+		"packageHash": "0b34f24a650671fbc058103309a3d0bf",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "9-16mask.mp4",
+				"fps": 24,
+				"matte": "luma",
+				"crop": "stretch",
+				"clock": "video",
+				"maxAspect": 0.6562500596046448
+			},
+			{
+				"source": "image",
+				"asset": "9-16",
+				"fps": 24,
+				"crop": "stretch",
+				"maxAspect": 0.6562500596046448
+			},
+			{
+				"source": "A",
+				"asset": "1-1mask.mp4",
+				"fps": 24,
+				"matte": "luma",
+				"crop": "stretch",
+				"clock": "video",
+				"minAspect": 0.6562500596046448,
+				"maxAspect": 1.5555555555555556
+			},
+			{
+				"source": "image",
+				"asset": "1-1",
+				"fps": 24,
+				"crop": "stretch",
+				"minAspect": 0.6562500596046448,
+				"maxAspect": 1.5555555555555556
+			},
+			{
+				"source": "A",
+				"asset": "16-9mask.mp4",
+				"fps": 24,
+				"matte": "luma",
+				"crop": "stretch",
+				"clock": "video",
+				"minAspect": 1.5555555555555556
+			},
+			{
+				"source": "image",
+				"asset": "16-9",
+				"fps": 24,
+				"crop": "stretch",
+				"minAspect": 1.5555555555555556
+			}
+		]
+	},
+	{
+		"id": "ae-football-wipe",
+		"resourceId": "7652411244086922521",
+		"packageHash": "01e05baf133929650fe581d81fbc3a36",
+		"seconds": 0.8,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "9-16",
+				"fps": 30,
+				"matte": "inverse-luma",
+				"span": 1.5333333333333334,
+				"maxAspect": 0.6562500596046448
+			},
+			{
+				"source": "image",
+				"asset": "9-16.mp4",
+				"fps": 30,
+				"packed": true,
+				"span": 1.5333333333333334,
+				"clock": "video",
+				"maxAspect": 0.6562500596046448
+			},
+			{
+				"source": "A",
+				"asset": "3-4",
+				"fps": 30,
+				"matte": "inverse-luma",
+				"span": 1.5333333333333334,
+				"minAspect": 0.6562500596046448,
+				"maxAspect": 0.875
+			},
+			{
+				"source": "image",
+				"asset": "3-4.mp4",
+				"fps": 30,
+				"packed": true,
+				"span": 1.5333333333333334,
+				"clock": "video",
+				"minAspect": 0.6562500596046448,
+				"maxAspect": 0.875
+			},
+			{
+				"source": "A",
+				"asset": "1-1",
+				"fps": 30,
+				"matte": "inverse-luma",
+				"span": 1.5333333333333334,
+				"minAspect": 0.875,
+				"maxAspect": 1.1666666666666667
+			},
+			{
+				"source": "image",
+				"asset": "1-1.mp4",
+				"fps": 30,
+				"packed": true,
+				"span": 1.5333333333333334,
+				"clock": "video",
+				"minAspect": 0.875,
+				"maxAspect": 1.1666666666666667
+			},
+			{
+				"source": "A",
+				"asset": "4-3",
+				"fps": 30,
+				"matte": "inverse-luma",
+				"span": 1.5333333333333334,
+				"minAspect": 1.1666666666666667,
+				"maxAspect": 1.5555555555555556
+			},
+			{
+				"source": "image",
+				"asset": "4-3.mp4",
+				"fps": 30,
+				"packed": true,
+				"span": 1.5333333333333334,
+				"clock": "video",
+				"minAspect": 1.1666666666666667,
+				"maxAspect": 1.5555555555555556
+			},
+			{
+				"source": "A",
+				"asset": "16-9",
+				"fps": 30,
+				"matte": "inverse-luma",
+				"span": 1.5333333333333334,
+				"minAspect": 1.5555555555555556
+			},
+			{
+				"source": "image",
+				"asset": "16-9.mp4",
+				"fps": 30,
+				"packed": true,
+				"span": 1.5333333333333334,
+				"clock": "video",
+				"minAspect": 1.5555555555555556
+			}
+		]
+	},
+	{
+		"id": "ae-flame-burst",
+		"resourceId": "7652565682252582168",
+		"packageHash": "6c223a9f7f1216650392eddb33ea47c1",
+		"seconds": 2,
+		"base": "clear",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.8
+			},
+			{
+				"source": "B",
+				"start": 0.8
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 30,
+				"packed": true,
+				"clock": "video",
+				"variants": [
+					{
+						"minAspect": 0,
+						"scale": 1.19,
+						"shiftY": -0.0120370388
+					},
+					{
+						"minAspect": 0.6562500596046448,
+						"scale": 1.17,
+						"shiftY": -0.00648146868
+					},
+					{
+						"minAspect": 0.875,
+						"scale": 1.42,
+						"shiftY": -0.0166666806
+					},
+					{
+						"minAspect": 1.1666666666666667,
+						"scale": 1.3,
+						"shiftX": 0.00740739703,
+						"shiftY": -0.00740739703
+					},
+					{
+						"minAspect": 1.5555555555555556,
+						"scale": 1.27
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-pink-bloom",
+		"resourceId": "7652650803198545188",
+		"packageHash": "8b41b13b4ef062835a58b3a35e4dcb7a",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.6666666666666666
+			},
+			{
+				"source": "image",
+				"asset": "sp.mp4",
+				"fps": 30,
+				"unmultUpper": 0.91,
+				"clock": "video",
+				"variants": [
+					{
+						"minAspect": 0,
+						"rotate": 90
+					},
+					{
+						"minAspect": 0.78125
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-yellow-bloom",
+		"resourceId": "7652650460003732778",
+		"packageHash": "65240693f521c54b97a0402fcdbcf0eb",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.6666666666666666
+			},
+			{
+				"source": "image",
+				"asset": "sp.mp4",
+				"fps": 30,
+				"unmultUpper": 0.91,
+				"clock": "video",
+				"variants": [
+					{
+						"minAspect": 0,
+						"rotate": 90
+					},
+					{
+						"minAspect": 0.78125
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-blue-bloom",
+		"resourceId": "7652652996114894134",
+		"packageHash": "6ee32e63e0965d9d403bd4cdb38ca81c",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.6666666666666666
+			},
+			{
+				"source": "image",
+				"asset": "sp.mp4",
+				"fps": 30,
+				"unmultUpper": 0.91,
+				"clock": "video",
+				"variants": [
+					{
+						"minAspect": 0,
+						"rotate": 90
+					},
+					{
+						"minAspect": 0.78125
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-magenta-bloom",
+		"resourceId": "7652651492628909348",
+		"packageHash": "d2adb3d105226a6232c856b3752bc6a3",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.6666666666666666
+			},
+			{
+				"source": "image",
+				"asset": "sp.mp4",
+				"fps": 30,
+				"unmultUpper": 0.91,
+				"clock": "video",
+				"variants": [
+					{
+						"minAspect": 0,
+						"rotate": 90
+					},
+					{
+						"minAspect": 0.78125
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-tilt-reveal",
+		"resourceId": "7450031573958660646",
+		"packageHash": "5e528175496005ab698956e2ae692828",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "Mask.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "Transform Gizmo.mp4",
+				"fps": 30,
+				"blend": "screen",
+				"postScale": 1.01,
+				"clock": "video"
+			}
+		]
 	}
 ]
