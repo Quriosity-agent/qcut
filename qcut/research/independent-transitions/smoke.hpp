@@ -1,6 +1,8 @@
 #pragma once
 
-#include "ae-inputs.hpp"
+#include "ae-blend.hpp"
+#include "ae-blur.hpp"
+#include "ae-layers.hpp"
 #include "smoke-animation.hpp"
 #include <vector>
 
@@ -17,34 +19,6 @@ class Smoke {
   AEInputs layers_;
   std::vector<std::uint8_t> radial_, wave_;
 
-  static float fraction(float x) { return x - std::floor(x); }
-
-  static float jitter(float u, float v) {
-    const float x = fraction(13.517f * u);
-    const float y = fraction(13.517f * v);
-    const float bias = x * (y + 22.541f) + y * (x + 22.541f);
-    return fraction(((x + bias) + (y + bias)) * (y + bias)) - 0.5f;
-  }
-
-  static void accumulate(Color& sum, Color sample) {
-    for (unsigned c = 0; c < 4; ++c) sum[c] += sample[c];
-  }
-
-  Color blur(Pixels a, float u, float v, float intensity) const {
-    // The radial center is at the bottom of a top-down frame.
-    const float dx = (u - 0.5f) * intensity, dy = (1 - v) * intensity;
-    const float distance = std::sqrt(dx * dx + dy * dy);
-    const float taps = std::min(128.f, 5 + 160 * (0.1f + 0.9f * distance));
-    const float offset = jitter(u, 1 - v);
-    Color total = image_.sample(a, u, v);
-    for (int i = 1; i <= taps; ++i) {
-      const float step = (i - offset) / taps;
-      accumulate(total, image_.sample(a, u - dx * step, v + dy * step));
-    }
-    for (float& channel : total) channel /= 1 + std::floor(taps);
-    return total;
-  }
-
   Color warp(float x, float y, float amplitude) const {
     const float width = image_.width, height = image_.height;
     // The scene enables the high-quality nine-tap pattern. A tap beyond
@@ -58,21 +32,11 @@ class Smoke {
       const float edge = std::min({px, py, width - px, height - py});
       if (edge < 0) continue;
       const float strength = std::min(amplitude, edge / 1.2f);
-      const float row = py - strength * std::sin(6.283185307f * fraction(px / 450));
-      accumulate(total, image_.sample(radial_, px / width, row / height));
+      const float row = py - strength * std::sin(6.283185307f * ae::fraction(px / 450));
+      ae::accumulate(total, image_.sample(radial_, px / width, row / height));
     }
     for (float& channel : total) channel /= 9;
     return total;
-  }
-
-  template<class Pixel>
-  void pass(Output out, Pixel pixel) const {
-    for (std::size_t y = 0; y < image_.height; ++y) {
-      for (std::size_t x = 0; x < image_.width; ++x) {
-        const auto i = (y * image_.width + x) * 4;
-        storeColor(out, i, pixel(x + 0.5f, y + 0.5f, i));
-      }
-    }
   }
 
  public:
@@ -81,12 +45,7 @@ class Smoke {
   static bool supports(std::string_view id) { return id == "smoke"; }
 
   void render(Pixels a, Pixels b, Output out, double progress) {
-    image_.validate(a, b, out, progress);
-    if (progress == 0 || progress == 1) {
-      const auto source = progress == 0 ? a : b;
-      std::copy(source.begin(), source.end(), out.begin());
-      return;
-    }
+    if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     const auto p = animation_.sample(progress);
     layers_.prepare(a, b);
 #ifdef QCUT_METAL_SMOKE
@@ -94,25 +53,16 @@ class Smoke {
 #endif
     radial_.resize(out.size());
     wave_.resize(out.size());
-    pass(radial_, [&](float x, float y, std::size_t) {
-      return blur(a, x / image_.width, y / image_.height, p.zoomBlur);
+    ae::pass(image_, radial_, [&](float x, float y, std::size_t) {
+      return ae::zoom(image_, a, x / image_.width, y / image_.height, p.zoomBlur);
     });
-    pass(wave_, [&](float x, float y, std::size_t) { return warp(x, y, p.wavePixels); });
-    pass(out, [&](float x, float y, std::size_t i) {
-      const float u = 0.5f + (x / image_.width - 0.5f) / p.scale;
-      const float v = 0.5f + (y / image_.height - p.positionY) / p.scale;
-      if (u < 0 || v < 0 || u > 1 || v > 1) return readColor(b, i);
-      Color layer = image_.sample(wave_, u, v);
-      Color base = readColor(b, i);
-      // The normal blend unpremultiplies with an alpha floor of 1e-5.
-      const float alpha = layer[3] * p.opacity;
-      for (unsigned c = 0; c < 3; ++c) {
-        if (alpha < 0.00255f) layer[c] *= alpha / 0.00255f;
-        if (base[3] == 0) base[c] = 0;
-      }
-      const float remaining = 1 - alpha / 255;
-      for (unsigned c = 0; c < 4; ++c) layer[c] = layer[c] * p.opacity + base[c] * remaining;
-      return layer;
+    ae::pass(image_, wave_, [&](float x, float y, std::size_t) { return warp(x, y, p.wavePixels); });
+    const ae::Placement placement{0.5f, p.positionY, p.scale};
+    ae::pass(image_, out, [&](float x, float y, std::size_t i) {
+      const auto uv = placement.inverse(x / image_.width, y / image_.height);
+      const Color base = readColor(b, i);
+      if (!uv.inside()) return base;
+      return ae::normal(base, image_.sample(wave_, uv.u, uv.v), p.opacity);
     });
     if (p.exposure > 0) {
       const float gain = std::exp2(p.exposure / 2.2f);
