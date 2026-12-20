@@ -759,6 +759,37 @@
 		]
 	},
 	{
+		"id": "ae-football-launch",
+		"resourceId": "7651603164302609688",
+		"packageHash": "f5abe6f9e3fbec5f68f595868dd2a166",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"fade": [1.166667, 1.2, 1, 0.01]
+			},
+			{
+				"source": "image",
+				"asset": "mask-shu3.mp4",
+				"fps": 30,
+				"packed": true,
+				"span": 5.1,
+				"clock": "video",
+				"maxAspect": 0.875
+			},
+			{
+				"source": "image",
+				"asset": "mask-heng2.mp4",
+				"fps": 30,
+				"packed": true,
+				"span": 5.1,
+				"clock": "video",
+				"minAspect": 0.875
+			}
+		]
+	},
+	{
 		"id": "ae-rice-dumpling",
 		"resourceId": "7651599491916762393",
 		"packageHash": "0b34f24a650671fbc058103309a3d0bf",
