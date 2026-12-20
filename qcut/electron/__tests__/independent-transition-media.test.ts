@@ -27,6 +27,7 @@ import {
 	syncRendererMediaPresets,
 	withAvailableMedia,
 } from "../native-pipeline/transitions/independent-presets";
+import { PROJECTED_VERSIONS } from "../native-pipeline/transitions/projected-versions";
 import { inspectIndependentRuntime } from "../native-pipeline/transitions/independent-runtime";
 
 vi.mock("electron", () => ({
@@ -79,7 +80,15 @@ it("enables only the Metal projections validated by the host", () => {
 			"ice-burst",
 		])
 	);
-	expect(METAL_CATALOG.length).toBeGreaterThanOrEqual(18);
+	expect(PROJECTED_VERSIONS.length).toBeGreaterThanOrEqual(69);
+	expect(METAL_CATALOG.length).toBeGreaterThanOrEqual(
+		18 + PROJECTED_VERSIONS.length
+	);
+	const byId = new Map(METAL_CATALOG.map((preset) => [preset.id, preset]));
+	expect(byId.size).toBe(METAL_CATALOG.length);
+	for (const [id, nativeId, packageHash] of PROJECTED_VERSIONS) {
+		expect(byId.get(id)).toMatchObject({ nativeId, packageHash });
+	}
 	const base = withAvailableMedia({ nativeIds: [] });
 	for (const preset of METAL_CATALOG) {
 		const selected = withAvailableMedia({
