@@ -206,7 +206,7 @@ async function createTimelinePreviewSource({
 			buildSourceFilter({ source, duration, fps, width, height, raw }),
 			"-an",
 			...(raw
-				? ["-f", "rawvideo"]
+				? ["-threads:v", "1", "-f", "rawvideo"]
 				: [
 						"-c:v",
 						"libx264",
