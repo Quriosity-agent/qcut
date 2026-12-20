@@ -43,6 +43,8 @@ const sources = [
 				"ae-directional-metal.mm",
 				"complex-blur-metal.mm",
 				"channel-blur-metal.mm",
+				"projected-metal.mm",
+				"spin-blur-metal.mm",
 				"particle-metal.mm",
 			]
 		: []),
@@ -61,6 +63,8 @@ const flags = [
 				"-DQCUT_METAL_DIRECTIONAL",
 				"-DQCUT_METAL_APERTURE",
 				"-DQCUT_METAL_CHANNEL_BLUR",
+				"-DQCUT_METAL_PROJECTED",
+				"-DQCUT_METAL_SPIN_BLUR",
 				"-DQCUT_METAL_PARTICLES",
 				"-DQCUT_AE_MEDIA",
 				"-lz",
