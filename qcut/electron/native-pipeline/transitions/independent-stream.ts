@@ -2,15 +2,20 @@ import { link, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { IndependentPreset } from "./independent-presets.js";
-import { encodeOutput, runProcess } from "./transition-media.js";
+import { renderIndependentFrames } from "./independent-runtime.js";
+import {
+	countRawFrames,
+	encodeOutput,
+	runProcess,
+} from "./transition-media.js";
 
-interface Pipe {
+export interface VideoPipe {
 	outputPath: string;
 	signal: AbortSignal;
 	onLine: (line: string) => void;
 }
 
-type Decoder = (pipe: Pipe) => Promise<void>;
+type Decoder = (pipe: VideoPipe) => Promise<void>;
 
 interface ClipPair {
 	kind: "pair";
@@ -81,7 +86,7 @@ async function transcode({
 	run,
 	outputPath,
 	signal,
-}: Omit<Pipe, "onLine"> & { run: Decoder }) {
+}: Omit<VideoPipe, "onLine"> & { run: Decoder }) {
 	let count = 0;
 	await run({
 		signal,
@@ -93,6 +98,78 @@ async function transcode({
 	if (!Number.isSafeInteger(count) || count <= 0)
 		throw new Error("FFmpeg emitted no complete video frames.");
 	return count;
+}
+
+function checkPair({ source, counts }: { source: ClipPair; counts: number[] }) {
+	if (
+		source.exactWindow &&
+		(counts[0] !== Math.floor(source.frames / 2) ||
+			counts[1] !== Math.ceil(source.frames / 2))
+	)
+		throw new Error("Unexpected preview source frame count.");
+}
+
+// Source builds on Windows don't have POSIX FIFOs. Preserve file mode there.
+async function filePair({
+	binary,
+	ffmpegPath,
+	width,
+	height,
+	fps,
+	outputPath,
+	source,
+	signal,
+	work,
+	onCut,
+	onEncode,
+}: StreamOptions & { source: ClipPair; signal: AbortSignal; work: string }) {
+	const start = performance.now();
+	const inputA = path.join(work, "a.rgba");
+	const inputB = path.join(work, "b.rgba");
+	const output = path.join(work, "out.rgba");
+	const decode = [
+		transcode({ run: source.inputA, outputPath: inputA, signal }),
+		transcode({ run: source.inputB, outputPath: inputB, signal }),
+	];
+	await Promise.allSettled(decode);
+	const counts = await Promise.all(decode);
+	checkPair({ source, counts });
+	const decoded = performance.now();
+	onCut?.(0);
+	await renderIndependentFrames({
+		binary,
+		inputA,
+		inputB,
+		output,
+		width,
+		height,
+		signal,
+		frames: source.frames,
+		preset: source.preset,
+	});
+	const frameCount = await countRawFrames({ rawPath: output, width, height });
+	if (frameCount !== counts[0] + counts[1])
+		throw new Error("Incomplete transition output.");
+	const rendered = performance.now();
+	onEncode?.();
+	await encodeOutput({
+		ffmpegPath,
+		width,
+		height,
+		fps,
+		rawPath: output,
+		outputPath,
+		signal,
+	});
+	return {
+		frameCount,
+		spillBytes: 8 * frameCount * width * height,
+		timingsMs: {
+			decode: Math.round(decoded - start),
+			render: Math.round(rendered - decoded),
+			encode: Math.round(performance.now() - rendered),
+		},
+	};
 }
 
 // Keep RGBA traffic out of Electron's JS event loop. The kernel throttles
@@ -117,6 +194,21 @@ export async function streamIndependentVideo({
 	const stop = controller.signal;
 	try {
 		signal?.throwIfAborted();
+		if (process.platform === "win32" && source.kind === "pair") {
+			return await filePair({
+				binary,
+				ffmpegPath,
+				width,
+				height,
+				fps,
+				outputPath,
+				source,
+				signal: stop,
+				work,
+				onCut,
+				onEncode,
+			});
+		}
 		const input = path.join(work, "input");
 		const second = path.join(work, "second");
 		const output = path.join(work, "output");
@@ -201,13 +293,7 @@ export async function streamIndependentVideo({
 			}
 		);
 		stop.throwIfAborted();
-		if (
-			pair &&
-			source.exactWindow &&
-			(counts[0] !== Math.floor(source.frames / 2) ||
-				counts[1] !== Math.ceil(source.frames / 2))
-		)
-			throw new Error("Unexpected preview source frame count.");
+		if (pair) checkPair({ source, counts });
 		const decoded = counts.reduce((total, count) => total + count, 0);
 		if (
 			cuts !== (pair ? 1 : source.cuts.length) ||
