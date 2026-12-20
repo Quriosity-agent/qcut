@@ -14,6 +14,8 @@ import {
 	type AgentPointerResolvedTarget,
 	type AgentPointerResult,
 	type AgentPointerScrollRequest,
+	type AgentPointerScope,
+	type AgentPointerSwarmRequest,
 	type AgentPointerTarget,
 	type AgentPointerVisualState,
 } from "../../types/claude-api.js";
@@ -33,7 +35,7 @@ import {
 	AgentPointerTargetResolver,
 	type ResolveAgentPointerRef,
 } from "./agent-pointer-target-resolver.js";
-import { AgentPointerVisualStateStore } from "./agent-pointer-visual-state.js";
+import { AgentPointerGroup } from "./agent-pointer-group.js";
 
 export { AgentPointerError } from "./agent-pointer-error.js";
 export { buildPointerMovementPath } from "./agent-pointer-motion.js";
@@ -154,8 +156,16 @@ export class AgentPointerController {
 	private readonly input: AgentPointerInput;
 	private readonly operations: AgentPointerOperationQueue;
 	private readonly targets: AgentPointerTargetResolver;
-	private readonly visual: AgentPointerVisualStateStore;
-	private currentPosition: AgentPointerPoint | null = null;
+	private readonly pointers: AgentPointerGroup;
+
+	private visual: AgentPointerGroup["recording"];
+	private get currentPosition() {
+		return this.visual.position;
+	}
+	private set currentPosition(position: AgentPointerPoint | null) {
+		this.visual.position = position;
+		this.pointers.recording = this.visual;
+	}
 
 	constructor({
 		win,
@@ -170,16 +180,74 @@ export class AgentPointerController {
 			input: this.input,
 			resolveRef,
 		});
-		this.visual = new AgentPointerVisualStateStore({ win });
+		this.pointers = new AgentPointerGroup({ win });
+		this.visual = this.pointers.recording;
 	}
 
-	getState(): AgentPointerVisualState {
-		return this.visual.getState();
+	getState(scope: AgentPointerScope = {}): AgentPointerVisualState {
+		return this.pointers.state(scope);
+	}
+
+	/** The recorder has one cursor track. Follow the last pointer that sent input. */
+	getRecordingState(): AgentPointerVisualState {
+		return this.pointers.recording.getState();
+	}
+
+	swarm(request: AgentPointerSwarmRequest) {
+		return this.operations.run({
+			operation: () =>
+				this.pointers.swarm({
+					request,
+					targets: this.targets,
+					sleep: this.sleep,
+				}),
+		});
+	}
+
+	private runPointerInput({
+		request,
+		operation,
+	}: {
+		request: AgentPointerScope & {
+			inputMode?: AgentPointerMoveRequest["inputMode"];
+		};
+		operation: (input: {
+			session: AgentPointerInputSession;
+		}) => Promise<AgentPointerResult>;
+	}) {
+		return this.operations.runInput({
+			inputMode: request.inputMode,
+			operation: async ({ session }) => {
+				this.visual = this.pointers.select(request);
+				const start = this.visual.getState().sequence;
+				try {
+					const result = await operation({ session });
+					return request.pointerId
+						? { ...result, pointerId: request.pointerId }
+						: result;
+				} catch (error) {
+					const state = this.visual.getState();
+					if (request.pointerId && !state.visible) this.pointers.hide(request);
+					if (state.visible && state.sequence !== start && state.active) {
+						if (state.pressed || state.dragging) {
+							this.visual.update({
+								action: state.action,
+								pressed: false,
+								dragging: false,
+								button: null,
+							});
+						}
+						this.visual.scheduleIdle();
+					}
+					throw error;
+				}
+			},
+		});
 	}
 
 	move(request: AgentPointerMoveRequest): Promise<AgentPointerResult> {
-		return this.operations.runInput({
-			inputMode: request.inputMode,
+		return this.runPointerInput({
+			request,
 			operation: async ({ session }) => {
 				const target = await this.moveTo({
 					session,
@@ -198,8 +266,8 @@ export class AgentPointerController {
 	}
 
 	hover(request: AgentPointerMoveRequest): Promise<AgentPointerResult> {
-		return this.operations.runInput({
-			inputMode: request.inputMode,
+		return this.runPointerInput({
+			request,
 			operation: async ({ session }) => {
 				const target = await this.moveTo({
 					session,
@@ -219,8 +287,8 @@ export class AgentPointerController {
 	}
 
 	click(request: AgentPointerClickRequest): Promise<AgentPointerResult> {
-		return this.operations.runInput({
-			inputMode: request.inputMode,
+		return this.runPointerInput({
+			request,
 			operation: async ({ session }) => {
 				const button: AgentPointerButton = request.button ?? "left";
 				const clickCount = clampClickCount(request.clickCount);
@@ -257,8 +325,8 @@ export class AgentPointerController {
 	}
 
 	doubleClick(request: AgentPointerClickRequest): Promise<AgentPointerResult> {
-		return this.operations.runInput({
-			inputMode: request.inputMode,
+		return this.runPointerInput({
+			request,
 			operation: async ({ session }) => {
 				const target = await this.moveTo({
 					session,
@@ -301,8 +369,8 @@ export class AgentPointerController {
 	}
 
 	rightClick(request: AgentPointerClickRequest): Promise<AgentPointerResult> {
-		return this.operations.runInput({
-			inputMode: request.inputMode,
+		return this.runPointerInput({
+			request,
 			operation: async ({ session }) => {
 				const target = await this.moveTo({
 					session,
@@ -336,8 +404,8 @@ export class AgentPointerController {
 	}
 
 	drag(request: AgentPointerDragRequest): Promise<AgentPointerResult> {
-		return this.operations.runInput({
-			inputMode: request.inputMode,
+		return this.runPointerInput({
+			request,
 			operation: async ({ session }) => {
 				const { destination, outcome, button, modifiers } =
 					await runAgentPointerDrag({
@@ -437,8 +505,8 @@ export class AgentPointerController {
 	dropFiles(
 		request: AgentPointerDropFilesRequest
 	): Promise<AgentPointerResult> {
-		return this.operations.runInput({
-			inputMode: request.inputMode,
+		return this.runPointerInput({
+			request,
 			operation: async ({ session }) => {
 				if (session.inputMode !== "background") {
 					throw new AgentPointerError({
@@ -532,8 +600,8 @@ export class AgentPointerController {
 	}
 
 	scroll(request: AgentPointerScrollRequest): Promise<AgentPointerResult> {
-		return this.operations.runInput({
-			inputMode: request.inputMode,
+		return this.runPointerInput({
+			request,
 			operation: async ({ session }) => {
 				const target = hasExplicitPointerTarget({ target: request })
 					? await this.moveTo({
@@ -545,6 +613,7 @@ export class AgentPointerController {
 					: this.targets.currentOrCenter({
 							currentPosition: this.currentPosition,
 						});
+				this.currentPosition = { x: target.x, y: target.y };
 				this.visual.update({
 					action: "scroll",
 					inputMode: session.inputMode,
@@ -572,21 +641,11 @@ export class AgentPointerController {
 		});
 	}
 
-	hide(): Promise<AgentPointerResult> {
+	hide(scope: AgentPointerScope = {}): Promise<AgentPointerResult> {
 		return this.operations.run({
 			operation: async () => {
-				this.visual.clearIdle();
-				this.visual.update({
-					visible: false,
-					active: false,
-					action: "hidden",
-					pressed: false,
-					dragging: false,
-					button: null,
-					inputMode: null,
-					pulseId: 0,
-				});
-				const point = this.currentPosition ?? { x: 0, y: 0 };
+				const { x, y } = this.getState(scope);
+				this.pointers.hide(scope);
 				const lastInput = this.operations.getLastInput();
 				return {
 					action: "hidden",
@@ -594,7 +653,9 @@ export class AgentPointerController {
 					input: lastInput.backend,
 					inputMode: lastInput.inputMode,
 					windowFocused: this.input.isWindowFocused(),
-					...point,
+					...(scope.pointerId ? { pointerId: scope.pointerId } : {}),
+					x,
+					y,
 				};
 			},
 		});
@@ -784,7 +845,7 @@ export function peekAgentPointerState({
 }: {
 	win: BrowserWindow;
 }): AgentPointerVisualState | null {
-	return controllerByWindow.get(win)?.getState() ?? null;
+	return controllerByWindow.get(win)?.getRecordingState() ?? null;
 }
 
 export function getAgentPointerController({
