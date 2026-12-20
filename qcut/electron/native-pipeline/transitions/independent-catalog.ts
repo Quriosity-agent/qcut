@@ -35,9 +35,24 @@ const versions = [
 		"5db6d01a9d3b43bf88491a8f1d2bf7a0",
 	],
 	[
+		"glitch",
+		"jianying-local-6725771847444468236",
+		"7db47d922e6f0ba603978ae6484d8ee7",
+	],
+	[
+		"horizontal-lines",
+		"jianying-local-6724845810892149251",
+		"fa05d5db67148c6f33a5142b62e539cb",
+	],
+	[
 		"strobe",
 		"jianying-local-7083767957662208549",
 		"21f5504fbae31708663d939769c9daec",
+	],
+	[
+		"vertical-lines",
+		"jianying-local-6724846536041173511",
+		"5145fd371e3d7d71fb691741850dccee",
 	],
 	[
 		"bloom",
