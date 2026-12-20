@@ -1,5 +1,9 @@
 import { installedMediaIds } from "./ae-media-catalog.js";
-import { INDEPENDENT_CATALOG, MEDIA_CATALOG } from "./independent-catalog.js";
+import {
+	INDEPENDENT_CATALOG,
+	MEDIA_CATALOG,
+	METAL_CATALOG,
+} from "./independent-catalog.js";
 
 // Pin the resource version. A translated title can name several unrelated effects.
 export const MOVE_LEFT = {
@@ -35,12 +39,20 @@ export function withAvailableMedia({
 	const available = new Set(nativeIds);
 	return [
 		...BUILTIN_TRANSITIONS,
+		...METAL_CATALOG.filter(({ nativeId }) => available.has(nativeId)),
 		...MEDIA_CATALOG.filter(({ nativeId }) => available.has(nativeId)),
 	];
 }
 
+export function localOptionalIds() {
+	const media = installedMediaIds();
+	if (typeof process === "undefined" || process.platform !== "darwin")
+		return media;
+	return [...media, ...METAL_CATALOG.map(({ nativeId }) => nativeId)];
+}
+
 export let INDEPENDENT_TRANSITIONS = withAvailableMedia({
-	nativeIds: installedMediaIds(),
+	nativeIds: localOptionalIds(),
 });
 
 export function syncRendererMediaPresets({
