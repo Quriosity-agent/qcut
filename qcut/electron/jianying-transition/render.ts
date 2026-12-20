@@ -12,6 +12,7 @@ import {
 	type JianyingTransitionRenderRequest,
 	type JianyingTransitionRenderResult,
 } from "./jianying-transition-contract.js";
+import { INDEPENDENT_CATALOG } from "../native-pipeline/transitions/independent-catalog.js";
 import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
 import {
 	renderIndependentTimeline,
@@ -43,6 +44,7 @@ import {
 } from "../native-pipeline/transitions/transition-media.js";
 
 const MAX_RAW_TRANSITION_RENDER_ATTEMPTS = 5;
+const windowSlide = INDEPENDENT_CATALOG.find(({ id }) => id === "window-slide");
 
 function requireLocalTransitionSegment({
 	transition,
@@ -124,6 +126,7 @@ async function renderRawTransition({
 }
 
 async function renderValidatedRawTransition({
+	transition,
 	inspection,
 	packagePath,
 	rawInputA,
@@ -137,6 +140,7 @@ async function renderValidatedRawTransition({
 	expectedFrameCount,
 	onRetry = () => undefined,
 }: {
+	transition: JianyingTransitionDefinition;
 	inspection: JianyingRuntimeInspection;
 	packagePath: string;
 	rawInputA: string;
@@ -203,6 +207,14 @@ async function renderValidatedRawTransition({
 			frameBytes,
 			startFrame,
 			frameCount: endFrame - startFrame,
+			// Both Window Slide cards are outside the canvas at the cut.
+			transparentFrame:
+				windowSlide &&
+				transition.id === windowSlide.nativeId &&
+				transition.metadataMd5 === windowSlide.packageHash &&
+				transitionFrameCount >= 3
+					? inputAFrameCount
+					: undefined,
 		});
 		if (issue === null) return null;
 		if (await isUnexpectedEmptyFrame({ frame: issue.frame })) {
@@ -420,6 +432,7 @@ async function applyTimelineTransition({
 	});
 	try {
 		await renderValidatedRawTransition({
+			transition,
 			inspection,
 			packagePath,
 			rawInputA,
@@ -570,6 +583,7 @@ export async function renderJianyingTransition({
 			countRawFrames({ rawPath: rawInputB, width, height }),
 		]);
 		const frameCount = await renderValidatedRawTransition({
+			transition,
 			inspection,
 			packagePath,
 			rawInputA,
