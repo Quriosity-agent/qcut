@@ -13,11 +13,11 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { getFFmpegPath, getFFprobePath } from "../../ffmpeg/paths.js";
-import { installedMediaIds } from "./ae-media-catalog.js";
 import { runProcess } from "./transition-media.js";
 
 import {
 	withAvailableMedia,
+	localOptionalIds,
 	syncRendererMediaPresets,
 	MOVE_LEFT,
 	PAGE_TURN,
@@ -41,6 +41,8 @@ const sources = [
 				"circle-split-metal.mm",
 				"band-slide-metal.mm",
 				"ae-directional-metal.mm",
+				"complex-blur-metal.mm",
+				"particle-metal.mm",
 			]
 		: []),
 ];
@@ -56,6 +58,8 @@ const flags = [
 				"-DQCUT_METAL_CIRCLE",
 				"-DQCUT_METAL_BANDS",
 				"-DQCUT_METAL_DIRECTIONAL",
+				"-DQCUT_METAL_APERTURE",
+				"-DQCUT_METAL_PARTICLES",
 				"-DQCUT_AE_MEDIA",
 				"-lz",
 				"-fobjc-arc",
@@ -179,7 +183,8 @@ export function renderIndependentFrames({
 }
 
 async function probeCatalog({ binary }: { binary: string }) {
-	const candidates = withAvailableMedia({ nativeIds: installedMediaIds() });
+	const nativeIds = localOptionalIds();
+	const candidates = withAvailableMedia({ nativeIds });
 	const check = ({ presets }: { presets: readonly IndependentPreset[] }) =>
 		runProcess({
 			command: binary,
@@ -189,23 +194,28 @@ async function probeCatalog({ binary }: { binary: string }) {
 		await check({ presets: candidates });
 		return { valid: candidates, unavailablePresets: [] };
 	} catch (error) {
-		// One damaged optional archive must not disable the built-in renderer.
-		const media = candidates.filter(({ id }) => id.startsWith("ae-"));
-		if (!media.length) throw error;
-		await check({
-			presets: candidates.filter(({ id }) => !id.startsWith("ae-")),
-		});
-		const failed = await Promise.all(
-			media.map(async (preset) => {
-				try {
-					await check({ presets: [preset] });
-					return [];
-				} catch {
-					return [preset.id];
-				}
-			})
-		);
-		const unavailablePresets = failed.flat();
+		// Isolate missing GPU support or corrupt packs without spawning one host per installed preset.
+		const required = withAvailableMedia({ nativeIds: [] });
+		const optional = candidates.slice(required.length);
+		if (!optional.length) throw error;
+		await check({ presets: required });
+		const inspectGroup = async ({
+			presets,
+		}: {
+			presets: readonly IndependentPreset[];
+		}): Promise<string[]> => {
+			try {
+				await check({ presets });
+				return [];
+			} catch {
+				if (presets.length === 1) return [presets[0].id];
+				const middle = Math.floor(presets.length / 2);
+				const first = await inspectGroup({ presets: presets.slice(0, middle) });
+				const second = await inspectGroup({ presets: presets.slice(middle) });
+				return [...first, ...second];
+			}
+		};
+		const unavailablePresets = await inspectGroup({ presets: optional });
 		if (!unavailablePresets.length) throw error;
 		return {
 			valid: candidates.filter(({ id }) => !unavailablePresets.includes(id)),
