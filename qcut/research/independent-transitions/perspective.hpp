@@ -229,7 +229,11 @@ class Scene {
     const Vec screen{float(sx), float(sy), 1};
     auto depth = [&](const Face& face) {
       const auto i = face.diagonal.dot(screen) < 0;
-      return face.gradient[i].dot(screen - face.origin[i]);
+      // Approximate the observed 32-pixel blocks of equal depth. Evaluate both
+      // planes at its center to avoid alternating depth bins on a shared edge.
+      constexpr std::int64_t span = 32 * 256;
+      const Vec center{float(sx / span * span + span / 2), float(sy / span * span + span / 2), 1};
+      return face.gradient[i].dot(center - face.origin[i]);
     };
     p.color[3] = clearAlpha_;
     for (auto idx : mask) {
