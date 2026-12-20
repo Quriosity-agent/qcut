@@ -125,15 +125,38 @@ export async function probeDimensions({
 			"-select_streams",
 			"v:0",
 			"-show_entries",
-			"stream=width,height",
+			"stream=width,height:stream_side_data=rotation:stream_tags=rotate",
 			"-of",
-			"csv=s=x:p=0",
+			"json",
 			inputPath,
 		],
 	});
-	const match = /^(\d+)x(\d+)$/.exec(output.trim());
-	if (!match) throw new Error(`Could not read video dimensions: ${inputPath}`);
-	return { width: Number(match[1]), height: Number(match[2]) };
+	const metadata = JSON.parse(output) as {
+		streams?: Array<{
+			width: number;
+			height: number;
+			side_data_list?: Array<{ rotation?: number }>;
+			tags?: { rotate?: string };
+		}>;
+	};
+	const stream = metadata.streams?.[0];
+	if (
+		!stream ||
+		!Number.isSafeInteger(stream.width) ||
+		!Number.isSafeInteger(stream.height) ||
+		stream.width < 1 ||
+		stream.height < 1
+	) {
+		throw new Error(`Could not read video dimensions: ${inputPath}`);
+	}
+	const { width, height } = stream;
+	// Match FFmpeg's automatic display-matrix rotation before scale and pad.
+	const rotation =
+		stream.side_data_list?.find((item) => item.rotation !== undefined)
+			?.rotation ?? Number(stream.tags?.rotate ?? 0);
+	return Math.abs(rotation) % 180 === 90
+		? { width: height, height: width }
+		: { width, height };
 }
 
 export function evenDimension({ value }: { value: number }) {
@@ -142,6 +165,7 @@ export function evenDimension({ value }: { value: number }) {
 }
 
 export async function decodeInput({
+	strict = false,
 	signal,
 	ffmpegPath,
 	inputPath,
@@ -150,6 +174,7 @@ export async function decodeInput({
 	height,
 	fps,
 }: {
+	strict?: boolean;
 	signal?: AbortSignal;
 	ffmpegPath: string;
 	inputPath: string;
@@ -167,6 +192,7 @@ export async function decodeInput({
 			"-loglevel",
 			"error",
 			"-y",
+			...(strict ? ["-xerror"] : []),
 			"-i",
 			inputPath,
 			"-map",
