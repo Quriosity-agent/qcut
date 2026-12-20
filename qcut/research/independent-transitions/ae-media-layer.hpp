@@ -64,7 +64,7 @@ struct MediaLayer {
     };
     checkMedia(oneOf(p.source, {"A", "B", "image", "composite"}) &&
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
-               oneOf(p.crop, {"stretch", "cover"}) &&
+               oneOf(p.crop, {"stretch", "cover", "cover-repeat"}) &&
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
       checkMedia(p.texture >= 0 && p.matte.ends_with("luma") && p.postScale == 1);
@@ -113,7 +113,7 @@ struct MediaLayer {
 struct LayerMapping {
   float sx, sy, dy, dx = 0;
   int rotation = 0;
-  bool mirror;
+  bool mirror, repeat;
 
   LayerMapping(const MediaLayer& layer, const Sampler& output, const Sampler& texture, double at) {
     const float aspect = float(output.width) / output.height;
@@ -127,6 +127,7 @@ struct LayerMapping {
     const bool wide = aspect >= layer.minAspect;
     const bool stretch = layer.crop == "stretch" || (wide && layer.stretch);
     mirror = wide && layer.mirror;
+    repeat = layer.crop == "cover-repeat";
     float scale = layer.scale * geometry.scale;
     if (wide) {
       constexpr Easing ease{1./3, 0, 2./3, 1};
@@ -155,6 +156,7 @@ struct LayerMapping {
     if (rotation == 90) uv = {v, 1 - u};
     if (rotation == 180) uv = {1 - u, 1 - v};
     if (rotation == 270) uv = {1 - v, u};
+    if (repeat) return {uv.u - std::floor(uv.u), uv.v - std::floor(uv.v)};
     return mirror ? UV{ae::mirror(uv.u), ae::mirror(uv.v)} : uv;
   }
 };
