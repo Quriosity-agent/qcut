@@ -212,8 +212,10 @@ const WHEEL_PROPERTIES = WHEEL_NAMES.flatMap((wheel) =>
 
 export function ColorWheelSettingsPanel({
 	bindings,
+	showApplyAll = false,
 }: {
 	bindings: ColorSettingsEditorBindings;
+	showApplyAll?: boolean;
 }) {
 	const { settings, onSettingsChange } = bindings;
 	const wheelLabels = wheelDisplayLabels({ mode: settings.wheels.mode });
@@ -344,6 +346,10 @@ export function ColorWheelSettingsPanel({
 					亮度与关键帧
 				</summary>
 				<div className="space-y-3 pt-2">
+					<ColorKeyframedControl
+						property="wheels.strength"
+						bindings={bindings}
+					/>
 					{WHEEL_NAMES.map((wheel) => (
 						<div key={wheel} className="space-y-1">
 							<p className="text-xs font-medium">{wheelLabels[wheel]}</p>
@@ -364,6 +370,16 @@ export function ColorWheelSettingsPanel({
 							/>
 						</div>
 					))}
+					{showApplyAll && (
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							onClick={bindings.onApplyAll}
+						>
+							应用调色到全部片段
+						</Button>
+					)}
 				</div>
 			</details>
 			<div className="flex justify-end border-t border-border/70 pt-3">
