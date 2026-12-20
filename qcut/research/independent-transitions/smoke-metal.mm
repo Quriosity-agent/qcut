@@ -1,6 +1,6 @@
 #include "smoke.hpp"
 
-#include "ae-metal.hpp"
+#include "ae-metal-blur.hpp"
 
 namespace qcut::transitions {
 namespace {
@@ -16,17 +16,7 @@ kernel void zoom(texture2d<float> a [[texture(0)]],
   if (xy.x >= dst.get_width() || xy.y >= dst.get_height()) return;
   const float2 size(dst.get_width(), dst.get_height());
   const float2 uv = (float2(xy) + 0.5f) / size;
-  const float2 bottom(uv.x, 1 - uv.y);
-  const float2 delta = (bottom - float2(0.5f, 0)) * p.intensity;
-  const float count = min(128.f, 5.f + 160.f * (0.9f * length(delta) + 0.1f));
-  const float2 step = delta / count;
-  const float2 start = bottom + step * jitter(bottom * 13.517f);
-  float4 sum = a.sample(linear, uv);
-  for (uint i = 1; i <= uint(count); ++i) {
-    const float2 tap = start - float(i) * step;
-    sum += a.sample(linear, float2(tap.x, 1 - tap.y));
-  }
-  dst.write(sum / (floor(count) + 1), xy);
+  dst.write(zoomBlur(a, uv, p.intensity), xy);
 }
 
 constant float2 taps[] = {
@@ -72,7 +62,7 @@ kernel void composite(texture2d<float> wave [[texture(0)]],
 struct SmokeDevice : ae::Compute {
   id<MTLComputePipelineState> zoom, warp, composite;
 
-  SmokeDevice() : Compute(kernels) {
+  SmokeDevice() : Compute(ae::withBlur(kernels)) {
     zoom = compile(@"zoom");
     warp = compile(@"warp");
     composite = compile(@"composite");
