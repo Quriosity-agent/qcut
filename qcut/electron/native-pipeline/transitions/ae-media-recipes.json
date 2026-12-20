@@ -2217,5 +2217,354 @@
 				"inputs": ["lit", "B"]
 			}
 		]
+	},
+	{
+		"id": "ae-rainbow-beam",
+		"resourceId": "7585399916114054450",
+		"packageHash": "c76f57b1e01441586ed3b174874be44a",
+		"seconds": 2.0,
+		"graph": [
+			{
+				"id": "blurred",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "composite",
+						"filter": {
+							"kind": "gaussian",
+							"keys": [[0.5, 0], [0.833333, 30]]
+						}
+					}
+				],
+				"base": "A"
+			},
+			{
+				"id": "final",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "A",
+						"asset": "zz.mp4",
+						"packed": true,
+						"clock": "video",
+						"matte": "inverse-alpha",
+						"fade": [1.333333, 1.666667, 1, 0.04],
+						"span": 2.03333333333333
+					},
+					{
+						"source": "image",
+						"asset": "output.mp4",
+						"blend": "screen",
+						"clock": "video",
+						"postScale": 1.00769724509168
+					}
+				],
+				"base": "B",
+				"inputs": ["blurred", "B"]
+			}
+		]
+	},
+	{
+		"id": "ae-paper-unfold",
+		"resourceId": "7504268215955033369",
+		"packageHash": "bcf909eb0ce0783f8c468249437826e9",
+		"seconds": 2.0,
+		"graph": [
+			{
+				"id": "clear",
+				"op": "layers",
+				"layers": []
+			},
+			{
+				"id": "placed",
+				"op": "window",
+				"inputs": ["clear", "B"],
+				"pose": {
+					"cx": [
+						[0.566667, 0.5],
+						[0.6, 0.5],
+						[0.666667, 0.5],
+						[0.7, 0.504],
+						[0.766667, 0.504],
+						[0.8, 0.5],
+						[0.866667, 0.5],
+						[0.9, 0.48],
+						[0.966667, 0.48],
+						[1.0, 0.5]
+					],
+					"cy": [
+						[0.566667, 0.5],
+						[0.6, 0.48],
+						[0.666667, 0.48],
+						[0.7, 0.53],
+						[0.766667, 0.53],
+						[0.8, 0.5],
+						[0.866667, 0.5],
+						[0.9, 0.5],
+						[0.966667, 0.5],
+						[1.0, 0.5]
+					],
+					"degrees": [
+						[
+							0.666667,
+							0.0,
+							[0.166666667, 0.166666667, 0.833333333, 0.833333333]
+						],
+						[0.7, -3.5, [0.166666667, 0.166666667, 0.833333333, 0.833333333]],
+						[
+							0.766667,
+							-3.5,
+							[0.166666667, 0.166666667, 0.833333333, 0.833333333]
+						],
+						[0.8, 0.0, [0.166666667, 0.166666667, 0.833333333, 0.833333333]],
+						[
+							0.866667,
+							0.0,
+							[0.166666667, 0.166666667, 0.833333333, 0.833333333]
+						],
+						[0.966667, 0.0]
+					]
+				}
+			},
+			{
+				"id": "reveal",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "B",
+						"asset": "S1.mp4",
+						"clock": "video",
+						"matte": "luma"
+					}
+				],
+				"base": "A",
+				"inputs": ["A", "placed"]
+			},
+			{
+				"id": "shadows",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "S3.mp4",
+						"clock": "video"
+					}
+				]
+			},
+			{
+				"id": "shaded",
+				"op": "blend",
+				"inputs": ["reveal", "shadows"],
+				"mode": "multiply"
+			},
+			{
+				"id": "paper",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "S2_H.mp4",
+						"crop": "split",
+						"clock": "video"
+					}
+				],
+				"base": "A",
+				"inputs": ["shaded", "B"]
+			}
+		]
+	},
+	{
+		"id": "ae-paper-curl",
+		"resourceId": "7504235831272607000",
+		"packageHash": "14946b828b451a76fa6097e1411e0b47",
+		"seconds": 2.0,
+		"graph": [
+			{
+				"id": "clear",
+				"op": "layers",
+				"layers": []
+			},
+			{
+				"id": "placed",
+				"op": "pin-left",
+				"inputs": ["clear", "B"],
+				"top": [
+					[0.3, 0.0],
+					[0.333333, -0.036],
+					[0.4, -0.036],
+					[0.433333, -0.07],
+					[0.5, -0.07],
+					[0.533333, -0.104],
+					[0.6, -0.104],
+					[0.633333, -0.136],
+					[0.7, -0.136],
+					[0.733333, -0.168],
+					[0.8, -0.168],
+					[0.833333, -0.168],
+					[0.9, -0.168],
+					[0.933333, 0.0]
+				],
+				"bottom": [
+					[0.3, 0.0],
+					[0.333333, -0.036],
+					[0.4, -0.036],
+					[0.433333, -0.07],
+					[0.5, -0.07],
+					[0.533333, -0.104],
+					[0.6, -0.104],
+					[0.633333, -0.136],
+					[0.7, -0.136],
+					[0.733333, -0.136],
+					[0.8, -0.136],
+					[0.833333, -0.198],
+					[0.9, -0.198],
+					[0.933333, 0.0]
+				]
+			},
+			{
+				"id": "reveal",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "B",
+						"asset": "S2_1.mp4",
+						"clock": "video",
+						"matte": "luma"
+					}
+				],
+				"base": "A",
+				"inputs": ["A", "placed"]
+			},
+			{
+				"id": "shadows",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "S3.mp4",
+						"clock": "video"
+					}
+				]
+			},
+			{
+				"id": "shaded",
+				"op": "blend",
+				"inputs": ["reveal", "shadows"],
+				"mode": "multiply"
+			},
+			{
+				"id": "paper",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "S2_H.mp4",
+						"crop": "split",
+						"clock": "video"
+					}
+				],
+				"base": "A",
+				"inputs": ["shaded", "B"]
+			}
+		]
+	},
+	{
+		"id": "ae-rectangle-spread",
+		"resourceId": "7614462987855842584",
+		"packageHash": "a05d47730eddfe579041473ac7b6d22e",
+		"seconds": 1.66666666666667,
+		"graph": [
+			{
+				"id": "result",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "B",
+						"asset": "mgg24",
+						"fps": 24,
+						"matte": "alpha",
+						"variants": [
+							{
+								"minAspect": 0,
+								"scale": 2.35,
+								"rotate": 90
+							},
+							{
+								"minAspect": 0.65625,
+								"scale": 1.9,
+								"rotate": 90
+							}
+						],
+						"maxAspect": 0.875,
+						"crop": "fit"
+					},
+					{
+						"source": "B",
+						"asset": "mgg24",
+						"fps": 24,
+						"matte": "alpha",
+						"variants": [
+							{
+								"minAspect": 0.875,
+								"scale": 1
+							},
+							{
+								"minAspect": 1.3888889,
+								"scale": 1.05
+							}
+						],
+						"minAspect": 0.875
+					},
+					{
+						"source": "image",
+						"asset": "mgg24",
+						"fps": 24,
+						"unmultUpper": 1,
+						"variants": [
+							{
+								"minAspect": 0,
+								"scale": 2.35,
+								"rotate": 90
+							},
+							{
+								"minAspect": 0.65625,
+								"scale": 1.9,
+								"rotate": 90
+							}
+						],
+						"filter": {
+							"kind": "sharpen",
+							"radius": 0.05,
+							"strength": 0.2
+						},
+						"maxAspect": 0.875,
+						"crop": "fit"
+					},
+					{
+						"source": "image",
+						"asset": "mgg24",
+						"fps": 24,
+						"unmultUpper": 1,
+						"variants": [
+							{
+								"minAspect": 0.875,
+								"scale": 1
+							},
+							{
+								"minAspect": 1.3888889,
+								"scale": 1.05
+							}
+						],
+						"filter": {
+							"kind": "sharpen",
+							"radius": 0.05,
+							"strength": 0.2
+						},
+						"minAspect": 0.875
+					}
+				],
+				"base": "A"
+			}
+		]
 	}
 ]
