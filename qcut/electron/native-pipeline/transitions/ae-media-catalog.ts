@@ -88,6 +88,7 @@ export function installedMediaIds() {
 
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	// Both preview caches also store built-in effects with unchanged package hashes.
+	if (id === "camera-crane") return [id, "folded-panels-v1"];
 	if (id === "camera-orbit") return [id, "coplanar-depth-v1"];
 	if (id === "spiral-push") return [id, "precise-angle-v1"];
 	if (!id || !MEDIA_VERSIONS.some(([preset]) => preset === id)) return id;
