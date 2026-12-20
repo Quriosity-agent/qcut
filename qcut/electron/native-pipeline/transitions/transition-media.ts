@@ -199,6 +199,8 @@ export async function decodeInput({
 			"-dn",
 			"-vf",
 			normalizeFilter,
+			// Raw packets need no frame-parallel encoder queue.
+			...(onLine ? ["-threads:v", "1"] : []),
 			"-pix_fmt",
 			"rgba",
 			"-f",
