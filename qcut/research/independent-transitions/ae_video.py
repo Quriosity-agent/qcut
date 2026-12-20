@@ -23,8 +23,8 @@ def _dimensions(path: Path) -> tuple[int, int]:
         check=True, capture_output=True, timeout=15,
     )
     tracks = json.loads(result.stdout).get("streams", [])
-    if not tracks or tracks[0].get("codec_name") != "h264" or tracks[0].get("pix_fmt") != "yuv420p":
-        raise ValueError("Expected a planar 4:2:0 H.264 video plate")
+    if not tracks or tracks[0].get("codec_name") not in ("h264", "hevc") or tracks[0].get("pix_fmt") != "yuv420p":
+        raise ValueError("Expected a planar 4:2:0 H.264 or HEVC video plate")
     video = tracks[0]
     width, height = video["width"], video["height"]
     if (not 0 < width <= 4096 or not 0 < height <= 4096 or width % 2 or height % 2
