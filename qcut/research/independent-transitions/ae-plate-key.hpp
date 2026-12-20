@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "ae-chroma-key.hpp"
 #include "ae-transform.hpp"
 
 namespace qcut::transitions::ae {
@@ -51,24 +52,32 @@ struct PlateKey {
   }
 
   static void smoothKey(const Sampler& image, Pixels src, Output dst,
-                         std::vector<std::uint8_t>& scratch, bool white, float smoothness) {
-    // Both smoothing passes use the template's shared portrait textures,
-    // even when the input is landscape or smaller than the texture.
+                         std::vector<std::uint8_t>& scratch, bool white, float smoothness,
+                         const ChromaKey* key = nullptr) {
+    // The pair of shared portrait surfaces can host passes 1+2 or 2+3.
     const Sampler plane(720, 1280);
+    const bool early = key && key->keyOnPlane;
+    const auto& input = early ? plane : image;
+    const auto& output = early ? image : plane;
     const int radius = int(smoothness * 1.1f * 720 * .014f);
-    if (smoothness == 0) return neutral(image, src, dst, white);
-    parallelPass(image, dst, [&](float, float, std::size_t i) {
-      const float a = coverage(readColor(src, i), white) * 255;
-      return Color{a, a, a, 255};
-    });
-    const int size = 2 * radius + 1;
+    const int rows = int(smoothness * 1.1f * std::min(output.width, output.height) * .014f);
+    if (!key && smoothness == 0) return neutral(image, src, dst, white);
     const std::size_t bytes = plane.width * plane.height * 4;
     scratch.resize(bytes * 2);
-    Output blur{scratch.data(), bytes}, vertical{scratch.data() + bytes, bytes};
+    Output blur{scratch.data(), bytes}, shared{scratch.data() + bytes, bytes};
+    Output mask = early ? shared : dst;
+    parallelPass(input, mask, [&](float x, float y, std::size_t i) {
+      const auto p = early ? texture(image, src, {x / input.width, y / input.height}) : readColor(src, i);
+      const float a = key ? key->coverage(p) : coverage(p, white);
+      return Color{a * 255, 0, 0, 255};
+    });
+    const int size = 2 * radius + 1;
     parallelPass(plane, blur, [&](float x, float y, std::size_t) {
       float sum = 0, low = 255, high = 0;
       for (int j = -radius; j <= radius; ++j) {
-        const float a = texture(image, dst, {(x + j) / plane.width, y / plane.height})[0];
+        const float a = early
+            ? mask[(int(y) * plane.width + std::clamp(int(x) + j, 0, int(plane.width - 1))) * 4]
+            : texture(image, mask, {(x + j) / plane.width, y / plane.height})[0];
         sum += a;
         low = std::min(low, a);
         high = std::max(high, a);
@@ -76,22 +85,28 @@ struct PlateKey {
       return Color{sum / size, high, low, 255};
     });
     const float center = 255 * (.5f + smoothness * 1.1f / 3);
-    parallelPass(plane, vertical, [&](float x, float y, std::size_t i) {
-      float sum = 0, low = blur[i + 2], high = low;
-      for (int j = -radius; j <= radius; ++j) {
-        const int row = std::clamp(int(y) + j, 0, int(plane.height - 1));
-        const float a = blur[(row * plane.width + std::size_t(x)) * 4];
+    Output vertical = early ? dst : shared;
+    parallelPass(output, vertical, [&](float x, float y, std::size_t i) {
+      const auto mid = early ? texture(plane, blur, {x / output.width, y / output.height})
+                             : readColor(blur, i);
+      float sum = 0, low = mid[2], high = low;
+      for (int j = -rows; j <= rows; ++j) {
+        const int row = std::clamp(int(y) + j, 0, int(output.height - 1));
+        const float a = early
+            ? texture(plane, blur, {x / output.width, (y + j) / output.height})[0]
+            : blur[(row * plane.width + std::size_t(x)) * 4];
         sum += a;
         low = std::min(low, a);
         high = std::max(high, a);
       }
-      const float a = std::clamp(center + (sum / size - center) * (1 + radius * .2f), low, high);
+      const float average = sum / (2 * rows + 1);
+      const float a = std::clamp(center + (average - center) * (1 + rows * .2f), low, high);
       const float weight = std::min(1.f, 7 * 1.1f * smoothness);
-      return Color{0, 0, 0, std::lerp(std::min<float>(blur[i], a), a, weight)};
+      return Color{0, 0, 0, std::lerp(std::min(mid[0], a), a, weight)};
     });
     parallelPass(image, dst, [&](float x, float y, std::size_t i) {
       auto p = readColor(src, i);
-      const float a = texture(plane, vertical, {x / image.width, y / image.height})[3];
+      const float a = early ? vertical[i + 3] : texture(plane, vertical, {x / image.width, y / image.height})[3];
       for (auto& v : p) v *= a / 255;
       return p;
     });
