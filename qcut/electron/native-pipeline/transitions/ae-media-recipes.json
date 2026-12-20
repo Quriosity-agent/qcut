@@ -2490,7 +2490,7 @@
 								"rotate": 90
 							},
 							{
-								"minAspect": 0.65625,
+								"minAspect": 0.6562500596046448,
 								"scale": 1.9,
 								"rotate": 90
 							}
@@ -2509,7 +2509,7 @@
 								"scale": 1
 							},
 							{
-								"minAspect": 1.3888889,
+								"minAspect": 1.3888888888888888,
 								"scale": 1.05
 							}
 						],
@@ -2527,7 +2527,7 @@
 								"rotate": 90
 							},
 							{
-								"minAspect": 0.65625,
+								"minAspect": 0.6562500596046448,
 								"scale": 1.9,
 								"rotate": 90
 							}
@@ -2551,7 +2551,7 @@
 								"scale": 1
 							},
 							{
-								"minAspect": 1.3888889,
+								"minAspect": 1.3888888888888888,
 								"scale": 1.05
 							}
 						],
