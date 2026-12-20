@@ -207,13 +207,14 @@ class Composition {
 
   void render(Pixels a, Pixels b, Output out, double progress) {
     if (copyEndpoint(image_, a, b, out, progress)) return;
+    const Pixels originalA = a, originalB = b;
     inputs_.prepare(a, b);
     const double time = std::round(progress * 1e6) / 1e6 * (duration_ - trim_);
     const auto compose = [&](const MediaGroup& group, Pixels left, Pixels right, Output target, double t) {
       group.initialize(left, right, target);
       for (const auto& layer : group.layers) draw(layer, left, right, target, t);
     };
-    if (graph_) graph_->render(image_, a, b, out, time, compose);
+    if (graph_) graph_->render(image_, a, b, out, time, compose, originalA, originalB);
     else compose(group_, a, b, out, time);
   }
 };
