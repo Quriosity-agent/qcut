@@ -4,6 +4,7 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from ae_video_clock import video_clock
 
@@ -15,7 +16,7 @@ def box(name, data, *, wide=False):
 
 
 def movie(samples=46, ticks=1534, scale=1000, *, version=0, tail=(), kind=b"vide",
-          edit=None, timescale=15360, interval=512):
+          edit=None, timescale=15360, interval=512, audio_ticks=0):
     timestamps = bytes([version]) + bytes(11 + 8 * version)
     mvhd = box(b"mvhd", timestamps + struct.pack(">II", scale, 4000))
     tkhd = box(b"tkhd", timestamps + bytes(8) + ticks.to_bytes(4 + 4 * version, "big"))
@@ -29,7 +30,8 @@ def movie(samples=46, ticks=1534, scale=1000, *, version=0, tail=(), kind=b"vide
         width = 4 + version * 4
         entry = edit.to_bytes(width, "big") + bytes(width) + struct.pack(">I", 65536)
         tkhd += box(b"edts", box(b"elst", bytes([version]) + bytes(3) + struct.pack(">I", 1) + entry))
-    audio = box(b"trak", box(b"mdia", box(b"hdlr", bytes(8) + b"soun")))
+    audio_header = box(b"tkhd", timestamps + bytes(8) + struct.pack(">I", audio_ticks))
+    audio = box(b"trak", audio_header + box(b"mdia", box(b"hdlr", bytes(8) + b"soun"))) if audio_ticks else b""
     return box(b"mdat", bytes(73)) + box(b"moov", mvhd + audio + box(b"trak", tkhd + mdia), wide=True)
 
 
@@ -66,10 +68,47 @@ class VideoClockTests(unittest.TestCase):
         self.assertEqual(clock.frames, 59)
         self.assertAlmostEqual(clock.fps, 29.9949161159)
 
+    @patch("ae_video_clock.sys.platform", "darwin")
+    @patch("ae_video_clock.subprocess.run")
+    def test_effective_count_uses_rate_and_full_asset_duration(self, run):
+        # An audio track can extend playback beyond the video's final sample.
+        run.return_value.stdout = '[30, "1515", 1000]'
+        clock = self.parse(movie(45, 1500, audio_ticks=1515))
+        self.assertEqual((clock.frames, clock.milliseconds), (45, 1515))
+        self.assertAlmostEqual(clock.fps, 29.702970297)
+        run.return_value.stdout = '[20, "99712", 48000]'
+        clock = self.parse(movie(31, 1550, timescale=1000, interval=50, audio_ticks=2077))
+        self.assertEqual((clock.frames, clock.milliseconds), (42, 2077.3330078125))
+
+    @patch("ae_video_clock.sys.platform", "darwin")
+    @patch("ae_video_clock.subprocess.run")
+    def test_uneven_intervals_can_have_fewer_indices_than_samples(self, run):
+        run.return_value.stdout = '[19.018404, "1550", 1000]'
+        data = movie(15, 1550, timescale=1000, interval=20, tail=[(15, 80), (1, 50)])
+        clock = self.parse(data)
+        self.assertEqual((clock.frames, clock.milliseconds), (29, 1550))
+        self.assertAlmostEqual(clock.fps, 29 * 1000 / 1550)
+        self.assertFalse(run.call_args.kwargs.get("shell", False))
+
+    @patch("ae_video_clock.sys.platform", "darwin")
+    @patch("ae_video_clock.subprocess.run")
+    def test_malformed_asset_metadata_and_extreme_counts(self, run):
+        data = movie(15, 1550, timescale=1000, interval=20, tail=[(15, 80), (1, 50)])
+        for output in ("", "[0,1,1]", "[20,10,0]", "[null,10,1]", "[50,1550,1000]"):
+            run.return_value.stdout = output
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                self.parse(data)
+
+    @patch("ae_video_clock.sys.platform", "linux")
+    def test_no_nominal_rate_fallback_for_complex_timing(self):
+        with self.assertRaisesRegex(ValueError, "AVFoundation"):
+            self.parse(movie(10, 700, interval=20, timescale=1000, tail=[(10, 50)]))
+
     def test_reject_invalid_timing_and_truncated_boxes(self):
         for data in (movie(scale=0), movie(ticks=0), movie(samples=0), movie(samples=241),
                      movie(ticks=2), movie(edit=600), movie(edit=0), movie()[:-1], movie(kind=b"soun"), movie(tail=[(1, 200)]),
-                     movie(tail=[(3, 1)]), movie(version=2), b"\0\0\0\x04moov",
+                     movie(tail=[(3, 1)]), movie(tail=[(0, 5)]), movie(tail=[(5, 0)]),
+                     movie(tail=[(200, 200)]), movie(version=2), b"\0\0\0\x04moov",
                      box(b"moov", b""), struct.pack(">I4s", 1, b"moov")):
             with self.subTest(length=len(data)), self.assertRaises(ValueError):
                 self.parse(data)
