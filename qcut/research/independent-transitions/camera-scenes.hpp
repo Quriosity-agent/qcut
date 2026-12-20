@@ -13,6 +13,11 @@ using depth::X;
 using depth::Y;
 using depth::Z;
 
+// Quaternion to Euler conversion locks pitch near the vertical singularity.
+inline bool locksPitch(float pitch) {
+  return std::abs(std::sin(pitch)) >= .999f;
+}
+
 // At seek, one family holds the initial pose for 10 ms. The other samples
 // pending tweens in descending delay order, with stable ties in creation order.
 inline double phaseAt(double ms, double delay, double duration) {
