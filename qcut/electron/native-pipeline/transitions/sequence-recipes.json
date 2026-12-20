@@ -407,5 +407,54 @@
 		"packageHash": "cdda6cbc8ec67b991ed70e8c226d2de6",
 		"frames": 120,
 		"mode": "blink"
+	},
+	{
+		"id": "seq-burn",
+		"resourceId": "7089309494550729253",
+		"packageHash": "49182ba45641f6e2c929b9c6a4a9187b",
+		"frames": 63,
+		"mode": "fire-up"
+	},
+	{
+		"id": "seq-burn-ii",
+		"resourceId": "7089307363806548510",
+		"packageHash": "9af166f1263497806ad2545717ce5008",
+		"frames": 58,
+		"mode": "fire-side"
+	},
+	{
+		"id": "seq-burn-iii",
+		"resourceId": "7088523814102897188",
+		"packageHash": "e5567ce6d07d57108f219da2e9470043",
+		"frames": 62,
+		"mode": "fire-center"
+	},
+	{
+		"id": "seq-cute-burst",
+		"resourceId": "7187674415268631101",
+		"packageHash": "b5fdd9e1d74141d7d183a6592604f0a1",
+		"frames": 50,
+		"mode": "burst"
+	},
+	{
+		"id": "seq-fog",
+		"resourceId": "7216171159589491259",
+		"packageHash": "44293999b42b07551af6655dc61f417e",
+		"frames": 120,
+		"mode": "fog"
+	},
+	{
+		"id": "seq-snow-slide",
+		"resourceId": "7169510140138230285",
+		"packageHash": "e9c6cb2fd3909376c195551351c224fb",
+		"frames": 40,
+		"mode": "snow-slide"
+	},
+	{
+		"id": "seq-camera-ii",
+		"resourceId": "7109727014780670495",
+		"packageHash": "826eac909c3abb345734e164e887e973",
+		"frames": 55,
+		"mode": "camera-lens"
 	}
 ]
