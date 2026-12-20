@@ -15,6 +15,8 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "premultiply": set(),
+    "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
     "spin-prism": {"amount"},
     "radial-prism": {"amount"},
     "rgb-offset": {"dx", "dy"},
@@ -62,6 +64,7 @@ FIELDS = {
     "wave": {"mode"},
 }
 UNARY_OPS = {
+    "pan-shutter", "premultiply",
     "spin-prism", "radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
@@ -235,6 +238,15 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             line(stream, low, high, number(node.get("erode", 1.2), 0, 5))
             write_track(stream, line, node.get("radius", 0), (0, 0, 1000))
             write_track(stream, line, node.get("exposure", 1), (1, 0, 20))
+        elif op == "pan-shutter":
+            count = node.get("samples", 64)
+            if type(count) is not int or not 8 <= count <= 64:
+                raise ValueError("Invalid pan shutter samples")
+            line(stream, number(node.get("lag", 1/30), 0, 1), number(node.get("center", -.25), -1, 1),
+                 number(node.get("aperture", 1), 0, 1), count)
+            for key in ("x", "y"):
+                write_track(stream, line, node.get(key, .5), (.5, -8, 8))
+            write_track(stream, line, node.get("scale", 1), (1, .01, 16))
         elif op == "tilt-shutter":
             count = node.get("samples", 24)
             if type(count) is not int or not 2 <= count <= 64:
