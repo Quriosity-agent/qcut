@@ -63,8 +63,12 @@ struct Sampler {
 
   // UVs start at the top left. Clamp both taps to the selected image.
   Color sample(Pixels image, float u, float v) const {
-    const float x = std::min(float(width - 1), std::max(0.f, u * width - 0.5f));
-    const float y = std::min(float(height - 1), std::max(0.f, v * height - 0.5f));
+    return sampleXY(image, u * width, v * height);
+  }
+
+  Color sampleXY(Pixels image, float u, float v) const {
+    const float x = std::min(float(width - 1), std::max(0.f, u - 0.5f));
+    const float y = std::min(float(height - 1), std::max(0.f, v - 0.5f));
     const auto col = static_cast<std::size_t>(x);
     const auto row = static_cast<std::size_t>(y);
     const auto right = std::min(col + 1, width - 1);
