@@ -185,6 +185,7 @@ def write_sequence(stream, recipe, package):
         raise ValueError("Invalid sequence timing")
     directories = {
         "overlay": ["resource1/texture"],
+        "flipped": ["resource1/texture"],
         "straight": ["resource1/texture"],
         "alpha": ["resource/texture"],
         "matte": ["resource/sucai_texture", "resource/matting_texture"],
