@@ -1,5 +1,8 @@
 import type { BrowserWindow } from "electron";
 import {
+	clickFitsDeadline,
+	POINTER_PRESS_MS,
+	POINTER_DOUBLE_CLICK_GAP_MS,
 	type AgentKeyboardModifier,
 	type AgentKeyboardPressRequest,
 	type AgentKeyboardResult,
@@ -40,8 +43,6 @@ import { AgentPointerGroup } from "./agent-pointer-group.js";
 export { AgentPointerError } from "./agent-pointer-error.js";
 export { buildPointerMovementPath } from "./agent-pointer-motion.js";
 
-const POINTER_PRESS_MS = 55;
-const POINTER_DOUBLE_CLICK_GAP_MS = 80;
 const POINTER_HOVER_SETTLE_MS = 180;
 const KEY_PRESS_MS = 35;
 const KEY_SEQUENCE_INTERVAL_MS = 45;
@@ -295,6 +296,32 @@ export class AgentPointerController {
 			operation: async ({ session }) => {
 				const button: AgentPointerButton = request.button ?? "left";
 				const clickCount = clampClickCount(request.clickCount);
+				const checkTime = ({
+					remainingClicks,
+					movementMs = 0,
+				}: {
+					remainingClicks: number;
+					movementMs?: number;
+				}) => {
+					if (
+						session.deadline !== undefined &&
+						!clickFitsDeadline({
+							clickCount: remainingClicks,
+							holdMs: request.holdMs,
+							durationMs: movementMs,
+							remainingMs: session.deadline - Date.now(),
+						})
+					) {
+						throw new AgentPointerError({
+							statusCode: 504,
+							message: "Insufficient time to complete the requested click.",
+						});
+					}
+				};
+				checkTime({
+					remainingClicks: clickCount,
+					movementMs: request.durationMs,
+				});
 				const target = await this.moveTo({
 					session,
 					target: request,
@@ -307,6 +334,8 @@ export class AgentPointerController {
 					if (count > 1) {
 						await this.sleep({ durationMs: POINTER_DOUBLE_CLICK_GAP_MS });
 					}
+					// Resolution, event dispatch and timers consume the same request budget.
+					checkTime({ remainingClicks: clickCount - count + 1 });
 					await this.pressCycle({
 						session,
 						target,
