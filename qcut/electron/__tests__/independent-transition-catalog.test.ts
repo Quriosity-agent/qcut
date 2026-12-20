@@ -29,7 +29,7 @@ it("maps each pinned catalog version once and never claims a similarly named fal
 	);
 	expect(ids.size).toBe(INDEPENDENT_TRANSITIONS.length);
 	expect(nativeIds.size).toBe(ids.size);
-	expect(ids.size).toBeGreaterThanOrEqual(60);
+	expect(ids.size).toBeGreaterThanOrEqual(61);
 	for (const preset of INDEPENDENT_TRANSITIONS) {
 		const { id, nativeId, localizedName, packageHash, defaultDuration } =
 			preset;
@@ -71,6 +71,11 @@ it("maps each pinned catalog version once and never claims a similarly named fal
 	}
 	expect(resolveIndependentPreset({ value: "翻篇" })?.id).toBe("card-flip");
 	expect(resolveIndependentPreset({ value: "翻页" })?.id).toBe("page-turn");
+	expect(resolveIndependentPreset({ value: "烟雾转场" })).toMatchObject({
+		id: "smoke",
+		nativeId: "jianying-local-smoke",
+		defaultDuration: 1.5,
+	});
 });
 
 const tools = path.resolve(
