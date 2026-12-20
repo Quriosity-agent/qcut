@@ -33,7 +33,12 @@ const useMetal = process.platform === "darwin";
 const sources = [
 	"transition-cli.cpp",
 	...(useMetal
-		? ["noise-sine.mm", "smoke-metal.mm", "circle-split-metal.mm"]
+		? [
+				"noise-sine.mm",
+				"smoke-metal.mm",
+				"circle-split-metal.mm",
+				"band-slide-metal.mm",
+			]
 		: []),
 ];
 const flags = [
@@ -46,6 +51,7 @@ const flags = [
 				"-DQCUT_METAL_SINE",
 				"-DQCUT_METAL_SMOKE",
 				"-DQCUT_METAL_CIRCLE",
+				"-DQCUT_METAL_BANDS",
 				"-fobjc-arc",
 				"-framework",
 				"Metal",
