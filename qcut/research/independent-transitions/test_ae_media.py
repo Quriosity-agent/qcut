@@ -71,6 +71,10 @@ class HostTests(unittest.TestCase):
 
     def test_directional_native_plateaus_and_center_hold(self):
         cases = {
+            "star-zoom": [(55, 19, 137), (0, 19, 200), (0, 19, 200), (0, 19, 200)],
+            "glow-zoom": [(202, 22, 0), (0, 19, 204), (0, 19, 202), (0, 20, 200)],
+            "square-blur-ii": [(185, 19, 0), (211, 23, 0), (0, 23, 229), (0, 20, 206)],
+            "vertical-stretch": [(187, 20, 0), (232, 26, 0), (0, 25, 248), (0, 20, 210)],
             "thriller-flash": [(255, 79, 0), A[:3], B[:3], (0, 41, 255)],
             "horizontal-blur": [(221, 116, 182), (210, 153, 247),
                                 (202, 149, 248), (78, 100, 253)],
@@ -82,8 +86,111 @@ class HostTests(unittest.TestCase):
                     for actual, expected in zip(result[frame], (*rgb, 255)):
                         self.assertLessEqual(abs(actual - expected), 1)
 
+    def test_aperture_and_shutter_native_highlights(self):
+        self.assertEqual(self.render("square-blur-ii", width=2, height=2)[4], (0, 0, 0, 0))
+        width, height, frames = 128, 96, 41
+        image = b"".join(
+            bytes((255, 240, 202, 255) if 58 <= x <= 68 and 44 <= y <= 52 else (2, 12, 32, 255))
+            for y in range(height) for x in range(width)
+        )
+        left, right = self.root / "spot-a", self.root / "spot-b"
+        left.write_bytes(image * (frames // 2))
+        right.write_bytes(image * (frames - frames // 2))
+        # Same input on both sides isolates aperture geometry and camera motion from the cut.
+        probes = [(12, 68, 48), (20, 68, 48), (20, 71, 48), (20, 65, 37),
+                  (21, 71, 48), (21, 64, 40), (21, 70, 54)]
+        reference = {
+            "glow-zoom": [255, 199, 2, 2, 2, 2, 2],
+            "square-blur-ii": [255, 255, 255, 245, 200, 64, 85],
+            "vertical-stretch": [181, 3, 3, 255, 2, 2, 8],
+            "star-zoom": [253, 255, 154, 2, 138, 50, 123],
+        }
+        for preset, expected in reference.items():
+            with self.subTest(preset=preset):
+                out = self.root / f"spot-{preset}.rgba"
+                subprocess.run([
+                    self.binary, "--preset", preset, "--frames", str(frames),
+                    "--width", str(width), "--height", str(height),
+                    "--input-a", left, "--input-b", right, "--output", out,
+                ], check=True, env=self.env, timeout=20)
+                data = out.read_bytes()
+                self.assertEqual(len(data), len(image) * frames)
+                self.assertEqual(data[:len(image)], image)
+                self.assertEqual(data[-len(image):], image)
+                for (frame, x, y), red in zip(probes, expected):
+                    actual = data[frame * len(image) + (y * width + x) * 4]
+                    self.assertLessEqual(abs(actual - red), 2, (frame, x, y))
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sequence_clock_numeric_order_and_alpha(self):
+        name = "seq-test"
+        preset = dict(id=name, resourceId="123", packageHash="a" * 32, frames=11,
+                      offset=1, mode="straight", cut=.75)
+        self.recipe = preset
+        folder = self.resource.parent / "xshader" / "resource1" / "texture"
+        folder.mkdir(parents=True)
+        for i in range(11):
+            Image.new("RGBA", (2, 2), (20 * i, 0, 0, 128)).save(folder / f"a{i}.png")
+        self.build()
+        output = self.render(name)
+        self.assertEqual(output[1], (110, 10, 0, 255))
+        self.assertEqual(output[6], (180, 10, 0, 255))
+        self.assertEqual(output[7], (100, 10, 100, 255))
+        preset.update(split=7, offset=0)
+        self.build(replace=True)
+        split = self.render(name)
+        self.assertEqual(split[1][0], 100)
+        self.assertEqual(split[2][0], 140)
+        preset["split"] = 11
+        with self.assertRaises(ValueError):
+            self.build(replace=True)
+        preset["split"] = 0
+        (folder / "a9.png").rename(folder / "a08.png")
+        with self.assertRaises(ValueError):
+            self.build(replace=True)
+        (folder / "a08.png").rename(folder / "a12.png")
+        with self.assertRaises(ValueError):
+            self.build(replace=True)
+        self.assertEqual(self.render(name), split)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sequence_mask_and_matte_polarity(self):
+        name = "seq-mask"
+        self.recipe = dict(id=name, resourceId="123", packageHash="a" * 32,
+                           frames=1, mode="alpha")
+        root = self.resource.parent / "xshader" / "resource"
+        for folder, color in [("texture", (0, 0, 0, 255)), ("matting_texture", (255, 0, 0, 255)),
+                              ("sucai_texture", (0, 0, 0, 0))]:
+            (root / folder).mkdir(parents=True)
+            Image.new("RGBA", (1, 1), color).save(root / folder / "mask0.png")
+        self.build()
+        self.assertEqual(self.render(name)[1], B)
+        self.recipe["mode"] = "matte"
+        self.build(replace=True)
+        self.assertEqual(self.render(name)[7], A)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_flipped_sequence_only_reverses_covered_rows(self):
+        name = "seq-flipped"
+        self.recipe = dict(id=name, resourceId="123", packageHash="a" * 32,
+                           frames=1, mode="flipped", premultiplied=True)
+        folder = self.resource.parent / "xshader" / "resource1" / "texture"
+        folder.mkdir(parents=True)
+        plate = Image.new("RGBA", (2, 2), (80, 80, 80, 0))
+        plate.putpixel((1, 0), (0, 0, 0, 1))
+        plate.save(folder / "frame0.png")
+        self.build()
+        left, right, out = (self.root / f for f in ("left", "right", "result"))
+        left.write_bytes(bytes(A) * 2 + bytes(B) * 2)
+        right.write_bytes(bytes(B) * 8)
+        subprocess.run([
+            self.binary, "--preset", name, "--frames", "3", "--width", "2", "--height", "2",
+            "--input-a", left, "--input-b", right, "--output", out,
+        ], check=True, env=self.env, timeout=20)
+        self.assertEqual(out.read_bytes()[16:24], bytes(A) + bytes((0, 20, 199, 255)))
+
     def test_no_implicit_media_or_path_traversal(self):
-        for preset in ("ae-unit", "ae-../unit", "ae-", "ae-Uppercase"):
+        for preset in ("ae-unit", "ae-../unit", "ae-", "ae-Uppercase", "seq-../test", "seq-"):
             self.probe_failure(preset)
 
     @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
