@@ -1,0 +1,103 @@
+"""Generated plates cover film edges, nested transforms and adjustment passes."""
+
+import unittest
+from unittest.mock import patch
+
+from test_ae_media import A, B, MediaFixture, np
+
+
+@unittest.skipIf(np is None, "Requires NumPy and Pillow")
+class FilmTests(MediaFixture):
+    def setUp(self):
+        super().setUp()
+        self.recipe.pop("base")
+        self.recipe.pop("layers")
+
+    def frames(self, *nodes, width=24, height=16):
+        self.recipe["graph"] = list(nodes)
+        self.build(replace=True)
+        self.render(width=width, height=height, n=9)
+        return np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(9, height, width, 4)
+
+    def test_jpeg_negative_and_mismatched_header(self):
+        from PIL import Image
+
+        folder = self.resource / "images"
+        folder.mkdir()
+        asset = folder / "white.jpg"
+        Image.new("RGB", (12, 8), "white").save(asset)
+        plate = dict(id="film", op="layers", layers=[dict(source="image", asset=asset.name)])
+        negative = dict(id="flip", op="negative", inputs=["film"])
+        self.assertTrue(np.all(self.frames(plate, negative)[4] == (0, 0, 0, 255)))
+        Image.new("RGB", (12, 8), "white").save(asset, format="PNG")
+        with self.assertRaises(ValueError):
+            self.frames(plate, negative)
+
+    def test_half_coverage_negative_and_adjustment(self):
+        from PIL import Image
+
+        Image.new("RGBA", (5, 3), (255, 0, 0, 128)).save(self.seq / "00.png")
+        plate = dict(id="film", op="layers", layers=[dict(source="image", asset="test")])
+        negative = dict(id="flip", op="negative", inputs=["film"])
+        self.assertTrue(np.all(self.frames(plate, negative)[4] == (0, 128, 128, 128)))
+        clear = dict(id="clear", op="layers")
+        blend = dict(id="fade", op="blend", inputs=["clear", "film"],
+                     opacity=.5, mode="interpolate")
+        self.assertTrue(np.all(self.frames(clear, plate, blend)[4] == (32, 0, 0, 64)))
+
+    def test_parent_zoom_and_end_of_mask(self):
+        clear = dict(id="clear", op="layers")
+        card = dict(id="card", op="window", inputs=["clear", "A"], inner=True,
+                    parentScale=[[0, .5], [.5, 1]], bridgeAtStop=True, stop=.5,
+                    pose=dict(width=.5, height=.5, radius=200))
+        p = self.frames(clear, card)
+        np.testing.assert_array_equal(p[2, 8, 6], (0, 0, 0, 0))
+        np.testing.assert_array_equal(p[2, 8, 12], A)
+        np.testing.assert_array_equal(p[4, 4, 6], B)
+        self.assertFalse(p[5].any())
+        card["bridgeAtStop"] = False
+        self.assertFalse(self.frames(clear, card)[4].any())
+        card["bridgeAtStop"] = True
+        with patch("test_ae_media.A", (64, 0, 0, 128)), patch("test_ae_media.B", (0, 0, 64, 128)):
+            np.testing.assert_array_equal(self.frames(clear, card)[4, 8, 12], (48, 0, 64, 224))
+
+    def test_directional_blur_preserves_encoded_premultiplication(self):
+        clear = dict(id="clear", op="layers")
+        bar = dict(id="bar", op="window", inputs=["clear", "A"], pose=dict(height=.25))
+        blur = dict(id="soft", op="directional-blur", inputs=["bar"], amount=100)
+        p = self.frames(clear, bar, blur, width=32, height=64)[4]
+        self.assertTrue(0 < p[23, 16, 3] < 255)
+        np.testing.assert_allclose(p[:, :, 0], p[:, :, 3] * (180 / 255), atol=2)
+        blur["vertical"] = False
+        self.assertEqual(self.frames(clear, bar, blur, width=32, height=64)[4, 22, 16, 3], 0)
+        blur["amount"] = 0
+        self.assertGreater(self.frames(clear, bar, blur, width=32, height=64)[4, 23, 16, 3], 0)
+        self.frames(clear, bar, blur, width=1, height=1)
+
+    def test_invalid_film_options(self):
+        for node in (dict(op="window", parentScale=-1), dict(op="window", bridgeAtStop=1),
+                     dict(op="directional-blur", amount=201), dict(op="negative", inputs=["A", "B"])):
+            with self.subTest(node=node), self.assertRaises(ValueError):
+                self.frames(dict(id="invalid", **node))
+
+    def test_backside_projection_and_edge_on_views(self):
+        clear = dict(id="clear", op="layers")
+        tile = dict(id="tile", op="window", inputs=["clear", "A"],
+                    pose=dict(cx=.25, cy=.25, width=.5, height=.5))
+        card = dict(id="card", op="window", inputs=["clear", "tile"])
+        for pitch, yaw, expected in ((0, 180, (4, 18)), (180, 0, (12, 6)), (180, 180, (12, 18))):
+            with self.subTest(pitch=pitch, yaw=yaw):
+                p = self.frames(clear, tile, card | dict(pose=dict(pitch=pitch, yaw=yaw)))[4]
+                np.testing.assert_array_equal(p[expected], A)
+                self.assertFalse(p[4, 6].any())
+        edge = card | dict(pose=dict(yaw=90))
+        self.assertFalse(self.frames(clear, tile, edge)[4].any())
+
+    def test_overshoot_is_limited_to_rotation_values(self):
+        card = dict(id="card", op="window")
+        arc = [[0, 0, [.25, -.3, .75, 1.2]], [1, 1]]
+        self.frames(card | dict(pose=dict(degrees=arc, pitch=arc)))
+        for pose in (dict(opacity=arc), dict(yaw=[[0, 0, [-.3, 0, 1, 1]], [1, 90]]),
+                     dict(degrees=[[0, 0, [0, 0, 1, 3]], [1, 90]]), dict(yaw=36001)):
+            with self.subTest(pose=pose), self.assertRaises(ValueError):
+                self.frames(card | dict(pose=pose))
