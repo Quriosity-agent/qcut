@@ -37,6 +37,7 @@ struct ScreenEdge {
   std::int64_t a, b, c;
   bool covers(std::int64_t x, std::int64_t y) const { return a * x + b * y + c >= 0; }
 };
+enum class Composite { Premultiplied, Straight, Replace };
 struct Face {
   Vec inverseDepth, u, v;
   Pixels pixels;
@@ -46,13 +47,13 @@ struct Face {
   std::array<ScreenEdge, 4> edges{};
   bool snapped = false;
   bool closed = false;
+  Composite blend = Composite::Premultiplied;
   std::array<Vec, 2> gradient{};
   Vec diagonal{};
   std::array<Vec, 2> origin{};
 };
 
 enum class DepthTest { Less, LessEqual };
-enum class Composite { Premultiplied, Straight, Replace };
 
 class Scene {
   std::vector<Face> faces_;
@@ -100,6 +101,7 @@ class Scene {
     const auto u = coeff(horizontal), v = coeff(vertical);
     faces_.push_back({d, u, v, pixels, offset, gain, width, height, row, plane < 0,
                       edge(d * .5f + u), edge(d * .5f - u), edge(d * .5f - v), edge(d * .5f + v)});
+    faces_.back().blend = composite_;
     if (!multi_) projectEdges(faces_.back(), horizontal, vertical, rel);
   }
 
@@ -156,6 +158,8 @@ class Scene {
   }
 
  public:
+  void setBlend(Composite mode) { composite_ = mode; }
+
   void box(Pixels src, Vec origin, Vec dx, Vec dy, Vec dz, float width = 1, float offset = 0,
            float gain = 1) {
     const auto start = faces_.size();
@@ -179,9 +183,10 @@ class Scene {
     return color;
   }
 
- private:
   // Each scene uses a fixed square target and only then scales to the project.
   static constexpr int extent = 1024;
+
+ private:
   struct Point {
     float z = 0;
     Color color{0, 0, 0, 255};
@@ -193,15 +198,15 @@ class Scene {
     const float v = (.5f - f.v.dot(ray) * inv) * f.height + f.row;
     return shader(f, u, v);
   }
-  void blend(Point& point, const Color& src, float z) const {
+  static void blend(Point& point, const Color& src, float z, Composite mode) {
     point.z = z;
-    if (composite_ == Composite::Replace) {
+    if (mode == Composite::Replace) {
       for (unsigned k = 0; k < 4; k++) point.color[k] = std::nearbyint(src[k]);
       return;
     }
     const float a = src[3] / 255;
     for (unsigned k = 0; k < 4; k++) {
-      const float value = src[k] * (composite_ == Composite::Straight ? a : 1);
+      const float value = src[k] * (mode == Composite::Straight ? a : 1);
       point.color[k] = std::min(255.f, std::nearbyint(value + (1 - a) * point.color[k]));
     }
   }
@@ -257,7 +262,7 @@ class Scene {
         } else if (!visible(z, p.z)) continue;
         previous = &f;
       }
-      blend(p, shade(shader, f, ray), z);
+      blend(p, shade(shader, f, ray), z, f.blend);
     }
     return p.color;
   }
@@ -282,7 +287,7 @@ class Scene {
           color = shade(shader, f, ray);
           shaded = true;
         }
-        blend(p, color, z);
+        blend(p, color, z, f.blend);
       }
     }
     Color result{};
@@ -298,7 +303,7 @@ class Scene {
     std::array<Mask, grid * grid> masks{};
     for (std::size_t index = 0; index < faces_.size(); ++index) {
       const auto& f = faces_[index];
-      if (cullRear && f.closed && f.back) continue;
+      if (cullRear && f.blend != Composite::Replace && f.closed && f.back) continue;
       const Vec d = f.inverseDepth * .5f;
       for (int y = 0; y < grid; ++y) {
         for (int x = 0; x < grid; ++x) {
@@ -328,17 +333,23 @@ class Scene {
   template <class Material>
   void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque,
             const Material& shader) const {
+    drawSquare(buf, opaque, shader);
+    const Sampler working(extent, extent);
+    ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
+      return sample(working, buf, x * extent / image.width, y * extent / image.height);
+    });
+  }
+
+  template <class Material>
+  void drawSquare(std::vector<std::uint8_t>& buf, bool opaque, const Material& shader) const {
     const Sampler working(extent, extent);
     buf.resize(extent * extent * 4);
     // Closed boxes hide their rear faces only when every input pixel is opaque.
-    const auto masks = tiles(opaque && composite_ != Composite::Replace);
+    const auto masks = tiles(opaque);
     ae::parallelPass(working, buf, [&](float x, float y, std::size_t) {
       Vec ray = forward_ + right_ * (2 * x / extent - 1) + up_ * (1 - 2 * y / extent);
       const auto& mask = masks[int(y) / (extent / grid) * grid + int(x) / (extent / grid)];
       return multi_ ? antialias(shader, ray, mask) : raster(shader, ray, mask, x * 256, y * 256);
-    });
-    ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
-      return sample(working, buf, x * extent / image.width, y * extent / image.height);
     });
   }
 };
