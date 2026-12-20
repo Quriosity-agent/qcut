@@ -4,10 +4,17 @@
  * @module electron/native-pipeline/cli/cli-handlers-pointer
  */
 
+import { resolveJsonInput } from "../editor/editor-api-types.js";
 import type { EditorApiClient } from "../editor/editor-api-client.js";
 import type { CLIRunOptions, CLIResult } from "./cli-runner/types.js";
-import { waitForRequestedState } from "./cli-handlers-pointer-targets.js";
 import {
+	NAMED_POINTER_CAPABILITY,
+	requiresNamedPointerSupport,
+	waitForRequestedState,
+} from "./cli-handlers-pointer-targets.js";
+import {
+	pointerScope,
+	windowScopeError,
 	postTargetAction,
 	handleDrag,
 	handleScroll,
@@ -24,7 +31,33 @@ export async function handlePointerCommand({
 	options: CLIRunOptions;
 }): Promise<CLIResult> {
 	const action = options.command.split(":")[2];
+	if (action === "sequence") return runPointerSequence({ client, options });
+	const invalid = windowScopeError(options);
+	if (invalid) return invalid;
+	if (
+		requiresNamedPointerSupport({
+			action,
+			pointerId: options.pointerId,
+			windowId: options.windowId,
+		})
+	) {
+		await client.requireCapability(NAMED_POINTER_CAPABILITY);
+	}
 	switch (action) {
+		case "swarm": {
+			if (!options.data)
+				return {
+					success: false,
+					error: "Supply a JSON array of named pointer targets with --data.",
+				};
+			const pointers = await resolveJsonInput(options.data);
+			const data = await client.post("/api/claude/pointer/swarm", {
+				pointers,
+				windowId: options.windowId,
+				durationMs: options.durationMs,
+			});
+			return { success: true, data };
+		}
 		case "move":
 		case "hover":
 		case "click":
@@ -33,8 +66,6 @@ export async function handlePointerCommand({
 			return await postTargetAction({ client, options, action });
 		case "drag":
 			return await handleDrag({ client, options });
-		case "sequence":
-			return await runPointerSequence({ client, options });
 		case "wait-for": {
 			const requested = options.target ?? options.text;
 			if (!requested) {
@@ -54,14 +85,24 @@ export async function handlePointerCommand({
 		case "scroll":
 			return await handleScroll({ client, options });
 		case "hide": {
-			const data = await client.post("/api/claude/pointer/hide", {});
+			const data = await client.post(
+				"/api/claude/pointer/hide",
+				pointerScope(options)
+			);
 			return { success: true, data };
 		}
 		case "state": {
 			const data = await client.get(
 				"/api/claude/pointer/state",
-				typeof options.windowId === "number"
-					? { windowId: String(options.windowId) }
+				options.pointerId !== undefined || options.windowId !== undefined
+					? {
+							...(options.pointerId !== undefined
+								? { pointerId: options.pointerId }
+								: {}),
+							...(options.windowId !== undefined
+								? { windowId: String(options.windowId) }
+								: {}),
+						}
 					: undefined
 			);
 			return { success: true, data };
@@ -73,7 +114,7 @@ export async function handlePointerCommand({
 		default:
 			return {
 				success: false,
-				error: `Unknown pointer action: ${action ?? ""}. Available: move, hover, click, double-click, right-click, drag, scroll, wait-for, sequence, hide, state, hit-test, drop-files`,
+				error: `Unknown pointer action: ${action ?? ""}. Available: swarm, move, hover, click, double-click, right-click, drag, scroll, wait-for, sequence, hide, state, hit-test, drop-files`,
 			};
 	}
 }
