@@ -169,9 +169,9 @@ class CompositionGraph {
         archive.record(node.strength);
         checkMedia(node.strength >= 1 && node.strength <= 1000);
         node.amount.read(archive, -100, 100);
-      } else if (node.op == "barrel-lens") {
+      } else if (node.op == "barrel-lens" || node.op == "pincushion-lens") {
         checkMedia(a.index == b.index);
-        node.amount.read(archive, 0, 162);
+        node.amount.read(archive, 0, node.op == "pincushion-lens" ? 150 : 162);
       } else if (node.op == "axis-blur" || node.op == "gaussian-blur" || node.op == "directional-blur") {
         archive.record(node.strength, node.quality, node.dither, node.verticalAxis);
         checkMedia(node.op != "gaussian-blur" || !node.verticalAxis);
@@ -338,8 +338,8 @@ class CompositionGraph {
         channelShake(image, back, target, local, node.amount.at(local), node.vertical.at(local), node.redScale.at(local));
       } else if (node.op == "converging-lens") {
         convergingLens(image, back, target, node.amount.at(local), node.strength);
-      } else if (node.op == "barrel-lens") {
-        barrelLens(image, back, target, node.amount.at(local), scratch_);
+      } else if (node.op == "barrel-lens" || node.op == "pincushion-lens") {
+        radialLens(image, back, target, node.amount.at(local), node.op == "pincushion-lens", scratch_);
       } else if (node.op == "axis-blur" || node.op == "gaussian-blur" || node.op == "directional-blur") {
         const float amount = node.amount.at(local);
         if ((amount <= .01f && node.op != "directional-blur") || node.strength == 0) {
