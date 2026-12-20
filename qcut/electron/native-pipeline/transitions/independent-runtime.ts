@@ -29,7 +29,25 @@ const moduleRoot = path.resolve(__dirname, "../../..");
 const root =
 	path.basename(moduleRoot) === "dist" ? path.dirname(moduleRoot) : moduleRoot;
 const directory = path.join(root, "research", "independent-transitions");
-const flags = ["-std=c++20", "-O3", "-Wall", "-Wextra"];
+const useMetal = process.platform === "darwin";
+const sources = ["transition-cli.cpp", ...(useMetal ? ["noise-sine.mm"] : [])];
+const flags = [
+	"-std=c++20",
+	"-O3",
+	"-Wall",
+	"-Wextra",
+	...(useMetal
+		? [
+				"-DQCUT_METAL_SINE",
+				"-fobjc-arc",
+				"-framework",
+				"Metal",
+				"-framework",
+				"Foundation",
+			]
+		: []),
+];
+
 export async function prepareIndependentRuntime({
 	signal,
 }: {
@@ -50,12 +68,12 @@ export async function prepareIndependentRuntime({
 		});
 		return { binary, compiled: false };
 	}
-	const entry = path.join(directory, "transition-cli.cpp");
+	const entries = sources.map((file) => path.join(directory, file));
 	const contents = await readdir(directory)
 		.then((files) => {
 			const headers = files.filter((file) => file.endsWith(".hpp")).sort();
 			return Promise.all(
-				["transition-cli.cpp", ...headers].map(async (file) => ({
+				[...sources, ...headers].map(async (file) => ({
 					file,
 					data: await readFile(path.join(directory, file)),
 				}))
@@ -87,7 +105,7 @@ export async function prepareIndependentRuntime({
 		const candidate = path.join(work, "render");
 		await runProcess({
 			command: "c++",
-			args: [...flags, entry, "-o", candidate],
+			args: [...flags, ...entries, "-o", candidate],
 			signal,
 		});
 		signal?.throwIfAborted();
