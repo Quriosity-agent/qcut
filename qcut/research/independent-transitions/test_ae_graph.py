@@ -18,6 +18,7 @@ class GraphTests(MediaFixture):
         self.recipe["graph"] = [dict(id="result", op="blend")]
 
     def test_catalog_graphs_render_with_generated_media(self):
+        from ae_video_clock import VideoClock
         from import_ae_media import CATALOG
 
         recipes = {r["id"]: r for r in json.loads(CATALOG.read_text()) if "graph" in r}
@@ -28,7 +29,8 @@ class GraphTests(MediaFixture):
         self.assertTrue(required <= recipes.keys())
         texture = np.full((8, 12, 4), (160, 120, 80, 255), np.uint8)
         for name in sorted(required):
-            with self.subTest(name=name), patch("import_ae_media.video_rate", return_value=30), \
+            with self.subTest(name=name), \
+                    patch("import_ae_media.plate_clock", return_value=VideoClock(1, 1000 / 30)), \
                     patch("import_ae_media.media_frames", return_value=[texture]):
                 self.recipe = recipes[name]
                 self.build()
