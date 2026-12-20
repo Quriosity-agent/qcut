@@ -48,7 +48,7 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(107);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(131);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(145);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
 			"ae-leaf-window",
@@ -59,6 +59,20 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"ae-water-memory",
 			"ae-fire-spread",
 			"ae-smoke-dissolve",
+			"ae-sparks-burn",
+			"ae-folding-paper",
+			"ae-graffiti-curtain",
+			"ae-zoom-selection",
+			"ae-airplane-window",
+			"ae-folding-fan",
+			"ae-spotlight-sweep",
+			"ae-snow-dissolve",
+			"ae-spring-flowers",
+			"ae-paper-people",
+			"ae-tech-screen",
+			"ae-water-merge",
+			"ae-photo-camera",
+			"ae-exit",
 			"ae-pixel-interference",
 			"ae-frame-border",
 			"ae-electric-spark",
