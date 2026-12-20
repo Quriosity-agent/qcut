@@ -1,6 +1,6 @@
 # 一次「左移」是怎么画出来的
 
-**「左移」已有可运行的独立 C++ 研究版。** 从 QCut 源码目录执行 `bun run qcut transition doctor --engine independent` 即可自检。渲染时指定 `--engine independent --preset move-left`。参见[完整命令、批处理与对照结果](../independent-transitions/README.md)。编辑器预览和导出沿用原有路由。
+**「左移」与「翻页」已接入本分支的 macOS 编辑器和 CLI。** 从 QCut 源码目录执行 `bun run qcut transition doctor --engine independent` 可自检两个 C++ 模块。参见[完整命令、桌面导出与对照结果](../independent-transitions/README.md)。下文保留「左移」参考端的调用研究。
 
 2026 年 12 月 20 日在 macOS arm64 上先用 QCut 代码快照 `2b1962ccad` 研究 WebGL，再在 `codex/transition-left-research` 分支验证独立 C++。文中的「参考」指 QCut 桥接剪映私有引擎生成的 RGBA 帧。相同 6 组 180 帧中，WebGL 与参考完全一致的像素为 99.3944%，独立 C++ 为 99.3969%，两者 RGB 每通道最大差均为 1。以下首表保留 WebGL 与 FFmpeg 的初始实验结果。
 
@@ -19,13 +19,13 @@
 | 1920 × 1080 | 30 / 30 | 0.0448 | 0.1394 | 未测 | 未测 |
 | 1080 × 1920 | 31 / 30 | 0.0468 | 0.1623 | 未测 | 未测 |
 
-RMSE 为编码前 RGBA 缓冲中三个 RGB 通道的均方根误差，范围 0–255。以上 6 组 WebGL 总计 150,598,464 个像素位置，其中 912,024 个位置的 RGB 有差异，按像素加权的 RMSE 为 0.0466。30 帧整帧逐字节相同，其余 150 帧各有少量舍入差异。所有输入均为不透明测试图，Alpha 在本轮全部一致。不同平台、真实视频、透明输入和有损编码仍需另验。
+RMSE 为编码前 RGBA 缓冲中三个 RGB 通道的均方根误差，范围 0–255。以上 6 组 WebGL 总计 150,598,464 个像素位置，其中 912,024 个位置的 RGB 有差异，按像素加权的 RMSE 为 0.0466。30 帧整帧逐字节相同，其余 150 帧各有少量舍入差异。所有输入均为不透明测试图，Alpha 在本轮全部一致。有损编码另见第 05 节。不同平台、真实视频和透明输入仍需另验。
 
 **结论对选型有用。** 现有 WebGL 配方足以作为独立 C++ 的对照。相同时间曲线下，现有 FFmpeg 表达式在网格、文字边缘的误差明显更高，最差单通道相差 233。表达式含像素分界点处理，WebGL 使用线性纹理采样。两者的差异需要通过控制变量试验进一步归因。
 
 ## 02　实际调用，从两个视频段到一帧输出
 
-QCut 先将输入解码为同尺寸、同帧率的 RGBA 数据，再启动自己的 `jianying-transition-bridge <runtimeRoot> transition-video`。主库位于 `~/Library/Application Support/QCut/PrivateRuntimes/JianyingTransition/current/Frameworks/libcccreator.dylib`。当前版本需要匹配的 ARM64 UUID 为 `D6342ECD-5432-33F0-A2AD-0C28F5699994`。
+参考端将输入解码为同尺寸、同帧率的 RGBA 数据，再启动 QCut 的 `jianying-transition-bridge <runtimeRoot> transition-video`。主库位于 `~/Library/Application Support/QCut/PrivateRuntimes/JianyingTransition/current/Frameworks/libcccreator.dylib`。当前版本需要匹配的 ARM64 UUID 为 `D6342ECD-5432-33F0-A2AD-0C28F5699994`。
 
 **一段转场只初始化一次。** 512 × 288 的 33 帧左移样本中，日志记录了一次 SwingManager 初始化、一个场景、三段注册和 31 次成功 seek。两个端点由桥直接保留。外层创建了设备与会话，每帧仍要准备输入、输出纹理并读回结果。
 
@@ -39,7 +39,7 @@ QCut 先将输入解码为同尺寸、同帧率的 RGBA 数据，再启动自己
 
 | 步骤 | 函数或模块 | 代码和独立性 |
 |---|---|---|
-| 1　CLI 找预设 | `handleTransitionRender` → `resolveJianyingTransition` | 默认查剪映目录。指定 independent 时，`resolveRenderPreset` 只接受自研左移及其别名 |
+| 1　CLI 找预设 | `handleTransitionRender` → `resolveRenderPreset` | `move-left`、`lab-quint-move-left` 和 `page-turn` 自动选独立实现。指定 `--engine jianying-local` 可走参考路径 |
 | 2　输入整理 | `decodeInput` → `countRawFrames` | 两个后端共用 QCut 的 FFmpeg 归一化与帧计数，独立版还会拒绝解码损坏的帧 |
 | 3　选帧和时刻 | `renderRawVideoTransition` | 原生桥在 Objective-C++ 中取帧。独立版由 [transition-cli.cpp](../independent-transitions/transition-cli.cpp) 执行同一时间规则 |
 | 4　建场景 | `TransitionPixelSession` → `SwingRenderSession` → `bef_swing_segment_create` | 前两者是 QCut 桥接代码，段对象、场景解析与资源同步在私有库内。自研左移直接使用两个帧视图 |
@@ -142,17 +142,17 @@ for each output pixel (x, y):
 
 ## 05　适用范围和下一步
 
-编辑器有 945 个唯一转场预设。425 个已有自有或开放实现，520 个标记为 jianying-local。剪映目录另有 20 个首尾帧生成配置，不计入这 520 个双输入效果。当前私有目录有全部 520 个包。隔离剪映 App 及其缓存、不挂载模型目录后，520 项 × 25 帧均能运行，518 项出现区别于输入的新像素帧。频闪在两路间切换，拍摄器 III 在测试图上只出现硬切。出帧成功不能证明视觉等价。
+研究时统计到编辑器有 945 个唯一转场预设。425 个已有自有或开放实现，520 个标记为 jianying-local。剪映目录另有 20 个首尾帧生成配置，不计入这 520 个双输入效果。本机私有目录有全部 520 个包。其中「左移」和「翻页」的指定版本已支持独立渲染，其余 518 个预设仍需原运行时。隔离剪映 App 及其缓存、不挂载模型目录后，520 项 × 25 帧均能运行，518 项出现区别于输入的新像素帧。频闪在两路间切换，拍摄器 III 在测试图上只出现硬切。出帧成功不能证明视觉等价。
 
 将包按主要实现线索分组，192 个 Lumi/AE、134 个 ThreeJS、119 个简单 GLSL、24 个序列合成、22 个 Lua 流程、29 个待识别。包可混用多种技术。119 个 GLSL 中有 60 个具备双输入和进度线索，且未发现图片、视频或序列依赖，适合作为后续候选。即使左移做到了单通道误差 1，也不能外推这些候选全部通过。
 
-### CLI 实现与剩余验证
+### CLI 与桌面验证
 
 原先文件命令只查私有目录，实验室能列出的 `lab-quint-move-left` 无法直接渲染。现在同一条 `transition render` 命令可显式选择独立引擎。关闭剪映 App 探测并将私有路径设为空目录，原生自检失败，独立版仍能自检、渲染和编码。单次调用和 `--session` 批处理都已跑通。未实现的预设会报错。
 
-两路各 2 秒的合成输入在 720p、1080p 横屏和竖屏下均导出 120 帧，编码后全片 SSIM 为 0.999413 至 0.999807。透明边缘只做了 C++ 自测。下一阶段可用真实素材验证透明边界、预览、跳播和桌面导出。研究版目前只接入源码 CLI。
+左移的双输入 CLI 测试使用两路各 2 秒的合成输入，在 720p、1080p 横屏和竖屏下均导出 120 帧，编码后全片 SSIM 为 0.999413 至 0.999807。另用空私有目录在 macOS 实测两张卡片的时间线预览、跳播、连续播放和两条桌面导出。转场区间的 SSIM 见[桌面实测](../independent-transitions/README.md)。透明边缘只做了 C++ 自测，复杂多层工程仍需验证。
 
-**额外发现。** `editor export start` 的原生任务路径有丢失转场引擎和包标识的风险。路由级测试中，520 个私有预设进入该路径后只形成 23 种 xfade 表达式。此处验证的是任务分派和滤镜生成，未逐项编码成片。本轮没有改动导出逻辑。
+**导出修复。** 修复前，`editor export start` 在任务分派中丢失转场引擎和包标识，520 个私有预设只形成 23 种 xfade 表达式。现在分派时保留引擎、预设 ID 和资源版本，按切点单独渲染匹配的转场窗口。仍需私有运行时的预设沿用桥接路径。最初的 520 项统计仅覆盖分派和滤镜生成，未逐项通过编辑器编码成片。
 
 ### 如何复测
 
