@@ -48,7 +48,7 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(107);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(117);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(131);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
 			"ae-leaf-window",
@@ -59,6 +59,13 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"ae-water-memory",
 			"ae-fire-spread",
 			"ae-smoke-dissolve",
+			"ae-pixel-interference",
+			"ae-frame-border",
+			"ae-electric-spark",
+			"ae-rainbow-beam",
+			"ae-paper-unfold",
+			"ae-paper-curl",
+			"ae-rectangle-spread",
 			"ae-rose-petals",
 			"ae-window-open",
 			"ae-wave-refraction",
@@ -95,7 +102,12 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 });
 
 it("expires revised camera and spiral previews without flushing unrelated presets", () => {
-	for (const id of ["camera-crane", "camera-orbit", "spiral-push"]) {
+	for (const id of [
+		"window-surround",
+		"camera-crane",
+		"camera-orbit",
+		"spiral-push",
+	]) {
 		const key = mediaPreviewKey({ id });
 		expect(key).not.toEqual(id);
 		expect(key).toEqual(mediaPreviewKey({ id }));
@@ -154,7 +166,7 @@ it("enables only the Metal projections validated by the host", () => {
 
 it("preserves named legacy sequence IDs alongside the new local overlays", () => {
 	const sequences = MEDIA_CATALOG.filter(({ id }) => id.startsWith("seq-"));
-	expect(sequences.length).toBeGreaterThanOrEqual(54);
+	expect(sequences.length).toBeGreaterThanOrEqual(61);
 	expect(sequences.find(({ id }) => id === "seq-white-ink")?.nativeId).toBe(
 		"jianying-local-white-ink"
 	);
@@ -167,6 +179,13 @@ it("preserves named legacy sequence IDs alongside the new local overlays", () =>
 			"seq-iris-shutter",
 			"seq-blink",
 			"seq-entry-frame",
+			"seq-fog",
+			"seq-camera-ii",
+			"seq-cute-burst",
+			"seq-snow-slide",
+			"seq-burn",
+			"seq-burn-ii",
+			"seq-burn-iii",
 		])
 	);
 });
