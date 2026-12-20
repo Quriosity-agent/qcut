@@ -14,7 +14,7 @@ struct LayerFilter {
   };
   std::array<Key, 8> keys{};
   std::size_t count = 0;
-  float radius = 0, strength = 0;
+  float radius = 0, strength = 0, quality = .2f;
   float dx = 0, dy = 0, feather = 0;
   bool smooth = false;
 
@@ -22,6 +22,11 @@ struct LayerFilter {
     std::string op;
     float angle = 0;
     archive.record(source, op, angle, feather, radius, strength, smooth, count);
+    if (op == "sharpen-quality") {
+      archive.record(quality);
+      checkMedia(quality >= .1f && quality <= 1);
+      op = "sharpen";
+    }
     if (op != "sharpen") checkMedia(radius == 0 && strength == 0);
     if (op != "wipe") checkMedia(angle == 0 && feather == 0);
     if (op == "sharpen") {
