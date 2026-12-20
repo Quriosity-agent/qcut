@@ -1056,6 +1056,37 @@ describe("original input deadline", () => {
 			vi.useRealTimers();
 		}
 	});
+	it("rejects a hold that no longer fits after resolving a snapshot target", async () => {
+		vi.useFakeTimers();
+		try {
+			const { controller, resolveRef, resolvedTarget, debuggerCommands } =
+				createPointerHarness();
+			resolveRef.mockImplementationOnce(async () => {
+				vi.advanceTimersByTime(80);
+				return resolvedTarget;
+			});
+			await expect(
+				controller.click({
+					ref: "@e12",
+					durationMs: 0,
+					holdMs: 50,
+					deadline: Date.now() + 100,
+				})
+			).rejects.toMatchObject({ statusCode: 504 });
+			expect(debuggerCommands.map(({ params }) => params?.type)).toEqual([
+				"mouseMoved",
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("never starts a multi-click that cannot finish before the deadline", async () => {
+		const { controller, debuggerCommands } = createPointerHarness();
+		await expect(
+			controller.click({ x: 50, y: 30, clickCount: 3, holdMs: 10_000 })
+		).rejects.toMatchObject({ statusCode: 504 });
+		expect(debuggerCommands).toHaveLength(0);
+	});
 	it("does not dispatch mouse input after slow ref resolution", async () => {
 		vi.useFakeTimers();
 		try {
