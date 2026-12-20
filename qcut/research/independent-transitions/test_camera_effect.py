@@ -157,6 +157,8 @@ int main() {
   assert(camera::phaseAt(211, 200, 400) == 11. / 400);
   assert(camera::ranked(210, 200, 400, 25) == 3. / 400);
   // Mean RGBA from the 41-frame native solid-color probe, sampled at frames 10, 20 and 30.
+  check("dissolving-cubes", {127.024f, 14.245f, .336f, 255},
+        {29.596f, 9.753f, 63.39f, 255}, {.307f, 19.222f, 191.642f, 255});
   check("camera-shutters", {162.75f, 19.34f, 12.432f, 255},
         {107.564f, 19.294f, 73.528f, 255}, {5.281f, 14.9f, 143.107f, 255});
   check("camera-blinds", {114.09f, 14.819f, 21.487f, 255},
