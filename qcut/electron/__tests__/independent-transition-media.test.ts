@@ -1,0 +1,128 @@
+// @vitest-environment node
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { deflateSync } from "node:zlib";
+import { expect, it, vi } from "vitest";
+import { installedMediaIds } from "../native-pipeline/transitions/ae-media-catalog";
+import { MEDIA_CATALOG } from "../native-pipeline/transitions/independent-catalog";
+import {
+	INDEPENDENT_TRANSITIONS,
+	type IndependentPreset,
+	resolveIndependentPreset,
+	resolveIndependentTimelinePreset,
+	syncRendererMediaPresets,
+	withAvailableMedia,
+} from "../native-pipeline/transitions/independent-presets";
+import { inspectIndependentRuntime } from "../native-pipeline/transitions/independent-runtime";
+
+vi.mock("electron", () => ({
+	app: { getPath: () => tmpdir(), isPackaged: false },
+}));
+
+it("keeps the built-ins and activates only requested, pinned compositions", () => {
+	const base = withAvailableMedia({ nativeIds: [] });
+	const ids = base.map(({ id }) => id);
+	expect(ids).toEqual(
+		expect.arrayContaining(["horizontal-blur", "thriller-flash"])
+	);
+	expect(base.length).toBeGreaterThanOrEqual(65);
+	expect(MEDIA_CATALOG).toHaveLength(20);
+	const selected = MEDIA_CATALOG.map(({ nativeId }) => nativeId);
+	const all = withAvailableMedia({
+		nativeIds: [...selected, ...selected, "unknown"],
+	});
+	expect(new Set(all.map(({ id }) => id)).size).toBe(base.length + 20);
+	const previous = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+	try {
+		const { nativeId, packageHash, id, localizedName } = MEDIA_CATALOG[0];
+		const job = { presetId: nativeId, engine: "jianying-local", packageHash };
+		syncRendererMediaPresets({ nativeIds: [nativeId] });
+		expect(resolveIndependentPreset({ value: localizedName.trim() })?.id).toBe(
+			id
+		);
+		expect(resolveIndependentTimelinePreset(job)?.id).toBe(id);
+		expect(() =>
+			resolveIndependentTimelinePreset({ ...job, packageHash: "stale" })
+		).toThrow(/changed/);
+		syncRendererMediaPresets({ nativeIds: [] });
+		expect(resolveIndependentTimelinePreset(job)).toBeUndefined();
+		expect(resolveIndependentPreset({ value: id })).toBeUndefined();
+	} finally {
+		syncRendererMediaPresets({ nativeIds: previous });
+	}
+});
+
+function writeFixture({
+	root,
+	preset,
+	version = preset.packageHash,
+	corrupt = false,
+	truncate = false,
+}: {
+	root: string;
+	preset: IndependentPreset;
+	version?: string;
+	corrupt?: boolean;
+	truncate?: boolean;
+}) {
+	const text = Buffer.from(
+		"1 0 A 1 1\nB alpha 0 cover 1 0 60 0 0 1 1 linear 1 round 0 2 0\n0 0 0 0 0 1 0 1 0 1\n"
+	);
+	const frame = deflateSync(Buffer.from([0, 0, 0, 128]));
+	if (corrupt) frame[0] = 0;
+	const meta = Buffer.alloc(16);
+	meta.writeUInt32LE(1, 0);
+	meta.writeUInt32LE(1, 4);
+	meta.writeUInt32LE(1, 8);
+	meta.writeUInt32LE(frame.length, 12);
+	const length = 128 + text.length + meta.length + frame.length;
+	const header = Buffer.from(
+		`QCUTAE1 ${preset.id} ${version} ${length}`.padEnd(127) + "\n"
+	);
+	writeFileSync(
+		path.join(root, `${preset.id}.qcae`),
+		Buffer.concat([header, text, meta, frame], length - Number(truncate))
+	);
+}
+
+const bin = path.resolve(
+	__dirname,
+	"../resources/ffmpeg",
+	`darwin-${process.arch}`
+);
+it.skipIf(
+	process.platform !== "darwin" ||
+		!existsSync(path.join(bin, "ffmpeg")) ||
+		!existsSync(path.join(bin, "ffprobe"))
+)(
+	"quarantines a corrupt plate without disabling the host and recognizes repaired media",
+	async () => {
+		const root = mkdtempSync(path.join(tmpdir(), "qcut-ae-"));
+		const previous = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+		const [healthy, damaged, wrong, partial] = MEDIA_CATALOG;
+		try {
+			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", root);
+			writeFixture({ root, preset: healthy });
+			writeFixture({ root, preset: damaged, corrupt: true });
+			writeFixture({ root, preset: wrong, version: "0".repeat(32) });
+			writeFixture({ root, preset: partial, truncate: true });
+			expect(installedMediaIds()).toEqual([healthy.nativeId, damaged.nativeId]);
+			const result = await inspectIndependentRuntime();
+			expect(result.verifiedPresets).toContain("horizontal-blur");
+			expect(result.verifiedPresets).toContain(healthy.id);
+			expect(result.unavailablePresets).toEqual([damaged.id]);
+			expect(resolveIndependentPreset({ value: damaged.id })).toBeUndefined();
+			writeFixture({ root, preset: damaged });
+			const recovered = await inspectIndependentRuntime();
+			expect(recovered.unavailablePresets).toEqual([]);
+			expect(recovered.verifiedPresets).toContain(damaged.id);
+			expect(resolveIndependentPreset({ value: damaged.id })).toEqual(damaged);
+		} finally {
+			vi.unstubAllEnvs();
+			syncRendererMediaPresets({ nativeIds: previous });
+			rmSync(root, { recursive: true, force: true });
+		}
+	},
+	60000
+);
