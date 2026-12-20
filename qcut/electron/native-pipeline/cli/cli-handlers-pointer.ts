@@ -21,6 +21,10 @@ import {
 	handleDropFiles,
 	handleHitTest,
 } from "./cli-handlers-pointer-actions.js";
+import {
+	clickTimingError,
+	CLICK_HOLD_CAPABILITY,
+} from "./cli-handlers-pointer-click.js";
 import { runPointerSequence } from "./cli-handlers-pointer-sequence.js";
 
 export async function handlePointerCommand({
@@ -34,7 +38,13 @@ export async function handlePointerCommand({
 	if (action === "sequence") return runPointerSequence({ client, options });
 	const invalid = windowScopeError(options);
 	if (invalid) return invalid;
-	if (
+	if (action === "click") {
+		const timingError = clickTimingError(options);
+		if (timingError) return timingError;
+	}
+	if (action === "click" && options.holdMs !== undefined) {
+		await client.requireCapability(CLICK_HOLD_CAPABILITY);
+	} else if (
 		requiresNamedPointerSupport({
 			action,
 			pointerId: options.pointerId,
