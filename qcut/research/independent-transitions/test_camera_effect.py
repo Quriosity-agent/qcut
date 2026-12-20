@@ -66,6 +66,17 @@ void tileMask() {
   } catch (const std::length_error&) {}
 }
 
+void craneReturnEdge() {
+  constexpr unsigned width = 360, height = 640;
+  Frame white(4 * width * height, 255), result(white.size());
+  CameraEffect effect(width, height, "camera-crane");
+  effect.render(white, white, result, 45.0 / 48);
+  for (unsigned x : {20, 180, 330}) {
+    const auto alpha = [&](unsigned y) { return result[4 * (y * width + x) + 3]; };
+    assert(alpha(20) == 0 && alpha(21) == 229 && alpha(22) == 255);
+  }
+}
+
 void verifyDepth() {
   constexpr int size = 1024;
   Frame ramp(4 * size * size), black(ramp.size()), out(ramp.size());
@@ -139,6 +150,7 @@ void sharedEdge() {
 
 int main() {
   verifyDepth();
+  craneReturnEdge();
   coplanarDepth();
   sharedEdge();
   assert(camera::phaseAt(210, 200, 400) == 0);
