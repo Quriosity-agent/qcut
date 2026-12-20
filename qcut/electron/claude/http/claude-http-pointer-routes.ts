@@ -598,12 +598,12 @@ async function withPointerTimeout<T>({
 	work,
 }: {
 	timeoutMs: number;
-	work: () => Promise<T>;
+	work: (deadline: number) => Promise<T>;
 }): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		return await Promise.race([
-			work(),
+			work(Date.now() + timeoutMs),
 			new Promise<never>((_, reject) => {
 				timer = setTimeout(
 					() => reject(new HttpError(504, "Pointer action timed out")),
@@ -635,7 +635,7 @@ export function registerAgentPointerRoutes(
 		const request = parseSwarmRequest({ body: req.body });
 		return withPointerTimeout({
 			timeoutMs,
-			work: () => handlers.swarm(request),
+			work: (deadline) => handlers.swarm({ ...request, deadline }),
 		});
 	});
 
@@ -672,7 +672,7 @@ export function registerAgentPointerRoutes(
 		const request = parseTargetRequest({ body: req.body, action: "move" });
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.move(request),
+			work: (deadline) => handlers.move({ ...request, deadline }),
 		});
 	});
 
@@ -680,7 +680,7 @@ export function registerAgentPointerRoutes(
 		const request = parseTargetRequest({ body: req.body, action: "hover" });
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.hover(request),
+			work: (deadline) => handlers.hover({ ...request, deadline }),
 		});
 	});
 
@@ -688,7 +688,7 @@ export function registerAgentPointerRoutes(
 		const request = parseTargetRequest({ body: req.body });
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.click(request),
+			work: (deadline) => handlers.click({ ...request, deadline }),
 		});
 	});
 
@@ -699,7 +699,7 @@ export function registerAgentPointerRoutes(
 		});
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.doubleClick(request),
+			work: (deadline) => handlers.doubleClick({ ...request, deadline }),
 		});
 	});
 
@@ -710,7 +710,7 @@ export function registerAgentPointerRoutes(
 		});
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.rightClick(request),
+			work: (deadline) => handlers.rightClick({ ...request, deadline }),
 		});
 	});
 
@@ -718,7 +718,7 @@ export function registerAgentPointerRoutes(
 		const request = parseDragRequest({ body: req.body });
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.drag(request),
+			work: (deadline) => handlers.drag({ ...request, deadline }),
 		});
 	});
 
@@ -726,7 +726,7 @@ export function registerAgentPointerRoutes(
 		const request = parseScrollRequest({ body: req.body });
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.scroll(request),
+			work: (deadline) => handlers.scroll({ ...request, deadline }),
 		});
 	});
 
@@ -737,7 +737,7 @@ export function registerAgentPointerRoutes(
 		};
 		return await withPointerTimeout({
 			timeoutMs,
-			work: () => handlers.hide(request),
+			work: (deadline) => handlers.hide({ ...request, deadline }),
 		});
 	});
 
@@ -763,7 +763,7 @@ export function registerAgentPointerRoutes(
 		const request = parseDropFilesRequest({ body: req.body });
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.dropFiles(request),
+			work: (deadline) => handlers.dropFiles({ ...request, deadline }),
 		});
 	});
 
@@ -771,7 +771,7 @@ export function registerAgentPointerRoutes(
 		const request = parseKeyboardPressRequest(req.body);
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.pressKeys(request),
+			work: (deadline) => handlers.pressKeys({ ...request, deadline }),
 		});
 	});
 
@@ -779,7 +779,7 @@ export function registerAgentPointerRoutes(
 		const request = parseKeyboardTypeRequest(req.body);
 		return await withPointerTimeout({
 			timeoutMs,
-			work: async () => await handlers.typeText(request),
+			work: (deadline) => handlers.typeText({ ...request, deadline }),
 		});
 	});
 }
