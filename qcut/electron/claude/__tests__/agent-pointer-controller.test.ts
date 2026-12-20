@@ -19,9 +19,11 @@ const INTERCEPTED_DRAG_DATA = {
 
 function createPointerHarness({
 	dragIntercept = "never",
+	rejectWheel = false,
 	sleep = async () => {},
 }: {
 	dragIntercept?: "on-first-move" | "never";
+	rejectWheel?: boolean;
 	sleep?: () => Promise<void>;
 } = {}) {
 	const inputEvents: MouseInputEvent[] = [];
@@ -85,6 +87,8 @@ function createPointerHarness({
 				sendCommand: vi.fn(
 					async (method: string, params?: Record<string, unknown>) => {
 						debuggerCommands.push({ method, params });
+						if (rejectWheel && params?.type === "mouseWheel")
+							throw new Error("wheel rejected");
 						const pressedMove =
 							method === "Input.dispatchMouseEvent" &&
 							params?.type === "mouseMoved" &&
@@ -865,6 +869,21 @@ describe("named pointers", () => {
 });
 
 describe("named pointer recovery", () => {
+	it.each([
+		true,
+		false,
+	])("switches the recording pointer only on a successful wheel dispatch (reject=%s)", async (rejectWheel) => {
+		const { controller } = createPointerHarness({ rejectWheel });
+		const a = { pointerId: "A", x: 20, y: 30 };
+		const b = { pointerId: "B", x: 210, y: 120 };
+		await controller.move(a);
+		await controller.swarm({ pointers: [b], durationMs: 0 });
+		const wheel = controller.scroll({ pointerId: "B", deltaY: 80 });
+		if (rejectWheel) await expect(wheel).rejects.toThrow("wheel rejected");
+		else await expect(wheel).resolves.toMatchObject(b);
+		expect(controller.getRecordingState()).toMatchObject(rejectWheel ? a : b);
+		await controller.hide();
+	});
 	it("retains the recording cursor when an existing or new target fails before input", async () => {
 		const { controller } = createPointerHarness();
 		await controller.swarm({
