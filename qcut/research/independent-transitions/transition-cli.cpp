@@ -1,0 +1,138 @@
+#include "move-left.hpp"
+
+#include <charconv>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <string>
+#include <string_view>
+
+namespace {
+namespace fs = std::filesystem;
+using Frame = std::vector<std::uint8_t>;
+
+struct Request {
+  fs::path inputA;
+  fs::path inputB;
+  fs::path output;
+  std::size_t width;
+  std::size_t height;
+  std::size_t frames;
+};
+
+Request parseRequest(int argc, char** argv) {
+  std::map<std::string, std::string_view> options;
+  if (argc != 15) {
+    throw std::invalid_argument(
+        "Expected --preset move-left --input-a A --input-b B --output OUT "
+        "--width W --height H --frames N");
+  }
+  for (int i = 1; i < argc; i += 2) {
+    options.emplace(argv[i], argv[i + 1]);
+  }
+  auto read = [&](const std::string& name) {
+    const auto it = options.find(name);
+    if (it == options.end() || it->second.empty()) {
+      throw std::invalid_argument("Missing " + name);
+    }
+    return it->second;
+  };
+  auto number = [&](const std::string& name, unsigned limit) {
+    auto token = read(name);
+    unsigned value = 0;
+    const auto end = token.data() + token.size();
+    const auto result = std::from_chars(token.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end || !value || value > limit) {
+      throw std::invalid_argument("Invalid " + name);
+    }
+    return value;
+  };
+  if (read("--preset") != "move-left") {
+    throw std::invalid_argument("Only move-left is implemented");
+  }
+  return {read("--input-a"), read("--input-b"), read("--output"),
+          number("--width", 16384), number("--height", 16384),
+          number("--frames", 1200)};
+}
+
+std::uintmax_t frameCount(const fs::path& path, std::size_t bytes) {
+  if (!fs::is_regular_file(path)) throw std::runtime_error("Invalid input file");
+  const auto length = fs::file_size(path);
+  if (!length || length % bytes) throw std::runtime_error("Invalid RGBA length");
+  return length / bytes;
+}
+
+void render(const Request& request) {
+  const auto bytes = request.width * request.height * 4;
+  const auto framesA = frameCount(request.inputA, bytes);
+  const auto framesB = frameCount(request.inputB, bytes);
+  const auto half = request.frames / 2;
+  if (!half || half > framesA || request.frames - half > framesB) {
+    throw std::invalid_argument("Transition must fit both clips and span at least two frames");
+  }
+  std::ifstream a(request.inputA, std::ios::binary);
+  std::ifstream b(request.inputB, std::ios::binary);
+  a.exceptions(std::ios::failbit | std::ios::badbit);
+  b.exceptions(std::ios::failbit | std::ios::badbit);
+  qcut::transitions::MoveLeft effect(request.width, request.height);
+  Frame left(bytes), right(bytes), output(bytes);
+  std::unique_ptr<std::FILE, decltype(&std::fclose)> file(
+      std::fopen(request.output.string().c_str(), "wbx"), &std::fclose);
+  if (!file) throw std::runtime_error("Cannot create exclusive RGBA output");
+
+  auto read = [bytes](std::istream& src, Frame& frame) {
+    src.read(reinterpret_cast<char*>(frame.data()), bytes);
+  };
+  auto write = [&](const Frame& frame) {
+    if (std::fwrite(frame.data(), 1, bytes, file.get()) != bytes) {
+      throw std::runtime_error("Failed to write RGBA frame");
+    }
+  };
+  auto copy = [&](std::istream& src, std::uintmax_t count) {
+    for (std::uintmax_t i = 0; i < count; ++i) {
+      read(src, output);
+      write(output);
+    }
+  };
+  try {
+    copy(a, framesA - half);
+    read(b, right);
+    for (std::size_t k = 0; k < request.frames; ++k) {
+      // B holds its first frame through the cut, A holds its last after it.
+      if (k < half) read(a, left);
+      if (k > half) read(b, right);
+      if (k == 0) {
+        write(left);
+      } else if (k == 2 * half) {
+        write(right);
+      } else {
+        // Even windows stop one tick short of 1.0.
+        effect.render(left, right, output, double(k) / (2 * half));
+        write(output);
+      }
+    }
+    copy(b, framesB - (request.frames - half));
+    if (std::fclose(file.release()) != 0) {
+      throw std::runtime_error("Failed to flush RGBA output");
+    }
+  } catch (...) {
+    file.reset();
+    std::error_code ignored;
+    fs::remove(request.output, ignored);
+    throw;
+  }
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    render(parseRequest(argc, argv));
+    return 0;
+  } catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+}
