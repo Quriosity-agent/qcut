@@ -22,9 +22,18 @@ import {
 	runPreviewProcess,
 	type PreviewCacheArtifact,
 } from "./preview-cache-shared.js";
+import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
+import {
+	prepareIndependentRuntime,
+	renderIndependentFrames,
+} from "../native-pipeline/transitions/independent-runtime.js";
+import {
+	encodeOutput,
+	countRawFrames,
+} from "../native-pipeline/transitions/transition-media.js";
 import { renderDesktopTransition } from "./render.js";
 
-const TIMELINE_PREVIEW_CACHE_VERSION = 2;
+const TIMELINE_PREVIEW_CACHE_VERSION = 3;
 const MAX_TIMELINE_PREVIEW_DIMENSION = 1920;
 const MAX_TIMELINE_PREVIEW_FPS = 60;
 const MIN_TIMELINE_PREVIEW_DURATION = 0.1;
@@ -121,12 +130,14 @@ function validateSource({
 }
 
 function buildSourceFilter({
+	raw = false,
 	source,
 	duration,
 	fps,
 	width,
 	height,
 }: {
+	raw?: boolean;
 	source: JianyingTimelinePreviewSource;
 	duration: number;
 	fps: number;
@@ -142,14 +153,17 @@ function buildSourceFilter({
 			: ["setpts=PTS-STARTPTS"];
 	return [
 		...timingFilters,
+		...(raw ? ["format=rgba"] : []),
 		`scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos`,
 		`pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black`,
 		"setsar=1",
 		`fps=${fps}`,
 		`tpad=stop_mode=clone:stop_duration=${duration}`,
-		`trim=duration=${duration}`,
+		raw
+			? `trim=end_frame=${Math.round(duration * fps)}`
+			: `trim=duration=${duration}`,
 		"setpts=PTS-STARTPTS",
-		"format=yuv420p",
+		raw ? "format=rgba" : "format=yuv420p",
 	].join(",");
 }
 
@@ -168,6 +182,7 @@ async function createTimelinePreviewSource({
 	width: number;
 	height: number;
 }): Promise<void> {
+	const raw = outputPath.endsWith(".rgba");
 	const inputArgs =
 		source.kind === "image"
 			? ["-loop", "1", "-framerate", String(fps), "-i", source.inputPath]
@@ -186,21 +201,32 @@ async function createTimelinePreviewSource({
 			"-loglevel",
 			"error",
 			"-y",
+			...(raw ? ["-xerror"] : []),
 			...inputArgs,
 			"-vf",
-			buildSourceFilter({ source, duration, fps, width, height }),
+			buildSourceFilter({ source, duration, fps, width, height, raw }),
 			"-an",
-			"-c:v",
-			"libx264",
-			"-preset",
-			"ultrafast",
-			"-crf",
-			"24",
-			"-movflags",
-			"+faststart",
+			...(raw
+				? ["-f", "rawvideo"]
+				: [
+						"-c:v",
+						"libx264",
+						"-preset",
+						"ultrafast",
+						"-crf",
+						"24",
+						"-movflags",
+						"+faststart",
+					]),
 			outputPath,
 		],
 	});
+	if (raw) {
+		const count = await countRawFrames({ rawPath: outputPath, width, height });
+		if (count !== Math.round(duration * fps))
+			throw new Error("Unexpected preview source frame count.");
+		return;
+	}
 	if (!isValidPreviewFile({ filePath: outputPath })) {
 		throw new Error("Timeline transition preview source is invalid.");
 	}
@@ -247,13 +273,15 @@ async function renderTimelinePreviewArtifact({
 	const temporaryDirectory = await mkdtemp(
 		path.join(os.tmpdir(), "qcut-jianying-timeline-preview-")
 	);
-	const inputAPath = path.join(temporaryDirectory, "input-a.mp4");
-	const inputBPath = path.join(temporaryDirectory, "input-b.mp4");
+	const preset = resolveIndependentTimelinePreset(request);
+	const suffix = preset ? "rgba" : "mp4";
+	const inputAPath = path.join(temporaryDirectory, `input-a.${suffix}`);
+	const inputBPath = path.join(temporaryDirectory, `input-b.${suffix}`);
 	const partialPath = `${outputPath}.partial.mp4`;
 	const frames = Math.round(request.duration * request.fps);
 	const before = Math.floor(frames / 2);
 	try {
-		await Promise.all([
+		const sources = await Promise.allSettled([
 			createTimelinePreviewSource({
 				source: request.inputA,
 				outputPath: inputAPath,
@@ -271,20 +299,45 @@ async function renderTimelinePreviewArtifact({
 				height: request.height,
 			}),
 		]);
+		for (const source of sources)
+			if (source.status === "rejected") throw source.reason;
 		await fs.promises.rm(partialPath, { force: true });
-		await renderDesktopTransition({
-			request: {
-				presetId: request.presetId,
+		if (preset) {
+			const { binary } = await prepareIndependentRuntime();
+			const { width, height, fps } = request;
+			const output = path.join(temporaryDirectory, "preview.rgba");
+			await renderIndependentFrames({
+				binary,
+				preset,
 				inputA: inputAPath,
 				inputB: inputBPath,
+				output,
+				width,
+				height,
+				frames,
+			});
+			await encodeOutput({
+				rawPath: output,
 				outputPath: partialPath,
-				duration: request.duration,
-				fps: request.fps,
-				width: request.width,
-				height: request.height,
-				overwrite: true,
-			},
-		});
+				ffmpegPath: getFFmpegPath(),
+				width,
+				height,
+				fps,
+			});
+		} else
+			await renderDesktopTransition({
+				request: {
+					presetId: request.presetId,
+					inputA: inputAPath,
+					inputB: inputBPath,
+					outputPath: partialPath,
+					duration: request.duration,
+					fps: request.fps,
+					width: request.width,
+					height: request.height,
+					overwrite: true,
+				},
+			});
 		if (!isValidPreviewFile({ filePath: partialPath })) {
 			throw new Error("Timeline transition preview output is invalid.");
 		}
