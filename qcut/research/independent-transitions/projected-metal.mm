@@ -1,56 +1,39 @@
+#include "ae-metal.hpp"
+#include <mutex>
+#include "projected-materials.hpp"
+#include "projected-blur-kernels.hpp"
+#include "focus-materials.hpp"
+#include "light-materials.hpp"
+#include "distortion-materials.hpp"
+#include "overlay-materials.hpp"
+#include "fiber-materials.hpp"
 #include "projected-effect.hpp"
 #include "emitter-kernels.hpp"
+#include "particle-life.hpp"
+#include "particle-scenes.hpp"
+#include "fragment-scenes.hpp"
 #include "glitch-kernels.hpp"
 #include "reveal-kernels.hpp"
 
 namespace qcut::transitions {
 namespace {
 
-enum class Backdrop : unsigned { Clear, Black, Opaque };
-struct Preset {
-  std::string_view id;
-  const char* kernel;
-  Backdrop backdrop;
-  bool timedStart = false;
-};
+using projected::Material;
+using projected::Mesh;
+using projected::Stage;
+using projected::presets;
 
-constexpr Preset presets[] = {
-    {"pulse-sparks", "pulse(f, a, b)", Backdrop::Clear},
-    {"neon-shards", "neon(f)", Backdrop::Clear},
-    {"stripe-scatter", "stripes(f, a, b)", Backdrop::Clear},
-    {"prism-scatter", "prism(f, a, b)", Backdrop::Clear},
-    {"ice-burst", "ice(f, a, b)", Backdrop::Black, true},
-    {"heart-spray", "heart(f)", Backdrop::Black, true},
-    {"spring-fade", "spring(f, b)", Backdrop::Clear},
-    {"mist-reveal", "mist(f)", Backdrop::Clear},
-    {"charred-split", "paper(f, a)", Backdrop::Clear},
-    {"glitch-bands", "bands(f, a, b)", Backdrop::Clear},
-    {"glitch-tiles", "tileSwitch(f, a, b)", Backdrop::Black, true},
-    {"stripe-offset", "offsetRows(f, a, b)", Backdrop::Clear},
-    {"ripple-left", "ripple(f)", Backdrop::Clear},
-    {"neon-pulse", "halo(f)", Backdrop::Opaque, true},
-    {"soft-wipe", "warmEdge(f)", Backdrop::Clear},
-    {"rose-rings", "rings(f)", Backdrop::Black, true},
-    {"spiral-push", "spiral(f)", Backdrop::Black, true},
-};
-
-const Preset* lookup(std::string_view id) {
+const Material* lookup(std::string_view id) {
   for (const auto& preset : presets) {
     if (preset.id == id) return &preset;
   }
   return nullptr;
 }
 
-struct Stage {
-  unsigned preset;
-  Backdrop backdrop;
-  float clock;
-};
-
 NSString* const kernels = @R"(
 struct Stage {
-  uint preset, backdrop;
-  float clock;
+  uint backdrop, mesh, envelope;
+  float clock, scale, gain;
 };
 
 struct Field {
@@ -58,10 +41,6 @@ struct Field {
   float t;
   float4 a, b;
 };
-
-float seed(float2 cell) {
-  return fract(sin(dot(cell, float2(12.9898f, 78.233f))) * 43758.5453f);
-}
 
 float4 lookup(texture2d<float> clip, float2 pos) {
   return clip.sample(linear, float2(pos.x, 1 - pos.y));
@@ -94,11 +73,21 @@ struct Vertex {
   float2 uv;
 };
 
-vertex Vertex plane(uint index [[vertex_id]]) {
+vertex Vertex plane(uint index [[vertex_id]], constant Stage& stage [[buffer(0)]]) {
   // The 53.1° camera sees a ten-unit plane tessellated into 100 strips. Changing
   // the diagonal or reducing UV precision changes the per-fragment random seeds.
   const uint2 corners[] = {{0, 1}, {1, 1}, {1, 0}, {0, 1}, {1, 0}, {0, 0}};
   uint2 at = corners[index % 6] + uint2(index / 6, 0);
+  if (stage.mesh == 2) {
+    const uint2 opposite[] = {{0, 1}, {0, 0}, {1, 1}, {0, 0}, {1, 0}, {1, 1}};
+    float2 uv = float2(opposite[index]);
+    float2 position = float2(uv.x - .5f, .5f - uv.y);
+    return {float4(position * 20.0131435f, 5, 10), uv};
+  }
+  if (stage.mesh == 1) {
+    float2 position = (float2(at) - .5f) * float2(10, -10);
+    return {float4(position * 2.0013144f, 5, 10), float2(at)};
+  }
   float2 uv = float2(precise::divide(float(at.x), 100.f), at.y);
   float2 position = float2(precise::divide(float(at.x) - 50, 10.f), 5 - 10.f * at.y);
   return {float4(position * 2.0013144f, 5, 10), uv};
@@ -110,12 +99,18 @@ fragment float4 draw(Vertex varying [[stage_in]], texture2d<float> a [[texture(0
   float t = stage.clock;
   // Keep .8f literal. Subtracting .9f and .1f changes the pulse noise phase.
   Field f{uv, saturate((t - .1f) / .8f), lookup(a, uv), lookup(b, uv)};
-  float4 c = project(f, a, b, stage.preset);
-  c = mix(f.a, c, smoothstep(0.f, .1f, t));
-  c = mix(c, f.b, smoothstep(.9f, 1.f, t));
+  if (stage.envelope == 1) f.t = saturate((t - .05f) / .9f);
+  if (stage.envelope == 2) f.t = t;
+  float4 c = project(f, a, b, stage);
+  if (stage.envelope != 2) {
+    float fade = stage.envelope == 1 ? .05f : .1f;
+    c = mix(f.a, c, smoothstep(0.f, fade, t));
+    c = mix(c, f.b, smoothstep(1 - fade, 1.f, t));
+  }
+  if (stage.backdrop == 3) return c;
   if (stage.backdrop == 2) return float4(c.rgb, 1);
-  float4 color = saturate(c) * c.a;
-  if (stage.backdrop == 1) color.a += 1 - c.a;
+  float4 color = saturate(c) * saturate(c.a);
+  if (stage.backdrop == 1) color.a += 1 - saturate(c.a);
   return color;
 }
 
@@ -132,23 +127,43 @@ kernel void resizeFrame(texture2d<float> frame [[texture(0)]],
 // Dispatch only built-in entry points. A CLI identifier is never shader source.
 NSString* librarySource() {
   auto select = [NSMutableString stringWithString:@R"(
-float4 project(Field f, texture2d<float> a, texture2d<float> b, uint shape) {
-  switch (shape) {
+constant uint materialIndex [[function_constant(0)]];
+float4 project(Field f, texture2d<float> a, texture2d<float> b, constant Stage& stage) {
+  switch (materialIndex) {
 )"];
   unsigned i = 0;
   for (const auto& preset : presets) {
     [select appendFormat:@"case %u: return %s;\n", i++, preset.kernel];
   }
   [select appendString:@"default: return f.a; } }"];
-  return [@[kernels, projected::emitter, projected::glitch, projected::reveal, select, dispatcher]
+  return [@[kernels, projected::particleLife, projected::emitter, projected::particleScenes,
+            projected::fragmentScenes, projected::glitch, projected::reveal, projected::blur,
+            projected::focusMaterials, projected::lightMaterials, projected::distortionMaterials,
+            projected::overlayMaterials, projected::fiberMaterials, select, dispatcher]
           componentsJoinedByString:@"\n"];
 }
 
 struct Pipelines : ae::Compute {
-  id<MTLRenderPipelineState> draw;
+  struct Entry {
+    std::once_flag once;
+    id<MTLRenderPipelineState> state = nil;
+  };
+
   id<MTLComputePipelineState> resize;
-  Pipelines() : Compute(librarySource()), draw(raster(@"plane", @"draw")),
-                resize(compile(@"resizeFrame")) {}
+  Entry draws[std::size(presets)];
+  Pipelines() : Compute(librarySource()), resize(compile(@"resizeFrame")) {}
+
+  // Specialize the fragment once per material. A runtime switch forces all
+  // kernels to share register pressure and can change noise rounding.
+  id<MTLRenderPipelineState> draw(unsigned index) {
+    auto& entry = draws[index];
+    std::call_once(entry.once, [&] {
+      auto values = [MTLFunctionConstantValues new];
+      [values setConstantValue:&index type:MTLDataTypeUInt atIndex:0];
+      entry.state = raster(@"plane", @"draw", values);
+    });
+    return entry.state;
+  }
 };
 
 }  // namespace
@@ -192,20 +207,16 @@ void ProjectedEffect::render(Pixels a, Pixels b, Output out, double progress) {
   if (ae::copyEndpoint(image_, a, b, out, progress)) return;
   inputs_.prepare(a, b);
   @autoreleasepool {
-    static const Pipelines gpu;
+    static Pipelines gpu;
     auto& f = *frames_;
-    if (!gpu.draw || !gpu.resize || !f.prepare(gpu.device, image_))
+    auto pipeline = gpu.draw(f.preset);
+    if (!pipeline || !gpu.resize || !f.prepare(gpu.device, image_))
       throw std::runtime_error("Projected rendering needs Metal");
     const auto area = MTLRegionMake2D(0, 0, image_.width, image_.height);
     const auto pitch = image_.width * 4;
     [f.left replaceRegion:area mipmapLevel:0 withBytes:a.data() bytesPerRow:pitch];
     [f.right replaceRegion:area mipmapLevel:0 withBytes:b.data() bytesPerRow:pitch];
-    double tick = std::round(progress * 1e6);
-    // Timed tweens start 1 and 2 µs into the two-second composition.
-    if (presets[f.preset].timedStart && tick != 500000)
-      tick -= tick < 500000 ? .5 : 1;
-    const float clock = std::clamp((tick - 150000) / 700000, 0., 1.);
-    const Stage stage{f.preset, presets[f.preset].backdrop, clock};
+    const Stage stage = presets[f.preset].sample(progress);
     auto cmd = [gpu.queue commandBuffer];
     auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = f.surface;
@@ -213,11 +224,13 @@ void ProjectedEffect::render(Pixels a, Pixels b, Output out, double progress) {
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     auto draw = [cmd renderCommandEncoderWithDescriptor:pass];
     if (!draw) throw std::runtime_error("Missing projection encoder");
-    [draw setRenderPipelineState:gpu.draw];
+    [draw setRenderPipelineState:pipeline];
+    [draw setVertexBytes:&stage length:sizeof(stage) atIndex:0];
     [draw setFragmentBytes:&stage length:sizeof(stage) atIndex:0];
     [draw setFragmentTexture:f.left atIndex:0];
     [draw setFragmentTexture:f.right atIndex:1];
-    [draw drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:600];
+    const unsigned vertexCount = stage.mesh == Mesh::Strips ? 600 : 6;
+    [draw drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vertexCount];
     [draw endEncoding];
     auto resize = [cmd computeCommandEncoder];
     if (!resize) throw std::runtime_error("Missing projection resize encoder");
