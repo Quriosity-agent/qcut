@@ -7,6 +7,9 @@ import {
 	type AgentPointerInput,
 	type AgentPointerInputSession,
 } from "./agent-pointer-input.js";
+import { AgentPointerError } from "./agent-pointer-error.js";
+
+export const POINTER_REQUEST_TIMEOUT_MS = 15_000;
 
 interface AgentPointerInputMetadata {
 	inputMode: AgentPointerInputMode;
@@ -30,7 +33,17 @@ export class AgentPointerOperationQueue {
 	}
 
 	run<T>({ operation }: { operation: () => Promise<T> }): Promise<T> {
-		const result = this.queue.then(operation, operation);
+		// A timed-out queued click must never land after the caller has moved on.
+		const deadline = performance.now() + POINTER_REQUEST_TIMEOUT_MS;
+		const result = this.queue.then(() => {
+			if (performance.now() >= deadline) {
+				throw new AgentPointerError({
+					statusCode: 504,
+					message: "Pointer action expired in the input queue.",
+				});
+			}
+			return operation();
+		});
 		this.queue = result.then(
 			() => undefined,
 			() => undefined
