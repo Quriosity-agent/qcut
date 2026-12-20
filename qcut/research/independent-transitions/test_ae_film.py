@@ -101,3 +101,26 @@ class FilmTests(MediaFixture):
                      dict(degrees=[[0, 0, [0, 0, 1, 3]], [1, 90]]), dict(yaw=36001)):
             with self.subTest(pose=pose), self.assertRaises(ValueError):
                 self.frames(card | dict(pose=pose))
+
+    def test_centered_parent_pan_and_inverse_lens(self):
+        clear = dict(id="clear", op="layers")
+        card = dict(id="moving", op="window", inputs=["clear", "A"], parentScale=.5,
+                    pose=dict(cx=1, width=.5, height=.75))
+        projected = dict(id="lens", op="pincushion-lens", inputs=["moving"], fov=90)
+        original = self.frames(clear, card, width=64, height=32)[4]
+        lens = self.frames(clear, card, projected, width=64, height=32)[4]
+        np.testing.assert_array_equal(original[16, 48], A)
+        self.assertEqual(original[16, 58, 3], 0)
+        self.assertGreater(lens[16, 58, 3], 0)
+        with self.assertRaises(ValueError):
+            self.frames(clear, card, projected | dict(fov=151))
+
+    def test_adaptive_plate_uses_mean_dimension(self):
+        from PIL import Image
+
+        Image.new("RGBA", (8, 8), A).save(self.seq / "00.png")
+        layer = dict(source="image", asset="test", crop="fit-adaptive", scale=.5)
+        card = dict(id="plate", op="layers", layers=[layer])
+        for width, height in ((24, 24), (48, 24), (24, 48)):
+            pixels = self.frames(card, width=width, height=height)[4]
+            self.assertEqual(np.count_nonzero(pixels[..., 3]), ((width + height) // 4) ** 2)
