@@ -34,12 +34,13 @@ inline Color normal(Color base, Color layer, float opacity = 1) {
   return layer;
 }
 
-enum class BlendMode { Normal, Add, Lighten, Screen, Multiply };
+enum class BlendMode { Normal, Add, Lighten, Screen, Multiply, DarkerColor };
 
 inline BlendMode parseBlend(std::string_view mode) {
   if (mode == "normal") return BlendMode::Normal;
   if (mode == "add") return BlendMode::Add;
   if (mode == "multiply") return BlendMode::Multiply;
+  if (mode == "darker-color") return BlendMode::DarkerColor;
   if (mode == "lighten") return BlendMode::Lighten;
   if (mode == "screen") return BlendMode::Screen;
   throw std::invalid_argument("Unsupported AE blend mode");
@@ -50,9 +51,14 @@ inline Color composite(Color base, Color layer, float weight, BlendMode mode) {
   if (layer[3] == 0) return base;
   if (base[3] == 0) base = {};
   const float af = layer[3] * weight / 255, ab = base[3] / 255;
+  // Darker Color selects a whole RGB triple in straight space.
+  const auto luminance = [](Color p) { return .2989f * p[0] + .587f * p[1] + .114f * p[2]; };
+  const bool preferLayer = mode == BlendMode::DarkerColor &&
+                           luminance(layer) * base[3] <= luminance(base) * layer[3];
   for (unsigned c = 0; c < 3; ++c) {
     const float front = layer[c] * weight, back = base[c];
     float overlap = 0;
+    if (mode == BlendMode::DarkerColor) overlap = preferLayer ? back * af : front * ab;
     if (mode == BlendMode::Lighten) overlap = std::min(back * af, front * ab);
     if (mode == BlendMode::Screen) overlap = back * front / 255;
     if (mode == BlendMode::Multiply) overlap = back * af + front * ab - back * front / 255;
