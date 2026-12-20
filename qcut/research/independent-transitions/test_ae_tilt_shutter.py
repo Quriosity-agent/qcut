@@ -36,6 +36,29 @@ class TiltShutterTests(MediaFixture):
         self.assertEqual(coverage[0], coverage[1])
         self.assertGreater(coverage[1], coverage[2])
 
+    def test_fixed_corner_preserves_position_when_scaling(self):
+        placement = dict(pivot=[0, 0], position=[0, 0, 0])
+        image = self.render_plane(placement=placement, scale=.5, previousScale=.5)[4]
+        self.assertTrue((image[5, 5] == A).all())
+        self.assertFalse(image[20:, :, :].any())
+        self.assertFalse(image[:, 32:, :].any())
+
+    def test_tilt_path_moves_in_depth_and_holds_final_pose(self):
+        path = [0, .5, [.25, 0, .75, 1], [.5, .5, 0], [.5, .5, 1], [.5, .5, 1]]
+        pose = dict(pivot=[.5, .5], position=[.5, .5, 0], path=path, lag=.04)
+        frames = self.render_plane(placement=pose)
+        self.assertGreater(frames[1, :, :, 3].sum(), frames[5, :, :, 3].sum())
+        self.assertTrue((frames[5] == frames[7]).all())
+        self.assertTrue((frames[7, 18, 30] == A).all())
+
+    def test_reject_malformed_placement(self):
+        pose = dict(pivot=[.5, .5], position=[0, 0, 0])
+        for fields in (dict(pivot=[]), dict(position=[1, 1, float("nan")]),
+                       dict(path=[]), dict(lag=-1), dict(extra=1),
+                       dict(path=[1, 0, [0, 0, 1, 1], [], [], []])):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.render_plane(placement={**pose, **fields})
+
     def test_reject_invalid_shutter_values(self):
         for fields in (dict(fov=180), dict(samples=True), dict(samples=1),
                        dict(scale=0), dict(aperture=2), dict(center=-2)):
