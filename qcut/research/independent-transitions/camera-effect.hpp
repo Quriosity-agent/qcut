@@ -1,6 +1,6 @@
 #pragma once
 #include "camera-cards.hpp"
-#include "camera-ripple.hpp"
+#include "camera-flame.hpp"
 
 namespace qcut::transitions::camera {
 inline Color lightning(Color a, Color b, float u, float v, float radius, float time,
@@ -34,6 +34,7 @@ class CameraEffect {
     Voxel,
     Crane,
     Mosaic,
+    Flame,
     Ripple,
     FilmDrop,
     PhotoFlip,
@@ -43,7 +44,7 @@ class CameraEffect {
   Sampler image_;
   Mode mode_;
   AEInputs inputs_;
-  std::vector<std::uint8_t> surface_, ripple_;
+  std::vector<std::uint8_t> surface_, post_;
   static Mode lookup(std::string_view id) {
     if (id == "camera-spring") return Spring;
     if (id == "camera-steps") return Steps;
@@ -57,6 +58,7 @@ class CameraEffect {
     if (id == "camera-voxel") return Voxel;
     if (id == "camera-crane") return Crane;
     if (id == "dissolving-cubes") return Mosaic;
+    if (id == "camera-blue-flame") return Flame;
     if (id == "camera-ripple") return Ripple;
     if (id == "camera-film-drop") return FilmDrop;
     if (id == "camera-photo-flip") return PhotoFlip;
@@ -115,8 +117,10 @@ class CameraEffect {
     const bool opaque = inputs_.prepare(a, b);
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
+    if (mode_ == Flame)
+      return camera::blueFlame(image_, a, b, out, surface_, post_, ms);
     if (mode_ == Ripple)
-      return camera::ripple(image_, a, b, out, surface_, ripple_, ms);
+      return camera::ripple(image_, a, b, out, surface_, post_, ms);
     auto scene = build(a, b, tick);
     if (mode_ == Spring || mode_ == Slices) return scene.draw(image_, out, surface_, opaque);
     // Five columns of ten cubes precede the wipe at the 500 ms delay.
