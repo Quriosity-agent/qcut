@@ -68,6 +68,24 @@ void check(std::string_view id, Color early, Color middle, Color late) {
   assert(out == first);
 }
 
+void checkSpiralBoundary() {
+  auto render = [](unsigned width, unsigned height, double progress, unsigned x, unsigned y,
+                   Color expected) {
+    Frame a(4 * width * height), b(a.size()), out(a.size());
+    for (unsigned i = 0; i < a.size(); i += 4) {
+      a[i] = 180;
+      b[i + 2] = 200;
+      a[i + 1] = b[i + 1] = 20;
+      a[i + 3] = b[i + 3] = 255;
+    }
+    ProjectedEffect(width, height, "spiral-push").render(a, b, out, progress);
+    const auto pixel = readColor(out, 4 * (y * width + x));
+    for (unsigned c = 0; c < 4; ++c) assert(std::abs(pixel[c] - expected[c]) <= 1);
+  };
+  render(320, 180, .775, 5, 62, {175, 20, 6, 255});
+  render(356, 200, .52, 127, 35, {11, 20, 187, 255});
+}
+
 int main() {
   assert(!ProjectedEffect::supports("unsupported"));
   try {
@@ -77,6 +95,7 @@ int main() {
   @autoreleasepool {
     if (!MTLCreateSystemDefaultDevice()) return 77;
   }
+  checkSpiralBoundary();
   // Mean RGBA at frames 14, 20 and 26 of a 41-frame window with partially transparent inputs.
   check("pulse-sparks", {167.361f, 157.851f, 160.523f, 244.082f},
         {173.957f, 150.813f, 164.673f, 244.667f}, {187.371f, 160.488f, 158.008f, 244.197f});
