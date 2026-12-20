@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sampling.hpp"
+#include <utility>
 #include <vector>
 
 namespace qcut::transitions::ae {
@@ -25,18 +26,30 @@ std::vector<std::uint8_t> rasterize(const Sampler& image, double scale, Sample s
 // Intersect hard vertical wipes at pixel centers before filtering the masked layer.
 struct RowMask {
   std::size_t begin, end;
+  float edge = 0, limit = 0;
 
-  static RowMask between(std::size_t height, double top, double bottom) {
+  static RowMask between(std::size_t height, double top, double bottom, bool flipped = false) {
     if (!(0 <= top && top <= bottom && bottom <= 1)) {
       throw std::invalid_argument("Invalid AE wipe bounds");
     }
-    const auto cut = [height](double edge) {
-      return std::size_t(std::floor(edge * height + 0.5));
+    const auto cut = [height](double limit) {
+      const double center = height * limit - 0.5;
+      const bool tie = std::abs(center - std::round(center)) < 1e-10;
+      return std::pair{std::size_t(tie ? std::round(center) : std::ceil(center)), tie};
     };
-    return {cut(top), cut(bottom)};
+    const auto [start, topTie] = cut(top);
+    const auto [stop, bottomTie] = cut(bottom);
+    const bool testLast = flipped && bottomTie && top < bottom;
+    return {start, stop + testLast, topTie ? float(top) : 0.f,
+            testLast ? float(1 - bottom) : 0.f};
   }
 
-  bool contains(std::size_t y) const { return y >= begin && y < end; }
+  // The signed sine of a single-precision half turn clips a partial scanline.
+  static constexpr float tilt = 8.742277657e-8f;
+
+  bool covers(float u, float v, bool incoming) const {
+    return std::fma(u - 0.5f, incoming ? tilt : -tilt, 0.5f - v) > edge - 0.5f;
+  }
 };
 
 }  // namespace qcut::transitions::ae
