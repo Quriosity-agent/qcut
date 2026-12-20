@@ -3504,5 +3504,307 @@
 				"matte": "alpha"
 			}
 		]
+	},
+	{
+		"id": "ae-tech-screen",
+		"resourceId": "7530928523872210200",
+		"packageHash": "c4f5962187c0edf92214b5b37d4e02ea",
+		"seconds": 1.5,
+		"graph": [
+			{
+				"id": "cut",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "A",
+						"stop": 0.600001
+					},
+					{
+						"source": "B",
+						"start": 0.600001
+					}
+				]
+			},
+			{
+				"id": "mask",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "HDGBS3",
+						"fps": 30,
+						"span": 3,
+						"variants": [
+							{
+								"minAspect": 0
+							},
+							{
+								"minAspect": 0.875,
+								"rotate": 90
+							},
+							{
+								"minAspect": 1.166666667,
+								"rotate": 90,
+								"scale": 0.78
+							},
+							{
+								"minAspect": 1.3888888888888888,
+								"rotate": 90,
+								"scale": 0.56
+							}
+						],
+						"crop": "cover-clip",
+						"matte": "none"
+					}
+				]
+			},
+			{
+				"id": "scene",
+				"op": "blend",
+				"inputs": ["cut", "B", "mask"],
+				"matte": "alpha"
+			},
+			{
+				"id": "plate",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "line3.png",
+						"fps": 30,
+						"crop": "cover-repeat",
+						"scale": 0.5
+					}
+				]
+			},
+			{
+				"id": "art",
+				"op": "blend",
+				"inputs": ["scene", "plate", "mask"],
+				"matte": "alpha",
+				"mode": "darker-color"
+			},
+			{
+				"id": "final",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "line3",
+						"fps": 30,
+						"span": 3,
+						"variants": [
+							{
+								"minAspect": 0,
+								"rotate": 270,
+								"scale": 0.565
+							},
+							{
+								"minAspect": 0.6562500596046448,
+								"rotate": 270,
+								"scale": 0.76
+							},
+							{
+								"minAspect": 0.875
+							},
+							{
+								"minAspect": 1.166666667,
+								"scale": 1.05
+							},
+							{
+								"minAspect": 1.3888888888888888
+							}
+						],
+						"blend": "add"
+					}
+				],
+				"inputs": ["art", "B"],
+				"base": "A"
+			}
+		]
+	},
+	{
+		"id": "ae-photo-camera",
+		"resourceId": "7551800714830515480",
+		"packageHash": "face1f33e33d5550b2c47832df26e2e8",
+		"seconds": 1.96666666666667,
+		"graph": [
+			{
+				"id": "clear",
+				"op": "layers",
+				"layers": []
+			},
+			{
+				"id": "b",
+				"op": "window",
+				"inputs": ["clear", "B"],
+				"pose": {
+					"width": [
+						[1.4, 0.51, [0.33333333, 0.0, 0.66666667, 1.0]],
+						[1.633333, 1.0]
+					],
+					"height": [
+						[1.4, 0.51, [0.33333333, 0.0, 0.66666667, 1.0]],
+						[1.633333, 1.0]
+					]
+				}
+			},
+			{
+				"id": "a",
+				"op": "window",
+				"inputs": ["b", "A"],
+				"pose": {
+					"width": [
+						[0.266667, 1.0, [0.33333333, 0.0, 0.66666667, 1.0]],
+						[0.533333, 0.55]
+					],
+					"height": [
+						[0.266667, 1.0, [0.33333333, 0.0, 0.66666667, 1.0]],
+						[0.533333, 0.55]
+					]
+				},
+				"stop": 1.23333333333333
+			},
+			{
+				"id": "frame",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "danfanxiangji2.mp4",
+						"variants": [
+							{
+								"minAspect": 0,
+								"scale": 0.58,
+								"shiftY": 0,
+								"rotate": 270
+							},
+							{
+								"minAspect": 0.65625,
+								"scale": 0.755,
+								"shiftY": 0,
+								"rotate": 270
+							},
+							{
+								"minAspect": 0.875,
+								"scale": 1,
+								"shiftY": 0
+							},
+							{
+								"minAspect": 1.1666666666666667,
+								"scale": 1.05,
+								"shiftY": 0
+							},
+							{
+								"minAspect": 1.5555555555555556,
+								"scale": 1.06,
+								"shiftY": 0.02407407407407
+							}
+						],
+						"clock": "video",
+						"packed": true
+					}
+				]
+			},
+			{
+				"id": "top",
+				"op": "window",
+				"inputs": ["a", "frame"],
+				"pose": {
+					"width": [
+						[0.266667, 4.12, [0.057435723, 0.574763007, 0.66666667, 1.0]],
+						[0.533333, 1.0, [0.33333333, 0.33333333, 0.66666667, 0.66666667]],
+						[1.4, 1.0, [0.33333333, 0.0, 0.957142857, 0.014629279]],
+						[1.633333, 4.29]
+					],
+					"height": [
+						[0.266667, 4.12, [0.057435723, 0.574763007, 0.66666667, 1.0]],
+						[0.533333, 1.0, [0.33333333, 0.33333333, 0.66666667, 0.66666667]],
+						[1.4, 1.0, [0.33333333, 0.0, 0.957142857, 0.014629279]],
+						[1.633333, 4.29]
+					]
+				}
+			},
+			{
+				"id": "zoom",
+				"op": "zoom-blur",
+				"inputs": ["top"],
+				"amount": [
+					[0.266667, 0.0, [0.33333333, 0.0, 0.66666667, 1.0]],
+					[0.3, 0.075, [0.33333333, 0.0, 0.66666667, 1.0]],
+					[0.533333, 0.0, [0.33333333, 0.0, 0.66666667, 0.0]],
+					[1.4, 0.0, [0.33333333, 0.0, 0.66666667, 1.0]],
+					[1.433333, 0.075, [0.33333333, 0.0, 0.66666667, 1.0]],
+					[1.7, 0.0]
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-exit",
+		"resourceId": "7649756179761188121",
+		"packageHash": "df615b03678ad8db5e0bdb59e8b4d085",
+		"seconds": 1.56,
+		"graph": [
+			{
+				"id": "black",
+				"op": "layers",
+				"layers": [],
+				"base": "black"
+			},
+			{
+				"id": "under",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "A",
+						"stop": 0.92
+					}
+				]
+			},
+			{
+				"id": "dim",
+				"op": "blend",
+				"inputs": ["under", "black"],
+				"opacity": [
+					[0.0, 0.0, [0.166666667, 0.166666667, 0.833333333, 0.833333333]],
+					[0.16, 0.8]
+				]
+			},
+			{
+				"id": "hero",
+				"op": "shutter-x",
+				"inputs": ["B"],
+				"position": [[0.24, -0.23148148148148], [0.48, 0.5]],
+				"previous": [[0.28, -0.23148148148148], [0.52, 0.5]]
+			},
+			{
+				"id": "scene",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "B",
+						"asset": "mask.mp4",
+						"span": 2.04,
+						"clock": "video",
+						"matte": "luma",
+						"crop": "height"
+					},
+					{
+						"source": "B",
+						"start": 1.4
+					},
+					{
+						"source": "image",
+						"asset": "deco.mp4",
+						"span": 2.04,
+						"clock": "video",
+						"packed": true
+					}
+				],
+				"inputs": ["dim", "hero"],
+				"base": "A"
+			}
+		]
 	}
 ]
