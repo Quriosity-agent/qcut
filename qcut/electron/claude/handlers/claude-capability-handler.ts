@@ -50,9 +50,9 @@ const CAPABILITIES: Capability[] = [
 	},
 	{
 		name: "state.pointer",
-		version: "1.2.0",
+		version: "1.3.0",
 		description:
-			"Visible Agent pointer control with background CDP and foreground Electron mouse input modes, plus HTML5 drag-and-drop interception.",
+			"Named Agent pointers with simultaneous visual movement, serialized background CDP or foreground Electron input, and HTML5 drag-and-drop.",
 		since: "1.2.0",
 		category: CLAUDE_CAPABILITY_CATEGORIES.STATE,
 	},
