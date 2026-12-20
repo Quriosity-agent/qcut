@@ -251,5 +251,105 @@
 		"resourceId": "7096015235953201701",
 		"packageHash": "d3cd8c6d1af7af3330e565941e35efdf",
 		"frames": 41
+	},
+	{
+		"id": "seq-ink-wash",
+		"resourceId": "6789847231873683976",
+		"packageHash": "a582c504a8caf7bbd82a67f7b74490ba",
+		"frames": 96,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-blind-wipe",
+		"resourceId": "6789847331060584974",
+		"packageHash": "ec2ef435d94438cbcea7eb3c1e324fed",
+		"frames": 31,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-heart-ii",
+		"resourceId": "6789846472343949837",
+		"packageHash": "34a5fc956d9450c080a3e2e314a917d8",
+		"frames": 26,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-heart-punch",
+		"resourceId": "6789846355742298632",
+		"packageHash": "0cfcf8c7fb6e92208a717ee35b9567c5",
+		"frames": 51,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-heart-rise",
+		"resourceId": "6789846246069637640",
+		"packageHash": "936d136d224b1c3ae6f8e893f30c1a36",
+		"frames": 50,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-stars-ii",
+		"resourceId": "6789847494898487822",
+		"packageHash": "aeb0c3a71c867d8c9259db9cc7441306",
+		"frames": 35,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-light-flicker",
+		"resourceId": "6777178510050988551",
+		"packageHash": "3c6ed39925d0d7bb52631e5e3279929e",
+		"frames": 30,
+		"offset": 1,
+		"mode": "add"
+	},
+	{
+		"id": "seq-white-smoke",
+		"resourceId": "6885646856672514567",
+		"packageHash": "3c1d023578e7472d06e5a8e6a92d432d",
+		"frames": 60,
+		"auto": true,
+		"offset": 1,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-ice-crystal",
+		"resourceId": "6919369228701143559",
+		"packageHash": "5a1f3a232329bbe1a00cbab60f7c8275",
+		"frames": 73,
+		"auto": true,
+		"offset": 1,
+		"mode": "straight-wide"
+	},
+	{
+		"id": "seq-black-smoke",
+		"resourceId": "6885647017452769805",
+		"packageHash": "078356c51ce55976e3a75f69eac235d9",
+		"frames": 60,
+		"auto": true,
+		"offset": 1,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-beam",
+		"resourceId": "6982127832042312206",
+		"packageHash": "e85587ccc34e0132c59cc6f0f278d351",
+		"frames": 29,
+		"mode": "screen"
+	},
+	{
+		"id": "seq-film",
+		"resourceId": "7099310030138118687",
+		"packageHash": "32902fb82a26ef52b01ceab68580970c",
+		"frames": 38,
+		"split": 19,
+		"mode": "film"
+	},
+	{
+		"id": "seq-flare",
+		"resourceId": "6726707814028284423",
+		"packageHash": "2f4a8bd71c56b9230b20f04e5d7c4a7d",
+		"frames": 23,
+		"offset": 1,
+		"mode": "flare"
 	}
 ]
