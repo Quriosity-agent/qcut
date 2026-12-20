@@ -1,3 +1,4 @@
+import { desktopPreviewIdentity } from "../transitions/jianying-timeline-preview";
 /**
  * Preview smooth-time gating.
  *
@@ -177,7 +178,7 @@ export function resolveJianyingTransitionPrefetchWindows({
 	for (const track of tracks) {
 		if (track.type !== "media" || track.hidden) continue;
 		for (const transition of track.transitions ?? []) {
-			if (transition.engine !== "jianying-local") continue;
+			if (!desktopPreviewIdentity(transition)) continue;
 			const resolved = resolveClipTransition({
 				track,
 				transition,
