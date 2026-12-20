@@ -1,8 +1,8 @@
 # 一次「左移」是怎么画出来的
 
-**可以用独立 C++ 复现这个转场。** 这一步需要实现三件事，分别是在切点两侧选对 A、B 帧，计算一次五次缓动，再按亚像素位移采样两张纹理。QCut 已有对应的 WebGL 配方。用同一批编号图逐帧对照私有引擎，6 组 180 帧中，99.3944% 的像素完全相同，RGB 每个通道最多相差 1 个灰阶。独立 C++ 尚未编写，产品预览和导出尚未改道。
+**「左移」已有可运行的独立 C++ 研究版。** 从 QCut 源码目录执行 `bun run qcut transition doctor --engine independent` 即可自检。渲染时指定 `--engine independent --preset move-left`。参见[完整命令、批处理与对照结果](../independent-transitions/README.md)。编辑器预览和导出沿用原有路由。
 
-这份记录针对 macOS arm64，QCut 代码快照 `2b1962ccad`，实测日期 2026 年 12 月 20 日。文中的「参考」指 QCut 桥接剪映私有引擎生成的 RGBA 帧。没有将本轮结果冒充剪映 App 导出、完整编辑器导出或所有转场的等价证明。
+2026 年 12 月 20 日在 macOS arm64 上先用 QCut 代码快照 `2b1962ccad` 研究 WebGL，再在 `codex/transition-left-research` 分支验证独立 C++。文中的「参考」指 QCut 桥接剪映私有引擎生成的 RGBA 帧。相同 6 组 180 帧中，WebGL 与参考完全一致的像素为 99.3944%，独立 C++ 为 99.3969%，两者 RGB 每通道最大差均为 1。以下首表保留 WebGL 与 FFmpeg 的初始实验结果。
 
 ## 01　先看能复现到什么程度
 
@@ -39,15 +39,15 @@ QCut 先将输入解码为同尺寸、同帧率的 RGBA 数据，再启动自己
 
 | 步骤 | 函数或模块 | 代码和独立性 |
 |---|---|---|
-| 1　CLI 找预设 | `handleTransitionRender` → `resolveJianyingTransition` | QCut TypeScript，已有。独立命令只解析剪映目录，还没有接自研配方 |
-| 2　输入整理 | `decodeInput` → `countRawFrames` | QCut TypeScript 调用自带 FFmpeg，可复用。当前整条命令仍需私有运行时 |
-| 3　选帧和时刻 | `renderRawVideoTransition` | QCut Objective-C++ 文件中的 C++ 逻辑，已有。当前函数直接构建私有会话，需要分离 |
-| 4　建场景 | `TransitionPixelSession` → `SwingRenderSession` → `bef_swing_segment_create` | 前两者是 QCut 桥接代码，段对象、场景解析与资源同步在私有库内。单独复现左移时可用两个帧视图替代 |
-| 5　绑定纹理 | `bridgeTexture` → `setVideoDeviceTextureApi` → `setTransitionInput` | QCut 写了调用顺序，实际设备与纹理由 AGFX、核心库管理。独立 CPU 版可用只读像素缓冲 |
+| 1　CLI 找预设 | `handleTransitionRender` → `resolveJianyingTransition` | 默认查剪映目录。指定 independent 时，`resolveRenderPreset` 只接受自研左移及其别名 |
+| 2　输入整理 | `decodeInput` → `countRawFrames` | 两个后端共用 QCut 的 FFmpeg 归一化与帧计数，独立版还会拒绝解码损坏的帧 |
+| 3　选帧和时刻 | `renderRawVideoTransition` | 原生桥在 Objective-C++ 中取帧。独立版由 [transition-cli.cpp](../independent-transitions/transition-cli.cpp) 执行同一时间规则 |
+| 4　建场景 | `TransitionPixelSession` → `SwingRenderSession` → `bef_swing_segment_create` | 前两者是 QCut 桥接代码，段对象、场景解析与资源同步在私有库内。自研左移直接使用两个帧视图 |
+| 5　绑定纹理 | `bridgeTexture` → `setVideoDeviceTextureApi` → `setTransitionInput` | QCut 写了调用顺序，实际设备与纹理由 AGFX、核心库管理。独立 CPU 版使用只读像素缓冲 |
 | 6　时间调度 | `seek_frame_device_texture` → `_with_data` → `SwingManager::seekFrame` | 已采到私有引擎路径。没有自研通用 Swing 管理器。左移模块只需当前两帧和归一化进度 |
-| 7　求位移并绘制 | `TransitionSegment::renderSegment`，本例采到 `transition_ii` 分支 | 参考路径在私有库。QCut 已有 TypeScript 五次缓动、GLSL 左移和 WebGL 合成器。缺少独立 C++ 像素内核 |
+| 7　求位移并绘制 | `TransitionSegment::renderSegment`，本例采到 `transition_ii` 分支 | 参考路径在私有库。QCut 已有 TypeScript 五次缓动、GLSL 左移和 WebGL 合成器。独立 CPU 版由 [MoveLeft::render](../independent-transitions/move-left.hpp) 计算位移和采样 |
 | 8　同步和交付 | `finishRenderer` → `readTexture` → `writeFrame` | 桥负责顺序和读写，GPU 同步仍调用私有 renderer。独立 CPU 版完成整帧写入即可交付 |
-| 9　验证与编码 | `renderValidatedRawTransition` → `encodeOutput` | QCut TypeScript 与 FFmpeg 已有。新后端需要复用校验、单独验证色彩和音画同步 |
+| 9　验证与编码 | `renderValidatedRawTransition` → `encodeOutput` | 独立版验证原始帧数后复用 FFmpeg 编码。双输入 CLI 输出静音视频 |
 
 `.mm` 表示 Objective-C++ 源文件。文件属于 QCut，不代表它调用的动态库实现也已写成独立 C++。本轮能确认的是「左移」所需的外部行为、关键调用和一条可行的独立像素路径。
 
@@ -98,9 +98,9 @@ B 的帧号 = max(0, k − h)
 
 五个时刻 WebGL 与参考图全部逐字节一致。第 13 帧更有诊断价值，正确位移为 90.647705 像素，此时 WebGL 的 RMSE 为 0.0248，FFmpeg 为 9.3820。只看中点会漏掉方向、曲线与采样精度的问题。
 
-### C++ 实现草图
+### C++ 像素计算
 
-下面是待实现的算法约定。可先写无外部依赖的 C++20 CPU 版本，输入是同尺寸、顶行在前的两张 RGBA8 帧和进度，输出为独立缓冲。此处的伪代码尚未编译验收。
+下方伪代码概括像素计算。C++20 实现接收同尺寸、顶行在前的两张 RGBA8 帧和进度，按列预计算采样位置和 16 位小数权重，输出到独立缓冲。
 
 ```cpp
 p = clamp(p, 0.0, 1.0)
@@ -146,13 +146,11 @@ for each output pixel (x, y):
 
 将包按主要实现线索分组，192 个 Lumi/AE、134 个 ThreeJS、119 个简单 GLSL、24 个序列合成、22 个 Lua 流程、29 个待识别。包可混用多种技术。119 个 GLSL 中有 60 个具备双输入和进度线索，且未发现图片、视频或序列依赖，适合作为后续候选。即使左移做到了单通道误差 1，也不能外推这些候选全部通过。
 
-### CLI 现状与拆分方式
+### CLI 实现与剩余验证
 
-本机实跑 `qcut transition render` 指定私有左移 ID，输入两段各 2 秒、1280 × 720、30 fps 的合成视频，得到 4 秒、120 帧 MP4，完整解码通过。该命令只在剪映目录里查预设。关闭私有路径后，`qcut editor transition-lab list --json` 仍列出 129 个配方，但把 `lab-quint-move-left` 交给前一个文件渲染命令会收到 `Unknown Transition Lab preset`。配方能列出、可以贴到时间线、可以由独立 CLI 渲染，是三种不同能力。
+原先文件命令只查私有目录，实验室能列出的 `lab-quint-move-left` 无法直接渲染。现在同一条 `transition render` 命令可显式选择独立引擎。关闭剪映 App 探测并将私有路径设为空目录，原生自检失败，独立版仍能自检、渲染和编码。单次调用和 `--session` 批处理都已跑通。未实现的预设会报错。
 
-建议保留一个文件渲染入口，每个预设独立注册。将预设解析、解码、切点取帧、逐帧计算、编码分开。CLI 每次提交整段任务，进程内复用输入缓冲和模块实例。多个切点可再复用已解码的片段。要求独立渲染时若缺少对应模块就明确报错，避免悄悄换成近似效果。执行结果应返回实际使用的模块、帧数和各阶段耗时。本轮未测独立 C++ 性能，不作速度承诺。
-
-**下一步只验收左移。** 先将上面的时间与采样规则写成可单独编译、无私有库的 C++ 函数，复跑 180 帧和透明边界。建议不透明用例的门槛为逐通道最大差 ≤ 1、帧数和 A/B 取样索引完全一致。再用真实视频验证预览、跳播、桌面导出、命令行导出，确认无私有运行库也能运行。通过后才考虑逐个切换预设。当前的同名 FFmpeg 路径尚未达到这个门槛。
+两路各 2 秒的合成输入在 720p、1080p 横屏和竖屏下均导出 120 帧，编码后全片 SSIM 为 0.999413 至 0.999807。透明边缘只做了 C++ 自测。下一阶段可用真实素材验证透明边界、预览、跳播和桌面导出。研究版目前只接入源码 CLI。
 
 **额外发现。** `editor export start` 的原生任务路径有丢失转场引擎和包标识的风险。路由级测试中，520 个私有预设进入该路径后只形成 23 种 xfade 表达式。此处验证的是任务分派和滤镜生成，未逐项编码成片。本轮没有改动导出逻辑。
 
@@ -163,7 +161,6 @@ for each output pixel (x, y):
 ### 对照源码
 
 - [CLI 命令处理](../../electron/native-pipeline/cli/cli-handlers-jianying-transitions.ts) 和 [FFmpeg 转场表达式](../../electron/ffmpeg/transition-filter.ts)
-
-- [运行时发现与版本探测](../../electron/jianying-transition/runtime-discovery.ts#L135-L216) 和 [启动视频桥](../../electron/jianying-transition/render.ts#L328-L357)
+- [运行时发现与版本探测](../../electron/jianying-transition/runtime-discovery.ts#L135-L216) 和 [启动视频桥](../../electron/jianying-transition/render.ts#L66-L117)
 - [取帧与端点](../../research/jianying-runtime-probe/video-transition-probe.mm#L135-L203) 和 [引擎逐帧调用](../../research/jianying-runtime-probe/transition-probe.mm#L482-L654)
 - [已有转场研究记录](../../research/jianying-runtime-probe/DECOMPILATION.md#L239-L262) 和 [WebGL 纹理上传与渲染](../../apps/web/src/lib/transitions/shader-transition-compositor.ts#L110-L190)
