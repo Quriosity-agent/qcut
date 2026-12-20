@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace qcut::ae {
+namespace qcut::transitions::ae {
 
 inline double cubic(double a, double b, double c, double d, double t) {
   const double s = 1 - t;
@@ -139,4 +139,8 @@ class Track {
   }
 };
 
-}  // namespace qcut::ae
+}  // namespace qcut::transitions::ae
+
+namespace qcut {
+namespace ae = transitions::ae;
+}
