@@ -94,14 +94,23 @@ def write_layer(stream, layer, textures):
             "none", "alpha", "luma", "inverse-alpha", "inverse-luma"):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
-    if (source == "image" and matte != "none") or layer.get("blend", "normal") != "normal":
+    blend = layer.get("blend", "normal")
+    post_scale = layer.get("postScale", 1)
+    variants = layer.get("variants", [])
+    upper = layer.get("unmultUpper", 0)
+    low, high = layer.get("minAspect", 0), layer.get("maxAspect", 65536)
+    extended = (blend != "normal" or post_scale != 1 or bool(variants)
+                or upper != 0 or low != 0 or high != 65536)
+    if (blend not in ("normal", "add", "lighten", "screen") or
+            (source == "image" and matte != "none") or
+            (source != "image" and blend != "normal")):
         raise ValueError("Unsupported layer blend or matte")
     if (source == "image" or matte != "none") != bool(media):
         raise ValueError("Missing or unused layer media")
     fade = layer.get("fade", [0, 0, 1, 1])
     if len(fade) != 4 or any(not math.isfinite(x) for x in fade):
         raise ValueError("Invalid fade")
-    line(stream, source, matte,
+    line(stream, "extended" if extended else source, matte,
          textures.index((media, layer.get("packed", False))) if media else -1,
          layer.get("crop", "cover"), layer.get("scale", 1),
          layer.get("start", 0), layer.get("stop", 60), *fade, layer.get("curve", "linear"),
@@ -114,6 +123,40 @@ def write_layer(stream, layer, textures):
     line(stream, wide.get("minAspect", 0), wide.get("shift", 0),
          int(wide.get("stretch", False)), int(wide.get("mirror", False)),
          *keys[0], *keys[1], *keys[2])
+    if extended:
+        if (not 0 <= np.float32(low) < np.float32(high) <= 65536 or not .01 <= post_scale <= 100 or
+                len(variants) > 8 or (not media and (variants or post_scale != 1)) or
+                (upper != 0 and (source != "image" or not .001 <= upper <= 1))):
+            raise ValueError("Invalid texture transform")
+        line(stream, source, blend, post_scale, upper, low, high, len(variants))
+        previous = -1
+        for item in variants:
+            aspect = item["minAspect"]
+            x, y = item.get("shiftX", 0), item.get("shiftY", 0)
+            scale, angle = item.get("scale", 1), item.get("rotate", 0)
+            if not (0 <= aspect <= 100 and np.float32(aspect) > previous and
+                    -2 <= x <= 2 and -2 <= y <= 2 and .01 <= scale <= 100 and
+                    angle in (0, 90, 180, 270)):
+                raise ValueError("Invalid aspect variant")
+            line(stream, aspect, x, y, scale, angle)
+            previous = np.float32(aspect)
+
+
+def collect_textures(layers):
+    assets = [(item.get("asset"), item.get("packed", False)) for item in layers]
+    textures = list(dict.fromkeys(asset for asset in assets if asset[0]))
+    if not 1 <= len(layers) <= 12 or not 1 <= len(textures) <= 10:
+        raise ValueError("Invalid layer or texture count")
+
+    # Visibility can only change at a bound. Validate at host float precision.
+    ranges = [(np.float32(item.get("minAspect", 0)), np.float32(item.get("maxAspect", 65536)))
+              for item in layers]
+    boundaries = {0, *(value for pair in ranges for value in pair if value < 65536)}
+    for aspect in boundaries:
+        active = {asset for asset, (low, high) in zip(assets, ranges) if low <= aspect < high}
+        if not active or len(active.intersection(textures)) > 4:
+            raise ValueError("Empty composition or too many active textures")
+    return textures
 
 
 def compile_pack(recipe, packages, destination, *, replace=False):
@@ -129,10 +172,7 @@ def compile_pack(recipe, packages, destination, *, replace=False):
     if output.exists() and not replace:
         raise FileExistsError(f"Pack already installed: {output}")
     layers = recipe["layers"]
-    textures = list(dict.fromkeys((item["asset"], item.get("packed", False))
-                                  for item in layers if "asset" in item))
-    if not 1 <= len(layers) <= 8 or not 1 <= len(textures) <= 4:
-        raise ValueError("Invalid layer or texture count")
+    textures = collect_textures(layers)
     with tempfile.NamedTemporaryFile(dir=destination, delete=False) as f:
         tmp = Path(f.name)
         try:
