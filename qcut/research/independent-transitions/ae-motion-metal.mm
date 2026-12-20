@@ -1,5 +1,6 @@
 #include "ae-graph-motion.hpp"
 #include "ae-tilt-shutter.hpp"
+#include "ae-pan-shutter.hpp"
 #include "ae-metal-blur.hpp"
 
 namespace qcut::transitions::ae {
@@ -36,6 +37,11 @@ float2 intersectPlane(Plane p, float2 uv) {
   return any(abs(point - .5f) > 5.f) ? float2(-10000.f) : point;
 }
 
+float exposurePhase(float2 uv, uint k, uint taps) {
+  const float2 seed((k + uv.x) * 13.517f, k * (uv.y * 13.517f));
+  return float(k) / (taps - 1) + jitter(seed) / taps;
+}
+
 fragment float4 tiltFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
                           constant Tilt& tilt [[buffer(0)]]) {
   float2 point = pixel.point.xy / float2(image.get_width(), image.get_height());
@@ -43,21 +49,42 @@ fragment float4 tiltFrame(Varying pixel [[stage_in]], texture2d<float> image [[t
   for (uint i = 0; i < 6; ++i) trajectory[i] = intersectPlane(tilt.frames[i], point);
   float4 sum = 0;
   for (uint k = 0; k < tilt.taps; ++k) {
-    const float2 seed((k + pixel.uv.x) * 13.517f, k * (pixel.uv.y * 13.517f));
-    const float t = (float(k) / (tilt.taps - 1) + jitter(seed) / tilt.taps) * 5;
+    const float t = exposurePhase(pixel.uv, k, tilt.taps) * 5;
     const int lo = clamp(int(t), 0, 4);
     float2 uv = mix(trajectory[lo], trajectory[lo + 1], t - lo);
     if (all(uv >= 0.f) && all(uv <= 1.f)) sum += image.sample(linear, uv);
   }
   return sum / tilt.taps;
 }
+
+struct Pose { float cx, cy, inverseScale; };
+struct Pan { Pose frames[11]; uint taps; };
+
+fragment float4 panFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                         constant Pan& pan [[buffer(0)]]) {
+  const float2 point = pixel.point.xy / float2(image.get_width(), image.get_height());
+  float2 trajectory[11];
+  for (uint i = 0; i < 11; ++i) {
+    const Pose pose = pan.frames[i];
+    trajectory[i] = (point - float2(pose.cx, pose.cy)) * pose.inverseScale + .5f;
+  }
+  float4 sum = 0;
+  for (uint k = 0; k < pan.taps; ++k) {
+    const float t = exposurePhase(pixel.uv, k, pan.taps) * 10;
+    const int lo = clamp(int(t), 0, 9);
+    const float2 uv = mix(trajectory[lo], trajectory[lo + 1], t - lo);
+    sum += image.sample(linear, 1 - abs(1 - 2 * fract(.5f * uv)));
+  }
+  return sum / pan.taps;
+}
 )";
 
 struct MotionGPU : Compute {
   id<MTLRenderPipelineState> pipeline;
   id<MTLRenderPipelineState> tilt;
+  id<MTLRenderPipelineState> pan;
   MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
-                tilt(raster(@"fullFrame", @"tiltFrame")) {}
+                tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -66,10 +93,11 @@ const MotionGPU& motionGPU() {
 }
 
 template<class Parameters>
-bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& params, bool tilt) {
+bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& params,
+                id<MTLRenderPipelineState> MotionGPU::*passType) {
   @autoreleasepool {
     const auto& gpu = motionGPU();
-    auto pipeline = tilt ? gpu.tilt : gpu.pipeline;
+    auto pipeline = gpu.*passType;
     if (!pipeline) return false;
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                   width:image.width height:image.height mipmapped:NO];
@@ -100,7 +128,7 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
 
 bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
   static_assert(sizeof(MotionBlur) == 32);
-  return motionPass(image, src, out, *this, false);
+  return motionPass(image, src, out, *this, &MotionGPU::pipeline);
 }
 
 bool TiltShutter::metal(const Sampler& image, Pixels src, Output out,
@@ -110,7 +138,17 @@ bool TiltShutter::metal(const Sampler& image, Pixels src, Output out,
     unsigned taps;
   };
   static_assert(sizeof(Tilt) == 196);
-  return motionPass(image, src, out, Tilt{planes, taps}, true);
+  return motionPass(image, src, out, Tilt{planes, taps}, &MotionGPU::tilt);
+}
+
+bool PanShutter::metal(const Sampler& image, Pixels src, Output out,
+                       const Trajectory& poses, unsigned taps) {
+  struct Pan {
+    Trajectory poses;
+    unsigned taps;
+  };
+  static_assert(sizeof(Pan) == 136);
+  return motionPass(image, src, out, Pan{poses, taps}, &MotionGPU::pan);
 }
 
 }  // namespace qcut::transitions::ae
