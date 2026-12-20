@@ -62,11 +62,12 @@ float4 rings(Field f) {
   return mix(outer, f.b, smoothstep(3.75f, 4.f, r));
 }
 
-float4 spiral(Field f) {
+float4 spiral(Field f, constant Stage& stage) {
   float2 p = f.uv - .5f;
-  float angle = atan2(p.y, p.x);
+  // A one-ULP phase shift can switch clips at the wrap. Keep the turn density uniform.
+  float angle = precise::atan2(p.y, p.x);
   constexpr float turn = 2 * M_PI_F;
-  float travel = (angle + turn) + turn * length(p) * 5 - f.t * turn * 2;
+  float travel = (angle + turn) + turn * length(p) * (stage.gain * 5) - f.t * turn * 2;
   float phase = (travel - turn * floor(travel / turn)) / turn;
   return mix(f.b, f.a, smoothstep(-.01f, .01f, phase - f.t));
 }
