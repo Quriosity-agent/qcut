@@ -23,6 +23,7 @@ import {
 } from "./cli-handlers-pointer-actions.js";
 import {
 	clickTimingError,
+	unsupportedHoldError,
 	CLICK_HOLD_CAPABILITY,
 } from "./cli-handlers-pointer-click.js";
 import { runPointerSequence } from "./cli-handlers-pointer-sequence.js";
@@ -36,7 +37,9 @@ export async function handlePointerCommand({
 }): Promise<CLIResult> {
 	const action = options.command.split(":")[2];
 	if (action === "sequence") return runPointerSequence({ client, options });
-	const invalid = windowScopeError(options);
+	const invalid =
+		windowScopeError(options) ??
+		unsupportedHoldError({ action, holdMs: options.holdMs });
 	if (invalid) return invalid;
 	if (action === "click") {
 		const timingError = clickTimingError(options);
