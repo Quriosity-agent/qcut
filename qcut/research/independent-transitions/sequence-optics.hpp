@@ -121,8 +121,12 @@ class SequenceOptics {
       float tx = u, ty = v;
       auto color = iris ? lens.sample(image, source, u, v) : readColor(source, i);
       if (!iris) {
-        tx *= std::min(1.f, aspect / ratio);
-        ty *= std::min(1.f, ratio / aspect);
+        // The eyelid is fitted by height and leaves the sides of ultrawide frames uncovered.
+        tx *= aspect / ratio;
+        if (tx < -.5f || tx >= .5f) {
+          color[3] = 255;
+          return color;
+        }
       } else if (aspect > 1) {
         tx = v / (aspect * ratio);
         ty = -u;
