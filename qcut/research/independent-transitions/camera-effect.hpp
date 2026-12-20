@@ -123,7 +123,8 @@ class CameraEffect {
     const float ms = tick * .002;
     auto scene = build(a, b, tick);
     if (mode_ == Spring || mode_ == Slices) return scene.draw(image_, out, surface_, opaque);
-    const float wipe = depth::sine(depth::progress(ms, 500, 1000));
+    // Five columns of ten cubes precede the wipe at the 500 ms delay.
+    const float wipe = depth::sine(camera::ranked(ms, 500, 1000, 50));
     const float threshold = (1 - depth::sine(depth::progress(ms, 600, 800))) * 1.914f;
     const float radius = 1.5f * camera::quad(depth::progress(ms, 200, 1600));
     const float time = ms * .005f;
