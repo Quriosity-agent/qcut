@@ -91,6 +91,18 @@ inline constexpr Material presets[] = {
     {"row-laser", "rowLaser(f, a, b)", Backdrop::Black, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
     {"laser-prism", "lightPrism(f, a, b)", Backdrop::Black, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
     {"heart-sheet", "heartSheet(f)", Backdrop::Clear},
+    {"stagger-pan", "staggerPan(f, a, b)", Backdrop::Black, Timing::Linear, Envelope::Direct, Mesh::ReverseQuad},
+    {"warm-bloom", "warmBloom(f)", Backdrop::Opaque, Timing::Linear, Envelope::Direct, Mesh::ReverseQuad},
+    {"ring-pulse", "ringPulse(f, a, b)", Backdrop::Black, Timing::Linear, Envelope::Direct, Mesh::ReverseQuad},
+    {"tv-rewind", "rewindTv(f, a, b)", Backdrop::Clear},
+    {"perlin-haze", "mistGrid(f)", Backdrop::Opaque, Timing::Full, Envelope::Direct},
+    {"relief-erosion", "etchedFade(f)", Backdrop::Black, Timing::Delayed},
+    {"rainbow-prism", "rainbowPrism(f, a, b)", Backdrop::Clear, Timing::Linear, Envelope::Direct},
+    {"zoom-weave", "weaveFocus(f, a, b)", Backdrop::Black, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
+    {"drag-trails", "dragTrails(f, a, b)", Backdrop::Black, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
+    {"vertical-lens", "verticalLens(f, a, b)", Backdrop::Black, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
+    {"flash-zoom", "bandFlash(f, f.t < .5f ? a : b)", Backdrop::Black, Timing::Delayed},
+    {"ripple-flow", "turbulentRipple(f, a, b)", Backdrop::Black, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
 };
 
 }  // namespace qcut::transitions::projected
