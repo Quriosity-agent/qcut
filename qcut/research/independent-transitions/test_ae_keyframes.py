@@ -1,4 +1,4 @@
-"""Independent AE interpolation checks using only the two C++ headers."""
+"""AE interpolation and transition timing checks without a private runtime."""
 
 import os
 from pathlib import Path
@@ -10,6 +10,7 @@ import unittest
 
 
 PROBE = r"""
+#include "circle-split-animation.hpp"
 #include "smoke-animation.hpp"
 #include <iomanip>
 #include <iostream>
@@ -67,6 +68,14 @@ int main(int argc, char** argv) {
     const auto start = path.sample(-.1), end = path.sample(1.1);
     std::cout << p[0] << ' ' << p[1] << ' ' << start[0] << ' ' << start[1]
               << ' ' << end[0] << ' ' << end[1];
+  } else if (mode == "circle-split") {
+    const qcut::transitions::CircleSplitAnimation split;
+    for (int i = 2; i < argc; ++i) {
+      const auto v = split.sample(std::stod(argv[i]));
+      std::cout << v.offset << ' ' << v.offsetB << ' ' << v.gaussian << ' '
+                << v.spin << ' ' << v.radial << ' ' << v.incoming << ' '
+                << v.overlay << ' ' << v.outgoing << '\n';
+    }
   } else if (mode == "smoke") {
     const qcut::transitions::SmokeAnimation smoke;
     for (int i = 2; i < argc; ++i) {
@@ -143,14 +152,52 @@ class AEKeyframeTests(unittest.TestCase):
         self.assertEqual(middle, high)
         self.assertNotEqual(low, high)
 
+    def test_circle_split_tracks_against_captured_values(self):
+        # Native float32 UV displacements, post-gain blur values and visible spin.
+        samples = {
+            .25: (.013495777733623981, -.9865041971206665, 2.1605069637298584,
+                  4.861118316650391, .6481517553329468),
+            .479: (.47077929973602295, -.529220700263977, 75.32373046875,
+                   169.4783935546875, 22.597118377685547),
+            .48: (.5, -.5, 79.99994659423828, 180.0001220703125, 23.999982833862305),
+            .481: (.5042420625686646, -.49575796723365784, 79.3204574584961,
+                   189.4872283935547, 22.735036849975586),
+            .5: (.5735034942626953, -.4264964461326599, 68.23870849609375,
+                 237.81985473632812, 16.290685653686523),
+            .75: (.9732948541641235, -.026705170050263405, 4.27286434173584,
+                  354.95050048828125, .6732661724090576),
+            .85: (1, 0, 0, 360, 0),
+        }
+        lines = self.probe("circle-split", *samples)
+        self.assertEqual(len(lines), len(samples))
+        for (progress, expected), row in zip(samples.items(), lines):
+            with self.subTest(progress=progress):
+                self.assertEqual(tuple(map(float, row.split()[:5])), expected)
+
+    def test_circle_split_mattes_share_one_tick_and_end_inclusively(self):
+        # Flags in order: incoming background, overlay enabled, outgoing matte.
+        for seam, before, at, after in [
+            (.48, "0 1 1", "1 1 1", "1 1 0"),
+            (.85, "1 1 0", "1 1 0", "1 0 0"),
+        ]:
+            with self.subTest(seam=seam):
+                times = [seam + dt / 1_000_000 for dt in (-1, -.49, 0, .49, 1)]
+                lines = self.probe("circle-split", *times)
+                self.assertEqual([line.split(" ", 5)[5] for line in lines],
+                                 [before, at, at, at, after])
+                self.assertEqual(lines[1], lines[2])
+                self.assertEqual(lines[2], lines[3])
+
     def test_random_seeks_are_stateless(self):
-        ordered = [i / 44 for i in range(45)]
-        expected = self.probe("smoke", *ordered)
-        self.assertEqual(len(expected), len(ordered))
-        indices = list(range(45)) * 2
+        ordered = sorted({i / ticks for ticks in (24, 44, 100) for i in range(ticks + 1)})
+        indices = list(range(len(ordered))) * 2
         random.Random(47).shuffle(indices)
-        values = self.probe("smoke", *(ordered[i] for i in indices))
-        self.assertEqual(values, [expected[i] for i in indices])
+        for mode in ("smoke", "circle-split"):
+            with self.subTest(mode=mode):
+                expected = self.probe(mode, *ordered)
+                self.assertEqual(len(expected), len(ordered))
+                values = self.probe(mode, *(ordered[i] for i in indices))
+                self.assertEqual(values, [expected[i] for i in indices])
 
 
 if __name__ == "__main__":
