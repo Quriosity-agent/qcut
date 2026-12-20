@@ -10,7 +10,7 @@ class AnimatedValue {
   std::optional<Track<1>> curve_;
 
  public:
-  void read(MediaArchive& archive, double low, double high) {
+  void read(MediaArchive& archive, double low, double high, bool angle = false) {
     int count;
     archive.record(count, constant_);
     checkMedia((count == 0 || (count >= 2 && count <= 32)) &&
@@ -26,7 +26,9 @@ class AnimatedValue {
       bool step;
       archive.record(time, value, step, curve.x1, curve.y1, curve.x2, curve.y2);
       checkMedia(time > previousTime && time >= 0 && time <= 60 && low <= value && value <= high);
-      for (double c : {curve.x1, curve.y1, curve.x2, curve.y2}) checkMedia(c >= 0 && c <= 1);
+      for (double c : {curve.x1, curve.x2}) checkMedia(c >= 0 && c <= 1);
+      for (double c : {curve.y1, curve.y2})
+        checkMedia(angle ? (c >= -1 && c <= 2) : (c >= 0 && c <= 1));
       if (i) segments.push_back({previousTime, time, {previousValue}, {value}, previousCurve, hold});
       previousTime = time;
       previousValue = value;
