@@ -36,6 +36,7 @@
 #endif
 #include "smoke.hpp"
 #include "band-slide.hpp"
+#include "flash-strips.hpp"
 #include "circle-split.hpp"
 #include "axis-motion.hpp"
 #include "scan.hpp"
@@ -160,6 +161,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "particle-field") return action(ParticleField(width, height));
 #endif
   if (id == "band-slide") return action(BandSlide(width, height));
+  if (id == "flash-strips") return action(FlashStrips(width, height));
   if (id == "circle-split") return action(CircleSplit(width, height));
   if (id == "page-turn") return action(PageTurn(width, height));
   if (AxisMotion::supports(id)) return action(AxisMotion(width, height, id));
