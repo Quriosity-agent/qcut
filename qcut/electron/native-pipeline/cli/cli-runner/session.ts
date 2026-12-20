@@ -320,6 +320,7 @@ function parseSessionArgs(args: string[]): {
 			files: { type: "string" },
 			"seek-mode": { type: "string" },
 			"window-id": { type: "string" },
+			"pointer-id": { type: "string" },
 			force: { type: "boolean", default: false },
 			discard: { type: "boolean", default: false },
 			replace: { type: "boolean", default: false },
@@ -492,6 +493,7 @@ function parseSessionArgs(args: string[]): {
 		if (values.files) result.files = values.files as string;
 		if (values["seek-mode"]) result.seekMode = values["seek-mode"] as string;
 		// Strict, as in the one-shot parser: unreadable text stays NaN.
+		result.pointerId = values["pointer-id"] as string | undefined;
 		result.windowId = parseStrictSessionNumber({ value: values["window-id"] });
 		if (values.force) result.force = true;
 		if (values.discard) result.discard = true;
