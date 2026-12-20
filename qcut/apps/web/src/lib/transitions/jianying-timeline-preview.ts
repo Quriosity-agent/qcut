@@ -1,4 +1,7 @@
-import { resolveIndependentTimelinePreset } from "../../../../../electron/native-pipeline/transitions/independent-presets";
+import {
+	INDEPENDENT_TRANSITIONS,
+	resolveIndependentTimelinePreset,
+} from "../../../../../electron/native-pipeline/transitions/independent-presets";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import {
 	resolveClipTransition,
@@ -50,18 +53,17 @@ function evenDimension({ value }: { value: number }): number {
 }
 
 export function resolveJianyingTimelinePreviewDimensions({
+	maxDimension = MAX_PROXY_DIMENSION,
 	width,
 	height,
 }: {
 	width: number;
 	height: number;
+	maxDimension?: number;
 }): { width: number; height: number } {
 	const safeWidth = Math.max(2, width);
 	const safeHeight = Math.max(2, height);
-	const scale = Math.min(
-		1,
-		MAX_PROXY_DIMENSION / Math.max(safeWidth, safeHeight)
-	);
+	const scale = Math.min(1, maxDimension / Math.max(safeWidth, safeHeight));
 	return {
 		width: evenDimension({ value: safeWidth * scale }),
 		height: evenDimension({ value: safeHeight * scale }),
@@ -234,8 +236,7 @@ export function resolveJianyingTimelinePreviewCandidate({
 	const mediaById = new Map(
 		mediaItems.map((mediaItem) => [mediaItem.id, mediaItem])
 	);
-	const dimensions = resolveJianyingTimelinePreviewDimensions(canvasSize);
-	const previewFps = Math.min(MAX_PROXY_FPS, Math.max(1, fps));
+
 	let bestCandidate: JianyingTimelinePreviewCandidate | null = null;
 	let bestDistance = Number.POSITIVE_INFINITY;
 
@@ -244,6 +245,18 @@ export function resolveJianyingTimelinePreviewCandidate({
 		for (const transition of track.transitions ?? []) {
 			const identity = desktopPreviewIdentity(transition);
 			if (!identity) continue;
+			const independent = INDEPENDENT_TRANSITIONS.some(
+				({ nativeId, packageHash }) =>
+					identity.presetId === nativeId && identity.packageHash === packageHash
+			);
+			const dimensions = resolveJianyingTimelinePreviewDimensions({
+				...canvasSize,
+				maxDimension: independent ? 1280 : MAX_PROXY_DIMENSION,
+			});
+			const previewFps = Math.min(
+				independent ? 60 : MAX_PROXY_FPS,
+				Math.max(1, fps)
+			);
 			const resolved = resolveClipTransition({
 				track,
 				transition,
