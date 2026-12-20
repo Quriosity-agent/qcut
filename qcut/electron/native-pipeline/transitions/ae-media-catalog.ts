@@ -86,7 +86,7 @@ export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	const stats = fs.lstatSync(file, { bigint: true });
 	return [
 		id,
-		"rgba8-q4",
+		"rgba8-q4-texel",
 		String(stats.dev),
 		String(stats.ino),
 		String(stats.size),
