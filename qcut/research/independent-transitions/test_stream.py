@@ -167,13 +167,17 @@ class StreamTests(unittest.TestCase):
         presets = ["thriller-flash", "horizontal-blur"]
         if sys.platform == "darwin":
             directory = Path(__file__).resolve().parents[2] / "electron/native-pipeline/transitions"
-            catalog = json.loads((directory / "ae-media-recipes.json").read_text())
+            catalog = [row for filename in ("ae-media-recipes.json", "sequence-recipes.json")
+                       for row in json.loads((directory / filename).read_text())]
             default = Path.home() / "Library/Application Support/QCut/TransitionMedia/v1"
             media = Path(os.environ.get("QCUT_TRANSITION_MEDIA_ROOT") or default)
             presets.extend(row["id"] for row in catalog if (media / (row["id"] + ".qcae")).is_file())
-        cuts = [(preset, 5 + i * 7, 9 if i % 2 else 10) for i, preset in enumerate(presets)]
-        source = clip(cuts[-1][1] + 6)
-        self.assertEqual(self.stream(source, cuts), self.reference(source, cuts))
+        # The timeline protocol accepts at most 64 cuts per invocation.
+        for start in range(0, len(presets), 64):
+            group = presets[start:start + 64]
+            cuts = [(preset, 5 + i * 7, 9 if i % 2 else 10) for i, preset in enumerate(group)]
+            source = clip(cuts[-1][1] + 6)
+            self.assertEqual(self.stream(source, cuts), self.reference(source, cuts))
 
     def test_overlaps_reuse_previous_output_in_cut_order(self):
         source = clip(42)
