@@ -357,6 +357,12 @@ def write_sequence(stream, recipe, package):
         write_texture(stream, sequence_frames(path, expected=count, keep_rgb=keep_rgb))
 
 
+def is_asset_free(recipe):
+    return (recipe["id"].startswith("ae-") and bool(recipe.get("graph"))
+            and all("asset" not in layer for node in recipe["graph"]
+                    for layer in node.get("layers", [])))
+
+
 def compile_pack(recipe, packages, destination, *, replace=False):
     name = recipe["id"]
     version = recipe["packageHash"]
@@ -364,7 +370,9 @@ def compile_pack(recipe, packages, destination, *, replace=False):
     if not (re.fullmatch(r"(?:ae|seq)-[a-z0-9-]{1,48}", name) and
             re.fullmatch(r"[0-9a-f]{32}", version) and re.fullmatch(r"[0-9]{1,24}", resource)):
         raise ValueError("Invalid recipe identity")
-    package = packages / resource / version
+    if packages is None and not is_asset_free(recipe):
+        raise ValueError("This preset needs local media")
+    package = packages / resource / version if packages is not None else None
     output = destination / (name + ".qcae")
     destination.mkdir(parents=True, exist_ok=True)
     if output.exists() and not replace:
@@ -376,7 +384,7 @@ def compile_pack(recipe, packages, destination, *, replace=False):
             if name.startswith("seq-"):
                 write_sequence(f, recipe, package)
             else:
-                root = package / "AmazingFeature" / "resource"
+                root = package / "AmazingFeature" / "resource" if package is not None else None
                 clocks = {}
 
                 def emit_layer(stream, layer, textures):
@@ -418,7 +426,10 @@ def compile_pack(recipe, packages, destination, *, replace=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--packages", required=True, type=Path)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--packages", type=Path)
+    source.add_argument("--graphs-only", action="store_true",
+                        help="Compile only AE graphs that require no external assets")
     parser.add_argument("--output", type=Path,
                         default=Path(os.environ.get("QCUT_TRANSITION_MEDIA_ROOT") or DEFAULT_ROOT))
     parser.add_argument("--preset", action="append", help="Repeat to install a subset")
@@ -427,9 +438,11 @@ def main():
     sources = (CATALOG, CATALOG.with_name("sequence-recipes.json"))
     catalog = {row["id"]: row for source in sources
                for row in json.loads(source.read_text(encoding="utf8"))}
+    if args.graphs_only:
+        catalog = {key: row for key, row in catalog.items() if is_asset_free(row)}
     requested = list(dict.fromkeys(args.preset or catalog))
     if not set(requested).issubset(catalog):
-        parser.error("Unknown media preset")
+        parser.error("Unknown preset or preset unavailable with this source")
     for name in requested:
         path = compile_pack(catalog[name], args.packages, args.output, replace=args.replace)
         print(path, flush=True)
