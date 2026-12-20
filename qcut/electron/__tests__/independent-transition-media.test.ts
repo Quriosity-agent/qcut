@@ -48,13 +48,34 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"speed-push",
 			"exposure-push",
 			"twister",
+			"flash-strips",
+			"camera-photo-flip",
+			"camera-film-drop",
+			"camera-page-glint",
+			"camera-blocks",
+			"camera-blue-flame",
+			"camera-ripple",
+			"camera-collapse",
 		])
 	);
-	expect(base.length).toBeGreaterThanOrEqual(110);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(178);
+	expect(base.length).toBeGreaterThanOrEqual(118);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(191);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
 			"ae-leaf-window",
+			"ae-flipping-book",
+			"ae-page-drop",
+			"ae-glitch-collage",
+			"ae-shake-dolly",
+			"ae-fusion-iris",
+			"ae-depth-shake",
+			"ae-depth-turn",
+			"seq-flow-light",
+			"seq-doodle-zoom",
+			"seq-paper-pull",
+			"seq-app-switch",
+			"seq-star-blur",
+			"seq-heart-blur",
 			"ae-tile-slant",
 			"ae-net-shot",
 			"ae-cream-cloud",
