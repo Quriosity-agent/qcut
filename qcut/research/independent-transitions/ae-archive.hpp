@@ -53,7 +53,9 @@ class MediaArchive {
   }
 
   explicit MediaArchive(std::string_view id) {
-    checkMedia(id.starts_with("ae-") && id.size() > 3 && id.size() <= 51 &&
+    const bool layers = id.starts_with("ae-") && id.size() > 3 && id.size() <= 51;
+    const bool sequence = id.starts_with("seq-") && id.size() > 4 && id.size() <= 52;
+    checkMedia((layers || sequence) &&
                id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == id.npos);
     const auto path = mediaRoot() / (std::string(id) + ".qcae");
     if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path))) {
