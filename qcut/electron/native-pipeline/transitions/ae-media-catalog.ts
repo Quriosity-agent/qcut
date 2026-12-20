@@ -42,14 +42,14 @@ function matchesMediaPack({
 
 // The catalog also runs in a sandboxed renderer. Only the main process and CLI
 // may discover files. The renderer receives the installed IDs via inspection.
-export function installedMediaIds() {
+function mediaDirectory() {
 	if (
 		typeof process === "undefined" ||
 		process.platform !== "darwin" ||
 		("type" in process && process.type === "renderer") ||
 		typeof process.getBuiltinModule !== "function"
 	)
-		return [];
+		return;
 	const fs = process.getBuiltinModule("node:fs");
 	const path = process.getBuiltinModule("node:path");
 	const root =
@@ -62,9 +62,34 @@ export function installedMediaIds() {
 			"TransitionMedia",
 			"v1"
 		);
+	return { fs, path, root };
+}
+
+export function installedMediaIds() {
+	const directory = mediaDirectory();
+	if (!directory) return [];
+	const { fs, path, root } = directory;
 	return MEDIA_VERSIONS.flatMap(([id, nativeId, version]) =>
 		matchesMediaPack({ fs, file: path.join(root, `${id}.qcae`), id, version })
 			? [nativeId]
 			: []
 	);
+}
+
+export function mediaPreviewKey({ id }: { id: string | undefined }) {
+	if (!id || !MEDIA_VERSIONS.some(([preset]) => preset === id)) return id;
+	const directory = mediaDirectory();
+	if (!directory) return id;
+	const { fs, path, root } = directory;
+	const file = path.join(root, `${id}.qcae`);
+	// Import replaces the archive atomically. An unchanged source ID can still have new pixels.
+	const stats = fs.lstatSync(file, { bigint: true });
+	return [
+		id,
+		"rgba8-q4",
+		String(stats.dev),
+		String(stats.ino),
+		String(stats.size),
+		String(stats.mtimeNs),
+	];
 }
