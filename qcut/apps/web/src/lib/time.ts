@@ -21,7 +21,15 @@ export const formatTimeCode = (
 	const minutes = Math.floor((timeInSeconds % 3600) / 60);
 	const seconds = Math.floor(timeInSeconds % 60);
 	const centiseconds = Math.floor((timeInSeconds % 1) * 100);
-	const frames = Math.floor((timeInSeconds % 1) * fps);
+	// Seeking to frame 59 at 30 fps leaves 28.999999999999996 after splitting seconds.
+	const withinSecond = (timeInSeconds % 1) * fps;
+	const nearest = Math.round(withinSecond);
+	const tolerance =
+		2 * Number.EPSILON * Math.max(1, Math.abs(timeInSeconds * fps));
+	const frames =
+		nearest < fps && Math.abs(withinSecond - nearest) <= tolerance
+			? nearest
+			: Math.floor(withinSecond);
 
 	switch (format) {
 		case "MM:SS":
