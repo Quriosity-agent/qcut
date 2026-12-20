@@ -1,5 +1,6 @@
 #include "axis-motion.hpp"
 #include "blend.hpp"
+#include "geometry.hpp"
 #include "move-left.hpp"
 #include "page-turn.hpp"
 
@@ -74,6 +75,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "page-turn") return action(PageTurn(width, height));
   if (AxisMotion::supports(id)) return action(AxisMotion(width, height, id));
   if (Blend::supports(id)) return action(Blend(width, height, id));
+  if (Geometry::supports(id)) return action(Geometry(width, height, id));
   throw std::invalid_argument("Unsupported transition preset: " + std::string(id));
 }
 
