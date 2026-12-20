@@ -2057,6 +2057,10 @@ describe("click timing", () => {
 		"--duration-ms=-1",
 		"--hold-ms=10001",
 		"--hold-ms=10000 --speed=0.5",
+		"--hold-ms=10000 --click-count=3",
+		"--hold-ms=7400 --click-count=2 --duration-ms=120",
+		"--hold-ms=3650 --click-count=2 --duration-ms=220 --speed=0.5",
+		"--duration-ms=14950",
 		"--duration-ms=1e999",
 		"--hold-ms=NaN",
 		"--speed=bad",
@@ -2075,6 +2079,107 @@ describe("click timing", () => {
 		expect(results.map(({ success }) => success)).toEqual([false, false]);
 		expect(post).not.toHaveBeenCalled();
 		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"move",
+		"hover",
+		"double-click",
+		"right-click",
+		"scroll",
+		"hide",
+	])("rejects explicit holds on %s, including malformed operands", async (action) => {
+		const { client, post, requireCapability } = createClient();
+		const requests = ["--hold-ms=0", "--hold-ms=bad"].flatMap((flag) => {
+			const args = ["editor:pointer:" + action, "--ref", "@e1", flag];
+			const session = parseSessionLine(args.join(" "), {});
+			if (!session) throw new Error("Missing session options");
+			return [parseCliArgs(args), session];
+		});
+		const results = await Promise.all(
+			requests.map((options) => handlePointerCommand({ client, options }))
+		);
+		for (const result of results) {
+			expect(result.success).toBe(false);
+			expect(result.error).toContain("--hold-ms");
+		}
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ type: "right-click", holdMs: 0 },
+		{ action: "hover", holdMs: "bad" },
+		{ action: "double-click", holdMs: null },
+	])("rejects ignored holds before sending earlier actions (%#)", async (step) => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				record: "preflight.mp4",
+				actions: JSON.stringify([{ action: "hide" }, { ref: "@e1", ...step }]),
+			},
+		});
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(false);
+		expect(result.error).toContain("--hold-ms");
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it("rejects a sequence hold without any click to receive it", async () => {
+		const { client, post } = createClient();
+		const options = parseCliArgs([
+			"editor:pointer:sequence",
+			"--hold-ms",
+			"10",
+			"--actions",
+			'[{"action":"hide"}]',
+		]);
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(false);
+		expect(result.error).toContain("--hold-ms");
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it("applies scaled multi-click timing without changing move or drag timing", async () => {
+		const { client, post } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				holdMs: 9000,
+				speed: 2,
+				actions: JSON.stringify([
+					{ action: "move", x: 3, y: 4 },
+					{ action: "click", x: 3, y: 4, durationMs: 1800, clickCount: 3 },
+					{
+						action: "drag",
+						from: { x: 3, y: 4 },
+						to: { x: 5, y: 6 },
+						holdMs: 150,
+					},
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(post).toHaveBeenNthCalledWith(1, "/api/claude/pointer/move", {
+			x: 3,
+			y: 4,
+			inputMode: "background",
+			durationMs: 110,
+		});
+		expect(post).toHaveBeenNthCalledWith(
+			2,
+			route,
+			expect.objectContaining({ durationMs: 900, holdMs: 4500, clickCount: 3 })
+		);
+		expect(post).toHaveBeenNthCalledWith(
+			3,
+			"/api/claude/pointer/drag",
+			expect.objectContaining({ durationMs: 225, holdMs: 75 })
+		);
 	});
 
 	it("applies sequence and per-step speed and zero overrides without leaking to the next click", async () => {
@@ -2126,6 +2231,13 @@ describe("click timing", () => {
 	});
 
 	it.each([
+		{ clickCount: "3" },
+		{ clickCount: null },
+		{ clickCount: 0 },
+		{ clickCount: 4 },
+		{ clickCount: 2.5 },
+		{ clickCount: 3, holdMs: 10000 },
+		{ clickCount: 2, holdMs: 3650, durationMs: 220, speed: 0.5 },
 		{ holdMs: null },
 		{ durationMs: null },
 		{ holdMs: "0" },
