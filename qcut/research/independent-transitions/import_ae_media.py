@@ -103,12 +103,20 @@ def write_texture(stream, frames):
     stream.seek(end)
 
 
+COMPOSITE_FILTERS = ("prism", "rotate-hold", "gaussian")
+
+
 def write_filter(stream, effect, source, matte, token):
     kind = effect.get("kind")
-    options = {"wipe": {"angle", "feather"}, "sharpen": {"radius", "strength", "quality"}, "prism": set()}
+    options = {
+        "wipe": {"angle", "feather"}, "circle": {"feather", "angle"},
+        "sharpen": {"radius", "strength", "quality"},
+        "prism": set(), "rotate-hold": set(), "gaussian": set(), "exposure": set(),
+    }
+    low, high = {"gaussian": (0, 200), "rotate-hold": (-360, 360), "exposure": (-16, 16)}.get(kind, (0, 1))
     if kind not in options or set(effect) - options[kind] - {"kind", "keys", "smooth"}:
         raise ValueError("Unknown media filter or parameter")
-    if not isinstance(effect.get("smooth", False), bool):
+    if not isinstance(effect.get("smooth", False), bool) or (kind == "rotate-hold" and effect.get("smooth")):
         raise ValueError("Invalid filter interpolation")
     keys = effect.get("keys", [])
     angle, feather = effect.get("angle", 0), effect.get("feather", 0)
@@ -118,8 +126,10 @@ def write_filter(stream, effect, source, matte, token):
         if ((keys and not 2 <= len(keys) <= 8) or not matte.endswith("luma") or
                 not (0 < radius <= 1 and 0 <= strength <= 1 and .1 <= quality <= 1)):
             raise ValueError("Invalid sharpening parameters")
-    elif kind in ("wipe", "prism"):
-        if (not 2 <= len(keys) <= 8 or source == "image" or matte != "none" or
+    else:
+        limit = 16 if kind == "rotate-hold" else 8
+        if (not 2 <= len(keys) <= limit or source == "image" or matte != "none" or
+                (kind == "circle" and not (-1440 <= angle <= 1440 and 0 <= feather <= 1)) or
                 (kind == "wipe" and not (-360 <= angle <= 360 and 0 < feather <= 1))):
             raise ValueError("Invalid transition filter")
     operation = "sharpen-quality" if quality != .2 else kind
@@ -129,7 +139,7 @@ def write_filter(stream, effect, source, matte, token):
         line(stream, quality)
     previous = -1
     for time, value in keys:
-        if not (0 <= time <= 60 and time > previous and 0 <= value <= 1):
+        if not (0 <= time <= 60 and time > previous and low <= value <= high):
             raise ValueError("Invalid filter keyframe")
         line(stream, time, value)
         previous = time
@@ -159,8 +169,8 @@ def write_layer(stream, layer, textures):
     if len(fade) != 4 or any(not math.isfinite(x) for x in fade):
         raise ValueError("Invalid fade")
     effect = layer.get("filter")
-    if (source == "composite") != (isinstance(effect, dict) and effect.get("kind") == "prism"):
-        raise ValueError("Prism requires a composite layer")
+    if (source == "composite") != (isinstance(effect, dict) and effect.get("kind") in COMPOSITE_FILTERS):
+        raise ValueError("Adjustment requires a composite layer")
     token = "extended" if extended else source
     line(stream, "filtered" if effect is not None else token, matte,
          textures.index((media, layer.get("packed", False))) if media else -1,
@@ -178,8 +188,8 @@ def write_layer(stream, layer, textures):
     if effect is not None:
         if not isinstance(effect, dict):
             raise ValueError("Invalid media filter")
-        if effect.get("kind") == "prism" and tuple(fade[2:]) != (1, 1):
-            raise ValueError("Prism applies to the entire composite")
+        if effect.get("kind") in COMPOSITE_FILTERS and tuple(fade[2:]) != (1, 1):
+            raise ValueError("Adjustment applies to the entire composite")
         if effect.get("kind") == "sharpen" and post_scale != 1:
             raise ValueError("Cannot sharpen a resampled matte")
         write_filter(stream, effect, source, matte, token)
@@ -237,6 +247,27 @@ def write_sequence(stream, recipe, package):
         "flare": ("resource1/seq16-9",),
         "alpha": ("resource/texture",),
     }
+    sprites = {
+        "iris": (("1", 48),),
+        "blink": (("1", 120),),
+        "snow": (("snow", 33),),
+        "sweep": (("mask", 29), ("new1", 29), ("new2", 29)),
+        "matte-over": (("clipname3", 43), ("clipname2", 44)),
+        "matte-add": (("_", 44), ("Untitled", 44)),
+        "compare": (("mengban1", 70), ("guangtiao", 70)),
+        "entry": (("j", 34), ("oa", 34), ("y", 22), ("z", 22), ("ob", 22), ("oc", 22)),
+    }
+    if mode in sprites:
+        if count != sprites[mode][0][1] or (offset, split, cut) != (0, 0, .5):
+            raise ValueError("Invalid sprite timing")
+        line(stream, mode, count, offset, split, cut)
+        root = package / ("shutter" if mode == "iris" else "AmazingFeature")
+        for name, expected in sprites[mode]:
+            folder = (root / "seq" / name).resolve(strict=True)
+            if not folder.is_relative_to(package.resolve()):
+                raise ValueError("Sequence must be inside the package")
+            write_texture(stream, sequence_frames(folder, expected=expected))
+        return
     if mode not in directories:
         raise ValueError("Invalid sequence mode")
     line(stream, mode, count, offset, split, cut)
