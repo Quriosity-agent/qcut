@@ -153,6 +153,104 @@ class HostTests(unittest.TestCase):
             self.build(replace=True)
         self.assertEqual(self.render(name), split)
 
+    def sprite_pack(self, mode, strips):
+        self.recipe = dict(id="seq-sprite", resourceId="123", packageHash="a" * 32,
+                           frames=strips[0][1], mode=mode)
+        for name, count, pixel in strips:
+            root = self.resource.parent.parent / "shutter" if mode == "iris" else self.resource.parent
+            folder = root / "seq" / name
+            folder.mkdir(parents=True)
+            for index in range(count):
+                image = Image.new("RGBA", (2, 2))
+                image.putdata([pixel(index, y) for y in range(2) for _ in range(2)])
+                image.save(folder / f"frame{index}.png")
+        self.build(replace=True)
+        return self.recipe["id"]
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sprite_composite_and_matte_clocks(self):
+        name = self.sprite_pack("snow", [("snow", 33, lambda i, y: (0, 0, 0, 0))])
+        self.assertEqual(self.render(name)[4:6], [A, B])
+        name = self.sprite_pack("sweep", [
+            ("mask", 29, lambda i, y: (255, 0, 0, 255)),
+            ("new1", 29, lambda i, y: (255, 0, 255, 255)),
+            ("new2", 29, lambda i, y: (i, 20, 90, 255)),
+        ])
+        self.assertEqual(self.render(name)[4], (14, 20, 255, 255))
+        name = self.sprite_pack("matte-over", [
+            ("clipname3", 43, lambda i, y: (0, 0, 0, 255)),
+            ("clipname2", 44, lambda i, y: (i, 20, 90, 255)),
+        ])
+        self.assertEqual(self.render(name)[7], (37, 20, 90, 255))
+        name = self.sprite_pack("matte-add", [
+            ("_", 44, lambda i, y: (255, 0, 0, 255)),
+            ("Untitled", 44, lambda i, y: (i, 30, 10, 255)),
+        ])
+        self.assertEqual(self.render(name)[4], (21, 50, 210, 255))
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sprite_optics_section_clocks_and_rotation(self):
+        name = self.sprite_pack("blink", [("1", 120, lambda i, y: (i, 0, 0, 255))])
+        frames = self.render(name, n=41)
+        self.assertEqual([frames[i][0] for i in (1, 20, 23, 30)], [4, 60, 69, 91])
+        wide_blink = self.render(name, n=41, width=8, height=3)
+        self.assertEqual([wide_blink[20], wide_blink[30]], [A, B])
+        name = self.sprite_pack("iris", [("1", 48, lambda i, y: (i, y * 240, 0, 255))])
+        wide = self.render(name, n=41, width=4, height=3)
+        tall = self.render(name, n=41, width=3, height=4)
+        self.assertEqual([wide[i][0] for i in (1, 20, 23, 30)], [1, 23, 27, 36])
+        self.assertEqual([wide[20][1], tall[20][1]], [240, 0])
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sprite_iris_holds_twist_when_blur_ends(self):
+        name = self.sprite_pack("iris", [("1", 48, lambda i, y: (0, 0, 0, 0))])
+        left, right, out = (self.root / path for path in ("left", "right", "out"))
+        stripe = np.zeros((32, 32, 4), dtype=np.uint8)
+        stripe[:, 16:, :3] = 255
+        stripe[:, :, 3] = 255
+        left.write_bytes(stripe.tobytes() * 24)
+        right.write_bytes(stripe.tobytes() * 25)
+        subprocess.run([
+            self.binary, "--preset", name, "--frames", "49", "--width", "32", "--height", "32",
+            "--input-a", left, "--input-b", right, "--output", out,
+        ], check=True, env=self.env, timeout=20)
+        frames = np.fromfile(out, dtype=np.uint8).reshape(49, 32, 32, 4)
+        self.assertGreater(frames[8, 16, 15, 0], 0)
+        self.assertEqual(frames[34, 16, 15, 0], 0)
+        self.assertGreater(frames[47, 23, 15, 0], 0)
+        np.testing.assert_array_equal(frames[-1], stripe)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sprite_compare_flip_and_short_playback(self):
+        name = self.sprite_pack("compare", [
+            ("mengban1", 70, lambda i, y: (255 * y, 0, 0, 255)),
+            ("guangtiao", 70, lambda i, y: (0, 255, 0, 255 if i > 32 else 0)),
+        ])
+        self.assertEqual(self.render(name, height=2)[4:6], [A, (0, 255, 0, 255)])
+        self.recipe["frames"] = 65
+        with self.assertRaises(ValueError):
+            self.build(replace=True)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sprite_entry_aspects_and_delayed_matte(self):
+        name = self.sprite_pack("entry", [
+            ("j", 34, lambda i, y: (0, i, 0, 255)),
+            ("oa", 34, lambda i, y: (0, 0, i, 255)),
+            ("y", 22, lambda i, y: (0, 0, 0, 0)),
+            ("z", 22, lambda i, y: (255 if i >= 10 else 0, 0, 0, 255)),
+            ("ob", 22, lambda i, y: (0, 0, 0, 0)),
+            ("oc", 22, lambda i, y: (255 if i >= 11 else 0, 0, 0, 255)),
+        ])
+        wide = self.render(name, width=4, height=3)
+        tall = self.render(name)
+        self.assertEqual(wide[4], (180, 42, 0, 255))
+        self.assertEqual(tall[4], (180, 20, 24, 255))
+        self.assertEqual(wide[6], B)
+        self.assertEqual(tall[6], A)
+        (self.resource.parent / "seq" / "oc" / "frame21.png").unlink()
+        with self.assertRaises(ValueError):
+            self.build(replace=True)
+
     @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
     def test_sequence_mask_and_matte_polarity(self):
         name = "seq-mask"
@@ -333,6 +431,43 @@ class HostTests(unittest.TestCase):
         self.assertTrue(90 <= row[4, 2] <= 110)
 
     @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_exposure_and_spinning_circle(self):
+        self.make_alpha_sequence()
+        self.recipe["layers"][0]["stop"] = 0
+        layer = dict(source="B", filter=dict(kind="exposure", keys=[[0, 0], [1, 4.4]]))
+        self.recipe["layers"].append(layer)
+        self.build(replace=True)
+        self.assertEqual(self.render()[4], (0, 40, 255, 255))
+        layer["filter"] = dict(kind="circle", angle=720, feather=.1, keys=[[0, 0], [1, 1]])
+        self.build(replace=True)
+        self.assertEqual(self.render(width=13, height=9)[4], A)
+        rgba = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(9, 9, 13, 4)
+        self.assertTupleEqual(tuple(rgba[4, 4, 6]), B)
+        self.assertTrue(np.all(rgba[..., 3] == 255))
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_held_angle_and_blur_on_odd_images(self):
+        self.make_alpha_sequence()
+        self.recipe["layers"][0]["stop"] = 0
+        self.recipe["layers"].extend([
+            dict(source="B", filter=dict(kind="wipe", angle=90, feather=.01,
+                                         keys=[[0, .5], [1, .5]])),
+            dict(source="composite", filter=dict(kind="rotate-hold",
+                                                  keys=[[0, 0], [.5, 180], [1, 0]])),
+        ])
+        self.build(replace=True)
+        frames = self.render(width=17, height=7)
+        self.assertEqual(frames[1:8], [A] * 3 + [B] * 4)
+        self.recipe["layers"][-1]["filter"] = dict(kind="gaussian", keys=[[0, 0], [1, 200]])
+        self.build(replace=True)
+        self.render(width=101, height=53)
+        color = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(9, 53, 101, 4)
+        self.assertGreater(color[4, 26, 47, 2], 0)
+        self.assertGreater(color[6, 26, 47, 2], color[4, 26, 47, 2])
+        self.assertTrue(np.all(color[..., 3] == 255))
+        self.assertEqual(self.render(width=1, height=1)[0], A)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
     def test_invalid_layer_filters(self):
         self.make_alpha_sequence()
         self.recipe["layers"][0].update(matte="luma", filter=dict(
@@ -341,14 +476,19 @@ class HostTests(unittest.TestCase):
             self.build()
         self.recipe["layers"][0].pop("filter")
         keys = [[0, 0], [1, 1]]
-        for effect in (dict(kind="unknown"), dict(kind="wipe", feather=0, keys=keys),
+        for effect in (dict(kind="unknown"),
+                       dict(kind="circle", angle=1441, keys=keys),
+                       dict(kind="gaussian", keys=[[0, 201], [1, 200]]),
+                       dict(kind="rotate-hold", keys=keys, smooth=True),
+                       dict(kind="exposure", keys=[[0, -17], [1, 0]]),
+                       dict(kind="wipe", feather=0, keys=keys),
                        dict(kind="prism", keys=keys, smooth=2),
                        dict(kind="prism", keys=[[1, 1], [1, 0]]),
                        dict(kind="prism", keys=[[0, float("nan")], [1, 0]]),
                        dict(kind="prism", keys=[[i, 0] for i in range(9)]),
                        dict(kind="sharpen", radius=2, strength=.1)):
             with self.subTest(effect=effect), self.assertRaises(ValueError):
-                source = "composite" if effect["kind"] == "prism" else "A"
+                source = "composite" if effect["kind"] in ("prism", "rotate-hold", "gaussian") else "A"
                 self.recipe["layers"][1:] = [dict(source=source, filter=effect)]
                 self.build()
 
