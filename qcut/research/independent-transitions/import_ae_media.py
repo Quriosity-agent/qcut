@@ -21,11 +21,11 @@ MAX_FRAMES = 300
 
 
 def valid_name(name):
-    return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_ -]+(?:\.mp4)?", name)
+    return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_ -]+(?:\.(?:mp4|png))?", name)
 
 
 def sequence_frames(folder, *, expected=None, keep_rgb=False):
-    paths = sorted(folder.glob("*.png"))
+    paths = [folder] if folder.suffix == ".png" and folder.is_file() else sorted(folder.glob("*.png"))
     if expected is not None:
         indexed = {}
         for path in paths:
@@ -59,8 +59,7 @@ def sequence_frames(folder, *, expected=None, keep_rgb=False):
 def media_path(root, asset):
     if not valid_name(asset):
         raise ValueError("Invalid media name")
-    video = asset.endswith(".mp4")
-    folder = root / ("video" if video else "seq")
+    folder = root / {".mp4": "video", ".png": "images"}.get(Path(asset).suffix, "seq")
     path = (folder / asset).resolve(strict=True)
     if not path.is_relative_to(root.resolve()):
         raise ValueError("Media must be inside the resource directory")
@@ -176,7 +175,7 @@ def write_layer(stream, layer, textures, *, clock=None):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
     crop = layer.get("crop", "cover")
-    if (crop not in ("cover", "stretch", "fit", "cover-repeat", "split")
+    if (crop not in ("cover", "stretch", "fit", "cover-repeat", "split", "height")
             or (crop == "split" and (source != "image" or layer.get("packed")))):
         raise ValueError("Invalid layer crop or split plate")
     blend = layer.get("blend", "normal")
@@ -205,7 +204,9 @@ def write_layer(stream, layer, textures, *, clock=None):
     if not seek and ({"speed", "globalSpeed", "seqTime"} & layer.keys()):
         raise ValueError("Video remapping requires an MP4 with a video clock")
     token = "extended" if extended else source
-    line(stream, "filtered" if effect is not None else token, matte,
+    head = "filtered" if effect is not None else token
+    motion = layer.get("motion")
+    line(stream, "motion" if motion is not None else head, matte,
          textures.index((media, layer.get("packed", False))) if media else -1,
          crop, layer.get("scale", 1),
          layer.get("start", 0), layer.get("stop", 60), *fade, layer.get("curve", "linear"),
@@ -221,6 +222,17 @@ def write_layer(stream, layer, textures, *, clock=None):
          *keys[0], *keys[1], *keys[2])
     if seek:
         write_video_seek(stream, layer, clock.frames)
+    if motion is not None:
+        from ae_graph import number, write_track
+        fields = {"scale", "angle", "saturation", "x", "y", "offsetX"}
+        if not media or not isinstance(motion, dict) or set(motion) - fields:
+            raise ValueError("Invalid animated texture transform")
+        line(stream, head)
+        line(stream, *(number(motion.get(axis, .5), -8, 8) for axis in ("x", "y")))
+        write_track(stream, line, motion.get("scale", 1), (1, .01, 100))
+        write_track(stream, line, motion.get("offsetX", 0), (0, -16, 16))
+        write_track(stream, line, motion.get("angle", 0), (0, -36000, 36000))
+        write_track(stream, line, motion.get("saturation", 0), (0, -1, 1))
     if effect is not None:
         if not isinstance(effect, dict):
             raise ValueError("Invalid media filter")
