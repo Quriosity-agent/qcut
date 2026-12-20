@@ -720,6 +720,32 @@ describe("Claude HTTP Server", () => {
 		expect(res.body.data.commands[0]).toHaveProperty("requiredCapability");
 	});
 
+	it("allows optional named cursor and window scope on input actions and sequences", async () => {
+		const res = await fetch("/api/claude/commands/registry");
+		for (const action of [
+			"move",
+			"hover",
+			"click",
+			"double-click",
+			"right-click",
+			"drag",
+			"scroll",
+			"hide",
+			"sequence",
+		]) {
+			const command = res.body.data.commands.find(
+				({ name }: { name: string }) => name === "editor:pointer:" + action
+			);
+			expect(command?.paramsSchema.properties, action).toMatchObject({
+				pointerId: { type: "string" },
+				windowId: { type: "integer" },
+			});
+			expect(command.paramsSchema.required ?? []).toEqual(
+				action === "sequence" ? ["actions"] : []
+			);
+		}
+	});
+
 	it("publishes the swarm CLI payload separately from single-pointer targets", async () => {
 		const res = await fetch("/api/claude/commands/registry");
 		const swarm = res.body.data.commands.find(
