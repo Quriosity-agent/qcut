@@ -274,6 +274,19 @@ function describeCdpKey({
 	};
 }
 
+export function assertPointerWindowAvailable({
+	win,
+}: {
+	win: BrowserWindow;
+}): void {
+	if (win.isDestroyed() || win.webContents.isDestroyed()) {
+		throw new AgentPointerError({
+			message: "The QCut editor window is no longer available.",
+			statusCode: 503,
+		});
+	}
+}
+
 export class AgentPointerInput {
 	private readonly win: BrowserWindow;
 
@@ -286,7 +299,7 @@ export class AgentPointerInput {
 	}: {
 		inputMode: AgentPointerInputMode;
 	}): Promise<AgentPointerInputSession> {
-		this.assertWindowAvailable();
+		assertPointerWindowAvailable({ win: this.win });
 		const wasMinimized = this.win.isMinimized();
 		if (wasMinimized) this.win.restore();
 
@@ -698,15 +711,6 @@ export class AgentPointerInput {
 			x: Math.max(0, Math.round(width / 2)),
 			y: Math.max(0, Math.round(height / 2)),
 		};
-	}
-
-	private assertWindowAvailable(): void {
-		if (this.win.isDestroyed() || this.win.webContents.isDestroyed()) {
-			throw new AgentPointerError({
-				message: "The QCut editor window is no longer available.",
-				statusCode: 503,
-			});
-		}
 	}
 
 	private async dispatchBackground({
