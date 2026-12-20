@@ -3,6 +3,7 @@
 #include "ae-animated-window.hpp"
 #include "ae-brightness.hpp"
 #include "ae-deep-glow.hpp"
+#include "ae-graph-motion.hpp"
 #include "ae-media-layer.hpp"
 #include "ae-wave.hpp"
 #include "ae-plate-key.hpp"
@@ -55,6 +56,8 @@ class CompositionGraph {
     PlateKey key;
     Vignette vignette;
     AnimatedValue amount, vertical;
+    float aperture = 0, center = 0;
+    int minimum = 0, maximum = 0;
     float smoothing = 0;
     float quality = 1, threshold = .64f, radius = 288;
     BlendMode blend = BlendMode::Normal;
@@ -141,6 +144,16 @@ class CompositionGraph {
           archive.record(node.smoothing);
           checkMedia(node.smoothing >= 0 && node.smoothing <= 1);
         }
+      } else if (node.op == "zoom-blur") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 1);
+      } else if (node.op == "shutter-x") {
+        archive.record(node.aperture, node.center, node.minimum, node.maximum);
+        checkMedia(a.index == b.index && node.minimum >= 2 && node.minimum <= node.maximum &&
+                   node.maximum <= 256 && node.aperture >= 0 && node.aperture <= 2 &&
+                   std::abs(node.center) <= 1);
+        node.amount.read(archive, -16, 16);
+        node.vertical.read(archive, -16, 16);
       } else if (node.op == "glow") {
         archive.record(node.quality, node.threshold, node.radius);
         checkMedia(node.threshold >= 0 && node.threshold <= 1 && node.radius >= 0 && node.radius <= 2000);
@@ -213,6 +226,12 @@ class CompositionGraph {
         node.key.soft(image, back, target, scratch_);
       } else if (node.op == "neutral-key") {
         PlateKey::smoothKey(image, back, target, scratch_, node.invert, node.smoothing);
+      } else if (node.op == "shutter-x") {
+        auto shutter = MotionBlur::slide(node.amount.at(local), node.vertical.at(local),
+                                         node.aperture, node.center, node.minimum, node.maximum);
+        shutter.draw(image, back, target);
+      } else if (node.op == "zoom-blur") {
+        MotionBlur{.zoomAmount = node.amount.at(local)}.draw(image, back, target);
       } else if (node.op == "glow") {
         glow_.apply(image, back, target, node.amount.at(local), node.quality, node.threshold, node.radius);
       } else if (node.op == "displace") {
