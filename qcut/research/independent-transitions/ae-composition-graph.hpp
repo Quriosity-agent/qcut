@@ -55,6 +55,7 @@ class CompositionGraph {
     PlateKey key;
     Vignette vignette;
     AnimatedValue amount, vertical;
+    float smoothing = 0;
     float quality = 1, threshold = .64f, radius = 288;
     BlendMode blend = BlendMode::Normal;
     bool alpha = false, invert = false;
@@ -132,9 +133,14 @@ class CompositionGraph {
         archive.record(key.lower, key.upper, key.edge, key.intensity);
         checkMedia(a.index == b.index && key.lower >= 0 && key.upper > key.lower && key.upper <= 1 &&
                    key.edge > 0 && key.edge <= 1 && key.intensity >= 0 && key.intensity <= 1);
-      } else if (node.op == "neutral-key") {
+      } else if (node.op == "neutral-key" || node.op == "smooth-neutral-key") {
         checkMedia(a.index == b.index);
         archive.record(node.invert);
+        if (node.op == "smooth-neutral-key") {
+          node.op = "neutral-key";
+          archive.record(node.smoothing);
+          checkMedia(node.smoothing >= 0 && node.smoothing <= 1);
+        }
       } else if (node.op == "glow") {
         archive.record(node.quality, node.threshold, node.radius);
         checkMedia(node.threshold >= 0 && node.threshold <= 1 && node.radius >= 0 && node.radius <= 2000);
@@ -206,7 +212,7 @@ class CompositionGraph {
         scratch_.resize(target.size());
         node.key.soft(image, back, target, scratch_);
       } else if (node.op == "neutral-key") {
-        PlateKey::neutral(image, back, target, node.invert);
+        PlateKey::smoothKey(image, back, target, scratch_, node.invert, node.smoothing);
       } else if (node.op == "glow") {
         glow_.apply(image, back, target, node.amount.at(local), node.quality, node.threshold, node.radius);
       } else if (node.op == "displace") {
