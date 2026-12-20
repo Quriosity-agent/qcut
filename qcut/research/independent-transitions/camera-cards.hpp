@@ -36,7 +36,7 @@ inline Scene photoFlip(Pixels a, Pixels b, float ms) {
   return scene;
 }
 
-inline Scene pageGlint(Pixels a, Pixels b, float ms) {
+inline Scene pageGlint(Pixels a, Pixels b, double ms) {
   const float zoom = 18 * (quad(phaseAt(ms, 200, 200)) - quad(phaseAt(ms, 1300, 200)));
   Scene scene({0, zoom, 10 + zoom}, Composite::Replace, 0);
   const float yaw = -pi * quad(phaseAt(ms, 200, 1100));
