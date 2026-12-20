@@ -10,6 +10,7 @@ class CircleBokeh {
   struct Tap { float x, y, region; };
   std::vector<Tap> taps_;
   float radius_, exposure_;
+  bool reduced_ = false;
   static constexpr float aperture = .7f;
 
   void addDisk(float strength, float quality, float region) {
@@ -31,6 +32,21 @@ class CircleBokeh {
     }
   }
 
+  void addAperture(float radius, float amount, float region) {
+    const float step = 2.5f - 1.5f * amount / 80;
+    const int core = std::ceil(3.14159265f * radius * radius * .8f / step);
+    const int edge = std::ceil(6.28318531f * radius / step);
+    for (int j = 0; j < core; ++j) {
+      const float angle = 2.39996323f * j;
+      const float t = radius * std::sqrt((j + .5f) / core);
+      taps_.push_back({t * std::cos(angle), t * std::sin(angle), region});
+    }
+    for (int j = 0; j < edge; ++j) {
+      const float angle = 6.28318531f * j / edge;
+      taps_.push_back({radius * std::cos(angle), radius * std::sin(angle), 1});
+    }
+  }
+
   // Piecewise quartic fit to the separable shadow response. Use the mean grain level.
   static float shadowDelta(float v) {
     const float x = v < .5f ? v : 1 - v;
@@ -39,8 +55,8 @@ class CircleBokeh {
   }
 
   void prefilter(const Sampler& image, Pixels src, Output dst, bool vertical, float dark) const {
-    const float step = std::min(image.width, image.height) / 720.f;
-    std::array<float, 17> weights{};
+    const float step = reduced_ ? 1.f : std::min(image.width, image.height) / 720.f;
+    std::array<float, 40> weights{};
     float total = 1;
     for (int i = 1; i <= radius_; ++i) {
       const float d = 3.75f * i / radius_;
@@ -89,9 +105,42 @@ class CircleBokeh {
   }
 
  public:
+  void adaptive(const Sampler& image, Pixels src, Output dst, float amount, float quality,
+                float region, float light, float dark, std::vector<std::uint8_t>& scratch,
+                std::vector<std::uint8_t>& reduced) {
+    taps_.clear();
+    if (amount <= 0) {
+      std::copy(src.begin(), src.end(), dst.begin());
+      return;
+    }
+    reduced_ = true;
+    exposure_ = amount / 80;
+    const double scale = std::min(image.width, image.height) / 720.;
+    const double ratio = std::min(1., (6 + 10. * quality) / std::max(1., amount * scale));
+    const Sampler small{std::size_t(std::ceil(image.width * ratio)), std::size_t(std::ceil(image.height * ratio))};
+    radius_ = std::min(39.f, float(std::ceil(15.4 * scale * ratio * std::pow(exposure_, .35))));
+    scratch.resize(small.width * small.height * 4);
+    reduced.resize(scratch.size());
+    auto resize = [](const Sampler& from, Pixels data, const Sampler& to, Output canvas) {
+      parallelPass(to, canvas, [&](float x, float y, std::size_t) {
+        return texture(from, data, {x / to.width, y / to.height});
+      });
+    };
+    resize(image, src, small, scratch);
+    prefilter(small, scratch, reduced, true, dark);
+    prefilter(small, reduced, scratch, false, dark);
+    addAperture(amount * scale * ratio, amount, region);
+    parallelPass(small, reduced, [&](float x, float y, std::size_t) {
+      return highlight(small, scratch, x, y, light);
+    });
+    resize(small, reduced, image, dst);
+  }
+
   void draw(const Sampler& image, Pixels src, Output dst, float amount, float quality,
             float region, float light, float dark, std::vector<std::uint8_t>& scratch,
             std::vector<std::uint8_t>& reduced) {
+    taps_.clear();
+    reduced_ = false;
     exposure_ = amount / 79;
     const float strength = std::pow(exposure_, .35f);
     if (strength < .01f) {
