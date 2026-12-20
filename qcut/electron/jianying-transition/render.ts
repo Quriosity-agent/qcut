@@ -27,6 +27,7 @@ import {
 } from "./runtime-discovery.js";
 import {
 	findIntentionalRawBlackFrameRun,
+	photoFlipBlackRun,
 	findFirstInvalidRawFrame,
 	rawFrameHasVisibleColor,
 	repairIsolatedRawOutputFrame,
@@ -45,6 +46,9 @@ import {
 
 const MAX_RAW_TRANSITION_RENDER_ATTEMPTS = 5;
 const windowSlide = INDEPENDENT_CATALOG.find(({ id }) => id === "window-slide");
+const photoFlip = INDEPENDENT_CATALOG.find(
+	({ id }) => id === "camera-photo-flip"
+);
 
 function requireLocalTransitionSegment({
 	transition,
@@ -159,6 +163,15 @@ async function renderValidatedRawTransition({
 		inputAFrameCount - Math.floor(transitionFrameCount / 2);
 	const frameBytes = width * height * 4;
 	const framesBeforeCut = Math.floor(transitionFrameCount / 2);
+	const opaqueBlackRun =
+		photoFlip &&
+		transition.id === photoFlip.nativeId &&
+		transition.metadataMd5 === photoFlip.packageHash
+			? photoFlipBlackRun({
+					cutFrame: inputAFrameCount,
+					frameCount: transitionFrameCount,
+				})
+			: undefined;
 	const inputBFrameCount = expectedFrameCount - inputAFrameCount;
 	await repairIsolatedRawTransitionBoundary({
 		rawInputA,
@@ -207,6 +220,7 @@ async function renderValidatedRawTransition({
 			frameBytes,
 			startFrame,
 			frameCount: endFrame - startFrame,
+			opaqueBlackRun,
 			// Both Window Slide cards are outside the canvas at the cut.
 			transparentFrame:
 				windowSlide &&
