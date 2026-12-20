@@ -44,7 +44,7 @@ class TransitionCliTests(unittest.TestCase):
         self.output = self.directory / (self._testMethodName + ".mp4")
 
     def tearDown(self):
-        for pattern in ("qcut-left-*", ".qcut-publish-*"):
+        for pattern in ("qcut-left-*", "qcut-stream-*", ".qcut-publish-*"):
             self.assertEqual(list(self.directory.glob(pattern)), [])
 
     def cli(self, command, *args, error=None):
@@ -111,6 +111,11 @@ class TransitionCliTests(unittest.TestCase):
                 self.assertEqual(metadata["frameCount"], FPS * 2)
                 self.assertEqual(metadata["transitionFrames"], frames)
                 self.assertFalse(metadata["audio"])
+                self.assertEqual(metadata["streaming"], os.name == "posix")
+                if metadata["streaming"]:
+                    self.assertEqual(metadata["spillBytes"], 0)
+                    for stage in ("decode", "render", "encode"):
+                        self.assertLessEqual(metadata["timingsMs"][stage], metadata["timingsMs"]["total"])
                 streams = json.loads(subprocess.check_output([
                     "ffprobe", "-v", "error", "-show_entries",
                     "stream=codec_name,width,height,r_frame_rate", "-of", "json",
