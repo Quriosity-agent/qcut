@@ -351,5 +351,61 @@
 		"frames": 23,
 		"offset": 1,
 		"mode": "flare"
+	},
+	{
+		"id": "seq-snowfall",
+		"resourceId": "7170983464416580133",
+		"packageHash": "040c3e2f47ef82ec37d8012bea60ace0",
+		"frames": 33,
+		"mode": "snow"
+	},
+	{
+		"id": "seq-light-sweep",
+		"resourceId": "7106765945305043463",
+		"packageHash": "caddfa04cd266b92a32617c1cf5956e7",
+		"frames": 29,
+		"mode": "sweep"
+	},
+	{
+		"id": "seq-heart-balloons",
+		"resourceId": "7267895649599754808",
+		"packageHash": "8a89cd496b3f5a16c64663fc7bcc46d9",
+		"frames": 43,
+		"mode": "matte-over"
+	},
+	{
+		"id": "seq-film-wipe",
+		"resourceId": "7308265370480022026",
+		"packageHash": "4bbb3dcb507832529d7a18020c8fc88d",
+		"frames": 44,
+		"mode": "matte-add"
+	},
+	{
+		"id": "seq-split-compare",
+		"resourceId": "7299290706277831218",
+		"packageHash": "5d41a1d757ca1b41196b1d306b432076",
+		"frames": 70,
+		"mode": "compare"
+	},
+	{
+		"id": "seq-entry-frame",
+		"resourceId": "7297077423487586826",
+		"packageHash": "7c0a554f2aaa4a40106648e9f1e2c0ab",
+		"frames": 34,
+		"mode": "entry"
+	},
+	{
+		"id": "seq-iris-shutter",
+		"resourceId": "6882983860615778823",
+		"packageHash": "2df569fefb5004c041af5509c10d6c53",
+		"frames": 48,
+		"mode": "iris"
+	},
+	{
+		"id": "seq-blink",
+		"resourceId": "6864867302936941064",
+		"packageHash": "cdda6cbc8ec67b991ed70e8c226d2de6",
+		"frames": 120,
+		"mode": "blink"
 	}
 ]
