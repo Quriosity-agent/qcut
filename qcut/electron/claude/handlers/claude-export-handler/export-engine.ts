@@ -618,7 +618,10 @@ function resolveTimelinePassPreset({
 }: {
 	transition: VideoTransition;
 }) {
-	const preset = resolveIndependentTimelinePreset(transition);
+	const preset = resolveIndependentTimelinePreset({
+		...transition,
+		platform: process.resourcesPath ? process.platform : undefined,
+	});
 	if (preset) {
 		return { presetId: preset.nativeId, packageHash: preset.packageHash };
 	}
