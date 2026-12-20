@@ -72,6 +72,28 @@ describe.skipIf(!supported)("Independent transition pipe lifecycle", () => {
 		).toEqual([]);
 	}
 
+	it("drains simultaneous clip pairs without adding frames at decoder EOF", async () => {
+		const results = await Promise.all(
+			[24, 30].map((fps) =>
+				renderIndependentTransition({
+					request: {
+						inputA: inputPath,
+						inputB: inputPath,
+						outputPath: path.join(root, `pair-${fps}.mp4`),
+						duration: 1,
+						fps,
+						width: 180,
+						height: 320,
+					},
+					signal: AbortSignal.timeout(20000),
+					onProgress: () => {},
+				})
+			)
+		);
+		expect(results.map(({ frameCount }) => frameCount)).toEqual([96, 120]);
+		expect(results.every(({ streaming }) => streaming)).toBe(true);
+	}, 30000);
+
 	it.each([
 		"render",
 		"encode",
