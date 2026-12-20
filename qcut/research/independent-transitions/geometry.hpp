@@ -84,7 +84,9 @@ class Geometry {
     if (kind == Kind::Reflections) {
       auto panel = [&](Pixels src, float q, float edge, float depth) {
         const float zoom = 1 + 2 * q;
-        return Panel{src, edge + (u - edge) * zoom / (1 - 0.2f * q),
+        // Keep reciprocal rounding at projected panel edges.
+        const float stretch = zoom * (1.f / (1 - 0.2f * q));
+        return Panel{src, edge + (u - edge) * stretch,
                      0.5f + y * zoom / (1 - depth * zoom * 0.2f * q)};
       };
       const Panel left = panel(a, t, 0, u), right = panel(b, r, 1, 0.5f - u);
@@ -173,6 +175,19 @@ class Geometry {
     return sum;
   }
 
+  // A Metal UV ramp shows 32-pixel tile origins and round-towards-zero
+  // interpolation inside the tile. Only hard masks need this precision.
+  static float maskCoordinate(std::size_t index, std::size_t length,
+                              bool flipped = false) {
+    const auto tile = index - index % 32;
+    const float base =
+        static_cast<float>(double(flipped ? length - tile : tile) / length);
+    const float slope = (flipped ? -1.f : 1.f) / length;
+    const double uv = base + (index - tile + .5) * slope;
+    const float value = static_cast<float>(uv);
+    return value > uv ? std::nextafter(value, 0.f) : value;
+  }
+
   Color pixel(Pixels a, Pixels b, float u, float v, std::size_t offset,
               float t) const {
     const float x = u - 0.5f, y = v - 0.5f, r = 1 - t;
@@ -205,8 +220,11 @@ class Geometry {
                     t);
       case Kind::Curtain:
         return mask(std::abs(x) < t);
-      case Kind::Vertical:
-        return mask(std::abs(y) < t);
+      case Kind::Vertical: {
+        const float row =
+            maskCoordinate(offset / 4 / grid.width, grid.height, true);
+        return mask(row > .5f - t && row < .5f + t);
+      }
       case Kind::Album: {
         const float shift = 1 - square(square(r)) * r;
         const float strip = 1 - shift * 1.1f;
@@ -245,9 +263,22 @@ class Geometry {
         const float rays = std::cos(5 * (std::atan2(-y, x) - pi * 0.5f));
         return mask(x * x + y * y <= square(t * (1 + 0.25f * rays)));
       }
-      case Kind::Scan:
-        return mask(fract(std::atan2(-x * grid.width, -y * grid.height) /
-                          (2 * pi)) < t);
+      case Kind::Scan: {
+        const float w = grid.width, h = grid.height;
+        const float dx = std::fma(
+            maskCoordinate(offset / 4 % grid.width, grid.width), w, -.5f * w);
+        const float dy = std::fma(
+            maskCoordinate(offset / 4 / grid.width, grid.height), h, -.5f * h);
+        const float norm = dx * dx + dy * dy;
+        if (norm == 0) return mask(false);
+        const float invLength =
+            static_cast<float>(1. / std::sqrt(double(norm)));
+        const float cosine = (-dy * (h * .5f)) * ((2.f / h) * invLength);
+        const float angle =
+            static_cast<float>(std::acos(std::clamp(double(cosine), -1., 1.)) *
+                               (180 / std::numbers::pi));
+        return mask((dx > 0 ? 360.f - angle : angle) < 360.f * t);
+      }
       case Kind::Circle:
       case Kind::Iris: {
         const float dx = x * grid.width, dy = y * grid.height;
