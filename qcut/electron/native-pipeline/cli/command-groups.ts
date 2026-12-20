@@ -133,7 +133,8 @@ export const COMMAND_GROUPS: CommandGroup[] = [
 	{
 		name: "transition",
 		label: "Local Transitions",
-		description: "Inspect and render local Jianying transitions",
+		description:
+			"Inspect and render local Jianying or independent research transitions",
 		actions: {
 			list: "transition-list",
 			doctor: "transition-doctor",
