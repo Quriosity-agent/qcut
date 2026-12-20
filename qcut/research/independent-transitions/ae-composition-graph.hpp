@@ -13,6 +13,7 @@
 #include "ae-media-layer.hpp"
 #include "ae-wave.hpp"
 #include "ae-wipe.hpp"
+#include "ae-pan-shutter.hpp"
 #include "ae-prism.hpp"
 #include "ae-spin-prism.hpp"
 #include "ae-sharpen.hpp"
@@ -73,6 +74,7 @@ class CompositionGraph {
     std::optional<PhotoPlane> plane;
     std::optional<DropShadow> shadow;
     std::optional<TiltShutter> tilt;
+    std::optional<PanShutter> pan;
     std::optional<Radiance> radiance;
     std::optional<Wipe> wipe;
     std::optional<Caustics> caustics;
@@ -171,6 +173,11 @@ class CompositionGraph {
       } else if (node.op == "radiance") {
         checkMedia(a.index == b.index);
         node.radiance.emplace().read(archive);
+      } else if (node.op == "premultiply") {
+        checkMedia(a.index == b.index);
+      } else if (node.op == "pan-shutter") {
+        checkMedia(a.index == b.index);
+        node.pan.emplace().read(archive);
       } else if (node.op == "tilt-shutter" || node.op == "placed-tilt") {
         checkMedia(a.index == b.index);
         node.tilt.emplace().read(archive, node.op == "placed-tilt");
@@ -318,6 +325,12 @@ class CompositionGraph {
         node.window->draw(image, scratch_, target, local, crop_, scratch_, true);
       } else if (node.op == "adjustment-exposure" && atStop) {
         AEInputs::drawBacking(originalA, originalB, target);
+      } else if (node.pan) {
+        if (time < node.start || time >= node.stop) {
+          std::fill(target.begin(), target.end(), 0);
+        } else {
+          node.pan->draw(image, back, target, local);
+        }
       } else if (node.tilt) {
         if (time < node.start || (time > node.stop && !atStop)) {
           std::fill(target.begin(), target.end(), 0);
@@ -328,6 +341,12 @@ class CompositionGraph {
         }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.op == "premultiply") {
+        parallelPass(image, target, [&](float, float, std::size_t i) {
+          auto pixel = readColor(back, i);
+          for (int c = 0; c < 3; ++c) pixel[c] *= pixel[3] / 255;
+          return pixel;
+        });
       } else if (node.op == "fill") {
         parallelPass(image, target, [&](float, float, std::size_t pos) {
           const float alpha = node.alpha ? back[pos + 3] : 255;
