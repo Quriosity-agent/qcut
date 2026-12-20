@@ -1,6 +1,7 @@
 #include "ae-directional-clips.hpp"
 #ifdef QCUT_AE_MEDIA
 #include "ae-composition.hpp"
+#include "sequence.hpp"
 #endif
 #include "smoke.hpp"
 #include "band-slide.hpp"
@@ -92,6 +93,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "move-left") return action(MoveLeft(width, height));
   if (ae::DirectionalClip::supports(id)) return action(ae::DirectionalClip(width, height, id));
 #ifdef QCUT_AE_MEDIA
+  if (id.starts_with("seq-")) return action(Sequence(width, height, id));
   if (id.starts_with("ae-")) return action(ae::Composition(width, height, id));
 #endif
   if (id == "band-slide") return action(BandSlide(width, height));
