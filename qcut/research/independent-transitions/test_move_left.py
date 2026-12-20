@@ -95,6 +95,30 @@ class MoveLeftTests(unittest.TestCase):
                 self.assertEqual(list(output[16:32:4]), row)
                 self.out.unlink()
 
+    def test_band_slide_matches_bridge_on_pixel_center_wipes(self):
+        width, height = 96, 45
+        a = b"".join(
+            bytes((round(x * 255 / (width - 1)), round(y * 255 / (height - 1)), 255, 255))
+            for y in range(height) for x in range(width)
+        )
+        b = bytes((0, 0, 0, 255)) * (width * height)
+        self.a.write_bytes(a * 10)
+        self.b.write_bytes(b * 11)
+        result = self.invoke(preset="band-slide", width=width, height=height, frames=21)
+        self.assertEqual(result[:len(a)], a)
+        self.assertEqual(result[-len(b):], b)
+        # Both 30% and 70% intersect pixel centers at this height.
+        for x, y, rgb in [
+            (9, 11, (146, 68, 255)), (9, 12, (79, 38, 137)), (9, 13, (0, 0, 0)),
+            (48, 22, (13, 69, 146)), (9, 32, (0, 0, 0)), (9, 33, (9, 11, 16)),
+            (25, 34, (98, 105, 149)), (25, 35, (164, 167, 232)),
+        ]:
+            with self.subTest(x=x, y=y):
+                offset = ((10 * height + y) * width + x) * 4
+                self.assertEqual(result[offset + 3], 255)
+                for actual, expected in zip(result[offset:offset + 3], rgb):
+                    self.assertAlmostEqual(actual, expected, delta=1)
+
     def test_circle_split_matte_overlap_and_blur(self):
         width, height = 160, 90
 
