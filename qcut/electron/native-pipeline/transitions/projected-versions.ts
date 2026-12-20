@@ -425,4 +425,26 @@ export const PROJECTED_VERSIONS = [
 		"jianying-local-7612569767827737897",
 		"e26b42dfdc6723d9af5d2a0fd9cd002a",
 	],
+	["lens-pull", "jianying-local-suction", "fb75bf696e19a04795ae9a06b43a09f2"],
+	[
+		"vertical-glow",
+		"jianying-local-7280837008421818936",
+		"56a4b45e3e46d1680771630117409bd7",
+	],
+	[
+		"wave-light",
+		"jianying-local-7646429811216338200",
+		"1250e69f4481390543c0110030f45380",
+	],
+	["pivot-shake", "jianying-local-shake", "1cc13be9019f8321a25836fcd1c17c04"],
+	[
+		"pivot-shake-ii",
+		"jianying-local-7252544309830881851",
+		"b6becf8ad2b3701563222aed55301636",
+	],
+	[
+		"shake-zoom",
+		"jianying-local-7260415521852494397",
+		"fa4bebf7bb3c0e15f2c14d296f5cda3d",
+	],
 ] as const;
