@@ -42,10 +42,13 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"horizontal-blur",
 			"thriller-flash",
 			"dissolving-cubes",
+			"window-slide",
+			"window-surround",
+			"window-flash",
 		])
 	);
-	expect(base.length).toBeGreaterThanOrEqual(104);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(111);
+	expect(base.length).toBeGreaterThanOrEqual(107);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(117);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
 			"ae-leaf-window",
@@ -53,6 +56,12 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"ae-net-shot",
 			"ae-cream-cloud",
 			"ae-spiral-draw",
+			"ae-water-memory",
+			"ae-fire-spread",
+			"ae-smoke-dissolve",
+			"ae-rose-petals",
+			"ae-window-open",
+			"ae-wave-refraction",
 			"ae-newspaper",
 			"ae-snow-circle",
 		])
