@@ -1,0 +1,471 @@
+[
+	{
+		"id": "ae-ink-brush",
+		"resourceId": "7435897594078843419",
+		"packageHash": "a9a902192af431692c0bffaec6fcb86a",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "mask2",
+				"fps": 30,
+				"matte": "luma",
+				"crop": "stretch",
+				"loop": true
+			},
+			{
+				"source": "B",
+				"fade": [1.833333, 1.966667, 0, 1]
+			}
+		],
+		"trim": 1e-5
+	},
+	{
+		"id": "ae-flip-wall",
+		"resourceId": "7480461181451423038",
+		"packageHash": "381bc1c2e751e8a762e523706ba64d5b",
+		"seconds": 1.33333333333333,
+		"base": "clear",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "fanye",
+				"fps": 30,
+				"matte": "alpha",
+				"offset": 0.13333333333333333,
+				"start": 0.13333333333333333,
+				"stop": 1.2,
+				"loop": true,
+				"span": 1.0666666666666667
+			},
+			{
+				"source": "B",
+				"asset": "fanye",
+				"fps": 30,
+				"matte": "luma",
+				"offset": 0.13333333333333333,
+				"start": 0.13333333333333333,
+				"stop": 1.2,
+				"loop": true,
+				"span": 1.0666666666666667
+			},
+			{
+				"source": "A",
+				"fade": [0.133333, 0.233333, 1, 0]
+			},
+			{
+				"source": "B",
+				"fade": [1.066667, 1.2, 0, 1]
+			}
+		],
+		"trim": 1e-5
+	},
+	{
+		"id": "ae-grid-fade",
+		"resourceId": "7546485972222102808",
+		"packageHash": "1af0847a64e573b0d4b9c9bd40f463fb",
+		"seconds": 1.96666666666667,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "sucmp4.mp4",
+				"fps": 30,
+				"matte": "alpha",
+				"packed": true,
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-spinning-tiles",
+		"resourceId": "7550985006739623193",
+		"packageHash": "c9ad73fad216fe0ea25db5c43e932f8c",
+		"seconds": 1.96,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "suc.mp4",
+				"fps": 25,
+				"matte": "alpha",
+				"packed": true,
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-chalk-wipe",
+		"resourceId": "7433711910723260979",
+		"packageHash": "0c8847f22daf619139445aed001e7926",
+		"seconds": 2.0,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "prem.mp4",
+				"fps": 30,
+				"matte": "inverse-luma",
+				"crop": "stretch",
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-outline-reveal",
+		"resourceId": "7571397702920228121",
+		"packageHash": "b2d9c579b978540aeeabf7d9194a0348",
+		"seconds": 2.0,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "baitiaozhankai",
+				"fps": 25,
+				"matte": "inverse-alpha",
+				"span": 3
+			},
+			{
+				"source": "image",
+				"asset": "baibian",
+				"fps": 25,
+				"span": 3
+			}
+		]
+	},
+	{
+		"id": "ae-glitch-butterfly",
+		"resourceId": "7643355005692726590",
+		"packageHash": "2fc6b0554cffa8baf7f718f42c3e469b",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "mask.mp4",
+				"fps": 24,
+				"matte": "luma",
+				"packed": true,
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 24,
+				"packed": true,
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-cherry-blossoms",
+		"resourceId": "7620382675651677465",
+		"packageHash": "2fcafb2a4e690d8ccfe45291a6809d2d",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "mask.mp4",
+				"fps": 24,
+				"matte": "luma",
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "flower",
+				"fps": 24
+			}
+		]
+	},
+	{
+		"id": "ae-daisy-sweep",
+		"resourceId": "7632270698853027096",
+		"packageHash": "25a8b1618776a92df187727c6b401418",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "flower.mp4",
+				"fps": 24,
+				"matte": "luma",
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "flower",
+				"fps": 24
+			}
+		]
+	},
+	{
+		"id": "ae-flying-birds",
+		"resourceId": "7646987369379286296",
+		"packageHash": "d9bf7c86a74a42fc65d82fed5af66d60",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "mask.mp4",
+				"fps": 29.97002997002997,
+				"matte": "luma",
+				"clock": "video",
+				"span": 2.04
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 29.97002997002997,
+				"packed": true,
+				"fade": [1.4, 1.96, 1, 0],
+				"clock": "video",
+				"span": 2.04
+			}
+		]
+	},
+	{
+		"id": "ae-receding-wave",
+		"resourceId": "7660750293692353817",
+		"packageHash": "813c47ec7a1b1dcec9af4ad2b5a51ff9",
+		"seconds": 2.0,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "02.mp4",
+				"fps": 30,
+				"matte": "inverse-luma",
+				"clock": "video"
+			},
+			{
+				"source": "image",
+				"asset": "01-1.mp4",
+				"fps": 30,
+				"packed": true,
+				"clock": "video"
+			}
+		]
+	},
+	{
+		"id": "ae-ink-wash",
+		"resourceId": "7550647755450944794",
+		"packageHash": "5adb20febb2915c3316296625d982afa",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "ink",
+				"fps": 30,
+				"matte": "luma",
+				"fade": [0, 0.1, 0, 1],
+				"curve": "ease",
+				"loop": true
+			}
+		],
+		"trim": 1e-5
+	},
+	{
+		"id": "ae-leaf-sweep",
+		"resourceId": "7613335306028207385",
+		"packageHash": "159fa9b57cadbd2f0b880ccb282e1391",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "YB",
+				"fps": 30,
+				"matte": "luma",
+				"span": 3.033333333333333,
+				"wide": {
+					"minAspect": 1.1666666666666667,
+					"stretch": true
+				}
+			},
+			{
+				"source": "image",
+				"asset": "YZ",
+				"fps": 30,
+				"span": 3.033333333333333,
+				"wide": {
+					"minAspect": 1.1666666666666667,
+					"stretch": true
+				}
+			}
+		]
+	},
+	{
+		"id": "ae-paint-wipe",
+		"resourceId": "7647055113504410942",
+		"packageHash": "fec271310e9893541e9641d66f5ab3ec",
+		"seconds": 1.48,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "mask.mp4",
+				"fps": 25,
+				"matte": "luma",
+				"clock": "video",
+				"span": 2.04
+			},
+			{
+				"source": "B",
+				"start": 1.32
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 25,
+				"packed": true,
+				"clock": "video",
+				"span": 2.04
+			}
+		]
+	},
+	{
+		"id": "ae-football-spin",
+		"resourceId": "7652737820171488537",
+		"packageHash": "efe11bed13a5b872629313836e4decf9",
+		"seconds": 1.44,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "mask.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"clock": "video",
+				"span": 1.44
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 30,
+				"packed": true,
+				"clock": "video",
+				"span": 1.44
+			}
+		]
+	},
+	{
+		"id": "ae-basketball",
+		"resourceId": "7646747089136848190",
+		"packageHash": "567af141f204302a538038794f9cbe7f",
+		"seconds": 2.0,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "mask",
+				"fps": 24,
+				"matte": "alpha"
+			},
+			{
+				"source": "image",
+				"asset": "basketball",
+				"fps": 24
+			}
+		]
+	},
+	{
+		"id": "ae-bamboo-leaves",
+		"resourceId": "7653833637221158168",
+		"packageHash": "a6c9af7926ba3f97fade35cf442475c4",
+		"seconds": 2.0,
+		"base": "clear",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.875
+			},
+			{
+				"source": "B",
+				"start": 0.875
+			},
+			{
+				"source": "image",
+				"asset": "zongye",
+				"fps": 24
+			}
+		]
+	},
+	{
+		"id": "ae-tide",
+		"resourceId": "7657145480568409368",
+		"packageHash": "b77e37a18f3585abd53dead53f534075",
+		"seconds": 1.23333333333333,
+		"base": "clear",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.4
+			},
+			{
+				"source": "B",
+				"start": 0.4
+			},
+			{
+				"source": "image",
+				"asset": "hailang",
+				"fps": 30,
+				"loop": true,
+				"span": 3
+			}
+		]
+	},
+	{
+		"id": "ae-rolling-wave",
+		"resourceId": "7520512774330486054",
+		"packageHash": "570ef1a9d27d2c55c0b3ea22fdf5c8d1",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"fade": [0.933333, 1.033333, 0, 1]
+			},
+			{
+				"source": "image",
+				"asset": "imageSeqComp",
+				"fps": 30,
+				"loop": true,
+				"wide": {
+					"minAspect": 1.3888888888888888,
+					"shift": -0.166667
+				}
+			}
+		],
+		"trim": 1e-5
+	},
+	{
+		"id": "ae-cloud-sweep",
+		"resourceId": "7535406951501466916",
+		"packageHash": "1ec4556ad3a92936a5797cd5eecef43e",
+		"seconds": 2.0,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"fade": [1, 1.2, 0, 1],
+				"curve": "ease"
+			},
+			{
+				"source": "image",
+				"asset": "img",
+				"fps": 30,
+				"loop": true,
+				"wide": {
+					"minAspect": 1.3888888888888888,
+					"mirror": true,
+					"zoom": [[0.266667, 0.6], [0.433333, 0.86], [0.566667, 1]]
+				}
+			}
+		],
+		"trim": 1e-5
+	}
+]
