@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "ae-keyframes.hpp"
+#include "ae-layer-filter.hpp"
 #include "ae-blend.hpp"
 #include "ae-transform.hpp"
 
@@ -13,6 +14,7 @@ struct AspectVariant {
 };
 
 struct MediaLayer {
+  LayerFilter filter;
   std::vector<AspectVariant> variants;
   BlendMode blend = BlendMode::Normal;
   float postScale = 1, unmultUpper = 0;
@@ -30,6 +32,7 @@ struct MediaLayer {
                    p.fadeStart, p.fadeEnd, p.from, p.to, p.curve, p.fps, p.clock, p.offset, p.span, p.loop);
     archive.record(p.minAspect, p.shift, p.stretch, p.mirror, p.times[0], p.zoom[0],
                    p.times[1], p.zoom[1], p.times[2], p.zoom[2]);
+    if (p.source == "filtered") p.filter.parse(archive, p.source);
     if (p.source == "extended") {
       std::string blend;
       int count;
@@ -59,10 +62,16 @@ struct MediaLayer {
     const auto oneOf = [](const std::string& value, std::initializer_list<std::string_view> options) {
       return std::find(options.begin(), options.end(), value) != options.end();
     };
-    checkMedia(oneOf(p.source, {"A", "B", "image"}) &&
+    checkMedia(oneOf(p.source, {"A", "B", "image", "composite"}) &&
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
                oneOf(p.crop, {"stretch", "cover"}) &&
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
+    if (p.filter.kind == LayerFilter::Kind::Sharpen)
+      checkMedia(p.texture >= 0 && p.matte.ends_with("luma") && p.postScale == 1);
+    if (p.filter.kind == LayerFilter::Kind::Wipe || p.filter.kind == LayerFilter::Kind::Prism)
+      checkMedia(p.texture == -1);
+    checkMedia((p.source == "composite") == (p.filter.kind == LayerFilter::Kind::Prism));
+    if (p.source == "composite") checkMedia(p.from == 1 && p.to == 1);
     checkMedia(p.texture >= -1 && p.texture < textures &&
                !(p.source == "image" && p.matte != "none") &&
                ((p.texture >= 0) == (p.source == "image" || p.matte != "none")));
