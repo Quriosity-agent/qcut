@@ -22,7 +22,7 @@ FIELDS = {
     "tone": set(),
     "vignette": {"tint", "midpoint", "rounding", "feather", "amount"},
     "soft-key": {"lower", "upper", "edge", "intensity"},
-    "neutral-key": {"white"},
+    "neutral-key": {"white", "smoothness"},
     "brightness": {"amount"},
     "glow": {"quality", "exposure", "threshold", "radius"},
     "wave": {"mode"},
@@ -136,7 +136,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
         end = number(node.get("stop", 60), start, 60)
         origin = number(node.get("origin", 0), -60, 60)
         rate = number(node.get("rate", 1), -32, 32)
-        line(stream, op, *deps[:2], deps[2] if len(deps) == 3 else -1, start, end, origin, rate)
+        token = "smooth-neutral-key" if op == "neutral-key" and "smoothness" in node else op
+        line(stream, token, *deps[:2], deps[2] if len(deps) == 3 else -1, start, end, origin, rate)
         if op == "layers":
             group = node.get("layers", [])
             base = node.get("base", "clear")
@@ -181,6 +182,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             if type(node.get("white")) is not bool:
                 raise ValueError("Invalid neutral key")
             line(stream, int(node["white"]))
+            if "smoothness" in node:
+                line(stream, number(node["smoothness"], 0, 1))
         elif op == "brightness":
             write_track(stream, line, node.get("amount", 0), (0, -1, 1))
         elif op == "glow":
