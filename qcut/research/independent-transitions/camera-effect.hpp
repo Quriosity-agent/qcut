@@ -1,6 +1,7 @@
 #pragma once
 #include "camera-cards.hpp"
 #include "camera-flame.hpp"
+#include "camera-blocks.hpp"
 
 namespace qcut::transitions::camera {
 inline Color lightning(Color a, Color b, float u, float v, float radius, float time,
@@ -34,6 +35,7 @@ class CameraEffect {
     Voxel,
     Crane,
     Mosaic,
+    Blocks,
     Flame,
     Ripple,
     FilmDrop,
@@ -58,6 +60,7 @@ class CameraEffect {
     if (id == "camera-voxel") return Voxel;
     if (id == "camera-crane") return Crane;
     if (id == "dissolving-cubes") return Mosaic;
+    if (id == "camera-blocks") return Blocks;
     if (id == "camera-blue-flame") return Flame;
     if (id == "camera-ripple") return Ripple;
     if (id == "camera-film-drop") return FilmDrop;
@@ -94,6 +97,8 @@ class CameraEffect {
         return camera::mosaic(a, b, tick * .002);
       case Crane:
         return camera::crane(a, tick * .0018);
+      case Blocks:
+        return camera::blocks(a, b, ms);
       case FilmDrop:
         return camera::filmDrop(a, b, ms);
       case PhotoFlip:
@@ -122,7 +127,8 @@ class CameraEffect {
     if (mode_ == Ripple)
       return camera::ripple(image_, a, b, out, surface_, post_, ms);
     auto scene = build(a, b, tick);
-    if (mode_ == Spring || mode_ == Slices) return scene.draw(image_, out, surface_, opaque);
+    if (mode_ == Blocks || mode_ == Spring || mode_ == Slices)
+      return scene.draw(image_, out, surface_, opaque);
     // Five columns of ten cubes precede the wipe at the 500 ms delay.
     const float wipe = depth::sine(camera::ranked(ms, 500, 1000, 50));
     const float threshold = (1 - depth::sine(depth::progress(ms, 600, 800))) * 1.914f;
