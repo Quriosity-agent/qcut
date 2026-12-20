@@ -2,19 +2,19 @@
 
 #include "ae-archive.hpp"
 #include "sequence-optics.hpp"
+#include "sequence-pipeline.hpp"
 
 namespace qcut::transitions {
 
-inline float sequencePixel(float center, float extent, float length, float scale) {
-  return std::nearbyint(((center - extent / 2) * scale + length / 2) * 256) / 256;
-}
-
 class SequenceSprites {
   using Texture = ae::MediaArchive::Texture;
-  enum class Mode { None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink };
+  enum class Mode {
+    None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink, Flow, Doodle, Pull
+  };
   Mode mode_ = Mode::None;
   std::vector<Texture> extra_;
   SequenceOptics optics_;
+  SequencePipeline pipeline_;
 
   struct Layer {
     const Sampler& size;
@@ -82,6 +82,9 @@ class SequenceSprites {
   };
 
   static Layout layout(std::string_view name) {
+    if (name == "flow-light") return {Mode::Flow, 38, {38}};
+    if (name == "doodle-zoom") return {Mode::Doodle, 51, {50, 51, 50}};
+    if (name == "paper-pull") return {Mode::Pull, 6, {6, 6}};
     if (name == "iris") return {Mode::Iris, 48, {}};
     if (name == "blink") return {Mode::Blink, 120, {}};
     if (name == "snow") return {Mode::Snow, 33, {}};
@@ -112,6 +115,12 @@ class SequenceSprites {
 
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& plate,
               Pixels a, Pixels b, Output out, double progress) {
+    if (mode_ == Mode::Flow)
+      return SequencePipeline::flow(image, archive, plate, extra_, a, b, out, progress);
+    if (mode_ == Mode::Doodle)
+      return SequencePipeline::doodle(image, archive, plate, extra_, a, b, out, progress);
+    if (mode_ == Mode::Pull)
+      return pipeline_.pull(image, archive, plate, extra_, a, b, out, progress);
     if (mode_ == Mode::Iris || mode_ == Mode::Blink) {
       return optics_.render(image, archive, plate, a, b, out, progress, mode_ == Mode::Iris);
     }
