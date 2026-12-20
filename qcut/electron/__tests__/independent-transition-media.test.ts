@@ -1,11 +1,18 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
 import {
 	installedMediaIds,
+	mediaPreviewKey,
 	MEDIA_VERSIONS,
 } from "../native-pipeline/transitions/ae-media-catalog";
 import { MEDIA_CATALOG } from "../native-pipeline/transitions/independent-catalog";
@@ -30,7 +37,7 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		expect.arrayContaining(["horizontal-blur", "thriller-flash"])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(65);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(20);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(40);
 	expect(MEDIA_CATALOG).toHaveLength(MEDIA_VERSIONS.length);
 	const selected = MEDIA_CATALOG.map(({ nativeId }) => nativeId);
 	const all = withAvailableMedia({
@@ -119,7 +126,18 @@ it.skipIf(
 			expect(result.verifiedPresets).toContain(healthy.id);
 			expect(result.unavailablePresets).toEqual([damaged.id]);
 			expect(resolveIndependentPreset({ value: damaged.id })).toBeUndefined();
+			const id = damaged.id;
+			const oldKey = mediaPreviewKey({ id });
+			expect(mediaPreviewKey({ id })).toEqual(oldKey);
+			expect(mediaPreviewKey({ id: "horizontal-blur" })).toBe(
+				"horizontal-blur"
+			);
+			renameSync(
+				path.join(root, `${id}.qcae`),
+				path.join(root, "previous.qcae")
+			);
 			writeFixture({ root, preset: damaged });
+			expect(mediaPreviewKey({ id })).not.toEqual(oldKey);
 			const recovered = await inspectIndependentRuntime();
 			expect(recovered.unavailablePresets).toEqual([]);
 			expect(recovered.verifiedPresets).toContain(damaged.id);
