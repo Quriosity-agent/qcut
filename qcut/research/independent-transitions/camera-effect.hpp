@@ -1,32 +1,8 @@
 #pragma once
-#include "camera-scenes.hpp"
-#include "noise-sine.hpp"
+#include "camera-cards.hpp"
+#include "camera-ripple.hpp"
 
 namespace qcut::transitions::camera {
-inline float lightningNoise(float x, float y) {
-  // The lightning coordinates span [-50, 7.1] and [-5 pi, 5 pi].
-  const int i = std::clamp(int(std::floor(x)), -51, 11);
-  const int j = std::clamp(int(std::floor(y)), -16, 16);
-  x = smoothStep(0, 1, x - i);
-  y = smoothStep(0, 1, y - j);
-  // A single batch keeps sine precision consistent across camera poses.
-  static const auto grid = [] {
-    std::array<float, 64 * 34> g{};
-    for (int j = -16; j < 18; ++j)
-      for (int i = -51; i < 13; ++i)
-        g[(j + 16) * 64 + i + 51] = std::fma(float(j), 78.233f, i * 12.9898f);
-    noiseSine(g);
-    for (auto& a : g) {
-      a *= 43758.5453123f;
-      a -= std::floor(a);
-    }
-    return g;
-  }();
-  auto val = [](int a, int b) { return grid[(b + 16) * 64 + a + 51]; };
-  return std::lerp(std::lerp(val(i, j), val(i + 1, j), x),
-                   std::lerp(val(i, j + 1), val(i + 1, j + 1), x), y);
-}
-
 inline Color lightning(Color a, Color b, float u, float v, float radius, float time,
                        float amplitude) {
   const float x = u - .5f, y = .5f - v;
@@ -35,7 +11,7 @@ inline Color lightning(Color a, Color b, float u, float v, float radius, float t
   const float matte = smoothStep(-.1f, 0, d);
   auto c = mixColor(b, a, matte);
   if (d > -.15f && d < 0) {
-    const float n = lightningNoise(distance * 10 - 5 * time, std::atan2(y, x) * 5);
+    const float n = latticeNoise(distance * 10 - 5 * time, std::atan2(y, x) * 5);
     const float gain = (1 - matte) * (1 - smoothStep(0, .05f, std::abs(d + n * .1f))) * amplitude;
     for (unsigned i = 0; i < 3; i++) c[i] = std::clamp(c[i] + (.6f + .2f * i) * gain, 0.f, 255.f);
   }
@@ -58,12 +34,16 @@ class CameraEffect {
     Voxel,
     Crane,
     Mosaic,
+    Ripple,
+    FilmDrop,
+    PhotoFlip,
+    PageGlint,
     Invalid
   };
   Sampler image_;
   Mode mode_;
   AEInputs inputs_;
-  std::vector<std::uint8_t> surface_;
+  std::vector<std::uint8_t> surface_, ripple_;
   static Mode lookup(std::string_view id) {
     if (id == "camera-spring") return Spring;
     if (id == "camera-steps") return Steps;
@@ -77,6 +57,10 @@ class CameraEffect {
     if (id == "camera-voxel") return Voxel;
     if (id == "camera-crane") return Crane;
     if (id == "dissolving-cubes") return Mosaic;
+    if (id == "camera-ripple") return Ripple;
+    if (id == "camera-film-drop") return FilmDrop;
+    if (id == "camera-photo-flip") return PhotoFlip;
+    if (id == "camera-page-glint") return PageGlint;
     return Invalid;
   }
 
@@ -108,6 +92,12 @@ class CameraEffect {
         return camera::mosaic(a, b, tick * .002);
       case Crane:
         return camera::crane(a, tick * .0018);
+      case FilmDrop:
+        return camera::filmDrop(a, b, ms);
+      case PhotoFlip:
+        return camera::photoFlip(a, b, ms);
+      case PageGlint:
+        return camera::pageGlint(a, b, tick * .0015);
       default:
         throw std::invalid_argument("Unsupported camera effect");
     }
@@ -125,6 +115,8 @@ class CameraEffect {
     const bool opaque = inputs_.prepare(a, b);
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
+    if (mode_ == Ripple)
+      return camera::ripple(image_, a, b, out, surface_, ripple_, ms);
     auto scene = build(a, b, tick);
     if (mode_ == Spring || mode_ == Slices) return scene.draw(image_, out, surface_, opaque);
     // Five columns of ten cubes precede the wipe at the 500 ms delay.
@@ -136,9 +128,28 @@ class CameraEffect {
     auto sample = [&](Pixels src, float u, float v) {
       return depth::Scene::sample(image_, src, u * image_.width, v * image_.height);
     };
+    const float flash = ms <= 310 ? camera::quintic(camera::ranked(ms, 200, 100, 2))
+                                  : 1 - camera::quintic(depth::progress(ms, 300, 100));
+    const float film = camera::quintic(camera::ranked(ms, 200, 200, 3));
+    const float glint = camera::quad(camera::phaseAt(tick * .0015, 1300, 200));
     // The folded panels are open on both sides, even with opaque input.
     scene.draw(image_, out, surface_, mode_ != Crane && opaque,
                [&](const depth::Face& f, float u, float v) {
+                 if (mode_ == FilmDrop) {
+                   auto c = sample(f.pixels, u, v);
+                   return f.gain == 0 ? c : camera::develop(c, film, flash);
+                 }
+                 if (mode_ == PhotoFlip) {
+                   const bool reverse = ms >= 1000;
+                   const float y = reverse ? 1 - v : v;
+                   if (u < .05f || u > .95f || y < .05f || y > .9f)
+                     return Color{255, 255, 255, 255};
+                   return sample(f.pixels, u, v);
+                 }
+                 if (mode_ == PageGlint) {
+                   auto c = sample(f.pixels, u, v);
+                   return f.blend == depth::Composite::Replace ? camera::glint(c, u, glint) : c;
+                 }
                  if (mode_ == Orbit) return sample(v <= wipe ? b : a, u, v);
                  if (mode_ == Steps || mode_ == Mosaic) {
                    auto c = sample(f.pixels, u, v);
