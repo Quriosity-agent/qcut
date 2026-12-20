@@ -1,3 +1,4 @@
+import { POINTER_REQUEST_TIMEOUT_MS } from "../types/claude-pointer-api.js";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -62,6 +63,25 @@ describe("what the utility process asks of the main process", () => {
 
 	afterEach(() => {
 		vi.useRealTimers();
+	});
+
+	it.each([
+		"pointer:swarm",
+		"pointer:click",
+		"keyboard:press",
+	])("keeps %s alive for the full route timeout", async (channel) => {
+		const start = Date.now();
+		const pending = requests.requestFromMain(channel, {});
+		expect(posted[0].deadline).toBeGreaterThan(
+			start + POINTER_REQUEST_TIMEOUT_MS
+		);
+		await vi.advanceTimersByTimeAsync(POINTER_REQUEST_TIMEOUT_MS - 1);
+		requests.answered({
+			type: "main-response",
+			id: posted[0].id,
+			result: "complete",
+		});
+		await expect(pending).resolves.toBe("complete");
 	});
 
 	it("goes over with the time at which the asker stops waiting", () => {
