@@ -7,6 +7,7 @@
 import path from "node:path";
 import {
 	clickTimingError,
+	unsupportedHoldError,
 	clickStepTiming,
 	CLICK_HOLD_CAPABILITY,
 } from "./cli-handlers-pointer-click.js";
@@ -107,10 +108,9 @@ async function executeSequenceAction({
 				normalizedY: numberValue(action, "normalizedY"),
 				modifiers: modifiersValue(action),
 				button: stringValue(action, "button"),
-				clickCount: numberValue(action, "clickCount"),
 				...(name === "click"
 					? clickStepTiming({ step: action, defaults: baseOptions })
-					: {}),
+					: { clickCount: numberValue(action, "clickCount") }),
 			},
 			action: name as
 				| "move"
@@ -499,6 +499,11 @@ export async function runPointerSequence({
 			skipIdle: options.skipIdle,
 		});
 		if (skipped) continue;
+		const invalidHold = unsupportedHoldError({
+			action: name,
+			holdMs: step.holdMs,
+		});
+		if (invalidHold) return invalidHold;
 		if (name === "click") {
 			const timing = clickStepTiming({ step, defaults: options });
 			const invalidTiming = clickTimingError(timing);
@@ -532,6 +537,12 @@ export async function runPointerSequence({
 			pointerId: step.pointerId ?? options.pointerId,
 			windowId: options.windowId,
 		});
+	}
+	if (!needsClickHold && options.holdMs !== undefined) {
+		return {
+			success: false,
+			error: "Sequence --hold-ms requires a click step",
+		};
 	}
 	if (needsClickHold) await client.requireCapability(CLICK_HOLD_CAPABILITY);
 	else if (needsNamedPointers)
