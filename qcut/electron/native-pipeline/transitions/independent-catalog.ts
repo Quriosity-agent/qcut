@@ -467,6 +467,16 @@ const versions = [
 		"jianying-local-7651827567959493912",
 		"944eb06b3f02d1f68dd8ceeb6a88e772",
 	],
+	[
+		"spin-ccw-ii",
+		"jianying-local-7252544659245765179",
+		"dfa46facdda017d1c0804a1a94328681",
+	],
+	[
+		"spin-cw-ii",
+		"jianying-local-7252544556799889975",
+		"1ff27de25dc9b67473e9fcb52be0e385",
+	],
 ] as const;
 
 const catalog = new Map(JIANYING_TRANSITIONS.map((entry) => [entry.id, entry]));
@@ -501,6 +511,91 @@ export const METAL_CATALOG = matchVersions({
 			"particle-field",
 			"jianying-local-6855565313715474952",
 			"a80681afcefe271a2147a54b13175fa7",
+		],
+		[
+			"pulse-sparks",
+			"jianying-local-7645214907096370451",
+			"07fcd4c2aba699d45e88fc84746f36cf",
+		],
+		[
+			"neon-shards",
+			"jianying-local-7651500573212085542",
+			"40a4fa3233053f983bd432f9201ec7c7",
+		],
+		[
+			"stripe-scatter",
+			"jianying-local-7649258942530342206",
+			"da36ea31d113eec0fcd7d64e964522d6",
+		],
+		[
+			"prism-scatter",
+			"jianying-local-7648979798991047961",
+			"cc4c20e9aaf8677c9ca1f96312abec72",
+		],
+		[
+			"ice-burst",
+			"jianying-local-7631881292522589503",
+			"66db01203f6b3e008da071e181904160",
+		],
+		[
+			"heart-spray",
+			"jianying-local-7598083584708054335",
+			"c04f44884761a72a83586230c162cce2",
+		],
+		[
+			"spring-fade",
+			"jianying-local-7648977189462936856",
+			"308a34fc29915d12b8c8fa581b17dd0e",
+		],
+		[
+			"mist-reveal",
+			"jianying-local-7658274895389789450",
+			"dcf067302817f1a1a3245eb9164258d8",
+		],
+		[
+			"charred-split",
+			"jianying-local-7647481156920806697",
+			"5ab3b385db1b5e65bccfab926c756383",
+		],
+		[
+			"glitch-bands",
+			"jianying-local-7641857817191681305",
+			"428d3738bbbfcd311edac4d479a0d0e5",
+		],
+		[
+			"glitch-tiles",
+			"jianying-local-7623347185853222195",
+			"533b362c36507b06c4679674ce4f3601",
+		],
+		[
+			"stripe-offset",
+			"jianying-local-7639977392546696510",
+			"58ab2c326c135a6a025f93b3e109102e",
+		],
+		[
+			"ripple-left",
+			"jianying-local-7645219530909879576",
+			"d8140d4b5e191a522f0ffbdb2eebf676",
+		],
+		[
+			"neon-pulse",
+			"jianying-local-7579463059010276634",
+			"05e25a72be6cc6ece7944f6783233f05",
+		],
+		[
+			"soft-wipe",
+			"jianying-local-7652564932575137049",
+			"4085e73ed927d2c29bb57c786b29105e",
+		],
+		[
+			"rose-rings",
+			"jianying-local-7600697327334018358",
+			"af8d75634a5982862aa049272ef87c54",
+		],
+		[
+			"spiral-push",
+			"jianying-local-7598080657918643519",
+			"73bef41095b3b56f8f7344415f0c4909",
 		],
 	],
 });
