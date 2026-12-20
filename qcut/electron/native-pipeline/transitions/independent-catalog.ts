@@ -1,3 +1,4 @@
+import { PROJECTED_VERSIONS } from "./projected-versions.js";
 import { MEDIA_VERSIONS } from "./ae-media-catalog.js";
 import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transition-catalog.js";
 
@@ -597,6 +598,7 @@ export const METAL_CATALOG = matchVersions({
 			"jianying-local-7598080657918643519",
 			"73bef41095b3b56f8f7344415f0c4909",
 		],
+		...PROJECTED_VERSIONS,
 	],
 });
 export const MEDIA_CATALOG = matchVersions({ entries: MEDIA_VERSIONS });
