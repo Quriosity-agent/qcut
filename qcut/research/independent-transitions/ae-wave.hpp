@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-blend.hpp"
+#include "ae-brightness.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-prism.hpp"
@@ -76,15 +77,6 @@ class WaveEffect {
     });
   }
 
-  static void brighten(const Sampler& image, Output out, float amount) {
-    std::array<float, 256> lut;
-    for (unsigned j = 0; j < lut.size(); ++j)
-      lut[j] = 255 * (1 - std::pow(1 - j / 255.f, 1 + 1.5f * amount));
-    parallelPass(image, out, [&](float, float, std::size_t i) {
-      return Color{lut[out[i]], lut[out[i + 1]], lut[out[i + 2]], float(out[i + 3])};
-    });
-  }
-
  public:
   void render(const Sampler& image, Pixels a, Pixels b, Pixels plate, Output out,
               double time, std::string_view mode) {
@@ -105,7 +97,7 @@ class WaveEffect {
       source = scene_;
     }
     glow_.apply(image, source, out, p.exposure, p.glowQuality, p.threshold, p.radius);
-    brighten(image, out, p.brightness);
+    adjustBrightness(image, out, out, p.brightness);
   }
 };
 
