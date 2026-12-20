@@ -11,17 +11,16 @@ class SpinPrism {
     float c, s;
     Color weight;
   };
-  static constexpr int maximum = 32;
-  struct Kernel {
-    std::array<Band, maximum + 1> bands{};
-    Color norm{};
-  };
-  std::array<Kernel, maximum + 1> kernels_{};
+  // The angular span is pi radians. At smoothness .25 the density rounds
+  // down to 32 intervals, independent of the animated displacement.
+  static constexpr int count = 32;
+  std::array<Band, count + 1> bands_{};
+  Color norm_{};
   double amount_;
 
-  void prepare(int count) {
-    auto& kernel = kernels_[count];
-
+ public:
+  explicit SpinPrism(double amount) : amount_(std::clamp(amount, 0., .25)) {
+    if (!amount_) return;
     constexpr Color start{0, .47843093f, 1, 1};
     constexpr Color middle{.7529425f, 1, 0, 1};
     constexpr Color end{1, .05620933f, .45593258f, 1};
@@ -29,23 +28,17 @@ class SpinPrism {
       const float t = float(i) / count;
       const float angle = amount_ * (90 - 180 * t) * radians;
       const float scale = std::lerp(1 / (1 + .1f * amount_), 1 / (1 - .1f * amount_), t);
-      auto& band = kernel.bands[i];
+      auto& band = bands_[i];
       band.c = std::cos(angle) * scale;
       band.s = std::sin(angle) * scale;
-      const float bias = std::pow(std::max(.001f, 1 - t), 1.08f);
+      const float bias = std::pow(std::max(.001f, 1 - t), 1.4f);
       for (int c = 0; c < 4; ++c) {
         const float tint = t < .5f ? std::lerp(start[c], middle[c], t * 2)
                                   : std::lerp(middle[c], end[c], t * 2 - 1);
         band.weight[c] = c == 3 ? 1 : tint * bias;
-        kernel.norm[c] += band.weight[c];
+        norm_[c] += band.weight[c];
       }
     }
-  }
-
- public:
-  explicit SpinPrism(double amount) : amount_(std::clamp(amount, 0., .25)) {
-    if (!amount_) return;
-    for (int i = 10; i <= maximum; ++i) prepare(i);
   }
 
   void draw(const Sampler& image, Pixels src, Output dst,
@@ -61,19 +54,14 @@ class SpinPrism {
     parallelPass(small, scratch, [&](float x, float y, std::size_t) {
       const float u = (x / small.width - .5f) * image.width;
       const float v = (y / small.height - .5f) * image.height;
-      // Approximate angular sample density with the traveled arc in output pixels.
-      const float travel = amount_ * std::hypot(u, v);
-      const int count = std::clamp(int(10 + 7 * std::sqrt(travel)), 10, maximum);
-      const auto& kernel = kernels_[count];
       Color sum{};
-      for (int i = 0; i <= count; ++i) {
-        const auto& band = kernel.bands[i];
+      for (const auto& band : bands_) {
         const UV q{mirror(.5f + (u * band.c + v * band.s) / image.width),
                    mirror(.5f + (v * band.c - u * band.s) / image.height)};
         const auto pixel = texture(image, src, q);
         for (int c = 0; c < 4; ++c) sum[c] += pixel[c] * band.weight[c];
       }
-      for (int c = 0; c < 4; ++c) sum[c] /= kernel.norm[c];
+      for (int c = 0; c < 4; ++c) sum[c] /= norm_[c];
       return sum;
     });
     parallelPass(image, dst, [&](float x, float y, std::size_t) {
