@@ -1,6 +1,6 @@
 #include "circle-split.hpp"
 
-#include "ae-metal.hpp"
+#include "ae-metal-blur.hpp"
 
 namespace qcut::transitions {
 namespace {
@@ -15,37 +15,6 @@ struct Uniforms {
   float offset, cosine, sine, radius, arc;
   uint masked, first;
 };
-
-float4 slideBlur(texture2d<float> src, float2 uv, float spacing, float radius) {
-  float4 sum = pow(src.sample(linear, uv), 2.2f);
-  float total = 1;
-  for (uint i = 1; i <= uint(radius); ++i) {
-    float z = 3.75f * i / radius;
-    float weight = exp(-0.5f * z * z);
-    float2 shift(spacing * i, 0);
-    sum += (pow(src.sample(linear, uv + shift), 2.2f)
-          + pow(src.sample(linear, uv - shift), 2.2f)) * weight;
-    total += 2 * weight;
-  }
-  float4 value = pow(sum / total, 1.f / 2.2f);
-  return min(value, value.aaaa);
-}
-
-float4 arcBlur(texture2d<float> src, float2 uv, float2 size, float amount) {
-  float2 point = (uv - 0.5f) * size;
-  float taps = ceil(amount * 7.9f * length(uv - 0.5f) * 1.56f * size.x / 720.f) + 1;
-  uint count = min(1000u, uint(taps));
-  float span = amount * 1.7775f;
-  float4 sum = 0;
-  for (uint i = 0; i < count; ++i) {
-    float angle = (span * 0.5f - i * (span / taps)) * 0.01745329252f;
-    float c;
-    float s = sincos(angle, c);
-    float2 pos = point * c + float2(-point.y, point.x) * s;
-    sum += src.sample(linear, 0.5f + pos / size);
-  }
-  return sum / count;
-}
 
 kernel void blur(texture2d<float> src [[texture(0)]],
                  texture2d<float, access::write> dst [[texture(1)]],
@@ -88,7 +57,7 @@ kernel void draw(texture2d<float> blurred [[texture(0)]],
 struct Pipelines : ae::Compute {
   id<MTLComputePipelineState> blur, draw;
 
-  Pipelines() : Compute(source) {
+  Pipelines() : Compute(ae::withBlur(source)) {
     blur = compile(@"blur");
     draw = compile(@"draw");
   }
