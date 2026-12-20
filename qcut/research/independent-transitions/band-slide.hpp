@@ -16,14 +16,17 @@ struct BandLayer {
 using BandStack = ae::LayerStack<BandLayer, 6>;
 
 inline BandStack bandLayers(std::size_t height, const BandSlideParameters& p) {
-  const ae::RowMask masks[] = {
-      ae::RowMask::between(height, 0, 0.3), ae::RowMask::between(height, 0.298, 0.702),
-      ae::RowMask::between(height, 0.7, 1)};
+  const auto mask = [height](std::size_t band, bool incoming) {
+    if (band == 0) return ae::RowMask::between(height, 0, 0.3, !incoming);
+    if (band == 1) return ae::RowMask::between(height, 0.298, 0.702);
+    return ae::RowMask::between(height, 0.7, 1);
+  };
   BandStack stack;
   for (std::size_t i = 0; i < (p.outgoing ? 6u : 3u); ++i) {
     const auto& m = p.bands[i];
     const ae::Shutter shutter(m.position, m.previousPosition, m.anchor, m.previousAnchor, 0.75, 1.8);
-    stack.append({masks[i % 3], shutter, i < 3, i % 3 == 1});
+    const bool incoming = i < 3;
+    stack.append({mask(i % 3, incoming), shutter, incoming, i % 3 == 1});
   }
   return stack;
 }
@@ -64,7 +67,7 @@ class BandSlide {
       if (rows.begin == rows.end) continue;
       std::fill(scratch_.begin(), scratch_.end(), 0);
       ae::horizontalMotion(image_, grid_, layer.inputB ? b : a, scratch_, rows,
-                           layer.shutter, layer.inverted);
+                           layer.shutter, layer.inverted, layer.inputB);
       for (std::size_t y = 0; y < image_.height; ++y) {
         const float row = map(0, y + 0.5f).v * image_.height;
         if (row < rows.begin - 0.5f || row > rows.end + 0.5f) continue;
