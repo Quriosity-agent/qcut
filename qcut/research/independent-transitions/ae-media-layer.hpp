@@ -16,8 +16,10 @@ struct AspectVariant {
 };
 
 struct PlateMotion {
-  AnimatedValue scale, angle, saturation, offsetX;
+  AnimatedValue scale, angle, saturation, offsetX, panX, panY;
   float x, y;
+  float width = 1, height = 1;
+  bool clamp = false;
 };
 
 struct MediaLayer {
@@ -47,7 +49,8 @@ struct MediaLayer {
       if (p.clock == "video-pts") p.video->readSeekTable(archive);
       p.clock = "video";
     }
-    if (p.source == "motion") {
+    if (p.source == "motion" || p.source == "pan") {
+      const bool pan = p.source == "pan";
       checkMedia(p.texture >= 0);
       archive.record(p.source);
       auto& motion = p.motion.emplace();
@@ -57,6 +60,16 @@ struct MediaLayer {
       motion.offsetX.read(archive, -16, 16);
       motion.angle.read(archive, -36000, 36000);
       motion.saturation.read(archive, -1, 1);
+      if (p.crop == "canvas") {
+        archive.record(motion.width, motion.height);
+        checkMedia(motion.width >= .001f && motion.width <= 32 &&
+                   motion.height >= .001f && motion.height <= 32);
+      }
+      if (pan) {
+        archive.record(motion.clamp);
+        motion.panX.read(archive, -16, 16);
+        motion.panY.read(archive, -16, 16);
+      }
     }
     if (p.source == "filtered") p.filter.parse(archive, p.source);
     if (p.source == "extended") {
@@ -91,7 +104,8 @@ struct MediaLayer {
     checkMedia(oneOf(p.source, {"A", "B", "image", "composite"}) &&
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
                (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "cover-clip", "fit", "height"}) ||
-                (p.crop == "split" && p.source == "image")) &&
+                (p.crop == "split" && p.source == "image") ||
+                (p.crop == "canvas" && p.motion && p.source == "image")) &&
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
       checkMedia(p.texture >= 0 && p.postScale == 1 &&
@@ -142,7 +156,7 @@ struct MediaLayer {
 struct LayerMapping {
   float sx, sy, dy, dx = 0;
   int rotation = 0;
-  bool mirror, repeat, split;
+  bool mirror, repeat, split, clamp = false;
   float sourceX = .5f, sourceY = .5f, offsetX = 0;
   float cosine = 1, rotateX = 0, rotateY = 0, saturation = 0;
 
@@ -178,12 +192,18 @@ struct LayerMapping {
       saturation = layer.motion->saturation.at(at);
       offsetX = layer.motion->offsetX.at(at);
     }
+    const float pivotScale = scale;
     if (layer.crop == "fit" && !stretch) scale *= std::min(ratio, 1 / ratio);
     sx = (stretch ? 1 : std::min(1.f, ratio)) / scale;
     sy = (stretch ? 1 : std::min(1.f, 1 / ratio)) / scale;
     if (layer.crop == "height") {
       sx = ratio / scale;
       sy = 1 / scale;
+    }
+    if (layer.crop == "canvas") {
+      // Canvas coordinates use the composition height on both axes.
+      sx = aspect / (scale * layer.motion->width);
+      sy = 1 / (scale * layer.motion->height);
     }
     // The rotation is in output pixels, after the center crop.
     if (rotation == 90 || rotation == 270) {
@@ -193,11 +213,17 @@ struct LayerMapping {
     }
     if (layer.motion) {
       // Pivot coordinates live on the unscaled, cropped plate.
-      sourceX += (layer.motion->x - .5f) * sx * scale;
-      sourceY += (layer.motion->y - .5f) * sy * scale;
+      sourceX += (layer.motion->x - .5f) * sx * pivotScale;
+      sourceY += (layer.motion->y - .5f) * sy * pivotScale;
     }
     dx = geometry.shiftX;
     dy = (wide ? layer.shift : 0) + geometry.shiftY;
+    if (layer.motion) {
+      clamp = layer.motion->clamp;
+      dx -= layer.motion->panX.at(at);
+      dy -= layer.motion->panY.at(at);
+      if (layer.crop == "canvas") dx /= aspect;
+    }
   }
 
   UV map(float u, float v) const {
@@ -209,6 +235,7 @@ struct LayerMapping {
     if (rotation == 180) uv = {1 - u, 1 - v};
     if (rotation == 270) uv = {1 - v, u};
     uv.u += offsetX;
+    if (clamp) return {std::clamp(uv.u, 0.f, 1.f), std::clamp(uv.v, 0.f, 1.f)};
     if (repeat) return {uv.u - std::floor(uv.u), uv.v - std::floor(uv.v)};
     return mirror ? UV{ae::mirror(uv.u), ae::mirror(uv.v)} : uv;
   }
