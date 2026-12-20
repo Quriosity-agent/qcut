@@ -412,6 +412,61 @@ const versions = [
 		"jianying-local-white-bloom",
 		"f75ae1b9b8a905737a9124e1c2373798",
 	],
+	[
+		"camera-crane",
+		"jianying-local-7650139668285115673",
+		"337df996d9ede4a32473458d991621e2",
+	],
+	[
+		"camera-blinds",
+		"jianying-local-7589600441449598227",
+		"36b7d56f512d606285e4516b503563d2",
+	],
+	[
+		"camera-voxel",
+		"jianying-local-7579881281412992294",
+		"b83a2cc6820ff2e90bb6df2e848aab25",
+	],
+	[
+		"camera-orbit",
+		"jianying-local-7585400774553898278",
+		"ed7d3a0c905cc332e5911bacf5dc1d41",
+	],
+	[
+		"camera-fly",
+		"jianying-local-7648983175338790206",
+		"4fad1eee15ef2757ea42014ca1aa971f",
+	],
+	[
+		"camera-slices",
+		"jianying-local-7612569200514600228",
+		"c17b19d1b00f46445376cfe76ab019c3",
+	],
+	[
+		"camera-shutters",
+		"jianying-local-7571679277284855049",
+		"a3a7237b742c38c4a72a4a0961be1281",
+	],
+	[
+		"camera-spring",
+		"jianying-local-7579827835175439642",
+		"3de405bebee6531ae532606957a6db4f",
+	],
+	[
+		"camera-roll",
+		"jianying-local-7594393924488236351",
+		"62047ca08e450fa622424b45de942e38",
+	],
+	[
+		"camera-pivot",
+		"jianying-local-7646653642291891480",
+		"c4faf165aee79651eb235fe0a90b117b",
+	],
+	[
+		"camera-steps",
+		"jianying-local-7651827567959493912",
+		"944eb06b3f02d1f68dd8ceeb6a88e772",
+	],
 ] as const;
 
 const catalog = new Map(JIANYING_TRANSITIONS.map((entry) => [entry.id, entry]));
