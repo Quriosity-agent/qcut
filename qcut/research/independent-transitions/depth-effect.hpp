@@ -1,0 +1,113 @@
+#pragma once
+
+#include "perspective.hpp"
+
+namespace qcut::transitions::depth {
+// A seek within the initial 10 ms evaluates the tween at its 2 ms startup sample.
+inline float progress(float ms, float delay, float duration) {
+  const float elapsed = ms <= delay + 10 ? 2 : ms - delay;
+  return std::min(1.f, elapsed / duration);
+}
+inline float quintic(float t) {
+  const float a = std::min(t, 1 - t);
+  const float y = 16 * a * a * a * a * a;
+  return t < .5f ? y : 1 - y;
+}
+inline float sine(float t) {
+  return .5f - .5f * std::cos(pi * t);
+}
+
+inline Scene unfold(Pixels a, Pixels b, float ms) {
+  const float t = quintic(progress(ms, 300, 1400));
+  const float gain = 1 - quintic(progress(ms, 300, 1000));
+  Scene scene({0, 0, 10 - 5 * t});
+  for (float side : {-1.f, 1.f}) {
+    const float yaw = t * pi * .5f * side;
+    const Vec center = Vec{side * 2.5f, 0, 2.5f}.yaw(yaw) - Z * 5;
+    const Vec front = Z.yaw(yaw), right = X.yaw(yaw);
+    const float offset = side < 0 ? 0 : .5f;
+    scene.add(a, center + front * 2.5f, right * 2.5f, Y * 5, .5f, offset, gain);
+    scene.add(b, center - right * (side * 2.5f), front * (side * 2.5f), Y * 5, .5f, offset);
+  }
+  return scene;
+}
+
+inline Scene card(Pixels a, Pixels b, float ms) {
+  const float t = progress(ms, 0, 2000);
+  const float k = 2 * std::min(t, 1 - t);
+  const float angle = .5f * pi * (1 + std::copysign(std::sqrt(1 - k * k), t - .5f));
+  const float camera =
+      ms <= 1000 ? sine(progress(ms, 0, 1000)) : 1 - sine(progress(ms, 1000, 1000));
+  Scene scene(Vec{0, 0, 10} + Vec{3, -2, -2} * camera, true);
+  for (int i = 0; i < 2; i++) {
+    const float angleY = angle - i * pi;
+    const auto center = Vec{5, 0, -.01f * i} - X.yaw(angleY) * 5;
+    scene.box(i ? b : a, center, X.yaw(angleY) * 5, Y * 5, Z.yaw(angleY) * .0005f);
+  }
+  return scene;
+}
+inline Scene open(Pixels a, Pixels b, float ms) {
+  float phase = sine(progress(ms, 0, 1000));
+  float camZ = ms <= 1000 ? 15 + 5 * phase : 20 - 15 * sine(progress(ms, 1000, 1000));
+  Scene scene({0, 0, camZ}, true);
+  float angle = -phase * pi * .5f;
+  for (float sign : {1.f, -1.f}) scene.box(a, Y * (sign * 5), X * 5, Y * .005f, Z * 5);
+  for (float sign : {1.f, -1.f}) scene.box(a, X * (sign * 5), X * .005f, Y * 5, Z * 5);
+  scene.box(b, Z * -5, X * 5, Y * 5, Z * .005f);
+  auto dy = Y.pitch(angle) * 5;
+  scene.box(a, Vec{0, -5, 5} + dy, X * 5, dy, Z.pitch(angle) * .005f);
+  return scene;
+}
+
+inline Scene tumble(Pixels a, Pixels b, float ms) {
+  Scene scene({0, 0, 15}, false, true);
+  const float first = progress(ms, 0, 600);
+  const float second = ms <= 600 ? 0 : 1 - progress(ms, 600, 700);
+  const float t = ms <= 600 ? 0 : 1 - second * second;
+  const float pitch = (30 * first * first + 60 * t) * pi / 180;
+  const float yaw = (55 * first * first + 35 * t) * pi / 180;
+  scene.add(b, {0, 0, -30}, X * 22.5f, Y * 22.5f);
+  for (int i = 3; i >= 0; --i) {
+    const float angle = pitch + i * pi * .5f;
+    scene.add(a, Z.pitch(angle).yaw(yaw) * 5 + Z * (10 * t), X.yaw(yaw) * 5,
+              Y.pitch(angle).yaw(yaw) * 5, 1, 0, 1, true);
+  }
+
+  return scene;
+}
+}  // namespace qcut::transitions::depth
+
+namespace qcut::transitions {
+class DepthEffect {
+  Sampler image_;
+  using Builder = depth::Scene (*)(Pixels, Pixels, float);
+  Builder build_;
+  AEInputs inputs_;
+  std::vector<std::uint8_t> surface_;
+
+  static Builder lookup(std::string_view id) {
+    if (id == "book-unfold") return depth::unfold;
+    if (id == "card-push") return depth::card;
+    if (id == "square-tumble") return depth::tumble;
+    if (id == "box-open") return depth::open;
+    return nullptr;
+  }
+
+ public:
+  DepthEffect(std::size_t w, std::size_t h, std::string_view id)
+      : image_(w, h), build_(lookup(id)) {
+    if (!build_) throw std::invalid_argument("Unsupported depth effect");
+  }
+  static bool supports(std::string_view id) { return lookup(id) != nullptr; }
+
+  void render(Pixels a, Pixels b, Output out, double p) {
+    if (ae::copyEndpoint(image_, a, b, out, p)) return;
+    const bool opaque = inputs_.prepare(a, b);
+    // The two-second scenes match a one-microsecond offset, visible at the card's circular
+    // midpoint.
+    const float ms = build_ == depth::tumble ? 1500 * timeProgress(p)
+                                             : std::max(0., std::round(p * 1e6) - 1) * .002;
+    build_(a, b, ms).draw(image_, out, surface_, opaque);
+  }
+};
+}  // namespace qcut::transitions
