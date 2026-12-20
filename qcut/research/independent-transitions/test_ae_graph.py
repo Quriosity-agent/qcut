@@ -1,5 +1,6 @@
 """Exercise named compositions through the pack compiler and the independent CLI."""
 
+import json
 import shutil
 import subprocess
 import unittest
@@ -15,6 +16,22 @@ class GraphTests(MediaFixture):
         self.recipe.pop("layers")
         self.recipe.pop("base")
         self.recipe["graph"] = [dict(id="result", op="blend")]
+
+    def test_catalog_graphs_render_with_generated_media(self):
+        from import_ae_media import CATALOG
+
+        recipes = {r["id"]: r for r in json.loads(CATALOG.read_text()) if "graph" in r}
+        required = {"ae-rose-petals", "ae-window-open", "ae-fire-spread", "ae-smoke-dissolve",
+                    "ae-wave-refraction", "ae-water-memory"}
+        self.assertTrue(required <= recipes.keys())
+        texture = np.full((8, 12, 4), (160, 120, 80, 255), np.uint8)
+        for name in sorted(required):
+            with self.subTest(name=name), patch("import_ae_media.media_frames", return_value=[texture]):
+                self.recipe = recipes[name]
+                self.build()
+                for width, height in [(16, 9), (9, 16), (4, 3), (5, 2)]:
+                    frames = self.render(name, n=5, width=width, height=height)
+                    self.assertTrue(any(f != A for f in frames[1:-1]))
 
     def test_shared_matte_and_out_of_order_groups(self):
         self.recipe.update(output="final", graph=[
