@@ -36,7 +36,7 @@ float4 highlights(texture2d<float> src, float2 uv, float intensity, float2 size)
       float2 delta = offset * ((radius - 1) * mix(1.5f, 1.f, t));
       float3 color = src.sample(linear, uv + float2(delta.x, -delta.y)).rgb;
       float3 weight = (.4f + 539.35f * pow(color, 9.f)) *
-                      smoothstep(.8f, .9f, t) * smoothstep(1.f, .9f, t);
+                      smoothstep(.8f, .9f, t) * smoothstep(-1.f, -.9f, -t);
       sum += color * weight;
       total += weight;
     }
