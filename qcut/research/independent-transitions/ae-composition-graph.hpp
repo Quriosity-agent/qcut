@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-animated-window.hpp"
+#include "ae-brightness.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-media-layer.hpp"
 #include "ae-wave.hpp"
@@ -115,6 +116,9 @@ class CompositionGraph {
         checkMedia(node.threshold >= 0 && node.threshold <= 1 && node.radius >= 0 && node.radius <= 2000);
         checkMedia(a.index == b.index && node.quality >= .5f && node.quality <= 1);
         node.amount.read(archive, 0, 8);
+      } else if (node.op == "brightness") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, -1, 1);
       } else if (node.op == "displace") {
         node.amount.read(archive, -2, 2);
         node.vertical.read(archive, -2, 2);
@@ -155,6 +159,8 @@ class CompositionGraph {
         node.window->draw(image, front, target, local, crop_, scratch_);
       } else if (node.op == "blend") {
         blend(image, node, back, front, mask, target, local);
+      } else if (node.op == "brightness") {
+        adjustBrightness(image, back, target, node.amount.at(local));
       } else if (node.op == "glow") {
         glow_.apply(image, back, target, node.amount.at(local), node.quality, node.threshold, node.radius);
       } else if (node.op == "displace") {
