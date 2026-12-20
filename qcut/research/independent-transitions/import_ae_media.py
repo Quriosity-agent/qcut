@@ -322,6 +322,7 @@ def write_sequence(stream, recipe, package):
         "alpha": ("resource/texture",),
     }
     sprites = {
+        "star-blur": (("xy", 79),),
         "flow-light": (("mask1", 38), ("light1", 38)),
         "doodle-zoom": (("1x1_mask", 51), ("1x1_line", 50), ("3x4_mask", 51), ("3x4_line", 50)),
         "paper-pull": (("msk0", 6), ("msk1", 6), ("src1", 6)),
