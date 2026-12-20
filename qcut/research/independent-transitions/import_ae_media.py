@@ -105,7 +105,7 @@ def write_texture(stream, frames):
 
 def write_filter(stream, effect, source, matte, token):
     kind = effect.get("kind")
-    options = {"wipe": {"angle", "feather"}, "sharpen": {"radius", "strength"}, "prism": set()}
+    options = {"wipe": {"angle", "feather"}, "sharpen": {"radius", "strength", "quality"}, "prism": set()}
     if kind not in options or set(effect) - options[kind] - {"kind", "keys", "smooth"}:
         raise ValueError("Unknown media filter or parameter")
     if not isinstance(effect.get("smooth", False), bool):
@@ -113,16 +113,20 @@ def write_filter(stream, effect, source, matte, token):
     keys = effect.get("keys", [])
     angle, feather = effect.get("angle", 0), effect.get("feather", 0)
     radius, strength = effect.get("radius", 0), effect.get("strength", 0)
+    quality = effect.get("quality", .2)
     if kind == "sharpen":
         if ((keys and not 2 <= len(keys) <= 8) or not matte.endswith("luma") or
-                not (0 < radius <= 1 and 0 <= strength <= 1)):
+                not (0 < radius <= 1 and 0 <= strength <= 1 and .1 <= quality <= 1)):
             raise ValueError("Invalid sharpening parameters")
     elif kind in ("wipe", "prism"):
         if (not 2 <= len(keys) <= 8 or source == "image" or matte != "none" or
                 (kind == "wipe" and not (-360 <= angle <= 360 and 0 < feather <= 1))):
             raise ValueError("Invalid transition filter")
-    line(stream, token, kind, angle, feather, radius, strength,
+    operation = "sharpen-quality" if quality != .2 else kind
+    line(stream, token, operation, angle, feather, radius, strength,
          int(effect.get("smooth", False)), len(keys))
+    if quality != .2:
+        line(stream, quality)
     previous = -1
     for time, value in keys:
         if not (0 <= time <= 60 and time > previous and 0 <= value <= 1):
