@@ -51,7 +51,7 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(110);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(157);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(178);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
 			"ae-leaf-window",
@@ -62,6 +62,27 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"ae-water-memory",
 			"ae-fire-spread",
 			"ae-smoke-dissolve",
+			"ae-elevator-up",
+			"ae-train-arrival",
+			"ae-snapshot-push",
+			"ae-airplane-ascent",
+			"ae-calendar-jump",
+			"ae-color-slide",
+			"ae-flipping-flash",
+			"ae-horizontal-flip",
+			"ae-turning-photo",
+			"ae-trending-stickers",
+			"ae-instant-camera",
+			"ae-falling-maple",
+			"ae-sliding-film",
+			"ae-old-film",
+			"ae-white-film",
+			"ae-wave-blur",
+			"ae-halo-fade",
+			"ae-blue-shake",
+			"ae-aperture-portal",
+			"ae-glitter-points",
+			"ae-carousel-click",
 			"ae-ring-focus",
 			"ae-curtain-bounce",
 			"ae-suitcase",
