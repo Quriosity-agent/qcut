@@ -11,6 +11,7 @@ namespace qcut::transitions::ae {
 
 class Composition {
   Sampler image_;
+  double step_;
   MediaArchive archive_;
   AEInputs inputs_;
   MediaGroup group_;
@@ -185,8 +186,8 @@ class Composition {
   }
 
  public:
-  Composition(std::size_t width, std::size_t height, std::string_view id)
-      : image_(width, height), archive_(id) {
+  Composition(std::size_t width, std::size_t height, std::string_view id, double step = 0)
+      : image_(width, height), step_(step), archive_(id) {
     int layers, textures;
     archive_.record(duration_, trim_, group_.base, layers, textures);
     checkMedia(duration_ > 0 && duration_ <= 60 && trim_ >= 0 && trim_ < duration_ &&
@@ -209,12 +210,14 @@ class Composition {
     if (copyEndpoint(image_, a, b, out, progress)) return;
     const Pixels originalA = a, originalB = b;
     inputs_.prepare(a, b);
-    const double time = std::round(progress * 1e6) / 1e6 * (duration_ - trim_);
+    const auto at = [&](double p) { return std::round(p * 1e6) / 1e6 * (duration_ - trim_); };
+    const double time = at(progress);
     const auto compose = [&](const MediaGroup& group, Pixels left, Pixels right, Output target, double t) {
       group.initialize(left, right, target);
       for (const auto& layer : group.layers) draw(layer, left, right, target, t);
     };
-    if (graph_) graph_->render(image_, a, b, out, time, compose, originalA, originalB);
+    const double previous = at(std::max(0., progress - step_));
+    if (graph_) graph_->render(image_, a, b, out, time, compose, originalA, originalB, previous);
     else compose(group_, a, b, out, time);
   }
 };
