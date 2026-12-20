@@ -73,6 +73,16 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	}
 });
 
+it("expires old orbit and spiral previews without flushing unrelated presets", () => {
+	for (const id of ["camera-orbit", "spiral-push"]) {
+		const key = mediaPreviewKey({ id });
+		expect(key).not.toEqual(id);
+		expect(key).toEqual(mediaPreviewKey({ id }));
+	}
+	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
+	expect(mediaPreviewKey({ id: undefined })).toBeUndefined();
+});
+
 it("enables only the Metal projections validated by the host", () => {
 	expect(METAL_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
