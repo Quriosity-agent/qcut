@@ -33,7 +33,7 @@ import {
 } from "../native-pipeline/transitions/transition-media.js";
 import { renderDesktopTransition } from "./render.js";
 
-const TIMELINE_PREVIEW_CACHE_VERSION = 3;
+const TIMELINE_PREVIEW_CACHE_VERSION = 4;
 const MAX_TIMELINE_PREVIEW_DIMENSION = 1920;
 const MAX_TIMELINE_PREVIEW_FPS = 60;
 const MIN_TIMELINE_PREVIEW_DURATION = 0.1;
