@@ -183,12 +183,15 @@ def write_sequence(stream, recipe, package):
             type(split) is int and 0 <= split < count and type(offset) is int and offset in (0, 1) and
             0 <= cut <= 1):
         raise ValueError("Invalid sequence timing")
+    dual = ("resource/sucai_texture", "resource/matting_texture")
+    single = ("resource1/texture",)
     directories = {
-        "overlay": ["resource1/texture"],
-        "flipped": ["resource1/texture"],
-        "straight": ["resource1/texture"],
-        "alpha": ["resource/texture"],
-        "matte": ["resource/sucai_texture", "resource/matting_texture"],
+        "overlay": single, "flipped": single, "add": single,
+        "straight": single, "straight-wide": single,
+        "screen": dual, "matte": dual,
+        "film": ("resource1/texture", "resource1/screen"),
+        "flare": ("resource1/seq16-9",),
+        "alpha": ("resource/texture",),
     }
     if mode not in directories:
         raise ValueError("Invalid sequence mode")
@@ -198,7 +201,7 @@ def write_sequence(stream, recipe, package):
         path = (root / "xshader" / folder).resolve(strict=True)
         if not path.is_relative_to(package.resolve()):
             raise ValueError("Sequence must be inside the package")
-        keep_rgb = mode == "straight" or recipe.get("premultiplied", False)
+        keep_rgb = mode in ("straight", "straight-wide") or recipe.get("premultiplied", False)
         write_texture(stream, sequence_frames(path, expected=count, keep_rgb=keep_rgb))
 
 
