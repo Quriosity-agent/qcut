@@ -26,8 +26,15 @@ export function useJianyingTransitionRuntime() {
 		setState((current) => ({ ...current, checking: true, error: "" }));
 		try {
 			const status = await api.inspect();
-			setState({ checking: false, status, error: "" });
-			return status;
+			const count = status.independentIds?.length ?? 0;
+			const summary = count
+				? {
+						...status,
+						message: `QCut 自研可用 ${count} 项 · ${status.message}`,
+					}
+				: status;
+			setState({ checking: false, status: summary, error: "" });
+			return summary;
 		} catch (cause) {
 			setState({
 				checking: false,
@@ -43,14 +50,13 @@ export function useJianyingTransitionRuntime() {
 	}, [refresh]);
 
 	const availableIds = useMemo(() => {
-		if (!state.status?.appInstalled || !state.status.bridgeReady) {
-			return new Set<string>();
+		const ids = new Set(state.status?.independentIds ?? []);
+		if (state.status?.appInstalled && state.status.bridgeReady) {
+			for (const transition of state.status.transitions) {
+				if (transition.available) ids.add(transition.id);
+			}
 		}
-		return new Set(
-			state.status.transitions
-				.filter((transition) => transition.available)
-				.map((transition) => transition.id)
-		);
+		return ids;
 	}, [state.status]);
 
 	return { ...state, availableIds, refresh };
