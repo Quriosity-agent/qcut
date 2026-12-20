@@ -6,6 +6,9 @@
 #include "ae-flicker.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
+#include "ae-drop-shadow.hpp"
+#include "ae-photo-plane.hpp"
+#include "ae-inflate.hpp"
 #include "ae-graph-motion.hpp"
 #include "ae-media-layer.hpp"
 #include "ae-wave.hpp"
@@ -13,6 +16,10 @@
 #include "ae-caustics.hpp"
 #include "ae-plate-key.hpp"
 #include "ae-vignette.hpp"
+#include "ae-optics.hpp"
+#include "ae-radiance.hpp"
+#include "ae-tilt-shutter.hpp"
+#include "ae-circle-bokeh.hpp"
 #include "render-graph.hpp"
 
 namespace qcut::transitions::ae {
@@ -55,16 +62,22 @@ class CompositionGraph {
   using Graph = RenderGraph<Operation, 24, 6>;
   struct Node {
     std::string op, mode;
+    Color fill{};
     double start, stop, origin, rate;
     std::optional<AnimatedWindow> window;
     MediaGroup group;
     std::optional<Flicker> flicker;
+    std::optional<PhotoPlane> plane;
+    std::optional<DropShadow> shadow;
+    std::optional<TiltShutter> tilt;
+    std::optional<Radiance> radiance;
     std::optional<Wipe> wipe;
     std::optional<Caustics> caustics;
     PlateKey key;
     std::optional<ChromaKey> chroma;
     Vignette vignette;
-    AnimatedValue amount, vertical;
+    AnimatedValue amount, vertical, redScale;
+    float region = .5f, light = 1, dark = 0;
     float aperture = 0, center = 0;
     int minimum = 0, maximum = 0;
     float strength = 1, dither = 0;
@@ -118,12 +131,50 @@ class CompositionGraph {
         node.group.read(archive, n, textures, aspect, used);
         layers += n;
         checkMedia(layers <= 64);
+      } else if (node.op == "fill") {
+        checkMedia(a.index == b.index);
+        archive.record(node.fill[0], node.fill[1], node.fill[2], node.alpha);
+        for (float c : node.fill) checkMedia(c >= 0 && c <= 255);
+      } else if (node.op == "inflate") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 1);
+      } else if (node.op == "photo-plane") {
+        node.plane.emplace().read(archive, aspect);
+      } else if (node.op == "drop-shadow") {
+        checkMedia(a.index == b.index);
+        node.shadow.emplace().read(archive);
       } else if (node.op == "caustics") {
         node.caustics.emplace().read(archive);
       } else if (node.op == "linear-wipe" || node.op == "circle-wipe") {
         node.wipe.emplace().read(archive, node.op == "circle-wipe");
-      } else if (node.op == "axis-blur") {
+      } else if (node.op == "radiance") {
+        checkMedia(a.index == b.index);
+        node.radiance.emplace().read(archive);
+      } else if (node.op == "tilt-shutter") {
+        checkMedia(a.index == b.index);
+        node.tilt.emplace().read(archive);
+      } else if (node.op == "circle-bokeh") {
+        archive.record(node.quality, node.region, node.light, node.dark);
+        checkMedia(a.index == b.index && node.quality >= 0 && node.quality <= 1 &&
+                   node.region >= 0 && node.region <= 1 && node.light >= 0 && node.light <= 6 &&
+                   node.dark >= 0 && node.dark <= 4);
+        node.amount.read(archive, 0, 79);
+      } else if (node.op == "channel-shake") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 8);
+        node.vertical.read(archive, 0, 100);
+        node.redScale.read(archive, 0, 8);
+      } else if (node.op == "converging-lens") {
+        checkMedia(a.index == b.index);
+        archive.record(node.strength);
+        checkMedia(node.strength >= 1 && node.strength <= 1000);
+        node.amount.read(archive, -100, 100);
+      } else if (node.op == "barrel-lens") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 162);
+      } else if (node.op == "axis-blur" || node.op == "gaussian-blur" || node.op == "directional-blur") {
         archive.record(node.strength, node.quality, node.dither, node.verticalAxis);
+        checkMedia(node.op != "gaussian-blur" || !node.verticalAxis);
         checkMedia(a.index == b.index && node.quality >= 0 && node.quality <= 1 &&
                    node.strength >= 0 && node.strength <= 1 && node.dither >= 0 && node.dither <= 1);
         node.amount.read(archive, 0, 200);
@@ -148,7 +199,7 @@ class CompositionGraph {
       } else if (node.op == "flicker") {
         checkMedia(a.index == b.index);
         node.flicker.emplace().read(archive);
-      } else if (node.op == "tone") {
+      } else if (node.op == "tone" || node.op == "flip-x" || node.op == "negative") {
         checkMedia(a.index == b.index);
       } else if (node.op == "vignette") {
         auto& v = node.vignette;
@@ -221,7 +272,7 @@ class CompositionGraph {
 
   template<class Draw>
   void render(const Sampler& image, Pixels a, Pixels b, Output out, double time, Draw draw,
-              Pixels originalA, Pixels originalB) {
+              Pixels originalA, Pixels originalB, double previousTime) {
     std::array<Pixels, Graph::surfaces> inputs{a, b};
     const auto steps = plan_->steps();
     for (const auto& step : steps) {
@@ -238,10 +289,36 @@ class CompositionGraph {
       const double local = (time - node.origin) * node.rate;
       // Texture windows include their end. The adjustment producing that texture
       // already stopped, leaving the bridge backing visible for this exact tick.
-      if (node.op == "adjustment-exposure" && std::abs(time - node.stop) < 1e-10) {
+      const bool atStop = std::abs(time - node.stop) < 1e-10;
+      if (node.window && node.window->bridgeAtStop && atStop) {
+        std::copy(back.begin(), back.end(), target.begin());
+        scratch_.resize(target.size());
+        AEInputs::drawBacking(originalA, originalB, scratch_);
+        node.window->draw(image, scratch_, target, local, crop_, scratch_, true);
+      } else if (node.op == "adjustment-exposure" && atStop) {
         AEInputs::drawBacking(originalA, originalB, target);
+      } else if (node.tilt) {
+        if (time < node.start || (time > node.stop && !atStop)) {
+          std::fill(target.begin(), target.end(), 0);
+        } else {
+          // The outgoing plane holds its last exposure for the inclusive handoff tick.
+          const double pose = atStop ? (previousTime - node.origin) * node.rate : local;
+          node.tilt->draw(image, back, target, pose, scratch_);
+        }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.op == "fill") {
+        parallelPass(image, target, [&](float, float, std::size_t pos) {
+          const float alpha = node.alpha ? back[pos + 3] : 255;
+          const float k = alpha / 255;
+          return Color{node.fill[0] * k, node.fill[1] * k, node.fill[2] * k, alpha};
+        });
+      } else if (node.op == "inflate") {
+        Inflate::draw(image, back, target, node.amount.at(local));
+      } else if (node.plane) {
+        node.plane->draw(image, back, front, target, local);
+      } else if (node.shadow) {
+        node.shadow->draw(image, back, target, crop_, scratch_);
       } else if (node.op == "pin-left") {
         const float top = node.amount.at(local), bottom = node.vertical.at(local);
         parallelPass(image, target, [&](float x, float y, std::size_t index) {
@@ -252,16 +329,27 @@ class CompositionGraph {
           if (!uv.inside()) return readColor(back, index);
           return normal(readColor(back, index), texture(image, front, uv));
         });
-      } else if (node.op == "axis-blur") {
+      } else if (node.radiance) {
+        node.radiance->draw(image, back, target, local, scratch_, crop_);
+      } else if (node.op == "circle-bokeh") {
+        CircleBokeh{}.draw(image, back, target, node.amount.at(local), node.quality,
+                           node.region, node.light, node.dark, scratch_, crop_);
+      } else if (node.op == "channel-shake") {
+        channelShake(image, back, target, local, node.amount.at(local), node.vertical.at(local), node.redScale.at(local));
+      } else if (node.op == "converging-lens") {
+        convergingLens(image, back, target, node.amount.at(local), node.strength);
+      } else if (node.op == "barrel-lens") {
+        barrelLens(image, back, target, node.amount.at(local), scratch_);
+      } else if (node.op == "axis-blur" || node.op == "gaussian-blur" || node.op == "directional-blur") {
         const float amount = node.amount.at(local);
-        if (amount <= .01f || node.strength == 0) {
+        if ((amount <= .01f && node.op != "directional-blur") || node.strength == 0) {
           std::copy(back.begin(), back.end(), target.begin());
         } else {
-          GaussianBlur blur(image, amount);
+          GaussianBlur blur(image, amount, node.op == "directional-blur");
           crop_.resize(blur.size.width * blur.size.height * 4);
           scratch_.resize(crop_.size());
-          blur.axis(image, back, target, crop_, scratch_, amount, node.strength,
-                    node.quality, node.dither, node.verticalAxis);
+          blur.filter(image, back, target, crop_, scratch_, amount, node.strength,
+                      node.quality, node.dither, node.verticalAxis, node.op == "gaussian-blur");
         }
       } else if (node.flicker) {
         node.flicker->apply(image, back, target, local);
@@ -295,6 +383,16 @@ class CompositionGraph {
           auto p = readColor(back, i);
           const float grey = p[0] * .20854f + p[1] * .702086f + p[2] * .089374f;
           for (int c = 0; c < 3; ++c) p[c] += amount * (p[c] - grey);
+          return p;
+        });
+      } else if (node.op == "flip-x") {
+        parallelPass(image, target, [&](float x, float y, std::size_t) {
+          return readColor(back, (std::size_t(y) * image.width + image.width - 1 - std::size_t(x)) * 4);
+        });
+      } else if (node.op == "negative") {
+        parallelPass(image, target, [&](float, float, std::size_t i) {
+          auto p = readColor(back, i);
+          for (int c = 0; c < 3; ++c) p[c] = p[3] - p[c];
           return p;
         });
       } else if (node.op == "tone") {
