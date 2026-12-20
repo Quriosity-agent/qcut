@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <numbers>
+#include <limits>
 #include <vector>
 
 #include "ae-layers.hpp"
@@ -45,8 +46,12 @@ struct Face {
   std::array<ScreenEdge, 4> edges{};
   bool snapped = false;
   bool closed = false;
+  std::array<Vec, 2> gradient{};
+  Vec diagonal{};
+  std::array<Vec, 2> origin{};
 };
 
+enum class DepthTest { Less, LessEqual };
 enum class Composite { Premultiplied, Straight, Replace };
 
 class Scene {
@@ -55,6 +60,7 @@ class Scene {
   std::uint16_t limit_;
   Composite composite_;
   bool multi_;
+  DepthTest test_;
   float clearAlpha_;
   Vec eye_, right_, up_, forward_;
 
@@ -62,8 +68,9 @@ class Scene {
   explicit Scene(Vec eye, bool straight = false, bool multi = false)
       : Scene(eye, straight ? Composite::Straight : Composite::Premultiplied, 255, multi) {}
   Scene(Vec eye, Composite composite, float clearAlpha = 255, bool multi = false,
-        std::uint16_t limit = 64)
-      : limit_(limit), composite_(composite), multi_(multi), clearAlpha_(clearAlpha), eye_(eye) {
+        std::uint16_t limit = 64, DepthTest test = DepthTest::Less)
+      : limit_(limit), composite_(composite), multi_(multi), test_(test),
+        clearAlpha_(clearAlpha), eye_(eye) {
     faces_.reserve(limit_);
     constexpr float half = 53.1f * pi / 360;
     forward_ = eye.unit() * -1;
@@ -104,6 +111,7 @@ class Scene {
       std::int64_t x, y;
     };
     std::array<Projected, 4> verts{};
+    std::array<Vec, 4> screen{};
     for (int i = 0; i < 4; ++i) {
       auto ray = horizontal * (i == 1 || i == 2 ? 1 : -1) + vertical * (i >= 2 ? -1 : 1) - rel;
       const float distance = forward_.dot(ray);
@@ -114,6 +122,28 @@ class Scene {
       // keeps products of 8-bit subpixel coordinates within signed 64 bits.
       if (!(std::abs(x) <= 1024 && std::abs(y) <= 1024)) return;
       verts[i] = {std::llround((1 + x) * (extent * 128)), std::llround((1 - y) * (extent * 128))};
+      if (test_ == DepthTest::LessEqual)
+        screen[i] = {float(verts[i].x), float(verts[i].y), depthValue(1 / distance)};
+    }
+
+    // Parallel cube faces can differ by one depth bin across a single quad.
+    // Fit depth in screen space after snapping, separately for each triangle.
+    if (test_ == DepthTest::LessEqual) {
+      const auto a = screen[0], b = screen[2];
+      face.diagonal = {b.y - a.y, a.x - b.x, a.y * b.x - a.x * b.y};
+      if (face.back) face.diagonal = face.diagonal * -1;
+      for (int i = 0; i < 2; ++i) {
+        const auto q = screen[2 * i], r = screen[2 * i + 1], t = screen[2 - 2 * i];
+        const Vec normal = (r - q).cross(t - q);
+        if (normal.z == 0) return;
+        Vec g = normal * (-1 / normal.z);
+        g.z = 0;
+        // Evaluate relative to the first vertex's tile to retain subpixel precision.
+        constexpr float span = extent * 256 / grid;
+        face.origin[i] = {std::floor(q.x / span) * span, std::floor(q.y / span) * span, 0};
+        g.z = q.z - g.dot(q - face.origin[i]);
+        face.gradient[i] = g;
+      }
     }
 
     for (int i = 0; i < 4; ++i) {
@@ -182,21 +212,47 @@ class Scene {
   }
   // Clip planes at 0.1 and 10000 determine the depth-buffer rounding of touching faces.
   static float depthValue(float inverseZ) { return 1.00001f - inverseZ * .100001f; }
+  static bool parallel(Vec a, Vec b) {
+    const auto n = a.cross(b);
+    return n.dot(n) <= std::numeric_limits<float>::epsilon() * a.dot(a) * b.dot(b);
+  }
+  bool visible(float z, float previous) const {
+    if (!(z > 0 && z <= 10)) return false;
+    if (test_ == DepthTest::LessEqual) return depthValue(z) <= depthValue(previous);
+    return z > previous && depthValue(z) < depthValue(previous);
+  }
   template <class Material>
   Color raster(const Material& shader, Vec ray, const Mask& mask, std::int64_t sx,
                std::int64_t sy) const {
     Point p;
+    const Face* previous = nullptr;
+    const Vec screen{float(sx), float(sy), 1};
+    auto depth = [&](const Face& face) {
+      const auto i = face.diagonal.dot(screen) < 0;
+      return face.gradient[i].dot(screen - face.origin[i]);
+    };
     p.color[3] = clearAlpha_;
     for (auto idx : mask) {
       const auto& f = faces_[idx];
       const float z = f.inverseDepth.dot(ray);
-      if (!(z > p.z && z <= 10 && depthValue(z) < depthValue(p.z))) continue;
+      if (test_ == DepthTest::Less && !visible(z, p.z)) continue;
       if (f.snapped) {
         if (!f.edges[0].covers(sx, sy) || !f.edges[1].covers(sx, sy) ||
             !f.edges[2].covers(sx, sy) || !f.edges[3].covers(sx, sy))
           continue;
       } else if (!includes(f, ray, z))
         continue;
+      if (test_ == DepthTest::LessEqual) {
+        if (!(z > 0 && z <= 10)) continue;
+        const bool comparePlanes = previous && previous->snapped && f.snapped &&
+                                   parallel(previous->inverseDepth, f.inverseDepth);
+        if (comparePlanes) {
+          // Refine ties with the ray only if both depth estimates agree on a tie.
+          const float a = depth(f), b = depth(*previous);
+          if (a > b || (a == b && depthValue(z) == depthValue(p.z) && z < p.z)) continue;
+        } else if (!visible(z, p.z)) continue;
+        previous = &f;
+      }
       blend(p, shade(shader, f, ray), z);
     }
     return p.color;
@@ -216,7 +272,8 @@ class Scene {
       for (unsigned i = 0; i < 4; i++) {
         auto& p = pixels[i];
         const float z = f.inverseDepth.dot(rays[i]);
-        if (z <= p.z || z > 10 || !includes(f, rays[i], z)) continue;
+        if (test_ == DepthTest::LessEqual ? !visible(z, p.z) : (z <= p.z || z > 10)) continue;
+        if (!includes(f, rays[i], z)) continue;
         if (!shaded) {
           color = shade(shader, f, ray);
           shaded = true;
