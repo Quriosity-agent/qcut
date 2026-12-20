@@ -42,7 +42,9 @@ export interface AgentPointerSwarmRequest {
 	pointers: Array<AgentPointerTarget & { pointerId: string }>;
 }
 
+export const POINTER_REQUEST_TIMEOUT_MS = 15_000;
 export const MAX_NAMED_POINTERS = 12;
+export const MAX_SWARM_DURATION_MS = 5_000;
 
 export interface AgentPointerInputOptions extends AgentPointerScope {
 	inputMode?: AgentPointerInputMode;
