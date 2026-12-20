@@ -5,6 +5,46 @@ import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transit
 // The label and default duration still belong to the editor catalog.
 const versions = [
 	[
+		"star-zoom",
+		"jianying-local-7452559875839627786",
+		"7eeeca7c07e67b54519995ebdf71d6fc",
+	],
+	[
+		"glow-zoom",
+		"jianying-local-7402999668767986191",
+		"c4b852f5360cb6c6f416e675f6ea9122",
+	],
+	[
+		"square-blur-ii",
+		"jianying-local-7384005295770440201",
+		"3778debf2bfdfbd1fcc7adbdbb99c794",
+	],
+	[
+		"vertical-stretch",
+		"jianying-local-7384005384349946418",
+		"19434ed10418a31223b02099f9c4aae9",
+	],
+	[
+		"book-unfold",
+		"jianying-local-7545797328058338586",
+		"37c2536e273cbee31d3ae5c232201278",
+	],
+	[
+		"card-push",
+		"jianying-local-7600696473860263210",
+		"273f17e8808ebd165289a09641a3d88e",
+	],
+	[
+		"square-tumble",
+		"jianying-local-7577335517218344218",
+		"ef8c44d754984246355e2aced57a9164",
+	],
+	[
+		"box-open",
+		"jianying-local-7589597618422959401",
+		"cffe1c9f6e5808300e862daa1894a655",
+	],
+	[
 		"thriller-flash",
 		"jianying-local-7425528298395931187",
 		"849080a883cca57368a536958cc04b0a",
@@ -315,4 +355,13 @@ function matchVersions({
 	});
 }
 export const INDEPENDENT_CATALOG = matchVersions({ entries: versions });
+export const METAL_CATALOG = matchVersions({
+	entries: [
+		[
+			"particle-field",
+			"jianying-local-6855565313715474952",
+			"a80681afcefe271a2147a54b13175fa7",
+		],
+	],
+});
 export const MEDIA_CATALOG = matchVersions({ entries: MEDIA_VERSIONS });
