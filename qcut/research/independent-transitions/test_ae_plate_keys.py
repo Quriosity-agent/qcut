@@ -81,3 +81,18 @@ class PlateKeyTests(MediaFixture):
         with patch("import_ae_media.media_frames", return_value=[plate]):
             self.build()
         self.assertEqual(self.render(n=3, width=8, height=8)[1], (54, 54, 54, 182))
+
+    def test_darker_color_preserves_entire_rgb_triplet(self):
+        for inputs in (["A", "B"], ["B", "A"]):
+            pixel = self.apply("blend", mode="darker-color", inputs=inputs)
+            self.assertEqual(pixel, B)
+        mixed = self.apply("blend", mode="darker-color", opacity=.5)
+        self.assertEqual(mixed, (90, 20, 100, 255))
+
+    def test_scaled_cover_can_clip_instead_of_smearing(self):
+        plate = np.full((4, 4, 4), B, np.uint8)
+        layer = dict(source="image", asset="plate", scale=.5, crop="cover-clip")
+        with patch("import_ae_media.media_frames", return_value=[plate]):
+            self.assertEqual(self.apply("layers", layers=[layer], base="A"), A)
+        pixels = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(5, 17, 17, 4)
+        self.assertEqual(tuple(pixels[2, 8, 8]), B)
