@@ -75,9 +75,9 @@ def media_frames(root, asset, packed):
     return sequence_frames(path)
 
 
-def video_rate(root, asset):
+def plate_clock(root, asset):
     from ae_video_clock import video_clock
-    return video_clock(media_path(root, asset)).fps
+    return video_clock(media_path(root, asset))
 
 
 def line(stream, *fields):
@@ -156,7 +156,19 @@ def write_filter(stream, effect, source, matte, token):
         previous = time
 
 
-def write_layer(stream, layer, textures):
+def write_video_seek(stream, layer, frame_count):
+    from ae_graph import write_track
+
+    if ("seqTime" in layer and ("offset" in layer or "span" in layer)):
+        raise ValueError("A video time track replaces offset and span")
+    line(stream, frame_count, int("seqTime" in layer))
+    for name in ("speed", "globalSpeed"):
+        write_track(stream, line, layer.get(name, 1), (1, -100, 100))
+    if "seqTime" in layer:
+        write_track(stream, line, layer["seqTime"], (0, 0, 60))
+
+
+def write_layer(stream, layer, textures, *, clock=None):
     source = layer["source"]
     matte = layer.get("matte", "none")
     if source not in ("A", "B", "image", "composite") or matte not in (
@@ -186,12 +198,19 @@ def write_layer(stream, layer, textures):
     effect = layer.get("filter")
     if (source == "composite") != (isinstance(effect, dict) and effect.get("kind") in COMPOSITE_FILTERS):
         raise ValueError("Adjustment requires a composite layer")
+    timing = layer.get("clock", "round")
+    if timing not in ("round", "video", "video-last") or type(layer.get("loop", False)) is not bool:
+        raise ValueError("Invalid layer clock")
+    seek = clock is not None and timing == "video"
+    if not seek and ({"speed", "globalSpeed", "seqTime"} & layer.keys()):
+        raise ValueError("Video remapping requires an MP4 with a video clock")
     token = "extended" if extended else source
     line(stream, "filtered" if effect is not None else token, matte,
          textures.index((media, layer.get("packed", False))) if media else -1,
          crop, layer.get("scale", 1),
          layer.get("start", 0), layer.get("stop", 60), *fade, layer.get("curve", "linear"),
-         layer.get("fps", 1), layer.get("clock", "round"), layer.get("offset", 0),
+         clock.fps if clock else layer.get("fps", 1), "video-seek" if seek else timing,
+         layer.get("offset", 0),
          layer.get("span", 2), int(layer.get("loop", False)))
     wide = layer.get("wide", {})
     keys = wide.get("zoom", [[0, 1], [0, 1], [0, 1]])
@@ -200,6 +219,8 @@ def write_layer(stream, layer, textures):
     line(stream, wide.get("minAspect", 0), wide.get("shift", 0),
          int(wide.get("stretch", False)), int(wide.get("mirror", False)),
          *keys[0], *keys[1], *keys[2])
+    if seek:
+        write_video_seek(stream, layer, clock.frames)
     if effect is not None:
         if not isinstance(effect, dict):
             raise ValueError("Invalid media filter")
@@ -324,15 +345,15 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                 write_sequence(f, recipe, package)
             else:
                 root = package / "AmazingFeature" / "resource"
-                rates = {}
+                clocks = {}
 
                 def emit_layer(stream, layer, textures):
                     asset = layer.get("asset")
                     if (isinstance(asset, str) and asset.endswith(".mp4")
                             and layer.get("clock") in ("video", "video-last")):
-                        if asset not in rates:
-                            rates[asset] = video_rate(root, asset)
-                        layer = dict(layer, fps=rates[asset])
+                        if asset not in clocks:
+                            clocks[asset] = plate_clock(root, asset)
+                        return write_layer(stream, layer, textures, clock=clocks[asset])
                     write_layer(stream, layer, textures)
 
                 if "graph" in recipe:
