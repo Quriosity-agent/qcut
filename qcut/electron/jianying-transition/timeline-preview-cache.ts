@@ -270,6 +270,8 @@ async function renderTimelinePreviewArtifact({
 		void fs.promises.utimes(outputPath, new Date(), new Date()).catch(() => {});
 		return { cacheKey, cached: true };
 	}
+	// CLI-applied cuts can prefetch before any catalog card creates the cache.
+	await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
 	const temporaryDirectory = await mkdtemp(
 		path.join(os.tmpdir(), "qcut-jianying-timeline-preview-")
 	);
