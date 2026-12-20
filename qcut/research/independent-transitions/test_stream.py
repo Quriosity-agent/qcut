@@ -128,6 +128,27 @@ class StreamTests(unittest.TestCase):
                 self.assertEqual(self.stream(source, cuts, pair=True), expected)
                 self.assertEqual(self.stream(source, cuts), expected)
 
+    def test_smoke_stream_matches_changing_rgba_layers(self):
+        source = clip(9)
+        cuts = [("smoke", 4, 9)]
+        rendered = self.stream(source, cuts, pair=True)
+        self.assertEqual(rendered, self.stream(source, cuts))
+        self.assertEqual(rendered[:STRIDE], source[:STRIDE])
+        self.assertEqual(rendered[-STRIDE:], source[-STRIDE:])
+        # Bridge pixels with partially transparent backing on both sides of the cut.
+        for frame, x, y, rgba in [
+            (1, 14, 7, (255, 255, 255, 193)),
+            (2, 7, 7, (224, 238, 242, 196)),
+            (4, 5, 6, (163, 188, 213, 205)),
+            (5, 9, 8, (249, 243, 255, 148)),
+            (6, 5, 6, (247, 245, 205, 125)),
+            (7, 2, 0, (251, 250, 252, 184)),
+        ]:
+            with self.subTest(frame=frame, x=x, y=y):
+                offset = frame * STRIDE + (y * WIDTH + x) * 4
+                for actual, expected in zip(rendered[offset:offset + 4], rgba):
+                    self.assertAlmostEqual(actual, expected, delta=1)
+
     def test_overlaps_reuse_previous_output_in_cut_order(self):
         source = clip(42)
         cuts = [
