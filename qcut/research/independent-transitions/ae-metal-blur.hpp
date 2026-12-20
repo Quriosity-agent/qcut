@@ -37,9 +37,9 @@ float4 arcBlur(texture2d<float> src, float2 uv, float2 size, float amount) {
   return sum / count;
 }
 
-float4 zoomBlur(texture2d<float> a, float2 uv, float intensity) {
+float4 zoomBlur(texture2d<float> a, float2 uv, float intensity, float centerY = 0) {
   const float2 bottom(uv.x, 1 - uv.y);
-  const float2 delta = (bottom - float2(0.5f, 0)) * intensity;
+  const float2 delta = (bottom - float2(0.5f, centerY)) * intensity;
   const float count = min(128.f, 5.f + 160.f * (0.9f * length(delta) + 0.1f));
   const float2 step = delta / count;
   const float2 start = bottom + step * jitter(bottom * 13.517f);
