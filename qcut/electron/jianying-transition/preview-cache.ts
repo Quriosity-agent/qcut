@@ -1,3 +1,4 @@
+import { mediaPreviewKey } from "../native-pipeline/transitions/ae-media-catalog.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -149,10 +150,12 @@ function buildPreviewCacheKey({
 				version: PREVIEW_CACHE_VERSION,
 				presetId,
 				packageHash,
-				independentPreset: resolveIndependentTimelinePreset({
-					presetId,
-					packageHash,
-				})?.id,
+				independentPreset: mediaPreviewKey({
+					id: resolveIndependentTimelinePreset({
+						presetId,
+						packageHash,
+					})?.id,
+				}),
 				width: PREVIEW_WIDTH,
 				height: PREVIEW_HEIGHT,
 				fps: PREVIEW_FPS,
