@@ -1,6 +1,8 @@
+import { resolveIndependentTimelinePreset } from "../../../../../electron/native-pipeline/transitions/independent-presets";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import {
 	resolveClipTransition,
+	type ClipTransition,
 	type MediaElement,
 	type TimelineTrack,
 } from "@/types/timeline";
@@ -186,6 +188,26 @@ function buildRendererCacheKey({
 	});
 }
 
+export function desktopPreviewIdentity(transition: ClipTransition) {
+	if (transition.engine === "jianying-local") {
+		return LOCAL_PACKAGE_HASH_PATTERN.test(transition.packageHash ?? "")
+			? {
+					presetId: transition.presetId,
+					packageHash: transition.packageHash ?? "",
+				}
+			: null;
+	}
+	if (
+		typeof window === "undefined" ||
+		!window.electronAPI?.jianyingTransitions?.timelinePreview
+	)
+		return null;
+	const preset = resolveIndependentTimelinePreset(transition);
+	return preset
+		? { presetId: preset.nativeId, packageHash: preset.packageHash }
+		: null;
+}
+
 export function resolveJianyingTimelinePreviewCandidate({
 	tracks,
 	mediaItems,
@@ -214,12 +236,8 @@ export function resolveJianyingTimelinePreviewCandidate({
 	for (const track of tracks) {
 		if (track.type !== "media" || track.hidden) continue;
 		for (const transition of track.transitions ?? []) {
-			if (
-				transition.engine !== "jianying-local" ||
-				!LOCAL_PACKAGE_HASH_PATTERN.test(transition.packageHash ?? "")
-			) {
-				continue;
-			}
+			const identity = desktopPreviewIdentity(transition);
+			if (!identity) continue;
 			const resolved = resolveClipTransition({
 				track,
 				transition,
@@ -227,10 +245,15 @@ export function resolveJianyingTimelinePreviewCandidate({
 					getMediaTimelineDuration(element, previewFps),
 			});
 			if (!resolved) continue;
+			const frames = Math.round(resolved.transition.duration * previewFps);
+			if (frames < 2) continue;
+			const windowStart =
+				resolved.cutTime - Math.floor(frames / 2) / previewFps;
+			const windowEnd = resolved.cutTime + Math.ceil(frames / 2) / previewFps;
 			const distance = distanceToWindow({
 				currentTime,
-				windowStart: resolved.windowStart,
-				windowEnd: resolved.windowEnd,
+				windowStart,
+				windowEnd,
 			});
 			if (distance > prefetchSeconds || distance >= bestDistance) continue;
 			const fromMediaItem = mediaById.get(resolved.fromElement.mediaId);
@@ -243,7 +266,7 @@ export function resolveJianyingTimelinePreviewCandidate({
 				element: resolved.fromElement,
 				mediaItem: fromMediaItem,
 				inputPath: inputAPath,
-				timelineStart: resolved.windowStart - resolved.fromElement.startTime,
+				timelineStart: windowStart - resolved.fromElement.startTime,
 				timelineEnd: resolved.cutTime - resolved.fromElement.startTime,
 				fps: previewFps,
 			});
@@ -252,16 +275,15 @@ export function resolveJianyingTimelinePreviewCandidate({
 				mediaItem: toMediaItem,
 				inputPath: inputBPath,
 				timelineStart: resolved.cutTime - resolved.toElement.startTime,
-				timelineEnd: resolved.windowEnd - resolved.toElement.startTime,
+				timelineEnd: windowEnd - resolved.toElement.startTime,
 				fps: previewFps,
 			});
 			if (!inputA || !inputB) continue;
 			const request: JianyingTimelinePreviewRequest = {
-				presetId: transition.presetId,
-				packageHash: transition.packageHash ?? "",
+				...identity,
 				inputA,
 				inputB,
-				duration: roundPreviewValue({ value: resolved.transition.duration }),
+				duration: roundPreviewValue({ value: frames / previewFps }),
 				fps: previewFps,
 				...dimensions,
 			};
@@ -277,8 +299,8 @@ export function resolveJianyingTimelinePreviewCandidate({
 					request,
 				}),
 				transitionId: transition.id,
-				windowStart: resolved.windowStart,
-				windowEnd: resolved.windowEnd,
+				windowStart,
+				windowEnd,
 				request,
 			};
 			bestDistance = distance;
