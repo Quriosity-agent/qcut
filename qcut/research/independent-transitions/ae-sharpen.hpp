@@ -6,13 +6,14 @@
 namespace qcut::transitions::ae {
 
 inline void sharpenMatte(const Sampler& size, Output plate, Output work,
-                         float radius, float strength) {
+                         float radius, float strength, float quality = .2f) {
   const auto [small, large] = std::minmax(size.width, size.height);
   const float unit = std::max(float(small), large * .5f) / 1000;
-  const float taps = std::max(std::min(30 * radius, 2.f), 6 * radius);
-  if (taps < 1 || taps > 6 || strength == 0) return;
-  const float spacing = unit * (30 * radius / taps);
-  std::array<float, 7> weight{};
+  const float radiusInSamples = 30 * radius;
+  const float taps = std::max(std::min(radiusInSamples, 2.f), radiusInSamples * quality);
+  if (taps < 1 || taps > 30 || strength == 0) return;
+  const float spacing = unit * (radiusInSamples / taps);
+  std::array<float, 31> weight{};
   for (int j = 1; j <= taps; ++j) {
     const float d = j * 2.5f / taps;
     weight[j] = std::exp(-.5f * d * d);
