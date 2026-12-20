@@ -14,17 +14,12 @@ struct CircleLayer {
   float offset;
 };
 
-struct CircleStack {
-  std::array<CircleLayer, 4> layers{};
-  std::size_t count = 0;
-
-  std::span<const CircleLayer> visible() const { return {layers.data(), count}; }
-
+struct CircleStack : ae::LayerStack<CircleLayer, 4> {
   CircleStack(const CircleSplitParameters& p, bool opaque) {
-    if (!p.incoming || !opaque) layers[count++] = {false, false, p.offset};
-    if (p.incoming) layers[count++] = {true, false, p.offsetB};
-    if (p.outgoing) layers[count++] = {false, true, 0};
-    if (p.incoming && p.overlay) layers[count++] = {true, true, 0};
+    if (!p.incoming || !opaque) append({false, false, p.offset});
+    if (p.incoming) append({true, false, p.offsetB});
+    if (p.outgoing) append({false, true, 0});
+    if (p.incoming && p.overlay) append({true, true, 0});
   }
 };
 
