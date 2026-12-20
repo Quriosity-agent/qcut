@@ -12,6 +12,7 @@ import type {
 	AgentPointerPoint,
 	AgentPointerTarget,
 } from "../../types/claude-api.js";
+import { assertInputDeadline } from "./agent-pointer-operation-queue.js";
 import { AgentPointerError } from "./agent-pointer-error.js";
 
 type PointerMouseEventType = "mouseMove" | "mouseDown" | "mouseUp";
@@ -89,6 +90,7 @@ function normalizeDragData({
 }
 
 export interface AgentPointerInputSession {
+	deadline?: number;
 	inputMode: AgentPointerInputMode;
 	backend: AgentPointerInputBackend;
 	attachedByPointer: boolean;
@@ -379,6 +381,8 @@ export class AgentPointerInput {
 		movement?: AgentPointerPoint;
 		modifiers?: AgentKeyboardModifier[];
 	}): Promise<void> {
+		// Always release pressed buttons, even when a drag outlives its deadline.
+		if (type !== "mouseUp") assertInputDeadline(session);
 		if (session.inputMode === "foreground") {
 			const zoom = this.zoomFactor();
 			const event: MouseInputEvent = {
@@ -507,6 +511,7 @@ export class AgentPointerInput {
 		data: AgentPointerDragData;
 		modifiers?: AgentKeyboardModifier[];
 	}): Promise<void> {
+		if (type !== "dragCancel") assertInputDeadline(session);
 		if (session.inputMode !== "background") {
 			throw new AgentPointerError({
 				message:
@@ -541,6 +546,7 @@ export class AgentPointerInput {
 		deltaY: number;
 		modifiers?: AgentKeyboardModifier[];
 	}): Promise<void> {
+		assertInputDeadline(session);
 		if (session.inputMode === "foreground") {
 			const zoom = this.zoomFactor();
 			this.win.webContents.sendInputEvent({
@@ -586,6 +592,7 @@ export class AgentPointerInput {
 		key: string;
 		modifiers?: AgentKeyboardModifier[];
 	}): Promise<void> {
+		if (type !== "keyUp") assertInputDeadline(session);
 		if (session.inputMode === "foreground") {
 			const event: KeyboardInputEvent = {
 				type,
@@ -627,6 +634,7 @@ export class AgentPointerInput {
 		session: AgentPointerInputSession;
 		text: string;
 	}): Promise<void> {
+		assertInputDeadline(session);
 		if (session.inputMode === "foreground") {
 			await this.win.webContents.insertText(text);
 			return;
