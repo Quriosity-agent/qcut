@@ -68,9 +68,9 @@ struct MediaLayer {
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
       checkMedia(p.texture >= 0 && p.matte.ends_with("luma") && p.postScale == 1);
-    if (p.filter.kind == LayerFilter::Kind::Wipe || p.filter.kind == LayerFilter::Kind::Prism)
+    if (p.filter.kind != LayerFilter::Kind::None && p.filter.kind != LayerFilter::Kind::Sharpen)
       checkMedia(p.texture == -1);
-    checkMedia((p.source == "composite") == (p.filter.kind == LayerFilter::Kind::Prism));
+    checkMedia((p.source == "composite") == p.filter.compositeOnly());
     if (p.source == "composite") checkMedia(p.from == 1 && p.to == 1);
     checkMedia(p.texture >= -1 && p.texture < textures &&
                !(p.source == "image" && p.matte != "none") &&
