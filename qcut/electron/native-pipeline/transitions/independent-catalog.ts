@@ -1,0 +1,195 @@
+import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transition-catalog.js";
+
+// Only enable the independent renderer for a tested version of each recipe.
+// The label and default duration still belong to the editor catalog.
+const versions = [
+	["overlay", "jianying-local-overlay", "e663d3eadda5e233b48be9e128d1738a"],
+	[
+		"dissolve",
+		"jianying-local-6724845717472416269",
+		"33d3a1ad16e89a4e2c9b6d45e3ec7aa1",
+	],
+	[
+		"luma-wipe",
+		"jianying-local-6919369138800431629",
+		"f908803f3a9e5ff8e745b71076bdfa89",
+	],
+	[
+		"color-dissolve",
+		"jianying-local-6724846004274729480",
+		"becf45fadb9beec3c72e995cd2e5642b",
+	],
+	[
+		"color-morph",
+		"jianying-local-6724866927933526542",
+		"fd6886e70b58917cb45dea7c920a7f11",
+	],
+	[
+		"color-displace",
+		"jianying-local-6724867032312975875",
+		"5aecc5179026619d6e2cb43670672d4e",
+	],
+	[
+		"mosaic",
+		"jianying-local-6724866519022440967",
+		"eed93b26d9cd6296b10d2f5065ee396e",
+	],
+	[
+		"swirl",
+		"jianying-local-6851810799510360583",
+		"76cde1cc07f6044fb1b496a992046460",
+	],
+	[
+		"memory-wave",
+		"jianying-local-6748220149284737550",
+		"6dbf8b5b5231990390037bda59eb1404",
+	],
+	["heart-mask", "jianying-local-heart", "dc112fea855be02c22c4e7f542fd8985"],
+	[
+		"window-pane",
+		"jianying-local-window-grid",
+		"4c9bedfe2f757bac18893935806c4d0e",
+	],
+	["bounce-drop", "jianying-local-bounce", "cc56bf3edc364c10f78b89ea0a45ce3f"],
+	[
+		"reflection-swap",
+		"jianying-local-reflection",
+		"117d1db8f04a9e0e5fc3cc78c7dbd729",
+	],
+	["card-flip", "jianying-local-page-turn", "e0a1857d0e3757209caa3a75141df8d2"],
+	["pinwheel", "jianying-local-pinwheel", "f17a5fe38057e4238deac4c59e91f109"],
+	[
+		"horizontal-curtain",
+		"jianying-local-6724492948144132621",
+		"2ee3d832fc6a359ffc2cb423c7b9bc79",
+	],
+	[
+		"album-slide",
+		"jianying-local-6757982416649851399",
+		"a34f0a60ae519076c7b7f5b9de319e53",
+	],
+	[
+		"mirror-flip",
+		"jianying-local-6848792278710882824",
+		"73f2aa65085e368a800c61f60f60d693",
+	],
+	[
+		"stage-open",
+		"jianying-local-6750893890712113677",
+		"3834de130d4bf8d317fd8fc3dc59dc5f",
+	],
+	[
+		"cube-swap",
+		"jianying-local-7426974716004519183",
+		"8990e34ad1f593076037b38ba20f58d1",
+	],
+	[
+		"move-up",
+		"jianying-local-6724846395116753416",
+		"6905b6cf21c67fcf9cee6880d222b49e",
+	],
+	[
+		"vertical-curtain",
+		"jianying-local-6726711903684399619",
+		"bd1a6304f4fd679d941dc7e836682981",
+	],
+	[
+		"kaleidoscope",
+		"jianying-local-6748220601061609996",
+		"2a2062911d068e383941523c933dfffb",
+	],
+	[
+		"move-down",
+		"jianying-local-6724849276100284942",
+		"2f1ca1b1e224bcb5abbffe837ad64845",
+	],
+	[
+		"wipe-up",
+		"jianying-local-6724849456891564557",
+		"0e59dba337f50d2166251cf0e9747add",
+	],
+	[
+		"wipe-down",
+		"jianying-local-6724849752921346573",
+		"e9ca8580d0ca9c32f258e3414f73722e",
+	],
+	[
+		"wipe-right",
+		"jianying-local-6724849898857959950",
+		"1a82500ac3215a87d25845748d2f160c",
+	],
+	[
+		"wipe-left",
+		"jianying-local-6724849999336706573",
+		"e57a1073d4430dafa1ee56e300d1131f",
+	],
+	[
+		"star-mask",
+		"jianying-local-6751564373317128708",
+		"e4040e410acdbd1147932a56a0ef1796",
+	],
+	[
+		"move-right",
+		"jianying-local-6726711296063967748",
+		"2e46c4b5b3e23b5e1ea5561646a08f31",
+	],
+	[
+		"radial-scan",
+		"jianying-local-6851775006418932238",
+		"929e405292041f552180d47147e03ff7",
+	],
+	[
+		"circle-mask",
+		"jianying-local-6725767129519362573",
+		"a7eb1d47f97049b17f49669622d07f3d",
+	],
+	[
+		"circle-mask-in",
+		"jianying-local-6724850215364334083",
+		"6e20b15ffab8612a316a844a4cbe216a",
+	],
+	["ring-space", "jianying-local-3d-space", "aaecc038f6543411f601608fc5539f0b"],
+	["radial-zoom", "jianying-local-radial", "06cc8d49c558d57e21207f68a6a7dbc0"],
+	[
+		"sweep-up",
+		"jianying-local-6724227090872275463",
+		"f941809bfd23e7c058db37ae8596408a",
+	],
+	[
+		"sweep-down",
+		"jianying-local-6724227330190873100",
+		"e97c825f858a19d46365f0baa6a1a617",
+	],
+	[
+		"sweep-right",
+		"jianying-local-6724227599616184836",
+		"3b51cd7d0fd2f5e6938bec0f0a77c4ef",
+	],
+	[
+		"sweep-left",
+		"jianying-local-6724227717195108867",
+		"6a42e759eaf373242b4a28421b3c0f54",
+	],
+] as const;
+
+const catalog = new Map(JIANYING_TRANSITIONS.map((entry) => [entry.id, entry]));
+
+export const INDEPENDENT_CATALOG = versions.flatMap(
+	([id, nativeId, packageHash]) => {
+		const entry = catalog.get(nativeId);
+		if (
+			!entry ||
+			entry.metadataMd5 !== packageHash ||
+			entry.runtimeKind !== "transition-segment"
+		)
+			return [];
+		const { localizedName, defaultDuration } = entry;
+		const name = id
+			.split("-")
+			.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+			.join(" ");
+		return [
+			{ id, name, localizedName, defaultDuration, nativeId, packageHash },
+		];
+	}
+);
