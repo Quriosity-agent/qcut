@@ -22,6 +22,13 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst, const Wind
   if (pose.width <= 0 || pose.height <= 0 || pose.opacity <= 0) return;
   const float sx = 1 / (w * pose.width), sy = 1 / (h * pose.height);
   const float c = std::cos(pose.degrees * radians), s = std::sin(pose.degrees * radians);
+  // Native rotated quads widen each diagonal vertex by 1e-5 world units.
+  // Ten UV spans share that offset, and two world units span the viewport height.
+  const float padding = h * 1e-5f / 20;
+  const float width = w * pose.width, height = h * pose.height;
+  const float xx = c * width + padding, yy = c * height + padding;
+  const float xy = -s * height, yx = s * width;
+  const float det = xx * yy - xy * yx;
   if (pose.degrees == 0 && (std::abs(pose.cx - .5f) > .5f * (1 + pose.width) ||
                             std::abs(pose.cy - .5f) > .5f * (1 + pose.height)))
     return;
@@ -46,7 +53,14 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst, const Wind
   }
   parallelPass(size, dst, [&](float x, float y, std::size_t index) {
     const float dx = x - cx, dy = y - cy;
-    const UV uv{.5f + (c * dx + s * dy) * sx, .5f + (c * dy - s * dx) * sy};
+    UV uv{.5f + (c * dx + s * dy) * sx, .5f + (c * dy - s * dx) * sy};
+    if (pose.degrees != 0 && det != 0) {
+      // Invert the expanded plane around the fixed vertex opposite the diagonal.
+      const float anchor = uv.u <= uv.v ? -4.5f : 5.5f;
+      const float du = uv.u - anchor, dv = uv.v + anchor - 1;
+      uv.u -= (padding / det) * (yy * du - xy * dv);
+      uv.v -= (padding / det) * (xx * dv - yx * du);
+    }
     const auto back = readColor(dst, index);
     if (!uv.inside()) return back;
     auto front = texture(size, src, uv);
