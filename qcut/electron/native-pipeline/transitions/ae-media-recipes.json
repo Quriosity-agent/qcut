@@ -1908,7 +1908,22 @@
 						"curve": "ease",
 						"clock": "video",
 						"minAspect": 0,
-						"maxAspect": 0.65,
+						"maxAspect": 0.51216133,
+						"scale": 1,
+						"wide": {
+							"zoom": [[0, 0.5], [1.6, 0.5], [1.96, 1.3]]
+						}
+					},
+					{
+						"source": "image",
+						"asset": "fangk.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [0.28, 0.32, 0, 1],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 0.51216133,
+						"maxAspect": 0.65625,
 						"scale": 1,
 						"wide": {
 							"zoom": [[0, 0.52], [1.6, 0.52], [1.96, 1.3]]
@@ -1922,7 +1937,7 @@
 						"fade": [0.28, 0.32, 0, 1],
 						"curve": "ease",
 						"clock": "video",
-						"minAspect": 0.65,
+						"minAspect": 0.65625,
 						"maxAspect": 0.875,
 						"scale": 1,
 						"wide": {
@@ -1938,7 +1953,7 @@
 						"curve": "ease",
 						"clock": "video",
 						"minAspect": 0.875,
-						"maxAspect": 1.2,
+						"maxAspect": 1.388888889,
 						"scale": 1,
 						"wide": {
 							"zoom": [[0, 0.8], [1.6, 0.8], [1.96, 1.3]]
@@ -1952,8 +1967,8 @@
 						"fade": [0.28, 0.32, 0, 1],
 						"curve": "ease",
 						"clock": "video",
-						"minAspect": 1.2,
-						"maxAspect": 1.89,
+						"minAspect": 1.388888889,
+						"maxAspect": 1.813888889,
 						"scale": 1,
 						"wide": {
 							"zoom": [[0, 0.6], [1.6, 0.6], [1.96, 1.3]]
@@ -1967,11 +1982,41 @@
 						"fade": [0.28, 0.32, 0, 1],
 						"curve": "ease",
 						"clock": "video",
-						"minAspect": 1.89,
-						"maxAspect": 5,
+						"minAspect": 1.813888889,
+						"maxAspect": 1.925,
+						"scale": 1,
+						"wide": {
+							"zoom": [[0, 0.56], [1.6, 0.56], [1.96, 1.3]]
+						}
+					},
+					{
+						"source": "image",
+						"asset": "fangk.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [0.28, 0.32, 0, 1],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 1.925,
+						"maxAspect": 2.175,
 						"scale": 1,
 						"wide": {
 							"zoom": [[0, 0.52], [1.6, 0.52], [1.96, 1.3]]
+						}
+					},
+					{
+						"source": "image",
+						"asset": "fangk.mp4",
+						"fps": 25,
+						"packed": true,
+						"fade": [0.28, 0.32, 0, 1],
+						"curve": "ease",
+						"clock": "video",
+						"minAspect": 2.175,
+						"maxAspect": 65536,
+						"scale": 1,
+						"wide": {
+							"zoom": [[0, 0.44], [1.6, 0.44], [1.96, 1.3]]
 						}
 					}
 				]
@@ -1994,57 +2039,40 @@
 						"fade": [1.6, 1.96, 1, 0],
 						"curve": "ease",
 						"clock": "video",
-						"minAspect": 0,
-						"maxAspect": 0.65,
-						"scale": 0.52
-					},
-					{
-						"source": "image",
-						"asset": "shubiao.mp4",
-						"fps": 25,
-						"packed": true,
-						"fade": [1.6, 1.96, 1, 0],
-						"curve": "ease",
-						"clock": "video",
-						"minAspect": 0.65,
-						"maxAspect": 0.875,
-						"scale": 0.7
-					},
-					{
-						"source": "image",
-						"asset": "shubiao.mp4",
-						"fps": 25,
-						"packed": true,
-						"fade": [1.6, 1.96, 1, 0],
-						"curve": "ease",
-						"clock": "video",
-						"minAspect": 0.875,
-						"maxAspect": 1.2,
-						"scale": 0.8
-					},
-					{
-						"source": "image",
-						"asset": "shubiao.mp4",
-						"fps": 25,
-						"packed": true,
-						"fade": [1.6, 1.96, 1, 0],
-						"curve": "ease",
-						"clock": "video",
-						"minAspect": 1.2,
-						"maxAspect": 1.89,
-						"scale": 0.6
-					},
-					{
-						"source": "image",
-						"asset": "shubiao.mp4",
-						"fps": 25,
-						"packed": true,
-						"fade": [1.6, 1.96, 1, 0],
-						"curve": "ease",
-						"clock": "video",
-						"minAspect": 1.89,
-						"maxAspect": 5,
-						"scale": 0.52
+						"variants": [
+							{
+								"minAspect": 0,
+								"scale": 0.5
+							},
+							{
+								"minAspect": 0.51216133,
+								"scale": 0.52
+							},
+							{
+								"minAspect": 0.65625,
+								"scale": 0.7
+							},
+							{
+								"minAspect": 0.875,
+								"scale": 0.8
+							},
+							{
+								"minAspect": 1.388888889,
+								"scale": 0.6
+							},
+							{
+								"minAspect": 1.813888889,
+								"scale": 0.56
+							},
+							{
+								"minAspect": 1.925,
+								"scale": 0.52
+							},
+							{
+								"minAspect": 2.175,
+								"scale": 0.45
+							}
+						]
 					}
 				],
 				"base": "A",
