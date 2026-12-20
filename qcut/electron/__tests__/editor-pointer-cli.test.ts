@@ -7,6 +7,7 @@ import {
 	handleKeyboardCommand,
 	handlePointerCommand,
 	handleWindowsCommand,
+	runPointerSequence,
 	waitForEditorUi,
 } from "../native-pipeline/cli/cli-handlers-pointer.js";
 import { parseSessionLine } from "../native-pipeline/cli/cli-runner/session.js";
@@ -1741,5 +1742,245 @@ describe("editor pointer CLI handlers", () => {
 		});
 		expect(invalidResult.success).toBe(false);
 		expect(invalidResult.error).toContain("both --x");
+	});
+});
+
+it("protects legacy editors from a named hide clearing every pointer", async () => {
+	const post = vi.fn();
+	const requireCapability = vi
+		.fn()
+		.mockRejectedValue(new Error("Unsupported version"));
+	const client = { post, requireCapability } as unknown as EditorApiClient;
+	const options = parseCliArgs(["editor:pointer:hide", "--pointer-id", "剪辑"]);
+	await expect(handlePointerCommand({ client, options })).rejects.toThrow(
+		"Unsupported version"
+	);
+	expect(requireCapability).toHaveBeenCalledWith(
+		expect.objectContaining({ name: "state.pointer", minVersion: "1.3.0" })
+	);
+	expect(post).not.toHaveBeenCalled();
+});
+
+describe("pointer scope preflight", () => {
+	it.each([
+		{ action: "swarm", value: "bogus" },
+		{ action: "hide", value: "0" },
+		{ action: "click", value: "1.5" },
+		{ action: "sequence", value: "-1" },
+		{ action: "state", value: "" },
+	])("rejects an invalid window before $action", async ({ action, value }) => {
+		const { client, post, requireCapability } = createClient();
+		const options = parseCliArgs([
+			"editor:pointer:" + action,
+			"--window-id=" + value,
+			"--pointer-id",
+			"Cut",
+			"--data",
+			"[]",
+			"--actions",
+			'[{"action":"hide"}]',
+		]);
+		const result = await handlePointerCommand({ client, options });
+		expect(result).toMatchObject({
+			success: false,
+			error: expect.stringContaining("--window-id"),
+		});
+		expect(requireCapability).not.toHaveBeenCalled();
+		expect(post).not.toHaveBeenCalled();
+	});
+	it("also rejects an invalid window for keyboard actions", async () => {
+		const { client, post, requireCapability } = createClient();
+		const options = parseCliArgs([
+			"editor:keyboard:press",
+			"--keys",
+			"Enter",
+			"--window-id",
+			"bad",
+		]);
+		expect((await handleKeyboardCommand({ client, options })).success).toBe(
+			false
+		);
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+	it("gates a window-only hide on support for scoped hide", async () => {
+		const { client, post, requireCapability } = createClient();
+		requireCapability.mockRejectedValue(new Error("Unsupported version"));
+		await expect(
+			handlePointerCommand({
+				client,
+				options: parseCliArgs(["editor:pointer:hide", "--window-id", "3"]),
+			})
+		).rejects.toThrow("Unsupported version");
+		expect(post).not.toHaveBeenCalled();
+	});
+	it.each([
+		{ pointerId: "Cut", action: { action: "hide" } },
+		{ windowId: 3, action: { type: "hide" } },
+		{
+			action: { action: "swarm", pointers: [{ pointerId: "Mix", x: 2, y: 3 }] },
+		},
+	])("checks the full sequence before recording or dispatch (%#)", async ({
+		action,
+		...scope
+	}) => {
+		const { client, post, requireCapability } = createClient();
+		requireCapability.mockRejectedValue(new Error("Unsupported version"));
+		const options = makeOptions({
+			command: "editor:demo:run",
+			values: {
+				...scope,
+				record: "preflight.mp4",
+				actions: JSON.stringify([{ action: "move", x: 1, y: 2 }, action]),
+			},
+		});
+		await expect(runPointerSequence({ client, options })).rejects.toThrow(
+			"Unsupported version"
+		);
+		expect(requireCapability).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "state.pointer", minVersion: "1.3.0" })
+		);
+		expect(post).not.toHaveBeenCalled();
+	});
+	it("uses the sequence scope and honors per-action pointer overrides", async () => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				pointerId: "Cut",
+				windowId: 3,
+				actions: JSON.stringify([
+					{ action: "hide" },
+					{ action: "hide", pointerId: "Mix" },
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(requireCapability).toHaveBeenCalledTimes(1);
+		expect(post).toHaveBeenNthCalledWith(1, "/api/claude/pointer/hide", {
+			pointerId: "Cut",
+			windowId: 3,
+		});
+		expect(post).toHaveBeenNthCalledWith(2, "/api/claude/pointer/hide", {
+			pointerId: "Mix",
+			windowId: 3,
+		});
+	});
+});
+
+describe("swarm sequence timing", () => {
+	const pointers = [{ pointerId: "Cut", x: 20, y: 30 }];
+	it.each([
+		{ durationMs: 5000, speed: 0.5 },
+		{ durationMs: 5000 },
+		{ durationMs: -1 },
+		{ durationMs: "bad" },
+		{ durationMs: null },
+		{ speed: 0 },
+		{ speed: 0.01 },
+	])("rejects invalid timing before any input or recording (%#)", async (step) => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				record: "preflight.mp4",
+				speed: 0.5,
+				actions: JSON.stringify([
+					{ action: "hide" },
+					{ action: "swarm", pointers, ...step },
+				]),
+			},
+		});
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(false);
+		expect(result.error).toMatch(step.speed === 0 ? /speed/ : /5000/);
+		expect(requireCapability).not.toHaveBeenCalled();
+		expect(post).not.toHaveBeenCalled();
+	});
+	it("respects step speed, sequence speed, the upper bound and instant movement", async () => {
+		const { client, post } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				speed: 0.5,
+				actions: JSON.stringify([
+					{ action: "swarm", pointers, durationMs: 2500 },
+					{ type: "swarm", pointers, speed: 0.25 },
+					{ action: "swarm", pointers, durationMs: 0 },
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(post).toHaveBeenNthCalledWith(
+			1,
+			"/api/claude/pointer/swarm",
+			expect.objectContaining({ durationMs: 5000 })
+		);
+		expect(post).toHaveBeenNthCalledWith(
+			2,
+			"/api/claude/pointer/swarm",
+			expect.objectContaining({ durationMs: 2200 })
+		);
+		expect(post).toHaveBeenNthCalledWith(
+			3,
+			"/api/claude/pointer/swarm",
+			expect.objectContaining({ durationMs: 0 })
+		);
+	});
+	it("skips sleep and idle steps in both preflight and execution", async () => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				skipIdle: true,
+				actions: JSON.stringify([
+					{ action: "sleep", pointerId: "Cut" },
+					{ type: "sleep", pointerId: 3 },
+					{ action: "swarm", idle: true, durationMs: 9000, pointerId: null },
+					{ action: "hide" },
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(requireCapability).not.toHaveBeenCalled();
+		expect(post).toHaveBeenCalledTimes(1);
+		expect(post).toHaveBeenCalledWith("/api/claude/pointer/hide", {});
+	});
+});
+
+describe("pointer ID operands", () => {
+	const command = "editor:pointer:state";
+	it.each(
+		[["--pointer-id"], ["--pointer-id", "--json"], ["--pointer-id="]].map(
+			(args) => ({ args })
+		)
+	)("rejects a missing operand in one-shot and session commands (%#)", ({
+		args,
+	}) => {
+		expect(() => parseCliArgs([command, ...args])).toThrow(
+			"Missing value for --pointer-id"
+		);
+		expect(() => parseSessionLine([command, ...args].join(" "), {})).toThrow(
+			"Missing value for --pointer-id"
+		);
+	});
+	it("distinguishes omission from string names", () => {
+		expect(parseCliArgs([command]).pointerId).toBeUndefined();
+		expect(parseSessionLine(command, {})?.pointerId).toBeUndefined();
+		expect(parseCliArgs([command, "--pointer-id", "true"]).pointerId).toBe(
+			"true"
+		);
+		expect(
+			parseSessionLine(command + " --pointer-id 剪辑", {})?.pointerId
+		).toBe("剪辑");
+		expect(parseCliArgs([command, "--pointer-id=--edit"]).pointerId).toBe(
+			"--edit"
+		);
 	});
 });

@@ -10,6 +10,8 @@
  *
  * @module electron/utility/utility-main-requests
  */
+import { POINTER_REQUEST_TIMEOUT_MS } from "../types/claude-pointer-api.js";
+import { UTILITY_BRIDGE_MARGIN_MS } from "../claude/handlers/claude-media-deadlines.js";
 import type {
 	MainResponseMessage,
 	UtilityMainRequestMessage,
@@ -28,6 +30,19 @@ export const MAIN_REQUEST_TIMEOUT_MS = 10_000;
  * process request timed out" while the renderer is still coming up.
  */
 const SCREEN_RECORDING_TIMEOUT_MS = 35_000;
+
+function isInputChannel({ channel }: { channel: string }) {
+	return channel.startsWith("pointer:") || channel.startsWith("keyboard:");
+}
+
+function defaultTimeoutMs({ channel }: { channel: string }) {
+	if (channel.startsWith("screen-recording:"))
+		return SCREEN_RECORDING_TIMEOUT_MS;
+	// Pointer and keyboard actions share a queue. The HTTP route owns their timeout.
+	if (isInputChannel({ channel }))
+		return POINTER_REQUEST_TIMEOUT_MS + UTILITY_BRIDGE_MARGIN_MS;
+	return MAIN_REQUEST_TIMEOUT_MS;
+}
 
 export interface MainRequests {
 	/**
@@ -60,11 +75,7 @@ export function createMainRequests({
 		requestFromMain(channel, data, options = {}) {
 			return new Promise((resolve, reject) => {
 				const id = `req-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-				const timeoutMs =
-					options.timeoutMs ??
-					(channel.startsWith("screen-recording:")
-						? SCREEN_RECORDING_TIMEOUT_MS
-						: MAIN_REQUEST_TIMEOUT_MS);
+				const timeoutMs = options.timeoutMs ?? defaultTimeoutMs({ channel });
 				const timer = setTimeout(() => {
 					pending.delete(id);
 					reject(new Error(`Main process request timed out: ${channel}`));
@@ -81,15 +92,23 @@ export function createMainRequests({
 					},
 				});
 
-				// The deadline lets main skip work this request has stopped
-				// waiting for.
-				post({
-					type: "main-request",
-					id,
-					channel,
-					data,
-					deadline: Date.now() + timeoutMs,
-				});
+				// The transport margin is only for the reply. Never renew the input budget on IPC.
+				const now = Date.now();
+				let deadline = now + timeoutMs;
+				let payload = data;
+				if (isInputChannel({ channel })) {
+					const request =
+						typeof data.request === "object" && data.request !== null
+							? data.request
+							: {};
+					const routeDeadline =
+						"deadline" in request && typeof request.deadline === "number"
+							? request.deadline
+							: now + POINTER_REQUEST_TIMEOUT_MS;
+					deadline = Math.min(deadline, routeDeadline);
+					payload = { ...data, request: { ...request, deadline } };
+				}
+				post({ type: "main-request", id, channel, data: payload, deadline });
 			});
 		},
 		answered(message) {

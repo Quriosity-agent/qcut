@@ -254,6 +254,18 @@ const PARAM_PROPERTIES: Record<string, ParamProperty> = {
 		type: "number",
 		description: "Timeout in milliseconds (--timeout-ms).",
 	},
+	durationMs: {
+		type: "number",
+		description: "Movement duration in milliseconds, 0–5000 (--duration-ms).",
+	},
+	pointerId: {
+		type: "string",
+		description: "Name of the virtual cursor to control (--pointer-id).",
+	},
+	windowId: {
+		type: "integer",
+		description: "Positive editor window ID from editor:windows (--window-id).",
+	},
 	intervalMs: {
 		type: "number",
 		description: "Polling interval in milliseconds (--interval-ms).",
@@ -364,6 +376,7 @@ const EDITOR_COMMANDS = [
 	"editor:snapshot:select",
 	"editor:snapshot:check",
 	"editor:pointer:move",
+	"editor:pointer:swarm",
 	"editor:pointer:hover",
 	"editor:pointer:click",
 	"editor:pointer:double-click",
@@ -479,6 +492,7 @@ const SNAPSHOT_ACTION_LABELS: Record<string, string> = {
 };
 
 const POINTER_ACTION_LABELS: Record<string, string> = {
+	swarm: "Move named cursors together without dispatching input",
 	move: "Move to an element or coordinate",
 	hover: "Hover over an element",
 	click: "Click an element",
@@ -775,6 +789,20 @@ function getCommandParamsSchema({
 					required: ["projectId", "url"],
 					optional: withCommonConnectionOptions({ optional: ["filename"] }),
 				});
+			case "editor:pointer:swarm": {
+				const schema = createParamsSchema({
+					required: ["data"],
+					optional: withCommonConnectionOptions({
+						optional: ["durationMs", "windowId"],
+					}),
+				});
+				schema.properties.data = {
+					type: "string",
+					description:
+						"JSON array of 1–12 {pointerId, x, y} or {pointerId, ref} targets with unique IDs, or @file input (--data).",
+				};
+				return schema;
+			}
 			case "editor:pointer:wait-for":
 				return createParamsSchema({
 					optional: withCommonConnectionOptions({
@@ -786,6 +814,8 @@ function getCommandParamsSchema({
 					required: ["actions"],
 					optional: withCommonConnectionOptions({
 						optional: [
+							"pointerId",
+							"windowId",
 							"record",
 							"eventTrack",
 							"speed",
@@ -1053,6 +1083,7 @@ function getCommandParamsSchema({
 
 		if (module === "pointer") {
 			removeKey({ values: required, key: "projectId" });
+			add("pointerId", "windowId");
 			if (action !== "hide") add("foreground");
 			if (action === "drag") {
 				add("fromRef", "fromX", "fromY", "toRef", "toX", "toY");

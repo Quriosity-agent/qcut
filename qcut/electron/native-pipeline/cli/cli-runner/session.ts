@@ -107,6 +107,27 @@ function parseFiniteSessionNumber({
 	return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+/** Non-strict parseArgs can return true or consume the next flag as a name. */
+export function parsePointerIdOperand({
+	value,
+	args,
+	command,
+}: {
+	value: unknown;
+	args: string[];
+	command: string;
+}): string | undefined {
+	if (value === undefined) return;
+	if (
+		typeof value !== "string" ||
+		!value.trim() ||
+		(value.startsWith("--") && !args.includes("--pointer-id=" + value))
+	) {
+		throw new Error(`Missing value for --pointer-id in "${command}"`);
+	}
+	return value;
+}
+
 /**
  * Parse a single command line into CLIRunOptions.
  * Uses lightweight arg parsing without process.exit.
@@ -164,6 +185,11 @@ export function parseSessionLine(
 		tab: baseOptions.tab,
 		session: baseOptions.session,
 		...parsed.options,
+		pointerId: parsePointerIdOperand({
+			value: parsed.options.pointerId,
+			args: argTokens,
+			command,
+		}),
 	};
 }
 
@@ -320,6 +346,7 @@ function parseSessionArgs(args: string[]): {
 			files: { type: "string" },
 			"seek-mode": { type: "string" },
 			"window-id": { type: "string" },
+			"pointer-id": { type: "string" },
 			force: { type: "boolean", default: false },
 			discard: { type: "boolean", default: false },
 			replace: { type: "boolean", default: false },
@@ -492,6 +519,8 @@ function parseSessionArgs(args: string[]): {
 		if (values.files) result.files = values.files as string;
 		if (values["seek-mode"]) result.seekMode = values["seek-mode"] as string;
 		// Strict, as in the one-shot parser: unreadable text stays NaN.
+		if (typeof values["pointer-id"] === "string")
+			result.pointerId = values["pointer-id"];
 		result.windowId = parseStrictSessionNumber({ value: values["window-id"] });
 		if (values.force) result.force = true;
 		if (values.discard) result.discard = true;

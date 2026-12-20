@@ -125,4 +125,35 @@ describe("AgentPointerOverlay", () => {
 		});
 		expect(container.querySelector("polyline")).toBeNull();
 	});
+
+	it("keeps independent colors, trails and badges when a named cursor disappears", () => {
+		const { container } = render(<AgentPointerOverlay />);
+		const first = { pointerId: "Clip", colorIndex: 0, inputMode: null };
+		const second = { pointerId: "Audio", colorIndex: 1, inputMode: null };
+		act(() => {
+			for (const cursor of [first, second]) {
+				pointerBridge.emit(
+					pointerState({ overrides: { ...cursor, dragging: true } })
+				);
+				pointerBridge.emit(
+					pointerState({ overrides: { ...cursor, x: 330, dragging: true } })
+				);
+			}
+		});
+		expect(screen.getAllByTestId("agent-pointer-cursor")).toHaveLength(2);
+		expect(screen.queryByRole("status")).toBeNull();
+		const badge = screen.getByText("Audio");
+		expect(screen.getByText("Clip").style.backgroundColor).not.toEqual(
+			badge.style.backgroundColor
+		);
+		expect(container.querySelectorAll("polyline")).toHaveLength(2);
+		act(() =>
+			pointerBridge.emit(
+				pointerState({ overrides: { ...first, visible: false } })
+			)
+		);
+		expect(screen.queryByText("Clip")).toBeNull();
+		expect(screen.getByText("Audio")).toBe(badge);
+		expect(container.querySelectorAll("polyline")).toHaveLength(1);
+	});
 });

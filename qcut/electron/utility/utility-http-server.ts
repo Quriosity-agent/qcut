@@ -669,8 +669,14 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 			(await requestFromMain("pointer:scroll", {
 				request,
 			})) as AgentPointerResult,
-		hide: async () =>
-			(await requestFromMain("pointer:hide", {})) as AgentPointerResult,
+		hide: async (request) =>
+			(await requestFromMain("pointer:hide", {
+				request,
+			})) as AgentPointerResult,
+		swarm: async (request) =>
+			(await requestFromMain("pointer:swarm", {
+				request,
+			})) as AgentPointerVisualState[],
 		hitTest: async (request) =>
 			(await requestFromMain("pointer:hit-test", {
 				request,
@@ -691,7 +697,6 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 			(await requestFromMain("keyboard:type", {
 				request,
 			})) as AgentKeyboardResult,
-		timeoutMs: 15_000,
 	});
 	registerClaudeEventsRoutes(router, {
 		/** Lists recorded Claude/editor events through the bridge. */

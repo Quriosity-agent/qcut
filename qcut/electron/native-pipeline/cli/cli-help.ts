@@ -58,7 +58,7 @@ Editor Commands (requires running QCut — use --project-id for most):
   editor:auth:*, editor:diagnostics:*, editor:mcp:forward-html,
   editor:ui:switch-panel, editor:ui:context-menu,
   editor:navigator:*,
-  editor:pointer:move, editor:pointer:hover, editor:pointer:click,
+  editor:pointer:swarm, editor:pointer:move, editor:pointer:hover, editor:pointer:click,
   editor:pointer:double-click, editor:pointer:right-click,
   editor:pointer:drag, editor:pointer:scroll, editor:pointer:hide,
   editor:pointer:wait-for, editor:pointer:sequence,

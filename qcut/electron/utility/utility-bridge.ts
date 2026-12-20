@@ -117,6 +117,8 @@ import type {
 	AgentPointerHitTestRequest,
 	AgentPointerDragRequest,
 	AgentPointerMoveRequest,
+	AgentPointerScope,
+	AgentPointerSwarmRequest,
 	AgentPointerScrollRequest,
 	EditorStateRequest,
 	EditorSnapshotCheckRequest,
@@ -536,6 +538,8 @@ async function handleMainRequest(
 	// Everything below talks to the editor, so a closed window is reopened
 	// rather than failing the request. Reopening can outlast the caller's
 	// wait, and a mutation it has given up on must not run afterwards.
+	if (deadline !== undefined && Date.now() >= deadline)
+		throw new Error("Request expired before opening the editor for " + channel);
 	const win = await ensureMainWindow(
 		deadline === undefined ? {} : { timeoutMs: deadline - Date.now() }
 	);
@@ -570,7 +574,6 @@ async function handleWindowRequest({
 			win: windowFor(request),
 			resolveRef: resolveEditorSnapshotRef,
 		});
-	const pointerController = controllerFor();
 
 	switch (channel) {
 		case UTILITY_LOCAL_VIDEO_EXPORT_CHANNEL: {
@@ -718,11 +721,13 @@ async function handleWindowRequest({
 		}
 
 		case "pointer:state": {
-			return controllerFor(
-				(data as { request?: { windowId?: number } }).request
-			).getState();
+			const { request } = data as { request?: AgentPointerScope };
+			return controllerFor(request).getState(request);
 		}
-
+		case "pointer:swarm": {
+			const { request } = data as { request: AgentPointerSwarmRequest };
+			return controllerFor(request).swarm(request);
+		}
 		case "pointer:move": {
 			const req = data as { request: AgentPointerMoveRequest };
 			return controllerFor(req.request).move(req.request);
@@ -759,7 +764,8 @@ async function handleWindowRequest({
 		}
 
 		case "pointer:hide": {
-			return pointerController.hide();
+			const { request } = data as { request?: AgentPointerScope };
+			return controllerFor(request).hide(request);
 		}
 
 		case "pointer:hit-test": {

@@ -2,6 +2,7 @@ import type { BrowserWindow } from "electron";
 import {
 	AGENT_POINTER_STATE_CHANNEL,
 	type AgentPointerAction,
+	type AgentPointerPoint,
 	type AgentPointerVisualState,
 } from "../../types/claude-api.js";
 
@@ -36,6 +37,7 @@ function actionLabel({ action }: { action: AgentPointerAction }): string {
 
 export class AgentPointerVisualStateStore {
 	private readonly win: BrowserWindow;
+	position: AgentPointerPoint | null = null;
 	private idleTimer: ReturnType<typeof setTimeout> | undefined;
 	private state: AgentPointerVisualState = {
 		visible: false,
@@ -53,7 +55,12 @@ export class AgentPointerVisualStateStore {
 		timestamp: Date.now(),
 	};
 
-	constructor({ win }: { win: BrowserWindow }) {
+	constructor({
+		win,
+		pointerId,
+		colorIndex,
+	}: { win: BrowserWindow; pointerId?: string; colorIndex?: number }) {
+		if (pointerId) this.state = { ...this.state, pointerId, colorIndex };
 		this.win = win;
 	}
 

@@ -534,6 +534,8 @@ export type PlatformAgentPointerAction =
 	| "scroll";
 
 export interface PlatformAgentPointerVisualState {
+	pointerId?: string;
+	colorIndex?: number;
 	visible: boolean;
 	active: boolean;
 	action: PlatformAgentPointerAction;

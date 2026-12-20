@@ -26,7 +26,7 @@ import { StreamEmitter, NullEmitter } from "../infra/stream-emitter.js";
 import { DebugStream } from "../infra/debug-stream.js";
 import { setFFmpegDebugLogging } from "../../ffmpeg/constants.js";
 import { formatCommandOutput } from "./cli-output-formatters.js";
-import { runSession } from "./cli-runner/session.js";
+import { parsePointerIdOperand, runSession } from "./cli-runner/session.js";
 import { emitJsonResult, jsonOk, jsonError } from "./json-output.js";
 import {
 	COMMANDS_REGISTRY,
@@ -488,6 +488,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			files: { type: "string" },
 			"seek-mode": { type: "string" },
 			"window-id": { type: "string" },
+			"pointer-id": { type: "string" },
 			"hold-ms": { type: "string" },
 			"duration-ms": { type: "string" },
 			steps: { type: "string" },
@@ -1214,6 +1215,11 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		// Strict: text that is not a number stays visible as NaN, so
 		// `windows focus --window-id nope` is refused instead of raising
 		// the first window.
+		pointerId: parsePointerIdOperand({
+			value: values["pointer-id"],
+			args: commandArgs,
+			command,
+		}),
 		windowId: parseStrictCliNumber({ value: values["window-id"] }),
 		holdMs: parseFiniteCliNumber({ value: values["hold-ms"] }),
 		durationMs: parseFiniteCliNumber({ value: values["duration-ms"] }),

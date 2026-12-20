@@ -45,14 +45,24 @@ import {
 } from "./cli-handlers-pointer-list-drag.js";
 
 /** Optional window scope shared by every pointer, keyboard, and probe request. */
-function windowScope(options: Pick<CLIRunOptions, "windowId">): {
-	windowId?: number;
-} {
-	return typeof options.windowId === "number" &&
-		Number.isInteger(options.windowId) &&
-		options.windowId > 0
-		? { windowId: options.windowId }
-		: {};
+function windowScope({ windowId }: Pick<CLIRunOptions, "windowId">) {
+	return windowId === undefined ? {} : { windowId };
+}
+
+export function windowScopeError({
+	windowId,
+}: Pick<CLIRunOptions, "windowId">): CLIResult | undefined {
+	if (
+		windowId === undefined ||
+		(Number.isSafeInteger(windowId) && windowId > 0)
+	)
+		return;
+	// Dropping an invalid id or serializing NaN as null would target the first window.
+	return {
+		success: false,
+		error:
+			"--window-id must be a positive whole number (see `qcut editor windows`)",
+	};
 }
 
 /**
@@ -72,22 +82,28 @@ export async function handleWindowsCommand({
 		return { success: true, data };
 	}
 	if (action === "focus") {
-		// A window id that was given must be usable: falling back to the
-		// first window would raise the wrong one and report success.
-		const scope = windowScope(options);
-		if (options.windowId !== undefined && scope.windowId === undefined) {
-			return {
-				success: false,
-				error:
-					"--window-id must be a positive whole number (see `qcut editor windows`)",
-			};
-		}
-		const data = await client.post("/api/claude/windows/focus", scope);
+		const invalid = windowScopeError(options);
+		if (invalid) return invalid;
+		const data = await client.post(
+			"/api/claude/windows/focus",
+			windowScope(options)
+		);
 		return { success: true, data };
 	}
 	return {
 		success: false,
 		error: `Unknown windows action: ${action}. Available: focus (or none, to list the windows)`,
+	};
+}
+
+export function pointerScope(
+	options: Pick<CLIRunOptions, "windowId" | "pointerId">
+) {
+	return {
+		...windowScope(options),
+		...(options.pointerId !== undefined
+			? { pointerId: options.pointerId }
+			: {}),
 	};
 }
 
@@ -130,7 +146,7 @@ export async function postTargetAction({
 			? { durationMs: scaledDuration(options.durationMs, speed, 220) }
 			: {}),
 		...inputFields.fields,
-		...windowScope(options),
+		...pointerScope(options),
 	});
 	if (options.waitFor) {
 		const waited = await waitForRequestedState({
@@ -212,7 +228,7 @@ async function handleSemanticTimelineSeek({
 			from: fromPoint,
 			to: toPoint,
 			inputMode,
-			...windowScope(options),
+			...pointerScope(options),
 			dnd: "mouse",
 			holdMs: scaledDuration(options.holdMs, speed, 120),
 			durationMs: scaledDuration(options.durationMs, speed, 450),
@@ -260,13 +276,13 @@ async function handleSemanticTimelineSeek({
 	const animationStart = await client.post("/api/claude/pointer/move", {
 		...fromPoint,
 		inputMode,
-		...windowScope(options),
+		...pointerScope(options),
 		durationMs: scaledDuration(undefined, speed, 120),
 	});
 	const animationEnd = await client.post("/api/claude/pointer/move", {
 		...toPoint,
 		inputMode,
-		...windowScope(options),
+		...pointerScope(options),
 		durationMs: scaledDuration(options.durationMs, speed, 450),
 	});
 	return {
@@ -440,7 +456,7 @@ export async function handleDrag({
 			? { dragStartTimeoutMs: options.dragStartTimeoutMs }
 			: {}),
 		...inputFields.fields,
-		...windowScope(options),
+		...pointerScope(options),
 	};
 	await requirePointerInputSupport({ client, options });
 	if (dragMode.mode === "html5") {
@@ -513,7 +529,7 @@ export async function handleScroll({
 		...(hasDeltaX ? { deltaX: options.deltaX } : {}),
 		...(hasDeltaY ? { deltaY: options.deltaY } : {}),
 		...inputFields.fields,
-		...windowScope(options),
+		...pointerScope(options),
 	};
 	const hasTargetOption =
 		options.target !== undefined ||
@@ -553,6 +569,8 @@ export async function handleKeyboardCommand({
 	options: CLIRunOptions;
 }): Promise<CLIResult> {
 	const action = options.command.split(":")[2];
+	const invalid = windowScopeError(options);
+	if (invalid) return invalid;
 	await requirePointerInputSupport({ client, options });
 	if (action === "press") {
 		const keys = options.keys
@@ -647,7 +665,7 @@ export async function handleDropFiles({
 			? { durationMs: scaledDuration(options.durationMs, speed, 220) }
 			: {}),
 		...inputFields.fields,
-		...windowScope(options),
+		...pointerScope(options),
 	});
 	if (options.waitFor) {
 		const waited = await waitForRequestedState({

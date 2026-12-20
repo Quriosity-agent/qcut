@@ -403,6 +403,7 @@ export interface CLIRunOptions {
 	seekMode?: string;
 	/** BrowserWindow id for pointer, keyboard, hit-test, and file-drop commands (default: first window). */
 	windowId?: number;
+	pointerId?: string;
 	holdMs?: number;
 	durationMs?: number;
 	steps?: number;

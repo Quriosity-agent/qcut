@@ -664,7 +664,7 @@ describe("Claude HTTP Server", () => {
 			(cap: { name: string }) => cap.name === "state.pointer"
 		);
 		expect(pointerCapability).toMatchObject({
-			version: "1.2.0",
+			version: "1.3.0",
 			since: "1.2.0",
 		});
 	});
@@ -718,6 +718,58 @@ describe("Claude HTTP Server", () => {
 		);
 		expect(res.body.data.commands[0]).toHaveProperty("paramsSchema");
 		expect(res.body.data.commands[0]).toHaveProperty("requiredCapability");
+	});
+
+	it("allows optional named cursor and window scope on input actions and sequences", async () => {
+		const res = await fetch("/api/claude/commands/registry");
+		for (const action of [
+			"move",
+			"hover",
+			"click",
+			"double-click",
+			"right-click",
+			"drag",
+			"scroll",
+			"hide",
+			"sequence",
+		]) {
+			const command = res.body.data.commands.find(
+				({ name }: { name: string }) => name === "editor:pointer:" + action
+			);
+			expect(command?.paramsSchema.properties, action).toMatchObject({
+				pointerId: { type: "string" },
+				windowId: { type: "integer" },
+			});
+			expect(command.paramsSchema.required ?? []).toEqual(
+				action === "sequence" ? ["actions"] : []
+			);
+		}
+	});
+
+	it("publishes the swarm CLI payload separately from single-pointer targets", async () => {
+		const res = await fetch("/api/claude/commands/registry");
+		const swarm = res.body.data.commands.find(
+			({ name }: { name: string }) => name === "editor:pointer:swarm"
+		);
+		expect(swarm).toMatchObject({
+			requiredCapability: "state.pointer",
+			paramsSchema: {
+				required: ["data"],
+				additionalProperties: false,
+				properties: {
+					data: {
+						type: "string",
+						description: expect.stringMatching(/pointerId.*@file/),
+					},
+					windowId: { type: "integer" },
+					durationMs: { type: "number" },
+					host: { type: "string" },
+				},
+			},
+		});
+		for (const field of ["foreground", "pointerId", "ref", "x", "y"]) {
+			expect(swarm.paramsSchema.properties).not.toHaveProperty(field);
+		}
 	});
 
 	// -- CORS, Media, Export, Project, Diagnostics, MCP ---------------------

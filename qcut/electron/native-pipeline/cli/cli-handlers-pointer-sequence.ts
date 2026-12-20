@@ -5,10 +5,13 @@
  */
 
 import path from "node:path";
+import { MAX_SWARM_DURATION_MS } from "../../types/claude-pointer-api.js";
 import type { EditorApiClient } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
 import type { CLIRunOptions, CLIResult } from "./cli-runner/types.js";
 import {
+	NAMED_POINTER_CAPABILITY,
+	requiresNamedPointerSupport,
 	sleep,
 	getEditorSnapshot,
 	speedMultiplier,
@@ -21,12 +24,39 @@ import {
 	isRecord,
 } from "./cli-handlers-pointer-targets.js";
 import {
+	pointerScope,
+	windowScopeError,
 	postTargetAction,
 	handleDrag,
 	handleScroll,
 	handleKeyboardCommand,
 	handleDropFiles,
 } from "./cli-handlers-pointer-actions.js";
+
+function sequenceStep({
+	action,
+	skipIdle,
+}: {
+	action: Record<string, unknown>;
+	skipIdle?: boolean;
+}) {
+	const name = stringValue(action, "action") ?? stringValue(action, "type");
+	return {
+		name,
+		skipped: skipIdle === true && (name === "sleep" || action.idle === true),
+	};
+}
+
+function swarmDurationMs({
+	action,
+	speed,
+}: {
+	action: Record<string, unknown>;
+	speed: number;
+}) {
+	const duration = action.durationMs === undefined ? 550 : action.durationMs;
+	return typeof duration === "number" ? duration / speed : Number.NaN;
+}
 
 async function executeSequenceAction({
 	client,
@@ -37,7 +67,7 @@ async function executeSequenceAction({
 	baseOptions: CLIRunOptions;
 	action: Record<string, unknown>;
 }): Promise<CLIResult> {
-	const name = stringValue(action, "action") ?? stringValue(action, "type");
+	const { name } = sequenceStep({ action });
 	if (!name)
 		return { success: false, error: "Sequence action is missing 'action'" };
 	const foreground =
@@ -50,6 +80,7 @@ async function executeSequenceAction({
 	}
 	const actionOptions: CLIRunOptions = {
 		...baseOptions,
+		pointerId: stringValue(action, "pointerId") ?? baseOptions.pointerId,
 		foreground,
 		speed,
 		waitFor: undefined,
@@ -152,8 +183,20 @@ async function executeSequenceAction({
 		});
 	}
 
+	if (name === "swarm") {
+		const data = await client.post("/api/claude/pointer/swarm", {
+			pointers: action.pointers,
+			windowId: actionOptions.windowId,
+			durationMs: swarmDurationMs({ action, speed }),
+		});
+		return { success: true, data };
+	}
+
 	if (name === "hide") {
-		const data = await client.post("/api/claude/pointer/hide", {});
+		const data = await client.post(
+			"/api/claude/pointer/hide",
+			pointerScope(actionOptions)
+		);
 		return { success: true, data };
 	}
 
@@ -281,11 +324,6 @@ async function executeSequenceAction({
 
 	if (name === "snapshot") {
 		return { success: true, data: await getEditorSnapshot(client) };
-	}
-
-	if (name === "hide") {
-		const data = await client.post("/api/claude/pointer/hide", {});
-		return { success: true, data };
 	}
 
 	return { success: false, error: `Unsupported sequence action: ${name}` };
@@ -430,6 +468,8 @@ export async function runPointerSequence({
 	client: EditorApiClient;
 	options: CLIRunOptions;
 }): Promise<CLIResult> {
+	const invalid = windowScopeError(options);
+	if (invalid) return invalid;
 	if (!options.actions) return { success: false, error: "Missing --actions" };
 	const parsed = await resolveJsonInput(options.actions);
 	const actions = Array.isArray(parsed)
@@ -439,6 +479,47 @@ export async function runPointerSequence({
 			: undefined;
 	if (!actions)
 		return { success: false, error: "--actions must be a JSON array" };
+
+	// Demo runs enter here directly. Check the entire sequence before recording or sending input.
+	const speed = speedMultiplier(options);
+	let needsNamedPointers = false;
+	for (const step of actions) {
+		if (!isRecord(step)) continue;
+		const { name, skipped } = sequenceStep({
+			action: step,
+			skipIdle: options.skipIdle,
+		});
+		if (skipped) continue;
+		if (name === "swarm") {
+			const stepSpeed = step.speed === undefined ? speed : step.speed;
+			if (
+				typeof stepSpeed !== "number" ||
+				!Number.isFinite(stepSpeed) ||
+				stepSpeed <= 0
+			)
+				return { success: false, error: "Sequence action speed must be > 0" };
+			const durationMs = swarmDurationMs({ action: step, speed: stepSpeed });
+			if (
+				!Number.isFinite(durationMs) ||
+				durationMs < 0 ||
+				durationMs > MAX_SWARM_DURATION_MS
+			)
+				return {
+					success: false,
+					error: `Swarm durationMs after speed adjustment must be between 0 and ${MAX_SWARM_DURATION_MS} ms.`,
+				};
+		}
+		if (step.pointerId !== undefined && typeof step.pointerId !== "string") {
+			return { success: false, error: "Sequence pointerId must be a string" };
+		}
+		needsNamedPointers ||= requiresNamedPointerSupport({
+			action: name,
+			pointerId: step.pointerId ?? options.pointerId,
+			windowId: options.windowId,
+		});
+	}
+	if (needsNamedPointers)
+		await client.requireCapability(NAMED_POINTER_CAPABILITY);
 
 	let recordingStarted = false;
 	let recordingStart: unknown;
@@ -480,15 +561,16 @@ export async function runPointerSequence({
 	const events: Array<Record<string, unknown>> = [];
 	const sequenceStartedAt = Date.now();
 	const eventTrackStartedAt = captureStartedAt ?? sequenceStartedAt;
-	const speed = speedMultiplier(options);
 	let activeRef: string | undefined;
 	try {
 		for (const [index, action] of actions.entries()) {
 			if (!isRecord(action)) {
 				throw new Error(`Action ${index} must be an object`);
 			}
-			const actionName =
-				stringValue(action, "action") ?? stringValue(action, "type");
+			const { name: actionName, skipped } = sequenceStep({
+				action,
+				skipIdle: options.skipIdle,
+			});
 			const contextualAction =
 				actionName === "wait" &&
 				typeof action.value === "string" &&
@@ -497,9 +579,6 @@ export async function runPointerSequence({
 					? { ...action, ref: activeRef }
 					: action;
 			const actionStartedAt = Date.now();
-			const skipped =
-				options.skipIdle === true &&
-				(actionName === "sleep" || action.idle === true);
 			const result = skipped
 				? {
 						success: true,
