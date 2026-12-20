@@ -1,0 +1,153 @@
+"""Black-box tests for the independent RGBA8 transition executable."""
+
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+import unittest
+
+
+class MoveLeftTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        build = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(build.cleanup)
+        cls.binary = Path(build.name) / "transition"
+        source = Path(__file__).resolve().with_name("transition-cli.cpp")
+        compiler = shlex.split(os.environ.get("CXX") or "c++")
+        subprocess.run(
+            [*compiler, "-std=c++20", "-O2", source, "-o", cls.binary],
+            check=True, timeout=90,
+        )
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="左移 test ")
+        self.addCleanup(folder.cleanup)
+        self.a, self.b, self.out = (Path(folder.name) / key for key in ("a", "b", "out"))
+        self.a.write_bytes(bytes(range(16)))
+        self.b.write_bytes(bytes(range(40, 56)))
+
+    def invoke(
+        self, *, frames=2, width=4, height=1, output=None, preset="move-left",
+        error=None, extra=(),
+    ):
+        command = [
+            self.binary, "--preset", preset, "--input-a", self.a, "--input-b", self.b,
+            "--output", output or self.out, "--frames", str(frames),
+            "--width", str(width), "--height", str(height), *extra,
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+        if error:
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(error, result.stderr)
+            if output is None:
+                self.assertFalse(self.out.exists())
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.out.read_bytes()
+
+    def test_centered_window_advances_only_one_input_at_a_time(self):
+        # At width 2048 the eight quintic intervals land on exact pixel boundaries.
+        def frame(tag):
+            return b"".join(bytes((x % 256, tag, x // 256, 255)) for x in range(2048))
+
+        a = [frame(i) for i in range(6)]
+        b = [frame(i + 100) for i in range(6)]
+        self.a.write_bytes(b"".join(a))
+        self.b.write_bytes(b"".join(b))
+        middle = [
+            (3, 0, 1), (4, 0, 32), (5, 0, 243), (5, 0, 1024),
+            (5, 1, 1805), (5, 2, 2016), (5, 3, 2047),
+        ]
+        rendered = [a[i][4 * x:] + b[j][:4 * x] for i, j, x in middle]
+        # B4 is the first suffix frame for N=8 and the exact endpoint for N=9.
+        expected = a[:3] + rendered + b[4:]
+        for n in (8, 9):
+            with self.subTest(frames=n):
+                actual = self.invoke(width=2048, frames=n)
+                stride = len(a[0])
+                self.assertEqual(len(actual), len(expected) * stride)
+                for i, wanted in enumerate(expected):
+                    start = i * stride
+                    self.assertEqual(actual[start:start + stride], wanted, f"frame {i}")
+                self.out.unlink()
+
+    def test_shortest_windows_and_input_order(self):
+        a, b = self.a.read_bytes(), self.b.read_bytes()
+        self.assertEqual(self.invoke(), a + a[8:] + b[:8])
+        self.out.unlink()
+        self.a.write_bytes(b)
+        self.b.write_bytes(a + b)
+        self.assertEqual(self.invoke(frames=3), b + b[8:] + a[:8] + b)
+
+    def test_half_texels_clamp_at_seam_and_interpolate_straight_alpha(self):
+        a = bytes([0, 0, 0, 0, 10, 20, 30, 1, 110, 90, 120, 120])
+        b = bytes([250, 20, 0, 0, 0, 10, 20, 255, 1, 2, 3, 4])
+        mid = bytes([60, 55, 75, 61, 250, 20, 0, 0, 125, 15, 10, 128])
+        row = bytes([2, 3, 4, 5]) * 3
+        self.a.write_bytes(a + row)
+        self.b.write_bytes(b + row)
+        self.assertEqual(self.invoke(width=3, height=2), a + row + mid + row)
+
+    def test_fractional_motion_on_both_sides_of_cut(self):
+        a = b"".join(bytes((16 * x, 0, 0, 255)) for x in range(16))
+        b = b"".join(bytes((0, 0, 16 * x, 255)) for x in range(16))
+        self.a.write_bytes(a * 2)
+        self.b.write_bytes(b * 3)
+        result = self.invoke(width=16, frames=5)
+        # The shifts are 0.25 and 15.75 px. Neither seam may blend A with B.
+        self.assertEqual(result[64:68], bytes([4, 0, 0, 255]))
+        self.assertEqual(result[124:128], a[-4:])
+        self.assertEqual(result[192:196], b[:4])
+        self.assertEqual(result[196:200], bytes([0, 0, 12, 255]))
+
+    def test_rejects_invalid_options(self):
+        for key, values in (
+            ("frames", (0, -1, 1201, "2.0", "2x")),
+            ("width", (0, "4x", 16385, "4294967296")),
+            ("height", (-1, 16385)),
+        ):
+            for value in values:
+                with self.subTest(key=key, value=value):
+                    self.invoke(error="Invalid --" + key, **{key: value})
+        self.invoke(preset="move-right", error="move-left")
+        self.invoke(extra=("--frames", "4"), error="Expected")
+
+    def test_rejects_short_clips_and_partial_frames(self):
+        self.invoke(frames=1, error="at least two")
+        self.invoke(frames=3, error="fit both")
+        self.b.write_bytes(bytes(32))
+        self.invoke(frames=4, error="fit both")
+        for path in (self.a, self.b):
+            original = path.read_bytes()
+            for length in (0, 15, 17):
+                with self.subTest(path=path.name, length=length):
+                    path.write_bytes(bytes(length))
+                    self.invoke(error="Invalid RGBA")
+            path.write_bytes(original)
+        self.b.unlink()
+        self.invoke(error="Invalid input")
+
+    def test_never_overwrites_outputs_or_input_aliases(self):
+        self.out.write_bytes(b"keep")
+        hard = self.out.with_name("hard")
+        soft = self.out.with_name("soft")
+        dangling = self.out.with_name("dangling")
+        missing = self.out.with_name("missing")
+        os.link(self.a, hard)
+        soft.symlink_to(self.b)
+        dangling.symlink_to(missing)
+        for path in (self.a, self.b, self.out, hard, soft, dangling):
+            with self.subTest(output=path.name):
+                self.invoke(output=path, error="exclusive")
+        self.assertEqual(self.out.read_bytes(), b"keep")
+        self.assertEqual(self.a.read_bytes(), bytes(range(16)))
+        self.assertEqual(self.b.read_bytes(), bytes(range(40, 56)))
+        self.assertTrue(hard.samefile(self.a))
+        self.assertTrue(soft.is_symlink() and dangling.is_symlink())
+        self.assertFalse(missing.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
