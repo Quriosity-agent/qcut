@@ -32,7 +32,7 @@ class VideoSeek {
   }
 
   int frame(double at, double local, double fps, int decoded, bool loop) const {
-    checkMedia(frames_ <= 2 * decoded && (seekTable_.empty() || seekTable_.back() < decoded));
+    checkMedia(decoded > 0 && (seekTable_.empty() || seekTable_.back() < decoded));
     const double time = sequenceTime_ ? sequenceTime_->value(at) : local;
     const float speed = std::clamp(float(speed_.value(at) * global_.value(at)), .1f, 10.f);
     // Fixed seek adds half a frame before applying the node's playback speed.
@@ -46,10 +46,12 @@ class VideoSeek {
       else decoderOffset_.reset();
     }
     previous_ = seek;
-    if (decoderOffset_) return (seek + *decoderOffset_) % decoded;
-    // A VFR track can expose more seek positions than decoded frames.
-    // Crossing the decoder's end consumes another priming frame.
-    return std::max(0, seek > decoded ? seek - decoded - 2 : seek - 1);
+    // The first decoded lap after a timestamp seek starts directly at the
+    // requested sample. Each later lap consumes a decoder priming slot.
+    if (!decoderOffset_) return std::max(0, seek % (decoded + 1) - 1);
+    const int cursor = seek + *decoderOffset_;
+    if (cursor < decoded) return cursor;
+    return std::max(0, (cursor - decoded + 1) % (decoded + 1) - 1);
   }
 };
 
