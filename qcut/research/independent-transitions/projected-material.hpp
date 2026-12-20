@@ -14,13 +14,12 @@ enum class Envelope : unsigned { Standard, Short, Direct };
 
 // Byte layout shared with the vertex and fragment functions.
 struct Stage {
-  unsigned preset;
   Backdrop backdrop;
   Mesh mesh;
   Envelope envelope;
   float clock, scale = 0, gain = 1;
 };
-static_assert(sizeof(Stage) == 28);
+static_assert(sizeof(Stage) == 24);
 
 struct Material {
   std::string_view id;
@@ -30,9 +29,9 @@ struct Material {
   Envelope envelope = Envelope::Standard;
   Mesh mesh = Mesh::Strips;
 
-  Stage sample(unsigned index, double progress) const {
+  Stage sample(double progress) const {
     double tick = std::round(progress * 1e6);
-    Stage stage{index, backdrop, mesh, envelope, 0};
+    Stage stage{backdrop, mesh, envelope, 0};
     if (timing == Timing::Sand) {
       auto ease = [tick](double begin, double duration) {
         const double x = std::clamp((tick - begin) / duration, 0., 1.);
