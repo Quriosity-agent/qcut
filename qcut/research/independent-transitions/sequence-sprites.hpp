@@ -4,19 +4,21 @@
 #include "sequence-optics.hpp"
 #include "sequence-pipeline.hpp"
 #include "sequence-switcher.hpp"
+#include "sequence-star.hpp"
 
 namespace qcut::transitions {
 
 class SequenceSprites {
   using Texture = ae::MediaArchive::Texture;
   enum class Mode {
-    None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink, Flow, Doodle, Pull, Switcher
+    None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink, Flow, Doodle, Pull, Switcher, Star
   };
   Mode mode_ = Mode::None;
   std::vector<Texture> extra_;
   SequenceOptics optics_;
   SequencePipeline pipeline_;
   SequenceSwitcher switcher_;
+  SequenceStar star_;
 
   struct Layer {
     const Sampler& size;
@@ -84,6 +86,7 @@ class SequenceSprites {
   };
 
   static Layout layout(std::string_view name) {
+    if (name == "star-blur") return {Mode::Star, 79, {}};
     if (name == "app-switch") return {Mode::Switcher, 1, {1, 1, 1, 1, 1, 1, 1, 1}};
     if (name == "flow-light") return {Mode::Flow, 38, {38}};
     if (name == "doodle-zoom") return {Mode::Doodle, 51, {50, 51, 50}};
@@ -118,6 +121,8 @@ class SequenceSprites {
 
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& plate,
               Pixels a, Pixels b, Output out, double progress) {
+    if (mode_ == Mode::Star)
+      return star_.render(image, archive, plate, a, b, out, progress);
     if (mode_ == Mode::Switcher)
       return switcher_.render(image, archive, plate, extra_, a, b, out, progress);
     if (mode_ == Mode::Flow)
