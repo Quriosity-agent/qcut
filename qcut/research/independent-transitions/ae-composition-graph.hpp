@@ -5,6 +5,8 @@
 #include "ae-deep-glow.hpp"
 #include "ae-media-layer.hpp"
 #include "ae-wave.hpp"
+#include "ae-plate-key.hpp"
+#include "ae-vignette.hpp"
 #include "render-graph.hpp"
 
 namespace qcut::transitions::ae {
@@ -50,6 +52,8 @@ class CompositionGraph {
     double start, stop, origin, rate;
     std::optional<AnimatedWindow> window;
     MediaGroup group;
+    PlateKey key;
+    Vignette vignette;
     AnimatedValue amount, vertical;
     float quality = 1, threshold = .64f, radius = 288;
     BlendMode blend = BlendMode::Normal;
@@ -114,6 +118,23 @@ class CompositionGraph {
         node.alpha = node.mode.ends_with("alpha");
         node.invert = node.mode.starts_with("inverse-");
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "tone") {
+        checkMedia(a.index == b.index);
+      } else if (node.op == "vignette") {
+        auto& v = node.vignette;
+        archive.record(v.tint[0], v.tint[1], v.tint[2], v.midpoint, v.rounding, v.feather);
+        for (auto c : v.tint) checkMedia(c >= 0 && c <= 255);
+        checkMedia(a.index == b.index && v.midpoint >= 0 && v.midpoint <= 1 &&
+                   v.rounding >= 0 && v.rounding <= 1 && v.feather >= 0 && v.feather <= 1);
+        node.amount.read(archive, 0, 1);
+      } else if (node.op == "soft-key") {
+        auto& key = node.key;
+        archive.record(key.lower, key.upper, key.edge, key.intensity);
+        checkMedia(a.index == b.index && key.lower >= 0 && key.upper > key.lower && key.upper <= 1 &&
+                   key.edge > 0 && key.edge <= 1 && key.intensity >= 0 && key.intensity <= 1);
+      } else if (node.op == "neutral-key") {
+        checkMedia(a.index == b.index);
+        archive.record(node.invert);
       } else if (node.op == "glow") {
         archive.record(node.quality, node.threshold, node.radius);
         checkMedia(node.threshold >= 0 && node.threshold <= 1 && node.radius >= 0 && node.radius <= 2000);
@@ -174,6 +195,18 @@ class CompositionGraph {
         blend(image, node, back, front, mask, target, local);
       } else if (node.op == "brightness") {
         adjustBrightness(image, back, target, node.amount.at(local));
+      } else if (node.op == "vignette") {
+        node.vignette.apply(image, back, target, node.amount.at(local));
+      } else if (node.op == "tone") {
+        parallelPass(image, target, [&](float, float, std::size_t i) {
+          const float y = .299f * back[i] + .587f * back[i + 1] + .114f * back[i + 2];
+          return Color{y, y, y, 255};
+        });
+      } else if (node.op == "soft-key") {
+        scratch_.resize(target.size());
+        node.key.soft(image, back, target, scratch_);
+      } else if (node.op == "neutral-key") {
+        PlateKey::neutral(image, back, target, node.invert);
       } else if (node.op == "glow") {
         glow_.apply(image, back, target, node.amount.at(local), node.quality, node.threshold, node.radius);
       } else if (node.op == "displace") {
