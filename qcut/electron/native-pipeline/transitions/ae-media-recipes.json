@@ -1172,7 +1172,7 @@
 				"offset": 0.43333333333333335,
 				"span": 0.43333333333333335,
 				"blend": "screen",
-				"clock": "video"
+				"clock": "video-last"
 			}
 		],
 		"trim": 0.00001
