@@ -219,6 +219,49 @@ export function desktopPreviewIdentity(transition: ClipTransition) {
 		: null;
 }
 
+// The prefetch clock and overlay must leave the window on the same tick.
+// With an odd frame count the incoming clip owns the additional frame.
+export function resolveDesktopTransitionWindow({
+	track,
+	transition,
+	fps,
+}: {
+	track: TimelineTrack;
+	transition: ClipTransition;
+	fps: number;
+}) {
+	const identity = desktopPreviewIdentity(transition);
+	if (!identity) return null;
+	const independent = INDEPENDENT_TRANSITIONS.some(
+		({ nativeId, packageHash }) =>
+			identity.presetId === nativeId && identity.packageHash === packageHash
+	);
+	const previewFps = Math.min(
+		independent ? 60 : MAX_PROXY_FPS,
+		Math.max(1, fps)
+	);
+	const resolved = resolveClipTransition({
+		track,
+		transition,
+		getElementDuration: ({ element }) =>
+			getMediaTimelineDuration(element, previewFps),
+	});
+	if (!resolved) return null;
+	const frames = Math.round(resolved.transition.duration * previewFps);
+	if (frames < 2) return null;
+	const windowStart = resolved.cutTime - Math.floor(frames / 2) / previewFps;
+	const windowEnd = resolved.cutTime + Math.ceil(frames / 2) / previewFps;
+	return {
+		identity,
+		independent,
+		previewFps,
+		resolved,
+		frames,
+		windowStart,
+		windowEnd,
+	};
+}
+
 export function resolveJianyingTimelinePreviewCandidate({
 	tracks,
 	mediaItems,
@@ -246,32 +289,17 @@ export function resolveJianyingTimelinePreviewCandidate({
 	for (const track of tracks) {
 		if (track.type !== "media" || track.hidden) continue;
 		for (const transition of track.transitions ?? []) {
-			const identity = desktopPreviewIdentity(transition);
-			if (!identity) continue;
-			const independent = INDEPENDENT_TRANSITIONS.some(
-				({ nativeId, packageHash }) =>
-					identity.presetId === nativeId && identity.packageHash === packageHash
-			);
-			const dimensions = resolveJianyingTimelinePreviewDimensions({
-				...canvasSize,
-				maxDimension: independent ? 1280 : MAX_PROXY_DIMENSION,
-			});
-			const previewFps = Math.min(
-				independent ? 60 : MAX_PROXY_FPS,
-				Math.max(1, fps)
-			);
-			const resolved = resolveClipTransition({
-				track,
-				transition,
-				getElementDuration: ({ element }) =>
-					getMediaTimelineDuration(element, previewFps),
-			});
-			if (!resolved) continue;
-			const frames = Math.round(resolved.transition.duration * previewFps);
-			if (frames < 2) continue;
-			const windowStart =
-				resolved.cutTime - Math.floor(frames / 2) / previewFps;
-			const windowEnd = resolved.cutTime + Math.ceil(frames / 2) / previewFps;
+			const timing = resolveDesktopTransitionWindow({ track, transition, fps });
+			if (!timing) continue;
+			const {
+				identity,
+				independent,
+				previewFps,
+				resolved,
+				frames,
+				windowStart,
+				windowEnd,
+			} = timing;
 			const distance = distanceToWindow({
 				currentTime,
 				windowStart,
@@ -301,6 +329,10 @@ export function resolveJianyingTimelinePreviewCandidate({
 				fps: previewFps,
 			});
 			if (!inputA || !inputB) continue;
+			const dimensions = resolveJianyingTimelinePreviewDimensions({
+				...canvasSize,
+				maxDimension: independent ? 1280 : MAX_PROXY_DIMENSION,
+			});
 			const request: JianyingTimelinePreviewRequest = {
 				...identity,
 				inputA,
