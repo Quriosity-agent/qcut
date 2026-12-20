@@ -1,0 +1,54 @@
+#pragma once
+
+#include "ae-transform.hpp"
+
+namespace qcut::transitions::ae {
+
+class RadialPrism {
+  struct Tap {
+    float scale;
+    Color weight;
+  };
+  struct Kernel {
+    std::array<Tap, 11> taps;
+    Color total{};
+  };
+  // The farthest corner has density 12.8 * sqrt(sqrt(.5)) < 11.
+  std::array<Kernel, 11> kernels_{};
+  float amount_;
+
+ public:
+  explicit RadialPrism(float amount) : amount_(std::clamp(amount, 0.f, 1.f)) {
+    const float start = 1 / (1 + .02f * amount_);
+    const float stop = 1 / (1 - .02f * amount_);
+    for (std::size_t n = 2; n < kernels_.size(); ++n) {
+      auto& kernel = kernels_[n];
+      for (std::size_t i = 0; i <= n; ++i) {
+        const float t = float(i) / n;
+        const float bias = std::pow(std::max(.001f, 1 - t), 1.08f);
+        const float red = std::max(0.f, t * 2 - 1), blue = std::max(0.f, 1 - t * 2);
+        const Color weight{red * bias, (1 - red - blue) * bias, blue * bias, 1};
+        kernel.taps[i] = {std::lerp(start, stop, t), weight};
+        for (int c = 0; c < 4; ++c) kernel.total[c] += weight[c];
+      }
+    }
+  }
+
+  Color sample(const Sampler& size, Pixels input, float x, float y) const {
+    const float u = x / size.width - .5f, v = y / size.height - .5f;
+    const float density = 12.8f * std::sqrt(std::sqrt(u * u + v * v));
+    const int count = std::clamp(int(amount_ * std::max(6.f, density)), 2, 10);
+    const auto& kernel = kernels_[count];
+    Color sum{};
+    for (int i = 0; i <= count; ++i) {
+      const auto& tap = kernel.taps[i];
+      const UV uv{mirror(.5f + u * tap.scale), mirror(.5f + v * tap.scale)};
+      const auto pixel = texture(size, input, uv);
+      for (int c = 0; c < 4; ++c) sum[c] += pixel[c] * tap.weight[c];
+    }
+    for (int c = 0; c < 4; ++c) sum[c] /= kernel.total[c];
+    return sum;
+  }
+};
+
+}  // namespace qcut::transitions::ae
