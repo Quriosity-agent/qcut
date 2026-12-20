@@ -29,7 +29,7 @@ it("maps each pinned catalog version once and never claims a similarly named fal
 	);
 	expect(ids.size).toBe(INDEPENDENT_TRANSITIONS.length);
 	expect(nativeIds.size).toBe(ids.size);
-	expect(ids.size).toBeGreaterThanOrEqual(57);
+	expect(ids.size).toBeGreaterThanOrEqual(60);
 	for (const preset of INDEPENDENT_TRANSITIONS) {
 		const { id, nativeId, localizedName, packageHash, defaultDuration } =
 			preset;
