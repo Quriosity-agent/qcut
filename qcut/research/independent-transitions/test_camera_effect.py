@@ -82,11 +82,41 @@ void verifyDepth() {
   const auto edge = 4 * (290 * size + 290);
   assert(out[edge] == 0 && out[edge + 1] == 56 && out[edge + 2] == 255);
 
+  // UV ramp, frame 3 of a 101-frame native orbit probe. The first row
+  // follows the pending wipe. The touching faces below it share a depth bin.
+  for (std::size_t i = 0; i < ramp.size(); i += 4) {
+    ramp[i] = black[i] = (i / 4 % size) / 4;
+    ramp[i + 1] = black[i + 1] = (i / 4 / size) / 4;
+    ramp[i + 2] = 0;
+    black[i + 2] = 255;
+  }
+  CameraEffect orbit(size, size, "camera-orbit");
+  orbit.render(ramp, black, out, .03);
+  assert((readColor(out, 694 * 4) == Color{173, 0, 255, 255}));
+  assert((readColor(out, 4 * (102 * size + 614)) == Color{153, 25, 0, 255}));
+
   Frame patch(512 * 512 * 4, 255), result(patch.size());
   CameraEffect fly(512, 512, "camera-fly");
   fly.render(patch, patch, result, .17);
   assert(result[4 * (261 * 512 + 256) + 3] == 0);
   assert(result[4 * (261 * 512 + 257) + 3] == 255);
+}
+
+void coplanarDepth() {
+  using namespace qcut::transitions::depth;
+  const Frame red{255, 0, 0, 255}, blue{0, 0, 255, 255};
+  auto resolve = [&](DepthTest test, float z) {
+    Scene scene({0, 0, 10}, Composite::Replace, 0, false, 2, test);
+    scene.add(red, {}, X * 5, Y * 5);
+    scene.add(blue, {0, 0, z}, X * 5, Y * 5);
+    Frame buffer, out(4);
+    scene.draw(Sampler(1, 1), out, buffer, true);
+    return out;
+  };
+  assert(resolve(DepthTest::Less, 0) == red);
+  assert(resolve(DepthTest::LessEqual, 0) == blue);
+  assert(resolve(DepthTest::LessEqual, -.01f) == red);
+  assert(resolve(DepthTest::LessEqual, .01f) == blue);
 }
 
 void sharedEdge() {
@@ -109,6 +139,7 @@ void sharedEdge() {
 
 int main() {
   verifyDepth();
+  coplanarDepth();
   sharedEdge();
   assert(camera::phaseAt(210, 200, 400) == 0);
   assert(camera::phaseAt(211, 200, 400) == 11. / 400);
