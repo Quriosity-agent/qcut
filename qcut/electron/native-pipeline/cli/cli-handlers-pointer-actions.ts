@@ -13,7 +13,7 @@ import type {
 } from "../../types/claude-api.js";
 import type { EditorApiClient } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
-import { DEFAULT_TARGET_DURATION_MS } from "./cli-handlers-pointer-click.js";
+import { scaledTargetTiming } from "./cli-handlers-pointer-click.js";
 import type { CLIRunOptions, CLIResult } from "./cli-runner/types.js";
 import {
 	sleep,
@@ -108,24 +108,6 @@ export function pointerScope(
 	};
 }
 
-function targetDurationFields({
-	options,
-	speed,
-}: {
-	options: CLIRunOptions;
-	speed: number;
-}) {
-	if (options.speed === undefined && options.durationMs === undefined)
-		return {};
-	return {
-		durationMs: scaledDuration(
-			options.durationMs,
-			speed,
-			DEFAULT_TARGET_DURATION_MS
-		),
-	};
-}
-
 export async function postTargetAction({
 	client,
 	options,
@@ -157,14 +139,14 @@ export async function postTargetAction({
 	if (!inputFields.ok) return { success: false, error: inputFields.error };
 
 	await requirePointerInputSupport({ client, options });
-	const speed = speedMultiplier(options);
 	const data = await client.post(`/api/claude/pointer/${action}`, {
 		...target.target,
-		...(action === "click" && options.holdMs !== undefined
-			? { holdMs: options.holdMs / speed }
-			: {}),
 		inputMode: pointerInputMode({ options }),
-		...targetDurationFields({ options, speed }),
+		...scaledTargetTiming({
+			durationMs: options.durationMs,
+			speed: options.speed,
+			holdMs: action === "click" ? options.holdMs : undefined,
+		}),
 		...inputFields.fields,
 		...pointerScope(options),
 	});
@@ -676,12 +658,14 @@ export async function handleDropFiles({
 
 	await requirePointerInputSupport({ client, options });
 	await client.requireCapability(HTML5_DRAG_CAPABILITY);
-	const speed = speedMultiplier(options);
 	const data = await client.post("/api/claude/pointer/drop-files", {
 		...target.target,
 		files,
 		inputMode: pointerInputMode({ options }),
-		...targetDurationFields({ options, speed }),
+		...scaledTargetTiming({
+			durationMs: options.durationMs,
+			speed: options.speed,
+		}),
 		...inputFields.fields,
 		...pointerScope(options),
 	});
