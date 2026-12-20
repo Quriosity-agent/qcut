@@ -55,6 +55,17 @@ class VideoSeekTests(MediaFixture):
         self.assertEqual(self.seek(samples=8, decoded=10), [0, 1, 2, 3, 4, 5, 6])
         self.assertEqual(self.seek(samples=8, decoded=4), [0, 1, 2, 3, 0, 0, 1])
 
+    def test_multiple_decoder_laps_before_logical_loop(self):
+        table = (0,) * 24
+        self.assertEqual(self.seek(samples=24, decoded=5, table=table),
+                         [2, 0, 2, 0, 2, 0, 2])
+        values = self.seek(samples=24, decoded=5, table=table, seqTime=[
+            [0, .125, "hold"], [.25, 0, "hold"], [.375, .25, "hold"],
+            [.5, .375, "hold"], [.625, .5, "hold"], [.75, .625, "hold"],
+            [.875, .75],
+        ])
+        self.assertEqual(values, [2, 0, 1, 4, 1, 4, 1])
+
     def test_reverse_seeks_restart_at_presentation_time(self):
         table = (0, 2, 3, 4, 5, 5, 6, 6)
         self.assertEqual(self.seek(table=table), [0, 1, 2, 3, 4, 5, 6])
