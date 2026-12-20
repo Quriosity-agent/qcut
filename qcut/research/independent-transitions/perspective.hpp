@@ -1,5 +1,7 @@
 #pragma once
 
+#include <bit>
+#include <limits>
 #include <numbers>
 
 #include "ae-layers.hpp"
@@ -19,6 +21,10 @@ struct Vec {
     const float c = std::cos(a), s = std::sin(a);
     return {x * c + z * s, y, z * c - x * s};
   }
+  Vec roll(float a) const {
+    const float c = std::cos(a), s = std::sin(a);
+    return {x * c - y * s, x * s + y * c, z};
+  }
   Vec pitch(float a) const {
     const float c = std::cos(a), s = std::sin(a);
     return {x, y * c - z * s, z * c + y * s};
@@ -29,20 +35,26 @@ constexpr Vec X{1, 0, 0}, Y{0, 1, 0}, Z{0, 0, 1};
 struct Face {
   Vec inverseDepth, u, v;
   Pixels pixels;
-  float offset, gain, width;
+  float offset, gain, width, height, row;
   bool back;
   float left, right, top, bottom;
 };
 
+enum class Composite { Premultiplied, Straight, Replace };
+
 class Scene {
-  std::array<Face, 48> faces_{};
+  std::array<Face, std::numeric_limits<std::uint64_t>::digits> faces_{};
   std::size_t count_ = 0;
-  bool straight_, multi_;
+  Composite composite_;
+  bool multi_;
+  float clearAlpha_;
   Vec eye_, right_, up_, forward_;
 
  public:
   explicit Scene(Vec eye, bool straight = false, bool multi = false)
-      : straight_(straight), multi_(multi), eye_(eye) {
+      : Scene(eye, straight ? Composite::Straight : Composite::Premultiplied, 255, multi) {}
+  Scene(Vec eye, Composite composite, float clearAlpha = 255, bool multi = false)
+      : composite_(composite), multi_(multi), clearAlpha_(clearAlpha), eye_(eye) {
     constexpr float half = 53.1f * pi / 360;
     forward_ = eye.unit() * -1;
     right_ = forward_.cross(Y).unit();
@@ -50,7 +62,8 @@ class Scene {
     right_ = right_ * std::tan(half);
   }
   void add(Pixels pixels, Vec center, Vec horizontal, Vec vertical, float width = 1,
-           float offset = 0, float gain = 1, bool doubleSided = false) {
+           float offset = 0, float gain = 1, bool doubleSided = false, float height = 1,
+           float row = 0) {
     const auto n = horizontal.cross(vertical);
     const auto rel = eye_ - center;
     const float plane = n.dot(rel);
@@ -75,6 +88,8 @@ class Scene {
                         offset,
                         gain,
                         width,
+                        height,
+                        row,
                         plane < 0,
                         edge(d * .5f + u),
                         edge(d * .5f - u),
@@ -82,40 +97,45 @@ class Scene {
                         edge(d * .5f + v)};
   }
 
-  void box(Pixels src, Vec origin, Vec dx, Vec dy, Vec dz) {
-    add(src, origin + dx, dz * -1, dy, 1, 0, 1, true);
-    add(src, origin - dx, dz, dy, 1, 0, 1, true);
-    add(src, origin - dy, dx, dz, 1, 0, 1, true);
-    add(src, origin + dy, dx, dz * -1, 1, 0, 1, true);
-    add(src, origin + dz, dx, dy, 1, 0, 1, true);
-    add(src, origin - dz, dx * -1, dy, 1, 0, 1, true);
+  void box(Pixels src, Vec origin, Vec dx, Vec dy, Vec dz, float width = 1, float offset = 0,
+           float gain = 1) {
+    add(src, origin + dx, dz * -1, dy, width, offset, gain, true);
+    add(src, origin - dx, dz, dy, width, offset, gain, true);
+    add(src, origin - dy, dx, dz, width, offset, gain, true);
+    add(src, origin + dy, dx, dz * -1, width, offset, gain, true);
+    add(src, origin + dz, dx, dy, width, offset, gain, true);
+    add(src, origin - dz, dx * -1, dy, width, offset, gain, true);
   }
 
- private:
   static Color sample(const Sampler& size, Pixels src, float x, float y) {
     auto color = size.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
     for (auto& k : color) k = std::floor(k + (k < 128 ? 17.f : 15.f) / 32);
     return color;
   }
+
+ private:
   // Each scene uses a fixed square target and only then scales to the project.
   static constexpr int extent = 1024;
   struct Point {
     float z = 0;
     Color color{0, 0, 0, 255};
   };
-  Color shade(const Sampler& image, const Face& f, Vec ray) const {
+  template <class Material>
+  Color shade(const Material& shader, const Face& f, Vec ray) const {
     const float inv = 1 / std::max(1e-8f, f.inverseDepth.dot(ray));
     const float u = (.5f + f.u.dot(ray) * inv) * f.width + f.offset;
-    const float v = .5f - f.v.dot(ray) * inv;
-    auto c = sample(image, f.pixels, u * image.width, v * image.height);
-    for (unsigned k = 0; k < 3; ++k) c[k] *= f.gain;
-    return c;
+    const float v = (.5f - f.v.dot(ray) * inv) * f.height + f.row;
+    return shader(f, u, v);
   }
   void blend(Point& point, const Color& src, float z) const {
     point.z = z;
+    if (composite_ == Composite::Replace) {
+      for (unsigned k = 0; k < 4; k++) point.color[k] = std::nearbyint(src[k]);
+      return;
+    }
     const float a = src[3] / 255;
     for (unsigned k = 0; k < 4; k++) {
-      const float value = src[k] * (straight_ ? a : 1);
+      const float value = src[k] * (composite_ == Composite::Straight ? a : 1);
       point.color[k] = std::min(255.f, std::nearbyint(value + (1 - a) * point.color[k]));
     }
   }
@@ -126,24 +146,28 @@ class Scene {
   }
   // Clip planes at 0.1 and 10000 determine the depth-buffer rounding of touching faces.
   static float depthValue(float inverseZ) { return 1.00001f - inverseZ * .100001f; }
-  Color raster(const Sampler& image, Vec ray) const {
+  template <class Material>
+  Color raster(const Material& shader, Vec ray, std::uint64_t mask) const {
     Point p;
-    for (std::size_t j = 0; j < count_; ++j) {
-      const auto& f = faces_[j];
+    p.color[3] = clearAlpha_;
+    for (; mask; mask &= mask - 1) {
+      const auto& f = faces_[std::countr_zero(mask)];
       const float z = f.inverseDepth.dot(ray);
       if (z > p.z && z <= 10 && includes(f, ray, z) && depthValue(z) < depthValue(p.z))
-        blend(p, shade(image, f, ray), z);
+        blend(p, shade(shader, f, ray), z);
     }
     return p.color;
   }
-  Color antialias(const Sampler& image, Vec ray) const {
+  template <class Material>
+  Color antialias(const Material& shader, Vec ray, std::uint64_t mask) const {
     // Four depth/coverage values share the fragment shader result at pixel center.
     constexpr float scale = 1.f / (4 * extent);
     const Vec a = (up_ * 3 + right_) * scale, b = (right_ * 3 - up_) * scale;
     const std::array<Vec, 4> rays{ray + a, ray + b, ray - b, ray - a};
     std::array<Point, 4> pixels{};
-    for (std::size_t j = 0; j < count_; ++j) {
-      const auto& f = faces_[j];
+    for (auto& p : pixels) p.color[3] = clearAlpha_;
+    for (; mask; mask &= mask - 1) {
+      const auto& f = faces_[std::countr_zero(mask)];
       bool shaded = false;
       Color color{};
       for (unsigned i = 0; i < 4; i++) {
@@ -151,7 +175,7 @@ class Scene {
         const float z = f.inverseDepth.dot(rays[i]);
         if (z <= p.z || z > 10 || !includes(f, rays[i], z)) continue;
         if (!shaded) {
-          color = shade(image, f, ray);
+          color = shade(shader, f, ray);
           shaded = true;
         }
         blend(p, color, z);
@@ -163,19 +187,51 @@ class Scene {
     return result;
   }
 
+  static constexpr int grid = 16;
+  std::array<std::uint64_t, grid * grid> tiles(bool cullRear) const {
+    // Each edge test is affine in screen space. Reject a tile only if the whole tile
+    // lies outside one edge. The mask keeps the original order for overlapping alpha.
+    std::array<std::uint64_t, grid * grid> masks{};
+    for (std::size_t index = 0; index < count_; ++index) {
+      const auto& f = faces_[index];
+      if (cullRear && f.back) continue;
+      const Vec d = f.inverseDepth * .5f;
+      for (int y = 0; y < grid; ++y) {
+        for (int x = 0; x < grid; ++x) {
+          const Vec center =
+              forward_ + right_ * ((2.f * x + 1) / grid - 1) + up_ * (1 - (2.f * y + 1) / grid);
+          auto inside = [&](Vec edge, float bias) {
+            const float span = (std::abs(edge.dot(right_)) + std::abs(edge.dot(up_))) / grid;
+            return edge.dot(center) >= -span - bias - 1e-6f;
+          };
+          if (inside(d + f.u, f.left) && inside(d - f.u, f.right) && inside(d + f.v, f.bottom) &&
+              inside(d - f.v, f.top))
+            masks[y * grid + x] |= std::uint64_t{1} << index;
+        }
+      }
+    }
+    return masks;
+  }
+
  public:
-  void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque) {
+  void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque) const {
+    draw(image, out, buf, opaque, [&](const Face& f, float u, float v) {
+      auto c = sample(image, f.pixels, u * image.width, v * image.height);
+      for (unsigned k = 0; k < 3; ++k) c[k] *= f.gain;
+      return c;
+    });
+  }
+  template <class Material>
+  void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque,
+            const Material& shader) const {
     const Sampler working(extent, extent);
     buf.resize(extent * extent * 4);
     // Closed boxes hide their rear faces only when every input pixel is opaque.
-    if (opaque && straight_) {
-      const auto end = std::remove_if(faces_.begin(), faces_.begin() + count_,
-                                      [](const Face& f) { return f.back; });
-      count_ = end - faces_.begin();
-    }
+    const auto masks = tiles(opaque && composite_ == Composite::Straight);
     ae::parallelPass(working, buf, [&](float x, float y, std::size_t) {
       Vec ray = forward_ + right_ * (2 * x / extent - 1) + up_ * (1 - 2 * y / extent);
-      return multi_ ? antialias(image, ray) : raster(image, ray);
+      const auto mask = masks[int(y) / (extent / grid) * grid + int(x) / (extent / grid)];
+      return multi_ ? antialias(shader, ray, mask) : raster(shader, ray, mask);
     });
     ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
       return sample(working, buf, x * extent / image.width, y * extent / image.height);
