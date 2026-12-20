@@ -22,7 +22,8 @@ float4 prism(Field f, texture2d<float> a, texture2d<float> b) {
   if (int(key.x + key.y) & 1) local.x *= -1;
   if (local.y > local.x) key.x += .5f;
   float2 random = float2(dot(key, float2(127.1f, 311.7f)), dot(key, float2(269.5f, 183.3f)));
-  random = fract(43758.5453f * sin(random));
+  // Fast sine changes prism launch times after fragment specialization.
+  random = fract(43758.5453f * precise::sin(random));
   float age = emitAt(f.t, random.x).phase;
   float angle = random.y * 6.2831852f;
   float2 travel = .2f * float2(cos(angle), sin(angle));
