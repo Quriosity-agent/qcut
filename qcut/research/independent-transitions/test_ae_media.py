@@ -301,7 +301,7 @@ class HostTests(unittest.TestCase):
         mask.paste((255, 255, 255, 255), (64, 0, 256, 8))
         mask.save(self.seq / "00.png")
         layer = self.recipe["layers"][0]
-        layer.update(matte="luma", filter=dict(kind="sharpen", radius=.1, strength=.1,
+        layer.update(matte="luma", filter=dict(kind="sharpen", radius=.1, strength=.1, quality=1,
                                               keys=[[.25, 0], [.5, .5], [.75, 1]]))
         self.recipe["layers"].append(dict(source="composite", filter=dict(
             kind="prism", keys=[[.25, 0], [.5, 1], [.75, 0]])))
@@ -313,6 +313,7 @@ class HostTests(unittest.TestCase):
         self.assertTrue(np.any((rgba[4, 3, :, 2] > 0) & (rgba[4, 3, :, 2] < 200)))
         self.assertTrue(np.all(rgba[:, :, :, 3] == 255))
         data = path.read_bytes()
+        self.assertIn(b"sharpen-quality", data)
         corrupt = data.replace(b"composite prism 0 0 0 0 0 3", b"composite prism 0 0 0 0 0 9")
         self.assertNotEqual(corrupt, data)
         path.write_bytes(corrupt)
@@ -334,6 +335,11 @@ class HostTests(unittest.TestCase):
     @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
     def test_invalid_layer_filters(self):
         self.make_alpha_sequence()
+        self.recipe["layers"][0].update(matte="luma", filter=dict(
+            kind="sharpen", radius=.4, strength=.3, quality=1.1))
+        with self.assertRaisesRegex(ValueError, "sharpening"):
+            self.build()
+        self.recipe["layers"][0].pop("filter")
         keys = [[0, 0], [1, 1]]
         for effect in (dict(kind="unknown"), dict(kind="wipe", feather=0, keys=keys),
                        dict(kind="prism", keys=keys, smooth=2),
