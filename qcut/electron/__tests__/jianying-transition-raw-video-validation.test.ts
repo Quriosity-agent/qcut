@@ -49,6 +49,67 @@ afterEach(async () => {
 });
 
 describe("findFirstInvalidRawFrame", () => {
+	it("accepts only a fully transparent gap at the specified absolute frame", async () => {
+		const clear = Buffer.alloc(FRAME_BYTES);
+		const opaqueBlack = makeFrame({ color: 0 });
+		const rawPath = await writeRawFrames({
+			frames: [
+				makeFrame(),
+				makeFrame(),
+				clear,
+				makeFrame(),
+				clear,
+				opaqueBlack,
+			],
+		});
+		const window = {
+			rawPath,
+			frameBytes: FRAME_BYTES,
+			startFrame: 1,
+			frameCount: 3,
+		};
+		await expect(findFirstInvalidRawFrame(window)).resolves.toEqual({
+			frame: 2,
+			reason: "empty",
+		});
+		await expect(
+			findFirstInvalidRawFrame({ ...window, transparentFrame: 2 })
+		).resolves.toBeNull();
+		await expect(
+			findFirstInvalidRawFrame({ ...window, transparentFrame: 3 })
+		).resolves.toEqual({ frame: 2, reason: "empty" });
+		await expect(
+			findFirstInvalidRawFrame({
+				...window,
+				transparentFrame: 2,
+				frameCount: 4,
+			})
+		).resolves.toEqual({ frame: 4, reason: "empty" });
+		await expect(
+			findFirstInvalidRawFrame({
+				...window,
+				transparentFrame: 5,
+				startFrame: 5,
+				frameCount: 1,
+			})
+		).resolves.toEqual({ frame: 5, reason: "empty" });
+	});
+
+	it("keeps checking alpha across stream chunks at an intentional gap", async () => {
+		const frame = Buffer.alloc(1024 * 1024 + 4);
+		frame[frame.length - 1] = 1;
+		const rawPath = await writeRawFrames({ frames: [frame] });
+		await expect(
+			findFirstInvalidRawFrame({
+				rawPath,
+				frameBytes: frame.length,
+				startFrame: 0,
+				frameCount: 1,
+				transparentFrame: 0,
+			})
+		).resolves.toEqual({ frame: 0, reason: "empty" });
+	});
+
 	it("accepts an opaque transition window without scanning adjacent frames", async () => {
 		const rawPath = await writeRawFrames({
 			frames: [
