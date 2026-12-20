@@ -60,7 +60,8 @@ struct MediaLayer {
   int frame(double at, int count) const {
     const double time = span * ramp(at, offset, offset + span, linear);
     int index = int(std::floor(time * fps + .5));
-    if (clock == "video") index = std::max(0, index - 1);
+    // Video playback holds the penultimate decoded plate even on a direct seek.
+    if (clock == "video") return std::clamp(index - 1, 0, std::max(0, count - 2));
     return loop ? index % count : std::min(index, count - 1);
   }
 };
