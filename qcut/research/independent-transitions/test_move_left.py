@@ -111,7 +111,7 @@ class MoveLeftTests(unittest.TestCase):
             for value in values:
                 with self.subTest(key=key, value=value):
                     self.invoke(error="Invalid --" + key, **{key: value})
-        self.invoke(preset="move-right", error="move-left")
+        self.invoke(preset="move-nowhere", error="Unsupported transition preset")
         self.invoke(extra=("--frames", "4"), error="Expected")
 
     def test_rejects_short_clips_and_partial_frames(self):
