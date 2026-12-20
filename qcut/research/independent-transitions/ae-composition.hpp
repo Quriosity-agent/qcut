@@ -20,12 +20,21 @@ class Composition {
   double duration_, trim_;
   std::vector<MediaArchive::Texture> textures_;
 
-  static Color samplePlate(const Sampler& size, Pixels data, UV uv) {
+  static Color samplePlate(const Sampler& size, Pixels data, UV uv, bool split = false) {
     // Keep snapped texel coordinates exact across non-power-of-two dimensions.
     const auto align = [](float coord, float extent) {
       return std::nearbyint(coord * extent * 256) / 256;
     };
-    auto pixel = size.sampleXY(data, align(uv.u, size.width), align(uv.v, size.height));
+    if (split) uv.u *= .5f;
+    const float y = align(uv.v, size.height);
+    auto pixel = size.sampleXY(data, align(uv.u, size.width), y);
+    if (split) {
+      // Split plates store straight RGB on the right. Premultiplication follows filtering.
+      auto rgb = size.sampleXY(data, align(uv.u + .5f, size.width), y);
+      for (int c = 0; c < 3; ++c) rgb[c] *= pixel[0] / 255;
+      rgb[3] = pixel[0];
+      pixel = rgb;
+    }
     // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
     for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
     return pixel;
@@ -96,16 +105,31 @@ class Composition {
     if (layer.texture >= 0) {
       auto& tex = textures_[layer.texture];
       size = &tex.size;
+      if (layer.crop == "split") checkMedia(size->width % 2 == 0);
       data = archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
     }
     const LayerMapping mapping(layer, image_, *size, time);
+    const bool fit = layer.crop == "fit";
+    const auto textureAt = [&](float u, float v) {
+      const auto uv = mapping.map(u, v);
+      return fit && !uv.inside() ? Color{} : samplePlate(*size, data, uv, mapping.split);
+    };
+    const auto unmult = [&](Color pixel) {
+      if (layer.unmultUpper > 0) {
+        const float peak = std::max({pixel[0], pixel[1], pixel[2]});
+        pixel[3] = std::nearbyint(std::min(255.f, peak / layer.unmultUpper));
+      }
+      return pixel;
+    };
     // Some transforms sample an already cropped, rounded RGBA8 layer.
     const bool sharpen = filter.kind == LayerFilter::Kind::Sharpen;
     const bool resample = layer.postScale != 1 || sharpen;
     if (resample) {
       plate_.resize(out.size());
       parallelPass(image_, plate_, [&](float x, float y, std::size_t) {
-        return samplePlate(*size, data, mapping.map(x / image_.width, y / image_.height));
+        const auto pixel = textureAt(x / image_.width, y / image_.height);
+        // Sharpen changes RGB but retains the alpha computed from the original plate.
+        return sharpen ? unmult(pixel) : pixel;
       });
     }
     if (sharpen) {
@@ -134,13 +158,9 @@ class Composition {
         const auto pixel = resample
             ? samplePlate(image_, plate_, {.5f + (u - .5f) / layer.postScale,
                                            .5f + (v - .5f) / layer.postScale})
-            : samplePlate(*size, data, mapping.map(u, v));
+            : textureAt(u, v);
         if (paint) {
-          front = pixel;
-          if (layer.unmultUpper > 0) {
-            const float peak = std::max({front[0], front[1], front[2]});
-            front[3] = std::nearbyint(std::min(255.f, peak / layer.unmultUpper));
-          }
+          front = sharpen ? pixel : unmult(pixel);
         } else {
           const float luma = pixel[0] * .299f + pixel[1] * .587f + pixel[2] * .114f;
           float coverage = (alpha ? pixel[3] : luma) / 255;
