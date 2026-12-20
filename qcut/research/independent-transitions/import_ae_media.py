@@ -336,7 +336,7 @@ def write_sequence(stream, recipe, package):
         "compare": (("mengban1", 70), ("guangtiao", 70)),
         "entry": (("j", 34), ("oa", 34), ("y", 22), ("z", 22), ("ob", 22), ("oc", 22)),
     }
-    from import_sequence_films import FILMS, write_films
+    from import_sequence_films import FILMS, write_color_cube, write_films
     if mode in FILMS:
         if count != FILMS[mode][0][1] or (offset, split, cut) != (0, 0, .5):
             raise ValueError("Invalid film timing")
@@ -365,13 +365,7 @@ def write_sequence(stream, recipe, package):
                 raise ValueError("Sequence must be inside the package")
             write_texture(stream, sequence_frames(folder, expected=expected))
         if mode == "heart-blur":
-            cube = (root / "image" / "filter.png").resolve(strict=True)
-            if not cube.is_relative_to(package.resolve()) or not cube.is_file():
-                raise ValueError("Color cube must be inside the package")
-            with Image.open(cube) as image:
-                if image.format != "PNG" or image.size != (512, 512):
-                    raise ValueError("Expected 64 slices in an 8 by 8 color cube")
-                write_texture(stream, [np.array(image.convert("RGBA"))])
+            write_color_cube(stream, package, root / "image/filter.png", write_texture=write_texture)
         return
     if mode not in directories:
         raise ValueError("Invalid sequence mode")
