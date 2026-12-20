@@ -22,6 +22,7 @@ import type {
 	EditorWindowsResult,
 } from "../../types/claude-api.js";
 import {
+	clickFitsDeadline,
 	MAX_CLICK_HOLD_MS,
 	MAX_NAMED_POINTERS,
 	MAX_SWARM_DURATION_MS,
@@ -401,13 +402,23 @@ export function parseTargetRequest({
 			`Pointer 'button', 'clickCount' and 'holdMs' apply to the click route only; '${action}' would ignore them.`
 		);
 	}
+	const clickCount = parseAgentPointerClickCount({ value: parsed.clickCount });
+	if (
+		action === "click" &&
+		!clickFitsDeadline({ durationMs, holdMs, clickCount })
+	) {
+		throw new HttpError(
+			400,
+			"Click movement, holds and gaps must fit within the pointer request timeout."
+		);
+	}
 	return {
 		...parseAgentPointerTarget({ value: parsed }),
 		inputMode: parseAgentPointerInputMode({ value: parsed.inputMode }),
 		durationMs,
 		modifiers: parseAgentPointerModifiers({ value: parsed.modifiers }),
 		button: parseAgentPointerButton({ value: parsed.button }),
-		clickCount: parseAgentPointerClickCount({ value: parsed.clickCount }),
+		clickCount,
 		...(holdMs !== undefined ? { holdMs } : {}),
 		pointerId: parsePointerId({ value: parsed.pointerId }),
 		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
