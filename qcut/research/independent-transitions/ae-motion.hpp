@@ -38,10 +38,21 @@ struct Shutter {
 };
 
 inline void horizontalMotion(const Sampler& image, const RasterGrid& grid, Pixels source,
-                             Output out, RowMask rows, const Shutter& shutter, bool inverted) {
+                             Output out, RowMask rows, const Shutter& shutter, bool inverted, bool incoming = true) {
   const auto width = image.width;
   for (auto y = rows.begin; y < rows.end; ++y) {
     const auto row = 4 * y * width;
+    if (rows.limit && grid.rows[y][0] <= rows.limit) continue;
+    auto scan = source.subspan(row, 4 * width);
+    std::vector<std::uint8_t> edge;
+    if (rows.edge && y == rows.begin) {
+      edge.assign(scan.begin(), scan.end());
+      for (std::size_t x = 0; x < width; ++x) {
+        const auto uv = grid.seed(x, y, true);
+        if (!rows.covers(uv.u, uv.v, incoming)) std::fill_n(edge.data() + 4 * x, 4, 0);
+      }
+      scan = edge;
+    }
     for (std::size_t x = 0; x < width; ++x) {
       const auto uv = grid.seed(x, y, inverted);
       Color sum{};
@@ -52,8 +63,8 @@ inline void horizontalMotion(const Sampler& image, const RasterGrid& grid, Pixel
                                        0.f, float(width - 1));
         const auto left = std::size_t(pixel);
         const auto right = std::min(left + 1, width - 1);
-        accumulate(sum, mixColor(readColor(source, row + 4 * left),
-                                 readColor(source, row + 4 * right), pixel - left));
+        accumulate(sum, mixColor(readColor(scan, 4 * left),
+                                 readColor(scan, 4 * right), pixel - left));
       }
       for (auto& value : sum) value /= shutter.taps;
       storeColor(out, row + 4 * x, sum);
