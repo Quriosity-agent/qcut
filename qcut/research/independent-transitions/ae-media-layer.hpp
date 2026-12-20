@@ -64,10 +64,12 @@ struct MediaLayer {
     };
     checkMedia(oneOf(p.source, {"A", "B", "image", "composite"}) &&
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
-               oneOf(p.crop, {"stretch", "cover", "cover-repeat"}) &&
+               (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "fit"}) ||
+                (p.crop == "split" && p.source == "image")) &&
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
-      checkMedia(p.texture >= 0 && p.matte.ends_with("luma") && p.postScale == 1);
+      checkMedia(p.texture >= 0 && p.postScale == 1 &&
+                 (p.matte.ends_with("luma") || (p.source == "image" && p.filter.count == 0)));
     if (p.filter.kind != LayerFilter::Kind::None && p.filter.kind != LayerFilter::Kind::Sharpen)
       checkMedia(p.texture == -1);
     checkMedia((p.source == "composite") == p.filter.compositeOnly());
@@ -113,7 +115,7 @@ struct MediaLayer {
 struct LayerMapping {
   float sx, sy, dy, dx = 0;
   int rotation = 0;
-  bool mirror, repeat;
+  bool mirror, repeat, split;
 
   LayerMapping(const MediaLayer& layer, const Sampler& output, const Sampler& texture, double at) {
     const float aspect = float(output.width) / output.height;
@@ -123,7 +125,8 @@ struct LayerMapping {
       geometry = candidate;
     }
     rotation = geometry.rotation;
-    const float ratio = aspect * texture.height / texture.width;
+    split = layer.crop == "split";
+    const float ratio = aspect * texture.height / texture.width * (split ? 2 : 1);
     const bool wide = aspect >= layer.minAspect;
     const bool stretch = layer.crop == "stretch" || (wide && layer.stretch);
     mirror = wide && layer.mirror;
@@ -137,6 +140,7 @@ struct LayerMapping {
       scale *= std::lerp(zoom[lo], zoom[lo + 1],
                          MediaLayer::ramp(at, keys[lo], keys[lo + 1], ease));
     }
+    if (layer.crop == "fit" && !stretch) scale *= std::min(ratio, 1 / ratio);
     sx = (stretch ? 1 : std::min(1.f, ratio)) / scale;
     sy = (stretch ? 1 : std::min(1.f, 1 / ratio)) / scale;
     // The rotation is in output pixels, after the center crop.
