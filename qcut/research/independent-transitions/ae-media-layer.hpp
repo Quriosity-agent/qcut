@@ -41,9 +41,10 @@ struct MediaLayer {
                    p.fadeStart, p.fadeEnd, p.from, p.to, p.curve, p.fps, p.clock, p.offset, p.span, p.loop);
     archive.record(p.minAspect, p.shift, p.stretch, p.mirror, p.times[0], p.zoom[0],
                    p.times[1], p.zoom[1], p.times[2], p.zoom[2]);
-    if (p.clock == "video-seek") {
+    if (p.clock == "video-seek" || p.clock == "video-pts") {
       checkMedia(p.texture >= 0);
       p.video.emplace().read(archive);
+      if (p.clock == "video-pts") p.video->readSeekTable(archive);
       p.clock = "video";
     }
     if (p.source == "motion") {
