@@ -13,19 +13,34 @@ WINDOW = {
     "left": (0, 0, 1), "top": (0, 0, 1), "right": (1, 0, 1), "bottom": (1, 0, 1),
 }
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
+BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
-    "axis-blur": {"amount", "strength", "quality", "dither", "vertical"},
+    "radiance": {"radius", "exposure", "low", "high", "erode"},
+    "tilt-shutter": {"scale", "previousScale", "pitch", "previousPitch", "fov", "aperture", "center", "samples"},
+    "circle-bokeh": {"amount", "quality", "region", "light", "dark"},
+    "channel-shake": {"amplitude", "frequency", "redScale"},
+    "converging-lens": {"convergence", "radius"},
+    "barrel-lens": {"fov"},
+    "fill": {"color", "useAlpha"},
+    "inflate": {"amount"},
+    "photo-plane": {"fov", "roll", "scale", "spin", "turn", "zoom"},
+    "drop-shadow": {"radius", "angle", "distance", "opacity"},
+    "gaussian-blur": BLUR_FIELDS,
+    "directional-blur": BLUR_FIELDS | {"vertical"},
+    "axis-blur": BLUR_FIELDS | {"vertical"},
     "caustics": {"height", "smooth", "light", "refract", "quality", "lamp", "distant", "caustic"},
     "exposure": {"amount"},
     "adjustment-exposure": {"amount"},
     "linear-wipe": {"progress", "wideProgress", "rotation", "feather"},
     "circle-wipe": {"progress", "wideProgress", "feather"},
     "layers": {"base", "layers"},
-    "window": {"pose", "inner", "mirror"},
+    "window": {"pose", "inner", "mirror", "anchor", "path", "bridgeAtStop", "parentScale"},
     "pin-left": {"top", "bottom"},
     "blend": {"mode", "matte", "opacity"},
     "displace": {"dx", "dy"},
     "tone": set(),
+    "negative": set(),
+    "flip-x": set(),
     "flicker": {"seed", "amplitude", "frequency"},
     "turbulence": {"amount", "evolution", "pitch", "quality", "mirror"},
     "vignette": {"tint", "midpoint", "rounding", "feather", "amount"},
@@ -38,6 +53,13 @@ FIELDS = {
     "shutter-x": {"position", "previous", "center", "aperture", "samples"},
     "glow": {"quality", "exposure", "threshold", "radius"},
     "wave": {"mode"},
+}
+UNARY_OPS = {
+    "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
+    "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
+    "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
+    "negative", "neutral-key", "radiance", "saturation", "shutter-x", "soft-key",
+    "tilt-shutter", "tone", "turbulence", "vignette", "zoom-blur",
 }
 CURVES = {
     "linear": (.166666667, .166666667, .833333333, .833333333),
@@ -52,7 +74,7 @@ def number(value, low, high):
     return value
 
 
-def write_track(stream, line, value, bounds):
+def write_track(stream, line, value, bounds, *, angle=False):
     default, low, high = bounds
     if not isinstance(value, list):
         line(stream, 0, number(value, low, high))
@@ -73,7 +95,8 @@ def write_track(stream, line, value, bounds):
         points = CURVES.get(curve) if isinstance(curve, str) else curve
         if not isinstance(points, (list, tuple)) or len(points) != 4:
             raise ValueError("Invalid timing curve")
-        controls = [number(p, 0, 1) for p in points]
+        controls = [number(p, -1, 2) if angle and i % 2 else number(p, 0, 1)
+                    for i, p in enumerate(points)]
         line(stream, time, number(key[1], low, high), int(curve == "hold"), *controls)
 
 
@@ -108,9 +131,7 @@ def ordered_nodes(recipe):
         visiting.add(name)
         node = by_name[name]
         masked = node["op"] == "wave" or node.get("matte", "none") != "none"
-        unary = node["op"] in ("adjustment-exposure", "axis-blur", "flicker", "exposure", "glow",
-                               "brightness", "tone", "saturation", "turbulence", "vignette", "soft-key", "neutral-key",
-                               "chroma-key", "shutter-x", "zoom-blur")
+        unary = node["op"] in UNARY_OPS
         ports = node.get("inputs", ["A"] if unary else ["A", "B"])
         if not isinstance(ports, list) or len(ports) != (1 if unary else 3 if masked else 2):
             raise ValueError("Incorrect input count")
@@ -160,8 +181,66 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             line(stream, base, len(group))
             for item in group:
                 write_layer(stream, item, textures)
-        elif op == "axis-blur":
-            vertical = node.get("vertical", True)
+        elif op == "radiance":
+            low = number(node.get("low", .3), 0, 1)
+            high = number(node.get("high", .7), 0, 1)
+            if low >= high:
+                raise ValueError("Invalid radiance threshold range")
+            line(stream, low, high, number(node.get("erode", 1.2), 0, 5))
+            write_track(stream, line, node.get("radius", 0), (0, 0, 1000))
+            write_track(stream, line, node.get("exposure", 1), (1, 0, 20))
+        elif op == "tilt-shutter":
+            count = node.get("samples", 24)
+            if type(count) is not int or not 2 <= count <= 64:
+                raise ValueError("Invalid shutter samples")
+            line(stream, number(node.get("fov", 39.6), 1, 170),
+                 number(node.get("aperture", .5), 0, 1), number(node.get("center", -.25), -1, 1), count)
+            for key in ("scale", "previousScale"):
+                write_track(stream, line, node.get(key, 1), (1, .01, 16))
+            for key in ("pitch", "previousPitch"):
+                write_track(stream, line, node.get(key, 0), (0, -360, 360))
+        elif op == "circle-bokeh":
+            line(stream, number(node.get("quality", 1), 0, 1),
+                 number(node.get("region", .5), 0, 1), number(node.get("light", 1), 0, 6),
+                 number(node.get("dark", 0), 0, 4))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 79))
+        elif op == "channel-shake":
+            write_track(stream, line, node.get("amplitude", 0), (0, 0, 8))
+            write_track(stream, line, node.get("frequency", 1), (1, 0, 100))
+            write_track(stream, line, node.get("redScale", 1), (1, 0, 8))
+        elif op == "converging-lens":
+            line(stream, number(node.get("radius", 100), 1, 1000))
+            write_track(stream, line, node.get("convergence", 0), (0, -100, 100))
+        elif op == "barrel-lens":
+            write_track(stream, line, node.get("fov", 0), (0, 0, 162))
+        elif op == "fill":
+            color, use_alpha = node.get("color"), node.get("useAlpha", True)
+            if type(use_alpha) is not bool or not isinstance(color, list) or len(color) != 3:
+                raise ValueError("Expected RGB fill and optional alpha flag")
+            line(stream, *(number(value, 0, 255) for value in color), int(use_alpha))
+        elif op == "inflate":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+        elif op == "photo-plane":
+            zoom = node.get("zoom", [])
+            if not isinstance(zoom, list) or len(zoom) > 12:
+                raise ValueError("Invalid plane zoom table")
+            line(stream, number(node.get("fov", 40), 1, 160),
+                 number(node.get("roll", 0), -360, 360), len(zoom))
+            previous = -1
+            for row in zoom:
+                if not isinstance(row, list) or len(row) not in (2, 4) or number(row[0], 0, 65536) <= previous:
+                    raise ValueError("Expected increasing aspect breakpoints")
+                previous = row[0]
+                shift = row[2:] or [0, 0]
+                line(stream, previous, number(row[1], .01, 16), *(number(v, -8, 8) for v in shift))
+            write_track(stream, line, node.get("scale", 1), (1, .01, 16))
+            for key in ("spin", "turn"):
+                write_track(stream, line, node.get(key, 0), (0, -36000, 36000))
+        elif op == "drop-shadow":
+            line(stream, number(node.get("radius", 0), 0, 128), number(node.get("angle", 0), -360, 360),
+                 number(node.get("distance", 0), 0, 1080), number(node.get("opacity", 1), 0, 1))
+        elif op in ("axis-blur", "gaussian-blur", "directional-blur"):
+            vertical = node.get("vertical", op != "gaussian-blur")
             if type(vertical) is not bool:
                 raise ValueError("Invalid blur direction")
             line(stream, number(node.get("strength", 1), 0, 1),
@@ -195,15 +274,46 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             pose = node.get("pose", {})
             inner = node.get("inner", False)
             mirror = node.get("mirror", False)
-            if (not isinstance(pose, dict) or set(pose) - WINDOW.keys()
+            bridge = node.get("bridgeAtStop", False)
+            angles = {"pitch", "yaw"}
+            if (type(bridge) is not bool or not isinstance(pose, dict) or set(pose) - WINDOW.keys() - angles
                     or type(inner) is not bool or type(mirror) is not bool):
                 raise ValueError("Invalid window parameters")
-            line(stream, int(inner) + 2 * int(mirror))
+            tilted = bool(angles & pose.keys())
+            line(stream, int(inner) + 2 * int(mirror) + 4 * int("anchor" in node)
+                 + 8 * int("path" in node) + 16 * int("parentScale" in node) + 32 * int(bridge)
+                 + 64 * int(tilted))
+            if "anchor" in node:
+                anchor = node["anchor"]
+                if not isinstance(anchor, list) or len(anchor) != 2:
+                    raise ValueError("Invalid layer anchor")
+                line(stream, *(number(value, -8, 8) for value in anchor))
+            if "path" in node:
+                path = node["path"]
+                if not isinstance(path, list) or not 1 <= len(path) <= 31:
+                    raise ValueError("Invalid motion path")
+                previous = None
+                line(stream, len(path))
+                for segment in path:
+                    if not isinstance(segment, list) or len(segment) != 14:
+                        raise ValueError("Invalid path segment")
+                    start = number(segment[0], 0, 60)
+                    end = number(segment[1], start, 60)
+                    if start == end or (previous is not None and start != previous):
+                        raise ValueError("Expected contiguous path segments")
+                    previous = end
+                    line(stream, start, end, *(number(v, 0, 1) for v in segment[2:6]),
+                         *(number(v, -16, 16) for v in segment[6:]))
+            if "parentScale" in node:
+                write_track(stream, line, node["parentScale"], (1, 0, 32))
+            if tilted:
+                for key in ("pitch", "yaw"):
+                    write_track(stream, line, pose.get(key, 0), WINDOW["degrees"], angle=True)
             for key, bounds in WINDOW.items():
-                write_track(stream, line, pose.get(key, bounds[0]), bounds)
+                write_track(stream, line, pose.get(key, bounds[0]), bounds, angle=key == "degrees")
         elif op == "blend":
             mode, matte = node.get("mode", "normal"), node.get("matte", "none")
-            if (mode not in ("normal", "add", "screen", "lighten", "multiply", "darker-color")
+            if (mode not in ("normal", "add", "screen", "lighten", "multiply", "overlay", "soft-light", "color-dodge", "interpolate", "darker-color")
                     or matte not in ("none", "alpha", "luma", "inverse-alpha", "inverse-luma")):
                 raise ValueError("Invalid graph blend")
             line(stream, mode, matte)
