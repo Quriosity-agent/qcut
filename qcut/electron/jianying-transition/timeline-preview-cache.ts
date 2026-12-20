@@ -22,9 +22,9 @@ import {
 	runPreviewProcess,
 	type PreviewCacheArtifact,
 } from "./preview-cache-shared.js";
-import { renderJianyingTransition } from "./render.js";
+import { renderDesktopTransition } from "./render.js";
 
-const TIMELINE_PREVIEW_CACHE_VERSION = 1;
+const TIMELINE_PREVIEW_CACHE_VERSION = 2;
 const MAX_TIMELINE_PREVIEW_DIMENSION = 1920;
 const MAX_TIMELINE_PREVIEW_FPS = 60;
 const MIN_TIMELINE_PREVIEW_DURATION = 0.1;
@@ -142,8 +142,9 @@ function buildSourceFilter({
 			: ["setpts=PTS-STARTPTS"];
 	return [
 		...timingFilters,
-		`scale=${width}:${height}:force_original_aspect_ratio=increase`,
-		`crop=${width}:${height}`,
+		`scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos`,
+		`pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black`,
+		"setsar=1",
 		`fps=${fps}`,
 		`tpad=stop_mode=clone:stop_duration=${duration}`,
 		`trim=duration=${duration}`,
@@ -249,13 +250,14 @@ async function renderTimelinePreviewArtifact({
 	const inputAPath = path.join(temporaryDirectory, "input-a.mp4");
 	const inputBPath = path.join(temporaryDirectory, "input-b.mp4");
 	const partialPath = `${outputPath}.partial.mp4`;
-	const sourceDuration = request.duration / 2;
+	const frames = Math.round(request.duration * request.fps);
+	const before = Math.floor(frames / 2);
 	try {
 		await Promise.all([
 			createTimelinePreviewSource({
 				source: request.inputA,
 				outputPath: inputAPath,
-				duration: sourceDuration,
+				duration: before / request.fps,
 				fps: request.fps,
 				width: request.width,
 				height: request.height,
@@ -263,14 +265,14 @@ async function renderTimelinePreviewArtifact({
 			createTimelinePreviewSource({
 				source: request.inputB,
 				outputPath: inputBPath,
-				duration: sourceDuration,
+				duration: (frames - before) / request.fps,
 				fps: request.fps,
 				width: request.width,
 				height: request.height,
 			}),
 		]);
 		await fs.promises.rm(partialPath, { force: true });
-		await renderJianyingTransition({
+		await renderDesktopTransition({
 			request: {
 				presetId: request.presetId,
 				inputA: inputAPath,
@@ -328,6 +330,8 @@ export async function getJianyingTimelineTransitionPreview({
 		value: request.height,
 		label: "Height",
 	});
+	if (Math.round(duration * fps) < 2)
+		throw new Error("Transition must span at least two frames.");
 	const dimensionNormalizedRequest = {
 		...request,
 		duration,
