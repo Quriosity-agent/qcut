@@ -12,7 +12,13 @@ class GaussianBlur {
   };
   std::vector<Tap> taps_;
   float samples_;
-  bool mirrorEncoded_;
+  bool mirrorEncoded_, directional_;
+
+  static float directionalSamples(float amount) {
+    if (amount <= 10) return amount < 2.5f ? std::round(.8f * amount) : .8f * amount;
+    if (amount <= 50) return (.7f * amount + 2) * .78f;
+    return (.5f * amount + 10) * .66f;
+  }
 
   static float radiusFor(const Sampler& full, float amount) {
     const auto [small, large] = std::minmax(full.width, full.height);
@@ -34,14 +40,18 @@ class GaussianBlur {
 
   // Extraction mattes blur the encoded samples with reflected edges.
   // Footage discards out-of-bounds taps and linearizes the retained samples.
-  void convolve(Pixels src, Output dst, bool vertical, float radius, float dither = 0) {
+  void convolve(Pixels src, Output dst, bool vertical, float radius, float dither = 0,
+                float uvScale = 1) {
     const auto extent = int(vertical ? size.height : size.width);
     const auto stride = vertical ? int(size.width) * 4 : 4;
+    // Directional weights use UV distances even when the offset is aspect-corrected.
+    const bool encoded = mirrorEncoded_ || directional_;
+    const float falloff = directional_ ? 4.5f * uvScale * uvScale : 3.125f;
     taps_.clear();
     for (int i = 1; i <= samples_; ++i) {
       const float t = i / samples_;
       const float delta = std::nearbyint(t * radius * 256) / 256;
-      taps_.push_back({delta - int(delta), std::exp(-3.125f * t * t), int(delta)});
+      taps_.push_back({delta - int(delta), std::exp(-falloff * t * t), int(delta)});
     }
     static const auto linear = [] {
       std::array<float, 256 * 16> table{};
@@ -75,7 +85,7 @@ class GaussianBlur {
         for (int c = 0; c < 4; ++c) {
           const float a = src[first + c], b = src[next + c];
           const float sample = a + tap.fraction * (b - a);
-          result[c] += tap.weight * (c == 3 || mirrorEncoded_ ? sample : linear[int(sample * 16 + .5f)]);
+          result[c] += tap.weight * (c == 3 || encoded ? sample : linear[int(sample * 16 + .5f)]);
         }
         sum += tap.weight;
       };
@@ -85,22 +95,27 @@ class GaussianBlur {
         add(at + tap.offset, 1, tap, shift);
       }
       for (int c = 0; c < 3; ++c) {
-        result[c] = mirrorEncoded_ ? result[c] / sum : 255 * std::pow(result[c] / sum, 1 / 2.2f);
+        result[c] = encoded ? result[c] / sum : 255 * std::pow(result[c] / sum, 1 / 2.2f);
       }
       result[3] /= sum;
       return result;
     });
   }
 
-  static std::size_t reduce(std::size_t dimension, float amount) {
+  static std::size_t reduce(std::size_t dimension, float amount, bool directional) {
+    if (directional) {
+      // Lua truncates the product in double precision (180 * .7 maps to 125).
+      const double scale = amount <= 10 ? .8 : amount <= 50 ? .7 : .5;
+      return std::max<std::size_t>(1, dimension * scale);
+    }
     return std::max<std::size_t>(1, dimension / (amount <= 100 ? 2 : 4));
   }
 
  public:
   const Sampler size;
-  GaussianBlur(const Sampler& full, float amount)
-      : samples_(samples(amount)), mirrorEncoded_(false),
-        size(reduce(full.width, amount), reduce(full.height, amount)) {}
+  GaussianBlur(const Sampler& full, float amount, bool directional = false)
+      : samples_(samples(amount)), mirrorEncoded_(false), directional_(directional),
+        size(reduce(full.width, amount, directional), reduce(full.height, amount, directional)) {}
 
   static GaussianBlur matte(const Sampler& full, float amount, float quality) {
     if (!(quality >= 0 && quality <= 1)) throw std::invalid_argument("Invalid matte quality");
@@ -110,16 +125,21 @@ class GaussianBlur {
     return blur;
   }
 
-  void axis(const Sampler& full, Pixels src, Output dst, Output reduced, Output filtered,
-            float amount, float strength, float quality, float dither, bool vertical) {
+  void filter(const Sampler& full, Pixels src, Output dst, Output reduced, Output filtered,
+            float amount, float strength, float quality, float dither, bool vertical, bool both = false) {
     const float radius = radiusFor(full, amount) * strength;
     const float ratio = vertical ? float(size.height) / full.height : float(size.width) / full.width;
-    samples_ = samples(amount) * strength *
+    samples_ = (directional_ ? directionalSamples(amount) : samples(amount)) * strength *
         (quality < .5f ? std::pow(10.f, 2 * quality - 1) : 4 * quality - 1);
     parallelPass(size, reduced, [&](float x, float y, std::size_t) {
       return full.sampleXY(src, x * full.width / size.width, y * full.height / size.height);
     });
-    convolve(reduced, filtered, vertical, radius * ratio, dither);
+    const float uvScale = radiusFor(full, 1000) / (vertical ? full.height : full.width);
+    convolve(reduced, filtered, vertical, radius * ratio, dither, uvScale);
+    if (both) {
+      convolve(filtered, reduced, true, radius * size.height / full.height, dither);
+      std::swap(filtered, reduced);
+    }
     parallelPass(full, dst, [&](float x, float y, std::size_t) {
       return size.sampleXY(filtered, x * size.width / full.width, y * size.height / full.height);
     });
