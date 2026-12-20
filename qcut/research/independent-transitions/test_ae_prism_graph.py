@@ -48,6 +48,23 @@ class PrismGraphTests(MediaFixture):
             with self.subTest(op=op):
                 self.assertTrue(np.array_equal(self.sample(plate, op, amount=amount), plate))
 
+    def test_fixed_density_preserves_edge_sampling_at_partial_strength(self):
+        plate = np.zeros((64, 256, 4), np.uint8)
+        plate[:, :, 3] = 255
+        plate[:, 224:, :3] = 255
+        for op, expected in (("fixed-radial-prism", (69, 13, 0, 255)),
+                             ("radial-prism", (147, 1, 0, 255))):
+            with self.subTest(op=op):
+                result = self.sample(plate, op, amount=.3)
+                np.testing.assert_allclose(result[32, 223], expected, atol=1)
+
+    def test_trim_keeps_green_above_cut_until_after_midpoint(self):
+        plate = np.full((4, 4, 4), (0, 255, 0, 255), np.uint8)
+        black = [[.466667, 100], [.5, 150], [.666667, 150]]
+        self.assertTrue(np.array_equal(self.sample(plate, "luma-cut", black=black), plate))
+        self.recipe["trim"] = .00001
+        self.assertFalse(self.sample(plate, "luma-cut", black=black).any())
+
     def test_adaptive_aperture_and_sharpen(self):
         plate = np.zeros((96, 96, 4), np.uint8)
         plate[:, :, 3] = 255
@@ -61,6 +78,7 @@ class PrismGraphTests(MediaFixture):
     def test_reject_invalid_filter_ranges(self):
         for op, params in [
             ("spin-prism", dict(amount=.26)), ("radial-prism", dict(amount=4.1)),
+            ("fixed-radial-prism", dict(amount=-.01)),
             ("rgb-offset", dict(dy=-1.01)), ("luma-cut", dict(black=256)),
             ("unsharp", dict(radius=-1)), ("adaptive-bokeh", dict(quality=1.1)),
         ]:
