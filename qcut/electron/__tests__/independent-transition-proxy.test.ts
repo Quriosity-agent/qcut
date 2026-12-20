@@ -6,7 +6,8 @@ import path from "node:path";
 import { expect, it, vi } from "vitest";
 import { getJianyingTimelineTransitionPreview } from "../jianying-transition/timeline-preview-cache";
 import { getJianyingTransitionPreviewCacheDir } from "../jianying-transition/preview-cache-path";
-import { PAGE_TURN } from "../native-pipeline/transitions/independent-presets";
+import { jianyingTransitionPreviewCacheTestUtils } from "../jianying-transition/preview-cache";
+import * as presets from "../native-pipeline/transitions/independent-presets";
 
 const storage = vi.hoisted(() => ({ directory: "" }));
 vi.mock("electron", () => ({
@@ -51,8 +52,8 @@ it.skipIf(!existsSync(ffmpeg) || !existsSync(ffprobe))(
 				reverse: false,
 			};
 			const request = {
-				presetId: PAGE_TURN.nativeId,
-				packageHash: PAGE_TURN.packageHash,
+				presetId: presets.PAGE_TURN.nativeId,
+				packageHash: presets.PAGE_TURN.packageHash,
 				duration: 0.5,
 				width: 320,
 				height: 180,
@@ -86,9 +87,40 @@ it.skipIf(!existsSync(ffmpeg) || !existsSync(ffprobe))(
 				cached: true,
 				previewUrl: first.previewUrl,
 			});
+
+			const previous = vi
+				.spyOn(presets, "resolveIndependentTimelinePreset")
+				.mockReturnValue(undefined);
+			try {
+				await expect(
+					getJianyingTimelineTransitionPreview({ request })
+				).rejects.toThrow("Private runtime disabled");
+			} finally {
+				previous.mockRestore();
+			}
 		} finally {
 			rmSync(storage.directory, { recursive: true, force: true });
 		}
 	},
 	30000
 );
+
+it("keeps a previous engine's smoke card out of the independent preview cache", () => {
+	const { buildPreviewCacheKey } = jianyingTransitionPreviewCacheTestUtils;
+	const preset = presets.resolveIndependentPreset({ value: "smoke" });
+	if (!preset) throw new Error("Smoke missing from independent catalog");
+	const request = {
+		presetId: preset.nativeId,
+		packageHash: preset.packageHash,
+	};
+	const current = buildPreviewCacheKey(request);
+	const previous = vi
+		.spyOn(presets, "resolveIndependentTimelinePreset")
+		.mockReturnValue(undefined);
+	try {
+		expect(buildPreviewCacheKey(request)).not.toBe(current);
+	} finally {
+		previous.mockRestore();
+	}
+	expect(buildPreviewCacheKey(request)).toBe(current);
+});
