@@ -20,6 +20,7 @@ PROBE = r"""
 #include <cassert>
 #ifdef QCUT_METAL_BANDS
 #import <Metal/Metal.h>
+#include "particle-effect.hpp"
 #endif
 
 using namespace qcut::transitions;
@@ -105,9 +106,45 @@ void render(std::size_t w, std::size_t h) {
 #endif
 }
 
+#ifdef QCUT_METAL_BANDS
+void checkParticles() {
+  constexpr std::size_t width = 320, height = 180;
+  std::vector<std::uint8_t> a(width * height * 4), b(a), first(a), second(a);
+  for (std::size_t i = 0; i < a.size(); i += 4) {
+    storeColor(a, i, {180, 20, 0, 255});
+    storeColor(b, i, {0, 20, 200, 255});
+  }
+  ParticleField effect(width, height);
+  effect.render(a, b, first, 0);
+  effect.render(a, b, second, 1);
+  assert(first == a && second == b);
+  effect.render(a, b, first, .25);
+  effect.render(a, b, second, .91);
+  effect.render(a, b, second, .25);
+  assert(first == second);
+  double red = 0;
+  for (std::size_t i = 0; i < first.size(); i += 4) {
+    red += first[i];
+    assert(first[i + 3] == 255);
+  }
+  // Native 320x180 opaque plates average 1.225 red at the quarter mark.
+  assert(std::abs(red / (width * height) - 1.225) < .1);
+  std::fill(a.begin(), a.end(), 0);
+  for (std::size_t i = 0; i < b.size(); i += 4) b[i + 3] = 64;
+  ParticleField cut(width, height);
+  cut.render(a, b, first, .95);
+  cut.render(a, b, second, .95);
+  assert(first != second);
+  ParticleField next(width, height);
+  next.render(a, b, second, .95);
+  assert(first == second);
+}
+#endif
+
 int main() {
 #ifdef QCUT_METAL_BANDS
   if (!MTLCreateSystemDefaultDevice()) return 77;
+  checkParticles();
 #endif
   checkModules();
   checkParallelPass(Sampler(17, 9));
@@ -128,7 +165,7 @@ class AeCompositorTests(unittest.TestCase):
         if metal:
             args.extend(["-DQCUT_METAL_BANDS", "-DQCUT_METAL_SMOKE", "-DQCUT_METAL_CIRCLE",
                          "-fobjc-arc", "-framework", "Metal", "-framework", "Foundation"])
-            args.extend(ROOT / f"{name}-metal.mm" for name in ("band-slide", "smoke", "circle-split"))
+            args.extend(ROOT / f"{name}-metal.mm" for name in ("band-slide", "smoke", "circle-split", "particle"))
         with tempfile.TemporaryDirectory() as folder:
             binary = Path(folder) / "compositor"
             mode = "objective-c++" if metal else "c++"
@@ -143,7 +180,7 @@ class AeCompositorTests(unittest.TestCase):
         self.run_probe()
 
     @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
-    def test_all_three_metal_pipelines_without_cpu_fallback(self):
+    def test_metal_pipelines_without_cpu_fallback(self):
         self.run_probe(metal=True)
 
 
