@@ -94,14 +94,44 @@ class VideoClockTests(unittest.TestCase):
         self.assertEqual(table.call_args.args[1:], (29, 19.018404))
 
     @patch("ae_video_clock.subprocess.run")
-    def test_restart_uses_most_recent_pts_at_float32_time(self, run):
+    def test_restart_includes_exact_tick_boundary(self, run):
         run.return_value.stdout = (
             '{"streams":[{"time_base":"1/1000"}],'
             '"frames":[{"pts":0},{"pts":20},{"pts":110},{"pts":350}]}'
         )
-        # float32(7 / 20) is slightly earlier than 350 ms.
         indices = _seek_table(Path("video plate.mp4"), 9, 20)
-        self.assertEqual(indices, (0, 1, 1, 2, 2, 2, 2, 2, 3))
+        self.assertEqual(indices, (0, 1, 1, 2, 2, 2, 2, 3, 3))
+
+    @patch("ae_video_clock.subprocess.run")
+    def test_restart_truncates_frame_duration_before_tick_conversion(self, run):
+        run.return_value.stdout = (
+            '{"streams":[{"time_base":"1/90000"}],'
+            '"frames":[{"pts":0},{"pts":1987},{"pts":3974},{"pts":51661}]}'
+        )
+        indices = _seek_table(Path("plate.mp4"), 28, 45.294410705566406)
+        self.assertEqual(indices[:4], (0, 0, 1, 2))
+        self.assertEqual(indices[26:], (2, 3))
+
+    @patch("ae_video_clock.sys.platform", "darwin")
+    @patch("ae_video_clock.subprocess.run")
+    @patch("ae_video_clock._seek_table", return_value=())
+    def test_effective_clock_can_span_multiple_decoder_laps(self, table, run):
+        run.return_value.stdout = "[50,1550,1000]"
+        data = movie(15, 1550, timescale=1000, interval=20, tail=[(15, 80), (1, 50)])
+        clock = self.parse(data)
+        self.assertEqual(clock.frames, 78)
+        table.assert_called_once()
+
+    @patch("ae_video_clock.subprocess.run")
+    def test_single_precision_rounds_before_each_seek_truncation(self, run):
+        run.return_value.stdout = (
+            '{"streams":[{"time_base":"1/1000"}],'
+            '"frames":[{"pts":0},{"pts":20},{"pts":810},{"pts":1050}]}'
+        )
+        path = Path("plate.mp4")
+        self.assertEqual(_seek_table(path, 2, 50)[1], 1)
+        self.assertEqual(_seek_table(path, 46, 55.55555725097656)[45], 2)
+        self.assertEqual(_seek_table(path, 22, 20)[21], 2)
 
     @patch("ae_video_clock.subprocess.run")
     def test_reject_missing_or_decreasing_timestamps(self, run):
@@ -116,7 +146,7 @@ class VideoClockTests(unittest.TestCase):
     @patch("ae_video_clock.subprocess.run")
     def test_malformed_asset_metadata_and_extreme_counts(self, run):
         data = movie(15, 1550, timescale=1000, interval=20, tail=[(15, 80), (1, 50)])
-        for output in ("", "[0,1,1]", "[20,10,0]", "[null,10,1]", "[50,1550,1000]"):
+        for output in ("", "[0,1,1]", "[20,10,0]", "[null,10,1]", "[156,1550,1000]"):
             run.return_value.stdout = output
             with self.subTest(output=output), self.assertRaises(ValueError):
                 self.parse(data)
