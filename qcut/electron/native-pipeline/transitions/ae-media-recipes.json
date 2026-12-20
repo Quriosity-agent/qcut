@@ -1166,7 +1166,7 @@
 			{
 				"source": "image",
 				"asset": "light.mp4",
-				"fps": 30,
+				"fps": 29.953917050691246,
 				"start": 0.43333333333333335,
 				"crop": "stretch",
 				"offset": 0.43333333333333335,
