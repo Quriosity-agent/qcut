@@ -151,6 +151,10 @@ class HostTests(unittest.TestCase):
         layer["clock"] = "video"
         self.build(replace=True)
         self.assertEqual(self.render()[2::2], [A, B, A, B])
+        layer.update(clock="video-last", fps=6)
+        self.build(replace=True)
+        self.assertEqual(self.render()[4::2], [A, B, B])
+        layer.update(clock="video", fps=4)
         layer["matte"] = "inverse-alpha"
         self.recipe["layers"].append(dict(source="B", start=.4, stop=.6))
         self.build(replace=True)
