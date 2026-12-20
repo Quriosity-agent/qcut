@@ -22,14 +22,14 @@ kernel void soften(texture2d<float> source [[texture(0)]],
 
 kernel void scatter(texture2d<float> source [[texture(0)]],
                     texture2d<float,access::write> target [[texture(1)]],
-                    constant float2* offsets [[buffer(0)]],
+                    constant float2* offsets [[buffer(0)]], constant uint& count [[buffer(1)]],
                     uint2 pixel [[thread_position_in_grid]]){
   uint2 size(target.get_width(),target.get_height());
   if(any(pixel>=size)) return;
   float2 uv=(float2(pixel)+.5f)/float2(size);
   float2 unit=1.f/float2(source.get_width(),source.get_height());
   float3 sum=0,weights=0;
-  for(uint i=0;i<151;++i){
+  for(uint i=0;i<count;++i){
     float3 sampleColor=source.sample(linear,uv+unit*offsets[i]).rgb;
     float3 square=sampleColor*sampleColor;
     float3 fourth=square*square;
@@ -68,7 +68,7 @@ struct SequenceStar::Textures {
 };
 
 bool SequenceStar::blurMetal(const Sampler& image, const Sampler& work, float dx, float dy,
-                             const Aperture& offsets) {
+                             const Aperture& offsets, bool reverse) {
   @autoreleasepool {
     static const StarGPU gpu;
     if (!gpu.soften || !gpu.scatter) return false;
@@ -78,21 +78,36 @@ bool SequenceStar::blurMetal(const Sampler& image, const Sampler& work, float dx
       textures_ = std::make_shared<Textures>(gpu.device, image, work);
     auto& tex = *textures_;
     const auto region = MTLRegionMake2D(0, 0, work.width, work.height);
-    [tex.mix replaceRegion:region mipmapLevel:0 withBytes:mix_.data() bytesPerRow:work.width * 4];
+    auto source = reverse ? tex.horizontal : tex.mix;
+    [source replaceRegion:MTLRegionMake2D(0, 0, source.width, source.height)
+              mipmapLevel:0
+                withBytes:mix_.data()
+              bytesPerRow:source.width * 4];
     auto cmd = [gpu.queue commandBuffer];
     auto pass = [&](id<MTLComputePipelineState> kernel, id<MTLTexture> src, id<MTLTexture> dst,
-                    const auto& params) {
+                    Point params) {
       auto enc = [cmd computeCommandEncoder];
       if (!enc) throw std::runtime_error("Cannot encode star blur pass");
       [enc setComputePipelineState:kernel];
       [enc setTexture:src atIndex:0];
       [enc setTexture:dst atIndex:1];
-      [enc setBytes:&params length:sizeof(params) atIndex:0];
+      if (kernel == gpu.scatter) {
+        const unsigned count = offsets.size();
+        [enc setBytes:offsets.data() length:offsets.size() * sizeof(Point) atIndex:0];
+        [enc setBytes:&count length:sizeof(count) atIndex:1];
+      } else
+        [enc setBytes:&params length:sizeof(params) atIndex:0];
       ae::Compute::dispatch(enc, dst.width, dst.height);
     };
-    pass(gpu.soften, tex.mix, tex.horizontal, Point{dx, 0});
-    pass(gpu.soften, tex.horizontal, tex.vertical, Point{0, dy});
-    pass(gpu.scatter, tex.vertical, tex.mix, offsets);
+    if (reverse) {
+      pass(gpu.scatter, tex.horizontal, tex.mix, Point{});
+      pass(gpu.soften, tex.mix, tex.vertical, Point{dx, 0});
+      pass(gpu.soften, tex.vertical, tex.mix, Point{0, dy});
+    } else {
+      pass(gpu.soften, tex.mix, tex.horizontal, Point{dx, 0});
+      pass(gpu.soften, tex.horizontal, tex.vertical, Point{0, dy});
+      pass(gpu.scatter, tex.vertical, tex.mix, Point{});
+    }
     if (!ae::Compute::complete(cmd)) throw std::runtime_error("Star blur failed");
     [tex.mix getBytes:mix_.data() bytesPerRow:work.width * 4 fromRegion:region mipmapLevel:0];
     return true;
