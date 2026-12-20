@@ -3,11 +3,7 @@
 #include "camera-scenes.hpp"
 
 namespace qcut::transitions::camera {
-inline float quintic(float t) {
-  const float a = std::min(t, 1 - t);
-  const float delta = 16 * a * a * a * a * a;
-  return t < .5f ? delta : 1 - delta;
-}
+using depth::quintic;
 
 inline Scene filmDrop(Pixels a, Pixels b, float ms) {
   Scene scene({0, 0, 10}, Composite::Straight);
