@@ -65,6 +65,38 @@ describe("Jianying timeline export", () => {
 		).toEqual({ qcutTransitions: [qcut], jianyingTransitions: [local] });
 	});
 
+	it("only promotes the unchanged lab slide with a desktop timeline renderer", () => {
+		const slide: VideoTransitionInput = {
+			...transition({ presetId: "lab-quint-move-left", engine: "qcut" }),
+			type: "push",
+			direction: "right",
+			easing: "easeInOutQuint",
+		};
+		vi.stubGlobal("electronAPI", undefined);
+		expect(
+			partitionJianyingTransitions({ transitions: [slide] }).qcutTransitions
+		).toEqual([slide]);
+		vi.stubGlobal("electronAPI", {
+			jianyingTransitions: { renderTimeline: vi.fn() },
+		});
+		const changed: VideoTransitionInput[] = [
+			{ ...slide, direction: "left" },
+			{ ...slide, easing: "linear" },
+			{ ...slide, type: "slide" },
+		];
+		const { jianyingTransitions, qcutTransitions } =
+			partitionJianyingTransitions({ transitions: [slide, ...changed] });
+		expect(qcutTransitions).toEqual(changed);
+		expect(jianyingTransitions).toEqual([
+			{
+				...slide,
+				engine: "jianying-local",
+				presetId: "jianying-local-6726711499676455435",
+				packageHash: "0f270429a317b5db68d2b0f18255f5f5",
+			},
+		]);
+	});
+
 	it("keeps explicit QCut transitions in the QCut renderer", () => {
 		const transitionValue = transition({
 			presetId: "jianying-local-traverse-3",
