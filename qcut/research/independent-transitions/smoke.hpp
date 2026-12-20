@@ -1,6 +1,6 @@
 #pragma once
 
-#include "sampling.hpp"
+#include "ae-inputs.hpp"
 #include "smoke-animation.hpp"
 #include <vector>
 
@@ -14,35 +14,8 @@ bool renderSmokeMetal(const Sampler& image, Pixels a, Pixels b, Output out,
 class Smoke {
   Sampler image_;
   SmokeAnimation animation_;
-  std::vector<std::uint8_t> radial_, wave_, foreground_, background_;
-
-  static bool opaque(Pixels image) {
-    for (std::size_t i = 3; i < image.size(); i += 4) {
-      if (image[i] != 255) return false;
-    }
-    return true;
-  }
-
-  // The bridge first draws A over A, then B on that same RGBA8 target.
-  // Each input is drawn over the resulting backing before the effect runs.
-  void prepareLayers(Pixels& a, Pixels& b) {
-    if (opaque(a) && opaque(b)) return;
-    foreground_.resize(a.size());
-    background_.resize(b.size());
-    for (std::size_t i = 0; i < a.size(); i += 4) {
-      const auto over = [](int front, int back, int alpha) {
-        return std::min(255, front + (back * (255 - alpha) + 127) / 255);
-      };
-      for (unsigned k = 0; k < 4; ++k) {
-        const int x = a[i + k], y = b[i + k];
-        const int backing = over(y, over(x, x, a[i + 3]), b[i + 3]);
-        foreground_[i + k] = over(x, backing, a[i + 3]);
-        background_[i + k] = over(y, backing, b[i + 3]);
-      }
-    }
-    a = foreground_;
-    b = background_;
-  }
+  AEInputs layers_;
+  std::vector<std::uint8_t> radial_, wave_;
 
   static float fraction(float x) { return x - std::floor(x); }
 
@@ -115,7 +88,7 @@ class Smoke {
       return;
     }
     const auto p = animation_.sample(progress);
-    prepareLayers(a, b);
+    layers_.prepare(a, b);
 #ifdef QCUT_METAL_SMOKE
     if (renderSmokeMetal(image_, a, b, out, p)) return;
 #endif
