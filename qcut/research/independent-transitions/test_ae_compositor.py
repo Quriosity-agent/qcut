@@ -61,6 +61,19 @@ void checkModules() {
   for (unsigned i = 0; i < still.taps; ++i) assert(still.coordinate(uv, i) == uv.u);
 }
 
+void checkParallelPass(const Sampler& image) {
+  std::vector<std::uint8_t> serial(4 * image.width * image.height);
+  for (std::size_t i = 0; i < serial.size(); ++i) serial[i] = (17 * i + 33) % 256;
+  auto tiled = serial;
+  const auto pixel = [](Pixels background, float x, float y, std::size_t offset) {
+    const Color front{std::fmod(x, 73.f), std::fmod(y, 31.f), 51, 96};
+    return ae::normal(readColor(background, offset), front, .875f);
+  };
+  ae::pass(image, serial, [&](float x, float y, std::size_t i) { return pixel(serial, x, y, i); });
+  ae::parallelPass(image, tiled, [&](float x, float y, std::size_t i) { return pixel(tiled, x, y, i); });
+  assert(serial == tiled);
+}
+
 void render(std::size_t w, std::size_t h) {
   Sampler image(w, h);
   std::vector<std::uint8_t> a(4*w*h), b(a.size()), out(a.size()), again(a.size());
@@ -97,6 +110,9 @@ int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
 #endif
   checkModules();
+  checkParallelPass(Sampler(17, 9));
+  checkParallelPass(Sampler(257, 323));
+  checkParallelPass(Sampler(16384, 3));
   render(96, 45);
   render(45, 96);
   render(96, 250);
