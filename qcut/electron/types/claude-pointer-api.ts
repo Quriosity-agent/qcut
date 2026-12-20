@@ -31,13 +31,17 @@ export interface AgentPointerTarget extends Partial<AgentPointerPoint> {
 	ref?: string;
 }
 
-export interface AgentPointerScope {
-	pointerId?: string;
+interface AgentPointerWindowRequest {
 	windowId?: number;
+	/** Assigned by the HTTP route. Absolute time survives dispatch across processes. */
+	deadline?: number;
 }
 
-export interface AgentPointerSwarmRequest {
-	windowId?: number;
+export interface AgentPointerScope extends AgentPointerWindowRequest {
+	pointerId?: string;
+}
+
+export interface AgentPointerSwarmRequest extends AgentPointerWindowRequest {
 	durationMs?: number;
 	pointers: Array<AgentPointerTarget & { pointerId: string }>;
 }
