@@ -456,5 +456,47 @@
 		"packageHash": "826eac909c3abb345734e164e887e973",
 		"frames": 55,
 		"mode": "camera-lens"
+	},
+	{
+		"id": "seq-flow-light",
+		"resourceId": "7316789832833831461",
+		"packageHash": "4573b649109f8b4b4cc0c661dcef0b22",
+		"mode": "flow-light",
+		"frames": 38
+	},
+	{
+		"id": "seq-doodle-zoom",
+		"resourceId": "7239925851335168569",
+		"packageHash": "d307a120473e025d18ae08f1c4682517",
+		"mode": "doodle-zoom",
+		"frames": 51
+	},
+	{
+		"id": "seq-paper-pull",
+		"resourceId": "7254847807465460280",
+		"packageHash": "a0bebe3bfbda2d2a4c2ae459127d6491",
+		"mode": "paper-pull",
+		"frames": 6
+	},
+	{
+		"id": "seq-app-switch",
+		"resourceId": "7320129407799005734",
+		"packageHash": "d36e1b37a81d18251572c22a1be0c84d",
+		"mode": "app-switch",
+		"frames": 1
+	},
+	{
+		"id": "seq-star-blur",
+		"resourceId": "7206157339253019197",
+		"packageHash": "3475149b0213f3bf4f8d091c720cdbc8",
+		"mode": "star-blur",
+		"frames": 79
+	},
+	{
+		"id": "seq-heart-blur",
+		"resourceId": "7226945634312393274",
+		"packageHash": "cdf272c47c56a12b2779a2179f2eefe0",
+		"mode": "heart-blur",
+		"frames": 44
 	}
 ]
