@@ -5,6 +5,7 @@
 #include "ae-layer-filter.hpp"
 #include "ae-blend.hpp"
 #include "ae-transform.hpp"
+#include "ae-video-seek.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -15,6 +16,7 @@ struct AspectVariant {
 
 struct MediaLayer {
   LayerFilter filter;
+  std::optional<VideoSeek> video;
   std::vector<AspectVariant> variants;
   BlendMode blend = BlendMode::Normal;
   float postScale = 1, unmultUpper = 0;
@@ -32,6 +34,11 @@ struct MediaLayer {
                    p.fadeStart, p.fadeEnd, p.from, p.to, p.curve, p.fps, p.clock, p.offset, p.span, p.loop);
     archive.record(p.minAspect, p.shift, p.stretch, p.mirror, p.times[0], p.zoom[0],
                    p.times[1], p.zoom[1], p.times[2], p.zoom[2]);
+    if (p.clock == "video-seek") {
+      checkMedia(p.texture >= 0);
+      p.video.emplace().read(archive);
+      p.clock = "video";
+    }
     if (p.source == "filtered") p.filter.parse(archive, p.source);
     if (p.source == "extended") {
       std::string blend;
@@ -102,6 +109,7 @@ struct MediaLayer {
 
   int frame(double at, int count) const {
     const double time = span * ramp(at, offset, offset + span, linear);
+    if (video) return video->frame(at, time, fps, count, loop);
     int index = int(std::floor(time * fps + .5));
     // Some movie clocks can reach the last plate. Others hold the preceding one even on a seek.
     if (clock != "round") {
