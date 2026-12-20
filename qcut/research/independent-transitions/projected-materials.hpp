@@ -103,6 +103,8 @@ inline constexpr Material presets[] = {
     {"vertical-lens", "verticalLens(f, a, b)", Backdrop::Black, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
     {"flash-zoom", "bandFlash(f, f.t < .5f ? a : b)", Backdrop::Black, Timing::Delayed},
     {"ripple-flow", "turbulentRipple(f, a, b)", Backdrop::Black, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
+    {"ember-square", "emberSquare(f)", Backdrop::Clear, Timing::Linear, Envelope::Direct, Mesh::ReverseQuad},
+    {"static-flash", "damagedScan(f, f.t < .5f ? a : b, stage)", Backdrop::Clear},
 };
 
 }  // namespace qcut::transitions::projected
