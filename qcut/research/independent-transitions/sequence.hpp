@@ -13,14 +13,36 @@ class Sequence {
   int count_, offset_, split_, previous_ = 0;
   double cut_;
   ae::MediaArchive::Texture plate_;
-  std::optional<ae::MediaArchive::Texture> matte_;
+  std::optional<ae::MediaArchive::Texture> auxiliary_;
+
+  struct Crop {
+    float x, y, width, height;
+
+    Crop(const Sampler& image, const Sampler& texture, bool rotate, bool film, bool wide)
+        : width(rotate ? image.height : image.width), height(rotate ? image.width : image.height) {
+      x = y = std::min(texture.width / width, texture.height / height);
+      if (!film && !wide) return;
+      // Film uses the reciprocal viewport aspect. Wide plates retain the authored
+      // 16:9 aperture even when the decoded PNG is rounded to whole pixels.
+      const float aspect = wide ? 16.f / 9 : float(texture.width) / texture.height;
+      const float ratio = (film ? height / width : width / height) / aspect;
+      x = std::min(1.f, ratio) * texture.width / width;
+      y = std::min(1.f, 1 / ratio) * texture.height / height;
+    }
+
+    static float pixel(float center, float extent, float length, float scale) {
+      return std::nearbyint(((center - extent / 2) * scale + length / 2) * 256) / 256;
+    }
+  };
 
   ae::MediaArchive::Texture readPlate() {
     archive_.record(mode_, count_, offset_, split_, cut_);
     ae::checkMedia(count_ > 0 && count_ <= 300 && offset_ >= 0 && offset_ <= 1 &&
                    split_ >= 0 && split_ < count_ && cut_ >= 0 && cut_ <= 1 &&
                    (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
-                    mode_ == "matte" || mode_ == "flipped"));
+                    mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
+                    mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
+                    mode_ == "straight-wide"));
     return archive_.readTexture();
   }
 
@@ -39,10 +61,11 @@ class Sequence {
   Sequence(std::size_t width, std::size_t height, std::string_view id)
       : image_(width, height), archive_(id), plate_(readPlate()) {
     ae::checkMedia(int(plate_.frames.size()) == count_);
-    if (mode_ == "matte") {
-      matte_.emplace(archive_.readTexture());
-      ae::checkMedia(int(matte_->frames.size()) == count_ &&
-                     matte_->size.width == plate_.size.width && matte_->size.height == plate_.size.height);
+    if (mode_ == "matte" || mode_ == "screen" || mode_ == "film") {
+      auxiliary_.emplace(archive_.readTexture());
+      ae::checkMedia(int(auxiliary_->frames.size()) == count_ &&
+                     (mode_ == "film" || (auxiliary_->size.width == plate_.size.width &&
+                                          auxiliary_->size.height == plate_.size.height)));
     }
     archive_.finishIndex();
   }
@@ -53,19 +76,23 @@ class Sequence {
     const double p = std::round(progress * 1e6) / 1e6;
     const int index = frame(p);
     const Pixels color = archive_.fetch(plate_, index);
-    const Pixels mask = matte_ ? archive_.fetch(*matte_, index) : Pixels{};
+    const Pixels mask = auxiliary_ ? archive_.fetch(*auxiliary_, index) : Pixels{};
     const auto& size = plate_.size;
-    const float scale = std::min(float(size.width) / image_.width, float(size.height) / image_.height);
+    const bool rotate = mode_ == "flare" && image_.height > image_.width;
+    const bool film = mode_ == "film";
+    const bool wide = mode_ == "straight-wide";
+    const Crop crop(image_, size, rotate, film, wide);
+    const Crop layerCrop(image_, film ? auxiliary_->size : size, false, film, false);
+    const bool maskedScreen = mode_ == "screen";
+    const bool screen = maskedScreen || mode_ == "flare";
+    const bool add = mode_ == "add";
     const bool flipBacking = mode_ == "flipped";
-    const bool straight = mode_ == "straight";
+    const bool straight = mode_ == "straight" || wide;
     const bool alpha = mode_ == "alpha";
-    const auto background = p > cut_ ? b : a;
+    const auto background = (mode_ == "flare" ? p >= cut_ : p > cut_) ? b : a;
     ae::parallelPass(image_, out, [&](float x, float y, std::size_t i) {
-      const auto snap = [scale](float pixel, float extent, float length) {
-        return std::nearbyint(((pixel - extent / 2) * scale + length / 2) * 256) / 256;
-      };
-      const float tx = snap(x, image_.width, size.width);
-      const float ty = snap(y, image_.height, size.height);
+      const float tx = Crop::pixel(rotate ? y : x, crop.width, size.width, crop.x);
+      const float ty = Crop::pixel(rotate ? image_.width - x : y, crop.height, size.height, crop.y);
       auto fg = size.sampleXY(color, tx, ty);
       auto rgb = readColor(background, i);
       // The backing texture flips only under coverage. Its first nonzero Q4 step starts at 1/32.
@@ -73,7 +100,23 @@ class Sequence {
         const auto row = image_.height - 1 - std::size_t(y);
         rgb = readColor(background, (row * image_.width + std::size_t(x)) * 4);
       }
-      if (alpha) {
+      if (screen || add || film) {
+        if (maskedScreen) {
+          const float t = size.sampleXY(mask, tx, ty)[3] / 255;
+          rgb = mixColor(readColor(a, i), readColor(b, i), t);
+        }
+        if (film) {
+          for (unsigned k = 0; k < 4; ++k) rgb[k] = fg[k] + rgb[k] * (1 - fg[3] / 255);
+          const auto& layer = auxiliary_->size;
+          fg = layer.sampleXY(mask, Crop::pixel(x, layerCrop.width, layer.width, layerCrop.x),
+                              Crop::pixel(y, layerCrop.height, layer.height, layerCrop.y));
+        }
+        for (unsigned k = 0; k < 3; ++k) {
+          const float space = ((film ? rgb[3] : 255) - rgb[k]) / 255;
+          rgb[k] += add ? std::min(fg[k], space * fg[3]) : space * fg[k];
+        }
+        if (film) rgb = mixColor(readColor(background, i), rgb, rgb[3] / 255);
+      } else if (alpha) {
         rgb = mixColor(readColor(a, i), readColor(b, i), fg[3] / 255);
       } else {
         if (!mask.empty()) {
