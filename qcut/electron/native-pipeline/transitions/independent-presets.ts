@@ -68,7 +68,6 @@ export function resolveIndependentPreset({ value }: { value: string }) {
 	return INDEPENDENT_TRANSITIONS.find(
 		(preset) =>
 			value === preset.id ||
-			value === preset.nativeId ||
 			value === preset.localizedName.trim() ||
 			value === preset.localizedName
 	);
