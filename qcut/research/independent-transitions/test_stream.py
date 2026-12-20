@@ -149,6 +149,17 @@ class StreamTests(unittest.TestCase):
                 for actual, expected in zip(rendered[offset:offset + 4], rgba):
                     self.assertAlmostEqual(actual, expected, delta=1)
 
+    def test_ae_overlaps_and_odd_even_band_windows(self):
+        source = clip(55)
+        for frames in (15, 16):
+            with self.subTest(frames=frames):
+                cuts = [("band-slide", 8, frames)]
+                self.assertEqual(self.stream(source, cuts, pair=True),
+                                 self.reference(source, cuts))
+        mixed = [("smoke", 9, 13), ("band-slide", 16, 16),
+                 ("circle-split", 21, 11), ("band-slide", 36, 15)]
+        self.assertEqual(self.stream(source, mixed), self.reference(source, mixed))
+
     def test_overlaps_reuse_previous_output_in_cut_order(self):
         source = clip(42)
         cuts = [
