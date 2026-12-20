@@ -15,14 +15,16 @@ class RadialPrism {
   };
   // The farthest corner has density 12.8 * sqrt(sqrt(.5)) < 11.
   std::array<Kernel, 11> kernels_{};
-  float amount_;
+  float amount_, smoothness2_;
   static constexpr float startScale = 1.02f, stopScale = .98f;
   // Subtract after quantizing both scales to the uniform precision. Rounding
   // this span to .04 changes the number of taps at a few ring boundaries.
   static constexpr float span = startScale - stopScale;
 
  public:
-  explicit RadialPrism(float amount) : amount_(std::clamp(amount, 0.f, 1.f)) {
+  explicit RadialPrism(float amount, float smoothness = 1)
+      : amount_(std::clamp(amount, 0.f, 1.f)),
+        smoothness2_(std::clamp(smoothness * smoothness, 0.f, 1.f)) {
     const float start = 1 / (1 + .02f * amount_);
     const float stop = 1 / (1 - .02f * amount_);
     for (std::size_t n = 2; n < kernels_.size(); ++n) {
@@ -41,7 +43,9 @@ class RadialPrism {
   Color sample(const Sampler& size, Pixels input, float x, float y) const {
     const float u = x / size.width - .5f, v = y / size.height - .5f;
     const float density = (80.f * span) * 4 * std::sqrt(std::sqrt(u * u + v * v));
-    const int count = std::clamp(int(amount_ * std::max(6.f, density)), 2, 10);
+    const float extent = smoothness2_ > .3f ? std::max(6.f, density) : 80.f * span;
+    const float taps = std::max(2.f, amount_ * extent);
+    const int count = std::clamp(int(std::lerp(2.f, taps, smoothness2_)), 2, 10);
     const auto& kernel = kernels_[count];
     Color sum{};
     for (int i = 0; i <= count; ++i) {
