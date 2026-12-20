@@ -20,6 +20,7 @@ FIELDS = {
     "circle-bokeh": {"amount", "quality", "region", "light", "dark"},
     "channel-shake": {"amplitude", "frequency", "redScale"},
     "converging-lens": {"convergence", "radius"},
+    "pincushion-lens": {"fov"},
     "barrel-lens": {"fov"},
     "fill": {"color", "useAlpha"},
     "inflate": {"amount"},
@@ -58,7 +59,7 @@ UNARY_OPS = {
     "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
     "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
-    "negative", "neutral-key", "radiance", "saturation", "shutter-x", "soft-key",
+    "negative", "neutral-key", "pincushion-lens", "radiance", "saturation", "shutter-x", "soft-key",
     "tilt-shutter", "tone", "turbulence", "vignette", "zoom-blur",
 }
 CURVES = {
@@ -211,8 +212,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
         elif op == "converging-lens":
             line(stream, number(node.get("radius", 100), 1, 1000))
             write_track(stream, line, node.get("convergence", 0), (0, -100, 100))
-        elif op == "barrel-lens":
-            write_track(stream, line, node.get("fov", 0), (0, 0, 162))
+        elif op in ("barrel-lens", "pincushion-lens"):
+            write_track(stream, line, node.get("fov", 0), (0, 0, 150 if op == "pincushion-lens" else 162))
         elif op == "fill":
             color, use_alpha = node.get("color"), node.get("useAlpha", True)
             if type(use_alpha) is not bool or not isinstance(color, list) or len(color) != 3:
