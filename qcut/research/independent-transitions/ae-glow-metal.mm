@@ -6,13 +6,13 @@ namespace {
 enum class Step : unsigned { Threshold, Reduce, Horizontal, Vertical, Combine, Screen };
 struct Params {
   Step step;
-  float exposure, interval, samples, opacity;
+  float exposure, interval, samples, opacity, threshold;
 };
 
 NSString* const shader = @R"(
 struct Params {
   uint step;
-  float exposure, interval, samples, opacity;
+  float exposure, interval, samples, opacity, threshold;
 };
 
 kernel void glow(texture2d<float> input [[texture(0)]],
@@ -25,7 +25,10 @@ kernel void glow(texture2d<float> input [[texture(0)]],
   const float2 uv = (float2(pos) + .5f) / float2(size);
   float4 color = input.sample(linear, uv);
   if (p.step == 0) {
-    color.rgb = select(color.rgb, color.rgb * color.rgb * (.5f / .64f), color.rgb < .64f);
+    if (p.threshold > 0) {
+      color.rgb = select(color.rgb, color.rgb * color.rgb * (.5f / p.threshold),
+                         color.rgb < p.threshold);
+    }
     color *= color;
   } else if (p.step == 2 || p.step == 3) {
     const float2 delta = p.step == 2 ? float2(p.interval, 0) : float2(0, p.interval);
@@ -82,7 +85,7 @@ struct DeepGlow::Textures {
 };
 
 bool DeepGlow::applyMetal(const Sampler& image, const Sampler& reduced, Pixels src,
-                          Output out, float exposure) {
+                          Output out, float exposure, float threshold, float radius) {
   @autoreleasepool {
     static const GlowGPU gpu;
     if (!gpu.glow) return false;
@@ -94,7 +97,7 @@ bool DeepGlow::applyMetal(const Sampler& image, const Sampler& reduced, Pixels s
     const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
     [f.input replaceRegion:region mipmapLevel:0 withBytes:src.data() bytesPerRow:image.width * 4];
     auto cmd = [gpu.queue commandBuffer];
-    Params p{Step::Threshold, exposure, 0, 0, 0};
+    Params p{Step::Threshold, exposure, 0, 0, 0, threshold};
     auto encode = [&](Step step, id<MTLTexture> from, id<MTLTexture> to, id<MTLTexture> extra = nil) {
       auto enc = [cmd computeCommandEncoder];
       if (!enc) throw std::runtime_error("Cannot encode AE glow");
@@ -108,7 +111,7 @@ bool DeepGlow::applyMetal(const Sampler& image, const Sampler& reduced, Pixels s
     };
     encode(Step::Threshold, f.input, f.even);
     for (int i = 1; i <= 7; ++i) {
-      const auto [spacing, samples, opacity] = stage(i);
+      const auto [spacing, samples, opacity] = stage(i, radius);
       auto from = i % 2 ? f.even : f.odd;
       auto to = i % 2 ? f.odd : f.even;
       p.samples = samples;
