@@ -2,7 +2,9 @@
 
 #include "ae-blend.hpp"
 #include "ae-prism.hpp"
+#include "ae-transform.hpp"
 #include "ae-sharpen.hpp"
+#include "ae-gaussian.hpp"
 #include "ae-media-layer.hpp"
 
 namespace qcut::transitions::ae {
@@ -43,9 +45,52 @@ class Composition {
       });
       return;
     }
+    if (filter.kind == LayerFilter::Kind::Gaussian) {
+      if (amount <= .01f) return;
+      GaussianBlur blur(image_, amount);
+      const auto& size = blur.size;
+      plate_.resize(size.width * size.height * 4);
+      scratch_.resize(plate_.size());
+      parallelPass(size, plate_, [&](float x, float y, std::size_t) {
+        return samplePlate(image_, out, {x / size.width, y / size.height});
+      });
+      blur.apply(image_, amount, plate_, scratch_);
+      parallelPass(image_, out, [&](float x, float y, std::size_t) {
+        return samplePlate(size, plate_, {x / image_.width, y / image_.height});
+      });
+      return;
+    }
+    if (filter.kind == LayerFilter::Kind::Rotate) {
+      if (amount == 0) return;
+      const Rotation rotation(amount);
+      plate_.assign(out.begin(), out.end());
+      parallelPass(image_, out, [&](float x, float y, std::size_t) {
+        const auto uv = rotation.inverse(image_, x, y);
+        return samplePlate(image_, plate_, {mirror(uv.u), mirror(uv.v)});
+      });
+      return;
+    }
+    const Rotation spin(filter.spin * amount);
+    const float gain = filter.kind == LayerFilter::Kind::Exposure ? std::exp2(amount / 2.2f) : 1;
+    const float cx = .5f * image_.width, cy = .5f * image_.height;
+    const float softness = (filter.feather * 300 + .001f) * std::min(cx, cy) / 360;
+    const float radius = (std::hypot(cx, cy) + softness) * (1 - amount);
     const bool paint = layer.source == "image", alpha = layer.matte.ends_with("alpha");
     const bool invert = layer.matte.starts_with("inverse-");
     const auto source = layer.source == "A" ? a : b;
+    const auto circle = [&](float x, float y, std::size_t offset) {
+      auto pixel = readColor(source, offset);
+      const float d = std::hypot(x - cx, y - cy);
+      const float edge = std::min(d, softness);
+      const float t = d == 0 ? float(radius > 0) : 1 - smoothStep(radius - edge, radius + edge, d);
+      for (auto& c : pixel) c = std::nearbyint(c * t);
+      return pixel;
+    };
+    if (filter.spin != 0) {
+      // The circular matte is rasterized before the rotating layer is sampled.
+      plate_.resize(out.size());
+      parallelPass(image_, plate_, circle);
+    }
     Pixels data;
     const Sampler* size = &image_;
     if (layer.texture >= 0) {
@@ -70,10 +115,19 @@ class Composition {
     parallelPass(image_, out, [&](float x, float y, std::size_t offset) {
       Color front{};
       float weight = opacity;
-      if (!paint) front = readColor(source, offset);
+      if (!paint && filter.kind != LayerFilter::Kind::Circle) front = readColor(source, offset);
       if (filter.kind == LayerFilter::Kind::Wipe) {
         const float t = filter.coverage(x / image_.width, y / image_.height, amount);
         for (auto& c : front) c = std::nearbyint(c * t);
+      }
+      if (filter.spin != 0) {
+        const auto uv = spin.inverse(image_, x, y);
+        front = uv.inside() ? samplePlate(image_, plate_, uv) : Color{};
+      } else if (filter.kind == LayerFilter::Kind::Circle) {
+        front = circle(x, y, offset);
+      }
+      if (gain != 1) {
+        for (unsigned c = 0; c < 3; ++c) front[c] = std::min(255.f, std::nearbyint(front[c] * gain));
       }
       if (!data.empty()) {
         const float u = x / image_.width, v = y / image_.height;
