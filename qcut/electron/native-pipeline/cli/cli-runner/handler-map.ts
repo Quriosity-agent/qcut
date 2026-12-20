@@ -215,6 +215,25 @@ function wrapOPS(
 		fn(options, onProgress, signal);
 }
 
+function wrapTransition(
+	handler: (
+		options: CLIRunOptions,
+		onProgress: ProgressFn,
+		signal: AbortSignal
+	) => CLIResult | Promise<CLIResult>
+): CommandHandler {
+	return async (options, onProgress, _executor, signal) => {
+		try {
+			return await handler(options, onProgress, signal);
+		} catch (error) {
+			return {
+				success: false,
+				error: error instanceof Error ? error.message : String(error),
+			};
+		}
+	};
+}
+
 /**
  * Map of command names to handler functions.
  * Editor commands (editor:*) are NOT in this map — they use
@@ -312,9 +331,9 @@ export const HANDLER_MAP: Record<string, CommandHandler> = {
 	"sticker-lab-categories": wrap(handleStickerLabCategories),
 	"sticker-lab-items": wrap(handleStickerLabItems),
 	"sticker-lab-search": wrap(handleStickerLabSearch),
-	"transition-list": wrap0(handleTransitionList),
-	"transition-doctor": wrap0(handleTransitionDoctor),
-	"transition-render": wrapOP(handleTransitionRender),
+	"transition-list": wrapTransition(handleTransitionList),
+	"transition-doctor": wrapTransition(handleTransitionDoctor),
+	"transition-render": wrapTransition(handleTransitionRender),
 	// ── Generation ──
 	"generate-image": async (options, onProgress, executor, signal) =>
 		options.grid
