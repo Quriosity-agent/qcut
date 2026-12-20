@@ -19,7 +19,7 @@
 				"fade": [1.833333, 1.966667, 0, 1]
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-flip-wall",
@@ -59,7 +59,7 @@
 				"fade": [1.066667, 1.2, 0, 1]
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-grid-fade",
@@ -266,7 +266,7 @@
 				"loop": true
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-leaf-sweep",
@@ -440,7 +440,7 @@
 				}
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-cloud-sweep",
@@ -466,7 +466,7 @@
 				}
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-popup-error",
@@ -1175,7 +1175,7 @@
 				"clock": "video-last"
 			}
 		],
-		"trim": 1e-5
+		"trim": 0.00001
 	},
 	{
 		"id": "ae-gear-fade",
@@ -1422,7 +1422,8 @@
 				"filter": {
 					"kind": "sharpen",
 					"radius": 0.4,
-					"strength": 0.3
+					"strength": 0.3,
+					"quality": 1
 				},
 				"span": 2.03333333333333
 			},
