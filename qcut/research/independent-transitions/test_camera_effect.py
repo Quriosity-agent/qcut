@@ -106,6 +106,19 @@ void verifyDepth() {
   assert((readColor(out, 694 * 4) == Color{173, 0, 255, 255}));
   assert((readColor(out, 4 * (102 * size + 614)) == Color{153, 25, 0, 255}));
 
+  // Native UV probe. The adjacent columns exchange depth order during the orbit.
+  for (int y = 0; y < size; ++y) {
+    for (int x = 0; x < size; ++x) {
+      const auto i = 4 * (y * size + x);
+      ramp[i + 2] = ((10 * x / size + 10 * y / size) % 2) * 255;
+    }
+  }
+  orbit.render(ramp, ramp, out, .65);
+  assert((readColor(out, 4 * (265 * size + 290)) == Color{51, 44, 255, 255}));
+  assert((readColor(out, 4 * (801 * size + 301)) == Color{52, 218, 0, 255}));
+  orbit.render(ramp, ramp, out, .74);
+  assert((readColor(out, 4 * (250 * size + 519)) == Color{126, 51, 0, 255}));
+
   Frame patch(512 * 512 * 4, 255), result(patch.size());
   CameraEffect fly(512, 512, "camera-fly");
   fly.render(patch, patch, result, .17);
