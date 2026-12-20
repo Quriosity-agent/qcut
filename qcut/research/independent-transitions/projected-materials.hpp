@@ -37,7 +37,7 @@ inline constexpr Material presets[] = {
     {"neon-pulse", "halo(f)", Backdrop::Opaque, Timing::Delayed, Envelope::Standard, Mesh::ReverseQuad},
     {"soft-wipe", "warmEdge(f)", Backdrop::Clear},
     {"rose-rings", "rings(f)", Backdrop::Black, Timing::Delayed},
-    {"spiral-push", "spiral(f)", Backdrop::Black, Timing::Delayed},
+    {"spiral-push", "spiral(f, stage)", Backdrop::Black, Timing::Delayed},
     {"dolly-fade", "dolly(f, a, b)", Backdrop::Black, Timing::Delayed},
     {"echo-fade", "mix(f.a, f.b, smoothstep(0.f, 1.f, f.t))", Backdrop::Clear},
     {"squeeze-focus", "squeeze(f, f.t < .5f ? a : b)", Backdrop::Clear},
