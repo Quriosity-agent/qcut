@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-archive.hpp"
+#include "sequence-sprites.hpp"
 #include <optional>
 
 namespace qcut::transitions {
@@ -14,6 +15,8 @@ class Sequence {
   double cut_;
   ae::MediaArchive::Texture plate_;
   std::optional<ae::MediaArchive::Texture> auxiliary_;
+
+  SequenceSprites sprites_;
 
   struct Crop {
     float x, y, width, height;
@@ -29,10 +32,6 @@ class Sequence {
       x = std::min(1.f, ratio) * texture.width / width;
       y = std::min(1.f, 1 / ratio) * texture.height / height;
     }
-
-    static float pixel(float center, float extent, float length, float scale) {
-      return std::nearbyint(((center - extent / 2) * scale + length / 2) * 256) / 256;
-    }
   };
 
   ae::MediaArchive::Texture readPlate() {
@@ -42,7 +41,7 @@ class Sequence {
                    (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
-                    mode_ == "straight-wide"));
+                    mode_ == "straight-wide" || SequenceSprites::supports(mode_)));
     return archive_.readTexture();
   }
 
@@ -67,6 +66,7 @@ class Sequence {
                      (mode_ == "film" || (auxiliary_->size.width == plate_.size.width &&
                                           auxiliary_->size.height == plate_.size.height)));
     }
+    sprites_.load(archive_, mode_, count_);
     archive_.finishIndex();
   }
 
@@ -74,6 +74,7 @@ class Sequence {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
     const double p = std::round(progress * 1e6) / 1e6;
+    if (sprites_.active()) return sprites_.render(image_, archive_, plate_, a, b, out, p);
     const int index = frame(p);
     const Pixels color = archive_.fetch(plate_, index);
     const Pixels mask = auxiliary_ ? archive_.fetch(*auxiliary_, index) : Pixels{};
@@ -91,8 +92,8 @@ class Sequence {
     const bool alpha = mode_ == "alpha";
     const auto background = (mode_ == "flare" ? p >= cut_ : p > cut_) ? b : a;
     ae::parallelPass(image_, out, [&](float x, float y, std::size_t i) {
-      const float tx = Crop::pixel(rotate ? y : x, crop.width, size.width, crop.x);
-      const float ty = Crop::pixel(rotate ? image_.width - x : y, crop.height, size.height, crop.y);
+      const float tx = sequencePixel(rotate ? y : x, crop.width, size.width, crop.x);
+      const float ty = sequencePixel(rotate ? image_.width - x : y, crop.height, size.height, crop.y);
       auto fg = size.sampleXY(color, tx, ty);
       auto rgb = readColor(background, i);
       // The backing texture flips only under coverage. Its first nonzero Q4 step starts at 1/32.
@@ -108,8 +109,8 @@ class Sequence {
         if (film) {
           for (unsigned k = 0; k < 4; ++k) rgb[k] = fg[k] + rgb[k] * (1 - fg[3] / 255);
           const auto& layer = auxiliary_->size;
-          fg = layer.sampleXY(mask, Crop::pixel(x, layerCrop.width, layer.width, layerCrop.x),
-                              Crop::pixel(y, layerCrop.height, layer.height, layerCrop.y));
+          fg = layer.sampleXY(mask, sequencePixel(x, layerCrop.width, layer.width, layerCrop.x),
+                              sequencePixel(y, layerCrop.height, layer.height, layerCrop.y));
         }
         for (unsigned k = 0; k < 3; ++k) {
           const float space = ((film ? rgb[3] : 255) - rgb[k]) / 255;
