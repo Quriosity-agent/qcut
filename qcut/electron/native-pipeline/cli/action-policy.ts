@@ -65,6 +65,7 @@ const DEFAULT_ALLOW_PATTERNS = [
 	"editor:remotion:list",
 	"editor:remotion:inspect",
 	"editor:snapshot",
+	"editor:pointer:swarm",
 	"editor:pointer:move",
 	"editor:pointer:hover",
 	"editor:pointer:scroll",
