@@ -32,7 +32,10 @@ class VideoSeek {
     // nonzero backward seek or a jump beyond 25 frames restarts decoding.
     if (seek < previous_ || seek - previous_ > 25) direct_ = seek == 0;
     previous_ = seek;
-    return (direct_ ? seek : std::max(0, seek - 1)) % decoded;
+    if (direct_) return seek % decoded;
+    // A VFR track can expose more seek positions than decoded frames.
+    // Crossing the decoder's end consumes another priming frame.
+    return std::max(0, seek > decoded ? seek - decoded - 2 : seek - 1);
   }
 };
 
