@@ -95,9 +95,10 @@ inline Scene orbit(Pixels a, double ms) {
   };
   const double t = arc(200, 1600, 101) * pi;
   const double h = std::sin(t), r = 12 + 5 * h;
-  // The 10x10 grid has at most three front faces per cell.
+  // Coplanar voxels resolve equal depth in draw order. The 10x10 grid
+  // contributes at most three front faces per cell.
   Scene scene({float(r * h), float(2 * h), float(r * std::cos(t))}, Composite::Replace, 0, false,
-              300);
+              300, depth::DepthTest::LessEqual);
   const float yaw = arc(0, 1800) * pi;
   const Vec dx = X.yaw(yaw) * .5f, dy = Y * .5f, dz = Z.yaw(yaw) * 2;
   for (int j = 0; j < 10; ++j)
