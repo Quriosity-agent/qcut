@@ -103,10 +103,38 @@ def write_texture(stream, frames):
     stream.seek(end)
 
 
+def write_filter(stream, effect, source, matte, token):
+    kind = effect.get("kind")
+    options = {"wipe": {"angle", "feather"}, "sharpen": {"radius", "strength"}, "prism": set()}
+    if kind not in options or set(effect) - options[kind] - {"kind", "keys", "smooth"}:
+        raise ValueError("Unknown media filter or parameter")
+    if not isinstance(effect.get("smooth", False), bool):
+        raise ValueError("Invalid filter interpolation")
+    keys = effect.get("keys", [])
+    angle, feather = effect.get("angle", 0), effect.get("feather", 0)
+    radius, strength = effect.get("radius", 0), effect.get("strength", 0)
+    if kind == "sharpen":
+        if ((keys and not 2 <= len(keys) <= 8) or not matte.endswith("luma") or
+                not (0 < radius <= 1 and 0 <= strength <= 1)):
+            raise ValueError("Invalid sharpening parameters")
+    elif kind in ("wipe", "prism"):
+        if (not 2 <= len(keys) <= 8 or source == "image" or matte != "none" or
+                (kind == "wipe" and not (-360 <= angle <= 360 and 0 < feather <= 1))):
+            raise ValueError("Invalid transition filter")
+    line(stream, token, kind, angle, feather, radius, strength,
+         int(effect.get("smooth", False)), len(keys))
+    previous = -1
+    for time, value in keys:
+        if not (0 <= time <= 60 and time > previous and 0 <= value <= 1):
+            raise ValueError("Invalid filter keyframe")
+        line(stream, time, value)
+        previous = time
+
+
 def write_layer(stream, layer, textures):
     source = layer["source"]
     matte = layer.get("matte", "none")
-    if source not in ("A", "B", "image") or matte not in (
+    if source not in ("A", "B", "image", "composite") or matte not in (
             "none", "alpha", "luma", "inverse-alpha", "inverse-luma"):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
@@ -126,7 +154,11 @@ def write_layer(stream, layer, textures):
     fade = layer.get("fade", [0, 0, 1, 1])
     if len(fade) != 4 or any(not math.isfinite(x) for x in fade):
         raise ValueError("Invalid fade")
-    line(stream, "extended" if extended else source, matte,
+    effect = layer.get("filter")
+    if (source == "composite") != (isinstance(effect, dict) and effect.get("kind") == "prism"):
+        raise ValueError("Prism requires a composite layer")
+    token = "extended" if extended else source
+    line(stream, "filtered" if effect is not None else token, matte,
          textures.index((media, layer.get("packed", False))) if media else -1,
          layer.get("crop", "cover"), layer.get("scale", 1),
          layer.get("start", 0), layer.get("stop", 60), *fade, layer.get("curve", "linear"),
@@ -139,6 +171,14 @@ def write_layer(stream, layer, textures):
     line(stream, wide.get("minAspect", 0), wide.get("shift", 0),
          int(wide.get("stretch", False)), int(wide.get("mirror", False)),
          *keys[0], *keys[1], *keys[2])
+    if effect is not None:
+        if not isinstance(effect, dict):
+            raise ValueError("Invalid media filter")
+        if effect.get("kind") == "prism" and tuple(fade[2:]) != (1, 1):
+            raise ValueError("Prism applies to the entire composite")
+        if effect.get("kind") == "sharpen" and post_scale != 1:
+            raise ValueError("Cannot sharpen a resampled matte")
+        write_filter(stream, effect, source, matte, token)
     if extended:
         if (not 0 <= np.float32(low) < np.float32(high) <= 65536 or not .01 <= post_scale <= 100 or
                 len(variants) > 8 or (not media and (variants or post_scale != 1)) or
