@@ -13,6 +13,9 @@
 #include "ae-media-layer.hpp"
 #include "ae-wave.hpp"
 #include "ae-wipe.hpp"
+#include "ae-prism.hpp"
+#include "ae-spin-prism.hpp"
+#include "ae-sharpen.hpp"
 #include "ae-caustics.hpp"
 #include "ae-plate-key.hpp"
 #include "ae-vignette.hpp"
@@ -147,13 +150,31 @@ class CompositionGraph {
         node.caustics.emplace().read(archive);
       } else if (node.op == "linear-wipe" || node.op == "circle-wipe") {
         node.wipe.emplace().read(archive, node.op == "circle-wipe");
+      } else if (node.op == "spin-prism") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, .25);
+      } else if (node.op == "radial-prism") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 4);
+      } else if (node.op == "rgb-offset") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, -1, 1);
+        node.vertical.read(archive, -1, 1);
+      } else if (node.op == "luma-cut") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 255);
+      } else if (node.op == "unsharp") {
+        archive.record(node.radius, node.quality);
+        checkMedia(a.index == b.index && node.radius >= 0 && node.radius <= 1 &&
+                   node.quality >= 0 && node.quality <= 1);
+        node.amount.read(archive, 0, 1);
       } else if (node.op == "radiance") {
         checkMedia(a.index == b.index);
         node.radiance.emplace().read(archive);
-      } else if (node.op == "tilt-shutter") {
+      } else if (node.op == "tilt-shutter" || node.op == "placed-tilt") {
         checkMedia(a.index == b.index);
-        node.tilt.emplace().read(archive);
-      } else if (node.op == "circle-bokeh") {
+        node.tilt.emplace().read(archive, node.op == "placed-tilt");
+      } else if (node.op == "circle-bokeh" || node.op == "adaptive-bokeh") {
         archive.record(node.quality, node.region, node.light, node.dark);
         checkMedia(a.index == b.index && node.quality >= 0 && node.quality <= 1 &&
                    node.region >= 0 && node.region <= 1 && node.light >= 0 && node.light <= 6 &&
@@ -329,11 +350,46 @@ class CompositionGraph {
           if (!uv.inside()) return readColor(back, index);
           return normal(readColor(back, index), texture(image, front, uv));
         });
+      } else if (node.op == "spin-prism") {
+        SpinPrism(node.amount.value(local)).draw(image, back, target, scratch_);
+      } else if (node.op == "radial-prism") {
+        RadialPrism prism(node.amount.at(local));
+        parallelPass(image, target, [&](float x, float y, std::size_t) {
+          return prism.sample(image, back, x, y);
+        });
+      } else if (node.op == "rgb-offset") {
+        const float dx = node.amount.at(local), dy = node.vertical.at(local);
+        parallelPass(image, target, [&](float x, float y, std::size_t i) {
+          auto result = readColor(back, i);
+          const float u = x / image.width, v = y / image.height;
+          const float sx = u * (1 - u) * dx, sy = v * (1 - v) * dy;
+          const auto r = texture(image, back, {u + sx, v - sy});
+          const auto b = texture(image, back, {u - sx, v + sy});
+          result[0] = r[0];
+          result[2] = b[2];
+          result[3] = (r[3] + result[3] + b[3]) / 3;
+          return result;
+        });
+      } else if (node.op == "luma-cut") {
+        const float threshold = node.amount.at(local);
+        parallelPass(image, target, [&](float, float, std::size_t i) {
+          auto c = readColor(back, i);
+          if (!c[3]) return Color{};
+          for (int k = 0; k < 3; ++k) c[k] *= 255 / c[3];
+          const float brightness = .3f * c[0] + (150.f * c[1] + 28.5f * c[2]) / 255;
+          return brightness > threshold && brightness <= 255 ? Color{} : c;
+        });
+      } else if (node.op == "unsharp") {
+        std::copy(back.begin(), back.end(), target.begin());
+        scratch_.resize(target.size());
+        sharpenMatte(image, target, scratch_, node.radius, node.amount.at(local), node.quality);
       } else if (node.radiance) {
         node.radiance->draw(image, back, target, local, scratch_, crop_);
-      } else if (node.op == "circle-bokeh") {
-        CircleBokeh{}.draw(image, back, target, node.amount.at(local), node.quality,
-                           node.region, node.light, node.dark, scratch_, crop_);
+      } else if (node.op == "circle-bokeh" || node.op == "adaptive-bokeh") {
+        CircleBokeh bokeh;
+        const auto drawDisk = node.op == "adaptive-bokeh" ? &CircleBokeh::adaptive : &CircleBokeh::draw;
+        (bokeh.*drawDisk)(image, back, target, node.amount.at(local), node.quality,
+                          node.region, node.light, node.dark, scratch_, crop_);
       } else if (node.op == "channel-shake") {
         channelShake(image, back, target, local, node.amount.at(local), node.vertical.at(local), node.redScale.at(local));
       } else if (node.op == "converging-lens") {
