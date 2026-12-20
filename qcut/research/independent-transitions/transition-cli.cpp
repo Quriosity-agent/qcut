@@ -1,3 +1,5 @@
+#include "axis-motion.hpp"
+#include "blend.hpp"
 #include "move-left.hpp"
 #include "page-turn.hpp"
 
@@ -29,7 +31,7 @@ Request parseRequest(int argc, char** argv) {
   std::map<std::string, std::string_view> options;
   if (argc != 15) {
     throw std::invalid_argument(
-        "Expected --preset move-left|page-turn --input-a A --input-b B --output OUT "
+        "Expected --preset ID --input-a A --input-b B --output OUT "
         "--width W --height H --frames N");
   }
   for (int i = 1; i < argc; i += 2) {
@@ -53,9 +55,6 @@ Request parseRequest(int argc, char** argv) {
     return value;
   };
   const auto preset = read("--preset");
-  if (preset != "move-left" && preset != "page-turn") {
-    throw std::invalid_argument("Unsupported transition preset. Use move-left or page-turn");
-  }
   return {read("--input-a"), read("--input-b"), read("--output"),
           number("--width", 16384), number("--height", 16384),
           number("--frames", 1200), preset};
@@ -68,7 +67,35 @@ std::uintmax_t frameCount(const fs::path& path, std::size_t bytes) {
   return length / bytes;
 }
 
-template <class Effect>
+template <class Action>
+void withEffect(std::string_view id, std::size_t width, std::size_t height, Action action) {
+  using namespace qcut::transitions;
+  if (id == "move-left") return action(MoveLeft(width, height));
+  if (id == "page-turn") return action(PageTurn(width, height));
+  if (AxisMotion::supports(id)) return action(AxisMotion(width, height, id));
+  if (Blend::supports(id)) return action(Blend(width, height, id));
+  throw std::invalid_argument("Unsupported transition preset: " + std::string(id));
+}
+
+// Probe every advertised ID in one process before enabling desktop cards.
+void probe(std::string_view id) {
+  constexpr std::size_t width = 16, height = 8;
+  Frame a(width * height * 4, 255), b(a.size(), 255), output(a.size());
+  for (std::size_t i = 0; i < a.size(); i += 4) {
+    a[i] = static_cast<std::uint8_t>(i);
+    b[i + 1] = static_cast<std::uint8_t>(255 - a[i]);
+  }
+  withEffect(id, width, height, [&](auto effect) {
+    for (const auto p : {0.25, 0.5, 0.75}) {
+      std::fill(output.begin(), output.end(), 0);
+      effect.render(a, b, output, p);
+      if (std::all_of(output.begin(), output.end(), [](auto v) { return v == 0; })) {
+        throw std::runtime_error("Empty transition frame: " + std::string(id));
+      }
+    }
+  });
+}
+
 void render(const Request& request) {
   const auto bytes = request.width * request.height * 4;
   const auto framesA = frameCount(request.inputA, bytes);
@@ -81,7 +108,6 @@ void render(const Request& request) {
   std::ifstream b(request.inputB, std::ios::binary);
   a.exceptions(std::ios::failbit | std::ios::badbit);
   b.exceptions(std::ios::failbit | std::ios::badbit);
-  Effect effect(request.width, request.height);
   Frame left(bytes), right(bytes), output(bytes);
   std::unique_ptr<std::FILE, decltype(&std::fclose)> file(
       std::fopen(request.output.string().c_str(), "wbx"), &std::fclose);
@@ -104,20 +130,22 @@ void render(const Request& request) {
   try {
     copy(a, framesA - half);
     read(b, right);
-    for (std::size_t k = 0; k < request.frames; ++k) {
-      // B holds its first frame through the cut, A holds its last after it.
-      if (k < half) read(a, left);
-      if (k > half) read(b, right);
-      if (k == 0) {
-        write(left);
-      } else if (k == 2 * half) {
-        write(right);
-      } else {
-        // Even windows stop one tick short of 1.0.
-        effect.render(left, right, output, double(k) / (2 * half));
-        write(output);
+    withEffect(request.preset, request.width, request.height, [&](auto effect) {
+      for (std::size_t k = 0; k < request.frames; ++k) {
+        // B holds its first frame through the cut, A holds its last after it.
+        if (k < half) read(a, left);
+        if (k > half) read(b, right);
+        if (k == 0) {
+          write(left);
+        } else if (k == 2 * half) {
+          write(right);
+        } else {
+          // Even windows stop one tick short of 1.0.
+          effect.render(left, right, output, double(k) / (2 * half));
+          write(output);
+        }
       }
-    }
+    });
     copy(b, framesB - (request.frames - half));
     if (std::fclose(file.release()) != 0) {
       throw std::runtime_error("Failed to flush RGBA output");
@@ -133,11 +161,10 @@ void render(const Request& request) {
 
 int main(int argc, char** argv) {
   try {
-    const auto request = parseRequest(argc, argv);
-    if (request.preset == "page-turn") {
-      render<qcut::transitions::PageTurn>(request);
+    if (argc > 2 && std::string_view(argv[1]) == "--check-presets") {
+      for (int i = 2; i < argc; ++i) probe(argv[i]);
     } else {
-      render<qcut::transitions::MoveLeft>(request);
+      render(parseRequest(argc, argv));
     }
     return 0;
   } catch (const std::exception& error) {
