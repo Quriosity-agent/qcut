@@ -93,6 +93,29 @@ function isSemanticTarget({ target }: { target: string }): boolean {
 	);
 }
 
+export const NAMED_POINTER_CAPABILITY = {
+	name: "state.pointer",
+	minVersion: "1.3.0",
+	feature: "Named pointers",
+} as const;
+
+export function requiresNamedPointerSupport({
+	action,
+	pointerId,
+	windowId,
+}: {
+	action?: string;
+	pointerId?: string;
+	windowId?: number;
+}): boolean {
+	// The 1.2 hide endpoint ignores the entire body, including the window id.
+	return (
+		pointerId !== undefined ||
+		action === "swarm" ||
+		(action === "hide" && windowId !== undefined)
+	);
+}
+
 const BACKGROUND_POINTER_CAPABILITY = {
 	name: "state.pointer",
 	minVersion: "1.1.0",
