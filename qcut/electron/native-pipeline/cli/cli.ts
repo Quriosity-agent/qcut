@@ -26,7 +26,11 @@ import { StreamEmitter, NullEmitter } from "../infra/stream-emitter.js";
 import { DebugStream } from "../infra/debug-stream.js";
 import { setFFmpegDebugLogging } from "../../ffmpeg/constants.js";
 import { formatCommandOutput } from "./cli-output-formatters.js";
-import { parsePointerIdOperand, runSession } from "./cli-runner/session.js";
+import {
+	parsePointerIdOperand,
+	parsePointerTiming,
+	runSession,
+} from "./cli-runner/session.js";
 import { emitJsonResult, jsonOk, jsonError } from "./json-output.js";
 import {
 	COMMANDS_REGISTRY,
@@ -1221,8 +1225,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			command,
 		}),
 		windowId: parseStrictCliNumber({ value: values["window-id"] }),
-		holdMs: parseFiniteCliNumber({ value: values["hold-ms"] }),
-		durationMs: parseFiniteCliNumber({ value: values["duration-ms"] }),
+		...parsePointerTiming({ command, values }),
 		steps: values.steps
 			? Number.isNaN(parseInt(values.steps as string, 10))
 				? undefined
@@ -1237,7 +1240,6 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		eventTrack: values["event-track"] as string | undefined,
 		prerollMs: parseFiniteCliNumber({ value: values["preroll-ms"] }),
 		postrollMs: parseFiniteCliNumber({ value: values["postroll-ms"] }),
-		speed: parseFiniteCliNumber({ value: values.speed }),
 		skipIdle: (values["skip-idle"] as boolean) ?? false,
 		waitFor: values["wait-for"] as string | undefined,
 		timeoutMs: parseFiniteCliNumber({ value: values["timeout-ms"] }),
