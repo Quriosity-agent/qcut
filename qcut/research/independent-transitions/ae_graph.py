@@ -24,6 +24,8 @@ FIELDS = {
     "soft-key": {"lower", "upper", "edge", "intensity"},
     "neutral-key": {"white", "smoothness"},
     "brightness": {"amount"},
+    "zoom-blur": {"amount"},
+    "shutter-x": {"position", "previous", "center", "aperture", "samples"},
     "glow": {"quality", "exposure", "threshold", "radius"},
     "wave": {"mode"},
 }
@@ -96,7 +98,8 @@ def ordered_nodes(recipe):
         visiting.add(name)
         node = by_name[name]
         masked = node["op"] == "wave" or node.get("matte", "none") != "none"
-        unary = node["op"] in ("glow", "brightness", "tone", "vignette", "soft-key", "neutral-key")
+        unary = node["op"] in ("glow", "brightness", "tone", "vignette", "soft-key",
+                               "neutral-key", "shutter-x", "zoom-blur")
         ports = node.get("inputs", ["A"] if unary else ["A", "B"])
         if not isinstance(ports, list) or len(ports) != (1 if unary else 3 if masked else 2):
             raise ValueError("Incorrect input count")
@@ -161,7 +164,7 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
                 write_track(stream, line, pose.get(key, bounds[0]), bounds)
         elif op == "blend":
             mode, matte = node.get("mode", "normal"), node.get("matte", "none")
-            if (mode not in ("normal", "add", "screen", "lighten", "multiply")
+            if (mode not in ("normal", "add", "screen", "lighten", "multiply", "darker-color")
                     or matte not in ("none", "alpha", "luma", "inverse-alpha", "inverse-luma")):
                 raise ValueError("Invalid graph blend")
             line(stream, mode, matte)
@@ -186,6 +189,18 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
                 line(stream, number(node["smoothness"], 0, 1))
         elif op == "brightness":
             write_track(stream, line, node.get("amount", 0), (0, -1, 1))
+        elif op == "zoom-blur":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+        elif op == "shutter-x":
+            samples = node.get("samples", [12, 24])
+            if (not isinstance(samples, list) or len(samples) != 2
+                    or any(type(x) is not int for x in samples)
+                    or not 2 <= samples[0] <= samples[1] <= 256):
+                raise ValueError("Invalid shutter sample bounds")
+            line(stream, number(node.get("aperture", .5), 0, 2),
+                 number(node.get("center", -.25), -1, 1), *samples)
+            for key in ("position", "previous"):
+                write_track(stream, line, node.get(key, .5), (.5, -16, 16))
         elif op == "glow":
             line(stream, number(node.get("quality", 1), .5, 1),
                  number(node.get("threshold", .64), 0, 1), number(node.get("radius", 288), 0, 2000))
