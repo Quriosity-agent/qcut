@@ -19,7 +19,8 @@ class Sequence {
     archive_.record(mode_, count_, offset_, split_, cut_);
     ae::checkMedia(count_ > 0 && count_ <= 300 && offset_ >= 0 && offset_ <= 1 &&
                    split_ >= 0 && split_ < count_ && cut_ >= 0 && cut_ <= 1 &&
-                   (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" || mode_ == "matte"));
+                   (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
+                    mode_ == "matte" || mode_ == "flipped"));
     return archive_.readTexture();
   }
 
@@ -55,6 +56,7 @@ class Sequence {
     const Pixels mask = matte_ ? archive_.fetch(*matte_, index) : Pixels{};
     const auto& size = plate_.size;
     const float scale = std::min(float(size.width) / image_.width, float(size.height) / image_.height);
+    const bool flipBacking = mode_ == "flipped";
     const bool straight = mode_ == "straight";
     const bool alpha = mode_ == "alpha";
     const auto background = p > cut_ ? b : a;
@@ -66,6 +68,11 @@ class Sequence {
       const float ty = snap(y, image_.height, size.height);
       auto fg = size.sampleXY(color, tx, ty);
       auto rgb = readColor(background, i);
+      // The backing texture flips only under coverage. Its first nonzero Q4 step starts at 1/32.
+      if (flipBacking && fg[3] >= 1.f / 32) {
+        const auto row = image_.height - 1 - std::size_t(y);
+        rgb = readColor(background, (row * image_.width + std::size_t(x)) * 4);
+      }
       if (alpha) {
         rgb = mixColor(readColor(a, i), readColor(b, i), fg[3] / 255);
       } else {
@@ -77,7 +84,7 @@ class Sequence {
         for (unsigned k = 0; k < 3; ++k) {
           float value = fg[k];
           if (straight) value *= opacity;
-          else if (mask.empty() && fg[3] != 0) value = std::min(value, fg[3]);
+          else if (mask.empty()) value = std::min(value, fg[3]);
           rgb[k] = rgb[k] * (1 - opacity) + value;
         }
       }
