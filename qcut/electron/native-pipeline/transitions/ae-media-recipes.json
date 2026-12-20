@@ -1166,7 +1166,6 @@
 			{
 				"source": "image",
 				"asset": "light.mp4",
-				"fps": 29.953917050691246,
 				"start": 0.43333333333333335,
 				"crop": "stretch",
 				"offset": 0.43333333333333335,
@@ -1666,7 +1665,6 @@
 			{
 				"source": "image",
 				"asset": "Flare.mp4",
-				"fps": 29.97002997002997,
 				"span": 1.16666666666667,
 				"blend": "add",
 				"clock": "video-last"
@@ -1742,7 +1740,6 @@
 					{
 						"source": "image",
 						"asset": "i2v-960-30fps-warm.mp4",
-						"fps": 29.99,
 						"span": 1.5333333333333334,
 						"clock": "video"
 					}
@@ -1796,7 +1793,6 @@
 					{
 						"source": "image",
 						"asset": "sp4.mp4",
-						"fps": 29.995,
 						"span": 1.5,
 						"clock": "video"
 					}
@@ -2093,7 +2089,6 @@
 					{
 						"source": "image",
 						"asset": "sp4.mp4",
-						"fps": 29.995,
 						"span": 1.5333333333333334,
 						"clock": "video"
 					}
@@ -2104,6 +2099,122 @@
 				"op": "wave",
 				"mode": "caustics",
 				"inputs": ["A", "B", "plate"]
+			}
+		]
+	},
+	{
+		"id": "ae-pixel-interference",
+		"resourceId": "7505434785620315416",
+		"packageHash": "50518261bb49e9e6016f793a5202a9ac",
+		"seconds": 2.0,
+		"graph": [
+			{
+				"id": "result",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "A",
+						"asset": "zhezhao.mp4",
+						"clock": "video",
+						"matte": "inverse-alpha"
+					},
+					{
+						"source": "image",
+						"asset": "030",
+						"fps": 25
+					}
+				],
+				"base": "B"
+			}
+		]
+	},
+	{
+		"id": "ae-frame-border",
+		"resourceId": "7434412782285509157",
+		"packageHash": "bf524dbf29c34b7b354bc6ffb2452465",
+		"seconds": 2.0,
+		"graph": [
+			{
+				"id": "lit",
+				"op": "brightness",
+				"inputs": ["B"],
+				"amount": [
+					[1.066667, -0.1, [0.33333333, 0.0, 0.66666667, 1.0]],
+					[1.533333, 0.0]
+				]
+			},
+			{
+				"id": "final",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "3S",
+						"fps": 30
+					},
+					{
+						"source": "B",
+						"asset": "backs",
+						"fps": 30,
+						"matte": "alpha"
+					}
+				],
+				"base": "A",
+				"inputs": ["A", "lit"]
+			}
+		]
+	},
+	{
+		"id": "ae-electric-spark",
+		"resourceId": "7545798139303742758",
+		"packageHash": "fac05396c8226309e77a192113fb40f7",
+		"seconds": 1.96666666666667,
+		"graph": [
+			{
+				"id": "switch",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "B",
+						"fade": [1, 1.1, 0, 1]
+					}
+				],
+				"base": "A"
+			},
+			{
+				"id": "lit",
+				"op": "brightness",
+				"inputs": ["switch"],
+				"amount": [
+					[0.8, 0.0, [0.166666667, 0.166666667, 0.833333333, 0.833333333]],
+					[1.0, 1.0, [0.166666667, 0.166666667, 0.833333333, 0.833333333]],
+					[1.1, 1.0, [0.166666667, 0.166666667, 0.833333333, 0.833333333]],
+					[1.166667, 0.0]
+				]
+			},
+			{
+				"id": "final",
+				"op": "layers",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "img400",
+						"fps": 30,
+						"scale": 1.04,
+						"postScale": 1.01,
+						"blend": "add",
+						"crop": "cover-repeat",
+						"variants": [
+							{
+								"minAspect": 0,
+								"shiftX": -0.018518518518518517,
+								"shiftY": -0.028703703703703703
+							}
+						]
+					}
+				],
+				"base": "A",
+				"inputs": ["lit", "B"]
 			}
 		]
 	}
