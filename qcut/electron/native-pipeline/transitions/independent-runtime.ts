@@ -32,7 +32,9 @@ const directory = path.join(root, "research", "independent-transitions");
 const useMetal = process.platform === "darwin";
 const sources = [
 	"transition-cli.cpp",
-	...(useMetal ? ["noise-sine.mm", "smoke-metal.mm"] : []),
+	...(useMetal
+		? ["noise-sine.mm", "smoke-metal.mm", "circle-split-metal.mm"]
+		: []),
 ];
 const flags = [
 	"-std=c++20",
@@ -43,6 +45,7 @@ const flags = [
 		? [
 				"-DQCUT_METAL_SINE",
 				"-DQCUT_METAL_SMOKE",
+				"-DQCUT_METAL_CIRCLE",
 				"-fobjc-arc",
 				"-framework",
 				"Metal",
