@@ -57,6 +57,22 @@ test("named pointers move together and independently edit the timeline", async (
 		...point,
 	}));
 	await capture("01-before");
+	const origin = { x: Math.round(width / 2), y: Math.round(height / 2) };
+	const start = pointers.map(({ pointerId }) => ({ pointerId, ...origin }));
+	await cli(
+		"editor:pointer:swarm",
+		"--data",
+		JSON.stringify(start),
+		"--duration-ms",
+		"0"
+	);
+	await expect(cursors).toHaveCount(4);
+	await expect
+		.poll(positions)
+		.toEqual(
+			Object.fromEntries(start.map(({ pointerId }) => [pointerId, origin]))
+		);
+	const initial = await positions();
 	const [swarm, motion] = await Promise.all([
 		cli(
 			"editor:pointer:swarm",
@@ -66,8 +82,6 @@ test("named pointers move together and independently edit the timeline", async (
 			"1900"
 		),
 		(async () => {
-			await expect(cursors).toHaveCount(4, { timeout: 15000 });
-			const initial = await positions();
 			await expect
 				.poll(async () => {
 					const current = await positions();
