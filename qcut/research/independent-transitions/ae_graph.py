@@ -14,16 +14,26 @@ WINDOW = {
 }
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 FIELDS = {
+    "axis-blur": {"amount", "strength", "quality", "dither", "vertical"},
+    "caustics": {"height", "smooth", "light", "refract", "quality", "lamp", "distant", "caustic"},
+    "exposure": {"amount"},
+    "adjustment-exposure": {"amount"},
+    "linear-wipe": {"progress", "wideProgress", "rotation", "feather"},
+    "circle-wipe": {"progress", "wideProgress", "feather"},
     "layers": {"base", "layers"},
     "window": {"pose", "inner", "mirror"},
     "pin-left": {"top", "bottom"},
     "blend": {"mode", "matte", "opacity"},
     "displace": {"dx", "dy"},
     "tone": set(),
+    "flicker": {"seed", "amplitude", "frequency"},
+    "turbulence": {"amount", "evolution", "pitch", "quality", "mirror"},
     "vignette": {"tint", "midpoint", "rounding", "feather", "amount"},
     "soft-key": {"lower", "upper", "edge", "intensity"},
+    "chroma-key": {"color", "threshold", "smoothness", "keyOnPlane"},
     "neutral-key": {"white", "smoothness"},
     "brightness": {"amount"},
+    "saturation": {"amount"},
     "zoom-blur": {"amount"},
     "shutter-x": {"position", "previous", "center", "aperture", "samples"},
     "glow": {"quality", "exposure", "threshold", "radius"},
@@ -98,8 +108,9 @@ def ordered_nodes(recipe):
         visiting.add(name)
         node = by_name[name]
         masked = node["op"] == "wave" or node.get("matte", "none") != "none"
-        unary = node["op"] in ("glow", "brightness", "tone", "vignette", "soft-key",
-                               "neutral-key", "shutter-x", "zoom-blur")
+        unary = node["op"] in ("adjustment-exposure", "axis-blur", "flicker", "exposure", "glow",
+                               "brightness", "tone", "saturation", "turbulence", "vignette", "soft-key", "neutral-key",
+                               "chroma-key", "shutter-x", "zoom-blur")
         ports = node.get("inputs", ["A"] if unary else ["A", "B"])
         if not isinstance(ports, list) or len(ports) != (1 if unary else 3 if masked else 2):
             raise ValueError("Incorrect input count")
@@ -149,6 +160,34 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             line(stream, base, len(group))
             for item in group:
                 write_layer(stream, item, textures)
+        elif op == "axis-blur":
+            vertical = node.get("vertical", True)
+            if type(vertical) is not bool:
+                raise ValueError("Invalid blur direction")
+            line(stream, number(node.get("strength", 1), 0, 1),
+                 number(node.get("quality", .5), 0, 1), number(node.get("dither", 0), 0, 1),
+                 int(vertical))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 200))
+        elif op == "caustics":
+            lamp = node.get("lamp", [.5, .5])
+            distant = node.get("distant", False)
+            if type(distant) is not bool or not isinstance(lamp, list) or len(lamp) != 2:
+                raise ValueError("Invalid caustic lamp")
+            line(stream, number(node.get("quality", .5), .01, 1),
+                 number(node.get("refract", 1.33), 1, 2),
+                 number(node.get("caustic", 0), 0, 1), int(distant),
+                 *(number(x, -1, 2) for x in lamp))
+            write_track(stream, line, node.get("height", .25), (.25, 0, 2))
+            write_track(stream, line, node.get("smooth", 5), (5, 0, 100))
+            write_track(stream, line, node.get("light", 0), (0, 0, 2))
+        elif op in ("exposure", "adjustment-exposure"):
+            write_track(stream, line, node.get("amount", 0), (0, -10, 10))
+        elif op in ("linear-wipe", "circle-wipe"):
+            line(stream, number(node.get("rotation", 0), -360, 360),
+                 number(node.get("feather", 0), 0, 1), int("wideProgress" in node))
+            write_track(stream, line, node.get("progress", 0), (0, 0, 1))
+            if "wideProgress" in node:
+                write_track(stream, line, node["wideProgress"], (0, 0, 1))
         elif op == "pin-left":
             for key in ("top", "bottom"):
                 write_track(stream, line, node.get(key, 0), (0, -16, .999))
@@ -169,6 +208,17 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
                 raise ValueError("Invalid graph blend")
             line(stream, mode, matte)
             write_track(stream, line, node.get("opacity", 1), WINDOW["opacity"])
+        elif op == "flicker":
+            line(stream, number(node.get("seed", 0), 0, 1))
+            write_track(stream, line, node.get("amplitude", 0), (0, 0, 1))
+            write_track(stream, line, node.get("frequency", 0), (0, 0, 100))
+        elif op == "turbulence":
+            if type(node.get("mirror", False)) is not bool:
+                raise ValueError("Invalid turbulence border")
+            line(stream, number(node.get("pitch", 1), 1, 8),
+                 number(node.get("quality", 1), .25, 1), int(node.get("mirror", False)))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+            write_track(stream, line, node.get("evolution", 0), (0, -36000, 36000))
         elif op == "vignette":
             tint = node.get("tint")
             if not isinstance(tint, list) or len(tint) != 3:
@@ -181,13 +231,21 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             low = number(node.get("lower", 0), 0, 1)
             line(stream, low, number(node.get("upper", 1), low + .001, 1),
                  number(node.get("edge", 1), .001, 1), number(node.get("intensity", 1), 0, 1))
+        elif op == "chroma-key":
+            color = node.get("color")
+            first = node.get("keyOnPlane", False)
+            if not isinstance(color, list) or len(color) != 3 or type(first) is not bool:
+                raise ValueError("Invalid chroma key")
+            line(stream, *(number(c, 0, 1) * 255 for c in color),
+                 number(node.get("threshold", 1), 0, 1),
+                 number(node.get("smoothness", 0), 0, 1), int(first))
         elif op == "neutral-key":
             if type(node.get("white")) is not bool:
                 raise ValueError("Invalid neutral key")
             line(stream, int(node["white"]))
             if "smoothness" in node:
                 line(stream, number(node["smoothness"], 0, 1))
-        elif op == "brightness":
+        elif op in ("brightness", "saturation"):
             write_track(stream, line, node.get("amount", 0), (0, -1, 1))
         elif op == "zoom-blur":
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
