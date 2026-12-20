@@ -104,6 +104,10 @@ class CircleBokeh {
     return peaks;
   }
 
+#ifdef QCUT_METAL_AE_APERTURE
+  bool metal(const Sampler& size, Pixels src, Output dst, float light) const;
+#endif
+
  public:
   void adaptive(const Sampler& image, Pixels src, Output dst, float amount, float quality,
                 float region, float light, float dark, std::vector<std::uint8_t>& scratch,
@@ -130,6 +134,12 @@ class CircleBokeh {
     prefilter(small, scratch, reduced, true, dark);
     prefilter(small, reduced, scratch, false, dark);
     addAperture(amount * scale * ratio, amount, region);
+#ifdef QCUT_METAL_AE_APERTURE
+    if (metal(small, scratch, reduced, light)) {
+      resize(small, reduced, image, dst);
+      return;
+    }
+#endif
     parallelPass(small, reduced, [&](float x, float y, std::size_t) {
       return highlight(small, scratch, x, y, light);
     });
