@@ -30,8 +30,7 @@ inline Scene photoFlip(Pixels a, Pixels b, float ms) {
   if (ms < 1000) distance = std::exp2(-10 * ranked(ms, 0, 1000, 2));
   if (ms > 1010) distance = std::exp2(10 * progress(ms, 1000, 1000) - 10);
   Scene scene({0, 0, 15 - 5 * distance}, Composite::Straight);
-  // Suppress the edge-on frame before finite-precision rotation creates a sliver.
-  if (t != .5f)
+  if (!locksPitch(angle))
     scene.add(reverse ? b : a, {}, X * 5, Y.pitch(reverse ? -angle : angle) * 5);
   return scene;
 }
