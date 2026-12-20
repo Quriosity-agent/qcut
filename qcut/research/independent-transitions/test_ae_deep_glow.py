@@ -28,7 +28,8 @@ constexpr auto backend = DeepGlow::Backend::Metal;
 constexpr auto backend = DeepGlow::Backend::CPU;
 #endif
 
-std::vector<std::uint8_t> render(DeepGlow& glow, Sampler image, float exposure, float quality) {
+std::vector<std::uint8_t> render(DeepGlow& glow, Sampler image, float exposure, float quality,
+                                 float threshold = .64f, float radius = 288) {
   const auto [w, h] = image;
   std::vector<std::uint8_t> src(w * h * 4), out(src.size());
   for (std::size_t y = 0; y < h; ++y) {
@@ -39,8 +40,8 @@ std::vector<std::uint8_t> render(DeepGlow& glow, Sampler image, float exposure, 
   }
   assert(glow.apply(image, src, out, 0) == DeepGlow::Backend::Bypass);
   assert(src == out);
-  assert(glow.apply(image, src, out, exposure, quality) == backend);
-  assert(glow.apply(image, src, src, exposure, quality) == backend);
+  assert(glow.apply(image, src, out, exposure, quality, threshold, radius) == backend);
+  assert(glow.apply(image, src, src, exposure, quality, threshold, radius) == backend);
   assert(src == out);
   for (std::size_t i = 3; i < out.size(); i += 4) assert(out[i] == 255);
 
@@ -49,7 +50,12 @@ std::vector<std::uint8_t> render(DeepGlow& glow, Sampler image, float exposure, 
       assert(std::abs(int(out[4 * (y * w + x) + c]) - expected[c]) <= 1);
   };
   // Reference samples from the same synthetic rectangle with only glow active.
-  if (quality == 1) {
+  if (threshold == 0) {
+    pixel(0, h / 2, {11, 5, 14});
+    pixel(w / 3 - 1, h / 2, {18, 7, 24});
+    pixel(w / 2, h / 2, {186, 107, 242});
+    pixel(w / 2, h / 4 - 1, {18, 7, 24});
+  } else if (quality == 1) {
     pixel(0, h / 2, {43, 2, 50});
     pixel(w / 3 - 1, h / 2, {126, 6, 151});
     pixel(w / 2, h / 2, {228, 107, 251});
@@ -69,15 +75,16 @@ int main() {
 #endif
   DeepGlow glow;
   auto first = render(glow, {128, 96}, .8f, 1);
+  render(glow, {128, 96}, .4f, 1, 0, 500);
   render(glow, {97, 75}, .42f, .80421091f);
   std::array<std::uint8_t, 4> clear{};
   assert(glow.apply({1, 1}, clear, clear, .8f) == backend);
   for (auto v : clear) assert(v == 0);
   assert(render(glow, {128, 96}, .8f, 1) == first);
 
-  auto invalid = [&](Pixels src, float exposure, float quality) {
+  auto invalid = [&](Pixels src, float exposure, float quality, float threshold = 0, float radius = 500) {
     try {
-      glow.apply({1, 1}, src, clear, exposure, quality);
+      glow.apply({1, 1}, src, clear, exposure, quality, threshold, radius);
     } catch (const std::invalid_argument&) {
       return;
     }
@@ -86,6 +93,8 @@ int main() {
   invalid({}, 0, 1);
   invalid(clear, std::numeric_limits<float>::quiet_NaN(), 1);
   invalid(clear, .8f, 0);
+  invalid(clear, .4f, 1, -1);
+  invalid(clear, .4f, 1, 0, std::numeric_limits<float>::infinity());
 }
 """
 
