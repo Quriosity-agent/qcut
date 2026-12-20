@@ -3,6 +3,11 @@
 #include "ae-composition.hpp"
 #include "sequence.hpp"
 #endif
+#include "complex-blur.hpp"
+#include "depth-effect.hpp"
+#ifdef QCUT_METAL_PARTICLES
+#include "particle-effect.hpp"
+#endif
 #include "smoke.hpp"
 #include "band-slide.hpp"
 #include "circle-split.hpp"
@@ -95,6 +100,11 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
 #ifdef QCUT_AE_MEDIA
   if (id.starts_with("seq-")) return action(Sequence(width, height, id));
   if (id.starts_with("ae-")) return action(ae::Composition(width, height, id));
+#endif
+  if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
+  if (DepthEffect::supports(id)) return action(DepthEffect(width, height, id));
+#ifdef QCUT_METAL_PARTICLES
+  if (id == "particle-field") return action(ParticleField(width, height));
 #endif
   if (id == "band-slide") return action(BandSlide(width, height));
   if (id == "circle-split") return action(CircleSplit(width, height));
