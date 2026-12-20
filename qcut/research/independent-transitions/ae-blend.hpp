@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sampling.hpp"
+#include <string_view>
 
 namespace qcut::transitions::ae {
 
@@ -31,6 +32,32 @@ inline Color normal(Color base, Color layer, float opacity = 1) {
   const float remaining = 1 - alpha / 255;
   for (unsigned c = 0; c < 4; ++c) layer[c] = layer[c] * opacity + base[c] * remaining;
   return layer;
+}
+
+enum class BlendMode { Normal, Add, Lighten, Screen };
+
+inline BlendMode parseBlend(std::string_view mode) {
+  if (mode == "normal") return BlendMode::Normal;
+  if (mode == "add") return BlendMode::Add;
+  if (mode == "lighten") return BlendMode::Lighten;
+  if (mode == "screen") return BlendMode::Screen;
+  throw std::invalid_argument("Unsupported AE blend mode");
+}
+
+inline Color composite(Color base, Color layer, float weight, BlendMode mode) {
+  if (mode == BlendMode::Normal) return normal(base, layer, weight);
+  if (layer[3] == 0) return base;
+  if (base[3] == 0) base = {};
+  const float af = layer[3] * weight / 255, ab = base[3] / 255;
+  for (unsigned c = 0; c < 3; ++c) {
+    const float front = layer[c] * weight, back = base[c];
+    float overlap = 0;
+    if (mode == BlendMode::Lighten) overlap = std::min(back * af, front * ab);
+    if (mode == BlendMode::Screen) overlap = back * front / 255;
+    base[c] = back + front - overlap;
+  }
+  base[3] += (255 - base[3]) * af;
+  return base;
 }
 
 }  // namespace qcut::transitions::ae
