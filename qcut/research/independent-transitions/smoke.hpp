@@ -130,8 +130,15 @@ class Smoke {
       const float v = 0.5f + (y / image_.height - p.positionY) / p.scale;
       if (u < 0 || v < 0 || u > 1 || v > 1) return readColor(b, i);
       Color layer = image_.sample(wave_, u, v);
-      const float remaining = 1 - layer[3] * p.opacity / 255;
-      for (unsigned c = 0; c < 4; ++c) layer[c] = layer[c] * p.opacity + b[i + c] * remaining;
+      Color base = readColor(b, i);
+      // The normal blend unpremultiplies with an alpha floor of 1e-5.
+      const float alpha = layer[3] * p.opacity;
+      for (unsigned c = 0; c < 3; ++c) {
+        if (alpha < 0.00255f) layer[c] *= alpha / 0.00255f;
+        if (base[3] == 0) base[c] = 0;
+      }
+      const float remaining = 1 - alpha / 255;
+      for (unsigned c = 0; c < 4; ++c) layer[c] = layer[c] * p.opacity + base[c] * remaining;
       return layer;
     });
     if (p.exposure > 0) {
