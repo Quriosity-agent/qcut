@@ -18,6 +18,7 @@
 #include "projected-effect.hpp"
 #endif
 #include "camera-effect.hpp"
+#include "window-effect.hpp"
 #include "channel-blur.hpp"
 #include "flash-gate.hpp"
 #include "split-motion.hpp"
@@ -126,6 +127,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
 #endif
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
   if (ChannelBlur::supports(id)) return action(ChannelBlur(width, height, id));
+  if (WindowEffect::supports(id)) return action(WindowEffect(width, height, id));
   if (CameraEffect::supports(id)) return action(CameraEffect(width, height, id));
 #ifdef QCUT_METAL_BLOOM_TILES
   if (id == "bloom-tiles") return action(BloomTiles(width, height));
@@ -180,6 +182,8 @@ void probe(std::string_view id) {
     for (const auto p : {0.25, 0.5, 0.75}) {
       std::fill(output.begin(), output.end(), 0);
       effect.render(a, b, output, p);
+      // Both cards have left the frame at the exact midpoint of Window Slide.
+      if (id == "window-slide" && p == .5) continue;
       if (std::all_of(output.begin(), output.end(), [](auto v) { return v == 0; })) {
         throw std::runtime_error("Empty transition frame: " + std::string(id));
       }
