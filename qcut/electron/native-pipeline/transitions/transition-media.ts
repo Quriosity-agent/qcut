@@ -160,6 +160,7 @@ export function evenDimension({ value }: { value: number }) {
 export async function decodeInput({
 	strict = false,
 	signal,
+	onLine,
 	ffmpegPath,
 	inputPath,
 	outputPath,
@@ -169,6 +170,7 @@ export async function decodeInput({
 }: {
 	strict?: boolean;
 	signal?: AbortSignal;
+	onLine?: (line: string) => void;
 	ffmpegPath: string;
 	inputPath: string;
 	outputPath: string;
@@ -180,7 +182,9 @@ export async function decodeInput({
 	await runProcess({
 		signal,
 		command: ffmpegPath,
+		onLine,
 		args: [
+			...(onLine ? ["-progress", "pipe:1"] : []),
 			"-hide_banner",
 			"-loglevel",
 			"error",
@@ -206,6 +210,7 @@ export async function decodeInput({
 
 export async function encodeOutput({
 	signal,
+	onLine,
 	ffmpegPath,
 	rawPath,
 	outputPath,
@@ -215,6 +220,7 @@ export async function encodeOutput({
 	audioInputPath,
 }: {
 	signal?: AbortSignal;
+	onLine?: (line: string) => void;
 	ffmpegPath: string;
 	rawPath: string;
 	outputPath: string;
@@ -230,7 +236,9 @@ export async function encodeOutput({
 	await runProcess({
 		signal,
 		command: ffmpegPath,
+		onLine,
 		args: [
+			...(onLine ? ["-progress", "pipe:1"] : []),
 			"-hide_banner",
 			"-loglevel",
 			"error",
