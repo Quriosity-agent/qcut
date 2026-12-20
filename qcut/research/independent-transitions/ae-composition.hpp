@@ -15,6 +15,13 @@ class Composition {
   LayerStack<MediaLayer, 12> layers_;
   std::vector<MediaArchive::Texture> textures_;
 
+  static Color samplePlate(const Sampler& size, Pixels data, UV uv) {
+    // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
+    auto pixel = texture(size, data, uv);
+    for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
+    return pixel;
+  }
+
   void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time) {
     const float opacity = layer.opacity(time);
     if (opacity == 0) return;
@@ -34,7 +41,7 @@ class Composition {
     if (resample) {
       plate_.resize(out.size());
       parallelPass(image_, plate_, [&](float x, float y, std::size_t) {
-        return texture(*size, data, mapping.map(x / image_.width, y / image_.height));
+        return samplePlate(*size, data, mapping.map(x / image_.width, y / image_.height));
       });
     }
     parallelPass(image_, out, [&](float x, float y, std::size_t offset) {
@@ -44,9 +51,9 @@ class Composition {
       if (!data.empty()) {
         const float u = x / image_.width, v = y / image_.height;
         const auto pixel = resample
-            ? quantize(texture(image_, plate_, {.5f + (u - .5f) / layer.postScale,
-                                                .5f + (v - .5f) / layer.postScale}))
-            : quantize(texture(*size, data, mapping.map(u, v)));
+            ? samplePlate(image_, plate_, {.5f + (u - .5f) / layer.postScale,
+                                                .5f + (v - .5f) / layer.postScale})
+            : samplePlate(*size, data, mapping.map(u, v));
         if (paint) {
           front = pixel;
           if (layer.unmultUpper > 0) {
