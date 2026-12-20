@@ -30,6 +30,16 @@ const versions = [
 		"5aecc5179026619d6e2cb43670672d4e",
 	],
 	[
+		"tile-split",
+		"jianying-local-7127901205820346917",
+		"5db6d01a9d3b43bf88491a8f1d2bf7a0",
+	],
+	[
+		"strobe",
+		"jianying-local-7083767957662208549",
+		"21f5504fbae31708663d939769c9daec",
+	],
+	[
 		"bloom",
 		"jianying-local-6914112263645303303",
 		"0e989947965e7ab984a36dd9d009536d",
