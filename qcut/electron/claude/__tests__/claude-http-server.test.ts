@@ -664,7 +664,7 @@ describe("Claude HTTP Server", () => {
 			(cap: { name: string }) => cap.name === "state.pointer"
 		);
 		expect(pointerCapability).toMatchObject({
-			version: "1.3.0",
+			version: "1.4.0",
 			since: "1.2.0",
 		});
 	});
@@ -740,6 +740,14 @@ describe("Claude HTTP Server", () => {
 				pointerId: { type: "string" },
 				windowId: { type: "integer" },
 			});
+			if (action === "click") {
+				expect(command.paramsSchema.properties).toMatchObject({
+					durationMs: { type: "number" },
+					holdMs: { type: "number" },
+				});
+			} else {
+				expect(command.paramsSchema.properties).not.toHaveProperty("holdMs");
+			}
 			expect(command.paramsSchema.required ?? []).toEqual(
 				action === "sequence" ? ["actions"] : []
 			);
