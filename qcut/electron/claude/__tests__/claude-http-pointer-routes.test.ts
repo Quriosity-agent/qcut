@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	parseAgentPointerButton,
+	parseSwarmRequest,
 	parseAgentPointerClickCount,
 	parseAgentPointerDragMode,
 	parseAgentPointerInputMode,
@@ -128,5 +129,38 @@ describe("parseAgentPointerTarget", () => {
 		expect(() => parseAgentPointerWindowId({ value: "main" })).toThrow(
 			"positive integer"
 		);
+	});
+});
+
+describe("parseSwarmRequest", () => {
+	const pointer = { pointerId: "剪辑_2", x: 12, y: 21 };
+	it("accepts named coordinates and snapshot refs in one window", () => {
+		const body = {
+			windowId: 5,
+			durationMs: 0,
+			pointers: [pointer, { pointerId: "Clip-3", ref: "@e9" }],
+		};
+		expect(parseSwarmRequest({ body })).toEqual(body);
+	});
+	it.each(
+		[
+			[],
+			[pointer, pointer],
+			[{ x: 4, y: 6 }],
+			[{ ...pointer, pointerId: "a b" }],
+			[{ ...pointer, pointerId: "a".repeat(25) }],
+			[{ pointerId: "A", x: 12 }],
+			Array.from({ length: 13 }, (_, i) => ({
+				...pointer,
+				pointerId: String(i),
+			})),
+		].map((pointers) => ({ pointers }))
+	)("rejects invalid formation %#", ({ pointers }) => {
+		expect(() => parseSwarmRequest({ body: { pointers } })).toThrow();
+	});
+	it.each([-1, 5001, Number.NaN])("rejects duration %s", (durationMs) => {
+		expect(() =>
+			parseSwarmRequest({ body: { durationMs, pointers: [pointer] } })
+		).toThrow();
 	});
 });
