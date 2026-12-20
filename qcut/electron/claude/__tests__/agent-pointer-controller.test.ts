@@ -1032,6 +1032,32 @@ describe("original input deadline", () => {
 			vi.useRealTimers();
 		}
 	});
+	it("finishes one foreground character but rejects the next after expiry", async () => {
+		vi.useFakeTimers();
+		try {
+			const { controller, inputEvents } = createPointerHarness({
+				sleep: async () => {
+					vi.advanceTimersByTime(100);
+				},
+			});
+			await expect(
+				controller.typeText({
+					text: "ab",
+					keyEvents: true,
+					inputMode: "foreground",
+					intervalMs: 100,
+					deadline: Date.now() + 50,
+				})
+			).rejects.toMatchObject({ statusCode: 504 });
+			expect(inputEvents).toEqual([
+				{ type: "keyDown", keyCode: "a" },
+				{ type: "char", keyCode: "a" },
+				{ type: "keyUp", keyCode: "a" },
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 	it("allows release but blocks the next key after expiry", async () => {
 		vi.useFakeTimers();
 		try {
