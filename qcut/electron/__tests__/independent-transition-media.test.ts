@@ -73,8 +73,8 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	}
 });
 
-it("expires old orbit and spiral previews without flushing unrelated presets", () => {
-	for (const id of ["camera-orbit", "spiral-push"]) {
+it("expires revised camera and spiral previews without flushing unrelated presets", () => {
+	for (const id of ["camera-crane", "camera-orbit", "spiral-push"]) {
 		const key = mediaPreviewKey({ id });
 		expect(key).not.toEqual(id);
 		expect(key).toEqual(mediaPreviewKey({ id }));
