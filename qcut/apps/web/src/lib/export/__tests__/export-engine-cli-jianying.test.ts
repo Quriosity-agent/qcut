@@ -77,6 +77,14 @@ describe("Jianying timeline export", () => {
 			partitionJianyingTransitions({ transitions: [slide] }).qcutTransitions
 		).toEqual([slide]);
 		vi.stubGlobal("electronAPI", {
+			platform: "win32",
+			jianyingTransitions: { renderTimeline: vi.fn() },
+		});
+		expect(
+			partitionJianyingTransitions({ transitions: [slide] }).qcutTransitions
+		).toEqual([slide]);
+		vi.stubGlobal("electronAPI", {
+			platform: "darwin",
 			jianyingTransitions: { renderTimeline: vi.fn() },
 		});
 		const changed: VideoTransitionInput[] = [
