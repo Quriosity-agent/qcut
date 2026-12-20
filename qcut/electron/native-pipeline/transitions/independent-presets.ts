@@ -1,0 +1,58 @@
+// Pin the resource version. A translated title can name several unrelated effects.
+export const MOVE_LEFT = {
+	id: "move-left",
+	name: "Quint Move Left",
+	localizedName: "左移",
+	defaultDuration: 1,
+	nativeId: "jianying-local-6726711499676455435",
+	packageHash: "0f270429a317b5db68d2b0f18255f5f5",
+} as const;
+
+export const INDEPENDENT_TRANSITIONS = [MOVE_LEFT] as const;
+export type IndependentPreset = (typeof INDEPENDENT_TRANSITIONS)[number];
+
+export function resolveIndependentPreset({ value }: { value: string }) {
+	if (value === "lab-quint-move-left") return MOVE_LEFT;
+	return INDEPENDENT_TRANSITIONS.find(
+		(preset) => value === preset.id || value === preset.localizedName
+	);
+}
+
+export function resolveIndependentTimelinePreset({
+	presetId,
+	engine,
+	packageHash,
+	type,
+	direction,
+	easing,
+}: {
+	presetId: string;
+	engine?: string;
+	packageHash?: string;
+	type?: string;
+	direction?: string;
+	easing?: string;
+}): IndependentPreset | undefined {
+	if (
+		presetId === "lab-quint-move-left" &&
+		(!engine || engine === "qcut") &&
+		type === "push" &&
+		direction === "right" &&
+		easing === "easeInOutQuint"
+	)
+		return MOVE_LEFT;
+	if (engine && engine !== "jianying-local") return undefined;
+	const preset = INDEPENDENT_TRANSITIONS.find(
+		(item) => item.nativeId === presetId
+	);
+	if (!preset) return undefined;
+	if (engine === "jianying-local" && !packageHash) {
+		throw new Error(
+			`Local Jianying transition package identity is missing: ${presetId}`
+		);
+	}
+	if (packageHash !== undefined && packageHash !== preset.packageHash) {
+		throw new Error(`Local Jianying transition package changed: ${presetId}`);
+	}
+	return preset;
+}
