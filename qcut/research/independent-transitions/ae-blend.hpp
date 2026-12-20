@@ -34,21 +34,34 @@ inline Color normal(Color base, Color layer, float opacity = 1) {
   return layer;
 }
 
-enum class BlendMode { Normal, Add, Lighten, Screen, Multiply, SoftLight, DarkerColor };
+enum class BlendMode { Normal, Add, Lighten, Screen, Multiply, Overlay, SoftLight, Interpolate, DarkerColor };
 
 inline BlendMode parseBlend(std::string_view mode) {
   if (mode == "normal") return BlendMode::Normal;
   if (mode == "add") return BlendMode::Add;
+  if (mode == "overlay") return BlendMode::Overlay;
+  if (mode == "interpolate") return BlendMode::Interpolate;
+  if (mode == "soft-light") return BlendMode::SoftLight;
   if (mode == "multiply") return BlendMode::Multiply;
   if (mode == "darker-color") return BlendMode::DarkerColor;
   if (mode == "lighten") return BlendMode::Lighten;
-  if (mode == "soft-light") return BlendMode::SoftLight;
   if (mode == "screen") return BlendMode::Screen;
   throw std::invalid_argument("Unsupported AE blend mode");
 }
 
 inline Color composite(Color base, Color layer, float weight, BlendMode mode) {
   if (mode == BlendMode::Normal) return normal(base, layer, weight);
+  if (mode == BlendMode::Interpolate) {
+    // Adjustment layers interpolate straight RGB independently of alpha.
+    const float alpha = std::lerp(base[3], layer[3], weight);
+    for (unsigned c = 0; c < 3; ++c) {
+      const float a = base[c] / std::max(base[3], .00255f);
+      const float b = layer[c] / std::max(layer[3], .00255f);
+      base[c] = alpha * std::lerp(a, b, weight);
+    }
+    base[3] = alpha;
+    return base;
+  }
   if (layer[3] == 0) return base;
   if (base[3] == 0) base = {};
   const float af = layer[3] * weight / 255, ab = base[3] / 255;
@@ -63,11 +76,15 @@ inline Color composite(Color base, Color layer, float weight, BlendMode mode) {
     if (mode == BlendMode::Lighten) overlap = std::min(back * af, front * ab);
     if (mode == BlendMode::Screen) overlap = back * front / 255;
     if (mode == BlendMode::Multiply) overlap = back * af + front * ab - back * front / 255;
-    if (mode == BlendMode::SoftLight && base[3] > 0) {
-      const float x = back / base[3], delta = 2 * layer[c] / layer[3] - 1;
-      const float lift = x < .25f ? x * ((16 * x - 12) * x + 3) : std::sqrt(x) - x;
-      const float blended = x + delta * (delta < 0 ? x * (1 - x) : lift);
-      overlap = back * af + front * ab - base[3] * af * blended;
+    if (mode == BlendMode::Overlay || mode == BlendMode::SoftLight) {
+      const float x = ab > 0 ? back / base[3] : 0;
+      const float y = layer[c] / layer[3];
+      float color = x <= .5f ? 2 * x * y : 1 - 2 * (1 - x) * (1 - y);
+      if (mode == BlendMode::SoftLight) {
+        const float lift = x < .25f ? x * ((16 * x - 12) * x + 3) : std::sqrt(x) - x;
+        color = x + (2 * y - 1) * (y < .5f ? x * (1 - x) : lift);
+      }
+      overlap = back * af + front * ab - color * ab * af * 255;
     }
     base[c] = back + front - overlap;
   }
