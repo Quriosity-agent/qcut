@@ -1,3 +1,7 @@
+#include "spin-blur.hpp"
+#ifdef QCUT_METAL_PROJECTED
+#include "projected-effect.hpp"
+#endif
 #include "camera-effect.hpp"
 #include "channel-blur.hpp"
 #include "flash-gate.hpp"
@@ -108,6 +112,10 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
   if (ChannelBlur::supports(id)) return action(ChannelBlur(width, height, id));
   if (CameraEffect::supports(id)) return action(CameraEffect(width, height, id));
+#ifdef QCUT_METAL_PROJECTED
+  if (ProjectedEffect::supports(id)) return action(ProjectedEffect(width, height, id));
+#endif
+  if (SpinBlur::supports(id)) return action(SpinBlur(width, height, id));
   if (FlashGate::supports(id)) return action(FlashGate(width, height, id));
   if (SplitMotion::supports(id)) return action(SplitMotion(width, height, id));
   if (DepthEffect::supports(id)) return action(DepthEffect(width, height, id));
