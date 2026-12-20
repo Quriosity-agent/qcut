@@ -21,7 +21,7 @@ MAX_FRAMES = 300
 
 
 def valid_name(name):
-    return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_ -]+(?:\.(?:mp4|png))?", name)
+    return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_+ -]+(?:\.(?:mp4|png))?", name)
 
 
 def sequence_frames(folder, *, expected=None, keep_rgb=False):
@@ -179,7 +179,8 @@ def write_layer(stream, layer, textures, *, clock=None):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
     crop = layer.get("crop", "cover")
-    if (crop not in ("cover", "stretch", "fit", "cover-repeat", "cover-clip", "split", "height")
+    if (crop not in ("cover", "stretch", "fit", "cover-repeat", "cover-clip", "split", "height", "canvas")
+            or (crop == "canvas" and (source != "image" or not isinstance(layer.get("motion"), dict)))
             or (crop == "split" and (source != "image" or layer.get("packed")))):
         raise ValueError("Invalid layer crop or split plate")
     blend = layer.get("blend", "normal")
@@ -212,7 +213,9 @@ def write_layer(stream, layer, textures, *, clock=None):
     token = "extended" if extended else source
     head = "filtered" if effect is not None else token
     motion = layer.get("motion")
-    line(stream, "motion" if motion is not None else head, matte,
+    pan = isinstance(motion, dict) and (bool({"panX", "panY", "clamp"} & motion.keys()))
+    transform = "pan" if pan else "motion"
+    line(stream, transform if motion is not None else head, matte,
          textures.index((media, layer.get("packed", False))) if media else -1,
          crop, layer.get("scale", 1),
          layer.get("start", 0), layer.get("stop", 60), *fade, layer.get("curve", "linear"),
@@ -230,7 +233,9 @@ def write_layer(stream, layer, textures, *, clock=None):
         write_video_seek(stream, layer, clock)
     if motion is not None:
         from ae_graph import number, write_track
-        fields = {"scale", "angle", "saturation", "x", "y", "offsetX"}
+        fields = {"scale", "angle", "saturation", "x", "y", "offsetX", "panX", "panY", "clamp"}
+        if crop == "canvas":
+            fields.update(("width", "height"))
         if not media or not isinstance(motion, dict) or set(motion) - fields:
             raise ValueError("Invalid animated texture transform")
         line(stream, head)
@@ -239,6 +244,15 @@ def write_layer(stream, layer, textures, *, clock=None):
         write_track(stream, line, motion.get("offsetX", 0), (0, -16, 16))
         write_track(stream, line, motion.get("angle", 0), (0, -36000, 36000))
         write_track(stream, line, motion.get("saturation", 0), (0, -1, 1))
+        if crop == "canvas":
+            line(stream, *(number(motion.get(key), .001, 32) for key in ("width", "height")))
+        if pan:
+            clamp = motion.get("clamp", False)
+            if type(clamp) is not bool:
+                raise ValueError("Invalid pan border")
+            line(stream, int(clamp))
+            for axis in ("panX", "panY"):
+                write_track(stream, line, motion.get(axis, 0), (0, -16, 16))
     if effect is not None:
         if not isinstance(effect, dict):
             raise ValueError("Invalid media filter")
