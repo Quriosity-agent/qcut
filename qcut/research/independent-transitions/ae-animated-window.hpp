@@ -10,6 +10,7 @@ struct AnimatedWindow {
   AnimatedValue left, top, right, bottom;
   std::optional<Track<2>> path;
   std::optional<AnimatedValue> parentScale;
+  std::optional<std::array<AnimatedValue, 2>> tilt;
   bool bridgeAtStop = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false;
@@ -17,7 +18,7 @@ struct AnimatedWindow {
   void read(MediaArchive& archive) {
     int flags;
     archive.record(flags);
-    checkMedia(flags >= 0 && flags <= 63);
+    checkMedia(flags >= 0 && flags <= 127);
     if (flags & 4) {
       archive.record(anchorX, anchorY);
       checkMedia(std::abs(anchorX) <= 8 && std::abs(anchorY) <= 8);
@@ -53,11 +54,14 @@ struct AnimatedWindow {
     mirror = (flags & 2) != 0;
     bridgeAtStop = (flags & 32) != 0;
     if (flags & 16) parentScale.emplace().read(archive, 0, 32);
+    if (flags & 64) {
+      for (auto& angle : tilt.emplace()) angle.read(archive, -36000, 36000, true);
+    }
     cx.read(archive, -16, 16);
     cy.read(archive, -16, 16);
     width.read(archive, 0, 32);
     height.read(archive, 0, 32);
-    degrees.read(archive, -36000, 36000);
+    degrees.read(archive, -36000, 36000, true);
     radius.read(archive, 0, 256);
     feather.read(archive, 0, 256);
     for (auto* channel : {&opacity, &left, &top, &right, &bottom}) channel->read(archive, 0, 1);
@@ -74,13 +78,21 @@ struct AnimatedWindow {
       pose.cx += position[0] / 1080 - .5;
       pose.cy += position[1] / 1080 - .5;
     }
+    pose.expanded = path.has_value() || anchorX != .5f || anchorY != .5f;
     if (backing) pose.radius = pose.feather = 0;
     if (parentScale) {
       const float scale = parentScale->at(t);
       pose.width *= scale;
       pose.height *= scale;
     }
-    if (anchorX != .5f || anchorY != .5f) {
+    if (tilt) {
+      pose.pitch = (*tilt)[0].at(t);
+      pose.yaw = (*tilt)[1].at(t);
+    }
+    if (pose.pitch != 0 || pose.yaw != 0) {
+      pose.anchorX = anchorX;
+      pose.anchorY = anchorY;
+    } else if (anchorX != .5f || anchorY != .5f) {
       const float angle = pose.degrees * radians;
       const float dx = (.5f - anchorX) * pose.width * size.width;
       const float dy = (.5f - anchorY) * pose.height * size.height;
