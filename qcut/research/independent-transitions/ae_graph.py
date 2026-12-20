@@ -18,6 +18,7 @@ FIELDS = {
     "window": {"pose", "inner"},
     "blend": {"mode", "matte", "opacity"},
     "displace": {"dx", "dy"},
+    "brightness": {"amount"},
     "glow": {"quality", "exposure", "threshold", "radius"},
     "wave": {"mode"},
 }
@@ -90,7 +91,7 @@ def ordered_nodes(recipe):
         visiting.add(name)
         node = by_name[name]
         masked = node["op"] == "wave" or node.get("matte", "none") != "none"
-        unary = node["op"] == "glow"
+        unary = node["op"] in ("glow", "brightness")
         ports = node.get("inputs", ["A"] if unary else ["A", "B"])
         if not isinstance(ports, list) or len(ports) != (1 if unary else 3 if masked else 2):
             raise ValueError("Incorrect input count")
@@ -149,11 +150,13 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
                 write_track(stream, line, pose.get(key, bounds[0]), bounds)
         elif op == "blend":
             mode, matte = node.get("mode", "normal"), node.get("matte", "none")
-            if (mode not in ("normal", "add", "screen", "lighten")
+            if (mode not in ("normal", "add", "screen", "lighten", "multiply")
                     or matte not in ("none", "alpha", "luma", "inverse-alpha", "inverse-luma")):
                 raise ValueError("Invalid graph blend")
             line(stream, mode, matte)
             write_track(stream, line, node.get("opacity", 1), WINDOW["opacity"])
+        elif op == "brightness":
+            write_track(stream, line, node.get("amount", 0), (0, -1, 1))
         elif op == "glow":
             line(stream, number(node.get("quality", 1), .5, 1),
                  number(node.get("threshold", .64), 0, 1), number(node.get("radius", 288), 0, 2000))
