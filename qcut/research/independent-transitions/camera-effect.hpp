@@ -57,6 +57,7 @@ class CameraEffect {
     Blinds,
     Voxel,
     Crane,
+    Mosaic,
     Invalid
   };
   Sampler image_;
@@ -75,6 +76,7 @@ class CameraEffect {
     if (id == "camera-blinds") return Blinds;
     if (id == "camera-voxel") return Voxel;
     if (id == "camera-crane") return Crane;
+    if (id == "dissolving-cubes") return Mosaic;
     return Invalid;
   }
 
@@ -102,6 +104,8 @@ class CameraEffect {
         return camera::blinds(a, ms);
       case Voxel:
         return camera::voxel(a, ms);
+      case Mosaic:
+        return camera::mosaic(a, b, tick * .002);
       case Crane:
         return camera::crane(a, tick * .0018);
       default:
@@ -136,7 +140,7 @@ class CameraEffect {
     scene.draw(image_, out, surface_, mode_ != Crane && opaque,
                [&](const depth::Face& f, float u, float v) {
                  if (mode_ == Orbit) return sample(v <= wipe ? b : a, u, v);
-                 if (mode_ == Steps) {
+                 if (mode_ == Steps || mode_ == Mosaic) {
                    auto c = sample(f.pixels, u, v);
                    for (auto& k : c) k *= f.gain;
                    return c;
