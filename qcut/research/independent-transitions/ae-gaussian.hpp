@@ -12,6 +12,7 @@ class GaussianBlur {
   };
   std::vector<Tap> taps_;
   float samples_;
+  bool mirrorEncoded_;
 
   static float samples(float amount) {
     if (amount <= 30) return std::max(2.f, (.5f * amount + 2) * .78f);
@@ -19,7 +20,8 @@ class GaussianBlur {
     return (.25f * amount + 50) * .7f;
   }
 
-  // Sample in gamma space, linearize each tap, then quantize between passes.
+  // Extraction mattes blur the encoded samples with reflected edges.
+  // Footage discards out-of-bounds taps and linearizes the retained samples.
   void convolve(Pixels src, Output dst, bool vertical, float radius) {
     const auto extent = int(vertical ? size.height : size.width);
     const auto stride = vertical ? int(size.width) * 4 : 4;
@@ -40,13 +42,20 @@ class GaussianBlur {
       float sum = 0;
       const auto add = [&](int pos, int sign, Tap tap) {
         const float d = pos + sign * tap.fraction;
-        if (d < -.5f || d > extent - .5f) return;
-        const auto first = std::ptrdiff_t(index) + (std::clamp(pos, 0, extent - 1) - at) * stride;
-        const auto next = std::ptrdiff_t(index) + (std::clamp(pos + sign, 0, extent - 1) - at) * stride;
+        if (!mirrorEncoded_ && (d < -.5f || d > extent - .5f)) return;
+        const auto address = [&](int v) {
+          if (!mirrorEncoded_) return std::clamp(v, 0, extent - 1);
+          if (v >= 0 && v < extent) return v;
+          v %= 2 * extent;
+          if (v < 0) v += 2 * extent;
+          return std::min(v, 2 * extent - 1 - v);
+        };
+        const auto first = std::ptrdiff_t(index) + (address(pos) - at) * stride;
+        const auto next = std::ptrdiff_t(index) + (address(pos + sign) - at) * stride;
         for (int c = 0; c < 4; ++c) {
           const float a = src[first + c], b = src[next + c];
           const float sample = a + tap.fraction * (b - a);
-          result[c] += tap.weight * (c == 3 ? sample : linear[int(sample * 16 + .5f)]);
+          result[c] += tap.weight * (c == 3 || mirrorEncoded_ ? sample : linear[int(sample * 16 + .5f)]);
         }
         sum += tap.weight;
       };
@@ -55,7 +64,9 @@ class GaussianBlur {
         add(at - tap.offset, -1, tap);
         add(at + tap.offset, 1, tap);
       }
-      for (int c = 0; c < 3; ++c) result[c] = 255 * std::pow(result[c] / sum, 1 / 2.2f);
+      for (int c = 0; c < 3; ++c) {
+        result[c] = mirrorEncoded_ ? result[c] / sum : 255 * std::pow(result[c] / sum, 1 / 2.2f);
+      }
       result[3] /= sum;
       return result;
     });
@@ -68,7 +79,16 @@ class GaussianBlur {
  public:
   const Sampler size;
   GaussianBlur(const Sampler& full, float amount)
-      : samples_(samples(amount)), size(reduce(full.width, amount), reduce(full.height, amount)) {}
+      : samples_(samples(amount)), mirrorEncoded_(false),
+        size(reduce(full.width, amount), reduce(full.height, amount)) {}
+
+  static GaussianBlur matte(const Sampler& full, float amount, float quality) {
+    if (!(quality >= 0 && quality <= 1)) throw std::invalid_argument("Invalid matte quality");
+    GaussianBlur blur(full, amount);
+    blur.samples_ *= std::pow(10.f, 2 * quality - 1);
+    blur.mirrorEncoded_ = true;
+    return blur;
+  }
 
   void apply(const Sampler& full, float amount, Output image, Output scratch) {
     const auto [small, large] = std::minmax(full.width, full.height);
