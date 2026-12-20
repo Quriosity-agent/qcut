@@ -103,7 +103,7 @@ struct BlurDevice : ae::Compute {
 };
 
 struct Surfaces {
-  id<MTLTexture> slots[3]{};
+  id<MTLTexture> slots[Graph::surfaces]{};
   bool prepare(id<MTLDevice> device, const Sampler& image) {
     for (auto& slot : slots) {
       if (slot.width == image.width && slot.height == image.height) continue;
@@ -119,36 +119,37 @@ struct Surfaces {
 };
 }  // namespace
 
-bool renderMetal(const Sampler& image, Pixels a, Pixels b, Output out, const Stack& passes) {
+bool renderMetal(const Sampler& image, Pixels a, Pixels b, Output out, const Plan& plan) {
   @autoreleasepool {
     static const BlurDevice gpu;
     static thread_local Surfaces pool;
-    if (passes.visible().empty()) return false;
     if (!gpu.pipeline || !pool.prepare(gpu.device, image)) return false;
     const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
     const auto stride = 4 * image.width;
     auto& textures = pool.slots;
-    [textures[0] replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:stride];
-    [textures[1] replaceRegion:region mipmapLevel:0 withBytes:b.data() bytesPerRow:stride];
+    if (plan.reads(Graph::a)) {
+      [textures[0] replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:stride];
+    }
+    if (plan.reads(Graph::b)) {
+      [textures[1] replaceRegion:region mipmapLevel:0 withBytes:b.data() bytesPerRow:stride];
+    }
     auto cmd = [gpu.queue commandBuffer];
-    for (const auto& pass : passes.visible()) {
+    for (const auto& step : plan.steps()) {
+      const auto& pass = step.op;
       auto enc = [cmd computeCommandEncoder];
       if (!enc) return false;
       const unsigned filter = static_cast<unsigned>(pass.filter);
       const float args[]{pass.x, pass.y, pass.z, pass.w};
       [enc setComputePipelineState:gpu.pipeline];
-      [enc setTexture:textures[pass.input] atIndex:0];
-      [enc setTexture:textures[pass.output] atIndex:1];
-      unsigned aux = pass.input;
-      if (pass.filter == Filter::dissolve || pass.filter == Filter::wipe) aux = 1;
-      if (pass.filter == Filter::overlay) aux = 2;
-      [enc setTexture:textures[aux] atIndex:2];
+      [enc setTexture:textures[step.input] atIndex:0];
+      [enc setTexture:textures[step.output] atIndex:1];
+      [enc setTexture:textures[step.other] atIndex:2];
       [enc setBytes:&filter length:sizeof(filter) atIndex:0];
       [enc setBytes:args length:sizeof(args) atIndex:1];
       ae::Compute::dispatch(enc, image.width, image.height);
     }
     if (!ae::Compute::complete(cmd)) return false;
-    auto result = textures[passes.visible().back().output];
+    auto result = textures[plan.output()];
     [result getBytes:out.data() bytesPerRow:stride fromRegion:region mipmapLevel:0];
     return true;
   }
