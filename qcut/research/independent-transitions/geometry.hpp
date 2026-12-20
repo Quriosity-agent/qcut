@@ -2,6 +2,7 @@
 
 #include <numbers>
 
+#include "ring-space.hpp"
 #include "sampling.hpp"
 
 namespace qcut::transitions {
@@ -27,6 +28,7 @@ class Geometry {
     Circle,
     Iris,
     Zoom,
+    Space,
     Unknown
   };
   static Kind resolve(std::string_view preset) {
@@ -37,7 +39,7 @@ class Geometry {
         "album-slide", "mirror-flip",        "stage-open",
         "cube-swap",   "kaleidoscope",       "star-mask",
         "radial-scan", "circle-mask",        "circle-mask-in",
-        "radial-zoom"};
+        "radial-zoom", "ring-space"};
     static_assert(std::size(names) == static_cast<std::size_t>(Kind::Unknown));
     for (std::size_t i = 0; i < std::size(names); ++i) {
       if (names[i] == preset) return static_cast<Kind>(i);
@@ -256,6 +258,7 @@ class Geometry {
       }
       case Kind::Zoom:
         return zoom(a, b, u, v, t);
+      case Kind::Space:
       case Kind::Unknown:
         throw std::logic_error("Unknown geometry transition");
     }
@@ -279,6 +282,7 @@ class Geometry {
       std::copy(src.begin(), src.end(), out.begin());
       return;
     }
+    if (kind == Kind::Space) return RingSpace(grid).render(a, b, out, t);
     for (std::size_t y = 0; y < grid.height; ++y) {
       const float v = (y + 0.5f) / grid.height;
       for (std::size_t x = 0; x < grid.width; ++x) {
