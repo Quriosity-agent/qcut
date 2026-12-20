@@ -31,10 +31,21 @@ export interface AgentPointerTarget extends Partial<AgentPointerPoint> {
 	ref?: string;
 }
 
-export interface AgentPointerInputOptions {
-	inputMode?: AgentPointerInputMode;
-	/** BrowserWindow id to drive; defaults to the first editor window. */
+export interface AgentPointerScope {
+	pointerId?: string;
 	windowId?: number;
+}
+
+export interface AgentPointerSwarmRequest {
+	windowId?: number;
+	durationMs?: number;
+	pointers: Array<AgentPointerTarget & { pointerId: string }>;
+}
+
+export const MAX_NAMED_POINTERS = 12;
+
+export interface AgentPointerInputOptions extends AgentPointerScope {
+	inputMode?: AgentPointerInputMode;
 }
 
 /** A QCut BrowserWindow as listed by `GET /api/claude/windows`. */
@@ -189,6 +200,8 @@ export interface AgentPointerScrollRequest
 }
 
 export interface AgentPointerVisualState extends AgentPointerPoint {
+	pointerId?: string;
+	colorIndex?: number;
 	visible: boolean;
 	active: boolean;
 	action: AgentPointerAction;
@@ -203,6 +216,7 @@ export interface AgentPointerVisualState extends AgentPointerPoint {
 }
 
 export interface AgentPointerResult extends AgentPointerPoint {
+	pointerId?: string;
 	action: AgentPointerAction;
 	visible: boolean;
 	input: AgentPointerInputBackend;
