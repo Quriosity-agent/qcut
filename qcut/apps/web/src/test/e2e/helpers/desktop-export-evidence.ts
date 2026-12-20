@@ -46,6 +46,30 @@ export function createDesktopExportSource({
 	]);
 }
 
+export function probeVideoFrames({ file }: { file: string }) {
+	const probe = execFileSync(
+		ffprobe,
+		[
+			"-v",
+			"error",
+			"-count_frames",
+			"-select_streams",
+			"v:0",
+			"-show_entries",
+			"stream=width,height,nb_read_frames,avg_frame_rate,duration",
+			"-of",
+			"json",
+			file,
+		],
+		{ encoding: "utf8", timeout: 30_000 }
+	);
+	const { streams } = JSON.parse(probe) as {
+		streams: Array<Record<string, string | number>>;
+	};
+	expect(streams, file).toHaveLength(1);
+	return streams[0];
+}
+
 interface StreamProbe {
 	codec_type: string;
 	width?: number;
