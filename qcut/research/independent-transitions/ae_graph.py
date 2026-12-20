@@ -19,6 +19,7 @@ FIELDS = {
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
     "spin-prism": {"amount"},
     "radial-prism": {"amount"},
+    "fixed-radial-prism": {"amount"},
     "rgb-offset": {"dx", "dy"},
     "luma-cut": {"black"},
     "unsharp": {"strength", "radius", "quality"},
@@ -65,7 +66,7 @@ FIELDS = {
 }
 UNARY_OPS = {
     "pan-shutter", "premultiply",
-    "spin-prism", "radial-prism", "rgb-offset", "luma-cut", "unsharp",
+    "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
     "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
@@ -220,7 +221,7 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
                 write_layer(stream, item, textures)
         elif op == "spin-prism":
             write_track(stream, line, node.get("amount", 0), (0, 0, .25))
-        elif op == "radial-prism":
+        elif op in ("radial-prism", "fixed-radial-prism"):
             write_track(stream, line, node.get("amount", 0), (0, 0, 4))
         elif op == "rgb-offset":
             for key in ("dx", "dy"):
