@@ -4,6 +4,11 @@ import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transit
 // The label and default duration still belong to the editor catalog.
 const versions = [
 	[
+		"band-slide",
+		"jianying-local-7433711910727455242",
+		"a457b8b49b301708be9a263bfe6852ef",
+	],
+	[
 		"circle-split",
 		"jianying-local-7317206886053319194",
 		"81b6b0e95e0f86fabf06e786302789ff",
