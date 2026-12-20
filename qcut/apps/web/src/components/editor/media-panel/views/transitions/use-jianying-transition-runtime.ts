@@ -1,3 +1,4 @@
+import { syncRendererMediaPresets } from "../../../../../../../../electron/native-pipeline/transitions/independent-presets";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { JianyingTransitionRuntimeStatus } from "@/types/electron";
 
@@ -26,6 +27,7 @@ export function useJianyingTransitionRuntime() {
 		setState((current) => ({ ...current, checking: true, error: "" }));
 		try {
 			const status = await api.inspect();
+			syncRendererMediaPresets({ nativeIds: status.independentIds ?? [] });
 			const count = status.independentIds?.length ?? 0;
 			const summary = count
 				? {
