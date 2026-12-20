@@ -18,9 +18,10 @@ inline void accumulate(Color& sum, Color sample) {
   for (unsigned c = 0; c < 4; ++c) sum[c] += sample[c];
 }
 
-inline Color zoom(const Sampler& image, Pixels a, float u, float v, float intensity) {
-  // The radial center is at the bottom of a top-down frame.
-  const float dx = (u - 0.5f) * intensity, dy = (1 - v) * intensity;
+inline Color zoom(const Sampler& image, Pixels a, float u, float v, float intensity,
+                  float centerY = 0) {
+  // Center Y is measured from the bottom of a top-down frame.
+  const float dx = (u - 0.5f) * intensity, dy = (1 - v - centerY) * intensity;
   const float distance = std::sqrt(dx * dx + dy * dy);
   const float taps = std::min(128.f, 5 + 160 * (0.1f + 0.9f * distance));
   const float offset = jitter(u, 1 - v);
