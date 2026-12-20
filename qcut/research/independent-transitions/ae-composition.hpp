@@ -109,7 +109,7 @@ class Composition {
       data = archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
     }
     const LayerMapping mapping(layer, image_, *size, time);
-    const bool clip = layer.crop == "fit" || layer.motion.has_value();
+    const bool clip = layer.crop == "fit" || layer.crop == "cover-clip" || layer.motion.has_value();
     const auto textureAt = [&](float u, float v) {
       const auto uv = mapping.map(u, v);
       return clip && !uv.inside() ? Color{} : samplePlate(*size, data, uv, mapping.split);
