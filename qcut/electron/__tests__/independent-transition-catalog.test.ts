@@ -29,7 +29,7 @@ it("maps each pinned catalog version once and never claims a similarly named fal
 	);
 	expect(ids.size).toBe(INDEPENDENT_TRANSITIONS.length);
 	expect(nativeIds.size).toBe(ids.size);
-	expect(ids.size).toBeGreaterThanOrEqual(62);
+	expect(ids.size).toBeGreaterThanOrEqual(63);
 	for (const preset of INDEPENDENT_TRANSITIONS) {
 		const { id, nativeId, localizedName, packageHash, defaultDuration } =
 			preset;
@@ -71,6 +71,12 @@ it("maps each pinned catalog version once and never claims a similarly named fal
 	}
 	expect(resolveIndependentPreset({ value: "翻篇" })?.id).toBe("card-flip");
 	expect(resolveIndependentPreset({ value: "翻页" })?.id).toBe("page-turn");
+	expect(resolveIndependentPreset({ value: "横向滑动" })).toMatchObject({
+		id: "band-slide",
+		nativeId: "jianying-local-7433711910727455242",
+		packageHash: "a457b8b49b301708be9a263bfe6852ef",
+		defaultDuration: 1.53,
+	});
 	expect(resolveIndependentPreset({ value: "圆形分割 II" })).toMatchObject({
 		id: "circle-split",
 		nativeId: "jianying-local-7317206886053319194",
