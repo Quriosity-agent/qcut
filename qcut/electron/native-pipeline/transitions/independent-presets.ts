@@ -8,7 +8,16 @@ export const MOVE_LEFT = {
 	packageHash: "0f270429a317b5db68d2b0f18255f5f5",
 } as const;
 
-export const INDEPENDENT_TRANSITIONS = [MOVE_LEFT] as const;
+export const PAGE_TURN = {
+	id: "page-turn",
+	name: "Page Turn",
+	localizedName: "翻页",
+	defaultDuration: 0.5,
+	nativeId: "jianying-local-6747979085894390279",
+	packageHash: "8bed2cd10ef9673107511b411b8179a1",
+} as const;
+
+export const INDEPENDENT_TRANSITIONS = [MOVE_LEFT, PAGE_TURN] as const;
 export type IndependentPreset = (typeof INDEPENDENT_TRANSITIONS)[number];
 
 export function resolveIndependentPreset({ value }: { value: string }) {
