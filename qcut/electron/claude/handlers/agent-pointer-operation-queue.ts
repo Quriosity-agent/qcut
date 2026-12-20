@@ -1,5 +1,6 @@
 import {
 	DEFAULT_AGENT_POINTER_INPUT_MODE,
+	POINTER_REQUEST_TIMEOUT_MS,
 	type AgentPointerInputBackend,
 	type AgentPointerInputMode,
 } from "../../types/claude-api.js";
@@ -8,8 +9,6 @@ import {
 	type AgentPointerInputSession,
 } from "./agent-pointer-input.js";
 import { AgentPointerError } from "./agent-pointer-error.js";
-
-export const POINTER_REQUEST_TIMEOUT_MS = 15_000;
 
 interface AgentPointerInputMetadata {
 	inputMode: AgentPointerInputMode;
