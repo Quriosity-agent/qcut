@@ -207,7 +207,10 @@ export function desktopPreviewIdentity(transition: ClipTransition) {
 	// A stale project can still open for editing. Export reports the pinned version mismatch.
 	let preset: ReturnType<typeof resolveIndependentTimelinePreset>;
 	try {
-		preset = resolveIndependentTimelinePreset(transition);
+		preset = resolveIndependentTimelinePreset({
+			...transition,
+			platform: window.electronAPI.platform,
+		});
 	} catch {
 		return null;
 	}
