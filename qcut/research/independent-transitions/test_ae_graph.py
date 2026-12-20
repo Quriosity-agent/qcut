@@ -163,6 +163,16 @@ class GraphTests(MediaFixture):
             with self.subTest(settings=settings), self.assertRaises(ValueError):
                 self.build()
 
+    def test_rotated_window_uses_expanded_projection_edges(self):
+        self.recipe["graph"] = [dict(id="tilt", op="window",
+                                     pose=dict(cx=.4375, cy=.4375, degrees=-90))]
+        self.build()
+        self.render(width=8, height=8, n=3)
+        pixels = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(3, 8, 8, 4)
+        self.assertEqual(tuple(pixels[1, 6, 3]), B)
+        self.assertEqual(tuple(pixels[1, 7, 3]), A)
+
+
     def test_reverse_clock_and_gate(self):
         self.recipe["graph"][0].update(start=.25, stop=.75, origin=.75, rate=-2,
                                        opacity=[[0, 0], [1, 1]])
