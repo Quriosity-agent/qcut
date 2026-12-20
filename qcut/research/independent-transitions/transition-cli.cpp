@@ -1,4 +1,7 @@
 #include "axis-motion.hpp"
+#include "blend-blur.hpp"
+#include "motion-trail.hpp"
+#include "shake.hpp"
 #include "blend.hpp"
 #include "geometry.hpp"
 #include "move-left.hpp"
@@ -76,6 +79,9 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (AxisMotion::supports(id)) return action(AxisMotion(width, height, id));
   if (Blend::supports(id)) return action(Blend(width, height, id));
   if (Geometry::supports(id)) return action(Geometry(width, height, id));
+  if (BlendBlur::supports(id)) return action(BlendBlur(width, height, id));
+  if (MotionTrail::supports(id)) return action(MotionTrail(width, height, id));
+  if (Shake::supports(id)) return action(Shake(width, height, id));
   throw std::invalid_argument("Unsupported transition preset: " + std::string(id));
 }
 
