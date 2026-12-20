@@ -17,12 +17,32 @@
 		"premultiplied": true
 	},
 	{
+		"id": "seq-slate-out",
+		"resourceId": "7029592645538157086",
+		"packageHash": "98c9d48fac86d44334cdb16c69ebf313",
+		"frames": 51,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "flipped"
+	},
+	{
 		"id": "seq-danmaku",
 		"resourceId": "7028877116259176974",
 		"packageHash": "9887194858b7c60db14764be0e680777",
 		"frames": 31,
 		"offset": 1,
 		"premultiplied": true
+	},
+	{
+		"id": "seq-bubbles",
+		"resourceId": "7028880945671311903",
+		"packageHash": "eb20503928778063fb4a53f271234cf3",
+		"frames": 30,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "flipped"
 	},
 	{
 		"id": "seq-popcorn",
