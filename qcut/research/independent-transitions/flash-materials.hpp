@@ -59,6 +59,52 @@ float4 damagedScan(Field f, texture2d<float> src, constant Stage& stage) {
   if (power > .5f) color = saturate(color + sin(t * 5) * power * float3(.06f, 0, -.06f));
   return mix(t < 1 ? f.a : f.b, float4(color, lookup(src, p).a), power);
 }
+
+float4 waveStreaks(Field f, texture2d<float> a, texture2d<float> b, constant Stage& stage) {
+  float t = f.t;
+  if (t <= 0 || t >= 1) return t <= 0 ? f.a : f.b;
+  float w = saturate((t - .5f) / .3f);
+  float power = t < .1f ? t / .1f : t < .45f ? mix(.7f, 1.f, sin(t * 30) * .3f + .7f)
+                  : t < .5f ? 1 + 4 * (t - .45f) : 1.2f * (1 - w * w);
+  float reach = power * .05f;
+  float2 shake = float2(sin(t * 100), cos(t * 150));
+  float distortion = .05f * stage.gain;
+  float2 p = fma(shake * power, .2f * distortion, f.uv);
+  float drift = sin(p.x * 10 + t * 50);
+  p.y = fma(drift * power * distortion, .5f, p.y);
+  float3 offsets = reach * float3(seed(float2(t * 10, p.y)), seed(float2(t * 20, p.y)),
+                                  seed(float2(t * 30, p.y)));
+  float4 c = mix(float4(splitNoise(a, p, offsets), f.a.a), float4(splitNoise(b, p, offsets), f.b.a), t);
+  float2 grid(50, 30);
+  float2 cell = floor(p * grid);
+  // Fuse each tile offset independently. Reusing the rounded UV changes the random seeds.
+  float2 tile = fma(cell, 1.f / grid, float2(0));
+  if (seed(fma(cell, 1.f / grid, float2(t * 5))) < power * .2f) {
+    float2 xy = tile + float2(seed(tile), seed(fma(cell, 1.f / grid, float2(.5f)))) * reach;
+    c = mix(c, mix(lookup(a, xy), lookup(b, xy), t), .8f);
+  }
+  c.rgb *= scanFade(p.y * 200, power);
+  float flash = seed(float2(t * 100, p.x));
+  if (flash < power * .05f) c.rgb = mix(c.rgb, float3(1), .9f);
+  else if (flash > 1 - power * .03f) c.rgb *= .2f;
+  c.rgb += seed(p + t * 20) * .3f * power;
+  float3 illumination = 0;
+  if (t < .5f && seed(float2(t * 10, p.y)) < power * .05f) {
+    float2 d = p - float2(seed(float2(t * 5)), seed(float2(t * 7)));
+    illumination += (1 - smoothstep(0.f, .3f, length(d))) * power * .8f *
+                    (1 - smoothstep(0.f, .5f, abs(d.x) * 2)) * float3(1, .5f, .2f);
+  }
+  float3 edges = abs(p.y + float3(reach, 0, -reach) - .5f + sin(t * 20) * .2f);
+  illumination += smoothstep(float3(.45f), float3(.55f), edges) * power * .8f;
+  illumination += pow(seed(float2(t * 2)) * power * .6f, 3.f);
+  if (dot(c.rgb, float3(.299f, .587f, .114f)) > .7f) {
+    float4 bright = mix(splitSample(a, p, reach * .1f), splitSample(b, p, reach * .1f), t);
+    illumination.rb += bright.rb * power * .3f;
+  }
+  if (power > .5f) c.rg += power * float2(.2f, .1f);
+  c.rgb = saturate(c.rgb + illumination);
+  return c;
+}
 )";
 
 }  // namespace qcut::transitions::projected
