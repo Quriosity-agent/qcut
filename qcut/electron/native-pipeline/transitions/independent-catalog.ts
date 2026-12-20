@@ -419,6 +419,21 @@ const versions = [
 		"a1c27ab983dcdffdf84605727116aad3",
 	],
 	[
+		"window-slide",
+		"jianying-local-7579875188981042457",
+		"33f328db1af8cde66fcf9b85db3416b3",
+	],
+	[
+		"window-surround",
+		"jianying-local-7617724999616466200",
+		"d5da5ce488bee604dad4535e989aa2a9",
+	],
+	[
+		"window-flash",
+		"jianying-local-7574094090279685438",
+		"587072ca94a5e0cc7a5e66acded79f86",
+	],
+	[
 		"camera-crane",
 		"jianying-local-7650139668285115673",
 		"337df996d9ede4a32473458d991621e2",
