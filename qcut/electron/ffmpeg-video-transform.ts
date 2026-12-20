@@ -10,6 +10,7 @@ import {
 } from "./ffmpeg/color-settings";
 import { buildVideoColorFilter } from "./ffmpeg/color-filter";
 import { buildVideoColorFilterGraph } from "./ffmpeg/color-filter-graph";
+import { buildStaticGradeMask } from "./ffmpeg/static-grade-mask";
 import { buildChromaKeyFilterGraph } from "./ffmpeg/chroma-key-filter";
 import { buildCustomCutoutExpression } from "./ffmpeg/custom-cutout-expression";
 import {
@@ -1602,13 +1603,30 @@ function buildSegmentFilters({
 		});
 		steps.push(...colorGraph.filterSteps);
 		if (colorGraph.applied) {
-			steps.push(
-				`[${colorGraph.outputLabel}]geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':` +
-					`a='alpha(X,Y)*(${buildColorGradeMaskExpression(visual)})'[${gradedMask}]`
-			);
-			steps.push(
-				`[${colorBase}][${gradedMask}]overlay=0:0:format=auto[${adjusted}]`
-			);
+			const staticMask = buildStaticGradeMask({
+				masks: colorGradeMasks(visual),
+				invert: visual.color.mask.invert,
+				width,
+				height,
+				coverage: ({ mask }) => buildSingleMaskExpression(mask, fps),
+			});
+			if (staticMask) {
+				// Blend RGB only. Re-overlaying the source would raise partially transparent alpha.
+				steps.push(
+					`[${colorBase}]format=gbrap[${colorBase}_rgb]`,
+					`[${colorGraph.outputLabel}]format=gbrap[${adjusted}_rgb]`,
+					`${staticMask}[${gradedMask}]`,
+					`[${colorBase}_rgb][${adjusted}_rgb][${gradedMask}]maskedmerge=planes=7,format=rgba[${adjusted}]`
+				);
+			} else {
+				steps.push(
+					`[${colorGraph.outputLabel}]geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':` +
+						`a='alpha(X,Y)*(${buildColorGradeMaskExpression(visual)})'[${gradedMask}]`
+				);
+				steps.push(
+					`[${colorBase}][${gradedMask}]overlay=0:0:format=auto[${adjusted}]`
+				);
+			}
 			current = adjusted;
 		} else {
 			steps.push(`[${colorInput}]nullsink`);
