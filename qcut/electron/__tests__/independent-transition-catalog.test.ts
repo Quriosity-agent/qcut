@@ -30,6 +30,10 @@ it("maps each pinned catalog version once and never claims a similarly named fal
 	expect(ids.size).toBe(INDEPENDENT_TRANSITIONS.length);
 	expect(nativeIds.size).toBe(ids.size);
 	expect(ids.size).toBeGreaterThanOrEqual(63);
+	const stableNames = new Map([
+		["横向模糊", "horizontal-blur"],
+		["故障抖动", "glitch-bands"],
+	]);
 	for (const preset of INDEPENDENT_TRANSITIONS) {
 		const { id, nativeId, localizedName, packageHash, defaultDuration } =
 			preset;
@@ -42,7 +46,11 @@ it("maps each pinned catalog version once and never claims a similarly named fal
 			runtimeKind: "transition-segment",
 		});
 		expect(resolveIndependentPreset({ value: id })).toBe(preset);
-		expect(resolveIndependentPreset({ value: localizedName })).toBe(preset);
+		expect(resolveIndependentPreset({ value: nativeId })).toBe(preset);
+		// Old CLI commands keep the first registered version of a translated name.
+		expect(resolveIndependentPreset({ value: localizedName })?.id).toBe(
+			stableNames.get(localizedName) ?? id
+		);
 		const request = {
 			presetId: nativeId,
 			engine: "jianying-local",
