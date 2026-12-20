@@ -8,6 +8,9 @@
 #ifdef QCUT_METAL_PIVOT_SHAKE
 #include "pivot-shake.hpp"
 #endif
+#ifdef QCUT_METAL_SHAKE_ZOOM
+#include "shake-zoom.hpp"
+#endif
 #ifdef QCUT_METAL_BOKEH
 #include "bokeh.hpp"
 #endif
@@ -132,6 +135,9 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
 #endif
 #ifdef QCUT_METAL_PIVOT_SHAKE
   if (id == "pivot-shake" || id == "pivot-shake-ii") return action(PivotShake(width, height, id));
+#endif
+#ifdef QCUT_METAL_SHAKE_ZOOM
+  if (id == "shake-zoom") return action(ShakeZoom(width, height));
 #endif
 #ifdef QCUT_METAL_BOKEH
   if (id == "bubble-blur") return action(Bokeh(width, height));
