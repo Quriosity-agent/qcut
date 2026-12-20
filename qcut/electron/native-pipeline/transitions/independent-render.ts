@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { getFFmpegPath } from "../../ffmpeg/paths.js";
 import { validateFilterLabMediaFiles } from "../cli/filter-lab-media-command.js";
+import { MOVE_LEFT, resolveIndependentPreset } from "./independent-presets.js";
 import {
-	MOVE_LEFT,
 	prepareIndependentRuntime,
 	renderIndependentFrames,
 } from "./independent-runtime.js";
@@ -18,6 +18,7 @@ import {
 } from "./transition-media.js";
 
 interface IndependentRenderRequest {
+	presetId?: string;
 	inputA: string;
 	inputB: string;
 	outputPath: string;
@@ -51,6 +52,11 @@ export async function renderIndependentTransition({
 	const started = performance.now();
 	signal?.throwIfAborted();
 	const { inputA, inputB, outputPath, overwrite = false } = request;
+	const preset = resolveIndependentPreset({
+		value: request.presetId ?? MOVE_LEFT.id,
+	});
+	if (!preset)
+		throw new Error(`Unknown independent transition: ${request.presetId}`);
 	if (path.extname(outputPath).toLowerCase() !== ".mp4") {
 		throw new Error("Use an .mp4 output for independent transitions.");
 	}
@@ -60,7 +66,7 @@ export async function renderIndependentTransition({
 		maximum: 240,
 	});
 	const duration = requirePositiveNumber({
-		value: request.duration ?? MOVE_LEFT.defaultDuration,
+		value: request.duration ?? preset.defaultDuration,
 		label: "Duration",
 		maximum: 5,
 	});
@@ -127,9 +133,10 @@ export async function renderIndependentTransition({
 		onProgress({
 			stage: "render",
 			percent: 55,
-			message: "Rendering independent move-left",
+			message: `Rendering independent ${preset.id}`,
 		});
 		await renderIndependentFrames({
+			preset,
 			binary,
 			inputA: rawA,
 			inputB: rawB,
@@ -169,7 +176,7 @@ export async function renderIndependentTransition({
 		});
 		return {
 			backend: "independent",
-			presetId: MOVE_LEFT.id,
+			presetId: preset.id,
 			compiled,
 			audio: false,
 			outputPath,
