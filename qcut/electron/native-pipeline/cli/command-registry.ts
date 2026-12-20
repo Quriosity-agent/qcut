@@ -297,7 +297,7 @@ export const CATEGORIES: CategoryDef[] = [
 const TRANSITION_ENGINE = f(
 	"--engine",
 	"string",
-	"Select jianying-local or the independent research renderer (source checkout only)",
+	"Select jianying-local or independent. QCut IDs move-left and page-turn auto-select independent when rendering",
 	{ enum: ["jianying-local", "independent"], default: "jianying-local" }
 );
 
@@ -459,7 +459,7 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 		flags: [TRANSITION_ENGINE],
 		examples: [
 			"qcut transition list --json",
-			"bun run qcut transition list --engine independent --json",
+			"qcut transition list --engine independent --json",
 		],
 	},
 	"transition-doctor": {
@@ -470,7 +470,7 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 		flags: [TRANSITION_ENGINE],
 		examples: [
 			"qcut transition doctor --json",
-			"bun run qcut transition doctor --engine independent --json",
+			"qcut transition doctor --engine independent --json",
 		],
 	},
 	"transition-render": {
@@ -494,7 +494,8 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 		],
 		examples: [
 			"qcut transition render --preset jianying-local-traverse-3 --input-a a.mp4 --input-b b.mp4 --output joined.mp4",
-			"bun run qcut transition render --engine independent --preset move-left --input-a a.mp4 --input-b b.mp4 --output joined.mp4 --json",
+			"qcut transition render --preset page-turn --input-a a.mp4 --input-b b.mp4 --output page.mp4 --json",
+			"qcut transition render --engine independent --preset move-left --input-a a.mp4 --input-b b.mp4 --output joined.mp4 --json",
 		],
 	},
 	"filter-lab-list": {
