@@ -1984,3 +1984,191 @@ describe("pointer ID operands", () => {
 		);
 	});
 });
+
+describe("click timing", () => {
+	const click = "editor:pointer:click";
+	const route = "/api/claude/pointer/click";
+	const capability = expect.objectContaining({
+		name: "state.pointer",
+		minVersion: "1.4.0",
+	});
+
+	it("preserves zero in the command and session and gates named clicks once", async () => {
+		const args = [
+			click,
+			"--pointer-id",
+			"Mix",
+			"--ref",
+			"@e1",
+			"--duration-ms",
+			"0",
+			"--hold-ms",
+			"0",
+			"--foreground",
+		];
+		const options = parseCliArgs(args);
+		expect(parseSessionLine(args.join(" "), {})).toMatchObject({
+			durationMs: 0,
+			holdMs: 0,
+		});
+		const { client, post, requireCapability } = createClient();
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(post).toHaveBeenCalledWith(route, {
+			ref: "@e1",
+			pointerId: "Mix",
+			durationMs: 0,
+			holdMs: 0,
+			inputMode: "foreground",
+		});
+		expect(requireCapability).toHaveBeenCalledTimes(1);
+		expect(requireCapability).toHaveBeenCalledWith(capability);
+	});
+
+	it("scales a custom hold but keeps the server's default movement when only hold is set", async () => {
+		const { client, post } = createClient();
+		const options = makeOptions({
+			command: click,
+			values: { ref: "@e1", holdMs: 10_000 },
+		});
+		await handlePointerCommand({ client, options });
+		expect(post).toHaveBeenCalledWith(route, {
+			ref: "@e1",
+			inputMode: "background",
+			holdMs: 10_000,
+		});
+		await handlePointerCommand({
+			client,
+			options: { ...options, speed: 2, durationMs: 80 },
+		});
+		expect(post).toHaveBeenCalledWith(route, {
+			ref: "@e1",
+			inputMode: "background",
+			holdMs: 5_000,
+			durationMs: 40,
+		});
+	});
+
+	it.each([
+		"--hold-ms=bad",
+		"--duration-ms=",
+		"--hold-ms=-1",
+		"--duration-ms=-1",
+		"--hold-ms=10001",
+		"--hold-ms=10000 --speed=0.5",
+		"--duration-ms=1e999",
+		"--hold-ms=NaN",
+		"--speed=bad",
+		"--speed=1e-310",
+		"--speed=0",
+	])("rejects %s without sending a click", async (arg) => {
+		const args = [click, "--ref", "@e1", ...arg.split(" ")];
+		const { client, post, requireCapability } = createClient();
+		const session = parseSessionLine(args.join(" "), {});
+		if (!session) throw new Error("Missing session options");
+		const results = await Promise.all(
+			[parseCliArgs(args), session].map((options) =>
+				handlePointerCommand({ client, options })
+			)
+		);
+		expect(results.map(({ success }) => success)).toEqual([false, false]);
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it("applies sequence and per-step speed and zero overrides without leaking to the next click", async () => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				speed: 2,
+				foreground: true,
+				actions: JSON.stringify([
+					{ action: "click", ref: "@e1", durationMs: 400, holdMs: 100 },
+					{
+						type: "click",
+						ref: "@e1",
+						durationMs: 50,
+						holdMs: 5000,
+						speed: 0.5,
+					},
+					{ action: "click", ref: "@e1", durationMs: 0, holdMs: 0 },
+					{ action: "click", ref: "@e1" },
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(requireCapability).toHaveBeenCalledTimes(1);
+		expect(requireCapability).toHaveBeenCalledWith(capability);
+		const target = { ref: "@e1", inputMode: "foreground" };
+		expect(post).toHaveBeenNthCalledWith(1, route, {
+			...target,
+			durationMs: 200,
+			holdMs: 50,
+		});
+		expect(post).toHaveBeenNthCalledWith(2, route, {
+			...target,
+			durationMs: 100,
+			holdMs: 10_000,
+		});
+		expect(post).toHaveBeenNthCalledWith(3, route, {
+			...target,
+			durationMs: 0,
+			holdMs: 0,
+		});
+		expect(post).toHaveBeenNthCalledWith(4, route, {
+			...target,
+			durationMs: 110,
+		});
+	});
+
+	it.each([
+		{ holdMs: null },
+		{ durationMs: null },
+		{ holdMs: "0" },
+		{ durationMs: false },
+		{ speed: "2" },
+		{ durationMs: -1 },
+		{ holdMs: -1 },
+		{ holdMs: 10001, speed: 2 },
+		{ holdMs: 10000, speed: 0.5 },
+	])("rejects malformed timing before any sequence input or recording (%#)", async (step) => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:demo:run",
+			values: {
+				record: "preflight.mp4",
+				actions: JSON.stringify([
+					{ action: "hide" },
+					{ action: "click", ref: "@e1", ...step },
+				]),
+			},
+		});
+		expect((await runPointerSequence({ client, options })).success).toBe(false);
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it("rejects an old editor before dispatching earlier steps or starting a recording", async () => {
+		const { client, post, requireCapability } = createClient();
+		requireCapability.mockRejectedValue(new Error("Unsupported version"));
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				record: "preflight.mp4",
+				actions: JSON.stringify([
+					{ action: "hide" },
+					{ action: "click", ref: "@e1", holdMs: 0 },
+				]),
+			},
+		});
+		await expect(handlePointerCommand({ client, options })).rejects.toThrow(
+			"Unsupported version"
+		);
+		expect(requireCapability).toHaveBeenCalledWith(capability);
+		expect(post).not.toHaveBeenCalled();
+	});
+});
