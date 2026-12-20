@@ -16,8 +16,12 @@ class Composition {
   std::vector<MediaArchive::Texture> textures_;
 
   static Color samplePlate(const Sampler& size, Pixels data, UV uv) {
+    // Keep snapped texel coordinates exact across non-power-of-two dimensions.
+    const auto align = [](float coord, float extent) {
+      return std::nearbyint(coord * extent * 256) / 256;
+    };
+    auto pixel = size.sampleXY(data, align(uv.u, size.width), align(uv.v, size.height));
     // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
-    auto pixel = texture(size, data, uv);
     for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
     return pixel;
   }
