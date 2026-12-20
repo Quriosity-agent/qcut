@@ -231,7 +231,12 @@ inline Vec foldedAxis(Vec axis, float pitch, float roll, float t) {
 
 inline Scene crane(Pixels a, float ms) {
   const float lift = ms <= 600 ? sine(phaseAt(ms, 200, 400)) : 1 - sine(phaseAt(ms, 1400, 400));
-  const Vec eye{0, 6 * lift, 10 + 6 * lift};
+  Vec eye{0, 6 * lift, 10 + 6 * lift};
+  // Recover the vertical offset from the camera half-angle. Subpixel
+  // differences at shallow pitches can change an entire snapped panel edge.
+  const float distance = std::sqrt(eye.dot(eye));
+  const float halfPitch = std::acos(std::sqrt(.5f * (1 + eye.z / distance)));
+  eye.y = distance * std::sin(2 * halfPitch);
   Scene scene(eye, Composite::Straight, 0);
   struct Panel {
     Vec center, u, v;
@@ -239,7 +244,7 @@ inline Scene crane(Pixels a, float ms) {
   };
   std::array<Panel, 9> patches{};
   const float phase = circular(phaseAt(ms, 600, 400));
-  const float angle = phase * 2 * pi;
+  const float angle = phase == 1 ? 0 : phase * 2 * pi;
   constexpr float half = 5.f / 3;
   constexpr int open[] = {5, 1, 6, 3, 0, 4, 7, 2, 8};
   constexpr int close[] = {0, 6, 1, 4, 8, 5, 2, 7, 3};
