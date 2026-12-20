@@ -15,7 +15,10 @@ import {
 	mediaPreviewKey,
 	MEDIA_VERSIONS,
 } from "../native-pipeline/transitions/ae-media-catalog";
-import { MEDIA_CATALOG } from "../native-pipeline/transitions/independent-catalog";
+import {
+	MEDIA_CATALOG,
+	METAL_CATALOG,
+} from "../native-pipeline/transitions/independent-catalog";
 import {
 	INDEPENDENT_TRANSITIONS,
 	type IndependentPreset,
@@ -36,8 +39,8 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	expect(ids).toEqual(
 		expect.arrayContaining(["horizontal-blur", "thriller-flash"])
 	);
-	expect(base.length).toBeGreaterThanOrEqual(65);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(40);
+	expect(base.length).toBeGreaterThanOrEqual(73);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(73);
 	expect(MEDIA_CATALOG).toHaveLength(MEDIA_VERSIONS.length);
 	const selected = MEDIA_CATALOG.map(({ nativeId }) => nativeId);
 	const all = withAvailableMedia({
@@ -66,6 +69,22 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	}
 });
 
+it("selects Metal only when offered and preserves named legacy sequence IDs", () => {
+	const [{ nativeId, id }] = METAL_CATALOG;
+	expect(id).toBe("particle-field");
+	const base = withAvailableMedia({ nativeIds: [] });
+	expect(base.some((item) => item.id === id)).toBe(false);
+	expect(withAvailableMedia({ nativeIds: [nativeId] })).toContainEqual(
+		METAL_CATALOG[0]
+	);
+	expect(
+		MEDIA_CATALOG.filter((preset) => preset.id.startsWith("seq-")).length
+	).toBeGreaterThanOrEqual(33);
+	expect(
+		MEDIA_CATALOG.find((preset) => preset.id === "seq-white-ink")?.nativeId
+	).toBe("jianying-local-white-ink");
+});
+
 function writeFixture({
 	root,
 	preset,
@@ -80,7 +99,9 @@ function writeFixture({
 	truncate?: boolean;
 }) {
 	const text = Buffer.from(
-		"1 0 A 1 1\nB alpha 0 cover 1 0 60 0 0 1 1 linear 1 round 0 2 0\n0 0 0 0 0 1 0 1 0 1\n"
+		preset.id.startsWith("seq-")
+			? "overlay 1 0 0 0.5\n"
+			: "1 0 A 1 1\nB alpha 0 cover 1 0 60 0 0 1 1 linear 1 round 0 2 0\n0 0 0 0 0 1 0 1 0 1\n"
 	);
 	const frame = deflateSync(Buffer.from([0, 0, 0, 128]));
 	if (corrupt) frame[0] = 0;
@@ -114,17 +135,28 @@ it.skipIf(
 		const root = mkdtempSync(path.join(tmpdir(), "qcut-ae-"));
 		const previous = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
 		const [healthy, damaged, wrong, partial] = MEDIA_CATALOG;
+		const [sequence, broken] = MEDIA_CATALOG.filter(({ id }) =>
+			id.startsWith("seq-")
+		);
 		try {
 			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", root);
 			writeFixture({ root, preset: healthy });
 			writeFixture({ root, preset: damaged, corrupt: true });
 			writeFixture({ root, preset: wrong, version: "0".repeat(32) });
 			writeFixture({ root, preset: partial, truncate: true });
-			expect(installedMediaIds()).toEqual([healthy.nativeId, damaged.nativeId]);
+			writeFixture({ root, preset: sequence });
+			writeFixture({ root, preset: broken, corrupt: true });
+			expect(installedMediaIds()).toEqual([
+				healthy.nativeId,
+				damaged.nativeId,
+				sequence.nativeId,
+				broken.nativeId,
+			]);
 			const result = await inspectIndependentRuntime();
 			expect(result.verifiedPresets).toContain("horizontal-blur");
 			expect(result.verifiedPresets).toContain(healthy.id);
-			expect(result.unavailablePresets).toEqual([damaged.id]);
+			expect(result.verifiedPresets).toContain(sequence.id);
+			expect(result.unavailablePresets).toEqual([damaged.id, broken.id]);
 			expect(resolveIndependentPreset({ value: damaged.id })).toBeUndefined();
 			const id = damaged.id;
 			const oldKey = mediaPreviewKey({ id });
@@ -138,6 +170,7 @@ it.skipIf(
 			);
 			writeFixture({ root, preset: damaged });
 			expect(mediaPreviewKey({ id })).not.toEqual(oldKey);
+			writeFixture({ root, preset: broken });
 			const recovered = await inspectIndependentRuntime();
 			expect(recovered.unavailablePresets).toEqual([]);
 			expect(recovered.verifiedPresets).toContain(damaged.id);
