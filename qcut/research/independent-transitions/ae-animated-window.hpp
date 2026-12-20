@@ -8,10 +8,14 @@ namespace qcut::transitions::ae {
 struct AnimatedWindow {
   AnimatedValue cx, cy, width, height, degrees, radius, feather, opacity;
   AnimatedValue left, top, right, bottom;
-  bool inner = false;
+  bool inner = false, mirror = false;
 
   void read(MediaArchive& archive) {
-    archive.record(inner);
+    int flags;
+    archive.record(flags);
+    checkMedia(flags >= 0 && flags <= 3);
+    inner = (flags & 1) != 0;
+    mirror = (flags & 2) != 0;
     cx.read(archive, -16, 16);
     cy.read(archive, -16, 16);
     width.read(archive, 0, 32);
@@ -25,7 +29,7 @@ struct AnimatedWindow {
   void draw(const Sampler& size, Pixels front, Output out, double t,
             std::vector<std::uint8_t>& crop, std::vector<std::uint8_t>& scratch) const {
     WindowPose pose{cx.at(t), cy.at(t), width.at(t), height.at(t), degrees.at(t),
-                    radius.at(t), feather.at(t), opacity.at(t), inner};
+                    radius.at(t), feather.at(t), opacity.at(t), inner, mirror};
     const auto l = left.at(t), r = right.at(t), u = top.at(t), b = bottom.at(t);
     if (r <= l || b <= u || pose.opacity == 0) return;
     if (l > 0 || r < 1 || u > 0 || b < 1) {
