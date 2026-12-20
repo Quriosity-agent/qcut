@@ -1,3 +1,4 @@
+import { MEDIA_CATALOG } from "../../../../../../../../electron/native-pipeline/transitions/independent-catalog";
 import { INDEPENDENT_TRANSITIONS } from "../../../../../../../../electron/native-pipeline/transitions/independent-presets";
 import {
 	JIANYING_TRANSITION_GROUPS,
@@ -22,11 +23,15 @@ export const JIANYING_LOCAL_TRANSITION_PRESETS: TransitionPreset[] =
 			({ nativeId, packageHash }) =>
 				nativeId === transition.id && packageHash === transition.metadataMd5
 		);
+		const optional = MEDIA_CATALOG.find(
+			({ nativeId, packageHash }) =>
+				nativeId === transition.id && packageHash === transition.metadataMd5
+		);
 		const groupLabel =
 			LOCAL_GROUP_LABELS.get(transition.group) ?? transition.group;
 		return defineTransitionPreset({
 			id: transition.id,
-			name: independent?.name ?? transition.name,
+			name: independent?.name ?? optional?.name ?? transition.name,
 			localizedName: transition.localizedName,
 			category: "lab",
 			type: transition.preview.type,
@@ -39,11 +44,17 @@ export const JIANYING_LOCAL_TRANSITION_PRESETS: TransitionPreset[] =
 			jianyingGroup: transition.group,
 			jianyingGroupLabel: groupLabel,
 			packageHash: transition.metadataMd5,
-			description: independent
-				? `${transition.localizedName}由 QCut 自研 C++ 引擎渲染，无需安装剪映。`
-				: `${transition.localizedName}由本机剪映运行时渲染，QCut 不内置或上传剪映效果文件。`,
+			description: optional
+				? `导入本地转场素材后，${transition.localizedName.trim()}由 QCut 自研 C++ 引擎渲染。未导入时使用本机剪映运行时。`
+				: independent
+					? `${transition.localizedName}由 QCut 自研 C++ 引擎渲染，无需安装剪映。`
+					: `${transition.localizedName}由本机剪映运行时渲染，QCut 不内置或上传剪映效果文件。`,
 			tags: [
-				...(independent ? [independent.id, "QCut C++"] : []),
+				...(optional
+					? [optional.id, "QCut C++", "本地转场素材"]
+					: independent
+						? [independent.id, "QCut C++"]
+						: []),
 				transition.resourceId,
 				transition.metadataMd5,
 				transition.family,
