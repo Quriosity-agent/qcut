@@ -1,4 +1,5 @@
-import { INDEPENDENT_CATALOG } from "./independent-catalog.js";
+import { installedMediaIds } from "./ae-media-catalog.js";
+import { INDEPENDENT_CATALOG, MEDIA_CATALOG } from "./independent-catalog.js";
 
 // Pin the resource version. A translated title can name several unrelated effects.
 export const MOVE_LEFT = {
@@ -19,17 +20,44 @@ export const PAGE_TURN = {
 	packageHash: "8bed2cd10ef9673107511b411b8179a1",
 } as const;
 
-export const INDEPENDENT_TRANSITIONS = [
+const BUILTIN_TRANSITIONS = [
 	MOVE_LEFT,
 	PAGE_TURN,
 	...INDEPENDENT_CATALOG,
 ] as const;
-export type IndependentPreset = (typeof INDEPENDENT_TRANSITIONS)[number];
+export type IndependentPreset = (typeof BUILTIN_TRANSITIONS)[number];
+
+function withAvailableMedia({
+	nativeIds,
+}: {
+	nativeIds: readonly string[];
+}): readonly IndependentPreset[] {
+	const available = new Set(nativeIds);
+	return [
+		...BUILTIN_TRANSITIONS,
+		...MEDIA_CATALOG.filter(({ nativeId }) => available.has(nativeId)),
+	];
+}
+
+export let INDEPENDENT_TRANSITIONS = withAvailableMedia({
+	nativeIds: installedMediaIds(),
+});
+
+export function syncRendererMediaPresets({
+	nativeIds,
+}: {
+	nativeIds: readonly string[];
+}) {
+	INDEPENDENT_TRANSITIONS = withAvailableMedia({ nativeIds });
+}
 
 export function resolveIndependentPreset({ value }: { value: string }) {
 	if (value === "lab-quint-move-left") return MOVE_LEFT;
 	return INDEPENDENT_TRANSITIONS.find(
-		(preset) => value === preset.id || value === preset.localizedName
+		(preset) =>
+			value === preset.id ||
+			value === preset.localizedName.trim() ||
+			value === preset.localizedName
 	);
 }
 
