@@ -179,7 +179,7 @@ def write_layer(stream, layer, textures, *, clock=None):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
     crop = layer.get("crop", "cover")
-    if (crop not in ("cover", "stretch", "fit", "fit-top", "cover-repeat", "cover-clip", "split", "height", "canvas")
+    if (crop not in ("cover", "stretch", "fit", "fit-top", "fit-adaptive", "cover-repeat", "cover-clip", "split", "height", "canvas")
             or (crop == "canvas" and (source != "image" or not isinstance(layer.get("motion"), dict)))
             or (crop == "split" and (source != "image" or layer.get("packed")))):
         raise ValueError("Invalid layer crop or split plate")
@@ -282,6 +282,10 @@ def write_layer(stream, layer, textures, *, clock=None):
 
 def collect_textures(layers, *, graph=False):
     assets = [(item.get("asset"), item.get("packed", False)) for item in layers]
+    for name, packed in assets:
+        if type(packed) is not bool and (packed != "full-width" or
+                                         not isinstance(name, str) or not name.endswith(".mp4")):
+            raise ValueError("Invalid packed video mode")
     textures = list(dict.fromkeys(asset for asset in assets if asset[0]))
     if len(layers) > (64 if graph else 12) or len(textures) > 10:
         raise ValueError("Invalid layer or texture count")
