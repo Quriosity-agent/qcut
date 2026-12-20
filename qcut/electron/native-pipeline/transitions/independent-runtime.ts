@@ -38,6 +38,7 @@ const sources = [
 				"smoke-metal.mm",
 				"circle-split-metal.mm",
 				"band-slide-metal.mm",
+				"ae-directional-metal.mm",
 			]
 		: []),
 ];
@@ -52,6 +53,9 @@ const flags = [
 				"-DQCUT_METAL_SMOKE",
 				"-DQCUT_METAL_CIRCLE",
 				"-DQCUT_METAL_BANDS",
+				"-DQCUT_METAL_DIRECTIONAL",
+				"-DQCUT_AE_MEDIA",
+				"-lz",
 				"-fobjc-arc",
 				"-framework",
 				"Metal",
