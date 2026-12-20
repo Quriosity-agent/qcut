@@ -965,3 +965,90 @@ describe("named pointer recovery", () => {
 		}
 	});
 });
+
+describe("original input deadline", () => {
+	it("rejects pointer and keyboard requests delayed by IPC or a busy queue", async () => {
+		vi.useFakeTimers();
+		try {
+			const { controller, debuggerCommands, inputEvents, focus } =
+				createPointerHarness({
+					sleep: async () => {
+						vi.advanceTimersByTime(500);
+					},
+				});
+			const deadline = Date.now() + 15_000;
+			vi.advanceTimersByTime(14_900);
+			const blocker = controller.swarm({
+				pointers: [{ pointerId: "A", x: 12, y: 13 }],
+				durationMs: 20,
+			});
+			const results = Promise.allSettled([
+				controller.click({ deadline, pointerId: "B", x: 5, y: 6 }),
+				controller.pressKeys({ deadline, keys: ["a"] }),
+				controller.typeText({
+					deadline,
+					text: "late",
+					inputMode: "foreground",
+				}),
+				controller.hide({ deadline }),
+				controller.swarm({
+					deadline,
+					pointers: [{ pointerId: "A", x: 200, y: 200 }],
+				}),
+			]);
+			await blocker;
+			for (const result of await results)
+				expect(result).toMatchObject({
+					status: "rejected",
+					reason: { statusCode: 504 },
+				});
+			expect(focus).not.toHaveBeenCalled();
+			expect(debuggerCommands).toHaveLength(0);
+			expect(inputEvents).toHaveLength(0);
+			expect(controller.getState({ pointerId: "A" })).toMatchObject({
+				visible: true,
+				x: 12,
+				y: 13,
+			});
+			await controller.hide();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("does not dispatch mouse input after slow ref resolution", async () => {
+		vi.useFakeTimers();
+		try {
+			const { controller, resolveRef, resolvedTarget, debuggerCommands } =
+				createPointerHarness();
+			resolveRef.mockImplementationOnce(async () => {
+				vi.advanceTimersByTime(150);
+				return resolvedTarget;
+			});
+			await expect(
+				controller.click({ ref: "@e12", deadline: Date.now() + 100 })
+			).rejects.toMatchObject({ statusCode: 504 });
+			expect(debuggerCommands).toHaveLength(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("allows release but blocks the next key after expiry", async () => {
+		vi.useFakeTimers();
+		try {
+			const { controller, debuggerCommands } = createPointerHarness({
+				sleep: async () => {
+					vi.advanceTimersByTime(100);
+				},
+			});
+			await expect(
+				controller.pressKeys({ keys: ["a", "b"], deadline: Date.now() + 50 })
+			).rejects.toMatchObject({ statusCode: 504 });
+			expect(debuggerCommands.map(({ params }) => params?.type)).toEqual([
+				"keyDown",
+				"keyUp",
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
