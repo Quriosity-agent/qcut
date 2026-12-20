@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCliArgs } from "../cli.js";
+import { parseSessionLine } from "../cli-runner/session.js";
 import { getCommand, getCommandFlag } from "../command-registry.js";
 
 describe("Transition Lab CLI registration", () => {
@@ -44,5 +45,58 @@ describe("Transition Lab CLI registration", () => {
 			fps: 24,
 			force: true,
 		});
+	});
+});
+
+describe("Research transition dispatch", () => {
+	it.each([
+		"list",
+		"doctor",
+		"render",
+	])("exposes the engine for %s", (action) => {
+		const command = `transition-${action}`;
+		const flag = getCommandFlag(command, "--engine");
+		expect(flag?.default).toBe("jianying-local");
+		expect(flag?.enum).toEqual(["jianying-local", "independent"]);
+		expect(parseCliArgs(["transition", action]).engine).toBeUndefined();
+		expect(
+			parseCliArgs(["transition", action, "--engine", "independent"])
+		).toMatchObject({ command, engine: "independent" });
+	});
+
+	it("parses a grouped research job in a CLI session", () => {
+		const line =
+			'transition render --engine independent --preset move-left --input-a "前 景.mp4" --input-b b.mp4 --output "out dir/result.mp4" --duration 1.1 --fps 30 --width 1080 --height 1920 --force';
+		expect(parseSessionLine(line, {})).toMatchObject({
+			command: "transition-render",
+			engine: "independent",
+			preset: "move-left",
+			inputA: "前 景.mp4",
+			inputB: "b.mp4",
+			output: "out dir/result.mp4",
+			duration: "1.1",
+			fps: 30,
+			width: 1080,
+			height: 1920,
+			force: true,
+		});
+		expect(
+			parseSessionLine("transition list --engine independent", {})
+		).toMatchObject({ command: "transition-list", engine: "independent" });
+		expect(parseSessionLine("transition doctor", {})?.engine).toBeUndefined();
+	});
+
+	it.each([
+		"--force=false",
+		"--force false",
+		"--width",
+		"--fps",
+		"--duration",
+		"--engine",
+		"--engnie independent",
+	])("rejects malformed arguments %s", (flags) => {
+		const line = `transition render ${flags}`;
+		expect(() => parseCliArgs(line.split(" "))).toThrow();
+		expect(() => parseSessionLine(line, {})).toThrow();
 	});
 });
