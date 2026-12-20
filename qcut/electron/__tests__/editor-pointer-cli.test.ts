@@ -1869,3 +1869,118 @@ describe("pointer scope preflight", () => {
 		});
 	});
 });
+
+describe("swarm sequence timing", () => {
+	const pointers = [{ pointerId: "Cut", x: 20, y: 30 }];
+	it.each([
+		{ durationMs: 5000, speed: 0.5 },
+		{ durationMs: 5000 },
+		{ durationMs: -1 },
+		{ durationMs: "bad" },
+		{ durationMs: null },
+		{ speed: 0 },
+		{ speed: 0.01 },
+	])("rejects invalid timing before any input or recording (%#)", async (step) => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				record: "preflight.mp4",
+				speed: 0.5,
+				actions: JSON.stringify([
+					{ action: "hide" },
+					{ action: "swarm", pointers, ...step },
+				]),
+			},
+		});
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(false);
+		expect(result.error).toMatch(step.speed === 0 ? /speed/ : /5000/);
+		expect(requireCapability).not.toHaveBeenCalled();
+		expect(post).not.toHaveBeenCalled();
+	});
+	it("respects step speed, sequence speed, the upper bound and instant movement", async () => {
+		const { client, post } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				speed: 0.5,
+				actions: JSON.stringify([
+					{ action: "swarm", pointers, durationMs: 2500 },
+					{ type: "swarm", pointers, speed: 0.25 },
+					{ action: "swarm", pointers, durationMs: 0 },
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(post).toHaveBeenNthCalledWith(
+			1,
+			"/api/claude/pointer/swarm",
+			expect.objectContaining({ durationMs: 5000 })
+		);
+		expect(post).toHaveBeenNthCalledWith(
+			2,
+			"/api/claude/pointer/swarm",
+			expect.objectContaining({ durationMs: 2200 })
+		);
+		expect(post).toHaveBeenNthCalledWith(
+			3,
+			"/api/claude/pointer/swarm",
+			expect.objectContaining({ durationMs: 0 })
+		);
+	});
+	it("skips sleep and idle steps in both preflight and execution", async () => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				skipIdle: true,
+				actions: JSON.stringify([
+					{ action: "sleep", pointerId: "Cut" },
+					{ type: "sleep", pointerId: 3 },
+					{ action: "swarm", idle: true, durationMs: 9000, pointerId: null },
+					{ action: "hide" },
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(requireCapability).not.toHaveBeenCalled();
+		expect(post).toHaveBeenCalledTimes(1);
+		expect(post).toHaveBeenCalledWith("/api/claude/pointer/hide", {});
+	});
+});
+
+describe("pointer ID operands", () => {
+	const command = "editor:pointer:state";
+	it.each(
+		[["--pointer-id"], ["--pointer-id", "--json"], ["--pointer-id="]].map(
+			(args) => ({ args })
+		)
+	)("rejects a missing operand in one-shot and session commands (%#)", ({
+		args,
+	}) => {
+		expect(() => parseCliArgs([command, ...args])).toThrow(
+			"Missing value for --pointer-id"
+		);
+		expect(() => parseSessionLine([command, ...args].join(" "), {})).toThrow(
+			"Missing value for --pointer-id"
+		);
+	});
+	it("distinguishes omission from string names", () => {
+		expect(parseCliArgs([command]).pointerId).toBeUndefined();
+		expect(parseSessionLine(command, {})?.pointerId).toBeUndefined();
+		expect(parseCliArgs([command, "--pointer-id", "true"]).pointerId).toBe(
+			"true"
+		);
+		expect(
+			parseSessionLine(command + " --pointer-id 剪辑", {})?.pointerId
+		).toBe("剪辑");
+		expect(parseCliArgs([command, "--pointer-id=--edit"]).pointerId).toBe(
+			"--edit"
+		);
+	});
+});
