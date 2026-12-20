@@ -1,4 +1,5 @@
 #include "move-left.hpp"
+#include "page-turn.hpp"
 
 #include <charconv>
 #include <cstdio>
@@ -21,13 +22,14 @@ struct Request {
   std::size_t width;
   std::size_t height;
   std::size_t frames;
+  std::string_view preset;
 };
 
 Request parseRequest(int argc, char** argv) {
   std::map<std::string, std::string_view> options;
   if (argc != 15) {
     throw std::invalid_argument(
-        "Expected --preset move-left --input-a A --input-b B --output OUT "
+        "Expected --preset move-left|page-turn --input-a A --input-b B --output OUT "
         "--width W --height H --frames N");
   }
   for (int i = 1; i < argc; i += 2) {
@@ -50,12 +52,13 @@ Request parseRequest(int argc, char** argv) {
     }
     return value;
   };
-  if (read("--preset") != "move-left") {
-    throw std::invalid_argument("Only move-left is implemented");
+  const auto preset = read("--preset");
+  if (preset != "move-left" && preset != "page-turn") {
+    throw std::invalid_argument("Unsupported transition preset. Use move-left or page-turn");
   }
   return {read("--input-a"), read("--input-b"), read("--output"),
           number("--width", 16384), number("--height", 16384),
-          number("--frames", 1200)};
+          number("--frames", 1200), preset};
 }
 
 std::uintmax_t frameCount(const fs::path& path, std::size_t bytes) {
@@ -65,6 +68,7 @@ std::uintmax_t frameCount(const fs::path& path, std::size_t bytes) {
   return length / bytes;
 }
 
+template <class Effect>
 void render(const Request& request) {
   const auto bytes = request.width * request.height * 4;
   const auto framesA = frameCount(request.inputA, bytes);
@@ -77,7 +81,7 @@ void render(const Request& request) {
   std::ifstream b(request.inputB, std::ios::binary);
   a.exceptions(std::ios::failbit | std::ios::badbit);
   b.exceptions(std::ios::failbit | std::ios::badbit);
-  qcut::transitions::MoveLeft effect(request.width, request.height);
+  Effect effect(request.width, request.height);
   Frame left(bytes), right(bytes), output(bytes);
   std::unique_ptr<std::FILE, decltype(&std::fclose)> file(
       std::fopen(request.output.string().c_str(), "wbx"), &std::fclose);
@@ -129,7 +133,12 @@ void render(const Request& request) {
 
 int main(int argc, char** argv) {
   try {
-    render(parseRequest(argc, argv));
+    const auto request = parseRequest(argc, argv);
+    if (request.preset == "page-turn") {
+      render<qcut::transitions::PageTurn>(request);
+    } else {
+      render<qcut::transitions::MoveLeft>(request);
+    }
     return 0;
   } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
