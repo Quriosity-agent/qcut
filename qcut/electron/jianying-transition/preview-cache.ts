@@ -23,7 +23,7 @@ import {
 	type PreviewCacheArtifact,
 } from "./preview-cache-shared.js";
 
-const PREVIEW_CACHE_VERSION = 2;
+const PREVIEW_CACHE_VERSION = 3;
 const PREVIEW_WIDTH = 480;
 const PREVIEW_HEIGHT = 270;
 const PREVIEW_FPS = 24;
