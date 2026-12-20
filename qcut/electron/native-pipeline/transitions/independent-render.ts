@@ -1,17 +1,15 @@
-import { link, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { getFFmpegPath } from "../../ffmpeg/paths.js";
 import { validateFilterLabMediaFiles } from "../cli/filter-lab-media-command.js";
 import { MOVE_LEFT, resolveIndependentPreset } from "./independent-presets.js";
 import {
-	prepareIndependentRuntime,
-	renderIndependentFrames,
-} from "./independent-runtime.js";
+	publishTransition,
+	streamIndependentVideo,
+	type VideoPipe,
+} from "./independent-stream.js";
+import { prepareIndependentRuntime } from "./independent-runtime.js";
 import {
-	countRawFrames,
 	decodeInput,
-	encodeOutput,
 	evenDimension,
 	probeDimensions,
 	requirePositiveNumber,
@@ -106,95 +104,68 @@ export async function renderIndependentTransition({
 	const { binary, compiled } = await prepareIndependentRuntime({ signal });
 	const prepared = performance.now();
 
-	const parent = path.dirname(outputPath);
-	await mkdir(parent, { recursive: true });
-	const work = await mkdtemp(path.join(os.tmpdir(), "qcut-left-"));
-	const rawA = path.join(work, "a.rgba");
-	const rawB = path.join(work, "b.rgba");
-	const output = path.join(work, "out.rgba");
-	try {
-		onProgress({
-			stage: "decode",
-			percent: 15,
-			message: "Decoding video pair",
-		});
-		// Wait for both decoders before removing the scratch directory on failure.
-		const decodedInputs = await Promise.allSettled([
-			decodeInput({ ...settings, inputPath: inputA, outputPath: rawA }),
-			decodeInput({ ...settings, inputPath: inputB, outputPath: rawB }),
-		]);
-		for (const result of decodedInputs) {
-			if (result.status === "rejected") throw result.reason;
-		}
-		const [countA, countB] = await Promise.all(
-			[rawA, rawB].map((rawPath) => countRawFrames({ rawPath, width, height }))
-		);
-		const decoded = performance.now();
-		onProgress({
-			stage: "render",
-			percent: 55,
-			message: `Rendering independent ${preset.id}`,
-		});
-		await renderIndependentFrames({
-			preset,
-			binary,
-			inputA: rawA,
-			inputB: rawB,
-			output,
-			width,
-			height,
-			frames,
-			signal,
-		});
-		const frameCount = await countRawFrames({ rawPath: output, width, height });
-		if (frameCount !== countA + countB)
-			throw new Error(
-				`Expected ${countA + countB} output frames, got ${frameCount}.`
-			);
-		const rendered = performance.now();
-		onProgress({
-			stage: "encode",
-			percent: 85,
-			message: "Encoding silent H.264 video",
-		});
-		const staging = await mkdtemp(path.join(parent, ".qcut-publish-"));
-		try {
-			const encoded = path.join(staging, "encoded.mp4");
-			await encodeOutput({ ...settings, rawPath: output, outputPath: encoded });
-			signal?.throwIfAborted();
-			// Publish on the destination volume. A concurrent writer wins without --force.
-			if (overwrite) await rename(encoded, outputPath);
-			else await link(encoded, outputPath);
-		} finally {
-			await rm(staging, { recursive: true, force: true });
-		}
-		const finished = performance.now();
-		onProgress({
-			stage: "complete",
-			percent: 100,
-			message: "Independent transition complete",
-		});
-		return {
-			backend: "independent",
-			presetId: preset.id,
-			compiled,
-			audio: false,
-			outputPath,
-			width,
-			height,
-			fps,
-			duration,
-			transitionFrames: frames,
-			frameCount,
-			timingsMs: {
-				prepare: Math.round(prepared - started),
-				decode: Math.round(decoded - prepared),
-				render: Math.round(rendered - decoded),
-				encode: Math.round(finished - rendered),
-				total: Math.round(finished - started),
-			},
-		};
-	} finally {
-		await rm(work, { recursive: true, force: true });
-	}
+	const decoder =
+		({ inputPath }: { inputPath: string }) =>
+		(pipe: VideoPipe) =>
+			decodeInput({ ...settings, ...pipe, inputPath });
+	onProgress({
+		stage: "decode",
+		percent: 15,
+		message: "Decoding video pair",
+	});
+	const result = await publishTransition({
+		outputPath,
+		overwrite,
+		signal,
+		render: (encoded) =>
+			streamIndependentVideo({
+				...settings,
+				binary,
+				outputPath: encoded,
+				source: {
+					kind: "pair",
+					preset,
+					frames,
+					inputA: decoder({ inputPath: inputA }),
+					inputB: decoder({ inputPath: inputB }),
+				},
+				onCut: () =>
+					onProgress({
+						stage: "render",
+						percent: 55,
+						message: `Rendering independent ${preset.id}`,
+					}),
+				onEncode: () =>
+					onProgress({
+						stage: "encode",
+						percent: 85,
+						message: "Finishing silent H.264 video",
+					}),
+			}),
+	});
+	onProgress({
+		stage: "complete",
+		percent: 100,
+		message: "Independent transition complete",
+	});
+	return {
+		backend: "independent",
+		presetId: preset.id,
+		compiled,
+		audio: false,
+		outputPath,
+		width,
+		height,
+		fps,
+		duration,
+		transitionFrames: frames,
+		frameCount: result.frameCount,
+		streaming: process.platform !== "win32",
+		spillBytes: result.spillBytes,
+		timingsMs: {
+			prepare: Math.round(prepared - started),
+			...result.timingsMs,
+			total: Math.round(performance.now() - started),
+		},
+	};
 }
