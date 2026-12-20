@@ -39,7 +39,13 @@ export function partitionJianyingTransitions({
 	const qcutTransitions: VideoTransitionInput[] = [];
 	const jianyingTransitions: VideoTransitionInput[] = [];
 	for (const transition of transitions) {
-		const preset = resolveIndependentTimelinePreset(transition);
+		const preset = resolveIndependentTimelinePreset({
+			...transition,
+			platform:
+				typeof window !== "undefined"
+					? window.electronAPI?.platform
+					: undefined,
+		});
 		if (preset && isJianyingTimelineRendererAvailable()) {
 			jianyingTransitions.push({
 				...transition,
