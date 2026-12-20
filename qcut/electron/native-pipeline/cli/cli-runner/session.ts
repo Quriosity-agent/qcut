@@ -116,14 +116,26 @@ export function parsePointerTiming({
 }): Pick<CLIRunOptions, "speed" | "holdMs" | "durationMs"> {
 	const strict =
 		command === "editor:pointer:click" || command === "editor:pointer:sequence";
-	const parse = ({ value }: { value: unknown }) => {
+	const parse = ({
+		value,
+		rejectInvalid = strict,
+	}: {
+		value: unknown;
+		rejectInvalid?: boolean;
+	}) => {
 		if (value === undefined) return;
 		return (
-			parseFiniteSessionNumber({ value }) ?? (strict ? Number.NaN : undefined)
+			parseFiniteSessionNumber({ value }) ??
+			(rejectInvalid ? Number.NaN : undefined)
 		);
 	};
 	return {
-		holdMs: parse({ value: values["hold-ms"] }),
+		holdMs: parse({
+			value: values["hold-ms"],
+			rejectInvalid:
+				command.startsWith("editor:pointer:") &&
+				command !== "editor:pointer:drag",
+		}),
 		durationMs: parse({ value: values["duration-ms"] }),
 		speed: parse({ value: values.speed }),
 	};
