@@ -16,6 +16,8 @@
 #include "surface-materials.hpp"
 #include "noise-materials.hpp"
 #include "tween-materials.hpp"
+#include "square-materials.hpp"
+#include "flash-materials.hpp"
 #include "glitch-kernels.hpp"
 #include "reveal-kernels.hpp"
 
@@ -145,6 +147,8 @@ float4 project(Field f, texture2d<float> a, texture2d<float> b, constant Stage& 
             projected::focusMaterials, projected::lightMaterials, projected::distortionMaterials,
             projected::overlayMaterials, projected::fiberMaterials, projected::lensMaterials,
             projected::surfaceMaterials, projected::noiseMaterials, projected::tweenMaterials,
+            projected::squareMaterials,
+            projected::flashMaterials,
             select, dispatcher]
           componentsJoinedByString:@"\n"];
 }
