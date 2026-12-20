@@ -15,8 +15,14 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "spin-prism": {"amount"},
+    "radial-prism": {"amount"},
+    "rgb-offset": {"dx", "dy"},
+    "luma-cut": {"black"},
+    "unsharp": {"strength", "radius", "quality"},
     "radiance": {"radius", "exposure", "low", "high", "erode"},
-    "tilt-shutter": {"scale", "previousScale", "pitch", "previousPitch", "fov", "aperture", "center", "samples"},
+    "tilt-shutter": {"scale", "previousScale", "pitch", "previousPitch", "placement", "fov", "aperture", "center", "samples"},
+    "adaptive-bokeh": {"amount", "quality", "region", "light", "dark"},
     "circle-bokeh": {"amount", "quality", "region", "light", "dark"},
     "channel-shake": {"amplitude", "frequency", "redScale"},
     "converging-lens": {"convergence", "radius"},
@@ -56,7 +62,8 @@ FIELDS = {
     "wave": {"mode"},
 }
 UNARY_OPS = {
-    "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
+    "spin-prism", "radial-prism", "rgb-offset", "luma-cut", "unsharp",
+    "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
     "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
     "negative", "neutral-key", "pincushion-lens", "radiance", "saturation", "shutter-x", "soft-key",
@@ -155,6 +162,30 @@ def ordered_nodes(recipe):
     return order
 
 
+def write_placement(stream, line, pose):
+    if not isinstance(pose, dict) or set(pose) - {"pivot", "lag", "position", "path"}:
+        raise ValueError("Invalid tilt placement")
+
+    def coords(values, count, bound=16):
+        if not isinstance(values, list) or len(values) != count:
+            raise ValueError("Invalid tilt coordinate count")
+        return [number(x, -bound, bound) for x in values]
+
+    moving = "path" in pose
+    line(stream, *coords(pose.get("pivot"), 2, 8), number(pose.get("lag", 0), 0, 60), int(moving))
+    line(stream, *coords(pose.get("position"), 3))
+    if moving:
+        path = pose["path"]
+        if not isinstance(path, list) or len(path) != 6:
+            raise ValueError("Invalid tilt path")
+        start, end, ease, first, last, target = path
+        if number(start, 0, 60) >= number(end, 0, 60):
+            raise ValueError("Invalid tilt interval")
+        line(stream, start, end, *(number(v, 0, 1) for v in coords(ease, 4)))
+        for point in (first, last, target):
+            line(stream, *coords(point, 3))
+
+
 def write_graph(stream, recipe, *, line, collect_textures, write_layer):
     if "layers" in recipe or "base" in recipe:
         raise ValueError("Ambiguous graph and layer recipe")
@@ -173,6 +204,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
         origin = number(node.get("origin", 0), -60, 60)
         rate = number(node.get("rate", 1), -32, 32)
         token = "smooth-neutral-key" if op == "neutral-key" and "smoothness" in node else op
+        if op == "tilt-shutter" and "placement" in node:
+            token = "placed-tilt"
         line(stream, token, *deps[:2], deps[2] if len(deps) == 3 else -1, start, end, origin, rate)
         if op == "layers":
             group = node.get("layers", [])
@@ -182,6 +215,18 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             line(stream, base, len(group))
             for item in group:
                 write_layer(stream, item, textures)
+        elif op == "spin-prism":
+            write_track(stream, line, node.get("amount", 0), (0, 0, .25))
+        elif op == "radial-prism":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 4))
+        elif op == "rgb-offset":
+            for key in ("dx", "dy"):
+                write_track(stream, line, node.get(key, 0), (0, -1, 1))
+        elif op == "luma-cut":
+            write_track(stream, line, node.get("black", 0), (0, 0, 255))
+        elif op == "unsharp":
+            line(stream, number(node.get("radius", .2), 0, 1), number(node.get("quality", .2), 0, 1))
+            write_track(stream, line, node.get("strength", 0), (0, 0, 1))
         elif op == "radiance":
             low = number(node.get("low", .3), 0, 1)
             high = number(node.get("high", .7), 0, 1)
@@ -200,7 +245,9 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
                 write_track(stream, line, node.get(key, 1), (1, .01, 16))
             for key in ("pitch", "previousPitch"):
                 write_track(stream, line, node.get(key, 0), (0, -360, 360))
-        elif op == "circle-bokeh":
+            if "placement" in node:
+                write_placement(stream, line, node["placement"])
+        elif op in ("circle-bokeh", "adaptive-bokeh"):
             line(stream, number(node.get("quality", 1), 0, 1),
                  number(node.get("region", .5), 0, 1), number(node.get("light", 1), 0, 6),
                  number(node.get("dark", 0), 0, 4))
