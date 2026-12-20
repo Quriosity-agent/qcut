@@ -4,6 +4,7 @@ from collections.abc import Iterator
 import json
 from pathlib import Path
 import subprocess
+from typing import Literal
 
 import numpy as np
 
@@ -46,17 +47,22 @@ def _sample(plane, axis):
     return left + (plane[:, hi] - left) * weight
 
 
-def _decoder(width: int, height: int, packed: bool):
+def _decoder(width: int, height: int, packed: bool | Literal["full-width"]):
+    if type(packed) is not bool and packed != "full-width":
+        raise ValueError("Unknown packed video sampling mode")
     w = width // 2 if packed else width
     x = np.arange(w)
     u = (x + 0.5) / w
     offset = width - w
     # Packed plates put RGB-derived alpha on the left and premultiplied color on the right.
-    # Both planes lose one sample of horizontal extent, even in 4:2:0.
-    y_axis = _axis(x + offset - u, width)
-    alpha_axis = _axis(x - u, width)
-    uv_x = _axis((x + offset) / 2 - 0.25 - u, width // 2)
-    alpha_uv_x = _axis(x / 2 - 0.25 - u, width // 2)
+    # Full-width plates lose one horizontal sample across both halves together.
+    # Legacy plates lose one per half. Chroma uses the same phase in its own texels.
+    color_phase = .5 * (1 + u) if packed == "full-width" else u
+    alpha_phase = .5 * u if packed == "full-width" else u
+    y_axis = _axis(x + offset - color_phase, width)
+    alpha_axis = _axis(x - alpha_phase, width)
+    uv_x = _axis((x + offset) / 2 - 0.25 - color_phase, width // 2)
+    alpha_uv_x = _axis(x / 2 - 0.25 - alpha_phase, width // 2)
     uv_y = _axis(np.arange(height) / 2 - 0.25, height // 2)
 
     def filtered(values):
@@ -89,7 +95,7 @@ def _decoder(width: int, height: int, packed: bool):
     return decode
 
 
-def decode_video(path: Path, packed: bool) -> Iterator[np.ndarray]:
+def decode_video(path: Path, packed: bool | Literal["full-width"]) -> Iterator[np.ndarray]:
     path = path.resolve(strict=True)
     width, height = _dimensions(path)
     decode = _decoder(width, height, packed)
