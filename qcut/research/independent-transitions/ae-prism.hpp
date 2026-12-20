@@ -10,11 +10,11 @@ class RadialPrism {
     Color weight;
   };
   struct Kernel {
-    std::array<Tap, 11> taps;
+    std::array<Tap, 44> taps;
     Color total{};
   };
-  // The farthest corner has density 12.8 * sqrt(sqrt(.5)) < 11.
-  std::array<Kernel, 11> kernels_{};
+  // The farthest corner has density 4 * 12.8 * sqrt(sqrt(.5)) < 44.
+  std::array<Kernel, 44> kernels_{};
   float amount_, smoothness2_;
   static constexpr float startScale = 1.02f, stopScale = .98f;
   // Subtract after quantizing both scales to the uniform precision. Rounding
@@ -23,13 +23,14 @@ class RadialPrism {
 
  public:
   explicit RadialPrism(float amount, float smoothness = 1)
-      : amount_(std::clamp(amount, 0.f, 1.f)),
+      : amount_(std::clamp(amount, 0.f, 4.f)),
         smoothness2_(std::clamp(smoothness * smoothness, 0.f, 1.f)) {
     const float start = 1 / (1 + .02f * amount_);
     const float stop = 1 / (1 - .02f * amount_);
-    for (std::size_t n = 2; n < kernels_.size(); ++n) {
+    const auto limit = std::min(43, std::max(2, int(11 * amount_)));
+    for (int n = 2; n <= limit; ++n) {
       auto& kernel = kernels_[n];
-      for (std::size_t i = 0; i <= n; ++i) {
+      for (int i = 0; i <= n; ++i) {
         const float t = float(i) / n;
         const float bias = std::pow(std::max(.001f, 1 - t), 1.08f);
         const float red = std::max(0.f, t * 2 - 1), blue = std::max(0.f, 1 - t * 2);
@@ -45,7 +46,7 @@ class RadialPrism {
     const float density = (80.f * span) * 4 * std::sqrt(std::sqrt(u * u + v * v));
     const float extent = smoothness2_ > .3f ? std::max(6.f, density) : 80.f * span;
     const float taps = std::max(2.f, amount_ * extent);
-    const int count = std::clamp(int(std::lerp(2.f, taps, smoothness2_)), 2, 10);
+    const int count = std::clamp(int(std::lerp(2.f, taps, smoothness2_)), 2, 43);
     const auto& kernel = kernels_[count];
     Color sum{};
     for (int i = 0; i <= count; ++i) {
