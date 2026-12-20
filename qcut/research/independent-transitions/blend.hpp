@@ -35,6 +35,7 @@ class Blend {
     const float h = static_cast<float>(image_.height);
     const float radius = std::hypot(w, h) * (0.5f + 0.275f * bend);
     const float block = t < 0.5f ? 1 + 198 * t : 100 - 198 * (t - 0.5f);
+    const float inverseBlock = 1 / block;
     const float ramp = 0.5f * std::exp2(10 * (pulse - 1));
     const float weight = t < 0.5f ? ramp : 1 - ramp;
     const float leave = 1 - std::exp2(-10 * t);
@@ -88,8 +89,8 @@ class Blend {
             break;
           }
           case Kind::mosaic: {
-            const float mx = grid(u, block / w);
-            const float my = grid(v, block / h);
+            const float mx = grid(x + 0.5f, w, block, inverseBlock);
+            const float my = grid(y + 0.5f, h, block, inverseBlock);
             result = mixColor(image_.sample(a, mx, my), image_.sample(b, mx, my), t);
             break;
           }
@@ -120,8 +121,10 @@ class Blend {
     return static_cast<Kind>(std::find(names.begin(), names.end(), name) - names.begin());
   }
 
-  static float grid(float coordinate, float step) {
-    return 0.5f + step * std::ceil((coordinate - 0.5f) / step - 0.5f);
+  // Evaluate half-block ties in pixels before normalizing the sample.
+  static float grid(float pixel, float size, float block, float inverseBlock) {
+    const float cell = (pixel - size * 0.5f) * inverseBlock;
+    return 0.5f + (block / size) * std::ceil(cell - 0.5f);
   }
 
   static float luma(const Color& c) {
