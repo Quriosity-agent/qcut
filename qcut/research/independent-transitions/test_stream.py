@@ -1,11 +1,13 @@
 """Compare the FIFO host to sequential file-based cuts on the same RGBA frames."""
 
 from contextlib import ExitStack
+import json
 import os
 from pathlib import Path
 import select
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -27,8 +29,9 @@ class StreamTests(unittest.TestCase):
         cls.binary = Path(build.name) / "transition"
         source = Path(__file__).resolve().with_name("transition-cli.cpp")
         compiler = shlex.split(os.environ.get("CXX") or "c++")
+        media = ["-DQCUT_AE_MEDIA", "-lz"] if sys.platform == "darwin" else []
         subprocess.run(
-            [*compiler, "-std=c++20", "-O2", source, "-o", cls.binary],
+            [*compiler, "-std=c++20", "-O2", source, *media, "-o", cls.binary],
             check=True, timeout=90,
         )
 
@@ -159,6 +162,18 @@ class StreamTests(unittest.TestCase):
         mixed = [("smoke", 9, 13), ("band-slide", 16, 16),
                  ("circle-split", 21, 11), ("band-slide", 36, 15)]
         self.assertEqual(self.stream(source, mixed), self.reference(source, mixed))
+
+    def test_installed_ae_batch_matches_sequential_overlapping_cuts(self):
+        presets = ["thriller-flash", "horizontal-blur"]
+        if sys.platform == "darwin":
+            directory = Path(__file__).resolve().parents[2] / "electron/native-pipeline/transitions"
+            catalog = json.loads((directory / "ae-media-recipes.json").read_text())
+            default = Path.home() / "Library/Application Support/QCut/TransitionMedia/v1"
+            media = Path(os.environ.get("QCUT_TRANSITION_MEDIA_ROOT") or default)
+            presets.extend(row["id"] for row in catalog if (media / (row["id"] + ".qcae")).is_file())
+        cuts = [(preset, 5 + i * 7, 9 if i % 2 else 10) for i, preset in enumerate(presets)]
+        source = clip(cuts[-1][1] + 6)
+        self.assertEqual(self.stream(source, cuts), self.reference(source, cuts))
 
     def test_overlaps_reuse_previous_output_in_cut_order(self):
         source = clip(42)
