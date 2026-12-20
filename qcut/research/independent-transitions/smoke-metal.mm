@@ -1,20 +1,14 @@
 #include "smoke.hpp"
 
-#import <Foundation/Foundation.h>
-#import <Metal/Metal.h>
+#include "ae-metal.hpp"
 
 namespace qcut::transitions {
 namespace {
 
 NSString* const kernels = @R"(
-#include <metal_stdlib>
-using namespace metal;
-
 struct Settings {
   float intensity, amplitude, y, scale, opacity, stops;
 };
-
-constexpr sampler linearTap(coord::normalized, address::clamp_to_edge, filter::linear);
 
 kernel void zoom(texture2d<float> a [[texture(0)]],
                  texture2d<float, access::write> dst [[texture(1)]],
@@ -26,13 +20,11 @@ kernel void zoom(texture2d<float> a [[texture(0)]],
   const float2 delta = (bottom - float2(0.5f, 0)) * p.intensity;
   const float count = min(128.f, 5.f + 160.f * (0.9f * length(delta) + 0.1f));
   const float2 step = delta / count;
-  float2 seed = fract(bottom * 13.517f);
-  seed += dot(seed, seed.yx + 22.541f);
-  const float2 start = bottom + step * (fract((seed.x + seed.y) * seed.y) - 0.5f);
-  float4 sum = a.sample(linearTap, uv);
+  const float2 start = bottom + step * jitter(bottom * 13.517f);
+  float4 sum = a.sample(linear, uv);
   for (uint i = 1; i <= uint(count); ++i) {
     const float2 tap = start - float(i) * step;
-    sum += a.sample(linearTap, float2(tap.x, 1 - tap.y));
+    sum += a.sample(linear, float2(tap.x, 1 - tap.y));
   }
   dst.write(sum / (floor(count) + 1), xy);
 }
@@ -54,7 +46,7 @@ kernel void warp(texture2d<float> radial [[texture(0)]],
     const float edge = min(distance.x, distance.y);
     if (edge < 0) continue;
     tap.y -= min(p.amplitude, edge / 1.2f) * sin(6.283185307f * fract(tap.x / 450));
-    sum += radial.sample(linearTap, tap / size);
+    sum += radial.sample(linear, tap / size);
   }
   dst.write(sum / 9, xy);
 }
@@ -65,13 +57,10 @@ kernel void composite(texture2d<float> wave [[texture(0)]],
                       constant Settings& p [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {
   if (xy.x >= dst.get_width() || xy.y >= dst.get_height()) return;
   const float2 uv = (float2(xy) + 0.5f) / float2(dst.get_width(), dst.get_height());
-  const float2 src = (uv - float2(.5f, p.y)) / p.scale + .5f;
-  float4 front = wave.sample(linearTap, src) * p.opacity;
+  const float2 src = place(uv, float2(.5f, p.y), p.scale);
+  float4 front = wave.sample(linear, src) * p.opacity;
   if (any(src < 0) || any(src > 1)) front = 0;
-  float4 back = b.read(xy);
-  if (back.a == 0) back.rgb = 0;
-  front.rgb *= min(1.f, front.a / 1e-5f);
-  float4 value = front + back * (1 - front.a);
+  float4 value = normal(b.read(xy), front);
   if (p.stops > 0) {
     // Exposure samples an already quantized layer, including its highlights.
     value.rgb = rint(saturate(value.rgb) * 255) * (exp2(p.stops / 2.2f) / 255);
@@ -80,18 +69,10 @@ kernel void composite(texture2d<float> wave [[texture(0)]],
 }
 )";
 
-struct SmokeDevice {
-  id<MTLDevice> device = MTLCreateSystemDefaultDevice();
-  id<MTLCommandQueue> queue = [device newCommandQueue];
-  id<MTLComputePipelineState> zoom = nil, warp = nil, composite = nil;
+struct SmokeDevice : ae::Compute {
+  id<MTLComputePipelineState> zoom, warp, composite;
 
-  SmokeDevice() {
-    if (!queue) return;
-    id<MTLLibrary> library = [device newLibraryWithSource:kernels options:nil error:nullptr];
-    auto compile = [&](NSString* name) -> id<MTLComputePipelineState> {
-      auto function = [library newFunctionWithName:name];
-      return function ? [device newComputePipelineStateWithFunction:function error:nullptr] : nil;
-    };
+  SmokeDevice() : Compute(kernels) {
     zoom = compile(@"zoom");
     warp = compile(@"warp");
     composite = compile(@"composite");
@@ -141,18 +122,14 @@ bool renderSmokeMetal(const Sampler& image, Pixels a, Pixels b, Output out,
       [encoder setTexture:input atIndex:0];
       [encoder setTexture:output atIndex:1];
       if (kernel == gpu.composite) [encoder setTexture:targets.b atIndex:2];
-      const auto groups = MTLSizeMake((image.width + 15) / 16, (image.height + 7) / 8, 1);
-      [encoder dispatchThreadgroups:groups threadsPerThreadgroup:MTLSizeMake(16, 8, 1)];
-      [encoder endEncoding];
+      ae::Compute::dispatch(encoder, image.width, image.height);
       return true;
     };
     // A is no longer sampled after the zoom pass. Reuse it for readback.
     if (!pass(gpu.zoom, targets.a, targets.radial) ||
         !pass(gpu.warp, targets.radial, targets.wave) ||
         !pass(gpu.composite, targets.wave, targets.a)) return false;
-    [commands commit];
-    [commands waitUntilCompleted];
-    if (commands.status != MTLCommandBufferStatusCompleted) return false;
+    if (!ae::Compute::complete(commands)) return false;
     [targets.a getBytes:out.data() bytesPerRow:stride fromRegion:region mipmapLevel:0];
     return true;
   }
