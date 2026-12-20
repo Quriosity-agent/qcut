@@ -124,6 +124,11 @@ class ComplexBlur {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     input_.prepare(a, b);
     const auto plan = ae::apertureAt(id_, image_, progress);
+    // A subpixel render target produces an empty plate.
+    if (plan.width == 0 || plan.height == 0) {
+      std::fill(out.begin(), out.end(), 0);
+      return;
+    }
 #ifdef QCUT_METAL_APERTURE
     if (ae::renderApertureMetal(image_, a, b, out, plan)) return;
 #endif
