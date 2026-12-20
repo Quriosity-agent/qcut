@@ -1,6 +1,7 @@
 import recipes from "./ae-media-recipes.json";
+import sequences from "./sequence-recipes.json";
 
-export const MEDIA_VERSIONS = recipes.map(
+export const MEDIA_VERSIONS = [...recipes, ...sequences].map(
 	({ id, resourceId, packageHash }) =>
 		[id, `jianying-local-${resourceId}`, packageHash] as const
 );
