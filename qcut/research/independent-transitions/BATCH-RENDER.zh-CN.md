@@ -13,7 +13,7 @@ bun --silent run qcut transition render --engine independent \
   --width 1080 --height 1920 --fps 30 --duration 2 --output particle.mp4
 ```
 
-星星变焦、粒子和对折展开等 9 项不需要素材包。另 33 个预设由[序列表](../../electron/native-pipeline/transitions/sequence-recipes.json)登记，在本机共约 152 MiB。只从有权使用的本地素材导入。以下命令可给前两批已装好的机器增加这 33 项，依赖见[素材导入](AE-MEDIA.zh-CN.md#使用)。
+星星变焦、粒子和对折展开等 9 项不需要素材包。另 33 个预设由[序列表](../../electron/native-pipeline/transitions/sequence-recipes.json)登记，在本机共约 152 MiB。只从有权使用的本地素材导入。以下命令只安装第三批的 33 项。另见[第四批](CAMERA-PARTICLES.zh-CN.md)。转换依赖见[素材导入](AE-MEDIA.zh-CN.md#使用)。
 
 ```sh
 packages="$HOME/Library/Application Support/QCut/PrivateRuntimes/JianyingTransition/current/Packages"
@@ -21,7 +21,9 @@ python3 - "$packages" <<'PY'
 import json, subprocess, sys
 from pathlib import Path
 recipes = Path("electron/native-pipeline/transitions/sequence-recipes.json")
-args = [flag for item in json.loads(recipes.read_text()) for flag in ("--preset", item["id"])]
+batch = json.loads(recipes.read_text())
+end = next(i for i, item in enumerate(batch) if item["id"] == "seq-color-pixels")
+args = [flag for item in batch[:end+1] for flag in ("--preset", item["id"])]
 subprocess.run([sys.executable, "research/independent-transitions/import_ae_media.py",
                 "--packages", sys.argv[1], *args], check=True)
 PY
