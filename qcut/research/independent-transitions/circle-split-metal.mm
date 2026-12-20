@@ -1,7 +1,6 @@
 #include "circle-split.hpp"
 
-#import <Foundation/Foundation.h>
-#import <Metal/Metal.h>
+#include "ae-metal.hpp"
 
 namespace qcut::transitions {
 namespace {
@@ -12,15 +11,10 @@ struct Uniforms {
 };
 
 NSString* const source = @R"(
-#include <metal_stdlib>
-using namespace metal;
-
 struct Uniforms {
   float offset, cosine, sine, radius, arc;
   uint masked, first;
 };
-
-constexpr sampler linear(coord::normalized, address::clamp_to_edge, filter::linear);
 
 float4 slideBlur(texture2d<float> src, float2 uv, float spacing, float radius) {
   float4 sum = pow(src.sample(linear, uv), 2.2f);
@@ -63,8 +57,6 @@ kernel void blur(texture2d<float> src [[texture(0)]],
   dst.write(p.masked ? arcBlur(src, uv, size, p.arc) : slideBlur(src, uv, step, p.radius), pos);
 }
 
-float4 quantize(float4 v) { return rint(saturate(v) * 255) / 255; }
-
 kernel void draw(texture2d<float> blurred [[texture(0)]],
                  constant Uniforms& p [[buffer(0)]], device uchar4* output [[buffer(1)]],
                  device const uchar* matte [[buffer(2)]], uint2 pos [[thread_position_in_grid]]) {
@@ -87,26 +79,16 @@ kernel void draw(texture2d<float> blurred [[texture(0)]],
   }
   if (!p.first) {
     float4 base = float4(output[index]) / 255;
-    float3 rgb = mix(base.rgb / (base.a + .0001f), top.rgb / (top.a + .0001f), top.a);
-    top.a += (1 - top.a) * base.a;
-    top.rgb = saturate(rgb) * top.a;
+    top = straightMix(base, top);
   }
   output[index] = uchar4(rint(saturate(top) * 255));
 }
 )";
 
-struct Pipelines {
-  id<MTLDevice> device = MTLCreateSystemDefaultDevice();
-  id<MTLCommandQueue> queue = [device newCommandQueue];
-  id<MTLComputePipelineState> blur = nil, draw = nil;
+struct Pipelines : ae::Compute {
+  id<MTLComputePipelineState> blur, draw;
 
-  Pipelines() {
-    if (!queue) return;
-    auto library = [device newLibraryWithSource:source options:nil error:nullptr];
-    auto compile = [&](NSString* name) -> id<MTLComputePipelineState> {
-      auto fn = [library newFunctionWithName:name];
-      return fn ? [device newComputePipelineStateWithFunction:fn error:nullptr] : nil;
-    };
+  Pipelines() : Compute(source) {
     blur = compile(@"blur");
     draw = compile(@"draw");
   }
@@ -145,17 +127,17 @@ bool renderCircleMetal(const Sampler& image, Pixels a, Pixels b, Output out,
     if (!gpu.blur || !gpu.draw || !textures.prepare(gpu.device, image, matte)) return false;
     const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
     const auto stride = image.width * 4;
-    if (p.outgoing || !stack.layers[0].inputB) {
+    const auto layers = stack.visible();
+    if (p.outgoing || !layers[0].inputB) {
       [textures.left replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:stride];
     }
     if (p.incoming) {
       [textures.right replaceRegion:region mipmapLevel:0 withBytes:b.data() bytesPerRow:stride];
     }
     const auto cmd = [gpu.queue commandBuffer];
-    const auto groups = MTLSizeMake((image.width + 15) / 16, (image.height + 7) / 8, 1);
-    const float spin = p.spin * 0.01745329252f;
-    for (std::size_t i = 0; i < stack.count; ++i) {
-      const auto& layer = stack.layers[i];
+    const float spin = p.spin * ae::radians;
+    for (std::size_t i = 0; i < layers.size(); ++i) {
+      const auto& layer = layers[i];
       const Uniforms u{layer.offset, std::cos(spin), std::sin(spin), std::floor(p.gaussian),
                        p.radial, unsigned(layer.masked), unsigned(i == 0)};
       for (bool draw : {false, true}) {
@@ -171,13 +153,10 @@ bool renderCircleMetal(const Sampler& image, Pixels a, Pixels b, Output out,
           [encoder setTexture:layer.inputB ? textures.right : textures.left atIndex:0];
           [encoder setTexture:textures.blurred atIndex:1];
         }
-        [encoder dispatchThreadgroups:groups threadsPerThreadgroup:MTLSizeMake(16, 8, 1)];
-        [encoder endEncoding];
+        ae::Compute::dispatch(encoder, image.width, image.height);
       }
     }
-    [cmd commit];
-    [cmd waitUntilCompleted];
-    if (cmd.status != MTLCommandBufferStatusCompleted) return false;
+    if (!ae::Compute::complete(cmd)) return false;
     std::copy_n(static_cast<const std::uint8_t*>(textures.output.contents), out.size(), out.begin());
     return true;
   }
