@@ -15,10 +15,14 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 FIELDS = {
     "layers": {"base", "layers"},
-    "window": {"pose", "inner"},
+    "window": {"pose", "inner", "mirror"},
     "pin-left": {"top", "bottom"},
     "blend": {"mode", "matte", "opacity"},
     "displace": {"dx", "dy"},
+    "tone": set(),
+    "vignette": {"tint", "midpoint", "rounding", "feather", "amount"},
+    "soft-key": {"lower", "upper", "edge", "intensity"},
+    "neutral-key": {"white"},
     "brightness": {"amount"},
     "glow": {"quality", "exposure", "threshold", "radius"},
     "wave": {"mode"},
@@ -92,7 +96,7 @@ def ordered_nodes(recipe):
         visiting.add(name)
         node = by_name[name]
         masked = node["op"] == "wave" or node.get("matte", "none") != "none"
-        unary = node["op"] in ("glow", "brightness")
+        unary = node["op"] in ("glow", "brightness", "tone", "vignette", "soft-key", "neutral-key")
         ports = node.get("inputs", ["A"] if unary else ["A", "B"])
         if not isinstance(ports, list) or len(ports) != (1 if unary else 3 if masked else 2):
             raise ValueError("Incorrect input count")
@@ -147,9 +151,11 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
         elif op == "window":
             pose = node.get("pose", {})
             inner = node.get("inner", False)
-            if not isinstance(pose, dict) or set(pose) - WINDOW.keys() or type(inner) is not bool:
+            mirror = node.get("mirror", False)
+            if (not isinstance(pose, dict) or set(pose) - WINDOW.keys()
+                    or type(inner) is not bool or type(mirror) is not bool):
                 raise ValueError("Invalid window parameters")
-            line(stream, int(inner))
+            line(stream, int(inner) + 2 * int(mirror))
             for key, bounds in WINDOW.items():
                 write_track(stream, line, pose.get(key, bounds[0]), bounds)
         elif op == "blend":
@@ -159,6 +165,22 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
                 raise ValueError("Invalid graph blend")
             line(stream, mode, matte)
             write_track(stream, line, node.get("opacity", 1), WINDOW["opacity"])
+        elif op == "vignette":
+            tint = node.get("tint")
+            if not isinstance(tint, list) or len(tint) != 3:
+                raise ValueError("Expected RGB tint")
+            line(stream, *(number(v, 0, 1) * 255 for v in tint),
+                 number(node.get("midpoint", .5), 0, 1), number(node.get("rounding", 0), 0, 1),
+                 number(node.get("feather", 1), 0, 1))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+        elif op == "soft-key":
+            low = number(node.get("lower", 0), 0, 1)
+            line(stream, low, number(node.get("upper", 1), low + .001, 1),
+                 number(node.get("edge", 1), .001, 1), number(node.get("intensity", 1), 0, 1))
+        elif op == "neutral-key":
+            if type(node.get("white")) is not bool:
+                raise ValueError("Invalid neutral key")
+            line(stream, int(node["white"]))
         elif op == "brightness":
             write_track(stream, line, node.get("amount", 0), (0, -1, 1))
         elif op == "glow":
