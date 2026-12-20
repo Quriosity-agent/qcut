@@ -1,4 +1,7 @@
 #include "spin-blur.hpp"
+#ifdef QCUT_METAL_BLOOM_TILES
+#include "bloom-tiles.hpp"
+#endif
 #ifdef QCUT_METAL_BOKEH
 #include "bokeh.hpp"
 #endif
@@ -115,6 +118,9 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
   if (ChannelBlur::supports(id)) return action(ChannelBlur(width, height, id));
   if (CameraEffect::supports(id)) return action(CameraEffect(width, height, id));
+#ifdef QCUT_METAL_BLOOM_TILES
+  if (id == "bloom-tiles") return action(BloomTiles(width, height));
+#endif
 #ifdef QCUT_METAL_BOKEH
   if (id == "bubble-blur") return action(Bokeh(width, height));
 #endif
