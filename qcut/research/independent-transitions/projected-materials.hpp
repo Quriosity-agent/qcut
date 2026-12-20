@@ -5,6 +5,7 @@
 namespace qcut::transitions::projected {
 
 inline constexpr Material presets[] = {
+    {"wave-light", "waveStreaks(f, a, b, stage)", Backdrop::Clear, Timing::Centered, Envelope::Direct},
     {"step-slide", "stepSlide(f, a, b)", Backdrop::Clear},
     {"fault-bars", "bars(f)", Backdrop::Clear},
     {"quake-shards", "quake(f, a, b)", Backdrop::Clear},
