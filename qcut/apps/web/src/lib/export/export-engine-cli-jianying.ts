@@ -162,6 +162,15 @@ export async function applyJianyingTimelineTransitions({
 		height,
 		overwrite: true,
 	});
-	onProgress?.(94, `已渲染 ${result.transitionCount} 个转场`);
+	const independentCount = transitions.filter(
+		resolveIndependentTimelinePreset
+	).length;
+	const renderer =
+		independentCount === 0
+			? "本机剪映引擎"
+			: independentCount === transitions.length
+				? "QCut C++"
+				: "QCut C++ 和本机剪映引擎";
+	onProgress?.(94, `已用${renderer}渲染 ${result.transitionCount} 个转场`);
 	return result.outputPath;
 }
