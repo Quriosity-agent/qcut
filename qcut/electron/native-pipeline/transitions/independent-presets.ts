@@ -28,6 +28,7 @@ export function resolveIndependentPreset({ value }: { value: string }) {
 }
 
 export function resolveIndependentTimelinePreset({
+	platform,
 	presetId,
 	engine,
 	packageHash,
@@ -35,6 +36,7 @@ export function resolveIndependentTimelinePreset({
 	direction,
 	easing,
 }: {
+	platform?: string;
 	presetId: string;
 	engine?: string;
 	packageHash?: string;
@@ -44,6 +46,8 @@ export function resolveIndependentTimelinePreset({
 }): IndependentPreset | undefined {
 	if (
 		presetId === "lab-quint-move-left" &&
+		// Only macOS packages currently ship the C++ host. Preserve portable QCut jobs elsewhere.
+		(!platform || platform === "darwin") &&
 		(!engine || engine === "qcut") &&
 		type === "push" &&
 		direction === "right" &&
