@@ -113,6 +113,15 @@ describe("parseAgentPointerTarget", () => {
 			"holdMs"
 		);
 	});
+	it("validates movement, all press cycles and gaps against the original deadline", () => {
+		const body = { x: 1, y: 2, holdMs: 4800, clickCount: 3 };
+		expect(() =>
+			parseTargetRequest({ body: { ...body, durationMs: 440 } })
+		).toThrow("request timeout");
+		expect(
+			parseTargetRequest({ body: { ...body, durationMs: 439 } }).holdMs
+		).toBe(4800);
+	});
 	it("rejects button, holdMs and clickCount on routes that ignore them", () => {
 		expect(
 			parseTargetRequest({ body: { x: 10, y: 20, button: "middle" } }).button
