@@ -364,6 +364,7 @@ const EDITOR_COMMANDS = [
 	"editor:snapshot:select",
 	"editor:snapshot:check",
 	"editor:pointer:move",
+	"editor:pointer:swarm",
 	"editor:pointer:hover",
 	"editor:pointer:click",
 	"editor:pointer:double-click",
