@@ -76,11 +76,29 @@ class TransitionCliTests(unittest.TestCase):
         self.cli("doctor", error="transition-doctor:failed")
         catalog = self.cli("list", *INDEPENDENT)
         self.assertEqual(catalog["backend"], "independent")
-        self.assertEqual([item["id"] for item in catalog["transitions"]], ["move-left"])
+        self.assertEqual([item["id"] for item in catalog["transitions"]], ["move-left", "page-turn"])
         doctor = self.cli("doctor", *INDEPENDENT)
         self.assertEqual(doctor["backend"], "independent")
         self.assertEqual(doctor["state"], "ready")
         self.assertEqual(doctor["verifiedFrames"], 3)
+        self.assertEqual(doctor["verifiedPresets"], ["move-left", "page-turn"])
+
+    def test_auto_selection_and_odd_page_turn(self):
+        request = ["--input-a", self.a, "--input-b", self.b, "--output", self.output]
+        page = self.cli("render", "--preset", "page-turn", *request)
+        self.assertEqual(page["backend"], "independent")
+        self.assertEqual(page["frameCount"], 60)
+        self.assertEqual(page["transitionFrames"], 15)
+        self.assertEqual(page["duration"], 0.5)
+        first = self.output.read_bytes()
+        localized = self.cli("render", *INDEPENDENT, "--preset", "翻页", *request, "--force")
+        self.assertEqual(localized["presetId"], "page-turn")
+        self.assertEqual(self.output.read_bytes(), first)
+        slide = self.cli("render", "--preset", "move-left", *request, "--force")
+        self.assertEqual(slide["backend"], "independent")
+        self.assertNotEqual(first, self.output.read_bytes())
+        self.render(preset="jianying-local-page-turn", error="Unknown independent")
+        self.render(preset="lab-page-curl", error="Unknown independent")
 
     def test_silent_join_and_leftward_seam(self):
         for duration, frames in [("1", 12), ("1.1", 13)]:
