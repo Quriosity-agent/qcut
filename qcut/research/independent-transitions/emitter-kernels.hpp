@@ -23,7 +23,7 @@ float4 prism(Field f, texture2d<float> a, texture2d<float> b) {
   if (local.y > local.x) key.x += .5f;
   float2 random = float2(dot(key, float2(127.1f, 311.7f)), dot(key, float2(269.5f, 183.3f)));
   random = fract(43758.5453f * sin(random));
-  float age = saturate(f.t - random.x);
+  float age = emitAt(f.t, random.x).phase;
   float angle = random.y * 6.2831852f;
   float2 travel = .2f * float2(cos(angle), sin(angle));
   float2 left = f.uv - travel * smoothstep(0.f, .5f, age);
@@ -56,9 +56,10 @@ Spark release(Field f, texture2d<float> input) {
   float2 cell = floor(f.uv / .02f);
   float variance = seed(cell);
   float edge = contour(input, f.uv);
-  float2 velocity = (float2(seed(cell + 1), seed(cell + 2)) - .5f) * 1.5f;
-  float2 center = (cell + .5f + velocity * edge * f.t) * .02f;
-  float radius = .02f * (1 + 10 * f.t);
+  Life spark = emitAt(f.t);
+  float2 velocity = randomVelocity(cell, 1.5f) * edge;
+  float2 center = spark.move(cell + .5f, velocity) * .02f;
+  float radius = .02f * (1 + 10 * spark.age);
   float falloff = 1 - smoothstep(0.f, radius, distance(center, f.uv));
   return {cell, variance, variance <= .8f ? edge * falloff : 0.f};
 }
@@ -67,19 +68,19 @@ float4 pulse(Field f, texture2d<float> a, texture2d<float> b) {
   Spark s = release(f, a);
   float3 dark = float3(.2f, .1f, .9f);
   if (f.t < .3f) {
-    float age = f.t / .3f;
+    float age = emitAt(f.t, 0, .3f).phase;
     float3 pink = mix(dark, float3(1, .2f, .8f), s.tint);
     return mix(f.a, float4(pink, 1), s.amount * age * age);
   }
   if (f.t < .7f) {
-    float burst = smoothstep(0.f, 1.f, (f.t - .3f) / .4f);
+    float burst = smoothstep(0.f, 1.f, emitAt(f.t, .3f, .4f).phase);
     float delta = seed(float2(floor(f.uv.y * 30), burst)) - .5f;
     float2 uv = f.uv + float2(delta * .4f * burst, 0);
     float4 scene = mix(lookup(a, uv), lookup(b, uv), burst);
     float3 violet = mix(dark, float3(.8f, .2f, 1), seed(s.key + burst));
     return mix(scene, float4(violet, 1), saturate(s.amount * (1 + 15 * burst)));
   }
-  float age = (f.t - .7f) / .3f;
+  float age = emitAt(f.t, .7f, .3f).phase;
   float scan = age * 1.2f - .1f;
   float reveal = smoothstep(scan, scan + .1f, f.uv.y);
   float delta = seed(float2(floor(f.uv.y * 50), age)) - .5f;
@@ -157,12 +158,12 @@ float4 heart(Field f) {
 }
 
 float4 paper(Field f, texture2d<float> input) {
-  float age = 1 - pow(1 - f.t, 3.f);
+  Life scrap = emitAt(1 - pow(1 - f.t, 3.f));
   float4 c = f.b;
   for (uint i = 0; i < 4; ++i) {
     float2 dir = float2((i & 1) ? 1 : -1,(i & 2) ? -1 : 1);
-    float2 v = f.uv - .5f - dir * (.70710678f * 1.35f * age * age);
-    float angle = dir.x * dir.y * (.55f * age);
+    float2 v = scrap.move(f.uv - .5f, float2(0), dir * (-.70710678f * 2.7f));
+    float angle = dir.x * dir.y * (.55f * scrap.age);
     float2 p = cos(angle) * v + sin(angle) * float2(-v.y, v.x);
     if (any(p * dir < 0) || any(abs(p) > .5f)) continue;
     float noise = valueNoise(p * 18 + dir * 3.17f, false);
