@@ -1,6 +1,9 @@
 #pragma once
 
 #include "ae-inputs.hpp"
+#if defined(__APPLE__)
+#include <dispatch/dispatch.h>
+#endif
 
 namespace qcut::transitions::ae {
 
@@ -28,13 +31,37 @@ inline bool copyEndpoint(const Sampler& image, Pixels a, Pixels b, Output out, d
 }
 
 template<class Pixel>
-void pass(const Sampler& image, Output out, Pixel pixel) {
-  for (std::size_t y = 0; y < image.height; ++y) {
+void passRows(const Sampler& image, Output out, Pixel& pixel,
+              std::size_t begin, std::size_t end) {
+  for (std::size_t y = begin; y < end; ++y) {
     for (std::size_t x = 0; x < image.width; ++x) {
       const auto i = (y * image.width + x) * 4;
       storeColor(out, i, pixel(x + 0.5f, y + 0.5f, i));
     }
   }
+}
+
+template<class Pixel>
+void pass(const Sampler& image, Output out, Pixel pixel) {
+  passRows(image, out, pixel, 0, image.height);
+}
+
+// Only for pointwise layers. Each worker owns its output rows and must not read other rows of out.
+template<class Pixel>
+void parallelPass(const Sampler& image, Output out, Pixel pixel) {
+#if defined(__APPLE__)
+  constexpr std::size_t tilePixels = 16384;
+  const auto rows = std::max<std::size_t>(1, tilePixels / image.width);
+  if (image.height >= 2 * rows) {
+    auto tile = [&](std::size_t i) {
+      passRows(image, out, pixel, i * rows, std::min(image.height, (i + 1) * rows));
+    };
+    dispatch_apply_f((image.height + rows - 1) / rows, DISPATCH_APPLY_AUTO, &tile,
+                     [](void* context, std::size_t i) { (*static_cast<decltype(tile)*>(context))(i); });
+    return;
+  }
+#endif
+  passRows(image, out, pixel, 0, image.height);
 }
 
 }  // namespace qcut::transitions::ae
