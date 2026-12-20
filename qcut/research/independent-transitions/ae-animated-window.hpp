@@ -82,6 +82,8 @@ struct AnimatedWindow {
     if (backing) pose.radius = pose.feather = 0;
     if (parentScale) {
       const float scale = parentScale->at(t);
+      pose.cx = .5f + (pose.cx - .5f) * scale;
+      pose.cy = .5f + (pose.cy - .5f) * scale;
       pose.width *= scale;
       pose.height *= scale;
     }
