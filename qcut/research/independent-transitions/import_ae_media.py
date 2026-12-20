@@ -269,6 +269,13 @@ def write_sequence(stream, recipe, package):
         "compare": (("mengban1", 70), ("guangtiao", 70)),
         "entry": (("j", 34), ("oa", 34), ("y", 22), ("z", 22), ("ob", 22), ("oc", 22)),
     }
+    from import_sequence_films import FILMS, write_films
+    if mode in FILMS:
+        if count != FILMS[mode][0][1] or (offset, split, cut) != (0, 0, .5):
+            raise ValueError("Invalid film timing")
+        line(stream, mode, count, offset, split, cut)
+        return write_films(stream, package, mode, write_texture=write_texture,
+                           sequence_frames=sequence_frames)
     if mode in sprites:
         if count != sprites[mode][0][1] or (offset, split, cut) != (0, 0, .5):
             raise ValueError("Invalid sprite timing")
