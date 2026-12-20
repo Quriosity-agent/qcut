@@ -5,6 +5,7 @@
 
 #include "ae-keyframes.hpp"
 #include "ae-window.hpp"
+#include "ae-window-projection.hpp"
 
 namespace qcut::transitions {
 
@@ -12,6 +13,9 @@ class WindowEffect {
   Sampler image_;
   AEInputs inputs_;
   std::vector<std::uint8_t> scratch_;
+#ifdef QCUT_METAL_AE_WINDOW
+  ae::PanelRenderer renderer_;
+#endif
   enum Mode { Invalid, Slide, Surround, Flash };
   Mode mode_;
 
@@ -194,7 +198,7 @@ class WindowEffect {
       const double t = k / 10.;
       return steps == 1 ? top[k] : std::lerp(start[steps], .5, t * t * (3 - 2 * t));
     };
-    const float left = f(i), right = f(i + 1);
+    const double left = f(i), right = f(i + 1);
     const double y1 = i == 0 ? 1. / 6 : (f(i + 1) - f(i - 1)) / (right - left) / 12.;
     const double y2 = i == 9 ? 11. / 12 : 1 - (f(i + 2) - f(i)) / (right - left) / 12.;
     const ae::Easing e{linear.x1, steps == 1 ? out[i] : y1, linear.x2, steps == 1 ? in[i] : y2};
@@ -204,20 +208,28 @@ class WindowEffect {
   void surround(Pixels a, Pixels b, Output out, double t) {
     const float shrink = ramp(t, 0, .333333, linear);
     const float grow = ramp(t, 1.666667, 2, linear);
-    auto layer = [&](int n, Pixels src, float radius, float fade, bool inner) {
-      const auto pos = orbit(t, n);
-      const float projection = 1 / (1 + pos[1] * .72 / 1280);
-      const float scale = panelScale(t, n) * projection * projectedExtent;
-      const float x = .5 + pos[0] * projection / 1280;
-      ae::renderWindow(image_, src, out, {x, .5f, scale, scale, 0, radius, fade, 1, inner}, scratch_);
+    ae::LayerStack<ae::OrbitPanel, 5> panels;
+    auto layer = [&](int n, bool second, float radius, float fade, bool inner) {
+      // Round the percentage before converting to camera units.
+      panels.append({orbit(t, n), float(100 * panelScale(t, n)) / 100.f, radius, fade, inner, second});
     };
-    if (t < 23. / 30) layer(5, b, 10, 0, false);
-    layer(3, a, 10, 0, false);
-    layer(4, a, 10, 2 * ramp(t, .733333, .8, linear), true);
-    layer(2, b, 10, 0, false);
-    if (t >= 23. / 30 && t < 35. / 30) layer(5, b, 10, 0, false);
-    layer(1, a, 10 * shrink, 2 * shrink, true);
-    if (t >= 35. / 30) layer(5, b, 10 * (1 - grow), 0, false);
+    if (t < 23. / 30) layer(5, true, 10, 0, false);
+    layer(3, false, 10, 0, false);
+    layer(4, false, 10, 2 * ramp(t, .733333, .8, linear), true);
+    layer(2, true, 10, 0, false);
+    if (t >= 23. / 30 && t < 35. / 30) layer(5, true, 10, 0, false);
+    layer(1, false, 10 * shrink, 2 * shrink, true);
+    if (t >= 35. / 30) layer(5, true, 10 * (1 - grow), 0, false);
+#ifdef QCUT_METAL_AE_WINDOW
+    if (renderer_.render(image_, a, b, out, panels.visible())) return;
+#endif
+    for (const auto& panel : panels.visible()) {
+      const float projection = 1 / (1 + panel.position[1] * .72 / 1280);
+      const float scale = panel.scale * projection * projectedExtent;
+      const float x = .5 + panel.position[0] * projection / 1280;
+      ae::renderWindow(image_, panel.second ? b : a, out,
+                       {x, .5f, scale, scale, 0, panel.radius, panel.feather, 1, panel.inner}, scratch_);
+    }
   }
 
  public:
