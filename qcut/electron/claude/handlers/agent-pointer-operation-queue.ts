@@ -10,6 +10,15 @@ import {
 } from "./agent-pointer-input.js";
 import { AgentPointerError } from "./agent-pointer-error.js";
 
+export function assertInputDeadline({ deadline }: { deadline?: number }) {
+	if (deadline !== undefined && Date.now() >= deadline) {
+		throw new AgentPointerError({
+			statusCode: 504,
+			message: "Pointer or keyboard request expired.",
+		});
+	}
+}
+
 interface AgentPointerInputMetadata {
 	inputMode: AgentPointerInputMode;
 	backend: AgentPointerInputBackend;
@@ -31,16 +40,15 @@ export class AgentPointerOperationQueue {
 		return { ...this.lastInput };
 	}
 
-	run<T>({ operation }: { operation: () => Promise<T> }): Promise<T> {
-		// A timed-out queued click must never land after the caller has moved on.
-		const deadline = performance.now() + POINTER_REQUEST_TIMEOUT_MS;
+	run<T>({
+		operation,
+		deadline = Date.now() + POINTER_REQUEST_TIMEOUT_MS,
+	}: {
+		operation: () => Promise<T>;
+		deadline?: number;
+	}): Promise<T> {
 		const result = this.queue.then(() => {
-			if (performance.now() >= deadline) {
-				throw new AgentPointerError({
-					statusCode: 504,
-					message: "Pointer action expired in the input queue.",
-				});
-			}
+			assertInputDeadline({ deadline });
 			return operation();
 		});
 		this.queue = result.then(
@@ -51,13 +59,16 @@ export class AgentPointerOperationQueue {
 	}
 
 	runInput<T>({
+		deadline = Date.now() + POINTER_REQUEST_TIMEOUT_MS,
 		inputMode = DEFAULT_AGENT_POINTER_INPUT_MODE,
 		operation,
 	}: {
+		deadline?: number;
 		inputMode?: AgentPointerInputMode;
 		operation: (input: { session: AgentPointerInputSession }) => Promise<T>;
 	}): Promise<T> {
 		return this.run({
+			deadline,
 			operation: async () => {
 				const session = await this.input.begin({ inputMode });
 				this.lastInput = {
@@ -65,7 +76,8 @@ export class AgentPointerOperationQueue {
 					backend: session.backend,
 				};
 				try {
-					return await operation({ session });
+					assertInputDeadline({ deadline });
+					return await operation({ session: { ...session, deadline } });
 				} finally {
 					await this.input.end({ session });
 				}
