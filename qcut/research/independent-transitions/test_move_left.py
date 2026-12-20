@@ -73,6 +73,39 @@ class MoveLeftTests(unittest.TestCase):
                     self.assertEqual(actual[start:start + stride], wanted, f"frame {i}")
                 self.out.unlink()
 
+    def test_axis_motion_moves_both_sources_but_wipes_keep_coordinates(self):
+        a, b = self.a.read_bytes(), self.b.read_bytes()
+        for preset, expected in {
+            "move-down": b[8:] + a[:8],
+            "move-up": a[8:] + b[:8],
+        }.items():
+            with self.subTest(preset=preset):
+                self.assertEqual(self.invoke(preset=preset, width=2, height=2), a + expected)
+                self.out.unlink()
+
+        self.a.write_bytes(bytes([10, 20, 30, 255]) * 4)
+        self.b.write_bytes(bytes([40, 50, 60, 255]) * 4)
+        for preset, row in {
+            "wipe-left": [10, 10, 40, 40],
+            "wipe-right": [40, 40, 10, 10],
+            "dissolve": [25, 25, 25, 25],
+        }.items():
+            with self.subTest(preset=preset):
+                output = self.invoke(preset=preset)
+                self.assertEqual(list(output[16:32:4]), row)
+                self.out.unlink()
+
+    def test_strobe_restarts_its_hold_sequence_at_each_cut(self):
+        for sequence in ("ABABBBAABBABAABBB", "ABABBBBAAABBBAABAAAABBBBAAAAAB"):
+            with self.subTest(length=len(sequence)):
+                n = len(sequence)
+                a, b = bytes([255, 0, 0, 255]), bytes([0, 0, 255, 255])
+                self.a.write_bytes(a * (n // 2))
+                self.b.write_bytes(b * (n - n // 2))
+                result = self.invoke(preset="strobe", frames=n, width=1)
+                self.assertEqual(result, b"".join(a if key == "A" else b for key in sequence))
+                self.out.unlink()
+
     def test_shortest_windows_and_input_order(self):
         a, b = self.a.read_bytes(), self.b.read_bytes()
         self.assertEqual(self.invoke(), a + a[8:] + b[:8])
