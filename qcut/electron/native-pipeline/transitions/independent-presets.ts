@@ -1,3 +1,5 @@
+import { INDEPENDENT_CATALOG } from "./independent-catalog.js";
+
 // Pin the resource version. A translated title can name several unrelated effects.
 export const MOVE_LEFT = {
 	id: "move-left",
@@ -17,7 +19,11 @@ export const PAGE_TURN = {
 	packageHash: "8bed2cd10ef9673107511b411b8179a1",
 } as const;
 
-export const INDEPENDENT_TRANSITIONS = [MOVE_LEFT, PAGE_TURN] as const;
+export const INDEPENDENT_TRANSITIONS = [
+	MOVE_LEFT,
+	PAGE_TURN,
+	...INDEPENDENT_CATALOG,
+] as const;
 export type IndependentPreset = (typeof INDEPENDENT_TRANSITIONS)[number];
 
 export function resolveIndependentPreset({ value }: { value: string }) {
