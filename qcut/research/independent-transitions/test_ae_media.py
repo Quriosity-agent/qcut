@@ -102,6 +102,17 @@ class HostTests(unittest.TestCase):
                 self.assertEqual(self.render()[4], expected)
 
     @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_non_power_of_two_texel_rounding(self):
+        plate = Image.new("RGBA", (13, 13), (0, 0, 0, 255))
+        plate.putpixel((1, 0), (36, 0, 0, 255))
+        plate.putpixel((1, 1), (36, 0, 0, 255))
+        plate.save(self.seq / "one.png")
+        self.recipe["layers"] = [dict(source="image", asset="test")]
+        self.build()
+        # 110/256 of 36 is 15.46875, exactly the low-side Q4 tie.
+        self.assertEqual(self.render(width=7, height=7)[4], (16, 0, 0, 255))
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
     def test_aspect_switch_owns_equal_boundary_and_rotates_after_crop(self):
         plate = Image.new("RGBA", (2, 2), A)
         plate.putpixel((0, 1), (255, 255, 0, 255))
