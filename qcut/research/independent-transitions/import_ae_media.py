@@ -341,6 +341,17 @@ def write_sequence(stream, recipe, package):
         line(stream, mode, count, offset, split, cut)
         return write_films(stream, package, mode, write_texture=write_texture,
                            sequence_frames=sequence_frames)
+    if mode == "app-switch":
+        if (count, offset, split, cut) != (1, 0, 0, .5):
+            raise ValueError("Invalid app switch timing")
+        line(stream, mode, count, offset, split, cut)
+        root = package / "AmazingFeature" / "image"
+        for name in ("background", "maskA", "topA", "botA", "midA", "mskA", "maskB", "topB", "botB"):
+            path = (root / (name + ".png")).resolve(strict=True)
+            if not path.is_relative_to(package.resolve()) or not path.is_file():
+                raise ValueError("Image must be inside the package")
+            write_texture(stream, sequence_frames(path))
+        return
     if mode in sprites:
         if count != sprites[mode][0][1] or (offset, split, cut) != (0, 0, .5):
             raise ValueError("Invalid sprite timing")
