@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "ae-blend.hpp"
+#include "ae-card-projection.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
 
@@ -12,7 +13,8 @@ namespace qcut::transitions::ae {
 struct WindowPose {
   float cx = .5f, cy = .5f, width = 1, height = 1, degrees = 0;
   float radius = 0, feather = 0, opacity = 1;
-  bool inner = false, mirror = false;
+  bool inner = false, mirror = false, expanded = false;
+  float pitch = 0, yaw = 0, anchorX = .5f, anchorY = .5f;
 };
 
 inline void renderWindow(const Sampler& size, Pixels src, Output dst, const WindowPose& pose,
@@ -29,7 +31,8 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst, const Wind
   const float xx = c * width + padding, yy = c * height + padding;
   const float xy = -s * height, yx = s * width;
   const float det = xx * yy - xy * yx;
-  if (!pose.mirror && pose.degrees == 0 &&
+  const bool projected = pose.pitch != 0 || pose.yaw != 0;
+  if (!projected && !pose.mirror && pose.degrees == 0 &&
       (std::abs(pose.cx - .5f) > .5f * (1 + pose.width) ||
        std::abs(pose.cy - .5f) > .5f * (1 + pose.height)))
     return;
@@ -52,10 +55,17 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst, const Wind
     });
     src = scratch;
   }
+  // A 50 mm camera on a 36 mm gate.
+  const CardProjection plane(c, s, pose.yaw * radians, pose.pitch * radians, w / .72f);
   parallelPass(size, dst, [&](float x, float y, std::size_t index) {
     const float dx = x - cx, dy = y - cy;
     UV uv{.5f + (c * dx + s * dy) * sx, .5f + (c * dy - s * dx) * sy};
-    if (pose.degrees != 0 && det != 0) {
+    if (projected) {
+      // Intersect the viewing ray with the tilted card, including its reverse side.
+      float px, py;
+      if (!plane.intersect(x - .5f * w, y - .5f * h, dx, dy, px, py)) return readColor(dst, index);
+      uv = {pose.anchorX + px * sx, pose.anchorY + py * sy};
+    } else if ((pose.degrees != 0 || pose.expanded) && det != 0) {
       // Invert the expanded plane around the fixed vertex opposite the diagonal.
       const float anchor = uv.u <= uv.v ? -4.5f : 5.5f;
       const float du = uv.u - anchor, dv = uv.v + anchor - 1;
