@@ -294,6 +294,13 @@ export const CATEGORIES: CategoryDef[] = [
 
 // ─── Non-Editor Commands ─────────────────────────────────────────────
 
+const TRANSITION_ENGINE = f(
+	"--engine",
+	"string",
+	"Select jianying-local or the independent research renderer (source checkout only)",
+	{ enum: ["jianying-local", "independent"], default: "jianying-local" }
+);
+
 const MANIFEST_CONFIG_DESCRIPTION =
 	"QCut compose manifest JSON path (format: `qcut compose schema`)";
 
@@ -447,26 +454,33 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 	},
 	"transition-list": {
 		name: "transition-list",
-		description:
-			"List QCut Transition Lab presets backed by the local Jianying runtime",
+		description: "List presets available for the selected transition engine",
 		category: "transition",
-		flags: [],
-		examples: ["qcut transition list --json"],
+		flags: [TRANSITION_ENGINE],
+		examples: [
+			"qcut transition list --json",
+			"bun run qcut transition list --engine independent --json",
+		],
 	},
 	"transition-doctor": {
 		name: "transition-doctor",
 		description:
-			"Check the local Jianying app, QCut bridge, and transition packages",
+			"Check the selected transition engine and its local dependencies",
 		category: "transition",
-		flags: [],
-		examples: ["qcut transition doctor --json"],
+		flags: [TRANSITION_ENGINE],
+		examples: [
+			"qcut transition doctor --json",
+			"bun run qcut transition doctor --engine independent --json",
+		],
 	},
 	"transition-render": {
 		name: "transition-render",
 		description:
-			"Join two videos with a Transition Lab preset using the local Jianying runtime",
+			"Join two videos with a transition and export a silent H.264 MP4",
 		category: "transition",
 		flags: [
+			TRANSITION_ENGINE,
+			f("--force", "boolean", "Replace an existing output file"),
 			f("--preset", "string", "Transition Lab preset ID or localized name", {
 				required: true,
 			}),
@@ -480,6 +494,7 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 		],
 		examples: [
 			"qcut transition render --preset jianying-local-traverse-3 --input-a a.mp4 --input-b b.mp4 --output joined.mp4",
+			"bun run qcut transition render --engine independent --preset move-left --input-a a.mp4 --input-b b.mp4 --output joined.mp4 --json",
 		],
 	},
 	"filter-lab-list": {
