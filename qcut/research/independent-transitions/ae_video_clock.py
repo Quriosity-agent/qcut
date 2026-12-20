@@ -122,6 +122,10 @@ def _asset_clock(path: Path) -> tuple[int, int, float]:
         raise ValueError("Unable to measure the local video plate clock") from exc
 
 
+def _float32(value: float) -> float:
+    return struct.unpack(">f", struct.pack(">f", value))[0]
+
+
 def _seek_table(path: Path, frames: int, rate: float) -> tuple[int, ...]:
     # A decoder restart seeks in presentation time. Sequential reads instead
     # advance the decode cursor, even if sample durations are unequal.
@@ -141,9 +145,15 @@ def _seek_table(path: Path, frames: int, rate: float) -> tuple[int, ...]:
     except (OSError, subprocess.SubprocessError, KeyError, IndexError, TypeError,
             ArithmeticError, ValueError) as exc:
         raise ValueError("Unable to read video plate presentation timestamps") from exc
+    # The decoder truncates each frame interval to microseconds before
+    # converting the accumulated time to its 44.1 kHz seek clock.
+    interval_us = int(_float32(1_000_000 / rate))
+    timescale = 44_100
     table = []
     for index in range(frames):
-        target, = struct.unpack(">f", struct.pack(">f", index / rate))
+        seconds = _float32(index * interval_us / 1_000_000)
+        ticks = int(_float32(seconds * timescale))
+        target = Fraction(ticks, timescale)
         table.append(max(0, bisect_right(times, target) - 1))
     return tuple(table)
 
@@ -217,8 +227,8 @@ def video_clock(path: Path) -> VideoClock:
             else:
                 frames, micros = count, ticks * 1_000_000 // scale
             # The animation API exposes truncated microseconds as float milliseconds.
-            ms, = struct.unpack(">f", struct.pack(">f", micros / 1000))
-            if not 1 <= frames <= min(2 * count, 240) or ms <= 0:
+            ms = _float32(micros / 1000)
+            if not 1 <= frames <= 240 or ms <= 0:
                 raise ValueError("Invalid effective video frame count or duration")
             clock = VideoClock(frames, ms)
             if not 0 < clock.fps <= 240:
