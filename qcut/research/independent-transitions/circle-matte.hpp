@@ -1,7 +1,6 @@
 #pragma once
 
-#include "sampling.hpp"
-#include <vector>
+#include "ae-mask.hpp"
 
 namespace qcut::transitions {
 
@@ -37,14 +36,7 @@ class CircleMatte {
   static std::vector<std::uint8_t> rasterize(const Sampler& image) {
     const auto [small, large] = std::minmax(image.width, image.height);
     const double scale = 1080 / (0.6 * small + 0.4 * large);
-    std::vector<std::uint8_t> result(image.width * image.height);
-    for (std::size_t y = 0; y < image.height; ++y) {
-      const double v = (y + 0.5 - image.height * 0.5) * scale;
-      for (std::size_t x = 0; x < image.width; ++x) {
-        result[y * image.width + x] = sample((x + 0.5 - image.width * 0.5) * scale, v);
-      }
-    }
-    return result;
+    return ae::rasterize(image, scale, sample);
   }
 };
 
