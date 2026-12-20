@@ -24,8 +24,8 @@ const root =
 	path.basename(moduleRoot) === "dist" ? path.dirname(moduleRoot) : moduleRoot;
 const directory = path.join(root, "research", "independent-transitions");
 const flags = ["-std=c++20", "-O3", "-Wall", "-Wextra"];
-const sources = ["transition-cli.cpp", "move-left.hpp"].map((file) =>
-	path.join(directory, file)
+const sources = ["transition-cli.cpp", "move-left.hpp", "page-turn.hpp"].map(
+	(file) => path.join(directory, file)
 );
 
 export async function prepareIndependentRuntime({
