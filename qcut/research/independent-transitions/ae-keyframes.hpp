@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace qcut::transitions::ae {
@@ -112,7 +113,10 @@ class Track {
   std::vector<Segment<N>> keys_;
 
  public:
-  explicit Track(std::initializer_list<Segment<N>> keys) : keys_(keys) {
+  explicit Track(std::initializer_list<Segment<N>> keys)
+      : Track(std::vector<Segment<N>>(keys)) {}
+
+  explicit Track(std::vector<Segment<N>> keys) : keys_(std::move(keys)) {
     if (keys_.empty()) throw std::invalid_argument("Empty AE track");
     for (std::size_t i = 0; i < keys_.size(); ++i) {
       const auto& key = keys_[i];
