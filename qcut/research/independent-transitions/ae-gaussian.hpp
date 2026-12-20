@@ -14,15 +14,27 @@ class GaussianBlur {
   float samples_;
   bool mirrorEncoded_;
 
+  static float radiusFor(const Sampler& full, float amount) {
+    const auto [small, large] = std::minmax(full.width, full.height);
+    return std::max(float(small), large * .5f) * amount / 1000;
+  }
+
   static float samples(float amount) {
     if (amount <= 30) return std::max(2.f, (.5f * amount + 2) * .78f);
     if (amount <= 100) return (.5f * amount + 10) * .66f;
     return (.25f * amount + 50) * .7f;
   }
 
+  static float noise(float x, float y) {
+    const auto fract = [](float z) { return z - std::floor(z); };
+    const float a = fract((x + .3332f) * .1031f), b = fract((y + .3332f) * .1031f);
+    const float d = a * (b + 33.33f) + b * (a + 33.33f) + a * (a + 33.33f);
+    return 2 * fract((a + d + b + d) * (a + d)) - 1;
+  }
+
   // Extraction mattes blur the encoded samples with reflected edges.
   // Footage discards out-of-bounds taps and linearizes the retained samples.
-  void convolve(Pixels src, Output dst, bool vertical, float radius) {
+  void convolve(Pixels src, Output dst, bool vertical, float radius, float dither = 0) {
     const auto extent = int(vertical ? size.height : size.width);
     const auto stride = vertical ? int(size.width) * 4 : 4;
     taps_.clear();
@@ -40,7 +52,15 @@ class GaussianBlur {
       const int at = int(vertical ? y : x);
       Color result{};
       float sum = 0;
-      const auto add = [&](int pos, int sign, Tap tap) {
+      // Only paired taps move. The center sample is taken before spatial dithering.
+      const float shift = dither == 0 || taps_.empty() ? 0
+          : dither * noise(x, size.height - y) * radius / samples_;
+      const auto add = [&](int pos, int sign, Tap tap, float jitter) {
+        if (jitter != 0) {
+          const float delta = std::nearbyint((tap.fraction + sign * jitter) * 256) / 256;
+          pos += sign * int(std::floor(delta));
+          tap.fraction = delta - std::floor(delta);
+        }
         const float d = pos + sign * tap.fraction;
         if (!mirrorEncoded_ && (d < -.5f || d > extent - .5f)) return;
         const auto address = [&](int v) {
@@ -59,10 +79,10 @@ class GaussianBlur {
         }
         sum += tap.weight;
       };
-      add(at, 1, {0, 1, 0});
+      add(at, 1, {0, 1, 0}, 0);
       for (const auto tap : taps_) {
-        add(at - tap.offset, -1, tap);
-        add(at + tap.offset, 1, tap);
+        add(at - tap.offset, -1, tap, shift);
+        add(at + tap.offset, 1, tap, shift);
       }
       for (int c = 0; c < 3; ++c) {
         result[c] = mirrorEncoded_ ? result[c] / sum : 255 * std::pow(result[c] / sum, 1 / 2.2f);
@@ -90,9 +110,23 @@ class GaussianBlur {
     return blur;
   }
 
+  void axis(const Sampler& full, Pixels src, Output dst, Output reduced, Output filtered,
+            float amount, float strength, float quality, float dither, bool vertical) {
+    const float radius = radiusFor(full, amount) * strength;
+    const float ratio = vertical ? float(size.height) / full.height : float(size.width) / full.width;
+    samples_ = samples(amount) * strength *
+        (quality < .5f ? std::pow(10.f, 2 * quality - 1) : 4 * quality - 1);
+    parallelPass(size, reduced, [&](float x, float y, std::size_t) {
+      return full.sampleXY(src, x * full.width / size.width, y * full.height / size.height);
+    });
+    convolve(reduced, filtered, vertical, radius * ratio, dither);
+    parallelPass(full, dst, [&](float x, float y, std::size_t) {
+      return size.sampleXY(filtered, x * size.width / full.width, y * size.height / full.height);
+    });
+  }
+
   void apply(const Sampler& full, float amount, Output image, Output scratch) {
-    const auto [small, large] = std::minmax(full.width, full.height);
-    const float radius = std::max(float(small), large * .5f) * amount / 1000;
+    const float radius = radiusFor(full, amount);
     convolve(image, scratch, false, radius * size.width / full.width);
     convolve(scratch, image, true, radius * size.height / full.height);
   }
