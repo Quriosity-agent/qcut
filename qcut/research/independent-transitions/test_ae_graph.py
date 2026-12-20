@@ -26,7 +26,8 @@ class GraphTests(MediaFixture):
         self.assertTrue(required <= recipes.keys())
         texture = np.full((8, 12, 4), (160, 120, 80, 255), np.uint8)
         for name in sorted(required):
-            with self.subTest(name=name), patch("import_ae_media.media_frames", return_value=[texture]):
+            with self.subTest(name=name), patch("import_ae_media.video_rate", return_value=30), \
+                    patch("import_ae_media.media_frames", return_value=[texture]):
                 self.recipe = recipes[name]
                 self.build()
                 for width, height in [(16, 9), (9, 16), (4, 3), (5, 2)]:
