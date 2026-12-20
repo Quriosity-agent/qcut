@@ -58,6 +58,13 @@ class PrismGraphTests(MediaFixture):
                 result = self.sample(plate, op, amount=.3)
                 np.testing.assert_allclose(result[32, 223], expected, atol=1)
 
+    def test_spin_prism_uses_asymmetric_angular_falloff(self):
+        plate = np.zeros((64, 256, 4), np.uint8)
+        plate[:, :, 3] = 255
+        plate[:, 224:, :3] = 255
+        result = self.sample(plate, "spin-prism", amount=.125)
+        np.testing.assert_allclose(result[13, 223], (79, 41, 11, 255), atol=1)
+
     def test_trim_keeps_green_above_cut_until_after_midpoint(self):
         plate = np.full((4, 4, 4), (0, 255, 0, 255), np.uint8)
         black = [[.466667, 100], [.5, 150], [.666667, 150]]
