@@ -21,11 +21,11 @@ MAX_FRAMES = 300
 
 
 def valid_name(name):
-    return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_+ -]+(?:\.(?:mp4|png))?", name)
+    return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_+ -]+(?:\.(?:mp4|png|jpg))?", name)
 
 
 def sequence_frames(folder, *, expected=None, keep_rgb=False):
-    paths = [folder] if folder.suffix == ".png" and folder.is_file() else sorted(folder.glob("*.png"))
+    paths = [folder] if folder.suffix in (".png", ".jpg") and folder.is_file() else sorted(folder.glob("*.png"))
     if expected is not None:
         indexed = {}
         for path in paths:
@@ -45,7 +45,7 @@ def sequence_frames(folder, *, expected=None, keep_rgb=False):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Invalid sequence entry {path}")
         with Image.open(path) as image:
-            if image.format != "PNG" or max(image.size) > 4096:
+            if image.format != ("JPEG" if path.suffix == ".jpg" else "PNG") or max(image.size) > 4096:
                 raise ValueError(f"Invalid frame {path}")
             pixels = np.array(image.convert("RGBA"))
         if keep_rgb:
@@ -59,7 +59,7 @@ def sequence_frames(folder, *, expected=None, keep_rgb=False):
 def media_path(root, asset):
     if not valid_name(asset):
         raise ValueError("Invalid media name")
-    folder = root / {".mp4": "video", ".png": "images"}.get(Path(asset).suffix, "seq")
+    folder = root / {".mp4": "video", ".png": "images", ".jpg": "images"}.get(Path(asset).suffix, "seq")
     path = (folder / asset).resolve(strict=True)
     if not path.is_relative_to(root.resolve()):
         raise ValueError("Media must be inside the resource directory")
@@ -179,7 +179,7 @@ def write_layer(stream, layer, textures, *, clock=None):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
     crop = layer.get("crop", "cover")
-    if (crop not in ("cover", "stretch", "fit", "cover-repeat", "cover-clip", "split", "height", "canvas")
+    if (crop not in ("cover", "stretch", "fit", "fit-top", "cover-repeat", "cover-clip", "split", "height", "canvas")
             or (crop == "canvas" and (source != "image" or not isinstance(layer.get("motion"), dict)))
             or (crop == "split" and (source != "image" or layer.get("packed")))):
         raise ValueError("Invalid layer crop or split plate")
