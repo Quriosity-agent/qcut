@@ -15,6 +15,7 @@ import { homedir, tmpdir } from "node:os";
 import { ElectronApplication, _electron as electron } from "playwright";
 import { join as pathJoin, resolve as pathResolve } from "path";
 import ffmpegStaticPath from "ffmpeg-static";
+import { startElectronScreencast } from "./electron-screencast";
 import type { AppLocale } from "../../../lib/i18n/translations";
 
 const SCREENSHOT_VIDEO_FPS = 2;
@@ -168,6 +169,7 @@ export interface ElectronFixtures {
 	 * Encode a low-frame-rate video of the test from Playwright screenshots
 	 * taken every 500 ms. Off by default because of its cost; turn it on for a
 	 * run with QCUT_E2E_SCREEN_VIDEO=1 or per spec with `test.use`.
+	 * Use QCUT_E2E_SCREEN_VIDEO=cdp to retain fast movements and real timing.
 	 */
 	captureScreenshotVideo: boolean;
 	/**
@@ -371,7 +373,8 @@ export async function cleanupDatabase(page: Page) {
 
 export const test = base.extend<ElectronFixtures>({
 	captureScreenshotVideo: [
-		process.env.QCUT_E2E_SCREEN_VIDEO === "1",
+		process.env.QCUT_E2E_SCREEN_VIDEO === "1" ||
+			process.env.QCUT_E2E_SCREEN_VIDEO === "cdp",
 		{ option: true },
 	],
 	appLocale: ["zh", { option: true }],
@@ -493,6 +496,22 @@ export const test = base.extend<ElectronFixtures>({
 
 		await navigateToProjects(page);
 
+		if (captureScreenshotVideo && process.env.QCUT_E2E_SCREEN_VIDEO === "cdp") {
+			try {
+				const finish = await startElectronScreencast({
+					page,
+					outputPath: testInfo.outputPath("screen-recording.mp4"),
+				});
+				try {
+					await use(page);
+				} finally {
+					await finish();
+				}
+			} finally {
+				await cleanupDatabase(page);
+			}
+			return;
+		}
 		if (captureScreenshotVideo) {
 			try {
 				frameDirectoryPath = testInfo.outputPath("screen-recording-frames");
