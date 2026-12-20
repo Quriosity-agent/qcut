@@ -22,7 +22,8 @@ class GraphTests(MediaFixture):
 
         recipes = {r["id"]: r for r in json.loads(CATALOG.read_text()) if "graph" in r}
         required = {"ae-rose-petals", "ae-window-open", "ae-fire-spread", "ae-smoke-dissolve",
-                    "ae-wave-refraction", "ae-water-memory"}
+                    "ae-wave-refraction", "ae-water-memory", "ae-pixel-interference",
+                    "ae-frame-border", "ae-electric-spark"}
         self.assertTrue(required <= recipes.keys())
         texture = np.full((8, 12, 4), (160, 120, 80, 255), np.uint8)
         for name in sorted(required):
@@ -43,6 +44,49 @@ class GraphTests(MediaFixture):
         ])
         self.build()
         self.assertEqual(self.render(), [A] + [B] * 8)
+
+    def test_keyed_brightness_and_multiply(self):
+        self.recipe["graph"] = [
+            dict(id="dim", op="brightness", inputs=["B"], amount=[[0, -.1, "hold"], [.5, 0]]),
+            dict(id="result", op="blend", mode="multiply", inputs=["dim", "A"],
+                 opacity=[[0, 0, "hold"], [.75, 1]]),
+        ]
+        self.build()
+        frames = self.render(width=3, height=5)
+        self.assertEqual(frames[3], (0, 16, 180, 255))
+        self.assertEqual(frames[4], B)
+        self.assertEqual(frames[6], (0, 2, 0, 255))
+
+    def test_reject_bad_brightness_tracks(self):
+        for invalid in (1.01, -2, float("nan"), [[0, 0], [0, .25]]):
+            self.recipe["graph"] = [dict(id="dim", op="brightness", amount=invalid)]
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.build()
+
+    def test_brightness_negative_and_highlight_ranges(self):
+        self.recipe["graph"] = [dict(id="lit", op="brightness", amount=[
+            [0, -1, "hold"], [.25, -.5, "hold"], [.375, 0, "hold"],
+            [.5, .7, "hold"], [.625, .85, "hold"], [.75, 1],
+        ])]
+        self.build()
+        self.assertEqual(self.render()[1:-1], [
+            (74, 5, 0, 255), (106, 8, 0, 255), A, (234, 39, 0, 255),
+            (243, 48, 0, 255), (249, 55, 0, 255), (249, 55, 0, 255),
+        ])
+
+    def test_cover_repeats_after_both_positive_and_negative_shifts(self):
+        texture = np.zeros((4, 4, 4), np.uint8)
+        texture[..., 3] = 255
+        texture[..., 0] = np.arange(16).reshape(4, 4)
+        layer = dict(source="image", asset="test", crop="cover-repeat",
+                     variants=[dict(minAspect=0, shiftX=.25, shiftY=-.25)])
+        self.recipe["graph"] = [dict(id="repeat", op="layers", layers=[layer])]
+        with patch("import_ae_media.media_frames", return_value=[texture]):
+            self.build()
+        self.render(width=4, height=4, n=3)
+        data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(3, 4, 4, 4)
+        np.testing.assert_array_equal(data[1], np.roll(texture, (1, -1), axis=(0, 1)))
+
 
     def test_reverse_clock_and_gate(self):
         self.recipe["graph"][0].update(start=.25, stop=.75, origin=.75, rate=-2,
