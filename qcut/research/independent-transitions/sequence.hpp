@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "sequence-sprites.hpp"
+#include "sequence-films.hpp"
 #include <optional>
 
 namespace qcut::transitions {
@@ -17,6 +18,7 @@ class Sequence {
   std::optional<ae::MediaArchive::Texture> auxiliary_;
 
   SequenceSprites sprites_;
+  SequenceFilms films_;
 
   struct Crop {
     float x, y, width, height;
@@ -41,7 +43,8 @@ class Sequence {
                    (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
-                    mode_ == "straight-wide" || SequenceSprites::supports(mode_)));
+                    mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
+                    SequenceFilms::supports(mode_)));
     return archive_.readTexture();
   }
 
@@ -67,6 +70,7 @@ class Sequence {
                                           auxiliary_->size.height == plate_.size.height)));
     }
     sprites_.load(archive_, mode_, count_);
+    films_.load(archive_, mode_, plate_);
     archive_.finishIndex();
   }
 
@@ -75,6 +79,7 @@ class Sequence {
     inputs_.prepare(a, b);
     const double p = std::round(progress * 1e6) / 1e6;
     if (sprites_.active()) return sprites_.render(image_, archive_, plate_, a, b, out, p);
+    if (films_.active()) return films_.render(image_, archive_, plate_, a, b, out, p);
     const int index = frame(p);
     const Pixels color = archive_.fetch(plate_, index);
     const Pixels mask = auxiliary_ ? archive_.fetch(*auxiliary_, index) : Pixels{};
