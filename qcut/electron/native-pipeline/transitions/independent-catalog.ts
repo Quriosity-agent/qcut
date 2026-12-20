@@ -30,9 +30,39 @@ const versions = [
 		"5aecc5179026619d6e2cb43670672d4e",
 	],
 	[
+		"bloom",
+		"jianying-local-6914112263645303303",
+		"0e989947965e7ab984a36dd9d009536d",
+	],
+	[
 		"mosaic",
 		"jianying-local-6724866519022440967",
 		"eed93b26d9cd6296b10d2f5065ee396e",
+	],
+	[
+		"blur",
+		"jianying-local-6911569618171597320",
+		"71e1c09c0746659ba25526535ccf602e",
+	],
+	[
+		"square-blur",
+		"jianying-local-7122721406210544164",
+		"afde05a32ba814d6ea9788e8846d7c65",
+	],
+	[
+		"highlight-blur",
+		"jianying-local-7123135366504124936",
+		"8201fabdd755f236590816e8871084ae",
+	],
+	[
+		"bar-blur",
+		"jianying-local-7122387202725646862",
+		"2ff590a0a984932393363ed34f69dd6b",
+	],
+	[
+		"spin-focus",
+		"jianying-local-7215424325036282428",
+		"a9ef4949e5b67ddc7589e5e1fbc22bd5",
 	],
 	[
 		"swirl",
@@ -151,6 +181,21 @@ const versions = [
 	["ring-space", "jianying-local-3d-space", "aaecc038f6543411f601608fc5539f0b"],
 	["radial-zoom", "jianying-local-radial", "06cc8d49c558d57e21207f68a6a7dbc0"],
 	[
+		"spin-ccw",
+		"jianying-local-6724226603372515853",
+		"b50a075faf1bd684d97c1591a62c1d91",
+	],
+	[
+		"spin-cw",
+		"jianying-local-6724226684721041932",
+		"7f8f7b361356188923ce20545e2856ae",
+	],
+	[
+		"zoom-forward",
+		"jianying-local-6724226861666144779",
+		"0d5c6e143e5d5bdce8b4728511dd81ed",
+	],
+	[
 		"sweep-up",
 		"jianying-local-6724227090872275463",
 		"f941809bfd23e7c058db37ae8596408a",
@@ -166,9 +211,34 @@ const versions = [
 		"3b51cd7d0fd2f5e6938bec0f0a77c4ef",
 	],
 	[
+		"sweep-up-right",
+		"jianying-local-6724227870559834635",
+		"21b08aee325a9f9eac95f2adba50ed35",
+	],
+	[
+		"sweep-down-right",
+		"jianying-local-6724228621742903815",
+		"6eb50d77fd573a8b99674d1cd0477569",
+	],
+	[
 		"sweep-left",
 		"jianying-local-6724227717195108867",
 		"6a42e759eaf373242b4a28421b3c0f54",
+	],
+	[
+		"sweep-up-left",
+		"jianying-local-6724230442679013902",
+		"611aaba8ff4ee3b26d61cbaeadb4011f",
+	],
+	[
+		"sweep-down-left",
+		"jianying-local-6724230577211314695",
+		"fdf95a6935ba4eb43e226bce70720923",
+	],
+	[
+		"shake",
+		"jianying-local-7198100561235808825",
+		"a64a0a29373a550f1a85b5d9ca6cf78a",
 	],
 ] as const;
 
