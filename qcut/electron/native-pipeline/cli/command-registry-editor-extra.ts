@@ -17,7 +17,18 @@ export function createExtraEditorCommands({
 		examples?: string[]
 	) => CommandDef;
 }): Record<string, CommandDef> {
+	const pointerIdFlag = f(
+		"--pointer-id",
+		"string",
+		"Name of the virtual cursor to control"
+	);
+	const windowIdFlag = f(
+		"--window-id",
+		"number",
+		"Window id from editor:windows"
+	);
 	const pointerTargetFlags = () => [
+		pointerIdFlag,
 		f("--target", "string", "Semantic target, for example panel.text"),
 		f("--ref", "string", "Snapshot ref, for example @e12"),
 		f("--x", "number", "Editor viewport X coordinate"),
@@ -34,11 +45,7 @@ export function createExtraEditorCommands({
 		f("--duration-ms", "number", "Pointer movement duration in milliseconds", {
 			default: 220,
 		}),
-		f(
-			"--window-id",
-			"number",
-			"BrowserWindow id from editor:windows (default: first window)"
-		),
+		windowIdFlag,
 		f(
 			"--modifiers",
 			"string",
@@ -295,6 +302,23 @@ export function createExtraEditorCommands({
 				"qcut-pipeline editor:snapshot:check --ref @e12 --no-checked --json",
 			]
 		),
+		"editor:pointer:swarm": ed(
+			"editor:pointer:swarm",
+			"Glide up to 12 named cursors together without dispatching input",
+			[
+				f(
+					"--data",
+					"string",
+					"JSON array of {pointerId, x, y} or {pointerId, ref} targets, or @file",
+					{ required: true }
+				),
+				f("--duration-ms", "number", "Motion duration in ms (0–5000)"),
+				windowIdFlag,
+			],
+			[
+				`qcut editor pointer swarm --data '[{"pointerId":"Cut","x":100,"y":200},{"pointerId":"Mix","x":420,"y":320}]' --json`,
+			]
+		),
 		"editor:pointer:move": ed(
 			"editor:pointer:move",
 			"Move the visible Agent pointer without activating QCut by default",
@@ -350,6 +374,8 @@ export function createExtraEditorCommands({
 			"editor:pointer:drag",
 			"Drag between snapshot refs or editor coordinates; HTML5 drag-and-drop sources such as media panel items are intercepted and dropped on the destination",
 			[
+				pointerIdFlag,
+				windowIdFlag,
 				f("--from", "string", "Semantic starting target"),
 				f("--to", "string", "Semantic destination target"),
 				f("--from-ref", "string", "Starting snapshot ref"),
@@ -452,8 +478,8 @@ export function createExtraEditorCommands({
 		),
 		"editor:pointer:hide": ed(
 			"editor:pointer:hide",
-			"Hide the Agent pointer overlay",
-			[],
+			"Hide one named cursor or clear all cursors if no name is given",
+			[pointerIdFlag, windowIdFlag],
 			["qcut-pipeline editor:pointer:hide --json"]
 		),
 		"editor:windows": ed(
@@ -480,13 +506,15 @@ export function createExtraEditorCommands({
 		"editor:pointer:state": ed(
 			"editor:pointer:state",
 			"Read the Agent pointer overlay state: position, action, pressed button, input mode",
-			[],
+			[pointerIdFlag, windowIdFlag],
 			["qcut editor pointer state --json"]
 		),
 		"editor:pointer:drop-files": ed(
 			"editor:pointer:drop-files",
 			"Drop local files on a target as an external HTML5 file drop (media panel import, file drop zones)",
 			[
+				pointerIdFlag,
+				windowIdFlag,
 				f("--files", "string", "Comma-separated local file paths", {
 					required: true,
 				}),
@@ -533,6 +561,8 @@ export function createExtraEditorCommands({
 			"editor:pointer:sequence",
 			"Run pointer, keyboard, wait, and snapshot actions in one session",
 			[
+				pointerIdFlag,
+				windowIdFlag,
 				f("--actions", "string", "JSON action array or @file", {
 					required: true,
 				}),
