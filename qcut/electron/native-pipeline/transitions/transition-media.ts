@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { getFFprobePath } from "../../ffmpeg/paths.js";
 import { buildJianyingRawDecodeFilter } from "../../jianying-transition/video-filters.js";
 
@@ -13,78 +14,70 @@ function appendBounded({ current, chunk }: { current: string; chunk: Buffer }) {
 		: combined.slice(-MAX_CAPTURED_PROCESS_OUTPUT);
 }
 
-export function runProcess({
-	signal,
-	command,
-	args,
-	env,
-}: {
+interface ProcessOptions {
 	signal?: AbortSignal;
 	command: string;
 	args: string[];
 	env?: NodeJS.ProcessEnv;
-}): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, args, {
-			signal,
-			env,
-			stdio: ["ignore", "pipe", "pipe"],
-			windowsHide: true,
-		});
-		let output = "";
-		child.stdout.on("data", (chunk: Buffer) => {
-			output = appendBounded({ current: output, chunk });
-		});
-		child.stderr.on("data", (chunk: Buffer) => {
-			output = appendBounded({ current: output, chunk });
-		});
-		child.on("error", reject);
-		child.on("close", (code, signal) => {
-			if (code === 0) {
-				resolve();
-				return;
-			}
-			reject(
-				new Error(
-					`${path.basename(command)} failed (${signal ?? code ?? "unknown"}): ${output.trim()}`
-				)
-			);
-		});
-	});
+	onLine?: (line: string) => void;
+}
+
+export async function runProcess(options: ProcessOptions): Promise<void> {
+	await captureProcess(options);
 }
 
 function captureProcess({
 	signal,
 	command,
 	args,
-}: {
-	signal?: AbortSignal;
-	command: string;
-	args: string[];
-}): Promise<string> {
+	env,
+	onLine,
+}: ProcessOptions): Promise<string> {
 	return new Promise((resolve, reject) => {
+		signal?.throwIfAborted();
 		const child = spawn(command, args, {
-			signal,
+			env,
 			stdio: ["ignore", "pipe", "pipe"],
 			windowsHide: true,
 		});
 		let stdout = "";
 		let stderr = "";
+		let failure: unknown;
+		// A FIFO peer can be blocked in open(2) before FFmpeg installs its handlers.
+		// Wait for close before removing pipes or publishing any staged file.
+		const stop = () => {
+			if (child.exitCode === null && child.signalCode === null)
+				child.kill("SIGKILL");
+		};
+		signal?.addEventListener("abort", stop, { once: true });
 		child.stdout.on("data", (chunk: Buffer) => {
 			stdout = appendBounded({ current: stdout, chunk });
 		});
+		if (onLine) {
+			createInterface({ input: child.stdout }).on("line", (line) => {
+				if (failure || signal?.aborted) return;
+				try {
+					onLine(line);
+				} catch (error) {
+					failure = error;
+					stop();
+				}
+			});
+		}
 		child.stderr.on("data", (chunk: Buffer) => {
 			stderr = appendBounded({ current: stderr, chunk });
 		});
-		child.on("error", reject);
-		child.on("close", (code) => {
-			if (code === 0) {
-				resolve(stdout);
-				return;
-			}
+		child.on("error", (error) => {
+			failure = error;
+		});
+		child.on("close", (code, reason) => {
+			signal?.removeEventListener("abort", stop);
+			if (signal?.aborted) return reject(signal.reason);
+			if (failure) return reject(failure);
+			if (code === 0) return resolve(stdout);
 			reject(
 				new Error(
-					`${path.basename(command)} failed (${code ?? "unknown"}): ${stderr.trim()}`
+					`${path.basename(command)} failed (${reason ?? code ?? "unknown"}): ${(stderr || stdout).trim()}`
 				)
 			);
 		});
