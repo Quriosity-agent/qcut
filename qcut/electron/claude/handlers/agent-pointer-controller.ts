@@ -90,6 +90,7 @@ interface PressCycleOptions {
 	action: "click" | "double-click" | "right-click";
 	button: AgentPointerButton;
 	clickCount: number;
+	holdMs?: number;
 	modifiers?: AgentKeyboardModifier[];
 }
 
@@ -312,6 +313,7 @@ export class AgentPointerController {
 						action: "click",
 						button,
 						clickCount: count,
+						holdMs: request.holdMs,
 						modifiers: request.modifiers,
 					});
 				}
@@ -695,6 +697,7 @@ export class AgentPointerController {
 		const points = buildPointerMovementPath({
 			from: this.currentPosition,
 			to: resolvedTarget,
+			steps: action === "click" && durationMs === 0 ? 1 : undefined,
 		});
 		await this.moveAlongPath({
 			session,
@@ -784,6 +787,7 @@ export class AgentPointerController {
 		action,
 		button,
 		clickCount,
+		holdMs = POINTER_PRESS_MS,
 		modifiers,
 	}: PressCycleOptions): Promise<void> {
 		this.visual.update({
@@ -802,7 +806,7 @@ export class AgentPointerController {
 			clickCount,
 			modifiers,
 		});
-		await this.sleep({ durationMs: POINTER_PRESS_MS });
+		if (holdMs > 0) await this.sleep({ durationMs: holdMs });
 		await this.input.sendMouse({
 			session,
 			type: "mouseUp",
