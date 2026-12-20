@@ -66,7 +66,53 @@ void tileMask() {
   } catch (const std::length_error&) {}
 }
 
+void verifyDepth() {
+  constexpr int size = 1024;
+  Frame ramp(4 * size * size), black(ramp.size()), out(ramp.size());
+  for (int y = 0; y < size; ++y)
+    for (int x = 0; x < size; ++x) {
+      const auto p = (y * size + x) * 4;
+      ramp[p] = std::nearbyint(x * 255.f / (size - 1));
+      ramp[p + 1] = std::nearbyint(y * 255.f / (size - 1));
+      ramp[p + 2] = ramp[p + 3] = black[p + 3] = 255;
+    }
+  CameraEffect effect(size, size, "camera-spring");
+  effect.render(ramp, black, out, .18);
+  // At this grazing angle the thin side and front round to the same depth.
+  const auto edge = 4 * (290 * size + 290);
+  assert(out[edge] == 0 && out[edge + 1] == 56 && out[edge + 2] == 255);
+
+  Frame patch(512 * 512 * 4, 255), result(patch.size());
+  CameraEffect fly(512, 512, "camera-fly");
+  fly.render(patch, patch, result, .17);
+  assert(result[4 * (261 * 512 + 256) + 3] == 0);
+  assert(result[4 * (261 * 512 + 257) + 3] == 255);
+}
+
+void sharedEdge() {
+  using namespace qcut::transitions::depth;
+  const Frame red{255, 0, 0, 255}, blue{0, 0, 255, 255};
+  auto draw = [&](int reverse) {
+    Scene scene({0, 0, 10}, Composite::Replace, 0);
+    const auto axis = X.roll(pi * .25f);
+    for (int i : {-1, 1}) {
+      const int sign = i * reverse;
+      scene.add(sign < 0 ? red : blue, axis * (sign * 5), axis * 5, Y.roll(pi * .25f) * 10);
+    }
+    Frame buffer, out(4);
+    scene.draw(Sampler(1, 1), out, buffer, true);
+    for (std::size_t i = 3; i < buffer.size(); i += 4) assert(buffer[i] == 255);
+    return buffer;
+  };
+  assert(draw(1) == draw(-1));
+}
+
 int main() {
+  verifyDepth();
+  sharedEdge();
+  assert(camera::phaseAt(210, 200, 400) == 0);
+  assert(camera::phaseAt(211, 200, 400) == 11. / 400);
+  assert(camera::ranked(210, 200, 400, 25) == 3. / 400);
   // Mean RGBA from the 41-frame native solid-color probe, sampled at frames 10, 20 and 30.
   check("camera-shutters", {162.75f, 19.34f, 12.432f, 255},
         {107.564f, 19.294f, 73.528f, 255}, {5.281f, 14.9f, 143.107f, 255});
