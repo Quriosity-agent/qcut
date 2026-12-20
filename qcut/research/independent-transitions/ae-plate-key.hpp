@@ -108,6 +108,7 @@ struct PlateKey {
       auto p = readColor(src, i);
       const float a = early ? vertical[i + 3] : texture(plane, vertical, {x / image.width, y / image.height})[3];
       for (auto& v : p) v *= a / 255;
+      if (key) p[3] = a;
       return p;
     });
   }
