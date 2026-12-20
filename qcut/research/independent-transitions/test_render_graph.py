@@ -28,7 +28,32 @@ void rejects(Action action) {
   } catch (const Error&) {}
 }
 
+void checkMaskedBranch() {
+  struct Blend {
+    bool masked;
+    void validate(bool) const {
+      if (masked) throw std::invalid_argument("Expected matte");
+    }
+    void validateMasked() const {
+      if (!masked) throw std::invalid_argument("Unexpected matte");
+    }
+  };
+  using Group = RenderGraph<Blend, 6, 4>;
+  Group group;
+  auto matte = group.add({false}, Group::b);
+  auto front = group.add({false}, Group::a);
+  rejects([&] { group.add({true}, front, Group::b); });
+  rejects([&] { group.addMasked({true}, front, Group::b, {4}); });
+  rejects([&] { group.addMasked({false}, front, Group::b, matte); });
+  const auto plan = group.compile(group.addMasked({true}, front, Group::b, matte));
+  const auto steps = plan.steps();
+  assert(steps.size() == 3 && steps[2].mask == steps.front().output);
+  assert(steps[2].mask != steps[1].output && steps[2].mask != plan.output());
+  assert(steps[2].input == steps[1].output && steps[2].other == 1);
+}
+
 void checkValidation() {
+  checkMaskedBranch();
   Graph graph;
   rejects([&] { graph.compile(Graph::a); });
   rejects([&] { graph.compile({2}); });
