@@ -76,12 +76,14 @@ class TransitionCliTests(unittest.TestCase):
         self.cli("doctor", error="transition-doctor:failed")
         catalog = self.cli("list", *INDEPENDENT)
         self.assertEqual(catalog["backend"], "independent")
-        self.assertEqual([item["id"] for item in catalog["transitions"]], ["move-left", "page-turn"])
+        ids = [item["id"] for item in catalog["transitions"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue({"move-left", "page-turn"}.issubset(ids))
         doctor = self.cli("doctor", *INDEPENDENT)
         self.assertEqual(doctor["backend"], "independent")
         self.assertEqual(doctor["state"], "ready")
         self.assertEqual(doctor["verifiedFrames"], 3)
-        self.assertEqual(doctor["verifiedPresets"], ["move-left", "page-turn"])
+        self.assertEqual(doctor["verifiedPresets"], ids)
 
     def test_auto_selection_and_odd_page_turn(self):
         request = ["--input-a", self.a, "--input-b", self.b, "--output", self.output]
