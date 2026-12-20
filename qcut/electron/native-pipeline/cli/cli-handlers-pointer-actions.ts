@@ -13,6 +13,7 @@ import type {
 } from "../../types/claude-api.js";
 import type { EditorApiClient } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
+import { DEFAULT_TARGET_DURATION_MS } from "./cli-handlers-pointer-click.js";
 import type { CLIRunOptions, CLIResult } from "./cli-runner/types.js";
 import {
 	sleep,
@@ -107,6 +108,24 @@ export function pointerScope(
 	};
 }
 
+function targetDurationFields({
+	options,
+	speed,
+}: {
+	options: CLIRunOptions;
+	speed: number;
+}) {
+	if (options.speed === undefined && options.durationMs === undefined)
+		return {};
+	return {
+		durationMs: scaledDuration(
+			options.durationMs,
+			speed,
+			DEFAULT_TARGET_DURATION_MS
+		),
+	};
+}
+
 export async function postTargetAction({
 	client,
 	options,
@@ -141,10 +160,11 @@ export async function postTargetAction({
 	const speed = speedMultiplier(options);
 	const data = await client.post(`/api/claude/pointer/${action}`, {
 		...target.target,
-		inputMode: pointerInputMode({ options }),
-		...(options.speed !== undefined || options.durationMs !== undefined
-			? { durationMs: scaledDuration(options.durationMs, speed, 220) }
+		...(action === "click" && options.holdMs !== undefined
+			? { holdMs: options.holdMs / speed }
 			: {}),
+		inputMode: pointerInputMode({ options }),
+		...targetDurationFields({ options, speed }),
 		...inputFields.fields,
 		...pointerScope(options),
 	});
@@ -661,9 +681,7 @@ export async function handleDropFiles({
 		...target.target,
 		files,
 		inputMode: pointerInputMode({ options }),
-		...(options.speed !== undefined || options.durationMs !== undefined
-			? { durationMs: scaledDuration(options.durationMs, speed, 220) }
-			: {}),
+		...targetDurationFields({ options, speed }),
 		...inputFields.fields,
 		...pointerScope(options),
 	});
