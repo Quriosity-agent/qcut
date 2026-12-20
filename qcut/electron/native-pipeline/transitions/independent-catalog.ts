@@ -3,6 +3,7 @@ import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transit
 // Only enable the independent renderer for a tested version of each recipe.
 // The label and default duration still belong to the editor catalog.
 const versions = [
+	["smoke", "jianying-local-smoke", "67dc647cf7b1c45ada91d32bebc2bde7"],
 	["overlay", "jianying-local-overlay", "e663d3eadda5e233b48be9e128d1738a"],
 	[
 		"dissolve",
