@@ -17,6 +17,7 @@ export function useJianyingTransitionRuntime() {
 	const refresh = useCallback(async () => {
 		const api = window.electronAPI?.jianyingTransitions;
 		if (!api) {
+			syncRendererMediaPresets({ nativeIds: [] });
 			setState({
 				checking: false,
 				status: null,
@@ -38,6 +39,7 @@ export function useJianyingTransitionRuntime() {
 			setState({ checking: false, status: summary, error: "" });
 			return summary;
 		} catch (cause) {
+			syncRendererMediaPresets({ nativeIds: [] });
 			setState({
 				checking: false,
 				status: null,
