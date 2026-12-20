@@ -27,7 +27,7 @@ const BUILTIN_TRANSITIONS = [
 ] as const;
 export type IndependentPreset = (typeof BUILTIN_TRANSITIONS)[number];
 
-function withAvailableMedia({
+export function withAvailableMedia({
 	nativeIds,
 }: {
 	nativeIds: readonly string[];
