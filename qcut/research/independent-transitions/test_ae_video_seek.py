@@ -53,6 +53,7 @@ class VideoSeekTests(MediaFixture):
     def test_logical_count_and_decoded_count_are_distinct(self):
         self.assertEqual(self.seek(samples=8, decoded=6), [0, 1, 2, 3, 4, 5, 0])
         self.assertEqual(self.seek(samples=8, decoded=10), [0, 1, 2, 3, 4, 5, 6])
+        self.assertEqual(self.seek(samples=8, decoded=4), [0, 1, 2, 3, 0, 0, 1])
 
     def test_invalid_plate_time(self):
         for settings in [dict(speed=float("inf")), dict(seqTime=-1), dict(loop="once"),
