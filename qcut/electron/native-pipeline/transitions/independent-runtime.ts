@@ -14,7 +14,11 @@ import path from "node:path";
 import { getFFmpegPath, getFFprobePath } from "../../ffmpeg/paths.js";
 import { runProcess } from "./transition-media.js";
 
-import { MOVE_LEFT, type IndependentPreset } from "./independent-presets.js";
+import {
+	MOVE_LEFT,
+	PAGE_TURN,
+	type IndependentPreset,
+} from "./independent-presets.js";
 export { MOVE_LEFT };
 export const TRANSITION_HOST = "qcut-transition-host";
 
@@ -136,6 +140,7 @@ export async function inspectIndependentRuntime() {
 		const inputA = path.join(dir, "a.rgba");
 		const inputB = path.join(dir, "b.rgba");
 		const output = path.join(dir, "out.rgba");
+		const pageOutput = path.join(dir, "page.rgba");
 		const a = Buffer.from([1, 2, 3, 255, 4, 5, 6, 255]);
 		const b = Buffer.from([7, 8, 9, 255, 10, 11, 12, 255]);
 		const tools = [getFFmpegPath(), await getFFprobePath()];
@@ -144,18 +149,30 @@ export async function inspectIndependentRuntime() {
 		);
 		await writeFile(inputA, a);
 		await writeFile(inputB, Buffer.concat([b, b]));
-		await renderIndependentFrames({
-			binary,
-			inputA,
-			inputB,
-			output,
-			width: 2,
-			height: 1,
-			frames: 3,
-		});
+		const settings = { binary, inputA, inputB, width: 2, height: 1, frames: 3 };
+		await renderIndependentFrames({ ...settings, preset: MOVE_LEFT, output });
 		const expected = Buffer.concat([a, a.subarray(4), b.subarray(0, 4), b]);
 		if (!(await readFile(output)).equals(expected)) {
 			throw new Error("Independent move-left pixel check failed.");
+		}
+		await renderIndependentFrames({
+			...settings,
+			preset: PAGE_TURN,
+			output: pageOutput,
+		});
+		const page = await readFile(pageOutput);
+		// The first center pixel shows the gray paper back, the second reveals B.
+		if (
+			page.length !== expected.length ||
+			!page.subarray(0, 8).equals(a) ||
+			!page.subarray(16).equals(b) ||
+			!page.subarray(12, 16).equals(b.subarray(4)) ||
+			Math.abs(page[8] - 182) > 1 ||
+			page[8] !== page[9] ||
+			page[9] !== page[10] ||
+			page[11] !== 255
+		) {
+			throw new Error("Independent page-turn pixel check failed.");
 		}
 		return {
 			backend: "independent",
@@ -163,6 +180,7 @@ export async function inspectIndependentRuntime() {
 			presetId: MOVE_LEFT.id,
 			compiled,
 			verifiedFrames: 3,
+			verifiedPresets: [MOVE_LEFT.id, PAGE_TURN.id],
 		};
 	} finally {
 		await rm(dir, { recursive: true, force: true });
