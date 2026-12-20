@@ -14,13 +14,19 @@ import type {
 	AgentPointerRulerLabelsResult,
 	AgentPointerResult,
 	AgentPointerScrollRequest,
+	AgentPointerSwarmRequest,
+	AgentPointerScope,
 	AgentPointerTarget,
 	AgentPointerVisualState,
 	EditorWindowFocusResult,
 	EditorWindowsResult,
 } from "../../types/claude-api.js";
-import { DEFAULT_AGENT_POINTER_INPUT_MODE } from "../../types/claude-api.js";
-import { AgentPointerError } from "../handlers/agent-pointer-controller.js";
+import {
+	MAX_NAMED_POINTERS,
+	DEFAULT_AGENT_POINTER_INPUT_MODE,
+} from "../../types/claude-api.js";
+import { AgentPointerError } from "../handlers/agent-pointer-error.js";
+import { POINTER_REQUEST_TIMEOUT_MS } from "../handlers/agent-pointer-operation-queue.js";
 import { EditorSnapshotActionError } from "../handlers/claude-snapshot-handler.js";
 import type { Router } from "../utils/http-router.js";
 import { HttpError } from "../utils/http-router.js";
@@ -30,7 +36,10 @@ interface WindowScopedRequest {
 }
 
 interface AgentPointerRouteHandlers {
-	getState: (request: WindowScopedRequest) => Promise<AgentPointerVisualState>;
+	swarm: (
+		request: AgentPointerSwarmRequest
+	) => Promise<AgentPointerVisualState[]>;
+	getState: (request: AgentPointerScope) => Promise<AgentPointerVisualState>;
 	listWindows: () => Promise<EditorWindowsResult>;
 	/** Optional so handler sets predating it keep compiling; the route 501s. */
 	focusWindow?: (
@@ -47,7 +56,7 @@ interface AgentPointerRouteHandlers {
 	) => Promise<AgentPointerResult>;
 	drag: (request: AgentPointerDragRequest) => Promise<AgentPointerResult>;
 	scroll: (request: AgentPointerScrollRequest) => Promise<AgentPointerResult>;
-	hide: () => Promise<AgentPointerResult>;
+	hide: (request: AgentPointerScope) => Promise<AgentPointerResult>;
 	hitTest: (
 		request: AgentPointerHitTestRequest
 	) => Promise<AgentPointerHitTestResult>;
@@ -266,6 +275,60 @@ export function parseAgentPointerWindowId({
 	throw new HttpError(400, "Pointer 'windowId' must be a positive integer.");
 }
 
+export function parsePointerId({
+	value,
+}: {
+	value: unknown;
+}): string | undefined {
+	if (value === undefined) return undefined;
+	if (typeof value !== "string" || !/^[\p{L}\p{N}_-]{1,24}$/u.test(value)) {
+		throw new HttpError(
+			400,
+			"pointerId must be 1–24 letters, digits, underscores or hyphens."
+		);
+	}
+	return value;
+}
+
+export function parseSwarmRequest({
+	body,
+}: {
+	body: unknown;
+}): AgentPointerSwarmRequest {
+	const parsed = requireBodyObject({ body });
+	if (
+		!Array.isArray(parsed.pointers) ||
+		parsed.pointers.length === 0 ||
+		parsed.pointers.length > MAX_NAMED_POINTERS
+	) {
+		throw new HttpError(
+			400,
+			"Provide 1 to " + MAX_NAMED_POINTERS + " pointers."
+		);
+	}
+	const durationMs = parseFiniteNumber({
+		value: parsed.durationMs,
+		field: "durationMs",
+	});
+	if (durationMs !== undefined && (durationMs < 0 || durationMs > 5000)) {
+		throw new HttpError(400, "Swarm durationMs must be between 0 and 5000.");
+	}
+	const ids = new Set<string>();
+	const pointers = parsed.pointers.map((item: unknown) => {
+		const target = requireBodyObject({ body: item });
+		const pointerId = parsePointerId({ value: target.pointerId });
+		if (!pointerId || ids.has(pointerId))
+			throw new HttpError(400, "Each swarm target needs a unique pointerId.");
+		ids.add(pointerId);
+		return { pointerId, ...parseAgentPointerTarget({ value: target }) };
+	});
+	return {
+		pointers,
+		durationMs,
+		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
+	};
+}
+
 function parseHitTestRequest({
 	body,
 }: {
@@ -328,6 +391,7 @@ export function parseTargetRequest({
 		modifiers: parseAgentPointerModifiers({ value: parsed.modifiers }),
 		button: parseAgentPointerButton({ value: parsed.button }),
 		clickCount: parseAgentPointerClickCount({ value: parsed.clickCount }),
+		pointerId: parsePointerId({ value: parsed.pointerId }),
 		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
 	};
 }
@@ -396,6 +460,7 @@ function parseDragRequest({
 		dragStartTimeoutMs,
 		modifiers: parseAgentPointerModifiers({ value: parsed.modifiers }),
 		button: parseAgentPointerButton({ value: parsed.button }),
+		pointerId: parsePointerId({ value: parsed.pointerId }),
 		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
 	};
 }
@@ -493,6 +558,7 @@ function parseDropFilesRequest({
 		inputMode: parseAgentPointerInputMode({ value: parsed.inputMode }),
 		modifiers: parseAgentPointerModifiers({ value: parsed.modifiers }),
 		durationMs,
+		pointerId: parsePointerId({ value: parsed.pointerId }),
 		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
 	};
 }
@@ -515,6 +581,7 @@ function parseScrollRequest({
 		deltaX,
 		deltaY,
 		modifiers: parseAgentPointerModifiers({ value: parsed.modifiers }),
+		pointerId: parsePointerId({ value: parsed.pointerId }),
 		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
 	};
 }
@@ -555,10 +622,19 @@ export function registerAgentPointerRoutes(
 	router: Router,
 	handlers: AgentPointerRouteHandlers
 ): void {
-	const timeoutMs = handlers.timeoutMs ?? 15_000;
+	const timeoutMs = handlers.timeoutMs ?? POINTER_REQUEST_TIMEOUT_MS;
+
+	router.post("/api/claude/pointer/swarm", async (req) => {
+		const request = parseSwarmRequest({ body: req.body });
+		return withPointerTimeout({
+			timeoutMs,
+			work: () => handlers.swarm(request),
+		});
+	});
 
 	router.get("/api/claude/pointer/state", async (req) => {
 		const request = {
+			pointerId: parsePointerId({ value: req.query.pointerId }),
 			windowId: parseAgentPointerWindowId({ value: req.query.windowId }),
 		};
 		return await withPointerTimeout({
@@ -647,8 +723,15 @@ export function registerAgentPointerRoutes(
 		});
 	});
 
-	router.post("/api/claude/pointer/hide", async () => {
-		return await withPointerTimeout({ timeoutMs, work: handlers.hide });
+	router.post("/api/claude/pointer/hide", async (req) => {
+		const request = {
+			windowId: parseAgentPointerWindowId({ value: req.body?.windowId }),
+			pointerId: parsePointerId({ value: req.body?.pointerId }),
+		};
+		return await withPointerTimeout({
+			timeoutMs,
+			work: () => handlers.hide(request),
+		});
 	});
 
 	router.get("/api/claude/pointer/ruler-labels", async (req) => {
