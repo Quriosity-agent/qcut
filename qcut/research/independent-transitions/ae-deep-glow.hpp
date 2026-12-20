@@ -11,17 +11,19 @@ class DeepGlow {
     float interval, samples, opacity;
   };
 
-  static Stage stage(int index) {
+  static Stage stage(int index, float radius) {
     constexpr std::array<int, 7> support{1, 1, 2, 3, 5, 6, 7};
-    constexpr float radius = 2.88f;
-    return {radius * index / (1.5f * 1.94f), radius * support[index - 1],
+    const float scale = radius / 100;
+    const float spacing = scale / (1.5f * std::max(1.f, .5f * (1 + scale)));
+    return {spacing * index, std::min(scale * support[index - 1], index * 6.f),
             2.f * std::pow(.05f, .125f) / index};
   }
 
 #ifdef QCUT_METAL_AE_GLOW
   struct Textures;
   std::shared_ptr<Textures> textures_;
-  bool applyMetal(const Sampler& image, const Sampler& reduced, Pixels src, Output out, float exposure);
+  bool applyMetal(const Sampler& image, const Sampler& reduced, Pixels src, Output out, float exposure,
+                  float threshold, float radius);
 #endif
 
   struct Tap {
@@ -50,8 +52,8 @@ class DeepGlow {
                        float interval, float count, bool vertical) {
     const int limit = int(vertical ? size.height : size.width) - 1;
     const int stride = vertical ? size.width * 4 : 4;
-    std::array<Tap, 32> taps{};
-    const int end = std::clamp(int(count), 1, 32);
+    std::array<Tap, 42> taps{};
+    const int end = std::clamp(int(count), 1, int(taps.size()));
     float norm = 1;
     for (int k = 1; k < end; ++k) {
       const float sigma = 3.75f * k / count;
@@ -82,8 +84,9 @@ class DeepGlow {
     });
   }
 
-  void spread(const Sampler& image, const Sampler& reduced, int passIndex, float exposure) {
-    const auto [spacing, samples, opacity] = stage(passIndex);
+  void spread(const Sampler& image, const Sampler& reduced, int passIndex, float exposure,
+              float radius) {
+    const auto [spacing, samples, opacity] = stage(passIndex, radius);
     resample(reduced, reduced_, image, light_);
     convolve(reduced, reduced_, work_, spacing * reduced.width / image.width, samples, false);
     convolve(reduced, work_, reduced_, spacing * reduced.height / image.height, samples, true);
@@ -109,9 +112,12 @@ class DeepGlow {
  public:
   enum class Backend { Bypass, CPU, Metal };
 
-  Backend apply(const Sampler& image, Pixels src, Output out, float exposure, float quality = 1) {
+  Backend apply(const Sampler& image, Pixels src, Output out, float exposure, float quality = 1,
+                float threshold = .64f, float radius = 288) {
     image.validate(src, src, out, 0);
-    if (!std::isfinite(quality) || quality < .5f || quality > 1 || !std::isfinite(exposure))
+    if (!std::isfinite(quality) || quality <= 0 || quality > 1 || !std::isfinite(exposure) ||
+        !std::isfinite(radius) || radius < 0 || radius > 2000 ||
+        !std::isfinite(threshold) || threshold < 0 || threshold > 1)
       throw std::invalid_argument("Invalid glow parameters");
     if (exposure <= 0) {
       if (src.data() != out.data()) std::copy(src.begin(), src.end(), out.begin());
@@ -122,7 +128,7 @@ class DeepGlow {
     const Sampler reduced(std::max(1, int(image.width * scale)),
                           std::max(1, int(image.height * scale)));
 #ifdef QCUT_METAL_AE_GLOW
-    if (applyMetal(image, reduced, src, out, exposure)) return Backend::Metal;
+    if (applyMetal(image, reduced, src, out, exposure, threshold, radius)) return Backend::Metal;
 #endif
     light_.resize(out.size());
     reduced_.resize(4 * reduced.width * reduced.height);
@@ -131,13 +137,13 @@ class DeepGlow {
       auto base = readColor(src, offset);
       for (int c = 0; c < 4; ++c) {
         float v = base[c] / 255;
-        if (c != 3 && v < .64f) v *= v * (.5f / .64f);
+        if (c != 3 && v < threshold) v *= v * (.5f / threshold);
         base[c] = 255 * v * v;
       }
       return base;
     });
     // The final screen blend reads the odd ping-pong target, last written by pass seven.
-    for (int i = 1; i <= 7; ++i) spread(image, reduced, i, exposure);
+    for (int i = 1; i <= 7; ++i) spread(image, reduced, i, exposure, radius);
     parallelPass(image, out, [&](float, float, std::size_t offset) {
       auto base = readColor(src, offset);
       auto glow = readColor(light_, offset);
