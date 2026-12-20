@@ -8,7 +8,7 @@ import type {
 } from "./jianying-transition-contract.js";
 import { resolveJianyingTransition } from "./jianying-transition-contract.js";
 import { getFFmpegPath } from "../ffmpeg/paths.js";
-import { renderJianyingTransition } from "./render.js";
+import { renderDesktopTransition } from "./render.js";
 import {
 	getJianyingTransitionPreviewCacheDir,
 	getJianyingTransitionPreviewPath,
@@ -23,7 +23,7 @@ import {
 	type PreviewCacheArtifact,
 } from "./preview-cache-shared.js";
 
-const PREVIEW_CACHE_VERSION = 1;
+const PREVIEW_CACHE_VERSION = 2;
 const PREVIEW_WIDTH = 480;
 const PREVIEW_HEIGHT = 270;
 const PREVIEW_FPS = 24;
@@ -175,7 +175,7 @@ async function renderPreviewArtifact({
 	const partialPath = `${outputPath}.partial.mp4`;
 	await fs.promises.rm(partialPath, { force: true });
 	try {
-		await renderJianyingTransition({
+		await renderDesktopTransition({
 			request: {
 				presetId,
 				inputA,
