@@ -36,12 +36,16 @@ void check(std::string_view id, Color quarter, Color middle, Color late) {
   const auto first = output;
   verify(.75, late);
   verify(.25, quarter);
+  // An edge-on photo has zero coverage irrespective of the source alpha.
+  const double alphaPose = id == "camera-photo-flip" ? .25 : .5;
+  effect.render(a, b, output, alphaPose);
+  const auto opaque = output;
   for (std::size_t i = 3; i < a.size(); i += 4) {
     a[i] = 42;
     b[i] = 70;
   }
-  effect.render(a, b, output, .5);
-  assert(first != output);
+  effect.render(a, b, output, alphaPose);
+  assert(opaque != output);
   effect.render(a, b, output, 0);
   assert(output == a);
   effect.render(a, b, output, 1);
@@ -161,7 +165,22 @@ void sharedEdge() {
   assert(draw(1) == draw(-1));
 }
 
+void mixedBlending() {
+  using namespace qcut::transitions::depth;
+  for (bool multi : {false, true}) {
+    Scene scene({0, 0, 10}, Composite::Replace, 0, multi);
+    const Frame backing{100, 30, 80, 32}, card{150, 0, 0, 128};
+    scene.add(backing, {0, 0, -1}, X * 6, Y * 6);
+    scene.setBlend(Composite::Straight);
+    scene.add(card, {}, X * 5, Y * 5);
+    Frame buffer, out(4);
+    scene.draw(Sampler(1, 1), out, buffer, false);
+    assert((out == Frame{125, 15, 40, 80}));
+  }
+}
+
 int main() {
+  mixedBlending();
   verifyDepth();
   craneReturnEdge();
   coplanarDepth();
@@ -170,6 +189,13 @@ int main() {
   assert(camera::phaseAt(211, 200, 400) == 11. / 400);
   assert(camera::ranked(210, 200, 400, 25) == 3. / 400);
   // Mean RGBA from the 41-frame native solid-color probe, sampled at frames 10, 20 and 30.
+  check("camera-photo-flip", {90.471f, 34.881f, 27.933f, 255}, {0, 0, 0, 255},
+        {27.933f, 34.881f, 97.42f, 255});
+  check("camera-film-drop", {79, 66, 52, 255}, {50.662f, 49.5f, 105.089f, 255},
+        {0, 20, 200, 255});
+  check("camera-page-glint", {14.924f, 1.736f, .744f, 22.084f},
+        {4.65f, 2.698f, 15.737f, 25.279f}, {15.703f, 3.932f, 15.744f, 40.936f});
+  check("camera-ripple", {200, 22, 0, 255}, {31, 23, 192, 255}, {0, 21, 208, 255});
   check("dissolving-cubes", {127.024f, 14.245f, .336f, 255},
         {29.596f, 9.753f, 63.39f, 255}, {.307f, 19.222f, 191.642f, 255});
   check("camera-shutters", {162.75f, 19.34f, 12.432f, 255},
