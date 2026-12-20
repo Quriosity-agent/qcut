@@ -24,7 +24,7 @@ class RenderGraph {
 
   struct Dispatch {
     Operation op;
-    std::size_t input, other, output;
+    std::size_t input, other, output, mask;
   };
 
   class Plan {
@@ -44,7 +44,7 @@ class RenderGraph {
  private:
   struct Node {
     Operation op;
-    Image input, other;
+    Image input, other, mask;
   };
   std::array<Node, Capacity> nodes_{};
   std::size_t size_ = 0;
@@ -53,15 +53,25 @@ class RenderGraph {
     if (image.index >= size_ + 2) throw std::invalid_argument("Unbound render graph image");
   }
 
- public:
-  Image add(Operation op, Image input, std::optional<Image> other = {}) {
+  Image append(Operation op, Image input, Image other, Image mask) {
     if (size_ == Capacity) throw std::length_error("Render graph stage limit exceeded");
     requireImage(input);
-    if (other) requireImage(*other);
-    op.validate(other.has_value());
+    requireImage(other);
+    requireImage(mask);
     const Image result{size_ + 2};
-    nodes_[size_++] = {op, input, other.value_or(input)};
+    nodes_[size_++] = {op, input, other, mask};
     return result;
+  }
+
+ public:
+  Image add(Operation op, Image input, std::optional<Image> other = {}) {
+    op.validate(other.has_value());
+    return append(op, input, other.value_or(input), input);
+  }
+
+  Image addMasked(Operation op, Image input, Image other, Image mask) {
+    op.validateMasked();
+    return append(op, input, other, mask);
   }
 
   Plan compile(Image result) const {
@@ -75,7 +85,7 @@ class RenderGraph {
     for (auto i = result.index; i >= 2; --i) {
       if (!last[i]) continue;
       const auto& node = nodes_[i - 2];
-      for (auto input : {node.input, node.other}) {
+      for (auto input : {node.input, node.other, node.mask}) {
         if (!last[input.index]) last[input.index] = i;
       }
     }
@@ -92,7 +102,8 @@ class RenderGraph {
       if (free == busyUntil.end()) throw std::length_error("Insufficient render graph surfaces");
       *free = last[i];
       slot[i] = static_cast<std::size_t>(free - busyUntil.begin());
-      plan.steps_[plan.size_++] = {node.op, slot[node.input.index], slot[node.other.index], slot[i]};
+      plan.steps_[plan.size_++] = {
+          node.op, slot[node.input.index], slot[node.other.index], slot[i], slot[node.mask.index]};
     }
     return plan;
   }
