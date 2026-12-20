@@ -51,28 +51,36 @@ def _decoder(width: int, height: int, packed: bool):
     x = np.arange(w)
     u = (x + 0.5) / w
     offset = width - w
-    # Packed plates put luma alpha on the left and premultiplied color on the right.
+    # Packed plates put RGB-derived alpha on the left and premultiplied color on the right.
     # Both planes lose one sample of horizontal extent, even in 4:2:0.
     y_axis = _axis(x + offset - u, width)
     alpha_axis = _axis(x - u, width)
     uv_x = _axis((x + offset) / 2 - 0.25 - u, width // 2)
+    alpha_uv_x = _axis(x / 2 - 0.25 - u, width // 2)
     uv_y = _axis(np.arange(height) / 2 - 0.25, height // 2)
 
-    def chroma(plane):
-        return _sample(_sample(plane, uv_x).T, uv_y).T - 127.5
+    def filtered(values):
+        # The texture unit retains four fractional bits after bilinear filtering.
+        return np.floor(values * 16 + .5) / 16
+
+    def chroma(plane, axis):
+        return filtered(_sample(_sample(plane, axis).T, uv_y).T) - 127.5
 
     def decode(data):
         pixels = width * height
         luma = np.frombuffer(data, np.uint8, pixels).reshape(height, width)
         planes = np.frombuffer(data, np.uint8, offset=pixels).reshape(2, height // 2, width // 2)
-        y = (_sample(luma, y_axis) - 16) * 1.164
-        u, v = map(chroma, planes)
+        y = (filtered(_sample(luma, y_axis)) - 16) * 1.164
+        u, v = (chroma(plane, uv_x) for plane in planes)
         out = np.empty((height, w, 4), dtype=np.uint8)
         out[:, :, 0] = np.rint(y + 1.596 * v).clip(0, 255)
         out[:, :, 1] = np.rint(y - 0.392 * u - 0.813 * v).clip(0, 255)
         out[:, :, 2] = np.rint(y + 2.017 * u).clip(0, 255)
         if packed:
-            alpha = (_sample(luma, alpha_axis) - 16) * 1.164 + 0.406
+            # The alpha half is decoded as mean RGB. Even nominal grayscale can carry chroma.
+            au, av = (chroma(plane, alpha_uv_x) for plane in planes)
+            alpha = (filtered(_sample(luma, alpha_axis)) - 16) * 1.164
+            alpha += ((2.017 - 0.392) * au + (1.596 - 0.813) * av) / 3
             out[:, :, 3] = np.rint(alpha).clip(0, 255)
         else:
             out[:, :, 3] = 255
