@@ -95,6 +95,42 @@ class MoveLeftTests(unittest.TestCase):
                 self.assertEqual(list(output[16:32:4]), row)
                 self.out.unlink()
 
+    def test_circle_split_matte_overlap_and_blur(self):
+        width, height = 160, 90
+
+        def ramp(incoming):
+            def pixel(x, y):
+                if incoming:
+                    return bytes((0, (x * 11 + y * 7) % 256, 255, 255))
+                return bytes((255, (x * 3 + y * 5) % 256, 0, 255))
+            return b"".join(pixel(x, y) for y in range(height) for x in range(width))
+
+        a, b = ramp(False), ramp(True)
+        self.a.write_bytes(a * 50)
+        self.b.write_bytes(b * 51)
+        result = self.invoke(preset="circle-split", width=width, height=height, frames=101)
+        self.assertEqual(len(result), len(a) * 101)
+        self.assertEqual(result[:len(a)], a)
+        self.assertEqual(result[-len(b):], b)
+        # At exactly 48%, the two mattes overlap. A is still visible at the rim.
+        for frame, x, y, rgb in [
+            (25, 72, 27, (255, 94, 0)),
+            (40, 10, 29, (255, 185, 0)),
+            (47, 78, 10, (255, 107, 0)),
+            (48, 78, 10, (63, 121, 192)),
+            (48, 72, 27, (0, 103, 255)),
+            (49, 78, 10, (0, 135, 255)),
+            (50, 10, 29, (0, 52, 255)),
+            (60, 106, 35, (0, 31, 255)),
+            (75, 72, 27, (0, 227, 255)),
+            (86, 72, 27, (0, 213, 255)),
+        ]:
+            with self.subTest(frame=frame, x=x, y=y):
+                offset = ((frame * height + y) * width + x) * 4
+                self.assertEqual(result[offset + 3], 255)
+                for actual, expected in zip(result[offset:offset + 3], rgb):
+                    self.assertAlmostEqual(actual, expected, delta=1)
+
     def test_smoke_matches_bridge_gradient_through_flash_and_warp(self):
         width, height = 320, 180
         ramp = b"".join(
