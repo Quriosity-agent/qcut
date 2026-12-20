@@ -41,7 +41,10 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		expect.arrayContaining(["horizontal-blur", "thriller-flash"])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(103);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(86);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(96);
+	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
+		expect.arrayContaining(["ae-leaf-window", "ae-tile-slant", "ae-net-shot"])
+	);
 	expect(MEDIA_CATALOG).toHaveLength(MEDIA_VERSIONS.length);
 	const selected = MEDIA_CATALOG.map(({ nativeId }) => nativeId);
 	const all = withAvailableMedia({
@@ -78,9 +81,13 @@ it("enables only the Metal projections validated by the host", () => {
 			"neon-shards",
 			"prism-scatter",
 			"ice-burst",
+			"bloom-tiles",
+			"bubble-blur",
+			"ember-square",
+			"ripple-flow",
 		])
 	);
-	expect(PROJECTED_VERSIONS.length).toBeGreaterThanOrEqual(69);
+	expect(PROJECTED_VERSIONS.length).toBeGreaterThanOrEqual(85);
 	expect(METAL_CATALOG.length).toBeGreaterThanOrEqual(
 		18 + PROJECTED_VERSIONS.length
 	);
