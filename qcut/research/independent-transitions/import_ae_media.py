@@ -1,4 +1,4 @@
-"""Build local, seekable RGBA media for the independent AE layer interpreter."""
+"""Build local, seekable RGBA media for the independent AE and sequence renderers."""
 
 import argparse
 import json
@@ -24,8 +24,21 @@ def valid_name(name):
     return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_ -]+(?:\.mp4)?", name)
 
 
-def sequence_frames(folder):
+def sequence_frames(folder, *, expected=None, keep_rgb=False):
     paths = sorted(folder.glob("*.png"))
+    if expected is not None:
+        indexed = {}
+        for path in paths:
+            if path.name.startswith("._"):
+                continue
+            match = re.search(r"(\d+)$", path.stem)
+            if not match or int(match[1]) in indexed:
+                raise ValueError("Invalid or duplicate PNG frame number")
+            indexed[int(match[1])] = path
+        first = min(indexed, default=-1)
+        if sorted(indexed) != list(range(first, first + expected)):
+            raise ValueError("Missing or unexpected PNG frames")
+        paths = [indexed[key] for key in sorted(indexed)]
     if not 1 <= len(paths) <= MAX_FRAMES:
         raise ValueError(f"Invalid sequence length in {folder}")
     for path in paths:
@@ -35,6 +48,9 @@ def sequence_frames(folder):
             if image.format != "PNG" or max(image.size) > 4096:
                 raise ValueError(f"Invalid frame {path}")
             pixels = np.array(image.convert("RGBA"))
+        if keep_rgb:
+            yield pixels
+            continue
         rgb = pixels[:, :, :3].astype(np.uint16)
         pixels[:, :, :3] = (rgb * (pixels[:, :, 3:].astype(np.uint16) + 1)) >> 8
         yield pixels
@@ -159,29 +175,59 @@ def collect_textures(layers):
     return textures
 
 
+def write_sequence(stream, recipe, package):
+    mode = recipe.get("mode", "overlay")
+    count = recipe["frames"]
+    offset, split, cut = recipe.get("offset", 0), recipe.get("split", 0), recipe.get("cut", .5)
+    if not (type(count) is int and 1 <= count <= MAX_FRAMES and
+            type(split) is int and 0 <= split < count and type(offset) is int and offset in (0, 1) and
+            0 <= cut <= 1):
+        raise ValueError("Invalid sequence timing")
+    directories = {
+        "overlay": ["resource1/texture"],
+        "straight": ["resource1/texture"],
+        "alpha": ["resource/texture"],
+        "matte": ["resource/sucai_texture", "resource/matting_texture"],
+    }
+    if mode not in directories:
+        raise ValueError("Invalid sequence mode")
+    line(stream, mode, count, offset, split, cut)
+    root = package / ("AmazingAuto_out" if recipe.get("auto") else "AmazingFeature")
+    for folder in directories[mode]:
+        path = (root / "xshader" / folder).resolve(strict=True)
+        if not path.is_relative_to(package.resolve()):
+            raise ValueError("Sequence must be inside the package")
+        keep_rgb = mode == "straight" or recipe.get("premultiplied", False)
+        write_texture(stream, sequence_frames(path, expected=count, keep_rgb=keep_rgb))
+
+
 def compile_pack(recipe, packages, destination, *, replace=False):
     name = recipe["id"]
     version = recipe["packageHash"]
     resource = recipe["resourceId"]
-    if not (re.fullmatch(r"ae-[a-z0-9-]{1,48}", name) and
+    if not (re.fullmatch(r"(?:ae|seq)-[a-z0-9-]{1,48}", name) and
             re.fullmatch(r"[0-9a-f]{32}", version) and re.fullmatch(r"[0-9]{1,24}", resource)):
         raise ValueError("Invalid recipe identity")
-    root = packages / resource / version / "AmazingFeature" / "resource"
+    package = packages / resource / version
     output = destination / (name + ".qcae")
     destination.mkdir(parents=True, exist_ok=True)
     if output.exists() and not replace:
         raise FileExistsError(f"Pack already installed: {output}")
-    layers = recipe["layers"]
-    textures = collect_textures(layers)
     with tempfile.NamedTemporaryFile(dir=destination, delete=False) as f:
         tmp = Path(f.name)
         try:
             f.write(bytes(HEADER_SIZE))
-            line(f, recipe["seconds"], recipe.get("trim", 0), recipe["base"], len(layers), len(textures))
-            for layer in layers:
-                write_layer(f, layer, textures)
-            for asset, packed in textures:
-                write_texture(f, media_frames(root, asset, packed))
+            if name.startswith("seq-"):
+                write_sequence(f, recipe, package)
+            else:
+                layers = recipe["layers"]
+                textures = collect_textures(layers)
+                root = package / "AmazingFeature" / "resource"
+                line(f, recipe["seconds"], recipe.get("trim", 0), recipe["base"], len(layers), len(textures))
+                for layer in layers:
+                    write_layer(f, layer, textures)
+                for asset, packed in textures:
+                    write_texture(f, media_frames(root, asset, packed))
             length = f.tell()
             header = f"QCUTAE1 {name} {version} {length}".encode("ascii")
             if len(header) >= HEADER_SIZE or length > 2**31:
@@ -206,7 +252,9 @@ def main():
     parser.add_argument("--preset", action="append", help="Repeat to install a subset")
     parser.add_argument("--replace", action="store_true")
     args = parser.parse_args()
-    catalog = {row["id"]: row for row in json.loads(CATALOG.read_text(encoding="utf8"))}
+    sources = (CATALOG, CATALOG.with_name("sequence-recipes.json"))
+    catalog = {row["id"]: row for source in sources
+               for row in json.loads(source.read_text(encoding="utf8"))}
     requested = list(dict.fromkeys(args.preset or catalog))
     if not set(requested).issubset(catalog):
         parser.error("Unknown media preset")
