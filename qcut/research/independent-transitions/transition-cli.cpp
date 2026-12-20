@@ -2,6 +2,7 @@
 #include "scan.hpp"
 #include "tile-split.hpp"
 #include "strobe.hpp"
+#include "stream-frames.hpp"
 #include "blend-blur.hpp"
 #include "motion-trail.hpp"
 #include "shake.hpp"
@@ -22,7 +23,8 @@
 
 namespace {
 namespace fs = std::filesystem;
-using Frame = std::vector<std::uint8_t>;
+using qcut::stream::Frame;
+using qcut::stream::Cut;
 
 struct Request {
   fs::path inputA;
@@ -33,6 +35,16 @@ struct Request {
   std::size_t frames;
   std::string_view preset;
 };
+
+std::size_t parseNumber(std::string_view token, std::size_t limit, const std::string& name) {
+  std::size_t value = 0;
+  const auto end = token.data() + token.size();
+  const auto result = std::from_chars(token.data(), end, value);
+  if (result.ec != std::errc{} || result.ptr != end || !value || value > limit) {
+    throw std::invalid_argument("Invalid " + name);
+  }
+  return value;
+}
 
 Request parseRequest(int argc, char** argv) {
   std::map<std::string, std::string_view> options;
@@ -52,14 +64,7 @@ Request parseRequest(int argc, char** argv) {
     return it->second;
   };
   auto number = [&](const std::string& name, unsigned limit) {
-    auto token = read(name);
-    unsigned value = 0;
-    const auto end = token.data() + token.size();
-    const auto result = std::from_chars(token.data(), end, value);
-    if (result.ec != std::errc{} || result.ptr != end || !value || value > limit) {
-      throw std::invalid_argument("Invalid " + name);
-    }
-    return value;
+    return parseNumber(read(name), limit, name);
   };
   const auto preset = read("--preset");
   return {read("--input-a"), read("--input-b"), read("--output"),
@@ -110,6 +115,91 @@ void probe(std::string_view id) {
   });
 }
 
+template<class ReadA, class ReadB, class Write>
+void renderCut(Cut cut, std::size_t width, std::size_t height,
+               Frame& left, Frame& right, Frame& output,
+               ReadA readA, ReadB readB, Write write) {
+  const auto half = cut.frames / 2;
+  readB(cut.center, right);
+  withEffect(cut.preset, width, height, [&](auto effect) {
+    for (std::size_t k = 0; k < cut.frames; ++k) {
+      const auto index = cut.start() + k;
+      // B holds its first frame through the cut, A holds its last after it.
+      if (k < half) readA(index, left);
+      if (k > half) readB(index, right);
+      if (k == 0) {
+        write(index, left);
+      } else if (k == 2 * half) {
+        write(index, right);
+      } else {
+        // Even windows stop one tick short of 1.0.
+        effect.render(left, right, output, double(k) / (2 * half));
+        write(index, output);
+      }
+    }
+  });
+}
+
+std::vector<Cut> readCuts(int argc, char** argv, bool pair) {
+  if (argc < 9 || (argc - 6) % 3 || argc > 6 + 64 * 3 || (pair && argc != 9)) {
+    throw std::invalid_argument("Expected one clip pair or 1 to 64 ordered timeline cuts");
+  }
+  std::vector<Cut> cuts;
+  for (int i = 6; i < argc; i += 3) {
+    const auto frames = parseNumber(argv[i + 2], 1200, "window length");
+    // For two decoders the center is known only after A reaches EOF.
+    const auto center = pair ? frames / 2 : parseNumber(argv[i + 1], 9007199254740991ULL, "cut");
+    qcut::stream::requireFit(frames >= 2 && center >= frames / 2);
+    if (!cuts.empty() && cuts.back().center > center) {
+      throw std::invalid_argument("Cuts must be in timeline order");
+    }
+    cuts.push_back({argv[i + (pair ? 1 : 0)], center, frames});
+  }
+  return cuts;
+}
+
+void stream(int argc, char** argv, bool pair) {
+  using namespace qcut::stream;
+  auto cuts = readCuts(argc, argv, pair);
+  const auto width = parseNumber(argv[2], 16384, "width");
+  const auto height = parseNumber(argv[3], 16384, "height");
+  const auto bytes = width * height * 4;
+  auto input = openPipe(argv[4], "rb");
+  auto output = openPipe(argv[5], "wb");
+
+  // A later, wider transition can start before an earlier, narrower one.
+  // Keep every frame that any remaining cut can still overwrite.
+  std::vector<std::size_t> earliest(cuts.size() + 1, SIZE_MAX);
+  std::size_t capacity = 0;
+  for (auto i = cuts.size(); i-- > 0;) {
+    const auto& cut = cuts[i];
+    earliest[i] = std::min(cut.start(), earliest[i + 1]);
+    capacity = std::max(capacity, cut.center + 1 - earliest[i]);
+    if (cut.end() > earliest[i + 1]) {
+      capacity = std::max(capacity, cut.end() - earliest[i + 1]);
+    }
+  }
+  Window window(capacity, bytes, output.get());
+  if (pair) {
+    window.retainTail(input.get(), cuts[0].frames / 2);
+    input = openPipe(argv[6], "rb");
+    cuts[0].center = window.count();
+    earliest[0] = cuts[0].start();
+  }
+  Frame left(bytes), right(bytes), result(bytes);
+  auto read = [&](auto index, Frame& frame) { window.read(input.get(), index, frame); };
+  for (std::size_t i = 0; i < cuts.size(); ++i) {
+    window.advance(input.get(), earliest[i]);
+    std::cout << "cut " << i << std::endl;
+    renderCut(cuts[i], width, height, left, right, result, read, read,
+              [&](auto index, const Frame& frame) {
+                window.replace(index, earliest[i + 1], frame);
+              });
+  }
+  window.finish(input.get());
+  std::cout << "spill " << window.spillBytes() << "\nframes " << window.count() << std::endl;
+}
+
 void render(const Request& request) {
   const auto bytes = request.width * request.height * 4;
   const auto framesA = frameCount(request.inputA, bytes);
@@ -143,23 +233,10 @@ void render(const Request& request) {
   };
   try {
     copy(a, framesA - half);
-    read(b, right);
-    withEffect(request.preset, request.width, request.height, [&](auto effect) {
-      for (std::size_t k = 0; k < request.frames; ++k) {
-        // B holds its first frame through the cut, A holds its last after it.
-        if (k < half) read(a, left);
-        if (k > half) read(b, right);
-        if (k == 0) {
-          write(left);
-        } else if (k == 2 * half) {
-          write(right);
-        } else {
-          // Even windows stop one tick short of 1.0.
-          effect.render(left, right, output, double(k) / (2 * half));
-          write(output);
-        }
-      }
-    });
+    renderCut({request.preset, framesA, request.frames}, request.width, request.height,
+              left, right, output, [&](auto, Frame& frame) { read(a, frame); },
+              [&](auto, Frame& frame) { read(b, frame); },
+              [&](auto, const Frame& frame) { write(frame); });
     copy(b, framesB - (request.frames - half));
     if (std::fclose(file.release()) != 0) {
       throw std::runtime_error("Failed to flush RGBA output");
@@ -175,7 +252,10 @@ void render(const Request& request) {
 
 int main(int argc, char** argv) {
   try {
-    if (argc > 2 && std::string_view(argv[1]) == "--check-presets") {
+    const std::string_view mode = argc > 1 ? argv[1] : "";
+    if (mode == "--stream-pair" || mode == "--stream-timeline") {
+      stream(argc, argv, mode == "--stream-pair");
+    } else if (argc > 2 && mode == "--check-presets") {
       for (int i = 2; i < argc; ++i) probe(argv[i]);
     } else {
       render(parseRequest(argc, argv));
