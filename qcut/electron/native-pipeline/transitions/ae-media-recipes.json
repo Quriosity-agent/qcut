@@ -19,7 +19,7 @@
 				"fade": [1.833333, 1.966667, 0, 1]
 			}
 		],
-		"trim": 0.00001
+		"trim": 1e-5
 	},
 	{
 		"id": "ae-flip-wall",
@@ -59,7 +59,7 @@
 				"fade": [1.066667, 1.2, 0, 1]
 			}
 		],
-		"trim": 0.00001
+		"trim": 1e-5
 	},
 	{
 		"id": "ae-grid-fade",
@@ -266,7 +266,7 @@
 				"loop": true
 			}
 		],
-		"trim": 0.00001
+		"trim": 1e-5
 	},
 	{
 		"id": "ae-leaf-sweep",
@@ -440,7 +440,7 @@
 				}
 			}
 		],
-		"trim": 0.00001
+		"trim": 1e-5
 	},
 	{
 		"id": "ae-cloud-sweep",
@@ -466,7 +466,7 @@
 				}
 			}
 		],
-		"trim": 0.00001
+		"trim": 1e-5
 	},
 	{
 		"id": "ae-popup-error",
@@ -1175,6 +1175,328 @@
 				"clock": "video-last"
 			}
 		],
-		"trim": 0.00001
+		"trim": 1e-5
+	},
+	{
+		"id": "ae-gear-fade",
+		"resourceId": "7642648863228185918",
+		"packageHash": "a9ed72c2ca93d25da992c399c61edfad",
+		"seconds": 1,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "197.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"crop": "stretch",
+				"clock": "video",
+				"scale": 1.14,
+				"filter": {
+					"kind": "sharpen",
+					"radius": 0.1,
+					"strength": 0.1
+				}
+			},
+			{
+				"source": "composite",
+				"filter": {
+					"kind": "prism",
+					"keys": [[0.166667, 0], [0.5, 0.5], [0.833333, 0]]
+				}
+			}
+		]
+	},
+	{
+		"id": "ae-tile-overlap",
+		"resourceId": "7649762251024403736",
+		"packageHash": "5758c41ba02ba3b5d2be763439444d7d",
+		"seconds": 1,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "230.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"crop": "cover",
+				"clock": "video",
+				"filter": {
+					"kind": "sharpen",
+					"radius": 0.1,
+					"strength": 0.1,
+					"keys": [[0, 0], [0.5, 0.5], [0.833333, 1]]
+				}
+			},
+			{
+				"source": "composite",
+				"filter": {
+					"kind": "prism",
+					"keys": [[0.166667, 0], [0.5, 0.5], [0.833333, 0]]
+				}
+			}
+		]
+	},
+	{
+		"id": "ae-tile-slant",
+		"resourceId": "7651837932969495832",
+		"packageHash": "c63ec477da8a919d42df33144a3fe7ec",
+		"seconds": 1,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "234.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"crop": "cover",
+				"clock": "video",
+				"filter": {
+					"kind": "sharpen",
+					"radius": 0.1,
+					"strength": 0.1
+				}
+			},
+			{
+				"source": "composite",
+				"filter": {
+					"kind": "prism",
+					"keys": [[0.166667, 0], [0.5, 0.5], [0.833333, 0]]
+				}
+			}
+		]
+	},
+	{
+		"id": "ae-tile-contract",
+		"resourceId": "7647380101859970328",
+		"packageHash": "8a7996f51ce74619ff06dddc34b25dad",
+		"seconds": 1,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "229.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"crop": "cover",
+				"clock": "video",
+				"filter": {
+					"kind": "sharpen",
+					"radius": 0.1,
+					"strength": 0.1
+				}
+			},
+			{
+				"source": "composite",
+				"filter": {
+					"kind": "prism",
+					"keys": [[0.166667, 0], [0.5, 0.5], [0.833333, 0]]
+				}
+			}
+		]
+	},
+	{
+		"id": "ae-brush-cross",
+		"resourceId": "7643428996994223384",
+		"packageHash": "f47df42b978dfd46f8cce4b11ef9871d",
+		"seconds": 1,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "211.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"crop": "stretch",
+				"clock": "video",
+				"filter": {
+					"kind": "sharpen",
+					"radius": 0.1,
+					"strength": 0.1
+				}
+			},
+			{
+				"source": "composite",
+				"filter": {
+					"kind": "prism",
+					"keys": [[0.166667, 0], [0.5, 0.5], [0.833333, 0]]
+				}
+			}
+		]
+	},
+	{
+		"id": "ae-edge-spread",
+		"resourceId": "7616515737267555646",
+		"packageHash": "a66c389e0e650d7ce4a5a7e892303d9e",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"asset": "85.mp4",
+				"fps": 30,
+				"matte": "inverse-luma",
+				"crop": "stretch",
+				"clock": "video"
+			},
+			{
+				"source": "composite",
+				"filter": {
+					"kind": "prism",
+					"keys": [[0, 0], [0.333333, 1], [0.666667, 0]]
+				}
+			}
+		]
+	},
+	{
+		"id": "ae-leaf-window",
+		"resourceId": "7613236495004192062",
+		"packageHash": "31a0ece80cf1e9505a9e6d2b5781646a",
+		"seconds": 2,
+		"base": "clear",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 1.44
+			},
+			{
+				"source": "B",
+				"filter": {
+					"kind": "wipe",
+					"angle": 135,
+					"feather": 0.8,
+					"keys": [[0.96, 1.0], [1.32, 0.0]],
+					"smooth": true
+				},
+				"start": 0.96
+			},
+			{
+				"source": "B",
+				"filter": {
+					"kind": "wipe",
+					"angle": -45,
+					"feather": 0.8,
+					"keys": [[0.96, 1.0], [1.32, 0.0]],
+					"smooth": true
+				},
+				"start": 0.96
+			},
+			{
+				"source": "image",
+				"asset": "deco.mp4",
+				"fps": 25,
+				"packed": true,
+				"clock": "video",
+				"variants": [
+					{
+						"minAspect": 0,
+						"shiftY": 0.00277777777778,
+						"scale": 1.03
+					},
+					{
+						"minAspect": 0.85
+					},
+					{
+						"minAspect": 1.5,
+						"shiftY": 0.00164744645799,
+						"scale": 1.025
+					}
+				]
+			}
+		]
+	},
+	{
+		"id": "ae-swirl-in",
+		"resourceId": "7637094529912540441",
+		"packageHash": "f1f59d076ff0c7938665c65efa365cb8",
+		"seconds": 1.66666666666667,
+		"base": "A",
+		"layers": [
+			{
+				"source": "B",
+				"asset": "160.mp4",
+				"fps": 30,
+				"matte": "luma",
+				"crop": "cover",
+				"clock": "video",
+				"filter": {
+					"kind": "sharpen",
+					"radius": 0.4,
+					"strength": 0.3
+				},
+				"span": 2.03333333333333
+			},
+			{
+				"source": "composite",
+				"filter": {
+					"kind": "prism",
+					"keys": [[0.166667, 0], [1, 0.5], [1.833333, 0]]
+				}
+			}
+		]
+	},
+	{
+		"id": "ae-net-shot",
+		"resourceId": "7577325822424452362",
+		"packageHash": "2b64553f3256240f64da67fe6cce90a4",
+		"seconds": 0.96666666666667,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"filter": {
+					"kind": "wipe",
+					"angle": 135,
+					"feather": 0.22,
+					"keys": [
+						[0.733333, 0.0],
+						[0.8, 0.25],
+						[0.866667, 0.4],
+						[0.933333, 0.6],
+						[1.0, 1.0]
+					],
+					"smooth": false
+				}
+			},
+			{
+				"source": "image",
+				"asset": "Shoot.mp4",
+				"fps": 60,
+				"packed": true,
+				"clock": "video",
+				"span": 1
+			}
+		]
+	},
+	{
+		"id": "ae-balloon-party",
+		"resourceId": "7550647310003227914",
+		"packageHash": "a18b2d22ce9aad16e7bcda2aaa545bad",
+		"seconds": 2,
+		"base": "B",
+		"layers": [
+			{
+				"source": "A",
+				"filter": {
+					"kind": "wipe",
+					"angle": 0,
+					"feather": 0.14,
+					"keys": [
+						[0.7, 0.0],
+						[0.733333, 0.2],
+						[1.133333, 0.5],
+						[1.366667, 0.8],
+						[1.4, 1.0]
+					],
+					"smooth": false
+				}
+			},
+			{
+				"source": "image",
+				"asset": "img",
+				"fps": 30,
+				"loop": true
+			}
+		]
 	}
 ]
