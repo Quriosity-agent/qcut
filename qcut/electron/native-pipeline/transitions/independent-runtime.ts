@@ -14,15 +14,14 @@ import path from "node:path";
 import { getFFmpegPath, getFFprobePath } from "../../ffmpeg/paths.js";
 import { runProcess } from "./transition-media.js";
 
-export const MOVE_LEFT = {
-	id: "move-left",
-	name: "Quint Move Left",
-	localizedName: "左移",
-	defaultDuration: 1,
-} as const;
+import { MOVE_LEFT, type IndependentPreset } from "./independent-presets.js";
+export { MOVE_LEFT };
+export const TRANSITION_HOST = "qcut-transition-host";
 
-// Only use sources from the checkout containing this CLI, never the caller's cwd.
-const root = path.resolve(__dirname, "../../..");
+// Source and tsc output are rooted in qcut/ and qcut/dist/ respectively.
+const moduleRoot = path.resolve(__dirname, "../../..");
+const root =
+	path.basename(moduleRoot) === "dist" ? path.dirname(moduleRoot) : moduleRoot;
 const directory = path.join(root, "research", "independent-transitions");
 const flags = ["-std=c++20", "-O3", "-Wall", "-Wextra"];
 const sources = ["transition-cli.cpp", "move-left.hpp"].map((file) =>
@@ -35,11 +34,25 @@ export async function prepareIndependentRuntime({
 	signal?: AbortSignal;
 } = {}) {
 	signal?.throwIfAborted();
+	const resources = process.resourcesPath;
+	if (
+		resources &&
+		(path.basename(root) === "app.asar" || path.basename(root) === "app")
+	) {
+		const binary = path.join(resources, "bin", TRANSITION_HOST);
+		await access(binary, constants.X_OK).catch((cause: unknown) => {
+			throw new Error(
+				"The bundled QCut transition renderer is missing or not executable.",
+				{ cause }
+			);
+		});
+		return { binary, compiled: false };
+	}
 	const contents = await Promise.all(
 		sources.map((file) => readFile(file))
 	).catch((error: unknown) => {
 		throw new Error(
-			"Independent transitions require the research checkout. Run bun run qcut from the source tree.",
+			"Independent transition sources are missing from this QCut checkout.",
 			{ cause: error }
 		);
 	});
@@ -74,6 +87,7 @@ export async function prepareIndependentRuntime({
 }
 
 interface RawPair {
+	preset?: IndependentPreset;
 	inputA: string;
 	inputB: string;
 	output: string;
@@ -83,6 +97,7 @@ interface RawPair {
 }
 
 export function renderIndependentFrames({
+	preset = MOVE_LEFT,
 	binary,
 	inputA,
 	inputB,
@@ -96,7 +111,7 @@ export function renderIndependentFrames({
 		command: binary,
 		args: [
 			"--preset",
-			MOVE_LEFT.id,
+			preset.id,
 			"--input-a",
 			inputA,
 			"--input-b",
