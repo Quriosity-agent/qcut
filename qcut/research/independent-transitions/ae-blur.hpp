@@ -28,7 +28,8 @@ inline Color zoom(const Sampler& image, Pixels a, float u, float v, float intens
   Color total = image.sample(a, u, v);
   for (int i = 1; i <= taps; ++i) {
     const float step = (i - offset) / taps;
-    accumulate(total, image.sample(a, u - dx * step, v + dy * step));
+    const float x = u - dx * step, y = v + dy * step;
+    accumulate(total, intensity < 0 ? image.sample(a, mirror(x), mirror(y)) : image.sample(a, x, y));
   }
   for (float& channel : total) channel /= 1 + std::floor(taps);
   return total;
