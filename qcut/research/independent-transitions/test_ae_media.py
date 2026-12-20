@@ -295,6 +295,57 @@ class HostTests(unittest.TestCase):
         pixels = _decoder(8, 2, True)(data)
         self.assertEqual(int(pixels[0, 0, 3]), 122)
 
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_keyed_matte_and_prism_read_the_composite(self):
+        mask = Image.new("RGBA", (256, 8), (0, 0, 0, 255))
+        mask.paste((255, 255, 255, 255), (64, 0, 256, 8))
+        mask.save(self.seq / "00.png")
+        layer = self.recipe["layers"][0]
+        layer.update(matte="luma", filter=dict(kind="sharpen", radius=.1, strength=.1,
+                                              keys=[[.25, 0], [.5, .5], [.75, 1]]))
+        self.recipe["layers"].append(dict(source="composite", filter=dict(
+            kind="prism", keys=[[.25, 0], [.5, 1], [.75, 0]])))
+        path = self.build()
+        frames = self.render(width=256, height=8)
+        self.assertEqual([frames[2], frames[4], frames[6]], [A, A, B])
+        rgba = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(9, 8, 256, 4)
+        self.assertTupleEqual(tuple(rgba[4, 3, 128]), B)
+        self.assertTrue(np.any((rgba[4, 3, :, 2] > 0) & (rgba[4, 3, :, 2] < 200)))
+        self.assertTrue(np.all(rgba[:, :, :, 3] == 255))
+        data = path.read_bytes()
+        corrupt = data.replace(b"composite prism 0 0 0 0 0 3", b"composite prism 0 0 0 0 0 9")
+        self.assertNotEqual(corrupt, data)
+        path.write_bytes(corrupt)
+        self.probe_failure("ae-unit")
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_feathered_wipe_direction_and_plateaus(self):
+        self.make_alpha_sequence()
+        self.recipe["layers"][0]["stop"] = 0
+        self.recipe["layers"].append(dict(source="B", filter=dict(
+            kind="wipe", angle=90, feather=.2, smooth=True, keys=[[.25, 1], [.75, 0]])))
+        self.build()
+        frames = self.render(width=9, height=3)
+        self.assertEqual([frames[2], frames[4], frames[6]], [A, A, B])
+        row = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(9, 3, 9, 4)[4, 1]
+        self.assertTupleEqual(tuple(row[-1]), B)
+        self.assertTrue(90 <= row[4, 2] <= 110)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_invalid_layer_filters(self):
+        self.make_alpha_sequence()
+        keys = [[0, 0], [1, 1]]
+        for effect in (dict(kind="unknown"), dict(kind="wipe", feather=0, keys=keys),
+                       dict(kind="prism", keys=keys, smooth=2),
+                       dict(kind="prism", keys=[[1, 1], [1, 0]]),
+                       dict(kind="prism", keys=[[0, float("nan")], [1, 0]]),
+                       dict(kind="prism", keys=[[i, 0] for i in range(9)]),
+                       dict(kind="sharpen", radius=2, strength=.1)):
+            with self.subTest(effect=effect), self.assertRaises(ValueError):
+                source = "composite" if effect["kind"] == "prism" else "A"
+                self.recipe["layers"][1:] = [dict(source=source, filter=effect)]
+                self.build()
+
     def make_alpha_sequence(self):
         for i, alpha in enumerate([0, 255, 0, 255]):
             Image.new("RGBA", (2, 2), (0, 0, 0, alpha)).save(self.seq / f"{i:02}.png")
