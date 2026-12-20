@@ -1,4 +1,5 @@
 #include "smoke.hpp"
+#include "circle-split.hpp"
 #include "axis-motion.hpp"
 #include "scan.hpp"
 #include "tile-split.hpp"
@@ -84,6 +85,7 @@ template <class Action>
 void withEffect(std::string_view id, std::size_t width, std::size_t height, Action action) {
   using namespace qcut::transitions;
   if (id == "move-left") return action(MoveLeft(width, height));
+  if (id == "circle-split") return action(CircleSplit(width, height));
   if (id == "page-turn") return action(PageTurn(width, height));
   if (AxisMotion::supports(id)) return action(AxisMotion(width, height, id));
   if (Blend::supports(id)) return action(Blend(width, height, id));
