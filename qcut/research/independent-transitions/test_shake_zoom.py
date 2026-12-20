@@ -1,26 +1,11 @@
 """Exercise the native-calibrated motion shutter and blur pulses against generated bars."""
 
-import os
-from pathlib import Path
-import shlex
-import subprocess
 import sys
-import tempfile
 import unittest
+from optical_probe import run_optical_probe
 
 
 PROBE = r"""
-#import <Metal/Metal.h>
-#include "shake-zoom.hpp"
-#include <cassert>
-
-using namespace qcut::transitions;
-using Frame = std::vector<std::uint8_t>;
-
-int main() {
-  @autoreleasepool {
-    if (!MTLCreateSystemDefaultDevice()) return 77;
-  }
   constexpr unsigned width = 160, height = 90;
   Frame a(4 * width * height), b(a.size()), output(a.size());
   for (unsigned y = 0; y < height; ++y) {
@@ -64,28 +49,13 @@ int main() {
   assert(output == a);
   effect.render(a, b, output, .45);
   assert(output == blend);
-}
 """
 
 
 @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
 class ShakeZoomTests(unittest.TestCase):
     def test_native_motion_shutter_and_blur(self):
-        root = Path(__file__).resolve().parent
-        compiler = shlex.split(os.environ.get("CXX") or "c++")
-        with tempfile.TemporaryDirectory() as directory:
-            binary = Path(directory) / "shake-zoom"
-            subprocess.run(
-                [*compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
-                 "-fobjc-arc", "-framework", "Metal", "-framework", "Foundation",
-                 "-I", root, root / "shake-zoom-metal.mm", "-x", "objective-c++",
-                 "-", "-o", binary],
-                input=PROBE, text=True, check=True, timeout=90,
-            )
-            result = subprocess.run([binary], timeout=90)
-            if result.returncode == 77:
-                self.skipTest("Metal device unavailable")
-            result.check_returncode()
+        run_optical_probe(stem="shake-zoom", body=PROBE)
 
 
 if __name__ == "__main__":
