@@ -119,7 +119,8 @@ std::uintmax_t frameCount(const fs::path& path, std::size_t bytes) {
 }
 
 template <class Action>
-void withEffect(std::string_view id, std::size_t width, std::size_t height, Action action) {
+void withEffect(std::string_view id, std::size_t width, std::size_t height, Action action,
+                [[maybe_unused]] double step = 0) {
   using namespace qcut::transitions;
   if (id == "move-left") return action(MoveLeft(width, height));
   if (ae::FocusPush::supports(id)) return action(ae::FocusPush(width, height, id));
@@ -127,7 +128,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (ae::DirectionalClip::supports(id)) return action(ae::DirectionalClip(width, height, id));
 #ifdef QCUT_AE_MEDIA
   if (id.starts_with("seq-")) return action(Sequence(width, height, id));
-  if (id.starts_with("ae-")) return action(ae::Composition(width, height, id));
+  if (id.starts_with("ae-")) return action(ae::Composition(width, height, id, step));
 #endif
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
   if (ChannelBlur::supports(id)) return action(ChannelBlur(width, height, id));
@@ -217,7 +218,7 @@ void renderCut(Cut cut, std::size_t width, std::size_t height,
         write(index, output);
       }
     }
-  });
+  }, 1. / (2 * half));
 }
 
 std::vector<Cut> readCuts(int argc, char** argv, bool pair) {
