@@ -47,9 +47,8 @@ inline Scene blocks(Pixels a, Pixels b, float ms) {
   };
   const float land = 1 - ease(1500, 500);
   batch(0, 0, {-50 * fall(900, 600), 4 * land, 15 * land}, 0, 0, 1, 1);
-  // The orientation round trip locks pitch at the Euler singularity.
   const float pitch = -pi * .5f * (1 - ease(700, 200));
-  const float locked = std::sin(pitch) <= -.999f ? -pi * .5f : pitch;
+  const float locked = locksPitch(pitch) ? -pi * .5f : pitch;
   batch(1, 0, {55 * fall(100, 600), 17 * (1 - ease(1100, 200)), 0},
         locked, 0, 1, 1);
   const float light = 1 + .8f * (fall(1135, 415) - fall(1100, 35));
