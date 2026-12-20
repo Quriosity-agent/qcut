@@ -109,10 +109,10 @@ class Composition {
       data = archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
     }
     const LayerMapping mapping(layer, image_, *size, time);
-    const bool fit = layer.crop == "fit";
+    const bool clip = layer.crop == "fit" || layer.motion.has_value();
     const auto textureAt = [&](float u, float v) {
       const auto uv = mapping.map(u, v);
-      return fit && !uv.inside() ? Color{} : samplePlate(*size, data, uv, mapping.split);
+      return clip && !uv.inside() ? Color{} : samplePlate(*size, data, uv, mapping.split);
     };
     const auto unmult = [&](Color pixel) {
       if (layer.unmultUpper > 0) {
@@ -161,6 +161,12 @@ class Composition {
             : textureAt(u, v);
         if (paint) {
           front = sharpen ? pixel : unmult(pixel);
+          if (mapping.saturation != 0) {
+            const float grey = front[0] * .20854f + front[1] * .702086f + front[2] * .089374f;
+            for (int c = 0; c < 3; ++c)
+              front[c] = std::nearbyint(std::clamp(
+                  front[c] + mapping.saturation * (front[c] - grey), 0.f, 255.f));
+          }
         } else {
           const float luma = pixel[0] * .299f + pixel[1] * .587f + pixel[2] * .114f;
           float coverage = (alpha ? pixel[3] : luma) / 255;
