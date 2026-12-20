@@ -1,3 +1,4 @@
+import { MEDIA_CATALOG } from "../transitions/independent-catalog.js";
 import path from "node:path";
 import {
 	JIANYING_TRANSITION_GROUPS,
@@ -98,6 +99,13 @@ function resolveRenderPreset({
 	if (independent) {
 		const preset = resolveIndependentPreset({ value });
 		if (preset) return preset;
+		const media = MEDIA_CATALOG.find(
+			({ id, localizedName }) => value === id || value === localizedName.trim()
+		);
+		if (media)
+			throw new Error(
+				`Missing or incompatible local QCut media for ${media.id}. On macOS import it with research/independent-transitions/import_ae_media.py --packages <Packages> --preset ${media.id}.`
+			);
 		const choices = INDEPENDENT_TRANSITIONS.map(({ id }) => id).join(", ");
 		throw new Error(
 			`Unknown independent transition preset: ${value}. Choose ${choices}.`
@@ -126,7 +134,7 @@ export async function handleTransitionRender(
 		transitionEngine(options) === "independent" ||
 		(options.engine === undefined &&
 			preset !== undefined &&
-			value !== preset.localizedName);
+			value !== preset.localizedName.trim());
 	const transition = resolveRenderPreset({ independent, value });
 	const inputA = path.resolve(
 		requireOption({ value: options.inputA, flag: "--input-a" })
