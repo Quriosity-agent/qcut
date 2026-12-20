@@ -71,11 +71,16 @@ describe("what the utility process asks of the main process", () => {
 		"keyboard:press",
 	])("keeps %s alive for the full route timeout", async (channel) => {
 		const start = Date.now();
-		const pending = requests.requestFromMain(channel, {});
-		expect(posted[0].deadline).toBeGreaterThan(
-			start + POINTER_REQUEST_TIMEOUT_MS
-		);
-		await vi.advanceTimersByTimeAsync(POINTER_REQUEST_TIMEOUT_MS - 1);
+		const deadline = start + POINTER_REQUEST_TIMEOUT_MS;
+		await vi.advanceTimersByTimeAsync(1_200);
+		const pending = requests.requestFromMain(channel, {
+			request: { deadline, windowId: 3 },
+		});
+		expect(posted[0]).toMatchObject({
+			deadline,
+			data: { request: { deadline, windowId: 3 } },
+		});
+		await vi.advanceTimersByTimeAsync(POINTER_REQUEST_TIMEOUT_MS - 1_201);
 		requests.answered({
 			type: "main-response",
 			id: posted[0].id,
