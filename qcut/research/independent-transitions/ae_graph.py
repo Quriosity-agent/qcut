@@ -16,6 +16,7 @@ COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 FIELDS = {
     "layers": {"base", "layers"},
     "window": {"pose", "inner"},
+    "pin-left": {"top", "bottom"},
     "blend": {"mode", "matte", "opacity"},
     "displace": {"dx", "dy"},
     "brightness": {"amount"},
@@ -140,6 +141,9 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             line(stream, base, len(group))
             for item in group:
                 write_layer(stream, item, textures)
+        elif op == "pin-left":
+            for key in ("top", "bottom"):
+                write_track(stream, line, node.get(key, 0), (0, -16, .999))
         elif op == "window":
             pose = node.get("pose", {})
             inner = node.get("inner", False)
