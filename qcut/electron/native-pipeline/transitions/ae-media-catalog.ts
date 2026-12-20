@@ -1,9 +1,18 @@
+import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transition-catalog.js";
 import recipes from "./ae-media-recipes.json";
 import sequences from "./sequence-recipes.json";
 
-export const MEDIA_VERSIONS = [...recipes, ...sequences].map(
-	({ id, resourceId, packageHash }) =>
-		[id, `jianying-local-${resourceId}`, packageHash] as const
+const byResource = new Map(
+	JIANYING_TRANSITIONS.map((item) => [item.resourceId, item])
+);
+
+export const MEDIA_VERSIONS = [...recipes, ...sequences].flatMap(
+	({ id, resourceId, packageHash }) => {
+		const item = byResource.get(resourceId);
+		return item?.metadataMd5 === packageHash
+			? [[id, item.id, packageHash] as const]
+			: [];
+	}
 );
 
 const HEADER_BYTES = 128;
