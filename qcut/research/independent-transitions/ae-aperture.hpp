@@ -27,8 +27,8 @@ struct Aperture {
     settings.count = settings.interior = 0;
     const double size = sample / 79, power = std::pow(size, .35);
     const double ratio = 1 - (.7 - .1 * quality) * power;
-    width = std::max<std::size_t>(1, std::size_t(image.width * ratio));
-    height = std::max<std::size_t>(1, std::size_t(image.height * ratio));
+    width = std::size_t(image.width * ratio);
+    height = std::size_t(image.height * ratio);
     auto& p = settings;
     const float unit = std::min(image.width, image.height) / 720.f;
     p.pixelX = unit / image.width;
