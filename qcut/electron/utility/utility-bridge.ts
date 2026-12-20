@@ -538,6 +538,8 @@ async function handleMainRequest(
 	// Everything below talks to the editor, so a closed window is reopened
 	// rather than failing the request. Reopening can outlast the caller's
 	// wait, and a mutation it has given up on must not run afterwards.
+	if (deadline !== undefined && Date.now() >= deadline)
+		throw new Error("Request expired before opening the editor for " + channel);
 	const win = await ensureMainWindow(
 		deadline === undefined ? {} : { timeoutMs: deadline - Date.now() }
 	);
