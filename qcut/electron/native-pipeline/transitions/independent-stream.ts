@@ -235,7 +235,7 @@ export async function streamIndependentVideo({
 		});
 
 		let frameCount = 0;
-		let spillBytes = 0;
+		let spillBytes = -1;
 		let cuts = 0;
 		const started = performance.now();
 		const elapsed = () => Math.round(performance.now() - started);
@@ -264,6 +264,18 @@ export async function streamIndependentVideo({
 				}
 			},
 		}).then(() => {
+			// A stale or broken host may exit successfully without opening the pipes.
+			// Reject now so decoders blocked in open(2) are also reaped.
+			if (
+				cuts !== (pair ? 1 : source.cuts.length) ||
+				!Number.isSafeInteger(frameCount) ||
+				frameCount < 2 ||
+				!Number.isSafeInteger(spillBytes) ||
+				spillBytes < 0
+			)
+				throw new Error(
+					"Missing or invalid transition host completion report."
+				);
 			timingsMs.render = elapsed();
 			onEncode?.();
 		});
@@ -295,11 +307,7 @@ export async function streamIndependentVideo({
 		stop.throwIfAborted();
 		if (pair) checkPair({ source, counts });
 		const decoded = counts.reduce((total, count) => total + count, 0);
-		if (
-			cuts !== (pair ? 1 : source.cuts.length) ||
-			decoded !== frameCount ||
-			encoded !== frameCount
-		)
+		if (decoded !== frameCount || encoded !== frameCount)
 			throw new Error(
 				`Incomplete transition stream: decoded ${decoded}, rendered ${frameCount}, encoded ${encoded}.`
 			);
