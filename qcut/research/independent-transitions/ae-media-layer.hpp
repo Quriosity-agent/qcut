@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-animated-window.hpp"
 #include "ae-archive.hpp"
 #include "ae-keyframes.hpp"
 #include "ae-layer-filter.hpp"
@@ -14,7 +15,13 @@ struct AspectVariant {
   int rotation;
 };
 
+struct PlateMotion {
+  AnimatedValue scale, angle, saturation, offsetX;
+  float x, y;
+};
+
 struct MediaLayer {
+  std::optional<PlateMotion> motion;
   LayerFilter filter;
   std::optional<VideoSeek> video;
   std::vector<AspectVariant> variants;
@@ -38,6 +45,17 @@ struct MediaLayer {
       checkMedia(p.texture >= 0);
       p.video.emplace().read(archive);
       p.clock = "video";
+    }
+    if (p.source == "motion") {
+      checkMedia(p.texture >= 0);
+      archive.record(p.source);
+      auto& motion = p.motion.emplace();
+      archive.record(motion.x, motion.y);
+      checkMedia(std::abs(motion.x) <= 8 && std::abs(motion.y) <= 8);
+      motion.scale.read(archive, .01, 100);
+      motion.offsetX.read(archive, -16, 16);
+      motion.angle.read(archive, -36000, 36000);
+      motion.saturation.read(archive, -1, 1);
     }
     if (p.source == "filtered") p.filter.parse(archive, p.source);
     if (p.source == "extended") {
@@ -71,7 +89,7 @@ struct MediaLayer {
     };
     checkMedia(oneOf(p.source, {"A", "B", "image", "composite"}) &&
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
-               (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "fit"}) ||
+               (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "fit", "height"}) ||
                 (p.crop == "split" && p.source == "image")) &&
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
@@ -124,6 +142,8 @@ struct LayerMapping {
   float sx, sy, dy, dx = 0;
   int rotation = 0;
   bool mirror, repeat, split;
+  float sourceX = .5f, sourceY = .5f, offsetX = 0;
+  float cosine = 1, rotateX = 0, rotateY = 0, saturation = 0;
 
   LayerMapping(const MediaLayer& layer, const Sampler& output, const Sampler& texture, double at) {
     const float aspect = float(output.width) / output.height;
@@ -148,26 +168,46 @@ struct LayerMapping {
       scale *= std::lerp(zoom[lo], zoom[lo + 1],
                          MediaLayer::ramp(at, keys[lo], keys[lo + 1], ease));
     }
+    if (layer.motion) {
+      scale *= layer.motion->scale.at(at);
+      const float r = layer.motion->angle.at(at) * radians;
+      cosine = std::cos(r);
+      rotateX = std::sin(r) / aspect;
+      rotateY = -std::sin(r) * aspect;
+      saturation = layer.motion->saturation.at(at);
+      offsetX = layer.motion->offsetX.at(at);
+    }
     if (layer.crop == "fit" && !stretch) scale *= std::min(ratio, 1 / ratio);
     sx = (stretch ? 1 : std::min(1.f, ratio)) / scale;
     sy = (stretch ? 1 : std::min(1.f, 1 / ratio)) / scale;
+    if (layer.crop == "height") {
+      sx = ratio / scale;
+      sy = 1 / scale;
+    }
     // The rotation is in output pixels, after the center crop.
     if (rotation == 90 || rotation == 270) {
       const float original = sx;
       sx = sy * aspect;
       sy = original / aspect;
     }
+    if (layer.motion) {
+      // Pivot coordinates live on the unscaled, cropped plate.
+      sourceX += (layer.motion->x - .5f) * sx * scale;
+      sourceY += (layer.motion->y - .5f) * sy * scale;
+    }
     dx = geometry.shiftX;
     dy = (wide ? layer.shift : 0) + geometry.shiftY;
   }
 
   UV map(float u, float v) const {
-    u = .5f + (u - .5f + dx) * sx;
-    v = .5f + (v - .5f + dy) * sy;
+    const float x = u - .5f + dx, y = v - .5f + dy;
+    u = sourceX + (cosine * x + rotateX * y) * sx;
+    v = sourceY + (cosine * y + rotateY * x) * sy;
     UV uv{u, v};
     if (rotation == 90) uv = {v, 1 - u};
     if (rotation == 180) uv = {1 - u, 1 - v};
     if (rotation == 270) uv = {1 - v, u};
+    uv.u += offsetX;
     if (repeat) return {uv.u - std::floor(uv.u), uv.v - std::floor(uv.v)};
     return mirror ? UV{ae::mirror(uv.u), ae::mirror(uv.v)} : uv;
   }
