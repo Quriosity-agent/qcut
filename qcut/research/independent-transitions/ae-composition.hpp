@@ -5,7 +5,7 @@
 #include "ae-transform.hpp"
 #include "ae-sharpen.hpp"
 #include "ae-gaussian.hpp"
-#include "ae-media-layer.hpp"
+#include "ae-composition-graph.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -13,11 +13,11 @@ class Composition {
   Sampler image_;
   MediaArchive archive_;
   AEInputs inputs_;
-  std::string base_;
+  MediaGroup group_;
+  std::optional<CompositionGraph> graph_;
   std::vector<std::uint8_t> plate_;
   std::vector<std::uint8_t> scratch_;
   double duration_, trim_;
-  LayerStack<MediaLayer, 12> layers_;
   std::vector<MediaArchive::Texture> textures_;
 
   static Color samplePlate(const Sampler& size, Pixels data, UV uv) {
@@ -162,20 +162,19 @@ class Composition {
   Composition(std::size_t width, std::size_t height, std::string_view id)
       : image_(width, height), archive_(id) {
     int layers, textures;
-    archive_.record(duration_, trim_, base_, layers, textures);
+    archive_.record(duration_, trim_, group_.base, layers, textures);
     checkMedia(duration_ > 0 && duration_ <= 60 && trim_ >= 0 && trim_ < duration_ &&
-               (base_ == "A" || base_ == "B" || base_ == "clear") &&
-               layers > 0 && layers <= 12 && textures > 0 && textures <= 10);
-    // Index all assets, but only decode layers for this output aspect.
+               textures >= 0 && textures <= 10);
     const float aspect = float(width) / height;
     std::array<bool, 10> used{};
-    for (int i = 0; i < layers; ++i) {
-      auto layer = MediaLayer::parse(archive_, textures);
-      if (aspect < layer.minVisible || aspect >= layer.maxVisible) continue;
-      if (layer.texture >= 0) used[layer.texture] = true;
-      layers_.append(std::move(layer));
+    if (group_.base == "graph") {
+      graph_.emplace().read(archive_, layers, textures, aspect, used);
+    } else {
+      checkMedia(textures > 0 && (group_.base == "A" || group_.base == "B" || group_.base == "clear"));
+      group_.read(archive_, layers, textures, aspect, used);
+      checkMedia(!group_.layers.empty());
     }
-    checkMedia(!layers_.visible().empty() && std::count(used.begin(), used.end(), true) <= 4);
+    checkMedia(std::count(used.begin(), used.end(), true) <= 4);
     for (int i = 0; i < textures; ++i) textures_.push_back(archive_.readTexture());
     archive_.finishIndex();
   }
@@ -184,13 +183,12 @@ class Composition {
     if (copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
     const double time = std::round(progress * 1e6) / 1e6 * (duration_ - trim_);
-    if (base_ == "clear") {
-      std::fill(out.begin(), out.end(), 0);
-    } else {
-      const auto background = base_ == "B" ? b : a;
-      std::copy(background.begin(), background.end(), out.begin());
-    }
-    for (const auto& layer : layers_.visible()) draw(layer, a, b, out, time);
+    const auto compose = [&](const MediaGroup& group, Pixels left, Pixels right, Output target, double t) {
+      group.initialize(left, right, target);
+      for (const auto& layer : group.layers) draw(layer, left, right, target, t);
+    };
+    if (graph_) graph_->render(image_, a, b, out, time, compose);
+    else compose(group_, a, b, out, time);
   }
 };
 
