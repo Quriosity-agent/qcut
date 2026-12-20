@@ -258,6 +258,10 @@ const PARAM_PROPERTIES: Record<string, ParamProperty> = {
 		type: "number",
 		description: "Movement duration in milliseconds, 0–5000 (--duration-ms).",
 	},
+	pointerId: {
+		type: "string",
+		description: "Name of the virtual cursor to control (--pointer-id).",
+	},
 	windowId: {
 		type: "integer",
 		description: "Positive editor window ID from editor:windows (--window-id).",
@@ -810,6 +814,8 @@ function getCommandParamsSchema({
 					required: ["actions"],
 					optional: withCommonConnectionOptions({
 						optional: [
+							"pointerId",
+							"windowId",
 							"record",
 							"eventTrack",
 							"speed",
@@ -1077,6 +1083,7 @@ function getCommandParamsSchema({
 
 		if (module === "pointer") {
 			removeKey({ values: required, key: "projectId" });
+			add("pointerId", "windowId");
 			if (action !== "hide") add("foreground");
 			if (action === "drag") {
 				add("fromRef", "fromX", "fromY", "toRef", "toX", "toY");
