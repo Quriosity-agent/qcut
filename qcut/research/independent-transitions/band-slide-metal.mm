@@ -1,5 +1,5 @@
 #include "band-slide.hpp"
-#include "ae-metal.hpp"
+#include "ae-metal-blur.hpp"
 
 namespace qcut::transitions {
 namespace {
@@ -39,15 +39,7 @@ fragment float4 wipe(Vertex v [[stage_in]], texture2d<float> src [[texture(0)]],
 fragment float4 motion(Vertex v [[stage_in]], texture2d<float> src [[texture(0)]],
                        constant Settings& p [[buffer(0)]]) {
   if (v.uv.y <= p.limit) return float4(0);
-  float4 sum = 0;
-  for (uint k = 0; k < p.taps; ++k) {
-    float2 seed = float2((k + v.uv.x) * 13.517f, k * (v.uv.y * 13.517f));
-    float t = (float(k) / (p.taps - 1) + jitter(seed) / p.taps) * 5;
-    int lo = clamp(int(t), 0, 4);
-    float u = v.uv.x + mix(p.offsets[lo], p.offsets[lo + 1], t - lo);
-    if (u >= 0 && u <= 1) sum += src.sample(linear, float2(u, 1 - v.uv.y));
-  }
-  return sum / p.taps;
+  return motionBlur(src, v.uv, p.offsets, p.taps);
 }
 
 kernel void composite(texture2d<float> blurred [[texture(0)]],
@@ -71,7 +63,7 @@ struct Pipelines : ae::Compute {
   id<MTLRenderPipelineState> motion, wipe;
   id<MTLComputePipelineState> composite;
 
-  Pipelines() : Compute(source),
+  Pipelines() : Compute(ae::withBlur(source)),
       motion(raster(@"bandVertex", @"motion")), wipe(raster(@"bandVertex", @"wipe")),
       composite(compile(@"composite")) {}
 };
