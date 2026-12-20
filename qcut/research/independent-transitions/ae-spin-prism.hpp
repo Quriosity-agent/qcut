@@ -52,12 +52,12 @@ class SpinPrism {
     const Sampler small{scaled(image.width), scaled(image.height)};
     scratch.resize(small.width * small.height * 4);
     parallelPass(small, scratch, [&](float x, float y, std::size_t) {
-      const float u = (x / small.width - .5f) * image.width;
-      const float v = (y / small.height - .5f) * image.height;
+      const float u = (x / small.width - .5f) * small.width;
+      const float v = (y / small.height - .5f) * small.height;
       Color sum{};
       for (const auto& band : bands_) {
-        const UV q{mirror(.5f + (u * band.c + v * band.s) / image.width),
-                   mirror(.5f + (v * band.c - u * band.s) / image.height)};
+        const UV q{mirror(.5f + (u * band.c + v * band.s) / small.width),
+                   mirror(.5f + (v * band.c - u * band.s) / small.height)};
         const auto pixel = texture(image, src, q);
         for (int c = 0; c < 4; ++c) sum[c] += pixel[c] * band.weight[c];
       }
