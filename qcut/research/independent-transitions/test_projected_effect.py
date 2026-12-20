@@ -54,6 +54,7 @@ void check(std::string_view id, Color early, Color middle, Color late) {
   if (id == "stripe-pull") checkSeed(20, 145, 34, {99, 139, 121, 255});
   if (id == "center-wash") checkSeed(17, 106, 57, {185, 54, 69, 240});
   if (id == "crystal-fog") checkSeed(8, 108, 56, {153, 82, 159, 235});
+  if (id == "prism-scatter") checkSeed(26, 133, 63, {252, 104, 104, 253});
   verify(.65, late);
   verify(.35, early);
   const auto beforeFlash = out;
