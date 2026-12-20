@@ -25,7 +25,9 @@ struct PlateKey {
     parallelPass(image, dst, [&](float x, float y, std::size_t i) {
       auto p = readColor(work, i);
       const auto sample = [&](int dx, int dy) {
-        return image.sampleXY(work, x + delta * dx, y + delta * dy)[3];
+        // The texture unit keeps four fractional bits before the Sobel threshold.
+        const float alpha = image.sampleXY(work, x + delta * dx, y + delta * dy)[3];
+        return std::floor(alpha * 16 + .5f) / 16;
       };
       const float nw = sample(-1, -1), sw = sample(-1, 1);
       const float ne = sample(1, -1), se = sample(1, 1);
