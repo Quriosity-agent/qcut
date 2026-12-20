@@ -109,7 +109,7 @@ class CameraEffect {
       case PhotoFlip:
         return camera::photoFlip(a, b, ms);
       case PageGlint:
-        return camera::pageGlint(a, b, tick * .0015);
+        return camera::pageGlint(a, b, tick / 1e6 * 1500);
       default:
         throw std::invalid_argument("Unsupported camera effect");
     }
@@ -147,7 +147,7 @@ class CameraEffect {
                                   : 1 - camera::quintic(depth::progress(ms, 300, 100));
     const float film = camera::quintic(camera::ranked(ms, 200, 200, 3));
     const float gain = mode_ == Collapse ? camera::collapseGain(tick * .0018) : 1;
-    const float glint = camera::quad(camera::phaseAt(tick * .0015, 1300, 200));
+    const float glint = camera::quad(camera::phaseAt(tick / 1e6 * 1500, 1300, 200));
     // The folded panels are open on both sides, even with opaque input.
     scene.draw(image_, out, surface_, mode_ != Crane && opaque,
                [&](const depth::Face& f, float u, float v) {
