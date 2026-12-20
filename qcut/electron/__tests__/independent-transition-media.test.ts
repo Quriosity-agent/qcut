@@ -39,8 +39,8 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	expect(ids).toEqual(
 		expect.arrayContaining(["horizontal-blur", "thriller-flash"])
 	);
-	expect(base.length).toBeGreaterThanOrEqual(73);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(73);
+	expect(base.length).toBeGreaterThanOrEqual(103);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(86);
 	expect(MEDIA_CATALOG).toHaveLength(MEDIA_VERSIONS.length);
 	const selected = MEDIA_CATALOG.map(({ nativeId }) => nativeId);
 	const all = withAvailableMedia({
@@ -69,20 +69,50 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	}
 });
 
-it("selects Metal only when offered and preserves named legacy sequence IDs", () => {
-	const [{ nativeId, id }] = METAL_CATALOG;
-	expect(id).toBe("particle-field");
-	const base = withAvailableMedia({ nativeIds: [] });
-	expect(base.some((item) => item.id === id)).toBe(false);
-	expect(withAvailableMedia({ nativeIds: [nativeId] })).toContainEqual(
-		METAL_CATALOG[0]
+it("enables only the Metal projections validated by the host", () => {
+	expect(METAL_CATALOG.map(({ id }) => id)).toEqual(
+		expect.arrayContaining([
+			"particle-field",
+			"pulse-sparks",
+			"neon-shards",
+			"prism-scatter",
+			"ice-burst",
+		])
 	);
-	expect(
-		MEDIA_CATALOG.filter((preset) => preset.id.startsWith("seq-")).length
-	).toBeGreaterThanOrEqual(33);
-	expect(
-		MEDIA_CATALOG.find((preset) => preset.id === "seq-white-ink")?.nativeId
-	).toBe("jianying-local-white-ink");
+	expect(METAL_CATALOG.length).toBeGreaterThanOrEqual(18);
+	const base = withAvailableMedia({ nativeIds: [] });
+	for (const preset of METAL_CATALOG) {
+		const selected = withAvailableMedia({
+			nativeIds: [preset.nativeId, preset.nativeId],
+		});
+		expect(selected).toEqual([...base, preset]);
+		expect(base.some(({ id }) => id === preset.id)).toBe(false);
+	}
+	expect(base.map(({ id }) => id)).toEqual(
+		expect.arrayContaining([
+			"camera-orbit",
+			"camera-crane",
+			"chroma-cw",
+			"spin-ccw-ii",
+			"abstract-foreground-ii",
+		])
+	);
+});
+
+it("preserves named legacy sequence IDs alongside the new local overlays", () => {
+	const sequences = MEDIA_CATALOG.filter(({ id }) => id.startsWith("seq-"));
+	expect(sequences.length).toBeGreaterThanOrEqual(46);
+	expect(sequences.find(({ id }) => id === "seq-white-ink")?.nativeId).toBe(
+		"jianying-local-white-ink"
+	);
+	expect(sequences.map(({ id }) => id)).toEqual(
+		expect.arrayContaining([
+			"seq-ice-crystal",
+			"seq-flare",
+			"seq-beam",
+			"seq-film",
+		])
+	);
 });
 
 function writeFixture({
