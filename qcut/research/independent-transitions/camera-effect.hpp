@@ -90,9 +90,10 @@ class CameraEffect {
       case Roll:
         return camera::roll(a, ms);
       case Orbit:
-        return camera::orbit(a, ms);
+        return camera::orbit(a, tick / 1e6 * 2000);
       case Fly:
-        return camera::fly(a, tick * .003);
+        // Converting progress to float moves some exact 10 ms seeks across the hold.
+        return camera::fly(a, tick / 1e6 * 3000);
       case Slices:
         return camera::slices(a, b, tick * .006);
       case Shutters:
