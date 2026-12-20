@@ -3,26 +3,38 @@
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
 #include "axis-motion.hpp"
+#include "render-graph.hpp"
+#include <functional>
 #include <numbers>
 #include <string>
 #include <utility>
 
 namespace qcut::transitions::channel {
 
-// Stable Metal dispatch indices. Slots 0 and 1 start as A and B, slot 2 is scratch.
+// Stable Metal dispatch indices.
 enum class Filter : unsigned {
   soften = 0, dissolve = 1, radial = 2, twist = 3, splitRed = 4,
   zoom = 5, wipe = 6, crop = 7, overlay = 8
 };
 struct Pass {
   Filter filter;
-  unsigned input, output;
   float x, y = 0, z = 0, w = 0;
+
+  void validate(bool paired) const {
+    const bool binary = filter == Filter::wipe || filter == Filter::dissolve ||
+                        filter == Filter::overlay;
+    if (filter > Filter::overlay || paired != binary ||
+        !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(w) ||
+        (filter == Filter::twist && y <= 0)) {
+      throw std::invalid_argument("Invalid channel graph stage");
+    }
+  }
 };
 
-using Stack = ae::LayerStack<Pass, 10>;
+using Graph = RenderGraph<Pass, 10, 3>;
+using Plan = Graph::Plan;
 
-inline Stack directional(const Sampler& image, float time, bool diagonal) {
+inline Plan directional(const Sampler& image, float time, bool diagonal) {
   const auto unit = [](float t) { return std::clamp(t, 0.f, 1.f); };
   const double t = diagonal ? 34. * time : time;
   const float a = unit(diagonal ? (t - 10) / 6 : (t - .3) * 5);
@@ -33,51 +45,50 @@ inline Stack directional(const Sampler& image, float time, bool diagonal) {
     const float tail = 4 * u * u * u;
     mix = mix < .5f ? tail : 1 - tail;
   }
-  Stack passes;
+  Graph graph;
   const float radius = 22 * std::hypot(double(image.width), double(image.height)) /
                        std::hypot(1280., 720.);
-  const auto cascade = [&](unsigned source, float strength) {
-    if (!strength) return;
+  const auto cascade = [&](Graph::Image source, float strength) {
+    if (!strength) return source;
     float dy = radius * strength * (diagonal ? std::numbers::sqrt2_v<float> * .5f : 1);
     for (int i = 0; i < 4; ++i) {
       const float dx = diagonal ? -dy : 0;
-      const unsigned from = i % 2 ? 2 : source;
-      const unsigned to = i % 2 ? source : 2;
-      passes.append({Filter::soften, from, to, dx, dy});
+      source = graph.add({Filter::soften, dx, dy}, source);
       dy *= .5f;
     }
+    return source;
   };
-  if (mix < 1) cascade(0, a);
-  if (mix > 0) cascade(1, b);
-  passes.append({Filter::dissolve, 0, 2, mix, diagonal ? 1 + .7f * a : 1,
-                 diagonal ? 1 + .7f * b : 1});
-  return passes;
+  const auto first = cascade(Graph::a, mix < 1 ? a : 0);
+  const auto second = cascade(Graph::b, mix > 0 ? b : 0);
+  const auto blend = graph.add({Filter::dissolve, mix, diagonal ? 1 + .7f * a : 1,
+                                diagonal ? 1 + .7f * b : 1}, first, second);
+  return graph.compile(blend);
 }
 
-inline Stack radial(const Sampler& image, float time, bool clockwise) {
-  Stack passes;
+inline Plan radial(const Sampler& image, float time, bool clockwise) {
+  Graph graph;
   const float phase = 2 * std::min(time, 1 - time);
   const float amount = phase * phase * phase;
   const bool second = time > .5f;
   const float radius = std::hypot(float(image.width), float(image.height)) *
                        (.5f + .275f * amount);
-  passes.append({Filter::radial, 0, 2, (second ? -.2f : .4f) * amount});
-  passes.append({Filter::twist, 2, 0, amount * std::numbers::pi_v<float> * .5f, radius,
-                 clockwise == second ? -1.f : 0.f,
-                 second ? 1 - .5f * std::pow(amount, .8f) : 1});
-  passes.append({Filter::splitRed, 0, 2, 16 * amount});
-  return passes;
+  const auto smear = graph.add({Filter::radial, (second ? -.2f : .4f) * amount}, Graph::a);
+  const auto swirl = graph.add({Filter::twist, amount * std::numbers::pi_v<float> * .5f,
+                                radius, clockwise == second ? -1.f : 0.f,
+                                second ? 1 - .5f * std::pow(amount, .8f) : 1}, smear);
+  return graph.compile(graph.add({Filter::splitRed, 16 * amount}, swirl));
 }
 
-inline Stack zoom(const Sampler& image, float time) {
-  Stack passes;
+inline Plan zoom(const Sampler& image, float time) {
+  Graph graph;
   const float t = quinticProgress(time);
   const float scale = t < .5f - 1e-6f ? 1 + t : t;
-  passes.append({Filter::zoom, unsigned(t > .5f), 2, scale, 10 * std::min(t, 1 - t) / image.width});
-  return passes;
+  const float distance = 10 * std::min(t, 1 - t) / image.width;
+  const auto source = t > .5f ? Graph::b : Graph::a;
+  return graph.compile(graph.add({Filter::zoom, scale, distance}, source));
 }
 
-inline Stack foreground(const Sampler& image, float time, bool leftward) {
+inline Plan foreground(const Sampler& image, float time, bool leftward) {
   const float length = leftward ? 2.9f : 3.78f;
   const float centerX = (leftward ? 92.f : 633.5f) / 834;
   const float height = (leftward ? 63.f : 144.f) / 470;
@@ -85,21 +96,20 @@ inline Stack foreground(const Sampler& image, float time, bool leftward) {
   const bool portrait = image.width * 8 < image.height * 7;
   const float width = length * (leftward ? 82.f : (portrait ? 1.3f * 99 : 99.f)) / 834;
   const float edge = .5f + (time - .5f) * (1 + length) * (leftward ? -1 : 1);
-  Stack passes;
-  passes.append({Filter::wipe, 0, 2, edge, float(leftward)});
-  passes.append({Filter::crop, 0, 1, centerX, centerY, width, height});
-  passes.append({Filter::soften, 1, 0, 0, 20, 1});
+  Graph graph;
+  const auto bg = graph.add({Filter::wipe, edge, float(leftward)}, Graph::a, Graph::b);
+  auto fg = graph.add({Filter::crop, centerX, centerY, width, height}, Graph::a);
+  fg = graph.add({Filter::soften, 0, 20, 1}, fg);
   for (float radius : {10.f, 4.f, 1.5f}) {
-    passes.append({Filter::soften, 0, 1, radius, 0, 1});
-    passes.append({Filter::soften, 1, 0, 0, radius, 1});
+    fg = graph.add({Filter::soften, radius, 0, 1}, fg);
+    fg = graph.add({Filter::soften, 0, radius, 1}, fg);
   }
   const float scale = height / width / (leftward ? 1.f : 1.05f);
-  passes.append({Filter::overlay, 0, 1, edge, float(leftward), scale, length});
-  return passes;
+  return graph.compile(graph.add({Filter::overlay, edge, float(leftward), scale, length}, fg, bg));
 }
 
 #ifdef QCUT_METAL_CHANNEL_BLUR
-bool renderMetal(const Sampler& image, Pixels a, Pixels b, Output out, const Stack& passes);
+bool renderMetal(const Sampler& image, Pixels a, Pixels b, Output out, const Plan& plan);
 #endif
 
 }  // namespace qcut::transitions::channel
@@ -112,7 +122,7 @@ class ChannelBlur {
   std::string id_;
   AEInputs inputs_;
   float previous_ = 0;
-  std::vector<std::uint8_t> left_, right_;
+  std::array<std::vector<std::uint8_t>, channel::Graph::surfaces> scratch_;
 
   Color soften(Pixels src, float x, float y, const Pass& p) const {
     constexpr float distance[] = {1.407333f, 3.294215f, 5.351806f, 7.302940f};
@@ -202,28 +212,35 @@ class ChannelBlur {
     return bg;
   }
 
-  void renderCPU(Pixels a, Pixels b, Output out, const channel::Stack& passes) {
-    Pixels source[]{a, b, out};
-    for (auto p : passes.visible()) {
+  void renderCPU(Pixels a, Pixels b, Output out, const channel::Plan& plan) {
+    std::array<Pixels, channel::Graph::surfaces> source{a, b};
+    const auto overlaps = [out](Pixels input) {
+      std::less<const std::uint8_t*> before;
+      return before(out.data(), input.data() + input.size()) &&
+             before(input.data(), out.data() + out.size());
+    };
+    const bool direct = !overlaps(a) && !overlaps(b);
+    for (const auto& step : plan.steps()) {
+      const auto& p = step.op;
       Output target = out;
-      // Overlay reads only the matching backing pixel and may write directly into it.
-      if (p.output != 2 && p.filter != Filter::overlay) {
-        auto& tmp = p.output == 0 ? left_ : right_;
+      if (!direct || step.output != plan.output()) {
+        auto& tmp = scratch_[step.output];
         tmp.resize(out.size());
         target = tmp;
       }
-      auto src = source[p.input];
+      const auto src = source[step.input];
+      const auto other = source[step.other];
       ae::parallelPass(image_, target, [&](float x, float y, std::size_t i) -> Color {
         switch (p.filter) {
           case Filter::wipe: {
             const bool incoming = p.y ? x / image_.width >= p.x : x / image_.width <= p.x;
-            auto color = readColor(incoming ? source[1] : src, i);
+            auto color = readColor(incoming ? other : src, i);
             const float remain = 1 - color[3] / 255;
             for (unsigned k = 0; k < 4; ++k) color[k] += src[i + k] * remain;
             return color;
           }
           case Filter::overlay:
-            return overlay(src, readColor(source[2], i), x, y, p);
+            return overlay(src, readColor(other, i), x, y, p);
           case Filter::crop:
           case Filter::soften: return soften(src, x, y, p);
           case Filter::radial: return radial(src, x, y, p, i);
@@ -231,7 +248,7 @@ class ChannelBlur {
           case Filter::zoom: return zoom(src, x, y, p);
           case Filter::dissolve:
             return mixColor(expose(readColor(src, i), p.y),
-                            expose(readColor(source[1], i), p.z), p.x);
+                            expose(readColor(other, i), p.z), p.x);
           case Filter::splitRed: {
             auto value = readColor(src, i);
             value[0] = ae::texture(image_, src, {(x + p.x) / image_.width, y / image_.height})[0];
@@ -240,8 +257,24 @@ class ChannelBlur {
         }
         throw std::logic_error("Invalid channel blur stage");
       });
-      source[p.output] = target;
+      source[step.output] = target;
     }
+    if (!direct) {
+      const auto result = source[plan.output()];
+      std::copy(result.begin(), result.end(), out.begin());
+    }
+  }
+
+  channel::Plan buildPlan(float t) {
+    if (id_ == "zoom-back") return channel::zoom(image_, t);
+    if (id_.starts_with("abstract-")) {
+      return channel::foreground(image_, t, id_ == "abstract-foreground");
+    }
+    if (id_.starts_with("chroma-")) {
+      // The chromatic variants only sample A and apply the preceding seek position.
+      return channel::radial(image_, std::exchange(previous_, t), id_ == "chroma-cw");
+    }
+    return channel::directional(image_, t, id_ == "diagonal-blur");
   }
 
  public:
@@ -263,21 +296,11 @@ class ChannelBlur {
     }
     inputs_.prepare(a, b);
     const float t = timeProgress(progress);
-    channel::Stack passes;
-    if (id_ == "zoom-back") {
-      passes = channel::zoom(image_, t);
-    } else if (id_.starts_with("abstract-")) {
-      passes = channel::foreground(image_, t, id_ == "abstract-foreground");
-    } else if (id_.starts_with("chroma-")) {
-      // The chromatic variants only sample A and apply the preceding seek position.
-      passes = channel::radial(image_, std::exchange(previous_, t), id_ == "chroma-cw");
-    } else {
-      passes = channel::directional(image_, t, id_ == "diagonal-blur");
-    }
+    const auto plan = buildPlan(t);
 #ifdef QCUT_METAL_CHANNEL_BLUR
-    if (channel::renderMetal(image_, a, b, out, passes)) return;
+    if (channel::renderMetal(image_, a, b, out, plan)) return;
 #endif
-    renderCPU(a, b, out, passes);
+    renderCPU(a, b, out, plan);
   }
 };
 }  // namespace qcut::transitions
