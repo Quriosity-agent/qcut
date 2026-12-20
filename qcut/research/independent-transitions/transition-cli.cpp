@@ -1,3 +1,4 @@
+#include "channel-blur.hpp"
 #include "flash-gate.hpp"
 #include "split-motion.hpp"
 #include "ae-directional-clips.hpp"
@@ -104,6 +105,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id.starts_with("ae-")) return action(ae::Composition(width, height, id));
 #endif
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
+  if (ChannelBlur::supports(id)) return action(ChannelBlur(width, height, id));
   if (FlashGate::supports(id)) return action(FlashGate(width, height, id));
   if (SplitMotion::supports(id)) return action(SplitMotion(width, height, id));
   if (DepthEffect::supports(id)) return action(DepthEffect(width, height, id));
