@@ -1,3 +1,7 @@
+#include "ae-directional-clips.hpp"
+#ifdef QCUT_AE_MEDIA
+#include "ae-composition.hpp"
+#endif
 #include "smoke.hpp"
 #include "band-slide.hpp"
 #include "circle-split.hpp"
@@ -86,6 +90,10 @@ template <class Action>
 void withEffect(std::string_view id, std::size_t width, std::size_t height, Action action) {
   using namespace qcut::transitions;
   if (id == "move-left") return action(MoveLeft(width, height));
+  if (ae::DirectionalClip::supports(id)) return action(ae::DirectionalClip(width, height, id));
+#ifdef QCUT_AE_MEDIA
+  if (id.starts_with("ae-")) return action(ae::Composition(width, height, id));
+#endif
   if (id == "band-slide") return action(BandSlide(width, height));
   if (id == "circle-split") return action(CircleSplit(width, height));
   if (id == "page-turn") return action(PageTurn(width, height));
