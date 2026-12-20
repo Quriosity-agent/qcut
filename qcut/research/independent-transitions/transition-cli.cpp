@@ -1,3 +1,4 @@
+#include "smoke.hpp"
 #include "axis-motion.hpp"
 #include "scan.hpp"
 #include "tile-split.hpp"
@@ -92,6 +93,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (Shake::supports(id)) return action(Shake(width, height, id));
   if (TileSplit::supports(id)) return action(TileSplit(width, height, id));
   if (Strobe::supports(id)) return action(Strobe(width, height, id));
+  if (Smoke::supports(id)) return action(Smoke(width, height));
   if (Scan::supports(id)) return action(Scan(width, height, id));
   throw std::invalid_argument("Unsupported transition preset: " + std::string(id));
 }
