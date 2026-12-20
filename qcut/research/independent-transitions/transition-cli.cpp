@@ -1,3 +1,5 @@
+#include "flash-gate.hpp"
+#include "split-motion.hpp"
 #include "ae-directional-clips.hpp"
 #ifdef QCUT_AE_MEDIA
 #include "ae-composition.hpp"
@@ -102,6 +104,8 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id.starts_with("ae-")) return action(ae::Composition(width, height, id));
 #endif
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
+  if (FlashGate::supports(id)) return action(FlashGate(width, height, id));
+  if (SplitMotion::supports(id)) return action(SplitMotion(width, height, id));
   if (DepthEffect::supports(id)) return action(DepthEffect(width, height, id));
 #ifdef QCUT_METAL_PARTICLES
   if (id == "particle-field") return action(ParticleField(width, height));
