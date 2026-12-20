@@ -1,4 +1,5 @@
 import { getTimelineElementEndTime } from "@/lib/timeline";
+import { desktopPreviewIdentity } from "@/lib/transitions/jianying-timeline-preview";
 import type { TimelineTrack } from "@/types/timeline";
 
 export function selectNativePreviewTracks({
@@ -13,10 +14,19 @@ export function selectNativePreviewTracks({
 	if (!Number.isFinite(timelineTime) || !Number.isFinite(fps) || fps <= 0)
 		return tracks;
 	return tracks.map((track) => {
-		// Export's transition graph needs its source chain, including adjacent clips.
-		const keepTransitionChain = (track.transitions?.length ?? 0) > 0;
+		// Desktop overlays own their cut. Feeding it to xfade would render a
+		// second effect, even when seeking to a frame far outside the cut.
+		const transitions = track.transitions?.some((transition) =>
+			desktopPreviewIdentity(transition)
+		)
+			? track.transitions.filter(
+					(transition) => !desktopPreviewIdentity(transition)
+				)
+			: track.transitions;
+		const keepTransitionChain = (transitions?.length ?? 0) > 0;
 		return {
 			...track,
+			transitions,
 			// Keep indices: native layers use trackOrder and elementOrder for stacking.
 			elements: track.elements.map((element) => {
 				if (element.hidden) return element;
