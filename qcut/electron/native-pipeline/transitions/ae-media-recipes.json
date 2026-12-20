@@ -1138,5 +1138,43 @@
 				"clock": "video"
 			}
 		]
+	},
+	{
+		"id": "ae-ink-splatter",
+		"resourceId": "7424057373741814298",
+		"packageHash": "98f621cf80d41478c762138734799402",
+		"seconds": 0.86666666666667,
+		"base": "clear",
+		"layers": [
+			{
+				"source": "A",
+				"stop": 0.6
+			},
+			{
+				"source": "B",
+				"start": 0.6
+			},
+			{
+				"source": "image",
+				"asset": "xue",
+				"fps": 30,
+				"stop": 0.7666666666666667,
+				"crop": "stretch",
+				"span": 0.7666666666666667,
+				"fade": [0.6, 0.733333, 1, 0]
+			},
+			{
+				"source": "image",
+				"asset": "light.mp4",
+				"fps": 30,
+				"start": 0.43333333333333335,
+				"crop": "stretch",
+				"offset": 0.43333333333333335,
+				"span": 0.43333333333333335,
+				"blend": "screen",
+				"clock": "video"
+			}
+		],
+		"trim": 0.00001
 	}
 ]
