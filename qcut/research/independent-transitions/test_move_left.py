@@ -95,6 +95,36 @@ class MoveLeftTests(unittest.TestCase):
                 self.assertEqual(list(output[16:32:4]), row)
                 self.out.unlink()
 
+    def test_smoke_matches_bridge_gradient_through_flash_and_warp(self):
+        width, height = 320, 180
+        ramp = b"".join(
+            bytes((round(x * 255 / (width - 1)), round(y * 255 / (height - 1)), 255, 255))
+            for y in range(height) for x in range(width)
+        )
+        black = bytes((0, 0, 0, 255)) * width * height
+        self.a.write_bytes(ramp * 22)
+        self.b.write_bytes(black * 23)
+        result = self.invoke(preset="smoke", width=width, height=height, frames=45)
+        self.assertEqual(len(result), len(ramp) * 45)
+        self.assertEqual(result[:len(ramp)], ramp)
+        self.assertEqual(result[-len(ramp):], black)
+        # Raw RGBA samples from the 1.5 s bridge window before video encoding.
+        for frame, x, y, rgb in [
+            (1, 48, 36, (38, 51, 249)),
+            (6, 48, 36, (110, 164, 255)),
+            (9, 236, 65, (180, 145, 255)),
+            (11, 300, 171, (149, 188, 191)),
+            (22, 48, 36, (43, 73, 128)),
+            (22, 236, 65, (78, 87, 128)),
+            (34, 160, 90, (29, 43, 58)),
+            (42, 300, 171, (8, 11, 12)),
+        ]:
+            with self.subTest(frame=frame, x=x, y=y):
+                offset = ((frame * height + y) * width + x) * 4
+                self.assertEqual(result[offset + 3], 255)
+                for actual, expected in zip(result[offset:offset + 3], rgb):
+                    self.assertAlmostEqual(actual, expected, delta=1)
+
     def test_strobe_restarts_its_hold_sequence_at_each_cut(self):
         for sequence in ("ABABBBAABBABAABBB", "ABABBBBAAABBBAABAAAABBBBAAAAAB"):
             with self.subTest(length=len(sequence)):
