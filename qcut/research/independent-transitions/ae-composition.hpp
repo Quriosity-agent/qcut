@@ -65,7 +65,7 @@ class Composition {
     }
     if (sharpen) {
       scratch_.resize(out.size());
-      sharpenMatte(image_, plate_, scratch_, filter.radius, filter.strength);
+      sharpenMatte(image_, plate_, scratch_, filter.radius, filter.strength, filter.quality);
     }
     parallelPass(image_, out, [&](float x, float y, std::size_t offset) {
       Color front{};
