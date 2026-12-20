@@ -12,7 +12,7 @@ namespace qcut::transitions::ae {
 struct WindowPose {
   float cx = .5f, cy = .5f, width = 1, height = 1, degrees = 0;
   float radius = 0, feather = 0, opacity = 1;
-  bool inner = false;
+  bool inner = false, mirror = false;
 };
 
 inline void renderWindow(const Sampler& size, Pixels src, Output dst, const WindowPose& pose,
@@ -29,8 +29,9 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst, const Wind
   const float xx = c * width + padding, yy = c * height + padding;
   const float xy = -s * height, yx = s * width;
   const float det = xx * yy - xy * yx;
-  if (pose.degrees == 0 && (std::abs(pose.cx - .5f) > .5f * (1 + pose.width) ||
-                            std::abs(pose.cy - .5f) > .5f * (1 + pose.height)))
+  if (!pose.mirror && pose.degrees == 0 &&
+      (std::abs(pose.cx - .5f) > .5f * (1 + pose.width) ||
+       std::abs(pose.cy - .5f) > .5f * (1 + pose.height)))
     return;
   if (pose.radius || pose.feather) {
     // The corner mask is rasterized before the layer transform.
@@ -62,6 +63,7 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst, const Wind
       uv.v -= (padding / det) * (xx * dv - yx * du);
     }
     const auto back = readColor(dst, index);
+    if (pose.mirror) uv = {mirror(uv.u), mirror(uv.v)};
     if (!uv.inside()) return back;
     auto front = texture(size, src, uv);
     // Approximate the texture unit's central rounding bias before the blend.
