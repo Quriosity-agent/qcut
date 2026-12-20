@@ -65,18 +65,21 @@ function gradeSteps({
 describe("static color grading masks", () => {
 	it("scales the blur with the two canvas axes and computes the mask only once", () => {
 		const graph = gradeSteps({ width: 400, height: 800 }).join(";");
-		expect(graph).toContain("nullsrc=s=400x800:r=1:d=1");
+		expect(graph).toContain("nullsrc=s=560x1120:r=1:d=1");
+		expect(graph).toContain("crop=400:800:80:160");
 		expect(graph).toContain("gblur=sigma=20:sigmaV=40");
 		expect(graph).toContain("maskedmerge=planes=7");
 	});
 
-	it("resamples oversize masks within the FFmpeg blur limit", () => {
+	it("bounds padding and resamples wide blurs at the canvas resolution", () => {
 		const graph = gradeSteps({
 			width: 3840,
 			height: 2160,
 			masks: [{ ...ellipse, feather: 1 }],
 		}).join(";");
-		expect(graph).toContain("gblur=sigma=1024:sigmaV=1024");
+		expect(graph).toContain("nullsrc=s=1280x1280:r=1:d=1");
+		expect(graph).toContain("gblur=sigma=128:sigmaV=128");
+		expect(graph).toContain("crop=256:256:512:512");
 		expect(graph).toContain("scale=3840:2160,format=gbrap");
 	});
 
@@ -182,6 +185,51 @@ describe.skipIf(!existsSync(ffmpeg))("static grade mask pixels", () => {
 		expect(pixel({ x: 25, y: 55 })).toBeGreaterThan(115);
 		expect(pixel({ x: 35, y: 55 })).toBeLessThan(185);
 	});
+	it("feathers all four edges of a full-canvas rectangle", () => {
+		const pixel = renderGrade({
+			mask: {
+				...ellipse,
+				type: "rectangle",
+				centerX: 0.5,
+				centerY: 0.5,
+				width: 1,
+				height: 1,
+			},
+		});
+		// Chromium SVG coverage is 72/255 at a corner and 133/255 at mid-left.
+		for (const x of [0, 199]) {
+			for (const y of [0, 99]) {
+				expect(Math.abs(pixel({ x, y }) - 128)).toBeLessThanOrEqual(3);
+			}
+			expect(Math.abs(pixel({ x, y: 50 }) - 152)).toBeLessThanOrEqual(3);
+		}
+		expect(pixel({ x: 100, y: 50 })).toBe(200);
+	});
+
+	it("retains coverage where an ellipse crosses the viewport", () => {
+		const pixel = renderGrade({
+			mask: { ...ellipse, centerX: 0, centerY: 0.5 },
+		});
+		expect(pixel({ x: 0, y: 50 })).toBeGreaterThan(195);
+		expect(pixel({ x: 50, y: 50 })).toBeGreaterThan(140);
+		expect(pixel({ x: 50, y: 50 })).toBeLessThan(155);
+	});
+
+	it("includes feathered pixels from a rectangle just outside the viewport", () => {
+		const pixel = renderGrade({
+			mask: {
+				...ellipse,
+				type: "rectangle",
+				centerX: -0.25,
+				centerY: 0.5,
+				height: 1,
+			},
+		});
+		expect(Math.abs(pixel({ x: 0, y: 50 }) - 148)).toBeLessThanOrEqual(3);
+		expect(Math.abs(pixel({ x: 5, y: 50 }) - 129)).toBeLessThanOrEqual(3);
+		expect(pixel({ x: 10, y: 50 })).toBe(100);
+	});
+
 	it("applies shape inversion before opacity and grade inversion after it", () => {
 		const inside = { x: 80, y: 55 };
 		const outside = { x: 0, y: 0 };
