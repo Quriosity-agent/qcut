@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-archive.hpp"
+#include "sequence-optics.hpp"
 
 namespace qcut::transitions {
 
@@ -10,9 +11,10 @@ inline float sequencePixel(float center, float extent, float length, float scale
 
 class SequenceSprites {
   using Texture = ae::MediaArchive::Texture;
-  enum class Mode { None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry };
+  enum class Mode { None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink };
   Mode mode_ = Mode::None;
   std::vector<Texture> extra_;
+  SequenceOptics optics_;
 
   struct Layer {
     const Sampler& size;
@@ -80,6 +82,8 @@ class SequenceSprites {
   };
 
   static Layout layout(std::string_view name) {
+    if (name == "iris") return {Mode::Iris, 48, {}};
+    if (name == "blink") return {Mode::Blink, 120, {}};
     if (name == "snow") return {Mode::Snow, 33, {}};
     if (name == "sweep") return {Mode::Sweep, 29, {29, 29}};
     if (name == "matte-over") return {Mode::MatteOver, 43, {44}};
@@ -108,6 +112,9 @@ class SequenceSprites {
 
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& plate,
               Pixels a, Pixels b, Output out, double progress) {
+    if (mode_ == Mode::Iris || mode_ == Mode::Blink) {
+      return optics_.render(image, archive, plate, a, b, out, progress, mode_ == Mode::Iris);
+    }
     if (mode_ == Mode::Entry) return entry(image, archive, plate, a, b, out, progress);
     // Both matte tracks seek against the mask length even if color has a spare frame.
     double frame = progress * plate.frames.size();
