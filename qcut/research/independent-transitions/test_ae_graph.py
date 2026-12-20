@@ -23,7 +23,8 @@ class GraphTests(MediaFixture):
         recipes = {r["id"]: r for r in json.loads(CATALOG.read_text()) if "graph" in r}
         required = {"ae-rose-petals", "ae-window-open", "ae-fire-spread", "ae-smoke-dissolve",
                     "ae-wave-refraction", "ae-water-memory", "ae-pixel-interference",
-                    "ae-frame-border", "ae-electric-spark"}
+                    "ae-frame-border", "ae-electric-spark", "ae-rainbow-beam",
+                    "ae-paper-unfold", "ae-paper-curl", "ae-rectangle-spread"}
         self.assertTrue(required <= recipes.keys())
         texture = np.full((8, 12, 4), (160, 120, 80, 255), np.uint8)
         for name in sorted(required):
@@ -87,6 +88,80 @@ class GraphTests(MediaFixture):
         data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(3, 4, 4, 4)
         np.testing.assert_array_equal(data[1], np.roll(texture, (1, -1), axis=(0, 1)))
 
+
+    def test_split_uses_red_mask_after_filtering(self):
+        plate = np.array([[
+            [0, 255, 255, 255], [254, 255, 255, 255],
+            [240, 20, 120, 255], [0, 20, 80, 255],
+        ]], np.uint8)
+        self.recipe["graph"] = [dict(id="sheet", op="layers", layers=[
+            dict(source="image", asset="sheet", crop="split"),
+        ])]
+        with patch("import_ae_media.media_frames", return_value=[plate]):
+            self.build()
+        self.assertEqual(self.render(width=1, height=1, n=3)[1], (60, 10, 50, 127))
+
+    def test_pin_left_projects_both_axes(self):
+        gradient = np.zeros((8, 8, 4), np.uint8)
+        gradient[..., 3] = 255
+        gradient[..., 0] = np.arange(8) * 30
+        gradient[..., 1] = gradient[..., 0].T
+        self.recipe["graph"] = [
+            dict(id="grid", op="layers", layers=[dict(source="image", asset="grid")]),
+            dict(id="pin", op="pin-left", inputs=["A", "grid"], top=.5,
+                 bottom=[[0, .5, "hold"], [.5, 0]]),
+        ]
+        with patch("import_ae_media.media_frames", return_value=[gradient]):
+            self.build()
+        self.render(width=8, height=8, n=5)
+        pixels = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(5, 8, 8, 4)
+        self.assertEqual(tuple(pixels[1, 3, 2]), A)
+        self.assertEqual(tuple(pixels[1, 3, 5]), (75, 90, 0, 255))
+        self.assertEqual(tuple(pixels[2, 3, 5]), (121, 131, 0, 255))
+
+    def test_reject_degenerate_left_pin(self):
+        for end in (1, 2, float("nan"), -17):
+            self.recipe["graph"] = [dict(id="pin", op="pin-left", bottom=[[0, 0], [.5, end]])]
+            with self.subTest(end=end), self.assertRaises(ValueError):
+                self.build()
+
+
+    def test_fit_has_transparent_margins(self):
+        texture = np.full((2, 4, 4), B, np.uint8)
+        layer = dict(source="image", asset="test", crop="fit")
+        self.recipe["graph"] = [dict(id="fit", op="layers", base="A", layers=[layer])]
+        with patch("import_ae_media.media_frames", return_value=[texture]):
+            self.build()
+        self.render(width=4, height=4, n=3)
+        data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(3, 4, 4, 4)
+        self.assertTrue((data[1, [0, 3]] == A).all())
+        self.assertTrue((data[1, 1:3] == B).all())
+
+    def test_sharpen_preserves_alpha_from_unmult(self):
+        texture = np.zeros((256, 256, 4), np.uint8)
+        texture[128, 128] = (128, 0, 0, 255)
+        layer = dict(source="image", asset="test", unmultUpper=1,
+                     filter=dict(kind="sharpen", radius=.05, strength=.2))
+        self.recipe["graph"] = [dict(id="sharp", op="layers", base="B", layers=[layer])]
+        with patch("import_ae_media.media_frames", return_value=[texture]):
+            layer["filter"]["keys"] = [[0, 0], [1, 1]]
+            with self.assertRaisesRegex(ValueError, "sharpening"):
+                self.build()
+            layer["filter"].pop("keys")
+            self.build()
+        self.render(width=256, height=256, n=3)
+        data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(3, 256, 256, 4)
+        self.assertGreater(data[1, 128, 128, 0], 128)
+        self.assertEqual(tuple(data[1, 128, 128, 1:]), (10, 100, 255))
+
+
+    def test_invalid_split_plate_layout(self):
+        for settings in (dict(packed=True), dict(source="A", matte="luma")):
+            layer = dict(source="image", asset="test", crop="split")
+            layer.update(settings)
+            self.recipe["graph"] = [dict(id="invalid", op="layers", layers=[layer])]
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                self.build()
 
     def test_reverse_clock_and_gate(self):
         self.recipe["graph"][0].update(start=.25, stop=.75, origin=.75, rate=-2,
