@@ -3,18 +3,20 @@
 #include "ae-archive.hpp"
 #include "sequence-optics.hpp"
 #include "sequence-pipeline.hpp"
+#include "sequence-switcher.hpp"
 
 namespace qcut::transitions {
 
 class SequenceSprites {
   using Texture = ae::MediaArchive::Texture;
   enum class Mode {
-    None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink, Flow, Doodle, Pull
+    None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink, Flow, Doodle, Pull, Switcher
   };
   Mode mode_ = Mode::None;
   std::vector<Texture> extra_;
   SequenceOptics optics_;
   SequencePipeline pipeline_;
+  SequenceSwitcher switcher_;
 
   struct Layer {
     const Sampler& size;
@@ -78,10 +80,11 @@ class SequenceSprites {
   struct Layout {
     Mode mode;
     int frames;
-    std::array<int, 5> extra;
+    std::array<int, 8> extra;
   };
 
   static Layout layout(std::string_view name) {
+    if (name == "app-switch") return {Mode::Switcher, 1, {1, 1, 1, 1, 1, 1, 1, 1}};
     if (name == "flow-light") return {Mode::Flow, 38, {38}};
     if (name == "doodle-zoom") return {Mode::Doodle, 51, {50, 51, 50}};
     if (name == "paper-pull") return {Mode::Pull, 6, {6, 6}};
@@ -115,6 +118,8 @@ class SequenceSprites {
 
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& plate,
               Pixels a, Pixels b, Output out, double progress) {
+    if (mode_ == Mode::Switcher)
+      return switcher_.render(image, archive, plate, extra_, a, b, out, progress);
     if (mode_ == Mode::Flow)
       return SequencePipeline::flow(image, archive, plate, extra_, a, b, out, progress);
     if (mode_ == Mode::Doodle)
