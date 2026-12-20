@@ -179,7 +179,35 @@ void mixedBlending() {
   }
 }
 
+void cameraBoundaries() {
+  Frame white(192 * 108 * 4, 255), out(white.size());
+  CameraEffect blocks(192, 108, "camera-blocks");
+  const auto edge = 4 * (192 + 180) + 3;
+  blocks.render(white, white, out, .36);
+  assert(out[edge] == 0);
+  blocks.render(white, white, out, .37);
+  assert(out[edge] == 255);
+
+  CameraEffect flip(64, 64, "camera-photo-flip");
+  Frame square(64 * 64 * 4, 255), card(square.size());
+  auto center = [&](double progress) {
+    flip.render(square, square, card, progress);
+    return card[4 * (32 * 64 + 32)];
+  };
+  assert(center(.4975) == 255 && center(.498) == 0);
+  assert(center(.502) == 0 && center(.5025) == 255);
+
+  CameraEffect page(192, 108, "camera-page-glint");
+  const auto side = 4 * (192 * 32) + 3;
+  // The reference timeline computes 0.14 * 1500 just past the 210 ms hold.
+  page.render(white, white, out, .14);
+  assert(out[side] == 43);
+  page.render(white, white, out, .139999);
+  assert(out[side] == 255);
+}
+
 int main() {
+  cameraBoundaries();
   mixedBlending();
   verifyDepth();
   craneReturnEdge();
