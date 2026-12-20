@@ -414,6 +414,11 @@ const versions = [
 		"f75ae1b9b8a905737a9124e1c2373798",
 	],
 	[
+		"dissolving-cubes",
+		"jianying-local-7571681403335740718",
+		"a1c27ab983dcdffdf84605727116aad3",
+	],
+	[
 		"camera-crane",
 		"jianying-local-7650139668285115673",
 		"337df996d9ede4a32473458d991621e2",
