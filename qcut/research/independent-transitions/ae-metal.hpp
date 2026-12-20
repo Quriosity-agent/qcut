@@ -47,11 +47,14 @@ class Compute {
     if (queue) library_ = [device newLibraryWithSource:shaderLibrary(source) options:nil error:nullptr];
   }
 
-  id<MTLRenderPipelineState> raster(NSString* vertex, NSString* fragment) const {
+  id<MTLRenderPipelineState> raster(NSString* vertex, NSString* fragment,
+                                  MTLFunctionConstantValues* values = nil) const {
     if (!library_) return nil;
     auto desc = [MTLRenderPipelineDescriptor new];
     desc.vertexFunction = [library_ newFunctionWithName:vertex];
-    desc.fragmentFunction = [library_ newFunctionWithName:fragment];
+    desc.fragmentFunction = values
+        ? [library_ newFunctionWithName:fragment constantValues:values error:nullptr]
+        : [library_ newFunctionWithName:fragment];
     desc.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
     if (!desc.vertexFunction || !desc.fragmentFunction) return nil;
     return [device newRenderPipelineStateWithDescriptor:desc error:nullptr];
