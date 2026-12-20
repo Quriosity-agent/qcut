@@ -613,14 +613,6 @@ export class AgentPointerController {
 					: this.targets.currentOrCenter({
 							currentPosition: this.currentPosition,
 						});
-				this.currentPosition = { x: target.x, y: target.y };
-				this.visual.update({
-					action: "scroll",
-					inputMode: session.inputMode,
-					x: target.x,
-					y: target.y,
-				});
-
 				const deltaX = request.deltaX ?? 0;
 				const deltaY = request.deltaY ?? 0;
 				await this.input.sendWheel({
@@ -630,6 +622,14 @@ export class AgentPointerController {
 					deltaY,
 					modifiers: request.modifiers,
 				});
+				this.currentPosition = { x: target.x, y: target.y };
+				this.visual.update({
+					action: "scroll",
+					inputMode: session.inputMode,
+					x: target.x,
+					y: target.y,
+				});
+
 				this.visual.scheduleIdle();
 				return {
 					...this.buildResult({ session, action: "scroll", target }),
