@@ -5,8 +5,10 @@
 #include <cstdio>
 #include <filesystem>
 #include <memory>
+#include <semaphore>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace qcut::stream {
@@ -109,11 +111,69 @@ inline void requireFit(bool fits) {
   }
 }
 
+// One in-flight frame lets the next read overlap a slow encoder. Only the
+// writer thread touches the output pipe. Its buffer is returned on completion.
+class FrameWriter {
+ public:
+  FrameWriter(std::FILE* output, std::size_t bytes)
+      : frame_(bytes), worker_([this, output] {
+          while (true) {
+            ready_.acquire();
+            if (done_) return;
+            failed_ = std::fwrite(frame_.data(), 1, frame_.size(), output) != frame_.size();
+            free_.release();
+            if (failed_) return;
+          }
+        }) {}
+
+  ~FrameWriter() {
+    if (worker_.joinable()) close();
+  }
+
+  void transfer(Frame& frame) {
+    acquire();
+    frame_.swap(frame);
+    ready_.release();
+  }
+
+  void copy(const Frame& frame) {
+    acquire();
+    std::copy(frame.begin(), frame.end(), frame_.begin());
+    ready_.release();
+  }
+
+  void finish() {
+    close();
+    if (failed_) throw std::runtime_error("Failed to write RGBA frame");
+  }
+
+ private:
+  Frame frame_;
+  bool done_ = false, failed_ = false;
+  std::binary_semaphore ready_{0}, free_{1};
+  std::thread worker_;
+
+  void acquire() {
+    free_.acquire();
+    if (failed_) {
+      free_.release();
+      throw std::runtime_error("Failed to write RGBA frame");
+    }
+  }
+
+  void close() {
+    free_.acquire();
+    done_ = true;
+    ready_.release();
+    worker_.join();
+  }
+};
+
 // Positions [first_, limit_) are decoded but still editable by later cuts.
 class Window {
  public:
   Window(std::size_t capacity, std::size_t bytes, std::FILE* output)
-      : slots_(capacity, bytes), capacity_(capacity), output_(output), scratch_(bytes) {}
+      : slots_(capacity, bytes), capacity_(capacity), output_(output, bytes), scratch_(bytes) {}
 
   std::size_t count() const { return limit_; }
   std::size_t spillBytes() const { return slots_.spillBytes(); }
@@ -126,7 +186,7 @@ class Window {
         continue;
       }
       slots_.take(first_++, oldest);
-      writeFrame(output_, oldest);
+      output_.transfer(oldest);
       append();
     }
     requireFit(limit_ >= half);
@@ -140,7 +200,7 @@ class Window {
         requireFit(readFrame(input, scratch_));
         ++limit_;
       }
-      writeFrame(output_, scratch_);
+      output_.transfer(scratch_);
       ++first_;
     }
   }
@@ -155,7 +215,7 @@ class Window {
 
   void replace(std::size_t index, std::size_t nextStart, const Frame& frame) {
     if (index == first_ && index < nextStart) {
-      writeFrame(output_, frame);
+      output_.copy(frame);
       ++first_;
     } else {
       slots_.save(index, frame);
@@ -165,16 +225,16 @@ class Window {
   void finish(std::FILE* input) {
     advance(input, limit_);
     while (readFrame(input, scratch_)) {
-      writeFrame(output_, scratch_);
+      output_.transfer(scratch_);
       ++limit_;
     }
-    if (std::fflush(output_)) throw std::runtime_error("Failed to flush RGBA output");
+    output_.finish();
   }
 
  private:
   Slots slots_;
   const std::size_t capacity_;
-  std::FILE* output_;
+  FrameWriter output_;
   Frame scratch_;
   std::size_t first_ = 0, limit_ = 0;
 
