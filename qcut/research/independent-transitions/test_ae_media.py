@@ -170,6 +170,45 @@ class HostTests(unittest.TestCase):
         self.assertEqual(self.render(name)[7], A)
 
     @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sequence_screen_and_mask_alpha(self):
+        name = "seq-light"
+        self.recipe = dict(id=name, resourceId="123", packageHash="a" * 32,
+                           frames=1, mode="screen")
+        root = self.resource.parent / "xshader" / "resource"
+        for folder, color in [("sucai_texture", (255, 0, 0, 255)), ("matting_texture", (0, 0, 0, 255))]:
+            (root / folder).mkdir(parents=True)
+            Image.new("RGBA", (1, 1), color).save(root / folder / "frame1.png")
+        self.build()
+        self.assertEqual(self.render(name)[1], (255, 20, 200, 255))
+        Image.new("RGBA", (2, 2)).save(root / "matting_texture" / "frame1.png")
+        self.build(replace=True)
+        self.probe_failure(name)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sequence_light_blends_and_mixed_layer_sizes(self):
+        name = "seq-film-test"
+        self.recipe = dict(id=name, resourceId="123", packageHash="a" * 32,
+                           frames=1, mode="film")
+        root = self.resource.parent / "xshader" / "resource1"
+        for folder, size, color in [("texture", 4, (150, 0, 0, 255)),
+                                    ("screen", 2, (0, 255, 0, 255)),
+                                    ("seq16-9", 2, (0, 255, 0, 255))]:
+            (root / folder).mkdir(parents=True)
+            Image.new("RGBA", (size, size), color).save(root / folder / "frame1.png")
+        self.build()
+        self.assertEqual(self.render(name)[1], (150, 255, 0, 255))
+        for mode, first, midpoint in [
+            ("add", (255, 20, 0, 255), (255, 20, 0, 255)),
+            ("flare", (180, 255, 0, 255), (0, 255, 200, 255)),
+            ("straight-wide", (150, 0, 0, 255), (150, 0, 0, 255)),
+        ]:
+            with self.subTest(mode=mode):
+                self.recipe["mode"] = mode
+                self.build(replace=True)
+                output = self.render(name)
+                self.assertEqual((output[1], output[4]), (first, midpoint))
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
     def test_flipped_sequence_only_reverses_covered_rows(self):
         name = "seq-flipped"
         self.recipe = dict(id=name, resourceId="123", packageHash="a" * 32,
