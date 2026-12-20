@@ -34,11 +34,12 @@ inline Color normal(Color base, Color layer, float opacity = 1) {
   return layer;
 }
 
-enum class BlendMode { Normal, Add, Lighten, Screen };
+enum class BlendMode { Normal, Add, Lighten, Screen, Multiply };
 
 inline BlendMode parseBlend(std::string_view mode) {
   if (mode == "normal") return BlendMode::Normal;
   if (mode == "add") return BlendMode::Add;
+  if (mode == "multiply") return BlendMode::Multiply;
   if (mode == "lighten") return BlendMode::Lighten;
   if (mode == "screen") return BlendMode::Screen;
   throw std::invalid_argument("Unsupported AE blend mode");
@@ -54,6 +55,7 @@ inline Color composite(Color base, Color layer, float weight, BlendMode mode) {
     float overlap = 0;
     if (mode == BlendMode::Lighten) overlap = std::min(back * af, front * ab);
     if (mode == BlendMode::Screen) overlap = back * front / 255;
+    if (mode == BlendMode::Multiply) overlap = back * af + front * ab - back * front / 255;
     base[c] = back + front - overlap;
   }
   base[3] += (255 - base[3]) * af;
