@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ae_video_clock import video_clock
+from ae_video_clock import _seek_table, video_clock
 
 
 def box(name, data, *, wide=False):
@@ -70,7 +70,8 @@ class VideoClockTests(unittest.TestCase):
 
     @patch("ae_video_clock.sys.platform", "darwin")
     @patch("ae_video_clock.subprocess.run")
-    def test_effective_count_uses_rate_and_full_asset_duration(self, run):
+    @patch("ae_video_clock._seek_table", return_value=())
+    def test_effective_count_uses_rate_and_full_asset_duration(self, table, run):
         # An audio track can extend playback beyond the video's final sample.
         run.return_value.stdout = '[30, "1515", 1000]'
         clock = self.parse(movie(45, 1500, audio_ticks=1515))
@@ -82,13 +83,34 @@ class VideoClockTests(unittest.TestCase):
 
     @patch("ae_video_clock.sys.platform", "darwin")
     @patch("ae_video_clock.subprocess.run")
-    def test_uneven_intervals_can_have_fewer_indices_than_samples(self, run):
+    @patch("ae_video_clock._seek_table", return_value=())
+    def test_uneven_intervals_can_have_fewer_indices_than_samples(self, table, run):
         run.return_value.stdout = '[19.018404, "1550", 1000]'
         data = movie(15, 1550, timescale=1000, interval=20, tail=[(15, 80), (1, 50)])
         clock = self.parse(data)
         self.assertEqual((clock.frames, clock.milliseconds), (29, 1550))
         self.assertAlmostEqual(clock.fps, 29 * 1000 / 1550)
         self.assertFalse(run.call_args.kwargs.get("shell", False))
+        self.assertEqual(table.call_args.args[1:], (29, 19.018404))
+
+    @patch("ae_video_clock.subprocess.run")
+    def test_restart_uses_most_recent_pts_at_float32_time(self, run):
+        run.return_value.stdout = (
+            '{"streams":[{"time_base":"1/1000"}],'
+            '"frames":[{"pts":0},{"pts":20},{"pts":110},{"pts":350}]}'
+        )
+        # float32(7 / 20) is slightly earlier than 350 ms.
+        indices = _seek_table(Path("video plate.mp4"), 9, 20)
+        self.assertEqual(indices, (0, 1, 1, 2, 2, 2, 2, 2, 3))
+
+    @patch("ae_video_clock.subprocess.run")
+    def test_reject_missing_or_decreasing_timestamps(self, run):
+        for frames in ("", "{}", '{"pts":12},{"pts":1}'):
+            run.return_value.stdout = (
+                '{"streams":[{"time_base":"1/1000"}],"frames":[' + frames + ']}'
+            )
+            with self.subTest(frames=frames), self.assertRaises(ValueError):
+                _seek_table(Path("video plate.mp4"), 10, 20)
 
     @patch("ae_video_clock.sys.platform", "darwin")
     @patch("ae_video_clock.subprocess.run")
