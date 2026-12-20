@@ -86,6 +86,58 @@ class HostTests(unittest.TestCase):
         for preset in ("ae-unit", "ae-../unit", "ae-", "ae-Uppercase"):
             self.probe_failure(preset)
 
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_premultiplied_plate_blends_and_soft_alpha(self):
+        Image.new("RGBA", (2, 2), (120, 160, 200, 128)).save(self.seq / "one.png")
+        cases = [
+            (dict(blend="add"), (240, 100, 100, 255)),
+            (dict(blend="lighten"), (180, 90, 100, 255)),
+            (dict(blend="screen"), (198, 94, 100, 255)),
+            (dict(unmultUpper=.8), (152, 90, 100, 255)),
+        ]
+        for params, expected in cases:
+            with self.subTest(params=params):
+                self.recipe["layers"] = [dict(source="image", asset="test", **params)]
+                self.build(replace=True)
+                self.assertEqual(self.render()[4], expected)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_aspect_switch_owns_equal_boundary_and_rotates_after_crop(self):
+        plate = Image.new("RGBA", (2, 2), A)
+        plate.putpixel((0, 1), (255, 255, 0, 255))
+        plate.save(self.seq / "one.png")
+        self.recipe["layers"] = [
+            dict(source="B", maxAspect=1),
+            dict(source="image", asset="test", minAspect=1,
+                 variants=[dict(minAspect=1, rotate=90), dict(minAspect=2)]),
+        ]
+        self.build()
+        self.assertEqual(self.render(width=2, height=4)[4], B)
+        self.assertEqual(self.render(width=2, height=2)[4], (255, 255, 0, 255))
+        # The wide cover crop samples the first column 25% of the way down.
+        self.assertEqual(self.render(width=4, height=2)[4], (199, 79, 0, 255))
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_invalid_aspect_branches_are_rejected_at_import(self):
+        self.make_alpha_sequence()
+        for options in (dict(variants=[dict(minAspect=1, rotate=91)]),
+                        dict(variants=[dict(minAspect=1), dict(minAspect=.5)]),
+                        dict(minAspect=1, maxAspect=1), dict(blend="unknown"),
+                        dict(postScale=0), dict(unmultUpper=2)):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                self.recipe["layers"] = [dict(source="image", asset="test", **options)]
+                self.build()
+        self.recipe["layers"] = [dict(source="image", asset=str(i)) for i in range(5)]
+        with self.assertRaisesRegex(ValueError, "active textures"):
+            self.build()
+
+    @unittest.skipIf(np is None, "Packed video import requires NumPy")
+    def test_alpha_uses_the_color_of_the_packed_left_half(self):
+        from ae_video import _decoder
+        data = bytes([116] * 16 + [148, 148, 128, 128] + [108, 108, 128, 128])
+        pixels = _decoder(8, 2, True)(data)
+        self.assertEqual(int(pixels[0, 0, 3]), 122)
+
     def make_alpha_sequence(self):
         for i, alpha in enumerate([0, 255, 0, 255]):
             Image.new("RGBA", (2, 2), (0, 0, 0, alpha)).save(self.seq / f"{i:02}.png")
