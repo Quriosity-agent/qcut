@@ -1,6 +1,8 @@
 # QCut 独立转场
 
-macOS 转场实验室中，标有 **QCut C++** 的 63 张卡片可以独立渲染。选择同一轨道上的两个相邻视频后应用转场，时间线预览和两条导出路径都保留原有预设 ID 和资源版本。520 个剪映双输入预设中，剩余 457 个仍需本机私有运行时。
+macOS 转场实验室可直接独立渲染 **65 项**。导入本地遮罩和装饰素材后，独立渲染最多覆盖 **85 / 520 项**，剩余 435 项仍需本机私有运行时。选择同一轨道上的两个相邻视频后应用转场，时间线预览和两条导出路径都保留原有预设 ID 和资源版本。
+
+[22 个新增 AE 转场的安装、CLI 预设表与原生对照](AE-MEDIA.zh-CN.md)涵盖两个纯参数效果和 20 个本地素材效果。仓库不包含私有素材或渲染库。
 
 | 效果 | CLI 预设 | 默认时长 | 说明 |
 | --- | --- | ---: | --- |
@@ -17,7 +19,7 @@ macOS 转场实验室中，标有 **QCut C++** 的 63 张卡片可以独立渲�
 
 ## 在桌面工程中运行
 
-- 从源码构建可执行 `bun run stage-jianying-transition-bridge`。macOS 打包流程把独立的 `qcut-transition-host` 放进 `Contents/Resources/bin`，用户端无需编译器。独立程序只链接 macOS 系统库和框架。故障、横线和竖线用系统 Metal 求一小批正弦值，降低浮点误差被噪声函数放大的风险。烟雾转场使用三次 Metal 计算，圆形分割 II 按可见图层依次计算模糊和合成。横向滑动在 Metal 光栅管线内计算快门采样。Metal 不可用时使用纯 C++ 近似。运行独立效果时无需剪映 App、转场包、模型或剪映动态库。
+- 从源码构建可执行 `bun run stage-jianying-transition-bridge`。macOS 打包流程把独立的 `qcut-transition-host` 放进 `Contents/Resources/bin`，用户端无需编译器。独立程序只链接 macOS 系统库和框架。故障、横线和竖线用系统 Metal 求一小批正弦值，降低浮点误差被噪声函数放大的风险。烟雾转场使用三次 Metal 计算，圆形分割 II 按可见图层依次计算模糊和合成。横向滑动在 Metal 光栅管线内计算快门采样。Metal 不可用时使用纯 C++ 近似。运行独立效果时无需剪映 App、原始转场包、模型或剪映动态库。20 个素材转场在运行时读取本地转换的 `.qcae` 文件。
 - 时间线预览用两路管道按切点截取 RGBA 帧，流式合成后编码播放器代理。独立预览长边最多 1280 像素、最高 60 fps。暂停时定位到帧中心。源文件、参数、渲染引擎或预览版本变化会重算缓存。变速关键帧和定格片段暂不支持这种代理。
 - 编辑器导出将匹配的切点从通用 FFmpeg 转场中分离。独立转场在已经合成的工作视频上通过一次解码、一个 C++ 进程和一次编码完成，时间线音频直接复制。压缩过的工作视频、预览缓存和待发布的 MP4 仍需磁盘空间。混用私有转场时保持原有的文件处理方式，仍需私有运行时和整段 RGBA 工作副本。CLI 编辑器导出遇到无法保留原色彩的 HDR 转场会报错。
 - 这份代码随分支提供。下载的旧版客户端需更新到包含这些改动的构建才能调用。下列命令以源码为例，含此版本的桌面 CLI 可以直接使用 `qcut` 替换 `bun --silent run qcut`。
@@ -36,7 +38,7 @@ bun --silent run qcut transition render --engine independent --preset smoke --in
 bun --silent run qcut transition render --preset page-turn --input-a a.mp4 --input-b b.mp4 --output page.mp4 --json
 ```
 
-- `doctor --engine independent` 检查 FFmpeg 与 FFprobe，在一个进程内检查所有独立预设的三个中间位置，另用三帧任务核对左移接缝和翻页背面。开发缓存位于 `node_modules/.cache/qcut-transitions/`，按源码、平台、架构和编译参数区分。
+- `doctor --engine independent` 检查 FFmpeg 与 FFprobe，通常在一个进程内检查所有独立预设的三个中间位置，失败时单独诊断可选素材包，另用三帧任务核对左移接缝和翻页背面。开发缓存位于 `node_modules/.cache/qcut-transitions/`，按源码、平台、架构和编译参数区分。
 - 文件渲染时，列表里的英文 ID 和 `lab-quint-move-left` 自动选择独立引擎。用中文名时请显式传入 `--engine independent`。独立引擎不接受其他预设。要调用参考端做对照，请明确指定 `--engine jianying-local` 和完整的剪映目录 ID。
 - 输出为**静音 H.264 MP4**，BT.709、yuv420p、CRF 18。默认以第一段的显示尺寸为准，支持手机旋转元数据。也可指定 `--width 1080 --height 1920`。奇数尺寸向上取偶，画面按比例缩放并补黑边。
 - 目标已存在会失败。确认替换时用单独的 `--force`。两路输入及其硬链接和符号链接受到保护。编码结束后在目标卷发布，默认发布需要文件系统支持硬链接。
