@@ -44,18 +44,18 @@ class SequenceStar {
     float x, y;
     Point rotated() const { return {.309f * x + .951f * y, .309f * y - .951f * x}; }
   };
-  using Aperture = std::array<Point, 151>;
+  using Aperture = std::vector<Point>;
 
 #ifdef QCUT_METAL_SEQUENCE_STAR
   struct Textures;
   std::shared_ptr<Textures> textures_;
   bool blurMetal(const Sampler& image, const Sampler& work, float dx, float dy,
-                 const Aperture& offsets);
+                 const Aperture& offsets, bool reverse = false);
 #endif
 
   // Five triangular arms each contain 30 samples. Only the center is shared.
   static Aperture star(float dx, float dy) {
-    Aperture result{};
+    Aperture result(151);
     std::size_t n = 1;
     Point axis = {0, 1}, left = {-.588f, .809f}, right = {.588f, .809f};
     for (int arm = 0; arm < 5; ++arm) {
@@ -89,7 +89,88 @@ class SequenceStar {
     return sum;
   }
 
+  static Aperture lobes(float intensity, float dx, float dy) {
+    Aperture taps;
+    taps.push_back({0, 0});
+    const float radius2 = 75 * std::min(1.f, std::sqrt(2 * intensity));
+    auto add = [&](float x, float y) { taps.push_back({-dx * x, dy * y}); };
+    auto center = [](float x) { return 2.3f * std::sqrt(std::abs(x)) - 1.5f; };
+    const auto column = [&](float x) {
+      for (float y = -8; y < 11; y += 1.5f) {
+        const float v = y - center(x);
+        if (x * x + v * v <= radius2) add(x, y);
+      }
+    };
+    for (float x : {-9.f, -8.5f, 8.f, 8.5f}) column(x);
+    for (float x = -9; x < 9; x += 1.5f) column(x);
+    for (float x = -9; x < 9; x += .5f)
+      if (x * x <= radius2) add(x, center(x) + std::sqrt(radius2 - x * x));
+    for (float x = -9.25f; x < 9.5f; x += .75f)
+      if (x * x <= radius2)
+        add(x, center(x) - std::sqrt(radius2 - x * x) + .7f * smoothStep(1.3f, 0, std::abs(x)));
+    return taps;
+  }
+  static Color grade(Color v, Plane lut, float strength) {
+    const float g = 63 / (v[3] + .0255f);
+    const float b = v[2] * g;
+    auto sample = [&](int layer) {
+      return lut.sample(64 * (layer % 8) + v[0] * g + .5f, 64 * (layer / 8) + v[1] * g + .5f);
+    };
+    auto color = mixColor(sample(int(b)), sample(int(std::ceil(b))), b - int(b));
+    for (int k = 0; k < 3; ++k)
+      v[k] = v[3] * std::lerp(v[k] / (v[3] + .0255f), color[k] / 255, strength);
+    return v;
+  }
+
  public:
+  void heart(const Sampler& image, ae::MediaArchive& archive, ae::MediaArchive::Texture& plate,
+             ae::MediaArchive::Texture& cube, Pixels a, Pixels b, Output out, double p) {
+    const float strength = 1 - std::abs(2 * p - 1), cross = std::clamp(2 * p - .5, 0., 1.);
+    const Plane overlay{plate.size, archive.fetch(plate, int(p * 43.99))};
+    ae::checkMedia(cube.size.width == 512 && cube.size.height == 512);
+    const Plane lut{cube.size, archive.fetch(cube, 0)};
+    const bool wide = float(image.width) / image.height >= 7.f / 6;
+    const float span = std::max(float(wide ? image.height : image.width),
+                                float(wide ? image.width : image.height) * .5625f);
+    // The heart pass scatters first, then blurs. Its reduced target starts after 15%.
+    const double resize = (p > .15 && p < .85) ? .7 : 1.;
+    const Sampler work(std::max(1, int(image.width * resize)),
+                       std::max(1, int(image.height * resize)));
+    mix_.resize(out.size());
+    ae::parallelPass(image, mix_, [&](float x, float y, std::size_t i) {
+      x -= image.width * .5f;
+      y -= image.height * .5f;
+      const auto sprite =
+          overlay.sample(((wide ? -y : x) / span + .5f) * plate.size.width,
+                         ((wide ? x : y) * .5625f / span + .5f) * plate.size.height);
+      return mixColor(screen(readColor(a, i), sprite, strength * 1.3f),
+                      screen(readColor(b, i), sprite, strength * 1.3f), cross);
+    });
+    const double norm = 1080. / std::min(image.width, image.height);
+    const float d = 3.375f * strength;
+    const auto offsets = lobes(strength, d * 1.35f * image.width / int(image.width * norm),
+                               d * image.height / int(image.height * norm));
+    const float dx = .2f * strength / std::min(720.f, 720.f * image.width / image.height),
+                dy = .2f * strength / std::min(720.f, 720.f * image.height / image.width);
+#ifdef QCUT_METAL_SEQUENCE_STAR
+    if (!blurMetal(image, work, dx, dy, offsets, true))
+#endif
+    {
+      blurred_.resize(out.size());
+      ae::parallelPass(work, blurred_, [&](float x, float y, std::size_t) {
+        return aperture({image, mix_}, x * image.width / work.width, y * image.height / work.height,
+                        offsets);
+      });
+      blur({work, blurred_}, image, out, dx * work.width, 0);
+      blur({image, out}, work, mix_, 0, dy * image.height);
+    }
+    ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
+      return grade(
+          Plane{work, mix_}.sample(x * work.width / image.width, y * work.height / image.height),
+          lut, .5f * strength);
+    });
+  }
+
   void render(const Sampler& image, ae::MediaArchive& archive, ae::MediaArchive::Texture& plate,
               Pixels a, Pixels b, Output out, double p) {
     const float strength = 1 - std::abs(2 * p - 1);
