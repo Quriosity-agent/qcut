@@ -37,6 +37,7 @@ class PageTurn {
     float axial;
     float depth;
     float travel;
+    bool front;
 
     UV project(float arc) const {
       return {0.985f - kSin * axial - kCos * arc,
@@ -100,10 +101,9 @@ class PageTurn {
       if (!uv.inside()) return b;
       return blend(sample(source, uv), {}, feather(uv.border()));
     };
-    const float back = fold.travel - arc;
-    if (back < 0 && fold.travel < 0.5f) return surface();
+    if (fold.front) return surface();
 
-    const UV uv = fold.project(back);
+    const UV uv = fold.project(fold.travel - arc);
     const float gap = uv.border();
     auto through = [&]() {
       return dim(surface(), fold.travel * std::max(0.f, 1.f / 3 - 10.f * gap));
@@ -143,21 +143,32 @@ class PageTurn {
       return;
     }
     // Swing maps each normalized sample onto a one-second microsecond clock.
-    const float tick = static_cast<float>(std::round(progress * 1'000'000) / 1'000'000);
-    const float travel = 1.66f * tick - 0.16f;
+    const double tick = std::round(progress * 1'000'000) / 1'000'000;
+    const float travel = std::fma(1.66f, float(tick), -0.16f);
+    // Solve the visible-front boundary analytically before rounding the per-pixel
+    // inverse projection. The subtraction of nearly equal arcs can flip the side.
+    const double phase = 1.66 * tick - 0.16;
+    constexpr double tau = 2.0 * std::numbers::pi;
+    const double boundary = 0.89 - phase + std::cos(tau * phase) / tau;
+    const float sx = 1.f / width_, sy = 1.f / height_;
     for (std::size_t y = 0; y < height_; ++y) {
-      const float v = (y + 0.5f) / height_;
+      const float row = y * sy;
+      const float v = row + sy * 0.5f;
+      const double cutoff = (boundary - kSin * ((y + 0.5) / height_)) * width_ / kCos;
       for (std::size_t x = 0; x < width_; ++x) {
-        const float u = (x + 0.5f) / width_;
+        const float column = x * sx;
+        const float u = column + sx * 0.5f;
         const auto i = (y * width_ + x) * 4;
-        const float depth = (0.89f - kCos * u - kSin * v - travel) / kRadius;
+        const float rotated = static_cast<float>(0.89 - double(kCos)*u - double(kSin)*v);
+        const float depth = (rotated - travel) / kRadius;
         if (depth > 1 || depth <= -2) {
           const auto image = depth > 1 ? a : b;
           std::copy_n(image.data() + i, 4, output.data() + i);
           if (depth <= -2) output[i + 3] = 255;
           continue;
         }
-        const Cylinder fold{kCos * v - kSin * u - 0.801f, depth, travel};
+        const bool front = phase < 0 || (phase < 0.5 && x + 0.5 < cutoff);
+        const Cylinder fold{kCos * v - kSin * u - 0.801f, depth, travel, front};
         const Color color = depth < -1
             ? revealed(fold, read(b, i))
             : folded(fold, a, read(a, i), read(b, i));
