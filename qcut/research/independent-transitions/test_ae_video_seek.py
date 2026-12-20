@@ -9,7 +9,7 @@ from test_ae_media import MediaFixture, np
 
 @unittest.skipIf(np is None, "Requires NumPy")
 class VideoSeekTests(MediaFixture):
-    def seek(self, *, samples=8, decoded=8, **timing):
+    def seek(self, *, samples=8, decoded=8, table=(), **timing):
         layer = dict(source="image", asset="plate.mp4", clock="video", span=1)
         if "seqTime" in timing:
             layer.pop("span")
@@ -17,7 +17,7 @@ class VideoSeekTests(MediaFixture):
         self.recipe["layers"] = [layer]
         plates = [np.full((2, 2, 4), (index, 0, 0, 255), np.uint8)
                   for index in range(decoded)]
-        with patch("import_ae_media.plate_clock", return_value=VideoClock(samples, 1000)), \
+        with patch("import_ae_media.plate_clock", return_value=VideoClock(samples, 1000, table)), \
                 patch("import_ae_media.media_frames", return_value=plates):
             self.build(replace=True)
         return [rgba[0] for rgba in self.render(n=9)[1:-1]]
@@ -54,6 +54,17 @@ class VideoSeekTests(MediaFixture):
         self.assertEqual(self.seek(samples=8, decoded=6), [0, 1, 2, 3, 4, 5, 0])
         self.assertEqual(self.seek(samples=8, decoded=10), [0, 1, 2, 3, 4, 5, 6])
         self.assertEqual(self.seek(samples=8, decoded=4), [0, 1, 2, 3, 0, 0, 1])
+
+    def test_reverse_seeks_restart_at_presentation_time(self):
+        table = (0, 2, 3, 4, 5, 5, 6, 6)
+        self.assertEqual(self.seek(table=table), [0, 1, 2, 3, 4, 5, 6])
+        values = self.seek(table=table, seqTime=[
+            [0, .75, "hold"], [.25, .25, "hold"], [.5, .375, "hold"],
+            [.625, .125, "hold"], [.75, .25, "hold"], [.875, 0],
+        ])
+        self.assertEqual(values, [5, 3, 3, 4, 2, 3, 0])
+        with self.assertRaises(ValueError):
+            self.seek(table=table[:-1])
 
     def test_invalid_plate_time(self):
         for settings in [dict(speed=float("inf")), dict(seqTime=-1), dict(loop="once"),
