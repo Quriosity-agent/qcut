@@ -12,6 +12,10 @@
 #include "particle-life.hpp"
 #include "particle-scenes.hpp"
 #include "fragment-scenes.hpp"
+#include "lens-materials.hpp"
+#include "surface-materials.hpp"
+#include "noise-materials.hpp"
+#include "tween-materials.hpp"
 #include "glitch-kernels.hpp"
 #include "reveal-kernels.hpp"
 
@@ -139,7 +143,9 @@ float4 project(Field f, texture2d<float> a, texture2d<float> b, constant Stage& 
   return [@[kernels, projected::particleLife, projected::emitter, projected::particleScenes,
             projected::fragmentScenes, projected::glitch, projected::reveal, projected::blur,
             projected::focusMaterials, projected::lightMaterials, projected::distortionMaterials,
-            projected::overlayMaterials, projected::fiberMaterials, select, dispatcher]
+            projected::overlayMaterials, projected::fiberMaterials, projected::lensMaterials,
+            projected::surfaceMaterials, projected::noiseMaterials, projected::tweenMaterials,
+            select, dispatcher]
           componentsJoinedByString:@"\n"];
 }
 
