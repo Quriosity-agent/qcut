@@ -99,6 +99,9 @@ class CompositionGraph {
         node.group.read(archive, n, textures, aspect, used);
         layers += n;
         checkMedia(layers <= 64);
+      } else if (node.op == "pin-left") {
+        node.amount.read(archive, -16, .999);
+        node.vertical.read(archive, -16, .999);
       } else if (node.op == "window") {
         node.window.emplace().read(archive);
       } else if (node.op == "blend") {
@@ -154,6 +157,16 @@ class CompositionGraph {
       const double local = (time - node.origin) * node.rate;
       if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.op == "pin-left") {
+        const float top = node.amount.at(local), bottom = node.vertical.at(local);
+        parallelPass(image, target, [&](float x, float y, std::size_t index) {
+          const float v = y / image.height;
+          const float left = std::lerp(top, bottom, v);
+          // Invert a trapezoid whose right edge remains anchored at x = 1.
+          const UV uv{(x / image.width - left) / (1 - left), v * (1 - bottom) / (1 - left)};
+          if (!uv.inside()) return readColor(back, index);
+          return normal(readColor(back, index), texture(image, front, uv));
+        });
       } else if (node.window) {
         std::copy(back.begin(), back.end(), target.begin());
         node.window->draw(image, front, target, local, crop_, scratch_);
