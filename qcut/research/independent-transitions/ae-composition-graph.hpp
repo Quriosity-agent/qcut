@@ -155,7 +155,7 @@ class CompositionGraph {
       } else if (node.op == "spin-prism") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, .25);
-      } else if (node.op == "radial-prism") {
+      } else if (node.op == "radial-prism" || node.op == "fixed-radial-prism") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 4);
       } else if (node.op == "rgb-offset") {
@@ -371,8 +371,8 @@ class CompositionGraph {
         });
       } else if (node.op == "spin-prism") {
         SpinPrism(node.amount.value(local)).draw(image, back, target, scratch_);
-      } else if (node.op == "radial-prism") {
-        RadialPrism prism(node.amount.at(local));
+      } else if (node.op == "radial-prism" || node.op == "fixed-radial-prism") {
+        RadialPrism prism(node.amount.at(local), 1, node.op == "fixed-radial-prism");
         parallelPass(image, target, [&](float x, float y, std::size_t) {
           return prism.sample(image, back, x, y);
         });
