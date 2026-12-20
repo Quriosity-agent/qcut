@@ -52,16 +52,18 @@ inline void edgeFilter(const Sampler& image, Pixels src, Output dst) {
   });
 }
 
-inline void barrelLens(const Sampler& image, Pixels src, Output dst, float fov,
+inline void radialLens(const Sampler& image, Pixels src, Output dst, float fov, bool inverse,
                        std::vector<std::uint8_t>& scratch) {
   const double f = fov / 180.;
-  const float curve = f <= .5 ? 22.759 * std::pow(f, 3.167) + .431 * f :
+  const float linear = inverse ? 14.77 * std::pow(f, 10) + 2.7 * f * f * f : 0;
+  const float curve = inverse ? 3.82 * std::pow(f, 2.54) + .529 * f : f <= .5 ? 22.759 * std::pow(f, 3.167) + .431 * f :
       std::pow(1.6583124 + 9.085 * (f - .5) + 1914.57 * std::pow(f - .5, 6.15), 2);
   scratch.resize(dst.size());
   parallelPass(image, scratch, [&](float x, float y, std::size_t) {
     const float u = x / image.width - .5f, v = y / image.height - .5f;
     const float dy = v * image.height / image.width;
-    const float scale = 1 - curve * (u * u + dy * dy);
+    const float r2 = u * u + dy * dy;
+    const float scale = inverse ? 1 + linear * std::sqrt(r2) + curve * r2 : 1 - curve * r2;
     if (scale <= 0) return Color{};
     const UV uv{.5f + u / scale, .5f + v / scale};
     return uv.inside() ? texture(image, src, uv) : Color{};
