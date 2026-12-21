@@ -88,7 +88,7 @@ class GlitchBlurTests(MediaFixture):
 
     def test_reject_wrong_curve_dimensions(self):
         self.tables(width=255)
-        self.probe_failure("seq-unit")
+        self.probe_failure("seq-unit", message="Glitch Blur requires single-frame 256x100 grade curves")
 
 
 if __name__ == "__main__":
