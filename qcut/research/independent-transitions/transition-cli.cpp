@@ -37,6 +37,10 @@
 #include "smoke.hpp"
 #include "band-slide.hpp"
 #include "flash-strips.hpp"
+#include "pearl-blur.hpp"
+#include "sequence-triple.hpp"
+#include "soft-memory.hpp"
+#include "wave-slide.hpp"
 #include "circle-split.hpp"
 #include "axis-motion.hpp"
 #include "scan.hpp"
@@ -161,6 +165,10 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "particle-field") return action(ParticleField(width, height));
 #endif
   if (id == "band-slide") return action(BandSlide(width, height));
+  if (id == "pearl-blur") return action(PearlBlur(width, height));
+  if (id == "lua-triple-flash") return action(TripleFlash(width, height));
+  if (id == "soft-memory") return action(SoftMemory(width, height));
+  if (id == "wave-slide-right") return action(WaveSlide(width, height));
   if (id == "flash-strips") return action(FlashStrips(width, height));
   if (id == "circle-split") return action(CircleSplit(width, height));
   if (id == "page-turn") return action(PageTurn(width, height));
