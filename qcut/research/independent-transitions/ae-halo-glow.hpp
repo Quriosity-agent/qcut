@@ -70,6 +70,7 @@ class HaloGlow {
     // Zero outside the frame, keeping the full kernel weight at the boundary.
     output.resize(input.size());
     const float pitch = std::max(1.f, radius * 1.4f / 25);
+    // The native blue streak is emissive and extends beyond the coverage kernel.
     const Color width{radius, 1.2f * radius, 1.4f * radius, radius};
     std::vector<Color> taps(1, Color{1, 1, 1, 1});
     auto total = taps.front();
