@@ -2324,3 +2324,102 @@ describe("click timing", () => {
 		expect(post).not.toHaveBeenCalled();
 	});
 });
+
+describe("keyboard dwell", () => {
+	it("negotiates zero key hold with a capable editor from CLI and session", async () => {
+		const args = ["editor:keyboard:press", "--keys", "Tab", "--hold-ms", "0"];
+		expect(parseSessionLine(args.join(" "), {})).toMatchObject({ holdMs: 0 });
+		const { client, post, requireCapability } = createClient();
+		expect(
+			(await handleKeyboardCommand({ client, options: parseCliArgs(args) }))
+				.success
+		).toBe(true);
+		expect(requireCapability).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "state.pointer", minVersion: "1.5.0" })
+		);
+		expect(post).toHaveBeenCalledWith(
+			"/api/claude/keyboard/press",
+			expect.objectContaining({ keys: ["Tab"], holdMs: 0 })
+		);
+	});
+	it.each([
+		{ holdMs: "0" },
+		{ holdMs: 10001 },
+		{ holdMs: 9000, speed: 0.5 },
+		{ holdMs: 7500, keys: ["a", "b"] },
+		{ holdMs: 0, intervalMs: -1 },
+		{ holdMs: 0, keys: ["", "a"] },
+	])("validates key steps before sending a click %j", async (step) => {
+		const { client, post } = createClient();
+		const actions = JSON.stringify([
+			{ action: "click", x: 20, y: 20 },
+			{ action: "press", keys: "Tab", ...step },
+		]);
+		expect(
+			(
+				await runPointerSequence({
+					client,
+					options: makeOptions({
+						command: "editor:pointer:sequence",
+						values: { actions },
+					}),
+				})
+			).success
+		).toBe(false);
+		expect(post).not.toHaveBeenCalled();
+	});
+	it("keeps a sequence's click dwell out of key actions and scales an explicit keyboard duration", async () => {
+		const { client, post } = createClient();
+		const actions = JSON.stringify([
+			{ action: "click", x: 20, y: 20 },
+			{ action: "press", keys: "Tab" },
+			{
+				action: "keyboard:press",
+				keys: ["a", "b"],
+				holdMs: 18,
+				intervalMs: 8,
+				speed: 2,
+			},
+		]);
+		expect(
+			(
+				await runPointerSequence({
+					client,
+					options: makeOptions({
+						command: "editor:pointer:sequence",
+						values: { actions, holdMs: 90 },
+					}),
+				})
+			).success
+		).toBe(true);
+		expect(post.mock.calls[1]).toEqual([
+			"/api/claude/keyboard/press",
+			expect.not.objectContaining({ holdMs: expect.anything() }),
+		]);
+		expect(post.mock.calls[2]).toEqual([
+			"/api/claude/keyboard/press",
+			expect.objectContaining({ holdMs: 9, intervalMs: 4 }),
+		]);
+	});
+});
+
+it("preflights custom key timing on older editors before a sequence starts", async () => {
+	const { client, post, requireCapability } = createClient();
+	requireCapability.mockRejectedValueOnce(
+		new Error("missing state.pointer 1.5.0")
+	);
+	const actions = JSON.stringify([
+		{ action: "click", x: 10, y: 12 },
+		{ action: "keyboard:press", keys: "Tab", holdMs: 0 },
+	]);
+	await expect(
+		runPointerSequence({
+			client,
+			options: makeOptions({
+				command: "editor:pointer:sequence",
+				values: { actions },
+			}),
+		})
+	).rejects.toThrow("1.5.0");
+	expect(post).not.toHaveBeenCalled();
+});
