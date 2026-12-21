@@ -4,12 +4,19 @@
 
 namespace qcut::transitions::ae {
 
+#ifdef QCUT_METAL_AE_MOTION
+bool metalCenteredZoom(const Sampler& image, Pixels src, Output dst, float amount, float centerY);
+#endif
+
 inline void centeredZoom(const Sampler& image, Pixels src, Output dst, float amount,
                          float centerY) {
   if (amount == 0) {
     std::copy(src.begin(), src.end(), dst.begin());
     return;
   }
+#ifdef QCUT_METAL_AE_MOTION
+  if (metalCenteredZoom(image, src, dst, amount, centerY)) return;
+#endif
   parallelPass(image, dst, [&](float x, float y, std::size_t index) {
     const float u = x / image.width, v = y / image.height;
     const float dx = (u - .5f) * amount * .5f;
