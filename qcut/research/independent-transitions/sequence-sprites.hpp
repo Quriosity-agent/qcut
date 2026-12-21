@@ -7,13 +7,19 @@
 #include "sequence-star.hpp"
 #include "sequence-strobe.hpp"
 #include "sequence-wave.hpp"
+#include "sequence-reel.hpp"
+#include "sequence-projector.hpp"
+#include "sequence-retro.hpp"
+#include "sequence-mist.hpp"
+#include "sequence-bokeh.hpp"
+#include "sequence-paper.hpp"
 
 namespace qcut::transitions {
 
 class SequenceSprites {
   using Texture = ae::MediaArchive::Texture;
   enum class Mode {
-    None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink, Flow, Doodle, Pull, Switcher, Star, Heart, Strobe, Glitch
+    None, Snow, Sweep, MatteOver, MatteAdd, Compare, Entry, Iris, Blink, Flow, Doodle, Pull, Switcher, Star, Heart, Strobe, Glitch, Projector, Panorama, Retro, Mist, Reel, Bokeh, Paper
   };
   Mode mode_ = Mode::None;
   std::vector<Texture> extra_;
@@ -21,6 +27,11 @@ class SequenceSprites {
   SequencePipeline pipeline_;
   SequenceSwitcher switcher_;
   SequenceStar star_;
+  SequenceProjector projector_;
+  SequenceRetro retro_;
+  SequenceMist mist_;
+  SequencePaper paper_;
+  SequenceBokeh bokeh_;
   SequenceStrobe strobe_;
   SequenceWave glitch_;
 
@@ -86,10 +97,17 @@ class SequenceSprites {
   struct Layout {
     Mode mode;
     int frames;
-    std::array<int, 8> extra;
+    std::array<int, 12> extra;
   };
 
   static Layout layout(std::string_view name) {
+    if (name == "paper-ball") return {Mode::Paper, 10, {10, 10, 10}};
+    if (name == "flash-bokeh") return {Mode::Bokeh, 36, {}};
+    if (name == "reel-roll") return {Mode::Reel, 45, {1, 1, 1, 1, 1, 1}};
+    if (name == "retro-frame") return {Mode::Retro, 16, {21, 11, 24, 3, 3, 3, 3, 3, 3, 1, 1, 1}};
+    if (name == "snow-mist") return {Mode::Mist, 52, {52, 52}};
+    if (name == "projector") return {Mode::Projector, 26, {}};
+    if (name == "projector-ii") return {Mode::Panorama, 40, {30}};
     if (name == "heart-blur") return {Mode::Heart, 44, {1}};
     if (name == "star-blur") return {Mode::Star, 79, {}};
     if (name == "white-strobe") return {Mode::Strobe, 8, {}};
@@ -123,11 +141,27 @@ class SequenceSprites {
       if (!frames) break;
       auto& layer = extra_.emplace_back(archive.readTexture());
       ae::checkMedia(int(layer.frames.size()) == frames);
+      if (mode_ == Mode::Retro && frames == 1)
+        ae::checkMedia(layer.size.width == 512 && layer.size.height == 512);
     }
   }
 
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& plate,
               Pixels a, Pixels b, Output out, double progress) {
+    if (mode_ == Mode::Paper)
+      return paper_.render(image, archive, plate, extra_, a, b, out, progress);
+    if (mode_ == Mode::Bokeh)
+      return bokeh_.render(image, archive, plate, a, b, out, progress);
+    if (mode_ == Mode::Reel)
+      return SequenceReel::render(image, archive, plate, extra_, a, b, out, progress);
+    if (mode_ == Mode::Retro)
+      return retro_.render(image, archive, plate, extra_, a, b, out, progress);
+    if (mode_ == Mode::Mist)
+      return mist_.render(image, archive, plate, extra_, a, b, out, progress);
+    if (mode_ == Mode::Projector)
+      return projector_.render(image, archive, plate, a, b, out, progress);
+    if (mode_ == Mode::Panorama)
+      return projector_.panorama(image, archive, plate, extra_[0], a, b, out, progress);
     if (mode_ == Mode::Heart)
       return star_.heart(image, archive, plate, extra_[0], a, b, out, progress);
     if (mode_ == Mode::Glitch)
