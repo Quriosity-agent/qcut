@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { MAX_NAMED_POINTERS } from "../../types/claude-pointer-api.js";
 import { createPointerHarness } from "./agent-pointer-harness.js";
 
 describe("batched pointer sessions", () => {
@@ -83,16 +84,28 @@ describe("batched pointer sessions", () => {
 			durationMs: 0,
 			holdMs: 0,
 		});
-		const n = debuggerCommands.length;
+		const active = { pointerId: "active" };
+		const before = { ...controller.getState(active) };
+		const commandCount = debuggerCommands.length;
+		const clicks = ({ prefix, count }: { prefix: string; count: number }) =>
+			Array.from({ length: count }, (_, index) => ({
+				...click,
+				pointerId: prefix + index,
+			}));
 		await expect(
 			controller.batch({
-				steps: Array.from({ length: 12 }, (_, i) => ({
-					...click,
-					pointerId: "p" + i,
-				})),
+				steps: clicks({ prefix: "rejected", count: MAX_NAMED_POINTERS }),
 			})
 		).rejects.toMatchObject({ statusCode: 409 });
-		expect(debuggerCommands).toHaveLength(n);
+		expect(debuggerCommands).toHaveLength(commandCount);
+		expect(controller.getState(active)).toEqual(before);
+
+		const steps = clicks({ prefix: "accepted", count: MAX_NAMED_POINTERS - 1 });
+		const results = await controller.batch({ steps });
+		expect(results.map(({ result }) => result.pointerId)).toEqual(
+			steps.map(({ pointerId }) => pointerId)
+		);
+		expect(controller.getState(active)).toEqual(before);
 	});
 	it("clears the selected value using Backspace when the replacement is empty", async () => {
 		const { controller, debuggerCommands, win } = createPointerHarness();
