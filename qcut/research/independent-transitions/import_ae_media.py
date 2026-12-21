@@ -331,6 +331,13 @@ def write_sequence(stream, recipe, package):
             type(split) is int and 0 <= split < count and type(offset) is int and offset in (0, 1) and
             0 <= cut <= 1):
         raise ValueError("Invalid sequence timing")
+    if mode == "thermal":
+        from import_thermal import write_thermal
+        if (count, offset, split, cut) != (1, 0, 0, .5):
+            raise ValueError("Invalid thermal timing")
+        line(stream, mode, count, offset, split, cut)
+        write_thermal(stream, package, write_texture)
+        return
     if mode == "peel":
         from import_ae_peel import POSES, peel_frames
         if (count, offset, split, cut) != (POSES, 0, 0, .5):
