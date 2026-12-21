@@ -1,11 +1,8 @@
 """Compare the arc's cached sampling paths to full evaluation on generated data."""
 
-import os
-from pathlib import Path
-import shlex
-import subprocess
-import tempfile
 import unittest
+
+from cpp_probe import run_cpp_probe
 
 
 PROBE = r"""
@@ -100,15 +97,7 @@ int main() {
 
 class ArcFieldTests(unittest.TestCase):
     def test_noise_bounds_and_resampled_edge_convolution(self):
-        compiler = shlex.split(os.environ.get("CXX") or "c++")
-        with tempfile.TemporaryDirectory() as folder:
-            executable = Path(folder) / "fields"
-            subprocess.run(
-                [*compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-O2",
-                 "-I", Path(__file__).resolve().parent, "-x", "c++", "-", "-o", executable],
-                input=PROBE, text=True, check=True, timeout=90,
-            )
-            subprocess.run([executable], check=True, timeout=30)
+        run_cpp_probe(PROBE)
 
 
 if __name__ == "__main__":
