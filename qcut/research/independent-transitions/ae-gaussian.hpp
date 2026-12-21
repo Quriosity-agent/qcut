@@ -6,6 +6,10 @@
 
 namespace qcut::transitions::ae {
 
+#ifdef QCUT_METAL_AE_MOTION
+bool metalFullGaussian(const Sampler& image, Pixels src, Output dst, float radius, float amount);
+#endif
+
 class GaussianBlur {
   struct Tap {
     float fraction, weight;
@@ -157,9 +161,12 @@ class GaussianBlur {
       std::copy(src.begin(), src.end(), dst.begin());
       return;
     }
+    const float radius = radiusFor(image, amount);
+#ifdef QCUT_METAL_AE_MOTION
+    if (metalFullGaussian(image, src, dst, radius, amount)) return;
+#endif
     scratch.resize(dst.size());
     GaussianBlur blur(image, amount, FullResolution{});
-    const float radius = radiusFor(image, amount);
     blur.convolve(src, scratch, false, radius);
     blur.convolve(scratch, dst, true, radius);
   }
