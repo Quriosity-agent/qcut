@@ -3,8 +3,10 @@
 
 #include "ae-shimmer.hpp"
 #include "ae-chroma-lens.hpp"
+#include "ae-dust.hpp"
 #include "ae-curved-plane.hpp"
 #include "ae-shutter-card.hpp"
+#include "ae-instant-photo.hpp"
 #include "ae-bezier-patch.hpp"
 #include "ae-orbit.hpp"
 #include "ae-animated-window.hpp"
@@ -40,6 +42,7 @@
 #include "ae-soft-glow.hpp"
 #include "ae-row-turbulence.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-split-slide.hpp"
 #include "ae-stretch-shutter.hpp"
 #include "ae-halo-glow.hpp"
 #include "ae-fading-zoom.hpp"
@@ -111,6 +114,7 @@ class CompositionGraph {
     std::optional<DropShadow> shadow;
     std::optional<TiltShutter> tilt;
     std::optional<PanShutter> pan;
+    std::optional<SplitSlide> slide;
     std::optional<StretchShutter> stretch;
     std::optional<RowTurbulence> rowNoise;
     std::optional<PagePeel> peel;
@@ -147,6 +151,7 @@ class CompositionGraph {
   HaloGlow halo_;
   std::optional<std::vector<std::uint8_t>> history_;
   double historyTime_ = -1;
+  std::optional<InstantPhoto> photo_;
   DeepGlow glow_;
   ChannelGlow channelGlow_;
   SpectralGlow spectral_;
@@ -198,6 +203,9 @@ class CompositionGraph {
       } else if (node.op == "inflate") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "gamma-blur-xy" || node.op == "uniform-bulge") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, node.op == "gamma-blur-xy" ? 64 : 1);
       } else if (node.op == "legacy-gaussian") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 100);
@@ -291,6 +299,8 @@ class CompositionGraph {
                    node.radius >= .001f && node.radius <= 1);
         node.amount.read(archive, 0, 1);
         node.vertical.read(archive, 0, 1);
+      } else if (node.op == "split-slide") {
+        node.slide.emplace().read(archive);
       } else if (node.op == "stretch-shutter") {
         checkMedia(a.index == b.index);
         node.stretch.emplace().read(archive);
@@ -443,6 +453,8 @@ class CompositionGraph {
       } else if (node.op == "gamma-blur") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 256);
+      } else if (node.op == "dust-disperse") {
+        node.amount.read(archive, 0, 1);
       } else if (node.op == "graded-tone" || node.op == "harmonic-shake" ||
                  node.op == "chroma-lens") {
         checkMedia(a.index == b.index);
@@ -487,6 +499,9 @@ class CompositionGraph {
       } else if (node.op == "displace") {
         node.amount.read(archive, -2, 2);
         node.vertical.read(archive, -2, 2);
+      } else if (node.op == "instant-photo") {
+        checkMedia(!photo_);
+        photo_.emplace();
       } else if (node.op == "trail-over") {
         history_.emplace();
       } else if (node.op != "straight-mix") {
@@ -556,11 +571,20 @@ class CompositionGraph {
         }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.slide) {
+        node.slide->draw(image, back, front, target, local, scratch_);
       } else if (node.op == "fading-zoom") {
         fadingZoom(image, back, target, node.amount.at(local), node.strength);
       } else if (node.op == "halo-glow") {
         halo_.draw(image, back, target, node.amount.at(local), node.threshold, node.radius,
                    node.vertical.at(local));
+      } else if (node.op == "gamma-blur-xy") {
+        const int radius = int(node.amount.at(local));
+        scratch_.resize(target.size());
+        gammaBlurAxis(image, back, scratch_, radius, false, false);
+        gammaBlurAxis(image, scratch_, target, radius, false, true);
+      } else if (node.op == "uniform-bulge") {
+        uniformBulge(image, back, target, node.amount.at(local));
       } else if (node.op == "legacy-gaussian") {
         GaussianBlur::fullResolution(image, back, target, node.amount.at(local), scratch_);
       } else if (node.op == "edge-bow") {
@@ -773,6 +797,8 @@ class CompositionGraph {
           base[3] = alpha + base[3] * (1 - alpha / 255);
           return base;
         });
+      } else if (node.op == "instant-photo") {
+        photo_->draw(image, back, front, target, local, (previousTime - node.origin) * node.rate);
       } else if (node.op == "trail-over") {
         // An interrupted render or a seek must not reuse the last rendered frame.
         const bool adjacent = previousTime < time && historyTime_ == previousTime &&
@@ -812,6 +838,8 @@ class CompositionGraph {
         shadowHighlights(image, back, target, node.dark, node.light, node.amount.at(local));
       } else if (node.op == "gamma-blur") {
         horizontal(image, back, target, int(node.amount.at(local)), false);
+      } else if (node.op == "dust-disperse") {
+        Dust::draw(image, back, front, target, node.amount.at(local));
       } else if (node.op == "graded-tone") {
         gradedTone(image, back, target, node.amount.at(local));
       } else if (node.op == "harmonic-shake") {
