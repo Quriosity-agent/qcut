@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	onTestFinished,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type {
 	ClipTransition,
@@ -7,6 +15,10 @@ import type {
 } from "@/types/timeline";
 import { resolveJianyingTransition } from "../../../../../../electron/jianying-transition/jianying-transition-catalog";
 
+import {
+	INDEPENDENT_TRANSITIONS,
+	syncRendererMediaPresets,
+} from "../../../../../../electron/native-pipeline/transitions/independent-presets";
 const mocks = vi.hoisted(() => ({
 	add: vi.fn(async () => {}),
 	finalize: vi.fn(async () => {}),
@@ -256,7 +268,16 @@ describe("ExportEngineMuxer clip transitions", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("routes jianying-local seams through the native timeline pass after muxing", async () => {
+	it.each([
+		{ installed: false, renderer: "本机剪映引擎" },
+		{ installed: true, renderer: "QCut C++" },
+	])("reports $renderer for tunnel seams after muxing", async ({
+		installed,
+		renderer,
+	}) => {
+		const nativeIds = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+		onTestFinished(() => syncRendererMediaPresets({ nativeIds }));
+		syncRendererMediaPresets({ nativeIds: installed ? [local.id] : [] });
 		const engine = createEngine({
 			tracks: tracksWith({ transitions: [localTransition] }),
 		});
@@ -293,7 +314,7 @@ describe("ExportEngineMuxer clip transitions", () => {
 		);
 		expect(mocks.cleanupExportSession).toHaveBeenCalledWith("session-1");
 		expect(blob.size).toBe(8);
-		expect(statuses).toContain("已用本机剪映引擎渲染 1 个转场");
+		expect(statuses).toContain(`已用${renderer}渲染 1 个转场`);
 		expect(statuses.at(-1)).toBe("Export complete!");
 	});
 
