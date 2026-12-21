@@ -13,6 +13,8 @@
 #include "sequence-tunnel.hpp"
 #include "sequence-box-zoom.hpp"
 #include "sequence-spotlight.hpp"
+#include "sequence-pulse-white.hpp"
+#include "sequence-cyan-sweep.hpp"
 #include "sequence-peel.hpp"
 #include "sequence-camera-flash.hpp"
 #include "sequence-thermal.hpp"
@@ -43,6 +45,8 @@ class Sequence {
   std::optional<Tunnel> tunnel_;
   std::optional<BoxZoom> zoom_;
   std::optional<Spotlight> spotlight_;
+  std::optional<PulseWhite> pulseWhite_;
+  std::optional<CyanSweep> cyanSweep_;
   std::optional<Peel> peel_;
   std::optional<CameraFlash> camera_;
   std::optional<Thermal> thermal_;
@@ -82,6 +86,8 @@ class Sequence {
                     mode_ == "tunnel" ||
                     mode_ == "box-zoom" ||
                     mode_ == "spotlight" ||
+                    mode_ == "pulse-white" ||
+                    mode_ == "cyan-sweep" ||
                     mode_ == "peel" ||
                     mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
@@ -129,6 +135,14 @@ class Sequence {
       ae::checkMedia(count_ == 42 && offset_ == 0 && split_ == 0 && cut_ == .5);
       spotlight_.emplace(archive_, plate_);
     }
+    if (mode_ == "pulse-white") {
+      ae::checkMedia(count_ == 31 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      pulseWhite_.emplace(archive_, plate_);
+    }
+    if (mode_ == "cyan-sweep") {
+      ae::checkMedia(count_ == 30 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      cyanSweep_.emplace(archive_, plate_);
+    }
     if (mode_ == "peel") {
       ae::checkMedia(count_ == 83 && offset_ == 0 && split_ == 0 && cut_ == .5);
       peel_.emplace(archive_);
@@ -161,6 +175,8 @@ class Sequence {
     if (tunnel_) return tunnel_->render(image_, archive_, plate_, a, b, out, p);
     if (zoom_) return zoom_->render(image_, archive_, plate_, a, b, out, p);
     if (spotlight_) return spotlight_->render(image_, archive_, plate_, a, b, out, p);
+    if (pulseWhite_) return pulseWhite_->render(image_, archive_, plate_, a, b, out, p);
+    if (cyanSweep_) return cyanSweep_->render(image_, archive_, plate_, a, b, out, p);
     if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
