@@ -606,6 +606,11 @@ export function createExtraEditorCommands({
 					required: true,
 				}),
 				f("--interval-ms", "number", "Delay between keys", { default: 45 }),
+				f(
+					"--hold-ms",
+					"number",
+					"Hold each key before release (0–10000 ms, default 35)"
+				),
 				f("--foreground", "boolean", "Use foreground native input", {
 					default: false,
 				}),
