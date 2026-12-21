@@ -53,7 +53,8 @@ class MediaFixture(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertTrue(result.stderr.strip())
 
-    def render(self, preset="ae-unit", n=9, width=3, height=5, *, colors=(A, B)):
+    def render(self, preset="ae-unit", n=9, width=3, height=5, *, colors=None):
+        colors = (A, B) if colors is None else colors
         left, right, out = (self.root / name for name in ("a", "b", preset + ".rgba"))
         stride = width * height
         left.write_bytes(bytes(colors[0]) * (n // 2 * stride))
