@@ -16,7 +16,7 @@ PRESETS = {
     "ae-horizontal-flip", "ae-instant-camera", "ae-wave-blur", "ae-halo-fade",
     "ae-page-drop", "ae-glitch-collage", "ae-shake-dolly", "ae-fusion-iris",
     "ae-depth-shake", "ae-depth-turn", "ae-scene-transfer", "ae-screen-orbit",
-    "ae-smoke-burst", "ae-pop-card", "ae-bounce-glow", "ae-instant-photo",
+    "ae-smoke-burst", "ae-pop-card", "ae-bounce-glow", "ae-instant-photo", "ae-comic-sheet",
 }
 
 
