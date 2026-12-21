@@ -2501,3 +2501,60 @@ describe("background input batches", () => {
 		expect(post).not.toHaveBeenCalled();
 	});
 });
+
+describe("window-scoped pointer evidence", () => {
+	const steps = [{ action: "click", x: 12, y: 40, pointerId: "音轨" }];
+	const options = makeOptions({
+		command: "editor:pointer:sequence",
+		values: {
+			actions: JSON.stringify([{ action: "batch", steps }]),
+			windowId: 7,
+			record: "/tmp/qcut-window-7.mp4",
+		},
+	});
+	it.each([
+		true,
+		false,
+	])("routes capture and cleanup to the input window on success=%s", async (success) => {
+		const post = vi.fn(async (path: string) => {
+			if (path.endsWith("/batch") && !success) throw new Error("focus changed");
+			if (path.endsWith("/stop")) return { filePath: options.record };
+			return {};
+		});
+		const client = {
+			post,
+			requireCapability: vi.fn(),
+		} as unknown as EditorApiClient;
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(success);
+		expect(post).toHaveBeenCalledWith(
+			"/api/claude/screen-recording/start",
+			expect.objectContaining({ windowId: 7 })
+		);
+		expect(post).toHaveBeenCalledWith("/api/claude/screen-recording/stop", {
+			windowId: 7,
+		});
+		expect(post).toHaveBeenCalledWith("/api/claude/pointer/batch", {
+			steps,
+			windowId: 7,
+		});
+		if (!success)
+			expect(post).toHaveBeenCalledWith(
+				"/api/claude/screenshot/capture",
+				expect.objectContaining({ windowId: 7 })
+			);
+	});
+	it("does not record a different window on editors without scoped capture", async () => {
+		const { post, client, requireCapability } = createClient();
+		requireCapability
+			.mockResolvedValueOnce(undefined)
+			.mockRejectedValueOnce(new Error("scoped recording unsupported"));
+		await expect(
+			handlePointerCommand({
+				client,
+				options: { ...options, actions: JSON.stringify(steps) },
+			})
+		).rejects.toThrow("scoped recording unsupported");
+		expect(post).not.toHaveBeenCalled();
+	});
+});
