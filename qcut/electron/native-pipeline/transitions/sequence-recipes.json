@@ -617,5 +617,12 @@
 		"packageHash": "c1ebaab317335c387d342a3d0b42a65b",
 		"mode": "flip-rush",
 		"frames": 1
+	},
+	{
+		"id": "seq-gold-dust",
+		"resourceId": "7439681605804757541",
+		"packageHash": "c66db64e857e1eda43f5f5d608ab73ae",
+		"mode": "gold-dust",
+		"frames": 1
 	}
 ]
