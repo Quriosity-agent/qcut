@@ -18,6 +18,7 @@ PROBE = r"""
 #include "ae-stretch-shutter.hpp"
 #include "ae-fading-zoom.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-ring-optics.hpp"
 #include "ae-blur.hpp"
 #include "ae-print-grain.hpp"
 #import <Metal/Metal.h>
@@ -80,6 +81,13 @@ int main() {
       if (std::abs(output[i] - repeated[i]) > 1 || output[i] > output[i | 3]) return 27;
     }
   }
+  if (!metalMovingZoom(size, source, output, {.25f, .75f}, 0) || output != source) return 34;
+  if (!metalRingPrism(size, source, output, 1, 1) || output != source) return 35;
+  if (!metalMovingZoom(size, source, output, {.25f, .75f}, .5f) || output == source) return 36;
+  if (!metalMovingZoom(size, source, repeated, {.25f, .75f}, .5f) || repeated != output) return 37;
+  if (!metalRingPrism(size, source, output, 1.6f, .8f) || output == source) return 38;
+  if (!metalRingPrism(size, source, repeated, 1.6f, .8f) || repeated != output) return 39;
+
   SplitSlide::Trajectory taps;
   taps.fill({1, 0});
   if (!SplitSlide::metal(size, source, output, 1, 0, taps)) return 28;
