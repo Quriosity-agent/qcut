@@ -207,26 +207,35 @@ describe("parseKeyboardPressRequest", () => {
 	it.each([
 		"0",
 		null,
-		-1,
-		10001,
 		Infinity,
 		NaN,
 		true,
-	])("rejects invalid hold %j", (holdMs) => {
+	])("rejects hold %s unless it is a finite number", (holdMs) => {
 		expect(() => parseKeyboardPressRequest({ keys: ["Tab"], holdMs })).toThrow(
-			/holdMs/
+			"'holdMs' must be a finite number"
 		);
 	});
-	it("budgets the entire chord sequence including intervals", () => {
+	it.each([-1, 10_001])("rejects out-of-range hold %d", (holdMs) => {
+		expect(() => parseKeyboardPressRequest({ keys: ["Tab"], holdMs })).toThrow(
+			"holdMs must be between 0 and 10000 ms"
+		);
+	});
+	it("rejects two holds and an interval that exhaust the 15 second budget", () => {
 		expect(() =>
 			parseKeyboardPressRequest({
 				keys: ["a", "b"],
 				holdMs: 7490,
 				intervalMs: 20,
 			})
-		).toThrow(/Insufficient/);
+		).toThrow("Insufficient time to complete keyboard presses");
+	});
+	it("accepts two holds and an interval just below the budget", () => {
+		const request = { keys: ["a", "b"], holdMs: 7489, intervalMs: 20 };
+		expect(parseKeyboardPressRequest(request)).toMatchObject(request);
+	});
+	it("accepts the maximum single-key hold", () => {
 		expect(
-			parseKeyboardPressRequest({ keys: ["Tab"], holdMs: 10000 })
-		).toMatchObject({ holdMs: 10000 });
+			parseKeyboardPressRequest({ keys: ["Tab"], holdMs: 10_000 })
+		).toMatchObject({ holdMs: 10_000 });
 	});
 });
