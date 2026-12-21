@@ -52,6 +52,11 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"exposure-push",
 			"twister",
 			"flash-strips",
+			"light-rays",
+			"camera-tile-rise",
+			"camera-space-collage",
+			"camera-poly-cube",
+			"camera-screen-spin",
 			"wave-slide-right",
 			"soft-memory",
 			"pearl-blur",
@@ -72,10 +77,25 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(118);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(198);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(213);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
 			"ae-leaf-window",
+			"ae-scene-transfer",
+			"ae-instant-flip",
+			"ae-three-strip-slide",
+			"ae-neon-flash-ii",
+			"seq-snow-mist",
+			"seq-retro-frame",
+			"seq-projector",
+			"seq-projector-ii",
+			"seq-flash-bokeh",
+			"seq-reel-roll",
+			"seq-paper-ball",
+			"seq-tv-lines",
+			"seq-tv-blocks",
+			"seq-black-tiles",
+			"seq-snow-glitch",
 			"ae-window-drift",
 			"ae-window-stack",
 			"ae-air-particles",
