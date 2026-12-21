@@ -1031,7 +1031,7 @@ describe("editor pointer CLI handlers", () => {
 		const expectedTrackPath = join(tempDir, "promo.pointer.json");
 		const post = vi.fn(async (url: string) => {
 			if (url.endsWith("/start")) return { captureStartedAt: Date.now() };
-			if (url.endsWith("/stop")) return { filePath: null };
+			if (url.endsWith("/stop")) return { filePath: recordingPath };
 			if (url.endsWith("/hide")) return { action: "hidden", visible: false };
 			throw new Error(`Unexpected POST ${url}`);
 		});
@@ -1315,11 +1315,51 @@ describe("editor pointer CLI handlers", () => {
 		});
 	});
 
+	it.each([
+		"mkv",
+		"webm",
+		null,
+	])("preserves the event track and existing MP4 when the recorder returns %s", async (extension) => {
+		const dir = mkdtempSync(join(tmpdir(), "pointer-capture-"));
+		const record = join(dir, "sequence.mp4");
+		const filePath = extension ? join(dir, `original.${extension}`) : null;
+		const post = vi.fn(async (url: string) =>
+			url.endsWith("/stop")
+				? { success: true, filePath }
+				: { captureStartedAt: Date.now() }
+		);
+		try {
+			writeFileSync(record, "previous");
+			if (filePath) writeFileSync(filePath, "original");
+			const result = await handlePointerCommand({
+				client: { post } as unknown as EditorApiClient,
+				options: makeOptions({
+					command: "editor:pointer:sequence",
+					values: {
+						actions: JSON.stringify([{ action: "sleep", durationMs: 0 }]),
+						record,
+					},
+				}),
+			});
+			expect(result.success).toBe(false);
+			expect(result.error).toContain(filePath ?? "no output file");
+			expect(readFileSync(record, "utf8")).toBe("previous");
+			if (filePath) expect(readFileSync(filePath, "utf8")).toBe("original");
+			const track = JSON.parse(
+				readFileSync(join(dir, "sequence.pointer.json"), "utf8")
+			);
+			expect(track.events[0]).toMatchObject({ action: "sleep", success: true });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps capture padding in recording metadata", async () => {
 		const captureStartedAt = Date.now();
 		const post = vi.fn(async (url: string) => {
 			if (url.endsWith("/start")) return { captureStartedAt };
-			if (url.endsWith("/stop")) return { filePath: null };
+			if (url.endsWith("/stop"))
+				return { filePath: "/tmp/qcut-pointer-padding.mp4" };
 			throw new Error(`Unexpected POST ${url}`);
 		});
 		const client = { post } as unknown as EditorApiClient;
