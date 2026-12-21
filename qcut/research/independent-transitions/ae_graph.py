@@ -46,6 +46,7 @@ FIELDS = {
     "channel-glow": {"amount", "threshold"},
     "light-grade": {"amount", "contrast", "pivot", "opacity"},
     "row-turbulence": {"pitch", "quality", "octaves", "amount", "evolution"},
+    "vat-curtain": set(),
     "vat-panels": {"minBounds", "maxBounds", "blend"},
     "premultiply": set(),
     "fading-zoom": {"amount", "decay"},
@@ -201,6 +202,8 @@ def ordered_nodes(recipe):
         if not isinstance(group, list) or len(group) > 12 or any(not isinstance(v, dict) for v in group):
             raise ValueError("Invalid layer group")
         by_name[name] = node
+    if sum(node["op"] == "vat-curtain" for node in nodes) > 1:
+        raise ValueError("Only one curtain mesh is supported per composition")
     if sum(node["op"] == "instant-photo" for node in nodes) > 1:
         raise ValueError("Only one photo capture can own the transition clock")
     ids = {"A": 0, "B": 1}
@@ -456,6 +459,12 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                  number(node.get("octaves", 1), 1, 10))
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
             write_track(stream, line, node.get("evolution", 0), (0, -36000, 36000))
+        elif op == "vat-curtain":
+            from import_ae_curtain import curtain_frames
+            from import_ae_media import write_texture
+            if root is None or root.name != "resource" or root.parent.name != "AmazingFeature":
+                raise ValueError("Invalid curtain resource root")
+            write_texture(stream, [curtain_frames(root.parent.parent)])
         elif op == "vat-panels":
             from import_ae_vat import write_panels
             bounds = [node.get(key) for key in ("minBounds", "maxBounds")]
