@@ -26,6 +26,8 @@ def write_broadcast(stream, package, timing, *, line, write_texture, sequence_fr
             path = package / folder / (pattern.format(index) + ".png")
             if not path.resolve(strict=True).is_relative_to(package.resolve()):
                 raise ValueError("Plate outside the transition package")
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("Expected a regular file for each broadcast plate")
             yield from sequence_frames(path)
 
     line(stream, *timing)
