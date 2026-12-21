@@ -47,6 +47,11 @@ import {
 	throwIfCancelled,
 } from "./export-cancel.js";
 import { buildXfadeTransitionFilter } from "../../../ffmpeg/transition-filter.js";
+import {
+	resolveJianyingTransition,
+	type JianyingTimelineTransitionSpec,
+} from "../../../jianying-transition/jianying-transition-contract.js";
+import { resolveIndependentTimelinePreset } from "../../../native-pipeline/transitions/independent-presets.js";
 import type {
 	AudioFile,
 	AudioMixConfig,
@@ -608,7 +613,46 @@ function normalizeTransitionMaskShape({
 	throw new Error(`Unsupported transition mask shape: ${maskShape}`);
 }
 
-/** Convert serialized timeline transitions into the shared FFmpeg transition model. */
+function resolveTimelinePassPreset({
+	transition,
+}: {
+	transition: VideoTransition;
+}) {
+	const preset = resolveIndependentTimelinePreset({
+		...transition,
+		platform: process.resourcesPath ? process.platform : undefined,
+	});
+	if (preset) {
+		return { presetId: preset.nativeId, packageHash: preset.packageHash };
+	}
+	// Older projects may carry the local ID alone. Never infer a package from a display name.
+	const { engine, presetId, packageHash } = transition;
+	if (
+		engine !== "jianying-local" &&
+		(engine || !presetId?.startsWith("jianying-local-"))
+	) {
+		return undefined;
+	}
+	const definition = resolveJianyingTransition({ value: presetId });
+	if (
+		!definition ||
+		definition.id !== presetId ||
+		definition.runtimeKind !== "transition-segment"
+	) {
+		throw new Error(`Unsupported local timeline transition: ${presetId}`);
+	}
+	if (engine === "jianying-local" && !packageHash) {
+		throw new Error(
+			`Local Jianying transition package identity is missing: ${presetId}`
+		);
+	}
+	if (packageHash !== undefined && packageHash !== definition.metadataMd5) {
+		throw new Error(`Local Jianying transition package changed: ${presetId}`);
+	}
+	return { presetId, packageHash: definition.metadataMd5 };
+}
+
+/** Validate the serialized transitions before starting a background export job. */
 export function collectVideoTransitions({
 	timeline,
 	segments,
@@ -686,6 +730,8 @@ export function collectVideoTransitions({
 				fromElementId: transition.fromElementId,
 				toElementId: transition.toElementId,
 				presetId: transition.presetId,
+				engine: transition.engine,
+				packageHash: transition.packageHash,
 				type: transition.type as VideoTransition["type"],
 				direction: transition.direction,
 				easing: transition.easing ?? "easeInOut",
@@ -696,7 +742,9 @@ export function collectVideoTransitions({
 					maskShape: transition.maskShape,
 				}),
 			};
-			buildXfadeTransitionFilter({ transition: normalized });
+			if (!resolveTimelinePassPreset({ transition: normalized })) {
+				buildXfadeTransitionFilter({ transition: normalized });
+			}
 			transitions.push(normalized);
 			transitionedFromElements.add(transition.fromElementId);
 		}
@@ -1215,6 +1263,33 @@ export function buildTransitionAudioAlignmentFilter({
 	return filters.join(";");
 }
 
+function planTransitionPasses({
+	segments,
+	videoTransitions,
+}: {
+	segments: ExportSegment[];
+	videoTransitions: VideoTransition[];
+}) {
+	const starts = new Map(
+		segments.map((segment) => [segment.elementId, segment.startTime])
+	);
+	const xfade: VideoTransition[] = [];
+	const timeline: JianyingTimelineTransitionSpec[] = [];
+	for (const transition of videoTransitions) {
+		const preset = resolveTimelinePassPreset({ transition });
+		if (!preset) {
+			xfade.push(transition);
+			continue;
+		}
+		const cutTime = starts.get(transition.toElementId);
+		if (cutTime === undefined) {
+			throw new Error(`Transition ${transition.id} has no destination clip.`);
+		}
+		timeline.push({ ...preset, cutTime, duration: transition.duration });
+	}
+	return { xfade, timeline };
+}
+
 async function renderTransitionedVideo({
 	concatAudioPath,
 	segmentOutputs,
@@ -1242,6 +1317,15 @@ async function renderTransitionedVideo({
 	onProgress?: ({ progress }: { progress: number }) => void;
 	signal?: AbortSignal;
 }): Promise<void> {
+	const { xfade, timeline } = planTransitionPasses({
+		segments,
+		videoTransitions,
+	});
+	if (keepsOwnColor && timeline.length > 0) {
+		throw new Error(
+			"Timeline transition rendering requires SDR video. HDR colour cannot be preserved."
+		);
+	}
 	const transitionedVideoPath = path.join(tempDir, "transitioned-video.mp4");
 	const duration = Math.max(
 		1 / Math.max(1, settings.fps),
@@ -1266,7 +1350,7 @@ async function renderTransitionedVideo({
 		duration,
 		useDirectCopy: false,
 		videoSources,
-		videoTransitions,
+		videoTransitions: xfade,
 		includeEmbeddedAudio: false,
 		// The segments are in the export's colour description; the layers the
 		// transitions are drawn in hand the picture back in its matrix and
@@ -1276,21 +1360,46 @@ async function renderTransitionedVideo({
 			: { outputPictureFilters: EXPORT_PICTURE_COLOR_FILTERS }),
 	});
 
+	const timelineShare = timeline.length > 0 ? 0.2 : 0;
+	const baseShare = 0.85 - timelineShare;
 	await runFFmpegCommand({
 		signal,
 		args: transitionArgs,
 		estimatedDuration: duration,
 		onProgress: ({ normalizedProgress }) => {
-			onProgress?.({ progress: normalizedProgress * 0.85 });
+			onProgress?.({ progress: normalizedProgress * baseShare });
 		},
 	});
+
+	let picturePath = transitionedVideoPath;
+	if (timeline.length > 0) {
+		throwIfCancelled(signal);
+		const { renderJianyingTimelineTransitions } = await import(
+			"../../../jianying-transition/render.js"
+		);
+		const result = await renderJianyingTimelineTransitions({
+			request: {
+				inputPath: transitionedVideoPath,
+				outputPath: path.join(tempDir, "timeline-transitions.mp4"),
+				transitions: timeline,
+				fps: settings.fps,
+				width: settings.width,
+				height: settings.height,
+				overwrite: true,
+			},
+			...(signal ? { signal } : {}),
+			onProgress: ({ percent }) =>
+				onProgress?.({ progress: baseShare + timelineShare * (percent / 100) }),
+		});
+		picturePath = result.outputPath;
+	}
 
 	await runFFmpegCommand({
 		signal,
 		args: [
 			"-y",
 			"-i",
-			transitionedVideoPath,
+			picturePath,
 			"-i",
 			concatAudioPath,
 			...(audioAlignmentFilter

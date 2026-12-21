@@ -250,6 +250,8 @@ export interface VideoTransition {
 	fromElementId: string;
 	toElementId: string;
 	presetId: string;
+	engine?: "qcut" | "jianying-local";
+	packageHash?: string;
 	type:
 		| "dissolve"
 		| "fade-black"

@@ -1,6 +1,11 @@
+import {
+	INDEPENDENT_TRANSITIONS,
+	resolveIndependentTimelinePreset,
+} from "../../../../../electron/native-pipeline/transitions/independent-presets";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import {
 	resolveClipTransition,
+	type ClipTransition,
 	type MediaElement,
 	type TimelineTrack,
 } from "@/types/timeline";
@@ -48,18 +53,17 @@ function evenDimension({ value }: { value: number }): number {
 }
 
 export function resolveJianyingTimelinePreviewDimensions({
+	maxDimension = MAX_PROXY_DIMENSION,
 	width,
 	height,
 }: {
 	width: number;
 	height: number;
+	maxDimension?: number;
 }): { width: number; height: number } {
 	const safeWidth = Math.max(2, width);
 	const safeHeight = Math.max(2, height);
-	const scale = Math.min(
-		1,
-		MAX_PROXY_DIMENSION / Math.max(safeWidth, safeHeight)
-	);
+	const scale = Math.min(1, maxDimension / Math.max(safeWidth, safeHeight));
 	return {
 		width: evenDimension({ value: safeWidth * scale }),
 		height: evenDimension({ value: safeHeight * scale }),
@@ -186,6 +190,78 @@ function buildRendererCacheKey({
 	});
 }
 
+export function desktopPreviewIdentity(transition: ClipTransition) {
+	if (transition.engine === "jianying-local") {
+		return LOCAL_PACKAGE_HASH_PATTERN.test(transition.packageHash ?? "")
+			? {
+					presetId: transition.presetId,
+					packageHash: transition.packageHash ?? "",
+				}
+			: null;
+	}
+	if (
+		typeof window === "undefined" ||
+		!window.electronAPI?.jianyingTransitions?.timelinePreview
+	)
+		return null;
+	// A stale project can still open for editing. Export reports the pinned version mismatch.
+	let preset: ReturnType<typeof resolveIndependentTimelinePreset>;
+	try {
+		preset = resolveIndependentTimelinePreset({
+			...transition,
+			platform: window.electronAPI.platform,
+		});
+	} catch {
+		return null;
+	}
+	return preset
+		? { presetId: preset.nativeId, packageHash: preset.packageHash }
+		: null;
+}
+
+// The prefetch clock and overlay must leave the window on the same tick.
+// With an odd frame count the incoming clip owns the additional frame.
+export function resolveDesktopTransitionWindow({
+	track,
+	transition,
+	fps,
+}: {
+	track: TimelineTrack;
+	transition: ClipTransition;
+	fps: number;
+}) {
+	const identity = desktopPreviewIdentity(transition);
+	if (!identity) return null;
+	const independent = INDEPENDENT_TRANSITIONS.some(
+		({ nativeId, packageHash }) =>
+			identity.presetId === nativeId && identity.packageHash === packageHash
+	);
+	const previewFps = Math.min(
+		independent ? 60 : MAX_PROXY_FPS,
+		Math.max(1, fps)
+	);
+	const resolved = resolveClipTransition({
+		track,
+		transition,
+		getElementDuration: ({ element }) =>
+			getMediaTimelineDuration(element, previewFps),
+	});
+	if (!resolved) return null;
+	const frames = Math.round(resolved.transition.duration * previewFps);
+	if (frames < 2) return null;
+	const windowStart = resolved.cutTime - Math.floor(frames / 2) / previewFps;
+	const windowEnd = resolved.cutTime + Math.ceil(frames / 2) / previewFps;
+	return {
+		identity,
+		independent,
+		previewFps,
+		resolved,
+		frames,
+		windowStart,
+		windowEnd,
+	};
+}
+
 export function resolveJianyingTimelinePreviewCandidate({
 	tracks,
 	mediaItems,
@@ -206,31 +282,28 @@ export function resolveJianyingTimelinePreviewCandidate({
 	const mediaById = new Map(
 		mediaItems.map((mediaItem) => [mediaItem.id, mediaItem])
 	);
-	const dimensions = resolveJianyingTimelinePreviewDimensions(canvasSize);
-	const previewFps = Math.min(MAX_PROXY_FPS, Math.max(1, fps));
+
 	let bestCandidate: JianyingTimelinePreviewCandidate | null = null;
 	let bestDistance = Number.POSITIVE_INFINITY;
 
 	for (const track of tracks) {
 		if (track.type !== "media" || track.hidden) continue;
 		for (const transition of track.transitions ?? []) {
-			if (
-				transition.engine !== "jianying-local" ||
-				!LOCAL_PACKAGE_HASH_PATTERN.test(transition.packageHash ?? "")
-			) {
-				continue;
-			}
-			const resolved = resolveClipTransition({
-				track,
-				transition,
-				getElementDuration: ({ element }) =>
-					getMediaTimelineDuration(element, previewFps),
-			});
-			if (!resolved) continue;
+			const timing = resolveDesktopTransitionWindow({ track, transition, fps });
+			if (!timing) continue;
+			const {
+				identity,
+				independent,
+				previewFps,
+				resolved,
+				frames,
+				windowStart,
+				windowEnd,
+			} = timing;
 			const distance = distanceToWindow({
 				currentTime,
-				windowStart: resolved.windowStart,
-				windowEnd: resolved.windowEnd,
+				windowStart,
+				windowEnd,
 			});
 			if (distance > prefetchSeconds || distance >= bestDistance) continue;
 			const fromMediaItem = mediaById.get(resolved.fromElement.mediaId);
@@ -243,7 +316,7 @@ export function resolveJianyingTimelinePreviewCandidate({
 				element: resolved.fromElement,
 				mediaItem: fromMediaItem,
 				inputPath: inputAPath,
-				timelineStart: resolved.windowStart - resolved.fromElement.startTime,
+				timelineStart: windowStart - resolved.fromElement.startTime,
 				timelineEnd: resolved.cutTime - resolved.fromElement.startTime,
 				fps: previewFps,
 			});
@@ -252,16 +325,19 @@ export function resolveJianyingTimelinePreviewCandidate({
 				mediaItem: toMediaItem,
 				inputPath: inputBPath,
 				timelineStart: resolved.cutTime - resolved.toElement.startTime,
-				timelineEnd: resolved.windowEnd - resolved.toElement.startTime,
+				timelineEnd: windowEnd - resolved.toElement.startTime,
 				fps: previewFps,
 			});
 			if (!inputA || !inputB) continue;
+			const dimensions = resolveJianyingTimelinePreviewDimensions({
+				...canvasSize,
+				maxDimension: independent ? 1280 : MAX_PROXY_DIMENSION,
+			});
 			const request: JianyingTimelinePreviewRequest = {
-				presetId: transition.presetId,
-				packageHash: transition.packageHash ?? "",
+				...identity,
 				inputA,
 				inputB,
-				duration: roundPreviewValue({ value: resolved.transition.duration }),
+				duration: roundPreviewValue({ value: frames / previewFps }),
 				fps: previewFps,
 				...dimensions,
 			};
@@ -277,8 +353,8 @@ export function resolveJianyingTimelinePreviewCandidate({
 					request,
 				}),
 				transitionId: transition.id,
-				windowStart: resolved.windowStart,
-				windowEnd: resolved.windowEnd,
+				windowStart,
+				windowEnd,
 				request,
 			};
 			bestDistance = distance;

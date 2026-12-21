@@ -1,0 +1,94 @@
+#pragma once
+
+#include "ae-layers.hpp"
+#include "ae-transform.hpp"
+
+namespace qcut::transitions::ae {
+
+inline void convergingLens(const Sampler& image, Pixels src, Output dst, float convergence, float radius) {
+  const float aspect = float(image.width) / image.height;
+  const float size = radius * std::pow(1.6f, aspect - 1);
+  const float curve = convergence * 203.0874f / (size * size);
+  const float edge = .007f * size;
+  parallelPass(image, dst, [&](float x, float y, std::size_t) {
+    const float u = x / image.width - .5f, v = y / image.height - .5f;
+    const float r2 = u * aspect * u * aspect + v * v;
+    const float scale = 1 - curve * r2;
+    const UV uv{.5f + u * scale, .5f + v * scale};
+    if (!uv.inside()) return Color{};
+    auto color = texture(image, src, uv);
+    const float coverage = smoothStep(edge - .001f, edge + .001f, std::sqrt(r2));
+    for (float& c : color) c *= 1 - coverage;
+    return color;
+  });
+}
+
+inline void edgeFilter(const Sampler& image, Pixels src, Output dst) {
+  auto luma = [](Color c) { return .2989f * c[0] + .587f * c[1] + .114f * c[2]; };
+  parallelPass(image, dst, [&](float x, float y, std::size_t offset) {
+    const float left = std::max(x - 1, .5f), top = std::max(y - 1, .5f);
+    const float right = std::min(x + 1, image.width - .5f), bottom = std::min(y + 1, image.height - .5f);
+    auto value = [&](float col, float row) {
+      return luma(readColor(src, 4 * (std::size_t(row) * image.width + std::size_t(col))));
+    };
+    const float a = value(left, top), b = value(right, top);
+    const float c = value(left, bottom), d = value(right, bottom);
+    float dx = c + d - (a + b), dy = a + c - (b + d);
+    if (dx == 0 && dy == 0) return readColor(src, offset);
+    const float norm = std::min(std::abs(dx), std::abs(dy)) +
+                       std::max((a + b + c + d) * .0312f, .0078f * 255);
+    dx = std::clamp(dx / norm, -8.f, 8.f);
+    dy = std::clamp(dy / norm, -8.f, 8.f);
+    auto pair = [&](float t) {
+      return mixColor(image.sampleXY(src, x - dx * t, y - dy * t),
+                      image.sampleXY(src, x + dx * t, y + dy * t), .5f);
+    };
+    const auto inner = pair(.1666f);
+    const float mid = luma(inner);
+    // The additional range sample lies within one texel of the image origin.
+    const float bound = luma(image.sampleXY(src, x / image.width, image.height - 1 + y / image.height));
+    if (mid < std::min({a, b, c, d, bound}) || mid > std::max({a, b, c, d, bound})) return inner;
+    return mixColor(inner, pair(.5f), .5f);
+  });
+}
+
+inline void radialLens(const Sampler& image, Pixels src, Output dst, float fov, bool inverse,
+                       std::vector<std::uint8_t>& scratch) {
+  const double f = fov / 180.;
+  const float linear = inverse ? 14.77 * std::pow(f, 10) + 2.7 * f * f * f : 0;
+  const float curve = inverse ? 3.82 * std::pow(f, 2.54) + .529 * f : f <= .5 ? 22.759 * std::pow(f, 3.167) + .431 * f :
+      std::pow(1.6583124 + 9.085 * (f - .5) + 1914.57 * std::pow(f - .5, 6.15), 2);
+  scratch.resize(dst.size());
+  parallelPass(image, scratch, [&](float x, float y, std::size_t) {
+    const float u = x / image.width - .5f, v = y / image.height - .5f;
+    const float dy = v * image.height / image.width;
+    const float r2 = u * u + dy * dy;
+    const float scale = inverse ? 1 + linear * std::sqrt(r2) + curve * r2 : 1 - curve * r2;
+    if (scale <= 0) return Color{};
+    const UV uv{.5f + u / scale, .5f + v / scale};
+    return uv.inside() ? texture(image, src, uv) : Color{};
+  });
+  edgeFilter(image, scratch, dst);
+}
+
+inline void channelShake(const Sampler& image, Pixels src, Output dst, double time,
+                         float amplitude, float frequency, float redScale) {
+  const double phase = time * frequency * 3.141592653589793;
+  const float extent = amplitude * std::min(image.width, image.height) * (192.f / 1080);
+  const float dx = extent * (.25 * std::cos(phase) + .16 * std::sin(phase * 1.5) + .09 * std::cos(phase * 2.5));
+  const float dy = extent * (.25 * std::sin(phase) + .16 * std::cos(phase * 1.5) + .09 * std::sin(phase * 2.5));
+  parallelPass(image, dst, [&](float x, float y, std::size_t) {
+    auto sample = [&](float scale) {
+      return texture(image, src, {mirror((x + dx * scale) / image.width), mirror((y - dy * scale) / image.height)});
+    };
+    auto color = sample(1);
+    if (redScale != 1) {
+      const auto red = sample(redScale);
+      color[0] = red[0];
+      color[3] = std::max(color[3], red[3]);
+    }
+    return color;
+  });
+}
+
+}  // namespace qcut::transitions::ae

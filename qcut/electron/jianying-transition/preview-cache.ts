@@ -1,3 +1,4 @@
+import { mediaPreviewKey } from "../native-pipeline/transitions/ae-media-catalog.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +9,8 @@ import type {
 } from "./jianying-transition-contract.js";
 import { resolveJianyingTransition } from "./jianying-transition-contract.js";
 import { getFFmpegPath } from "../ffmpeg/paths.js";
-import { renderJianyingTransition } from "./render.js";
+import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
+import { renderDesktopTransition } from "./render.js";
 import {
 	getJianyingTransitionPreviewCacheDir,
 	getJianyingTransitionPreviewPath,
@@ -23,7 +25,7 @@ import {
 	type PreviewCacheArtifact,
 } from "./preview-cache-shared.js";
 
-const PREVIEW_CACHE_VERSION = 1;
+const PREVIEW_CACHE_VERSION = 3;
 const PREVIEW_WIDTH = 480;
 const PREVIEW_HEIGHT = 270;
 const PREVIEW_FPS = 24;
@@ -148,6 +150,12 @@ function buildPreviewCacheKey({
 				version: PREVIEW_CACHE_VERSION,
 				presetId,
 				packageHash,
+				independentPreset: mediaPreviewKey({
+					id: resolveIndependentTimelinePreset({
+						presetId,
+						packageHash,
+					})?.id,
+				}),
 				width: PREVIEW_WIDTH,
 				height: PREVIEW_HEIGHT,
 				fps: PREVIEW_FPS,
@@ -175,7 +183,7 @@ async function renderPreviewArtifact({
 	const partialPath = `${outputPath}.partial.mp4`;
 	await fs.promises.rm(partialPath, { force: true });
 	try {
-		await renderJianyingTransition({
+		await renderDesktopTransition({
 			request: {
 				presetId,
 				inputA,

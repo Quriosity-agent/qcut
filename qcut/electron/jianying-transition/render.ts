@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { constants, createReadStream, createWriteStream } from "node:fs";
 import { access, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import os from "node:os";
@@ -13,23 +12,43 @@ import {
 	type JianyingTransitionRenderRequest,
 	type JianyingTransitionRenderResult,
 } from "./jianying-transition-contract.js";
-import { getFFmpegPath, getFFprobePath } from "../ffmpeg/paths.js";
+import { INDEPENDENT_CATALOG } from "../native-pipeline/transitions/independent-catalog.js";
+import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
+import {
+	renderIndependentTimeline,
+	timelineWindow,
+} from "../native-pipeline/transitions/independent-timeline.js";
+import { renderIndependentWindow } from "../native-pipeline/transitions/independent-window.js";
+import { renderIndependentTransition } from "../native-pipeline/transitions/independent-render.js";
+import { getFFmpegPath } from "../ffmpeg/paths.js";
 import {
 	inspectJianyingTransitionRuntime,
 	type JianyingRuntimeInspection,
 } from "./runtime-discovery.js";
 import {
 	findIntentionalRawBlackFrameRun,
+	photoFlipBlackRun,
 	findFirstInvalidRawFrame,
 	rawFrameHasVisibleColor,
 	repairIsolatedRawOutputFrame,
 	repairIsolatedRawTransitionBoundary,
 	type RawTransitionFrameIssue,
 } from "./raw-video-validation.js";
-import { buildJianyingRawDecodeFilter } from "./video-filters.js";
+import {
+	countRawFrames,
+	decodeInput,
+	encodeOutput,
+	evenDimension,
+	probeDimensions,
+	requirePositiveNumber,
+	runProcess,
+} from "../native-pipeline/transitions/transition-media.js";
 
-const MAX_CAPTURED_PROCESS_OUTPUT = 64 * 1024;
 const MAX_RAW_TRANSITION_RENDER_ATTEMPTS = 5;
+const windowSlide = INDEPENDENT_CATALOG.find(({ id }) => id === "window-slide");
+const photoFlip = INDEPENDENT_CATALOG.find(
+	({ id }) => id === "camera-photo-flip"
+);
 
 function requireLocalTransitionSegment({
 	transition,
@@ -55,253 +74,6 @@ async function isReadableFile({ filePath }: { filePath: string }) {
 	} catch {
 		return false;
 	}
-}
-
-function appendBounded({ current, chunk }: { current: string; chunk: Buffer }) {
-	const combined = current + chunk.toString();
-	return combined.length <= MAX_CAPTURED_PROCESS_OUTPUT
-		? combined
-		: combined.slice(-MAX_CAPTURED_PROCESS_OUTPUT);
-}
-
-function runProcess({
-	command,
-	args,
-	env,
-}: {
-	command: string;
-	args: string[];
-	env?: NodeJS.ProcessEnv;
-}): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, args, {
-			env,
-			stdio: ["ignore", "pipe", "pipe"],
-			windowsHide: true,
-		});
-		let output = "";
-		child.stdout.on("data", (chunk: Buffer) => {
-			output = appendBounded({ current: output, chunk });
-		});
-		child.stderr.on("data", (chunk: Buffer) => {
-			output = appendBounded({ current: output, chunk });
-		});
-		child.on("error", reject);
-		child.on("close", (code, signal) => {
-			if (code === 0) {
-				resolve();
-				return;
-			}
-			reject(
-				new Error(
-					`${path.basename(command)} failed (${signal ?? code ?? "unknown"}): ${output.trim()}`
-				)
-			);
-		});
-	});
-}
-
-function captureProcess({
-	command,
-	args,
-}: {
-	command: string;
-	args: string[];
-}): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, args, {
-			stdio: ["ignore", "pipe", "pipe"],
-			windowsHide: true,
-		});
-		let stdout = "";
-		let stderr = "";
-		child.stdout.on("data", (chunk: Buffer) => {
-			stdout = appendBounded({ current: stdout, chunk });
-		});
-		child.stderr.on("data", (chunk: Buffer) => {
-			stderr = appendBounded({ current: stderr, chunk });
-		});
-		child.on("error", reject);
-		child.on("close", (code) => {
-			if (code === 0) {
-				resolve(stdout);
-				return;
-			}
-			reject(
-				new Error(
-					`${path.basename(command)} failed (${code ?? "unknown"}): ${stderr.trim()}`
-				)
-			);
-		});
-	});
-}
-
-function requirePositiveNumber({
-	value,
-	label,
-	maximum,
-}: {
-	value: number;
-	label: string;
-	maximum: number;
-}) {
-	if (!Number.isFinite(value) || value <= 0 || value > maximum) {
-		throw new Error(
-			`${label} must be greater than 0 and no more than ${maximum}.`
-		);
-	}
-	return value;
-}
-
-async function probeDimensions({
-	inputPath,
-}: {
-	inputPath: string;
-}): Promise<{ width: number; height: number }> {
-	const ffprobePath = await getFFprobePath();
-	const output = await captureProcess({
-		command: ffprobePath,
-		args: [
-			"-v",
-			"error",
-			"-select_streams",
-			"v:0",
-			"-show_entries",
-			"stream=width,height",
-			"-of",
-			"csv=s=x:p=0",
-			inputPath,
-		],
-	});
-	const match = /^(\d+)x(\d+)$/.exec(output.trim());
-	if (!match) throw new Error(`Could not read video dimensions: ${inputPath}`);
-	return { width: Number(match[1]), height: Number(match[2]) };
-}
-
-function evenDimension({ value }: { value: number }) {
-	const rounded = Math.round(value);
-	return rounded % 2 === 0 ? rounded : rounded + 1;
-}
-
-async function decodeInput({
-	ffmpegPath,
-	inputPath,
-	outputPath,
-	width,
-	height,
-	fps,
-}: {
-	ffmpegPath: string;
-	inputPath: string;
-	outputPath: string;
-	width: number;
-	height: number;
-	fps: number;
-}) {
-	const normalizeFilter = buildJianyingRawDecodeFilter({ fps, width, height });
-	await runProcess({
-		command: ffmpegPath,
-		args: [
-			"-hide_banner",
-			"-loglevel",
-			"error",
-			"-y",
-			"-i",
-			inputPath,
-			"-map",
-			"0:v:0",
-			"-an",
-			"-sn",
-			"-dn",
-			"-vf",
-			normalizeFilter,
-			"-pix_fmt",
-			"rgba",
-			"-f",
-			"rawvideo",
-			outputPath,
-		],
-	});
-}
-
-async function encodeOutput({
-	ffmpegPath,
-	rawPath,
-	outputPath,
-	width,
-	height,
-	fps,
-	audioInputPath,
-}: {
-	ffmpegPath: string;
-	rawPath: string;
-	outputPath: string;
-	width: number;
-	height: number;
-	fps: number;
-	audioInputPath?: string;
-}) {
-	const audioInputArgs = audioInputPath ? ["-i", audioInputPath] : [];
-	const audioOutputArgs = audioInputPath
-		? ["-map", "0:v:0", "-map", "1:a:0?", "-c:a", "copy"]
-		: ["-an"];
-	await runProcess({
-		command: ffmpegPath,
-		args: [
-			"-hide_banner",
-			"-loglevel",
-			"error",
-			"-y",
-			"-f",
-			"rawvideo",
-			"-pixel_format",
-			"rgba",
-			"-video_size",
-			`${width}x${height}`,
-			"-framerate",
-			String(fps),
-			"-i",
-			rawPath,
-			...audioInputArgs,
-			...audioOutputArgs,
-			"-vf",
-			"scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
-			"-c:v",
-			"libx264",
-			"-preset",
-			"medium",
-			"-crf",
-			"18",
-			"-color_range",
-			"tv",
-			"-colorspace",
-			"bt709",
-			"-color_trc",
-			"bt709",
-			"-color_primaries",
-			"bt709",
-			"-movflags",
-			"+faststart",
-			outputPath,
-		],
-	});
-}
-
-async function countRawFrames({
-	rawPath,
-	width,
-	height,
-}: {
-	rawPath: string;
-	width: number;
-	height: number;
-}) {
-	const byteCount = (await stat(rawPath)).size;
-	const frameBytes = width * height * 4;
-	if (byteCount <= 0 || byteCount % frameBytes !== 0) {
-		throw new Error("Jianying runtime produced an invalid RGBA frame stream.");
-	}
-	return byteCount / frameBytes;
 }
 
 async function renderRawTransition({
@@ -358,6 +130,7 @@ async function renderRawTransition({
 }
 
 async function renderValidatedRawTransition({
+	transition,
 	inspection,
 	packagePath,
 	rawInputA,
@@ -371,6 +144,7 @@ async function renderValidatedRawTransition({
 	expectedFrameCount,
 	onRetry = () => undefined,
 }: {
+	transition: JianyingTransitionDefinition;
 	inspection: JianyingRuntimeInspection;
 	packagePath: string;
 	rawInputA: string;
@@ -389,6 +163,15 @@ async function renderValidatedRawTransition({
 		inputAFrameCount - Math.floor(transitionFrameCount / 2);
 	const frameBytes = width * height * 4;
 	const framesBeforeCut = Math.floor(transitionFrameCount / 2);
+	const opaqueBlackRun =
+		photoFlip &&
+		transition.id === photoFlip.nativeId &&
+		transition.metadataMd5 === photoFlip.packageHash
+			? photoFlipBlackRun({
+					cutFrame: inputAFrameCount,
+					frameCount: transitionFrameCount,
+				})
+			: undefined;
 	const inputBFrameCount = expectedFrameCount - inputAFrameCount;
 	await repairIsolatedRawTransitionBoundary({
 		rawInputA,
@@ -437,6 +220,15 @@ async function renderValidatedRawTransition({
 			frameBytes,
 			startFrame,
 			frameCount: endFrame - startFrame,
+			opaqueBlackRun,
+			// Both Window Slide cards are outside the canvas at the cut.
+			transparentFrame:
+				windowSlide &&
+				transition.id === windowSlide.nativeId &&
+				transition.metadataMd5 === windowSlide.packageHash &&
+				transitionFrameCount >= 3
+					? inputAFrameCount
+					: undefined,
 		});
 		if (issue === null) return null;
 		if (await isUnexpectedEmptyFrame({ frame: issue.frame })) {
@@ -540,8 +332,28 @@ async function splitRawVideo({
 	]);
 }
 
+function planCut(spec: JianyingTimelineTransitionSpec) {
+	const transition = resolveJianyingTransition({ value: spec.presetId });
+	if (!transition)
+		throw new Error(`Unknown Jianying transition: ${spec.presetId}`);
+	requireLocalTransitionSegment({ transition });
+	if (
+		spec.packageHash !== undefined &&
+		spec.packageHash !== transition.metadataMd5
+	) {
+		throw new Error(
+			`Jianying transition package identity changed: ${spec.presetId}`
+		);
+	}
+	const preset = resolveIndependentTimelinePreset({
+		presetId: transition.id,
+		packageHash: transition.metadataMd5,
+	});
+	return { spec, transition, preset };
+}
+
 async function applyTimelineTransition({
-	transitions,
+	cuts,
 	index,
 	currentRawPath,
 	temporaryDirectory,
@@ -552,46 +364,69 @@ async function applyTimelineTransition({
 	height,
 	fps,
 	onProgress,
+	signal,
 }: {
-	transitions: JianyingTimelineTransitionSpec[];
+	cuts: ReturnType<typeof planCut>[];
 	index: number;
 	currentRawPath: string;
 	temporaryDirectory: string;
-	inspection: JianyingRuntimeInspection;
+	inspection?: JianyingRuntimeInspection;
 	frameCount: number;
 	frameBytes: number;
 	width: number;
 	height: number;
 	fps: number;
 	onProgress: JianyingTransitionProgress;
+	signal?: AbortSignal;
 }): Promise<string> {
-	const spec = transitions[index];
-	if (!spec) return currentRawPath;
-	const transition = resolveJianyingTransition({ value: spec.presetId });
-	if (!transition) {
-		throw new Error(`Unknown Jianying transition: ${spec.presetId}`);
+	signal?.throwIfAborted();
+	const cut = cuts[index];
+	if (!cut) return currentRawPath;
+	const { spec, transition, preset } = cut;
+	function next({ file }: { file: string }) {
+		return applyTimelineTransition({
+			cuts,
+			index: index + 1,
+			currentRawPath: file,
+			temporaryDirectory,
+			inspection,
+			frameCount,
+			frameBytes,
+			width,
+			height,
+			fps,
+			onProgress,
+			signal,
+		});
 	}
-	requireLocalTransitionSegment({ transition });
-	if (spec.packageHash && spec.packageHash !== transition.metadataMd5) {
-		throw new Error(
-			`本机剪映转场“${transition.localizedName}”的资源版本与项目不一致。`
-		);
+	const { duration, cutFrame, frames } = timelineWindow({
+		duration: spec.duration ?? transition.defaultDuration,
+		cutTime: spec.cutTime,
+		fps,
+		frameCount,
+	});
+	const percent = 25 + Math.round((index / cuts.length) * 55);
+	if (preset) {
+		onProgress({
+			stage: "render",
+			percent,
+			message: `QCut C++ · ${preset.localizedName}`,
+		});
+		await renderIndependentWindow({
+			preset,
+			workingCopy: currentRawPath,
+			width,
+			height,
+			cutFrame,
+			frames,
+			frameCount,
+			signal,
+		});
+		return next({ file: currentRawPath });
 	}
-	const packagePath = inspection.packagePaths.get(transition.id);
-	if (!packagePath) {
+	const packagePath = inspection?.packagePaths.get(transition.id);
+	if (!inspection || !packagePath)
 		throw new Error(`本机尚未缓存剪映转场“${transition.localizedName}”。`);
-	}
-	const duration = requirePositiveNumber({
-		value: spec.duration ?? transition.defaultDuration,
-		label: "Duration",
-		maximum: 5,
-	});
-	const cutTime = requirePositiveNumber({
-		value: spec.cutTime,
-		label: "Cut time",
-		maximum: frameCount / fps,
-	});
-	const cutFrame = Math.round(cutTime * fps);
 	const rawInputA = path.join(temporaryDirectory, `timeline-${index}-a.rgba`);
 	const rawInputB = path.join(temporaryDirectory, `timeline-${index}-b.rgba`);
 	const rawOutput = path.join(temporaryDirectory, `timeline-${index}-out.rgba`);
@@ -603,7 +438,7 @@ async function applyTimelineTransition({
 		outputA: rawInputA,
 		outputB: rawInputB,
 	});
-	const percent = 25 + Math.round((index / transitions.length) * 55);
+
 	onProgress({
 		stage: "render",
 		percent,
@@ -611,6 +446,7 @@ async function applyTimelineTransition({
 	});
 	try {
 		await renderValidatedRawTransition({
+			transition,
 			inspection,
 			packagePath,
 			rawInputA,
@@ -637,19 +473,24 @@ async function applyTimelineTransition({
 		]);
 	}
 	await rm(currentRawPath, { force: true });
-	return applyTimelineTransition({
-		transitions,
-		index: index + 1,
-		currentRawPath: rawOutput,
-		temporaryDirectory,
-		inspection,
-		frameCount,
-		frameBytes,
-		width,
-		height,
-		fps,
-		onProgress,
+	return next({ file: rawOutput });
+}
+
+export async function renderDesktopTransition({
+	request,
+}: {
+	request: JianyingTransitionRenderRequest;
+}): Promise<JianyingTransitionRenderResult> {
+	const { transition, preset } = planCut({
+		presetId: request.presetId,
+		cutTime: 0,
 	});
+	if (!preset) return renderJianyingTransition({ request });
+	const result = await renderIndependentTransition({
+		request: { ...request, presetId: preset.id },
+		onProgress: () => undefined,
+	});
+	return { ...result, presetId: transition.id };
 }
 
 export async function renderJianyingTransition({
@@ -756,6 +597,7 @@ export async function renderJianyingTransition({
 			countRawFrames({ rawPath: rawInputB, width, height }),
 		]);
 		const frameCount = await renderValidatedRawTransition({
+			transition,
 			inspection,
 			packagePath,
 			rawInputA,
@@ -804,11 +646,14 @@ export async function renderJianyingTransition({
 
 export async function renderJianyingTimelineTransitions({
 	request,
+	signal,
 	onProgress = () => undefined,
 }: {
 	request: JianyingTimelineRenderRequest;
+	signal?: AbortSignal;
 	onProgress?: JianyingTransitionProgress;
 }): Promise<JianyingTimelineRenderResult> {
+	signal?.throwIfAborted();
 	if (request.transitions.length === 0) {
 		throw new Error("At least one Jianying timeline transition is required.");
 	}
@@ -829,50 +674,27 @@ export async function renderJianyingTimelineTransitions({
 		throw new Error(`Output already exists: ${outputPath}`);
 	}
 
-	onProgress({ stage: "inspect", percent: 5, message: "检查本机剪映运行时" });
-	const inspection = await inspectJianyingTransitionRuntime();
-	if (!inspection.runtimeRootPath || !inspection.bridgePath) {
-		throw new Error(inspection.status.message);
-	}
-	const unknown = request.transitions.find(
-		(spec) => !resolveJianyingTransition({ value: spec.presetId })
-	);
-	if (unknown) {
-		throw new Error(`Unknown Jianying transition: ${unknown.presetId}`);
-	}
-	const packageMismatch = request.transitions.find((spec) => {
-		const transition = resolveJianyingTransition({ value: spec.presetId });
-		return Boolean(
-			transition &&
-				spec.packageHash &&
-				spec.packageHash !== transition.metadataMd5
+	const cuts = request.transitions
+		.map(planCut)
+		.sort((a, b) => a.spec.cutTime - b.spec.cutTime);
+	const native = cuts.filter(({ preset }) => !preset);
+	onProgress({ stage: "inspect", percent: 5, message: "检查转场渲染器" });
+	const inspection = native.length
+		? await inspectJianyingTransitionRuntime()
+		: undefined;
+	if (inspection) {
+		if (!inspection.runtimeRootPath || !inspection.bridgePath)
+			throw new Error(inspection.status.message);
+		const unavailable = native.find(
+			({ transition }) => !inspection.packagePaths.has(transition.id)
 		);
-	});
-	if (packageMismatch) {
-		throw new Error(
-			`Jianying transition package identity changed: ${packageMismatch.presetId}`
-		);
-	}
-	const aiGenerationTransition = request.transitions
-		.flatMap((spec) => {
-			const transition = resolveJianyingTransition({ value: spec.presetId });
-			return transition ? [transition] : [];
-		})
-		.find((transition) => transition.runtimeKind === "ai-generation");
-	if (aiGenerationTransition) {
-		requireLocalTransitionSegment({ transition: aiGenerationTransition });
-	}
-	const unavailable = request.transitions
-		.flatMap((spec) => {
-			const transition = resolveJianyingTransition({ value: spec.presetId });
-			return transition ? [transition] : [];
-		})
-		.find((transition) => !inspection.packagePaths.has(transition.id));
-	if (unavailable) {
-		throw new Error(`本机尚未缓存剪映转场“${unavailable.localizedName}”。`);
+		if (unavailable)
+			throw new Error(
+				`本机尚未缓存剪映转场“${unavailable.transition.localizedName}”。`
+			);
 	}
 
-	const sourceDimensions = await probeDimensions({ inputPath });
+	const sourceDimensions = await probeDimensions({ inputPath, signal });
 	const width = evenDimension({
 		value: requirePositiveNumber({
 			value: request.width ?? sourceDimensions.width,
@@ -892,20 +714,43 @@ export async function renderJianyingTimelineTransitions({
 		label: "FPS",
 		maximum: 240,
 	});
-	const transitions = [...request.transitions].sort(
-		(left, right) => left.cutTime - right.cutTime
-	);
+	const ffmpegPath = getFFmpegPath();
+	if (!native.length && process.platform !== "win32") {
+		return renderIndependentTimeline({
+			inputPath,
+			outputPath,
+			width,
+			height,
+			fps,
+			ffmpegPath,
+			overwrite: request.overwrite ?? false,
+			cuts: cuts.map(({ spec, preset, transition }) => {
+				if (!preset) throw new Error("Missing independent transition preset.");
+				return {
+					preset,
+					...timelineWindow({
+						cutTime: spec.cutTime,
+						duration: spec.duration ?? transition.defaultDuration,
+						fps,
+					}),
+				};
+			}),
+			signal,
+			onProgress,
+		});
+	}
 
 	await mkdir(path.dirname(outputPath), { recursive: true });
 	const temporaryDirectory = await mkdtemp(
 		path.join(os.tmpdir(), "qcut-jianying-timeline-")
 	);
 	const rawInput = path.join(temporaryDirectory, "timeline-input.rgba");
-	const ffmpegPath = getFFmpegPath();
 
 	try {
 		onProgress({ stage: "decode", percent: 15, message: "解码 QCut 合成视频" });
 		await decodeInput({
+			signal,
+			strict: true,
 			ffmpegPath,
 			inputPath,
 			outputPath: rawInput,
@@ -919,7 +764,8 @@ export async function renderJianyingTimelineTransitions({
 			height,
 		});
 		const finalRawPath = await applyTimelineTransition({
-			transitions,
+			cuts,
+			signal,
 			index: 0,
 			currentRawPath: rawInput,
 			temporaryDirectory,
@@ -933,6 +779,7 @@ export async function renderJianyingTimelineTransitions({
 		});
 		onProgress({ stage: "encode", percent: 85, message: "编码 QCut 转场成片" });
 		await encodeOutput({
+			signal,
 			ffmpegPath,
 			rawPath: finalRawPath,
 			outputPath,
@@ -951,7 +798,7 @@ export async function renderJianyingTimelineTransitions({
 			width,
 			height,
 			frameCount,
-			transitionCount: transitions.length,
+			transitionCount: cuts.length,
 		};
 	} finally {
 		await rm(temporaryDirectory, { recursive: true, force: true });

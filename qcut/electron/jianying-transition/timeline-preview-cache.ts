@@ -1,3 +1,4 @@
+import { mediaPreviewKey } from "../native-pipeline/transitions/ae-media-catalog.js";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import fs from "node:fs";
@@ -22,9 +23,16 @@ import {
 	runPreviewProcess,
 	type PreviewCacheArtifact,
 } from "./preview-cache-shared.js";
-import { renderJianyingTransition } from "./render.js";
+import { resolveIndependentTimelinePreset } from "../native-pipeline/transitions/independent-presets.js";
+import { prepareIndependentRuntime } from "../native-pipeline/transitions/independent-runtime.js";
+import {
+	streamIndependentVideo,
+	type VideoPipe,
+} from "../native-pipeline/transitions/independent-stream.js";
+import { runProcess } from "../native-pipeline/transitions/transition-media.js";
+import { renderDesktopTransition } from "./render.js";
 
-const TIMELINE_PREVIEW_CACHE_VERSION = 1;
+const TIMELINE_PREVIEW_CACHE_VERSION = 4;
 const MAX_TIMELINE_PREVIEW_DIMENSION = 1920;
 const MAX_TIMELINE_PREVIEW_FPS = 60;
 const MIN_TIMELINE_PREVIEW_DURATION = 0.1;
@@ -121,12 +129,14 @@ function validateSource({
 }
 
 function buildSourceFilter({
+	raw = false,
 	source,
 	duration,
 	fps,
 	width,
 	height,
 }: {
+	raw?: boolean;
 	source: JianyingTimelinePreviewSource;
 	duration: number;
 	fps: number;
@@ -142,31 +152,37 @@ function buildSourceFilter({
 			: ["setpts=PTS-STARTPTS"];
 	return [
 		...timingFilters,
-		`scale=${width}:${height}:force_original_aspect_ratio=increase`,
-		`crop=${width}:${height}`,
+		...(raw ? ["format=rgba"] : []),
+		`scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=lanczos`,
+		`pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black`,
+		"setsar=1",
 		`fps=${fps}`,
 		`tpad=stop_mode=clone:stop_duration=${duration}`,
-		`trim=duration=${duration}`,
+		raw
+			? `trim=end_frame=${Math.round(duration * fps)}`
+			: `trim=duration=${duration}`,
 		"setpts=PTS-STARTPTS",
-		"format=yuv420p",
+		raw ? "format=rgba" : "format=yuv420p",
 	].join(",");
 }
 
 async function createTimelinePreviewSource({
 	source,
-	outputPath,
+	destination,
 	duration,
 	fps,
 	width,
 	height,
 }: {
 	source: JianyingTimelinePreviewSource;
-	outputPath: string;
+	destination: string | VideoPipe;
 	duration: number;
 	fps: number;
 	width: number;
 	height: number;
 }): Promise<void> {
+	const raw = typeof destination !== "string";
+	const outputPath = raw ? destination.outputPath : destination;
 	const inputArgs =
 		source.kind === "image"
 			? ["-loop", "1", "-framerate", String(fps), "-i", source.inputPath]
@@ -178,28 +194,41 @@ async function createTimelinePreviewSource({
 					"-i",
 					source.inputPath,
 				];
-	await runPreviewProcess({
+	const processOptions = {
 		command: getFFmpegPath(),
 		args: [
 			"-hide_banner",
 			"-loglevel",
 			"error",
 			"-y",
+			...(raw ? ["-xerror", "-progress", "pipe:1"] : []),
 			...inputArgs,
 			"-vf",
-			buildSourceFilter({ source, duration, fps, width, height }),
+			buildSourceFilter({ source, duration, fps, width, height, raw }),
 			"-an",
-			"-c:v",
-			"libx264",
-			"-preset",
-			"ultrafast",
-			"-crf",
-			"24",
-			"-movflags",
-			"+faststart",
+			...(raw
+				? ["-threads:v", "1", "-f", "rawvideo"]
+				: [
+						"-c:v",
+						"libx264",
+						"-preset",
+						"ultrafast",
+						"-crf",
+						"24",
+						"-movflags",
+						"+faststart",
+					]),
 			outputPath,
 		],
-	});
+	};
+	if (raw) {
+		return runProcess({
+			...processOptions,
+			signal: destination.signal,
+			onLine: destination.onLine,
+		});
+	}
+	await runPreviewProcess(processOptions);
 	if (!isValidPreviewFile({ filePath: outputPath })) {
 		throw new Error("Timeline transition preview source is invalid.");
 	}
@@ -220,6 +249,9 @@ async function buildCacheKey({
 				version: TIMELINE_PREVIEW_CACHE_VERSION,
 				presetId: request.presetId,
 				packageHash: request.packageHash,
+				independentPreset: mediaPreviewKey({
+					id: resolveIndependentTimelinePreset(request)?.id,
+				}),
 				duration: request.duration,
 				fps: request.fps,
 				width: request.width,
@@ -243,46 +275,83 @@ async function renderTimelinePreviewArtifact({
 		void fs.promises.utimes(outputPath, new Date(), new Date()).catch(() => {});
 		return { cacheKey, cached: true };
 	}
-	const temporaryDirectory = await mkdtemp(
-		path.join(os.tmpdir(), "qcut-jianying-timeline-preview-")
-	);
-	const inputAPath = path.join(temporaryDirectory, "input-a.mp4");
-	const inputBPath = path.join(temporaryDirectory, "input-b.mp4");
+	// CLI-applied cuts can prefetch before any catalog card creates the cache.
+	await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
+	const preset = resolveIndependentTimelinePreset(request);
 	const partialPath = `${outputPath}.partial.mp4`;
-	const sourceDuration = request.duration / 2;
+	const { width, height, fps } = request;
+	const frames = Math.round(request.duration * fps);
+	const before = Math.floor(frames / 2);
+	const left = {
+		width,
+		height,
+		fps,
+		source: request.inputA,
+		duration: before / fps,
+	};
+	const right = {
+		width,
+		height,
+		fps,
+		source: request.inputB,
+		duration: (frames - before) / fps,
+	};
+	const temporaryDirectory = preset
+		? undefined
+		: await mkdtemp(path.join(os.tmpdir(), "qcut-jianying-timeline-preview-"));
 	try {
-		await Promise.all([
-			createTimelinePreviewSource({
-				source: request.inputA,
-				outputPath: inputAPath,
-				duration: sourceDuration,
-				fps: request.fps,
-				width: request.width,
-				height: request.height,
-			}),
-			createTimelinePreviewSource({
-				source: request.inputB,
-				outputPath: inputBPath,
-				duration: sourceDuration,
-				fps: request.fps,
-				width: request.width,
-				height: request.height,
-			}),
-		]);
 		await fs.promises.rm(partialPath, { force: true });
-		await renderJianyingTransition({
-			request: {
-				presetId: request.presetId,
-				inputA: inputAPath,
-				inputB: inputBPath,
+		if (preset) {
+			const signal = AbortSignal.timeout(60_000);
+			const { binary } = await prepareIndependentRuntime({ signal });
+			await streamIndependentVideo({
+				binary,
+				ffmpegPath: getFFmpegPath(),
+				width,
+				height,
+				fps,
+				signal,
 				outputPath: partialPath,
-				duration: request.duration,
-				fps: request.fps,
-				width: request.width,
-				height: request.height,
-				overwrite: true,
-			},
-		});
+				source: {
+					kind: "pair",
+					preset,
+					frames,
+					exactWindow: true,
+					inputA: (pipe) =>
+						createTimelinePreviewSource({
+							...left,
+							destination: pipe,
+						}),
+					inputB: (pipe) =>
+						createTimelinePreviewSource({
+							...right,
+							destination: pipe,
+						}),
+				},
+			});
+		} else if (temporaryDirectory) {
+			const inputA = path.join(temporaryDirectory, "input-a.mp4");
+			const inputB = path.join(temporaryDirectory, "input-b.mp4");
+			const sources = await Promise.allSettled([
+				createTimelinePreviewSource({ ...left, destination: inputA }),
+				createTimelinePreviewSource({ ...right, destination: inputB }),
+			]);
+			for (const source of sources)
+				if (source.status === "rejected") throw source.reason;
+			await renderDesktopTransition({
+				request: {
+					presetId: request.presetId,
+					inputA,
+					inputB,
+					outputPath: partialPath,
+					duration: request.duration,
+					fps,
+					width,
+					height,
+					overwrite: true,
+				},
+			});
+		}
 		if (!isValidPreviewFile({ filePath: partialPath })) {
 			throw new Error("Timeline transition preview output is invalid.");
 		}
@@ -291,7 +360,8 @@ async function renderTimelinePreviewArtifact({
 		return { cacheKey, cached: false };
 	} finally {
 		await Promise.all([
-			fs.promises.rm(temporaryDirectory, { recursive: true, force: true }),
+			temporaryDirectory &&
+				fs.promises.rm(temporaryDirectory, { recursive: true, force: true }),
 			fs.promises.rm(partialPath, { force: true }),
 		]);
 	}
@@ -328,6 +398,8 @@ export async function getJianyingTimelineTransitionPreview({
 		value: request.height,
 		label: "Height",
 	});
+	if (Math.round(duration * fps) < 2)
+		throw new Error("Transition must span at least two frames.");
 	const dimensionNormalizedRequest = {
 		...request,
 		duration,

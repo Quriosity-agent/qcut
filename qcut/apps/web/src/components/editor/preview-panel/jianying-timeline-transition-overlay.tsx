@@ -23,16 +23,18 @@ export function JianyingTimelineTransitionOverlay({
 	const syncPlayback = useCallback(() => {
 		const video = videoRef.current;
 		if (!video || preview.status !== "ready" || !candidate) return;
-		const targetTime = Math.min(
-			preview.result.duration,
-			Math.max(0, currentTime - candidate.windowStart)
+		const fps = candidate.request.fps;
+		const position = Math.max(0, currentTime - candidate.windowStart);
+		const lastFrame = Math.max(
+			0,
+			Math.round(preview.result.duration * fps) - 1
 		);
-		if (
-			!isPlaying ||
-			Math.abs(video.currentTime - targetTime) > MAX_PLAYBACK_DRIFT_SECONDS
-		) {
+		const frame = Math.min(lastFrame, Math.floor(position * fps + 1e-6));
+		// Chromium can decode the preceding sample when seeking to a rounded frame boundary.
+		const targetTime = isPlaying ? position : (frame + 0.5) / fps;
+		const tolerance = isPlaying ? MAX_PLAYBACK_DRIFT_SECONDS : 1e-5;
+		if (Math.abs(video.currentTime - targetTime) > tolerance)
 			video.currentTime = targetTime;
-		}
 		if (isPlaying) {
 			void video.play().catch(() => {});
 			return;
@@ -53,7 +55,7 @@ export function JianyingTimelineTransitionOverlay({
 			muted
 			playsInline
 			preload="auto"
-			aria-label="本机剪映时间线转场预览"
+			aria-label="时间线转场预览"
 			data-testid="jianying-timeline-transition-preview"
 			data-transition-id={candidate.transitionId}
 			onLoadedMetadata={syncPlayback}

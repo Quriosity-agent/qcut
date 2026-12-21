@@ -1,0 +1,245 @@
+#pragma once
+#include "camera-prism.hpp"
+#include "camera-scatter.hpp"
+#include "camera-poly.hpp"
+#include "camera-glitch.hpp"
+#include "camera-cards.hpp"
+#include "camera-puzzle.hpp"
+#include "camera-flame.hpp"
+#include "camera-collapse.hpp"
+#include "camera-blocks.hpp"
+
+namespace qcut::transitions::camera {
+inline Color lightning(Color a, Color b, float u, float v, float radius, float time,
+                       float amplitude) {
+  const float x = u - .5f, y = .5f - v;
+  const float distance = std::sqrt(x * x + y * y);
+  const float d = distance - radius;
+  const float matte = smoothStep(-.1f, 0, d);
+  auto c = mixColor(b, a, matte);
+  if (d > -.15f && d < 0) {
+    const float n = latticeNoise(distance * 10 - 5 * time, std::atan2(y, x) * 5);
+    const float gain = (1 - matte) * (1 - smoothStep(0, .05f, std::abs(d + n * .1f))) * amplitude;
+    for (unsigned i = 0; i < 3; i++) c[i] = std::clamp(c[i] + (.6f + .2f * i) * gain, 0.f, 255.f);
+  }
+  return c;
+}
+}  // namespace qcut::transitions::camera
+
+namespace qcut::transitions {
+class CameraEffect {
+  enum Mode {
+    Spring,
+    Steps,
+    Pivot,
+    Roll,
+    Orbit,
+    Fly,
+    Slices,
+    Shutters,
+    Blinds,
+    Voxel,
+    Crane,
+    Mosaic,
+    Blocks,
+    Collapse,
+    Flame,
+    Ripple,
+    FilmDrop,
+    PhotoFlip,
+    PageGlint,
+    SawGlitch,
+    GlassFlip,
+    FlashFall,
+    Tunnel,
+    Panels,
+    Rebuild,
+    PolyCube,
+    TileRise,
+    SpaceCollage,
+    ScreenSpin,
+    Invalid
+  };
+  Sampler image_;
+  Mode mode_;
+  AEInputs inputs_;
+  std::vector<std::uint8_t> surface_, post_;
+  static Mode lookup(std::string_view id) {
+    if (id == "camera-spring") return Spring;
+    if (id == "camera-steps") return Steps;
+    if (id == "camera-pivot") return Pivot;
+    if (id == "camera-roll") return Roll;
+    if (id == "camera-orbit") return Orbit;
+    if (id == "camera-fly") return Fly;
+    if (id == "camera-slices") return Slices;
+    if (id == "camera-shutters") return Shutters;
+    if (id == "camera-blinds") return Blinds;
+    if (id == "camera-voxel") return Voxel;
+    if (id == "camera-crane") return Crane;
+    if (id == "dissolving-cubes") return Mosaic;
+    if (id == "camera-blocks") return Blocks;
+    if (id == "camera-collapse") return Collapse;
+    if (id == "camera-blue-flame") return Flame;
+    if (id == "camera-ripple") return Ripple;
+    if (id == "camera-film-drop") return FilmDrop;
+    if (id == "camera-photo-flip") return PhotoFlip;
+    if (id == "camera-page-glint") return PageGlint;
+    if (id == "camera-saw-glitch") return SawGlitch;
+    if (id == "camera-glass-flip") return GlassFlip;
+    if (id == "camera-flash-fall") return FlashFall;
+    if (id == "camera-tunnel") return Tunnel;
+    if (id == "camera-panel-slice") return Panels;
+    if (id == "camera-rebuild") return Rebuild;
+    if (id == "camera-poly-cube") return PolyCube;
+    if (id == "camera-tile-rise") return TileRise;
+    if (id == "camera-space-collage") return SpaceCollage;
+    if (id == "camera-screen-spin") return ScreenSpin;
+    return Invalid;
+  }
+
+  depth::Scene build(Pixels a, Pixels b, double tick) const {
+    const float ms = tick * .002;
+    switch (mode_) {
+      case TileRise:
+        return camera::tileRise(a, ms);
+      case SpaceCollage:
+        return camera::spaceCollage(a, ms);
+      case ScreenSpin:
+        return camera::screenSpin(a, b, tick * .0025);
+      case PolyCube:
+        return camera::polyCube(a, b, ms);
+      case FlashFall:
+        return camera::flashFall(a, b, ms);
+      case Tunnel:
+        return camera::tunnel(a, b, ms);
+      case Panels:
+        return camera::panelSlice(a, tick / 1e6 * 2000);
+      case Rebuild:
+        return camera::rebuild(a, tick / 1e6 * 2000);
+      case Spring:
+        return camera::spring(a, b, ms);
+      case Steps:
+        return camera::steps(a, b, ms);
+      case Pivot:
+        return camera::pivot(a, tick * .0008);
+      case Roll:
+        return camera::roll(a, ms);
+      case Orbit:
+        return camera::orbit(a, tick / 1e6 * 2000);
+      case Fly:
+        // Converting progress to float moves some exact 10 ms seeks across the hold.
+        return camera::fly(a, tick / 1e6 * 3000);
+      case Slices:
+        return camera::slices(a, b, tick * .006);
+      case Shutters:
+        return camera::shutters(a, ms);
+      case Blinds:
+        return camera::blinds(a, ms);
+      case Voxel:
+        return camera::voxel(a, ms);
+      case Mosaic:
+        return camera::mosaic(a, b, tick * .002);
+      case Crane:
+        return camera::crane(a, tick * .0018);
+      case Blocks:
+        return camera::blocks(a, b, ms);
+      case Collapse:
+        return camera::collapse(a, tick * .0018);
+      case FilmDrop:
+        return camera::filmDrop(a, b, ms);
+      case PhotoFlip:
+        return camera::photoFlip(a, b, ms);
+      case PageGlint:
+        return camera::pageGlint(a, b, tick / 1e6 * 1500);
+      default:
+        throw std::invalid_argument("Unsupported camera effect");
+    }
+  }
+
+ public:
+  CameraEffect(std::size_t w, std::size_t h, std::string_view id)
+      : image_(w, h), mode_(lookup(id)) {
+    if (mode_ == Invalid) throw std::invalid_argument("Unsupported camera effect");
+  }
+  static bool supports(std::string_view id) { return lookup(id) != Invalid; }
+
+  void render(Pixels a, Pixels b, Output out, double p) {
+    if (ae::copyEndpoint(image_, a, b, out, p)) return;
+    const bool opaque = inputs_.prepare(a, b);
+    const double tick = std::round(p * 1e6);
+    const float ms = tick * .002;
+    if (mode_ == Flame)
+      return camera::blueFlame(image_, a, b, out, surface_, post_, ms);
+    if (mode_ == SawGlitch) return camera::Glitch::at(ms).render(image_, a, b, out, surface_);
+    if (mode_ == GlassFlip) return camera::glassFlip(image_, a, b, out, surface_, post_, ms);
+    if (mode_ == Ripple)
+      return camera::ripple(image_, a, b, out, surface_, post_, ms);
+    auto scene = build(a, b, tick);
+    if (mode_ == Blocks || mode_ == Tunnel || mode_ == Spring || mode_ == Slices)
+      return scene.draw(image_, out, surface_, opaque);
+    if (mode_ == FlashFall) return camera::expose(scene, image_, surface_, out, opaque, ms);
+    // Five columns of ten cubes precede the wipe at the 500 ms delay.
+    const float wipe = depth::sine(camera::ranked(ms, 500, 1000, 50));
+    const float threshold = (1 - depth::sine(depth::progress(ms, 600, 800))) * 1.914f;
+    const float radius = 1.5f * camera::quad(depth::progress(ms, 200, 1600));
+    const float time = ms * .005f;
+    const float amplitude = std::sin(time * 20) * 255;
+    auto sample = [&](Pixels src, float u, float v) {
+      return depth::Scene::sample(image_, src, u * image_.width, v * image_.height);
+    };
+    const float flash = ms <= 310 ? camera::quintic(camera::ranked(ms, 200, 100, 2))
+                                  : 1 - camera::quintic(depth::progress(ms, 300, 100));
+    const float film = camera::quintic(camera::ranked(ms, 200, 200, 3));
+    const float gain = mode_ == Collapse ? camera::collapseGain(tick * .0018) : 1;
+    const float glint = camera::quad(camera::phaseAt(tick / 1e6 * 1500, 1300, 200));
+    if (mode_ == PolyCube || mode_ == Panels || mode_ == Rebuild || mode_ == SpaceCollage) {
+      scene.drawSquare(surface_, opaque, [&](const depth::Face& f, float u, float v) {
+        return mixColor(sample(a, u, v), sample(b, u, v), f.gain);
+      });
+      if (mode_ == PolyCube) return camera::prism(image_, surface_, out, post_, ms);
+      const auto lens =
+          mode_ == SpaceCollage ? camera::collageLens(ms) : camera::puzzleLens(mode_ == Panels, ms);
+      return camera::applyLens(image_, surface_, out, post_, lens);
+    }
+    // The folded panels are open on both sides, even with opaque input.
+    scene.draw(image_, out, surface_, mode_ != Crane && opaque,
+               [&](const depth::Face& f, float u, float v) {
+                 if (mode_ == ScreenSpin) return camera::scatterColor(sample(f.pixels, u, v));
+                 if (mode_ == FilmDrop) {
+                   auto c = sample(f.pixels, u, v);
+                   return f.gain == 0 ? c : camera::develop(c, film, flash);
+                 }
+                 if (mode_ == PhotoFlip) {
+                   const bool reverse = ms >= 1000;
+                   const float y = reverse ? 1 - v : v;
+                   if (u < .05f || u > .95f || y < .05f || y > .9f)
+                     return Color{255, 255, 255, 255};
+                   return sample(f.pixels, u, v);
+                 }
+                 if (mode_ == PageGlint) {
+                   auto c = sample(f.pixels, u, v);
+                   return f.blend == depth::Composite::Replace ? camera::glint(c, u, glint) : c;
+                 }
+                 if (mode_ == Orbit) return sample(v <= wipe ? b : a, u, v);
+                 if (mode_ == Steps || mode_ == Mosaic) {
+                   auto c = sample(f.pixels, u, v);
+                   for (auto& k : c) k *= f.gain;
+                   return c;
+                 }
+                 const auto left = sample(a, u, v);
+                 const auto right = sample(b, u, v);
+                 if (mode_ == Roll)
+                   return camera::lightning(left, right, u, v, radius, time, amplitude);
+                 float amount = f.gain;
+                 if (mode_ == Voxel)
+                   amount = smoothStep(threshold - .5f, threshold,
+                                       (1 + 2 * (u - f.offset - v + f.row)) * .707f);
+                 auto c = mixColor(left, right, amount);
+                 if (mode_ == TileRise) return camera::scatterColor(c);
+                 if (mode_ == Collapse)
+                   for (auto& k : c) k *= gain;
+                 return c;
+               });
+  }
+};
+}  // namespace qcut::transitions

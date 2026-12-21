@@ -3,10 +3,22 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resolveJianyingTransition } from "../jianying-transition/jianying-transition-contract";
 import { renderJianyingTimelineTransitions } from "../jianying-transition/render";
 import { inspectJianyingTransitionRuntime } from "../jianying-transition/runtime-discovery";
+
+// Dissolve now has an independent renderer. This regression must exercise
+// the private GPU queue and readback fence even when that renderer is present.
+vi.mock(
+	"../native-pipeline/transitions/independent-presets",
+	async (original) => ({
+		...(await original<
+			typeof import("../native-pipeline/transitions/independent-presets")
+		>()),
+		resolveIndependentTimelinePreset: () => undefined,
+	})
+);
 
 /**
  * Every frame of a transition the local runtime draws, not a sample of them.

@@ -22,6 +22,26 @@ export interface IntentionalRawBlackFrameRun {
 	endFrameExclusive: number;
 }
 
+// Mirrors camera::photoFlip. At the Euler pitch lock the card has zero
+// projected area and only the opaque black backing remains.
+export function photoFlipBlackRun({
+	cutFrame,
+	frameCount,
+}: {
+	cutFrame: number;
+	frameCount: number;
+}): IntentionalRawBlackFrameRun | undefined {
+	if (frameCount < 3) return;
+	const ticks = 2 * Math.floor(frameCount / 2);
+	const lockingAngle = Math.asin(0.999);
+	const halfSpan = -Math.log2((2 * lockingAngle) / Math.PI) / 20;
+	const radius = Math.floor(halfSpan * ticks);
+	return {
+		startFrame: cutFrame - radius,
+		endFrameExclusive: cutFrame + radius + 1,
+	};
+}
+
 function requireSafeInteger({
 	value,
 	label,
@@ -44,11 +64,15 @@ export function findFirstInvalidRawFrame({
 	frameBytes,
 	startFrame,
 	frameCount,
+	transparentFrame,
+	opaqueBlackRun,
 }: {
 	rawPath: string;
 	frameBytes: number;
 	startFrame: number;
 	frameCount: number;
+	transparentFrame?: number;
+	opaqueBlackRun?: IntentionalRawBlackFrameRun;
 }): Promise<RawTransitionFrameIssue | null> {
 	const validatedFrameBytes = requireSafeInteger({
 		value: frameBytes,
@@ -86,6 +110,19 @@ export function findFirstInvalidRawFrame({
 		let bytesRead = 0;
 		let currentFrame = validatedStartFrame;
 		let currentFrameHasColor = false;
+		let currentFrameHasAlpha = false;
+		let fullyOpaque = true;
+		const isUnexpectedBlank = () => {
+			if (currentFrameHasColor) return false;
+			if (currentFrame === transparentFrame && !currentFrameHasAlpha)
+				return false;
+			return !(
+				fullyOpaque &&
+				opaqueBlackRun &&
+				currentFrame >= opaqueBlackRun.startFrame &&
+				currentFrame < opaqueBlackRun.endFrameExclusive
+			);
+		};
 		let settled = false;
 
 		stream.on("data", (chunk) => {
@@ -95,13 +132,15 @@ export function findFirstInvalidRawFrame({
 				const absoluteByte = startByte + bytesRead + index;
 				const frame = Math.floor(absoluteByte / validatedFrameBytes);
 				if (frame !== currentFrame) {
-					if (!currentFrameHasColor) {
+					if (isUnexpectedBlank()) {
 						settled = true;
 						stream.destroy();
 						resolve({ frame: currentFrame, reason: "empty" });
 						return;
 					}
 					currentFrame = frame;
+					fullyOpaque = true;
+					currentFrameHasAlpha = false;
 					currentFrameHasColor = false;
 				}
 				if (currentFrameHasColor) {
@@ -113,7 +152,10 @@ export function findFirstInvalidRawFrame({
 					continue;
 				}
 				const channel = absoluteByte % RGBA_BYTES_PER_PIXEL;
-				if (channel !== RGBA_ALPHA_OFFSET && buffer[index] !== 0) {
+				if (channel === RGBA_ALPHA_OFFSET) {
+					if (buffer[index] !== 0) currentFrameHasAlpha = true;
+					if (buffer[index] !== 255) fullyOpaque = false;
+				} else if (buffer[index] !== 0) {
 					currentFrameHasColor = true;
 				}
 				index += 1;
@@ -132,7 +174,7 @@ export function findFirstInvalidRawFrame({
 				reject(new Error("Raw transition frame window ended unexpectedly."));
 				return;
 			}
-			if (!currentFrameHasColor) {
+			if (isUnexpectedBlank()) {
 				resolve({ frame: currentFrame, reason: "empty" });
 				return;
 			}

@@ -213,7 +213,7 @@ export function TransitionCard({
 					)}
 					{preset.backend === "jianying-local" ? (
 						<Badge className="border-cyan-500/40 bg-cyan-500/15 px-1 py-0 text-[9px] text-cyan-200">
-							本机
+							{preset.tags?.includes("QCut C++") ? "QCut C++" : "本机"}
 						</Badge>
 					) : null}
 				</div>

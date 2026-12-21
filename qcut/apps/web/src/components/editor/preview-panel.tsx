@@ -818,7 +818,14 @@ export function PreviewPanel() {
 			canvasCompositionEnabled,
 			status: canvasCompositionPreview.status,
 		});
+	const proxy = jianyingTimelinePreview.candidate;
+	const proxyOwnsFrame =
+		proxy !== null &&
+		jianyingTimelinePreview.status !== "error" &&
+		transitionPreviewTime >= proxy.windowStart &&
+		transitionPreviewTime < proxy.windowEnd;
 	const compositionPreviewEnabled =
+		!proxyOwnsFrame &&
 		!canvasCompositionEnabled &&
 		!preparedPlaybackActive &&
 		!isExporting &&

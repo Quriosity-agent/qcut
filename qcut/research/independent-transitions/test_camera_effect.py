@@ -1,0 +1,325 @@
+"""Self-contained camera scene probes using synthetic RGBA frames."""
+
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+import unittest
+
+
+PROBE = r"""
+#include "camera-effect.hpp"
+#include <cassert>
+
+using namespace qcut::transitions;
+using Frame = std::vector<std::uint8_t>;
+
+void check(std::string_view id, Color quarter, Color middle, Color late,
+           double tolerance = .08) {
+  constexpr unsigned pixels = 320 * 180;
+  Frame a(4 * pixels), b(a.size()), output(a.size());
+  for (std::size_t i = 0; i < a.size(); i += 4) {
+    storeColor(a, i, {180, 20, 0, 255});
+    storeColor(b, i, {0, 20, 200, 255});
+  }
+  assert(CameraEffect::supports(id));
+  CameraEffect effect(320, 180, id);
+  auto verify = [&](double p, Color expected) {
+    effect.render(a, b, output, p);
+    for (unsigned k = 0; k < 4; ++k) {
+      unsigned sum = 0;
+      for (std::size_t j = k; j < output.size(); j += 4) sum += output[j];
+      assert(std::abs(double(sum) / pixels - expected[k]) < tolerance);
+    }
+  };
+  verify(.5, middle);
+  const auto first = output;
+  verify(.75, late);
+  verify(.25, quarter);
+  // An edge-on photo has zero coverage irrespective of the source alpha.
+  const double alphaPose = id == "camera-photo-flip" ? .25 : .5;
+  effect.render(a, b, output, alphaPose);
+  const auto opaque = output;
+  for (std::size_t i = 3; i < a.size(); i += 4) {
+    a[i] = 42;
+    b[i] = 70;
+  }
+  effect.render(a, b, output, alphaPose);
+  assert(opaque != output);
+  effect.render(a, b, output, 0);
+  assert(output == a);
+  effect.render(a, b, output, 1);
+  assert(output == b);
+  for (std::size_t i = 3; i < a.size(); i += 4) a[i] = b[i] = 255;
+  effect.render(a, b, output, .5);
+  assert(first == output);
+}
+
+void tunnelCoordinates() {
+  constexpr int side = 256;
+  Frame ramp(4 * side * side), black(ramp.size()), out(ramp.size());
+  for (int y = 0; y < side; ++y)
+    for (int x = 0; x < side; ++x) {
+      const auto offset = 4 * (side * y + x);
+      storeColor(ramp, offset, {float(x), float(y), 255, 255});
+      black[offset + 3] = 255;
+    }
+  CameraEffect effect(side, side, "camera-tunnel");
+  effect.render(ramp, black, out, .4);
+  const int sample[] = {116, 119, 123, 126, 129, 132, 135, 139};
+  for (int i = 0; i < 8; ++i)
+    assert(std::abs(out[4 * (124 * side + 36 * i)] - sample[i]) <= 1);
+}
+
+void tileMask() {
+  using namespace qcut::transitions::depth;
+  Scene scene({0, 0, 10}, Composite::Replace, 0);
+  const Frame a{200, 0, 0, 240}, b{20, 150, 80, 100};
+  for (int i = 0; i < 63; ++i) scene.add(a, {0, 0, -1}, X * 5, Y * 5);
+  scene.add(b, {0, 0, 1}, X * 5, Y * 5);
+  Frame buffer, result(4);
+  scene.draw(Sampler(1, 1), result, buffer, false);
+  assert(result == b);
+  try {
+    scene.add(a, {}, X, Y);
+    assert(false);
+  } catch (const std::length_error&) {}
+}
+
+void craneReturnEdge() {
+  constexpr unsigned width = 360, height = 640;
+  Frame white(4 * width * height, 255), result(white.size());
+  CameraEffect effect(width, height, "camera-crane");
+  effect.render(white, white, result, 45.0 / 48);
+  for (unsigned x : {20, 180, 330}) {
+    const auto alpha = [&](unsigned y) { return result[4 * (y * width + x) + 3]; };
+    assert(alpha(20) == 0 && alpha(21) == 229 && alpha(22) == 255);
+  }
+}
+
+void verifyDepth() {
+  constexpr int size = 1024;
+  Frame ramp(4 * size * size), black(ramp.size()), out(ramp.size());
+  for (int y = 0; y < size; ++y)
+    for (int x = 0; x < size; ++x) {
+      const auto p = (y * size + x) * 4;
+      ramp[p] = std::nearbyint(x * 255.f / (size - 1));
+      ramp[p + 1] = std::nearbyint(y * 255.f / (size - 1));
+      ramp[p + 2] = ramp[p + 3] = black[p + 3] = 255;
+    }
+  CameraEffect effect(size, size, "camera-spring");
+  effect.render(ramp, black, out, .18);
+  // At this grazing angle the thin side and front round to the same depth.
+  const auto edge = 4 * (290 * size + 290);
+  assert(out[edge] == 0 && out[edge + 1] == 56 && out[edge + 2] == 255);
+
+  // UV ramp, frame 3 of a 101-frame native orbit probe. The first row
+  // follows the pending wipe. The touching faces below it share a depth bin.
+  for (std::size_t i = 0; i < ramp.size(); i += 4) {
+    ramp[i] = black[i] = (i / 4 % size) / 4;
+    ramp[i + 1] = black[i + 1] = (i / 4 / size) / 4;
+    ramp[i + 2] = 0;
+    black[i + 2] = 255;
+  }
+  CameraEffect orbit(size, size, "camera-orbit");
+  orbit.render(ramp, black, out, .03);
+  assert((readColor(out, 694 * 4) == Color{173, 0, 255, 255}));
+  assert((readColor(out, 4 * (102 * size + 614)) == Color{153, 25, 0, 255}));
+
+  // Native UV probe. The adjacent columns exchange depth order during the orbit.
+  for (int y = 0; y < size; ++y) {
+    for (int x = 0; x < size; ++x) {
+      const auto i = 4 * (y * size + x);
+      ramp[i + 2] = ((10 * x / size + 10 * y / size) % 2) * 255;
+    }
+  }
+  orbit.render(ramp, ramp, out, .65);
+  assert((readColor(out, 4 * (265 * size + 290)) == Color{51, 44, 255, 255}));
+  assert((readColor(out, 4 * (801 * size + 301)) == Color{52, 218, 0, 255}));
+  orbit.render(ramp, ramp, out, .74);
+  assert((readColor(out, 4 * (250 * size + 519)) == Color{126, 51, 0, 255}));
+
+  Frame patch(512 * 512 * 4, 255), result(patch.size());
+  CameraEffect fly(512, 512, "camera-fly");
+  fly.render(patch, patch, result, .17);
+  assert(result[4 * (261 * 512 + 256) + 3] == 0);
+  assert(result[4 * (261 * 512 + 257) + 3] == 255);
+}
+
+void coplanarDepth() {
+  using namespace qcut::transitions::depth;
+  const Frame red{255, 0, 0, 255}, blue{0, 0, 255, 255};
+  auto resolve = [&](DepthTest test, float z) {
+    Scene scene({0, 0, 10}, Composite::Replace, 0, false, 2, test);
+    scene.add(red, {}, X * 5, Y * 5);
+    scene.add(blue, {0, 0, z}, X * 5, Y * 5);
+    Frame buffer, out(4);
+    scene.draw(Sampler(1, 1), out, buffer, true);
+    return out;
+  };
+  assert(resolve(DepthTest::Less, 0) == red);
+  assert(resolve(DepthTest::LessEqual, 0) == blue);
+  assert(resolve(DepthTest::LessEqual, -.01f) == red);
+  assert(resolve(DepthTest::LessEqual, .01f) == blue);
+}
+
+void sharedEdge() {
+  using namespace qcut::transitions::depth;
+  const Frame red{255, 0, 0, 255}, blue{0, 0, 255, 255};
+  auto draw = [&](int reverse) {
+    Scene scene({0, 0, 10}, Composite::Replace, 0);
+    const auto axis = X.roll(pi * .25f);
+    for (int i : {-1, 1}) {
+      const int sign = i * reverse;
+      scene.add(sign < 0 ? red : blue, axis * (sign * 5), axis * 5, Y.roll(pi * .25f) * 10);
+    }
+    Frame buffer, out(4);
+    scene.draw(Sampler(1, 1), out, buffer, true);
+    for (std::size_t i = 3; i < buffer.size(); i += 4) assert(buffer[i] == 255);
+    return buffer;
+  };
+  assert(draw(1) == draw(-1));
+}
+
+void mixedBlending() {
+  using namespace qcut::transitions::depth;
+  for (bool multi : {false, true}) {
+    Scene scene({0, 0, 10}, Composite::Replace, 0, multi);
+    const Frame backing{100, 30, 80, 32}, card{150, 0, 0, 128};
+    scene.add(backing, {0, 0, -1}, X * 6, Y * 6);
+    scene.setBlend(Composite::Straight);
+    scene.add(card, {}, X * 5, Y * 5);
+    Frame buffer, out(4);
+    scene.draw(Sampler(1, 1), out, buffer, false);
+    assert((out == Frame{125, 15, 40, 80}));
+  }
+}
+
+void cameraBoundaries() {
+  Frame white(192 * 108 * 4, 255), out(white.size());
+  CameraEffect blocks(192, 108, "camera-blocks");
+  const auto edge = 4 * (192 + 180) + 3;
+  blocks.render(white, white, out, .36);
+  assert(out[edge] == 0);
+  blocks.render(white, white, out, .37);
+  assert(out[edge] == 255);
+
+  CameraEffect flip(64, 64, "camera-photo-flip");
+  Frame square(64 * 64 * 4, 255), card(square.size());
+  auto center = [&](double progress) {
+    flip.render(square, square, card, progress);
+    return card[4 * (32 * 64 + 32)];
+  };
+  assert(center(.4975) == 255 && center(.498) == 0);
+  assert(center(.502) == 0 && center(.5025) == 255);
+
+  CameraEffect page(192, 108, "camera-page-glint");
+  const auto side = 4 * (192 * 32) + 3;
+  // The reference timeline computes 0.14 * 1500 just past the 210 ms hold.
+  page.render(white, white, out, .14);
+  assert(out[side] == 43);
+  page.render(white, white, out, .139999);
+  assert(out[side] == 255);
+}
+
+int main() {
+  cameraBoundaries();
+  mixedBlending();
+  verifyDepth();
+  craneReturnEdge();
+  coplanarDepth();
+  sharedEdge();
+  assert(camera::phaseAt(210, 200, 400) == 0);
+  assert(camera::phaseAt(211, 200, 400) == 11. / 400);
+  assert(camera::ranked(210, 200, 400, 25) == 3. / 400);
+  // Mean RGBA from the 41-frame native solid-color probe, sampled at frames 10, 20 and 30.
+  check("camera-collapse", {12.778f, 1.587f, 1.667f, 20.238f},
+        {7.947f, 2.408f, 14.931f, 20.469f}, {.222f, 4.441f, 44.183f, 56.617f});
+  check("camera-blocks", {71.173f, 14.075f, 61.667f, 179.454f},
+        {30.43f, 12.448f, 90.672f, 158.717f}, {24.969f, 18.441f, 157.2f, 235.122f});
+  assert(camera::blockFocus(1110) == 20);
+  assert(camera::blockFocus(1111) == 19);
+  assert(camera::blockFocus(1205) == 20.33f);
+  assert(camera::blockFocus(1240) == 19.96f);
+  assert(camera::blockFocus(1270) == 20);
+  check("camera-blue-flame", {180, 20.08f, .182f, 255}, {60.679f, 88.621f, 197.806f, 255},
+        {0, 20, 200, 255});
+  check("camera-photo-flip", {90.471f, 34.881f, 27.933f, 255}, {0, 0, 0, 255},
+        {27.933f, 34.881f, 97.42f, 255});
+  check("camera-film-drop", {79, 66, 52, 255}, {50.662f, 49.5f, 105.089f, 255},
+        {0, 20, 200, 255});
+  check("camera-page-glint", {14.924f, 1.736f, .744f, 22.084f},
+        {4.65f, 2.698f, 15.737f, 25.279f}, {15.703f, 3.932f, 15.744f, 40.936f});
+  check("camera-ripple", {200, 22, 0, 255}, {31, 23, 192, 255}, {0, 21, 208, 255});
+  check("dissolving-cubes", {127.024f, 14.245f, .336f, 255},
+        {29.596f, 9.753f, 63.39f, 255}, {.307f, 19.222f, 191.642f, 255});
+  check("camera-shutters", {162.75f, 19.34f, 12.432f, 255},
+        {107.564f, 19.294f, 73.528f, 255}, {5.281f, 14.9f, 143.107f, 255});
+  check("camera-blinds", {114.09f, 14.819f, 21.487f, 255},
+        {45, 20, 150, 255}, {0, 20, 200, 255});
+  check("camera-crane", {62.271f, 6.919f, 0, 88.217f},
+        {1.834f, 3.057f, 28.578f, 38.97f}, {0, 4.11f, 41.09f, 52.388f});
+  check("camera-steps", {176.941f, 19.966f, 3.057f, 254.565f},
+        {71.657f, 19.533f, 116.468f, 249.997f}, {0, 19.568f, 195.676f, 249.49f});
+  check("camera-orbit", {72.954f, 8.106f, 0.004f, 103.356f},
+        {17.647f, 4.018f, 20.57f, 51.227f}, {0, 10.468f, 104.677f, 133.463f});
+  check("camera-fly", {130.78f, 16.043f, 15.071f, 204.544f},
+        {45.66f, 11.532f, 64.57f, 147.032f}, {2.087f, 15.614f, 153.836f, 199.077f});
+  check("camera-roll", {77.494f, 8.616f, 0.751f, 255},
+        {0.03f, 4.211f, 42.25f, 255}, {0, 9.034f, 90.34f, 255});
+  check("camera-pivot", {115.845f, 14.214f, 12.793f, 181.232f},
+        {43.302f, 9.623f, 48.113f, 122.689f}, {13.047f, 15.342f, 139.65f, 195.66f});
+  check("camera-voxel", {169.972f, 18.886f, 0, 255},
+        {57.2f, 13.374f, 70.196f, 255}, {0, 18.386f, 183.86f, 255});
+  check("camera-spring", {57.269f, 13.535f, 71.719f, 255},
+        {45.406f, 12.821f, 77.757f, 255}, {44.148f, 13.184f, 82.79f, 255});
+  check("camera-slices", {175, 20, 5.556f, 255},
+        {90, 20, 100, 255}, {5, 20, 194.444f, 255});
+  tunnelCoordinates();
+  check("camera-saw-glitch", {162.195f, 19.119f, 9, 251.19f},
+        {62.411f, 16.284f, 93.45f, 242.413f}, {2, 19.115f, 187.101f, 251.183f}, .45);
+  check("camera-tunnel", {180, 20, 0, 255}, {180, 20, 0, 255}, {0, 20, 200, 255});
+  check("camera-panel-slice", {57.612f, 6.412f, 0, 255},
+        {14.309f, 3.116f, 16.138f, 255}, {0, 6.422f, 65.565f, 255});
+  check("camera-rebuild", {26.422f, 3.478f, 6.821f, 255},
+        {8.653f, 3.979f, 32.901f, 255}, {0, 3.424f, 34.246f, 255});
+  // Compare grain-bearing passes by channel means. Repeated seeks must still match bytes.
+  check("camera-flash-fall", {195.264f, 35.328f, 15.328f, 255},
+        {97.882f, 27.717f, 107.496f, 255}, {0, 20, 200, 255}, .35);
+  check("camera-glass-flip", {132.842f, 31.829f, 44.608f, 181.988f},
+        {127.252f, 48.449f, 138.467f, 255}, {41.66f, 31.823f, 145.8f, 181.988f}, .35);
+  // The three scattered scenes use the same fixed tile order and offsets as the probe.
+  check("camera-tile-rise", {165.246f, 19.949f, 15.933f, 255},
+        {94.682f, 19.644f, 91.256f, 255}, {18.15f, 19.486f, 174.702f, 255});
+  check("camera-screen-spin", {129.546f, 16.502f, 21.079f, 255},
+        {53.039f, 12.641f, 67.474f, 255}, {17.393f, 16.924f, 149.917f, 255});
+  check("camera-space-collage", {26.538f, 3.447f, 5, 255},
+        {6.712f, 2.981f, 22.809f, 255}, {0, 3.04f, 30.402f, 255});
+  check("camera-poly-cube", {37.147f, 5.011f, 10.187f, 64.052f},
+        {8.771f, 3.786f, 29.282f, 52.415f}, {4.502f, 8.188f, 78.504f, 106.921f}, .5);
+  tileMask();
+  assert(!CameraEffect::supports("camera-test"));
+  try {
+    CameraEffect invalid(8, 8, "camera-test");
+    assert(false);
+  } catch (const std::invalid_argument&) {}
+}
+"""
+
+
+class CameraTransitionTests(unittest.TestCase):
+    def test_camera_coverage_depth_and_random_access(self):
+        compiler = shlex.split(os.environ.get("CXX") or "c++")
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "camera-probe"
+            subprocess.run(
+                [*compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
+                 "-I", Path(__file__).resolve().parent, "-x", "c++", "-", "-o", binary],
+                input=PROBE, text=True, check=True, timeout=90,
+            )
+            subprocess.run([binary], check=True, timeout=45)
+
+
+if __name__ == "__main__":
+    unittest.main()

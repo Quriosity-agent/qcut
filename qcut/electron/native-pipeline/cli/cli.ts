@@ -491,6 +491,8 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"pointer-id": { type: "string" },
 			"hold-ms": { type: "string" },
 			"duration-ms": { type: "string" },
+			"preroll-ms": { type: "string" },
+			"postroll-ms": { type: "string" },
 			steps: { type: "string" },
 			"release-delay-ms": { type: "string" },
 			keys: { type: "string" },
@@ -704,7 +706,10 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			formula: { type: "string" },
 			"ffmpeg-path": { type: "string" },
 		},
-		strict: false,
+		strict:
+			command.startsWith("transition-") &&
+			!commandArgs.includes("--help") &&
+			!commandArgs.includes("-h"),
 	});
 
 	if (values.help) {
@@ -1325,9 +1330,9 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		data: values.data as string | undefined,
 		url: values.url as string | undefined,
 		filename: values.filename as string | undefined,
-		fps: values.fps ? Number(values.fps) : undefined,
-		width: values.width ? Number(values.width) : undefined,
-		height: values.height ? Number(values.height) : undefined,
+		fps: values.fps !== undefined ? Number(values.fps) : undefined,
+		width: values.width !== undefined ? Number(values.width) : undefined,
+		height: values.height !== undefined ? Number(values.height) : undefined,
 		mode: values.mode as string | undefined,
 		gap: values.gap
 			? Number.isNaN(parseFloat(values.gap as string))
@@ -1541,7 +1546,18 @@ export async function main(
 		return;
 	}
 
-	const options = parseCliArgs(argv);
+	let options: CLIRunOptions;
+	try {
+		options = parseCliArgs(argv);
+	} catch (error) {
+		if (!argv.includes("--json")) throw error;
+		jsonError(
+			error instanceof Error ? error.message : String(error),
+			"cli:invalid-arguments"
+		);
+		process.exitCode = 2;
+		return;
+	}
 	const commandId = generateCommandId();
 	options.commandId = commandId;
 	const output = new CLIOutput({

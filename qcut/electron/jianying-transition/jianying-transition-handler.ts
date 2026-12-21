@@ -1,3 +1,5 @@
+import { INDEPENDENT_TRANSITIONS } from "../native-pipeline/transitions/independent-presets.js";
+import { inspectIndependentRuntime } from "../native-pipeline/transitions/independent-runtime.js";
 import { ipcMain } from "electron";
 import {
 	JIANYING_TRANSITION_INSPECT_CHANNEL,
@@ -13,7 +15,7 @@ import {
 } from "./jianying-transition-contract.js";
 import {
 	renderJianyingTimelineTransitions,
-	renderJianyingTransition,
+	renderDesktopTransition,
 } from "./render.js";
 import { inspectJianyingTransitionRuntime } from "./runtime-discovery.js";
 import { getJianyingTransitionPreview } from "./preview-cache.js";
@@ -23,8 +25,7 @@ import {
 	registerJianyingTimelinePreviewSource,
 } from "./preview-source-authorization.js";
 
-const PREVIEW_ERROR_MESSAGE =
-	"本机剪映转场预览生成失败，请检查本机运行时与资源包。";
+const PREVIEW_ERROR_MESSAGE = "转场预览生成失败，请检查本机渲染器和输入素材。";
 
 export function setupJianyingTransitionIPC(): void {
 	ipcMain.on(
@@ -39,8 +40,13 @@ export function setupJianyingTransitionIPC(): void {
 		}
 	);
 	ipcMain.handle(JIANYING_TRANSITION_INSPECT_CHANNEL, async () => {
-		const inspection = await inspectJianyingTransitionRuntime();
-		return inspection.status;
+		const [inspection, independentIds] = await Promise.all([
+			inspectJianyingTransitionRuntime(),
+			inspectIndependentRuntime()
+				.then(() => INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId))
+				.catch(() => []),
+		]);
+		return { ...inspection.status, independentIds };
 	});
 	ipcMain.handle(
 		JIANYING_TRANSITION_PREVIEW_CHANNEL,
@@ -72,7 +78,7 @@ export function setupJianyingTransitionIPC(): void {
 	ipcMain.handle(
 		JIANYING_TRANSITION_RENDER_CHANNEL,
 		async (_event, request: JianyingTransitionRenderRequest) =>
-			renderJianyingTransition({ request })
+			renderDesktopTransition({ request })
 	);
 	ipcMain.handle(
 		JIANYING_TRANSITION_RENDER_TIMELINE_CHANNEL,

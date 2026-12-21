@@ -1,0 +1,117 @@
+import { installedMediaIds } from "./ae-media-catalog.js";
+import {
+	INDEPENDENT_CATALOG,
+	MEDIA_CATALOG,
+	METAL_CATALOG,
+} from "./independent-catalog.js";
+
+// Pin the resource version. A translated title can name several unrelated effects.
+export const MOVE_LEFT = {
+	id: "move-left",
+	name: "Quint Move Left",
+	localizedName: "左移",
+	defaultDuration: 1,
+	nativeId: "jianying-local-6726711499676455435",
+	packageHash: "0f270429a317b5db68d2b0f18255f5f5",
+} as const;
+
+export const PAGE_TURN = {
+	id: "page-turn",
+	name: "Page Turn",
+	localizedName: "翻页",
+	defaultDuration: 0.5,
+	nativeId: "jianying-local-6747979085894390279",
+	packageHash: "8bed2cd10ef9673107511b411b8179a1",
+} as const;
+
+const BUILTIN_TRANSITIONS = [
+	MOVE_LEFT,
+	PAGE_TURN,
+	...INDEPENDENT_CATALOG,
+] as const;
+export type IndependentPreset = (typeof BUILTIN_TRANSITIONS)[number];
+
+export function withAvailableMedia({
+	nativeIds,
+}: {
+	nativeIds: readonly string[];
+}): readonly IndependentPreset[] {
+	const available = new Set(nativeIds);
+	return [
+		...BUILTIN_TRANSITIONS,
+		...METAL_CATALOG.filter(({ nativeId }) => available.has(nativeId)),
+		...MEDIA_CATALOG.filter(({ nativeId }) => available.has(nativeId)),
+	];
+}
+
+export function localOptionalIds() {
+	const media = installedMediaIds();
+	if (typeof process === "undefined" || process.platform !== "darwin")
+		return media;
+	return [...media, ...METAL_CATALOG.map(({ nativeId }) => nativeId)];
+}
+
+export let INDEPENDENT_TRANSITIONS = withAvailableMedia({
+	nativeIds: localOptionalIds(),
+});
+
+export function syncRendererMediaPresets({
+	nativeIds,
+}: {
+	nativeIds: readonly string[];
+}) {
+	INDEPENDENT_TRANSITIONS = withAvailableMedia({ nativeIds });
+}
+
+export function resolveIndependentPreset({ value }: { value: string }) {
+	if (value === "lab-quint-move-left") return MOVE_LEFT;
+	return INDEPENDENT_TRANSITIONS.find(
+		(preset) =>
+			value === preset.id ||
+			value === preset.localizedName.trim() ||
+			value === preset.localizedName
+	);
+}
+
+export function resolveIndependentTimelinePreset({
+	platform,
+	presetId,
+	engine,
+	packageHash,
+	type,
+	direction,
+	easing,
+}: {
+	platform?: string;
+	presetId: string;
+	engine?: string;
+	packageHash?: string;
+	type?: string;
+	direction?: string;
+	easing?: string;
+}): IndependentPreset | undefined {
+	if (
+		presetId === "lab-quint-move-left" &&
+		// Only macOS packages currently ship the C++ host. Preserve portable QCut jobs elsewhere.
+		(!platform || platform === "darwin") &&
+		(!engine || engine === "qcut") &&
+		type === "push" &&
+		direction === "right" &&
+		easing === "easeInOutQuint"
+	)
+		return MOVE_LEFT;
+	if (engine && engine !== "jianying-local") return undefined;
+	const preset = INDEPENDENT_TRANSITIONS.find(
+		(item) => item.nativeId === presetId
+	);
+	if (!preset) return undefined;
+	if (engine === "jianying-local" && !packageHash) {
+		throw new Error(
+			`Local Jianying transition package identity is missing: ${presetId}`
+		);
+	}
+	if (packageHash !== undefined && packageHash !== preset.packageHash) {
+		throw new Error(`Local Jianying transition package changed: ${presetId}`);
+	}
+	return preset;
+}
