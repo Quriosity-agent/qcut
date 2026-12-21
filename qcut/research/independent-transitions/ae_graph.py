@@ -30,6 +30,7 @@ FIELDS = {
     "legacy-gaussian": {"amount"},
     "edge-bow": {"bend", "reverse"},
     "glint": {"amount"},
+    "time-prism": {"layers"},
     "sequence-glint": {"amount", "layers"},
     "arch": {"bend", "blur"},
     "bulge": {"height", "radius"},
@@ -366,6 +367,13 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 raise ValueError("Invalid bend direction")
             line(stream, int(reverse))
             write_track(stream, line, node.get("bend", 0), (0, -.3, .3), angle=True)
+        elif op == "time-prism":
+            group = node.get("layers", [])
+            allowed = {"source", "asset", "clock", "fps", "offset", "span", "loop"}
+            if len(group) != 5 or any(item.get("source") != "image" or set(item) - allowed for item in group):
+                raise ValueError("Expected a curve atlas, a time map and three color layers")
+            for item in group:
+                write_layer(stream, item, textures)
         elif op in ("glint", "sequence-glint", "ring-wave"):
             if op != "glint":
                 group = node.get("layers", [])
