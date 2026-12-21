@@ -1,4 +1,4 @@
-"""Run the Metal pan pass directly so a shader failure cannot hide behind CPU fallback."""
+"""Run the Metal pan and zoom passes directly so a shader failure cannot hide behind CPU fallback."""
 
 import os
 from pathlib import Path
@@ -12,6 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent
 
 PROBE = r"""
+#include "ae-centered-zoom.hpp"
 #include "ae-pan-shutter.hpp"
 #import <Metal/Metal.h>
 
@@ -41,6 +42,15 @@ int main() {
   if (output == source) return 6;
   std::vector<uint8_t> repeated(source.size());
   if (!PanShutter::metal(size, source, repeated, poses, 64) || repeated != output) return 7;
+  if (!metalCenteredZoom(size, source, output, 0, .5f) || output != source) return 8;
+
+  const float pivot = 1 - 8.5f / size.height;
+  const auto center = 4 * (8 * size.width + size.width / 2);
+  if (!metalCenteredZoom(size, source, output, .9f, pivot) || output == source) return 9;
+  if (readColor(output, center) != readColor(source, center)) return 10;
+  if (!metalCenteredZoom(size, source, repeated, .9f, pivot) || repeated != output) return 11;
+  std::fill(source.begin(), source.end(), 93);
+  if (!metalCenteredZoom(size, source, output, 1.25f, -1) || output != source) return 12;
 }
 """
 
