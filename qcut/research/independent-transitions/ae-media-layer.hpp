@@ -106,7 +106,7 @@ struct MediaLayer {
                (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "cover-clip", "fit", "fit-top", "fit-adaptive", "height"}) ||
                 (p.crop == "split" && p.source == "image") ||
                 (p.crop == "canvas" && p.motion && p.source == "image")) &&
-               oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "floor", "video", "video-last"}));
+               oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "floor", "linear-floor", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
       checkMedia(p.texture >= 0 && p.postScale == 1 &&
                  (p.matte.ends_with("luma") || (p.source == "image" && p.filter.count == 0)));
@@ -141,9 +141,13 @@ struct MediaLayer {
   }
 
   int frame(double at, int count) const {
-    const double time = span * ramp(at, offset, offset + span, linear);
+    // Direct sequence seeks skip the quantized inverse easing of layer tracks.
+    const bool direct = clock == "linear-floor";
+    const double time = direct ? std::clamp(at - offset, 0., span)
+                               : span * ramp(at, offset, offset + span, linear);
     if (video) return video->frame(at, time, fps, count, loop);
-    int index = int(std::floor(time * fps + (clock == "floor" ? 0 : .5)));
+    const double bias = direct ? 1e-9 : (clock == "floor" ? 0. : .5);
+    int index = int(std::floor(time * fps + bias));
     // Some movie clocks can reach the last plate. Others hold the preceding one even on a seek.
     if (clock == "video" || clock == "video-last") {
       const int last = count - (clock == "video-last" ? 1 : 2);
