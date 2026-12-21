@@ -16,6 +16,7 @@ class AEInputs {
     return over(y, over(x, x, alphaA), alphaB);
   }
 
+ public:
   static bool opaque(Pixels image) {
     for (std::size_t i = 3; i < image.size(); i += 4) {
       if (image[i] != 255) return false;
@@ -23,7 +24,6 @@ class AEInputs {
     return true;
   }
 
- public:
   // The bridge first draws A over A, then B on that same RGBA8 target.
   // Each input is drawn over the resulting backing before the effect runs.
   static void drawBacking(Pixels a, Pixels b, Output out) {
