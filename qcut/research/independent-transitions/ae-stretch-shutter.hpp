@@ -34,10 +34,10 @@ struct StretchShutter {
                     const std::array<Pose, 6>& poses, unsigned minimum, unsigned maximum);
 #endif
 
-  void draw(const Sampler& image, Pixels source, Output output, double t) const {
+  void draw(const Sampler& image, Pixels source, Output output, double t, float exposure) const {
     std::array<Pose, 6> poses;
     for (unsigned i = 0; i < poses.size(); ++i) {
-      const float phase = 1 + center + aperture * (float(i) / (poses.size() - 1));
+      const float phase = 1 + center + exposure * (float(i) / (poses.size() - 1));
       const auto sample = [&](const AnimatedValue& track) {
         return std::lerp(track.at(t - lag), track.at(t), phase);
       };
