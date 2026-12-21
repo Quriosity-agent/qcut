@@ -1,7 +1,9 @@
 #pragma once
 
 #include "sequence-curve.hpp"
+#include "ae-blend.hpp"
 #include "ae-layers.hpp"
+#include "rgba-sample.hpp"
 #include "ae-transform.hpp"
 
 namespace qcut::transitions {
@@ -79,7 +81,7 @@ class TripleFlash {
     const float samples = shortSide * 2.5f / 1080;
     const float lo = strip.rising ? -.1f : 0, hi = strip.rising ? 1 : 1.1f;
     const float rowScale = 1.f / expanded_.height;
-    ae::parallelPass(expanded_, work_, [&](float x, float y, std::size_t) {
+    const auto shade = [&](float x, float y) {
       const float u = x / w, v = (y / expanded_.height - .5f) * 1.25f;
       if (u < strip.low || u > strip.high) return Color{};
       // The rising strip is rasterized bottom-up. On its exact boundary the
@@ -100,41 +102,61 @@ class TripleFlash {
         const auto end = at(poses[24]);
         if (std::max(last.mask, end.mask) < lo || std::min(last.mask, end.mask) > hi) return Color{};
       }
-      Color sum{};
+      rgba::Sample total{};
+      const auto sample = [&](float u, float v) {
+        const float sx = mirror(u / w + .5f);
+        const float sy = mirror(v / h + .5f);
+        return rgba::sampleXY(src, image_.width, image_.height,
+                              std::nearbyint(sx * w * 256) / 256,
+                              std::nearbyint(sy * h * 256) / 256);
+      };
       int count = 0;
       const int segments = time >= 36 ? 1 : 24;
       for (int i = 1; i <= segments; ++i) {
         const Tap now = at(poses[i]);
         const float dx = now.u - last.u, dy = now.v - last.v;
         const float length2 = dx * dx + dy * dy;
-        const int taps = length2 <= samples * samples ? 1 : int(std::ceil(std::sqrt(length2) / samples));
-        count += taps;
-        for (int j = 0; j < taps; ++j) {
-          const float t = float(j) / taps;
-          const float mask = last.mask + (now.mask - last.mask) * t;
-          if (incoming && !inside(mask)) continue;
-          const float sx = mirror((last.u + dx * t) / w + .5f);
-          const float sy = mirror((last.v + dy * t) / h + .5f);
-          const auto px = image_.sampleXY(src, std::nearbyint(sx * w * 256) / 256,
-                                           std::nearbyint(sy * h * 256) / 256);
-          for (int c = 0; c < 4; ++c) sum[c] += px[c];
+        if (length2 <= samples * samples) {
+          ++count;
+          if (!incoming || inside(last.mask)) rgba::add(total, sample(last.u, last.v));
+        } else {
+          const int taps = int(std::ceil(std::sqrt(length2) / samples));
+          count += taps;
+          for (int j = 0; j < taps; ++j) {
+            const float t = float(j) / taps;
+            const float mask = last.mask + (now.mask - last.mask) * t;
+            if (incoming && !inside(mask)) continue;
+            rgba::add(total, sample(last.u + dx * t, last.v + dy * t));
+          }
         }
         last = now;
       }
-      for (auto& k : sum) k /= count;
+      Color sum{};
+      for (int c = 0; c < 4; ++c) sum[c] = total[c] / count;
       const float factor = gain * sum[3] / (sum[3] + .0255f);
       for (int c = 0; c < 3; ++c) sum[c] *= factor;
       return sum;
-    });
+    };
     const float convergence = incoming ? strip.strength * smoothStep(0, 1, 1 - std::abs(time - strip.start - 8) / 3) : 0;
     const float ratio = w / expanded_.height;
     const float warp = -171.11111f / ratio * convergence / (strip.radius * strip.radius);
+    if (!warp) {
+      // Only the final crop reads accum_ across rows. Keep the bilinear footprint
+      // on either side and preserve the intermediate RGBA8 rounding.
+      const float top = expanded_.height * .1f - 2, bottom = expanded_.height * .9f + 2;
+      return ae::parallelPass(expanded_, accum_, [&](float x, float y, std::size_t i) {
+        const auto back = readColor(accum_, i);
+        if (y < top || y > bottom) return back;
+        return over(back, ae::quantize(shade(x, y)));
+      });
+    }
+    ae::parallelPass(expanded_, work_, [&](float x, float y, std::size_t) { return shade(x, y); });
     ae::parallelPass(expanded_, accum_, [&](float x, float y, std::size_t i) {
       const float dx = x / w - strip.focus, dy = y / expanded_.height - .5f;
       const float a = dx * std::min(1.f, ratio), b = dy * std::min(1.f, 1 / ratio);
       const float k = warp * (a * a + b * b);
       const ae::UV q{x / w + dx * k, y / expanded_.height + dy * k};
-      const auto layer = !warp ? readColor(work_, i) : q.inside() ? ae::texture(expanded_, work_, q) : Color{};
+      const auto layer = q.inside() ? ae::texture(expanded_, work_, q) : Color{};
       return over(readColor(accum_, i), layer);
     });
   }
