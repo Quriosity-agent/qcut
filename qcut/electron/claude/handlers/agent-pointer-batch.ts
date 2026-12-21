@@ -21,26 +21,62 @@ async function checkField({
 	win,
 	step,
 	focused,
+	session,
+	expected,
 }: {
 	win: BrowserWindow;
 	step: PointerBatchStep;
 	focused: boolean;
+	session: AgentPointerInputSession;
+	expected?: string;
 }) {
-	// Only numeric coordinates enter the renderer. Text always travels through input events.
+	assertInputDeadline(session);
+	// Only the read can race a timeout. A delayed result must never trigger more input.
 	const point = JSON.stringify([step.x, step.y]);
-	const editable: unknown = await win.webContents.executeJavaScript(`(()=>{
- const el=document.elementFromPoint(...${point});
- return (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement &&
- ["text","number","search","tel","url","email"].includes(el.type))) &&
- !el.readOnly && !el.matches(":disabled") && (!${focused} || el===document.activeElement);
+	const inspect: Promise<unknown> = win.webContents.executeJavaScript(`(()=>{
+   const el=document.elementFromPoint(...${point});
+   const editable=el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement &&
+     ["text","number","search","tel","url","email"].includes(el.type));
+   if (!editable || el.readOnly || el.matches(":disabled") || (${focused} && el!==document.activeElement)) return false;
+   return ${expected !== undefined} ? el.value : true;
  })()`);
-	if (editable !== true)
-		throw new AgentPointerError({
-			statusCode: 409,
-			message: focused
-				? "Expected the clicked field to have focus."
-				: "Expected an editable text or numeric field.",
-		});
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		const { deadline } = session;
+		const value =
+			deadline === undefined
+				? await inspect
+				: await Promise.race([
+						inspect,
+						new Promise<never>((_, reject) => {
+							timer = setTimeout(
+								() =>
+									reject(
+										new AgentPointerError({
+											statusCode: 504,
+											message: "Field inspection timed out.",
+										})
+									),
+								Math.max(0, deadline - Date.now())
+							);
+						}),
+					]);
+		assertInputDeadline(session);
+		if (value === false)
+			throw new AgentPointerError({
+				statusCode: 409,
+				message: focused
+					? "Expected the clicked field to have focus."
+					: "Expected an editable text or numeric field.",
+			});
+		if (value !== (expected ?? true))
+			throw new AgentPointerError({
+				statusCode: 409,
+				message: "Field did not accept the requested value.",
+			});
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+	}
 }
 
 async function fill({
@@ -59,7 +95,7 @@ async function fill({
 		await input.sendKey({ session, type: "keyDown", key, modifiers });
 		await input.sendKey({ session, type: "keyUp", key, modifiers });
 	};
-	const check = () => checkField({ win, step, focused: true });
+	const check = () => checkField({ win, step, session, focused: true });
 	await check();
 	await press({
 		key: "a",
@@ -68,7 +104,7 @@ async function fill({
 	await check();
 	if (step.text.length) await input.insertText({ session, text: step.text });
 	else await press({ key: "Backspace" });
-	await check();
+	await checkField({ win, step, session, focused: true, expected: step.text });
 	await press({ key: "Tab" });
 }
 
@@ -96,7 +132,7 @@ export async function runPointerBatch({
 		try {
 			assertInputDeadline(session);
 			if (step.action === "fill")
-				await checkField({ win, step, focused: false });
+				await checkField({ win, step, session, focused: false });
 			const result = await click(step);
 			if (step.action === "fill") await fill({ win, input, session, step });
 			results.push({
