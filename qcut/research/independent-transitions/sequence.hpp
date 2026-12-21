@@ -6,6 +6,7 @@
 #include "sequence-films.hpp"
 #include "sequence-paper-drop.hpp"
 #include "sequence-viewfinder.hpp"
+#include "sequence-glitch-blur.hpp"
 #include <optional>
 
 namespace qcut::transitions {
@@ -25,6 +26,7 @@ class Sequence {
   SequenceFilms films_;
   std::optional<PaperDrop> paper_;
   std::optional<Viewfinder> viewfinder_;
+  std::optional<GlitchBlur> glitch_;
 
   struct Crop {
     float x, y, width, height;
@@ -42,6 +44,10 @@ class Sequence {
     }
   };
 
+  bool fixedLayout() const {
+    return mode_ == "paper-drop" || mode_ == "viewfinder" || mode_ == "glitch-blur";
+  }
+
   ae::MediaArchive::Texture readPlate() {
     archive_.record(mode_, count_, offset_, split_, cut_);
     ae::checkMedia(count_ > 0 && count_ <= 300 && offset_ >= 0 && offset_ <= 1 &&
@@ -49,7 +55,7 @@ class Sequence {
                    (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
-                    mode_ == "paper-drop" || mode_ == "viewfinder" ||
+                    fixedLayout() ||
                     mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
     return archive_.readTexture();
@@ -76,10 +82,11 @@ class Sequence {
                      (mode_ == "film" || (auxiliary_->size.width == plate_.size.width &&
                                           auxiliary_->size.height == plate_.size.height)));
     }
-    if (mode_ == "paper-drop" || mode_ == "viewfinder") {
+    if (fixedLayout()) {
       ae::checkMedia(count_ == 1 && offset_ == 0 && split_ == 0 && cut_ == .5);
       if (mode_ == "paper-drop") paper_.emplace(archive_);
-      else viewfinder_.emplace(archive_);
+      if (mode_ == "viewfinder") viewfinder_.emplace(archive_);
+      if (mode_ == "glitch-blur") glitch_.emplace(archive_);
     }
     broadcast_.load(archive_, mode_, count_);
     sprites_.load(archive_, mode_, count_);
@@ -91,6 +98,7 @@ class Sequence {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
     const double p = std::round(progress * 1e6) / 1e6;
+    if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
     if (viewfinder_) return viewfinder_->render(image_, archive_, plate_, a, b, out, p);
     if (paper_) return paper_->render(image_, archive_, plate_, a, b, out, p);
     if (broadcast_.active()) return broadcast_.render(image_, archive_, plate_, a, b, out, p);
