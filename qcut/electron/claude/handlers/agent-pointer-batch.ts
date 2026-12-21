@@ -17,6 +17,31 @@ interface BatchContext {
 	session: AgentPointerInputSession;
 }
 
+// capturePage reads the last composited frame. Keep the input session while a
+// rejected edit paints, so an immediate failure screenshot sees the field.
+async function settleRejectedEdit({
+	win,
+	session,
+}: Pick<BatchContext, "win" | "session">) {
+	const remaining = (session.deadline ?? Infinity) - Date.now();
+	if (remaining <= 0) return;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			win.webContents.executeJavaScript(
+				"new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))"
+			),
+			new Promise<void>((resolve) => {
+				timer = setTimeout(resolve, Math.min(200, remaining));
+			}),
+		]);
+	} catch {
+		// Closing or navigating the window must preserve the original field error.
+	} finally {
+		if (timer !== undefined) clearTimeout(timer);
+	}
+}
+
 async function checkField({
 	win,
 	step,
@@ -142,6 +167,13 @@ export async function runPointerBatch({
 				durationMs: Date.now() - started,
 			});
 		} catch (error) {
+			if (
+				step.action === "fill" &&
+				error instanceof AgentPointerError &&
+				error.statusCode === 409
+			) {
+				await settleRejectedEdit({ win, session });
+			}
 			const message = error instanceof Error ? error.message : "Input failed";
 			throw new AgentPointerError({
 				statusCode: error instanceof AgentPointerError ? error.statusCode : 500,
