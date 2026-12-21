@@ -16,6 +16,10 @@ COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
     "orbit": {"panels", "tilt", "distance", "fov", "depth", "pitch", "yaw", "ring"},
+    "legacy-gaussian": {"amount"},
+    "edge-bow": {"bend", "reverse"},
+    "glint": {"amount"},
+    "sequence-glint": {"amount", "layers"},
     "arch": {"bend", "blur"},
     "bulge": {"height", "radius"},
     "sweep-blur": {"amount", "degrees", "quality"},
@@ -27,6 +31,7 @@ FIELDS = {
     "vat-panels": {"minBounds", "maxBounds", "blend"},
     "premultiply": set(),
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
+    "page-peel": {"path", "radius"},
     "arc-shutter": {"path", "degrees", "samples", "aperture", "center", "lag"},
     "fixed-slide": {"position", "previous", "center", "aperture", "samples", "vertical"},
     "stepped-blur": {"amount", "step", "vertical"},
@@ -87,6 +92,7 @@ FIELDS = {
     "wave": {"mode"},
 }
 UNARY_OPS = {
+    "legacy-gaussian", "edge-bow",
     "arch", "bulge",
     "sweep-blur", "bezier-patch",
     "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
@@ -168,7 +174,7 @@ def ordered_nodes(recipe):
             raise ValueError("Cyclic or missing composition input")
         visiting.add(name)
         node = by_name[name]
-        masked = node["op"] == "wave" or node.get("matte", "none") != "none"
+        masked = node["op"] in ("wave", "glint") or node.get("matte", "none") != "none"
         unary = node["op"] in UNARY_OPS
         ports = node.get("inputs", ["A"] if unary else ["A", "B"])
         if not isinstance(ports, list) or len(ports) != (1 if unary else 3 if masked else 2):
@@ -299,6 +305,22 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 write_layer(stream, item, textures)
         elif op == "orbit":
             write_orbit(stream, line, node)
+        elif op == "legacy-gaussian":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 100))
+        elif op == "edge-bow":
+            reverse = node.get("reverse", False)
+            if type(reverse) is not bool:
+                raise ValueError("Invalid bend direction")
+            line(stream, int(reverse))
+            write_track(stream, line, node.get("bend", 0), (0, -.3, .3), angle=True)
+        elif op in ("glint", "sequence-glint"):
+            if op == "sequence-glint":
+                group = node.get("layers", [])
+                fields = {"source", "asset", "clock", "fps", "offset", "span", "loop"}
+                if len(group) != 1 or group[0].get("source") != "image" or set(group[0]) - fields:
+                    raise ValueError("Expected one image sequence for the height map")
+                write_layer(stream, group[0], textures)
+            write_track(stream, line, node.get("amount", 0), (0, 0, 5), angle=True)
         elif op == "arch":
             write_track(stream, line, node.get("bend", 0), (0, -1, 1))
             write_track(stream, line, node.get("blur", 0), (0, 0, 200))
@@ -545,6 +567,9 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             write_track(stream, line, node.get("opacity", 1), WINDOW["opacity"])
         elif op == "clip-exposure":
             write_track(stream, line, node.get("amount", 0), (0, -10, 10))
+        elif op == "page-peel":
+            line(stream, number(node.get("radius"), .0001, 1))
+            write_path(stream, line, node.get("path"))
         elif op == "arc-shutter":
             samples = node.get("samples", 24)
             if type(samples) is not int or not 2 <= samples <= 64:
