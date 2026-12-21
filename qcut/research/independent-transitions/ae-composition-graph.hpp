@@ -12,6 +12,7 @@
 #include "ae-flicker.hpp"
 #include "ae-fixed-axis.hpp"
 #include "ae-page-peel.hpp"
+#include "ae-fold-sheet.hpp"
 #include "ae-droplet.hpp"
 #include "ae-print-grain.hpp"
 #include "ae-halftone.hpp"
@@ -107,6 +108,7 @@ class CompositionGraph {
     std::optional<PanShutter> pan;
     std::optional<RowTurbulence> rowNoise;
     std::optional<PagePeel> peel;
+    std::optional<FoldSheet> fold;
     std::optional<ArcShutter> arc;
     std::optional<LightGrade> grade;
     std::optional<SignalFilter> signal;
@@ -368,6 +370,11 @@ class CompositionGraph {
         node.amount.read(archive, 0, 1);
       } else if (node.op == "straight-add") {
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "fold-sheet") {
+        node.fold.emplace().read(archive);
+      } else if (node.op == "sheet-bulge") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, -25, 25);
       } else if (node.op == "page-peel") {
         node.peel.emplace().read(archive);
       } else if (node.op == "arc-shutter") {
@@ -496,6 +503,14 @@ class CompositionGraph {
         node.window->draw(image, scratch_, target, local, crop_, scratch_, true);
       } else if (node.op == "adjustment-exposure" && atStop) {
         AEInputs::drawBacking(originalA, originalB, target);
+      } else if (node.fold) {
+        if (time < node.start || time >= node.stop) {
+          std::fill(target.begin(), target.end(), 0);
+        } else {
+          node.fold->draw(image, back, front, target, local, crop_, scratch_);
+        }
+      } else if (node.op == "sheet-bulge" && time >= node.start && time < node.stop) {
+        bulgeSheet(image, back, target, node.amount.at(local));
       } else if (node.pan) {
         if (time < node.start || time >= node.stop) {
           std::fill(target.begin(), target.end(), 0);
