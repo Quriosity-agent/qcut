@@ -10,13 +10,15 @@ class SequenceGaussian {
     float mix;
   };
  public:
+  enum class Mode { MirrorOver, ClampReplace };
+
   static void pass(const Sampler& image, Pixels src, Output dst, float radius, bool horizontal,
-                   bool accumulate = true) {
+                   Mode mode = Mode::MirrorOver) {
     constexpr float weights[] = {.133571f, .233308f, .135928f, .051383f, .012595f};
     constexpr float steps[] = {1.407333f, 3.294215f, 5.351806f, 7.302940f};
     // Each direction reuses a distinct target, with premultiplied source-over even at zero radius.
     const auto over = [&](Color c, std::size_t k) {
-      if (accumulate && c[3] < 255) {
+      if (mode == Mode::MirrorOver && c[3] < 255) {
         const float remaining = 1 - c[3] / 255;
         for (int i = 0; i < 4; ++i) c[i] += dst[k + i] * remaining;
       }
@@ -32,8 +34,11 @@ class SequenceGaussian {
     for (int i = 0; i < size; ++i) {
       for (int j = 0; j < 8; ++j) {
         const float v = i + .5f + ((j & 1) ? -radius : radius) * steps[j / 2];
-        float t = size - std::abs(size - std::fmod(std::abs(v), 2.f * size));
-        if (t == size) t = 0;
+        float t = v;
+        if (mode == Mode::MirrorOver) {
+          t = size - std::abs(size - std::fmod(std::abs(v), 2.f * size));
+          if (t == size) t = 0;
+        }
         t = std::clamp(std::nearbyint(t * 256) / 256 - .5f, 0.f, float(size - 1));
         taps[i][j] = {(int(t) - i) * stride, (std::min(int(t) + 1, size - 1) - i) * stride,
                       t - int(t)};
