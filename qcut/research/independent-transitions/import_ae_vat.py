@@ -9,7 +9,8 @@ def _resource(root, name):
     if root is None:
         raise ValueError("Panel animation requires local geometry")
     path = (root / name).resolve(strict=True)
-    if not path.is_relative_to(root.resolve()) or not path.is_file():
+    package = root.parent.parent.resolve(strict=True)
+    if path != package / "AmazingFeature/resource" / name or not path.is_file():
         raise ValueError("Invalid panel resource path")
     with path.open("rb") as source:
         data = source.read(65537)
@@ -21,6 +22,8 @@ def _resource(root, name):
 def _positions(root, bounds):
     data = _resource(root, "images/Collection_vat.exr.texture")
     tag = b"floattexture"
+    if data.count(tag) != 1:
+        raise ValueError("Missing or ambiguous position atlas")
     start = data.index(tag) + len(tag)
     if start + 16 >= len(data):
         raise ValueError("Missing position atlas")
@@ -36,9 +39,10 @@ def _positions(root, bounds):
             struct.unpack_from("<2I", mesh, offset-8) != (24, width * 14)):
         raise ValueError("Invalid panel vertex layout")
     vertices = np.frombuffer(mesh, "<f4", width*14, offset).reshape(width, 14)
-    columns = vertices[:, 12] * width - .5
-    if (not np.isfinite(vertices).all() or not np.isfinite(atlas).all() or
-            not np.allclose(np.sort(columns), np.arange(width), atol=1e-5)):
+    if not np.isfinite(vertices).all() or not np.isfinite(atlas).all():
+        raise ValueError("Non-finite panel coordinates")
+    columns = vertices[:, 12].astype(np.float64) * width - .5
+    if not np.allclose(np.sort(columns), np.arange(width), atol=1e-5):
         raise ValueError("Invalid panel vertex addresses")
     shift = atlas[:, np.rint(columns).astype(int)].astype(np.float32)
     poses = vertices[:, :3] + bounds[0] + shift * (bounds[1] - bounds[0])
