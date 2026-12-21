@@ -4,6 +4,7 @@
 #include "sequence-sprites.hpp"
 #include "sequence-broadcast.hpp"
 #include "sequence-films.hpp"
+#include "sequence-paper-drop.hpp"
 #include <optional>
 
 namespace qcut::transitions {
@@ -21,6 +22,7 @@ class Sequence {
   SequenceBroadcast broadcast_;
   SequenceSprites sprites_;
   SequenceFilms films_;
+  std::optional<PaperDrop> paper_;
 
   struct Crop {
     float x, y, width, height;
@@ -45,7 +47,7 @@ class Sequence {
                    (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
-                    mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
+                    mode_ == "paper-drop" || mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
     return archive_.readTexture();
   }
@@ -71,6 +73,10 @@ class Sequence {
                      (mode_ == "film" || (auxiliary_->size.width == plate_.size.width &&
                                           auxiliary_->size.height == plate_.size.height)));
     }
+    if (mode_ == "paper-drop") {
+      ae::checkMedia(count_ == 1 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      paper_.emplace(archive_);
+    }
     broadcast_.load(archive_, mode_, count_);
     sprites_.load(archive_, mode_, count_);
     films_.load(archive_, mode_, plate_);
@@ -81,6 +87,7 @@ class Sequence {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
     const double p = std::round(progress * 1e6) / 1e6;
+    if (paper_) return paper_->render(image_, archive_, plate_, a, b, out, p);
     if (broadcast_.active()) return broadcast_.render(image_, archive_, plate_, a, b, out, p);
     if (sprites_.active()) return sprites_.render(image_, archive_, plate_, a, b, out, p);
     if (films_.active()) return films_.render(image_, archive_, plate_, a, b, out, p);
