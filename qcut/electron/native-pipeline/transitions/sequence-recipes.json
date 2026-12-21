@@ -736,5 +736,12 @@
 		"packageHash": "109a0c4e9dbae1bc1c467014dc6792c7",
 		"mode": "hologram",
 		"frames": 1
+	},
+	{
+		"id": "seq-convergence",
+		"resourceId": "7308666709932511753",
+		"packageHash": "f263f2378e5df5b2239ff4ca50ce4049",
+		"mode": "convergence",
+		"frames": 60
 	}
 ]
