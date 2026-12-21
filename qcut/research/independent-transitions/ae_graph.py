@@ -15,6 +15,12 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "print-grain": {"amount"},
+    "print-dots": {"frequency", "angle", "softness", "inverse", "quality"},
+    "graded-tone": {"amount"},
+    "harmonic-shake": {"amount"},
+    "chroma-lens": {"amount"},
+    "animated-glow": {"amount", "radius"},
     "aperture": {"radius", "convergence"},
     "water-offset": {"depth"},
     "orbit": {"panels", "tilt", "distance", "fov", "depth", "pitch", "yaw", "ring"},
@@ -59,6 +65,7 @@ FIELDS = {
     "pincushion-lens": {"fov"},
     "barrel-lens": {"fov"},
     "fill": {"color", "useAlpha"},
+    "fisheye": {"amount"},
     "inflate": {"amount"},
     "photo-plane": {"fov", "roll", "scale", "spin", "turn", "zoom"},
     "drop-shadow": {"radius", "angle", "distance", "opacity"},
@@ -71,7 +78,7 @@ FIELDS = {
     "linear-wipe": {"progress", "wideProgress", "rotation", "feather"},
     "circle-wipe": {"progress", "wideProgress", "feather"},
     "layers": {"base", "layers"},
-    "window": {"pose", "inner", "mirror", "anchor", "path", "bridgeAtStop", "parentScale", "parentPath", "parentAnchor", "localPadding"},
+    "window": {"pose", "inner", "mirror", "anchor", "path", "bridgeAtStop", "parentScale", "parentPath", "parentAnchor", "localPadding", "halfOpen"},
     "pin-left": {"top", "bottom"},
     "blend": {"mode", "matte", "opacity"},
     "displace": {"dx", "dy"},
@@ -99,6 +106,8 @@ FIELDS = {
     "wave": {"mode"},
 }
 UNARY_OPS = {
+    "print-grain", "print-dots",
+    "graded-tone", "harmonic-shake", "chroma-lens", "animated-glow",
     "aperture",
     "legacy-gaussian", "edge-bow",
     "arch", "bulge",
@@ -108,7 +117,7 @@ UNARY_OPS = {
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
-    "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
+    "exposure", "fill", "flicker", "fisheye", "flip-x", "gaussian-blur", "glow", "inflate",
     "sway", "center-wave", "spectral-glow",
     "wide-channel-glow", "gamma-blur", "shadow-highlights",
     "negative", "neutral-key", "pincushion-lens", "radiance", "saturation", "shutter-x", "soft-key",
@@ -452,6 +461,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             if type(use_alpha) is not bool or not isinstance(color, list) or len(color) != 3:
                 raise ValueError("Expected RGB fill and optional alpha flag")
             line(stream, *(number(value, 0, 255) for value in color), int(use_alpha))
+        elif op == "fisheye":
+            write_track(stream, line, node.get("amount", 0), (0, -1, 1), angle=True)
         elif op == "inflate":
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
         elif op == "photo-plane":
@@ -510,8 +521,9 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             mirror = node.get("mirror", False)
             bridge = node.get("bridgeAtStop", False)
             local_padding = node.get("localPadding", False)
+            half_open = node.get("halfOpen", False)
             angles = {"pitch", "yaw"}
-            if (type(bridge) is not bool or type(local_padding) is not bool
+            if (type(bridge) is not bool or type(local_padding) is not bool or type(half_open) is not bool
                     or not isinstance(pose, dict) or set(pose) - WINDOW.keys() - angles
                     or type(inner) is not bool or type(mirror) is not bool):
                 raise ValueError("Invalid window parameters")
@@ -520,7 +532,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             tilted = bool(angles & pose.keys())
             line(stream, int(inner) + 2 * int(mirror) + 4 * int("anchor" in node)
                  + 8 * int("path" in node) + 16 * int("parentScale" in node) + 32 * int(bridge)
-                 + 64 * int(tilted) + 128 * int(local_padding) + 256 * int("parentPath" in node))
+                 + 64 * int(tilted) + 128 * int(local_padding) + 256 * int("parentPath" in node)
+                 + 512 * int(half_open))
             if "anchor" in node:
                 anchor = node["anchor"]
                 if not isinstance(anchor, list) or len(anchor) != 2:
@@ -640,10 +653,24 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                  number(node.get("center", -.25), -1, 1), *samples)
             for key in ("position", "previous"):
                 write_track(stream, line, node.get(key, .5), (.5, -16, 16))
+        elif op in ("graded-tone", "harmonic-shake", "chroma-lens"):
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+        elif op == "animated-glow":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 8))
+            write_track(stream, line, node.get("radius", 0), (0, 0, 2000))
         elif op == "glow":
             line(stream, number(node.get("quality", 1), .5, 1),
                  number(node.get("threshold", .64), 0, 1), number(node.get("radius", 288), 0, 2000))
             write_track(stream, line, node.get("exposure", 1), (1, 0, 8))
+        elif op == "print-grain":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+        elif op == "print-dots":
+            inverse = node.get("inverse", False)
+            if type(inverse) is not bool:
+                raise ValueError("Invalid ink polarity")
+            line(stream, number(node.get("frequency"), 1, 2048), number(node.get("angle", 0), -360, 360),
+                 number(node.get("softness", 0), 0, 1), int(inverse),
+                 number(node.get("quality", .5), .1, 1))
         elif op == "aperture":
             write_track(stream, line, node.get("radius", 0), (0, 0, 500))
             write_track(stream, line, node.get("convergence", 0), (0, -100, 100))
