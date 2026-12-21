@@ -15,6 +15,7 @@ struct WindowPose {
   float radius = 0, feather = 0, opacity = 1;
   bool inner = false, mirror = false, expanded = false;
   float pitch = 0, yaw = 0, anchorX = .5f, anchorY = .5f;
+  bool localPadding = false;
 };
 
 inline void renderWindow(const Sampler& size, Pixels src, Output dst, const WindowPose& pose,
@@ -65,6 +66,12 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst, const Wind
       float px, py;
       if (!plane.intersect(x - .5f * w, y - .5f * h, dx, dy, px, py)) return readColor(dst, index);
       uv = {pose.anchorX + px * sx, pose.anchorY + py * sy};
+    } else if (pose.localPadding) {
+      // These quads expand before the model transform, relative to their own diagonal.
+      constexpr float pad = (10.000009f - 10.f) / 20.f;
+      const float anchor = uv.u <= uv.v ? -4.5f : 5.5f;
+      uv.u -= pad * (uv.u - anchor);
+      uv.v -= pad * (uv.v + anchor - 1);
     } else if ((pose.degrees != 0 || pose.expanded) && det != 0) {
       // Invert the expanded plane around the fixed vertex opposite the diagonal.
       const float anchor = uv.u <= uv.v ? -4.5f : 5.5f;
