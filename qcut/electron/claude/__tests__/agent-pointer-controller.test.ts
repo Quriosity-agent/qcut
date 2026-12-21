@@ -64,6 +64,7 @@ function createPointerHarness({
 		getContentSize: () => [1200, 800] as [number, number],
 		webContents: {
 			backgroundThrottling: true,
+			executeJavaScript: vi.fn(async () => true),
 			isDestroyed: () => destroyed,
 			isDevToolsOpened: () => false,
 			sendInputEvent: (event: MouseInputEvent) => inputEvents.push(event),
@@ -117,6 +118,7 @@ function createPointerHarness({
 		sleep,
 	});
 	return {
+		win,
 		controller,
 		debuggerCommands,
 		debuggerListeners,
@@ -1210,4 +1212,108 @@ it("releases a held key when dwell is interrupted and accepts the next operation
 		"rawKeyDown",
 		"keyUp",
 	]);
+});
+
+describe("batched pointer sessions", () => {
+	const click = { action: "click", pointerId: "Music", x: 10, y: 20 } as const;
+	const edit = {
+		action: "fill",
+		pointerId: "Cue",
+		x: 50,
+		y: 70,
+		text: "字幕 · Take 2",
+	} as const;
+	it("uses a single debugger connection and keeps competing input outside the batch", async () => {
+		const { controller, win, debuggerCommands } = createPointerHarness();
+		const [steps] = await Promise.all([
+			controller.batch({ steps: [click, edit, click] }),
+			controller.click({ ...click, x: 95, durationMs: 0, holdMs: 0 }),
+		]);
+		expect(steps.map((s) => s.result.pointerId)).toEqual([
+			"Music",
+			"Cue",
+			"Music",
+		]);
+		expect(
+			debuggerCommands
+				.filter((c) => c.params?.type === "mousePressed")
+				.map((c) => c.params?.x)
+		).toEqual([10, 50, 10, 95]);
+		expect(
+			debuggerCommands.filter((c) => c.method === "Input.insertText")
+		).toEqual([{ method: "Input.insertText", params: { text: edit.text } }]);
+		expect(
+			debuggerCommands
+				.filter((c) => c.params?.type === "keyUp")
+				.map((c) => c.params?.key)
+		).toEqual(["a", "Tab"]);
+		expect(win.webContents.debugger.attach).toHaveBeenCalledTimes(2);
+		expect(win.webContents.debugger.detach).toHaveBeenCalledTimes(2);
+		expect(win.webContents.backgroundThrottling).toBe(true);
+	});
+	it("rejects a later out-of-bounds step before any input", async () => {
+		const { controller, debuggerCommands } = createPointerHarness();
+		await expect(
+			controller.batch({ steps: [click, { ...click, x: 1201 }] })
+		).rejects.toThrow();
+		expect(debuggerCommands).toEqual([]);
+	});
+	it("does not use up a named cursor when capacity validation fails", async () => {
+		const { controller, debuggerCommands } = createPointerHarness();
+		await controller.click({
+			...click,
+			pointerId: "active",
+			durationMs: 0,
+			holdMs: 0,
+		});
+		const n = debuggerCommands.length;
+		await expect(
+			controller.batch({
+				steps: Array.from({ length: 12 }, (_, i) => ({
+					...click,
+					pointerId: "p" + i,
+				})),
+			})
+		).rejects.toMatchObject({ statusCode: 409 });
+		expect(debuggerCommands).toHaveLength(n);
+	});
+	it("clears the selected value using Backspace when the replacement is empty", async () => {
+		const { controller, debuggerCommands } = createPointerHarness();
+		await controller.batch({ steps: [{ ...edit, text: "" }] });
+		expect(debuggerCommands.some((c) => c.params?.key === "Backspace")).toBe(
+			true
+		);
+		expect(debuggerCommands.some((c) => c.method === "Input.insertText")).toBe(
+			false
+		);
+	});
+	it("stops on focus loss before inserting text and releases the queue for the next caller", async () => {
+		const { controller, win, debuggerCommands } = createPointerHarness();
+		vi.mocked(win.webContents.executeJavaScript)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(false);
+		await expect(
+			controller.batch({ steps: [click, edit, click] })
+		).rejects.toMatchObject({
+			statusCode: 409,
+			message: expect.stringContaining("step 2 after 1 completed"),
+		});
+		expect(
+			debuggerCommands.filter((c) => c.params?.type === "mousePressed")
+		).toHaveLength(2);
+		expect(debuggerCommands.some((c) => c.method === "Input.insertText")).toBe(
+			false
+		);
+		expect(win.webContents.debugger.isAttached()).toBe(false);
+		expect(win.webContents.backgroundThrottling).toBe(true);
+		await controller.batch({ steps: [click] });
+	});
+	it("blocks expired requests before dispatch", async () => {
+		const { controller, debuggerCommands } = createPointerHarness();
+		await expect(
+			controller.batch({ steps: [click], deadline: Date.now() - 1 })
+		).rejects.toMatchObject({ statusCode: 504 });
+		expect(debuggerCommands).toHaveLength(0);
+	});
 });
