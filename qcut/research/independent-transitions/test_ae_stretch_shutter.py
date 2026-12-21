@@ -1,0 +1,84 @@
+"""Independent axis motion, glow, and transparent handoffs in the AE graph."""
+
+import subprocess
+import unittest
+
+from test_ae_media import A, B, MediaFixture, np
+
+
+@unittest.skipIf(np is None, "Requires NumPy")
+class StretchShutterTests(MediaFixture):
+    def setUp(self):
+        super().setUp()
+        self.recipe.pop("layers")
+        self.recipe.pop("base")
+
+    def render_pair(self, left, right):
+        frames, height, width = 7, *left.shape[:2]
+        a, b, out = (self.root / name for name in ("left", "right", "output"))
+        a.write_bytes(left.tobytes() * 3)
+        b.write_bytes(right.tobytes() * 4)
+        subprocess.run([
+            self.binary, "--preset", "ae-unit", "--frames", str(frames),
+            "--width", str(width), "--height", str(height),
+            "--input-a", a, "--input-b", b, "--output", out,
+        ], env=self.env, check=True, timeout=15)
+        return np.fromfile(out, np.uint8).reshape(frames, height, width, 4)
+
+    def test_stretch_one_axis(self):
+        self.recipe["graph"] = [dict(id="stretch", op="stretch-shutter", scaleX=2)]
+        self.build()
+        ramp = np.full((5, 5, 4), 255, dtype=np.uint8)
+        ramp[:, :, 0] = np.arange(5) * 40
+        ramp[:, :, 1] = np.arange(5)[:, None] * 40
+        result = self.render_pair(ramp, ramp)
+        np.testing.assert_array_equal(result[3, 2, :, 0], [40, 60, 80, 100, 120])
+        np.testing.assert_array_equal(result[3, :, :, 1], ramp[:, :, 1])
+
+    def test_uniform_color_and_active_windows(self):
+        self.recipe["graph"] = [
+            dict(id="stretch", op="stretch-shutter", inputs=["B"], start=.25, stop=.75,
+                 scaleX=[[0, .5], [1, 2]], scaleY=[[0, 2], [1, .5]], y=[[0, -1], [1, 2]]),
+            dict(id="over", op="blend", inputs=["A", "stretch"]),
+            dict(id="zoom", op="fading-zoom", inputs=["over"], amount=.7),
+            dict(id="halo", op="halo-glow", inputs=["zoom"], amount=.8, threshold=.9),
+        ]
+        self.build()
+        self.assertEqual(self.render(), [A, A, B, B, B, B, A, A, B])
+
+    def test_threshold_and_additive_gain(self):
+        self.recipe["graph"] = [
+            dict(id="glow", op="halo-glow", amount=.5, threshold=.9, exposure=.125,
+                 start=.25, stop=.75),
+        ]
+        self.build()
+        bright = (255, 40, 0, 255)
+        self.assertEqual(self.render(), [A, A, bright, bright, bright, bright, A, A, B])
+
+    def test_incoming_alpha_uses_previous_composited_result(self):
+        self.recipe["graph"] = [
+            dict(id="trail", op="trail-over", inputs=["A", "B"], start=.5),
+        ]
+        self.build()
+        empty = np.zeros((2, 3, 4), np.uint8)
+        blue = np.full_like(empty, [0, 30, 50, 80])
+        result = self.render_pair(empty, blue)
+        np.testing.assert_array_equal(result[:, 0, 0, 3], [0, 80, 80, 173, 216, 237, 80])
+
+    def test_bound_parameters(self):
+        for op, fields in [
+            ("stretch-shutter", dict(minSamples=1)),
+            ("stretch-shutter", dict(maxSamples=65)),
+            ("stretch-shutter", dict(minSamples=15, maxSamples=14)),
+            ("stretch-shutter", dict(maxSamples=18.5)),
+            ("stretch-shutter", dict(scaleX=0)),
+            ("stretch-shutter", dict(scaleY=17)),
+            ("fading-zoom", dict(decay=0)),
+            ("fading-zoom", dict(amount=2)),
+            ("halo-glow", dict(threshold=1)),
+            ("halo-glow", dict(width=-1)),
+            ("halo-glow", dict(exposure=-1)),
+        ]:
+            self.recipe["graph"] = [dict(id="invalid", op=op, **fields)]
+            with self.subTest(op=op, fields=fields), self.assertRaises(ValueError):
+                self.build()
