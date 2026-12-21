@@ -2,6 +2,7 @@
 
 #include "ae-animated-value.hpp"
 #include "ae-triangle.hpp"
+#include "ae-layers.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -33,20 +34,28 @@ class BezierPatch {
     }
     std::fill(out.begin(), out.end(), 0);
     constexpr int cells = 31;
-    std::array<MeshVertex, cells + 1> row{}, previous{};
-    const auto sample = [&](float u, float v) { return image.sample(source, u, v); };
+    std::array<std::array<MeshVertex, cells + 1>, cells + 1> grid;
     for (int j = 0; j <= cells; ++j) {
       const float v = float(j) / cells;
       for (int i = 0; i <= cells; ++i) {
         const float u = float(i) / cells;
-        row[i] = {surface(x, u, v) * image.width, (1 - surface(y, u, v)) * image.height, u, 1 - v};
-        if (i && j) {
-          rasterTriangle(image, out, previous[i - 1], previous[i], row[i - 1], sample);
-          rasterTriangle(image, out, previous[i], row[i], row[i - 1], sample);
+        grid[j][i] = {surface(x, u, v) * image.width, (1 - surface(y, u, v)) * image.height, u, 1 - v};
+      }
+    }
+
+    // A folded patch can cover a pixel multiple times. Keep draw order within each strip.
+    const auto sample = [&](float u, float v) { return image.sample(source, u, v); };
+    const auto drawRows = [&](int begin, int end) {
+      for (int j = 1; j <= cells; ++j) {
+        const auto& previous = grid[j - 1];
+        const auto& row = grid[j];
+        for (int i = 1; i <= cells; ++i) {
+          rasterTriangle(image, out, previous[i - 1], previous[i], row[i - 1], sample, begin, end);
+          rasterTriangle(image, out, previous[i], row[i], row[i - 1], sample, begin, end);
         }
       }
-      previous.swap(row);
-    }
+    };
+    parallelRows<32768>(image, drawRows);
   }
 };
 
