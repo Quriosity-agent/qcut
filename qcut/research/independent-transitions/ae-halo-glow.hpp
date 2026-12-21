@@ -8,6 +8,45 @@ namespace qcut::transitions::ae {
 class HaloGlow {
   using Plane = std::vector<Color>;
   Plane bright_, spread_, halo_;
+  std::vector<std::uint8_t> half_, quarter_;
+
+  static void reduce(const Sampler& from, Pixels input, const Sampler& to,
+                     std::vector<std::uint8_t>& reduced) {
+    reduced.resize(4 * to.width * to.height);
+    parallelPass(to, reduced, [&](float x, float y, std::size_t) {
+      return texture(from, input, {x / to.width, y / to.height});
+    });
+  }
+
+  void amplify(const Sampler& image, Output output, float exposure) {
+    const Sampler half(std::max<std::size_t>(1, image.width / 2),
+                       std::max<std::size_t>(1, image.height / 2));
+    const Sampler quarter(std::max<std::size_t>(1, half.width / 2),
+                          std::max<std::size_t>(1, half.height / 2));
+    reduce(image, output, half, half_);
+    reduce(half, half_, quarter, quarter_);
+    constexpr float gamma = .17f;
+    // Unit-radius blur leaves three half-resolution and five quarter-resolution levels.
+    // Interpolation precedes gamma conversion, so only equal resolutions can be combined.
+    static const auto power = [] {
+      std::array<float, 255 * 64 + 1> result{};
+      for (std::size_t i = 1; i < result.size(); ++i)
+        result[i] = std::pow(i / (255.f * 64), gamma);
+      return result;
+    }();
+    parallelPass(image, output, [&](float x, float y, std::size_t i) {
+      const UV uv{x / image.width, y / image.height};
+      auto c = readColor(output, i);
+      const auto narrow = texture(half, half_, uv), broad = texture(quarter, quarter_, uv);
+      for (int ch = 0; ch < 4; ++ch) {
+        if (c[ch] == 255) continue;
+        const float a = power[int(narrow[ch] * 64 + .5f)];
+        const float b = power[int(broad[ch] * 64 + .5f)];
+        c[ch] += 255 * std::pow((3 * a + 5 * b) * exposure, 1.f / gamma);
+      }
+      return c;
+    });
+  }
 
   static Color sample(const Plane& data, const Sampler& image, float x, float y) {
     const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
@@ -87,19 +126,18 @@ class HaloGlow {
       });
       spread(plane, bright_, spread_, true, w * width);
       spread(plane, spread_, halo_, false, w * width);
-    }
-    // Unit-radius approximation: the eight additive levels have subpixel spread.
-    const float gain = 1 + std::pow(8 * std::max(0.f, exposure), 1.f / .17f);
-    parallelPass(image, output, [&](float x, float y, std::size_t i) {
-      auto color = readColor(input, i);
-      if (amount > 0) {
-        const auto light = sample(halo_, plane, x * w / image.width - .5f, y * plane.height / image.height - .5f);
+      parallelPass(image, output, [&](float x, float y, std::size_t i) {
+        auto color = readColor(input, i);
+        const auto light = sample(halo_, plane, x * w / image.width - .5f,
+                                  y * plane.height / image.height - .5f);
         for (int c = 0; c < 4; ++c)
-          color[c] = std::nearbyint(color[c] + amount * light[c] * (1 - color[c] / 255));
-      }
-      for (auto& v : color) v *= gain;
-      return color;
-    });
+          color[c] += amount * light[c] * (1 - color[c] / 255);
+        return color;
+      });
+    } else {
+      std::copy(input.begin(), input.end(), output.begin());
+    }
+    if (exposure > 0) amplify(image, output, exposure);
   }
 };
 
