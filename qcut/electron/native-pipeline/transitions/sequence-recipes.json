@@ -652,5 +652,12 @@
 		"packageHash": "653182224b3969baf3536f78e4091c6c",
 		"mode": "lightning",
 		"frames": 69
+	},
+	{
+		"id": "seq-arc-flash",
+		"resourceId": "7292990637350064690",
+		"packageHash": "1648576d43d562b13e7ac86a501e7022",
+		"mode": "arc-flash",
+		"frames": 41
 	}
 ]
