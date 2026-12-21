@@ -45,6 +45,7 @@
 #include "ae-forward-cards.hpp"
 #include "ae-rays.hpp"
 #include "pearl-blur.hpp"
+#include "rgb-flash.hpp"
 #include "sequence-triple.hpp"
 #include "soft-memory.hpp"
 #include "wave-slide.hpp"
@@ -173,6 +174,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
 #endif
   if (id == "band-slide") return action(BandSlide(width, height));
   if (id == "pearl-blur") return action(PearlBlur(width, height));
+  if (id == "lua-rgb-flash") return action(RgbFlash(width, height));
   if (id == "lua-triple-flash") return action(TripleFlash(width, height));
   if (id == "soft-memory") return action(SoftMemory(width, height));
   if (id == "wave-slide-right") return action(WaveSlide(width, height));
