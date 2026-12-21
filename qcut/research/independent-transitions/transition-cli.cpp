@@ -47,6 +47,9 @@
 #include "pearl-blur.hpp"
 #include "ae-mercury-dissolve.hpp"
 #include "ae-card-trail.hpp"
+#include "corner-swing.hpp"
+#include "shake-recede.hpp"
+#include "lua-grand-disc.hpp"
 #include "rgb-flash.hpp"
 #include "sequence-triple.hpp"
 #include "soft-memory.hpp"
@@ -178,6 +181,9 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "pearl-blur") return action(PearlBlur(width, height));
   if (id == "mercury-dissolve") return action(MercuryDissolve(width, height));
   if (id == "card-trail") return action(CardTrail(width, height));
+  if (id == "corner-swing") return action(CornerSwing(width, height));
+  if (id == "shake-recede") return action(ShakeRecede(width, height));
+  if (id == "lua-grand-disc") return action(GrandDisc(width, height));
   if (id == "lua-rgb-flash") return action(RgbFlash(width, height));
   if (id == "lua-triple-flash") return action(TripleFlash(width, height));
   if (id == "soft-memory") return action(SoftMemory(width, height));
