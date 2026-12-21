@@ -408,23 +408,31 @@ def write_sequence(stream, recipe, package):
         write_texture(stream, sequence_frames(path, expected=count, keep_rgb=keep_rgb))
 
 
-def write_light_cube(stream, root, negative):
+def write_color_cube(stream, root, effect, name, size, slices):
     if root is None:
-        raise ValueError("Light grade requires a local color cube")
-    folder = root.parent.parent.resolve(strict=True) / "AmazingFeature/effects/LumiLightSensation/image"
-    name = "lightSensation_min.png" if negative else "lightSensation_max.png"
+        raise ValueError("A local color cube is required")
+    folder = root.parent.parent.resolve(strict=True) / "AmazingFeature/effects" / effect / "image"
     path = (folder / name).resolve(strict=True)
     if path != folder / name or not path.is_file() or path.stat().st_size > 1024 * 1024:
-        raise ValueError("Invalid light grade path")
+        raise ValueError("Invalid color grade path")
     with Image.open(path) as image:
-        if image.format != "PNG" or image.size != (289, 17):
-            raise ValueError("Expected a horizontal strip of 17 color slices")
+        if image.format != "PNG" or image.size != size:
+            raise ValueError(f"Expected a PNG with {slices} color slices and size {size}")
         write_texture(stream, [np.asarray(image.convert("RGBA"))])
+
+
+def write_light_cube(stream, root, negative):
+    name = "lightSensation_min.png" if negative else "lightSensation_max.png"
+    write_color_cube(stream, root, "LumiLightSensation", name, (289, 17), 17)
+
+
+def write_signal_cube(stream, root):
+    write_color_cube(stream, root, "LumiGlitchSignal", "filter.png", (512, 512), 64)
 
 
 def is_asset_free(recipe):
     return (recipe["id"].startswith("ae-") and bool(recipe.get("graph"))
-            and all(node.get("op") not in ("vat-panels", "light-grade") for node in recipe["graph"])
+            and all(node.get("op") not in ("vat-panels", "light-grade", "signal-filter") for node in recipe["graph"])
             and all("asset" not in layer for node in recipe["graph"]
                     for layer in node.get("layers", [])))
 
