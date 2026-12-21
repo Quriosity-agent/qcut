@@ -206,8 +206,15 @@ class Composition {
       group_.read(archive_, layers, textures, aspect, used);
       checkMedia(!group_.layers.empty());
     }
-    checkMedia(std::count(used.begin(), used.end(), true) <= 4);
-    for (int i = 0; i < textures; ++i) textures_.push_back(archive_.readTexture());
+    checkMedia(std::count(used.begin(), used.end(), true) <= (graph_ ? 6 : 4));
+    std::size_t pixels = 0;
+    for (int i = 0; i < textures; ++i) {
+      textures_.push_back(archive_.readTexture());
+      const auto& size = textures_.back().size;
+      if (used[i]) pixels += size.width * size.height;
+    }
+    // Graphs can split a plate across additional masks within the same decoded budget.
+    checkMedia(pixels <= 4u * 4096 * 4096);
     archive_.finishIndex();
   }
 
