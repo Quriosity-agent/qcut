@@ -1,12 +1,11 @@
 #pragma once
 
-#include "ae-turbulence.hpp"
+#include "lua-optics.hpp"
 #include "sequence-curve.hpp"
 
 namespace qcut::transitions {
 
 class RgbFlash {
-  using Pair = ae::Turbulence::Pair;
   using Channels = std::array<float, 3>;
   using Bytes = std::vector<std::uint8_t>;
   Sampler image_;
@@ -83,43 +82,6 @@ class RgbFlash {
     }
   };
 
-  static Pair gradient(float x, float y, float seed, float time) {
-    const auto frac = ae::Turbulence::fraction;
-    const auto hash = [&](float scale, float bias) {
-      const float a = frac(x * scale), b = frac(y * scale);
-      const float v = std::fma(b, a + bias, a * (b + bias));
-      return Pair{a + v, b + v};
-    };
-    const auto base = hash(1324.518f, 22.541f);
-    const float phase = frac((base[0] + base[1]) * base[1]);
-    const float tick = time + phase;
-    // The shader rounds the channel salt before adding it to the tick.
-    // Fusing this multiply-add reseeds whole cells on optimized builds.
-    const volatile float salt = seed * .8031f;
-    const auto point = [&](float index) {
-      const auto p = hash(std::fma(index, 4.412f, 34.532f) + salt, 15.434f);
-      const float a = p[0] + (p[1] + .523f);
-      return Pair{frac(std::fma(a, p[1], phase)), frac(std::fma(a, p[0], phase))};
-    };
-    const auto a = point(std::floor(tick)), b = point(std::floor(tick) + 1);
-    return {2 * std::lerp(a[0], b[0], frac(tick)) - 1, 2 * std::lerp(a[1], b[1], frac(tick)) - 1};
-  }
-
-  static ae::Turbulence::Octave channel(const Sampler& image, float time) {
-    ae::Turbulence::Octave grid(image, 1, time, 0, 1);
-    for (auto* axis : {&grid.x, &grid.y}) {
-      for (auto& cell : axis->cells) {
-        const float t = cell.fraction;
-        cell.blend = t * t * t * (10 + t * (6 * t - 15));
-      }
-    }
-    auto target = grid.field.begin();
-    for (int y : grid.y.coordinates)
-      for (int x : grid.x.coordinates)
-        *target++ = {gradient(x, y, 1, time), gradient(x, y, 3, time)};
-    return grid;
-  }
-
   Color displace(Pixels src, const Pulse& pulse, float x, float y, int c) const {
     const float u = x / image_.width, v = y / image_.height;
     const float dx = smoothStep(0, .25f, std::min(u, 1 - u));
@@ -132,8 +94,8 @@ class RgbFlash {
   void separate(Pixels src, const Pulse& pulse, Output out, bool opaque) {
     const auto focus = [&](Output pixels) {
       if (pulse.blur < 2) return;
-      defocus(pixels, out, pulse.blur, false);
-      defocus(out, pixels, pulse.blur, true);
+      LuaOptics::defocus(image_, pixels, out, pulse.blur, false);
+      LuaOptics::defocus(image_, out, pixels, pulse.blur, true);
     };
     if (opaque) {
       ae::parallelPass(image_, work_, [&](float x, float y, std::size_t) {
@@ -159,35 +121,6 @@ class RgbFlash {
         work_[i + 3] = std::max(work_[i + 3], layer_[i + 3]);
       }
     }
-  }
-
-  void defocus(Pixels src, Output dst, int taps, bool vertical) {
-    const float step = std::min(image_.width, image_.height) / 720.f;
-    const float sigma = taps * (4.f / 15);
-    float total = 1;
-    std::array<float, 11> weights{};
-    for (int i = 1; i <= taps; ++i) {
-      weights[i] = std::exp(-.5f * i * i / (sigma * sigma));
-      total += 2 * weights[i];
-    }
-    static const auto gamma = [] {
-      std::array<float, 4081> lut{};
-      for (std::size_t i = 0; i < lut.size(); ++i) lut[i] = std::pow(i / 4080.f, 2.2f);
-      return lut;
-    }();
-    ae::parallelPass(image_, dst, [&](float x, float y, std::size_t index) {
-      Color result = readColor(src, index);
-      for (auto& v : result) v = gamma[int(v * 16)];
-      for (int i = 1; i <= taps; ++i) {
-        for (int sign : {-1, 1}) {
-          const float d = step * sign * i;
-          auto p = image_.sampleXY(src, x + (vertical ? 0 : d), y + (vertical ? d : 0));
-          for (int c = 0; c < 4; ++c) result[c] += gamma[int(p[c] * 16 + .5f)] * weights[i];
-        }
-      }
-      for (auto& v : result) v = 255 * std::pow(v / total, 1 / 2.2f);
-      return result;
-    });
   }
 
   struct Halo {
@@ -296,8 +229,8 @@ class RgbFlash {
  public:
   RgbFlash(std::size_t width, std::size_t height)
       : image_(width, height),
-        lattice_{channel(image_, 19.f / 36), channel(image_, 9.f / 36), channel(image_, 3.f / 36)} {
-  }
+        lattice_{LuaOptics::channel(image_, 19.f / 36), LuaOptics::channel(image_, 9.f / 36),
+                 LuaOptics::channel(image_, 3.f / 36)} {}
 
   void render(Pixels a, Pixels b, Output out, double progress) {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
