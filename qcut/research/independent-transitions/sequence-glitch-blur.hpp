@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-archive.hpp"
+#include "ae-grade-atlas.hpp"
 #include "ae-keyframes.hpp"
 #include "lua-optics.hpp"
 
@@ -168,12 +169,7 @@ class GlitchBlur {
       Color color{(y - .5f) * (255.f / 16), int(x / 17) * (255.f / 16),
                   (int(x) % 17) * (255.f / 16), 255};
       auto adjust = [&](int row, float factor) {
-        const float z = 16 * color[2] / 255;
-        const float u = .5f + 16 * color[0] / 255;
-        const float v = .5f + 16 * color[1] / 255 + 17 * (2 * row + (factor > 0));
-        const auto a = atlas.size.sampleXY(atlas.pixels, 17 * std::floor(z) + u, v);
-        const auto b = atlas.size.sampleXY(atlas.pixels, 17 * std::ceil(z) + u, v);
-        color = mixColor(color, mixColor(a, b, z - std::floor(z)), std::abs(factor));
+        color = ae::gradeAtlas(atlas.pixels, color, row, factor);
       };
       if (std::abs(brightness) > .01f) adjust(0, brightness);
       adjust(1, .61f);
