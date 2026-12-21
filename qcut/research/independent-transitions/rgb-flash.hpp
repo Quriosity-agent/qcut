@@ -21,6 +21,7 @@ class RgbFlash {
 
   static double interpolate(double frame, std::initializer_list<Knot> track) {
     const Knot* start = track.begin();
+    if (frame <= start->frame) return start->value;
     for (const auto& next : track) {
       if (next.frame > frame) {
         const double t = (frame - start->frame) / (next.frame - start->frame);
@@ -92,8 +93,11 @@ class RgbFlash {
     const auto base = hash(1324.518f, 22.541f);
     const float phase = frac((base[0] + base[1]) * base[1]);
     const float tick = time + phase;
+    // The shader rounds the channel salt before adding it to the tick.
+    // Fusing this multiply-add reseeds whole cells on optimized builds.
+    const volatile float salt = seed * .8031f;
     const auto point = [&](float index) {
-      const auto p = hash(34.532f + index * 4.412f + seed * .8031f, 15.434f);
+      const auto p = hash(std::fma(index, 4.412f, 34.532f) + salt, 15.434f);
       const float a = p[0] + (p[1] + .523f);
       return Pair{frac(std::fma(a, p[1], phase)), frac(std::fma(a, p[0], phase))};
     };
@@ -143,7 +147,6 @@ class RgbFlash {
     // Coverage is the maximum of the three separately blurred alpha planes.
     // Exposure draws over the unfiltered blue pass left in the second target.
     layer_.resize(src.size());
-    background_.resize(src.size());
     std::fill(work_.begin(), work_.end(), 0);
     for (int c = 0; c < 3; ++c) {
       ae::parallelPass(image_, layer_, [&](float x, float y, std::size_t) {
@@ -299,7 +302,8 @@ class RgbFlash {
   void render(Pixels a, Pixels b, Output out, double progress) {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     const bool opaque = inputs_.prepare(a, b);
-    const double frame = 26 + 28. * timeProgress(progress);
+    // The composition spans frames 26–54 and switches inputs thirteen frames in.
+    const double frame = 26 + 28.0 * timeProgress(progress);
     const Pulse pulse(frame);
     work_.resize(out.size());
     separate(frame < 39 ? a : b, pulse, out, opaque);
