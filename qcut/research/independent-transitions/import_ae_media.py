@@ -328,6 +328,19 @@ def write_sequence(stream, recipe, package):
             type(split) is int and 0 <= split < count and type(offset) is int and offset in (0, 1) and
             0 <= cut <= 1):
         raise ValueError("Invalid sequence timing")
+    if mode == "peel":
+        from import_ae_peel import POSES, peel_frames
+        if (count, offset, split, cut) != (POSES, 0, 0, .5):
+            raise ValueError("Invalid peel timing")
+        shadow = package / "AmazingFeature/image/shadowMask.png"
+        if shadow.resolve(strict=True) != package.resolve() / "AmazingFeature/image/shadowMask.png":
+            raise ValueError("Invalid peel shadow path")
+        if not shadow.is_file():
+            raise ValueError("Missing peel shadow")
+        line(stream, mode, count, offset, split, cut)
+        write_texture(stream, peel_frames(package))
+        write_texture(stream, sequence_frames(shadow))
+        return
     from import_broadcast import write_broadcast
     if write_broadcast(stream, package, (mode, count, offset, split, cut), line=line,
                        write_texture=write_texture, sequence_frames=sequence_frames):
