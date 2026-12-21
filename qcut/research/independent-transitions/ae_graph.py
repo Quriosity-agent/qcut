@@ -80,6 +80,9 @@ FIELDS = {
     "spectral-glow": {"amount", "threshold", "resolution", "radius"},
     "sway": {"degrees", "path", "lag", "weight"},
     "center-wave": {"amount", "wavelength", "frequency", "phase"},
+    "shadow-highlights": {"opacity", "shadows", "highlights"},
+    "wide-channel-glow": {"amount", "threshold"},
+    "gamma-blur": {"amount"},
     "glow": {"quality", "exposure", "threshold", "radius"},
     "wave": {"mode"},
 }
@@ -92,6 +95,7 @@ UNARY_OPS = {
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
     "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
     "sway", "center-wave", "spectral-glow",
+    "wide-channel-glow", "gamma-blur", "shadow-highlights",
     "negative", "neutral-key", "pincushion-lens", "radiance", "saturation", "shutter-x", "soft-key",
     "tilt-shutter", "tone", "turbulence", "vignette", "zoom-blur",
 }
@@ -334,7 +338,7 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             line(stream, low, high, number(node.get("erode", 1.2), 0, 5))
             write_track(stream, line, node.get("radius", 0), (0, 0, 1000))
             write_track(stream, line, node.get("exposure", 1), (1, 0, 20))
-        elif op == "channel-glow":
+        elif op in ("channel-glow", "wide-channel-glow"):
             write_track(stream, line, node.get("amount", 1), (1, 0, 1))
             write_track(stream, line, node.get("threshold", .5), (.5, 0, 1))
         elif op == "signal-filter":
@@ -596,6 +600,12 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             line(stream, number(node.get("wavelength", 100), 1, 8192),
                  number(node.get("frequency", 1), -100, 100), number(node.get("phase", 0), -1, 1))
             write_track(stream, line, node.get("amount", 0), (0, -100, 100))
+        elif op == "shadow-highlights":
+            line(stream, number(node.get("shadows", 0), -1, 1),
+                 number(node.get("highlights", 0), -1, 1))
+            write_track(stream, line, node.get("opacity", 1), (1, 0, 1))
+        elif op == "gamma-blur":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 256))
         elif op == "wave":
             if node.get("mode") not in ("water", "fire", "smoke", "caustics"):
                 raise ValueError("Invalid displacement profile")
