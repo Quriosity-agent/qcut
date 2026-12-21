@@ -34,11 +34,12 @@ inline Color normal(Color base, Color layer, float opacity = 1) {
   return layer;
 }
 
-enum class BlendMode { Normal, Add, Lighten, Screen, Multiply, Overlay, SoftLight, ColorDodge, Interpolate, DarkerColor };
+enum class BlendMode { Normal, Add, Lighten, Screen, Multiply, Overlay, SoftLight, ColorBurn, ColorDodge, Interpolate, DarkerColor };
 
 inline BlendMode parseBlend(std::string_view mode) {
   if (mode == "normal") return BlendMode::Normal;
   if (mode == "add") return BlendMode::Add;
+  if (mode == "color-burn") return BlendMode::ColorBurn;
   if (mode == "color-dodge") return BlendMode::ColorDodge;
   if (mode == "overlay") return BlendMode::Overlay;
   if (mode == "interpolate") return BlendMode::Interpolate;
@@ -77,10 +78,13 @@ inline Color composite(Color base, Color layer, float weight, BlendMode mode) {
     if (mode == BlendMode::Lighten) overlap = std::min(back * af, front * ab);
     if (mode == BlendMode::Screen) overlap = back * front / 255;
     if (mode == BlendMode::Multiply) overlap = back * af + front * ab - back * front / 255;
-    if (mode == BlendMode::Overlay || mode == BlendMode::SoftLight || mode == BlendMode::ColorDodge) {
+    if (mode == BlendMode::Overlay || mode == BlendMode::SoftLight ||
+        mode == BlendMode::ColorBurn || mode == BlendMode::ColorDodge) {
       const float x = ab > 0 ? back / base[3] : 0;
       const float y = layer[c] / layer[3];
       float color = x <= .5f ? 2 * x * y : 1 - 2 * (1 - x) * (1 - y);
+      if (mode == BlendMode::ColorBurn)
+        color = x >= 1 ? 1 : y <= 0 ? 0 : std::max(0.f, 1 - (1 - x) / y);
       if (mode == BlendMode::ColorDodge)
         color = x == 0 ? 0 : y >= 1 ? 1 : std::min(1.f, x / (1 - y));
       if (mode == BlendMode::SoftLight) {
