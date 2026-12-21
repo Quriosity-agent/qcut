@@ -40,13 +40,18 @@ class OpticsFrame {
   void run(id<MTLComputePipelineState> kernel, id<MTLTexture> target,
            std::initializer_list<id<MTLTexture>> inputs,
            std::initializer_list<float> params) const {
+    runPacked(kernel, target, inputs, params);
+  }
+  void runPacked(id<MTLComputePipelineState> kernel, id<MTLTexture> target,
+                 std::initializer_list<id<MTLTexture>> inputs,
+                 std::span<const float> params) const {
     auto encoder = [command_ computeCommandEncoder];
     if (!kernel || !encoder) throw std::runtime_error("Missing optics Metal kernel or encoder");
     [encoder setComputePipelineState:kernel];
     [encoder setTexture:target atIndex:0];
     unsigned k = 1;
     for (auto input : inputs) [encoder setTexture:input atIndex:k++];
-    [encoder setBytes:params.begin() length:params.size() * sizeof(float) atIndex:0];
+    [encoder setBytes:params.data() length:params.size_bytes() atIndex:0];
     Compute::dispatch(encoder, target.width, target.height);
   }
   void finish(id<MTLTexture> result, Output dst) const {
