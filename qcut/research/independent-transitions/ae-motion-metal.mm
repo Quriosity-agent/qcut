@@ -2,6 +2,9 @@
 #include "ae-graph-motion.hpp"
 #include "ae-tilt-shutter.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-fading-zoom.hpp"
+#include "ae-stretch-shutter.hpp"
+#include "ae-gaussian.hpp"
 #include "ae-metal-blur.hpp"
 
 namespace qcut::transitions::ae {
@@ -56,6 +59,32 @@ fragment float4 paperFrame(Varying pixel [[stage_in]], texture2d<float> image [[
   float3 grain = color.rgb + min(color.rgb,1-color.rgb)*(2*dye-1);
   grain += lift*(1-grain)*max(2*dye-1,0.f);
   return float4(mix(color.rgb,grain,params.x),color.a);
+}
+
+float4 linearColor(float4 color) {
+  return float4(pow(color.rgb, 2.2f), color.a);
+}
+
+fragment float4 gaussianFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                              constant float4& p [[buffer(0)]]) {
+  float2 extent(image.get_width(), image.get_height());
+  float2 uv = pixel.point.xy / extent;
+  float4 sum = linearColor(image.sample(linear, uv));
+  float total = 1;
+  for (uint k = 1; k <= uint(p.y); ++k) {
+    float t = k / p.y;
+    float2 delta = p.zw * (rint(p.x * t * 256) / 256) / extent;
+    float weight = exp(-3.125f * t * t);
+    if (all(uv >= delta)) {
+      sum += weight * linearColor(image.sample(linear, uv - delta));
+      total += weight;
+    }
+    if (all(uv + delta <= 1)) {
+      sum += weight * linearColor(image.sample(linear, uv + delta));
+      total += weight;
+    }
+  }
+  return float4(pow(sum.rgb / total, 1.f / 2.2f), sum.a / total);
 }
 
 fragment float4 blurFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
@@ -124,6 +153,43 @@ fragment float4 tiltFrame(Varying pixel [[stage_in]], texture2d<float> image [[t
   return sum / tilt.taps;
 }
 
+struct Stretch { float4 frames[6]; uint minimum, maximum; };
+
+fragment float4 stretchFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                             constant Stretch& p [[buffer(0)]]) {
+  const float2 point = pixel.point.xy / float2(image.get_width(), image.get_height());
+  float2 path[6];
+  for (uint i = 0; i < 6; ++i)
+    path[i] = (point - p.frames[i].xy) * p.frames[i].zw + .5f;
+  const float travel = distance(path[0], path[5]);
+  const uint taps = p.minimum + uint((p.maximum - p.minimum) * smoothstep(0.f, .2f, travel));
+  float4 sum = 0;
+  for (uint k = 0; k < taps; ++k) {
+    const float phase = exposurePhase(pixel.uv, k, taps) * 5;
+    const int lo = clamp(int(phase), 0, 4);
+    const float2 uv = mix(path[lo], path[lo + 1], phase - lo);
+    sum += image.sample(linear, 1 - abs(1 - 2 * fract(.5f * uv)));
+  }
+  return sum / taps;
+}
+
+fragment float4 fadingFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                            constant float2& p [[buffer(0)]]) {
+  const float2 uv = pixel.point.xy / float2(image.get_width(), image.get_height());
+  const float2 travel = (.5f - uv) * p.x;
+  const float count = 50.f + 270.f * length(travel);
+  const float2 step = travel / count;
+  const float ratio = exp(p.y / count);
+  float4 sum = image.read(uint2(pixel.point.xy));
+  float total = 1, weight = 1;
+  for (int i = 1; i <= int(count); ++i) {
+    weight *= ratio;
+    total += weight;
+    sum += weight * image.sample(linear, uv + step * i);
+  }
+  return sum / total;
+}
+
 struct Pose { float cx, cy, inverseScale; };
 struct Pan { Pose frames[11]; uint taps; };
 
@@ -151,10 +217,16 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> tilt;
   id<MTLRenderPipelineState> pan;
   id<MTLRenderPipelineState> zoom;
+  id<MTLRenderPipelineState> stretch;
+  id<MTLRenderPipelineState> fading;
+  id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
   MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")),
                 zoom(raster(@"fullFrame", @"centeredZoomFrame")),
+                stretch(raster(@"fullFrame", @"stretchFrame")),
+                fading(raster(@"fullFrame", @"fadingFrame")),
+                gaussian(raster(@"fullFrame", @"gaussianFrame")),
                 grain(raster(@"fullFrame", @"paperFrame")) {}
 };
 
@@ -165,7 +237,7 @@ const MotionGPU& motionGPU() {
 
 template<class Parameters>
 bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& params,
-                id<MTLRenderPipelineState> MotionGPU::*passType) {
+                id<MTLRenderPipelineState> MotionGPU::*passType, const Parameters* second = nullptr) {
   @autoreleasepool {
     const auto& gpu = motionGPU();
     auto pipeline = gpu.*passType;
@@ -173,25 +245,32 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                   width:image.width height:image.height mipmapped:NO];
     desc.usage = MTLTextureUsageShaderRead;
+    if (second) desc.usage |= MTLTextureUsageRenderTarget;
     auto input = [gpu.device newTextureWithDescriptor:desc];
-    desc.usage = MTLTextureUsageRenderTarget;
+    if (!second) desc.usage = MTLTextureUsageRenderTarget;
     auto result = [gpu.device newTextureWithDescriptor:desc];
     if (!input || !result) return false;
     const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
     [input replaceRegion:region mipmapLevel:0 withBytes:src.data() bytesPerRow:image.width * 4];
     auto command = [gpu.queue commandBuffer];
-    auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
-    pass.colorAttachments[0].texture = result;
-    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
-    auto enc = [command renderCommandEncoderWithDescriptor:pass];
-    if (!enc) return false;
-    [enc setRenderPipelineState:pipeline];
-    [enc setFragmentTexture:input atIndex:0];
-    [enc setFragmentBytes:&params length:sizeof(params) atIndex:0];
-    [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
-    [enc endEncoding];
+    const auto encode = [&](id<MTLTexture> from, id<MTLTexture> to, const Parameters& settings) {
+      auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
+      pass.colorAttachments[0].texture = to;
+      pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+      auto enc = [command renderCommandEncoderWithDescriptor:pass];
+      if (!enc) return false;
+      [enc setRenderPipelineState:pipeline];
+      [enc setFragmentTexture:from atIndex:0];
+      [enc setFragmentBytes:&settings length:sizeof(settings) atIndex:0];
+      [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+      [enc endEncoding];
+      return true;
+    };
+    if (!encode(input, result, params)) return false;
+    if (second && !encode(result, input, *second)) return false;
     if (!Compute::complete(command)) throw std::runtime_error("Cannot render AE motion blur");
-    [result getBytes:out.data() bytesPerRow:image.width * 4 fromRegion:region mipmapLevel:0];
+    auto finalTexture = second ? input : result;
+    [finalTexture getBytes:out.data() bytesPerRow:image.width * 4 fromRegion:region mipmapLevel:0];
     return true;
   }
 }
@@ -203,6 +282,25 @@ bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::ar
 
 bool metalCenteredZoom(const Sampler& image, Pixels src, Output dst, float amount, float centerY) {
   return motionPass(image, src, dst, std::array{amount, centerY}, &MotionGPU::zoom);
+}
+
+bool metalFullGaussian(const Sampler& image, Pixels src, Output dst, float radius, float amount) {
+  const std::array horizontal{radius, amount, 1.f, 0.f}, vertical{radius, amount, 0.f, 1.f};
+  return motionPass(image, src, dst, horizontal, &MotionGPU::gaussian, &vertical);
+}
+
+bool metalFadingZoom(const Sampler& image, Pixels input, Output output, float amount, float falloff) {
+  return motionPass(image, input, output, std::array{amount, falloff}, &MotionGPU::fading);
+}
+
+bool StretchShutter::metal(const Sampler& image, Pixels source, Output output,
+                           const std::array<Pose, 6>& poses, unsigned minimum, unsigned maximum) {
+  struct alignas(16) Stretch {
+    std::array<Pose, 6> poses;
+    unsigned minimum, maximum;
+  };
+  static_assert(sizeof(Pose) == 16 && sizeof(Stretch) == 112);
+  return motionPass(image, source, output, Stretch{poses, minimum, maximum}, &MotionGPU::stretch);
 }
 
 bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
