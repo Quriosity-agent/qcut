@@ -1234,6 +1234,7 @@ describe("batched pointer sessions", () => {
 			controller.batch({ steps: [click, edit, click] }),
 			controller.click({ ...click, x: 95, durationMs: 0, holdMs: 0 }),
 		]);
+		expect(win.webContents.executeJavaScript).toHaveBeenCalledTimes(4);
 		expect(steps.map((s) => s.result.pointerId)).toEqual([
 			"Music",
 			"Cue",
@@ -1357,6 +1358,64 @@ describe("batched pointer sessions", () => {
 		expect(
 			debuggerCommands.filter((c) => c.params?.type === "mousePressed")
 		).toHaveLength(1);
+	});
+	it("keeps the debugger session until a rejected edit can paint", async () => {
+		const { controller, win } = createPointerHarness();
+		let painted!: () => void;
+		const frame = new Promise<void>((resolve) => {
+			painted = resolve;
+		});
+		const inspect = vi
+			.mocked(win.webContents.executeJavaScript)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce("truncated")
+			.mockReturnValueOnce(frame);
+		const result = expect(
+			controller.batch({ steps: [edit] })
+		).rejects.toMatchObject({ statusCode: 409 });
+		await vi.waitFor(() =>
+			expect(inspect).toHaveBeenLastCalledWith(
+				expect.stringContaining("requestAnimationFrame")
+			)
+		);
+		expect(win.webContents.debugger.isAttached()).toBe(true);
+		painted();
+		await result;
+		expect(win.webContents.debugger.isAttached()).toBe(false);
+	});
+	it("preserves the field error when the renderer navigates during paint", async () => {
+		const { controller, win } = createPointerHarness();
+		vi.mocked(win.webContents.executeJavaScript)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(false)
+			.mockRejectedValueOnce(new Error("navigated"));
+		await expect(controller.batch({ steps: [edit] })).rejects.toMatchObject({
+			statusCode: 409,
+			message: expect.stringContaining("have focus"),
+		});
+		expect(win.webContents.debugger.isAttached()).toBe(false);
+	});
+	it("bounds paint waits even without a caller deadline", async () => {
+		const { controller, win } = createPointerHarness();
+		vi.useFakeTimers();
+		try {
+			const inspect = vi
+				.mocked(win.webContents.executeJavaScript)
+				.mockResolvedValueOnce(false)
+				.mockReturnValueOnce(new Promise<never>(() => {}));
+			const done = expect(
+				controller.batch({ steps: [edit] })
+			).rejects.toMatchObject({ statusCode: 409 });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(inspect).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(200);
+			await done;
+			expect(win.webContents.debugger.isAttached()).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 	it("blocks expired requests before dispatch", async () => {
 		const { controller, debuggerCommands } = createPointerHarness();
