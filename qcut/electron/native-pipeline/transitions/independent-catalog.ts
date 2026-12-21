@@ -6,6 +6,32 @@ import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transit
 // The label and default duration still belong to the editor catalog.
 const versions = [
 	[
+		"light-rays",
+		"jianying-local-7549144576771231000",
+		"9a02ffbe085a6d2707f795eefafa730e",
+	],
+	[
+		"camera-tile-rise",
+		"jianying-local-7579902840542448905",
+		"230019ea92737a942da94d5d3d57159f",
+	],
+	[
+		"camera-space-collage",
+		"jianying-local-7578713461690076467",
+		"44e4601f3fb4485fe1c1a184ab3560a8",
+	],
+	[
+		"camera-poly-cube",
+		"jianying-local-7647464816734424361",
+		"c8864da153b2b74ff67cb84bc1df0896",
+	],
+	[
+		"camera-screen-spin",
+		"jianying-local-7589598907215187206",
+		"0e2bc054ad98d5c7d4f8b2e34771a867",
+	],
+
+	[
 		"wave-slide-right",
 		"jianying-local-7580207325521251609",
 		"11a9cb375888b477e67a36306d4cac9a",
