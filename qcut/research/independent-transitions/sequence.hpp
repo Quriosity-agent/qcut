@@ -22,6 +22,7 @@
 #include "sequence-thermal.hpp"
 #include "sequence-gold-spots.hpp"
 #include "sequence-magnifier.hpp"
+#include "sequence-freeze-panels.hpp"
 #include "sequence-gold-dust.hpp"
 #include <optional>
 
@@ -58,6 +59,7 @@ class Sequence {
   std::optional<Thermal> thermal_;
   std::optional<GoldSpots> spots_;
   std::optional<Magnifier> magnifier_;
+  std::optional<FreezePanels> panels_;
   std::optional<GoldDust> gold_;
 
   struct Crop {
@@ -80,7 +82,7 @@ class Sequence {
     return mode_ == "paper-drop" || mode_ == "viewfinder" || mode_ == "glitch-blur" ||
            mode_ == "flip-rush" || mode_ == "camera-flash" ||
            mode_ == "thermal" ||
-           mode_ == "gold-dust" || mode_ == "gold-spots" || mode_ == "magnifier";
+           mode_ == "freeze-panels" || mode_ == "gold-dust" || mode_ == "gold-spots" || mode_ == "magnifier";
   }
 
   ae::MediaArchive::Texture readPlate() {
@@ -173,6 +175,7 @@ class Sequence {
       if (mode_ == "thermal") thermal_.emplace(archive_, plate_);
       if (mode_ == "gold-spots") spots_.emplace(archive_, plate_);
       if (mode_ == "magnifier") magnifier_.emplace(archive_, plate_);
+      if (mode_ == "freeze-panels") panels_.emplace(archive_);
       if (mode_ == "gold-dust") gold_.emplace();
       if (mode_ == "flip-rush") flip_.emplace(image_);
       if (mode_ == "glitch-blur") glitch_.emplace(archive_);
@@ -191,6 +194,7 @@ class Sequence {
     if (thermal_) return thermal_->render(image_, archive_, plate_, a, b, out, p);
     if (spots_) return spots_->render(image_, archive_, plate_, a, b, out, p);
     if (magnifier_) return magnifier_->render(image_, archive_, plate_, a, b, out, p);
+    if (panels_) return panels_->render(image_, archive_, plate_, a, b, out, p);
     if (gold_) return gold_->render(image_, archive_, plate_, a, b, out, p);
     if (lightning_) return lightning_->render(image_, archive_, plate_, a, b, out, p);
     if (arcFlash_) return arcFlash_->render(image_, archive_, plate_, a, b, out, p);
