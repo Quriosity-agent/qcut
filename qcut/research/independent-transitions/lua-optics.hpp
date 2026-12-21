@@ -64,14 +64,39 @@ class LuaOptics {
       for (std::size_t i = 0; i < lut.size(); ++i) lut[i] = std::pow(i / 4080.f, 2.2f);
       return lut;
     }();
-    ae::parallelPass(image, dst, [&](float x, float y, std::size_t index) {
-      Color result = readColor(src, index);
-      for (auto& v : result) v = gamma[int(v * 16)];
+    // Each separable pass samples exactly on one axis. Precompute its two
+    // clamped texel addresses per tap, retaining the per-sample gamma lookup.
+    struct Tap {
+      int lo, hi;
+      float mix, weight;
+    };
+    const int length = vertical ? image.height : image.width;
+    const int stride = vertical ? image.width * 4 : 4;
+    std::vector<Tap> lookup;
+    lookup.reserve(length * 2 * taps);
+    for (int k = 0; k < length; ++k) {
       for (int i = 1; i <= taps; ++i) {
         for (int sign : {-1, 1}) {
-          const float d = step * sign * i;
-          auto p = image.sampleXY(src, x + (vertical ? 0 : d), y + (vertical ? d : 0));
-          for (int c = 0; c < 4; ++c) result[c] += gamma[int(p[c] * 16 + .5f)] * weights[i];
+          const float distance = step * sign * i;
+          const float u = std::clamp((k + .5f + distance) - .5f, 0.f, float(length - 1));
+          const int first = int(u);
+          lookup.push_back(
+              {first * stride, std::min(first + 1, length - 1) * stride, u - first, weights[i]});
+        }
+      }
+    }
+    ae::parallelPass(image, dst, [&](float x, float y, std::size_t index) {
+      const int center = int(vertical ? y : x);
+      const auto* row = src.data() + (index - center * stride);
+      Color result = readColor(src, index);
+      for (auto& v : result) v = gamma[int(v * 16)];
+      const auto* kernel = lookup.data() + center * 2 * taps;
+      for (int i = 0; i < taps * 2; ++i) {
+        const auto& tap = kernel[i];
+        for (int c = 0; c < 4; ++c) {
+          const float lo = row[tap.lo + c], hi = row[tap.hi + c];
+          const float value = lo + tap.mix * (hi - lo);
+          result[c] += gamma[int(value * 16 + .5f)] * tap.weight;
         }
       }
       for (auto& v : result) v = 255 * std::pow(v / total, 1 / 2.2f);
