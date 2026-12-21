@@ -589,5 +589,12 @@
 		"packageHash": "8bf2ab84215b8461a21df949fa7fc6ce",
 		"mode": "snow-glitch",
 		"frames": 1
+	},
+	{
+		"id": "seq-paper-drop",
+		"resourceId": "7218114518314914365",
+		"packageHash": "4826e5737f247bac37018ad680673d20",
+		"mode": "paper-drop",
+		"frames": 1
 	}
 ]
