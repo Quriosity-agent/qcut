@@ -1,3 +1,5 @@
+import type { PointerBatchRequest } from "../../types/claude-pointer-batch.js";
+import { runPointerBatch } from "./agent-pointer-batch.js";
 import type { BrowserWindow } from "electron";
 import {
 	clickFitsDeadline,
@@ -155,6 +157,7 @@ function parseKeyChord(value: string): {
 }
 
 export class AgentPointerController {
+	private readonly win: BrowserWindow;
 	private readonly sleep: Sleep;
 	private readonly input: AgentPointerInput;
 	private readonly operations: AgentPointerOperationQueue;
@@ -175,6 +178,7 @@ export class AgentPointerController {
 		resolveRef,
 		sleep = defaultSleep,
 	}: AgentPointerControllerOptions) {
+		this.win = win;
 		this.sleep = sleep;
 		this.input = new AgentPointerInput({ win });
 		this.operations = new AgentPointerOperationQueue({ input: this.input });
@@ -211,7 +215,9 @@ export class AgentPointerController {
 	private runPointerInput({
 		request,
 		operation,
+		activeSession,
 	}: {
+		activeSession?: AgentPointerInputSession;
 		request: AgentPointerScope & {
 			inputMode?: AgentPointerMoveRequest["inputMode"];
 		};
@@ -219,33 +225,61 @@ export class AgentPointerController {
 			session: AgentPointerInputSession;
 		}) => Promise<AgentPointerResult>;
 	}) {
+		const dispatch = async ({
+			session,
+		}: {
+			session: AgentPointerInputSession;
+		}) => {
+			this.visual = this.pointers.select(request);
+			const start = this.visual.getState().sequence;
+			try {
+				const result = await operation({ session });
+				return request.pointerId
+					? { ...result, pointerId: request.pointerId }
+					: result;
+			} catch (error) {
+				const state = this.visual.getState();
+				if (request.pointerId && !state.visible) this.pointers.hide(request);
+				if (state.visible && state.sequence !== start && state.active) {
+					if (state.pressed || state.dragging) {
+						this.visual.update({
+							action: state.action,
+							pressed: false,
+							dragging: false,
+							button: null,
+						});
+					}
+					this.visual.scheduleIdle();
+				}
+				throw error;
+			}
+		};
+		// A batch already owns the window queue. Enqueueing its individual steps would deadlock.
+		if (activeSession) return dispatch({ session: activeSession });
 		return this.operations.runInput({
 			deadline: request.deadline,
 			inputMode: request.inputMode,
-			operation: async ({ session }) => {
-				this.visual = this.pointers.select(request);
-				const start = this.visual.getState().sequence;
-				try {
-					const result = await operation({ session });
-					return request.pointerId
-						? { ...result, pointerId: request.pointerId }
-						: result;
-				} catch (error) {
-					const state = this.visual.getState();
-					if (request.pointerId && !state.visible) this.pointers.hide(request);
-					if (state.visible && state.sequence !== start && state.active) {
-						if (state.pressed || state.dragging) {
-							this.visual.update({
-								action: state.action,
-								pressed: false,
-								dragging: false,
-								button: null,
-							});
-						}
-						this.visual.scheduleIdle();
-					}
-					throw error;
-				}
+			operation: dispatch,
+		});
+	}
+
+	batch({ steps, deadline }: PointerBatchRequest) {
+		return this.operations.runInput({
+			deadline,
+			inputMode: "background",
+			operation: ({ session }) => {
+				this.pointers.assertCapacity({ steps });
+				return runPointerBatch({
+					steps,
+					win: this.win,
+					input: this.input,
+					session,
+					click: ({ x, y, pointerId }) =>
+						this.dispatchClick({
+							request: { x, y, pointerId, holdMs: 0, durationMs: 0 },
+							activeSession: session,
+						}),
+				});
 			},
 		});
 	}
@@ -292,8 +326,19 @@ export class AgentPointerController {
 	}
 
 	click(request: AgentPointerClickRequest): Promise<AgentPointerResult> {
+		return this.dispatchClick({ request });
+	}
+
+	private dispatchClick({
+		request,
+		activeSession,
+	}: {
+		request: AgentPointerClickRequest;
+		activeSession?: AgentPointerInputSession;
+	}): Promise<AgentPointerResult> {
 		return this.runPointerInput({
 			request,
+			activeSession,
 			operation: async ({ session }) => {
 				const button: AgentPointerButton = request.button ?? "left";
 				const clickCount = clampClickCount(request.clickCount);
