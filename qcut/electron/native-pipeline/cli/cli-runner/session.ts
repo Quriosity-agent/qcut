@@ -108,6 +108,40 @@ function parseFiniteSessionNumber({
 	return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+export function parsePointerTiming({
+	command,
+	values,
+}: {
+	command: string;
+	values: Record<string, unknown>;
+}): Pick<CLIRunOptions, "speed" | "holdMs" | "durationMs"> {
+	const strict =
+		command === "editor:pointer:click" || command === "editor:pointer:sequence";
+	const parse = ({
+		value,
+		rejectInvalid = strict,
+	}: {
+		value: unknown;
+		rejectInvalid?: boolean;
+	}) => {
+		if (value === undefined) return;
+		return (
+			parseFiniteSessionNumber({ value }) ??
+			(rejectInvalid ? Number.NaN : undefined)
+		);
+	};
+	return {
+		holdMs: parse({
+			value: values["hold-ms"],
+			rejectInvalid:
+				command.startsWith("editor:pointer:") &&
+				command !== "editor:pointer:drag",
+		}),
+		durationMs: parse({ value: values["duration-ms"] }),
+		speed: parse({ value: values.speed }),
+	};
+}
+
 /** Non-strict parseArgs can return true or consume the next flag as a name. */
 export function parsePointerIdOperand({
 	value,
@@ -158,10 +192,7 @@ export function parseSessionLine(
 	const argTokens = group?.remainingArgs ?? tokens.slice(1);
 
 	// Build a minimal options object by parsing known flags
-	const parsed = parseSessionArgs({
-		args: argTokens,
-		strict: command.startsWith("transition-"),
-	});
+	const parsed = parseSessionArgs({ command, args: argTokens });
 	if (parsed.missingValues.length > 0) {
 		throw new Error(
 			`Missing value for ${parsed.missingValues.join(", ")} in "${command}"`
@@ -246,14 +277,15 @@ function tokenize(input: string): string[] {
  */
 function parseSessionArgs({
 	args,
-	strict,
+	command,
 }: {
 	args: string[];
-	strict: boolean;
+	command: string;
 }): {
 	options: Partial<CLIRunOptions>;
 	missingValues: string[];
 } {
+	const strict = command.startsWith("transition-");
 	try {
 		const options = {
 			model: { type: "string", short: "m" },
@@ -502,7 +534,7 @@ function parseSessionArgs({
 			value: values["to-normalized-y"],
 		});
 		result.toTime = parseFiniteSessionNumber({ value: values["to-time"] });
-		result.speed = parseFiniteSessionNumber({ value: values.speed });
+		Object.assign(result, parsePointerTiming({ command, values }));
 		if (values["skip-idle"]) result.skipIdle = true;
 		if (values["wait-for"]) result.waitFor = values["wait-for"] as string;
 		if (values["event-track"])
@@ -516,10 +548,6 @@ function parseSessionArgs({
 		if (values.record) result.record = values.record as string;
 		result.toIndex = parseFiniteSessionNumber({ value: values["to-index"] });
 		if (values.via) result.via = values.via as string;
-		result.holdMs = parseFiniteSessionNumber({ value: values["hold-ms"] });
-		result.durationMs = parseFiniteSessionNumber({
-			value: values["duration-ms"],
-		});
 		result.steps = parseFiniteSessionNumber({ value: values.steps });
 		result.releaseDelayMs = parseFiniteSessionNumber({
 			value: values["release-delay-ms"],

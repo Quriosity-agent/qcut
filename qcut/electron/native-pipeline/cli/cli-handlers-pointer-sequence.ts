@@ -5,6 +5,12 @@
  */
 
 import path from "node:path";
+import {
+	clickTimingError,
+	unsupportedHoldError,
+	clickStepTiming,
+	CLICK_HOLD_CAPABILITY,
+} from "./cli-handlers-pointer-click.js";
 import { MAX_SWARM_DURATION_MS } from "../../types/claude-pointer-api.js";
 import type { EditorApiClient } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
@@ -102,7 +108,9 @@ async function executeSequenceAction({
 				normalizedY: numberValue(action, "normalizedY"),
 				modifiers: modifiersValue(action),
 				button: stringValue(action, "button"),
-				clickCount: numberValue(action, "clickCount"),
+				...(name === "click"
+					? clickStepTiming({ step: action, defaults: baseOptions })
+					: { clickCount: numberValue(action, "clickCount") }),
 			},
 			action: name as
 				| "move"
@@ -382,12 +390,24 @@ async function moveRecordingToRequestedPath({
 	recording: unknown;
 	outputPath: string;
 }): Promise<unknown> {
-	if (!isRecord(recording) || typeof recording.filePath !== "string") {
-		return recording;
+	if (isRecord(recording) && recording.success === false) return recording;
+	if (
+		!isRecord(recording) ||
+		typeof recording.filePath !== "string" ||
+		!recording.filePath
+	) {
+		return { success: false, error: "Recorder returned no output file" };
 	}
 	const path = await import("node:path");
 	const fs = await import("node:fs/promises");
 	const sourcePath = path.resolve(recording.filePath);
+	if (path.extname(sourcePath).toLowerCase() !== ".mp4") {
+		return {
+			...recording,
+			success: false,
+			error: `MP4 conversion failed. Original capture retained at ${sourcePath}`,
+		};
+	}
 	if (sourcePath === outputPath) return recording;
 
 	await fs.mkdir(path.dirname(outputPath), { recursive: true });
@@ -483,6 +503,7 @@ export async function runPointerSequence({
 	// Demo runs enter here directly. Check the entire sequence before recording or sending input.
 	const speed = speedMultiplier(options);
 	let needsNamedPointers = false;
+	let needsClickHold = false;
 	for (const step of actions) {
 		if (!isRecord(step)) continue;
 		const { name, skipped } = sequenceStep({
@@ -490,6 +511,17 @@ export async function runPointerSequence({
 			skipIdle: options.skipIdle,
 		});
 		if (skipped) continue;
+		const invalidHold = unsupportedHoldError({
+			action: name,
+			holdMs: step.holdMs,
+		});
+		if (invalidHold) return invalidHold;
+		if (name === "click") {
+			const timing = clickStepTiming({ step, defaults: options });
+			const invalidTiming = clickTimingError(timing);
+			if (invalidTiming) return invalidTiming;
+			needsClickHold ||= timing.holdMs !== undefined;
+		}
 		if (name === "swarm") {
 			const stepSpeed = step.speed === undefined ? speed : step.speed;
 			if (
@@ -518,7 +550,14 @@ export async function runPointerSequence({
 			windowId: options.windowId,
 		});
 	}
-	if (needsNamedPointers)
+	if (!needsClickHold && options.holdMs !== undefined) {
+		return {
+			success: false,
+			error: "Sequence --hold-ms requires a click step",
+		};
+	}
+	if (needsClickHold) await client.requireCapability(CLICK_HOLD_CAPABILITY);
+	else if (needsNamedPointers)
 		await client.requireCapability(NAMED_POINTER_CAPABILITY);
 
 	let recordingStarted = false;
@@ -692,8 +731,13 @@ export async function runPointerSequence({
 				events,
 			})
 		: undefined;
+	const recordingError =
+		isRecord(recording) && recording.success === false
+			? stringValue(recording, "error") || "Screen recording failed"
+			: undefined;
 	return {
-		success: true,
+		success: !recordingError,
+		error: recordingError,
 		data: {
 			actionCount: actions.length,
 			executedActionCount: events.filter((event) => event.skipped !== true)

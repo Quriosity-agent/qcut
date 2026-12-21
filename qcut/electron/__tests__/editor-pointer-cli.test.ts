@@ -1031,7 +1031,7 @@ describe("editor pointer CLI handlers", () => {
 		const expectedTrackPath = join(tempDir, "promo.pointer.json");
 		const post = vi.fn(async (url: string) => {
 			if (url.endsWith("/start")) return { captureStartedAt: Date.now() };
-			if (url.endsWith("/stop")) return { filePath: null };
+			if (url.endsWith("/stop")) return { filePath: recordingPath };
 			if (url.endsWith("/hide")) return { action: "hidden", visible: false };
 			throw new Error(`Unexpected POST ${url}`);
 		});
@@ -1315,11 +1315,51 @@ describe("editor pointer CLI handlers", () => {
 		});
 	});
 
+	it.each([
+		"mkv",
+		"webm",
+		null,
+	])("preserves the event track and existing MP4 when the recorder returns %s", async (extension) => {
+		const dir = mkdtempSync(join(tmpdir(), "pointer-capture-"));
+		const record = join(dir, "sequence.mp4");
+		const filePath = extension ? join(dir, `original.${extension}`) : null;
+		const post = vi.fn(async (url: string) =>
+			url.endsWith("/stop")
+				? { success: true, filePath }
+				: { captureStartedAt: Date.now() }
+		);
+		try {
+			writeFileSync(record, "previous");
+			if (filePath) writeFileSync(filePath, "original");
+			const result = await handlePointerCommand({
+				client: { post } as unknown as EditorApiClient,
+				options: makeOptions({
+					command: "editor:pointer:sequence",
+					values: {
+						actions: JSON.stringify([{ action: "sleep", durationMs: 0 }]),
+						record,
+					},
+				}),
+			});
+			expect(result.success).toBe(false);
+			expect(result.error).toContain(filePath ?? "no output file");
+			expect(readFileSync(record, "utf8")).toBe("previous");
+			if (filePath) expect(readFileSync(filePath, "utf8")).toBe("original");
+			const track = JSON.parse(
+				readFileSync(join(dir, "sequence.pointer.json"), "utf8")
+			);
+			expect(track.events[0]).toMatchObject({ action: "sleep", success: true });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps capture padding in recording metadata", async () => {
 		const captureStartedAt = Date.now();
 		const post = vi.fn(async (url: string) => {
 			if (url.endsWith("/start")) return { captureStartedAt };
-			if (url.endsWith("/stop")) return { filePath: null };
+			if (url.endsWith("/stop"))
+				return { filePath: "/tmp/qcut-pointer-padding.mp4" };
 			throw new Error(`Unexpected POST ${url}`);
 		});
 		const client = { post } as unknown as EditorApiClient;
@@ -1982,5 +2022,305 @@ describe("pointer ID operands", () => {
 		expect(parseCliArgs([command, "--pointer-id=--edit"]).pointerId).toBe(
 			"--edit"
 		);
+	});
+});
+
+describe("click timing", () => {
+	const click = "editor:pointer:click";
+	const route = "/api/claude/pointer/click";
+	const capability = expect.objectContaining({
+		name: "state.pointer",
+		minVersion: "1.4.0",
+	});
+
+	it("preserves zero in the command and session and gates named clicks once", async () => {
+		const args = [
+			click,
+			"--pointer-id",
+			"Mix",
+			"--ref",
+			"@e1",
+			"--duration-ms",
+			"0",
+			"--hold-ms",
+			"0",
+			"--foreground",
+		];
+		const options = parseCliArgs(args);
+		expect(parseSessionLine(args.join(" "), {})).toMatchObject({
+			durationMs: 0,
+			holdMs: 0,
+		});
+		const { client, post, requireCapability } = createClient();
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(post).toHaveBeenCalledWith(route, {
+			ref: "@e1",
+			pointerId: "Mix",
+			durationMs: 0,
+			holdMs: 0,
+			inputMode: "foreground",
+		});
+		expect(requireCapability).toHaveBeenCalledTimes(1);
+		expect(requireCapability).toHaveBeenCalledWith(capability);
+	});
+
+	it("scales a custom hold but keeps the server's default movement when only hold is set", async () => {
+		const { client, post } = createClient();
+		const options = makeOptions({
+			command: click,
+			values: { ref: "@e1", holdMs: 10_000 },
+		});
+		await handlePointerCommand({ client, options });
+		expect(post).toHaveBeenCalledWith(route, {
+			ref: "@e1",
+			inputMode: "background",
+			holdMs: 10_000,
+		});
+		await handlePointerCommand({
+			client,
+			options: { ...options, speed: 2, durationMs: 80 },
+		});
+		expect(post).toHaveBeenCalledWith(route, {
+			ref: "@e1",
+			inputMode: "background",
+			holdMs: 5_000,
+			durationMs: 40,
+		});
+	});
+
+	it.each([
+		"--hold-ms=bad",
+		"--duration-ms=",
+		"--hold-ms=-1",
+		"--duration-ms=-1",
+		"--hold-ms=10001",
+		"--hold-ms=10000 --speed=0.5",
+		"--hold-ms=10000 --click-count=3",
+		"--hold-ms=7400 --click-count=2 --duration-ms=120",
+		"--hold-ms=3650 --click-count=2 --duration-ms=220 --speed=0.5",
+		"--duration-ms=14950",
+		"--duration-ms=1e999",
+		"--hold-ms=NaN",
+		"--speed=bad",
+		"--speed=1e-310",
+		"--speed=0",
+	])("rejects %s without sending a click", async (arg) => {
+		const args = [click, "--ref", "@e1", ...arg.split(" ")];
+		const { client, post, requireCapability } = createClient();
+		const session = parseSessionLine(args.join(" "), {});
+		if (!session) throw new Error("Missing session options");
+		const results = await Promise.all(
+			[parseCliArgs(args), session].map((options) =>
+				handlePointerCommand({ client, options })
+			)
+		);
+		expect(results.map(({ success }) => success)).toEqual([false, false]);
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"move",
+		"hover",
+		"double-click",
+		"right-click",
+		"scroll",
+		"hide",
+	])("rejects explicit holds on %s, including malformed operands", async (action) => {
+		const { client, post, requireCapability } = createClient();
+		const requests = ["--hold-ms=0", "--hold-ms=bad"].flatMap((flag) => {
+			const args = ["editor:pointer:" + action, "--ref", "@e1", flag];
+			const session = parseSessionLine(args.join(" "), {});
+			if (!session) throw new Error("Missing session options");
+			return [parseCliArgs(args), session];
+		});
+		const results = await Promise.all(
+			requests.map((options) => handlePointerCommand({ client, options }))
+		);
+		for (const result of results) {
+			expect(result.success).toBe(false);
+			expect(result.error).toContain("--hold-ms");
+		}
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ type: "right-click", holdMs: 0 },
+		{ action: "hover", holdMs: "bad" },
+		{ action: "double-click", holdMs: null },
+	])("rejects ignored holds before sending earlier actions (%#)", async (step) => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				record: "preflight.mp4",
+				actions: JSON.stringify([{ action: "hide" }, { ref: "@e1", ...step }]),
+			},
+		});
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(false);
+		expect(result.error).toContain("--hold-ms");
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it("rejects a sequence hold without any click to receive it", async () => {
+		const { client, post } = createClient();
+		const options = parseCliArgs([
+			"editor:pointer:sequence",
+			"--hold-ms",
+			"10",
+			"--actions",
+			'[{"action":"hide"}]',
+		]);
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(false);
+		expect(result.error).toContain("--hold-ms");
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it("applies scaled multi-click timing without changing move or drag timing", async () => {
+		const { client, post } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				holdMs: 9000,
+				speed: 2,
+				actions: JSON.stringify([
+					{ action: "move", x: 3, y: 4 },
+					{ action: "click", x: 3, y: 4, durationMs: 1800, clickCount: 3 },
+					{
+						action: "drag",
+						from: { x: 3, y: 4 },
+						to: { x: 5, y: 6 },
+						holdMs: 150,
+					},
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(post).toHaveBeenNthCalledWith(1, "/api/claude/pointer/move", {
+			x: 3,
+			y: 4,
+			inputMode: "background",
+			durationMs: 110,
+		});
+		expect(post).toHaveBeenNthCalledWith(
+			2,
+			route,
+			expect.objectContaining({ durationMs: 900, holdMs: 4500, clickCount: 3 })
+		);
+		expect(post).toHaveBeenNthCalledWith(
+			3,
+			"/api/claude/pointer/drag",
+			expect.objectContaining({ durationMs: 225, holdMs: 75 })
+		);
+	});
+
+	it("applies sequence and per-step speed and zero overrides without leaking to the next click", async () => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				speed: 2,
+				foreground: true,
+				actions: JSON.stringify([
+					{ action: "click", ref: "@e1", durationMs: 400, holdMs: 100 },
+					{
+						type: "click",
+						ref: "@e1",
+						durationMs: 50,
+						holdMs: 5000,
+						speed: 0.5,
+					},
+					{ action: "click", ref: "@e1", durationMs: 0, holdMs: 0 },
+					{ action: "click", ref: "@e1" },
+				]),
+			},
+		});
+		expect((await handlePointerCommand({ client, options })).success).toBe(
+			true
+		);
+		expect(requireCapability).toHaveBeenCalledTimes(1);
+		expect(requireCapability).toHaveBeenCalledWith(capability);
+		const target = { ref: "@e1", inputMode: "foreground" };
+		expect(post).toHaveBeenNthCalledWith(1, route, {
+			...target,
+			durationMs: 200,
+			holdMs: 50,
+		});
+		expect(post).toHaveBeenNthCalledWith(2, route, {
+			...target,
+			durationMs: 100,
+			holdMs: 10_000,
+		});
+		expect(post).toHaveBeenNthCalledWith(3, route, {
+			...target,
+			durationMs: 0,
+			holdMs: 0,
+		});
+		expect(post).toHaveBeenNthCalledWith(4, route, {
+			...target,
+			durationMs: 110,
+		});
+	});
+
+	it.each([
+		{ clickCount: "3" },
+		{ clickCount: null },
+		{ clickCount: 0 },
+		{ clickCount: 4 },
+		{ clickCount: 2.5 },
+		{ clickCount: 3, holdMs: 10000 },
+		{ clickCount: 2, holdMs: 3650, durationMs: 220, speed: 0.5 },
+		{ holdMs: null },
+		{ durationMs: null },
+		{ holdMs: "0" },
+		{ durationMs: false },
+		{ speed: "2" },
+		{ durationMs: -1 },
+		{ holdMs: -1 },
+		{ holdMs: 10001, speed: 2 },
+		{ holdMs: 10000, speed: 0.5 },
+	])("rejects malformed timing before any sequence input or recording (%#)", async (step) => {
+		const { client, post, requireCapability } = createClient();
+		const options = makeOptions({
+			command: "editor:demo:run",
+			values: {
+				record: "preflight.mp4",
+				actions: JSON.stringify([
+					{ action: "hide" },
+					{ action: "click", ref: "@e1", ...step },
+				]),
+			},
+		});
+		expect((await runPointerSequence({ client, options })).success).toBe(false);
+		expect(post).not.toHaveBeenCalled();
+		expect(requireCapability).not.toHaveBeenCalled();
+	});
+
+	it("rejects an old editor before dispatching earlier steps or starting a recording", async () => {
+		const { client, post, requireCapability } = createClient();
+		requireCapability.mockRejectedValue(new Error("Unsupported version"));
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				record: "preflight.mp4",
+				actions: JSON.stringify([
+					{ action: "hide" },
+					{ action: "click", ref: "@e1", holdMs: 0 },
+				]),
+			},
+		});
+		await expect(handlePointerCommand({ client, options })).rejects.toThrow(
+			"Unsupported version"
+		);
+		expect(requireCapability).toHaveBeenCalledWith(capability);
+		expect(post).not.toHaveBeenCalled();
 	});
 });

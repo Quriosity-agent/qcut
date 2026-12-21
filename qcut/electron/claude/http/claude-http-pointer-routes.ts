@@ -22,6 +22,8 @@ import type {
 	EditorWindowsResult,
 } from "../../types/claude-api.js";
 import {
+	clickFitsDeadline,
+	MAX_CLICK_HOLD_MS,
 	MAX_NAMED_POINTERS,
 	MAX_SWARM_DURATION_MS,
 	POINTER_REQUEST_TIMEOUT_MS,
@@ -380,15 +382,34 @@ export function parseTargetRequest({
 	if (durationMs !== undefined && durationMs < 0) {
 		throw new HttpError(400, "Pointer 'durationMs' must be >= 0.");
 	}
+	const holdMs = parseFiniteNumber({ value: parsed.holdMs, field: "holdMs" });
+	if (holdMs !== undefined && (holdMs < 0 || holdMs > MAX_CLICK_HOLD_MS)) {
+		throw new HttpError(
+			400,
+			"Pointer 'holdMs' must be between 0 and " + MAX_CLICK_HOLD_MS + "."
+		);
+	}
 	// Only the click route honors these; double-click and right-click fix the
 	// button and count themselves, and move/hover never press anything.
 	if (
 		action !== "click" &&
-		(isProvided(parsed.button) || isProvided(parsed.clickCount))
+		(isProvided(parsed.button) ||
+			isProvided(parsed.clickCount) ||
+			holdMs !== undefined)
 	) {
 		throw new HttpError(
 			400,
-			`Pointer 'button' and 'clickCount' apply to the click route only; '${action}' would ignore them.`
+			`Pointer 'button', 'clickCount' and 'holdMs' apply to the click route only; '${action}' would ignore them.`
+		);
+	}
+	const clickCount = parseAgentPointerClickCount({ value: parsed.clickCount });
+	if (
+		action === "click" &&
+		!clickFitsDeadline({ durationMs, holdMs, clickCount })
+	) {
+		throw new HttpError(
+			400,
+			"Click movement, holds and gaps must fit within the pointer request timeout."
 		);
 	}
 	return {
@@ -397,7 +418,8 @@ export function parseTargetRequest({
 		durationMs,
 		modifiers: parseAgentPointerModifiers({ value: parsed.modifiers }),
 		button: parseAgentPointerButton({ value: parsed.button }),
-		clickCount: parseAgentPointerClickCount({ value: parsed.clickCount }),
+		clickCount,
+		...(holdMs !== undefined ? { holdMs } : {}),
 		pointerId: parsePointerId({ value: parsed.pointerId }),
 		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
 	};

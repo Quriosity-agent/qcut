@@ -13,6 +13,7 @@ import type {
 } from "../../types/claude-api.js";
 import type { EditorApiClient } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
+import { scaledTargetTiming } from "./cli-handlers-pointer-click.js";
 import type { CLIRunOptions, CLIResult } from "./cli-runner/types.js";
 import {
 	sleep,
@@ -138,13 +139,14 @@ export async function postTargetAction({
 	if (!inputFields.ok) return { success: false, error: inputFields.error };
 
 	await requirePointerInputSupport({ client, options });
-	const speed = speedMultiplier(options);
 	const data = await client.post(`/api/claude/pointer/${action}`, {
 		...target.target,
 		inputMode: pointerInputMode({ options }),
-		...(options.speed !== undefined || options.durationMs !== undefined
-			? { durationMs: scaledDuration(options.durationMs, speed, 220) }
-			: {}),
+		...scaledTargetTiming({
+			durationMs: options.durationMs,
+			speed: options.speed,
+			holdMs: action === "click" ? options.holdMs : undefined,
+		}),
 		...inputFields.fields,
 		...pointerScope(options),
 	});
@@ -656,14 +658,14 @@ export async function handleDropFiles({
 
 	await requirePointerInputSupport({ client, options });
 	await client.requireCapability(HTML5_DRAG_CAPABILITY);
-	const speed = speedMultiplier(options);
 	const data = await client.post("/api/claude/pointer/drop-files", {
 		...target.target,
 		files,
 		inputMode: pointerInputMode({ options }),
-		...(options.speed !== undefined || options.durationMs !== undefined
-			? { durationMs: scaledDuration(options.durationMs, speed, 220) }
-			: {}),
+		...scaledTargetTiming({
+			durationMs: options.durationMs,
+			speed: options.speed,
+		}),
 		...inputFields.fields,
 		...pointerScope(options),
 	});

@@ -10,6 +10,7 @@ import {
 } from "./ffmpeg/color-settings";
 import { buildVideoColorFilter } from "./ffmpeg/color-filter";
 import { buildVideoColorFilterGraph } from "./ffmpeg/color-filter-graph";
+import { buildStaticGradeMask } from "./ffmpeg/static-grade-mask";
 import { buildChromaKeyFilterGraph } from "./ffmpeg/chroma-key-filter";
 import { buildCustomCutoutExpression } from "./ffmpeg/custom-cutout-expression";
 import {
@@ -550,7 +551,17 @@ function starMaskExpression(x: string, y: string): string {
 	return polygonMaskExpression({ points, x, y });
 }
 
-function buildSingleMaskExpression(input: VideoMask, fps: number): string {
+function buildSingleMaskExpression({
+	mask: input,
+	fps,
+	pointX = "X/W",
+	pointY = "Y/H",
+}: {
+	mask: VideoMask;
+	fps: number;
+	pointX?: string;
+	pointY?: string;
+}): string {
 	const mask = { ...DEFAULT_MASK, ...input };
 	const value = (property: string, fallback: number) =>
 		buildMaskKeyframeExpression({ mask, property, fallback, fps });
@@ -560,8 +571,8 @@ function buildSingleMaskExpression(input: VideoMask, fps: number): string {
 	const height = `max(0.001,(${value("height", mask.height)})+2*(${value("expansion", mask.expansion ?? 0)}))`;
 	const rotation = value("rotation", mask.rotation);
 	const angle = `(-(${rotation})*PI/180)`;
-	const x = `((X/W-(${centerX}))*cos(${angle})-(Y/H-(${centerY}))*sin(${angle}))`;
-	const y = `((X/W-(${centerX}))*sin(${angle})+(Y/H-(${centerY}))*cos(${angle}))`;
+	const x = `((${pointX}-(${centerX}))*cos(${angle})-(${pointY}-(${centerY}))*sin(${angle}))`;
+	const y = `((${pointX}-(${centerX}))*sin(${angle})+(${pointY}-(${centerY}))*cos(${angle}))`;
 	const feather = `max(0,${value("feather", mask.feather)})`;
 	let expression: string;
 	if (mask.type === "rectangle" || mask.type === "text") {
@@ -613,13 +624,11 @@ export function buildVideoMaskExpression(visual: VideoVisual): string {
 				: []
 	).filter((mask) => mask.enabled !== false && mask.type !== "none");
 	if (masks.length === 0) return "1";
-	let expression = buildSingleMaskExpression(
-		masks[0],
-		visual.keyframeFps || 30
-	);
+	const fps = visual.keyframeFps || 30;
+	let expression = buildSingleMaskExpression({ mask: masks[0], fps });
 	for (let index = 1; index < masks.length; index += 1) {
 		const mask = masks[index];
-		const next = buildSingleMaskExpression(mask, visual.keyframeFps || 30);
+		const next = buildSingleMaskExpression({ mask, fps });
 		if (mask.blendMode === "subtract") {
 			expression = `(${expression})*(1-(${next}))`;
 		} else if (mask.blendMode === "intersect") {
@@ -1602,13 +1611,30 @@ function buildSegmentFilters({
 		});
 		steps.push(...colorGraph.filterSteps);
 		if (colorGraph.applied) {
-			steps.push(
-				`[${colorGraph.outputLabel}]geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':` +
-					`a='alpha(X,Y)*(${buildColorGradeMaskExpression(visual)})'[${gradedMask}]`
-			);
-			steps.push(
-				`[${colorBase}][${gradedMask}]overlay=0:0:format=auto[${adjusted}]`
-			);
+			const staticMask = buildStaticGradeMask({
+				masks: colorGradeMasks(visual),
+				invert: visual.color.mask.invert,
+				width,
+				height,
+				coverage: (params) => buildSingleMaskExpression({ ...params, fps }),
+			});
+			if (staticMask) {
+				// Blend RGB only. Re-overlaying the source would raise partially transparent alpha.
+				steps.push(
+					`[${colorBase}]format=gbrap[${colorBase}_rgb]`,
+					`[${colorGraph.outputLabel}]format=gbrap[${adjusted}_rgb]`,
+					`${staticMask}[${gradedMask}]`,
+					`[${colorBase}_rgb][${adjusted}_rgb][${gradedMask}]maskedmerge=planes=7,format=rgba[${adjusted}]`
+				);
+			} else {
+				steps.push(
+					`[${colorGraph.outputLabel}]geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':` +
+						`a='alpha(X,Y)*(${buildColorGradeMaskExpression(visual)})'[${gradedMask}]`
+				);
+				steps.push(
+					`[${colorBase}][${gradedMask}]overlay=0:0:format=auto[${adjusted}]`
+				);
+			}
 			current = adjusted;
 		} else {
 			steps.push(`[${colorInput}]nullsink`);

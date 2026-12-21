@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	createCanvasRecorder,
 	normalizeScreenRecordingQualityPreset,
 	resolveContainedCaptureRect,
 	resolveScreenRecordingQuality,
@@ -112,5 +113,81 @@ describe("screen recording quality", () => {
 			width: 1920,
 			height: 982.5,
 		});
+	});
+});
+
+describe("canvas recording encoder", () => {
+	const stream = {} as MediaStream;
+	const avc = "video/x-matroska;codecs=avc1";
+	const quality = resolveScreenRecordingQuality({ preset: "2160p" });
+
+	function stubRecorder({
+		supported = true,
+		error,
+	}: {
+		supported?: boolean;
+		error?: DOMException;
+	} = {}) {
+		const attempts: MediaRecorderOptions[] = [];
+		vi.stubGlobal(
+			"MediaRecorder",
+			class {
+				static isTypeSupported(type: string) {
+					return supported && type === avc;
+				}
+				constructor(_stream: MediaStream, options: MediaRecorderOptions) {
+					attempts.push(options);
+					if (options.mimeType === avc && error) throw error;
+				}
+			}
+		);
+		return attempts;
+	}
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("uses AVC for UHD canvas capture in either orientation", () => {
+		const attempts = stubRecorder();
+		createCanvasRecorder({ stream, quality });
+		createCanvasRecorder({
+			stream,
+			quality: resolveScreenRecordingQuality({ width: 2160, height: 3840 }),
+		});
+		expect(attempts).toEqual(
+			Array(2).fill({ mimeType: avc, videoBitsPerSecond: 40_000_000 })
+		);
+	});
+
+	it("preserves the default below UHD and explicit codec requests at UHD", () => {
+		const attempts = stubRecorder();
+		createCanvasRecorder({
+			stream,
+			quality: resolveScreenRecordingQuality({ preset: "1080p" }),
+		});
+		createCanvasRecorder({ stream, quality, mimeType: "video/webm" });
+		expect(attempts).toEqual([
+			{ videoBitsPerSecond: 14_000_000 },
+			{ mimeType: "video/webm", videoBitsPerSecond: 40_000_000 },
+		]);
+	});
+
+	it("keeps the default encoder without AVC support", () => {
+		const attempts = stubRecorder({ supported: false });
+		createCanvasRecorder({ stream, quality });
+		expect(attempts).toEqual([{ videoBitsPerSecond: 40_000_000 }]);
+	});
+
+	it("retries only when the stream cannot use the advertised codec", () => {
+		const attempts = stubRecorder({
+			error: new DOMException("unsupported", "NotSupportedError"),
+		});
+		createCanvasRecorder({ stream, quality });
+		expect(attempts.map(({ mimeType }) => mimeType)).toEqual([avc, undefined]);
+		const denied = new DOMException("denied", "SecurityError");
+		stubRecorder({ error: denied });
+		expect(() => createCanvasRecorder({ stream, quality })).toThrow(
+			expect.objectContaining({ name: "SecurityError" })
+		);
 	});
 });

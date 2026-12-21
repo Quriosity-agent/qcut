@@ -38,7 +38,9 @@ import {
 } from "@/lib/color/color-curve-keyframes";
 import { buildSecondaryCurve } from "@/lib/color/color-secondary-curves";
 import {
+	copyGradeToClip,
 	createColorPreset,
+	getGradeTargets,
 	loadColorPresets,
 	persistColorPresets,
 } from "@/lib/color/color-presets";
@@ -274,23 +276,29 @@ export function ColorPropertiesPanel({
 		});
 	};
 	const applySettingsToAllMedia = () => {
-		const color = structuredClone(settings);
-		const adjustments = buildLegacyColorAdjustments({ settings: color });
-		let applied = 0;
-		pushHistory();
-		for (const track of tracks) {
-			for (const candidate of track.elements) {
-				if (candidate.type !== "media" || candidate.id === element.id) continue;
-				updateMediaElement(
-					track.id,
-					candidate.id,
-					{ color: structuredClone(color), adjustments },
-					false
-				);
-				applied += 1;
-			}
+		const targets = getGradeTargets({
+			tracks,
+			mediaItems: useMediaStore.getState().mediaItems,
+			sourceId: element.id,
+		});
+		if (targets.length === 0) {
+			toast.info("没有其他可调色的视频或图片片段");
+			return;
 		}
-		toast.success(`已将调色应用到 ${applied} 个片段`);
+		pushHistory();
+		for (const { trackId, element: target } of targets) {
+			const color = copyGradeToClip({ source: settings, target: target.color });
+			updateMediaElement(
+				trackId,
+				target.id,
+				{
+					color,
+					adjustments: buildLegacyColorAdjustments({ settings: color }),
+				},
+				false
+			);
+		}
+		toast.success(`已将调色应用到 ${targets.length} 个片段`);
 	};
 	const saveColorPreset = (name?: string) => {
 		const preset = createColorPreset({ settings, name });
@@ -313,14 +321,7 @@ export function ColorPropertiesPanel({
 			element: { color: preset.color, adjustments: undefined },
 		});
 		persistSettings({
-			next: {
-				...normalized,
-				mask: structuredClone(settings.mask),
-				keyframes: structuredClone(settings.keyframes ?? {}),
-				curveShapeKeyframes: structuredClone(
-					settings.curveShapeKeyframes ?? {}
-				),
-			},
+			next: copyGradeToClip({ source: normalized, target: settings }),
 		});
 		toast.success(`已应用 ${preset.name}`);
 	};
@@ -475,7 +476,7 @@ export function ColorPropertiesPanel({
 						<ColorSecondaryCurvesSettings bindings={bindings} />
 					</TabsContent>
 					<TabsContent value="wheels" className="mt-2">
-						<ColorWheelSettingsPanel bindings={bindings} />
+						<ColorWheelSettingsPanel bindings={bindings} showApplyAll />
 					</TabsContent>
 					<TabsContent value="mask" className="mt-3">
 						<MediaMaskProperties

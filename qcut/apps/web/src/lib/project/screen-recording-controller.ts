@@ -15,6 +15,7 @@ import {
 } from "@/lib/screen-recording/audio-capture";
 import { waitForFirstRecordingChunk } from "@/lib/project/screen-recording-readiness";
 import {
+	createCanvasRecorder,
 	normalizeScreenRecordingQualityPreset,
 	resolveContainedCaptureRect,
 	resolveScreenRecordingQuality,
@@ -629,27 +630,16 @@ export async function startScreenRecording({
 			outputHeight: recordingQuality.height,
 		});
 
-		let streamForRecorder: MediaStream;
-		if (canvasStream) {
-			streamForRecorder = canvasStream.stream;
-		} else {
-			streamForRecorder = recordingStream;
-		}
-
-		const mediaRecorderOptions: MediaRecorderOptions = {
-			videoBitsPerSecond: recordingQuality.videoBitsPerSecond,
-		};
-		if (!canvasStream) {
-			const resolvedMimeType = options.mimeType ?? mimeType;
-			if (resolvedMimeType) {
-				mediaRecorderOptions.mimeType = resolvedMimeType;
-			}
-		}
-
-		const recordingMediaRecorder = new MediaRecorder(
-			streamForRecorder,
-			mediaRecorderOptions
-		);
+		const recordingMediaRecorder = canvasStream
+			? createCanvasRecorder({
+					stream: canvasStream.stream,
+					quality: recordingQuality,
+					mimeType: options.mimeType,
+				})
+			: new MediaRecorder(recordingStream, {
+					videoBitsPerSecond: recordingQuality.videoBitsPerSecond,
+					mimeType: options.mimeType ?? mimeType ?? undefined,
+				});
 		mediaRecorder = recordingMediaRecorder;
 
 		const recordingRuntimeState: ActiveRecordingRuntimeState = {
@@ -658,7 +648,7 @@ export async function startScreenRecording({
 			sourceName: startResult.sourceName,
 			filePath: startResult.filePath,
 			startedAt: startResult.startedAt,
-			mimeType: startResult.mimeType,
+			mimeType: recordingMediaRecorder.mimeType || startResult.mimeType,
 			mediaRecorder: recordingMediaRecorder,
 			mediaStream,
 			chunkWriteQueue: Promise.resolve(),
@@ -704,9 +694,12 @@ export async function startScreenRecording({
 			}),
 		});
 		recordingRuntimeState.firstChunkAt = readiness.readyAt;
+		recordingRuntimeState.mimeType =
+			recordingMediaRecorder.mimeType || recordingRuntimeState.mimeType;
 
 		return {
 			...startResult,
+			mimeType: recordingRuntimeState.mimeType,
 			firstChunkAt: readiness.readyAt,
 			captureStartedAt,
 			readyAt: readiness.readyAt,

@@ -197,6 +197,47 @@ describe("AgentPointerController", () => {
 		});
 	});
 
+	it("dispatches a zero-duration click without intermediate hover or press timers", async () => {
+		const sleep = vi.fn(async () => {});
+		const { controller, debuggerCommands, visualStates } = createPointerHarness(
+			{ sleep }
+		);
+		await controller.click({ x: 20, y: 40, pointerId: "mix" });
+		expect(sleep).toHaveBeenCalledWith({ durationMs: 55 });
+		sleep.mockClear();
+		debuggerCommands.length = 0;
+		await controller.click({
+			x: 660,
+			y: 300,
+			durationMs: 0,
+			holdMs: 0,
+			pointerId: "mix",
+		});
+		expect(sleep).not.toHaveBeenCalled();
+		expect(debuggerCommands.map(({ params }) => params?.type)).toEqual([
+			"mouseMoved",
+			"mousePressed",
+			"mouseReleased",
+		]);
+		expect(visualStates.at(-1)).toMatchObject({
+			x: 660,
+			y: 300,
+			pressed: false,
+			pointerId: "mix",
+		});
+		await controller.hide();
+	});
+	it("keeps multi-click gaps independent from the requested hold", async () => {
+		const sleep = vi.fn(async () => {});
+		const { controller } = createPointerHarness({ sleep });
+		await controller.click({ x: 30, y: 45, clickCount: 2, holdMs: 12 });
+		expect(sleep.mock.calls).toEqual([
+			[{ durationMs: 12 }],
+			[{ durationMs: 80 }],
+			[{ durationMs: 12 }],
+		]);
+		await controller.hide();
+	});
 	it("moves through intermediate hover points", async () => {
 		const harness = createPointerHarness();
 		await harness.controller.move({
@@ -1014,6 +1055,37 @@ describe("original input deadline", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+	it("rejects a hold that no longer fits after resolving a snapshot target", async () => {
+		vi.useFakeTimers();
+		try {
+			const { controller, resolveRef, resolvedTarget, debuggerCommands } =
+				createPointerHarness();
+			resolveRef.mockImplementationOnce(async () => {
+				vi.advanceTimersByTime(80);
+				return resolvedTarget;
+			});
+			await expect(
+				controller.click({
+					ref: "@e12",
+					durationMs: 0,
+					holdMs: 50,
+					deadline: Date.now() + 100,
+				})
+			).rejects.toMatchObject({ statusCode: 504 });
+			expect(debuggerCommands.map(({ params }) => params?.type)).toEqual([
+				"mouseMoved",
+			]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("never starts a multi-click that cannot finish before the deadline", async () => {
+		const { controller, debuggerCommands } = createPointerHarness();
+		await expect(
+			controller.click({ x: 50, y: 30, clickCount: 3, holdMs: 10_000 })
+		).rejects.toMatchObject({ statusCode: 504 });
+		expect(debuggerCommands).toHaveLength(0);
 	});
 	it("does not dispatch mouse input after slow ref resolution", async () => {
 		vi.useFakeTimers();

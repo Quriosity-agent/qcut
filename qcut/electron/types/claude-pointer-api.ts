@@ -48,7 +48,29 @@ export interface AgentPointerSwarmRequest extends AgentPointerWindowRequest {
 
 export const POINTER_REQUEST_TIMEOUT_MS = 15_000;
 export const MAX_NAMED_POINTERS = 12;
+export const MAX_CLICK_HOLD_MS = 10_000;
 export const MAX_SWARM_DURATION_MS = 5_000;
+export const POINTER_PRESS_MS = 55;
+export const POINTER_DOUBLE_CLICK_GAP_MS = 80;
+
+export function clickFitsDeadline({
+	durationMs = 0,
+	holdMs = POINTER_PRESS_MS,
+	clickCount = 1,
+	remainingMs = POINTER_REQUEST_TIMEOUT_MS,
+}: {
+	durationMs?: number;
+	holdMs?: number;
+	clickCount?: number;
+	remainingMs?: number;
+}): boolean {
+	return (
+		durationMs +
+			holdMs * clickCount +
+			(clickCount - 1) * POINTER_DOUBLE_CLICK_GAP_MS <
+		remainingMs
+	);
+}
 
 export interface AgentPointerInputOptions extends AgentPointerScope {
 	inputMode?: AgentPointerInputMode;
@@ -110,6 +132,8 @@ export interface AgentPointerClickRequest
 		AgentPointerInputOptions,
 		AgentPointerModifierOptions {
 	durationMs?: number;
+	/** Milliseconds between mouseDown and mouseUp. Zero skips the hold. */
+	holdMs?: number;
 	/** Mouse button for `click`; `double-click` and `right-click` fix their own. */
 	button?: AgentPointerButton;
 	/** Number of press cycles for `click` (1 to 3); 3 selects a paragraph in text. */

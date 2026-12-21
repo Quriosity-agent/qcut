@@ -258,6 +258,10 @@ const PARAM_PROPERTIES: Record<string, ParamProperty> = {
 		type: "number",
 		description: "Movement duration in milliseconds, 0–5000 (--duration-ms).",
 	},
+	holdMs: {
+		type: "number",
+		description: "Hold each click for 0–10000 ms before release (--hold-ms).",
+	},
 	pointerId: {
 		type: "string",
 		description: "Name of the virtual cursor to control (--pointer-id).",
@@ -1084,6 +1088,7 @@ function getCommandParamsSchema({
 		if (module === "pointer") {
 			removeKey({ values: required, key: "projectId" });
 			add("pointerId", "windowId");
+			if (action === "click") add("durationMs", "holdMs");
 			if (action !== "hide") add("foreground");
 			if (action === "drag") {
 				add("fromRef", "fromX", "fromY", "toRef", "toX", "toY");

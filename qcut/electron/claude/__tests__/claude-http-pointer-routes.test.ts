@@ -96,7 +96,33 @@ describe("parseAgentPointerTarget", () => {
 		);
 	});
 
-	it("rejects button and clickCount on routes that ignore them", () => {
+	it.each([0, 55, 10_000])("preserves a %d ms click hold", (holdMs) => {
+		expect(parseTargetRequest({ body: { x: 1, y: 2, holdMs } }).holdMs).toBe(
+			holdMs
+		);
+	});
+	it.each([
+		-1,
+		10001,
+		Infinity,
+		NaN,
+		"0",
+		null,
+	])("rejects invalid click hold %s", (holdMs) => {
+		expect(() => parseTargetRequest({ body: { x: 1, y: 2, holdMs } })).toThrow(
+			"holdMs"
+		);
+	});
+	it("validates movement, all press cycles and gaps against the original deadline", () => {
+		const body = { x: 1, y: 2, holdMs: 4800, clickCount: 3 };
+		expect(() =>
+			parseTargetRequest({ body: { ...body, durationMs: 440 } })
+		).toThrow("request timeout");
+		expect(
+			parseTargetRequest({ body: { ...body, durationMs: 439 } }).holdMs
+		).toBe(4800);
+	});
+	it("rejects button, holdMs and clickCount on routes that ignore them", () => {
 		expect(
 			parseTargetRequest({ body: { x: 10, y: 20, button: "middle" } }).button
 		).toBe("middle");
@@ -108,6 +134,9 @@ describe("parseAgentPointerTarget", () => {
 		] as const) {
 			expect(() =>
 				parseTargetRequest({ body: { x: 10, y: 20, button: "middle" }, action })
+			).toThrow("click route only");
+			expect(() =>
+				parseTargetRequest({ body: { x: 10, y: 20, holdMs: 0 }, action })
 			).toThrow("click route only");
 			expect(() =>
 				parseTargetRequest({ body: { x: 10, y: 20, clickCount: 2 }, action })

@@ -1,67 +1,52 @@
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { copyFile, mkdir, rm, stat } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
+import { expectColorExportParity } from "./helpers/color-export-parity";
 import path from "node:path";
-import type { Page } from "@playwright/test";
-import {
-	createTestProject,
-	expect,
-	importTestVideo,
-	test,
-} from "./helpers/electron-helpers";
+import type { Locator, Page } from "@playwright/test";
+import type { useTimelineStore } from "../../stores/timeline-store";
+import type { usePlaybackStore } from "../../stores/editor/playback-store";
+import { addSampleVideo } from "./helpers/sample-video";
+import { createTestProject, expect, test } from "./helpers/electron-helpers";
 
 const outputDir =
 	process.env.QCUT_COLOR_AUDIT_DIR ??
 	path.join(process.env.TMPDIR ?? "/tmp", "qcut-color-visual-audit");
 
-function expectRenderParity({
-	nativePath,
-	muxerPath,
-}: {
-	nativePath: string;
-	muxerPath: string;
-}) {
-	const platform = `${process.platform}-${process.arch === "arm64" ? "arm64" : "x64"}`;
-	const ffmpegPath = path.resolve(
-		"electron/resources/ffmpeg",
-		platform,
-		"ffmpeg"
-	);
-	if (!existsSync(ffmpegPath)) return;
-	const comparison = spawnSync(
-		ffmpegPath,
-		[
-			"-hide_banner",
-			"-i",
-			nativePath,
-			"-i",
-			muxerPath,
-			"-filter_complex",
-			"[0:v]scale=854:480,trim=duration=0.9,settb=1/30,setpts=PTS-STARTPTS[native];" +
-				"[1:v]trim=duration=0.9,settb=1/30,setpts=PTS-STARTPTS[muxer];" +
-				"[native][muxer]ssim",
-			"-an",
-			"-f",
-			"null",
-			"-",
-		],
-		{ encoding: "utf8", timeout: 30_000 }
-	);
-	expect(comparison.status, comparison.stderr).toBe(0);
-	const score = Number(/SSIM[^\n]*All:([0-9.]+)/.exec(comparison.stderr)?.[1]);
-	expect(score).toBeGreaterThan(0.9);
+interface ColorWindow extends Window {
+	__timelineStore: typeof useTimelineStore;
+	__playbackStore: typeof usePlaybackStore;
 }
 
-async function addVideo({ page }: { page: Page }) {
-	const mediaItem = page.getByTestId("media-item").first();
-	await expect(mediaItem).toBeVisible();
-	await mediaItem.hover();
-	await mediaItem.locator("button").first().click({ force: true });
-	const clip = page.locator(
-		'[data-testid="timeline-track"][data-track-type="media"] [data-testid="timeline-element"]'
+async function readColor({ page }: { page: Page }) {
+	return page.evaluate(() => {
+		const timeline = (
+			window as unknown as ColorWindow
+		).__timelineStore.getState();
+		const element = timeline.tracks
+			.flatMap((track) => track.elements)
+			.find((candidate) => candidate.type === "media");
+		if (!element?.color) throw new Error("Missing media color settings");
+		return {
+			color: element.color,
+			masks: element.masks,
+			legacy: element.adjustments,
+		};
+	});
+}
+
+async function seek({ page, seconds }: { page: Page; seconds: number }) {
+	await page.evaluate(
+		({ seconds }) => {
+			const { __timelineStore, __playbackStore } =
+				window as unknown as ColorWindow;
+			const element = __timelineStore
+				.getState()
+				.tracks.flatMap((track) => track.elements)
+				.find((candidate) => candidate.type === "media");
+			if (!element) throw new Error("Missing video clip");
+			__playbackStore.getState().seek(element.startTime + seconds);
+		},
+		{ seconds }
 	);
-	await expect(clip).toHaveCount(1);
-	await clip.click();
 }
 
 async function setColorNumber({
@@ -73,21 +58,40 @@ async function setColorNumber({
 	label: string;
 	value: number;
 }) {
-	const input = page.getByLabel(`${label} value`);
+	const input = page.getByLabel(`${label}数值`, { exact: true });
 	await input.fill(String(value));
+	// Tab focuses the adjacent keyframe button and its tooltip covers the previous row.
+	await input.blur();
+}
+
+async function enableModule({ panel, id }: { panel: Locator; id: string }) {
+	const section = panel.getByTestId(`color-module-${id}`);
+	const summary = section.locator(":scope > summary");
+	const toggle = summary.getByRole("checkbox", { name: /^启用/ });
+	if (!(await toggle.isChecked())) await toggle.click();
+	if (!(await section.evaluate((node: HTMLDetailsElement) => node.open)))
+		await summary.click();
+	return section;
+}
+
+async function setCurveOutput({
+	section,
+	label,
+	output,
+}: {
+	section: Locator;
+	label: string;
+	output: number;
+}) {
+	await section
+		.getByRole("button", { name: `${label} curve editor` })
+		.click({ position: { x: 165, y: 70 } });
+	const input = section.getByLabel(`${label} 曲线点输出`);
+	await input.fill(String(output));
 	await input.press("Tab");
 }
 
-async function enableModule({
-	panel,
-	name,
-}: {
-	panel: ReturnType<Page["getByTestId"]>;
-	name: string;
-}) {
-	const toggle = panel.getByLabel(`Enable ${name}`);
-	if (!(await toggle.isChecked())) await toggle.click();
-}
+test.use({ appLocale: "zh" });
 
 test.describe("Professional color properties", () => {
 	test("grades, keyframes, scopes, masks, and renders a pixel preview", async ({
@@ -95,34 +99,38 @@ test.describe("Professional color properties", () => {
 		page,
 	}) => {
 		test.setTimeout(240_000);
-		await rm(outputDir, { recursive: true, force: true });
+		page.setDefaultTimeout(12_000);
+
 		await mkdir(outputDir, { recursive: true });
 		await createTestProject(page, "Professional Color Audit");
-		await importTestVideo(page);
-		await addVideo({ page });
+		await addSampleVideo({ page });
 		await page.getByTestId("panel-tab-properties").click();
 		const properties = page.getByTestId("media-properties");
-		await properties.getByRole("tab", { name: "Adjust" }).click();
+		await properties.getByRole("tab", { name: "调整" }).click();
 		const panel = properties.getByTestId("color-properties-panel");
 		await expect(panel).toBeVisible();
-		await expect(panel.getByRole("tab")).toHaveCount(6);
-		await enableModule({ panel, name: "Smart correction" });
-		const smartModule = panel.getByTestId("color-module-smart");
-		if (
-			!(await smartModule.evaluate((node) => (node as HTMLDetailsElement).open))
-		) {
-			await smartModule.locator("summary").click();
-		}
-		await smartModule.getByRole("button", { name: "Auto" }).click();
+		const capture = ({
+			name,
+			target = panel,
+		}: {
+			name: string;
+			target?: Locator;
+		}) =>
+			target.screenshot({
+				path: path.join(outputDir, name),
+				animations: "disabled",
+			});
+		await expect(panel.getByRole("tab")).toHaveText([
+			"基础",
+			"HSL",
+			"曲线",
+			"色轮",
+			"蒙版",
+		]);
+		const smartModule = await enableModule({ panel, id: "smart" });
+		await smartModule.getByRole("button", { name: "自动校色" }).click();
 		await expect
-			.poll(() =>
-				page.evaluate(() => {
-					const element = (window as any).__timelineStore
-						.getState()
-						.tracks.flatMap((track: any) => track.elements)[0];
-					return element.color.smart.status;
-				})
-			)
+			.poll(async () => (await readColor({ page })).color.smart.status)
 			.toBe("ready");
 		await smartModule
 			.locator('input[type="file"]')
@@ -130,244 +138,154 @@ test.describe("Professional color properties", () => {
 				path.resolve("apps/web/src/test/e2e/fixtures/media/sample-image.png")
 			);
 		await expect
-			.poll(() =>
-				page.evaluate(() => {
-					const element = (window as any).__timelineStore
-						.getState()
-						.tracks.flatMap((track: any) => track.elements)[0];
-					return element.color.smart.referenceName;
-				})
-			)
+			.poll(async () => (await readColor({ page })).color.smart.referenceName)
 			.toBe("sample-image.png");
-		await smartModule.screenshot({
-			path: path.join(outputDir, "00-smart-color-match.png"),
-			animations: "disabled",
-		});
+		await capture({ name: "00-smart-color-match.png", target: smartModule });
 
-		await setColorNumber({ page, label: "Exposure", value: 0.6 });
-		await setColorNumber({ page, label: "Highlights", value: -18 });
-		await setColorNumber({ page, label: "Shadows", value: 24 });
-		await setColorNumber({ page, label: "Vibrance", value: 32 });
-		await setColorNumber({ page, label: "Grain", value: 8 });
-		await panel.getByLabel("Add Exposure keyframe").click();
-		await page.evaluate(() => {
-			const element = (window as any).__timelineStore
-				.getState()
-				.tracks.flatMap((track: any) => track.elements)[0];
-			(window as any).__playbackStore.getState().seek(element.startTime + 1);
-		});
-		await setColorNumber({ page, label: "Exposure", value: -0.3 });
-		await expect(panel.getByLabel("Previous Exposure keyframe")).toBeEnabled();
-		await panel.screenshot({
-			path: path.join(outputDir, "01-basic-keyframes.png"),
-			animations: "disabled",
-		});
+		await setColorNumber({ page, label: "曝光", value: 0.6 });
+		await setColorNumber({ page, label: "高光", value: -18 });
+		await setColorNumber({ page, label: "阴影", value: 24 });
+		await setColorNumber({ page, label: "自然饱和度", value: 32 });
+		await setColorNumber({ page, label: "颗粒", value: 8 });
+		await panel.getByLabel("添加曝光关键帧").click();
+		await seek({ page, seconds: 1 });
+		await setColorNumber({ page, label: "曝光", value: -0.3 });
+		await expect(panel.getByLabel("上一个曝光关键帧")).toBeEnabled();
+		await capture({ name: "01-basic-keyframes.png" });
 
-		await enableModule({ panel, name: "LUT" });
-		const lutModule = panel.getByTestId("color-module-lut");
-		if (
-			!(await lutModule.evaluate((node) => (node as HTMLDetailsElement).open))
-		) {
-			await lutModule.locator("summary").click();
-		}
-		await panel.getByLabel("LUT preset").click();
-		await page.getByRole("option", { name: "Cinematic Teal & Gold" }).click();
-		await setColorNumber({ page, label: "Intensity", value: 72 });
-		await setColorNumber({ page, label: "Skin protection", value: 45 });
-		await lutModule.screenshot({
-			path: path.join(outputDir, "02-lut.png"),
-			animations: "disabled",
-		});
+		const lutModule = await enableModule({ panel, id: "lut" });
+		await panel.getByLabel("LUT 预设").click();
+		await page.getByRole("option", { name: "电影青橙" }).click();
+		await setColorNumber({ page, label: "强度", value: 72 });
+		await setColorNumber({ page, label: "肤色保护", value: 45 });
+		await capture({ name: "02-lut.png", target: lutModule });
 
-		await enableModule({ panel, name: "Color management" });
-		const managementModule = panel.getByTestId("color-module-management");
-		if (
-			!(await managementModule.evaluate(
-				(node) => (node as HTMLDetailsElement).open
-			))
-		) {
-			await managementModule.locator("summary").click();
-		}
-		await managementModule.getByLabel("Input").click();
+		const managementModule = await enableModule({ panel, id: "management" });
+		await managementModule.getByLabel("输入色彩空间").click();
 		await page.getByRole("option", { name: "Display P3" }).click();
-		await managementModule.getByLabel("Working").click();
+		await managementModule.getByLabel("工作色彩空间").click();
 		await page.getByRole("option", { name: "ACEScg" }).click();
-		await managementModule.getByLabel("Output").click();
+		await managementModule.getByLabel("输出色彩空间").click();
 		await page.getByRole("option", { name: "Rec.709" }).click();
-		await managementModule.getByLabel("Tone mapping").click();
+		await managementModule.getByLabel("色调映射").click();
 		await page.getByRole("option", { name: "ACES" }).click();
-		await setColorNumber({ page, label: "Peak luminance", value: 1_000 });
-		await managementModule.screenshot({
-			path: path.join(outputDir, "02b-color-management.png"),
-			animations: "disabled",
+		await setColorNumber({ page, label: "峰值亮度", value: 1_000 });
+		await capture({
+			name: "02b-color-management.png",
+			target: managementModule,
 		});
 
 		await panel.getByRole("tab", { name: "HSL" }).click();
-		await enableModule({ panel, name: "HSL secondary" });
-		await setColorNumber({ page, label: "Hue", value: 18 });
-		await setColorNumber({ page, label: "Saturation", value: 28 });
-		await panel.screenshot({
-			path: path.join(outputDir, "03-hsl.png"),
-			animations: "disabled",
-		});
-		await panel.getByLabel("Reset HSL secondary").click();
+		await enableModule({ panel, id: "hsl" });
+		await setColorNumber({ page, label: "色相", value: 18 });
+		await setColorNumber({ page, label: "饱和度", value: 28 });
+		await capture({ name: "03-hsl.png" });
+		await panel.getByLabel("重置HSL 二级调色").click();
 		await expect
-			.poll(() =>
-				page.evaluate(() => {
-					const element = (window as any).__timelineStore
-						.getState()
-						.tracks.flatMap((track: any) => track.elements)[0];
-					return {
-						enabled: element.color.hsl.enabled,
-						hue: element.color.hsl.ranges.red.hue,
-					};
-				})
-			)
-			.toEqual({ enabled: false, hue: 0 });
-		await enableModule({ panel, name: "HSL secondary" });
-		await setColorNumber({ page, label: "Hue", value: 18 });
-		await setColorNumber({ page, label: "Saturation", value: 28 });
-		await panel.getByLabel("Add Hue keyframe").click();
-		await page.evaluate(() => {
-			const element = (window as any).__timelineStore
-				.getState()
-				.tracks.flatMap((track: any) => track.elements)[0];
-			(window as any).__playbackStore.getState().seek(element.startTime + 2);
-		});
-		await setColorNumber({ page, label: "Hue", value: -12 });
+			.poll(async () => (await readColor({ page })).color.hsl)
+			.toMatchObject({ enabled: false, ranges: { red: { hue: 0 } } });
+		await enableModule({ panel, id: "hsl" });
+		await setColorNumber({ page, label: "色相", value: 18 });
+		await setColorNumber({ page, label: "饱和度", value: 28 });
+		await panel.getByLabel("添加色相关键帧").click();
+		await seek({ page, seconds: 2 });
+		await setColorNumber({ page, label: "色相", value: -12 });
 
-		await panel.getByRole("tab", { name: "Curves" }).click();
-		await enableModule({ panel, name: "RGB curves" });
+		await panel.getByRole("tab", { name: "曲线" }).click();
+		await enableModule({ panel, id: "curves" });
 		const curveEditor = panel.getByRole("button", {
 			name: "master curve editor",
 		});
 		await curveEditor.click({ position: { x: 120, y: 72 } });
 
-		await enableModule({ panel, name: "Secondary curves" });
-		const secondaryModule = panel.getByTestId("color-module-secondary-curves");
-		await secondaryModule.getByLabel("Hue vs Saturation Red anchor").click();
-		await secondaryModule
-			.getByLabel("Hue vs Saturation point output")
-			.fill("35");
-		await secondaryModule
-			.getByLabel("Hue vs Saturation point output")
-			.press("Tab");
+		const secondaryModule = await enableModule({
+			panel,
+			id: "secondary-curves",
+		});
+		await secondaryModule.getByLabel("色相对饱和度 红 anchor").click();
+		await secondaryModule.getByLabel("色相对饱和度 曲线点输出").fill("35");
+		await secondaryModule.getByLabel("色相对饱和度 曲线点输出").press("Tab");
 		await secondaryModule
 			.getByTestId("curve-keyframes-secondaryCurves.hueVsSaturation")
-			.getByLabel("Add curve shape keyframe")
+			.getByLabel("添加曲线形状关键帧")
 			.click();
-		await page.evaluate(() => {
-			const element = (window as any).__timelineStore
-				.getState()
-				.tracks.flatMap((track: any) => track.elements)[0];
-			(window as any).__playbackStore.getState().seek(element.startTime + 3);
-		});
-		await secondaryModule
-			.getByLabel("Hue vs Saturation point output")
-			.fill("-20");
-		await secondaryModule
-			.getByLabel("Hue vs Saturation point output")
-			.press("Tab");
+		await seek({ page, seconds: 3 });
+		await secondaryModule.getByLabel("色相对饱和度 曲线点输出").fill("-20");
+		await secondaryModule.getByLabel("色相对饱和度 曲线点输出").press("Tab");
 
-		for (const [label, output] of [
-			["Hue vs Hue", 18],
-			["Hue vs Luminance", 22],
-			["Luminance vs Saturation", 28],
-			["Saturation vs Saturation", -24],
-		] as const) {
-			await secondaryModule
-				.getByRole("button", { name: `${label} curve editor` })
-				.click({ position: { x: 165, y: 70 } });
-			await secondaryModule
-				.getByLabel(`${label} point output`)
-				.fill(String(output));
-			await secondaryModule.getByLabel(`${label} point output`).press("Tab");
-		}
-		await secondaryModule.getByLabel("Reset Hue vs Luminance").click();
+		const setSecondary = ({
+			label,
+			output,
+		}: {
+			label: string;
+			output: number;
+		}) => setCurveOutput({ section: secondaryModule, label, output });
+		await setSecondary({ label: "色相对色相", output: 18 });
+		await setSecondary({ label: "色相对明度", output: 22 });
+		await setSecondary({ label: "明度对饱和度", output: 28 });
+		await setSecondary({ label: "饱和度对饱和度", output: -24 });
+		await secondaryModule.getByLabel("Reset 色相对明度").click();
 		await expect
-			.poll(() =>
-				page.evaluate(() => {
-					const element = (window as any).__timelineStore
-						.getState()
-						.tracks.flatMap((track: any) => track.elements)[0];
-					return element.color.secondaryCurves.hueVsLuminance.points.length;
-				})
+			.poll(
+				async () =>
+					(await readColor({ page })).color.secondaryCurves.hueVsLuminance
+						.points.length
 			)
 			.toBe(2);
-		await secondaryModule
-			.getByRole("button", { name: "Hue vs Luminance curve editor" })
-			.click({ position: { x: 165, y: 70 } });
-		await secondaryModule
-			.getByLabel("Hue vs Luminance point output")
-			.fill("22");
-		await secondaryModule
-			.getByLabel("Hue vs Luminance point output")
-			.press("Tab");
+		await setSecondary({ label: "色相对明度", output: 22 });
 
-		await secondaryModule.getByLabel("Pick Hue vs Saturation color").click();
+		await secondaryModule.getByLabel("Pick 色相对饱和度 color").click();
 		const pickerCanvas = page.getByTestId("color-preview-canvas").first();
 		await expect(pickerCanvas).toHaveClass(/cursor-crosshair/);
 		const pickerBounds = await pickerCanvas.boundingBox();
 		if (!pickerBounds) throw new Error("Color picker canvas has no layout box");
 		await page.mouse.click(pickerBounds.x + 80, pickerBounds.y + 60);
 		await expect(pickerCanvas).not.toHaveClass(/cursor-crosshair/);
-		await secondaryModule.screenshot({
-			path: path.join(outputDir, "04b-secondary-curves.png"),
-			animations: "disabled",
+		await capture({
+			name: "04b-secondary-curves.png",
+			target: secondaryModule,
 		});
-		await panel.screenshot({
-			path: path.join(outputDir, "04-curves.png"),
-			animations: "disabled",
-		});
+		await capture({ name: "04-curves.png" });
 
-		await panel.getByRole("tab", { name: "Wheels" }).click();
-		await enableModule({ panel, name: "Color wheels" });
-		await setColorNumber({ page, label: "Strength", value: 80 });
+		await panel.getByRole("tab", { name: "色轮" }).click();
+		await enableModule({ panel, id: "wheels" });
+		await panel.getByText("亮度与关键帧", { exact: true }).click();
+		await setColorNumber({ page, label: "强度", value: 80 });
 		const shadowsWheel = panel.getByRole("slider", {
-			name: "shadows color wheel",
+			name: "暗部色轮",
 		});
+		await shadowsWheel.scrollIntoViewIfNeeded();
 		const wheelBox = await shadowsWheel.boundingBox();
 		if (!wheelBox) throw new Error("Shadows color wheel has no layout box");
-		await page.mouse.click(
-			wheelBox.x + wheelBox.width * 0.32,
-			wheelBox.y + wheelBox.height * 0.38
-		);
-		await setColorNumber({ page, label: "Shadows luminance", value: 8 });
-		await expect(
-			panel.getByRole("slider", { name: "offset color wheel" })
-		).toBeVisible();
-		await panel.getByLabel("Offset Red").fill("0.12");
-		await panel.getByLabel("Offset Red").press("Tab");
-		await expect(
-			panel.getByRole("button", { name: "Apply all" })
-		).toBeVisible();
-		await expect(
-			panel.getByRole("button", { name: "Save preset" })
-		).toBeVisible();
-		await panel.screenshot({
-			path: path.join(outputDir, "05-wheels.png"),
-			animations: "disabled",
+		await shadowsWheel.click({
+			position: { x: wheelBox.width * 0.32, y: wheelBox.height * 0.38 },
 		});
-		await panel.getByLabel("Color wheel mode").click();
-		await page.getByRole("option", { name: "Lift / Gamma / Gain" }).click();
-		await expect(panel.getByText("Lift", { exact: true })).toBeVisible();
-		await expect(panel.getByText("Gamma", { exact: true })).toBeVisible();
-		await expect(panel.getByText("Gain", { exact: true })).toBeVisible();
-		await panel.screenshot({
-			path: path.join(outputDir, "05b-lift-gamma-gain.png"),
-			animations: "disabled",
-		});
+		await setColorNumber({ page, label: "暗部亮度", value: 8 });
+		await expect(panel.getByRole("slider", { name: "偏移色轮" })).toBeVisible();
+		await panel.getByLabel("偏移 红").fill("0.12");
+		await panel.getByLabel("偏移 红").press("Tab");
+		await expect(
+			panel.getByRole("button", { name: "应用调色到全部片段" })
+		).toBeVisible();
+		await expect(panel.getByRole("button", { name: "保存预设" })).toBeVisible();
+		await capture({ name: "05-wheels.png" });
+		await panel.getByLabel("色轮模式").click();
+		await page.getByRole("option", { name: "log色轮" }).click();
+		await expect(panel.getByLabel("色轮模式")).toHaveText("log色轮");
+		await expect(panel.getByRole("slider", { name: "暗部色轮" })).toBeVisible();
+		await expect(panel.getByRole("slider", { name: "中灰色轮" })).toBeVisible();
+		await expect(panel.getByRole("slider", { name: "亮部色轮" })).toBeVisible();
+		await capture({ name: "05b-lift-gamma-gain.png" });
 
-		await panel.getByRole("tab", { name: "Mask" }).click();
-		await enableModule({ panel, name: "Grade mask" });
-		await panel.getByRole("button", { name: "Ellipse mask" }).click();
-		await expect(panel.getByText("Grade mask 1")).toBeVisible();
-		await panel.screenshot({
-			path: path.join(outputDir, "06-grade-mask.png"),
-			animations: "disabled",
-		});
+		await panel.getByRole("tab", { name: "蒙版" }).click();
+		await panel.getByText("调色作用范围", { exact: true }).click();
+		const maskModule = await enableModule({ panel, id: "mask" });
+		await maskModule.getByRole("button", { name: "椭圆蒙版" }).click();
+		await expect(maskModule.getByText("调色蒙版 1")).toBeVisible();
+		await capture({ name: "06-grade-mask.png" });
 
-		await panel.getByRole("tab", { name: "Scopes" }).click();
+		await panel.getByRole("tab", { name: "基础", exact: true }).click();
+		await panel.getByText("示波器", { exact: true }).click();
 		const scopes = panel.getByTestId("color-scopes-panel");
 		await expect(scopes).toBeVisible();
 		await expect
@@ -393,56 +311,37 @@ test.describe("Professional color properties", () => {
 				})
 			)
 			.toBeGreaterThan(0);
-		await scopes.screenshot({
-			path: path.join(outputDir, "07-scopes-histogram.png"),
-			animations: "disabled",
-		});
-		await scopes.getByLabel("Waveform").click();
-		await scopes.screenshot({
-			path: path.join(outputDir, "08-scopes-waveform.png"),
-			animations: "disabled",
-		});
-		await scopes.getByLabel("Vector").click();
+		await capture({ name: "07-scopes-histogram.png", target: scopes });
+		await scopes.getByLabel("波形图").click();
+		await capture({ name: "08-scopes-waveform.png", target: scopes });
+		await scopes.getByLabel("矢量图").click();
 		await expect(scopes.locator("canvas")).toHaveAttribute(
 			"aria-label",
 			"vectorscope scope"
 		);
-		await scopes.screenshot({
-			path: path.join(outputDir, "08b-scopes-vectorscope.png"),
-			animations: "disabled",
-		});
+		await capture({ name: "08b-scopes-vectorscope.png", target: scopes });
 		await scopes.getByLabel("RGB").click();
 		await expect(scopes.locator("canvas")).toHaveAttribute(
 			"aria-label",
 			"parade scope"
 		);
-		await scopes.screenshot({
-			path: path.join(outputDir, "08c-scopes-rgb-parade.png"),
-			animations: "disabled",
-		});
+		await capture({ name: "08c-scopes-rgb-parade.png", target: scopes });
 
-		await panel.getByLabel("Color preset name").fill("Secondary curve audit");
-		await panel.getByLabel("Save color preset").click();
-		await expect(panel.getByLabel("Saved color preset")).toContainText(
+		await panel.getByLabel("调色预设名称").fill("Secondary curve audit");
+		await panel.getByLabel("保存调色预设").click();
+		await expect(panel.getByLabel("已保存的调色预设")).toContainText(
 			"Secondary curve audit"
 		);
-		await panel.getByRole("tab", { name: "Curves" }).click();
-		await setColorNumber({ page, label: "Secondary curve mix", value: 45 });
-		await panel.getByLabel("Apply color preset").click();
+		await panel.getByRole("tab", { name: "曲线" }).click();
+		await setColorNumber({ page, label: "辅助曲线混合", value: 45 });
+		await panel.getByLabel("应用调色预设").click();
 		await expect
-			.poll(() =>
-				page.evaluate(() => {
-					const element = (window as any).__timelineStore
-						.getState()
-						.tracks.flatMap((track: any) => track.elements)[0];
-					return element.color.secondaryCurves.mix;
-				})
-			)
+			.poll(async () => (await readColor({ page })).color.secondaryCurves.mix)
 			.toBe(100);
-		await panel.getByLabel("Show original preview").click();
-		await expect(panel.getByLabel("Show graded preview")).toBeVisible();
-		await panel.getByLabel("Show graded preview").click();
-		await panel.getByLabel("Delete color preset").click();
+		await panel.getByLabel("显示原始画面").click();
+		await expect(panel.getByLabel("显示调色预览")).toBeVisible();
+		await panel.getByLabel("显示调色预览").click();
+		await panel.getByLabel("删除调色预设").click();
 
 		const previewCanvas = page.getByTestId("color-preview-canvas").first();
 		await expect(previewCanvas).toBeVisible();
@@ -465,28 +364,19 @@ test.describe("Professional color properties", () => {
 				})
 			)
 			.toBeGreaterThan(0);
-		await page.getByTestId("preview-panel").screenshot({
-			path: path.join(outputDir, "09-graded-preview.png"),
-			animations: "disabled",
+		await capture({
+			name: "09-graded-preview.png",
+			target: page.getByTestId("preview-panel"),
 		});
 
-		const state = await page.evaluate(() => {
-			const element = (window as any).__timelineStore
-				.getState()
-				.tracks.flatMap((track: any) => track.elements)[0];
-			return {
-				color: element.color,
-				masks: element.masks,
-				legacy: element.adjustments,
-			};
-		});
+		const state = await readColor({ page });
 		expect(state.color.basic).toMatchObject({
 			highlights: -18,
 			shadows: 24,
 			vibrance: 32,
 			grain: 8,
 		});
-		expect(state.color.keyframes["basic.exposure"]).toHaveLength(2);
+		expect(state.color.keyframes?.["basic.exposure"]).toHaveLength(2);
 		expect(state.color.smart).toMatchObject({
 			enabled: true,
 			status: "ready",
@@ -498,12 +388,12 @@ test.describe("Professional color properties", () => {
 			intensity: 72,
 			skinProtection: 45,
 		});
-		expect(state.color.lut.cube.values.length).toBeGreaterThan(1_000);
+		expect(state.color.lut.cube?.values.length).toBeGreaterThan(1_000);
 		expect(state.color.hsl.ranges.red).toMatchObject({
 			hue: 18,
 			saturation: 28,
 		});
-		expect(state.color.keyframes["hsl.red.hue"]).toHaveLength(2);
+		expect(state.color.keyframes?.["hsl.red.hue"]).toHaveLength(2);
 		expect(state.color.curves.master).toHaveLength(3);
 		expect(state.color.secondaryCurves).toMatchObject({
 			enabled: true,
@@ -528,7 +418,7 @@ test.describe("Professional color properties", () => {
 			)
 		).toBe(true);
 		expect(
-			state.color.curveShapeKeyframes["secondaryCurves.hueVsSaturation"]
+			state.color.curveShapeKeyframes?.["secondaryCurves.hueVsSaturation"]
 		).toHaveLength(2);
 		expect(state.color.wheels.shadows.x).toBeLessThan(0);
 		expect(state.color.wheels.offset.x).toBeGreaterThan(0);
@@ -546,95 +436,6 @@ test.describe("Professional color properties", () => {
 		expect(state.masks).toHaveLength(1);
 		expect(state.legacy).toMatchObject({ saturation: 0 });
 
-		const nativeOutput = "/tmp/qcut-color-native-e2e.mp4";
-		const nativeProof = "/tmp/qcut-color-native-proof.mp4";
-		const muxerProof = "/tmp/qcut-color-muxer-proof.mp4";
-		await rm(nativeOutput, { force: true });
-		await rm(nativeProof, { force: true });
-		await rm(muxerProof, { force: true });
-		await electronApp.evaluate(async ({ dialog }) => {
-			dialog.showSaveDialog = async () => ({
-				canceled: false,
-				filePath: "/tmp/qcut-color-native-e2e.mp4",
-			});
-		});
-		await page.getByTestId("export-button").click();
-		await expect(page.getByTestId("export-dialog")).toBeVisible();
-		await page.getByTestId("export-quality-select").click();
-		await page.getByText("854×480", { exact: true }).click();
-		await page.getByTestId("export-start-button").click();
-		await expect
-			.poll(
-				async () => {
-					try {
-						return (await stat(nativeOutput)).size;
-					} catch {
-						return 0;
-					}
-				},
-				{ timeout: 120_000, intervals: [500, 1_000, 2_000] }
-			)
-			.toBeGreaterThan(1_000);
-		await copyFile(nativeOutput, nativeProof);
-
-		await expect(page.getByTestId("export-start-button")).toBeEnabled({
-			timeout: 30_000,
-		});
-		const muxerLogs: string[] = [];
-		page.on("console", (message) => muxerLogs.push(message.text()));
-		await page.evaluate(() => {
-			localStorage.setItem("qcut_force_regular_engine", "true");
-		});
-		await page.getByRole("button", { name: "Close export dialog" }).click();
-		await page.evaluate(() => {
-			const state = (window as any).__timelineStore.getState();
-			const track = state.tracks.find((candidate: any) =>
-				candidate.elements.some((element: any) => element.type === "media")
-			);
-			const element = track?.elements.find(
-				(candidate: any) => candidate.type === "media"
-			);
-			if (!track || !element) throw new Error("Media element missing");
-			state.updateMediaElement(track.id, element.id, { duration: 1 }, true);
-		});
-		await rm(nativeOutput, { force: true });
-		await electronApp.evaluate(async ({ dialog }) => {
-			dialog.showSaveDialog = async () => ({
-				canceled: false,
-				filePath: "/tmp/qcut-color-native-e2e.mp4",
-			});
-		});
-		await page.getByTestId("export-button").click();
-		await expect(page.getByTestId("export-dialog")).toBeVisible();
-		await expect(page.getByText("1.00s", { exact: true })).toBeVisible();
-		await page.getByTestId("export-quality-select").click();
-		await page.getByText("854×480", { exact: true }).click();
-		const includeAudio = page.getByRole("checkbox", {
-			name: "Include audio in export",
-		});
-		if ((await includeAudio.count()) > 0 && (await includeAudio.isChecked())) {
-			await includeAudio.click();
-		}
-		await page.getByTestId("export-start-button").click();
-		await expect
-			.poll(
-				async () => {
-					try {
-						return (await stat(nativeOutput)).size;
-					} catch {
-						return 0;
-					}
-				},
-				{ timeout: 120_000, intervals: [500, 1_000, 2_000] }
-			)
-			.toBeGreaterThan(1_000);
-		await copyFile(nativeOutput, muxerProof);
-		expect(
-			muxerLogs.some(
-				(message) =>
-					message.includes("MUXER") || message.includes("Muxer (mediabunny)")
-			)
-		).toBe(true);
-		expectRenderParity({ nativePath: nativeProof, muxerPath: muxerProof });
+		await expectColorExportParity({ page, electronApp, outputDir });
 	});
 });

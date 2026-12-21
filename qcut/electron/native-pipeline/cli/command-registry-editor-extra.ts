@@ -339,6 +339,11 @@ export function createExtraEditorCommands({
 			"Click with real Electron mouseDown and mouseUp events",
 			[
 				...pointerTargetFlags(),
+				f(
+					"--hold-ms",
+					"number",
+					"Milliseconds between mouse down and up per click (0–10000, scaled by --speed)"
+				),
 				f("--button", "string", "Mouse button to press", {
 					default: "left",
 					enum: ["left", "middle", "right"],
@@ -356,6 +361,7 @@ export function createExtraEditorCommands({
 				"qcut-pipeline editor:pointer:click --ref @e12 --force --json",
 				"qcut editor pointer click --ref @e12 --modifiers shift --force --json",
 				"qcut editor pointer click --ref @e12 --click-count 3 --force --json",
+				"qcut editor pointer click --ref @e12 --duration-ms 0 --hold-ms 0 --force --json",
 			]
 		),
 		"editor:pointer:double-click": ed(
