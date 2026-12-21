@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include "ae-blend.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-keyframes.hpp"
@@ -8,6 +9,11 @@
 namespace qcut::transitions {
 
 class ElectricCurrent {
+#ifdef QCUT_METAL_AE_ELECTRIC
+  struct Textures;
+  std::shared_ptr<Textures> textures_;
+  bool displace(Pixels input, float evolution);
+#endif
   Sampler image_;
   AEInputs inputs_;
   ae::DeepGlow glow_;
@@ -37,7 +43,13 @@ class ElectricCurrent {
     if (t < 1.13333) {
       highlight_.resize(out.size());
       const float evolution = 12 * Easing{.64, .36, .999, 1}.sample(phase);
-      Turbulence{.08f, evolution, .4f, .25f, false, 10}.draw(image_, a, temporary_, field_);
+#ifdef QCUT_METAL_AE_ELECTRIC
+      const bool displaced = displace(a, evolution);
+#else
+      constexpr bool displaced = false;
+#endif
+      if (!displaced)
+        Turbulence{.08f, evolution, .4f, .25f, false, 10}.draw(image_, a, temporary_, field_);
       const float lower = 255 * Easing{.44910412, .068487926, .623767648, .924614068}.sample(phase);
       const float upper = 255 * Easing{.439421933, .089676212, .645828842, .970971746}.sample(phase);
       parallelPass(image_, highlight_, [&](float, float, std::size_t i) {
