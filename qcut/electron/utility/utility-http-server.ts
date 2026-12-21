@@ -631,6 +631,7 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 			})) as ClaudeUpdateStatus,
 	});
 	registerAgentPointerRoutes(router, {
+		batch: (request) => requestFromMain("pointer:batch", { request }),
 		getState: async (request) =>
 			(await requestFromMain("pointer:state", {
 				request,
