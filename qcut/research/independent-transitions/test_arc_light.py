@@ -1,11 +1,8 @@
 """Probe mirrored glow kernels with a one-pixel stripe, no media pack required."""
 
-import os
-from pathlib import Path
-import shlex
-import subprocess
-import tempfile
 import unittest
+
+from cpp_probe import run_cpp_probe
 
 
 PROBE = r"""
@@ -64,15 +61,7 @@ int main() {
 
 class ArcLightTests(unittest.TestCase):
     def test_chromatic_reflections_and_resize(self):
-        compiler = shlex.split(os.environ.get("CXX") or "c++")
-        with tempfile.TemporaryDirectory() as folder:
-            executable = Path(folder) / "edge"
-            subprocess.run(
-                [*compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-O2",
-                 "-I", Path(__file__).resolve().parent, "-x", "c++", "-", "-o", executable],
-                input=PROBE, text=True, check=True, timeout=90,
-            )
-            subprocess.run([executable], check=True, timeout=30)
+        run_cpp_probe(PROBE)
 
 
 if __name__ == "__main__":
