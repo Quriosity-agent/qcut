@@ -512,5 +512,82 @@
 		"packageHash": "18729f84421a06fe71911dff2811c563",
 		"mode": "wave-glitch",
 		"frames": 14
+	},
+	{
+		"id": "seq-snow-mist",
+		"resourceId": "7309372378096603699",
+		"packageHash": "d062f5dfcca11df4a1aec0bce7b375e8",
+		"mode": "snow-mist",
+		"frames": 52
+	},
+	{
+		"id": "seq-retro-frame",
+		"resourceId": "7261814111816651322",
+		"packageHash": "6a25af4566986dc3c990bb216fd93a1d",
+		"mode": "retro-frame",
+		"frames": 16
+	},
+	{
+		"id": "seq-projector",
+		"resourceId": "7237068402945167909",
+		"packageHash": "197d07433bdbd3c515b3b08d3db0f55c",
+		"mode": "projector",
+		"frames": 26
+	},
+	{
+		"id": "seq-projector-ii",
+		"resourceId": "7240050497804046908",
+		"packageHash": "43161d0afda028304fe28e981591ec45",
+		"mode": "projector-ii",
+		"frames": 40
+	},
+	{
+		"id": "seq-flash-bokeh",
+		"resourceId": "7148374073716773407",
+		"packageHash": "b35cc38d2ff1bf81596cc6bce74636d3",
+		"mode": "flash-bokeh",
+		"frames": 36
+	},
+	{
+		"id": "seq-reel-roll",
+		"resourceId": "7111634884153578014",
+		"packageHash": "e5e8d7af6404a33d7c6d091f0359f052",
+		"mode": "reel-roll",
+		"frames": 45
+	},
+	{
+		"id": "seq-paper-ball",
+		"resourceId": "7238905266912105019",
+		"packageHash": "ccc1e20cad8ae45dfacb95485945c8c0",
+		"mode": "paper-ball",
+		"frames": 10
+	},
+	{
+		"id": "seq-tv-lines",
+		"resourceId": "7046293801123451405",
+		"packageHash": "c9c98b374154a9b620eb320299f2c7d1",
+		"mode": "tv-lines",
+		"frames": 15
+	},
+	{
+		"id": "seq-tv-blocks",
+		"resourceId": "7426974716004486415",
+		"packageHash": "7998b4a6636ad3d57dd879f01db8babb",
+		"mode": "tv-blocks",
+		"frames": 1
+	},
+	{
+		"id": "seq-black-tiles",
+		"resourceId": "6724866346569437710",
+		"packageHash": "65ffc765730416d50ac5cad89385310a",
+		"mode": "black-tiles",
+		"frames": 22
+	},
+	{
+		"id": "seq-snow-glitch",
+		"resourceId": "6724866446842663431",
+		"packageHash": "8bf2ab84215b8461a21df949fa7fc6ce",
+		"mode": "snow-glitch",
+		"frames": 1
 	}
 ]
