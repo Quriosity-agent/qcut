@@ -1,3 +1,4 @@
+#include "ae-centered-zoom.hpp"
 #include "ae-graph-motion.hpp"
 #include "ae-tilt-shutter.hpp"
 #include "ae-pan-shutter.hpp"
@@ -19,6 +20,30 @@ fragment float4 blurFrame(Varying pixel [[stage_in]], texture2d<float> image [[t
                           constant Settings& p [[buffer(0)]]) {
   if (p.zoomAmount == 0) return motionBlur(image, pixel.uv, p.offsets, p.taps);
   return zoomBlur(image, float2(pixel.uv.x, 1 - pixel.uv.y), p.zoomAmount, .5f);
+}
+
+fragment float4 centeredZoomFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                                  constant float2& params [[buffer(0)]]) {
+  float2 uv(pixel.uv.x, 1 - pixel.uv.y);
+  float2 delta = (uv - float2(.5f, 1 - params.y)) * (.5f * params.x);
+  float samples = 50 + 270 * length(delta);
+  float2 stepUV = delta / samples;
+  float4 sum = image.sample(linear, uv);
+  int count = 1;
+  for (int i = 1; i <= int(samples); ++i) {
+    float2 offset = i * stepUV;
+    float2 a = uv - offset;
+    float2 b = uv + offset;
+    if (all(a >= 0) && all(a <= 1)) {
+      sum += image.sample(linear, a);
+      ++count;
+    }
+    if (all(b >= 0) && all(b <= 1)) {
+      sum += image.sample(linear, b);
+      ++count;
+    }
+  }
+  return sum / count;
 }
 
 struct Plane {
@@ -83,8 +108,10 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> pipeline;
   id<MTLRenderPipelineState> tilt;
   id<MTLRenderPipelineState> pan;
+  id<MTLRenderPipelineState> zoom;
   MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
-                tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")) {}
+                tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")),
+                zoom(raster(@"fullFrame", @"centeredZoomFrame")) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -125,6 +152,10 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
   }
 }
 }  // namespace
+
+bool metalCenteredZoom(const Sampler& image, Pixels src, Output dst, float amount, float centerY) {
+  return motionPass(image, src, dst, std::array{amount, centerY}, &MotionGPU::zoom);
+}
 
 bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
   static_assert(sizeof(MotionBlur) == 32);
