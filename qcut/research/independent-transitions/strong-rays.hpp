@@ -71,7 +71,7 @@ class StrongRays {
   void render(Pixels a, Pixels b, Output out, double p) {
     if (ae::copyEndpoint(image_, a, b, out, p)) return;
     const bool opaque = inputs_.prepare(a, b);
-    const double t = std::round(p * 1e6) * .000002;
+    const double t = 2.0 * timeProgress(p);
     if (t >= 1.5) {
       if (opaque) {
         std::copy(b.begin(), b.end(), out.begin());
