@@ -31,6 +31,7 @@ import {
 	getEditorSnapshot,
 	speedMultiplier,
 	captureFailureScreenshot,
+	SCOPED_CAPTURE_CAPABILITY,
 	waitForEditorUi,
 	waitForRequestedState,
 	numberValue,
@@ -340,6 +341,7 @@ async function executeSequenceAction({
 		const semanticTarget = stringValue(action, "target");
 		if (semanticTarget) {
 			return await waitForRequestedState({
+				windowId: baseOptions.windowId,
 				client,
 				value: semanticTarget,
 				timeoutMs: numberValue(action, "timeoutMs"),
@@ -350,6 +352,7 @@ async function executeSequenceAction({
 		return waitForEditorUi({
 			client,
 			options: {
+				windowId: baseOptions.windowId,
 				ref: stringValue(action, "ref"),
 				text: stringValue(action, "text"),
 				value: stringValue(action, "value"),
@@ -424,6 +427,7 @@ async function runSequenceAction({
 	if (!result.success || !waitFor) return result;
 
 	const waited = await waitForRequestedState({
+		windowId: baseOptions.windowId,
 		client,
 		value: waitFor,
 		timeoutMs: numberValue(action, "timeoutMs") ?? baseOptions.timeoutMs,
@@ -497,12 +501,17 @@ async function moveRecordingToRequestedPath({
 
 async function stopSequenceRecording({
 	client,
+	windowId,
 	outputPath,
 }: {
 	client: EditorApiClient;
+	windowId?: number;
 	outputPath: string;
 }): Promise<unknown> {
-	const recording = await client.post("/api/claude/screen-recording/stop", {});
+	const recording = await client.post(
+		"/api/claude/screen-recording/stop",
+		pointerScope({ windowId })
+	);
 	return await moveRecordingToRequestedPath({ recording, outputPath });
 }
 
@@ -674,6 +683,8 @@ export async function runPointerSequence({
 	let appliedPrerollMs = 0;
 	let appliedPostrollMs = 0;
 	if (options.record) {
+		if (options.windowId !== undefined)
+			await client.requireCapability(SCOPED_CAPTURE_CAPABILITY);
 		const path = await import("node:path");
 		recordingOutputPath = await resolveRecordingOutputPath({
 			requestedPath: options.record,
@@ -686,6 +697,7 @@ export async function runPointerSequence({
 			)}.pointer.json`
 		);
 		recordingStart = await client.post("/api/claude/screen-recording/start", {
+			...pointerScope({ windowId: options.windowId }),
 			fileName: path.basename(recordingOutputPath),
 			captureMode: "editor",
 			recordingQuality: options.recordingQuality ?? "native",
@@ -761,12 +773,16 @@ export async function runPointerSequence({
 			}
 		}
 	} catch (error) {
-		const screenshot = await captureFailureScreenshot(client);
+		const screenshot = await captureFailureScreenshot({
+			client,
+			windowId: options.windowId,
+		});
 		const captureEndedAt = Date.now();
 		if (recordingStarted && recordingOutputPath) {
 			try {
 				recording = await stopSequenceRecording({
 					client,
+					windowId: options.windowId,
 					outputPath: recordingOutputPath,
 				});
 			} catch {
@@ -820,6 +836,7 @@ export async function runPointerSequence({
 	if (recordingStarted && recordingOutputPath) {
 		recording = await stopSequenceRecording({
 			client,
+			windowId: options.windowId,
 			outputPath: recordingOutputPath,
 		});
 	}
