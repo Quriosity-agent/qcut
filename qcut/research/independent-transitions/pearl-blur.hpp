@@ -2,6 +2,7 @@
 
 #include "ae-blend.hpp"
 #include "ae-layers.hpp"
+#include "rgba-sample.hpp"
 
 namespace qcut::transitions {
 
@@ -41,40 +42,16 @@ class PearlBlur {
     }
   }
 
-#if defined(__clang__)
-  using Sample = float __attribute__((ext_vector_type(4)));
-
-  static Sample load(Pixels src, int offset) {
-    using Bytes = unsigned char __attribute__((ext_vector_type(4)));
-    Bytes values;
-    __builtin_memcpy(&values, src.data() + offset, sizeof(values));
-    return __builtin_convertvector(values, Sample);
-  }
-
-  static Sample lerp(Sample a, Sample b, float t) { return a + (b - a) * t; }
-#else
-  using Sample = Color;
-  static Sample load(Pixels src, int offset) { return readColor(src, offset); }
-  static Sample lerp(Sample a, Sample b, float t) { return mixColor(a, b, t); }
-#endif
-
   static Color defocus(Pixels src, const Axis& cols, const Axis& rows,
                        float threshold, std::size_t offset) {
-    Sample rgb{};
+    rgba::Sample rgb{};
     const auto add = [&](int x, int y) {
       const auto& u = cols.taps[x + 4];
       const auto& v = rows.taps[y + 4];
-      const auto a = lerp(load(src, v.first + u.first),
-                          load(src, v.first + u.second), u.fraction);
-      const auto b = lerp(load(src, v.second + u.first),
-                          load(src, v.second + u.second), u.fraction);
-      const auto sample = lerp(a, b, v.fraction);
+      const auto sample = rgba::bilinear(src, u.first, u.second, v.first, v.second,
+                                         u.fraction, v.fraction);
       const float gain = sample[0] + sample[1] + sample[2] > 765 * threshold ? 1 + threshold : 1;
-#if defined(__clang__)
-      rgb += sample * gain;
-#else
-      for (int k = 0; k < 3; ++k) rgb[k] += sample[k] * gain;
-#endif
+      rgba::add(rgb, sample, gain);
     };
     // The 45 interior taps always survive the circular clip.
     for (int y = -3; y <= 3; ++y) {
