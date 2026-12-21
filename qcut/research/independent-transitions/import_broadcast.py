@@ -3,6 +3,23 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "tunnel": (
+        ("AmazingFeature/seq/1", "1_{:05d}", range(32)),
+        ("AmazingFeature/image", "nn1", (0,)),
+        ("AmazingFeature/image", "nn2", (0,)),
+    ),
+    "box-zoom": (("AmazingFeature/seq/src1", "src1_{:05d}", range(44)),),
+    "spotlight": (
+        ("AmazingFeature/seq/dust", "dust_{:02d}", range(16, 58)),
+        ("AmazingFeature/seq/spotlight", "spotlight_{:02d}", range(16, 58)),
+        ("AmazingFeature/seq/spotlightMask", "spotlightMask_{:02d}", range(16, 56)),
+        ("AmazingFeature/seq/curtain", "curtain_{:02d}", range(16, 58)),
+        ("AmazingFeature/seq/displacement", "displacement_{:02d}", range(31, 46)),
+        ("AmazingFeature/seq/filter", "filter_{:02d}", range(30, 49)),
+        _GRADE,
+        ("AmazingFeature/effects/lumi_adjust/image", "n1", (0,)),
+        ("AmazingFeature/effects/lumi_adjust/image", "n2", (0,)),
+    ),
     "arc-flash": (("AmazingFeature/seq/guangxiao","guangxiao_{:04d}",range(37,78)),("AmazingFeature/image","filter1",(0,))),
     "lightning": (("AmazingFeature/xshader/resource1/seq/lightning", "lightning{:02d}", range(69)),),
     "camera-flash": (
