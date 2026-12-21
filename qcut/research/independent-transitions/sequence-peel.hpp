@@ -141,7 +141,9 @@ class Peel {
       const auto color = ae::texture(image, src, {u - std::floor(u), wrap ? v - std::floor(v) : v});
       const Vector position{interpolate(&Vertex::x), interpolate(&Vertex::y), interpolate(&Vertex::z)};
       const Vector normal{interpolate(&Vertex::nx), interpolate(&Vertex::ny), interpolate(&Vertex::nz)};
-      return Lighting(position, normal).apply(color, std::min(1.f, float(2 * progress)));
+      const auto lit = Lighting(position, normal).apply(color, std::min(1.f, float(2 * progress)));
+      // Depth rejects later fragments behind this one. Earlier fragments remain under translucent folds.
+      return lit[3] == 255 ? lit : ae::normal(readColor(sheet_, offset), lit);
     };
     ae::rasterTriangle(image, sheet_, va, vb, vc, shade, begin, end);
   }
