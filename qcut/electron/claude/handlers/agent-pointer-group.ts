@@ -46,6 +46,13 @@ export class AgentPointerGroup {
 		}
 	}
 
+	assertCapacity({ steps }: { steps: Array<{ pointerId?: string }> }) {
+		const names = new Set<string>();
+		for (const { pointerId } of steps)
+			if (pointerId && !this.named.has(pointerId)) names.add(pointerId);
+		this.checkCapacity({ additional: names.size });
+	}
+
 	select({ pointerId }: { pointerId?: string }): Pointer {
 		if (!pointerId) return this.primary;
 		const existing = this.named.get(pointerId);
@@ -102,10 +109,7 @@ export class AgentPointerGroup {
 	}): Promise<AgentPointerVisualState[]> {
 		assertPointerWindowAvailable({ win: this.win });
 		const { pointers, durationMs = 550 } = request;
-		this.checkCapacity({
-			additional: pointers.filter(({ pointerId }) => !this.named.has(pointerId))
-				.length,
-		});
+		this.assertCapacity({ steps: pointers });
 		// Resolve the whole formation before changing any cursor.
 		const destinations = await Promise.all(
 			pointers.map((target) => targets.resolve({ target }))
