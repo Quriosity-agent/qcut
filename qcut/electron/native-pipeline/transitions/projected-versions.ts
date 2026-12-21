@@ -386,6 +386,11 @@ export const PROJECTED_VERSIONS = [
 		"17d5afcf5bf2cfb4f38b92b28dd02daf",
 	],
 	[
+		"sticky-note",
+		"jianying-local-7302023728441856549",
+		"e83cfde41ea602410f305b740b1cd628",
+	],
+	[
 		"bubble-blur",
 		"jianying-local-7159097688955294222",
 		"af95450d0ba288f2cbe524efb7173b36",
