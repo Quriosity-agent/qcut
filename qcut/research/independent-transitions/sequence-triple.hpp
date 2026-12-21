@@ -74,7 +74,9 @@ class TripleFlash {
     const float EV = 3 * ease(1 - std::abs(time - strip.start - 8) / 8, 1, 2. / 3);
     const float gain = std::pow(.75f, -EV);
     const float w = image_.width, h = image_.height;
-    const float samples = std::min(w, h) * 2.5f / 1080;
+    // Keep work per pixel bounded as one dimension approaches a single pixel.
+    const float shortSide = std::max(std::min(w, h), std::max(w, h) / 32);
+    const float samples = shortSide * 2.5f / 1080;
     const float lo = strip.rising ? -.1f : 0, hi = strip.rising ? 1 : 1.1f;
     const float rowScale = 1.f / expanded_.height;
     ae::parallelPass(expanded_, work_, [&](float x, float y, std::size_t) {
