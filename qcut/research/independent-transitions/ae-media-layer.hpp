@@ -56,7 +56,7 @@ struct MediaLayer {
       auto& motion = p.motion.emplace();
       archive.record(motion.x, motion.y);
       checkMedia(std::abs(motion.x) <= 8 && std::abs(motion.y) <= 8);
-      motion.scale.read(archive, .01, 100);
+      motion.scale.read(archive, 0, 100);
       motion.offsetX.read(archive, -16, 16);
       motion.angle.read(archive, -36000, 36000);
       motion.saturation.read(archive, -1, 1);
