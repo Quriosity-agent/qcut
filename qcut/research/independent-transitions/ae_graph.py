@@ -15,6 +15,7 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "dust-disperse": {"amount"},
     "print-grain": {"amount"},
     "print-dots": {"frequency", "angle", "softness", "inverse", "quality"},
     "graded-tone": {"amount"},
@@ -24,6 +25,8 @@ FIELDS = {
     "aperture": {"radius", "convergence"},
     "water-offset": {"depth"},
     "orbit": {"panels", "tilt", "distance", "fov", "depth", "pitch", "yaw", "ring"},
+    "gamma-blur-xy": {"amount"},
+    "uniform-bulge": {"height"},
     "legacy-gaussian": {"amount"},
     "edge-bow": {"bend", "reverse"},
     "glint": {"amount"},
@@ -47,6 +50,7 @@ FIELDS = {
     "premultiply": set(),
     "fading-zoom": {"amount", "decay"},
     "halo-glow": {"amount", "threshold", "width", "exposure"},
+    "split-slide": {"travelA", "scaleA", "travelB", "scaleB"},
     "stretch-shutter": {"x", "y", "scaleX", "scaleY", "lag", "center", "aperture", "minSamples", "maxSamples"},
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
     "fold-sheet": {"useAlpha", "path", "radius", "degrees", "side", "material", "color", "bounds", "blur", "quality"},
@@ -55,6 +59,7 @@ FIELDS = {
     "arc-shutter": {"path", "degrees", "samples", "aperture", "center", "lag"},
     "fixed-slide": {"position", "previous", "center", "aperture", "samples", "vertical"},
     "stepped-blur": {"amount", "step", "vertical"},
+    "instant-photo": set(),
     "trail-over": set(),
     "straight-mix": set(),
     "straight-add": {"opacity"},
@@ -118,6 +123,7 @@ UNARY_OPS = {
     "print-grain", "print-dots",
     "graded-tone", "harmonic-shake", "chroma-lens", "animated-glow",
     "aperture",
+    "gamma-blur-xy", "uniform-bulge",
     "legacy-gaussian", "edge-bow",
     "arch", "bulge",
     "sheet-bulge", "sweep-blur", "bezier-patch", "bezier-stack", "shutter-card",
@@ -189,6 +195,8 @@ def ordered_nodes(recipe):
         if not isinstance(group, list) or len(group) > 12 or any(not isinstance(v, dict) for v in group):
             raise ValueError("Invalid layer group")
         by_name[name] = node
+    if sum(node["op"] == "instant-photo" for node in nodes) > 1:
+        raise ValueError("Only one photo capture can own the transition clock")
     ids = {"A": 0, "B": 1}
     order = []
     visiting = set()
@@ -335,6 +343,10 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 write_layer(stream, item, textures)
         elif op == "orbit":
             write_orbit(stream, line, node)
+        elif op == "gamma-blur-xy":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 64))
+        elif op == "uniform-bulge":
+            write_track(stream, line, node.get("height", 0), (0, 0, 1))
         elif op == "legacy-gaussian":
             write_track(stream, line, node.get("amount", 0), (0, 0, 100))
         elif op == "edge-bow":
@@ -453,6 +465,10 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                  number(node.get("width", .1), .001, 1))
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
             write_track(stream, line, node.get("exposure", 0), (0, 0, 1))
+        elif op == "split-slide":
+            for side in ("A", "B"):
+                write_track(stream, line, node.get("travel" + side), (0, 0, 1))
+                write_track(stream, line, node.get("scale" + side, 1), (1, 1, 2))
         elif op == "stretch-shutter":
             lo, hi = node.get("minSamples", 12), node.get("maxSamples", 18)
             if type(lo) is not int or type(hi) is not int or not 2 <= lo <= hi <= 64:
@@ -716,7 +732,7 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                  number(node.get("center", -.25), -1, 1), *samples)
             for key in ("position", "previous"):
                 write_track(stream, line, node.get(key, .5), (.5, -16, 16))
-        elif op in ("graded-tone", "harmonic-shake", "chroma-lens"):
+        elif op in ("dust-disperse", "graded-tone", "harmonic-shake", "chroma-lens"):
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
         elif op == "animated-glow":
             write_track(stream, line, node.get("amount", 0), (0, 0, 8))
