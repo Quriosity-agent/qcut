@@ -169,6 +169,11 @@ struct Turbulence {
     displacement(plane, scratch);
     const float scale = amount * 3 * std::min(image.width, image.height) *
                         std::clamp(pitch, .01f, 1.f);
+    warp(image, src, out, plane, scratch, scale, image);
+  }
+
+  void warp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
+            Pixels scratch, float scale, const Sampler& source) const {
     parallelPass(image, out, [&](float x, float y, std::size_t) {
       auto n = texture(plane, scratch, {x / image.width, y / image.height});
       for (auto& value : n) value = std::floor(value * 16 + .5f) / 16;
@@ -181,7 +186,7 @@ struct Turbulence {
       }
       if (reflect) uv = {mirror(uv.u), mirror(uv.v)};
       if (!uv.inside()) return Color{};
-      auto pixel = texture(image, src, uv);
+      auto pixel = texture(source, src, uv);
       for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
       return pixel;
     });
