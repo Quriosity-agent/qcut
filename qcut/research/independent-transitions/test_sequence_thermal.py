@@ -16,13 +16,15 @@ class ThermalTests(MediaFixture):
         self.recipe = dict(id="seq-unit", resourceId="123", packageHash="a" * 32,
                            mode="thermal", frames=1)
 
-    def build_plates(self, palette_width=2000):
+    def build_plates(self, palette_width=2000, scale=(0, 0, 0, 0)):
         def decode(path, w, h):
             if path.name == "color.pkm":
                 lut = np.zeros((1, palette_width, 4), np.uint8)
                 lut[:, :, 1] = np.arange(palette_width) * 255 // palette_width
                 lut[:, :, 3] = 255
                 return lut
+            if path.name == "colorsucai.pkm":
+                return np.full((h, w, 4), scale, np.uint8)
             return np.zeros((h, w, 4), np.uint8)
 
         folder = self.resource.parent / "image"
@@ -43,6 +45,15 @@ class ThermalTests(MediaFixture):
         np.testing.assert_allclose(frames[32], (0, 34, 0, 255), atol=1)
         self.assertTrue(0 < frames[38][2] < B[2])
         self.assertEqual(frames[39][3], 255)
+
+    def test_scale_fade_uses_interpolation_on_all_rgba_channels(self):
+        self.build_plates(scale=(255, 0, 0, 255))
+        black = (0, 0, 0, 255)
+        self.render("seq-unit", n=5, width=110, height=99, colors=(black, black))
+        pixels = np.fromfile(self.root / "seq-unit.rgba", np.uint8).reshape(5, 99, 110, 4)
+        np.testing.assert_array_equal(pixels[1, 49, 104], (255, 0, 0, 255))
+        np.testing.assert_array_equal(pixels[2, 49, 104], (64, 0, 0, 191))
+        np.testing.assert_array_equal(pixels[2, 49, 80], black)
 
     def test_narrow_and_transparent(self):
         self.build_plates()
