@@ -20,7 +20,7 @@ class FlipRushTests(MediaFixture):
         Image.fromarray(atlas).save(folder / "lut_combine_all.png")
         self.build(replace=True)
 
-    def test_flip_handoff_and_mirrored_return(self):
+    def test_constant_inputs_and_repeatability(self):
         self.table()
         for w, h in ((1, 1), (49, 27), (27, 49)):
             with self.subTest(size=(w, h)):
@@ -33,6 +33,41 @@ class FlipRushTests(MediaFixture):
                 else:
                     self.assertGreater(len(set(frames)), 6)
                 self.assertEqual(frames, self.render("seq-unit", n=41, width=w, height=h))
+
+    def test_card_projection_and_source_change_at_the_center(self):
+        self.table()
+        for w, h in ((49, 27), (27, 49)):
+            with self.subTest(size=(w, h)):
+                y, x = np.indices((h, w))
+                first = np.full((h, w, 4), A, np.uint8)
+                second = np.full_like(first, B)
+                first[..., 1] = second[..., 1] = 10 + 130 * x // (w - 1) + 65 * y // (h - 1)
+                frames = self.render_frames(first, second, preset="seq-unit", n=41)
+                cy, cx = h // 2, w // 2
+                # Frames 18 and 19 straddle the 0.666667 s handoff on the 1.433333 s clock.
+                before, after = frames[18:20, cy, cx]
+                self.assertGreater(before[0], 150)
+                self.assertLess(before[2], 30)
+                self.assertLess(after[0], 30)
+                self.assertGreater(after[2], 170)
+                self.assertLess(frames[19, 0, 0, 2], 50)
+                green = frames[:, cy, :, 1].astype(int)
+                self.assertLess(green[16, cx + 4] - green[16, cx], -12)
+                self.assertGreater(green[22, cx + 4] - green[22, cx], 25)
+                self.assertTrue((frames[..., 3] == 255).all())
+
+    def test_return_reflects_the_inset_stripe_past_the_right_edge(self):
+        self.table()
+        first = np.full((45, 801, 4), A, np.uint8)
+        second = np.full_like(first, (0, 0, 200, 255))
+        second[:, -5:-1, 1] = 200
+        frames = self.render_frames(first, second, preset="seq-unit", n=11)
+        # At 90% the rightmost sample crosses the card edge by more than a texel.
+        green = frames[9, 22, :, 1]
+        self.assertGreater(green[-1], 100)
+        self.assertLess(green[-2], 10)
+        self.assertGreater(green[-4], 180)
+        self.assertEqual(green[0], 0)
 
     def test_negative_grade_only_affects_exposed_background(self):
         self.table(level=15)
