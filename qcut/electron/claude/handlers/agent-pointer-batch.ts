@@ -127,9 +127,11 @@ async function fill({
 		modifiers: [process.platform === "darwin" ? "Meta" : "Control"],
 	});
 	await check();
-	if (step.text.length) await input.insertText({ session, text: step.text });
+	// Textarea values use LF, including when the source came from a Windows subtitle.
+	const text = step.text.replace(/\r\n?/g, "\n");
+	if (text.length) await input.insertText({ session, text });
 	else await press({ key: "Backspace" });
-	await checkField({ win, step, session, focused: true, expected: step.text });
+	await checkField({ win, step, session, focused: true, expected: text });
 	await press({ key: "Tab" });
 }
 
