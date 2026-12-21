@@ -8,14 +8,17 @@ from test_ae_media import A, B, MediaFixture, np
 
 @unittest.skipIf(np is None, "Requires NumPy and Pillow")
 class PeelTests(MediaFixture):
-    def mesh(self, *, mask=255, width=1080, reverse=False, invalid=False):
+    def mesh(self, *, mask=255, mask_region=None, width=1080, reverse=False, invalid=False):
         from PIL import Image
 
         self.recipe = dict(id="seq-unit", mode="peel", frames=83,
                            resourceId="123", packageHash="a" * 32)
         folder = self.resource.parent / "image"
         folder.mkdir(exist_ok=True)
-        Image.new("L", (width, 1080), mask).save(folder / "shadowMask.png")
+        image = Image.new("L", (width, 1080), mask)
+        if mask_region is not None:
+            image.paste(255, mask_region)
+        image.save(folder / "shadowMask.png")
 
         def poses():
             vertices = np.zeros((3178, 3, 8), dtype="<f4")
@@ -80,6 +83,16 @@ class PeelTests(MediaFixture):
         self.assertTrue((unshadowed[..., 2] >= shaded[..., 2]).all())
         self.assertGreater((unshadowed[..., 2] > shaded[..., 2]).sum(), 150)
         np.testing.assert_array_equal(unshadowed[45, 80], shaded[45, 80])
+
+        # The shadow offset adds two mask texels in X and subtracts two in Y.
+        # The resulting boundaries cross columns 79/80 and rows 85/86 on a 160x90 frame.
+        self.mesh(mask=0, mask_region=(544, 0, 1080, 1025))
+        cropped = self.pixels()[2]
+        expected = unshadowed.copy()
+        expected[:86, 80:] = shaded[:86, 80:]
+        np.testing.assert_array_equal(cropped, expected)
+        self.assertLess(cropped[85, 80, 2], cropped[85, 79, 2])
+        self.assertLess(cropped[85, 80, 2], cropped[86, 80, 2])
 
     def test_reject_bad_normals_and_shadow_dimensions(self):
         self.mesh(invalid=True)
