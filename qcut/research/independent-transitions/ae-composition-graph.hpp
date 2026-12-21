@@ -30,6 +30,8 @@
 #include "ae-light-grade.hpp"
 #include "ae-channel-glow.hpp"
 #include "ae-signal.hpp"
+#include "ae-alpha-dilate.hpp"
+#include "ae-soft-glow.hpp"
 #include "ae-row-turbulence.hpp"
 #include "ae-pan-shutter.hpp"
 #include "ae-vat-panels.hpp"
@@ -237,9 +239,19 @@ class CompositionGraph {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
         node.vertical.read(archive, 0, 1);
-      } else if (node.op == "signal-filter" || node.op == "analog-signal") {
+      } else if (node.op == "dilate-alpha") {
         checkMedia(a.index == b.index);
-        node.signal.emplace().read(archive, node.op == "analog-signal");
+        node.amount.read(archive, 0, 60, true);
+      } else if (node.op == "soft-glow") {
+        checkMedia(a.index == b.index);
+        archive.record(node.threshold, node.radius);
+        checkMedia(node.threshold >= 0 && node.threshold < 1 &&
+                   node.radius >= 20 && node.radius <= 500);
+        node.amount.read(archive, 0, 1);
+      } else if (node.op == "signal-filter" || node.op == "analog-signal" ||
+                 node.op == "hue-signal") {
+        checkMedia(a.index == b.index);
+        node.signal.emplace().read(archive, node.op);
       } else if (node.op == "light-grade") {
         checkMedia(a.index == b.index);
         node.grade.emplace().read(archive);
@@ -505,6 +517,10 @@ class CompositionGraph {
         channelGlow_.add(image, back, target, node.vertical.at(local), node.amount.at(local), kernel);
       } else if (node.op == "bridge-backing") {
         AEInputs::drawBacking(originalA, originalB, target);
+      } else if (node.op == "dilate-alpha") {
+        dilateAlpha(image, back, target, node.amount.at(local), scratch_);
+      } else if (node.op == "soft-glow") {
+        softGlow(image, back, target, node.threshold, node.amount.at(local), node.radius, crop_, scratch_);
       } else if (node.signal) {
         node.signal->draw(image, back, target, local, scratch_);
       } else if (node.grade) {
