@@ -1713,7 +1713,9 @@ export const SCREEN_RECORDING_QUALITY_PRESETS = [
 	"native",
 	"1080p",
 	"1440p",
+	"2k",
 	"2160p",
+	"4k",
 ] as const;
 export type ScreenRecordingQualityPreset =
 	(typeof SCREEN_RECORDING_QUALITY_PRESETS)[number];
