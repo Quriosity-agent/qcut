@@ -11,6 +11,7 @@
  * - Message queue for offline utility process
  */
 
+import type { PointerBatchRequest } from "../types/claude-pointer-batch.js";
 import { getLastUpdate } from "../update-history.js";
 import { handleUpdateControlRequest } from "../update-control.js";
 import {
@@ -724,6 +725,11 @@ async function handleWindowRequest({
 			const { request } = data as { request?: AgentPointerScope };
 			return controllerFor(request).getState(request);
 		}
+		case "pointer:batch": {
+			const { request } = data as { request: PointerBatchRequest };
+			return controllerFor(request).batch(request);
+		}
+
 		case "pointer:swarm": {
 			const { request } = data as { request: AgentPointerSwarmRequest };
 			return controllerFor(request).swarm(request);
