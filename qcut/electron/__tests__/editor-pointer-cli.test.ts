@@ -2423,3 +2423,81 @@ it("preflights custom key timing on older editors before a sequence starts", asy
 	).rejects.toThrow("1.5.0");
 	expect(post).not.toHaveBeenCalled();
 });
+
+describe("background input batches", () => {
+	const click = { action: "click", x: 100, y: 200, pointerId: "混音" };
+	const field = {
+		action: "fill",
+		x: 5,
+		y: 6,
+		pointerId: "Title",
+		text: "镜头 2",
+	};
+	it.each([
+		{ steps: [] },
+		{ steps: [click, { ...field, text: 5 }] },
+		{ steps: [click, { ...field, ref: "@e1" }] },
+		{ steps: [{ ...click, x: -2 }] },
+		{ steps: [{ ...click, y: null }] },
+		{ steps: [{ ...click, windowId: 1 }] },
+		{ steps: [{ ...click, text: "foo" }] },
+		{ steps: [{ ...click, action: "drag" }] },
+		{ steps: [{ ...click, pointerId: " " }] },
+		{ steps: [{ ...click, holdMs: 100 }] },
+		{ steps: Array(33).fill(click) },
+		{
+			steps: Array.from({ length: 13 }, (_, i) => ({
+				...click,
+				pointerId: String(i),
+			})),
+		},
+		{ steps: [click], foreground: true },
+	])("rejects an invalid batch before even the preceding click (%#)", async (batch) => {
+		const { client, post } = createClient();
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				record: "should-not-record.mp4",
+				actions: JSON.stringify([click, { action: "batch", ...batch }]),
+			},
+		});
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(false);
+		expect(post).not.toHaveBeenCalled();
+	});
+	it("sends one window-scoped request for repeated names and field edits", async () => {
+		const { client, post, requireCapability } = createClient();
+		const steps = [click, field, click];
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				windowId: 2,
+				actions: JSON.stringify([{ action: "batch", steps }]),
+			},
+		});
+		const result = await handlePointerCommand({ client, options });
+		expect(result.success).toBe(true);
+		expect(requireCapability).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "state.pointer", minVersion: "1.6.0" })
+		);
+		expect(post).toHaveBeenCalledTimes(1);
+		expect(post).toHaveBeenCalledWith("/api/claude/pointer/batch", {
+			steps,
+			windowId: 2,
+		});
+	});
+	it("checks batch support before any sequence side effects", async () => {
+		const { client, post, requireCapability } = createClient();
+		requireCapability.mockRejectedValueOnce(new Error("older editor"));
+		const options = makeOptions({
+			command: "editor:pointer:sequence",
+			values: {
+				actions: JSON.stringify([click, { action: "batch", steps: [field] }]),
+			},
+		});
+		await expect(handlePointerCommand({ client, options })).rejects.toThrow(
+			"older editor"
+		);
+		expect(post).not.toHaveBeenCalled();
+	});
+});
