@@ -25,6 +25,16 @@ class ViewfinderTests(MediaFixture):
         Image.new("RGBA", (8, 8), (0, 0, 0, 255)).save(folder / "shutter.png")
         return folder
 
+    def test_partial_shutter_uses_imported_coverage(self):
+        from PIL import Image
+        folder = self.create()
+        for path in folder.glob("*.png"):
+            value = (0, 0, 240, 128) if path.stem == "shutter" else (0, 0, 0, 0)
+            Image.new("RGBA", (8, 8), value).save(path)
+        self.build()
+        frames = self.render("seq-unit", n=9, width=24, height=12)
+        self.assertEqual(frames[2], (90, 10, 60, 255))
+
     def test_seven_aspect_profiles(self):
         self.create()
         self.build()
