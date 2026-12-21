@@ -32,7 +32,8 @@ inline void sequenceLightBlur(const Sampler& image, Pixels src, Output out, int 
   for (int j = -radius; j <= radius; ++j) {
     const float delta = std::nearbyint(256 * step * j) / 256;
     const float z = j * (3.75f / radius);
-    const float k = (std::exp(-.5f * z * z) - .5f) * contrast + .5f;
+    const float gaussian = std::exp(-.5f * z * z);
+    const float k = contrast == 1 ? gaussian : (gaussian - .5f) * contrast + .5f;
     const int distance = std::floor(delta);
     taps.push_back({distance, k, delta - distance});
     sum += k;
