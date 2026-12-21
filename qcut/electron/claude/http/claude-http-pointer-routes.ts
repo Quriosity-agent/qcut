@@ -23,6 +23,7 @@ import type {
 } from "../../types/claude-api.js";
 import {
 	clickFitsDeadline,
+	keyPressTimingError,
 	MAX_CLICK_HOLD_MS,
 	MAX_NAMED_POINTERS,
 	MAX_SWARM_DURATION_MS,
@@ -494,7 +495,9 @@ function parseDragRequest({
 	};
 }
 
-function parseKeyboardPressRequest(body: unknown): AgentKeyboardPressRequest {
+export function parseKeyboardPressRequest(
+	body: unknown
+): AgentKeyboardPressRequest {
 	const parsed = requireBodyObject({ body });
 	if (!Array.isArray(parsed.keys) || parsed.keys.length === 0) {
 		throw new HttpError(
@@ -518,9 +521,19 @@ function parseKeyboardPressRequest(body: unknown): AgentKeyboardPressRequest {
 	if (intervalMs !== undefined && intervalMs < 0) {
 		throw new HttpError(400, "Keyboard 'intervalMs' must be >= 0.");
 	}
+	const holdMs = parseFiniteNumber({ value: parsed.holdMs, field: "holdMs" });
+	if (holdMs !== undefined) {
+		const error = keyPressTimingError({
+			holdMs,
+			intervalMs,
+			keyCount: keys.length,
+		});
+		if (error) throw new HttpError(400, error);
+	}
 	return {
 		keys,
 		intervalMs,
+		...(holdMs !== undefined ? { holdMs } : {}),
 		inputMode: parseAgentPointerInputMode({ value: parsed.inputMode }),
 		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
 	};
