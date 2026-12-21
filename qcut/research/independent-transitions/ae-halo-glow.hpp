@@ -86,7 +86,7 @@ class HaloGlow {
       }
     }
     const int reach = int(taps.size()) - 1;
-    parallelRows<8192>(plane, [&](auto begin, auto end) {
+    parallelRows<8192>(plane, [&](std::size_t begin, std::size_t end) {
       for (auto y = begin; y < end; ++y)
         for (std::size_t x = 0; x < plane.width; ++x) {
           const int at = int(across ? x : y);
@@ -113,7 +113,7 @@ class HaloGlow {
     const Sampler plane(w, std::max<std::size_t>(1, w * image.height / image.width));
     if (amount > 0) {
       bright_.resize(w * plane.height);
-      parallelRows<8192>(plane, [&](auto begin, auto end) {
+      parallelRows<8192>(plane, [&](std::size_t begin, std::size_t end) {
         for (auto y = begin; y < end; ++y)
           for (std::size_t x = 0; x < w; ++x) {
             auto c = texture(image, input, {(x + .5f) / w, (y + .5f) / plane.height});
