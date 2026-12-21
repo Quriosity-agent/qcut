@@ -12,19 +12,20 @@ struct AnimatedWindow {
   std::optional<Track<2>> path;
   std::optional<AnimatedValue> parentScale;
   std::optional<std::array<AnimatedValue, 2>> tilt;
-  bool bridgeAtStop = false;
+  bool bridgeAtStop = false, localPadding = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false;
 
   void read(MediaArchive& archive) {
     int flags;
     archive.record(flags);
-    checkMedia(flags >= 0 && flags <= 127);
+    checkMedia(flags >= 0 && flags <= 255);
     if (flags & 4) {
       archive.record(anchorX, anchorY);
       checkMedia(std::abs(anchorX) <= 8 && std::abs(anchorY) <= 8);
     }
     if (flags & 8) path = readSpatialPath(archive, 1080);
+    localPadding = (flags & 128) != 0;
     inner = (flags & 1) != 0;
     mirror = (flags & 2) != 0;
     bridgeAtStop = (flags & 32) != 0;
@@ -47,6 +48,7 @@ struct AnimatedWindow {
             bool backing = false) const {
     WindowPose pose{cx.at(t), cy.at(t), width.at(t), height.at(t), degrees.at(t),
                     radius.at(t), feather.at(t), opacity.at(t), inner, mirror};
+    pose.localPadding = localPadding;
     if (path) {
       const auto position = path->at(t).value();
       // Parent translation and the child path share one rasterization.
