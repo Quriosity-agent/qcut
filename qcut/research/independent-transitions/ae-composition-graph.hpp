@@ -3,6 +3,7 @@
 
 #include "ae-curved-plane.hpp"
 #include "ae-bezier-patch.hpp"
+#include "ae-orbit.hpp"
 #include "ae-animated-window.hpp"
 #include "ae-turbulence.hpp"
 #include "ae-brightness.hpp"
@@ -22,6 +23,8 @@
 #include "ae-wave.hpp"
 #include "ae-wipe.hpp"
 #include "ae-light-grade.hpp"
+#include "ae-channel-glow.hpp"
+#include "ae-signal.hpp"
 #include "ae-row-turbulence.hpp"
 #include "ae-pan-shutter.hpp"
 #include "ae-vat-panels.hpp"
@@ -82,6 +85,7 @@ class CompositionGraph {
     Color fill{};
     double start, stop, origin, rate;
     std::optional<CurvedPlane> curve;
+    std::optional<Orbit> orbit;
     std::optional<BezierPatch> patch;
     std::optional<AnimatedWindow> window;
     MediaGroup group;
@@ -93,6 +97,7 @@ class CompositionGraph {
     std::optional<RowTurbulence> rowNoise;
     std::optional<ArcShutter> arc;
     std::optional<LightGrade> grade;
+    std::optional<SignalFilter> signal;
     std::optional<VatPanels> panels;
     std::optional<Radiance> radiance;
     std::optional<Wipe> wipe;
@@ -120,6 +125,7 @@ class CompositionGraph {
   std::vector<std::uint8_t> crop_, scratch_;
   WaveEffect wave_;
   DeepGlow glow_;
+  ChannelGlow channelGlow_;
   SpectralGlow spectral_;
 
   static void blend(const Sampler& image, const Node& node, Pixels back, Pixels front,
@@ -169,6 +175,8 @@ class CompositionGraph {
       } else if (node.op == "arch" || node.op == "bulge") {
         checkMedia(a.index == b.index);
         node.curve.emplace().read(archive, node.op == "bulge");
+      } else if (node.op == "orbit") {
+        node.orbit.emplace().read(archive);
       } else if (node.op == "bezier-patch") {
         checkMedia(a.index == b.index);
         node.patch.emplace().read(archive);
@@ -204,6 +212,13 @@ class CompositionGraph {
         node.radiance.emplace().read(archive);
       } else if (node.op == "premultiply") {
         checkMedia(a.index == b.index);
+      } else if (node.op == "channel-glow") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 1);
+        node.vertical.read(archive, 0, 1);
+      } else if (node.op == "signal-filter") {
+        checkMedia(a.index == b.index);
+        node.signal.emplace().read(archive);
       } else if (node.op == "light-grade") {
         checkMedia(a.index == b.index);
         node.grade.emplace().read(archive);
@@ -422,10 +437,16 @@ class CompositionGraph {
         std::copy(back.begin(), back.end(), target.begin());
       } else if (node.curve) {
         node.curve->draw(image, back, target, local, crop_, scratch_);
+      } else if (node.orbit) {
+        node.orbit->draw(image, back, front, target, local);
       } else if (node.patch) {
         node.patch->draw(image, back, target, local);
       } else if (node.arc) {
         node.arc->draw(image, back, target, local);
+      } else if (node.op == "channel-glow") {
+        channelGlow_.add(image, back, target, node.vertical.at(local), node.amount.at(local));
+      } else if (node.signal) {
+        node.signal->draw(image, back, target, local, scratch_);
       } else if (node.grade) {
         node.grade->draw(image, back, target, local);
       } else if (node.rowNoise) {
