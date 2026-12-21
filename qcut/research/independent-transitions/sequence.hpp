@@ -8,7 +8,10 @@
 #include "sequence-viewfinder.hpp"
 #include "sequence-glitch-blur.hpp"
 #include "sequence-flip-rush.hpp"
+#include "sequence-lightning.hpp"
 #include "sequence-peel.hpp"
+#include "sequence-camera-flash.hpp"
+#include "sequence-thermal.hpp"
 #include "sequence-gold-dust.hpp"
 #include <optional>
 
@@ -31,7 +34,10 @@ class Sequence {
   std::optional<Viewfinder> viewfinder_;
   std::optional<GlitchBlur> glitch_;
   std::optional<ae::FlipRush> flip_;
+  std::optional<Lightning> lightning_;
   std::optional<Peel> peel_;
+  std::optional<CameraFlash> camera_;
+  std::optional<Thermal> thermal_;
   std::optional<GoldDust> gold_;
 
   struct Crop {
@@ -52,7 +58,9 @@ class Sequence {
 
   bool fixedLayout() const {
     return mode_ == "paper-drop" || mode_ == "viewfinder" || mode_ == "glitch-blur" ||
-           mode_ == "flip-rush" || mode_ == "gold-dust";
+           mode_ == "flip-rush" || mode_ == "camera-flash" ||
+           mode_ == "thermal" ||
+           mode_ == "gold-dust";
   }
 
   ae::MediaArchive::Texture readPlate() {
@@ -62,7 +70,7 @@ class Sequence {
                    (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
-                    fixedLayout() || mode_ == "peel" ||
+                    fixedLayout() || mode_ == "lightning" || mode_ == "peel" ||
                     mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
     return archive_.readTexture();
@@ -89,6 +97,10 @@ class Sequence {
                      (mode_ == "film" || (auxiliary_->size.width == plate_.size.width &&
                                           auxiliary_->size.height == plate_.size.height)));
     }
+    if (mode_ == "lightning") {
+      ae::checkMedia(count_ == 69 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      lightning_.emplace(archive_, plate_);
+    }
     if (mode_ == "peel") {
       ae::checkMedia(count_ == 83 && offset_ == 0 && split_ == 0 && cut_ == .5);
       peel_.emplace(archive_);
@@ -97,6 +109,8 @@ class Sequence {
       ae::checkMedia(count_ == 1 && offset_ == 0 && split_ == 0 && cut_ == .5);
       if (mode_ == "paper-drop") paper_.emplace(archive_);
       if (mode_ == "viewfinder") viewfinder_.emplace(archive_);
+      if (mode_ == "camera-flash") camera_.emplace(archive_, plate_);
+      if (mode_ == "thermal") thermal_.emplace(archive_, plate_);
       if (mode_ == "gold-dust") gold_.emplace();
       if (mode_ == "flip-rush") flip_.emplace(image_);
       if (mode_ == "glitch-blur") glitch_.emplace(archive_);
@@ -111,7 +125,10 @@ class Sequence {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
     const double p = std::round(progress * 1e6) / 1e6;
+    if (camera_) return camera_->render(image_, archive_, plate_, a, b, out, p);
+    if (thermal_) return thermal_->render(image_, archive_, plate_, a, b, out, p);
     if (gold_) return gold_->render(image_, archive_, plate_, a, b, out, p);
+    if (lightning_) return lightning_->render(image_, archive_, plate_, a, b, out, p);
     if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
