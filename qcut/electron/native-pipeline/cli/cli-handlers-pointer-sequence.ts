@@ -390,12 +390,24 @@ async function moveRecordingToRequestedPath({
 	recording: unknown;
 	outputPath: string;
 }): Promise<unknown> {
-	if (!isRecord(recording) || typeof recording.filePath !== "string") {
-		return recording;
+	if (isRecord(recording) && recording.success === false) return recording;
+	if (
+		!isRecord(recording) ||
+		typeof recording.filePath !== "string" ||
+		!recording.filePath
+	) {
+		return { success: false, error: "Recorder returned no output file" };
 	}
 	const path = await import("node:path");
 	const fs = await import("node:fs/promises");
 	const sourcePath = path.resolve(recording.filePath);
+	if (path.extname(sourcePath).toLowerCase() !== ".mp4") {
+		return {
+			...recording,
+			success: false,
+			error: `MP4 conversion failed. Original capture retained at ${sourcePath}`,
+		};
+	}
 	if (sourcePath === outputPath) return recording;
 
 	await fs.mkdir(path.dirname(outputPath), { recursive: true });
@@ -719,8 +731,13 @@ export async function runPointerSequence({
 				events,
 			})
 		: undefined;
+	const recordingError =
+		isRecord(recording) && recording.success === false
+			? stringValue(recording, "error") || "Screen recording failed"
+			: undefined;
 	return {
-		success: true,
+		success: !recordingError,
+		error: recordingError,
 		data: {
 			actionCount: actions.length,
 			executedActionCount: events.filter((event) => event.skipped !== true)
