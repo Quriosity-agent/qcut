@@ -6,14 +6,15 @@ import { isolatedElectronTest as test } from "./helpers/isolated-electron-fixtur
 import { benchmarkRounds, inOrder } from "./helpers/pointer-workflow";
 import { prepareAudioClicks } from "./helpers/pointer-audio-case";
 
+type AudioPlan = Awaited<ReturnType<typeof prepareAudioClicks>>;
+
 async function captureMix({
 	mix,
+	expected,
 	run,
-}: {
-	mix: Awaited<ReturnType<typeof prepareAudioClicks>>["mix"];
+}: Pick<AudioPlan, "mix" | "expected"> & {
 	run: () => Promise<unknown>;
 }) {
-	// A lost pair of clicks can leave the same final mix. Check every transition.
 	const probe = await mix.evaluateHandle(({ read, store }) => {
 		const states = [read()];
 		const unsubscribe = store.subscribe(() => {
@@ -27,7 +28,14 @@ async function captureMix({
 		const start = performance.now();
 		await run();
 		const ms = performance.now() - start;
-		const states = await probe.evaluate(({ states }) => states);
+		// The final mix equals the initial one, so wait for the entire click history.
+		let states: typeof expected = [];
+		await expect
+			.poll(async () => {
+				states = await probe.evaluate(({ states }) => states);
+				return states;
+			})
+			.toEqual(expected);
 		return { ms, states };
 	} finally {
 		await probe.evaluate(({ unsubscribe }) => unsubscribe());
@@ -104,8 +112,7 @@ test.describe("CLI cost", () => {
 			items: plan,
 			run: async ({ round, run, mode }) => {
 				await test.step(`audio CLI / ${mode} / ${round}`, async () => {
-					const { ms, states } = await captureMix({ mix, run });
-					expect(states).toEqual(expected);
+					const { ms, states } = await captureMix({ mix, expected, run });
 					if (round > 0) {
 						results.push({ round, mode, ms });
 						traces.push({ round, mode, states });
@@ -162,8 +169,9 @@ test.describe("Editor recording", () => {
 				{ action: "sleep", durationMs: index === 2 ? 1400 : 750 },
 			]),
 		];
-		const { states } = await captureMix({
+		await captureMix({
 			mix,
+			expected,
 			run: () =>
 				runPointer({
 					apiPort,
@@ -183,7 +191,6 @@ test.describe("Editor recording", () => {
 					],
 				}),
 		});
-		expect(states).toEqual(expected);
 		const stream = probeVideoFrames({ file: recording });
 		expect(Number(stream.nb_read_frames)).toBeGreaterThan(1);
 		const events: {
@@ -203,12 +210,22 @@ test.describe("Editor recording", () => {
 		expect(events.events.map((event) => event.action)).toEqual(
 			steps.map((step) => step.action)
 		);
-		expect(
-			events.events.every(
-				(event) =>
-					event.success && event.startMs >= 0 && event.endMs >= event.startMs
-			)
-		).toBe(true);
+		let previousEndMs = 0;
+		for (const [index, event] of events.events.entries()) {
+			const step = steps[index];
+			const label = `Event ${index} (${event.action})`;
+			expect(event.success, label).toBe(true);
+			expect(event.startMs, label).toBeGreaterThanOrEqual(previousEndMs);
+			expect(event.endMs, label).toBeGreaterThanOrEqual(event.startMs);
+			expect(event.endMs, label).toBeLessThanOrEqual(events.durationMs);
+			if (step.action === "sleep") {
+				// Allow millisecond clock rounding and a late timer under recording load.
+				const elapsed = event.endMs - event.startMs;
+				expect(elapsed, label).toBeGreaterThanOrEqual(step.durationMs - 2);
+				expect(elapsed, label).toBeLessThanOrEqual(step.durationMs + 250);
+			}
+			previousEndMs = event.endMs;
+		}
 		expect(
 			events.events
 				.filter((event) => event.action === "click")
