@@ -67,7 +67,7 @@ kernel void noteLayer(texture2d<float, access::write> dst [[texture(0)]],
   uint2 size(dst.get_width(), dst.get_height());
   if (any(pix >= size)) return;
   float2 uv = place((float2(pix) + .5f) / float2(size), .5f, p[0]);
-  uv = 1 - abs(1 - 2 * fract(.5f * uv));
+  uv = mirrorFold(uv);
   float4 c = bg.sample(linear, uv);
   if (p[1] > 0) {
     c.rgb *= (1 - .2f * sa.sample(linear, uv).a) * (1 - .2f * sb.sample(linear, uv).a);
