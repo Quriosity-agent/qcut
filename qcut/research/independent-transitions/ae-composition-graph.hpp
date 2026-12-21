@@ -13,7 +13,10 @@
 #include "ae-media-layer.hpp"
 #include "ae-wave.hpp"
 #include "ae-wipe.hpp"
+#include "ae-light-grade.hpp"
+#include "ae-row-turbulence.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-vat-panels.hpp"
 #include "ae-prism.hpp"
 #include "ae-spin-prism.hpp"
 #include "ae-sharpen.hpp"
@@ -75,6 +78,9 @@ class CompositionGraph {
     std::optional<DropShadow> shadow;
     std::optional<TiltShutter> tilt;
     std::optional<PanShutter> pan;
+    std::optional<RowTurbulence> rowNoise;
+    std::optional<LightGrade> grade;
+    std::optional<VatPanels> panels;
     std::optional<Radiance> radiance;
     std::optional<Wipe> wipe;
     std::optional<Caustics> caustics;
@@ -175,6 +181,14 @@ class CompositionGraph {
         node.radiance.emplace().read(archive);
       } else if (node.op == "premultiply") {
         checkMedia(a.index == b.index);
+      } else if (node.op == "light-grade") {
+        checkMedia(a.index == b.index);
+        node.grade.emplace().read(archive);
+      } else if (node.op == "row-turbulence") {
+        checkMedia(a.index == b.index);
+        node.rowNoise.emplace().read(archive);
+      } else if (node.op == "vat-panels") {
+        node.panels.emplace().read(archive);
       } else if (node.op == "pan-shutter") {
         checkMedia(a.index == b.index);
         node.pan.emplace().read(archive);
@@ -257,6 +271,10 @@ class CompositionGraph {
           archive.record(node.smoothing);
           checkMedia(node.smoothing >= 0 && node.smoothing <= 1);
         }
+      } else if (node.op == "offset-zoom") {
+        archive.record(node.center);
+        checkMedia(a.index == b.index && node.center >= -1 && node.center <= 2);
+        node.amount.read(archive, -1.25, 1.25);
       } else if (node.op == "zoom-blur") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
@@ -341,6 +359,12 @@ class CompositionGraph {
         }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.grade) {
+        node.grade->draw(image, back, target, local);
+      } else if (node.rowNoise) {
+        node.rowNoise->draw(image, back, target, local);
+      } else if (node.panels) {
+        node.panels->draw(image, back, front, target, local, scratch_);
       } else if (node.op == "premultiply") {
         parallelPass(image, target, [&](float, float, std::size_t i) {
           auto pixel = readColor(back, i);
@@ -485,6 +509,13 @@ class CompositionGraph {
         auto shutter = MotionBlur::slide(node.amount.at(local), node.vertical.at(local),
                                          node.aperture, node.center, node.minimum, node.maximum);
         shutter.draw(image, back, target);
+      } else if (node.op == "offset-zoom") {
+        const float amount = node.amount.at(local);
+        const RasterGrid grid(image);
+        parallelPass(image, target, [&](float x, float y, std::size_t) {
+          const auto uv = grid.seed(std::size_t(x), std::size_t(y), true);
+          return zoom(image, back, uv.u, 1 - uv.v, amount, node.center);
+        });
       } else if (node.op == "zoom-blur") {
         MotionBlur{.zoomAmount = node.amount.at(local)}.draw(image, back, target);
       } else if (node.op == "glow") {
