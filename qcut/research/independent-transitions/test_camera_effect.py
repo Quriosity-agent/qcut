@@ -15,7 +15,8 @@ PROBE = r"""
 using namespace qcut::transitions;
 using Frame = std::vector<std::uint8_t>;
 
-void check(std::string_view id, Color quarter, Color middle, Color late) {
+void check(std::string_view id, Color quarter, Color middle, Color late,
+           double tolerance = .08) {
   constexpr unsigned pixels = 320 * 180;
   Frame a(4 * pixels), b(a.size()), output(a.size());
   for (std::size_t i = 0; i < a.size(); i += 4) {
@@ -29,7 +30,7 @@ void check(std::string_view id, Color quarter, Color middle, Color late) {
     for (unsigned k = 0; k < 4; ++k) {
       unsigned sum = 0;
       for (std::size_t j = k; j < output.size(); j += 4) sum += output[j];
-      assert(std::abs(double(sum) / pixels - expected[k]) < .08);
+      assert(std::abs(double(sum) / pixels - expected[k]) < tolerance);
     }
   };
   verify(.5, middle);
@@ -53,6 +54,22 @@ void check(std::string_view id, Color quarter, Color middle, Color late) {
   for (std::size_t i = 3; i < a.size(); i += 4) a[i] = b[i] = 255;
   effect.render(a, b, output, .5);
   assert(first == output);
+}
+
+void tunnelCoordinates() {
+  constexpr int side = 256;
+  Frame ramp(4 * side * side), black(ramp.size()), out(ramp.size());
+  for (int y = 0; y < side; ++y)
+    for (int x = 0; x < side; ++x) {
+      const auto offset = 4 * (side * y + x);
+      storeColor(ramp, offset, {float(x), float(y), 255, 255});
+      black[offset + 3] = 255;
+    }
+  CameraEffect effect(side, side, "camera-tunnel");
+  effect.render(ramp, black, out, .4);
+  const int sample[] = {116, 119, 123, 126, 129, 132, 135, 139};
+  for (int i = 0; i < 8; ++i)
+    assert(std::abs(out[4 * (124 * side + 36 * i)] - sample[i]) <= 1);
 }
 
 void tileMask() {
@@ -259,6 +276,19 @@ int main() {
         {45.406f, 12.821f, 77.757f, 255}, {44.148f, 13.184f, 82.79f, 255});
   check("camera-slices", {175, 20, 5.556f, 255},
         {90, 20, 100, 255}, {5, 20, 194.444f, 255});
+  tunnelCoordinates();
+  check("camera-saw-glitch", {162.195f, 19.119f, 9, 251.19f},
+        {62.411f, 16.284f, 93.45f, 242.413f}, {2, 19.115f, 187.101f, 251.183f}, .45);
+  check("camera-tunnel", {180, 20, 0, 255}, {180, 20, 0, 255}, {0, 20, 200, 255});
+  check("camera-panel-slice", {57.612f, 6.412f, 0, 255},
+        {14.309f, 3.116f, 16.138f, 255}, {0, 6.422f, 65.565f, 255});
+  check("camera-rebuild", {26.422f, 3.478f, 6.821f, 255},
+        {8.653f, 3.979f, 32.901f, 255}, {0, 3.424f, 34.246f, 255});
+  // Compare grain-bearing passes by channel means. Repeated seeks must still match bytes.
+  check("camera-flash-fall", {195.264f, 35.328f, 15.328f, 255},
+        {97.882f, 27.717f, 107.496f, 255}, {0, 20, 200, 255}, .35);
+  check("camera-glass-flip", {132.842f, 31.829f, 44.608f, 181.988f},
+        {127.252f, 48.449f, 138.467f, 255}, {41.66f, 31.823f, 145.8f, 181.988f}, .35);
   tileMask();
   assert(!CameraEffect::supports("camera-test"));
   try {
