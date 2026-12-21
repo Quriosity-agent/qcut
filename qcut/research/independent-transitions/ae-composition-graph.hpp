@@ -235,9 +235,9 @@ class CompositionGraph {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
         node.vertical.read(archive, 0, 1);
-      } else if (node.op == "signal-filter") {
+      } else if (node.op == "signal-filter" || node.op == "analog-signal") {
         checkMedia(a.index == b.index);
-        node.signal.emplace().read(archive);
+        node.signal.emplace().read(archive, node.op == "analog-signal");
       } else if (node.op == "light-grade") {
         checkMedia(a.index == b.index);
         node.grade.emplace().read(archive);
@@ -303,7 +303,8 @@ class CompositionGraph {
       } else if (node.op == "flicker") {
         checkMedia(a.index == b.index);
         node.flicker.emplace().read(archive);
-      } else if (node.op == "tone" || node.op == "flip-x" || node.op == "negative") {
+      } else if (node.op == "bridge-backing" || node.op == "tone" ||
+                 node.op == "flip-x" || node.op == "negative") {
         checkMedia(a.index == b.index);
       } else if (node.op == "vignette") {
         auto& v = node.vignette;
@@ -489,6 +490,8 @@ class CompositionGraph {
         const auto kernel = node.op == "wide-channel-glow" ? ChannelGlow::Profile::Wide
                                                            : ChannelGlow::Profile::Compact;
         channelGlow_.add(image, back, target, node.vertical.at(local), node.amount.at(local), kernel);
+      } else if (node.op == "bridge-backing") {
+        AEInputs::drawBacking(originalA, originalB, target);
       } else if (node.signal) {
         node.signal->draw(image, back, target, local, scratch_);
       } else if (node.grade) {
