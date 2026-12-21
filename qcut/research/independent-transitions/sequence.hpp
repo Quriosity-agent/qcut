@@ -10,6 +10,9 @@
 #include "sequence-flip-rush.hpp"
 #include "sequence-lightning.hpp"
 #include "sequence-arc-flash.hpp"
+#include "sequence-tunnel.hpp"
+#include "sequence-box-zoom.hpp"
+#include "sequence-spotlight.hpp"
 #include "sequence-peel.hpp"
 #include "sequence-camera-flash.hpp"
 #include "sequence-thermal.hpp"
@@ -37,6 +40,9 @@ class Sequence {
   std::optional<ae::FlipRush> flip_;
   std::optional<Lightning> lightning_;
   std::optional<ArcFlash> arcFlash_;
+  std::optional<Tunnel> tunnel_;
+  std::optional<BoxZoom> zoom_;
+  std::optional<Spotlight> spotlight_;
   std::optional<Peel> peel_;
   std::optional<CameraFlash> camera_;
   std::optional<Thermal> thermal_;
@@ -73,6 +79,9 @@ class Sequence {
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
                     fixedLayout() || mode_ == "lightning" || mode_ == "arc-flash" ||
+                    mode_ == "tunnel" ||
+                    mode_ == "box-zoom" ||
+                    mode_ == "spotlight" ||
                     mode_ == "peel" ||
                     mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
@@ -108,6 +117,18 @@ class Sequence {
       ae::checkMedia(count_ == 41 && offset_ == 0 && split_ == 0 && cut_ == .5);
       arcFlash_.emplace(archive_, plate_);
     }
+    if (mode_ == "tunnel") {
+      ae::checkMedia(count_ == 32 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      tunnel_.emplace(archive_, plate_);
+    }
+    if (mode_ == "box-zoom") {
+      ae::checkMedia(count_ == 44 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      zoom_.emplace();
+    }
+    if (mode_ == "spotlight") {
+      ae::checkMedia(count_ == 42 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      spotlight_.emplace(archive_, plate_);
+    }
     if (mode_ == "peel") {
       ae::checkMedia(count_ == 83 && offset_ == 0 && split_ == 0 && cut_ == .5);
       peel_.emplace(archive_);
@@ -137,6 +158,9 @@ class Sequence {
     if (gold_) return gold_->render(image_, archive_, plate_, a, b, out, p);
     if (lightning_) return lightning_->render(image_, archive_, plate_, a, b, out, p);
     if (arcFlash_) return arcFlash_->render(image_, archive_, plate_, a, b, out, p);
+    if (tunnel_) return tunnel_->render(image_, archive_, plate_, a, b, out, p);
+    if (zoom_) return zoom_->render(image_, archive_, plate_, a, b, out, p);
+    if (spotlight_) return spotlight_->render(image_, archive_, plate_, a, b, out, p);
     if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
