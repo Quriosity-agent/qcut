@@ -11,6 +11,8 @@
  * @module electron/utility/utility-main-requests
  */
 import { POINTER_REQUEST_TIMEOUT_MS } from "../types/claude-pointer-api.js";
+import { AgentPointerError } from "../claude/handlers/agent-pointer-error.js";
+import { EditorSnapshotActionError } from "../claude/handlers/claude-snapshot-handler.js";
 import { UTILITY_BRIDGE_MARGIN_MS } from "../claude/handlers/claude-media-deadlines.js";
 import type {
 	MainResponseMessage,
@@ -31,8 +33,17 @@ export const MAIN_REQUEST_TIMEOUT_MS = 10_000;
  */
 const SCREEN_RECORDING_TIMEOUT_MS = 35_000;
 
-function isInputChannel({ channel }: { channel: string }) {
+export function isInputChannel({ channel }: { channel: string }) {
 	return channel.startsWith("pointer:") || channel.startsWith("keyboard:");
+}
+
+function inputErrorStatus({ code }: { code: number | undefined }) {
+	return code !== undefined &&
+		Number.isInteger(code) &&
+		code >= 400 &&
+		code < 600
+		? code
+		: undefined;
 }
 
 function defaultTimeoutMs({ channel }: { channel: string }) {
@@ -69,7 +80,11 @@ export function createMainRequests({
 }): MainRequests {
 	const pending = new Map<
 		string,
-		{ resolve: (value: unknown) => void; reject: (err: Error) => void }
+		{
+			input: boolean;
+			resolve: (value: unknown) => void;
+			reject: (err: Error) => void;
+		}
 	>();
 	return {
 		requestFromMain(channel, data, options = {}) {
@@ -81,7 +96,9 @@ export function createMainRequests({
 					reject(new Error(`Main process request timed out: ${channel}`));
 				}, timeoutMs);
 
+				const input = isInputChannel({ channel });
 				pending.set(id, {
+					input,
 					resolve: (value: unknown) => {
 						clearTimeout(timer);
 						resolve(value);
@@ -96,7 +113,7 @@ export function createMainRequests({
 				const now = Date.now();
 				let deadline = now + timeoutMs;
 				let payload = data;
-				if (isInputChannel({ channel })) {
+				if (input) {
 					const request =
 						typeof data.request === "object" && data.request !== null
 							? data.request
@@ -116,8 +133,13 @@ export function createMainRequests({
 			// Nobody waits any more: the request timed out.
 			if (!waiting) return;
 			pending.delete(message.id);
-			if (message.error) {
-				waiting.reject(new Error(message.error));
+			if (message.error || (waiting.input && message.error === "")) {
+				const statusCode = inputErrorStatus({ code: message.inputStatusCode });
+				waiting.reject(
+					waiting.input && statusCode !== undefined
+						? new AgentPointerError({ message: message.error, statusCode })
+						: new Error(message.error)
+				);
 			} else {
 				waiting.resolve(message.result);
 			}
@@ -151,10 +173,17 @@ export async function answerMainRequest({
 		);
 		post({ type: "main-response", id: message.id, result });
 	} catch (err: unknown) {
+		const statusCode =
+			isInputChannel(message) &&
+			(err instanceof AgentPointerError ||
+				err instanceof EditorSnapshotActionError)
+				? inputErrorStatus({ code: err.statusCode })
+				: undefined;
 		post({
 			type: "main-response",
 			id: message.id,
 			error: err instanceof Error ? err.message : String(err),
+			...(statusCode !== undefined ? { inputStatusCode: statusCode } : {}),
 		});
 	}
 }
