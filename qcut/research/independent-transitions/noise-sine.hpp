@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 #include <span>
 
@@ -8,7 +9,15 @@ namespace qcut::transitions {
 
 #ifdef QCUT_METAL_SINE
 bool metalSine(std::span<float> values);
+bool metalTextureRows(std::span<float> values, std::size_t width);
 #endif
+
+inline void textureRows(std::span<float> rows, [[maybe_unused]] std::size_t width) {
+#ifdef QCUT_METAL_SINE
+  if (metalTextureRows(rows, width)) return;
+#endif
+  for (std::size_t y = 0; y < rows.size(); ++y) rows[y] = (y + .5f) / rows.size();
+}
 
 inline void noiseSine(std::span<float> values) {
 #ifdef QCUT_METAL_SINE
