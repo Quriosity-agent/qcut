@@ -79,6 +79,20 @@ inline void gammaBlurAxis(const Sampler& image, Pixels source, Output out, int r
   });
 }
 
+#ifdef QCUT_METAL_AE_MOTION
+bool metalGammaBlur(const Sampler& image, Pixels source, Output out, int radius);
+#endif
+
+inline void gammaBlur(const Sampler& image, Pixels source, Output out, int radius,
+                      std::vector<std::uint8_t>& scratch) {
+#ifdef QCUT_METAL_AE_MOTION
+  if (metalGammaBlur(image, source, out, radius)) return;
+#endif
+  scratch.resize(out.size());
+  gammaBlurAxis(image, source, scratch, radius, false, false);
+  gammaBlurAxis(image, scratch, out, radius, false, true);
+}
+
 inline void horizontal(const Sampler& image, Pixels source, Output out, int radius,
                        bool expanded = true) {
   gammaBlurAxis(image, source, out, radius, expanded, false);
