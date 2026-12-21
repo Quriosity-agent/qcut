@@ -158,7 +158,7 @@ class BoxZoom {
   }
 
  public:
-  explicit BoxZoom(ae::MediaArchive& archive) : glow_(archive) {}
+  explicit BoxZoom(ae::MediaArchive& archive, double step = 0) : glow_(archive, step) {}
 
   void render(const Sampler& im, ae::MediaArchive& arch, Texture& tex, Pixels a, Pixels b, Output out,
               double p) {
