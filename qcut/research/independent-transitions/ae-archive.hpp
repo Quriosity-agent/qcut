@@ -7,6 +7,9 @@
 #include <sstream>
 #include <string>
 #include <zlib.h>
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 
 namespace qcut::transitions::ae {
 
@@ -14,11 +17,33 @@ inline void checkMedia(bool valid) {
   if (!valid) throw std::runtime_error("Invalid or incomplete QCut AE media pack");
 }
 
-inline std::filesystem::path mediaRoot() {
-  if (const char* root = std::getenv("QCUT_TRANSITION_MEDIA_ROOT"); root && *root) return root;
+#if defined(__APPLE__)
+inline std::filesystem::path bundledGraphs() {
+  std::uint32_t length = 0;
+  _NSGetExecutablePath(nullptr, &length);
+  if (!length) return {};
+  std::vector<char> buffer(length);
+  if (_NSGetExecutablePath(buffer.data(), &length)) return {};
+  const auto host = std::filesystem::canonical(buffer.data());
+  if (host.filename() != "qcut-transition-host") return {};
+  return host.parent_path() / "transition-graphs";
+}
+#endif
+
+inline std::filesystem::path mediaPath(std::string_view id) {
+  const auto file = std::string(id) + ".qcae";
+  if (const char* root = std::getenv("QCUT_TRANSITION_MEDIA_ROOT"); root && *root)
+    return std::filesystem::path(root) / file;
+#if defined(__APPLE__)
+  static const auto bundle = bundledGraphs();
+  if (!bundle.empty() && id.starts_with("ae-")) {
+    const auto graph = bundle / file;
+    if (std::filesystem::exists(std::filesystem::symlink_status(graph))) return graph;
+  }
+#endif
   const char* home = std::getenv("HOME");
   if (!home || !*home) throw std::runtime_error("Missing QCut transition media root");
-  return std::filesystem::path(home) / "Library/Application Support/QCut/TransitionMedia/v1";
+  return std::filesystem::path(home) / "Library/Application Support/QCut/TransitionMedia/v1" / file;
 }
 
 class MediaArchive {
@@ -57,7 +82,7 @@ class MediaArchive {
     const bool sequence = id.starts_with("seq-") && id.size() > 4 && id.size() <= 52;
     checkMedia((layers || sequence) &&
                id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == id.npos);
-    const auto path = mediaRoot() / (std::string(id) + ".qcae");
+    const auto path = mediaPath(id);
     if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path))) {
       throw std::runtime_error("Missing QCut transition media for " + std::string(id));
     }
