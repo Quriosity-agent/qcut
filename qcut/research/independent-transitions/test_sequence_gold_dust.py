@@ -52,6 +52,14 @@ class GoldDustTests(MediaFixture):
             self.assertTrue((first[12, ..., 0] == 255).any())
             np.testing.assert_array_equal(first, self.pixels(54, 96))
 
+    def test_translucent_particles_retain_emissive_color(self):
+        self.plate(128)
+        violet = (64, 0, 128, 128)
+        self.render("seq-unit", n=29, width=64, height=36, colors=(violet, violet))
+        pixels = np.fromfile(self.root / "seq-unit.rgba", dtype=np.uint8).reshape(29, -1, 4)
+        particles = pixels[1:-1]
+        self.assertTrue((particles[..., 2] > particles[..., 3]).any())
+
     def test_invalid_displacement_plate(self):
         self.plate(128, width=399)
         self.probe_failure("seq-unit")
