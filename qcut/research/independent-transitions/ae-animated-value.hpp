@@ -50,6 +50,8 @@ class AnimatedValue {
     curve_.emplace(std::move(segments));
   }
 
+  bool animated() const { return curve_.has_value(); }
+
   double value(double time) const {
     return curve_ ? curve_->at(time).value()[0] / units_ : constant_;
   }
