@@ -55,8 +55,11 @@ class FixedAxisTests(MediaFixture):
             self.assertTrue((self.draw(plate, rest, mix, w=15, h=8)[2] == 255).all())
             with self.assertRaises(ValueError):
                 self.draw(plate, dict(rest, layers=layers[8:]), mix)
+            overlapping = [dict(p, minAspect=0, maxAspect=2) for p in layers[:7]]
+            six = self.draw(dict(plate, layers=overlapping[:6]), w=15, h=8)
+            self.assertTrue((six[2] == 255).all())
             with self.assertRaises(ValueError):
-                self.draw(dict(plate, layers=[dict(p, minAspect=0) for p in layers[:5]]))
+                self.draw(dict(plate, layers=overlapping), w=15, h=8)
 
     def test_sampling_bounds(self):
         for node, key, value in [
