@@ -190,8 +190,7 @@ export async function startElectronScreencast({
 				}
 			});
 		if (error || backlog >= MAX_PENDING || end !== undefined) {
-			void acknowledge();
-			return;
+			return acknowledge();
 		}
 		const previous = lastTick;
 		const tick = frameTick({
