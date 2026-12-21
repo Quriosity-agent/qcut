@@ -15,7 +15,26 @@ PROBE = r"""
 using namespace qcut::transitions;
 using Frame = std::vector<std::uint8_t>;
 
+void checkPackedSampling(int width, int height) {
+  Sampler image(width, height);
+  Frame pixels(4 * width * height);
+  for (std::size_t i = 0; i < pixels.size(); ++i) pixels[i] = (i * 137 + 67) % 256;
+  for (int y = -1; y <= height; ++y) {
+    for (int x = -1; x <= width; ++x) {
+      for (int step = 0; step <= 256; ++step) {
+        const float u = x + .5f + step / 256.f;
+        const float v = y + .5f + (step * 113 % 256) / 256.f;
+        const auto scalar = image.sampleXY(pixels, u, v);
+        const auto packed = rgba::sampleXY(pixels, width, height, u, v);
+        for (int c = 0; c < 4; ++c) assert(packed[c] == scalar[c]);
+      }
+    }
+  }
+}
+
 int main() {
+  checkPackedSampling(1, 1);
+  checkPackedSampling(7, 5);
   constexpr unsigned n = 65, pitch = n * 4, mid = (n / 2 * n + n / 2) * 4;
   PearlBlur blur(n, n);
   Frame a(n * pitch), b(a.size()), out(a.size());
