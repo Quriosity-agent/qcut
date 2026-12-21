@@ -206,7 +206,7 @@ def write_layer(stream, layer, textures, *, clock=None):
     if (source == "composite") != (isinstance(effect, dict) and effect.get("kind") in COMPOSITE_FILTERS):
         raise ValueError("Adjustment requires a composite layer")
     timing = layer.get("clock", "round")
-    if timing not in ("round", "floor", "video", "video-last") or type(layer.get("loop", False)) is not bool:
+    if timing not in ("round", "floor", "linear-floor", "video", "video-last") or type(layer.get("loop", False)) is not bool:
         raise ValueError("Invalid layer clock")
     seek = clock is not None and timing == "video"
     if not seek and ({"speed", "globalSpeed", "seqTime"} & layer.keys()):
@@ -459,6 +459,11 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                 write_sequence(f, recipe, package)
             else:
                 root = package / "AmazingFeature" / "resource" if package is not None else None
+                legacy = recipe.get("featureMedia", False)
+                if type(legacy) is not bool:
+                    raise ValueError("Invalid media root")
+                if root is not None and legacy:
+                    root = root.parent
                 clocks = {}
 
                 def emit_layer(stream, layer, textures):
