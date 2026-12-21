@@ -1,0 +1,34 @@
+"""Pinned input layouts for broadcast interference and channel-fringe transitions."""
+
+_LAYOUTS = {
+    "tv-lines": (("AmazingFeature/seq/11", "11_{:05d}", (0, *range(2, 16))),),
+    "tv-blocks": (
+        ("AmazingFeature/seq/12", "11_{:05d}", (5,)),
+        ("AmazingFeature/seq/12", "22_{:05d}", (4,)),
+    ),
+    "black-tiles": (
+        ("AmazingFeature/xshader/resource1/seq16-9", "heng{}", range(1, 23)),
+        ("AmazingFeature/xshader/resource1/seq9-16", "shu{}", range(1, 23)),
+    ),
+    "snow-glitch": (("AmazingAuto_out/xshader/resource1", "noiseTexture", (0,)),),
+}
+
+
+def write_broadcast(stream, package, timing, *, line, write_texture, sequence_frames):
+    mode, count, offset, split, cut = timing
+    if mode not in _LAYOUTS:
+        return False
+    if count != len(_LAYOUTS[mode][0][2]) or (offset, split, cut) != (0, 0, .5):
+        raise ValueError("Invalid broadcast timing")
+
+    def frames(folder, pattern, indices):
+        for index in indices:
+            path = package / folder / (pattern.format(index) + ".png")
+            if not path.resolve(strict=True).is_relative_to(package.resolve()):
+                raise ValueError("Plate outside the transition package")
+            yield from sequence_frames(path)
+
+    line(stream, *timing)
+    for spec in _LAYOUTS[mode]:
+        write_texture(stream, frames(*spec))
+    return True
