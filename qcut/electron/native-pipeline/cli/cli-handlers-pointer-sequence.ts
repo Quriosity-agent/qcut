@@ -6,6 +6,10 @@
 
 import path from "node:path";
 import {
+	parsePointerBatch,
+	BATCH_CAPABILITY,
+} from "../../types/claude-pointer-batch.js";
+import {
 	clickTimingError,
 	unsupportedHoldError,
 	clickStepTiming,
@@ -150,6 +154,13 @@ async function executeSequenceAction({
 	const speed = numberValue(action, "speed") ?? speedMultiplier(baseOptions);
 	if (!Number.isFinite(speed) || speed <= 0) {
 		return { success: false, error: "Sequence action speed must be > 0" };
+	}
+	if (name === "batch") {
+		const data = await client.post("/api/claude/pointer/batch", {
+			steps: action.steps,
+			...pointerScope({ windowId: baseOptions.windowId }),
+		});
+		return { success: true, data };
 	}
 	const actionOptions: CLIRunOptions = {
 		...baseOptions,
@@ -567,6 +578,7 @@ export async function runPointerSequence({
 	let needsNamedPointers = false;
 	let needsClickHold = false;
 	let needsKeyHold = false;
+	let needsBatch = false;
 	for (const step of actions) {
 		if (!isRecord(step)) continue;
 		const { name, skipped } = sequenceStep({
@@ -574,6 +586,24 @@ export async function runPointerSequence({
 			skipIdle: options.skipIdle,
 		});
 		if (skipped) continue;
+		if (name === "batch") {
+			if (
+				options.foreground ||
+				options.pointerId !== undefined ||
+				Object.keys(step).some(
+					(key) =>
+						!["type", "action", "steps", "label", "chapter"].includes(key)
+				)
+			)
+				return {
+					success: false,
+					error: "A batch takes background steps with per-step pointer IDs.",
+				};
+			const parsed = parsePointerBatch({ steps: step.steps });
+			if ("error" in parsed) return { success: false, error: parsed.error };
+			needsBatch = true;
+			continue;
+		}
 		if (
 			(name === "press" || name === "keyboard:press") &&
 			step.holdMs !== undefined
@@ -628,7 +658,8 @@ export async function runPointerSequence({
 			error: "Sequence --hold-ms requires a click step",
 		};
 	}
-	if (needsKeyHold) await client.requireCapability(KEY_HOLD_CAPABILITY);
+	if (needsBatch) await client.requireCapability(BATCH_CAPABILITY);
+	else if (needsKeyHold) await client.requireCapability(KEY_HOLD_CAPABILITY);
 	else if (needsClickHold)
 		await client.requireCapability(CLICK_HOLD_CAPABILITY);
 	else if (needsNamedPointers)
