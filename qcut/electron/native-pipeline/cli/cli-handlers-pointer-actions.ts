@@ -488,7 +488,10 @@ export async function handleDrag({
 				toIndex: options.toIndex,
 			});
 			if (verified.sourceIndex !== options.toIndex) {
-				const screenshot = await captureFailureScreenshot(client);
+				const screenshot = await captureFailureScreenshot({
+					client,
+					windowId: options.windowId,
+				});
 				return {
 					success: false,
 					error: `Drag verification failed: expected index ${options.toIndex}, got ${verified.sourceIndex}`,
@@ -496,7 +499,10 @@ export async function handleDrag({
 				};
 			}
 		} catch (error) {
-			const screenshot = await captureFailureScreenshot(client);
+			const screenshot = await captureFailureScreenshot({
+				client,
+				windowId: options.windowId,
+			});
 			return {
 				success: false,
 				error: `Drag verification failed: ${error instanceof Error ? error.message : String(error)}`,
