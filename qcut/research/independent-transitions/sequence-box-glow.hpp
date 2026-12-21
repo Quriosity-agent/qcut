@@ -9,8 +9,12 @@ namespace qcut::transitions {
 class BoxGlow {
   using Texture = ae::MediaArchive::Texture;
   std::optional<Texture> palette_;
+  double intervals_;
   std::vector<std::uint8_t> sparks_;
-  std::vector<Color> halo_;
+  using Frame = std::vector<std::uint8_t>;
+  std::array<Frame, 6> beams_;
+  Frame feather_, light_;
+  SparkField::ActiveRows active_;
 
   static float scatter(float x, float y, const Sampler& half, float progress) {
     const float u = 4 * x - 10, v = 4 * y - 10;
@@ -26,13 +30,23 @@ class BoxGlow {
     const float dy = (v * 8 - 3.5f) * pitch * half.height;
     const auto base = SparkField::noise(dx, dy, 4 * progress);
     const auto fine = SparkField::noise(dx / .56f, dy / .56f, 4 * progress);
-    const float z = (.5f + (base + .6f * fine) / 3.2f) * .95f;
+    const float z = .45f + (base + .6f * fine) / 3.2f;
     return smoothStep(.2f, 1, .5f + 7 * (z - .5f));
   }
 
-  void select(const Sampler& im, Pixels src, const Sampler& half, float p, float threshold) {
+  float paletteTime(double p) const {
+    if (intervals_ < 1) return p / 6;
+    // The palette holds the first rendered sample of each of 25 ticks.
+    // Frame zero is a passthrough, including on even-length windows.
+    const double frame = std::round(p * intervals_);
+    const double tick = std::floor(25 * frame / intervals_);
+    const double first = std::max(1., std::ceil(tick * intervals_ / 25));
+    return std::round(first / intervals_ * 1e6) / 6e6;
+  }
+
+  void select(const Sampler& im, Pixels src, const Sampler& half, double p, float threshold) {
+    const float time = paletteTime(p);
     const float step = std::min(im.width, im.height) / 90.f;
-    const float time = p / 6;
     sparks_.resize(half.width * half.height * 4);
     ae::parallelPass(half, sparks_, [&](float x, float y, std::size_t) {
       const float u = x / half.width, v = y / half.height;
@@ -56,56 +70,102 @@ class BoxGlow {
       }
       f *= smoothStep(.1f, .3f, SparkField::gray(c) - mean / total);
       const auto dot =
-          palette_->size.sample(palette_->pixels, ae::mirror(u + time), ae::mirror(v - time));
+          palette_->size.sample(palette_->pixels, ae::mirror(u + time), ae::mirror(1 - v + time));
       for (int j = 0; j < 3; ++j) c[j] = f * (1.5f * (dot[j] + .05f * 255) - .5f * c[j]);
       return c;
     });
   }
 
-  // Approximate the stacked glow passes with one normalized diffusion kernel.
-  void diffuse(const Sampler& half) {
-    const int w = half.width, h = half.height;
-    const float sigma = std::clamp(std::min(w, h) / 120.f, .5f, 16.f);
-    const int r = std::ceil(3 * sigma);
-    std::array<float, 49> weights{};
-    for (int i = 0; i <= r; ++i)
-      weights[i] = std::exp(-.5f * i * i / (sigma * sigma)) / (2.506628f * sigma);
-    halo_.assign(w * h, {});
-    for (int y = 0; y < h; ++y)
-      for (int x = 0; x < w; ++x) {
-        const auto s = readColor(sparks_, 4 * (y * w + x));
-        if (s[0] + s[1] + s[2] == 0) continue;
-        for (int j = std::max(0, y - r); j <= std::min(h - 1, y + r); ++j)
-          for (int i = std::max(0, x - r); i <= std::min(w - 1, x + r); ++i) {
-            const float gain = 52 * weights[std::abs(i - x)] * weights[std::abs(j - y)];
-            auto& a = halo_[j * w + i];
-            for (int k = 0; k < 3; ++k) a[k] += gain * s[k];
-          }
-      }
-    for (std::size_t i = 0; i < halo_.size(); ++i)
-      for (int c = 0; c < 3; ++c) sparks_[4 * i + c] = std::nearbyint(std::min(255.f, halo_[i][c]));
+  using Levels = std::array<Sampler, 6>;
+
+  static Levels sizes(const Sampler& im) {
+    const auto scale = [&](float f) {
+      return Sampler(std::max<std::size_t>(1, im.width * f),
+                     std::max<std::size_t>(1, im.height * f));
+    };
+    return {scale(.5f), scale(.4f), scale(.3f), scale(.25f), scale(.2f), scale(.2f)};
   }
 
+  void blur(const Sampler& src, Pixels pixels, const Sampler& dst, Frame& out,
+            bool horizontal, int count, float scale, bool soft) {
+    out.resize(4 * dst.width * dst.height);
+    const float step = scale * std::min(dst.width, dst.height) / 360;
+    const float dx = horizontal ? step : 0, dy = horizontal ? 0 : step;
+    active_.build(src, pixels, dst, count * dx + 1, count * dy + 1);
+    std::array<float, 64> weights{};
+    float norm = 1;
+    for (int k = 1; k < count; ++k) {
+      const float t = soft ? k / 4.f : 4.f * k / count;
+      weights[k] = std::exp(-.5f * t * t);
+      norm += 2 * weights[k];
+    }
+    ae::parallelPass(dst, out, [&](float x, float y, std::size_t) {
+      if (!active_.contains(x, y)) return Color{};
+      auto sample = [&](int k) {
+        auto c = src.sample(pixels, (x + dx * k) / dst.width, (y + dy * k) / dst.height);
+        if (!soft)
+          for (int j = 0; j < 3; ++j) c[j] = SparkField::linear(c[j]);
+        return c;
+      };
+      auto sum = sample(0);
+      for (int k = 1; k < count; ++k) {
+        const auto a = sample(-k), b = sample(k);
+        for (int j = 0; j < 3; ++j) sum[j] += (a[j] + b[j]) * weights[k];
+      }
+      for (int j = 0; j < 3; ++j) {
+        sum[j] /= norm;
+        if (!soft) sum[j] = 255 * std::pow(sum[j], 1 / 2.4f);
+      }
+      return sum;
+    });
+  }
+
+  void composite(const Sampler& im, const Levels& levels, Output out, float adjust) {
+    constexpr float boost[] = {3.75f, 3.75f, 2.5f, 2.5f, 2, 2};
+    for (int i = 0; i < 6; ++i)
+      active_.build(levels[i], beams_[i], im, 1, 1, i != 0);
+    ae::parallelPass(im, out, [&](float x, float y, std::size_t i) {
+      auto c = readColor(out, i);
+      if (!active_.contains(x, y)) return c;
+      Color shade{1, 1, 1, 1};
+      for (int j = 0; j < 6; ++j) {
+        const auto d = levels[j].sample(beams_[j], x / im.width, y / im.height);
+        const float s = (2 - adjust) * boost[j] / 255;
+        for (int k = 0; k < 3; ++k) shade[k] *= std::max(0.f, 1 - s * d[k]);
+      }
+      // Three successive screen blends per axis.
+      for (int k = 0; k < 3; ++k)
+        c[k] += (c[3] - c[k]) * (1 - shade[k] * shade[k] * shade[k]);
+      return c;
+    });
+  }
  public:
-  explicit BoxGlow(ae::MediaArchive& archive) {
+  explicit BoxGlow(ae::MediaArchive& archive, double step = 0)
+      : intervals_(step > 0 ? std::round(1 / step) : 0) {
     if (!archive.hasNextTexture()) return;
     palette_.emplace(archive.readTexture());
     ae::checkMedia(palette_->frames.size() == 1);
   }
 
-  void render(const Sampler& im, ae::MediaArchive& archive, Output out, float p, float exposure) {
+  void render(const Sampler& im, ae::MediaArchive& archive, Output out, double p, float exposure) {
     if (!palette_) return;
     archive.fetch(*palette_, 0);
     const Sampler half(std::max<std::size_t>(1, im.width / 2), std::max<std::size_t>(1, im.height / 2));
     const float f = exposure < .05f ? 4 * exposure : .2f + (exposure - .05f) * (.8f / .95f);
     select(im, out, half, p, 1 - .5f * f);
-    diffuse(half);
-    ae::parallelPass(im, out, [&](float x, float y, std::size_t i) {
-      auto c = readColor(out, i);
-      const auto light = half.sample(sparks_, x / im.width, y / im.height);
-      for (int k = 0; k < 3; ++k) c[k] += (c[3] - c[k]) * light[k] / 255;
-      return c;
-    });
+    const float adjust = .18f * (1 - std::pow(std::abs(p * 2 - 1), 3));
+    blur(half, sparks_, im, feather_, true, 8, .35f, true);
+    blur(im, feather_, half, light_, false, 8, .35f, true);
+    for (const bool horizontal : {true, false}) {
+      const auto levels = sizes(im);
+      for (int j = 0; j < 6; ++j) {
+        const auto& src = j == 0 ? half : levels[j - 1];
+        const auto& pixels = j == 0 ? light_ : beams_[j - 1];
+        const float stretch = 1.f + .5f * (j / 2);
+        blur(src, pixels, levels[j], beams_[j], horizontal, 2 << j, adjust * stretch, false);
+      }
+      composite(im, levels, out, adjust);
+    }
   }
 };
 }  // namespace qcut::transitions
