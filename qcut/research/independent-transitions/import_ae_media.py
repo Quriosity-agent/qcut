@@ -113,6 +113,7 @@ def write_texture(stream, frames):
     stream.seek(offset)
     stream.write(struct.pack("<III", *size, count))
     stream.seek(end)
+    return size[0] * size[1]
 
 
 COMPOSITE_FILTERS = ("prism", "rotate-hold", "gaussian")
@@ -182,8 +183,8 @@ def write_layer(stream, layer, textures, *, clock=None):
         raise ValueError("Invalid layer")
     media = layer.get("asset")
     crop = layer.get("crop", "cover")
-    if (crop not in ("cover", "stretch", "fit", "fit-top", "fit-adaptive", "cover-repeat", "cover-clip", "split", "height", "canvas")
-            or (crop == "canvas" and (source != "image" or not isinstance(layer.get("motion"), dict)))
+    if (crop not in ("cover", "stretch", "fit", "fit-top", "fit-adaptive", "cover-repeat", "cover-clip", "split", "height", "canvas", "frame")
+            or (crop in ("canvas", "frame") and (source != "image" or not isinstance(layer.get("motion"), dict)))
             or (crop == "split" and (source != "image" or layer.get("packed")))):
         raise ValueError("Invalid layer crop or split plate")
     blend = layer.get("blend", "normal")
@@ -237,7 +238,7 @@ def write_layer(stream, layer, textures, *, clock=None):
     if motion is not None:
         from ae_graph import number, write_track
         fields = {"scale", "angle", "saturation", "x", "y", "offsetX", "panX", "panY", "clamp"}
-        if crop == "canvas":
+        if crop in ("canvas", "frame"):
             fields.update(("width", "height"))
         if not media or not isinstance(motion, dict) or set(motion) - fields:
             raise ValueError("Invalid animated texture transform")
@@ -248,7 +249,7 @@ def write_layer(stream, layer, textures, *, clock=None):
         write_track(stream, line, motion.get("offsetX", 0), (0, -16, 16))
         write_track(stream, line, motion.get("angle", 0), (0, -36000, 36000))
         write_track(stream, line, motion.get("saturation", 0), (0, -1, 1))
-        if crop == "canvas":
+        if crop in ("canvas", "frame"):
             line(stream, *(number(motion.get(key), .001, 32) for key in ("width", "height")))
         if pan:
             clamp = motion.get("clamp", False)
@@ -284,7 +285,7 @@ def write_layer(stream, layer, textures, *, clock=None):
             previous = np.float32(aspect)
 
 
-def collect_textures(layers, *, graph=False):
+def collect_textures(layers, *, graph=False, pixel_counts=None):
     assets = [(item.get("asset"), item.get("packed", False)) for item in layers]
     for name, packed in assets:
         if type(packed) is not bool and (packed != "full-width" or
@@ -302,7 +303,10 @@ def collect_textures(layers, *, graph=False):
     boundaries = {0, *(value for pair in ranges for value in pair if value < 65536)}
     for aspect in boundaries:
         active = {asset for asset, (low, high) in zip(assets, ranges) if low <= aspect < high}
-        if (not graph and not active) or len(active.intersection(textures)) > 4:
+        visible = active.intersection(textures)
+        if pixel_counts and sum(pixel_counts[key] for key in visible) > 4 * 4096**2:
+            raise ValueError("Decoded layer budget exceeded")
+        if (not graph and not active) or len(visible) > (6 if graph else 4):
             raise ValueError("Empty composition or too many active textures")
     return textures
 
@@ -486,8 +490,12 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                     line(f, recipe["seconds"], recipe.get("trim", 0), recipe["base"], len(layers), len(textures))
                     for layer in layers:
                         emit_layer(f, layer, textures)
+                pixel_counts = {}
                 for asset, packed in textures:
-                    write_texture(f, media_frames(root, asset, packed))
+                    pixel_counts[asset, packed] = write_texture(f, media_frames(root, asset, packed))
+                if "graph" in recipe and len(textures) > 4:
+                    layers = [item for node in recipe["graph"] for item in node.get("layers", [])]
+                    collect_textures(layers, graph=True, pixel_counts=pixel_counts)
             length = f.tell()
             header = f"QCUTAE1 {name} {version} {length}".encode("ascii")
             if len(header) >= HEADER_SIZE or length > 2**31:
