@@ -11,30 +11,44 @@ bool metalPaperGrain(const Sampler&, Pixels, Output, const std::array<float, 4>&
 class PrintGrain {
   static float frac(float v) { return v - std::floor(v); }
   static float fade(float t) { return t * t * (t * (t * 6 - 15) + 10); }
-  static float dot(float x, float y, float dx, float dy, float seed) {
-    float a = frac(x * .1031f), b = frac(y * .1030f), c = frac(x * .0973f);
-    float q = a * (b + 33.33f + seed) + b * (c + 33.33f + seed) + c * (a + 33.33f + seed);
+  template<bool foldSpacing>
+  static float dot(float x, float y, float dx, float dy, float seed, float spacing) {
+    // Folding the spacing into the hash frequencies changes the gradient on wide canvases.
+    auto hash = [spacing](float cell, float rate) {
+      return frac(foldSpacing ? cell * (spacing * rate) : (cell * spacing) * rate);
+    };
+    float a = hash(x, .1031f), b = hash(y, .1030f), c = hash(x, .0973f);
+    float q;
+    if constexpr (foldSpacing) {
+      q = std::fma(b, c + 33.33f + seed, a * (b + 33.33f + seed));
+      q = std::fma(c, a + 33.33f + seed, q);
+    } else {
+      q = a * (b + 33.33f + seed) + b * (c + 33.33f + seed) + c * (a + 33.33f + seed);
+    }
     a += q;
     b += q;
     c += q;
     return (2 * frac((a + b) * c) - 1) * dx + (2 * frac((a + c) * b) - 1) * dy;
   }
+  template<bool foldSpacing>
   static float noise(float u, float v, float n, float seed) {
     float x = std::floor(u), y = std::floor(v);
     float dx = u - x, dy = v - y;
     float fx = fade(dx), fy = fade(dy);
     auto row = [&](float t) {
-      return std::lerp(dot(x * n, (y + t) * n, dx, dy - t, seed),
-                       dot((x + 1) * n, (y + t) * n, dx - 1, dy - t, seed), fx);
+      return std::lerp(dot<foldSpacing>(x, y + t, dx, dy - t, seed, n),
+                       dot<foldSpacing>(x + 1, y + t, dx - 1, dy - t, seed, n), fx);
     };
     return std::lerp(row(0), row(1), fy);
   }
-  static float octave(float u, float v, float cells, float seed) {
-    return .6f * noise(u * cells, v * cells, 500 / cells, seed) +
-           .4f * noise(u * cells, v * cells, 300 / cells, seed);
-  }
 
  public:
+  template<bool foldSpacing = false>
+  static float octave(float u, float v, float cells, float seed) {
+    return .6f * noise<foldSpacing>(u * cells, v * cells, 500 / cells, seed) +
+           .4f * noise<foldSpacing>(u * cells, v * cells, 300 / cells, seed);
+  }
+
   static void draw(const Sampler& im, Pixels src, Output dst, float strength) {
     constexpr float scale = .22f, saturation = .66f;
     if (strength <= 0) {
