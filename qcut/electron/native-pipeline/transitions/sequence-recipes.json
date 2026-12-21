@@ -694,5 +694,12 @@
 		"packageHash": "9683d16fc07faca8ef2ac58fb382d9e5",
 		"mode": "cyan-sweep",
 		"frames": 30
+	},
+	{
+		"id": "seq-gold-spots",
+		"resourceId": "7317211103652483621",
+		"packageHash": "c2ec8a39190572d4ca7bb2e2ef8c69f2",
+		"mode": "gold-spots",
+		"frames": 1
 	}
 ]
