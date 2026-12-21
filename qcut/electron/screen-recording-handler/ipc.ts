@@ -51,6 +51,7 @@ import { diagnoseScreenRecording } from "./diagnostics.js";
 import { probeMediaDurationMs } from "../ffmpeg/utils.js";
 
 const cursorRecorder = new CursorTelemetryRecorder();
+let isFinalizingRecording = false;
 
 async function discardActiveSession({
 	sessionData,
@@ -93,8 +94,8 @@ export async function forceStopActiveScreenRecordingSession(): Promise<ForceStop
 		};
 	}
 
-	// Clear session immediately to reject incoming chunks
 	setActiveSession(null);
+	isFinalizingRecording = true;
 
 	const wallDurationMs = Math.max(0, Date.now() - sessionToStop.startedAt);
 	let durationMs = sessionToStop.firstChunkAt
@@ -131,7 +132,7 @@ export async function forceStopActiveScreenRecordingSession(): Promise<ForceStop
 		return {
 			success: true,
 			wasRecording: true,
-			filePath: sessionToStop.filePath,
+			filePath: finalPath,
 			bytesWritten: sessionToStop.bytesWritten,
 			durationMs,
 			discarded: false,
@@ -159,6 +160,8 @@ export async function forceStopActiveScreenRecordingSession(): Promise<ForceStop
 			chunkCount: sessionToStop.chunkCount,
 			durationVerified: false,
 		};
+	} finally {
+		isFinalizingRecording = false;
 	}
 }
 
@@ -191,7 +194,7 @@ export function setupScreenRecordingIPC(): void {
 			let createdSession = false;
 
 			try {
-				if (getActiveSession()) {
+				if (getActiveSession() || isFinalizingRecording) {
 					throw new Error("Screen recording is already active");
 				}
 
@@ -413,17 +416,20 @@ export function setupScreenRecordingIPC(): void {
 				};
 			}
 
-			try {
-				if (event.sender.id !== sessionToStop.ownerWebContentsId) {
-					throw new Error("Screen recording session owner mismatch");
-				}
+			if (event.sender.id !== sessionToStop.ownerWebContentsId) {
+				throw new Error("Screen recording session owner mismatch");
+			}
+			if (
+				options.sessionId !== undefined &&
+				options.sessionId !== sessionToStop.sessionId
+			) {
+				throw new Error("Invalid screen recording session id");
+			}
 
-				if (
-					options.sessionId &&
-					options.sessionId !== sessionToStop.sessionId
-				) {
-					throw new Error("Invalid screen recording session id");
-				}
+			// Reject late chunks and duplicate stops while keeping the output reserved.
+			setActiveSession(null);
+			isFinalizingRecording = true;
+			try {
 				const shouldDiscard = options.discard ?? false;
 				const wallDurationMs = Math.max(
 					0,
@@ -440,8 +446,13 @@ export function setupScreenRecordingIPC(): void {
 					cursorTelemetryData = cursorRecorder.stop();
 				}
 
-				await sessionToStop.writeQueue;
-				await closeStream({ fileStream: sessionToStop.fileStream });
+				try {
+					await sessionToStop.writeQueue;
+				} finally {
+					if (!sessionToStop.fileStream.closed) {
+						await closeStream({ fileStream: sessionToStop.fileStream });
+					}
+				}
 
 				let finalPath: string | null = sessionToStop.filePath;
 				let finalizedBytes = sessionToStop.bytesWritten;
@@ -470,7 +481,6 @@ export function setupScreenRecordingIPC(): void {
 					}
 				}
 
-				setActiveSession(null);
 				return {
 					success: true,
 					filePath: finalPath,
@@ -483,23 +493,15 @@ export function setupScreenRecordingIPC(): void {
 					durationVerified,
 				};
 			} catch (error: unknown) {
-				const sessionToCleanup = getActiveSession();
-				const isOwner =
-					sessionToCleanup?.ownerWebContentsId === event.sender.id;
-
-				if (isOwner && sessionToCleanup) {
-					setActiveSession(null);
-					try {
-						await closeStream({ fileStream: sessionToCleanup.fileStream });
-					} catch {
-						// best-effort stream cleanup
-					}
-					await cleanupSessionFiles({ sessionData: sessionToCleanup });
-				}
+				if (!sessionToStop.fileStream.destroyed)
+					sessionToStop.fileStream.destroy();
+				await cleanupSessionFiles({ sessionData: sessionToStop });
 
 				throw new Error(
 					`Failed to stop screen recording: ${error instanceof Error ? error.message : String(error)}`
 				);
+			} finally {
+				isFinalizingRecording = false;
 			}
 		}
 	);
