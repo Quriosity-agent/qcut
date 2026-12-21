@@ -140,7 +140,7 @@ class Sequence {
     if (mode_ == "lightning") lightning_.emplace(archive_, plate_);
     if (mode_ == "arc-flash") arcFlash_.emplace(archive_, plate_);
     if (mode_ == "tunnel") tunnel_.emplace(archive_, plate_);
-    if (mode_ == "box-zoom") zoom_.emplace();
+    if (mode_ == "box-zoom") zoom_.emplace(archive_);
     if (mode_ == "spotlight") spotlight_.emplace(archive_, plate_);
     if (mode_ == "pulse-white") pulseWhite_.emplace(archive_, plate_);
     if (mode_ == "cyan-sweep") cyanSweep_.emplace(archive_, plate_);
