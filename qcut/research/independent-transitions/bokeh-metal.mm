@@ -161,3 +161,5 @@ void Bokeh::render(Pixels a, Pixels b, Output out, double progress) {
 }  // namespace qcut::transitions
 
 #include "soft-halo-metal.hpp"
+
+#include "sticky-note-metal.hpp"
