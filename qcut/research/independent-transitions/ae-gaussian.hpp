@@ -104,7 +104,7 @@ class GaussianBlur {
     });
   }
 
-  void oblique(Pixels src, Output dst, float ux, float uy, float radius) {
+  void oblique(Pixels src, Output dst, float ux, float uy, float radius, const Sampler& target) {
     struct Offset { float x, y, weight; };
     std::vector<Offset> offsets;
     for (int j = 1; j <= samples_; ++j) {
@@ -113,8 +113,10 @@ class GaussianBlur {
       for (int sign : {-1, 1}) offsets.push_back({sign * t * radius * ux * size.width,
                                                  sign * t * radius * uy * size.height, w});
     }
-    parallelPass(size, dst, [&](float x, float y, std::size_t i) {
-      Color c = readColor(src, i);
+    parallelPass(target, dst, [&](float x, float y, std::size_t) {
+      x *= float(size.width) / target.width;
+      y *= float(size.height) / target.height;
+      Color c = size.sampleXY(src, x, y);
       float sum = 1;
       for (auto tap : offsets) {
         const float u = x + tap.x, v = y + tap.y;
@@ -171,8 +173,11 @@ class GaussianBlur {
     const float uvScale = radiusFor(full, 1000) / (vertical ? full.height : full.width);
     if (radians != 0) {
       const float base = radiusFor(full, 1000);
-      oblique(reduced, filtered, base * std::cos(radians) / full.width,
-              base * std::sin(radians) / full.height, radius / base);
+      // A single directional pass samples the reduced texture directly into
+      // the output camera. Only stacked passes need an intermediate target.
+      oblique(reduced, both ? filtered : dst, base * std::cos(radians) / full.width,
+              base * std::sin(radians) / full.height, radius / base, both ? size : full);
+      if (!both) return;
     } else {
       convolve(reduced, filtered, vertical, radius * ratio, dither, uvScale);
     }
