@@ -1,5 +1,7 @@
 #pragma once
+#include "camera-glitch.hpp"
 #include "camera-cards.hpp"
+#include "camera-puzzle.hpp"
 #include "camera-flame.hpp"
 #include "camera-collapse.hpp"
 #include "camera-blocks.hpp"
@@ -43,6 +45,12 @@ class CameraEffect {
     FilmDrop,
     PhotoFlip,
     PageGlint,
+    SawGlitch,
+    GlassFlip,
+    FlashFall,
+    Tunnel,
+    Panels,
+    Rebuild,
     Invalid
   };
   Sampler image_;
@@ -69,12 +77,26 @@ class CameraEffect {
     if (id == "camera-film-drop") return FilmDrop;
     if (id == "camera-photo-flip") return PhotoFlip;
     if (id == "camera-page-glint") return PageGlint;
+    if (id == "camera-saw-glitch") return SawGlitch;
+    if (id == "camera-glass-flip") return GlassFlip;
+    if (id == "camera-flash-fall") return FlashFall;
+    if (id == "camera-tunnel") return Tunnel;
+    if (id == "camera-panel-slice") return Panels;
+    if (id == "camera-rebuild") return Rebuild;
     return Invalid;
   }
 
   depth::Scene build(Pixels a, Pixels b, double tick) const {
     const float ms = tick * .002;
     switch (mode_) {
+      case FlashFall:
+        return camera::flashFall(a, b, ms);
+      case Tunnel:
+        return camera::tunnel(a, b, ms);
+      case Panels:
+        return camera::panelSlice(a, tick / 1e6 * 2000);
+      case Rebuild:
+        return camera::rebuild(a, tick / 1e6 * 2000);
       case Spring:
         return camera::spring(a, b, ms);
       case Steps:
@@ -129,11 +151,14 @@ class CameraEffect {
     const float ms = tick * .002;
     if (mode_ == Flame)
       return camera::blueFlame(image_, a, b, out, surface_, post_, ms);
+    if (mode_ == SawGlitch) return camera::Glitch::at(ms).render(image_, a, b, out, surface_);
+    if (mode_ == GlassFlip) return camera::glassFlip(image_, a, b, out, surface_, post_, ms);
     if (mode_ == Ripple)
       return camera::ripple(image_, a, b, out, surface_, post_, ms);
     auto scene = build(a, b, tick);
-    if (mode_ == Blocks || mode_ == Spring || mode_ == Slices)
+    if (mode_ == Blocks || mode_ == Tunnel || mode_ == Spring || mode_ == Slices)
       return scene.draw(image_, out, surface_, opaque);
+    if (mode_ == FlashFall) return camera::expose(scene, image_, surface_, out, opaque, ms);
     // Five columns of ten cubes precede the wipe at the 500 ms delay.
     const float wipe = depth::sine(camera::ranked(ms, 500, 1000, 50));
     const float threshold = (1 - depth::sine(depth::progress(ms, 600, 800))) * 1.914f;
@@ -148,6 +173,13 @@ class CameraEffect {
     const float film = camera::quintic(camera::ranked(ms, 200, 200, 3));
     const float gain = mode_ == Collapse ? camera::collapseGain(tick * .0018) : 1;
     const float glint = camera::quad(camera::phaseAt(tick / 1e6 * 1500, 1300, 200));
+    if (mode_ == Panels || mode_ == Rebuild) {
+      scene.drawSquare(surface_, opaque, [&](const depth::Face& f, float u, float v) {
+        return mixColor(sample(a, u, v), sample(b, u, v), f.gain);
+      });
+      const auto lens = camera::puzzleLens(mode_ == Panels, ms);
+      return camera::applyLens(image_, surface_, out, post_, lens);
+    }
     // The folded panels are open on both sides, even with opaque input.
     scene.draw(image_, out, surface_, mode_ != Crane && opaque,
                [&](const depth::Face& f, float u, float v) {
