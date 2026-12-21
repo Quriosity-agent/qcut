@@ -55,10 +55,33 @@ class MediaFixture(unittest.TestCase):
 
     def render(self, preset="ae-unit", n=9, width=3, height=5, *, colors=None):
         colors = (A, B) if colors is None else colors
+        stride = width * height
+        pixels = self._render_video(preset, n, width, height,
+                                    bytes(colors[0]) * (n // 2 * stride),
+                                    bytes(colors[1]) * ((n - n // 2) * stride))
+        return [tuple(pixels[i:i + 4]) for i in range(0, len(pixels), stride * 4)]
+
+    def render_frames(self, left, right, *, preset="ae-unit", n=9):
+        """Accept one RGBA image or a time-ordered stack per side of the cut."""
+        height, width = left.shape[-3:-1]
+
+        def video(images, count):
+            self.assertEqual(images.dtype, np.uint8)
+            shape = (height, width, 4)
+            if images.shape == shape:
+                return images.tobytes() * count
+            self.assertEqual(images.shape, (count, *shape))
+            return images.tobytes()
+
+        pixels = self._render_video(preset, n, width, height, video(left, n // 2),
+                                    video(right, n - n // 2))
+        return np.frombuffer(pixels, dtype=np.uint8).reshape(n, height, width, 4)
+
+    def _render_video(self, preset, n, width, height, first, second):
         left, right, out = (self.root / name for name in ("a", "b", preset + ".rgba"))
         stride = width * height
-        left.write_bytes(bytes(colors[0]) * (n // 2 * stride))
-        right.write_bytes(bytes(colors[1]) * ((n - n // 2) * stride))
+        left.write_bytes(first)
+        right.write_bytes(second)
         out.unlink(missing_ok=True)
         subprocess.run([
             self.binary, "--preset", preset, "--frames", str(n), "--width", str(width),
@@ -66,9 +89,9 @@ class MediaFixture(unittest.TestCase):
         ], check=True, env=self.env, timeout=20)
         pixels = out.read_bytes()
         self.assertEqual(len(pixels), 4 * stride * n)
-        self.assertEqual(pixels[:4 * stride], bytes(colors[0]) * stride)
-        self.assertEqual(pixels[-4 * stride:], bytes(colors[1]) * stride)
-        return [tuple(pixels[i:i + 4]) for i in range(0, len(pixels), stride * 4)]
+        self.assertEqual(pixels[:4 * stride], first[:4 * stride])
+        self.assertEqual(pixels[-4 * stride:], second[-4 * stride:])
+        return pixels
 
 
 class HostTests(MediaFixture):
