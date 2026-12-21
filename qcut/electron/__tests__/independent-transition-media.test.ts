@@ -52,6 +52,11 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"exposure-push",
 			"twister",
 			"flash-strips",
+			"ripple-dissolve",
+			"electric-current",
+			"compression-fold",
+			"strong-rays",
+			"forward-cards",
 			"light-rays",
 			"camera-tile-rise",
 			"camera-space-collage",
@@ -77,10 +82,18 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(118);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(213);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(221);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
 			"ae-leaf-window",
+			"ae-click",
+			"ae-liquid",
+			"ae-bite",
+			"ae-screen-orbit",
+			"ae-metro-arrival",
+			"ae-still-glow",
+			"ae-neon-pulse",
+			"ae-flash-cut",
 			"ae-scene-transfer",
 			"ae-instant-flip",
 			"ae-three-strip-slide",
