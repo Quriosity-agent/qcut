@@ -1,6 +1,7 @@
 #pragma once
 #include <span>
 
+#include "ae-shimmer.hpp"
 #include "ae-curved-plane.hpp"
 #include "ae-bezier-patch.hpp"
 #include "ae-orbit.hpp"
@@ -9,6 +10,7 @@
 #include "ae-brightness.hpp"
 #include "ae-flicker.hpp"
 #include "ae-fixed-axis.hpp"
+#include "ae-page-peel.hpp"
 #include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
@@ -96,6 +98,7 @@ class CompositionGraph {
     std::optional<TiltShutter> tilt;
     std::optional<PanShutter> pan;
     std::optional<RowTurbulence> rowNoise;
+    std::optional<PagePeel> peel;
     std::optional<ArcShutter> arc;
     std::optional<LightGrade> grade;
     std::optional<SignalFilter> signal;
@@ -173,6 +176,21 @@ class CompositionGraph {
       } else if (node.op == "inflate") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "legacy-gaussian") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 100);
+      } else if (node.op == "edge-bow") {
+        checkMedia(a.index == b.index);
+        archive.record(node.invert);
+        node.amount.read(archive, -.3, .3, true);
+      } else if (node.op == "sequence-glint") {
+        node.group.read(archive, 1, textures, aspect, used);
+        checkMedia(node.group.layers.size() == 1 && node.group.layers.front().source == "image");
+        checkMedia(++layers <= 64);
+        node.amount.read(archive, 0, 5, true);
+      } else if (node.op == "glint") {
+        masked = true;
+        node.amount.read(archive, 0, 5, true);
       } else if (node.op == "arch" || node.op == "bulge") {
         checkMedia(a.index == b.index);
         node.curve.emplace().read(archive, node.op == "bulge");
@@ -324,6 +342,8 @@ class CompositionGraph {
         node.amount.read(archive, 0, 1);
       } else if (node.op == "straight-add") {
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "page-peel") {
+        node.peel.emplace().read(archive);
       } else if (node.op == "arc-shutter") {
         checkMedia(a.index == b.index);
         node.arc.emplace().read(archive);
@@ -400,8 +420,8 @@ class CompositionGraph {
     checkMedia(plan_->steps().size() == nodes_.size());
   }
 
-  template<class Draw>
-  void render(const Sampler& image, Pixels a, Pixels b, Output out, double time, Draw draw,
+  template<class Draw, class DrawField>
+  void render(const Sampler& image, Pixels a, Pixels b, Output out, double time, Draw draw, DrawField drawField,
               Pixels originalA, Pixels originalB, double previousTime) {
     std::array<Pixels, Graph::surfaces> inputs{a, b};
     const auto steps = plan_->steps();
@@ -443,12 +463,26 @@ class CompositionGraph {
         }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.op == "legacy-gaussian") {
+        GaussianBlur::fullResolution(image, back, target, node.amount.at(local), scratch_);
+      } else if (node.op == "edge-bow") {
+        Shimmer::bow(image, back, target, node.amount.at(local), node.invert);
+      } else if (node.op == "glint") {
+        Shimmer::refract(image, back, front, mask, target, node.amount.at(local), image);
+      } else if (node.op == "sequence-glint") {
+        // The displacement pass reads a fixed square texture before downsampling to the viewport.
+        const Sampler fieldSize(720, 720);
+        scratch_.resize(fieldSize.width * fieldSize.height * 4);
+        drawField(node.group.layers.front(), local, fieldSize, scratch_);
+        Shimmer::refract(image, back, scratch_, front, target, node.amount.at(local), fieldSize);
       } else if (node.curve) {
         node.curve->draw(image, back, target, local, crop_, scratch_);
       } else if (node.orbit) {
         node.orbit->draw(image, back, front, target, local);
       } else if (node.patch) {
         node.patch->draw(image, back, target, local);
+      } else if (node.peel) {
+        node.peel->draw(image, back, front, target, local);
       } else if (node.arc) {
         node.arc->draw(image, back, target, local);
       } else if (node.op == "channel-glow" || node.op == "wide-channel-glow") {
