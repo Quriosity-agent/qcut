@@ -3,6 +3,7 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "hologram": (("AmazingFeature/image", "filter", (0,)),),
     "freeze-panels": (
         *(("AmazingFeature/image", name, (0,))
           for name in ("dark", "shadow1", "shadow2", "shadow3")),
