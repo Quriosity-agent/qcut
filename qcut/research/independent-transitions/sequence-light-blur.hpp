@@ -6,14 +6,14 @@
 namespace qcut::transitions {
 
 inline void sequenceLightBlur(const Sampler& image, Pixels src, Output out, int radius, bool vertical,
-                              bool linearize) {
+                              bool linearize, float spacing = 1, float contrast = 1) {
   if (radius <= 0) {
     std::copy(src.begin(), src.end(), out.begin());
     return;
   }
   const int length = int(vertical ? image.height : image.width);
   const int stride = vertical ? int(image.width) * 4 : 4;
-  const float step = std::min(image.width, image.height) / 720.f;
+  const float step = spacing * std::min(image.width, image.height) / 720.f;
   struct Tap {
     int distance;
     float coefficient, amount;
@@ -23,7 +23,7 @@ inline void sequenceLightBlur(const Sampler& image, Pixels src, Output out, int 
   for (int j = -radius; j <= radius; ++j) {
     const float delta = std::nearbyint(256 * step * j) / 256;
     const float z = j * (3.75f / radius);
-    const float k = std::exp(-.5f * z * z);
+    const float k = (std::exp(-.5f * z * z) - .5f) * contrast + .5f;
     const int distance = std::floor(delta);
     taps.push_back({distance, k, delta - distance});
     sum += k;
@@ -45,7 +45,7 @@ inline void sequenceLightBlur(const Sampler& image, Pixels src, Output out, int 
         result[k] += tap.coefficient * (linearize ? gamma[int(s * 16 + .5f)] : s);
       }
     }
-    for (float& c : result) c = linearize ? 255 * std::pow(c / sum, 1 / 2.2f) : c / sum;
+    for (float& c : result) c = linearize ? 255 * std::pow(std::clamp(c / sum, 0.f, 1.f), 1 / 2.2f) : c / sum;
     return result;
   });
 }
