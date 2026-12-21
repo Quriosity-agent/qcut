@@ -6,6 +6,11 @@ import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transit
 // The label and default duration still belong to the editor catalog.
 const versions = [
 	[
+		"diagonal-scan",
+		"jianying-local-7569159574792457498",
+		"3123c2ee7aa7c2a4788efd1adabf19a6",
+	],
+	[
 		"ripple-dissolve",
 		"jianying-local-7524662056595819795",
 		"e732f0af58546c1b19ef32d6913f320f",
