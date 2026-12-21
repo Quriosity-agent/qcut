@@ -77,6 +77,9 @@ def media_path(root, asset):
 
 
 def media_frames(root, asset, packed):
+    if asset == "time-prism-curves":
+        from import_time_prism import curves
+        return curves(root)
     path = media_path(root, asset)
     if asset.endswith(".mp4"):
         from ae_video import decode_video
