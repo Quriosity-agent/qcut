@@ -88,6 +88,21 @@ const versions = [
 		"1ce81e4e9af5ec8678aeb928a004afad",
 	],
 	[
+		"corner-swing",
+		"jianying-local-7304868316252738098",
+		"aa65f2c5be97b4e0e8a34d39da7e4a68",
+	],
+	[
+		"shake-recede",
+		"jianying-local-7291972229087105563",
+		"b30a4e8555764035239337fd4ad6fc87",
+	],
+	[
+		"lua-grand-disc",
+		"jianying-local-7362104359682839055",
+		"375c34bfcd0edf544ab2ce22e5b8a637",
+	],
+	[
 		"lua-rgb-flash",
 		"jianying-local-7255132261584998969",
 		"b7dd33082bccc73aed43bcb8e4396549",
