@@ -18875,5 +18875,18 @@
 				"inputs": ["A", "B"]
 			}
 		]
+	},
+	{
+		"id": "ae-curtain-grid",
+		"resourceId": "7537972468233800985",
+		"packageHash": "5c679776d64c17aba3d91e18889c73c0",
+		"seconds": 1.9666666666666666,
+		"graph": [
+			{
+				"id": "curtain",
+				"op": "vat-curtain",
+				"inputs": ["A", "B"]
+			}
+		]
 	}
 ]
