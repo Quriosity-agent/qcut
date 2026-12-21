@@ -100,3 +100,53 @@ class SignalFilterTests(MediaFixture):
             self.recipe["graph"] = [{"id": "bad", "op": "analog-signal", key: value}]
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.build()
+
+    def test_hue_noise_preserves_lightness_and_varies_by_row(self):
+        from PIL import Image
+
+        Image.new("RGB", (512, 512)).save(self.lut)
+        self.recipe["graph"] = [dict(id="hue", op="analog-signal", hueNoise=[[0, 0, "hold"], [.5, 1]])]
+        self.build()
+        self.render(width=16, height=96, n=5)
+        pixels = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(5, 96, 16, 4)
+        self.assertTrue((pixels[1] == A).all())
+        self.assertTrue((pixels[2] == pixels[2, :, :1]).all())
+        self.assertGreater(np.unique(pixels[2, :, 0, 0]).size, 8)
+        first_row = pixels[2, 0, 0, :3].astype(int)
+        self.assertAlmostEqual(first_row.min() + first_row.max(), 180, delta=1)
+        np.testing.assert_array_equal(pixels[2], pixels[3])
+        self.assertTrue((pixels[2, :, 0, 3] == 255).all())
+
+    def test_soft_glow_selects_a_band_and_preserves_empty_masks(self):
+        self.recipe["graph"] = [
+            dict(id="glow", op="soft-glow", low=.5, high=[[0, .4, "hold"], [.5, .75]]),
+        ]
+        self.build()
+        result = self.render(n=5, width=16, height=16)
+        self.assertEqual(result[1], A)
+        np.testing.assert_allclose(result[2], (208, 30, 0, 255), atol=1)
+        self.assertEqual(result[2], result[3])
+
+    def test_alpha_dilation_expands_one_pixel(self):
+        from PIL import Image
+
+        image = Image.new("RGBA", (60, 60))
+        image.putpixel((30, 30), (255, 255, 255, 255))
+        image.save(self.seq / "0.png")
+        self.recipe["graph"] = [
+            dict(id="plate", op="layers", layers=[dict(source="image", asset="test")]),
+            dict(id="dilate", op="dilate-alpha", inputs=["plate"], radius=[[0, 0, "hold"], [.5, 15]]),
+        ]
+        self.build()
+        self.render(width=60, height=60, n=5)
+        pixels = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(5, 60, 60, 4)
+        self.assertEqual(np.count_nonzero(pixels[1, :, :, 3]), 1)
+        self.assertEqual(pixels[2, 33, 22, 3], 255)
+        self.assertEqual(pixels[2, 4, 30, 3], 0)
+
+    def test_hue_glow_and_dilation_limits(self):
+        for op, key, value in [("analog-signal", "hueNoise", 1.1), ("dilate-alpha", "radius", -1),
+                               ("soft-glow", "radius", 0), ("soft-glow", "low", 1)]:
+            self.recipe["graph"] = [{"id": "bad", "op": op, key: value}]
+            with self.subTest(op=op, key=key), self.assertRaises(ValueError):
+                self.build()
