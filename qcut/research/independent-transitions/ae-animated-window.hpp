@@ -12,6 +12,8 @@ struct AnimatedWindow {
   std::optional<Track<2>> path;
   std::optional<AnimatedValue> parentScale;
   std::optional<std::array<AnimatedValue, 2>> tilt;
+  std::optional<Track<2>> parentPath;
+  float parentX = .5f, parentY = .5f;
   bool bridgeAtStop = false, localPadding = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false;
@@ -19,7 +21,7 @@ struct AnimatedWindow {
   void read(MediaArchive& archive) {
     int flags;
     archive.record(flags);
-    checkMedia(flags >= 0 && flags <= 255);
+    checkMedia(flags >= 0 && flags <= 511);
     if (flags & 4) {
       archive.record(anchorX, anchorY);
       checkMedia(std::abs(anchorX) <= 8 && std::abs(anchorY) <= 8);
@@ -30,6 +32,11 @@ struct AnimatedWindow {
     mirror = (flags & 2) != 0;
     bridgeAtStop = (flags & 32) != 0;
     if (flags & 16) parentScale.emplace().read(archive, 0, 32);
+    if (flags & 256) {
+      archive.record(parentX, parentY);
+      checkMedia(std::abs(parentX) <= 8 && std::abs(parentY) <= 8);
+      parentPath = readSpatialPath(archive, 1080);
+    }
     if (flags & 64) {
       for (auto& angle : tilt.emplace()) angle.read(archive, -36000, 36000, true);
     }
@@ -57,7 +64,15 @@ struct AnimatedWindow {
     }
     pose.expanded = path.has_value() || anchorX != .5f || anchorY != .5f;
     if (backing) pose.radius = pose.feather = 0;
-    if (parentScale) {
+    // A nested layer rotates and scales about its own pivot before the parent's transform.
+    if (parentPath) {
+      const auto position = parentPath->at(t).value();
+      const float scale = parentScale ? parentScale->at(t) : 1;
+      pose.cx = position[0] / 1080 + (pose.cx - parentX) * scale;
+      pose.cy = position[1] / 1080 + (pose.cy - parentY) * scale;
+      pose.width *= scale;
+      pose.height *= scale;
+    } else if (parentScale) {
       const float scale = parentScale->at(t);
       pose.cx = .5f + (pose.cx - .5f) * scale;
       pose.cy = .5f + (pose.cy - .5f) * scale;
