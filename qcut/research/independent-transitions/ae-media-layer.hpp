@@ -106,7 +106,7 @@ struct MediaLayer {
                (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "cover-clip", "fit", "fit-top", "fit-adaptive", "height"}) ||
                 (p.crop == "split" && p.source == "image") ||
                 (p.crop == "canvas" && p.motion && p.source == "image")) &&
-               oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "video", "video-last"}));
+               oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "floor", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
       checkMedia(p.texture >= 0 && p.postScale == 1 &&
                  (p.matte.ends_with("luma") || (p.source == "image" && p.filter.count == 0)));
@@ -143,9 +143,9 @@ struct MediaLayer {
   int frame(double at, int count) const {
     const double time = span * ramp(at, offset, offset + span, linear);
     if (video) return video->frame(at, time, fps, count, loop);
-    int index = int(std::floor(time * fps + .5));
+    int index = int(std::floor(time * fps + (clock == "floor" ? 0 : .5)));
     // Some movie clocks can reach the last plate. Others hold the preceding one even on a seek.
-    if (clock != "round") {
+    if (clock == "video" || clock == "video-last") {
       const int last = count - (clock == "video-last" ? 1 : 2);
       return std::clamp(index - 1, 0, std::max(0, last));
     }
