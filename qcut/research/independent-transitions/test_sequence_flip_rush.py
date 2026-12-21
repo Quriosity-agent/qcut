@@ -1,5 +1,6 @@
 """Exercise the flip composition with a generated brightness cube."""
 
+import subprocess
 import unittest
 
 from test_ae_media import A, B, MediaFixture, np
@@ -43,5 +44,15 @@ class FlipRushTests(MediaFixture):
         self.assertEqual(dark[-4:], bright[-4:])
 
     def test_short_atlas_rejected(self):
-        self.table(width=288)
-        self.probe_failure("seq-unit")
+        def probe(width):
+            self.table(width=width)
+            return subprocess.run(
+                [self.binary, "--check-presets", "seq-unit"], env=self.env,
+                text=True, capture_output=True, timeout=5,
+            )
+
+        valid = probe(289)
+        self.assertEqual(valid.returncode, 0, valid.stderr)
+        short = probe(288)
+        self.assertEqual(short.returncode, 1)
+        self.assertIn("Flip Rush requires a single 289x374 brightness atlas", short.stderr)
