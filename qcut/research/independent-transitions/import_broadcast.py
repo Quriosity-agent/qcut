@@ -3,6 +3,16 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "freeze-panels": (
+        *(("AmazingFeature/image", name, (0,))
+          for name in ("dark", "shadow1", "shadow2", "shadow3")),
+        *((f"AmazingFeature/seq/{name}", name + "_{}", frames)
+          for name, frames in (
+              *((f"film1{suffix}", range(3, 6)) for suffix in ("", "a", "b", "c", "d")),
+              ("film2", (0,)), ("film2a", (2, 3)), ("film2b", (2, 3)), ("film2c", (0,)),
+              ("film3", range(4)), ("film3a", range(3)), ("film3b", range(4)),
+          )),
+    ),
     "spring-flare": (
         ("AmazingFeature/seq/a", "a_{}", range(53)),
         ("AmazingFeature/seq/b", "b_{}", range(54)),
