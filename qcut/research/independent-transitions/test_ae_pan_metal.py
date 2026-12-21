@@ -1,4 +1,4 @@
-"""Run the Metal pan, zoom and grain passes directly so a shader failure cannot hide behind CPU fallback."""
+"""Run the Metal motion and grain passes directly so a shader failure cannot hide behind CPU fallback."""
 
 import os
 from pathlib import Path
@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 PROBE = r"""
 #include "ae-centered-zoom.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-split-slide.hpp"
 #include "ae-stretch-shutter.hpp"
 #include "ae-fading-zoom.hpp"
 #include "ae-gaussian.hpp"
@@ -79,6 +80,20 @@ int main() {
       if (std::abs(output[i] - repeated[i]) > 1 || output[i] > output[i | 3]) return 27;
     }
   }
+  SplitSlide::Trajectory taps;
+  taps.fill({1, 0});
+  if (!SplitSlide::metal(size, source, output, 1, 0, taps)) return 28;
+  for (std::size_t i = 0; i < output.size(); ++i) {
+    const float expected = std::min(255.f, std::nearbyint(source[i] * taps.size() / SplitSlide::count));
+    if (std::abs(output[i] - expected) > 1) return 29;
+  }
+  if (!SplitSlide::metal(size, source, output, 1, .25f, taps)) return 30;
+  for (std::size_t i = 0; i < 9 * size.width * 4; ++i)
+    if (output[i] != 0) return 31;
+  for (unsigned i = 0; i < taps.size(); ++i) taps[i] = {1 + .003f * i, -.01f * i};
+  if (!SplitSlide::metal(size, source, repeated, 1.5f, -.35f, taps) || repeated == output) return 32;
+  if (!SplitSlide::metal(size, source, output, 1.5f, -.35f, taps) || repeated != output) return 33;
+
   std::fill(source.begin(), source.end(), 0);
   source[center + 3] = 255;
   if (!metalFullGaussian(size, source, output, 3, 3) ||
