@@ -159,6 +159,40 @@ class GoldSpots {
     }();
     return table[std::clamp(int(sample * (4096.f / 255) + .5f), 0, 4096)];
   }
+  struct ActiveRows {
+    struct Span {
+      int left, right;
+    };
+    std::vector<Span> rows;
+    void build(const Sampler& src, Pixels pixels, const Sampler& dst,
+               float padX, float padY, bool append = false) {
+      if (!append) rows.assign(dst.height, {int(dst.width), -1});
+      const float dx = float(dst.width) / src.width, dy = float(dst.height) / src.height;
+      for (std::size_t y = 0; y < src.height; ++y) {
+        int left = int(src.width), right = -1;
+        for (std::size_t x = 0; x < src.width; ++x) {
+          const auto k = 4 * (y * src.width + x);
+          if (!(pixels[k] | pixels[k + 1] | pixels[k + 2])) continue;
+          left = std::min(left, int(x));
+          right = int(x);
+        }
+        if (right < 0) continue;
+        // The bilinear footprint can reach half a source pixel past its texel.
+        const int x0 = std::floor((left - .5f) * dx - padX);
+        const int x1 = std::ceil((right + 1.5f) * dx + padX);
+        const int y0 = std::max(0, int(std::floor((y - .5f) * dy - padY)));
+        const int y1 = std::min(int(dst.height) - 1, int(std::ceil((y + 1.5f) * dy + padY)));
+        for (int j = y0; j <= y1; ++j) {
+          rows[j].left = std::min(rows[j].left, x0);
+          rows[j].right = std::max(rows[j].right, x1);
+        }
+      }
+    }
+    bool contains(float x, float y) const {
+      const auto& r = rows[std::size_t(y)];
+      return x >= r.left && x <= r.right;
+    }
+  } active;
   void rays(const Sampler& half, const Sampler& small, bool longRay) {
     static constexpr float sizes[] = {1, 1, 1.5f, 1.5f, 2, 2};
     static constexpr int lengths[] = {8, 8, 8, 16, 32, 64};
@@ -172,7 +206,13 @@ class GoldSpots {
       const float dx = s * (j % 2 ? -std::sin(.9f) : std::cos(.9f)) * 1.78f * .91f;
       const float dy = -s * (j % 2 ? std::cos(.9f) : std::sin(.9f)) * 1.78f * .91f;
 
+      // Short rays offset all three channels. The gamma pass samples one row.
+      const float padX = longRay ? s * .424264f * lengths[j]
+                                 : 13.6f * std::abs(dx) + small.width * .00346482f;
+      const float padY = longRay ? 0 : 13.6f * std::abs(dy) + small.height * .00346482f;
+      active.build(from, pixels, small, padX + 1, padY + 1);
       ae::parallelPass(small, result, [&](float x, float y, std::size_t) {
+        if (!active.contains(x, y)) return Color{};
         auto sample = [&](float x, float y) {
           return from.sample(pixels, x / small.width, y / small.height);
         };
@@ -209,8 +249,12 @@ class GoldSpots {
   }
   void composite(const Sampler& im, const Sampler& half, const Sampler& small, Output out, float grade,
                  bool longRay) {
+    if (!longRay) active.build(half, light, im, 1, 1);
+    for (int j = longRay ? 0 : 1; j < 6; j += longRay ? 1 : 2)
+      active.build(small, chain[j], im, 1 + im.width * .0001f, 1 + im.height * .0001f, !longRay || j > 0);
     ae::parallelPass(im, out, [&](float x, float y, std::size_t i) {
       auto c = readColor(out, i);
+      if (!active.contains(x, y)) return c;
       float u = x / im.width, v = y / im.height;
       if (!longRay) {
         auto dot = half.sample(light, u, v);
