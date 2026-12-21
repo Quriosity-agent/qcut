@@ -45,7 +45,9 @@ class BoxZoomTests(MediaFixture):
 
         folder = self.resource.parent / "image"
         folder.mkdir()
-        Image.new("RGBA", (8, 8), (255, 0, 0, 255)).save(folder / "warmColor.png")
+        palette = Image.new("RGBA", (8, 8), (255, 0, 0, 255))
+        palette.paste((0, 0, 255, 255), (0, 4, 8, 8))
+        palette.save(folder / "warmColor.png")
         plate = Image.new("RGBA", (180, 320), (0, 0, 0, 255))
         for y in range(4, 320, 24):
             for x in range(4, 180, 20):
@@ -58,7 +60,11 @@ class BoxZoomTests(MediaFixture):
         red_gain = frame[..., 0].astype(int) - frame[..., 1]
         self.assertGreater(int(red_gain.max()), 20)
         self.assertLess(np.count_nonzero(red_gain), red_gain.size // 3)
-        np.testing.assert_array_equal(frame[..., 1], frame[..., 2])
+        blue_gain = frame[..., 2].astype(int) - frame[..., 1]
+        self.assertEqual(int(red_gain[:130].max()), 0)
+        self.assertGreater(int(blue_gain[:130].max()), 20)
+        self.assertGreater(int(red_gain[210:].max()), 20)
+        self.assertEqual(int(blue_gain[210:].max()), 0)
 
     def test_center_is_last_a_then_first_b(self):
         self.plates()
