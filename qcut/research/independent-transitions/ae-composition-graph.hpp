@@ -1,4 +1,5 @@
 #pragma once
+#include <span>
 
 #include "ae-animated-window.hpp"
 #include "ae-turbulence.hpp"
@@ -31,12 +32,14 @@
 
 namespace qcut::transitions::ae {
 
+using TextureUsage = std::array<bool, 16>;
+
 struct MediaGroup {
   std::string base;
   std::vector<MediaLayer> layers;
 
   void read(MediaArchive& archive, int count, int textures, float aspect,
-            std::array<bool, 10>& used) {
+            std::span<bool> used) {
     checkMedia(count >= 0 && count <= 12);
     for (int i = 0; i < count; ++i) {
       auto layer = MediaLayer::parse(archive, textures);
@@ -121,7 +124,7 @@ class CompositionGraph {
 
  public:
   void read(MediaArchive& archive, int count, int textures, float aspect,
-            std::array<bool, 10>& used) {
+            std::span<bool> used) {
     checkMedia(count > 0 && count <= 24);
     Graph graph;
     auto output = Graph::a;
