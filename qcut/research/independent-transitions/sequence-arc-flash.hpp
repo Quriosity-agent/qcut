@@ -111,8 +111,9 @@ class ArcFlash {
 
  public:
   ArcFlash(ae::MediaArchive& archive, const Texture& plate) : grade_(archive.readTexture()) {
-    ae::checkMedia(plate.size.width == 600 && plate.size.height == 600 && plate.frames.size() == 41 &&
-                   grade_.size.width == 512 && grade_.size.height == 512 && grade_.frames.size() == 1);
+    ae::checkMedia(plate.size.width == 600 && plate.size.height == 600 && plate.frames.size() == 41);
+    if (grade_.size.width != 512 || grade_.size.height != 512 || grade_.frames.size() != 1)
+      throw std::runtime_error("Arc Flash requires a single 512x512 color cube");
   }
 
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& atlas, Pixels a, Pixels b,
