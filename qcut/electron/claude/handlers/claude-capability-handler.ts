@@ -50,9 +50,9 @@ const CAPABILITIES: Capability[] = [
 	},
 	{
 		name: "state.pointer",
-		version: "1.4.0",
+		version: "1.5.0",
 		description:
-			"Named Agent pointers with simultaneous visual movement, configurable click timing, serialized background CDP or foreground Electron input, and HTML5 drag-and-drop.",
+			"Named Agent pointers with simultaneous visual movement, configurable click and key timing, serialized background CDP or foreground Electron input, and HTML5 drag-and-drop.",
 		since: "1.2.0",
 		category: CLAUDE_CAPABILITY_CATEGORIES.STATE,
 	},
