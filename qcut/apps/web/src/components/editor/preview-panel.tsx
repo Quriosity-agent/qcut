@@ -96,7 +96,7 @@ import {
 	EffectPlaybackCanvas,
 	EffectPlaybackControls,
 } from "./preview-panel/effect-playback-preview";
-import { createCanvasCompositionPreviewPlan } from "@/lib/preview/canvas-composition-frame";
+import { useCanvasCompositionPlan } from "@/hooks/preview/use-canvas-composition-plan";
 import { usePlaybackHealthPreviewQuality } from "@/hooks/preview/use-playback-health-preview-quality";
 import { useCachedPreviewFrame } from "@/hooks/preview/use-cached-preview-frame";
 import { buildPreviewFrameCacheIdentity } from "@/lib/preview/preview-quality";
@@ -760,23 +760,13 @@ export function PreviewPanel() {
 				Boolean(selected.element.jianyingTextStyle)
 			);
 		});
-	const canvasCompositionPlan = useMemo(
-		() =>
-			createCanvasCompositionPreviewPlan({
-				tracks: renderTracks,
-				mediaItems,
-				width: canvasSize.width,
-				height: canvasSize.height,
-				fps: activeProject?.fps ?? 30,
-			}),
-		[
-			renderTracks,
-			mediaItems,
-			canvasSize.width,
-			canvasSize.height,
-			activeProject?.fps,
-		]
-	);
+	const canvasCompositionPlan = useCanvasCompositionPlan({
+		tracks,
+		mediaItems,
+		width: canvasSize.width,
+		height: canvasSize.height,
+		fps: activeProject?.fps ?? 30,
+	});
 	const canvasCompositionEligible =
 		Boolean(canvasCompositionPlan) &&
 		previewMode === "video" &&

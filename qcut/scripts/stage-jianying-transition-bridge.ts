@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { copyFile, rm } from "node:fs/promises";
 import {
@@ -32,3 +33,16 @@ const { binary } = await prepareIndependentRuntime();
 const host = path.join(path.dirname(outputPath), TRANSITION_HOST);
 await copyFile(binary, host);
 console.log(`Staged independent QCut transitions: ${host}`);
+
+execFileSync(
+	"python3",
+	[
+		"-I",
+		"-B",
+		"-S",
+		path.join(import.meta.dir, "stage_transition_graphs.py"),
+		"--host",
+		host,
+	],
+	{ stdio: "inherit" }
+);

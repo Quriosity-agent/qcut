@@ -388,6 +388,7 @@ export function startClaudeHTTPServer(
 	});
 	registerAgentPointerRoutes(router, {
 		getState: async (request) => pointerController(request).getState(request),
+		batch: (request) => pointerController(request).batch(request),
 		swarm: (request) => pointerController(request).swarm(request),
 		listWindows: async () => describeEditorWindows(),
 		focusWindow: async (request) =>

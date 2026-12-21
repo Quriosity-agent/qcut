@@ -4,6 +4,7 @@
  * @module electron/native-pipeline/cli/cli-handlers-pointer-actions
  */
 
+import { keyPressTimingError } from "../../types/claude-pointer-api.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type {
@@ -487,7 +488,10 @@ export async function handleDrag({
 				toIndex: options.toIndex,
 			});
 			if (verified.sourceIndex !== options.toIndex) {
-				const screenshot = await captureFailureScreenshot(client);
+				const screenshot = await captureFailureScreenshot({
+					client,
+					windowId: options.windowId,
+				});
 				return {
 					success: false,
 					error: `Drag verification failed: expected index ${options.toIndex}, got ${verified.sourceIndex}`,
@@ -495,7 +499,10 @@ export async function handleDrag({
 				};
 			}
 		} catch (error) {
-			const screenshot = await captureFailureScreenshot(client);
+			const screenshot = await captureFailureScreenshot({
+				client,
+				windowId: options.windowId,
+			});
 			return {
 				success: false,
 				error: `Drag verification failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -563,6 +570,21 @@ export async function handleScroll({
 	return { success: true, data };
 }
 
+export const KEY_HOLD_CAPABILITY = {
+	name: "state.pointer",
+	minVersion: "1.5.0",
+	feature: "Custom keyboard press timing",
+} as const;
+
+export function keyboardKeys({ keys }: { keys?: string }) {
+	return (
+		keys
+			?.split(",")
+			.map((key) => key.trim())
+			.filter(Boolean) ?? []
+	);
+}
+
 export async function handleKeyboardCommand({
 	client,
 	options,
@@ -575,15 +597,23 @@ export async function handleKeyboardCommand({
 	if (invalid) return invalid;
 	await requirePointerInputSupport({ client, options });
 	if (action === "press") {
-		const keys = options.keys
-			?.split(",")
-			.map((key) => key.trim())
-			.filter(Boolean);
+		const keys = keyboardKeys(options);
 		if (!keys?.length) {
 			return { success: false, error: "Keyboard press requires --keys" };
 		}
+		const { holdMs, intervalMs } = options;
+		if (holdMs !== undefined) {
+			const error = keyPressTimingError({
+				holdMs,
+				intervalMs,
+				keyCount: keys.length,
+			});
+			if (error) return { success: false, error };
+			await client.requireCapability(KEY_HOLD_CAPABILITY);
+		}
 		const data = await client.post("/api/claude/keyboard/press", {
 			keys,
+			...(holdMs !== undefined ? { holdMs } : {}),
 			intervalMs: options.intervalMs,
 			inputMode: pointerInputMode({ options }),
 			...windowScope(options),
@@ -591,6 +621,11 @@ export async function handleKeyboardCommand({
 		return { success: true, data };
 	}
 	if (action === "type") {
+		if (options.holdMs !== undefined)
+			return {
+				success: false,
+				error: "--hold-ms only applies to keyboard press",
+			};
 		if (options.text === undefined) {
 			return { success: false, error: "Keyboard type requires --text" };
 		}

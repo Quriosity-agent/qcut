@@ -3,8 +3,10 @@
 
 #include "ae-shimmer.hpp"
 #include "ae-chroma-lens.hpp"
+#include "ae-dust.hpp"
 #include "ae-curved-plane.hpp"
 #include "ae-shutter-card.hpp"
+#include "ae-instant-photo.hpp"
 #include "ae-bezier-patch.hpp"
 #include "ae-orbit.hpp"
 #include "ae-animated-window.hpp"
@@ -17,6 +19,7 @@
 #include "ae-droplet.hpp"
 #include "ae-print-grain.hpp"
 #include "ae-halftone.hpp"
+#include "ae-comic-sheet.hpp"
 #include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
@@ -40,7 +43,14 @@
 #include "ae-soft-glow.hpp"
 #include "ae-row-turbulence.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-split-slide.hpp"
+#include "ae-ring-optics.hpp"
+#include "ae-time-prism.hpp"
+#include "ae-stretch-shutter.hpp"
+#include "ae-halo-glow.hpp"
+#include "ae-fading-zoom.hpp"
 #include "ae-vat-panels.hpp"
+#include "ae-curtain.hpp"
 #include "ae-prism.hpp"
 #include "ae-spin-prism.hpp"
 #include "ae-sharpen.hpp"
@@ -108,6 +118,9 @@ class CompositionGraph {
     std::optional<DropShadow> shadow;
     std::optional<TiltShutter> tilt;
     std::optional<PanShutter> pan;
+    std::optional<SplitSlide> slide;
+    std::optional<Track<2>> focalPath;
+    std::optional<StretchShutter> stretch;
     std::optional<RowTurbulence> rowNoise;
     std::optional<PagePeel> peel;
     std::optional<FoldSheet> fold;
@@ -140,6 +153,12 @@ class CompositionGraph {
   std::array<std::vector<std::uint8_t>, Graph::surfaces> frames_;
   std::vector<std::uint8_t> crop_, scratch_;
   WaveEffect wave_;
+  HaloGlow halo_;
+  std::optional<Curtain> curtain_;
+  ComicSheet comic_;
+  std::optional<std::vector<std::uint8_t>> history_;
+  double historyTime_ = -1;
+  std::optional<InstantPhoto> photo_;
   DeepGlow glow_;
   ChannelGlow channelGlow_;
   SpectralGlow spectral_;
@@ -191,6 +210,9 @@ class CompositionGraph {
       } else if (node.op == "inflate") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "gamma-blur-xy" || node.op == "uniform-bulge") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, node.op == "gamma-blur-xy" ? 64 : 1);
       } else if (node.op == "legacy-gaussian") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 100);
@@ -198,7 +220,14 @@ class CompositionGraph {
         checkMedia(a.index == b.index);
         archive.record(node.invert);
         node.amount.read(archive, -.3, .3, true);
-      } else if (node.op == "sequence-glint") {
+      } else if (node.op == "time-prism") {
+        node.group.read(archive, 5, textures, aspect, used);
+        checkMedia(node.group.layers.size() == 5);
+        for (const auto& layer : node.group.layers) checkMedia(layer.source == "image");
+        layers += 5;
+        checkMedia(layers <= 64);
+      } else if (node.op == "sequence-glint" || node.op == "ring-wave") {
+        if (node.op == "ring-wave") checkMedia(a.index == b.index);
         node.group.read(archive, 1, textures, aspect, used);
         checkMedia(node.group.layers.size() == 1 && node.group.layers.front().source == "image");
         checkMedia(++layers <= 64);
@@ -272,8 +301,35 @@ class CompositionGraph {
       } else if (node.op == "row-turbulence") {
         checkMedia(a.index == b.index);
         node.rowNoise.emplace().read(archive);
+      } else if (node.op == "vat-curtain") {
+        checkMedia(!curtain_);
+        curtain_.emplace().read(archive);
       } else if (node.op == "vat-panels") {
         node.panels.emplace().read(archive);
+      } else if (node.op == "fading-zoom") {
+        archive.record(node.strength);
+        checkMedia(a.index == b.index && node.strength >= .01f && node.strength <= 1);
+        node.amount.read(archive, 0, 1, true);
+      } else if (node.op == "halo-glow") {
+        archive.record(node.threshold, node.radius);
+        checkMedia(a.index == b.index && node.threshold >= 0 && node.threshold <= .999f &&
+                   node.radius >= .001f && node.radius <= 1);
+        node.amount.read(archive, 0, 1);
+        node.vertical.read(archive, 0, 1);
+      } else if (node.op == "split-slide") {
+        node.slide.emplace().read(archive);
+      } else if (node.op == "moving-lens" || node.op == "moving-zoom") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, node.op == "moving-lens" ? 150 : 1);
+        node.focalPath.emplace(readSpatialPath(archive, 1));
+      } else if (node.op == "ring-prism") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 1);
+        node.vertical.read(archive, 1, 2);
+      } else if (node.op == "stretch-shutter" || node.op == "variable-stretch") {
+        checkMedia(a.index == b.index);
+        node.stretch.emplace().read(archive);
+        if (node.op == "variable-stretch") node.amount.read(archive, 0, 1);
       } else if (node.op == "pan-shutter") {
         checkMedia(a.index == b.index);
         node.pan.emplace().read(archive);
@@ -423,6 +479,8 @@ class CompositionGraph {
       } else if (node.op == "gamma-blur") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 256);
+      } else if (node.op == "dust-disperse") {
+        node.amount.read(archive, 0, 1);
       } else if (node.op == "graded-tone" || node.op == "harmonic-shake" ||
                  node.op == "chroma-lens") {
         checkMedia(a.index == b.index);
@@ -467,7 +525,12 @@ class CompositionGraph {
       } else if (node.op == "displace") {
         node.amount.read(archive, -2, 2);
         node.vertical.read(archive, -2, 2);
-      } else if (node.op != "straight-mix") {
+      } else if (node.op == "instant-photo") {
+        checkMedia(!photo_);
+        photo_.emplace();
+      } else if (node.op == "trail-over") {
+        history_.emplace();
+      } else if (node.op != "straight-mix" && node.op != "comic-sheet") {
         checkMedia(node.op == "wave");
         archive.record(node.mode);
         checkMedia(node.mode == "water" || node.mode == "fire" || node.mode == "smoke" ||
@@ -516,11 +579,14 @@ class CompositionGraph {
         }
       } else if (node.op == "sheet-bulge" && time >= node.start && time < node.stop) {
         bulgeSheet(image, back, target, node.amount.at(local));
-      } else if (node.pan) {
+      } else if (node.pan || node.stretch) {
         if (time < node.start || time >= node.stop) {
           std::fill(target.begin(), target.end(), 0);
-        } else {
+        } else if (node.pan) {
           node.pan->draw(image, back, target, local);
+        } else {
+          node.stretch->draw(image, back, target, local,
+                             node.op == "variable-stretch" ? node.amount.at(local) : node.stretch->aperture);
         }
       } else if (node.tilt) {
         if (time < node.start || (time > node.stop && !atStop)) {
@@ -532,6 +598,33 @@ class CompositionGraph {
         }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.slide) {
+        node.slide->draw(image, back, front, target, local, scratch_);
+      } else if (node.focalPath) {
+        const auto p = node.focalPath->at(local).value();
+        const UV center{float(p[0]), 1 - float(p[1])};
+        if (node.op == "moving-lens")
+          radialLens(image, back, target, node.amount.at(local), true, scratch_, center);
+        else
+          movingZoom(image, back, target, center, node.amount.at(local));
+      } else if (node.op == "time-prism") {
+        TimePrism::draw(image, back, front, target, local, node.group.layers, drawField);
+      } else if (node.op == "ring-prism") {
+        ringPrism(image, back, target, node.vertical.at(local), node.amount.at(local));
+      } else if (node.op == "ring-wave") {
+        const Sampler sequence(300, 533);
+        scratch_.resize(sequence.width * sequence.height * 4);
+        drawField(node.group.layers.front(), local, sequence, scratch_);
+        ringWave(image, back, sequence, scratch_, target, node.amount.at(local));
+      } else if (node.op == "fading-zoom") {
+        fadingZoom(image, back, target, node.amount.at(local), node.strength);
+      } else if (node.op == "halo-glow") {
+        halo_.draw(image, back, target, node.amount.at(local), node.threshold, node.radius,
+                   node.vertical.at(local));
+      } else if (node.op == "gamma-blur-xy") {
+        gammaBlur(image, back, target, int(node.amount.at(local)), scratch_);
+      } else if (node.op == "uniform-bulge") {
+        uniformBulge(image, back, target, node.amount.at(local));
       } else if (node.op == "legacy-gaussian") {
         GaussianBlur::fullResolution(image, back, target, node.amount.at(local), scratch_);
       } else if (node.op == "edge-bow") {
@@ -572,6 +665,8 @@ class CompositionGraph {
         node.grade->draw(image, back, target, local);
       } else if (node.rowNoise) {
         node.rowNoise->draw(image, back, target, local);
+      } else if (node.op == "vat-curtain") {
+        curtain_->draw(image, back, front, target, local);
       } else if (node.panels) {
         node.panels->draw(image, back, front, target, local, scratch_);
       } else if (node.op == "premultiply") {
@@ -744,6 +839,18 @@ class CompositionGraph {
           base[3] = alpha + base[3] * (1 - alpha / 255);
           return base;
         });
+      } else if (node.op == "instant-photo") {
+        photo_->draw(image, back, front, target, local, (previousTime - node.origin) * node.rate);
+      } else if (node.op == "comic-sheet") {
+        comic_.draw(image, back, front, target, local);
+      } else if (node.op == "trail-over") {
+        // An interrupted render or a seek must not reuse the last rendered frame.
+        const bool adjacent = previousTime < time && historyTime_ == previousTime &&
+                              history_->size() == back.size();
+        const Pixels held = adjacent ? Pixels(*history_) : back;
+        parallelPass(image, target, [&](float, float, std::size_t i) {
+          return normal(readColor(held, i), readColor(front, i));
+        });
       } else if (node.op == "straight-mix") {
         parallelPass(image, target, [&](float, float, std::size_t index) {
           return straightMix(readColor(back, index), readColor(front, index));
@@ -775,6 +882,8 @@ class CompositionGraph {
         shadowHighlights(image, back, target, node.dark, node.light, node.amount.at(local));
       } else if (node.op == "gamma-blur") {
         horizontal(image, back, target, int(node.amount.at(local)), false);
+      } else if (node.op == "dust-disperse") {
+        Dust::draw(image, back, front, target, node.amount.at(local));
       } else if (node.op == "graded-tone") {
         gradedTone(image, back, target, node.amount.at(local));
       } else if (node.op == "harmonic-shake") {
@@ -805,6 +914,10 @@ class CompositionGraph {
         draw(node.group, back, front, target, local);
       }
       inputs[step.output] = target;
+    }
+    if (history_) {
+      history_->assign(out.begin(), out.end());
+      historyTime_ = time;
     }
   }
 };

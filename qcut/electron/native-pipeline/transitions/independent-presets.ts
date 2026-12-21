@@ -113,5 +113,6 @@ export function resolveIndependentTimelinePreset({
 	if (packageHash !== undefined && packageHash !== preset.packageHash) {
 		throw new Error(`Local Jianying transition package changed: ${presetId}`);
 	}
-	return preset;
+	// Keep the four-band approximation available only for explicit independent renders.
+	return preset.id === "seq-convergence" ? undefined : preset;
 }

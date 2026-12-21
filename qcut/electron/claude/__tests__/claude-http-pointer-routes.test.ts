@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	parseAgentPointerButton,
+	parseKeyboardPressRequest,
 	parseSwarmRequest,
 	parseAgentPointerClickCount,
 	parseAgentPointerDragMode,
@@ -191,5 +192,50 @@ describe("parseSwarmRequest", () => {
 		expect(() =>
 			parseSwarmRequest({ body: { durationMs, pointers: [pointer] } })
 		).toThrow();
+	});
+});
+
+describe("parseKeyboardPressRequest", () => {
+	it("preserves explicit zero and omits dwell on old requests", () => {
+		expect(
+			parseKeyboardPressRequest({ keys: [" Tab "], holdMs: 0 })
+		).toMatchObject({ keys: ["Tab"], holdMs: 0 });
+		expect(parseKeyboardPressRequest({ keys: ["a"] })).not.toHaveProperty(
+			"holdMs"
+		);
+	});
+	it.each([
+		"0",
+		null,
+		Infinity,
+		NaN,
+		true,
+	])("rejects hold %s unless it is a finite number", (holdMs) => {
+		expect(() => parseKeyboardPressRequest({ keys: ["Tab"], holdMs })).toThrow(
+			"'holdMs' must be a finite number"
+		);
+	});
+	it.each([-1, 10_001])("rejects out-of-range hold %d", (holdMs) => {
+		expect(() => parseKeyboardPressRequest({ keys: ["Tab"], holdMs })).toThrow(
+			"holdMs must be between 0 and 10000 ms"
+		);
+	});
+	it("rejects two holds and an interval that exhaust the 15 second budget", () => {
+		expect(() =>
+			parseKeyboardPressRequest({
+				keys: ["a", "b"],
+				holdMs: 7490,
+				intervalMs: 20,
+			})
+		).toThrow("Insufficient time to complete keyboard presses");
+	});
+	it("accepts two holds and an interval just below the budget", () => {
+		const request = { keys: ["a", "b"], holdMs: 7489, intervalMs: 20 };
+		expect(parseKeyboardPressRequest(request)).toMatchObject(request);
+	});
+	it("accepts the maximum single-key hold", () => {
+		expect(
+			parseKeyboardPressRequest({ keys: ["Tab"], holdMs: 10_000 })
+		).toMatchObject({ holdMs: 10_000 });
 	});
 });

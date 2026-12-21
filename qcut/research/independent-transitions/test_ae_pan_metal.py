@@ -1,4 +1,4 @@
-"""Run the Metal pan, zoom and grain passes directly so a shader failure cannot hide behind CPU fallback."""
+"""Run the Metal motion and grain passes directly so a shader failure cannot hide behind CPU fallback."""
 
 import os
 from pathlib import Path
@@ -14,6 +14,12 @@ ROOT = Path(__file__).resolve().parent
 PROBE = r"""
 #include "ae-centered-zoom.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-split-slide.hpp"
+#include "ae-stretch-shutter.hpp"
+#include "ae-fading-zoom.hpp"
+#include "ae-gaussian.hpp"
+#include "ae-ring-optics.hpp"
+#include "ae-blur.hpp"
 #include "ae-print-grain.hpp"
 #import <Metal/Metal.h>
 
@@ -57,7 +63,54 @@ int main() {
   PrintGrain::draw(size, source, repeated, .2f);
   if (!metalPaperGrain(size, source, repeated, {.9f, 512, .09f, .66f}) || output != repeated)
     return 16;
+  std::array<StretchShutter::Pose, 6> stretch;
+  stretch.fill({{.5f, .5f}, {1, 1}});
+  if (!StretchShutter::metal(size, source, output, stretch, 2, 64) || output != source) return 17;
+  stretch.back().inverse.v = .4f;
+  if (!StretchShutter::metal(size, source, output, stretch, 2, 64) || output == source) return 18;
+  if (!StretchShutter::metal(size, source, repeated, stretch, 2, 64) || output != repeated) return 19;
+  if (!metalFadingZoom(size, source, output, .66f, -8) || output == source) return 20;
+  if (!metalFadingZoom(size, source, repeated, .66f, -8) || output != repeated) return 21;
+  if (!metalFullGaussian(size, source, output, 9, 8.5f) || output == source) return 22;
+  std::vector<uint8_t> scratch(source.size());
+  for (int radius : {0, 1, 22, 64}) {
+    gammaBlurAxis(size, source, scratch, radius, false, false);
+    gammaBlurAxis(size, scratch, repeated, radius, false, true);
+    if (!metalGammaBlur(size, source, output, radius)) return 26;
+    for (std::size_t i = 0; i < output.size(); ++i) {
+      if (std::abs(output[i] - repeated[i]) > 1 || output[i] > output[i | 3]) return 27;
+    }
+  }
+  if (!metalMovingZoom(size, source, output, {.25f, .75f}, 0) || output != source) return 34;
+  if (!metalRingPrism(size, source, output, 1, 1) || output != source) return 35;
+  if (!metalMovingZoom(size, source, output, {.25f, .75f}, .5f) || output == source) return 36;
+  if (!metalMovingZoom(size, source, repeated, {.25f, .75f}, .5f) || repeated != output) return 37;
+  if (!metalRingPrism(size, source, output, 1.6f, .8f) || output == source) return 38;
+  if (!metalRingPrism(size, source, repeated, 1.6f, .8f) || repeated != output) return 39;
+
+  SplitSlide::Trajectory taps;
+  taps.fill({1, 0});
+  if (!SplitSlide::metal(size, source, output, 1, 0, taps)) return 28;
+  for (std::size_t i = 0; i < output.size(); ++i) {
+    const float expected = std::min(255.f, std::nearbyint(source[i] * taps.size() / SplitSlide::count));
+    if (std::abs(output[i] - expected) > 1) return 29;
+  }
+  if (!SplitSlide::metal(size, source, output, 1, .25f, taps)) return 30;
+  for (std::size_t i = 0; i < 9 * size.width * 4; ++i)
+    if (output[i] != 0) return 31;
+  for (unsigned i = 0; i < taps.size(); ++i) taps[i] = {1 + .003f * i, -.01f * i};
+  if (!SplitSlide::metal(size, source, repeated, 1.5f, -.35f, taps) || repeated == output) return 32;
+  if (!SplitSlide::metal(size, source, output, 1.5f, -.35f, taps) || repeated != output) return 33;
+
+  std::fill(source.begin(), source.end(), 0);
+  source[center + 3] = 255;
+  if (!metalFullGaussian(size, source, output, 3, 3) ||
+      output[center + 3] == 0 || output[center + 3] == 255 ||
+      output[center + 7] == 0 || output[center + 7] != output[center + 3 + size.width * 4] ||
+      output[center + 3 + 4 * 4] != 0 || output[center] != 0) return 23;
   std::fill(source.begin(), source.end(), 93);
+  if (!metalFullGaussian(size, source, output, 75, 64) || output != source) return 24;
+  if (!metalFadingZoom(size, source, output, .66f, -8) || output != source) return 25;
   if (!metalCenteredZoom(size, source, output, 1.25f, -1) || output != source) return 12;
 }
 """

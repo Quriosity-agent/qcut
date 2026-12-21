@@ -12,7 +12,7 @@ A local run on an Apple M4 Pro with macOS 27.2.1 used one isolated Electron work
 | Edit temperature and saturation, verify grayscale pixels, reset | 325 | 819 | 640 | 449 | 460 |
 | Edit and bold an SRT cue, check its neighbor and restore | 229 | 868 | 626 | 380 | 375 |
 
-Fast clicks set both movement and hold to zero. Playwright uses locator fill and Tab. The virtual input path focuses the target, selects all, inserts the string and presses Tab through the editor API. Their keyboard costs differ. Use the faster single or named path for repeated audio clicks and keep locator fill for field-heavy tests. A few milliseconds between fast single and fast named do not establish a concurrency benefit.
+These fixture timings predate configurable keyboard holds. Fast clicks set both movement and hold to zero. Playwright uses locator fill and Tab. The virtual input path focuses the target, selects all, inserts the string and presses Tab through the editor API. Their keyboard costs differ. Use the faster single or named path for repeated audio clicks and keep locator fill for field-heavy tests. A few milliseconds between fast single and fast named do not establish a concurrency benefit.
 
 For the same six fast named clicks, six individual CLI launches took 1,407 ms versus 374 ms for one sequence. This separate test precomputes the visible coordinates, includes process startup, and checks all seven mix states after each run. Use a sequence when coordinates stay valid. Re-resolve targets after layout changes.
 
@@ -34,6 +34,62 @@ To opt in from the CLI, supply `--duration-ms 0 --hold-ms 0` to `editor:pointer:
 ```
 
 Custom hold requires `state.pointer` 1.4.0 and accepts 0–10,000 ms before and after speed adjustment. The request timeout still applies to the complete operation. Omitted hold keeps the default press delay. Zero movement time on click goes directly to the destination. Drag, hover and the delay between double clicks keep their existing behavior.
+
+## Keyboard timing
+
+Use `qcut editor:keyboard:press --keys Tab --hold-ms 0` after focusing an editor input to release Tab immediately. The fast single and named test drivers also request immediate release for select-all and Tab. Both key events still reach the focused control. The default key hold is 35 ms and the separate gap between chords defaults to 45 ms.
+
+Custom key holds require `state.pointer` 1.5.0. In a pointer sequence, set `holdMs` directly on a `press` or `keyboard:press` step. The sequence's top-level click hold does not propagate to keys.
+
+```json
+[{"action":"press","keys":["Tab","Shift+Tab"],"holdMs":0,"intervalMs":45}]
+```
+
+Key holds must be in the range 0–10,000 ms before and after speed adjustment. A custom hold must leave enough time for all key presses and gaps within the request deadline. The CLI preflights the timing and capability before dispatching the sequence. Omit the key hold for older editors.
+
+## Real project checks
+
+These are local medians in milliseconds from isolated copies of three existing projects. Each driver ran one warm-up and four timed rounds. Use the same saved state for each launch, rotate the driver order, disable recording and verify saved state after the editor has flushed changes. The two builds used separate launches. These small samples include editor load variation during edits.
+
+| Tracks / elements | Task | Previous fast named | Fast named | Fast single | Playwright |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 10 / 65 | Mix | 419 | 362 | 315 | 429 |
+| 10 / 65 | Grade | 1748 | 1735 | 1543 | 1484 |
+| 17 / 389 | Mix | 1456 | 1385 | 1395 | 1389 |
+| 17 / 389 | Captions | 1271 | 1008 | 1032 | 1051 |
+| 30 / 226 | Mix | 1591 | 1418 | 1490 | 1361 |
+| 30 / 226 | Captions | 1351 | 1072 | 1081 | 1046 |
+
+Mix toggles mute, solo and mute on three tracks, reverses the changes and checks every intermediate state. Grade sets temperature to 60 and saturation to −100 and restores both. Captions replaces one cue, toggles bold, checks the other cues and restores the original text and style. With the new preview code held constant, six interleaved rounds on the 10-track project measured 1789 ms with default key holds and 1346 ms with immediate release for grading. The click-only control varied from 314 to 323 ms.
+
+A separate six-second portrait export with a muted track and a graded clip produced matching decoded video and PCM hashes for fast single and named inputs. Both streams differed from the unedited control. Multiple cursors help identify targets in recordings. Pick the input driver per workflow and measure again when changing project complexity.
+
+## Batched background edits
+
+With `state.pointer` 1.6.0 or later, group 1–32 background clicks and field edits into one request. This saves round trips and shares one debugger session while the window processes input in order. Use a fresh snapshot to find the visible targets. Replace the example CSS coordinates before running. End the batch and locate controls again after scrolling or changing layouts.
+
+```sh
+qcut editor:pointer:sequence --actions '[{"action":"batch","steps":[{"action":"click","pointerId":"Mix","x":80,"y":240},{"action":"fill","pointerId":"Cue","x":420,"y":135,"text":"Take 2"}]}]' --force --json
+```
+
+The authenticated `POST /api/claude/pointer/batch` endpoint accepts `steps` and an optional `windowId`. Each step can use a different `pointerId` within the limit of 12 named cursors. Coordinates round to whole pixels and the editor checks every point against the viewport before clicking. The whole batch shares a 15-second deadline. With `--window-id`, sequence recording and failure screenshots also follow that window.
+
+A `fill` targets an editable textarea or supported input (text, number, search, tel, url or email). It clicks the field, checks focus, selects all, inserts the string or clears it with Backspace, verifies the resulting value and presses Tab. Check application state after the batch to verify any validation on blur. Results include per-step timings. An execution error stops subsequent steps and reports the one-based step and completed count. Earlier edits persist. Read the current state before retrying a partial batch.
+
+### Timings on the same build
+
+These local medians in milliseconds compare individual fast named requests (zero movement and key holds) with batches in the same editor. Each project had a warm-up and six paired rounds per task with alternating order. Both paths include target location, editing, state checks and restoration. Recording, startup and export are excluded. This comparison measures request grouping on stable targets.
+
+| Tracks / elements | Task | Individual | Batch | Time saved | Faster rounds |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 10 / 65 | Mix | 320 | 262 | 18.2% | 6/6 |
+| 10 / 65 | Grade | 986 | 914 | 7.2% | 6/6 |
+| 17 / 389 | Mix | 1326 | 878 | 33.8% | 6/6 |
+| 17 / 389 | Caption | 938 | 842 | 10.2% | 6/6 |
+| 30 / 226 | Mix | 1312 | 882 | 32.8% | 6/6 |
+| 30 / 226 | Caption | 1007 | 897 | 11.0% | 6/6 |
+
+Mix checks seven states for six clicks in one batch. Grade and captions use separate batches to apply and restore edits, checking each result and comparing saved state after each project run. A separate 180-frame portrait fixture produced identical decoded video and PCM hashes for single, named and batched input. Both streams changed from the unedited control.
 
 ## Recording evidence
 

@@ -14,6 +14,7 @@ export const inputModes = [
 	"named",
 	"instant-single",
 	"instant-named",
+	"batch",
 ] as const;
 
 export async function pointerPoint({ locator }: { locator: Locator }) {
@@ -81,8 +82,10 @@ export function createWorkflowInput({
 }) {
 	const ids = new Set<string>();
 	const virtual = mode !== "playwright";
-	const named = mode === "named" || mode === "instant-named";
-	const instant = mode === "instant-single" || mode === "instant-named";
+	const named =
+		mode === "batch" || mode === "named" || mode === "instant-named";
+	const instant =
+		mode === "batch" || mode === "instant-single" || mode === "instant-named";
 	async function post({
 		route,
 		body,
@@ -129,16 +132,31 @@ export function createWorkflowInput({
 				await locator.press("Tab");
 				return;
 			}
+			if (mode === "batch") {
+				ids.add(pointerId);
+				const point = await pointerPoint({ locator });
+				await post({
+					route: "pointer/batch",
+					body: {
+						steps: [{ ...point, action: "fill", text: value, pointerId }],
+					},
+				});
+				return;
+			}
 			await click({ locator, pointerId });
 			await expect(locator).toBeFocused();
 			await post({
 				route: "keyboard/press",
 				body: {
+					holdMs: instant ? 0 : undefined,
 					keys: [process.platform === "darwin" ? "Meta+a" : "Control+a"],
 				},
 			});
 			await post({ route: "keyboard/type", body: { text: value } });
-			await post({ route: "keyboard/press", body: { keys: ["Tab"] } });
+			await post({
+				route: "keyboard/press",
+				body: { keys: ["Tab"], holdMs: instant ? 0 : undefined },
+			});
 		},
 	};
 	return {

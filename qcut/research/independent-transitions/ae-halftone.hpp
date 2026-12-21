@@ -5,12 +5,17 @@
 namespace qcut::transitions::ae {
 
 inline void comicDots(const Sampler& image, Pixels src, Output out, std::vector<uint8_t>& work,
-                      float frequency, float degrees, float softness, bool inverse, float quality) {
+                      float frequency, float degrees, float softness, bool inverse, float quality,
+                      bool centerRounding = false) {
   const Sampler reduced(std::max<size_t>(1, image.width * quality),
                         std::max<size_t>(1, image.height * quality));
   work.resize(4 * reduced.width * reduced.height);
   parallelPass(reduced, work, [&](float x, float y, size_t) {
-    return image.sample(src, x / reduced.width, y / reduced.height);
+    if (!centerRounding) return image.sample(src, x / reduced.width, y / reduced.height);
+    auto sample = image.sampleXY(src, x * image.width / reduced.width, y * image.height / reduced.height);
+    // This render target quantizes half-integer UNORM ties towards mid-grey.
+    for (float& v : sample) v = std::floor(v + (v < 128 ? 17.f : 15.f) / 32);
+    return sample;
   });
   float a = degrees * 0.01745329252f;
   float c = std::cos(a), s = std::sin(a);

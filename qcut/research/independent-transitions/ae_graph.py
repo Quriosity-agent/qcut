@@ -13,8 +13,10 @@ WINDOW = {
     "left": (0, 0, 1), "top": (0, 0, 1), "right": (1, 0, 1), "bottom": (1, 0, 1),
 }
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
+IMAGE_SEQUENCE_FIELDS = {"source", "asset", "clock", "fps", "offset", "span", "loop"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "dust-disperse": {"amount"},
     "print-grain": {"amount"},
     "print-dots": {"frequency", "angle", "softness", "inverse", "quality"},
     "graded-tone": {"amount"},
@@ -24,9 +26,12 @@ FIELDS = {
     "aperture": {"radius", "convergence"},
     "water-offset": {"depth"},
     "orbit": {"panels", "tilt", "distance", "fov", "depth", "pitch", "yaw", "ring"},
+    "gamma-blur-xy": {"amount"},
+    "uniform-bulge": {"height"},
     "legacy-gaussian": {"amount"},
     "edge-bow": {"bend", "reverse"},
     "glint": {"amount"},
+    "time-prism": {"layers"},
     "sequence-glint": {"amount", "layers"},
     "arch": {"bend", "blur"},
     "bulge": {"height", "radius"},
@@ -43,8 +48,17 @@ FIELDS = {
     "channel-glow": {"amount", "threshold"},
     "light-grade": {"amount", "contrast", "pivot", "opacity"},
     "row-turbulence": {"pitch", "quality", "octaves", "amount", "evolution"},
+    "vat-curtain": set(),
     "vat-panels": {"minBounds", "maxBounds", "blend"},
     "premultiply": set(),
+    "fading-zoom": {"amount", "decay"},
+    "halo-glow": {"amount", "threshold", "width", "exposure"},
+    "split-slide": {"travelA", "scaleA", "travelB", "scaleB"},
+    "moving-lens": {"fov", "path"},
+    "moving-zoom": {"amount", "path"},
+    "ring-prism": {"scale", "amount"},
+    "ring-wave": {"amount", "layers"},
+    "stretch-shutter": {"x", "y", "scaleX", "scaleY", "lag", "center", "aperture", "minSamples", "maxSamples"},
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
     "fold-sheet": {"useAlpha", "path", "radius", "degrees", "side", "material", "color", "bounds", "blur", "quality"},
     "sheet-bulge": {"bend"},
@@ -52,6 +66,9 @@ FIELDS = {
     "arc-shutter": {"path", "degrees", "samples", "aperture", "center", "lag"},
     "fixed-slide": {"position", "previous", "center", "aperture", "samples", "vertical"},
     "stepped-blur": {"amount", "step", "vertical"},
+    "instant-photo": set(),
+    "comic-sheet": set(),
+    "trail-over": set(),
     "straight-mix": set(),
     "straight-add": {"opacity"},
     "clip-exposure": {"amount"},
@@ -114,11 +131,14 @@ UNARY_OPS = {
     "print-grain", "print-dots",
     "graded-tone", "harmonic-shake", "chroma-lens", "animated-glow",
     "aperture",
+    "gamma-blur-xy", "uniform-bulge",
     "legacy-gaussian", "edge-bow",
     "arch", "bulge",
     "sheet-bulge", "sweep-blur", "bezier-patch", "bezier-stack", "shutter-card",
     "analog-signal", "bridge-backing", "dilate-alpha", "soft-glow",
     "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
+    "moving-zoom", "moving-lens", "ring-prism", "ring-wave",
+    "fading-zoom", "halo-glow", "stretch-shutter",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
@@ -184,6 +204,10 @@ def ordered_nodes(recipe):
         if not isinstance(group, list) or len(group) > 12 or any(not isinstance(v, dict) for v in group):
             raise ValueError("Invalid layer group")
         by_name[name] = node
+    if sum(node["op"] == "vat-curtain" for node in nodes) > 1:
+        raise ValueError("Only one curtain mesh is supported per composition")
+    if sum(node["op"] == "instant-photo" for node in nodes) > 1:
+        raise ValueError("Only one photo capture can own the transition clock")
     ids = {"A": 0, "B": 1}
     order = []
     visiting = set()
@@ -293,6 +317,11 @@ def write_orbit(stream, line, node):
             write_track(stream, line, panel[field], (0, 0, 1))
 
 
+def _is_image_sequence(layer):
+    return (isinstance(layer, dict) and layer.get("source") == "image"
+            and layer.keys() <= IMAGE_SEQUENCE_FIELDS)
+
+
 def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=None):
     if "layers" in recipe or "base" in recipe:
         raise ValueError("Ambiguous graph and layer recipe")
@@ -311,6 +340,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
         origin = number(node.get("origin", 0), -60, 60)
         rate = number(node.get("rate", 1), -32, 32)
         token = "smooth-neutral-key" if op == "neutral-key" and "smoothness" in node else op
+        if op == "stretch-shutter" and isinstance(node.get("aperture"), list):
+            token = "variable-stretch"
         if op == "analog-signal" and "hueNoise" in node:
             token = "hue-signal"
         if op == "turbulence" and ("complexity" in node or "pinEdges" in node):
@@ -330,6 +361,10 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 write_layer(stream, item, textures)
         elif op == "orbit":
             write_orbit(stream, line, node)
+        elif op == "gamma-blur-xy":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 64))
+        elif op == "uniform-bulge":
+            write_track(stream, line, node.get("height", 0), (0, 0, 1))
         elif op == "legacy-gaussian":
             write_track(stream, line, node.get("amount", 0), (0, 0, 100))
         elif op == "edge-bow":
@@ -338,11 +373,16 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 raise ValueError("Invalid bend direction")
             line(stream, int(reverse))
             write_track(stream, line, node.get("bend", 0), (0, -.3, .3), angle=True)
-        elif op in ("glint", "sequence-glint"):
-            if op == "sequence-glint":
+        elif op == "time-prism":
+            group = node.get("layers", [])
+            if len(group) != 5 or not all(map(_is_image_sequence, group)):
+                raise ValueError("Expected a curve atlas, a time map and three color layers")
+            for item in group:
+                write_layer(stream, item, textures)
+        elif op in ("glint", "sequence-glint", "ring-wave"):
+            if op != "glint":
                 group = node.get("layers", [])
-                fields = {"source", "asset", "clock", "fps", "offset", "span", "loop"}
-                if len(group) != 1 or group[0].get("source") != "image" or set(group[0]) - fields:
+                if len(group) != 1 or not _is_image_sequence(group[0]):
                     raise ValueError("Expected one image sequence for the height map")
                 write_layer(stream, group[0], textures)
             write_track(stream, line, node.get("amount", 0), (0, 0, 5), angle=True)
@@ -431,6 +471,12 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                  number(node.get("octaves", 1), 1, 10))
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
             write_track(stream, line, node.get("evolution", 0), (0, -36000, 36000))
+        elif op == "vat-curtain":
+            from import_ae_curtain import curtain_frames
+            from import_ae_media import write_texture
+            if root is None or root.name != "resource" or root.parent.name != "AmazingFeature":
+                raise ValueError("Invalid curtain resource root")
+            write_texture(stream, [curtain_frames(root.parent.parent)])
         elif op == "vat-panels":
             from import_ae_vat import write_panels
             bounds = [node.get(key) for key in ("minBounds", "maxBounds")]
@@ -440,6 +486,39 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 number(b, number(a, -16, 16), 16)
             write_track(stream, line, node.get("blend", 1), (1, 0, 1))
             write_panels(stream, line, root, bounds)
+        elif op == "fading-zoom":
+            line(stream, number(node.get("decay", .965), .01, 1))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1), angle=True)
+        elif op == "halo-glow":
+            line(stream, number(node.get("threshold", .5), 0, .999),
+                 number(node.get("width", .1), .001, 1))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+            write_track(stream, line, node.get("exposure", 0), (0, 0, 1))
+        elif op == "split-slide":
+            for side in ("A", "B"):
+                write_track(stream, line, node.get("travel" + side), (0, 0, 1))
+                write_track(stream, line, node.get("scale" + side, 1), (1, 1, 2))
+        elif op in ("moving-lens", "moving-zoom"):
+            if op == "moving-lens":
+                write_track(stream, line, node.get("fov", 0), (0, 0, 150))
+            else:
+                write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+            write_path(stream, line, node.get("path"))
+        elif op == "ring-prism":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+            write_track(stream, line, node.get("scale", 1), (1, 1, 2))
+        elif op == "stretch-shutter":
+            lo, hi = node.get("minSamples", 12), node.get("maxSamples", 18)
+            if type(lo) is not int or type(hi) is not int or not 2 <= lo <= hi <= 64:
+                raise ValueError("Invalid stretch shutter samples")
+            line(stream, number(node.get("lag", 1/30), 0, 1), number(node.get("center", -.25), -1, 1),
+                 0 if token == "variable-stretch" else number(node.get("aperture", .5), 0, 1), lo, hi)
+            for key in ("x", "y"):
+                write_track(stream, line, node.get(key, .5), (.5, -8, 8), angle=True)
+            for key in ("scaleX", "scaleY"):
+                write_track(stream, line, node.get(key, 1), (1, .01, 16), angle=True)
+            if token == "variable-stretch":
+                write_track(stream, line, node["aperture"], (0, 0, 1))
         elif op == "pan-shutter":
             count = node.get("samples", 64)
             if type(count) is not int or not 8 <= count <= 64:
@@ -693,7 +772,7 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                  number(node.get("center", -.25), -1, 1), *samples)
             for key in ("position", "previous"):
                 write_track(stream, line, node.get(key, .5), (.5, -16, 16))
-        elif op in ("graded-tone", "harmonic-shake", "chroma-lens"):
+        elif op in ("dust-disperse", "graded-tone", "harmonic-shake", "chroma-lens"):
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
         elif op == "animated-glow":
             write_track(stream, line, node.get("amount", 0), (0, 0, 8))

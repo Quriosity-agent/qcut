@@ -26,6 +26,7 @@ interface PointerTargetOptions {
 }
 
 interface UiWaitOptions {
+	windowId?: number;
 	ref?: string;
 	text?: string;
 	value?: string;
@@ -455,11 +456,23 @@ export function scaledDuration(
 	return Math.max(0, (durationMs ?? fallback) / speed);
 }
 
-export async function captureFailureScreenshot(
-	client: EditorApiClient
-): Promise<unknown | undefined> {
+export const SCOPED_CAPTURE_CAPABILITY = {
+	name: "state.pointer",
+	minVersion: "1.6.0",
+	feature: "Window-scoped pointer capture",
+} as const;
+export async function captureFailureScreenshot({
+	client,
+	windowId,
+}: {
+	client: EditorApiClient;
+	windowId?: number;
+}): Promise<unknown | undefined> {
 	try {
+		if (windowId !== undefined)
+			await client.requireCapability(SCOPED_CAPTURE_CAPABILITY);
 		return await client.post("/api/claude/screenshot/capture", {
+			...(windowId !== undefined ? { windowId } : {}),
 			fileName: `qcut-automation-failure-${Date.now()}.png`,
 		});
 	} catch {
@@ -515,7 +528,10 @@ export async function waitForEditorUi({
 		}
 		await sleep(intervalMs);
 	}
-	const screenshot = await captureFailureScreenshot(client);
+	const screenshot = await captureFailureScreenshot({
+		client,
+		windowId: options.windowId,
+	});
 	return {
 		success: false,
 		error: `UI wait timed out after ${timeoutMs}ms`,
@@ -529,12 +545,14 @@ export async function waitForRequestedState({
 	timeoutMs,
 	intervalMs,
 	projectId,
+	windowId,
 }: {
 	client: EditorApiClient;
 	value: string;
 	timeoutMs?: number;
 	intervalMs?: number;
 	projectId?: string;
+	windowId?: number;
 }): Promise<CLIResult> {
 	if (value === "preview.ready" || value === "preview.frame-ready") {
 		try {
@@ -570,7 +588,7 @@ export async function waitForRequestedState({
 	}
 	return await waitForEditorUi({
 		client,
-		options: { text: value, timeoutMs, intervalMs },
+		options: { text: value, timeoutMs, intervalMs, windowId },
 	});
 }
 

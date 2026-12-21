@@ -33,6 +33,7 @@ vi.mock("electron", () => ({
 	},
 	BrowserWindow: {
 		getAllWindows: vi.fn(() => []),
+		fromId: vi.fn(() => null),
 		fromWebContents: vi.fn(() => null),
 	},
 }));
@@ -664,7 +665,7 @@ describe("Claude HTTP Server", () => {
 			(cap: { name: string }) => cap.name === "state.pointer"
 		);
 		expect(pointerCapability).toMatchObject({
-			version: "1.4.0",
+			version: "1.6.0",
 			since: "1.2.0",
 		});
 	});
@@ -1687,6 +1688,42 @@ describe("Claude HTTP Server", () => {
 			method: "POST",
 			body: JSON.stringify({}),
 		});
+	});
+
+	it("rejects numeric fill text before dispatching the first batch click", async () => {
+		const { mockWindow, sendCommand, sendInputEvent } = createPointerWindow();
+		vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([mockWindow]);
+		const res = await fetch("/api/claude/pointer/batch", {
+			method: "POST",
+			body: JSON.stringify({
+				steps: [
+					{ action: "click", x: 12, y: 15 },
+					{ action: "fill", x: 1, y: 2, text: 4 },
+				],
+			}),
+		});
+		expect(res.status).toBe(400);
+		expect(res.body.error).toBe(
+			"Pointer batch step 2 must be a click or a fill with string text."
+		);
+		expect(sendCommand).not.toHaveBeenCalled();
+		expect(sendInputEvent).not.toHaveBeenCalled();
+	});
+
+	it("does not route a batch for a missing window to the current window", async () => {
+		const { mockWindow, sendCommand, sendInputEvent } = createPointerWindow();
+		vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([mockWindow]);
+		const res = await fetch("/api/claude/pointer/batch", {
+			method: "POST",
+			body: JSON.stringify({
+				windowId: 99,
+				steps: [{ action: "click", x: 12, y: 15 }],
+			}),
+		});
+		expect(res.status).toBe(404);
+		expect(res.body.error).toContain("No QCut window with id 99");
+		expect(sendCommand).not.toHaveBeenCalled();
+		expect(sendInputEvent).not.toHaveBeenCalled();
 	});
 
 	it("lists windows and routes pointer requests to a window id", async () => {

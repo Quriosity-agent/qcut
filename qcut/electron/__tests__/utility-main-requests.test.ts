@@ -25,6 +25,8 @@ import {
 	listUnsettledMediaRenames,
 	noLongerAtWorkOnMediaRenames,
 } from "../claude/handlers/claude-media-rename-note.js";
+import { AgentPointerError } from "../claude/handlers/agent-pointer-error.js";
+import { EditorSnapshotActionError } from "../claude/handlers/claude-snapshot-handler.js";
 import type {
 	MainResponseMessage,
 	UtilityMainRequestMessage,
@@ -37,6 +39,7 @@ import {
 import { handleWindowFreeMediaRequest } from "../utility/utility-media-bridge.js";
 import { mediaRenameNotesThroughMain } from "../utility/utility-media-requests.js";
 import {
+	bridgeToTheMainProcess,
 	closeBridges,
 	mediaBridgeToTheMainProcess,
 } from "./utility-bridge-kit.js";
@@ -66,6 +69,7 @@ describe("what the utility process asks of the main process", () => {
 	});
 
 	it.each([
+		"pointer:batch",
 		"pointer:swarm",
 		"pointer:click",
 		"keyboard:press",
@@ -157,6 +161,104 @@ describe("what the utility process asks of the main process", () => {
 		requests.answered({ type: "main-response", id: posted[0].id, result: 1 });
 		await vi.advanceTimersByTimeAsync(MAIN_REQUEST_TIMEOUT_MS * 2);
 		expect(await asked).toBe(1);
+	});
+
+	it.each([
+		["media:restricted-metadata", 409],
+		["pointer:batch", 200],
+		["keyboard:press", 409.5],
+		["pointer:state", 600],
+	] as const)("ignores unexpected input status metadata for %s (%s)", async (channel, inputStatusCode) => {
+		const pending = requests.requestFromMain(channel, {});
+		requests.answered({
+			type: "main-response",
+			id: posted[0].id,
+			error: "failed",
+			inputStatusCode,
+		});
+		await expect(pending).rejects.toMatchObject({
+			name: "Error",
+			message: "failed",
+		});
+	});
+});
+
+describe("input errors across the utility bridge", () => {
+	afterEach(closeBridges);
+
+	it.each([
+		[
+			"pointer:batch",
+			new AgentPointerError({ statusCode: 409, message: "Focus lost" }),
+		],
+		[
+			"pointer:batch",
+			new AgentPointerError({ statusCode: 400, message: "Outside viewport" }),
+		],
+		["pointer:state", new AgentPointerError({ statusCode: 503, message: "" })],
+		[
+			"keyboard:press",
+			new AgentPointerError({
+				statusCode: 404,
+				message: "No QCut window with id 9",
+			}),
+		],
+		[
+			"keyboard:type",
+			new AgentPointerError({ statusCode: 504, message: "Expired" }),
+		],
+		[
+			"pointer:click",
+			new EditorSnapshotActionError({ statusCode: 409, message: "Stale ref" }),
+		],
+	] as const)("restores %s failures as typed input errors (%#)", async (channel, error) => {
+		const { requestFromMain, answers } = bridgeToTheMainProcess({
+			handle: async () => {
+				throw error;
+			},
+		});
+		const pending = requestFromMain(channel, { request: { windowId: 9 } });
+		await expect(pending).rejects.toBeInstanceOf(AgentPointerError);
+		await expect(pending).rejects.toMatchObject({
+			message: error.message,
+			statusCode: error.statusCode,
+		});
+		expect(answers[0]).toEqual({
+			type: "main-response",
+			id: expect.any(String),
+			error: error.message,
+			inputStatusCode: error.statusCode,
+		});
+	});
+
+	it.each([
+		[
+			"snapshot:click",
+			new EditorSnapshotActionError({ statusCode: 409, message: "Stale ref" }),
+		],
+		[
+			"windows:focus",
+			new AgentPointerError({ statusCode: 404, message: "Missing window" }),
+		],
+		[
+			"pointer:batch",
+			Object.assign(new Error("Other error"), { statusCode: 409 }),
+		],
+		[
+			"keyboard:press",
+			new AgentPointerError({ statusCode: 302, message: "Not an error code" }),
+		],
+	] as const)("keeps %s failures as plain errors when not eligible (%#)", async (channel, error) => {
+		const { requestFromMain, answers } = bridgeToTheMainProcess({
+			handle: async () => {
+				throw error;
+			},
+		});
+		await expect(requestFromMain(channel, {})).rejects.toMatchObject({
+			name: "Error",
+			message: error.message,
+		});
+		expect(answers[0]).not.toHaveProperty("inputStatusCode");
 	});
 });
 

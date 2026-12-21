@@ -62,8 +62,13 @@ function mediaDirectory() {
 		return;
 	const fs = process.getBuiltinModule("node:fs");
 	const path = process.getBuiltinModule("node:path");
+	const override = process.env.QCUT_TRANSITION_MEDIA_ROOT;
+	const graphs =
+		!override && process.resourcesPath
+			? path.join(process.resourcesPath, "bin", "transition-graphs")
+			: undefined;
 	const root =
-		process.env.QCUT_TRANSITION_MEDIA_ROOT ||
+		override ||
 		path.join(
 			process.getBuiltinModule("node:os").homedir(),
 			"Library",
@@ -72,15 +77,23 @@ function mediaDirectory() {
 			"TransitionMedia",
 			"v1"
 		);
-	return { fs, path, root };
+	function mediaPath({ id }: { id: string }) {
+		const name = `${id}.qcae`;
+		if (graphs && id.startsWith("ae-")) {
+			const file = path.join(graphs, name);
+			if (fs.lstatSync(file, { throwIfNoEntry: false })) return file;
+		}
+		return path.join(root, name);
+	}
+	return { fs, mediaPath };
 }
 
 export function installedMediaIds() {
 	const directory = mediaDirectory();
 	if (!directory) return [];
-	const { fs, path, root } = directory;
+	const { fs, mediaPath } = directory;
 	return MEDIA_VERSIONS.flatMap(([id, nativeId, version]) =>
-		matchesMediaPack({ fs, file: path.join(root, `${id}.qcae`), id, version })
+		matchesMediaPack({ fs, file: mediaPath({ id }), id, version })
 			? [nativeId]
 			: []
 	);
@@ -95,8 +108,8 @@ export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	if (!id || !MEDIA_VERSIONS.some(([preset]) => preset === id)) return id;
 	const directory = mediaDirectory();
 	if (!directory) return id;
-	const { fs, path, root } = directory;
-	const file = path.join(root, `${id}.qcae`);
+	const { fs, mediaPath } = directory;
+	const file = mediaPath({ id });
 	// Import replaces the archive atomically. An unchanged source ID can still have new pixels.
 	const stats = fs.lstatSync(file, { bigint: true });
 	return [

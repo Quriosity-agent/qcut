@@ -114,17 +114,19 @@ struct Shimmer {
 
  public:
   static void refract(const Sampler& image, Pixels source, Pixels height, Pixels light,
-                      Output out, float intensity, const Sampler& fieldSize) {
+                      Output out, float intensity, const Sampler& fieldSize,
+                      float blur = .7f, float gradient = 2) {
     const float span = std::max(image.width, image.height);
     const float shortSide = std::min(image.width, image.height);
-    const float reach = span / 360;
-    const auto yPass = smooth(image, fieldSize, height, .7f * shortSide / 720);
+    const float reach = span * gradient / 720;
+    const auto yPass = smooth(image, fieldSize, height, blur * shortSide / 720);
     parallelPass(image, out, [&](float x, float y, std::size_t i) {
       const float u = x / image.width, v = y / image.height;
       const float gain = 10 * intensity * yPass.sample(u, v);
       const float dx = yPass.sample(u - reach / image.width, v) - yPass.sample(u + reach / image.width, v);
       const float dy = yPass.sample(u, v - reach / image.height) - yPass.sample(u, v + reach / image.height);
       auto p = texture(image, source, {mirror(u + dx * gain), mirror(v + dy * gain)});
+      if (light.empty()) return p;
       const float mask = light[i];
       for (int c = 0; c < 3; ++c)
         p[c] += .7f * mask / 255 * std::clamp(255 - 2 * mask, -p[c], 255 - p[c]);

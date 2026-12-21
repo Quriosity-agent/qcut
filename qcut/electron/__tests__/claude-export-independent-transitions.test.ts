@@ -19,7 +19,11 @@ import {
 import { collectVideoTransitions } from "../claude/handlers/claude-export-handler/export-engine";
 import { renderJianyingTimelineTransitions } from "../jianying-transition/render";
 import { inspectJianyingTransitionRuntime } from "../jianying-transition/runtime-discovery";
-import { MOVE_LEFT } from "../native-pipeline/transitions/independent-presets";
+import {
+	MOVE_LEFT,
+	INDEPENDENT_TRANSITIONS,
+	syncRendererMediaPresets,
+} from "../native-pipeline/transitions/independent-presets";
 import { prepareIndependentRuntime } from "../native-pipeline/transitions/independent-runtime";
 import type { ClaudeTimeline, ClaudeTransition } from "../types/claude-api";
 
@@ -329,7 +333,22 @@ describe.skipIf(!existsSync(ffmpeg) || !existsSync(path.join(bin, "ffprobe")))(
 			expect(Math.abs(pcm.length / 2 - 4 * 48000)).toBeLessThan(2048);
 			expect(pcm.some((sample) => sample !== 0)).toBe(true);
 		}, 60000);
+		it.skipIf(!INDEPENDENT_TRANSITIONS.some(({ id }) => id === "seq-tunnel"))(
+			"exports a mixed tunnel timeline without the private runtime when its plates are installed",
+			async () => {
+				const { job, outputPath } = await renderCuts({
+					cuts: [local, traverse],
+				});
+				expect(job.status).toBe("completed");
+				expect(existsSync(outputPath)).toBe(true);
+				expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+			},
+			60000
+		);
 		it("surfaces a missing private engine on a mixed timeline", async () => {
+			const nativeIds = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+			onTestFinished(() => syncRendererMediaPresets({ nativeIds }));
+			syncRendererMediaPresets({ nativeIds: [] });
 			const { job, outputPath } = await renderCuts({ cuts: [local, traverse] });
 			expect(job).toMatchObject({
 				status: "failed",

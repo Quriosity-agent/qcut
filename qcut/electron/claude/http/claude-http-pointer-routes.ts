@@ -1,3 +1,8 @@
+import {
+	type PointerBatchRequest,
+	parsePointerBatch,
+	validPointerId,
+} from "../../types/claude-pointer-batch.js";
 import type {
 	AgentKeyboardModifier,
 	AgentKeyboardPressRequest,
@@ -23,6 +28,7 @@ import type {
 } from "../../types/claude-api.js";
 import {
 	clickFitsDeadline,
+	keyPressTimingError,
 	MAX_CLICK_HOLD_MS,
 	MAX_NAMED_POINTERS,
 	MAX_SWARM_DURATION_MS,
@@ -39,6 +45,7 @@ interface WindowScopedRequest {
 }
 
 interface AgentPointerRouteHandlers {
+	batch: (request: PointerBatchRequest) => Promise<unknown>;
 	swarm: (
 		request: AgentPointerSwarmRequest
 	) => Promise<AgentPointerVisualState[]>;
@@ -284,7 +291,7 @@ export function parsePointerId({
 	value: unknown;
 }): string | undefined {
 	if (value === undefined) return undefined;
-	if (typeof value !== "string" || !/^[\p{L}\p{N}_-]{1,24}$/u.test(value)) {
+	if (typeof value !== "string" || !validPointerId({ value })) {
 		throw new HttpError(
 			400,
 			"pointerId must be 1–24 letters, digits, underscores or hyphens."
@@ -494,7 +501,9 @@ function parseDragRequest({
 	};
 }
 
-function parseKeyboardPressRequest(body: unknown): AgentKeyboardPressRequest {
+export function parseKeyboardPressRequest(
+	body: unknown
+): AgentKeyboardPressRequest {
 	const parsed = requireBodyObject({ body });
 	if (!Array.isArray(parsed.keys) || parsed.keys.length === 0) {
 		throw new HttpError(
@@ -518,9 +527,19 @@ function parseKeyboardPressRequest(body: unknown): AgentKeyboardPressRequest {
 	if (intervalMs !== undefined && intervalMs < 0) {
 		throw new HttpError(400, "Keyboard 'intervalMs' must be >= 0.");
 	}
+	const holdMs = parseFiniteNumber({ value: parsed.holdMs, field: "holdMs" });
+	if (holdMs !== undefined) {
+		const error = keyPressTimingError({
+			holdMs,
+			intervalMs,
+			keyCount: keys.length,
+		});
+		if (error) throw new HttpError(400, error);
+	}
 	return {
 		keys,
 		intervalMs,
+		...(holdMs !== undefined ? { holdMs } : {}),
 		inputMode: parseAgentPointerInputMode({ value: parsed.inputMode }),
 		windowId: parseAgentPointerWindowId({ value: parsed.windowId }),
 	};
@@ -652,6 +671,22 @@ export function registerAgentPointerRoutes(
 	handlers: AgentPointerRouteHandlers
 ): void {
 	const timeoutMs = handlers.timeoutMs ?? POINTER_REQUEST_TIMEOUT_MS;
+
+	router.post("/api/claude/pointer/batch", async (req) => {
+		const body = requireBodyObject({ body: req.body });
+		if (Object.keys(body).some((key) => key !== "steps" && key !== "windowId"))
+			throw new HttpError(
+				400,
+				"Pointer batches accept only steps and windowId."
+			);
+		const windowId = parseAgentPointerWindowId({ value: body.windowId });
+		const parsed = parsePointerBatch({ steps: body.steps });
+		if ("error" in parsed) throw new HttpError(400, parsed.error);
+		return withPointerTimeout({
+			timeoutMs,
+			work: (deadline) => handlers.batch({ ...parsed, windowId, deadline }),
+		});
+	});
 
 	router.post("/api/claude/pointer/swarm", async (req) => {
 		const request = parseSwarmRequest({ body: req.body });

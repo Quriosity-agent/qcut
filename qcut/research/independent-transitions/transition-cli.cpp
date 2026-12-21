@@ -13,6 +13,8 @@
 #endif
 #ifdef QCUT_METAL_BOKEH
 #include "bokeh.hpp"
+#include "sticky-note.hpp"
+#include "soft-halo.hpp"
 #endif
 #ifdef QCUT_METAL_PROJECTED
 #include "projected-effect.hpp"
@@ -45,6 +47,12 @@
 #include "ae-forward-cards.hpp"
 #include "ae-rays.hpp"
 #include "pearl-blur.hpp"
+#include "ae-mercury-dissolve.hpp"
+#include "ae-card-trail.hpp"
+#include "corner-swing.hpp"
+#include "shake-recede.hpp"
+#include "lua-grand-disc.hpp"
+#include "rgb-flash.hpp"
 #include "sequence-triple.hpp"
 #include "soft-memory.hpp"
 #include "wave-slide.hpp"
@@ -139,7 +147,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "twister") return action(ae::Twist(width, height));
   if (ae::DirectionalClip::supports(id)) return action(ae::DirectionalClip(width, height, id));
 #ifdef QCUT_AE_MEDIA
-  if (id.starts_with("seq-")) return action(Sequence(width, height, id));
+  if (id.starts_with("seq-")) return action(Sequence(width, height, id, step));
   if (id.starts_with("ae-")) return action(ae::Composition(width, height, id, step));
 #endif
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
@@ -159,6 +167,8 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "shake-zoom") return action(ShakeZoom(width, height));
 #endif
 #ifdef QCUT_METAL_BOKEH
+  if (id == "soft-halo") return action(SoftHalo(width, height));
+  if (id == "sticky-note") return action(StickyNote(width, height));
   if (id == "bubble-blur") return action(Bokeh(width, height));
 #endif
 #ifdef QCUT_METAL_PROJECTED
@@ -173,6 +183,12 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
 #endif
   if (id == "band-slide") return action(BandSlide(width, height));
   if (id == "pearl-blur") return action(PearlBlur(width, height));
+  if (id == "mercury-dissolve") return action(MercuryDissolve(width, height));
+  if (id == "card-trail") return action(CardTrail(width, height));
+  if (id == "corner-swing") return action(CornerSwing(width, height));
+  if (id == "shake-recede") return action(ShakeRecede(width, height));
+  if (id == "lua-grand-disc") return action(GrandDisc(width, height));
+  if (id == "lua-rgb-flash") return action(RgbFlash(width, height));
   if (id == "lua-triple-flash") return action(TripleFlash(width, height));
   if (id == "soft-memory") return action(SoftMemory(width, height));
   if (id == "wave-slide-right") return action(WaveSlide(width, height));

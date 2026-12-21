@@ -1,6 +1,11 @@
+import type { PointerBatchRequest } from "../../types/claude-pointer-batch.js";
+import { runPointerBatch } from "./agent-pointer-batch.js";
 import type { BrowserWindow } from "electron";
 import {
 	clickFitsDeadline,
+	KEY_PRESS_MS,
+	KEY_SEQUENCE_INTERVAL_MS,
+	keyPressTimingError,
 	POINTER_PRESS_MS,
 	POINTER_DOUBLE_CLICK_GAP_MS,
 	type AgentKeyboardModifier,
@@ -44,8 +49,6 @@ export { AgentPointerError } from "./agent-pointer-error.js";
 export { buildPointerMovementPath } from "./agent-pointer-motion.js";
 
 const POINTER_HOVER_SETTLE_MS = 180;
-const KEY_PRESS_MS = 35;
-const KEY_SEQUENCE_INTERVAL_MS = 45;
 
 type Sleep = (input: { durationMs: number }) => Promise<void>;
 
@@ -154,6 +157,7 @@ function parseKeyChord(value: string): {
 }
 
 export class AgentPointerController {
+	private readonly win: BrowserWindow;
 	private readonly sleep: Sleep;
 	private readonly input: AgentPointerInput;
 	private readonly operations: AgentPointerOperationQueue;
@@ -174,6 +178,7 @@ export class AgentPointerController {
 		resolveRef,
 		sleep = defaultSleep,
 	}: AgentPointerControllerOptions) {
+		this.win = win;
 		this.sleep = sleep;
 		this.input = new AgentPointerInput({ win });
 		this.operations = new AgentPointerOperationQueue({ input: this.input });
@@ -210,7 +215,9 @@ export class AgentPointerController {
 	private runPointerInput({
 		request,
 		operation,
+		activeSession,
 	}: {
+		activeSession?: AgentPointerInputSession;
 		request: AgentPointerScope & {
 			inputMode?: AgentPointerMoveRequest["inputMode"];
 		};
@@ -218,33 +225,61 @@ export class AgentPointerController {
 			session: AgentPointerInputSession;
 		}) => Promise<AgentPointerResult>;
 	}) {
+		const dispatch = async ({
+			session,
+		}: {
+			session: AgentPointerInputSession;
+		}) => {
+			this.visual = this.pointers.select(request);
+			const start = this.visual.getState().sequence;
+			try {
+				const result = await operation({ session });
+				return request.pointerId
+					? { ...result, pointerId: request.pointerId }
+					: result;
+			} catch (error) {
+				const state = this.visual.getState();
+				if (request.pointerId && !state.visible) this.pointers.hide(request);
+				if (state.visible && state.sequence !== start && state.active) {
+					if (state.pressed || state.dragging) {
+						this.visual.update({
+							action: state.action,
+							pressed: false,
+							dragging: false,
+							button: null,
+						});
+					}
+					this.visual.scheduleIdle();
+				}
+				throw error;
+			}
+		};
+		// A batch already owns the window queue. Enqueueing its individual steps would deadlock.
+		if (activeSession) return dispatch({ session: activeSession });
 		return this.operations.runInput({
 			deadline: request.deadline,
 			inputMode: request.inputMode,
-			operation: async ({ session }) => {
-				this.visual = this.pointers.select(request);
-				const start = this.visual.getState().sequence;
-				try {
-					const result = await operation({ session });
-					return request.pointerId
-						? { ...result, pointerId: request.pointerId }
-						: result;
-				} catch (error) {
-					const state = this.visual.getState();
-					if (request.pointerId && !state.visible) this.pointers.hide(request);
-					if (state.visible && state.sequence !== start && state.active) {
-						if (state.pressed || state.dragging) {
-							this.visual.update({
-								action: state.action,
-								pressed: false,
-								dragging: false,
-								button: null,
-							});
-						}
-						this.visual.scheduleIdle();
-					}
-					throw error;
-				}
+			operation: dispatch,
+		});
+	}
+
+	batch({ steps, deadline }: PointerBatchRequest) {
+		return this.operations.runInput({
+			deadline,
+			inputMode: "background",
+			operation: ({ session }) => {
+				this.pointers.assertCapacity({ steps });
+				return runPointerBatch({
+					steps,
+					win: this.win,
+					input: this.input,
+					session,
+					click: ({ x, y, pointerId }) =>
+						this.dispatchClick({
+							request: { x, y, pointerId, holdMs: 0, durationMs: 0 },
+							activeSession: session,
+						}),
+				});
 			},
 		});
 	}
@@ -291,8 +326,19 @@ export class AgentPointerController {
 	}
 
 	click(request: AgentPointerClickRequest): Promise<AgentPointerResult> {
+		return this.dispatchClick({ request });
+	}
+
+	private dispatchClick({
+		request,
+		activeSession,
+	}: {
+		request: AgentPointerClickRequest;
+		activeSession?: AgentPointerInputSession;
+	}): Promise<AgentPointerResult> {
 		return this.runPointerInput({
 			request,
+			activeSession,
 			operation: async ({ session }) => {
 				const button: AgentPointerButton = request.button ?? "left";
 				const clickCount = clampClickCount(request.clickCount);
@@ -461,7 +507,19 @@ export class AgentPointerController {
 			deadline: request.deadline,
 			inputMode: request.inputMode,
 			operation: async ({ session }) => {
+				const holdMs = request.holdMs ?? KEY_PRESS_MS;
+				const intervalMs = request.intervalMs ?? KEY_SEQUENCE_INTERVAL_MS;
 				for (const [index, value] of request.keys.entries()) {
+					if (request.holdMs !== undefined && session.deadline !== undefined) {
+						const error = keyPressTimingError({
+							holdMs,
+							intervalMs,
+							keyCount: request.keys.length - index,
+							remainingMs: session.deadline - Date.now(),
+						});
+						if (error)
+							throw new AgentPointerError({ statusCode: 504, message: error });
+					}
 					const chord = parseKeyChord(value);
 					await this.input.sendKey({
 						session,
@@ -469,17 +527,18 @@ export class AgentPointerController {
 						key: chord.key,
 						modifiers: chord.modifiers,
 					});
-					await this.sleep({ durationMs: KEY_PRESS_MS });
-					await this.input.sendKey({
-						session,
-						type: "keyUp",
-						key: chord.key,
-						modifiers: chord.modifiers,
-					});
-					if (index < request.keys.length - 1) {
-						await this.sleep({
-							durationMs: request.intervalMs ?? KEY_SEQUENCE_INTERVAL_MS,
+					try {
+						if (holdMs > 0) await this.sleep({ durationMs: holdMs });
+					} finally {
+						await this.input.sendKey({
+							session,
+							type: "keyUp",
+							key: chord.key,
+							modifiers: chord.modifiers,
 						});
+					}
+					if (intervalMs > 0 && index < request.keys.length - 1) {
+						await this.sleep({ durationMs: intervalMs });
 					}
 				}
 				return {

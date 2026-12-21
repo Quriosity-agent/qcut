@@ -10,23 +10,29 @@ struct Turbulence {
   bool reflect;
   float complexity = 1;
   bool pinEdges = false;
+  float offsetY = 0;
 
   using Pair = std::array<float, 2>;
 
   static float fraction(float x) { return x - std::floor(x); }
 
-  static Pair gradient(float i, float j, float variant, float time) {
+  static Pair hash(float i, float j, float frequency, float salt) {
     // Rounding the hash's dot product differently changes the entire gradient.
-    const auto hash = [=](float frequency, float salt) {
-      const float x = fraction(frequency * i), y = fraction(frequency * j);
-      const float bias = std::fma(y, x + salt, x * (y + salt));
-      return Pair{x + bias, y + bias};
-    };
-    const auto seed = hash(1324.518f, 22.541f);
-    const float phase = fraction((seed[0] + seed[1]) * seed[1]);
+    const float x = fraction(frequency * i), y = fraction(frequency * j);
+    const float bias = std::fma(y, x + salt, x * (y + salt));
+    return {x + bias, y + bias};
+  }
+
+  static float phaseSeed(float i, float j) {
+    const auto seed = hash(i, j, 1324.518f, 22.541f);
+    return fraction((seed[0] + seed[1]) * seed[1]);
+  }
+
+  static Pair gradient(float i, float j, float variant, float time) {
+    const float phase = phaseSeed(i, j);
     const auto noise = [&](float tick, int axis) {
       // Adding a large time offset first rounds away low bits of the gradient seed.
-      const auto g = hash(34.532f + variant * .8031f + tick * 2, 15.434f);
+      const auto g = hash(i, j, 34.532f + variant * .8031f + tick * 2, 15.434f);
       return fraction(std::fma(g[0] + (g[1] + .523f), g[axis], phase));
     };
     const float angle = time * .25f + phase, length = time * 2 + phase;
@@ -47,10 +53,10 @@ struct Turbulence {
     std::vector<int> coordinates;
     std::vector<Cell> cells;
 
-    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect) {
+    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect, float offset = 0) {
       for (int i = 0; i < length; ++i) {
         const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
-        float p = std::fma(uv, 1 / pitch, -10);
+        float p = std::fma(uv - offset, 1 / pitch, -10);
         // The inverse aspect and octave scale are folded into one uniform.
         // Rounding each product separately moves the fine displacement contours.
         constexpr float scale = 100.f * (1.f / 56);
@@ -72,23 +78,27 @@ struct Turbulence {
     }
   };
 
+  using Gradient = Pair (*)(float, float, float, float);
+
   struct Octave {
     Axis x, y;
     float weight;
     std::vector<std::array<Pair, 2>> field;
 
-    Octave(const Sampler& plane, float pitch, float evolution, int level, float gain)
+    Octave(const Sampler& plane, float pitch, float evolution, int level, float gain,
+           Gradient sampleGradient = gradient, float offsetY = 0)
         : x(plane.width, 720.f * plane.width / std::min(plane.width, plane.height), pitch,
             level, false, 1),
           y(plane.height, 720.f * plane.height / std::min(plane.width, plane.height), pitch,
-            level, true, float(plane.height) / plane.width),
+            level, true, float(plane.height) / plane.width, offsetY),
           weight(gain) {
       field.resize(x.coordinates.size() * y.coordinates.size());
       auto fill = [&](std::size_t row) {
         auto* target = field.data() + row * x.coordinates.size();
         const float j = y.coordinates[row];
         for (int i : x.coordinates) {
-          *target++ = {gradient(i, j, 3.11f, evolution), gradient(i, j, 10.71f, evolution)};
+          *target++ = {sampleGradient(i, j, 3.11f, evolution),
+                       sampleGradient(i, j, 10.71f, evolution)};
         }
       };
 #if defined(__APPLE__)
@@ -120,7 +130,7 @@ struct Turbulence {
     }
   };
 
-  void displacement(const Sampler& plane, Output out) const {
+  void displacement(const Sampler& plane, Output out, Gradient sampleGradient = gradient) const {
     if (!std::isfinite(complexity) || !std::isfinite(pitch) || pitch < .01f ||
         !std::isfinite(evolution))
       throw std::invalid_argument("Invalid turbulence field");
@@ -129,7 +139,7 @@ struct Turbulence {
     float norm = 0;
     for (int i = 0; i < levels; ++i) {
       const float gain = std::min(1.f, levels - i) * std::pow(.6f, float(i));
-      octaves.emplace_back(plane, pitch, evolution, i, gain);
+      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY);
       norm += gain;
     }
     parallelPass(plane, out, [&](float x, float y, std::size_t) {
@@ -159,6 +169,11 @@ struct Turbulence {
     displacement(plane, scratch);
     const float scale = amount * 3 * std::min(image.width, image.height) *
                         std::clamp(pitch, .01f, 1.f);
+    warp(image, src, out, plane, scratch, scale, image);
+  }
+
+  void warp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
+            Pixels scratch, float scale, const Sampler& source) const {
     parallelPass(image, out, [&](float x, float y, std::size_t) {
       auto n = texture(plane, scratch, {x / image.width, y / image.height});
       for (auto& value : n) value = std::floor(value * 16 + .5f) / 16;
@@ -171,7 +186,7 @@ struct Turbulence {
       }
       if (reflect) uv = {mirror(uv.u), mirror(uv.v)};
       if (!uv.inside()) return Color{};
-      auto pixel = texture(image, src, uv);
+      auto pixel = texture(source, src, uv);
       for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
       return pixel;
     });

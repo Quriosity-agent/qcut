@@ -189,7 +189,31 @@ export interface AgentPointerDragRequest
 
 export type AgentKeyboardModifier = "Alt" | "Control" | "Meta" | "Shift";
 
+export const MAX_KEY_HOLD_MS = 10_000;
+export const KEY_PRESS_MS = 35;
+export const KEY_SEQUENCE_INTERVAL_MS = 45;
+
+export function keyPressTimingError({
+	holdMs,
+	intervalMs = KEY_SEQUENCE_INTERVAL_MS,
+	keyCount,
+	remainingMs = POINTER_REQUEST_TIMEOUT_MS,
+}: {
+	holdMs: number;
+	intervalMs?: number;
+	keyCount: number;
+	remainingMs?: number;
+}) {
+	if (!Number.isFinite(holdMs) || holdMs < 0 || holdMs > MAX_KEY_HOLD_MS)
+		return `Keyboard holdMs must be between 0 and ${MAX_KEY_HOLD_MS} ms`;
+	if (!Number.isFinite(intervalMs) || intervalMs < 0)
+		return "Keyboard intervalMs must be finite and non-negative";
+	if (holdMs * keyCount + intervalMs * (keyCount - 1) >= remainingMs)
+		return "Insufficient time to complete keyboard presses";
+}
+
 export interface AgentKeyboardPressRequest extends AgentPointerInputOptions {
+	holdMs?: number;
 	keys: string[];
 	intervalMs?: number;
 }

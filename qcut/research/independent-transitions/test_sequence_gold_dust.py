@@ -1,0 +1,69 @@
+"""Exercise moving gold masks and two exposure ranges with generated displacement plates."""
+
+import unittest
+from unittest.mock import patch
+
+from test_ae_media import MediaFixture, np
+
+
+@unittest.skipIf(np is None, "Requires NumPy and Pillow")
+class GoldDustTests(MediaFixture):
+    def plate(self, value, width=400):
+        from PIL import Image
+
+        self.recipe = dict(id="seq-unit", mode="gold-dust", frames=1,
+                           resourceId="123", packageHash="a" * 32)
+        folder = self.resource / "images"
+        folder.mkdir(exist_ok=True)
+        Image.new("RGB", (width, 400), (value,) * 3).save(folder / "bW.png")
+        self.build(replace=True)
+
+    def pixels(self, w=160, h=90):
+        self.render("seq-unit", n=41, width=w, height=h)
+        data = (self.root / "seq-unit.rgba").read_bytes()
+        return np.frombuffer(data, dtype=np.uint8).reshape(41, h, w, 4)
+
+    def test_wipe_and_warm_particles(self):
+        self.plate(128)
+        frames = self.pixels()
+        self.assertTrue((frames[..., 3] == 255).all())
+        for i, expected in [(4, (170, 18, 2)), (12, (190, 11, 12)), (20, (163, 11, 49)),
+                            (24, (114, 11, 83)), (28, (54, 14, 127)), (33, (4, 18, 183))]:
+            with self.subTest(frame=i):
+                actual = frames[i, ..., :3].mean((0, 1))
+                np.testing.assert_allclose(actual, expected, atol=3)
+
+    def test_plate_displaces_wipe(self):
+        self.plate(0)
+        dark = self.pixels()
+        self.plate(255)
+        bright = self.pixels()
+        self.assertGreater(bright[24, ..., 0].mean() - dark[24, ..., 0].mean(), 80)
+        self.assertLess(bright[24, ..., 2].mean() - dark[24, ..., 2].mean(), -35)
+
+    def test_transparency_and_tiny_canvases(self):
+        self.plate(128)
+        clear = (0,) * 4
+        with patch("test_ae_media.A", clear), patch("test_ae_media.B", clear):
+            self.assertFalse(self.pixels(1, 1).any())
+            self.assertFalse(self.pixels(7, 13).any())
+        with patch("test_ae_media.A", (220, 210, 200, 255)):
+            first = self.pixels(54, 96)
+            self.assertTrue((first[12, ..., 0] == 255).any())
+            np.testing.assert_array_equal(first, self.pixels(54, 96))
+
+    def test_translucent_particles_retain_emissive_color(self):
+        self.plate(128)
+        violet = (64, 0, 128, 128)
+        self.render("seq-unit", n=29, width=64, height=36, colors=(violet, violet))
+        pixels = np.fromfile(self.root / "seq-unit.rgba", dtype=np.uint8).reshape(29, -1, 4)
+        particles = pixels[1:-1]
+        self.assertTrue((particles[..., 2] > particles[..., 3]).any())
+
+    def test_invalid_displacement_plate(self):
+        self.plate(128, width=399)
+        self.probe_failure("seq-unit")
+
+
+if __name__ == "__main__":
+    unittest.main()

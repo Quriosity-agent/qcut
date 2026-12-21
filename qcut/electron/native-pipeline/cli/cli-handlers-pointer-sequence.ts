@@ -6,12 +6,21 @@
 
 import path from "node:path";
 import {
+	parsePointerBatch,
+	BATCH_CAPABILITY,
+} from "../../types/claude-pointer-batch.js";
+import {
 	clickTimingError,
 	unsupportedHoldError,
 	clickStepTiming,
 	CLICK_HOLD_CAPABILITY,
 } from "./cli-handlers-pointer-click.js";
-import { MAX_SWARM_DURATION_MS } from "../../types/claude-pointer-api.js";
+import {
+	MAX_SWARM_DURATION_MS,
+	MAX_KEY_HOLD_MS,
+	keyPressTimingError,
+	KEY_SEQUENCE_INTERVAL_MS,
+} from "../../types/claude-pointer-api.js";
 import type { EditorApiClient } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
 import type { CLIRunOptions, CLIResult } from "./cli-runner/types.js";
@@ -22,6 +31,7 @@ import {
 	getEditorSnapshot,
 	speedMultiplier,
 	captureFailureScreenshot,
+	SCOPED_CAPTURE_CAPABILITY,
 	waitForEditorUi,
 	waitForRequestedState,
 	numberValue,
@@ -36,6 +46,8 @@ import {
 	handleDrag,
 	handleScroll,
 	handleKeyboardCommand,
+	KEY_HOLD_CAPABILITY,
+	keyboardKeys,
 	handleDropFiles,
 } from "./cli-handlers-pointer-actions.js";
 
@@ -51,6 +63,66 @@ function sequenceStep({
 		name,
 		skipped: skipIdle === true && (name === "sleep" || action.idle === true),
 	};
+}
+
+function keyStep({
+	action,
+	speed,
+}: {
+	action: Record<string, unknown>;
+	speed: number;
+}) {
+	const keys = Array.isArray(action.keys)
+		? action.keys
+				.filter((key): key is string => typeof key === "string")
+				.join(",")
+		: stringValue(action, "keys");
+	const holdMs = numberValue(action, "holdMs");
+	return {
+		keys,
+		holdMs: holdMs === undefined ? undefined : holdMs / speed,
+		intervalMs:
+			(numberValue(action, "intervalMs") ?? KEY_SEQUENCE_INTERVAL_MS) / speed,
+	};
+}
+
+function validateKeyStep({
+	step,
+	speed,
+}: {
+	step: Record<string, unknown>;
+	speed: number;
+}) {
+	const rate = step.speed === undefined ? speed : step.speed;
+	if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0)
+		return "Invalid key speed";
+	if (
+		typeof step.holdMs !== "number" ||
+		!Number.isFinite(step.holdMs) ||
+		step.holdMs < 0 ||
+		step.holdMs > MAX_KEY_HOLD_MS
+	)
+		return "Invalid keyboard holdMs";
+	if (
+		step.intervalMs !== undefined &&
+		(typeof step.intervalMs !== "number" ||
+			!Number.isFinite(step.intervalMs) ||
+			step.intervalMs < 0)
+	)
+		return "Invalid keyboard intervalMs";
+	const timing = keyStep({ action: step, speed: rate });
+	const keys = keyboardKeys(timing);
+	if (
+		!keys.length ||
+		(Array.isArray(step.keys) &&
+			step.keys.some((key) => typeof key !== "string" || !key.trim()))
+	)
+		return "Invalid keyboard keys";
+	return keyPressTimingError({
+		holdMs: step.holdMs / rate,
+		intervalMs: timing.intervalMs,
+		keyCount: keys.length,
+	});
 }
 
 function swarmDurationMs({
@@ -83,6 +155,13 @@ async function executeSequenceAction({
 	const speed = numberValue(action, "speed") ?? speedMultiplier(baseOptions);
 	if (!Number.isFinite(speed) || speed <= 0) {
 		return { success: false, error: "Sequence action speed must be > 0" };
+	}
+	if (name === "batch") {
+		const data = await client.post("/api/claude/pointer/batch", {
+			steps: action.steps,
+			...pointerScope({ windowId: baseOptions.windowId }),
+		});
+		return { success: true, data };
 	}
 	const actionOptions: CLIRunOptions = {
 		...baseOptions,
@@ -231,18 +310,12 @@ async function executeSequenceAction({
 	}
 
 	if (name === "press" || name === "keyboard:press") {
-		const keys = Array.isArray(action.keys)
-			? action.keys
-					.filter((key): key is string => typeof key === "string")
-					.join(",")
-			: stringValue(action, "keys");
 		return handleKeyboardCommand({
 			client,
 			options: {
 				...actionOptions,
 				command: "editor:keyboard:press",
-				keys,
-				intervalMs: (numberValue(action, "intervalMs") ?? 45) / speed,
+				...keyStep({ action, speed }),
 			},
 		});
 	}
@@ -253,6 +326,7 @@ async function executeSequenceAction({
 			options: {
 				...actionOptions,
 				command: "editor:keyboard:type",
+				holdMs: undefined,
 				text: stringValue(action, "text"),
 				keyEvents: action.keyEvents === true,
 				intervalMs:
@@ -267,6 +341,7 @@ async function executeSequenceAction({
 		const semanticTarget = stringValue(action, "target");
 		if (semanticTarget) {
 			return await waitForRequestedState({
+				windowId: baseOptions.windowId,
 				client,
 				value: semanticTarget,
 				timeoutMs: numberValue(action, "timeoutMs"),
@@ -277,6 +352,7 @@ async function executeSequenceAction({
 		return waitForEditorUi({
 			client,
 			options: {
+				windowId: baseOptions.windowId,
 				ref: stringValue(action, "ref"),
 				text: stringValue(action, "text"),
 				value: stringValue(action, "value"),
@@ -351,6 +427,7 @@ async function runSequenceAction({
 	if (!result.success || !waitFor) return result;
 
 	const waited = await waitForRequestedState({
+		windowId: baseOptions.windowId,
 		client,
 		value: waitFor,
 		timeoutMs: numberValue(action, "timeoutMs") ?? baseOptions.timeoutMs,
@@ -424,12 +501,17 @@ async function moveRecordingToRequestedPath({
 
 async function stopSequenceRecording({
 	client,
+	windowId,
 	outputPath,
 }: {
 	client: EditorApiClient;
+	windowId?: number;
 	outputPath: string;
 }): Promise<unknown> {
-	const recording = await client.post("/api/claude/screen-recording/stop", {});
+	const recording = await client.post(
+		"/api/claude/screen-recording/stop",
+		pointerScope({ windowId })
+	);
 	return await moveRecordingToRequestedPath({ recording, outputPath });
 }
 
@@ -504,6 +586,8 @@ export async function runPointerSequence({
 	const speed = speedMultiplier(options);
 	let needsNamedPointers = false;
 	let needsClickHold = false;
+	let needsKeyHold = false;
+	let needsBatch = false;
 	for (const step of actions) {
 		if (!isRecord(step)) continue;
 		const { name, skipped } = sequenceStep({
@@ -511,6 +595,33 @@ export async function runPointerSequence({
 			skipIdle: options.skipIdle,
 		});
 		if (skipped) continue;
+		if (name === "batch") {
+			if (
+				options.foreground ||
+				options.pointerId !== undefined ||
+				Object.keys(step).some(
+					(key) =>
+						!["type", "action", "steps", "label", "chapter"].includes(key)
+				)
+			)
+				return {
+					success: false,
+					error: "A batch takes background steps with per-step pointer IDs.",
+				};
+			const parsed = parsePointerBatch({ steps: step.steps });
+			if ("error" in parsed) return { success: false, error: parsed.error };
+			needsBatch = true;
+			continue;
+		}
+		if (
+			(name === "press" || name === "keyboard:press") &&
+			step.holdMs !== undefined
+		) {
+			const error = validateKeyStep({ step, speed });
+			if (error) return { success: false, error };
+			needsKeyHold = true;
+			continue;
+		}
 		const invalidHold = unsupportedHoldError({
 			action: name,
 			holdMs: step.holdMs,
@@ -556,7 +667,10 @@ export async function runPointerSequence({
 			error: "Sequence --hold-ms requires a click step",
 		};
 	}
-	if (needsClickHold) await client.requireCapability(CLICK_HOLD_CAPABILITY);
+	if (needsBatch) await client.requireCapability(BATCH_CAPABILITY);
+	else if (needsKeyHold) await client.requireCapability(KEY_HOLD_CAPABILITY);
+	else if (needsClickHold)
+		await client.requireCapability(CLICK_HOLD_CAPABILITY);
 	else if (needsNamedPointers)
 		await client.requireCapability(NAMED_POINTER_CAPABILITY);
 
@@ -569,6 +683,8 @@ export async function runPointerSequence({
 	let appliedPrerollMs = 0;
 	let appliedPostrollMs = 0;
 	if (options.record) {
+		if (options.windowId !== undefined)
+			await client.requireCapability(SCOPED_CAPTURE_CAPABILITY);
 		const path = await import("node:path");
 		recordingOutputPath = await resolveRecordingOutputPath({
 			requestedPath: options.record,
@@ -581,6 +697,7 @@ export async function runPointerSequence({
 			)}.pointer.json`
 		);
 		recordingStart = await client.post("/api/claude/screen-recording/start", {
+			...pointerScope({ windowId: options.windowId }),
 			fileName: path.basename(recordingOutputPath),
 			captureMode: "editor",
 			recordingQuality: options.recordingQuality ?? "native",
@@ -656,12 +773,16 @@ export async function runPointerSequence({
 			}
 		}
 	} catch (error) {
-		const screenshot = await captureFailureScreenshot(client);
+		const screenshot = await captureFailureScreenshot({
+			client,
+			windowId: options.windowId,
+		});
 		const captureEndedAt = Date.now();
 		if (recordingStarted && recordingOutputPath) {
 			try {
 				recording = await stopSequenceRecording({
 					client,
+					windowId: options.windowId,
 					outputPath: recordingOutputPath,
 				});
 			} catch {
@@ -715,6 +836,7 @@ export async function runPointerSequence({
 	if (recordingStarted && recordingOutputPath) {
 		recording = await stopSequenceRecording({
 			client,
+			windowId: options.windowId,
 			outputPath: recordingOutputPath,
 		});
 	}

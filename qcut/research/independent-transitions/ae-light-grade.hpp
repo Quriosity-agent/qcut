@@ -12,6 +12,7 @@ class LightGrade {
   std::array<float, 256> contrast_;
   std::vector<std::uint8_t> table_;
 
+ public:
   // Match the sigmoid to both endpoints while preserving its slope at the pivot.
   static float adjust(float x, float gain, float pivot) {
     if (gain <= 1) return pivot + (x - pivot) * gain;
@@ -23,7 +24,6 @@ class LightGrade {
     return pivot + y + (limit - pivot - end)*fraction*fraction*fraction*fraction;
   }
 
- public:
   void read(MediaArchive& archive) {
     float gain, pivot;
     archive.record(amount_, gain, pivot);

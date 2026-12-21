@@ -11,6 +11,7 @@ import {
 	INDEPENDENT_TRANSITIONS,
 	resolveIndependentPreset,
 	resolveIndependentTimelinePreset,
+	syncRendererMediaPresets,
 } from "../native-pipeline/transitions/independent-presets";
 
 vi.mock("electron", () => ({
@@ -56,7 +57,9 @@ it("maps each pinned catalog version once and never claims a similarly named fal
 			engine: "jianying-local",
 			packageHash,
 		};
-		expect(resolveIndependentTimelinePreset(request)).toBe(preset);
+		expect(resolveIndependentTimelinePreset(request)).toBe(
+			id === "seq-convergence" ? undefined : preset
+		);
 		expect(
 			resolveIndependentTimelinePreset({ ...request, engine: "qcut" })
 		).toBeUndefined();
@@ -105,9 +108,32 @@ const tools = path.resolve(
 const ffmpeg = path.join(tools, "ffmpeg");
 const ffprobe = path.join(tools, "ffprobe");
 
+it("keeps convergence addressable by CLI without overriding a native timeline", () => {
+	const previous = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+	const nativeId = "jianying-local-7308666709932511753";
+	try {
+		syncRendererMediaPresets({ nativeIds: [nativeId] });
+		const manual = resolveIndependentPreset({ value: "seq-convergence" });
+		expect(manual?.nativeId).toBe(nativeId);
+		const request = { presetId: nativeId, packageHash: manual?.packageHash };
+		expect(resolveIndependentTimelinePreset(request)).toBeUndefined();
+		expect(
+			resolveIndependentTimelinePreset({ ...request, engine: "jianying-local" })
+		).toBeUndefined();
+		expect(() =>
+			resolveIndependentTimelinePreset({ ...request, packageHash: "old" })
+		).toThrow(/changed/);
+	} finally {
+		syncRendererMediaPresets({ nativeIds: previous });
+	}
+});
+
+const automatic = INDEPENDENT_TRANSITIONS.filter(
+	({ id }) => id !== "seq-convergence"
+);
 const limit = 64;
-for (let start = 0; start < INDEPENDENT_TRANSITIONS.length; start += limit) {
-	const batch = INDEPENDENT_TRANSITIONS.slice(start, start + limit);
+for (let start = 0; start < automatic.length; start += limit) {
+	const batch = automatic.slice(start, start + limit);
 	it.skipIf(!existsSync(ffmpeg) || !existsSync(ffprobe))(
 		`renders reversed independent cuts ${start + 1}–${start + batch.length} with no private runtime`,
 		async () => {

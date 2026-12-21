@@ -36,9 +36,10 @@ inline Color zoom(const Sampler& image, Pixels a, float u, float v, float intens
   return total;
 }
 
-inline void horizontal(const Sampler& image, Pixels source, Output out, int radius,
-                       bool expanded = true) {
-  const int width = static_cast<int>(image.width);
+inline void gammaBlurAxis(const Sampler& image, Pixels source, Output out, int radius,
+                          bool expanded, bool vertical) {
+  const int width = static_cast<int>(vertical ? image.height : image.width);
+  const auto stride = vertical ? image.width * 4 : 4;
   const float spacing = std::min(image.width, image.height) / (expanded ? 1008.f : 720.f);
   struct Tap {
     int left, fraction;
@@ -60,13 +61,13 @@ inline void horizontal(const Sampler& image, Pixels source, Output out, int radi
     for (std::size_t i = 0; i < lut.size(); ++i) lut[i] = std::pow(i / 65280.f, 2.2f);
     return lut;
   }();
-  parallelPass(image, out, [&](float coordinate, float, std::size_t index) {
-    const int x = int(coordinate);
-    const auto row = index - 4 * x;
+  parallelPass(image, out, [&](float u, float v, std::size_t index) {
+    const int x = int(vertical ? v : u);
+    const auto row = index - stride * x;
     Color sum{};
     for (const auto tap : taps) {
-      const auto left = row + 4 * std::clamp(x + tap.left, 0, width - 1);
-      const auto right = row + 4 * std::clamp(x + tap.left + 1, 0, width - 1);
+      const auto left = row + stride * std::clamp(x + tap.left, 0, width - 1);
+      const auto right = row + stride * std::clamp(x + tap.left + 1, 0, width - 1);
       for (unsigned c = 0; c < 4; ++c) {
         const int lo = source[left + c], hi = source[right + c];
         sum[c] += gamma[lo * 256 + (hi - lo) * tap.fraction] * tap.weight;
@@ -76,6 +77,25 @@ inline void horizontal(const Sampler& image, Pixels source, Output out, int radi
     for (unsigned c = 0; c < 3; ++c) sum[c] = std::min(sum[c], sum[3]);
     return sum;
   });
+}
+
+#ifdef QCUT_METAL_AE_MOTION
+bool metalGammaBlur(const Sampler& image, Pixels source, Output out, int radius);
+#endif
+
+inline void gammaBlur(const Sampler& image, Pixels source, Output out, int radius,
+                      std::vector<std::uint8_t>& scratch) {
+#ifdef QCUT_METAL_AE_MOTION
+  if (metalGammaBlur(image, source, out, radius)) return;
+#endif
+  scratch.resize(out.size());
+  gammaBlurAxis(image, source, scratch, radius, false, false);
+  gammaBlurAxis(image, scratch, out, radius, false, true);
+}
+
+inline void horizontal(const Sampler& image, Pixels source, Output out, int radius,
+                       bool expanded = true) {
+  gammaBlurAxis(image, source, out, radius, expanded, false);
 }
 
 inline void angular(const Sampler& image, Pixels source, Output out, float amount) {

@@ -44,7 +44,10 @@ import {
 } from "../claude/http/claude-http-jianying-project-export-routes.js";
 import { registerSnapshotRoutes } from "../claude/http/claude-http-snapshot-routes.js";
 import { registerPlaybackDiagnosticsRoutes } from "../claude/http/claude-http-playback-routes.js";
-import { registerAgentPointerRoutes } from "../claude/http/claude-http-pointer-routes.js";
+import {
+	registerAgentPointerRoutes,
+	parseAgentPointerWindowId,
+} from "../claude/http/claude-http-pointer-routes.js";
 import { registerUpdateRoutes } from "../claude/http/claude-http-update-routes.js";
 import {
 	handleClaudeEventsStreamRequest,
@@ -191,6 +194,14 @@ function readEnumBodyField({
 		);
 	}
 	return value;
+}
+
+function captureWindowScope({ windowId }: { windowId: unknown }) {
+	if (windowId === undefined) return {};
+	const id = parseAgentPointerWindowId({ value: windowId });
+	if (id === undefined)
+		throw new HttpError(400, "Capture windowId must be a positive integer.");
+	return { windowId: id };
 }
 
 interface UtilityHttpConfig {
@@ -631,6 +642,7 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 			})) as ClaudeUpdateStatus,
 	});
 	registerAgentPointerRoutes(router, {
+		batch: (request) => requestFromMain("pointer:batch", { request }),
 		getState: async (request) =>
 			(await requestFromMain("pointer:state", {
 				request,
@@ -777,7 +789,10 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 		const fileName =
 			typeof req.body?.fileName === "string" ? req.body.fileName : undefined;
 		return await withTimeout(
-			requestFromMain("screenshot:capture", { fileName }),
+			requestFromMain("screenshot:capture", {
+				fileName,
+				...captureWindowScope({ windowId: req.body?.windowId }),
+			}),
 			10_000,
 			"Screenshot capture timed out"
 		);
@@ -825,6 +840,7 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 		});
 		return await withTimeout(
 			requestFromMain("screen-recording:start", {
+				...captureWindowScope({ windowId: req.body?.windowId }),
 				sourceId,
 				fileName,
 				captureMode,
@@ -838,7 +854,10 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	router.post("/api/claude/screen-recording/stop", async (req) => {
 		const discard = req.body?.discard === true;
 		return await withTimeout(
-			requestFromMain("screen-recording:stop", { discard }),
+			requestFromMain("screen-recording:stop", {
+				discard,
+				...captureWindowScope({ windowId: req.body?.windowId }),
+			}),
 			30_000,
 			"Recording stop timed out"
 		);

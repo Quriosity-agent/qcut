@@ -595,6 +595,7 @@ export function createExtraEditorCommands({
 				}),
 			],
 			[
+				`qcut editor pointer sequence --actions '[{"action":"batch","steps":[{"action":"click","pointerId":"Music","x":80,"y":240},{"action":"fill","pointerId":"Cue","x":400,"y":300,"text":"Take 2"}]}]' --force --json`,
 				"qcut-pipeline editor pointer sequence --actions @demo-actions.json --record demo.mp4 --json",
 			]
 		),
@@ -606,6 +607,11 @@ export function createExtraEditorCommands({
 					required: true,
 				}),
 				f("--interval-ms", "number", "Delay between keys", { default: 45 }),
+				f(
+					"--hold-ms",
+					"number",
+					"Hold each key before release (0–10000 ms, default 35)"
+				),
 				f("--foreground", "boolean", "Use foreground native input", {
 					default: false,
 				}),
