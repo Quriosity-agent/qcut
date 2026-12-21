@@ -17,6 +17,7 @@
 #include "sequence-cyan-sweep.hpp"
 #include "sequence-film-hold.hpp"
 #include "sequence-spring-flare.hpp"
+#include "sequence-convergence.hpp"
 #include "sequence-peel.hpp"
 #include "sequence-camera-flash.hpp"
 #include "sequence-thermal.hpp"
@@ -55,6 +56,7 @@ class Sequence {
   std::optional<CyanSweep> cyanSweep_;
   std::optional<FilmHold> filmHold_;
   std::optional<SpringFlare> springFlare_;
+  std::optional<Convergence> convergence_;
   std::optional<Peel> peel_;
   std::optional<CameraFlash> camera_;
   std::optional<Thermal> thermal_;
@@ -80,30 +82,37 @@ class Sequence {
     }
   };
 
-  bool fixedLayout() const {
-    return mode_ == "paper-drop" || mode_ == "viewfinder" || mode_ == "glitch-blur" ||
-           mode_ == "flip-rush" || mode_ == "camera-flash" ||
-           mode_ == "thermal" ||
-           mode_ == "freeze-panels" || mode_ == "hologram" || mode_ == "gold-dust" || mode_ == "gold-spots" || mode_ == "magnifier";
+  int authoredFrames() const {
+    if (mode_ == "lightning") return 69;
+    if (mode_ == "arc-flash") return 41;
+    if (mode_ == "tunnel") return 32;
+    if (mode_ == "box-zoom") return 44;
+    if (mode_ == "spotlight") return 42;
+    if (mode_ == "pulse-white") return 31;
+    if (mode_ == "cyan-sweep") return 30;
+    if (mode_ == "film-hold") return 30;
+    if (mode_ == "spring-flare") return 53;
+    if (mode_ == "convergence") return 60;
+    if (mode_ == "peel") return 83;
+    if (mode_ == "paper-drop" || mode_ == "viewfinder" || mode_ == "glitch-blur" ||
+        mode_ == "flip-rush" || mode_ == "camera-flash" || mode_ == "thermal" ||
+        mode_ == "freeze-panels" || mode_ == "hologram" || mode_ == "gold-dust" ||
+        mode_ == "gold-spots" || mode_ == "magnifier")
+      return 1;
+    return 0;
   }
 
   ae::MediaArchive::Texture readPlate() {
     archive_.record(mode_, count_, offset_, split_, cut_);
-    ae::checkMedia(count_ > 0 && count_ <= 300 && offset_ >= 0 && offset_ <= 1 &&
-                   split_ >= 0 && split_ < count_ && cut_ >= 0 && cut_ <= 1 &&
-                   (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
-                    mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
-                    mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
-                    fixedLayout() || mode_ == "lightning" || mode_ == "arc-flash" ||
-                    mode_ == "tunnel" ||
-                    mode_ == "box-zoom" ||
-                    mode_ == "spotlight" ||
-                    mode_ == "pulse-white" ||
-                    mode_ == "cyan-sweep" ||
-                    mode_ == "film-hold" ||
-                    mode_ == "spring-flare" ||
-                    mode_ == "peel" ||
-                    mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
+    if (const int frames = authoredFrames()) {
+      ae::checkMedia(count_ == frames && offset_ == 0 && split_ == 0 && cut_ == .5);
+      return archive_.readTexture();
+    }
+    ae::checkMedia(count_ > 0 && count_ <= 300 && offset_ >= 0 && offset_ <= 1 && split_ >= 0 &&
+                   split_ < count_ && cut_ >= 0 && cut_ <= 1 &&
+                   (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" || mode_ == "matte" ||
+                    mode_ == "flipped" || mode_ == "screen" || mode_ == "add" || mode_ == "film" ||
+                    mode_ == "flare" || mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
     return archive_.readTexture();
   }
@@ -112,8 +121,7 @@ class Sequence {
     // Split sequences branch on the last selected frame, including on a seek.
     double at = p * count_;
     if (split_ > 0) {
-      at = previous_ == 0 ? p * 2 * split_
-                          : split_ + std::floor((p - .5) * 2 * (count_ - split_));
+      at = previous_ == 0 ? p * 2 * split_ : split_ + std::floor((p - .5) * 2 * (count_ - split_));
     }
     previous_ = std::clamp(int(at) + offset_, 0, count_ - 1);
     return previous_;
@@ -129,48 +137,18 @@ class Sequence {
                      (mode_ == "film" || (auxiliary_->size.width == plate_.size.width &&
                                           auxiliary_->size.height == plate_.size.height)));
     }
-    if (mode_ == "lightning") {
-      ae::checkMedia(count_ == 69 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      lightning_.emplace(archive_, plate_);
-    }
-    if (mode_ == "arc-flash") {
-      ae::checkMedia(count_ == 41 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      arcFlash_.emplace(archive_, plate_);
-    }
-    if (mode_ == "tunnel") {
-      ae::checkMedia(count_ == 32 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      tunnel_.emplace(archive_, plate_);
-    }
-    if (mode_ == "box-zoom") {
-      ae::checkMedia(count_ == 44 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      zoom_.emplace();
-    }
-    if (mode_ == "spotlight") {
-      ae::checkMedia(count_ == 42 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      spotlight_.emplace(archive_, plate_);
-    }
-    if (mode_ == "pulse-white") {
-      ae::checkMedia(count_ == 31 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      pulseWhite_.emplace(archive_, plate_);
-    }
-    if (mode_ == "cyan-sweep") {
-      ae::checkMedia(count_ == 30 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      cyanSweep_.emplace(archive_, plate_);
-    }
-    if (mode_ == "film-hold") {
-      ae::checkMedia(count_ == 30 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      filmHold_.emplace(archive_, plate_);
-    }
-    if (mode_ == "spring-flare") {
-      ae::checkMedia(count_ == 53 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      springFlare_.emplace(archive_, plate_);
-    }
-    if (mode_ == "peel") {
-      ae::checkMedia(count_ == 83 && offset_ == 0 && split_ == 0 && cut_ == .5);
-      peel_.emplace(archive_);
-    }
-    if (fixedLayout()) {
-      ae::checkMedia(count_ == 1 && offset_ == 0 && split_ == 0 && cut_ == .5);
+    if (mode_ == "lightning") lightning_.emplace(archive_, plate_);
+    if (mode_ == "arc-flash") arcFlash_.emplace(archive_, plate_);
+    if (mode_ == "tunnel") tunnel_.emplace(archive_, plate_);
+    if (mode_ == "box-zoom") zoom_.emplace();
+    if (mode_ == "spotlight") spotlight_.emplace(archive_, plate_);
+    if (mode_ == "pulse-white") pulseWhite_.emplace(archive_, plate_);
+    if (mode_ == "cyan-sweep") cyanSweep_.emplace(archive_, plate_);
+    if (mode_ == "film-hold") filmHold_.emplace(archive_, plate_);
+    if (mode_ == "spring-flare") springFlare_.emplace(archive_, plate_);
+    if (mode_ == "convergence") convergence_.emplace(archive_, plate_);
+    if (mode_ == "peel") peel_.emplace(archive_);
+    if (count_ == 1) {
       if (mode_ == "paper-drop") paper_.emplace(archive_);
       if (mode_ == "viewfinder") viewfinder_.emplace(archive_);
       if (mode_ == "camera-flash") camera_.emplace(archive_, plate_);
@@ -209,6 +187,7 @@ class Sequence {
     if (cyanSweep_) return cyanSweep_->render(image_, archive_, plate_, a, b, out, p);
     if (filmHold_) return filmHold_->render(image_, archive_, plate_, a, b, out, p);
     if (springFlare_) return springFlare_->render(image_, archive_, plate_, a, b, out, p);
+    if (convergence_) return convergence_->render(image_, archive_, plate_, a, b, out, p);
     if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
@@ -269,8 +248,10 @@ class Sequence {
         const float opacity = fg[3] / 255;
         for (unsigned k = 0; k < 3; ++k) {
           float value = fg[k];
-          if (straight) value *= opacity;
-          else if (mask.empty()) value = std::min(value, fg[3]);
+          if (straight)
+            value *= opacity;
+          else if (mask.empty())
+            value = std::min(value, fg[3]);
           rgb[k] = rgb[k] * (1 - opacity) + value;
         }
       }
