@@ -26,8 +26,9 @@ struct Turbulence {
     const float phase = fraction((seed[0] + seed[1]) * seed[1]);
     const auto noise = [&](float tick, int axis) {
       // Adding a large time offset first rounds away low bits of the gradient seed.
+      // Adding a large time offset first rounds away low bits of the gradient seed.
       const auto g = hash(34.532f + variant * .8031f + tick * 2, 15.434f);
-      return fraction(std::fma(g[0] + g[1] + .523f, g[axis], phase));
+      return fraction(std::fma(g[0] + (g[1] + .523f), g[axis], phase));
     };
     const float angle = time * .25f + phase, length = time * 2 + phase;
     const float a = std::floor(angle), b = std::floor(length);
@@ -47,12 +48,17 @@ struct Turbulence {
     std::vector<int> coordinates;
     std::vector<Cell> cells;
 
-    Axis(int length, float extent, float pitch, int octave, bool vertical) {
+    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect) {
       for (int i = 0; i < length; ++i) {
         const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
-        float p = uv / pitch - 10;
-        for (int k = 0; k < octave; ++k) p *= 100.f / 56;
-        p *= extent;
+        float p = std::fma(uv, 1 / pitch, -10);
+        // The two aspect conversions around each zero rotation still round
+        // separately. A one-ULP difference propagates through all finer levels.
+        for (int k = 0; k < octave; ++k) {
+          if (vertical) p = (p * aspect) * (1 / aspect);
+          p *= 100.f * (1.f / 56);
+        }
+        p = (p * extent) * .01f;
         const int left = int(std::floor(p));
         const float t = p - left;
         if (coordinates.empty() || coordinates.back() < left) coordinates.push_back(left);
@@ -68,8 +74,10 @@ struct Turbulence {
     std::vector<std::array<Pair, 2>> field;
 
     Octave(const Sampler& plane, float pitch, float evolution, int level, float gain)
-        : x(plane.width, 7.2f * plane.width / std::min(plane.width, plane.height), pitch, level, false),
-          y(plane.height, 7.2f * plane.height / std::min(plane.width, plane.height), pitch, level, true),
+        : x(plane.width, 720.f * plane.width / std::min(plane.width, plane.height), pitch,
+            level, false, 1),
+          y(plane.height, 720.f * plane.height / std::min(plane.width, plane.height), pitch,
+            level, true, float(plane.height) / plane.width),
           weight(gain) {
       field.resize(x.coordinates.size() * y.coordinates.size());
       auto fill = [&](std::size_t row) {
