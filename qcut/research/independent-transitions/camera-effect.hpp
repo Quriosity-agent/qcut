@@ -1,4 +1,7 @@
 #pragma once
+#include "camera-prism.hpp"
+#include "camera-scatter.hpp"
+#include "camera-poly.hpp"
 #include "camera-glitch.hpp"
 #include "camera-cards.hpp"
 #include "camera-puzzle.hpp"
@@ -51,6 +54,10 @@ class CameraEffect {
     Tunnel,
     Panels,
     Rebuild,
+    PolyCube,
+    TileRise,
+    SpaceCollage,
+    ScreenSpin,
     Invalid
   };
   Sampler image_;
@@ -83,12 +90,24 @@ class CameraEffect {
     if (id == "camera-tunnel") return Tunnel;
     if (id == "camera-panel-slice") return Panels;
     if (id == "camera-rebuild") return Rebuild;
+    if (id == "camera-poly-cube") return PolyCube;
+    if (id == "camera-tile-rise") return TileRise;
+    if (id == "camera-space-collage") return SpaceCollage;
+    if (id == "camera-screen-spin") return ScreenSpin;
     return Invalid;
   }
 
   depth::Scene build(Pixels a, Pixels b, double tick) const {
     const float ms = tick * .002;
     switch (mode_) {
+      case TileRise:
+        return camera::tileRise(a, ms);
+      case SpaceCollage:
+        return camera::spaceCollage(a, ms);
+      case ScreenSpin:
+        return camera::screenSpin(a, b, tick * .0025);
+      case PolyCube:
+        return camera::polyCube(a, b, ms);
       case FlashFall:
         return camera::flashFall(a, b, ms);
       case Tunnel:
@@ -173,16 +192,19 @@ class CameraEffect {
     const float film = camera::quintic(camera::ranked(ms, 200, 200, 3));
     const float gain = mode_ == Collapse ? camera::collapseGain(tick * .0018) : 1;
     const float glint = camera::quad(camera::phaseAt(tick / 1e6 * 1500, 1300, 200));
-    if (mode_ == Panels || mode_ == Rebuild) {
+    if (mode_ == PolyCube || mode_ == Panels || mode_ == Rebuild || mode_ == SpaceCollage) {
       scene.drawSquare(surface_, opaque, [&](const depth::Face& f, float u, float v) {
         return mixColor(sample(a, u, v), sample(b, u, v), f.gain);
       });
-      const auto lens = camera::puzzleLens(mode_ == Panels, ms);
+      if (mode_ == PolyCube) return camera::prism(image_, surface_, out, post_, ms);
+      const auto lens =
+          mode_ == SpaceCollage ? camera::collageLens(ms) : camera::puzzleLens(mode_ == Panels, ms);
       return camera::applyLens(image_, surface_, out, post_, lens);
     }
     // The folded panels are open on both sides, even with opaque input.
     scene.draw(image_, out, surface_, mode_ != Crane && opaque,
                [&](const depth::Face& f, float u, float v) {
+                 if (mode_ == ScreenSpin) return camera::scatterColor(sample(f.pixels, u, v));
                  if (mode_ == FilmDrop) {
                    auto c = sample(f.pixels, u, v);
                    return f.gain == 0 ? c : camera::develop(c, film, flash);
@@ -213,6 +235,7 @@ class CameraEffect {
                    amount = smoothStep(threshold - .5f, threshold,
                                        (1 + 2 * (u - f.offset - v + f.row)) * .707f);
                  auto c = mixColor(left, right, amount);
+                 if (mode_ == TileRise) return camera::scatterColor(c);
                  if (mode_ == Collapse)
                    for (auto& k : c) k *= gain;
                  return c;
