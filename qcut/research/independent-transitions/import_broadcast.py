@@ -3,6 +3,10 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "gold-spots": (
+        ("AmazingFeature/image", "filter_bg", (0,)),
+        ("AmazingFeature/image", "warmColor", (0,)),
+    ),
     "pulse-white": (("AmazingFeature/seq/mask_2", "mask_{:03d}", range(31)),),
     "cyan-sweep": (
         ("AmazingFeature/seq/a", "{:02d}", range(30)),
@@ -74,7 +78,11 @@ def write_broadcast(stream, package, timing, *, line, write_texture, sequence_fr
                 raise ValueError("Plate outside the transition package")
             if path.is_symlink() or not path.is_file():
                 raise ValueError("Expected a regular file for each broadcast plate")
-            yield from sequence_frames(path, keep_rgb=mode == "paper-drop" and pattern == "paper")
+            # The authored warm palette is a JPEG stored with a PNG extension.
+            yield from sequence_frames(
+                path, jpeg=mode == "gold-spots" and pattern == "warmColor",
+                keep_rgb=mode == "paper-drop" and pattern == "paper",
+            )
 
     line(stream, *timing)
     for spec in _LAYOUTS[mode]:
