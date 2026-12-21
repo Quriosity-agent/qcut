@@ -3,6 +3,7 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "gold-dust": (("AmazingFeature/resource/images", "bW", (0,)),),
     "flip-rush": (_GRADE,),
     "glitch-blur": (
         _GRADE,
