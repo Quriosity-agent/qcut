@@ -53,11 +53,11 @@ class MediaFixture(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertTrue(result.stderr.strip())
 
-    def render(self, preset="ae-unit", n=9, width=3, height=5):
+    def render(self, preset="ae-unit", n=9, width=3, height=5, *, colors=(A, B)):
         left, right, out = (self.root / name for name in ("a", "b", preset + ".rgba"))
         stride = width * height
-        left.write_bytes(bytes(A) * (n // 2 * stride))
-        right.write_bytes(bytes(B) * ((n - n // 2) * stride))
+        left.write_bytes(bytes(colors[0]) * (n // 2 * stride))
+        right.write_bytes(bytes(colors[1]) * ((n - n // 2) * stride))
         out.unlink(missing_ok=True)
         subprocess.run([
             self.binary, "--preset", preset, "--frames", str(n), "--width", str(width),
@@ -65,8 +65,8 @@ class MediaFixture(unittest.TestCase):
         ], check=True, env=self.env, timeout=20)
         pixels = out.read_bytes()
         self.assertEqual(len(pixels), 4 * stride * n)
-        self.assertEqual(pixels[:4 * stride], bytes(A) * stride)
-        self.assertEqual(pixels[-4 * stride:], bytes(B) * stride)
+        self.assertEqual(pixels[:4 * stride], bytes(colors[0]) * stride)
+        self.assertEqual(pixels[-4 * stride:], bytes(colors[1]) * stride)
         return [tuple(pixels[i:i + 4]) for i in range(0, len(pixels), stride * 4)]
 
 
