@@ -5,6 +5,8 @@
 #include "sequence-curve.hpp"
 #include "sequence-color-cube.hpp"
 #include "ae-turbulence.hpp"
+#include "arc-light.hpp"
+#include "sequence-light-blur.hpp"
 
 namespace qcut::transitions {
 
@@ -15,7 +17,7 @@ class ArcFlash {
 
   using Pair = ae::Turbulence::Pair;
   using Plane = std::vector<std::uint8_t>;
-  Plane sobel_, source_, temp_, spectrum_, charge_, glow_, wide_, mask_, blur_;
+  Plane sobel_, source_, temp_, spectrum_, charge_, glow_, wide_;
   static Pair gradient(float x, float y, float variant, float seconds) {
     const bool staticField = seconds < 0;
     const auto frac = ae::Turbulence::fraction;
@@ -76,7 +78,7 @@ class ArcFlash {
         const float k = std::exp(-.5f * i * i * std::pow(15.f / 16, 2.f));
         const float v = src.sampleXY(input, x * src.width / dst.width + (horizontal ? i * step : 0),
                                      y * src.height / dst.height + (horizontal ? 0 : i * step))[0];
-        total += std::pow(v / 255, 2.2f) * k;
+        total += sequenceLinearLight(v) * k;
         norm += k;
       }
       const float c = std::pow(total / norm, 1 / 2.2f) * 255;
@@ -84,63 +86,7 @@ class ArcFlash {
     });
   }
 
-  static void bloomPass(const Sampler& src, const Sampler& dst, Pixels input, Output output, float width,
-                        int quality, bool horizontal) {
-    const float scale = width * dst.width;
-    const float step = std::max(1.f, 1.4f * scale / quality);
-    float coeff[21][3]{};
-    int taps = 0;
-    Color norm{1, 1, 1};
-    for (float d = 1; d <= scale * 1.4f && taps < quality; d += step) {
-      for (int i = 0; i < 3; ++i) {
-        const float r = scale * (1 + .2f * i);
-        coeff[taps][i] = d > r ? 0 : std::exp(-2.88f * d * d / (r * r));
-        norm[i] += 2 * coeff[taps][i];
-      }
-      ++taps;
-    }
-    ae::parallelPass(dst, output, [&](float x, float y, std::size_t) {
-      auto sample = [&](float d) {
-        return ae::texture(
-            src, input,
-            {(x + (horizontal ? d : 0)) / dst.width, (y + (horizontal ? 0 : d)) / dst.height});
-      };
-      auto c = sample(0);
-      for (int t = 0; t < taps; ++t) {
-        const auto a = sample(1 + t * step), b = sample(-1 - t * step);
-        for (int i = 0; i < 3; ++i) c[i] += (a[i] + b[i]) * coeff[t][i];
-      }
-      for (int i = 0; i < 3; ++i) c[i] /= norm[i];
-      return c;
-    });
-  }
-
-  void bloom(const Sampler& image, Pixels src, Output out, float threshold, bool wide) {
-    const std::size_t width = std::min<std::size_t>(image.width, 180);
-    const Sampler small(width, std::max<std::size_t>(1, width * image.height / image.width));
-    const Sampler pre = small;
-    mask_.resize(4 * pre.width * pre.height);
-    blur_.resize(4 * small.width * small.height);
-    temp_.resize(blur_.size());
-    ae::parallelPass(pre, mask_, [&](float x, float y, std::size_t) {
-      auto c = ae::texture(image, src, {x / pre.width, y / pre.height});
-      float sum = c[0] + c[1] + c[2];
-      float k = 0;
-      for (int i = 0; i < 3; ++i) k += std::max(0.f, c[i] - 255 * threshold);
-      for (int i = 0; i < 3; ++i) c[i] *= k / std::max(1e-6f, sum) / (1 - threshold);
-      return c;
-    });
-    bloomPass(pre, small, mask_, temp_, wide ? .15f : .03f, wide ? 20 : 10, true);
-    bloomPass(small, small, temp_, blur_, wide ? .15f : .03f, wide ? 20 : 10, false);
-    const Color tint = wide ? Color{252, 229, 205} : Color{252, 238, 223};
-    ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
-      auto c = readColor(src, i);
-      auto l = ae::texture(small, blur_, {x / image.width, y / image.height});
-      for (int j = 0; j < 3; ++j) c[j] += (255 - c[j]) * l[j] * tint[j] * (wide ? 6 : 3) / (255 * 255);
-      return c;
-    });
-  }
-
+  ArcLight light_;
   void illuminate(const Sampler& image, Pixels src, double t, double p) {
     const Sampler plane(std::max<std::size_t>(1, image.width * 7 / 10),
                         std::max<std::size_t>(1, image.height * 7 / 10));
@@ -186,13 +132,16 @@ class ArcFlash {
                              : -.22f * sequenceCurve(pos, {1, 0, .935935003, .841863851});
     field(plane, first ? .7f - .1f * zoom : .6f + .1f * zoom, -1, 10, bias, plane, {}, spectrum_);
     field(image, .5f, (360 + p * 400) / 36, 5, 0, plane, source_, charge_);
-    bloom(image, charge_, glow_, first ? .05f : 0, false);
-    bloom(image, glow_, wide_, .10f, true);
-    ae::parallelPass(image, glow_, [&](float, float, std::size_t i) {
-      auto c = readColor(wide_, i);
+    // The edge accent uses the unmodified charge. Only the glow receives half a stop before
+    // thresholding.
+    ae::parallelPass(image, wide_, [&](float, float, std::size_t i) {
+      auto c = readColor(charge_, i);
       for (int j = 0; j < 3; ++j) c[j] *= 1.1706199f;
       return c;
     });
+    light_.screen(image, wide_, glow_, first ? .05f : 0, false);
+    light_.screen(image, glow_, wide_, .10f, true);
+    wide_.swap(glow_);
   }
 
   static ae::UV shake(double t) {
