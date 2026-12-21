@@ -12,6 +12,7 @@
 #include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
+#include "ae-shadow-highlights.hpp"
 #include "ae-spectral-glow.hpp"
 #include "ae-center-wave.hpp"
 #include "ae-sway.hpp"
@@ -212,7 +213,7 @@ class CompositionGraph {
         node.radiance.emplace().read(archive);
       } else if (node.op == "premultiply") {
         checkMedia(a.index == b.index);
-      } else if (node.op == "channel-glow") {
+      } else if (node.op == "channel-glow" || node.op == "wide-channel-glow") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
         node.vertical.read(archive, 0, 1);
@@ -357,6 +358,13 @@ class CompositionGraph {
       } else if (node.op == "sway") {
         checkMedia(a.index == b.index);
         node.sway.emplace().read(archive);
+      } else if (node.op == "shadow-highlights") {
+        archive.record(node.dark, node.light);
+        checkMedia(a.index == b.index && std::abs(node.dark) <= 1 && std::abs(node.light) <= 1);
+        node.amount.read(archive, 0, 1);
+      } else if (node.op == "gamma-blur") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 256);
       } else if (node.op == "glow") {
         archive.record(node.quality, node.threshold, node.radius);
         checkMedia(node.threshold >= 0 && node.threshold <= 1 && node.radius >= 0 && node.radius <= 2000);
@@ -443,8 +451,10 @@ class CompositionGraph {
         node.patch->draw(image, back, target, local);
       } else if (node.arc) {
         node.arc->draw(image, back, target, local);
-      } else if (node.op == "channel-glow") {
-        channelGlow_.add(image, back, target, node.vertical.at(local), node.amount.at(local));
+      } else if (node.op == "channel-glow" || node.op == "wide-channel-glow") {
+        const auto kernel = node.op == "wide-channel-glow" ? ChannelGlow::Profile::Wide
+                                                           : ChannelGlow::Profile::Compact;
+        channelGlow_.add(image, back, target, node.vertical.at(local), node.amount.at(local), kernel);
       } else if (node.signal) {
         node.signal->draw(image, back, target, local, scratch_);
       } else if (node.grade) {
@@ -646,6 +656,10 @@ class CompositionGraph {
                    node.strength * local + node.center);
       } else if (node.sway) {
         node.sway->draw(image, back, target, local);
+      } else if (node.op == "shadow-highlights") {
+        shadowHighlights(image, back, target, node.dark, node.light, node.amount.at(local));
+      } else if (node.op == "gamma-blur") {
+        horizontal(image, back, target, int(node.amount.at(local)), false);
       } else if (node.op == "glow") {
         glow_.apply(image, back, target, node.amount.at(local), node.quality, node.threshold, node.radius);
       } else if (node.op == "displace") {
