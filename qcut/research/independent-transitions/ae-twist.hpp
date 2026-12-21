@@ -3,6 +3,7 @@
 #include "ae-brightness.hpp"
 #include "ae-keyframes.hpp"
 #include "ae-transform.hpp"
+#include "ae-triangle.hpp"
 #include <numbers>
 
 namespace qcut::transitions::ae {
@@ -11,7 +12,7 @@ class Twist {
   Sampler image_;
   AEInputs inputs_;
   std::vector<std::uint8_t> dark_, front_, back_;
-  struct Vertex { float x, y, u, v; };
+  using Vertex = MeshVertex;
 
   struct Projection {
     float angle, light, cosine, sine;
@@ -56,38 +57,9 @@ class Twist {
   }
 
   void triangle(Pixels src, Output dst, Vertex a, Vertex b, Vertex c, float strength) {
-    const float dx = b.x - a.x, dy = b.y - a.y, ex = c.x - a.x, ey = c.y - a.y;
-    const float det = dx * ey - dy * ex;
-    if (std::abs(det) < 1e-8f) return;
-    // Coverage uses snapped vertices. Interpolation uses their original positions.
-    const auto snap = [](float x) { return std::nearbyint(x * 256) / 256; };
-    const float x0 = snap(a.x), y0 = snap(a.y);
-    const float ax = snap(b.x) - x0, ay = snap(b.y) - y0;
-    const float bx = snap(c.x) - x0, by = snap(c.y) - y0;
-    const float area = ax * by - ay * bx;
-    if (area == 0) return;
-    const float dir = area > 0 ? 1 : -1;
-    const auto edge = [](float ux, float uy, float vx, float vy) {
-      return ux * vy > uy * vx || (ux * vy == uy * vx && (uy > 0 || (uy == 0 && ux < 0)));
-    };
-    const int minX = std::max(0, int(std::min({a.x, b.x, c.x})));
-    const int maxX = std::min(int(image_.width - 1), int(std::max({a.x, b.x, c.x})));
-    const int minY = std::max(0, int(std::min({a.y, b.y, c.y})));
-    const int maxY = std::min(int(image_.height - 1), int(std::max({a.y, b.y, c.y})));
-    for (int y = minY; y <= maxY; ++y) {
-      for (int x = minX; x <= maxX; ++x) {
-        const float px = x + .5f - a.x, py = y + .5f - a.y;
-        const float p = (px * ey - py * ex) / det, q = (dx * py - dy * px) / det;
-        const float sx = x + .5f - x0, sy = y + .5f - y0;
-        if (!edge(ax * dir, ay * dir, sx, sy) ||
-            !edge((bx - ax) * dir, (by - ay) * dir, sx - ax, sy - ay) ||
-            !edge(-bx * dir, -by * dir, sx - bx, sy - by)) continue;
-        const float u = a.u + (b.u - a.u) * p + (c.u - a.u) * q;
-        const float v = a.v + (b.v - a.v) * p + (c.v - a.v) * q;
-        const auto pixel = texture(image_, src, {u, 1 - v});
-        storeColor(dst, 4 * (y * image_.width + x), shade(pixel, u, v, strength));
-      }
-    }
+    rasterTriangle(image_, dst, a, b, c, [&](float u, float v) {
+      return shade(texture(image_, src, {u, 1 - v}), u, v, strength);
+    });
   }
 
   void draw(Pixels src, Output dst, const Projection& p, bool back) {
