@@ -2,6 +2,7 @@
 #include <span>
 
 #include "ae-shimmer.hpp"
+#include "ae-chroma-lens.hpp"
 #include "ae-curved-plane.hpp"
 #include "ae-bezier-patch.hpp"
 #include "ae-orbit.hpp"
@@ -12,6 +13,8 @@
 #include "ae-fixed-axis.hpp"
 #include "ae-page-peel.hpp"
 #include "ae-droplet.hpp"
+#include "ae-print-grain.hpp"
+#include "ae-halftone.hpp"
 #include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
@@ -23,6 +26,7 @@
 #include "ae-drop-shadow.hpp"
 #include "ae-photo-plane.hpp"
 #include "ae-inflate.hpp"
+#include "ae-fisheye.hpp"
 #include "ae-graph-motion.hpp"
 #include "ae-media-layer.hpp"
 #include "ae-wave.hpp"
@@ -177,6 +181,9 @@ class CompositionGraph {
         checkMedia(a.index == b.index);
         archive.record(node.fill[0], node.fill[1], node.fill[2], node.alpha);
         for (float c : node.fill) checkMedia(c >= 0 && c <= 255);
+      } else if (node.op == "fisheye") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, -1, 1, true);
       } else if (node.op == "inflate") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
@@ -404,6 +411,14 @@ class CompositionGraph {
       } else if (node.op == "gamma-blur") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 256);
+      } else if (node.op == "graded-tone" || node.op == "harmonic-shake" ||
+                 node.op == "chroma-lens") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 1);
+      } else if (node.op == "animated-glow") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 8);
+        node.vertical.read(archive, 0, 2000);
       } else if (node.op == "glow") {
         archive.record(node.quality, node.threshold, node.radius);
         checkMedia(node.threshold >= 0 && node.threshold <= 1 && node.radius >= 0 && node.radius <= 2000);
@@ -422,6 +437,14 @@ class CompositionGraph {
                    node.quality >= .25f && node.quality <= 1);
         node.amount.read(archive, 0, 1);
         node.vertical.read(archive, -36000, 36000);
+      } else if (node.op == "print-grain") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 1);
+      } else if (node.op == "print-dots") {
+        archive.record(node.radius, node.center, node.smoothing, node.invert, node.quality);
+        checkMedia(a.index == b.index && node.radius >= 1 && node.radius <= 2048 &&
+                   std::abs(node.center) <= 360 && node.smoothing >= 0 && node.smoothing <= 1 &&
+                   node.quality >= .1f && node.quality <= 1);
       } else if (node.op == "aperture") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 500);
@@ -541,6 +564,8 @@ class CompositionGraph {
           const float k = alpha / 255;
           return Color{node.fill[0] * k, node.fill[1] * k, node.fill[2] * k, alpha};
         });
+      } else if (node.op == "fisheye") {
+        fisheye(image, back, target, node.amount.at(local));
       } else if (node.op == "inflate") {
         Inflate::draw(image, back, target, node.amount.at(local));
       } else if (node.plane) {
@@ -728,8 +753,21 @@ class CompositionGraph {
         shadowHighlights(image, back, target, node.dark, node.light, node.amount.at(local));
       } else if (node.op == "gamma-blur") {
         horizontal(image, back, target, int(node.amount.at(local)), false);
+      } else if (node.op == "graded-tone") {
+        gradedTone(image, back, target, node.amount.at(local));
+      } else if (node.op == "harmonic-shake") {
+        harmonicShake(image, back, target, node.amount.at(local), local);
+      } else if (node.op == "chroma-lens") {
+        chromaLens(image, back, target, node.amount.at(local));
+      } else if (node.op == "animated-glow") {
+        glow_.apply(image, back, target, node.amount.at(local), 1, 0, node.vertical.at(local));
       } else if (node.op == "glow") {
         glow_.apply(image, back, target, node.amount.at(local), node.quality, node.threshold, node.radius);
+      } else if (node.op == "print-grain") {
+        PrintGrain::draw(image, back, target, node.amount.at(local));
+      } else if (node.op == "print-dots") {
+        comicDots(image, back, target, scratch_, node.radius, node.center, node.smoothing,
+                  node.invert, node.quality);
       } else if (node.op == "aperture") {
         aperture(image, back, target, node.amount.at(local), node.vertical.at(local));
       } else if (node.op == "water-offset") {
