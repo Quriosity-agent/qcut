@@ -659,5 +659,26 @@
 		"packageHash": "1648576d43d562b13e7ac86a501e7022",
 		"mode": "arc-flash",
 		"frames": 41
+	},
+	{
+		"id": "seq-tunnel",
+		"resourceId": "7341295618863665690",
+		"packageHash": "6d6fa95fe1414d4b4a45db9ddec0ee9b",
+		"mode": "tunnel",
+		"frames": 32
+	},
+	{
+		"id": "seq-box-zoom",
+		"resourceId": "7398512469884277260",
+		"packageHash": "c47bf19813c863674b3772621008648d",
+		"mode": "box-zoom",
+		"frames": 44
+	},
+	{
+		"id": "seq-spotlight",
+		"resourceId": "7325700559556579878",
+		"packageHash": "1d0642ba774a813268c957cca7ea400e",
+		"mode": "spotlight",
+		"frames": 42
 	}
 ]
