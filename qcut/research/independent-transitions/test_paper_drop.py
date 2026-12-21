@@ -35,6 +35,30 @@ class PaperDropTests(MediaFixture):
                 self.assertEqual(frames[5], color)
                 self.assertEqual(frames[18], B)
 
+    def test_middle_scrap_reveals_right_rim_before_right_scrap_falls(self):
+        from PIL import Image
+
+        folder = self.create() / "horz"
+        Image.new("RGBA", (8, 8)).save(folder / "leftMask.png")
+        gold, cyan = (210, 190, 35, 255), (35, 190, 210, 255)
+        for name, start, stop, rim_end, color in (("mid", 16, 44, 23, gold),
+                                                   ("right", 30, 58, 40, cyan)):
+            mask = Image.new("RGBA", (64, 64))
+            mask.paste((0, 0, 0, 255), (start, 0, stop, 64))
+            mask.save(folder / f"{name}Mask.png")
+            rim = Image.new("RGBA", (64, 64))
+            rim.paste(color, (start, 0, rim_end, 64))
+            rim.save(folder / f"{name}.png")
+        self.build()
+        movie = self.render_frames(np.full((64, 64, 4), A, dtype=np.uint8),
+                                   np.full((64, 64, 4), B, dtype=np.uint8),
+                                   preset="seq-unit", n=21)
+        # At x=34 the middle matte initially hides the cyan rim underneath.
+        np.testing.assert_array_equal(movie[[5, 7, 12], 14, 34], [A, cyan, B])
+        np.testing.assert_array_equal(movie[[5, 7, 9], 46, 34], [A, A, cyan])
+        np.testing.assert_array_equal(movie[7, [14, 46], 19], [B, gold])
+        np.testing.assert_array_equal(movie[12, [14, 46], 48], [B, A])
+
     def test_freezes_last_drawn_frame(self):
         self.create()
         self.build()
