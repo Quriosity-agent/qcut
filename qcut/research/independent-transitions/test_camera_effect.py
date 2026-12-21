@@ -289,6 +289,15 @@ int main() {
         {97.882f, 27.717f, 107.496f, 255}, {0, 20, 200, 255}, .35);
   check("camera-glass-flip", {132.842f, 31.829f, 44.608f, 181.988f},
         {127.252f, 48.449f, 138.467f, 255}, {41.66f, 31.823f, 145.8f, 181.988f}, .35);
+  // The three scattered scenes use the same fixed tile order and offsets as the probe.
+  check("camera-tile-rise", {165.246f, 19.949f, 15.933f, 255},
+        {94.682f, 19.644f, 91.256f, 255}, {18.15f, 19.486f, 174.702f, 255});
+  check("camera-screen-spin", {129.546f, 16.502f, 21.079f, 255},
+        {53.039f, 12.641f, 67.474f, 255}, {17.393f, 16.924f, 149.917f, 255});
+  check("camera-space-collage", {26.538f, 3.447f, 5, 255},
+        {6.712f, 2.981f, 22.809f, 255}, {0, 3.04f, 30.402f, 255});
+  check("camera-poly-cube", {37.147f, 5.011f, 10.187f, 64.052f},
+        {8.771f, 3.786f, 29.282f, 52.415f}, {4.502f, 8.188f, 78.504f, 106.921f}, .5);
   tileMask();
   assert(!CameraEffect::supports("camera-test"));
   try {
