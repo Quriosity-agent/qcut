@@ -12,12 +12,14 @@ class GaussianBlur {
   };
   std::vector<Tap> taps_;
   float samples_;
-  bool mirrorEncoded_, directional_;
+  bool mirrorEncoded_, directional_, glow_ = false;
 
   static float directionalSamples(float amount) {
     if (amount <= 10) return amount < 2.5f ? std::round(.8f * amount) : .8f * amount;
     if (amount <= 50) return (.7f * amount + 2) * .78f;
-    return (.5f * amount + 10) * .66f;
+    if (amount <= 200) return (.5f * amount + 10) * .66f;
+    if (amount <= 500) return (.25f * amount + 60) * .7f;
+    return (.125f * amount + 100) * .8f;
   }
 
   static float radiusFor(const Sampler& full, float amount) {
@@ -45,8 +47,8 @@ class GaussianBlur {
     const auto extent = int(vertical ? size.height : size.width);
     const auto stride = vertical ? int(size.width) * 4 : 4;
     // Directional weights use UV distances even when the offset is aspect-corrected.
-    const bool encoded = mirrorEncoded_ || directional_;
-    const float falloff = directional_ ? 4.5f * uvScale * uvScale : 3.125f;
+    const bool encoded = mirrorEncoded_ || directional_ || glow_;
+    const float falloff = directional_ && !glow_ ? 4.5f * uvScale * uvScale : 3.125f;
     taps_.clear();
     for (int i = 1; i <= samples_; ++i) {
       const float t = i / samples_;
@@ -105,7 +107,8 @@ class GaussianBlur {
   static std::size_t reduce(std::size_t dimension, float amount, bool directional) {
     if (directional) {
       // Lua truncates the product in double precision (180 * .7 maps to 125).
-      const double scale = amount <= 10 ? .8 : amount <= 50 ? .7 : .5;
+      const double scale = amount <= 10 ? .8 : amount <= 50 ? .7 :
+                           amount <= 200 ? .5 : amount <= 500 ? .25 : .125;
       return std::max<std::size_t>(1, dimension * scale);
     }
     return std::max<std::size_t>(1, dimension / (amount <= 100 ? 2 : 4));
@@ -116,6 +119,12 @@ class GaussianBlur {
   GaussianBlur(const Sampler& full, float amount, bool directional = false)
       : samples_(samples(amount)), mirrorEncoded_(false), directional_(directional),
         size(reduce(full.width, amount, directional), reduce(full.height, amount, directional)) {}
+
+  static GaussianBlur glow(const Sampler& full, float amount) {
+    GaussianBlur blur(full, amount, true);
+    blur.glow_ = true;
+    return blur;
+  }
 
   static GaussianBlur matte(const Sampler& full, float amount, float quality) {
     if (!(quality >= 0 && quality <= 1)) throw std::invalid_argument("Invalid matte quality");
