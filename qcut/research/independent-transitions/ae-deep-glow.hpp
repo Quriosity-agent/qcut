@@ -109,7 +109,35 @@ class DeepGlow {
     });
   }
 
+  void accumulate(const Sampler& image, const Sampler& reduced, Pixels src, float exposure,
+                  float threshold, float radius, int passes) {
+    light_.resize(src.size());
+    reduced_.resize(4 * reduced.width * reduced.height);
+    work_.resize(reduced_.size());
+    parallelPass(image, light_, [&](float, float, std::size_t offset) {
+      auto base = readColor(src, offset);
+      for (int c = 0; c < 4; ++c) {
+        float v = base[c] / 255;
+        if (c != 3 && v < threshold) v *= v * (.5f / threshold);
+        base[c] = 255 * v * v;
+      }
+      return base;
+    });
+    // The final screen blend reads the odd ping-pong target, last written by pass three or seven.
+    for (int i = 1; i <= passes; ++i) spread(image, reduced, i, exposure, radius);
+  }
+
  public:
+  // Borrow the raw glow until the next draw, for materials with their own tint and alpha.
+  Pixels threePass(const Sampler& image, Pixels src) {
+    if (src.size() != 4 * image.width * image.height)
+      throw std::invalid_argument("Invalid three-pass glow input");
+    const Sampler reduced(std::max<std::size_t>(1, image.width / 20),
+                          std::max<std::size_t>(1, image.height / 20));
+    accumulate(image, reduced, src, 2, 0, 500, 3);
+    return light_;
+  }
+
   enum class Backend { Bypass, CPU, Metal };
 
   Backend apply(const Sampler& image, Pixels src, Output out, float exposure, float quality = 1,
@@ -130,20 +158,7 @@ class DeepGlow {
 #ifdef QCUT_METAL_AE_GLOW
     if (applyMetal(image, reduced, src, out, exposure, threshold, radius)) return Backend::Metal;
 #endif
-    light_.resize(out.size());
-    reduced_.resize(4 * reduced.width * reduced.height);
-    work_.resize(reduced_.size());
-    parallelPass(image, light_, [&](float, float, std::size_t offset) {
-      auto base = readColor(src, offset);
-      for (int c = 0; c < 4; ++c) {
-        float v = base[c] / 255;
-        if (c != 3 && v < threshold) v *= v * (.5f / threshold);
-        base[c] = 255 * v * v;
-      }
-      return base;
-    });
-    // The final screen blend reads the odd ping-pong target, last written by pass seven.
-    for (int i = 1; i <= 7; ++i) spread(image, reduced, i, exposure, radius);
+    accumulate(image, reduced, src, exposure, threshold, radius, 7);
     parallelPass(image, out, [&](float, float, std::size_t offset) {
       auto base = readColor(src, offset);
       auto glow = readColor(light_, offset);
