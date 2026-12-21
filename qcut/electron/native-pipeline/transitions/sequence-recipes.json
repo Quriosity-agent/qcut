@@ -596,5 +596,12 @@
 		"packageHash": "4826e5737f247bac37018ad680673d20",
 		"mode": "paper-drop",
 		"frames": 1
+	},
+	{
+		"id": "seq-viewfinder",
+		"resourceId": "7100849808784495135",
+		"packageHash": "43b2d53edfb7885dd118cc320b2ca195",
+		"mode": "viewfinder",
+		"frames": 1
 	}
 ]
