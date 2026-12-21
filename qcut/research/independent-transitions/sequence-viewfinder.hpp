@@ -115,6 +115,7 @@ class Viewfinder {
                                                        .5f - (py - h * .5f) / diameter)
                                  : Color{0, 0, 0, 255};
       for (const auto& mark : marks) mark.add(matte, u, v);
+      // Native marks contribute premultiplied ink, then the summed matte controls the mix.
       auto color = mixColor(readColor(video, i), matte, amount * matte[3] / 255);
       color[3] = 255;
       return color;
