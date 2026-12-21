@@ -128,7 +128,7 @@ class Sequence {
   }
 
  public:
-  Sequence(std::size_t width, std::size_t height, std::string_view id)
+  Sequence(std::size_t width, std::size_t height, std::string_view id, double step = 0)
       : image_(width, height), archive_(id), plate_(readPlate()) {
     ae::checkMedia(int(plate_.frames.size()) == count_);
     if (mode_ == "matte" || mode_ == "screen" || mode_ == "film") {
@@ -146,7 +146,7 @@ class Sequence {
     if (mode_ == "cyan-sweep") cyanSweep_.emplace(archive_, plate_);
     if (mode_ == "film-hold") filmHold_.emplace(archive_, plate_);
     if (mode_ == "spring-flare") springFlare_.emplace(archive_, plate_);
-    if (mode_ == "convergence") convergence_.emplace(archive_, plate_);
+    if (mode_ == "convergence") convergence_.emplace(archive_, plate_, step);
     if (mode_ == "peel") peel_.emplace(archive_);
     if (count_ == 1) {
       if (mode_ == "paper-drop") paper_.emplace(archive_);
