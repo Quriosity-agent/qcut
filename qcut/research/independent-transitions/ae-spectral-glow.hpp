@@ -12,6 +12,13 @@ class SpectralGlow {
   std::array<float, 256> channel_{};
   float lastThreshold_ = -1;
 
+  static Color overClear(Color result) {
+    // The additive target blends against clear with SRC_ALPHA for all four channels.
+    const float alpha = result[3] / 255;
+    for (auto& value : result) value = std::min(value, 255.f) * alpha;
+    return result;
+  }
+
   void highlight(const Sampler& image, Pixels source, float threshold) {
     if (threshold != lastThreshold_) {
       lastThreshold_ = threshold;
@@ -58,6 +65,12 @@ class SpectralGlow {
  public:
   void add(const Sampler& image, Pixels source, Output dst, float threshold, float strength,
            int radius, float resolution) {
+    if (strength == 0) {
+      parallelPass(image, dst, [&](float, float, std::size_t i) {
+        return overClear(readColor(source, i));
+      });
+      return;
+    }
     highlight(image, source, threshold);
     const Sampler grid(std::max(1.f, image.width * resolution),
                        std::max(1.f, image.height * resolution));
@@ -71,10 +84,7 @@ class SpectralGlow {
       auto result = readColor(source, i);
       for (int c = 0; c < 3; ++c) result[c] += gain * light[c];
       result[3] += gain * light[3] * (1 - result[3] / 255);
-      // The additive target blends against clear with SRC_ALPHA for all four channels.
-      const float alpha = result[3] / 255;
-      for (auto& value : result) value = std::min(value, 255.f) * alpha;
-      return result;
+      return overClear(result);
     });
   }
 };
