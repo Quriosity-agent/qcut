@@ -27,7 +27,9 @@ FIELDS = {
     "sweep-blur": {"amount", "degrees", "quality"},
     "bezier-patch": {"points"},
     "bridge-backing": set(),
-    "analog-signal": {"amount", "strength", "dispersion", "quality", "sharpen"},
+    "dilate-alpha": {"radius"},
+    "soft-glow": {"low", "high", "radius"},
+    "analog-signal": {"hueNoise", "amount", "strength", "dispersion", "quality", "sharpen"},
     "signal-filter": {"amount"},
     "channel-glow": {"amount", "threshold"},
     "light-grade": {"amount", "contrast", "pivot", "opacity"},
@@ -101,7 +103,7 @@ UNARY_OPS = {
     "legacy-gaussian", "edge-bow",
     "arch", "bulge",
     "sweep-blur", "bezier-patch",
-    "analog-signal", "bridge-backing",
+    "analog-signal", "bridge-backing", "dilate-alpha", "soft-glow",
     "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
@@ -295,6 +297,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
         origin = number(node.get("origin", 0), -60, 60)
         rate = number(node.get("rate", 1), -32, 32)
         token = "smooth-neutral-key" if op == "neutral-key" and "smoothness" in node else op
+        if op == "analog-signal" and "hueNoise" in node:
+            token = "hue-signal"
         if op == "turbulence" and ("complexity" in node or "pinEdges" in node):
             token = "fractal-turbulence"
         if op == "zoom-blur" and "centerY" in node:
@@ -370,11 +374,18 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
         elif op in ("channel-glow", "wide-channel-glow"):
             write_track(stream, line, node.get("amount", 1), (1, 0, 1))
             write_track(stream, line, node.get("threshold", .5), (.5, 0, 1))
+        elif op == "dilate-alpha":
+            write_track(stream, line, node.get("radius", 0), (0, 0, 60), angle=True)
+        elif op == "soft-glow":
+            line(stream, number(node.get("low", .5), 0, .999), number(node.get("radius", 50), 20, 500))
+            write_track(stream, line, node.get("high", 1), (1, 0, 1))
         elif op == "analog-signal":
             from import_ae_media import write_signal_cube
             for key, default, limit in (("amount", 0, 1.2), ("strength", 1, 1), ("dispersion", 0, 2),
                                         ("quality", 0, 1), ("sharpen", 0, .1)):
                 write_track(stream, line, node.get(key, default), (default, 0, limit))
+            if token == "hue-signal":
+                write_track(stream, line, node["hueNoise"], (0, 0, 1))
             write_signal_cube(stream, root)
         elif op == "signal-filter":
             from import_ae_media import write_signal_cube
