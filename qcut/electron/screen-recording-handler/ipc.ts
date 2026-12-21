@@ -10,6 +10,7 @@ import {
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import type {
+	ActiveScreenRecordingSession,
 	ScreenCaptureSource,
 	StartScreenRecordingOptions,
 	StartScreenRecordingResult,
@@ -51,117 +52,130 @@ import { diagnoseScreenRecording } from "./diagnostics.js";
 import { probeMediaDurationMs } from "../ffmpeg/utils.js";
 
 const cursorRecorder = new CursorTelemetryRecorder();
-let isFinalizingRecording = false;
 
-async function discardActiveSession({
-	sessionData,
+interface PendingStop {
+	interrupt: () => void;
+	result: Promise<StopScreenRecordingResult>;
+}
+
+let pendingStop: PendingStop | null = null;
+
+function claimRecording({
+	session,
+	discard,
 }: {
-	sessionData: NonNullable<ReturnType<typeof getActiveSession>>;
-}): Promise<{
-	filePath: string;
-	bytesWritten: number;
-	durationMs: number;
-}> {
+	session: ActiveScreenRecordingSession;
+	discard: boolean;
+}): PendingStop {
+	setActiveSession(null);
+	const { fileStream, writeQueue } = session;
+	let interrupted = false;
+	let unblock!: () => void;
+	const forced = new Promise<void>((resolve) => {
+		unblock = resolve;
+	});
+	const drained = writeQueue.then(() => {
+		if (!interrupted && !fileStream.closed) return closeStream({ fileStream });
+	});
+	const interrupt = () => {
+		if (interrupted) return;
+		interrupted = true;
+		// A destroyed stream need not complete a pending write callback.
+		unblock();
+		if (!fileStream.destroyed) fileStream.destroy();
+	};
+	const result = finishRecording({
+		session,
+		discard,
+		ready: Promise.race([forced, drained]),
+	}).finally(() => {
+		pendingStop = null;
+	});
+	pendingStop = { interrupt, result };
+	return pendingStop;
+}
+
+async function finishRecording({
+	session,
+	discard,
+	ready,
+}: {
+	session: ActiveScreenRecordingSession;
+	discard: boolean;
+	ready: Promise<void>;
+}): Promise<StopScreenRecordingResult> {
+	const now = Date.now();
+	const wallDurationMs = Math.max(0, now - session.startedAt);
+	let durationMs = Math.max(
+		0,
+		now - (session.firstChunkAt ?? session.startedAt)
+	);
+	let durationVerified = false;
 	try {
-		const durationMs = Math.max(0, Date.now() - sessionData.startedAt);
-		await sessionData.writeQueue;
-		await closeStream({ fileStream: sessionData.fileStream });
-		await cleanupSessionFiles({ sessionData });
+		const telemetry = cursorRecorder.isRecording()
+			? cursorRecorder.stop()
+			: null;
+		await ready;
+		let filePath: string | null = null;
+		let bytesWritten = session.bytesWritten;
+		if (discard) {
+			await cleanupSessionFiles({ sessionData: session });
+		} else {
+			filePath = await finalizeRecordingOutput({ sessionData: session });
+			bytesWritten = await getFileSize({ filePath });
+			if (!bytesWritten) throw new Error("Final recording is missing or empty");
+			try {
+				durationMs = await probeMediaDurationMs({ mediaPath: filePath });
+				durationVerified = true;
+			} catch {
+				// Keep the first-chunk estimate if probing is unavailable.
+			}
+			if (telemetry) {
+				try {
+					await writeCursorTelemetry(filePath, telemetry);
+				} catch {
+					// A sidecar failure must not discard the video.
+				}
+			}
+		}
 		return {
-			filePath: sessionData.filePath,
-			bytesWritten: sessionData.bytesWritten,
+			success: true,
+			filePath,
+			bytesWritten,
 			durationMs,
+			discarded: discard,
+			wallDurationMs,
+			firstChunkAt: session.firstChunkAt,
+			chunkCount: session.chunkCount,
+			durationVerified,
 		};
-	} catch (error: unknown) {
+	} catch (error) {
+		if (!session.fileStream.destroyed) session.fileStream.destroy();
+		await cleanupSessionFiles({ sessionData: session });
 		throw new Error(
-			`Failed to discard active screen recording session: ${error instanceof Error ? error.message : String(error)}`
+			`Failed to stop screen recording: ${error instanceof Error ? error.message : String(error)}`
 		);
 	}
 }
 
 export async function forceStopActiveScreenRecordingSession(): Promise<ForceStopScreenRecordingResult> {
-	// Stop cursor telemetry before any file I/O
-	let cursorTelemetryData = null;
-	if (cursorRecorder.isRecording()) {
-		cursorTelemetryData = cursorRecorder.stop();
-	}
+	const session = getActiveSession();
+	const stop =
+		pendingStop ??
+		(session ? claimRecording({ session, discard: false }) : null);
+	if (!stop) return { success: true, wasRecording: false };
 
-	const sessionToStop = getActiveSession();
-	if (!sessionToStop) {
-		return {
-			success: true,
-			wasRecording: false,
-		};
-	}
-
-	setActiveSession(null);
-	isFinalizingRecording = true;
-
-	const wallDurationMs = Math.max(0, Date.now() - sessionToStop.startedAt);
-	let durationMs = sessionToStop.firstChunkAt
-		? Math.max(0, Date.now() - sessionToStop.firstChunkAt)
-		: wallDurationMs;
-
+	stop.interrupt();
 	try {
-		// Destroy the stream immediately — don't use end() which waits for
-		// pending writes and hangs if the renderer is still sending chunks
-		sessionToStop.fileStream.destroy();
-		// Transcode whatever was written so far
-		const finalPath = await finalizeRecordingOutput({
-			sessionData: sessionToStop,
-		});
-		let durationVerified = false;
-		if (finalPath) {
-			try {
-				durationMs = await probeMediaDurationMs({ mediaPath: finalPath });
-				durationVerified = true;
-			} catch {
-				// A finalized file is still returned when ffprobe is unavailable.
-			}
-		}
-
-		// Write cursor telemetry sidecar if available
-		if (cursorTelemetryData && finalPath) {
-			try {
-				await writeCursorTelemetry(finalPath, cursorTelemetryData);
-			} catch {
-				// Sidecar write failure is non-fatal
-			}
-		}
-
+		const { filePath, ...result } = await stop.result;
+		return { ...result, wasRecording: true, filePath: filePath ?? undefined };
+	} catch (error) {
 		return {
-			success: true,
+			success: false,
 			wasRecording: true,
-			filePath: finalPath,
-			bytesWritten: sessionToStop.bytesWritten,
-			durationMs,
-			discarded: false,
-			wallDurationMs,
-			firstChunkAt: sessionToStop.firstChunkAt,
-			chunkCount: sessionToStop.chunkCount,
-			durationVerified,
-		};
-	} catch {
-		// Finalization failed — clean up temp files
-		try {
-			await cleanupSessionFiles({ sessionData: sessionToStop });
-		} catch {
-			// best-effort cleanup
-		}
-		return {
-			success: true,
-			wasRecording: true,
-			filePath: sessionToStop.filePath,
-			bytesWritten: sessionToStop.bytesWritten,
-			durationMs,
 			discarded: true,
-			wallDurationMs,
-			firstChunkAt: sessionToStop.firstChunkAt,
-			chunkCount: sessionToStop.chunkCount,
-			durationVerified: false,
+			error: error instanceof Error ? error.message : String(error),
 		};
-	} finally {
-		isFinalizingRecording = false;
 	}
 }
 
@@ -194,7 +208,7 @@ export function setupScreenRecordingIPC(): void {
 			let createdSession = false;
 
 			try {
-				if (getActiveSession() || isFinalizingRecording) {
+				if (getActiveSession() || pendingStop) {
 					throw new Error("Screen recording is already active");
 				}
 
@@ -426,83 +440,10 @@ export function setupScreenRecordingIPC(): void {
 				throw new Error("Invalid screen recording session id");
 			}
 
-			// Reject late chunks and duplicate stops while keeping the output reserved.
-			setActiveSession(null);
-			isFinalizingRecording = true;
-			try {
-				const shouldDiscard = options.discard ?? false;
-				const wallDurationMs = Math.max(
-					0,
-					Date.now() - sessionToStop.startedAt
-				);
-				let durationMs = sessionToStop.firstChunkAt
-					? Math.max(0, Date.now() - sessionToStop.firstChunkAt)
-					: wallDurationMs;
-				let durationVerified = false;
-
-				// Stop cursor telemetry before draining file I/O
-				let cursorTelemetryData = null;
-				if (cursorRecorder.isRecording()) {
-					cursorTelemetryData = cursorRecorder.stop();
-				}
-
-				try {
-					await sessionToStop.writeQueue;
-				} finally {
-					if (!sessionToStop.fileStream.closed) {
-						await closeStream({ fileStream: sessionToStop.fileStream });
-					}
-				}
-
-				let finalPath: string | null = sessionToStop.filePath;
-				let finalizedBytes = sessionToStop.bytesWritten;
-				if (shouldDiscard) {
-					await cleanupSessionFiles({ sessionData: sessionToStop });
-					finalPath = null;
-				} else {
-					finalPath = await finalizeRecordingOutput({
-						sessionData: sessionToStop,
-					});
-					finalizedBytes = await getFileSize({ filePath: finalPath });
-					try {
-						durationMs = await probeMediaDurationMs({ mediaPath: finalPath });
-						durationVerified = true;
-					} catch {
-						// Keep the first-chunk-based estimate if probing is unavailable.
-					}
-
-					// Write cursor telemetry sidecar alongside the video
-					if (cursorTelemetryData && finalPath) {
-						try {
-							await writeCursorTelemetry(finalPath, cursorTelemetryData);
-						} catch {
-							// Sidecar write failure is non-fatal
-						}
-					}
-				}
-
-				return {
-					success: true,
-					filePath: finalPath,
-					bytesWritten: finalizedBytes || sessionToStop.bytesWritten,
-					durationMs,
-					discarded: shouldDiscard,
-					wallDurationMs,
-					firstChunkAt: sessionToStop.firstChunkAt,
-					chunkCount: sessionToStop.chunkCount,
-					durationVerified,
-				};
-			} catch (error: unknown) {
-				if (!sessionToStop.fileStream.destroyed)
-					sessionToStop.fileStream.destroy();
-				await cleanupSessionFiles({ sessionData: sessionToStop });
-
-				throw new Error(
-					`Failed to stop screen recording: ${error instanceof Error ? error.message : String(error)}`
-				);
-			} finally {
-				isFinalizingRecording = false;
-			}
+			return claimRecording({
+				session: sessionToStop,
+				discard: options.discard ?? false,
+			}).result;
 		}
 	);
 
