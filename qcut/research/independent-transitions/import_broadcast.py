@@ -34,7 +34,7 @@ def write_broadcast(stream, package, timing, *, line, write_texture, sequence_fr
                 raise ValueError("Plate outside the transition package")
             if path.is_symlink() or not path.is_file():
                 raise ValueError("Expected a regular file for each broadcast plate")
-            yield from sequence_frames(path)
+            yield from sequence_frames(path, keep_rgb=mode == "paper-drop" and pattern == "paper")
 
     line(stream, *timing)
     for spec in _LAYOUTS[mode]:
