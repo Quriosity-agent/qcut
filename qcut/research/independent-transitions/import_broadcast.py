@@ -3,6 +3,11 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "pulse-white": (("AmazingFeature/seq/mask_2", "mask_{:03d}", range(31)),),
+    "cyan-sweep": (
+        ("AmazingFeature/seq/a", "{:02d}", range(30)),
+        ("AmazingFeature/image", "filter_1", (0,)),
+    ),
     "tunnel": (
         ("AmazingFeature/seq/1", "1_{:05d}", range(32)),
         ("AmazingFeature/image", "nn1", (0,)),
