@@ -141,11 +141,28 @@ class GaussianBlur {
     return std::max<std::size_t>(1, dimension / (amount <= 100 ? 2 : 4));
   }
 
+  struct FullResolution {};
+  GaussianBlur(const Sampler& full, float amount, FullResolution)
+      : samples_(amount), mirrorEncoded_(false), directional_(false), size(full) {}
+
  public:
   const Sampler size;
   GaussianBlur(const Sampler& full, float amount, bool directional = false)
       : samples_(samples(amount)), mirrorEncoded_(false), directional_(directional),
         size(reduce(full.width, amount, directional), reduce(full.height, amount, directional)) {}
+
+  static void fullResolution(const Sampler& image, Pixels src, Output dst,
+                             float amount, std::vector<std::uint8_t>& scratch) {
+    if (amount < 1) {
+      std::copy(src.begin(), src.end(), dst.begin());
+      return;
+    }
+    scratch.resize(dst.size());
+    GaussianBlur blur(image, amount, FullResolution{});
+    const float radius = radiusFor(image, amount);
+    blur.convolve(src, scratch, false, radius);
+    blur.convolve(scratch, dst, true, radius);
+  }
 
   static GaussianBlur glow(const Sampler& full, float amount) {
     GaussianBlur blur(full, amount, true);
