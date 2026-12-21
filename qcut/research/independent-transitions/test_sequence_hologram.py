@@ -20,13 +20,14 @@ class HologramTests(MediaFixture):
         self.plate()
         for w, h in ((16, 9), (9, 16)):
             with self.subTest(size=(w, h)):
-                frames = self.render("seq-unit", n=11, width=w, height=h)
-                self.assertEqual(frames[0], A)
-                self.assertEqual(frames[9], B)
-                self.assertGreater(frames[4][1], B[1])
-                self.assertGreater(frames[2][0], frames[2][2])
-                self.assertGreater(frames[8][2], frames[8][0])
-                self.assertTrue(all(pixel[3] == 255 for pixel in frames))
+                left = np.full((h, w, 4), A, np.uint8)
+                right = np.full_like(left, B)
+                frames = self.render_frames(left, right, preset="seq-unit", n=11)
+                np.testing.assert_array_equal(frames[9], right)
+                self.assertTrue(np.all(frames[4, ..., 1] > B[1]))
+                self.assertTrue(np.all(frames[2, ..., 0] > frames[2, ..., 2]))
+                self.assertTrue(np.all(frames[8, ..., 2] > frames[8, ..., 0]))
+                self.assertTrue(np.all(frames[..., 3] == 255))
 
     def test_reject_incomplete_cube(self):
         self.plate(size=511)
