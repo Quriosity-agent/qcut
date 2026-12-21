@@ -49,6 +49,7 @@
 #include "ae-halo-glow.hpp"
 #include "ae-fading-zoom.hpp"
 #include "ae-vat-panels.hpp"
+#include "ae-curtain.hpp"
 #include "ae-prism.hpp"
 #include "ae-spin-prism.hpp"
 #include "ae-sharpen.hpp"
@@ -152,6 +153,7 @@ class CompositionGraph {
   std::vector<std::uint8_t> crop_, scratch_;
   WaveEffect wave_;
   HaloGlow halo_;
+  std::optional<Curtain> curtain_;
   ComicSheet comic_;
   std::optional<std::vector<std::uint8_t>> history_;
   double historyTime_ = -1;
@@ -292,6 +294,9 @@ class CompositionGraph {
       } else if (node.op == "row-turbulence") {
         checkMedia(a.index == b.index);
         node.rowNoise.emplace().read(archive);
+      } else if (node.op == "vat-curtain") {
+        checkMedia(!curtain_);
+        curtain_.emplace().read(archive);
       } else if (node.op == "vat-panels") {
         node.panels.emplace().read(archive);
       } else if (node.op == "fading-zoom") {
@@ -651,6 +656,8 @@ class CompositionGraph {
         node.grade->draw(image, back, target, local);
       } else if (node.rowNoise) {
         node.rowNoise->draw(image, back, target, local);
+      } else if (node.op == "vat-curtain") {
+        curtain_->draw(image, back, front, target, local);
       } else if (node.panels) {
         node.panels->draw(image, back, front, target, local, scratch_);
       } else if (node.op == "premultiply") {
