@@ -57,7 +57,7 @@ class ArcFlashTests(MediaFixture):
 
     def test_malformed_cube(self):
         self.plates(size=256)
-        self.probe_failure("seq-unit")
+        self.probe_failure("seq-unit", message="Arc Flash requires a single 512x512 color cube")
 
 
 if __name__ == "__main__":
