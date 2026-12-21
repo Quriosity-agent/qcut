@@ -43,7 +43,20 @@ class MotionPath {
   std::array<Point<N>, 4> points_;
   std::array<double, steps + 1> distance_{};
 
+  // For a constant spatial scale the native distance table can extrapolate far
+  // past the last knot. Keep the exporter's order of operations in that case.
+  static double spatialCubic(double a, double b, double c, double d, double t) {
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#endif
+    const double s = 1 - t;
+    return a * (s * s * s) + 3 * b * (s * s) * t + 3 * c * s * (t * t) + d * (t * t * t);
+  }
+
   Point<N> point(double parameter) const {
+    if constexpr (N == 1) {
+      return {spatialCubic(points_[0][0], points_[1][0], points_[2][0], points_[3][0], parameter)};
+    }
     Point<N> result;
     for (std::size_t i = 0; i < N; ++i) {
       result[i] = cubic(points_[0][i], points_[1][i], points_[2][i], points_[3][i], parameter);
@@ -52,9 +65,10 @@ class MotionPath {
   }
 
  public:
-  MotionPath(Point<N> from, Point<N> outgoing, Point<N> incoming, Point<N> to)
+  MotionPath(Point<N> from, Point<N> outgoing, Point<N> incoming, Point<N> to,
+             double distanceScale = 1)
       : points_{from, outgoing, incoming, to} {
-    static_assert(N == 2 || N == 3);
+    static_assert(N >= 1 && N <= 3);
     auto previous = from;
     for (std::size_t i = 1; i <= steps; ++i) {
       const auto current = point(double(i) / steps);
@@ -63,7 +77,7 @@ class MotionPath {
         const double delta = current[axis] - previous[axis];
         squared += delta * delta;
       }
-      distance_[i] = distance_[i - 1] + std::sqrt(squared);
+      distance_[i] = distance_[i - 1] + std::sqrt(squared) * distanceScale;
       previous = current;
     }
     const double length = distance_.back() + epsilon;
@@ -75,6 +89,10 @@ class MotionPath {
     if (progress >= 1) return points_.back();
     const auto right = std::lower_bound(distance_.begin() + 1, distance_.end() - 1, progress);
     const double left = *(right - 1);
+    if constexpr (N == 1) {
+      const auto step = right - distance_.begin() - 1;
+      return point(double(step) / steps + (1. / steps) * (progress - left) / (*right - left + epsilon));
+    }
     const double fraction = (progress - left) / (*right - left + epsilon);
     return point((double(right - distance_.begin() - 1) + fraction) / steps);
   }
