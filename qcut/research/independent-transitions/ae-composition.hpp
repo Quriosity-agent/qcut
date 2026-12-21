@@ -226,8 +226,8 @@ class Composition {
       const auto source = fetch(layer, t);
       const auto& texture = textures_[layer.texture].size;
       parallelPass(size, dst, [&](float x, float y, std::size_t) {
-        auto pixel = texture.sample(source, x / size.width, y / size.height);
-        pixel[0] = std::nearbyint(pixel[0] * 16) / 16;
+        auto pixel = samplePlate(texture, source, {x / size.width, y / size.height});
+        pixel[0] = std::floor(std::nearbyint(pixel[0] * 16) / 16 + .5f);
         return pixel;
       });
     };
