@@ -135,6 +135,38 @@ export function resolveScreenRecordingQuality({
 	};
 }
 
+export function createCanvasRecorder({
+	stream,
+	quality,
+	mimeType,
+}: {
+	stream: MediaStream;
+	quality: ScreenRecordingQualityProfile;
+	mimeType?: string;
+}): MediaRecorder {
+	const { width, height, videoBitsPerSecond } = quality;
+	const options = { videoBitsPerSecond };
+	if (mimeType) return new MediaRecorder(stream, { ...options, mimeType });
+
+	// At UHD the default VP8 encoder can still have seconds queued when stop() drops pending frames.
+	const avc = "video/x-matroska;codecs=avc1";
+	if (
+		width * height >= UHD_WIDTH * UHD_HEIGHT &&
+		MediaRecorder.isTypeSupported(avc)
+	) {
+		try {
+			return new MediaRecorder(stream, { ...options, mimeType: avc });
+		} catch (error) {
+			if (
+				!(error instanceof DOMException && error.name === "NotSupportedError")
+			) {
+				throw error;
+			}
+		}
+	}
+	return new MediaRecorder(stream, options);
+}
+
 export function resolveContainedCaptureRect({
 	sourceWidth,
 	sourceHeight,
