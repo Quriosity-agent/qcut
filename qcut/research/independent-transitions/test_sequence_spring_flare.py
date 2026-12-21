@@ -32,15 +32,16 @@ class SpringFlareTests(MediaFixture):
         self.assertEqual(frames[107], (52, 53, 120, 255))
 
     def highlight_beams(self):
-        source = np.zeros((180, 240, 4), np.uint8)
-        source[..., 3] = 255
+        black = np.full((180, 240, 4), (0, 0, 0, 255), dtype=np.uint8)
+        baseline = self.render_frames(black, black, preset="seq-unit", n=5)
+        source = black.copy()
         y, x = np.indices(source.shape[:2])
         spots = ((y - 10) % 22 < 2) & ((x - 10) % 22 < 2)
         source[spots, :3] = 255
         frames = self.render_frames(source, source, preset="seq-unit", n=5)
-        # At p=.25 the pulse is active with no defocus. These rows miss every spot
-        # by at least five pixels, and the two clock plates contribute (13, 13, 0).
-        return frames[1, 16::22, :, :3].astype(int) - (13, 13, 0)
+        # At p=.25 the pulse is active with no defocus. These rows miss every spot by at least five pixels.
+        rows = np.s_[1, 16::22, :, :3]
+        return frames[rows].astype(int) - baseline[rows]
 
     def test_highlight_beams_follow_palette(self):
         from PIL import Image
