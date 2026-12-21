@@ -10,9 +10,6 @@ import struct
 import tempfile
 import zlib
 
-import numpy as np
-from PIL import Image
-
 CATALOG = (Path(__file__).resolve().parents[2] / "electron" / "native-pipeline"
            / "transitions" / "ae-media-recipes.json")
 DEFAULT_ROOT = Path.home() / "Library/Application Support/QCut/TransitionMedia/v1"
@@ -20,11 +17,21 @@ HEADER_SIZE = 128
 MAX_FRAMES = 300
 
 
+def float32(value):
+    try:
+        return struct.unpack("<f", struct.pack("<f", value))[0]
+    except (OverflowError, struct.error) as error:
+        raise ValueError("Invalid aspect bound") from error
+
+
 def valid_name(name):
     return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_+ -]+(?:\.(?:mp4|png|jpg))?", name)
 
 
 def sequence_frames(folder, *, expected=None, keep_rgb=False, jpeg=False):
+    import numpy as np
+    from PIL import Image
+
     if folder.suffix in (".png", ".jpg") and folder.is_file():
         paths = [folder]
     else:
@@ -90,6 +97,8 @@ def line(stream, *fields):
 
 
 def write_texture(stream, frames):
+    import numpy as np
+
     offset = stream.tell()
     stream.write(bytes(12))
     count = 0
@@ -267,7 +276,7 @@ def write_layer(stream, layer, textures, *, clock=None):
             raise ValueError("Cannot sharpen a resampled matte")
         write_filter(stream, effect, source, matte, token)
     if extended:
-        if (not 0 <= np.float32(low) < np.float32(high) <= 65536 or not .01 <= post_scale <= 100 or
+        if (not 0 <= float32(low) < float32(high) <= 65536 or not .01 <= post_scale <= 100 or
                 len(variants) > 8 or (not media and (variants or post_scale != 1)) or
                 (upper != 0 and (source != "image" or not .001 <= upper <= 1))):
             raise ValueError("Invalid texture transform")
@@ -277,12 +286,12 @@ def write_layer(stream, layer, textures, *, clock=None):
             aspect = item["minAspect"]
             x, y = item.get("shiftX", 0), item.get("shiftY", 0)
             scale, angle = item.get("scale", 1), item.get("rotate", 0)
-            if not (0 <= aspect <= 100 and np.float32(aspect) > previous and
+            if not (0 <= aspect <= 100 and float32(aspect) > previous and
                     -2 <= x <= 2 and -2 <= y <= 2 and .01 <= scale <= 100 and
                     angle in (0, 90, 180, 270)):
                 raise ValueError("Invalid aspect variant")
             line(stream, aspect, x, y, scale, angle)
-            previous = np.float32(aspect)
+            previous = float32(aspect)
 
 
 def collect_textures(layers, *, graph=False, pixel_counts=None):
@@ -298,7 +307,7 @@ def collect_textures(layers, *, graph=False, pixel_counts=None):
         raise ValueError("Invalid layer or texture count")
 
     # Visibility can only change at a bound. Validate at host float precision.
-    ranges = [(np.float32(item.get("minAspect", 0)), np.float32(item.get("maxAspect", 65536)))
+    ranges = [(float32(item.get("minAspect", 0)), float32(item.get("maxAspect", 65536)))
               for item in layers]
     boundaries = {0, *(value for pair in ranges for value in pair if value < 65536)}
     for aspect in boundaries:
@@ -414,6 +423,9 @@ def write_sequence(stream, recipe, package):
 
 
 def write_color_cube(stream, root, effect, name, size, slices):
+    import numpy as np
+    from PIL import Image
+
     if root is None:
         raise ValueError("A local color cube is required")
     folder = root.parent.parent.resolve(strict=True) / "AmazingFeature/effects" / effect / "image"
