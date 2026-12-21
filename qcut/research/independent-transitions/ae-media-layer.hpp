@@ -61,7 +61,7 @@ struct MediaLayer {
       motion.offsetX.read(archive, -16, 16);
       motion.angle.read(archive, -36000, 36000);
       motion.saturation.read(archive, -1, 1);
-      if (p.crop == "canvas") {
+      if (p.crop == "canvas" || p.crop == "frame") {
         archive.record(motion.width, motion.height);
         checkMedia(motion.width >= .001f && motion.width <= 32 &&
                    motion.height >= .001f && motion.height <= 32);
@@ -106,7 +106,7 @@ struct MediaLayer {
                oneOf(p.matte, {"none", "alpha", "luma", "inverse-alpha", "inverse-luma"}) &&
                (oneOf(p.crop, {"stretch", "cover", "cover-repeat", "cover-clip", "fit", "fit-top", "fit-adaptive", "height"}) ||
                 (p.crop == "split" && p.source == "image") ||
-                (p.crop == "canvas" && p.motion && p.source == "image")) &&
+                ((p.crop == "canvas" || p.crop == "frame") && p.motion && p.source == "image")) &&
                oneOf(p.curve, {"linear", "ease"}) && oneOf(p.clock, {"round", "floor", "linear-floor", "video", "video-last"}));
     if (p.filter.kind == LayerFilter::Kind::Sharpen)
       checkMedia(p.texture >= 0 && p.postScale == 1 &&
@@ -205,6 +205,10 @@ struct LayerMapping {
     if (layer.crop == "height") {
       sx = ratio / scale;
       sy = 1 / scale;
+    }
+    if (layer.crop == "frame") {
+      sx = 1 / (scale * layer.motion->width);
+      sy = 1 / (scale * layer.motion->height);
     }
     if (layer.crop == "canvas") {
       // Canvas coordinates use the composition height on both axes.
