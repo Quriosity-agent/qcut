@@ -47,7 +47,7 @@ test.describe("CLI cost", () => {
 		process.env.QCUT_POINTER_BATCH !== "1",
 		"Set QCUT_POINTER_BATCH=1 to benchmark CLI launches"
 	);
-	test("six named audio clicks in separate CLI processes vs one sequence", async ({
+	test("six named audio clicks in separate CLI processes, a sequence and one batch", async ({
 		page,
 		apiPort,
 	}, testInfo) => {
@@ -90,16 +90,38 @@ test.describe("CLI cost", () => {
 					"--force",
 				],
 			});
+		const batch = () =>
+			runPointer({
+				apiPort,
+				args: [
+					"editor:pointer:sequence",
+					"--actions",
+					JSON.stringify([
+						{
+							action: "batch",
+							steps: actions.map(({ action, x, y, pointerId }) => ({
+								action,
+								x,
+								y,
+								pointerId,
+							})),
+						},
+					]),
+					"--force",
+				],
+			});
 		const modes = [
 			{ mode: "individual", run: individual },
 			{ mode: "sequence", run: sequence },
+			{ mode: "batch", run: batch },
 		];
 		const warmups = count > 1 ? 1 : 0;
 		const plan = Array.from(
 			{ length: count + warmups },
 			(_, i) => i + 1 - warmups
 		).flatMap((round) => {
-			const order = round % 2 === 0 ? [...modes].reverse() : modes;
+			const offset = round % modes.length;
+			const order = [...modes.slice(offset), ...modes.slice(0, offset)];
 			return order.map(({ mode, run }) => ({ round, mode, run }));
 		});
 		const results: Array<{ round: number; mode: string; ms: number }> = [];
@@ -130,7 +152,7 @@ test.describe("CLI cost", () => {
 			},
 		});
 		await mix.dispose();
-		expect(results).toHaveLength(count * 2);
+		expect(results).toHaveLength(count * modes.length);
 		await Promise.all([
 			writeFile(
 				testInfo.outputPath("batch.json"),
