@@ -66,7 +66,7 @@ struct Shimmer {
     return taps;
   }
 
-  static Field smooth(const Sampler& image, Pixels height, float blur) {
+  static Field smooth(const Sampler& image, const Sampler& size, Pixels height, float blur) {
     const int w = std::max(1, int(image.width / 4)), h = std::max(1, int(image.height / 4));
     const Sampler small(w, h);
     Field xPass(w, h), yPass(w, h);
@@ -77,21 +77,21 @@ struct Shimmer {
     std::vector<Kernel> kernels;
     kernels.reserve(w);
     for (int i = 0; i < w; ++i) {
-      const float x = (i + .5f) * image.width / w - .5f;
-      auto taps = weights(blur, x - std::floor(x));
+      const float x = (i + .5f) * size.width / w - .5f;
+      auto taps = weights(blur * size.width / image.width, x - std::floor(x));
       kernels.push_back({int(std::floor(x)) - int(taps.size() / 2), std::move(taps)});
     }
     const auto vertical = weights(blur * h / image.height, 0);
     parallelRows<8192>(small, [&](int start, int end) {
       for (int j = start; j < end; ++j) {
-        const float y = texel((j + .5f) * image.height / h, image.height);
-        const auto top = int(y) * image.width;
-        const auto bottom = std::min(int(y) + 1, int(image.height - 1)) * image.width;
+        const float y = texel((j + .5f) * size.height / h, size.height);
+        const auto top = int(y) * size.width;
+        const auto bottom = std::min(int(y) + 1, int(size.height - 1)) * size.width;
         for (int i = 0; i < w; ++i) {
           float value = 0;
           const auto& kernel = kernels[i];
           for (int k = 0; k < int(kernel.taps.size()); ++k) {
-            const int col = std::clamp(kernel.origin + k, 0, int(image.width - 1));
+            const int col = std::clamp(kernel.origin + k, 0, int(size.width - 1));
             const float a = height[(top + col) * 4], b = height[(bottom + col) * 4];
             value += kernel.taps[k] * (a + (b - a) * (y - int(y)));
           }
@@ -113,11 +113,11 @@ struct Shimmer {
 
  public:
   static void refract(const Sampler& image, Pixels source, Pixels height, Pixels light,
-                      Output out, float intensity) {
+                      Output out, float intensity, const Sampler& fieldSize) {
     const float span = std::max(image.width, image.height);
     const float shortSide = std::min(image.width, image.height);
     const float reach = span / 360;
-    const auto yPass = smooth(image, height, .7f * shortSide / 720);
+    const auto yPass = smooth(image, fieldSize, height, .7f * shortSide / 720);
     parallelPass(image, out, [&](float x, float y, std::size_t i) {
       const float u = x / image.width, v = y / image.height;
       const float gain = 10 * intensity * yPass.sample(u, v);
