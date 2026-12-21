@@ -10,6 +10,7 @@ struct Turbulence {
   bool reflect;
   float complexity = 1;
   bool pinEdges = false;
+  float offsetY = 0;
 
   using Pair = std::array<float, 2>;
 
@@ -52,10 +53,10 @@ struct Turbulence {
     std::vector<int> coordinates;
     std::vector<Cell> cells;
 
-    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect) {
+    Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect, float offset = 0) {
       for (int i = 0; i < length; ++i) {
         const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
-        float p = std::fma(uv, 1 / pitch, -10);
+        float p = std::fma(uv - offset, 1 / pitch, -10);
         // The inverse aspect and octave scale are folded into one uniform.
         // Rounding each product separately moves the fine displacement contours.
         constexpr float scale = 100.f * (1.f / 56);
@@ -85,11 +86,11 @@ struct Turbulence {
     std::vector<std::array<Pair, 2>> field;
 
     Octave(const Sampler& plane, float pitch, float evolution, int level, float gain,
-           Gradient sampleGradient = gradient)
+           Gradient sampleGradient = gradient, float offsetY = 0)
         : x(plane.width, 720.f * plane.width / std::min(plane.width, plane.height), pitch,
             level, false, 1),
           y(plane.height, 720.f * plane.height / std::min(plane.width, plane.height), pitch,
-            level, true, float(plane.height) / plane.width),
+            level, true, float(plane.height) / plane.width, offsetY),
           weight(gain) {
       field.resize(x.coordinates.size() * y.coordinates.size());
       auto fill = [&](std::size_t row) {
@@ -138,7 +139,7 @@ struct Turbulence {
     float norm = 0;
     for (int i = 0; i < levels; ++i) {
       const float gain = std::min(1.f, levels - i) * std::pow(.6f, float(i));
-      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient);
+      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY);
       norm += gain;
     }
     parallelPass(plane, out, [&](float x, float y, std::size_t) {
