@@ -6,6 +6,32 @@ import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transit
 // The label and default duration still belong to the editor catalog.
 const versions = [
 	[
+		"ripple-dissolve",
+		"jianying-local-7524662056595819795",
+		"e732f0af58546c1b19ef32d6913f320f",
+	],
+	[
+		"electric-current",
+		"jianying-local-7402545346741539365",
+		"ae5412a7670d651a7332527287e0ebc0",
+	],
+	[
+		"compression-fold",
+		"jianying-local-7519432758771354930",
+		"7fa663552f3e83ce2c66d4b49cc47cc0",
+	],
+	[
+		"strong-rays",
+		"jianying-local-7524661645990317353",
+		"83c9cf94b4d002e5a6ae726f797f20a1",
+	],
+	[
+		"forward-cards",
+		"jianying-local-7637075222709112088",
+		"26c9eba7b26dbf035ddf3443ab83a188",
+	],
+
+	[
 		"light-rays",
 		"jianying-local-7549144576771231000",
 		"9a02ffbe085a6d2707f795eefafa730e",
