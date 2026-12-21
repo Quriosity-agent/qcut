@@ -2,6 +2,7 @@
 
 #include "sampling.hpp"
 #include <limits>
+#include <type_traits>
 
 namespace qcut::transitions::ae {
 
@@ -43,7 +44,11 @@ void rasterTriangle(const Sampler& image, Output dst, MeshVertex a, MeshVertex b
         continue;
       const float u = a.u + (b.u - a.u) * p + (c.u - a.u) * q;
       const float v = a.v + (b.v - a.v) * p + (c.v - a.v) * q;
-      storeColor(dst, 4 * (y * image.width + x), shade(u, v));
+      const auto offset = 4 * (y * image.width + x);
+      if constexpr (std::is_invocable_v<Shader&, float, float, std::size_t>)
+        storeColor(dst, offset, shade(u, v, offset));
+      else
+        storeColor(dst, offset, shade(u, v));
     }
   }
 }
