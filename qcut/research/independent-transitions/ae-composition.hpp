@@ -191,9 +191,9 @@ class Composition {
     int layers, textures;
     archive_.record(duration_, trim_, group_.base, layers, textures);
     checkMedia(duration_ > 0 && duration_ <= 60 && trim_ >= 0 && trim_ < duration_ &&
-               textures >= 0 && textures <= 10);
+               textures >= 0 && textures <= (group_.base == "graph" ? static_cast<int>(TextureUsage{}.size()) : 10));
     const float aspect = float(width) / height;
-    std::array<bool, 10> used{};
+    TextureUsage used{};
     if (group_.base == "graph") {
       graph_.emplace().read(archive_, layers, textures, aspect, used);
     } else {
