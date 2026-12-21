@@ -722,5 +722,12 @@
 		"packageHash": "7048465ab800471829cc50bb7641bf32",
 		"mode": "spring-flare",
 		"frames": 53
+	},
+	{
+		"id": "seq-freeze-panels",
+		"resourceId": "7287860606395224613",
+		"packageHash": "9843fb2ca33d4bfcec4ae88c07e8bdf6",
+		"mode": "freeze-panels",
+		"frames": 1
 	}
 ]
