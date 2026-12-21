@@ -631,5 +631,26 @@
 		"packageHash": "b154d4f92c62c7efdc79efedf93720f9",
 		"mode": "peel",
 		"frames": 83
+	},
+	{
+		"id": "seq-camera-flash",
+		"resourceId": "7107542030976291336",
+		"packageHash": "24dcd72c1438d0eedf1d1c0b1cc0349c",
+		"mode": "camera-flash",
+		"frames": 1
+	},
+	{
+		"id": "seq-thermal",
+		"resourceId": "7112344011737666061",
+		"packageHash": "9ddbaf68f325c10f04ba84f22272cf40",
+		"mode": "thermal",
+		"frames": 1
+	},
+	{
+		"id": "seq-lightning",
+		"resourceId": "7186953120490983997",
+		"packageHash": "653182224b3969baf3536f78e4091c6c",
+		"mode": "lightning",
+		"frames": 69
 	}
 ]
