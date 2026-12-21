@@ -194,8 +194,10 @@ class GlitchBlur {
  public:
   explicit GlitchBlur(ae::MediaArchive& archive)
       : levels_(archive.readTexture()), contrast_(archive.readTexture()) {
-    for (const auto* tex : {&levels_, &contrast_})
-      ae::checkMedia(tex->frames.size() == 1 && tex->size.width == 256 && tex->size.height == 100);
+    for (const auto* tex : {&levels_, &contrast_}) {
+      if (tex->frames.size() != 1 || tex->size.width != 256 || tex->size.height != 100)
+        throw std::runtime_error("Glitch Blur requires single-frame 256x100 grade curves");
+    }
   }
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& atlas, Pixels a, Pixels b,
               Output out, double p) {
