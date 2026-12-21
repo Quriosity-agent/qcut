@@ -4,6 +4,7 @@
 #include "ae-shimmer.hpp"
 #include "ae-chroma-lens.hpp"
 #include "ae-curved-plane.hpp"
+#include "ae-shutter-card.hpp"
 #include "ae-bezier-patch.hpp"
 #include "ae-orbit.hpp"
 #include "ae-animated-window.hpp"
@@ -98,6 +99,7 @@ class CompositionGraph {
     double start, stop, origin, rate;
     std::optional<CurvedPlane> curve;
     std::optional<Orbit> orbit;
+    std::optional<ShutterCard> shutterCard;
     std::optional<BezierPatch> patch;
     std::optional<AnimatedWindow> window;
     MediaGroup group;
@@ -209,9 +211,12 @@ class CompositionGraph {
         node.curve.emplace().read(archive, node.op == "bulge");
       } else if (node.op == "orbit") {
         node.orbit.emplace().read(archive);
-      } else if (node.op == "bezier-patch") {
+      } else if (node.op == "shutter-card") {
         checkMedia(a.index == b.index);
-        node.patch.emplace().read(archive);
+        node.shutterCard.emplace().read(archive);
+      } else if (node.op == "bezier-patch" || node.op == "bezier-stack") {
+        checkMedia(a.index == b.index);
+        node.patch.emplace().read(archive, node.op == "bezier-stack");
       } else if (node.op == "photo-plane") {
         node.plane.emplace().read(archive, aspect);
       } else if (node.op == "drop-shadow") {
@@ -543,6 +548,8 @@ class CompositionGraph {
         node.curve->draw(image, back, target, local, crop_, scratch_);
       } else if (node.orbit) {
         node.orbit->draw(image, back, front, target, local);
+      } else if (node.shutterCard) {
+        node.shutterCard->draw(image, back, target, local, crop_, scratch_);
       } else if (node.patch) {
         node.patch->draw(image, back, target, local);
       } else if (node.peel) {
