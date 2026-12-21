@@ -53,6 +53,7 @@ class Thermal {
     if (uv.u < 0 || uv.v < 0 || uv.u > 1 || uv.v > 1) return base;
     auto ink = ae::texture(plate.size, plate.pixels, uv);
     for (auto& c : ink) c *= fade;
+    // The authored pass fades RGBA, then interpolates all four channels by the faded alpha.
     return mixColor(base, ink, ink[3] / 255);
   }
 
