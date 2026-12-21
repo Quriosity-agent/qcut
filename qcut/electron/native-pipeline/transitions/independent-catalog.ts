@@ -78,6 +78,11 @@ const versions = [
 		"75984d0cab40abfd59ec5d7ede711496",
 	],
 	[
+		"mercury-dissolve",
+		"jianying-local-7397337004507140646",
+		"6ee2833c5e570ae40cfda1717fc1825b",
+	],
+	[
 		"lua-rgb-flash",
 		"jianying-local-7255132261584998969",
 		"b7dd33082bccc73aed43bcb8e4396549",
