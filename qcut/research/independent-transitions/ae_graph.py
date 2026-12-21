@@ -20,9 +20,12 @@ FIELDS = {
     "vat-panels": {"minBounds", "maxBounds", "blend"},
     "premultiply": set(),
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
+    "arc-shutter": {"path", "degrees", "samples", "aperture", "center", "lag"},
     "fixed-slide": {"position", "previous", "center", "aperture", "samples", "vertical"},
     "stepped-blur": {"amount", "step", "vertical"},
     "straight-mix": set(),
+    "straight-add": {"opacity"},
+    "clip-exposure": {"amount"},
     "spin-prism": {"amount"},
     "radial-prism": {"amount"},
     "fixed-radial-prism": {"amount"},
@@ -72,7 +75,7 @@ FIELDS = {
 }
 UNARY_OPS = {
     "row-turbulence", "light-grade", "pan-shutter", "premultiply",
-    "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
+    "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
     "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
@@ -170,6 +173,23 @@ def ordered_nodes(recipe):
         if sum(ref < index <= end for ref, end in last.items()) >= 6:
             raise ValueError("Insufficient render graph surfaces")
     return order
+
+
+def write_path(stream, line, path):
+    if not isinstance(path, list) or not 1 <= len(path) <= 31:
+        raise ValueError("Invalid motion path")
+    previous = None
+    line(stream, len(path))
+    for segment in path:
+        if not isinstance(segment, list) or len(segment) != 14:
+            raise ValueError("Invalid path segment")
+        start = number(segment[0], 0, 60)
+        end = number(segment[1], start, 60)
+        if start == end or (previous is not None and start != previous):
+            raise ValueError("Expected contiguous path segments")
+        previous = end
+        line(stream, start, end, *(number(v, 0, 1) for v in segment[2:6]),
+             *(number(v, -16, 16) for v in segment[6:]))
 
 
 def write_placement(stream, line, pose):
@@ -379,21 +399,7 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                     raise ValueError("Invalid layer anchor")
                 line(stream, *(number(value, -8, 8) for value in anchor))
             if "path" in node:
-                path = node["path"]
-                if not isinstance(path, list) or not 1 <= len(path) <= 31:
-                    raise ValueError("Invalid motion path")
-                previous = None
-                line(stream, len(path))
-                for segment in path:
-                    if not isinstance(segment, list) or len(segment) != 14:
-                        raise ValueError("Invalid path segment")
-                    start = number(segment[0], 0, 60)
-                    end = number(segment[1], start, 60)
-                    if start == end or (previous is not None and start != previous):
-                        raise ValueError("Expected contiguous path segments")
-                    previous = end
-                    line(stream, start, end, *(number(v, 0, 1) for v in segment[2:6]),
-                         *(number(v, -16, 16) for v in segment[6:]))
+                write_path(stream, line, node["path"])
             if "parentScale" in node:
                 write_track(stream, line, node["parentScale"], (1, 0, 32))
             if tilted:
@@ -452,6 +458,18 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             write_track(stream, line, node.get("amount", 0), (0, -1.25, 1.25))
         elif op == "zoom-blur":
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+        elif op == "straight-add":
+            write_track(stream, line, node.get("opacity", 1), WINDOW["opacity"])
+        elif op == "clip-exposure":
+            write_track(stream, line, node.get("amount", 0), (0, -10, 10))
+        elif op == "arc-shutter":
+            samples = node.get("samples", 24)
+            if type(samples) is not int or not 2 <= samples <= 64:
+                raise ValueError("Invalid arc shutter sample count")
+            line(stream, samples, number(node.get("aperture", 1), 0, 2),
+                 number(node.get("center", -.25), -1, 1), number(node.get("lag", 1 / 30), 0, 1))
+            write_path(stream, line, node.get("path"))
+            write_track(stream, line, node.get("degrees", 0), WINDOW["degrees"], angle=True)
         elif op in ("fixed-slide", "stepped-blur"):
             vertical = node.get("vertical", False)
             if type(vertical) is not bool:
