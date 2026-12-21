@@ -40,7 +40,7 @@ class ChannelGlow {
   }
 
  public:
-  void add(const Sampler& image, Pixels input, Output out, float threshold) {
+  void add(const Sampler& image, Pixels input, Output out, float threshold, float intensity = 1) {
     const std::size_t w = std::min<std::size_t>(240, image.width);
     const Sampler grid(w, std::max<std::size_t>(1, image.height * w / image.width));
 
@@ -57,7 +57,7 @@ class ChannelGlow {
     parallelPass(image, out, [&](float x, float y, std::size_t i) {
       auto src = readColor(input, i);
       const auto glow = texture(grid, horizontal_, {x / image.width, y / image.height});
-      for (int c = 0; c < 3; ++c) src[c] = std::min(src[3], src[c] + glow[c]);
+      for (int c = 0; c < 3; ++c) src[c] = std::min(src[3], src[c] + glow[c] * intensity);
       return src;
     });
   }
