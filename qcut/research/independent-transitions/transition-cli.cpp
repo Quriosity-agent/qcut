@@ -147,7 +147,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "twister") return action(ae::Twist(width, height));
   if (ae::DirectionalClip::supports(id)) return action(ae::DirectionalClip(width, height, id));
 #ifdef QCUT_AE_MEDIA
-  if (id.starts_with("seq-")) return action(Sequence(width, height, id));
+  if (id.starts_with("seq-")) return action(Sequence(width, height, id, step));
   if (id.starts_with("ae-")) return action(ae::Composition(width, height, id, step));
 #endif
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
