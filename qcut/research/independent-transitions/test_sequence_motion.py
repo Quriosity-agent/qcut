@@ -62,3 +62,8 @@ class SequenceMotionTests(MediaFixture):
                 self.assertEqual(centers[15, :, 2].tolist(), [200, 200, 255])
                 self.assertTrue(np.all(centers[19] == B))
                 self.assertTrue(np.all(data[:, :, :, 3] == 255))
+
+    def test_overscan_respects_maximum_sampler_height(self):
+        self.render("lua-triple-flash", n=3, width=1, height=16384)
+        data = (self.root / "lua-triple-flash.rgba").read_bytes()
+        self.assertEqual(len(data), 3 * 16384 * 4)
