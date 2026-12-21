@@ -38,6 +38,7 @@
 #include "band-slide.hpp"
 #include "flash-strips.hpp"
 #include "ae-ripple.hpp"
+#include "ae-diagonal-scan.hpp"
 #include "ae-electric.hpp"
 #include "ae-compression.hpp"
 #include "strong-rays.hpp"
@@ -176,6 +177,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "soft-memory") return action(SoftMemory(width, height));
   if (id == "wave-slide-right") return action(WaveSlide(width, height));
   if (id == "ripple-dissolve") return action(RippleDissolve(width, height));
+  if (id == "diagonal-scan") return action(DiagonalScan(width, height));
   if (id == "electric-current") return action(ElectricCurrent(width, height));
   if (id == "compression-fold") return action(CompressionFold(width, height));
   if (id == "strong-rays") return action(StrongRays(width, height));
