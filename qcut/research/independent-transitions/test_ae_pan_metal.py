@@ -1,4 +1,4 @@
-"""Run the Metal pan and zoom passes directly so a shader failure cannot hide behind CPU fallback."""
+"""Run the Metal pan, zoom and grain passes directly so a shader failure cannot hide behind CPU fallback."""
 
 import os
 from pathlib import Path
@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 PROBE = r"""
 #include "ae-centered-zoom.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-print-grain.hpp"
 #import <Metal/Metal.h>
 
 using namespace qcut::transitions;
@@ -49,6 +50,13 @@ int main() {
   if (!metalCenteredZoom(size, source, output, .9f, pivot) || output == source) return 9;
   if (readColor(output, center) != readColor(source, center)) return 10;
   if (!metalCenteredZoom(size, source, repeated, .9f, pivot) || repeated != output) return 11;
+  if (!metalPaperGrain(size, source, output, {0, 512, .09f, .66f}) || output != source) return 13;
+  if (!metalPaperGrain(size, source, output, {.9f, 512, .09f, .66f}) || output == source) return 14;
+  for (std::size_t i = 3; i < source.size(); i += 4)
+    if (source[i] != output[i]) return 15;
+  PrintGrain::draw(size, source, repeated, .2f);
+  if (!metalPaperGrain(size, source, repeated, {.9f, 512, .09f, .66f}) || output != repeated)
+    return 16;
   std::fill(source.begin(), source.end(), 93);
   if (!metalCenteredZoom(size, source, output, 1.25f, -1) || output != source) return 12;
 }
