@@ -31,9 +31,13 @@ class SignalFilter {
   }
 
  public:
-  void read(MediaArchive& archive, bool analog = false) {
+  void read(MediaArchive& archive, std::string_view mode) {
+    const bool analog = mode != "signal-filter";
     amount_.read(archive, 0, analog ? 1.2 : 1);
-    if (analog) effect_.emplace().read(archive);
+    if (analog) {
+      effect_.emplace().read(archive);
+      if (mode == "hue-signal") effect_->hueNoise.read(archive, 0, 1);
+    }
     auto texture = archive.readTexture();
     checkMedia(texture.size.width == 512 && texture.size.height == 512 && texture.frames.size() == 1);
     archive.fetch(texture, 0);
