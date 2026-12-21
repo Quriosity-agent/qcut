@@ -25,7 +25,8 @@ struct Turbulence {
     const auto seed = hash(1324.518f, 22.541f);
     const float phase = fraction((seed[0] + seed[1]) * seed[1]);
     const auto noise = [&](float tick, int axis) {
-      const auto g = hash(34.532f + tick * 2 + variant * .8031f, 15.434f);
+      // Adding a large time offset first rounds away low bits of the gradient seed.
+      const auto g = hash(34.532f + variant * .8031f + tick * 2, 15.434f);
       return fraction(std::fma(g[0] + g[1] + .523f, g[axis], phase));
     };
     const float angle = time * .25f + phase, length = time * 2 + phase;
