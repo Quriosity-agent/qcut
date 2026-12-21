@@ -201,7 +201,7 @@ fragment float4 stretchFrame(Varying pixel [[stage_in]], texture2d<float> image 
     const float phase = exposurePhase(pixel.uv, k, taps) * 5;
     const int lo = clamp(int(phase), 0, 4);
     const float2 uv = mix(path[lo], path[lo + 1], phase - lo);
-    sum += image.sample(linear, 1 - abs(1 - 2 * fract(.5f * uv)));
+    sum += image.sample(linear, mirrorFold(uv));
   }
   return sum / taps;
 }
@@ -241,7 +241,7 @@ fragment float4 splitSlideFrame(Varying pixel [[stage_in]], texture2d<float> ima
   for (uint k = 0; k < 53; ++k) {
     const float2 tap = cfg.taps[k];
     const float2 uv = .5f + (point + float2(0, tap.y)) * tap.x;
-    sum += image.sample(linear, 1 - abs(1 - 2 * fract(.5f * uv)));
+    sum += image.sample(linear, mirrorFold(uv));
   }
   return sum / cfg.count;
 }
@@ -259,7 +259,7 @@ fragment float4 panFrame(Varying pixel [[stage_in]], texture2d<float> image [[te
     const float t = exposurePhase(pixel.uv, k, pan.taps) * 10;
     const int lo = clamp(int(t), 0, 9);
     const float2 uv = mix(trajectory[lo], trajectory[lo + 1], t - lo);
-    sum += image.sample(linear, 1 - abs(1 - 2 * fract(.5f * uv)));
+    sum += image.sample(linear, mirrorFold(uv));
   }
   return sum / pan.taps;
 }
