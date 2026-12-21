@@ -8,6 +8,8 @@ namespace qcut::transitions::ae {
 struct Turbulence {
   float amount, evolution, pitch, quality;
   bool reflect;
+  float complexity = 1;
+  bool pinEdges = false;
 
   using Pair = std::array<float, 2>;
 
@@ -33,34 +35,100 @@ struct Turbulence {
     return {r * std::cos(theta), r * std::sin(theta)};
   }
 
-  void displacement(const Sampler& plane, Output out) const {
-    const float shorter = std::min(plane.width, plane.height);
-    const float nx = 7.2f * plane.width / shorter, ny = 7.2f * plane.height / shorter;
-    const int bx = int(std::floor(-nx * 10)), by = int(std::floor(-ny * 10));
-    const int w = int(nx / pitch) + 4, h = int(ny / pitch) + 4;
-    std::vector<std::array<Pair, 2>> field(w * h);
-    for (int j = 0; j < h; ++j) {
-      for (int i = 0; i < w; ++i) {
-        field[j * w + i] = {gradient(i + bx, j + by, 3.11f, evolution),
-                            gradient(i + bx, j + by, 10.71f, evolution)};
+  struct Cell {
+    int index;
+    float fraction, blend;
+  };
+
+  // Higher octaves can skip hundreds of lattice points between samples.
+  // Store only the two neighbours touched by each texel on each axis.
+  struct Axis {
+    std::vector<int> coordinates;
+    std::vector<Cell> cells;
+
+    Axis(int length, float extent, float pitch, int octave, bool vertical) {
+      for (int i = 0; i < length; ++i) {
+        const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
+        float p = uv / pitch - 10;
+        for (int k = 0; k < octave; ++k) p *= 100.f / 56;
+        p *= extent;
+        const int left = int(std::floor(p));
+        const float t = p - left;
+        if (coordinates.empty() || coordinates.back() < left) coordinates.push_back(left);
+        if (coordinates.back() == left) coordinates.push_back(left + 1);
+        cells.push_back({int(coordinates.size()) - 2, t, smoothStep(0, 1, t)});
       }
     }
-    parallelPass(plane, out, [&](float x, float y, std::size_t) {
-      const float px = (x / plane.width / pitch - 10) * nx - bx;
-      const float py = ((1 - y / plane.height) / pitch - 10) * ny - by;
-      const int left = std::clamp(int(px), 0, w - 2), top = std::clamp(int(py), 0, h - 2);
-      const float u = px - left, v = py - top;
-      const float wu = smoothStep(0, 1, u), wv = smoothStep(0, 1, v);
-      Color pack{};
+  };
+
+  struct Octave {
+    Axis x, y;
+    float weight;
+    std::vector<std::array<Pair, 2>> field;
+
+    Octave(const Sampler& plane, float pitch, float evolution, int level, float gain)
+        : x(plane.width, 7.2f * plane.width / std::min(plane.width, plane.height), pitch, level, false),
+          y(plane.height, 7.2f * plane.height / std::min(plane.width, plane.height), pitch, level, true),
+          weight(gain) {
+      field.resize(x.coordinates.size() * y.coordinates.size());
+      auto fill = [&](std::size_t row) {
+        auto* target = field.data() + row * x.coordinates.size();
+        const float j = y.coordinates[row];
+        for (int i : x.coordinates) {
+          *target++ = {gradient(i, j, 3.11f, evolution), gradient(i, j, 10.71f, evolution)};
+        }
+      };
+#if defined(__APPLE__)
+      if (field.size() >= 32768) {
+        dispatch_apply_f(y.coordinates.size(), DISPATCH_APPLY_AUTO, &fill,
+                         [](void* context, std::size_t row) {
+                           (*static_cast<decltype(fill)*>(context))(row);
+                         });
+        return;
+      }
+#endif
+      for (std::size_t row = 0; row < y.coordinates.size(); ++row) fill(row);
+    }
+
+    Pair sample(int column, int row) const {
+      const auto u = x.cells[column], v = y.cells[row];
+      const auto stride = x.coordinates.size();
+      const auto* origin = &field[v.index * stride + u.index];
+      Pair noise;
       for (int axis = 0; axis < 2; ++axis) {
         const auto dot = [&](int i, int j) {
-          const auto& g = field[(top + j) * w + left + i][axis];
-          return g[0] * (u - i) + g[1] * (v - j);
+          const auto& g = origin[j * stride + i][axis];
+          return g[0] * (u.fraction - i) + g[1] * (v.fraction - j);
         };
-        const float noise = std::lerp(std::lerp(dot(0, 0), dot(1, 0), wu),
-                                      std::lerp(dot(0, 1), dot(1, 1), wu), wv);
+        noise[axis] = std::lerp(std::lerp(dot(0, 0), dot(1, 0), u.blend),
+                                std::lerp(dot(0, 1), dot(1, 1), u.blend), v.blend);
+      }
+      return noise;
+    }
+  };
+
+  void displacement(const Sampler& plane, Output out) const {
+    if (!std::isfinite(complexity) || !std::isfinite(pitch) || pitch < .01f ||
+        !std::isfinite(evolution))
+      throw std::invalid_argument("Invalid turbulence field");
+    const float levels = std::clamp(complexity, 1.f, 10.f);
+    std::vector<Octave> octaves;
+    float norm = 0;
+    for (int i = 0; i < levels; ++i) {
+      const float gain = std::min(1.f, levels - i) * std::pow(.6f, float(i));
+      octaves.emplace_back(plane, pitch, evolution, i, gain);
+      norm += gain;
+    }
+    parallelPass(plane, out, [&](float x, float y, std::size_t) {
+      Pair sum{};
+      for (const auto& octave : octaves) {
+        const auto n = octave.sample(int(x), int(plane.height - y));
+        for (int axis = 0; axis < 2; ++axis) sum[axis] += n[axis] * octave.weight;
+      }
+      Color pack{};
+      for (int axis = 0; axis < 2; ++axis) {
         // Each displacement occupies two UNORM8 channels before upsampling.
-        const float encoded = (.5f + noise * .5f) * 255;
+        const float encoded = (.5f + sum[axis] / norm * .5f) * 255;
         pack[2 * axis] = std::floor(encoded);
         pack[2 * axis + 1] = fraction(encoded) * 255;
       }
@@ -76,12 +144,18 @@ struct Turbulence {
     const Sampler plane(std::max(1.f, image.width * quality), std::max(1.f, image.height * quality));
     scratch.resize(plane.width * plane.height * 4);
     displacement(plane, scratch);
-    const float scale = amount * 3 * std::min(image.width, image.height);
+    const float scale = amount * 3 * std::min(image.width, image.height) *
+                        std::clamp(pitch, .01f, 1.f);
     parallelPass(image, out, [&](float x, float y, std::size_t) {
       auto n = texture(plane, scratch, {x / image.width, y / image.height});
       for (auto& value : n) value = std::floor(value * 16 + .5f) / 16;
       UV uv{(x + scale * ((n[0] + n[1] / 255) / 255 - .5f)) / image.width,
             (y - scale * ((n[2] + n[3] / 255) / 255 - .5f)) / image.height};
+      if (pinEdges) {
+        const float u = x / image.width, v = y / image.height;
+        uv.u = std::lerp(u, uv.u, smoothStep(0, .1f, std::min(u, 1 - u)));
+        uv.v = std::lerp(v, uv.v, smoothStep(0, .1f, std::min(v, 1 - v)));
+      }
       if (reflect) uv = {mirror(uv.u), mirror(uv.v)};
       if (!uv.inside()) return Color{};
       auto pixel = texture(image, src, uv);
