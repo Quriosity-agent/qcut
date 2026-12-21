@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { renderJianyingTimelineTransitions } from "../jianying-transition/render";
 import { MOVE_LEFT } from "../native-pipeline/transitions/independent-presets";
 import { renderIndependentTransition } from "../native-pipeline/transitions/independent-render";
+import { prepareIndependentRuntime } from "../native-pipeline/transitions/independent-runtime";
 import {
 	streamIndependentVideo,
 	type VideoPipe,
@@ -40,8 +41,10 @@ describe.skipIf(!supported)("Independent transition pipe lifecycle", () => {
 	let root: string;
 	let inputPath: string;
 
-	beforeAll(() => {
+	beforeAll(async () => {
+		// Keep the cold C++ build outside the simultaneous decoder deadlines.
 		root = mkdtempSync(path.join(tmpdir(), "qcut-pipe-tests-"));
+		await prepareIndependentRuntime();
 		inputPath = path.join(root, "clip.mp4");
 		execFileSync(ffmpegPath, [
 			"-v",
@@ -60,7 +63,7 @@ describe.skipIf(!supported)("Independent transition pipe lifecycle", () => {
 			"aac",
 			inputPath,
 		]);
-	});
+	}, 180_000);
 	afterAll(() => {
 		if (root) rmSync(root, { recursive: true, force: true });
 	});
