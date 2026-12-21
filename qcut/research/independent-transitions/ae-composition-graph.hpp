@@ -1,6 +1,8 @@
 #pragma once
 #include <span>
 
+#include "ae-curved-plane.hpp"
+#include "ae-bezier-patch.hpp"
 #include "ae-animated-window.hpp"
 #include "ae-turbulence.hpp"
 #include "ae-brightness.hpp"
@@ -9,6 +11,9 @@
 #include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
+#include "ae-spectral-glow.hpp"
+#include "ae-center-wave.hpp"
+#include "ae-sway.hpp"
 #include "ae-drop-shadow.hpp"
 #include "ae-photo-plane.hpp"
 #include "ae-inflate.hpp"
@@ -76,6 +81,8 @@ class CompositionGraph {
     std::string op, mode;
     Color fill{};
     double start, stop, origin, rate;
+    std::optional<CurvedPlane> curve;
+    std::optional<BezierPatch> patch;
     std::optional<AnimatedWindow> window;
     MediaGroup group;
     std::optional<Flicker> flicker;
@@ -90,6 +97,7 @@ class CompositionGraph {
     std::optional<Radiance> radiance;
     std::optional<Wipe> wipe;
     std::optional<Caustics> caustics;
+    std::optional<Sway> sway;
     PlateKey key;
     std::optional<ChromaKey> chroma;
     Vignette vignette;
@@ -98,6 +106,8 @@ class CompositionGraph {
     float aperture = 0, center = 0;
     int minimum = 0, maximum = 0;
     float strength = 1, dither = 0;
+    float complexity = 1;
+    bool pinEdges = false;
     bool verticalAxis = true;
     float smoothing = 0;
     float quality = 1, threshold = .64f, radius = 288;
@@ -110,6 +120,7 @@ class CompositionGraph {
   std::vector<std::uint8_t> crop_, scratch_;
   WaveEffect wave_;
   DeepGlow glow_;
+  SpectralGlow spectral_;
 
   static void blend(const Sampler& image, const Node& node, Pixels back, Pixels front,
                     Pixels mask, Output out, double time) {
@@ -155,6 +166,12 @@ class CompositionGraph {
       } else if (node.op == "inflate") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "arch" || node.op == "bulge") {
+        checkMedia(a.index == b.index);
+        node.curve.emplace().read(archive, node.op == "bulge");
+      } else if (node.op == "bezier-patch") {
+        checkMedia(a.index == b.index);
+        node.patch.emplace().read(archive);
       } else if (node.op == "photo-plane") {
         node.plane.emplace().read(archive, aspect);
       } else if (node.op == "drop-shadow") {
@@ -220,6 +237,11 @@ class CompositionGraph {
       } else if (node.op == "barrel-lens" || node.op == "pincushion-lens") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, node.op == "pincushion-lens" ? 150 : 162);
+      } else if (node.op == "sweep-blur") {
+        archive.record(node.quality);
+        checkMedia(a.index == b.index && node.quality >= 0 && node.quality <= 1);
+        node.amount.read(archive, 0, 200, true);
+        node.vertical.read(archive, -36000, 36000, true);
       } else if (node.op == "axis-blur" || node.op == "gaussian-blur" || node.op == "directional-blur") {
         archive.record(node.strength, node.quality, node.dither, node.verticalAxis);
         checkMedia(node.op != "gaussian-blur" || !node.verticalAxis);
@@ -306,6 +328,20 @@ class CompositionGraph {
                    std::abs(node.center) <= 1);
         node.amount.read(archive, -16, 16);
         node.vertical.read(archive, -16, 16);
+      } else if (node.op == "spectral-glow") {
+        archive.record(node.maximum, node.quality);
+        checkMedia(a.index == b.index && node.maximum >= 0 && node.maximum <= 100 &&
+                   node.quality >= .05f && node.quality <= 1);
+        node.amount.read(archive, 0, 4);
+        node.vertical.read(archive, 0, 1);
+      } else if (node.op == "center-wave") {
+        archive.record(node.radius, node.strength, node.center);
+        checkMedia(a.index == b.index && node.radius >= 1 && node.radius <= 8192 &&
+                   std::abs(node.strength) <= 100 && std::abs(node.center) <= 1);
+        node.amount.read(archive, -100, 100);
+      } else if (node.op == "sway") {
+        checkMedia(a.index == b.index);
+        node.sway.emplace().read(archive);
       } else if (node.op == "glow") {
         archive.record(node.quality, node.threshold, node.radius);
         checkMedia(node.threshold >= 0 && node.threshold <= 1 && node.radius >= 0 && node.radius <= 2000);
@@ -314,8 +350,12 @@ class CompositionGraph {
       } else if (node.op == "brightness" || node.op == "saturation") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, -1, 1);
-      } else if (node.op == "turbulence") {
+      } else if (node.op == "turbulence" || node.op == "fractal-turbulence") {
         archive.record(node.radius, node.quality, node.invert);
+        if (node.op == "fractal-turbulence") {
+          archive.record(node.complexity, node.pinEdges);
+          checkMedia(node.complexity >= 1 && node.complexity <= 10);
+        }
         checkMedia(a.index == b.index && node.radius >= 1 && node.radius <= 8 &&
                    node.quality >= .25f && node.quality <= 1);
         node.amount.read(archive, 0, 1);
@@ -380,6 +420,10 @@ class CompositionGraph {
         }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.curve) {
+        node.curve->draw(image, back, target, local, crop_, scratch_);
+      } else if (node.patch) {
+        node.patch->draw(image, back, target, local);
       } else if (node.arc) {
         node.arc->draw(image, back, target, local);
       } else if (node.grade) {
@@ -462,6 +506,13 @@ class CompositionGraph {
         convergingLens(image, back, target, node.amount.at(local), node.strength);
       } else if (node.op == "barrel-lens" || node.op == "pincushion-lens") {
         radialLens(image, back, target, node.amount.at(local), node.op == "pincushion-lens", scratch_);
+      } else if (node.op == "sweep-blur") {
+        const float amount = std::clamp(node.amount.at(local), 0.f, 200.f);
+        // The reduced texture still goes through the output camera at zero radius.
+        GaussianBlur blur(image, amount, true);
+        crop_.resize(blur.size.width * blur.size.height * 4);
+        blur.filter(image, back, target, crop_, {}, amount, 1, node.quality, 0,
+                    false, false, node.vertical.at(local) * radians);
       } else if (node.op == "axis-blur" || node.op == "gaussian-blur" || node.op == "directional-blur") {
         const float amount = node.amount.at(local);
         if ((amount <= .01f && node.op != "directional-blur") || node.strength == 0) {
@@ -492,9 +543,9 @@ class CompositionGraph {
         node.window->draw(image, front, target, local, crop_, scratch_);
       } else if (node.op == "blend") {
         blend(image, node, back, front, mask, target, local);
-      } else if (node.op == "turbulence") {
+      } else if (node.op == "turbulence" || node.op == "fractal-turbulence") {
         Turbulence effect{node.amount.at(local), std::abs(node.vertical.at(local)) / 90,
-                          node.radius, node.quality, node.invert};
+                          node.radius, node.quality, node.invert, node.complexity, node.pinEdges};
         effect.draw(image, back, target, scratch_);
       } else if (node.op == "brightness") {
         adjustBrightness(image, back, target, node.amount.at(local));
@@ -566,6 +617,14 @@ class CompositionGraph {
         });
       } else if (node.op == "zoom-blur") {
         MotionBlur{.zoomAmount = node.amount.at(local)}.draw(image, back, target);
+      } else if (node.op == "spectral-glow") {
+        spectral_.add(image, back, target, node.vertical.at(local), node.amount.at(local),
+                      node.maximum, node.quality);
+      } else if (node.op == "center-wave") {
+        centerWave(image, back, target, node.amount.at(local), node.radius,
+                   node.strength * local + node.center);
+      } else if (node.sway) {
+        node.sway->draw(image, back, target, local);
       } else if (node.op == "glow") {
         glow_.apply(image, back, target, node.amount.at(local), node.quality, node.threshold, node.radius);
       } else if (node.op == "displace") {
