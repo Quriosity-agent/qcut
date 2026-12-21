@@ -6,19 +6,23 @@ namespace qcut::transitions::ae {
 
 inline NSString* withBlur(NSString* kernels) {
   return [@R"(
-float4 slideBlur(texture2d<float> src, float2 uv, float spacing, float radius) {
+float4 slideBlur(texture2d<float> src, float2 uv, float2 spacing, float radius) {
   float4 sum = pow(src.sample(linear, uv), 2.2f);
   float total = 1;
   for (uint i = 1; i <= uint(radius); ++i) {
     float z = 3.75f * i / radius;
     float weight = exp(-0.5f * z * z);
-    float2 shift(spacing * i, 0);
+    float2 shift = spacing * i;
     sum += (pow(src.sample(linear, uv + shift), 2.2f)
           + pow(src.sample(linear, uv - shift), 2.2f)) * weight;
     total += 2 * weight;
   }
   float4 value = pow(sum / total, 1.f / 2.2f);
   return min(value, value.aaaa);
+}
+
+float4 slideBlur(texture2d<float> src, float2 uv, float spacing, float radius) {
+  return slideBlur(src, uv, float2(spacing, 0), radius);
 }
 
 float4 arcBlur(texture2d<float> src, float2 uv, float2 size, float amount) {
