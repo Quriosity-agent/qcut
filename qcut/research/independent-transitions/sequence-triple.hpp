@@ -139,7 +139,8 @@ class TripleFlash {
 
  public:
   TripleFlash(std::size_t w, std::size_t h)
-      : image_(w, h), expanded_(w, h * 5 / 4), work_(w * expanded_.height * 4), accum_(work_.size()) {}
+      : image_(w, h), expanded_(w, std::min<std::size_t>(16384, h * 5 / 4)),
+        work_(w * expanded_.height * 4), accum_(work_.size()) {}
 
   void render(Pixels a, Pixels b, Output out, double p) {
     if (ae::copyEndpoint(image_, a, b, out, p)) return;
