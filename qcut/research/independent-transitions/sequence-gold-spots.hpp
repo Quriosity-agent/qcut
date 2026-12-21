@@ -1,7 +1,7 @@
 #pragma once
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
-#include "lua-optics.hpp"
+#include "sequence-spark-field.hpp"
 #include "sequence-films.hpp"
 namespace qcut::transitions {
 #ifdef QCUT_METAL_AE_APERTURE
@@ -77,17 +77,6 @@ class GoldSpots {
   }
   Buffer light, field, mask;
   std::array<Buffer, 6> chain;
-  static float noise(float x, float y, float time) {
-    const float u = std::floor(x), v = std::floor(y);
-    x -= u;
-    y -= v;
-    auto dot = [&](int i, int j) {
-      const auto g = LuaOptics::gradient(u + i, v + j, .3973f / .8031f, time);
-      return g[0] * (x - i) + g[1] * (y - j);
-    };
-    auto q = [](float k) { return k * k * k * (10 + k * (6 * k - 15)); };
-    return std::lerp(std::lerp(dot(0, 0), dot(1, 0), q(x)), std::lerp(dot(0, 1), dot(1, 1), q(x)), q(y));
-  }
   void scatter(const Sampler& im) {
     field.resize(im.width * im.height * 4);
     const float pitch = 7.2f / std::min(im.width, im.height);
@@ -97,8 +86,8 @@ class GoldSpots {
     ae::parallelPass(im, field, [&](float x, float y, std::size_t) {
       const float u = x / im.width, v = 1 - y / im.height;
       float dx = (u / 1.38f - 10) * pitch * im.width, dy = (v / .45f - 10) * pitch * im.height;
-      const auto base = noise(dx, dy, 2 * clock);
-      const auto fine = noise(dx / .56f, dy / .56f, 2 * clock);
+      const auto base = SparkField::noise(dx, dy, 2 * clock);
+      const auto fine = SparkField::noise(dx / .56f, dy / .56f, 2 * clock);
       const float t = .5f + 156 * ((base + .6f * fine) / 3.2f - .06f);
       const float f = smoothStep(.2f, 1.f, t);
       float vv = ae::mirror(v + clock / 6);
@@ -106,13 +95,6 @@ class GoldSpots {
       c[3] = 255 * f;
       return c;
     });
-  }
-  static float gray(Color c) {
-    return smoothStep(.5f, 1, (.299f * c[0] + .587f * c[1] + .114f * c[2]) / 255);
-  }
-  static float isolate(Color c, float threshold) {
-    return std::clamp(5 * (.333f * (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) / 65025 - threshold), 0.f,
-                      1.f);
   }
   void shine(const Sampler& im, const Sampler& half, Pixels a, Pixels b, float p) {
     if (field.size() != half.width * half.height * 4) scatter(half);
@@ -130,22 +112,22 @@ class GoldSpots {
       if (warmPixel[3] == 0) return Color{};
       float u = x / half.width, v = y / half.height;
       auto c = im.sample(mask, u, v);
-      float strength = isolate(c, .73f);
+      float strength = SparkField::isolate(c, .73f);
       if (strength <= 0) return Color{};
       for (int i : {-1, 1})
         for (int j : {-1, 1})
-          strength *= 1 - isolate(im.sample(mask, u + i * .021f, v + j * .0087f), .8f);
+          strength *= 1 - SparkField::isolate(im.sample(mask, u + i * .021f, v + j * .0087f), .8f);
       if (strength <= 0) return Color{};
-      float total = 1, mean = gray(c);
+      float total = 1, mean = SparkField::gray(c);
       for (int k = 1; k <= 8; ++k) {
         float f = std::exp(-.03125f * k * k);
         for (int i : {-1, 1}) {
-          mean += f * (gray(im.sample(mask, u + k * i * step / im.width, v)) +
-                       gray(im.sample(mask, u, v + k * i * step / im.height)));
+          mean += f * (SparkField::gray(im.sample(mask, u + k * i * step / im.width, v)) +
+                       SparkField::gray(im.sample(mask, u, v + k * i * step / im.height)));
         }
         total += 4 * f;
       }
-      strength *= smoothStep(.1f, .2f, gray(c) - mean / total) * warmPixel[3] / 255;
+      strength *= smoothStep(.1f, .2f, SparkField::gray(c) - mean / total) * warmPixel[3] / 255;
       for (int k = 0; k < 3; ++k)
         c[k] = strength * (4.65f * warmPixel[k] - (k == 2 ? 1.08f : 1.26f) * 255 - .25f * c[k]);
       return c;
