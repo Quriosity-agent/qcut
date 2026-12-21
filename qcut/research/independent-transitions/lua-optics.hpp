@@ -7,6 +7,7 @@ namespace qcut::transitions {
 class LuaOptics {
   using Pair = ae::Turbulence::Pair;
 
+ public:
   static Pair gradient(float x, float y, float seed, float time) {
     const auto frac = ae::Turbulence::fraction;
     const auto hash = [&](float scale, float bias) {
