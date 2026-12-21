@@ -6,6 +6,10 @@ namespace qcut::transitions::ae {
 
 inline NSString* withBlur(NSString* kernels) {
   return [@R"(
+float2 mirrorFold(float2 uv) {
+  return 1 - abs(1 - 2 * fract(.5f * uv));
+}
+
 float4 slideBlur(texture2d<float> src, float2 uv, float2 spacing, float radius) {
   float4 sum = pow(src.sample(linear, uv), 2.2f);
   float total = 1;
@@ -51,7 +55,7 @@ float4 zoomBlur(texture2d<float> a, float2 uv, float intensity, float centerY = 
   for (uint i = 1; i <= uint(count); ++i) {
     const float2 tap = start - float(i) * step;
     const float2 src(tap.x, 1 - tap.y);
-    sum += a.sample(linear, intensity < 0 ? 1 - abs(1 - 2 * fract(.5f * src)) : src);
+    sum += a.sample(linear, intensity < 0 ? mirrorFold(src) : src);
   }
   return sum / (floor(count) + 1);
 }
