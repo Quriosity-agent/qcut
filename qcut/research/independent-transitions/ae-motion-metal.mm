@@ -6,6 +6,7 @@
 #include "ae-fading-zoom.hpp"
 #include "ae-stretch-shutter.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-ring-optics.hpp"
 #include "ae-metal-blur.hpp"
 
 namespace qcut::transitions::ae {
@@ -64,6 +65,31 @@ fragment float4 paperFrame(Varying pixel [[stage_in]], texture2d<float> image [[
 
 float4 linearColor(float4 color) {
   return float4(pow(color.rgb, 2.2f), color.a);
+}
+
+fragment float4 movingZoomFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                                constant float4& p [[buffer(0)]]) {
+  float2 uv = pixel.point.xy / float2(image.get_width(), image.get_height());
+  float2 delta = (p.xy - uv) * p.z;
+  float taps = min(128.f, 5 + 800 * .401626f * (.1f + .9f * length(delta)));
+  float4 color = image.read(uint2(pixel.point.xy));
+  for (uint i = 1; i <= uint(taps); ++i) color += image.sample(linear, uv + delta * (i / taps));
+  return color / (1 + floor(taps));
+}
+
+fragment float4 ringPrismFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                               constant float2& p [[buffer(0)]]) {
+  float2 delta = pixel.point.xy / float2(image.get_width(), image.get_height()) - .5f;
+  float taps = floor(mix(2.f, max(6.f, p.x * sqrt(length(delta))), .36f));
+  float4 sum = 0, weights = 0;
+  for (uint i = 0; i <= uint(taps); ++i) {
+    float t = i / taps;
+    float4 tint = float4(t < .333333f ? 1.f : 0.f, saturate(t * 9),
+                         saturate((t - .666666f) * 9), 1.f);
+    sum += tint * image.sample(linear, .5f + delta * mix(p.y, 1.f, t));
+    weights += tint;
+  }
+  return sum / weights;
 }
 
 fragment float4 gammaFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
@@ -247,6 +273,8 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> zoom;
   id<MTLRenderPipelineState> stretch;
   id<MTLRenderPipelineState> fading;
+  id<MTLRenderPipelineState> movingZoom;
+  id<MTLRenderPipelineState> ringPrism;
   id<MTLRenderPipelineState> gamma;
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
@@ -256,6 +284,8 @@ struct MotionGPU : Compute {
                 zoom(raster(@"fullFrame", @"centeredZoomFrame")),
                 stretch(raster(@"fullFrame", @"stretchFrame")),
                 fading(raster(@"fullFrame", @"fadingFrame")),
+                movingZoom(raster(@"fullFrame", @"movingZoomFrame")),
+                ringPrism(raster(@"fullFrame", @"ringPrismFrame")),
                 gamma(raster(@"fullFrame", @"gammaFrame")),
                 gaussian(raster(@"fullFrame", @"gaussianFrame")),
                 grain(raster(@"fullFrame", @"paperFrame")) {}
@@ -313,6 +343,15 @@ bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::ar
 
 bool metalCenteredZoom(const Sampler& image, Pixels src, Output dst, float amount, float centerY) {
   return motionPass(image, src, dst, std::array{amount, centerY}, &MotionGPU::zoom);
+}
+
+bool metalMovingZoom(const Sampler& image, Pixels src, Output out, UV center, float amount) {
+  return motionPass(image, src, out, std::array{center.u, center.v, amount, 0.f}, &MotionGPU::movingZoom);
+}
+
+bool metalRingPrism(const Sampler& image, Pixels src, Output out, float scale, float amount) {
+  const std::array params{320 * (scale - 1), 1 / (1 + (scale - 1) * amount)};
+  return motionPass(image, src, out, params, &MotionGPU::ringPrism);
 }
 
 bool metalGammaBlur(const Sampler& image, Pixels src, Output dst, int radius) {
