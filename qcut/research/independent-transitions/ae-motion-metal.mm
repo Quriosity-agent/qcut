@@ -2,6 +2,7 @@
 #include "ae-graph-motion.hpp"
 #include "ae-tilt-shutter.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-split-slide.hpp"
 #include "ae-fading-zoom.hpp"
 #include "ae-stretch-shutter.hpp"
 #include "ae-gaussian.hpp"
@@ -199,6 +200,26 @@ fragment float4 fadingFrame(Varying pixel [[stage_in]], texture2d<float> image [
 struct Pose { float cx, cy, inverseScale; };
 struct Pan { Pose frames[11]; uint taps; };
 
+struct SplitSettings { float2 taps[53]; float scale, pan, count; uint crop; };
+
+fragment float4 splitSlideFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                                constant SplitSettings& cfg [[buffer(0)]]) {
+  const float2 size(image.get_width(), image.get_height());
+  const float2 point = pixel.point.xy / size - .5f;
+  if (cfg.crop) {
+    const float2 uv = .5f + point / cfg.scale - float2(0, cfg.pan);
+    return any(uv < 0) || any(uv > 1) ? float4(0) : image.sample(linear, uv);
+  }
+
+  float4 sum = 0;
+  for (uint k = 0; k < 53; ++k) {
+    const float2 tap = cfg.taps[k];
+    const float2 uv = .5f + (point + float2(0, tap.y)) * tap.x;
+    sum += image.sample(linear, 1 - abs(1 - 2 * fract(.5f * uv)));
+  }
+  return sum / cfg.count;
+}
+
 fragment float4 panFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
                          constant Pan& pan [[buffer(0)]]) {
   const float2 point = pixel.point.xy / float2(image.get_width(), image.get_height());
@@ -222,6 +243,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> pipeline;
   id<MTLRenderPipelineState> tilt;
   id<MTLRenderPipelineState> pan;
+  id<MTLRenderPipelineState> slide;
   id<MTLRenderPipelineState> zoom;
   id<MTLRenderPipelineState> stretch;
   id<MTLRenderPipelineState> fading;
@@ -230,6 +252,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> grain;
   MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")),
+                slide(raster(@"fullFrame", @"splitSlideFrame")),
                 zoom(raster(@"fullFrame", @"centeredZoomFrame")),
                 stretch(raster(@"fullFrame", @"stretchFrame")),
                 fading(raster(@"fullFrame", @"fadingFrame")),
@@ -331,6 +354,19 @@ bool TiltShutter::metal(const Sampler& image, Pixels src, Output out,
   };
   static_assert(sizeof(Tilt) == 196);
   return motionPass(image, src, out, Tilt{planes, taps}, &MotionGPU::tilt);
+}
+
+bool SplitSlide::metal(const Sampler& image, Pixels source, Output out, float scale,
+                       float pan, const Trajectory& trajectory) {
+  struct alignas(8) Settings {
+    Trajectory taps;
+    float scale, pan, count;
+    unsigned crop;
+  };
+  static_assert(sizeof(Settings) == 440);
+  // Keep the cropped intermediate in RGBA8 so both backends quantize before resampling.
+  const Settings crop{trajectory, scale, pan, count, 1}, blur{trajectory, scale, pan, count, 0};
+  return motionPass(image, source, out, crop, &MotionGPU::slide, &blur);
 }
 
 bool PanShutter::metal(const Sampler& image, Pixels src, Output out,
