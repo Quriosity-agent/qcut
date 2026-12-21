@@ -603,5 +603,12 @@
 		"packageHash": "43b2d53edfb7885dd118cc320b2ca195",
 		"mode": "viewfinder",
 		"frames": 1
+	},
+	{
+		"id": "seq-glitch-blur",
+		"resourceId": "7302270954602762789",
+		"packageHash": "5f113071826dfac1d3412f7fd9b6e5ea",
+		"mode": "glitch-blur",
+		"frames": 1
 	}
 ]
