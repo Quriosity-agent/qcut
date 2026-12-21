@@ -64,6 +64,33 @@ Mix toggles mute, solo and mute on three tracks, reverses the changes and checks
 
 A separate six-second portrait export with a muted track and a graded clip produced matching decoded video and PCM hashes for fast single and named inputs. Both streams differed from the unedited control. Multiple cursors help identify targets in recordings. Pick the input driver per workflow and measure again when changing project complexity.
 
+## Batched background edits
+
+With `state.pointer` 1.6.0 or later, group 1–32 background clicks and field edits into one request. This saves round trips and shares one debugger session while the window processes input in order. Use a fresh snapshot to find the visible targets. Replace the example CSS coordinates before running. End the batch and locate controls again after scrolling or changing layouts.
+
+```sh
+qcut editor:pointer:sequence --actions '[{"action":"batch","steps":[{"action":"click","pointerId":"Mix","x":80,"y":240},{"action":"fill","pointerId":"Cue","x":420,"y":135,"text":"Take 2"}]}]' --force --json
+```
+
+The authenticated `POST /api/claude/pointer/batch` endpoint accepts `steps` and an optional `windowId`. Each step can use a different `pointerId` within the limit of 12 named cursors. Coordinates round to whole pixels and the editor checks every point against the viewport before clicking. The whole batch shares a 15-second deadline. With `--window-id`, sequence recording and failure screenshots also follow that window.
+
+A `fill` targets an editable textarea or supported input (text, number, search, tel, url or email). It clicks the field, checks focus, selects all, inserts the string or clears it with Backspace, verifies the resulting value and presses Tab. Check application state after the batch to verify any validation on blur. Results include per-step timings. An execution error stops subsequent steps and reports the one-based step and completed count. Earlier edits persist. Read the current state before retrying a partial batch.
+
+### Timings on the same build
+
+These local medians in milliseconds compare individual fast named requests (zero movement and key holds) with batches in the same editor. Each project had a warm-up and six paired rounds per task with alternating order. Both paths include target location, editing, state checks and restoration. Recording, startup and export are excluded. This comparison measures request grouping on stable targets.
+
+| Tracks / elements | Task | Individual | Batch | Time saved | Faster rounds |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 10 / 65 | Mix | 320 | 262 | 18.2% | 6/6 |
+| 10 / 65 | Grade | 986 | 914 | 7.2% | 6/6 |
+| 17 / 389 | Mix | 1326 | 878 | 33.8% | 6/6 |
+| 17 / 389 | Caption | 938 | 842 | 10.2% | 6/6 |
+| 30 / 226 | Mix | 1312 | 882 | 32.8% | 6/6 |
+| 30 / 226 | Caption | 1007 | 897 | 11.0% | 6/6 |
+
+Mix checks seven states for six clicks in one batch. Grade and captions use separate batches to apply and restore edits, checking each result and comparing saved state after each project run. A separate 180-frame portrait fixture produced identical decoded video and PCM hashes for single, named and batched input. Both streams changed from the unedited control.
+
 ## Recording evidence
 
 ```sh
