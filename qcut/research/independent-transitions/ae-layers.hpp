@@ -46,22 +46,28 @@ void pass(const Sampler& image, Output out, Pixel pixel) {
   passRows(image, out, pixel, 0, image.height);
 }
 
-// Only for pointwise layers. Each worker owns its output rows and must not read other rows of out.
-template<class Pixel>
-void parallelPass(const Sampler& image, Output out, Pixel pixel) {
+// Each worker owns its output rows and must not read other workers' output.
+template<std::size_t tilePixels, class Draw>
+void parallelRows(const Sampler& image, Draw draw) {
 #if defined(__APPLE__)
-  constexpr std::size_t tilePixels = 16384;
   const auto rows = std::max<std::size_t>(1, tilePixels / image.width);
   if (image.height >= 2 * rows) {
     auto tile = [&](std::size_t i) {
-      passRows(image, out, pixel, i * rows, std::min(image.height, (i + 1) * rows));
+      draw(i * rows, std::min(image.height, (i + 1) * rows));
     };
     dispatch_apply_f((image.height + rows - 1) / rows, DISPATCH_APPLY_AUTO, &tile,
                      [](void* context, std::size_t i) { (*static_cast<decltype(tile)*>(context))(i); });
     return;
   }
 #endif
-  passRows(image, out, pixel, 0, image.height);
+  draw(0, image.height);
+}
+
+template<class Pixel>
+void parallelPass(const Sampler& image, Output out, Pixel pixel) {
+  parallelRows<16384>(image, [&](std::size_t begin, std::size_t end) {
+    passRows(image, out, pixel, begin, end);
+  });
 }
 
 }  // namespace qcut::transitions::ae
