@@ -17,6 +17,7 @@ _LAYOUTS = {
     "spring-flare": (
         ("AmazingFeature/seq/a", "a_{}", range(53)),
         ("AmazingFeature/seq/b", "b_{}", range(54)),
+        ("AmazingFeature/image", "coldCol", (0,)),
     ),
     "film-hold": (
         ("AmazingFeature/seq/clipname2", "clipname2_{:03d}", range(1, 31)),
