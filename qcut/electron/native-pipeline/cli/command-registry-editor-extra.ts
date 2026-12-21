@@ -595,6 +595,7 @@ export function createExtraEditorCommands({
 				}),
 			],
 			[
+				`qcut editor pointer sequence --actions '[{"action":"batch","steps":[{"action":"click","pointerId":"Music","x":80,"y":240},{"action":"fill","pointerId":"Cue","x":400,"y":300,"text":"Take 2"}]}]' --force --json`,
 				"qcut-pipeline editor pointer sequence --actions @demo-actions.json --record demo.mp4 --json",
 			]
 		),
