@@ -45,6 +45,7 @@
 #include "ae-pan-shutter.hpp"
 #include "ae-split-slide.hpp"
 #include "ae-ring-optics.hpp"
+#include "ae-time-prism.hpp"
 #include "ae-stretch-shutter.hpp"
 #include "ae-halo-glow.hpp"
 #include "ae-fading-zoom.hpp"
@@ -219,6 +220,12 @@ class CompositionGraph {
         checkMedia(a.index == b.index);
         archive.record(node.invert);
         node.amount.read(archive, -.3, .3, true);
+      } else if (node.op == "time-prism") {
+        node.group.read(archive, 5, textures, aspect, used);
+        checkMedia(node.group.layers.size() == 5);
+        for (const auto& layer : node.group.layers) checkMedia(layer.source == "image");
+        layers += 5;
+        checkMedia(layers <= 64);
       } else if (node.op == "sequence-glint" || node.op == "ring-wave") {
         if (node.op == "ring-wave") checkMedia(a.index == b.index);
         node.group.read(archive, 1, textures, aspect, used);
@@ -600,6 +607,8 @@ class CompositionGraph {
           radialLens(image, back, target, node.amount.at(local), true, scratch_, center);
         else
           movingZoom(image, back, target, center, node.amount.at(local));
+      } else if (node.op == "time-prism") {
+        TimePrism::draw(image, back, front, target, local, node.group.layers, drawField);
       } else if (node.op == "ring-prism") {
         ringPrism(image, back, target, node.vertical.at(local), node.amount.at(local));
       } else if (node.op == "ring-wave") {
