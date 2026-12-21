@@ -1,4 +1,6 @@
 #pragma once
+
+#include <stdexcept>
 #include "ae-flip-tracks.hpp"
 #include "ae-card-projection.hpp"
 #include "ae-blur.hpp"
@@ -166,7 +168,8 @@ class FlipRush {
   explicit FlipRush(const Sampler& size) : image(size) {}
   void render(MediaArchive& archive, MediaArchive::Texture& plate, Pixels first, Pixels second,
               Output out, double progress) {
-    checkMedia(plate.size.width == 289 && plate.size.height == 374 && plate.frames.size() == 1);
+    if (plate.size.width != 289 || plate.size.height != 374 || plate.frames.size() != 1)
+      throw std::runtime_error("Flip Rush requires a single 289x374 brightness atlas");
     const Pixels lut = archive.fetch(plate, 0);
     const double t = progress * 1.433333;
     const double resolution = t < .25   ? 1
