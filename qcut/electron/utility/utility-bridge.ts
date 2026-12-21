@@ -76,7 +76,7 @@ import {
 	requestMediaImportFromRenderer,
 } from "../claude/handlers/claude-media-renderer-handler.js";
 import { noLongerAtWorkOnMediaRenames } from "../claude/handlers/claude-media-rename-note.js";
-import { answerMainRequest } from "./utility-main-requests.js";
+import { answerMainRequest, isInputChannel } from "./utility-main-requests.js";
 import { handleWindowFreeMediaRequest } from "./utility-media-bridge.js";
 import type {
 	ClaudeMediaDeletedEvent,
@@ -100,7 +100,10 @@ import {
 	pullPlaybackDiagnosticsFromRenderer,
 	resetPlaybackDiagnosticsInRenderer,
 } from "../claude/http/claude-http-playback-routes.js";
-import { getAgentPointerController } from "../claude/handlers/agent-pointer-controller.js";
+import {
+	AgentPointerError,
+	getAgentPointerController,
+} from "../claude/handlers/agent-pointer-controller.js";
 import {
 	hitTestEditorPoint,
 	readTimelineRulerLabels,
@@ -568,8 +571,18 @@ async function handleWindowRequest({
 	channel: string;
 	data: Record<string, unknown>;
 }): Promise<unknown> {
-	const windowFor = (request?: { windowId?: number }) =>
-		resolveEditorWindow({ windowId: request?.windowId, fallback: () => win });
+	const windowFor = (request?: { windowId?: number }) => {
+		try {
+			return resolveEditorWindow({
+				windowId: request?.windowId,
+				fallback: () => win,
+			});
+		} catch (error) {
+			if (!isInputChannel({ channel }) || !(error instanceof Error))
+				throw error;
+			throw new AgentPointerError({ statusCode: 404, message: error.message });
+		}
+	};
 	const controllerFor = (request?: { windowId?: number }) =>
 		getAgentPointerController({
 			win: windowFor(request),
@@ -988,13 +1001,25 @@ async function handleWindowRequest({
 
 		case "screen-recording:start": {
 			const req = data as {
+				windowId?: number;
 				sourceId?: string;
 				fileName?: string;
 				captureMode?: string;
 				recordingQuality?: string;
 			};
-			return requestStartRecordingFromRenderer(win, {
-				sourceId: req.sourceId,
+			const target = windowFor(req);
+			// Explicit source selection forbids a fallback to some other visible window.
+			const sourceId =
+				req.windowId === undefined ? req.sourceId : target.getMediaSourceId();
+			if (
+				req.windowId !== undefined &&
+				(!sourceId || (req.sourceId !== undefined && req.sourceId !== sourceId))
+			)
+				throw new Error(
+					"The recording source does not match the target window."
+				);
+			return requestStartRecordingFromRenderer(target, {
+				sourceId,
 				fileName: req.fileName,
 				captureMode: req.captureMode,
 				recordingQuality: req.recordingQuality,
@@ -1002,8 +1027,8 @@ async function handleWindowRequest({
 		}
 
 		case "screen-recording:stop": {
-			const req = data as { discard?: boolean };
-			return requestStopRecordingFromRenderer(win, {
+			const req = data as { discard?: boolean; windowId?: number };
+			return requestStopRecordingFromRenderer(windowFor(req), {
 				discard: req.discard,
 			});
 		}
@@ -1019,8 +1044,8 @@ async function handleWindowRequest({
 		}
 
 		case "screenshot:capture": {
-			const req = data as { fileName?: string };
-			return captureScreenshot(win, { fileName: req.fileName });
+			const req = data as { fileName?: string; windowId?: number };
+			return captureScreenshot(windowFor(req), { fileName: req.fileName });
 		}
 
 		case "switch-panel": {
