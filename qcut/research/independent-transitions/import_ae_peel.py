@@ -9,6 +9,8 @@ from import_ae_vat_texture import read_float_texture, read_serialized
 FOLDER = "AmazingFeature/effects/LumiVAT"
 TRIANGLES = 3178
 POSES = 83
+ROWS_PER_POSE = 10
+LOOKUP_HEIGHT = POSES * ROWS_PER_POSE
 
 
 def _addresses(package):
@@ -25,8 +27,8 @@ def _addresses(package):
     if not np.isfinite(uv).all() or np.any((uv < 0) | (uv > 1)):
         raise ValueError("Invalid peel lookup coordinates")
     column = (uv[:, 0] * 1024).astype(np.int32)
-    row = ((1 - uv[:, 1]) * 830).astype(np.int32)
-    if (column >= 1024).any() or (row >= 10).any() or len(np.unique(row * 1024 + column)) != len(row):
+    row = ((1 - uv[:, 1]) * LOOKUP_HEIGHT).astype(np.int32)
+    if (column >= 1024).any() or (row >= ROWS_PER_POSE).any() or len(np.unique(row * 1024 + column)) != len(row):
         raise ValueError("Invalid peel lookup footprint")
     return column, row
 
@@ -37,13 +39,13 @@ def peel_frames(package):
                                   size, w, h, channels)
 
     column, row = _addresses(package)
-    table = field("lookup", 6800104, 1024, 830)
+    table = field("lookup", 6800104, 1024, LOOKUP_HEIGHT)
     position = field("pos", 550626, channels=3)
     rotation = field("rot", 733922)
     color = field("col", 733922)
     for frame in range(POSES):
         # Each pair encodes a coarse coordinate followed by its sub-texel residual.
-        packed = table[frame * 10 + row, column]
+        packed = table[frame * ROWS_PER_POSE + row, column]
         uv = packed[:, ::2] + packed[:, 1::2] / 255
         if np.any((uv < 0) | (uv >= 1)):
             raise ValueError("Peel vertex outside the position atlas")
