@@ -38,6 +38,7 @@ class ConvergenceTests(MediaFixture):
         with patch("ae_video.decode_video", side_effect=flow) as decoder:
             self.build()
             self.assertEqual(decoder.call_count, 4)
+        return flow
 
     def test_spark_clock_and_endpoints(self):
         self.plates()
@@ -51,6 +52,43 @@ class ConvergenceTests(MediaFixture):
         self.assertEqual(self.render("seq-unit", n=5, width=7, height=11,
                                      colors=(black, black))[2], frames[60])
 
+    def render_pattern(self, count, left, right, label):
+        height, width = left.shape[:2]
+        half = count // 2
+        a, b, out = (self.root / name for name in ("a", "b", f"{label}.rgba"))
+        a.write_bytes(left.tobytes() * half)
+        b.write_bytes(right.tobytes() * (count - half))
+        subprocess.run([
+            self.binary, "--preset", "seq-unit", "--frames", str(count),
+            "--width", str(width), "--height", str(height), "--input-a", a,
+            "--input-b", b, "--output", out,
+        ], env=self.env, check=True, timeout=20)
+        return np.fromfile(out, dtype=np.uint8).reshape(count, height, width, 4)
+
+    def test_background_uses_incoming_grain_and_independent_clock(self):
+        from PIL import Image
+
+        flow = self.plates()
+        black = np.zeros((36, 64, 4), np.uint8)
+        black[..., 3] = 255
+        ramp = black.copy()
+        ramp[..., 2] = np.arange(64) * 4
+        masked = self.render_pattern(41, black, ramp, "masked")
+        path = self.resource.parent / "image/mask.png"
+        Image.new("RGB", (500, 500), "white").save(path)
+        with patch("ae_video.decode_video", side_effect=flow):
+            self.build(replace=True)
+        filled = self.render_pattern(41, black, ramp, "filled")
+
+        # Tick 23/89 lands strictly between samples 10 and 11.
+        np.testing.assert_array_equal(masked[:11], filled[:11])
+        self.assertGreater(int(filled[11, ..., 2].sum()), int(masked[11, ..., 2].sum()))
+        # This column is outside foreground coverage. Only the warped ramp varies by row.
+        self.assertFalse(masked[15, :, 57, 2].any())
+        column = filled[15, :, 57, 2]
+        self.assertGreater(np.ptp(column), 0)
+        self.assertTrue(np.all((column >= 86) & (column <= 99)))
+
     def test_outgoing_grain_uses_cut_cadence(self):
         self.plates()
         width, height = 37, 23
@@ -58,16 +96,7 @@ class ConvergenceTests(MediaFixture):
         gradient[..., 3] = 255
 
         def render(count):
-            half = count // 2
-            a, b, out = (self.root / name for name in ("a", "b", f"{count}.rgba"))
-            a.write_bytes(gradient.tobytes() * half)
-            b.write_bytes(gradient[:, ::-1].tobytes() * (count - half))
-            subprocess.run([
-                self.binary, "--preset", "seq-unit", "--frames", str(count),
-                "--width", str(width), "--height", str(height), "--input-a", a,
-                "--input-b", b, "--output", out,
-            ], env=self.env, check=True, timeout=20)
-            return np.fromfile(out, dtype=np.uint8).reshape(count, height, width, 4)
+            return self.render_pattern(count, gradient, gradient[:, ::-1], count)
 
         full = render(41)
         np.testing.assert_array_equal(full[:-1], render(40))
