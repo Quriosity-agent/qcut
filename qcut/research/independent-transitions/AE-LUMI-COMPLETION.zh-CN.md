@@ -69,7 +69,7 @@
 
 ## 本地复测
 
-在 QCut 目录执行。`LOCAL_PACKAGES` 指向与目录哈希匹配的本地资源，`a.mp4` 和 `b.mp4` 为两段各 2 秒的 30 fps 视频。生成纯配方只需 Python 标准库，导入其他素材要安装 NumPy 和 Pillow。仓库不包含私有素材、模型或测试视频。
+在 QCut 目录执行。`LOCAL_PACKAGES` 指向与目录哈希匹配的本地资源，`a.mp4` 和 `b.mp4` 为两段各 2 秒的 30 fps 视频。生成纯配方只需 Python 标准库，导入其他素材要安装 NumPy 和 Pillow。烟粒消散还要解码视频，请确保能从 PATH 运行 ffprobe 和 ffmpeg。仓库不包含私有素材、模型或测试视频。
 
 ```bash
 export QCUT_TRANSITION_MEDIA_ROOT="$(mktemp -d)"
