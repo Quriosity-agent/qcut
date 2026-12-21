@@ -1,8 +1,11 @@
 """Pinned input layouts for fixed texture sets and broadcast interference."""
 
+_GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
+
 _LAYOUTS = {
+    "flip-rush": (_GRADE,),
     "glitch-blur": (
-        ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,)),
+        _GRADE,
         ("AmazingFeature/effects/lumi_adjust/image", "p1", (0,)),
         ("AmazingFeature/effects/lumi_adjust/image", "p2", (0,)),
     ),
