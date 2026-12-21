@@ -77,6 +77,11 @@ _LAYOUTS = {
 
 def write_broadcast(stream, package, timing, *, line, write_texture, sequence_frames):
     mode, count, offset, split, cut = timing
+    if mode == "convergence":
+        from import_convergence import write_convergence
+        write_convergence(stream, package, timing, line=line, write_texture=write_texture,
+                          sequence_frames=sequence_frames)
+        return True
     if mode not in _LAYOUTS:
         return False
     if count != len(_LAYOUTS[mode][0][2]) or (offset, split, cut) != (0, 0, .5):
