@@ -48,7 +48,7 @@ class Composition {
 
   void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time) {
     const float opacity = layer.opacity(time);
-    if (opacity == 0) return;
+    if (opacity == 0 || (layer.motion && layer.motion->scale.at(time) < .0001f)) return;
     const auto& filter = layer.filter;
     const float amount = filter.sample(time);
     if (filter.kind == LayerFilter::Kind::Prism) {
