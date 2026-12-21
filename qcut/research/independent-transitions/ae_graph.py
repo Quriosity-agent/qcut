@@ -13,6 +13,7 @@ WINDOW = {
     "left": (0, 0, 1), "top": (0, 0, 1), "right": (1, 0, 1), "bottom": (1, 0, 1),
 }
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
+IMAGE_SEQUENCE_FIELDS = {"source", "asset", "clock", "fps", "offset", "span", "loop"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
     "dust-disperse": {"amount"},
@@ -316,6 +317,11 @@ def write_orbit(stream, line, node):
             write_track(stream, line, panel[field], (0, 0, 1))
 
 
+def _is_image_sequence(layer):
+    return (isinstance(layer, dict) and layer.get("source") == "image"
+            and layer.keys() <= IMAGE_SEQUENCE_FIELDS)
+
+
 def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=None):
     if "layers" in recipe or "base" in recipe:
         raise ValueError("Ambiguous graph and layer recipe")
@@ -369,16 +375,14 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             write_track(stream, line, node.get("bend", 0), (0, -.3, .3), angle=True)
         elif op == "time-prism":
             group = node.get("layers", [])
-            allowed = {"source", "asset", "clock", "fps", "offset", "span", "loop"}
-            if len(group) != 5 or any(item.get("source") != "image" or set(item) - allowed for item in group):
+            if len(group) != 5 or not all(map(_is_image_sequence, group)):
                 raise ValueError("Expected a curve atlas, a time map and three color layers")
             for item in group:
                 write_layer(stream, item, textures)
         elif op in ("glint", "sequence-glint", "ring-wave"):
             if op != "glint":
                 group = node.get("layers", [])
-                fields = {"source", "asset", "clock", "fps", "offset", "span", "loop"}
-                if len(group) != 1 or group[0].get("source") != "image" or set(group[0]) - fields:
+                if len(group) != 1 or not _is_image_sequence(group[0]):
                     raise ValueError("Expected one image sequence for the height map")
                 write_layer(stream, group[0], textures)
             write_track(stream, line, node.get("amount", 0), (0, 0, 5), angle=True)
