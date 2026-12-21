@@ -11,11 +11,13 @@
 #include "ae-flicker.hpp"
 #include "ae-fixed-axis.hpp"
 #include "ae-page-peel.hpp"
+#include "ae-droplet.hpp"
 #include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-shadow-highlights.hpp"
 #include "ae-spectral-glow.hpp"
+#include "ae-centered-zoom.hpp"
 #include "ae-center-wave.hpp"
 #include "ae-sway.hpp"
 #include "ae-drop-shadow.hpp"
@@ -338,6 +340,10 @@ class CompositionGraph {
         archive.record(node.center);
         checkMedia(a.index == b.index && node.center >= -1 && node.center <= 2);
         node.amount.read(archive, -1.25, 1.25);
+      } else if (node.op == "centered-zoom") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 1.25);
+        node.vertical.read(archive, -1, 2);
       } else if (node.op == "zoom-blur") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
@@ -404,6 +410,13 @@ class CompositionGraph {
                    node.quality >= .25f && node.quality <= 1);
         node.amount.read(archive, 0, 1);
         node.vertical.read(archive, -36000, 36000);
+      } else if (node.op == "aperture") {
+        checkMedia(a.index == b.index);
+        node.amount.read(archive, 0, 500);
+        node.vertical.read(archive, -100, 100);
+      } else if (node.op == "water-offset") {
+        archive.record(node.strength);
+        checkMedia(std::abs(node.strength) <= 1);
       } else if (node.op == "displace") {
         node.amount.read(archive, -2, 2);
         node.vertical.read(archive, -2, 2);
@@ -683,6 +696,8 @@ class CompositionGraph {
           const auto uv = grid.seed(std::size_t(x), std::size_t(y), true);
           return zoom(image, back, uv.u, 1 - uv.v, amount, node.center);
         });
+      } else if (node.op == "centered-zoom") {
+        centeredZoom(image, back, target, node.amount.at(local), node.vertical.at(local));
       } else if (node.op == "zoom-blur") {
         MotionBlur{.zoomAmount = node.amount.at(local)}.draw(image, back, target);
       } else if (node.op == "spectral-glow") {
@@ -699,6 +714,10 @@ class CompositionGraph {
         horizontal(image, back, target, int(node.amount.at(local)), false);
       } else if (node.op == "glow") {
         glow_.apply(image, back, target, node.amount.at(local), node.quality, node.threshold, node.radius);
+      } else if (node.op == "aperture") {
+        aperture(image, back, target, node.amount.at(local), node.vertical.at(local));
+      } else if (node.op == "water-offset") {
+        rippleMap(image, back, front, target, node.strength);
       } else if (node.op == "displace") {
         const auto dx = node.amount.at(local), dy = node.vertical.at(local);
         parallelPass(image, target, [&](float x, float y, std::size_t offset) {
