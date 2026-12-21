@@ -708,5 +708,19 @@
 		"packageHash": "4616f3495574d87a3b65e7c6249126c6",
 		"mode": "magnifier",
 		"frames": 1
+	},
+	{
+		"id": "seq-film-hold",
+		"resourceId": "7211146962513433147",
+		"packageHash": "e676678f9160114f57e003bc0ba14624",
+		"mode": "film-hold",
+		"frames": 30
+	},
+	{
+		"id": "seq-spring-flare",
+		"resourceId": "7330599151685603875",
+		"packageHash": "7048465ab800471829cc50bb7641bf32",
+		"mode": "spring-flare",
+		"frames": 53
 	}
 ]
