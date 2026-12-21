@@ -1,6 +1,12 @@
-"""Pinned input layouts for broadcast interference and channel-fringe transitions."""
+"""Pinned input layouts for fixed texture sets and broadcast interference."""
 
 _LAYOUTS = {
+    "paper-drop": (
+        ("AmazingFeature/image", "paper", (0,)),
+        *((f"AmazingFeature/image/{axis}", piece + suffix, (0,))
+          for axis in ("horz", "vert") for piece in ("left", "mid", "right")
+          for suffix in ("", "Mask")),
+    ),
     "tv-lines": (("AmazingFeature/seq/11", "11_{:05d}", (0, *range(2, 16))),),
     "tv-blocks": (
         ("AmazingFeature/seq/12", "11_{:05d}", (5,)),
