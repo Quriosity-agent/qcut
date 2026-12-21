@@ -7,7 +7,15 @@
 
 namespace qcut::transitions::ae {
 
+#ifdef QCUT_METAL_AE_MOTION
+bool metalMovingZoom(const Sampler& image, Pixels source, Output out, UV center, float amount);
+bool metalRingPrism(const Sampler& image, Pixels source, Output out, float scale, float amount);
+#endif
+
 inline void movingZoom(const Sampler& image, Pixels source, Output out, UV center, float amount) {
+#ifdef QCUT_METAL_AE_MOTION
+  if (metalMovingZoom(image, source, out, center, amount)) return;
+#endif
   parallelPass(image, out, [&](float x, float y, std::size_t index) {
     const float u = x / image.width, v = y / image.height;
     const float dx = (center.u - u) * amount, dy = (center.v - v) * amount;
@@ -26,6 +34,9 @@ inline void movingZoom(const Sampler& image, Pixels source, Output out, UV cente
 }
 
 inline void ringPrism(const Sampler& image, Pixels source, Output out, float scale, float amount) {
+#ifdef QCUT_METAL_AE_MOTION
+  if (metalRingPrism(image, source, out, scale, amount)) return;
+#endif
   const float reduction = 1 / (1 + (scale - 1) * amount);
   parallelPass(image, out, [&](float x, float y, std::size_t) {
     const float u = x / image.width - .5f, v = y / image.height - .5f;
