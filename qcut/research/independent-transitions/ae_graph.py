@@ -15,6 +15,10 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "arch": {"bend", "blur"},
+    "bulge": {"height", "radius"},
+    "sweep-blur": {"amount", "degrees", "quality"},
+    "bezier-patch": {"points"},
     "light-grade": {"amount", "contrast", "pivot", "opacity"},
     "row-turbulence": {"pitch", "quality", "octaves", "amount", "evolution"},
     "vat-panels": {"minBounds", "maxBounds", "blend"},
@@ -61,7 +65,7 @@ FIELDS = {
     "negative": set(),
     "flip-x": set(),
     "flicker": {"seed", "amplitude", "frequency"},
-    "turbulence": {"amount", "evolution", "pitch", "quality", "mirror"},
+    "turbulence": {"amount", "evolution", "pitch", "quality", "mirror", "complexity", "pinEdges"},
     "vignette": {"tint", "midpoint", "rounding", "feather", "amount"},
     "soft-key": {"lower", "upper", "edge", "intensity"},
     "chroma-key": {"color", "threshold", "smoothness", "keyOnPlane"},
@@ -70,15 +74,21 @@ FIELDS = {
     "saturation": {"amount"},
     "zoom-blur": {"amount", "centerY"},
     "shutter-x": {"position", "previous", "center", "aperture", "samples"},
+    "spectral-glow": {"amount", "threshold", "resolution", "radius"},
+    "sway": {"degrees", "path", "lag", "weight"},
+    "center-wave": {"amount", "wavelength", "frequency", "phase"},
     "glow": {"quality", "exposure", "threshold", "radius"},
     "wave": {"mode"},
 }
 UNARY_OPS = {
+    "arch", "bulge",
+    "sweep-blur", "bezier-patch",
     "row-turbulence", "light-grade", "pan-shutter", "premultiply",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
     "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
+    "sway", "center-wave", "spectral-glow",
     "negative", "neutral-key", "pincushion-lens", "radiance", "saturation", "shutter-x", "soft-key",
     "tilt-shutter", "tone", "turbulence", "vignette", "zoom-blur",
 }
@@ -234,6 +244,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
         origin = number(node.get("origin", 0), -60, 60)
         rate = number(node.get("rate", 1), -32, 32)
         token = "smooth-neutral-key" if op == "neutral-key" and "smoothness" in node else op
+        if op == "turbulence" and ("complexity" in node or "pinEdges" in node):
+            token = "fractal-turbulence"
         if op == "zoom-blur" and "centerY" in node:
             token = "offset-zoom"
         if op == "tilt-shutter" and "placement" in node:
@@ -247,6 +259,25 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             line(stream, base, len(group))
             for item in group:
                 write_layer(stream, item, textures)
+        elif op == "arch":
+            write_track(stream, line, node.get("bend", 0), (0, -1, 1))
+            write_track(stream, line, node.get("blur", 0), (0, 0, 200))
+        elif op == "bulge":
+            write_track(stream, line, node.get("height", 0), (0, -1, 1))
+            line(stream, number(node.get("radius", .5), .01, 8))
+        elif op == "sweep-blur":
+            line(stream, number(node.get("quality", .5), 0, 1))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 200), angle=True)
+            write_track(stream, line, node.get("degrees", 0), WINDOW["degrees"], angle=True)
+        elif op == "bezier-patch":
+            points = node.get("points")
+            if not isinstance(points, list) or len(points) != 12:
+                raise ValueError("Expected twelve patch points")
+            for point in points:
+                if not isinstance(point, list) or len(point) != 2:
+                    raise ValueError("Expected two patch coordinates")
+                for coordinate in point:
+                    write_track(stream, line, coordinate, (0, -8, 8))
         elif op == "spin-prism":
             write_track(stream, line, node.get("amount", 0), (0, 0, .25))
         elif op in ("radial-prism", "fixed-radial-prism"):
@@ -406,7 +437,7 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 for key in ("pitch", "yaw"):
                     write_track(stream, line, pose.get(key, 0), WINDOW["degrees"], angle=True)
             for key, bounds in WINDOW.items():
-                write_track(stream, line, pose.get(key, bounds[0]), bounds, angle=key == "degrees")
+                write_track(stream, line, pose.get(key, bounds[0]), bounds, angle=key in ("cx", "cy", "degrees"))
         elif op == "blend":
             mode, matte = node.get("mode", "normal"), node.get("matte", "none")
             if (mode not in ("normal", "add", "screen", "lighten", "multiply", "overlay", "soft-light", "color-dodge", "interpolate", "darker-color")
@@ -423,6 +454,11 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 raise ValueError("Invalid turbulence border")
             line(stream, number(node.get("pitch", 1), 1, 8),
                  number(node.get("quality", 1), .25, 1), int(node.get("mirror", False)))
+            if token == "fractal-turbulence":
+                pinned = node.get("pinEdges", False)
+                if type(pinned) is not bool:
+                    raise ValueError("Invalid turbulence edge pinning")
+                line(stream, number(node.get("complexity", 1), 1, 10), int(pinned))
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
             write_track(stream, line, node.get("evolution", 0), (0, -36000, 36000))
         elif op == "vignette":
@@ -502,6 +538,21 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
         elif op == "displace":
             for axis in ("dx", "dy"):
                 write_track(stream, line, node.get(axis, 0), (0, -2, 2))
+        elif op == "spectral-glow":
+            radius = node.get("radius", 50)
+            if type(radius) is not int or not 0 <= radius <= 100:
+                raise ValueError("Expected integer glow radius")
+            line(stream, radius, number(node.get("resolution", .2), .05, 1))
+            write_track(stream, line, node.get("amount", 1), (0, 0, 4))
+            write_track(stream, line, node.get("threshold", .6), (0, 0, 1))
+        elif op == "sway":
+            line(stream, number(node.get("lag", 0), 0, 1), number(node.get("weight", 1), 0, 1))
+            write_path(stream, line, node.get("path"))
+            write_track(stream, line, node.get("degrees", 0), WINDOW["degrees"], angle=True)
+        elif op == "center-wave":
+            line(stream, number(node.get("wavelength", 100), 1, 8192),
+                 number(node.get("frequency", 1), -100, 100), number(node.get("phase", 0), -1, 1))
+            write_track(stream, line, node.get("amount", 0), (0, -100, 100))
         elif op == "wave":
             if node.get("mode") not in ("water", "fire", "smoke", "caustics"):
                 raise ValueError("Invalid displacement profile")
