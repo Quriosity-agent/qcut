@@ -18888,5 +18888,56 @@
 				"inputs": ["A", "B"]
 			}
 		]
+	},
+	{
+		"id": "ae-ripple-prism",
+		"resourceId": "7385028833356812840",
+		"packageHash": "5edc1db063e9e49375ba312e5ba6157f",
+		"seconds": 1.35,
+		"graph": [
+			{
+				"op": "time-prism",
+				"id": "ripple",
+				"layers": [
+					{
+						"source": "image",
+						"asset": "time-prism-curves"
+					},
+					{
+						"source": "image",
+						"asset": "HBH",
+						"clock": "linear-floor",
+						"fps": 30.0,
+						"offset": 0,
+						"span": 1.8
+					},
+					{
+						"source": "image",
+						"asset": "cheng",
+						"clock": "linear-floor",
+						"fps": 30.0,
+						"offset": 0.4666666666666667,
+						"span": 1.8
+					},
+					{
+						"source": "image",
+						"asset": "huang",
+						"clock": "linear-floor",
+						"fps": 30.0,
+						"offset": 0.4666666666666667,
+						"span": 1.8
+					},
+					{
+						"source": "image",
+						"asset": "lan",
+						"clock": "linear-floor",
+						"fps": 30.0,
+						"offset": 0.4666666666666667,
+						"span": 1.8
+					}
+				]
+			}
+		],
+		"featureMedia": true
 	}
 ]
