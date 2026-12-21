@@ -17,6 +17,7 @@ PROBE = r"""
 #include "ae-stretch-shutter.hpp"
 #include "ae-fading-zoom.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-blur.hpp"
 #include "ae-print-grain.hpp"
 #import <Metal/Metal.h>
 
@@ -69,6 +70,15 @@ int main() {
   if (!metalFadingZoom(size, source, output, .66f, -8) || output == source) return 20;
   if (!metalFadingZoom(size, source, repeated, .66f, -8) || output != repeated) return 21;
   if (!metalFullGaussian(size, source, output, 9, 8.5f) || output == source) return 22;
+  std::vector<uint8_t> scratch(source.size());
+  for (int radius : {0, 1, 22, 64}) {
+    gammaBlurAxis(size, source, scratch, radius, false, false);
+    gammaBlurAxis(size, scratch, repeated, radius, false, true);
+    if (!metalGammaBlur(size, source, output, radius)) return 26;
+    for (std::size_t i = 0; i < output.size(); ++i) {
+      if (std::abs(output[i] - repeated[i]) > 1 || output[i] > output[i | 3]) return 27;
+    }
+  }
   std::fill(source.begin(), source.end(), 0);
   source[center + 3] = 255;
   if (!metalFullGaussian(size, source, output, 3, 3) ||
