@@ -31,6 +31,32 @@ class SpringFlareTests(MediaFixture):
         self.assertEqual(frames[54], (27, 27, 70, 255))
         self.assertEqual(frames[107], (52, 53, 120, 255))
 
+    def highlight_beams(self):
+        source = np.zeros((180, 240, 4), np.uint8)
+        source[..., 3] = 255
+        y, x = np.indices(source.shape[:2])
+        spots = ((y - 10) % 22 < 2) & ((x - 10) % 22 < 2)
+        source[spots, :3] = 255
+        frames = self.render_frames(source, source, preset="seq-unit", n=5)
+        # At p=.25 the pulse is active with no defocus. These rows miss every spot
+        # by at least five pixels, and the two clock plates contribute (13, 13, 0).
+        return frames[1, 16::22, :, :3].astype(int) - (13, 13, 0)
+
+    def test_highlight_beams_follow_palette(self):
+        from PIL import Image
+
+        self.plates()
+        red = self.highlight_beams()
+        self.assertGreater(np.count_nonzero(red[..., 0] > 10), 20)
+        self.assertFalse(red[..., 1:].any())
+
+        palette = self.resource.parent / "image/coldCol.png"
+        Image.new("RGB", (564, 564), (0, 0, 255)).save(palette)
+        self.build(replace=True)
+        blue = self.highlight_beams()
+        self.assertGreater(np.count_nonzero(blue[..., 2] > 10), 20)
+        self.assertFalse(blue[..., :2].any())
+
     def test_palette_dimensions(self):
         self.plates(palette=563)
         self.probe_failure("seq-unit")
@@ -43,6 +69,9 @@ class SpringFlareTests(MediaFixture):
         with patch.dict(import_broadcast._LAYOUTS, {"spring-flare": layout[:2]}):
             self.plates()
         self.assertEqual(self.render("seq-unit")[4][2:], (100, 255))
+        beams = self.highlight_beams()
+        for channel in range(3):
+            self.assertGreater(np.count_nonzero(beams[..., channel] > 10), 20)
 
     def test_second_plate_dimensions(self):
         self.plates(side=500)
