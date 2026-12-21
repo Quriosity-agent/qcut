@@ -45,6 +45,9 @@ FIELDS = {
     "row-turbulence": {"pitch", "quality", "octaves", "amount", "evolution"},
     "vat-panels": {"minBounds", "maxBounds", "blend"},
     "premultiply": set(),
+    "fading-zoom": {"amount", "decay"},
+    "halo-glow": {"amount", "threshold", "width", "exposure"},
+    "stretch-shutter": {"x", "y", "scaleX", "scaleY", "lag", "center", "aperture", "minSamples", "maxSamples"},
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
     "fold-sheet": {"useAlpha", "path", "radius", "degrees", "side", "material", "color", "bounds", "blur", "quality"},
     "sheet-bulge": {"bend"},
@@ -52,6 +55,7 @@ FIELDS = {
     "arc-shutter": {"path", "degrees", "samples", "aperture", "center", "lag"},
     "fixed-slide": {"position", "previous", "center", "aperture", "samples", "vertical"},
     "stepped-blur": {"amount", "step", "vertical"},
+    "trail-over": set(),
     "straight-mix": set(),
     "straight-add": {"opacity"},
     "clip-exposure": {"amount"},
@@ -119,6 +123,7 @@ UNARY_OPS = {
     "sheet-bulge", "sweep-blur", "bezier-patch", "bezier-stack", "shutter-card",
     "analog-signal", "bridge-backing", "dilate-alpha", "soft-glow",
     "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
+    "fading-zoom", "halo-glow", "stretch-shutter",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
@@ -440,6 +445,24 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 number(b, number(a, -16, 16), 16)
             write_track(stream, line, node.get("blend", 1), (1, 0, 1))
             write_panels(stream, line, root, bounds)
+        elif op == "fading-zoom":
+            line(stream, number(node.get("decay", .965), .01, 1))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1), angle=True)
+        elif op == "halo-glow":
+            line(stream, number(node.get("threshold", .5), 0, .999),
+                 number(node.get("width", .1), .001, 1))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+            write_track(stream, line, node.get("exposure", 0), (0, 0, 1))
+        elif op == "stretch-shutter":
+            lo, hi = node.get("minSamples", 12), node.get("maxSamples", 18)
+            if type(lo) is not int or type(hi) is not int or not 2 <= lo <= hi <= 64:
+                raise ValueError("Invalid stretch shutter samples")
+            line(stream, number(node.get("lag", 1/30), 0, 1), number(node.get("center", -.25), -1, 1),
+                 number(node.get("aperture", .5), 0, 1), lo, hi)
+            for key in ("x", "y"):
+                write_track(stream, line, node.get(key, .5), (.5, -8, 8), angle=True)
+            for key in ("scaleX", "scaleY"):
+                write_track(stream, line, node.get(key, 1), (1, .01, 16), angle=True)
         elif op == "pan-shutter":
             count = node.get("samples", 64)
             if type(count) is not int or not 8 <= count <= 64:
