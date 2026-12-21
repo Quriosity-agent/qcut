@@ -1,6 +1,8 @@
 """Pinned input layouts for fixed texture sets and broadcast interference."""
 
 _LAYOUTS = {
+    "viewfinder": tuple(("AmazingFeature/image", name, (0,)) for name in
+                        ("shutter", "focus0", "focus1", "line0", "line1", "line2", "line3")),
     "paper-drop": (
         ("AmazingFeature/image", "paper", (0,)),
         *((f"AmazingFeature/image/{axis}", piece + suffix, (0,))
