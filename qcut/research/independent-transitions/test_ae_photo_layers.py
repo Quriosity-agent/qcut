@@ -1,0 +1,102 @@
+"""Render animated cards, adjustment layers and mattes with synthetic colors."""
+
+import unittest
+
+from test_ae_media import A, B, MediaFixture, np
+
+
+@unittest.skipUnless(np is not None, "numpy and Pillow required")
+class PhotoLayerTests(MediaFixture):
+    def setUp(self):
+        super().setUp()
+        self.recipe.pop("layers")
+        self.recipe.pop("base")
+
+    def frames(self, *nodes):
+        self.recipe["graph"] = list(nodes)
+        self.build(replace=True)
+        self.render(width=64, height=32, n=5)
+        return np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(5, 32, 64, 4)
+
+    def test_bottom_anchor_rotates_around_edge(self):
+        card = dict(id="card", op="window", anchor=[.5, 1],
+                    pose=dict(width=.25, height=.5, degrees=90))
+        pixels = self.frames(card)[2]
+        self.assertTrue((pixels[8:24, 32:48] == B).all())
+        self.assertTrue((pixels[:, :32] == A).all())
+        self.assertTrue((pixels[:, 48:] == A).all())
+
+    def test_spatial_progress_follows_curve(self):
+        path = [[0, 1, .33, .33, .67, .67, .25, .25, .25, .75, .75, .75, .75, .25]]
+        card = dict(id="card", op="window", path=path, pose=dict(width=.125, height=.25))
+        pixels = self.frames(card)
+        self.assertTrue((pixels[2, 20, 32] == B).all())
+        self.assertTrue((pixels[2, 8, 32] == A).all())
+        self.assertTrue((pixels[1] == pixels[3, :, ::-1]).all())
+
+    def test_shadow_and_fill_keep_cutout(self):
+        nodes = [
+            dict(id="blank", op="layers"),
+            dict(id="card", op="window", inputs=["blank", "A"], pose=dict(width=.5)),
+            dict(id="paper", op="fill", inputs=["card"], color=[160, 80, 0]),
+            dict(id="shaded", op="drop-shadow", inputs=["paper"], radius=120),
+        ]
+        pixels = self.frames(*nodes)[2]
+        self.assertTrue((pixels[16, 32] == (160, 80, 0, 255)).all())
+        self.assertTrue((pixels[16, 0] == 0).all())
+        self.assertTrue(0 < pixels[16, 15, 3] < 255)
+        nodes[2]["useAlpha"] = False
+        self.assertTrue((self.frames(*nodes)[2] == (160, 80, 0, 255)).all())
+
+    def test_gaussian_spreads_on_both_axes(self):
+        nodes = [
+            dict(id="blank", op="layers"),
+            dict(id="card", op="window", inputs=["blank", "A"], pose=dict(width=.5, height=.5)),
+            dict(id="blur", op="gaussian-blur", inputs=["card"], quality=.42,
+                 amount=[[0, 0, "hold"], [.5, 80]]),
+        ]
+        data = self.frames(*nodes)
+        self.assertEqual(data[1, 7, 32, 3], 0)
+        self.assertEqual(data[1, 16, 15, 3], 0)
+        self.assertTrue(0 < data[2, 7, 32, 3] < 255)
+        self.assertTrue(0 < data[2, 16, 15, 3] < 255)
+
+    def test_blend_channels(self):
+        for mode, rgb in (("overlay", [105, 3, 0]), ("soft-light", [127, 4, 0]),
+                          ("interpolate", [90, 20, 100])):
+            node = dict(id="blend", op="blend", mode=mode, opacity=.5 if mode == "interpolate" else 1)
+            with self.subTest(mode=mode):
+                np.testing.assert_allclose(self.frames(node)[2, 0, 0, :3], rgb, atol=1)
+
+    def test_invalid_parameters(self):
+        for node in (dict(op="fill", color=[1, 2]), dict(op="window", anchor=[.5, 10]),
+                     dict(op="window", path=[[0] * 14]), dict(op="window", path=[]),
+                     dict(op="drop-shadow", radius=129), dict(op="gaussian-blur", quality=-.1)):
+            with self.subTest(node=node), self.assertRaises(ValueError):
+                self.frames(dict(node, id="invalid"))
+
+    def test_photo_plane_projects_and_turns_edge_on(self):
+        plane = dict(id="photo", op="photo-plane", turn=[[0, 0], [1, 180]],
+                     zoom=[[0, 1], [2, .5, .25, 0]])
+        pixels = self.frames(plane)
+        self.assertTrue((pixels[1, 16, 48] == B).all())
+        self.assertTrue((pixels[1, :, :20] == A).all())
+        self.assertTrue((pixels[2] == A).all())
+        self.assertTrue((pixels[3, 16, 48] == B).all())
+
+    def test_reject_bad_plane(self):
+        for data in (dict(zoom=[[0, 1], [0, 2]]), dict(zoom=[[1, 1, 3]]), dict(fov=180)):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.frames(dict(id="plane", op="photo-plane", **data))
+
+    def test_inflation_and_color_dodge(self):
+        cut = dict(id="cut", op="window", pose=dict(width=.25))
+        puff = dict(id="puff", op="inflate", inputs=["cut"], amount=1)
+        pixels = self.frames(cut, puff)
+        self.assertTrue((pixels[2, 16, 22] == B).all())
+        self.assertTrue((pixels[2, 16, 16] == A).all())
+        white = dict(id="white", op="layers", base="white")
+        burn = dict(id="bright", op="blend", inputs=["A", "white"], mode="color-dodge")
+        self.assertTrue((self.frames(white, burn)[2] == (255, 255, 0, 255)).all())
+        with self.assertRaises(ValueError):
+            self.frames(cut, dict(puff, amount=1.1))

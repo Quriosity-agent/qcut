@@ -29,6 +29,7 @@ import {
 	EditorApiClient,
 	createEditorClient,
 } from "../../editor/editor-api-client.js";
+import { resolveCommandGroup } from "../command-groups.js";
 import { emitJsonResult } from "../json-output.js";
 import {
 	AUDIO_MIX_PARSE_OPTIONS,
@@ -186,8 +187,9 @@ export function parseSessionLine(
 	const tokens = tokenize(trimmed);
 	if (tokens.length === 0) return null;
 
-	const command = tokens[0];
-	const argTokens = tokens.slice(1);
+	const group = tokens[0] === "transition" ? resolveCommandGroup(tokens) : null;
+	const command = group?.command ?? tokens[0];
+	const argTokens = group?.remainingArgs ?? tokens.slice(1);
 
 	// Build a minimal options object by parsing known flags
 	const parsed = parseSessionArgs({ command, args: argTokens });
@@ -283,6 +285,7 @@ function parseSessionArgs({
 	options: Partial<CLIRunOptions>;
 	missingValues: string[];
 } {
+	const strict = command.startsWith("transition-");
 	try {
 		const options = {
 			model: { type: "string", short: "m" },
@@ -294,6 +297,11 @@ function parseSessionArgs({
 			"keyframe-images": { type: "string", multiple: true },
 			"keyframe-indexes": { type: "string", multiple: true },
 			"output-dir": { type: "string", short: "o" },
+			engine: { type: "string" },
+			preset: { type: "string" },
+			"input-a": { type: "string" },
+			"input-b": { type: "string" },
+			output: { type: "string" },
 			host: { type: "string" },
 			port: { type: "string" },
 			policy: { type: "string" },
@@ -407,11 +415,11 @@ function parseSessionArgs({
 			height: { type: "string" },
 			fps: { type: "string" },
 		} as const;
-		const { values } = parseArgs({ args, options, strict: false });
+		const { values } = parseArgs({ args, options, strict });
 		const missingValues = Object.entries(options)
 			.filter(([name, option]) => {
 				if (option.type !== "string") return false;
-				const value: unknown = values[name];
+				const value: unknown = values[name as keyof typeof options];
 				return Array.isArray(value) ? value.includes(true) : value === true;
 			})
 			.map(([name]) => `--${name}`);
@@ -428,6 +436,13 @@ function parseSessionArgs({
 			result.keyframeImages = values["keyframe-images"] as string[];
 		if (values["keyframe-indexes"])
 			result.keyframeIndexes = values["keyframe-indexes"] as string[];
+		if (typeof values.engine === "string") result.engine = values.engine;
+		if (typeof values.preset === "string") result.preset = values.preset;
+		if (typeof values["input-a"] === "string")
+			result.inputA = values["input-a"];
+		if (typeof values["input-b"] === "string")
+			result.inputB = values["input-b"];
+		if (typeof values.output === "string") result.output = values.output;
 		if (values["output-dir"]) result.outputDir = values["output-dir"] as string;
 		if (values.host) result.host = values.host as string;
 		if (values.port) result.port = values.port as string;
@@ -442,7 +457,7 @@ function parseSessionArgs({
 			const parsed = parseFloat(values.threshold as string);
 			if (!Number.isNaN(parsed)) result.threshold = parsed;
 		}
-		if (values.duration) result.duration = values.duration as string;
+		if (typeof values.duration === "string") result.duration = values.duration;
 		if (values["aspect-ratio"] || values.ratio || values.aspect) {
 			result.aspectRatio = (values["aspect-ratio"] ??
 				values.ratio ??
@@ -595,7 +610,8 @@ function parseSessionArgs({
 		if (values.fps !== undefined) result.fps = Number(values.fps);
 
 		return { options: result, missingValues };
-	} catch {
+	} catch (error) {
+		if (strict) throw error;
 		// If parsing fails, return empty — runner will report the error
 		return { options: {}, missingValues: [] };
 	}

@@ -1,0 +1,356 @@
+#pragma once
+
+#include <cstdint>
+#include <numbers>
+#include <limits>
+#include <vector>
+
+#include "ae-layers.hpp"
+
+namespace qcut::transitions::depth {
+
+constexpr float pi = std::numbers::pi_v<float>;
+struct Vec {
+  float x, y, z;
+  Vec operator+(Vec p) const { return {x + p.x, y + p.y, z + p.z}; }
+  Vec operator-(Vec p) const { return {x - p.x, y - p.y, z - p.z}; }
+  Vec operator*(float m) const { return {x * m, y * m, z * m}; }
+  float dot(Vec p) const { return x * p.x + y * p.y + z * p.z; }
+  Vec cross(Vec p) const { return {y * p.z - z * p.y, z * p.x - x * p.z, x * p.y - y * p.x}; }
+  Vec unit() const { return *this * (1 / std::sqrt(dot(*this))); }
+  Vec yaw(float a) const {
+    const float c = std::cos(a), s = std::sin(a);
+    return {x * c + z * s, y, z * c - x * s};
+  }
+  Vec roll(float a) const {
+    const float c = std::cos(a), s = std::sin(a);
+    return {x * c - y * s, x * s + y * c, z};
+  }
+  Vec pitch(float a) const {
+    const float c = std::cos(a), s = std::sin(a);
+    return {x, y * c - z * s, z * c + y * s};
+  }
+};
+constexpr Vec X{1, 0, 0}, Y{0, 1, 0}, Z{0, 0, 1};
+
+struct ScreenEdge {
+  std::int64_t a, b, c;
+  bool covers(std::int64_t x, std::int64_t y) const { return a * x + b * y + c >= 0; }
+};
+enum class Composite { Premultiplied, Straight, Replace };
+struct Face {
+  Vec inverseDepth, u, v;
+  Pixels pixels;
+  float offset, gain, width, height, row;
+  bool back;
+  float left, right, top, bottom;
+  std::array<ScreenEdge, 4> edges{};
+  bool snapped = false;
+  bool closed = false;
+  Composite blend = Composite::Premultiplied;
+  std::array<Vec, 2> gradient{};
+  Vec diagonal{};
+  std::array<Vec, 2> origin{};
+};
+
+enum class DepthTest { Less, LessEqual };
+
+class Scene {
+  std::vector<Face> faces_;
+  using Mask = std::vector<std::uint16_t>;
+  std::uint16_t limit_;
+  Composite composite_;
+  bool multi_;
+  DepthTest test_;
+  float clearAlpha_;
+  Vec eye_, right_, up_, forward_;
+
+ public:
+  explicit Scene(Vec eye, bool straight = false, bool multi = false)
+      : Scene(eye, straight ? Composite::Straight : Composite::Premultiplied, 255, multi) {}
+  Scene(Vec eye, Composite composite, float clearAlpha = 255, bool multi = false,
+        std::uint16_t limit = 64, DepthTest test = DepthTest::Less)
+      : limit_(limit), composite_(composite), multi_(multi), test_(test),
+        clearAlpha_(clearAlpha), eye_(eye) {
+    faces_.reserve(limit_);
+    constexpr float half = 53.1f * pi / 360;
+    forward_ = eye.unit() * -1;
+    right_ = forward_.cross(Y).unit();
+    up_ = right_.cross(forward_) * std::tan(half);
+    right_ = right_ * std::tan(half);
+  }
+  void add(Pixels pixels, Vec center, Vec horizontal, Vec vertical, float width = 1,
+           float offset = 0, float gain = 1, bool doubleSided = false, float height = 1,
+           float row = 0) {
+    const auto n = horizontal.cross(vertical);
+    const auto rel = eye_ - center;
+    const float plane = n.dot(rel);
+    if (std::abs(plane) < 1e-7f || (plane < 0 && !doubleSided)) return;
+    // Inverse depth and both texture numerators are linear in camera ray direction.
+    const Vec d = n * (-1 / plane);
+    auto coeff = [&](Vec axis) { return (axis + d * axis.dot(rel)) * (.5f / axis.dot(axis)); };
+    if (faces_.size() == limit_) throw std::length_error("Too many perspective faces");
+    // Axis-aligned edges follow the half-open coverage rule after 1/256-pixel snapping.
+    auto edge = [&](Vec eq) {
+      const float x = eq.dot(right_), y = -eq.dot(up_);
+      const float shift = 1.f / (256 * extent);
+      if (y == 0) return x * shift;
+      if (x == 0) return -y * shift;
+      return 0.f;
+    };
+    const auto u = coeff(horizontal), v = coeff(vertical);
+    faces_.push_back({d, u, v, pixels, offset, gain, width, height, row, plane < 0,
+                      edge(d * .5f + u), edge(d * .5f - u), edge(d * .5f - v), edge(d * .5f + v)});
+    faces_.back().blend = composite_;
+    if (!multi_) projectEdges(faces_.back(), horizontal, vertical, rel);
+  }
+
+ private:
+  // Quantize both endpoints before testing the edge. A bias on the horizontal
+  // or vertical axis alone leaves cracks along shared, sloped silhouettes.
+  void projectEdges(Face& face, Vec horizontal, Vec vertical, Vec rel) const {
+    struct Projected {
+      std::int64_t x, y;
+    };
+    std::array<Projected, 4> verts{};
+    std::array<Vec, 4> screen{};
+    for (int i = 0; i < 4; ++i) {
+      auto ray = horizontal * (i == 1 || i == 2 ? 1 : -1) + vertical * (i >= 2 ? -1 : 1) - rel;
+      const float distance = forward_.dot(ray);
+      if (distance < .1f) return;
+      const float x = ray.dot(right_) / (distance * right_.dot(right_));
+      const float y = ray.dot(up_) / (distance * up_.dot(up_));
+      // Near-clipped and extreme projections retain the ray test. This limit
+      // keeps products of 8-bit subpixel coordinates within signed 64 bits.
+      if (!(std::abs(x) <= 1024 && std::abs(y) <= 1024)) return;
+      verts[i] = {std::llround((1 + x) * (extent * 128)), std::llround((1 - y) * (extent * 128))};
+      if (test_ == DepthTest::LessEqual)
+        screen[i] = {float(verts[i].x), float(verts[i].y), depthValue(1 / distance)};
+    }
+
+    // Parallel cube faces can differ by one depth bin across a single quad.
+    // Fit depth in screen space after snapping, separately for each triangle.
+    if (test_ == DepthTest::LessEqual) {
+      const auto a = screen[0], b = screen[2];
+      face.diagonal = {b.y - a.y, a.x - b.x, a.y * b.x - a.x * b.y};
+      if (face.back) face.diagonal = face.diagonal * -1;
+      for (int i = 0; i < 2; ++i) {
+        const auto q = screen[2 * i], r = screen[2 * i + 1], t = screen[2 - 2 * i];
+        const Vec normal = (r - q).cross(t - q);
+        if (normal.z == 0) return;
+        Vec g = normal * (-1 / normal.z);
+        g.z = 0;
+        // Evaluate relative to the first vertex's tile to retain subpixel precision.
+        constexpr float span = extent * 256 / grid;
+        face.origin[i] = {std::floor(q.x / span) * span, std::floor(q.y / span) * span, 0};
+        g.z = q.z - g.dot(q - face.origin[i]);
+        face.gradient[i] = g;
+      }
+    }
+
+    for (int i = 0; i < 4; ++i) {
+      auto a = verts[i], b = verts[(i + 1) & 3];
+      if (face.back) std::swap(a, b);
+      auto dx = b.x - a.x, dy = b.y - a.y;
+      face.edges[i] = {-dy, dx, a.x * b.y - a.y * b.x - (dy > 0 || (dy == 0 && dx > 0))};
+    }
+    face.snapped = true;
+  }
+
+ public:
+  void setBlend(Composite mode) { composite_ = mode; }
+
+  void box(Pixels src, Vec origin, Vec dx, Vec dy, Vec dz, float width = 1, float offset = 0,
+           float gain = 1) {
+    const auto start = faces_.size();
+    add(src, origin + dx, dz * -1, dy, width, offset, gain, true);
+    add(src, origin - dx, dz, dy, width, offset, gain, true);
+    add(src, origin - dy, dx, dz, width, offset, gain, true);
+    add(src, origin + dy, dx, dz * -1, width, offset, gain, true);
+    add(src, origin + dz, dx, dy, width, offset, gain, true);
+    add(src, origin - dz, dx * -1, dy, width, offset, gain, true);
+    // At grazing incidence both surfaces of a thin solid may quantize to
+    // identical depth. An exterior viewer only sees its front-facing surface.
+    const auto relative = eye_ - origin;
+    auto outside = [&](Vec axis) { return std::abs(relative.dot(axis)) > axis.dot(axis); };
+    if (outside(dx) || outside(dy) || outside(dz))
+      for (auto i = start; i < faces_.size(); ++i) faces_[i].closed = true;
+  }
+
+  static Color sample(const Sampler& size, Pixels src, float x, float y) {
+    auto color = size.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
+    for (auto& k : color) k = std::floor(k + (k < 128 ? 17.f : 15.f) / 32);
+    return color;
+  }
+
+  // Each scene uses a fixed square target and only then scales to the project.
+  static constexpr int extent = 1024;
+
+ private:
+  struct Point {
+    float z = 0;
+    Color color{0, 0, 0, 255};
+  };
+  template <class Material>
+  Color shade(const Material& shader, const Face& f, Vec ray) const {
+    const float inv = 1 / std::max(1e-8f, f.inverseDepth.dot(ray));
+    const float u = (.5f + f.u.dot(ray) * inv) * f.width + f.offset;
+    const float v = (.5f - f.v.dot(ray) * inv) * f.height + f.row;
+    return shader(f, u, v);
+  }
+  static void blend(Point& point, const Color& src, float z, Composite mode) {
+    point.z = z;
+    if (mode == Composite::Replace) {
+      for (unsigned k = 0; k < 4; k++) point.color[k] = std::nearbyint(src[k]);
+      return;
+    }
+    const float a = src[3] / 255;
+    for (unsigned k = 0; k < 4; k++) {
+      const float value = src[k] * (mode == Composite::Straight ? a : 1);
+      point.color[k] = std::min(255.f, std::nearbyint(value + (1 - a) * point.color[k]));
+    }
+  }
+  static bool includes(const Face& f, Vec ray, float z) {
+    float u = f.u.dot(ray), v = f.v.dot(ray);
+    return u >= -z * .5f - f.left && u < z * .5f + f.right && v >= -z * .5f - f.bottom &&
+           v < z * .5f + f.top;
+  }
+  // Clip planes at 0.1 and 10000 determine the depth-buffer rounding of touching faces.
+  static float depthValue(float inverseZ) { return 1.00001f - inverseZ * .100001f; }
+  static bool parallel(Vec a, Vec b) {
+    const auto n = a.cross(b);
+    return n.dot(n) <= std::numeric_limits<float>::epsilon() * a.dot(a) * b.dot(b);
+  }
+  bool visible(float z, float previous) const {
+    if (!(z > 0 && z <= 10)) return false;
+    if (test_ == DepthTest::LessEqual) return depthValue(z) <= depthValue(previous);
+    return z > previous && depthValue(z) < depthValue(previous);
+  }
+  template <class Material>
+  Color raster(const Material& shader, Vec ray, const Mask& mask, std::int64_t sx,
+               std::int64_t sy) const {
+    Point p;
+    const Face* previous = nullptr;
+    const Vec screen{float(sx), float(sy), 1};
+    auto depth = [&](const Face& face) {
+      const auto i = face.diagonal.dot(screen) < 0;
+      // Approximate the observed 32-pixel blocks of equal depth. Evaluate both
+      // planes at its center to avoid alternating depth bins on a shared edge.
+      constexpr std::int64_t span = 32 * 256;
+      const Vec center{float(sx / span * span + span / 2), float(sy / span * span + span / 2), 1};
+      return face.gradient[i].dot(center - face.origin[i]);
+    };
+    p.color[3] = clearAlpha_;
+    for (auto idx : mask) {
+      const auto& f = faces_[idx];
+      const float z = f.inverseDepth.dot(ray);
+      if (test_ == DepthTest::Less && !visible(z, p.z)) continue;
+      if (f.snapped) {
+        if (!f.edges[0].covers(sx, sy) || !f.edges[1].covers(sx, sy) ||
+            !f.edges[2].covers(sx, sy) || !f.edges[3].covers(sx, sy))
+          continue;
+      } else if (!includes(f, ray, z))
+        continue;
+      if (test_ == DepthTest::LessEqual) {
+        if (!(z > 0 && z <= 10)) continue;
+        const bool comparePlanes = previous && previous->snapped && f.snapped &&
+                                   parallel(previous->inverseDepth, f.inverseDepth);
+        if (comparePlanes) {
+          // Refine ties with the ray only if both depth estimates agree on a tie.
+          const float a = depth(f), b = depth(*previous);
+          if (a > b || (a == b && depthValue(z) == depthValue(p.z) && z < p.z)) continue;
+        } else if (!visible(z, p.z)) continue;
+        previous = &f;
+      }
+      blend(p, shade(shader, f, ray), z, f.blend);
+    }
+    return p.color;
+  }
+  template <class Material>
+  Color antialias(const Material& shader, Vec ray, const Mask& mask) const {
+    // Four depth/coverage values share the fragment shader result at pixel center.
+    constexpr float scale = 1.f / (4 * extent);
+    const Vec a = (up_ * 3 + right_) * scale, b = (right_ * 3 - up_) * scale;
+    const std::array<Vec, 4> rays{ray + a, ray + b, ray - b, ray - a};
+    std::array<Point, 4> pixels{};
+    for (auto& p : pixels) p.color[3] = clearAlpha_;
+    for (auto idx : mask) {
+      const auto& f = faces_[idx];
+      bool shaded = false;
+      Color color{};
+      for (unsigned i = 0; i < 4; i++) {
+        auto& p = pixels[i];
+        const float z = f.inverseDepth.dot(rays[i]);
+        if (test_ == DepthTest::LessEqual ? !visible(z, p.z) : (z <= p.z || z > 10)) continue;
+        if (!includes(f, rays[i], z)) continue;
+        if (!shaded) {
+          color = shade(shader, f, ray);
+          shaded = true;
+        }
+        blend(p, color, z, f.blend);
+      }
+    }
+    Color result{};
+    for (auto& p : pixels)
+      for (unsigned k = 0; k < 4; k++) result[k] += p.color[k] * .25f;
+    return result;
+  }
+
+  static constexpr int grid = 16;
+  std::array<Mask, grid * grid> tiles(bool cullRear) const {
+    // Each edge test is affine in screen space. Reject a tile only if the whole tile
+    // lies outside one edge. Keep draw order for overlapping alpha.
+    std::array<Mask, grid * grid> masks{};
+    for (std::size_t index = 0; index < faces_.size(); ++index) {
+      const auto& f = faces_[index];
+      if (cullRear && f.blend != Composite::Replace && f.closed && f.back) continue;
+      const Vec d = f.inverseDepth * .5f;
+      for (int y = 0; y < grid; ++y) {
+        for (int x = 0; x < grid; ++x) {
+          const Vec center =
+              forward_ + right_ * ((2.f * x + 1) / grid - 1) + up_ * (1 - (2.f * y + 1) / grid);
+          auto inside = [&](Vec edge, float bias) {
+            const float span = (std::abs(edge.dot(right_)) + std::abs(edge.dot(up_))) / grid;
+            return edge.dot(center) >= -span - bias - 1e-6f;
+          };
+          if (inside(d + f.u, f.left) && inside(d - f.u, f.right) && inside(d + f.v, f.bottom) &&
+              inside(d - f.v, f.top))
+            masks[y * grid + x].push_back(index);
+        }
+      }
+    }
+    return masks;
+  }
+
+ public:
+  void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque) const {
+    draw(image, out, buf, opaque, [&](const Face& f, float u, float v) {
+      auto c = sample(image, f.pixels, u * image.width, v * image.height);
+      for (unsigned k = 0; k < 3; ++k) c[k] *= f.gain;
+      return c;
+    });
+  }
+  template <class Material>
+  void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque,
+            const Material& shader) const {
+    drawSquare(buf, opaque, shader);
+    const Sampler working(extent, extent);
+    ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
+      return sample(working, buf, x * extent / image.width, y * extent / image.height);
+    });
+  }
+
+  template <class Material>
+  void drawSquare(std::vector<std::uint8_t>& buf, bool opaque, const Material& shader) const {
+    const Sampler working(extent, extent);
+    buf.resize(extent * extent * 4);
+    // Closed boxes hide their rear faces only when every input pixel is opaque.
+    const auto masks = tiles(opaque);
+    ae::parallelPass(working, buf, [&](float x, float y, std::size_t) {
+      Vec ray = forward_ + right_ * (2 * x / extent - 1) + up_ * (1 - 2 * y / extent);
+      const auto& mask = masks[int(y) / (extent / grid) * grid + int(x) / (extent / grid)];
+      return multi_ ? antialias(shader, ray, mask) : raster(shader, ray, mask, x * 256, y * 256);
+    });
+  }
+};
+}  // namespace qcut::transitions::depth

@@ -1,0 +1,80 @@
+"""Local sequence decoding, per-orientation mattes and held-frame timing."""
+
+import subprocess
+import unittest
+
+from test_ae_media import A, B, MediaFixture, np
+
+CLEAR = (0, 0, 0, 0)
+WHITE = (255, 255, 255, 255)
+
+
+@unittest.skipIf(np is None, "Requires Pillow and NumPy")
+class SequencePipelineTests(MediaFixture):
+    def create(self, mode, tracks):
+        from PIL import Image
+
+        self.recipe = dict(id="seq-unit", resourceId="123", packageHash="a" * 32,
+                           mode=mode, frames=len(next(iter(tracks.values()))))
+        for name, colors in tracks.items():
+            folder = self.resource.parent / "seq" / name
+            folder.mkdir(parents=True)
+            for i, color in enumerate(colors):
+                Image.new("RGBA", (3, 2), color).save(folder / f"{name}_{i}.png")
+
+    def test_flow_uses_red_not_alpha_and_seeks_against_37_intervals(self):
+        self.create("flow-light", {
+            "mask1": [WHITE] * 18 + [(0, 255, 0, 255)] * 20,
+            "light1": [(i, 3, 0, 255) for i in range(38)],
+        })
+        self.build()
+        for w, h in ((8, 4), (4, 8)):
+            self.assertEqual(self.render("seq-unit", n=5, width=w, height=h), [
+                A, (189, 23, 0, 255), (18, 23, 200, 255), (27, 23, 200, 255), B,
+            ])
+
+    def test_doodle_selects_square_and_rotated_strips(self):
+        self.create("doodle-zoom", {
+            "1x1_mask": [WHITE] * 51, "1x1_line": [CLEAR] * 50,
+            "3x4_mask": [CLEAR] * 51, "3x4_line": [CLEAR] * 25 + [WHITE] * 25,
+        })
+        self.build()
+        for w, h in ((6, 6), (7, 6), (6, 8), (16, 9), (9, 16)):
+            with self.subTest(w=w, h=h):
+                frames = self.render("seq-unit", n=5, width=w, height=h)
+                expected = [B, B, B] if w == h else [A, WHITE, WHITE]
+                self.assertEqual(frames[1:-1], expected)
+
+    def test_doodle_requires_spare_mask_frame_and_fixed_timing(self):
+        self.create("doodle-zoom", {
+            "1x1_mask": [WHITE] * 51, "1x1_line": [CLEAR] * 50,
+            "3x4_mask": [CLEAR] * 50, "3x4_line": [CLEAR] * 50,
+        })
+        with self.assertRaisesRegex(ValueError, "Missing or unexpected"):
+            self.build()
+        self.recipe["offset"] = 1
+        with self.assertRaisesRegex(ValueError, "Invalid sprite timing"):
+            self.build()
+
+    def test_paper_cut_holds_last_capture_or_clear_for_short_cut(self):
+        self.create("paper-pull", {
+            "msk0": [WHITE] * 6, "msk1": [CLEAR] * 6, "src1": [CLEAR] * 6,
+        })
+        self.build()
+        left, right, out = (self.root / name for name in ("a", "b", "out.rgba"))
+        for n in (5, 9, 21):
+            with self.subTest(n=n):
+                stride = 16 * 8
+                left.write_bytes(b"".join(bytes((20 * i, 10, 0, 255)) * stride
+                                          for i in range(n // 2)))
+                right.write_bytes(bytes(B) * ((n - n // 2) * stride))
+                out.unlink(missing_ok=True)
+                subprocess.run([
+                    self.binary, "--preset", "seq-unit", "--frames", str(n),
+                    "--width", "16", "--height", "8", "--input-a", left,
+                    "--input-b", right, "--output", out,
+                ], check=True, env=self.env, timeout=20)
+                center = 4 * ((n // 2) * stride + 4 * 16 + 8)
+                pixel = tuple(out.read_bytes()[center:center + 4])
+                expected = CLEAR if n == 5 else (20 if n == 9 else 40, 10, 0, 255)
+                self.assertEqual(pixel, expected)

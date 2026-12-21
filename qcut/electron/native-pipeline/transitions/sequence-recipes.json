@@ -1,0 +1,593 @@
+[
+	{
+		"id": "seq-duck-rush",
+		"resourceId": "7030714241359286821",
+		"packageHash": "6ea783a70e60bba7a587dfae96788980",
+		"frames": 48,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true
+	},
+	{
+		"id": "seq-slate-in",
+		"resourceId": "7028143517570437668",
+		"packageHash": "d69cfd80d0da72baeb063c7ec4f50e1b",
+		"frames": 52,
+		"offset": 1,
+		"premultiplied": true
+	},
+	{
+		"id": "seq-slate-out",
+		"resourceId": "7029592645538157086",
+		"packageHash": "98c9d48fac86d44334cdb16c69ebf313",
+		"frames": 51,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "flipped"
+	},
+	{
+		"id": "seq-danmaku",
+		"resourceId": "7028877116259176974",
+		"packageHash": "9887194858b7c60db14764be0e680777",
+		"frames": 31,
+		"offset": 1,
+		"premultiplied": true
+	},
+	{
+		"id": "seq-bubbles",
+		"resourceId": "7028880945671311903",
+		"packageHash": "eb20503928778063fb4a53f271234cf3",
+		"frames": 30,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "flipped"
+	},
+	{
+		"id": "seq-popcorn",
+		"resourceId": "7075173004560306724",
+		"packageHash": "0cc50862b35615de1770a43912c3547c",
+		"frames": 73,
+		"mode": "matte"
+	},
+	{
+		"id": "seq-thumbs-up",
+		"resourceId": "7070430749547041293",
+		"packageHash": "27914040ba166d57502f497bd3e10da3",
+		"frames": 41,
+		"mode": "matte"
+	},
+	{
+		"id": "seq-happiness",
+		"resourceId": "7073053544839909919",
+		"packageHash": "6d283e27b4da48d84d670920c7f07427",
+		"frames": 34,
+		"auto": true,
+		"split": 18
+	},
+	{
+		"id": "seq-alarm",
+		"resourceId": "7074854214479909390",
+		"packageHash": "168ae5b1caefbf2aa3174f5b020cd1b7",
+		"frames": 53,
+		"split": 37
+	},
+	{
+		"id": "seq-camera",
+		"resourceId": "7070047850960261668",
+		"packageHash": "a0f1663fdc2bc680da95b801bf66d4cb",
+		"frames": 65,
+		"mode": "matte"
+	},
+	{
+		"id": "seq-angry",
+		"resourceId": "7070430937900651016",
+		"packageHash": "1b924a476204a29753c4805a92ffd2e6",
+		"frames": 46,
+		"split": 26
+	},
+	{
+		"id": "seq-like",
+		"resourceId": "7070430644563612191",
+		"packageHash": "12f00a2a2548022658c627161c191d8b",
+		"frames": 31,
+		"mode": "matte"
+	},
+	{
+		"id": "seq-little-devil",
+		"resourceId": "7075598043252265509",
+		"packageHash": "0d8f7a34e07e1f53c01322c6619426b8",
+		"frames": 25,
+		"cut": 0.923
+	},
+	{
+		"id": "seq-trumpet",
+		"resourceId": "7070430823597478407",
+		"packageHash": "86681a5337c5fe0c718ec3e7bf716ad2",
+		"frames": 38,
+		"mode": "matte"
+	},
+	{
+		"id": "seq-bomb",
+		"resourceId": "7076321483282190878",
+		"packageHash": "e4c89f48c39400a59ac13ead69a00ac3",
+		"frames": 48,
+		"mode": "matte"
+	},
+	{
+		"id": "seq-white-ink",
+		"resourceId": "6858191556055142919",
+		"packageHash": "f646dad0fdf213568600b875c7149f90",
+		"frames": 47,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-dots-right",
+		"resourceId": "6858191541706428941",
+		"packageHash": "035a364b803f4e0ee60508b9094e79ad",
+		"frames": 48,
+		"auto": true
+	},
+	{
+		"id": "seq-toon-swirl",
+		"resourceId": "6858191448827761160",
+		"packageHash": "3154a45bf721c590246d3d8b512c4865",
+		"frames": 48,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-toon-fire",
+		"resourceId": "6777178765643485709",
+		"packageHash": "d9fed800acc2e13d53c27a250af440f8",
+		"frames": 60,
+		"offset": 1
+	},
+	{
+		"id": "seq-toon-bolt",
+		"resourceId": "6777178696609436174",
+		"packageHash": "197429be55d26ad48671e8c13d569ab9",
+		"frames": 60,
+		"offset": 1
+	},
+	{
+		"id": "seq-toon-clouds",
+		"resourceId": "6777178865119793678",
+		"packageHash": "de6bdbb03206e0216b90608f34e81ac3",
+		"frames": 57,
+		"auto": true,
+		"offset": 1
+	},
+	{
+		"id": "seq-arrow-right",
+		"resourceId": "6858191587554365966",
+		"packageHash": "79043a96a99ab382f08b5031d1d69047",
+		"frames": 48,
+		"auto": true
+	},
+	{
+		"id": "seq-rectangle-split",
+		"resourceId": "6858191571196580359",
+		"packageHash": "01d1f86ee2b032183024166f608cb6b5",
+		"frames": 48
+	},
+	{
+		"id": "seq-blue-lines",
+		"resourceId": "6858191605384352263",
+		"packageHash": "06a1604972045ac70cc5798a91fbdd91",
+		"frames": 48
+	},
+	{
+		"id": "seq-wave-roll",
+		"resourceId": "6858191497280360973",
+		"packageHash": "a6cca582078785fed459f5f3f9a2d128",
+		"frames": 47,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-wave-right",
+		"resourceId": "6858191510865711629",
+		"packageHash": "e032adc05e0469eefe1ddfdddc09d938",
+		"frames": 49,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-wave-left",
+		"resourceId": "6858191524312650248",
+		"packageHash": "eaca36211836f4f6358a9c9f959c1771",
+		"frames": 49,
+		"auto": true,
+		"offset": 1,
+		"premultiplied": true,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-flow-down",
+		"resourceId": "6858191469807669773",
+		"packageHash": "fd9499acafa92f23817caa2d8712e537",
+		"frames": 48
+	},
+	{
+		"id": "seq-flow-right",
+		"resourceId": "6858191483573375495",
+		"packageHash": "c095a5223c566b98b6d115debabff2fe",
+		"frames": 46,
+		"auto": true
+	},
+	{
+		"id": "seq-center-spin",
+		"resourceId": "6858191434294497805",
+		"packageHash": "2dc632497cf3bb4dae2214e78e269062",
+		"frames": 69
+	},
+	{
+		"id": "seq-brush-sweep",
+		"resourceId": "6789846828788486664",
+		"packageHash": "8634ee5192f399190a32145c4fe33cfb",
+		"frames": 45,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-clouds",
+		"resourceId": "6955722927161479694",
+		"packageHash": "23a702b992733604ee92e2cd485da179",
+		"frames": 61,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-color-pixels",
+		"resourceId": "7096015235953201701",
+		"packageHash": "d3cd8c6d1af7af3330e565941e35efdf",
+		"frames": 41
+	},
+	{
+		"id": "seq-ink-wash",
+		"resourceId": "6789847231873683976",
+		"packageHash": "a582c504a8caf7bbd82a67f7b74490ba",
+		"frames": 96,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-blind-wipe",
+		"resourceId": "6789847331060584974",
+		"packageHash": "ec2ef435d94438cbcea7eb3c1e324fed",
+		"frames": 31,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-heart-ii",
+		"resourceId": "6789846472343949837",
+		"packageHash": "34a5fc956d9450c080a3e2e314a917d8",
+		"frames": 26,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-heart-punch",
+		"resourceId": "6789846355742298632",
+		"packageHash": "0cfcf8c7fb6e92208a717ee35b9567c5",
+		"frames": 51,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-heart-rise",
+		"resourceId": "6789846246069637640",
+		"packageHash": "936d136d224b1c3ae6f8e893f30c1a36",
+		"frames": 50,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-stars-ii",
+		"resourceId": "6789847494898487822",
+		"packageHash": "aeb0c3a71c867d8c9259db9cc7441306",
+		"frames": 35,
+		"mode": "alpha"
+	},
+	{
+		"id": "seq-light-flicker",
+		"resourceId": "6777178510050988551",
+		"packageHash": "3c6ed39925d0d7bb52631e5e3279929e",
+		"frames": 30,
+		"offset": 1,
+		"mode": "add"
+	},
+	{
+		"id": "seq-white-smoke",
+		"resourceId": "6885646856672514567",
+		"packageHash": "3c1d023578e7472d06e5a8e6a92d432d",
+		"frames": 60,
+		"auto": true,
+		"offset": 1,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-ice-crystal",
+		"resourceId": "6919369228701143559",
+		"packageHash": "5a1f3a232329bbe1a00cbab60f7c8275",
+		"frames": 73,
+		"auto": true,
+		"offset": 1,
+		"mode": "straight-wide"
+	},
+	{
+		"id": "seq-black-smoke",
+		"resourceId": "6885647017452769805",
+		"packageHash": "078356c51ce55976e3a75f69eac235d9",
+		"frames": 60,
+		"auto": true,
+		"offset": 1,
+		"mode": "straight"
+	},
+	{
+		"id": "seq-beam",
+		"resourceId": "6982127832042312206",
+		"packageHash": "e85587ccc34e0132c59cc6f0f278d351",
+		"frames": 29,
+		"mode": "screen"
+	},
+	{
+		"id": "seq-film",
+		"resourceId": "7099310030138118687",
+		"packageHash": "32902fb82a26ef52b01ceab68580970c",
+		"frames": 38,
+		"split": 19,
+		"mode": "film"
+	},
+	{
+		"id": "seq-flare",
+		"resourceId": "6726707814028284423",
+		"packageHash": "2f4a8bd71c56b9230b20f04e5d7c4a7d",
+		"frames": 23,
+		"offset": 1,
+		"mode": "flare"
+	},
+	{
+		"id": "seq-snowfall",
+		"resourceId": "7170983464416580133",
+		"packageHash": "040c3e2f47ef82ec37d8012bea60ace0",
+		"frames": 33,
+		"mode": "snow"
+	},
+	{
+		"id": "seq-light-sweep",
+		"resourceId": "7106765945305043463",
+		"packageHash": "caddfa04cd266b92a32617c1cf5956e7",
+		"frames": 29,
+		"mode": "sweep"
+	},
+	{
+		"id": "seq-heart-balloons",
+		"resourceId": "7267895649599754808",
+		"packageHash": "8a89cd496b3f5a16c64663fc7bcc46d9",
+		"frames": 43,
+		"mode": "matte-over"
+	},
+	{
+		"id": "seq-film-wipe",
+		"resourceId": "7308265370480022026",
+		"packageHash": "4bbb3dcb507832529d7a18020c8fc88d",
+		"frames": 44,
+		"mode": "matte-add"
+	},
+	{
+		"id": "seq-split-compare",
+		"resourceId": "7299290706277831218",
+		"packageHash": "5d41a1d757ca1b41196b1d306b432076",
+		"frames": 70,
+		"mode": "compare"
+	},
+	{
+		"id": "seq-entry-frame",
+		"resourceId": "7297077423487586826",
+		"packageHash": "7c0a554f2aaa4a40106648e9f1e2c0ab",
+		"frames": 34,
+		"mode": "entry"
+	},
+	{
+		"id": "seq-iris-shutter",
+		"resourceId": "6882983860615778823",
+		"packageHash": "2df569fefb5004c041af5509c10d6c53",
+		"frames": 48,
+		"mode": "iris"
+	},
+	{
+		"id": "seq-blink",
+		"resourceId": "6864867302936941064",
+		"packageHash": "cdda6cbc8ec67b991ed70e8c226d2de6",
+		"frames": 120,
+		"mode": "blink"
+	},
+	{
+		"id": "seq-burn",
+		"resourceId": "7089309494550729253",
+		"packageHash": "49182ba45641f6e2c929b9c6a4a9187b",
+		"frames": 63,
+		"mode": "fire-up"
+	},
+	{
+		"id": "seq-burn-ii",
+		"resourceId": "7089307363806548510",
+		"packageHash": "9af166f1263497806ad2545717ce5008",
+		"frames": 58,
+		"mode": "fire-side"
+	},
+	{
+		"id": "seq-burn-iii",
+		"resourceId": "7088523814102897188",
+		"packageHash": "e5567ce6d07d57108f219da2e9470043",
+		"frames": 62,
+		"mode": "fire-center"
+	},
+	{
+		"id": "seq-cute-burst",
+		"resourceId": "7187674415268631101",
+		"packageHash": "b5fdd9e1d74141d7d183a6592604f0a1",
+		"frames": 50,
+		"mode": "burst"
+	},
+	{
+		"id": "seq-fog",
+		"resourceId": "7216171159589491259",
+		"packageHash": "44293999b42b07551af6655dc61f417e",
+		"frames": 120,
+		"mode": "fog"
+	},
+	{
+		"id": "seq-snow-slide",
+		"resourceId": "7169510140138230285",
+		"packageHash": "e9c6cb2fd3909376c195551351c224fb",
+		"frames": 40,
+		"mode": "snow-slide"
+	},
+	{
+		"id": "seq-camera-ii",
+		"resourceId": "7109727014780670495",
+		"packageHash": "826eac909c3abb345734e164e887e973",
+		"frames": 55,
+		"mode": "camera-lens"
+	},
+	{
+		"id": "seq-flow-light",
+		"resourceId": "7316789832833831461",
+		"packageHash": "4573b649109f8b4b4cc0c661dcef0b22",
+		"mode": "flow-light",
+		"frames": 38
+	},
+	{
+		"id": "seq-doodle-zoom",
+		"resourceId": "7239925851335168569",
+		"packageHash": "d307a120473e025d18ae08f1c4682517",
+		"mode": "doodle-zoom",
+		"frames": 51
+	},
+	{
+		"id": "seq-paper-pull",
+		"resourceId": "7254847807465460280",
+		"packageHash": "a0bebe3bfbda2d2a4c2ae459127d6491",
+		"mode": "paper-pull",
+		"frames": 6
+	},
+	{
+		"id": "seq-app-switch",
+		"resourceId": "7320129407799005734",
+		"packageHash": "d36e1b37a81d18251572c22a1be0c84d",
+		"mode": "app-switch",
+		"frames": 1
+	},
+	{
+		"id": "seq-star-blur",
+		"resourceId": "7206157339253019197",
+		"packageHash": "3475149b0213f3bf4f8d091c720cdbc8",
+		"mode": "star-blur",
+		"frames": 79
+	},
+	{
+		"id": "seq-heart-blur",
+		"resourceId": "7226945634312393274",
+		"packageHash": "cdf272c47c56a12b2779a2179f2eefe0",
+		"mode": "heart-blur",
+		"frames": 44
+	},
+	{
+		"id": "seq-white-strobe",
+		"resourceId": "7306818286413419017",
+		"packageHash": "6bcf7097763398231b2c899c0534ad69",
+		"mode": "white-strobe",
+		"frames": 8
+	},
+	{
+		"id": "seq-wave-glitch",
+		"resourceId": "7223312837320380983",
+		"packageHash": "18729f84421a06fe71911dff2811c563",
+		"mode": "wave-glitch",
+		"frames": 14
+	},
+	{
+		"id": "seq-snow-mist",
+		"resourceId": "7309372378096603699",
+		"packageHash": "d062f5dfcca11df4a1aec0bce7b375e8",
+		"mode": "snow-mist",
+		"frames": 52
+	},
+	{
+		"id": "seq-retro-frame",
+		"resourceId": "7261814111816651322",
+		"packageHash": "6a25af4566986dc3c990bb216fd93a1d",
+		"mode": "retro-frame",
+		"frames": 16
+	},
+	{
+		"id": "seq-projector",
+		"resourceId": "7237068402945167909",
+		"packageHash": "197d07433bdbd3c515b3b08d3db0f55c",
+		"mode": "projector",
+		"frames": 26
+	},
+	{
+		"id": "seq-projector-ii",
+		"resourceId": "7240050497804046908",
+		"packageHash": "43161d0afda028304fe28e981591ec45",
+		"mode": "projector-ii",
+		"frames": 40
+	},
+	{
+		"id": "seq-flash-bokeh",
+		"resourceId": "7148374073716773407",
+		"packageHash": "b35cc38d2ff1bf81596cc6bce74636d3",
+		"mode": "flash-bokeh",
+		"frames": 36
+	},
+	{
+		"id": "seq-reel-roll",
+		"resourceId": "7111634884153578014",
+		"packageHash": "e5e8d7af6404a33d7c6d091f0359f052",
+		"mode": "reel-roll",
+		"frames": 45
+	},
+	{
+		"id": "seq-paper-ball",
+		"resourceId": "7238905266912105019",
+		"packageHash": "ccc1e20cad8ae45dfacb95485945c8c0",
+		"mode": "paper-ball",
+		"frames": 10
+	},
+	{
+		"id": "seq-tv-lines",
+		"resourceId": "7046293801123451405",
+		"packageHash": "c9c98b374154a9b620eb320299f2c7d1",
+		"mode": "tv-lines",
+		"frames": 15
+	},
+	{
+		"id": "seq-tv-blocks",
+		"resourceId": "7426974716004486415",
+		"packageHash": "7998b4a6636ad3d57dd879f01db8babb",
+		"mode": "tv-blocks",
+		"frames": 1
+	},
+	{
+		"id": "seq-black-tiles",
+		"resourceId": "6724866346569437710",
+		"packageHash": "65ffc765730416d50ac5cad89385310a",
+		"mode": "black-tiles",
+		"frames": 22
+	},
+	{
+		"id": "seq-snow-glitch",
+		"resourceId": "6724866446842663431",
+		"packageHash": "8bf2ab84215b8461a21df949fa7fc6ce",
+		"mode": "snow-glitch",
+		"frames": 1
+	}
+]

@@ -1,0 +1,72 @@
+"""Pre-rasterized paper edges, halftone sampling and deterministic color grain."""
+
+import unittest
+from unittest.mock import patch
+
+from test_ae_media import A, MediaFixture, np
+
+
+@unittest.skipIf(np is None, "Requires NumPy and Pillow")
+class PrintTests(MediaFixture):
+    def setUp(self):
+        super().setUp()
+        self.recipe.pop("base")
+        self.recipe.pop("layers")
+
+    def frames(self, graph, width=17, height=11):
+        self.recipe["graph"] = graph
+        self.build(replace=True)
+        self.render(width=width, height=height, n=5)
+        return np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(5, height, width, 4)
+
+    def test_seed_is_independent_of_time_and_zero_is_identity(self):
+        _, first, zero, second, _ = self.frames([
+            dict(id="grain", op="print-grain", inputs=["A"], amount=[[0, .7, "hold"], [.4, 0, "hold"], [.6, .7]])
+        ])
+        self.assertTrue((zero == A).all())
+        self.assertGreater(first[:, :, 0].std(), 10)
+        self.assertTrue((first[:, :, 3] == 255).all())
+        np.testing.assert_array_equal(first, second)
+
+    def test_halftone_uses_straight_luma_and_keeps_coverage(self):
+        for w, h in ((1, 1), (23, 1), (17, 29)):
+            gray = np.full((h, w, 4), (64, 64, 64, 128), np.uint8)
+            with patch("import_ae_media.media_frames", return_value=[gray]):
+                screen = self.frames([
+                    dict(id="sheet", op="layers", layers=[dict(source="image", asset="sheet")]),
+                    dict(id="dots", op="print-dots", inputs=["sheet"], frequency=7,
+                         angle=45, quality=.35, softness=.25),
+                ], w, h)[2]
+            self.assertTrue((screen[:, :, 3] == 128).all())
+            self.assertTrue((screen[:, :, :3] <= 128).all())
+            if w > 1:
+                self.assertGreater(screen[:, :, 1].std(), 10)
+
+    def test_half_width_uses_output_dimensions_at_both_aspects(self):
+        tile = np.full((3, 3, 4), 255, np.uint8)
+        for w, h in ((16, 8), (8, 16)):
+            layer = dict(source="image", asset="edge", crop="frame", motion=dict(width=.5, height=1))
+            with patch("import_ae_media.media_frames", return_value=[tile]):
+                sheet = self.frames([dict(id="paper", op="layers", layers=[layer])], w, h)[1]
+            expected = np.zeros_like(sheet)
+            expected[:, w // 4:3 * w // 4] = 255
+            np.testing.assert_array_equal(sheet, expected)
+
+    def test_six_small_masks_but_no_extra_decoded_budget(self):
+        from import_ae_media import collect_textures
+        layers = [dict(source="image", asset=str(k)) for k in range(7)]
+        keys = collect_textures(layers[:6], graph=True)
+        self.assertEqual(len(keys), 6)
+        with self.assertRaises(ValueError):
+            collect_textures(layers, graph=True)
+        with self.assertRaises(ValueError):
+            collect_textures(layers[:5])
+        with self.assertRaises(ValueError):
+            collect_textures(layers[:6], graph=True, pixel_counts=dict.fromkeys(keys, 4096**2))
+
+    def test_invalid_print_parameters(self):
+        for op, props in [("print-grain", {"amount": 1.1}), ("print-dots", {"frequency": 0}),
+                          ("print-dots", {"frequency": 5, "quality": 0}),
+                          ("print-dots", {"frequency": 5, "inverse": "off"})]:
+            with self.assertRaises(ValueError):
+                self.frames([dict(id="ink", op=op, inputs=["A"], **props)])

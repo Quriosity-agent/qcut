@@ -144,6 +144,27 @@ describe("Jianying timeline transition preview", () => {
 		expect(candidate?.cacheKey).not.toContain("/private/media");
 	});
 
+	it("keeps the 15-frame curl aligned to a 7/8 split on the project grid", () => {
+		const fixture = timeline();
+		const clip = fixture.tracks[0].transitions?.[0];
+		if (!clip) throw new Error("Missing fixture");
+		clip.presetId = "jianying-local-6747979085894390279";
+		clip.packageHash = "8bed2cd10ef9673107511b411b8179a1";
+		clip.duration = 0.5;
+		const candidate = resolveJianyingTimelinePreviewCandidate({
+			...fixture,
+			currentTime: 2,
+			fps: 30,
+			canvasSize: { width: 640, height: 360 },
+			resolveMediaPath: ({ mediaItem }) => mediaItem.name,
+		});
+		expect(candidate?.windowStart).toBeCloseTo(53 / 30);
+		expect(candidate?.windowEnd).toBeCloseTo(68 / 30);
+		expect(candidate?.request.inputA.sourceStart).toBeCloseTo(53 / 30, 5);
+		expect(candidate?.request.inputA.sourceDuration).toBeCloseTo(7 / 30, 5);
+		expect(candidate?.request.inputB.sourceDuration).toBeCloseTo(8 / 30, 5);
+	});
+
 	it("preserves reverse playback for the outgoing source", () => {
 		const candidate = candidateFor({ reverseFrom: true });
 

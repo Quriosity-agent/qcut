@@ -1,3 +1,4 @@
+import { resolveIndependentTimelinePreset } from "../../../../../electron/native-pipeline/transitions/independent-presets";
 import { resolveJianyingTransition } from "../../../../../electron/jianying-transition/jianying-transition-catalog";
 import type { TimelineTrack } from "@/types/timeline";
 import type { VideoTransitionInput } from "../export-cli/types";
@@ -38,6 +39,22 @@ export function partitionJianyingTransitions({
 	const qcutTransitions: VideoTransitionInput[] = [];
 	const jianyingTransitions: VideoTransitionInput[] = [];
 	for (const transition of transitions) {
+		const preset = resolveIndependentTimelinePreset({
+			...transition,
+			platform:
+				typeof window !== "undefined"
+					? window.electronAPI?.platform
+					: undefined,
+		});
+		if (preset && isJianyingTimelineRendererAvailable()) {
+			jianyingTransitions.push({
+				...transition,
+				presetId: preset.nativeId,
+				packageHash: preset.packageHash,
+				engine: "jianying-local",
+			});
+			continue;
+		}
 		const definition = resolveJianyingTransition({
 			value: transition.presetId,
 		});
@@ -151,6 +168,15 @@ export async function applyJianyingTimelineTransitions({
 		height,
 		overwrite: true,
 	});
-	onProgress?.(94, `已用本机剪映引擎渲染 ${result.transitionCount} 个转场`);
+	const independentCount = transitions.filter(
+		resolveIndependentTimelinePreset
+	).length;
+	const renderer =
+		independentCount === 0
+			? "本机剪映引擎"
+			: independentCount === transitions.length
+				? "QCut C++"
+				: "QCut C++ 和本机剪映引擎";
+	onProgress?.(94, `已用${renderer}渲染 ${result.transitionCount} 个转场`);
 	return result.outputPath;
 }

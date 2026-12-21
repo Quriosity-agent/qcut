@@ -321,6 +321,54 @@ describe("resolvePreviewSmoothTimeNeed", () => {
 });
 
 describe("jianying prefetch windows", () => {
+	it.each([
+		{ fps: 30, independent: true, previewFps: 30 },
+		{ fps: 60, independent: false, previewFps: 30 },
+		{ fps: 120, independent: true, previewFps: 60 },
+	])("keeps the proxy clock through all 15 frames ($fps fps, independent=$independent)", ({
+		fps,
+		independent,
+		previewFps,
+	}) => {
+		const track = makeMediaTrack({
+			elements: [
+				makeMediaElement({ id: "from", startTime: 0, duration: 2 }),
+				makeMediaElement({
+					id: "to",
+					mediaId: "item-2",
+					startTime: 2,
+					duration: 2,
+				}),
+			],
+			transitions: [
+				{
+					id: "t1",
+					fromElementId: "from",
+					toElementId: "to",
+					presetId: independent ? "jianying-local-6724846395116753416" : "jy",
+					packageHash: independent
+						? "6905b6cf21c67fcf9cee6880d222b49e"
+						: "a".repeat(32),
+					engine: "jianying-local",
+					type: "slide",
+					duration: 15 / previewFps,
+					easing: "linear",
+				},
+			],
+		});
+		const windows = resolveJianyingTransitionPrefetchWindows({
+			tracks: [track],
+			fps,
+		});
+		expect(windows).toHaveLength(1);
+		expect(windows[0].start).toBeCloseTo(2 - 7 / previewFps - 4, 8);
+		expect(
+			findJianyingPrefetchWindowIndex({ windows, time: 2 + 7.75 / previewFps })
+		).toBe(0);
+		expect(
+			findJianyingPrefetchWindowIndex({ windows, time: 2 + 8 / previewFps })
+		).toBe(-1);
+	});
 	it("builds windows with prefetch lead time for jianying-local transitions", () => {
 		const track = makeMediaTrack({
 			elements: [

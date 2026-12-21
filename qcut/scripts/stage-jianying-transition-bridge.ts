@@ -1,9 +1,14 @@
 import path from "node:path";
-import { rm } from "node:fs/promises";
+import { copyFile, rm } from "node:fs/promises";
 import {
 	compileJianyingTransitionBridge,
 	JIANYING_TRANSITION_BRIDGE_FILE_NAME,
 } from "../electron/jianying-transition/bridge-resolver.js";
+
+import {
+	prepareIndependentRuntime,
+	TRANSITION_HOST,
+} from "../electron/native-pipeline/transitions/independent-runtime.js";
 
 if (process.platform !== "darwin") {
 	console.log("Skipping Jianying transition bridge: macOS only.");
@@ -22,3 +27,8 @@ const outputPath = path.join(
 await rm(outputPath, { force: true });
 await compileJianyingTransitionBridge({ projectRoot, outputPath });
 console.log(`Staged Jianying transition bridge: ${outputPath}`);
+
+const { binary } = await prepareIndependentRuntime();
+const host = path.join(path.dirname(outputPath), TRANSITION_HOST);
+await copyFile(binary, host);
+console.log(`Staged independent QCut transitions: ${host}`);

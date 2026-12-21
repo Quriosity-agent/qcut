@@ -40,6 +40,24 @@ describe("Jianying timeline preview cache", () => {
 		expect(reverse).toContain("scale=960:540");
 	});
 
+	it("feeds a frame-counted raw window to the independent renderer", () => {
+		const build = jianyingTimelinePreviewCacheTestUtils.buildSourceFilter;
+		const settings = {
+			source: videoSource,
+			fps: 30,
+			width: 1280,
+			height: 720,
+			raw: true,
+		};
+		const outgoing = build({ ...settings, duration: 7 / 30 });
+		const incoming = build({ ...settings, duration: 8 / 30 });
+		expect(outgoing).toContain("trim=end_frame=7");
+		expect(incoming).toContain("trim=end_frame=8");
+		expect(outgoing).toContain("format=rgba,scale=1280:720");
+		expect(incoming).toContain("pad=1280:720");
+		expect(outgoing).not.toContain("yuv420p");
+	});
+
 	it("normalizes dimensions and rejects invalid source ranges", () => {
 		expect(
 			jianyingTimelinePreviewCacheTestUtils.requireEvenDimension({

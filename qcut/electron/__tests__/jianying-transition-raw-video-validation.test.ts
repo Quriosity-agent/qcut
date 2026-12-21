@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	findFirstInvalidRawFrame,
 	findIntentionalRawBlackFrameRun,
+	photoFlipBlackRun,
 	rawFrameHasVisibleColor,
 	repairIsolatedRawOutputFrame,
 	repairIsolatedRawTransitionBoundary,
@@ -48,7 +49,132 @@ afterEach(async () => {
 	);
 });
 
+describe("photoFlipBlackRun", () => {
+	it("uses the cut-centered clock and locks only near a vertical pitch", () => {
+		const run = ({ frameCount }: { frameCount: number }) =>
+			photoFlipBlackRun({ cutFrame: 300, frameCount });
+		expect(run({ frameCount: 2 })).toBeUndefined();
+		expect(run({ frameCount: 41 })).toEqual({
+			startFrame: 300,
+			endFrameExclusive: 301,
+		});
+		expect(run({ frameCount: 400 })).toEqual({
+			startFrame: 300,
+			endFrameExclusive: 301,
+		});
+		expect(run({ frameCount: 500 })).toEqual({
+			startFrame: 299,
+			endFrameExclusive: 302,
+		});
+		expect(run({ frameCount: 501 })).toEqual(run({ frameCount: 500 }));
+	});
+});
+
 describe("findFirstInvalidRawFrame", () => {
+	it("accepts opaque black only inside the computed card interval", async () => {
+		const opaque = makeFrame({ color: 0 });
+		const rawPath = await writeRawFrames({
+			frames: [makeFrame(), opaque, opaque, opaque, opaque],
+		});
+		const window = {
+			rawPath,
+			frameBytes: FRAME_BYTES,
+			startFrame: 0,
+			frameCount: 5,
+		};
+		await expect(findFirstInvalidRawFrame(window)).resolves.toEqual({
+			frame: 1,
+			reason: "empty",
+		});
+		const opaqueBlackRun = photoFlipBlackRun({ cutFrame: 2, frameCount: 500 });
+		await expect(
+			findFirstInvalidRawFrame({ ...window, opaqueBlackRun })
+		).resolves.toEqual({ frame: 4, reason: "empty" });
+	});
+
+	it("rejects missing or partial alpha in an edge-on frame even across chunks", async () => {
+		const frame = Buffer.alloc(1024 * 1024 + 4);
+		for (let i = 3; i < frame.length; i += 4) frame[i] = 255;
+		frame[frame.length - 1] = 254;
+		const rawPath = await writeRawFrames({
+			frames: [Buffer.alloc(frame.length), frame],
+		});
+		const window = {
+			rawPath,
+			frameBytes: frame.length,
+			frameCount: 1,
+			opaqueBlackRun: { startFrame: 0, endFrameExclusive: 2 },
+		};
+		await Promise.all(
+			[0, 1].map(async (startFrame) => {
+				await expect(
+					findFirstInvalidRawFrame({ ...window, startFrame })
+				).resolves.toEqual({ frame: startFrame, reason: "empty" });
+			})
+		);
+	});
+
+	it("accepts only a fully transparent gap at the specified absolute frame", async () => {
+		const clear = Buffer.alloc(FRAME_BYTES);
+		const opaqueBlack = makeFrame({ color: 0 });
+		const rawPath = await writeRawFrames({
+			frames: [
+				makeFrame(),
+				makeFrame(),
+				clear,
+				makeFrame(),
+				clear,
+				opaqueBlack,
+			],
+		});
+		const window = {
+			rawPath,
+			frameBytes: FRAME_BYTES,
+			startFrame: 1,
+			frameCount: 3,
+		};
+		await expect(findFirstInvalidRawFrame(window)).resolves.toEqual({
+			frame: 2,
+			reason: "empty",
+		});
+		await expect(
+			findFirstInvalidRawFrame({ ...window, transparentFrame: 2 })
+		).resolves.toBeNull();
+		await expect(
+			findFirstInvalidRawFrame({ ...window, transparentFrame: 3 })
+		).resolves.toEqual({ frame: 2, reason: "empty" });
+		await expect(
+			findFirstInvalidRawFrame({
+				...window,
+				transparentFrame: 2,
+				frameCount: 4,
+			})
+		).resolves.toEqual({ frame: 4, reason: "empty" });
+		await expect(
+			findFirstInvalidRawFrame({
+				...window,
+				transparentFrame: 5,
+				startFrame: 5,
+				frameCount: 1,
+			})
+		).resolves.toEqual({ frame: 5, reason: "empty" });
+	});
+
+	it("keeps checking alpha across stream chunks at an intentional gap", async () => {
+		const frame = Buffer.alloc(1024 * 1024 + 4);
+		frame[frame.length - 1] = 1;
+		const rawPath = await writeRawFrames({ frames: [frame] });
+		await expect(
+			findFirstInvalidRawFrame({
+				rawPath,
+				frameBytes: frame.length,
+				startFrame: 0,
+				frameCount: 1,
+				transparentFrame: 0,
+			})
+		).resolves.toEqual({ frame: 0, reason: "empty" });
+	});
+
 	it("accepts an opaque transition window without scanning adjacent frames", async () => {
 		const rawPath = await writeRawFrames({
 			frames: [

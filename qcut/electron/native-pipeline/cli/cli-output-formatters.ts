@@ -17,6 +17,32 @@ import type { CLIResult } from "./cli-runner/types.js";
 export function formatCommandOutput(command: string, result: CLIResult): void {
 	if (!result.data) return;
 
+	if (command === "transition-list") {
+		const { backend, transitions } = result.data as {
+			backend: string;
+			transitions: Array<{ id: string; localizedName: string }>;
+		};
+		console.log(`${backend} (${transitions.length})`);
+		for (const preset of transitions)
+			console.log(`  ${preset.id}  ${preset.localizedName}`);
+		return;
+	}
+	if (command === "transition-doctor") {
+		const data = result.data as {
+			state: string;
+			message?: string;
+			backend?: string;
+			presetId?: string;
+			verifiedFrames?: number;
+		};
+		console.log(
+			data.backend === "independent"
+				? `independent / ${data.presetId}  ${data.state} (${data.verifiedFrames} frames verified)`
+				: (data.message ?? data.state)
+		);
+		return;
+	}
+
 	if (command === "update") {
 		const data = result.data as {
 			currentVersion?: string;

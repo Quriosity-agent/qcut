@@ -18,6 +18,24 @@ describe("Time Utilities", () => {
 			expect(formatTimeCode(1.5, "HH:MM:SS:FF", 30)).toBe("00:00:01:15");
 		});
 
+		it("preserves frame numbers at exact transition seeks without rounding early", () => {
+			expect(formatTimeCode(59 / 30, "HH:MM:SS:FF", 30)).toBe("00:00:01:29");
+			expect(formatTimeCode(59 / 30 - 1e-7, "HH:MM:SS:FF", 30)).toBe(
+				"00:00:01:28"
+			);
+			expect(formatTimeCode(2 - Number.EPSILON, "HH:MM:SS:FF", 30)).toBe(
+				"00:00:01:29"
+			);
+			for (const fps of [24, 25, 30, 50, 60]) {
+				for (let frame = 0; frame < fps; frame++) {
+					const value = (3601 * fps + frame) / fps;
+					expect(formatTimeCode(value, "HH:MM:SS:FF", fps)).toBe(
+						`01:00:01:${String(frame).padStart(2, "0")}`
+					);
+				}
+			}
+		});
+
 		it("formats MM:SS correctly", () => {
 			expect(formatTimeCode(65, "MM:SS")).toBe("01:05");
 			expect(formatTimeCode(3665, "MM:SS")).toBe("01:05"); // Only shows minutes within the hour

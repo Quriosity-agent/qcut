@@ -1,17 +1,17 @@
 ---
-version: "2026.12.20.1"
-date: "2026-12-20"
+version: "2026.12.21.1"
+date: "2026-12-21"
 channel: "stable"
 ---
 
-# QCut v2026.12.20.1
+# QCut v2026.12.21.1
 
 ### Added
 
-- Up to 12 named virtual cursors can appear in each editor window. Each cursor has its own color, label, position and drag trail. Use `editor:pointer:swarm` to move several cursors together to coordinates or snapshot references. (#550)
-- Use `--pointer-id` to move a cursor, click, drag a clip, scroll, inspect its state or hide it. A sequence can assign different steps to different cursors. Omitting the name on `editor:pointer:hide` clears all cursors in the selected window. (#550)
+- On supported Macs, QCut can render transitions locally in the timeline preview and during export. Choose adjacent clips on the same track to apply a transition. (#552)
+- Use `qcut transition doctor --engine independent` to check which transitions are available. To render two clips from the command line, use `qcut transition render --engine independent` with a preset and input paths. (#552)
 
 ### Changed
 
-- QCut sends clicks, drags and keystrokes in order within each window. The recorder follows the last cursor that sent input. Moving a group of cursors together sends no clicks or keystrokes. (#550)
-- The CLI checks that the editor supports named cursors before sending a command. Expired input requests leave the queue without sending late clicks or keystrokes. (#550)
+- The independent renderer streams frames through one process across multiple cuts. It checks the preset ID and resource version so a different local asset cannot silently replace a selected effect. (#552)
+- With Metal available, the macOS build includes 248 effects. Compiling the repository recipes adds 14 more. Another 220 require media prepared locally from matching assets. Those assets are not included in the release. (#552)

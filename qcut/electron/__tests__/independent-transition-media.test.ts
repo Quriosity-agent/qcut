@@ -1,0 +1,419 @@
+// @vitest-environment node
+import {
+	existsSync,
+	mkdtempSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { deflateSync } from "node:zlib";
+import { beforeAll, expect, it, vi } from "vitest";
+import {
+	installedMediaIds,
+	mediaPreviewKey,
+	MEDIA_VERSIONS,
+} from "../native-pipeline/transitions/ae-media-catalog";
+import {
+	MEDIA_CATALOG,
+	METAL_CATALOG,
+} from "../native-pipeline/transitions/independent-catalog";
+import {
+	INDEPENDENT_TRANSITIONS,
+	type IndependentPreset,
+	resolveIndependentPreset,
+	resolveIndependentTimelinePreset,
+	syncRendererMediaPresets,
+	withAvailableMedia,
+} from "../native-pipeline/transitions/independent-presets";
+import { PROJECTED_VERSIONS } from "../native-pipeline/transitions/projected-versions";
+import {
+	inspectIndependentRuntime,
+	prepareIndependentRuntime,
+} from "../native-pipeline/transitions/independent-runtime";
+
+vi.mock("electron", () => ({
+	app: { getPath: () => tmpdir(), isPackaged: false },
+}));
+
+it("keeps the built-ins and activates only requested, pinned compositions", () => {
+	const base = withAvailableMedia({ nativeIds: [] });
+	const ids = base.map(({ id }) => id);
+	expect(ids).toEqual(
+		expect.arrayContaining([
+			"horizontal-blur",
+			"thriller-flash",
+			"dissolving-cubes",
+			"window-slide",
+			"window-surround",
+			"window-flash",
+			"speed-push",
+			"exposure-push",
+			"twister",
+			"flash-strips",
+			"ripple-dissolve",
+			"electric-current",
+			"compression-fold",
+			"strong-rays",
+			"forward-cards",
+			"light-rays",
+			"camera-tile-rise",
+			"camera-space-collage",
+			"camera-poly-cube",
+			"camera-screen-spin",
+			"wave-slide-right",
+			"soft-memory",
+			"pearl-blur",
+			"lua-triple-flash",
+			"camera-tunnel",
+			"camera-panel-slice",
+			"camera-glass-flip",
+			"camera-rebuild",
+			"camera-flash-fall",
+			"camera-saw-glitch",
+			"camera-photo-flip",
+			"camera-film-drop",
+			"camera-page-glint",
+			"camera-blocks",
+			"camera-blue-flame",
+			"camera-ripple",
+			"camera-collapse",
+		])
+	);
+	expect(base.length).toBeGreaterThanOrEqual(118);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(221);
+	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
+		expect.arrayContaining([
+			"ae-leaf-window",
+			"ae-click",
+			"ae-liquid",
+			"ae-bite",
+			"ae-screen-orbit",
+			"ae-metro-arrival",
+			"ae-still-glow",
+			"ae-neon-pulse",
+			"ae-flash-cut",
+			"ae-scene-transfer",
+			"ae-instant-flip",
+			"ae-three-strip-slide",
+			"ae-neon-flash-ii",
+			"seq-snow-mist",
+			"seq-retro-frame",
+			"seq-projector",
+			"seq-projector-ii",
+			"seq-flash-bokeh",
+			"seq-reel-roll",
+			"seq-paper-ball",
+			"seq-tv-lines",
+			"seq-tv-blocks",
+			"seq-black-tiles",
+			"seq-snow-glitch",
+			"ae-window-drift",
+			"ae-window-stack",
+			"ae-air-particles",
+			"ae-soccer-turn",
+			"ae-pop-flash",
+			"seq-white-strobe",
+			"seq-wave-glitch",
+			"ae-flipping-book",
+			"ae-page-drop",
+			"ae-glitch-collage",
+			"ae-shake-dolly",
+			"ae-fusion-iris",
+			"ae-depth-shake",
+			"ae-depth-turn",
+			"seq-flow-light",
+			"seq-doodle-zoom",
+			"seq-paper-pull",
+			"seq-app-switch",
+			"seq-star-blur",
+			"seq-heart-blur",
+			"ae-tile-slant",
+			"ae-net-shot",
+			"ae-cream-cloud",
+			"ae-spiral-draw",
+			"ae-water-memory",
+			"ae-fire-spread",
+			"ae-smoke-dissolve",
+			"ae-elevator-up",
+			"ae-train-arrival",
+			"ae-snapshot-push",
+			"ae-airplane-ascent",
+			"ae-calendar-jump",
+			"ae-color-slide",
+			"ae-flipping-flash",
+			"ae-horizontal-flip",
+			"ae-turning-photo",
+			"ae-trending-stickers",
+			"ae-instant-camera",
+			"ae-falling-maple",
+			"ae-sliding-film",
+			"ae-old-film",
+			"ae-white-film",
+			"ae-wave-blur",
+			"ae-halo-fade",
+			"ae-blue-shake",
+			"ae-aperture-portal",
+			"ae-glitter-points",
+			"ae-carousel-click",
+			"ae-ring-focus",
+			"ae-curtain-bounce",
+			"ae-suitcase",
+			"ae-anime-smoke",
+			"ae-cloud-wipe",
+			"ae-swirling-snow",
+			"ae-cloud-trail",
+			"ae-love-reveal",
+			"ae-flame-ring",
+			"ae-water-turbulence",
+			"ae-water-curtain",
+			"ae-football-fly",
+			"ae-sparks-burn",
+			"ae-folding-paper",
+			"ae-graffiti-curtain",
+			"ae-zoom-selection",
+			"ae-airplane-window",
+			"ae-folding-fan",
+			"ae-spotlight-sweep",
+			"ae-snow-dissolve",
+			"ae-spring-flowers",
+			"ae-paper-people",
+			"ae-tech-screen",
+			"ae-water-merge",
+			"ae-photo-camera",
+			"ae-exit",
+			"ae-pixel-interference",
+			"ae-frame-border",
+			"ae-electric-spark",
+			"ae-rainbow-beam",
+			"ae-paper-unfold",
+			"ae-paper-curl",
+			"ae-rectangle-spread",
+			"ae-rose-petals",
+			"ae-window-open",
+			"ae-wave-refraction",
+			"ae-newspaper",
+			"ae-snow-circle",
+		])
+	);
+	expect(MEDIA_CATALOG).toHaveLength(MEDIA_VERSIONS.length);
+	const selected = MEDIA_CATALOG.map(({ nativeId }) => nativeId);
+	const all = withAvailableMedia({
+		nativeIds: [...selected, ...selected, "unknown"],
+	});
+	expect(new Set(all.map(({ id }) => id)).size).toBe(
+		base.length + MEDIA_VERSIONS.length
+	);
+	const previous = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+	try {
+		const { nativeId, packageHash, id, localizedName } = MEDIA_CATALOG[0];
+		const job = { presetId: nativeId, engine: "jianying-local", packageHash };
+		syncRendererMediaPresets({ nativeIds: [nativeId] });
+		expect(resolveIndependentPreset({ value: localizedName.trim() })?.id).toBe(
+			id
+		);
+		expect(resolveIndependentTimelinePreset(job)?.id).toBe(id);
+		expect(() =>
+			resolveIndependentTimelinePreset({ ...job, packageHash: "stale" })
+		).toThrow(/changed/);
+		syncRendererMediaPresets({ nativeIds: [] });
+		expect(resolveIndependentTimelinePreset(job)).toBeUndefined();
+		expect(resolveIndependentPreset({ value: id })).toBeUndefined();
+	} finally {
+		syncRendererMediaPresets({ nativeIds: previous });
+	}
+});
+
+it("expires revised camera and spiral previews without flushing unrelated presets", () => {
+	for (const id of [
+		"window-surround",
+		"camera-crane",
+		"camera-orbit",
+		"spiral-push",
+	]) {
+		const key = mediaPreviewKey({ id });
+		expect(key).not.toEqual(id);
+		expect(key).toEqual(mediaPreviewKey({ id }));
+	}
+	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
+	expect(mediaPreviewKey({ id: undefined })).toBeUndefined();
+});
+
+it("enables only the Metal projections validated by the host", () => {
+	expect(METAL_CATALOG.map(({ id }) => id)).toEqual(
+		expect.arrayContaining([
+			"particle-field",
+			"pulse-sparks",
+			"neon-shards",
+			"prism-scatter",
+			"ice-burst",
+			"bloom-tiles",
+			"bubble-blur",
+			"ember-square",
+			"ripple-flow",
+			"lens-pull",
+			"vertical-glow",
+			"wave-light",
+			"pivot-shake",
+			"pivot-shake-ii",
+			"shake-zoom",
+		])
+	);
+	expect(PROJECTED_VERSIONS.length).toBeGreaterThanOrEqual(91);
+	expect(METAL_CATALOG.length).toBeGreaterThanOrEqual(
+		18 + PROJECTED_VERSIONS.length
+	);
+	const byId = new Map(METAL_CATALOG.map((preset) => [preset.id, preset]));
+	expect(byId.size).toBe(METAL_CATALOG.length);
+	for (const [id, nativeId, packageHash] of PROJECTED_VERSIONS) {
+		expect(byId.get(id)).toMatchObject({ nativeId, packageHash });
+	}
+	const base = withAvailableMedia({ nativeIds: [] });
+	for (const preset of METAL_CATALOG) {
+		const selected = withAvailableMedia({
+			nativeIds: [preset.nativeId, preset.nativeId],
+		});
+		expect(selected).toEqual([...base, preset]);
+		expect(base.some(({ id }) => id === preset.id)).toBe(false);
+	}
+	expect(base.map(({ id }) => id)).toEqual(
+		expect.arrayContaining([
+			"camera-orbit",
+			"camera-crane",
+			"chroma-cw",
+			"spin-ccw-ii",
+			"abstract-foreground-ii",
+		])
+	);
+});
+
+it("preserves named legacy sequence IDs alongside the new local overlays", () => {
+	const sequences = MEDIA_CATALOG.filter(({ id }) => id.startsWith("seq-"));
+	expect(sequences.length).toBeGreaterThanOrEqual(61);
+	expect(sequences.find(({ id }) => id === "seq-white-ink")?.nativeId).toBe(
+		"jianying-local-white-ink"
+	);
+	expect(sequences.map(({ id }) => id)).toEqual(
+		expect.arrayContaining([
+			"seq-ice-crystal",
+			"seq-flare",
+			"seq-beam",
+			"seq-film",
+			"seq-iris-shutter",
+			"seq-blink",
+			"seq-entry-frame",
+			"seq-fog",
+			"seq-camera-ii",
+			"seq-cute-burst",
+			"seq-snow-slide",
+			"seq-burn",
+			"seq-burn-ii",
+			"seq-burn-iii",
+		])
+	);
+});
+
+function writeFixture({
+	root,
+	preset,
+	version = preset.packageHash,
+	corrupt = false,
+	truncate = false,
+}: {
+	root: string;
+	preset: IndependentPreset;
+	version?: string;
+	corrupt?: boolean;
+	truncate?: boolean;
+}) {
+	const text = Buffer.from(
+		preset.id.startsWith("seq-")
+			? "overlay 1 0 0 0.5\n"
+			: "1 0 A 1 1\nB alpha 0 cover 1 0 60 0 0 1 1 linear 1 round 0 2 0\n0 0 0 0 0 1 0 1 0 1\n"
+	);
+	const frame = deflateSync(Buffer.from([0, 0, 0, 128]));
+	if (corrupt) frame[0] = 0;
+	const meta = Buffer.alloc(16);
+	meta.writeUInt32LE(1, 0);
+	meta.writeUInt32LE(1, 4);
+	meta.writeUInt32LE(1, 8);
+	meta.writeUInt32LE(frame.length, 12);
+	const length = 128 + text.length + meta.length + frame.length;
+	const header = Buffer.from(
+		`QCUTAE1 ${preset.id} ${version} ${length}`.padEnd(127) + "\n"
+	);
+	writeFileSync(
+		path.join(root, `${preset.id}.qcae`),
+		Buffer.concat([header, text, meta, frame], length - Number(truncate))
+	);
+}
+
+const bin = path.resolve(
+	__dirname,
+	"../resources/ffmpeg",
+	`darwin-${process.arch}`
+);
+const canProbeHost =
+	process.platform === "darwin" &&
+	existsSync(path.join(bin, "ffmpeg")) &&
+	existsSync(path.join(bin, "ffprobe"));
+
+beforeAll(async () => {
+	if (canProbeHost) await prepareIndependentRuntime();
+}, 180_000);
+
+it.skipIf(!canProbeHost)(
+	"quarantines a corrupt plate without disabling the host and recognizes repaired media",
+	async () => {
+		const root = mkdtempSync(path.join(tmpdir(), "qcut-ae-"));
+		const previous = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+		const [healthy, damaged, wrong, partial] = MEDIA_CATALOG;
+		const [sequence, broken] = MEDIA_CATALOG.filter(({ id }) =>
+			id.startsWith("seq-")
+		);
+		try {
+			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", root);
+			writeFixture({ root, preset: healthy });
+			writeFixture({ root, preset: damaged, corrupt: true });
+			writeFixture({ root, preset: wrong, version: "0".repeat(32) });
+			writeFixture({ root, preset: partial, truncate: true });
+			writeFixture({ root, preset: sequence });
+			writeFixture({ root, preset: broken, corrupt: true });
+			expect(installedMediaIds()).toEqual([
+				healthy.nativeId,
+				damaged.nativeId,
+				sequence.nativeId,
+				broken.nativeId,
+			]);
+			const result = await inspectIndependentRuntime();
+			expect(result.verifiedPresets).toContain("horizontal-blur");
+			expect(result.verifiedPresets).toContain(healthy.id);
+			expect(result.verifiedPresets).toContain(sequence.id);
+			expect(result.unavailablePresets).toEqual([damaged.id, broken.id]);
+			expect(resolveIndependentPreset({ value: damaged.id })).toBeUndefined();
+			const id = damaged.id;
+			const oldKey = mediaPreviewKey({ id });
+			expect(mediaPreviewKey({ id })).toEqual(oldKey);
+			expect(mediaPreviewKey({ id: "horizontal-blur" })).toBe(
+				"horizontal-blur"
+			);
+			renameSync(
+				path.join(root, `${id}.qcae`),
+				path.join(root, "previous.qcae")
+			);
+			writeFixture({ root, preset: damaged });
+			expect(mediaPreviewKey({ id })).not.toEqual(oldKey);
+			writeFixture({ root, preset: broken });
+			const recovered = await inspectIndependentRuntime();
+			expect(recovered.unavailablePresets).toEqual([]);
+			expect(recovered.verifiedPresets).toContain(damaged.id);
+			expect(resolveIndependentPreset({ value: damaged.id })).toEqual(damaged);
+		} finally {
+			vi.unstubAllEnvs();
+			syncRendererMediaPresets({ nativeIds: previous });
+			rmSync(root, { recursive: true, force: true });
+		}
+	},
+	60000
+);
