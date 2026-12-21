@@ -26,6 +26,48 @@ class RingOpticsTests(MediaFixture):
         for width, height in ((1, 1), (9, 15), (16, 9)):
             self.assertEqual(self.render(width=width, height=height), [A] * 4 + [B] * 5)
 
+    def render_ramp(self, **node):
+        y, x = np.indices((25, 41), dtype=np.uint8)
+        ramp = np.stack((6 * x, 10 * y, 6 * x, np.full_like(x, 255)), axis=-1)
+        self.recipe["graph"] = [dict(id="optic", inputs=["A"], **node)]
+        self.build(replace=True)
+        return self.render_frames(ramp, np.full_like(ramp, B))
+
+    @unittest.skipIf(np is None, "Requires Pillow and NumPy")
+    def test_off_center_motion_on_coordinate_ramp(self):
+        for node, early, late in (
+            (dict(op="moving-lens", path=PATH, fov=120), (122, 34), (74, 76)),
+            (dict(op="moving-zoom", path=PATH, amount=.75), (86, 36), (64, 69)),
+        ):
+            with self.subTest(op=node["op"]):
+                frames = self.render_ramp(**node)
+                np.testing.assert_allclose(frames[[1, 7], 4, 4, :2], [early, late], atol=2)
+                np.testing.assert_allclose(frames[4, 20, 36, :2], [195, 152], atol=2)
+
+    @unittest.skipIf(np is None, "Requires Pillow and NumPy")
+    def test_prism_separates_red_and_blue_on_opposite_sides_of_center(self):
+        frames = self.render_ramp(op="ring-prism", scale=1.5, amount=1)
+        frame = frames[4]
+        np.testing.assert_array_equal(frame[12, 20], frames[0, 12, 20])
+        np.testing.assert_allclose(frame[[4, 20], [4, 36], :3],
+                                   [[51, 52, 28], [189, 188, 212]], atol=2)
+
+    @unittest.skipIf(np is None, "Requires Pillow and NumPy")
+    def test_rotated_wave_displaces_only_near_the_field_edge(self):
+        from PIL import Image
+
+        field = Image.new("L", (300, 533), 0)
+        field.paste(255, (135, 0, 300, 533))
+        field.save(self.seq / "field_0.png")
+        frames = self.render_ramp(op="ring-wave", amount=1.4,
+                                  layers=[dict(source="image", asset="test")])
+        shift = frames[0, ..., 0].astype(int) - frames[4, ..., 0]
+        self.assertGreater(shift[4, 22], 50)
+        self.assertGreater(shift[20, 17], 45)
+        self.assertLess(abs(shift[4, 17]), 12)
+        self.assertLess(abs(shift[20, 22]), 12)
+        np.testing.assert_array_equal(frames[4, :, [4, 36]], frames[0, :, [4, 36]])
+
     @unittest.skipIf(np is None, "Requires Pillow and NumPy")
     def test_empty_displacement_field(self):
         from PIL import Image
