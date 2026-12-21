@@ -55,7 +55,7 @@ def sequence_frames(folder, *, expected=None, keep_rgb=False, jpeg=False):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Invalid sequence entry {path}")
         with Image.open(path) as image:
-            if image.format != ("JPEG" if path.suffix == ".jpg" else "PNG") or max(image.size) > 4096:
+            if image.format != ("JPEG" if jpeg or path.suffix == ".jpg" else "PNG") or max(image.size) > 4096:
                 raise ValueError(f"Invalid frame {path}")
             pixels = np.array(image.convert("RGBA"))
         if keep_rgb:
