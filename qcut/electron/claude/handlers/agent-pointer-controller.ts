@@ -1,6 +1,9 @@
 import type { BrowserWindow } from "electron";
 import {
 	clickFitsDeadline,
+	KEY_PRESS_MS,
+	KEY_SEQUENCE_INTERVAL_MS,
+	keyPressTimingError,
 	POINTER_PRESS_MS,
 	POINTER_DOUBLE_CLICK_GAP_MS,
 	type AgentKeyboardModifier,
@@ -44,8 +47,6 @@ export { AgentPointerError } from "./agent-pointer-error.js";
 export { buildPointerMovementPath } from "./agent-pointer-motion.js";
 
 const POINTER_HOVER_SETTLE_MS = 180;
-const KEY_PRESS_MS = 35;
-const KEY_SEQUENCE_INTERVAL_MS = 45;
 
 type Sleep = (input: { durationMs: number }) => Promise<void>;
 
@@ -461,7 +462,19 @@ export class AgentPointerController {
 			deadline: request.deadline,
 			inputMode: request.inputMode,
 			operation: async ({ session }) => {
+				const holdMs = request.holdMs ?? KEY_PRESS_MS;
+				const intervalMs = request.intervalMs ?? KEY_SEQUENCE_INTERVAL_MS;
 				for (const [index, value] of request.keys.entries()) {
+					if (request.holdMs !== undefined && session.deadline !== undefined) {
+						const error = keyPressTimingError({
+							holdMs,
+							intervalMs,
+							keyCount: request.keys.length - index,
+							remainingMs: session.deadline - Date.now(),
+						});
+						if (error)
+							throw new AgentPointerError({ statusCode: 504, message: error });
+					}
 					const chord = parseKeyChord(value);
 					await this.input.sendKey({
 						session,
@@ -469,17 +482,18 @@ export class AgentPointerController {
 						key: chord.key,
 						modifiers: chord.modifiers,
 					});
-					await this.sleep({ durationMs: KEY_PRESS_MS });
-					await this.input.sendKey({
-						session,
-						type: "keyUp",
-						key: chord.key,
-						modifiers: chord.modifiers,
-					});
-					if (index < request.keys.length - 1) {
-						await this.sleep({
-							durationMs: request.intervalMs ?? KEY_SEQUENCE_INTERVAL_MS,
+					try {
+						if (holdMs > 0) await this.sleep({ durationMs: holdMs });
+					} finally {
+						await this.input.sendKey({
+							session,
+							type: "keyUp",
+							key: chord.key,
+							modifiers: chord.modifiers,
 						});
+					}
+					if (intervalMs > 0 && index < request.keys.length - 1) {
+						await this.sleep({ durationMs: intervalMs });
 					}
 				}
 				return {
