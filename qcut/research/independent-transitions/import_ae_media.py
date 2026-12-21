@@ -432,7 +432,7 @@ def write_signal_cube(stream, root):
 
 def is_asset_free(recipe):
     return (recipe["id"].startswith("ae-") and bool(recipe.get("graph"))
-            and all(node.get("op") not in ("vat-panels", "light-grade", "signal-filter") for node in recipe["graph"])
+            and all(node.get("op") not in ("vat-panels", "light-grade", "signal-filter", "analog-signal") for node in recipe["graph"])
             and all("asset" not in layer for node in recipe["graph"]
                     for layer in node.get("layers", [])))
 
