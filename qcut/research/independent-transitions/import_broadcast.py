@@ -3,6 +3,12 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "lightning": (("AmazingFeature/xshader/resource1/seq/lightning", "lightning{:02d}", range(69)),),
+    "camera-flash": (
+        ("AmazingFeature/image", "landscape", (0,)),
+        ("AmazingFeature/seq/Untitled", "{:03d}", range(20, 60)),
+        *(("AmazingFeature/image", name, (0,)) for name in ("9-16", "3-4", "1-1", "4-3", "16-9")),
+    ),
     "gold-dust": (("AmazingFeature/resource/images", "bW", (0,)),),
     "flip-rush": (_GRADE,),
     "glitch-blur": (
