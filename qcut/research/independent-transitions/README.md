@@ -1,6 +1,36 @@
 # QCut 独立转场
 
-在本次支持 Metal 的 macOS 测试机上，转场实验室可直接独立渲染 **248 项**。用仓库里的配方生成 14 个无素材运行包后可用 262 项。再导入本地遮罩和装饰素材，独立渲染最多覆盖 **482 / 520 项**，剩余 38 项仍需本机私有运行时。选择同一轨道上的两个相邻视频后应用转场，时间线预览和两条导出路径都保留原有预设 ID 和资源版本。
+本次在支持 Metal 的 macOS 上实测，打包后的独立渲染程序在空白用户目录下可加载 **264 项**，其中 249 项为内置算法，15 项随应用提供纯配方运行包。导入另外 223 项的本地素材后，独立渲染覆盖 **487 / 520 项**。剩余 33 项仍走本机私有运行时。Lumi AE 累计覆盖 180 / 192 项。
+
+## 第十九批转场
+
+新增 5 项。爆闪内置。弹动发光只用仓库配方。其余 3 项需从匹配版本的本机资源导入。
+
+| 转场 | 独立预设 | 核心处理 | 横屏 RMSE | 竖屏 RMSE | 竖屏原生 / 自研用时 | 竖屏导出 SSIM |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 爆闪 | `lua-rgb-flash` | 双脉冲、噪声位移、分通道模糊 | 0.163 | 0.170 | 1.428 / 0.577 秒 | 0.989666 |
+| 弹动发光 | `ae-bounce-glow` | 横纵独立缩放、快门轨迹、透明帧叠加和多分辨率发光 | 0.254 | 0.286 | 1.461 / 2.482 秒 | 0.992671 |
+| 故障模糊 | `seq-glitch-blur` | 曲线路径、扭曲、三张本机调色表 | 0.402 | 0.361 | 1.398 / 0.922 秒 | 0.991808 |
+| 拍摄器 | `seq-viewfinder` | 七种画幅、取景标记、光圈和两级失焦 | 0.095 | 0.084 | 1.285 / 0.364 秒 | 0.995126 |
+| 撕纸掉落 | `seq-paper-drop` | 前景定格、三片独立撕边与遮罩、分步旋转 | 0.111 | 0.105 | 1.392 / 0.240 秒 | 0.987902 |
+
+横屏实拍为 640 × 360、41 帧，竖屏为 1080 × 1920、21 帧，均为 30 fps。原生参考来自本机剪映双输入渲染桥。RGB 均方根误差覆盖整段未编码画面，通道范围为 0–255。两端交替执行三轮，表中时间为含进程启动与 RGBA 读写的中位数。三轮输出各自可重复。五项首尾帧与原生一致，竖屏弹动发光仍比原生慢。横屏弹动发光有 3 个像素的通道差超过 32，最大差 39。撕纸掉落的 Alpha 最大差为 2，其余四项实拍 Alpha 一致。
+
+完整 CLI 测试用两段各 2 秒的竖屏视频，在切点添加 2 秒转场。每个引擎导出 120 帧 H.264，SSIM 统计第 30–89 帧（从 0 编号）。表中的速度不含这次导出的编解码。五项实拍的流式与逐段渲染共 310 帧，逐字节相同。另用 17 × 9 合成输入对 487 项做分组回归，9 帧与 10 帧窗口交替、切点间隔 7 帧，31 组共 3,533 帧，两条独立路径逐字节相同。全目录回归只检验自研实现的两条执行路径。
+
+原生「拍摄器 III」在这两组素材上逐帧上报脚本错误，画面只剩定格和硬切，未计入覆盖数。「暧昧光晕」的散景和光晕仍待还原。
+
+macOS 执行 `bun run stage-jianying-transition-bridge` 时会用 Python 3 标准库从仓库生成 15 个纯配方运行包，并在隔离目录用宿主逐项检查。安装后优先加载宿主旁的 `transition-graphs`，其他素材从用户的 `TransitionMedia/v1` 加载。设置 `QCUT_TRANSITION_MEDIA_ROOT` 后只查指定目录。源码运行时可在空目录这样复测，导入私有素材的步骤需 NumPy 和 Pillow。
+
+```bash
+export QCUT_TRANSITION_MEDIA_ROOT="$(mktemp -d)"
+python3 research/independent-transitions/import_ae_media.py --graphs-only
+python3 research/independent-transitions/import_ae_media.py --packages "$LOCAL_PACKAGES" \
+  --preset seq-glitch-blur --preset seq-viewfinder --preset seq-paper-drop
+bun --silent run qcut transition doctor --engine independent --json
+bun --silent run qcut transition render --engine independent --preset ae-bounce-glow \
+  --input-a a.mp4 --input-b b.mp4 --output bounce.mp4 --width 1080 --height 1920 --fps 30 --duration 2
+```
 
 ## 第十八批转场
 
