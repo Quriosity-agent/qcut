@@ -43,6 +43,8 @@ FIELDS = {
     "vat-panels": {"minBounds", "maxBounds", "blend"},
     "premultiply": set(),
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
+    "fold-sheet": {"useAlpha", "path", "radius", "degrees", "side", "material", "color", "bounds", "blur", "quality"},
+    "sheet-bulge": {"bend"},
     "page-peel": {"path", "radius"},
     "arc-shutter": {"path", "degrees", "samples", "aperture", "center", "lag"},
     "fixed-slide": {"position", "previous", "center", "aperture", "samples", "vertical"},
@@ -111,7 +113,7 @@ UNARY_OPS = {
     "aperture",
     "legacy-gaussian", "edge-bow",
     "arch", "bulge",
-    "sweep-blur", "bezier-patch",
+    "sheet-bulge", "sweep-blur", "bezier-patch",
     "analog-signal", "bridge-backing", "dilate-alpha", "soft-glow",
     "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
@@ -617,6 +619,27 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             write_track(stream, line, node.get("opacity", 1), WINDOW["opacity"])
         elif op == "clip-exposure":
             write_track(stream, line, node.get("amount", 0), (0, -10, 10))
+        elif op == "fold-sheet":
+            bounds = node.get("bounds", [0, 1])
+            color = node.get("color", [0, 0, 0])
+            use_alpha = node.get("useAlpha", True)
+            side = node.get("side", "both")
+            material = node.get("material", "texture")
+            if (type(use_alpha) is not bool or not isinstance(bounds, list) or len(bounds) != 2 or
+                    not isinstance(color, list) or len(color) != 3 or
+                    side not in ("both", "front", "back") or material not in ("texture", "solid", "shadow")):
+                raise ValueError("Invalid folded sheet")
+            left, right = (number(value, 0, 1) for value in bounds)
+            if left >= right:
+                raise ValueError("Invalid fold span")
+            line(stream, left, right, int(use_alpha), side, material, *(number(value, 0, 255) for value in color))
+            write_path(stream, line, node.get("path"))
+            write_track(stream, line, node.get("degrees", 0), (0, -36000, 36000))
+            write_track(stream, line, node.get("radius", 0), (0, 0, 1))
+            write_track(stream, line, node.get("blur", 0), (0, 0, 200))
+            write_track(stream, line, node.get("quality", .5), (.5, 0, 1))
+        elif op == "sheet-bulge":
+            write_track(stream, line, node.get("bend", 0), (0, -25, 25))
         elif op == "page-peel":
             line(stream, number(node.get("radius"), .0001, 1))
             write_path(stream, line, node.get("path"))
