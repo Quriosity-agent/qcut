@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent
 
 PROBE = r"""
 #include "ae-compression.hpp"
+#include "ae-electric.hpp"
 #include "ae-ripple.hpp"
 #include <cassert>
 #include <limits>
@@ -69,6 +70,14 @@ int main() {
   fold.render(f.a, f.b, f.out, .25);
   f.pixel(25, 24, {88, 130, 255, 255});
   f.pixel(38, 17, {158, 81, 255, 255});
+
+  ElectricCurrent electric(f.width, f.height);
+  f.seek(electric);
+  f.pixel(32, 24, {183, 182, 255, 255});
+  electric.render(f.a, f.b, f.out, .25);
+  f.pixel(25, 24, {146, 167, 255, 255});
+  electric.render(f.a, f.b, f.out, .75);
+  f.pixel(5, 19, {52, 52, 42, 255});
 
   const Sampler plane(80, 45);
   Frame packed(80 * 45 * 4);
