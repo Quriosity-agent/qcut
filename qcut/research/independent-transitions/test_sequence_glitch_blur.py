@@ -33,6 +33,12 @@ class GlitchBlurTests(MediaFixture):
         Image.fromarray(curve).save(self.adjust / "image/p2.png")
         self.build()
 
+    def test_identity_grade_preserves_straight_adjustment(self):
+        self.tables()
+        color = (32, 16, 8, 128)
+        frames = self.render("seq-unit", n=33, width=17, height=13, colors=(color, color))
+        self.assertEqual(frames[3], (37, 19, 9, 254))
+
     def test_cut_before_midpoint(self):
         self.tables()
         for width, height in ((1, 1), (96, 54), (54, 96)):
