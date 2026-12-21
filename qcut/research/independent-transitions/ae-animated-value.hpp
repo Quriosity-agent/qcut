@@ -6,11 +6,17 @@
 namespace qcut::transitions::ae {
 
 class AnimatedValue {
-  double constant_ = 0;
+  double constant_ = 0, units_ = 1;
   std::optional<Track<1>> curve_;
 
  public:
-  void read(MediaArchive& archive, double low, double high, bool angle = false) {
+  enum class Spatial { None, Depth, UniformScale };
+
+  void read(MediaArchive& archive, double low, double high, bool angle = false,
+            Spatial spatial = Spatial::None) {
+    // Uniform scale is a three-axis track in percent. Depth only moves Z.
+    const bool scale = spatial == Spatial::UniformScale;
+    units_ = scale ? 100. : 1.;
     int count;
     archive.record(count, constant_);
     checkMedia((count == 0 || (count >= 2 && count <= 32)) &&
@@ -29,7 +35,13 @@ class AnimatedValue {
       for (double c : {curve.x1, curve.x2}) checkMedia(c >= 0 && c <= 1);
       for (double c : {curve.y1, curve.y2})
         checkMedia(angle ? (c >= -1 && c <= 2) : (c >= 0 && c <= 1));
-      if (i) segments.push_back({previousTime, time, {previousValue}, {value}, previousCurve, hold});
+      if (i) {
+        Segment<1> segment{previousTime, time, {previousValue * units_}, {value * units_}, previousCurve, hold};
+        if (!hold && (scale || (spatial == Spatial::Depth && previousValue != value))) {
+          segment.path.emplace(segment.from, segment.from, segment.to, segment.to, scale ? std::sqrt(3.) : 1.);
+        }
+        segments.push_back(std::move(segment));
+      }
       previousTime = time;
       previousValue = value;
       previousCurve = curve;
@@ -39,7 +51,7 @@ class AnimatedValue {
   }
 
   double value(double time) const {
-    return curve_ ? curve_->at(time).value()[0] : constant_;
+    return curve_ ? curve_->at(time).value()[0] / units_ : constant_;
   }
 
   float at(double time) const { return static_cast<float>(value(time)); }
