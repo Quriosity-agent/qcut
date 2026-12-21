@@ -15,6 +15,9 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "light-grade": {"amount", "contrast", "pivot", "opacity"},
+    "row-turbulence": {"pitch", "quality", "octaves", "amount", "evolution"},
+    "vat-panels": {"minBounds", "maxBounds", "blend"},
     "premultiply": set(),
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
     "spin-prism": {"amount"},
@@ -59,13 +62,13 @@ FIELDS = {
     "neutral-key": {"white", "smoothness"},
     "brightness": {"amount"},
     "saturation": {"amount"},
-    "zoom-blur": {"amount"},
+    "zoom-blur": {"amount", "centerY"},
     "shutter-x": {"position", "previous", "center", "aperture", "samples"},
     "glow": {"quality", "exposure", "threshold", "radius"},
     "wave": {"mode"},
 }
 UNARY_OPS = {
-    "pan-shutter", "premultiply",
+    "row-turbulence", "light-grade", "pan-shutter", "premultiply",
     "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
@@ -190,7 +193,7 @@ def write_placement(stream, line, pose):
             line(stream, *coords(point, 3))
 
 
-def write_graph(stream, recipe, *, line, collect_textures, write_layer):
+def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=None):
     if "layers" in recipe or "base" in recipe:
         raise ValueError("Ambiguous graph and layer recipe")
     order = ordered_nodes(recipe)
@@ -208,6 +211,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
         origin = number(node.get("origin", 0), -60, 60)
         rate = number(node.get("rate", 1), -32, 32)
         token = "smooth-neutral-key" if op == "neutral-key" and "smoothness" in node else op
+        if op == "zoom-blur" and "centerY" in node:
+            token = "offset-zoom"
         if op == "tilt-shutter" and "placement" in node:
             token = "placed-tilt"
         line(stream, token, *deps[:2], deps[2] if len(deps) == 3 else -1, start, end, origin, rate)
@@ -239,6 +244,27 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
             line(stream, low, high, number(node.get("erode", 1.2), 0, 5))
             write_track(stream, line, node.get("radius", 0), (0, 0, 1000))
             write_track(stream, line, node.get("exposure", 1), (1, 0, 20))
+        elif op == "light-grade":
+            from import_ae_media import write_light_cube
+            amount = number(node.get("amount", 1), -1, 1)
+            line(stream, abs(amount), number(node.get("contrast", 1), 0, 2),
+                 number(node.get("pivot", .5), .01, .99))
+            write_track(stream, line, node.get("opacity", 1), (1, 0, 1))
+            write_light_cube(stream, root, amount < 0)
+        elif op == "row-turbulence":
+            line(stream, number(node.get("pitch", 1), .01, 8), number(node.get("quality", 1), .25, 1),
+                 number(node.get("octaves", 1), 1, 10))
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+            write_track(stream, line, node.get("evolution", 0), (0, -36000, 36000))
+        elif op == "vat-panels":
+            from import_ae_vat import write_panels
+            bounds = [node.get(key) for key in ("minBounds", "maxBounds")]
+            if any(not isinstance(row, list) or len(row) != 3 for row in bounds):
+                raise ValueError("Expected two 3D displacement bounds")
+            for a, b in zip(*bounds):
+                number(b, number(a, -16, 16), 16)
+            write_track(stream, line, node.get("blend", 1), (1, 0, 1))
+            write_panels(stream, line, root, bounds)
         elif op == "pan-shutter":
             count = node.get("samples", 64)
             if type(count) is not int or not 8 <= count <= 64:
@@ -418,6 +444,9 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer):
                 line(stream, number(node["smoothness"], 0, 1))
         elif op in ("brightness", "saturation"):
             write_track(stream, line, node.get("amount", 0), (0, -1, 1))
+        elif token == "offset-zoom":
+            line(stream, number(node["centerY"], -1, 2))
+            write_track(stream, line, node.get("amount", 0), (0, -1.25, 1.25))
         elif op == "zoom-blur":
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
         elif op == "shutter-x":
