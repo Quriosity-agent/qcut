@@ -38,6 +38,28 @@ class GoldSpotsTests(MediaFixture):
         for row in range(6, h, 14):
             for col in range(5, w, 14):
                 image[row:row + 4, col:col + 4, :3] = 255
+        warm, dark = self.highlight_pair(image)
+        self.assertGreater(int(warm[..., 0].max()), int(dark[..., 0].max()) + 25)
+        self.assertTrue((warm[..., 3] == 255).all())
+
+    def test_glints_at_odd_sized_edges(self):
+        image = np.zeros((97, 315, 4), np.uint8)
+        image[..., 3] = 255
+        for y in (0, 93):
+            for x in range(0, 315, 14):
+                image[y:y + 4, x:x + 4, :3] = 255
+        for x in (0, 311):
+            for y in range(0, 97, 14):
+                image[y:y + 4, x:x + 4, :3] = 255
+        warm, dark = self.highlight_pair(image)
+        difference = warm[..., 0].astype(int) - dark[..., 0]
+        edges = [difference[:5], difference[-5:], difference[:, :5], difference[:, -5:]]
+        for edge in edges:
+            self.assertGreater(int(edge.max()), 10)
+        self.assertEqual(int(difference[48, 157]), 0)
+
+    def highlight_pair(self, image):
+        h, w = image.shape[:2]
         left, right = self.root / "left", self.root / "right"
         left.write_bytes(image.tobytes())
         right.write_bytes(image.tobytes() * 2)
@@ -55,8 +77,7 @@ class GoldSpotsTests(MediaFixture):
         warm = frame("warm")
         self.plates(palette=(0, 0, 0))
         dark = frame("dark")
-        self.assertGreater(int(warm[..., 0].max()), int(dark[..., 0].max()) + 25)
-        self.assertTrue((warm[..., 3] == 255).all())
+        return warm, dark
 
     def test_invalid_palette_and_cube(self):
         with self.assertRaisesRegex(ValueError, "Invalid frame"):
