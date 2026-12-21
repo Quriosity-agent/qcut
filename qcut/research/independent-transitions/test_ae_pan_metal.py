@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parent
 PROBE = r"""
 #include "ae-centered-zoom.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-stretch-shutter.hpp"
+#include "ae-fading-zoom.hpp"
+#include "ae-gaussian.hpp"
 #include "ae-print-grain.hpp"
 #import <Metal/Metal.h>
 
@@ -57,7 +60,24 @@ int main() {
   PrintGrain::draw(size, source, repeated, .2f);
   if (!metalPaperGrain(size, source, repeated, {.9f, 512, .09f, .66f}) || output != repeated)
     return 16;
+  std::array<StretchShutter::Pose, 6> stretch;
+  stretch.fill({{.5f, .5f}, {1, 1}});
+  if (!StretchShutter::metal(size, source, output, stretch, 2, 64) || output != source) return 17;
+  stretch.back().inverse.v = .4f;
+  if (!StretchShutter::metal(size, source, output, stretch, 2, 64) || output == source) return 18;
+  if (!StretchShutter::metal(size, source, repeated, stretch, 2, 64) || output != repeated) return 19;
+  if (!metalFadingZoom(size, source, output, .66f, -8) || output == source) return 20;
+  if (!metalFadingZoom(size, source, repeated, .66f, -8) || output != repeated) return 21;
+  if (!metalFullGaussian(size, source, output, 9, 8.5f) || output == source) return 22;
+  std::fill(source.begin(), source.end(), 0);
+  source[center + 3] = 255;
+  if (!metalFullGaussian(size, source, output, 3, 3) ||
+      output[center + 3] == 0 || output[center + 3] == 255 ||
+      output[center + 7] == 0 || output[center + 7] != output[center + 3 + size.width * 4] ||
+      output[center + 3 + 4 * 4] != 0 || output[center] != 0) return 23;
   std::fill(source.begin(), source.end(), 93);
+  if (!metalFullGaussian(size, source, output, 75, 64) || output != source) return 24;
+  if (!metalFadingZoom(size, source, output, .66f, -8) || output != source) return 25;
   if (!metalCenteredZoom(size, source, output, 1.25f, -1) || output != source) return 12;
 }
 """
