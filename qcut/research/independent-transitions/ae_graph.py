@@ -15,6 +15,8 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "aperture": {"radius", "convergence"},
+    "water-offset": {"depth"},
     "orbit": {"panels", "tilt", "distance", "fov", "depth", "pitch", "yaw", "ring"},
     "legacy-gaussian": {"amount"},
     "edge-bow": {"bend", "reverse"},
@@ -67,7 +69,7 @@ FIELDS = {
     "linear-wipe": {"progress", "wideProgress", "rotation", "feather"},
     "circle-wipe": {"progress", "wideProgress", "feather"},
     "layers": {"base", "layers"},
-    "window": {"pose", "inner", "mirror", "anchor", "path", "bridgeAtStop", "parentScale", "localPadding"},
+    "window": {"pose", "inner", "mirror", "anchor", "path", "bridgeAtStop", "parentScale", "parentPath", "parentAnchor", "localPadding"},
     "pin-left": {"top", "bottom"},
     "blend": {"mode", "matte", "opacity"},
     "displace": {"dx", "dy"},
@@ -82,6 +84,7 @@ FIELDS = {
     "neutral-key": {"white", "smoothness"},
     "brightness": {"amount"},
     "saturation": {"amount"},
+    "centered-zoom": {"amount", "centerY"},
     "zoom-blur": {"amount", "centerY"},
     "shutter-x": {"position", "previous", "center", "aperture", "samples"},
     "spectral-glow": {"amount", "threshold", "resolution", "radius"},
@@ -94,6 +97,7 @@ FIELDS = {
     "wave": {"mode"},
 }
 UNARY_OPS = {
+    "aperture",
     "legacy-gaussian", "edge-bow",
     "arch", "bulge",
     "sweep-blur", "bezier-patch",
@@ -106,7 +110,7 @@ UNARY_OPS = {
     "sway", "center-wave", "spectral-glow",
     "wide-channel-glow", "gamma-blur", "shadow-highlights",
     "negative", "neutral-key", "pincushion-lens", "radiance", "saturation", "shutter-x", "soft-key",
-    "tilt-shutter", "tone", "turbulence", "vignette", "zoom-blur",
+    "centered-zoom", "tilt-shutter", "tone", "turbulence", "vignette", "zoom-blur",
 }
 CURVES = {
     "linear": (.166666667, .166666667, .833333333, .833333333),
@@ -500,10 +504,12 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                     or not isinstance(pose, dict) or set(pose) - WINDOW.keys() - angles
                     or type(inner) is not bool or type(mirror) is not bool):
                 raise ValueError("Invalid window parameters")
+            if ("parentPath" in node) != ("parentAnchor" in node):
+                raise ValueError("Parent position requires a pivot")
             tilted = bool(angles & pose.keys())
             line(stream, int(inner) + 2 * int(mirror) + 4 * int("anchor" in node)
                  + 8 * int("path" in node) + 16 * int("parentScale" in node) + 32 * int(bridge)
-                 + 64 * int(tilted) + 128 * int(local_padding))
+                 + 64 * int(tilted) + 128 * int(local_padding) + 256 * int("parentPath" in node))
             if "anchor" in node:
                 anchor = node["anchor"]
                 if not isinstance(anchor, list) or len(anchor) != 2:
@@ -513,6 +519,12 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 write_path(stream, line, node["path"])
             if "parentScale" in node:
                 write_track(stream, line, node["parentScale"], (1, 0, 32))
+            if "parentPath" in node:
+                anchor = node["parentAnchor"]
+                if not isinstance(anchor, list) or len(anchor) != 2:
+                    raise ValueError("Invalid parent pivot")
+                line(stream, *(number(value, -8, 8) for value in anchor))
+                write_path(stream, line, node["parentPath"])
             if tilted:
                 for key in ("pitch", "yaw"):
                     write_track(stream, line, pose.get(key, 0), WINDOW["degrees"], angle=True)
@@ -572,6 +584,9 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
         elif token == "offset-zoom":
             line(stream, number(node["centerY"], -1, 2))
             write_track(stream, line, node.get("amount", 0), (0, -1.25, 1.25))
+        elif op == "centered-zoom":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1.25))
+            write_track(stream, line, node.get("centerY", .5), (.5, -1, 2))
         elif op == "zoom-blur":
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
         elif op == "straight-add":
@@ -618,6 +633,11 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             line(stream, number(node.get("quality", 1), .5, 1),
                  number(node.get("threshold", .64), 0, 1), number(node.get("radius", 288), 0, 2000))
             write_track(stream, line, node.get("exposure", 1), (1, 0, 8))
+        elif op == "aperture":
+            write_track(stream, line, node.get("radius", 0), (0, 0, 500))
+            write_track(stream, line, node.get("convergence", 0), (0, -100, 100))
+        elif op == "water-offset":
+            line(stream, number(node.get("depth"), -1, 1))
         elif op == "displace":
             for axis in ("dx", "dy"):
                 write_track(stream, line, node.get(axis, 0), (0, -2, 2))
