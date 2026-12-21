@@ -31,7 +31,10 @@ FIELDS = {
     "arch": {"bend", "blur"},
     "bulge": {"height", "radius"},
     "sweep-blur": {"amount", "degrees", "quality"},
+    "shutter-card": {"dither", "fps", "fov", "samples", "path", "scale", "pitch", "yaw", "roll",
+                     "intensity", "quality", "radius"},
     "bezier-patch": {"points"},
+    "bezier-stack": {"points"},
     "bridge-backing": set(),
     "dilate-alpha": {"radius"},
     "soft-glow": {"low", "high", "radius"},
@@ -113,7 +116,7 @@ UNARY_OPS = {
     "aperture",
     "legacy-gaussian", "edge-bow",
     "arch", "bulge",
-    "sheet-bulge", "sweep-blur", "bezier-patch",
+    "sheet-bulge", "sweep-blur", "bezier-patch", "bezier-stack", "shutter-card",
     "analog-signal", "bridge-backing", "dilate-alpha", "soft-glow",
     "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
@@ -353,10 +356,24 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             line(stream, number(node.get("quality", .5), 0, 1))
             write_track(stream, line, node.get("amount", 0), (0, 0, 200), angle=True)
             write_track(stream, line, node.get("degrees", 0), WINDOW["degrees"], angle=True)
-        elif op == "bezier-patch":
+        elif op == "shutter-card":
+            samples = node.get("samples", 14)
+            if type(samples) is not int or not 2 <= samples <= 64:
+                raise ValueError("Invalid motion samples")
+            line(stream, number(node.get("dither", 0), 0, 1), number(node.get("fps", 30), 1, 240),
+                 number(node.get("fov", 39.6), 1, 160), samples)
+            write_path(stream, line, node.get("path"))
+            write_track(stream, line, node.get("scale", 1), (1, .001, 32))
+            for axis in ("pitch", "yaw", "roll"):
+                write_track(stream, line, node.get(axis, 0), WINDOW["degrees"], angle=True)
+            write_track(stream, line, node.get("intensity", 0), (0, -8, 8))
+            write_track(stream, line, node.get("quality", 1), (1, .05, 1))
+            write_track(stream, line, node.get("radius", 0), (0, 0, 1))
+        elif op in ("bezier-patch", "bezier-stack"):
+            count = 12 if op == "bezier-patch" else 20
             points = node.get("points")
-            if not isinstance(points, list) or len(points) != 12:
-                raise ValueError("Expected twelve patch points")
+            if not isinstance(points, list) or len(points) != count:
+                raise ValueError(f"Expected {count} patch points")
             for point in points:
                 if not isinstance(point, list) or len(point) != 2:
                     raise ValueError("Expected two patch coordinates")
@@ -558,7 +575,7 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 write_track(stream, line, pose.get(key, bounds[0]), bounds, angle=key in ("cx", "cy", "degrees"))
         elif op == "blend":
             mode, matte = node.get("mode", "normal"), node.get("matte", "none")
-            if (mode not in ("normal", "add", "screen", "lighten", "multiply", "overlay", "soft-light", "color-dodge", "interpolate", "darker-color")
+            if (mode not in ("normal", "add", "screen", "lighten", "multiply", "overlay", "soft-light", "color-burn", "color-dodge", "interpolate", "darker-color")
                     or matte not in ("none", "alpha", "luma", "inverse-alpha", "inverse-luma")):
                 raise ValueError("Invalid graph blend")
             line(stream, mode, matte)
