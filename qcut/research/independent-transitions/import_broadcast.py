@@ -3,6 +3,8 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "magnifier": tuple(("AmazingFeature/image", name, (0,)) for name in
+                       ("10_12", "9", "7", "Mask_00000", "4", "2")),
     "gold-spots": (
         ("AmazingFeature/image", "filter_bg", (0,)),
         ("AmazingFeature/image", "warmColor", (0,)),
