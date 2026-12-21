@@ -2,11 +2,13 @@
 
 #include "ae-animated-value.hpp"
 #include "ae-layers.hpp"
+#include "ae-raster.hpp"
 #include "ae-transform.hpp"
 
 namespace qcut::transitions::ae {
 
 struct AnalogSignal {
+  AnimatedValue hueNoise;
   AnimatedValue strength, dispersion, quality, sharpening;
   std::vector<std::uint8_t> edge, work;
 
@@ -58,18 +60,47 @@ struct AnalogSignal {
     return mixColor(pixel, clampToAlpha(rgb(color)), quality);
   }
 
-  static float jitter(float uv) {
-    float a = uv * 1324.518f;
-    a -= std::floor(a);
-    a += 2 * a * (a + 22.541f);
-    const float f = 2 * a * a;
-    return f - std::floor(f);
+  static float jitter(float u, float v) {
+    auto frac = [](float x) { return x - std::floor(x); };
+    const float x = frac(u * 1324.518f), y = frac(v * 1324.518f);
+    const float phase = std::fma(y, x + 22.541f, x * (y + 22.541f));
+    const float a = x + phase, b = y + phase;
+    return frac((a + b) * b);
+  }
+
+  static void tintRows(const Sampler& image, Output src, float amount) {
+    // The seed is evaluated on the interpolated UVs of the half-resolution quad.
+    RasterGrid grid(image);
+    std::vector<Color> tint(image.height);
+    for (std::size_t row = 0; row < image.height; row++) {
+      const float v = grid.rows[row][0];
+      if (jitter(amount, v) * .99f + .001f >= amount) continue;
+      const float hue = jitter(amount + 17, v) * .99f + .001f;
+      for (int k = 0; k < 3; k++) {
+        float t = hue + (3 - k) / 3.f;
+        tint[row][k] = std::clamp(std::abs((t - std::floor(t)) * 6 - 3) - 1, 0.f, 1.f);
+      }
+      tint[row][3] = 1;
+    }
+    parallelPass(image, src, [&](float, float y, std::size_t i) {
+      auto c = readColor(src, i);
+      const auto& hue = tint[std::size_t(y)];
+      if (hue[3] == 0) return c;
+      float lo = std::min({c[0], c[1], c[2]});
+      float hi = std::max({c[0], c[1], c[2]});
+      // HSL lightness is unchanged, only the chroma and hue rotate.
+      const float center = (lo + hi) / 2;
+      const float chroma = (hi - lo) * (1 - amount / 3);
+      for (int k = 0; k < 3; k++) c[k] = std::lerp(c[k], center + chroma * (hue[k] - .5f), amount);
+      return c;
+    });
   }
 
   void fringes(const Sampler& image, Pixels src, Output dst, float gain, float sharpen) {
     const float step = pitch(image);
     // Pack edge weight and position across two channels each before smoothing.
     if (gain < 1) {
+      RasterGrid grid(image);
       parallelPass(image, edge, [&](float x, float y, std::size_t) {
         float previous = luma(sample(image, src, x + 11 * step, y));
         float peak = 0, shift = 0;
@@ -83,8 +114,8 @@ struct AnalogSignal {
           previous = next;
         }
         const float fade = 1 - std::abs(shift) / (shift < 0 ? 10 : 30);
-        const float weight =
-            std::pow(std::min(.4f, peak) * fade, 1.2f + jitter(1 - y / image.height) * gain);
+        const float v = grid.rows[std::size_t(y)][0];
+        const float weight = std::pow(std::min(.4f, peak) * fade, 1.2f + jitter(v, v) * gain);
         const float u = std::clamp((x - shift * step) / image.width, 0.f, 1.f);
         const float a = weight * 255, b = u * 255;
         return Color{std::floor(a), 255 * (a - std::floor(a)), std::floor(b),
@@ -146,6 +177,8 @@ struct AnalogSignal {
     edge.resize(pixels.size());
     work.resize(pixels.size());
     fringes(image, pixels, work, strength.at(time), sharpening.at(time));
+    const float tint = hueNoise.at(time);
+    if (tint > 0) tintRows(image, work, tint);
     const float value = dispersion.at(time);
     if (value == 0) {
       parallelPass(image, pixels,
