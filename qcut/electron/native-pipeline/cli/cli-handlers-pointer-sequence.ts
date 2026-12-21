@@ -11,7 +11,12 @@ import {
 	clickStepTiming,
 	CLICK_HOLD_CAPABILITY,
 } from "./cli-handlers-pointer-click.js";
-import { MAX_SWARM_DURATION_MS } from "../../types/claude-pointer-api.js";
+import {
+	MAX_SWARM_DURATION_MS,
+	MAX_KEY_HOLD_MS,
+	keyPressTimingError,
+	KEY_SEQUENCE_INTERVAL_MS,
+} from "../../types/claude-pointer-api.js";
 import type { EditorApiClient } from "../editor/editor-api-client.js";
 import { resolveJsonInput } from "../editor/editor-api-types.js";
 import type { CLIRunOptions, CLIResult } from "./cli-runner/types.js";
@@ -36,6 +41,8 @@ import {
 	handleDrag,
 	handleScroll,
 	handleKeyboardCommand,
+	KEY_HOLD_CAPABILITY,
+	keyboardKeys,
 	handleDropFiles,
 } from "./cli-handlers-pointer-actions.js";
 
@@ -51,6 +58,66 @@ function sequenceStep({
 		name,
 		skipped: skipIdle === true && (name === "sleep" || action.idle === true),
 	};
+}
+
+function keyStep({
+	action,
+	speed,
+}: {
+	action: Record<string, unknown>;
+	speed: number;
+}) {
+	const keys = Array.isArray(action.keys)
+		? action.keys
+				.filter((key): key is string => typeof key === "string")
+				.join(",")
+		: stringValue(action, "keys");
+	const holdMs = numberValue(action, "holdMs");
+	return {
+		keys,
+		holdMs: holdMs === undefined ? undefined : holdMs / speed,
+		intervalMs:
+			(numberValue(action, "intervalMs") ?? KEY_SEQUENCE_INTERVAL_MS) / speed,
+	};
+}
+
+function validateKeyStep({
+	step,
+	speed,
+}: {
+	step: Record<string, unknown>;
+	speed: number;
+}) {
+	const rate = step.speed === undefined ? speed : step.speed;
+	if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0)
+		return "Invalid key speed";
+	if (
+		typeof step.holdMs !== "number" ||
+		!Number.isFinite(step.holdMs) ||
+		step.holdMs < 0 ||
+		step.holdMs > MAX_KEY_HOLD_MS
+	)
+		return "Invalid keyboard holdMs";
+	if (
+		step.intervalMs !== undefined &&
+		(typeof step.intervalMs !== "number" ||
+			!Number.isFinite(step.intervalMs) ||
+			step.intervalMs < 0)
+	)
+		return "Invalid keyboard intervalMs";
+	const timing = keyStep({ action: step, speed: rate });
+	const keys = keyboardKeys(timing);
+	if (
+		!keys.length ||
+		(Array.isArray(step.keys) &&
+			step.keys.some((key) => typeof key !== "string" || !key.trim()))
+	)
+		return "Invalid keyboard keys";
+	return keyPressTimingError({
+		holdMs: step.holdMs / rate,
+		intervalMs: timing.intervalMs,
+		keyCount: keys.length,
+	});
 }
 
 function swarmDurationMs({
@@ -231,18 +298,12 @@ async function executeSequenceAction({
 	}
 
 	if (name === "press" || name === "keyboard:press") {
-		const keys = Array.isArray(action.keys)
-			? action.keys
-					.filter((key): key is string => typeof key === "string")
-					.join(",")
-			: stringValue(action, "keys");
 		return handleKeyboardCommand({
 			client,
 			options: {
 				...actionOptions,
 				command: "editor:keyboard:press",
-				keys,
-				intervalMs: (numberValue(action, "intervalMs") ?? 45) / speed,
+				...keyStep({ action, speed }),
 			},
 		});
 	}
@@ -253,6 +314,7 @@ async function executeSequenceAction({
 			options: {
 				...actionOptions,
 				command: "editor:keyboard:type",
+				holdMs: undefined,
 				text: stringValue(action, "text"),
 				keyEvents: action.keyEvents === true,
 				intervalMs:
@@ -504,6 +566,7 @@ export async function runPointerSequence({
 	const speed = speedMultiplier(options);
 	let needsNamedPointers = false;
 	let needsClickHold = false;
+	let needsKeyHold = false;
 	for (const step of actions) {
 		if (!isRecord(step)) continue;
 		const { name, skipped } = sequenceStep({
@@ -511,6 +574,15 @@ export async function runPointerSequence({
 			skipIdle: options.skipIdle,
 		});
 		if (skipped) continue;
+		if (
+			(name === "press" || name === "keyboard:press") &&
+			step.holdMs !== undefined
+		) {
+			const error = validateKeyStep({ step, speed });
+			if (error) return { success: false, error };
+			needsKeyHold = true;
+			continue;
+		}
 		const invalidHold = unsupportedHoldError({
 			action: name,
 			holdMs: step.holdMs,
@@ -556,7 +628,9 @@ export async function runPointerSequence({
 			error: "Sequence --hold-ms requires a click step",
 		};
 	}
-	if (needsClickHold) await client.requireCapability(CLICK_HOLD_CAPABILITY);
+	if (needsKeyHold) await client.requireCapability(KEY_HOLD_CAPABILITY);
+	else if (needsClickHold)
+		await client.requireCapability(CLICK_HOLD_CAPABILITY);
 	else if (needsNamedPointers)
 		await client.requireCapability(NAMED_POINTER_CAPABILITY);
 
