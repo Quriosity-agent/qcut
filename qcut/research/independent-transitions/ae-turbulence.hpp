@@ -26,7 +26,6 @@ struct Turbulence {
     const float phase = fraction((seed[0] + seed[1]) * seed[1]);
     const auto noise = [&](float tick, int axis) {
       // Adding a large time offset first rounds away low bits of the gradient seed.
-      // Adding a large time offset first rounds away low bits of the gradient seed.
       const auto g = hash(34.532f + variant * .8031f + tick * 2, 15.434f);
       return fraction(std::fma(g[0] + (g[1] + .523f), g[axis], phase));
     };
@@ -52,13 +51,18 @@ struct Turbulence {
       for (int i = 0; i < length; ++i) {
         const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
         float p = std::fma(uv, 1 / pitch, -10);
-        // The two aspect conversions around each zero rotation still round
-        // separately. A one-ULP difference propagates through all finer levels.
+        // The inverse aspect and octave scale are folded into one uniform.
+        // Rounding each product separately moves the fine displacement contours.
+        constexpr float scale = 100.f * (1.f / 56);
         for (int k = 0; k < octave; ++k) {
-          if (vertical) p = (p * aspect) * (1 / aspect);
-          p *= 100.f * (1.f / 56);
+          if (vertical) {
+            const float centered = std::fma(p, aspect, -.5f);
+            p = (centered + .5f) * ((1 / aspect) * scale);
+          } else {
+            p *= scale;
+          }
         }
-        p = (p * extent) * .01f;
+        p *= extent * .01f;
         const int left = int(std::floor(p));
         const float t = p - left;
         if (coordinates.empty() || coordinates.back() < left) coordinates.push_back(left);
