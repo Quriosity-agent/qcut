@@ -22,7 +22,7 @@ kernel void shutterMotion(texture2d<float, access::write> dst [[texture(0)]],
     constant float* pose = p + 4 + 6 * j;
     float2 rel = uv - float2(pose[0], pose[1]);
     float2 sample = pivot + rel.x * float2(pose[2], pose[4]) + rel.y * float2(pose[3], pose[5]);
-    if (p[2] > 0) sample = 1 - abs(1 - 2 * fract(sample * .5f));
+    if (p[2] > 0) sample = mirrorFold(sample);
     accum += src.sample(linear, sample);
   }
   dst.write(accum / p[3], id);
