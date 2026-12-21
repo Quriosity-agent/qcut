@@ -224,6 +224,7 @@ class GlitchBlur {
       const float u = base[2] * scale + .5f, v = base[0] * scale + .5f, slice = base[1] * scale;
       const auto a = table_.sampleXY(cube_, u + 17 * std::floor(slice), v);
       const auto b = table_.sampleXY(cube_, u + 17 * std::ceil(slice), v);
+      // The reference clamps the straight lookup to alpha before applying layer opacity.
       auto adjustment = mixColor(a, b, slice - std::floor(slice));
       for (int c = 0; c < 3; ++c) adjustment[c] = std::min(base[3], std::nearbyint(adjustment[c]));
       adjustment[3] = base[3];
