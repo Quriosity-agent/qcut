@@ -55,6 +55,15 @@ class StretchShutterTests(MediaFixture):
         bright = (255, 40, 0, 255)
         self.assertEqual(self.render(), [A, A, bright, bright, bright, bright, A, A, B])
 
+    def test_gamma_weighted_halo_spreads_beyond_the_bright_square(self):
+        self.recipe["graph"] = [dict(id="glow", op="halo-glow", exposure=.125)]
+        self.build()
+        square = np.full((8, 8, 4), [0, 0, 0, 255], dtype=np.uint8)
+        square[2:6, 2:6, 0] = 128
+        result = self.render_pair(square, square)[3]
+        np.testing.assert_allclose(result[3, :, 0], [2, 32, 178, 184, 184, 178, 32, 2], atol=1)
+        np.testing.assert_array_equal(result[:, :, 1:], square[:, :, 1:])
+
     def test_incoming_alpha_uses_previous_composited_result(self):
         self.recipe["graph"] = [
             dict(id="trail", op="trail-over", inputs=["A", "B"], start=.5),
