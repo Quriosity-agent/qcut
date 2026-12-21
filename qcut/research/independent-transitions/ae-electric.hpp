@@ -17,7 +17,11 @@ class ElectricCurrent {
     if (!source[3]) return {};
     for (int i = 0; i < 3; ++i) source[i] *= 255 / source[3];
     const float luminance = .3f * source[0] + (150 * source[1] + 28.5f * source[2]) / 255;
-    return luminance > low && luminance <= high ? ae::quantize(source) : Color{};
+    constexpr float edge = 255.f * 1e-5f;
+    const float weight = std::clamp((luminance - low) / edge, 0.f, 1.f) *
+                         (1 - std::clamp((luminance - high) / edge, 0.f, 1.f));
+    for (float& c : source) c *= weight;
+    return ae::quantize(source);
   }
 
  public:
@@ -40,11 +44,14 @@ class ElectricCurrent {
         const float alpha = extract(readColor(temporary_, i), lower, upper)[3];
         return Color{alpha, alpha * .962385f, alpha * .736695f, alpha};
       });
-      glow_.apply(image_, highlight_, out, 1.4f, .501956f, 0, 258);
+      const bool lit = std::any_of(highlight_.begin(), highlight_.end(),
+                                    [](std::uint8_t c) { return c != 0; });
+      if (lit) glow_.apply(image_, highlight_, out, 1.4f, .501956f, 0, 258);
       static const Track<1> threshold{{.033333, 1.133333, {0}, {255}, {.45, .08, .65, .96}}};
       const float low = threshold.at(t)->front();
       parallelPass(image_, temporary_, [&](float, float, std::size_t i) {
         const auto base = quantize(normal(readColor(b, i), extract(readColor(a, i), low)));
+        if (!lit) return base;
         return composite(base, readColor(out, i), 1, BlendMode::Screen);
       });
     } else {
