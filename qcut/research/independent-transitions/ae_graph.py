@@ -20,6 +20,9 @@ FIELDS = {
     "vat-panels": {"minBounds", "maxBounds", "blend"},
     "premultiply": set(),
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
+    "fixed-slide": {"position", "previous", "center", "aperture", "samples", "vertical"},
+    "stepped-blur": {"amount", "step", "vertical"},
+    "straight-mix": set(),
     "spin-prism": {"amount"},
     "radial-prism": {"amount"},
     "fixed-radial-prism": {"amount"},
@@ -69,7 +72,7 @@ FIELDS = {
 }
 UNARY_OPS = {
     "row-turbulence", "light-grade", "pan-shutter", "premultiply",
-    "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
+    "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
     "exposure", "fill", "flicker", "flip-x", "gaussian-blur", "glow", "inflate",
@@ -449,6 +452,21 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             write_track(stream, line, node.get("amount", 0), (0, -1.25, 1.25))
         elif op == "zoom-blur":
             write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+        elif op in ("fixed-slide", "stepped-blur"):
+            vertical = node.get("vertical", False)
+            if type(vertical) is not bool:
+                raise ValueError("Invalid fixed sampling axis")
+            if op == "stepped-blur":
+                line(stream, int(vertical), number(node.get("step", 1), 0, 32))
+                write_track(stream, line, node.get("amount", 0), (0, 0, 256))
+            else:
+                samples = node.get("samples", 10)
+                if type(samples) is not int or not 2 <= samples <= 256:
+                    raise ValueError("Invalid fixed shutter sample count")
+                line(stream, int(vertical), samples, number(node.get("aperture", .5), 0, 2),
+                     number(node.get("center", -.25), -1, 1))
+                for key in ("position", "previous"):
+                    write_track(stream, line, node.get(key, .5), (.5, -16, 16))
         elif op == "shutter-x":
             samples = node.get("samples", [12, 24])
             if (not isinstance(samples, list) or len(samples) != 2
