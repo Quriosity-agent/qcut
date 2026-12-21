@@ -65,6 +65,12 @@ float4 linearColor(float4 color) {
   return float4(pow(color.rgb, 2.2f), color.a);
 }
 
+fragment float4 gammaFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                           constant float4& p [[buffer(0)]]) {
+  const float2 extent(image.get_width(), image.get_height());
+  return slideBlur(image, pixel.point.xy / extent, p.xy / extent, p.z);
+}
+
 fragment float4 gaussianFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
                               constant float4& p [[buffer(0)]]) {
   float2 extent(image.get_width(), image.get_height());
@@ -219,6 +225,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> zoom;
   id<MTLRenderPipelineState> stretch;
   id<MTLRenderPipelineState> fading;
+  id<MTLRenderPipelineState> gamma;
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
   MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
@@ -226,6 +233,7 @@ struct MotionGPU : Compute {
                 zoom(raster(@"fullFrame", @"centeredZoomFrame")),
                 stretch(raster(@"fullFrame", @"stretchFrame")),
                 fading(raster(@"fullFrame", @"fadingFrame")),
+                gamma(raster(@"fullFrame", @"gammaFrame")),
                 gaussian(raster(@"fullFrame", @"gaussianFrame")),
                 grain(raster(@"fullFrame", @"paperFrame")) {}
 };
@@ -282,6 +290,13 @@ bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::ar
 
 bool metalCenteredZoom(const Sampler& image, Pixels src, Output dst, float amount, float centerY) {
   return motionPass(image, src, dst, std::array{amount, centerY}, &MotionGPU::zoom);
+}
+
+bool metalGammaBlur(const Sampler& image, Pixels src, Output dst, int radius) {
+  const float spacing = std::min(image.width, image.height) / 720.f;
+  const std::array horizontal{spacing, 0.f, float(radius), 0.f};
+  const std::array vertical{0.f, spacing, float(radius), 0.f};
+  return motionPass(image, src, dst, horizontal, &MotionGPU::gamma, &vertical);
 }
 
 bool metalFullGaussian(const Sampler& image, Pixels src, Output dst, float radius, float amount) {
