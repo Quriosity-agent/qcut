@@ -217,6 +217,29 @@ export function ColorWheelSettingsPanel({
 	bindings: ColorSettingsEditorBindings;
 	showApplyAll?: boolean;
 }) {
+	return (
+		<>
+			<ColorWheelModule bindings={bindings} />
+			{showApplyAll && (
+				<Button
+					type="button"
+					variant="secondary"
+					size="sm"
+					className="mt-3 w-full"
+					onClick={bindings.onApplyAll}
+				>
+					应用调色到全部片段
+				</Button>
+			)}
+		</>
+	);
+}
+
+function ColorWheelModule({
+	bindings,
+}: {
+	bindings: ColorSettingsEditorBindings;
+}) {
 	const { settings, onSettingsChange } = bindings;
 	const wheelLabels = wheelDisplayLabels({ mode: settings.wheels.mode });
 	const updateWheel = (wheel: WheelName, value: ColorWheelSettings) =>
@@ -370,16 +393,6 @@ export function ColorWheelSettingsPanel({
 							/>
 						</div>
 					))}
-					{showApplyAll && (
-						<Button
-							type="button"
-							variant="secondary"
-							size="sm"
-							onClick={bindings.onApplyAll}
-						>
-							应用调色到全部片段
-						</Button>
-					)}
 				</div>
 			</details>
 			<div className="flex justify-end border-t border-border/70 pt-3">
