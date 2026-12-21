@@ -49,6 +49,13 @@ int main() {
   Frame single(4);
   light.screen(tiny, below, single, .05f, false);
   assert(single == below);
+  // A single texel reflects onto itself. After thresholding its level is
+  // round((47 - 12.75) / .95) = 36, below saturation for both screen gains.
+  const Frame bright{47, 47, 47, 255};
+  light.screen(tiny, bright, single, .05f, false);
+  assert(single == Frame({134, 129, 124, 255}));
+  light.screen(tiny, bright, single, .05f, true);
+  assert(single == Frame({221, 205, 189, 255}));
   light.screen(image, src, dst, 0, true);
   assert(dst == wide);
 }
