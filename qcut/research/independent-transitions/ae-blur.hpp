@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-transform.hpp"
+#include "ae-layers.hpp"
 #include <vector>
 
 namespace qcut::transitions::ae {
@@ -35,9 +36,10 @@ inline Color zoom(const Sampler& image, Pixels a, float u, float v, float intens
   return total;
 }
 
-inline void horizontal(const Sampler& image, Pixels source, Output out, int radius) {
+inline void horizontal(const Sampler& image, Pixels source, Output out, int radius,
+                       bool expanded = true) {
   const int width = static_cast<int>(image.width);
-  const float spacing = std::min(image.width, image.height) / 1008.f;
+  const float spacing = std::min(image.width, image.height) / (expanded ? 1008.f : 720.f);
   struct Tap {
     int left, fraction;
     float weight;
@@ -58,22 +60,22 @@ inline void horizontal(const Sampler& image, Pixels source, Output out, int radi
     for (std::size_t i = 0; i < lut.size(); ++i) lut[i] = std::pow(i / 65280.f, 2.2f);
     return lut;
   }();
-  for (std::size_t row = 0; row < source.size(); row += 4 * width) {
-    for (int x = 0; x < width; ++x) {
-      Color sum{};
-      for (const auto tap : taps) {
-        const auto left = row + 4 * std::clamp(x + tap.left, 0, width - 1);
-        const auto right = row + 4 * std::clamp(x + tap.left + 1, 0, width - 1);
-        for (unsigned c = 0; c < 4; ++c) {
-          const int lo = source[left + c], hi = source[right + c];
-          sum[c] += gamma[lo * 256 + (hi - lo) * tap.fraction] * tap.weight;
-        }
+  parallelPass(image, out, [&](float coordinate, float, std::size_t index) {
+    const int x = int(coordinate);
+    const auto row = index - 4 * x;
+    Color sum{};
+    for (const auto tap : taps) {
+      const auto left = row + 4 * std::clamp(x + tap.left, 0, width - 1);
+      const auto right = row + 4 * std::clamp(x + tap.left + 1, 0, width - 1);
+      for (unsigned c = 0; c < 4; ++c) {
+        const int lo = source[left + c], hi = source[right + c];
+        sum[c] += gamma[lo * 256 + (hi - lo) * tap.fraction] * tap.weight;
       }
-      for (auto& v : sum) v = 255 * std::pow(v / total, 1 / 2.2f);
-      for (unsigned c = 0; c < 3; ++c) sum[c] = std::min(sum[c], sum[3]);
-      storeColor(out, row + 4 * x, sum);
     }
-  }
+    for (auto& v : sum) v = 255 * std::pow(v / total, 1 / 2.2f);
+    for (unsigned c = 0; c < 3; ++c) sum[c] = std::min(sum[c], sum[3]);
+    return sum;
+  });
 }
 
 inline void angular(const Sampler& image, Pixels source, Output out, float amount) {
