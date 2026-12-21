@@ -1,5 +1,8 @@
 """Synthetic motion, backing and plate-clock regressions for the sequence host."""
 
+import os
+from pathlib import Path
+import shlex
 import subprocess
 import unittest
 
@@ -60,7 +63,7 @@ class SequenceComposites(MediaFixture):
         self.assertEqual(frames[20], (255, 255, 255, 255))
         self.assertEqual(frames[22], (0, 0, 0, 0))
 
-    def test_projector_independent_matte_and_jpeg_clocks(self):
+    def prepare_panorama(self):
         from PIL import Image
 
         self.strips("projector-ii", 40, ["blackframe"], lambda name, i: i == 10)
@@ -69,6 +72,9 @@ class SequenceComposites(MediaFixture):
         for i in range(30):
             Image.new("L", (3, 4), 255 if i == 9 else 0).save(lights / f"glow_{i}.jpg")
         self.build()
+
+    def test_projector_independent_matte_and_jpeg_clocks(self):
+        self.prepare_panorama()
         for w, h in ((1, 1), (8, 14), (14, 8)):
             with self.subTest(size=(w, h)):
                 frames = self.render("seq-unit", n=41, width=w, height=h)
@@ -129,6 +135,33 @@ class SequenceComposites(MediaFixture):
         self.assertEqual(result[21:29, 8, 8, 2].tolist(), [10] * 4 + [50] * 4)
         self.assertEqual(result[37:40, 0, 0, 2].tolist(), [170] * 3)
         self.assertEqual(result[40, 0, 0, 2], 200)
+
+    def test_sub_microsecond_projector_seek(self):
+        self.prepare_panorama()
+        binary = self.root / "projector-seek"
+        source = r"""
+#include "sequence.hpp"
+#include <cassert>
+
+int main() {
+  using namespace qcut::transitions;
+  constexpr ae::Easing ease{.25, .25, .75, .75};
+  assert(sequenceCurve(0, ease) == 0);
+  assert(scriptedSequenceCurve(0, ease) > 0);
+  Sequence projector(3, 5, "seq-unit");
+  std::vector<std::uint8_t> a(60, 255), b(60, 127), output(60), last(60);
+  projector.render(a, b, last, .999999);
+  projector.render(a, b, output, .9999999);
+  assert(output == last);
+  projector.render(a, b, output, 1);
+  assert(output == b);
+}
+"""
+        subprocess.run([
+            *shlex.split(os.environ.get("CXX") or "c++"), "-std=c++20", "-O1",
+            "-I", Path(__file__).resolve().parent, "-x", "c++", "-", "-lz", "-o", binary,
+        ], input=source, text=True, check=True, timeout=90)
+        subprocess.run([binary], check=True, env=self.env, timeout=15)
 
 
 if __name__ == "__main__":
