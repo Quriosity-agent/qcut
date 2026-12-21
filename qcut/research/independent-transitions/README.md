@@ -14,9 +14,10 @@
 
 ## 打包与本地素材
 
-macOS 执行 `bun run stage-jianying-transition-bridge` 时会用 Python 3 标准库从仓库生成 17 个纯配方运行包，并在隔离目录用宿主逐项检查。安装后优先加载宿主旁的 `transition-graphs`，其他素材从用户的 `TransitionMedia/v1` 加载。设置 `QCUT_TRANSITION_MEDIA_ROOT` 后只查指定目录。源码运行时可在空目录这样复测，导入私有素材的步骤需 NumPy 和 Pillow。
+macOS 执行 `bun run stage-jianying-transition-bridge` 时会用 Python 3 标准库从仓库生成 17 个纯配方运行包，并在隔离目录用宿主逐项检查。安装后优先加载宿主旁的 `transition-graphs`，其他素材从用户的 `TransitionMedia/v1` 加载。设置 `QCUT_TRANSITION_MEDIA_ROOT` 后只查指定目录。源码运行时可在空目录这样复测，导入私有素材的步骤需 NumPy 和 Pillow。请把 `LOCAL_PACKAGES` 设为授权素材根目录，包含资源 ID 和版本哈希两级子目录。春日光斑与方形变焦需要重新导入色图才能获得最新的高光效果。
 
 ```bash
+export LOCAL_PACKAGES="$HOME/Library/Application Support/QCut/PrivateRuntimes/JianyingTransition/current/Packages"
 export QCUT_TRANSITION_MEDIA_ROOT="$(mktemp -d)"
 python3 research/independent-transitions/import_ae_media.py --graphs-only
 python3 research/independent-transitions/import_ae_media.py --packages "$LOCAL_PACKAGES" \
