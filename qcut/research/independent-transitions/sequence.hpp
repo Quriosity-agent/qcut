@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "sequence-sprites.hpp"
+#include "sequence-broadcast.hpp"
 #include "sequence-films.hpp"
 #include <optional>
 
@@ -17,6 +18,7 @@ class Sequence {
   ae::MediaArchive::Texture plate_;
   std::optional<ae::MediaArchive::Texture> auxiliary_;
 
+  SequenceBroadcast broadcast_;
   SequenceSprites sprites_;
   SequenceFilms films_;
 
@@ -44,7 +46,7 @@ class Sequence {
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
                     mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
-                    SequenceFilms::supports(mode_)));
+                    SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
     return archive_.readTexture();
   }
 
@@ -69,6 +71,7 @@ class Sequence {
                      (mode_ == "film" || (auxiliary_->size.width == plate_.size.width &&
                                           auxiliary_->size.height == plate_.size.height)));
     }
+    broadcast_.load(archive_, mode_, count_);
     sprites_.load(archive_, mode_, count_);
     films_.load(archive_, mode_, plate_);
     archive_.finishIndex();
@@ -78,6 +81,7 @@ class Sequence {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
     const double p = std::round(progress * 1e6) / 1e6;
+    if (broadcast_.active()) return broadcast_.render(image_, archive_, plate_, a, b, out, p);
     if (sprites_.active()) return sprites_.render(image_, archive_, plate_, a, b, out, p);
     if (films_.active()) return films_.render(image_, archive_, plate_, a, b, out, p);
     const int index = frame(p);
