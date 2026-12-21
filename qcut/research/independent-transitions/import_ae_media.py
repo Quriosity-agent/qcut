@@ -36,11 +36,11 @@ def sequence_frames(folder, *, expected=None, keep_rgb=False, jpeg=False):
                 continue
             match = re.search(r"(\d+)$", path.stem)
             if not match or int(match[1]) in indexed:
-                raise ValueError("Invalid or duplicate PNG frame number")
+                raise ValueError("Invalid or duplicate sequence frame number")
             indexed[int(match[1])] = path
         first = min(indexed, default=-1)
         if sorted(indexed) != list(range(first, first + expected)):
-            raise ValueError("Missing or unexpected PNG frames")
+            raise ValueError("Missing or unexpected sequence frames")
         paths = [indexed[key] for key in sorted(indexed)]
     if not 1 <= len(paths) <= MAX_FRAMES:
         raise ValueError(f"Invalid sequence length in {folder}")
