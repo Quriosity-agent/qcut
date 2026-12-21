@@ -115,4 +115,6 @@ def write_broadcast(stream, package, timing, *, line, write_texture, sequence_fr
     line(stream, *timing)
     for spec in _LAYOUTS[mode]:
         write_texture(stream, frames(*spec))
+    if mode == "box-zoom" and (package / "AmazingFeature/image/warmColor.png").exists():
+        write_texture(stream, frames("AmazingFeature/image", "warmColor", (0,)))
     return True
