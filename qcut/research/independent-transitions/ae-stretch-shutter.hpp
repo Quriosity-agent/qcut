@@ -29,6 +29,11 @@ struct StretchShutter {
     }
   };
 
+#ifdef QCUT_METAL_AE_MOTION
+  static bool metal(const Sampler& image, Pixels source, Output output,
+                    const std::array<Pose, 6>& poses, unsigned minimum, unsigned maximum);
+#endif
+
   void draw(const Sampler& image, Pixels source, Output output, double t) const {
     std::array<Pose, 6> poses;
     for (unsigned i = 0; i < poses.size(); ++i) {
@@ -39,6 +44,9 @@ struct StretchShutter {
       poses[i] = {{sample(x), sample(y)},
                   {1 / std::max(.01f, sample(scaleX)), 1 / std::max(.01f, sample(scaleY))}};
     }
+#ifdef QCUT_METAL_AE_MOTION
+    if (metal(image, source, output, poses, minimum, maximum)) return;
+#endif
     const RasterGrid grid(image);
     parallelPass(image, output, [&](float px, float py, std::size_t) {
       const UV seed = grid.seed(std::size_t(px), std::size_t(py), true);
