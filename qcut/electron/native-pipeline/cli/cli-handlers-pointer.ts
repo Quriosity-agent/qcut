@@ -88,6 +88,7 @@ export async function handlePointerCommand({
 				};
 			}
 			return await waitForRequestedState({
+				windowId: options.windowId,
 				client,
 				value: requested,
 				timeoutMs: options.timeoutMs,
