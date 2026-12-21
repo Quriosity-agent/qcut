@@ -8,6 +8,7 @@
 #include "sequence-viewfinder.hpp"
 #include "sequence-glitch-blur.hpp"
 #include "sequence-flip-rush.hpp"
+#include "sequence-peel.hpp"
 #include "sequence-gold-dust.hpp"
 #include <optional>
 
@@ -30,6 +31,7 @@ class Sequence {
   std::optional<Viewfinder> viewfinder_;
   std::optional<GlitchBlur> glitch_;
   std::optional<ae::FlipRush> flip_;
+  std::optional<Peel> peel_;
   std::optional<GoldDust> gold_;
 
   struct Crop {
@@ -60,7 +62,7 @@ class Sequence {
                    (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
-                    fixedLayout() ||
+                    fixedLayout() || mode_ == "peel" ||
                     mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
     return archive_.readTexture();
@@ -87,6 +89,10 @@ class Sequence {
                      (mode_ == "film" || (auxiliary_->size.width == plate_.size.width &&
                                           auxiliary_->size.height == plate_.size.height)));
     }
+    if (mode_ == "peel") {
+      ae::checkMedia(count_ == 83 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      peel_.emplace(archive_);
+    }
     if (fixedLayout()) {
       ae::checkMedia(count_ == 1 && offset_ == 0 && split_ == 0 && cut_ == .5);
       if (mode_ == "paper-drop") paper_.emplace(archive_);
@@ -106,6 +112,7 @@ class Sequence {
     inputs_.prepare(a, b);
     const double p = std::round(progress * 1e6) / 1e6;
     if (gold_) return gold_->render(image_, archive_, plate_, a, b, out, p);
+    if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
     if (viewfinder_) return viewfinder_->render(image_, archive_, plate_, a, b, out, p);
