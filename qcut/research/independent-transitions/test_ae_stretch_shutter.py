@@ -25,6 +25,15 @@ class StretchShutterTests(MediaFixture):
         ], env=self.env, check=True, timeout=15)
         return np.fromfile(out, np.uint8).reshape(frames, height, width, 4)
 
+    def test_blue_lobe_retains_emission_beyond_matte(self):
+        self.recipe["graph"] = [dict(id="glow", op="halo-glow", amount=1, width=.1)]
+        self.build()
+        stripe = np.zeros((96, 240, 4), dtype=np.uint8)
+        stripe[:, :120] = 255
+        pixel = self.render_pair(stripe, stripe)[3, 48, 146]
+        self.assertEqual(pixel[3], 0)
+        self.assertGreater(pixel[2], 0)
+
     def test_stretch_one_axis(self):
         self.recipe["graph"] = [dict(id="stretch", op="stretch-shutter", scaleX=2)]
         self.build()
