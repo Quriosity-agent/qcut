@@ -37,7 +37,10 @@ class ConvergenceTests(MediaFixture):
         black = (0, 0, 0, 255)
         frames = self.render("seq-unit", n=121, width=11, height=7, colors=(black, black))
         for index in (1, 19, 60, 119):
-            self.assertEqual(frames[index], (index // 2, 0, 0, 255))
+            level = index // 2
+            # Both input layers apply the same spark before the screen blend.
+            red = round(level * (2 - level / 255))
+            self.assertEqual(frames[index], (red, 0, 0, 255))
         self.assertEqual(self.render("seq-unit", n=5, width=7, height=11,
                                      colors=(black, black))[2], frames[60])
 
