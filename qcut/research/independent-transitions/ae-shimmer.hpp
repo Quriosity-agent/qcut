@@ -44,7 +44,7 @@ struct Shimmer {
       // The height map is packed into separate channels. Only the leading byte
       // has a material interpolation error after taking the displacement gradient.
       const float high = mix(std::floor(a), std::floor(b), std::floor(c), std::floor(d));
-      return (mix(a, b, c, d) + (std::nearbyint(high * 16) / 16 - high)) / 255;
+      return (mix(a, b, c, d) + (std::floor(high * 16 + .5f) / 16 - high)) / 255;
     }
   };
 
