@@ -610,5 +610,12 @@
 		"packageHash": "5f113071826dfac1d3412f7fd9b6e5ea",
 		"mode": "glitch-blur",
 		"frames": 1
+	},
+	{
+		"id": "seq-flip-rush",
+		"resourceId": "7275914638267519525",
+		"packageHash": "c1ebaab317335c387d342a3d0b42a65b",
+		"mode": "flip-rush",
+		"frames": 1
 	}
 ]
