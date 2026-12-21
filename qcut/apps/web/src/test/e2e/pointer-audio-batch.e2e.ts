@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { expect } from "@playwright/test";
 import { probeVideoFrames } from "./helpers/desktop-export-evidence";
-import { runPointer } from "./helpers/agent-pointer";
+import { runPointer, editorData } from "./helpers/agent-pointer";
 import { isolatedElectronTest as test } from "./helpers/isolated-electron-fixture";
 import { benchmarkRounds, inOrder } from "./helpers/pointer-workflow";
 import { prepareAudioClicks } from "./helpers/pointer-audio-case";
@@ -176,6 +176,11 @@ test.describe("Editor recording", () => {
 	}, testInfo) => {
 		test.setTimeout(150000);
 		const { actions, mix, expected } = await prepareAudioClicks({ page });
+		const windows = editorData<{
+			windows: Array<{ id: number; main: boolean }>;
+		}>(await runPointer({ apiPort, args: ["editor:windows"] }));
+		const main = windows?.windows.find((w) => w.main);
+		if (!main) throw new Error("Expected a main editor window");
 		const recording = testInfo.outputPath("three-track.mp4");
 		const track = testInfo.outputPath("three-track.json");
 		const steps = [
@@ -201,6 +206,8 @@ test.describe("Editor recording", () => {
 						"editor:pointer:sequence",
 						"--actions",
 						JSON.stringify(steps),
+						"--window-id",
+						String(main.id),
 						"--record",
 						recording,
 						"--event-track",
