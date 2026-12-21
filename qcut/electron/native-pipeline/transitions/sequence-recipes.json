@@ -624,5 +624,12 @@
 		"packageHash": "c66db64e857e1eda43f5f5d608ab73ae",
 		"mode": "gold-dust",
 		"frames": 1
+	},
+	{
+		"id": "seq-peel",
+		"resourceId": "7480778824276364585",
+		"packageHash": "b154d4f92c62c7efdc79efedf93720f9",
+		"mode": "peel",
+		"frames": 83
 	}
 ]
