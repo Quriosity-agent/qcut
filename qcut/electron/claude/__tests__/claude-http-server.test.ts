@@ -664,7 +664,7 @@ describe("Claude HTTP Server", () => {
 			(cap: { name: string }) => cap.name === "state.pointer"
 		);
 		expect(pointerCapability).toMatchObject({
-			version: "1.5.0",
+			version: "1.6.0",
 			since: "1.2.0",
 		});
 	});
@@ -1726,6 +1726,25 @@ describe("Claude HTTP Server", () => {
 				method: "POST",
 				body: JSON.stringify({ x: 120, y: 160, windowId: 2 }),
 			});
+			const bad = await fetch("/api/claude/pointer/batch", {
+				method: "POST",
+				body: JSON.stringify({
+					windowId: 2,
+					steps: [
+						{ action: "click", x: 12, y: 15 },
+						{ action: "fill", x: 1, y: 2, text: 4 },
+					],
+				}),
+			});
+			expect(bad.status).toBe(400);
+			const absent = await fetch("/api/claude/pointer/batch", {
+				method: "POST",
+				body: JSON.stringify({
+					windowId: 99,
+					steps: [{ action: "click", x: 12, y: 15 }],
+				}),
+			});
+			expect(absent.status).toBe(404);
 			const missing = await fetch("/api/claude/pointer/click", {
 				method: "POST",
 				body: JSON.stringify({ x: 120, y: 160, windowId: 99 }),
