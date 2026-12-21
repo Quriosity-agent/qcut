@@ -3,6 +3,7 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "arc-flash": (("AmazingFeature/seq/guangxiao","guangxiao_{:04d}",range(37,78)),("AmazingFeature/image","filter1",(0,))),
     "lightning": (("AmazingFeature/xshader/resource1/seq/lightning", "lightning{:02d}", range(69)),),
     "camera-flash": (
         ("AmazingFeature/image", "landscape", (0,)),
