@@ -20,6 +20,8 @@ class ArcFlash {
   Plane sobel_, source_, temp_, spectrum_, charge_, glow_, wide_;
   static Pair gradient(float x, float y, float variant, float seconds) {
     const bool staticField = seconds < 0;
+    // The scalar spectrum only uses the first noise channel.
+    if (staticField && variant > 4) return {};
     const auto frac = ae::Turbulence::fraction;
     const float phase = ae::Turbulence::phaseSeed(x, y);
     const float tick = staticField ? phase : phase + seconds;
@@ -50,6 +52,10 @@ class ArcFlash {
       }
     }
     ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
+      // A closed gate contributes no light, regardless of the displacement field.
+      const float gate =
+          spectrum ? 255.f : ae::texture(plane, spectrum_, {x / image.width, y / image.height})[0];
+      if (gate == 0) return Color{0, 0, 0, 255};
       float u = 0, v = 0;
       for (const auto& layer : levels) {
         const auto n = layer.sample(int(x), int(image.height - y));
@@ -63,8 +69,7 @@ class ArcFlash {
       const float size = .1125f / total;
       const ae::UV p{x / image.width + u * size, y / image.height - v * size};
       if (p.u < 0 || p.u > 1 || p.v < 0 || p.v > 1) return Color{};
-      const float z = ae::texture(plane, base, p)[0] *
-                      ae::texture(plane, spectrum_, {x / image.width, y / image.height})[0] / 255;
+      const float z = ae::texture(plane, base, p)[0] * gate / 255;
       return Color{z, z, z, 255};
     });
   }
