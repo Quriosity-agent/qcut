@@ -97,9 +97,26 @@ inline void glassFlip(const Sampler& image, Pixels a, Pixels b, Output out,
   const float shift = .016f * (sine(phaseAt(ms, 200, 300)) - sine(phaseAt(ms, 1500, 300)));
   const float amplitude = 45.9f * (sine(phaseAt(ms, 200, 400)) - sine(phaseAt(ms, 1400, 400)));
   const float t = phaseAt(ms, 200, 1600);
+  const float c0 = std::cos(angle), s0 = std::sin(angle);
+  const float side = Scene::extent;
+  const float base = .25f * side / std::tan(53.1f * pi / 360);
+  const float zl = 1 / (1 + .5f * s0), zr = 1 / (1 - .5f * s0);
+  const auto snap = [](float a) { return std::nearbyint(a * 256) / 256; };
+  const float hl = snap(base * zl), hr = snap(base * zr);
+  const float left = snap(-c0 * base * zl), right = snap(c0 * base * zr);
+  // Evaluate the grain on the 1/256-pixel raster used for coverage.
+  // Texture sampling still uses the original ray-plane coordinates.
   scene.drawSquare(buf, true, [&](const depth::Face&, float u, float v) {
-    const float n = std::sin((100 * u + t * 10) * 12.9898f + (100 * (1 - v) + t * 10) * 78.233f)
-                    * 43758.5453f;
+    const float depth = base * 2 / (1 - (u - .5f) * s0);
+    const float x = std::floor((u - .5f) * depth * c0) + .5f;
+    const float y = std::floor((.5f - v) * depth) + .5f;
+    const float q = right == left ? u : std::clamp((x - left) / (right - left), 0.f, 1.f);
+    const float z = (1 - q) * zl + q * zr;
+    const float h = (1 - q) * hl + q * hr;
+    const float uu = q * zr / z;
+    const float vv = .5f + y / (2 * h);
+    const float phase = std::fma(vv * 100 + t * 10, 78.233f, (uu * 100 + t * 10) * 12.9898f);
+    const float n = std::sin(phase) * 43758.5453f;
     const float grain = amplitude * (n - std::floor(n));
     Color c{0, 0, 0, 255};
     for (unsigned k = 0; k < 3; ++k) {
