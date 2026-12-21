@@ -4,6 +4,11 @@
 #include "lua-optics.hpp"
 #include "sequence-films.hpp"
 namespace qcut::transitions {
+#ifdef QCUT_METAL_AE_APERTURE
+bool metalSpiral(const Sampler& image, Output pixels, const Sampler& target, float step,
+                 const std::array<ae::UV, 120>& taps, const int (&kernel)[9]);
+#endif
+
 class GoldSpots {
   using Texture = ae::MediaArchive::Texture;
   using Buffer = std::vector<std::uint8_t>;
@@ -11,10 +16,12 @@ class GoldSpots {
   static constexpr int kernel[] = {20, 19, 17, 15, 13, 11, 8, 5, 2};
   Texture warm;
 
-  static void aperture(const Sampler& image, Pixels src, const Sampler& target, Output out, float amount) {
+  using Spiral = std::array<ae::UV, 120>;
+
+  void aperture(const Sampler& image, const Sampler& target, float amount) {
     const float w = image.width, h = image.height;
 
-    std::array<ae::UV, 120> taps;
+    Spiral taps;
     float x = 0, y = .7f * amount * std::max(w, h) / 720, r = 1;
     for (auto& t : taps) {
       auto dx = -.73735f * x - .67539f * y;
@@ -23,12 +30,18 @@ class GoldSpots {
       t = {x * (r - 1), -y * (r - 1)};
       r += 1 / r;
     }
-    ae::parallelPass(target, out, [&](float x, float y, std::size_t) {
+    const float step = std::min(image.width, image.height) * amount * .375f / 720;
+#ifdef QCUT_METAL_AE_APERTURE
+    if (metalSpiral(image, mixed, target, step, taps, kernel)) return;
+#endif
+    reduced.resize(target.width * target.height * 4);
+    softened.resize(mixed.size());
+    ae::parallelPass(target, reduced, [&](float x, float y, std::size_t) {
       x *= w / target.width;
       y *= h / target.height;
       Color accum{}, weight{};
       for (auto t : taps) {
-        const auto c = image.sampleXY(src, x + t.u, y + t.v);
+        const auto c = image.sampleXY(mixed, x + t.u, y + t.v);
         for (int i = 0; i < 3; ++i) {
           const float v = c[i] / 255, d = v * v * v, s = .4f + 539.35f * d * d * d;
           accum[i] += s * c[i];
@@ -36,13 +49,14 @@ class GoldSpots {
         }
       }
       for (int i = 0; i < 3; ++i) accum[i] /= weight[i];
-      accum[3] = image.sampleXY(src, x, y)[3];
+      accum[3] = image.sampleXY(mixed, x, y)[3];
       return accum;
     });
+    smooth(target, reduced, image, softened, step, true);
+    smooth(image, softened, image, mixed, step, false);
   }
-  static void smooth(const Sampler& src, Pixels data, const Sampler& target, Output out, float amount,
+  static void smooth(const Sampler& src, Pixels data, const Sampler& target, Output out, float step,
                      bool horizontal) {
-    const float step = std::min(target.width, target.height) * amount * .375f / 720;
     const float dx = horizontal ? step : 0, dy = horizontal ? 0 : step;
 
     ae::parallelPass(target, out, [&](float x, float y, std::size_t) {
@@ -119,7 +133,8 @@ class GoldSpots {
       float strength = isolate(c, .73f);
       if (strength <= 0) return Color{};
       for (int i : {-1, 1})
-        for (int j : {-1, 1}) strength *= 1 - isolate(im.sample(mask, u + i * .021f, v + j * .0087f), .8f);
+        for (int j : {-1, 1})
+          strength *= 1 - isolate(im.sample(mask, u + i * .021f, v + j * .0087f), .8f);
       if (strength <= 0) return Color{};
       float total = 1, mean = gray(c);
       for (int k = 1; k <= 8; ++k) {
@@ -216,8 +231,8 @@ class GoldSpots {
   GoldSpots(ae::MediaArchive& archive, Texture& lut) : warm(archive.readTexture()) {
     ae::checkMedia(lut.size.width == 512 && lut.size.height == 512 && warm.frames.size() == 1);
   }
-  void render(const Sampler& image, ae::MediaArchive& archive, Texture& tex, Pixels a, Pixels b, Output out,
-              double p) {
+  void render(const Sampler& image, ae::MediaArchive& archive, Texture& tex, Pixels a, Pixels b,
+              Output out, double p) {
     if (field.empty()) archive.fetch(warm, 0);
     const auto lut = archive.fetch(tex, 0);
     const float frac = 1 - std::abs(2 * p - 1);
@@ -225,15 +240,11 @@ class GoldSpots {
     const auto resize = [&](std::size_t n) { return std::max<std::size_t>(1, n * scale); };
     const Sampler target{resize(image.width), resize(image.height)};
     mixed.resize(out.size());
-    softened.resize(out.size());
-    reduced.resize(target.width * target.height * 4);
     const float blend = smoothStep(.3f, .7f, p);
     ae::parallelPass(image, mixed, [&](float, float, std::size_t k) {
       return mixColor(readColor(a, k), readColor(b, k), blend);
     });
-    aperture(image, mixed, target, reduced, amount);
-    smooth(target, reduced, image, softened, amount, true);
-    smooth(image, softened, image, mixed, amount, false);
+    aperture(image, target, amount);
     const float grade = std::min(1.f, frac * 2);
     ae::parallelPass(image, out, [&](float, float, std::size_t k) {
       auto c = readColor(mixed, k);
