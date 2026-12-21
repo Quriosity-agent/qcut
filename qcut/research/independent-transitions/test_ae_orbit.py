@@ -1,5 +1,6 @@
 """Camera projection and changing blur directions with synthetic inputs."""
 
+import subprocess
 import unittest
 
 from test_ae_media import A, B, MediaFixture, np
@@ -45,6 +46,21 @@ class OrbitTests(MediaFixture):
         self.assertEqual(tuple(turned[2, 40, 56]), (0, 0, 0, 255))
         edge = self.frames([panel("B", rotation=[0, 90, 0, 0])])
         self.assertTrue(np.all(edge[2, :, :39, :3] == 0))
+
+    def test_crop_precedes_projection_on_a_high_frequency_card(self):
+        stripes = panel(size=[160, 160], crop=[.5, .5, .5, .5, .5, 0])
+        self.recipe["graph"] = [dict(id="cards", op="orbit", panels=[stripes], distance=40, fov=90)]
+        self.build()
+        left, right, out = (self.root / name for name in ("a", "b", "out"))
+        row = bytes((0, 0, 0, 255, 255, 0, 0, 255)) * 4 + bytes((0, 0, 0, 255))
+        left.write_bytes(row * 9)
+        right.write_bytes(bytes(B) * 162)
+        subprocess.run([self.binary, "--preset", "ae-unit", "--frames", "3", "--width", "9",
+                        "--height", "9", "--input-a", left, "--input-b", right, "--output", out],
+                       check=True, env=self.env, timeout=20)
+        pixels = np.fromfile(out, np.uint8).reshape(3, 9, 9, 4)
+        # The first pass samples even columns. A fused UV transform would hit red in between.
+        self.assertTrue(np.all(pixels[1, 4, 3:6, 0] == 0))
 
     def test_sweep_includes_zero_degrees(self):
         blur = dict(id="sweep", op="sweep-blur", inputs=["cards"], amount=100,
