@@ -1225,6 +1225,11 @@ describe("batched pointer sessions", () => {
 	} as const;
 	it("uses a single debugger connection and keeps competing input outside the batch", async () => {
 		const { controller, win, debuggerCommands } = createPointerHarness();
+		vi.mocked(win.webContents.executeJavaScript)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(edit.text);
 		const [steps] = await Promise.all([
 			controller.batch({ steps: [click, edit, click] }),
 			controller.click({ ...click, x: 95, durationMs: 0, holdMs: 0 }),
@@ -1278,7 +1283,12 @@ describe("batched pointer sessions", () => {
 		expect(debuggerCommands).toHaveLength(n);
 	});
 	it("clears the selected value using Backspace when the replacement is empty", async () => {
-		const { controller, debuggerCommands } = createPointerHarness();
+		const { controller, debuggerCommands, win } = createPointerHarness();
+		vi.mocked(win.webContents.executeJavaScript)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce("");
 		await controller.batch({ steps: [{ ...edit, text: "" }] });
 		expect(debuggerCommands.some((c) => c.params?.key === "Backspace")).toBe(
 			true
@@ -1308,6 +1318,45 @@ describe("batched pointer sessions", () => {
 		expect(win.webContents.debugger.isAttached()).toBe(false);
 		expect(win.webContents.backgroundThrottling).toBe(true);
 		await controller.batch({ steps: [click] });
+	});
+	it("releases a blocked field read at the deadline without dispatching delayed input", async () => {
+		const { controller, win, debuggerCommands } = createPointerHarness();
+		let finish!: (success: boolean) => void;
+		const blocked = new Promise<boolean>((resolve) => {
+			finish = resolve;
+		});
+		vi.mocked(win.webContents.executeJavaScript).mockReturnValueOnce(blocked);
+		await expect(
+			controller.batch({ steps: [edit, click], deadline: Date.now() + 100 })
+		).rejects.toMatchObject({ statusCode: 504 });
+		expect(win.webContents.debugger.isAttached()).toBe(false);
+		expect(win.webContents.backgroundThrottling).toBe(true);
+		finish(true);
+		await controller.batch({ steps: [click] });
+		expect(
+			debuggerCommands
+				.filter((c) => c.params?.type === "mousePressed")
+				.map((c) => c.params?.x)
+		).toEqual([click.x]);
+	});
+	it("stops on truncation before Tab without including text in the error", async () => {
+		const { controller, win, debuggerCommands } = createPointerHarness();
+		vi.mocked(win.webContents.executeJavaScript)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce("字幕");
+		await expect(
+			controller.batch({ steps: [edit, click] })
+		).rejects.toMatchObject({
+			statusCode: 409,
+			message:
+				"Pointer batch stopped at step 1 after 0 completed. Field did not accept the requested value.",
+		});
+		expect(debuggerCommands.some((c) => c.params?.key === "Tab")).toBe(false);
+		expect(
+			debuggerCommands.filter((c) => c.params?.type === "mousePressed")
+		).toHaveLength(1);
 	});
 	it("blocks expired requests before dispatch", async () => {
 		const { controller, debuggerCommands } = createPointerHarness();
