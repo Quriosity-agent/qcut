@@ -104,6 +104,7 @@ export interface MainResponseMessage {
 	id: string;
 	result?: unknown;
 	error?: string;
+	inputStatusCode?: number;
 }
 
 export interface MainPtySpawnMessage {
