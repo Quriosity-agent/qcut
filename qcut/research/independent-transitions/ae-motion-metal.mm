@@ -329,7 +329,7 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
     };
     if (!encode(input, result, params)) return false;
     if (second && !encode(result, input, *second)) return false;
-    if (!Compute::complete(command)) throw std::runtime_error("Cannot render AE motion blur");
+    if (!Compute::complete(command)) return false;
     auto finalTexture = second ? input : result;
     [finalTexture getBytes:out.data() bytesPerRow:image.width * 4 fromRegion:region mipmapLevel:0];
     return true;
