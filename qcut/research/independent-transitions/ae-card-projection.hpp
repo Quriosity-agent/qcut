@@ -10,7 +10,7 @@ class CardProjection {
   float focal_;
 
  public:
-  CardProjection(float cosine, float sine, float yaw, float pitch, float focal)
+  CardProjection(float cosine, float sine, float yaw, float pitch, float focal, float localPitch = 0)
       : focal_(focal) {
     const float cp = std::cos(pitch), sp = std::sin(pitch);
     const float ca = std::cos(yaw), sa = std::sin(yaw);
@@ -20,6 +20,13 @@ class CardProjection {
     downX_ = -ca * sine;
     downY_ = cp * cosine - sp * sa * sine;
     downZ_ = sp * cosine + cp * sa * sine;
+    if (localPitch != 0) {
+      const float c = std::cos(localPitch), d = std::sin(localPitch);
+      const float x = downX_, y = downY_, z = downZ_;
+      downX_ = c * x + d * (rightY_ * z - rightZ_ * y);
+      downY_ = c * y + d * (rightZ_ * x - rightX_ * z);
+      downZ_ = c * z + d * (rightX_ * y - rightY_ * x);
+    }
   }
 
   // x,y are offsets from the optical center. dx,dy are offsets from the card pivot.
