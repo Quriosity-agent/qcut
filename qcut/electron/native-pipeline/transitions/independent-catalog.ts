@@ -83,6 +83,11 @@ const versions = [
 		"6ee2833c5e570ae40cfda1717fc1825b",
 	],
 	[
+		"card-trail",
+		"jianying-local-7552471607873293592",
+		"1ce81e4e9af5ec8678aeb928a004afad",
+	],
+	[
 		"lua-rgb-flash",
 		"jianying-local-7255132261584998969",
 		"b7dd33082bccc73aed43bcb8e4396549",
