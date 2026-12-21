@@ -7,6 +7,7 @@
 #include "sequence-paper-drop.hpp"
 #include "sequence-viewfinder.hpp"
 #include "sequence-glitch-blur.hpp"
+#include "sequence-flip-rush.hpp"
 #include <optional>
 
 namespace qcut::transitions {
@@ -27,6 +28,7 @@ class Sequence {
   std::optional<PaperDrop> paper_;
   std::optional<Viewfinder> viewfinder_;
   std::optional<GlitchBlur> glitch_;
+  std::optional<ae::FlipRush> flip_;
 
   struct Crop {
     float x, y, width, height;
@@ -45,7 +47,8 @@ class Sequence {
   };
 
   bool fixedLayout() const {
-    return mode_ == "paper-drop" || mode_ == "viewfinder" || mode_ == "glitch-blur";
+    return mode_ == "paper-drop" || mode_ == "viewfinder" || mode_ == "glitch-blur" ||
+           mode_ == "flip-rush";
   }
 
   ae::MediaArchive::Texture readPlate() {
@@ -86,6 +89,7 @@ class Sequence {
       ae::checkMedia(count_ == 1 && offset_ == 0 && split_ == 0 && cut_ == .5);
       if (mode_ == "paper-drop") paper_.emplace(archive_);
       if (mode_ == "viewfinder") viewfinder_.emplace(archive_);
+      if (mode_ == "flip-rush") flip_.emplace(image_);
       if (mode_ == "glitch-blur") glitch_.emplace(archive_);
     }
     broadcast_.load(archive_, mode_, count_);
@@ -98,6 +102,7 @@ class Sequence {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
     const double p = std::round(progress * 1e6) / 1e6;
+    if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
     if (viewfinder_) return viewfinder_->render(image_, archive_, plate_, a, b, out, p);
     if (paper_) return paper_->render(image_, archive_, plate_, a, b, out, p);
