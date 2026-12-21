@@ -15,6 +15,8 @@
 #include "sequence-spotlight.hpp"
 #include "sequence-pulse-white.hpp"
 #include "sequence-cyan-sweep.hpp"
+#include "sequence-film-hold.hpp"
+#include "sequence-spring-flare.hpp"
 #include "sequence-peel.hpp"
 #include "sequence-camera-flash.hpp"
 #include "sequence-thermal.hpp"
@@ -49,6 +51,8 @@ class Sequence {
   std::optional<Spotlight> spotlight_;
   std::optional<PulseWhite> pulseWhite_;
   std::optional<CyanSweep> cyanSweep_;
+  std::optional<FilmHold> filmHold_;
+  std::optional<SpringFlare> springFlare_;
   std::optional<Peel> peel_;
   std::optional<CameraFlash> camera_;
   std::optional<Thermal> thermal_;
@@ -92,6 +96,8 @@ class Sequence {
                     mode_ == "spotlight" ||
                     mode_ == "pulse-white" ||
                     mode_ == "cyan-sweep" ||
+                    mode_ == "film-hold" ||
+                    mode_ == "spring-flare" ||
                     mode_ == "peel" ||
                     mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
@@ -147,6 +153,14 @@ class Sequence {
       ae::checkMedia(count_ == 30 && offset_ == 0 && split_ == 0 && cut_ == .5);
       cyanSweep_.emplace(archive_, plate_);
     }
+    if (mode_ == "film-hold") {
+      ae::checkMedia(count_ == 30 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      filmHold_.emplace(archive_, plate_);
+    }
+    if (mode_ == "spring-flare") {
+      ae::checkMedia(count_ == 53 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      springFlare_.emplace(archive_, plate_);
+    }
     if (mode_ == "peel") {
       ae::checkMedia(count_ == 83 && offset_ == 0 && split_ == 0 && cut_ == .5);
       peel_.emplace(archive_);
@@ -185,6 +199,8 @@ class Sequence {
     if (spotlight_) return spotlight_->render(image_, archive_, plate_, a, b, out, p);
     if (pulseWhite_) return pulseWhite_->render(image_, archive_, plate_, a, b, out, p);
     if (cyanSweep_) return cyanSweep_->render(image_, archive_, plate_, a, b, out, p);
+    if (filmHold_) return filmHold_->render(image_, archive_, plate_, a, b, out, p);
+    if (springFlare_) return springFlare_->render(image_, archive_, plate_, a, b, out, p);
     if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
