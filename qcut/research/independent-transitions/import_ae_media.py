@@ -322,6 +322,8 @@ def write_sequence(stream, recipe, package):
         "alpha": ("resource/texture",),
     }
     sprites = {
+        "white-strobe": (("shanbai", 8),),
+        "wave-glitch": (("line", 14),),
         "heart-blur": (("src1", 44),),
         "star-blur": (("xy", 79),),
         "flow-light": (("mask1", 38), ("light1", 38)),
@@ -379,8 +381,23 @@ def write_sequence(stream, recipe, package):
         write_texture(stream, sequence_frames(path, expected=count, keep_rgb=keep_rgb))
 
 
+def write_light_cube(stream, root, negative):
+    if root is None:
+        raise ValueError("Light grade requires a local color cube")
+    folder = root.parent.parent.resolve(strict=True) / "AmazingFeature/effects/LumiLightSensation/image"
+    name = "lightSensation_min.png" if negative else "lightSensation_max.png"
+    path = (folder / name).resolve(strict=True)
+    if path != folder / name or not path.is_file() or path.stat().st_size > 1024 * 1024:
+        raise ValueError("Invalid light grade path")
+    with Image.open(path) as image:
+        if image.format != "PNG" or image.size != (289, 17):
+            raise ValueError("Expected a horizontal strip of 17 color slices")
+        write_texture(stream, [np.asarray(image.convert("RGBA"))])
+
+
 def is_asset_free(recipe):
     return (recipe["id"].startswith("ae-") and bool(recipe.get("graph"))
+            and all(node.get("op") not in ("vat-panels", "light-grade") for node in recipe["graph"])
             and all("asset" not in layer for node in recipe["graph"]
                     for layer in node.get("layers", [])))
 
@@ -421,7 +438,7 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                 if "graph" in recipe:
                     from ae_graph import write_graph
                     textures = write_graph(f, recipe, line=line, collect_textures=collect_textures,
-                                           write_layer=emit_layer)
+                                           write_layer=emit_layer, root=root)
                 else:
                     layers = recipe["layers"]
                     textures = collect_textures(layers)
