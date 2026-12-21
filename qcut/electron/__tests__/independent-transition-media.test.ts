@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	renameSync,
 	rmSync,
@@ -65,6 +66,7 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"wave-slide-right",
 			"soft-memory",
 			"pearl-blur",
+			"lua-rgb-flash",
 			"lua-triple-flash",
 			"camera-tunnel",
 			"camera-panel-slice",
@@ -104,6 +106,10 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"seq-projector-ii",
 			"seq-flash-bokeh",
 			"seq-reel-roll",
+			"ae-bounce-glow",
+			"seq-viewfinder",
+			"seq-paper-drop",
+			"seq-glitch-blur",
 			"seq-paper-ball",
 			"seq-tv-lines",
 			"seq-tv-blocks",
@@ -348,6 +354,50 @@ function writeFixture({
 		Buffer.concat([header, text, meta, frame], length - Number(truncate))
 	);
 }
+
+it.runIf(process.platform === "darwin")(
+	"resolves bundled graphs, user plates and an exclusive override in preview and discovery",
+	() => {
+		const root = mkdtempSync(path.join(tmpdir(), "qcut-media-"));
+		const graphs = path.join(root, "bin", "transition-graphs");
+		const local = path.join(
+			root,
+			"Library",
+			"Application Support",
+			"QCut",
+			"TransitionMedia",
+			"v1"
+		);
+		const isolated = path.join(root, "isolated");
+		const graph = MEDIA_CATALOG.find(({ id }) => id === "ae-bounce-glow");
+		const paper = MEDIA_CATALOG.find(({ id }) => id === "seq-paper-drop");
+		if (!graph || !paper) throw new Error("Missing graph or user plate");
+		try {
+			vi.stubEnv("HOME", root);
+			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", "");
+			vi.stubGlobal(
+				"process",
+				Object.assign(Object.create(process), { resourcesPath: root })
+			);
+			for (const dir of [graphs, local, isolated])
+				mkdirSync(dir, { recursive: true });
+			writeFixture({ root: graphs, preset: graph });
+			writeFixture({ root: local, preset: paper });
+			writeFixture({ root: local, preset: graph, version: "0".repeat(32) });
+			expect(installedMediaIds()).toEqual([graph.nativeId, paper.nativeId]);
+			const key = mediaPreviewKey({ id: graph.id });
+			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", isolated);
+			expect(installedMediaIds()).toEqual([]);
+			writeFixture({ root: isolated, preset: graph });
+			expect(installedMediaIds()).toEqual([graph.nativeId]);
+			expect(mediaPreviewKey({ id: graph.id })).not.toEqual(key);
+		} finally {
+			vi.unstubAllGlobals();
+			vi.unstubAllEnvs();
+			rmSync(root, { recursive: true, force: true });
+		}
+	}
+);
 
 const bin = path.resolve(
 	__dirname,
