@@ -15,7 +15,7 @@ struct WindowPose {
   float radius = 0, feather = 0, opacity = 1;
   bool inner = false, mirror = false, expanded = false;
   float pitch = 0, yaw = 0, anchorX = .5f, anchorY = .5f;
-  bool localPadding = false;
+  bool localPadding = false, halfOpen = false;
 };
 
 inline void renderWindow(const Sampler& size, Pixels src, Output dst, const WindowPose& pose,
@@ -81,7 +81,7 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst, const Wind
     }
     const auto back = readColor(dst, index);
     if (pose.mirror) uv = {mirror(uv.u), mirror(uv.v)};
-    if (!uv.inside()) return back;
+    if (!uv.inside() || (pose.halfOpen && (uv.u >= 1 || uv.v >= 1))) return back;
     auto front = texture(size, src, uv);
     // Approximate the texture unit's central rounding bias before the blend.
     for (float& value : front) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
