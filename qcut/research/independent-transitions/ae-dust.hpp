@@ -1,0 +1,99 @@
+#pragma once
+#include "ae-turbulence.hpp"
+
+namespace qcut::transitions::ae {
+class Dust {
+  static Turbulence::Pair gradient(float i, float j, float variant, float) {
+    const float phase = Turbulence::phaseSeed(i, j);
+    const auto randomAngle = [&](float tick) {
+      const float frequency = 17.266f + variant * .40155f + tick;
+      const float x = Turbulence::fraction(frequency * i);
+      const float y = Turbulence::fraction(frequency * j);
+      const float d = std::fma(y, x + 7.717f, x * (y + 7.717f));
+      const float a = std::fma(.7f, d, x), b = std::fma(.7f, d, y);
+      return Turbulence::fraction(std::fma(a + (b + .2615f), a, phase));
+    };
+    const float angle =
+        std::lerp(randomAngle(0), randomAngle(1) + .5f, smoothStep(0, 1, phase * .5f)) * 6.28318f;
+    const float r = .85f + .15f * smoothStep(0, 1, Turbulence::fraction(phase * .3f * 7.6725f));
+    return {r * std::cos(angle), r * std::sin(angle)};
+  }
+
+  // The displacement field is shared by all frames, including out-of-order seeks.
+  struct Noise {
+    Sampler plane{256, 256};
+    std::vector<std::uint8_t> data;
+    Noise() : data(plane.width * plane.height * 4) {
+      Turbulence{1, 0, 1, 1, false, 8}.displacement(plane, data, gradient);
+    }
+  };
+
+  static Color sample(const Sampler& image, Pixels pixels, UV uv) {
+    auto c = texture(image, pixels, uv);
+    for (auto& value : c) value = std::floor(value * 16 + .5f) / 16;
+    return c;
+  }
+
+  static int coverage(float coordinate, int limit) {
+    return std::clamp(int(std::ceil(std::nearbyint(coordinate * 256) / 256 - .5f)), 0, limit);
+  }
+  struct Sprite {
+    UV center;
+    float x, y, width, height, opacity;
+    void draw(const Sampler& image, Pixels source, Output out, int cols, int rows) const {
+      const int left = coverage(x - width * .5f, image.width);
+      const int right = coverage(x + width * .5f, image.width);
+      const int top = coverage(y - height * .5f, image.height);
+      const int bottom = coverage(y + height * .5f, image.height);
+      for (int j = top; j < bottom; ++j)
+        for (int i = left; i < right; ++i) {
+          const float u = (i + .5f - x) / width, v = (j + .5f - y) / height;
+          const float edge = smoothStep(.45f, .5f, std::sqrt(u * u + v * v));
+          const float weight = opacity * (1 - edge * std::clamp(20 * (1 - opacity), 0.f, 1.f));
+          auto color = sample(image, source, {center.u + u / cols, center.v + v / rows});
+          color[3] *= weight;
+          const auto offset = 4 * (j * image.width + i);
+          // Particle targets use source-alpha blending for all four channels.
+          storeColor(out, offset, mixColor(readColor(out, offset), color, color[3] / 255));
+        }
+    }
+  };
+
+ public:
+  static void draw(const Sampler& image, Pixels source, Pixels mask, Output out, float progress) {
+    const float w = image.width, h = image.height, shortSide = std::min(w, h),
+                longSide = std::max(w, h);
+    const int cols = int(180 * w / shortSide) * 1.5f, rows = int(180 * h / shortSide) * 1.5f;
+    if (std::size_t(cols) * rows > 2'000'000)
+      throw std::invalid_argument("Dust grid exceeds particle budget");
+    static const Noise noise;
+    std::fill(out.begin(), out.end(), 0);
+    const float threshold = 1.3f * progress;
+    // The instance order runs bottom-up within each column and controls overlap.
+    for (int i = 0; i < cols; ++i)
+      for (int j = rows - 1; j >= 0; --j) {
+        const float u = (i + .5f) / cols, v = (j + .5f) / rows;
+        const auto tone = sample(image, mask, {u, v});
+        const float luma = (.299f * tone[0] + .587f * tone[1] + .114f * tone[2]) / 255;
+        const float remaining = smoothStep(threshold - .3f, threshold, luma);
+        if (remaining == 0) continue;
+        const float opacity = std::sqrt(std::sqrt(remaining));
+        if (sample(image, source, {u, v})[3] * opacity < 2.55f) continue;
+        float dx = 0, dy = 0;
+        if (remaining < 1) {
+          const auto field =
+              sample(noise.plane, noise.data, {u * w / longSide, 1 - (1 - v) * h / longSide});
+          dx = shortSide * ((field[0] + field[1] / 255) / 255 - .5f) * std::pow(1 - remaining, .9f);
+          dy = -shortSide * ((field[2] + field[3] / 255) / 255 - .5f) *
+               std::pow(1 - remaining, 1.1f);
+        }
+        // The 60-degree camera sits at 1.733. Rounding its depth to sqrt(3) shifts edge coverage.
+        const float perspective = std::sqrt(3.f) / (1.733f - .02f * (dx / w - dy / h));
+        const float x = ((u - .5f) * w + dx) * perspective + w * .5f;
+        const float y = ((v - .5f) * h + dy) * perspective + h * .5f;
+        Sprite{{u, v}, x, y, w * perspective / cols, h * perspective / rows, opacity}.draw(
+            image, source, out, cols, rows);
+      }
+  }
+};
+}  // namespace qcut::transitions::ae
