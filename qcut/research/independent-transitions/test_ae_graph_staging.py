@@ -2,10 +2,13 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from test_ae_media import MediaFixture
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE.parents[1] / "scripts/stage_transition_graphs.py"
@@ -99,3 +102,22 @@ Path(__file__).with_suffix(".checked").write_text(" ".join(sys.argv[2:]))
         self.output.symlink_to(self.private, target_is_directory=True)
         self.stage(success=False)
         self.assertTrue(self.output.is_symlink())
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Graph lookup uses the macOS host location")
+class BundleLookup(MediaFixture):
+    def test_clean_home_and_isolated_override(self):
+        host = self.root / "bin/qcut-transition-host"
+        host.parent.mkdir()
+        shutil.copy2(self.binary, host)
+        subprocess.run([sys.executable, "-I", "-B", "-S", SCRIPT, "--host", host],
+                       check=True, timeout=30, capture_output=True)
+        home = self.root / "empty"
+        home.mkdir()
+        args = [host, "--check-presets", *sorted(PRESETS)]
+        subprocess.run(args, env={"HOME": str(home)}, check=True, timeout=30)
+        isolated = subprocess.run(args, env={"HOME": str(home), "QCUT_TRANSITION_MEDIA_ROOT": str(home)},
+                                  capture_output=True, timeout=30)
+        self.assertNotEqual(isolated.returncode, 0)
+        self.assertIn(b"Missing QCut transition media", isolated.stderr)
+        self.assertFalse(list(home.iterdir()))
