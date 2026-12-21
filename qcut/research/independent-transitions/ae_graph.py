@@ -15,10 +15,13 @@ WINDOW = {
 COMMON = {"id", "op", "inputs", "start", "stop", "origin", "rate"}
 BLUR_FIELDS = {"amount", "strength", "quality", "dither"}
 FIELDS = {
+    "orbit": {"panels", "tilt", "distance", "fov", "depth", "pitch", "yaw", "ring"},
     "arch": {"bend", "blur"},
     "bulge": {"height", "radius"},
     "sweep-blur": {"amount", "degrees", "quality"},
     "bezier-patch": {"points"},
+    "signal-filter": {"amount"},
+    "channel-glow": {"amount", "threshold"},
     "light-grade": {"amount", "contrast", "pivot", "opacity"},
     "row-turbulence": {"pitch", "quality", "octaves", "amount", "evolution"},
     "vat-panels": {"minBounds", "maxBounds", "blend"},
@@ -83,7 +86,7 @@ FIELDS = {
 UNARY_OPS = {
     "arch", "bulge",
     "sweep-blur", "bezier-patch",
-    "row-turbulence", "light-grade", "pan-shutter", "premultiply",
+    "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
     "chroma-key", "circle-bokeh", "converging-lens", "directional-blur", "drop-shadow",
@@ -226,6 +229,37 @@ def write_placement(stream, line, pose):
             line(stream, *coords(point, 3))
 
 
+def write_orbit(stream, line, node):
+    panels = node.get("panels")
+    if not isinstance(panels, list) or not 1 <= len(panels) <= 32:
+        raise ValueError("Expected one to 32 orbit panels")
+    line(stream, len(panels), number(node.get("tilt", 0), -360, 360),
+         number(node.get("distance"), .01, 16384), number(node.get("fov"), 1, 160))
+    write_track(stream, line, node.get("depth", 0), (0, 0, 16384))
+    for axis in ("pitch", "yaw", "ring"):
+        write_track(stream, line, node.get(axis, 0), WINDOW["degrees"], angle=True)
+    fields = {"source", "primary", "center", "size", "crop", "scale", "rotation", "opacity", "hide"}
+    for panel in panels:
+        if not isinstance(panel, dict) or panel.keys() != fields or panel["source"] not in ("A", "B"):
+            raise ValueError("Invalid orbit panel")
+        if type(panel["primary"]) is not bool:
+            raise ValueError("Invalid orbit projection")
+        for key, length in (("center", 3), ("size", 2), ("crop", 6), ("rotation", 4)):
+            if not isinstance(panel[key], list) or len(panel[key]) != length:
+                raise ValueError("Invalid panel dimensions")
+        px, py, x, y, zoom, angle = panel["crop"]
+        line(stream, int(panel["source"] == "B"), int(panel["primary"]),
+             *(number(v, -16384, 16384) for v in panel["center"]),
+             *(number(v, 1, 8192) for v in panel["size"]),
+             *(number(v, -16, 16) for v in (px, py, x, y)),
+             number(zoom, .01, 100), number(angle, -36000, 36000))
+        write_track(stream, line, panel["scale"], (1, .01, 32))
+        for axis in panel["rotation"]:
+            write_track(stream, line, axis, WINDOW["degrees"], angle=True)
+        for field in ("opacity", "hide"):
+            write_track(stream, line, panel[field], (0, 0, 1))
+
+
 def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=None):
     if "layers" in recipe or "base" in recipe:
         raise ValueError("Ambiguous graph and layer recipe")
@@ -259,6 +293,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             line(stream, base, len(group))
             for item in group:
                 write_layer(stream, item, textures)
+        elif op == "orbit":
+            write_orbit(stream, line, node)
         elif op == "arch":
             write_track(stream, line, node.get("bend", 0), (0, -1, 1))
             write_track(stream, line, node.get("blur", 0), (0, 0, 200))
@@ -298,6 +334,13 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             line(stream, low, high, number(node.get("erode", 1.2), 0, 5))
             write_track(stream, line, node.get("radius", 0), (0, 0, 1000))
             write_track(stream, line, node.get("exposure", 1), (1, 0, 20))
+        elif op == "channel-glow":
+            write_track(stream, line, node.get("amount", 1), (1, 0, 1))
+            write_track(stream, line, node.get("threshold", .5), (.5, 0, 1))
+        elif op == "signal-filter":
+            from import_ae_media import write_signal_cube
+            write_track(stream, line, node.get("amount", 1), (1, 0, 1))
+            write_signal_cube(stream, root)
         elif op == "light-grade":
             from import_ae_media import write_light_cube
             amount = number(node.get("amount", 1), -1, 1)
