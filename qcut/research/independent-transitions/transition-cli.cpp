@@ -13,6 +13,7 @@
 #endif
 #ifdef QCUT_METAL_BOKEH
 #include "bokeh.hpp"
+#include "soft-halo.hpp"
 #endif
 #ifdef QCUT_METAL_PROJECTED
 #include "projected-effect.hpp"
@@ -165,6 +166,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (id == "shake-zoom") return action(ShakeZoom(width, height));
 #endif
 #ifdef QCUT_METAL_BOKEH
+  if (id == "soft-halo") return action(SoftHalo(width, height));
   if (id == "bubble-blur") return action(Bokeh(width, height));
 #endif
 #ifdef QCUT_METAL_PROJECTED
