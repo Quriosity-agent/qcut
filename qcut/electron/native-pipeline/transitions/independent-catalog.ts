@@ -78,6 +78,11 @@ const versions = [
 		"75984d0cab40abfd59ec5d7ede711496",
 	],
 	[
+		"lua-rgb-flash",
+		"jianying-local-7255132261584998969",
+		"b7dd33082bccc73aed43bcb8e4396549",
+	],
+	[
 		"lua-triple-flash",
 		"jianying-local-7252599996254523959",
 		"7e8e75d9aedfdbb57c48709afd00c4f7",
