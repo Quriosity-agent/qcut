@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import {
 	installedMediaIds,
 	mediaPreviewKey,
@@ -28,7 +28,10 @@ import {
 	withAvailableMedia,
 } from "../native-pipeline/transitions/independent-presets";
 import { PROJECTED_VERSIONS } from "../native-pipeline/transitions/projected-versions";
-import { inspectIndependentRuntime } from "../native-pipeline/transitions/independent-runtime";
+import {
+	inspectIndependentRuntime,
+	prepareIndependentRuntime,
+} from "../native-pipeline/transitions/independent-runtime";
 
 vi.mock("electron", () => ({
 	app: { getPath: () => tmpdir(), isPackaged: false },
@@ -301,11 +304,16 @@ const bin = path.resolve(
 	"../resources/ffmpeg",
 	`darwin-${process.arch}`
 );
-it.skipIf(
-	process.platform !== "darwin" ||
-		!existsSync(path.join(bin, "ffmpeg")) ||
-		!existsSync(path.join(bin, "ffprobe"))
-)(
+const canProbeHost =
+	process.platform === "darwin" &&
+	existsSync(path.join(bin, "ffmpeg")) &&
+	existsSync(path.join(bin, "ffprobe"));
+
+beforeAll(async () => {
+	if (canProbeHost) await prepareIndependentRuntime();
+}, 180_000);
+
+it.skipIf(!canProbeHost)(
 	"quarantines a corrupt plate without disabling the host and recognizes repaired media",
 	async () => {
 		const root = mkdtempSync(path.join(tmpdir(), "qcut-ae-"));
