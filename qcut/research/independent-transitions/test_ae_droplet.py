@@ -28,7 +28,7 @@ class ApertureTests(MediaFixture):
         self.assertFalse(self.frame(dict(lens, radius=0)).any())
 
     def test_zero_scale_skips_the_plate_even_at_the_center_pixel(self):
-        plate = dict(source="image", asset="test", motion=dict(scale=0))
+        plate = dict(source="image", asset="test", motion=dict(scale=[[0, 0, "hold"], [1, 1]]))
         white = np.full((15, 15, 4), 255, np.uint8)
         self.assertFalse(self.frame(dict(id="map", op="layers", layers=[plate]), image=white).any())
 
