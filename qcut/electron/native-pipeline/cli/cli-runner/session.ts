@@ -134,8 +134,9 @@ export function parsePointerTiming({
 		holdMs: parse({
 			value: values["hold-ms"],
 			rejectInvalid:
-				command.startsWith("editor:pointer:") &&
-				command !== "editor:pointer:drag",
+				command.startsWith("editor:keyboard:") ||
+				(command.startsWith("editor:pointer:") &&
+					command !== "editor:pointer:drag"),
 		}),
 		durationMs: parse({ value: values["duration-ms"] }),
 		speed: parse({ value: values.speed }),
