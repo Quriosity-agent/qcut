@@ -5,6 +5,7 @@
 #include "ae-turbulence.hpp"
 #include "ae-brightness.hpp"
 #include "ae-flicker.hpp"
+#include "ae-fixed-axis.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-drop-shadow.hpp"
@@ -281,6 +282,16 @@ class CompositionGraph {
       } else if (node.op == "zoom-blur") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "stepped-blur") {
+        archive.record(node.verticalAxis, node.strength);
+        checkMedia(a.index == b.index && node.strength >= 0 && node.strength <= 32);
+        node.amount.read(archive, 0, 256);
+      } else if (node.op == "fixed-slide") {
+        archive.record(node.verticalAxis, node.maximum, node.aperture, node.center);
+        checkMedia(a.index == b.index && node.maximum >= 2 && node.maximum <= 256 &&
+                   node.aperture >= 0 && node.aperture <= 2 && std::abs(node.center) <= 1);
+        node.amount.read(archive, -16, 16);
+        node.vertical.read(archive, -16, 16);
       } else if (node.op == "shutter-x") {
         archive.record(node.aperture, node.center, node.minimum, node.maximum);
         checkMedia(a.index == b.index && node.minimum >= 2 && node.minimum <= node.maximum &&
@@ -305,7 +316,7 @@ class CompositionGraph {
       } else if (node.op == "displace") {
         node.amount.read(archive, -2, 2);
         node.vertical.read(archive, -2, 2);
-      } else {
+      } else if (node.op != "straight-mix") {
         checkMedia(node.op == "wave");
         archive.record(node.mode);
         checkMedia(node.mode == "water" || node.mode == "fire" || node.mode == "smoke" ||
@@ -508,6 +519,16 @@ class CompositionGraph {
       } else if (node.op == "neutral-key" || node.op == "chroma-key") {
         PlateKey::smoothKey(image, back, target, scratch_, node.invert, node.smoothing,
                             node.chroma ? &*node.chroma : nullptr);
+      } else if (node.op == "stepped-blur") {
+        FixedAxis::blur(image, node.verticalAxis, node.amount.at(local), node.strength)
+            .draw(image, back, target);
+      } else if (node.op == "fixed-slide") {
+        FixedAxis::shutter(image, node.verticalAxis, node.amount.at(local), node.vertical.at(local),
+                           node.center, node.aperture, node.maximum).draw(image, back, target);
+      } else if (node.op == "straight-mix") {
+        parallelPass(image, target, [&](float, float, std::size_t index) {
+          return straightMix(readColor(back, index), readColor(front, index));
+        });
       } else if (node.op == "shutter-x") {
         auto shutter = MotionBlur::slide(node.amount.at(local), node.vertical.at(local),
                                          node.aperture, node.center, node.minimum, node.maximum);
