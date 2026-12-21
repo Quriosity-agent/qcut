@@ -101,6 +101,15 @@ async function prepareAudioPlan({ page }: { page: Page }) {
 		}
 	);
 
+	// Center the three controls before capturing coordinates for the entire sequence.
+	await mid.locator.evaluate((button) =>
+		button.scrollIntoView({
+			block: "center",
+			inline: "nearest",
+			behavior: "instant",
+		})
+	);
+
 	const active = structuredClone(initial);
 	const steps = [low, high, mid, low, high, mid].map(
 		({ trackId, locator, pointerId, control }) => {
