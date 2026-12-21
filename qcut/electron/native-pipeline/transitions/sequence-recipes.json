@@ -701,5 +701,12 @@
 		"packageHash": "c2ec8a39190572d4ca7bb2e2ef8c69f2",
 		"mode": "gold-spots",
 		"frames": 1
+	},
+	{
+		"id": "seq-magnifier",
+		"resourceId": "7313974602156216858",
+		"packageHash": "4616f3495574d87a3b65e7c6249126c6",
+		"mode": "magnifier",
+		"frames": 1
 	}
 ]
