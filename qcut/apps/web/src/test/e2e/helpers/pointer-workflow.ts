@@ -134,11 +134,15 @@ export function createWorkflowInput({
 			await post({
 				route: "keyboard/press",
 				body: {
+					holdMs: instant ? 0 : undefined,
 					keys: [process.platform === "darwin" ? "Meta+a" : "Control+a"],
 				},
 			});
 			await post({ route: "keyboard/type", body: { text: value } });
-			await post({ route: "keyboard/press", body: { keys: ["Tab"] } });
+			await post({
+				route: "keyboard/press",
+				body: { keys: ["Tab"], holdMs: instant ? 0 : undefined },
+			});
 		},
 	};
 	return {
