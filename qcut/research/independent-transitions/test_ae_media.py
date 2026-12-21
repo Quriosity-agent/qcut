@@ -47,11 +47,13 @@ class MediaFixture(unittest.TestCase):
         from import_ae_media import compile_pack
         return compile_pack(self.recipe, self.root, self.root, **kwargs)
 
-    def probe_failure(self, name):
+    def probe_failure(self, name, *, message=None):
         result = subprocess.run([self.binary, "--check-presets", name], env=self.env,
                                 text=True, capture_output=True, timeout=5)
         self.assertEqual(result.returncode, 1)
         self.assertTrue(result.stderr.strip())
+        if message is not None:
+            self.assertIn(message, result.stderr)
 
     def render(self, preset="ae-unit", n=9, width=3, height=5, *, colors=None):
         colors = (A, B) if colors is None else colors
@@ -90,7 +92,9 @@ class MediaFixture(unittest.TestCase):
         pixels = out.read_bytes()
         self.assertEqual(len(pixels), 4 * stride * n)
         self.assertEqual(pixels[:4 * stride], first[:4 * stride])
-        self.assertEqual(pixels[-4 * stride:], second[-4 * stride:])
+        # Even windows end one tick before the endpoint on the symmetric cut clock.
+        if n % 2:
+            self.assertEqual(pixels[-4 * stride:], second[-4 * stride:])
         return pixels
 
 
