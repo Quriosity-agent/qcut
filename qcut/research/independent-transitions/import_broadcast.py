@@ -1,6 +1,11 @@
 """Pinned input layouts for fixed texture sets and broadcast interference."""
 
 _LAYOUTS = {
+    "glitch-blur": (
+        ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,)),
+        ("AmazingFeature/effects/lumi_adjust/image", "p1", (0,)),
+        ("AmazingFeature/effects/lumi_adjust/image", "p2", (0,)),
+    ),
     "viewfinder": tuple(("AmazingFeature/image", name, (0,)) for name in
                         ("shutter", "focus0", "focus1", "line0", "line1", "line2", "line3")),
     "paper-drop": (
