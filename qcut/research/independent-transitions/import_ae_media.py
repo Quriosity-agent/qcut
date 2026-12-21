@@ -24,8 +24,11 @@ def valid_name(name):
     return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_+ -]+(?:\.(?:mp4|png|jpg))?", name)
 
 
-def sequence_frames(folder, *, expected=None, keep_rgb=False):
-    paths = [folder] if folder.suffix in (".png", ".jpg") and folder.is_file() else sorted(folder.glob("*.png"))
+def sequence_frames(folder, *, expected=None, keep_rgb=False, jpeg=False):
+    if folder.suffix in (".png", ".jpg") and folder.is_file():
+        paths = [folder]
+    else:
+        paths = sorted(folder.glob("*.jpg" if jpeg else "*.png"))
     if expected is not None:
         indexed = {}
         for path in paths:
@@ -203,7 +206,7 @@ def write_layer(stream, layer, textures, *, clock=None):
     if (source == "composite") != (isinstance(effect, dict) and effect.get("kind") in COMPOSITE_FILTERS):
         raise ValueError("Adjustment requires a composite layer")
     timing = layer.get("clock", "round")
-    if timing not in ("round", "video", "video-last") or type(layer.get("loop", False)) is not bool:
+    if timing not in ("round", "floor", "video", "video-last") or type(layer.get("loop", False)) is not bool:
         raise ValueError("Invalid layer clock")
     seek = clock is not None and timing == "video"
     if not seek and ({"speed", "globalSpeed", "seqTime"} & layer.keys()):
@@ -287,7 +290,7 @@ def collect_textures(layers, *, graph=False):
                                          not isinstance(name, str) or not name.endswith(".mp4")):
             raise ValueError("Invalid packed video mode")
     textures = list(dict.fromkeys(asset for asset in assets if asset[0]))
-    if len(layers) > (64 if graph else 12) or len(textures) > 10:
+    if len(layers) > (64 if graph else 12) or len(textures) > (16 if graph else 10):
         raise ValueError("Invalid layer or texture count")
     if not graph and (not layers or not textures):
         raise ValueError("Invalid layer or texture count")
@@ -311,6 +314,10 @@ def write_sequence(stream, recipe, package):
             type(split) is int and 0 <= split < count and type(offset) is int and offset in (0, 1) and
             0 <= cut <= 1):
         raise ValueError("Invalid sequence timing")
+    from import_broadcast import write_broadcast
+    if write_broadcast(stream, package, (mode, count, offset, split, cut), line=line,
+                       write_texture=write_texture, sequence_frames=sequence_frames):
+        return
     dual = ("resource/sucai_texture", "resource/matting_texture")
     single = ("resource1/texture",)
     directories = {
@@ -322,6 +329,15 @@ def write_sequence(stream, recipe, package):
         "alpha": ("resource/texture",),
     }
     sprites = {
+        "flash-bokeh": (("Untitled_2", 36),),
+        "retro-frame": (("src1", 16), ("src2", 21), ("src3", 11), ("src4", 24),
+                        ("src5a", 3), ("src6a", 3), ("src5b", 3), ("src6b", 3),
+                        ("src5c", 3), ("src6c", 3)),
+        "projector": (("X", 26),),
+        "projector-ii": (("blackframe", 40), ("LVSE", 30)),
+        "snow-mist": (("mask", 52), ("light", 52), ("snow", 52)),
+        "reel-roll": (("screen", 45),),
+        "paper-ball": (("a", 10), ("b", 10), ("c", 10), ("y", 10)),
         "white-strobe": (("shanbai", 8),),
         "wave-glitch": (("line", 14),),
         "heart-blur": (("src1", 44),),
@@ -365,7 +381,18 @@ def write_sequence(stream, recipe, package):
             folder = (root / "seq" / name).resolve(strict=True)
             if not folder.is_relative_to(package.resolve()):
                 raise ValueError("Sequence must be inside the package")
-            write_texture(stream, sequence_frames(folder, expected=expected))
+            jpeg = mode == "projector-ii" and name == "LVSE"
+            write_texture(stream, sequence_frames(folder, expected=expected, jpeg=jpeg))
+        if mode == "retro-frame":
+            for name in ("filter1", "exposure1", "exposure2"):
+                write_color_cube(stream, package, root / "image" / (name + ".png"),
+                                 write_texture=write_texture)
+        if mode == "reel-roll":
+            for name in ("9-16", "3-4", "1-1", "4-3", "16-9", "label"):
+                path = (root / "image" / (name + ".png")).resolve(strict=True)
+                if not path.is_relative_to(package.resolve()) or not path.is_file():
+                    raise ValueError("Image must be inside the package")
+                write_texture(stream, sequence_frames(path))
         if mode == "heart-blur":
             write_color_cube(stream, package, root / "image/filter.png", write_texture=write_texture)
         return
