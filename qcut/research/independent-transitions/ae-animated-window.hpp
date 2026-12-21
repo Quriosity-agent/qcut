@@ -32,8 +32,8 @@ struct AnimatedWindow {
     if (flags & 64) {
       for (auto& angle : tilt.emplace()) angle.read(archive, -36000, 36000, true);
     }
-    cx.read(archive, -16, 16);
-    cy.read(archive, -16, 16);
+    cx.read(archive, -16, 16, true);
+    cy.read(archive, -16, 16, true);
     width.read(archive, 0, 32);
     height.read(archive, 0, 32);
     degrees.read(archive, -36000, 36000, true);
