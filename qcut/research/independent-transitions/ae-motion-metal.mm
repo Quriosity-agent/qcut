@@ -16,6 +16,48 @@ vertex Varying fullFrame(uint id [[vertex_id]]) {
   return {float4(uv * 2 - 1, 0, 1), uv};
 }
 
+float2 grainGradient(float2 cell, float seed) {
+  float3 p = fract(cell.xyx * float3(.1031f, .103f, .0973f));
+  p += dot(p, p.yzx + (33.33f + seed));
+  return 2 * fract((p.x + p.yz) * p.zy) - 1;
+}
+
+float paperNoise(float2 uv, float spacing, float seed) {
+  float2 tile = floor(uv);
+  float2 t = fract(uv);
+  float2 curve = t * t * (10 + t * (6*t - 15));
+  float a = dot(grainGradient(tile * spacing, seed), t);
+  float b = dot(grainGradient((tile + float2(1,0)) * spacing, seed), t - float2(1,0));
+  float c = dot(grainGradient((tile + float2(0,1)) * spacing, seed), t - float2(0,1));
+  float d = dot(grainGradient((tile + 1) * spacing, seed), t - 1);
+  return mix(mix(a,b,curve.x),mix(c,d,curve.x),curve.y);
+}
+
+float paperOctave(float2 uv, float count, float seed) {
+  float a = paperNoise(uv * count, 500.f / count, seed);
+  float b = paperNoise(uv * count, 300.f / count, seed);
+  return mix(a,b,.4f);
+}
+
+fragment float4 paperFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
+                            constant float4& params [[buffer(0)]]) {
+  float4 color = image.read(uint2(pixel.point.xy));
+  float2 uv = pixel.uv * float2(float(image.get_width()) / image.get_height(), 1);
+  float3 dye;
+  for (int k=0;k<3;k++) {
+    float seed = float(k*2);
+    float g1 = paperOctave(uv, params.y, seed);
+    float g2 = paperOctave(uv, 2*params.y, seed);
+    dye[k] = .5f + 5.5f * mix(g1,g2,params.z);
+  }
+  float average = dot(dye,float3(.42f,1.414f,.18f)/2.014f);
+  dye = mix(float3(average),dye,params.w*2);
+  float lift = .5f*(1-smoothstep(130.f / 255,150.f / 255,dot(color.rgb,float3(.299f,.587f,.114f))));
+  float3 grain = color.rgb + min(color.rgb,1-color.rgb)*(2*dye-1);
+  grain += lift*(1-grain)*max(2*dye-1,0.f);
+  return float4(mix(color.rgb,grain,params.x),color.a);
+}
+
 fragment float4 blurFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
                           constant Settings& p [[buffer(0)]]) {
   if (p.zoomAmount == 0) return motionBlur(image, pixel.uv, p.offsets, p.taps);
@@ -109,9 +151,11 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> tilt;
   id<MTLRenderPipelineState> pan;
   id<MTLRenderPipelineState> zoom;
+  id<MTLRenderPipelineState> grain;
   MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")),
-                zoom(raster(@"fullFrame", @"centeredZoomFrame")) {}
+                zoom(raster(@"fullFrame", @"centeredZoomFrame")),
+                grain(raster(@"fullFrame", @"paperFrame")) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -152,6 +196,10 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
   }
 }
 }  // namespace
+
+bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::array<float, 4>& params) {
+  return motionPass(image, src, dst, params, &MotionGPU::grain);
+}
 
 bool metalCenteredZoom(const Sampler& image, Pixels src, Output dst, float amount, float centerY) {
   return motionPass(image, src, dst, std::array{amount, centerY}, &MotionGPU::zoom);
