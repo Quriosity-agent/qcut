@@ -15,11 +15,14 @@ class GoldSpotsTests(MediaFixture):
         self.folder = self.resource.parent / "image"
         self.folder.mkdir(exist_ok=True)
 
-    def plates(self, palette=(255, 220, 145), size=512, encoding="JPEG"):
+    def plates(self, palette=(255, 220, 145), size=512, encoding="JPEG", lower_color=None):
         from PIL import Image
 
         Image.new("RGB", (size, size), (80, 44, 164)).save(self.folder / "filter_bg.png")
-        Image.new("RGB", (16, 16), palette).save(self.folder / "warmColor.png", format=encoding)
+        texture = Image.new("RGB", (16, 16), palette)
+        if lower_color:
+            texture.paste(lower_color, (0, 8, 16, 16))
+        texture.save(self.folder / "warmColor.png", format=encoding)
         self.build(replace=True)
 
     def test_color_cube_timing(self):
@@ -38,7 +41,10 @@ class GoldSpotsTests(MediaFixture):
         for row in range(6, h, 14):
             for col in range(5, w, 14):
                 image[row:row + 4, col:col + 4, :3] = 255
-        warm, dark = self.highlight_pair(image)
+        warm, dark = self.highlight_pair(image, palette=(255, 0, 0), lower_color=(0, 0, 255))
+        center = (warm.astype(int) - dark)[h // 3:2 * h // 3]
+        self.assertGreater(int(center[..., 0].max()), 25)
+        self.assertEqual(int(center[..., 2].max()), 0)
         self.assertGreater(int(warm[..., 0].max()), int(dark[..., 0].max()) + 25)
         self.assertTrue((warm[..., 3] == 255).all())
 
@@ -58,7 +64,7 @@ class GoldSpotsTests(MediaFixture):
             self.assertGreater(int(edge.max()), 10)
         self.assertEqual(int(difference[48, 157]), 0)
 
-    def highlight_pair(self, image):
+    def highlight_pair(self, image, **palette):
         h, w = image.shape[:2]
         left, right = self.root / "left", self.root / "right"
         left.write_bytes(image.tobytes())
@@ -73,7 +79,7 @@ class GoldSpotsTests(MediaFixture):
             ], check=True, env=self.env, timeout=10)
             return np.frombuffer(out.read_bytes(), np.uint8).reshape(3, h, w, 4)[1]
 
-        self.plates()
+        self.plates(**palette)
         warm = frame("warm")
         self.plates(palette=(0, 0, 0))
         dark = frame("dark")
