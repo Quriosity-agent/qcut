@@ -1,6 +1,5 @@
 """Convergence uses all four motion fields on the same 60-frame clock."""
 
-import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -52,19 +51,6 @@ class ConvergenceTests(MediaFixture):
         self.assertEqual(self.render("seq-unit", n=5, width=7, height=11,
                                      colors=(black, black))[2], frames[60])
 
-    def render_pattern(self, count, left, right, label):
-        height, width = left.shape[:2]
-        half = count // 2
-        a, b, out = (self.root / name for name in ("a", "b", f"{label}.rgba"))
-        a.write_bytes(left.tobytes() * half)
-        b.write_bytes(right.tobytes() * (count - half))
-        subprocess.run([
-            self.binary, "--preset", "seq-unit", "--frames", str(count),
-            "--width", str(width), "--height", str(height), "--input-a", a,
-            "--input-b", b, "--output", out,
-        ], env=self.env, check=True, timeout=20)
-        return np.fromfile(out, dtype=np.uint8).reshape(count, height, width, 4)
-
     def test_background_uses_incoming_grain_and_independent_clock(self):
         from PIL import Image
 
@@ -73,12 +59,12 @@ class ConvergenceTests(MediaFixture):
         black[..., 3] = 255
         ramp = black.copy()
         ramp[..., 2] = np.arange(64) * 4
-        masked = self.render_pattern(41, black, ramp, "masked")
+        masked = self.render_frames(black, ramp, preset="seq-unit", n=41)
         path = self.resource.parent / "image/mask.png"
         Image.new("RGB", (500, 500), "white").save(path)
         with patch("ae_video.decode_video", side_effect=flow):
             self.build(replace=True)
-        filled = self.render_pattern(41, black, ramp, "filled")
+        filled = self.render_frames(black, ramp, preset="seq-unit", n=41)
 
         # Tick 23/89 lands strictly between samples 10 and 11.
         np.testing.assert_array_equal(masked[:11], filled[:11])
@@ -96,7 +82,7 @@ class ConvergenceTests(MediaFixture):
         gradient[..., 3] = 255
 
         def render(count):
-            return self.render_pattern(count, gradient, gradient[:, ::-1], count)
+            return self.render_frames(gradient, gradient[:, ::-1], preset="seq-unit", n=count)
 
         full = render(41)
         np.testing.assert_array_equal(full[:-1], render(40))
@@ -105,11 +91,10 @@ class ConvergenceTests(MediaFixture):
     def test_luminance_band_spread(self):
         self.plates()
         middle = {}
+        black = np.full((36, 64, 4), (0, 0, 0, 255), dtype=np.uint8)
         for gray in (48, 110, 190, 230):
-            source = (gray, gray, gray, 255)
-            self.render("seq-unit", n=17, width=64, height=36,
-                        colors=(source, (0, 0, 0, 255)))
-            output = np.fromfile(self.root / "seq-unit.rgba", np.uint8).reshape(17, 36, 64, 4)
+            source = np.full_like(black, (gray, gray, gray, 255))
+            output = self.render_frames(source, black, preset="seq-unit", n=17)
             # The synthetic sparks affect only red. Green isolates the keyed layers.
             green = output[..., 1]
             self.assertTrue(np.all(output[..., 3] == 255))
