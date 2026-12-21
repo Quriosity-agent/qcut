@@ -2,7 +2,15 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import {
 	clearExportJobsForTests,
 	getExportJobStatus,
@@ -12,6 +20,7 @@ import { collectVideoTransitions } from "../claude/handlers/claude-export-handle
 import { renderJianyingTimelineTransitions } from "../jianying-transition/render";
 import { inspectJianyingTransitionRuntime } from "../jianying-transition/runtime-discovery";
 import { MOVE_LEFT } from "../native-pipeline/transitions/independent-presets";
+import { prepareIndependentRuntime } from "../native-pipeline/transitions/independent-runtime";
 import type { ClaudeTimeline, ClaudeTransition } from "../types/claude-api";
 
 vi.mock("electron", () => ({
@@ -249,6 +258,11 @@ async function renderCuts({
 describe.skipIf(!existsSync(ffmpeg) || !existsSync(path.join(bin, "ffprobe")))(
 	"Native editor transition videos",
 	() => {
+		// A clean checkout compiles the C++ host before the export clock starts.
+		beforeAll(async () => {
+			await prepareIndependentRuntime();
+		}, 180_000);
+
 		it("renders even and odd left slides once, leaving a customized slide in the FFmpeg graph with sound", async () => {
 			const { job, outputPath } = await renderCuts({
 				cuts: [lab, local, { ...lab, direction: "left" }],
