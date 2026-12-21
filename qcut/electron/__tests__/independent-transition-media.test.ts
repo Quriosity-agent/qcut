@@ -52,6 +52,16 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 			"exposure-push",
 			"twister",
 			"flash-strips",
+			"wave-slide-right",
+			"soft-memory",
+			"pearl-blur",
+			"lua-triple-flash",
+			"camera-tunnel",
+			"camera-panel-slice",
+			"camera-glass-flip",
+			"camera-rebuild",
+			"camera-flash-fall",
+			"camera-saw-glitch",
 			"camera-photo-flip",
 			"camera-film-drop",
 			"camera-page-glint",
@@ -62,10 +72,17 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 		])
 	);
 	expect(base.length).toBeGreaterThanOrEqual(118);
-	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(191);
+	expect(MEDIA_CATALOG.length).toBeGreaterThanOrEqual(198);
 	expect(MEDIA_CATALOG.map(({ id }) => id)).toEqual(
 		expect.arrayContaining([
 			"ae-leaf-window",
+			"ae-window-drift",
+			"ae-window-stack",
+			"ae-air-particles",
+			"ae-soccer-turn",
+			"ae-pop-flash",
+			"seq-white-strobe",
+			"seq-wave-glitch",
 			"ae-flipping-book",
 			"ae-page-drop",
 			"ae-glitch-collage",
