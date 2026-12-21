@@ -104,6 +104,30 @@ class GaussianBlur {
     });
   }
 
+  void oblique(Pixels src, Output dst, float ux, float uy, float radius) {
+    struct Offset { float x, y, weight; };
+    std::vector<Offset> offsets;
+    for (int j = 1; j <= samples_; ++j) {
+      const float t = j / samples_;
+      const float w = std::exp(-4.5f * t * t * (ux * ux + uy * uy));
+      for (int sign : {-1, 1}) offsets.push_back({sign * t * radius * ux * size.width,
+                                                 sign * t * radius * uy * size.height, w});
+    }
+    parallelPass(size, dst, [&](float x, float y, std::size_t i) {
+      Color c = readColor(src, i);
+      float sum = 1;
+      for (auto tap : offsets) {
+        const float u = x + tap.x, v = y + tap.y;
+        if (u < 0 || v < 0 || u > size.width || v > size.height) continue;
+        const auto s = size.sampleXY(src, u, v);
+        for (int k = 0; k < 4; ++k) c[k] += s[k] * tap.weight;
+        sum += tap.weight;
+      }
+      for (auto& channel : c) channel /= sum;
+      return c;
+    });
+  }
+
   static std::size_t reduce(std::size_t dimension, float amount, bool directional) {
     if (directional) {
       // Lua truncates the product in double precision (180 * .7 maps to 125).
@@ -135,7 +159,8 @@ class GaussianBlur {
   }
 
   void filter(const Sampler& full, Pixels src, Output dst, Output reduced, Output filtered,
-            float amount, float strength, float quality, float dither, bool vertical, bool both = false) {
+            float amount, float strength, float quality, float dither, bool vertical, bool both = false,
+            float radians = 0) {
     const float radius = radiusFor(full, amount) * strength;
     const float ratio = vertical ? float(size.height) / full.height : float(size.width) / full.width;
     samples_ = (directional_ ? directionalSamples(amount) : samples(amount)) * strength *
@@ -144,7 +169,13 @@ class GaussianBlur {
       return full.sampleXY(src, x * full.width / size.width, y * full.height / size.height);
     });
     const float uvScale = radiusFor(full, 1000) / (vertical ? full.height : full.width);
-    convolve(reduced, filtered, vertical, radius * ratio, dither, uvScale);
+    if (radians != 0) {
+      const float base = radiusFor(full, 1000);
+      oblique(reduced, filtered, base * std::cos(radians) / full.width,
+              base * std::sin(radians) / full.height, radius / base);
+    } else {
+      convolve(reduced, filtered, vertical, radius * ratio, dither, uvScale);
+    }
     if (both) {
       convolve(filtered, reduced, true, radius * size.height / full.height, dither);
       std::swap(filtered, reduced);
