@@ -64,8 +64,8 @@ REPLAY = r"""
 """
 
 
-def run_optical_probe(*, stem, body, gradient=False):
-    source = MAIN.replace("@header@", f"{stem}.hpp")
+def run_optical_probe(*, stem, body, gradient=False, header=None):
+    source = MAIN.replace("@header@", f"{header or stem}.hpp")
     source += GRADIENT + body + REPLAY if gradient else body
     source += "\n}\n"
     root = Path(__file__).resolve().parent
