@@ -498,5 +498,19 @@
 		"packageHash": "cdf272c47c56a12b2779a2179f2eefe0",
 		"mode": "heart-blur",
 		"frames": 44
+	},
+	{
+		"id": "seq-white-strobe",
+		"resourceId": "7306818286413419017",
+		"packageHash": "6bcf7097763398231b2c899c0534ad69",
+		"mode": "white-strobe",
+		"frames": 8
+	},
+	{
+		"id": "seq-wave-glitch",
+		"resourceId": "7223312837320380983",
+		"packageHash": "18729f84421a06fe71911dff2811c563",
+		"mode": "wave-glitch",
+		"frames": 14
 	}
 ]
