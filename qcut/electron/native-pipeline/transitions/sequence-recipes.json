@@ -680,5 +680,19 @@
 		"packageHash": "1d0642ba774a813268c957cca7ea400e",
 		"mode": "spotlight",
 		"frames": 42
+	},
+	{
+		"id": "seq-pulse-white",
+		"resourceId": "7343136487182963211",
+		"packageHash": "313a6e1f1ddce5b54d27af4b740466db",
+		"mode": "pulse-white",
+		"frames": 31
+	},
+	{
+		"id": "seq-cyan-sweep",
+		"resourceId": "7275176500381356599",
+		"packageHash": "9683d16fc07faca8ef2ac58fb382d9e5",
+		"mode": "cyan-sweep",
+		"frames": 30
 	}
 ]
