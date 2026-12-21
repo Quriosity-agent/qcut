@@ -1150,3 +1150,64 @@ describe("original input deadline", () => {
 		}
 	});
 });
+
+describe("keyboard press timing", () => {
+	it("keeps default dwell and supports immediate release without skipping keyUp", async () => {
+		const sleep = vi.fn(async () => {});
+		const { controller, debuggerCommands } = createPointerHarness({ sleep });
+		await controller.pressKeys({ keys: ["Tab"] });
+		expect(sleep.mock.calls).toEqual([[{ durationMs: 35 }]]);
+		sleep.mockClear();
+		debuggerCommands.length = 0;
+		await controller.pressKeys({
+			keys: ["Meta+a", "Tab"],
+			holdMs: 0,
+			intervalMs: 0,
+		});
+		expect(sleep).not.toHaveBeenCalled();
+		expect(debuggerCommands.map(({ params }) => params?.type)).toEqual([
+			"rawKeyDown",
+			"keyUp",
+			"rawKeyDown",
+			"keyUp",
+		]);
+	});
+	it("keeps chord interval separate and accounts for queue delay before sending a key", async () => {
+		const sleep = vi.fn(async () => {});
+		const { controller, debuggerCommands } = createPointerHarness({ sleep });
+		await controller.pressKeys({ keys: ["a", "b"], holdMs: 9, intervalMs: 28 });
+		expect(sleep.mock.calls).toEqual([
+			[{ durationMs: 9 }],
+			[{ durationMs: 28 }],
+			[{ durationMs: 9 }],
+		]);
+		debuggerCommands.length = 0;
+		await expect(
+			controller.pressKeys({
+				keys: ["a", "b"],
+				holdMs: 300,
+				intervalMs: 50,
+				deadline: Date.now() + 620,
+			})
+		).rejects.toMatchObject({ statusCode: 504 });
+		expect(debuggerCommands).toEqual([]);
+	});
+});
+
+it("releases a held key when dwell is interrupted and accepts the next operation", async () => {
+	const { controller, debuggerCommands } = createPointerHarness({
+		sleep: async () => {
+			throw new Error("interrupted");
+		},
+	});
+	await expect(
+		controller.pressKeys({ keys: ["Tab"], holdMs: 12 })
+	).rejects.toThrow("interrupted");
+	await controller.pressKeys({ keys: ["Tab"], holdMs: 0 });
+	expect(debuggerCommands.map(({ params }) => params?.type)).toEqual([
+		"rawKeyDown",
+		"keyUp",
+		"rawKeyDown",
+		"keyUp",
+	]);
+});
