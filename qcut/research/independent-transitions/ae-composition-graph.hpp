@@ -40,6 +40,9 @@
 #include "ae-soft-glow.hpp"
 #include "ae-row-turbulence.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-stretch-shutter.hpp"
+#include "ae-halo-glow.hpp"
+#include "ae-fading-zoom.hpp"
 #include "ae-vat-panels.hpp"
 #include "ae-prism.hpp"
 #include "ae-spin-prism.hpp"
@@ -108,6 +111,7 @@ class CompositionGraph {
     std::optional<DropShadow> shadow;
     std::optional<TiltShutter> tilt;
     std::optional<PanShutter> pan;
+    std::optional<StretchShutter> stretch;
     std::optional<RowTurbulence> rowNoise;
     std::optional<PagePeel> peel;
     std::optional<FoldSheet> fold;
@@ -140,6 +144,9 @@ class CompositionGraph {
   std::array<std::vector<std::uint8_t>, Graph::surfaces> frames_;
   std::vector<std::uint8_t> crop_, scratch_;
   WaveEffect wave_;
+  HaloGlow halo_;
+  std::optional<std::vector<std::uint8_t>> history_;
+  double historyTime_ = -1;
   DeepGlow glow_;
   ChannelGlow channelGlow_;
   SpectralGlow spectral_;
@@ -274,6 +281,19 @@ class CompositionGraph {
         node.rowNoise.emplace().read(archive);
       } else if (node.op == "vat-panels") {
         node.panels.emplace().read(archive);
+      } else if (node.op == "fading-zoom") {
+        archive.record(node.strength);
+        checkMedia(a.index == b.index && node.strength >= .01f && node.strength <= 1);
+        node.amount.read(archive, 0, 1, true);
+      } else if (node.op == "halo-glow") {
+        archive.record(node.threshold, node.radius);
+        checkMedia(a.index == b.index && node.threshold >= 0 && node.threshold <= .999f &&
+                   node.radius >= .001f && node.radius <= 1);
+        node.amount.read(archive, 0, 1);
+        node.vertical.read(archive, 0, 1);
+      } else if (node.op == "stretch-shutter") {
+        checkMedia(a.index == b.index);
+        node.stretch.emplace().read(archive);
       } else if (node.op == "pan-shutter") {
         checkMedia(a.index == b.index);
         node.pan.emplace().read(archive);
@@ -467,6 +487,8 @@ class CompositionGraph {
       } else if (node.op == "displace") {
         node.amount.read(archive, -2, 2);
         node.vertical.read(archive, -2, 2);
+      } else if (node.op == "trail-over") {
+        history_.emplace();
       } else if (node.op != "straight-mix") {
         checkMedia(node.op == "wave");
         archive.record(node.mode);
@@ -516,11 +538,13 @@ class CompositionGraph {
         }
       } else if (node.op == "sheet-bulge" && time >= node.start && time < node.stop) {
         bulgeSheet(image, back, target, node.amount.at(local));
-      } else if (node.pan) {
+      } else if (node.pan || node.stretch) {
         if (time < node.start || time >= node.stop) {
           std::fill(target.begin(), target.end(), 0);
-        } else {
+        } else if (node.pan) {
           node.pan->draw(image, back, target, local);
+        } else {
+          node.stretch->draw(image, back, target, local);
         }
       } else if (node.tilt) {
         if (time < node.start || (time > node.stop && !atStop)) {
@@ -532,6 +556,11 @@ class CompositionGraph {
         }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.op == "fading-zoom") {
+        fadingZoom(image, back, target, node.amount.at(local), node.strength);
+      } else if (node.op == "halo-glow") {
+        halo_.draw(image, back, target, node.amount.at(local), node.threshold, node.radius,
+                   node.vertical.at(local));
       } else if (node.op == "legacy-gaussian") {
         GaussianBlur::fullResolution(image, back, target, node.amount.at(local), scratch_);
       } else if (node.op == "edge-bow") {
@@ -744,6 +773,14 @@ class CompositionGraph {
           base[3] = alpha + base[3] * (1 - alpha / 255);
           return base;
         });
+      } else if (node.op == "trail-over") {
+        // An interrupted render or a seek must not reuse the last rendered frame.
+        const bool adjacent = previousTime < time && historyTime_ == previousTime &&
+                              history_->size() == back.size();
+        const Pixels held = adjacent ? Pixels(*history_) : back;
+        parallelPass(image, target, [&](float, float, std::size_t i) {
+          return normal(readColor(held, i), readColor(front, i));
+        });
       } else if (node.op == "straight-mix") {
         parallelPass(image, target, [&](float, float, std::size_t index) {
           return straightMix(readColor(back, index), readColor(front, index));
@@ -805,6 +842,10 @@ class CompositionGraph {
         draw(node.group, back, front, target, local);
       }
       inputs[step.output] = target;
+    }
+    if (history_) {
+      history_->assign(out.begin(), out.end());
+      historyTime_ = time;
     }
   }
 };
