@@ -61,6 +61,12 @@ int main(int argc, char** argv) {
       .start = 0, .end = 1, .from = {4}, .to = {4},
       .easing = {0,2,1,3}, .additive = true}};
     std::cout << v[0] << ' ' << v[1] << ' ' << v[2] << ' ' << pulse.at(.25)->front();
+  } else if (mode == "orbit-motion") {
+    const MotionPath<1> scale({50}, {50}, {50}, {50}, std::sqrt(3.));
+    const MotionPath<1> depth({2160}, {2160}, {3297.140009215}, {3297.140009215});
+    const auto t = Easing{.35, 0, .62, .71}.sample(.65 * 1.79999 / 1.2);
+    std::cout << scale.sample(t)[0] << ' ' << depth.sample(.725)[0]
+              << ' ' << scale.sample(0)[0] << ' ' << scale.sample(1)[0];
   } else if (mode == "spatial") {
     const MotionPath<2> path({0,0}, {0,1}, {8,6}, {8,0});
     const Track<2> track{{
@@ -139,6 +145,13 @@ class AEKeyframeTests(unittest.TestCase):
         ]
         for actual, target in zip(row[2:], expected):
             self.assertAlmostEqual(actual, target, delta=1e-7)
+
+    def test_orbit_spatial_scale_and_camera_depth(self):
+        scale, depth, start, end = map(float, self.probe("orbit-motion")[0].split())
+        # The equal-valued scale keys still run through the arc-length table.
+        self.assertAlmostEqual(scale, 49.99609375, delta=1e-5)
+        self.assertAlmostEqual(depth, 2984.4255822571, delta=1e-8)
+        self.assertEqual((start, end), (50, 50))
 
     def test_invalid_intervals_and_nonfinite_seek(self):
         self.assertEqual(self.probe("invalid"), ["1 1 1 1 1 1"])
