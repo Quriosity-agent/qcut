@@ -3,6 +3,15 @@
 _GRADE = ("AmazingFeature/effects/lumi_adjust/resource", "lut_combine_all", (0,))
 
 _LAYOUTS = {
+    "spring-flare": (
+        ("AmazingFeature/seq/a", "a_{}", range(53)),
+        ("AmazingFeature/seq/b", "b_{}", range(54)),
+    ),
+    "film-hold": (
+        ("AmazingFeature/seq/clipname2", "clipname2_{:03d}", range(1, 31)),
+        ("AmazingFeature/image", "Filter", (0,)),
+        ("AmazingFeature/image", "Filter_Exposure", (0,)),
+    ),
     "magnifier": tuple(("AmazingFeature/image", name, (0,)) for name in
                        ("10_12", "9", "7", "Mask_00000", "4", "2")),
     "gold-spots": (
