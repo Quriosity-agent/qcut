@@ -113,6 +113,7 @@ class MediaArchive {
     return tex;
   }
 
+  bool hasNextTexture() { return std::uint64_t(file_.tellg()) < length_; }
   void finishIndex() { checkMedia(std::uint64_t(file_.tellg()) == length_); }
 
   // Keep the frame index and just the most recently used image per texture.
