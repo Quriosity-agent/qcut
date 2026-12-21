@@ -9,6 +9,7 @@
 #include "sequence-glitch-blur.hpp"
 #include "sequence-flip-rush.hpp"
 #include "sequence-lightning.hpp"
+#include "sequence-arc-flash.hpp"
 #include "sequence-peel.hpp"
 #include "sequence-camera-flash.hpp"
 #include "sequence-thermal.hpp"
@@ -35,6 +36,7 @@ class Sequence {
   std::optional<GlitchBlur> glitch_;
   std::optional<ae::FlipRush> flip_;
   std::optional<Lightning> lightning_;
+  std::optional<ArcFlash> arcFlash_;
   std::optional<Peel> peel_;
   std::optional<CameraFlash> camera_;
   std::optional<Thermal> thermal_;
@@ -70,7 +72,8 @@ class Sequence {
                    (mode_ == "overlay" || mode_ == "straight" || mode_ == "alpha" ||
                     mode_ == "matte" || mode_ == "flipped" || mode_ == "screen" ||
                     mode_ == "add" || mode_ == "film" || mode_ == "flare" ||
-                    fixedLayout() || mode_ == "lightning" || mode_ == "peel" ||
+                    fixedLayout() || mode_ == "lightning" || mode_ == "arc-flash" ||
+                    mode_ == "peel" ||
                     mode_ == "straight-wide" || SequenceSprites::supports(mode_) ||
                     SequenceFilms::supports(mode_) || SequenceBroadcast::supports(mode_)));
     return archive_.readTexture();
@@ -101,6 +104,10 @@ class Sequence {
       ae::checkMedia(count_ == 69 && offset_ == 0 && split_ == 0 && cut_ == .5);
       lightning_.emplace(archive_, plate_);
     }
+    if (mode_ == "arc-flash") {
+      ae::checkMedia(count_ == 41 && offset_ == 0 && split_ == 0 && cut_ == .5);
+      arcFlash_.emplace(archive_, plate_);
+    }
     if (mode_ == "peel") {
       ae::checkMedia(count_ == 83 && offset_ == 0 && split_ == 0 && cut_ == .5);
       peel_.emplace(archive_);
@@ -129,6 +136,7 @@ class Sequence {
     if (thermal_) return thermal_->render(image_, archive_, plate_, a, b, out, p);
     if (gold_) return gold_->render(image_, archive_, plate_, a, b, out, p);
     if (lightning_) return lightning_->render(image_, archive_, plate_, a, b, out, p);
+    if (arcFlash_) return arcFlash_->render(image_, archive_, plate_, a, b, out, p);
     if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
