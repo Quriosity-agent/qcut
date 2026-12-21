@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include <optional>
 #include <vector>
 
 namespace qcut::transitions::ae {
@@ -162,7 +163,7 @@ class GaussianBlur {
 
   void filter(const Sampler& full, Pixels src, Output dst, Output reduced, Output filtered,
             float amount, float strength, float quality, float dither, bool vertical, bool both = false,
-            float radians = 0) {
+            std::optional<float> direction = std::nullopt) {
     const float radius = radiusFor(full, amount) * strength;
     const float ratio = vertical ? float(size.height) / full.height : float(size.width) / full.width;
     samples_ = (directional_ ? directionalSamples(amount) : samples(amount)) * strength *
@@ -171,12 +172,12 @@ class GaussianBlur {
       return full.sampleXY(src, x * full.width / size.width, y * full.height / size.height);
     });
     const float uvScale = radiusFor(full, 1000) / (vertical ? full.height : full.width);
-    if (radians != 0) {
+    if (direction) {
       const float base = radiusFor(full, 1000);
       // A single directional pass samples the reduced texture directly into
       // the output camera. Only stacked passes need an intermediate target.
-      oblique(reduced, both ? filtered : dst, base * std::cos(radians) / full.width,
-              base * std::sin(radians) / full.height, radius / base, both ? size : full);
+      oblique(reduced, both ? filtered : dst, base * std::cos(*direction) / full.width,
+              base * std::sin(*direction) / full.height, radius / base, both ? size : full);
       if (!both) return;
     } else {
       convolve(reduced, filtered, vertical, radius * ratio, dither, uvScale);
