@@ -24,6 +24,8 @@ FIELDS = {
     "bulge": {"height", "radius"},
     "sweep-blur": {"amount", "degrees", "quality"},
     "bezier-patch": {"points"},
+    "bridge-backing": set(),
+    "analog-signal": {"amount", "strength", "dispersion", "quality", "sharpen"},
     "signal-filter": {"amount"},
     "channel-glow": {"amount", "threshold"},
     "light-grade": {"amount", "contrast", "pivot", "opacity"},
@@ -95,6 +97,7 @@ UNARY_OPS = {
     "legacy-gaussian", "edge-bow",
     "arch", "bulge",
     "sweep-blur", "bezier-patch",
+    "analog-signal", "bridge-backing",
     "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
@@ -363,6 +366,12 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
         elif op in ("channel-glow", "wide-channel-glow"):
             write_track(stream, line, node.get("amount", 1), (1, 0, 1))
             write_track(stream, line, node.get("threshold", .5), (.5, 0, 1))
+        elif op == "analog-signal":
+            from import_ae_media import write_signal_cube
+            for key, default, limit in (("amount", 0, 1.2), ("strength", 1, 1), ("dispersion", 0, 2),
+                                        ("quality", 0, 1), ("sharpen", 0, .1)):
+                write_track(stream, line, node.get(key, default), (default, 0, limit))
+            write_signal_cube(stream, root)
         elif op == "signal-filter":
             from import_ae_media import write_signal_cube
             write_track(stream, line, node.get("amount", 1), (1, 0, 1))
