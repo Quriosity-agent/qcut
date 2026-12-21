@@ -1,10 +1,13 @@
 // @vitest-environment node
 
+import { execFile } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import type { Page } from "@playwright/test";
+import ffmpegStaticPath from "ffmpeg-static";
 import { describe, expect, it, vi } from "vitest";
 import {
 	finalFrameEntries,
@@ -75,20 +78,80 @@ describe("Electron screencast lifecycle", () => {
 		});
 		const start = () =>
 			startElectronScreencast({ page: page as unknown as Page, outputPath });
-		const expectClean = async () => {
+		const expectClean = async ({ published = false } = {}) => {
 			expect(session.listenerCount("Page.screencastFrame")).toBe(0);
 			expect(page.listenerCount("close")).toBe(0);
 			expect(session.detach).toHaveBeenCalledOnce();
-			expect(await readdir(folder)).toEqual([]);
+			expect(await readdir(folder)).toEqual(published ? ["screen.mp4"] : []);
 		};
 		return {
 			page,
+			outputPath,
 			session,
 			start,
 			expectClean,
 			dispose: () => rm(folder, { recursive: true, force: true }),
 		};
 	}
+
+	it("publishes a decodable MP4 once and cleans up staged frames", async () => {
+		if (!ffmpegStaticPath) throw new Error("ffmpeg-static is unavailable");
+		const ffmpeg = promisify(execFile);
+		const { stdout } = await ffmpeg(
+			ffmpegStaticPath,
+			[
+				"-nostdin",
+				"-v",
+				"error",
+				"-f",
+				"lavfi",
+				"-i",
+				"color=blue:s=64x48",
+				"-frames:v",
+				"1",
+				"-c:v",
+				"mjpeg",
+				"-threads",
+				"1",
+				"-f",
+				"image2pipe",
+				"pipe:1",
+			],
+			{ encoding: "buffer" }
+		);
+		const { session, outputPath, start, expectClean, dispose } =
+			await fixture();
+		const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+		try {
+			const stop = await start();
+			session.emit("Page.screencastFrame", {
+				data: stdout.toString("base64"),
+				metadata: {},
+				sessionId: 1,
+			});
+			clock.mockReturnValue(1500);
+			const done = stop();
+			expect(stop()).toBe(done);
+			await done;
+			expect(stop()).toBe(done);
+			await expectClean({ published: true });
+			const { stderr } = await ffmpeg(ffmpegStaticPath, [
+				"-nostdin",
+				"-hide_banner",
+				"-xerror",
+				"-i",
+				outputPath,
+				"-f",
+				"null",
+				"-",
+			]);
+			expect(stderr).toContain("Video: h264");
+			verifyScreenDuration({ report: stderr, elapsed: 0.5 });
+		} finally {
+			clock.mockRestore();
+			await dispose();
+		}
+	}, 20_000);
 
 	it("removes old output and temporary files when capture fails to start", async () => {
 		const { session, start, expectClean, dispose } = await fixture();
