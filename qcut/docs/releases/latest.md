@@ -1,17 +1,19 @@
 ---
-version: "2026.12.21.1"
+version: "2026.12.21.2"
 date: "2026-12-21"
 channel: "stable"
 ---
 
-# QCut v2026.12.21.1
+# QCut v2026.12.21.2
 
 ### Added
 
-- On supported Macs, QCut can render transitions locally in the timeline preview and during export. Choose adjacent clips on the same track to apply a transition. (#552)
-- Use `qcut transition doctor --engine independent` to check which transitions are available. To render two clips from the command line, use `qcut transition render --engine independent` with a preset and input paths. (#552)
+- Automate repeated editor clicks with `--hold-ms`. Set both `--duration-ms 0` and `--hold-ms 0` for immediate clicks, or batch several named cursors in one `editor:pointer:sequence` command. (#551)
+- Record timestamped Electron test videos and compare multi-track audio, color grading and subtitle workflows with the new desktop tests. (#551)
 
-### Changed
+### Fixed
 
-- The independent renderer streams frames through one process across multiple cuts. It checks the preset ID and resource version so a different local asset cannot silently replace a selected effect. (#552)
-- With Metal available, the macOS build includes 248 effects. Compiling the repository recipes adds 14 more. Another 220 require media prepared locally from matching assets. Those assets are not included in the release. (#552)
+- Apply a basic color grade to all eligible clips even when color wheels are disabled. Each destination keeps its masks and keyframes. Locked tracks and audio are skipped. (#551)
+- Match static ellipse and rectangle mask feathering more closely between preview and export, including near frame edges. (#551)
+- Accept the `2k` and `4k` recording presets. On supported systems, UHD screen recording uses H.264 to keep the final actions in the video. (#551)
+- Handle repeated stop requests and stalled writes without finalizing a recording twice. If MP4 conversion fails, the pointer CLI reports the failure and preserves the original capture. (#551)
