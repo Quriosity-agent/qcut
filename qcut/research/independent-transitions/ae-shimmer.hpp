@@ -22,7 +22,6 @@ struct Shimmer {
     });
   }
 
- private:
   static float texel(float p, int extent) {
     return std::clamp(std::nearbyint(p * 256) / 256 - .5f, 0.f, float(extent - 1));
   }
@@ -48,13 +47,14 @@ struct Shimmer {
     }
   };
 
-  // Combine the 101 fractional Gaussian taps sharing an input texel.
-  static std::vector<float> weights(float spacing, float phase) {
-    const int span = int(std::ceil(spacing * 50 + phase));
+  // Combine fractional Gaussian taps sharing an input texel.
+  static std::vector<float> weights(float spacing, float phase, int radius = 50,
+                                    float sigma = 25, float centerWeight = 1) {
+    const int span = int(std::ceil(spacing * radius + phase));
     std::vector<float> taps(2 * span + 1);
     float sum = 0;
-    for (int i = -50; i <= 50; ++i) {
-      const float weight = std::exp(-.5f * i * i / 625);
+    for (int i = -radius; i <= radius; ++i) {
+      const float weight = i == 0 ? centerWeight : std::exp(-.5f * i * i / (sigma * sigma));
       const float offset = std::nearbyint((phase + i * spacing) * 256) / 256;
       const int left = int(std::floor(offset));
       const float part = weight * (offset - left);
@@ -66,6 +66,7 @@ struct Shimmer {
     return taps;
   }
 
+ private:
   static Field smooth(const Sampler& image, const Sampler& size, Pixels height, float blur) {
     const int w = std::max(1, int(image.width / 4)), h = std::max(1, int(image.height / 4));
     const Sampler small(w, h);
