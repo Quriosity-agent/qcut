@@ -2,7 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "ae-blend.hpp"
-#include "sequence-curves.hpp"
+#include "sequence-curve.hpp"
 #include "ae-layers.hpp"
 #include <numbers>
 
@@ -23,7 +23,7 @@ class SequenceProjector {
                                {.105368, .919969},  {-2.019326, -.179555}, {.089668, .987171},
                                {-.015164, .904866}, {.671807, 2.955046},   {.079926, 5. / 6}};
     const int i = std::clamp(int(t) - 2, 0, 14);
-    double f = sequenceEase(t - i - 2, {1. / 6, y[i][0], 5. / 6, y[i][1]});
+    double f = scriptedSequenceCurve(t - i - 2, {1. / 6, y[i][0], 5. / 6, y[i][1]});
     return std::pow(.75, -std::lerp(level[i], level[i + 1], f));
   }
 
@@ -110,10 +110,10 @@ class SequenceProjector {
     const bool left = p < .4;
     const float w = image.width, h = image.height;
     const auto dust = archive.fetch(plate, int(t));
-    const float angle = left ? -15 * sequenceEase((t * 1.000001 - 4) / 6, {.33333333, 0, .66666667, 1})
-                             : 30 * (1 - sequenceEase((t - 16) / 6, {1. / 6, 1. / 6, .22, 1}));
-    const float move = left ? sequenceEase((t * 1.000001 - 4) / 6, {.333333, 0, .666667, 1})
-                            : sequenceEase((t - 16) / 6, {.166667, .166667, .666667, 1}) - 1;
+    const float angle = left ? -15 * scriptedSequenceCurve((t * 1.000001 - 4) / 6, {.33333333, 0, .66666667, 1})
+                             : 30 * (1 - scriptedSequenceCurve((t - 16) / 6, {1. / 6, 1. / 6, .22, 1}));
+    const float move = left ? scriptedSequenceCurve((t * 1.000001 - 4) / 6, {.333333, 0, .666667, 1})
+                            : scriptedSequenceCurve((t - 16) / 6, {.166667, .166667, .666667, 1}) - 1;
     const float slope = std::sin(-angle * rad);
     source_.resize(out.size());
     work_.resize(out.size());
@@ -126,13 +126,13 @@ class SequenceProjector {
       return c;
     });
     const int radius =
-        std::floor(22.5 * (left ? sequenceEase(t * 1.000001 - 4, {1. / 3, 0, 5. / 6, 1})
-                                : 1 - sequenceEase((t - 19) / 3, {1. / 6, 0, 5. / 6, 1})));
+        std::floor(22.5 * (left ? scriptedSequenceCurve(t * 1.000001 - 4, {1. / 3, 0, 5. / 6, 1})
+                                : 1 - scriptedSequenceCurve((t - 19) / 3, {1. / 6, 0, 5. / 6, 1})));
     blur(image, source_, work_, radius, 4);
 
-    const float reach = left ? 91 * rad * (1 - sequenceEase(t / 10, {1, 0, 2. / 3, .778461538}))
+    const float reach = left ? 91 * rad * (1 - scriptedSequenceCurve(t / 10, {1, 0, 2. / 3, .778461538}))
                              : -1.3 * std::atan(1202 * h / (490 * w)) *
-                                   sequenceEase((t - 15) / 10, {1. / 6, 1. / 6, .39, 1});
+                                   scriptedSequenceCurve((t - 15) / 10, {1. / 6, 1. / 6, .39, 1});
     const float fade =
         left ? (80 + 120 * std::clamp((t - 2) / 5, 0., 1.) - 200 * std::clamp(t - 9, 0., 1.)) / 900
              : .075;
@@ -151,7 +151,7 @@ class SequenceProjector {
   static float scaleAt(double t, bool front) {
     constexpr float start[] = {1, .99, .96, .95};
     constexpr float end[] = {.88, .885, .915, .94, .99, 1};
-    if (front && t >= 3) return .95 - .08 * sequenceEase((t - 3) / 2, {1. / 6, 1. / 6, .703305424, 1});
+    if (front && t >= 3) return .95 - .08 * scriptedSequenceCurve((t - 3) / 2, {1. / 6, 1. / 6, .703305424, 1});
     const auto* values = front ? start : end;
     const double a = std::clamp(t - (front ? 0 : 32), 0., front ? 3. : 5.);
     int i = std::min(int(a), front ? 2 : 4);
@@ -171,16 +171,16 @@ class SequenceProjector {
     const float w = image.width, h = image.height;
     const bool vertical = w <= h;
     const auto mask = archive.fetch(plate, std::min(frame, 39));
-    const auto light = archive.fetch(second, int(p * 30));
+    const auto light = archive.fetch(second, std::min(29, int(p * 30)));
     const double t = 37 * (frame / 40. + (front ? .0226 : .087));
     const double m = t + (front ? .012 * 37 : 0);
     const auto linear = [](double v) { return std::clamp(v, 0., 1.); };
-    float dx = front ? (m < 21 ? 7 * sequenceEase((m - 3) / 18, {.326509, 0, .833333, .833333})
+    float dx = front ? (m < 21 ? 7 * scriptedSequenceCurve((m - 3) / 18, {.326509, 0, .833333, .833333})
                                : 7 - 19 * linear((m - 21) / 4)) /
                            640
                      : 0;
     float dy = front ? 475.672245748 / 480 * linear((m - 21) / 4)
-                     : 898. / 480 * (1 - sequenceEase((m - 29) / 5, {.166667, .166667, .48, 1}));
+                     : 898. / 480 * (1 - scriptedSequenceCurve((m - 29) / 5, {.166667, .166667, .48, 1}));
     const float ax = vertical ? -dy : (front ? -dx : dx), ay = vertical ? -dx : dy;
     float angle =
         front ? (-.5 * linear(t - 20) + 10.5 * linear((t - 21) / 3)) : (-9 + 9 * linear((t - 32) / 4));
