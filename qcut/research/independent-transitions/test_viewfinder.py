@@ -55,6 +55,25 @@ class ViewfinderTests(MediaFixture):
                 self.assertTrue(np.all(movie[4, :, :, 3] == 255))
                 self.assertTrue(np.all(movie[4, :, :, 0][movie[4, :, :, 2] > 0] == 0))
 
+    def test_defocus_blurs_both_axes_then_restores_detail(self):
+        from PIL import Image
+
+        for path in self.create().glob("*.png"):
+            Image.new("RGBA", (8, 8)).save(path)
+        self.build()
+        y, x = np.indices((96, 128))
+        pattern = np.full((96, 128, 4), 255, dtype=np.uint8)
+        pattern[..., 0] = x % 2 * 255
+        pattern[..., 1] = y % 2 * 255
+        pattern[..., 2] = (x + y) % 2 * 255
+        movie = self.render_frames(pattern, pattern, preset="seq-unit", n=19)
+        np.testing.assert_array_equal(movie[5], pattern)
+        for frame in (2, 12):
+            with self.subTest(frame=frame):
+                interior = movie[frame, 32:-32, 32:-32, :3]
+                self.assertLess(np.ptp(interior, axis=(0, 1)).max(), 10)
+                np.testing.assert_allclose(interior.mean(axis=(0, 1)), 127.5, atol=1)
+
     def test_zero_radius_and_opaque_shutter(self):
         folder = self.create()
         from PIL import Image
