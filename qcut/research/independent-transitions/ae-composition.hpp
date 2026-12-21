@@ -41,6 +41,11 @@ class Composition {
     return pixel;
   }
 
+  Pixels fetch(const MediaLayer& layer, double time) {
+    auto& tex = textures_[layer.texture];
+    return archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
+  }
+
   void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time) {
     const float opacity = layer.opacity(time);
     if (opacity == 0) return;
@@ -107,7 +112,7 @@ class Composition {
       auto& tex = textures_[layer.texture];
       size = &tex.size;
       if (layer.crop == "split") checkMedia(size->width % 2 == 0);
-      data = archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
+      data = fetch(layer, time);
     }
     const LayerMapping mapping(layer, image_, *size, time);
     const bool clip = layer.crop == "fit" || layer.crop == "fit-adaptive" || layer.crop == "cover-clip" || layer.motion.has_value();
@@ -217,7 +222,16 @@ class Composition {
       for (const auto& layer : group.layers) draw(layer, left, right, target, t);
     };
     const double previous = at(std::max(0., progress - step_));
-    if (graph_) graph_->render(image_, a, b, out, time, compose, originalA, originalB, previous);
+    const auto field = [&](const MediaLayer& layer, double t, const Sampler& size, Output dst) {
+      const auto source = fetch(layer, t);
+      const auto& texture = textures_[layer.texture].size;
+      parallelPass(size, dst, [&](float x, float y, std::size_t) {
+        auto pixel = texture.sample(source, x / size.width, y / size.height);
+        pixel[0] = std::nearbyint(pixel[0] * 16) / 16;
+        return pixel;
+      });
+    };
+    if (graph_) graph_->render(image_, a, b, out, time, compose, field, originalA, originalB, previous);
     else compose(group_, a, b, out, time);
   }
 };
