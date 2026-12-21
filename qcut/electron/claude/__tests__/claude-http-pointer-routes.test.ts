@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	parseAgentPointerButton,
+	parseKeyboardPressRequest,
 	parseSwarmRequest,
 	parseAgentPointerClickCount,
 	parseAgentPointerDragMode,
@@ -191,5 +192,41 @@ describe("parseSwarmRequest", () => {
 		expect(() =>
 			parseSwarmRequest({ body: { durationMs, pointers: [pointer] } })
 		).toThrow();
+	});
+});
+
+describe("parseKeyboardPressRequest", () => {
+	it("preserves explicit zero and omits dwell on old requests", () => {
+		expect(
+			parseKeyboardPressRequest({ keys: [" Tab "], holdMs: 0 })
+		).toMatchObject({ keys: ["Tab"], holdMs: 0 });
+		expect(parseKeyboardPressRequest({ keys: ["a"] })).not.toHaveProperty(
+			"holdMs"
+		);
+	});
+	it.each([
+		"0",
+		null,
+		-1,
+		10001,
+		Infinity,
+		NaN,
+		true,
+	])("rejects invalid hold %j", (holdMs) => {
+		expect(() => parseKeyboardPressRequest({ keys: ["Tab"], holdMs })).toThrow(
+			/holdMs/
+		);
+	});
+	it("budgets the entire chord sequence including intervals", () => {
+		expect(() =>
+			parseKeyboardPressRequest({
+				keys: ["a", "b"],
+				holdMs: 7490,
+				intervalMs: 20,
+			})
+		).toThrow(/Insufficient/);
+		expect(
+			parseKeyboardPressRequest({ keys: ["Tab"], holdMs: 10000 })
+		).toMatchObject({ holdMs: 10000 });
 	});
 });
