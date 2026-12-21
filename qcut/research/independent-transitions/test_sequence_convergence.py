@@ -20,7 +20,13 @@ class ConvergenceTests(MediaFixture):
         for i in range(60):
             Image.new("RGB", (720, 720), (i, 0, 0)).save(root / f"seq/in/in_{i:02}.png")
         for key, side in (("filter", 512), ("mask", 500), ("dark", 1080)):
-            Image.new("RGB", (side, side)).save(root / f"image/{key}.png")
+            if key == "filter":
+                y, x = np.indices((side, side))
+                rgb = np.stack((x % 64, y % 64, 8 * (y // 64) + x // 64), axis=-1)
+                image = Image.fromarray(np.rint(rgb * (255 / 63)).astype(np.uint8))
+            else:
+                image = Image.new("RGB", (side, side))
+            image.save(root / f"image/{key}.png")
         for key in ("Dark", "Middle", "Light", "Highlight"):
             (root / f"mp4/offset{key}.mp4").touch()
 
@@ -66,6 +72,30 @@ class ConvergenceTests(MediaFixture):
         full = render(41)
         np.testing.assert_array_equal(full[:-1], render(40))
         self.assertFalse(np.array_equal(full[6], render(21)[3]))
+
+    def test_luminance_band_spread(self):
+        self.plates()
+        middle = {}
+        for gray in (48, 110, 190, 230):
+            source = (gray, gray, gray, 255)
+            self.render("seq-unit", n=17, width=64, height=36,
+                        colors=(source, (0, 0, 0, 255)))
+            output = np.fromfile(self.root / "seq-unit.rgba", np.uint8).reshape(17, 36, 64, 4)
+            # The synthetic sparks affect only red. Green isolates the keyed layers.
+            green = output[..., 1]
+            self.assertTrue(np.all(output[..., 3] == 255))
+            self.assertFalse(green[12:].any())
+            peak = int(green[5].max())
+            if gray == 48:
+                self.assertLessEqual(peak, gray + 1)
+            else:
+                self.assertGreater(peak, gray + 5)
+            middle[gray] = green[8].mean() / gray
+
+        self.assertLess(middle[48], .3)
+        self.assertGreater(middle[110], .4)
+        self.assertLess(middle[190], .4)
+        self.assertGreater(middle[230], .45)
 
     def test_truncated_motion_field(self):
         with self.assertRaisesRegex(ValueError, "Incomplete convergence plate"):
