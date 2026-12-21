@@ -3,10 +3,12 @@
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
 #include "sequence-curve.hpp"
+#include "sequence-box-glow.hpp"
 namespace qcut::transitions {
 class BoxZoom {
   using Texture = ae::MediaArchive::Texture;
   using Buffer = std::vector<std::uint8_t>;
+  BoxGlow glow_;
   Buffer src_, small_, canvas_, soft_;
   static double curve(double p, double x, double z) { return scriptedSequenceCurve(p, {x, 0, z, 1}, 17); }
   static double envelope(double t) {
@@ -156,6 +158,8 @@ class BoxZoom {
   }
 
  public:
+  explicit BoxZoom(ae::MediaArchive& archive) : glow_(archive) {}
+
   void render(const Sampler& im, ae::MediaArchive& arch, Texture& tex, Pixels a, Pixels b, Output out,
               double p) {
     src_.resize(out.size());
@@ -165,6 +169,7 @@ class BoxZoom {
         (p <= .5 ? curve(2 * p, .925779009, .9999) : 1 - curve(2 * p - 1, .0001, .282513579)) * .5;
     bokeh(im, src_, 31.8 * envelope(p), std::exp2(ev / 2.2f));
     pan(im, src_, out, p);
+    glow_.render(im, arch, out, p, ev * 2);
   }
 };
 }  // namespace qcut::transitions
