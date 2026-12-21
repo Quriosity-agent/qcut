@@ -4,9 +4,9 @@
 #include "ae-transform.hpp"
 #include "sequence-curve.hpp"
 #include "sequence-color-cube.hpp"
-#include "ae-turbulence.hpp"
+#include "arc-spectrum.hpp"
 #include "arc-light.hpp"
-#include "sequence-light-blur.hpp"
+#include "arc-edges.hpp"
 
 namespace qcut::transitions {
 
@@ -15,56 +15,29 @@ class ArcFlash {
   Texture grade_;
   std::vector<std::uint8_t> frame_;
 
-  using Pair = ae::Turbulence::Pair;
   using Plane = std::vector<std::uint8_t>;
   Plane sobel_, source_, temp_, spectrum_, charge_, glow_, wide_;
-  static Pair gradient(float x, float y, float variant, float seconds) {
-    const bool staticField = seconds < 0;
-    // The scalar spectrum only uses the first noise channel.
-    if (staticField && variant > 4) return {};
-    const auto frac = ae::Turbulence::fraction;
-    const float phase = ae::Turbulence::phaseSeed(x, y);
-    const float tick = staticField ? phase : phase + seconds;
-    const float bias = staticField ? .3973f : variant < 4 ? .8031f : 3 * .8031f;
-    const auto generate = [&](float frame) {
-      auto [u, v] = ae::Turbulence::hash(x, y, std::fma(frame, 4.412f, 34.532f) + bias, 15.434f);
-      const float n = u + (v + .523f);
-      return Pair{frac(std::fma(n, v, phase)), frac(std::fma(n, u, phase))};
-    };
-    const auto a = generate(std::floor(tick)), b = generate(std::floor(tick) + 1);
-    return {2 * std::lerp(a[0], b[0], frac(tick)) - 1, 2 * std::lerp(a[1], b[1], frac(tick)) - 1};
-  }
-
-  void field(const Sampler& image, float scale, float time, int count, float bias, const Sampler& plane,
-             Pixels base, Output out) {
-    const bool spectrum = time < 0;
+  void field(const Sampler& image, float time, const Sampler& plane, Pixels base, Output out) {
+    constexpr int count = 5;
     std::vector<ae::Turbulence::Octave> levels;
+    levels.reserve(count);
     float total = 0;
     for (int i = 0; i < count; ++i) {
       const float gain = std::pow(.6f, i);
-      levels.emplace_back(image, scale, time, i, gain, gradient);
+      levels.emplace_back(image, .5f, time, i, gain, ArcSpectrum::gradient);
       total += gain;
-      for (auto* axis : {&levels.back().x, &levels.back().y}) {
-        for (auto& cell : axis->cells) {
-          const float x = cell.fraction;
-          cell.blend = x * x * x * (10 + x * (6 * x - 15));
-        }
-      }
+      ArcSpectrum::quintic(levels.back().x);
+      ArcSpectrum::quintic(levels.back().y);
     }
     ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
       // A closed gate contributes no light, regardless of the displacement field.
-      const float gate =
-          spectrum ? 255.f : ae::texture(plane, spectrum_, {x / image.width, y / image.height})[0];
+      const float gate = ae::texture(plane, spectrum_, {x / image.width, y / image.height})[0];
       if (gate == 0) return Color{0, 0, 0, 255};
       float u = 0, v = 0;
       for (const auto& layer : levels) {
         const auto n = layer.sample(int(x), int(image.height - y));
         u += layer.weight * n[0];
         v += layer.weight * n[1];
-      }
-      if (spectrum) {
-        const float light = 255 * (.49952f + (bias + .5f * u / total) * 16.28f);
-        return Color{light, light, light, 255};
       }
       const float size = .1125f / total;
       const ae::UV p{x / image.width + u * size, y / image.height - v * size};
@@ -74,23 +47,8 @@ class ArcFlash {
     });
   }
 
-  static void soften(const Sampler& src, const Sampler& dst, Pixels input, Output output,
-                     bool horizontal) {
-    const float step = std::min(src.width, src.height) / 720.f;
-    ae::parallelPass(dst, output, [&](float x, float y, std::size_t) {
-      float total = 0, norm = 0;
-      for (int i = -4; i <= 4; ++i) {
-        const float k = std::exp(-.5f * i * i * std::pow(15.f / 16, 2.f));
-        const float v = src.sampleXY(input, x * src.width / dst.width + (horizontal ? i * step : 0),
-                                     y * src.height / dst.height + (horizontal ? 0 : i * step))[0];
-        total += sequenceLinearLight(v) * k;
-        norm += k;
-      }
-      const float c = std::pow(total / norm, 1 / 2.2f) * 255;
-      return Color{c, c, c, 255};
-    });
-  }
-
+  ArcSpectrum spectrumField_;
+  ArcEdges edges_;
   ArcLight light_;
   void illuminate(const Sampler& image, Pixels src, double t, double p) {
     const Sampler plane(std::max<std::size_t>(1, image.width * 7 / 10),
@@ -102,41 +60,26 @@ class ArcFlash {
     charge_.resize(src.size());
     glow_.resize(src.size());
     wide_.resize(src.size());
-    const float d = std::min(image.width, image.height) / 720.f;
-    ae::parallelPass(image, sobel_, [&](float x, float y, std::size_t) {
-      auto at = [&](int dx, int dy) {
-        const auto c = image.sampleXY(src, x + dx * d, y + dy * d);
-        return (c[0] + c[1] + c[2]) * (.333f / 255);
-      };
-      const float tl = at(-1, -1), tr = at(1, -1), bl = at(-1, 1), br = at(1, 1);
-      const float fx = tl - tr + bl - br + 2 * (at(-1, 0) - at(1, 0));
-      const float fy = tl + tr - bl - br + 2 * (at(0, -1) - at(0, 1));
-      const float z = fx * fx + fy * fy >= 1 ? 255 : 0;
-      return Color{z, z, z, 255};
-    });
-    // A flat or subpixel source cannot cross the Sobel threshold. Avoid building 15 noise grids.
-    {
-      bool any = false;
-      for (std::size_t i = 0; i < sobel_.size(); i += 4)
-        if (sobel_[i]) {
-          any = true;
-          break;
-        }
-      if (!any) {
-        std::fill(charge_.begin(), charge_.end(), 0);
-        std::fill(glow_.begin(), glow_.end(), 0);
-        return;
-      }
-    }
-    soften(image, plane, sobel_, temp_, true);
-    soften(plane, plane, temp_, source_, false);
+    edges_.sobel(image, plane, src, sobel_);
+    // The edge mask and the spectrum can independently extinguish the glow.
+    const auto empty = [&](Pixels mask) {
+      for (std::size_t i = 0; i < mask.size(); i += 4)
+        if (mask[i]) return false;
+      std::fill(charge_.begin(), charge_.end(), 0);
+      std::fill(glow_.begin(), glow_.end(), 0);
+      return true;
+    };
+    if (empty(sobel_)) return;
+    edges_.soften(plane, sobel_, temp_, true);
+    edges_.soften(plane, temp_, source_, false);
     const bool first = p < .35;
     const float pos = first ? (t - 33) / 14 : (t - 49) / 25;
     const float zoom = sequenceCurve(pos, {1. / 6, 1. / 6, 5. / 6, 5. / 6});
     const float bias = first ? .22f * (sequenceCurve(pos, {.167871547, .097390307, .14837713, 1}) - 1)
                              : -.22f * sequenceCurve(pos, {1, 0, .935935003, .841863851});
-    field(plane, first ? .7f - .1f * zoom : .6f + .1f * zoom, -1, 10, bias, plane, {}, spectrum_);
-    field(image, .5f, (360 + p * 400) / 36, 5, 0, plane, source_, charge_);
+    spectrumField_.draw(plane, first ? .7f - .1f * zoom : .6f + .1f * zoom, bias, spectrum_);
+    if (empty(spectrum_)) return;
+    field(image, (360 + p * 400) / 36, plane, source_, charge_);
     // The edge accent uses the unmodified charge. Only the glow receives half a stop before
     // thresholding.
     ae::parallelPass(image, wide_, [&](float, float, std::size_t i) {
@@ -182,13 +125,17 @@ class ArcFlash {
                                 sequenceCurve((t - 52) / 19, {.15155896, .365405338, .377338262, 1}));
     const auto src = p < .35 ? a : b;
     illuminate(image, src, t, p);
-    frame_.resize(out.size());
-    ae::parallelPass(image, frame_, [&](float, float, std::size_t i) {
-      return sequenceColorCube(lut, readColor(src, i), amount);
-    });
+    Pixels graded = src;
+    if (amount != 0 || src.data() == out.data()) {
+      frame_.resize(out.size());
+      ae::parallelPass(image, frame_, [&](float, float, std::size_t i) {
+        return sequenceColorCube(lut, readColor(src, i), amount);
+      });
+      graded = frame_;
+    }
     ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
       const float u = x / image.width, v = y / image.height;
-      auto c = ae::texture(image, frame_, {ae::mirror(u - offset.u), ae::mirror(v - offset.v)});
+      auto c = ae::texture(image, graded, {ae::mirror(u - offset.u), ae::mirror(v - offset.v)});
       const auto spark =
           ae::texture(image, charge_, {ae::mirror(u - offset.u), ae::mirror(v - offset.v)});
       const auto halo = ae::texture(image, glow_,
