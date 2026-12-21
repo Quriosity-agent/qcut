@@ -4,6 +4,10 @@
 
 namespace qcut::transitions::ae {
 
+#ifdef QCUT_METAL_AE_MOTION
+bool metalFadingZoom(const Sampler& image, Pixels input, Output output, float amount, float falloff);
+#endif
+
 inline void fadingZoom(const Sampler& image, Pixels input, Output output, float amount,
                        float decay) {
   if (amount <= 0) {
@@ -11,6 +15,9 @@ inline void fadingZoom(const Sampler& image, Pixels input, Output output, float 
     return;
   }
   const float falloff = 50 * std::log(decay);
+#ifdef QCUT_METAL_AE_MOTION
+  if (metalFadingZoom(image, input, output, amount, falloff)) return;
+#endif
   parallelPass(image, output, [&](float x, float y, std::size_t i) {
     const float dx = (.5f - x / image.width) * amount;
     const float dy = (.5f - y / image.height) * amount;
