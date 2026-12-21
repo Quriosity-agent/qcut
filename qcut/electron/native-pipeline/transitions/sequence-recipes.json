@@ -729,5 +729,12 @@
 		"packageHash": "9843fb2ca33d4bfcec4ae88c07e8bdf6",
 		"mode": "freeze-panels",
 		"frames": 1
+	},
+	{
+		"id": "seq-hologram",
+		"resourceId": "7298230450768581129",
+		"packageHash": "109a0c4e9dbae1bc1c467014dc6792c7",
+		"mode": "hologram",
+		"frames": 1
 	}
 ]
