@@ -6,6 +6,57 @@ import { JIANYING_TRANSITIONS } from "../../jianying-transition/jianying-transit
 // The label and default duration still belong to the editor catalog.
 const versions = [
 	[
+		"wave-slide-right",
+		"jianying-local-7580207325521251609",
+		"11a9cb375888b477e67a36306d4cac9a",
+	],
+	[
+		"soft-memory",
+		"jianying-local-7581535486380952894",
+		"39fb31f729594d7f18d6a7532ba98d22",
+	],
+	[
+		"pearl-blur",
+		"jianying-local-7181370814594290234",
+		"75984d0cab40abfd59ec5d7ede711496",
+	],
+	[
+		"lua-triple-flash",
+		"jianying-local-7252599996254523959",
+		"7e8e75d9aedfdbb57c48709afd00c4f7",
+	],
+	[
+		"camera-tunnel",
+		"jianying-local-7541299160918527282",
+		"77be1d3b56745b22c42316e2903811e6",
+	],
+	[
+		"camera-panel-slice",
+		"jianying-local-7577254250539912475",
+		"9a284a68579ef26323995dc00eb24cbc",
+	],
+	[
+		"camera-glass-flip",
+		"jianying-local-7651606802903108926",
+		"30400ddc1f7fc0c43e567779ebb3abbe",
+	],
+	[
+		"camera-rebuild",
+		"jianying-local-7571680911138262298",
+		"bfb6727af213b30e15ec821735a04962",
+	],
+	[
+		"camera-flash-fall",
+		"jianying-local-7612570522773163318",
+		"6343fc8c46481ce2c986a14a23e8c165",
+	],
+	[
+		"camera-saw-glitch",
+		"jianying-local-7594756313754717482",
+		"99a275d87d46a1c64c8b4d96662c6fd1",
+	],
+
+	[
 		"flash-strips",
 		"jianying-local-7570545071817362750",
 		"e91596bcd75a74b0c517a4b8782666b9",
