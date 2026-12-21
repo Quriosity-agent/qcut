@@ -65,7 +65,7 @@ FIELDS = {
     "linear-wipe": {"progress", "wideProgress", "rotation", "feather"},
     "circle-wipe": {"progress", "wideProgress", "feather"},
     "layers": {"base", "layers"},
-    "window": {"pose", "inner", "mirror", "anchor", "path", "bridgeAtStop", "parentScale"},
+    "window": {"pose", "inner", "mirror", "anchor", "path", "bridgeAtStop", "parentScale", "localPadding"},
     "pin-left": {"top", "bottom"},
     "blend": {"mode", "matte", "opacity"},
     "displace": {"dx", "dy"},
@@ -485,14 +485,16 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             inner = node.get("inner", False)
             mirror = node.get("mirror", False)
             bridge = node.get("bridgeAtStop", False)
+            local_padding = node.get("localPadding", False)
             angles = {"pitch", "yaw"}
-            if (type(bridge) is not bool or not isinstance(pose, dict) or set(pose) - WINDOW.keys() - angles
+            if (type(bridge) is not bool or type(local_padding) is not bool
+                    or not isinstance(pose, dict) or set(pose) - WINDOW.keys() - angles
                     or type(inner) is not bool or type(mirror) is not bool):
                 raise ValueError("Invalid window parameters")
             tilted = bool(angles & pose.keys())
             line(stream, int(inner) + 2 * int(mirror) + 4 * int("anchor" in node)
                  + 8 * int("path" in node) + 16 * int("parentScale" in node) + 32 * int(bridge)
-                 + 64 * int(tilted))
+                 + 64 * int(tilted) + 128 * int(local_padding))
             if "anchor" in node:
                 anchor = node["anchor"]
                 if not isinstance(anchor, list) or len(anchor) != 2:
