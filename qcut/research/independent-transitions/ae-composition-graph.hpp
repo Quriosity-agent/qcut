@@ -6,6 +6,7 @@
 #include "ae-brightness.hpp"
 #include "ae-flicker.hpp"
 #include "ae-fixed-axis.hpp"
+#include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-drop-shadow.hpp"
@@ -83,6 +84,7 @@ class CompositionGraph {
     std::optional<TiltShutter> tilt;
     std::optional<PanShutter> pan;
     std::optional<RowTurbulence> rowNoise;
+    std::optional<ArcShutter> arc;
     std::optional<LightGrade> grade;
     std::optional<VatPanels> panels;
     std::optional<Radiance> radiance;
@@ -224,7 +226,7 @@ class CompositionGraph {
         checkMedia(a.index == b.index && node.quality >= 0 && node.quality <= 1 &&
                    node.strength >= 0 && node.strength <= 1 && node.dither >= 0 && node.dither <= 1);
         node.amount.read(archive, 0, 200);
-      } else if (node.op == "exposure" || node.op == "adjustment-exposure") {
+      } else if (node.op == "exposure" || node.op == "adjustment-exposure" || node.op == "clip-exposure") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, -10, 10);
       } else if (node.op == "pin-left") {
@@ -282,6 +284,11 @@ class CompositionGraph {
       } else if (node.op == "zoom-blur") {
         checkMedia(a.index == b.index);
         node.amount.read(archive, 0, 1);
+      } else if (node.op == "straight-add") {
+        node.amount.read(archive, 0, 1);
+      } else if (node.op == "arc-shutter") {
+        checkMedia(a.index == b.index);
+        node.arc.emplace().read(archive);
       } else if (node.op == "stepped-blur") {
         archive.record(node.verticalAxis, node.strength);
         checkMedia(a.index == b.index && node.strength >= 0 && node.strength <= 32);
@@ -373,6 +380,8 @@ class CompositionGraph {
         }
       } else if (time < node.start || time >= node.stop) {
         std::copy(back.begin(), back.end(), target.begin());
+      } else if (node.arc) {
+        node.arc->draw(image, back, target, local);
       } else if (node.grade) {
         node.grade->draw(image, back, target, local);
       } else if (node.rowNoise) {
@@ -470,11 +479,12 @@ class CompositionGraph {
         node.caustics->apply(image, back, front, target, local);
       } else if (node.wipe) {
         node.wipe->apply(image, back, front, target, local);
-      } else if (node.op == "exposure" || node.op == "adjustment-exposure") {
+      } else if (node.op == "exposure" || node.op == "adjustment-exposure" || node.op == "clip-exposure") {
         const float gain = std::exp2(node.amount.at(local) / 2.2f);
         parallelPass(image, target, [&](float, float, std::size_t i) {
           auto pixel = readColor(back, i);
-          for (int c = 0; c < 3; ++c) pixel[c] = std::min(255.f, pixel[c] * gain);
+          const float limit = node.op == "clip-exposure" ? pixel[3] : 255.f;
+          for (int c = 0; c < 3; ++c) pixel[c] = std::min(limit, pixel[c] * gain);
           return pixel;
         });
       } else if (node.window) {
@@ -525,6 +535,20 @@ class CompositionGraph {
       } else if (node.op == "fixed-slide") {
         FixedAxis::shutter(image, node.verticalAxis, node.amount.at(local), node.vertical.at(local),
                            node.center, node.aperture, node.maximum).draw(image, back, target);
+      } else if (node.op == "straight-add") {
+        const float opacity = node.amount.at(local);
+        parallelPass(image, target, [&](float, float, std::size_t index) {
+          auto base = readColor(back, index);
+          const auto layer = readColor(front, index);
+          const float alpha = std::nearbyint(layer[3] * opacity);
+          for (int c = 0; c < 3; ++c) {
+            const float x = base[c] / (base[3] + .0255f);
+            const float y = std::nearbyint(layer[c] * opacity) / (alpha + .0255f);
+            base[c] = std::min(1.f, x + y) * alpha + x * base[3] * (1 - alpha / 255);
+          }
+          base[3] = alpha + base[3] * (1 - alpha / 255);
+          return base;
+        });
       } else if (node.op == "straight-mix") {
         parallelPass(image, target, [&](float, float, std::size_t index) {
           return straightMix(readColor(back, index), readColor(front, index));
