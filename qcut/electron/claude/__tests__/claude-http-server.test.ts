@@ -33,6 +33,7 @@ vi.mock("electron", () => ({
 	},
 	BrowserWindow: {
 		getAllWindows: vi.fn(() => []),
+		fromId: vi.fn(() => null),
 		fromWebContents: vi.fn(() => null),
 	},
 }));
@@ -1689,6 +1690,42 @@ describe("Claude HTTP Server", () => {
 		});
 	});
 
+	it("rejects numeric fill text before dispatching the first batch click", async () => {
+		const { mockWindow, sendCommand, sendInputEvent } = createPointerWindow();
+		vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([mockWindow]);
+		const res = await fetch("/api/claude/pointer/batch", {
+			method: "POST",
+			body: JSON.stringify({
+				steps: [
+					{ action: "click", x: 12, y: 15 },
+					{ action: "fill", x: 1, y: 2, text: 4 },
+				],
+			}),
+		});
+		expect(res.status).toBe(400);
+		expect(res.body.error).toBe(
+			"Pointer batch step 2 must be a click or a fill with string text."
+		);
+		expect(sendCommand).not.toHaveBeenCalled();
+		expect(sendInputEvent).not.toHaveBeenCalled();
+	});
+
+	it("does not route a batch for a missing window to the current window", async () => {
+		const { mockWindow, sendCommand, sendInputEvent } = createPointerWindow();
+		vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([mockWindow]);
+		const res = await fetch("/api/claude/pointer/batch", {
+			method: "POST",
+			body: JSON.stringify({
+				windowId: 99,
+				steps: [{ action: "click", x: 12, y: 15 }],
+			}),
+		});
+		expect(res.status).toBe(404);
+		expect(res.body.error).toContain("No QCut window with id 99");
+		expect(sendCommand).not.toHaveBeenCalled();
+		expect(sendInputEvent).not.toHaveBeenCalled();
+	});
+
 	it("lists windows and routes pointer requests to a window id", async () => {
 		const first = createPointerWindow();
 		const second = createPointerWindow();
@@ -1726,25 +1763,6 @@ describe("Claude HTTP Server", () => {
 				method: "POST",
 				body: JSON.stringify({ x: 120, y: 160, windowId: 2 }),
 			});
-			const bad = await fetch("/api/claude/pointer/batch", {
-				method: "POST",
-				body: JSON.stringify({
-					windowId: 2,
-					steps: [
-						{ action: "click", x: 12, y: 15 },
-						{ action: "fill", x: 1, y: 2, text: 4 },
-					],
-				}),
-			});
-			expect(bad.status).toBe(400);
-			const absent = await fetch("/api/claude/pointer/batch", {
-				method: "POST",
-				body: JSON.stringify({
-					windowId: 99,
-					steps: [{ action: "click", x: 12, y: 15 }],
-				}),
-			});
-			expect(absent.status).toBe(404);
 			const missing = await fetch("/api/claude/pointer/click", {
 				method: "POST",
 				body: JSON.stringify({ x: 120, y: 160, windowId: 99 }),
