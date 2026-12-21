@@ -84,3 +84,19 @@ class BroadcastTests(MediaFixture):
         path.symlink_to(outside)
         with self.assertRaisesRegex(ValueError, "outside"):
             self.build()
+
+    def test_refuse_directory_in_place_of_single_frame(self):
+        self.configure("snow-glitch", 1)
+        name = "AmazingAuto_out/xshader/resource1/noiseTexture.png"
+        self.plate(name + "/0.png", A)
+        self.plate(name + "/1.png", B)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            self.build()
+
+    def test_refuse_plate_alias_inside_package(self):
+        self.configure("snow-glitch", 1)
+        path = self.plate("AmazingAuto_out/xshader/resource1/noiseTexture.png", A)
+        original = path.rename(path.with_name("source.png"))
+        path.symlink_to(original)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            self.build()
