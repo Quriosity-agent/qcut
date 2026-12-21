@@ -51,6 +51,10 @@ FIELDS = {
     "fading-zoom": {"amount", "decay"},
     "halo-glow": {"amount", "threshold", "width", "exposure"},
     "split-slide": {"travelA", "scaleA", "travelB", "scaleB"},
+    "moving-lens": {"fov", "path"},
+    "moving-zoom": {"amount", "path"},
+    "ring-prism": {"scale", "amount"},
+    "ring-wave": {"amount", "layers"},
     "stretch-shutter": {"x", "y", "scaleX", "scaleY", "lag", "center", "aperture", "minSamples", "maxSamples"},
     "pan-shutter": {"x", "y", "scale", "lag", "center", "aperture", "samples"},
     "fold-sheet": {"useAlpha", "path", "radius", "degrees", "side", "material", "color", "bounds", "blur", "quality"},
@@ -60,6 +64,7 @@ FIELDS = {
     "fixed-slide": {"position", "previous", "center", "aperture", "samples", "vertical"},
     "stepped-blur": {"amount", "step", "vertical"},
     "instant-photo": set(),
+    "comic-sheet": set(),
     "trail-over": set(),
     "straight-mix": set(),
     "straight-add": {"opacity"},
@@ -129,6 +134,7 @@ UNARY_OPS = {
     "sheet-bulge", "sweep-blur", "bezier-patch", "bezier-stack", "shutter-card",
     "analog-signal", "bridge-backing", "dilate-alpha", "soft-glow",
     "row-turbulence", "light-grade", "channel-glow", "signal-filter", "pan-shutter", "premultiply",
+    "moving-zoom", "moving-lens", "ring-prism", "ring-wave",
     "fading-zoom", "halo-glow", "stretch-shutter",
     "clip-exposure", "arc-shutter", "fixed-slide", "stepped-blur", "spin-prism", "radial-prism", "fixed-radial-prism", "rgb-offset", "luma-cut", "unsharp",
     "adaptive-bokeh", "adjustment-exposure", "axis-blur", "barrel-lens", "brightness", "channel-shake",
@@ -324,6 +330,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
         origin = number(node.get("origin", 0), -60, 60)
         rate = number(node.get("rate", 1), -32, 32)
         token = "smooth-neutral-key" if op == "neutral-key" and "smoothness" in node else op
+        if op == "stretch-shutter" and isinstance(node.get("aperture"), list):
+            token = "variable-stretch"
         if op == "analog-signal" and "hueNoise" in node:
             token = "hue-signal"
         if op == "turbulence" and ("complexity" in node or "pinEdges" in node):
@@ -355,8 +363,8 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
                 raise ValueError("Invalid bend direction")
             line(stream, int(reverse))
             write_track(stream, line, node.get("bend", 0), (0, -.3, .3), angle=True)
-        elif op in ("glint", "sequence-glint"):
-            if op == "sequence-glint":
+        elif op in ("glint", "sequence-glint", "ring-wave"):
+            if op != "glint":
                 group = node.get("layers", [])
                 fields = {"source", "asset", "clock", "fps", "offset", "span", "loop"}
                 if len(group) != 1 or group[0].get("source") != "image" or set(group[0]) - fields:
@@ -469,16 +477,27 @@ def write_graph(stream, recipe, *, line, collect_textures, write_layer, root=Non
             for side in ("A", "B"):
                 write_track(stream, line, node.get("travel" + side), (0, 0, 1))
                 write_track(stream, line, node.get("scale" + side, 1), (1, 1, 2))
+        elif op in ("moving-lens", "moving-zoom"):
+            if op == "moving-lens":
+                write_track(stream, line, node.get("fov", 0), (0, 0, 150))
+            else:
+                write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+            write_path(stream, line, node.get("path"))
+        elif op == "ring-prism":
+            write_track(stream, line, node.get("amount", 0), (0, 0, 1))
+            write_track(stream, line, node.get("scale", 1), (1, 1, 2))
         elif op == "stretch-shutter":
             lo, hi = node.get("minSamples", 12), node.get("maxSamples", 18)
             if type(lo) is not int or type(hi) is not int or not 2 <= lo <= hi <= 64:
                 raise ValueError("Invalid stretch shutter samples")
             line(stream, number(node.get("lag", 1/30), 0, 1), number(node.get("center", -.25), -1, 1),
-                 number(node.get("aperture", .5), 0, 1), lo, hi)
+                 0 if token == "variable-stretch" else number(node.get("aperture", .5), 0, 1), lo, hi)
             for key in ("x", "y"):
                 write_track(stream, line, node.get(key, .5), (.5, -8, 8), angle=True)
             for key in ("scaleX", "scaleY"):
                 write_track(stream, line, node.get(key, 1), (1, .01, 16), angle=True)
+            if token == "variable-stretch":
+                write_track(stream, line, node["aperture"], (0, 0, 1))
         elif op == "pan-shutter":
             count = node.get("samples", 64)
             if type(count) is not int or not 8 <= count <= 64:
