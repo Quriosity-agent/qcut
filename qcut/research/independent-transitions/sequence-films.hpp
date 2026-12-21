@@ -36,6 +36,7 @@ class SequenceFilms {
     return result;
   }
 
+ public:
   static Color tint(const Sampler& cube, Pixels data, Color c, float blend) {
     const float blue = c[2] * (63.f / 255);
     const auto slice = [&](int level) {
@@ -48,6 +49,7 @@ class SequenceFilms {
     return mixColor(c, color, blend);
   }
 
+ private:
   void burn(const Sampler& image, ae::MediaArchive& archive, Texture& plate, Pixels a, Pixels b,
             Output out, double progress) {
     // Fire plates skip the lead-in and hold before the trailing color-only frame.
