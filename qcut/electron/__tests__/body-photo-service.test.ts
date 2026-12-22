@@ -433,7 +433,15 @@ describe("body-photo dedicated service", () => {
 		const { environment, service, startProcess } = fixture({
 			environmentOverride: false,
 		});
-		environment.QCUT_MODEL_CACHE = path.join(root, "models");
+		const volume = path.join(root, "volume");
+		const alias = path.join(root, "volume-link");
+		await fs.mkdir(volume);
+		await fs.symlink(
+			volume,
+			alias,
+			process.platform === "win32" ? "junction" : "dir"
+		);
+		environment.QCUT_MODEL_CACHE = path.join(alias, "models");
 		environment.QCUT_BODY_PHOTO_SKELETON_ROOT = "ignored";
 		const pack = managedFeaturePath({ feature: "body-photo", environment });
 		await service.selectRuntime({ selection: root });
@@ -454,7 +462,7 @@ describe("body-photo dedicated service", () => {
 				QCUT_BODY_PHOTO_RUNTIME_ROOT: await fs.realpath(
 					path.join(root, "runtime")
 				),
-				QCUT_BODY_PHOTO_SKELETON_ROOT: pack,
+				QCUT_BODY_PHOTO_SKELETON_ROOT: await fs.realpath(pack),
 			}),
 		});
 		expect(startProcess).toHaveBeenNthCalledWith(2, managed);
@@ -464,6 +472,27 @@ describe("body-photo dedicated service", () => {
 		environment.QCUT_BODY_PHOTO_RUNTIME = root;
 		await service.inspect();
 		expect(startProcess).not.toHaveBeenLastCalledWith(managed);
+	});
+	it("rejects a symlink inside the managed skeleton cache before starting Python", async () => {
+		const { environment, service, startProcess } = fixture({
+			environmentOverride: false,
+		});
+		const cache = path.join(root, "models");
+		environment.QCUT_MODEL_CACHE = cache;
+		const redirected = path.join(root, "outside");
+		await fs.mkdir(cache);
+		await fs.mkdir(redirected);
+		await fs.symlink(
+			redirected,
+			path.join(cache, "packs"),
+			process.platform === "win32" ? "junction" : "dir"
+		);
+		const pack = managedFeaturePath({ feature: "body-photo", environment });
+		await fs.mkdir(pack, { recursive: true });
+		await expect(service.selectRuntime({ selection: root })).rejects.toThrow(
+			"regular directory"
+		);
+		expect(startProcess).not.toHaveBeenCalled();
 	});
 	it("persists a verified local choice and does not persist an invalid one", async () => {
 		const selected = fixture({ environmentOverride: false });
