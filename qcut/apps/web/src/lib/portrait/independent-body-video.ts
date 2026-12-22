@@ -12,6 +12,7 @@ import {
 	getMediaSourcePlaybackTime,
 	mapMediaTimelineTime,
 } from "@/lib/video/video-timing";
+import { onBeautyRuntimeInstalled } from "./independent-runtime-events";
 
 /** The engine steps at most 0.1 s between frames; faster rates stay well within it. */
 export const INDEPENDENT_BODY_VIDEO_MIN_FPS = 10;
@@ -33,7 +34,9 @@ export interface IndependentBodyVideoFrame {
 	frame: number;
 }
 
-let capability: { checkedAt: number; available: Promise<boolean> } | undefined;
+let capability:
+	| { checkedAt: number; available: Promise<boolean>; unsubscribe: () => void }
+	| undefined;
 
 /** Whether the installed engine can follow a clip's body history (its video policy asset). */
 export function independentBodyVideoCapability({
@@ -42,21 +45,34 @@ export function independentBodyVideoCapability({
 	now?: number;
 } = {}): Promise<boolean> {
 	if (!capability || now - capability.checkedAt > CAPABILITY_TTL_MS) {
+		resetIndependentBodyVideoCapability();
 		const inspect = window.electronAPI?.beautyLab?.inspectIndependent;
+		let replaced = false;
+		const available = inspect
+			? inspect().then(
+					(status) => status.bodyVideo === true,
+					() => false
+				)
+			: Promise.resolve(false);
 		capability = {
 			checkedAt: now,
-			available: inspect
-				? inspect().then(
-						(status) => status.bodyVideo === true,
-						() => false
-					)
-				: Promise.resolve(false),
+			// An in-flight preview must follow the newly installed tracking policy too.
+			available: available.then((ready) =>
+				replaced ? independentBodyVideoCapability() : ready
+			),
+			unsubscribe: onBeautyRuntimeInstalled({
+				refresh: () => {
+					replaced = true;
+					resetIndependentBodyVideoCapability();
+				},
+			}),
 		};
 	}
 	return capability.available;
 }
 
 export function resetIndependentBodyVideoCapability() {
+	capability?.unsubscribe();
 	capability = undefined;
 }
 
