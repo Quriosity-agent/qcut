@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import type { JianyingFilterCatalogCard } from "../../jianying-filter/jianying-filter-catalog-export.js";
+import type { FilterSkinProvider } from "../../qcut-independent-filter/skin-provider.js";
 import { resolveJianyingFilterSwingCompatibility } from "../../jianying-filter-swing-runtime/compatibility.js";
 import {
 	buildJianyingFilterLabCatalog,
@@ -36,7 +37,7 @@ import {
 
 export interface FilterLabRenderEvidence {
 	intensityMode?: "ui-snapshot";
-	maskProvider?: "jianying-local-skin-v1";
+	maskProvider?: FilterSkinProvider;
 	resourceId: string;
 	title: string;
 	version: string;
