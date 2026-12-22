@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
-import { managedFeaturePath } from "../model-manager/paths.js";
+import { checkCachePath } from "../model-manager/cache.js";
+import { managedFeaturePath, modelCacheRoot } from "../model-manager/paths.js";
 
 export interface BodyPhotoRuntime {
 	bundleRoot: string;
@@ -33,11 +34,9 @@ async function managedSkeletonRoot({
 	if (environment.QCUT_BODY_PHOTO_RUNTIME) return;
 	const root = managedFeaturePath({ feature: "body-photo", environment });
 	try {
-		const stat = await fs.lstat(root);
-		if (!stat.isDirectory() || stat.isSymbolicLink()) {
-			throw new Error("Managed body skeleton pack must be a regular directory");
-		}
-		return root;
+		await fs.lstat(root);
+		await checkCachePath({ cache: modelCacheRoot({ environment }), root });
+		return await fs.realpath(root);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
 		throw error;
