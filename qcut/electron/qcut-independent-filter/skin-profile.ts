@@ -1,36 +1,84 @@
+import { lstatSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { independentGraphPackageRoot } from "./graph-data.js";
 import { HYBRID_DUAL_PROFILES } from "./graph-profiles-dual.js";
 import type { IndependentGraphProfile } from "./graph-profiles.js";
+import { COREML_DUAL_PROFILES } from "./graph-profiles-dual-coreml.js";
+import { DUAL_CORNER_PROFILES } from "./graph-profiles-dual-corner.js";
+import {
+	filterSkinProvider,
+	type FilterSkinProvider,
+} from "./skin-provider.js";
 
-// These packages pin tt_skin_seg_v5.0. Its measured mask differs from the
-// independent network even at identical input size and sampling coordinates.
-const legacyModels = new Set([
-	"7131366613823114503",
-	"7131347316111314189",
-	"7166470141494955297",
-	"7131513310733765918",
-	"7131655685321821477",
-	"7131322091839753502",
-	"7131539023817936158",
-	"7156647258342034702",
-	"7168097661160131879",
-	"7148844086869396743",
-]);
+const coremlOnly = new Set(
+	[...DUAL_CORNER_PROFILES, ...COREML_DUAL_PROFILES].map(
+		({ resourceId }) => resourceId
+	)
+);
+const v50Files = ["v50-224x128.onnx", "v50-128x224.onnx"];
 
-export function supportsIndependentSkin({
-	resourceId,
-}: {
+export function configuredV50Root() {
+	const configured = process.env.QCUT_FILTER_V50_ROOT;
+	if (!configured?.trim()) return undefined;
+	const root = resolve(configured);
+	try {
+		for (const file of v50Files) {
+			const stat = lstatSync(join(root, file));
+			// Python checks the full digest of the bytes it loads.
+			if (!stat.isFile() || stat.size !== 2_100_807) return undefined;
+		}
+		return root;
+	} catch {
+		return undefined;
+	}
+}
+
+interface SkinIdentity {
 	resourceId: string;
-}) {
-	return (
-		!legacyModels.has(resourceId) &&
-		HYBRID_DUAL_PROFILES.some((p) => p.resourceId === resourceId)
+	version?: string;
+}
+
+export function skinProfileProvider({
+	resourceId,
+	version,
+	maskProvider = filterSkinProvider(),
+}: SkinIdentity & { maskProvider?: FilterSkinProvider }):
+	| FilterSkinProvider
+	| undefined {
+	const canonical = HYBRID_DUAL_PROFILES.find(
+		(profile) =>
+			profile.resourceId === resourceId &&
+			(version === undefined || profile.version === version)
+	);
+	if (!canonical?.dualLut) return undefined;
+	if (coremlOnly.has(resourceId) && maskProvider !== "qcut-coreml-skin-v1")
+		return undefined;
+	if (canonical.dualLut.skinModel === "v50" && !version) return undefined;
+	if (maskProvider === "jianying-local-skin-v1") return maskProvider;
+	if (canonical.dualLut.skinModel === "v50")
+		return configuredV50Root() ? "qcut-v50-skin-v1" : undefined;
+	return maskProvider === "qcut-v50-skin-v1" ? undefined : maskProvider;
+}
+
+export function supportsIndependentSkin({ resourceId, version }: SkinIdentity) {
+	// The Core ML selection includes all supported v5.1 profiles.
+	return Boolean(
+		skinProfileProvider({
+			resourceId,
+			version,
+			maskProvider: "qcut-coreml-skin-v1",
+		})
 	);
 }
 
-export function skinBlitWidth({ config }: { config: unknown }): 128 | 360 {
+export function skinBlitWidth({
+	config,
+	skinModel,
+}: {
+	config: unknown;
+	skinModel?: "v50";
+}): 128 | 360 {
 	if (
 		!config ||
 		typeof config !== "object" ||
@@ -44,12 +92,15 @@ export function skinBlitWidth({ config }: { config: unknown }): 128 | 360 {
 	const skin = config.nodes.filter((node) => node?.type === "skin_seg");
 	if (
 		skin.length !== 1 ||
-		skin[0].config?.keyMaps?.pathParam?.skin_seg_model_key ||
+		skin[0].config?.keyMaps?.pathParam?.skin_seg_model_key !==
+			(skinModel === "v50" ? "tt_skin_seg_v5.0.model" : undefined) ||
 		blits.length !== 1
 	)
 		throw new Error("Unsupported skin filter model or graph.");
 	const size = blits[0].config?.size;
-	if (size?.width === 128 && size.height === 224) return 128;
+	if (skinModel === "v50" && blits[0].type !== "blit")
+		throw new Error("Unsupported v5.0 skin filter blit.");
+	if (!skinModel && size?.width === 128 && size.height === 224) return 128;
 	if (size?.width === 360 && size.height === 640) return 360;
 	throw new Error("Unknown skin filter scaling profile.");
 }
@@ -59,11 +110,15 @@ export async function resolveSkinBlit({
 }: {
 	profile: IndependentGraphProfile;
 }) {
-	if (!profile.dualLut || !supportsIndependentSkin(profile))
+	const provider = skinProfileProvider(profile);
+	if (!profile.dualLut || !provider || provider === "jianying-local-skin-v1")
 		throw new Error("No independent skin model for this filter.");
 	const root = await independentGraphPackageRoot({ profile });
 	const config: unknown = JSON.parse(
 		await readFile(join(root, "algorithmConfig.json"), "utf8")
 	);
-	return skinBlitWidth({ config });
+	return skinBlitWidth({
+		config,
+		skinModel: provider === "qcut-v50-skin-v1" ? "v50" : undefined,
+	});
 }
