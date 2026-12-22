@@ -1,4 +1,5 @@
 import type { IndependentGraphProfile } from "./graph-profiles.js";
+import { COREML_DUAL_PROFILES } from "./graph-profiles-dual-coreml.js";
 import { DUAL_CORNER_PROFILES } from "./graph-profiles-dual-corner.js";
 import { PROFILES as tiled } from "./graph-profiles-dual-tiled.js";
 import { PROFILES as vf } from "./graph-profiles-dual-vf.js";
@@ -22,4 +23,5 @@ export const HYBRID_DUAL_PROFILES: readonly IndependentGraphProfile[] = [
 	...batch3Tiled,
 	...batch3Vf,
 	...DUAL_CORNER_PROFILES,
+	...COREML_DUAL_PROFILES,
 ];
