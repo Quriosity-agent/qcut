@@ -29,6 +29,7 @@ export type BeautyLabIndependentSourceEvidence =
 	  };
 
 export interface BeautyLabIndependentStatus {
+	runtimeSetup?: "install" | "custom";
 	available: boolean;
 	message: string;
 	provider: typeof BEAUTY_LAB_INDEPENDENT_PROVIDER;
