@@ -18,9 +18,14 @@ import {
 	type IndependentFilterIdentity,
 } from "./contract.js";
 import { validateIndependentCube, type IndependentCube } from "./lut-data.js";
-import { supportsIndependentGraph } from "./graph-data.js";
-import { findIndependentGraphProfile } from "./graph-profiles.js";
-import { HYBRID_DUAL_PROFILES } from "./graph-profiles-dual.js";
+import {
+	independentGraphPackageRoot,
+	supportsIndependentGraph,
+} from "./graph-data.js";
+import {
+	findIndependentGraphProfile,
+	INDEPENDENT_GRAPH_PROFILES,
+} from "./graph-profiles.js";
 import { isSoftGlowIdentity } from "./soft-glow-contract.js";
 import {
 	filterSkinProvider,
@@ -138,23 +143,29 @@ async function exportCatalog(): Promise<JianyingFilterCatalogExport> {
 	return exporter.exportJianyingFilterCatalog();
 }
 
-// A portable 3DL-only cache has no .vf or .cube entries to seed the SDK catalog.
-async function includeLocalV50Packages({
+// PNG and 3DL packages can lack both SDK metadata and an indexable .vf or .cube.
+async function includeLocalGraphPackages({
 	catalog,
+	includeV50,
 }: {
 	catalog: JianyingFilterCatalogExport;
+	includeV50: boolean;
 }) {
 	const known = new Set(catalog.cards.map(({ resourceId }) => resourceId));
-	const items = HYBRID_DUAL_PROFILES.filter(
-		({ resourceId, dualLut }) =>
-			dualLut?.skinModel === "v50" && !known.has(resourceId)
+	const items = INDEPENDENT_GRAPH_PROFILES.filter(
+		({ resourceId, dualLut, kind }) =>
+			!known.has(resourceId) &&
+			(kind === "paper-soft-light" ||
+				(includeV50 && dualLut?.skinModel === "v50"))
 	);
 	const verified = await mapWithConcurrency({
 		items,
 		limit: 2,
 		async task({ item: profile }): Promise<JianyingFilterCatalogCard[]> {
+			const paper = profile.kind === "paper-soft-light";
 			try {
-				await resolveSkinBlit({ profile });
+				if (paper) await independentGraphPackageRoot({ profile });
+				else await resolveSkinBlit({ profile });
 			} catch {
 				return [];
 			}
@@ -165,12 +176,14 @@ async function includeLocalV50Packages({
 					version,
 					title,
 					categories: [],
-					implementation: "face-ai",
-					requirements: ["blit", "face", "skin_seg"],
+					implementation: paper ? "dual-lut" : "face-ai",
+					requirements: paper
+						? ["blit", "skin_seg"]
+						: ["blit", "face", "skin_seg"],
 					cacheStatus: "cached",
 					available: true,
 					verification: "unverified",
-					lutCount: 0,
+					lutCount: paper ? 2 : 0,
 				},
 			];
 		},
@@ -198,9 +211,7 @@ export function listIndependentFilters({
 	const maskProvider = filterSkinProvider();
 	const v50Root =
 		maskProvider === "jianying-local-skin-v1" ? undefined : configuredV50Root();
-	const packageRoots = v50Root
-		? JSON.stringify(jianyingFilterCacheRoots())
-		: undefined;
+	const packageRoots = JSON.stringify(jianyingFilterCacheRoots());
 	if (
 		refresh ||
 		!cached ||
@@ -211,7 +222,7 @@ export function listIndependentFilters({
 	) {
 		const result = exporter()
 			.then((catalog) =>
-				v50Root ? includeLocalV50Packages({ catalog }) : catalog
+				includeLocalGraphPackages({ catalog, includeV50: Boolean(v50Root) })
 			)
 			.then((catalog) => selectIndependentCatalog({ catalog, maskProvider }))
 			.catch((error) => {
