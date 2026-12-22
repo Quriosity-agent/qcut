@@ -143,6 +143,15 @@ function fakeWorker({
 	return { run, dispose: vi.fn(async () => {}) };
 }
 
+const readyEnvironment = {
+	pythonVersion: "3.12",
+	packages: independentBeautyPythonPackages,
+	cpuInferenceVerified: true,
+	compilerExecutionVerified: true,
+	metalShaderVerified: true,
+	gpuRenderVerified: false,
+};
+
 function setup({
 	mutate,
 	transformPng,
@@ -165,14 +174,7 @@ function setup({
 		}),
 	verifyEnvironment = vi
 		.fn<typeof verifyIndependentBeautyEnvironment>()
-		.mockResolvedValue({
-			pythonVersion: "3.12",
-			packages: independentBeautyPythonPackages,
-			cpuInferenceVerified: true,
-			compilerExecutionVerified: true,
-			metalShaderVerified: true,
-			gpuRenderVerified: false,
-		}),
+		.mockResolvedValue(readyEnvironment),
 }: {
 	mutate?: (report: Record<string, unknown>) => void;
 	transformPng?: (png: Buffer) => Buffer;
@@ -220,6 +222,22 @@ function setup({
 		verifyEnvironment,
 	});
 	return { provider, runJob, verifyEnvironment, verifyRuntime, environment };
+}
+
+async function pendingInspection() {
+	const fixture = setup();
+	let release = () => {};
+	vi.mocked(fixture.verifyEnvironment).mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				release = () => resolve(readyEnvironment);
+			})
+	);
+	const inspection = fixture.provider.inspect();
+	await vi.waitFor(() =>
+		expect(fixture.verifyEnvironment).toHaveBeenCalledOnce()
+	);
+	return { ...fixture, inspection, release };
 }
 
 describe("independent body video frames", () => {
@@ -370,6 +388,46 @@ describe("independent photo provider", () => {
 		await provider.render({ request });
 		expect(verifyEnvironment).toHaveBeenCalledTimes(1);
 		expect(verifyRuntime).toHaveBeenCalledTimes(3);
+	});
+	it("shares a pending environment probe across inspections but checks both payloads", async () => {
+		const { provider, verifyEnvironment, verifyRuntime, inspection, release } =
+			await pendingInspection();
+		const second = provider.inspect();
+		await vi.waitFor(() => expect(verifyRuntime).toHaveBeenCalledTimes(2));
+		release();
+		expect((await inspection).available).toBe(true);
+		expect((await second).available).toBe(true);
+		expect(verifyEnvironment).toHaveBeenCalledOnce();
+	});
+	it("does not overwrite the current probe when a previous toolchain finishes late", async () => {
+		const { provider, environment, verifyEnvironment, inspection, release } =
+			await pendingInspection();
+		environment.SDKROOT = "/new-sdk";
+		expect((await provider.inspect()).available).toBe(true);
+		release();
+		await inspection;
+		expect((await provider.inspect()).available).toBe(true);
+		expect(verifyEnvironment).toHaveBeenCalledTimes(2);
+	});
+	it("keeps cancellable work separate from a pending availability probe", async () => {
+		const { provider, verifyEnvironment, inspection, release } =
+			await pendingInspection();
+		const controller = new AbortController();
+		vi.mocked(verifyEnvironment).mockImplementationOnce(async ({ signal }) => {
+			controller.abort(new Error("job cancelled"));
+			signal?.throwIfAborted();
+			return readyEnvironment;
+		});
+		const job = provider.inspect({ signal: controller.signal });
+		await vi.waitFor(() => expect(verifyEnvironment).toHaveBeenCalledTimes(2));
+		release();
+		expect(await job).toMatchObject({
+			available: false,
+			message: expect.stringContaining("job cancelled"),
+		});
+		expect((await inspection).available).toBe(true);
+		expect((await provider.inspect()).available).toBe(true);
+		expect(verifyEnvironment).toHaveBeenCalledTimes(2);
 	});
 	it("blocks changed payload and sources even after successful environment probes", async () => {
 		const { provider, verifyEnvironment, verifyRuntime, runJob } = setup();
