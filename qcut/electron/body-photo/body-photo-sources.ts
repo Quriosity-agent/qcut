@@ -14,7 +14,7 @@ import path from "node:path";
 
 // Updated with the curated source manifest; source and manifest must change together.
 export const BODY_PHOTO_SOURCE_MANIFEST_SHA256 =
-	"97efe9714c6546ca60df5d2dc70f271f2b27f077f4e2f8e13844616ba3f9b6c1";
+	"063e0dae0fe2b8481f51b68b8dbd8b51d0f9b0ee2a2ac9ed1fcbe5850eb60898";
 
 interface FileIdentity {
 	bytes: number;
