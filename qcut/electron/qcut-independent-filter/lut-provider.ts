@@ -16,11 +16,8 @@ import {
 	loadIndependentGraph,
 	supportsIndependentGraph,
 } from "./graph-data.js";
-import {
-	filterSkinProvider,
-	type FilterSkinProvider,
-} from "./skin-provider.js";
-import { configuredV50Root } from "./skin-profile.js";
+import type { FilterSkinProvider } from "./skin-provider.js";
+import { configuredV50Root, skinProfileProvider } from "./skin-profile.js";
 import { findIndependentGraphProfile } from "./graph-profiles.js";
 
 interface ActiveLutSession {
@@ -64,8 +61,11 @@ export function createIndependentLutProvider() {
 				const dualLut = findIndependentGraphProfile({
 					identity: selected,
 				})?.dualLut;
-				const maskProvider =
-					dualLut && filterSkinProvider({ skinModel: dualLut.skinModel });
+				const maskProvider = dualLut && skinProfileProvider(selected);
+				if (dualLut && !maskProvider)
+					throw new Error(
+						"Independent LUT version is unavailable. Refresh the catalog."
+					);
 				const key = JSON.stringify([
 					selected.resourceId,
 					selected.version,
@@ -97,6 +97,7 @@ export function createIndependentLutProvider() {
 						graph
 							? {
 									graph: await loadIndependentGraph({ card }),
+									...(maskProvider ? { maskProvider } : {}),
 									identity: selected,
 								}
 							: {
@@ -111,7 +112,7 @@ export function createIndependentLutProvider() {
 					active = {
 						session,
 						title: card.title,
-						maskProvider: card.maskProvider,
+						maskProvider,
 						graph,
 					};
 				}
