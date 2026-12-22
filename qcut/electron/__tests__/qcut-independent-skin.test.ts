@@ -7,7 +7,7 @@ import {
 	decodeMaskHeader,
 	startSkinWorker,
 } from "../qcut-independent-filter/independent-skin-mask.js";
-import { skinBlitWidth } from "../qcut-independent-filter/skin-profile.js";
+import * as profiles from "../qcut-independent-filter/skin-profile.js";
 
 vi.mock("node:child_process", async (importOriginal) => ({
 	...(await importOriginal<typeof import("node:child_process")>()),
@@ -35,7 +35,7 @@ function harness({
 	backend,
 }: {
 	timeoutMs?: number;
-	backend?: "cpu" | "coreml";
+	backend?: "cpu" | "coreml" | "v50";
 } = {}) {
 	const child = Object.assign(new EventEmitter(), {
 		stdin: new PassThrough(),
@@ -52,15 +52,55 @@ function harness({
 	vi.mocked(spawn).mockReturnValueOnce(
 		child as unknown as ReturnType<typeof spawn>
 	);
-	const worker = startSkinWorker({ short: 128, paths, timeoutMs, backend });
+	const worker = startSkinWorker({
+		short: backend === "v50" ? 360 : 128,
+		paths,
+		timeoutMs,
+		backend,
+	});
 	return { child, worker };
 }
 afterEach(() => {
+	vi.restoreAllMocks();
 	vi.unstubAllEnvs();
 	vi.clearAllMocks();
 	vi.useRealTimers();
 });
 describe("independent skin model inputs", () => {
+	it("rejects only the unsupported v5.0 frame and accepts the next pinned frame", async () => {
+		vi.stubEnv("QCUT_FILTER_SKIN_BACKEND", "independent");
+		vi.spyOn(profiles, "configuredV50Root").mockReturnValue("/v50");
+		const { worker, child } = harness({ backend: "v50" });
+		try {
+			const unsupported = worker.render({
+				width: 128,
+				height: 128,
+				rgba: new Uint8Array(128 * 128 * 4),
+			});
+			child.stdout.write(Buffer.alloc(4));
+			child.stdout.write(Buffer.alloc(4));
+			await expect(unsupported).rejects.toThrow("v5.0 frame aspect ratio");
+			expect(worker.failed).toBe(false);
+			const next = worker.render({
+				width: 224,
+				height: 128,
+				rgba: new Uint8Array(224 * 128 * 4),
+			});
+			child.stdout.write(
+				Buffer.concat([header({ width: 224 }), Buffer.alloc(224 * 128)])
+			);
+			await expect(next).resolves.toMatchObject({ width: 224, height: 128 });
+			const invalid = worker.render(frame);
+			child.stdout.write(header());
+			await expect(invalid).rejects.toThrow(
+				"Invalid v5.0 skin mask dimensions"
+			);
+			expect(worker.failed).toBe(true);
+		} finally {
+			await worker.dispose();
+		}
+	});
+
 	it.each([
 		["coreml", "live", true],
 		["coreml", undefined, false],
@@ -81,7 +121,7 @@ describe("independent skin model inputs", () => {
 		{ type: "texture_blit", width: 360, height: 640 },
 	])("reads $type $width × $height", ({ type, width, height }) => {
 		expect(
-			skinBlitWidth({
+			profiles.skinBlitWidth({
 				config: {
 					nodes: [
 						{ type, config: { size: { width, height } } },
@@ -119,7 +159,7 @@ describe("independent skin model inputs", () => {
 				],
 			},
 		]) {
-			expect(() => skinBlitWidth({ config })).toThrow();
+			expect(() => profiles.skinBlitWidth({ config })).toThrow();
 		}
 	});
 	it("rejects impossible network shapes", () => {
