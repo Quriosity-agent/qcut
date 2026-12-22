@@ -68,9 +68,17 @@ describe("independent runtime payload", () => {
 		);
 		expect(
 			source.default.files.length + source.default.generatedFiles.length
-		).toBe(491);
+		).toBe(499);
 		expect(source.default.generatedFiles.map(({ path: name }) => name)).toEqual(
 			expect.arrayContaining([
+				"research/filter_skin_sampling.py",
+				"research/filter_skin_worker.py",
+				"research/filter_skin_sequence.py",
+				"research/filter_skin_coreml.py",
+				"research/tests/test_filter_skin_worker.py",
+				"research/tests/test_filter_skin_sequence.py",
+				"research/tests/test_filter_skin_v50.py",
+				"research/tests/test_filter_skin_coreml.py",
 				"research/body_coreml_capability.py",
 				"research/body_coreml_capability_worker.py",
 				"research/tests/test_body_coreml_capability.py",
