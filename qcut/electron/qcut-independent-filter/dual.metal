@@ -54,3 +54,37 @@ fragment float4 dualFrame(VertexOutput in [[stage_in]], constant Parameters& par
     }
     return blendAtlas(pixel, bg, face, weight, params.strength * (graph.alphaWeighted ? pixel.a : 1.0), dual);
 }
+
+fragment float4 dualCornerFrame(VertexOutput in [[stage_in]],
+    constant Parameters& params [[buffer(0)]], constant GraphConfig& graph [[buffer(1)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> background [[texture(1)]],
+    texture2d<float> overlay [[texture(2)]], texture2d<float> skin [[texture(4)]],
+    texture2d<float> mask [[texture(5)]], sampler sampling [[sampler(0)]]) {
+    float2 uv = in.position.xy / float2(params.width, params.height);
+    float2 flipped = float2(uv.x, 1.0 - uv.y);
+    float4 pixel = source.sample(sampling, uv);
+    if (params.strength == 0.0) return pixel;
+    if (params.stage == 0) {
+        float3 rgb = pixel.rgb / (pixel.a + 0.0001);
+        float weight = mask.sample(sampling, flipped).r;
+        float3 color = mix(sampleAtlas(background, sampling, rgb, 1),
+                           sampleAtlas(skin, sampling, rgb, 1), weight);
+        pixel.rgb = mix(rgb, color, params.strength) * pixel.a;
+    } else if (params.stage == 1 && (graph.detailVariant & 2u) != 0u) {
+        return graphBilateral(source, sampling, uv, params, true);
+    } else if (params.stage == 2 && graph.detailVariant == 15u) {
+        float2 wh = float2(params.width, params.height);
+        float2 dims = floor(wh / (min(wh.x, wh.y) / 720.0));
+        float gain = 0.6 * params.strength * mix(0.65, 1.2, saturate((max(dims.x, dims.y) - 1000.0) / 2000.0));
+        float3 result = pixel.rgb * (1.0 + 4.0 * gain);
+        constexpr float2 offsets[] = {{-1,0}, {1,0}, {0,1}, {0,-1}};
+        for (uint i = 0; i < 4; ++i) {
+            float4 other = source.sample(sampling, uv + offsets[i] / dims);
+            result -= gain * other.rgb / (other.a + 0.001);
+        }
+        pixel.rgb = saturate(result);
+    } else {
+        pixel.rgb *= 1.0 - graph.corner * params.strength * overlay.sample(sampling, flipped).a;
+    }
+    return pixel;
+}
