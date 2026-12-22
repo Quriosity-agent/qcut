@@ -25,6 +25,7 @@ import {
 	type FilterSkinProvider,
 } from "./skin-provider.js";
 import { supportsIndependentSkin } from "./skin-profile.js";
+import { DUAL_CORNER_PROFILES } from "./graph-profiles-dual-corner.js";
 
 export function supportsFilterSkin({
 	maskProvider,
@@ -33,6 +34,8 @@ export function supportsFilterSkin({
 	maskProvider: FilterSkinProvider;
 	resourceId: string;
 }) {
+	if (DUAL_CORNER_PROFILES.some((profile) => profile.resourceId === resourceId))
+		return maskProvider === "qcut-coreml-skin-v1";
 	return (
 		maskProvider === "jianying-local-skin-v1" ||
 		supportsIndependentSkin({ resourceId })
