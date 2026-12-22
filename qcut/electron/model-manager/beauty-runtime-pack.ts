@@ -90,16 +90,23 @@ export async function withBeautyRuntimeSource<T>({
 				const entry = queue[index++];
 				if (!entry) return;
 				const data = Buffer.alloc(entry.bytes);
-				const { bytesRead } = await handle.read(
-					data,
-					0,
-					data.length,
-					entry.offset
-				);
-				if (
-					bytesRead !== entry.bytes ||
-					createHash("sha256").update(data).digest("hex") !== entry.sha256
-				)
+				async function fill({ offset }: { offset: number }): Promise<void> {
+					signal.throwIfAborted();
+					if (offset === data.length) return;
+					const { bytesRead } = await handle.read(
+						data,
+						offset,
+						data.length - offset,
+						entry.offset + offset
+					);
+					if (bytesRead === 0)
+						throw new Error(
+							"Unexpected end of beauty runtime pack: " + entry.path
+						);
+					return fill({ offset: offset + bytesRead });
+				}
+				await fill({ offset: 0 });
+				if (createHash("sha256").update(data).digest("hex") !== entry.sha256)
 					throw new Error("Invalid beauty runtime file: " + entry.path);
 				const target = path.join(sourceRoot, entry.path);
 				await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
