@@ -26,10 +26,10 @@ function graphFor({ variant }: { variant: number }) {
 }
 
 describe("dual LUT portrait postprocessing", () => {
-	it("retains the cold-start holdout and prevents CPU or local mask substitution", () => {
+	it("includes Leica I after cold-start replay and prevents CPU or local mask substitution", () => {
 		const ids = new Set(DUAL_CORNER_PROFILES.map((entry) => entry.resourceId));
-		expect(ids.size).toBe(13);
-		expect(ids.has("7268562944093408523")).toBe(false);
+		expect(ids.size).toBe(14);
+		expect(ids.has("7268562944093408523")).toBe(true);
 		for (const resourceId of ids) {
 			for (const maskProvider of [
 				"qcut-onnx-skin-v1",
