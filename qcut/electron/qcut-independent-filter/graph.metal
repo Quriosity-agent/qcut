@@ -69,68 +69,73 @@ float4 graphEdges(texture2d<float> source, sampler sampling, float2 uv) {
     return float4(pixel.rgb + 0.02 * length(squared), pixel.a);
 }
 
-float4 softLightEdges(texture2d<float> input, sampler linear, float2 coord, float alpha) {
-    float3 gradientX = 0, gradientY = 0;
-    constexpr float2 stepUV = float2(0.00277778, 0.00138889) * 1.8;
-    for (int row = -1; row <= 1; ++row) {
-        for (int col = -1; col <= 1; ++col) {
-            float4 pixel = input.sample(linear, coord + float2(col, row) * stepUV);
-            float3 rgb = pixel.rgb / (pixel.a + 0.0001);
-            gradientX += rgb * (col * (2 - abs(row)));
-            gradientY += rgb * (row * (2 - abs(col)));
+
+float4 luminousEdge(texture2d<float> source, sampler sampling, float2 uv, float2 stride) {
+    float3 gx = 0.0, gy = 0.0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            float4 tap = source.sample(sampling, uv + float2(x, y) * stride);
+            float3 rgb = tap.rgb / (tap.a + 0.0001);
+            gx += rgb * float(x) * (y == 0 ? 2.0 : 1.0);
+            gy += rgb * float(y) * (x == 0 ? 2.0 : 1.0);
         }
     }
-    float3 magnitude = saturate(sqrt(gradientX * gradientX + gradientY * gradientY));
-    float3 weighted = magnitude * dot(magnitude, float3(0.299, 0.587, 0.114));
-    return float4(weighted * input.sample(linear, coord).rgb / (alpha + 0.0001), 1) * alpha;
+    float4 center = source.sample(sampling, uv);
+    float3 edge = saturate(sqrt(gx * gx + gy * gy));
+    float luma = dot(edge, float3(0.299, 0.587, 0.114));
+    return float4(edge * (center.rgb / (center.a + 0.0001)) * luma, 1.0) * center.a;
 }
 
-float4 softLightBlur(texture2d<float> input, sampler linear, float2 coord, uint stage) {
-    uint axis = stage < 5 ? stage - 1 : stage - 6;
-    float scale = (stage < 5 ? 2.0 : 3.0) * (axis >= 2 ? 0.5 : 1.0);
-    float2 texel = axis % 2 == 0 ? float2(0.00277778, 0) : float2(0, 0.00138889);
-    float2 delta = texel * (2.4 * scale);
-    float4 filtered = input.sample(linear, coord) * 0.4;
-    for (int n = 1; n <= 3; ++n) {
-        float weight = 0.05 * (4 - n);
-        filtered += input.sample(linear, coord + n * delta) * weight;
-        filtered += input.sample(linear, coord - n * delta) * weight;
+float4 luminousBlur(texture2d<float> source, sampler sampling, float2 uv, float2 stride) {
+    float4 blur = source.sample(sampling, uv) * 0.4;
+    constexpr float weights[] = {0.15, 0.10, 0.05};
+    for (uint i = 0; i < 3; ++i) {
+        float2 offset = stride * (2.4 * float(i + 1));
+        blur += source.sample(sampling, uv + offset) * weights[i];
+        blur += source.sample(sampling, uv - offset) * weights[i];
     }
-    return filtered;
+    return blur;
 }
 
-float4 edgeSoftLight(texture2d<float> src, texture2d<float> base, texture2d<float> edge,
-                     texture3d<float> cube, sampler linear, float2 coord, constant Parameters& params) {
-    uint stage = params.stage;
-    float4 current = src.sample(linear, coord);
-    if (stage == 0) return softLightEdges(src, linear, coord, current.a);
-    if (stage == 11) {
-        float3 graded = graphCube(cube, linear, current.rgb, true);
-        return float4(mix(current.rgb, graded, params.strength), current.a);
+// Stage five packs highlights in alpha. Preserve this merge for the final soft-light pass.
+float4 softLightPass(texture2d<float> source, texture2d<float> grade, texture2d<float> merged,
+                     sampler sampling, float2 uv, float2 step, uint stage, float strength, bool fixedSurface) {
+    if (stage == 0) return luminousEdge(source, sampling, uv, step * 1.8);
+    if (stage != 5 && stage != 10) {
+        constexpr float radii[] = {2.0, 1.0, 3.0, 1.5};
+        uint pass = stage < 5 ? stage - 1 : stage - 2;
+        float2 stride = pass % 2 == 0 ? float2(step.x, 0) : float2(0, step.y);
+        return luminousBlur(source, sampling, uv, stride * radii[pass / 2]);
     }
-    if (stage != 5 && stage != 10) return softLightBlur(src, linear, coord, stage);
-    float4 pixel = base.sample(linear, coord);
-    float3 straight = pixel.rgb / (pixel.a + 0.0001);
+    float4 pixel = grade.sample(sampling, uv);
+    pixel.rgb /= pixel.a + 0.0001;
+    float4 blurred = source.sample(sampling, uv);
     if (stage == 5) {
-        float4 merged = 1.0 - (1.0 - current * 1.5) * (1.0 - float4(straight, pixel.a));
-        float highlight = max(0.0, dot(straight, float3(0.299, 0.587, 0.114)) - 0.8) * 4.0;
-        return float4(merged.rgb * merged.a, highlight);
+        float4 lift = 1.0 - (1.0 - pixel) * (1.0 - 1.5 * blurred);
+        float luma = dot(pixel.rgb, float3(0.299, 0.587, 0.114));
+        return float4(lift.rgb * lift.a, max(luma - 0.8, 0.0) * 4.0);
     }
-    float3 merge = edge.sample(linear, coord).rgb;
-    float3 residual = merge - current.rgb;
-    float3 softened = mix(merge, current.rgb, 0.6);
-    float3 contrast = select(softened - softened * softened, sqrt(softened) - softened, residual > 0);
-    float3 detail = softened + residual * 2.0 * contrast;
-    float3 glow = 1.0 - (1.0 - current.rgb * current.a) * (1.0 - detail);
-    // The filter intensity event only reaches the final LUT.
-    return float4(mix(straight, glow * pixel.a, 0.8), pixel.a);
+    float3 edge = merged.sample(sampling, uv).rgb;
+    float3 detail = edge - blurred.rgb;
+    float3 soft = mix(edge, blurred.rgb, 0.6);
+    float3 adjustment = select(sqrt(soft) - soft, soft - soft * soft, detail <= 0.0);
+    soft += (2.0 * detail) * adjustment;
+    float3 color = 1.0 - (1.0 - blurred.rgb * blurred.a) * (1.0 - soft);
+    if (fixedSurface) return float4(mix(pixel.rgb, color * pixel.a, 0.8), pixel.a);
+    return float4(mix(pixel.rgb, color, strength * 0.5) * pixel.a, pixel.a);
 }
 
 fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
                            constant GraphConfig& graph [[buffer(1)]], texture2d<float> source [[texture(0)]],
                            texture3d<float> cube [[texture(1)]], texture2d<float> overlay [[texture(2)]],
                            sampler sampling [[sampler(0)]], texture2d<float> detailBase [[texture(3)]]) {
-    if (graph.kind == 12) return edgeSoftLight(source, detailBase, overlay, cube, sampling, in.uv, params);
+    if (graph.kind == 12) {
+        if (params.stage < 11)
+            return softLightPass(source, detailBase, overlay, sampling, in.uv, float2(0.00277778, 0.00138889),
+                                 params.stage, params.strength, true);
+        float4 pixel = source.sample(sampling, in.uv);
+        return float4(mix(pixel.rgb, graphCube(cube, sampling, pixel.rgb, true), params.strength), pixel.a);
+    }
     if (graph.kind == 9 || graph.kind == 10) {
         if (graph.kind == 10 && params.stage == 0) return graphSharpen(source, sampling, in.uv, params, 0.6);
         float4 pixel = source.sample(sampling, in.uv);
