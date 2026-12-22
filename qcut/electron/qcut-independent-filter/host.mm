@@ -57,6 +57,50 @@ id<MTLTexture> makeTexture(id<MTLDevice> device, size_t width, size_t height) {
     return texture;
 }
 
+static std::vector<float> readCube(size_t size) {
+    std::vector<float> values(size * size * size * 4);
+    readExact(values.data(), values.size() * sizeof(float));
+    return values;
+}
+
+static id<MTLTexture> makeCube(id<MTLDevice> device, const std::vector<float>& values, size_t size, bool halfPrecision) {
+    auto descriptor = [MTLTextureDescriptor new];
+    descriptor.textureType = MTLTextureType3D;
+    descriptor.pixelFormat = halfPrecision ? MTLPixelFormatRGBA16Float : MTLPixelFormatRGBA32Float;
+    descriptor.width = descriptor.height = descriptor.depth = size;
+    descriptor.storageMode = MTLStorageModeShared;
+    descriptor.usage = MTLTextureUsageShaderRead;
+    auto result = [device newTextureWithDescriptor:descriptor];
+    if (!result) throw std::runtime_error("Metal cube allocation failed");
+    std::vector<__fp16> packed;
+    const void* pixels = values.data();
+    if (halfPrecision) {
+        packed.assign(values.begin(), values.end());
+        pixels = packed.data();
+    }
+    const size_t row = size * 4 * (halfPrecision ? sizeof(__fp16) : sizeof(float));
+    [result replaceRegion:MTLRegionMake3D(0, 0, 0, size, size, size) mipmapLevel:0 slice:0
+        withBytes:pixels bytesPerRow:row bytesPerImage:row * size];
+    return result;
+}
+
+// The original 64 blue slices form an 8×8 atlas. A 3D sampler rounds the blue interpolation differently.
+static id<MTLTexture> makeAtlas(id<MTLDevice> device, const std::vector<float>& values) {
+    std::vector<uint8_t> bytes(512 * 512 * 4);
+    for (size_t z = 0; z < 64; ++z) {
+        for (size_t y = 0; y < 64; ++y) {
+            const auto* row = values.data() + (z * 64 + y) * 64 * 4;
+            auto* target = bytes.data() + ((z / 8 * 64 + y) * 512 + z % 8 * 64) * 4;
+            for (size_t i = 0; i < 64 * 4; ++i)
+                target[i] = uint8_t(std::round(std::clamp(row[i], 0.0f, 1.0f) * 255.0f));
+        }
+    }
+    auto texture = makeTexture(device, 512, 512);
+    [texture replaceRegion:MTLRegionMake2D(0, 0, 512, 512) mipmapLevel:0
+        withBytes:bytes.data() bytesPerRow:512 * 4];
+    return texture;
+}
+
 int main(int argc, const char* argv[]) {
     @autoreleasepool {
         try {
@@ -100,54 +144,41 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Invalid independent graph configuration");
             }
             const bool dualMode = graphMode && graph.kind == 11;
-            if (dualMode) {
-                descriptor.fragmentFunction = [library newFunctionWithName:@"dualFrame"];
-                pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
-                if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
-            }
-            std::vector<uint8_t> lutBytes(cubeMode ? size_t(cubeSize) * cubeSize * cubeSize * 16 : 512 * 512 * 4);
-            readExact(lutBytes.data(), lutBytes.size());
             id<MTLTexture> lut;
-            if (cubeMode) {
-                auto cubeDescriptor = [MTLTextureDescriptor new];
-                cubeDescriptor.textureType = MTLTextureType3D;
-                cubeDescriptor.pixelFormat = MTLPixelFormatRGBA32Float;
-                cubeDescriptor.width = cubeSize; cubeDescriptor.height = cubeSize; cubeDescriptor.depth = cubeSize;
-                cubeDescriptor.storageMode = MTLStorageModeShared;
-                cubeDescriptor.usage = MTLTextureUsageShaderRead;
-                lut = [device newTextureWithDescriptor:cubeDescriptor];
-                if (!lut) throw std::runtime_error("Metal cube allocation failed");
-                [lut replaceRegion:MTLRegionMake3D(0, 0, 0, cubeSize, cubeSize, cubeSize) mipmapLevel:0 slice:0
-                    withBytes:lutBytes.data() bytesPerRow:cubeSize * 16 bytesPerImage:cubeSize * cubeSize * 16];
-            } else {
-                lut = makeTexture(device, 512, 512);
-                [lut replaceRegion:MTLRegionMake2D(0, 0, 512, 512) mipmapLevel:0
-                    withBytes:lutBytes.data() bytesPerRow:512 * 4];
-            }
-            DualConfig dual{};
             id<MTLTexture> skinLut;
             id<MTLTexture> skinMask;
-            if (dualMode) {
-                readExact(&dual, sizeof(dual));
-                if (!std::isfinite(dual.backgroundStrength) || !std::isfinite(dual.skinStrength) ||
-                    dual.backgroundStrength < 0 || dual.backgroundStrength > 1 ||
-                    dual.skinStrength < 0 || dual.skinStrength > 1 || dual.sampling > 2 || dual.clampAlpha > 1 ||
-                    !std::isfinite(dual.sharpen) || dual.sharpen < 0 || dual.sharpen > 1 ||
-                    dual.skinSize < 2 || dual.skinSize > 65)
-                    throw std::runtime_error("Invalid dual LUT configuration");
-                const uint32_t skinSize = dual.skinSize;
-                lutBytes.resize(size_t(skinSize) * skinSize * skinSize * 16);
-                readExact(lutBytes.data(), lutBytes.size());
-                auto skinDescriptor = [MTLTextureDescriptor new];
-                skinDescriptor.textureType = MTLTextureType3D;
-                skinDescriptor.pixelFormat = MTLPixelFormatRGBA32Float;
-                skinDescriptor.width = skinSize; skinDescriptor.height = skinSize; skinDescriptor.depth = skinSize;
-                skinDescriptor.storageMode = MTLStorageModeShared;
-                skinDescriptor.usage = MTLTextureUsageShaderRead;
-                skinLut = [device newTextureWithDescriptor:skinDescriptor];
-                if (!skinLut) throw std::runtime_error("Metal skin LUT allocation failed");
-                [skinLut replaceRegion:MTLRegionMake3D(0, 0, 0, skinSize, skinSize, skinSize) mipmapLevel:0 slice:0
-                    withBytes:lutBytes.data() bytesPerRow:skinSize * 16 bytesPerImage:skinSize * skinSize * 16];
+            DualConfig dual{};
+            if (cubeMode) {
+                auto values = readCube(cubeSize);
+                if (dualMode) {
+                    readExact(&dual, sizeof(dual));
+                    if (!std::isfinite(dual.backgroundStrength) || !std::isfinite(dual.skinStrength) ||
+                        dual.backgroundStrength < 0 || dual.backgroundStrength > 1 ||
+                        dual.skinStrength < 0 || dual.skinStrength > 1 || dual.sampling > 2 || dual.clampAlpha > 1 ||
+                        !std::isfinite(dual.sharpen) || dual.sharpen < 0 || dual.sharpen > 1 ||
+                        dual.skinSize < 2 || dual.skinSize > 65)
+                        throw std::runtime_error("Invalid dual LUT configuration");
+                    auto skin = readCube(dual.skinSize);
+                    const bool atlas = dual.sampling && cubeSize == 64 && dual.skinSize == 64;
+                    descriptor.fragmentFunction = [library newFunctionWithName:atlas ? @"dualAtlasFrame" : @"dualFrame"];
+                    pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
+                    if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
+                    if (atlas) {
+                        lut = makeAtlas(device, values);
+                        skinLut = makeAtlas(device, skin);
+                    } else {
+                        lut = makeCube(device, values, cubeSize, dual.sampling == 0);
+                        skinLut = makeCube(device, skin, dual.skinSize, dual.sampling == 0);
+                    }
+                } else {
+                    lut = makeCube(device, values, cubeSize, false);
+                }
+            } else {
+                std::vector<uint8_t> bytes(512 * 512 * 4);
+                readExact(bytes.data(), bytes.size());
+                lut = makeTexture(device, 512, 512);
+                [lut replaceRegion:MTLRegionMake2D(0, 0, 512, 512) mipmapLevel:0
+                    withBytes:bytes.data() bytesPerRow:512 * 4];
             }
             id<MTLTexture> overlay = makeTexture(device, graph.overlayWidth ? graph.overlayWidth : 1,
                                                 graph.overlayHeight ? graph.overlayHeight : 1);
