@@ -65,14 +65,21 @@ export function startSkinWorker({
 	timeoutMs?: number;
 	backend?: "cpu" | "coreml";
 }) {
-	const child = spawn(
-		paths.python,
-		["-B", "-s", paths.script, String(short), paths.runtime, backend],
-		{
-			stdio: ["pipe", "pipe", "pipe"],
-			env: independentBeautyEnvironment({ environment: process.env }),
-		}
-	);
+	const args = [
+		"-B",
+		"-s",
+		paths.script,
+		String(short),
+		paths.runtime,
+		backend,
+	];
+	// Offline renders keep a repeatable handoff. Live probes can race initialization against inference.
+	if (backend === "coreml" && process.env.QCUT_FILTER_COREML_STARTUP === "live")
+		args.push("--async-init");
+	const child = spawn(paths.python, args, {
+		stdio: ["pipe", "pipe", "pipe"],
+		env: independentBeautyEnvironment({ environment: process.env }),
+	});
 	const buffer = new FilterResponseBuffer({
 		maximumBytes: HEADER_BYTES + MAX_MASK_BYTES,
 	});
