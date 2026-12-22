@@ -4,6 +4,7 @@
  * 96×96 itself, so a small 320×180 sample is all the model needs.
  */
 
+import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
 import { execFile } from "node:child_process";
 import { access, stat } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -105,7 +106,12 @@ export async function probeShotSplitSource({
 				"json",
 				sourcePath,
 			],
-			{ maxBuffer: 1024 * 1024, signal, timeout: 60_000 }
+			{
+				env: modelWorkerEnvironment(),
+				maxBuffer: 1024 * 1024,
+				signal,
+				timeout: 60_000,
+			}
 		));
 	} catch (error) {
 		if (signal?.aborted) throw error;
