@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 
 export interface BodyPhotoRuntime {
@@ -115,7 +116,7 @@ export function bodyPhotoEnvironment({
 	skeletonRoot?: string;
 }): NodeJS.ProcessEnv {
 	const clean = Object.fromEntries(
-		Object.entries(environment).filter(
+		Object.entries(modelWorkerEnvironment({ environment })).filter(
 			([name]) => !/^(DYLD_|LD_PRELOAD$|PYTHON|BEAUTY_|QCUT_|BODY_)/i.test(name)
 		)
 	);
