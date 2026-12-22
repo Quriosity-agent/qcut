@@ -1,7 +1,5 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { beautyExecutionPaths } from "../model-manager/beauty-runtime-paths.js";
 import { join, resolve } from "node:path";
 import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
 import type { IndependentGraphProfile } from "./graph-profiles.js";
@@ -16,7 +14,11 @@ import {
 	resolveSkinBlit,
 	skinProfileProvider,
 } from "./skin-profile.js";
-import { filterSkinProvider } from "./skin-provider.js";
+import {
+	filterExecutionPaths,
+	filterSkinProvider,
+	type FilterSkinProvider,
+} from "./skin-provider.js";
 import { FilterResponseBuffer } from "./response-buffer.js";
 
 const HEADER_BYTES = 8;
@@ -41,12 +43,8 @@ function workerPaths({ v50 }: { v50: boolean }) {
 		resolve(__dirname, "../../../research/independent-beauty", relative),
 	].find((path) => existsSync(path));
 	if (!script) throw new Error("QCut independent filter worker is missing.");
-	const { runtimeRoot: runtime, python } = beautyExecutionPaths({
+	const { runtimeRoot: runtime, python } = filterExecutionPaths({
 		environment: process.env,
-		defaultRuntime: join(
-			homedir(),
-			"Library/Application Support/QCut/PrivateRuntimes/IndependentBeauty/current"
-		),
 	});
 	if (!existsSync(python) || (!v50 && !existsSync(join(runtime, "research"))))
 		throw new Error(
@@ -69,18 +67,21 @@ export function startSkinWorker({
 	paths: overridePaths,
 	timeoutMs,
 	backend = "cpu",
+	maskProvider,
 }: {
 	short: 128 | 360;
 	paths?: ReturnType<typeof workerPaths>;
 	timeoutMs?: number;
 	backend?: "cpu" | "coreml" | "v50";
+	maskProvider?: FilterSkinProvider;
 }) {
 	const v50Root = backend === "v50" ? configuredV50Root() : undefined;
 	if (
 		backend === "v50" &&
 		(short !== 360 ||
 			!v50Root ||
-			filterSkinProvider({ skinModel: "v50" }) === "jianying-local-skin-v1")
+			(maskProvider ?? filterSkinProvider({ skinModel: "v50" })) ===
+				"jianying-local-skin-v1")
 	)
 		throw new Error(
 			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
@@ -231,19 +232,22 @@ export function startSkinWorker({
 
 export function createIndependentSkinMaskSource({
 	profile,
+	maskProvider,
 }: {
 	profile: IndependentGraphProfile;
+	maskProvider?: FilterSkinProvider;
 }): SkinMaskSource {
-	const provider = skinProfileProvider(profile);
+	const provider = skinProfileProvider({ ...profile, maskProvider });
 	if (!provider || provider === "jianying-local-skin-v1")
 		throw new Error("Independent skin inference requires an explicit backend.");
 	return createSequencedSkinMaskSource({
 		provider,
 		async open() {
-			const short = await resolveSkinBlit({ profile });
+			const short = await resolveSkinBlit({ profile, maskProvider: provider });
 			return startSkinWorker({
 				short,
 				backend: workerBackends[provider],
+				maskProvider: provider,
 			});
 		},
 	});
