@@ -84,20 +84,47 @@ def filter_flow(*, flow, gray, previous):
 
 
 class FilterSkinSequence:
-    def __init__(self, *, backend="cpu"):
+    def __init__(self, *, backend="cpu", ready=None, executor=None):
         if backend not in ("cpu", "coreml"):
             raise ValueError("unknown float skin backend")
         self.backend = backend
+        if executor is not None and ready is not None:
+            raise ValueError("supply a loader or a replay event source, not both")
+        self.ready = ready
+        self.executor = executor
+        self.loading = None
         self.flow = create_flow(cv=cv2)
         self.gray = None
         self.alpha = None
         self.session = None
 
+    def _predict(self, *, tensor, runtime, integer, initial=False):
+        if self.session is not None:
+            return float_mask(tensor=tensor, session=self.session)
+        options = dict(runtime=runtime, width=tensor.shape[2],
+                       height=tensor.shape[1], backend=self.backend)
+        if initial and self.executor is not None:
+            if self.loading is not None:
+                self.loading.cancel()
+            self.loading = self.executor.submit(float_session, **options)
+        fresh = integer()
+        # A completed load affects only the next real prediction. Synchronous
+        # workers prepare the float backend at the first motion refresh.
+        if self.loading is not None:
+            if self.loading.done():
+                self.session = self.loading.result()
+                self.loading = None
+        else:
+            loaded = self.ready() if self.ready is not None else not initial
+            if loaded:
+                self.session = float_session(**options)
+        return fresh
+
     def process(self, *, tensor, runtime, integer):
         gray = gray_from_bgr(bgr=(tensor[0] + 128).astype(np.uint8))
         if self.gray is None or self.gray.shape != gray.shape:
             self.session = None
-            self.alpha = integer()
+            self.alpha = self._predict(tensor=tensor, runtime=runtime, integer=integer, initial=True)
         elif not np.array_equal(gray, self.gray):
             displacement = filter_flow(flow=self.flow, gray=gray, previous=self.gray)
             motion = flow_motion(displacement=displacement)
@@ -107,14 +134,7 @@ class FilterSkinSequence:
                 np.float32(np.count_nonzero(gray != self.gray)) / np.float32(gray.size)
             ) >= SCENE_CHANGE_FRACTION
             if motion >= MOTION_REFRESH or cut:
-                if self.session is None:
-                    fresh = integer()
-                    # The native host latches backend readiness after a prediction.
-                    # A replay with no motion must never advance that state.
-                    self.session = float_session(runtime=runtime, width=gray.shape[1],
-                                                 height=gray.shape[0], backend=self.backend)
-                else:
-                    fresh = float_mask(tensor=tensor, session=self.session)
+                fresh = self._predict(tensor=tensor, runtime=runtime, integer=integer)
                 self.alpha = fresh if cut else combine_masks(fresh=fresh, warped=warped, displacement=displacement)
             else:
                 self.alpha = warped
