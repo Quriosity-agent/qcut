@@ -14,7 +14,10 @@ import type { BeautyLabIndependentRequest } from "../beauty-lab/beauty-lab-indep
 import { runIndependentBeautyJob } from "../beauty-lab/beauty-lab-independent-process";
 import type { createIndependentBeautyWorker } from "../beauty-lab/beauty-lab-independent-worker";
 import { verifyIndependentBeautyRuntime } from "../beauty-lab/beauty-lab-runtime-payload";
-import { verifyIndependentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment";
+import {
+	independentBeautyPythonPackages,
+	verifyIndependentBeautyEnvironment,
+} from "../beauty-lab/beauty-lab-runtime-environment";
 import independentCatalog from "../../research/independent-beauty/research/independent-pipeline-catalog.json";
 import { pngWithSvgMarker } from "./independent-png-svg-fixture";
 
@@ -173,13 +176,7 @@ function setup({
 		.fn<typeof verifyIndependentBeautyEnvironment>()
 		.mockResolvedValue({
 			pythonVersion: "3.12",
-			packages: {
-				onnxruntime: "1.22.1",
-				onnx: "1.19.0",
-				numpy: "2.5.3",
-				pillow: "12.2.0",
-				"opencv-python-headless": "4.12.0.88",
-			},
+			packages: independentBeautyPythonPackages,
 			cpuInferenceVerified: true,
 			compilerExecutionVerified: true,
 			metalShaderVerified: true,
