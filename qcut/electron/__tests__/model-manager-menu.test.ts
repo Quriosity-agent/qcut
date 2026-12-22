@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ModelAccessError } from "../model-manager/release.js";
 import { setupApplicationMenu } from "../app-menu.js";
 
 const mock = vi.hoisted(() => ({
@@ -107,7 +108,7 @@ describe("Local Models menu", () => {
 		);
 		mock.ensure
 			.mockReturnValueOnce(pending)
-			.mockRejectedValueOnce(new Error("Access denied"));
+			.mockRejectedValueOnce(new ModelAccessError("Access denied"));
 		const installing = click("安装全部缺失模型");
 		await vi.waitFor(() => expect(mock.ensure).toHaveBeenCalledTimes(1));
 		await click("安装智能分镜");
@@ -127,6 +128,24 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("照片美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
 		expect(options.message).toContain("2 / 3");
+	});
+
+	it.each([
+		["1", "Offline: no verified local copy", "QCUT_MODEL_ARCHIVES"],
+		["0", "Keep QCUT_MODEL_CACHE outside Git worktrees", "QCUT_MODEL_CACHE"],
+		["0", "Model size or SHA-256 mismatch", "SHA-256"],
+	])("does not recommend signing in for %s / %s", async (mode, reason, expected) => {
+		vi.stubEnv("QCUT_MODEL_OFFLINE", mode);
+		try {
+			const { click } = menu();
+			mock.ensure.mockRejectedValueOnce(new Error(reason));
+			await click("Install Shot Detection");
+			const { detail } = mock.show.mock.calls[0][1];
+			expect(detail).toContain(expected);
+			expect(detail).not.toContain("GitHub CLI");
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("reports generic errors for non-Error throws and can retry without a window", async () => {
