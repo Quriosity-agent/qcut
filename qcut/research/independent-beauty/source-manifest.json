@@ -834,8 +834,8 @@
 		},
 		{
 			"path": "research/skin_mask_frontend.py",
-			"bytes": 5560,
-			"sha256": "98154fa8aacbb0eff9be323455836a47a2b432095c0d47a368648c3452b20f6c",
+			"bytes": 5975,
+			"sha256": "5798fe188e52e2dbc3fce2f346bce8950ee19b199b2fd77f7b02e8720b6a9373",
 			"sourceSha256": "90a340c6ef863d7886a849b21b9acc7b83b979129011ae1e32701ed590a11048"
 		},
 		{
@@ -2721,6 +2721,31 @@
 			"path": "research/tests/test_body_coreml_capability_worker.py",
 			"bytes": 5350,
 			"sha256": "33809c8daa75cd9537cb0a18fce14d69c1e2d5a71a69f19a1f08ef052d37b014"
+		},
+		{
+			"path": "research/filter_skin_sampling.py",
+			"bytes": 1948,
+			"sha256": "628e6e09d53c5de8404c922392454aae29c99b671dd1f33d5f8c72fa22ea2d7e"
+		},
+		{
+			"path": "research/filter_skin_worker.py",
+			"bytes": 4407,
+			"sha256": "506dd08cb2b9f98c4c839177d9cc9f72a4487472184f47f9bc62bf124d877a62"
+		},
+		{
+			"path": "research/filter_skin_sequence.py",
+			"bytes": 5220,
+			"sha256": "c7ae9c2b2f12ffbbaab7b544fb44117e089a346e15f394ad285edede05d43734"
+		},
+		{
+			"path": "research/tests/test_filter_skin_worker.py",
+			"bytes": 11261,
+			"sha256": "d90c540e74aebae22bddec1ef81fcda27e2c9399a146464e8c266200dabb6f4e"
+		},
+		{
+			"path": "research/tests/test_filter_skin_sequence.py",
+			"bytes": 5639,
+			"sha256": "e13f69a50b5f85d486d379d2a3c4d53af82a48c9635eee3fbfb1337bda8916f9"
 		}
 	],
 	"importPatches": [
@@ -3593,6 +3618,17 @@
 				"research/tests/test_body_coreml_capability_worker.py"
 			],
 			"reason": "Reuse a bounded resident capability inspector while validating model, helper and owned-source bytes for every request, including same-size same-mtime CPU archive changes. Keep inspection separate from rendering and restart on executable, source or environment changes. Add optional validated outerRequestId transport metadata to correlate editor requests with workers without changing render inputs, sequence history or output pixels. Tests cover repeated verification, malformed requests, failures and transport-only behavior. No private models or native assets are included."
+		},
+		{
+			"files": [
+				"research/skin_mask_frontend.py",
+				"research/filter_skin_sampling.py",
+				"research/filter_skin_worker.py",
+				"research/filter_skin_sequence.py",
+				"research/tests/test_filter_skin_worker.py",
+				"research/tests/test_filter_skin_sequence.py"
+			],
+			"reason": "Share the verified CPU skin session with the independent dual-LUT filter worker. Isolate filter sampling, model profiles and optical flow history from Beauty Lab."
 		}
 	],
 	"sourceWorkingTreeStatus": [
