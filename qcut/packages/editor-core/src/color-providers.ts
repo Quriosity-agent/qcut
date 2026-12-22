@@ -8,7 +8,7 @@
  * runs FFmpeg with the effect quietly removed and no error anywhere.
  */
 
-/** QCut's own renderers. None of them loads the Jianying runtime. */
+/** A QCut renderer can still consume a separately generated skin mask. */
 export const INDEPENDENT_FILTER_PROVIDERS = [
 	"qcut-metal-fog-v1",
 	"qcut-metal-lut-v1",
@@ -25,6 +25,8 @@ export const NATIVE_LOCAL_EFFECT_PROVIDERS = [
 
 export type IndependentFilterProvider =
 	(typeof INDEPENDENT_FILTER_PROVIDERS)[number];
+
+export type FilterSkinProvider = "qcut-onnx-skin-v1" | "jianying-local-skin-v1";
 
 export type NativeLocalEffectProvider =
 	(typeof NATIVE_LOCAL_EFFECT_PROVIDERS)[number];
