@@ -39,4 +39,16 @@ export const INDEPENDENT_SPATIAL_PROFILES: readonly IndependentGraphProfile[] =
 			assetHash:
 				"b3b0be0e4676aa5c4aba626533f0d04c38614de6b15cfd4901b4e1b04100d3a9",
 		},
+		{
+			resourceId: "7232217903536409893",
+			version: "79fc039846117f0e16f278f45ee07d72",
+			title: "旧时代II",
+			kind: "film-soft-light",
+			alphaWeighted: false,
+			corner: 0.5,
+			controlHash:
+				"f92d9e42c2c62528ac502438cf8a0f1a2640fc5e657144a0e5a011077efb5963",
+			assetHash:
+				"ad9856f099d68581b11010bbf851c81cbe12f0d8a0c8d7fdcd8d3f58de680b66",
+		},
 	];
