@@ -23,6 +23,7 @@ vi.mock("../native-pipeline/cli/cli-handlers-filter-lab-catalog.js", () => ({
 	exportCatalogDefault: vi.fn(async () => ({ count: 0, cards: [] })),
 }));
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(
 		temporary
 			.splice(0)
@@ -84,6 +85,14 @@ describe("independent local filter contract", () => {
 		).rejects.toThrow();
 	});
 	it("keeps independent catalog and plan selection separate from the native catalog", async () => {
+		// The CLI also discovers local graph packages outside the mocked catalog.
+		const empty = await mkdtemp(join(tmpdir(), "qcut-filter-empty-"));
+		temporary.push(empty);
+		vi.stubEnv("QCUT_JIANYING_FILTER_CACHE_ROOT", empty);
+		vi.stubEnv(
+			"QCUT_JIANYING_FILTER_PACKAGE_ROOT",
+			join(empty, "artistEffect")
+		);
 		const catalog = await independentFilterCatalog();
 		expect(catalog.count).toBe(1);
 		await expect(
