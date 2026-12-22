@@ -13,6 +13,7 @@ export interface DualLutProfile {
 	clampAlpha: boolean;
 	sharpen?: number;
 	cornerStages?: 3 | 9 | 11 | 15;
+	softLight?: "half" | "short-720";
 }
 
 export interface IndependentGraphProfile extends IndependentFilterIdentity {
@@ -32,7 +33,7 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 		| "mask-invariant-sharpen"
 		| "skin-dual-lut";
 	dualLut?: DualLutProfile;
-	maskInvariant?: "vf" | "tiled";
+	maskInvariant?: "vf" | "tiled" | "skin-only-vf";
 	featureDirectory?: string;
 	detailVariant?: "sanyo" | "resample-900";
 	controlHash: string;
