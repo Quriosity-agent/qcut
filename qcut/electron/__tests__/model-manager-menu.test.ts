@@ -81,7 +81,7 @@ describe("Local Models menu", () => {
 
 	it.each([
 		["Install Shot Detection", "shot-split", "Installed and verified"],
-		["Install Photo Body Shaping", "body-photo", "body runtime"],
+		["Install Photo and Video Body Shaping", "body-photo", "tracking policy"],
 		[
 			"Install Filter Skin Masks v5.0",
 			"filter-v50",
@@ -96,6 +96,16 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain(detail);
 		expect(options.detail).not.toContain("/private/cache");
 		expect(options.type).toBe("info");
+	});
+
+	it("offers the same skeleton pack for photo and video in Chinese", async () => {
+		await menu({ locale: "zh-CN" }).click("安装照片与视频美体");
+		expect(mock.ensure.mock.calls).toEqual([
+			[{ feature: "body-photo", offline: false, checkOnly: false }],
+		]);
+		const dialog = mock.show.mock.calls[0][1];
+		expect(dialog.detail).toContain("视频跟踪策略");
+		expect(dialog.detail).toContain("CoreML");
 	});
 
 	it("serializes installs, blocks double clicks and reports partial failure", async () => {
@@ -125,7 +135,7 @@ describe("Local Models menu", () => {
 		expect(mock.progress.mock.calls).toEqual([[2], [-1]]);
 		const options = mock.show.mock.calls[0][1];
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
-		expect(options.detail).toContain("照片美体 — Access denied");
+		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
 		expect(options.message).toContain("2 / 3");
 	});
