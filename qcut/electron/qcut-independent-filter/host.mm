@@ -140,7 +140,7 @@ int main(int argc, const char* argv[]) {
                 if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15) ||
                     (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
                     throw std::runtime_error("Invalid corner stages");
-                if (graph.kind > 11 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                if (graph.kind > 12 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
                     graph.corner < 0 || graph.corner > 1 || (!corner && graph.detailVariant > 2) ||
                     (graph.kind != 4 && !corner && graph.detailVariant) ||
                     graph.overlayWidth > 4096 || graph.overlayHeight > 4096 ||
@@ -206,7 +206,7 @@ int main(int argc, const char* argv[]) {
             writeExact(&ready, sizeof(ready));
             uint32_t lastWidth = 0, lastHeight = 0;
             id<MTLTexture> original;
-            id<MTLTexture> stages[11];
+            id<MTLTexture> stages[12];
             std::vector<GraphStage> plan;
             while (true) {
                 @autoreleasepool {
@@ -244,6 +244,7 @@ int main(int argc, const char* argv[]) {
                         original = makeTexture(device, header.width, header.height);
                         plan = makeGraphPlan(graphMode ? graph.kind : cubeMode ? 0 : 6,
                             graph.detailVariant, header.width, header.height, dual.sharpen > 0);
+                        if (plan.size() > std::size(stages)) throw std::runtime_error("Too many graph stages");
                         for (size_t index = 0; index < plan.size(); ++index)
                             stages[index] = makeTexture(device, plan[index].width, plan[index].height);
                         lastWidth = header.width; lastHeight = header.height;
@@ -268,7 +269,7 @@ int main(int argc, const char* argv[]) {
                         [encoder setFragmentTexture:(!graphMode && index == 2 ? stages[1] : lut) atIndex:1];
                         if (graphMode) {
                             [encoder setFragmentBytes:&graph length:sizeof(graph) atIndex:1];
-                            [encoder setFragmentTexture:overlay atIndex:2];
+                            [encoder setFragmentTexture:(stage.overlay < 0 ? overlay : stages[stage.overlay]) atIndex:2];
                             [encoder setFragmentTexture:(stage.base < 0 ? original : stages[stage.base]) atIndex:3];
                         }
                         if (dualMode) {
