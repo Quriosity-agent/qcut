@@ -160,4 +160,17 @@ export const INDEPENDENT_DETAIL_CHAIN_PROFILES: readonly IndependentGraphProfile
 			"assetHash":
 				"9563520bad5d54d6fad940cc9972f044120b42aff52404df2142910e2a357ed4",
 		},
+		{
+			"resourceId": "7127578859217620254",
+			"version": "51cfc28efd3669142f06c5427dbadf8a",
+			"title": "KV5D",
+			"kind": "detail-chain",
+			"detailVariant": "resample-900",
+			"alphaWeighted": false,
+			"corner": 0.5,
+			"controlHash":
+				"1366802091b92f3a12b1793a35cb27f5ce94a9fdd11a9af807729b8419a6fc9e",
+			"assetHash":
+				"07d7d7c39a4c6ce372aed7ac241f1c6941829863333ca0575da6f33aa964dad2",
+		},
 	];
