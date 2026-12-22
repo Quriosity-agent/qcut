@@ -45,6 +45,9 @@ function setup() {
 		execution: { profile: "swing-coreml-v1" },
 	}));
 	const options = {
+		resolveCPU: vi.fn(async () => {
+			throw new Error("CPU model cache unavailable");
+		}),
 		provider,
 		cache,
 		resolveCoreML,
@@ -63,6 +66,7 @@ describe("explicit CoreML body sequence", () => {
 	it("passes decoded source PTS to the graph without quantizing it to timeline FPS", async () => {
 		const test = setup();
 		await test.frames.render({ request });
+		expect(test.resolveCPU).not.toHaveBeenCalled();
 		expect(test.provider.render).toHaveBeenCalledWith({
 			request: expect.objectContaining({
 				sequence: expect.objectContaining({ frame: 0, timestamp: 1.001 }),
