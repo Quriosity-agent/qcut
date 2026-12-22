@@ -32,6 +32,13 @@ const RENDERER_LABELS = {
 	"mask-invariant-sharpen": "等价双 LUT · 2 Pass",
 };
 
+const MASK_LABELS = {
+	"qcut-v50-skin-v1": "双 LUT · ONNX v5.0 试验",
+	"qcut-coreml-skin-v1": "双 LUT · Core ML 试验",
+	"qcut-onnx-skin-v1": "双 LUT · ONNX 试验",
+	"jianying-local-skin-v1": RENDERER_LABELS["skin-dual-lut"],
+};
+
 function IndependentLutTile({
 	card,
 	disabled,
@@ -43,12 +50,9 @@ function IndependentLutTile({
 	pending: boolean;
 	onApply: (card: JianyingFilterCatalogCard) => void;
 }) {
-	const rendererLabel =
-		card.maskProvider === "qcut-coreml-skin-v1"
-			? "双 LUT · Core ML 试验"
-			: card.maskProvider === "qcut-onnx-skin-v1"
-				? "双 LUT · ONNX 试验"
-				: RENDERER_LABELS[card.independentKind ?? "lut"];
+	const rendererLabel = card.maskProvider
+		? MASK_LABELS[card.maskProvider]
+		: RENDERER_LABELS[card.independentKind ?? "lut"];
 	const thumbnail = useJianyingFilterThumbnail({
 		resourceId: card.resourceId,
 		hasThumbnail: true,
