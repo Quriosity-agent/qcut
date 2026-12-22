@@ -27,6 +27,7 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 		| "spring"
 		| "edge-camera"
 		| "edge-glow"
+		| "edge-soft-light"
 		| "mask-invariant"
 		| "mask-invariant-sharpen"
 		| "skin-dual-lut";
