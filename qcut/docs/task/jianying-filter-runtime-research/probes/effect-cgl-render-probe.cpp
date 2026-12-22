@@ -1687,6 +1687,9 @@ struct ProbeOptions {
     bool useEngineGlContext = false;
     bool usePipeline = false;
     bool server = false;
+    bool traceSkinReady = false;
+    int bootstrapAttempts = 20;
+    int bootstrapDelayMs = 50;
     bool skipAlgorithm = false;
     bool flipAlgorithmInputY = false;
     bool flipProcessInputY = false;
@@ -1740,6 +1743,21 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
         }
         if (argument == "--server") {
             options.server = true;
+            continue;
+        }
+        if (argument == "--trace-skin-ready" && index + 2 < argc) {
+            const auto parseBounded = [&](int minimum, int maximum) {
+                const std::string token = argv[++index];
+                std::size_t consumed = 0;
+                const int value = std::stoi(token, &consumed);
+                if (consumed != token.size() || value < minimum || value > maximum) {
+                    throw std::runtime_error("--trace-skin-ready expects 1..40 attempts and 0..500 ms");
+                }
+                return value;
+            };
+            options.traceSkinReady = true;
+            options.bootstrapAttempts = parseBounded(1, 40);
+            options.bootstrapDelayMs = parseBounded(0, 500);
             continue;
         }
         if (argument == "--engine-gl-context") {
@@ -1927,6 +1945,10 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
     if (options.inputPath != nullptr && options.inputListPath != nullptr) {
         throw std::runtime_error("--input and --input-list are mutually exclusive");
     }
+    if (options.traceSkinReady &&
+        (!options.server || !options.inspectSkinResult || options.skipAlgorithm)) {
+        throw std::runtime_error("--trace-skin-ready requires --server --inspect-skin-result with algorithm");
+    }
     if (options.server && options.inputPath == nullptr) {
         throw std::runtime_error("--server requires --input for session dimensions and warm-up");
     }
@@ -2031,7 +2053,7 @@ int main(int argc, char** argv) {
             << "usage: effect-cgl-render-probe <effect-lib> <models> <effect> "
                "<output.ppm|output-directory> [legacy|core32] [pipeline] "
                "[--input input.ppm|--input-list frames.txt] [--fps 30] "
-               "[--server] "
+               "[--server] [--trace-skin-ready attempts delay-ms] "
                "[--set-param-with-key key value] "
                "[--inspect-feature type] "
                "[--send-message type arg1 arg2 text] "
@@ -2452,7 +2474,7 @@ int main(int argc, char** argv) {
     };
 
     if (probeOptions.server) {
-        for (int attempt = 0; attempt < 20; ++attempt) {
+        for (int attempt = 0; attempt < probeOptions.bootstrapAttempts; ++attempt) {
             Result algorithmResult = -1;
             if (!probeOptions.skipAlgorithm) {
                 algorithmResult = effectAlgorithmTexture(handle, mainAlgorithmTexture, 0.0);
@@ -2485,7 +2507,7 @@ int main(int argc, char** argv) {
             }
             std::cout << " gl_error=0x" << std::hex
                       << glGetError() << std::dec << '\n';
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            std::this_thread::sleep_for(std::chrono::milliseconds(probeOptions.bootstrapDelayMs));
         }
 
         writeHostMessage("READY\t1");
@@ -2521,8 +2543,14 @@ int main(int argc, char** argv) {
 
                 Result algorithmResult = -1;
                 if (!probeOptions.skipAlgorithm) {
+                    if (probeOptions.traceSkinReady) {
+                        writeHostMessage("SKIN_BEGIN\t" + command.requestId);
+                    }
                     algorithmResult =
                         effectAlgorithmTexture(handle, mainAlgorithmTexture, command.timestamp);
+                    if (probeOptions.traceSkinReady) {
+                        writeHostMessage("SKIN_END\t" + command.requestId);
+                    }
                 }
                 updateTexture({.texture = outputTexture, .pixels = outputSeed, .size = size});
                 processResult = effectProcessTexture(
