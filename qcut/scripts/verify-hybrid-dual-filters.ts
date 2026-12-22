@@ -86,7 +86,7 @@ for (const profile of selected) {
 			runtime,
 			intensity: 100,
 		});
-		if (profile.dualLut?.sharpen) {
+		if (profile.dualLut?.sharpen || profile.dualLut?.cornerStages) {
 			partialOracle = await createHybridNativeReference({
 				profile,
 				runtime,
