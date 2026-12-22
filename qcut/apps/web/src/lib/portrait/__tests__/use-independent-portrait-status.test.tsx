@@ -36,6 +36,55 @@ function StatusHarness({
 }
 
 describe("independent portrait capability inspection", () => {
+	it("refreshes the active panel and ignores late responses from earlier installations", async () => {
+		let finish = () => {};
+		let reject = () => {};
+		const inspectIndependent = vi
+			.fn()
+			.mockReturnValueOnce(
+				new Promise((resolve) => {
+					finish = () => resolve({ ...ready, available: false });
+				})
+			)
+			.mockReturnValueOnce(
+				new Promise((_resolve, fail) => {
+					reject = () => fail(new Error("stale runtime"));
+				})
+			)
+			.mockResolvedValue({ ...ready, bodyVideo: true });
+		Object.defineProperty(window, "electronAPI", {
+			configurable: true,
+			value: { beautyLab: { inspectIndependent } },
+		});
+		const installed = () => {
+			window.dispatchEvent(new CustomEvent("qcut:beauty-runtime-installed"));
+		};
+		const { result, rerender, unmount } = renderHook(
+			({ enabled }) => useIndependentPortraitStatus({ enabled }),
+			{ initialProps: { enabled: true } }
+		);
+		act(installed);
+		expect(result.current.loading).toBe(true);
+		await act(async () => installed());
+		expect(result.current.status?.bodyVideo).toBe(true);
+		await act(async () => {
+			finish();
+			reject();
+		});
+		expect(result.current).toEqual({
+			loading: false,
+			error: null,
+			status: { ...ready, bodyVideo: true },
+		});
+		rerender({ enabled: false });
+		act(installed);
+		expect(inspectIndependent).toHaveBeenCalledTimes(3);
+		await act(async () => rerender({ enabled: true }));
+		unmount();
+		act(installed);
+		expect(inspectIndependent).toHaveBeenCalledTimes(4);
+	});
+
 	it.each([
 		{ previous: "ready" },
 		{ previous: "missing inspector" },
