@@ -1,6 +1,16 @@
 import type { IndependentGraphProfile } from "./graph-profiles.js";
 const entries = [
 	{
+		"resourceId": "7268562944093408523",
+		"version": "a998156361d818974a88bb717df23cd5",
+		"title": "徕卡I",
+		"controlHash":
+			"837f82103a358cbc6ca2bad81ac1e9ebee0e9f2867f01bae8a62a01b7014cef2",
+		"assetHash":
+			"d12cfa7814dd38383d9161ca4832c49e421815ee7a978cd7f710cc4d88f3a253",
+		"cornerStages": 11,
+	},
+	{
 		resourceId: "7322665617373351231",
 		version: "2be839453c75be508b4f8bd024726cd9",
 		title: "繁花璀璨",
