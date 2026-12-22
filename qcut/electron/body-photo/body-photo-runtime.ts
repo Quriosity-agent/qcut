@@ -1,10 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { managedFeaturePath } from "../model-manager/paths.js";
 
 export interface BodyPhotoRuntime {
 	bundleRoot: string;
 	runtimeRoot: string;
 	python: string;
+	skeletonRoot?: string;
 }
 
 async function regularPath({
@@ -22,13 +24,34 @@ async function regularPath({
 	);
 }
 
+async function managedSkeletonRoot({
+	environment,
+}: {
+	environment: NodeJS.ProcessEnv;
+}): Promise<string | undefined> {
+	if (environment.QCUT_BODY_PHOTO_RUNTIME) return;
+	const root = managedFeaturePath({ feature: "body-photo", environment });
+	try {
+		const stat = await fs.lstat(root);
+		if (!stat.isDirectory() || stat.isSymbolicLink()) {
+			throw new Error("Managed body skeleton pack must be a regular directory");
+		}
+		return root;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+		throw error;
+	}
+}
+
 export async function resolveBodyPhotoRuntime({
 	selection,
 	pythonOverride,
+	environment = process.env,
 	platform = process.platform,
 }: {
 	selection: string;
 	pythonOverride?: string;
+	environment?: NodeJS.ProcessEnv;
 	platform?: NodeJS.Platform;
 }): Promise<BodyPhotoRuntime> {
 	if (!path.isAbsolute(selection))
@@ -73,15 +96,23 @@ export async function resolveBodyPhotoRuntime({
 		throw new Error(
 			"No body-photo Python found; choose a V3 bundle with its installed .venv"
 		);
-	return { bundleRoot, runtimeRoot, python };
+	const skeletonRoot = await managedSkeletonRoot({ environment });
+	return {
+		bundleRoot,
+		runtimeRoot,
+		python,
+		...(skeletonRoot && { skeletonRoot }),
+	};
 }
 
 export function bodyPhotoEnvironment({
 	environment,
 	runtimeRoot,
+	skeletonRoot,
 }: {
 	environment: NodeJS.ProcessEnv;
 	runtimeRoot: string;
+	skeletonRoot?: string;
 }): NodeJS.ProcessEnv {
 	const clean = Object.fromEntries(
 		Object.entries(environment).filter(
@@ -93,6 +124,7 @@ export function bodyPhotoEnvironment({
 		PYTHONDONTWRITEBYTECODE: "1",
 		PYTHONUNBUFFERED: "1",
 		QCUT_BODY_PHOTO_RUNTIME_ROOT: runtimeRoot,
+		...(skeletonRoot && { QCUT_BODY_PHOTO_SKELETON_ROOT: skeletonRoot }),
 	};
 }
 
