@@ -19,6 +19,40 @@ describe.skipIf(
 	process.platform !== "darwin" ||
 		process.env.QCUT_INDEPENDENT_METAL_TEST !== "1"
 )("real independent graph Metal", () => {
+	it("retains only resampling for both truncated KV5D radii", async () => {
+		const profile = INDEPENDENT_GRAPH_PROFILES.find(
+			(p) => p.detailVariant === "resample-900"
+		)!;
+		const session = await createIndependentFilterSession({
+			graph: { profile, cube },
+			identity: profile,
+		});
+		const renderBars = async ({ width }: { width: number }) => {
+			const rgba = new Uint8Array(width * 4);
+			for (let i = 0; i < width; i++) {
+				const value = i % 2 ? 192 : 64;
+				rgba.set([value, value, value, 255], i * 4);
+			}
+			const result = await session.render({
+				...profile,
+				width,
+				height: 1,
+				rgba,
+				intensity: 100,
+			});
+			return Array.from(result.rgba.slice(8, 16));
+		};
+		try {
+			expect(await renderBars({ width: 900 })).toEqual([
+				64, 64, 64, 255, 192, 192, 192, 255,
+			]);
+			expect(await renderBars({ width: 450 })).toEqual([
+				96, 96, 96, 255, 160, 160, 160, 255,
+			]);
+		} finally {
+			await session.dispose();
+		}
+	}, 120_000);
 	it("retains the mask-invariant tiled shader's premultiplied alpha clamp", async () => {
 		const session = await createIndependentFilterSession({
 			graph: {
