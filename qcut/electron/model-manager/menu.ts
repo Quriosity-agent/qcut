@@ -219,7 +219,6 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				const request = { packs: selected, offline, zh };
 				const rows = await prepare(request);
 				if (
-					!offline &&
 					selected.some(
 						({ feature }, index) =>
 							feature === "beauty-runtime" && rows[index].ok
