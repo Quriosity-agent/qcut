@@ -26,11 +26,14 @@ export const NATIVE_LOCAL_EFFECT_PROVIDERS = [
 export type IndependentFilterProvider =
 	(typeof INDEPENDENT_FILTER_PROVIDERS)[number];
 
-export type FilterSkinProvider =
-	| "qcut-onnx-skin-v1"
-	| "qcut-coreml-skin-v1"
-	| "qcut-v50-skin-v1"
-	| "jianying-local-skin-v1";
+export const FILTER_SKIN_PROVIDERS = [
+	"qcut-onnx-skin-v1",
+	"qcut-coreml-skin-v1",
+	"qcut-v50-skin-v1",
+	"jianying-local-skin-v1",
+] as const;
+
+export type FilterSkinProvider = (typeof FILTER_SKIN_PROVIDERS)[number];
 
 export type NativeLocalEffectProvider =
 	(typeof NATIVE_LOCAL_EFFECT_PROVIDERS)[number];
