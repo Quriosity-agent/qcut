@@ -80,7 +80,7 @@ export function startSkinWorker({
 		backend === "v50" &&
 		(short !== 360 ||
 			!v50Root ||
-			filterSkinProvider() === "jianying-local-skin-v1")
+			filterSkinProvider({ skinModel: "v50" }) === "jianying-local-skin-v1")
 	)
 		throw new Error(
 			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
