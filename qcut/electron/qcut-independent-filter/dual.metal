@@ -1,5 +1,33 @@
 struct DualConfig { float backgroundStrength; float skinStrength; uint sampling; uint clampAlpha; float sharpen; uint skinSize; };
 
+float3 sampleAtlas(texture2d<float> lut, sampler sampling, float3 color, uint mode) {
+    float slice = color.b * 63.0;
+    float3 lower = lut.sample(sampling, atlasCoordinates(floor(slice), color.rg)).rgb;
+    if (mode == 2) return lower;
+    float3 upper = lut.sample(sampling, atlasCoordinates(ceil(slice), color.rg)).rgb;
+    return mix(lower, upper, fract(slice));
+}
+
+float4 blendAtlas(float4 pixel, float3 bg, float3 skin, float weight, float strength, constant DualConfig& dual) {
+    float3 a = mix(pixel.rgb, bg, strength * dual.backgroundStrength);
+    float3 b = mix(pixel.rgb, skin, strength * dual.skinStrength);
+    float4 output = float4(mix(a, b, weight), pixel.a);
+    return dual.clampAlpha ? clamp(output, 0.0, pixel.a) : output;
+}
+
+fragment float4 dualAtlasFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    constant GraphConfig& graph [[buffer(1)]], constant DualConfig& dual [[buffer(2)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> background [[texture(1)]],
+    texture2d<float> skin [[texture(4)]], texture2d<float> mask [[texture(5)]], sampler sampling [[sampler(0)]]) {
+    if (dual.sharpen > 0 && params.stage == 0)
+        return graphSharpen(source, sampling, in.uv, params, dual.sharpen);
+    float4 pixel = source.sample(sampling, in.uv);
+    float weight = mask.sample(sampling, float2(in.uv.x, 1.0 - in.uv.y)).r;
+    float3 bg = sampleAtlas(background, sampling, pixel.rgb, dual.sampling);
+    float3 face = sampleAtlas(skin, sampling, pixel.rgb, dual.sampling);
+    return blendAtlas(pixel, bg, face, weight, params.strength * (graph.alphaWeighted ? pixel.a : 1.0), dual);
+}
+
 float3 sampleDualCube(texture3d<float> cube, sampler sampling, float3 color, uint mode) {
     float n = float(cube.get_width());
     float3 uv = clamp(color, 0.0, 1.0);
@@ -16,9 +44,13 @@ fragment float4 dualFrame(VertexOutput in [[stage_in]], constant Parameters& par
         return graphSharpen(source, sampling, in.uv, params, dual.sharpen);
     float4 pixel = source.sample(sampling, in.uv);
     float weight = mask.sample(sampling, float2(in.uv.x, 1.0 - in.uv.y)).r;
-    float strength = params.strength * (graph.alphaWeighted ? pixel.a : 1.0);
-    float3 bg = mix(pixel.rgb, sampleDualCube(background, sampling, pixel.rgb, dual.sampling), strength * dual.backgroundStrength);
-    float3 face = mix(pixel.rgb, sampleDualCube(skin, sampling, pixel.rgb, dual.sampling), strength * dual.skinStrength);
-    float4 output = float4(mix(bg, face, weight), pixel.a);
-    return dual.clampAlpha ? clamp(output, 0.0, pixel.a) : output;
+    float3 bg = sampleDualCube(background, sampling, pixel.rgb, dual.sampling);
+    float3 face = sampleDualCube(skin, sampling, pixel.rgb, dual.sampling);
+    if (dual.sampling == 0 && graph.alphaWeighted && dual.backgroundStrength == 1 && dual.skinStrength == 1) {
+        // VF and 3DL interpolate skin first. Reordering the mix changes 8-bit ties.
+        float3 color = mix(face, bg, 1.0 - weight);
+        color = mix(pixel.rgb, color, pixel.a);
+        return float4(mix(pixel.rgb, color, params.strength), pixel.a);
+    }
+    return blendAtlas(pixel, bg, face, weight, params.strength * (graph.alphaWeighted ? pixel.a : 1.0), dual);
 }
