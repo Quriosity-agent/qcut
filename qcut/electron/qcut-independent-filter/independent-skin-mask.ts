@@ -19,6 +19,7 @@ import { filterSkinProvider } from "./skin-provider.js";
 import { FilterResponseBuffer } from "./response-buffer.js";
 
 const HEADER_BYTES = 8;
+const UNSUPPORTED_V50_FRAME = Buffer.alloc(HEADER_BYTES);
 const MAX_MASK_BYTES = 128 * 256;
 const STARTUP_TIMEOUT_MS = 120_000;
 const FRAME_TIMEOUT_MS = 30_000;
@@ -147,7 +148,22 @@ export function startSkinWorker({
 			if (!pending.dimensions) {
 				const header = buffer.read({ size: HEADER_BYTES });
 				if (!header) return;
+				if (backend === "v50" && header.equals(UNSUPPORTED_V50_FRAME)) {
+					if (buffer.read({ size: 1 }))
+						throw new Error("Excess independent mask bytes.");
+					clearTimeout(pending.timer);
+					pending.reject(
+						new Error(
+							"Unsupported v5.0 frame aspect ratio. Use a 16:9 or 9:16 frame for a 224x128 or 128x224 skin mask."
+						)
+					);
+					pending = undefined;
+					return;
+				}
 				pending.dimensions = decodeMaskHeader({ header });
+				const { width, height } = pending.dimensions;
+				if (backend === "v50" && Math.max(width, height) !== 224)
+					throw new Error("Invalid v5.0 skin mask dimensions.");
 			}
 			const { width, height } = pending.dimensions;
 			const bytes = buffer.read({ size: width * height });
