@@ -10,6 +10,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -31,6 +32,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -52,6 +54,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -73,6 +76,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -94,6 +98,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -115,6 +120,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -136,6 +142,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -157,6 +164,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -178,6 +186,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
@@ -199,6 +208,7 @@ export const PROFILES: readonly IndependentGraphProfile[] = [
 		"alphaWeighted": true,
 		"corner": 0.5,
 		"dualLut": {
+			"skinModel": "v50",
 			"format": "adobe-3dl",
 			"backgroundPath": "texture/filter_bg.3dl",
 			"skinPath": "texture/filter_skin.3dl",
