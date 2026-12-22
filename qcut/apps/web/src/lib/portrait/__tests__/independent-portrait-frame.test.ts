@@ -299,6 +299,19 @@ describe("independent portrait frame", () => {
 });
 
 describe("independent portrait error message", () => {
+	it.each([
+		[0, "未识别到清晰人脸"],
+		[3, "3 张脸，无法确定处理对象"],
+	])("explains an ambiguous face selection with %i accepted faces", (count, expected) => {
+		const error = new Error(
+			`Error invoking remote method 'beauty-lab:render-independent-sequence-frame': Error: ValueError: slim-face requires exactly one accepted face; found ${count}`
+		);
+		const message = independentPortraitErrorMessage({ error });
+		expect(message).toContain(expected);
+		expect(message).toContain("关闭面部效果");
+		expect(message).not.toContain("ValueError");
+	});
+
 	it("keeps the final Python exception", () => {
 		expect(
 			independentPortraitErrorMessage({
