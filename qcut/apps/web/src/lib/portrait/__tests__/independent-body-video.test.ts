@@ -827,19 +827,54 @@ describe("independent body video frame driver", () => {
 		expect(inspect).toHaveBeenCalledTimes(2);
 	});
 
-	it("joins the latest video policy check when installation races a preview", async () => {
+	function deferPolicyInspection() {
 		let finish = () => {};
+		let timeout = () => {};
 		inspect.mockReturnValueOnce(
-			new Promise((resolve) => {
+			new Promise((resolve, reject) => {
 				finish = () => resolve({ available: true, bodyVideo: false });
+				timeout = () => reject(new Error("Inspection timed out"));
 			})
 		);
+		return { finish, timeout };
+	}
+
+	it("joins the latest video policy check when installation races a preview", async () => {
+		const { finish } = deferPolicyInspection();
 		const pending = independentBodyVideoCapability();
 		window.dispatchEvent(new CustomEvent("qcut:beauty-runtime-installed"));
 		expect(await independentBodyVideoCapability()).toBe(true);
 		finish();
 		expect(await pending).toBe(true);
 		expect(inspect).toHaveBeenCalledTimes(2);
+	});
+
+	it("joins the new check when an expired inspection times out", async () => {
+		const { timeout } = deferPolicyInspection();
+		const first = independentBodyVideoCapability({ now: 0 });
+		expect(independentBodyVideoCapability({ now: 60_000 })).toBe(first);
+		const next = independentBodyVideoCapability({ now: 60_001 });
+		timeout();
+		expect(await Promise.all([first, next])).toEqual([true, true]);
+		expect(inspect).toHaveBeenCalledTimes(2);
+	});
+
+	it("hands off both expired and current previews when the runtime is installed", async () => {
+		const expired = deferPolicyInspection();
+		const current = deferPolicyInspection();
+		const first = independentBodyVideoCapability({ now: 0 });
+		const next = independentBodyVideoCapability({ now: 60_001 });
+		window.dispatchEvent(new CustomEvent("qcut:beauty-runtime-installed"));
+		const installed = independentBodyVideoCapability();
+		current.timeout();
+		expired.finish();
+		expect(await Promise.all([first, next, installed])).toEqual([
+			true,
+			true,
+			true,
+		]);
+		expect(independentBodyVideoCapability()).toBe(installed);
+		expect(inspect).toHaveBeenCalledTimes(3);
 	});
 
 	it("reads the capability once per minute from the engine status", async () => {
