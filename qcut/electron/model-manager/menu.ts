@@ -1,0 +1,174 @@
+import { app, BrowserWindow, dialog } from "electron";
+import type { ModelFeature } from "./paths.js";
+
+type Pack = {
+	feature: ModelFeature;
+	name: string;
+};
+
+type Request = {
+	packs: Pack[];
+	offline: boolean;
+	zh: boolean;
+};
+
+type Result = {
+	ok: boolean;
+	text: string;
+};
+
+async function prepare({ packs, offline, zh }: Request) {
+	const { ensureFeature } = await import("./manager.js");
+	const verified = zh ? "本地已验证" : "Verified locally";
+	const installed = zh ? "已安装并验证" : "Installed and verified";
+	const unavailable = zh ? "模型不可用" : "Model unavailable";
+	// Prepare one pack at a time, even when an earlier download failed.
+	return packs.reduce<Promise<Result[]>>(async (prior, { feature, name }) => {
+		const rows = await prior;
+		try {
+			const { cached } = await ensureFeature({
+				feature,
+				offline,
+				checkOnly: offline,
+			});
+			const status = cached || offline ? verified : installed;
+			rows.push({
+				ok: true,
+				text: packs.length === 1 ? status : `${name} — ${status}`,
+			});
+		} catch (error) {
+			const reason =
+				error instanceof Error && error.message ? error.message : unavailable;
+			rows.push({
+				ok: false,
+				text: packs.length === 1 ? reason : `${name} — ${reason}`,
+			});
+		}
+		return rows;
+	}, Promise.resolve([]));
+}
+
+function report({
+	packs,
+	rows,
+	offline,
+	zh,
+}: Request & { rows: Result[] }): Electron.MessageBoxOptions {
+	const verified = rows.filter((row) => row.ok).length;
+	const failed = verified !== rows.length;
+	const notes: string[] = [];
+	if (offline && failed) {
+		notes.push(
+			zh
+				? "本次只检查本地文件。请从“本地模型”菜单安装缺失的模型。"
+				: "Checked local files only. Choose Install in Local Models to download missing packs."
+		);
+	}
+	if (!offline && failed) {
+		notes.push(
+			zh
+				? "下载需要 GitHub CLI (gh)。请用有私有模型库访问权限的账号登录后重试。"
+				: "Downloads require GitHub CLI (gh). Sign in with an account that can access the private model repository and retry."
+		);
+	}
+	if (packs.some(({ feature }) => feature === "body-photo")) {
+		notes.push(
+			zh
+				? "照片美体需要另配美体运行环境。此包不包含视频美体。"
+				: "Photo body shaping also requires the body runtime. This pack covers photos only."
+		);
+	}
+	if (packs.some(({ feature }) => feature === "filter-v50")) {
+		notes.push(
+			zh
+				? "滤镜 v5.0 需要 Python。显式设置 QCUT_FILTER_SKIN_BACKEND=jianying-local 仍会优先使用剪映。"
+				: "Filter v5.0 requires Python. QCUT_FILTER_SKIN_BACKEND=jianying-local still takes precedence when set."
+		);
+	}
+	if (verified && !offline) {
+		notes.push(
+			zh
+				? "无需重启 QCut。若工具仍显示缺少模型，请重新打开该工具。"
+				: "No restart needed. Reopen the tool if it still reports a missing model."
+		);
+	}
+	const summary = zh
+		? `已验证 ${verified} / ${rows.length} 个模型包`
+		: `${verified} of ${rows.length} model packs verified`;
+	return {
+		type: failed ? "warning" : "info",
+		title: zh ? "本地模型" : "Local Models",
+		message: rows.length === 1 ? packs[0].name : summary,
+		detail: [rows.map((row) => row.text).join("\n"), ...notes].join("\n\n"),
+	};
+}
+
+export function localModelsMenu(): Electron.MenuItemConstructorOptions {
+	const zh = app.getLocale().startsWith("zh");
+	const packs: Pack[] = [
+		{ feature: "shot-split", name: zh ? "智能分镜" : "Shot Detection" },
+		{ feature: "body-photo", name: zh ? "照片美体" : "Photo Body Shaping" },
+		{
+			feature: "filter-v50",
+			name: zh ? "滤镜肤区蒙版 v5.0" : "Filter Skin Masks v5.0",
+		},
+	];
+	let busy = false;
+
+	function action({
+		selected,
+		offline = false,
+	}: {
+		selected: Pack[];
+		offline?: boolean;
+	}) {
+		return async (item: Electron.MenuItem) => {
+			if (busy) return;
+			busy = true;
+			const win = BrowserWindow.getFocusedWindow();
+			const actions = item.menu.items.filter(
+				(entry) => entry.type === "normal"
+			);
+			try {
+				for (const entry of actions) entry.enabled = false;
+				win?.setProgressBar(2);
+				const request = { packs: selected, offline, zh };
+				const rows = await prepare(request);
+				const options = report({ ...request, rows });
+				if (win && !win.isDestroyed())
+					await dialog.showMessageBox(win, options);
+				else await dialog.showMessageBox(options);
+			} catch {
+				dialog.showErrorBox(
+					zh ? "本地模型" : "Local Models",
+					zh
+						? "无法打开模型管理器，请重试。"
+						: "Could not open the model manager. Please retry."
+				);
+			} finally {
+				busy = false;
+				for (const entry of actions) entry.enabled = true;
+				if (win && !win.isDestroyed()) win.setProgressBar(-1);
+			}
+		};
+	}
+
+	return {
+		label: zh ? "本地模型" : "Local Models",
+		submenu: [
+			{
+				label: zh ? "检查本地模型" : "Check Installed Models",
+				click: action({ selected: packs, offline: true }),
+			},
+			{
+				label: zh ? "安装全部缺失模型" : "Install All Missing Models",
+				click: action({ selected: packs }),
+			},
+			{ type: "separator" },
+			...packs.map((pack) => ({
+				label: zh ? `安装${pack.name}` : `Install ${pack.name}`,
+				click: action({ selected: [pack] }),
+			})),
+		],
+	};
+}
