@@ -23,6 +23,7 @@ export function PortraitBodyVideoProfileControl({
 }) {
 	const isZh = locale === "zh";
 	const selected = adjustments.bodyVideoProfile === "swing-coreml-v1";
+	if (!selected && status?.runtimeSetup) return null;
 	const profile = status?.bodyVideoProfiles?.["swing-coreml-v1"];
 	const cpuReady =
 		!error && status?.available === true && status.bodyVideo === true;
