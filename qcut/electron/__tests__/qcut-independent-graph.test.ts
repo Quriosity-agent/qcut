@@ -109,14 +109,14 @@ describe("independent graph asset contracts", () => {
 	])("rejects malformed or unsupported 3DL data", (text) => {
 		expect(() => parseAdobeThreeDl({ text })).toThrow();
 	});
-	it("pins 48 non-dual and 139 dual graph identities without importing old parity labels", () => {
-		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(187);
+	it("pins 49 non-dual and 139 dual graph identities without importing old parity labels", () => {
+		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(188);
 		expect(INDEPENDENT_GRAPH_PROFILES.filter((p) => !p.dualLut)).toHaveLength(
-			48
+			49
 		);
 		expect(
 			new Set(INDEPENDENT_GRAPH_PROFILES.map((p) => p.resourceId)).size
-		).toBe(187);
+		).toBe(188);
 		for (const p of INDEPENDENT_GRAPH_PROFILES) {
 			expect(p.controlHash).toMatch(/^[a-f0-9]{64}$/);
 			expect(p.assetHash).toMatch(/^[a-f0-9]{64}$/);
@@ -147,6 +147,27 @@ describe("independent graph asset contracts", () => {
 			expect(encoded.readUInt32LE(0)).toBe(code);
 			expect(encoded.readUInt32LE(20)).toBe(0);
 		}
+		const film = INDEPENDENT_GRAPH_PROFILES.find(
+			(p) => p.kind === "film-soft-light"
+		)!;
+		expect(() =>
+			encodeIndependentGraph({ graph: { profile: film, cube } })
+		).toThrow("64-level");
+		const overlay = {
+			width: 512,
+			height: 512,
+			rgba: new Uint8Array(512 * 512 * 4),
+		};
+		const filmCube = { size: 64, values: new Float32Array(64 ** 3 * 3) };
+		const filmGraph = { profile: film, cube: filmCube, overlay };
+		expect(encodeIndependentGraph({ graph: filmGraph }).readUInt32LE(0)).toBe(
+			13
+		);
+		expect(() =>
+			encodeIndependentGraph({
+				graph: { ...filmGraph, overlay: { ...overlay, height: 511 } },
+			})
+		).toThrow("64-level");
 		for (const [variant, code] of [
 			["sanyo", 1],
 			["resample-900", 2],
