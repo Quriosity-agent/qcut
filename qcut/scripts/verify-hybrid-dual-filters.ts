@@ -6,7 +6,10 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { HYBRID_DUAL_PROFILES } from "../electron/qcut-independent-filter/graph-profiles-dual.js";
 import { loadIndependentGraph } from "../electron/qcut-independent-filter/graph-data.js";
 import { createIndependentFilterSession } from "../electron/qcut-independent-filter/session.js";
-import { createHybridNativeReference } from "./jianying-filter-parity/hybrid-reference.js";
+import {
+	createHybridNativeReference,
+	usesNativeIntensityEvent,
+} from "./jianying-filter-parity/hybrid-reference.js";
 import { inspectJianyingFilterLocalRuntime } from "../electron/jianying-filter-local-runtime/runtime-discovery.js";
 import type { SkinMaskFrame } from "../electron/qcut-independent-filter/skin-mask-source.js";
 
@@ -86,7 +89,7 @@ for (const profile of selected) {
 			runtime,
 			intensity: 100,
 		});
-		if (profile.dualLut?.sharpen || profile.dualLut?.cornerStages) {
+		if (usesNativeIntensityEvent(profile)) {
 			partialOracle = await createHybridNativeReference({
 				profile,
 				runtime,
