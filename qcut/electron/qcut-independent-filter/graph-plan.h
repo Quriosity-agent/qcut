@@ -21,11 +21,19 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
     const bool detail = kind == 4 || kind == 7 || kind == 8;
     if (!detail) return plan;
     const uint32_t offset = kind == 7 ? 2 : kind == 8 ? 6 : 0;
-    const double standard = kind == 8 ? 550.0 : (kind == 7 || variant == 1) ? 520.0 : 1000.0;
+    const bool resample = kind == 4 && variant == 2;
+    const double standard = resample ? 900.0 : kind == 8 ? 550.0 : (kind == 7 || variant == 1) ? 520.0 : 1000.0;
     const double longest = std::max(width, height);
     const double scale = longest > 1000 ? standard / 1000.0 * 1.1 : standard / longest;
     const uint32_t workingWidth = std::max(1u, uint32_t(width * scale));
     const uint32_t workingHeight = std::max(1u, uint32_t(height * scale));
+    if (resample) {
+        // Both fractional blur radii truncate to zero. Only the size changes survive.
+        plan.resize(3);
+        plan[0].width = workingWidth;
+        plan[0].height = workingHeight;
+        return plan;
+    }
     for (uint32_t index = offset; index < offset + 4; ++index) {
         plan[index].sampleWidth = workingWidth;
         plan[index].sampleHeight = workingHeight;
