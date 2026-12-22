@@ -27,7 +27,8 @@ def frame_rate(value):
     return rate
 
 
-def trace(*, lines, count):
+def trace(*, lines, count, resource_timeout_us=None):
+    wait_us = None
     # The bootstrap image is also the first submitted image.
     frame = None
     latched = None
@@ -51,7 +52,15 @@ def trace(*, lines, count):
         if stopped or len(fields) < 3:
             raise ValueError("Malformed bridge trace")
         kind = fields[1]
-        if kind == "READY":
+        if kind == "RESOURCE":
+            if (started or wait_us is not None or resource_timeout_us is None or len(fields) != 5 or
+                    fields[2] != str(resource_timeout_us) or not re.fullmatch(r"[0-9]+", fields[3]) or
+                    fields[4] != "0"):
+                raise ValueError("Unexpected or failed resource wait")
+            wait_us = int(fields[3])
+        elif kind == "READY":
+            if resource_timeout_us is not None and wait_us is None:
+                raise ValueError("Missing resource wait")
             if started or fields[2:] != ["1"]:
                 raise ValueError("Unexpected bridge handshake")
             started = True
@@ -77,7 +86,10 @@ def trace(*, lines, count):
     expected = [f"SKIN_{edge}\t{i+1}" for i in range(count) for edge in ("BEGIN", "END")]
     if not stopped or completed != count or [e for e in events if e.startswith("SKIN_")] != expected:
         raise ValueError("Incomplete algorithm trace")
-    return {"events": events, "loaded": available, "latchedAfterIndex": latched}
+    info = {"events": events, "loaded": available, "latchedAfterIndex": latched}
+    if wait_us is not None:
+        info.update(resourceTimeoutUs=resource_timeout_us, resourceWaitUs=wait_us)
+    return info
 
 
 def capture(*, options):
@@ -93,6 +105,8 @@ def capture(*, options):
         "core32", "--server", "--input", paths[0], "--inspect-skin-result",
         "--trace-skin-ready", str(options.warmups), str(options.interval_ms),
     ]
+    if options.resource_timeout_us is not None:
+        command.extend(["--resource-timeout-us", str(options.resource_timeout_us)])
     requests = [
         f"render\t{i+1}\t{float(i / options.fps)}\t{path}\t{out}/{i}.ppm\t{out}/{i}.pgm\n"
         for i, path in enumerate(paths)
@@ -104,7 +118,7 @@ def capture(*, options):
         subprocess.run(command, cwd=scratch, env=env, input=("".join(requests) + "shutdown\n").encode(),
                        stdout=log, stderr=subprocess.STDOUT, check=True, timeout=30 + 20 * len(paths))
     lines = (out / "host.log").read_text(errors="replace").splitlines()
-    info = trace(lines=lines, count=len(paths))
+    info = trace(lines=lines, count=len(paths), resource_timeout_us=options.resource_timeout_us)
     info["warmups"] = options.warmups
     info["intervalMs"] = options.interval_ms
     info["fps"] = str(options.fps)
@@ -121,12 +135,17 @@ def main():
     for key in ("bridge", "runtime", "package", "output"):
         parser.add_argument(f"--{key}", type=Path, required=True)
     parser.add_argument("--input", type=Path, nargs="+", required=True, help="P6 PPM files in playback order")
+    parser.add_argument("--resource-timeout-us", type=int,
+                        help="Wait for effect resources before bootstrap, independent of Core ML readiness")
     parser.add_argument("--warmups", type=int, default=20)
     parser.add_argument("--interval-ms", type=int, default=50)
     parser.add_argument("--fps", type=frame_rate, default="30", help="Constant rate, e.g. 24 or 30000/1001")
     options = parser.parse_args()
-    if not 1 <= options.warmups <= 40 or not 0 <= options.interval_ms <= 500:
-        parser.error("expected 1..40 warmups and 0..500 ms")
+    if options.resource_timeout_us is not None and not 1 <= options.resource_timeout_us <= 5_000_000:
+        parser.error("expected 1..5000000 microseconds")
+    minimum = 0 if options.resource_timeout_us is not None else 1
+    if not minimum <= options.warmups <= 40 or not 0 <= options.interval_ms <= 500:
+        parser.error(f"expected {minimum}..40 warmups and 0..500 ms")
     capture(options=options)
 
 
