@@ -18,6 +18,7 @@ import time
 import numpy as np
 
 from body_video_face_sequence import BodyVideoFaceSequence
+from body_video_models import video_networks
 from body_algorithm_size import body_algorithm_size
 from body_mesh_grid import pack_vertices
 from body_mesh_renderer import algorithm_image, draw_mesh
@@ -105,8 +106,11 @@ class BodySmartSequence:
 
     def _initialize(self):
         from body_composition.native_video import NativeVideoBody
-        skeleton = (BodySkeletonSequence(networks=load_networks(runtime=self.runtime))
-                    if self._execution is None else self._execution.create_skeleton())
+        if self._execution is None:
+            networks = video_networks(runtime=self.runtime, load_networks=load_networks)
+            skeleton = BodySkeletonSequence(networks=networks)
+        else:
+            skeleton = self._execution.create_skeleton()
         face = BodyVideoFaceSequence(runtime=self.runtime)
         composition = NativeVideoBody()
         self.skeleton, self.face, self.composition = skeleton, face, composition
