@@ -16,7 +16,7 @@ FLOAT_SHA256 = "b7e5af532338819f98c10b6e79ae42fb425d5c6b58b161f6be02ba57a2af13f2
 
 
 @lru_cache(maxsize=2)
-def float_session(*, runtime, width, height):
+def float_session(*, runtime, width, height, backend="cpu"):
     import onnx
     from onnx import TensorProto, helper
     if min(width, height) != 128 or max(width, height) > 256 or max(width, height) % 16:
@@ -25,6 +25,11 @@ def float_session(*, runtime, width, height):
     if hashlib.sha256(data).hexdigest() != FLOAT_SHA256:
         raise ValueError("float skin model identity mismatch")
     source = onnx.load_model_from_string(data)
+    if backend == "coreml":
+        from filter_skin_coreml import coreml_session
+        return coreml_session(source=source, width=width, height=height)
+    if backend != "cpu":
+        raise ValueError("unknown float skin backend")
     # Only the boundary dimensions change for this fully convolutional graph.
 
     def boundary(*, name, channels):
@@ -79,7 +84,10 @@ def filter_flow(*, flow, gray, previous):
 
 
 class FilterSkinSequence:
-    def __init__(self):
+    def __init__(self, *, backend="cpu"):
+        if backend not in ("cpu", "coreml"):
+            raise ValueError("unknown float skin backend")
+        self.backend = backend
         self.flow = create_flow(cv=cv2)
         self.gray = None
         self.alpha = None
@@ -103,7 +111,8 @@ class FilterSkinSequence:
                     fresh = integer()
                     # The native host latches backend readiness after a prediction.
                     # A replay with no motion must never advance that state.
-                    self.session = float_session(runtime=runtime, width=gray.shape[1], height=gray.shape[0])
+                    self.session = float_session(runtime=runtime, width=gray.shape[1],
+                                                 height=gray.shape[0], backend=self.backend)
                 else:
                     fresh = float_mask(tensor=tensor, session=self.session)
                 self.alpha = fresh if cut else combine_masks(fresh=fresh, warped=warped, displacement=displacement)
