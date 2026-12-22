@@ -4,6 +4,7 @@ import {
 	type CanvasCompositionPreviewPlan,
 	type CanvasCompositionFrame,
 } from "@/lib/preview/canvas-composition-frame";
+import { IndependentFaceSelectionError } from "@/lib/portrait/independent-face-selection-error";
 import { revokeObjectUrlAfterCommit } from "./preview-frame-url";
 
 interface CanvasCompositionPreviewRequest {
@@ -16,6 +17,7 @@ export interface CanvasCompositionPreviewState {
 	status: "idle" | "rendering" | "ready" | "error";
 	url?: string;
 	error?: string;
+	faceSelectionWarning?: string;
 	frame?: number;
 	timeSeconds?: number;
 	width?: number;
@@ -96,6 +98,10 @@ export function useCanvasCompositionFramePreview({
 							state: {
 								status: "error",
 								error: error instanceof Error ? error.message : String(error),
+								faceSelectionWarning:
+									error instanceof IndependentFaceSelectionError
+										? error.message
+										: undefined,
 								frame: request.frame,
 							},
 						});
