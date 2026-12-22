@@ -1,6 +1,7 @@
-import type {
-	ColorMultiPassOperation,
-	ColorMultiPassSettings,
+import {
+	type ColorMultiPassOperation,
+	type ColorMultiPassSettings,
+	FILTER_SKIN_PROVIDERS,
 } from "@qcut/editor-core";
 import {
 	assertNoUnknownKeys,
@@ -32,8 +33,9 @@ const SETTINGS_KEYS = createAllowedKeySet<ColorMultiPassSettings>({
 const NATIVE_EFFECT_KEYS = createAllowedKeySet<
 	NonNullable<ColorMultiPassSettings["nativeEffect"]>
 >({
-	keys: { provider: true, resourceId: true, version: true },
+	keys: { maskProvider: true, provider: true, resourceId: true, version: true },
 });
+const SKIN_PROVIDERS = new Set(FILTER_SKIN_PROVIDERS);
 /** Optional long-tail traits every pass kind may carry (FLP-002). */
 const PASS_TRAIT_KEYS = {
 	edgeMode: true,
@@ -364,10 +366,27 @@ export function validateColorMultiPassRuntime({
 			path: `${path}.nativeEffect.provider`,
 			value: nativeEffect.provider,
 		});
-		if (provider !== "jianying-local-effect-v1") {
+		if (
+			provider !== "jianying-local-effect-v1" &&
+			provider !== "qcut-metal-graph-v1"
+		) {
 			throw validationIssue({
 				message: "Unsupported native multi-pass provider.",
 				path: `${path}.nativeEffect.provider`,
+			});
+		}
+		if (nativeEffect.maskProvider !== undefined) {
+			const maskPath = `${path}.nativeEffect.maskProvider`;
+			if (provider !== "qcut-metal-graph-v1") {
+				throw validationIssue({
+					message: "Only a QCut filter graph can select a skin mask provider.",
+					path: maskPath,
+				});
+			}
+			assertStringLiteral({
+				allowed: SKIN_PROVIDERS,
+				path: maskPath,
+				value: nativeEffect.maskProvider,
 			});
 		}
 		getString({
