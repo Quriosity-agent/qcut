@@ -29,6 +29,7 @@ export type IndependentFilterProvider =
 export type FilterSkinProvider =
 	| "qcut-onnx-skin-v1"
 	| "qcut-coreml-skin-v1"
+	| "qcut-v50-skin-v1"
 	| "jianying-local-skin-v1";
 
 export type NativeLocalEffectProvider =
