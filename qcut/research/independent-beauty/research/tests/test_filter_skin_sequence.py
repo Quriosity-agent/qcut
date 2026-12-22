@@ -31,6 +31,21 @@ class FilterSkinSequenceTests(unittest.TestCase):
         self.sequence.flow.calc.assert_not_called()
         self.session.assert_not_called()
 
+    def test_coreml_is_only_selected_on_refresh(self):
+        self.sequence = skin.FilterSkinSequence(backend="coreml")
+        self.sequence.flow = Mock()
+        self.sequence.flow.calc.return_value = self.flow
+        self.process()
+        self.process()
+        self.session.assert_not_called()
+        self.tensor[:] = 10
+        self.process()
+        self.session.assert_called_once_with(runtime=Path("unused"), width=128, height=128, backend="coreml")
+
+    def test_unknown_refresh_backend_is_rejected_immediately(self):
+        with self.assertRaisesRegex(ValueError, "backend"):
+            skin.FilterSkinSequence(backend="unspecified")
+
     def test_zero_motion_refresh_uses_changed_fraction_not_contrast(self):
         self.process()
         self.integer.return_value = np.full((128, 128), 244, np.uint8)
