@@ -191,7 +191,8 @@ describe("independent graph asset contracts", () => {
 		expect(supportsIndependentGraph({ card })).toBe(true);
 		for (const changed of [
 			{ ...card, available: false },
-			{ ...card, cacheStatus: "missing" as const },
+			{ ...card, cacheStatus: "uncached" as const },
+			{ ...card, cacheStatus: "partial" as const },
 			{ ...card, version: "0".repeat(32) },
 			{ ...card, sdkModel: "skin" },
 			{ ...card, requirements: ["blit", "face"] },
