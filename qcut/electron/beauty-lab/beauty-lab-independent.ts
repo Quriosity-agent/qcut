@@ -25,6 +25,7 @@ import {
 import type { runIndependentBeautyJob } from "./beauty-lab-independent-process.js";
 import { createIndependentBeautyWorker } from "./beauty-lab-independent-worker.js";
 import { createIndependentCoreMLInspector } from "./beauty-lab-independent-coreml-inspector.js";
+import { resolveBeautyTool } from "./beauty-lab-runtime-tools.js";
 import { verifyIndependentBeautyRuntime } from "./beauty-lab-runtime-payload.js";
 import {
 	independentBeautyEnvironment,
@@ -251,32 +252,6 @@ export function createBeautyLabIndependentProvider({
 		| undefined;
 	let disposed = false;
 	let verifiedEnvironmentKey: string | null = null;
-	async function resolveBun() {
-		const candidates = [
-			environment.QCUT_INDEPENDENT_BEAUTY_BUN,
-			...(environment.PATH ?? "")
-				.split(path.delimiter)
-				.filter(Boolean)
-				.map((directory) => path.join(directory, "bun")),
-			path.join(os.homedir(), ".bun/bin/bun"),
-			"/opt/homebrew/bin/bun",
-			"/usr/local/bin/bun",
-		].filter((file): file is string => Boolean(file));
-		const found = await Promise.all(
-			candidates.map(async (file) => {
-				try {
-					await access(file, constants.X_OK);
-					return file;
-				} catch {
-					return null;
-				}
-			})
-		);
-		const executable = found.find((file): file is string => file !== null);
-		if (!executable)
-			throw new Error("Bun is required for the independent pipeline planner");
-		return executable;
-	}
 	async function catalog() {
 		return catalogSchema.parse(
 			JSON.parse(
@@ -366,7 +341,7 @@ export function createBeautyLabIndependentProvider({
 			const [, , bun] = await Promise.all([
 				access(python, constants.X_OK),
 				verifyRuntime({ runtimeRoot, sourceManifestSha256 }),
-				resolveBun(),
+				resolveBeautyTool({ name: "bun", environment }),
 			]);
 			const environmentKey = JSON.stringify([
 				python,
@@ -556,8 +531,10 @@ export function createBeautyLabIndependentProvider({
 					environment,
 				});
 			}
+			const bun = await resolveBeautyTool({ name: "bun", environment });
+			cleanEnvironment.QCUT_INDEPENDENT_BEAUTY_BUN = bun;
 			cleanEnvironment.PATH = [
-				path.dirname(await resolveBun()),
+				path.dirname(bun),
 				cleanEnvironment.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
 			].join(path.delimiter);
 			const execution = {
