@@ -56,7 +56,9 @@ export async function createHybridNativeReference({
 	const root = await independentGraphPackageRoot({ profile });
 	let temporary: string | undefined;
 	let packagePath = root;
-	const eventDriven = Boolean(profile.dualLut?.sharpen);
+	const eventDriven = Boolean(
+		profile.dualLut?.sharpen || profile.dualLut?.cornerStages
+	);
 	try {
 		if (eventDriven) {
 			temporary = await mkdtemp(join(tmpdir(), "qcut-hybrid-reference-"));
