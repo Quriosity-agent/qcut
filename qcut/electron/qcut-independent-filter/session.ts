@@ -1,3 +1,4 @@
+import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
 import { createIndependentSkinMaskSource } from "./independent-skin-mask.js";
 import { filterSkinProvider } from "./skin-provider.js";
 import { spawn } from "node:child_process";
@@ -98,7 +99,7 @@ export async function createIndependentFilterSession(
 		{
 			stdio: ["pipe", "pipe", "pipe"],
 			env: {
-				...process.env,
+				...modelWorkerEnvironment(),
 				DYLD_LIBRARY_PATH: "",
 				DYLD_INSERT_LIBRARIES: "",
 				DYLD_FRAMEWORK_PATH: "",
