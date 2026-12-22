@@ -66,7 +66,7 @@ interface Options {
 	fetchAsset?: typeof downloadAsset;
 }
 
-function modelSource({
+export function modelSource({
 	environment = process.env,
 	offline = false,
 	fetchAsset = downloadAsset,
