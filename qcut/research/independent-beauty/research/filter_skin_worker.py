@@ -80,11 +80,11 @@ def render(*, rgba, short, runtime, sequence=None):
     return mask
 
 
-def serve(*, reader, writer, short, runtime):
+def serve(*, reader, writer, short, runtime, backend="cpu"):
     if cv2.__version__ != "4.12.0":
         raise ValueError("expected OpenCV 4.12.0")
     cv2.setNumThreads(1)
-    sequence = FilterSkinSequence()
+    sequence = FilterSkinSequence(backend=backend)
     while header := reader.read(HEADER.size):
         if len(header) != HEADER.size:
             raise ValueError("truncated filter header")
@@ -99,4 +99,5 @@ def serve(*, reader, writer, short, runtime):
 
 
 if __name__ == "__main__":
-    serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, short=int(sys.argv[1]), runtime=Path(sys.argv[2]))
+    serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, short=int(sys.argv[1]),
+          runtime=Path(sys.argv[2]), backend=sys.argv[3] if len(sys.argv) > 3 else "cpu")
