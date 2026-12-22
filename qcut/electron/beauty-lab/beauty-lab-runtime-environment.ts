@@ -4,7 +4,7 @@ import { runIndependentBeautyJob } from "./beauty-lab-independent-process.js";
 export const independentBeautyPythonPackages = {
 	onnxruntime: "1.22.1",
 	onnx: "1.19.0",
-	numpy: "2.5.3",
+	numpy: "2.2.6",
 	pillow: "12.2.0",
 	"opencv-python-headless": "4.12.0.88",
 } as const;
