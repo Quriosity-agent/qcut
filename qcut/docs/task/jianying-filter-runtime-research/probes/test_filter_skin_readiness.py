@@ -1,9 +1,13 @@
-import runpy
+from argparse import ArgumentTypeError
+from fractions import Fraction
 from pathlib import Path
+import runpy
 from unittest import TestCase, main
 
 PROBE = Path(__file__).with_name("probe-filter-skin-readiness.py")
-trace = runpy.run_path(str(PROBE))["trace"]
+module = runpy.run_path(str(PROBE))
+trace = module["trace"]
+frame_rate = module["frame_rate"]
 LOADED = "I ByteNN: ByteNN finish init with backend 10"
 LATCHED = "skin_seg coreml is Ready!"
 
@@ -17,6 +21,19 @@ def fixture(*, motions):
 
 
 class ReadinessTraceTest(TestCase):
+    def test_constant_rate_timestamps(self):
+        for source, count, elapsed in [
+            ("24", 96, 4), ("30", 30, 1), ("29.97", 2997, 100),
+            ("30000/1001", 30, Fraction(1001, 1000)),
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(count / frame_rate(source), elapsed)
+
+    def test_invalid_rates(self):
+        for value in ("", "0", "-30", "1/0", "nan", "1e100000000", "30\n", "24\t1"):
+            with self.subTest(value=value), self.assertRaises(ArgumentTypeError):
+                frame_rate(value)
+
     def test_load_and_handoff_are_distinct(self):
         lines = fixture(motions=[[], [LOADED], [], [LATCHED]])
         self.assertEqual(trace(lines=lines, count=4)["latchedAfterIndex"], 3)
