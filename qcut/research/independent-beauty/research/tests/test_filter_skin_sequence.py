@@ -80,6 +80,52 @@ class FilterSkinSequenceTests(unittest.TestCase):
         self.assertEqual(data.dtype, np.float32)
         self.assertTrue((data == -.5).all())
 
+    def test_live_bootstrap_completion_waits_for_an_actual_refresh(self):
+        pending = Future()
+        scope = Mock()
+        scope.integer.return_value = self.integer.return_value
+        scope.submit.return_value = pending
+        session = Mock()
+        self.integer = scope.integer
+        self.sequence = skin.FilterSkinSequence(backend="coreml", executor=scope)
+        self.sequence.flow = Mock()
+        self.sequence.flow.calc.return_value = self.flow
+
+        def complete(futures, *, timeout):
+            self.assertEqual(futures, (pending,))
+            self.assertAlmostEqual(timeout, .95)
+            pending.set_result(session)
+            return {pending}, set()
+
+        with patch.object(skin, "wait", side_effect=complete) as wait:
+            self.process()
+            self.assertEqual([step[0] for step in scope.mock_calls], ["integer", "submit"])
+            self.process()
+            self.flow[..., 0] = .05
+            self.tensor[:] = 5
+            self.process()
+            self.assertIsNone(self.sequence.session)
+            self.assertEqual(self.integer.call_count, 1)
+            self.flow[..., 0] = 1
+            self.tensor[:] = 20
+            self.process()
+            self.assertEqual(self.integer.call_count, 2)
+            self.assertIs(self.sequence.session, session)
+            session.run.assert_not_called()
+            wait.assert_called_once()
+
+    def test_live_bootstrap_failure_surfaces_before_first_response(self):
+        pending = Future()
+        self.sequence = skin.FilterSkinSequence(
+            backend="coreml", executor=Mock(submit=Mock(return_value=pending)))
+
+        def fail(futures, *, timeout):
+            pending.set_exception(RuntimeError("Core ML bootstrap failed"))
+            return {pending}, set()
+
+        with patch.object(skin, "wait", side_effect=fail), self.assertRaisesRegex(RuntimeError, "bootstrap failed"):
+            self.process()
+
     def test_cold_start_latches_only_after_a_real_prediction(self):
         pending = Future()
         executor = Mock()
@@ -87,9 +133,11 @@ class FilterSkinSequenceTests(unittest.TestCase):
         self.sequence = skin.FilterSkinSequence(backend="coreml", executor=executor)
         self.sequence.flow = Mock()
         self.sequence.flow.calc.return_value = self.flow
-        self.process()
-        self.tensor[:] = 5
-        self.process()
+        with patch.object(skin, "wait", return_value=(set(), {pending})) as wait:
+            self.process()
+            self.tensor[:] = 5
+            self.process()
+            wait.assert_called_once()
         session = Mock()
         session.run.return_value = [np.full((1, 1, 128, 128), .5, np.float32)]
         pending.set_result(session)
