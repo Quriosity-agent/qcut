@@ -81,7 +81,7 @@ describe("version-pinned ONNX v5.0 skin filters", () => {
 	it.each([
 		["independent", "qcut-onnx-skin-v1"],
 		["independent-coreml", "qcut-coreml-skin-v1"],
-	])("selects only the ten versioned profiles under %s", (mode: string, regular: string) => {
+	])("selects only the versioned profiles under %s", (mode: string, regular: string) => {
 		installPair();
 		vi.stubEnv(backend, mode);
 		const result = selectIndependentCatalog({ catalog });
@@ -99,6 +99,7 @@ describe("version-pinned ONNX v5.0 skin filters", () => {
 			"粉白",
 			"GR蓝",
 			"人生之事",
+			"青提",
 		]);
 		expect(
 			result.cards.find(({ title }) => title === "好莱坞I")?.maskProvider
@@ -113,6 +114,29 @@ describe("version-pinned ONNX v5.0 skin filters", () => {
 			skinProfileProvider({ ...profile, resourceId: "123" })
 		).toBeUndefined();
 		expect(createIndependentSkinMaskSource({ profile }).provider).toBe(v50);
+	});
+	it("admits the exact Qingti face graph without inheriting a verification label", () => {
+		installPair();
+		const card: JianyingFilterCatalogCard = {
+			...cards[0],
+			title: "青提",
+			resourceId: "7131290518838938887",
+			version: "cb96f2309e92262fe45572831ed0a596",
+			implementation: "face-ai",
+			lutCount: 0,
+			verification: "verified",
+		};
+		const result = selectIndependentCatalog({
+			catalog: {
+				cards: [card, { ...card, version: "0".repeat(32) }],
+				count: 2,
+			},
+		});
+		expect(
+			result.cards.filter(({ resourceId }) => resourceId === card.resourceId)
+		).toMatchObject([
+			{ version: card.version, maskProvider: v50, verification: "unverified" },
+		]);
 	});
 	it("keeps the default local mask even with a complete v5.0 package", () => {
 		installPair();
@@ -142,7 +166,7 @@ describe("version-pinned ONNX v5.0 skin filters", () => {
 		expect(
 			result.cards.some(({ resourceId }) => resourceId === blocked.resourceId)
 		).toBe(false);
-		expect(resolve).toHaveBeenCalledTimes(9);
+		expect(resolve).toHaveBeenCalledTimes(10);
 		resolve.mockRejectedValue(new Error("No packages at the new root"));
 		vi.stubEnv("QCUT_JIANYING_FILTER_CACHE_ROOT", root);
 		const empty = await listIndependentFilters({ exporter });
@@ -159,7 +183,7 @@ describe("version-pinned ONNX v5.0 skin filters", () => {
 		);
 		installPair();
 		const ready = await listIndependentFilters({ exporter });
-		expect(ready.count).toBe(first.count + 10);
+		expect(ready.count).toBe(first.count + 11);
 		const portrait = join(root, "v50-128x224.onnx");
 		writeFileSync(portrait, "truncated");
 		expect(await listIndependentFilters({ exporter })).toEqual(first);
