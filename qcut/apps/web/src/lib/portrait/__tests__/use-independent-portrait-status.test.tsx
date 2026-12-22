@@ -36,6 +36,24 @@ function StatusHarness({
 }
 
 describe("independent portrait capability inspection", () => {
+	it.each([
+		["install", "安装美颜运行时与视频跟踪"],
+		["custom", "自定义的美颜运行时和 Python 路径"],
+	])("describes the %s action for a missing runtime", async (runtimeSetup, expected) => {
+		const inspectIndependent = vi
+			.fn()
+			.mockResolvedValue({ ...ready, available: false, runtimeSetup });
+		Object.defineProperty(window, "electronAPI", {
+			configurable: true,
+			value: { beautyLab: { inspectIndependent } },
+		});
+		const { result } = renderHook(() =>
+			useIndependentPortraitStatus({ enabled: true })
+		);
+		await waitFor(() =>
+			expect(result.current.status?.message).toContain(expected)
+		);
+	});
 	it("refreshes the active panel and ignores late responses from earlier installations", async () => {
 		let finish = () => {};
 		let reject = () => {};
