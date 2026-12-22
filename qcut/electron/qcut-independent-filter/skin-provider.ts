@@ -1,14 +1,26 @@
+import { existsSync } from "node:fs";
+import { managedFeaturePath } from "../model-manager/paths.js";
 import type { FilterSkinProvider } from "@qcut/editor-core";
 
 export type { FilterSkinProvider };
 
 export function filterSkinProvider({
 	environment = process.env,
+	skinModel,
 }: {
 	environment?: NodeJS.ProcessEnv;
+	skinModel?: "v50";
 } = {}): FilterSkinProvider {
 	switch (environment.QCUT_FILTER_SKIN_BACKEND) {
 		case undefined:
+			// Installing v5.0 must not redirect v5.1 filters or override an explicit backend.
+			if (
+				skinModel === "v50" &&
+				!environment.QCUT_FILTER_V50_ROOT &&
+				existsSync(managedFeaturePath({ feature: "filter-v50", environment }))
+			)
+				return "qcut-v50-skin-v1";
+			return "jianying-local-skin-v1";
 		case "jianying-local":
 			return "jianying-local-skin-v1";
 		case "independent":
