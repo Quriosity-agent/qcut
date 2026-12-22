@@ -2279,8 +2279,8 @@
 		},
 		{
 			"path": "research/body_smart_sequence.py",
-			"bytes": 12636,
-			"sha256": "2523cef06089ab62a94d26a49aafab9bb8eddc4e62cdf58a41bd2ae60c8354bc"
+			"bytes": 12766,
+			"sha256": "1bf9651907b901fc9381c34c26169251a6bcb1be82b2a9423641bf59930ae640"
 		},
 		{
 			"path": "research/body_video_face_metadata.py",
@@ -2761,6 +2761,16 @@
 			"path": "research/tests/test_filter_skin_coreml.py",
 			"bytes": 4714,
 			"sha256": "9f19faf0056b1c25626db1db84f23692bca6bee57810fb26eb9e62479106a3a9"
+		},
+		{
+			"path": "research/body_video_models.py",
+			"bytes": 1349,
+			"sha256": "c5590e39386c4d6de6899a66dadb1a7165d37b014ac4558573a12c27c476f21a"
+		},
+		{
+			"path": "research/tests/test_body_video_models.py",
+			"bytes": 3138,
+			"sha256": "ca6b3e3b18fdb81b7fcc942e1f21d18203b35684615c8a8c015b7973d4a1e4c3"
 		}
 	],
 	"importPatches": [
@@ -3647,6 +3657,14 @@
 				"research/tests/test_filter_skin_v50.py"
 			],
 			"reason": "Share the verified integer skin session and pin the CPU and Core ML refresh implementations for dual LUT filters. Isolate filter sampling, model profiles and optical flow history from Beauty Lab. Keep the local v5.0 integer model isolated from the v5.1 asynchronous refresh path."
+		},
+		{
+			"files": [
+				"research/body_smart_sequence.py",
+				"research/body_video_models.py",
+				"research/tests/test_body_video_models.py"
+			],
+			"reason": "Share the photo skeleton pack with warm CPU video. Verify the app loader, manifest and graphs, preserve explicit CPU and Swing paths, and test incomplete packs and profile isolation."
 		}
 	],
 	"sourceWorkingTreeStatus": [
