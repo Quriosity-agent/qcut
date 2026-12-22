@@ -11,6 +11,7 @@ import {
 	type SkinMaskSource,
 } from "./skin-mask-source.js";
 import { resolveSkinBlit } from "./skin-profile.js";
+import { filterSkinProvider } from "./skin-provider.js";
 import { FilterResponseBuffer } from "./response-buffer.js";
 
 const HEADER_BYTES = 8;
@@ -57,14 +58,16 @@ export function startSkinWorker({
 	short,
 	paths = workerPaths(),
 	timeoutMs,
+	backend = "cpu",
 }: {
 	short: 128 | 360;
 	paths?: ReturnType<typeof workerPaths>;
 	timeoutMs?: number;
+	backend?: "cpu" | "coreml";
 }) {
 	const child = spawn(
 		paths.python,
-		["-B", "-s", paths.script, String(short), paths.runtime],
+		["-B", "-s", paths.script, String(short), paths.runtime, backend],
 		{
 			stdio: ["pipe", "pipe", "pipe"],
 			env: independentBeautyEnvironment({ environment: process.env }),
@@ -188,11 +191,17 @@ export function createIndependentSkinMaskSource({
 }: {
 	profile: IndependentGraphProfile;
 }): SkinMaskSource {
+	const provider = filterSkinProvider();
+	if (provider === "jianying-local-skin-v1")
+		throw new Error("Independent skin inference requires an explicit backend.");
 	return createSequencedSkinMaskSource({
-		provider: "qcut-onnx-skin-v1",
+		provider,
 		async open() {
 			const short = await resolveSkinBlit({ profile });
-			return startSkinWorker({ short });
+			return startSkinWorker({
+				short,
+				backend: provider === "qcut-coreml-skin-v1" ? "coreml" : "cpu",
+			});
 		},
 	});
 }
