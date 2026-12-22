@@ -8,6 +8,7 @@ import { HYBRID_DUAL_PROFILES } from "../electron/qcut-independent-filter/graph-
 import { loadIndependentGraph } from "../electron/qcut-independent-filter/graph-data.js";
 import { createIndependentFilterSession } from "../electron/qcut-independent-filter/session.js";
 import { createIndependentSkinMaskSource } from "../electron/qcut-independent-filter/independent-skin-mask.js";
+import { skinProfileProvider } from "../electron/qcut-independent-filter/skin-profile.js";
 import { filterSkinProvider } from "../electron/qcut-independent-filter/skin-provider.js";
 import { observeSkinSource } from "./jianying-filter-parity/hybrid-mask-observer.js";
 import { createHybridNativeReference } from "./jianying-filter-parity/hybrid-reference.js";
@@ -16,8 +17,8 @@ import { inspectJianyingFilterLocalRuntime } from "../electron/jianying-filter-l
 
 import { measureInOrder } from "./jianying-filter-parity/skin-probe-schedule.js";
 
-const expectedProvider = filterSkinProvider();
-const independent = expectedProvider !== "jianying-local-skin-v1";
+const configuredProvider = filterSkinProvider();
+const independent = configuredProvider !== "jianying-local-skin-v1";
 
 const { values } = parseArgs({
 	options: {
@@ -97,6 +98,9 @@ const started = Date.now();
 const results = await measureInOrder({
 	items: selected,
 	async measure({ item: profile }) {
+		const expectedProvider = skinProfileProvider(profile);
+		if (!expectedProvider)
+			throw new Error("Unsupported skin profile " + profile.resourceId);
 		const candidateStart = performance.now();
 		const graph = await loadIndependentGraph({
 			card: {
@@ -225,6 +229,7 @@ const results = await measureInOrder({
 				metrics.at(-1)!.mask?.candidate.sha256;
 			const warm = metrics.filter((metric) => metric.phase === "warm");
 			return {
+				expectedProvider,
 				resourceId: profile.resourceId,
 				version: profile.version,
 				title: profile.title,
@@ -264,7 +269,11 @@ const result = {
 				motionFrames: motion.frames.length,
 			}
 		: {}),
-	expectedProvider,
+	configuredProvider,
+	expectedProvider:
+		new Set(results.map(({ expectedProvider }) => expectedProvider)).size === 1
+			? results[0].expectedProvider
+			: "mixed",
 	modelReplacement: independent,
 	sharedMask: false,
 	seconds: (Date.now() - started) / 1000,
