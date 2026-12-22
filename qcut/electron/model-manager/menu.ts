@@ -84,8 +84,8 @@ function report({
 	if (packs.some(({ feature }) => feature === "body-photo")) {
 		notes.push(
 			zh
-				? "照片美体需要另配美体运行环境。此包不包含视频美体。"
-				: "Photo body shaping also requires the body runtime. This pack covers photos only."
+				? "照片和视频共用骨架模型。照片需 V3 运行环境，视频需独立美颜运行环境和视频跟踪策略。CoreML 仍需单独配置。"
+				: "Photos and CPU video share skeleton models. Photos need the V3 body runtime. Video needs the independent beauty runtime and tracking policy. CoreML is configured separately."
 		);
 	}
 	if (packs.some(({ feature }) => feature === "filter-v50")) {
@@ -117,7 +117,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 	const zh = app.getLocale().startsWith("zh");
 	const packs: Pack[] = [
 		{ feature: "shot-split", name: zh ? "智能分镜" : "Shot Detection" },
-		{ feature: "body-photo", name: zh ? "照片美体" : "Photo Body Shaping" },
+		{
+			feature: "body-photo",
+			name: zh ? "照片与视频美体" : "Photo and Video Body Shaping",
+		},
 		{
 			feature: "filter-v50",
 			name: zh ? "滤镜肤区蒙版 v5.0" : "Filter Skin Masks v5.0",
