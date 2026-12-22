@@ -4,10 +4,11 @@ struct GraphStage {
     uint32_t width, height;
     float sampleWidth, sampleHeight;
     int source, base;
+    int overlay = -1;
 };
 
 std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t width, uint32_t height, bool dualSharpen = false) {
-    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1};
+    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12};
     if (kind >= std::size(counts)) throw std::runtime_error("Unknown graph topology");
     std::vector<GraphStage> plan;
     uint32_t count = kind == 11 && dualSharpen ? 2 : counts[kind];
@@ -18,6 +19,15 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
     }
     for (uint32_t index = 0; index < count; ++index)
         plan.push_back({width, height, float(width), float(height), int(index) - 1, -1});
+    if (kind == 12) {
+        // Only the edge and blur targets have fixed dimensions. The merge stays full size.
+        for (uint32_t index : {0u, 1u, 2u, 3u, 4u, 6u, 7u, 8u, 9u}) {
+            plan[index].width = 429;
+            plan[index].height = 762;
+        }
+        plan[10].overlay = 5;
+        return plan;
+    }
     const bool detail = kind == 4 || kind == 7 || kind == 8;
     if (!detail) return plan;
     const uint32_t offset = kind == 7 ? 2 : kind == 8 ? 6 : 0;
