@@ -3,6 +3,7 @@ import {
 	validateIndependentFilterIdentity,
 } from "../../qcut-independent-filter/assets.js";
 import { resolveIndependentFilterHost } from "../../qcut-independent-filter/bridge.js";
+import { filterSkinProvider } from "../../qcut-independent-filter/skin-provider.js";
 import { resolveSoftGlowLut } from "../../qcut-independent-filter/soft-glow-assets.js";
 import { resolveSoftGlowHost } from "../../qcut-independent-filter/soft-glow-bridge.js";
 import {
@@ -27,6 +28,7 @@ import { exportCatalogDefault } from "./cli-handlers-filter-lab-catalog.js";
 import {
 	listIndependentFilters,
 	loadIndependentCube,
+	supportsFilterSkin,
 } from "../../qcut-independent-filter/lut-catalog.js";
 import type {
 	CLIResult,
@@ -85,6 +87,16 @@ export async function resolveIndependentFilterPlan({
 	}
 	if (supportsIndependentGraph({ card })) {
 		const graph = await loadIndependentGraph({ card });
+		const maskProvider = graph.profile.dualLut
+			? filterSkinProvider()
+			: undefined;
+		if (
+			maskProvider &&
+			!supportsFilterSkin({ maskProvider, resourceId: card.resourceId })
+		)
+			throw new Error(
+				`Filter ${card.resourceId} requires a skin model unsupported by the independent backend.`
+			);
 		await resolveIndependentFilterHost();
 		return {
 			kind: "native",
@@ -95,13 +107,12 @@ export async function resolveIndependentFilterPlan({
 					resourceId: card.resourceId,
 					version: card.version!,
 					title: card.title,
+					maskProvider,
 					graph: true,
 				}),
 			},
 			evidence: {
-				...(graph.profile.dualLut
-					? { maskProvider: "jianying-local-skin-v1" as const }
-					: {}),
+				...(maskProvider ? { maskProvider } : {}),
 				resourceId: card.resourceId,
 				version: card.version!,
 				title: card.title,
