@@ -102,7 +102,7 @@ fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& pa
         uint stage = params.stage - (graph.kind == 7 ? 2 : graph.kind == 8 ? 6 : 0);
         float4 pixel = source.sample(sampling, in.uv);
         if (stage < 2) return pixel;
-        if (stage < 4) {
+        if (stage < 4 && graph.detailVariant != 2) {
             float2 step = stage == 2 ? float2(1.0 / params.width, 0) : float2(0, 1.0 / params.height);
             float4 blurred = graphSmallBlur(source, sampling, in.uv, step);
             if (stage == 2) return blurred;
