@@ -50,6 +50,25 @@ function SavedProjectHarness({ saved }: { saved: string }) {
 }
 
 describe("body video profile selection", () => {
+	it("leaves installation guidance to the engine selector before CPU setup", () => {
+		render(
+			<PortraitBodyVideoProfileControl
+				adjustments={legacy}
+				status={{
+					...ready,
+					available: false,
+					bodyVideo: false,
+					runtimeSetup: "install",
+				}}
+				error={null}
+				locale="zh"
+				onChange={vi.fn()}
+			/>
+		);
+		expect(
+			screen.queryByTestId("portrait-body-video-profile-control")
+		).not.toBeInTheDocument();
+	});
 	it("saves CoreML, restores it after reopening and removes the field when CPU is selected", () => {
 		const view = render(<SavedProjectHarness saved={JSON.stringify(legacy)} />);
 		expect(screen.getByRole("combobox")).toHaveTextContent("CPU 稳定");
