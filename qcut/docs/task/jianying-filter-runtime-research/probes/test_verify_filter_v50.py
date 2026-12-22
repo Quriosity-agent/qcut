@@ -2,10 +2,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from verify_filter_v50 import TAIL, record_type, verify_capture
+from verify_filter_v50_network import CHECKPOINTS, check_prediction, verify_network
 
 
 class TestFilterV50Capture(unittest.TestCase):
@@ -31,6 +33,41 @@ class TestFilterV50Capture(unittest.TestCase):
         self.assertFalse(report["independentNetwork"])
         self.assertEqual(report["matchedElements"]["alpha"], 128 * 224)
         self.assertEqual(report["maxProbabilityDelta"], 0.0)
+
+    def test_network_is_fed_only_signed_inputs(self):
+        self.measure()
+        with patch("verify_filter_v50_network.observe_model") as observe:
+            session = unittest.mock.Mock()
+            observe.return_value = (session, "test")
+            session.run.return_value = [self.record[name] for name in CHECKPOINTS]
+            path = self.folder / "bytenn-0.bin"
+            path.write_bytes(bytes([128, 255, 127]) * (224 * 128))
+            report = verify_network(folder=self.folder, root=self.folder, refreshes=1)
+            self.assertEqual(report["alphaBytes"], 224 * 128)
+            self.assertTrue(report["independentNetwork"])
+            self.assertFalse(report["control"]["independentNetwork"])
+            names, feeds = session.run.call_args.args
+            self.assertEqual(names, CHECKPOINTS)
+            self.assertEqual(list(feeds), ["data"])
+            np.testing.assert_array_equal(feeds["data"][0, 0, 0], [-128, -1, 127])
+            path.write_bytes(b"short")
+            with self.assertRaisesRegex(ValueError, "input size"):
+                verify_network(folder=self.folder, root=self.folder, refreshes=1)
+            session.run.assert_called_once()
+
+    def test_network_rejects_hidden_integer_drift_and_nonfinite_output(self):
+        for name in CHECKPOINTS:
+            predicted = [self.record[key].copy() for key in CHECKPOINTS]
+            predicted[CHECKPOINTS.index(name)].flat[0] = np.nan if name == "prob" else 1
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                check_prediction(record=self.record[0], predicted=predicted)
+
+    def test_network_rejects_alpha_change_inside_probability_tolerance(self):
+        self.record["prob"] = np.float32(128 / 255)
+        predicted = [self.record[name].copy() for name in CHECKPOINTS]
+        predicted[-1].flat[0] -= np.float32(0.0000001)
+        with self.assertRaisesRegex(ValueError, "alpha differs"):
+            check_prediction(record=self.record[0], predicted=predicted)
 
     def test_missing_record_and_invalid_limits(self):
         self.measure()
