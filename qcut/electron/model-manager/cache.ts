@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { lstat, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -49,6 +49,35 @@ async function directory({
 	return Boolean(stat);
 }
 
+function ancestors({ root }: { root: string }) {
+	const result = [root];
+	let current = root;
+	while (path.dirname(current) !== current) {
+		current = path.dirname(current);
+		result.push(current);
+	}
+	return result;
+}
+
+async function rejectWorktree({ root }: { root: string }) {
+	// The cache can be missing, and its nearest existing parent can be an alias into a checkout.
+	const logical = ancestors({ root });
+	const found = await Promise.all(logical.map((file) => inspect({ file })));
+	const parent = logical.find((_, index) => found[index]);
+	if (!parent) throw new Error("Cannot identify model cache parent");
+	const physical = ancestors({ root: await realpath(parent) });
+	const candidates = new Set([...logical, ...physical]);
+	const markers = await Promise.all(
+		Array.from(candidates, (folder) =>
+			inspect({ file: path.join(folder, ".git") })
+		)
+	);
+	if (markers.some(Boolean))
+		throw new Error(
+			"Keep QCUT_MODEL_CACHE outside Git worktrees. Choose a private storage folder."
+		);
+}
+
 async function checkCachePath({
 	cache,
 	root,
@@ -69,6 +98,7 @@ async function checkCachePath({
 	for (const part of relative.split(path.sep))
 		folders.push(path.join(folders[folders.length - 1], part));
 	await Promise.all(folders.map((root) => directory({ root })));
+	await rejectWorktree({ root });
 }
 
 async function valid({ file, expected }: { file: string; expected: Identity }) {
