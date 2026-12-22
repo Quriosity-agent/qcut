@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { decodeVfCube } from "../native-pipeline/filters/filter-lab-lut.js";
 import { parseAdobeThreeDl } from "./adobe-three-dl.js";
+import { preparedJpegAtlas } from "./jpeg-atlas.js";
 import type { DualLutProfile } from "./graph-profiles.js";
 import {
 	decodeTiledLutPixels,
@@ -32,6 +33,8 @@ export async function loadDualTiledCube({ filePath }: { filePath: string }) {
 	const bytes = await readFile(filePath);
 	if (bytes[0] !== 0xff || bytes[1] !== 0xd8)
 		return loadTiledLutCube({ filePath });
+	const pixels = await preparedJpegAtlas({ jpeg: bytes });
+	if (pixels) return decodeTiledLutPixels({ pixels });
 	// Some pinned .png assets contain JPEG. Preserve the image decoder's chroma reconstruction.
 	const image = await loadImage(bytes);
 	if (image.width !== 512 || image.height !== 512)
