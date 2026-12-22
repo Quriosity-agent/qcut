@@ -214,6 +214,7 @@ export function createIndependentSequenceFrameRenderer({
 	provider,
 	cache,
 	engineSha256,
+	resolveCPU,
 	resolveCoreML,
 	sessionsDirectory,
 	maxSessionBytes = INDEPENDENT_SESSIONS_MAX_BYTES,
@@ -227,6 +228,10 @@ export function createIndependentSequenceFrameRenderer({
 	};
 	cache: Pick<ReturnType<typeof createIndependentFrameCache>, "read" | "write">;
 	engineSha256: () => Promise<string>;
+	resolveCPU?: (input: { engineSha256: string }) => Promise<{
+		engineSha256: string;
+		managedSkeleton: boolean;
+	}>;
 	resolveCoreML?: (input: { signal: AbortSignal }) => Promise<{
 		engineSha256: string;
 		identitySha256: string;
@@ -292,12 +297,20 @@ export function createIndependentSequenceFrameRenderer({
 							operation: () => resolveCoreML({ signal }),
 						})
 					: undefined;
-			const engine =
+			const baseEngine =
 				profile?.engineSha256 ??
 				(await waitForFrameOperation({
 					signal,
 					operation: engineSha256,
 				}));
+			const cpu =
+				!profile && resolveCPU
+					? await waitForFrameOperation({
+							signal,
+							operation: () => resolveCPU({ engineSha256: baseEngine }),
+						})
+					: undefined;
+			const engine = cpu?.engineSha256 ?? baseEngine;
 			const manualBody = canonicalIndependentManualBody({
 				manualBody: input.adjustments.manualBody,
 			});
@@ -378,6 +391,7 @@ export function createIndependentSequenceFrameRenderer({
 						sourceKey: INDEPENDENT_TIMELINE_SOURCE_KEY,
 						sequence: {
 							session,
+							...(cpu?.managedSkeleton ? { managedSkeleton: true } : {}),
 							...(profile
 								? {
 										executionProfile: INDEPENDENT_COREML_PROFILE,
