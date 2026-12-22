@@ -1,5 +1,6 @@
 import { createIndependentSkinMaskSource } from "./independent-skin-mask.js";
 import { filterSkinProvider } from "./skin-provider.js";
+import { createSteamDecoder } from "./steam-sequence.js";
 import { spawn } from "node:child_process";
 import { parseFilterLabRenderLocalEffectRequest } from "../jianying-filter/jianying-filter-lab-request.js";
 import {
@@ -86,6 +87,9 @@ export async function createIndependentFilterSession(
 		: options.cube
 			? encodeIndependentCube({ cube: options.cube })
 			: loadIndependentFogLut({ filePath: options.lutPath });
+	const steam = options.graph?.sequence
+		? createSteamDecoder({ sequence: options.graph.sequence })
+		: undefined;
 	const [host, lut] = await Promise.all([
 		resolveIndependentFilterHost(),
 		lutData,
@@ -203,7 +207,8 @@ export async function createIndependentFilterSession(
 	try {
 		const response = read({ size: 4 });
 		const [, ready] = await Promise.all([write({ bytes: lut }), response]);
-		if (ready.readUInt32LE() !== (maskSource ? 0x51464d33 : 0x51464d31))
+		const protocol = steam ? 0x51464d34 : maskSource ? 0x51464d33 : 0x51464d31;
+		if (ready.readUInt32LE() !== protocol)
 			throw new Error("Unsupported Metal host protocol.");
 	} catch (error) {
 		await dispose();
@@ -236,7 +241,7 @@ export async function createIndependentFilterSession(
 				.then(async (): Promise<IndependentFilterResult> => {
 					if (failure || closed)
 						throw failure ?? new Error("QCut Metal session is closed.");
-					const mask = maskSource
+					const auxiliary = maskSource
 						? encodeSkinMask({
 								mask:
 									intensity === 0
@@ -248,7 +253,11 @@ export async function createIndependentFilterSession(
 											}
 										: await maskSource.render(snapshot),
 							})
-						: new Uint8Array();
+						: steam && Math.fround(intensity / 100) > 0
+							? await steam({
+									timestampSeconds: snapshot.timestampSeconds ?? 0,
+								})
+							: new Uint8Array();
 					if (failure || closed)
 						throw failure ?? new Error("QCut Metal session is closed.");
 					const header = Buffer.alloc(12);
@@ -257,7 +266,7 @@ export async function createIndependentFilterSession(
 					header.writeFloatLE(intensity / 100, 8);
 					const response = read({ size: input.length });
 					const [, rgba] = await Promise.all([
-						write({ bytes: Buffer.concat([header, input, mask]) }),
+						write({ bytes: Buffer.concat([header, input, auxiliary]) }),
 						response,
 					]);
 					return {
