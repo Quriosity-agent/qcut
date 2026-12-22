@@ -179,7 +179,13 @@ function resolvePackagedStagedBinary({
 /**
  * Returns platform-specific paths where FFmpeg might be installed.
  */
-function getSystemFFmpegPaths(platform: string, binaryName: string): string[] {
+export function getSystemFFmpegPaths({
+	platform,
+	binaryName,
+}: {
+	platform: string;
+	binaryName: string;
+}): string[] {
 	const homeDir = process.env.HOME || process.env.USERPROFILE || "";
 
 	switch (platform) {
@@ -194,30 +200,30 @@ function getSystemFFmpegPaths(platform: string, binaryName: string): string[] {
 				"Packages"
 			);
 			if (fs.existsSync(wingetBasePath)) {
-				const wingetPath = findFFmpegInWinget(wingetBasePath);
+				const wingetPath = findFFmpegInWinget({ wingetBasePath, binaryName });
 				if (wingetPath) {
 					paths.push(wingetPath);
 				}
 			}
-			paths.push("C:\\ProgramData\\chocolatey\\bin\\ffmpeg.exe");
-			paths.push(path.join(homeDir, "scoop", "shims", "ffmpeg.exe"));
+			paths.push(
+				path.win32.join("C:\\ProgramData\\chocolatey\\bin", binaryName)
+			);
+			paths.push(path.win32.join(homeDir, "scoop", "shims", binaryName));
 			return paths;
 		}
 
 		case "darwin":
-			return [
-				"/opt/homebrew/bin/ffmpeg",
-				"/usr/local/bin/ffmpeg",
-				"/opt/local/bin/ffmpeg",
-			];
+			return ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"].map(
+				(dir) => path.posix.join(dir, binaryName)
+			);
 
 		case "linux":
 			return [
-				"/usr/bin/ffmpeg",
-				"/usr/local/bin/ffmpeg",
-				"/snap/bin/ffmpeg",
-				path.join(homeDir, ".local", "bin", "ffmpeg"),
-			];
+				"/usr/bin",
+				"/usr/local/bin",
+				"/snap/bin",
+				path.posix.join(homeDir, ".local", "bin"),
+			].map((dir) => path.posix.join(dir, binaryName));
 
 		default:
 			debugWarn(`Unknown platform: ${platform}`);
@@ -225,15 +231,21 @@ function getSystemFFmpegPaths(platform: string, binaryName: string): string[] {
 	}
 }
 
-function findFFmpegInWinget(wingetBasePath: string): string | null {
+function findFFmpegInWinget({
+	wingetBasePath,
+	binaryName,
+}: {
+	wingetBasePath: string;
+	binaryName: string;
+}): string | null {
 	try {
 		const packages = fs.readdirSync(wingetBasePath);
 		for (const pkg of packages) {
 			if (pkg.toLowerCase().includes("ffmpeg")) {
 				const pkgPath = path.join(wingetBasePath, pkg);
-				const ffmpegExe = findFileRecursive(pkgPath, "ffmpeg.exe", 3);
-				if (ffmpegExe) {
-					return ffmpegExe;
+				const executable = findFileRecursive(pkgPath, binaryName, 3);
+				if (executable) {
+					return executable;
 				}
 			}
 		}
@@ -323,7 +335,7 @@ export function getFFmpegPath(): string {
 		debugLog("ffmpeg-static package not available in development");
 	}
 
-	const systemPaths = getSystemFFmpegPaths(platform, binaryName);
+	const systemPaths = getSystemFFmpegPaths({ platform, binaryName });
 	for (const searchPath of systemPaths) {
 		if (fs.existsSync(searchPath)) {
 			debugLog("Found FFmpeg at system path:", searchPath);
@@ -399,7 +411,7 @@ export async function getFFprobePath(): Promise<string> {
 		debugLog("ffprobe-static package not available in development");
 	}
 
-	const systemPaths = getSystemFFmpegPaths(platform, binaryName);
+	const systemPaths = getSystemFFmpegPaths({ platform, binaryName });
 	for (const searchPath of systemPaths) {
 		if (!fs.existsSync(searchPath)) {
 			continue;
