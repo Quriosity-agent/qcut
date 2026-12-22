@@ -87,6 +87,12 @@ export async function hashIndependentGraphControls({ root }: { root: string }) {
 	return hash.digest("hex");
 }
 
+function graphTiledLutPath({ kind }: Pick<IndependentGraphProfile, "kind">) {
+	if (kind === "edge-soft-light") return "filter/filter.png";
+	if (kind === "vignette" || kind === "soften") return "image/lut0.png";
+	return "image/filter.png";
+}
+
 export async function hashIndependentGraphAssets({
 	root,
 	profile,
@@ -110,9 +116,7 @@ export async function hashIndependentGraphAssets({
 			: profile.kind === "direct"
 				? [profile.alphaWeighted ? "texture/filter1.3dl" : "texture/filter.3dl"]
 				: [
-						profile.kind === "vignette" || profile.kind === "soften"
-							? "image/lut0.png"
-							: "image/filter.png",
+						graphTiledLutPath(profile),
 						...(profile.kind === "vignette" ? ["image/src1.png"] : []),
 					];
 	const chunks = await Promise.all(
@@ -234,13 +238,7 @@ export async function loadIndependentGraph({
 		};
 	}
 	const cube = await loadTiledLutCube({
-		filePath: join(
-			feature,
-			"image",
-			profile.kind === "vignette" || profile.kind === "soften"
-				? "lut0.png"
-				: "filter.png"
-		),
+		filePath: join(feature, graphTiledLutPath(profile)),
 	});
 	if (!cube) throw new Error("Independent graph LUT is invalid.");
 	if (profile.kind !== "vignette") return { profile, cube };
@@ -287,6 +285,7 @@ export function encodeIndependentGraph({
 		"mask-invariant",
 		"mask-invariant-sharpen",
 		"skin-dual-lut",
+		"edge-soft-light",
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
