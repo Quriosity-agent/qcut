@@ -817,6 +817,31 @@ describe("independent body video frame driver", () => {
 		).rejects.toThrow("不匹配");
 	});
 
+	it("rechecks an unavailable policy immediately after installation", async () => {
+		inspect.mockRejectedValueOnce(new Error("not installed"));
+		expect(await independentBodyVideoCapability()).toBe(false);
+		expect(await independentBodyVideoCapability()).toBe(false);
+		window.dispatchEvent(new CustomEvent("qcut:beauty-runtime-installed"));
+		expect(await independentBodyVideoCapability()).toBe(true);
+		expect(await independentBodyVideoCapability()).toBe(true);
+		expect(inspect).toHaveBeenCalledTimes(2);
+	});
+
+	it("joins the latest video policy check when installation races a preview", async () => {
+		let finish = () => {};
+		inspect.mockReturnValueOnce(
+			new Promise((resolve) => {
+				finish = () => resolve({ available: true, bodyVideo: false });
+			})
+		);
+		const pending = independentBodyVideoCapability();
+		window.dispatchEvent(new CustomEvent("qcut:beauty-runtime-installed"));
+		expect(await independentBodyVideoCapability()).toBe(true);
+		finish();
+		expect(await pending).toBe(true);
+		expect(inspect).toHaveBeenCalledTimes(2);
+	});
+
 	it("reads the capability once per minute from the engine status", async () => {
 		expect(await independentBodyVideoCapability()).toBe(true);
 		expect(await independentBodyVideoCapability()).toBe(true);
