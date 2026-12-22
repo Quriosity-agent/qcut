@@ -77,10 +77,12 @@ export function supportsIndependentLut({
 
 export function selectIndependentCatalog({
 	catalog,
-	maskProvider = filterSkinProvider(),
+	maskProvider,
+	v50MaskProvider = maskProvider,
 }: {
 	catalog: JianyingFilterCatalogExport;
 	maskProvider?: FilterSkinProvider;
+	v50MaskProvider?: FilterSkinProvider;
 }): JianyingFilterCatalogExport {
 	const fog: JianyingFilterCatalogCard = {
 		resourceId: QCUT_FOG_RESOURCE,
@@ -112,7 +114,13 @@ export function selectIndependentCatalog({
 			identity: { resourceId: card.resourceId, version: card.version! },
 		});
 		const selectedProvider = profile?.dualLut
-			? skinProfileProvider({ ...profile, maskProvider })
+			? skinProfileProvider({
+					...profile,
+					maskProvider:
+						profile.dualLut.skinModel === "v50"
+							? v50MaskProvider
+							: maskProvider,
+				})
 			: undefined;
 		if (profile?.dualLut && !selectedProvider) return [];
 		return {
@@ -234,8 +242,11 @@ export function listIndependentFilters({
 	exporter?: () => Promise<JianyingFilterCatalogExport>;
 } = {}) {
 	const maskProvider = filterSkinProvider();
+	const v50MaskProvider = filterSkinProvider({ skinModel: "v50" });
 	const v50Root =
-		maskProvider === "jianying-local-skin-v1" ? undefined : configuredV50Root();
+		v50MaskProvider === "jianying-local-skin-v1"
+			? undefined
+			: configuredV50Root();
 	const packageRoots = JSON.stringify(jianyingFilterCacheRoots());
 	if (
 		refresh ||
@@ -249,7 +260,9 @@ export function listIndependentFilters({
 			.then((catalog) =>
 				includeLocalGraphPackages({ catalog, includeV50: Boolean(v50Root) })
 			)
-			.then((catalog) => selectIndependentCatalog({ catalog, maskProvider }))
+			.then((catalog) =>
+				selectIndependentCatalog({ catalog, maskProvider, v50MaskProvider })
+			)
 			.catch((error) => {
 				if (cached?.result === result) cached = undefined;
 				throw error;

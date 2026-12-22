@@ -21,6 +21,13 @@ skeleton networks and `models/human_segmentation_pphumanseg_2023mar.onnx`.
 The former contains the three face networks and alignment constants. All 31
 model/constant files are hash-verified; none are copied by source staging.
 
+In the desktop app, a managed body-photo pack supplies only the 26 skeleton
+files. Select the local V3 bundle as usual for Python, the face data and
+PP-HumanSeg. The host passes the pack as `QCUT_BODY_PHOTO_SKELETON_ROOT` to
+both verification and rendering. If no pack is installed, the app uses the
+bundle's skeleton files. A damaged pack fails verification. Setting
+`QCUT_BODY_PHOTO_RUNTIME` explicitly selects the complete legacy bundle.
+
 Use a Python environment with the exact pins in `body/requirements.txt`:
 
 ```sh

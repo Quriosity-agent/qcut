@@ -462,8 +462,8 @@
 		},
 		{
 			"path": "research/independent_pipeline.py",
-			"bytes": 27427,
-			"sha256": "314862472a40a16ff369b5536e22f34e91184769dc573481cab98495c99d43eb",
+			"bytes": 27628,
+			"sha256": "1135d0724e6c98a5db2e2f0cdb5af50ec6e6b95b21c5df9a287bfb7149154d5c",
 			"sourceSha256": "ba7fae7c3ff975a163405eac125bc51c17eff88bee883262e9f0043879aa23ec"
 		},
 		{
@@ -798,8 +798,8 @@
 		},
 		{
 			"path": "research/setup.sh",
-			"bytes": 647,
-			"sha256": "d78003e20f7cf73761e3c99a54423c08fd9538b854fa95c58951cbfdb255bcbc",
+			"bytes": 522,
+			"sha256": "25f338902d44733bc536edcd8c72d649c69e223c0f3c7f46c7080c57fc9607cd",
 			"sourceSha256": "d78003e20f7cf73761e3c99a54423c08fd9538b854fa95c58951cbfdb255bcbc"
 		},
 		{
@@ -900,8 +900,8 @@
 		},
 		{
 			"path": "research/smooth_assets.py",
-			"bytes": 2977,
-			"sha256": "dd1be9ffec7f2d16694a8b1b48852b708addcc5d75cbc4890a734758101692de",
+			"bytes": 2942,
+			"sha256": "fd39eb155e263df9e42df6d24423f3d8c2b1ec4a601aee2ca0628862540792d1",
 			"sourceSha256": "dd1be9ffec7f2d16694a8b1b48852b708addcc5d75cbc4890a734758101692de"
 		},
 		{
@@ -1230,8 +1230,8 @@
 		},
 		{
 			"path": "research/tests/test_independent_pipeline.py",
-			"bytes": 24900,
-			"sha256": "38bec6c7b190cd922131fb2a1f7b756a5431e04ba0228bcfe052fd5198bbfafb",
+			"bytes": 25956,
+			"sha256": "fd6def6690c0d23ed4152d392c02e2d995d1cc5b650038b529be72f8c8298b23",
 			"sourceSha256": "e12057a20f376c07db392705a8eb7f50c512ddb577327ff4d01199cfbcffc967"
 		},
 		{
@@ -1428,8 +1428,8 @@
 		},
 		{
 			"path": "research/tests/test_smooth.py",
-			"bytes": 10341,
-			"sha256": "878962524701dd393ab0e5eba9f7151bbc3677daeba9e237b4b43db50e0436a8",
+			"bytes": 10774,
+			"sha256": "49252e3d369355d461c820046f93210f84f91368c6a5b0860502a6f82a0d4e2e",
 			"sourceSha256": "878962524701dd393ab0e5eba9f7151bbc3677daeba9e237b4b43db50e0436a8"
 		},
 		{
@@ -2279,8 +2279,8 @@
 		},
 		{
 			"path": "research/body_smart_sequence.py",
-			"bytes": 12636,
-			"sha256": "2523cef06089ab62a94d26a49aafab9bb8eddc4e62cdf58a41bd2ae60c8354bc"
+			"bytes": 12766,
+			"sha256": "1bf9651907b901fc9381c34c26169251a6bcb1be82b2a9423641bf59930ae640"
 		},
 		{
 			"path": "research/body_video_face_metadata.py",
@@ -2761,6 +2761,16 @@
 			"path": "research/tests/test_filter_skin_coreml.py",
 			"bytes": 4714,
 			"sha256": "9f19faf0056b1c25626db1db84f23692bca6bee57810fb26eb9e62479106a3a9"
+		},
+		{
+			"path": "research/body_video_models.py",
+			"bytes": 1349,
+			"sha256": "c5590e39386c4d6de6899a66dadb1a7165d37b014ac4558573a12c27c476f21a"
+		},
+		{
+			"path": "research/tests/test_body_video_models.py",
+			"bytes": 3138,
+			"sha256": "ca6b3e3b18fdb81b7fcc942e1f21d18203b35684615c8a8c015b7973d4a1e4c3"
 		}
 	],
 	"importPatches": [
@@ -3647,6 +3657,18 @@
 				"research/tests/test_filter_skin_v50.py"
 			],
 			"reason": "Share the verified integer skin session and pin the CPU and Core ML refresh implementations for dual LUT filters. Isolate filter sampling, model profiles and optical flow history from Beauty Lab. Keep the local v5.0 integer model isolated from the v5.1 asynchronous refresh path."
+		},
+		{
+			"files": [
+				"research/body_smart_sequence.py",
+				"research/body_video_models.py",
+				"research/tests/test_body_video_models.py"
+			],
+			"reason": "Share the photo skeleton pack with warm CPU video. Verify the app loader, manifest and graphs, preserve explicit CPU and Swing paths, and test incomplete packs and profile isolation."
+		},
+		{
+			"files": ["research/setup.sh"],
+			"reason": "Keep the validated OpenCV 4.12 optical flow implementation and resolve its declared NumPy dependency with the rest of the Python environment. Verify dependencies before running inference."
 		}
 	],
 	"sourceWorkingTreeStatus": [

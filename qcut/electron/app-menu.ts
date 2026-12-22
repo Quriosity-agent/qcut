@@ -5,6 +5,7 @@
  */
 
 import { app, BrowserWindow, Menu, shell } from "electron";
+import { localModelsMenu } from "./model-manager/menu.js";
 
 const HELP_CENTER_URL =
 	"https://github.com/Quriosity-agent/qcut/tree/master/docs";
@@ -99,6 +100,7 @@ export function setupApplicationMenu(): void {
 				{ role: "togglefullscreen" as const },
 			],
 		},
+		localModelsMenu(),
 		{ role: "windowMenu" },
 		{
 			role: "help",

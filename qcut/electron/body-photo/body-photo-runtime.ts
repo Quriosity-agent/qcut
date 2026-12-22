@@ -1,10 +1,14 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
+import { checkCachePath } from "../model-manager/cache.js";
+import { managedFeaturePath, modelCacheRoot } from "../model-manager/paths.js";
 
 export interface BodyPhotoRuntime {
 	bundleRoot: string;
 	runtimeRoot: string;
 	python: string;
+	skeletonRoot?: string;
 }
 
 async function regularPath({
@@ -22,13 +26,32 @@ async function regularPath({
 	);
 }
 
+async function managedSkeletonRoot({
+	environment,
+}: {
+	environment: NodeJS.ProcessEnv;
+}): Promise<string | undefined> {
+	if (environment.QCUT_BODY_PHOTO_RUNTIME) return;
+	const root = managedFeaturePath({ feature: "body-photo", environment });
+	try {
+		await fs.lstat(root);
+		await checkCachePath({ cache: modelCacheRoot({ environment }), root });
+		return await fs.realpath(root);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+		throw error;
+	}
+}
+
 export async function resolveBodyPhotoRuntime({
 	selection,
 	pythonOverride,
+	environment = process.env,
 	platform = process.platform,
 }: {
 	selection: string;
 	pythonOverride?: string;
+	environment?: NodeJS.ProcessEnv;
 	platform?: NodeJS.Platform;
 }): Promise<BodyPhotoRuntime> {
 	if (!path.isAbsolute(selection))
@@ -73,18 +96,26 @@ export async function resolveBodyPhotoRuntime({
 		throw new Error(
 			"No body-photo Python found; choose a V3 bundle with its installed .venv"
 		);
-	return { bundleRoot, runtimeRoot, python };
+	const skeletonRoot = await managedSkeletonRoot({ environment });
+	return {
+		bundleRoot,
+		runtimeRoot,
+		python,
+		...(skeletonRoot && { skeletonRoot }),
+	};
 }
 
 export function bodyPhotoEnvironment({
 	environment,
 	runtimeRoot,
+	skeletonRoot,
 }: {
 	environment: NodeJS.ProcessEnv;
 	runtimeRoot: string;
+	skeletonRoot?: string;
 }): NodeJS.ProcessEnv {
 	const clean = Object.fromEntries(
-		Object.entries(environment).filter(
+		Object.entries(modelWorkerEnvironment({ environment })).filter(
 			([name]) => !/^(DYLD_|LD_PRELOAD$|PYTHON|BEAUTY_|QCUT_|BODY_)/i.test(name)
 		)
 	);
@@ -93,6 +124,7 @@ export function bodyPhotoEnvironment({
 		PYTHONDONTWRITEBYTECODE: "1",
 		PYTHONUNBUFFERED: "1",
 		QCUT_BODY_PHOTO_RUNTIME_ROOT: runtimeRoot,
+		...(skeletonRoot && { QCUT_BODY_PHOTO_SKELETON_ROOT: skeletonRoot }),
 	};
 }
 

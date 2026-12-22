@@ -1,4 +1,5 @@
 import { hasMediaPortraitAdjustments } from "@qcut/editor-core";
+import { IndependentFaceSelectionError } from "@/lib/portrait/independent-face-selection-error";
 import { NativePortraitSourceWindowError } from "@/lib/portrait/portrait-temporal-policy";
 import { hasIndependentBodyVideoAdjustments } from "@/lib/portrait/independent-body-video";
 import {
@@ -33,6 +34,7 @@ export function rethrowIndependentPortraitExportError({
 	signal?: AbortSignal;
 }) {
 	signal?.throwIfAborted();
+	if (error instanceof IndependentFaceSelectionError) throw error;
 	if (error instanceof NativePortraitSourceWindowError) throw error;
 	if (error instanceof IndependentPortraitExportError) throw error;
 	if (

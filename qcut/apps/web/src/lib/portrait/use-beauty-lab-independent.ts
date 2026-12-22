@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import type {
-	BeautyLabIndependentResult,
-	BeautyLabIndependentStatus,
-} from "@/types/electron";
+import type { BeautyLabIndependentResult } from "@/types/electron";
 import type { MediaPortraitAdjustments } from "@/types/timeline";
 import type { BeautyLabFrame } from "./beauty-lab-difference";
 import { validateIndependentBeautyResult } from "./beauty-lab-independent-result";
@@ -11,6 +8,7 @@ import {
 	independentPortraitRequest,
 } from "./independent-portrait-adjustments";
 import { independentPortraitDimensionsValid } from "./portrait-processing-size";
+import { useIndependentPortraitStatus } from "./use-independent-portrait-status";
 
 interface IndependentBlocker {
 	code: "runtime" | "input" | "record" | "dimensions" | "unsupported" | "scope";
@@ -37,7 +35,9 @@ export function useBeautyLabIndependent({
 	onBusy: (value: "independent" | null) => void;
 	onError: (value: string | null) => void;
 }) {
-	const [status, setStatus] = useState<BeautyLabIndependentStatus | null>(null);
+	const { status, error: runtimeError } = useIndependentPortraitStatus({
+		enabled: true,
+	});
 	const [frame, setFrame] = useState<BeautyLabFrame | null>(null);
 	const [report, setReport] = useState<BeautyLabIndependentResult | null>(null);
 	const [job, setJob] = useState<{
@@ -50,14 +50,6 @@ export function useBeautyLabIndependent({
 	const mounted = useRef(true);
 	useEffect(() => {
 		mounted.current = true;
-		void window.electronAPI?.beautyLab
-			?.inspectIndependent?.()
-			.then((value) => {
-				if (mounted.current) setStatus(value);
-			})
-			.catch((error: unknown) => {
-				if (mounted.current) onError(String(error));
-			});
 		return () => {
 			mounted.current = false;
 			const current = pending.current;
@@ -68,7 +60,7 @@ export function useBeautyLabIndependent({
 					.catch(() => {});
 			}
 		};
-	}, [onError]);
+	}, []);
 
 	const converted = independentPortraitRequest({
 		adjustments,
@@ -78,7 +70,8 @@ export function useBeautyLabIndependent({
 		if (!status?.available)
 			return {
 				code: "runtime",
-				message: status?.message ?? "Checking independent engine…",
+				message:
+					runtimeError ?? status?.message ?? "Checking independent engine…",
 			};
 		if (!input)
 			return {

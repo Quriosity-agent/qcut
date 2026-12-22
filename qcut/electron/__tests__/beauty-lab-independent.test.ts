@@ -14,7 +14,10 @@ import type { BeautyLabIndependentRequest } from "../beauty-lab/beauty-lab-indep
 import { runIndependentBeautyJob } from "../beauty-lab/beauty-lab-independent-process";
 import type { createIndependentBeautyWorker } from "../beauty-lab/beauty-lab-independent-worker";
 import { verifyIndependentBeautyRuntime } from "../beauty-lab/beauty-lab-runtime-payload";
-import { verifyIndependentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment";
+import {
+	independentBeautyPythonPackages,
+	verifyIndependentBeautyEnvironment,
+} from "../beauty-lab/beauty-lab-runtime-environment";
 import independentCatalog from "../../research/independent-beauty/research/independent-pipeline-catalog.json";
 import { pngWithSvgMarker } from "./independent-png-svg-fixture";
 
@@ -124,18 +127,9 @@ function fakeWorker({
 }: {
 	outcomes?: Array<{ gap?: { restartFrom: number } }>;
 } = {}) {
-	const run = vi.fn(
-		async ({
-			request: sent,
-		}: {
-			request: {
-				request: string;
-				output: string;
-				report: string;
-				sequence?: unknown;
-			};
-			signal: AbortSignal;
-		}) => {
+	const run = vi.fn<ReturnType<typeof createIndependentBeautyWorker>["run"]>(
+		async ({ request: sent }) => {
+			if (!("request" in sent)) throw new Error("Expected a render request");
 			const outcome = outcomes.shift() ?? {};
 			if (outcome.gap) return outcome;
 			await writeOwnedResult({
@@ -148,6 +142,15 @@ function fakeWorker({
 	);
 	return { run, dispose: vi.fn(async () => {}) };
 }
+
+const readyEnvironment = {
+	pythonVersion: "3.12",
+	packages: independentBeautyPythonPackages,
+	cpuInferenceVerified: true,
+	compilerExecutionVerified: true,
+	metalShaderVerified: true,
+	gpuRenderVerified: false,
+};
 
 function setup({
 	mutate,
@@ -171,20 +174,7 @@ function setup({
 		}),
 	verifyEnvironment = vi
 		.fn<typeof verifyIndependentBeautyEnvironment>()
-		.mockResolvedValue({
-			pythonVersion: "3.12",
-			packages: {
-				onnxruntime: "1.22.1",
-				onnx: "1.19.0",
-				numpy: "2.5.3",
-				pillow: "12.2.0",
-				"opencv-python-headless": "4.12.0.88",
-			},
-			cpuInferenceVerified: true,
-			compilerExecutionVerified: true,
-			metalShaderVerified: true,
-			gpuRenderVerified: false,
-		}),
+		.mockResolvedValue(readyEnvironment),
 }: {
 	mutate?: (report: Record<string, unknown>) => void;
 	transformPng?: (png: Buffer) => Buffer;
@@ -224,8 +214,7 @@ function setup({
 		environment,
 		...(worker
 			? {
-					createWorker: () =>
-						worker as ReturnType<typeof createIndependentBeautyWorker>,
+					createWorker: () => worker,
 				}
 			: { runJob }),
 		...(sessionsDirectory ? { sessionsDirectory } : {}),
@@ -233,6 +222,22 @@ function setup({
 		verifyEnvironment,
 	});
 	return { provider, runJob, verifyEnvironment, verifyRuntime, environment };
+}
+
+async function pendingInspection() {
+	const fixture = setup();
+	let release = () => {};
+	vi.mocked(fixture.verifyEnvironment).mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				release = () => resolve(readyEnvironment);
+			})
+	);
+	const inspection = fixture.provider.inspect();
+	await vi.waitFor(() =>
+		expect(fixture.verifyEnvironment).toHaveBeenCalledOnce()
+	);
+	return { ...fixture, inspection, release };
 }
 
 describe("independent body video frames", () => {
@@ -252,6 +257,8 @@ describe("independent body video frames", () => {
 		expect([...result.rgba]).toEqual([11, 20, 30, 255]);
 		expect(worker.run).toHaveBeenCalledTimes(1);
 		const sent = worker.run.mock.calls[0][0];
+		if (!("request" in sent.request))
+			throw new Error("Expected a render request");
 		expect(sent.request.sequence).toEqual(sequence);
 		expect(sent.request).toMatchObject({ outerRequestId: request.requestId });
 		expect(sent.signal.aborted).toBe(false);
@@ -382,6 +389,46 @@ describe("independent photo provider", () => {
 		expect(verifyEnvironment).toHaveBeenCalledTimes(1);
 		expect(verifyRuntime).toHaveBeenCalledTimes(3);
 	});
+	it("shares a pending environment probe across inspections but checks both payloads", async () => {
+		const { provider, verifyEnvironment, verifyRuntime, inspection, release } =
+			await pendingInspection();
+		const second = provider.inspect();
+		await vi.waitFor(() => expect(verifyRuntime).toHaveBeenCalledTimes(2));
+		release();
+		expect((await inspection).available).toBe(true);
+		expect((await second).available).toBe(true);
+		expect(verifyEnvironment).toHaveBeenCalledOnce();
+	});
+	it("does not overwrite the current probe when a previous toolchain finishes late", async () => {
+		const { provider, environment, verifyEnvironment, inspection, release } =
+			await pendingInspection();
+		environment.SDKROOT = "/new-sdk";
+		expect((await provider.inspect()).available).toBe(true);
+		release();
+		await inspection;
+		expect((await provider.inspect()).available).toBe(true);
+		expect(verifyEnvironment).toHaveBeenCalledTimes(2);
+	});
+	it("keeps cancellable work separate from a pending availability probe", async () => {
+		const { provider, verifyEnvironment, inspection, release } =
+			await pendingInspection();
+		const controller = new AbortController();
+		vi.mocked(verifyEnvironment).mockImplementationOnce(async ({ signal }) => {
+			controller.abort(new Error("job cancelled"));
+			signal?.throwIfAborted();
+			return readyEnvironment;
+		});
+		const job = provider.inspect({ signal: controller.signal });
+		await vi.waitFor(() => expect(verifyEnvironment).toHaveBeenCalledTimes(2));
+		release();
+		expect(await job).toMatchObject({
+			available: false,
+			message: expect.stringContaining("job cancelled"),
+		});
+		expect((await inspection).available).toBe(true);
+		expect((await provider.inspect()).available).toBe(true);
+		expect(verifyEnvironment).toHaveBeenCalledTimes(2);
+	});
 	it("blocks changed payload and sources even after successful environment probes", async () => {
 		const { provider, verifyEnvironment, verifyRuntime, runJob } = setup();
 		expect((await provider.inspect()).available).toBe(true);
@@ -401,6 +448,35 @@ describe("independent photo provider", () => {
 		expect((await provider.inspect()).available).toBe(false);
 		expect(verifyEnvironment).toHaveBeenCalledTimes(1);
 		expect(runJob).not.toHaveBeenCalled();
+	});
+	it("passes the discovered local Bun to the planner when launched without a shell PATH", async () => {
+		const home = vi.spyOn(os, "homedir").mockReturnValue(directory);
+		try {
+			const local = path.join(directory, ".local", "bin");
+			const bun = path.join(local, "bun");
+			await mkdir(local, { recursive: true });
+			await writeFile(bun, "fixture", { mode: 0o755 });
+			const { provider, verifyEnvironment, runJob } = setup({
+				environment: {},
+			});
+			await provider.render({ request });
+			expect(verifyEnvironment).toHaveBeenCalledWith(
+				expect.objectContaining({ bun })
+			);
+			expect(
+				runJob.mock.calls[0][0].environment.QCUT_INDEPENDENT_BEAUTY_BUN
+			).toBe(bun);
+		} finally {
+			home.mockRestore();
+		}
+	});
+	it("rejects an invalid explicit Bun instead of switching to the PATH copy", async () => {
+		await writeFile(path.join(directory, "bun"), "fixture", { mode: 0o755 });
+		const { provider, verifyEnvironment } = setup({
+			environment: { PATH: directory, QCUT_INDEPENDENT_BEAUTY_BUN: directory },
+		});
+		expect((await provider.inspect()).available).toBe(false);
+		expect(verifyEnvironment).not.toHaveBeenCalled();
 	});
 	it("invalidates successful probes when the resolved Bun changes", async () => {
 		const { provider, verifyEnvironment, environment } = setup();
@@ -489,6 +565,39 @@ describe("independent photo provider", () => {
 			"numpy version mismatch"
 		);
 		expect(runJob).not.toHaveBeenCalled();
+	});
+	it.each([
+		"install",
+		"custom",
+	])("offers %s setup instead of exposing the missing Python path", async (runtimeSetup) => {
+		const python = path.join(directory, "missing", "bin", "python");
+		const provider = createBeautyLabIndependentProvider({
+			platform: "darwin",
+			engineRoot: directory,
+			python,
+			environment: {
+				QCUT_INDEPENDENT_BEAUTY_BUN: process.execPath,
+				...(runtimeSetup === "custom"
+					? { QCUT_INDEPENDENT_BEAUTY_PYTHON: python }
+					: {}),
+			},
+			verifyRuntime: vi.fn().mockResolvedValue({}),
+			verifyEnvironment: vi.fn(),
+		});
+		try {
+			const status = await provider.inspect();
+			expect(status).toMatchObject({
+				available: false,
+				bodyVideo: false,
+				runtimeSetup,
+			});
+			expect(status.message).not.toContain(directory);
+			expect(status.message).toContain(
+				runtimeSetup === "install" ? "Local Models" : "configured"
+			);
+		} finally {
+			await provider.dispose();
+		}
 	});
 	it("reports missing payload and blocks dispatch before rendering", async () => {
 		const verifyRuntime = vi

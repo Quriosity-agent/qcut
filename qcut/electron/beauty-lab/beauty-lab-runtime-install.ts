@@ -126,21 +126,12 @@ export async function installIndependentBeautyRuntime({
 				"install",
 				"--python",
 				python,
-				...Object.entries(independentBeautyPythonPackages)
-					.filter(([name]) => name !== "opencv-python-headless")
-					.map(([name, version]) => `${name}==${version}`),
+				...Object.entries(independentBeautyPythonPackages).map(
+					([name, version]) => `${name}==${version}`
+				),
 			],
 		});
-		await run({
-			args: [
-				"pip",
-				"install",
-				"--python",
-				python,
-				"--no-deps",
-				`opencv-python-headless==${independentBeautyPythonPackages["opencv-python-headless"]}`,
-			],
-		});
+		await run({ args: ["pip", "check", "--python", python] });
 		const capabilities = await verifyEnvironment({
 			python,
 			bun,

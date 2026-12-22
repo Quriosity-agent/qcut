@@ -1,9 +1,10 @@
+import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
 import { runIndependentBeautyJob } from "./beauty-lab-independent-process.js";
 
 export const independentBeautyPythonPackages = {
 	onnxruntime: "1.22.1",
 	onnx: "1.19.0",
-	numpy: "2.5.3",
+	numpy: "2.2.6",
 	pillow: "12.2.0",
 	"opencv-python-headless": "4.12.0.88",
 } as const;
@@ -15,7 +16,7 @@ export function independentBeautyEnvironment({
 }): NodeJS.ProcessEnv {
 	return {
 		...Object.fromEntries(
-			Object.entries(environment).filter(
+			Object.entries(modelWorkerEnvironment({ environment })).filter(
 				([key]) =>
 					!key.startsWith("DYLD_") &&
 					!key.startsWith("LD_") &&
@@ -67,6 +68,8 @@ export async function verifyIndependentBeautyEnvironment({
 	const probes = [
 		{
 			name: "Python packages / CPU inference",
+			// Cold imports of native libraries from external storage can exceed 30 seconds.
+			timeoutMs: 120_000,
 			python,
 			args: [
 				"-I",
@@ -100,14 +103,14 @@ export async function verifyIndependentBeautyEnvironment({
 		},
 	];
 	const results = await Promise.allSettled(
-		probes.map(async ({ name, ...command }) => {
+		probes.map(async ({ name, timeoutMs = 30_000, ...command }) => {
 			try {
 				await runJob({
 					...command,
 					cwd,
 					environment: cleanEnvironment,
 					signal,
-					timeoutMs: 30_000,
+					timeoutMs,
 				});
 			} catch (error) {
 				throw new Error(`Independent environment ${name}: ${String(error)}`);

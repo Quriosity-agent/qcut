@@ -1,0 +1,61 @@
+import { homedir } from "node:os";
+import path from "node:path";
+
+const versions = {
+	"shot-split": "2026.12.22",
+	"body-photo": "2026.12.22",
+	"filter-v50": "v5.0.0",
+} as const;
+
+export type ModelFeature = keyof typeof versions;
+export const modelFeatures = Object.keys(versions) as ModelFeature[];
+
+export function modelCacheRoot({
+	environment = process.env,
+}: {
+	environment?: NodeJS.ProcessEnv;
+} = {}) {
+	const override = environment.QCUT_MODEL_CACHE?.trim();
+	if (override) {
+		if (!path.isAbsolute(override))
+			throw new Error("QCUT_MODEL_CACHE must be absolute");
+		return path.resolve(override);
+	}
+	const home = homedir();
+	if (process.platform === "darwin")
+		return path.join(
+			home,
+			"Library",
+			"Application Support",
+			"QCut",
+			"PrivateRuntimes",
+			"Models"
+		);
+	if (process.platform === "win32")
+		return path.join(
+			environment.LOCALAPPDATA || path.join(home, "AppData", "Local"),
+			"QCut",
+			"Models"
+		);
+	return path.join(
+		environment.XDG_DATA_HOME || path.join(home, ".local", "share"),
+		"qcut",
+		"models"
+	);
+}
+
+export function managedFeaturePath({
+	feature,
+	environment,
+}: {
+	feature: ModelFeature;
+	environment?: NodeJS.ProcessEnv;
+}) {
+	if (!Object.hasOwn(versions, feature)) throw new Error("Unknown model pack");
+	return path.join(
+		modelCacheRoot({ environment }),
+		"packs",
+		feature,
+		versions[feature]
+	);
+}

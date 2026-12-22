@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BeautyLabIndependentFrameRequest } from "@/types/electron";
 import type { MediaPortraitAdjustments } from "@/types/timeline";
+import { IndependentFaceSelectionError } from "../independent-face-selection-error";
 import {
 	independentPortraitErrorMessage,
 	renderIndependentPortraitFrame,
@@ -283,6 +284,20 @@ describe("independent portrait frame", () => {
 		).rejects.toThrow("桌面版");
 	});
 
+	it.each([
+		0, 3,
+	])("rejects a render with %i faces without substituting pixels", async (count) => {
+		const cause = new Error(
+			`slim-face requires exactly one accepted face; found ${count}`
+		);
+		renderIndependentFrame.mockRejectedValueOnce(cause);
+		const render = renderIndependentPortraitFrame({
+			source: frame({ alpha: [255, 255] }),
+			adjustments,
+		});
+		await expect(render).rejects.toBeInstanceOf(IndependentFaceSelectionError);
+		await expect(render).rejects.toMatchObject({ cause });
+	});
 	it("explains engine failures instead of showing the traceback", async () => {
 		renderIndependentFrame.mockRejectedValueOnce(
 			new Error(
@@ -299,6 +314,19 @@ describe("independent portrait frame", () => {
 });
 
 describe("independent portrait error message", () => {
+	it.each([
+		[0, "未识别到清晰人脸"],
+		[3, "3 张脸，无法确定处理对象"],
+	])("explains an ambiguous face selection with %i accepted faces", (count, expected) => {
+		const error = new Error(
+			`Error invoking remote method 'beauty-lab:render-independent-sequence-frame': Error: ValueError: slim-face requires exactly one accepted face; found ${count}`
+		);
+		const message = independentPortraitErrorMessage({ error });
+		expect(message).toContain(expected);
+		expect(message).toContain("关闭面部效果");
+		expect(message).not.toContain("ValueError");
+	});
+
 	it("keeps the final Python exception", () => {
 		expect(
 			independentPortraitErrorMessage({

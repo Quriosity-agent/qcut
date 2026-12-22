@@ -81,6 +81,23 @@ if mode == 'source-change': Path(__file__).write_text(Path(__file__).read_text()
 '''
 
 
+class PlannerExecutableTests(unittest.TestCase):
+    def test_uses_the_explicit_executable_even_when_its_name_is_not_bun(self):
+        environment = {'PATH': '', 'QCUT_INDEPENDENT_BEAUTY_BUN': sys.executable}
+        with tempfile.TemporaryDirectory() as directory, patch.object(pipeline.subprocess, 'run') as run:
+            run.return_value.stdout = b'{}'
+            _, command = pipeline.canonical_plan(request={}, directory=Path(directory), environment=environment)
+            self.assertEqual(command[0], sys.executable)
+            self.assertEqual(run.call_args.args[0], command)
+
+    def test_rejects_relative_override_before_starting_the_planner(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(pipeline.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'must be absolute'):
+                pipeline.canonical_plan(request={}, directory=Path(directory),
+                                        environment={'QCUT_INDEPENDENT_BEAUTY_BUN': './bun'})
+            run.assert_not_called()
+
+
 class PipelineTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='pipeline-test-')

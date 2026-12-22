@@ -13,16 +13,19 @@ import os from "node:os";
 import path from "node:path";
 import { createCanvas, ImageData, loadImage } from "@napi-rs/canvas";
 import { z } from "zod";
+import { managedFeaturePath } from "../model-manager/paths.js";
 import {
 	BEAUTY_LAB_INDEPENDENT_PROVIDER,
 	INDEPENDENT_BEAUTY_MAX_EDGE,
 	INDEPENDENT_BEAUTY_MAX_PIXELS,
 	type BeautyLabIndependentRequest,
+	type BeautyLabIndependentStatus,
 	type BeautyLabIndependentResult,
 } from "./beauty-lab-independent-contract.js";
 import type { runIndependentBeautyJob } from "./beauty-lab-independent-process.js";
 import { createIndependentBeautyWorker } from "./beauty-lab-independent-worker.js";
 import { createIndependentCoreMLInspector } from "./beauty-lab-independent-coreml-inspector.js";
+import { resolveBeautyTool } from "./beauty-lab-runtime-tools.js";
 import { verifyIndependentBeautyRuntime } from "./beauty-lab-runtime-payload.js";
 import {
 	independentBeautyEnvironment,
@@ -62,6 +65,7 @@ const requestSchema = z
 		// A body-video frame: the worker renders it from the session's history.
 		sequence: z
 			.object({
+				managedSkeleton: z.literal(true).optional(),
 				executionProfile: independentBodyVideoProfileSchema.optional(),
 				executionGeneration: z
 					.string()
@@ -247,32 +251,47 @@ export function createBeautyLabIndependentProvider({
 		| { id: string; controller: AbortController; done: Promise<void> }
 		| undefined;
 	let disposed = false;
-	let verifiedEnvironmentKey: string | null = null;
-	async function resolveBun() {
-		const candidates = [
-			environment.QCUT_INDEPENDENT_BEAUTY_BUN,
-			...(environment.PATH ?? "")
-				.split(path.delimiter)
-				.filter(Boolean)
-				.map((directory) => path.join(directory, "bun")),
-			path.join(os.homedir(), ".bun/bin/bun"),
-			"/opt/homebrew/bin/bun",
-			"/usr/local/bin/bun",
-		].filter((file): file is string => Boolean(file));
-		const found = await Promise.all(
-			candidates.map(async (file) => {
-				try {
-					await access(file, constants.X_OK);
-					return file;
-				} catch {
-					return null;
-				}
-			})
-		);
-		const executable = found.find((file): file is string => file !== null);
-		if (!executable)
-			throw new Error("Bun is required for the independent pipeline planner");
-		return executable;
+	let environmentCheck:
+		| { key: string; verified: boolean; pending?: Promise<void> }
+		| undefined;
+	async function checkEnvironment({
+		bun,
+		sourceManifestSha256,
+		signal,
+	}: {
+		bun: string;
+		sourceManifestSha256: string;
+		signal?: AbortSignal;
+	}) {
+		signal?.throwIfAborted();
+		const key = JSON.stringify([
+			python,
+			bun,
+			sourceManifestSha256,
+			environment.DEVELOPER_DIR,
+			environment.SDKROOT,
+		]);
+		if (environmentCheck?.key !== key)
+			environmentCheck = { key, verified: false };
+		const current = environmentCheck;
+		if (current.verified) return;
+		async function probe() {
+			await verifyEnvironment({
+				python,
+				bun,
+				cwd: engineRoot,
+				environment,
+				signal,
+			});
+			signal?.throwIfAborted();
+			current.verified = true;
+		}
+		// A render's cancellation must never terminate a shared availability check.
+		if (signal) return probe();
+		current.pending ??= probe().finally(() => {
+			current.pending = undefined;
+		});
+		return current.pending;
 	}
 	async function catalog() {
 		return catalogSchema.parse(
@@ -363,27 +382,9 @@ export function createBeautyLabIndependentProvider({
 			const [, , bun] = await Promise.all([
 				access(python, constants.X_OK),
 				verifyRuntime({ runtimeRoot, sourceManifestSha256 }),
-				resolveBun(),
+				resolveBeautyTool({ name: "bun", environment }),
 			]);
-			const environmentKey = JSON.stringify([
-				python,
-				bun,
-				sourceManifestSha256,
-				environment.DEVELOPER_DIR,
-				environment.SDKROOT,
-			]);
-			if (verifiedEnvironmentKey !== environmentKey) {
-				verifiedEnvironmentKey = null;
-				await verifyEnvironment({
-					python,
-					bun,
-					cwd: engineRoot,
-					environment,
-					signal,
-				});
-				signal?.throwIfAborted();
-				verifiedEnvironmentKey = environmentKey;
-			}
+			await checkEnvironment({ bun, sourceManifestSha256, signal });
 			const [inventory, bodyVideo] = await Promise.all([
 				catalog(),
 				independentBodyVideoAvailable({ runtimeRoot }),
@@ -422,10 +423,28 @@ export function createBeautyLabIndependentProvider({
 				bodyVideo,
 			};
 		} catch (error) {
+			const failure = error as NodeJS.ErrnoException | null;
+			const missing =
+				failure?.code === "ENOENT" &&
+				(failure.path === python || failure.path === runtimeRoot);
+			const custom =
+				environment.QCUT_INDEPENDENT_BEAUTY_RUNTIME ||
+				environment.QCUT_INDEPENDENT_BEAUTY_PYTHON;
+			const setup: Pick<
+				BeautyLabIndependentStatus,
+				"runtimeSetup" | "message"
+			> = missing
+				? {
+						runtimeSetup: custom ? "custom" : "install",
+						message: custom
+							? "Check the configured independent beauty runtime and Python paths."
+							: "Open Local Models → Install Beauty Runtime and Tracking.",
+					}
+				: { message: String(error) };
 			return {
 				available: false,
 				provider: BEAUTY_LAB_INDEPENDENT_PROVIDER,
-				message: String(error),
+				...setup,
 				controls: [],
 				makeupCards: [],
 				manualBodyTools: [],
@@ -523,9 +542,22 @@ export function createBeautyLabIndependentProvider({
 				rgba: input.rgba,
 				signal: job.controller.signal,
 			});
-			const cleanEnvironment = independentBeautyEnvironment({ environment });
+			const {
+				QCUT_BODY_VIDEO_SKELETON_ROOT: _inheritedRoot,
+				...cleanEnvironment
+			} = independentBeautyEnvironment({ environment });
+			if (input.sequence?.managedSkeleton) {
+				if (coreml || environment.QCUT_BODY_SKELETON_BACKEND !== undefined)
+					throw new Error("Video skeleton backend changed before rendering");
+				cleanEnvironment.QCUT_BODY_VIDEO_SKELETON_ROOT = managedFeaturePath({
+					feature: "body-photo",
+					environment,
+				});
+			}
+			const bun = await resolveBeautyTool({ name: "bun", environment });
+			cleanEnvironment.QCUT_INDEPENDENT_BEAUTY_BUN = bun;
 			cleanEnvironment.PATH = [
-				path.dirname(await resolveBun()),
+				path.dirname(bun),
 				cleanEnvironment.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
 			].join(path.delimiter);
 			const execution = {
@@ -571,8 +603,11 @@ export function createBeautyLabIndependentProvider({
 						...(input.sequence
 							? {
 									sequence: (() => {
-										const { executionIdentitySha256: _expected, ...sequence } =
-											input.sequence;
+										const {
+											executionIdentitySha256: _expected,
+											managedSkeleton: _managed,
+											...sequence
+										} = input.sequence;
 										return sequence;
 									})(),
 								}

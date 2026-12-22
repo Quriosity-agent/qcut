@@ -1,3 +1,4 @@
+import { IndependentFaceSelectionError } from "./independent-face-selection-error";
 import type { MediaPortraitAdjustments } from "@/types/timeline";
 import {
 	hasIndependentBodyVideoAdjustments,
@@ -16,7 +17,22 @@ import type { IndependentPortraitSourceEvidenceReader } from "./independent-sour
  * what the user can act on.
  */
 export function independentPortraitErrorMessage({ error }: { error: unknown }) {
+	return independentPortraitError({ error }).message;
+}
+
+function independentPortraitError({ error }: { error: unknown }) {
 	const text = error instanceof Error ? error.message : String(error);
+	const count = Number(
+		/slim-face requires exactly one accepted face; found (\d+)\b/.exec(
+			text
+		)?.[1]
+	);
+	if (Number.isSafeInteger(count) && count !== 1)
+		return new IndependentFaceSelectionError({ count, cause: error });
+	return new Error(describeWorkerFailure({ text }), { cause: error });
+}
+
+function describeWorkerFailure({ text }: { text: string }) {
 	if (text.includes("unverified skin segmentation profile"))
 		return "自研美颜的磨皮、美白暂不支持这个画面比例，可改用原生，或使用 16:9、9:16、3:4 等画布";
 	const exceptions = [
@@ -81,9 +97,7 @@ export async function renderIndependentPortraitFrame({
 		throw new Error("自研美颜需要 QCut 桌面版");
 	const describe = (error: unknown) => {
 		signal?.throwIfAborted();
-		throw new Error(independentPortraitErrorMessage({ error }), {
-			cause: error,
-		});
+		throw independentPortraitError({ error });
 	};
 	const rendered = bodyVideo
 		? await renderIndependentBodyVideoFrame({

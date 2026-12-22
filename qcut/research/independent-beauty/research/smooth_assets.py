@@ -7,7 +7,6 @@ import numpy as np
 
 from makeup_layers import load_texture
 from makeup_metal import premultiply_rgba8
-from slimface_mesh_assets import CORE_SHA256, address_bytes, arm64_image
 
 PACKAGE = '7408077820116667700/b000f31572be3e5f9fd195d7bba37968'
 TEXTURES = {
@@ -15,6 +14,14 @@ TEXTURES = {
     'cube': ('AmazingFeature/image/brighten.png', '5f65dafab75103b6c0adbc1f433cacce0eb02915e779c5edb5278f4f2f479016'),
 }
 MESH_SHA256 = '7307103c77869f302bbd0fbdf65b1e5109c6275b960388c487a90500f2dbab03'
+
+
+def forehead_profile():
+    # FACE145 traverses the forehead right to left. Mirror in integer hundredths
+    # before rounding to float32 so both sides match the geometry reference.
+    right = [(66, -45), (58, -62), (47, -78), (33, -90), (17, -97)]
+    arc = right + [(0, -100)] + [(-x, y) for x, y in reversed(right)]
+    return np.array([(50 + x, y) for x, y in arc], dtype='<f4') / np.float32(100)
 
 
 def load_assets(*, runtime):
@@ -37,12 +44,8 @@ def load_assets(*, runtime):
             or not all(np.array_equal(slot, indices[0]+index*145) for index, slot in enumerate(indices))
             or indices[0].max() >= 145):
         raise ValueError('equivalent bounded smoothing face slots required')
-    core = (runtime/'Frameworks/libcccreator.dylib').read_bytes()
-    if hashlib.sha256(core).hexdigest() != CORE_SHA256:
-        raise ValueError('pinned local smoothing geometry library required')
-    forehead = np.frombuffer(address_bytes(image=arm64_image(data=core), address=0x2cbec24, size=88), '<f4').reshape(11, 2).copy()
-    if not np.isfinite(forehead).all() or np.abs(forehead).max() > 4:
-        raise ValueError('bounded smoothing forehead coefficients required')
+    forehead = forehead_profile()
     return textures | {'uv': vertices[0, :, 3:].copy(), 'indices': indices[0].copy(), 'forehead': forehead,
-                       'identities': {'meshSha256': MESH_SHA256, 'coreSha256': CORE_SHA256,
+                       'identities': {'meshSha256': MESH_SHA256,
+                                      'foreheadSha256': hashlib.sha256(forehead.tobytes()).hexdigest(),
                                       'textures': {key: value[1] for key, value in TEXTURES.items()}}}

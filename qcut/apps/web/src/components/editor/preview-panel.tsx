@@ -802,8 +802,13 @@ export function PreviewPanel() {
 		totalDuration,
 		backgroundColor: activeProject?.backgroundColor,
 	});
+	const faceSelectionWarning = canvasCompositionEnabled
+		? canvasCompositionPreview.faceSelectionWarning
+		: undefined;
+	// Retrying the same ambiguous frame in the DOM hides the source until a second inference fails.
 	const suppressDomPortraitPreview =
 		preparedPlaybackActive ||
+		Boolean(faceSelectionWarning) ||
 		shouldSuppressDomPortraitPreview({
 			canvasCompositionEnabled,
 			status: canvasCompositionPreview.status,
@@ -1410,6 +1415,22 @@ export function PreviewPanel() {
 									<LoaderCircle className="size-4 animate-spin">
 										<title>Rendering exact composition preview</title>
 									</LoaderCircle>
+								</div>
+							) : faceSelectionWarning ? (
+								<div
+									role="alert"
+									className="pointer-events-none absolute inset-x-2 bottom-2 z-[60] mx-auto flex max-w-sm items-start gap-2 rounded-md bg-black/85 px-3 py-2 text-xs leading-relaxed text-white shadow-sm"
+									title={faceSelectionWarning}
+									data-testid={`${exactCompositionTestId}-error`}
+								>
+									<TriangleAlert
+										className="mt-0.5 size-4 shrink-0 text-amber-300"
+										aria-hidden="true"
+									/>
+									<div>
+										<p className="font-medium">当前预览未应用美颜和美体</p>
+										<p className="text-white/85">{faceSelectionWarning}</p>
+									</div>
 								</div>
 							) : exactCompositionPreview.status === "error" ? (
 								<div

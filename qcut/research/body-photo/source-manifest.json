@@ -10,8 +10,8 @@
       "origin": "QCut lifecycle/source integration"
     },
     "README.md": {
-      "bytes": 2431,
-      "sha256": "0b8073624b6424cd8ce6c9d75a8b026d6e22321cfd5e8f4377f0948c4f7a61c8",
+      "bytes": 2873,
+      "sha256": "b67f5146178749b4cb39197d5716bd6763ab2c8bfcabd9fd72a9398e4378bd3d",
       "origin": "QCut lifecycle/source integration"
     },
     "body/PHOTO-CONTROLS.md": {
@@ -174,10 +174,10 @@
       "upstreamSha256": "1e2c6bdfec6510f076f4ddedb54b31410d535c107c44afaca7fa145714fe7a2e"
     },
     "body/portable_engine.py": {
-      "bytes": 5851,
-      "sha256": "05a43a0aa2eafeec08a1a090519500dfd82d06ffb25471ed41bd61fe02a24ab7",
+      "bytes": 5873,
+      "sha256": "14410723ca5ef9e714ed9afe011c680d2068e7c8bcd9e17917301a5ac25f0411",
       "upstreamSha256": "b89b6f8f45a84acff7306239a49bdd314a301a423836429958c13aba12ba5898",
-      "adaptation": "Resolve external face, skeleton and mask runtime directories only."
+      "adaptation": "Use the managed skeleton directory for both verification and CPU inference while retaining V3 face and mask paths."
     },
     "body/portable_leg.py": {
       "bytes": 9977,
@@ -206,8 +206,8 @@
       "adaptation": "Attach the managed render parent watchdog before unchanged renderer execution."
     },
     "body/qcut_host.py": {
-      "bytes": 3963,
-      "sha256": "9e1a4365d3d590337c73ecb24e03f779a8aa585f39dc4365b451e512064c62bd",
+      "bytes": 4014,
+      "sha256": "a1d9ce0d324534fc0336f7572aec0cbc67ba9fdce733fb1f04ae28a09c803381",
       "origin": "QCut lifecycle/source integration"
     },
     "body/qcut_parent.py": {
@@ -231,10 +231,10 @@
       "upstreamSha256": "4d48f600d5eeaa55bded1bd4c6d9b5bdf8d9b5fb537d153d1a17262b419c841d"
     },
     "body/render.py": {
-      "bytes": 13099,
-      "sha256": "fe6599f37febe0e7f88b307952e85a58e45ded9f9e7cc1871291ebe1869907db",
+      "bytes": 13234,
+      "sha256": "008bb81ab1061679d73503f5cffbf536ea736be2f9a41aa1093adf82e60bc36a",
       "upstreamSha256": "7f688452aed1093a08832ec5a1ae06c27eecb5cbbc206456d44fbf793c5bfdaf",
-      "adaptation": "Resolve and protect external runtime; preserve only the explicit runtime root during environment isolation."
+      "adaptation": "Keep the verified storage roots available in the isolated renderer and protect both from output writes."
     },
     "body/requirements.txt": {
       "bytes": 61,
@@ -242,8 +242,8 @@
       "upstreamSha256": "4175bfcd88c93d4a61b55d75620b42c9156f057cdb4bdfcabbb2c170c83617ab"
     },
     "body/runtime_paths.py": {
-      "bytes": 659,
-      "sha256": "48628c8602ef409c21857552068d5062e60328cb2b9cca7ca8a847d5a4a5ebb4",
+      "bytes": 995,
+      "sha256": "8764f0fa5e0e80765ea39d8472df276fe13e2ee4fd0dfa0cb31b8db75ab2112d",
       "origin": "QCut lifecycle/source integration"
     },
     "body/server.py": {
@@ -440,8 +440,8 @@
       "upstreamSha256": "86816355469ea6420410afe08df4b983c266a50398bb3586bdb0d1495215da2d"
     },
     "body/tests/test_qcut_host.py": {
-      "bytes": 6156,
-      "sha256": "6fdd0b551293c9d529839cbd9434a754190c1d34d7002c2f85aae9cbfa4983b9",
+      "bytes": 7708,
+      "sha256": "9146c6645acacaa2b7755d23bb09701a6df8f866ae25ffbbaf0079cf2e1fd314",
       "origin": "QCut lifecycle/source integration",
       "adaptation": "QCut host lifecycle/runtime boundaries; isolate Windows symlink privilege skips from other runtime validation."
     },

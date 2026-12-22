@@ -5,6 +5,8 @@ import {
 	type CanvasCompositionPreviewPlan,
 	type CanvasCompositionFrame,
 } from "@/lib/preview/canvas-composition-frame";
+import { drawPortraitExportFrame } from "@/lib/export/export-independent-portrait";
+import { IndependentFaceSelectionError } from "@/lib/portrait/independent-face-selection-error";
 import { useCanvasCompositionFramePreview } from "../use-canvas-composition-frame-preview";
 
 vi.mock("@/lib/preview/canvas-composition-frame", () => ({
@@ -186,6 +188,45 @@ describe("canvas composition preview lifecycle", () => {
 		expect(createObjectURL).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		0, 3,
+	])("reports a safe warning for %i faces only on the failing frame", async (count) => {
+		const error = new IndependentFaceSelectionError({
+			count,
+			cause: new Error("private traceback"),
+		});
+		render.mockImplementationOnce(async ({ frame }) => {
+			await drawPortraitExportFrame({
+				adjustments: {
+					enabled: true,
+					engine: "independent",
+					values: { face_adjust_Whiten: 35 },
+				},
+				draw: async () => {
+					throw error;
+				},
+			});
+			return capture({ frame });
+		});
+		const { result, rerender } = renderHook(
+			({ currentTime }) =>
+				useCanvasCompositionFramePreview({
+					enabled: true,
+					plan,
+					currentTime,
+					totalDuration: 3,
+				}),
+			{ initialProps: { currentTime: 0 } }
+		);
+		await debounce();
+		expect(result.current.faceSelectionWarning).toBe(error.message);
+		expect(result.current.faceSelectionWarning).not.toContain("traceback");
+		rerender({ currentTime: 1 });
+		expect(result.current.faceSelectionWarning).toBeUndefined();
+		await debounce();
+		expect(result.current.status).toBe("ready");
+		expect(result.current.faceSelectionWarning).toBeUndefined();
+	});
 	it("exposes a render failure and recovers on the next frame", async () => {
 		render.mockRejectedValueOnce(new Error("Portrait worker exited"));
 		const { result, rerender } = renderHook(
@@ -202,6 +243,7 @@ describe("canvas composition preview lifecycle", () => {
 		expect(result.current).toMatchObject({
 			status: "error",
 			error: "Portrait worker exited",
+			faceSelectionWarning: undefined,
 		});
 		rerender({ currentTime: 1 });
 		expect(result.current.status).toBe("rendering");

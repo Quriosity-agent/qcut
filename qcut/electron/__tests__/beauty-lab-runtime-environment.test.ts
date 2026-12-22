@@ -22,6 +22,8 @@ describe("independent runtime environment", () => {
 		))
 			expect(setup).toContain(`${name}==${version}`);
 		expect(setup).toContain("--python 3.12");
+		expect(setup).not.toContain("--no-deps");
+		expect(setup).toContain("uv pip check --python .venv/bin/python");
 	});
 	it("strips inherited Python and native library injection without mutating the caller", () => {
 		const environment = {
@@ -59,7 +61,7 @@ describe("independent runtime environment", () => {
 			expect(command).toMatchObject({
 				cwd: "/engine",
 				signal,
-				timeoutMs: 30_000,
+				timeoutMs: command.python === "/python" ? 120_000 : 30_000,
 				environment: { PYTHONDONTWRITEBYTECODE: "1" },
 			});
 		const python = runJob.mock.calls[0][0];

@@ -12,7 +12,7 @@ import time
 sys.dont_write_bytecode = True
 
 from import_engine import BODY_ROOT, verify_bundle
-from runtime_paths import RUNTIME_ENV, runtime_root
+from runtime_paths import RUNTIME_ENV, SKELETON_ENV, runtime_root, skeleton_root
 from cli_console import configure_console
 from control_contract import LEG_CONTROLS, PUBLIC_CONTROLS, to_engine_controls
 from local_shape import validate_edits
@@ -74,7 +74,8 @@ def validate_paths(*, image, output, report, body_root=BODY_ROOT):
         raise ValueError('bounded regular source PNG required')
     if destination.exists() or receipt.exists():
         raise ValueError('fresh output and report paths required')
-    protected = (body_root.resolve(), runtime_root(body_root=body_root).resolve())
+    protected = (body_root.resolve(), runtime_root(body_root=body_root).resolve(),
+                 skeleton_root(body_root=body_root).resolve())
     if any(path.is_relative_to(root) for path in (destination, receipt) for root in protected):
         raise ValueError('output cannot overwrite application sources or runtime data')
     return source, destination, receipt
@@ -103,7 +104,9 @@ def engine_environment(*, body_root, backend="metal"):
     saved = dict(os.environ)
     previous_path = list(sys.path)
     for name in list(os.environ):
-        if name != RUNTIME_ENV and (name.startswith(('DYLD_', 'QCUT_', 'BEAUTY_')) or name in ('PYTHONPATH', 'PYTHONHOME')):
+        if name in (RUNTIME_ENV, SKELETON_ENV):
+            continue
+        if name.startswith(('DYLD_', 'QCUT_', 'BEAUTY_')) or name in ('PYTHONPATH', 'PYTHONHOME'):
             os.environ.pop(name)
     os.environ['BEAUTY_RENDER_RESOLUTION'] = 'original'
     os.environ['BEAUTY_RENDER_BACKEND'] = 'metal' if backend == "metal" else "portable"

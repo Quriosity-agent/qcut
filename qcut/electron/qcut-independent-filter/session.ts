@@ -1,5 +1,9 @@
+import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
 import { createIndependentSkinMaskSource } from "./independent-skin-mask.js";
-import { filterSkinProvider } from "./skin-provider.js";
+import {
+	filterSkinProvider,
+	type FilterSkinProvider,
+} from "./skin-provider.js";
 import { createSteamDecoder } from "./steam-sequence.js";
 import { spawn } from "node:child_process";
 import { parseFilterLabRenderLocalEffectRequest } from "../jianying-filter/jianying-filter-lab-request.js";
@@ -52,8 +56,28 @@ type SessionOptions =
 			graph?: never;
 	  };
 
+function sessionMaskSource({
+	graph,
+	maskProvider,
+}: {
+	graph?: IndependentGraphData;
+	maskProvider?: FilterSkinProvider;
+}) {
+	if (!graph?.profile.dualLut) return;
+	const { profile } = graph;
+	const provider =
+		maskProvider ??
+		filterSkinProvider({ skinModel: graph.profile.dualLut.skinModel });
+	return provider === "jianying-local-skin-v1"
+		? createLocalSkinMaskSource({ profile })
+		: createIndependentSkinMaskSource({ profile, maskProvider: provider });
+}
+
 export async function createIndependentFilterSession(
-	options: SessionOptions & { maskSource?: SkinMaskSource }
+	options: SessionOptions & {
+		maskSource?: SkinMaskSource;
+		maskProvider?: FilterSkinProvider;
+	}
 ): Promise<IndependentFilterSession> {
 	const identity = {
 		...(options.identity ?? {
@@ -71,12 +95,7 @@ export async function createIndependentFilterSession(
 	const graphMode = Boolean(options.graph);
 	if (options.maskSource && !options.graph?.profile.dualLut)
 		throw new Error("A skin mask source requires a dual LUT graph.");
-	const maskSource = options.graph?.profile.dualLut
-		? (options.maskSource ??
-			(filterSkinProvider() !== "jianying-local-skin-v1"
-				? createIndependentSkinMaskSource({ profile: options.graph.profile })
-				: createLocalSkinMaskSource({ profile: options.graph.profile })))
-		: undefined;
+	const maskSource = options.maskSource ?? sessionMaskSource(options);
 	const provider = options.graph
 		? QCUT_GRAPH_PROVIDER
 		: options.cube
@@ -100,7 +119,7 @@ export async function createIndependentFilterSession(
 		{
 			stdio: ["pipe", "pipe", "pipe"],
 			env: {
-				...process.env,
+				...modelWorkerEnvironment(),
 				DYLD_LIBRARY_PATH: "",
 				DYLD_INSERT_LIBRARIES: "",
 				DYLD_FRAMEWORK_PATH: "",

@@ -116,6 +116,27 @@ async function workspace() {
 	return hook;
 }
 describe("native and independent lab paths", () => {
+	it("enables independent rendering in the open lab without reimporting the photo", async () => {
+		const api = window.electronAPI?.beautyLab;
+		if (!api?.inspectIndependent) throw new Error("Missing inspector fixture");
+		const inspect = vi
+			.spyOn(api, "inspectIndependent")
+			.mockRejectedValueOnce(new Error("missing runtime"));
+		const hook = await workspace();
+		expect(hook.result.current.independent.blocker).toBe("missing runtime");
+		await act(async () => {
+			window.dispatchEvent(new CustomEvent("qcut:beauty-runtime-installed"));
+		});
+		expect(hook.result.current.independent.blocker).toBeNull();
+		await act(async () => hook.result.current.independent.render());
+		expect(hook.result.current.independent.frame?.rgba).toEqual(output);
+		expect(readComparisonImage).toHaveBeenCalledOnce();
+		hook.unmount();
+		window.dispatchEvent(new CustomEvent("qcut:beauty-runtime-installed"));
+		expect(inspect).toHaveBeenCalledTimes(2);
+		inspect.mockRestore();
+	});
+
 	it("imports Beauty Lab photos with the HD processing limits", async () => {
 		await workspace();
 		expect(readComparisonImage).toHaveBeenCalledWith({

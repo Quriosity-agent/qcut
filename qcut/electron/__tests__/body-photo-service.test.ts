@@ -4,6 +4,7 @@ import os from "node:os";
 import { EventEmitter } from "node:events";
 import type { BrowserWindow } from "electron";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { managedFeaturePath } from "../model-manager/paths";
 import { createBodyPhotoLabService } from "../body-photo/body-photo-service";
 import type { BodyPhotoProcess } from "../body-photo/body-photo-process";
 import { BODY_PHOTO_PROVIDER } from "../body-photo/body-photo-contract";
@@ -427,6 +428,71 @@ describe("body-photo dedicated service", () => {
 		expect(hosts).toHaveLength(0);
 		expect(createWindow).not.toHaveBeenCalled();
 		await expect(service.open()).resolves.toEqual({ opened: true });
+	});
+	it("uses a managed skeleton pack with selected V3 dependencies and respects explicit runtimes", async () => {
+		const { environment, service, startProcess } = fixture({
+			environmentOverride: false,
+		});
+		const volume = path.join(root, "volume");
+		const alias = path.join(root, "volume-link");
+		await fs.mkdir(volume);
+		await fs.symlink(
+			volume,
+			alias,
+			process.platform === "win32" ? "junction" : "dir"
+		);
+		environment.QCUT_MODEL_CACHE = path.join(alias, "models");
+		environment.QCUT_BODY_PHOTO_SKELETON_ROOT = "ignored";
+		const pack = managedFeaturePath({ feature: "body-photo", environment });
+		await service.selectRuntime({ selection: root });
+		expect(startProcess).toHaveBeenCalledOnce();
+		expect(startProcess).not.toHaveBeenCalledWith(
+			expect.objectContaining({
+				environment: expect.objectContaining({
+					QCUT_BODY_PHOTO_SKELETON_ROOT: expect.any(String),
+				}),
+			})
+		);
+		await fs.mkdir(pack, { recursive: true });
+		await service.inspect();
+		expect(startProcess).toHaveBeenCalledTimes(2);
+		await service.open();
+		const managed = expect.objectContaining({
+			environment: expect.objectContaining({
+				QCUT_BODY_PHOTO_RUNTIME_ROOT: await fs.realpath(
+					path.join(root, "runtime")
+				),
+				QCUT_BODY_PHOTO_SKELETON_ROOT: await fs.realpath(pack),
+			}),
+		});
+		expect(startProcess).toHaveBeenNthCalledWith(2, managed);
+		expect(startProcess).toHaveBeenNthCalledWith(3, managed);
+		expect(startProcess).toHaveBeenNthCalledWith(4, managed);
+		await service.close();
+		environment.QCUT_BODY_PHOTO_RUNTIME = root;
+		await service.inspect();
+		expect(startProcess).not.toHaveBeenLastCalledWith(managed);
+	});
+	it("rejects a symlink inside the managed skeleton cache before starting Python", async () => {
+		const { environment, service, startProcess } = fixture({
+			environmentOverride: false,
+		});
+		const cache = path.join(root, "models");
+		environment.QCUT_MODEL_CACHE = cache;
+		const redirected = path.join(root, "outside");
+		await fs.mkdir(cache);
+		await fs.mkdir(redirected);
+		await fs.symlink(
+			redirected,
+			path.join(cache, "packs"),
+			process.platform === "win32" ? "junction" : "dir"
+		);
+		const pack = managedFeaturePath({ feature: "body-photo", environment });
+		await fs.mkdir(pack, { recursive: true });
+		await expect(service.selectRuntime({ selection: root })).rejects.toThrow(
+			"regular directory"
+		);
+		expect(startProcess).not.toHaveBeenCalled();
 	});
 	it("persists a verified local choice and does not persist an invalid one", async () => {
 		const selected = fixture({ environmentOverride: false });

@@ -50,6 +50,25 @@ function SavedProjectHarness({ saved }: { saved: string }) {
 }
 
 describe("body video profile selection", () => {
+	it("leaves installation guidance to the engine selector before CPU setup", () => {
+		render(
+			<PortraitBodyVideoProfileControl
+				adjustments={legacy}
+				status={{
+					...ready,
+					available: false,
+					bodyVideo: false,
+					runtimeSetup: "install",
+				}}
+				error={null}
+				locale="zh"
+				onChange={vi.fn()}
+			/>
+		);
+		expect(
+			screen.queryByTestId("portrait-body-video-profile-control")
+		).not.toBeInTheDocument();
+	});
 	it("saves CoreML, restores it after reopening and removes the field when CPU is selected", () => {
 		const view = render(<SavedProjectHarness saved={JSON.stringify(legacy)} />);
 		expect(screen.getByRole("combobox")).toHaveTextContent("CPU 稳定");
@@ -74,7 +93,7 @@ describe("body video profile selection", () => {
 		{
 			status: { ...ready, bodyVideoProfiles: undefined },
 			error: null,
-			reason: "未配置",
+			reason: "CoreML 加速为可选项",
 		},
 		{
 			status: { ...ready, bodyVideo: false },
@@ -97,7 +116,7 @@ describe("body video profile selection", () => {
 				},
 			},
 			error: null,
-			reason: "Missing CoreML models",
+			reason: "正在使用 CPU",
 		},
 	])("blocks unconfigured profiles: $reason", ({ status, error, reason }) => {
 		const onChange = vi.fn();
@@ -118,6 +137,34 @@ describe("body video profile selection", () => {
 		expect(option).toHaveAttribute("aria-disabled", "true");
 		fireEvent.keyDown(option, { key: "Enter" });
 		expect(onChange).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{ locale: "zh", text: "正在使用 CPU。CoreML 加速为可选项。" },
+		{ locale: "en", text: "Using CPU. CoreML acceleration is optional." },
+	])("shows a neutral optional acceleration hint for a working CPU configuration in $locale", ({
+		locale,
+		text,
+	}) => {
+		const diagnostic = "Error: Set QCUT_BODY_COREML_MODEL_ROOT";
+		render(
+			<PortraitBodyVideoProfileControl
+				adjustments={legacy}
+				status={{
+					...ready,
+					bodyVideoProfiles: {
+						"swing-coreml-v1": { available: false, message: diagnostic },
+					},
+				}}
+				error={null}
+				locale={locale}
+				onChange={vi.fn()}
+			/>
+		);
+		expect(screen.getByRole("status")).toHaveTextContent(text);
+		expect(screen.getByRole("status")).toHaveClass("text-muted-foreground");
+		expect(screen.queryByText(diagnostic)).not.toBeInTheDocument();
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 	});
 
 	it("retains an unavailable saved CoreML choice and lets the user explicitly return to CPU", () => {

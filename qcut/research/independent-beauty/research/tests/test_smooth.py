@@ -1,3 +1,4 @@
+import hashlib
 import sys
 import tempfile
 import unittest
@@ -11,11 +12,19 @@ sys.path.insert(0, str(RESEARCH))
 from smooth_math import control_mask, hue_value, line_filter, recombine
 from smooth_metal import render, validate_mesh
 from smooth_geometry import positions
+from smooth_assets import forehead_profile
 from smooth_render import render_image
 from PIL import Image
 
 
 class SmoothMathTest(unittest.TestCase):
+    def test_forehead_matches_reference_without_frameworks(self):
+        profile = forehead_profile()
+        self.assertEqual(profile.shape, (11, 2))
+        self.assertEqual(profile.dtype, np.dtype('<f4'))
+        self.assertEqual(hashlib.sha256(profile.tobytes()).hexdigest(),
+                         '040883c67ba6d7aabe08771d77b3f8fd8a94d4f27f526627796379e0624aa5b8')
+
     def test_hue_primaries_gray_and_zero(self):
         rgb = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1], [0, 0, 0]], np.float32)
         hue, value = hue_value(rgb=rgb)

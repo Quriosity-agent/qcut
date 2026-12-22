@@ -1,3 +1,4 @@
+import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { shotSplitAbortError } from "./process-pipeline.js";
 
@@ -48,7 +49,7 @@ export async function runOnnxProcess({
 }): Promise<string> {
 	if (signal?.aborted) throw shotSplitAbortError();
 	const child = spawn(python, args, {
-		env: { ...process.env, PYTHONUNBUFFERED: "1" },
+		env: { ...modelWorkerEnvironment(), PYTHONUNBUFFERED: "1" },
 		windowsHide: true,
 		detached: process.platform !== "win32",
 		stdio: ["ignore", "pipe", "pipe"],

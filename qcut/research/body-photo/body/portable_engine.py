@@ -4,7 +4,7 @@ from pathlib import Path
 
 if __package__:
     from . import cpu_raster, leg_render, edit_render
-    from .runtime_paths import runtime_root
+    from .runtime_paths import runtime_root, skeleton_root
     from .import_engine import ASSETS, regular_bytes, verify_source
     from .portable_models import load_skeleton, verify_models
     from .onnx_mask import verified_model_bytes, get_person_mask, MODEL_SHA256
@@ -14,7 +14,7 @@ if __package__:
     from .portable_background import protect_background
     from .photo_controls import EXTRA_RANGES, legacy_controls
 else:
-    from runtime_paths import runtime_root
+    from runtime_paths import runtime_root, skeleton_root
     import cpu_raster
     import leg_render
     import edit_render
@@ -38,7 +38,7 @@ def verify_portable(*, body_root):
     mask = verified_model_bytes(path=runtime / "body-portable" / "models"
                                 / "human_segmentation_pphumanseg_2023mar.onnx")
     return {"verified": True, **verify_source(body_root=body_root),
-            "faceFiles": len(face_files), "skeleton": verify_models(runtime=runtime / "body-portable"),
+            "faceFiles": len(face_files), "skeleton": verify_models(runtime=skeleton_root(body_root=body_root)),
             "personMask": {"bytes": len(mask), "sha256": MODEL_SHA256},
             "skeletonNpzRequired": False}
 
@@ -46,7 +46,7 @@ def verify_portable(*, body_root):
 class PortableEngine:
     def __init__(self, *, engine, body_root):
         self.engine = engine
-        self.portable_runtime = runtime_root(body_root=body_root) / "body-portable"
+        self.portable_runtime = skeleton_root(body_root=body_root)
         self.pose_perception = None
 
     def __getattr__(self, name):
