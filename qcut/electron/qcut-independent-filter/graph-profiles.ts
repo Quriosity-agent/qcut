@@ -12,6 +12,7 @@ export interface DualLutProfile {
 	skinStrength: number;
 	clampAlpha: boolean;
 	sharpen?: number;
+	cornerStages?: 3 | 9 | 11 | 15;
 }
 
 export interface IndependentGraphProfile extends IndependentFilterIdentity {
