@@ -462,8 +462,8 @@
 		},
 		{
 			"path": "research/independent_pipeline.py",
-			"bytes": 27427,
-			"sha256": "314862472a40a16ff369b5536e22f34e91184769dc573481cab98495c99d43eb",
+			"bytes": 27628,
+			"sha256": "1135d0724e6c98a5db2e2f0cdb5af50ec6e6b95b21c5df9a287bfb7149154d5c",
 			"sourceSha256": "ba7fae7c3ff975a163405eac125bc51c17eff88bee883262e9f0043879aa23ec"
 		},
 		{
@@ -1230,8 +1230,8 @@
 		},
 		{
 			"path": "research/tests/test_independent_pipeline.py",
-			"bytes": 24900,
-			"sha256": "38bec6c7b190cd922131fb2a1f7b756a5431e04ba0228bcfe052fd5198bbfafb",
+			"bytes": 25956,
+			"sha256": "fd6def6690c0d23ed4152d392c02e2d995d1cc5b650038b529be72f8c8298b23",
 			"sourceSha256": "e12057a20f376c07db392705a8eb7f50c512ddb577327ff4d01199cfbcffc967"
 		},
 		{
