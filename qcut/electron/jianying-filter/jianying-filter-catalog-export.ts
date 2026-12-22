@@ -28,6 +28,7 @@ import {
 } from "./jianying-filter-metadata.js";
 import { JIANYING_NATIVE_PORTRAIT_PROFILES } from "../native-pipeline/filters/filter-lab-native-portrait.js";
 import { JIANYING_NATIVE_FACE_REGION_PROFILES } from "../native-pipeline/filters/filter-lab-native-face-region.js";
+import type { FilterSkinProvider } from "../qcut-independent-filter/skin-provider.js";
 import {
 	inspectJianyingFilterPackages,
 	type JianyingFilterPackageSummary,
@@ -57,7 +58,7 @@ export interface JianyingFilterCatalogCard {
 	verification: JianyingFilterVerificationStatus;
 	/** Locally cached LUT files behind this card (count only). */
 	lutCount: number;
-	maskProvider?: "jianying-local-skin-v1";
+	maskProvider?: FilterSkinProvider;
 	tiledRendererKind?: string;
 	multiPassKind?: string;
 	multiPassCount?: number;
