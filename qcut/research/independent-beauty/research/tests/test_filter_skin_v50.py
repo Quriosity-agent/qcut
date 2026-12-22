@@ -60,6 +60,24 @@ class FilterV50Tests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no floating"):
                 sequence.FilterSkinSequence(backend="v50", **args)
 
+    def test_unsupported_frames_are_rejected_before_inference_and_reset_tracking(self):
+        def packet(width, height):
+            return worker.HEADER.pack(width, height) + bytes(width * height * 4)
+
+        rejected = [(512, 512), (1536, 1024), (640, 480), (480, 640)]
+        accepted = packet(224, 128)
+        data = accepted + b"".join(packet(*size) for size in rejected) + accepted
+        output = io.BytesIO()
+        with patch.object(worker, "v50_session") as load, \
+                patch.object(worker, "session_for", side_effect=AssertionError("unexpected v5.1")), \
+                patch.object(worker, "infer_skin_texture", return_value=np.zeros((128, 224, 4), np.uint8)) as infer, \
+                patch.object(worker, "native_images", return_value=dict(private_native_images=[], loaded_images=[])):
+            worker.serve(reader=io.BytesIO(data), writer=output, short=360, runtime=self.root, backend="v50")
+        self.assertEqual(load.call_count, 2)
+        self.assertEqual(infer.call_count, 2)
+        mask = worker.HEADER.pack(224, 128) + bytes(224 * 128)
+        self.assertEqual(output.getvalue(), mask + worker.HEADER.pack(0, 0) * len(rejected) + mask)
+
     def test_serial_predictions_duplicates_and_rotation_stay_on_v50(self):
         def packet(width, height, value):
             return worker.HEADER.pack(width, height) + bytes([value]) * (width * height * 4)
