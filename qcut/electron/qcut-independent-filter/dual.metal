@@ -24,6 +24,27 @@ fragment float4 paperSoftLightFrame(VertexOutput in [[stage_in]], constant Param
     return float4(base + layer.a * contrast * slope, 1.0) * (pixel.a * pixel.a);
 }
 
+float4 rgba8Store(float4 color) {
+    return rint(saturate(color) * 255.0) / 255.0;
+}
+
+fragment float4 steamFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> atlas [[texture(1)]],
+    texture2d<float> steam [[texture(2)]], sampler sampling [[sampler(0)]]) {
+    float2 size = float2(params.width, params.height);
+    float4 pixel = source.read(uint2(in.position.xy));
+    float3 graded = mix(pixel.rgb, sampleAtlas(atlas, sampling, pixel.rgb, 1), 0.9 * params.strength * pixel.a);
+    float4 base = rgba8Store(float4(graded, pixel.a));
+    float2 uv = (in.position.xy - size * float2(0.5, 0.3)) / min(size.x, size.y) + 0.5;
+    if (all(uv >= 0.0) && all(uv <= 1.0)) {
+        float4 layer = floor(steam.sample(sampling, uv) * (255.0 * params.strength) + 0.5) / 255.0;
+        // Preserve the RGBA8 writes between the normal and screen blends.
+        float4 normal = rgba8Store(layer + base * (1.0 - layer.a));
+        base = rgba8Store(normal + layer * (1.0 - normal));
+    }
+    return base + pixel * (1.0 - base.a);
+}
+
 float4 blendAtlas(float4 pixel, float3 bg, float3 skin, float weight, float strength, constant DualConfig& dual) {
     float3 a = mix(pixel.rgb, bg, strength * dual.backgroundStrength);
     float3 b = mix(pixel.rgb, skin, strength * dual.skinStrength);
