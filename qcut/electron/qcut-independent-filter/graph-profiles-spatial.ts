@@ -26,4 +26,17 @@ export const INDEPENDENT_SPATIAL_PROFILES: readonly IndependentGraphProfile[] =
 			assetHash:
 				"1375299177bd67fdc3a35568ed9d4161157bab55c03c74bc52bdf5d3d07cdfb6",
 		},
+		{
+			resourceId: "7160580722774920461",
+			version: "1412c20508d1e99126426d92642377e0",
+			title: "沙砾",
+			kind: "edge-soft-light",
+			featureDirectory: "Filter_5101",
+			alphaWeighted: false,
+			corner: 0.5,
+			controlHash:
+				"05647d8406c665e30534dde57c35a8950015c8a81d55cfd07c084b6f58eb1079",
+			assetHash:
+				"b3b0be0e4676aa5c4aba626533f0d04c38614de6b15cfd4901b4e1b04100d3a9",
+		},
 	];
