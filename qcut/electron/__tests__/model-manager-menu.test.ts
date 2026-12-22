@@ -1,0 +1,143 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setupApplicationMenu } from "../app-menu.js";
+
+const mock = vi.hoisted(() => ({
+	ensure: vi.fn(),
+	locale: vi.fn(),
+	install: vi.fn(),
+	show: vi.fn(),
+	error: vi.fn(),
+	window: vi.fn(),
+	progress: vi.fn(),
+}));
+
+vi.mock("electron", () => ({
+	app: { name: "QCut", getLocale: mock.locale },
+	BrowserWindow: { getFocusedWindow: mock.window },
+	Menu: {
+		buildFromTemplate: (items: Electron.MenuItemConstructorOptions[]) => items,
+		setApplicationMenu: mock.install,
+	},
+	dialog: { showMessageBox: mock.show, showErrorBox: mock.error },
+}));
+vi.mock("../model-manager/manager.js", () => ({ ensureFeature: mock.ensure }));
+
+function menu({ locale = "en-US" } = {}) {
+	mock.locale.mockReturnValue(locale);
+	setupApplicationMenu();
+	const template: Electron.MenuItemConstructorOptions[] =
+		mock.install.mock.calls[0][0];
+	const section = template.find(
+		({ label }) =>
+			label === (locale.startsWith("zh") ? "本地模型" : "Local Models")
+	);
+	if (!Array.isArray(section?.submenu))
+		throw new Error("Missing Local Models menu");
+	const items = section.submenu.map((entry) => ({
+		type: entry.type ?? "normal",
+		enabled: entry.enabled ?? true,
+		click: entry.click,
+		label: entry.label,
+	}));
+	const click = (label: string) => {
+		const item = items.find((entry) => entry.label === label);
+		if (!item?.click) throw new Error(`Missing action ${label}`);
+		const handler = item.click as unknown as (entry: {
+			menu: { items: typeof items };
+		}) => Promise<void>;
+		return handler({ menu: { items } });
+	};
+	return { items, click };
+}
+
+describe("Local Models menu", () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+		mock.window.mockReturnValue({
+			isDestroyed: () => false,
+			setProgressBar: mock.progress,
+		});
+		mock.ensure.mockResolvedValue({ root: "/private/cache", cached: false });
+	});
+
+	it("does nothing at launch and only verifies locally when asked", async () => {
+		const { click } = menu();
+		expect(mock.ensure).not.toHaveBeenCalled();
+		mock.ensure.mockRejectedValueOnce(new Error("Missing model"));
+		await click("Check Installed Models");
+		expect(mock.ensure.mock.calls).toEqual(
+			["shot-split", "body-photo", "filter-v50"].map((feature) => [
+				{ feature, offline: true, checkOnly: true },
+			])
+		);
+		const options = mock.show.mock.calls[0][1];
+		expect(options.message).toContain("2 of 3");
+		expect(options.detail).toContain("Shot Detection — Missing model");
+		expect(options.detail).not.toContain("GitHub CLI");
+		expect(options.type).toBe("warning");
+	});
+
+	it.each([
+		["Install Shot Detection", "shot-split", "Installed and verified"],
+		["Install Photo Body Shaping", "body-photo", "body runtime"],
+		[
+			"Install Filter Skin Masks v5.0",
+			"filter-v50",
+			"QCUT_FILTER_SKIN_BACKEND=jianying-local",
+		],
+	])("runs only the selected action %s", async (label, feature, detail) => {
+		await menu().click(label);
+		expect(mock.ensure.mock.calls).toEqual([
+			[{ feature, offline: false, checkOnly: false }],
+		]);
+		const options = mock.show.mock.calls[0][1];
+		expect(options.detail).toContain(detail);
+		expect(options.detail).not.toContain("/private/cache");
+		expect(options.type).toBe("info");
+	});
+
+	it("serializes installs, blocks double clicks and reports partial failure", async () => {
+		const { items, click } = menu({ locale: "zh-CN" });
+		let finish!: () => void;
+		const pending = new Promise<{ root: string; cached: boolean }>(
+			(resolve) => {
+				finish = () => resolve({ root: "/cache", cached: true });
+			}
+		);
+		mock.ensure
+			.mockReturnValueOnce(pending)
+			.mockRejectedValueOnce(new Error("Access denied"));
+		const installing = click("安装全部缺失模型");
+		await vi.waitFor(() => expect(mock.ensure).toHaveBeenCalledTimes(1));
+		await click("安装智能分镜");
+		expect(items.filter((i) => i.click).every((i) => !i.enabled)).toBe(true);
+		expect(mock.ensure).toHaveBeenCalledTimes(1);
+		finish();
+		await installing;
+		expect(mock.ensure.mock.calls.map(([arg]) => arg.feature)).toEqual([
+			"shot-split",
+			"body-photo",
+			"filter-v50",
+		]);
+		expect(items.filter((i) => i.click).every((i) => i.enabled)).toBe(true);
+		expect(mock.progress.mock.calls).toEqual([[2], [-1]]);
+		const options = mock.show.mock.calls[0][1];
+		expect(options.detail).toContain("智能分镜 — 本地已验证");
+		expect(options.detail).toContain("照片美体 — Access denied");
+		expect(options.detail).toContain("GitHub CLI");
+		expect(options.message).toContain("2 / 3");
+	});
+
+	it("reports generic errors for non-Error throws and can retry without a window", async () => {
+		mock.window.mockReturnValue(null);
+		mock.ensure.mockRejectedValueOnce("private diagnostic");
+		const { click } = menu();
+		await click("Install Shot Detection");
+		expect(mock.show.mock.calls[0][0].detail).not.toContain(
+			"private diagnostic"
+		);
+		await click("Install Shot Detection");
+		expect(mock.show.mock.calls[1][0].type).toBe("info");
+	});
+});
