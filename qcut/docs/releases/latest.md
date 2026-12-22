@@ -1,17 +1,17 @@
 ---
-version: "2026.12.22.1"
+version: "2026.12.22.2"
 date: "2026-12-22"
 channel: "stable"
 ---
 
-# QCut v2026.12.22.1
+# QCut v2026.12.22.2
 
 ### Added
 
-- QCut now has independent CLI renderers for 520 transition presets on macOS, including 38 additions in this release. 519 can route automatically when the host and matching assets are available. Convergence is experimental in the CLI and keeps the native renderer on the timeline. (#553)
-- Batch up to 32 background clicks and field edits in one pointer sequence. Named cursors share a single input session per window. Use the new keyboard hold option for immediate key release in automation. (#553)
+- On macOS, the independent filter renderer now supports film and edge soft light, paper textures, and an animated steam overlay that follows the playhead. (#554)
+- The filter library identifies which skin mask provider a dual-LUT filter uses. Experimental ONNX and Core ML options require local models. Model weights are not bundled with QCut. (#554)
 
-### Improved
+### Fixed
 
-- Accelerated Arc Flash and several blur effects. Refined highlights, palette sampling and frame timing in Gold Spots, Box Zoom and Spring Flare. Reimport the local palette assets for the updated Box Zoom and Spring Flare effects. (#553)
-- Reduced repeated preview work during audio edits. Batch operations check focus and accepted text, report partial completion and stop on an invalid edit. Recordings and failure screenshots follow the selected window. (#553)
+- Preview and export now keep the selected skin mask provider. Draft export checks that the provider matches the saved filter. (#554)
+- The experimental v5.0 worker reports unsupported frame proportions and keeps running for the next supported frame. Use 16:9 or 9:16 footage with the current models. (#554)
