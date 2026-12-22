@@ -63,7 +63,7 @@ export function summarizeFilterBacklog({
 	const metal = new Set(metalCards.map(identity));
 	const remaining = catalog.cards.filter((card) => !metal.has(identity(card)));
 	const independent =
-		maskProvider === "qcut-onnx-skin-v1"
+		maskProvider !== "jianying-local-skin-v1"
 			? configured
 			: selectIndependentCatalog({ catalog, maskProvider: "qcut-onnx-skin-v1" })
 					.cards;
