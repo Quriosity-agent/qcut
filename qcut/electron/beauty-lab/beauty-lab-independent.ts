@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { createCanvas, ImageData, loadImage } from "@napi-rs/canvas";
 import { z } from "zod";
+import { managedFeaturePath } from "../model-manager/paths.js";
 import {
 	BEAUTY_LAB_INDEPENDENT_PROVIDER,
 	INDEPENDENT_BEAUTY_MAX_EDGE,
@@ -62,6 +63,7 @@ const requestSchema = z
 		// A body-video frame: the worker renders it from the session's history.
 		sequence: z
 			.object({
+				managedSkeleton: z.literal(true).optional(),
 				executionProfile: independentBodyVideoProfileSchema.optional(),
 				executionGeneration: z
 					.string()
@@ -523,7 +525,18 @@ export function createBeautyLabIndependentProvider({
 				rgba: input.rgba,
 				signal: job.controller.signal,
 			});
-			const cleanEnvironment = independentBeautyEnvironment({ environment });
+			const {
+				QCUT_BODY_VIDEO_SKELETON_ROOT: _inheritedRoot,
+				...cleanEnvironment
+			} = independentBeautyEnvironment({ environment });
+			if (input.sequence?.managedSkeleton) {
+				if (coreml || environment.QCUT_BODY_SKELETON_BACKEND !== undefined)
+					throw new Error("Video skeleton backend changed before rendering");
+				cleanEnvironment.QCUT_BODY_VIDEO_SKELETON_ROOT = managedFeaturePath({
+					feature: "body-photo",
+					environment,
+				});
+			}
 			cleanEnvironment.PATH = [
 				path.dirname(await resolveBun()),
 				cleanEnvironment.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
@@ -571,8 +584,11 @@ export function createBeautyLabIndependentProvider({
 						...(input.sequence
 							? {
 									sequence: (() => {
-										const { executionIdentitySha256: _expected, ...sequence } =
-											input.sequence;
+										const {
+											executionIdentitySha256: _expected,
+											managedSkeleton: _managed,
+											...sequence
+										} = input.sequence;
 										return sequence;
 									})(),
 								}
