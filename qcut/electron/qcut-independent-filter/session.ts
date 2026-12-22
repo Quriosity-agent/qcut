@@ -72,7 +72,7 @@ export async function createIndependentFilterSession(
 		throw new Error("A skin mask source requires a dual LUT graph.");
 	const maskSource = options.graph?.profile.dualLut
 		? (options.maskSource ??
-			(filterSkinProvider() === "qcut-onnx-skin-v1"
+			(filterSkinProvider() !== "jianying-local-skin-v1"
 				? createIndependentSkinMaskSource({ profile: options.graph.profile })
 				: createLocalSkinMaskSource({ profile: options.graph.profile })))
 		: undefined;
@@ -193,12 +193,12 @@ export async function createIndependentFilterSession(
 			reject(new Error("QCut Metal session disposed."));
 			child.kill("SIGKILL");
 		}
-		if (maskSource?.provider === "qcut-onnx-skin-v1")
-			await maskSource.dispose();
+		const independentMask =
+			maskSource?.provider && maskSource.provider !== "jianying-local-skin-v1";
+		if (independentMask) await maskSource.dispose();
 		await exited;
 		await tail;
-		if (maskSource?.provider !== "qcut-onnx-skin-v1")
-			await maskSource?.dispose();
+		if (!independentMask) await maskSource?.dispose();
 	};
 	try {
 		const response = read({ size: 4 });
