@@ -72,7 +72,9 @@ export async function createIndependentFilterSession(
 		throw new Error("A skin mask source requires a dual LUT graph.");
 	const maskSource = options.graph?.profile.dualLut
 		? (options.maskSource ??
-			(filterSkinProvider() !== "jianying-local-skin-v1"
+			(filterSkinProvider({
+				skinModel: options.graph.profile.dualLut.skinModel,
+			}) !== "jianying-local-skin-v1"
 				? createIndependentSkinMaskSource({ profile: options.graph.profile })
 				: createLocalSkinMaskSource({ profile: options.graph.profile })))
 		: undefined;
