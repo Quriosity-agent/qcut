@@ -38,6 +38,7 @@ using EffectUsePipeline = Result (*)(EffectHandle, bool);
 using EffectInit = Result (*)(EffectHandle, std::int32_t, std::int32_t, const char*, const char*);
 using EffectSetWidthHeight = Result (*)(EffectHandle, std::int32_t, std::int32_t);
 using EffectSetOrientation = Result (*)(EffectHandle, std::int32_t);
+using EffectLoadResource = Result (*)(EffectHandle, std::int32_t);
 using EffectSet = Result (*)(EffectHandle, const char*);
 using EffectComposerSetNodes =
     Result (*)(EffectHandle, const char* const*, std::int32_t);
@@ -1704,6 +1705,7 @@ struct ProbeOptions {
     bool usePipeline = false;
     bool server = false;
     bool traceSkinReady = false;
+    int resourceTimeoutUs = 0;
     int bootstrapAttempts = 20;
     int bootstrapDelayMs = 50;
     bool skipAlgorithm = false;
@@ -1761,19 +1763,23 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
             options.server = true;
             continue;
         }
+        const auto parseBounded = [&](int minimum, int maximum) {
+            const std::string token = argv[++index];
+            std::size_t consumed = 0;
+            const int value = std::stoi(token, &consumed);
+            if (consumed != token.size() || value < minimum || value > maximum) {
+                throw std::runtime_error(std::string(argument) + " out of range");
+            }
+            return value;
+        };
         if (argument == "--trace-skin-ready" && index + 2 < argc) {
-            const auto parseBounded = [&](int minimum, int maximum) {
-                const std::string token = argv[++index];
-                std::size_t consumed = 0;
-                const int value = std::stoi(token, &consumed);
-                if (consumed != token.size() || value < minimum || value > maximum) {
-                    throw std::runtime_error("--trace-skin-ready expects 1..40 attempts and 0..500 ms");
-                }
-                return value;
-            };
             options.traceSkinReady = true;
-            options.bootstrapAttempts = parseBounded(1, 40);
+            options.bootstrapAttempts = parseBounded(0, 40);
             options.bootstrapDelayMs = parseBounded(0, 500);
+            continue;
+        }
+        if (argument == "--resource-timeout-us" && index + 1 < argc) {
+            options.resourceTimeoutUs = parseBounded(1, 5'000'000);
             continue;
         }
         if (argument == "--engine-gl-context") {
@@ -1965,6 +1971,16 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
         (!options.server || !options.inspectSkinResult || options.skipAlgorithm)) {
         throw std::runtime_error("--trace-skin-ready requires --server --inspect-skin-result with algorithm");
     }
+    if (options.resourceTimeoutUs && (!options.traceSkinReady || options.inspectFaceResult ||
+                                      options.composerNodePath != nullptr)) {
+        throw std::runtime_error("--resource-timeout-us requires a single effect with --trace-skin-ready");
+    }
+    // Parameter updates run only after the first successful warmup.
+    if (options.bootstrapAttempts == 0 &&
+        (!options.resourceTimeoutUs || options.parameterKey != nullptr ||
+         options.intensityType >= 0 || options.hasReshapeFaceIntensity || options.messageType >= 0)) {
+        throw std::runtime_error("zero warmups require --resource-timeout-us and no parameter updates");
+    }
     if (options.server && options.inputPath == nullptr) {
         throw std::runtime_error("--server requires --input for session dimensions and warm-up");
     }
@@ -2070,6 +2086,7 @@ int main(int argc, char** argv) {
                "<output.ppm|output-directory> [legacy|core32] [pipeline] "
                "[--input input.ppm|--input-list frames.txt] [--fps 30] "
                "[--server] [--trace-skin-ready attempts delay-ms] "
+               "[--resource-timeout-us 1..5000000] "
                "[--set-param-with-key key value] "
                "[--inspect-feature type] "
                "[--send-message type arg1 arg2 text] "
@@ -2211,6 +2228,11 @@ int main(int argc, char** argv) {
     const auto effectSetOrientation =
         loadSymbol<EffectSetOrientation>({effectLibrary, "bef_effect_set_orientation"});
     const auto effectSet = loadSymbol<EffectSet>({effectLibrary, "bef_effect_set_effect"});
+    EffectLoadResource loadResource = nullptr;
+    if (probeOptions.resourceTimeoutUs > 0) {
+        loadResource = loadSymbol<EffectLoadResource>(
+            {effectLibrary, "bef_effect_load_resource_with_timeout"});
+    }
     EffectComposerSetNodes effectComposerSetNodes = nullptr;
     EffectComposerSetMode effectComposerSetMode = nullptr;
     EffectComposerUpdateNode effectComposerUpdateNode = nullptr;
@@ -2347,6 +2369,19 @@ int main(int argc, char** argv) {
     if (result != 0) {
         effectDestroy(handle);
         return 12;
+    }
+
+    if (loadResource != nullptr) {
+        const auto start = std::chrono::steady_clock::now();
+        result = loadResource(handle, probeOptions.resourceTimeoutUs);
+        const auto elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - start).count();
+        writeHostMessage("RESOURCE\t" + std::to_string(probeOptions.resourceTimeoutUs) + "\t" +
+                         std::to_string(elapsedUs) + "\t" + std::to_string(result));
+        if (result != 0) {
+            effectDestroy(handle);
+            return 12;
+        }
     }
 
     EffectHandle faceHandle = 0;
