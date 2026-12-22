@@ -187,6 +187,7 @@ export function createBodyPhotoLabService({
 			environment: bodyPhotoEnvironment({
 				environment,
 				runtimeRoot: runtime.runtimeRoot,
+				skeletonRoot: runtime.skeletonRoot,
 			}),
 			replyType,
 			platform,
@@ -213,6 +214,7 @@ export function createBodyPhotoLabService({
 			const runtime = await resolveBodyPhotoRuntime({
 				selection: chosen,
 				pythonOverride: environment.QCUT_BODY_PHOTO_PYTHON,
+				environment,
 				platform,
 			});
 			const prepared = await prepareSources();
@@ -222,6 +224,7 @@ export function createBodyPhotoLabService({
 			const key = JSON.stringify([
 				runtime.bundleRoot,
 				runtime.runtimeRoot,
+				runtime.skeletonRoot,
 				runtime.python,
 				pythonTarget,
 				pythonStat.size,
