@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocaleStore } from "@/stores/locale-store";
 import type { BeautyLabIndependentStatus } from "@/types/electron";
 import { onBeautyRuntimeInstalled } from "./independent-runtime-events";
 
@@ -13,6 +14,7 @@ export function useIndependentPortraitStatus({
 }: {
 	enabled: boolean;
 }) {
+	const locale = useLocaleStore((state) => state.locale);
 	const [state, setState] = useState<IndependentPortraitRuntimeState>({
 		status: null,
 		error: null,
@@ -27,7 +29,17 @@ export function useIndependentPortraitStatus({
 			try {
 				const inspect = window.electronAPI?.beautyLab?.inspectIndependent;
 				if (!inspect) throw new Error("Requires QCut Desktop");
-				const status = await inspect();
+				const result = await inspect();
+				const status =
+					locale === "zh" && result.runtimeSetup
+						? {
+								...result,
+								message:
+									result.runtimeSetup === "install"
+										? "请在「本地模型」菜单选择「安装美颜运行时与视频跟踪」。"
+										: "请检查自定义的美颜运行时和 Python 路径。",
+							}
+						: result;
 				if (current === generation)
 					setState({ status, error: null, loading: false });
 			} catch (error) {
@@ -46,6 +58,6 @@ export function useIndependentPortraitStatus({
 			unsubscribe();
 			setState({ status: null, error: null, loading: true });
 		};
-	}, [enabled]);
+	}, [enabled, locale]);
 	return enabled ? state : { status: null, error: null, loading: false };
 }
