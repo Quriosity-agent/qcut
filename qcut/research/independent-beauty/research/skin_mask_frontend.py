@@ -62,17 +62,14 @@ def alpha_texture(*, probabilities):
     return texture
 
 
-def predict_skin_mask(*, rgba, runtime):
+def load_skin_session(*, runtime, width, height, expected_hash):
     import onnxruntime as ort
-    tensor, receipt = prepare_skin_tensor(rgba=rgba)
-    width, height = receipt["maskSize"]
-    if (width, height) not in MODELS:
-        raise ValueError("unverified skin segmentation profile")
+    shape = [1, height, width, 3]
     model = Path(runtime).resolve() / f"research/skin-mask-integer-{width}x{height}.onnx"
     contract = json.loads(model.with_suffix(".contract.json").read_text())
     data = model.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    if (digest != MODELS[(width, height)] or contract["artifact_sha256"] != digest or contract["input_shape"] != list(tensor.shape)
+    if (digest != expected_hash or contract["artifact_sha256"] != digest or contract["input_shape"] != shape
             or contract["input_type"] != "int64" or contract["output_name"] != "prob"):
         raise ValueError("profile-matched skin model identity required")
     if ort.__version__ != "1.22.1":
@@ -80,13 +77,29 @@ def predict_skin_mask(*, rgba, runtime):
     session = cpu_session(data=data, optimize=False)
     inputs, outputs = session.get_inputs(), session.get_outputs()
     if (len(inputs) != 1 or inputs[0].name != "data" or inputs[0].type != "tensor(int64)"
-            or inputs[0].shape != list(tensor.shape) or len(outputs) != 1 or outputs[0].name != "prob"
+            or inputs[0].shape != shape or len(outputs) != 1 or outputs[0].name != "prob"
             or outputs[0].type != "tensor(float)" or session.get_providers() != ["CPUExecutionProvider"]):
         raise ValueError("skin CPU model metadata mismatch")
+    return session, model, digest
+
+
+def infer_skin_texture(*, session, tensor):
+    height, width = tensor.shape[1:3]
     probability = session.run(["prob"], {"data": tensor.astype(np.int64)})[0]
     if probability.shape != (1, height, width, 1):
         raise ValueError("skin terminal shape mismatch")
-    texture = alpha_texture(probabilities=probability[0, ..., 0])
+    return alpha_texture(probabilities=probability[0, ..., 0])
+
+
+def predict_skin_mask(*, rgba, runtime):
+    import onnxruntime as ort
+    tensor, receipt = prepare_skin_tensor(rgba=rgba)
+    width, height = receipt["maskSize"]
+    if (width, height) not in MODELS:
+        raise ValueError("unverified skin segmentation profile")
+    session, model, digest = load_skin_session(
+        runtime=runtime, width=width, height=height, expected_hash=MODELS[(width, height)])
+    texture = infer_skin_texture(session=session, tensor=tensor)
     isolation = native_images()
     if isolation["private_native_images"] or hashlib.sha256(model.read_bytes()).hexdigest() != digest:
         raise ValueError("independent skin inference isolation failed")
