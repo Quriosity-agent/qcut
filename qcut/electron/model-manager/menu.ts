@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog } from "electron";
 import type { ModelFeature } from "./paths.js";
+import { ModelAccessError } from "./release.js";
 
 type Pack = {
 	feature: ModelFeature;
@@ -14,6 +15,7 @@ type Request = {
 
 type Result = {
 	ok: boolean;
+	accessError?: boolean;
 	text: string;
 };
 
@@ -41,6 +43,7 @@ async function prepare({ packs, offline, zh }: Request) {
 				error instanceof Error && error.message ? error.message : unavailable;
 			rows.push({
 				ok: false,
+				accessError: error instanceof ModelAccessError,
 				text: packs.length === 1 ? reason : `${name} — ${reason}`,
 			});
 		}
@@ -64,7 +67,14 @@ function report({
 				: "Checked local files only. Choose Install in Local Models to download missing packs."
 		);
 	}
-	if (!offline && failed) {
+	if (!offline && failed && process.env.QCUT_MODEL_OFFLINE === "1") {
+		notes.push(
+			zh
+				? "当前只允许离线安装。请检查 QCUT_MODEL_ARCHIVES 指向的备份，或关闭离线模式后重试。"
+				: "Offline installation only. Check QCUT_MODEL_ARCHIVES or disable offline mode and retry."
+		);
+	}
+	if (!offline && rows.some(({ accessError }) => accessError)) {
 		notes.push(
 			zh
 				? "下载需要 GitHub CLI (gh)。请用有私有模型库访问权限的账号登录后重试。"
