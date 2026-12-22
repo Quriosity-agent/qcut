@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, rm, stat } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import {
@@ -22,15 +22,10 @@ import { INDEPENDENT_COREML_PROFILE } from "./beauty-lab-independent-coreml.js";
 import { createIndependentKeyedQueue } from "./beauty-lab-independent-keyed-queue.js";
 import { IndependentWorkerExitedError } from "./beauty-lab-independent-worker.js";
 
-/**
- * The engine's video face profile loads this runtime asset and pins its hash
- * (research/body_face_policy.py). Without it a clip's body edits render frame
- * by frame as photos; with it they follow the clip's history.
- */
-export const INDEPENDENT_BODY_VIDEO_POLICY = {
-	file: "research/body-face-video-policy-v1.json",
-	sha256: "b5b9905399fac944db0ac036260fe6916b84a314f6eb69eec5555c2358b0a91b",
-};
+export {
+	INDEPENDENT_BODY_VIDEO_POLICY,
+	independentBodyVideoAvailable,
+} from "./beauty-lab-video-policy.js";
 export const INDEPENDENT_SESSIONS_MAX_BYTES = 2 * 1024 ** 3;
 const PRUNE_INTERVAL_MS = 60_000;
 
@@ -109,24 +104,6 @@ export async function pruneIndependentSessions({
 			{ total, maxBytes }
 		);
 	return { total, removed };
-}
-
-export async function independentBodyVideoAvailable({
-	runtimeRoot,
-}: {
-	runtimeRoot: string;
-}) {
-	try {
-		const bytes = await readFile(
-			path.join(runtimeRoot, INDEPENDENT_BODY_VIDEO_POLICY.file)
-		);
-		return (
-			createHash("sha256").update(bytes).digest("hex") ===
-			INDEPENDENT_BODY_VIDEO_POLICY.sha256
-		);
-	} catch {
-		return false;
-	}
 }
 
 /** The worker's history of the session stops before the requested frame. */
