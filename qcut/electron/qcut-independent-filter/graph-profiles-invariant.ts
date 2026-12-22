@@ -68,4 +68,17 @@ export const INDEPENDENT_INVARIANT_PROFILES: readonly IndependentGraphProfile[] 
 			assetHash:
 				"7d566ad44e4cf95123f1a9acc723dd00f517fd12b29f4d61425eae0c5bdb9855",
 		},
+		{
+			resourceId: "7239235794744003851",
+			version: "00287143258a0513b431070bd20ac371",
+			title: "俱乐部",
+			kind: "paper-soft-light",
+			alphaWeighted: false,
+			maskInvariant: "tiled",
+			corner: 0.5,
+			controlHash:
+				"bd1e3f231843b077ed54308073a9c462a54c9394e5c686aad6d53322c8ec4005",
+			assetHash:
+				"b3f8c6af84e4fb6d1a0b7bc7b9e2f5c693e81d886c9223caad51ad92ba26c03e",
+		},
 	];
