@@ -1967,13 +1967,21 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
     if (options.inputPath != nullptr && options.inputListPath != nullptr) {
         throw std::runtime_error("--input and --input-list are mutually exclusive");
     }
+    if (options.maskOutputPath != nullptr && options.mattingResultNode == nullptr) {
+        options.inspectSkinResult = true;
+    }
     if (options.traceSkinReady &&
         (!options.server || !options.inspectSkinResult || options.skipAlgorithm)) {
-        throw std::runtime_error("--trace-skin-ready requires --server --inspect-skin-result with algorithm");
+        throw std::runtime_error(
+            "--trace-skin-ready requires --server, algorithm processing and "
+            "--inspect-skin-result or a skin --mask-output");
     }
     if (options.resourceTimeoutUs && (!options.traceSkinReady || options.inspectFaceResult ||
                                       options.composerNodePath != nullptr)) {
         throw std::runtime_error("--resource-timeout-us requires a single effect with --trace-skin-ready");
+    }
+    if (options.bootstrapAttempts == 0 && options.featureType != nullptr) {
+        throw std::runtime_error("--inspect-feature requires a warm-up render");
     }
     // Parameter updates run only after the first successful warmup.
     if (options.bootstrapAttempts == 0 &&
@@ -1998,9 +2006,6 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
     if ((options.composerKey != nullptr) != hasComposerPayload) {
         throw std::runtime_error(
             "--composer-key requires either --composer-value or --composer-json");
-    }
-    if (options.maskOutputPath != nullptr && options.mattingResultNode == nullptr) {
-        options.inspectSkinResult = true;
     }
     return options;
 }
