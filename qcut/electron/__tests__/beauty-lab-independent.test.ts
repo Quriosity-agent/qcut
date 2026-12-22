@@ -487,6 +487,39 @@ describe("independent photo provider", () => {
 		);
 		expect(runJob).not.toHaveBeenCalled();
 	});
+	it.each([
+		"install",
+		"custom",
+	])("offers %s setup instead of exposing the missing Python path", async (runtimeSetup) => {
+		const python = path.join(directory, "missing", "bin", "python");
+		const provider = createBeautyLabIndependentProvider({
+			platform: "darwin",
+			engineRoot: directory,
+			python,
+			environment: {
+				QCUT_INDEPENDENT_BEAUTY_BUN: process.execPath,
+				...(runtimeSetup === "custom"
+					? { QCUT_INDEPENDENT_BEAUTY_PYTHON: python }
+					: {}),
+			},
+			verifyRuntime: vi.fn().mockResolvedValue({}),
+			verifyEnvironment: vi.fn(),
+		});
+		try {
+			const status = await provider.inspect();
+			expect(status).toMatchObject({
+				available: false,
+				bodyVideo: false,
+				runtimeSetup,
+			});
+			expect(status.message).not.toContain(directory);
+			expect(status.message).toContain(
+				runtimeSetup === "install" ? "Local Models" : "configured"
+			);
+		} finally {
+			await provider.dispose();
+		}
+	});
 	it("reports missing payload and blocks dispatch before rendering", async () => {
 		const verifyRuntime = vi
 			.fn<typeof verifyIndependentBeautyRuntime>()
