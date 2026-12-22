@@ -11,7 +11,7 @@ import {
 } from "./contract.js";
 import { createIndependentFilterProvider } from "./provider.js";
 import { createIndependentLutProvider } from "./lut-provider.js";
-import { filterSkinProvider } from "./skin-provider.js";
+import { skinProfileProvider } from "./skin-profile.js";
 import { findIndependentGraphProfile } from "./graph-profiles.js";
 import { createSoftGlowProvider } from "./soft-glow-provider.js";
 import { SOFT_GLOW_RESOURCE } from "./soft-glow-contract.js";
@@ -88,7 +88,12 @@ export function setupIndependentFilterIPC({
 			saved === undefined && dualLut ? "jianying-local-skin-v1" : saved;
 		if (
 			expected !== undefined &&
-			(!dualLut || expected !== filterSkinProvider())
+			(!dualLut ||
+				expected !==
+					skinProfileProvider({
+						resourceId: input.resourceId,
+						version: input.version,
+					}))
 		) {
 			throw new Error(
 				"该项目保存的肤色蒙版与当前引擎不一致。请切换 QCUT_FILTER_SKIN_BACKEND 或重新应用滤镜。"
