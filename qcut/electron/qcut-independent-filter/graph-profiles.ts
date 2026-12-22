@@ -31,6 +31,7 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 		| "edge-glow"
 		| "edge-soft-light"
 		| "film-soft-light"
+		| "paper-soft-light"
 		| "mask-invariant"
 		| "mask-invariant-sharpen"
 		| "skin-dual-lut";
