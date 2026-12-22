@@ -119,11 +119,9 @@ int main(int argc, const char* argv[]) {
             if (!library) throw std::runtime_error(error.localizedDescription.UTF8String);
             auto descriptor = [MTLRenderPipelineDescriptor new];
             descriptor.vertexFunction = [library newFunctionWithName:@"fullFrame"];
-            descriptor.fragmentFunction = [library newFunctionWithName:(graphMode ? @"graphFrame" : cubeMode ? @"cubeFrame" : @"filterFrame")];
+            NSString *shader = graphMode ? @"graphFrame" : cubeMode ? @"cubeFrame" : @"filterFrame";
             descriptor.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
             descriptor.colorAttachments[0].blendingEnabled = NO;
-            auto pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
-            if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
             auto samplerDescriptor = [MTLSamplerDescriptor new];
             samplerDescriptor.minFilter = MTLSamplerMinMagFilterLinear;
             samplerDescriptor.magFilter = MTLSamplerMinMagFilterLinear;
@@ -137,13 +135,16 @@ int main(int argc, const char* argv[]) {
                 readExact(&graph, sizeof(graph));
                 const bool light = graph.kind == 11 && isDualSoftLight(graph.detailVariant);
                 const bool corner = graph.kind == 11 && graph.detailVariant && !light;
-                const bool useOverlay = graph.kind == 13 || graph.kind == 2 || (corner && (graph.detailVariant & 8));
+                const bool paper = graph.kind == 14;
+                const bool useOverlay = paper || graph.kind == 13 || graph.kind == 2 || (corner && (graph.detailVariant & 8));
                 if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15) ||
                     (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
                     throw std::runtime_error("Invalid corner stages");
                 if (graph.kind == 13 && (graph.overlayWidth != 512 || graph.overlayHeight != 512 || cubeSize != 64))
                     throw std::runtime_error("Expected a pair of 64-level LUTs");
-                if (graph.kind > 13 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                if (paper && (graph.overlayWidth != 800 || graph.overlayHeight != 800 || cubeSize != 64 || graph.alphaWeighted))
+                    throw std::runtime_error("Invalid paper soft light graph");
+                if (graph.kind > 14 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
                     graph.corner < 0 || graph.corner > 1 || (!corner && !light && graph.detailVariant > 2) ||
                     (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
                     (graph.kind != 0 && graph.kind != 4 && !corner && !light && graph.detailVariant) ||
@@ -172,11 +173,8 @@ int main(int argc, const char* argv[]) {
                     const bool light = isDualSoftLight(graph.detailVariant);
                     if (graph.detailVariant && (!atlas || dual.sampling != (light ? 2u : 1u) || dual.sharpen != 0))
                         throw std::runtime_error("Expected two 64-level tiled LUTs");
-                    NSString *shader = light ? @"dualLightFrame" : graph.detailVariant ? @"dualCornerFrame" :
+                    shader = light ? @"dualLightFrame" : graph.detailVariant ? @"dualCornerFrame" :
                         atlas ? @"dualAtlasFrame" : @"dualFrame";
-                    descriptor.fragmentFunction = [library newFunctionWithName:shader];
-                    pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
-                    if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
                     if (atlas) {
                         lut = makeAtlas(device, values);
                         skinLut = makeAtlas(device, skin);
@@ -184,6 +182,9 @@ int main(int argc, const char* argv[]) {
                         lut = makeCube(device, values, cubeSize, dual.sampling == 0);
                         skinLut = makeCube(device, skin, dual.skinSize, dual.sampling == 0);
                     }
+                } else if (graph.kind == 14) {
+                    shader = @"paperSoftLightFrame";
+                    lut = makeAtlas(device, values);
                 } else {
                     lut = makeCube(device, values, cubeSize, graph.kind == 0 && graph.detailVariant == 1);
                 }
@@ -194,6 +195,9 @@ int main(int argc, const char* argv[]) {
                 [lut replaceRegion:MTLRegionMake2D(0, 0, 512, 512) mipmapLevel:0
                     withBytes:bytes.data() bytesPerRow:512 * 4];
             }
+            descriptor.fragmentFunction = [library newFunctionWithName:shader];
+            auto pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
+            if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
             id<MTLTexture> overlay = makeTexture(device, graph.overlayWidth ? graph.overlayWidth : 1,
                                                 graph.overlayHeight ? graph.overlayHeight : 1);
             if (graphMode && graph.overlayWidth) {
