@@ -1,4 +1,5 @@
 """Serial, model-only inference for QCut dual-LUT filters. Wire pixels are bottom-up on output."""
+import hashlib
 import struct
 import sys
 from functools import lru_cache
@@ -10,7 +11,7 @@ import numpy as np
 from facefitting_infer import native_images
 from filter_skin_sampling import sampled_tensor
 from filter_skin_sequence import FilterSkinSequence
-from skin_mask_frontend import MODELS, infer_skin_texture, load_skin_session
+from skin_mask_frontend import MODELS, infer_skin_texture, load_skin_session, skin_cpu_session
 
 # Filter-only profiles must not change the accepted Beauty Lab input shapes.
 FILTER_MODELS = {
@@ -26,6 +27,11 @@ FILTER_MODELS = {
     (240, 128): "a1f1b3639caff7f3bdbaef279957b735cfe15c67ba358b5538fd2597a7993094",
     (256, 128): "08e832d8e2caeb0c4d79a7c47d17258174986a1a02db4c9a7f549cf0951ddc78",
 }
+V50_MODELS = {
+    (224, 128): "2f31d79c49100fbc5e35609a891c8959f1ba8d6265b72fe68be93effca0be383",
+    (128, 224): "f3e1f52f38fee9d567bf1f34aeb1c73bc4e2423070b525937c3bc5449c6c507d",
+}
+V50_BYTES = 2_100_807
 BLITS = {128: 224, 360: 640}
 HEADER = struct.Struct("<II")
 
@@ -65,11 +71,28 @@ def session_for(*, runtime, width, height):
     return session
 
 
+@lru_cache(maxsize=2)
+def v50_session(*, runtime, width, height):
+    expected = V50_MODELS.get((width, height))
+    if expected is None:
+        raise ValueError("unverified v5.0 skin dimensions")
+    model = Path(runtime) / f"v50-{width}x{height}.onnx"
+    if model.is_symlink() or not model.is_file():
+        raise ValueError("local v5.0 skin model required")
+    with model.open("rb") as handle:
+        data = handle.read(V50_BYTES + 1)
+    if len(data) != V50_BYTES or hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError("v5.0 skin model identity mismatch")
+    return skin_cpu_session(data=data, shape=[1, height, width, 3])
+
+
 def render(*, rgba, short, runtime, sequence=None):
     tensor = filter_tensor(rgba=rgba, short=short)
     height, width = tensor.shape[1:3]
+    load = v50_session if sequence is not None and sequence.backend == "v50" else session_for
+
     def integer():
-        session = session_for(runtime=runtime, width=width, height=height)
+        session = load(runtime=runtime, width=width, height=height)
         return infer_skin_texture(session=session, tensor=tensor)[..., 3]
 
     mask = integer() if sequence is None else sequence.process(tensor=tensor, runtime=runtime, integer=integer)
@@ -83,7 +106,13 @@ def render(*, rgba, short, runtime, sequence=None):
 def serve(*, reader, writer, short, runtime, backend="cpu", executor=None):
     if cv2.__version__ != "4.12.0":
         raise ValueError("expected OpenCV 4.12.0")
+    if backend == "v50" and short != 360:
+        raise ValueError("expected v5.0 360 blit")
     cv2.setNumThreads(1)
+    if executor is not None and backend == "coreml":
+        # Keep Python library import latency out of the backend handoff race.
+        from importlib import import_module
+        import_module("filter_skin_coreml")
     sequence = FilterSkinSequence(backend=backend, executor=executor)
     while header := reader.read(HEADER.size):
         if len(header) != HEADER.size:
