@@ -251,7 +251,48 @@ export function createBeautyLabIndependentProvider({
 		| { id: string; controller: AbortController; done: Promise<void> }
 		| undefined;
 	let disposed = false;
-	let verifiedEnvironmentKey: string | null = null;
+	let environmentCheck:
+		| { key: string; verified: boolean; pending?: Promise<void> }
+		| undefined;
+	async function checkEnvironment({
+		bun,
+		sourceManifestSha256,
+		signal,
+	}: {
+		bun: string;
+		sourceManifestSha256: string;
+		signal?: AbortSignal;
+	}) {
+		signal?.throwIfAborted();
+		const key = JSON.stringify([
+			python,
+			bun,
+			sourceManifestSha256,
+			environment.DEVELOPER_DIR,
+			environment.SDKROOT,
+		]);
+		if (environmentCheck?.key !== key)
+			environmentCheck = { key, verified: false };
+		const current = environmentCheck;
+		if (current.verified) return;
+		async function probe() {
+			await verifyEnvironment({
+				python,
+				bun,
+				cwd: engineRoot,
+				environment,
+				signal,
+			});
+			signal?.throwIfAborted();
+			current.verified = true;
+		}
+		// A render's cancellation must never terminate a shared availability check.
+		if (signal) return probe();
+		current.pending ??= probe().finally(() => {
+			current.pending = undefined;
+		});
+		return current.pending;
+	}
 	async function catalog() {
 		return catalogSchema.parse(
 			JSON.parse(
@@ -343,25 +384,7 @@ export function createBeautyLabIndependentProvider({
 				verifyRuntime({ runtimeRoot, sourceManifestSha256 }),
 				resolveBeautyTool({ name: "bun", environment }),
 			]);
-			const environmentKey = JSON.stringify([
-				python,
-				bun,
-				sourceManifestSha256,
-				environment.DEVELOPER_DIR,
-				environment.SDKROOT,
-			]);
-			if (verifiedEnvironmentKey !== environmentKey) {
-				verifiedEnvironmentKey = null;
-				await verifyEnvironment({
-					python,
-					bun,
-					cwd: engineRoot,
-					environment,
-					signal,
-				});
-				signal?.throwIfAborted();
-				verifiedEnvironmentKey = environmentKey;
-			}
+			await checkEnvironment({ bun, sourceManifestSha256, signal });
 			const [inventory, bodyVideo] = await Promise.all([
 				catalog(),
 				independentBodyVideoAvailable({ runtimeRoot }),
