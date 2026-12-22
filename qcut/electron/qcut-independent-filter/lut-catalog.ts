@@ -1,4 +1,5 @@
 import { dirname } from "node:path";
+import { mapWithConcurrency } from "../lib/map-with-concurrency.js";
 import type {
 	JianyingFilterCatalogCard,
 	JianyingFilterCatalogExport,
@@ -19,12 +20,17 @@ import {
 import { validateIndependentCube, type IndependentCube } from "./lut-data.js";
 import { supportsIndependentGraph } from "./graph-data.js";
 import { findIndependentGraphProfile } from "./graph-profiles.js";
+import { HYBRID_DUAL_PROFILES } from "./graph-profiles-dual.js";
 import { isSoftGlowIdentity } from "./soft-glow-contract.js";
 import {
 	filterSkinProvider,
 	type FilterSkinProvider,
 } from "./skin-provider.js";
-import { configuredV50Root, skinProfileProvider } from "./skin-profile.js";
+import {
+	configuredV50Root,
+	resolveSkinBlit,
+	skinProfileProvider,
+} from "./skin-profile.js";
 
 export function supportsFilterSkin({
 	maskProvider,
@@ -132,10 +138,52 @@ async function exportCatalog(): Promise<JianyingFilterCatalogExport> {
 	return exporter.exportJianyingFilterCatalog();
 }
 
+// A portable 3DL-only cache has no .vf or .cube entries to seed the SDK catalog.
+async function includeLocalV50Packages({
+	catalog,
+}: {
+	catalog: JianyingFilterCatalogExport;
+}) {
+	const known = new Set(catalog.cards.map(({ resourceId }) => resourceId));
+	const items = HYBRID_DUAL_PROFILES.filter(
+		({ resourceId, dualLut }) =>
+			dualLut?.skinModel === "v50" && !known.has(resourceId)
+	);
+	const verified = await mapWithConcurrency({
+		items,
+		limit: 2,
+		async task({ item: profile }): Promise<JianyingFilterCatalogCard[]> {
+			try {
+				await resolveSkinBlit({ profile });
+			} catch {
+				return [];
+			}
+			const { resourceId, version, title } = profile;
+			return [
+				{
+					resourceId,
+					version,
+					title,
+					categories: [],
+					implementation: "face-ai",
+					requirements: ["blit", "face", "skin_seg"],
+					cacheStatus: "cached",
+					available: true,
+					verification: "unverified",
+					lutCount: 0,
+				},
+			];
+		},
+	});
+	const cards = [...catalog.cards, ...verified.flat()];
+	return { count: cards.length, cards };
+}
+
 let cached:
 	| {
 			maskProvider: FilterSkinProvider;
 			v50Root?: string;
+			packageRoots?: string;
 			expires: number;
 			result: Promise<JianyingFilterCatalogExport>;
 	  }
@@ -150,20 +198,33 @@ export function listIndependentFilters({
 	const maskProvider = filterSkinProvider();
 	const v50Root =
 		maskProvider === "jianying-local-skin-v1" ? undefined : configuredV50Root();
+	const packageRoots = v50Root
+		? JSON.stringify(jianyingFilterCacheRoots())
+		: undefined;
 	if (
 		refresh ||
 		!cached ||
 		cached.maskProvider !== maskProvider ||
 		cached.v50Root !== v50Root ||
+		cached.packageRoots !== packageRoots ||
 		Date.now() >= cached.expires
 	) {
 		const result = exporter()
+			.then((catalog) =>
+				v50Root ? includeLocalV50Packages({ catalog }) : catalog
+			)
 			.then((catalog) => selectIndependentCatalog({ catalog, maskProvider }))
 			.catch((error) => {
 				if (cached?.result === result) cached = undefined;
 				throw error;
 			});
-		cached = { maskProvider, v50Root, result, expires: Date.now() + 60_000 };
+		cached = {
+			maskProvider,
+			v50Root,
+			packageRoots,
+			result,
+			expires: Date.now() + 60_000,
+		};
 	}
 	return cached.result;
 }
