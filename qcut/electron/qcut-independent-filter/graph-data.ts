@@ -137,8 +137,12 @@ export async function hashIndependentGraphAssets({
 	return hash.digest("hex");
 }
 
-function invariantAssetPaths({ format }: { format: "vf" | "tiled" }) {
-	return format === "vf"
+function invariantAssetPaths({
+	format,
+}: {
+	format: NonNullable<IndependentGraphProfile["maskInvariant"]>;
+}) {
+	return format !== "tiled"
 		? ["texture/filter_bg.3dl.vf", "texture/filter_skin.3dl.vf"]
 		: ["image/filter_bg.png", "image/filter_skin.png"];
 }
@@ -216,6 +220,12 @@ export async function loadIndependentGraph({
 		const [background, skin] = await Promise.all(
 			paths.map((path) => readFile(join(feature, path)))
 		);
+		if (profile.maskInvariant === "skin-only-vf") {
+			const cube = decodeVfCube({ data: skin });
+			if (!cube || cube.size !== 64)
+				throw new Error("Invalid skin-only VF cube.");
+			return { profile, cube };
+		}
 		if (!background.equals(skin))
 			throw new Error("Mask-invariant LUTs no longer match.");
 		const cube =
@@ -289,6 +299,12 @@ export function encodeIndependentGraph({
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
+	const skinOnly = graph.profile.maskInvariant === "skin-only-vf";
+	if (
+		skinOnly &&
+		(kind !== 0 || graph.profile.alphaWeighted || graph.cube.size !== 64)
+	)
+		throw new Error("Invalid skin-only grade.");
 	const detailCode = [undefined, "sanyo", "resample-900"].indexOf(
 		graph.profile.detailVariant
 	);
@@ -327,7 +343,22 @@ export function encodeIndependentGraph({
 		]);
 	}
 	const stages = dual?.cornerStages;
+	const light = dual?.softLight;
 	const hasCorner = usesCornerOverlay({ stages });
+	if (
+		light !== undefined &&
+		((light !== "half" && light !== "short-720") ||
+			stages !== undefined ||
+			dual?.format !== "tiled-floor" ||
+			dual.sharpen ||
+			dual.clampAlpha ||
+			dual.backgroundStrength !== 1 ||
+			dual.skinStrength !== 1 ||
+			!graph.profile.alphaWeighted ||
+			graph.cube.size !== 64 ||
+			graph.skinCube?.size !== 64)
+	)
+		throw new Error("Invalid dual soft light graph.");
 	if (
 		stages !== undefined &&
 		(![3, 9, 11, 15].includes(stages) ||
@@ -358,7 +389,9 @@ export function encodeIndependentGraph({
 	header.writeFloatLE(graph.profile.corner, 8);
 	header.writeUInt32LE(overlay?.width ?? 0, 12);
 	header.writeUInt32LE(overlay?.height ?? 0, 16);
-	header.writeUInt32LE(stages ?? detailCode, 20);
+	const variant =
+		light === "half" ? 16 : light === "short-720" ? 17 : (stages ?? detailCode);
+	header.writeUInt32LE(skinOnly ? 1 : variant, 20);
 	return Buffer.concat([
 		header,
 		encodeIndependentCube({ cube: graph.cube }),
