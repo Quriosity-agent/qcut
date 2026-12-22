@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
 	mkdir,
 	mkdtemp,
+	open,
 	readFile,
 	readlink,
 	readdir,
@@ -31,6 +32,10 @@ import {
 import { ensureFeature } from "../model-manager/manager";
 import { downloadAsset } from "../model-manager/release";
 
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("node:fs/promises")>();
+	return { ...fs, open: vi.fn(fs.open) };
+});
 vi.mock("../beauty-lab-runtime-payload.json", () => ({ default: {} }));
 vi.mock("../beauty-lab/beauty-lab-video-policy", () => ({
 	INDEPENDENT_BODY_VIDEO_POLICY: {},
@@ -122,11 +127,47 @@ async function savePack({ bytes = pack }: { bytes?: Buffer } = {}) {
 	await writeFile(archive, bytes);
 }
 
+async function limitPackReads({ end = pack.length }: { end?: number } = {}) {
+	const handle = await open(archive, "r");
+	const read = handle.read.bind(handle);
+	const partial = vi.fn(
+		(buffer: Buffer, offset: number, length: number, position: number) =>
+			read(
+				buffer,
+				offset,
+				Math.min(length, 1 + (position % 3), Math.max(0, end - position)),
+				position
+			)
+	);
+	Object.assign(handle, { read: partial });
+	vi.mocked(open).mockResolvedValueOnce(handle);
+	return partial;
+}
+
 function prepare(
 	options: Partial<Parameters<typeof ensureBeautyRuntime>[0]> = {}
 ) {
 	return ensureBeautyRuntime({ engineRoot, environment, ...options });
 }
+
+it("binds the shipped pack to the engine, runtime files and video policy", async () => {
+	const { default: shipped } = await vi.importActual<{
+		default: typeof payload;
+	}>("../beauty-lab-runtime-payload.json");
+	const { INDEPENDENT_BODY_VIDEO_POLICY: tracking } = await vi.importActual<
+		typeof import("../beauty-lab/beauty-lab-video-policy")
+	>("../beauty-lab/beauty-lab-video-policy");
+	const data = await readFile(
+		new URL(
+			"../../research/independent-beauty/source-manifest.json",
+			import.meta.url
+		)
+	);
+	expect(shipped.sourceManifestSha256).toBe(identity({ data }).sha256);
+	expect(
+		shipped.files.reduce((sum, file) => sum + file.bytes, tracking.bytes)
+	).toBe(originalAsset.bytes);
+});
 
 it("does not install or fetch on an unsupported platform", async () => {
 	Object.defineProperty(process, "platform", { value: "linux" });
@@ -303,6 +344,31 @@ describe.skipIf(process.platform === "win32")(
 			expect(downloadAsset).not.toHaveBeenCalled();
 			expect(runIndependentBeautyJob).not.toHaveBeenCalled();
 			expect(await readdir(parent)).toEqual([]);
+		});
+
+		it("fills concurrent entries from short positional reads and preserves empty files", async () => {
+			await savePack();
+			const empty = "research/empty.lua";
+			payload.files.push({
+				path: empty,
+				...identity({ data: Buffer.alloc(0) }),
+			});
+			const read = await limitPackReads();
+			const { root } = await prepare();
+			expect(read.mock.calls.length).toBeGreaterThan(2);
+			expect(await readFile(path.join(root, modelName))).toEqual(model);
+			expect(await readFile(path.join(root, empty))).toEqual(Buffer.alloc(0));
+			expect(await readFile(path.join(root, policyName))).toEqual(policy);
+		});
+
+		it("rejects early EOF after partial reads and cleans up before provisioning", async () => {
+			await savePack();
+			await limitPackReads({ end: pack.length - 1 });
+			await expect(prepare()).rejects.toThrow(
+				/Unexpected end of beauty runtime pack: research\/tracking\.json/
+			);
+			expect(await readdir(parent)).toEqual([]);
+			expect(runIndependentBeautyJob).not.toHaveBeenCalled();
 		});
 
 		it("validates the manifest binding, total length and each extracted digest", async () => {
