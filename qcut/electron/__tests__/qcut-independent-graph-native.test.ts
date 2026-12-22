@@ -160,6 +160,7 @@ describe.skipIf(
 		"tiled-alpha",
 		"edge-camera",
 		"edge-glow",
+		"edge-soft-light",
 		"mask-invariant",
 		"mask-invariant-sharpen",
 	] as const)("handles %s source switches and zero strength", async (kind) => {
