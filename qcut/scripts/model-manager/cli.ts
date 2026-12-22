@@ -1,3 +1,5 @@
+import path from "node:path";
+import { ensureBeautyRuntime } from "../../electron/model-manager/beauty-runtime";
 import { parseArgs } from "node:util";
 import {
 	ensureFeature,
@@ -8,7 +10,7 @@ import { modelFeatures } from "../../electron/model-manager/paths";
 
 const usage = [
 	"bun scripts/model-manager/cli.ts list",
-	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50> [--offline]",
+	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|beauty-runtime> [--offline]",
 	"bun scripts/model-manager/cli.ts get <model-id> [--offline]",
 ].join("\n");
 
@@ -29,16 +31,30 @@ async function run({ args }: { args: string[] }) {
 		const result = await ensureModel({ id: key, offline });
 		return console.log(JSON.stringify({ id: key, ...result }));
 	}
-	const selected = modelFeatures.filter(
-		(feature) => key === "all" || key === feature
+	const features = [...modelFeatures, "beauty-runtime"] as const;
+	const selected = features.filter(
+		(feature) =>
+			key === feature ||
+			(key === "all" &&
+				(feature !== "beauty-runtime" || process.platform === "darwin"))
 	);
 	if (!selected.length || (command !== "check" && command !== "prepare"))
 		throw new Error(usage);
 	const checkOnly = command === "check";
 	const results = await Promise.allSettled(
-		selected.map((feature) =>
-			ensureFeature({ feature, checkOnly, offline: checkOnly || offline })
-		)
+		selected.map(async (feature) => {
+			const options = { checkOnly, offline: checkOnly || offline };
+			if (feature === "beauty-runtime")
+				return ensureBeautyRuntime({
+					...options,
+					engineRoot: path.resolve(
+						import.meta.dir,
+						"../../research/independent-beauty"
+					),
+					includeSkeleton: key !== "all",
+				});
+			return ensureFeature({ feature, ...options });
+		})
 	);
 	const status = results.map((result, index) => {
 		const feature = selected[index];
