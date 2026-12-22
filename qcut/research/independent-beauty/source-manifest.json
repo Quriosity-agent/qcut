@@ -900,8 +900,8 @@
 		},
 		{
 			"path": "research/smooth_assets.py",
-			"bytes": 2977,
-			"sha256": "dd1be9ffec7f2d16694a8b1b48852b708addcc5d75cbc4890a734758101692de",
+			"bytes": 2942,
+			"sha256": "fd39eb155e263df9e42df6d24423f3d8c2b1ec4a601aee2ca0628862540792d1",
 			"sourceSha256": "dd1be9ffec7f2d16694a8b1b48852b708addcc5d75cbc4890a734758101692de"
 		},
 		{
@@ -1428,8 +1428,8 @@
 		},
 		{
 			"path": "research/tests/test_smooth.py",
-			"bytes": 10341,
-			"sha256": "878962524701dd393ab0e5eba9f7151bbc3677daeba9e237b4b43db50e0436a8",
+			"bytes": 10774,
+			"sha256": "49252e3d369355d461c820046f93210f84f91368c6a5b0860502a6f82a0d4e2e",
 			"sourceSha256": "878962524701dd393ab0e5eba9f7151bbc3677daeba9e237b4b43db50e0436a8"
 		},
 		{
