@@ -19,6 +19,7 @@ import {
 	INDEPENDENT_BEAUTY_MAX_EDGE,
 	INDEPENDENT_BEAUTY_MAX_PIXELS,
 	type BeautyLabIndependentRequest,
+	type BeautyLabIndependentStatus,
 	type BeautyLabIndependentResult,
 } from "./beauty-lab-independent-contract.js";
 import type { runIndependentBeautyJob } from "./beauty-lab-independent-process.js";
@@ -424,10 +425,28 @@ export function createBeautyLabIndependentProvider({
 				bodyVideo,
 			};
 		} catch (error) {
+			const failure = error as NodeJS.ErrnoException | null;
+			const missing =
+				failure?.code === "ENOENT" &&
+				(failure.path === python || failure.path === runtimeRoot);
+			const custom =
+				environment.QCUT_INDEPENDENT_BEAUTY_RUNTIME ||
+				environment.QCUT_INDEPENDENT_BEAUTY_PYTHON;
+			const setup: Pick<
+				BeautyLabIndependentStatus,
+				"runtimeSetup" | "message"
+			> = missing
+				? {
+						runtimeSetup: custom ? "custom" : "install",
+						message: custom
+							? "Check the configured independent beauty runtime and Python paths."
+							: "Open Local Models → Install Beauty Runtime and Tracking.",
+					}
+				: { message: String(error) };
 			return {
 				available: false,
 				provider: BEAUTY_LAB_INDEPENDENT_PROVIDER,
-				message: String(error),
+				...setup,
 				controls: [],
 				makeupCards: [],
 				manualBodyTools: [],
