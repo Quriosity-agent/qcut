@@ -228,7 +228,10 @@ def canonical_plan(*, request, directory, environment):
     request_path = directory / 'planner-request.json'
     request_path.write_text(json.dumps(request, ensure_ascii=False, allow_nan=False))
     planner = ROOT / 'src/independent-pipeline-plan.ts'
-    bun = shutil.which('bun', path=environment.get('PATH'))
+    override = environment.get('QCUT_INDEPENDENT_BEAUTY_BUN')
+    if override and not Path(override).is_absolute():
+        raise ValueError('QCUT_INDEPENDENT_BEAUTY_BUN must be absolute')
+    bun = shutil.which(override or 'bun', path=environment.get('PATH'))
     if bun is None or not planner.is_file():
         raise ValueError('Bun and the pure independent pipeline planner are required')
     command = [bun, str(planner), str(request_path)]
