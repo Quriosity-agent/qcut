@@ -1,8 +1,10 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { getFFmpegPath, getFFprobePath } from "../../electron/ffmpeg/paths.js";
+import { resolveAutorotatedVideoDimensions } from "../../electron/jianying-person-cutout/video-display-dimensions.js";
 
 export async function loadHybridMotionFixture({
 	source,
@@ -19,18 +21,28 @@ export async function loadHybridMotionFixture({
 		"error",
 		"-select_streams",
 		"v:0",
-		"-show_entries",
-		"stream=width,height,r_frame_rate",
+		"-show_streams",
 		"-of",
 		"json",
 		source,
 	]);
 	const info = JSON.parse(probe.stdout) as {
-		streams: Array<{ width: number; height: number; r_frame_rate: string }>;
+		streams: Array<{
+			width: number;
+			height: number;
+			r_frame_rate: string;
+			side_data_list?: Array<{ rotation?: unknown }>;
+			tags?: { rotate?: unknown };
+		}>;
 	};
 	const stream = info.streams[0];
 	if (!stream) throw new Error("Missing video stream.");
-	const { width, height } = stream;
+	const { width, height } = resolveAutorotatedVideoDimensions({
+		width: stream.width,
+		height: stream.height,
+		sideDataList: stream.side_data_list,
+		tags: stream.tags,
+	});
 	const [numerator, denominator] = stream.r_frame_rate.split("/").map(Number);
 	const fps = numerator / denominator;
 	const bytesPerFrame = width * height * 4;
@@ -41,8 +53,8 @@ export async function loadHybridMotionFixture({
 		height < 1 ||
 		!Number.isSafeInteger(bytesPerFrame) ||
 		bytesPerFrame < 4 ||
-		width > 1920 ||
-		height > 1080 ||
+		Math.max(width, height) > 1920 ||
+		Math.min(width, height) > 1080 ||
 		!Number.isFinite(fps) ||
 		fps <= 0
 	)
@@ -54,6 +66,8 @@ export async function loadHybridMotionFixture({
 			"error",
 			"-i",
 			source,
+			"-map",
+			"0:v:0",
 			"-vf",
 			`select=between(n\\,${startFrame}\\,${startFrame + 9})`,
 			"-fps_mode",
@@ -85,6 +99,8 @@ export async function loadHybridMotionFixture({
 	});
 	if (!motionMae.some((mae) => mae > 0.05))
 		throw new Error("Fixture does not contain visible frame changes.");
+	const sourceHash = createHash("sha256");
+	await pipeline(createReadStream(source), sourceHash);
 	return {
 		width,
 		height,
@@ -92,8 +108,6 @@ export async function loadHybridMotionFixture({
 		startFrame,
 		motionMae,
 		frames,
-		sourceSha256: createHash("sha256")
-			.update(await readFile(source))
-			.digest("hex"),
+		sourceSha256: sourceHash.digest("hex"),
 	};
 }

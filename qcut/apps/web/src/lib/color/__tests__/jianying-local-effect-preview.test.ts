@@ -198,6 +198,38 @@ describe("Jianying local multi-pass preview", () => {
 	});
 
 	it.each([
+		undefined,
+		"jianying-local-skin-v1",
+		"qcut-onnx-skin-v1",
+	])("checks the saved mask provider against the rendered frame (%s)", async (maskProvider) => {
+		const settings = localSettings();
+		const effect = settings.multiPass!.nativeEffect!;
+		effect.provider = "qcut-metal-graph-v1";
+		effect.maskProvider = "qcut-onnx-skin-v1";
+		const render = vi.fn(async () => ({
+			provider: effect.provider,
+			resourceId: effect.resourceId,
+			maskProvider,
+			width: 1,
+			height: 1,
+			rgba: new Uint8Array([5, 10, 12, 255]),
+		}));
+		Object.defineProperty(window, "electronAPI", {
+			configurable: true,
+			value: { qcutIndependentFilter: { render } },
+		});
+		const output = renderJianyingLocalEffectPreview({
+			settings,
+			source: imageData({ data: [1, 2, 3, 255] }),
+		});
+		if (maskProvider === effect.maskProvider)
+			await expect(output).resolves.toMatchObject({ width: 1 });
+		else await expect(output).rejects.toThrow("肤色蒙版");
+		expect(render).toHaveBeenCalledWith(
+			expect.objectContaining({ maskProvider: effect.maskProvider })
+		);
+	});
+	it.each([
 		"missing",
 		"failure",
 		"wrong-provider",

@@ -1,0 +1,251 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
+import type { IndependentGraphProfile } from "./graph-profiles.js";
+import type { IndependentFilterRequest } from "./contract.js";
+import {
+	createSequencedSkinMaskSource,
+	type SkinMaskFrame,
+	type SkinMaskSource,
+} from "./skin-mask-source.js";
+import {
+	configuredV50Root,
+	resolveSkinBlit,
+	skinProfileProvider,
+} from "./skin-profile.js";
+import { filterSkinProvider } from "./skin-provider.js";
+import { FilterResponseBuffer } from "./response-buffer.js";
+
+const HEADER_BYTES = 8;
+const UNSUPPORTED_V50_FRAME = Buffer.alloc(HEADER_BYTES);
+const MAX_MASK_BYTES = 128 * 256;
+const STARTUP_TIMEOUT_MS = 120_000;
+const FRAME_TIMEOUT_MS = 30_000;
+
+const workerBackends = {
+	"qcut-coreml-skin-v1": "coreml",
+	"qcut-onnx-skin-v1": "cpu",
+	"qcut-v50-skin-v1": "v50",
+} as const;
+
+function workerPaths({ v50 }: { v50: boolean }) {
+	const resources = (process as NodeJS.Process & { resourcesPath?: string })
+		.resourcesPath;
+	const relative = "research/filter_skin_worker.py";
+	const script = [
+		...(resources ? [join(resources, "independent-beauty", relative)] : []),
+		resolve(__dirname, "../../research/independent-beauty", relative),
+		resolve(__dirname, "../../../research/independent-beauty", relative),
+	].find((path) => existsSync(path));
+	if (!script) throw new Error("QCut independent filter worker is missing.");
+	const runtime =
+		process.env.QCUT_INDEPENDENT_BEAUTY_RUNTIME ??
+		join(
+			homedir(),
+			"Library/Application Support/QCut/PrivateRuntimes/IndependentBeauty/current"
+		);
+	const python =
+		process.env.QCUT_INDEPENDENT_BEAUTY_PYTHON ??
+		join(runtime, ".venv/bin/python");
+	if (!existsSync(python) || (!v50 && !existsSync(join(runtime, "research"))))
+		throw new Error(
+			"Independent filter runtime missing. Set QCUT_INDEPENDENT_BEAUTY_RUNTIME and QCUT_INDEPENDENT_BEAUTY_PYTHON."
+		);
+	return { runtime, python, script };
+}
+
+export function decodeMaskHeader({ header }: { header: Buffer }) {
+	const width = header.readUInt32LE(0);
+	const height = header.readUInt32LE(4);
+	const long = Math.max(width, height);
+	if (Math.min(width, height) !== 128 || long > 256 || long % 16 !== 0)
+		throw new Error("Invalid independent skin mask dimensions.");
+	return { width, height };
+}
+
+export function startSkinWorker({
+	short,
+	paths: overridePaths,
+	timeoutMs,
+	backend = "cpu",
+}: {
+	short: 128 | 360;
+	paths?: ReturnType<typeof workerPaths>;
+	timeoutMs?: number;
+	backend?: "cpu" | "coreml" | "v50";
+}) {
+	const v50Root = backend === "v50" ? configuredV50Root() : undefined;
+	if (
+		backend === "v50" &&
+		(short !== 360 ||
+			!v50Root ||
+			filterSkinProvider() === "jianying-local-skin-v1")
+	)
+		throw new Error(
+			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
+		);
+	const paths = overridePaths ?? workerPaths({ v50: backend === "v50" });
+	const args = [
+		"-B",
+		"-s",
+		paths.script,
+		String(short),
+		v50Root ?? paths.runtime,
+		backend,
+	];
+	// Offline renders keep a repeatable handoff. Live probes can race initialization against inference.
+	if (backend === "coreml" && process.env.QCUT_FILTER_COREML_STARTUP === "live")
+		args.push("--async-init");
+	const child = spawn(paths.python, args, {
+		stdio: ["pipe", "pipe", "pipe"],
+		env: independentBeautyEnvironment({ environment: process.env }),
+	});
+	const buffer = new FilterResponseBuffer({
+		maximumBytes: HEADER_BYTES + MAX_MASK_BYTES,
+	});
+	// The first response includes Python imports and cold model loading.
+	let ready = false;
+	let stderr = "";
+	let failed: Error | undefined;
+	let pending:
+		| {
+				resolve: (frame: SkinMaskFrame) => void;
+				reject: (error: Error) => void;
+				dimensions?: { width: number; height: number };
+				timer: NodeJS.Timeout;
+		  }
+		| undefined;
+	const exited = new Promise<void>((done) => child.once("close", () => done()));
+	function stop(error: Error) {
+		failed ??= error;
+		if (pending) {
+			clearTimeout(pending.timer);
+			pending.reject(failed);
+			pending = undefined;
+		}
+		if (child.exitCode === null && !child.killed) child.kill("SIGKILL");
+	}
+	child.stderr.on("data", (chunk: Buffer) => {
+		stderr = (stderr + chunk.toString()).slice(-1024);
+	});
+	child.on("error", stop);
+	child.stdin.on("error", stop);
+	child.stdout.on("error", stop);
+	child.stderr.on("error", stop);
+	child.on("close", () =>
+		stop(
+			new Error(
+				"Independent skin worker exited. " + stderr.trim().split("\n").at(-1)
+			)
+		)
+	);
+	child.stdout.on("data", (chunk: Buffer) => {
+		try {
+			if (!pending) throw new Error("Unexpected independent mask output.");
+			buffer.append({ chunk });
+			if (!pending.dimensions) {
+				const header = buffer.read({ size: HEADER_BYTES });
+				if (!header) return;
+				if (backend === "v50" && header.equals(UNSUPPORTED_V50_FRAME)) {
+					if (buffer.read({ size: 1 }))
+						throw new Error("Excess independent mask bytes.");
+					clearTimeout(pending.timer);
+					pending.reject(
+						new Error(
+							"Unsupported v5.0 frame aspect ratio. Use a 16:9 or 9:16 frame for a 224x128 or 128x224 skin mask."
+						)
+					);
+					pending = undefined;
+					return;
+				}
+				pending.dimensions = decodeMaskHeader({ header });
+				const { width, height } = pending.dimensions;
+				if (backend === "v50" && Math.max(width, height) !== 224)
+					throw new Error("Invalid v5.0 skin mask dimensions.");
+			}
+			const { width, height } = pending.dimensions;
+			const bytes = buffer.read({ size: width * height });
+			if (!bytes) return;
+			if (buffer.read({ size: 1 }))
+				throw new Error("Excess independent mask bytes.");
+			clearTimeout(pending.timer);
+			ready = true;
+			pending.resolve({
+				width,
+				height,
+				orientation: "bottom-left",
+				bytes: new Uint8Array(bytes),
+			});
+			pending = undefined;
+		} catch (error) {
+			stop(error instanceof Error ? error : new Error(String(error)));
+		}
+	});
+	return {
+		get failed() {
+			return Boolean(failed);
+		},
+		async dispose() {
+			stop(new Error("Independent skin worker disposed."));
+			await exited;
+		},
+		async render({
+			rgba,
+			width,
+			height,
+		}: Pick<IndependentFilterRequest, "rgba" | "width" | "height">) {
+			if (failed) throw failed;
+			if (pending) throw new Error("Independent skin worker is busy.");
+			if (
+				!Number.isSafeInteger(width) ||
+				!Number.isSafeInteger(height) ||
+				Math.min(width, height) < 1 ||
+				Math.max(width, height) > 4096 ||
+				width * height > 1920 * 1080 ||
+				!(rgba instanceof Uint8Array) ||
+				rgba.length !== width * height * 4
+			)
+				throw new Error("Invalid filter RGBA frame.");
+			const header = Buffer.alloc(HEADER_BYTES);
+			header.writeUInt32LE(width, 0);
+			header.writeUInt32LE(height, 4);
+			const phase = ready ? "inference" : "startup";
+			const deadline =
+				timeoutMs ?? (ready ? FRAME_TIMEOUT_MS : STARTUP_TIMEOUT_MS);
+			return new Promise<SkinMaskFrame>((resolveFrame, reject) => {
+				pending = {
+					resolve: resolveFrame,
+					reject,
+					timer: setTimeout(
+						() => stop(new Error(`Independent skin ${phase} timed out.`)),
+						deadline
+					),
+				};
+				child.stdin.write(header);
+				child.stdin.write(rgba);
+			});
+		},
+	};
+}
+
+export function createIndependentSkinMaskSource({
+	profile,
+}: {
+	profile: IndependentGraphProfile;
+}): SkinMaskSource {
+	const provider = skinProfileProvider(profile);
+	if (!provider || provider === "jianying-local-skin-v1")
+		throw new Error("Independent skin inference requires an explicit backend.");
+	return createSequencedSkinMaskSource({
+		provider,
+		async open() {
+			const short = await resolveSkinBlit({ profile });
+			return startSkinWorker({
+				short,
+				backend: workerBackends[provider],
+			});
+		},
+	});
+}

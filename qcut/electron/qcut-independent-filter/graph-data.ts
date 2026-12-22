@@ -2,6 +2,15 @@ import { createHash } from "node:crypto";
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
+import {
+	graphTiledLutPath,
+	invariantAssetPaths,
+	PAPER_OVERLAY,
+	readGraphAssets,
+	SECONDARY_ATLAS,
+	usesCornerOverlay,
+} from "./graph-assets.js";
+export { hashIndependentGraphAssets } from "./graph-assets.js";
 import type { JianyingFilterCatalogCard } from "../jianying-filter/jianying-filter-catalog-export.js";
 import {
 	decodeVfCube,
@@ -15,11 +24,13 @@ import {
 	type IndependentGraphProfile,
 } from "./graph-profiles.js";
 import { encodeIndependentCube, type IndependentCube } from "./lut-data.js";
+import { STEAM_PATHS } from "./steam-sequence.js";
 
 export interface IndependentGraphData {
 	profile: IndependentGraphProfile;
 	cube: IndependentCube;
 	skinCube?: IndependentCube;
+	sequence?: readonly Buffer[];
 	overlay?: { width: number; height: number; rgba: Uint8Array };
 }
 
@@ -33,20 +44,24 @@ export function supportsIndependentGraph({
 				identity: { resourceId: card.resourceId, version: card.version },
 			})
 		: undefined;
-	const allowedRequirements = profile?.dualLut
-		? ["blit", "skin_seg", "face", "ext_texture_producer", "texture_blit"]
-		: profile?.maskInvariant
-			? ["blit", "skin_seg", "face"]
-			: ["blit"];
+	if (!profile) return false;
+	const allowedRequirements = ["blit"];
+	if (profile.dualLut || profile.maskInvariant)
+		allowedRequirements.push("skin_seg");
+	if (
+		profile.dualLut ||
+		profile.maskInvariant ||
+		profile.kind === "film-soft-light"
+	)
+		allowedRequirements.push("face");
+	if (profile.dualLut)
+		allowedRequirements.push("ext_texture_producer", "texture_blit");
 	return Boolean(
 		card.available &&
 			card.cacheStatus === "cached" &&
 			card.version &&
 			!card.sdkModel &&
-			!card.requirements?.some(
-				(value) => !allowedRequirements.includes(value)
-			) &&
-			profile
+			!card.requirements?.some((value) => !allowedRequirements.includes(value))
 	);
 }
 
@@ -83,53 +98,7 @@ export async function hashIndependentGraphControls({ root }: { root: string }) {
 	return hash.digest("hex");
 }
 
-export async function hashIndependentGraphAssets({
-	root,
-	profile,
-}: {
-	root: string;
-	profile: Pick<
-		IndependentGraphProfile,
-		"kind" | "alphaWeighted" | "featureDirectory" | "maskInvariant" | "dualLut"
-	>;
-}) {
-	const paths = profile.dualLut
-		? [profile.dualLut.backgroundPath, profile.dualLut.skinPath]
-		: profile.maskInvariant
-			? invariantAssetPaths({ format: profile.maskInvariant })
-			: profile.kind === "direct"
-				? [profile.alphaWeighted ? "texture/filter1.3dl" : "texture/filter.3dl"]
-				: [
-						profile.kind === "vignette" || profile.kind === "soften"
-							? "image/lut0.png"
-							: "image/filter.png",
-						...(profile.kind === "vignette" ? ["image/src1.png"] : []),
-					];
-	const chunks = await Promise.all(
-		paths.map(async (path) => {
-			const file = join(
-				root,
-				profile.featureDirectory ?? "AmazingFeature",
-				path
-			);
-			if ((await stat(file)).size > 16 * 1024 * 1024)
-				throw new Error("Graph asset exceeds size limit.");
-			return { path, bytes: await readFile(file) };
-		})
-	);
-	const hash = createHash("sha256");
-	for (const { path, bytes } of chunks)
-		hash.update(path).update("\0").update(bytes).update("\0");
-	return hash.digest("hex");
-}
-
-function invariantAssetPaths({ format }: { format: "vf" | "tiled" }) {
-	return format === "vf"
-		? ["texture/filter_bg.3dl.vf", "texture/filter_skin.3dl.vf"]
-		: ["image/filter_bg.png", "image/filter_skin.png"];
-}
-
-export async function independentGraphPackageRoot({
+async function verifiedGraphPackage({
 	profile,
 }: {
 	profile: IndependentGraphProfile;
@@ -160,13 +129,20 @@ export async function independentGraphPackageRoot({
 		throw new Error(
 			"Independent graph controls changed. This package needs revalidation."
 		);
-	if (
-		(await hashIndependentGraphAssets({ root, profile })) !== profile.assetHash
-	)
+	const { digest, sequence } = await readGraphAssets({ root, profile });
+	if (digest !== profile.assetHash)
 		throw new Error(
 			"Independent graph assets changed. Restore the verified private package."
 		);
-	return root;
+	return { root, sequence };
+}
+
+export async function independentGraphPackageRoot({
+	profile,
+}: {
+	profile: IndependentGraphProfile;
+}) {
+	return (await verifiedGraphPackage({ profile })).root;
 }
 
 export async function loadIndependentGraph({
@@ -179,7 +155,7 @@ export async function loadIndependentGraph({
 	const profile = findIndependentGraphProfile({
 		identity: { resourceId: card.resourceId, version: card.version! },
 	})!;
-	const root = await independentGraphPackageRoot({ profile });
+	const { root, sequence } = await verifiedGraphPackage({ profile });
 	const feature = join(root, profile.featureDirectory ?? "AmazingFeature");
 	if (profile.dualLut) {
 		const cubes = await Promise.all(
@@ -192,13 +168,22 @@ export async function loadIndependentGraph({
 		);
 		const [cube, skinCube] = cubes;
 		if (!cube || !skinCube) throw new Error("Invalid dual LUT dimensions.");
-		return { profile, cube, skinCube };
+		if (!usesCornerOverlay({ stages: profile.dualLut.cornerStages }))
+			return { profile, cube, skinCube };
+		const overlay = await loadGraphOverlay({ feature });
+		return { profile, cube, skinCube, overlay };
 	}
 	if (profile.maskInvariant) {
 		const paths = invariantAssetPaths({ format: profile.maskInvariant });
 		const [background, skin] = await Promise.all(
 			paths.map((path) => readFile(join(feature, path)))
 		);
+		if (profile.maskInvariant === "skin-only-vf") {
+			const cube = decodeVfCube({ data: skin });
+			if (!cube || cube.size !== 64)
+				throw new Error("Invalid skin-only VF cube.");
+			return { profile, cube };
+		}
 		if (!background.equals(skin))
 			throw new Error("Mask-invariant LUTs no longer match.");
 		const cube =
@@ -206,6 +191,15 @@ export async function loadIndependentGraph({
 				? decodeVfCube({ data: background })
 				: await loadTiledLutCube({ filePath: join(feature, paths[0]) });
 		if (!cube) throw new Error("Invalid mask-invariant LUT.");
+		if (profile.kind === "paper-soft-light")
+			return {
+				profile,
+				cube,
+				overlay: await loadGraphOverlay({
+					feature,
+					relativePath: PAPER_OVERLAY,
+				}),
+			};
 		return { profile, cube };
 	}
 	if (profile.kind === "direct") {
@@ -221,17 +215,30 @@ export async function loadIndependentGraph({
 		};
 	}
 	const cube = await loadTiledLutCube({
-		filePath: join(
-			feature,
-			"image",
-			profile.kind === "vignette" || profile.kind === "soften"
-				? "lut0.png"
-				: "filter.png"
-		),
+		filePath: join(feature, graphTiledLutPath(profile)),
 	});
 	if (!cube) throw new Error("Independent graph LUT is invalid.");
+	if (sequence) return { profile, cube, sequence };
+	if (profile.kind === "film-soft-light")
+		return {
+			profile,
+			cube,
+			overlay: await loadGraphOverlay({
+				feature: root,
+				relativePath: SECONDARY_ATLAS,
+			}),
+		};
 	if (profile.kind !== "vignette") return { profile, cube };
-	const path = join(feature, "image/src1.png");
+	return { profile, cube, overlay: await loadGraphOverlay({ feature }) };
+}
+async function loadGraphOverlay({
+	feature,
+	relativePath = "image/src1.png",
+}: {
+	feature: string;
+	relativePath?: string;
+}) {
+	const path = join(feature, relativePath);
 	if ((await stat(path)).size > 16 * 1024 * 1024)
 		throw new Error("Overlay file too large.");
 	const image = await loadImage(await readFile(path));
@@ -245,15 +252,11 @@ export async function loadIndependentGraph({
 	const context = canvas.getContext("2d");
 	context.drawImage(image, 0, 0);
 	return {
-		profile,
-		cube,
-		overlay: {
-			width: image.width,
-			height: image.height,
-			rgba: new Uint8Array(
-				context.getImageData(0, 0, image.width, image.height).data
-			),
-		},
+		width: image.width,
+		height: image.height,
+		rgba: new Uint8Array(
+			context.getImageData(0, 0, image.width, image.height).data
+		),
 	};
 }
 
@@ -275,15 +278,35 @@ export function encodeIndependentGraph({
 		"mask-invariant",
 		"mask-invariant-sharpen",
 		"skin-dual-lut",
+		"edge-soft-light",
+		"film-soft-light",
+		"paper-soft-light",
+		"steam-sequence",
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
+	const skinOnly = graph.profile.maskInvariant === "skin-only-vf";
 	if (
-		graph.profile.detailVariant &&
-		(kind !== 4 || graph.profile.detailVariant !== "sanyo")
+		skinOnly &&
+		(kind !== 0 || graph.profile.alphaWeighted || graph.cube.size !== 64)
 	)
+		throw new Error("Invalid skin-only grade.");
+	const detailCode = [undefined, "sanyo", "resample-900"].indexOf(
+		graph.profile.detailVariant
+	);
+	if (detailCode < 0 || (detailCode !== 0 && kind !== 4))
 		throw new Error("Invalid detail-chain variant.");
 	const overlay = graph.overlay;
+	const steam = graph.profile.kind === "steam-sequence";
+	if (
+		steam !== Boolean(graph.sequence) ||
+		(steam &&
+			(graph.cube.size !== 64 ||
+				graph.sequence?.length !== STEAM_PATHS.length ||
+				graph.profile.alphaWeighted ||
+				graph.profile.maskInvariant))
+	)
+		throw new Error("Invalid steam sequence graph.");
 	const dual = graph.profile.dualLut;
 	if (
 		(kind === 11) !== Boolean(dual) ||
@@ -315,9 +338,52 @@ export function encodeIndependentGraph({
 			encodeIndependentCube({ cube: graph.skinCube }),
 		]);
 	}
-	if (kind !== 2 && overlay) throw new Error("Unexpected graph overlay.");
+	const stages = dual?.cornerStages;
+	const light = dual?.softLight;
+	const hasCorner = usesCornerOverlay({ stages });
 	if (
-		kind === 2 &&
+		light !== undefined &&
+		((light !== "half" && light !== "short-720") ||
+			stages !== undefined ||
+			dual?.format !== "tiled-floor" ||
+			dual.sharpen ||
+			dual.clampAlpha ||
+			dual.backgroundStrength !== 1 ||
+			dual.skinStrength !== 1 ||
+			!graph.profile.alphaWeighted ||
+			graph.cube.size !== 64 ||
+			graph.skinCube?.size !== 64)
+	)
+		throw new Error("Invalid dual soft light graph.");
+	if (
+		stages !== undefined &&
+		(![3, 9, 11, 15].includes(stages) ||
+			dual?.format !== "tiled" ||
+			dual.sharpen ||
+			graph.cube.size !== 64 ||
+			graph.skinCube?.size !== 64 ||
+			(hasCorner && (overlay?.width !== 720 || overlay?.height !== 720)))
+	)
+		throw new Error("Invalid dual corner graph.");
+	if (
+		kind === 13 &&
+		(graph.cube.size !== 64 || overlay?.width !== 512 || overlay.height !== 512)
+	)
+		throw new Error("Expected a pair of 64-level LUTs.");
+	const paper = graph.profile.kind === "paper-soft-light";
+	if (
+		paper &&
+		(graph.profile.maskInvariant !== "tiled" ||
+			graph.profile.alphaWeighted ||
+			graph.cube.size !== 64 ||
+			overlay?.width !== 800 ||
+			overlay.height !== 800)
+	)
+		throw new Error("Invalid paper soft light graph.");
+	const needsOverlay = kind === 2 || kind === 13 || paper || hasCorner;
+	if (!needsOverlay && overlay) throw new Error("Unexpected graph overlay.");
+	if (
+		needsOverlay &&
 		(!overlay ||
 			!Number.isInteger(overlay.width) ||
 			!Number.isInteger(overlay.height) ||
@@ -334,7 +400,9 @@ export function encodeIndependentGraph({
 	header.writeFloatLE(graph.profile.corner, 8);
 	header.writeUInt32LE(overlay?.width ?? 0, 12);
 	header.writeUInt32LE(overlay?.height ?? 0, 16);
-	header.writeUInt32LE(graph.profile.detailVariant === "sanyo" ? 1 : 0, 20);
+	const variant =
+		light === "half" ? 16 : light === "short-720" ? 17 : (stages ?? detailCode);
+	header.writeUInt32LE(skinOnly ? 1 : variant, 20);
 	return Buffer.concat([
 		header,
 		encodeIndependentCube({ cube: graph.cube }),

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	createLocalSkinMaskSource,
+	createSequencedSkinMaskSource,
 	encodeSkinMask,
 	type SkinMaskFrame,
 } from "../qcut-independent-filter/skin-mask-source.js";
@@ -112,5 +113,45 @@ describe("retained local skin model boundary", () => {
 		expect(createSession).toHaveBeenCalledTimes(2);
 		await source.dispose();
 		await expect(source.render(request)).rejects.toThrow("disposed");
+	});
+});
+
+describe("dual LUT history shared by both skin providers", () => {
+	it("rejects overlap and closes a late worker after cancellation", async () => {
+		const dispose = vi.fn(async () => {});
+		const render = vi.fn(async () => mask);
+		const source = createSequencedSkinMaskSource({
+			provider: "qcut-onnx-skin-v1",
+			open: async () => ({ render, dispose }),
+		});
+		const pending = expect(source.render(request)).rejects.toThrow("disposed");
+		const overlap = expect(source.render(request)).rejects.toThrow("busy");
+		await source.dispose();
+		await Promise.all([pending, overlap]);
+		expect(render).not.toHaveBeenCalled();
+		expect(dispose).toHaveBeenCalledOnce();
+	});
+
+	it("keeps retries idempotent and reopens on changed input, backward seek or source", async () => {
+		const render = vi.fn(async () => mask);
+		const dispose = vi.fn(async () => {});
+		const open = vi.fn(async () => ({ render, dispose }));
+		const source = createSequencedSkinMaskSource({
+			provider: "qcut-onnx-skin-v1",
+			open,
+		});
+		const first = await source.render(request);
+		first.bytes.fill(0);
+		const retry = await source.render({ ...request, intensity: 40 });
+		expect(retry.bytes).toEqual(mask.bytes);
+		expect(render).toHaveBeenCalledOnce();
+		await source.render({ ...request, timestampSeconds: 4 });
+		expect(open).toHaveBeenCalledOnce();
+		await source.render(request);
+		await source.render({ ...request, rgba: new Uint8Array(4) });
+		await source.render({ ...request, sourceKey: "other" });
+		await source.dispose();
+		expect(open).toHaveBeenCalledTimes(4);
+		expect(dispose).toHaveBeenCalledTimes(4);
 	});
 });

@@ -38,6 +38,7 @@ using EffectUsePipeline = Result (*)(EffectHandle, bool);
 using EffectInit = Result (*)(EffectHandle, std::int32_t, std::int32_t, const char*, const char*);
 using EffectSetWidthHeight = Result (*)(EffectHandle, std::int32_t, std::int32_t);
 using EffectSetOrientation = Result (*)(EffectHandle, std::int32_t);
+using EffectLoadResource = Result (*)(EffectHandle, std::int32_t);
 using EffectSet = Result (*)(EffectHandle, const char*);
 using EffectComposerSetNodes =
     Result (*)(EffectHandle, const char* const*, std::int32_t);
@@ -347,18 +348,34 @@ struct PpmOptions {
 // Returns false when the artifact could not be fully written; a silently
 // missing or truncated PPM would otherwise read as a real parity result.
 [[nodiscard]] bool writePpm(const PpmOptions& options) {
+    if (!options.outputPath || options.size.width <= 0 || options.size.height <= 0) return false;
+    const auto width = static_cast<std::size_t>(options.size.width);
+    const auto height = static_cast<std::size_t>(options.size.height);
+    if (options.pixels.size() / 4 / width < height) return false;
+
     std::ofstream output(options.outputPath, std::ios::binary);
     if (!output) {
         return false;
     }
     output << "P6\n" << options.size.width << ' ' << options.size.height << "\n255\n";
-    for (int y = options.size.height - 1; y >= 0; --y) {
-        for (int x = 0; x < options.size.width; ++x) {
-            const std::size_t offset =
-                (static_cast<std::size_t>(y) * options.size.width + x) * 4;
-            output.write(reinterpret_cast<const char*>(options.pixels.data() + offset), 3);
+    // Batch bottom-up readback into bounded RGB writes on the frame deadline.
+    constexpr std::size_t blockPixels = 512 * 1024;
+    std::vector<std::uint8_t> rgb(std::min(width * height, blockPixels) * 3);
+    std::size_t used = 0;
+    for (std::size_t row = height; row > 0; --row) {
+        const auto* source = options.pixels.data() + (row - 1) * width * 4;
+        for (std::size_t x = 0; x < width; ++x) {
+            std::memcpy(rgb.data() + used, source + x * 4, 3);
+            used += 3;
+            if (used == rgb.size()) {
+                output.write(reinterpret_cast<const char*>(rgb.data()), used);
+                if (!output) return false;
+                used = 0;
+            }
         }
     }
+    if (used) output.write(reinterpret_cast<const char*>(rgb.data()), used);
+    output.close();
     return output.good();
 }
 
@@ -1687,6 +1704,10 @@ struct ProbeOptions {
     bool useEngineGlContext = false;
     bool usePipeline = false;
     bool server = false;
+    bool traceSkinReady = false;
+    int resourceTimeoutUs = 0;
+    int bootstrapAttempts = 20;
+    int bootstrapDelayMs = 50;
     bool skipAlgorithm = false;
     bool flipAlgorithmInputY = false;
     bool flipProcessInputY = false;
@@ -1740,6 +1761,25 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
         }
         if (argument == "--server") {
             options.server = true;
+            continue;
+        }
+        const auto parseBounded = [&](int minimum, int maximum) {
+            const std::string token = argv[++index];
+            std::size_t consumed = 0;
+            const int value = std::stoi(token, &consumed);
+            if (consumed != token.size() || value < minimum || value > maximum) {
+                throw std::runtime_error(std::string(argument) + " out of range");
+            }
+            return value;
+        };
+        if (argument == "--trace-skin-ready" && index + 2 < argc) {
+            options.traceSkinReady = true;
+            options.bootstrapAttempts = parseBounded(0, 40);
+            options.bootstrapDelayMs = parseBounded(0, 500);
+            continue;
+        }
+        if (argument == "--resource-timeout-us" && index + 1 < argc) {
+            options.resourceTimeoutUs = parseBounded(1, 5'000'000);
             continue;
         }
         if (argument == "--engine-gl-context") {
@@ -1927,6 +1967,28 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
     if (options.inputPath != nullptr && options.inputListPath != nullptr) {
         throw std::runtime_error("--input and --input-list are mutually exclusive");
     }
+    if (options.maskOutputPath != nullptr && options.mattingResultNode == nullptr) {
+        options.inspectSkinResult = true;
+    }
+    if (options.traceSkinReady &&
+        (!options.server || !options.inspectSkinResult || options.skipAlgorithm)) {
+        throw std::runtime_error(
+            "--trace-skin-ready requires --server, algorithm processing and "
+            "--inspect-skin-result or a skin --mask-output");
+    }
+    if (options.resourceTimeoutUs && (!options.traceSkinReady || options.inspectFaceResult ||
+                                      options.composerNodePath != nullptr)) {
+        throw std::runtime_error("--resource-timeout-us requires a single effect with --trace-skin-ready");
+    }
+    if (options.bootstrapAttempts == 0 && options.featureType != nullptr) {
+        throw std::runtime_error("--inspect-feature requires a warm-up render");
+    }
+    // Parameter updates run only after the first successful warmup.
+    if (options.bootstrapAttempts == 0 &&
+        (!options.resourceTimeoutUs || options.parameterKey != nullptr ||
+         options.intensityType >= 0 || options.hasReshapeFaceIntensity || options.messageType >= 0)) {
+        throw std::runtime_error("zero warmups require --resource-timeout-us and no parameter updates");
+    }
     if (options.server && options.inputPath == nullptr) {
         throw std::runtime_error("--server requires --input for session dimensions and warm-up");
     }
@@ -1944,9 +2006,6 @@ ProbeOptions parseProbeOptions(int argc, char** argv) {
     if ((options.composerKey != nullptr) != hasComposerPayload) {
         throw std::runtime_error(
             "--composer-key requires either --composer-value or --composer-json");
-    }
-    if (options.maskOutputPath != nullptr && options.mattingResultNode == nullptr) {
-        options.inspectSkinResult = true;
     }
     return options;
 }
@@ -2031,7 +2090,8 @@ int main(int argc, char** argv) {
             << "usage: effect-cgl-render-probe <effect-lib> <models> <effect> "
                "<output.ppm|output-directory> [legacy|core32] [pipeline] "
                "[--input input.ppm|--input-list frames.txt] [--fps 30] "
-               "[--server] "
+               "[--server] [--trace-skin-ready attempts delay-ms] "
+               "[--resource-timeout-us 1..5000000] "
                "[--set-param-with-key key value] "
                "[--inspect-feature type] "
                "[--send-message type arg1 arg2 text] "
@@ -2173,6 +2233,11 @@ int main(int argc, char** argv) {
     const auto effectSetOrientation =
         loadSymbol<EffectSetOrientation>({effectLibrary, "bef_effect_set_orientation"});
     const auto effectSet = loadSymbol<EffectSet>({effectLibrary, "bef_effect_set_effect"});
+    EffectLoadResource loadResource = nullptr;
+    if (probeOptions.resourceTimeoutUs > 0) {
+        loadResource = loadSymbol<EffectLoadResource>(
+            {effectLibrary, "bef_effect_load_resource_with_timeout"});
+    }
     EffectComposerSetNodes effectComposerSetNodes = nullptr;
     EffectComposerSetMode effectComposerSetMode = nullptr;
     EffectComposerUpdateNode effectComposerUpdateNode = nullptr;
@@ -2309,6 +2374,19 @@ int main(int argc, char** argv) {
     if (result != 0) {
         effectDestroy(handle);
         return 12;
+    }
+
+    if (loadResource != nullptr) {
+        const auto start = std::chrono::steady_clock::now();
+        result = loadResource(handle, probeOptions.resourceTimeoutUs);
+        const auto elapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - start).count();
+        writeHostMessage("RESOURCE\t" + std::to_string(probeOptions.resourceTimeoutUs) + "\t" +
+                         std::to_string(elapsedUs) + "\t" + std::to_string(result));
+        if (result != 0) {
+            effectDestroy(handle);
+            return 12;
+        }
     }
 
     EffectHandle faceHandle = 0;
@@ -2452,7 +2530,7 @@ int main(int argc, char** argv) {
     };
 
     if (probeOptions.server) {
-        for (int attempt = 0; attempt < 20; ++attempt) {
+        for (int attempt = 0; attempt < probeOptions.bootstrapAttempts; ++attempt) {
             Result algorithmResult = -1;
             if (!probeOptions.skipAlgorithm) {
                 algorithmResult = effectAlgorithmTexture(handle, mainAlgorithmTexture, 0.0);
@@ -2485,7 +2563,7 @@ int main(int argc, char** argv) {
             }
             std::cout << " gl_error=0x" << std::hex
                       << glGetError() << std::dec << '\n';
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            std::this_thread::sleep_for(std::chrono::milliseconds(probeOptions.bootstrapDelayMs));
         }
 
         writeHostMessage("READY\t1");
@@ -2521,8 +2599,14 @@ int main(int argc, char** argv) {
 
                 Result algorithmResult = -1;
                 if (!probeOptions.skipAlgorithm) {
+                    if (probeOptions.traceSkinReady) {
+                        writeHostMessage("SKIN_BEGIN\t" + command.requestId);
+                    }
                     algorithmResult =
                         effectAlgorithmTexture(handle, mainAlgorithmTexture, command.timestamp);
+                    if (probeOptions.traceSkinReady) {
+                        writeHostMessage("SKIN_END\t" + command.requestId);
+                    }
                 }
                 updateTexture({.texture = outputTexture, .pixels = outputSeed, .size = size});
                 processResult = effectProcessTexture(

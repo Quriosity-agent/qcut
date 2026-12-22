@@ -92,8 +92,8 @@ async function resolveHost() {
 		const bundled = join(resources, "bin", INDEPENDENT_FILTER_HOST);
 		if (await executable({ filePath: bundled })) return bundled;
 	}
+	// CLI working directories may contain a different checkout or a probe host.
 	const root = [
-		process.cwd(),
 		resolve(__dirname, "../.."),
 		resolve(__dirname, "../../.."),
 	].find((directory) => existsSync(join(directory, SOURCE, "host.mm")));

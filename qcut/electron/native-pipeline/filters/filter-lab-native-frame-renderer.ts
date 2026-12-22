@@ -103,6 +103,15 @@ async function createNativeSession({
 		plan.mode === "qcut-metal-lut" ||
 		plan.mode === "qcut-metal-graph"
 	) {
+		const requiresSkinMask =
+			plan.mode === "qcut-metal-graph" &&
+			plan.graph.profile.dualLut &&
+			plan.evidence.intensity !== 0;
+		const expectedMaskProvider = plan.evidence.maskProvider;
+		if (requiresSkinMask && !expectedMaskProvider)
+			throw new Error(
+				"Dual LUT render plan is missing its skin mask provider."
+			);
 		const session = await createIndependentFilterSession(
 			plan.mode === "qcut-metal"
 				? { lutPath: plan.lutPath }
@@ -123,14 +132,14 @@ async function createNativeSession({
 						}
 		);
 		return {
-			render: ({
+			render: async ({
 				rgba,
 				timestampSeconds,
 			}: {
 				rgba: Uint8Array;
 				timestampSeconds: number;
-			}) =>
-				session.render({
+			}) => {
+				const result = await session.render({
 					...createIndependentFrameRequest({
 						rgba,
 						width: media.width,
@@ -141,7 +150,13 @@ async function createNativeSession({
 					version: plan.evidence.version,
 					timestampSeconds,
 					sourceKey: "filter-lab-export",
-				}),
+				});
+				if (requiresSkinMask && result.maskProvider !== expectedMaskProvider)
+					throw new Error(
+						`Dual LUT skin mask provider mismatch. Expected ${expectedMaskProvider}, received ${result.maskProvider ?? "none"}.`
+					);
+				return result;
+			},
 			dispose: session.dispose,
 		};
 	}

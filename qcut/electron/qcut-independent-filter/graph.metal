@@ -69,10 +69,84 @@ float4 graphEdges(texture2d<float> source, sampler sampling, float2 uv) {
     return float4(pixel.rgb + 0.02 * length(squared), pixel.a);
 }
 
+
+float4 luminousEdge(texture2d<float> source, sampler sampling, float2 uv, float2 stride) {
+    float3 gx = 0.0, gy = 0.0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            float4 tap = source.sample(sampling, uv + float2(x, y) * stride);
+            float3 rgb = tap.rgb / (tap.a + 0.0001);
+            gx += rgb * float(x) * (y == 0 ? 2.0 : 1.0);
+            gy += rgb * float(y) * (x == 0 ? 2.0 : 1.0);
+        }
+    }
+    float4 center = source.sample(sampling, uv);
+    float3 edge = saturate(sqrt(gx * gx + gy * gy));
+    float luma = dot(edge, float3(0.299, 0.587, 0.114));
+    return float4(edge * (center.rgb / (center.a + 0.0001)) * luma, 1.0) * center.a;
+}
+
+float4 luminousBlur(texture2d<float> source, sampler sampling, float2 uv, float2 stride) {
+    float4 blur = source.sample(sampling, uv) * 0.4;
+    constexpr float weights[] = {0.15, 0.10, 0.05};
+    for (uint i = 0; i < 3; ++i) {
+        float2 offset = stride * (2.4 * float(i + 1));
+        blur += source.sample(sampling, uv + offset) * weights[i];
+        blur += source.sample(sampling, uv - offset) * weights[i];
+    }
+    return blur;
+}
+
+// Stage five packs highlights in alpha. Preserve this merge for the final soft-light pass.
+float4 softLightPass(texture2d<float> source, texture2d<float> grade, texture2d<float> merged,
+                     sampler sampling, float2 uv, float2 step, uint stage, float strength, bool fixedSurface, bool film = false) {
+    if (stage == 0) return luminousEdge(source, sampling, uv, step * (film ? 1.0 : 1.8));
+    if (stage != 5 && stage != 10) {
+        constexpr float radii[] = {2.0, 1.0, 3.0, 1.5};
+        uint pass = stage < 5 ? stage - 1 : stage - 2;
+        float2 stride = pass % 2 == 0 ? float2(step.x, 0) : float2(0, step.y);
+        return luminousBlur(source, sampling, uv, stride * radii[pass / 2] * (film && pass >= 4 ? 0.5 : 1.0));
+    }
+    float4 pixel = grade.sample(sampling, uv);
+    pixel.rgb /= pixel.a + 0.0001;
+    float4 blurred = source.sample(sampling, uv);
+    if (stage == 5) {
+        float4 lift = 1.0 - (1.0 - pixel) * (1.0 - 1.5 * blurred);
+        float luma = dot(pixel.rgb, float3(0.299, 0.587, 0.114));
+        return float4(lift.rgb * lift.a, max(luma - 0.8, 0.0) * 4.0);
+    }
+    float3 edge = merged.sample(sampling, uv).rgb;
+    float3 detail = edge - blurred.rgb;
+    float3 soft = mix(edge, blurred.rgb, 0.6);
+    float3 adjustment = select(sqrt(soft) - soft, soft - soft * soft, detail <= 0.0);
+    if (!film) soft += (2.0 * detail) * adjustment;
+    float3 color = 1.0 - (1.0 - blurred.rgb * blurred.a) * (1.0 - soft);
+    if (fixedSurface) return float4(mix(pixel.rgb, color * pixel.a, 0.8), pixel.a);
+    return float4(mix(pixel.rgb, color, strength * (film ? 0.58 : 0.5)) * pixel.a, pixel.a);
+}
+
 fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
                            constant GraphConfig& graph [[buffer(1)]], texture2d<float> source [[texture(0)]],
                            texture3d<float> cube [[texture(1)]], texture2d<float> overlay [[texture(2)]],
                            sampler sampling [[sampler(0)]], texture2d<float> detailBase [[texture(3)]]) {
+    if (graph.kind == 13 && params.stage >= 6)
+        return softLightPass(source, detailBase, overlay, sampling, in.uv, 2.0 / float2(params.width, params.height),
+                             params.stage - 6, params.strength, false, true);
+    if (graph.kind == 13 && params.stage == 5) {
+        float4 color = source.sample(sampling, in.uv);
+        float blue = color.b * 63.0;
+        float3 a = overlay.sample(sampling, atlasCoordinates(floor(blue), color.rg)).rgb;
+        float3 b = overlay.sample(sampling, atlasCoordinates(ceil(blue), color.rg)).rgb;
+        float3 graded = mix(color.rgb, mix(a, b, fract(blue)), 0.27 * params.strength);
+        return float4(graded, color.a);
+    }
+    if (graph.kind == 12) {
+        if (params.stage < 11)
+            return softLightPass(source, detailBase, overlay, sampling, in.uv, float2(0.00277778, 0.00138889),
+                                 params.stage, params.strength, true);
+        float4 pixel = source.sample(sampling, in.uv);
+        return float4(mix(pixel.rgb, graphCube(cube, sampling, pixel.rgb, true), params.strength), pixel.a);
+    }
     if (graph.kind == 9 || graph.kind == 10) {
         if (graph.kind == 10 && params.stage == 0) return graphSharpen(source, sampling, in.uv, params, 0.6);
         float4 pixel = source.sample(sampling, in.uv);
@@ -98,11 +172,11 @@ fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& pa
         return graphSmallBlur(source, sampling, in.uv,
             horizontal ? float2(distance / params.width, 0) : float2(0, distance / params.height));
     }
-    if (graph.kind == 4 || graph.kind == 7 || graph.kind == 8) {
+    if (graph.kind == 4 || graph.kind == 13 || graph.kind == 7 || graph.kind == 8) {
         uint stage = params.stage - (graph.kind == 7 ? 2 : graph.kind == 8 ? 6 : 0);
         float4 pixel = source.sample(sampling, in.uv);
         if (stage < 2) return pixel;
-        if (stage < 4) {
+        if (stage < 4 && graph.detailVariant != 2) {
             float2 step = stage == 2 ? float2(1.0 / params.width, 0) : float2(0, 1.0 / params.height);
             float4 blurred = graphSmallBlur(source, sampling, in.uv, step);
             if (stage == 2) return blurred;

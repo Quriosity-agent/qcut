@@ -5,6 +5,7 @@ import { INDEPENDENT_INVARIANT_PROFILES } from "./graph-profiles-invariant.js";
 import { HYBRID_DUAL_PROFILES } from "./graph-profiles-dual.js";
 
 export interface DualLutProfile {
+	skinModel?: "v50";
 	format: "vf" | "adobe-3dl" | "tiled" | "tiled-floor";
 	backgroundPath: string;
 	skinPath: string;
@@ -12,6 +13,8 @@ export interface DualLutProfile {
 	skinStrength: number;
 	clampAlpha: boolean;
 	sharpen?: number;
+	cornerStages?: 3 | 9 | 11 | 15;
+	softLight?: "half" | "short-720";
 }
 
 export interface IndependentGraphProfile extends IndependentFilterIdentity {
@@ -26,13 +29,17 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 		| "spring"
 		| "edge-camera"
 		| "edge-glow"
+		| "edge-soft-light"
+		| "film-soft-light"
+		| "paper-soft-light"
+		| "steam-sequence"
 		| "mask-invariant"
 		| "mask-invariant-sharpen"
 		| "skin-dual-lut";
 	dualLut?: DualLutProfile;
-	maskInvariant?: "vf" | "tiled";
+	maskInvariant?: "vf" | "tiled" | "skin-only-vf";
 	featureDirectory?: string;
-	detailVariant?: "sanyo";
+	detailVariant?: "sanyo" | "resample-900";
 	controlHash: string;
 	assetHash: string;
 	alphaWeighted: boolean;

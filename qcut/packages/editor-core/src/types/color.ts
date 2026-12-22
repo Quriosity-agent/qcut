@@ -1,4 +1,7 @@
-import type { NativeLocalEffectProvider } from "../color-providers.js";
+import type {
+	FilterSkinProvider,
+	NativeLocalEffectProvider,
+} from "../color-providers.js";
 
 export type ColorHslRangeName =
 	| "red"
@@ -142,6 +145,7 @@ export interface ColorMultiPassSettings {
 	fidelity: "structural" | "native-local";
 	nativeEffect?: {
 		provider: NativeLocalEffectProvider;
+		maskProvider?: FilterSkinProvider;
 		resourceId: string;
 		version: string;
 	};

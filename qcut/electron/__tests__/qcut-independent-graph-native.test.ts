@@ -19,6 +19,129 @@ describe.skipIf(
 	process.platform !== "darwin" ||
 		process.env.QCUT_INDEPENDENT_METAL_TEST !== "1"
 )("real independent graph Metal", () => {
+	it("center-crops Club paper on both axes and scales the blend with intensity", async () => {
+		const profile = INDEPENDENT_GRAPH_PROFILES.find(
+			(p) => p.kind === "paper-soft-light"
+		)!;
+		const paper = new Uint8Array(800 * 800 * 4).fill(255);
+		for (let y = 0; y < 800; y++) {
+			for (let x = 0; x < 800; x++) {
+				const offset = (y * 800 + x) * 4;
+				paper[offset] = x < 200 ? 0 : 255;
+				paper[offset + 1] = y < 200 ? 0 : 255;
+			}
+		}
+		const session = await createIndependentFilterSession({
+			identity: profile,
+			graph: {
+				profile,
+				cube: { size: 64, values: new Float32Array(64 ** 3 * 3).fill(0.25) },
+				overlay: { width: 800, height: 800, rgba: paper },
+			},
+		});
+		const rgba = new Uint8Array(16).fill(255);
+		const render = async ({
+			width,
+			intensity,
+		}: {
+			width: number;
+			intensity: number;
+		}) =>
+			session.render({ ...profile, width, height: 4 / width, rgba, intensity });
+		try {
+			const wide = await render({ width: 4, intensity: 100 });
+			expect(wide.maskProvider).toBeUndefined();
+			expect(Array.from(wide.rgba.slice(0, 4))).toEqual([45, 89, 89, 255]);
+			expect(Array.from(wide.rgba.slice(-4))).toEqual([89, 89, 89, 255]);
+			const tall = await render({ width: 1, intensity: 100 });
+			expect(Array.from(tall.rgba.slice(0, 4))).toEqual([89, 89, 89, 255]);
+			expect(Array.from(tall.rgba.slice(-4))).toEqual([89, 45, 89, 255]);
+			const half = await render({ width: 4, intensity: 50 });
+			expect(Array.from(half.rgba.slice(0, 4))).toEqual([148, 168, 168, 255]);
+			expect((await render({ width: 4, intensity: 0 })).rgba).toEqual(rgba);
+		} finally {
+			await session.dispose();
+		}
+	}, 120_000);
+	it("reuses film soft-light surfaces across odd-sized frame changes", async () => {
+		const profile = INDEPENDENT_GRAPH_PROFILES.find(
+			(p) => p.kind === "film-soft-light"
+		)!;
+		const session = await createIndependentFilterSession({
+			identity: profile,
+			graph: {
+				profile,
+				cube: { size: 64, values: new Float32Array(64 ** 3 * 3) },
+				overlay: {
+					width: 512,
+					height: 512,
+					rgba: new Uint8Array(512 * 512 * 4).fill(255),
+				},
+			},
+		});
+		const render = async ({
+			width,
+			height,
+		}: {
+			width: number;
+			height: number;
+		}) => {
+			const rgba = new Uint8Array(width * height * 4).fill(255);
+			const result = await session.render({
+				...profile,
+				width,
+				height,
+				rgba,
+				intensity: 100,
+			});
+			expect(result.rgba.length).toBe(rgba.length);
+			for (let i = 0; i < result.rgba.length; i += 4) {
+				expect(Array.from(result.rgba.slice(i, i + 4))).toEqual([
+					69, 69, 69, 255,
+				]);
+			}
+		};
+		try {
+			await render({ width: 5, height: 3 });
+			await render({ width: 1, height: 1 });
+		} finally {
+			await session.dispose();
+		}
+	}, 120_000);
+	it("retains only resampling for both truncated KV5D radii", async () => {
+		const profile = INDEPENDENT_GRAPH_PROFILES.find(
+			(p) => p.detailVariant === "resample-900"
+		)!;
+		const session = await createIndependentFilterSession({
+			graph: { profile, cube },
+			identity: profile,
+		});
+		const renderBars = async ({ width }: { width: number }) => {
+			const rgba = new Uint8Array(width * 4);
+			for (let i = 0; i < width; i++) {
+				const value = i % 2 ? 192 : 64;
+				rgba.set([value, value, value, 255], i * 4);
+			}
+			const result = await session.render({
+				...profile,
+				width,
+				height: 1,
+				rgba,
+				intensity: 100,
+			});
+			return Array.from(result.rgba.slice(8, 16));
+		};
+		try {
+			expect(await renderBars({ width: 900 })).toEqual([
+				64, 64, 64, 255, 192, 192, 192, 255,
+			]);
+			expect(await renderBars({ width: 450 })).toEqual([
+				96, 96, 96, 255, 160, 160, 160, 255,
+			]);
+		} finally {
+			await session.dispose();
+		}
+	}, 120_000);
 	it("retains the mask-invariant tiled shader's premultiplied alpha clamp", async () => {
 		const session = await createIndependentFilterSession({
 			graph: {
@@ -126,6 +249,7 @@ describe.skipIf(
 		"tiled-alpha",
 		"edge-camera",
 		"edge-glow",
+		"edge-soft-light",
 		"mask-invariant",
 		"mask-invariant-sharpen",
 	] as const)("handles %s source switches and zero strength", async (kind) => {

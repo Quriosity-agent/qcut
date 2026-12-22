@@ -109,14 +109,14 @@ describe("independent graph asset contracts", () => {
 	])("rejects malformed or unsupported 3DL data", (text) => {
 		expect(() => parseAdobeThreeDl({ text })).toThrow();
 	});
-	it("pins 45 independent and 117 hybrid graph identities without importing old parity labels", () => {
-		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(162);
+	it("pins distinct graph identities without importing old parity labels", () => {
+		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(191);
 		expect(INDEPENDENT_GRAPH_PROFILES.filter((p) => !p.dualLut)).toHaveLength(
-			45
+			51
 		);
 		expect(
 			new Set(INDEPENDENT_GRAPH_PROFILES.map((p) => p.resourceId)).size
-		).toBe(162);
+		).toBe(INDEPENDENT_GRAPH_PROFILES.length);
 		for (const p of INDEPENDENT_GRAPH_PROFILES) {
 			expect(p.controlHash).toMatch(/^[a-f0-9]{64}$/);
 			expect(p.assetHash).toMatch(/^[a-f0-9]{64}$/);
@@ -139,6 +139,7 @@ describe("independent graph asset contracts", () => {
 			["edge-glow", 8],
 			["mask-invariant", 9],
 			["mask-invariant-sharpen", 10],
+			["edge-soft-light", 12],
 		] as const) {
 			const encoded = encodeIndependentGraph({
 				graph: { profile: { ...profile, kind }, cube },
@@ -146,25 +147,52 @@ describe("independent graph asset contracts", () => {
 			expect(encoded.readUInt32LE(0)).toBe(code);
 			expect(encoded.readUInt32LE(20)).toBe(0);
 		}
-		const sanyo = INDEPENDENT_GRAPH_PROFILES.find(
-			(p) => p.detailVariant === "sanyo"
+		const film = INDEPENDENT_GRAPH_PROFILES.find(
+			(p) => p.kind === "film-soft-light"
 		)!;
-		expect(
-			encodeIndependentGraph({ graph: { profile: sanyo, cube } }).readUInt32LE(
-				20
-			)
-		).toBe(1);
+		expect(() =>
+			encodeIndependentGraph({ graph: { profile: film, cube } })
+		).toThrow("64-level");
+		const overlay = {
+			width: 512,
+			height: 512,
+			rgba: new Uint8Array(512 * 512 * 4),
+		};
+		const filmCube = { size: 64, values: new Float32Array(64 ** 3 * 3) };
+		const filmGraph = { profile: film, cube: filmCube, overlay };
+		expect(encodeIndependentGraph({ graph: filmGraph }).readUInt32LE(0)).toBe(
+			13
+		);
 		expect(() =>
 			encodeIndependentGraph({
-				graph: { profile: { ...sanyo, kind: "direct" }, cube },
+				graph: { ...filmGraph, overlay: { ...overlay, height: 511 } },
 			})
-		).toThrow("variant");
+		).toThrow("64-level");
+		for (const [variant, code] of [
+			["sanyo", 1],
+			["resample-900", 2],
+		] as const) {
+			const detail = INDEPENDENT_GRAPH_PROFILES.find(
+				(p) => p.detailVariant === variant
+			)!;
+			const encoded = encodeIndependentGraph({
+				graph: { profile: detail, cube },
+			});
+			expect(encoded.readUInt32LE(0)).toBe(4);
+			expect(encoded.readUInt32LE(20)).toBe(code);
+			expect(() =>
+				encodeIndependentGraph({
+					graph: { profile: { ...detail, kind: "direct" }, cube },
+				})
+			).toThrow("variant");
+		}
 	});
 	it("fails closed on unavailable, changed, or AI-dependent cards", () => {
 		expect(supportsIndependentGraph({ card })).toBe(true);
 		for (const changed of [
 			{ ...card, available: false },
-			{ ...card, cacheStatus: "missing" as const },
+			{ ...card, cacheStatus: "uncached" as const },
+			{ ...card, cacheStatus: "partial" as const },
 			{ ...card, version: "0".repeat(32) },
 			{ ...card, sdkModel: "skin" },
 			{ ...card, requirements: ["blit", "face"] },

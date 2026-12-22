@@ -1,5 +1,70 @@
 struct DualConfig { float backgroundStrength; float skinStrength; uint sampling; uint clampAlpha; float sharpen; uint skinSize; };
 
+float3 sampleAtlas(texture2d<float> lut, sampler sampling, float3 color, uint mode) {
+    float slice = color.b * 63.0;
+    float3 lower = lut.sample(sampling, atlasCoordinates(floor(slice), color.rg)).rgb;
+    if (mode == 2) return lower;
+    float3 upper = lut.sample(sampling, atlasCoordinates(ceil(slice), color.rg)).rgb;
+    return mix(lower, upper, fract(slice));
+}
+
+fragment float4 paperSoftLightFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> atlas [[texture(1)]],
+    texture2d<float> paper [[texture(2)]], sampler sampling [[sampler(0)]]) {
+    float4 pixel = source.sample(sampling, in.uv);
+    float2 size = float2(params.width, params.height);
+    float2 crop = (in.uv - 0.5) * size / max(size.x, size.y);
+    float4 layer = paper.sample(sampling, float2(crop.x, -crop.y) + 0.5) * (0.4 * params.strength);
+    float3 color = pixel.rgb / (pixel.a + 0.0001);
+    float3 grade = mix(color, sampleAtlas(atlas, sampling, color, 1), params.strength);
+    // The grade is premultiplied before the blend unpremultiplies both inputs again.
+    float3 base = grade * pixel.a / (pixel.a + 0.0001);
+    float3 contrast = 2.0 * layer.rgb / (layer.a + 0.0001) - 1.0;
+    float3 slope = select(base - base * base, sqrt(base) - base, contrast > 0.0);
+    return float4(base + layer.a * contrast * slope, 1.0) * (pixel.a * pixel.a);
+}
+
+float4 rgba8Store(float4 color) {
+    return rint(saturate(color) * 255.0) / 255.0;
+}
+
+fragment float4 steamFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> atlas [[texture(1)]],
+    texture2d<float> steam [[texture(2)]], sampler sampling [[sampler(0)]]) {
+    float2 size = float2(params.width, params.height);
+    float4 pixel = source.read(uint2(in.position.xy));
+    float3 graded = mix(pixel.rgb, sampleAtlas(atlas, sampling, pixel.rgb, 1), 0.9 * params.strength * pixel.a);
+    float4 base = rgba8Store(float4(graded, pixel.a));
+    float2 uv = (in.position.xy - size * float2(0.5, 0.3)) / min(size.x, size.y) + 0.5;
+    if (all(uv >= 0.0) && all(uv <= 1.0)) {
+        float4 layer = floor(steam.sample(sampling, uv) * (255.0 * params.strength) + 0.5) / 255.0;
+        // Preserve the RGBA8 writes between the normal and screen blends.
+        float4 normal = rgba8Store(layer + base * (1.0 - layer.a));
+        base = rgba8Store(normal + layer * (1.0 - normal));
+    }
+    return base + pixel * (1.0 - base.a);
+}
+
+float4 blendAtlas(float4 pixel, float3 bg, float3 skin, float weight, float strength, constant DualConfig& dual) {
+    float3 a = mix(pixel.rgb, bg, strength * dual.backgroundStrength);
+    float3 b = mix(pixel.rgb, skin, strength * dual.skinStrength);
+    float4 output = float4(mix(a, b, weight), pixel.a);
+    return dual.clampAlpha ? clamp(output, 0.0, pixel.a) : output;
+}
+
+fragment float4 dualAtlasFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    constant GraphConfig& graph [[buffer(1)]], constant DualConfig& dual [[buffer(2)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> background [[texture(1)]],
+    texture2d<float> skin [[texture(4)]], texture2d<float> mask [[texture(5)]], sampler sampling [[sampler(0)]]) {
+    if (dual.sharpen > 0 && params.stage == 0)
+        return graphSharpen(source, sampling, in.uv, params, dual.sharpen);
+    float4 pixel = source.sample(sampling, in.uv);
+    float weight = mask.sample(sampling, float2(in.uv.x, 1.0 - in.uv.y)).r;
+    float3 bg = sampleAtlas(background, sampling, pixel.rgb, dual.sampling);
+    float3 face = sampleAtlas(skin, sampling, pixel.rgb, dual.sampling);
+    return blendAtlas(pixel, bg, face, weight, params.strength * (graph.alphaWeighted ? pixel.a : 1.0), dual);
+}
+
 float3 sampleDualCube(texture3d<float> cube, sampler sampling, float3 color, uint mode) {
     float n = float(cube.get_width());
     float3 uv = clamp(color, 0.0, 1.0);
@@ -16,9 +81,65 @@ fragment float4 dualFrame(VertexOutput in [[stage_in]], constant Parameters& par
         return graphSharpen(source, sampling, in.uv, params, dual.sharpen);
     float4 pixel = source.sample(sampling, in.uv);
     float weight = mask.sample(sampling, float2(in.uv.x, 1.0 - in.uv.y)).r;
-    float strength = params.strength * (graph.alphaWeighted ? pixel.a : 1.0);
-    float3 bg = mix(pixel.rgb, sampleDualCube(background, sampling, pixel.rgb, dual.sampling), strength * dual.backgroundStrength);
-    float3 face = mix(pixel.rgb, sampleDualCube(skin, sampling, pixel.rgb, dual.sampling), strength * dual.skinStrength);
-    float4 output = float4(mix(bg, face, weight), pixel.a);
-    return dual.clampAlpha ? clamp(output, 0.0, pixel.a) : output;
+    float3 bg = sampleDualCube(background, sampling, pixel.rgb, dual.sampling);
+    float3 face = sampleDualCube(skin, sampling, pixel.rgb, dual.sampling);
+    if (dual.sampling == 0 && graph.alphaWeighted && dual.backgroundStrength == 1 && dual.skinStrength == 1) {
+        // VF and 3DL interpolate skin first. Reordering the mix changes 8-bit ties.
+        float3 color = mix(face, bg, 1.0 - weight);
+        color = mix(pixel.rgb, color, pixel.a);
+        return float4(mix(pixel.rgb, color, params.strength), pixel.a);
+    }
+    return blendAtlas(pixel, bg, face, weight, params.strength * (graph.alphaWeighted ? pixel.a : 1.0), dual);
+}
+
+fragment float4 dualCornerFrame(VertexOutput in [[stage_in]],
+    constant Parameters& params [[buffer(0)]], constant GraphConfig& graph [[buffer(1)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> background [[texture(1)]],
+    texture2d<float> overlay [[texture(2)]], texture2d<float> skin [[texture(4)]],
+    texture2d<float> mask [[texture(5)]], sampler sampling [[sampler(0)]]) {
+    float2 uv = in.position.xy / float2(params.width, params.height);
+    float2 flipped = float2(uv.x, 1.0 - uv.y);
+    float4 pixel = source.sample(sampling, uv);
+    if (params.strength == 0.0) return pixel;
+    if (params.stage == 0) {
+        float3 rgb = pixel.rgb / (pixel.a + 0.0001);
+        float weight = mask.sample(sampling, flipped).r;
+        float3 color = mix(sampleAtlas(background, sampling, rgb, 1),
+                           sampleAtlas(skin, sampling, rgb, 1), weight);
+        pixel.rgb = mix(rgb, color, params.strength) * pixel.a;
+    } else if (params.stage == 1 && (graph.detailVariant & 2u) != 0u) {
+        return graphBilateral(source, sampling, uv, params, true);
+    } else if (params.stage == 2 && graph.detailVariant == 15u) {
+        float2 wh = float2(params.width, params.height);
+        float2 dims = floor(wh / (min(wh.x, wh.y) / 720.0));
+        float gain = 0.6 * params.strength * mix(0.65, 1.2, saturate((max(dims.x, dims.y) - 1000.0) / 2000.0));
+        float3 result = pixel.rgb * (1.0 + 4.0 * gain);
+        constexpr float2 offsets[] = {{-1,0}, {1,0}, {0,1}, {0,-1}};
+        for (uint i = 0; i < 4; ++i) {
+            float4 other = source.sample(sampling, uv + offsets[i] / dims);
+            result -= gain * other.rgb / (other.a + 0.001);
+        }
+        pixel.rgb = saturate(result);
+    } else {
+        pixel.rgb *= 1.0 - graph.corner * params.strength * overlay.sample(sampling, flipped).a;
+    }
+    return pixel;
+}
+
+fragment float4 dualLightFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> background [[texture(1)]],
+    texture2d<float> grade [[texture(3)]], texture2d<float> skin [[texture(4)]],
+    texture2d<float> mask [[texture(5)]], texture2d<float> merged [[texture(2)]],
+    sampler sampling [[sampler(0)]]) {
+    float2 uv = in.uv;
+    float2 step = 2.0 / float2(params.width, params.height);
+    uint stage = params.stage;
+    if (stage == 0) {
+        float4 pixel = source.sample(sampling, uv);
+        float weight = mask.sample(sampling, float2(uv.x, 1.0 - uv.y)).r;
+        float3 color = mix(sampleAtlas(background, sampling, pixel.rgb, 2),
+                           sampleAtlas(skin, sampling, pixel.rgb, 2), weight);
+        return float4(mix(pixel.rgb, mix(pixel.rgb, color, pixel.a), params.strength), pixel.a);
+    }
+    return softLightPass(source, grade, merged, sampling, uv, step, stage - 1, params.strength, false);
 }

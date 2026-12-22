@@ -57,6 +57,50 @@ id<MTLTexture> makeTexture(id<MTLDevice> device, size_t width, size_t height) {
     return texture;
 }
 
+static std::vector<float> readCube(size_t size) {
+    std::vector<float> values(size * size * size * 4);
+    readExact(values.data(), values.size() * sizeof(float));
+    return values;
+}
+
+static id<MTLTexture> makeCube(id<MTLDevice> device, const std::vector<float>& values, size_t size, bool halfPrecision) {
+    auto descriptor = [MTLTextureDescriptor new];
+    descriptor.textureType = MTLTextureType3D;
+    descriptor.pixelFormat = halfPrecision ? MTLPixelFormatRGBA16Float : MTLPixelFormatRGBA32Float;
+    descriptor.width = descriptor.height = descriptor.depth = size;
+    descriptor.storageMode = MTLStorageModeShared;
+    descriptor.usage = MTLTextureUsageShaderRead;
+    auto result = [device newTextureWithDescriptor:descriptor];
+    if (!result) throw std::runtime_error("Metal cube allocation failed");
+    std::vector<__fp16> packed;
+    const void* pixels = values.data();
+    if (halfPrecision) {
+        packed.assign(values.begin(), values.end());
+        pixels = packed.data();
+    }
+    const size_t row = size * 4 * (halfPrecision ? sizeof(__fp16) : sizeof(float));
+    [result replaceRegion:MTLRegionMake3D(0, 0, 0, size, size, size) mipmapLevel:0 slice:0
+        withBytes:pixels bytesPerRow:row bytesPerImage:row * size];
+    return result;
+}
+
+// The original 64 blue slices form an 8×8 atlas. A 3D sampler rounds the blue interpolation differently.
+static id<MTLTexture> makeAtlas(id<MTLDevice> device, const std::vector<float>& values) {
+    std::vector<uint8_t> bytes(512 * 512 * 4);
+    for (size_t z = 0; z < 64; ++z) {
+        for (size_t y = 0; y < 64; ++y) {
+            const auto* row = values.data() + (z * 64 + y) * 64 * 4;
+            auto* target = bytes.data() + ((z / 8 * 64 + y) * 512 + z % 8 * 64) * 4;
+            for (size_t i = 0; i < 64 * 4; ++i)
+                target[i] = uint8_t(std::round(std::clamp(row[i], 0.0f, 1.0f) * 255.0f));
+        }
+    }
+    auto texture = makeTexture(device, 512, 512);
+    [texture replaceRegion:MTLRegionMake2D(0, 0, 512, 512) mipmapLevel:0
+        withBytes:bytes.data() bytesPerRow:512 * 4];
+    return texture;
+}
+
 int main(int argc, const char* argv[]) {
     @autoreleasepool {
         try {
@@ -75,11 +119,9 @@ int main(int argc, const char* argv[]) {
             if (!library) throw std::runtime_error(error.localizedDescription.UTF8String);
             auto descriptor = [MTLRenderPipelineDescriptor new];
             descriptor.vertexFunction = [library newFunctionWithName:@"fullFrame"];
-            descriptor.fragmentFunction = [library newFunctionWithName:(graphMode ? @"graphFrame" : cubeMode ? @"cubeFrame" : @"filterFrame")];
+            NSString *shader = graphMode ? @"graphFrame" : cubeMode ? @"cubeFrame" : @"filterFrame";
             descriptor.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
             descriptor.colorAttachments[0].blendingEnabled = NO;
-            auto pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
-            if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
             auto samplerDescriptor = [MTLSamplerDescriptor new];
             samplerDescriptor.minFilter = MTLSamplerMinMagFilterLinear;
             samplerDescriptor.magFilter = MTLSamplerMinMagFilterLinear;
@@ -89,69 +131,82 @@ int main(int argc, const char* argv[]) {
             auto sampler = [device newSamplerStateWithDescriptor:samplerDescriptor];
             auto queue = [device newCommandQueue];
             GraphConfig graph{};
+            constexpr uint32_t steamSide = 900;
             if (graphMode) {
                 readExact(&graph, sizeof(graph));
-                if (graph.kind > 11 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
-                    graph.corner < 0 || graph.corner > 1 || graph.detailVariant > 1 ||
-                    (graph.kind != 4 && graph.detailVariant) ||
+                const bool light = graph.kind == 11 && isDualSoftLight(graph.detailVariant);
+                const bool corner = graph.kind == 11 && graph.detailVariant && !light;
+                const bool paper = graph.kind == 14;
+                const bool useOverlay = paper || graph.kind == 13 || graph.kind == 2 || (corner && (graph.detailVariant & 8));
+                if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15) ||
+                    (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
+                    throw std::runtime_error("Invalid corner stages");
+                if (graph.kind == 13 && (graph.overlayWidth != 512 || graph.overlayHeight != 512 || cubeSize != 64))
+                    throw std::runtime_error("Expected a pair of 64-level LUTs");
+                if (paper && (graph.overlayWidth != 800 || graph.overlayHeight != 800 || cubeSize != 64 || graph.alphaWeighted))
+                    throw std::runtime_error("Invalid paper soft light graph");
+                if (graph.kind == 15 && (cubeSize != 64 || graph.alphaWeighted))
+                    throw std::runtime_error("Invalid steam graph");
+                if (graph.kind > 15 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                    graph.corner < 0 || graph.corner > 1 || (!corner && !light && graph.detailVariant > 2) ||
+                    (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
+                    (graph.kind != 0 && graph.kind != 4 && !corner && !light && graph.detailVariant) ||
                     graph.overlayWidth > 4096 || graph.overlayHeight > 4096 ||
-                    (graph.kind == 2 && (!graph.overlayWidth || !graph.overlayHeight)) ||
-                    (graph.kind != 2 && (graph.overlayWidth || graph.overlayHeight)))
+                    (useOverlay && (!graph.overlayWidth || !graph.overlayHeight)) ||
+                    (!useOverlay && (graph.overlayWidth || graph.overlayHeight)))
                     throw std::runtime_error("Invalid independent graph configuration");
             }
             const bool dualMode = graphMode && graph.kind == 11;
-            if (dualMode) {
-                descriptor.fragmentFunction = [library newFunctionWithName:@"dualFrame"];
-                pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
-                if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
-            }
-            std::vector<uint8_t> lutBytes(cubeMode ? size_t(cubeSize) * cubeSize * cubeSize * 16 : 512 * 512 * 4);
-            readExact(lutBytes.data(), lutBytes.size());
+            const bool steam = graphMode && graph.kind == 15;
             id<MTLTexture> lut;
-            if (cubeMode) {
-                auto cubeDescriptor = [MTLTextureDescriptor new];
-                cubeDescriptor.textureType = MTLTextureType3D;
-                cubeDescriptor.pixelFormat = MTLPixelFormatRGBA32Float;
-                cubeDescriptor.width = cubeSize; cubeDescriptor.height = cubeSize; cubeDescriptor.depth = cubeSize;
-                cubeDescriptor.storageMode = MTLStorageModeShared;
-                cubeDescriptor.usage = MTLTextureUsageShaderRead;
-                lut = [device newTextureWithDescriptor:cubeDescriptor];
-                if (!lut) throw std::runtime_error("Metal cube allocation failed");
-                [lut replaceRegion:MTLRegionMake3D(0, 0, 0, cubeSize, cubeSize, cubeSize) mipmapLevel:0 slice:0
-                    withBytes:lutBytes.data() bytesPerRow:cubeSize * 16 bytesPerImage:cubeSize * cubeSize * 16];
-            } else {
-                lut = makeTexture(device, 512, 512);
-                [lut replaceRegion:MTLRegionMake2D(0, 0, 512, 512) mipmapLevel:0
-                    withBytes:lutBytes.data() bytesPerRow:512 * 4];
-            }
-            DualConfig dual{};
             id<MTLTexture> skinLut;
             id<MTLTexture> skinMask;
-            if (dualMode) {
-                readExact(&dual, sizeof(dual));
-                if (!std::isfinite(dual.backgroundStrength) || !std::isfinite(dual.skinStrength) ||
-                    dual.backgroundStrength < 0 || dual.backgroundStrength > 1 ||
-                    dual.skinStrength < 0 || dual.skinStrength > 1 || dual.sampling > 2 || dual.clampAlpha > 1 ||
-                    !std::isfinite(dual.sharpen) || dual.sharpen < 0 || dual.sharpen > 1 ||
-                    dual.skinSize < 2 || dual.skinSize > 65)
-                    throw std::runtime_error("Invalid dual LUT configuration");
-                const uint32_t skinSize = dual.skinSize;
-                lutBytes.resize(size_t(skinSize) * skinSize * skinSize * 16);
-                readExact(lutBytes.data(), lutBytes.size());
-                auto skinDescriptor = [MTLTextureDescriptor new];
-                skinDescriptor.textureType = MTLTextureType3D;
-                skinDescriptor.pixelFormat = MTLPixelFormatRGBA32Float;
-                skinDescriptor.width = skinSize; skinDescriptor.height = skinSize; skinDescriptor.depth = skinSize;
-                skinDescriptor.storageMode = MTLStorageModeShared;
-                skinDescriptor.usage = MTLTextureUsageShaderRead;
-                skinLut = [device newTextureWithDescriptor:skinDescriptor];
-                if (!skinLut) throw std::runtime_error("Metal skin LUT allocation failed");
-                [skinLut replaceRegion:MTLRegionMake3D(0, 0, 0, skinSize, skinSize, skinSize) mipmapLevel:0 slice:0
-                    withBytes:lutBytes.data() bytesPerRow:skinSize * 16 bytesPerImage:skinSize * skinSize * 16];
+            DualConfig dual{};
+            if (cubeMode) {
+                auto values = readCube(cubeSize);
+                if (dualMode) {
+                    readExact(&dual, sizeof(dual));
+                    if (!std::isfinite(dual.backgroundStrength) || !std::isfinite(dual.skinStrength) ||
+                        dual.backgroundStrength < 0 || dual.backgroundStrength > 1 ||
+                        dual.skinStrength < 0 || dual.skinStrength > 1 || dual.sampling > 2 || dual.clampAlpha > 1 ||
+                        !std::isfinite(dual.sharpen) || dual.sharpen < 0 || dual.sharpen > 1 ||
+                        dual.skinSize < 2 || dual.skinSize > 65)
+                        throw std::runtime_error("Invalid dual LUT configuration");
+                    auto skin = readCube(dual.skinSize);
+                    const bool atlas = dual.sampling && cubeSize == 64 && dual.skinSize == 64;
+                    const bool light = isDualSoftLight(graph.detailVariant);
+                    if (graph.detailVariant && (!atlas || dual.sampling != (light ? 2u : 1u) || dual.sharpen != 0))
+                        throw std::runtime_error("Expected two 64-level tiled LUTs");
+                    shader = light ? @"dualLightFrame" : graph.detailVariant ? @"dualCornerFrame" :
+                        atlas ? @"dualAtlasFrame" : @"dualFrame";
+                    if (atlas) {
+                        lut = makeAtlas(device, values);
+                        skinLut = makeAtlas(device, skin);
+                    } else {
+                        lut = makeCube(device, values, cubeSize, dual.sampling == 0);
+                        skinLut = makeCube(device, skin, dual.skinSize, dual.sampling == 0);
+                    }
+                } else if (graph.kind == 14 || steam) {
+                    shader = steam ? @"steamFrame" : @"paperSoftLightFrame";
+                    lut = makeAtlas(device, values);
+                } else {
+                    lut = makeCube(device, values, cubeSize, graph.kind == 0 && graph.detailVariant == 1);
+                }
+            } else {
+                std::vector<uint8_t> bytes(512 * 512 * 4);
+                readExact(bytes.data(), bytes.size());
+                lut = makeTexture(device, 512, 512);
+                [lut replaceRegion:MTLRegionMake2D(0, 0, 512, 512) mipmapLevel:0
+                    withBytes:bytes.data() bytesPerRow:512 * 4];
             }
-            id<MTLTexture> overlay = makeTexture(device, graph.overlayWidth ? graph.overlayWidth : 1,
-                                                graph.overlayHeight ? graph.overlayHeight : 1);
-            if (graphMode && graph.kind == 2) {
+            descriptor.fragmentFunction = [library newFunctionWithName:shader];
+            auto pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
+            if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
+            const uint32_t defaultSide = steam ? steamSide : 1;
+            id<MTLTexture> overlay = makeTexture(device, graph.overlayWidth ? graph.overlayWidth : defaultSide,
+                                                graph.overlayHeight ? graph.overlayHeight : defaultSide);
+            std::vector<uint8_t> steamPixels(steam ? steamSide * steamSide * 4 : 0);
+            if (graphMode && graph.overlayWidth) {
                 std::vector<uint8_t> overlayBytes(size_t(graph.overlayWidth) * graph.overlayHeight * 4);
                 readExact(overlayBytes.data(), overlayBytes.size());
                 [overlay replaceRegion:MTLRegionMake2D(0, 0, graph.overlayWidth, graph.overlayHeight) mipmapLevel:0
@@ -164,11 +219,11 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Unexpected third-party renderer loaded");
             }
             std::cerr << (graphMode ? "qcut-metal-graph-v1" : cubeMode ? "qcut-metal-lut-v1" : "qcut-metal-fog-v1") << " ready; device=" << device.name.UTF8String << "; jianyingLibraries=0\n";
-            const uint32_t ready = dualMode ? 0x51464d33 : 0x51464d31;
+            const uint32_t ready = steam ? 0x51464d34 : dualMode ? 0x51464d33 : 0x51464d31;
             writeExact(&ready, sizeof(ready));
             uint32_t lastWidth = 0, lastHeight = 0;
             id<MTLTexture> original;
-            id<MTLTexture> stages[11];
+            id<MTLTexture> stages[17];
             std::vector<GraphStage> plan;
             while (true) {
                 @autoreleasepool {
@@ -202,12 +257,27 @@ int main(int argc, const char* argv[]) {
                         writeExact(bytes.data(), bytes.size());
                         continue;
                     }
+                    if (steam) {
+                        readExact(steamPixels.data(), steamPixels.size());
+                        [overlay replaceRegion:MTLRegionMake2D(0, 0, steamSide, steamSide) mipmapLevel:0
+                            withBytes:steamPixels.data() bytesPerRow:steamSide * 4];
+                    }
                     if (header.width != lastWidth || header.height != lastHeight) {
                         original = makeTexture(device, header.width, header.height);
                         plan = makeGraphPlan(graphMode ? graph.kind : cubeMode ? 0 : 6,
                             graph.detailVariant, header.width, header.height, dual.sharpen > 0);
-                        for (size_t index = 0; index < plan.size(); ++index)
-                            stages[index] = makeTexture(device, plan[index].width, plan[index].height);
+                        if (plan.size() > std::size(stages)) throw std::runtime_error("Too many graph stages");
+                        for (size_t index = 0; index < plan.size(); ++index) {
+                            const auto& pass = plan[index];
+                            if (pass.reuse < 0) {
+                                stages[index] = makeTexture(device, pass.width, pass.height);
+                                continue;
+                            }
+                            if (size_t(pass.reuse) >= index || plan[pass.reuse].width != pass.width ||
+                                plan[pass.reuse].height != pass.height)
+                                throw std::runtime_error("Incompatible render target");
+                            stages[index] = stages[pass.reuse];
+                        }
                         lastWidth = header.width; lastHeight = header.height;
                     }
                     [original replaceRegion:MTLRegionMake2D(0, 0, header.width, header.height) mipmapLevel:0
@@ -230,7 +300,7 @@ int main(int argc, const char* argv[]) {
                         [encoder setFragmentTexture:(!graphMode && index == 2 ? stages[1] : lut) atIndex:1];
                         if (graphMode) {
                             [encoder setFragmentBytes:&graph length:sizeof(graph) atIndex:1];
-                            [encoder setFragmentTexture:overlay atIndex:2];
+                            [encoder setFragmentTexture:(stage.overlay < 0 ? overlay : stages[stage.overlay]) atIndex:2];
                             [encoder setFragmentTexture:(stage.base < 0 ? original : stages[stage.base]) atIndex:3];
                         }
                         if (dualMode) {

@@ -27,6 +27,9 @@ vi.mock("electron", () => ({
 vi.mock("../qcut-independent-filter/provider.js", () => ({
 	createIndependentFilterProvider: () => mock,
 }));
+vi.mock("../qcut-independent-filter/lut-provider.js", () => ({
+	createIndependentLutProvider: () => ({ ...mock, dispose: vi.fn() }),
+}));
 
 function setup() {
 	const webContents = { isDestroyed: () => false, mainFrame: {} };
@@ -63,6 +66,51 @@ beforeEach(() => {
 	vi.clearAllMocks();
 });
 describe("independent filter IPC boundary", () => {
+	it.each([
+		["independent", "jianying-local-skin-v1"],
+		["independent", undefined],
+		["jianying-local", "qcut-onnx-skin-v1"],
+		["independent", "unknown"],
+	])("rejects a saved mask incompatible with %s before rendering", (backend, maskProvider) => {
+		vi.stubEnv("QCUT_FILTER_SKIN_BACKEND", backend);
+		const { event, controller } = setup();
+		try {
+			expect(() =>
+				handler({ channel: QCUT_FILTER_RENDER })(event, {
+					...request,
+					resourceId: "7617814057051016484",
+					version: "4fd60974ac9c764dce89084a739fa738",
+					maskProvider,
+				})
+			).toThrow("QCUT_FILTER_SKIN_BACKEND");
+			expect(mock.render).not.toHaveBeenCalled();
+		} finally {
+			controller.dispose();
+			vi.unstubAllEnvs();
+		}
+	});
+	it.each([
+		[
+			"jianying-local",
+			"7617814057051016484",
+			"4fd60974ac9c764dce89084a739fa738",
+		],
+		["independent", "7127830050786823437", "4bf2beb9b1b27135d6371a70f3d2dfd4"],
+	])("keeps compatible legacy settings under %s", (backend, resourceId, version) => {
+		vi.stubEnv("QCUT_FILTER_SKIN_BACKEND", backend);
+		const { event, controller } = setup();
+		try {
+			handler({ channel: QCUT_FILTER_RENDER })(event, {
+				...request,
+				resourceId,
+				version,
+			});
+			expect(mock.render).toHaveBeenCalledOnce();
+		} finally {
+			controller.dispose();
+			vi.unstubAllEnvs();
+		}
+	});
 	it.each([
 		QCUT_FILTER_LOAD,
 		QCUT_FILTER_RENDER,

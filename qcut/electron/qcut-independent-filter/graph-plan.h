@@ -1,26 +1,69 @@
 #pragma once
 
+constexpr bool isDualSoftLight(uint32_t variant) {
+    return variant == 16 || variant == 17;
+}
+
 struct GraphStage {
     uint32_t width, height;
     float sampleWidth, sampleHeight;
     int source, base;
+    int overlay = -1;
+    int reuse = -1;
 };
 
 std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t width, uint32_t height, bool dualSharpen = false) {
-    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1};
+    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12, 17, 1, 1};
     if (kind >= std::size(counts)) throw std::runtime_error("Unknown graph topology");
     std::vector<GraphStage> plan;
-    const uint32_t count = kind == 11 && dualSharpen ? 2 : counts[kind];
+    uint32_t count = kind == 11 && dualSharpen ? 2 : counts[kind];
+    if (kind == 11 && isDualSoftLight(variant)) {
+        if (dualSharpen) throw std::runtime_error("Unexpected pre-sharpen stage");
+        const double scale = variant == 17 ? 720.0 / std::min(width, height) : 1.0;
+        const double sampleWidth = width * scale, sampleHeight = height * scale;
+        if (sampleWidth / 2 > 4096 || sampleHeight / 2 > 4096)
+            throw std::runtime_error("Soft light working surface exceeds texture limits");
+        for (int index = 0; index < 12; ++index) {
+            const bool reduced = index > 0 && index < 11;
+            plan.push_back({reduced ? std::max(1u, uint32_t(sampleWidth / 2)) : width,
+                            reduced ? std::max(1u, uint32_t(sampleHeight / 2)) : height,
+                            float(sampleWidth), float(sampleHeight), index - 1, index >= 6 ? 0 : -1});
+        }
+        plan.back().overlay = 6;
+        return plan;
+    }
+    if (kind == 11 && variant != 0) {
+        if (dualSharpen || (variant != 3 && variant != 9 && variant != 11 && variant != 15))
+            throw std::runtime_error("Invalid dual corner topology");
+        count = variant == 15 ? 4 : variant == 11 ? 3 : 2;
+    }
     for (uint32_t index = 0; index < count; ++index)
         plan.push_back({width, height, float(width), float(height), int(index) - 1, -1});
-    const bool detail = kind == 4 || kind == 7 || kind == 8;
+    if (kind == 12) {
+        // Only the edge and blur targets have fixed dimensions. The merge stays full size.
+        for (uint32_t index : {0u, 1u, 2u, 3u, 4u, 6u, 7u, 8u, 9u}) {
+            plan[index].width = 429;
+            plan[index].height = 762;
+        }
+        plan[10].overlay = 5;
+        return plan;
+    }
+    const bool detail = kind == 13 || kind == 4 || kind == 7 || kind == 8;
     if (!detail) return plan;
     const uint32_t offset = kind == 7 ? 2 : kind == 8 ? 6 : 0;
-    const double standard = kind == 8 ? 550.0 : (kind == 7 || variant == 1) ? 520.0 : 1000.0;
+    const bool resample = kind == 4 && variant == 2;
+    const double standard = resample ? 900.0 : kind == 8 ? 550.0 : (kind == 7 || variant == 1) ? 520.0 : 1000.0;
     const double longest = std::max(width, height);
     const double scale = longest > 1000 ? standard / 1000.0 * 1.1 : standard / longest;
     const uint32_t workingWidth = std::max(1u, uint32_t(width * scale));
     const uint32_t workingHeight = std::max(1u, uint32_t(height * scale));
+    if (resample) {
+        // Both fractional blur radii truncate to zero. Only the size changes survive.
+        plan.resize(3);
+        plan[0].width = workingWidth;
+        plan[0].height = workingHeight;
+        return plan;
+    }
     for (uint32_t index = offset; index < offset + 4; ++index) {
         plan[index].sampleWidth = workingWidth;
         plan[index].sampleHeight = workingHeight;
@@ -30,6 +73,22 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
         }
     }
     plan[offset + 3].base = offset + 1;
+    if (kind == 13) {
+        for (uint32_t index = 6; index < 16; ++index) {
+            plan[index].width = std::max(1u, width / 2);
+            plan[index].height = std::max(1u, height / 2);
+        }
+        plan[11].base = 5;
+        plan[16].base = 5;
+        plan[16].overlay = 11;
+        // The two blur chains alternate targets. Preserve the merge until the final pass.
+        plan[2].reuse = 0;
+        plan[5].reuse = 3;
+        for (uint32_t index : {8u, 10u, 12u, 14u}) plan[index].reuse = 6;
+        for (uint32_t index : {9u, 11u}) plan[index].reuse = 7;
+        plan[15].reuse = 13;
+        plan[16].reuse = 4;
+    }
     if (kind == 8) {
         // Shared render targets have the detail camera's dimensions before any pass runs.
         for (uint32_t index : {1u, 4u}) {

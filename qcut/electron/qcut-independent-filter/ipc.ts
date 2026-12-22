@@ -11,6 +11,8 @@ import {
 } from "./contract.js";
 import { createIndependentFilterProvider } from "./provider.js";
 import { createIndependentLutProvider } from "./lut-provider.js";
+import { skinProfileProvider } from "./skin-profile.js";
+import { findIndependentGraphProfile } from "./graph-profiles.js";
 import { createSoftGlowProvider } from "./soft-glow-provider.js";
 import { SOFT_GLOW_RESOURCE } from "./soft-glow-contract.js";
 import {
@@ -79,6 +81,24 @@ export function setupIndependentFilterIPC({
 			throw new Error("Independent filter requires an exact version.");
 		}
 		const input = { ...parsed, version: request.version };
+		const dualLut = findIndependentGraphProfile({ identity: input })?.dualLut;
+		// Projects saved before backend selection always used the local mask.
+		const saved = "maskProvider" in request ? request.maskProvider : undefined;
+		const expected =
+			saved === undefined && dualLut ? "jianying-local-skin-v1" : saved;
+		if (
+			expected !== undefined &&
+			(!dualLut ||
+				expected !==
+					skinProfileProvider({
+						resourceId: input.resourceId,
+						version: input.version,
+					}))
+		) {
+			throw new Error(
+				"该项目保存的肤色蒙版与当前引擎不一致。请切换 QCUT_FILTER_SKIN_BACKEND 或重新应用滤镜。"
+			);
+		}
 		if (input.resourceId === SOFT_GLOW_RESOURCE)
 			return softGlowProvider.render(input);
 		if (input.resourceId !== QCUT_FOG_RESOURCE) {

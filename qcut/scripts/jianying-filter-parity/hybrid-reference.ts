@@ -36,6 +36,12 @@ end
 	return source.replace(anchor, bootstrap + anchor);
 }
 
+export function usesNativeIntensityEvent({ dualLut }: IndependentGraphProfile) {
+	return Boolean(
+		dualLut?.sharpen || dualLut?.cornerStages || dualLut?.softLight
+	);
+}
+
 export async function createHybridNativeReference({
 	profile,
 	runtime,
@@ -56,18 +62,23 @@ export async function createHybridNativeReference({
 	const root = await independentGraphPackageRoot({ profile });
 	let temporary: string | undefined;
 	let packagePath = root;
-	const eventDriven = Boolean(profile.dualLut?.sharpen);
+	const eventDriven = usesNativeIntensityEvent(profile);
 	try {
 		if (eventDriven) {
 			temporary = await mkdtemp(join(tmpdir(), "qcut-hybrid-reference-"));
 			packagePath = join(temporary, profile.version);
 			await cp(root, packagePath, { recursive: true, errorOnExist: true });
-			const script = join(packagePath, "AmazingFeature/lua/SeekModeScript.lua");
-			await writeFile(
-				script,
-				bootstrapHybridIntensity({
-					source: await readFile(script, "utf8"),
-					intensity,
+			const features = profile.dualLut?.softLight
+				? ["AmazingFeature_filter", "AmazingFeature_light"]
+				: ["AmazingFeature"];
+			await Promise.all(
+				features.map(async (feature) => {
+					const script = join(packagePath, feature, "lua/SeekModeScript.lua");
+					const source = await readFile(script, "utf8");
+					await writeFile(
+						script,
+						bootstrapHybridIntensity({ source, intensity })
+					);
 				})
 			);
 		}

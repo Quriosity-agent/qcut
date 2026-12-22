@@ -834,8 +834,8 @@
 		},
 		{
 			"path": "research/skin_mask_frontend.py",
-			"bytes": 5560,
-			"sha256": "98154fa8aacbb0eff9be323455836a47a2b432095c0d47a368648c3452b20f6c",
+			"bytes": 6067,
+			"sha256": "1a91c62fe164488613773284b3fc948517913d70ea074178e0804c5bc3d79b0c",
 			"sourceSha256": "90a340c6ef863d7886a849b21b9acc7b83b979129011ae1e32701ed590a11048"
 		},
 		{
@@ -2721,6 +2721,46 @@
 			"path": "research/tests/test_body_coreml_capability_worker.py",
 			"bytes": 5350,
 			"sha256": "33809c8daa75cd9537cb0a18fce14d69c1e2d5a71a69f19a1f08ef052d37b014"
+		},
+		{
+			"path": "research/filter_skin_sampling.py",
+			"bytes": 1948,
+			"sha256": "628e6e09d53c5de8404c922392454aae29c99b671dd1f33d5f8c72fa22ea2d7e"
+		},
+		{
+			"path": "research/filter_skin_worker.py",
+			"bytes": 6800,
+			"sha256": "7e5d6c33b95cfdd55417cb8ba913f1d83b8cbc34389a51e38f01ef6262099ec4"
+		},
+		{
+			"path": "research/filter_skin_sequence.py",
+			"bytes": 7492,
+			"sha256": "24b2c3cf1da528ccd179fa9e3b9cf41e9a38a8e32fb11a48b6012e1bb9677721"
+		},
+		{
+			"path": "research/filter_skin_coreml.py",
+			"bytes": 5308,
+			"sha256": "0e1e031d7b5d5946cbfe5052d2f1d23fc1d3493d6ee134234f79b997dc02bbcb"
+		},
+		{
+			"path": "research/tests/test_filter_skin_worker.py",
+			"bytes": 11261,
+			"sha256": "d90c540e74aebae22bddec1ef81fcda27e2c9399a146464e8c266200dabb6f4e"
+		},
+		{
+			"path": "research/tests/test_filter_skin_sequence.py",
+			"bytes": 10803,
+			"sha256": "2ea762af0b182ad17013636ffe66e14a330417fb55150b9cc13b5066939d3bbe"
+		},
+		{
+			"path": "research/tests/test_filter_skin_v50.py",
+			"bytes": 5847,
+			"sha256": "04d6b0ceb8d19f30e55516a45e43c28815d5d5420db0228590374f416073750c"
+		},
+		{
+			"path": "research/tests/test_filter_skin_coreml.py",
+			"bytes": 4714,
+			"sha256": "9f19faf0056b1c25626db1db84f23692bca6bee57810fb26eb9e62479106a3a9"
 		}
 	],
 	"importPatches": [
@@ -3593,6 +3633,20 @@
 				"research/tests/test_body_coreml_capability_worker.py"
 			],
 			"reason": "Reuse a bounded resident capability inspector while validating model, helper and owned-source bytes for every request, including same-size same-mtime CPU archive changes. Keep inspection separate from rendering and restart on executable, source or environment changes. Add optional validated outerRequestId transport metadata to correlate editor requests with workers without changing render inputs, sequence history or output pixels. Tests cover repeated verification, malformed requests, failures and transport-only behavior. No private models or native assets are included."
+		},
+		{
+			"files": [
+				"research/skin_mask_frontend.py",
+				"research/filter_skin_sampling.py",
+				"research/filter_skin_worker.py",
+				"research/filter_skin_sequence.py",
+				"research/filter_skin_coreml.py",
+				"research/tests/test_filter_skin_worker.py",
+				"research/tests/test_filter_skin_sequence.py",
+				"research/tests/test_filter_skin_coreml.py",
+				"research/tests/test_filter_skin_v50.py"
+			],
+			"reason": "Share the verified integer skin session and pin the CPU and Core ML refresh implementations for dual LUT filters. Isolate filter sampling, model profiles and optical flow history from Beauty Lab. Keep the local v5.0 integer model isolated from the v5.1 asynchronous refresh path."
 		}
 	],
 	"sourceWorkingTreeStatus": [

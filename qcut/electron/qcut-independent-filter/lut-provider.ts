@@ -16,13 +16,23 @@ import {
 	loadIndependentGraph,
 	supportsIndependentGraph,
 } from "./graph-data.js";
+import {
+	filterSkinProvider,
+	type FilterSkinProvider,
+} from "./skin-provider.js";
+import { configuredV50Root } from "./skin-profile.js";
+import { findIndependentGraphProfile } from "./graph-profiles.js";
+
+interface ActiveLutSession {
+	session: IndependentFilterSession;
+	title: string;
+	graph: boolean;
+	maskProvider?: FilterSkinProvider;
+}
 
 // One serialized scheduler owns the LRU: eviction never kills an in-flight frame.
 export function createIndependentLutProvider() {
-	const sessions = new Map<
-		string,
-		{ session: IndependentFilterSession; title: string; graph: boolean }
-	>();
+	const sessions = new Map<string, ActiveLutSession>();
 	let tail: Promise<unknown> = Promise.resolve();
 	let pending = 0;
 	let disposed = false;
@@ -35,25 +45,35 @@ export function createIndependentLutProvider() {
 	const useSession = <T>({
 		identity,
 		run,
+		sourceKey,
 	}: {
 		identity: IndependentFilterIdentity;
-		run: (active: {
-			session: IndependentFilterSession;
-			title: string;
-			graph: boolean;
-		}) => Promise<T>;
+		run: (active: ActiveLutSession) => Promise<T>;
+		sourceKey?: string;
 	}) => {
 		if (disposed)
 			return Promise.reject(new Error("Independent LUT provider is disposed."));
 		if (pending >= 8)
 			return Promise.reject(new Error("Independent LUT provider is busy."));
 		const selected = parseIndependentIdentity({ request: identity });
-		const key = `${selected.resourceId}/${selected.version}`;
 		clearTimeout(idle);
 		pending++;
 		const operation = tail
 			.then(async () => {
 				if (disposed) throw new Error("Independent LUT provider is disposed.");
+				const dualLut = findIndependentGraphProfile({
+					identity: selected,
+				})?.dualLut;
+				const maskProvider = dualLut && filterSkinProvider();
+				const key = JSON.stringify([
+					selected.resourceId,
+					selected.version,
+					maskProvider,
+					dualLut?.skinModel === "v50" &&
+						maskProvider !== "jianying-local-skin-v1" &&
+						configuredV50Root(),
+					dualLut && sourceKey,
+				]);
 				let active = sessions.get(key);
 				if (!active) {
 					const catalog = await listIndependentFilters();
@@ -89,7 +109,8 @@ export function createIndependentLutProvider() {
 					}
 					active = {
 						session,
-						title: card.maskProvider ? `${card.title} · 本地模型` : card.title,
+						title: card.title,
+						maskProvider: card.maskProvider,
 						graph,
 					};
 				}
@@ -120,14 +141,15 @@ export function createIndependentLutProvider() {
 			const selected = parseIndependentIdentity({ request: identity });
 			return useSession({
 				identity: selected,
-				run: async ({ title, graph }) =>
-					independentLutSettings({ ...selected, title, graph }),
+				run: async ({ title, graph, maskProvider }) =>
+					independentLutSettings({ ...selected, title, graph, maskProvider }),
 			});
 		},
 		render: (request: IndependentFilterRequest) => {
 			const snapshot = { ...request, rgba: new Uint8Array(request.rgba) };
 			return useSession({
 				identity: snapshot,
+				sourceKey: snapshot.sourceKey,
 				run: ({ session }) => session.render(snapshot),
 			});
 		},

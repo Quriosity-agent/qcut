@@ -1,4 +1,5 @@
 import { dirname } from "node:path";
+import { mapWithConcurrency } from "../lib/map-with-concurrency.js";
 import type {
 	JianyingFilterCatalogCard,
 	JianyingFilterCatalogExport,
@@ -17,9 +18,37 @@ import {
 	type IndependentFilterIdentity,
 } from "./contract.js";
 import { validateIndependentCube, type IndependentCube } from "./lut-data.js";
-import { supportsIndependentGraph } from "./graph-data.js";
-import { findIndependentGraphProfile } from "./graph-profiles.js";
+import {
+	independentGraphPackageRoot,
+	supportsIndependentGraph,
+} from "./graph-data.js";
+import {
+	findIndependentGraphProfile,
+	INDEPENDENT_GRAPH_PROFILES,
+	type IndependentGraphProfile,
+} from "./graph-profiles.js";
 import { isSoftGlowIdentity } from "./soft-glow-contract.js";
+import {
+	filterSkinProvider,
+	type FilterSkinProvider,
+} from "./skin-provider.js";
+import {
+	configuredV50Root,
+	resolveSkinBlit,
+	skinProfileProvider,
+} from "./skin-profile.js";
+
+export function supportsFilterSkin({
+	maskProvider,
+	resourceId,
+	version,
+}: {
+	maskProvider: FilterSkinProvider;
+	resourceId: string;
+	version?: string;
+}) {
+	return Boolean(skinProfileProvider({ maskProvider, resourceId, version }));
+}
 
 export function supportsIndependentLut({
 	card,
@@ -48,8 +77,10 @@ export function supportsIndependentLut({
 
 export function selectIndependentCatalog({
 	catalog,
+	maskProvider = filterSkinProvider(),
 }: {
 	catalog: JianyingFilterCatalogExport;
+	maskProvider?: FilterSkinProvider;
 }): JianyingFilterCatalogExport {
 	const fog: JianyingFilterCatalogCard = {
 		resourceId: QCUT_FOG_RESOURCE,
@@ -76,10 +107,14 @@ export function selectIndependentCatalog({
 							version: card.version ?? "",
 						})))
 		),
-	].map((card) => {
+	].flatMap((card) => {
 		const profile = findIndependentGraphProfile({
 			identity: { resourceId: card.resourceId, version: card.version! },
 		});
+		const selectedProvider = profile?.dualLut
+			? skinProfileProvider({ ...profile, maskProvider })
+			: undefined;
+		if (profile?.dualLut && !selectedProvider) return [];
 		return {
 			...card,
 			...(isSoftGlowIdentity({
@@ -88,9 +123,7 @@ export function selectIndependentCatalog({
 			})
 				? { available: true }
 				: {}),
-			...(profile?.dualLut
-				? { maskProvider: "jianying-local-skin-v1" as const }
-				: {}),
+			...(selectedProvider ? { maskProvider: selectedProvider } : {}),
 			verification: "unverified" as const,
 			independentKind: isSoftGlowIdentity({
 				resourceId: card.resourceId,
@@ -111,8 +144,88 @@ async function exportCatalog(): Promise<JianyingFilterCatalogExport> {
 	return exporter.exportJianyingFilterCatalog();
 }
 
-let cached: Promise<JianyingFilterCatalogExport> | undefined;
-let expires = 0;
+function portableMetadata({
+	profile,
+	includeV50,
+}: {
+	profile: IndependentGraphProfile;
+	includeV50: boolean;
+}):
+	| Pick<
+			JianyingFilterCatalogCard,
+			"implementation" | "requirements" | "lutCount"
+	  >
+	| undefined {
+	if (profile.kind === "steam-sequence")
+		return { implementation: "shader", lutCount: 0 };
+	if (profile.kind === "paper-soft-light")
+		return {
+			implementation: "dual-lut",
+			requirements: ["blit", "skin_seg"],
+			lutCount: 2,
+		};
+	if (includeV50 && profile.dualLut?.skinModel === "v50")
+		return {
+			implementation: "face-ai",
+			requirements: ["blit", "face", "skin_seg"],
+			lutCount: 0,
+		};
+}
+
+// PNG and 3DL packages can lack both SDK metadata and an indexable .vf or .cube.
+async function includeLocalGraphPackages({
+	catalog,
+	includeV50,
+}: {
+	catalog: JianyingFilterCatalogExport;
+	includeV50: boolean;
+}) {
+	const known = new Set(catalog.cards.map(({ resourceId }) => resourceId));
+	const items = INDEPENDENT_GRAPH_PROFILES.flatMap((profile) => {
+		if (known.has(profile.resourceId)) return [];
+		const metadata = portableMetadata({ profile, includeV50 });
+		return metadata ? [{ profile, metadata }] : [];
+	});
+	const verified = await mapWithConcurrency({
+		items,
+		limit: 2,
+		async task({
+			item: { profile, metadata },
+		}): Promise<JianyingFilterCatalogCard[]> {
+			try {
+				if (profile.dualLut) await resolveSkinBlit({ profile });
+				else await independentGraphPackageRoot({ profile });
+			} catch {
+				return [];
+			}
+			const { resourceId, version, title } = profile;
+			return [
+				{
+					resourceId,
+					version,
+					title,
+					categories: [],
+					...metadata,
+					cacheStatus: "cached",
+					available: true,
+					verification: "unverified",
+				},
+			];
+		},
+	});
+	const cards = [...catalog.cards, ...verified.flat()];
+	return { count: cards.length, cards };
+}
+
+let cached:
+	| {
+			maskProvider: FilterSkinProvider;
+			v50Root?: string;
+			packageRoots?: string;
+			expires: number;
+			result: Promise<JianyingFilterCatalogExport>;
+	  }
+	| undefined;
 export function listIndependentFilters({
 	refresh = false,
 	exporter = exportCatalog,
@@ -120,16 +233,36 @@ export function listIndependentFilters({
 	refresh?: boolean;
 	exporter?: () => Promise<JianyingFilterCatalogExport>;
 } = {}) {
-	if (refresh || !cached || Date.now() >= expires) {
-		expires = Date.now() + 60_000;
-		cached = exporter()
-			.then((catalog) => selectIndependentCatalog({ catalog }))
+	const maskProvider = filterSkinProvider();
+	const v50Root =
+		maskProvider === "jianying-local-skin-v1" ? undefined : configuredV50Root();
+	const packageRoots = JSON.stringify(jianyingFilterCacheRoots());
+	if (
+		refresh ||
+		!cached ||
+		cached.maskProvider !== maskProvider ||
+		cached.v50Root !== v50Root ||
+		cached.packageRoots !== packageRoots ||
+		Date.now() >= cached.expires
+	) {
+		const result = exporter()
+			.then((catalog) =>
+				includeLocalGraphPackages({ catalog, includeV50: Boolean(v50Root) })
+			)
+			.then((catalog) => selectIndependentCatalog({ catalog, maskProvider }))
 			.catch((error) => {
-				cached = undefined;
+				if (cached?.result === result) cached = undefined;
 				throw error;
 			});
+		cached = {
+			maskProvider,
+			v50Root,
+			packageRoots,
+			result,
+			expires: Date.now() + 60_000,
+		};
 	}
-	return cached;
+	return cached.result;
 }
 
 export function parseIndependentIdentity({

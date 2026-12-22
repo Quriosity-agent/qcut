@@ -15,12 +15,14 @@
 
 // Types
 export {
+	FILTER_SKIN_PROVIDERS,
 	INDEPENDENT_FILTER_PROVIDERS,
 	isIndependentFilterProvider,
 	isNativeLocalEffectProvider,
 	NATIVE_LOCAL_EFFECT_PROVIDERS,
 } from "./color-providers.js";
 export type {
+	FilterSkinProvider,
 	IndependentFilterProvider,
 	NativeLocalEffectProvider,
 } from "./color-providers.js";

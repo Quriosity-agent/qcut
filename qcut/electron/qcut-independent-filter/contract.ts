@@ -1,4 +1,5 @@
 import type { FilterComparisonAPI } from "./comparison-contract.js";
+import type { FilterSkinProvider } from "./skin-provider.js";
 import type {
 	JianyingFilterLabLoadRendererResult,
 	JianyingFilterLabRenderLocalEffectRequest,
@@ -21,10 +22,11 @@ export interface IndependentFilterIdentity {
 export interface IndependentFilterRequest
 	extends JianyingFilterLabRenderLocalEffectRequest {
 	version: string;
+	maskProvider?: FilterSkinProvider;
 }
 
 export interface IndependentFilterResult {
-	maskProvider?: "jianying-local-skin-v1";
+	maskProvider?: FilterSkinProvider;
 	provider:
 		| typeof QCUT_FOG_PROVIDER
 		| typeof QCUT_LUT_PROVIDER
@@ -55,21 +57,32 @@ export function independentLutSettings({
 	resourceId,
 	version,
 	title,
+	maskProvider,
 	graph = false,
 }: IndependentFilterIdentity & {
 	title: string;
+	maskProvider?: FilterSkinProvider;
 	graph?: boolean;
 }): JianyingFilterLabLoadRendererResult {
+	const maskLabels = {
+		"qcut-onnx-skin-v1": "独立 ONNX 肤色蒙版",
+		"qcut-v50-skin-v1": "独立 ONNX v5.0 肤色蒙版",
+		"qcut-coreml-skin-v1": "独立 Core ML 肤色蒙版",
+		"jianying-local-skin-v1": "剪映本地肤色蒙版",
+	};
 	return {
 		resourceId,
 		version,
-		name: `${title} · QCut Metal`,
+		name: maskProvider
+			? `${title} · ${maskLabels[maskProvider]} · QCut Metal`
+			: `${title} · QCut Metal`,
 		enabled: true,
 		presetId: `qcut-independent-${graph ? "graph" : "lut"}-${resourceId}`,
 		intensity: 100,
 		fidelity: "native-local",
 		nativeEffect: {
 			provider: graph ? QCUT_GRAPH_PROVIDER : QCUT_LUT_PROVIDER,
+			...(maskProvider ? { maskProvider } : {}),
 			resourceId,
 			version,
 		},
