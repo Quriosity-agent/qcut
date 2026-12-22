@@ -2,6 +2,15 @@ import { createHash } from "node:crypto";
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
+import {
+	graphTiledLutPath,
+	invariantAssetPaths,
+	PAPER_OVERLAY,
+	readGraphAssets,
+	SECONDARY_ATLAS,
+	usesCornerOverlay,
+} from "./graph-assets.js";
+export { hashIndependentGraphAssets } from "./graph-assets.js";
 import type { JianyingFilterCatalogCard } from "../jianying-filter/jianying-filter-catalog-export.js";
 import {
 	decodeVfCube,
@@ -15,15 +24,13 @@ import {
 	type IndependentGraphProfile,
 } from "./graph-profiles.js";
 import { encodeIndependentCube, type IndependentCube } from "./lut-data.js";
-
-function usesCornerOverlay({ stages }: { stages?: number }) {
-	return stages === 9 || stages === 11 || stages === 15;
-}
+import { STEAM_PATHS } from "./steam-sequence.js";
 
 export interface IndependentGraphData {
 	profile: IndependentGraphProfile;
 	cube: IndependentCube;
 	skinCube?: IndependentCube;
+	sequence?: readonly Buffer[];
 	overlay?: { width: number; height: number; rgba: Uint8Array };
 }
 
@@ -91,87 +98,7 @@ export async function hashIndependentGraphControls({ root }: { root: string }) {
 	return hash.digest("hex");
 }
 
-function graphTiledLutPath({ kind }: Pick<IndependentGraphProfile, "kind">) {
-	if (kind === "edge-soft-light") return "filter/filter.png";
-	if (kind === "vignette" || kind === "soften") return "image/lut0.png";
-	return "image/filter.png";
-}
-
-const SECONDARY_ATLAS = "oilPaintingTexture/image/filter.png";
-const PAPER_OVERLAY = "image/paper.png";
-
-type GraphAssetProfile = Pick<
-	IndependentGraphProfile,
-	"kind" | "alphaWeighted" | "featureDirectory" | "maskInvariant" | "dualLut"
->;
-
-function graphAssetPaths({ profile }: { profile: GraphAssetProfile }) {
-	if (profile.kind === "film-soft-light") {
-		// Omitting the two neutral passes requires an exact match for both overlays.
-		return [
-			"AmazingFeature/image/filter.png",
-			SECONDARY_ATLAS,
-			"oilPaintingTexture/image/clipname1_000.png",
-			"AmazingFeature_light/image/sticker_009.png",
-		];
-	}
-	if (profile.dualLut) {
-		const { backgroundPath, skinPath, cornerStages } = profile.dualLut;
-		const paths = [backgroundPath, skinPath];
-		if (usesCornerOverlay({ stages: cornerStages }))
-			paths.push("image/src1.png");
-		return paths;
-	}
-	if (profile.maskInvariant) {
-		const paths = invariantAssetPaths({ format: profile.maskInvariant });
-		if (profile.kind === "paper-soft-light") paths.push(PAPER_OVERLAY);
-		return paths;
-	}
-	if (profile.kind === "direct")
-		return [
-			profile.alphaWeighted ? "texture/filter1.3dl" : "texture/filter.3dl",
-		];
-	const paths = [graphTiledLutPath(profile)];
-	if (profile.kind === "vignette") paths.push("image/src1.png");
-	return paths;
-}
-
-export async function hashIndependentGraphAssets({
-	root,
-	profile,
-}: {
-	root: string;
-	profile: GraphAssetProfile;
-}) {
-	const paths = graphAssetPaths({ profile });
-	const chunks = await Promise.all(
-		paths.map(async (path) => {
-			const file =
-				profile.kind === "film-soft-light"
-					? join(root, path)
-					: join(root, profile.featureDirectory ?? "AmazingFeature", path);
-			if ((await stat(file)).size > 16 * 1024 * 1024)
-				throw new Error("Graph asset exceeds size limit.");
-			return { path, bytes: await readFile(file) };
-		})
-	);
-	const hash = createHash("sha256");
-	for (const { path, bytes } of chunks)
-		hash.update(path).update("\0").update(bytes).update("\0");
-	return hash.digest("hex");
-}
-
-function invariantAssetPaths({
-	format,
-}: {
-	format: NonNullable<IndependentGraphProfile["maskInvariant"]>;
-}) {
-	return format !== "tiled"
-		? ["texture/filter_bg.3dl.vf", "texture/filter_skin.3dl.vf"]
-		: ["image/filter_bg.png", "image/filter_skin.png"];
-}
-
-export async function independentGraphPackageRoot({
+async function verifiedGraphPackage({
 	profile,
 }: {
 	profile: IndependentGraphProfile;
@@ -202,13 +129,20 @@ export async function independentGraphPackageRoot({
 		throw new Error(
 			"Independent graph controls changed. This package needs revalidation."
 		);
-	if (
-		(await hashIndependentGraphAssets({ root, profile })) !== profile.assetHash
-	)
+	const { digest, sequence } = await readGraphAssets({ root, profile });
+	if (digest !== profile.assetHash)
 		throw new Error(
 			"Independent graph assets changed. Restore the verified private package."
 		);
-	return root;
+	return { root, sequence };
+}
+
+export async function independentGraphPackageRoot({
+	profile,
+}: {
+	profile: IndependentGraphProfile;
+}) {
+	return (await verifiedGraphPackage({ profile })).root;
 }
 
 export async function loadIndependentGraph({
@@ -221,7 +155,7 @@ export async function loadIndependentGraph({
 	const profile = findIndependentGraphProfile({
 		identity: { resourceId: card.resourceId, version: card.version! },
 	})!;
-	const root = await independentGraphPackageRoot({ profile });
+	const { root, sequence } = await verifiedGraphPackage({ profile });
 	const feature = join(root, profile.featureDirectory ?? "AmazingFeature");
 	if (profile.dualLut) {
 		const cubes = await Promise.all(
@@ -284,6 +218,7 @@ export async function loadIndependentGraph({
 		filePath: join(feature, graphTiledLutPath(profile)),
 	});
 	if (!cube) throw new Error("Independent graph LUT is invalid.");
+	if (sequence) return { profile, cube, sequence };
 	if (profile.kind === "film-soft-light")
 		return {
 			profile,
@@ -346,6 +281,7 @@ export function encodeIndependentGraph({
 		"edge-soft-light",
 		"film-soft-light",
 		"paper-soft-light",
+		"steam-sequence",
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
@@ -361,6 +297,16 @@ export function encodeIndependentGraph({
 	if (detailCode < 0 || (detailCode !== 0 && kind !== 4))
 		throw new Error("Invalid detail-chain variant.");
 	const overlay = graph.overlay;
+	const steam = graph.profile.kind === "steam-sequence";
+	if (
+		steam !== Boolean(graph.sequence) ||
+		(steam &&
+			(graph.cube.size !== 64 ||
+				graph.sequence?.length !== STEAM_PATHS.length ||
+				graph.profile.alphaWeighted ||
+				graph.profile.maskInvariant))
+	)
+		throw new Error("Invalid steam sequence graph.");
 	const dual = graph.profile.dualLut;
 	if (
 		(kind === 11) !== Boolean(dual) ||
