@@ -127,18 +127,9 @@ function fakeWorker({
 }: {
 	outcomes?: Array<{ gap?: { restartFrom: number } }>;
 } = {}) {
-	const run = vi.fn(
-		async ({
-			request: sent,
-		}: {
-			request: {
-				request: string;
-				output: string;
-				report: string;
-				sequence?: unknown;
-			};
-			signal: AbortSignal;
-		}) => {
+	const run = vi.fn<ReturnType<typeof createIndependentBeautyWorker>["run"]>(
+		async ({ request: sent }) => {
+			if (!("request" in sent)) throw new Error("Expected a render request");
 			const outcome = outcomes.shift() ?? {};
 			if (outcome.gap) return outcome;
 			await writeOwnedResult({
@@ -221,8 +212,7 @@ function setup({
 		environment,
 		...(worker
 			? {
-					createWorker: () =>
-						worker as ReturnType<typeof createIndependentBeautyWorker>,
+					createWorker: () => worker,
 				}
 			: { runJob }),
 		...(sessionsDirectory ? { sessionsDirectory } : {}),
@@ -249,6 +239,8 @@ describe("independent body video frames", () => {
 		expect([...result.rgba]).toEqual([11, 20, 30, 255]);
 		expect(worker.run).toHaveBeenCalledTimes(1);
 		const sent = worker.run.mock.calls[0][0];
+		if (!("request" in sent.request))
+			throw new Error("Expected a render request");
 		expect(sent.request.sequence).toEqual(sequence);
 		expect(sent.request).toMatchObject({ outerRequestId: request.requestId });
 		expect(sent.signal.aborted).toBe(false);
@@ -398,6 +390,35 @@ describe("independent photo provider", () => {
 		expect((await provider.inspect()).available).toBe(false);
 		expect(verifyEnvironment).toHaveBeenCalledTimes(1);
 		expect(runJob).not.toHaveBeenCalled();
+	});
+	it("passes the discovered local Bun to the planner when launched without a shell PATH", async () => {
+		const home = vi.spyOn(os, "homedir").mockReturnValue(directory);
+		try {
+			const local = path.join(directory, ".local", "bin");
+			const bun = path.join(local, "bun");
+			await mkdir(local, { recursive: true });
+			await writeFile(bun, "fixture", { mode: 0o755 });
+			const { provider, verifyEnvironment, runJob } = setup({
+				environment: {},
+			});
+			await provider.render({ request });
+			expect(verifyEnvironment).toHaveBeenCalledWith(
+				expect.objectContaining({ bun })
+			);
+			expect(
+				runJob.mock.calls[0][0].environment.QCUT_INDEPENDENT_BEAUTY_BUN
+			).toBe(bun);
+		} finally {
+			home.mockRestore();
+		}
+	});
+	it("rejects an invalid explicit Bun instead of switching to the PATH copy", async () => {
+		await writeFile(path.join(directory, "bun"), "fixture", { mode: 0o755 });
+		const { provider, verifyEnvironment } = setup({
+			environment: { PATH: directory, QCUT_INDEPENDENT_BEAUTY_BUN: directory },
+		});
+		expect((await provider.inspect()).available).toBe(false);
+		expect(verifyEnvironment).not.toHaveBeenCalled();
 	});
 	it("invalidates successful probes when the resolved Bun changes", async () => {
 		const { provider, verifyEnvironment, environment } = setup();
