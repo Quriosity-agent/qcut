@@ -18,7 +18,7 @@ const cube = {
 const skinCube = { ...cube, values: new Float32Array(24).fill(1) };
 describe("hybrid dual catalog", () => {
 	it("pins the graph versions and keeps Core ML-only effects out of the hybrid catalog", () => {
-		expect(HYBRID_DUAL_PROFILES).toHaveLength(130);
+		expect(HYBRID_DUAL_PROFILES).toHaveLength(139);
 		const cards = HYBRID_DUAL_PROFILES.map((p) => ({
 			...p,
 			available: true,
@@ -51,15 +51,13 @@ describe("hybrid dual catalog", () => {
 			})
 		).toBe(false);
 	});
-	it("keeps gray-frame parity failures out of the catalog", () => {
-		for (const id of [
-			"7131290518838938887",
-			"7127655008715230495",
-			"7127675183246200072",
-		])
-			expect(
-				HYBRID_DUAL_PROFILES.some((profile) => profile.resourceId === id)
-			).toBe(false);
+	it("includes the revalidated VF profiles and excludes the legacy skin network", () => {
+		const ids = new Set(
+			HYBRID_DUAL_PROFILES.map(({ resourceId }) => resourceId)
+		);
+		expect(ids.has("7131290518838938887")).toBe(false);
+		expect(ids.has("7127655008715230495")).toBe(true);
+		expect(ids.has("7127675183246200072")).toBe(true);
 	});
 	it("encodes separate LUTs and rejects invalid strengths", () => {
 		const graph = { profile: base, cube, skinCube };
