@@ -42,9 +42,11 @@ function IndependentLutTile({
 	onApply: (card: JianyingFilterCatalogCard) => void;
 }) {
 	const rendererLabel =
-		card.maskProvider === "qcut-onnx-skin-v1"
-			? "双 LUT · ONNX 试验"
-			: RENDERER_LABELS[card.independentKind ?? "lut"];
+		card.maskProvider === "qcut-coreml-skin-v1"
+			? "双 LUT · Core ML 试验"
+			: card.maskProvider === "qcut-onnx-skin-v1"
+				? "双 LUT · ONNX 试验"
+				: RENDERER_LABELS[card.independentKind ?? "lut"];
 	const thumbnail = useJianyingFilterThumbnail({
 		resourceId: card.resourceId,
 		hasThumbnail: true,
