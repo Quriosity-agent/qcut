@@ -80,11 +80,11 @@ def render(*, rgba, short, runtime, sequence=None):
     return mask
 
 
-def serve(*, reader, writer, short, runtime, backend="cpu"):
+def serve(*, reader, writer, short, runtime, backend="cpu", executor=None):
     if cv2.__version__ != "4.12.0":
         raise ValueError("expected OpenCV 4.12.0")
     cv2.setNumThreads(1)
-    sequence = FilterSkinSequence(backend=backend)
+    sequence = FilterSkinSequence(backend=backend, executor=executor)
     while header := reader.read(HEADER.size):
         if len(header) != HEADER.size:
             raise ValueError("truncated filter header")
@@ -99,5 +99,13 @@ def serve(*, reader, writer, short, runtime, backend="cpu"):
 
 
 if __name__ == "__main__":
-    serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, short=int(sys.argv[1]),
-          runtime=Path(sys.argv[2]), backend=sys.argv[3] if len(sys.argv) > 3 else "cpu")
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import nullcontext
+
+    backend = sys.argv[3] if len(sys.argv) > 3 else "cpu"
+    live = sys.argv[4:] == ["--async-init"]
+    if sys.argv[4:] and (not live or backend != "coreml"):
+        raise ValueError("expected --async-init with Core ML")
+    with (ThreadPoolExecutor(max_workers=1) if live else nullcontext()) as loader:
+        serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, short=int(sys.argv[1]),
+              runtime=Path(sys.argv[2]), backend=backend, executor=loader)
