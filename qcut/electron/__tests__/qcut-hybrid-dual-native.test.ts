@@ -18,7 +18,7 @@ const cube = {
 const skinCube = { ...cube, values: new Float32Array(24).fill(1) };
 describe("hybrid dual catalog", () => {
 	it("pins the graph versions and keeps Core ML-only effects out of the hybrid catalog", () => {
-		expect(HYBRID_DUAL_PROFILES).toHaveLength(139);
+		expect(HYBRID_DUAL_PROFILES).toHaveLength(140);
 		const cards = HYBRID_DUAL_PROFILES.map((p) => ({
 			...p,
 			available: true,
@@ -39,7 +39,7 @@ describe("hybrid dual catalog", () => {
 			expect(card.maskProvider).toBe("jianying-local-skin-v1");
 			expect(card.verification).toBe("unverified");
 		}
-		expect(listed.count).toBe(118);
+		expect(listed.count).toBe(119);
 		expect(
 			supportsIndependentGraph({
 				card: { ...cards[0], version: "0".repeat(32) },
@@ -51,11 +51,19 @@ describe("hybrid dual catalog", () => {
 			})
 		).toBe(false);
 	});
-	it("includes the revalidated VF profiles and excludes the legacy skin network", () => {
+	it("includes the revalidated VF profiles and pins Qingti to its v5.0 graph", () => {
 		const ids = new Set(
 			HYBRID_DUAL_PROFILES.map(({ resourceId }) => resourceId)
 		);
-		expect(ids.has("7131290518838938887")).toBe(false);
+		expect(
+			HYBRID_DUAL_PROFILES.find(
+				({ resourceId }) => resourceId === "7131290518838938887"
+			)
+		).toMatchObject({
+			title: "青提",
+			version: "cb96f2309e92262fe45572831ed0a596",
+			dualLut: { format: "adobe-3dl", skinModel: "v50" },
+		});
 		expect(ids.has("7127655008715230495")).toBe(true);
 		expect(ids.has("7127675183246200072")).toBe(true);
 	});
