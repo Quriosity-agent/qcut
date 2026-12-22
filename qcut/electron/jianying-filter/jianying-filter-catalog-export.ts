@@ -78,6 +78,7 @@ export interface JianyingFilterCatalogCard {
 		| "edge-glow"
 		| "edge-soft-light"
 		| "film-soft-light"
+		| "paper-soft-light"
 		| "mask-invariant"
 		| "mask-invariant-sharpen";
 }
