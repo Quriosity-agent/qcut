@@ -30,7 +30,13 @@ function header({ width = 128, height = 128 } = {}) {
 	b.writeUInt32LE(height, 4);
 	return b;
 }
-function harness({ timeoutMs }: { timeoutMs?: number } = {}) {
+function harness({
+	timeoutMs,
+	backend,
+}: {
+	timeoutMs?: number;
+	backend?: "cpu" | "coreml";
+} = {}) {
 	const child = Object.assign(new EventEmitter(), {
 		stdin: new PassThrough(),
 		stdout: new PassThrough(),
@@ -46,7 +52,7 @@ function harness({ timeoutMs }: { timeoutMs?: number } = {}) {
 	vi.mocked(spawn).mockReturnValueOnce(
 		child as unknown as ReturnType<typeof spawn>
 	);
-	const worker = startSkinWorker({ short: 128, paths, timeoutMs });
+	const worker = startSkinWorker({ short: 128, paths, timeoutMs, backend });
 	return { child, worker };
 }
 afterEach(() => {
@@ -55,6 +61,20 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 describe("independent skin model inputs", () => {
+	it.each([
+		["coreml", "live", true],
+		["coreml", undefined, false],
+		["cpu", "live", false],
+	] as const)("selects startup for %s with %s", async (backend, mode, live) => {
+		vi.stubEnv("QCUT_FILTER_COREML_STARTUP", mode);
+		const { worker } = harness({ backend });
+		try {
+			const args = vi.mocked(spawn).mock.calls[0][1];
+			expect(Array.isArray(args) && args.includes("--async-init")).toBe(live);
+		} finally {
+			await worker.dispose();
+		}
+	});
 	it.each([
 		{ type: "blit", width: 128, height: 224 },
 		{ type: "blit", width: 360, height: 640 },
