@@ -21,6 +21,7 @@ export {
 	NATIVE_LOCAL_EFFECT_PROVIDERS,
 } from "./color-providers.js";
 export type {
+	FilterSkinProvider,
 	IndependentFilterProvider,
 	NativeLocalEffectProvider,
 } from "./color-providers.js";
