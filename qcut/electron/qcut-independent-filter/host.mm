@@ -131,6 +131,7 @@ int main(int argc, const char* argv[]) {
             auto sampler = [device newSamplerStateWithDescriptor:samplerDescriptor];
             auto queue = [device newCommandQueue];
             GraphConfig graph{};
+            constexpr uint32_t steamSide = 900;
             if (graphMode) {
                 readExact(&graph, sizeof(graph));
                 const bool light = graph.kind == 11 && isDualSoftLight(graph.detailVariant);
@@ -144,7 +145,9 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Expected a pair of 64-level LUTs");
                 if (paper && (graph.overlayWidth != 800 || graph.overlayHeight != 800 || cubeSize != 64 || graph.alphaWeighted))
                     throw std::runtime_error("Invalid paper soft light graph");
-                if (graph.kind > 14 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                if (graph.kind == 15 && (cubeSize != 64 || graph.alphaWeighted))
+                    throw std::runtime_error("Invalid steam graph");
+                if (graph.kind > 15 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
                     graph.corner < 0 || graph.corner > 1 || (!corner && !light && graph.detailVariant > 2) ||
                     (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
                     (graph.kind != 0 && graph.kind != 4 && !corner && !light && graph.detailVariant) ||
@@ -154,6 +157,7 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Invalid independent graph configuration");
             }
             const bool dualMode = graphMode && graph.kind == 11;
+            const bool steam = graphMode && graph.kind == 15;
             id<MTLTexture> lut;
             id<MTLTexture> skinLut;
             id<MTLTexture> skinMask;
@@ -182,8 +186,8 @@ int main(int argc, const char* argv[]) {
                         lut = makeCube(device, values, cubeSize, dual.sampling == 0);
                         skinLut = makeCube(device, skin, dual.skinSize, dual.sampling == 0);
                     }
-                } else if (graph.kind == 14) {
-                    shader = @"paperSoftLightFrame";
+                } else if (graph.kind == 14 || steam) {
+                    shader = steam ? @"steamFrame" : @"paperSoftLightFrame";
                     lut = makeAtlas(device, values);
                 } else {
                     lut = makeCube(device, values, cubeSize, graph.kind == 0 && graph.detailVariant == 1);
@@ -198,8 +202,10 @@ int main(int argc, const char* argv[]) {
             descriptor.fragmentFunction = [library newFunctionWithName:shader];
             auto pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
             if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
-            id<MTLTexture> overlay = makeTexture(device, graph.overlayWidth ? graph.overlayWidth : 1,
-                                                graph.overlayHeight ? graph.overlayHeight : 1);
+            const uint32_t defaultSide = steam ? steamSide : 1;
+            id<MTLTexture> overlay = makeTexture(device, graph.overlayWidth ? graph.overlayWidth : defaultSide,
+                                                graph.overlayHeight ? graph.overlayHeight : defaultSide);
+            std::vector<uint8_t> steamPixels(steam ? steamSide * steamSide * 4 : 0);
             if (graphMode && graph.overlayWidth) {
                 std::vector<uint8_t> overlayBytes(size_t(graph.overlayWidth) * graph.overlayHeight * 4);
                 readExact(overlayBytes.data(), overlayBytes.size());
@@ -213,7 +219,7 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Unexpected third-party renderer loaded");
             }
             std::cerr << (graphMode ? "qcut-metal-graph-v1" : cubeMode ? "qcut-metal-lut-v1" : "qcut-metal-fog-v1") << " ready; device=" << device.name.UTF8String << "; jianyingLibraries=0\n";
-            const uint32_t ready = dualMode ? 0x51464d33 : 0x51464d31;
+            const uint32_t ready = steam ? 0x51464d34 : dualMode ? 0x51464d33 : 0x51464d31;
             writeExact(&ready, sizeof(ready));
             uint32_t lastWidth = 0, lastHeight = 0;
             id<MTLTexture> original;
@@ -250,6 +256,11 @@ int main(int argc, const char* argv[]) {
                     if (header.strength == 0) {
                         writeExact(bytes.data(), bytes.size());
                         continue;
+                    }
+                    if (steam) {
+                        readExact(steamPixels.data(), steamPixels.size());
+                        [overlay replaceRegion:MTLRegionMake2D(0, 0, steamSide, steamSide) mipmapLevel:0
+                            withBytes:steamPixels.data() bytesPerRow:steamSide * 4];
                     }
                     if (header.width != lastWidth || header.height != lastHeight) {
                         original = makeTexture(device, header.width, header.height);
