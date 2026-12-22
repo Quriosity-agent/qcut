@@ -98,6 +98,7 @@ function graphTiledLutPath({ kind }: Pick<IndependentGraphProfile, "kind">) {
 }
 
 const SECONDARY_ATLAS = "oilPaintingTexture/image/filter.png";
+const PAPER_OVERLAY = "image/paper.png";
 
 type GraphAssetProfile = Pick<
 	IndependentGraphProfile,
@@ -121,8 +122,11 @@ function graphAssetPaths({ profile }: { profile: GraphAssetProfile }) {
 			paths.push("image/src1.png");
 		return paths;
 	}
-	if (profile.maskInvariant)
-		return invariantAssetPaths({ format: profile.maskInvariant });
+	if (profile.maskInvariant) {
+		const paths = invariantAssetPaths({ format: profile.maskInvariant });
+		if (profile.kind === "paper-soft-light") paths.push(PAPER_OVERLAY);
+		return paths;
+	}
 	if (profile.kind === "direct")
 		return [
 			profile.alphaWeighted ? "texture/filter1.3dl" : "texture/filter.3dl",
@@ -253,6 +257,15 @@ export async function loadIndependentGraph({
 				? decodeVfCube({ data: background })
 				: await loadTiledLutCube({ filePath: join(feature, paths[0]) });
 		if (!cube) throw new Error("Invalid mask-invariant LUT.");
+		if (profile.kind === "paper-soft-light")
+			return {
+				profile,
+				cube,
+				overlay: await loadGraphOverlay({
+					feature,
+					relativePath: PAPER_OVERLAY,
+				}),
+			};
 		return { profile, cube };
 	}
 	if (profile.kind === "direct") {
@@ -332,6 +345,7 @@ export function encodeIndependentGraph({
 		"skin-dual-lut",
 		"edge-soft-light",
 		"film-soft-light",
+		"paper-soft-light",
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
@@ -410,7 +424,17 @@ export function encodeIndependentGraph({
 		(graph.cube.size !== 64 || overlay?.width !== 512 || overlay.height !== 512)
 	)
 		throw new Error("Expected a pair of 64-level LUTs.");
-	const needsOverlay = kind === 2 || kind === 13 || hasCorner;
+	const paper = graph.profile.kind === "paper-soft-light";
+	if (
+		paper &&
+		(graph.profile.maskInvariant !== "tiled" ||
+			graph.profile.alphaWeighted ||
+			graph.cube.size !== 64 ||
+			overlay?.width !== 800 ||
+			overlay.height !== 800)
+	)
+		throw new Error("Invalid paper soft light graph.");
+	const needsOverlay = kind === 2 || kind === 13 || paper || hasCorner;
 	if (!needsOverlay && overlay) throw new Error("Unexpected graph overlay.");
 	if (
 		needsOverlay &&
