@@ -1,5 +1,6 @@
 """Optical-flow history and model selection for the dual-LUT filter host."""
 import hashlib
+from concurrent.futures import wait
 from functools import lru_cache
 from pathlib import Path
 
@@ -10,6 +11,10 @@ from independent_session_cache import cpu_session
 from skin_mask_frontend import alpha_texture
 from skin_mask_sequence import (MOTION_REFRESH, ZERO_MOTION,
                                 create_flow, flow_motion, gray_from_bgr, propagate_alpha)
+
+# The reference bridge attempts 20 warmups at 50 ms intervals. Its first
+# algorithm call creates the effect; the second runs the integer model.
+LIVE_BOOTSTRAP_SECONDS = (20 - 1) * .050
 
 SCENE_CHANGE_FRACTION = np.float32(.01)
 FLOAT_SHA256 = "b7e5af532338819f98c10b6e79ae42fb425d5c6b58b161f6be02ba57a2af13f2"
@@ -85,8 +90,10 @@ def filter_flow(*, flow, gray, previous):
 
 class FilterSkinSequence:
     def __init__(self, *, backend="cpu", ready=None, executor=None):
-        if backend not in ("cpu", "coreml"):
-            raise ValueError("unknown float skin backend")
+        if backend not in ("cpu", "coreml", "v50"):
+            raise ValueError("unknown skin backend")
+        if backend == "v50" and (executor is not None or ready is not None):
+            raise ValueError("v5.0 has no floating backend")
         self.backend = backend
         if executor is not None and ready is not None:
             raise ValueError("supply a loader or a replay event source, not both")
@@ -99,19 +106,28 @@ class FilterSkinSequence:
         self.session = None
 
     def _predict(self, *, tensor, runtime, integer, initial=False):
+        if self.backend == "v50":
+            return integer()
         if self.session is not None:
             return float_mask(tensor=tensor, session=self.session)
         options = dict(runtime=runtime, width=tensor.shape[2],
                        height=tensor.shape[1], backend=self.backend)
+        # Core ML graph creation can hold the GIL. Queue it after the first
+        # integer call so a blocking compile cannot complete inside that call.
+        fresh = integer()
         if initial and self.executor is not None:
             if self.loading is not None:
                 self.loading.cancel()
             self.loading = self.executor.submit(float_session, **options)
-        fresh = integer()
         # A completed load affects only the next real prediction. Synchronous
         # workers prepare the float backend at the first motion refresh.
         if self.loading is not None:
-            if self.loading.done():
+            if initial and self.backend == "coreml":
+                # Bootstrap repeats can finish the load but cannot promote it.
+                completed, _ = wait((self.loading,), timeout=LIVE_BOOTSTRAP_SECONDS)
+                if completed:
+                    self.loading.result()
+            elif self.loading.done():
                 self.session = self.loading.result()
                 self.loading = None
         else:
