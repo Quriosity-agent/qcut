@@ -1,9 +1,11 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
 import type { ModelFeature } from "./paths.js";
 import { ModelAccessError } from "./release.js";
 
 type Pack = {
-	feature: ModelFeature;
+	feature: ModelFeature | "beauty-runtime";
 	name: string;
 };
 
@@ -19,8 +21,52 @@ type Result = {
 	text: string;
 };
 
-async function prepare({ packs, offline, zh }: Request) {
+function beautyEngineRoot() {
+	if (app.isPackaged)
+		return path.join(process.resourcesPath, "independent-beauty");
+	const development = path.resolve(
+		__dirname,
+		"../../research/independent-beauty"
+	);
+	return existsSync(path.join(development, "source-manifest.json"))
+		? development
+		: path.resolve(__dirname, "../../../research/independent-beauty");
+}
+
+async function preparePack({
+	feature,
+	offline,
+	includeSkeleton,
+}: {
+	feature: Pack["feature"];
+	offline: boolean;
+	includeSkeleton: boolean;
+}) {
+	const options = { offline, checkOnly: offline };
+	if (feature === "beauty-runtime") {
+		const { ensureBeautyRuntime } = await import("./beauty-runtime.js");
+		return ensureBeautyRuntime({
+			...options,
+			engineRoot: beautyEngineRoot(),
+			includeSkeleton,
+		});
+	}
 	const { ensureFeature } = await import("./manager.js");
+	return ensureFeature({ feature, ...options });
+}
+
+function refreshBeautyWindows() {
+	for (const win of BrowserWindow.getAllWindows()) {
+		if (win.isDestroyed()) continue;
+		void win.webContents
+			.executeJavaScript(
+				"window.dispatchEvent(new CustomEvent('qcut:beauty-runtime-installed'))"
+			)
+			.catch(() => {});
+	}
+}
+
+async function prepare({ packs, offline, zh }: Request) {
 	const verified = zh ? "本地已验证" : "Verified locally";
 	const installed = zh ? "已安装并验证" : "Installed and verified";
 	const unavailable = zh ? "模型不可用" : "Model unavailable";
@@ -28,10 +74,10 @@ async function prepare({ packs, offline, zh }: Request) {
 	return packs.reduce<Promise<Result[]>>(async (prior, { feature, name }) => {
 		const rows = await prior;
 		try {
-			const { cached } = await ensureFeature({
+			const { cached } = await preparePack({
 				feature,
 				offline,
-				checkOnly: offline,
+				includeSkeleton: packs.length === 1,
 			});
 			const status = cached || offline ? verified : installed;
 			rows.push({
@@ -81,6 +127,25 @@ function report({
 				: "Downloads require GitHub CLI (gh). Sign in with an account that can access the private model repository and retry."
 		);
 	}
+	if (packs.some(({ feature }) => feature === "beauty-runtime")) {
+		if (
+			process.env.QCUT_INDEPENDENT_BEAUTY_RUNTIME ||
+			process.env.QCUT_INDEPENDENT_BEAUTY_PYTHON
+		) {
+			notes.push(
+				zh
+					? "当前的自定义运行时或 Python 路径仍然优先。"
+					: "Your custom runtime or Python path still takes precedence."
+			);
+		}
+		if (failed) {
+			notes.push(
+				zh
+					? "独立美颜需要 Python 3.12、uv、Bun 和支持 Metal 的 Mac。离线首次安装还需 Python 依赖包。"
+					: "Independent Beauty requires Python 3.12, uv, Bun and a Metal-capable Mac. Offline setup also needs cached Python packages."
+			);
+		}
+	}
 	if (packs.some(({ feature }) => feature === "body-photo")) {
 		notes.push(
 			zh
@@ -126,6 +191,12 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 			name: zh ? "滤镜肤区蒙版 v5.0" : "Filter Skin Masks v5.0",
 		},
 	];
+	if (process.platform === "darwin") {
+		packs.push({
+			feature: "beauty-runtime",
+			name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
+		});
+	}
 	let busy = false;
 
 	function action({
@@ -147,6 +218,14 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				win?.setProgressBar(2);
 				const request = { packs: selected, offline, zh };
 				const rows = await prepare(request);
+				if (
+					!offline &&
+					selected.some(
+						({ feature }, index) =>
+							feature === "beauty-runtime" && rows[index].ok
+					)
+				)
+					refreshBeautyWindows();
 				const options = report({ ...request, rows });
 				if (win && !win.isDestroyed())
 					await dialog.showMessageBox(win, options);
