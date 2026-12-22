@@ -64,6 +64,9 @@ describe("filter skin backend selection", () => {
 		expect(
 			filterSkinProvider({ environment: { [backend]: "independent" } })
 		).toBe("qcut-onnx-skin-v1");
+		expect(
+			filterSkinProvider({ environment: { [backend]: "independent-coreml" } })
+		).toBe("qcut-coreml-skin-v1");
 	});
 
 	it.each([
@@ -112,6 +115,16 @@ describe("filter skin backend selection", () => {
 			independent
 		);
 		expect(exporter).toHaveBeenCalledTimes(2);
+		vi.stubEnv(backend, "independent-coreml");
+		const coreml = await catalog.listIndependentFilters({ exporter });
+		expect(coreml.count).toBe(121);
+		expect(
+			coreml.cards.filter((card) => card.maskProvider === "qcut-coreml-skin-v1")
+		).toHaveLength(120);
+		expect(
+			coreml.cards.some((card) => card.resourceId === unsupported.resourceId)
+		).toBe(false);
+		expect(exporter).toHaveBeenCalledTimes(3);
 	});
 
 	it("rejects an unsupported CLI profile even with a card from the legacy catalog", async () => {
@@ -128,6 +141,7 @@ describe("filter skin backend selection", () => {
 
 	it.each([
 		"independent",
+		"independent-coreml",
 		"jianying-local",
 	])("preserves interleaved layer history under %s", async (value) => {
 		vi.stubEnv(backend, value);
