@@ -10,6 +10,8 @@ const accessMessage =
 	"Private model access unavailable. Check your connection and run gh auth login with an account that can read qcut-models.";
 const runFile = promisify(execFile);
 
+export class ModelAccessError extends Error {}
+
 export interface ReleaseAsset {
 	name: string;
 	tag: string;
@@ -46,7 +48,7 @@ async function metadata({ endpoint }: { endpoint: string }): Promise<unknown> {
 		return JSON.parse(stdout);
 	} catch {
 		// gh error output can contain temporary asset URLs and authentication details.
-		throw new Error(accessMessage);
+		throw new ModelAccessError(accessMessage);
 	}
 }
 
@@ -72,7 +74,7 @@ export async function authorizedAssetId({
 		!isRecord(repo.permissions) ||
 		repo.permissions.pull !== true
 	) {
-		throw new Error(
+		throw new ModelAccessError(
 			"Model repository identity, private visibility or read permission check failed."
 		);
 	}
@@ -126,7 +128,7 @@ export async function downloadAsset({ asset }: { asset: ReleaseAsset }) {
 	async function* bytes() {
 		try {
 			for await (const chunk of child.stdout) yield chunk;
-			if (!(await completed)) throw new Error(accessMessage);
+			if (!(await completed)) throw new ModelAccessError(accessMessage);
 		} finally {
 			if (child.exitCode === null && !child.killed) child.kill();
 		}
