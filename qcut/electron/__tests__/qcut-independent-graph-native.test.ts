@@ -19,6 +19,50 @@ describe.skipIf(
 	process.platform !== "darwin" ||
 		process.env.QCUT_INDEPENDENT_METAL_TEST !== "1"
 )("real independent graph Metal", () => {
+	it("center-crops Club paper on both axes and scales the blend with intensity", async () => {
+		const profile = INDEPENDENT_GRAPH_PROFILES.find(
+			(p) => p.kind === "paper-soft-light"
+		)!;
+		const paper = new Uint8Array(800 * 800 * 4).fill(255);
+		for (let y = 0; y < 800; y++) {
+			for (let x = 0; x < 800; x++) {
+				const offset = (y * 800 + x) * 4;
+				paper[offset] = x < 200 ? 0 : 255;
+				paper[offset + 1] = y < 200 ? 0 : 255;
+			}
+		}
+		const session = await createIndependentFilterSession({
+			identity: profile,
+			graph: {
+				profile,
+				cube: { size: 64, values: new Float32Array(64 ** 3 * 3).fill(0.25) },
+				overlay: { width: 800, height: 800, rgba: paper },
+			},
+		});
+		const rgba = new Uint8Array(16).fill(255);
+		const render = async ({
+			width,
+			intensity,
+		}: {
+			width: number;
+			intensity: number;
+		}) =>
+			session.render({ ...profile, width, height: 4 / width, rgba, intensity });
+		try {
+			const wide = await render({ width: 4, intensity: 100 });
+			expect(wide.maskProvider).toBeUndefined();
+			expect(Array.from(wide.rgba.slice(0, 4))).toEqual([45, 89, 89, 255]);
+			expect(Array.from(wide.rgba.slice(-4))).toEqual([89, 89, 89, 255]);
+			const tall = await render({ width: 1, intensity: 100 });
+			expect(Array.from(tall.rgba.slice(0, 4))).toEqual([89, 89, 89, 255]);
+			expect(Array.from(tall.rgba.slice(-4))).toEqual([89, 45, 89, 255]);
+			const half = await render({ width: 4, intensity: 50 });
+			expect(Array.from(half.rgba.slice(0, 4))).toEqual([148, 168, 168, 255]);
+			expect((await render({ width: 4, intensity: 0 })).rgba).toEqual(rgba);
+		} finally {
+			await session.dispose();
+		}
+	}, 120_000);
 	it("reuses film soft-light surfaces across odd-sized frame changes", async () => {
 		const profile = INDEPENDENT_GRAPH_PROFILES.find(
 			(p) => p.kind === "film-soft-light"
