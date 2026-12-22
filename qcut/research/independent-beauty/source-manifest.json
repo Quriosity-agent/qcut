@@ -2729,8 +2729,8 @@
 		},
 		{
 			"path": "research/filter_skin_worker.py",
-			"bytes": 6218,
-			"sha256": "068cc344403742a5ab3bcd86466db185aeb534158c75fb97e0faf6f0f02fb770"
+			"bytes": 6800,
+			"sha256": "7e5d6c33b95cfdd55417cb8ba913f1d83b8cbc34389a51e38f01ef6262099ec4"
 		},
 		{
 			"path": "research/filter_skin_sequence.py",
@@ -2754,8 +2754,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_skin_v50.py",
-			"bytes": 4660,
-			"sha256": "c3f4a090f26903a0255e2b46e30edfe7dad643af1105c5630be6f1e3406ddde2"
+			"bytes": 5847,
+			"sha256": "04d6b0ceb8d19f30e55516a45e43c28815d5d5420db0228590374f416073750c"
 		},
 		{
 			"path": "research/tests/test_filter_skin_coreml.py",
