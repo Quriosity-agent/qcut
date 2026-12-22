@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { BeautyLabIndependentStatus } from "@/types/electron";
+import { onBeautyRuntimeInstalled } from "./independent-runtime-events";
 
 interface IndependentPortraitRuntimeState {
 	status: BeautyLabIndependentStatus | null;
@@ -19,35 +20,32 @@ export function useIndependentPortraitStatus({
 	});
 	useEffect(() => {
 		if (!enabled) return;
-		let active = true;
-		const clearInspection = () => {
-			active = false;
+		let generation = 0;
+		async function refresh() {
+			const current = ++generation;
 			setState({ status: null, error: null, loading: true });
-		};
-		setState({ status: null, error: null, loading: true });
-		const inspect = window.electronAPI?.beautyLab?.inspectIndependent;
-		if (!inspect) {
-			setState({
-				status: null,
-				error: "Requires QCut Desktop",
-				loading: false,
-			});
-			return clearInspection;
-		}
-		void inspect().then(
-			(status) => {
-				if (active) setState({ status, error: null, loading: false });
-			},
-			(error: unknown) => {
-				if (active)
+			try {
+				const inspect = window.electronAPI?.beautyLab?.inspectIndependent;
+				if (!inspect) throw new Error("Requires QCut Desktop");
+				const status = await inspect();
+				if (current === generation)
+					setState({ status, error: null, loading: false });
+			} catch (error) {
+				if (current === generation)
 					setState({
 						status: null,
 						error: error instanceof Error ? error.message : String(error),
 						loading: false,
 					});
 			}
-		);
-		return clearInspection;
+		}
+		const unsubscribe = onBeautyRuntimeInstalled({ refresh });
+		void refresh();
+		return () => {
+			generation++;
+			unsubscribe();
+			setState({ status: null, error: null, loading: true });
+		};
 	}, [enabled]);
 	return enabled ? state : { status: null, error: null, loading: false };
 }
