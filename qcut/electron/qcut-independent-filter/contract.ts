@@ -66,6 +66,7 @@ export function independentLutSettings({
 }): JianyingFilterLabLoadRendererResult {
 	const maskLabels = {
 		"qcut-onnx-skin-v1": "独立 ONNX 肤色蒙版",
+		"qcut-v50-skin-v1": "独立 ONNX v5.0 肤色蒙版",
 		"qcut-coreml-skin-v1": "独立 Core ML 肤色蒙版",
 		"jianying-local-skin-v1": "剪映本地肤色蒙版",
 	};
