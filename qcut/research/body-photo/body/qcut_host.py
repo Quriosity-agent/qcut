@@ -10,7 +10,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from runtime_paths import RUNTIME_ENV, runtime_root
+from runtime_paths import RUNTIME_ENV, runtime_root, skeleton_root
 
 
 BODY_ROOT = Path(__file__).resolve().parent
@@ -38,7 +38,7 @@ def state_path(*, text):
     if not state.is_absolute() or any(parent.is_symlink() for parent in (state, *state.parents)):
         raise ValueError("owned state must be an absolute directory without symlinks")
     resolved = state.resolve()
-    for protected in (BODY_ROOT, runtime_root(body_root=BODY_ROOT)):
+    for protected in (BODY_ROOT, runtime_root(body_root=BODY_ROOT), skeleton_root(body_root=BODY_ROOT)):
         if resolved.is_relative_to(protected.resolve()) or protected.resolve().is_relative_to(resolved):
             raise ValueError("owned state must be separate from application sources and runtime")
     return state
