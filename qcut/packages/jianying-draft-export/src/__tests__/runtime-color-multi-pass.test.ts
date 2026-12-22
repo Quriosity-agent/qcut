@@ -90,6 +90,45 @@ describe("multi-pass color snapshot validation", () => {
 		).not.toThrow();
 	});
 
+	const graph = {
+		provider: "qcut-metal-graph-v1",
+		resourceId: "7131290518838938887",
+		version: "cb96f2309e92262fe45572831ed0a596",
+	};
+
+	it.each([
+		{ ...graph },
+		{ ...graph, maskProvider: "qcut-onnx-skin-v1" },
+		{ ...graph, maskProvider: "qcut-coreml-skin-v1" },
+		{ ...graph, maskProvider: "qcut-v50-skin-v1" },
+		{ ...graph, maskProvider: "jianying-local-skin-v1" },
+	])("accepts a saved graph with mask provider $maskProvider", (nativeEffect) => {
+		expect(() =>
+			validateColorMultiPassRuntime({
+				path: "$.color.multiPass",
+				value: { ...createMultiPass(), fidelity: "native-local", nativeEffect },
+			})
+		).not.toThrow();
+	});
+
+	it.each([
+		{ ...graph, maskProvider: "unknown" },
+		{ ...graph, maskProvider: null },
+		{ ...graph, maskProvider: 1 },
+		{
+			...graph,
+			provider: "jianying-local-effect-v1",
+			maskProvider: "qcut-onnx-skin-v1",
+		},
+	])("rejects an invalid skin mask selection %o", (nativeEffect) => {
+		expect(() =>
+			validateColorMultiPassRuntime({
+				path: "$.color.multiPass",
+				value: { ...createMultiPass(), fidelity: "native-local", nativeEffect },
+			})
+		).toThrow(/nativeEffect\.maskProvider/);
+	});
+
 	it("requires provider metadata for local-native fidelity", () => {
 		const settings = { ...createMultiPass(), fidelity: "native-local" };
 		expect(() =>
