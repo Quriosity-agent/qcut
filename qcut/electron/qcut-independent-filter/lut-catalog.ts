@@ -24,28 +24,18 @@ import {
 	filterSkinProvider,
 	type FilterSkinProvider,
 } from "./skin-provider.js";
-import { supportsIndependentSkin } from "./skin-profile.js";
-import { COREML_DUAL_PROFILES } from "./graph-profiles-dual-coreml.js";
-import { DUAL_CORNER_PROFILES } from "./graph-profiles-dual-corner.js";
-
-const coremlOnly = new Set(
-	[...DUAL_CORNER_PROFILES, ...COREML_DUAL_PROFILES].map(
-		({ resourceId }) => resourceId
-	)
-);
+import { configuredV50Root, skinProfileProvider } from "./skin-profile.js";
 
 export function supportsFilterSkin({
 	maskProvider,
 	resourceId,
+	version,
 }: {
 	maskProvider: FilterSkinProvider;
 	resourceId: string;
+	version?: string;
 }) {
-	if (coremlOnly.has(resourceId)) return maskProvider === "qcut-coreml-skin-v1";
-	return (
-		maskProvider === "jianying-local-skin-v1" ||
-		supportsIndependentSkin({ resourceId })
-	);
+	return Boolean(skinProfileProvider({ maskProvider, resourceId, version }));
 }
 
 export function supportsIndependentLut({
@@ -109,11 +99,10 @@ export function selectIndependentCatalog({
 		const profile = findIndependentGraphProfile({
 			identity: { resourceId: card.resourceId, version: card.version! },
 		});
-		if (
-			profile?.dualLut &&
-			!supportsFilterSkin({ maskProvider, resourceId: card.resourceId })
-		)
-			return [];
+		const selectedProvider = profile?.dualLut
+			? skinProfileProvider({ ...profile, maskProvider })
+			: undefined;
+		if (profile?.dualLut && !selectedProvider) return [];
 		return {
 			...card,
 			...(isSoftGlowIdentity({
@@ -122,7 +111,7 @@ export function selectIndependentCatalog({
 			})
 				? { available: true }
 				: {}),
-			...(profile?.dualLut ? { maskProvider } : {}),
+			...(selectedProvider ? { maskProvider: selectedProvider } : {}),
 			verification: "unverified" as const,
 			independentKind: isSoftGlowIdentity({
 				resourceId: card.resourceId,
@@ -146,6 +135,7 @@ async function exportCatalog(): Promise<JianyingFilterCatalogExport> {
 let cached:
 	| {
 			maskProvider: FilterSkinProvider;
+			v50Root?: string;
 			expires: number;
 			result: Promise<JianyingFilterCatalogExport>;
 	  }
@@ -158,10 +148,13 @@ export function listIndependentFilters({
 	exporter?: () => Promise<JianyingFilterCatalogExport>;
 } = {}) {
 	const maskProvider = filterSkinProvider();
+	const v50Root =
+		maskProvider === "jianying-local-skin-v1" ? undefined : configuredV50Root();
 	if (
 		refresh ||
 		!cached ||
 		cached.maskProvider !== maskProvider ||
+		cached.v50Root !== v50Root ||
 		Date.now() >= cached.expires
 	) {
 		const result = exporter()
@@ -170,7 +163,7 @@ export function listIndependentFilters({
 				if (cached?.result === result) cached = undefined;
 				throw error;
 			});
-		cached = { maskProvider, result, expires: Date.now() + 60_000 };
+		cached = { maskProvider, v50Root, result, expires: Date.now() + 60_000 };
 	}
 	return cached.result;
 }
