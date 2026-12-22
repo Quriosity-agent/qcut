@@ -798,8 +798,8 @@
 		},
 		{
 			"path": "research/setup.sh",
-			"bytes": 647,
-			"sha256": "d78003e20f7cf73761e3c99a54423c08fd9538b854fa95c58951cbfdb255bcbc",
+			"bytes": 522,
+			"sha256": "25f338902d44733bc536edcd8c72d649c69e223c0f3c7f46c7080c57fc9607cd",
 			"sourceSha256": "d78003e20f7cf73761e3c99a54423c08fd9538b854fa95c58951cbfdb255bcbc"
 		},
 		{
@@ -3665,6 +3665,10 @@
 				"research/tests/test_body_video_models.py"
 			],
 			"reason": "Share the photo skeleton pack with warm CPU video. Verify the app loader, manifest and graphs, preserve explicit CPU and Swing paths, and test incomplete packs and profile isolation."
+		},
+		{
+			"files": ["research/setup.sh"],
+			"reason": "Keep the validated OpenCV 4.12 optical flow implementation and resolve its declared NumPy dependency with the rest of the Python environment. Verify dependencies before running inference."
 		}
 	],
 	"sourceWorkingTreeStatus": [
