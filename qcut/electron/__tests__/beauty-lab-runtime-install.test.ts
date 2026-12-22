@@ -121,6 +121,33 @@ describe("external independent runtime installation", () => {
 			await readFile(path.join(sourceRoot, requirements.files[0].path))
 		).toEqual(bytes);
 	});
+	it("resolves every pin together, checks the result and preserves offline wheel settings", async () => {
+		const { options, runJob, verifyEnvironment } = setup();
+		const environment = {
+			UV_OFFLINE: "1",
+			UV_NO_INDEX: "1",
+			UV_FIND_LINKS: path.join(root, "local wheels"),
+		};
+		await installIndependentBeautyRuntime({ ...options, environment });
+		const python = path.join(destination, ".venv/bin/python");
+		expect(runJob).toHaveBeenCalledTimes(3);
+		const [, [install], [check]] = runJob.mock.calls;
+		expect(install.args).toEqual([
+			"pip",
+			"install",
+			"--python",
+			python,
+			...Object.entries(independentBeautyPythonPackages).map(
+				([name, version]) => `${name}==${version}`
+			),
+		]);
+		expect(install.environment).toMatchObject(environment);
+		expect(check.args).toEqual(["pip", "check", "--python", python]);
+		expect(check.environment).toMatchObject(environment);
+		expect(runJob.mock.invocationCallOrder.at(-1)).toBeLessThan(
+			verifyEnvironment.mock.invocationCallOrder[0]
+		);
+	});
 	it("refuses an existing install without changing its contents", async () => {
 		await mkdir(destination, { recursive: true });
 		await writeFile(path.join(destination, "keep"), "previous");
@@ -184,6 +211,7 @@ describe("external independent runtime installation", () => {
 			"dependency install failed"
 		);
 		await expect(lstat(destination)).rejects.toThrow();
+		expect(options.verifyEnvironment).not.toHaveBeenCalled();
 		expect(
 			await readFile(path.join(sourceRoot, requirements.files[0].path))
 		).toEqual(bytes);
