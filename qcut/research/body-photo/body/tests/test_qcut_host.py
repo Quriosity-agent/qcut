@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import qcut_host
 from qcut_parent import ParentWatch
-from runtime_paths import RUNTIME_ENV, runtime_root
+from runtime_paths import RUNTIME_ENV, SKELETON_ENV, runtime_root, skeleton_root
 
 
 class RuntimeBoundaryTests(unittest.TestCase):
@@ -37,6 +37,33 @@ class RuntimeBoundaryTests(unittest.TestCase):
                     runtime_root(body_root=self.root / "source")
         with patch.dict(os.environ, {RUNTIME_ENV: str(self.root)}):
             self.assertEqual(runtime_root(body_root=self.root / "source"), self.root)
+
+    def test_managed_skeleton_is_separate_from_runtime_and_survives_renderer_cleanup(self):
+        from render import engine_environment, validate_paths
+
+        runtime, pack = self.root / "runtime", self.root / "pack"
+        runtime.mkdir()
+        pack.mkdir()
+        source = self.root / "source"
+        image = self.root / "input.png"
+        image.write_bytes(b"input")
+        with patch.dict(os.environ, {RUNTIME_ENV: str(runtime)}, clear=True):
+            self.assertEqual(skeleton_root(body_root=source), runtime / "body-portable")
+            os.environ[SKELETON_ENV] = str(pack)
+            os.environ["QCUT_OTHER"] = "ignored"
+            with engine_environment(body_root=source, backend="cpu"):
+                self.assertEqual(skeleton_root(body_root=source), pack)
+                self.assertEqual(runtime_root(body_root=source), runtime)
+                self.assertNotIn("QCUT_OTHER", os.environ)
+            with self.assertRaisesRegex(ValueError, "separate"):
+                qcut_host.state_path(text=str(pack / "state"))
+            with self.assertRaisesRegex(ValueError, "runtime data"):
+                validate_paths(image=image, output=pack / "output.png", report=self.root / "report.json",
+                               body_root=source)
+            for invalid in ("relative", str(self.root / "missing")):
+                os.environ[SKELETON_ENV] = invalid
+                with self.assertRaisesRegex(ValueError, "existing absolute"):
+                    skeleton_root(body_root=source)
 
     def test_runtime_adapter_rejects_symlink(self):
         link = self.root / "link"
