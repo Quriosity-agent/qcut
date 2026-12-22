@@ -109,14 +109,14 @@ describe("independent graph asset contracts", () => {
 	])("rejects malformed or unsupported 3DL data", (text) => {
 		expect(() => parseAdobeThreeDl({ text })).toThrow();
 	});
-	it("pins 46 non-dual and 130 dual graph identities without importing old parity labels", () => {
-		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(176);
+	it("pins 47 non-dual and 130 dual graph identities without importing old parity labels", () => {
+		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(177);
 		expect(INDEPENDENT_GRAPH_PROFILES.filter((p) => !p.dualLut)).toHaveLength(
-			46
+			47
 		);
 		expect(
 			new Set(INDEPENDENT_GRAPH_PROFILES.map((p) => p.resourceId)).size
-		).toBe(176);
+		).toBe(177);
 		for (const p of INDEPENDENT_GRAPH_PROFILES) {
 			expect(p.controlHash).toMatch(/^[a-f0-9]{64}$/);
 			expect(p.assetHash).toMatch(/^[a-f0-9]{64}$/);
@@ -139,6 +139,7 @@ describe("independent graph asset contracts", () => {
 			["edge-glow", 8],
 			["mask-invariant", 9],
 			["mask-invariant-sharpen", 10],
+			["edge-soft-light", 12],
 		] as const) {
 			const encoded = encodeIndependentGraph({
 				graph: { profile: { ...profile, kind }, cube },
