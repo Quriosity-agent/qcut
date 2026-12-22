@@ -37,20 +37,24 @@ export function supportsIndependentGraph({
 				identity: { resourceId: card.resourceId, version: card.version },
 			})
 		: undefined;
-	const allowedRequirements = profile?.dualLut
-		? ["blit", "skin_seg", "face", "ext_texture_producer", "texture_blit"]
-		: profile?.maskInvariant
-			? ["blit", "skin_seg", "face"]
-			: ["blit"];
+	if (!profile) return false;
+	const allowedRequirements = ["blit"];
+	if (profile.dualLut || profile.maskInvariant)
+		allowedRequirements.push("skin_seg");
+	if (
+		profile.dualLut ||
+		profile.maskInvariant ||
+		profile.kind === "film-soft-light"
+	)
+		allowedRequirements.push("face");
+	if (profile.dualLut)
+		allowedRequirements.push("ext_texture_producer", "texture_blit");
 	return Boolean(
 		card.available &&
 			card.cacheStatus === "cached" &&
 			card.version &&
 			!card.sdkModel &&
-			!card.requirements?.some(
-				(value) => !allowedRequirements.includes(value)
-			) &&
-			profile
+			!card.requirements?.some((value) => !allowedRequirements.includes(value))
 	);
 }
 
@@ -93,39 +97,55 @@ function graphTiledLutPath({ kind }: Pick<IndependentGraphProfile, "kind">) {
 	return "image/filter.png";
 }
 
+const SECONDARY_ATLAS = "oilPaintingTexture/image/filter.png";
+
+type GraphAssetProfile = Pick<
+	IndependentGraphProfile,
+	"kind" | "alphaWeighted" | "featureDirectory" | "maskInvariant" | "dualLut"
+>;
+
+function graphAssetPaths({ profile }: { profile: GraphAssetProfile }) {
+	if (profile.kind === "film-soft-light") {
+		// Omitting the two neutral passes requires an exact match for both overlays.
+		return [
+			"AmazingFeature/image/filter.png",
+			SECONDARY_ATLAS,
+			"oilPaintingTexture/image/clipname1_000.png",
+			"AmazingFeature_light/image/sticker_009.png",
+		];
+	}
+	if (profile.dualLut) {
+		const { backgroundPath, skinPath, cornerStages } = profile.dualLut;
+		const paths = [backgroundPath, skinPath];
+		if (usesCornerOverlay({ stages: cornerStages }))
+			paths.push("image/src1.png");
+		return paths;
+	}
+	if (profile.maskInvariant)
+		return invariantAssetPaths({ format: profile.maskInvariant });
+	if (profile.kind === "direct")
+		return [
+			profile.alphaWeighted ? "texture/filter1.3dl" : "texture/filter.3dl",
+		];
+	const paths = [graphTiledLutPath(profile)];
+	if (profile.kind === "vignette") paths.push("image/src1.png");
+	return paths;
+}
+
 export async function hashIndependentGraphAssets({
 	root,
 	profile,
 }: {
 	root: string;
-	profile: Pick<
-		IndependentGraphProfile,
-		"kind" | "alphaWeighted" | "featureDirectory" | "maskInvariant" | "dualLut"
-	>;
+	profile: GraphAssetProfile;
 }) {
-	const paths = profile.dualLut
-		? [
-				profile.dualLut.backgroundPath,
-				profile.dualLut.skinPath,
-				...(usesCornerOverlay({ stages: profile.dualLut.cornerStages })
-					? ["image/src1.png"]
-					: []),
-			]
-		: profile.maskInvariant
-			? invariantAssetPaths({ format: profile.maskInvariant })
-			: profile.kind === "direct"
-				? [profile.alphaWeighted ? "texture/filter1.3dl" : "texture/filter.3dl"]
-				: [
-						graphTiledLutPath(profile),
-						...(profile.kind === "vignette" ? ["image/src1.png"] : []),
-					];
+	const paths = graphAssetPaths({ profile });
 	const chunks = await Promise.all(
 		paths.map(async (path) => {
-			const file = join(
-				root,
-				profile.featureDirectory ?? "AmazingFeature",
-				path
-			);
+			const file =
+				profile.kind === "film-soft-light"
+					? join(root, path)
+					: join(root, profile.featureDirectory ?? "AmazingFeature", path);
 			if ((await stat(file)).size > 16 * 1024 * 1024)
 				throw new Error("Graph asset exceeds size limit.");
 			return { path, bytes: await readFile(file) };
@@ -251,11 +271,26 @@ export async function loadIndependentGraph({
 		filePath: join(feature, graphTiledLutPath(profile)),
 	});
 	if (!cube) throw new Error("Independent graph LUT is invalid.");
+	if (profile.kind === "film-soft-light")
+		return {
+			profile,
+			cube,
+			overlay: await loadGraphOverlay({
+				feature: root,
+				relativePath: SECONDARY_ATLAS,
+			}),
+		};
 	if (profile.kind !== "vignette") return { profile, cube };
 	return { profile, cube, overlay: await loadGraphOverlay({ feature }) };
 }
-async function loadGraphOverlay({ feature }: { feature: string }) {
-	const path = join(feature, "image/src1.png");
+async function loadGraphOverlay({
+	feature,
+	relativePath = "image/src1.png",
+}: {
+	feature: string;
+	relativePath?: string;
+}) {
+	const path = join(feature, relativePath);
 	if ((await stat(path)).size > 16 * 1024 * 1024)
 		throw new Error("Overlay file too large.");
 	const image = await loadImage(await readFile(path));
@@ -296,6 +331,7 @@ export function encodeIndependentGraph({
 		"mask-invariant-sharpen",
 		"skin-dual-lut",
 		"edge-soft-light",
+		"film-soft-light",
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
@@ -369,7 +405,12 @@ export function encodeIndependentGraph({
 			(hasCorner && (overlay?.width !== 720 || overlay?.height !== 720)))
 	)
 		throw new Error("Invalid dual corner graph.");
-	const needsOverlay = kind === 2 || hasCorner;
+	if (
+		kind === 13 &&
+		(graph.cube.size !== 64 || overlay?.width !== 512 || overlay.height !== 512)
+	)
+		throw new Error("Expected a pair of 64-level LUTs.");
+	const needsOverlay = kind === 2 || kind === 13 || hasCorner;
 	if (!needsOverlay && overlay) throw new Error("Unexpected graph overlay.");
 	if (
 		needsOverlay &&
