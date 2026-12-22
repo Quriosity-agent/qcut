@@ -9,10 +9,11 @@ struct GraphStage {
     float sampleWidth, sampleHeight;
     int source, base;
     int overlay = -1;
+    int reuse = -1;
 };
 
 std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t width, uint32_t height, bool dualSharpen = false) {
-    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12};
+    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12, 17};
     if (kind >= std::size(counts)) throw std::runtime_error("Unknown graph topology");
     std::vector<GraphStage> plan;
     uint32_t count = kind == 11 && dualSharpen ? 2 : counts[kind];
@@ -47,7 +48,7 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
         plan[10].overlay = 5;
         return plan;
     }
-    const bool detail = kind == 4 || kind == 7 || kind == 8;
+    const bool detail = kind == 13 || kind == 4 || kind == 7 || kind == 8;
     if (!detail) return plan;
     const uint32_t offset = kind == 7 ? 2 : kind == 8 ? 6 : 0;
     const bool resample = kind == 4 && variant == 2;
@@ -72,6 +73,22 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
         }
     }
     plan[offset + 3].base = offset + 1;
+    if (kind == 13) {
+        for (uint32_t index = 6; index < 16; ++index) {
+            plan[index].width = std::max(1u, width / 2);
+            plan[index].height = std::max(1u, height / 2);
+        }
+        plan[11].base = 5;
+        plan[16].base = 5;
+        plan[16].overlay = 11;
+        // The two blur chains alternate targets. Preserve the merge until the final pass.
+        plan[2].reuse = 0;
+        plan[5].reuse = 3;
+        for (uint32_t index : {8u, 10u, 12u, 14u}) plan[index].reuse = 6;
+        for (uint32_t index : {9u, 11u}) plan[index].reuse = 7;
+        plan[15].reuse = 13;
+        plan[16].reuse = 4;
+    }
     if (kind == 8) {
         // Shared render targets have the detail camera's dimensions before any pass runs.
         for (uint32_t index : {1u, 4u}) {
