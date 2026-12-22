@@ -15,6 +15,7 @@
 
 // Types
 export {
+	FILTER_SKIN_PROVIDERS,
 	INDEPENDENT_FILTER_PROVIDERS,
 	isIndependentFilterProvider,
 	isNativeLocalEffectProvider,
