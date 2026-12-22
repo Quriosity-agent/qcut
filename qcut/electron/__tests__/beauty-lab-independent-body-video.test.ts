@@ -82,12 +82,21 @@ function engine() {
 	};
 }
 
-function renderer({ provider = engine() } = {}) {
+function renderer({
+	provider = engine(),
+	resolveCPU,
+}: {
+	provider?: ReturnType<typeof engine>;
+	resolveCPU?: Parameters<
+		typeof createIndependentSequenceFrameRenderer
+	>[0]["resolveCPU"];
+} = {}) {
 	return {
 		provider,
 		renderer: createIndependentSequenceFrameRenderer({
 			provider,
 			cache: createIndependentFrameCache({ directory }),
+			resolveCPU,
 			engineSha256: async () => "e".repeat(64),
 			sessionsDirectory: path.join(directory, "sessions"),
 		}),
@@ -158,6 +167,48 @@ describe("body video capability", () => {
 });
 
 describe("body video sequence frames", () => {
+	it("separates managed CPU frame caches and checkpoints after live installation", async () => {
+		const resolveCPU = vi
+			.fn()
+			.mockResolvedValueOnce({
+				engineSha256: "a".repeat(64),
+				managedSkeleton: false,
+			})
+			.mockResolvedValue({
+				engineSha256: "b".repeat(64),
+				managedSkeleton: true,
+			});
+		const { provider, renderer: frames } = renderer({ resolveCPU });
+		await frames.render({ request });
+		expect(await frames.render({ request })).toMatchObject({ cached: false });
+		expect(await frames.render({ request })).toMatchObject({ cached: true });
+		expect(provider.render).toHaveBeenCalledTimes(2);
+		const [legacy, managed] = provider.render.mock.calls.map(
+			([{ request: sent }]) =>
+				(
+					sent as {
+						sequence: { checkpoints: string; managedSkeleton?: boolean };
+					}
+				).sequence
+		);
+		expect(legacy.managedSkeleton).toBeUndefined();
+		expect(managed.managedSkeleton).toBe(true);
+		expect(managed.checkpoints).not.toBe(legacy.checkpoints);
+		resolveCPU.mockRejectedValueOnce(new Error("damaged pack"));
+		await expect(frames.render({ request })).rejects.toThrow("damaged pack");
+	});
+	it("rejects renderer attempts to force the internal skeleton selector", async () => {
+		const { provider, renderer: frames } = renderer();
+		await expect(
+			frames.render({
+				request: {
+					...request,
+					sequence: { ...request.sequence, managedSkeleton: true },
+				},
+			})
+		).rejects.toThrow();
+		expect(provider.render).not.toHaveBeenCalled();
+	});
 	it("renders through the session, caches the frame and reads it back", async () => {
 		const { provider, renderer: frames } = renderer();
 		const first = await frames.render({ request });
