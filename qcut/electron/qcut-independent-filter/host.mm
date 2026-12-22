@@ -137,11 +137,13 @@ int main(int argc, const char* argv[]) {
                 readExact(&graph, sizeof(graph));
                 const bool light = graph.kind == 11 && isDualSoftLight(graph.detailVariant);
                 const bool corner = graph.kind == 11 && graph.detailVariant && !light;
-                const bool useOverlay = graph.kind == 2 || (corner && (graph.detailVariant & 8));
+                const bool useOverlay = graph.kind == 13 || graph.kind == 2 || (corner && (graph.detailVariant & 8));
                 if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15) ||
                     (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
                     throw std::runtime_error("Invalid corner stages");
-                if (graph.kind > 12 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                if (graph.kind == 13 && (graph.overlayWidth != 512 || graph.overlayHeight != 512 || cubeSize != 64))
+                    throw std::runtime_error("Expected a pair of 64-level LUTs");
+                if (graph.kind > 13 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
                     graph.corner < 0 || graph.corner > 1 || (!corner && !light && graph.detailVariant > 2) ||
                     (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
                     (graph.kind != 0 && graph.kind != 4 && !corner && !light && graph.detailVariant) ||
@@ -211,7 +213,7 @@ int main(int argc, const char* argv[]) {
             writeExact(&ready, sizeof(ready));
             uint32_t lastWidth = 0, lastHeight = 0;
             id<MTLTexture> original;
-            id<MTLTexture> stages[12];
+            id<MTLTexture> stages[17];
             std::vector<GraphStage> plan;
             while (true) {
                 @autoreleasepool {
@@ -250,8 +252,17 @@ int main(int argc, const char* argv[]) {
                         plan = makeGraphPlan(graphMode ? graph.kind : cubeMode ? 0 : 6,
                             graph.detailVariant, header.width, header.height, dual.sharpen > 0);
                         if (plan.size() > std::size(stages)) throw std::runtime_error("Too many graph stages");
-                        for (size_t index = 0; index < plan.size(); ++index)
-                            stages[index] = makeTexture(device, plan[index].width, plan[index].height);
+                        for (size_t index = 0; index < plan.size(); ++index) {
+                            const auto& pass = plan[index];
+                            if (pass.reuse < 0) {
+                                stages[index] = makeTexture(device, pass.width, pass.height);
+                                continue;
+                            }
+                            if (size_t(pass.reuse) >= index || plan[pass.reuse].width != pass.width ||
+                                plan[pass.reuse].height != pass.height)
+                                throw std::runtime_error("Incompatible render target");
+                            stages[index] = stages[pass.reuse];
+                        }
                         lastWidth = header.width; lastHeight = header.height;
                     }
                     [original replaceRegion:MTLRegionMake2D(0, 0, header.width, header.height) mipmapLevel:0
