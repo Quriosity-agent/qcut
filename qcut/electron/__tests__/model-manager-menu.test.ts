@@ -5,6 +5,8 @@ import { setupApplicationMenu } from "../app-menu.js";
 
 const mock = vi.hoisted(() => ({
 	ensure: vi.fn(),
+	runtime: vi.fn(),
+	notify: vi.fn(),
 	locale: vi.fn(),
 	install: vi.fn(),
 	show: vi.fn(),
@@ -15,7 +17,10 @@ const mock = vi.hoisted(() => ({
 
 vi.mock("electron", () => ({
 	app: { name: "QCut", getLocale: mock.locale },
-	BrowserWindow: { getFocusedWindow: mock.window },
+	BrowserWindow: {
+		getFocusedWindow: mock.window,
+		getAllWindows: () => [mock.window(), { isDestroyed: () => true }],
+	},
 	Menu: {
 		buildFromTemplate: (items: Electron.MenuItemConstructorOptions[]) => items,
 		setApplicationMenu: mock.install,
@@ -23,6 +28,11 @@ vi.mock("electron", () => ({
 	dialog: { showMessageBox: mock.show, showErrorBox: mock.error },
 }));
 vi.mock("../model-manager/manager.js", () => ({ ensureFeature: mock.ensure }));
+
+vi.mock("../model-manager/beauty-runtime.js", () => ({
+	ensureBeautyRuntime: mock.runtime,
+}));
+const mac = process.platform === "darwin";
 
 function menu({ locale = "en-US" } = {}) {
 	mock.locale.mockReturnValue(locale);
@@ -58,6 +68,13 @@ describe("Local Models menu", () => {
 		mock.window.mockReturnValue({
 			isDestroyed: () => false,
 			setProgressBar: mock.progress,
+			webContents: { executeJavaScript: mock.notify },
+		});
+		mock.notify.mockResolvedValue(true);
+		mock.runtime.mockResolvedValue({
+			root: "/runtime/cache",
+			cached: false,
+			verifiedFiles: 364,
 		});
 		mock.ensure.mockResolvedValue({ root: "/private/cache", cached: false });
 	});
@@ -73,7 +90,17 @@ describe("Local Models menu", () => {
 			])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain("2 of 3");
+		expect(options.message).toContain(mac ? "3 of 4" : "2 of 3");
+		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
+		if (mac)
+			expect(mock.runtime).toHaveBeenCalledWith(
+				expect.objectContaining({
+					checkOnly: true,
+					offline: true,
+					includeSkeleton: false,
+				})
+			);
+		expect(mock.notify).not.toHaveBeenCalled();
 		expect(options.detail).toContain("Shot Detection — Missing model");
 		expect(options.detail).not.toContain("GitHub CLI");
 		expect(options.type).toBe("warning");
@@ -108,6 +135,37 @@ describe("Local Models menu", () => {
 		expect(dialog.detail).toContain("CoreML");
 	});
 
+	it.skipIf(!mac)(
+		"installs runtime and skeleton together, then refreshes open editors",
+		async () => {
+			await menu({ locale: "zh-CN" }).click("安装美颜运行时与视频跟踪");
+			expect(mock.runtime).toHaveBeenCalledWith(
+				expect.objectContaining({
+					includeSkeleton: true,
+					checkOnly: false,
+					offline: false,
+				})
+			);
+			expect(mock.ensure).not.toHaveBeenCalled();
+			expect(mock.notify).toHaveBeenCalledExactlyOnceWith(
+				expect.stringContaining("qcut:beauty-runtime-installed")
+			);
+			expect(mock.show.mock.calls[0][1].type).toBe("info");
+		}
+	);
+	it.skipIf(!mac)(
+		"keeps existing sessions when the runtime fails verification",
+		async () => {
+			mock.runtime.mockRejectedValueOnce(new Error("Invalid policy"));
+			await menu().click("Install Beauty Runtime and Tracking");
+			expect(mock.notify).not.toHaveBeenCalled();
+			expect(mock.show.mock.calls[0][1]).toMatchObject({
+				type: "warning",
+				detail: expect.stringContaining("Invalid policy"),
+			});
+		}
+	);
+
 	it("serializes installs, blocks double clicks and reports partial failure", async () => {
 		const { items, click } = menu({ locale: "zh-CN" });
 		let finish!: () => void;
@@ -137,7 +195,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain("2 / 3");
+		expect(options.message).toContain(mac ? "3 / 4" : "2 / 3");
 	});
 
 	it.each([
