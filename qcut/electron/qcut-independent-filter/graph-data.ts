@@ -290,10 +290,10 @@ export function encodeIndependentGraph({
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
-	if (
-		graph.profile.detailVariant &&
-		(kind !== 4 || graph.profile.detailVariant !== "sanyo")
-	)
+	const detailCode = [undefined, "sanyo", "resample-900"].indexOf(
+		graph.profile.detailVariant
+	);
+	if (detailCode < 0 || (detailCode !== 0 && kind !== 4))
 		throw new Error("Invalid detail-chain variant.");
 	const overlay = graph.overlay;
 	const dual = graph.profile.dualLut;
@@ -359,10 +359,7 @@ export function encodeIndependentGraph({
 	header.writeFloatLE(graph.profile.corner, 8);
 	header.writeUInt32LE(overlay?.width ?? 0, 12);
 	header.writeUInt32LE(overlay?.height ?? 0, 16);
-	header.writeUInt32LE(
-		stages ?? (graph.profile.detailVariant === "sanyo" ? 1 : 0),
-		20
-	);
+	header.writeUInt32LE(stages ?? detailCode, 20);
 	return Buffer.concat([
 		header,
 		encodeIndependentCube({ cube: graph.cube }),
