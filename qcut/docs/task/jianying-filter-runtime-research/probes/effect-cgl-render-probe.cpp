@@ -347,18 +347,34 @@ struct PpmOptions {
 // Returns false when the artifact could not be fully written; a silently
 // missing or truncated PPM would otherwise read as a real parity result.
 [[nodiscard]] bool writePpm(const PpmOptions& options) {
+    if (!options.outputPath || options.size.width <= 0 || options.size.height <= 0) return false;
+    const auto width = static_cast<std::size_t>(options.size.width);
+    const auto height = static_cast<std::size_t>(options.size.height);
+    if (options.pixels.size() / 4 / width < height) return false;
+
     std::ofstream output(options.outputPath, std::ios::binary);
     if (!output) {
         return false;
     }
     output << "P6\n" << options.size.width << ' ' << options.size.height << "\n255\n";
-    for (int y = options.size.height - 1; y >= 0; --y) {
-        for (int x = 0; x < options.size.width; ++x) {
-            const std::size_t offset =
-                (static_cast<std::size_t>(y) * options.size.width + x) * 4;
-            output.write(reinterpret_cast<const char*>(options.pixels.data() + offset), 3);
+    // Batch bottom-up readback into bounded RGB writes on the frame deadline.
+    constexpr std::size_t blockPixels = 512 * 1024;
+    std::vector<std::uint8_t> rgb(std::min(width * height, blockPixels) * 3);
+    std::size_t used = 0;
+    for (std::size_t row = height; row > 0; --row) {
+        const auto* source = options.pixels.data() + (row - 1) * width * 4;
+        for (std::size_t x = 0; x < width; ++x) {
+            std::memcpy(rgb.data() + used, source + x * 4, 3);
+            used += 3;
+            if (used == rgb.size()) {
+                output.write(reinterpret_cast<const char*>(rgb.data()), used);
+                if (!output) return false;
+                used = 0;
+            }
         }
     }
+    if (used) output.write(reinterpret_cast<const char*>(rgb.data()), used);
+    output.close();
     return output.good();
 }
 
