@@ -8,6 +8,7 @@ import {
 	independentEngineSha256,
 } from "./beauty-lab-independent-frames.js";
 import { createIndependentRenderQueue } from "./beauty-lab-independent-queue.js";
+import { createVideoSkeletonResolver } from "./beauty-lab-video-models.js";
 
 /**
  * Builds the independent engine once for Beauty Lab and the timeline: both
@@ -68,6 +69,7 @@ export function createIndependentBeautyServices({
 		cache,
 		engineSha256,
 		sessionsDirectory,
+		resolveCPU: createVideoSkeletonResolver({ environment }),
 		resolveCoreML: async ({ signal }) => {
 			const status = await provider.inspect({ signal, includeProfiles: false });
 			signal.throwIfAborted();
