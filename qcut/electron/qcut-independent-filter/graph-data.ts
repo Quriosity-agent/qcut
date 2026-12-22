@@ -16,6 +16,10 @@ import {
 } from "./graph-profiles.js";
 import { encodeIndependentCube, type IndependentCube } from "./lut-data.js";
 
+function usesCornerOverlay({ stages }: { stages?: number }) {
+	return stages === 9 || stages === 11 || stages === 15;
+}
+
 export interface IndependentGraphData {
 	profile: IndependentGraphProfile;
 	cube: IndependentCube;
@@ -94,7 +98,13 @@ export async function hashIndependentGraphAssets({
 	>;
 }) {
 	const paths = profile.dualLut
-		? [profile.dualLut.backgroundPath, profile.dualLut.skinPath]
+		? [
+				profile.dualLut.backgroundPath,
+				profile.dualLut.skinPath,
+				...(usesCornerOverlay({ stages: profile.dualLut.cornerStages })
+					? ["image/src1.png"]
+					: []),
+			]
 		: profile.maskInvariant
 			? invariantAssetPaths({ format: profile.maskInvariant })
 			: profile.kind === "direct"
@@ -192,7 +202,10 @@ export async function loadIndependentGraph({
 		);
 		const [cube, skinCube] = cubes;
 		if (!cube || !skinCube) throw new Error("Invalid dual LUT dimensions.");
-		return { profile, cube, skinCube };
+		if (!usesCornerOverlay({ stages: profile.dualLut.cornerStages }))
+			return { profile, cube, skinCube };
+		const overlay = await loadGraphOverlay({ feature });
+		return { profile, cube, skinCube, overlay };
 	}
 	if (profile.maskInvariant) {
 		const paths = invariantAssetPaths({ format: profile.maskInvariant });
@@ -231,6 +244,9 @@ export async function loadIndependentGraph({
 	});
 	if (!cube) throw new Error("Independent graph LUT is invalid.");
 	if (profile.kind !== "vignette") return { profile, cube };
+	return { profile, cube, overlay: await loadGraphOverlay({ feature }) };
+}
+async function loadGraphOverlay({ feature }: { feature: string }) {
 	const path = join(feature, "image/src1.png");
 	if ((await stat(path)).size > 16 * 1024 * 1024)
 		throw new Error("Overlay file too large.");
@@ -245,15 +261,11 @@ export async function loadIndependentGraph({
 	const context = canvas.getContext("2d");
 	context.drawImage(image, 0, 0);
 	return {
-		profile,
-		cube,
-		overlay: {
-			width: image.width,
-			height: image.height,
-			rgba: new Uint8Array(
-				context.getImageData(0, 0, image.width, image.height).data
-			),
-		},
+		width: image.width,
+		height: image.height,
+		rgba: new Uint8Array(
+			context.getImageData(0, 0, image.width, image.height).data
+		),
 	};
 }
 
@@ -315,9 +327,22 @@ export function encodeIndependentGraph({
 			encodeIndependentCube({ cube: graph.skinCube }),
 		]);
 	}
-	if (kind !== 2 && overlay) throw new Error("Unexpected graph overlay.");
+	const stages = dual?.cornerStages;
+	const hasCorner = usesCornerOverlay({ stages });
 	if (
-		kind === 2 &&
+		stages !== undefined &&
+		(![3, 9, 11, 15].includes(stages) ||
+			dual?.format !== "tiled" ||
+			dual.sharpen ||
+			graph.cube.size !== 64 ||
+			graph.skinCube?.size !== 64 ||
+			(hasCorner && (overlay?.width !== 720 || overlay?.height !== 720)))
+	)
+		throw new Error("Invalid dual corner graph.");
+	const needsOverlay = kind === 2 || hasCorner;
+	if (!needsOverlay && overlay) throw new Error("Unexpected graph overlay.");
+	if (
+		needsOverlay &&
 		(!overlay ||
 			!Number.isInteger(overlay.width) ||
 			!Number.isInteger(overlay.height) ||
@@ -334,7 +359,10 @@ export function encodeIndependentGraph({
 	header.writeFloatLE(graph.profile.corner, 8);
 	header.writeUInt32LE(overlay?.width ?? 0, 12);
 	header.writeUInt32LE(overlay?.height ?? 0, 16);
-	header.writeUInt32LE(graph.profile.detailVariant === "sanyo" ? 1 : 0, 20);
+	header.writeUInt32LE(
+		stages ?? (graph.profile.detailVariant === "sanyo" ? 1 : 0),
+		20
+	);
 	return Buffer.concat([
 		header,
 		encodeIndependentCube({ cube: graph.cube }),
