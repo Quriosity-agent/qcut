@@ -17,7 +17,7 @@ import { inspectJianyingFilterLocalRuntime } from "../electron/jianying-filter-l
 import { measureInOrder } from "./jianying-filter-parity/skin-probe-schedule.js";
 
 const expectedProvider = filterSkinProvider();
-const independent = expectedProvider === "qcut-onnx-skin-v1";
+const independent = expectedProvider !== "jianying-local-skin-v1";
 
 const { values } = parseArgs({
 	options: {
