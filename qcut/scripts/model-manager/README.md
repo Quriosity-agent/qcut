@@ -8,7 +8,9 @@
 | 照片美体 | 25 个粗定位规格和 1 个精定位规格 | 选择独立照片美体的 V3 运行包。仍需该包提供 Python、人脸资源和 PP-HumanSeg。视频美体有独立的运行路径 |
 | 滤镜肤区蒙版 v5.0 | 横竖屏两个 ONNX | 重新打开滤镜列表。支持的双 LUT 滤镜使用托管蒙版，仍需滤镜素材包、独立 Python 环境和渲染引擎 |
 
-**下载授权** 使用 GitHub CLI 登录有权读取私有模型仓库的账号。首次使用可以执行 `gh auth login --hostname github.com`。下载由主进程调用本机的 `gh`，校验私有仓库身份、读取权限、发布标签、附件大小和摘要。客户端不附带共享凭据。撤销读取权限会影响后续下载，已经下载的文件仍可离线使用。
+**下载授权** 使用 GitHub CLI 登录有权读取私有模型仓库的账号。首次使用可以执行 `gh auth login --hostname github.com`。下载由主进程调用本机的 `gh`，校验私有仓库身份、读取权限、发布标签、附件大小和摘要。客户端不附带共享凭据。分镜、照片美体和滤镜的推理子进程会过滤 GitHub 令牌环境变量。撤销读取权限会影响后续下载，已经下载的文件仍可离线使用。
+
+首次联网安装全部三个功能包会下载约 225 MB 的私有附件，安装后连同附件缓存约占 290 MB。分镜和照片美体共用同一份 ONNX 压缩包。若从外盘既有备份安装，只需另存约 64 MB 的可运行文件。安装不包含其他 PT 或 PT2 压缩包。
 
 ## 命令行
 
@@ -38,7 +40,7 @@ bun scripts/model-manager/cli.ts prepare all --offline
 bun scripts/model-manager/cli.ts check all
 ```
 
-- `QCUT_MODEL_CACHE` 必须是绝对路径。macOS 默认在用户主目录下的 `Library/Application Support/QCut/PrivateRuntimes/Models`。功能包按功能和版本分目录，已下载的附件按摘要复用。
+- `QCUT_MODEL_CACHE` 必须是 Git 工作区以外的绝对路径。安装前会检查实际路径以及上级目录，包括符号链接指向的工作区。macOS 默认在用户主目录下的 `Library/Application Support/QCut/PrivateRuntimes/Models`。功能包按功能和版本分目录，已下载的附件按摘要复用。
 - 可选的 `QCUT_MODEL_ARCHIVES` 指向已下载的根目录，保留每个 Release 标签的子目录及附件原名。管理器只读该目录。只有私有附件时也能断网首次安装。
 - `QCUT_MODEL_OFFLINE=1` 禁止管理器发出下载请求。离线缺失时返回错误。检查发现损坏后再运行安装，可从完整的缓存附件或外盘副本恢复。
 - 旧配置继续优先。分镜支持 `QCUT_JIANYING_SHOT_SPLIT_ONNX_CONTRACT` 和 `QCUT_JIANYING_SHOT_SPLIT_ONNX_PYTHON`。显式指定 `QCUT_BODY_PHOTO_RUNTIME` 时沿用原包骨架。显式设置 `QCUT_FILTER_SKIN_BACKEND=jianying-local` 时保留原生蒙版。独立滤镜支持 `QCUT_FILTER_V50_ROOT` 和 `QCUT_INDEPENDENT_BEAUTY_PYTHON`，安装 v5.0 不改变其他版本的选择。
