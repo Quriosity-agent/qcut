@@ -24,11 +24,10 @@ export function PortraitBodyVideoProfileControl({
 	const isZh = locale === "zh";
 	const selected = adjustments.bodyVideoProfile === "swing-coreml-v1";
 	const profile = status?.bodyVideoProfiles?.["swing-coreml-v1"];
-	const available =
-		!error &&
-		status?.available === true &&
-		status.bodyVideo === true &&
-		profile?.available === true;
+	const cpuReady =
+		!error && status?.available === true && status.bodyVideo === true;
+	const available = cpuReady && profile?.available === true;
+	const optionalCoreML = cpuReady && !selected;
 	const unavailableMessage =
 		error ??
 		(status
@@ -90,20 +89,28 @@ export function PortraitBodyVideoProfileControl({
 					>
 						{isZh
 							? "首次初始化期间使用 CPU，准备就绪后启用 CoreML。预览和导出复用同一处理历史。"
-							: "CPU handles initialization; CoreML takes over when ready. Preview and export reuse the same processing history."}
+							: "CPU handles initialization. CoreML takes over when ready. Preview and export reuse the same processing history."}
 					</p>
 				) : null
 			) : (
 				<p
-					className="text-[11px] text-amber-600 dark:text-amber-400"
+					className={
+						optionalCoreML
+							? "text-[11px] text-muted-foreground"
+							: "text-[11px] text-amber-600 dark:text-amber-400"
+					}
 					data-testid="portrait-body-video-profile-status"
 					role={selected ? "alert" : "status"}
 				>
-					{unavailableMessage}
+					{optionalCoreML
+						? isZh
+							? "正在使用 CPU。CoreML 加速为可选项。"
+							: "Using CPU. CoreML acceleration is optional."
+						: unavailableMessage}
 					{selected
 						? isZh
-							? "。已保存的 CoreML 选择保持不变；美体预览和导出不可用，请配置环境或手动选择 CPU。"
-							: ". Your saved CoreML selection is retained. Body preview and export are unavailable; configure the runtime or select CPU."
+							? "。已保存的 CoreML 选择保持不变。美体预览和导出不可用，请配置环境或手动选择 CPU。"
+							: ". Your saved CoreML selection is retained. Body preview and export are unavailable. Configure the runtime or select CPU."
 						: null}
 				</p>
 			)}
