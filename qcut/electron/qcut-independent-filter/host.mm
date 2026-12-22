@@ -141,7 +141,7 @@ int main(int argc, const char* argv[]) {
                     (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
                     throw std::runtime_error("Invalid corner stages");
                 if (graph.kind > 11 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
-                    graph.corner < 0 || graph.corner > 1 || (!corner && graph.detailVariant > 1) ||
+                    graph.corner < 0 || graph.corner > 1 || (!corner && graph.detailVariant > 2) ||
                     (graph.kind != 4 && !corner && graph.detailVariant) ||
                     graph.overlayWidth > 4096 || graph.overlayHeight > 4096 ||
                     (useOverlay && (!graph.overlayWidth || !graph.overlayHeight)) ||
