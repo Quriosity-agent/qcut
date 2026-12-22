@@ -19,6 +19,51 @@ describe.skipIf(
 	process.platform !== "darwin" ||
 		process.env.QCUT_INDEPENDENT_METAL_TEST !== "1"
 )("real independent graph Metal", () => {
+	it("reuses film soft-light surfaces across odd-sized frame changes", async () => {
+		const profile = INDEPENDENT_GRAPH_PROFILES.find(
+			(p) => p.kind === "film-soft-light"
+		)!;
+		const session = await createIndependentFilterSession({
+			identity: profile,
+			graph: {
+				profile,
+				cube: { size: 64, values: new Float32Array(64 ** 3 * 3) },
+				overlay: {
+					width: 512,
+					height: 512,
+					rgba: new Uint8Array(512 * 512 * 4).fill(255),
+				},
+			},
+		});
+		const render = async ({
+			width,
+			height,
+		}: {
+			width: number;
+			height: number;
+		}) => {
+			const rgba = new Uint8Array(width * height * 4).fill(255);
+			const result = await session.render({
+				...profile,
+				width,
+				height,
+				rgba,
+				intensity: 100,
+			});
+			expect(result.rgba.length).toBe(rgba.length);
+			for (let i = 0; i < result.rgba.length; i += 4) {
+				expect(Array.from(result.rgba.slice(i, i + 4))).toEqual([
+					69, 69, 69, 255,
+				]);
+			}
+		};
+		try {
+			await render({ width: 5, height: 3 });
+			await render({ width: 1, height: 1 });
+		} finally {
+			await session.dispose();
+		}
+	}, 120_000);
 	it("retains only resampling for both truncated KV5D radii", async () => {
 		const profile = INDEPENDENT_GRAPH_PROFILES.find(
 			(p) => p.detailVariant === "resample-900"
