@@ -14,6 +14,7 @@ import type { JianyingFilterCatalogCard } from "../jianying-filter/jianying-filt
 import { resolveIndependentFilterPlan } from "../native-pipeline/cli/cli-handlers-filter-lab-independent.js";
 import * as bridge from "../qcut-independent-filter/bridge.js";
 import * as graphData from "../qcut-independent-filter/graph-data.js";
+import * as skinProfiles from "../qcut-independent-filter/skin-profile.js";
 import { PROFILES } from "../qcut-independent-filter/graph-profiles-dual-batch3-3dl.js";
 import {
 	createIndependentSkinMaskSource,
@@ -120,6 +121,35 @@ describe("version-pinned ONNX v5.0 skin filters", () => {
 		expect(() => createIndependentSkinMaskSource({ profile })).toThrow(
 			"explicit backend"
 		);
+	});
+	it("discovers only revalidated 3DL packages outside the SDK catalog", async () => {
+		installPair();
+		const blocked = { ...cards[1], available: false, version: "f".repeat(32) };
+		const exporter = vi.fn(async () => ({ cards: [blocked], count: 1 }));
+		const resolve = vi
+			.spyOn(skinProfiles, "resolveSkinBlit")
+			.mockImplementation(async ({ profile: candidate }) => {
+				if (candidate.resourceId !== profile.resourceId)
+					throw new Error("Missing or changed package");
+				return 360 as const;
+			});
+		const result = await listIndependentFilters({ exporter, refresh: true });
+		expect(
+			result.cards.filter(({ maskProvider }) => maskProvider === v50)
+		).toMatchObject([
+			{ resourceId: profile.resourceId, version: profile.version },
+		]);
+		expect(
+			result.cards.some(({ resourceId }) => resourceId === blocked.resourceId)
+		).toBe(false);
+		expect(resolve).toHaveBeenCalledTimes(9);
+		resolve.mockRejectedValue(new Error("No packages at the new root"));
+		vi.stubEnv("QCUT_JIANYING_FILTER_CACHE_ROOT", root);
+		const empty = await listIndependentFilters({ exporter });
+		expect(empty.cards.some(({ maskProvider }) => maskProvider === v50)).toBe(
+			false
+		);
+		expect(exporter).toHaveBeenCalledTimes(2);
 	});
 	it("invalidates the catalog on installation, truncation or removal", async () => {
 		const exporter = vi.fn(async () => catalog);
