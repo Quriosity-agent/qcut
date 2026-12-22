@@ -285,6 +285,40 @@ describe("model installation", () => {
 		expect(request.source.fetchAsset).toHaveBeenCalledTimes(1);
 	});
 
+	it.each([
+		"checkout",
+		"worktree",
+		"alias",
+	])("blocks an uncreated cache inside a Git %s before any download", async (kind) => {
+		const repo = path.join(cache, "repo");
+		const build = path.join(repo, "dist", "electron");
+		await fs.mkdir(build, { recursive: true });
+		const marker = path.join(repo, ".git");
+		if (kind === "worktree")
+			await fs.writeFile(marker, "gitdir: ../main/.git/worktrees/test");
+		else await fs.mkdir(marker);
+		const alias = path.join(cache, "link");
+		if (kind === "alias") await fs.symlink(build, alias, "junction");
+		const destination = path.join(
+			kind === "alias" ? alias : build,
+			"missing",
+			"models"
+		);
+		const { request } = fixture({ cache: destination });
+		await expect(install(request)).rejects.toThrow("outside Git worktrees");
+		expect(request.source.fetchAsset).not.toHaveBeenCalled();
+		expect(await fs.readdir(build)).toEqual([]);
+	});
+
+	it("rejects a nested repository under the download directory", async () => {
+		const { request } = fixture({ cache });
+		const downloads = path.join(cache, "downloads");
+		await fs.mkdir(path.join(downloads, ".git"), { recursive: true });
+		await expect(install(request)).rejects.toThrow("outside Git worktrees");
+		expect(request.source.fetchAsset).not.toHaveBeenCalled();
+		expect(await fs.readdir(downloads)).toEqual([".git"]);
+	});
+
 	it("rejects a linked pack directory before writing", async () => {
 		const { request } = fixture({ cache });
 		const target = path.join(cache, "other");
