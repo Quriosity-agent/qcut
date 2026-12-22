@@ -47,24 +47,23 @@ export function independentBodyVideoCapability({
 	if (!capability || now - capability.checkedAt > CAPABILITY_TTL_MS) {
 		resetIndependentBodyVideoCapability();
 		const inspect = window.electronAPI?.beautyLab?.inspectIndependent;
-		let replaced = false;
-		const available = inspect
+		const inspection = inspect
 			? inspect().then(
 					(status) => status.bodyVideo === true,
 					() => false
 				)
 			: Promise.resolve(false);
+		// Both TTL eviction and runtime installation supersede pending inspections.
+		const available: Promise<boolean> = inspection.then((ready) => {
+			const current = capability?.available;
+			if (current === available) return ready;
+			return current ?? independentBodyVideoCapability();
+		});
 		capability = {
 			checkedAt: now,
-			// An in-flight preview must follow the newly installed tracking policy too.
-			available: available.then((ready) =>
-				replaced ? independentBodyVideoCapability() : ready
-			),
+			available,
 			unsubscribe: onBeautyRuntimeInstalled({
-				refresh: () => {
-					replaced = true;
-					resetIndependentBodyVideoCapability();
-				},
+				refresh: resetIndependentBodyVideoCapability,
 			}),
 		};
 	}
