@@ -110,9 +110,9 @@ describe("independent graph asset contracts", () => {
 		expect(() => parseAdobeThreeDl({ text })).toThrow();
 	});
 	it("pins distinct graph identities without importing old parity labels", () => {
-		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(189);
+		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(190);
 		expect(INDEPENDENT_GRAPH_PROFILES.filter((p) => !p.dualLut)).toHaveLength(
-			49
+			50
 		);
 		expect(
 			new Set(INDEPENDENT_GRAPH_PROFILES.map((p) => p.resourceId)).size
