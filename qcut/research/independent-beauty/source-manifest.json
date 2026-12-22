@@ -834,8 +834,8 @@
 		},
 		{
 			"path": "research/skin_mask_frontend.py",
-			"bytes": 5975,
-			"sha256": "5798fe188e52e2dbc3fce2f346bce8950ee19b199b2fd77f7b02e8720b6a9373",
+			"bytes": 6067,
+			"sha256": "1a91c62fe164488613773284b3fc948517913d70ea074178e0804c5bc3d79b0c",
 			"sourceSha256": "90a340c6ef863d7886a849b21b9acc7b83b979129011ae1e32701ed590a11048"
 		},
 		{
@@ -2729,13 +2729,13 @@
 		},
 		{
 			"path": "research/filter_skin_worker.py",
-			"bytes": 4924,
-			"sha256": "7990dd1417a8f83db65b9444c0b79c3276c180d837f6ada902539570c5077f21"
+			"bytes": 6218,
+			"sha256": "068cc344403742a5ab3bcd86466db185aeb534158c75fb97e0faf6f0f02fb770"
 		},
 		{
 			"path": "research/filter_skin_sequence.py",
-			"bytes": 6621,
-			"sha256": "40459b748c82fdf4ca718a3b0f2d262212993e399914708dad90a1963a5627fb"
+			"bytes": 7492,
+			"sha256": "24b2c3cf1da528ccd179fa9e3b9cf41e9a38a8e32fb11a48b6012e1bb9677721"
 		},
 		{
 			"path": "research/filter_skin_coreml.py",
@@ -2749,8 +2749,13 @@
 		},
 		{
 			"path": "research/tests/test_filter_skin_sequence.py",
-			"bytes": 8743,
-			"sha256": "1c1e2bc72b4dae09a80827e55d057f8d746b7029b3633f9721fd767140d189e5"
+			"bytes": 10803,
+			"sha256": "2ea762af0b182ad17013636ffe66e14a330417fb55150b9cc13b5066939d3bbe"
+		},
+		{
+			"path": "research/tests/test_filter_skin_v50.py",
+			"bytes": 4660,
+			"sha256": "c3f4a090f26903a0255e2b46e30edfe7dad643af1105c5630be6f1e3406ddde2"
 		},
 		{
 			"path": "research/tests/test_filter_skin_coreml.py",
@@ -3638,9 +3643,10 @@
 				"research/filter_skin_coreml.py",
 				"research/tests/test_filter_skin_worker.py",
 				"research/tests/test_filter_skin_sequence.py",
-				"research/tests/test_filter_skin_coreml.py"
+				"research/tests/test_filter_skin_coreml.py",
+				"research/tests/test_filter_skin_v50.py"
 			],
-			"reason": "Share the verified integer skin session and pin the CPU and Core ML refresh implementations for dual LUT filters. Isolate filter sampling, model profiles and optical flow history from Beauty Lab."
+			"reason": "Share the verified integer skin session and pin the CPU and Core ML refresh implementations for dual LUT filters. Isolate filter sampling, model profiles and optical flow history from Beauty Lab. Keep the local v5.0 integer model isolated from the v5.1 asynchronous refresh path."
 		}
 	],
 	"sourceWorkingTreeStatus": [
