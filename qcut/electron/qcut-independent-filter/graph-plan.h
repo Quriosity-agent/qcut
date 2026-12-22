@@ -1,5 +1,9 @@
 #pragma once
 
+constexpr bool isDualSoftLight(uint32_t variant) {
+    return variant == 16 || variant == 17;
+}
+
 struct GraphStage {
     uint32_t width, height;
     float sampleWidth, sampleHeight;
@@ -12,6 +16,21 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
     if (kind >= std::size(counts)) throw std::runtime_error("Unknown graph topology");
     std::vector<GraphStage> plan;
     uint32_t count = kind == 11 && dualSharpen ? 2 : counts[kind];
+    if (kind == 11 && isDualSoftLight(variant)) {
+        if (dualSharpen) throw std::runtime_error("Unexpected pre-sharpen stage");
+        const double scale = variant == 17 ? 720.0 / std::min(width, height) : 1.0;
+        const double sampleWidth = width * scale, sampleHeight = height * scale;
+        if (sampleWidth / 2 > 4096 || sampleHeight / 2 > 4096)
+            throw std::runtime_error("Soft light working surface exceeds texture limits");
+        for (int index = 0; index < 12; ++index) {
+            const bool reduced = index > 0 && index < 11;
+            plan.push_back({reduced ? std::max(1u, uint32_t(sampleWidth / 2)) : width,
+                            reduced ? std::max(1u, uint32_t(sampleHeight / 2)) : height,
+                            float(sampleWidth), float(sampleHeight), index - 1, index >= 6 ? 0 : -1});
+        }
+        plan.back().overlay = 6;
+        return plan;
+    }
     if (kind == 11 && variant != 0) {
         if (dualSharpen || (variant != 3 && variant != 9 && variant != 11 && variant != 15))
             throw std::runtime_error("Invalid dual corner topology");
