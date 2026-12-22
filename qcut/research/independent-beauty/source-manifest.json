@@ -2729,13 +2729,18 @@
 		},
 		{
 			"path": "research/filter_skin_worker.py",
-			"bytes": 4407,
-			"sha256": "506dd08cb2b9f98c4c839177d9cc9f72a4487472184f47f9bc62bf124d877a62"
+			"bytes": 4500,
+			"sha256": "8839242dfd04ffe9ed0c556df5378bada8ea57cd6b6c1b01851cbb3f8321ba3c"
 		},
 		{
 			"path": "research/filter_skin_sequence.py",
-			"bytes": 5220,
-			"sha256": "c7ae9c2b2f12ffbbaab7b544fb44117e089a346e15f394ad285edede05d43734"
+			"bytes": 5694,
+			"sha256": "223ef98657b98db2a2ef73be8d0fe7188fbe38316a5df4197855d6878a28b51c"
+		},
+		{
+			"path": "research/filter_skin_coreml.py",
+			"bytes": 5308,
+			"sha256": "0e1e031d7b5d5946cbfe5052d2f1d23fc1d3493d6ee134234f79b997dc02bbcb"
 		},
 		{
 			"path": "research/tests/test_filter_skin_worker.py",
@@ -2744,8 +2749,13 @@
 		},
 		{
 			"path": "research/tests/test_filter_skin_sequence.py",
-			"bytes": 5639,
-			"sha256": "e13f69a50b5f85d486d379d2a3c4d53af82a48c9635eee3fbfb1337bda8916f9"
+			"bytes": 6290,
+			"sha256": "e079acf4cacfc720c6c5406717eb52a2b40c8527e4d0f5237f6aa2291bc85ac3"
+		},
+		{
+			"path": "research/tests/test_filter_skin_coreml.py",
+			"bytes": 4714,
+			"sha256": "9f19faf0056b1c25626db1db84f23692bca6bee57810fb26eb9e62479106a3a9"
 		}
 	],
 	"importPatches": [
@@ -3625,10 +3635,12 @@
 				"research/filter_skin_sampling.py",
 				"research/filter_skin_worker.py",
 				"research/filter_skin_sequence.py",
+				"research/filter_skin_coreml.py",
 				"research/tests/test_filter_skin_worker.py",
-				"research/tests/test_filter_skin_sequence.py"
+				"research/tests/test_filter_skin_sequence.py",
+				"research/tests/test_filter_skin_coreml.py"
 			],
-			"reason": "Share the verified CPU skin session with the independent dual-LUT filter worker. Isolate filter sampling, model profiles and optical flow history from Beauty Lab."
+			"reason": "Share the verified integer skin session and pin the CPU and Core ML refresh implementations for dual LUT filters. Isolate filter sampling, model profiles and optical flow history from Beauty Lab."
 		}
 	],
 	"sourceWorkingTreeStatus": [
