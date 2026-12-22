@@ -14,7 +14,7 @@ import { useJianyingFilterThumbnail } from "./use-jianying-filter-thumbnail";
 const PAGE_SIZE = 36;
 const RENDERER_LABELS = {
 	"cinematic-soft-glow": "独立 CPU · 待验证",
-	"skin-dual-lut": "双 LUT · 本地模型",
+	"skin-dual-lut": "双 LUT · 剪映蒙版",
 	fog: "雾化 · 4 Pass",
 	lut: "3D LUT",
 	direct: "3DL",
@@ -41,6 +41,10 @@ function IndependentLutTile({
 	pending: boolean;
 	onApply: (card: JianyingFilterCatalogCard) => void;
 }) {
+	const rendererLabel =
+		card.maskProvider === "qcut-onnx-skin-v1"
+			? "双 LUT · ONNX 试验"
+			: RENDERER_LABELS[card.independentKind ?? "lut"];
 	const thumbnail = useJianyingFilterThumbnail({
 		resourceId: card.resourceId,
 		hasThumbnail: true,
@@ -75,7 +79,7 @@ function IndependentLutTile({
 					{card.title}
 				</div>
 				<div className="text-[10px] text-muted-foreground">
-					{pending ? "加载中…" : RENDERER_LABELS[card.independentKind ?? "lut"]}
+					{pending ? "加载中…" : rendererLabel}
 				</div>
 			</div>
 		</button>
