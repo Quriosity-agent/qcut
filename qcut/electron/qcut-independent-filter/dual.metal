@@ -8,6 +8,22 @@ float3 sampleAtlas(texture2d<float> lut, sampler sampling, float3 color, uint mo
     return mix(lower, upper, fract(slice));
 }
 
+fragment float4 paperSoftLightFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> atlas [[texture(1)]],
+    texture2d<float> paper [[texture(2)]], sampler sampling [[sampler(0)]]) {
+    float4 pixel = source.sample(sampling, in.uv);
+    float2 size = float2(params.width, params.height);
+    float2 crop = (in.uv - 0.5) * size / max(size.x, size.y);
+    float4 layer = paper.sample(sampling, float2(crop.x, -crop.y) + 0.5) * (0.4 * params.strength);
+    float3 color = pixel.rgb / (pixel.a + 0.0001);
+    float3 grade = mix(color, sampleAtlas(atlas, sampling, color, 1), params.strength);
+    // The grade is premultiplied before the blend unpremultiplies both inputs again.
+    float3 base = grade * pixel.a / (pixel.a + 0.0001);
+    float3 contrast = 2.0 * layer.rgb / (layer.a + 0.0001) - 1.0;
+    float3 slope = select(base - base * base, sqrt(base) - base, contrast > 0.0);
+    return float4(base + layer.a * contrast * slope, 1.0) * (pixel.a * pixel.a);
+}
+
 float4 blendAtlas(float4 pixel, float3 bg, float3 skin, float weight, float strength, constant DualConfig& dual) {
     float3 a = mix(pixel.rgb, bg, strength * dual.backgroundStrength);
     float3 b = mix(pixel.rgb, skin, strength * dual.skinStrength);
