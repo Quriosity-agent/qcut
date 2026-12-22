@@ -36,6 +36,10 @@ BLITS = {128: 224, 360: 640}
 HEADER = struct.Struct("<II")
 
 
+class UnsupportedV50Shape(ValueError):
+    """The current frame cannot use either pinned v5.0 model."""
+
+
 def validate_size(*, width, height):
     if (type(width) is not int or type(height) is not int or
             not 1 <= min(width, height) <= max(width, height) <= 4096 or width * height > 1920 * 1080):
@@ -89,7 +93,10 @@ def v50_session(*, runtime, width, height):
 def render(*, rgba, short, runtime, sequence=None):
     tensor = filter_tensor(rgba=rgba, short=short)
     height, width = tensor.shape[1:3]
-    load = v50_session if sequence is not None and sequence.backend == "v50" else session_for
+    v50 = sequence is not None and sequence.backend == "v50"
+    if v50 and (width, height) not in V50_MODELS:
+        raise UnsupportedV50Shape(f"unsupported v5.0 mask {width}x{height}; expected 224x128 or 128x224")
+    load = v50_session if v50 else session_for
 
     def integer():
         session = load(runtime=runtime, width=width, height=height)
@@ -122,8 +129,15 @@ def serve(*, reader, writer, short, runtime, backend="cpu", executor=None):
         data = reader.read(width * height * 4)
         if len(data) != width * height * 4:
             raise ValueError("truncated filter RGBA input")
-        mask = render(rgba=np.frombuffer(data, np.uint8).reshape(height, width, 4), short=short, runtime=runtime, sequence=sequence)
-        writer.write(HEADER.pack(mask.shape[1], mask.shape[0]) + mask.tobytes())
+        rgba = np.frombuffer(data, np.uint8).reshape(height, width, 4)
+        try:
+            mask = render(rgba=rgba, short=short, runtime=runtime, sequence=sequence)
+        except UnsupportedV50Shape:
+            # A zero header rejects just this frame. Never propagate history across the gap.
+            sequence = FilterSkinSequence(backend=backend, executor=executor)
+            writer.write(HEADER.pack(0, 0))
+        else:
+            writer.write(HEADER.pack(mask.shape[1], mask.shape[0]) + mask.tobytes())
         writer.flush()
 
 
