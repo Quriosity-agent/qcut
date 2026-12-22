@@ -100,11 +100,30 @@ describe("Local Models menu", () => {
 					includeSkeleton: false,
 				})
 			);
-		expect(mock.notify).not.toHaveBeenCalled();
+		expect(mock.notify).toHaveBeenCalledTimes(mac ? 1 : 0);
 		expect(options.detail).toContain("Shot Detection — Missing model");
 		expect(options.detail).not.toContain("GitHub CLI");
 		expect(options.type).toBe("warning");
 	});
+
+	it.skipIf(!mac)(
+		"refreshes a stale editor only after the runtime passes local reinspection",
+		async () => {
+			const { click } = menu();
+			mock.runtime.mockRejectedValueOnce(
+				new Error("Environment probe timed out")
+			);
+			await click("Check Installed Models");
+			expect(mock.notify).not.toHaveBeenCalled();
+			await click("Check Installed Models");
+			expect(mock.notify).toHaveBeenCalledExactlyOnceWith(
+				expect.stringContaining("qcut:beauty-runtime-installed")
+			);
+			expect(mock.runtime).toHaveBeenLastCalledWith(
+				expect.objectContaining({ checkOnly: true, offline: true })
+			);
+		}
+	);
 
 	it.each([
 		["Install Shot Detection", "shot-split", "Installed and verified"],
