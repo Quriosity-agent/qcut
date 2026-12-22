@@ -33,7 +33,7 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 	dualLut?: DualLutProfile;
 	maskInvariant?: "vf" | "tiled";
 	featureDirectory?: string;
-	detailVariant?: "sanyo";
+	detailVariant?: "sanyo" | "resample-900";
 	controlHash: string;
 	assetHash: string;
 	alphaWeighted: boolean;
