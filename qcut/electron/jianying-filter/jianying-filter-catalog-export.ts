@@ -76,6 +76,7 @@ export interface JianyingFilterCatalogCard {
 		| "spring"
 		| "edge-camera"
 		| "edge-glow"
+		| "edge-soft-light"
 		| "mask-invariant"
 		| "mask-invariant-sharpen";
 }
