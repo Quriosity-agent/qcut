@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JianyingFilterCatalogCard } from "../jianying-filter/jianying-filter-catalog-export.js";
 import { resolveIndependentFilterPlan } from "../native-pipeline/cli/cli-handlers-filter-lab-independent.js";
 import * as bridge from "../qcut-independent-filter/bridge.js";
@@ -30,9 +30,11 @@ const cards: JianyingFilterCatalogCard[] = HYBRID_DUAL_PROFILES.map(
 	})
 );
 const fixture = { cards, count: cards.length };
-const supported = HYBRID_DUAL_PROFILES.find(supportsIndependentSkin)!;
+const supported = HYBRID_DUAL_PROFILES.find(
+	({ dualLut }) => dualLut && !dualLut.skinModel
+)!;
 const unsupported = HYBRID_DUAL_PROFILES.find(
-	(profile) => !supportsIndependentSkin(profile)
+	({ dualLut }) => dualLut?.skinModel === "v50"
 )!;
 
 function stubGraph({ resourceId }: { resourceId: string }) {
@@ -54,6 +56,10 @@ afterEach(() => {
 });
 
 describe("filter skin backend selection", () => {
+	beforeEach(() => {
+		vi.stubEnv("QCUT_FILTER_V50_ROOT", undefined);
+	});
+
 	it("keeps the local provider by default and requires explicit ONNX selection", () => {
 		expect(filterSkinProvider({ environment: {} })).toBe(
 			"jianying-local-skin-v1"
@@ -82,7 +88,6 @@ describe("filter skin backend selection", () => {
 	});
 
 	it("separates cached catalogs and counts only supported ONNX dual LUTs as independent", async () => {
-		vi.stubEnv("QCUT_FILTER_V50_ROOT", undefined);
 		vi.spyOn(graphData, "independentGraphPackageRoot").mockRejectedValue(
 			new Error("No extra packages in the fixture")
 		);
