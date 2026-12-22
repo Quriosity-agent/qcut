@@ -51,4 +51,16 @@ export const INDEPENDENT_SPATIAL_PROFILES: readonly IndependentGraphProfile[] =
 			assetHash:
 				"ad9856f099d68581b11010bbf851c81cbe12f0d8a0c8d7fdcd8d3f58de680b66",
 		},
+		{
+			resourceId: "7463372376038755603",
+			version: "7512302ec39fcf1c3fe8eb3d88015094",
+			title: "热气腾腾",
+			kind: "steam-sequence",
+			alphaWeighted: false,
+			corner: 0.5,
+			controlHash:
+				"c86d0a0195cd0b2aa7269c2f10b793d419928a916d7e08578fc7981ee5e04e3b",
+			assetHash:
+				"7280669bb78bfd852c9ff70fac98537208139700f87f0388c1585c25673dff02",
+		},
 	];
