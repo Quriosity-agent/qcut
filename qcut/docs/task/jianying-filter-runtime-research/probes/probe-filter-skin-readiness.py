@@ -1,9 +1,11 @@
 """Trace the native backend handoff with the QCut CGL probe. Local PPM/PGM artifacts only."""
 import argparse
+from fractions import Fraction
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -11,6 +13,18 @@ import tempfile
 def digest(*, path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def frame_rate(value):
+    if not re.fullmatch(r"[0-9]{1,12}(?:[./][0-9]{1,12})?", value):
+        raise argparse.ArgumentTypeError("expected a decimal or rational frame rate")
+    try:
+        rate = Fraction(value)
+    except ZeroDivisionError as exc:
+        raise argparse.ArgumentTypeError("frame rate has a zero denominator") from exc
+    if rate <= 0:
+        raise argparse.ArgumentTypeError("frame rate must be positive")
+    return rate
 
 
 def trace(*, lines, count):
@@ -80,7 +94,7 @@ def capture(*, options):
         "--trace-skin-ready", str(options.warmups), str(options.interval_ms),
     ]
     requests = [
-        f"render\t{i+1}\t{i/30}\t{path}\t{out}/{i}.ppm\t{out}/{i}.pgm\n"
+        f"render\t{i+1}\t{float(i / options.fps)}\t{path}\t{out}/{i}.ppm\t{out}/{i}.pgm\n"
         for i, path in enumerate(paths)
     ]
     # Core ML may stage transient model files beside its cache.
@@ -93,6 +107,7 @@ def capture(*, options):
     info = trace(lines=lines, count=len(paths))
     info["warmups"] = options.warmups
     info["intervalMs"] = options.interval_ms
+    info["fps"] = str(options.fps)
     info["frames"] = [
         {"inputPpm": digest(path=path), "outputPpm": digest(path=out / f"{i}.ppm"),
          "maskPgm": digest(path=out / f"{i}.pgm")} for i, path in enumerate(paths)
@@ -108,6 +123,7 @@ def main():
     parser.add_argument("--input", type=Path, nargs="+", required=True, help="P6 PPM files in playback order")
     parser.add_argument("--warmups", type=int, default=20)
     parser.add_argument("--interval-ms", type=int, default=50)
+    parser.add_argument("--fps", type=frame_rate, default="30", help="Constant rate, e.g. 24 or 30000/1001")
     options = parser.parse_args()
     if not 1 <= options.warmups <= 40 or not 0 <= options.interval_ms <= 500:
         parser.error("expected 1..40 warmups and 0..500 ms")
