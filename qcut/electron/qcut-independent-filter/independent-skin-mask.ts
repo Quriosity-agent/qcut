@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { beautyExecutionPaths } from "../model-manager/beauty-runtime-paths.js";
 import { join, resolve } from "node:path";
 import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
 import type { IndependentGraphProfile } from "./graph-profiles.js";
@@ -39,15 +40,13 @@ function workerPaths({ v50 }: { v50: boolean }) {
 		resolve(__dirname, "../../../research/independent-beauty", relative),
 	].find((path) => existsSync(path));
 	if (!script) throw new Error("QCut independent filter worker is missing.");
-	const runtime =
-		process.env.QCUT_INDEPENDENT_BEAUTY_RUNTIME ??
-		join(
+	const { runtimeRoot: runtime, python } = beautyExecutionPaths({
+		environment: process.env,
+		defaultRuntime: join(
 			homedir(),
 			"Library/Application Support/QCut/PrivateRuntimes/IndependentBeauty/current"
-		);
-	const python =
-		process.env.QCUT_INDEPENDENT_BEAUTY_PYTHON ??
-		join(runtime, ".venv/bin/python");
+		),
+	});
 	if (!existsSync(python) || (!v50 && !existsSync(join(runtime, "research"))))
 		throw new Error(
 			"Independent filter runtime missing. Set QCUT_INDEPENDENT_BEAUTY_RUNTIME and QCUT_INDEPENDENT_BEAUTY_PYTHON."
