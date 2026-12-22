@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { beautyExecutionPaths } from "../model-manager/beauty-runtime-paths.js";
+import { createLiveBeautyProvider } from "./beauty-lab-live-runtime.js";
 import { createBeautyLabIndependentProvider } from "./beauty-lab-independent.js";
 import { createIndependentSequenceFrameRenderer } from "./beauty-lab-independent-body-video.js";
 import { createIndependentFrameCache } from "./beauty-lab-independent-frame-cache.js";
@@ -41,18 +43,25 @@ export function createIndependentBeautyServices({
 		"Cache",
 		"independent-beauty-sessions"
 	);
-	const provider = createBeautyLabIndependentProvider({
-		environment,
-		engineRoot,
-		sessionsDirectory,
-		runtimeRoot:
-			environment.QCUT_INDEPENDENT_BEAUTY_RUNTIME ??
-			(isPackaged ? installedRuntime : path.join(engineRoot, "runtime")),
-		python:
-			environment.QCUT_INDEPENDENT_BEAUTY_PYTHON ??
-			(isPackaged
-				? path.join(installedRuntime, ".venv/bin/python")
-				: path.join(engineRoot, "research/.venv/bin/python")),
+	const provider = createLiveBeautyProvider({
+		resolve: () =>
+			beautyExecutionPaths({
+				environment,
+				defaultRuntime: isPackaged
+					? installedRuntime
+					: path.join(engineRoot, "runtime"),
+				defaultPython: isPackaged
+					? path.join(installedRuntime, ".venv/bin/python")
+					: path.join(engineRoot, "research/.venv/bin/python"),
+			}),
+		create: ({ runtimeRoot, python }) =>
+			createBeautyLabIndependentProvider({
+				environment,
+				engineRoot,
+				sessionsDirectory,
+				runtimeRoot,
+				python,
+			}),
 	});
 	const independentProvider = createIndependentRenderQueue({ provider });
 	const cache = createIndependentFrameCache({
