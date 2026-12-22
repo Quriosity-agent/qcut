@@ -20,6 +20,7 @@ import {
 	filterSkinProvider,
 	type FilterSkinProvider,
 } from "./skin-provider.js";
+import { configuredV50Root } from "./skin-profile.js";
 import { findIndependentGraphProfile } from "./graph-profiles.js";
 
 interface ActiveLutSession {
@@ -63,10 +64,14 @@ export function createIndependentLutProvider() {
 				const dualLut = findIndependentGraphProfile({
 					identity: selected,
 				})?.dualLut;
+				const maskProvider = dualLut && filterSkinProvider();
 				const key = JSON.stringify([
 					selected.resourceId,
 					selected.version,
-					dualLut && filterSkinProvider(),
+					maskProvider,
+					dualLut?.skinModel === "v50" &&
+						maskProvider !== "jianying-local-skin-v1" &&
+						configuredV50Root(),
 					dualLut && sourceKey,
 				]);
 				let active = sessions.get(key);
