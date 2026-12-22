@@ -33,7 +33,9 @@ describe("mask-invariant graph admission", () => {
 		const cards = INDEPENDENT_INVARIANT_PROFILES.map((_, index) =>
 			invariantCard({ index })
 		);
-		expect(cards).toHaveLength(4);
+		expect(cards.map(({ title }) => title).sort()).toEqual(
+			["月辉", "侘寂灰", "小麦肌", "蜜桃肌", "风铃II"].sort()
+		);
 		expect(cards.every((card) => supportsIndependentGraph({ card }))).toBe(
 			true
 		);
