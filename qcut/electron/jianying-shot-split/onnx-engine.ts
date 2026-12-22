@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { managedFeaturePath } from "../model-manager/paths.js";
 import { getFFmpegPath, getFFprobePath } from "../ffmpeg/paths.js";
 import { privateRuntimeBase } from "../jianying-motion-tracking/runtime-assets.js";
 import {
@@ -26,6 +27,11 @@ import {
 
 /** Where the ONNX contract lives when no environment variable names one. */
 export function defaultOnnxShotContractPath() {
+	const managed = path.join(
+		managedFeaturePath({ feature: "shot-split" }),
+		"contract.json"
+	);
+	if (existsSync(managed)) return managed;
 	return path.join(
 		privateRuntimeBase(),
 		"JianyingShotSplitOnnx",
@@ -43,7 +49,7 @@ export function resolveOnnxShotConfig() {
 			: defaultOnnxShotContractPath();
 	if (!existsSync(contract)) {
 		throw new Error(
-			`ONNX 本地模型未配置：把已验证的 contract.json 放到 ${defaultOnnxShotContractPath()}，或设置 QCUT_JIANYING_SHOT_SPLIT_ONNX_CONTRACT 为它的绝对路径`
+			`请从“本地模型”安装智能分镜，或把已验证的 contract.json 放到 ${defaultOnnxShotContractPath()}，或设置 QCUT_JIANYING_SHOT_SPLIT_ONNX_CONTRACT 为它的绝对路径`
 		);
 	}
 	const researchPath = path.join(
