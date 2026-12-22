@@ -1,3 +1,4 @@
+from concurrent.futures import Future
 import sys
 import unittest
 from pathlib import Path
@@ -78,6 +79,62 @@ class FilterSkinSequenceTests(unittest.TestCase):
         self.assertEqual(data.shape, (1, 3, 128, 128))
         self.assertEqual(data.dtype, np.float32)
         self.assertTrue((data == -.5).all())
+
+    def test_cold_start_latches_only_after_a_real_prediction(self):
+        pending = Future()
+        executor = Mock()
+        executor.submit.return_value = pending
+        self.sequence = skin.FilterSkinSequence(backend="coreml", executor=executor)
+        self.sequence.flow = Mock()
+        self.sequence.flow.calc.return_value = self.flow
+        self.process()
+        self.tensor[:] = 5
+        self.process()
+        session = Mock()
+        session.run.return_value = [np.full((1, 1, 128, 128), .5, np.float32)]
+        pending.set_result(session)
+        self.process()
+        self.assertIsNone(self.sequence.session)
+        self.tensor[:] = 10
+        self.process()
+        self.assertIs(self.sequence.session, session)
+        session.run.assert_not_called()
+        self.tensor[:] = 20
+        self.process()
+        session.run.assert_called_once()
+        self.assertEqual(self.integer.call_count, 3)
+        executor.submit.assert_called_once()
+
+    def test_early_readiness_uses_integer_for_initial_prediction(self):
+        ready = Mock(return_value=True)
+        self.sequence = skin.FilterSkinSequence(backend="coreml", ready=ready)
+        self.process()
+        self.process()
+        self.integer.assert_called_once()
+        ready.assert_called_once()
+        self.session.return_value.run.assert_not_called()
+        self.assertIs(self.sequence.session, self.session.return_value)
+
+    def test_resize_does_not_latch_an_old_load(self):
+        old, new = Future(), Future()
+        self.sequence = skin.FilterSkinSequence(executor=Mock(submit=Mock(side_effect=[old, new])))
+        self.process()
+        old.set_result(Mock())
+        self.tensor = np.zeros((1, 128, 224, 3), np.int16)
+        self.integer.return_value = np.zeros((128, 224), np.uint8)
+        self.process()
+        self.assertIsNone(self.sequence.session)
+        self.assertIs(self.sequence.loading, new)
+
+    def test_loader_failure_and_invalid_scheduling_are_not_silenced(self):
+        failed = Future()
+        failed.set_exception(RuntimeError("load failure"))
+        executor = Mock(submit=Mock(return_value=failed))
+        self.sequence = skin.FilterSkinSequence(executor=executor)
+        with self.assertRaisesRegex(RuntimeError, "load failure"):
+            self.process()
+        with self.assertRaisesRegex(ValueError, "replay"):
+            skin.FilterSkinSequence(executor=executor, ready=Mock())
 
     def test_local_motion_weights_saturate_and_truncate(self):
         fresh = np.full((1, 4), 255, np.uint8)
