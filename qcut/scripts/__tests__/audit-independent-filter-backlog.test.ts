@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JianyingFilterCatalogCard } from "../../electron/jianying-filter/jianying-filter-catalog-export.js";
 import { QCUT_FOG_RESOURCE } from "../../electron/qcut-independent-filter/contract.js";
 import { HYBRID_DUAL_PROFILES } from "../../electron/qcut-independent-filter/graph-profiles-dual.js";
@@ -42,9 +42,17 @@ function dual({
 }
 
 describe("independent filter migration accounting", () => {
+	beforeEach(() => {
+		vi.stubEnv("QCUT_FILTER_V50_ROOT", undefined);
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
 	it.each([
 		"jianying-local-skin-v1",
 		"qcut-onnx-skin-v1",
+		"qcut-coreml-skin-v1",
 	] as const)("keeps the full independent gap separate from Metal with %s", (maskProvider) => {
 		const legacy = dual({ independent: false });
 		const cards: JianyingFilterCatalogCard[] = [
@@ -63,6 +71,8 @@ describe("independent filter migration accounting", () => {
 		const hybrid = maskProvider === "jianying-local-skin-v1";
 		expect(summary).toMatchObject({
 			catalogCount: 5,
+			configuredMaskProvider: maskProvider,
+			independentMaskProvider: hybrid ? "qcut-onnx-skin-v1" : maskProvider,
 			catalogByCache: { cached: 3, partial: 1, uncached: 1 },
 			metalCatalogCount: hybrid ? 2 : 1,
 			hybridCount: hybrid ? 2 : 0,
