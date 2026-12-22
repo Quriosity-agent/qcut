@@ -78,7 +78,7 @@ async function rejectWorktree({ root }: { root: string }) {
 		);
 }
 
-async function checkCachePath({
+export async function checkCachePath({
 	cache,
 	root,
 }: {
@@ -147,7 +147,7 @@ function share({ key, run }: { key: string; run: () => Promise<string> }) {
 	return job;
 }
 
-async function sourceFile({
+export async function sourceFile({
 	asset,
 	source,
 }: {
