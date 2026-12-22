@@ -82,6 +82,10 @@ describe("filter skin backend selection", () => {
 	});
 
 	it("separates cached catalogs and counts only supported ONNX dual LUTs as independent", async () => {
+		vi.stubEnv("QCUT_FILTER_V50_ROOT", undefined);
+		vi.spyOn(graphData, "independentGraphPackageRoot").mockRejectedValue(
+			new Error("No extra packages in the fixture")
+		);
 		const exporter = vi.fn(async () => fixture);
 		vi.stubEnv(backend, "jianying-local");
 		const local = await catalog.listIndependentFilters({
@@ -90,7 +94,7 @@ describe("filter skin backend selection", () => {
 		});
 		expect(countFilterSkinProviders(local)).toEqual({
 			independentCount: 1,
-			hybridCount: 117,
+			hybridCount: 118,
 			onnxSkinCount: 0,
 		});
 		vi.stubEnv(backend, "independent");
