@@ -1,13 +1,12 @@
-import { managedFeaturePath } from "../model-manager/paths.js";
-import { lstatSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { independentGraphPackageRoot } from "./graph-data.js";
 import { HYBRID_DUAL_PROFILES } from "./graph-profiles-dual.js";
 import type { IndependentGraphProfile } from "./graph-profiles.js";
 import { COREML_DUAL_PROFILES } from "./graph-profiles-dual-coreml.js";
 import { DUAL_CORNER_PROFILES } from "./graph-profiles-dual-corner.js";
 import {
+	configuredV50Root,
 	filterSkinProvider,
 	type FilterSkinProvider,
 } from "./skin-provider.js";
@@ -17,25 +16,8 @@ const coremlOnly = new Set(
 		({ resourceId }) => resourceId
 	)
 );
-const v50Files = ["v50-224x128.onnx", "v50-128x224.onnx"];
 
-export function configuredV50Root() {
-	const configured =
-		process.env.QCUT_FILTER_V50_ROOT ??
-		managedFeaturePath({ feature: "filter-v50" });
-	if (!configured?.trim()) return undefined;
-	const root = resolve(configured);
-	try {
-		for (const file of v50Files) {
-			const stat = lstatSync(join(root, file));
-			// Python checks the full digest of the bytes it loads.
-			if (!stat.isFile() || stat.size !== 2_100_807) return undefined;
-		}
-		return root;
-	} catch {
-		return undefined;
-	}
-}
+export { configuredV50Root };
 
 interface SkinIdentity {
 	resourceId: string;
@@ -112,10 +94,12 @@ export function skinBlitWidth({
 
 export async function resolveSkinBlit({
 	profile,
+	maskProvider,
 }: {
 	profile: IndependentGraphProfile;
+	maskProvider?: FilterSkinProvider;
 }) {
-	const provider = skinProfileProvider(profile);
+	const provider = skinProfileProvider({ ...profile, maskProvider });
 	if (!profile.dualLut || !provider || provider === "jianying-local-skin-v1")
 		throw new Error("No independent skin model for this filter.");
 	const root = await independentGraphPackageRoot({ profile });
