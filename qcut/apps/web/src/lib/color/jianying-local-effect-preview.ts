@@ -108,8 +108,18 @@ export async function renderJianyingLocalEffectPreview({
 			? await independentApi!.render({
 					...request,
 					version: nativeEffect.version,
+					...(nativeEffect.maskProvider !== undefined
+						? { maskProvider: nativeEffect.maskProvider }
+						: {}),
 				})
 			: await api!.renderLocalEffect(request);
+		if (
+			nativeEffect.maskProvider !== undefined &&
+			(!("maskProvider" in result) ||
+				result.maskProvider !== nativeEffect.maskProvider)
+		) {
+			throw new Error("滤镜返回的肤色蒙版与项目保存的引擎不一致。");
+		}
 		if (
 			result.provider !== nativeEffect.provider ||
 			result.resourceId !== nativeEffect.resourceId ||
