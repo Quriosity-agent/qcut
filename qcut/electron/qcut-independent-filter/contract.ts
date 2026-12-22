@@ -64,15 +64,16 @@ export function independentLutSettings({
 	maskProvider?: FilterSkinProvider;
 	graph?: boolean;
 }): JianyingFilterLabLoadRendererResult {
-	const maskLabel =
-		maskProvider === "qcut-onnx-skin-v1"
-			? "独立 ONNX 肤色蒙版"
-			: "剪映本地肤色蒙版";
+	const maskLabels = {
+		"qcut-onnx-skin-v1": "独立 ONNX 肤色蒙版",
+		"qcut-coreml-skin-v1": "独立 Core ML 肤色蒙版",
+		"jianying-local-skin-v1": "剪映本地肤色蒙版",
+	};
 	return {
 		resourceId,
 		version,
 		name: maskProvider
-			? `${title} · ${maskLabel} · QCut Metal`
+			? `${title} · ${maskLabels[maskProvider]} · QCut Metal`
 			: `${title} · QCut Metal`,
 		enabled: true,
 		presetId: `qcut-independent-${graph ? "graph" : "lut"}-${resourceId}`,
