@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { access, lstat, mkdir, rename, rm, symlink } from "node:fs/promises";
-import { homedir } from "node:os";
+import { lstat, mkdir, rename, rm, symlink } from "node:fs/promises";
 import path from "node:path";
+import { resolveBeautyTool } from "../beauty-lab/beauty-lab-runtime-tools.js";
 import { verifyIndependentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
 import { installIndependentBeautyRuntime } from "../beauty-lab/beauty-lab-runtime-install.js";
 import { verifyIndependentBeautyRuntime } from "../beauty-lab/beauty-lab-runtime-payload.js";
@@ -25,46 +24,6 @@ interface Options {
 	checkOnly?: boolean;
 	includeSkeleton?: boolean;
 	signal?: AbortSignal;
-}
-
-async function executable({
-	name,
-	override,
-	environment,
-}: {
-	name: string;
-	override?: string;
-	environment: NodeJS.ProcessEnv;
-}) {
-	const folders = [
-		...(environment.PATH ?? "").split(path.delimiter),
-		path.join(homedir(), ".local/bin"),
-		path.join(homedir(), ".bun/bin"),
-		"/opt/homebrew/bin",
-		"/usr/local/bin",
-	];
-	const candidates = override
-		? [override]
-		: folders
-				.filter((folder) => path.isAbsolute(folder))
-				.map((folder) => path.join(folder, name));
-	const found = await Promise.all(
-		candidates.map(async (file) => {
-			if (!path.isAbsolute(file)) return;
-			try {
-				await access(file, constants.X_OK);
-				return file;
-			} catch {
-				return;
-			}
-		})
-	);
-	const result = found.find(Boolean);
-	if (!result)
-		throw new Error(
-			"Beauty runtime needs " + name + " on PATH or an absolute tool path"
-		);
-	return result;
 }
 
 async function checkPointer({ active }: { active: string }) {
@@ -97,11 +56,7 @@ export async function ensureBeautyRuntime({
 	const active = path.join(parent, "active");
 	await checkPointer({ active });
 	const profile = await beautyRuntimeProfile({ engineRoot });
-	const bun = await executable({
-		name: "bun",
-		override: environment.QCUT_INDEPENDENT_BEAUTY_BUN,
-		environment,
-	});
+	const bun = await resolveBeautyTool({ name: "bun", environment });
 	const options: NodeJS.ProcessEnv = {
 		...environment,
 		UV_PYTHON_DOWNLOADS: "never",
@@ -139,16 +94,8 @@ export async function ensureBeautyRuntime({
 	if (checkOnly)
 		throw new Error("Beauty runtime and video tracking are not installed");
 	const [uv, basePython] = await Promise.all([
-		executable({
-			name: "uv",
-			override: environment.QCUT_BEAUTY_UV,
-			environment,
-		}),
-		executable({
-			name: "python3.12",
-			override: environment.QCUT_BEAUTY_BASE_PYTHON,
-			environment,
-		}),
+		resolveBeautyTool({ name: "uv", environment }),
+		resolveBeautyTool({ name: "python3.12", environment }),
 	]);
 	await mkdir(parent, { recursive: true, mode: 0o700 });
 	const id = randomUUID();
