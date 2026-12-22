@@ -19,6 +19,14 @@ export function independentPortraitErrorMessage({ error }: { error: unknown }) {
 	const text = error instanceof Error ? error.message : String(error);
 	if (text.includes("unverified skin segmentation profile"))
 		return "自研美颜的磨皮、美白暂不支持这个画面比例，可改用原生，或使用 16:9、9:16、3:4 等画布";
+	const count =
+		/slim-face requires exactly one accepted face; found (\d+)\b/.exec(
+			text
+		)?.[1];
+	if (count === "0")
+		return "自研美颜未识别到清晰人脸，请选择人脸清晰可见的片段，或关闭面部效果。";
+	if (count && Number(count) > 1)
+		return `自研美颜在当前画面识别到 ${count} 张脸，无法确定处理对象。请选择单人片段，或关闭面部效果并保留美体。`;
 	const exceptions = [
 		// Tracebacks arrive JSON-escaped, so lines end in a literal "\n".
 		...text.matchAll(/(?:^|\s|\\n)([A-Z]\w*(?:Error|Exception)): ([^\\"\n]+)/g),
