@@ -34,6 +34,25 @@ class ReadinessTraceTest(TestCase):
             with self.subTest(value=value), self.assertRaises(ArgumentTypeError):
                 frame_rate(value)
 
+    def test_resource_wait_is_independent_of_coreml_handoff(self):
+        lines = ["QCUT\tRESOURCE\t50000\t14921\t0", *fixture(motions=[[], []])]
+        info = trace(lines=lines, count=2, resource_timeout_us=50000)
+        self.assertEqual(info["resourceTimeoutUs"], 50000)
+        self.assertEqual(info["resourceWaitUs"], 14921)
+        self.assertFalse(info["loaded"])
+        self.assertIsNone(info["latchedAfterIndex"])
+
+    def test_resource_wait_requires_one_matching_success_before_ready(self):
+        lines = fixture(motions=[[]])
+        ready = "QCUT\tRESOURCE\t50000\t1234\t0"
+        for bad in (lines, [ready, ready, *lines], [lines[0], ready, *lines[1:]],
+                    [ready[:-1] + "-1", *lines], [ready.replace("50000", "40000"), *lines],
+                    [ready.replace("1234", "-1"), *lines], [ready[:-2], *lines]):
+            with self.subTest(lines=bad), self.assertRaises(ValueError):
+                trace(lines=bad, count=1, resource_timeout_us=50000)
+        with self.assertRaises(ValueError):
+            trace(lines=[ready, *lines], count=1)
+
     def test_load_and_handoff_are_distinct(self):
         lines = fixture(motions=[[], [LOADED], [], [LATCHED]])
         self.assertEqual(trace(lines=lines, count=4)["latchedAfterIndex"], 3)
