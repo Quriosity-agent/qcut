@@ -1,8 +1,21 @@
 import type { IndependentGraphProfile } from "./graph-profiles.js";
 
-// Both LUTs and both mix weights match; the sampled mask cancels algebraically.
+// These packages either sample just the skin cube or cancel the mask with equal LUTs and weights.
 export const INDEPENDENT_INVARIANT_PROFILES: readonly IndependentGraphProfile[] =
 	[
+		{
+			"resourceId": "7213576268346838333",
+			"version": "ed6cbf1b6f8552d89850b4c4b5c1f1ca",
+			"title": "月辉",
+			"controlHash":
+				"4e4782989b0ace07f75f5d9089515741829ed8dd5b55d38932de4a4105f69471",
+			"assetHash":
+				"9de92afb66dd22ed05513951d813884a5cc7917b5d84533bb91f620551256736",
+			"kind": "direct",
+			"alphaWeighted": false,
+			"maskInvariant": "skin-only-vf",
+			"corner": 0.5,
+		},
 		{
 			resourceId: "7127609569416711455",
 			version: "f13edb0a953cb79f0fac124fdbfaf536",
