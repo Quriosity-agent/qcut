@@ -17,8 +17,8 @@ const cube = {
 };
 const skinCube = { ...cube, values: new Float32Array(24).fill(1) };
 describe("hybrid dual catalog", () => {
-	it("pins 117 variants, exposes model dependency and never inherits verified", () => {
-		expect(HYBRID_DUAL_PROFILES).toHaveLength(117);
+	it("pins the graph versions and keeps Core ML-only effects out of the hybrid catalog", () => {
+		expect(HYBRID_DUAL_PROFILES).toHaveLength(130);
 		const cards = HYBRID_DUAL_PROFILES.map((p) => ({
 			...p,
 			available: true,
@@ -31,6 +31,7 @@ describe("hybrid dual catalog", () => {
 		}));
 		const listed = selectIndependentCatalog({
 			catalog: { cards, count: cards.length },
+			maskProvider: "jianying-local-skin-v1",
 		});
 		for (const card of listed.cards.filter(
 			(c) => c.independentKind === "skin-dual-lut"
