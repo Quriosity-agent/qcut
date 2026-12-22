@@ -109,14 +109,14 @@ describe("independent graph asset contracts", () => {
 	])("rejects malformed or unsupported 3DL data", (text) => {
 		expect(() => parseAdobeThreeDl({ text })).toThrow();
 	});
-	it("pins 45 independent and 117 hybrid graph identities without importing old parity labels", () => {
-		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(162);
+	it("pins 46 non-dual and 130 dual graph identities without importing old parity labels", () => {
+		expect(INDEPENDENT_GRAPH_PROFILES).toHaveLength(176);
 		expect(INDEPENDENT_GRAPH_PROFILES.filter((p) => !p.dualLut)).toHaveLength(
-			45
+			46
 		);
 		expect(
 			new Set(INDEPENDENT_GRAPH_PROFILES.map((p) => p.resourceId)).size
-		).toBe(162);
+		).toBe(176);
 		for (const p of INDEPENDENT_GRAPH_PROFILES) {
 			expect(p.controlHash).toMatch(/^[a-f0-9]{64}$/);
 			expect(p.assetHash).toMatch(/^[a-f0-9]{64}$/);
@@ -146,19 +146,24 @@ describe("independent graph asset contracts", () => {
 			expect(encoded.readUInt32LE(0)).toBe(code);
 			expect(encoded.readUInt32LE(20)).toBe(0);
 		}
-		const sanyo = INDEPENDENT_GRAPH_PROFILES.find(
-			(p) => p.detailVariant === "sanyo"
-		)!;
-		expect(
-			encodeIndependentGraph({ graph: { profile: sanyo, cube } }).readUInt32LE(
-				20
-			)
-		).toBe(1);
-		expect(() =>
-			encodeIndependentGraph({
-				graph: { profile: { ...sanyo, kind: "direct" }, cube },
-			})
-		).toThrow("variant");
+		for (const [variant, code] of [
+			["sanyo", 1],
+			["resample-900", 2],
+		] as const) {
+			const detail = INDEPENDENT_GRAPH_PROFILES.find(
+				(p) => p.detailVariant === variant
+			)!;
+			const encoded = encodeIndependentGraph({
+				graph: { profile: detail, cube },
+			});
+			expect(encoded.readUInt32LE(0)).toBe(4);
+			expect(encoded.readUInt32LE(20)).toBe(code);
+			expect(() =>
+				encodeIndependentGraph({
+					graph: { profile: { ...detail, kind: "direct" }, cube },
+				})
+			).toThrow("variant");
+		}
 	});
 	it("fails closed on unavailable, changed, or AI-dependent cards", () => {
 		expect(supportsIndependentGraph({ card })).toBe(true);
