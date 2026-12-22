@@ -135,12 +135,17 @@ int main(int argc, const char* argv[]) {
             GraphConfig graph{};
             if (graphMode) {
                 readExact(&graph, sizeof(graph));
+                const bool corner = graph.kind == 11 && graph.detailVariant;
+                const bool useOverlay = graph.kind == 2 || (corner && (graph.detailVariant & 8));
+                if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15) ||
+                    (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
+                    throw std::runtime_error("Invalid corner stages");
                 if (graph.kind > 11 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
-                    graph.corner < 0 || graph.corner > 1 || graph.detailVariant > 1 ||
-                    (graph.kind != 4 && graph.detailVariant) ||
+                    graph.corner < 0 || graph.corner > 1 || (!corner && graph.detailVariant > 1) ||
+                    (graph.kind != 4 && !corner && graph.detailVariant) ||
                     graph.overlayWidth > 4096 || graph.overlayHeight > 4096 ||
-                    (graph.kind == 2 && (!graph.overlayWidth || !graph.overlayHeight)) ||
-                    (graph.kind != 2 && (graph.overlayWidth || graph.overlayHeight)))
+                    (useOverlay && (!graph.overlayWidth || !graph.overlayHeight)) ||
+                    (!useOverlay && (graph.overlayWidth || graph.overlayHeight)))
                     throw std::runtime_error("Invalid independent graph configuration");
             }
             const bool dualMode = graphMode && graph.kind == 11;
@@ -160,7 +165,9 @@ int main(int argc, const char* argv[]) {
                         throw std::runtime_error("Invalid dual LUT configuration");
                     auto skin = readCube(dual.skinSize);
                     const bool atlas = dual.sampling && cubeSize == 64 && dual.skinSize == 64;
-                    descriptor.fragmentFunction = [library newFunctionWithName:atlas ? @"dualAtlasFrame" : @"dualFrame"];
+                    if (graph.detailVariant && (!atlas || dual.sampling != 1 || dual.sharpen != 0))
+                        throw std::runtime_error("Expected two 64-level tiled LUTs");
+                    descriptor.fragmentFunction = [library newFunctionWithName:graph.detailVariant ? @"dualCornerFrame" : atlas ? @"dualAtlasFrame" : @"dualFrame"];
                     pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
                     if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
                     if (atlas) {
@@ -182,7 +189,7 @@ int main(int argc, const char* argv[]) {
             }
             id<MTLTexture> overlay = makeTexture(device, graph.overlayWidth ? graph.overlayWidth : 1,
                                                 graph.overlayHeight ? graph.overlayHeight : 1);
-            if (graphMode && graph.kind == 2) {
+            if (graphMode && graph.overlayWidth) {
                 std::vector<uint8_t> overlayBytes(size_t(graph.overlayWidth) * graph.overlayHeight * 4);
                 readExact(overlayBytes.data(), overlayBytes.size());
                 [overlay replaceRegion:MTLRegionMake2D(0, 0, graph.overlayWidth, graph.overlayHeight) mipmapLevel:0
