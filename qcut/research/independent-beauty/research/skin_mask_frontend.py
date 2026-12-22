@@ -63,7 +63,6 @@ def alpha_texture(*, probabilities):
 
 
 def load_skin_session(*, runtime, width, height, expected_hash):
-    import onnxruntime as ort
     shape = [1, height, width, 3]
     model = Path(runtime).resolve() / f"research/skin-mask-integer-{width}x{height}.onnx"
     contract = json.loads(model.with_suffix(".contract.json").read_text())
@@ -72,6 +71,11 @@ def load_skin_session(*, runtime, width, height, expected_hash):
     if (digest != expected_hash or contract["artifact_sha256"] != digest or contract["input_shape"] != shape
             or contract["input_type"] != "int64" or contract["output_name"] != "prob"):
         raise ValueError("profile-matched skin model identity required")
+    return skin_cpu_session(data=data, shape=shape), model, digest
+
+
+def skin_cpu_session(*, data, shape):
+    import onnxruntime as ort
     if ort.__version__ != "1.22.1":
         raise ValueError("locked ONNX Runtime 1.22.1 required")
     session = cpu_session(data=data, optimize=False)
@@ -80,7 +84,7 @@ def load_skin_session(*, runtime, width, height, expected_hash):
             or inputs[0].shape != shape or len(outputs) != 1 or outputs[0].name != "prob"
             or outputs[0].type != "tensor(float)" or session.get_providers() != ["CPUExecutionProvider"]):
         raise ValueError("skin CPU model metadata mismatch")
-    return session, model, digest
+    return session
 
 
 def infer_skin_texture(*, session, tensor):
