@@ -29,6 +29,7 @@ const RENDERER_LABELS = {
 	"edge-soft-light": "边缘柔光 · 12 Pass",
 	"film-soft-light": "胶片柔光 · 17 Pass",
 	"paper-soft-light": "纸纹柔光 · 1 Pass",
+	"steam-sequence": "动态烟雾 · 89 帧",
 	"mask-invariant": "等价双 LUT · 1 Pass",
 	"mask-invariant-sharpen": "等价双 LUT · 2 Pass",
 };
