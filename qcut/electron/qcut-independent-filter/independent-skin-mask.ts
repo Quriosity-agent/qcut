@@ -10,7 +10,11 @@ import {
 	type SkinMaskFrame,
 	type SkinMaskSource,
 } from "./skin-mask-source.js";
-import { resolveSkinBlit } from "./skin-profile.js";
+import {
+	configuredV50Root,
+	resolveSkinBlit,
+	skinProfileProvider,
+} from "./skin-profile.js";
 import { filterSkinProvider } from "./skin-provider.js";
 import { FilterResponseBuffer } from "./response-buffer.js";
 
@@ -19,7 +23,13 @@ const MAX_MASK_BYTES = 128 * 256;
 const STARTUP_TIMEOUT_MS = 120_000;
 const FRAME_TIMEOUT_MS = 30_000;
 
-function workerPaths() {
+const workerBackends = {
+	"qcut-coreml-skin-v1": "coreml",
+	"qcut-onnx-skin-v1": "cpu",
+	"qcut-v50-skin-v1": "v50",
+} as const;
+
+function workerPaths({ v50 }: { v50: boolean }) {
 	const resources = (process as NodeJS.Process & { resourcesPath?: string })
 		.resourcesPath;
 	const relative = "research/filter_skin_worker.py";
@@ -38,7 +48,7 @@ function workerPaths() {
 	const python =
 		process.env.QCUT_INDEPENDENT_BEAUTY_PYTHON ??
 		join(runtime, ".venv/bin/python");
-	if (!existsSync(python) || !existsSync(join(runtime, "research")))
+	if (!existsSync(python) || (!v50 && !existsSync(join(runtime, "research"))))
 		throw new Error(
 			"Independent filter runtime missing. Set QCUT_INDEPENDENT_BEAUTY_RUNTIME and QCUT_INDEPENDENT_BEAUTY_PYTHON."
 		);
@@ -56,21 +66,32 @@ export function decodeMaskHeader({ header }: { header: Buffer }) {
 
 export function startSkinWorker({
 	short,
-	paths = workerPaths(),
+	paths: overridePaths,
 	timeoutMs,
 	backend = "cpu",
 }: {
 	short: 128 | 360;
 	paths?: ReturnType<typeof workerPaths>;
 	timeoutMs?: number;
-	backend?: "cpu" | "coreml";
+	backend?: "cpu" | "coreml" | "v50";
 }) {
+	const v50Root = backend === "v50" ? configuredV50Root() : undefined;
+	if (
+		backend === "v50" &&
+		(short !== 360 ||
+			!v50Root ||
+			filterSkinProvider() === "jianying-local-skin-v1")
+	)
+		throw new Error(
+			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
+		);
+	const paths = overridePaths ?? workerPaths({ v50: backend === "v50" });
 	const args = [
 		"-B",
 		"-s",
 		paths.script,
 		String(short),
-		paths.runtime,
+		v50Root ?? paths.runtime,
 		backend,
 	];
 	// Offline renders keep a repeatable handoff. Live probes can race initialization against inference.
@@ -198,8 +219,8 @@ export function createIndependentSkinMaskSource({
 }: {
 	profile: IndependentGraphProfile;
 }): SkinMaskSource {
-	const provider = filterSkinProvider();
-	if (provider === "jianying-local-skin-v1")
+	const provider = skinProfileProvider(profile);
+	if (!provider || provider === "jianying-local-skin-v1")
 		throw new Error("Independent skin inference requires an explicit backend.");
 	return createSequencedSkinMaskSource({
 		provider,
@@ -207,7 +228,7 @@ export function createIndependentSkinMaskSource({
 			const short = await resolveSkinBlit({ profile });
 			return startSkinWorker({
 				short,
-				backend: provider === "qcut-coreml-skin-v1" ? "coreml" : "cpu",
+				backend: workerBackends[provider],
 			});
 		},
 	});
