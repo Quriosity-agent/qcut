@@ -25,6 +25,7 @@ import {
 import {
 	findIndependentGraphProfile,
 	INDEPENDENT_GRAPH_PROFILES,
+	type IndependentGraphProfile,
 } from "./graph-profiles.js";
 import { isSoftGlowIdentity } from "./soft-glow-contract.js";
 import {
@@ -143,6 +144,34 @@ async function exportCatalog(): Promise<JianyingFilterCatalogExport> {
 	return exporter.exportJianyingFilterCatalog();
 }
 
+function portableMetadata({
+	profile,
+	includeV50,
+}: {
+	profile: IndependentGraphProfile;
+	includeV50: boolean;
+}):
+	| Pick<
+			JianyingFilterCatalogCard,
+			"implementation" | "requirements" | "lutCount"
+	  >
+	| undefined {
+	if (profile.kind === "steam-sequence")
+		return { implementation: "shader", lutCount: 0 };
+	if (profile.kind === "paper-soft-light")
+		return {
+			implementation: "dual-lut",
+			requirements: ["blit", "skin_seg"],
+			lutCount: 2,
+		};
+	if (includeV50 && profile.dualLut?.skinModel === "v50")
+		return {
+			implementation: "face-ai",
+			requirements: ["blit", "face", "skin_seg"],
+			lutCount: 0,
+		};
+}
+
 // PNG and 3DL packages can lack both SDK metadata and an indexable .vf or .cube.
 async function includeLocalGraphPackages({
 	catalog,
@@ -152,20 +181,20 @@ async function includeLocalGraphPackages({
 	includeV50: boolean;
 }) {
 	const known = new Set(catalog.cards.map(({ resourceId }) => resourceId));
-	const items = INDEPENDENT_GRAPH_PROFILES.filter(
-		({ resourceId, dualLut, kind }) =>
-			!known.has(resourceId) &&
-			(kind === "paper-soft-light" ||
-				(includeV50 && dualLut?.skinModel === "v50"))
-	);
+	const items = INDEPENDENT_GRAPH_PROFILES.flatMap((profile) => {
+		if (known.has(profile.resourceId)) return [];
+		const metadata = portableMetadata({ profile, includeV50 });
+		return metadata ? [{ profile, metadata }] : [];
+	});
 	const verified = await mapWithConcurrency({
 		items,
 		limit: 2,
-		async task({ item: profile }): Promise<JianyingFilterCatalogCard[]> {
-			const paper = profile.kind === "paper-soft-light";
+		async task({
+			item: { profile, metadata },
+		}): Promise<JianyingFilterCatalogCard[]> {
 			try {
-				if (paper) await independentGraphPackageRoot({ profile });
-				else await resolveSkinBlit({ profile });
+				if (profile.dualLut) await resolveSkinBlit({ profile });
+				else await independentGraphPackageRoot({ profile });
 			} catch {
 				return [];
 			}
@@ -176,14 +205,10 @@ async function includeLocalGraphPackages({
 					version,
 					title,
 					categories: [],
-					implementation: paper ? "dual-lut" : "face-ai",
-					requirements: paper
-						? ["blit", "skin_seg"]
-						: ["blit", "face", "skin_seg"],
+					...metadata,
 					cacheStatus: "cached",
 					available: true,
 					verification: "unverified",
-					lutCount: paper ? 2 : 0,
 				},
 			];
 		},
