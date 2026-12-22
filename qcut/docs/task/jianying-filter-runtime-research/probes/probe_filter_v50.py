@@ -31,7 +31,7 @@ def compile_observer(*, out, env):
     return library
 
 
-def measure(*, bridge, runtime, package, frames, sentinel, out, refreshes):
+def measure(*, bridge, runtime, package, frames, sentinel, out, refreshes, capture_inputs=False):
     frameworks = runtime / "Frameworks"
     bytenn = frameworks / "libbytenn.dylib"
     if hashlib.sha256(bytenn.read_bytes()).hexdigest() != BYTE_NN:
@@ -43,13 +43,13 @@ def measure(*, bridge, runtime, package, frames, sentinel, out, refreshes):
         raise ValueError("bridge paths cannot contain tabs or line breaks")
     if not 1 <= refreshes <= len(frames) <= 256:
         raise ValueError("expected 1 to 256 frames and a valid count of refreshes")
-    out.mkdir(parents=True, exist_ok=False)
+    out.mkdir(mode=0o700, parents=True, exist_ok=False)
     env = dict(os.environ, HOME=str(out), TMPDIR=str(out), CFFIXED_USER_HOME=str(out),
                CLANG_MODULE_CACHE_PATH=str(out / "modules"))
     observer = compile_observer(out=out, env=env)
     env.update(DYLD_LIBRARY_PATH=str(frameworks), DYLD_INSERT_LIBRARIES=str(observer),
                JY_BYTENN_LIBRARY=str(bytenn), JY_BYTENN_CAPTURE_DIR=str(out),
-               JY_BYTENN_CAPTURE_PAYLOAD="0")
+               JY_BYTENN_CAPTURE_PAYLOAD="1" if capture_inputs else "0")
     argv = [bridge, frameworks / "libcccreator.dylib", runtime / "Models", package,
             out / "first.ppm", "core32", "--input", frames[0], "--inspect-skin-result", "--server"]
     requests = [
@@ -83,5 +83,7 @@ if __name__ == "__main__":
     for key in ("bridge", "runtime", "package", "out", "sentinel"):
         parser.add_argument("--" + key, type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--refreshes", type=int, required=True)
+    parser.add_argument("--capture-inputs", action="store_true",
+                        help="Keep signed BGR inputs locally for independent network verification")
     parser.add_argument("frames", nargs="+", type=lambda value: Path(value).resolve())
     print(json.dumps(measure(**vars(parser.parse_args())), indent=2))
