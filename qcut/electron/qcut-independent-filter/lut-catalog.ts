@@ -20,6 +20,24 @@ import { validateIndependentCube, type IndependentCube } from "./lut-data.js";
 import { supportsIndependentGraph } from "./graph-data.js";
 import { findIndependentGraphProfile } from "./graph-profiles.js";
 import { isSoftGlowIdentity } from "./soft-glow-contract.js";
+import {
+	filterSkinProvider,
+	type FilterSkinProvider,
+} from "./skin-provider.js";
+import { supportsIndependentSkin } from "./skin-profile.js";
+
+export function supportsFilterSkin({
+	maskProvider,
+	resourceId,
+}: {
+	maskProvider: FilterSkinProvider;
+	resourceId: string;
+}) {
+	return (
+		maskProvider === "jianying-local-skin-v1" ||
+		supportsIndependentSkin({ resourceId })
+	);
+}
 
 export function supportsIndependentLut({
 	card,
@@ -48,8 +66,10 @@ export function supportsIndependentLut({
 
 export function selectIndependentCatalog({
 	catalog,
+	maskProvider = filterSkinProvider(),
 }: {
 	catalog: JianyingFilterCatalogExport;
+	maskProvider?: FilterSkinProvider;
 }): JianyingFilterCatalogExport {
 	const fog: JianyingFilterCatalogCard = {
 		resourceId: QCUT_FOG_RESOURCE,
@@ -76,10 +96,15 @@ export function selectIndependentCatalog({
 							version: card.version ?? "",
 						})))
 		),
-	].map((card) => {
+	].flatMap((card) => {
 		const profile = findIndependentGraphProfile({
 			identity: { resourceId: card.resourceId, version: card.version! },
 		});
+		if (
+			profile?.dualLut &&
+			!supportsFilterSkin({ maskProvider, resourceId: card.resourceId })
+		)
+			return [];
 		return {
 			...card,
 			...(isSoftGlowIdentity({
@@ -88,9 +113,7 @@ export function selectIndependentCatalog({
 			})
 				? { available: true }
 				: {}),
-			...(profile?.dualLut
-				? { maskProvider: "jianying-local-skin-v1" as const }
-				: {}),
+			...(profile?.dualLut ? { maskProvider } : {}),
 			verification: "unverified" as const,
 			independentKind: isSoftGlowIdentity({
 				resourceId: card.resourceId,
@@ -111,8 +134,13 @@ async function exportCatalog(): Promise<JianyingFilterCatalogExport> {
 	return exporter.exportJianyingFilterCatalog();
 }
 
-let cached: Promise<JianyingFilterCatalogExport> | undefined;
-let expires = 0;
+let cached:
+	| {
+			maskProvider: FilterSkinProvider;
+			expires: number;
+			result: Promise<JianyingFilterCatalogExport>;
+	  }
+	| undefined;
 export function listIndependentFilters({
 	refresh = false,
 	exporter = exportCatalog,
@@ -120,16 +148,22 @@ export function listIndependentFilters({
 	refresh?: boolean;
 	exporter?: () => Promise<JianyingFilterCatalogExport>;
 } = {}) {
-	if (refresh || !cached || Date.now() >= expires) {
-		expires = Date.now() + 60_000;
-		cached = exporter()
-			.then((catalog) => selectIndependentCatalog({ catalog }))
+	const maskProvider = filterSkinProvider();
+	if (
+		refresh ||
+		!cached ||
+		cached.maskProvider !== maskProvider ||
+		Date.now() >= cached.expires
+	) {
+		const result = exporter()
+			.then((catalog) => selectIndependentCatalog({ catalog, maskProvider }))
 			.catch((error) => {
-				cached = undefined;
+				if (cached?.result === result) cached = undefined;
 				throw error;
 			});
+		cached = { maskProvider, result, expires: Date.now() + 60_000 };
 	}
-	return cached;
+	return cached.result;
 }
 
 export function parseIndependentIdentity({
