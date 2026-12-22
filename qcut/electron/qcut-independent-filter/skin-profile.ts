@@ -1,3 +1,4 @@
+import { managedFeaturePath } from "../model-manager/paths.js";
 import { lstatSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -19,7 +20,9 @@ const coremlOnly = new Set(
 const v50Files = ["v50-224x128.onnx", "v50-128x224.onnx"];
 
 export function configuredV50Root() {
-	const configured = process.env.QCUT_FILTER_V50_ROOT;
+	const configured =
+		process.env.QCUT_FILTER_V50_ROOT ??
+		managedFeaturePath({ feature: "filter-v50" });
 	if (!configured?.trim()) return undefined;
 	const root = resolve(configured);
 	try {
@@ -42,7 +45,7 @@ interface SkinIdentity {
 export function skinProfileProvider({
 	resourceId,
 	version,
-	maskProvider = filterSkinProvider(),
+	maskProvider: override,
 }: SkinIdentity & { maskProvider?: FilterSkinProvider }):
 	| FilterSkinProvider
 	| undefined {
@@ -52,6 +55,8 @@ export function skinProfileProvider({
 			(version === undefined || profile.version === version)
 	);
 	if (!canonical?.dualLut) return undefined;
+	const maskProvider =
+		override ?? filterSkinProvider({ skinModel: canonical.dualLut.skinModel });
 	if (coremlOnly.has(resourceId) && maskProvider !== "qcut-coreml-skin-v1")
 		return undefined;
 	if (canonical.dualLut.skinModel === "v50" && !version) return undefined;
