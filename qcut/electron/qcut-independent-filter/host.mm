@@ -135,14 +135,16 @@ int main(int argc, const char* argv[]) {
             GraphConfig graph{};
             if (graphMode) {
                 readExact(&graph, sizeof(graph));
-                const bool corner = graph.kind == 11 && graph.detailVariant;
+                const bool light = graph.kind == 11 && isDualSoftLight(graph.detailVariant);
+                const bool corner = graph.kind == 11 && graph.detailVariant && !light;
                 const bool useOverlay = graph.kind == 2 || (corner && (graph.detailVariant & 8));
                 if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15) ||
                     (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
                     throw std::runtime_error("Invalid corner stages");
                 if (graph.kind > 12 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
-                    graph.corner < 0 || graph.corner > 1 || (!corner && graph.detailVariant > 2) ||
-                    (graph.kind != 4 && !corner && graph.detailVariant) ||
+                    graph.corner < 0 || graph.corner > 1 || (!corner && !light && graph.detailVariant > 2) ||
+                    (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
+                    (graph.kind != 0 && graph.kind != 4 && !corner && !light && graph.detailVariant) ||
                     graph.overlayWidth > 4096 || graph.overlayHeight > 4096 ||
                     (useOverlay && (!graph.overlayWidth || !graph.overlayHeight)) ||
                     (!useOverlay && (graph.overlayWidth || graph.overlayHeight)))
@@ -165,9 +167,12 @@ int main(int argc, const char* argv[]) {
                         throw std::runtime_error("Invalid dual LUT configuration");
                     auto skin = readCube(dual.skinSize);
                     const bool atlas = dual.sampling && cubeSize == 64 && dual.skinSize == 64;
-                    if (graph.detailVariant && (!atlas || dual.sampling != 1 || dual.sharpen != 0))
+                    const bool light = isDualSoftLight(graph.detailVariant);
+                    if (graph.detailVariant && (!atlas || dual.sampling != (light ? 2u : 1u) || dual.sharpen != 0))
                         throw std::runtime_error("Expected two 64-level tiled LUTs");
-                    descriptor.fragmentFunction = [library newFunctionWithName:graph.detailVariant ? @"dualCornerFrame" : atlas ? @"dualAtlasFrame" : @"dualFrame"];
+                    NSString *shader = light ? @"dualLightFrame" : graph.detailVariant ? @"dualCornerFrame" :
+                        atlas ? @"dualAtlasFrame" : @"dualFrame";
+                    descriptor.fragmentFunction = [library newFunctionWithName:shader];
                     pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
                     if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
                     if (atlas) {
@@ -178,7 +183,7 @@ int main(int argc, const char* argv[]) {
                         skinLut = makeCube(device, skin, dual.skinSize, dual.sampling == 0);
                     }
                 } else {
-                    lut = makeCube(device, values, cubeSize, false);
+                    lut = makeCube(device, values, cubeSize, graph.kind == 0 && graph.detailVariant == 1);
                 }
             } else {
                 std::vector<uint8_t> bytes(512 * 512 * 4);
