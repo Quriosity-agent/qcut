@@ -1,17 +1,17 @@
 ---
-version: "2026.12.22.2"
-date: "2026-12-22"
+version: "2026.12.23.1"
+date: "2026-12-23"
 channel: "stable"
 ---
 
-# QCut v2026.12.22.2
+# QCut v2026.12.23.1
 
 ### Added
 
-- On macOS, the independent filter renderer now supports film and edge soft light, paper textures, and an animated steam overlay that follows the playhead. (#554)
-- The filter library identifies which skin mask provider a dual-LUT filter uses. Experimental ONNX and Core ML options require local models. Model weights are not bundled with QCut. (#554)
+- Install and check local model packs for shot detection, photo and video body shaping, and v5.0 filter masks from the desktop menu or CLI. Downloads require access to the private model repository. Installed packs work offline. (#555)
+- On compatible Macs, install the independent beauty runtime and video tracking policy together. Open editors pick up the new runtime without a restart. (#555)
 
 ### Fixed
 
-- Preview and export now keep the selected skin mask provider. Draft export checks that the provider matches the saved filter. (#554)
-- The experimental v5.0 worker reports unsupported frame proportions and keeps running for the next supported frame. Use 16:9 or 9:16 footage with the current models. (#554)
+- The preview keeps the source video visible and explains how to recover when a face effect cannot identify a single subject. Export still stops if the subject is ambiguous. (#555)
+- v5.0 filters keep their existing mask provider during installation and only switch automatically when both models and an executable Python are available. (#555)

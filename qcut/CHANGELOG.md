@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.23.1] - 2026-12-23
+
 ### Added
 
 - Install and check local model packs for shot detection, photo and video body shaping, and v5.0 filter masks from the desktop menu or CLI. Downloads require access to the private model repository. Installed packs work offline. (#555)
