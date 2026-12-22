@@ -62,11 +62,17 @@ export function summarizeFilterBacklog({
 	);
 	const metal = new Set(metalCards.map(identity));
 	const remaining = catalog.cards.filter((card) => !metal.has(identity(card)));
+	const independentMaskProvider =
+		maskProvider === "jianying-local-skin-v1"
+			? "qcut-onnx-skin-v1"
+			: maskProvider;
 	const independent =
-		maskProvider !== "jianying-local-skin-v1"
+		maskProvider === independentMaskProvider
 			? configured
-			: selectIndependentCatalog({ catalog, maskProvider: "qcut-onnx-skin-v1" })
-					.cards;
+			: selectIndependentCatalog({
+					catalog,
+					maskProvider: independentMaskProvider,
+				}).cards;
 	const supported = new Set(independent.map(identity));
 	const independentRemaining = catalog.cards.filter(
 		(card) => !supported.has(identity(card))
@@ -78,6 +84,7 @@ export function summarizeFilterBacklog({
 			catalogCount: catalog.cards.length,
 			catalogByCache: countByCache(catalog),
 			configuredMaskProvider: maskProvider,
+			independentMaskProvider,
 			metalCatalogCount: metalCards.length,
 			otherRendererCount: configured.length - metalCards.length,
 			...countFilterSkinProviders({ cards: metalCards }),
@@ -200,8 +207,7 @@ if (import.meta.main) {
 		missingPackages: cards
 			.filter((card) => !card.packagePresent)
 			.map((card) => card.resourceId),
-		boundary:
-			"Legacy independentCount, hybridCount, remainingCount, counts and cards describe Metal under the configured provider. independentCatalogCount and independentRemaining cover all renderers in ONNX mode, including CPU soft glow and excluding Jianying masks. Cache status comes from catalog metadata. No model readiness or pixel parity is inferred.",
+		boundary: `Legacy independentCount, hybridCount, remainingCount, counts and cards describe Metal under the configured provider. independentCatalogCount and independentRemaining cover all renderers with independentMaskProvider set to ${summary.independentMaskProvider}, including CPU soft glow and excluding Jianying masks. Cache status comes from catalog metadata. No model readiness or pixel parity is inferred.`,
 	};
 	const output = resolve(values.output);
 	await mkdir(dirname(output), { recursive: true });
