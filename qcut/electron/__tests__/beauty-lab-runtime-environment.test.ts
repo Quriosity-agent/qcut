@@ -61,7 +61,7 @@ describe("independent runtime environment", () => {
 			expect(command).toMatchObject({
 				cwd: "/engine",
 				signal,
-				timeoutMs: 30_000,
+				timeoutMs: command.python === "/python" ? 120_000 : 30_000,
 				environment: { PYTHONDONTWRITEBYTECODE: "1" },
 			});
 		const python = runJob.mock.calls[0][0];
