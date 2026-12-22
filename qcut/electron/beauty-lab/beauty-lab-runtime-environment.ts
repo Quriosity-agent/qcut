@@ -1,3 +1,4 @@
+import { modelWorkerEnvironment } from "../model-manager/worker-environment.js";
 import { runIndependentBeautyJob } from "./beauty-lab-independent-process.js";
 
 export const independentBeautyPythonPackages = {
@@ -15,7 +16,7 @@ export function independentBeautyEnvironment({
 }): NodeJS.ProcessEnv {
 	return {
 		...Object.fromEntries(
-			Object.entries(environment).filter(
+			Object.entries(modelWorkerEnvironment({ environment })).filter(
 				([key]) =>
 					!key.startsWith("DYLD_") &&
 					!key.startsWith("LD_") &&
