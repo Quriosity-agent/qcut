@@ -88,3 +88,21 @@ fragment float4 dualCornerFrame(VertexOutput in [[stage_in]],
     }
     return pixel;
 }
+
+fragment float4 dualLightFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> background [[texture(1)]],
+    texture2d<float> grade [[texture(3)]], texture2d<float> skin [[texture(4)]],
+    texture2d<float> mask [[texture(5)]], texture2d<float> merged [[texture(2)]],
+    sampler sampling [[sampler(0)]]) {
+    float2 uv = in.uv;
+    float2 step = 2.0 / float2(params.width, params.height);
+    uint stage = params.stage;
+    if (stage == 0) {
+        float4 pixel = source.sample(sampling, uv);
+        float weight = mask.sample(sampling, float2(uv.x, 1.0 - uv.y)).r;
+        float3 color = mix(sampleAtlas(background, sampling, pixel.rgb, 2),
+                           sampleAtlas(skin, sampling, pixel.rgb, 2), weight);
+        return float4(mix(pixel.rgb, mix(pixel.rgb, color, pixel.a), params.strength), pixel.a);
+    }
+    return softLightPass(source, grade, merged, sampling, uv, step, stage - 1, params.strength, false);
+}
