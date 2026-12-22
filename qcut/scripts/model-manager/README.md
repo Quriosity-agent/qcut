@@ -18,7 +18,9 @@
 1. 在支持 Metal 的 Mac 上安装 Python 3.12、uv、Bun 和 Apple 命令行开发工具。首次联网需要登录有权限的 GitHub CLI。启动器会查找 PATH、常见 Homebrew 目录和用户工具目录，也可分别设置绝对路径 `QCUT_BEAUTY_BASE_PYTHON`、`QCUT_BEAUTY_UV`、`QCUT_INDEPENDENT_BEAUTY_BUN`。
 2. 打开 **本地模型 → 安装美颜运行时与视频跟踪**（Local Models → Install Beauty Runtime and Tracking）。独立运行时、跟踪策略和 CPU 骨架会一起安装。已有的骨架模型自动复用。
 3. 在时间线选中视频，进入 **美颜美体 → 自研 → 美体**。调节瘦身、长腿等参数，检查暂停预览。连续播放前点击「准备效果预览」。原有照片美体 V3 应用和可选的 CoreML 加速需要分别配置。
-4. 在 **本地模型 → 检查本地模型** 复查。若文件损坏，重新选择安装。管理器为新版本创建独立目录，在文件、Python、Bun、Swift、Metal 探针通过后才切换生效目录。旧目录保留，已启动的渲染可继续。自定义 `QCUT_INDEPENDENT_BEAUTY_RUNTIME` 或 `QCUT_INDEPENDENT_BEAUTY_PYTHON` 优先于托管目录，切换前请确认这两项设置。
+4. 在 **本地模型 → 检查本地模型** 复查。首次自检超时时也可以使用这项操作，运行时通过检查后会刷新已打开的面板。若文件损坏，重新选择安装。管理器为新版本创建独立目录，在文件、Python、Bun、Swift、Metal 探针通过后才切换生效目录。旧目录保留，已启动的渲染可继续。自定义 `QCUT_INDEPENDENT_BEAUTY_RUNTIME` 或 `QCUT_INDEPENDENT_BEAUTY_PYTHON` 优先于托管目录，切换前请确认这两项设置。
+
+磨皮使用应用内的 FACE145 轮廓计算和私有包里的网格与纹理，无需另装剪映动态库。磨皮需要画面中能明确识别出一张人脸。多人同框或未检测到脸时，请改用单人片段或关闭磨皮再检查预览。视频美体的跟踪策略单独生效。
 
 运行时固定使用 OpenCV 4.12.0.88 和兼容的 NumPy 2.2.6，保留原光流实现。安装器一次解析直接依赖，随后执行 `uv pip check`。只把经过验证的文件写入运行时，Python 环境在本机创建。
 
