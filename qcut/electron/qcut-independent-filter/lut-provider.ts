@@ -64,7 +64,8 @@ export function createIndependentLutProvider() {
 				const dualLut = findIndependentGraphProfile({
 					identity: selected,
 				})?.dualLut;
-				const maskProvider = dualLut && filterSkinProvider();
+				const maskProvider =
+					dualLut && filterSkinProvider({ skinModel: dualLut.skinModel });
 				const key = JSON.stringify([
 					selected.resourceId,
 					selected.version,
