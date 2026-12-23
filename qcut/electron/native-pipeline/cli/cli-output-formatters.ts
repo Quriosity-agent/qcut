@@ -28,6 +28,7 @@ export function formatCommandOutput(command: string, result: CLIResult): void {
 			effects: Array<{
 				name: string;
 				effectId: string;
+				supported: boolean;
 				adjustParameters: { key: string }[];
 			}>;
 			matching: number;
@@ -36,7 +37,12 @@ export function formatCommandOutput(command: string, result: CLIResult): void {
 		for (const effect of effects) {
 			const controls = effect.adjustParameters.map(({ key }) => key).join(", ");
 			console.log(
-				[`  ${effect.effectId}`, effect.name, controls]
+				[
+					`  ${effect.effectId}`,
+					effect.name,
+					effect.supported === false ? "[unavailable]" : "",
+					controls,
+				]
 					.filter(Boolean)
 					.join("  ")
 			);
