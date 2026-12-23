@@ -34,7 +34,7 @@ export async function readEffectAsset({
 		: null;
 }
 
-export async function decodeEffectPng({
+export async function decodeEffectImage({
 	bytes,
 	pixels,
 	signal,
@@ -50,7 +50,7 @@ export async function decodeEffectPng({
 			"-f",
 			"image2pipe",
 			"-vcodec",
-			"png",
+			bytes.readUInt16BE(0) === 0xffd8 ? "mjpeg" : "png",
 			"-i",
 			"pipe:0",
 			"-frames:v",
@@ -74,3 +74,4 @@ export async function decodeEffectPng({
 		throw new Error("Invalid effect texture dimensions.");
 	return rgba;
 }
+export { decodeEffectImage as decodeEffectPng };
