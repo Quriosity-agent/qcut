@@ -22,7 +22,12 @@ function locations({
 	const names = Array.from(
 		{ length: profile.frames },
 		(_, index) =>
-			profile.prefix + String(index).padStart(profile.digits ?? 1, "0") + ".png"
+			profile.prefix +
+			String(index + (profile.startIndex ?? 0)).padStart(
+				profile.digits ?? 1,
+				"0"
+			) +
+			".png"
 	);
 	return { directory, names };
 }
