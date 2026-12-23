@@ -223,6 +223,34 @@ describe("JianyingEffectLabPanel", () => {
 		});
 	});
 
+	it("allows another download after the status refresh failed", async () => {
+		const current = readyStatus([definition({})]);
+		status
+			.mockResolvedValueOnce(current)
+			.mockRejectedValueOnce(new Error("offline"))
+			.mockResolvedValue(current);
+		const onApply = vi.fn();
+		render(<LabHarness onApply={onApply} />);
+		const card = () => screen.findByTestId("effect-lab-card-jy-effect-1");
+		fireEvent.click(await card());
+		fireEvent.click(await screen.findByText("重新检测"));
+		expect(onApply).not.toHaveBeenCalled();
+		fireEvent.click(await card());
+		await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+		expect(download).toHaveBeenCalledTimes(2);
+	});
+	it("never applies a stale cached package when its revision changes during refresh", async () => {
+		status
+			.mockResolvedValueOnce(readyStatus([definition({})]))
+			.mockResolvedValueOnce(
+				readyStatus([definition({ packageHash: "changed" })])
+			);
+		const onApply = vi.fn();
+		render(<LabHarness onApply={onApply} />);
+		fireEvent.click(await screen.findByTestId("effect-lab-card-jy-effect-1"));
+		await screen.findByText("缓存失败，点击重试");
+		expect(onApply).not.toHaveBeenCalled();
+	});
 	it("rechecks a downloaded package before applying it", async () => {
 		const pending = definition({ packagePath: "", installed: false });
 		const locked = definition({
