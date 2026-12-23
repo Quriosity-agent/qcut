@@ -134,12 +134,14 @@ int main(int argc, const char* argv[]) {
             constexpr uint32_t steamSide = 900;
             if (graphMode) readExact(&graph, sizeof(graph));
             const bool dualMode = graphMode && graph.kind == 11;
+            const bool polarizer = graphMode && graph.kind == 18;
+            const bool masked = dualMode || polarizer;
             const bool dualGrain = dualMode && graph.detailVariant == 64;
             if (graphMode) {
                 const bool light = graph.kind == 11 && isDualSoftLight(graph.detailVariant);
                 const bool corner = graph.kind == 11 && graph.detailVariant && !light && !dualGrain;
                 const bool paper = graph.kind == 14;
-                const bool useOverlay = paper || graph.kind == 13 || graph.kind == 2 || (corner && (graph.detailVariant & 8));
+                const bool useOverlay = graph.kind==20 || paper || graph.kind == 13 || graph.kind == 2 || (corner && (graph.detailVariant & 8));
                 if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15 && graph.detailVariant != 27) ||
                     (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
                     throw std::runtime_error("Invalid corner stages");
@@ -153,7 +155,11 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Invalid vinyl grain graph");
                 if (graph.kind == 17 && (cubeSize != 64 || graph.alphaWeighted))
                     throw std::runtime_error("Invalid paradise film graph");
-                if (graph.kind > 17 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                if (polarizer && (cubeSize != 64 || graph.alphaWeighted))
+                    throw std::runtime_error("Invalid polarizer graph");
+                if (graph.kind == 20 && (cubeSize != 64 || graph.alphaWeighted || graph.overlayWidth != 512 || graph.overlayHeight != 512))
+                    throw std::runtime_error("Invalid atmospheric blur atlases");
+                if ((graph.kind > 18 && graph.kind != 20) || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
                     graph.corner < 0 || graph.corner > 1 || (!corner && !light && !dualGrain && graph.detailVariant > 2) ||
                     (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
                     (graph.kind != 0 && graph.kind != 4 && !corner && !light && !dualGrain && graph.detailVariant) ||
@@ -165,6 +171,7 @@ int main(int argc, const char* argv[]) {
             const bool animatedGrain = dualGrain || (graphMode && graph.kind == 16) ||
                                        (dualMode && graph.detailVariant == 27);
             const bool steam = graphMode && graph.kind == 15;
+            id<MTLTexture> highlights = nil;
             id<MTLTexture> vinylAtlas = nil;
             id<MTLTexture> lut;
             id<MTLTexture> skinLut;
@@ -197,9 +204,17 @@ int main(int argc, const char* argv[]) {
                         lut = makeCube(device, values, cubeSize, dual.sampling == 0);
                         skinLut = makeCube(device, skin, dual.skinSize, dual.sampling == 0);
                     }
+                } else if (polarizer) {
+                    shader = @"polarizerFrame";
+                    lut = makeAtlas(device, values);
+                    highlights = makeAtlas(device, readCube(cubeSize));
+                    skinLut = makeAtlas(device, readCube(cubeSize));
                 } else if (graph.kind == 17) {
                     descriptor.vertexFunction = [library newFunctionWithName:@"paradiseVertex"];
                     shader = @"paradiseFrame";
+                    lut = makeAtlas(device, values);
+                } else if (graph.kind == 20) {
+                    shader = @"atmosphericFrame";
                     lut = makeAtlas(device, values);
                 } else if (graph.kind == 14 || steam) {
                     shader = steam ? @"steamFrame" : @"paperSoftLightFrame";
@@ -253,7 +268,7 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Unexpected third-party renderer loaded");
             }
             std::cerr << (graphMode ? "qcut-metal-graph-v1" : cubeMode ? "qcut-metal-lut-v1" : "qcut-metal-fog-v1") << " ready; device=" << device.name.UTF8String << "; jianyingLibraries=0\n";
-            const uint32_t ready = animatedGrain ? 0x51464d35 : steam ? 0x51464d34 : dualMode ? 0x51464d33 : 0x51464d31;
+            const uint32_t ready = animatedGrain ? 0x51464d35 : steam ? 0x51464d34 : masked ? 0x51464d33 : 0x51464d31;
             writeExact(&ready, sizeof(ready));
             uint32_t lastWidth = 0, lastHeight = 0;
             id<MTLTexture> original;
@@ -269,7 +284,7 @@ int main(int argc, const char* argv[]) {
                         throw std::runtime_error("Invalid frame dimensions or intensity (maximum 1080p)");
                     std::vector<uint8_t> bytes(pixels * 4);
                     readExact(bytes.data(), bytes.size());
-                    if (dualMode) {
+                    if (masked) {
                         MaskHeader maskHeader;
                         readExact(&maskHeader, sizeof(maskHeader));
                         if (!maskHeader.width || !maskHeader.height || maskHeader.width > 2048 || maskHeader.height > 2048)
@@ -345,11 +360,12 @@ int main(int argc, const char* argv[]) {
                         if (graphMode) {
                             [encoder setFragmentBytes:&graph length:sizeof(graph) atIndex:1];
                             id<MTLTexture> layer = stage.overlay < 0 ? overlay : stages[stage.overlay];
+                            if (polarizer) layer = highlights;
                             if (graph.kind == 17) layer = paradiseImages[index == 1 ? 0 : index == 7 ? 1 : 2];
                             [encoder setFragmentTexture:layer atIndex:2];
                             [encoder setFragmentTexture:(stage.base < 0 ? original : stages[stage.base]) atIndex:3];
                         }
-                        if (dualMode) {
+                        if (masked) {
                             [encoder setFragmentBytes:&dual length:sizeof(dual) atIndex:2];
                             [encoder setFragmentTexture:skinLut atIndex:4];
                             [encoder setFragmentTexture:skinMask atIndex:5];
