@@ -1,6 +1,14 @@
 import type { SceneClock } from "./scene-clock.js";
 
 const driven: Record<SceneClock, Record<string, string>> = {
+	rhythm: {
+		uTime: "progress",
+		uScale:
+			"1.+(intensity>=1.?0.:.15*exp2(-10.*(intensity<0.?0.0059:intensity)))",
+		uBrightness: ".3*(1.-(intensity<0.?0.0061:intensity))",
+		uShake: ".05*pow(1.-(intensity<0.?0.006:intensity),2.)",
+		uRatio: "float(textureSize(uTexture,0).x)/float(textureSize(uTexture,0).y)",
+	},
 	oscillation: {
 		u_time: "0.208333333333",
 		u_offsetAmp: "progress",
@@ -50,7 +58,7 @@ export function sceneMaterial({
 	text: string;
 	clock: SceneClock;
 }) {
-	const fragments = [...text.matchAll(/fragmentShader:\s*`([^`]+)`/g)];
+	const fragments = [...text.matchAll(/fragmentShader[:=]\s*`([^`]+)`/g)];
 	if (fragments.length !== 1 || fragments[0][1].includes("${"))
 		throw new Error("Invalid single-plane material.");
 	let body = fragments[0][1];
