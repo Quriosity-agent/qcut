@@ -43,6 +43,21 @@ describe("planar 4:2:0 plate sampling", () => {
 			112,
 		]);
 	});
+	it("keeps faint packed edges through single-precision UV rounding", () => {
+		const sample = createPlateSampler({
+			...square,
+			width: 1080,
+			textureWidth: 2160,
+			packed: true,
+		});
+		const yuv = new Uint8Array(2160 * 3).fill(128);
+		yuv.fill(16, 0, 2160 * 2);
+		yuv[625] = 14;
+		yuv[626] = 19;
+		const rgba = sample({ yuv });
+		expect(rgba[625 * 4 + 3]).toBe(0);
+		expect(rgba[626 * 4 + 3]).toBe(1);
+	});
 	it("shifts the chroma phase with horizontal position", () => {
 		const sample = createPlateSampler({ ...square, width: 4, textureWidth: 4 });
 		const yuv = Uint8Array.of(
@@ -121,7 +136,7 @@ describe("planar 4:2:0 plate sampling", () => {
 			128
 		);
 		expect([...sample({ yuv })]).toEqual([
-			74, 74, 75, 255, 122, 121, 123, 255, 18, 17, 18, 255, 116, 114, 116, 255,
+			75, 74, 75, 255, 122, 121, 123, 255, 19, 17, 19, 255, 116, 114, 116, 255,
 		]);
 	});
 	it.each([
