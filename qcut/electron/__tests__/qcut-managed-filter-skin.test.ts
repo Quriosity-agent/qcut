@@ -12,6 +12,8 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import payload from "../beauty-lab-runtime-payload.json" with { type: "json" };
 import { beautyRuntimeParent } from "../model-manager/beauty-runtime-paths.js";
+import { artifactName } from "../model-manager/cache.js";
+import { managedFeaturePath } from "../model-manager/paths.js";
 import { packEntries } from "../model-manager/manager.js";
 import { HYBRID_DUAL_PROFILES } from "../qcut-independent-filter/graph-profiles-dual.js";
 import { listIndependentFilters } from "../qcut-independent-filter/lut-catalog.js";
@@ -42,6 +44,20 @@ function activate() {
 	}
 	symlinkSync(name, join(parent, "active"), "dir");
 }
+function installFilterShapes() {
+	const folder = managedFeaturePath({
+		feature: "filter-v51",
+		environment: environment(),
+	});
+	mkdirSync(folder, { recursive: true });
+	for (const entry of packEntries({ feature: "filter-v51" })) {
+		const file = join(folder, artifactName({ entry }));
+		writeFileSync(file, "");
+		truncateSync(file, entry.bytes);
+	}
+	return folder;
+}
+
 beforeEach(() => {
 	cache = mkdtempSync(join(tmpdir(), "managed-filter-"));
 	vi.stubEnv("QCUT_MODEL_CACHE", cache);
@@ -75,6 +91,23 @@ describe("managed filter masks", () => {
 		() => {
 			expect(resolveDefault()).toBeUndefined();
 			activate();
+			expect(resolveDefault()).toBeUndefined();
+			expect(
+				filterSkinProvider({
+					environment: { ...environment(), [backend]: "independent-coreml" },
+				})
+			).toBe(core);
+			const folder = installFilterShapes();
+			expect(resolveDefault()).toBe(core);
+			const landscape = join(folder, "skin-mask-integer-176x128.onnx");
+			const ultrawide = join(folder, "skin-mask-integer-256x128.onnx");
+			truncateSync(landscape, 1);
+			expect(resolveDefault()).toBeUndefined();
+			rmSync(landscape);
+			symlinkSync(ultrawide, landscape);
+			expect(resolveDefault()).toBeUndefined();
+			rmSync(landscape);
+			installFilterShapes();
 			expect(resolveDefault()).toBe(core);
 			expect(
 				filterSkinProvider({ environment: environment(), platform: "linux" })
@@ -118,6 +151,9 @@ describe("managed filter masks", () => {
 			const before = await listIndependentFilters({ exporter, refresh: true });
 			expect(before.cards.some((card) => card.maskProvider)).toBe(false);
 			activate();
+			const stock = await listIndependentFilters({ exporter });
+			expect(stock.cards.some((card) => card.maskProvider)).toBe(false);
+			const folder = installFilterShapes();
 			const ready = await listIndependentFilters({ exporter });
 			expect(
 				ready.cards.filter((card) => card.maskProvider === core)
@@ -127,10 +163,13 @@ describe("managed filter masks", () => {
 					(card) => card.maskProvider === "jianying-local-skin-v1"
 				)
 			).toBe(false);
-			rmSync(join(root, "research/skin-mask-integer-128x224.onnx"));
+			rmSync(join(folder, "skin-mask-integer-256x128.onnx"));
 			const after = await listIndependentFilters({ exporter });
 			expect(after.cards.some((card) => card.maskProvider)).toBe(false);
 			expect(exporter).toHaveBeenCalledTimes(3);
+			installFilterShapes();
+			rmSync(join(root, "research/skin-mask-integer-128x224.onnx"));
+			expect(resolveDefault()).toBeUndefined();
 		}
 	);
 });
