@@ -1,3 +1,4 @@
+import { openLumiSession } from "./lumi-session.js";
 import { prepareSequence } from "./sequence-stream.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -34,6 +35,14 @@ export async function openEffectSession({
 	const { width, height, frameRate } = settings;
 	const { profile, value, secondaryValue, values } =
 		resolveEffectSettings(settings);
+	if (profile.family === "lumi")
+		return openLumiSession({
+			profile,
+			width,
+			height,
+			speed: value ?? profile.defaultValue,
+			signal,
+		});
 	if (profile.family === "sequence") {
 		const draw = await prepareSequence({
 			profile,
