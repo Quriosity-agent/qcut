@@ -1,9 +1,12 @@
+import { MATERIAL_SEQUENCES } from "./material-sequences.js";
+import type { SequenceImage } from "./sequence-material.js";
 import { SEEK_SEQUENCES } from "./seek-sequences.js";
 import { MULTI_ASPECT_SEQUENCES } from "./multi-aspect-sequences.js";
 import { ATLAS_SEQUENCES } from "./atlas-presets.js";
 import { OVERLAY_SEQUENCES } from "./overlay-sequences.js";
 import type { PresetControls } from "./animated-presets.js";
 interface SequenceTexture {
+	startIndex?: number;
 	directory: string;
 	prefix: string;
 	textureWidth: number;
@@ -13,6 +16,9 @@ interface SequenceTexture {
 }
 interface Sequence extends SequenceTexture {
 	vip?: boolean;
+	lut?: SequenceImage;
+	underlay?: SequenceImage;
+	inputScale?: number;
 	variants?: readonly (SequenceTexture & { minimumAspect: number })[];
 	screenLayer?: SequenceTexture & {
 		frames: number;
@@ -41,7 +47,7 @@ interface Sequence extends SequenceTexture {
 	alphaFirst?: boolean;
 	anchor?: "landscapeTop" | "bottom" | "topLeft";
 	opacitySquared?: boolean;
-	startIndex?: 1;
+
 	blend: "normal" | "screen" | "add" | "lighten" | "multiply";
 	initialSpeed?: number;
 	integerFps?: boolean;
@@ -478,4 +484,5 @@ export const SEQUENCE_PRESETS: readonly SequencePreset[] = [
 	...ATLAS_SEQUENCES,
 	...MULTI_ASPECT_SEQUENCES,
 	...SEEK_SEQUENCES,
+	...MATERIAL_SEQUENCES,
 ];
