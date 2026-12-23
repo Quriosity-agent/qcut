@@ -115,8 +115,12 @@ export function createIndependentEffectFrame({
 			height,
 			adjustValues,
 		});
-	if (profile.family === "plate" || profile.family === "sequence")
-		throw new Error("Texture sequences require streaming effect rendering.");
+	if (
+		profile.family === "lumi" ||
+		profile.family === "plate" ||
+		profile.family === "sequence"
+	)
+		throw new Error("This effect requires streaming effect rendering.");
 	if (profile.family !== "base") {
 		const options = {
 			width,
