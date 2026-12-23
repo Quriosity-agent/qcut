@@ -1,10 +1,12 @@
 #define GL_SILENCE_DEPRECATION
 #import <Foundation/Foundation.h>
 #include <OpenGL/OpenGL.h>
+#include <OpenGL/CGLRenderers.h>
 #include <OpenGL/gl3.h>
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 static bool readBytes(void *destination, size_t size) {
@@ -217,8 +219,56 @@ static int run(NSDictionary *options) {
 
 #include "camera-renderer.h"
 
-int main() {
+static CGLError activateContext(const CGLPixelFormatAttribute *attributes, CGLContextObj &context) {
+    CGLPixelFormatObj format = nullptr;
+    GLint count = 0;
+    CGLError error = CGLChoosePixelFormat(attributes, &format, &count);
+    if (!error && (!format || count == 0)) error = kCGLBadPixelFormat;
+    if (!error) error = CGLCreateContext(format, nullptr, &context);
+    if (format) CGLReleasePixelFormat(format);
+    if (!error && !context) error = kCGLBadContext;
+    if (!error) error = CGLSetCurrentContext(context);
+    if (error && context) {
+        CGLReleaseContext(context);
+        context = nullptr;
+    }
+    return error;
+}
+
+static const char *startRenderer(CGLContextObj &context) {
+    const CGLPixelFormatAttribute core = (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core;
+    const CGLPixelFormatAttribute end = (CGLPixelFormatAttribute)0;
+    const CGLPixelFormatAttribute hardware[] = {kCGLPFAOpenGLProfile, core,
+        kCGLPFAAccelerated, kCGLPFAAllowOfflineRenderers, end};
+    CGLError gpu = activateContext(hardware, context);
+    if (!gpu) return "accelerated";
+
+    // Headless macOS guests can run the same GLSL 4.10 passes on Apple's software renderer.
+    const CGLPixelFormatAttribute software[] = {kCGLPFAOpenGLProfile, core,
+        kCGLPFARendererID, (CGLPixelFormatAttribute)kCGLRendererGenericFloatID,
+        kCGLPFAAllowOfflineRenderers, end};
+    CGLError cpu = activateContext(software, context);
+    if (!cpu) return "software";
+    fprintf(stderr, "OpenGL 4.1 context unavailable (hardware: %s, software: %s)\n",
+            CGLErrorString(gpu), CGLErrorString(cpu));
+    return nullptr;
+}
+
+static int runWithContext(NSDictionary *config) {
+    CGLContextObj context = nullptr;
+    const char *renderer = startRenderer(context);
+    if (!renderer) return 12;
+    int status = 0;
+    if (config) status = run(config);
+    else puts(renderer);
+    CGLSetCurrentContext(nullptr);
+    CGLReleaseContext(context);
+    return status;
+}
+
+int main(int argc, char **argv) {
     @autoreleasepool {
+        if (argc == 2 && std::strcmp(argv[1], "--renderer") == 0) return runWithContext(nil);
         uint32_t length;
         if (!readBytes(&length,sizeof(length)) || !length || length > 131072) return 9;
         NSMutableData *data = [NSMutableData dataWithLength:length];
@@ -227,19 +277,6 @@ int main() {
         if (![config isKindOfClass:[NSDictionary class]]) return 11;
         if (config[@"camera"]) return camera::run(config);
         if (!config[@"passes"] && ![config[@"source"] isKindOfClass:[NSString class]]) return 11;
-        CGLPixelFormatAttribute attributes[] = {kCGLPFAOpenGLProfile,
-            (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core,kCGLPFAAccelerated,
-            (CGLPixelFormatAttribute)0};
-        CGLPixelFormatObj format = nullptr;
-        GLint count = 0;
-        if (CGLChoosePixelFormat(attributes,&format,&count) || !format) return 12;
-        CGLContextObj context = nullptr;
-        CGLError err = CGLCreateContext(format,nullptr,&context);
-        CGLReleasePixelFormat(format);
-        if (err || !context || CGLSetCurrentContext(context)) return 13;
-        int status = run(config);
-        CGLSetCurrentContext(nullptr);
-        CGLReleaseContext(context);
-        return status;
+        return runWithContext(config);
     }
 }
