@@ -15,6 +15,7 @@ interface Strip extends Omit<SequenceFiles, "effectId" | "packageHash"> {
 export interface TextureSequence {
 	fps: number;
 	indexed?: boolean;
+	hold?: boolean;
 	pingPongFrom?: number;
 	strips: readonly Strip[];
 }
@@ -67,6 +68,7 @@ export function streamIndex({
 	frames,
 	speed = 1,
 	indexed = false,
+	hold = false,
 	pingPongFrom,
 }: {
 	seconds: number;
@@ -74,6 +76,7 @@ export function streamIndex({
 	frames: number;
 	speed?: number;
 	indexed?: boolean;
+	hold?: boolean;
 	pingPongFrom?: number;
 }) {
 	if (
@@ -91,7 +94,7 @@ export function streamIndex({
 	if (!indexed)
 		return sequenceFrameIndex({
 			seconds,
-			profile: { frames, fps, initialSpeed: speed },
+			profile: { frames, fps, initialSpeed: speed, hold },
 		});
 	const index = Math.floor((Math.round(seconds * 1e6) / 1e6) * fps * speed);
 	if (pingPongFrom === undefined) return index % frames;
@@ -128,7 +131,7 @@ export async function openTextureSequences({
 	const perStripBytes = (32 * 1024 * 1024) / sequences.length;
 	const streams = await Promise.all(
 		sequences.map(async (sequence) => {
-			const { strips, fps, indexed, pingPongFrom } = sequence;
+			const { strips, fps, indexed, hold, pingPongFrom } = sequence;
 			const strip = selectStrip({ strips, width, height, nearest });
 			const bytes = await loadVerifiedSequence({
 				profile: { ...profile, ...strip },
@@ -150,6 +153,7 @@ export async function openTextureSequences({
 						seconds,
 						fps,
 						frames: strip.frames,
+						hold,
 						pingPongFrom,
 						indexed,
 						speed,
