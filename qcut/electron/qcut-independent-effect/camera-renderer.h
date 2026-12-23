@@ -29,6 +29,7 @@ static int run(NSDictionary *config) {
     std::array<double, 1024> parameters;
     std::vector<Pixel> layer(exposure || ramp || push ? w*h : 0);
     std::vector<Pixel> temp(turn || spring ? w*h : 0);
+    TurnRenderer renderer;
     uint32_t count;
     size_t bytes = input.size()*sizeof(Pixel);
     while (readBytes(&count, sizeof(count))) {
@@ -38,7 +39,7 @@ static int run(NSDictionary *config) {
         if (!readBytes(input.data(), bytes)) return 5;
         if (exposure) {
             if (!exposureFrame(input.data(), output.data(), layer.data(), temp.data(), w, h,
-                               table.data(), parameters.data(), count, turn, shake)) return 11;
+                               table.data(), parameters.data(), count, turn, shake, renderer)) return 11;
         } else if (push) {
             double scale = parameters[0], amount = parameters[1];
             if (scale < .5 || scale > 4 || amount < 0 || amount > .5) return 11;
