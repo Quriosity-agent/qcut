@@ -69,6 +69,12 @@ describe("streamed frame selection", () => {
 			);
 		}
 	});
+	it("holds the final countdown frame without changing earlier seeks", () => {
+		const clock = { fps: 16, frames: 48, hold: true };
+		expect(
+			[0, 2.5, 3, 30, 1].map((seconds) => streamIndex({ ...clock, seconds }))
+		).toEqual([0, 40, 47, 47, 16]);
+	});
 	it("updates only changed frames and rejects reordered files even at identical total size", async () => {
 		const root = await mkdtemp(path.join(tmpdir(), "qcut-stream-"));
 		vi.stubEnv("QCUT_JIANYING_EFFECT_MANAGED_PACKAGE_ROOT", root);
