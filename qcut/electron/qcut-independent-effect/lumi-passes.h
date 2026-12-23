@@ -20,6 +20,11 @@ struct Stream {
     }
 };
 
+struct HistoryInput {
+    size_t unit, cache;
+    int age;
+};
+
 struct Stage {
     GLuint program = 0;
     GLuint framebuffer = 0;
@@ -28,13 +33,22 @@ struct Stage {
     int width = 0;
     int height = 0;
     std::vector<GLuint> inputs;
+    std::vector<HistoryInput> reads;
 };
+}
+
+#include "lumi-history.h"
+
+namespace multipass {
 
 static int run(NSDictionary *config, int width, int height) {
     NSArray *textures = config[@"textures"], *passes = config[@"passes"];
     if (![textures isKindOfClass:[NSArray class]] || textures.count > 6 ||
         ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > 8) return 15;
     const bool extended = [config[@"extendedClock"] boolValue];
+    NSArray *cache = config[@"history"];
+    if (cache && (![cache isKindOfClass:[NSArray class]] || cache.count > 8)) return 15;
+    std::vector<History> history(cache.count);
     GLuint vao;
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
@@ -71,7 +85,9 @@ static int run(NSDictionary *config, int width, int height) {
         stage.clock = glGetUniformLocation(stage.program, "qClock");
         if (extended) stage.extra = glGetUniformLocation(stage.program, "qExtra");
         NSDictionary *inputs = pass[@"inputs"];
-        if (inputs.count > 8) return 15;
+        NSDictionary *reads = pass[@"history"];
+        if (reads && ![reads isKindOfClass:[NSDictionary class]]) return 15;
+        if (inputs.count + reads.count > 16) return 15;
         for (NSString *name in inputs) {
             // Zero is the source frame. Positive indices reference earlier passes, negative indices package textures.
             if (![inputs[name] isKindOfClass:[NSNumber class]]) return 15;
@@ -81,22 +97,44 @@ static int run(NSDictionary *config, int width, int height) {
             glUniform1i(glGetUniformLocation(stage.program, name.UTF8String), GLint(stage.inputs.size()));
             stage.inputs.push_back(binding);
         }
+        for (NSString *name in reads) {
+            NSDictionary *binding = reads[name];
+            if (![binding isKindOfClass:[NSDictionary class]] || inputs[name]) return 15;
+            int slot = [binding[@"cache"] intValue], age = [binding[@"age"] intValue];
+            if (slot < 0 || slot >= int(cache.count) || age < 1) return 15;
+            glUniform1i(glGetUniformLocation(stage.program,name.UTF8String), GLint(stage.inputs.size()));
+            stage.reads.push_back({stage.inputs.size(),size_t(slot),age});
+            stage.inputs.push_back(original);
+        }
         stage.output = texture(stage.width, stage.height);
         stage.framebuffer = target(stage.output);
         if (!stage.framebuffer) return 4;
         stages.push_back(stage);
     }
     if (stages.back().width != width || stages.back().height != height) return 15;
+    size_t historyBytes = 0;
+    for (size_t k=0; k<history.size(); ++k)
+        if (!history[k].prepare(cache[k],original,width,height,stages,historyBytes)) return 15;
+    for (auto& stage : stages)
+        for (auto& read : stage.reads)
+            if (read.age > int(history[read.cache].slots.size())) return 15;
     std::vector<uint8_t> rgba(size_t(width) * height * 4);
     std::array<float,8> clock;
     while (readBytes(clock.data(), (extended ? 8 : 4) * sizeof(float))) {
         glActiveTexture(GL_TEXTURE0);
+        if (!history.empty()) {
+            uint8_t change;
+            if (!readBytes(&change,1) || change > 2) return 5;
+            for (auto& item : history) item.begin(change);
+        }
         for (auto& stream : streams) if (!stream.update()) return 5;
         if (!readBytes(rgba.data(),rgba.size())) return 5;
         flipRows(rgba, 4*width, height);
         glBindTexture(GL_TEXTURE_2D, original);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
-        for (const Stage& stage : stages) {
+        for (Stage& stage : stages) {
+            for (auto& read : stage.reads)
+                stage.inputs[read.unit] = history[read.cache].sample(read.age,original);
             glUseProgram(stage.program);
             glUniform4fv(stage.clock,1,clock.data());
             if (extended) glUniform4fv(stage.extra,1,clock.data()+4);
