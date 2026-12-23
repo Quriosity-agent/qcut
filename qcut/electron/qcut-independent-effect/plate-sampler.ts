@@ -46,6 +46,7 @@ function samplingAxis({
 	for (let i = 0; i < size; i++) {
 		let coordinate =
 			(i + 0.5 - size * 0.5) * scale + (source - 1) * 0.5 + shift;
+		// Snowfall wraps UVs before sampling a clamp-to-edge texture.
 		if (edge === "repeat")
 			coordinate = ((((coordinate + 0.5) % source) + source) % source) - 0.5;
 		if (
