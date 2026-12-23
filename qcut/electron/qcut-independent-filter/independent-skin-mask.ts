@@ -1,3 +1,4 @@
+import { managedFeaturePath } from "../model-manager/paths.js";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -100,7 +101,13 @@ export function startSkinWorker({
 		args.push("--async-init");
 	const child = spawn(paths.python, args, {
 		stdio: ["pipe", "pipe", "pipe"],
-		env: independentBeautyEnvironment({ environment: process.env }),
+		env: {
+			...independentBeautyEnvironment({ environment: process.env }),
+			QCUT_FILTER_V51_SHAPES:
+				backend === "v50" || process.env.QCUT_INDEPENDENT_BEAUTY_RUNTIME
+					? ""
+					: managedFeaturePath({ feature: "filter-v51" }),
+		},
 	});
 	const buffer = new FilterResponseBuffer({
 		maximumBytes: HEADER_BYTES + MAX_MASK_BYTES,
@@ -239,7 +246,9 @@ export function createIndependentSkinMaskSource({
 }): SkinMaskSource {
 	const provider = skinProfileProvider({ ...profile, maskProvider });
 	if (!provider || provider === "jianying-local-skin-v1")
-		throw new Error("Independent skin inference requires an explicit backend.");
+		throw new Error(
+			"Install Filter Skin Masks v5.1 in Local Models or configure an explicit backend."
+		);
 	return createSequencedSkinMaskSource({
 		provider,
 		async open() {
