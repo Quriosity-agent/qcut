@@ -1,4 +1,5 @@
 import { decodeLayerPng } from "./rgba-texture.js";
+import { textureCache } from "./texture-cache.js";
 import { prepareIndexedPalette } from "./palette-texture.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
@@ -133,6 +134,9 @@ export async function openTextureSequences({
 	const sequences = profile.streams ?? [];
 	if (!sequences.length) return;
 	const perStripBytes = (32 * 1024 * 1024) / sequences.length;
+	const shared = {
+		available: perStripBytes * sequences.filter((s) => s.rgbaAlpha).length,
+	};
 	const streams = await Promise.all(
 		sequences.map(async (sequence) => {
 			const { strips, fps, indexed, hold, pingPongFrom } = sequence;
@@ -142,12 +146,17 @@ export async function openTextureSequences({
 				signal,
 			});
 			let previous = -1;
-			// Pin the first visited frames. LRU would evict the entire cache on long loop wraps.
-			const limit =
+			const cache =
 				strip.frames === 1
-					? 0
-					: Math.floor(perStripBytes / (strip.width * strip.height * 4));
-			const decoded = new Map<number, Buffer>();
+					? undefined
+					: textureCache({
+							width: strip.width,
+							height: strip.height,
+							sparse: !!sequence.rgbaAlpha,
+							budget: sequence.rgbaAlpha
+								? shared
+								: { available: perStripBytes },
+						});
 			const canvas = sequence.rgbaAlpha
 				? null
 				: createCanvas(strip.width, strip.height);
@@ -198,11 +207,11 @@ export async function openTextureSequences({
 					)
 						throw new RangeError("Invalid requested texture frame.");
 					if (previous === index) return { index, chunks: [Buffer.from([0])] };
-					const hit = decoded.get(index);
+					const hit = cache?.restore({ index });
 					if (hit) return { index, chunks: [Buffer.from([1]), hit] };
 					const png = textureBytes({ png: bytes[index] });
 					const frame = await decode({ png });
-					if (decoded.size < limit) decoded.set(index, frame);
+					cache?.store({ index, frame });
 					return { index, chunks: [Buffer.from([1]), frame] };
 				},
 				commit({ index }: { index: number }) {
