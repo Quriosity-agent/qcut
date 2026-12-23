@@ -1,3 +1,5 @@
+import { openSignalSession } from "./signal-material.js";
+import { hasLumiHost } from "./lumi-host.js";
 import { openSeekSession } from "./seek-material.js";
 import { openCameraSession } from "./camera-session.js";
 import { openLumiSession } from "./lumi-session.js";
@@ -51,6 +53,18 @@ export async function openEffectSession({
 		});
 		if (camera) return camera;
 	}
+	if (
+		process.platform === "darwin" &&
+		profile.family === "signal" &&
+		(await hasLumiHost())
+	)
+		return openSignalSession({
+			kind: profile.kind,
+			width,
+			height,
+			values,
+			signal,
+		});
 	if (profile.family === "seek")
 		return openSeekSession({ profile, width, height, values, signal });
 	if (profile.family === "lumi" || profile.family === "magnifier")
