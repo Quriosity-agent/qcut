@@ -93,6 +93,7 @@ describe("mask-invariant graph admission", () => {
 				"风铃II",
 				"俱乐部",
 				"模糊氛围",
+				"旧时代I",
 			].sort()
 		);
 		expect(cards.every((card) => supportsIndependentGraph({ card }))).toBe(
