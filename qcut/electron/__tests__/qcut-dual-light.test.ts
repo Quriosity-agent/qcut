@@ -19,7 +19,7 @@ function lightProfile({ scale }: { scale: (typeof types)[number] }) {
 
 describe("independent skin and soft light routing", () => {
 	it("keeps measured packages on Core ML and sends both intensity events for light passes", () => {
-		expect(COREML_DUAL_PROFILES).toHaveLength(8);
+		expect(COREML_DUAL_PROFILES).toHaveLength(9);
 		expect(COREML_DUAL_PROFILES.filter(usesNativeIntensityEvent)).toHaveLength(
 			5
 		);
