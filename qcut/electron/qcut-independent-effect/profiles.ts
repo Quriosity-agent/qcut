@@ -3,6 +3,15 @@ import type {
 	JianyingEffectDefinition,
 } from "../jianying-effect/jianying-effect-contract.js";
 
+export const VIGNETTE = {
+	kind: "vignette",
+	name: "暗角",
+	effectId: "7399495012515433728",
+	resourceId: "6723086142658318860",
+	packageHash: "3babc458b93d295185fa01f972f8ec71",
+	slider: "effects_adjust_texture",
+	category: "7728",
+} as const;
 const profiles = [
 	{
 		kind: "mirror",
@@ -58,9 +67,14 @@ const profiles = [
 		slider: "effects_adjust_speed",
 		category: "7728",
 	},
+	VIGNETTE,
 ] as const;
 
-export function independentEffectLibrary(): {
+export function independentEffectLibrary({
+	vignetteInstalled = false,
+}: {
+	vignetteInstalled?: boolean;
+} = {}): {
 	effects: JianyingEffectDefinition[];
 	categories: JianyingEffectCategory[];
 } {
@@ -76,32 +90,47 @@ export function independentEffectLibrary(): {
 			packageHash,
 			slider,
 			category,
-		}): JianyingEffectDefinition => ({
-			id: `jy-effect-${effectId}`,
-			name,
-			effectId,
-			resourceId,
-			packageHash,
-			panel: "effects2",
-			packagePath: "",
-			categoryIds: [category],
-			defaultDurationMs: 3000,
-			adjustParameters: slider
-				? [
-						{
-							key: slider,
-							defaultValue: slider === "effects_adjust_speed" ? 0.33 : 0.5,
-							minimum: 0,
-							maximum: 1,
-						},
-					]
-				: [],
-			access: "free",
-			supported: true,
-			requiresAlgorithm: false,
-			installed: true,
-			downloadable: false,
-		})
+			kind,
+		}): JianyingEffectDefinition => {
+			const ready = kind !== "vignette" || vignetteInstalled;
+			return {
+				id: `jy-effect-${effectId}`,
+				name,
+				effectId,
+				resourceId,
+				packageHash,
+				panel: "effects2",
+				packagePath: "",
+				categoryIds: [category],
+				defaultDurationMs: 3000,
+				adjustParameters: slider
+					? [
+							{
+								key: slider,
+								defaultValue:
+									kind === "vignette"
+										? 1
+										: slider === "effects_adjust_speed"
+											? 0.33
+											: 0.5,
+								minimum: 0,
+								maximum: 1,
+							},
+						]
+					: [],
+				access: "free",
+				supported: ready,
+				...(ready
+					? {}
+					: {
+							unsupportedReason:
+								"Install the matching vignette mask in the QCut effect cache.",
+						}),
+				requiresAlgorithm: false,
+				installed: ready,
+				downloadable: false,
+			};
+		}
 	);
 	return { effects, categories };
 }
