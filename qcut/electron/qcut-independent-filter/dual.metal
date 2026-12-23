@@ -101,6 +101,10 @@ fragment float4 dualCornerFrame(VertexOutput in [[stage_in]],
     float2 flipped = float2(uv.x, 1.0 - uv.y);
     float4 pixel = source.sample(sampling, uv);
     if (params.strength == 0.0) return pixel;
+    if (graph.detailVariant == 27u && params.stage == 3) {
+        pixel.rgb += filmGrain(in.noiseUV, params.seconds, 0.4 * params.strength);
+        return pixel;
+    }
     if (params.stage == 0) {
         float3 rgb = pixel.rgb / (pixel.a + 0.0001);
         float weight = mask.sample(sampling, flipped).r;
