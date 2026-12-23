@@ -1,3 +1,4 @@
+import { openCanvasOverlay } from "./seek-canvas.js";
 import { openTrail } from "./seek-trails.js";
 import { openSeekParticle } from "./seek-particle.js";
 import { isLumiLua, openLumiLua } from "./lumi-lua.js";
@@ -207,6 +208,20 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (
+		profile.kind === "beam-sweep" ||
+		profile.kind === "rain-drops" ||
+		profile.kind === "blush-rays"
+	)
+		return openCanvasOverlay({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+		});
 	if (profile.kind === "vertigo-trail" || profile.kind === "rainbow-trail")
 		return openTrail({
 			kind: profile.kind,
