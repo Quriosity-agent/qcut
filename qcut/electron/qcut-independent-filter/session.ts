@@ -4,6 +4,7 @@ import {
 	filterSkinProvider,
 	type FilterSkinProvider,
 } from "./skin-provider.js";
+import { createSceneMaskSource } from "./scene-mask-source.js";
 import { createSteamDecoder } from "./steam-sequence.js";
 import { spawn } from "node:child_process";
 import { parseFilterLabRenderLocalEffectRequest } from "../jianying-filter/jianying-filter-lab-request.js";
@@ -11,6 +12,7 @@ import {
 	loadIndependentFogLut,
 	validateIndependentFilterIdentity,
 } from "./assets.js";
+import { usesSwingGrain } from "./graph-profiles.js";
 import { resolveIndependentFilterHost } from "./bridge.js";
 import { FilterResponseBuffer } from "./response-buffer.js";
 import {
@@ -63,6 +65,10 @@ function sessionMaskSource({
 	graph?: IndependentGraphData;
 	maskProvider?: FilterSkinProvider;
 }) {
+	if (graph?.profile.kind === "portrait-dual-lut")
+		return createSceneMaskSource({ kind: "portrait", short: 360 });
+	if (graph?.profile.kind === "polarizer")
+		return createSceneMaskSource({ kind: "portrait", short: 192 });
 	if (!graph?.profile.dualLut) return;
 	const { profile } = graph;
 	const provider =
@@ -93,7 +99,12 @@ export async function createIndependentFilterSession(
 	)
 		throw new Error("Graph data does not match the requested filter identity.");
 	const graphMode = Boolean(options.graph);
-	if (options.maskSource && !options.graph?.profile.dualLut)
+	const portrait =
+		options.graph?.profile.kind === "portrait-dual-lut" ||
+		options.graph?.profile.kind === "polarizer";
+	if (portrait && (options.maskProvider || options.maskSource?.provider))
+		throw new Error("Portrait LUTs require a person matte.");
+	if (options.maskSource && !portrait && !options.graph?.profile.dualLut)
 		throw new Error("A skin mask source requires a dual LUT graph.");
 	const maskSource = options.maskSource ?? sessionMaskSource(options);
 	const provider = options.graph
@@ -106,6 +117,9 @@ export async function createIndependentFilterSession(
 		: options.cube
 			? encodeIndependentCube({ cube: options.cube })
 			: loadIndependentFogLut({ filePath: options.lutPath });
+	const animatedGrain =
+		options.graph?.profile.kind === "vinyl-grain" ||
+		usesSwingGrain({ dualLut: options.graph?.profile.dualLut });
 	const steam = options.graph?.sequence
 		? createSteamDecoder({ sequence: options.graph.sequence })
 		: undefined;
@@ -217,7 +231,10 @@ export async function createIndependentFilterSession(
 			child.kill("SIGKILL");
 		}
 		const independentMask =
-			maskSource?.provider && maskSource.provider !== "jianying-local-skin-v1";
+			maskSource &&
+			(portrait ||
+				(maskSource.provider &&
+					maskSource.provider !== "jianying-local-skin-v1"));
 		if (independentMask) await maskSource.dispose();
 		await exited;
 		await tail;
@@ -226,7 +243,13 @@ export async function createIndependentFilterSession(
 	try {
 		const response = read({ size: 4 });
 		const [, ready] = await Promise.all([write({ bytes: lut }), response]);
-		const protocol = steam ? 0x51464d34 : maskSource ? 0x51464d33 : 0x51464d31;
+		const protocol = animatedGrain
+			? 0x51464d35
+			: steam
+				? 0x51464d34
+				: maskSource
+					? 0x51464d33
+					: 0x51464d31;
 		if (ready.readUInt32LE() !== protocol)
 			throw new Error("Unsupported Metal host protocol.");
 	} catch (error) {
@@ -282,10 +305,22 @@ export async function createIndependentFilterSession(
 					const header = Buffer.alloc(12);
 					header.writeUInt32LE(width, 0);
 					header.writeUInt32LE(height, 4);
-					header.writeFloatLE(intensity / 100, 8);
+					const strength = animatedGrain
+						? Number((intensity / 100).toFixed(6))
+						: intensity / 100;
+					header.writeFloatLE(strength, 8);
+					const parts = [header, input, auxiliary];
+					if (animatedGrain) {
+						const seconds = Buffer.alloc(4);
+						// Sub-microsecond differences change the phase of the grain.
+						seconds.writeFloatLE(
+							Math.round((snapshot.timestampSeconds ?? 0) * 1e6) / 1e6
+						);
+						parts.push(seconds);
+					}
 					const response = read({ size: input.length });
 					const [, rgba] = await Promise.all([
-						write({ bytes: Buffer.concat([header, input, auxiliary]) }),
+						write({ bytes: Buffer.concat(parts) }),
 						response,
 					]);
 					return {
@@ -294,7 +329,7 @@ export async function createIndependentFilterSession(
 						width,
 						height,
 						rgba: new Uint8Array(rgba),
-						...(maskSource
+						...(maskSource && !portrait
 							? {
 									maskProvider:
 										maskSource.provider ?? ("jianying-local-skin-v1" as const),

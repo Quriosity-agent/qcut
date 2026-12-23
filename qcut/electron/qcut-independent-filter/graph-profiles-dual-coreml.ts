@@ -2,6 +2,16 @@ import type { IndependentGraphProfile } from "./graph-profiles.js";
 
 const entries = [
 	{
+		"resourceId": "7242215081663008056",
+		"version": "ce111150bd6019fa3023e15cf3feed06",
+		"title": "森山",
+		"controlHash":
+			"686c611b64ca6c91fba561b809b29e27a78dc6f95c78ad3053a5650df4f7ab81",
+		"assetHash":
+			"192a881ce370b78045d87a96f798b6cadf9c9f5af67886a939bf3273a869194f",
+		"grain": true,
+	},
+	{
 		"resourceId": "7127655008715230495",
 		"version": "c564f1a4b48819aa9eeca3f1c9449d61",
 		"title": "亮肤",
@@ -105,6 +115,7 @@ export const COREML_DUAL_PROFILES: readonly IndependentGraphProfile[] =
 				backgroundStrength: 1,
 				skinStrength: 1,
 				clampAlpha: false,
+				...("grain" in entry ? { grain: entry.grain } : {}),
 				softLight,
 			},
 		};

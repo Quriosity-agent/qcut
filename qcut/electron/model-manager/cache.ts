@@ -20,6 +20,7 @@ export interface ModelEntry extends Identity {
 }
 
 interface Source {
+	signal?: AbortSignal;
 	cache: string;
 	archives?: string;
 	offline: boolean;
@@ -101,11 +102,23 @@ export async function checkCachePath({
 	await rejectWorktree({ root });
 }
 
-async function valid({ file, expected }: { file: string; expected: Identity }) {
+async function valid({
+	file,
+	expected,
+	signal,
+}: {
+	file: string;
+	expected: Identity;
+	signal?: AbortSignal;
+}) {
+	signal?.throwIfAborted();
 	const stat = await inspect({ file });
 	if (!stat?.isFile() || stat.size !== expected.bytes) return false;
 	const hash = createHash("sha256");
-	for await (const buffer of createReadStream(file)) hash.update(buffer);
+	for await (const buffer of createReadStream(file)) {
+		signal?.throwIfAborted();
+		hash.update(buffer);
+	}
 	return hash.digest("hex") === expected.sha256;
 }
 
@@ -113,7 +126,9 @@ async function writeChecked({
 	input,
 	file,
 	expected,
+	signal,
 }: {
+	signal?: AbortSignal;
 	input: Readable;
 	file: string;
 	expected: Identity;
@@ -132,19 +147,67 @@ async function writeChecked({
 	await pipeline(
 		input,
 		check,
-		createWriteStream(file, { mode: 0o600, flags: "wx" })
+		createWriteStream(file, { mode: 0o600, flags: "wx" }),
+		{ signal }
 	);
 	if (bytes !== expected.bytes || hash.digest("hex") !== expected.sha256)
 		throw new Error("Model size or SHA-256 mismatch");
 }
 
-const pending = new Map<string, Promise<string>>();
-function share({ key, run }: { key: string; run: () => Promise<string> }) {
-	const current = pending.get(key);
-	if (current) return current;
-	const job = run().finally(() => pending.delete(key));
-	pending.set(key, job);
-	return job;
+interface SharedJob {
+	controller?: AbortController;
+	done: Promise<string>;
+	users: number;
+}
+
+const pending = new Map<string, SharedJob>();
+async function share({
+	key,
+	signal,
+	run,
+}: {
+	key: string;
+	signal?: AbortSignal;
+	run: (options: { signal?: AbortSignal }) => Promise<string>;
+}): Promise<string> {
+	signal?.throwIfAborted();
+	let job = pending.get(key);
+	if (job?.controller?.signal.aborted) {
+		// A retry must wait for the cancelled writer to release its staging directory.
+		await job.done.catch(() => {});
+		return share({ key, signal, run });
+	}
+	if (!job) {
+		const controller = signal ? new AbortController() : undefined;
+		const done = run({ signal: controller?.signal }).finally(() =>
+			pending.delete(key)
+		);
+		job = { controller, done, users: 0 };
+		pending.set(key, job);
+	}
+	job.users += 1;
+	if (!signal) return job.done;
+	const active = job;
+	return new Promise<string>((resolve, reject) => {
+		const cancel = () => {
+			active.users -= 1;
+			if (active.users) return reject(signal.reason);
+			// Only the last caller stops the writer and waits for cleanup.
+			active.controller?.abort(signal.reason);
+		};
+		signal.addEventListener("abort", cancel, { once: true });
+		active.done.then(
+			(file) => {
+				signal.removeEventListener("abort", cancel);
+				if (signal.aborted) reject(signal.reason);
+				else resolve(file);
+			},
+			(error: unknown) => {
+				signal.removeEventListener("abort", cancel);
+				reject(signal.aborted ? signal.reason : error);
+			}
+		);
+	});
 }
 
 export async function sourceFile({
@@ -160,27 +223,31 @@ export async function sourceFile({
 	const key = JSON.stringify([file, source.offline, source.archives]);
 	return share({
 		key,
-		run: async () => {
+		signal: source.signal,
+		run: async ({ signal }) => {
 			if (
 				(await directory({ root: folder })) &&
-				(await valid({ file, expected: asset }))
+				(await valid({ file, expected: asset, signal }))
 			)
 				return file;
 			if (source.archives) {
 				const local = path.join(source.archives, asset.tag, asset.name);
-				if (await valid({ file: local, expected: asset })) return local;
+				if (await valid({ file: local, expected: asset, signal })) return local;
 			}
 			if (source.offline)
 				throw new Error("Offline: no verified local copy of " + asset.name);
 			await directory({ root: folder, create: true });
 			const tmp = await mkdtemp(path.join(folder, ".download-"));
 			try {
+				signal?.throwIfAborted();
 				const tempFile = path.join(tmp, asset.name);
 				await writeChecked({
-					input: await source.fetchAsset({ asset }),
+					input: await source.fetchAsset({ asset, signal }),
+					signal,
 					file: tempFile,
 					expected: asset,
 				});
+				signal?.throwIfAborted();
 				await rename(tempFile, file);
 				return file;
 			} finally {
@@ -198,18 +265,22 @@ export function artifactName({ entry }: { entry: ModelEntry }) {
 }
 
 async function materialize({
+	signal,
 	archive,
 	entry,
 	root,
 }: {
 	archive: string;
+	signal?: AbortSignal;
 	entry: ModelEntry;
 	root: string;
 }) {
+	signal?.throwIfAborted();
 	const file = path.join(root, artifactName({ entry }));
 	if (!entry.member) {
 		await writeChecked({
 			input: createReadStream(archive),
+			signal,
 			file,
 			expected: entry,
 		});
@@ -224,24 +295,32 @@ async function materialize({
 	});
 	const inflate = createInflateRaw();
 	await Promise.all([
-		pipeline(input, inflate),
-		writeChecked({ input: inflate, file, expected: entry }),
+		pipeline(input, inflate, { signal }),
+		writeChecked({ input: inflate, file, expected: entry, signal }),
 	]);
 }
 
 async function complete({
+	signal,
 	root,
 	entries,
 }: {
 	root: string;
 	entries: ModelEntry[];
+	signal?: AbortSignal;
 }) {
+	signal?.throwIfAborted();
 	if (!(await directory({ root }))) return false;
 	const checks = await Promise.all(
 		entries.map((entry) =>
-			valid({ file: path.join(root, artifactName({ entry })), expected: entry })
+			valid({
+				file: path.join(root, artifactName({ entry })),
+				expected: entry,
+				signal,
+			})
 		)
 	);
+	signal?.throwIfAborted();
 	return checks.every(Boolean);
 }
 
@@ -265,12 +344,14 @@ export async function install({
 	)
 		throw new Error("Missing or duplicate model files");
 	await checkCachePath({ cache: source.cache, root });
-	if (await complete({ root, entries })) return { root, cached: true };
+	if (await complete({ root, entries, signal: source.signal }))
+		return { root, cached: true };
 	if (checkOnly) throw new Error("Model pack missing or damaged");
 	const key = JSON.stringify([root, source.offline, source.archives]);
 	await share({
 		key,
-		run: async () => {
+		signal: source.signal,
+		run: async ({ signal }) => {
 			const parent = path.dirname(root);
 			await directory({ root: parent, create: true });
 			const tmp = await mkdtemp(path.join(parent, ".install-"));
@@ -285,21 +366,26 @@ export async function install({
 					tasks: Array.from(groups, async ([name, group]) => {
 						const asset = assets.find((a) => a.name === name);
 						if (!asset) throw new Error("Unknown model archive");
-						const archive = await sourceFile({ asset, source });
+						const archive = await sourceFile({
+							asset,
+							source: { ...source, signal },
+						});
 						await allOrFail({
 							tasks: group.map((entry) =>
-								materialize({ archive, entry, root: tmp })
+								materialize({ archive, entry, root: tmp, signal })
 							),
 						});
 					}),
 				});
-				if (await complete({ root, entries })) return root;
+				if (await complete({ root, entries, signal })) return root;
 				// Keep an invalid previous install recoverable until a complete replacement exists.
 				const prior = (await directory({ root }))
 					? root + ".invalid-" + randomUUID()
 					: undefined;
+				signal?.throwIfAborted();
 				if (prior) await rename(root, prior);
 				try {
+					signal?.throwIfAborted();
 					await rename(tmp, root);
 				} catch (error) {
 					if (await complete({ root, entries })) return root;

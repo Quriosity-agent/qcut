@@ -1,3 +1,4 @@
+import { onBeautyRuntimeInstalled } from "@/lib/portrait/independent-runtime-events";
 import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import {
 	ChevronLeft,
@@ -30,6 +31,12 @@ const RENDERER_LABELS = {
 	"film-soft-light": "胶片柔光 · 17 Pass",
 	"paper-soft-light": "纸纹柔光 · 1 Pass",
 	"steam-sequence": "动态烟雾 · 89 帧",
+	"vinyl-grain": "动态胶片颗粒 · 6 Pass",
+	"portrait-dual-lut": "人像分区调色 · 双 LUT",
+	"paradise-film": "磨砂胶片 · 10 Pass",
+	polarizer: "人像抠图 · 三重 LUT",
+	"vintage-detail": "复古细节增强 · 12 Pass",
+	"atmospheric-blur": "三重高斯柔焦 · 9 Pass",
 	"mask-invariant": "等价双 LUT · 1 Pass",
 	"mask-invariant-sharpen": "等价双 LUT · 2 Pass",
 };
@@ -111,6 +118,13 @@ export function IndependentLutLibrary({
 	const [category, setCategory] = useState("");
 	const [page, setPage] = useState(0);
 	const [pending, setPending] = useState("");
+	useEffect(
+		() =>
+			onBeautyRuntimeInstalled({
+				refresh: () => setAttempt((value) => value + 1),
+			}),
+		[]
+	);
 	useEffect(() => {
 		let cancelled = false;
 		setLoading(true);

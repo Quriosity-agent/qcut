@@ -147,7 +147,7 @@ describe("Desktop model pack discovery", () => {
 		const root = await simulatePair();
 		expect(configuredV50Root()).toBe(root);
 		expect(skinProfileProvider(PROFILES[0])).toBe("qcut-v50-skin-v1");
-		expect(filterSkinProvider()).toBe("jianying-local-skin-v1");
+		expect(filterSkinProvider()).toBeUndefined();
 		vi.stubEnv(backend, "jianying-local");
 		expect(skinProfileProvider(PROFILES[0])).toBe("jianying-local-skin-v1");
 		vi.stubEnv(backend, "independent");

@@ -28,7 +28,7 @@ function graphFor({ variant }: { variant: number }) {
 describe("dual LUT portrait postprocessing", () => {
 	it("includes Leica I after cold-start replay and prevents CPU or local mask substitution", () => {
 		const ids = new Set(DUAL_CORNER_PROFILES.map((entry) => entry.resourceId));
-		expect(ids.size).toBe(14);
+		expect(ids.size).toBe(16);
 		expect(ids.has("7268562944093408523")).toBe(true);
 		for (const resourceId of ids) {
 			for (const maskProvider of [
@@ -41,9 +41,10 @@ describe("dual LUT portrait postprocessing", () => {
 				);
 		}
 	});
-	it.each(
-		stages
-	)("encodes stages %i with their own overlay requirement", (variant) => {
+	it.each([
+		...stages,
+		27,
+	])("encodes stages %i with their own overlay requirement", (variant) => {
 		const graph = graphFor({ variant });
 		const bytes = encodeIndependentGraph({ graph });
 		expect(bytes.readUInt32LE(20)).toBe(variant);
@@ -74,6 +75,44 @@ describe.skipIf(
 	process.platform !== "darwin" ||
 		process.env.QCUT_INDEPENDENT_METAL_TEST !== "1"
 )("Metal dual LUT portrait passes", () => {
+	it("advances film grain by timestamp and restores it after seeking", async () => {
+		const graph = graphFor({ variant: 27 });
+		const session = await createIndependentFilterSession({
+			identity: graph.profile,
+			graph,
+			maskSource: {
+				provider: "qcut-coreml-skin-v1",
+				render: async () => ({
+					width: 1,
+					height: 1,
+					orientation: "bottom-left",
+					bytes: new Uint8Array([255]),
+				}),
+				dispose: async () => {},
+			},
+		});
+		try {
+			const rgba = new Uint8Array(16 * 16 * 4).fill(128);
+			const frame = {
+				...graph.profile,
+				width: 16,
+				height: 16,
+				rgba,
+				intensity: 100,
+				timestampSeconds: 0,
+			};
+			const first = await session.render(frame);
+			const next = await session.render({ ...frame, timestampSeconds: 1 / 24 });
+			const off = await session.render({ ...frame, intensity: 0 });
+			const replay = await session.render(frame);
+			expect(off.rgba).toEqual(rgba);
+			expect(first.rgba).toEqual(replay.rgba);
+			expect(next.rgba).not.toEqual(first.rgba);
+			for (let i = 3; i < rgba.length; i += 4) expect(first.rgba[i]).toBe(128);
+		} finally {
+			await session.dispose();
+		}
+	}, 120_000);
 	it.each(
 		stages
 	)("applies the atlas and overlay exactly once for %i", async (variant) => {

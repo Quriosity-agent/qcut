@@ -65,6 +65,7 @@ describe.skipIf(
 			await expect(
 				createIndependentFilterSession({
 					identity: profile,
+					maskProvider: "jianying-local-skin-v1",
 					graph: { profile, cube, skinCube: cube },
 				})
 			).rejects.toThrow("Unsupported Metal host protocol");

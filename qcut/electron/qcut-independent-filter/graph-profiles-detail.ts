@@ -173,4 +173,52 @@ export const INDEPENDENT_DETAIL_CHAIN_PROFILES: readonly IndependentGraphProfile
 			"assetHash":
 				"07d7d7c39a4c6ce372aed7ac241f1c6941829863333ca0575da6f33aa964dad2",
 		},
+		{
+			"resourceId": "7221805176410180921",
+			"version": "dcaf5f83bfd57d864799e1c6b2bef4df",
+			"title": "黑胶唱片",
+			"kind": "vinyl-grain",
+			"alphaWeighted": false,
+			"corner": 0.5,
+			"controlHash":
+				"5d90abb4551d63a39e81226b6d018878e2e2bb2b596f522a49bd9d5626ba7127",
+			"assetHash":
+				"56ab60b6646559a57eed63b5d56365410a2f47d36e28932f09968f1c6420a12a",
+		},
+		{
+			"resourceId": "7239977329668263227",
+			"version": "5fe0f2ffeb0cb09293384775d03d06d4",
+			"title": "旧乐园",
+			"kind": "paradise-film",
+			"alphaWeighted": false,
+			"corner": 0.5,
+			"controlHash":
+				"5406602f3fa57a841874c23a2358d213a043b0ca0927aa3a88d846d49ada8ad3",
+			"assetHash":
+				"cf77ab4cee8e7e6a35418e6c84520c49b9d818546580762078fdd590d70fc4af",
+		},
+		{
+			"resourceId": "7462636960557927699",
+			"version": "92e7bc7ca6f8381bdf25c4540669f28b",
+			"title": "粉蓝烟花",
+			"kind": "portrait-dual-lut",
+			"alphaWeighted": false,
+			"corner": 0.5,
+			"controlHash":
+				"df2a2d924e962e10baf4c173709a3717185618c4d88d40ee1f9c46cb5d102a7e",
+			"assetHash":
+				"d1cf6061eddff60c2c49071caee452aba37de92b0622f0b9e27cb483ad7c5e8e",
+		},
+		{
+			resourceId: "7551730483399314751",
+			version: "0dc90e97114f4e8c7a0a86604739bc6c",
+			title: "偏振镜",
+			kind: "polarizer",
+			alphaWeighted: false,
+			corner: 0.5,
+			controlHash:
+				"52063c261a01a1fa34111b3f73ce5e321dbc119c92f3b645c6030909953e56ce",
+			assetHash:
+				"4bbaa56972d65b10e43466bf63c3939a3607e2578b4c211b99995ff9fe0b2642",
+		},
 	];

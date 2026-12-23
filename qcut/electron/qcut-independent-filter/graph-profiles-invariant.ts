@@ -81,4 +81,31 @@ export const INDEPENDENT_INVARIANT_PROFILES: readonly IndependentGraphProfile[] 
 			assetHash:
 				"b3f8c6af84e4fb6d1a0b7bc7b9e2f5c693e81d886c9223caad51ad92ba26c03e",
 		},
+		{
+			"title": "模糊氛围",
+			"resourceId": "7398486193924623628",
+			"version": "df065e58542151ae915f2276b51b1dd0",
+			"assetHash":
+				"bf924d7d5dbb6da69064f159782c36cda9da75f352383bfd80b540c3521c10b4",
+			"controlHash":
+				"521becd5a85856f0cc759bfc5ab09f0933d62cb53426571102b7b46856d952a2",
+			"kind": "atmospheric-blur",
+			"alphaWeighted": false,
+			"corner": 0.5,
+			"maskInvariant": "tiled",
+		},
+		{
+			"title": "旧时代I",
+			"resourceId": "7232218563270954300",
+			"version": "cb23e56e1581ee5fcdbe170e849493a1",
+			"assetHash":
+				"b608c7a0695b07002e3ec7927fe5d65245b98c3c858a781076545424b496b0eb",
+			"controlHash":
+				"bf557f7a5a31f63aee88cb6aee1c2bb85c4fa139ab5f2c2a6d4d9e69c95ac75a",
+			"kind": "vintage-detail",
+			"maskInvariant": "tiled",
+			"featureDirectory": "SkinFilter",
+			"alphaWeighted": false,
+			"corner": 0.5,
+		},
 	];

@@ -38,15 +38,22 @@ const options = () => ({
 	},
 });
 
-async function metadata({ endpoint }: { endpoint: string }): Promise<unknown> {
+async function metadata({
+	endpoint,
+	signal,
+}: {
+	endpoint: string;
+	signal?: AbortSignal;
+}): Promise<unknown> {
 	try {
 		const { stdout } = await runFile(
 			githubCLI(),
 			["api", "--hostname", "github.com", endpoint],
-			{ ...options(), maxBuffer: 2 * 1024 * 1024, timeout: 30_000 }
+			{ ...options(), signal, maxBuffer: 2 * 1024 * 1024, timeout: 30_000 }
 		);
 		return JSON.parse(stdout);
 	} catch {
+		signal?.throwIfAborted();
 		// gh error output can contain temporary asset URLs and authentication details.
 		throw new ModelAccessError(accessMessage);
 	}
@@ -59,11 +66,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function authorizedAssetId({
 	asset,
 	query = metadata,
+	signal,
 }: {
 	asset: ReleaseAsset;
 	query?: typeof metadata;
+	signal?: AbortSignal;
 }) {
-	const repo = await query({ endpoint: apiRoot });
+	signal?.throwIfAborted();
+	const repo = await query({ endpoint: apiRoot, signal });
+	signal?.throwIfAborted();
 	if (
 		!isRecord(repo) ||
 		repo.id !== repoId ||
@@ -79,8 +90,10 @@ export async function authorizedAssetId({
 		);
 	}
 	const release = await query({
+		signal,
 		endpoint: apiRoot + "/releases/tags/" + encodeURIComponent(asset.tag),
 	});
+	signal?.throwIfAborted();
 	if (
 		!isRecord(release) ||
 		release.draft !== false ||
@@ -107,8 +120,15 @@ export async function authorizedAssetId({
 	return row.id;
 }
 
-export async function downloadAsset({ asset }: { asset: ReleaseAsset }) {
-	const id = await authorizedAssetId({ asset });
+export async function downloadAsset({
+	asset,
+	signal,
+}: {
+	asset: ReleaseAsset;
+	signal?: AbortSignal;
+}) {
+	const id = await authorizedAssetId({ asset, signal });
+	signal?.throwIfAborted();
 	const child = spawn(
 		githubCLI(),
 		[
@@ -119,7 +139,12 @@ export async function downloadAsset({ asset }: { asset: ReleaseAsset }) {
 			"Accept: application/octet-stream",
 			apiRoot + "/releases/assets/" + id,
 		],
-		{ ...options(), stdio: ["ignore", "pipe", "ignore"], timeout: 600_000 }
+		{
+			...options(),
+			signal,
+			stdio: ["ignore", "pipe", "ignore"],
+			timeout: 600_000,
+		}
 	);
 	const completed = new Promise<boolean>((resolve) => {
 		child.once("error", () => resolve(false));

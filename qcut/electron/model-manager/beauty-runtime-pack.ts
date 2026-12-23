@@ -69,7 +69,7 @@ export async function withBeautyRuntimeSource<T>({
 	}
 	const file = await sourceFile({
 		asset: beautyRuntimeAsset,
-		source: modelSource({ environment, offline }),
+		source: modelSource({ environment, offline, signal }),
 	});
 	signal.throwIfAborted();
 	const sourceRoot = await mkdtemp(path.join(parent, ".payload-"));
