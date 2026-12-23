@@ -85,6 +85,7 @@ export interface JianyingFilterCatalogCard {
 		| "paradise-film"
 		| "polarizer"
 		| "atmospheric-blur"
+		| "vintage-detail"
 		| "mask-invariant"
 		| "mask-invariant-sharpen";
 }
