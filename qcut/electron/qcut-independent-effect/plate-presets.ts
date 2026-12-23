@@ -1,7 +1,17 @@
 import type { PlateLayout } from "./plate-layout.js";
 import type { PlateMatte } from "./plate-matte.js";
 import type { PresetControls } from "./animated-presets.js";
-export interface PlatePreset extends PresetControls {
+import {
+	MULTI_PLATES,
+	type PlateAsset,
+	type PlateVariant,
+} from "./plate-variants.js";
+export interface PlatePreset extends PresetControls, PlateAsset {
+	variants?: readonly PlateVariant[];
+	keyDuration?: number;
+	cycleDuration?: number;
+	loop?: boolean;
+	fadeOut?: readonly [number, number];
 	family: "plate";
 	kind: string;
 	name: string;
@@ -9,11 +19,6 @@ export interface PlatePreset extends PresetControls {
 	resourceId: string;
 	packageHash: string;
 	category: string;
-	filename: string;
-	size: number;
-	sha256: string;
-	textureWidth: number;
-	textureHeight: number;
 	fps: number;
 	frames: number;
 	packed: boolean;
@@ -475,4 +480,5 @@ export const PLATE_PRESETS: readonly PlatePreset[] = [
 		"defaultValue": 0.33333333333333,
 		"matte": "maximum",
 	},
+	...MULTI_PLATES,
 ];
