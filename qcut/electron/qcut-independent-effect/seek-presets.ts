@@ -1,4 +1,6 @@
 import type { ClipPin } from "./layer-video.js";
+import { SEEK_CENTER_PRESETS } from "./seek-center-presets.js";
+import { SEEK_SURFACE_PRESETS } from "./seek-surface-presets.js";
 import { SEEK_RETIME_PRESETS } from "./seek-retime-presets.js";
 import type { RetimeKind } from "./seek-retime.js";
 import { SEEK_CASSETTE_PRESETS } from "./seek-cassette-presets.js";
@@ -65,6 +67,8 @@ export interface SeekPreset extends PresetControls {
 		| MaskKind
 		| FestivalKind
 		| CassetteKind
+		| "surface-blur"
+		| "center-flash"
 		| RetimeKind
 		| TrailKind
 		| LumiLuaKind
@@ -115,6 +119,8 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_MASKS_PRESETS,
 	...LAYER_FESTIVAL_PRESETS,
 	...SEEK_CASSETTE_PRESETS,
+	...SEEK_SURFACE_PRESETS,
+	...SEEK_CENTER_PRESETS,
 	...SEEK_RETIME_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
