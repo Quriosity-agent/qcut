@@ -16,10 +16,17 @@ export function openPlatePair({
 	active,
 	openBehind,
 	openFront,
+	combine,
 }: {
 	active: AbortSignal;
 	openBehind: OpenReader;
 	openFront: OpenReader;
+	combine?: (layers: {
+		input: Uint8Array;
+		behind: Uint8Array;
+		front: Uint8Array;
+		seconds: number;
+	}) => Uint8Array;
 }): PlateReader {
 	active.throwIfAborted();
 	const controller = new AbortController();
@@ -33,6 +40,14 @@ export function openPlatePair({
 			),
 			async draw({ input, seconds }) {
 				try {
+					if (combine) {
+						const [mask, image] = await Promise.all([
+							behind.draw({ input, seconds }),
+							front.draw({ input, seconds }),
+						]);
+						signal.throwIfAborted();
+						return combine({ input, behind: mask, front: image, seconds });
+					}
 					const background = await behind.draw({ input, seconds });
 					signal.throwIfAborted();
 					return await front.draw({ input: background, seconds });
