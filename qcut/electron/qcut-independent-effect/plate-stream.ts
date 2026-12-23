@@ -63,6 +63,7 @@ export async function preparePlate({
 	height,
 	value,
 	secondaryValue,
+	values,
 	frameRate,
 }: {
 	profile: PlatePreset;
@@ -72,6 +73,7 @@ export async function preparePlate({
 	height: number;
 	value?: number;
 	secondaryValue?: number;
+	values?: (number | undefined)[];
 	frameRate?: number;
 }) {
 	const profile = selectPlateSource({ profile: request, width, height });
@@ -86,7 +88,21 @@ export async function preparePlate({
 				? 2 * (secondaryValue ?? 0.5) * (profile.zoom ?? 1)
 				: 1 + (secondaryValue ?? 0)
 			: profile.zoom;
-	const sample = createPlateSampler({ ...profile, width, height, zoom });
+	const channelGain =
+		profile.extraControls?.[0]?.key === "effects_adjust_background_animation"
+			? 2 * (values?.[2] ?? 0.5)
+			: 1;
+	const opacityOffset =
+		profile.secondarySlider === "effects_adjust_intensity"
+			? (secondaryValue ?? 1) - 1
+			: 0;
+	const sample = createPlateSampler({
+		...profile,
+		width,
+		height,
+		zoom,
+		channelGain,
+	});
 	const strength =
 		profile.blend === "lighten" ? (secondaryValue ?? 0.5) * 2 : 1;
 	const clock = createPlateClock({ profile, value, frameRate });
@@ -158,7 +174,10 @@ export async function preparePlate({
 					plate,
 					packed: profile.packed || Boolean(profile.matte),
 					blend: profile.blend,
-					opacity: zoom === 0 ? 0 : opacity * Math.min(1, strength),
+					opacity:
+						zoom === 0
+							? 0
+							: Math.max(0, opacity + opacityOffset) * Math.min(1, strength),
 					gain: Math.max(1, strength),
 				});
 			},
