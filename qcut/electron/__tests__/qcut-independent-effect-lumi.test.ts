@@ -18,7 +18,7 @@ describe("single-pass local materials", () => {
 		const { effects } = independentEffectLibrary({
 			lumi: new Set([first.effectId]),
 		});
-		expect(LUMI_PRESETS).toHaveLength(69);
+		expect(LUMI_PRESETS).toHaveLength(70);
 		for (const item of LUMI_PRESETS) {
 			for (const pin of [item.fragment, item.pass])
 				expect(pin).toMatch(/^[1-9]\d+-[a-f0-9]{64}$/);
