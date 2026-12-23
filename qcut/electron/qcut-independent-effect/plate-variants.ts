@@ -1,3 +1,4 @@
+import { OVERLAY_PLATES } from "./plate-overlay-presets.js";
 import { BORDER_PRESETS } from "./plate-border-presets.js";
 import type { PlatePreset } from "./plate-presets.js";
 
@@ -11,6 +12,7 @@ export interface PlateAsset {
 
 export interface PlateVariant extends PlateAsset {
 	ratios: readonly number[];
+	frames?: number;
 	zoom?: number;
 }
 
@@ -350,6 +352,7 @@ const variants: readonly VariantPreset[] = [
 export const MULTI_PLATES: readonly PlatePreset[] = [
 	...variants,
 	...BORDER_PRESETS,
+	...OVERLAY_PLATES,
 ].map((profile) => ({
 	...profile,
 	...profile.variants[0],
