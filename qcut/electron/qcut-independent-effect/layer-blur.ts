@@ -1,0 +1,208 @@
+import { fragment } from "./seek-graph.js";
+import {
+	layerShader,
+	type LayerGraph,
+	type FrameTime,
+} from "./layer-composition.js";
+
+interface Size {
+	width: number;
+	height: number;
+}
+interface BlurPlan extends Size {
+	graph: LayerGraph;
+	layer: number;
+	quality?: number;
+}
+type Strength = number | ((frame: FrameTime) => number);
+const gaussian = [
+	[30, 0.5, 2, 0.78],
+	[100, 0.5, 10, 0.66],
+	[200, 0.25, 50, 0.7],
+	[1000, 0.125, 80, 0.8],
+] as const;
+const directional = [
+	[10, 0.8, 0, 1],
+	[50, 0.7, 2, 0.78],
+	[200, 0.5, 10, 0.66],
+	[500, 0.25, 60, 0.7],
+	[1000, 0.125, 100, 0.8],
+] as const;
+
+export function blurKernel({
+	amount,
+	quality = 0.5,
+	direction = false,
+}: {
+	amount: number;
+	quality?: number;
+	direction?: boolean;
+}) {
+	const rows = direction ? directional : gaussian;
+	const strength = Math.min(1000, Math.max(0, amount));
+	const row = rows.find(([limit]) => strength <= limit);
+	if (!row) throw new RangeError("Invalid blur strength.");
+	const [, scale, bias, weight] = row;
+	const count = (strength * scale + bias) * weight;
+	const gain = quality < 0.5 ? 10 ** (2 * quality - 1) : 4 * quality - 1;
+	return {
+		scale,
+		samples: (count < 2 ? Math.floor(count + 0.5) : count) * gain,
+	};
+}
+
+function resample({
+	graph,
+	layer,
+	width,
+	height,
+	scale,
+}: BlurPlan & { scale: number }) {
+	const size = {
+		width: Math.max(1, Math.floor(width * scale)),
+		height: Math.max(1, Math.floor(height * scale)),
+	};
+	const reduced = graph.stage({
+		...size,
+		source: layerShader({
+			body: "uniform sampler2D original; void main(){pixel=texture(original,vUv);}",
+		}),
+		inputs: { original: layer },
+		uniforms: {},
+	});
+	return { size, reduced };
+}
+function referenceSize({ width, height }: Size) {
+	return Math.max(Math.min(width, height), Math.max(width, height) * 0.5);
+}
+function screen({ width, height }: Size) {
+	return [width, height, 1 + 1 / width, 1 + 1 / height];
+}
+export function directionPass({
+	amount,
+	angle,
+	exposure = 1,
+	bytes,
+	...plan
+}: BlurPlan & {
+	amount: number;
+	angle: number;
+	exposure?: number;
+	bytes: Buffer;
+}) {
+	const { width, height, quality, graph } = plan;
+	const { scale, samples } = blurKernel({ amount, quality, direction: true });
+	const { reduced } = resample({ ...plan, scale });
+	const theta = ((-angle - 90) * Math.PI) / 180;
+	const step = amount / 1000 / Math.max(samples, 0.00001);
+	const base = referenceSize(plan);
+	return graph.stage({
+		source: fragment({ bytes }),
+		inputs: { u_inputTexture: reduced },
+		uniforms: {
+			u_ScreenParams: screen(plan),
+			u_stepX: (step * Math.cos(theta) * base) / width,
+			u_stepY: (step * Math.sin(theta) * base) / height,
+			u_sample: samples,
+			u_sigma: amount / 3000,
+			u_spaceDither: 0,
+			u_borderType: 0,
+			u_directionNum: 1,
+			u_exposure: exposure,
+		},
+	});
+}
+
+function radiusAt({
+	frame,
+	strength,
+}: {
+	frame: FrameTime;
+	strength: Strength;
+}) {
+	const value = typeof strength === "number" ? strength : strength(frame);
+	return value <= 0.01 ? 0 : value;
+}
+
+export function gaussianPass({
+	strength,
+	maximum,
+	x,
+	y,
+	...plan
+}: BlurPlan & {
+	strength: Strength;
+	maximum: number;
+	x: Buffer;
+	y: Buffer;
+}) {
+	const { width, height, layer, graph, quality } = plan;
+	if (maximum <= 0.01) return layer;
+	const base = referenceSize(plan);
+	function axes({ scale }: { scale: number }) {
+		const { size, reduced } = resample({ ...plan, scale });
+		let input = reduced;
+		for (const horizontal of [true, false]) {
+			const axis = horizontal ? "X" : "Y";
+			const source = fragment({
+				bytes: horizontal ? x : y,
+				replace: {
+					["u_sample" + axis]: "qClock.x",
+					["u_sigma" + axis]: "qClock.y",
+					u_stepX: "qClock.z",
+					u_stepY: "qClock.w",
+				},
+			});
+			input = graph.stage({
+				...size,
+				source,
+				inputs: { u_inputTexture: input },
+				uniforms: {
+					u_ScreenParams: screen(size),
+					u_spaceDither: 0,
+					u_borderType: 0,
+					u_blurAlpha: 1,
+					u_gamma: 2.2,
+					u_inverseGammaCorrection: 1,
+				},
+				clock: (frame) => {
+					const amount = radiusAt({ frame, strength });
+					const kernel = blurKernel({ amount, quality });
+					const radius = (amount * base) / 1000;
+					const distance = radius / Math.max(kernel.samples, 0.00001);
+					return [
+						kernel.samples,
+						radius / (horizontal ? width : height) / 2.5,
+						distance / width,
+						distance / height,
+					];
+				},
+			});
+		}
+		return input;
+	}
+	// Pass sizes are immutable in a worker. Allocate extra scales only for tracks that cross a threshold.
+	const half = axes({ scale: 0.5 });
+	const quarter = maximum > 100 ? axes({ scale: 0.25 }) : half;
+	const eighth = maximum > 200 ? axes({ scale: 0.125 }) : quarter;
+	return graph.stage({
+		inputs: {
+			original: layer,
+			halfImage: half,
+			quarterImage: quarter,
+			eighthImage: eighth,
+		},
+		uniforms: {},
+		clock: (frame) => [radiusAt({ frame, strength })],
+		source: layerShader({
+			body: `
+   uniform sampler2D original, halfImage, quarterImage, eighthImage;
+   void main(){
+    if(qClock.x<=0.)pixel=texture(original,vUv);
+    else if(qClock.x<=100.)pixel=texture(halfImage,vUv);
+    else if(qClock.x<=200.)pixel=texture(quarterImage,vUv);
+    else pixel=texture(eighthImage,vUv);
+   }`,
+		}),
+	});
+}
