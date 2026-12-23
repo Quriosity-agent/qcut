@@ -1,4 +1,6 @@
 import hashlib
+import os
+from tempfile import TemporaryDirectory
 from io import BytesIO
 import json
 from pathlib import Path
@@ -93,6 +95,20 @@ class FilterSkinInputTests(unittest.TestCase):
 
 
 class FilterSkinWorkerTests(unittest.TestCase):
+    def test_supplemental_models_require_exact_bytes_and_cannot_replace_beauty(self):
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {"QCUT_FILTER_V51_SHAPES": folder}):
+            path = Path(folder) / "skin-mask-integer-192x128.onnx"
+            args = dict(runtime=folder, width=192, height=128)
+            with self.assertRaisesRegex(ValueError, "Local Models"):
+                worker.session_for(**args)
+            path.write_bytes(bytes(worker.V51_EXTRA_BYTES))
+            with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                worker.session_for(**args)
+            with patch.object(worker, "load_skin_session", return_value=("verified", None, None)) as loader:
+                self.assertEqual(worker.session_for(runtime=folder, width=128, height=128), "verified")
+                loader.assert_called_once()
+            worker.session_for.cache_clear()
+
     def setUp(self):
         self.runtime = Path("synthetic-worker-runtime")
         self.addCleanup(cv2.setNumThreads, cv2.getNumThreads())
