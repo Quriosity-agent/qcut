@@ -14,6 +14,7 @@ import {
 	handleEffectLabSearch,
 	type EffectLabHandlerDependencies,
 } from "../cli-handlers-effect-lab";
+import { formatCommandOutput } from "../cli-output-formatters";
 import { parseCliArgs } from "../cli";
 import type { CLIRunOptions } from "../cli-runner/types";
 
@@ -235,6 +236,36 @@ describe("effect-lab CLI", () => {
 		expect(loadLibrary).not.toHaveBeenCalled();
 		expect(inspectRuntime).not.toHaveBeenCalled();
 		expect(ensurePackage).not.toHaveBeenCalled();
+	});
+	test("matches names containing extra spaces and marks unavailable results in plain text", async () => {
+		const result = await handleEffectLabSearch(
+			{ ...baseOptions({ command: "effect-lab-search" }), query: "开幕 II" },
+			dependencies({
+				loadLibrary: async () => ({
+					categories: CATEGORIES,
+					effects: [
+						createEffect({
+							effectId: "101",
+							name: "开幕  II",
+							supported: false,
+						}),
+					],
+				}),
+			})
+		);
+		expect(result.data).toMatchObject({
+			matching: 1,
+			effects: [{ effectId: "101", supported: false }],
+		});
+		const print = vi.spyOn(console, "log").mockImplementation(() => {});
+		try {
+			formatCommandOutput("effect-lab-search", result);
+			expect(print).toHaveBeenCalledWith(
+				expect.stringContaining("[unavailable]")
+			);
+		} finally {
+			print.mockRestore();
+		}
 	});
 	test("searches localized category names and stable IDs", async () => {
 		const byCategory = await handleEffectLabSearch(
