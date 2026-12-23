@@ -1,3 +1,4 @@
+import { isPulse, openPulse } from "./seek-pulse.js";
 import { openLayerScene } from "./layer-scene.js";
 import { isLayerStack, openLayerStack } from "./layer-stack.js";
 import { openCanvasOverlay } from "./seek-canvas.js";
@@ -216,6 +217,17 @@ export async function openSeekSession({
 		profile.kind === "blossom-duet"
 	)
 		return openLayerScene({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
+	if (isPulse(profile.kind))
+		return openPulse({
 			kind: profile.kind,
 			profile,
 			data,
