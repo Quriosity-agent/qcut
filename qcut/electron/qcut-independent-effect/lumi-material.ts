@@ -1,3 +1,4 @@
+import { availableMagnifiers } from "./magnifier.js";
 import { hasLumiHost } from "./lumi-host.js";
 import { LUMI_PRESETS, type LumiPreset } from "./lumi-presets.js";
 import { readEffectAsset } from "./texture-asset.js";
@@ -28,8 +29,8 @@ async function verifiedMaterial({
 }
 
 export async function availableLumi() {
-	const installed = new Set<string>();
-	if (!(await hasLumiHost())) return installed;
+	if (!(await hasLumiHost())) return new Set<string>();
+	const installed = await availableMagnifiers();
 	await Promise.all(
 		LUMI_PRESETS.map(async (profile) => {
 			if (await verifiedMaterial({ profile })) installed.add(profile.effectId);
