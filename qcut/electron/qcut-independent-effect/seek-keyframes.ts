@@ -26,11 +26,11 @@ export function cubic({
 	return a * u * u * u + 3 * b * u * u * t + 3 * c * u * t * t + d * t * t * t;
 }
 
-function ease({
+export function ease({
 	segment,
 	progress,
 }: {
-	segment: KeySegment;
+	segment: Pick<KeySegment, "x1" | "x2" | "y1" | "y2">;
 	progress: number;
 }) {
 	let lo = 0,
