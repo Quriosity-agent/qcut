@@ -129,7 +129,8 @@ function planLayers({
 			family === "magnifier" ||
 			family === "seek" ||
 			(process.platform === "darwin" &&
-				(profile.family === "lens" ||
+				(profile.family === "signal" ||
+					profile.family === "lens" ||
 					(profile.family === "sweep" && profile.kind === "rewind-view")));
 		const paired = profile.family === "plate" && Boolean(profile.behind);
 		const extraFrame =
