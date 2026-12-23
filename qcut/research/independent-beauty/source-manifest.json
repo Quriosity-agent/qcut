@@ -2769,8 +2769,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_skin_worker.py",
-			"bytes": 14036,
-			"sha256": "da6bebbec47e7df441754ae52b968d58bf4d2ca0aa09a204cd9e3b0e1aa32696"
+			"bytes": 14435,
+			"sha256": "f7277b238106ad49dc1e2e83f4407156b5f539b4c750cd1219f1c77e2f2dbb84"
 		},
 		{
 			"path": "research/tests/test_filter_skin_sequence.py",
