@@ -1,3 +1,4 @@
+import { decodeColorRamp } from "./color-asset.js";
 import { decodeVignette } from "./vignette-asset.js";
 import { independentEffectProfile } from "./profiles.js";
 import { link, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
@@ -12,7 +13,7 @@ import { createIndependentEffectFrame } from "./frame.js";
 
 type RenderRequest = Omit<
 	Parameters<typeof createIndependentEffectFrame>[0],
-	"vignette"
+	"vignette" | "ramp"
 > & {
 	inputPath: string;
 	outputPath: string;
@@ -81,7 +82,14 @@ async function streamEffect({
 		profile.kind === "vignette"
 			? await decodeVignette({ width, height, signal })
 			: undefined;
-	const render = createIndependentEffectFrame({ ...request, vignette });
+	const ramp =
+		profile.family === "color" && profile.kind !== "chromatic-offset"
+			? await decodeColorRamp({
+					profile: { ...profile, kind: profile.kind },
+					signal,
+				})
+			: undefined;
+	const render = createIndependentEffectFrame({ ...request, vignette, ramp });
 	const counts = { inputFrames: 0, outputFrames: 0, effectFrames: 0 };
 	const transform = createFilterLabFrameStream({
 		frameBytes: width * height * 4,
