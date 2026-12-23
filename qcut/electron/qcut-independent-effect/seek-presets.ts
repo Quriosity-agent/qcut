@@ -1,4 +1,6 @@
 import type { ClipPin } from "./layer-video.js";
+import { LAYER_COUNTDOWN_PRESETS } from "./layer-countdown-presets.js";
+import type { CountdownKind } from "./layer-countdown.js";
 import { SEEK_PULSE_PRESETS } from "./seek-pulse-presets.js";
 import type { PulseKind } from "./seek-pulse.js";
 import { LAYER_SCENE_PRESETS } from "./layer-scene-presets.js";
@@ -33,6 +35,7 @@ export interface SeekPreset extends PresetControls {
 		| LayerKind
 		| SceneKind
 		| PulseKind
+		| CountdownKind
 		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
@@ -72,6 +75,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_PRESETS,
 	...LAYER_SCENE_PRESETS,
 	...SEEK_PULSE_PRESETS,
+	...LAYER_COUNTDOWN_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
