@@ -19,7 +19,10 @@ from pathlib import Path
 SHOT = "jianying-model-pytorch/onnx-phase4/shot/"
 CONTRACT = SHOT + "contract.json"
 ARCHIVES = {"onnx": "qcut-onnx.zip", "pt": "qcut-pytorch.zip", "pt2": "qcut-pytorch.zip"}
-DIRECT = {"v50-128x224.onnx", "v50-224x128.onnx"}
+DIRECT = {
+    "filter-skin-v5.0.0": {"v50-128x224.onnx", "v50-224x128.onnx"},
+    "filter-scenes-v1.0.0": {"portrait-v15.onnx", "skyseg.onnx"},
+}
 
 
 def check(ok, reason):
@@ -118,7 +121,7 @@ def release_assets(directory, members):
             yield read_asset(directory, name, pins)
             inspect_zip(directory, name, objects, members)
     else:
-        check({obj["name"] for obj in manifest["models"]} == DIRECT, "unexpected direct models")
+        check({obj["name"] for obj in manifest["models"]} == DIRECT.get(directory.name), "unexpected direct models")
         for obj in sorted(manifest["models"], key=lambda item: item["name"]):
             name = obj["name"]
             asset = read_asset(directory, name, pins)
@@ -150,7 +153,7 @@ def build(catalog, archives):
         check(row["digest"] == entry["sha256"] and row["bytes"] == entry["bytes"], "catalog mismatch")
         public.update(entry)
     check(not members, "catalog does not cover all models")
-    check(len(DIRECT) + len(set(ARCHIVES.values())) + 1 == len(assets), "incomplete release set")
+    check(sum(map(len, DIRECT.values())) + len(set(ARCHIVES.values())) + 1 == len(assets), "incomplete release set")
     return dict(models=models, assets=assets, support=support)
 
 
