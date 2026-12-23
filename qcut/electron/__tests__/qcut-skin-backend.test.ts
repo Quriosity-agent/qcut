@@ -60,10 +60,12 @@ describe("filter skin backend selection", () => {
 		vi.stubEnv("QCUT_FILTER_V50_ROOT", undefined);
 	});
 
-	it("keeps the local provider by default and requires explicit ONNX selection", () => {
-		expect(filterSkinProvider({ environment: {} })).toBe(
-			"jianying-local-skin-v1"
-		);
+	it("does not silently use Jianying without managed models and honors explicit backends", () => {
+		expect(
+			filterSkinProvider({
+				environment: { QCUT_MODEL_CACHE: "/no-installed-filter-runtime" },
+			})
+		).toBeUndefined();
 		expect(
 			filterSkinProvider({ environment: { [backend]: "jianying-local" } })
 		).toBe("jianying-local-skin-v1");
