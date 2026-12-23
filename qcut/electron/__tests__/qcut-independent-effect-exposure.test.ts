@@ -73,6 +73,25 @@ describe("variable exposure capture", () => {
 		await expect(read({ frame: 1 })).rejects.toThrow();
 		await cache.close();
 	});
+	it("recaptures a changed first frame before holding its exposure", async () => {
+		const cache = holdExposure({
+			session: { draw: ({ input }) => input, close: async () => {} },
+			signal: new AbortController().signal,
+			frameRate: 24,
+			captureKey: () => 0,
+		});
+		const read = ({
+			value,
+			seconds = 0,
+		}: {
+			value: number;
+			seconds?: number;
+		}) => cache.draw({ seconds, duration: 2, input: Buffer.from([value]) });
+		expect((await read({ value: 11 }))[0]).toBe(11);
+		expect((await read({ value: 99 }))[0]).toBe(99);
+		expect((await read({ value: 28, seconds: 1 / 24 }))[0]).toBe(99);
+		await cache.close();
+	});
 	it("invalidates previous data if drawing a new exposure fails", async () => {
 		let count = 0;
 		const cache = holdExposure({
