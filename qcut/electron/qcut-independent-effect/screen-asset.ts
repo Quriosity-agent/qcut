@@ -1,0 +1,90 @@
+import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
+
+export interface MaterialPin {
+	file: string;
+	size: number;
+	sha256: string;
+}
+export interface TexturePin extends MaterialPin {
+	name: string;
+	width: number;
+	height: number;
+}
+interface MaterialProfile {
+	effectId: string;
+	packageHash: string;
+	fragment: MaterialPin;
+	kernel?: MaterialPin;
+	kernelVertex?: MaterialPin;
+	textures: readonly TexturePin[];
+}
+export async function readMaterial({
+	profile,
+	signal,
+}: {
+	profile: MaterialProfile;
+	signal?: AbortSignal;
+}) {
+	const read = (pin: MaterialPin | undefined) =>
+		pin &&
+		readEffectAsset({
+			effectId: profile.effectId,
+			packageHash: profile.packageHash,
+			segments: pin.file.split("/"),
+			size: pin.size,
+			sha256: pin.sha256,
+			signal,
+		});
+	const [fragment, kernel, kernelVertex, ...textures] = await Promise.all([
+		read(profile.fragment),
+		read(profile.kernel),
+		read(profile.kernelVertex),
+		...profile.textures.map(read),
+	]);
+	if (
+		!fragment ||
+		(profile.kernel && (!kernel || !kernelVertex)) ||
+		textures.some((bytes) => !bytes)
+	)
+		return null;
+	return { fragment, kernel, kernelVertex, textures };
+}
+
+export async function decodeMaterialTextures({
+	profile,
+	data,
+	signal,
+	premultiply,
+}: {
+	profile: MaterialProfile;
+	data: { textures: readonly (Buffer | null | undefined)[] };
+	signal: AbortSignal;
+	premultiply?: string;
+}) {
+	const textures = profile.textures.map(({ name, width, height }) => ({
+		name,
+		width,
+		height,
+	}));
+	const pixels = await Promise.all(
+		textures.map(async ({ name, width, height }, i) => {
+			const bytes = data.textures[i];
+			if (!bytes) throw new Error("Missing material texture.");
+			const rgba = await decodeEffectImage({
+				bytes,
+				pixels: width * height,
+				signal,
+			});
+			if (name === premultiply) {
+				for (let p = 0; p < rgba.length; p += 4) {
+					const alpha = rgba[p + 3];
+					if (alpha === 255) continue;
+					for (let c = p; c < p + 3; c++)
+						rgba[c] = Math.round((rgba[c] * alpha) / 255);
+				}
+			}
+			return rgba;
+		})
+	);
+	return { pixels, textures };
+}
