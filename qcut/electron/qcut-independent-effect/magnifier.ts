@@ -2,40 +2,7 @@ import {
 	MAGNIFIER_PRESETS,
 	type MagnifierPreset,
 } from "./magnifier-presets.js";
-import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
-
-async function readMaterial({
-	profile,
-	signal,
-}: {
-	profile: MagnifierPreset;
-	signal?: AbortSignal;
-}) {
-	const read = (pin: MagnifierPreset["fragment"] | undefined) =>
-		pin &&
-		readEffectAsset({
-			effectId: profile.effectId,
-			packageHash: profile.packageHash,
-			segments: pin.file.split("/"),
-			size: pin.size,
-			sha256: pin.sha256,
-			signal,
-		});
-	const [fragment, kernel, kernelVertex, ...textures] = await Promise.all([
-		read(profile.fragment),
-		read(profile.kernel),
-		read(profile.kernelVertex),
-		...profile.textures.map(read),
-	]);
-	if (
-		!fragment ||
-		(profile.kernel && (!kernel || !kernelVertex)) ||
-		textures.some((bytes) => !bytes)
-	)
-		return null;
-	return { fragment, kernel, kernelVertex, textures };
-}
-
+import { readMaterial, decodeMaterialTextures } from "./screen-asset.js";
 export async function availableMagnifiers() {
 	const installed = new Set<string>();
 	await Promise.all(
@@ -155,31 +122,12 @@ export async function loadMagnifier({
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local magnifier material.");
 	const settings = magnifierSettings({ profile, width, height, values });
-	const textures = profile.textures.map(({ name, width, height }) => ({
-		name,
-		width,
-		height,
-	}));
-	const pixels = await Promise.all(
-		textures.map(async ({ name, width, height }, i) => {
-			const bytes = data.textures[i];
-			if (!bytes) throw new Error("Missing magnifier mask.");
-			const rgba = await decodeEffectImage({
-				bytes,
-				pixels: width * height,
-				signal,
-			});
-			if (name === "shapeTexture") {
-				for (let p = 0; p < rgba.length; p += 4) {
-					const alpha = rgba[p + 3];
-					if (alpha === 255) continue;
-					for (let c = p; c < p + 3; c++)
-						rgba[c] = Math.round((rgba[c] * alpha) / 255);
-				}
-			}
-			return rgba;
-		})
-	);
+	const { textures, pixels } = await decodeMaterialTextures({
+		profile,
+		data,
+		signal,
+		premultiply: "shapeTexture",
+	});
 	const kernel =
 		settings.radius && data.kernel && data.kernelVertex
 			? {
