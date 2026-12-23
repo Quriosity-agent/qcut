@@ -38,7 +38,7 @@ struct Stage {
     GLuint program = 0;
     GLuint framebuffer = 0;
     GLuint output = 0;
-    GLint clock = -1, extra = -1;
+    GLint clocks[4] = {-1, -1, -1, -1};
     int slot = 0;
     int width = 0;
     int height = 0;
@@ -55,10 +55,13 @@ static int run(NSDictionary *config, int width, int height) {
     NSArray *textures = config[@"textures"], *passes = config[@"passes"];
     if (![textures isKindOfClass:[NSArray class]] || textures.count > 16 ||
         ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > 32) return 15;
-    const bool extended = [config[@"extendedClock"] boolValue];
+    const int vectors = config[@"clockVectors"] ? [config[@"clockVectors"] intValue]
+        : ([config[@"extendedClock"] boolValue] ? 2 : 1);
+    if (vectors < 1 || vectors > 4) return 15;
+    constexpr const char *clockNames[] = {"qClock", "qExtra", "qDetail", "qControl"};
     const int slots = config[@"clockSlots"] ? [config[@"clockSlots"] intValue] : 1;
     if (slots < 1 || slots > 32) return 15;
-    const int stride = extended ? 8 : 4;
+    const int stride = vectors * 4;
     size_t storage = size_t(width)*height*4;
     constexpr size_t maxStorage = 512u*1024*1024;
     NSArray *cache = config[@"history"];
@@ -121,8 +124,8 @@ static int run(NSDictionary *config, int width, int height) {
         stage.program = loadProgram(pass[@"source"],vertex.UTF8String);
         if (!stage.program) return 3;
         setUniforms(stage.program, pass[@"uniforms"]);
-        stage.clock = glGetUniformLocation(stage.program, "qClock");
-        if (extended) stage.extra = glGetUniformLocation(stage.program, "qExtra");
+        for (int v = 0; v < vectors; ++v)
+            stage.clocks[v] = glGetUniformLocation(stage.program, clockNames[v]);
         NSDictionary *inputs = pass[@"inputs"];
         NSDictionary *reads = pass[@"history"];
         if (reads && ![reads isKindOfClass:[NSDictionary class]]) return 15;
@@ -186,8 +189,8 @@ static int run(NSDictionary *config, int width, int height) {
                 stage.inputs[read.unit] = image;
             }
             glUseProgram(stage.program);
-            glUniform4fv(stage.clock,1,values);
-            if (extended) glUniform4fv(stage.extra,1,values+4);
+            for (int v = 0; v < vectors; ++v)
+                if (stage.clocks[v] >= 0) glUniform4fv(stage.clocks[v], 1, values + v * 4);
             for (size_t i=1;i<stage.inputs.size();i++) {
                 glActiveTexture(GL_TEXTURE0 + i);
                 glBindTexture(GL_TEXTURE_2D, stage.inputs[i]);
