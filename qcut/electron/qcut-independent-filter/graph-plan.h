@@ -13,7 +13,19 @@ struct GraphStage {
 };
 
 std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t width, uint32_t height, bool dualSharpen = false) {
-    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12, 17, 1, 1, 6, 10};
+    if (kind == 20) {
+        // Three separable blurs. Keep the first and second composites for screen and hue blends.
+        std::vector<GraphStage> plan;
+        for (int index = 0; index < 9; ++index)
+            plan.push_back({width, height, float(width), float(height), index - 1, -1});
+        plan[4].base = 1;
+        plan[7].base = 4;
+        for (uint32_t index : {2u, 4u, 8u}) plan[index].reuse = 0;
+        for (uint32_t index : {5u, 7u}) plan[index].reuse = 1;
+        plan[6].reuse = 3;
+        return plan;
+    }
+    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12, 17, 1, 1, 6, 10, 1};
     if (kind >= std::size(counts)) throw std::runtime_error("Unknown graph topology");
     std::vector<GraphStage> plan;
     uint32_t count = kind == 11 && dualSharpen ? 2 : counts[kind];
