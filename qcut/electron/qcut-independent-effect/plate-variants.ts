@@ -13,6 +13,8 @@ export interface PlateAsset {
 export interface PlateVariant extends PlateAsset {
 	ratios: readonly number[];
 	frames?: number;
+	fps?: number;
+	behind?: PlatePreset["behind"];
 	zoom?: number;
 }
 
@@ -48,6 +50,67 @@ export function selectPlateSource({
 }
 
 const variants: readonly VariantPreset[] = [
+	{
+		"family": "plate",
+		"kind": "retro-tv",
+		"name": "复古电视机",
+		"effectId": "7447044440859873802",
+		"resourceId": "7447044440859873802",
+		"packageHash": "548f22047b7f7a55884c3b5efa25039d",
+		"category": "39654",
+		"packed": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"loop": true,
+		"variants": [
+			{
+				"filename": "9x16dianshi.mp4",
+				"size": 1269450,
+				"sha256":
+					"5c1672d4c14876e392eb88d6e2bb4f79068babe7cf39e2719c70f7e0faa3df21",
+				"textureWidth": 540,
+				"textureHeight": 960,
+				"fps": 24.0,
+				"frames": 72,
+				"behind": {
+					"filename": "9x16dianshiMASK2.mp4",
+					"size": 93446,
+					"sha256":
+						"50bbe99728dc8eb77a81458bae0d3fc4403e40a2eebea3955bb062abab8d59fd",
+					"textureWidth": 540,
+					"textureHeight": 960,
+					"fps": 24.0,
+					"frames": 72,
+					"packed": false,
+				},
+				"ratios": [1.125 / 2.436, 9 / 16, 0.75],
+			},
+			{
+				"filename": "dianshi.mp4",
+				"size": 2154046,
+				"sha256":
+					"fabcfb2ae679cf6c40c9c55c42d878ce6d253f480431dd674d302cfbd94580ea",
+				"textureWidth": 960,
+				"textureHeight": 540,
+				"fps": 25.0,
+				"frames": 75,
+				"behind": {
+					"filename": "dianshiMASK2.mp4",
+					"size": 98414,
+					"sha256":
+						"d725d69d5557ace490698d73ccb164343d738a6108a11c7ac038f28619b31ee5",
+					"textureWidth": 960,
+					"textureHeight": 540,
+					"fps": 25.0,
+					"frames": 75,
+					"packed": false,
+				},
+				"ratios": [1, 4 / 3, 16 / 9, 1.85, 2, 2.35],
+			},
+		],
+		"fps": 24.0,
+		"frames": 72,
+	},
 	{
 		"family": "plate",
 		"kind": "sliding-grid",
