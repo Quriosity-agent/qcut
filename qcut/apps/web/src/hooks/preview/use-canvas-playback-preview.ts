@@ -1,3 +1,4 @@
+import { hasIndependentEffects } from "@/lib/export/independent-canvas-effects";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CanvasCompositionPreviewPlan } from "@/lib/preview/canvas-composition-frame";
 import type { CanvasPlaybackPreparationMetrics } from "@/lib/preview/canvas-composition-playback-preparation";
@@ -123,12 +124,14 @@ export function useCanvasPlaybackPreview({
 	const cacheRef = useRef<CanvasPlaybackCache | null>(null);
 	const streamRef = useRef<CanvasPlaybackStream | null>(null);
 	const activeProject = useRef<string | null>(null);
+	const playWhenReady = useRef<PreparationRequest | null>(null);
 	const targetRef = useRef<{
 		request: PreparationRequest;
 		time: number;
 	} | null>(null);
 	const [result, setResult] = useState<PreparationResult | null>(null);
 	const stop = useCallback(() => {
+		playWhenReady.current = null;
 		if (controllerRef.current && usePlaybackStore.getState().isPlaying)
 			usePlaybackStore.getState().pause();
 		controllerRef.current?.abort();
@@ -366,6 +369,35 @@ export function useCanvasPlaybackPreview({
 			cancel();
 		else streamRef.current?.setSuspended({ value: suspended });
 	}, [suspended, current, request?.projectId, cancel]);
+	useEffect(() => {
+		if (
+			!request ||
+			suspended ||
+			!hasIndependentEffects({ tracks: request.plan.tracks })
+		)
+			return;
+		if (status === "ready" && playWhenReady.current === request) {
+			playWhenReady.current = null;
+			usePlaybackStore.getState().play();
+			return;
+		}
+		if (status !== "idle") return;
+		const start = () => {
+			// The store starts its timer after dispatching playback-play.
+			queueMicrotask(() => {
+				if (
+					latestRequest.current !== request ||
+					controllerRef.current ||
+					!usePlaybackStore.getState().isPlaying
+				)
+					return;
+				beginPreparation({ preserveSeek: false });
+				playWhenReady.current = request;
+			});
+		};
+		window.addEventListener("playback-play", start);
+		return () => window.removeEventListener("playback-play", start);
+	}, [request, suspended, status, beginPreparation]);
 	useEffect(() => {
 		if (status !== "preparing") return;
 		const stopUnpreparedPlayback = () => {
