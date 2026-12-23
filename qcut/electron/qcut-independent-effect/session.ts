@@ -32,7 +32,8 @@ export async function openEffectSession({
 }): Promise<EffectSession> {
 	signal.throwIfAborted();
 	const { width, height, frameRate } = settings;
-	const { profile, value, secondaryValue } = resolveEffectSettings(settings);
+	const { profile, value, secondaryValue, values } =
+		resolveEffectSettings(settings);
 	if (profile.family === "sequence") {
 		const draw = await prepareSequence({
 			profile,
@@ -62,6 +63,7 @@ export async function openEffectSession({
 				frameRate,
 				value,
 				secondaryValue,
+				values,
 				directory,
 				signal: active,
 			};
