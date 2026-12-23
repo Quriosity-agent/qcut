@@ -1,3 +1,4 @@
+import { sourceOverStage } from "./source-composite.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph } from "./layer-composition.js";
 import { layerLayout } from "./layer-layout.js";
@@ -81,6 +82,7 @@ export function openLightLayer({
 				mode: "screen",
 				opacity: Math.min(1, luminance * 2),
 			});
+			graph.stage(sourceOverStage({ layer: graph.passes.length }));
 			return openLayerSession({
 				...session,
 				graph,
