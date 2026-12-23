@@ -103,7 +103,10 @@ export function openFrameWorker({
 	material: object;
 	pixels: readonly Uint8Array[];
 	signal: AbortSignal;
-	prepare: (frame: { seconds: number; duration: number }) => Buffer;
+	prepare: (frame: {
+		seconds: number;
+		duration: number;
+	}) => Buffer | Promise<readonly Uint8Array[]>;
 }): EffectSession {
 	signal.throwIfAborted();
 	const header = Buffer.from(JSON.stringify({ width, height, ...material }));
@@ -114,6 +117,7 @@ export function openFrameWorker({
 	const worker = spawn(file, [], { stdio: ["pipe", "pipe", "pipe"] });
 	let failure: Error | undefined;
 	let pending: PendingFrame | undefined;
+	let preparing = false;
 	let detail = "";
 	function stop(error: Error) {
 		if (failure) return;
@@ -160,10 +164,19 @@ export function openFrameWorker({
 		async draw({ input, seconds, duration }) {
 			signal.throwIfAborted();
 			if (failure) throw failure;
-			if (pending) throw new Error("Concurrent GL frame request.");
+			if (pending || preparing) throw new Error("Concurrent GL frame request.");
 			if (input.byteLength !== size)
 				throw new Error("Invalid GL frame length.");
-			const timing = prepare({ seconds, duration });
+			let chunks: readonly Uint8Array[];
+			preparing = true;
+			try {
+				const data = prepare({ seconds, duration });
+				chunks = Buffer.isBuffer(data) ? [data] : await data;
+			} finally {
+				preparing = false;
+			}
+			if (failure) throw failure;
+			signal.throwIfAborted();
 			return new Promise<Uint8Array>((resolve, reject) => {
 				pending = {
 					bytes: Buffer.allocUnsafe(size),
@@ -175,7 +188,7 @@ export function openFrameWorker({
 						30000
 					),
 				};
-				worker.stdin.write(timing);
+				for (const chunk of chunks) worker.stdin.write(chunk);
 				worker.stdin.write(input);
 			});
 		},
