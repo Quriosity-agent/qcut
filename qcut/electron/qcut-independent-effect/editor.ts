@@ -1,3 +1,10 @@
+import {
+	recentHistoryFrame,
+	renderCover,
+	requireContinuity,
+	retainedHistoryFrames,
+	validateSequence,
+} from "./editor-history.js";
 import { cameraWorkerKind } from "./camera-session.js";
 import { independentEffectProfile } from "./profiles.js";
 import type {
@@ -12,12 +19,7 @@ import {
 } from "./session.js";
 
 export async function independentEditorStatus(): Promise<JianyingEffectRuntimeStatus> {
-	const { effects: allEffects, categories } =
-		await discoverIndependentEffects();
-	// Temporal feedback needs an uninterrupted history from the start of the clip.
-	const effects = allEffects.filter(
-		(item) => independentEffectProfile(item).family !== "temporal"
-	);
+	const { effects, categories } = await discoverIndependentEffects();
 	const availableCount = effects.filter((effect) => effect.supported).length;
 	return {
 		state: "ready",
@@ -70,6 +72,7 @@ function validateFrame({
 		effects.length > MAX_LAYERS
 	)
 		throw new Error("Invalid independent editor frame.");
+	validateSequence({ request });
 	for (const {
 		effectId,
 		packageHash,
@@ -114,8 +117,11 @@ function planLayers({
 		const definition = independentDefinition(item);
 		const profile = independentEffectProfile(definition);
 		const { family } = profile;
-		if (family === "temporal")
-			throw new Error("This effect requires sequential CLI rendering.");
+		const history = retainedHistoryFrames({ profile });
+		if (history && !request.sequenceId && !request.still)
+			throw new Error(
+				"This effect requires an editor sequence or sequential CLI rendering."
+			);
 		const settings: EffectSessionSettings = {
 			definition,
 			width,
@@ -123,7 +129,11 @@ function planLayers({
 			frameRate,
 			adjustValues: item.adjustValues,
 		};
-		const key = JSON.stringify(settings);
+		const key = JSON.stringify(
+			history
+				? [settings, request.sequenceId, item.layerIndex, item.durationSeconds]
+				: settings
+		);
 		const startsProcess =
 			family === "plate" ||
 			family === "lumi" ||
@@ -137,19 +147,26 @@ function planLayers({
 			(profile.underlay || profile.kind === "bat-flight");
 		const cost = startsProcess ? 4 : family === "sequence" ? 2 : 0;
 		priorities.set(key, {
-			rank: cost + Number(sessions.has(key)),
+			rank: cost + Number(sessions.has(key)) + (history ? 16 : 0),
 			slots: paired ? 2 : 1,
-			frames: 1 + Number(paired) + Number(Boolean(extraFrame)),
+			frames: 1 + history + Number(paired) + Number(Boolean(extraFrame)),
 		});
 		return {
 			key,
+			history,
+			frame: item.frame,
 			settings,
 			seconds: item.frame / frameRate,
 			duration: item.durationSeconds,
 		};
 	});
 	const byPriority = [...priorities].sort((a, b) => b[1].rank - a[1].rank);
-	const frameBudget = Math.floor(MAX_SESSION_FRAME_BYTES / rgba.byteLength);
+	// A 4K ring may by itself exceed the normal retention budget. Allow one full ring.
+	const largestHistory = Math.max(0, ...layers.map(({ history }) => history));
+	const frameBudget = Math.max(
+		Math.floor(MAX_SESSION_FRAME_BYTES / rgba.byteLength),
+		largestHistory ? largestHistory + 1 : 0
+	);
 	let slots = 0,
 		frames = 0;
 	const retained = new Set<string>();
@@ -168,20 +185,27 @@ function planLayers({
 		slots += entry.slots;
 		frames += entry.frames;
 	}
-	return { layers, retained };
+	const canRepeat =
+		largestHistory > 0 &&
+		(frames + 2) * rgba.byteLength <= MAX_SESSION_FRAME_BYTES;
+	return { layers, retained, canRepeat };
 }
 
 // One queue per renderer. A seek and an export must never advance a decoder concurrently.
 export function createEditorEffectRenderer() {
 	const sessions = new Map<string, EffectSession>();
+	const nextFrames = new Map<string, number>();
+	const recent = recentHistoryFrame();
 	const controller = new AbortController();
 	let queued = 0;
 	let tail: Promise<unknown> = Promise.resolve();
 	let idle: ReturnType<typeof setTimeout> | undefined;
 	const release = async ({ except }: { except?: ReadonlySet<string> }) => {
+		if (!except) recent.clear();
 		const stale = Array.from(sessions).filter(([key]) => !except?.has(key));
 		await Promise.allSettled(
 			stale.map(async ([key, session]) => {
+				nextFrames.delete(key);
 				sessions.delete(key);
 				await session.close();
 			})
@@ -197,10 +221,41 @@ export function createEditorEffectRenderer() {
 	}) => {
 		try {
 			controller.signal.throwIfAborted();
-			const { layers, retained } = planLayers({ request, sessions });
+			const { layers, retained, canRepeat } = planLayers({ request, sessions });
+			if (request.still) {
+				const [{ settings, history }] = layers;
+				const session = await openEffectSession({
+					settings,
+					signal: controller.signal,
+				});
+				try {
+					return await renderCover({
+						request,
+						session,
+						history,
+						signal: controller.signal,
+					});
+				} finally {
+					await session.close();
+				}
+			}
+			const key = canRepeat
+				? JSON.stringify(
+						layers.map(({ key, frame, duration }) => [key, frame, duration])
+					)
+				: "";
+			if (key) {
+				const cached = recent.find({ key, input: request.rgba });
+				if (cached) return cached;
+			}
+			recent.clear();
+			requireContinuity({ layers, retained, nextFrames });
 			await release({ except: retained });
 			const result = await layers.reduce<Promise<Uint8Array>>(
-				async (pending, { key, settings, seconds, duration }) => {
+				async (
+					pending,
+					{ key, settings, seconds, duration, history, frame }
+				) => {
 					const input = await pending;
 					controller.signal.throwIfAborted();
 					const session =
@@ -210,7 +265,9 @@ export function createEditorEffectRenderer() {
 					if (keep) sessions.set(key, session);
 					try {
 						controller.signal.throwIfAborted();
-						return await session.draw({ input, seconds, duration });
+						const output = await session.draw({ input, seconds, duration });
+						if (history) nextFrames.set(key, frame + 1);
+						return output;
 					} finally {
 						if (!keep) await session.close();
 					}
@@ -218,9 +275,10 @@ export function createEditorEffectRenderer() {
 				Promise.resolve(request.rgba)
 			);
 			controller.signal.throwIfAborted();
+			if (key) recent.store({ key, input: request.rgba, output: result });
 			return result;
 		} catch (error) {
-			await release({});
+			if (!request.still) await release({});
 			throw error;
 		}
 	};
