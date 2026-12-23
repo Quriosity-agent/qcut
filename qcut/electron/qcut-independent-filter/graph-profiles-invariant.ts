@@ -81,4 +81,17 @@ export const INDEPENDENT_INVARIANT_PROFILES: readonly IndependentGraphProfile[] 
 			assetHash:
 				"b3f8c6af84e4fb6d1a0b7bc7b9e2f5c693e81d886c9223caad51ad92ba26c03e",
 		},
+		{
+			"title": "模糊氛围",
+			"resourceId": "7398486193924623628",
+			"version": "df065e58542151ae915f2276b51b1dd0",
+			"assetHash":
+				"bf924d7d5dbb6da69064f159782c36cda9da75f352383bfd80b540c3521c10b4",
+			"controlHash":
+				"521becd5a85856f0cc759bfc5ab09f0933d62cb53426571102b7b46856d952a2",
+			"kind": "atmospheric-blur",
+			"alphaWeighted": false,
+			"corner": 0.5,
+			"maskInvariant": "tiled",
+		},
 	];
