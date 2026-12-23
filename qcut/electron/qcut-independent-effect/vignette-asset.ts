@@ -1,3 +1,4 @@
+import { availableLumi } from "./lumi-material.js";
 import { availableSequences } from "./sequence-stream.js";
 import { availablePlates } from "./plate-stream.js";
 import { availableRamps } from "./color-asset.js";
@@ -24,7 +25,7 @@ async function maskPng({
 	});
 }
 export async function discoverIndependentEffects() {
-	const [masks, ramps, plates, sequences] = await Promise.all([
+	const [masks, ramps, plates, sequences, lumi] = await Promise.all([
 		Promise.all(
 			["9-16", "3-4", "1-1", "4-3", "16-9"].map((ratio) =>
 				maskPng({ name: ratio + ".png" })
@@ -33,8 +34,10 @@ export async function discoverIndependentEffects() {
 		availableRamps(),
 		availablePlates(),
 		availableSequences(),
+		availableLumi(),
 	]);
 	return independentEffectLibrary({
+		lumi,
 		vignetteInstalled: masks.every(Boolean),
 		sequences,
 		plates,
