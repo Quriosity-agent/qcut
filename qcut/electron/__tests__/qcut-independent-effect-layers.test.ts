@@ -132,6 +132,35 @@ describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
 		});
 		expect(actual).toEqual([56, 56, 88, 255]);
 	}, 90000);
+	it("samples a transformed layer and a canvas-space luma matte in a single pass", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		graph.place({
+			layer: -1,
+			pose: { angle: 25, opacity: 0.5 },
+			over: { background: 0, mask: { layer: -2, mode: "luma" } },
+		});
+		expect(graph.passes).toHaveLength(1);
+		expect(
+			await draw({
+				graph,
+				pixels: [
+					[128, 64, 32, 255],
+					[128, 128, 128, 255],
+				],
+			})
+		).toEqual([56, 64, 80, 255]);
+	}, 90000);
+	it("lets an empty transformed foreground reveal the background", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		graph.place({
+			layer: -1,
+			pose: { scale: 0 },
+			over: { background: 0, mode: "soft-light" },
+		});
+		expect(await draw({ graph, pixels: [[255, 0, 0, 255]] })).toEqual([
+			32, 64, 96, 255,
+		]);
+	}, 90000);
 	it("keeps a shifted overlay outside its bounds without dimming the background", async () => {
 		const graph = layerGraph({ width: 1, height: 1 });
 		const front = graph.place({ layer: -1, pose: { x: 2 } });
