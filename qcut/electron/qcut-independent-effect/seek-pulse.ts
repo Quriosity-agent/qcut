@@ -104,15 +104,19 @@ function stopGraph({
 		source: fragment({
 			bytes: ripple,
 			replace: { time: "qClock.x", range: "qClock.y" },
-		}).replace(
-			"vec2 uv = textureCoordinate;",
-			"vec2 uv = (textureCoordinate-.5)*qClock.z+.5;"
-		),
+		}),
+		vertex: `#version 410 core
+uniform vec4 qClock;
+out vec2 vUv;
+void main(){
+ vUv=vec2(1-(gl_VertexID&1), gl_VertexID>>1);
+ gl_Position=vec4((vUv*2.-1.)*qClock.z,0.,1.);
+}`,
 		inputs: { _MainTex: pulse, inputImageTexture2: 0 },
 		uniforms: { inputWidth: width, inputHeight: height },
 		clock: (frame) => {
 			const { time, range, scale } = stopFrame(frame);
-			return [time, range, scale];
+			return [time, range, 1 / scale];
 		},
 	});
 }
