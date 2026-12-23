@@ -1,3 +1,5 @@
+import type { PlateLayout } from "./plate-layout.js";
+import type { PlateMatte } from "./plate-matte.js";
 import type { PresetControls } from "./animated-presets.js";
 export interface PlatePreset extends PresetControls {
 	family: "plate";
@@ -15,6 +17,8 @@ export interface PlatePreset extends PresetControls {
 	fps: number;
 	frames: number;
 	packed: boolean;
+	layout?: PlateLayout;
+	matte?: PlateMatte;
 	precompose?: boolean;
 	minimumSpeed?: number;
 	initialSpeed?: number;
@@ -364,5 +368,111 @@ export const PLATE_PRESETS: readonly PlatePreset[] = [
 		"slider": "effects_adjust_speed",
 		"defaultValue": 0.33333333333333,
 		"precompose": true,
+	},
+
+	{
+		"family": "plate",
+		"kind": "snowfall",
+		"name": "雪花散落",
+		"effectId": "7448898556401816115",
+		"resourceId": "7448898556401816115",
+		"packageHash": "2ad9203b34bf8f5fd8bd1672f62dcbc8",
+		"category": "7729",
+		"filename": "snow.mp4",
+		"size": 1472962,
+		"sha256":
+			"7b2693711bcd24d5e13386415f7be0cd9864809b60e92ca2cb30c3dc78f46739",
+		"textureWidth": 2560,
+		"textureHeight": 720,
+		"fps": 29.99340804218853,
+		"frames": 91,
+		"packed": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"layout": "snowfall",
+	},
+	{
+		"family": "plate",
+		"kind": "spring-water",
+		"name": "春江水暖",
+		"effectId": "7616765220211658008",
+		"resourceId": "7616765220211658008",
+		"packageHash": "930c9663c31b6ded455c4279810cb61b",
+		"category": "7729",
+		"filename": "1111.mp4",
+		"size": 5899306,
+		"sha256":
+			"374a577587bdfbecaa4e20326880898ed7f07961336f20e481abe3080e04ff72",
+		"textureWidth": 1920,
+		"textureHeight": 960,
+		"fps": 24.0,
+		"frames": 72,
+		"packed": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"layout": "spring-water",
+	},
+	{
+		"family": "plate",
+		"kind": "lantern",
+		"name": "烟花孔明灯",
+		"effectId": "7459357260557339945",
+		"resourceId": "7460733084413989426",
+		"packageHash": "413ec432f79d18bf48e11af240bd6793",
+		"category": "7729",
+		"filename": "yanhuakongmingdeng1.mp4",
+		"size": 6986121,
+		"sha256":
+			"a2024095276639bd0b0d7fc55187a5c0374b141be40458cbc0b8119a3855cad2",
+		"textureWidth": 1280,
+		"textureHeight": 720,
+		"fps": 30.0,
+		"frames": 93,
+		"packed": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"matte": "maximum",
+	},
+	{
+		"family": "plate",
+		"kind": "fireworks-ii",
+		"name": "烟花齐放Ⅱ",
+		"effectId": "7639210466274725139",
+		"resourceId": "7639210466274725139",
+		"packageHash": "05ed8f80ec184d7f89d53e03b5fbd5f2",
+		"category": "7729",
+		"filename": "sp.mp4",
+		"size": 2979360,
+		"sha256":
+			"07598f07600b01cdf6e9bbdde11eec8a860453d8d900362adb708e2fff169792",
+		"textureWidth": 720,
+		"textureHeight": 1280,
+		"fps": 30.0,
+		"frames": 90,
+		"packed": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"matte": "soft-mean",
+	},
+	{
+		"family": "plate",
+		"kind": "ribbons",
+		"name": "彩带喷出",
+		"effectId": "7639209638818221318",
+		"resourceId": "7639209638818221318",
+		"packageHash": "f07e1a0648f262968f68ef82295fdabf",
+		"category": "7729",
+		"filename": "sp.mp4",
+		"size": 2672030,
+		"sha256":
+			"e2c2b547dbbcdc570e5662edc2400f6c6401555e8dea9654814186372e88a89f",
+		"textureWidth": 1280,
+		"textureHeight": 720,
+		"fps": 30.0,
+		"frames": 90,
+		"packed": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"matte": "maximum",
 	},
 ];
