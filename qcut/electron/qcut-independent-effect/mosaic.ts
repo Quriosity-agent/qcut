@@ -1,3 +1,4 @@
+import { interpolatedAxis } from "./raster.js";
 interface SampleSpan {
 	start: number;
 	end: number;
@@ -10,12 +11,14 @@ interface SampleSpan {
 // selecting cells, then sample their centers in the original texture.
 function sampleSpans({
 	length,
+	other,
 	shortEdge,
 	cells,
 	longAxis,
 	flip,
 }: {
 	length: number;
+	other: number;
 	shortEdge: number;
 	cells: number;
 	longAxis: boolean;
@@ -28,10 +31,12 @@ function sampleSpans({
 		? f((length - Math.floor(count) * side) * 0.5 * f(1 / length))
 		: 0;
 	const spans: SampleSpan[] = [];
+	const positions = flip ? undefined : interpolatedAxis({ length, other });
 	let lastCell = Number.NEGATIVE_INFINITY;
 	for (let index = 0; index < length; index++) {
-		const position = f((index + 0.5) / length);
-		const coordinate = flip ? f(1 - position) : position;
+		const coordinate = positions
+			? positions[index]
+			: f(1 - f((index + 0.5) / length));
 		const cell = Math.floor(f(f(coordinate - offset) * count));
 		if (cell === lastCell) {
 			spans[spans.length - 1].end = index + 1;
@@ -71,12 +76,14 @@ export function createMosaic({
 	const columns = sampleSpans({
 		...grid,
 		length: width,
+		other: height,
 		longAxis: width >= height,
 		flip: false,
 	});
 	const rows = sampleSpans({
 		...grid,
 		length: height,
+		other: width,
 		longAxis: height > width,
 		flip: true,
 	});
@@ -96,8 +103,12 @@ export function createMosaic({
 					const bottom =
 						input[(lower + column.first) * 4 + c] * (256 - x) +
 						input[(lower + column.second) * 4 + c] * x;
+					// Interpolated UNORM samples retain four fractional bits before float conversion.
+					const sample16 = Math.round(
+						(top * (256 - row.weight) + bottom * row.weight) / 4096
+					);
 					output[(start + column.start) * 4 + c] = Math.round(
-						(top * (256 - row.weight) + bottom * row.weight) / 65536
+						Math.fround(sample16 / (16 * 255)) * 255
 					);
 				}
 				pixels.fill(
