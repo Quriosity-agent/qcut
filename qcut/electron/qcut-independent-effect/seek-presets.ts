@@ -1,4 +1,6 @@
 import type { ClipPin } from "./layer-video.js";
+import { SEEK_CASSETTE_PRESETS } from "./seek-cassette-presets.js";
+import type { CassetteKind } from "./seek-cassette.js";
 import { LAYER_FESTIVAL_PRESETS } from "./layer-festival-presets.js";
 import type { FestivalKind } from "./layer-festival.js";
 import { SEEK_MASKS_PRESETS } from "./seek-masks-presets.js";
@@ -60,6 +62,7 @@ export interface SeekPreset extends PresetControls {
 		| ExposureKind
 		| MaskKind
 		| FestivalKind
+		| CassetteKind
 		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
@@ -108,6 +111,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_EXPOSURE_PRESETS,
 	...SEEK_MASKS_PRESETS,
 	...LAYER_FESTIVAL_PRESETS,
+	...SEEK_CASSETTE_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
