@@ -1,3 +1,4 @@
+import { createSignal } from "./signal.js";
 import { createChannel } from "./channel.js";
 import { createTemporal } from "./temporal.js";
 import { createProjector } from "./projector.js";
@@ -130,6 +131,14 @@ export function createIndependentEffectFrame({
 		};
 		const renderTimed = (() => {
 			switch (profile.family) {
+				case "signal":
+					return createSignal({
+						width,
+						height,
+						values,
+						frameRate,
+						kind: profile.kind,
+					});
 				case "channel":
 					return createChannel({
 						width,
