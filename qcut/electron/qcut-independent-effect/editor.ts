@@ -124,7 +124,12 @@ function planLayers({
 		};
 		const key = JSON.stringify(settings);
 		const startsProcess =
-			family === "plate" || family === "lumi" || family === "magnifier";
+			family === "plate" ||
+			family === "lumi" ||
+			family === "magnifier" ||
+			(process.platform === "darwin" &&
+				(profile.family === "lens" ||
+					(profile.family === "sweep" && profile.kind === "rewind-view")));
 		const paired = profile.family === "plate" && Boolean(profile.behind);
 		const extraFrame =
 			profile.family === "plate" &&
