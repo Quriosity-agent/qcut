@@ -1,0 +1,133 @@
+import { hasLumiHost } from "./lumi-host.js";
+import { LUMI_PRESETS, type LumiPreset } from "./lumi-presets.js";
+import { readEffectAsset } from "./texture-asset.js";
+
+async function verifiedMaterial({
+	profile,
+	signal,
+}: {
+	profile: LumiPreset;
+	signal?: AbortSignal;
+}) {
+	const read = ({ pin, files }: { pin: string; files: string[] }) => {
+		const [length, sha256] = pin.split("-");
+		return readEffectAsset({
+			effectId: profile.effectId,
+			packageHash: profile.packageHash,
+			segments: ["AmazingFeature", "js", "pp", "LumiCustom", ...files],
+			size: Number(length),
+			sha256,
+			signal,
+		});
+	};
+	const [fragment, pass] = await Promise.all([
+		read({ pin: profile.fragment, files: ["shaders", "shaderFrag.js"] }),
+		read({ pin: profile.pass, files: ["CustomShaderPass.js"] }),
+	]);
+	return fragment && pass ? { fragment, pass } : null;
+}
+
+export async function availableLumi() {
+	const installed = new Set<string>();
+	if (!(await hasLumiHost())) return installed;
+	await Promise.all(
+		LUMI_PRESETS.map(async (profile) => {
+			if (await verifiedMaterial({ profile })) installed.add(profile.effectId);
+		})
+	);
+	return installed;
+}
+
+function defaults({ text }: { text: string }) {
+	const values: Record<string, number | number[]> = {};
+	// Only literal scalars and vectors in the pinned pass descriptions are used.
+	const entries = text.matchAll(
+		/(\w+)\s*:\s*\{\s*value\s*:\s*(\[[^\]]+\]|[-.0-9eE]+)/g
+	);
+	for (const [, key, literal] of entries) {
+		const vector = literal.startsWith("[");
+		const data = vector
+			? literal.slice(1, -1).split(",").map(Number)
+			: [Number(literal)];
+		if (data.length > 4 || !data.every(Number.isFinite))
+			throw new Error("Invalid effect uniform.");
+		values[key] = vector ? data : data[0];
+	}
+	return { ...values, ratio: 1 };
+}
+
+export function adaptLumiFragment({ text }: { text: string }) {
+	const match = /^exports\.source=`([^`]+)`;$/u.exec(text);
+	if (
+		!match ||
+		match[1].includes("${") ||
+		!match[1].includes("varying vec2 vUv;")
+	)
+		throw new Error("Unexpected effect source.");
+	// A 10-unit plane viewed from 10 units away with a 53.1 degree vertical FOV.
+	const scale = 2 * Math.tan((53.1 * Math.PI) / 360);
+	const fragment = match[1]
+		.replace(/\bsample\b/g, "qcutSample")
+		.replace(/precision\s+\w+\s+\w+\s*;/g, "")
+		.replace(/\b(highp|mediump|lowp)\b/g, "")
+		.replace(
+			"varying vec2 vUv;",
+			`varying vec2 vUv;
+#define vUv ((vUv - vec2(0.5)) * ${scale} + vec2(0.5))
+`
+		);
+	return `#version 410 core
+#define texture2D texture
+#define varying in
+#define gl_FragColor qcutPixel
+out vec4 qcutPixel;
+${fragment}`;
+}
+
+export async function loadLumiMaterial({
+	effectId,
+	signal,
+}: {
+	effectId: string;
+	signal: AbortSignal;
+}) {
+	const profile = LUMI_PRESETS.find((p) => p.effectId === effectId);
+	const data = profile && (await verifiedMaterial({ profile, signal }));
+	if (!data) throw new Error("Missing or invalid local QCut effect material.");
+	return {
+		source: adaptLumiFragment({ text: data.fragment.toString("utf8") }),
+		uniforms: defaults({ text: data.pass.toString("utf8") }),
+	};
+}
+
+export function lumiClock({
+	seconds,
+	speed,
+	clock,
+}: {
+	seconds: number;
+	speed: number;
+	clock: LumiPreset["clock"];
+}) {
+	if (
+		!Number.isFinite(seconds) ||
+		seconds < 0 ||
+		!Number.isFinite(speed) ||
+		speed < 0 ||
+		speed > 1
+	)
+		throw new Error("Invalid effect clock.");
+	const rate = Math.fround(speed);
+	const duration = rate <= 0.5 ? 6 - 6 * rate : 4.5 - 3 * rate;
+	const phase = ((Math.round(seconds * 1e6) / 1e6) % duration) / duration;
+	const delayed = clock === "delayed";
+	let progress = delayed
+		? Math.min(1, Math.max(0, (phase - 0.15) / 0.7))
+		: phase;
+	// The two authored tweens have a 10 ms start window on the 3 s timeline.
+	const span = delayed ? 2.1 : 3;
+	if (progress <= 0.01 / span)
+		progress = clock === "linear" ? 0 : 0.00204 / span;
+	else if (progress >= 0.5 && progress <= 0.5 + 0.01 / 3) progress = 0.5;
+	return { progress, intensity: 1 - Math.abs(2 * progress - 1) };
+}
