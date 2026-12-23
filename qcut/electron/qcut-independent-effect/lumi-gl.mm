@@ -28,10 +28,19 @@ static GLuint compile(GLenum kind, const char *source) {
 
 static GLuint loadProgram(NSString *source) {
     const char *vertex = R"(#version 410 core
+layout(location=0) in vec2 column;
+uniform bool projection;
 out vec2 vUv;
 void main() {
-    vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-    gl_Position = vec4(2.0 * vUv - 1.0, 0.0, 1.0);
+    if (!projection) {
+        vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+        gl_Position = vec4(2.0 * vUv - 1.0, 0.0, 1.0);
+        return;
+    }
+    // The strip diagonal and the measured 53.1-degree projection both affect noise seeds.
+    float y = float(gl_VertexID & 1);
+    vUv = vec2(column.y, y);
+    gl_Position = vec4(vec2(column.x, (y - 0.5) * 10.) * 2.0013144, 0., 10.);
 })";
     GLuint vs = compile(GL_VERTEX_SHADER, vertex);
     GLuint fs = compile(GL_FRAGMENT_SHADER, source.UTF8String);
@@ -106,12 +115,13 @@ static GLuint target(GLuint image) {
     return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE ? id : 0;
 }
 
-static void draw(GLuint program, GLuint framebuffer, GLuint image, int w, int h) {
+static void draw(GLuint program, GLuint framebuffer, GLuint image, int w, int h, bool projected = false) {
     glUseProgram(program);
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glBindTexture(GL_TEXTURE_2D, image);
     glViewport(0, 0, w, h);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUniform1i(glGetUniformLocation(program, "projection"), projected);
+    glDrawArrays(projected ? GL_TRIANGLE_STRIP : GL_TRIANGLES, 0, projected ? 202 : 3);
 }
 
 static bool opaque(const std::vector<uint8_t>& rgba) {
@@ -132,6 +142,17 @@ static int run(NSDictionary *options) {
     GLuint vao;
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
+    // Upload the 100-column plane as floats. GPU division by 100 can round differently.
+    std::array<std::array<float, 2>, 202> grid;
+    for (int i = 0; i <= 100; ++i) {
+        grid[i * 2] = grid[i * 2 + 1] = {(i - 50) / 10.f, i / 100.f};
+    }
+    GLuint buffer;
+    glGenBuffers(1, &buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(grid), grid.data(), GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glEnableVertexAttribArray(0);
     // The authored screen pass samples a square intermediate even for portrait media.
     constexpr int side = 1024;
     GLuint input = texture(w, h), square = texture(side, side);
@@ -141,6 +162,7 @@ static int run(NSDictionary *options) {
     if (!copy) return 3;
     GLint opaqueInput = glGetUniformLocation(copy, "opaqueInput");
 
+    bool projected = [options[@"projected"] boolValue];
     glDisable(GL_DITHER);
     std::vector<uint8_t> rgba(size_t(w) * h * 4);
     std::array<float, 2> clock;
@@ -152,7 +174,7 @@ static int run(NSDictionary *options) {
         glUseProgram(program);
         glUniform1f(progress, clock[0]);
         glUniform1f(intensity, clock[1]);
-        draw(program, effectTarget, input, side, side);
+        draw(program, effectTarget, input, side, side, projected);
         // The screen pass resolves out-of-bounds zero samples over opaque black.
         glUseProgram(copy);
         glUniform1i(opaqueInput, opaque(rgba));
