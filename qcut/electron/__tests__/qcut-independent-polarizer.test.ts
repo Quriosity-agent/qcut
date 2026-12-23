@@ -9,7 +9,8 @@ import { createIndependentFilterSession } from "../qcut-independent-filter/sessi
 
 const profile = INDEPENDENT_GRAPH_PROFILES.find(
 	({ kind }) => kind === "polarizer"
-)!;
+);
+if (!profile) throw new Error("Missing polarizer filter profile.");
 function constantCube({ value }: { value: number }) {
 	return { size: 64, values: new Float32Array(64 ** 3 * 3).fill(value) };
 }
