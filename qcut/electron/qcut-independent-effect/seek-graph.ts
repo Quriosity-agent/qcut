@@ -13,7 +13,12 @@ interface FrameStamp {
 }
 interface History {
 	frameRate: number;
-	captures: { source: number; depth: number; stride: number }[];
+	captures: {
+		source: number;
+		depth: number;
+		stride: number;
+		indexed?: boolean;
+	}[];
 }
 export function historyStep({ frameRate }: { frameRate: number }) {
 	let previous: number | undefined;
