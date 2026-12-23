@@ -27,6 +27,8 @@ export async function compileLumiHost({
 			"-framework",
 			"OpenGL",
 			"-framework",
+			"Metal",
+			"-framework",
 			"Foundation",
 			join(projectRoot, source),
 			"-o",
