@@ -301,4 +301,58 @@ export const SEEK_FILM_PRESETS = [
 			},
 		],
 	},
+	{
+		"family": "seek",
+		"kind": "countdown",
+		"effectId": "7399494284350639360",
+		"name": "倒计时",
+		"resourceId": "7042501782014005773",
+		"packageHash": "197450fc3fe1e1ba2845412225b28703",
+		"category": "7728",
+		"vip": true,
+		"slider": "",
+		"defaultValue": 0,
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/0033fd58bad0296803f4780a87f9bd50/shaderGLES/c2f8cd1c6561698b97c5e4b620ebdf07.frag",
+			"size": 1621,
+			"sha256":
+				"04049b41afc40b15193bcd20b493a22724250f3859f989354bf4c5455f88d378",
+		},
+		"stages": [
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/f543d4accc3f9846b055926974b6fbbd/shaderGLES/835098429a30361fb9c141a20a1cae92.frag",
+				"size": 1545,
+				"sha256":
+					"8f21514bbfd1c1036382aa6ef275f3d13aaf40520f3c82a8ae984cbcd5875f1d",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/c9e2e8c8b6b6021cdab0ba7d3d0416da/shaderGLES/2e902f27e8400f5053813c8cb587c9b4.frag",
+				"size": 9675,
+				"sha256":
+					"b36548f215eb679a1b1b6ee759a7465182ea54dc2ac3f2219370bdbfef2f58a8",
+			},
+		],
+		"textures": [],
+		"streams": [
+			{
+				"fps": 16,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq_render1/b",
+						"prefix": "b",
+						"frames": 48,
+						"width": 500,
+						"height": 500,
+						"size": 344569,
+						"sha256":
+							"1a464ad3abf60673e72731d52eb047627b29b4da52c5aa2d7379cef1bc4f40b3",
+					},
+				],
+				"hold": true,
+			},
+		],
+	},
 ] as const;
