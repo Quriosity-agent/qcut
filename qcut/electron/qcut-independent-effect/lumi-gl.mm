@@ -138,10 +138,12 @@ static bool opaque(const std::vector<uint8_t>& rgba) {
 }
 
 #include "lumi-screen.h"
+#include "lumi-passes.h"
 
 static int run(NSDictionary *options) {
     int w = [options[@"width"] intValue], h = [options[@"height"] intValue];
     if (w < 1 || h < 1 || w > 16384 || h > 16384 || w * h > 4096 * 4096) return 2;
+    if (options[@"passes"]) return multipass::run(options, w, h);
     NSString *vertex = options[@"vertex"];
     if (vertex && ![vertex isKindOfClass:[NSString class]]) return 3;
     GLuint program = loadProgram(options[@"source"], vertex.UTF8String);
@@ -224,7 +226,7 @@ int main() {
         NSDictionary *config = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if (![config isKindOfClass:[NSDictionary class]]) return 11;
         if (config[@"camera"]) return camera::run(config);
-        if (![config[@"source"] isKindOfClass:[NSString class]]) return 11;
+        if (!config[@"passes"] && ![config[@"source"] isKindOfClass:[NSString class]]) return 11;
         CGLPixelFormatAttribute attributes[] = {kCGLPFAOpenGLProfile,
             (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core,kCGLPFAAccelerated,
             (CGLPixelFormatAttribute)0};
