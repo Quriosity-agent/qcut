@@ -11,29 +11,60 @@ inline double luma(Color p) {
     return p[0]*.299 + p[1]*.587 + p[2]*.114;
 }
 
+// The sampler keeps four fractional bits per channel before the UNORM write.
+// Midpoints resolve towards the center of the byte range.
+inline Pixel turnPixel(Color c) {
+    Color bias = (c < 128.f) ? Color(17.f/32.f) : Color(15.f/32.f);
+    return __builtin_convertvector(c+bias, Pixel);
+}
+
+inline Color edgeSample(const Pixel *image, int w, int h, double x, double y) {
+    Color c = bilinear(image,w,h,x,y);
+    return __builtin_elementwise_floor(c*16.f+.5f)*.0625f;
+}
+
+struct TurnAxis {
+    float lo, hi, reciprocal;
+    TurnAxis(float scale, float offset) {
+#pragma clang fp contract(off)
+        lo = float(offset - 10.*scale);
+        hi = float(offset + 10.*scale);
+        reciprocal = float(10./((hi+1e-5f)-double(lo)));
+    }
+};
+
 inline void turnOptics(const Pixel *src, Pixel *layer, Pixel *temp, int w, int h,
                        const double *plan) {
-    const double scale = plan[0], x = plan[1], y = plan[2];
     const double k1 = plan[3], k2 = plan[4], gain = plan[5];
+    const float aspect = float(w)/h, scale = float(plan[0]);
+    const TurnAxis x(scale*aspect, float((plan[1]-.5)*2*aspect)), y(scale, float((.5-plan[2])*2));
+    // Each projection triangle extends the shared diagonal by 1e-5 in view space.
     dispatch_apply(h, DISPATCH_APPLY_AUTO, ^(size_t row) {
 #pragma clang fp contract(off)
-        double sy = (((row+.5)/h-y)/scale+.5)*h-.5;
+        double cy = 1-(row+.5)*2/h;
+        double v = (cy-y.lo)*y.reciprocal-4.5;
+        double top = (y.hi-cy)*y.reciprocal-4.5;
         for (int i=0; i<w; ++i) {
-            double sx = (((i+.5)/w-x)/scale+.5)*w-.5;
-            layer[row*w+i] = roundedPixel(bilinear(src, w, h, sx, sy));
+            double cx = ((i+.5)*2/w-1)*aspect;
+            double u = (cx-x.lo)*x.reciprocal-4.5;
+            bool alternate = u+v > 1;
+            double sx = (alternate ? 5.5-(x.hi-cx)*x.reciprocal : u)*w-.5;
+            double sy = (alternate ? top : 1-v)*h-.5;
+            layer[row*w+i] = turnPixel(bilinear(src,w,h,sx,sy));
         }
     });
     if (!k1) return;
     dispatch_apply(h, DISPATCH_APPLY_AUTO, ^(size_t row) {
 #pragma clang fp contract(off)
-        double v = (row+.5)/h-.5;
+        double v = (row+.5)/h-.5, dy = v*h/w;
         for (int i=0; i<w; ++i) {
             double u = (i+.5)/w-.5;
-            double d = std::hypot(u, v*h/w), z = 1/(1+k1*d+k2*d*d);
-            temp[row*w+i] = roundedPixel(bilinear(layer,w,h,(.5+u*z)*w-.5,(.5+v*z)*h-.5));
+            double d = std::sqrt(u*u+dy*dy), z = 1/(1+k1*d+k2*d*d);
+            temp[row*w+i] = turnPixel(bilinear(layer,w,h,(.5+u*z)*w-.5,(.5+v*z)*h-.5));
         }
     });
-    // Preserve the two quantized texture boundaries before and after FXAA.
+    std::array<uint8_t,256> exposure;
+    for (int k=0; k<256; ++k) exposure[k]=byte(k*gain);
     dispatch_apply(h, DISPATCH_APPLY_AUTO, ^(size_t row) {
 #pragma clang fp contract(off)
         int j = int(row);
@@ -42,21 +73,31 @@ inline void turnOptics(const Pixel *src, Pixel *layer, Pixel *temp, int w, int h
             int l = std::max(i-1, 0), r = std::min(i+1, w-1);
             double a = luma(read(temp,lower+l)), b = luma(read(temp,lower+r));
             double c = luma(read(temp,upper+l)), d = luma(read(temp,upper+r));
-            double e = luma(bilinear(temp,w,h,(i+.5)/w-.5,h-.5-(1-(j+.5)/h)));
             double u = c+d-a-b, v = b+d-a-c;
             double n = std::min(std::abs(u),std::abs(v)) + std::max((a+b+c+d)/32, 255./128);
             double dx = std::clamp(u/n, -8., 8.), dy = std::clamp(v/n, -8., 8.);
-            Color near1 = bilinear(temp,w,h,i+dx/6,j+dy/6);
-            Color near2 = bilinear(temp,w,h,i-dx/6,j-dy/6);
-            double rgb[3];
-            for (int k=0; k<3; ++k) rgb[k] = .5*(double(near1[k])+near2[k]);
-            double z = rgb[0]*.299+rgb[1]*.587+rgb[2]*.114;
-            if (z >= std::min({a,b,c,d,e}) && z <= std::max({a,b,c,d,e})) {
-                Color far1 = bilinear(temp,w,h,i+dx*.5,j+dy*.5);
-                Color far2 = bilinear(temp,w,h,i-dx*.5,j-dy*.5);
-                for (int k=0; k<3; ++k) rgb[k] = .5*(rgb[k]+.5*(double(far1[k])+far2[k]));
+            int p = j*w+i;
+            Pixel result = temp[p];
+            if (std::max(std::abs(dx),std::abs(dy)) >= 1./256) {
+                Color edge = (edgeSample(temp,w,h,i+dx/6,j+dy/6)+
+                              edgeSample(temp,w,h,i-dx/6,j-dy/6))*.5f;
+                double z = luma(edge), lo = std::min({a,b,c,d}), hi = std::max({a,b,c,d});
+                if (z < lo || z > hi) {
+                    double e = luma(edgeSample(temp,w,h,(i+.5)/w-.5,h-.5-(1-(j+.5)/h)));
+                    lo = std::min(lo,e);
+                    hi = std::max(hi,e);
+                }
+                if (z >= lo && z <= hi) {
+                    Color far = edgeSample(temp,w,h,i+dx*.5,j+dy*.5)+
+                                edgeSample(temp,w,h,i-dx*.5,j-dy*.5);
+                    edge = edge*.5f+far*.25f;
+                }
+                Color bias = (edge < 128.f) ? Color(.5f) : Color(.5f-1.f/64.f);
+                result = __builtin_convertvector(edge+bias, Pixel);
             }
-            for (int k=0; k<3; ++k) layer[j*w+i][k] = byte(byte(rgb[k])*gain);
+            if (gain!=1)
+                for (int k=0; k<3; ++k) result[k] = exposure[result[k]];
+            layer[p] = result;
         }
     });
 }
