@@ -1,0 +1,124 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { readSeekTracks } from "../qcut-independent-effect/seek-keyframes.js";
+import {
+	strobeClock,
+	lumaTexture,
+} from "../qcut-independent-effect/seek-strobe.js";
+import { flareClock } from "../qcut-independent-effect/seek-flash.js";
+import { SEEK_PRESETS } from "../qcut-independent-effect/seek-presets.js";
+
+function track({
+	n,
+	base = 0,
+	scale = 1,
+}: {
+	n: number;
+	base?: number;
+	scale?: number;
+}) {
+	const keys = Array.from(
+		{ length: n },
+		(_, j) =>
+			"{{0,0,1,1,},{" +
+			j +
+			"," +
+			(j + 1) +
+			",},{{" +
+			(base + scale * j) +
+			"},{" +
+			(base + scale * (j + 1)) +
+			"},},},"
+	);
+	return ['["ADBE_test"]={', ...keys, "},"].join("\n");
+}
+
+describe("pinned animation data", () => {
+	it("pins all animation tables alongside their shaders", () => {
+		const animated = SEEK_PRESETS.filter((p) => p.animation);
+		expect(animated.map((p) => p.kind)).toEqual(["flare", "strobe"]);
+		for (const { animation } of animated) {
+			expect(animation?.sha256).toMatch(/^[0-9a-f]{64}$/);
+			expect(animation?.file).toMatch(
+				/^AmazingFeature\/lua\/SeekModeScript\.lua$/
+			);
+			expect(animation?.size).toBeGreaterThan(0);
+		}
+	});
+	it("evaluates scalars and the Y component of position tracks, including holds", () => {
+		const vector =
+			'["ADBE_position"]={\n{{0,0,1,1,},{0,1,},{{1,3,4},{1,7,4},},},\n},';
+		const clock = readSeekTracks({
+			text: track({ n: 2 }) + "\n" + vector,
+			counts: [2, 1],
+		});
+		expect(clock({ progress: 0.25 })[0]).toBeCloseTo(0.5, 3);
+		expect(clock({ progress: 0.25 })[1]).toBeCloseTo(5, 3);
+		expect(clock({ progress: 1 })).toEqual([2, 7]);
+		expect(clock({ progress: -1 })).toEqual([0, 3]);
+	});
+	it("rejects malformed keyframes and never evaluates expressions", () => {
+		for (const text of [
+			"throw new Error()",
+			track({ n: 1 }),
+			track({ n: 2 }).replace("{0,1,}", "{1,1,}"),
+			track({ n: 2 }).replace("0,0,1,1,", "0,1,"),
+		])
+			expect(() => readSeekTracks({ text, counts: [2] })).toThrow(/animation/);
+		expect(() => lumaTexture({ text: "local ypts={{1,0},}" })).toThrow(
+			/tone curve/
+		);
+	});
+	it("encodes a monotonic luma mapping into a 1024-entry packed curve", () => {
+		const knots = Array.from({ length: 16 }, (_, i) => i / 15).flatMap((k) => [
+			k,
+			k,
+		]);
+		const result = lumaTexture({
+			text: "local ypts={{" + knots.join(",") + "},}",
+		});
+		expect(result.length).toBe(4096);
+		for (const j of [0, 100, 512, 1023]) {
+			const v =
+				result[j * 4] + result[j * 4 + 1] / 255 + result[j * 4 + 2] / 65025;
+			expect(v).toBeCloseTo((j + 0.5) / 1024, 3);
+		}
+	});
+});
+describe("frame-independent replay of animated flashes", () => {
+	const text = [track({ n: 35 }), track({ n: 35 })].join("\n");
+	it("updates luma now and exposure one frame later across a seek and wrap", () => {
+		const clock = strobeClock({ text, frameRate: 10, values: [] });
+		const frame = clock({ seconds: 0.5 });
+		expect(frame.progress).toBeCloseTo(14, 3);
+		expect(frame.intensity).toBeCloseTo(0.175, 3);
+		const wrap = clock({ seconds: 1 });
+		expect(wrap.progress).toBeCloseTo(31.5, 3);
+		expect(wrap.intensity).toBeCloseTo(0, 4);
+		expect(clock({ seconds: 0.5 })).toEqual(frame);
+	});
+	it("handles zero controls and rejects invalid frame rates", () => {
+		expect(
+			strobeClock({ text, frameRate: 24, values: [0, 0] })({ seconds: 3 })
+				.progress
+		).toBe(0);
+		expect(() => strobeClock({ text, frameRate: 0, values: [] })).toThrow(
+			/frame rate/
+		);
+	});
+	it("uses authored scene defaults and the native three second minimum before fading", () => {
+		const data = [
+			track({ n: 24, base: 1, scale: 0 }),
+			track({ n: 174, base: 10, scale: 0 }),
+			track({ n: 181, base: 1, scale: 0 }),
+			track({ n: 155, base: 648, scale: 0 }),
+		].join("\n");
+		const clock = flareClock({ text: data, values: [] });
+		const mid = clock({ seconds: 1.8, duration: 2 });
+		expect(mid.shift).toBeCloseTo(0.0558);
+		expect(mid.exposure).toBeCloseTo(1.2);
+		expect(mid.radius).toBeCloseTo(13);
+		expect(clock({ seconds: 3.75, duration: 4 }).radius).toBeCloseTo(6.5);
+		expect(clock({ seconds: 4, duration: 4 }).radius).toBeCloseTo(0);
+	});
+});
