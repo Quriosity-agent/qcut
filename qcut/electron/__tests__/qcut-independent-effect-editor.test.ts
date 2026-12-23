@@ -6,6 +6,7 @@ import {
 	independentDefinition,
 	independentEditorStatus,
 } from "../qcut-independent-effect/editor.js";
+import { createIndependentEffectFrame } from "../qcut-independent-effect/frame.js";
 import { independentEffectLibrary } from "../qcut-independent-effect/profiles.js";
 
 vi.mock("../jianying-effect/catalog.js", () => ({
@@ -48,12 +49,9 @@ function fixture() {
 }
 
 describe("independent editor effects", () => {
-	it("lists only seekable presets and counts installed effects without a cache", async () => {
+	it("offers the complete catalog with replay support and counts installed effects", async () => {
 		const status = await independentEditorStatus();
-		const seekable = catalog.effects.filter(
-			(item) => !historyNames.includes(item.name)
-		);
-		expect(seekable.length).toBe(catalog.effects.length - historyNames.length);
+		const seekable = catalog.effects;
 		expect(status.state).toBe("ready");
 		expect(status.bridgeReady).toBe(false);
 		expect(status.effects).toEqual(seekable);
@@ -103,13 +101,127 @@ describe("independent editor effects", () => {
 
 	it.each(
 		historyNames
-	)("rejects %s even when an imported project requests it", async (name) => {
+	)("rejects %s without a timeline or cover identity", async (name) => {
 		const { draw } = fixture();
 		await expect(draw({ effects: [mirror, preset({ name })] })).rejects.toThrow(
 			/sequential CLI/
 		);
 	});
 
+	it.each(
+		historyNames
+	)("replays independent %s layers exactly like two sequential CLI passes", async (name) => {
+		const { draw } = fixture();
+		const fx = preset({ name });
+		const definition = independentDefinition(fx);
+		const make = () =>
+			createIndependentEffectFrame({
+				definition,
+				width: 2,
+				height: 4,
+				frameRate: 25,
+			});
+		const first = make(),
+			second = make();
+		const input = ({ frame }: { frame: number }) =>
+			Uint8Array.from({ length: 32 }, (_, i) => (frame * 81 + i * 7) % 256);
+		const run = ({
+			frame,
+			sequenceId = "main",
+		}: {
+			frame: number;
+			sequenceId?: string;
+		}) =>
+			draw({
+				sequenceId,
+				rgba: input({ frame }),
+				effects: [0, 2].map((layerIndex) => ({ ...fx, frame, layerIndex })),
+			});
+		const expected = Array.from({ length: 14 }, (_, frame) => {
+			const seconds = frame / 25;
+			const layer = first({ input: input({ frame }), seconds });
+			return second({ input: layer, seconds });
+		});
+		const compare = ({ count }: { count: number }) =>
+			expected.slice(0, count).reduce(async (previous, pixels, frame) => {
+				await previous;
+				expect(await run({ frame })).toEqual(pixels);
+			}, Promise.resolve());
+		await compare({ count: 10 });
+		await draw({ still: true, effects: [{ ...fx, frame: 2 }] });
+		expect(await run({ frame: 10 })).toEqual(expected[10]);
+		await expect(run({ frame: 12 })).rejects.toThrow(
+			"QCUT_EFFECT_REPLAY_REQUIRED_12"
+		);
+		await compare({ count: 14 });
+		await expect(run({ frame: 5 })).rejects.toThrow(
+			"QCUT_EFFECT_REPLAY_REQUIRED_5"
+		);
+		await compare({ count: 6 });
+		await expect(run({ frame: 6, sequenceId: "export" })).rejects.toThrow(
+			"QCUT_EFFECT_REPLAY_REQUIRED_6"
+		);
+	});
+	it("checks that a history request cannot alias another layer, cover or sequence", async () => {
+		const { draw } = fixture();
+		const fx = { ...preset({ name: "幻影" }), layerIndex: 0 };
+		expect(() => draw({ sequenceId: "", effects: [fx] })).toThrow(/sequence/);
+		expect(() => draw({ sequenceId: "timeline", effects: [fx, fx] })).toThrow(
+			/order/
+		);
+		expect(() =>
+			draw({ sequenceId: "timeline", effects: [{ ...fx, layerIndex: -1 }] })
+		).toThrow(/order/);
+		expect(() =>
+			draw({ sequenceId: "timeline", still: true, effects: [fx] })
+		).toThrow(/cover/);
+		expect(() =>
+			draw({
+				still: true,
+				effects: [{ ...fx, durationSeconds: 6, frame: 121 }],
+			})
+		).toThrow(/cover/);
+		await expect(
+			draw({
+				sequenceId: "a",
+				effects: Array.from({ length: 5 }, (_, layerIndex) => ({
+					...fx,
+					layerIndex,
+				})),
+			})
+		).rejects.toThrow(/Too many/);
+		await draw({ sequenceId: "main", effects: [fx] });
+		await expect(
+			draw({
+				sequenceId: "main",
+				effects: [
+					{
+						...fx,
+						frame: 1,
+						adjustValues: [{ key: "effects_adjust_speed", value: 0.23 }],
+					},
+				],
+			})
+		).rejects.toThrow("QCUT_EFFECT_REPLAY_REQUIRED_1");
+	});
+	it("reuses only identical paused frames without advancing or leaking cached pixels", async () => {
+		const { draw, rgba } = fixture();
+		const options = {
+			sequenceId: "repeat",
+			effects: [{ ...preset({ name: "幻影" }), layerIndex: 0 }],
+		};
+		await draw(options);
+		options.effects[0].frame = 1;
+		const pixels = await draw(options);
+		const expected = pixels.slice();
+		pixels.fill(255);
+		expect(await draw(options)).toEqual(expected);
+		const changed = rgba.slice();
+		changed[0] += 1;
+		await expect(draw({ ...options, rgba: changed })).rejects.toThrow(
+			"QCUT_EFFECT_REPLAY_REQUIRED_1"
+		);
+	});
 	it("binds a namespaced effect ID to its exact package revision", async () => {
 		expect(independentDefinition(mirror)).toEqual({
 			effectId: "7399493298437492002",
