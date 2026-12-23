@@ -100,7 +100,7 @@ void main(){
 	return `#version 410 core
 in vec2 vUv;
 out vec4 pixel;
-uniform vec4 qClock, qExtra;
+uniform vec4 qClock, qExtra, qDetail, qControl;
 #define gl_FragColor pixel
 #define texture2D texture
 ${body}`;
@@ -129,6 +129,7 @@ export async function openGraphSession({
 	history,
 	premultiply,
 	extendedClock = false,
+	clockVectors = extendedClock ? 2 : 1,
 	streamSpeed,
 	nearestAspect,
 	indices,
@@ -138,6 +139,7 @@ export async function openGraphSession({
 	history?: History;
 	premultiply?: Premultiply;
 	extendedClock?: boolean;
+	clockVectors?: 1 | 2 | 3 | 4;
 	streamSpeed?: number;
 	nearestAspect?: boolean;
 	indices?: (frame: FrameStamp) => number[];
@@ -172,12 +174,12 @@ export async function openGraphSession({
 		material: {
 			passes,
 			textures: streams ? [...textures, ...streams.textures] : textures,
-			extendedClock,
+			clockVectors,
 			history: history?.captures,
 		},
 		pixels,
 		prepare: ({ seconds, duration }) => {
-			const bytes = extendedClock ? 32 : 16;
+			const bytes = clockVectors * 16;
 			const timing = Buffer.alloc(bytes + (step ? 1 : 0));
 			for (const [i, value] of clock({ seconds, duration }).entries())
 				timing.writeFloatLE(value, 4 * i);
