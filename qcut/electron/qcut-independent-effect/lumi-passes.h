@@ -6,7 +6,7 @@ struct Stage {
     GLuint program = 0;
     GLuint framebuffer = 0;
     GLuint output = 0;
-    GLint clock = -1;
+    GLint clock = -1, extra = -1;
     int width = 0;
     int height = 0;
     std::vector<GLuint> inputs;
@@ -16,6 +16,7 @@ static int run(NSDictionary *config, int width, int height) {
     NSArray *textures = config[@"textures"], *passes = config[@"passes"];
     if (![textures isKindOfClass:[NSArray class]] || textures.count > 6 ||
         ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > 8) return 15;
+    const bool extended = [config[@"extendedClock"] boolValue];
     GLuint vao;
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
@@ -45,6 +46,7 @@ static int run(NSDictionary *config, int width, int height) {
         if (!stage.program) return 3;
         setUniforms(stage.program, pass[@"uniforms"]);
         stage.clock = glGetUniformLocation(stage.program, "qClock");
+        if (extended) stage.extra = glGetUniformLocation(stage.program, "qExtra");
         NSDictionary *inputs = pass[@"inputs"];
         if (inputs.count > 8) return 15;
         for (NSString *name in inputs) {
@@ -63,8 +65,8 @@ static int run(NSDictionary *config, int width, int height) {
     }
     if (stages.back().width != width || stages.back().height != height) return 15;
     std::vector<uint8_t> rgba(size_t(width) * height * 4);
-    std::array<float,4> clock;
-    while (readBytes(clock.data(), sizeof(clock))) {
+    std::array<float,8> clock;
+    while (readBytes(clock.data(), (extended ? 8 : 4) * sizeof(float))) {
         if (!readBytes(rgba.data(),rgba.size())) return 5;
         flipRows(rgba, 4*width, height);
         glActiveTexture(GL_TEXTURE0);
@@ -73,6 +75,7 @@ static int run(NSDictionary *config, int width, int height) {
         for (const Stage& stage : stages) {
             glUseProgram(stage.program);
             glUniform4fv(stage.clock,1,clock.data());
+            if (extended) glUniform4fv(stage.extra,1,clock.data()+4);
             for (size_t i=1;i<stage.inputs.size();i++) {
                 glActiveTexture(GL_TEXTURE0 + i);
                 glBindTexture(GL_TEXTURE_2D, stage.inputs[i]);
