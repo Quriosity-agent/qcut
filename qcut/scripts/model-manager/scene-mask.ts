@@ -44,7 +44,7 @@ async function prepare({
 	if (process.platform !== "darwin")
 		throw new Error("Managed filter runtimes require macOS.");
 	signal.throwIfAborted();
-	await ensureFeature({ feature: "filter-scenes", offline });
+	await ensureFeature({ feature: "filter-scenes", offline, signal });
 	signal.throwIfAborted();
 	// A slow environment check must not trigger reinstallation on an active volume.
 	const existing = installedBeautyRoot({ environment: process.env });
