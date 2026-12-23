@@ -1,5 +1,5 @@
 import { replayCanvasHistory } from "./independent-canvas-replay";
-import { applyIndependentCanvasEffects } from "./independent-canvas-effects";
+import { independentCanvasLayers } from "./independent-canvas-layers";
 import { prepareCaptionLayout } from "@qcut/editor-core";
 import type {
 	CanvasDimensions,
@@ -397,15 +397,31 @@ async function renderFrameUnlocked({
 			),
 	});
 
+	const layers = independentCanvasLayers({
+		context,
+		currentTime,
+		sequenceId,
+		replay: sequenceId
+			? undefined
+			: (range) =>
+					replayCanvasHistory({
+						...range,
+						context,
+						render: renderFrameUnlocked,
+					}),
+	});
 	for (const { element, mediaItem } of activeElements) {
-		await renderElement(
-			context,
-			element,
-			mediaItem,
-			currentTime,
-			transitions?.statesByElementId.get(element.id),
-			stickerPreparations.get(element.id)
-		);
+		const render = (target: RenderContext) =>
+			renderElement(
+				target,
+				element,
+				mediaItem,
+				currentTime,
+				transitions?.statesByElementId.get(element.id),
+				stickerPreparations.get(element.id)
+			);
+		if (layers) await layers.draw({ elementId: element.id, render });
+		else await render(context);
 	}
 
 	const timelineStickerIds =
@@ -452,19 +468,7 @@ async function renderFrameUnlocked({
 			}
 		}
 	}
-	await applyIndependentCanvasEffects({
-		context,
-		currentTime,
-		sequenceId,
-		replay: sequenceId
-			? undefined
-			: (range) =>
-					replayCanvasHistory({
-						...range,
-						context,
-						render: renderFrameUnlocked,
-					}),
-	});
+	await layers?.finish();
 }
 
 /** Render individual element (media or text) */
