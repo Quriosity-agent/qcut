@@ -1,4 +1,6 @@
 import type { ClipPin } from "./layer-video.js";
+import { LAYER_DISTORTION_PRESETS } from "./layer-distortion-presets.js";
+import type { DistortionKind } from "./layer-distortion.js";
 import { SEEK_BOUNCE_PRESETS } from "./seek-bounce-presets.js";
 import type { BounceKind } from "./seek-bounce.js";
 import { LAYER_MESH_PRESETS } from "./layer-mesh-presets.js";
@@ -42,6 +44,7 @@ export interface SeekPreset extends PresetControls {
 		| CountdownKind
 		| MeshKind
 		| BounceKind
+		| DistortionKind
 		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
@@ -84,6 +87,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_COUNTDOWN_PRESETS,
 	...LAYER_MESH_PRESETS,
 	...SEEK_BOUNCE_PRESETS,
+	...LAYER_DISTORTION_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
