@@ -7,13 +7,32 @@ import {
 } from "../qcut-independent-effect/layer-blur.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import {
+	countdownTwoTiming,
 	countExit,
 	filmLayout,
 	metalScale,
 } from "../qcut-independent-effect/layer-countdown.js";
+import { compositionTime } from "../qcut-independent-effect/plate.js";
+import { imageIndex } from "../qcut-independent-effect/layer-session.js";
 import { fragment } from "../qcut-independent-effect/seek-graph.js";
 
 describe("Lumi countdown passes", () => {
+	it.each([
+		[12, 12],
+		[1596, 12],
+		[1656, 0],
+		[1668, 13],
+		[2604, 13],
+	])("preserves the accumulated countdown II loop offset at frame %i", (frame, expected) => {
+		const time = compositionTime({
+			elapsed: frame / 24,
+			cycle: countdownTwoTiming.duration,
+			speed: 1,
+		});
+		expect(imageIndex({ time, span: 3, fps: 25, frames: 75, loop: true })).toBe(
+			expected
+		);
+	});
 	it.each([
 		{ amount: 30, samples: 13.26, scale: 0.5 },
 		{ amount: 90, samples: 36.3, scale: 0.5 },
