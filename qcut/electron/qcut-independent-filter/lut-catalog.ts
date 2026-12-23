@@ -167,7 +167,7 @@ function portableMetadata({
 			"implementation" | "requirements" | "lutCount"
 	  >
 	| undefined {
-	if (profile.kind === "steam-sequence")
+	if (profile.kind === "steam-sequence" || profile.kind === "vinyl-grain")
 		return { implementation: "shader", lutCount: 0 };
 	if (profile.kind === "paper-soft-light")
 		return {
