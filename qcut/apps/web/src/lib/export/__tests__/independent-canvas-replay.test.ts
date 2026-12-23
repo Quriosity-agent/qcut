@@ -47,6 +47,17 @@ describe("offscreen independent effect seeks", () => {
 		ids.add(canvasSequence({ context, settings: "b" }));
 		expect(ids.size).toBe(6);
 	});
+	it("checks upstream revisions even when preview segments share a scope", () => {
+		const { context } = composition();
+		context.independentSequenceScope = {};
+		const initial = canvasSequence({ context, settings: "a" });
+		context.canvas = document.createElement("canvas");
+		expect(canvasSequence({ context, settings: "a" })).toBe(initial);
+		const adjusted = canvasSequence({ context, settings: "b" });
+		expect(adjusted).not.toBe(initial);
+		context.mediaItems = [];
+		expect(canvasSequence({ context, settings: "b" })).not.toBe(adjusted);
+	});
 	it("uses only the replay signal from the desktop and bounds it to the timeline", () => {
 		const error = new Error(
 			"Error invoking remote method 'frame': QCUT_EFFECT_REPLAY_REQUIRED_3"
