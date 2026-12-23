@@ -127,9 +127,14 @@ class FilterSkinWorkerTests(unittest.TestCase):
             args = dict(runtime=folder, width=192, height=128)
             with self.assertRaisesRegex(ValueError, "Local Models"):
                 worker.session_for(**args)
-            path.write_bytes(bytes(worker.V51_EXTRA_BYTES))
+            data = bytes(worker.V51_EXTRA_BYTES)
+            path.write_bytes(data)
             with self.assertRaisesRegex(ValueError, "identity mismatch"):
                 worker.session_for(**args)
+            with patch.dict(worker.FILTER_MODELS, {(192, 128): hashlib.sha256(data).hexdigest()}), \
+                    patch.object(worker, "skin_cpu_session", return_value=object()) as supplemental:
+                self.assertIs(worker.session_for(**args), supplemental.return_value)
+                supplemental.assert_called_once_with(data=data, shape=[1, 128, 192, 3])
             with patch.object(worker, "load_skin_session", return_value=("verified", None, None)) as loader:
                 self.assertEqual(worker.session_for(runtime=folder, width=128, height=128), "verified")
                 loader.assert_called_once()
