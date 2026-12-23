@@ -1,3 +1,7 @@
+import {
+	SEEK_LIGHT_PRESETS,
+	type SeekLightKind,
+} from "./seek-light-presets.js";
 import { SEEK_RETRO_PRESETS } from "./seek-retro-presets.js";
 import { SEEK_FILM_PRESETS } from "./seek-film-presets.js";
 import type { RetroKind } from "./seek-retro.js";
@@ -9,6 +13,7 @@ import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
+		| SeekLightKind
 		| RetroKind
 		| OpticsKind
 		| "swing"
@@ -41,6 +46,7 @@ export interface SeekPreset extends PresetControls {
 export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
+	...SEEK_LIGHT_PRESETS,
 	...SEEK_RETRO_PRESETS,
 	...SEEK_FILM_PRESETS,
 	{
