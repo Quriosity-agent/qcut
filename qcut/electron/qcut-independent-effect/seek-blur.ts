@@ -1,7 +1,11 @@
-import { lumiBinary } from "./lumi-host.js";
-import { openFrameWorker } from "./lumi-session.js";
-import { decodeMaterialTextures, type readMaterial } from "./screen-asset.js";
-import type { SeekPreset } from "./seek-presets.js";
+import { readSeekTracks } from "./seek-keyframes.js";
+import {
+	type Stage,
+	type GraphSession,
+	materialStages,
+	fragment,
+	openGraphSession,
+} from "./seek-graph.js";
 import type { SeekBlurKind } from "./seek-blur-presets.js";
 
 interface Settings {
@@ -10,54 +14,6 @@ interface Settings {
 	height: number;
 	values: readonly (number | undefined)[];
 }
-interface Stage {
-	source: string;
-	uniforms: Record<string, number | number[]>;
-	inputs: Record<string, number>;
-	width?: number;
-	height?: number;
-}
-function fragment({
-	bytes,
-	replace,
-	overlay,
-}: {
-	bytes: Buffer;
-	replace: Record<string, string>;
-	overlay: boolean;
-}) {
-	let body = bytes
-		.toString("utf8")
-		.replace(/precision\s+\w+\s+\w+\s*;/g, "")
-		.replace(/\b(highp|mediump|lowp)\b/g, "")
-		.replace(/varying\s+vec2\s+(\w+)\s*;/g, "\n#define $1 vUv\n");
-	for (const [key, expr] of Object.entries(replace)) {
-		body = body.replace(
-			new RegExp("uniform\\s+float\\s+" + key + "\\s*;"),
-			"\n#define " + key + " (" + expr + ")\n"
-		);
-	}
-	if (overlay)
-		body =
-			body.replace("void main", "void composite") +
-			`
-void main(){
- composite();
- float y=(vUv.y-qClock.y)*20.+.5;
- if(y>0.&&y<1.){
-  vec4 line=texture(LineTexture,vec2(vUv.x,y));
-  pixel=line+pixel*(1.-line.a);
- }
-}`;
-	return `#version 410 core
-in vec2 vUv;
-out vec4 pixel;
-uniform vec4 qClock;
-#define gl_FragColor pixel
-#define texture2D texture
-${body}`;
-}
-
 export function blurGraph({
 	kind,
 	width,
@@ -96,6 +52,35 @@ export function blurGraph({
 	const horizontal = { inputImageTexture: 0 };
 	const vertical = { inputImageTexture: 1 };
 	switch (kind) {
+		case "cross-shake": {
+			// The filter slider event targets the second blur, leaving the transform LUT disabled.
+			Object.assign(uniforms, {
+				baseTexWidth: width,
+				baseTexHeight: height,
+				blurSize: 1,
+				filterIns: 0,
+			});
+			add({
+				inputs: { inputImageTexture: 0, pass_filter: -1 },
+				replace: { posX: "qClock.x", posY: "qClock.y", rotAngle: "qClock.z" },
+			});
+			const movement = {
+				rotAngle: "-qClock.z",
+				blurAngle: "qClock.w",
+				blurIns: "qExtra.x",
+			};
+			add({ inputs: vertical, replace: movement });
+			add({
+				inputs: { inputImageTexture: 2, ColorTexture: -2 },
+				replace: {
+					...movement,
+					lightIns: "qExtra.y",
+					colorintensity: "qExtra.y*.2",
+					colorbackground: "qExtra.z",
+				},
+			});
+			break;
+		}
 		case "blue-line":
 			uniforms.blurSize = 2 * (b ?? 1);
 			add({ inputs: horizontal });
@@ -193,6 +178,13 @@ export function blurTiming({
 }) {
 	const [a, b] = values;
 	switch (kind) {
+		case "cross-shake": {
+			const rate = 0.5 + 1.5 * (b ?? 0);
+			const period = (0.5 + 1.5 * (values[2] ?? 0.33)) / rate;
+			const cycles = Math.floor(Math.max(3, duration) / period);
+			const done = cycles > 0 && seconds >= cycles * period;
+			return [Math.min(1, (seconds % period) * rate), done ? 0 : 1];
+		}
 		case "blue-line": {
 			const sweep = (seconds * (0.5 + 1.5 * (a ?? 0.33))) / 2.5;
 			return [Math.min(sweep, 1), Math.max(-0.02, 1 - sweep)];
@@ -210,43 +202,62 @@ export function blurTiming({
 			return [0, 0];
 	}
 }
-export async function openSeekBlur({
-	profile,
-	kind,
-	data,
-	width,
-	height,
+export function crossShakeClock({
+	animation,
 	values,
-	signal,
-}: Settings & {
-	profile: SeekPreset;
-	data: NonNullable<Awaited<ReturnType<typeof readMaterial>>>;
-	signal: AbortSignal;
+}: {
+	animation: Buffer;
+	values: Settings["values"];
 }) {
-	const fragments = [data.fragment, ...data.stages].map((bytes) => {
-		if (!bytes) throw new Error("Missing blur material.");
-		return bytes;
-	});
-	const passes = blurGraph({ kind, width, height, values, fragments });
-	const { textures, pixels } = await decodeMaterialTextures({
-		profile,
-		data,
-		signal,
-		premultiply: kind === "tilt-shift" ? undefined : "*",
-	});
-	return openFrameWorker({
-		file: await lumiBinary(),
+	const text = animation.toString("utf8");
+	const counts = [5, 7, 1, 9, 6];
+	const scenePi = Number(Math.PI.toFixed(5));
+	const trackX = readSeekTracks({ text, counts, vectorAxis: 0 });
+	const trackY = readSeekTracks({ text, counts });
+	const [color = 1, , , shake = 1, light = 1, drift = 1] = values;
+	return ({ progress, active }: { progress: number; active: number }) => {
+		if (!active) return [];
+		const [angle, radius, exposure, y, rotation] = trackY({ progress });
+		const x = trackX({ progress })[3];
+		return [
+			(x - 540) * drift,
+			(y - 540) * drift,
+			(rotation / 180) * scenePi,
+			(-angle / 180) * scenePi,
+			(radius / 60) * shake,
+			exposure * light,
+			color,
+		];
+	};
+}
+export async function openSeekBlur({
+	kind,
+	values,
+	...settings
+}: Settings & GraphSession) {
+	const { width, height, data } = settings;
+	const passes = blurGraph({
+		kind,
 		width,
 		height,
-		signal,
-		material: { passes, textures },
-		pixels,
-		prepare: ({ seconds, duration }) => {
-			const [a, b] = blurTiming({ kind, values, seconds, duration });
-			const timing = Buffer.alloc(16);
-			timing.writeFloatLE(a, 0);
-			timing.writeFloatLE(b, 4);
-			return timing;
+		values,
+		fragments: materialStages({ data }),
+	});
+
+	if (kind === "cross-shake" && !data.animation)
+		throw new Error("Missing shake animation.");
+	const shake =
+		kind === "cross-shake" && data.animation
+			? crossShakeClock({ animation: data.animation, values })
+			: null;
+	return openGraphSession({
+		...settings,
+		passes,
+		premultiply: kind === "midnight" || kind === "blue-line" ? "*" : undefined,
+		extendedClock: Boolean(shake),
+		clock: ({ seconds, duration }) => {
+			const timing = blurTiming({ kind, values, seconds, duration });
+			return shake ? shake({ progress: timing[0], active: timing[1] }) : timing;
 		},
 	});
 }
