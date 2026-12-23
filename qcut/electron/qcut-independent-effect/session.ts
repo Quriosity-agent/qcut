@@ -1,3 +1,4 @@
+import { openSeekSession } from "./seek-material.js";
 import { openCameraSession } from "./camera-session.js";
 import { openLumiSession } from "./lumi-session.js";
 import { prepareSequence } from "./sequence-stream.js";
@@ -50,6 +51,8 @@ export async function openEffectSession({
 		});
 		if (camera) return camera;
 	}
+	if (profile.family === "seek")
+		return openSeekSession({ profile, width, height, values, signal });
 	if (profile.family === "lumi" || profile.family === "magnifier")
 		return openLumiSession({
 			profile,
