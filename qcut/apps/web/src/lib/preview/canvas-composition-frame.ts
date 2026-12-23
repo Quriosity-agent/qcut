@@ -193,11 +193,13 @@ export function createCanvasCompositionRenderer({
 	plan,
 	backgroundColor,
 	signal,
+	independentSequenceScope,
 	maxInFlightFrames = 1,
 }: {
 	plan: CanvasCompositionPreviewPlan;
 	backgroundColor?: string;
 	signal: AbortSignal;
+	independentSequenceScope?: object;
 	maxInFlightFrames?: number;
 }): CanvasCompositionRenderer {
 	signal.throwIfAborted();
@@ -226,6 +228,7 @@ export function createCanvasCompositionRenderer({
 		signal,
 		strictMediaErrors: true,
 		isolatedCompositor: true,
+		independentSequenceScope,
 		renderIndex: plan.renderIndex,
 		sequentialVideo,
 	};
