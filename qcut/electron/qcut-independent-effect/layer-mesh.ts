@@ -1,5 +1,9 @@
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
-import { openLayerSession, type LayerSession } from "./layer-session.js";
+import {
+	layerSpeed,
+	openLayerSession,
+	type LayerSession,
+} from "./layer-session.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import { trackValue } from "./layer-keys.js";
 import { pairedShaders, planeGeometry } from "./layer-vertex.js";
@@ -34,7 +38,7 @@ export function sinkBend({
 // The Lua warp clock keeps the speed slider in double precision until it samples the bend.
 export function sinkTiming({ speed }: { speed?: number }) {
 	return {
-		initialSpeed: speed === undefined ? 1 : 0.5 + 1.5 * speed,
+		initialSpeed: layerSpeed({ speed }),
 		duration: 2.98333333333333,
 	};
 }
