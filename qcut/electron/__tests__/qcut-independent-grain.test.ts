@@ -4,7 +4,9 @@ import { encodeIndependentGraph } from "../qcut-independent-filter/graph-data.js
 import { HYBRID_DUAL_PROFILES } from "../qcut-independent-filter/graph-profiles-dual.js";
 import { createIndependentFilterSession } from "../qcut-independent-filter/session.js";
 
-const profile = HYBRID_DUAL_PROFILES.find(({ dualLut }) => dualLut?.grain)!;
+const profile = HYBRID_DUAL_PROFILES.find(({ dualLut }) => dualLut?.grain);
+if (!profile?.dualLut) throw new Error("Missing grain filter profile.");
+const { dualLut } = profile;
 const cube = { size: 64, values: new Float32Array(64 ** 3 * 3).fill(99 / 255) };
 const graph = { profile, cube, skinCube: cube };
 
@@ -27,7 +29,7 @@ describe("timed grain after dual LUT", () => {
 		] as const) {
 			const invalid = {
 				...profile,
-				dualLut: { ...profile.dualLut!, ...mismatch },
+				dualLut: { ...dualLut, ...mismatch },
 			};
 			expect(() =>
 				encodeIndependentGraph({ graph: { ...graph, profile: invalid } })
