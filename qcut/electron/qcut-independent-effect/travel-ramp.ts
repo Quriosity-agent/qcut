@@ -62,6 +62,20 @@ function position({ time }: { time: number }) {
 	return { angle, scale, y };
 }
 
+export function rampPoses({ time }: { time: number }) {
+	const a = position({ time: time - 1 / 30 }),
+		b = position({ time });
+	return Array.from({ length: 6 }, (_, j) => {
+		const t = 0.75 + 0.4 * j,
+			angle = ((a.angle + (b.angle - a.angle) * t) * Math.PI) / 180;
+		const scale = a.scale + (b.scale - a.scale) * t;
+		return {
+			y: a.y + (b.y - a.y) * t,
+			s: Math.sin(angle) / scale,
+			c: Math.cos(angle) / scale,
+		};
+	});
+}
 export function createRamp({
 	width,
 	height,
@@ -72,18 +86,7 @@ export function createRamp({
 	const rows = interpolatedAxis({ length: height, other: width, invert: true });
 	const cols = interpolatedAxis({ length: width, other: height });
 	return ({ input, time }: { input: Uint8Array; time: number }) => {
-		const a = position({ time: time - 1 / 30 }),
-			b = position({ time });
-		const poses = Array.from({ length: 6 }, (_, j) => {
-			const t = 0.75 + 0.4 * j,
-				angle = ((a.angle + (b.angle - a.angle) * t) * Math.PI) / 180;
-			const scale = a.scale + (b.scale - a.scale) * t;
-			return {
-				y: a.y + (b.y - a.y) * t,
-				s: Math.sin(angle) / scale,
-				c: Math.cos(angle) / scale,
-			};
-		});
+		const poses = rampPoses({ time });
 		const u = new Float64Array(6),
 			v = new Float64Array(6);
 		const layer = new Uint8ClampedArray(input.length);
