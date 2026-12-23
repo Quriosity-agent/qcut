@@ -1,3 +1,5 @@
+import { openSeekBlur } from "./seek-blur.js";
+import type { SeekBlurKind } from "./seek-blur-presets.js";
 import { openFlashSession } from "./seek-flash.js";
 import { openMaterialSession } from "./lumi-session.js";
 import { decodeMaterialTextures, readMaterial } from "./screen-asset.js";
@@ -102,6 +104,10 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 				return Math.min(pivot.angle, (seconds * 20) ** 2.2);
 			case "flash":
 				return Math.floor(seconds * rate * 3) % 4;
+			case "blue-line":
+			case "tilt-shift":
+			case "midnight":
+			case "spin-focus":
 			case "flare":
 			case "strobe":
 			case "frost":
@@ -132,7 +138,7 @@ function fragmentSource({
 	width,
 	height,
 }: {
-	kind: Exclude<SeekPreset["kind"], "flare" | "strobe">;
+	kind: Exclude<SeekPreset["kind"], "flare" | "strobe" | SeekBlurKind>;
 	bytes: Buffer;
 	width: number;
 	height: number;
@@ -201,6 +207,21 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (
+		profile.kind === "blue-line" ||
+		profile.kind === "tilt-shift" ||
+		profile.kind === "midnight" ||
+		profile.kind === "spin-focus"
+	)
+		return openSeekBlur({
+			profile,
+			kind: profile.kind,
+			data,
+			width,
+			height,
+			values,
+			signal,
+		});
 	if (profile.kind === "flare" || profile.kind === "strobe") {
 		if (!data.animation) throw new Error("Missing effect animation.");
 		return openFlashSession({
