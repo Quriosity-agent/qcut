@@ -82,6 +82,7 @@ export function ColorPreviewCanvas({
 	// Read at draw time: the clip's time moves without re-running the draw effect.
 	const bodyVideoClipRef = useRef(bodyVideoClip);
 	bodyVideoClipRef.current = bodyVideoClip;
+	const pendingSeek = useRef<ColorPreviewSource | null>(null);
 	const graphSequence = useRef({ epoch: 0, time: -1 });
 	const renderTailRef = useRef<Promise<void>>(Promise.resolve());
 	const [independentPending, setIndependentPending] = useState(false);
@@ -258,27 +259,29 @@ export function ColorPreviewCanvas({
 			if (canvas.width !== width) canvas.width = width;
 			if (canvas.height !== height) canvas.height = height;
 		};
+		const readyToDraw = () => {
+			if (sceneFilter && pendingSeek.current === source) return false;
+			if (source instanceof HTMLVideoElement) {
+				return source.readyState >= 2 && !(sceneFilter && source.seeking);
+			}
+			return !(source instanceof HTMLImageElement) || source.complete;
+		};
 		const draw = async () => {
 			if (cancelled || canvas.width <= 0 || canvas.height <= 0) return;
 			if (drawing) {
 				queuedDraw = true;
 				return;
 			}
-			if (
-				source instanceof HTMLVideoElement &&
-				(source.readyState < 2 || (sceneFilter && source.seeking))
-			)
-				return;
-			if (source instanceof HTMLImageElement && !source.complete) return;
+			if (!readyToDraw()) return;
 			drawing = true;
-			// Effect cleanup cancels commits, but cannot cancel an IPC frame already running.
+			// Capture before waiting for an older effect's IPC. A seek replaces the controller.
+			const frameSignal = AbortSignal.any([
+				abortController.signal,
+				frameController.signal,
+			]);
 			const operation = renderTailRef.current.then(async () => {
-				const frameSignal = AbortSignal.any([
-					abortController.signal,
-					frameController.signal,
-				]);
 				try {
-					if (cancelled) return;
+					if (frameSignal.aborted || !readyToDraw()) return;
 					const framePortrait =
 						independent && movingSource && usePlaybackStore.getState().isPlaying
 							? undefined
@@ -464,13 +467,22 @@ export function ColorPreviewCanvas({
 		observer.observe(parent);
 		const redraw = () => void draw();
 		const onSeeking = () => {
-			if (sceneFilter) abandonFrame();
+			if (!sceneFilter) return;
+			pendingSeek.current = source;
+			abandonFrame();
+		};
+		const clearSeek = () => {
+			if (pendingSeek.current === source) pendingSeek.current = null;
 		};
 		const onSourceFrame = (event: Event) => {
+			// A stabilized canvas can deliver its first decoded frame before seeked.
 			const seek =
+				pendingSeek.current === source ||
 				event.type === "seeked" ||
 				(event instanceof CustomEvent && event.detail?.seeked === true);
 			if (!seek) return redraw();
+			if (source instanceof HTMLVideoElement && source.seeking) return;
+			clearSeek();
 			const time = sourceTimestampSeconds(source);
 			const changed = time !== graphSequence.current.time;
 			if (changed) {
@@ -486,6 +498,7 @@ export function ColorPreviewCanvas({
 		};
 		source.addEventListener("loadeddata", redraw);
 		source.addEventListener("load", redraw);
+		source.addEventListener("emptied", clearSeek);
 		source.addEventListener("seeking", onSeeking);
 		source.addEventListener("seeked", onSourceFrame);
 		source.addEventListener(COLOR_PREVIEW_SOURCE_FRAME_EVENT, onSourceFrame);
@@ -505,6 +518,7 @@ export function ColorPreviewCanvas({
 			observer.disconnect();
 			source.removeEventListener("loadeddata", redraw);
 			source.removeEventListener("load", redraw);
+			source.removeEventListener("emptied", clearSeek);
 			source.removeEventListener("seeking", onSeeking);
 			source.removeEventListener("seeked", onSourceFrame);
 			source.removeEventListener(
