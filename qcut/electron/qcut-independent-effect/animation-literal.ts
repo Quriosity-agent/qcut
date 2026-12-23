@@ -39,7 +39,7 @@ export function readAnimationLiteral({
 	);
 	if (!start) invalid();
 	const token =
-		/\s+|--[^\n]*|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[a-zA-Z_]\w*|"[^"\\\r\n]*"|'[^'\\\r\n]*'|[{}[\],;=]/y;
+		/\s+|--[^\n]*|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|Amaz\.Vector[234]f\b|[a-zA-Z_]\w*|"[^"\\\r\n]*"|'[^'\\\r\n]*'|[{}[\],;=()]/y;
 	let cursor = start.index + start[0].length;
 	let budget = 200000;
 	function peek() {
@@ -64,6 +64,19 @@ export function readAnimationLiteral({
 	function read({ depth }: { depth: number }): AnimationValue {
 		if (depth > 24) invalid();
 		const part = take();
+		const vector = /^Amaz\.Vector([234])f$/.exec(part);
+		if (vector) {
+			requireToken({ value: "(" });
+			const components: number[] = [];
+			for (let index = 0; index < Number(vector[1]); index++) {
+				if (index) requireToken({ value: "," });
+				const component = Number(take());
+				if (!Number.isFinite(component)) return invalid();
+				components.push(component);
+			}
+			requireToken({ value: ")" });
+			return components;
+		}
 		if (part === "true" || part === "false") return part === "true";
 		if (part.startsWith('"') || part.startsWith("'")) return part.slice(1, -1);
 		if (part !== "{") {
@@ -77,7 +90,10 @@ export function readAnimationLiteral({
 			const first = peek();
 			if (
 				first === "[" ||
-				(/^[a-zA-Z_]/.test(first) && first !== "true" && first !== "false")
+				(/^[a-zA-Z_]/.test(first) &&
+					!first.startsWith("Amaz.") &&
+					first !== "true" &&
+					first !== "false")
 			) {
 				if (items.length) invalid();
 				keyed = true;
