@@ -1,3 +1,4 @@
+import { preparePlate } from "./plate-stream.js";
 import { decodeColorRamp } from "./color-asset.js";
 import { decodeVignette } from "./vignette-asset.js";
 import { independentEffectProfile } from "./profiles.js";
@@ -9,7 +10,10 @@ import type { JianyingEffectFrameCounts } from "../jianying-effect/render.js";
 import { buildJianyingRawDecodeFilter } from "../jianying-transition/video-filters.js";
 import { createFilterLabFrameStream } from "../native-pipeline/filters/filter-lab-frame-stream.js";
 import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
-import { createIndependentEffectFrame } from "./frame.js";
+import {
+	createIndependentEffectFrame,
+	resolveEffectSettings,
+} from "./frame.js";
 
 type RenderRequest = Omit<
 	Parameters<typeof createIndependentEffectFrame>[0],
@@ -89,22 +93,18 @@ async function streamEffect({
 					signal,
 				})
 			: undefined;
-	const render = createIndependentEffectFrame({ ...request, vignette, ramp });
+	const openPlate =
+		profile.family === "plate"
+			? await preparePlate({
+					profile,
+					width,
+					height,
+					value: resolveEffectSettings(request).value,
+					directory: path.dirname(stagedPath),
+					signal,
+				})
+			: undefined;
 	const counts = { inputFrames: 0, outputFrames: 0, effectFrames: 0 };
-	const transform = createFilterLabFrameStream({
-		frameBytes: width * height * 4,
-		renderFrame: async ({ rgba, index }) => {
-			signal.throwIfAborted();
-			counts.inputFrames++;
-			if (index < first || index >= end) return rgba;
-			counts.effectFrames++;
-			return render({
-				input: rgba,
-				seconds: (index - first) / frameRate,
-				duration: durationSeconds,
-			});
-		},
-	});
 	const controller = new AbortController();
 	const active = AbortSignal.any([signal, controller.signal]);
 	const decode = startFilterLabFfmpeg({
@@ -126,8 +126,29 @@ async function streamEffect({
 		],
 	});
 	const pending: Promise<unknown>[] = [decode.completion];
+	let textureCompletion: Promise<void> | undefined;
 	try {
 		decode.process.stdin.end();
+		const texture = openPlate?.({ active });
+		textureCompletion = texture?.completion;
+		const render =
+			texture?.draw ??
+			createIndependentEffectFrame({ ...request, vignette, ramp });
+		const transform = createFilterLabFrameStream({
+			frameBytes: width * height * 4,
+			renderFrame: async ({ rgba, index }) => {
+				signal.throwIfAborted();
+				counts.inputFrames++;
+				if (index < first || index >= end) return rgba;
+				counts.effectFrames++;
+				return render({
+					input: rgba,
+					seconds: (index - first) / frameRate,
+					duration: durationSeconds,
+				});
+			},
+		});
+
 		const encode = startFilterLabFfmpeg({
 			signal: active,
 			args: effectEncodeArgs({
@@ -158,7 +179,7 @@ async function streamEffect({
 		return { ...counts, outputFrames: counts.inputFrames };
 	} finally {
 		controller.abort();
-		await Promise.allSettled(pending);
+		await Promise.allSettled([...pending, textureCompletion]);
 	}
 }
 
