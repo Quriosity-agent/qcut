@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
+import { hasAcceleratedLumiRenderer } from "../qcut-independent-effect/lumi-host.js";
 import {
 	openSignalSession,
 	signalClock,
@@ -62,63 +63,99 @@ describe("signal material parameters", () => {
 	});
 });
 describe.skipIf(process.platform !== "darwin" || process.arch !== "arm64")(
-	"Apple GPU signal pixels",
+	"macOS signal pixels",
 	() => {
-		// Native samples at pixels that distinguish scanline, blur and noise-grid alignment.
+		// Both paths check shared native pixels. At noise-sensitive offsets, keep
+		// the native GPU reference and the portable CPU regression vector separate.
 		const rows = [
 			{
 				"kind": "ripple-rgb",
+				"shared": [
+					[1052, 13],
+					[2129, 58],
+					[2194, 102],
+					[2373, 38],
+					[22, 80],
+				],
 				"frame": 82,
 				"checks": [
-					[2850, 102],
-					[2738, 68],
-					[2726, 78],
-					[1962, 38],
-					[2734, 173],
+					[2850, 102, 36],
+					[2738, 68, 9],
+					[2726, 78, 24],
+					[1962, 38, 90],
+					[2734, 173, 222],
 				],
 			},
 			{
 				"kind": "band-split",
+				"shared": [
+					[3520, 225],
+					[173, 212],
+					[1602, 159],
+					[993, 220],
+					[3786, 156],
+				],
 				"frame": 43,
 				"checks": [
-					[3622, 226],
-					[3610, 240],
-					[3494, 59],
-					[3614, 32],
-					[3266, 214],
+					[3622, 226, 153],
+					[3610, 240, 180],
+					[3494, 59, 116],
+					[3614, 32, 86],
+					[3266, 214, 177],
 				],
 			},
 			{
 				"kind": "neon-glitch",
+				"shared": [
+					[628, 113],
+					[3709, 100],
+					[22, 157],
+					[4009, 99],
+					[78, 170],
+				],
 				"frame": 17,
 				"checks": [
-					[929, 105],
-					[801, 119],
-					[797, 133],
-					[925, 108],
-					[794, 165],
+					[929, 105, 191],
+					[801, 119, 204],
+					[797, 133, 215],
+					[925, 108, 190],
+					[794, 165, 87],
 				],
 			},
 			{
 				"kind": "edge-glitch",
+				"shared": [
+					[1316, 15],
+					[185, 192],
+					[1250, 211],
+					[241, 205],
+					[1550, 208],
+				],
 				"frame": 55,
 				"checks": [
-					[1838, 220],
-					[1894, 233],
-					[1850, 204],
-					[1906, 217],
-					[1826, 217],
+					[1838, 220, 16],
+					[1894, 233, 29],
+					[1850, 204, 1],
+					[1906, 217, 14],
+					[1826, 217, 31],
 				],
 			},
 			{
 				"kind": "analog-70",
+				"shared": [
+					[2636, 248],
+					[2181, 243],
+					[3422, 248],
+					[3669, 242],
+					[1442, 240],
+				],
 				"frame": 45,
 				"checks": [
-					[2250, 255],
-					[3402, 255],
-					[1674, 255],
-					[2378, 42],
-					[1482, 51],
+					[2250, 255, 31],
+					[3402, 255, 33],
+					[1674, 255, 35],
+					[2378, 42, 255],
+					[1482, 51, 255],
 				],
 			},
 		] as const;
@@ -126,6 +163,7 @@ describe.skipIf(process.platform !== "darwin" || process.arch !== "arm64")(
 			kind,
 			frame,
 			checks,
+			shared,
 		}) => {
 			const input = Uint8Array.from({ length: 32 * 32 * 4 }, (_, i) =>
 				i % 4 === 3 ? 255 : ((i % 7) * 18 + i * 23) % 255
@@ -139,8 +177,13 @@ describe.skipIf(process.platform !== "darwin" || process.arch !== "arm64")(
 			const args = { input, seconds: frame / 24, duration: 4 };
 			try {
 				const out = await session.draw(args);
-				for (const [offset, value] of checks)
+				const accelerated = await hasAcceleratedLumiRenderer();
+				for (const [offset, value] of shared)
 					expect(Math.abs(out[offset] - value)).toBeLessThanOrEqual(1);
+				for (const [offset, gpu, cpu] of checks) {
+					const value = accelerated ? gpu : cpu;
+					expect(Math.abs(out[offset] - value)).toBeLessThanOrEqual(1);
+				}
 				await session.draw({ ...args, seconds: 0 });
 				expect(await session.draw(args)).toEqual(out);
 			} finally {
