@@ -1,5 +1,6 @@
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
+import { sequenceFrameIndex } from "./sequence.js";
 import { textureBytes } from "./sequence-material.js";
 import {
 	isSequenceInstalled,
@@ -13,6 +14,7 @@ interface Strip extends Omit<SequenceFiles, "effectId" | "packageHash"> {
 }
 export interface TextureSequence {
 	fps: number;
+	indexed?: boolean;
 	strips: readonly Strip[];
 }
 interface Profile {
@@ -63,19 +65,31 @@ export function streamIndex({
 	fps,
 	frames,
 	speed = 1,
+	indexed = false,
 }: {
 	seconds: number;
 	fps: number;
 	frames: number;
 	speed?: number;
+	indexed?: boolean;
 }) {
 	if (
+		!Number.isSafeInteger(frames) ||
+		frames < 1 ||
+		!Number.isFinite(fps) ||
+		fps <= 0 ||
 		!Number.isFinite(seconds) ||
 		seconds < 0 ||
 		!Number.isFinite(speed) ||
 		speed < 0
 	)
 		throw new RangeError("Invalid sequence position.");
+	// Only direct frame seeks bypass the float32 clip duration used by time seeks.
+	if (!indexed)
+		return sequenceFrameIndex({
+			seconds,
+			profile: { frames, fps, initialSpeed: speed },
+		});
 	return Math.floor((Math.round(seconds * 1e6) / 1e6) * fps * speed) % frames;
 }
 
@@ -95,7 +109,7 @@ export async function openTextureSequences({
 	nearest?: boolean;
 }) {
 	const streams = await Promise.all(
-		(profile.streams ?? []).map(async ({ strips, fps }) => {
+		(profile.streams ?? []).map(async ({ strips, fps, indexed }) => {
 			const strip = selectStrip({ strips, width, height, nearest });
 			const bytes = await loadVerifiedSequence({
 				profile: { ...profile, ...strip },
@@ -111,6 +125,7 @@ export async function openTextureSequences({
 						seconds,
 						fps,
 						frames: strip.frames,
+						indexed,
 						speed,
 					});
 					if (previous === index) return { index, chunks: [Buffer.from([0])] };
@@ -135,6 +150,7 @@ export async function openTextureSequences({
 	return {
 		textures: streams.map((s) => s.texture),
 		async prepare({ seconds, timing }: { seconds: number; timing: Buffer }) {
+			signal.throwIfAborted();
 			const updates = await Promise.all(
 				streams.map((s) => s.read({ seconds }))
 			);
