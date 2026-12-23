@@ -1,3 +1,4 @@
+import { replayCanvasHistory } from "./independent-canvas-replay";
 import { applyIndependentCanvasEffects } from "./independent-canvas-effects";
 import { prepareCaptionLayout } from "@qcut/editor-core";
 import type {
@@ -340,7 +341,9 @@ export async function renderFrame(
 async function renderFrameUnlocked({
 	context,
 	currentTime,
+	sequenceId,
 }: {
+	sequenceId?: string;
 	context: RenderContext;
 	currentTime: number;
 }): Promise<void> {
@@ -447,7 +450,19 @@ async function renderFrameUnlocked({
 			}
 		}
 	}
-	await applyIndependentCanvasEffects({ context, currentTime });
+	await applyIndependentCanvasEffects({
+		context,
+		currentTime,
+		sequenceId,
+		replay: sequenceId
+			? undefined
+			: (range) =>
+					replayCanvasHistory({
+						...range,
+						context,
+						render: renderFrameUnlocked,
+					}),
+	});
 }
 
 /** Render individual element (media or text) */
