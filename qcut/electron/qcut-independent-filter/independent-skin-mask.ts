@@ -3,7 +3,10 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
-import type { IndependentGraphProfile } from "./graph-profiles.js";
+import {
+	usesSwingGrain,
+	type IndependentGraphProfile,
+} from "./graph-profiles.js";
 import type { IndependentFilterRequest } from "./contract.js";
 import {
 	createSequencedSkinMaskSource,
@@ -68,12 +71,14 @@ export function startSkinWorker({
 	paths: overridePaths,
 	timeoutMs,
 	backend = "cpu",
+	swing = false,
 	maskProvider,
 }: {
 	short: 128 | 360;
 	paths?: ReturnType<typeof workerPaths>;
 	timeoutMs?: number;
 	backend?: "cpu" | "coreml" | "v50";
+	swing?: boolean;
 	maskProvider?: FilterSkinProvider;
 }) {
 	const v50Root = backend === "v50" ? configuredV50Root() : undefined;
@@ -96,6 +101,7 @@ export function startSkinWorker({
 		v50Root ?? paths.runtime,
 		backend,
 	];
+	if (swing) args.push("--swing");
 	// Offline renders keep a repeatable handoff. Live probes can race initialization against inference.
 	if (backend === "coreml" && process.env.QCUT_FILTER_COREML_STARTUP === "live")
 		args.push("--async-init");
@@ -256,6 +262,7 @@ export function createIndependentSkinMaskSource({
 			return startSkinWorker({
 				short,
 				backend: workerBackends[provider],
+				swing: usesSwingGrain(profile),
 				maskProvider: provider,
 			});
 		},
