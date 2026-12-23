@@ -1,3 +1,4 @@
+import { televisionFrame, snowExposure } from "./plate-keyframes.js";
 import { openPlatePair, pairedSettings } from "./plate-pair.js";
 import { createPlateBackdrop } from "./plate-treatment.js";
 import { selectPlateSource } from "./plate-variants.js";
@@ -34,16 +35,21 @@ export async function availablePlates() {
 	const checks = await Promise.all(
 		PLATE_PRESETS.map(async (profile) => {
 			if (profile.underlay && !(await readPlateUnderlay({ profile }))) return;
-			if (
-				profile.behind &&
-				!(await readPlate({ profile: { ...profile, ...profile.behind } }))
-			)
-				return;
 			const options = profile.variants ?? [profile];
 			const present = await Promise.all(
-				options.map(async (source) =>
-					Boolean(await readPlate({ profile: { ...profile, ...source } }))
-				)
+				options.flatMap((source) => {
+					const layer = { ...profile, ...source };
+					return [
+						readPlate({ profile: layer }).then(Boolean),
+						...(layer.behind
+							? [
+									readPlate({ profile: { ...layer, ...layer.behind } }).then(
+										Boolean
+									),
+								]
+							: []),
+					];
+				})
 			);
 			return present.every(Boolean) ? profile.kind : undefined;
 		})
@@ -98,8 +104,25 @@ export async function preparePlate(options: PlateRequest) {
 		background: true,
 	});
 	const openFront = await preparePlateLayer({ ...options, profile: selected });
+	const speed = plateSpeed({ profile: selected, value: options.value });
 	return ({ active }: { active: AbortSignal }) =>
-		openPlatePair({ active, openBehind, openFront });
+		openPlatePair({
+			active,
+			openBehind,
+			openFront,
+			combine:
+				selected.kind === "retro-tv"
+					? ({ input, behind, front, seconds }) =>
+							televisionFrame({
+								input,
+								behind,
+								front,
+								time: ((Math.round(seconds * 1e6) / 1e6) * speed) % 3,
+								width,
+								height,
+							})
+					: undefined,
+		});
 }
 async function preparePlateLayer({
 	profile,
@@ -137,6 +160,7 @@ async function preparePlateLayer({
 			? 2 * (values?.[2] ?? 0.5)
 			: 1;
 	const opacityOffset =
+		profile.kind !== "snow-color" &&
 		profile.secondarySlider === "effects_adjust_intensity"
 			? (secondaryValue ?? 1) - 1
 			: 0;
@@ -250,6 +274,13 @@ async function preparePlateLayer({
 				const plate = await read({
 					index: hold ? Math.max(0, profile.frames - 2) : index,
 				});
+				if (profile.kind === "retro-tv") return plate;
+				if (profile.kind === "snow-color")
+					source = snowExposure({
+						input,
+						time: ((Math.round(seconds * 1e6) / 1e6) * speed) % 3,
+						intensity: secondaryValue,
+					});
 				return compositePlate({
 					input: source,
 					plate,
