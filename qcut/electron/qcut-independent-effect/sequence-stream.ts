@@ -1,3 +1,4 @@
+import { prepareSequenceMaterial, textureBytes } from "./sequence-material.js";
 import { advancedSequenceTime, shakeSequenceInput } from "./sequence-motion.js";
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
@@ -83,6 +84,17 @@ export async function availableSequences() {
 	if (!root) return ready;
 	await Promise.all(
 		SEQUENCE_PRESETS.map(async (profile) => {
+			const material = profile.lut ?? profile.underlay;
+			if (material) {
+				const file = path.join(
+					root,
+					profile.effectId,
+					profile.packageHash,
+					...material.segments
+				);
+				const stat = await lstat(file).catch(() => null);
+				if (!stat?.isFile() || stat.size !== material.size) return;
+			}
 			const variants = profile.portrait
 				? [profile, { ...profile, ...profile.portrait }]
 				: [profile];
@@ -131,22 +143,6 @@ async function loadVerifiedSequence({
 	return bytes;
 }
 
-// The native sampler uses encoded texels. Skia otherwise corrects palette colors with gAMA.
-function textureBytes({ png }: { png: Buffer }) {
-	let offset = 8;
-	while (offset + 12 <= png.length) {
-		const length = png.readUInt32BE(offset) + 12;
-		const chunk = png.toString("ascii", offset + 4, offset + 8);
-		if (chunk === "IDAT") break;
-		if (chunk === "gAMA")
-			return Buffer.concat([
-				png.subarray(0, offset),
-				png.subarray(offset + length),
-			]);
-		offset += length;
-	}
-	return png;
-}
 interface LayerSettings {
 	profile: SequencePreset;
 	width: number;
@@ -154,6 +150,7 @@ interface LayerSettings {
 	frameRate: number;
 	value?: number;
 	secondaryValue?: number;
+	thirdValue?: number;
 	signal: AbortSignal;
 }
 export async function prepareSequence({ ...settings }: LayerSettings) {
@@ -177,6 +174,7 @@ async function prepareSequenceLayer({
 	width,
 	height,
 	value: amount,
+	thirdValue,
 	secondaryValue,
 	signal,
 }: LayerSettings) {
@@ -184,14 +182,22 @@ async function prepareSequenceLayer({
 	const opacityOnly = profile.slider === "effects_adjust_background_animation";
 	const value = profile.slider === "effects_adjust_speed" ? amount : undefined;
 	const bytes = await loadVerifiedSequence({ profile, signal });
+	const material = await prepareSequenceMaterial({
+		profile,
+		width,
+		height,
+		secondaryValue,
+		signal,
+	});
+	const opacity = profile.lut
+		? thirdValue
+		: (secondaryValue ?? profile.secondaryDefault);
 	const compose = createSequenceBlend({
 		profile,
 		width,
 		height,
 		hue: profile.slider === "effects_adjust_color" ? amount : undefined,
-		secondaryValue: opacityOnly
-			? amount
-			: (secondaryValue ?? profile.secondaryDefault),
+		secondaryValue: opacityOnly ? amount : opacity,
 	});
 	const canvas = createCanvas(profile.textureWidth, profile.textureHeight);
 	const context = canvas.getContext("2d");
@@ -230,6 +236,9 @@ async function prepareSequenceLayer({
 		const base = profile.shake
 			? shakeSequenceInput({ input, width, height, seconds })
 			: input;
-		return compose({ input: base, frame: canvas.data() });
+		return compose({
+			input: material ? material({ input: base }) : base,
+			frame: canvas.data(),
+		});
 	};
 }
