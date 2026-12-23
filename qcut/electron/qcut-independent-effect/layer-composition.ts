@@ -29,7 +29,8 @@ type Blend =
 	| "multiply"
 	| "lighten"
 	| "darken"
-	| "difference";
+	| "difference"
+	| "soft-light";
 type Matte = "alpha" | "alpha-inverted" | "luma" | "luma-inverted";
 type Fit = "stretch" | "fill" | "fit" | "pixels";
 type Edge = "tile" | "mirror" | "clamp" | "empty";
@@ -118,6 +119,10 @@ void main(){
  if(blend==4)color=max(a,b);
  if(blend==5)color=min(a,b);
  if(blend==6)color=abs(a-b);
+ if(blend==7){
+    vec3 contrast=mix(((16.*b-12.)*b+4.)*b,sqrt(b),step(.25,b));
+    color=mix(b-(1.-2.*a)*b*(1.-b),b+(2.*a-1.)*(contrast-b),step(.5,a));
+ }
  vec3 rgb=b*base.a*(1.-top.a) + a*top.a*(1.-base.a) + color*(base.a*top.a);
  pixel=vec4(rgb,top.a+base.a*(1.-top.a));
 }`,
@@ -132,6 +137,7 @@ const blends: Record<Blend, number> = {
 	lighten: 4,
 	darken: 5,
 	difference: 6,
+	"soft-light": 7,
 };
 const mattes: Record<Matte, number> = {
 	alpha: 1,
