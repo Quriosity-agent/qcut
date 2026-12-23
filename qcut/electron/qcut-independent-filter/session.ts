@@ -106,6 +106,9 @@ export async function createIndependentFilterSession(
 		: options.cube
 			? encodeIndependentCube({ cube: options.cube })
 			: loadIndependentFogLut({ filePath: options.lutPath });
+	const animatedGrain =
+		options.graph?.profile.kind === "vinyl-grain" ||
+		options.graph?.profile.dualLut?.cornerStages === 27;
 	const steam = options.graph?.sequence
 		? createSteamDecoder({ sequence: options.graph.sequence })
 		: undefined;
@@ -226,7 +229,13 @@ export async function createIndependentFilterSession(
 	try {
 		const response = read({ size: 4 });
 		const [, ready] = await Promise.all([write({ bytes: lut }), response]);
-		const protocol = steam ? 0x51464d34 : maskSource ? 0x51464d33 : 0x51464d31;
+		const protocol = animatedGrain
+			? 0x51464d35
+			: steam
+				? 0x51464d34
+				: maskSource
+					? 0x51464d33
+					: 0x51464d31;
 		if (ready.readUInt32LE() !== protocol)
 			throw new Error("Unsupported Metal host protocol.");
 	} catch (error) {
@@ -282,10 +291,22 @@ export async function createIndependentFilterSession(
 					const header = Buffer.alloc(12);
 					header.writeUInt32LE(width, 0);
 					header.writeUInt32LE(height, 4);
-					header.writeFloatLE(intensity / 100, 8);
+					const strength = animatedGrain
+						? Number((intensity / 100).toFixed(6))
+						: intensity / 100;
+					header.writeFloatLE(strength, 8);
+					const parts = [header, input, auxiliary];
+					if (animatedGrain) {
+						const seconds = Buffer.alloc(4);
+						// Sub-microsecond differences change the phase of the grain.
+						seconds.writeFloatLE(
+							Math.round((snapshot.timestampSeconds ?? 0) * 1e6) / 1e6
+						);
+						parts.push(seconds);
+					}
 					const response = read({ size: input.length });
 					const [, rgba] = await Promise.all([
-						write({ bytes: Buffer.concat([header, input, auxiliary]) }),
+						write({ bytes: Buffer.concat(parts) }),
 						response,
 					]);
 					return {
