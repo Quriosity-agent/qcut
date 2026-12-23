@@ -46,6 +46,7 @@ export interface BrowserColorGradeLayer {
 	settings: MediaColorSettings;
 	masks: MediaMask[];
 	opacity?: number;
+	filterSeekEpoch?: number;
 }
 
 function loadGradeMaskImage({
@@ -589,6 +590,9 @@ async function renderColorGradeLayers({
 		});
 	}
 
+	// Preserve the layer and seek identity within the renderer's 512-character IPC limit.
+	const epoch = layer.filterSeekEpoch ? `:seek:${layer.filterSeekEpoch}` : "";
+	const suffix = `${epoch}:layer:${index}`;
 	const graded = acquireGradeCanvas({ height, kind: "graded", leased, width });
 	const gradedContext = graded.getContext("2d", { willReadFrequently: true });
 	if (!gradedContext) throw new Error("Unable to create color layer canvas");
@@ -602,7 +606,9 @@ async function renderColorGradeLayers({
 		masks: layer.masks,
 		settings: layer.settings,
 		frameSeed,
-		sourceKey: sourceKey ? `${sourceKey}:layer:${index}` : undefined,
+		sourceKey: sourceKey
+			? sourceKey.slice(0, 512 - suffix.length) + suffix
+			: undefined,
 		timestampSeconds,
 	});
 
