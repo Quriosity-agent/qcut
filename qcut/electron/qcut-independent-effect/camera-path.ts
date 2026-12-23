@@ -1,3 +1,7 @@
+// These camera compositions trim ten microseconds from the loop end.
+// Keep the trim inside the modulo so it accumulates once per cycle.
+export const TRIMMED_CAMERA_PERIOD = 3 - 1e-5;
+
 export function ease({
 	keys,
 	t,
