@@ -11,6 +11,7 @@ import {
 	loadIndependentFogLut,
 	validateIndependentFilterIdentity,
 } from "./assets.js";
+import { usesSwingGrain } from "./graph-profiles.js";
 import { resolveIndependentFilterHost } from "./bridge.js";
 import { FilterResponseBuffer } from "./response-buffer.js";
 import {
@@ -108,7 +109,7 @@ export async function createIndependentFilterSession(
 			: loadIndependentFogLut({ filePath: options.lutPath });
 	const animatedGrain =
 		options.graph?.profile.kind === "vinyl-grain" ||
-		options.graph?.profile.dualLut?.cornerStages === 27;
+		usesSwingGrain({ dualLut: options.graph?.profile.dualLut });
 	const steam = options.graph?.sequence
 		? createSteamDecoder({ sequence: options.graph.sequence })
 		: undefined;
