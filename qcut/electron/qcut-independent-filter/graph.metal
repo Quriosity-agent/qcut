@@ -260,7 +260,8 @@ float3 frostTint(texture2d<float> source, sampler sampling, float2 uv) {
     float3 lifted = saturate(center * gain - edge * (gain - 1.0));
     float3 low = mix(center, lifted, pow(center.g, 0.33));
     float3 softened = mix(center, low, pow(center.g, 0.39));
-    return pow(mix(center, softened, 1.1), float3(1.0 - 0.04 * 1.1));
+    // The 1.1 mix extrapolates below zero on saturated greens.
+    return pow(max(mix(center, softened, 1.1), float3(0.0)), float3(1.0 - 0.04 * 1.1));
 }
 
 // Intermediate passes use a bottom-up target. Keep the same quad diagonal
