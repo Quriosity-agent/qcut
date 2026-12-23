@@ -57,6 +57,7 @@ export async function readMaterial({
 	return { fragment, animation, kernel, kernelVertex, stages, textures };
 }
 
+export type Premultiply = string | { name: string; rounding: "floor" };
 export async function decodeMaterialTextures({
 	profile,
 	data,
@@ -66,8 +67,11 @@ export async function decodeMaterialTextures({
 	profile: MaterialProfile;
 	data: { textures: readonly (Buffer | null | undefined)[] };
 	signal: AbortSignal;
-	premultiply?: string;
+	premultiply?: Premultiply;
 }) {
+	const target =
+		typeof premultiply === "string" ? premultiply : premultiply?.name;
+	const round = typeof premultiply === "object" ? Math.floor : Math.round;
 	const textures = profile.textures.map(({ name, width, height }) => ({
 		name,
 		width,
@@ -82,12 +86,12 @@ export async function decodeMaterialTextures({
 				pixels: width * height,
 				signal,
 			});
-			if (name === premultiply || premultiply === "*") {
+			if (name === target || target === "*") {
 				for (let p = 0; p < rgba.length; p += 4) {
 					const alpha = rgba[p + 3];
 					if (alpha === 255) continue;
 					for (let c = p; c < p + 3; c++)
-						rgba[c] = Math.round((rgba[c] * alpha) / 255);
+						rgba[c] = round((rgba[c] * alpha) / 255);
 				}
 			}
 			return rgba;
