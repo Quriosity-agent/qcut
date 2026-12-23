@@ -1,0 +1,141 @@
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { Readable } from "node:stream";
+import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
+import { type PlatePreset, PLATE_PRESETS } from "./plate-presets.js";
+import { createPlateSampler } from "./plate-sampler.js";
+import { createPlateClock, compositePlate } from "./plate.js";
+import { readEffectAsset } from "./texture-asset.js";
+
+function readPlate({
+	profile,
+	signal,
+}: {
+	profile: PlatePreset;
+	signal?: AbortSignal;
+}) {
+	return readEffectAsset({
+		...profile,
+		segments: ["AmazingFeature", "resource", "video", profile.filename],
+		signal,
+	});
+}
+
+export async function availablePlates() {
+	const checks = await Promise.all(
+		PLATE_PRESETS.map(async (profile) =>
+			(await readPlate({ profile })) ? profile.kind : undefined
+		)
+	);
+	return new Set(checks.filter((kind): kind is string => !!kind));
+}
+
+async function* frames({ stdout, bytes }: { stdout: Readable; bytes: number }) {
+	const frame = Buffer.allocUnsafe(bytes);
+	let offset = 0;
+	for await (const chunk of stdout) {
+		for (let start = 0; start < chunk.length; ) {
+			const size = Math.min(bytes - offset, chunk.length - start);
+			frame.set(chunk.subarray(start, start + size), offset);
+			start += size;
+			offset += size;
+			if (offset === bytes) {
+				yield frame;
+				offset = 0;
+			}
+		}
+	}
+	throw new Error("Unexpected end of video texture.");
+}
+
+export async function preparePlate({
+	profile,
+	directory,
+	signal,
+	width,
+	height,
+	value,
+}: {
+	profile: PlatePreset;
+	directory: string;
+	signal: AbortSignal;
+	width: number;
+	height: number;
+	value?: number;
+}) {
+	const bytes = await readPlate({ profile, signal });
+	if (!bytes) throw new Error("Missing or invalid local QCut video texture.");
+	// A seekable snapshot pins the verified bytes across loops and supports trailing moov atoms.
+	const filename = path.join(directory, "plate.mp4");
+	await writeFile(filename, bytes, { flag: "wx", signal });
+	const sample = createPlateSampler({ ...profile, width, height });
+	const clock = createPlateClock({ profile, value });
+	const frameBytes = profile.textureWidth * profile.textureHeight * 1.5;
+	function open({ active }: { active: AbortSignal }) {
+		active.throwIfAborted();
+		const decoder = startFilterLabFfmpeg({
+			signal: active,
+			args: [
+				"-stream_loop",
+				"-1",
+				"-threads",
+				"2",
+				"-i",
+				filename,
+				"-map",
+				"0:v:0",
+				"-fps_mode",
+				"passthrough",
+				"-pix_fmt",
+				"yuv420p",
+				"-f",
+				"rawvideo",
+				"pipe:1",
+			],
+		});
+		decoder.process.stdin.end();
+		// A looped decoder can be blocked writing into a full pipe when the effect ends.
+		const close = () => {
+			decoder.process.stdout.destroy();
+			decoder.process.kill("SIGKILL");
+		};
+		const closed = new Promise<void>((resolve) => {
+			decoder.process.once("close", () => {
+				active.removeEventListener("abort", close);
+				resolve();
+			});
+		});
+		active.addEventListener("abort", close, { once: true });
+		if (active.aborted) close();
+		const stream = frames({
+			stdout: decoder.process.stdout,
+			bytes: frameBytes,
+		});
+		let cursor = -1;
+		let cached: Uint8Array | undefined;
+		async function read({ index }: { index: number }): Promise<Uint8Array> {
+			active.throwIfAborted();
+			if (index === cursor && cached) return cached;
+			const result = await stream.next();
+			if (result.done) throw new Error("No decoded video texture.");
+			cursor = (cursor + 1) % profile.frames;
+			if (cursor !== index) return read({ index });
+			cached = sample({ yuv: result.value });
+			return cached;
+		}
+		return {
+			completion: closed,
+			async draw({ input, seconds }: { input: Uint8Array; seconds: number }) {
+				const { index, opacity } = clock({ seconds });
+				const plate = await read({ index });
+				return compositePlate({
+					input,
+					plate,
+					packed: profile.packed,
+					opacity,
+				});
+			},
+		};
+	}
+	return open;
+}
