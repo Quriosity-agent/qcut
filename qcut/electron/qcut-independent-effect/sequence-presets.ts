@@ -1,3 +1,4 @@
+import { SEEK_SEQUENCES } from "./seek-sequences.js";
 import { MULTI_ASPECT_SEQUENCES } from "./multi-aspect-sequences.js";
 import { ATLAS_SEQUENCES } from "./atlas-presets.js";
 import { OVERLAY_SEQUENCES } from "./overlay-sequences.js";
@@ -12,6 +13,14 @@ interface SequenceTexture {
 }
 interface Sequence extends SequenceTexture {
 	vip?: boolean;
+	variants?: readonly (SequenceTexture & { minimumAspect: number })[];
+	screenLayer?: SequenceTexture & {
+		frames: number;
+		digits: number;
+		fps: number;
+	};
+	shake?: boolean;
+	advanceByDelta?: boolean;
 	keyframes?: { period: number; duration: number };
 	portrait?: SequenceTexture & { aspect: number };
 	landscape?: { aspect: number; offsetY: number };
@@ -30,7 +39,7 @@ interface Sequence extends SequenceTexture {
 	counterClockwise?: boolean;
 	stretchTexture?: boolean;
 	alphaFirst?: boolean;
-	anchor?: "landscapeTop" | "bottom";
+	anchor?: "landscapeTop" | "bottom" | "topLeft";
 	opacitySquared?: boolean;
 	startIndex?: 1;
 	blend: "normal" | "screen" | "add" | "lighten" | "multiply";
@@ -468,4 +477,5 @@ export const SEQUENCE_PRESETS: readonly SequencePreset[] = [
 	...OVERLAY_SEQUENCES,
 	...ATLAS_SEQUENCES,
 	...MULTI_ASPECT_SEQUENCES,
+	...SEEK_SEQUENCES,
 ];
