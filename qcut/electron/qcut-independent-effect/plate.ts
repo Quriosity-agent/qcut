@@ -6,7 +6,7 @@ function curve({ t }: { t: number }) {
 
 // The native time remap uses ten bisections even for diagonal Bezier handles.
 // Replacing it with the identity changes the selected frame near half steps.
-function remap({ progress }: { progress: number }) {
+export function remap({ progress }: { progress: number }) {
 	if (progress <= 0 || progress >= 1) return Math.max(0, Math.min(progress, 1));
 	let lo = 0,
 		hi = 1;
@@ -20,6 +20,23 @@ function remap({ progress }: { progress: number }) {
 
 function localTime({ seconds, speed }: { seconds: number; speed: number }) {
 	return (Math.round(seconds * 1e6) / 1e6) * speed;
+}
+export function compositionTime({
+	elapsed,
+	cycle,
+	speed,
+	loopStart = 0,
+}: {
+	elapsed: number;
+	cycle: number;
+	speed: number;
+	loopStart?: number;
+}) {
+	if (elapsed < cycle) return elapsed;
+	if (!loopStart) return elapsed % cycle;
+	const span = cycle - loopStart;
+	const time = (elapsed - loopStart * speed) % span;
+	return loopStart + (time < 0 ? span + time : time);
 }
 export function plateSpeed({
 	profile,
@@ -37,12 +54,12 @@ export function createPlateClock({
 	profile,
 	value,
 	frameRate,
+	loopStart = 0,
 }: {
 	profile: Pick<
 		PlatePreset,
 		| "fps"
 		| "frames"
-		| "kind"
 		| "precompose"
 		| "minimumSpeed"
 		| "initialSpeed"
@@ -53,12 +70,15 @@ export function createPlateClock({
 		| "fadeIn"
 		| "fadeOut"
 		| "endHold"
-	>;
+	> & { kind?: PlatePreset["kind"] };
 	value?: number;
 	frameRate?: number;
+	loopStart?: number;
 }) {
 	const speed = plateSpeed({ profile, value });
 	const cycle = profile.cycleDuration ?? (profile.precompose ? 89 / 30 : 3);
+	if (loopStart < 0 || loopStart >= cycle)
+		throw new RangeError("Invalid texture loop start.");
 	const span = profile.keyDuration ?? 3;
 	const looping = profile.loop || profile.kind === "firework-halo";
 	const sourceFrame = ({ time }: { time: number }) =>
@@ -91,12 +111,13 @@ export function createPlateClock({
 		delay = 1;
 	return ({ seconds }: { seconds: number }) => {
 		const elapsed = localTime({ seconds, speed });
-		const t = elapsed % cycle;
+		const t = compositionTime({ elapsed, cycle, speed, loopStart });
 		const requested = sourceFrame({ time: t });
 		const target = looping
 			? requested % profile.frames
 			: Math.min(profile.frames - (profile.endHold ? 0 : 1), requested);
-		if (frameRate) delay = seekDelay({ elapsed, rate: frameRate });
+		if (loopStart > 0) delay = 1;
+		else if (frameRate) delay = seekDelay({ elapsed, rate: frameRate });
 		else if (target < last) delay = target === 0 || looping ? 0 : 1;
 		last = target;
 		const fadeRate = profile.precompose ? 3 : 6;
