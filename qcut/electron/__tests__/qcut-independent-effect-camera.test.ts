@@ -37,6 +37,12 @@ describe.skipIf(process.platform !== "darwin")(
 	"accelerated camera pixels",
 	() => {
 		const cases = [
+			{ kind: "shake-view", values: [] },
+			{ kind: "shake-view", values: [0.73, 0] },
+			{ kind: "turn-view", values: [] },
+			{ kind: "turn-view", values: [0.83] },
+			{ kind: "spring-view", values: [] },
+			{ kind: "spring-view", values: [0.42] },
 			{ kind: "hex-lens", values: [] },
 			{ kind: "hex-lens", values: [0.3, 0.72, 0.67, 1] },
 			{ kind: "bubble-lens", values: [] },
@@ -56,7 +62,7 @@ describe.skipIf(process.platform !== "darwin")(
 			const render =
 				kind === "rewind-view"
 					? createRewind(settings)
-					: kind === "ramp-view" || kind === "radial-push"
+					: kind !== "hex-lens" && kind !== "bubble-lens"
 						? createTravel({ ...settings, kind })
 						: createLens({ ...settings, kind });
 			const controller = new AbortController();
@@ -69,7 +75,8 @@ describe.skipIf(process.platform !== "darwin")(
 			const sample = { input, duration: 2, seconds: 0.241 };
 			try {
 				const args = [
-					0.241, 0.62, 0.684, 1.281, 1.448, 1.951, 2.151, 2.91, 0.241,
+					0.241, 0.885, 1.121, 1.93, 0.62, 0.684, 1.281, 1.448, 1.951, 2.151,
+					2.91, 0.241,
 				].map((seconds) => ({
 					...sample,
 					seconds,
