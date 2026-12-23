@@ -18,7 +18,7 @@ import {
 	inspectJianyingEffectRuntime,
 	type JianyingEffectRuntimeInspection,
 } from "../../jianying-effect/runtime-discovery.js";
-import { probeFilterLabMedia } from "../filters/filter-lab-media.js";
+import { probeVideoSource } from "../filters/filter-lab-media.js";
 import type {
 	CLIRunOptions,
 	CLIResult,
@@ -52,7 +52,7 @@ const DEFAULT_DEPENDENCIES: EffectLabHandlerDependencies = {
 	inspectRuntime: inspectJianyingEffectRuntime,
 	ensurePackage: ensureQCutManagedEffectPackage,
 	renderEffect: renderJianyingEffectClip,
-	probeVideo: probeFilterLabMedia,
+	probeVideo: probeVideoSource,
 };
 
 const MAX_DIMENSION = 16_384;
@@ -61,7 +61,7 @@ const MAX_TIMELINE_SECONDS = 24 * 60 * 60;
 const MAX_LIST_RESULTS = 10_000;
 
 function normalized({ value }: { value: string }): string {
-	return value.trim().toLocaleLowerCase();
+	return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
 function resolvePanel({
