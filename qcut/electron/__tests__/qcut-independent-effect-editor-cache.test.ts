@@ -74,6 +74,11 @@ function fixture() {
 	};
 }
 
+const singlePlates = PLATE_PRESETS.filter(
+	({ behind, underlay, kind }) => !behind && !underlay && kind !== "bat-flight"
+);
+const pairedPlates = PLATE_PRESETS.filter(({ behind }) => Boolean(behind));
+
 function plates({
 	count = 4,
 	frame = 0,
@@ -82,8 +87,7 @@ function plates({
 	frame?: number;
 } = {}) {
 	return Array.from({ length: count }, (_, index) => {
-		const { effectId, packageHash } =
-			PLATE_PRESETS[index % PLATE_PRESETS.length];
+		const { effectId, packageHash } = singlePlates[index % singlePlates.length];
 		return {
 			effectId: "jy-effect-" + effectId,
 			packageHash,
@@ -139,15 +143,38 @@ describe("independent editor session cache", () => {
 		expect(peak()).toBe(4);
 		expect([...live]).toEqual([1, 2, 3]);
 	});
-	it("counts both workers of a paired video layer even when it is transient", async () => {
+	it("reserves two transient slots when a 32-layer stack includes a video matte", async () => {
+		const { frame, opened, closed, live, peak } = fixture();
+		const mask = pairedPlates.find(({ kind }) => kind === "retro-tv");
+		if (!mask) throw new Error("Missing television matte");
+		const effects = plates({ count: 32 }).map((item, i) => ({
+			...item,
+			adjustValues: [{ key: "effects_adjust_speed", value: i / 32 }],
+		}));
+		effects[31] = {
+			...effects[31],
+			effectId: "jy-effect-" + mask.effectId,
+			packageHash: mask.packageHash,
+		};
+		await frame({ effects });
+		await frame({ effects: effects.reverse() });
+		expect(opened).toHaveLength(32 + 30);
+		expect(closed).toHaveLength(60);
+		expect(peak()).toBe(3);
+		expect([...live]).toEqual([1, 2]);
+	});
+	it.each(
+		pairedPlates
+	)("counts both workers of $kind even when transient", async ({
+		effectId,
+		packageHash,
+	}) => {
 		const { frame, opened, live, peak } = fixture();
-		const pair = PLATE_PRESETS.find((p) => p.behind);
-		if (!pair) throw new Error("Missing paired plate");
 		const effects = [
 			...plates({ count: 3 }),
 			{
-				effectId: "jy-effect-" + pair.effectId,
-				packageHash: pair.packageHash,
+				effectId: "jy-effect-" + effectId,
+				packageHash,
 				frame: 0,
 				durationSeconds: 3,
 			},
