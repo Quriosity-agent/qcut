@@ -80,6 +80,7 @@ export interface JianyingFilterCatalogCard {
 		| "film-soft-light"
 		| "paper-soft-light"
 		| "steam-sequence"
+		| "vinyl-grain"
 		| "mask-invariant"
 		| "mask-invariant-sharpen";
 }
