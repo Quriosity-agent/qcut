@@ -1,7 +1,11 @@
 import { accessSync, constants, lstatSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { beautyExecutionPaths } from "../model-manager/beauty-runtime-paths.js";
+import payload from "../beauty-lab-runtime-payload.json";
+import {
+	beautyExecutionPaths,
+	installedBeautyRoot,
+} from "../model-manager/beauty-runtime-paths.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import type { FilterSkinProvider } from "@qcut/editor-core";
 
@@ -56,18 +60,52 @@ function hasFilterPython({ environment }: { environment: NodeJS.ProcessEnv }) {
 	}
 }
 
+const skinInputs = payload.files.filter(
+	({ path }) =>
+		path.startsWith("research/skin-mask-integer-") ||
+		path === "research/skin-seg-224x128.onnx"
+);
+
+function hasManagedSkinRuntime({
+	environment,
+}: {
+	environment: NodeJS.ProcessEnv;
+}) {
+	if (
+		environment.QCUT_INDEPENDENT_BEAUTY_RUNTIME ||
+		environment.QCUT_INDEPENDENT_BEAUTY_PYTHON
+	)
+		return false;
+	try {
+		const root = installedBeautyRoot({ environment });
+		if (!root || !hasFilterPython({ environment })) return false;
+		// Model Manager checks full digests on install. The worker checks the exact bytes consumed.
+		return skinInputs.every(({ path, bytes }) => {
+			const entry = lstatSync(join(root, path));
+			return entry.isFile() && entry.size === bytes;
+		});
+	} catch {
+		return false;
+	}
+}
+
 export function filterSkinProvider({
 	environment = process.env,
 	skinModel,
+	platform = process.platform,
 }: {
 	environment?: NodeJS.ProcessEnv;
 	skinModel?: "v50";
-} = {}): FilterSkinProvider {
+	platform?: NodeJS.Platform;
+} = {}): FilterSkinProvider | undefined {
 	switch (environment.QCUT_FILTER_SKIN_BACKEND) {
 		case undefined:
-			// Installing v5.0 must not redirect v5.1 filters or override an explicit backend.
+			if (skinModel !== "v50") {
+				if (platform !== "darwin" || !hasManagedSkinRuntime({ environment }))
+					return undefined;
+				return "qcut-coreml-skin-v1";
+			}
 			if (
-				skinModel === "v50" &&
 				!environment.QCUT_FILTER_V50_ROOT &&
 				configuredV50Root({ environment }) &&
 				hasFilterPython({ environment })
