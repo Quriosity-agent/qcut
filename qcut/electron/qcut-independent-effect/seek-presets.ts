@@ -10,7 +10,9 @@ export interface SeekPreset extends PresetControls {
 		| "season"
 		| "frost"
 		| "crack"
-		| "flash";
+		| "flash"
+		| "flare"
+		| "strobe";
 	name: string;
 	effectId: string;
 	resourceId: string;
@@ -18,6 +20,7 @@ export interface SeekPreset extends PresetControls {
 	category: string;
 	vip: boolean;
 	fragment: MaterialPin;
+	animation?: MaterialPin;
 	textures: readonly TexturePin[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
@@ -358,5 +361,65 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 				"height": 512,
 			},
 		],
+	},
+	{
+		"family": "seek",
+		"kind": "flare",
+		"effectId": "7399493907010145536",
+		"name": "泛光闪动",
+		"resourceId": "7236298986993226301",
+		"packageHash": "7c45d5ae6852c81c161dfdf77ada95ab",
+		"category": "7730",
+		"vip": true,
+		"slider": "effects_adjust_blur",
+		"defaultValue": 0.7,
+		"secondarySlider": "effects_adjust_intensity",
+		"secondaryDefault": 0.7,
+		"extraControls": [
+			{ "key": "effects_adjust_luminance", "defaultValue": 0.35 },
+			{ "key": "effects_adjust_speed", "defaultValue": 0.33 },
+		],
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/5c066eedf9563a9cc41db2cd126c4176/shaderGLES/2c1a3f16223e730afdad78a95aae095e.frag",
+			"size": 2202,
+			"sha256":
+				"a0284645538d10ac87eecfa0ae4a4cefea31d5a6b7196bb49bf3c6fb7441d3e3",
+		},
+		"animation": {
+			"file": "AmazingFeature/lua/SeekModeScript.lua",
+			"size": 71709,
+			"sha256":
+				"defe3f317faa2ea27b35481b67502399085c8cb98329063a6fed1b63c33796ca",
+		},
+		"textures": [],
+	},
+	{
+		"family": "seek",
+		"kind": "strobe",
+		"effectId": "7399491429359308084",
+		"name": "闪白 II",
+		"resourceId": "7281219213828559397",
+		"packageHash": "60d6cd5551c2e1845b09060a90eefed0",
+		"category": "7730",
+		"vip": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_luminance",
+		"secondaryDefault": 1,
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/d656f7403c797a1871d5ccda4a71bf98/shaderGLES/7fcaa8c6967f258eea0946c79f18c700.frag",
+			"size": 2574,
+			"sha256":
+				"a58ab5af6dbf2b0b16497c626ef01a464664e333c225371b97caacf8167dbece",
+		},
+		"animation": {
+			"file": "AmazingFeature/lua/SeekModeScript.lua",
+			"size": 15687,
+			"sha256":
+				"909c77ef489df2567555c0876d5717b5fd19563b4e1d52eba4cd075946f17bed",
+		},
+		"textures": [],
 	},
 ];
