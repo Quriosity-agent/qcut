@@ -41,8 +41,10 @@ export function sequenceFrameIndex({
 	const stretch = profile.stretch
 		? count / fps / Math.max(duration ?? 3, 3)
 		: 1;
-	const local =
+	const seek =
 		(Math.round(seconds * 1e6) / 1e6) * (profile.integerFps ? 1 : speed);
+	// Stretched atlases scale the single-precision seek time before indexing.
+	const local = profile.stretch ? Math.fround(seek) : seek;
 	const selected = Math.floor(
 		(local * stretch * count) / sourceDuration + 1e-6
 	);
