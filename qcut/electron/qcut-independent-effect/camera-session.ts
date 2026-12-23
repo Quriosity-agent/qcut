@@ -1,13 +1,34 @@
+import type { independentEffectProfile } from "./profiles.js";
 import { brightness, lensPlan, type LensKind } from "./lens.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
 import { rewindPlan } from "./rewind.js";
 
+import { pushEnvelope } from "./travel-push.js";
+import { rampPoses } from "./travel-ramp.js";
+import { interpolatedAxis } from "./raster.js";
+
+export function cameraWorkerKind({
+	profile,
+}: {
+	profile: ReturnType<typeof independentEffectProfile>;
+}) {
+	if (process.platform !== "darwin") return;
+	if (profile.family === "lens") return profile.kind;
+	if (profile.family === "sweep" && profile.kind === "rewind-view")
+		return profile.kind;
+	if (
+		profile.family === "travel" &&
+		(profile.kind === "ramp-view" || profile.kind === "radial-push")
+	)
+		return profile.kind;
+}
+
 type Settings = {
 	width: number;
 	height: number;
 	values: readonly (number | undefined)[];
-	kind: LensKind | "rewind-view";
+	kind: LensKind | "rewind-view" | "ramp-view" | "radial-push";
 	signal: AbortSignal;
 };
 function packet({ fields }: { fields: number[] }) {
@@ -18,6 +39,26 @@ function packet({ fields }: { fields: number[] }) {
 	return block;
 }
 function cameraPlan({ width, height, kind, values }: Settings) {
+	if (kind === "ramp-view" || kind === "radial-push") {
+		const cols = interpolatedAxis({ length: width, other: height }),
+			rows = interpolatedAxis({ length: height, other: width, invert: true });
+		const speed = 0.5 + 1.5 * (values[0] ?? 1 / 3);
+		return {
+			pixels: [Buffer.from(cols.buffer), Buffer.from(rows.buffer)],
+			prepare: ({ seconds }: { seconds: number }) => {
+				if (!Number.isFinite(seconds) || seconds < 0)
+					throw new RangeError("Invalid camera effect frame.");
+				const time = ((Math.round(seconds * 1e6) / 1e6) * speed) % 3;
+				if (kind === "radial-push") {
+					const { scale, amount } = pushEnvelope({ time });
+					return packet({ fields: [scale, amount] });
+				}
+				return packet({
+					fields: rampPoses({ time }).flatMap(({ y, s, c }) => [y, s, c]),
+				});
+			},
+		};
+	}
 	if (kind === "rewind-view") {
 		const { cols, rows, poses } = rewindPlan({ width, height, values });
 		return {
