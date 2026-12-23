@@ -16,12 +16,12 @@ float4 thresholdAlpha(float4 color) {
 }
 
 float4 blurAxis(texture2d<float> source, sampler sampling, float2 uv,
-                constant Parameters& params, bool horizontal, float blurScale = 0.90) {
+                constant Parameters& params, bool horizontal, float blurScale = 0.90, bool threshold = true) {
     constexpr float weights[] = {0.20, 0.19, 0.17, 0.15, 0.13, 0.11, 0.08, 0.05, 0.02};
     float blurSize = params.strength * blurScale * 4.0;
     float2 step = float2(blurSize / params.width, blurSize / params.height) * 1.25;
     float4 center = source.sample(sampling, uv);
-    if (horizontal) center = thresholdAlpha(center);
+    if (horizontal && threshold) center = thresholdAlpha(center);
     center *= weights[0];
     float4 accumulated = 0;
     float denominator = weights[0];
@@ -29,7 +29,7 @@ float4 blurAxis(texture2d<float> source, sampler sampling, float2 uv,
         float2 offset = (horizontal ? float2(distance, 0) : float2(0, distance)) * step;
         float4 positive = source.sample(sampling, uv + offset);
         float4 negative = source.sample(sampling, uv - offset);
-        if (horizontal) { positive = thresholdAlpha(positive); negative = thresholdAlpha(negative); }
+        if (horizontal && threshold) { positive = thresholdAlpha(positive); negative = thresholdAlpha(negative); }
         accumulated += positive * weights[distance];
         accumulated += negative * weights[distance];
         denominator += weights[distance] * 2.0;
