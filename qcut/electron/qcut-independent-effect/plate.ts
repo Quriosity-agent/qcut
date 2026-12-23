@@ -25,23 +25,18 @@ export function createPlateClock({
 	profile: Pick<PlatePreset, "fps" | "frames" | "kind">;
 	value?: number;
 }) {
-	const speed = value === undefined ? 1 : Math.fround(0.5 + 1.5 * value);
+	const speed = value === undefined ? 1 : 0.5 + 1.5 * Math.fround(value);
 	let last = 0,
 		delay = 1;
 	return ({ seconds }: { seconds: number }) => {
 		const t = ((Math.round(seconds * 1e6) / 1e6) * speed) % 3;
-		const target = Math.min(
-			profile.frames - 1,
-			Math.round(remap({ progress: t / 3 }) * 3 * profile.fps)
-		);
-		// A seek to frame zero primes the texture immediately. The looping halo
-		// also primes on reaching its final source frame before a wrap.
-		if (target < last)
-			delay =
-				target === 0 ||
-				(profile.kind === "firework-halo" && last === profile.frames - 1)
-					? 0
-					: 1;
+		const looping = profile.kind === "firework-halo";
+		const requested = Math.round(remap({ progress: t / 3 }) * 3 * profile.fps);
+		const target = looping
+			? requested % profile.frames
+			: Math.min(profile.frames - 1, requested);
+		// Looping footage primes immediately, even if low output fps skipped frame zero.
+		if (target < last) delay = target === 0 || looping ? 0 : 1;
 		last = target;
 		const opacity =
 			profile.kind === "floating-dust"
