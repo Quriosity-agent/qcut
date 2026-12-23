@@ -27,6 +27,7 @@ export function historyStep({ frameRate }: { frameRate: number }) {
 	};
 }
 export interface Stage {
+	vertex?: string;
 	history?: Record<string, { cache: number; age: number }>;
 	source: string;
 	uniforms: Record<string, number | number[]>;
@@ -34,29 +35,40 @@ export interface Stage {
 	width?: number;
 	height?: number;
 }
-export function fragment({
+export function materialGlsl({
 	bytes,
 	replace = {},
-	overlay = false,
 }: {
 	bytes: Buffer;
 	replace?: Record<string, string>;
-	overlay?: boolean;
 }) {
 	let body = bytes
 		.toString("utf8")
 		.replace(/gl_FragData\s*\[0\]/g, "pixel")
 		.replace(/\bsample\b/g, "qSample")
-		.replace(/vec2\s+vUv\s*=\s*uv0\s*;/g, "")
 		.replace(/precision\s+\w+\s+\w+\s*;/g, "")
-		.replace(/\b(highp|mediump|lowp)\b/g, "")
-		.replace(/varying\s+vec2\s+(\w+)\s*;/g, "\n#define $1 vUv\n");
+		.replace(/\b(highp|mediump|lowp)\b/g, "");
 	for (const [key, expr] of Object.entries(replace)) {
 		body = body.replace(
 			new RegExp("uniform\\s+(?:float|vec[234])\\s+" + key + "\\s*;"),
 			"\n#define " + key + " (" + expr + ")\n"
 		);
 	}
+	return body;
+}
+
+export function fragment({
+	bytes,
+	replace,
+	overlay = false,
+}: {
+	bytes: Buffer;
+	replace?: Record<string, string>;
+	overlay?: boolean;
+}) {
+	let body = materialGlsl({ bytes, replace })
+		.replace(/vec2\s+vUv\s*=\s*uv0\s*;/g, "")
+		.replace(/varying\s+vec2\s+(\w+)\s*;/g, "\n#define $1 vUv\n");
 	if (overlay)
 		body =
 			body.replace("void main", "void composite") +
