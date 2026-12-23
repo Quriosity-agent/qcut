@@ -19,6 +19,8 @@ describe("paired impact layers", () => {
 		expect(first.x).toBeCloseTo((-14 * 0.016) / 6);
 		expect(first.scale).toBe(0.92);
 		expect(impactFrame({ seconds: 1 }).x).toBe(first.x);
+		expect(impactFrame({ seconds: 1.25, speed: 0.2 }).x).toBe(first.x);
+		expect(impactFrame({ seconds: 1.250001, speed: 0.2 }).scale).toBe(1);
 		expect(impactFrame({ seconds: 1.000001 }).scale).toBe(1);
 		expect(impactFrame({ seconds: 7 }).index).toBe(32);
 	});
