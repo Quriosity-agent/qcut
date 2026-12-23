@@ -4,7 +4,10 @@ import { createRamp } from "./travel-ramp.js";
 import { cameraZoom } from "./travel-zoom.js";
 
 import { createPush } from "./travel-push.js";
+import { createExposure } from "./travel-exposure.js";
+import type { StageKind } from "./travel-stage.js";
 export type TravelKind =
+	| StageKind
 	| "radial-push"
 	| "handheld"
 	| "impact-push"
@@ -130,6 +133,10 @@ export function createTravel({
 		height < 1
 	)
 		throw new RangeError("Invalid camera dimensions.");
+	const exposure =
+		kind === "turn-view" || kind === "spring-view" || kind === "shake-view"
+			? createExposure({ kind, width, height, values })
+			: undefined;
 	const camera =
 		kind === "ramp-view"
 			? createRamp({ width, height })
@@ -144,6 +151,7 @@ export function createTravel({
 			seconds < 0
 		)
 			throw new RangeError("Invalid camera frame.");
+		if (exposure) return exposure({ input, seconds });
 		const elapsed = Math.round(seconds * 1e6) / 1e6;
 		// Handheld modulates the continuous wave frequency directly, without the three-second AE loop.
 		if (kind === "handheld")
