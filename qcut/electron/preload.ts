@@ -98,6 +98,7 @@ import {
 	JIANYING_EFFECT_DOWNLOAD_CHANNEL,
 	JIANYING_EFFECT_PREVIEW_CHANNEL,
 	JIANYING_EFFECT_RENDER_CHANNEL,
+	INDEPENDENT_EFFECT_FRAME_CHANNEL,
 	JIANYING_EFFECT_STATUS_CHANNEL,
 } from "./jianying-effect/jianying-effect-contract.js";
 import {
@@ -253,7 +254,10 @@ const electronAPI: ElectronAPI & Record<string, unknown> = {
 			ipcRenderer.invoke(CAPCUT_8_1_MIGRATION_PLAN_CHANNEL, request),
 	},
 	jianyingEffects: {
-		status: () => ipcRenderer.invoke(JIANYING_EFFECT_STATUS_CHANNEL),
+		status: (options) =>
+			ipcRenderer.invoke(JIANYING_EFFECT_STATUS_CHANNEL, options),
+		independentFrame: (request) =>
+			ipcRenderer.invoke(INDEPENDENT_EFFECT_FRAME_CHANNEL, request),
 		preview: (request) =>
 			ipcRenderer.invoke(JIANYING_EFFECT_PREVIEW_CHANNEL, request),
 		render: (request) =>
