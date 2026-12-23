@@ -1,3 +1,4 @@
+import { sourceOverStage } from "./source-composite.js";
 import { fragment, openGraphSession, type GraphSession } from "./seek-graph.js";
 import type { SEEK_TRAILS_PRESETS } from "./seek-trails-presets.js";
 export type TrailKind = (typeof SEEK_TRAILS_PRESETS)[number]["kind"];
@@ -34,6 +35,7 @@ export function openTrail({
 							}
 						: { filterIntensity },
 			},
+			sourceOverStage({ layer: 1 }),
 		],
 		clock: () => [],
 	});
