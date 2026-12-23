@@ -232,5 +232,74 @@ export const SEEK_BLUR_PRESETS = [
 		],
 		"textures": [],
 	},
+	{
+		"family": "seek",
+		"kind": "cross-shake",
+		"effectId": "7399496909007752463",
+		"name": "交叉震闪",
+		"resourceId": "7291135461697786423",
+		"packageHash": "a6a61db8629d843cac7f67a1c461fee2",
+		"category": "7730",
+		"vip": true,
+		"slider": "effects_adjust_color",
+		"defaultValue": 0.3,
+		"secondarySlider": "effects_adjust_speed",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{ "key": "effects_adjust_background_animation", "defaultValue": 0.3 },
+			{ "key": "effects_adjust_intensity", "defaultValue": 1 },
+			{ "key": "effects_adjust_luminance", "defaultValue": 1 },
+			{ "key": "effects_adjust_distortion", "defaultValue": 0.3 },
+		],
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/77730ffb78bf281bf996538522cdf026/shaderGLES/130b6fb5cf3f51f6200a0ea82172253a.frag",
+			"size": 2175,
+			"sha256":
+				"503161e8454d23faf3415ba9b3118c20d67bc0f5139cd99ab53d7efb448ef4cf",
+		},
+		"stages": [
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/db2768f39d9db9c4aa0a80e574cfa6f0/shaderGLES/cb07b27099a1774c34eb4a5e3137df57.frag",
+				"size": 1163,
+				"sha256":
+					"4a9e02f416ff86d5315dbdb03b21c68086cdc9db34738af30442a545e7309027",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/d968223941c906efb1a56440dbb6c8f2/shaderGLES/acc9bbcd733716c40033525ac153be21.frag",
+				"size": 2124,
+				"sha256":
+					"6896af38464422172ec7808f02444bf1fa8e312c4ef864086369425b88642a32",
+			},
+		],
+		"textures": [
+			{
+				"file": "AmazingFeature/image/filter.png",
+				"size": 119483,
+				"sha256":
+					"4f2b4fdeecc2dacb1f9f1513374bd3aaa635f000edd496bdca5202aa9b7e9144",
+				"name": "image0",
+				"width": 512,
+				"height": 512,
+			},
+			{
+				"file": "AmazingFeature/image/色条.png",
+				"size": 545,
+				"sha256":
+					"9325a143458eb73cc018b9ea5881dd9b6fe11e574fc8c7d95309608ca3d11a14",
+				"name": "image1",
+				"width": 500,
+				"height": 10,
+			},
+		],
+		"animation": {
+			"file": "AmazingFeature/lua/SeekModeScript.lua",
+			"size": 14688,
+			"sha256":
+				"df7485081a5fae1b63d5eafe90560e8de46c2f3add44604e1c1b37a7415b2733",
+		},
+	},
 ] as const satisfies readonly SeekPreset[];
 export type SeekBlurKind = (typeof SEEK_BLUR_PRESETS)[number]["kind"];
