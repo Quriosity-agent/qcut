@@ -1,4 +1,6 @@
 import type { ClipPin } from "./layer-video.js";
+import { SEEK_MASKS_PRESETS } from "./seek-masks-presets.js";
+import type { MaskKind } from "./seek-masks.js";
 import { SEEK_EXPOSURE_PRESETS } from "./seek-exposure-presets.js";
 import type { ExposureKind } from "./seek-exposure.js";
 import { LAYER_REVEAL_PRESETS } from "./layer-reveal-presets.js";
@@ -54,6 +56,7 @@ export interface SeekPreset extends PresetControls {
 		| LightKind
 		| RevealKind
 		| ExposureKind
+		| MaskKind
 		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
@@ -100,6 +103,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_LIGHT_PRESETS,
 	...LAYER_REVEAL_PRESETS,
 	...SEEK_EXPOSURE_PRESETS,
+	...SEEK_MASKS_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
