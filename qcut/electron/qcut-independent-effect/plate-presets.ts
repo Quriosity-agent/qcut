@@ -1,3 +1,4 @@
+import { PAIRED_PLATES } from "./plate-pair-presets.js";
 import { LAYER_PLATES } from "./plate-layer-presets.js";
 import type { PlateLayout, PlatePlacement } from "./plate-layout.js";
 import type { PlateMatte } from "./plate-matte.js";
@@ -8,6 +9,14 @@ import {
 	type PlateVariant,
 } from "./plate-variants.js";
 export interface PlatePreset extends PresetControls, PlateAsset {
+	fit?: boolean;
+	behind?: PlateAsset & {
+		fps: number;
+		frames: number;
+		packed: boolean;
+		placements?: readonly PlatePlacement[];
+	};
+	underlay?: PlateAsset;
 	placements?: readonly PlatePlacement[];
 	sourceOffset?: number;
 	variants?: readonly PlateVariant[];
@@ -35,7 +44,7 @@ export interface PlatePreset extends PresetControls, PlateAsset {
 	minimumSpeed?: number;
 	initialSpeed?: number;
 	zoom?: number;
-	blend?: "color-dodge" | "lighten" | "add";
+	blend?: "multiply" | "color-dodge" | "lighten" | "add";
 }
 export const PLATE_PRESETS: readonly PlatePreset[] = [
 	{
@@ -489,4 +498,5 @@ export const PLATE_PRESETS: readonly PlatePreset[] = [
 	},
 	...MULTI_PLATES,
 	...LAYER_PLATES,
+	...PAIRED_PLATES,
 ];
