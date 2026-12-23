@@ -16,6 +16,9 @@ export function isCountdown(kind: string): kind is CountdownKind {
 	return LAYER_COUNTDOWN_PRESETS.some((p) => p.kind === kind);
 }
 
+// Only the composition clock is shortened. The 75-image remap spans the full three seconds.
+export const countdownTwoTiming = { duration: 3 - 0.00001 } as const;
+
 const filmLayouts = [
 	{ aspect: 9 / 19.5, clip: 1 },
 	{ aspect: 9 / 16, clip: 3 },
@@ -100,6 +103,7 @@ export function openCountdown({
 			return openLayerSession({
 				...session,
 				graph,
+				timing: countdownTwoTiming,
 				images: ({ time }) => [
 					imageIndex({ time, span: 3, fps: 25, frames: 75, loop: true }),
 				],
