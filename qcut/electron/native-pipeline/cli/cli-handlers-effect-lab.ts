@@ -1,3 +1,8 @@
+import { independentEffectLibrary } from "../../qcut-independent-effect/profiles.js";
+import {
+	effectWindow,
+	renderIndependentEffect,
+} from "../../qcut-independent-effect/render.js";
 import { access, mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -13,7 +18,7 @@ import {
 	inspectJianyingEffectRuntime,
 	type JianyingEffectRuntimeInspection,
 } from "../../jianying-effect/runtime-discovery.js";
-import { probeVideoInfo } from "../subtitle/probe-video.js";
+import { probeFilterLabMedia } from "../filters/filter-lab-media.js";
 import type {
 	CLIRunOptions,
 	CLIResult,
@@ -36,7 +41,10 @@ export interface EffectLabHandlerDependencies {
 	inspectRuntime: () => Promise<JianyingEffectRuntimeInspection>;
 	ensurePackage: typeof ensureQCutManagedEffectPackage;
 	renderEffect: typeof renderJianyingEffectClip;
-	probeVideo: (videoPath: string) => Promise<EffectVideoProbe>;
+	probeVideo: (options: {
+		filePath: string;
+		signal: AbortSignal;
+	}) => Promise<EffectVideoProbe>;
 }
 
 const DEFAULT_DEPENDENCIES: EffectLabHandlerDependencies = {
@@ -44,7 +52,7 @@ const DEFAULT_DEPENDENCIES: EffectLabHandlerDependencies = {
 	inspectRuntime: inspectJianyingEffectRuntime,
 	ensurePackage: ensureQCutManagedEffectPackage,
 	renderEffect: renderJianyingEffectClip,
-	probeVideo: probeVideoInfo,
+	probeVideo: probeFilterLabMedia,
 };
 
 const MAX_DIMENSION = 16_384;
@@ -233,7 +241,12 @@ function parseAdjustments({
 				`Unknown adjustment for ${definition.name}: ${key || assignment}`
 			);
 		}
-		if (!Number.isFinite(value) || value < 0 || value > 1) {
+		if (
+			!assignment.slice(separator + 1).trim() ||
+			!Number.isFinite(value) ||
+			value < 0 ||
+			value > 1
+		) {
 			throw new Error(`Adjustment ${key} must be between 0 and 1.`);
 		}
 		return { key, value };
@@ -290,7 +303,10 @@ async function browseEffects({
 }): Promise<CLIResult> {
 	const query = options.query?.trim() ?? "";
 	if (requireQuery && !query) throw new Error("--query is required.");
-	const library = await dependencies.loadLibrary();
+	const library =
+		options.command === "effect-lab-list-independent"
+			? independentEffectLibrary()
+			: await dependencies.loadLibrary();
 	const panel = resolvePanel({ value: options.panel });
 	const categoryIds = categoryFilterIds({
 		category: options.category,
@@ -389,12 +405,17 @@ export async function handleEffectLabDoctor(
 export async function handleEffectLabRender(
 	options: CLIRunOptions,
 	onProgress: ProgressFn,
-	dependencies: EffectLabHandlerDependencies = DEFAULT_DEPENDENCIES
+	dependencies: EffectLabHandlerDependencies = DEFAULT_DEPENDENCIES,
+	signal?: AbortSignal
 ): Promise<CLIResult> {
+	const independent = options.command === "effect-lab-render-independent";
 	const selector = options.effect?.trim();
 	if (!selector) throw new Error("--effect is required.");
 	const input = path.resolve(options.input?.trim() || "");
 	if (!options.input?.trim()) throw new Error("--input is required.");
+	signal?.throwIfAborted();
+	if (!(await stat(input).catch(() => null))?.isFile())
+		throw new Error(`Input video is not readable: ${input}`);
 	await access(input).catch(() => {
 		throw new Error(`Input video is not readable: ${input}`);
 	});
@@ -402,16 +423,20 @@ export async function handleEffectLabRender(
 	onProgress({
 		stage: "discover",
 		percent: 5,
-		message: "Reading Effect Lab cache",
+		message: independent
+			? "Reading built-in effect profiles"
+			: "Reading Effect Lab cache",
 	});
-	const inspection = await dependencies.inspectRuntime();
-	if (inspection.status.state !== "ready") {
+	const inspection = independent
+		? undefined
+		: await dependencies.inspectRuntime();
+	if (inspection && inspection.status.state !== "ready") {
 		throw new Error(inspection.status.message);
 	}
-	const definition = resolveEffect({
-		selector,
-		effects: inspection.effects,
-	});
+	const library = inspection
+		? { effects: inspection.effects, categories: inspection.status.categories }
+		: independentEffectLibrary();
+	const definition = resolveEffect({ selector, effects: library.effects });
 	if (!definition.supported) {
 		throw new Error(
 			definition.unsupportedReason ?? `${definition.name} is not renderable.`
@@ -442,9 +467,14 @@ export async function handleEffectLabRender(
 	onProgress({
 		stage: "prepare",
 		percent: 15,
-		message: "Preparing local effect package",
+		message: independent
+			? "Preparing independent effect"
+			: "Preparing local effect package",
 	});
-	const probe = await dependencies.probeVideo(input);
+	const probe = await dependencies.probeVideo({
+		filePath: input,
+		signal: signal ?? AbortSignal.timeout(30000),
+	});
 	const width = evenDimension({
 		value: positiveInteger({
 			value: options.width,
@@ -475,18 +505,18 @@ export async function handleEffectLabRender(
 		label: "--start-time",
 		maximum: MAX_TIMELINE_SECONDS,
 	});
-	const durationSeconds =
-		options.duration === undefined
-			? undefined
-			: positiveNumber({
-					value: options.duration,
-					defaultValue: definition.defaultDurationMs / 1000,
-					label: "--duration",
-					maximum: MAX_TIMELINE_SECONDS,
-				});
-	const cachedPackage = await dependencies.ensurePackage({
-		effectId: definition.effectId,
+	const durationSeconds = positiveNumber({
+		value: options.duration,
+		defaultValue: definition.defaultDurationMs / 1000,
+		label: "--duration",
+		maximum: MAX_TIMELINE_SECONDS,
 	});
+	effectWindow({ frameRate, startSeconds, durationSeconds });
+	const cachedPackage = independent
+		? undefined
+		: await dependencies.ensurePackage({
+				effectId: definition.effectId,
+			});
 	await mkdir(path.dirname(outputPath), { recursive: true });
 
 	onProgress({
@@ -494,9 +524,7 @@ export async function handleEffectLabRender(
 		percent: 25,
 		message: `Rendering ${definition.name}`,
 	});
-	const counts = await dependencies.renderEffect({
-		inspection,
-		definition: { ...definition, packagePath: cachedPackage.packagePath },
+	const request = {
 		inputPath: input,
 		outputPath,
 		width,
@@ -505,7 +533,20 @@ export async function handleEffectLabRender(
 		startSeconds,
 		durationSeconds,
 		adjustValues,
-	});
+	};
+	const counts =
+		inspection && cachedPackage
+			? await dependencies.renderEffect({
+					...request,
+					inspection,
+					definition: { ...definition, packagePath: cachedPackage.packagePath },
+				})
+			: await renderIndependentEffect({
+					...request,
+					definition,
+					signal,
+					force: options.force,
+				});
 	onProgress({
 		stage: "complete",
 		percent: 100,
@@ -517,10 +558,11 @@ export async function handleEffectLabRender(
 		outputPath,
 		duration: probe.duration,
 		data: {
+			...(independent ? { backend: "qcut-independent" } : {}),
 			effect: effectRow({
 				effect: definition,
 				categoryNames: categoryNamesById({
-					categories: inspection.status.categories,
+					categories: library.categories,
 				}),
 			}),
 			inputPath: input,
@@ -529,7 +571,7 @@ export async function handleEffectLabRender(
 			height,
 			frameRate,
 			startSeconds,
-			durationSeconds: durationSeconds ?? definition.defaultDurationMs / 1000,
+			durationSeconds,
 			adjustValues,
 			...counts,
 		},
