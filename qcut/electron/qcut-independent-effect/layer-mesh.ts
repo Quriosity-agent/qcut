@@ -31,6 +31,14 @@ export function sinkBend({
 	return trackValue({ keys: bend, time }) * 2 * distortion;
 }
 
+// The Lua warp clock keeps the speed slider in double precision until it samples the bend.
+export function sinkTiming({ speed }: { speed?: number }) {
+	return {
+		initialSpeed: speed === undefined ? 1 : 0.5 + 1.5 * speed,
+		duration: 2.98333333333333,
+	};
+}
+
 export function wavePhase({
 	seconds,
 	speed = 0.5,
@@ -129,7 +137,7 @@ export function openMeshLayer({
 		return openLayerSession({
 			...session,
 			graph,
-			timing: { speed, duration: 2.98333333333333 },
+			timing: sinkTiming({ speed }),
 		});
 	}
 
