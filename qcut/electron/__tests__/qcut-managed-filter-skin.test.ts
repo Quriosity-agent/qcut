@@ -10,12 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import payload from "../beauty-lab-runtime-payload.json";
-import { beautyRuntimeParent } from "../model-manager/beauty-runtime-paths";
-import { packEntries } from "../model-manager/manager";
-import { HYBRID_DUAL_PROFILES } from "../qcut-independent-filter/graph-profiles-dual";
-import { listIndependentFilters } from "../qcut-independent-filter/lut-catalog";
-import { filterSkinProvider } from "../qcut-independent-filter/skin-provider";
+import payload from "../beauty-lab-runtime-payload.json" with { type: "json" };
+import { beautyRuntimeParent } from "../model-manager/beauty-runtime-paths.js";
+import { packEntries } from "../model-manager/manager.js";
+import { HYBRID_DUAL_PROFILES } from "../qcut-independent-filter/graph-profiles-dual.js";
+import { listIndependentFilters } from "../qcut-independent-filter/lut-catalog.js";
+import { filterSkinProvider } from "../qcut-independent-filter/skin-provider.js";
 
 let cache: string;
 let root: string;
