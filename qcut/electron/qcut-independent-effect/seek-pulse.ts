@@ -1,3 +1,4 @@
+import { sourceOverStage } from "./source-composite.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import {
 	layerGraph,
@@ -191,6 +192,7 @@ export function openPulse({
 					return [x, y, scale];
 				},
 			});
+			graph.stage(sourceOverStage({ layer: graph.passes.length }));
 			return openLayerSession({
 				...session,
 				graph,
