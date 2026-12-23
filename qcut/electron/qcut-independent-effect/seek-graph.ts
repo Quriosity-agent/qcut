@@ -7,7 +7,27 @@ import {
 	type readMaterial,
 } from "./screen-asset.js";
 import type { SeekPreset } from "./seek-presets.js";
+interface History {
+	frameRate: number;
+	captures: { source: number; depth: number; stride: number }[];
+}
+export function historyStep({ frameRate }: { frameRate: number }) {
+	let previous: number | undefined;
+	let length: number | undefined;
+	return ({ seconds, duration }: { seconds: number; duration: number }) => {
+		const delta =
+			previous === undefined || duration !== length
+				? Number.NaN
+				: (seconds - previous) * frameRate;
+		const repeat = seconds === previous && duration === length;
+		previous = seconds;
+		length = duration;
+		if (repeat) return 1;
+		return frameRate > 0 && Math.abs(delta - 1) < 0.001 ? 2 : 0;
+	};
+}
 export interface Stage {
+	history?: Record<string, { cache: number; age: number }>;
 	source: string;
 	uniforms: Record<string, number | number[]>;
 	inputs: Record<string, number>;
@@ -77,6 +97,7 @@ export async function openGraphSession({
 	signal,
 	data,
 	passes,
+	history,
 	premultiply,
 	extendedClock = false,
 	streamSpeed,
@@ -84,6 +105,7 @@ export async function openGraphSession({
 	clock,
 }: GraphSession & {
 	passes: Stage[];
+	history?: History;
 	premultiply?: Premultiply;
 	extendedClock?: boolean;
 	streamSpeed?: number;
@@ -110,6 +132,7 @@ export async function openGraphSession({
 		speed: streamSpeed,
 		nearest: nearestAspect,
 	});
+	const step = history?.captures.length ? historyStep(history) : undefined;
 	return openFrameWorker({
 		file: await lumiBinary(),
 		width,
@@ -119,12 +142,15 @@ export async function openGraphSession({
 			passes,
 			textures: streams ? [...textures, ...streams.textures] : textures,
 			extendedClock,
+			history: history?.captures,
 		},
 		pixels,
 		prepare: ({ seconds, duration }) => {
-			const timing = Buffer.alloc(extendedClock ? 32 : 16);
+			const bytes = extendedClock ? 32 : 16;
+			const timing = Buffer.alloc(bytes + (step ? 1 : 0));
 			for (const [i, value] of clock({ seconds, duration }).entries())
 				timing.writeFloatLE(value, 4 * i);
+			if (step) timing[bytes] = step({ seconds, duration });
 			return streams ? streams.prepare({ seconds, timing }) : timing;
 		},
 	});
