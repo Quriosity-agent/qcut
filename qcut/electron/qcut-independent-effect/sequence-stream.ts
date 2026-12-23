@@ -1,0 +1,138 @@
+import { createHash } from "node:crypto";
+import { lstat, readFile, readdir } from "node:fs/promises";
+import path from "node:path";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
+import { SEQUENCE_PRESETS, type SequencePreset } from "./sequence-presets.js";
+import { createSequenceBlend, sequenceFrameIndex } from "./sequence.js";
+
+function locations({
+	root,
+	profile,
+}: {
+	root: string;
+	profile: SequencePreset;
+}) {
+	const directory = path.join(
+		root,
+		profile.effectId,
+		profile.packageHash,
+		profile.directory
+	);
+	const names = Array.from(
+		{ length: profile.frames },
+		(_, index) => profile.prefix + index + ".png"
+	);
+	return { directory, names };
+}
+
+export async function availableSequences() {
+	const root = qcutManagedEffectPackageRoot();
+	const ready = new Set<string>();
+	if (!root) return ready;
+	await Promise.all(
+		SEQUENCE_PRESETS.map(async (profile) => {
+			const { directory, names } = locations({ root, profile });
+			const entries = await readdir(directory, { withFileTypes: true }).catch(
+				() => []
+			);
+			const installed = new Set(
+				entries.filter((e) => e.isFile()).map((e) => e.name)
+			);
+			if (names.every((name) => installed.has(name))) ready.add(profile.kind);
+		})
+	);
+	return ready;
+}
+
+async function loadVerifiedSequence({
+	profile,
+	signal,
+}: {
+	profile: SequencePreset;
+	signal: AbortSignal;
+}) {
+	signal.throwIfAborted();
+	const root = qcutManagedEffectPackageRoot();
+	if (!root) throw new Error("Missing local sequence cache.");
+	const { directory, names } = locations({ root, profile });
+	const files = names.map((name) => path.join(directory, name));
+	const stats = await Promise.all(files.map((file) => lstat(file)));
+	if (
+		stats.some((stat) => !stat.isFile() || !stat.size) ||
+		stats.reduce((total, stat) => total + stat.size, 0) !== profile.size
+	)
+		throw new Error("Incomplete image sequence.");
+	signal.throwIfAborted();
+	const bytes = await Promise.all(
+		files.map((file) => readFile(file, { signal }))
+	);
+	signal.throwIfAborted();
+	// Include frame boundaries and order in the aggregate digest.
+	const digest = createHash("sha256");
+	for (const data of bytes)
+		digest.update(createHash("sha256").update(data).digest());
+	if (digest.digest("hex") !== profile.sha256)
+		throw new Error("Invalid image sequence digest.");
+	return bytes;
+}
+
+// The native sampler uses encoded texels. Skia otherwise corrects palette colors with gAMA.
+function textureBytes({ png }: { png: Buffer }) {
+	let offset = 8;
+	while (offset + 12 <= png.length) {
+		const length = png.readUInt32BE(offset) + 12;
+		const chunk = png.toString("ascii", offset + 4, offset + 8);
+		if (chunk === "IDAT") break;
+		if (chunk === "gAMA")
+			return Buffer.concat([
+				png.subarray(0, offset),
+				png.subarray(offset + length),
+			]);
+		offset += length;
+	}
+	return png;
+}
+export async function prepareSequence({
+	profile,
+	width,
+	height,
+	value,
+	secondaryValue,
+	signal,
+}: {
+	profile: SequencePreset;
+	width: number;
+	height: number;
+	value?: number;
+	secondaryValue?: number;
+	signal: AbortSignal;
+}) {
+	const bytes = await loadVerifiedSequence({ profile, signal });
+	const compose = createSequenceBlend({
+		profile,
+		width,
+		height,
+		secondaryValue,
+	});
+	const canvas = createCanvas(profile.textureWidth, profile.textureHeight);
+	const context = canvas.getContext("2d");
+	let previous = -1;
+	return async ({ input, seconds }: { input: Uint8Array; seconds: number }) => {
+		signal.throwIfAborted();
+		const index = sequenceFrameIndex({ profile, value, seconds });
+		if (index !== previous) {
+			const image = await loadImage(textureBytes({ png: bytes[index] }));
+			signal.throwIfAborted();
+			if (
+				image.width !== profile.textureWidth ||
+				image.height !== profile.textureHeight
+			)
+				throw new Error("Unexpected sequence texture dimensions.");
+			context.clearRect(0, 0, canvas.width, canvas.height);
+			context.drawImage(image, 0, 0);
+			previous = index;
+		}
+		return compose({ input, frame: canvas.data() });
+	};
+}
