@@ -52,7 +52,7 @@ function planeAxis({
 	const fraction = new Uint16Array(coordinates.length);
 	for (let i = 0; i < coordinates.length; i++) {
 		const fixed = Math.round(
-			Math.max(0, Math.min(extent - 1, coordinates[i])) * 256
+			Math.max(0, Math.min(extent - 1, Math.fround(coordinates[i]))) * 256
 		);
 		first[i] = Math.floor(fixed / 256);
 		next[i] = Math.min(extent - 1, first[i] + 1);
@@ -185,7 +185,7 @@ export function createPlateSampler({
 			throw new RangeError("Expected one complete YUV420p plate frame.");
 		color({ yuv, bitmap });
 		opacity?.({ yuv, bitmap });
-		const frame = new Uint8ClampedArray(width * height * 4);
+		const frame = new Uint8Array(width * height * 4);
 		let pixel = 0;
 		for (let y = 0; y < height; y++) {
 			const top = rows.first[y] * stride,
@@ -201,10 +201,12 @@ export function createPlateSampler({
 					const lower =
 						bitmap[bottom + left + c] * (256 - dx) +
 						bitmap[bottom + right + c] * dx;
-					frame[pixel++] = (upper * (256 - dy) + lower * dy) / 65536;
+					// The texture unit rounds to 1/16 of a byte before UNORM8.
+					const weighted = upper * (256 - dy) + lower * dy;
+					frame[pixel++] = Math.round(Math.round(weighted / 4096) / 16);
 				}
 			}
 		}
-		return new Uint8Array(frame.buffer);
+		return frame;
 	};
 }
