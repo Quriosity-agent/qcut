@@ -209,7 +209,7 @@ function portableMetadata({
 			requirements: ["blit", "skin_seg"],
 			lutCount: 0,
 		};
-	if (profile.kind === "paper-soft-light")
+	if (profile.kind === "paper-soft-light" || profile.kind === "vintage-detail")
 		return {
 			implementation: "dual-lut",
 			requirements: ["blit", "skin_seg"],
