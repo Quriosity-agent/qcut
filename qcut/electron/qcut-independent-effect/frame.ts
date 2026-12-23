@@ -5,7 +5,13 @@ import type {
 	JianyingEffectDefinition,
 } from "../jianying-effect/jianying-effect-contract.js";
 import { createMosaic } from "./mosaic.js";
-import { independentEffectProfile } from "./profiles.js";
+import { renderCurtain } from "./curtain.js";
+import { renderShutter } from "./shutter.js";
+import { renderEdgeEffect } from "./edge.js";
+import { renderColorEffect } from "./color.js";
+import { createWarp } from "./warps.js";
+import { createMotion } from "./motion.js";
+import { effectControls, independentEffectProfile } from "./profiles.js";
 
 function mirror({
 	input,
@@ -45,11 +51,13 @@ export function createIndependentEffectFrame({
 	height,
 	adjustValues = [],
 	vignette,
+	ramp,
 }: {
 	definition: Pick<JianyingEffectDefinition, "effectId" | "packageHash">;
 	width: number;
 	height: number;
 	adjustValues?: JianyingEffectAdjustValue[];
+	ramp?: Uint8Array;
 	vignette?: Omit<Parameters<typeof createVignette>[0], "width" | "height">;
 }) {
 	if (
@@ -60,17 +68,80 @@ export function createIndependentEffectFrame({
 	)
 		throw new Error("Invalid independent effect dimensions.");
 	const profile = independentEffectProfile(definition);
-	const amount =
-		adjustValues[0]?.value ?? (profile.kind === "vignette" ? 1 : 0.5);
-	if (
-		adjustValues.length > 1 ||
-		(adjustValues.length &&
-			(!profile.slider || adjustValues[0].key !== profile.slider)) ||
-		!Number.isFinite(amount) ||
-		amount < 0 ||
-		amount > 1
-	)
-		throw new Error(`Invalid adjustment for ${profile.name}`);
+	const controls = effectControls({ profile });
+	const supplied = new Map<string, number>();
+	for (const { key, value } of adjustValues) {
+		if (
+			supplied.has(key) ||
+			!controls.some((control) => control.key === key) ||
+			!Number.isFinite(value) ||
+			value < 0 ||
+			value > 1
+		)
+			throw new Error(`Invalid adjustment for ${profile.name}`);
+		supplied.set(key, value);
+	}
+	// A missing clock override can differ from the rounded slider default.
+	const value = supplied.get(profile.slider);
+	const amount = value ?? profile.defaultValue;
+	const secondaryValue = controls[1]
+		? supplied.get(controls[1].key)
+		: undefined;
+	if (profile.family !== "base") {
+		const options = {
+			width,
+			height,
+			value: amount,
+			secondaryValue: secondaryValue ?? controls[1]?.defaultValue,
+		};
+		const draw =
+			profile.family === "warp"
+				? createWarp({ ...options, kind: profile.kind })
+				: profile.family === "motion"
+					? createMotion({ ...options, kind: profile.kind })
+					: undefined;
+		if (
+			profile.family === "color" &&
+			profile.kind !== "chromatic-offset" &&
+			ramp?.length !== 4096
+		)
+			throw new Error("Missing or invalid color ramp.");
+		return ({
+			input,
+			seconds = 0,
+			duration = (profile.defaultDurationMs ?? 3000) / 1000,
+		}: {
+			input: Uint8Array;
+			seconds?: number;
+			duration?: number;
+		}) => {
+			if (input.byteLength !== width * height * 4)
+				throw new Error("Unexpected RGBA frame size.");
+			if (!Number.isFinite(seconds) || seconds < 0)
+				throw new RangeError("Invalid effect time.");
+			const frame = { width, height, input, seconds };
+			if (draw)
+				return draw({ input, seconds, output: new Uint8Array(input.length) });
+			switch (profile.family) {
+				case "curtain":
+					return renderCurtain({ ...frame, kind: profile.kind, value });
+				case "shutter":
+					return renderShutter({ ...frame, kind: profile.kind, duration });
+				case "edge":
+					return renderEdgeEffect({ ...frame, kind: profile.kind, value });
+				case "color":
+					return renderColorEffect({
+						...frame,
+						kind: profile.kind,
+						value,
+						secondValue: secondaryValue,
+						ramp,
+					});
+				default:
+					throw new Error("Missing independent effect renderer.");
+			}
+		};
+	}
 	if (profile.kind === "vignette") {
 		if (!vignette) throw new Error("Missing vignette texture.");
 		const draw = createVignette({ ...vignette, width, height });
@@ -105,7 +176,7 @@ export function createIndependentEffectFrame({
 				width,
 				height,
 				input,
-				speed: adjustValues[0]?.value,
+				speed: value,
 			});
 			return new Uint8Array(frame.buffer, frame.byteOffset, frame.byteLength);
 		}
