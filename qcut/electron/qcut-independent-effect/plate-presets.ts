@@ -11,6 +11,10 @@ export interface PlatePreset extends PresetControls, PlateAsset {
 	keyDuration?: number;
 	cycleDuration?: number;
 	loop?: boolean;
+	endHold?: boolean;
+	fadeIn?: number;
+	layerZoom?: boolean;
+	flipY?: boolean;
 	fadeOut?: readonly [number, number];
 	family: "plate";
 	kind: string;
@@ -28,7 +32,7 @@ export interface PlatePreset extends PresetControls, PlateAsset {
 	minimumSpeed?: number;
 	initialSpeed?: number;
 	zoom?: number;
-	blend?: "color-dodge" | "lighten";
+	blend?: "color-dodge" | "lighten" | "add";
 }
 export const PLATE_PRESETS: readonly PlatePreset[] = [
 	{
