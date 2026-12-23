@@ -226,3 +226,87 @@ fragment float4 atmosphericFrame(VertexOutput in [[stage_in]], constant Paramete
     float3 mapped = sampleAtlas(stage == 4 ? soft : grade, sampling, rgb, 1);
     return float4(mix(rgb,mapped,stage == 4 ? strength * 0.8 : strength) * c.a,c.a);
 }
+
+// Different quad diagonals shift texel interpolation enough to affect the Sobel stage.
+vertex VertexOutput vintageVertex(uint index [[vertex_id]], constant Parameters& params [[buffer(0)]]) {
+    constexpr float2 film[] = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}, {-1, 1}, {1, -1}};
+    constexpr float2 detail[] = {{-1, 1}, {-1, -1}, {1, 1}, {1, 1}, {-1, -1}, {1, -1}};
+    bool detailMesh = (params.stage > 0 && params.stage <= 4) || params.stage == 9;
+    float2 p = detailMesh ? detail[index] : film[index];
+    return {float4(p, 0, 1), float2((p.x + 1) * 0.5, (1 - p.y) * 0.5), (p + 1.0) * 0.5};
+}
+
+float4 vintageDetail(texture2d<float> source, sampler sampling, float2 uv, float2 step, int radius) {
+    float4 sum = source.sample(sampling, uv);
+    float norm = 1;
+    for (int i = 1; i <= radius; ++i) {
+        float weight = exp(-float(i) / 224.0);
+        float2 offset = step * float(i);
+        sum += source.sample(sampling, uv + offset) * weight;
+        sum += source.sample(sampling, uv - offset) * weight;
+        norm += weight * 2.0;
+    }
+    return sum / norm;
+}
+
+float4 vintageSmooth(texture2d<float> source, sampler sampling, float2 uv, float2 step) {
+    const float weights[] = {1.0, exp(-0.125), exp(-0.5)};
+    float norm = 1.0 + (weights[1] + weights[2]) * 2.0;
+    float4 color = 0;
+    for (int x = -2; x <= 2; ++x) {
+        for (int y = -2; y <= 2; ++y) {
+            float weight = weights[abs(x)] / norm * weights[abs(y)] / norm;
+            color += source.sample(sampling, uv + float2(x,y) * step) * weight;
+        }
+    }
+    return color;
+}
+
+float vintageEdge(texture2d<float> source, sampler sampling, float2 uv, float2 step) {
+    float luma[9];
+    for (int i = 0; i < 9; ++i) {
+        float2 offset = float2(i % 3 - 1, i / 3 - 1) * step;
+        luma[i] = dot(source.sample(sampling, uv + offset).rgb, float3(0.299, 0.587, 0.114));
+    }
+    float x = luma[0] + 2.0 * luma[3] + luma[6] - luma[2] - 2.0 * luma[5] - luma[8];
+    float y = luma[0] + 2.0 * luma[1] + luma[2] - luma[6] - 2.0 * luma[7] - luma[8];
+    return abs(x) + abs(y);
+}
+
+fragment float4 vintageFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> atlas [[texture(1)]],
+    texture2d<float> detail [[texture(2)]], texture2d<float> base [[texture(3)]],
+    sampler sampling [[sampler(0)]]) {
+    uint stage = params.stage;
+    bool flip = stage == 0 || stage == 4 || stage == 6 || stage == 8 || stage == 9 || stage == 11;
+    float2 uv = flip ? in.noiseUV : in.uv;
+    float2 size = float2(params.width, params.height);
+    float strength = params.strength;
+    if (stage == 0) {
+        float4 pixel = source.sample(sampling, uv);
+        float3 grade = sampleAtlas(atlas, sampling, pixel.rgb, 2);
+        return float4(mix(pixel.rgb, mix(pixel.rgb, grade, pixel.a), strength), pixel.a);
+    }
+    bool horizontal = stage % 2 == 1;
+    if (stage <= 4) {
+        float2 axis = horizontal ? float2(1,0) : float2(0,1);
+        float4 blurred = vintageDetail(source, sampling, uv, axis * strength * 0.5 / size, stage < 3 ? 1 : 2);
+        if (stage < 4) return blurred;
+        float4 first = detail.sample(sampling, uv);
+        float4 original = base.sample(sampling, uv);
+        float4 sharp = first + (first - blurred) * (0.525 * strength);
+        return mix(original, sharp, strength * 0.5) * original.a;
+    }
+    if (stage <= 8) {
+        float4 blurred = blurAxis(source, sampling, uv, params, horizontal, stage < 7 ? 0.025 : 0.05, false);
+        if (horizontal) return blurred;
+        return blurred * base.sample(sampling, uv).a;
+    }
+    // The zero-displacement pass still changes the surface orientation.
+    if (stage == 9) return source.sample(sampling, uv);
+    if (stage == 10) return vintageSmooth(source, sampling, uv, 3.0 / size);
+    float4 original = base.sample(sampling, uv);
+    float3 residual = original.rgb - source.sample(sampling, uv).rgb;
+    float edge = vintageEdge(source, sampling, uv, 3.0 / size);
+    return float4(original.rgb + residual * 0.9 * strength * edge, original.a);
+}
