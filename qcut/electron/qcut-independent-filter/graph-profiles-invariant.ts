@@ -94,4 +94,18 @@ export const INDEPENDENT_INVARIANT_PROFILES: readonly IndependentGraphProfile[] 
 			"corner": 0.5,
 			"maskInvariant": "tiled",
 		},
+		{
+			"title": "旧时代I",
+			"resourceId": "7232218563270954300",
+			"version": "cb23e56e1581ee5fcdbe170e849493a1",
+			"assetHash":
+				"b608c7a0695b07002e3ec7927fe5d65245b98c3c858a781076545424b496b0eb",
+			"controlHash":
+				"bf557f7a5a31f63aee88cb6aee1c2bb85c4fa139ab5f2c2a6d4d9e69c95ac75a",
+			"kind": "vintage-detail",
+			"maskInvariant": "tiled",
+			"featureDirectory": "SkinFilter",
+			"alphaWeighted": false,
+			"corner": 0.5,
+		},
 	];
