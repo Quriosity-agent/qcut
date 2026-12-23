@@ -1,7 +1,7 @@
 import { openSignalSession } from "./signal-material.js";
 import { hasLumiHost } from "./lumi-host.js";
 import { openSeekSession } from "./seek-material.js";
-import { openCameraSession } from "./camera-session.js";
+import { cameraWorkerKind, openCameraSession } from "./camera-session.js";
 import { openLumiSession } from "./lumi-session.js";
 import { prepareSequence } from "./sequence-stream.js";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -39,15 +39,12 @@ export async function openEffectSession({
 	const { width, height, frameRate } = settings;
 	const { profile, value, secondaryValue, values } =
 		resolveEffectSettings(settings);
-	if (
-		process.platform === "darwin" &&
-		(profile.family === "lens" ||
-			(profile.family === "sweep" && profile.kind === "rewind-view"))
-	) {
+	const cameraKind = cameraWorkerKind({ profile });
+	if (cameraKind) {
 		const camera = await openCameraSession({
 			width,
 			height,
-			kind: profile.family === "lens" ? profile.kind : "rewind-view",
+			kind: cameraKind,
 			values,
 			signal,
 		});
