@@ -91,8 +91,8 @@ export function createIndependentEffectFrame({
 		const options = {
 			width,
 			height,
-			value: amount,
-			secondaryValue: secondaryValue ?? controls[1]?.defaultValue,
+			value,
+			secondaryValue,
 		};
 		const draw =
 			profile.family === "warp"
