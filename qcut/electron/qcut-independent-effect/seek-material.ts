@@ -1,3 +1,4 @@
+import { isFestivalLayer, openFestivalLayer } from "./layer-festival.js";
 import { isSeekMask, openSeekMask } from "./seek-masks.js";
 import { isExposure, openExposure } from "./seek-exposure.js";
 import { isRevealLayer, openRevealLayer } from "./layer-reveal.js";
@@ -324,6 +325,17 @@ export async function openSeekSession({
 		});
 	if (isSeekMask(profile.kind))
 		return openSeekMask({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
+	if (isFestivalLayer(profile.kind))
+		return openFestivalLayer({
 			kind: profile.kind,
 			profile,
 			data,
