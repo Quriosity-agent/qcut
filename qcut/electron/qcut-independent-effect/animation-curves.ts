@@ -45,6 +45,18 @@ function point(data: AnimationValue) {
 	return result;
 }
 
+function scalarHandles({ curve }: { curve: AnimationTable }) {
+	if (curve.c === undefined)
+		return { out: list(curve.o).map(point), into: list(curve.i).map(point) };
+	const pairs = list(curve.c).map(numbers);
+	if (pairs.some((pair) => pair.length !== 4))
+		throw new Error("Invalid compact animation handles.");
+	return {
+		out: pairs.map((pair) => pair.slice(0, 2)),
+		into: pairs.map((pair) => pair.slice(2)),
+	};
+}
+
 function segment({
 	key,
 	after,
@@ -56,10 +68,9 @@ function segment({
 	curve: AnimationTable;
 	spatial: boolean;
 }) {
-	if (curve.hold) return () => key.slice(1);
+	if (curve.hold || curve.h === true) return () => key.slice(1);
 	if (!spatial) {
-		const out = list(curve.o).map(point);
-		const into = list(curve.i).map(point);
+		const { out, into } = scalarHandles({ curve });
 		if (out.length !== key.length - 1 || into.length !== out.length)
 			throw new Error("Animation curve dimension mismatch.");
 		return ({ seconds }: { seconds: number }) =>
