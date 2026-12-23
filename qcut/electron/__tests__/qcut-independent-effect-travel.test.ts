@@ -113,3 +113,14 @@ it.each([
 		new Uint8Array([51, 29, 71, 32])
 	);
 });
+
+it("advances the radial push by ten microseconds per complete loop", () => {
+	const draw = createTravel({ kind: "radial-push", width, height });
+	const at = ({ seconds }: { seconds: number }) => draw({ input, seconds });
+	expect(at({ seconds: 25 })).toEqual(at({ seconds: 1.00008 }));
+	expect(at({ seconds: 25 })).not.toEqual(at({ seconds: 1 }));
+});
+it("keeps the shake on a complete three-second envelope", () => {
+	const draw = createTravel({ kind: "shake-view", width, height });
+	expect(draw({ input, seconds: 121 })).toEqual(draw({ input, seconds: 1 }));
+});
