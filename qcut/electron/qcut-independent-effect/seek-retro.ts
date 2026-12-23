@@ -126,6 +126,7 @@ export function retroGraph({
 			});
 			add({ inputs: { _MainTex: -3 }, uniforms: normal });
 			break;
+		case "countdown":
 		case "film-countdown": {
 			const blur = {
 				inputWidth: width,
@@ -138,7 +139,7 @@ export function retroGraph({
 				uniforms: {
 					baseTexWidth: width,
 					baseTexHeight: height,
-					fullBlendTexSize: [720, 960],
+					fullBlendTexSize: kind === "countdown" ? [500, 500] : [720, 960],
 					alphaFactor: 1,
 				},
 			});
@@ -203,6 +204,7 @@ export function openRetro({
 		nearestAspect: kind === "tape-grain",
 		clock: ({ seconds }) => {
 			const time = Math.round(seconds * 1e6) / 1e6;
+			if (kind === "countdown") return [time, Math.max(0, 2 - time)];
 			return [
 				time,
 				kind === "film-countdown"
