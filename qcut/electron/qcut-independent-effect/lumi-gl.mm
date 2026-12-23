@@ -114,6 +114,13 @@ static void draw(GLuint program, GLuint framebuffer, GLuint image, int w, int h)
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
+static bool opaque(const std::vector<uint8_t>& rgba) {
+    for (size_t i = 3; i < rgba.size(); i += 4) {
+        if (rgba[i] != 255) return false;
+    }
+    return true;
+}
+
 static int run(NSDictionary *options) {
     int w = [options[@"width"] intValue], h = [options[@"height"] intValue];
     if (w < 1 || h < 1 || w > 16384 || h > 16384 || w * h > 4096 * 4096) return 2;
@@ -130,8 +137,9 @@ static int run(NSDictionary *options) {
     GLuint input = texture(w, h), square = texture(side, side);
     GLuint effectTarget = target(square), outputTarget = target(texture(w, h));
     if (!effectTarget || !outputTarget) return 4;
-    GLuint copy = loadProgram(@"#version 410 core\nin vec2 vUv;uniform sampler2D src;out vec4 pixel;void main(){pixel=texture(src,vUv);}");
+    GLuint copy = loadProgram(@"#version 410 core\nin vec2 vUv;uniform sampler2D src;uniform bool opaqueInput;out vec4 pixel;void main(){pixel=texture(src,vUv);if(opaqueInput)pixel.a=1.0;}");
     if (!copy) return 3;
+    GLint opaqueInput = glGetUniformLocation(copy, "opaqueInput");
 
     glDisable(GL_DITHER);
     std::vector<uint8_t> rgba(size_t(w) * h * 4);
@@ -145,6 +153,9 @@ static int run(NSDictionary *options) {
         glUniform1f(progress, clock[0]);
         glUniform1f(intensity, clock[1]);
         draw(program, effectTarget, input, side, side);
+        // The screen pass resolves out-of-bounds zero samples over opaque black.
+        glUseProgram(copy);
+        glUniform1i(opaqueInput, opaque(rgba));
         draw(copy, outputTarget, square, w, h);
         glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         if (glGetError()!=GL_NO_ERROR) return 6;
