@@ -101,3 +101,41 @@ describe.skipIf(process.platform !== "darwin")(
 		}, 60000);
 	}
 );
+
+describe.skipIf(process.platform !== "darwin")("turn shutter coverage", () => {
+	it.each([
+		{ width: 173, height: 97 },
+		{ width: 91, height: 157 },
+		{ width: 1, height: 17 },
+		{ width: 21, height: 1 },
+	])("keeps edge taps and changing alpha at $width × $height", async ({
+		width,
+		height,
+	}) => {
+		const settings = { width, height, kind: "turn-view", values: [] } as const;
+		const render = createTravel(settings);
+		const controller = new AbortController();
+		const session = await openCameraSession({
+			...settings,
+			signal: controller.signal,
+		});
+		if (!session) throw new Error("Expected a compiled camera host.");
+		try {
+			const indices = [40, 43, 51, 52, 47, 49, 45, 68, 43, 757, 1176, 2457];
+			await indices.reduce<Promise<void>>(async (prev, index) => {
+				await prev;
+				const input = Uint8Array.from({ length: width * height * 4 }, (_, k) =>
+					k % 4 === 3
+						? (k * 23 + index) % 256
+						: 255 * (((k * 101 + index * 41) >> 4) & 1)
+				);
+				const frame = { input, seconds: index / 24, duration: 120 };
+				expect(Buffer.compare(await session.draw(frame), render(frame))).toBe(
+					0
+				);
+			}, Promise.resolve());
+		} finally {
+			await session.close();
+		}
+	}, 60000);
+});
