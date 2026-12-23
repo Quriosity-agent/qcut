@@ -140,6 +140,16 @@ const entries = [
 			"6d2a3dfa82017a62025496990835e7edc42141713d6e154aa8dc4b72e5c8154c",
 		"cornerStages": 15,
 	},
+	{
+		resourceId: "7332480052392774975",
+		version: "93e12bc48948045baa2febd65fcc5f07",
+		title: "FXN",
+		assetHash:
+			"f3a0eb6c5ace4a6fdba0860c6293038847869274efb541e067cc330a00fd9e0c",
+		controlHash:
+			"af4ad901094acd0939af00dab1025544846e47710c2cd123f3b83d9656fd43d5",
+		cornerStages: 27,
+	},
 ] as const;
 export const DUAL_CORNER_PROFILES: readonly IndependentGraphProfile[] =
 	entries.map(({ cornerStages, ...identity }) => ({
