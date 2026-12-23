@@ -1,3 +1,4 @@
+import { isRevealLayer, openRevealLayer } from "./layer-reveal.js";
 import { isLightLayer, openLightLayer } from "./layer-light.js";
 import { isDistortion, openDistortion } from "./layer-distortion.js";
 import { isBounce, openBounce } from "./seek-bounce.js";
@@ -288,6 +289,17 @@ export async function openSeekSession({
 		});
 	if (isLightLayer(profile.kind))
 		return openLightLayer({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
+	if (isRevealLayer(profile.kind))
+		return openRevealLayer({
 			kind: profile.kind,
 			profile,
 			data,
