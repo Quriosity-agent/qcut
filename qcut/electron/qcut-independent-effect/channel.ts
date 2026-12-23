@@ -3,6 +3,7 @@ import { createGaussian } from "./gaussian.js";
 import { interpolatedAxis } from "./raster.js";
 export type ChannelKind =
 	| "turbulent-flash"
+	| "scan-glitch"
 	| "soft-blur"
 	| "rgb-jolt"
 	| "screen-wave"
@@ -162,6 +163,7 @@ export function createChannel(settings: Settings) {
 		throw new RangeError("Invalid channel effect dimensions or frame rate.");
 	const draw = {
 		"turbulent-flash": createTurbulentFlash,
+		"scan-glitch": scan,
 		"soft-blur": createGaussian,
 		"rgb-jolt": jolt,
 		"screen-wave": screenWave,
@@ -259,6 +261,118 @@ function radial({ width, height, values = [] }: Settings) {
 					channel: 2,
 				});
 			}
+		return new Uint8Array(result.buffer);
+	};
+}
+
+// Match noise-sine.hpp's 24-bit phase grid. Tiny sine errors can select
+// a different scanline when the texture hash wraps.
+function noiseSine({ x }: { x: number }) {
+	const phase0 = x / (2 * Math.PI);
+	const rem = (phase0 - Math.round(phase0)) * 2;
+	const phase = f(Math.abs(rem - Math.round(rem)) * (rem >= 0 ? 1 : -1));
+	const cell = Math.floor(Math.abs(phase) * 16777216) / 16777216;
+	const gain = f(
+		(cell === 0 ? Math.PI : Math.sin(Math.PI * cell) / cell) - 35e-9
+	);
+	return f(phase * gain);
+}
+
+// Each twelve-tick burst has eight active keys followed by four idle ticks.
+// Entries hold jitter amplitude, cutoff, horizontal drift and vertical phase.
+const scanKeys = [
+	[0.03, 0.9, 0.025, 0.05],
+	[0.01, 0.77, 0.035, 0.04],
+	[0.02, 0.8, 0.05, 0.03],
+	[0.06, 0.65, 0.025, 0.08],
+	[0.065, 0.45, 0.04, 0.07],
+	[0.05, 0.7, 0.035, 0.06],
+	[0.03, 0.35, 0.03, 0.05],
+	[0.04, 0.65, 0.02, 0.02],
+	[0.04, 0.9, 0.035, 0.04],
+	[0.07, 0.68, 0.055, 0.06],
+	[0.06, 0.7, 0.04, 0.15],
+	[0.075, 0.85, 0.02, 0.1],
+	[0.03, 0.44, 0.025, 0.2],
+	[0.035, 0.56, 0.07, 0.1],
+	[0.05, 0.78, 0.006, 0.04],
+	[0.065, 0.89, 0.04, 0.03],
+	[0.073, 0.94, 0.025, 0.08],
+	[0.05, 0.88, 0.025, 0.05],
+	[0.08, 0.65, 0.015, 0.07],
+	[0.05, 0.32, 0.025, 0.03],
+	[0.07, 0.63, 0.0075, 0.09],
+	[0.035, 0.85, 0.075, 0.07],
+	[0.017, 0.92, 0.0175, 0.06],
+	[0.04, 0.95, 0.015, 0.15],
+	[0.038, 0.82, 0.04, 0.03],
+	[0.02, 0.95, 0.035, 0.07],
+	[0.025, 0.82, 0.025, 0.09],
+	[0.08, 0.72, 0.035, 0.08],
+	[0.055, 0.35, 0.02, 0.05],
+	[0.025, 0.25, 0.045, 0.02],
+	[0.06, 0.4, 0.03, 0.01],
+	[0.02, 0.74, 0.025, 0.04],
+	[0.022, 0.87, 0.015, 0.05],
+	[0.04, 0.6, 0.02, 0.02],
+	[0.03, 0.39, 0.035, 0.04],
+	[0.016, 0.24, 0.0275, 0.06],
+	[0.028, 0.49, 0.02, 0.08],
+	[0.02, 0.6, 0.015, 0.05],
+	[0.045, 0.88, 0.01, 0.02],
+	[0.03, 0.85, 0.008, 0.01],
+	[0.014, 0.95, 0.02, 0.04],
+	[0.03, 0.88, 0.026, 0.06],
+	[0.022, 0.64, 0.046, 0.09],
+	[0.034, 0.28, 0.032, 0.08],
+	[0.075, 0.37, 0.016, 0.06],
+	[0.056, 0.54, 0.015, 0.02],
+	[0.012, 0.66, 0.04, 0.01],
+	[0.034, 0.82, 0.02, 0.03],
+];
+function scan({ width, height, values = [] }: Settings) {
+	const [speed = 0.33, intensity = 1, h = 0.75, v = 0.5] = values;
+	const positions = interpolatedAxis({ length: width, other: height });
+	const horizontal = (h - 0.5) * 4;
+	const vertical = ((v - 0.5) * 4 * width) / height;
+	const rows = interpolatedAxis({ length: height, other: width, invert: true });
+	const seeds = rows.map((y) => {
+		const seed = f(noiseSine({ x: f(y * f(12.9898)) }) * f(43758.5453));
+		return (seed - Math.floor(seed)) * 2 - 1;
+	});
+	return ({ input, seconds }: Frame) => {
+		const time = Math.round(seconds * 1e6) / 1e6;
+		const frame = Math.floor(time * (0.5 + 1.5 * speed) * 30) % 72;
+		if (frame % 12 >= 8) return new Uint8Array(input);
+		const [range, threshold, drift, phase] =
+			scanKeys[(frame % 12) + 8 * Math.floor(frame / 12)];
+		const result = new Uint8ClampedArray(input);
+		const sample = sampler({ width, height, input });
+		for (let j = 0; j < height; j++) {
+			const y = rows[j];
+			const random = seeds[j];
+			const jitter =
+				Math.abs(random) >= f(threshold)
+					? random * f(f(range) * f(intensity))
+					: 0;
+			const shift =
+				f(noiseSine({ x: f(y + f(phase)) }) * f(drift)) * f(horizontal);
+			const ty = f(y + f(phase) * f(vertical));
+			const row = (1 - (ty - Math.floor(ty))) * height - 0.5;
+			for (let i = 0; i < width; i++) {
+				const p = (j * width + i) * 4;
+				const uv = f(positions[i] + jitter);
+				const col = (uv - Math.floor(uv)) * width - 0.5;
+				const green = f(uv + shift);
+				result[p] = sample({ x: col, y: j, channel: 0 });
+				result[p + 1] = sample({
+					x: (green - Math.floor(green)) * width - 0.5,
+					y: row,
+					channel: 1,
+				});
+				result[p + 2] = sample({ x: col, y: j, channel: 2 });
+			}
+		}
 		return new Uint8Array(result.buffer);
 	};
 }
