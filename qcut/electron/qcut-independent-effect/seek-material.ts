@@ -1,14 +1,11 @@
+import { openTrail } from "./seek-trails.js";
 import { openSeekParticle } from "./seek-particle.js";
-import type { SeekParticleKind } from "./seek-particle-presets.js";
 import { isLumiLua, openLumiLua } from "./lumi-lua.js";
-import type { LumiLuaKind } from "./lumi-lua-presets.js";
 import { openSeekLight } from "./seek-light.js";
-import type { SeekLightKind } from "./seek-light-presets.js";
-import { openRetro, type RetroKind } from "./seek-retro.js";
+import { openRetro } from "./seek-retro.js";
 import { openOptics } from "./seek-optics.js";
 import type { OpticsKind } from "./seek-optics-presets.js";
 import { openSeekBlur } from "./seek-blur.js";
-import type { SeekBlurKind } from "./seek-blur-presets.js";
 import { openFlashSession } from "./seek-flash.js";
 import { openMaterialSession } from "./lumi-session.js";
 import { decodeMaterialTextures, readMaterial } from "./screen-asset.js";
@@ -92,7 +89,6 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 		seconds: number;
 		duration: number;
 	}) {
-		if (isLumiLua(profile.kind)) return 0;
 		switch (profile.kind) {
 			case "swing":
 			case "signal":
@@ -114,32 +110,7 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 				return Math.min(pivot.angle, (seconds * 20) ** 2.2);
 			case "flash":
 				return Math.floor(seconds * rate * 3) % 4;
-			case "fisheye-strip":
-			case "fisheye-rim":
-			case "chromatic-open":
-			case "mermaid":
-			case "uneasy":
-			case "angel-rays":
-			case "quality-90":
-			case "tape-grain":
-			case "paper-frame":
-			case "countdown":
-			case "film-countdown":
-			case "film-border":
-			case "film-border-ii":
-			case "surveillance":
-			case "star-rush":
-			case "heart-river":
-			case "doodle":
-			case "sakura":
-			case "blue-line":
-			case "tilt-shift":
-			case "midnight":
-			case "cross-shake":
-			case "spin-focus":
-			case "flare":
-			case "strobe":
-			case "frost":
+			default:
 				return 0;
 		}
 	}
@@ -167,17 +138,7 @@ function fragmentSource({
 	width,
 	height,
 }: {
-	kind: Exclude<
-		SeekPreset["kind"],
-		| "flare"
-		| "strobe"
-		| SeekBlurKind
-		| OpticsKind
-		| RetroKind
-		| SeekLightKind
-		| SeekParticleKind
-		| LumiLuaKind
-	>;
+	kind: keyof typeof timeUniforms | "frost" | "flash";
 	bytes: Buffer;
 	width: number;
 	height: number;
@@ -246,6 +207,17 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (profile.kind === "vertigo-trail" || profile.kind === "rainbow-trail")
+		return openTrail({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
 	if (isLumiLua(profile.kind))
 		return openLumiLua({
 			profile,
