@@ -197,6 +197,8 @@ static int run(NSDictionary *options) {
     return feof(stdin) ? 0 : 8;
 }
 
+#include "camera-renderer.h"
+
 int main() {
     @autoreleasepool {
         uint32_t length;
@@ -204,8 +206,9 @@ int main() {
         NSMutableData *data = [NSMutableData dataWithLength:length];
         if (!readBytes(data.mutableBytes,length)) return 10;
         NSDictionary *config = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        if (![config isKindOfClass:[NSDictionary class]] ||
-            ![config[@"source"] isKindOfClass:[NSString class]]) return 11;
+        if (![config isKindOfClass:[NSDictionary class]]) return 11;
+        if (config[@"camera"]) return camera::run(config);
+        if (![config[@"source"] isKindOfClass:[NSString class]]) return 11;
         CGLPixelFormatAttribute attributes[] = {kCGLPFAOpenGLProfile,
             (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core,kCGLPFAAccelerated,
             (CGLPixelFormatAttribute)0};
