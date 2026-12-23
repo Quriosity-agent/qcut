@@ -1,4 +1,4 @@
-import { sourceComposite } from "./source-composite.js";
+import { sourceComposite, sourceOverStage } from "./source-composite.js";
 import { holdExposure } from "./exposure-cache.js";
 import { numbers, readAnimationLiteral } from "./animation-literal.js";
 import { fragment, materialStages, openGraphSession } from "./seek-graph.js";
@@ -48,10 +48,12 @@ function comic(session: LayerSession) {
 				},
 			},
 			{
+				sourceAlpha: true,
 				source: fragment({ bytes: alpha }),
 				inputs: { u_InputTex: 0, u_OutputTex: 1 },
 				uniforms: {},
 			},
+			sourceOverStage({ layer: 2 }),
 		],
 		clock: () => [],
 	});
@@ -108,11 +110,7 @@ export async function openExposure({
 	kind,
 	...session
 }: LayerSession & { kind: ExposureKind }) {
-	if (kind === "comic-triptych")
-		return sourceComposite({
-			session: await comic(session),
-			coverage: "source-alpha",
-		});
+	if (kind === "comic-triptych") return comic(session);
 	const {
 		frameRate,
 		width,
