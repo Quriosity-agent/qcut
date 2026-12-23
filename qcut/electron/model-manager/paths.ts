@@ -6,6 +6,7 @@ const versions = {
 	"body-photo": "2026.12.22",
 	"filter-v50": "v5.0.0",
 	"filter-v51": "v5.1.0",
+	"filter-scenes": "v1.0.0",
 } as const;
 
 export type ModelFeature = keyof typeof versions;
