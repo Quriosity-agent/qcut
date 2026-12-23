@@ -30,6 +30,7 @@ static int run(NSDictionary *config) {
     std::vector<Pixel> layer(exposure || ramp || push ? w*h : 0);
     std::vector<Pixel> temp(turn || spring ? w*h : 0);
     TurnRenderer renderer;
+    if (turn) renderer.prepare(w,h,table.data());
     uint32_t count;
     size_t bytes = input.size()*sizeof(Pixel);
     while (readBytes(&count, sizeof(count))) {
