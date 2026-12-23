@@ -1,4 +1,9 @@
 import {
+	SEEK_PARTICLE_PRESETS,
+	type SeekParticleKind,
+} from "./seek-particle-presets.js";
+import { LUMI_LUA_PRESETS, type LumiLuaKind } from "./lumi-lua-presets.js";
+import {
 	SEEK_LIGHT_PRESETS,
 	type SeekLightKind,
 } from "./seek-light-presets.js";
@@ -13,6 +18,8 @@ import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
+		| LumiLuaKind
+		| SeekParticleKind
 		| SeekLightKind
 		| RetroKind
 		| OpticsKind
@@ -47,6 +54,8 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
 	...SEEK_LIGHT_PRESETS,
+	...SEEK_PARTICLE_PRESETS,
+	...LUMI_LUA_PRESETS,
 	...SEEK_RETRO_PRESETS,
 	...SEEK_FILM_PRESETS,
 	{
