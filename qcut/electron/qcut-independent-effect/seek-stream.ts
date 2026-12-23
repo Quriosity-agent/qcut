@@ -152,7 +152,8 @@ export async function openTextureSequences({
 				? null
 				: createCanvas(strip.width, strip.height);
 			async function decode({ png }: { png: Buffer }) {
-				if (!canvas)
+				// Indexed animation strips can contain individual true-color frames.
+				if (!canvas || (sequence.paletteAlpha && png[25] === 6))
 					return decodeLayerPng({
 						png,
 						width: strip.width,
