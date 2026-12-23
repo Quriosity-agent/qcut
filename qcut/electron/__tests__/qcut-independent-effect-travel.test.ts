@@ -12,7 +12,7 @@ const positions = [
 ];
 const reference = {
 	"turn-view": [
-		156, 103, 124, 112, 87, 24, 183, 65, 143, 0, 119, 227, 101, 248,
+		156, 103, 124, 112, 87, 24, 183, 66, 143, 0, 119, 227, 101, 248,
 	],
 	"spring-view": [
 		168, 164, 185, 169, 100, 93, 167, 121, 74, 68, 73, 129, 159, 100,
@@ -123,4 +123,34 @@ it("advances the radial push by ten microseconds per complete loop", () => {
 it("keeps the shake on a complete three-second envelope", () => {
 	const draw = createTravel({ kind: "shake-view", width, height });
 	expect(draw({ input, seconds: 121 })).toEqual(draw({ input, seconds: 1 }));
+});
+
+it.each([
+	{
+		seconds: 0.921667,
+		expected: [
+			156, 121, 121, 165, 78, 182, 87, 173, 87, 130, 113, 95, 156, 199, 113, 78,
+			113, 208, 87, 182, 43,
+		],
+	},
+	{
+		seconds: 0.928333,
+		expected: [
+			130, 94, 94, 137, 72, 151, 65, 144, 79, 94, 101, 58, 130, 173, 94, 65, 86,
+			166, 72, 151, 36,
+		],
+	},
+])("matches native turn highlights at $seconds seconds", ({
+	seconds,
+	expected,
+}) => {
+	const portrait = Uint8Array.from({ length: 25 * 41 * 4 }, (_, i) =>
+		i % 4 === 3 ? 255 : (i * 137 + 19) % 31
+	);
+	const draw = createTravel({ kind: "turn-view", width: 25, height: 41 });
+	const frame = draw({ input: portrait, seconds });
+	const pixels = [0, 24, 500, 512, 524, 1000, 1024];
+	expect(
+		pixels.flatMap((i) => Array.from(frame.subarray(i * 4, i * 4 + 3)))
+	).toEqual(expected);
 });
