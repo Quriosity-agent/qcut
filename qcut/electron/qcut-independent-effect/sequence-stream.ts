@@ -24,7 +24,31 @@ export type SequenceFiles = Pick<
 	| "digits"
 	| "size"
 	| "sha256"
->;
+> & { fileNumbers?: readonly number[] };
+
+export function sequenceNames({
+	profile,
+}: {
+	profile: Pick<
+		SequenceFiles,
+		"prefix" | "frames" | "digits" | "startIndex" | "fileNumbers"
+	>;
+}) {
+	const { fileNumbers, frames, prefix, digits = 1, startIndex = 0 } = profile;
+	if (
+		fileNumbers &&
+		(fileNumbers.length !== frames ||
+			fileNumbers.some((value) => !Number.isSafeInteger(value) || value < 0))
+	)
+		throw new Error("Invalid texture sequence numbers.");
+	return Array.from(
+		{ length: frames },
+		(_, index) =>
+			prefix +
+			String(fileNumbers?.[index] ?? index + startIndex).padStart(digits, "0") +
+			".png"
+	);
+}
 
 function locations({
 	root,
@@ -39,16 +63,7 @@ function locations({
 		profile.packageHash,
 		profile.directory
 	);
-	const names = Array.from(
-		{ length: profile.frames },
-		(_, index) =>
-			profile.prefix +
-			String(index + (profile.startIndex ?? 0)).padStart(
-				profile.digits ?? 1,
-				"0"
-			) +
-			".png"
-	);
+	const names = sequenceNames({ profile });
 	return { directory, names };
 }
 
