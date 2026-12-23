@@ -1,3 +1,7 @@
+import { SEEK_RETRO_PRESETS } from "./seek-retro-presets.js";
+import { SEEK_FILM_PRESETS } from "./seek-film-presets.js";
+import type { RetroKind } from "./seek-retro.js";
+import type { TextureSequence } from "./seek-stream.js";
 import { SEEK_OPTICS_PRESETS, type OpticsKind } from "./seek-optics-presets.js";
 import { SEEK_BLUR_PRESETS } from "./seek-blur-presets.js";
 import type { PresetControls } from "./animated-presets.js";
@@ -5,6 +9,7 @@ import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
+		| RetroKind
 		| OpticsKind
 		| "swing"
 		| "pulse"
@@ -31,10 +36,13 @@ export interface SeekPreset extends PresetControls {
 	animation?: MaterialPin;
 	stages?: readonly MaterialPin[];
 	textures: readonly TexturePin[];
+	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
+	...SEEK_RETRO_PRESETS,
+	...SEEK_FILM_PRESETS,
 	{
 		"family": "seek",
 		"kind": "swing",
