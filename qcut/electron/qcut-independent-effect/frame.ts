@@ -1,3 +1,4 @@
+import { createVignette } from "./vignette.js";
 import { renderFade } from "./fade.js";
 import type {
 	JianyingEffectAdjustValue,
@@ -43,11 +44,13 @@ export function createIndependentEffectFrame({
 	width,
 	height,
 	adjustValues = [],
+	vignette,
 }: {
 	definition: Pick<JianyingEffectDefinition, "effectId" | "packageHash">;
 	width: number;
 	height: number;
 	adjustValues?: JianyingEffectAdjustValue[];
+	vignette?: Omit<Parameters<typeof createVignette>[0], "width" | "height">;
 }) {
 	if (
 		![width, height].every(
@@ -57,7 +60,8 @@ export function createIndependentEffectFrame({
 	)
 		throw new Error("Invalid independent effect dimensions.");
 	const profile = independentEffectProfile(definition);
-	const amount = adjustValues[0]?.value ?? 0.5;
+	const amount =
+		adjustValues[0]?.value ?? (profile.kind === "vignette" ? 1 : 0.5);
 	if (
 		adjustValues.length > 1 ||
 		(adjustValues.length &&
@@ -67,6 +71,17 @@ export function createIndependentEffectFrame({
 		amount > 1
 	)
 		throw new Error(`Invalid adjustment for ${profile.name}`);
+	if (profile.kind === "vignette") {
+		if (!vignette) throw new Error("Missing vignette texture.");
+		const draw = createVignette({ ...vignette, width, height });
+		return ({
+			input,
+		}: {
+			input: Uint8Array;
+			seconds?: number;
+			duration?: number;
+		}) => draw({ input, amount });
+	}
 	const dimensions = { width, height, amount };
 	const mosaic =
 		profile.kind === "mosaic" ? createMosaic(dimensions) : undefined;
