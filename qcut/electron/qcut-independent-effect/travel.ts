@@ -1,5 +1,5 @@
 import { sampler } from "./channel-texture.js";
-import { ease } from "./camera-path.js";
+import { TRIMMED_CAMERA_PERIOD, ease } from "./camera-path.js";
 import { createRamp } from "./travel-ramp.js";
 import { cameraZoom } from "./travel-zoom.js";
 
@@ -165,7 +165,7 @@ export function createTravel({
 				time: clock % 2.96,
 				first: elapsed === 0,
 			});
-		const time = clock % 3;
+		const time = clock % TRIMMED_CAMERA_PERIOD;
 		if (camera) return camera({ input, time });
 		return cameraZoom({ input, width, height, time, size, h, v });
 	};
