@@ -4,6 +4,7 @@ import {
 	filterSkinProvider,
 	type FilterSkinProvider,
 } from "./skin-provider.js";
+import { createSceneMaskSource } from "./scene-mask-source.js";
 import { createSteamDecoder } from "./steam-sequence.js";
 import { spawn } from "node:child_process";
 import { parseFilterLabRenderLocalEffectRequest } from "../jianying-filter/jianying-filter-lab-request.js";
@@ -64,6 +65,10 @@ function sessionMaskSource({
 	graph?: IndependentGraphData;
 	maskProvider?: FilterSkinProvider;
 }) {
+	if (graph?.profile.kind === "portrait-dual-lut")
+		return createSceneMaskSource({ kind: "portrait", short: 360 });
+	if (graph?.profile.kind === "polarizer")
+		return createSceneMaskSource({ kind: "portrait", short: 192 });
 	if (!graph?.profile.dualLut) return;
 	const { profile } = graph;
 	const provider =
@@ -94,7 +99,12 @@ export async function createIndependentFilterSession(
 	)
 		throw new Error("Graph data does not match the requested filter identity.");
 	const graphMode = Boolean(options.graph);
-	if (options.maskSource && !options.graph?.profile.dualLut)
+	const portrait =
+		options.graph?.profile.kind === "portrait-dual-lut" ||
+		options.graph?.profile.kind === "polarizer";
+	if (portrait && (options.maskProvider || options.maskSource?.provider))
+		throw new Error("Portrait LUTs require a person matte.");
+	if (options.maskSource && !portrait && !options.graph?.profile.dualLut)
 		throw new Error("A skin mask source requires a dual LUT graph.");
 	const maskSource = options.maskSource ?? sessionMaskSource(options);
 	const provider = options.graph
@@ -221,7 +231,10 @@ export async function createIndependentFilterSession(
 			child.kill("SIGKILL");
 		}
 		const independentMask =
-			maskSource?.provider && maskSource.provider !== "jianying-local-skin-v1";
+			maskSource &&
+			(portrait ||
+				(maskSource.provider &&
+					maskSource.provider !== "jianying-local-skin-v1"));
 		if (independentMask) await maskSource.dispose();
 		await exited;
 		await tail;
@@ -316,7 +329,7 @@ export async function createIndependentFilterSession(
 						width,
 						height,
 						rgba: new Uint8Array(rgba),
-						...(maskSource
+						...(maskSource && !portrait
 							? {
 									maskProvider:
 										maskSource.provider ?? ("jianying-local-skin-v1" as const),
