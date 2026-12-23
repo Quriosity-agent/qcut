@@ -1,4 +1,4 @@
-import { effectEncodeArgs } from "./media-args.js";
+import { effectDecodeFilter, effectEncodeArgs } from "./media-args.js";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -8,7 +8,6 @@ import type {
 	JianyingEffectDefinition,
 } from "./jianying-effect-contract.js";
 import { getFFmpegPath } from "../ffmpeg/paths.js";
-import { buildJianyingRawDecodeFilter } from "../jianying-transition/video-filters.js";
 import { jianyingModelDirectory } from "./model-directory.js";
 import type { JianyingEffectRuntimeInspection } from "./runtime-discovery.js";
 
@@ -247,7 +246,7 @@ export async function renderJianyingEffectClip({
 				"-i",
 				inputPath,
 				"-vf",
-				buildJianyingRawDecodeFilter({ fps: frameRate, width, height }),
+				effectDecodeFilter({ fps: frameRate, width, height }),
 				"-f",
 				"rawvideo",
 				"-pix_fmt",
