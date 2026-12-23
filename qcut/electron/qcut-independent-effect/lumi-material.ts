@@ -64,18 +64,20 @@ export function adaptLumiFragment({ text }: { text: string }) {
 		!match[1].includes("varying vec2 vUv;")
 	)
 		throw new Error("Unexpected effect source.");
-	// A 10-unit plane viewed from 10 units away with a 53.1 degree vertical FOV.
-	const scale = 2 * Math.tan((53.1 * Math.PI) / 360);
-	const fragment = match[1]
+	// The authored fade span folds to 0.8 before conversion to float.
+	const standardFade =
+		/const\s+float\s+fadeInEnd\s*=\s*0\.1\s*;/.test(match[1]) &&
+		/const\s+float\s+fadeOutStart\s*=\s*0\.9\s*;/.test(match[1]);
+	const body = standardFade
+		? match[1].replace(
+				/\(progress\s*-\s*fadeInEnd\)\s*\/\s*\(fadeOutStart\s*-\s*fadeInEnd\)/g,
+				"((progress - fadeInEnd) * 1.25)"
+			)
+		: match[1];
+	const fragment = body
 		.replace(/\bsample\b/g, "qcutSample")
 		.replace(/precision\s+\w+\s+\w+\s*;/g, "")
-		.replace(/\b(highp|mediump|lowp)\b/g, "")
-		.replace(
-			"varying vec2 vUv;",
-			`varying vec2 vUv;
-#define vUv ((vUv - vec2(0.5)) * ${scale} + vec2(0.5))
-`
-		);
+		.replace(/\b(highp|mediump|lowp)\b/g, "");
 	return `#version 410 core
 #define texture2D texture
 #define varying in
@@ -95,6 +97,7 @@ export async function loadLumiMaterial({
 	const data = profile && (await verifiedMaterial({ profile, signal }));
 	if (!data) throw new Error("Missing or invalid local QCut effect material.");
 	return {
+		projected: true,
 		source: adaptLumiFragment({ text: data.fragment.toString("utf8") }),
 		uniforms: defaults({ text: data.pass.toString("utf8") }),
 	};
@@ -117,7 +120,8 @@ export function lumiClock({
 		speed > 1
 	)
 		throw new Error("Invalid effect clock.");
-	const rate = Math.fround(speed);
+	// The scene evaluates time in double precision until the uniform upload.
+	const rate = speed;
 	const duration = rate <= 0.5 ? 6 - 6 * rate : 4.5 - 3 * rate;
 	const phase = ((Math.round(seconds * 1e6) / 1e6) % duration) / duration;
 	const delayed = clock === "delayed";
