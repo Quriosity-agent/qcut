@@ -75,12 +75,18 @@ float3 sampleDualCube(texture3d<float> cube, sampler sampling, float3 color, uin
 
 fragment float4 dualFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
     constant GraphConfig& graph [[buffer(1)]], constant DualConfig& dual [[buffer(2)]],
-    texture2d<float> source [[texture(0)]], texture3d<float> background [[texture(1)]],
+    texture2d<float> original [[texture(3)]], texture2d<float> source [[texture(0)]], texture3d<float> background [[texture(1)]],
     texture3d<float> skin [[texture(4)]], texture2d<float> mask [[texture(5)]], sampler sampling [[sampler(0)]]) {
     if (dual.sharpen > 0 && params.stage == 0)
         return graphSharpen(source, sampling, in.uv, params, dual.sharpen);
     float4 pixel = source.sample(sampling, in.uv);
     float weight = mask.sample(sampling, float2(in.uv.x, 1.0 - in.uv.y)).r;
+    if (graph.detailVariant == 64 && params.stage > 0) {
+        // The compositor overlays the premultiplied RGBA8 grain result on the original frame.
+        float delta = filmGrain(in.noiseUV, params.seconds, params.strength * 0.7);
+        float4 layer = rgba8Store(fma(float4(delta), pixel.aaaa, pixel));
+        return layer + original.read(uint2(in.position.xy)) * (1.0 - layer.a);
+    }
     float3 bg = sampleDualCube(background, sampling, pixel.rgb, dual.sampling);
     float3 face = sampleDualCube(skin, sampling, pixel.rgb, dual.sampling);
     if (dual.sampling == 0 && graph.alphaWeighted && dual.backgroundStrength == 1 && dual.skinStrength == 1) {
