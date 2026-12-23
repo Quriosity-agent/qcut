@@ -135,6 +135,12 @@ export function independentEffectLibrary({
 } {
 	const categories: JianyingEffectCategory[] = [
 		{ id: "37381", name: "暗黑", panel: "effects2", categoryIds: ["37381"] },
+		{
+			id: "5913770",
+			name: "投影",
+			panel: "effects2",
+			categoryIds: ["5913770"],
+		},
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
 		{ id: "39539", name: "扭曲", panel: "effects2", categoryIds: ["39539"] },
 		{ id: "7729", name: "氛围", panel: "effects2", categoryIds: ["7729"] },
