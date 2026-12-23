@@ -1,3 +1,4 @@
+import { SIGNAL_PRESETS } from "./signal-presets.js";
 import { LUMI_PRESETS } from "./lumi-presets.js";
 import { CHANNEL_PRESETS } from "./channel-presets.js";
 import { PROCEDURAL_PRESETS } from "./procedural-presets.js";
@@ -97,6 +98,7 @@ const profiles = [
 	...PROCEDURAL_PRESETS,
 	...SEQUENCE_PRESETS,
 	...CHANNEL_PRESETS,
+	...SIGNAL_PRESETS,
 	...LUMI_PRESETS,
 ];
 
@@ -141,6 +143,8 @@ export function independentEffectLibrary({
 			panel: "effects2",
 			categoryIds: ["5913770"],
 		},
+		{ id: "39264", name: "DV", panel: "effects2", categoryIds: ["39264"] },
+		{ id: "34204", name: "装饰", panel: "effects2", categoryIds: ["34204"] },
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
 		{ id: "39539", name: "扭曲", panel: "effects2", categoryIds: ["39539"] },
 		{ id: "7729", name: "氛围", panel: "effects2", categoryIds: ["7729"] },
