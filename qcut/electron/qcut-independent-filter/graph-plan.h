@@ -13,7 +13,7 @@ struct GraphStage {
 };
 
 std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t width, uint32_t height, bool dualSharpen = false) {
-    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12, 17, 1, 1};
+    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12, 17, 1, 1, 6};
     if (kind >= std::size(counts)) throw std::runtime_error("Unknown graph topology");
     std::vector<GraphStage> plan;
     uint32_t count = kind == 11 && dualSharpen ? 2 : counts[kind];
@@ -33,9 +33,9 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
         return plan;
     }
     if (kind == 11 && variant != 0) {
-        if (dualSharpen || (variant != 3 && variant != 9 && variant != 11 && variant != 15))
+        if (dualSharpen || (variant != 3 && variant != 9 && variant != 11 && variant != 15 && variant != 27))
             throw std::runtime_error("Invalid dual corner topology");
-        count = variant == 15 ? 4 : variant == 11 ? 3 : 2;
+        count = (variant == 27 || variant == 15) ? 4 : variant == 11 ? 3 : 2;
     }
     for (uint32_t index = 0; index < count; ++index)
         plan.push_back({width, height, float(width), float(height), int(index) - 1, -1});
@@ -48,7 +48,7 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
         plan[10].overlay = 5;
         return plan;
     }
-    const bool detail = kind == 13 || kind == 4 || kind == 7 || kind == 8;
+    const bool detail = kind == 16 || kind == 13 || kind == 4 || kind == 7 || kind == 8;
     if (!detail) return plan;
     const uint32_t offset = kind == 7 ? 2 : kind == 8 ? 6 : 0;
     const bool resample = kind == 4 && variant == 2;
