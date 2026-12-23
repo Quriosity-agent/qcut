@@ -37,7 +37,9 @@ export function createPlateClock({
 		| "keyDuration"
 		| "cycleDuration"
 		| "loop"
+		| "fadeIn"
 		| "fadeOut"
+		| "endHold"
 	>;
 	value?: number;
 	frameRate?: number;
@@ -80,7 +82,7 @@ export function createPlateClock({
 		const requested = sourceFrame({ time: t });
 		const target = looping
 			? requested % profile.frames
-			: Math.min(profile.frames - 1, requested);
+			: Math.min(profile.frames - (profile.endHold ? 0 : 1), requested);
 		if (frameRate) delay = seekDelay({ elapsed, rate: frameRate });
 		else if (target < last) delay = target === 0 || looping ? 0 : 1;
 		last = target;
@@ -98,7 +100,13 @@ export function createPlateClock({
 						remap({ progress: (3 - t) * fadeRate })
 					)
 				: 1;
-		return { index: Math.max(0, target - delay), opacity };
+		const index = Math.min(profile.frames - 1, Math.max(0, target - delay));
+		return {
+			index,
+			opacity: profile.fadeIn
+				? Math.min(opacity, remap({ progress: t / profile.fadeIn }))
+				: opacity,
+		};
 	};
 }
 function dodge({ base, source }: { base: number; source: number }) {
@@ -129,13 +137,15 @@ export function compositePlate({
 		for (let j = i; j < i + 3; j++) {
 			const base = input[j];
 			const pixel =
-				blend === "color-dodge"
-					? dodge({ base, source: plate[j] })
-					: blend === "lighten"
-						? Math.max(base, plate[j] * gain)
-						: packed
-							? plate[j] + base * (1 - alpha / 255)
-							: base + ((255 - base) * plate[j]) / 255;
+				blend === "add"
+					? Math.min(255, base + plate[j])
+					: blend === "color-dodge"
+						? dodge({ base, source: plate[j] })
+						: blend === "lighten"
+							? Math.max(base, plate[j] * gain)
+							: packed
+								? plate[j] + base * (1 - alpha / 255)
+								: base + ((255 - base) * plate[j]) / 255;
 			out[j] = base + (pixel - base) * opacity;
 		}
 	}
