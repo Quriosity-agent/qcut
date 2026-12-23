@@ -107,6 +107,9 @@ export function effectControls({ profile }: { profile: PresetControls }) {
 			minimum: 0,
 			maximum: 1,
 		});
+	for (const { key, defaultValue } of profile.extraControls ?? []) {
+		parameters.push({ key, defaultValue, minimum: 0, maximum: 1 });
+	}
 	return parameters;
 }
 
