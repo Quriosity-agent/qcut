@@ -32,6 +32,7 @@ export function cameraPath({
 	b: q,
 	y = 0.5,
 	finishY: b = 0.5,
+	controlY,
 }: {
 	start: number;
 	end: number;
@@ -39,10 +40,15 @@ export function cameraPath({
 	b: number;
 	y?: number;
 	finishY?: number;
+	controlY?: readonly [number, number];
 }) {
 	const curve = ({ u }: { u: number }) => ({
 		x: x * (1 - u) ** 3 + 3 * u * (1 - u) * ((1 - u) * p + u * q) + a * u ** 3,
-		y: y + (b - y) * u * u * (3 - 2 * u),
+		y: controlY
+			? y * (1 - u) ** 3 +
+				3 * u * (1 - u) * ((1 - u) * controlY[0] + u * controlY[1]) +
+				b * u ** 3
+			: y + (b - y) * u * u * (3 - 2 * u),
 	});
 	let prior = curve({ u: 0 });
 	const lengths = [0];
