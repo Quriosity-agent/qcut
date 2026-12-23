@@ -1,9 +1,14 @@
+import { noiseSine, sampler } from "./channel-texture.js";
+import { type RefractionKind, createRefraction } from "./refraction.js";
+import { createDefocus } from "./defocus.js";
 import { createTurbulentFlash } from "./turbulent-flash.js";
 import { createGaussian } from "./gaussian.js";
 import { interpolatedAxis } from "./raster.js";
 export type ChannelKind =
 	| "turbulent-flash"
 	| "scan-glitch"
+	| RefractionKind
+	| "defocus"
 	| "soft-blur"
 	| "rgb-jolt"
 	| "screen-wave"
@@ -22,28 +27,6 @@ interface Frame {
 }
 const f = Math.fround;
 
-function sampler({
-	width,
-	height,
-	input,
-}: {
-	width: number;
-	height: number;
-	input: Uint8Array;
-}) {
-	return ({ x, y, channel }: { x: number; y: number; channel: number }) => {
-		const px = Math.max(0, Math.min(width - 1, Math.round(x * 256) / 256));
-		const py = Math.max(0, Math.min(height - 1, Math.round(y * 256) / 256));
-		const x0 = Math.floor(px),
-			y0 = Math.floor(py);
-		const a = (y0 * width + x0) * 4 + channel;
-		const b = a + (x0 + 1 < width ? 4 : 0),
-			dy = y0 + 1 < height ? width * 4 : 0;
-		const top = input[a] + (input[b] - input[a]) * (px - x0);
-		const bottom = input[a + dy] + (input[b + dy] - input[a + dy]) * (px - x0);
-		return top + (bottom - top) * (py - y0);
-	};
-}
 const zoomKeys = [1, 1.07, 1.1, 1.13, 1.17, 1.2, 1.2];
 
 function jolt({ width, height, values = [] }: Settings) {
@@ -161,15 +144,20 @@ export function createChannel(settings: Settings) {
 		frameRate <= 0
 	)
 		throw new RangeError("Invalid channel effect dimensions or frame rate.");
-	const draw = {
-		"turbulent-flash": createTurbulentFlash,
-		"scan-glitch": scan,
-		"soft-blur": createGaussian,
-		"rgb-jolt": jolt,
-		"screen-wave": screenWave,
-		grain,
-		"radial-fringe": radial,
-	}[settings.kind](settings);
+	const kind = settings.kind;
+	const draw =
+		kind === "strong-sharpen" || kind === "rgb-glitch-ii"
+			? createRefraction({ ...settings, kind })
+			: {
+					"defocus": createDefocus,
+					"turbulent-flash": createTurbulentFlash,
+					"scan-glitch": scan,
+					"soft-blur": createGaussian,
+					"rgb-jolt": jolt,
+					"screen-wave": screenWave,
+					grain,
+					"radial-fringe": radial,
+				}[kind](settings);
 	return ({ input, seconds }: Frame) => {
 		if (!Number.isFinite(seconds) || seconds < 0)
 			throw new RangeError("Invalid channel effect time.");
@@ -263,19 +251,6 @@ function radial({ width, height, values = [] }: Settings) {
 			}
 		return new Uint8Array(result.buffer);
 	};
-}
-
-// Match noise-sine.hpp's 24-bit phase grid. Tiny sine errors can select
-// a different scanline when the texture hash wraps.
-function noiseSine({ x }: { x: number }) {
-	const phase0 = x / (2 * Math.PI);
-	const rem = (phase0 - Math.round(phase0)) * 2;
-	const phase = f(Math.abs(rem - Math.round(rem)) * (rem >= 0 ? 1 : -1));
-	const cell = Math.floor(Math.abs(phase) * 16777216) / 16777216;
-	const gain = f(
-		(cell === 0 ? Math.PI : Math.sin(Math.PI * cell) / cell) - 35e-9
-	);
-	return f(phase * gain);
 }
 
 // Each twelve-tick burst has eight active keys followed by four idle ticks.
