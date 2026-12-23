@@ -120,3 +120,46 @@ describe("light graph controls", () => {
 		).toThrow("Invalid chromatic motion track");
 	});
 });
+
+describe("chromatic opening", () => {
+	const config = {
+		...settings,
+		kind: "chromatic-open" as const,
+		width: 320,
+		height: 180,
+	};
+	it("applies the authored initial blackout before easing the displacement", () => {
+		const { clock } = lightGraph(config);
+		expect(clock({ seconds: 0.09 })).toEqual([0, 0]);
+		expect(clock({ seconds: 0.1 })[1]).toBeCloseTo(1, 3);
+		expect(clock({ seconds: 0.105 })[1]).toBeGreaterThan(0.5);
+		expect(clock({ seconds: 0.5 })).toEqual([1, 0]);
+		expect(clock({ seconds: 0 })).toEqual([0, 0]);
+	});
+	it("keeps zero strength, restores source alpha and scales vertical chromatic shift by aspect ratio", () => {
+		const flow = Buffer.from(
+			"uniform float intensity;uniform float flag;void main(){gl_FragColor=vec4(flag*intensity);}"
+		);
+		const { clock, passes } = lightGraph({
+			...config,
+			values: [0, 0, 1, 0, 0],
+			fragments: [...settings.fragments.slice(0, 2), flow],
+		});
+		expect(clock({ seconds: 0.3 })).toEqual([0, 0]);
+		expect(clock({ seconds: 0.5 })).toEqual([1, 0]);
+		expect(passes[0].uniforms).toMatchObject({
+			horizontalMove: 1,
+			verticalMove: -320 / 180,
+		});
+		expect(passes[1].uniforms.alphaFactor).toBe(0);
+		expect(passes[2].inputs).toMatchObject({
+			original: 0,
+			inputImageTexture2: -2,
+		});
+		expect(passes[2].source).toContain("pixel.a=texture(original,vUv).a");
+		expect(passes[2].source).toContain("float intensity=qClock.y");
+		expect(() => lightGraph({ ...config, fragments: [] })).toThrow(
+			"Missing chromatic layers"
+		);
+	});
+});
