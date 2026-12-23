@@ -1,4 +1,4 @@
-import { ease } from "./camera-path.js";
+import { TRIMMED_CAMERA_PERIOD, ease } from "./camera-path.js";
 import { springCenter } from "./travel-spring.js";
 
 export type StageKind = "turn-view" | "spring-view" | "shake-view";
@@ -104,7 +104,7 @@ export function cameraStage({
 	const clock = Math.round(seconds * 1e6) / 1e6;
 	const scaled = clock * (0.5 + (values[0] ?? 1 / 3) * 1.5);
 	if (kind === "turn-view") return turn({ time: scaled % 2.96 });
-	const time = scaled % 3;
+	const time = scaled % (kind === "spring-view" ? TRIMMED_CAMERA_PERIOD : 3);
 	if (kind === "spring-view") return spring({ time });
 	// The shaker follows the playback clock. Speed affects only the radial blur envelope.
 	const z = 4 * Math.PI * clock,
