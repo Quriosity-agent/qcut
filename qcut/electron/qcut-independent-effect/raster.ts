@@ -21,9 +21,11 @@ function roundBits({
 export function interpolatedAxis({
 	length,
 	other,
+	invert = false,
 }: {
 	length: number;
 	other: number;
+	invert?: boolean;
 }) {
 	const invArea = roundBits({
 		value: roundBits({ value: 1 / (length * other), bits: 28 }),
@@ -36,9 +38,11 @@ export function interpolatedAxis({
 	const coords = new Float32Array(length);
 	const bits = new Uint32Array(coords.buffer);
 	for (let start = 0; start < length; start += 32) {
-		const origin = rounded({ value: start * slope });
+		const origin = rounded({
+			value: invert ? 1 - start * slope : start * slope,
+		});
 		for (let i = start; i < Math.min(start + 32, length); i++) {
-			const value = origin + (i - start + 0.5) * step;
+			const value = origin + (i - start + 0.5) * (invert ? -step : step);
 			coords[i] = value;
 			if (coords[i] > value) bits[i]--;
 		}
