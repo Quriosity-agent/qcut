@@ -26,7 +26,7 @@ static GLuint compile(GLenum kind, const char *source) {
     return shader;
 }
 
-static GLuint loadProgram(NSString *source) {
+static GLuint loadProgram(NSString *source, const char *customVertex = nullptr) {
     const char *vertex = R"(#version 410 core
 layout(location=0) in vec2 column;
 uniform bool projection;
@@ -42,7 +42,7 @@ void main() {
     vUv = vec2(column.y, y);
     gl_Position = vec4(vec2(column.x, (y - 0.5) * 10.) * 2.0013144, 0., 10.);
 })";
-    GLuint vs = compile(GL_VERTEX_SHADER, vertex);
+    GLuint vs = compile(GL_VERTEX_SHADER, customVertex ? customVertex : vertex);
     GLuint fs = compile(GL_FRAGMENT_SHADER, source.UTF8String);
     if (!vs || !fs) return 0;
     GLuint program = glCreateProgram();
@@ -131,6 +131,8 @@ static bool opaque(const std::vector<uint8_t>& rgba) {
     return true;
 }
 
+#include "lumi-screen.h"
+
 static int run(NSDictionary *options) {
     int w = [options[@"width"] intValue], h = [options[@"height"] intValue];
     if (w < 1 || h < 1 || w > 16384 || h > 16384 || w * h > 4096 * 4096) return 2;
@@ -155,14 +157,17 @@ static int run(NSDictionary *options) {
     glEnableVertexAttribArray(0);
     // The authored screen pass samples a square intermediate even for portrait media.
     constexpr int side = 1024;
-    GLuint input = texture(w, h), square = texture(side, side);
-    GLuint effectTarget = target(square), outputTarget = target(texture(w, h));
-    if (!effectTarget || !outputTarget) return 4;
-    GLuint copy = loadProgram(@"#version 410 core\nin vec2 vUv;uniform sampler2D src;uniform bool opaqueInput;out vec4 pixel;void main(){pixel=texture(src,vUv);if(opaqueInput)pixel.a=1.0;}");
-    if (!copy) return 3;
-    GLint opaqueInput = glGetUniformLocation(copy, "opaqueInput");
+    bool direct = [options[@"direct"] boolValue];
+    GLuint input = texture(w, h), square = direct ? 0 : texture(side, side);
+    GLuint effectTarget = direct ? 0 : target(square), outputTarget = target(texture(w, h));
+    if ((!direct && !effectTarget) || !outputTarget) return 4;
+    GLuint copy = direct ? 0 : loadProgram(@"#version 410 core\nin vec2 vUv;uniform sampler2D src;uniform bool opaqueInput;out vec4 pixel;void main(){pixel=texture(src,vUv);if(opaqueInput)pixel.a=1.0;}");
+    if (!direct && !copy) return 3;
+    GLint opaqueInput = direct ? -1 : glGetUniformLocation(copy, "opaqueInput");
 
     bool projected = [options[@"projected"] boolValue];
+    ScreenPasses background;
+    if (!background.prepare(program, options, w, h)) return 14;
     glDisable(GL_DITHER);
     std::vector<uint8_t> rgba(size_t(w) * h * 4);
     std::array<float, 2> clock;
@@ -171,14 +176,19 @@ static int run(NSDictionary *options) {
         flipRows(rgba, 4*w, h);
         glBindTexture(GL_TEXTURE_2D, input);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        background.process(input, w, h);
         glUseProgram(program);
         glUniform1f(progress, clock[0]);
         glUniform1f(intensity, clock[1]);
-        draw(program, effectTarget, input, side, side, projected);
-        // The screen pass resolves out-of-bounds zero samples over opaque black.
-        glUseProgram(copy);
-        glUniform1i(opaqueInput, opaque(rgba));
-        draw(copy, outputTarget, square, w, h);
+        if (direct) {
+            draw(program, outputTarget, input, w, h);
+        } else {
+            draw(program, effectTarget, input, side, side, projected);
+            // The screen pass resolves out-of-bounds zero samples over opaque black.
+            glUseProgram(copy);
+            glUniform1i(opaqueInput, opaque(rgba));
+            draw(copy, outputTarget, square, w, h);
+        }
         glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         if (glGetError()!=GL_NO_ERROR) return 6;
         flipRows(rgba, 4*w, h);
