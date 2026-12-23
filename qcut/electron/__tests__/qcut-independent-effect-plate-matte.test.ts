@@ -39,18 +39,25 @@ describe("video plate layouts", () => {
 		expect(frame[3]).toBeGreaterThan(0);
 		expect(frame.slice(-4)).toEqual(new Uint8Array(4));
 	});
-	it("wraps the snow texture across both edges", () => {
+	it("wraps snowfall UVs but clamps both sides of the fractional seam", () => {
 		const draw = createPlateSampler({
-			width: 16,
-			height: 9,
+			width: 24,
+			height: 16,
 			textureWidth: 32,
 			textureHeight: 16,
 			packed: true,
 			layout: "snowfall",
 		});
-		const frame = draw({ yuv: new Uint8Array((32 * 16 * 3) / 2).fill(200) });
-		expect(frame[3]).toBeGreaterThan(0);
-		expect(frame[frame.length - 1]).toEqual(frame[3]);
+		const yuv = new Uint8Array((32 * 16 * 3) / 2).fill(128);
+		for (let row = 0; row < 16; row++) {
+			const start = row * 32;
+			yuv.fill(16, start, start + 8);
+			yuv.fill(235, start + 8, start + 16);
+		}
+		const frame = draw({ yuv });
+		// Cross-seam interpolation would produce alpha 218 and 48.
+		expect(frame[14 * 4 + 3]).toBe(255);
+		expect(frame[15 * 4 + 3]).toBe(0);
 	});
 });
 describe("texture-derived alpha", () => {
