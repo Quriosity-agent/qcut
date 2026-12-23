@@ -1,13 +1,13 @@
 #include <metal_stdlib>
 using namespace metal;
 
-struct VertexOutput { float4 position [[position]]; float2 uv; };
-struct Parameters { float width; float height; float strength; uint stage; };
+struct VertexOutput { float4 position [[position]]; float2 uv; float2 noiseUV; };
+struct Parameters { float width; float height; float strength; uint stage; float seconds; };
 
 vertex VertexOutput fullFrame(uint index [[vertex_id]]) {
     constexpr float2 positions[] = {{-1, 1}, {-1, -1}, {1, 1}, {1, 1}, {-1, -1}, {1, -1}};
     float2 p = positions[index];
-    return {float4(p, 0, 1), float2((p.x + 1) * 0.5, (1 - p.y) * 0.5)};
+    return {float4(p, 0, 1), float2((p.x + 1) * 0.5, (1 - p.y) * 0.5), (p + 1.0) * 0.5};
 }
 
 float4 thresholdAlpha(float4 color) {
