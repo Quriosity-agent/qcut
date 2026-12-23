@@ -1,3 +1,12 @@
+import { buildJianyingRawDecodeFilter } from "../jianying-transition/video-filters.js";
+
+export function effectDecodeFilter(
+	options: Parameters<typeof buildJianyingRawDecodeFilter>[0]
+) {
+	// AAC priming can shift PTS by half a frame. Raw video begins at frame zero.
+	return `setpts=PTS-STARTPTS,${buildJianyingRawDecodeFilter(options)}`;
+}
+
 // Both paths mux source audio and perform the same full-range RGBA to BT.709 conversion.
 export function effectEncodeArgs({
 	width,
