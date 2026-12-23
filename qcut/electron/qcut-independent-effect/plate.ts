@@ -55,7 +55,9 @@ export function createPlateClock({
 	value,
 	frameRate,
 	loopStart = 0,
+	primeOnce = false,
 }: {
+	primeOnce?: boolean;
 	profile: Pick<
 		PlatePreset,
 		| "fps"
@@ -116,7 +118,8 @@ export function createPlateClock({
 		const target = looping
 			? requested % profile.frames
 			: Math.min(profile.frames - (profile.endHold ? 0 : 1), requested);
-		if (loopStart > 0) delay = 1;
+		if (primeOnce) delay = elapsed < cycle ? 1 : 0;
+		else if (loopStart > 0) delay = 1;
 		else if (frameRate) delay = seekDelay({ elapsed, rate: frameRate });
 		else if (target < last) delay = target === 0 || looping ? 0 : 1;
 		last = target;
