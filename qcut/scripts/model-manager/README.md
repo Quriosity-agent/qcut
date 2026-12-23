@@ -50,6 +50,8 @@ bun scripts/model-manager/cli.ts get onnx-6cb814bb30 --offline
 
 在 macOS 选择 **本地模型 → 安装滤镜人像抠图与天空分割**。有私有仓库读取权限时可以一步装齐两份模型和共享运行时。首次使用下列导出命令也会准备依赖。输出路径已存在时默认退出，明确传入 `--replace` 才会在验证成功后替换。无需剪映进程或其动态库。
 
+默认模式在加载模型前检查目标目录能否创建硬链接。这样即使其他程序在渲染期间创建同名文件，也能保留该文件。如果磁盘不支持硬链接，请换到支持的目录。只有允许覆盖目标文件时才使用 `--replace`。
+
 ```sh
 bun scripts/model-manager/cli.ts prepare filter-scenes
 bun scripts/model-manager/cli.ts check filter-scenes --offline
