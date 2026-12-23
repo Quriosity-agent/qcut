@@ -1,3 +1,4 @@
+import { createLens } from "./lens.js";
 import { createSignal } from "./signal.js";
 import { createChannel } from "./channel.js";
 import { createTemporal } from "./temporal.js";
@@ -131,6 +132,8 @@ export function createIndependentEffectFrame({
 		};
 		const renderTimed = (() => {
 			switch (profile.family) {
+				case "lens":
+					return createLens({ kind: profile.kind, width, height, values });
 				case "signal":
 					return createSignal({
 						width,
@@ -159,6 +162,7 @@ export function createIndependentEffectFrame({
 		})();
 		if (renderTimed) {
 			return ({
+				duration = (profile.defaultDurationMs ?? 3000) / 1000,
 				input,
 				seconds = 0,
 			}: {
@@ -172,7 +176,7 @@ export function createIndependentEffectFrame({
 					seconds < 0
 				)
 					throw new Error("Invalid timed effect frame.");
-				return renderTimed({ input, seconds });
+				return renderTimed({ input, seconds, duration });
 			};
 		}
 		const draw =
