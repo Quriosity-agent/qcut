@@ -1,3 +1,4 @@
+import { ease } from "./seek-keyframes.js";
 import {
 	fragment,
 	materialStages,
@@ -116,6 +117,62 @@ export function lightGraph({
 			clock: ({ seconds }: { seconds: number }) => [
 				zoomScale({ seconds, frameRate }),
 			],
+		};
+	}
+	if (kind === "chromatic-open") {
+		if (!third) throw new Error("Missing chromatic layers.");
+		const size = { inputWidth: width, inputHeight: height };
+		// The flow shader also has a function parameter named intensity. Keep the animated value local.
+		const flow = fragment({ bytes: third, replace: { flag: "qClock.x" } })
+			.replace("uniform float intensity;", "")
+			.replace(/void main\(\)\s*\{/, "void warp() { float intensity=qClock.y;");
+		passes.push(
+			{
+				source: fragment({ bytes: first }),
+				inputs: { inputImageTexture: 0 },
+				uniforms: {
+					...size,
+					fringing: 1,
+					r_offset: 1,
+					g_offset: 0.7,
+					b_offset: 0.1,
+					horizontalMove: 2 * (c ?? 1) - 1,
+					verticalMove: ((2 * (b ?? 1) - 1) * width) / height,
+				},
+			},
+			{
+				source: fragment({ bytes: second }),
+				inputs: { inputImageTexture: 1, inputImageTexture2: -1 },
+				uniforms: {
+					baseTexWidth: width,
+					baseTexHeight: height,
+					fullBlendTexSize: [725, 1280],
+					alphaFactor: d ?? 1,
+				},
+			},
+			{
+				source:
+					flow +
+					"\nuniform sampler2D original;\nvoid main(){warp();pixel.a=texture(original,vUv).a;}",
+				inputs: { inputImageTexture: 2, inputImageTexture2: -2, original: 0 },
+				uniforms: size,
+			}
+		);
+		const speed = 0.5 + 1.5 * (a ?? 1);
+		const distortion = values[4] ?? 1;
+		return {
+			passes,
+			premultiply: "inputImageTexture2",
+			clock: ({ seconds }: { seconds: number }) => {
+				const t = (Math.round(seconds * 1e6) / 1e6) * speed;
+				if (t < 0.2) return [0, 0];
+				if (t > 0.6) return [1, 0];
+				const amount = ease({
+					segment: { x1: 0, y1: 1.08, x2: 0.64, y2: 1 },
+					progress: (t - 0.2) / 0.4,
+				});
+				return [1, (1 - amount) * distortion];
+			},
 		};
 	}
 	if (kind === "angel-rays") {
