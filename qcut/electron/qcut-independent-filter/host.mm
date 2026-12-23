@@ -159,7 +159,9 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Invalid polarizer graph");
                 if (graph.kind == 20 && (cubeSize != 64 || graph.alphaWeighted || graph.overlayWidth != 512 || graph.overlayHeight != 512))
                     throw std::runtime_error("Invalid atmospheric blur atlases");
-                if ((graph.kind > 18 && graph.kind != 20) || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                if (graph.kind == 21 && (cubeSize != 64 || graph.alphaWeighted))
+                    throw std::runtime_error("Invalid vintage detail graph");
+                if ((graph.kind > 18 && graph.kind != 20 && graph.kind != 21) || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
                     graph.corner < 0 || graph.corner > 1 || (!corner && !light && !dualGrain && graph.detailVariant > 2) ||
                     (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
                     (graph.kind != 0 && graph.kind != 4 && !corner && !light && !dualGrain && graph.detailVariant) ||
@@ -212,6 +214,10 @@ int main(int argc, const char* argv[]) {
                 } else if (graph.kind == 17) {
                     descriptor.vertexFunction = [library newFunctionWithName:@"paradiseVertex"];
                     shader = @"paradiseFrame";
+                    lut = makeAtlas(device, values);
+                } else if (graph.kind == 21) {
+                    descriptor.vertexFunction = [library newFunctionWithName:@"vintageVertex"];
+                    shader = @"vintageFrame";
                     lut = makeAtlas(device, values);
                 } else if (graph.kind == 20) {
                     shader = @"atmosphericFrame";
@@ -353,6 +359,7 @@ int main(int argc, const char* argv[]) {
                             ? float(std::round(double(header.strength) * 1e6) * 0.7 / 1e6)
                             : header.strength;
                         const Parameters params = {stage.sampleWidth, stage.sampleHeight, strength, index, seconds};
+                        if (graph.kind == 21) [encoder setVertexBytes:&params length:sizeof(params) atIndex:0];
                         [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
                         [encoder setFragmentTexture:(graphMode ? (stage.source < 0 ? original : stages[stage.source]) :
                             (index == 0 || index == 2 ? original : stages[index - 1])) atIndex:0];
