@@ -39,7 +39,10 @@ export function skinProfileProvider({
 	if (!canonical?.dualLut) return undefined;
 	const maskProvider =
 		override ?? filterSkinProvider({ skinModel: canonical.dualLut.skinModel });
-	if (coremlOnly.has(resourceId) && maskProvider !== "qcut-coreml-skin-v1")
+	if (
+		(canonical.dualLut.emptySaliency || coremlOnly.has(resourceId)) &&
+		maskProvider !== "qcut-coreml-skin-v1"
+	)
 		return undefined;
 	if (canonical.dualLut.skinModel === "v50" && !version) return undefined;
 	if (maskProvider === "jianying-local-skin-v1") return maskProvider;
