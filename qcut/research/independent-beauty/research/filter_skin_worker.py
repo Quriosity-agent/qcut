@@ -48,13 +48,16 @@ def validate_size(*, width, height):
         raise ValueError("invalid filter image dimensions")
 
 
-def blit_size(*, width, height, short):
+def blit_size(*, width, height, short, swing=False):
     validate_size(width=width, height=height)
     if short not in BLITS:
         raise ValueError("unknown filter blit")
     # Fit the smaller reduction, preserving both minimum edges without upscaling.
     small, large = sorted((width, height))
     long = BLITS[short]
+    if swing and short == 128:
+        # Swing promotes 128x224 to a 224-pixel short side before inference.
+        short = 224
     if small <= short or large <= long:
         return width, height
     if small * long >= large * short:
@@ -64,10 +67,10 @@ def blit_size(*, width, height, short):
     return (x, y) if width >= height else (y, x)
 
 
-def filter_tensor(*, rgba, short):
+def filter_tensor(*, rgba, short, swing=False):
     height, width = rgba.shape[:2]
-    size = blit_size(width=width, height=height, short=short)
-    return sampled_tensor(rgba=rgba, size=size)
+    size = blit_size(width=width, height=height, short=short, swing=swing)
+    return sampled_tensor(rgba=rgba, size=size, swing=swing)
 
 
 @lru_cache(maxsize=2)
@@ -105,8 +108,8 @@ def v50_session(*, runtime, width, height):
     return skin_cpu_session(data=data, shape=[1, height, width, 3])
 
 
-def render(*, rgba, short, runtime, sequence=None):
-    tensor = filter_tensor(rgba=rgba, short=short)
+def render(*, rgba, short, runtime, sequence=None, swing=False):
+    tensor = filter_tensor(rgba=rgba, short=short, swing=swing)
     height, width = tensor.shape[1:3]
     v50 = sequence is not None and sequence.backend == "v50"
     if v50 and (width, height) not in V50_MODELS:
@@ -122,12 +125,14 @@ def render(*, rgba, short, runtime, sequence=None):
     forbidden = ("/PrivateRuntimes/Jianying", "/VideoFusion-macOS.app/", "/libAGFX.dylib")
     if images["private_native_images"] or any(key in path for key in forbidden for path in images["loaded_images"]):
         raise RuntimeError("private runtime loaded into the independent filter worker")
-    return mask
+    return mask[::-1] if swing else mask
 
 
-def serve(*, reader, writer, short, runtime, backend="cpu", executor=None):
+def serve(*, reader, writer, short, runtime, backend="cpu", executor=None, swing=False):
     if cv2.__version__ != "4.12.0":
         raise ValueError("expected OpenCV 4.12.0")
+    if swing and backend != "coreml":
+        raise ValueError("Swing sampling requires Core ML")
     if backend == "v50" and short != 360:
         raise ValueError("expected v5.0 360 blit")
     cv2.setNumThreads(1)
@@ -146,7 +151,7 @@ def serve(*, reader, writer, short, runtime, backend="cpu", executor=None):
             raise ValueError("truncated filter RGBA input")
         rgba = np.frombuffer(data, np.uint8).reshape(height, width, 4)
         try:
-            mask = render(rgba=rgba, short=short, runtime=runtime, sequence=sequence)
+            mask = render(rgba=rgba, short=short, runtime=runtime, sequence=sequence, swing=swing)
         except UnsupportedV50Shape:
             # A zero header rejects just this frame. Never propagate history across the gap.
             sequence = FilterSkinSequence(backend=backend, executor=executor)
@@ -161,9 +166,10 @@ if __name__ == "__main__":
     from contextlib import nullcontext
 
     backend = sys.argv[3] if len(sys.argv) > 3 else "cpu"
-    live = sys.argv[4:] == ["--async-init"]
-    if sys.argv[4:] and (not live or backend != "coreml"):
-        raise ValueError("expected --async-init with Core ML")
+    flags = sys.argv[4:]
+    if flags and (backend != "coreml" or flags not in (["--swing"], ["--async-init"], ["--swing", "--async-init"])):
+        raise ValueError("expected --swing or --async-init with Core ML")
+    live = "--async-init" in flags
     with (ThreadPoolExecutor(max_workers=1) if live else nullcontext()) as loader:
         serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, short=int(sys.argv[1]),
-              runtime=Path(sys.argv[2]), backend=backend, executor=loader)
+              runtime=Path(sys.argv[2]), backend=backend, executor=loader, swing="--swing" in flags)
