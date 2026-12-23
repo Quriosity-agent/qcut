@@ -13,7 +13,10 @@ export function useCanvasCompositionPlan({
 	width,
 	height,
 	fps,
-}: Omit<CanvasCompositionPreviewPlan, "renderIndex">) {
+	overlayStickers,
+}: Omit<CanvasCompositionPreviewPlan, "renderIndex"> & {
+	overlayStickers?: ReadonlyMap<string, unknown>;
+}) {
 	// A mix edit replaces the track array but leaves the visual layers intact.
 	const selectVisualTracks = useShallow((items: TimelineTrack[]) =>
 		items.filter((track) => track.type !== "audio")
@@ -27,7 +30,9 @@ export function useCanvasCompositionPlan({
 				width,
 				height,
 				fps,
+				// The renderer reads overlay geometry from the live store. Same-size edits also invalidate a paused frame.
+				hasOverlayStickers: Boolean(overlayStickers?.size),
 			}),
-		[visualTracks, mediaItems, width, height, fps]
+		[visualTracks, mediaItems, width, height, fps, overlayStickers]
 	);
 }
