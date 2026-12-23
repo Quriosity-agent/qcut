@@ -21,12 +21,26 @@ export function graphTiledLutPath({
 export const SECONDARY_ATLAS = "oilPaintingTexture/image/filter.png";
 export const PAPER_OVERLAY = "image/paper.png";
 
+export const PARADISE_IMAGES = [
+	{ path: "AmazingFeature/image/a2.png", side: 360 },
+	{ path: "amazing/prefabs/BAS_AmazingFeature/image/noise.png", side: 300 },
+	{
+		path: "amazing/prefabs/filter_and_ui_AmazingFeature_filter_and_ui/image/filter.png",
+		side: 512,
+	},
+] as const;
+
 type GraphAssetProfile = Pick<
 	IndependentGraphProfile,
 	"kind" | "alphaWeighted" | "featureDirectory" | "maskInvariant" | "dualLut"
 >;
 
 function graphAssetPaths({ profile }: { profile: GraphAssetProfile }) {
+	if (profile.kind === "paradise-film")
+		return [
+			"AmazingFeature/image/filter.png",
+			...PARADISE_IMAGES.map(({ path }) => path),
+		];
 	if (profile.kind === "steam-sequence")
 		return [
 			graphTiledLutPath(profile),
@@ -76,7 +90,7 @@ export async function readGraphAssets({
 		limit: 6,
 		async task({ item: path }) {
 			const file =
-				profile.kind === "film-soft-light"
+				profile.kind === "film-soft-light" || profile.kind === "paradise-film"
 					? join(root, path)
 					: join(root, profile.featureDirectory ?? "AmazingFeature", path);
 			const limit = path.startsWith("seq/") ? 256 * 1024 : 16 * 1024 * 1024;
