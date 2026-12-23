@@ -63,7 +63,14 @@ export async function openEffectSession({
 			signal,
 		});
 	if (profile.family === "seek")
-		return openSeekSession({ profile, width, height, values, signal });
+		return openSeekSession({
+			profile,
+			width,
+			height,
+			frameRate,
+			values,
+			signal,
+		});
 	if (profile.family === "lumi" || profile.family === "magnifier")
 		return openLumiSession({
 			profile,
