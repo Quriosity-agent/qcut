@@ -1,4 +1,6 @@
 import type { ClipPin } from "./layer-video.js";
+import { SEEK_RETIME_PRESETS } from "./seek-retime-presets.js";
+import type { RetimeKind } from "./seek-retime.js";
 import { SEEK_CASSETTE_PRESETS } from "./seek-cassette-presets.js";
 import type { CassetteKind } from "./seek-cassette.js";
 import { LAYER_FESTIVAL_PRESETS } from "./layer-festival-presets.js";
@@ -63,6 +65,7 @@ export interface SeekPreset extends PresetControls {
 		| MaskKind
 		| FestivalKind
 		| CassetteKind
+		| RetimeKind
 		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
@@ -112,6 +115,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_MASKS_PRESETS,
 	...LAYER_FESTIVAL_PRESETS,
 	...SEEK_CASSETTE_PRESETS,
+	...SEEK_RETIME_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
