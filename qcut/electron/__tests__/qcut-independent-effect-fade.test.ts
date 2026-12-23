@@ -115,3 +115,23 @@ test("invalid layouts, clocks and slider values fail before rendering", () => {
 		expect(() => pixel(patch)).toThrow(RangeError);
 	}
 });
+
+test("white-in retains single-precision levels around half-byte ties", () => {
+	for (const [index, input, expected] of [
+		[45, 63, 245],
+		[48, 75, 227],
+		[54, 95, 197],
+		[60, 207, 227],
+	]) {
+		const image = renderFade({
+			variant: "white-in",
+			width: 1,
+			height: 1,
+			duration: 4,
+			seconds: index / 24,
+			speed: 0.33,
+			input: new Uint8Array([input, input, input, 255]),
+		});
+		expect(image[0]).toBe(expected);
+	}
+});
