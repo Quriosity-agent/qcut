@@ -13,7 +13,7 @@ struct GraphStage {
 };
 
 std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t width, uint32_t height, bool dualSharpen = false) {
-    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12, 17, 1, 1, 6};
+    constexpr uint32_t counts[] = {1, 2, 3, 2, 5, 1, 4, 7, 11, 1, 2, 1, 12, 17, 1, 1, 6, 10};
     if (kind >= std::size(counts)) throw std::runtime_error("Unknown graph topology");
     std::vector<GraphStage> plan;
     uint32_t count = kind == 11 && dualSharpen ? 2 : counts[kind];
@@ -42,6 +42,19 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
     }
     for (uint32_t index = 0; index < count; ++index)
         plan.push_back({width, height, float(width), float(height), int(index) - 1, -1});
+    if (kind == 17) {
+        // Keep the first composite and the first blur for their later blend passes.
+        const double scale = std::min(width, height) / 720.0;
+        for (uint32_t index = 2; index < 6; ++index) {
+            plan[index].sampleWidth = std::floor(width / scale);
+            plan[index].sampleHeight = std::floor(height / scale);
+        }
+        plan[5].base = 3;
+        plan[9].base = 1;
+        for (uint32_t index : {2u, 5u, 7u, 9u}) plan[index].reuse = 0;
+        for (uint32_t index : {6u, 8u}) plan[index].reuse = 3;
+        return plan;
+    }
     if (kind == 12) {
         // Only the edge and blur targets have fixed dimensions. The merge stays full size.
         for (uint32_t index : {0u, 1u, 2u, 3u, 4u, 6u, 7u, 8u, 9u}) {
