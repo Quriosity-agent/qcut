@@ -31,6 +31,7 @@ export function historyStep({ frameRate }: { frameRate: number }) {
 	};
 }
 export interface Stage {
+	sourceAlpha?: boolean;
 	vertex?: string;
 	history?: Record<string, { cache: number; age: number }>;
 	source: string;
