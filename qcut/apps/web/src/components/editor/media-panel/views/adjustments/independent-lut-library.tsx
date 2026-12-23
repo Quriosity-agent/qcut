@@ -1,3 +1,4 @@
+import { onBeautyRuntimeInstalled } from "@/lib/portrait/independent-runtime-events";
 import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import {
 	ChevronLeft,
@@ -111,6 +112,13 @@ export function IndependentLutLibrary({
 	const [category, setCategory] = useState("");
 	const [page, setPage] = useState(0);
 	const [pending, setPending] = useState("");
+	useEffect(
+		() =>
+			onBeautyRuntimeInstalled({
+				refresh: () => setAttempt((value) => value + 1),
+			}),
+		[]
+	);
 	useEffect(() => {
 		let cancelled = false;
 		setLoading(true);
