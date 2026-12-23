@@ -3,12 +3,15 @@ import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import {
+	graphLutPair,
 	graphTiledLutPath,
 	invariantAssetPaths,
 	PAPER_OVERLAY,
 	PARADISE_IMAGES,
+	POLARIZER_LUTS,
 	readGraphAssets,
 	SECONDARY_ATLAS,
+	SOFT_ATLAS,
 	usesCornerOverlay,
 } from "./graph-assets.js";
 export { hashIndependentGraphAssets } from "./graph-assets.js";
@@ -34,6 +37,7 @@ export interface IndependentGraphData {
 	skinCube?: IndependentCube;
 	sequence?: readonly Buffer[];
 	paradiseImages?: readonly Uint8Array[];
+	polarizerCubes?: readonly IndependentCube[];
 	overlay?: { width: number; height: number; rgba: Uint8Array };
 }
 
@@ -49,6 +53,11 @@ export function supportsIndependentGraph({
 		: undefined;
 	if (!profile) return false;
 	const allowedRequirements = ["blit"];
+	if (profile.kind === "portrait-dual-lut") allowedRequirements.push("matting");
+	if (profile.dualLut?.emptySaliency)
+		allowedRequirements.push("matting", "scene_recognition", "script");
+	if (profile.kind === "polarizer")
+		allowedRequirements.push("matting", "sky_seg");
 	if (profile.dualLut || profile.maskInvariant)
 		allowedRequirements.push("skin_seg");
 	if (
@@ -160,24 +169,28 @@ export async function loadIndependentGraph({
 	})!;
 	const { root, sequence } = await verifiedGraphPackage({ profile });
 	const feature = join(root, profile.featureDirectory ?? "AmazingFeature");
-	if (profile.dualLut) {
+	const dual = graphLutPair({ profile });
+	if (dual) {
 		const cubes = await Promise.all(
-			[profile.dualLut.backgroundPath, profile.dualLut.skinPath].map((path) =>
+			[dual.backgroundPath, dual.skinPath].map((path) =>
 				loadDualLutCube({
 					filePath: join(feature, path),
-					format: profile.dualLut!.format,
+					format: dual.format,
 				})
 			)
 		);
 		const [cube, skinCube] = cubes;
 		if (!cube || !skinCube) throw new Error("Invalid dual LUT dimensions.");
-		if (!usesCornerOverlay({ stages: profile.dualLut.cornerStages }))
+		if (!usesCornerOverlay({ stages: dual.cornerStages }))
 			return { profile, cube, skinCube };
 		const overlay = await loadGraphOverlay({ feature });
 		return { profile, cube, skinCube, overlay };
 	}
 	if (profile.maskInvariant) {
-		const paths = invariantAssetPaths({ format: profile.maskInvariant });
+		const paths = invariantAssetPaths({
+			format: profile.maskInvariant,
+			kind: profile.kind,
+		});
 		const [background, skin] = await Promise.all(
 			paths.map((path) => readFile(join(feature, path)))
 		);
@@ -194,13 +207,17 @@ export async function loadIndependentGraph({
 				? decodeVfCube({ data: background })
 				: await loadTiledLutCube({ filePath: join(feature, paths[0]) });
 		if (!cube) throw new Error("Invalid mask-invariant LUT.");
-		if (profile.kind === "paper-soft-light")
+		if (
+			profile.kind === "paper-soft-light" ||
+			profile.kind === "atmospheric-blur"
+		)
 			return {
 				profile,
 				cube,
 				overlay: await loadGraphOverlay({
 					feature,
-					relativePath: PAPER_OVERLAY,
+					relativePath:
+						profile.kind === "atmospheric-blur" ? SOFT_ATLAS : PAPER_OVERLAY,
 				}),
 			};
 		return { profile, cube };
@@ -222,6 +239,17 @@ export async function loadIndependentGraph({
 	});
 	if (!cube) throw new Error("Independent graph LUT is invalid.");
 	if (sequence) return { profile, cube, sequence };
+	if (profile.kind === "polarizer") {
+		const polarizerCubes = await Promise.all(
+			POLARIZER_LUTS.map(async (path) => {
+				const item = await loadTiledLutCube({ filePath: join(feature, path) });
+				if (!item || item.size !== 64)
+					throw new Error("Invalid polarizer atlas.");
+				return item;
+			})
+		);
+		return { profile, cube, polarizerCubes };
+	}
 	if (profile.kind === "paradise-film") {
 		const paradiseImages = await loadParadiseTextures({ root });
 		return { profile, cube, paradiseImages };
@@ -272,26 +300,40 @@ export function encodeIndependentGraph({
 }: {
 	graph: IndependentGraphData;
 }) {
-	const kind = [
-		"direct",
-		"sharpen",
-		"vignette",
-		"soften",
-		"detail-chain",
-		"tiled-alpha",
-		"spring",
-		"edge-camera",
-		"edge-glow",
-		"mask-invariant",
-		"mask-invariant-sharpen",
-		"skin-dual-lut",
-		"edge-soft-light",
-		"film-soft-light",
-		"paper-soft-light",
-		"steam-sequence",
-		"vinyl-grain",
-		"paradise-film",
-	].indexOf(graph.profile.kind);
+	const portrait = graph.profile.kind === "portrait-dual-lut";
+	if (
+		portrait &&
+		(graph.profile.dualLut ||
+			graph.profile.maskInvariant ||
+			graph.profile.alphaWeighted ||
+			graph.cube.size !== 64 ||
+			graph.skinCube?.size !== 64)
+	)
+		throw new Error("Invalid portrait LUT pair.");
+	const atmosphere = graph.profile.kind === "atmospheric-blur";
+	const kind = atmosphere
+		? 20
+		: [
+				"direct",
+				"sharpen",
+				"vignette",
+				"soften",
+				"detail-chain",
+				"tiled-alpha",
+				"spring",
+				"edge-camera",
+				"edge-glow",
+				"mask-invariant",
+				"mask-invariant-sharpen",
+				"skin-dual-lut",
+				"edge-soft-light",
+				"film-soft-light",
+				"paper-soft-light",
+				"steam-sequence",
+				"vinyl-grain",
+				"paradise-film",
+				"polarizer",
+			].indexOf(portrait ? "skin-dual-lut" : graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
 	const skinOnly = graph.profile.maskInvariant === "skin-only-vf";
@@ -313,6 +355,17 @@ export function encodeIndependentGraph({
 			graph.profile.maskInvariant)
 	)
 		throw new Error("Invalid vinyl grain graph.");
+	const polarizer = graph.profile.kind === "polarizer";
+	if (
+		polarizer !== Boolean(graph.polarizerCubes) ||
+		(polarizer &&
+			(graph.cube.size !== 64 ||
+				graph.profile.alphaWeighted ||
+				graph.profile.maskInvariant ||
+				graph.polarizerCubes?.length !== POLARIZER_LUTS.length ||
+				graph.polarizerCubes.some(({ size }) => size !== 64)))
+	)
+		throw new Error("Invalid polarizer LUTs.");
 	const paradise = graph.profile.kind === "paradise-film";
 	if (
 		paradise !== Boolean(graph.paradiseImages) ||
@@ -336,7 +389,7 @@ export function encodeIndependentGraph({
 				graph.profile.maskInvariant))
 	)
 		throw new Error("Invalid steam sequence graph.");
-	const dual = graph.profile.dualLut;
+	const dual = graphLutPair({ profile: graph.profile });
 	if (
 		(kind === 11) !== Boolean(dual) ||
 		Boolean(dual) !== Boolean(graph.skinCube)
@@ -423,7 +476,17 @@ export function encodeIndependentGraph({
 			overlay.height !== 800)
 	)
 		throw new Error("Invalid paper soft light graph.");
-	const needsOverlay = kind === 2 || kind === 13 || paper || hasCorner;
+	if (
+		atmosphere &&
+		(graph.profile.maskInvariant !== "tiled" ||
+			graph.profile.alphaWeighted ||
+			graph.cube.size !== 64 ||
+			overlay?.width !== 512 ||
+			overlay?.height !== 512)
+	)
+		throw new Error("Invalid atmospheric blur atlases.");
+	const needsOverlay =
+		atmosphere || kind === 2 || kind === 13 || paper || hasCorner;
 	if (!needsOverlay && overlay) throw new Error("Unexpected graph overlay.");
 	if (
 		needsOverlay &&
@@ -457,5 +520,8 @@ export function encodeIndependentGraph({
 		dualBytes,
 		overlay?.rgba ?? new Uint8Array(),
 		...(graph.paradiseImages ?? []),
+		...(graph.polarizerCubes?.map((item) =>
+			encodeIndependentCube({ cube: item })
+		) ?? []),
 	]);
 }
