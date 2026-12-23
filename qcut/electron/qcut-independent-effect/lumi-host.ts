@@ -93,6 +93,28 @@ async function resolveBinary() {
 	}
 }
 
+async function probeAcceleration() {
+	const file = await lumiBinary();
+	const { stdout } = await execute(file, ["--renderer"], { timeout: 10_000 });
+	switch (stdout.trim()) {
+		case "accelerated":
+			return true;
+		case "software":
+			return false;
+		default:
+			throw new Error("Unknown QCut GL renderer.");
+	}
+}
+
+let acceleration: Promise<boolean> | undefined;
+export function hasAcceleratedLumiRenderer() {
+	acceleration ??= probeAcceleration().catch((error) => {
+		acceleration = undefined;
+		throw error;
+	});
+	return acceleration;
+}
+
 let building: Promise<string> | undefined;
 export function lumiBinary() {
 	building ??= resolveBinary().catch((error: unknown) => {
