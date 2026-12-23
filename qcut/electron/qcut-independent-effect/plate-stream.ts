@@ -55,6 +55,8 @@ export async function preparePlate({
 	width,
 	height,
 	value,
+	secondaryValue,
+	frameRate,
 }: {
 	profile: PlatePreset;
 	directory: string;
@@ -62,14 +64,22 @@ export async function preparePlate({
 	width: number;
 	height: number;
 	value?: number;
+	secondaryValue?: number;
+	frameRate?: number;
 }) {
 	const bytes = await readPlate({ profile, signal });
 	if (!bytes) throw new Error("Missing or invalid local QCut video texture.");
 	// A seekable snapshot pins the verified bytes across loops and supports trailing moov atoms.
 	const filename = path.join(directory, "plate.mp4");
 	await writeFile(filename, bytes, { flag: "wx", signal });
-	const sample = createPlateSampler({ ...profile, width, height });
-	const clock = createPlateClock({ profile, value });
+	const zoom =
+		profile.secondarySlider === "effects_adjust_size"
+			? 1 + (secondaryValue ?? 0)
+			: profile.zoom;
+	const sample = createPlateSampler({ ...profile, width, height, zoom });
+	const strength =
+		profile.blend === "lighten" ? (secondaryValue ?? 0.5) * 2 : 1;
+	const clock = createPlateClock({ profile, value, frameRate });
 	const frameBytes = profile.textureWidth * profile.textureHeight * 1.5;
 	function open({ active }: { active: AbortSignal }) {
 		active.throwIfAborted();
@@ -116,7 +126,12 @@ export async function preparePlate({
 		async function read({ index }: { index: number }): Promise<Uint8Array> {
 			active.throwIfAborted();
 			if (index === cursor && cached) return cached;
-			const result = await stream.next();
+			const result = await stream.next().catch(async (error: unknown) => {
+				active.throwIfAborted();
+				// FFmpeg reports decoder errors at process close, after stdout has ended.
+				await decoder.completion;
+				throw error;
+			});
 			if (result.done) throw new Error("No decoded video texture.");
 			cursor = (cursor + 1) % profile.frames;
 			if (cursor !== index) return read({ index });
@@ -132,7 +147,9 @@ export async function preparePlate({
 					input,
 					plate,
 					packed: profile.packed,
-					opacity,
+					blend: profile.blend,
+					opacity: opacity * Math.min(1, strength),
+					gain: Math.max(1, strength),
 				});
 			},
 		};
