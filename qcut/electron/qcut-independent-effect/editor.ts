@@ -1,3 +1,4 @@
+import { independentEffectProfile } from "./profiles.js";
 import type {
 	IndependentEffectFrameRequest,
 	JianyingEffectRuntimeStatus,
@@ -10,7 +11,12 @@ import {
 } from "./session.js";
 
 export async function independentEditorStatus(): Promise<JianyingEffectRuntimeStatus> {
-	const { effects, categories } = await discoverIndependentEffects();
+	const { effects: allEffects, categories } =
+		await discoverIndependentEffects();
+	// Temporal feedback needs an uninterrupted history from the start of the clip.
+	const effects = allEffects.filter(
+		(item) => independentEffectProfile(item).family !== "temporal"
+	);
 	const availableCount = effects.filter((effect) => effect.supported).length;
 	return {
 		state: "ready",
@@ -140,6 +146,8 @@ export function createEditorEffectRenderer() {
 					const input = await pending;
 					controller.signal.throwIfAborted();
 					const definition = independentDefinition(item);
+					if (independentEffectProfile(definition).family === "temporal")
+						throw new Error("This effect requires sequential CLI rendering.");
 					const settings = {
 						definition,
 						width,
