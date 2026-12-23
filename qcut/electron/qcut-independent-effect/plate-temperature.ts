@@ -62,8 +62,28 @@ export function temperatureMatrix({
 			[0, 0, 1],
 		];
 	const t = Math.max(-1, Math.min(1, temperature));
-	const target = coneWhite({
+	return illuminantMatrix({
 		kelvin: 6500 + t * (-1970 + t * (876 - 2630 * t)),
+		tint,
+	});
+}
+export function illuminantMatrix({
+	kelvin,
+	tint = 0,
+}: {
+	kelvin: number;
+	tint?: number;
+}) {
+	if (
+		!Number.isFinite(kelvin) ||
+		kelvin <= 0 ||
+		!Number.isFinite(tint) ||
+		1e6 / kelvin <= locus[0][0] ||
+		1e6 / kelvin > locus[locus.length - 1][0]
+	)
+		throw new RangeError("Invalid illuminant.");
+	const target = coneWhite({
+		kelvin,
 		tint: Math.max(-1, Math.min(1, tint)),
 	});
 	const white = coneWhite({ kelvin: 6500 });
