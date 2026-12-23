@@ -1,3 +1,5 @@
+import { openOptics } from "./seek-optics.js";
+import type { OpticsKind } from "./seek-optics-presets.js";
 import { openSeekBlur } from "./seek-blur.js";
 import type { SeekBlurKind } from "./seek-blur-presets.js";
 import { openFlashSession } from "./seek-flash.js";
@@ -104,9 +106,12 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 				return Math.min(pivot.angle, (seconds * 20) ** 2.2);
 			case "flash":
 				return Math.floor(seconds * rate * 3) % 4;
+			case "fisheye-strip":
+			case "fisheye-rim":
 			case "blue-line":
 			case "tilt-shift":
 			case "midnight":
+			case "cross-shake":
 			case "spin-focus":
 			case "flare":
 			case "strobe":
@@ -138,7 +143,10 @@ function fragmentSource({
 	width,
 	height,
 }: {
-	kind: Exclude<SeekPreset["kind"], "flare" | "strobe" | SeekBlurKind>;
+	kind: Exclude<
+		SeekPreset["kind"],
+		"flare" | "strobe" | SeekBlurKind | OpticsKind
+	>;
 	bytes: Buffer;
 	width: number;
 	height: number;
@@ -207,10 +215,21 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (profile.kind === "fisheye-strip" || profile.kind === "fisheye-rim")
+		return openOptics({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+		});
 	if (
 		profile.kind === "blue-line" ||
 		profile.kind === "tilt-shift" ||
 		profile.kind === "midnight" ||
+		profile.kind === "cross-shake" ||
 		profile.kind === "spin-focus"
 	)
 		return openSeekBlur({
