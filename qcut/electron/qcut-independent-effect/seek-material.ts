@@ -1,3 +1,4 @@
+import { isMeshLayer, openMeshLayer } from "./layer-mesh.js";
 import { isCountdown, openCountdown } from "./layer-countdown.js";
 import { isPulse, openPulse } from "./seek-pulse.js";
 import { openLayerScene } from "./layer-scene.js";
@@ -240,6 +241,17 @@ export async function openSeekSession({
 		});
 	if (isCountdown(profile.kind))
 		return openCountdown({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
+	if (isMeshLayer(profile.kind))
+		return openMeshLayer({
 			kind: profile.kind,
 			profile,
 			data,
