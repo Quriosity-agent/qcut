@@ -1,5 +1,52 @@
 import type { SequencePreset } from "./sequence-presets.js";
 
+export function selectSequenceTexture({
+	profile,
+	width,
+	height,
+}: {
+	profile: SequencePreset;
+	width: number;
+	height: number;
+}): SequencePreset {
+	const { portrait } = profile;
+	// Each variant is compared against the default square aspect.
+	return portrait && width / height < (1 + portrait.aspect) / 2
+		? { ...profile, ...portrait }
+		: profile;
+}
+
+function bezierTime({ fraction }: { fraction: number }) {
+	const rest = 1 - fraction;
+	return (
+		3 * fraction * rest * (rest * 0.166666667 + fraction * 0.833333333) +
+		fraction ** 3
+	);
+}
+
+function keyframeTime({
+	seek,
+	fps,
+	keyframes,
+}: {
+	seek: number;
+	fps: number;
+	keyframes: NonNullable<SequencePreset["keyframes"]>;
+}) {
+	const progress = (seek % keyframes.period) / keyframes.duration;
+	let lo = 0;
+	let hi = 1;
+	// Even linear AE keys use ten bisections. Exact interpolation changes half-frame ties.
+	for (let i = 0; i < 10; i++) {
+		const mid = (lo + hi) / 2;
+		if (bezierTime({ fraction: mid }) > progress) hi = mid;
+		else lo = mid;
+	}
+	return (
+		bezierTime({ fraction: (lo + hi) / 2 }) * keyframes.duration + 0.5 / fps
+	);
+}
+
 export function sequenceFrameIndex({
 	profile,
 	seconds,
@@ -15,6 +62,7 @@ export function sequenceFrameIndex({
 		| "stretch"
 		| "hold"
 		| "integerFps"
+		| "keyframes"
 	>;
 	seconds: number;
 	duration?: number;
@@ -44,7 +92,11 @@ export function sequenceFrameIndex({
 	const seek =
 		(Math.round(seconds * 1e6) / 1e6) * (profile.integerFps ? 1 : speed);
 	// Stretched atlases scale the single-precision seek time before indexing.
-	const local = profile.stretch ? Math.fround(seek) : seek;
+	const local = profile.keyframes
+		? keyframeTime({ seek, fps, keyframes: profile.keyframes })
+		: profile.stretch
+			? Math.fround(seek)
+			: seek;
 	const selected = Math.floor(
 		(local * stretch * count) / sourceDuration + 1e-6
 	);
@@ -60,18 +112,21 @@ function axis({
 	span,
 	stride,
 	origin = 0.5,
+	offset = 0,
 }: {
 	size: number;
 	texels: number;
 	span: number;
 	stride: number;
 	origin?: number;
+	offset?: number;
 }) {
 	const first = new Int32Array(size);
 	const last = new Int32Array(size);
 	const weight = new Uint16Array(size);
 	for (let n = 0; n < size; n++) {
-		const coord = (n + 0.5 - size * origin) * span + texels * origin - 0.5;
+		const coord =
+			(n + 0.5 - size * origin + size * offset) * span + texels * origin - 0.5;
 		const start = Math.floor(coord);
 		first[n] = Math.max(0, Math.min(texels - 1, start)) * stride;
 		last[n] = Math.max(0, Math.min(texels - 1, start + 1)) * stride;
@@ -100,6 +155,7 @@ export function createSequenceBlend({
 		| "alphaFirst"
 		| "anchor"
 		| "opacitySquared"
+		| "landscape"
 	>;
 	width: number;
 	height: number;
@@ -147,6 +203,10 @@ export function createSequenceBlend({
 	});
 	const vertical = axis({
 		size: height,
+		offset:
+			profile.landscape && width / height > (profile.landscape.aspect + 1) / 2
+				? profile.landscape.offsetY
+				: 0,
 		origin: bottomAligned ? 1 : topAligned ? 0 : 0.5,
 		texels: rows,
 		span:
