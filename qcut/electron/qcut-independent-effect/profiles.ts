@@ -1,3 +1,4 @@
+import { LUMI_PRESETS } from "./lumi-presets.js";
 import { CHANNEL_PRESETS } from "./channel-presets.js";
 import { PROCEDURAL_PRESETS } from "./procedural-presets.js";
 import { BLUR_PRESETS } from "./blur-presets.js";
@@ -96,6 +97,7 @@ const profiles = [
 	...PROCEDURAL_PRESETS,
 	...SEQUENCE_PRESETS,
 	...CHANNEL_PRESETS,
+	...LUMI_PRESETS,
 ];
 
 export function effectControls({ profile }: { profile: PresetControls }) {
@@ -119,17 +121,20 @@ export function independentEffectLibrary({
 	vignetteInstalled = false,
 	ramps = new Set<string>(),
 	plates = new Set<string>(),
+	lumi = new Set<string>(),
 	sequences = new Set<string>(),
 }: {
 	vignetteInstalled?: boolean;
 	ramps?: ReadonlySet<string>;
 	plates?: ReadonlySet<string>;
+	lumi?: ReadonlySet<string>;
 	sequences?: ReadonlySet<string>;
 } = {}): {
 	effects: JianyingEffectDefinition[];
 	categories: JianyingEffectCategory[];
 } {
 	const categories: JianyingEffectCategory[] = [
+		{ id: "37381", name: "暗黑", panel: "effects2", categoryIds: ["37381"] },
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
 		{ id: "39539", name: "扭曲", panel: "effects2", categoryIds: ["39539"] },
 		{ id: "7729", name: "氛围", panel: "effects2", categoryIds: ["7729"] },
@@ -157,15 +162,17 @@ export function independentEffectLibrary({
 	const effects = profiles.map((profile): JianyingEffectDefinition => {
 		const { name, effectId, resourceId, packageHash, category, kind } = profile;
 		const ready =
-			profile.family === "sequence"
-				? sequences.has(kind)
-				: profile.family === "plate"
-					? plates.has(kind)
-					: kind === "vignette"
-						? vignetteInstalled
-						: profile.family !== "color" ||
-							kind === "chromatic-offset" ||
-							ramps.has(kind);
+			profile.family === "lumi"
+				? lumi.has(effectId)
+				: profile.family === "sequence"
+					? sequences.has(kind)
+					: profile.family === "plate"
+						? plates.has(kind)
+						: kind === "vignette"
+							? vignetteInstalled
+							: profile.family !== "color" ||
+								kind === "chromatic-offset" ||
+								ramps.has(kind);
 		return {
 			id: `jy-effect-${effectId}`,
 			name,
@@ -187,13 +194,15 @@ export function independentEffectLibrary({
 				? {}
 				: {
 						unsupportedReason:
-							profile.family === "sequence"
-								? "Install the matching image sequence in the QCut effect cache."
-								: profile.family === "plate"
-									? "Install the matching video texture in the QCut effect cache."
-									: kind === "vignette"
-										? "Install the matching vignette mask in the QCut effect cache."
-										: "Install the matching color ramp in the QCut effect cache.",
+							profile.family === "lumi"
+								? "Requires the QCut macOS GPU helper and matching local effect material."
+								: profile.family === "sequence"
+									? "Install the matching image sequence in the QCut effect cache."
+									: profile.family === "plate"
+										? "Install the matching video texture in the QCut effect cache."
+										: kind === "vignette"
+											? "Install the matching vignette mask in the QCut effect cache."
+											: "Install the matching color ramp in the QCut effect cache.",
 					}),
 			requiresAlgorithm: false,
 			installed: ready,
