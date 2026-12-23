@@ -90,7 +90,7 @@ bun scripts/model-manager/cli.ts check all
 - 可选的 `QCUT_MODEL_ARCHIVES` 指向已下载的根目录，保留每个 Release 标签的子目录及附件原名。管理器只读该目录。美颜运行时需要 `independent-beauty-2026.12.22/beauty-runtime-v1.pack` 和 `converted-models-2026.12.22/qcut-onnx.zip`。首次离线安装请把 Python 3.12 对应平台的完整依赖包放在 `UV_FIND_LINKS` 指向的目录。若已安装，重开无需保留该变量。
 - `QCUT_MODEL_OFFLINE=1` 禁止管理器发出下载请求。离线缺失时返回错误。检查发现损坏后再运行安装，可从完整的缓存附件或外盘副本恢复。
 - 可将 `QCUT_BEAUTY_RUNTIME_SOURCE` 指向可信的本地运行时源目录，以此代替运行时附件。管理器只从目录复制清单中的 364 项，忽略现有的虚拟环境、可执行宿主和其他文件。骨架包单独校验。
-- macOS 上安装 v5.1 后无需设置环境变量。整数初始化和首次刷新在 CPU 上运行，后续浮点刷新使用 ONNX Runtime 的 Core ML 提供方。仅安装美颜运行时可用其中的 7 种尺寸。缺少其余尺寸时请安装完整的滤镜 v5.1 包。缺少可用运行时的 v5.1 卡不再自动调用剪映。
+- macOS 上安装 v5.1 后无需设置环境变量。整数初始化和首次刷新在 CPU 上运行，后续浮点刷新使用 ONNX Runtime 的 Core ML 提供方。滤镜列表在读取素材尺寸前加载，因此自动启用需同时安装美颜运行时的 7 种整数模型和滤镜 v5.1 的 10 种补充模型。例如 4:3 横屏需要 176×128，21:9 横屏需要 256×128，两者均来自补充包。缺少可用运行时的 v5.1 卡不再自动调用剪映。
 - 自定义运行时或 Python 路径时需同时指定 `QCUT_FILTER_SKIN_BACKEND=independent-coreml` 或 `independent`（CPU，只支持部分卡）。若旧项目存的是剪映蒙版，可显式设置 `QCUT_FILTER_SKIN_BACKEND=jianying-local` 还原，或在新后端下重新应用滤镜。保存的蒙版类型与当前引擎不一致时，预览和导出会拒绝混用。
 - 旧配置继续优先。分镜支持 `QCUT_JIANYING_SHOT_SPLIT_ONNX_CONTRACT` 和 `QCUT_JIANYING_SHOT_SPLIT_ONNX_PYTHON`。显式指定 `QCUT_BODY_PHOTO_RUNTIME` 时沿用原包骨架。显式设置 `QCUT_FILTER_SKIN_BACKEND=jianying-local` 时保留原生蒙版。独立滤镜支持 `QCUT_FILTER_V50_ROOT` 和 `QCUT_INDEPENDENT_BEAUTY_PYTHON`，安装 v5.0 不改变其他版本的选择。
 
