@@ -117,7 +117,20 @@ describe("optional vignette pack", () => {
 		vi.stubEnv("QCUT_JIANYING_EFFECT_MANAGED_PACKAGE_ROOT", root);
 		try {
 			const library = await discoverIndependentEffects();
-			expect(library.effects.filter((item) => item.supported)).toHaveLength(6);
+			expect(
+				library.effects
+					.filter((item) => item.supported)
+					.map((item) => item.name)
+			).toEqual(
+				expect.arrayContaining([
+					"镜像",
+					"电影感画幅",
+					"马赛克",
+					"渐显开幕",
+					"渐隐闭幕",
+					"白色渐显",
+				])
+			);
 			expect(
 				library.effects.find((item) => item.effectId === VIGNETTE.effectId)
 			).toMatchObject({
