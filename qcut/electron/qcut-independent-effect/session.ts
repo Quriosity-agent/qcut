@@ -1,0 +1,78 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { decodeColorRamp } from "./color-asset.js";
+import { decodeVignette } from "./vignette-asset.js";
+import {
+	createIndependentEffectFrame,
+	resolveEffectSettings,
+} from "./frame.js";
+import { preparePlate } from "./plate-stream.js";
+
+export type EffectSessionSettings = Parameters<
+	typeof resolveEffectSettings
+>[0] & { frameRate: number };
+interface SessionFrame {
+	input: Uint8Array;
+	seconds: number;
+	duration: number;
+}
+export interface EffectSession {
+	draw: (frame: SessionFrame) => Uint8Array | Promise<Uint8Array>;
+	close: () => Promise<void>;
+}
+
+export async function openEffectSession({
+	settings,
+	signal,
+}: {
+	settings: EffectSessionSettings;
+	signal: AbortSignal;
+}): Promise<EffectSession> {
+	signal.throwIfAborted();
+	const { width, height, frameRate } = settings;
+	const { profile, value, secondaryValue } = resolveEffectSettings(settings);
+	if (profile.family === "plate") {
+		const directory = await mkdtemp(path.join(os.tmpdir(), "qcut-plate-"));
+		const controller = new AbortController();
+		const active = AbortSignal.any([controller.signal, signal]);
+		let completion: Promise<void> | undefined;
+		const close = async () => {
+			controller.abort();
+			await completion;
+			await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+		};
+		try {
+			const options = {
+				profile,
+				width,
+				height,
+				frameRate,
+				value,
+				secondaryValue,
+				directory,
+				signal: active,
+			};
+			const open = await preparePlate(options);
+			const texture = open({ active });
+			completion = texture.completion;
+			return { draw: texture.draw, close };
+		} catch (error) {
+			await close();
+			throw error;
+		}
+	}
+	const vignette =
+		profile.kind === "vignette"
+			? await decodeVignette({ width, height, signal })
+			: undefined;
+	const ramp =
+		profile.family === "color" && profile.kind !== "chromatic-offset"
+			? await decodeColorRamp({
+					profile: { ...profile, kind: profile.kind },
+					signal,
+				})
+			: undefined;
+	const draw = createIndependentEffectFrame({ ...settings, vignette, ramp });
+	return { draw, close: () => Promise.resolve() };
+}
