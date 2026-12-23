@@ -132,6 +132,8 @@ export function independentEffectLibrary({
 
 		{ id: "7728", name: "基础", panel: "effects2", categoryIds: ["7728"] },
 		{ id: "39246", name: "电影", panel: "effects2", categoryIds: ["39246"] },
+		{ id: "7732", name: "漫画", panel: "effects2", categoryIds: ["7732"] },
+		{ id: "7735", name: "边框", panel: "effects2", categoryIds: ["7735"] },
 		{ id: "7730", name: "动感", panel: "effects2", categoryIds: ["7730"] },
 		{ id: "27966", name: "综艺", panel: "effects2", categoryIds: ["27966"] },
 		{
