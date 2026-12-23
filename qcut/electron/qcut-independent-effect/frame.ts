@@ -1,4 +1,5 @@
 import { createSweep } from "./sweep.js";
+import { createTravel } from "./travel.js";
 import { createPulse } from "./pulse.js";
 import { createLens } from "./lens.js";
 import { createSignal } from "./signal.js";
@@ -138,6 +139,8 @@ export function createIndependentEffectFrame({
 			switch (profile.family) {
 				case "lens":
 					return createLens({ kind: profile.kind, width, height, values });
+				case "travel":
+					return createTravel({ kind: profile.kind, width, height, values });
 				case "pulse":
 					return createPulse({ kind: profile.kind, width, height, values });
 				case "sweep":
