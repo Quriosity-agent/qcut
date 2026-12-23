@@ -11,6 +11,16 @@ const positions = [
 	1, 8, 10, 21, 64, 133, 202, 353, 489, 709, 962, 1992, 2080, 2094,
 ];
 const reference = {
+	"turn-view": [
+		156, 103, 124, 112, 87, 24, 183, 65, 143, 0, 119, 227, 101, 248,
+	],
+	"spring-view": [
+		168, 164, 185, 169, 100, 93, 167, 121, 74, 68, 73, 129, 159, 100,
+	],
+	"shake-view": [
+		127, 132, 153, 137, 167, 197, 106, 71, 139, 178, 194, 128, 92, 160,
+	],
+
 	"radial-push": [
 		144, 172, 181, 109, 168, 100, 151, 47, 138, 90, 62, 130, 132, 192,
 	],
@@ -47,7 +57,11 @@ describe.each(TRAVEL_PRESETS)("$name", ({ kind }) => {
 	});
 	it("responds to every advertised control", () => {
 		const args = { input, seconds: 0.59 };
-		for (let i = 0; i < (kind === "camera-zoom" ? 4 : 1); i++) {
+		for (
+			let i = 0;
+			i < (kind === "shake-view" ? 2 : kind === "camera-zoom" ? 4 : 1);
+			i++
+		) {
 			const values = settings.values.map((v, j) => (i === j ? 0 : v));
 			expect(createTravel({ ...settings, values })(args)).not.toEqual(
 				draw(args)
@@ -71,5 +85,31 @@ it("repeats the push every 2.96 seconds without restarting the cold crop", () =>
 	expect(draw({ input, seconds: 3.46 })).toEqual(draw({ input, seconds: 0.5 }));
 	expect(draw({ input, seconds: 2.96 })).not.toEqual(
 		draw({ input, seconds: 0 })
+	);
+});
+
+it("composites uncovered corners against the untransformed frame", () => {
+	const draw = createTravel({ kind: "turn-view", width, height });
+	const output = draw({ input, seconds: 1.92 });
+	expect(output.slice(0, 4)).toEqual(input.slice(0, 4));
+	expect(output).not.toEqual(input);
+});
+it("keeps the shake on wall time when the radial component is neutral", () => {
+	const frame = { input, seconds: 0.76 };
+	const render = ({ speed }: { speed: number }) =>
+		createTravel({ kind: "shake-view", width, height, values: [speed, 0.5] })(
+			frame
+		);
+	expect(render({ speed: 0 })).toEqual(render({ speed: 1 }));
+	expect(render({ speed: 0 })).not.toEqual(input);
+});
+it.each([
+	"turn-view",
+	"spring-view",
+	"shake-view",
+] as const)("renders a one-pixel frame with %s", (kind) => {
+	const draw = createTravel({ kind, width: 1, height: 1 });
+	expect(draw({ input: new Uint8Array([51, 29, 71, 32]), seconds: 0 })).toEqual(
+		new Uint8Array([51, 29, 71, 32])
 	);
 });
