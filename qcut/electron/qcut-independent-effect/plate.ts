@@ -18,43 +18,90 @@ function remap({ progress }: { progress: number }) {
 	return curve({ t: (lo + hi) / 2 });
 }
 
+function localTime({ seconds, speed }: { seconds: number; speed: number }) {
+	return (Math.round(seconds * 1e6) / 1e6) * speed;
+}
 export function createPlateClock({
 	profile,
 	value,
+	frameRate,
 }: {
-	profile: Pick<PlatePreset, "fps" | "frames" | "kind">;
+	profile: Pick<
+		PlatePreset,
+		"fps" | "frames" | "kind" | "precompose" | "minimumSpeed" | "initialSpeed"
+	>;
 	value?: number;
+	frameRate?: number;
 }) {
-	const speed = value === undefined ? 1 : 0.5 + 1.5 * Math.fround(value);
+	const minimum = profile.minimumSpeed ?? 0.5;
+	const speed =
+		value === undefined
+			? (profile.initialSpeed ?? 1)
+			: minimum + (2 - minimum) * Math.fround(value);
+	const cycle = profile.precompose ? 89 / 30 : 3;
+	const looping = profile.kind === "firework-halo";
+	const sourceFrame = ({ time }: { time: number }) =>
+		Math.round(remap({ progress: time / 3 }) * 3 * profile.fps);
+	// Floor(elapsed / cycle) can disagree with JS remainder at a fractional frame boundary.
+	const cycleIndex = ({ elapsed }: { elapsed: number }) =>
+		Math.round((elapsed - (elapsed % cycle)) / cycle);
+	// A seek needs the first displayed frame of this cycle, not the most recently requested preview.
+	function seekDelay({ elapsed, rate }: { elapsed: number; rate: number }) {
+		const lap = cycleIndex({ elapsed });
+		const start = lap * cycle;
+		if (start === 0)
+			return looping && sourceFrame({ time: elapsed }) >= profile.frames
+				? 0
+				: 1;
+		if (looping) return 0;
+		const before = Math.floor((start * rate) / speed);
+		const first = localTime({ seconds: before / rate, speed });
+		const after =
+			cycleIndex({ elapsed: first }) >= lap
+				? first
+				: localTime({ seconds: (before + 1) / rate, speed });
+		return sourceFrame({ time: after % cycle }) === 0 ? 0 : 1;
+	}
 	let last = 0,
 		delay = 1;
 	return ({ seconds }: { seconds: number }) => {
-		const t = ((Math.round(seconds * 1e6) / 1e6) * speed) % 3;
-		const looping = profile.kind === "firework-halo";
-		const requested = Math.round(remap({ progress: t / 3 }) * 3 * profile.fps);
+		const elapsed = localTime({ seconds, speed });
+		const t = elapsed % cycle;
+		const requested = sourceFrame({ time: t });
 		const target = looping
 			? requested % profile.frames
 			: Math.min(profile.frames - 1, requested);
-		// Looping footage primes immediately, even if low output fps skipped frame zero.
-		if (target < last) delay = target === 0 || looping ? 0 : 1;
+		if (frameRate) delay = seekDelay({ elapsed, rate: frameRate });
+		else if (target < last) delay = target === 0 || looping ? 0 : 1;
 		last = target;
+		const fadeRate = profile.precompose ? 3 : 6;
 		const opacity =
-			profile.kind === "floating-dust"
-				? Math.min(remap({ progress: t * 3 }), remap({ progress: (3 - t) * 6 }))
+			profile.precompose || profile.kind === "floating-dust"
+				? Math.min(
+						remap({ progress: t * 3 }),
+						remap({ progress: (3 - t) * fadeRate })
+					)
 				: 1;
 		return { index: Math.max(0, target - delay), opacity };
 	};
 }
-
+function dodge({ base, source }: { base: number; source: number }) {
+	if (base === 0) return 0;
+	return source === 255 ? 255 : Math.min(255, (base * 255) / (255 - source));
+}
 export function compositePlate({
 	input,
 	plate,
 	packed,
+	blend,
+	gain = 1,
 	opacity,
 }: {
 	input: Uint8Array;
 	plate: Uint8Array;
 	packed: boolean;
+	blend?: PlatePreset["blend"];
+	gain?: number;
 	opacity: number;
 }) {
 	if (plate.length !== input.length || input.length % 4 !== 0)
@@ -65,9 +112,14 @@ export function compositePlate({
 		if (packed && alpha === 0) continue;
 		for (let j = i; j < i + 3; j++) {
 			const base = input[j];
-			const pixel = packed
-				? plate[j] + base * (1 - alpha / 255)
-				: base + ((255 - base) * plate[j]) / 255;
+			const pixel =
+				blend === "color-dodge"
+					? dodge({ base, source: plate[j] })
+					: blend === "lighten"
+						? Math.max(base, plate[j] * gain)
+						: packed
+							? plate[j] + base * (1 - alpha / 255)
+							: base + ((255 - base) * plate[j]) / 255;
 			out[j] = base + (pixel - base) * opacity;
 		}
 	}
