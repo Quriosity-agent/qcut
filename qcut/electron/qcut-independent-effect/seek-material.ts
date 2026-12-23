@@ -1,3 +1,4 @@
+import { isSeekMask, openSeekMask } from "./seek-masks.js";
 import { isExposure, openExposure } from "./seek-exposure.js";
 import { isRevealLayer, openRevealLayer } from "./layer-reveal.js";
 import { isLightLayer, openLightLayer } from "./layer-light.js";
@@ -312,6 +313,17 @@ export async function openSeekSession({
 		});
 	if (isExposure(profile.kind))
 		return openExposure({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
+	if (isSeekMask(profile.kind))
+		return openSeekMask({
 			kind: profile.kind,
 			profile,
 			data,
