@@ -85,7 +85,15 @@ describe("mask-invariant graph admission", () => {
 			invariantCard({ index })
 		);
 		expect(cards.map(({ title }) => title).sort()).toEqual(
-			["月辉", "侘寂灰", "小麦肌", "蜜桃肌", "风铃II", "俱乐部"].sort()
+			[
+				"月辉",
+				"侘寂灰",
+				"小麦肌",
+				"蜜桃肌",
+				"风铃II",
+				"俱乐部",
+				"模糊氛围",
+			].sort()
 		);
 		expect(cards.every((card) => supportsIndependentGraph({ card }))).toBe(
 			true
