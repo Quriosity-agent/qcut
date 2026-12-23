@@ -1,3 +1,4 @@
+import { cameraWorkerKind } from "./camera-session.js";
 import { independentEffectProfile } from "./profiles.js";
 import type {
 	IndependentEffectFrameRequest,
@@ -128,10 +129,8 @@ function planLayers({
 			family === "lumi" ||
 			family === "magnifier" ||
 			family === "seek" ||
-			(process.platform === "darwin" &&
-				(profile.family === "signal" ||
-					profile.family === "lens" ||
-					(profile.family === "sweep" && profile.kind === "rewind-view")));
+			Boolean(cameraWorkerKind({ profile })) ||
+			(process.platform === "darwin" && profile.family === "signal");
 		const paired = profile.family === "plate" && Boolean(profile.behind);
 		const extraFrame =
 			profile.family === "plate" &&
