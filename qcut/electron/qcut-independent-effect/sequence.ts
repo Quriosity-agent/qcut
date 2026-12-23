@@ -37,7 +37,8 @@ function keyframeTime({
 	fps: number;
 	keyframes: NonNullable<SequencePreset["keyframes"]>;
 }) {
-	const progress = (seek % keyframes.period) / keyframes.duration;
+	const progress =
+		((seek % keyframes.period) + (keyframes.offset ?? 0)) / keyframes.duration;
 	let lo = 0;
 	let hi = 1;
 	// Even linear AE keys use ten bisections. Exact interpolation changes half-frame ties.
@@ -139,12 +140,36 @@ function axis({
 	return { first, last, weight };
 }
 
+function outsideSprite({
+	x,
+	y,
+	width,
+	height,
+	span,
+	columns,
+	rows,
+	offset,
+}: {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	span: number;
+	columns: number;
+	rows: number;
+	offset: number;
+}) {
+	const u = (x + 0.5 - width / 2) * span;
+	const v = (y + 0.5 - height / 2 + (height * offset) / 2) * span;
+	return u < -columns / 2 || u >= columns / 2 || v < -rows / 2 || v >= rows / 2;
+}
 export function createSequenceBlend({
 	profile,
 	width,
 	height,
 	secondaryValue = 1,
 	hue = 1,
+	zoom = 1,
 }: {
 	profile: Pick<
 		SequencePreset,
@@ -161,12 +186,17 @@ export function createSequenceBlend({
 		| "anchor"
 		| "opacitySquared"
 		| "landscape"
+		| "poses"
+		| "ripple"
 	>;
 	width: number;
 	height: number;
 	secondaryValue?: number;
 	hue?: number;
+	zoom?: number;
 }) {
+	if (!Number.isFinite(zoom) || zoom < 0 || zoom > 2)
+		throw new RangeError("Invalid sequence zoom.");
 	if (!Number.isFinite(hue) || hue < 0 || hue > 1)
 		throw new RangeError("Invalid sequence hue.");
 	if (
@@ -202,27 +232,41 @@ export function createSequenceBlend({
 	const turn = profile.counterClockwise ? -1 : 1;
 	const columns = rotate ? textureHeight : textureWidth;
 	const rows = rotate ? textureWidth : textureHeight;
+	const aspect = width / height;
+	const pose = profile.poses?.reduce((best, current) =>
+		Math.abs(current[0] - aspect) < Math.abs(best[0] - aspect) ? current : best
+	);
+	const span = pose ? columns / (height * pose[1]) : 0;
+	const ratio = zoom || 1;
 	const horizontal = axis({
 		size: width,
 		origin: profile.anchor === "topLeft" ? 0 : 0.5,
 		texels: columns,
-		span:
-			(profile.stretchTexture
-				? columns / width
-				: (scale * columns) / drawWidth) * (rotate ? -turn * ySign : 1),
+		span: pose
+			? span
+			: ((profile.stretchTexture
+					? columns / width
+					: (scale * columns) / drawWidth) /
+					ratio) *
+				(rotate ? -turn * ySign : 1),
 		stride: rotate ? textureWidth * 4 : 4,
 	});
 	const vertical = axis({
 		size: height,
-		offset:
-			profile.landscape && width / height > (profile.landscape.aspect + 1) / 2
+		offset: pose
+			? pose[2] / 2
+			: profile.landscape && width / height > (profile.landscape.aspect + 1) / 2
 				? profile.landscape.offsetY
 				: 0,
 		origin: bottomAligned ? 1 : topAligned ? 0 : 0.5,
 		texels: rows,
-		span:
-			(profile.stretchTexture ? rows / height : (scale * rows) / drawHeight) *
-			(rotate ? turn : ySign),
+		span: pose
+			? span
+			: ((profile.stretchTexture
+					? rows / height
+					: (scale * rows) / drawHeight) /
+					ratio) *
+				(rotate ? turn : ySign),
 		stride: rotate ? 4 : textureWidth * 4,
 	});
 	// Some atlases scale alpha before unpremultiplication, which clips saturated texels.
@@ -245,6 +289,7 @@ export function createSequenceBlend({
 			frame.length !== textureWidth * textureHeight * 4
 		)
 			throw new RangeError("Unexpected sequence buffer size.");
+		if (zoom < 0.0001) return input;
 		const result = new Uint8ClampedArray(input);
 		let pixel = firstRow * width * 4;
 		for (let y = firstRow; y < height; y++) {
@@ -252,6 +297,25 @@ export function createSequenceBlend({
 			const bottom = vertical.last[y];
 			const dy = vertical.weight[y];
 			for (let x = 0; x < width; x++) {
+				if (
+					(zoom < 1 &&
+						(Math.abs((x + 0.5) / width - 0.5) > zoom * 0.5 ||
+							Math.abs((y + 0.5) / height - 0.5) > zoom * 0.5)) ||
+					(pose &&
+						outsideSprite({
+							x,
+							y,
+							width,
+							height,
+							span,
+							columns,
+							rows,
+							offset: pose[2],
+						}))
+				) {
+					pixel += 4;
+					continue;
+				}
 				const left = horizontal.first[x];
 				const right = horizontal.last[x];
 				const dx = horizontal.weight[x];
@@ -276,7 +340,10 @@ export function createSequenceBlend({
 									grayShare * (sample[0] + sample[1] + sample[2]) +
 									sine * (sample[(c + 1) % 3] - sample[(c + 2) % 3]);
 						let delta = color - base * alpha;
-						if (blend === "screen") delta = color * (1 - base / 255);
+						if (blend === "overlay")
+							delta = Math.min(base, 255 - base) * ((2 * color) / 255 - alpha);
+						if (blend === "screen")
+							delta = color * (1 - base / 255) * (profile.ripple ? alpha : 1);
 						if (blend === "add") delta = Math.min((255 - base) * alpha, color);
 						if (blend === "multiply") delta = base * (color / 255 - alpha);
 						if (blend === "lighten") delta = Math.max(0, delta);
