@@ -53,6 +53,12 @@ export function materialGlsl({
 		.replace(/\bsample\b/g, "qSample")
 		.replace(/precision\s+\w+\s+\w+\s*;/g, "")
 		.replace(/\b(highp|mediump|lowp)\b/g, "");
+	// A retired uniform in a shader comment can precede the live declaration.
+	if (Object.keys(replace).length) {
+		body = body.replace(/\/\/[^\n\r]*|\/\*[\s\S]*?\*\//g, (comment) =>
+			comment.replace(/[^\r\n]/g, " ")
+		);
+	}
 	for (const [key, expr] of Object.entries(replace)) {
 		body = body.replace(
 			new RegExp("uniform\\s+(?:float|vec[234])\\s+" + key + "\\s*;"),
