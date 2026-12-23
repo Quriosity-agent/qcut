@@ -13,6 +13,34 @@ struct GraphStage {
 };
 
 std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t width, uint32_t height, bool dualSharpen = false) {
+    if (kind == 21) {
+        // Three detail targets follow the aspect ratio. The later blur nodes use fixed portrait surfaces.
+        double scale = 1280.0 / std::min(width, height);
+        if (std::max(width, height) * scale * 0.484 > 4096.0)
+            throw std::runtime_error("Vintage detail surface exceeds texture limits");
+        uint32_t detailWidth = uint32_t(width * scale * 0.484);
+        uint32_t detailHeight = uint32_t(height * scale * 0.484);
+        std::vector<GraphStage> plan;
+        for (int index = 0; index < 12; ++index) {
+            bool detail = index >= 1 && index <= 4;
+            bool portrait = index == 5 || index == 7 || index == 10;
+            bool scaled = index >= 5 && index <= 10;
+            uint32_t w = detail && index < 4 ? detailWidth : portrait ? 720 : width;
+            uint32_t h = detail && index < 4 ? detailHeight : portrait ? 1280 : height;
+            plan.push_back({w, h, float(detail ? detailWidth : scaled ? std::floor(width * scale) : width),
+                                  float(detail ? detailHeight : scaled ? std::floor(height * scale) : height), index - 1, -1});
+        }
+        plan[4].overlay = 2;
+        plan[4].base = 0;
+        plan[6].base = 4;
+        plan[8].base = 6;
+        plan[11].base = 9;
+        plan[3].reuse = 1;
+        for (uint32_t index : {6u, 9u}) plan[index].reuse = 0;
+        for (uint32_t index : {7u, 10u}) plan[index].reuse = 5;
+        for (uint32_t index : {8u, 11u}) plan[index].reuse = 4;
+        return plan;
+    }
     if (kind == 20) {
         // Three separable blurs. Keep the first and second composites for screen and hue blends.
         std::vector<GraphStage> plan;
