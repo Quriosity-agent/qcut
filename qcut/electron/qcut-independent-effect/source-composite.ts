@@ -1,5 +1,19 @@
 import type { EffectSession } from "./session.js";
 
+export function sourceOverStage({ layer }: { layer: number }) {
+	return {
+		source: `#version 410 core
+in vec2 vUv;
+out vec4 pixel;
+uniform sampler2D original, rendered;
+void main(){
+  vec4 top=texture(rendered,vUv);
+  pixel=top+texture(original,vUv)*(1.-top.a);
+}`,
+		inputs: { original: 0, rendered: layer },
+		uniforms: {},
+	};
+}
 type Coverage = "premultiplied" | "source-alpha";
 
 // The first blend writes RGBA8 with the same source factor on all four channels.
