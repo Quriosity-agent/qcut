@@ -1,0 +1,115 @@
+import { inflate } from "node:zlib";
+import { promisify } from "node:util";
+
+const inflateRows = promisify(inflate);
+const signature = Buffer.from("89504e470d0a1a0a", "hex");
+
+function paeth({
+	left,
+	above,
+	corner,
+}: {
+	left: number;
+	above: number;
+	corner: number;
+}) {
+	const dl = Math.abs(above - corner);
+	const da = Math.abs(left - corner);
+	const dc = Math.abs(left + above - 2 * corner);
+	if (dl <= da && dl <= dc) return left;
+	return da <= dc ? above : corner;
+}
+
+// Only pinned, non-interlaced RGBA8 strips need the native eight-bit multiplier.
+// The canvas decoder has already rounded away the straight RGB values.
+export async function decodeLayerPng({
+	png,
+	width,
+	height,
+	signal,
+}: {
+	png: Buffer;
+	width: number;
+	height: number;
+	signal: AbortSignal;
+}) {
+	signal.throwIfAborted();
+	if (
+		!Number.isSafeInteger(width) ||
+		!Number.isSafeInteger(height) ||
+		width < 1 ||
+		height < 1 ||
+		width * height > 16777216 ||
+		png.length < 45 ||
+		!signature.equals(png.subarray(0, 8)) ||
+		png.readUInt32BE(8) !== 13 ||
+		png.toString("ascii", 12, 16) !== "IHDR" ||
+		png.readUInt32BE(16) !== width ||
+		png.readUInt32BE(20) !== height ||
+		png[24] !== 8 ||
+		png[25] !== 6 ||
+		png[26] ||
+		png[27] ||
+		png[28]
+	) {
+		throw new Error("Unexpected RGBA layer format.");
+	}
+	const chunks: Buffer[] = [];
+	for (let start = 33; start + 12 <= png.length; ) {
+		const size = png.readUInt32BE(start);
+		const type = png.toString("ascii", start + 4, start + 8);
+		const end = start + size + 12;
+		if (end > png.length) throw new Error("Truncated layer data.");
+		if (type === "IEND") break;
+		if (type === "IDAT") chunks.push(png.subarray(start + 8, end - 4));
+		start = end;
+	}
+	const stride = width * 4;
+	const length = (stride + 1) * height;
+	const bytes = await inflateRows(Buffer.concat(chunks), {
+		maxOutputLength: length,
+	});
+	signal.throwIfAborted();
+	if (bytes.length !== length) throw new Error("Invalid layer row count.");
+	const rgba = Buffer.allocUnsafe(width * height * 4);
+	for (let y = 0; y < height; y++) {
+		const start = y * (stride + 1);
+		const filter = bytes[start];
+		if (filter > 4) throw new Error("Invalid layer predictor.");
+		for (let x = 0; x < stride; x++) {
+			const index = start + 1 + x;
+			const left = x >= 4 ? bytes[index - 4] : 0;
+			const above = y > 0 ? bytes[index - stride - 1] : 0;
+			let predict = 0;
+			switch (filter) {
+				case 1:
+					predict = left;
+					break;
+				case 2:
+					predict = above;
+					break;
+				case 3:
+					predict = (left + above) >> 1;
+					break;
+				case 4:
+					predict = paeth({
+						left,
+						above,
+						corner: y && x >= 4 ? bytes[index - stride - 5] : 0,
+					});
+					break;
+			}
+			bytes[index] += predict;
+		}
+		for (let x = 0; x < stride; x += 4) {
+			const i = start + 1 + x;
+			const j = y * stride + x;
+			const a = bytes[i + 3];
+			rgba[j] = (bytes[i] * (a + 1)) >> 8;
+			rgba[j + 1] = (bytes[i + 1] * (a + 1)) >> 8;
+			rgba[j + 2] = (bytes[i + 2] * (a + 1)) >> 8;
+			rgba[j + 3] = a;
+		}
+	}
+	return rgba;
+}
