@@ -356,22 +356,20 @@ function EffectLabGrid({
 					(effect) => effect.effectId === definition.effectId
 				);
 				if (!refreshedStatus) return;
-				if (refreshedDefinition && !refreshedDefinition.supported) {
+				if (
+					!refreshedDefinition ||
+					refreshedDefinition.packageHash !== definition.packageHash
+				)
+					throw new Error("特效包版本已变化，请重新选择。");
+				if (!refreshedDefinition.supported) {
 					throw new Error(
 						refreshedDefinition.unsupportedReason ?? "该特效尚未通过本机验证。"
 					);
 				}
-				setDownloads((current) =>
-					Object.fromEntries(
-						Object.entries(current).filter(
-							([effectId]) => effectId !== definition.effectId
-						)
-					)
-				);
 				onApply(
 					labPreset({
 						definition: {
-							...(refreshedDefinition ?? definition),
+							...refreshedDefinition,
 							installed: true,
 							packagePath: cached.packagePath,
 						},
@@ -385,6 +383,12 @@ function EffectLabGrid({
 				toast.error(
 					cause instanceof Error ? cause.message : "特效包缓存失败。"
 				);
+			} finally {
+				setDownloads((current) => {
+					if (current[definition.effectId] !== "downloading") return current;
+					const { [definition.effectId]: _finished, ...remaining } = current;
+					return remaining;
+				});
 			}
 		},
 		[onApply, refresh]
