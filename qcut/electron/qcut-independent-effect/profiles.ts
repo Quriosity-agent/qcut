@@ -1,3 +1,6 @@
+import { ANIMATED_PRESETS, type PresetControls } from "./animated-presets.js";
+import { MOTION_PRESETS } from "./motion-presets.js";
+
 import type {
 	JianyingEffectCategory,
 	JianyingEffectDefinition,
@@ -12,7 +15,7 @@ export const VIGNETTE = {
 	slider: "effects_adjust_texture",
 	category: "7728",
 } as const;
-const profiles = [
+const builtins = [
 	{
 		kind: "mirror",
 		name: "镜像",
@@ -70,10 +73,41 @@ const profiles = [
 	VIGNETTE,
 ] as const;
 
+const profiles = [
+	...builtins.map((item) => ({
+		...item,
+		family: "base" as const,
+		defaultValue:
+			item.kind === "vignette"
+				? 1
+				: item.slider === "effects_adjust_speed"
+					? 0.33
+					: 0.5,
+	})),
+	...ANIMATED_PRESETS,
+	...MOTION_PRESETS,
+];
+
+export function effectControls({ profile }: { profile: PresetControls }) {
+	const { slider, defaultValue, secondarySlider, secondaryDefault } = profile;
+	if (!slider) return [];
+	const parameters = [{ key: slider, defaultValue, minimum: 0, maximum: 1 }];
+	if (secondarySlider && secondaryDefault !== undefined)
+		parameters.push({
+			key: secondarySlider,
+			defaultValue: secondaryDefault,
+			minimum: 0,
+			maximum: 1,
+		});
+	return parameters;
+}
+
 export function independentEffectLibrary({
 	vignetteInstalled = false,
+	ramps = new Set<string>(),
 }: {
 	vignetteInstalled?: boolean;
+	ramps?: ReadonlySet<string>;
 } = {}): {
 	effects: JianyingEffectDefinition[];
 	categories: JianyingEffectCategory[];
@@ -81,57 +115,44 @@ export function independentEffectLibrary({
 	const categories: JianyingEffectCategory[] = [
 		{ id: "7728", name: "基础", panel: "effects2", categoryIds: ["7728"] },
 		{ id: "39246", name: "电影", panel: "effects2", categoryIds: ["39246"] },
+		{ id: "7730", name: "动感", panel: "effects2", categoryIds: ["7730"] },
+		{ id: "27966", name: "综艺", panel: "effects2", categoryIds: ["27966"] },
 	];
-	const effects = profiles.map(
-		({
+	const effects = profiles.map((profile): JianyingEffectDefinition => {
+		const { name, effectId, resourceId, packageHash, category, kind } = profile;
+		const ready =
+			kind === "vignette"
+				? vignetteInstalled
+				: profile.family !== "color" ||
+					kind === "chromatic-offset" ||
+					ramps.has(kind);
+		return {
+			id: `jy-effect-${effectId}`,
 			name,
 			effectId,
 			resourceId,
 			packageHash,
-			slider,
-			category,
-			kind,
-		}): JianyingEffectDefinition => {
-			const ready = kind !== "vignette" || vignetteInstalled;
-			return {
-				id: `jy-effect-${effectId}`,
-				name,
-				effectId,
-				resourceId,
-				packageHash,
-				panel: "effects2",
-				packagePath: "",
-				categoryIds: [category],
-				defaultDurationMs: 3000,
-				adjustParameters: slider
-					? [
-							{
-								key: slider,
-								defaultValue:
-									kind === "vignette"
-										? 1
-										: slider === "effects_adjust_speed"
-											? 0.33
-											: 0.5,
-								minimum: 0,
-								maximum: 1,
-							},
-						]
-					: [],
-				access: "free",
-				supported: ready,
-				...(ready
-					? {}
-					: {
-							unsupportedReason:
-								"Install the matching vignette mask in the QCut effect cache.",
-						}),
-				requiresAlgorithm: false,
-				installed: ready,
-				downloadable: false,
-			};
-		}
-	);
+			panel: "effects2",
+			packagePath: "",
+			categoryIds: [category],
+			defaultDurationMs:
+				profile.family === "base" ? 3000 : (profile.defaultDurationMs ?? 3000),
+			adjustParameters: effectControls({ profile }),
+			access: "free",
+			supported: ready,
+			...(ready
+				? {}
+				: {
+						unsupportedReason:
+							kind === "vignette"
+								? "Install the matching vignette mask in the QCut effect cache."
+								: "Install the matching color ramp in the QCut effect cache.",
+					}),
+			requiresAlgorithm: false,
+			installed: ready,
+			downloadable: false,
+		};
+	});
 	return { effects, categories };
 }
 
