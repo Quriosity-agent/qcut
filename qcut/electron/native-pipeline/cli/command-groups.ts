@@ -190,9 +190,11 @@ export const COMMAND_GROUPS: CommandGroup[] = [
 		description: "Search and render QCut's locally cached video effects",
 		actions: {
 			list: "effect-lab-list",
+			"list-independent": "effect-lab-list-independent",
 			search: "effect-lab-search",
 			doctor: "effect-lab-doctor",
 			render: "effect-lab-render",
+			"render-independent": "effect-lab-render-independent",
 		},
 	},
 	{
