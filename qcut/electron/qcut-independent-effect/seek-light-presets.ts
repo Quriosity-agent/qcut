@@ -1,4 +1,3 @@
-import type { SeekPreset } from "./seek-presets.js";
 export const SEEK_LIGHT_PRESETS = [
 	{
 		"family": "seek",
@@ -132,5 +131,5 @@ export const SEEK_LIGHT_PRESETS = [
 				"69914484111229ebc0a37bb01a19befad9313faa7bb45168c84ad7725289c82c",
 		},
 	},
-] as const satisfies readonly SeekPreset[];
+] as const;
 export type SeekLightKind = (typeof SEEK_LIGHT_PRESETS)[number]["kind"];
