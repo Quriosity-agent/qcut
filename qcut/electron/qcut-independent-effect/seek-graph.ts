@@ -7,6 +7,10 @@ import {
 	type readMaterial,
 } from "./screen-asset.js";
 import type { SeekPreset } from "./seek-presets.js";
+interface FrameStamp {
+	seconds: number;
+	duration: number;
+}
 interface History {
 	frameRate: number;
 	captures: { source: number; depth: number; stride: number }[];
@@ -115,6 +119,7 @@ export async function openGraphSession({
 	extendedClock = false,
 	streamSpeed,
 	nearestAspect,
+	indices,
 	clock,
 }: GraphSession & {
 	passes: Stage[];
@@ -123,6 +128,7 @@ export async function openGraphSession({
 	extendedClock?: boolean;
 	streamSpeed?: number;
 	nearestAspect?: boolean;
+	indices?: (frame: FrameStamp) => number[];
 	clock: ({
 		seconds,
 		duration,
@@ -164,7 +170,13 @@ export async function openGraphSession({
 			for (const [i, value] of clock({ seconds, duration }).entries())
 				timing.writeFloatLE(value, 4 * i);
 			if (step) timing[bytes] = step({ seconds, duration });
-			return streams ? streams.prepare({ seconds, timing }) : timing;
+			return streams
+				? streams.prepare({
+						seconds,
+						timing,
+						indices: indices?.({ seconds, duration }),
+					})
+				: timing;
 		},
 	});
 }
