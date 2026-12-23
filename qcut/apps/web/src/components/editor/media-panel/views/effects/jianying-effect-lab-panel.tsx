@@ -19,14 +19,6 @@ import type {
 } from "@/types/electron";
 import type { useJianyingEffectRuntime } from "./use-jianying-effect-runtime";
 
-/**
- * Jianying-style effect browser: the sidebar mirrors Jianying's own category
- * tabs and every card shows the official cover, proxied and disk-cached by the
- * main process so signatures can expire without breaking tiles. QCut ships
- * none of the effects — cards are discovered from local metadata, then every
- * selected package is persisted in QCut's private cache before it is applied.
- */
-
 type DownloadState = "downloading" | "failed";
 
 const COVER_CONCURRENCY = 6;
@@ -38,28 +30,34 @@ const PANEL_LABELS: Record<JianyingEffectPanel, string> = {
 
 function labPreset({
 	definition,
+	independent = false,
 }: {
 	definition: JianyingEffectDefinition;
+	independent?: boolean;
 }): EffectPreset {
 	return {
 		id: definition.id,
 		name: definition.name,
-		description: `${definition.name}由本机剪映运行时渲染，QCut 不内置或上传剪映特效文件。`,
+		description: independent
+			? `${definition.name} · QCut 独立渲染`
+			: `${definition.name}由本机剪映运行时渲染，QCut 不内置或上传剪映特效文件。`,
 		category: "basic",
-		icon: "JY",
+		icon: independent ? "QC" : "JY",
 		parameters: {},
-		engine: "jianying-local",
+		engine: independent ? "qcut-independent" : "jianying-local",
 		packageHash: definition.packageHash,
 		adjustParameters: definition.adjustParameters,
 	};
 }
 
 function EffectCoverTile({
+	independent,
 	definition,
 	coverDataUrl,
 	downloadState,
 }: {
 	definition: JianyingEffectDefinition;
+	independent: boolean;
 	coverDataUrl: string | undefined;
 	downloadState: DownloadState | undefined;
 }) {
@@ -91,7 +89,9 @@ function EffectCoverTile({
 			{!definition.supported && (
 				<div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/55 text-white/85">
 					<Lock className="size-3.5" />
-					<span className="text-[9px]">需剪映算法</span>
+					<span className="text-[9px]">
+						{independent ? "缺少本地素材" : "需剪映算法"}
+					</span>
 				</div>
 			)}
 			{definition.supported &&
@@ -228,7 +228,7 @@ export function JianyingEffectLabCategoryNav({
 	);
 }
 
-export function JianyingEffectLabPanel({
+function EffectLabGrid({
 	onApply,
 	searchQuery = "",
 	runtime,
@@ -241,7 +241,8 @@ export function JianyingEffectLabPanel({
 	/** Category selection lives in the effects view's own rail, one level up. */
 	selectedCategory: JianyingEffectLabCategorySelection | null;
 }) {
-	const { checking, status, error, refresh } = runtime;
+	const { checking, status, error, refresh, backend } = runtime;
+	const independent = backend === "independent";
 	const [downloads, setDownloads] = useState<Record<string, DownloadState>>({});
 	// "" marks a cover that failed so the pump advances instead of retrying
 	// forever; anything else is a data URL from the main-process cache.
@@ -251,7 +252,7 @@ export function JianyingEffectLabPanel({
 	const effects = status?.effects ?? [];
 	const categories = status?.categories ?? [];
 
-	const query = searchQuery.trim().toLowerCase();
+	const query = searchQuery.trim().replace(/\s+/g, " ").toLowerCase();
 	const activeCategory =
 		categories.find(
 			(category) =>
@@ -273,7 +274,9 @@ export function JianyingEffectLabPanel({
 	);
 	// A search covers everything, like Jianying's 搜索全部特效 box.
 	const visibleEffects = query
-		? effects.filter((effect) => effect.name.toLowerCase().includes(query))
+		? effects.filter((effect) =>
+				effect.name.replace(/\s+/g, " ").toLowerCase().includes(query)
+			)
 		: activeCategory
 			? effects.filter((effect) => {
 					if (effect.panel !== activeCategory.panel) return false;
@@ -346,6 +349,7 @@ export function JianyingEffectLabPanel({
 				const refreshedDefinition = refreshedStatus?.effects.find(
 					(effect) => effect.effectId === definition.effectId
 				);
+				if (!refreshedStatus) return;
 				if (refreshedDefinition && !refreshedDefinition.supported) {
 					throw new Error(
 						refreshedDefinition.unsupportedReason ?? "该特效尚未通过本机验证。"
@@ -382,17 +386,22 @@ export function JianyingEffectLabPanel({
 
 	const handleTileClick = useCallback(
 		({ definition }: { definition: JianyingEffectDefinition }) => {
+			if (independent) {
+				if (definition.installed && definition.supported)
+					onApply(labPreset({ definition, independent }));
+				return;
+			}
 			if (downloads[definition.effectId] === "downloading") return;
 			void handleDownload({ definition });
 		},
-		[downloads, handleDownload]
+		[downloads, handleDownload, independent, onApply]
 	);
 
 	if (checking) {
 		return (
 			<div className="flex h-full items-center justify-center gap-2 text-muted-foreground text-xs">
 				<Loader2 className="size-4 animate-spin" />
-				正在检测本机剪映运行时…
+				{independent ? "正在检查独立特效…" : "正在检测本机剪映运行时…"}
 			</div>
 		);
 	}
@@ -431,7 +440,9 @@ export function JianyingEffectLabPanel({
 					<Button
 						size="sm"
 						variant="text"
-						aria-label="重新检测本机剪映特效"
+						aria-label={
+							independent ? "重新检测独立特效" : "重新检测本机剪映特效"
+						}
 						onClick={() => void refresh()}
 					>
 						<RefreshCw aria-hidden="true" className="size-3" />
@@ -454,8 +465,11 @@ export function JianyingEffectLabPanel({
 							onClick={() => handleTileClick({ definition })}
 						>
 							<EffectCoverTile
+								independent={independent}
 								definition={definition}
-								coverDataUrl={covers[definition.effectId]}
+								coverDataUrl={
+									independent ? undefined : covers[definition.effectId]
+								}
 								downloadState={downloads[definition.effectId]}
 							/>
 							<span className="truncate px-1.5 py-1 text-[10px]">
@@ -464,6 +478,41 @@ export function JianyingEffectLabPanel({
 						</button>
 					))}
 				</div>
+			</div>
+		</div>
+	);
+}
+
+export function JianyingEffectLabPanel(
+	props: Parameters<typeof EffectLabGrid>[0]
+) {
+	const { backend, selectBackend } = props.runtime;
+	return (
+		<div className="flex min-h-0 flex-1 flex-col">
+			<div
+				role="group"
+				aria-label="特效引擎"
+				className="mx-3 mt-2 grid grid-cols-2 gap-1 rounded-md bg-muted p-1"
+			>
+				{(["native", "independent"] as const).map((engine) => (
+					<button
+						key={engine}
+						type="button"
+						aria-pressed={backend === engine}
+						data-testid={`effect-lab-engine-${engine}`}
+						className={cn(
+							"rounded px-1.5 py-1 text-xs text-muted-foreground",
+							backend === engine &&
+								"bg-background font-medium text-foreground shadow-sm"
+						)}
+						onClick={() => selectBackend({ backend: engine })}
+					>
+						{engine === "independent" ? "QCut 独立" : "剪映原生"}
+					</button>
+				))}
+			</div>
+			<div className="min-h-0 flex-1">
+				<EffectLabGrid key={backend} {...props} />
 			</div>
 		</div>
 	);
