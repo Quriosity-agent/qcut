@@ -4,14 +4,26 @@ export function sequenceFrameIndex({
 	profile,
 	seconds,
 	value,
+	duration,
 }: {
-	profile: Pick<SequencePreset, "fps" | "frames" | "initialSpeed" | "repeatAt">;
+	profile: Pick<
+		SequencePreset,
+		| "fps"
+		| "frames"
+		| "initialSpeed"
+		| "repeatAt"
+		| "stretch"
+		| "hold"
+		| "integerFps"
+	>;
 	seconds: number;
+	duration?: number;
 	value?: number;
 }) {
 	if (
 		!Number.isFinite(seconds) ||
 		seconds < 0 ||
+		(duration !== undefined && (!Number.isFinite(duration) || duration <= 0)) ||
 		(value !== undefined && (!Number.isFinite(value) || value < 0 || value > 1))
 	)
 		throw new RangeError("Invalid sequence clock.");
@@ -20,10 +32,21 @@ export function sequenceFrameIndex({
 		value === undefined
 			? (profile.initialSpeed ?? 1)
 			: 0.5 + 1.5 * Math.fround(value);
+	// Some packages update the integer atlas frame rate instead of scaling seek time.
+	const fps = profile.integerFps
+		? Math.trunc(profile.fps * speed)
+		: profile.fps;
 	// The duration is stored at single precision. Multiplying by fps directly changes boundary frames.
-	const duration = Math.fround(count / profile.fps);
-	const local = (Math.round(seconds * 1e6) / 1e6) * speed;
-	const index = Math.floor((local * count) / duration + 1e-6) % count;
+	const sourceDuration = Math.fround(count / fps);
+	const stretch = profile.stretch
+		? count / fps / Math.max(duration ?? 3, 3)
+		: 1;
+	const local =
+		(Math.round(seconds * 1e6) / 1e6) * (profile.integerFps ? 1 : speed);
+	const selected = Math.floor(
+		(local * stretch * count) / sourceDuration + 1e-6
+	);
+	const index = profile.hold ? Math.min(count - 1, selected) : selected % count;
 	return profile.repeatAt !== undefined && index > profile.repeatAt
 		? index - 1
 		: index;
@@ -128,6 +151,7 @@ export function createSequenceBlend({
 						let delta = color - base * alpha;
 						if (blend === "screen") delta = color * (1 - base / 255);
 						if (blend === "add") delta = Math.min((255 - base) * alpha, color);
+						if (blend === "multiply") delta = base * (color / 255 - alpha);
 						if (blend === "lighten") delta = Math.max(0, delta);
 						result[pixel + c] = base + opacity * delta;
 					}
