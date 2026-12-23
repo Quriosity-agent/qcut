@@ -1,3 +1,4 @@
+import { selectPlateSource } from "./plate-variants.js";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
@@ -23,9 +24,15 @@ function readPlate({
 
 export async function availablePlates() {
 	const checks = await Promise.all(
-		PLATE_PRESETS.map(async (profile) =>
-			(await readPlate({ profile })) ? profile.kind : undefined
-		)
+		PLATE_PRESETS.map(async (profile) => {
+			const options = profile.variants ?? [profile];
+			const present = await Promise.all(
+				options.map(async (source) =>
+					Boolean(await readPlate({ profile: { ...profile, ...source } }))
+				)
+			);
+			return present.every(Boolean) ? profile.kind : undefined;
+		})
 	);
 	return new Set(checks.filter((kind): kind is string => !!kind));
 }
@@ -49,7 +56,7 @@ async function* frames({ stdout, bytes }: { stdout: Readable; bytes: number }) {
 }
 
 export async function preparePlate({
-	profile,
+	profile: request,
 	directory,
 	signal,
 	width,
@@ -67,6 +74,7 @@ export async function preparePlate({
 	secondaryValue?: number;
 	frameRate?: number;
 }) {
+	const profile = selectPlateSource({ profile: request, width, height });
 	const bytes = await readPlate({ profile, signal });
 	if (!bytes) throw new Error("Missing or invalid local QCut video texture.");
 	// A seekable snapshot pins the verified bytes across loops and supports trailing moov atoms.
@@ -74,7 +82,9 @@ export async function preparePlate({
 	await writeFile(filename, bytes, { flag: "wx", signal });
 	const zoom =
 		profile.secondarySlider === "effects_adjust_size"
-			? 1 + (secondaryValue ?? 0)
+			? profile.layout === "frame"
+				? 2 * (secondaryValue ?? 0.5) * (profile.zoom ?? 1)
+				: 1 + (secondaryValue ?? 0)
 			: profile.zoom;
 	const sample = createPlateSampler({ ...profile, width, height, zoom });
 	const strength =
@@ -148,7 +158,7 @@ export async function preparePlate({
 					plate,
 					packed: profile.packed || Boolean(profile.matte),
 					blend: profile.blend,
-					opacity: opacity * Math.min(1, strength),
+					opacity: zoom === 0 ? 0 : opacity * Math.min(1, strength),
 					gain: Math.max(1, strength),
 				});
 			},
