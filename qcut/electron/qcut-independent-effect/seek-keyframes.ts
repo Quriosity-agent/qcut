@@ -58,15 +58,19 @@ function sample({ track, frame }: { track: KeySegment[]; frame: number }) {
 export function readSeekTracks({
 	text,
 	counts,
+	vectorAxis = 1,
 }: {
 	text: string;
 	counts: readonly number[];
+	vectorAxis?: 0 | 1;
 }) {
 	const tracks: KeySegment[][] = [];
 	let current: KeySegment[] | undefined;
 	let frames = 0;
+	let partial = "";
 	for (const raw of text.split("\n")) {
-		const line = raw.trim();
+		const line = partial + raw.replace(/\s+/g, "");
+		partial = "";
 		if (line.startsWith('["ADBE_')) {
 			current = [];
 			tracks.push(current);
@@ -78,6 +82,10 @@ export function readSeekTracks({
 			continue;
 		}
 		if (!line.startsWith("{{")) continue;
+		if (!line.endsWith("},},},")) {
+			partial = line;
+			continue;
+		}
 		const n = line.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi)?.map(Number);
 		if (!n || ![8, 12].includes(n.length) || !n.every(Number.isFinite))
 			throw new Error("Invalid animation values.");
@@ -85,11 +93,13 @@ export function readSeekTracks({
 		const prior = current.at(-1);
 		if (last <= first || (prior && prior.last !== first))
 			throw new Error("Invalid animation interval.");
-		const [from, to] = n.length === 8 ? [n[6], n[7]] : [n[7], n[10]];
+		const [from, to] =
+			n.length === 8 ? [n[6], n[7]] : [n[6 + vectorAxis], n[9 + vectorAxis]];
 		current.push({ x1, y1, x2, y2, first, last, from, to });
 		frames = Math.max(frames, last);
 	}
 	if (
+		partial ||
 		!frames ||
 		counts.length !== tracks.length ||
 		tracks.some((t, i) => !t.length || t.length !== counts[i])
