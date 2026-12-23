@@ -32,18 +32,24 @@ export function retroGraph({
 		inputs = {},
 		uniforms = {},
 		animated = false,
+		countdown = false,
 		flip = false,
 	}: {
 		inputs?: Stage["inputs"];
 		uniforms?: Stage["uniforms"];
 		animated?: boolean;
+		countdown?: boolean;
 		flip?: boolean;
 	}) {
 		const bytes = fragments[passes.length];
 		if (!bytes) throw new Error("Missing retro pass.");
 		const source = fragment({
 			bytes,
-			replace: animated ? { time: "qClock.x" } : {},
+			replace: animated
+				? { time: "qClock.x" }
+				: countdown
+					? { blurSize: "qClock.y" }
+					: {},
 		});
 		passes.push({
 			source: flip
@@ -120,6 +126,24 @@ export function retroGraph({
 			});
 			add({ inputs: { _MainTex: -3 }, uniforms: normal });
 			break;
+		case "film-countdown": {
+			const blur = {
+				inputWidth: width,
+				inputHeight: height,
+			};
+			add({ uniforms: blur, countdown: true });
+			add({ uniforms: blur, countdown: true });
+			add({
+				inputs: { _MainTex: -1 },
+				uniforms: {
+					baseTexWidth: width,
+					baseTexHeight: height,
+					fullBlendTexSize: [720, 960],
+					alphaFactor: 1,
+				},
+			});
+			break;
+		}
 		case "film-border":
 		case "film-border-ii": {
 			const layer = {
@@ -143,12 +167,28 @@ export function retroGraph({
 	return passes;
 }
 
+export function countdownBlur({
+	seconds,
+	speed,
+	amount = 1,
+}: {
+	seconds: number;
+	speed: number;
+	amount?: number;
+}) {
+	return seconds * speed < 3.3 ? 2 * amount : 0;
+}
+
 export function openRetro({
 	kind,
 	values,
 	...settings
 }: GraphSession & Controls) {
 	const { width, height, data } = settings;
+	const streamSpeed =
+		kind === "film-countdown" && values[1] !== undefined
+			? 0.5 + 1.5 * Math.fround(values[1])
+			: 1;
 	return openGraphSession({
 		...settings,
 		passes: retroGraph({
@@ -159,7 +199,20 @@ export function openRetro({
 			fragments: materialStages({ data }),
 		}),
 		premultiply: "*",
+		streamSpeed,
 		nearestAspect: kind === "tape-grain",
-		clock: ({ seconds }) => [Math.round(seconds * 1e6) / 1e6],
+		clock: ({ seconds }) => {
+			const time = Math.round(seconds * 1e6) / 1e6;
+			return [
+				time,
+				kind === "film-countdown"
+					? countdownBlur({
+							seconds: time,
+							speed: streamSpeed,
+							amount: values[0],
+						})
+					: 0,
+			];
+		},
 	});
 }
