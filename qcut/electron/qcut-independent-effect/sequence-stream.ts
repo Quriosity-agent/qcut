@@ -21,7 +21,8 @@ function locations({
 	);
 	const names = Array.from(
 		{ length: profile.frames },
-		(_, index) => profile.prefix + index + ".png"
+		(_, index) =>
+			profile.prefix + String(index).padStart(profile.digits ?? 1, "0") + ".png"
 	);
 	return { directory, names };
 }
@@ -118,9 +119,17 @@ export async function prepareSequence({
 	const canvas = createCanvas(profile.textureWidth, profile.textureHeight);
 	const context = canvas.getContext("2d");
 	let previous = -1;
-	return async ({ input, seconds }: { input: Uint8Array; seconds: number }) => {
+	return async ({
+		input,
+		seconds,
+		duration,
+	}: {
+		input: Uint8Array;
+		seconds: number;
+		duration?: number;
+	}) => {
 		signal.throwIfAborted();
-		const index = sequenceFrameIndex({ profile, value, seconds });
+		const index = sequenceFrameIndex({ profile, value, seconds, duration });
 		if (index !== previous) {
 			const image = await loadImage(textureBytes({ png: bytes[index] }));
 			signal.throwIfAborted();
