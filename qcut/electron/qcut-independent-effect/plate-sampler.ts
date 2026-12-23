@@ -11,6 +11,7 @@ interface PlateDimensions {
 	textureWidth: number;
 	textureHeight: number;
 	packed: boolean;
+	fit?: boolean;
 	zoom?: number;
 	layout?: PlateLayout;
 	kind?: string;
@@ -181,6 +182,7 @@ export function createPlateSampler({
 	textureWidth,
 	textureHeight,
 	packed,
+	fit = false,
 	zoom = 1,
 	precompose = false,
 	layerZoom = false,
@@ -208,7 +210,10 @@ export function createPlateSampler({
 		placements,
 		width,
 		height,
-		scale: Math.min(logicalWidth / width, textureHeight / height),
+		scale: (fit ? Math.max : Math.min)(
+			logicalWidth / width,
+			textureHeight / height
+		),
 		zoom,
 		layout,
 	});
@@ -336,4 +341,37 @@ function resample({
 		}
 	}
 	return frame;
+}
+
+export function rescalePlate({
+	bitmap,
+	textureWidth,
+	textureHeight,
+	width,
+	height,
+	scale,
+}: {
+	bitmap: Uint8Array;
+	textureWidth: number;
+	textureHeight: number;
+	width: number;
+	height: number;
+	scale: number;
+}) {
+	const axis = ({ source, size }: { source: number; size: number }) =>
+		samplingAxis({
+			size,
+			source,
+			scale: source / size / scale,
+			indexed: false,
+			edge: "transparent",
+		});
+	return resample({
+		width,
+		height,
+		stride: textureWidth * 4,
+		bitmap,
+		columns: axis({ size: width, source: textureWidth }),
+		rows: axis({ size: height, source: textureHeight }),
+	});
 }
