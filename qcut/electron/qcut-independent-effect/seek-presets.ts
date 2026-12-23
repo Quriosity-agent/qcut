@@ -1,3 +1,4 @@
+import { SEEK_BLUR_PRESETS } from "./seek-blur-presets.js";
 import type { PresetControls } from "./animated-presets.js";
 import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
@@ -12,7 +13,11 @@ export interface SeekPreset extends PresetControls {
 		| "crack"
 		| "flash"
 		| "flare"
-		| "strobe";
+		| "strobe"
+		| "blue-line"
+		| "tilt-shift"
+		| "midnight"
+		| "spin-focus";
 	name: string;
 	effectId: string;
 	resourceId: string;
@@ -21,9 +26,11 @@ export interface SeekPreset extends PresetControls {
 	vip: boolean;
 	fragment: MaterialPin;
 	animation?: MaterialPin;
+	stages?: readonly MaterialPin[];
 	textures: readonly TexturePin[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
+	...SEEK_BLUR_PRESETS,
 	{
 		"family": "seek",
 		"kind": "swing",
