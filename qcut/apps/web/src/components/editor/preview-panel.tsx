@@ -166,8 +166,8 @@ export function PreviewPanel() {
 		!isPlaying && previewScrubTime !== null ? previewScrubTime : currentTime;
 	const { activeProject } = useProjectStore();
 	const isExporting = useExportStore((state) => state.progress.isExporting);
-	const hasOverlayStickers = useStickersOverlayStore(
-		(state) => state.overlayStickers.size > 0
+	const overlayStickers = useStickersOverlayStore(
+		(state) => state.overlayStickers
 	);
 	const { canvasSize } = useEditorStore();
 	const maskEditorActive = useMaskEditorStore((state) => state.isEditing);
@@ -763,6 +763,7 @@ export function PreviewPanel() {
 	const canvasCompositionPlan = useCanvasCompositionPlan({
 		tracks,
 		mediaItems,
+		overlayStickers,
 		width: canvasSize.width,
 		height: canvasSize.height,
 		fps: activeProject?.fps ?? 30,
@@ -775,7 +776,6 @@ export function PreviewPanel() {
 		!colorPickerActive &&
 		!stickerInteractionActive &&
 		!dragState.isDragging &&
-		!hasOverlayStickers &&
 		effectsRenderingByElementId.size === 0 &&
 		!zoomPreviewActive &&
 		!cursorOverlayPreviewActive &&
