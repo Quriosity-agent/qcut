@@ -1,3 +1,4 @@
+import { sourceOverStage } from "./source-composite.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { LAYER_FESTIVAL_PRESETS } from "./layer-festival-presets.js";
@@ -138,6 +139,7 @@ export function openFestivalLayer({
 		});
 		overlay({ base: title, id: 12747, layer: -3 });
 	}
+	graph.stage(sourceOverStage({ layer: graph.passes.length }));
 	return openLayerSession({
 		...session,
 		graph,
