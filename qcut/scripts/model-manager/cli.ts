@@ -10,7 +10,7 @@ import { modelFeatures } from "../../electron/model-manager/paths";
 
 const usage = [
 	"bun scripts/model-manager/cli.ts list",
-	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|beauty-runtime> [--offline]",
+	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|filter-v51|beauty-runtime> [--offline]",
 	"bun scripts/model-manager/cli.ts get <model-id> [--offline]",
 ].join("\n");
 
@@ -35,6 +35,7 @@ async function run({ args }: { args: string[] }) {
 	const selected = features.filter(
 		(feature) =>
 			key === feature ||
+			(key === "filter-v51" && feature === "beauty-runtime") ||
 			(key === "all" &&
 				(feature !== "beauty-runtime" || process.platform === "darwin"))
 	);
@@ -51,7 +52,7 @@ async function run({ args }: { args: string[] }) {
 						import.meta.dir,
 						"../../research/independent-beauty"
 					),
-					includeSkeleton: key !== "all",
+					includeSkeleton: key === "beauty-runtime",
 				});
 			return ensureFeature({ feature, ...options });
 		})
