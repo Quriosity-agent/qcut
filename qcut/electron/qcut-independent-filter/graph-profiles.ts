@@ -39,6 +39,7 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 		| "paper-soft-light"
 		| "steam-sequence"
 		| "vinyl-grain"
+		| "paradise-film"
 		| "mask-invariant"
 		| "mask-invariant-sharpen"
 		| "skin-dual-lut";
