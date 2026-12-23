@@ -1,3 +1,4 @@
+import { GRAIN_REVISIONS } from "./lumi-grain-presets.js";
 import type { PresetControls } from "./animated-presets.js";
 
 export interface LumiPreset extends PresetControls {
@@ -14,7 +15,7 @@ export interface LumiPreset extends PresetControls {
 	pass: string;
 }
 
-const audited: readonly [
+const audited: readonly (readonly [
 	name: string,
 	effectId: string,
 	resourceId: string,
@@ -23,7 +24,7 @@ const audited: readonly [
 	clock: LumiPreset["clock"],
 	fragment: string,
 	pass: string,
-][] = [
+])[] = [
 	[
 		"追光聚焦",
 		"7615183501368790291",
@@ -514,6 +515,7 @@ const audited: readonly [
 		"4880-f3b51a7585e1f3b1add64f891b86ae0ce4ba4a13e1c60ac1072642b255a966d4",
 		"2166-a544e2c47a80616b0b88513eb9964e1c0b558ce0f3abff241146d9c50364fc3e",
 	],
+	...GRAIN_REVISIONS,
 ];
 
 export const LUMI_PRESETS: readonly LumiPreset[] = audited.map(
