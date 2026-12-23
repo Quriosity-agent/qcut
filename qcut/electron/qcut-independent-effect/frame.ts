@@ -1,3 +1,4 @@
+import { createPulse } from "./pulse.js";
 import { createLens } from "./lens.js";
 import { createSignal } from "./signal.js";
 import { createChannel } from "./channel.js";
@@ -134,6 +135,8 @@ export function createIndependentEffectFrame({
 			switch (profile.family) {
 				case "lens":
 					return createLens({ kind: profile.kind, width, height, values });
+				case "pulse":
+					return createPulse({ kind: profile.kind, width, height, values });
 				case "signal":
 					return createSignal({
 						width,
