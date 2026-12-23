@@ -1,5 +1,5 @@
 import { sampler } from "./channel-texture.js";
-import { ease, cameraPath } from "./camera-path.js";
+import { ease, cameraPath, TRIMMED_CAMERA_PERIOD } from "./camera-path.js";
 import { createRewind } from "./rewind.js";
 export type SweepKind = "ad-camera" | "rewind-view";
 const left = 0.24984984985,
@@ -51,7 +51,9 @@ export function createSweep({
 		)
 			throw new RangeError("Invalid camera effect frame.");
 		if (rewind) return rewind({ input, seconds });
-		const phase = ((Math.round(seconds * 1e6) / 1e6) * (0.5 + 1.5 * speed)) % 3;
+		const phase =
+			((Math.round(seconds * 1e6) / 1e6) * (0.5 + 1.5 * speed)) %
+			TRIMMED_CAMERA_PERIOD;
 		const index = Math.floor(phase / 0.75);
 		const r = (phase - index * 0.75) / 0.75;
 		const u = ease({ t: r, keys: [0.33333333, 0, 0.66666667, 1] });
