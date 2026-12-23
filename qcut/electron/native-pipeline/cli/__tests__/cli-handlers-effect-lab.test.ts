@@ -194,6 +194,48 @@ describe("effect-lab CLI", () => {
 		});
 	});
 
+	test("routes independent commands without discovery or a package download", async () => {
+		const loadLibrary = vi.fn(async () => ({ effects: [], categories: [] }));
+		const inspectRuntime = vi.fn(async () => inspection());
+		const ensurePackage = vi.fn(dependencies().ensurePackage);
+		const deps = dependencies({ loadLibrary, inspectRuntime, ensurePackage });
+		const list = parseCliArgs([
+			"effect-lab",
+			"list-independent",
+			"--query",
+			"马赛克",
+		]);
+		expect(list.command).toBe("effect-lab-list-independent");
+		const result = await handleEffectLabList(list, deps);
+		expect(result.data).toMatchObject({
+			matching: 1,
+			effects: [{ name: "马赛克", requiresAlgorithm: false }],
+		});
+		const cmd = parseCliArgs([
+			"effect-lab",
+			"render-independent",
+			"--input",
+			import.meta.filename,
+			"--effect",
+			"马赛克",
+			"--adjust",
+			"effects_adjust_blur=",
+		]);
+		expect(cmd.command).toBe("effect-lab-render-independent");
+		await expect(handleEffectLabRender(cmd, vi.fn(), deps)).rejects.toThrow(
+			/between/
+		);
+		await expect(
+			handleEffectLabRender(
+				{ ...cmd, effect: "missing-card", effectAdjustments: [] },
+				vi.fn(),
+				deps
+			)
+		).rejects.toThrow(/matches/);
+		expect(loadLibrary).not.toHaveBeenCalled();
+		expect(inspectRuntime).not.toHaveBeenCalled();
+		expect(ensurePackage).not.toHaveBeenCalled();
+	});
 	test("searches localized category names and stable IDs", async () => {
 		const byCategory = await handleEffectLabSearch(
 			{
