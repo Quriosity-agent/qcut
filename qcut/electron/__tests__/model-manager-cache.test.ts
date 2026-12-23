@@ -66,9 +66,9 @@ function fixture({ cache }: { cache: string }) {
 describe("model registry", () => {
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
-		expect(models).toHaveLength(144);
+		expect(models).toHaveLength(146);
 		expect(new Set(models.map(({ id }) => id)).size).toBe(models.length);
-		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(94);
+		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(96);
 		expect(models.filter(({ format }) => format === "pt")).toHaveLength(39);
 		expect(models.filter(({ format }) => format === "pt2")).toHaveLength(11);
 		for (const model of models) {
@@ -76,7 +76,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(5);
+		expect(assets.size).toBe(7);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
@@ -96,6 +96,11 @@ describe("model registry", () => {
 	});
 
 	it("selects the seven-frame contract, both filter orientations, and all portable skeleton sizes", () => {
+		const scenes = packEntries({ feature: "filter-scenes" });
+		expect(scenes.map((entry) => artifactName({ entry }))).toEqual([
+			"portrait-v15.onnx",
+			"skyseg.onnx",
+		]);
 		const shot = packEntries({ feature: "shot-split" });
 		expect(shot.map(({ id }) => id)).toEqual([
 			"onnx-6cb814bb30",
