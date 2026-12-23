@@ -1,6 +1,6 @@
 import { openFrameWorker } from "./lumi-session.js";
 import { lumiBinary } from "./lumi-host.js";
-import { decodeMaterialTextures } from "./screen-asset.js";
+import { decodeMaterialTextures, type Premultiply } from "./screen-asset.js";
 import { openTextureSequences, type TextureSequence } from "./seek-stream.js";
 import { openLayerClips, type ClipPin } from "./layer-video.js";
 import type { GraphSession } from "./seek-graph.js";
@@ -17,6 +17,7 @@ interface LayerTiming {
 	loopStart?: number;
 	speed?: number;
 	initialSpeed?: number;
+	primeOnce?: boolean;
 }
 export function imageIndex({
 	time,
@@ -68,10 +69,17 @@ export async function openLayerSession({
 	timing = {},
 	images,
 	video,
+	premultiply,
 }: GraphSession & {
 	graph: LayerGraph;
+	premultiply?: Premultiply;
 	frameRate: number;
-	clips?: readonly ClipPin[];
+	clips?: readonly (ClipPin & {
+		keyDuration?: number;
+		sourceOffset?: number;
+		loop?: boolean;
+		endHold?: boolean;
+	})[];
 	timing?: LayerTiming;
 	images?: (frame: FrameTime) => number[];
 	video?: (frame: FrameTime) => number[];
@@ -88,7 +96,7 @@ export async function openLayerSession({
 	);
 	const [file, stills, streams] = await Promise.all([
 		lumiBinary(),
-		decodeMaterialTextures({ profile, signal, data }),
+		decodeMaterialTextures({ profile, signal, data, premultiply }),
 		openTextureSequences({
 			profile: { ...profile, streams: selected },
 			width,
@@ -101,6 +109,7 @@ export async function openLayerSession({
 		createPlateClock({
 			profile: { ...clip, initialSpeed, cycleDuration: cycle },
 			loopStart,
+			primeOnce: timing.primeOnce,
 			value,
 			frameRate,
 		})
