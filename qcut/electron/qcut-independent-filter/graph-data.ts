@@ -348,6 +348,20 @@ export function encodeIndependentGraph({
 	}
 	const stages = dual?.cornerStages;
 	const light = dual?.softLight;
+	if (
+		dual?.grain &&
+		(dual.format !== "vf" ||
+			light ||
+			stages ||
+			dual.sharpen ||
+			dual.clampAlpha ||
+			!graph.profile.alphaWeighted ||
+			dual.backgroundStrength !== 1 ||
+			dual.skinStrength !== 1 ||
+			graph.cube.size !== 64 ||
+			graph.skinCube?.size !== 64)
+	)
+		throw new Error("Invalid dual grain graph.");
 	const hasCorner = usesCornerOverlay({ stages });
 	if (
 		light !== undefined &&
@@ -408,8 +422,13 @@ export function encodeIndependentGraph({
 	header.writeFloatLE(graph.profile.corner, 8);
 	header.writeUInt32LE(overlay?.width ?? 0, 12);
 	header.writeUInt32LE(overlay?.height ?? 0, 16);
-	const variant =
-		light === "half" ? 16 : light === "short-720" ? 17 : (stages ?? detailCode);
+	const variant = dual?.grain
+		? 64
+		: light === "half"
+			? 16
+			: light === "short-720"
+				? 17
+				: (stages ?? detailCode);
 	header.writeUInt32LE(skinOnly ? 1 : variant, 20);
 	return Buffer.concat([
 		header,
