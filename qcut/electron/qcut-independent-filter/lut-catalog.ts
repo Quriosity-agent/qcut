@@ -77,13 +77,14 @@ export function supportsIndependentLut({
 
 export function selectIndependentCatalog({
 	catalog,
-	maskProvider,
-	v50MaskProvider = maskProvider,
+	maskProvider: override,
+	v50MaskProvider = override ?? filterSkinProvider({ skinModel: "v50" }),
 }: {
 	catalog: JianyingFilterCatalogExport;
 	maskProvider?: FilterSkinProvider;
 	v50MaskProvider?: FilterSkinProvider;
 }): JianyingFilterCatalogExport {
+	const maskProvider = override ?? filterSkinProvider();
 	const fog: JianyingFilterCatalogCard = {
 		resourceId: QCUT_FOG_RESOURCE,
 		version: QCUT_FOG_VERSION,
@@ -113,6 +114,8 @@ export function selectIndependentCatalog({
 		const profile = findIndependentGraphProfile({
 			identity: { resourceId: card.resourceId, version: card.version! },
 		});
+		if (profile?.dualLut && !profile.dualLut.skinModel && !maskProvider)
+			return [];
 		const selectedProvider = profile?.dualLut
 			? skinProfileProvider({
 					...profile,
@@ -227,7 +230,8 @@ async function includeLocalGraphPackages({
 
 let cached:
 	| {
-			maskProvider: FilterSkinProvider;
+			maskProvider?: FilterSkinProvider;
+			v50MaskProvider?: FilterSkinProvider;
 			v50Root?: string;
 			packageRoots?: string;
 			expires: number;
@@ -252,6 +256,7 @@ export function listIndependentFilters({
 		refresh ||
 		!cached ||
 		cached.maskProvider !== maskProvider ||
+		cached.v50MaskProvider !== v50MaskProvider ||
 		cached.v50Root !== v50Root ||
 		cached.packageRoots !== packageRoots ||
 		Date.now() >= cached.expires
@@ -269,6 +274,7 @@ export function listIndependentFilters({
 			});
 		cached = {
 			maskProvider,
+			v50MaskProvider,
 			v50Root,
 			packageRoots,
 			result,
