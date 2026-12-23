@@ -50,6 +50,20 @@ export function packEntries({
 			return models.filter(({ member }) =>
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
+		case "filter-v51":
+			// The other seven integer shapes and the float graph ship in the beauty runtime.
+			return [
+				"onnx-910a1511e8",
+				"onnx-7e45b15e34",
+				"onnx-86b6a8f0b4",
+				"onnx-b9c1345f30",
+				"onnx-4ff92073c7",
+				"onnx-b0b63c237a",
+				"onnx-d89ea1b619",
+				"onnx-1f07d9ce5b",
+				"onnx-a1f1b3639c",
+				"onnx-08e832d8e2",
+			].map((id) => lookup({ id }));
 		case "filter-v50":
 			return [
 				lookup({ id: "onnx-2f31d79c49" }),
@@ -89,7 +103,12 @@ export function ensureFeature({
 }: { feature: ModelFeature; checkOnly?: boolean } & Options) {
 	const source = modelSource(options);
 	const entries = packEntries({ feature });
-	const counts = { "shot-split": 2, "body-photo": 26, "filter-v50": 2 };
+	const counts = {
+		"shot-split": 2,
+		"body-photo": 26,
+		"filter-v50": 2,
+		"filter-v51": 10,
+	};
 	if (entries.length !== counts[feature])
 		throw new Error("Incomplete model pack definition");
 	return install({
