@@ -1,3 +1,4 @@
+import { canvasSequence, historyStart } from "./independent-canvas-replay";
 import type { TimelineTrack } from "@/types/timeline";
 import { collectJianyingEffectRequests } from "./export-engine-cli-jianying-effects";
 import type { RenderContext } from "./export-engine-renderer";
@@ -23,18 +24,39 @@ export function activeIndependentEffects({
 	currentTime: number;
 	fps: number;
 }) {
+	return activeRequests({
+		requests: independentRequests({ tracks }),
+		currentTime,
+		fps,
+	});
+}
+function activeRequests({
+	requests,
+	currentTime,
+	fps,
+}: {
+	requests: ReturnType<typeof independentRequests>;
+	currentTime: number;
+	fps: number;
+}) {
 	const current = Math.round(currentTime * fps);
-	return independentRequests({ tracks }).flatMap(
-		({
-			startSeconds,
-			durationSeconds,
-			effectId,
-			packageHash,
-			adjustValues,
-		}) => {
+	return requests.flatMap(
+		(
+			{ startSeconds, durationSeconds, effectId, packageHash, adjustValues },
+			layerIndex
+		) => {
 			const frame = current - Math.round(startSeconds * fps);
 			if (frame < 0 || frame >= Math.round(durationSeconds * fps)) return [];
-			return [{ effectId, packageHash, frame, durationSeconds, adjustValues }];
+			return [
+				{
+					effectId,
+					packageHash,
+					frame,
+					durationSeconds,
+					adjustValues,
+					layerIndex,
+				},
+			];
 		}
 	);
 }
@@ -42,12 +64,21 @@ export function activeIndependentEffects({
 export async function applyIndependentCanvasEffects({
 	context,
 	currentTime,
+	sequenceId,
+	replay,
 }: {
+	sequenceId?: string;
+	replay?: (range: {
+		first: number;
+		end: number;
+		sequenceId: string;
+	}) => Promise<void>;
 	context: Pick<RenderContext, "tracks" | "canvas" | "ctx" | "fps" | "signal">;
 	currentTime: number;
 }) {
 	const { tracks, canvas, ctx, fps, signal } = context;
-	const effects = activeIndependentEffects({ tracks, currentTime, fps });
+	const requests = independentRequests({ tracks });
+	const effects = activeRequests({ requests, currentTime, fps });
 	if (!effects.length) return;
 	const render = window.electronAPI?.jianyingEffects?.independentFrame;
 	if (!render)
@@ -60,7 +91,20 @@ export async function applyIndependentCanvasEffects({
 		image.data.byteOffset,
 		image.data.byteLength
 	);
-	const result = await render({ rgba, width, height, frameRate: fps, effects });
+	const id =
+		sequenceId ??
+		canvasSequence({ context, settings: JSON.stringify(requests) });
+	const draw = () =>
+		render({ rgba, width, height, frameRate: fps, effects, sequenceId: id });
+	const result = await draw().catch(async (error: unknown) => {
+		if (!replay) throw error;
+		const end = Math.round(currentTime * fps);
+		const first = historyStart({ error, frame: end });
+		signal?.throwIfAborted();
+		await replay({ first, end, sequenceId: id });
+		signal?.throwIfAborted();
+		return draw();
+	});
 	signal?.throwIfAborted();
 	if (result.byteLength !== rgba.byteLength)
 		throw new Error("独立特效返回的画面尺寸不正确。");
