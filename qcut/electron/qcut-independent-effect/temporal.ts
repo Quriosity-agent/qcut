@@ -12,6 +12,26 @@ interface Frame {
 }
 const channels = Float32Array.from({ length: 256 }, (_, value) => value / 255);
 
+// At most one 256 by 256 channel table per active haze phase and echo gain.
+const weights = new Map<number, Uint8ClampedArray>();
+function blendTable({ amount }: { amount: number }) {
+	const value = Math.fround(amount);
+	const stored = weights.get(value);
+	if (stored) return stored;
+	// Quantize after normalized blending, before feedback into the next frame.
+	const table = new Uint8ClampedArray(65536);
+	for (let h = 0; h < 256; h++) {
+		const prior = channels[h];
+		for (let v = 0; v < 256; v++) {
+			table[(h << 8) | v] =
+				255 * Math.fround(prior + value * (channels[v] - prior));
+		}
+	}
+	if (weights.size >= 64) weights.clear();
+	weights.set(value, table);
+	return table;
+}
+
 function blend({
 	input,
 	history,
@@ -21,16 +41,25 @@ function blend({
 	history: Uint8Array;
 	amount: number;
 }) {
-	const result = new Uint8ClampedArray(input);
-	for (let i = 0; i < input.length; i++) {
-		if (i % 4 === 3) continue;
-		const prior = channels[history[i]];
-		// Preserve the normalized target rounding before feedback into the next frame.
-		result[i] =
-			255 *
-			Math.fround(prior + Math.fround(amount) * (channels[input[i]] - prior));
+	if (input === history || amount === 0) return new Uint8Array(input);
+	const result = new Uint8Array(input.length);
+	const values = blendTable({ amount });
+	for (let i = 0; i < input.length; i += 4) {
+		result[i] = values[(history[i] << 8) | input[i]];
+		result[i + 1] = values[(history[i + 1] << 8) | input[i + 1]];
+		result[i + 2] = values[(history[i + 2] << 8) | input[i + 2]];
+		result[i + 3] = input[i + 3];
 	}
-	return new Uint8Array(result.buffer);
+	return result;
+}
+
+function words({ bytes }: { bytes: Uint8Array }) {
+	const aligned = bytes.byteOffset % 4 ? new Uint8Array(bytes) : bytes;
+	return new Uint32Array(
+		aligned.buffer,
+		aligned.byteOffset,
+		aligned.byteLength / 4
+	);
 }
 
 function ringFrame({
@@ -55,9 +84,33 @@ function ringFrame({
 			b = ring[(cycle + 2) % 4] ?? previous,
 			c = ring[(cycle + 3) % 4] ?? previous,
 			d = ring[cycle % 4] ?? previous;
-		for (let i = 0; i < input.length; i++) {
-			if (i % 4 !== 3)
-				result[i] = (d[i] + a[i] + 2 * b[i] + 4 * c[i] + 8 * input[i]) / 16;
+		const output = new Uint32Array(result.buffer);
+		const x = words({ bytes: a }),
+			y = words({ bytes: b }),
+			z = words({ bytes: c }),
+			w = words({ bytes: d });
+		// Two independent 12-bit sums fit per word. Bias by seven plus the
+		// retained low bit to match Uint8ClampedArray ties-to-even.
+		const rb = 0x00ff00ff,
+			g = 0xff00;
+		for (let i = 0; i < output.length; i++) {
+			const current = output[i];
+			const pair =
+				(x[i] & rb) +
+				2 * (y[i] & rb) +
+				4 * (z[i] & rb) +
+				(w[i] & rb) +
+				8 * (current & rb);
+			const green =
+				(x[i] & g) +
+				2 * (y[i] & g) +
+				4 * (z[i] & g) +
+				(w[i] & g) +
+				8 * (current & g);
+			output[i] =
+				(current & 0xff000000) |
+				(((pair + 0x70007 + ((pair >>> 4) & 0x10001)) >>> 4) & rb) |
+				(((green + 0x700 + ((green >>> 4) & 0x100)) >>> 4) & g);
 		}
 	}
 	// The first capture uses two frames. A changed slider adds one priming frame.
