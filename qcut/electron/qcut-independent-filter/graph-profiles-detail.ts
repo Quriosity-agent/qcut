@@ -185,4 +185,16 @@ export const INDEPENDENT_DETAIL_CHAIN_PROFILES: readonly IndependentGraphProfile
 			"assetHash":
 				"56ab60b6646559a57eed63b5d56365410a2f47d36e28932f09968f1c6420a12a",
 		},
+		{
+			"resourceId": "7239977329668263227",
+			"version": "5fe0f2ffeb0cb09293384775d03d06d4",
+			"title": "旧乐园",
+			"kind": "paradise-film",
+			"alphaWeighted": false,
+			"corner": 0.5,
+			"controlHash":
+				"5406602f3fa57a841874c23a2358d213a043b0ca0927aa3a88d846d49ada8ad3",
+			"assetHash":
+				"cf77ab4cee8e7e6a35418e6c84520c49b9d818546580762078fdd590d70fc4af",
+		},
 	];
