@@ -105,10 +105,14 @@ function planLayers({
 	sessions: ReadonlyMap<string, EffectSession>;
 }) {
 	const { width, height, frameRate, effects, rgba } = request;
-	const priorities = new Map<string, number>();
+	const priorities = new Map<
+		string,
+		{ rank: number; slots: number; frames: number }
+	>();
 	const layers = effects.map((item) => {
 		const definition = independentDefinition(item);
-		const { family } = independentEffectProfile(definition);
+		const profile = independentEffectProfile(definition);
+		const { family } = profile;
 		if (family === "temporal")
 			throw new Error("This effect requires sequential CLI rendering.");
 		const settings: EffectSessionSettings = {
@@ -119,9 +123,18 @@ function planLayers({
 			adjustValues: item.adjustValues,
 		};
 		const key = JSON.stringify(settings);
-		const startsProcess = family === "plate" || family === "lumi";
+		const startsProcess =
+			family === "plate" || family === "lumi" || family === "magnifier";
+		const paired = profile.family === "plate" && Boolean(profile.behind);
+		const extraFrame =
+			profile.family === "plate" &&
+			(profile.underlay || profile.kind === "bat-flight");
 		const cost = startsProcess ? 4 : family === "sequence" ? 2 : 0;
-		priorities.set(key, cost + Number(sessions.has(key)));
+		priorities.set(key, {
+			rank: cost + Number(sessions.has(key)),
+			slots: paired ? 2 : 1,
+			frames: 1 + Number(paired) + Number(Boolean(extraFrame)),
+		});
 		return {
 			key,
 			settings,
@@ -129,18 +142,26 @@ function planLayers({
 			duration: item.durationSeconds,
 		};
 	});
-	const limit = Math.min(
-		MAX_SESSIONS,
-		Math.floor(MAX_SESSION_FRAME_BYTES / rgba.byteLength)
-	);
-	// Keep a slot for one transient layer instead of evicting a cached decoder on every miss.
-	const count = priorities.size > limit ? limit - 1 : priorities.size;
-	const retained = new Set(
-		[...priorities]
-			.sort((a, b) => b[1] - a[1])
-			.slice(0, count)
-			.map(([key]) => key)
-	);
+	const byPriority = [...priorities].sort((a, b) => b[1].rank - a[1].rank);
+	const frameBudget = Math.floor(MAX_SESSION_FRAME_BYTES / rgba.byteLength);
+	let slots = 0,
+		frames = 0;
+	const retained = new Set<string>();
+	// Leave enough headroom for the largest uncached layer in either budget.
+	const remaining = byPriority.map(([, item]) => item);
+	for (const [key, entry] of byPriority) {
+		remaining.shift();
+		const spareSlots = Math.max(0, ...remaining.map((item) => item.slots));
+		const spareFrames = Math.max(0, ...remaining.map((item) => item.frames));
+		if (
+			slots + entry.slots + spareSlots > MAX_SESSIONS ||
+			frames + entry.frames + spareFrames > frameBudget
+		)
+			break;
+		retained.add(key);
+		slots += entry.slots;
+		frames += entry.frames;
+	}
 	return { layers, retained };
 }
 
