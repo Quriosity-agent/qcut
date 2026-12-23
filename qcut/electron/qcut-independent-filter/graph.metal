@@ -1,3 +1,18 @@
+float grainMod(float n, float period) {
+    return n - period * floor(n / period);
+}
+
+// Interpolate the noise coordinates at the vertex stage. Flipping uv in the
+// fragment shader changes the sine hash by several ULPs on Apple GPUs.
+float filmGrain(float2 uv, float seconds, float amplitude) {
+    float seed = fract(sin(dot(uv, float2(12.9898, 78.233))) * 43758.546875);
+    float rate = (grainMod(seconds, 100.0) + 3.0) * 10.0 * amplitude;
+    // Preserve the multiply order under fast math. Reassociation changes the grain phase.
+    float value = fma(uv.y + seed, rate, 0.0) * (uv.x + seed);
+    float phase = (1.0 + grainMod(value, 13.0)) * (1.0 + grainMod(value, 123.0));
+    return (grainMod(phase, 0.01) - 0.005) * (16.0 * amplitude);
+}
+
 struct GraphConfig { uint kind; uint alphaWeighted; float corner; uint overlayWidth; uint overlayHeight; uint detailVariant; };
 
 float3 graphCube(texture3d<float> cube, sampler sampling, float3 color, bool texelCenters) {
@@ -132,13 +147,14 @@ fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& pa
     if (graph.kind == 13 && params.stage >= 6)
         return softLightPass(source, detailBase, overlay, sampling, in.uv, 2.0 / float2(params.width, params.height),
                              params.stage - 6, params.strength, false, true);
-    if (graph.kind == 13 && params.stage == 5) {
+    if ((graph.kind == 13 && params.stage == 5) || (graph.kind == 16 && params.stage == 4)) {
         float4 color = source.sample(sampling, in.uv);
         float blue = color.b * 63.0;
         float3 a = overlay.sample(sampling, atlasCoordinates(floor(blue), color.rg)).rgb;
         float3 b = overlay.sample(sampling, atlasCoordinates(ceil(blue), color.rg)).rgb;
-        float3 graded = mix(color.rgb, mix(a, b, fract(blue)), 0.27 * params.strength);
-        return float4(graded, color.a);
+        float weight = graph.kind == 16 ? params.strength : 0.27 * params.strength;
+        float4 graded = float4(mix(color.rgb, mix(a, b, fract(blue)), weight), color.a);
+        return graph.kind == 16 ? graded * detailBase.sample(sampling, in.uv).a : graded;
     }
     if (graph.kind == 12) {
         if (params.stage < 11)
@@ -172,7 +188,14 @@ fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& pa
         return graphSmallBlur(source, sampling, in.uv,
             horizontal ? float2(distance / params.width, 0) : float2(0, distance / params.height));
     }
-    if (graph.kind == 4 || graph.kind == 13 || graph.kind == 7 || graph.kind == 8) {
+    if (graph.kind == 16 && params.stage == 5) {
+        float4 graded = source.sample(sampling, in.uv);
+        float4 original = detailBase.sample(sampling, in.uv);
+        float noise = filmGrain(in.noiseUV, params.seconds, params.strength);
+        float4 layer = rint(saturate(fma(float4(noise), graded.aaaa, graded)) * 255.0) / 255.0;
+        return layer + original * (1.0 - layer.a);
+    }
+    if (graph.kind == 16 || graph.kind == 4 || graph.kind == 13 || graph.kind == 7 || graph.kind == 8) {
         uint stage = params.stage - (graph.kind == 7 ? 2 : graph.kind == 8 ? 6 : 0);
         float4 pixel = source.sample(sampling, in.uv);
         if (stage < 2) return pixel;
