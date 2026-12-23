@@ -42,7 +42,9 @@ export function independentDefinition({
 	return { effectId: match[1], packageHash };
 }
 
-const MAX_SESSIONS = 3;
+const MAX_SESSIONS = 4;
+// Bound the RGBA frames retained by plate sessions independently of the process limit.
+const MAX_SESSION_FRAME_BYTES = 128 * 1024 * 1024;
 const MAX_LAYERS = 32;
 const SESSION_IDLE_MS = 10_000;
 
@@ -95,6 +97,53 @@ function validateFrame({
 	}
 }
 
+function planLayers({
+	request,
+	sessions,
+}: {
+	request: IndependentEffectFrameRequest;
+	sessions: ReadonlyMap<string, EffectSession>;
+}) {
+	const { width, height, frameRate, effects, rgba } = request;
+	const priorities = new Map<string, number>();
+	const layers = effects.map((item) => {
+		const definition = independentDefinition(item);
+		const { family } = independentEffectProfile(definition);
+		if (family === "temporal")
+			throw new Error("This effect requires sequential CLI rendering.");
+		const settings: EffectSessionSettings = {
+			definition,
+			width,
+			height,
+			frameRate,
+			adjustValues: item.adjustValues,
+		};
+		const key = JSON.stringify(settings);
+		const startsProcess = family === "plate" || family === "lumi";
+		const cost = startsProcess ? 4 : family === "sequence" ? 2 : 0;
+		priorities.set(key, cost + Number(sessions.has(key)));
+		return {
+			key,
+			settings,
+			seconds: item.frame / frameRate,
+			duration: item.durationSeconds,
+		};
+	});
+	const limit = Math.min(
+		MAX_SESSIONS,
+		Math.floor(MAX_SESSION_FRAME_BYTES / rgba.byteLength)
+	);
+	// Keep a slot for one transient layer instead of evicting a cached decoder on every miss.
+	const count = priorities.size > limit ? limit - 1 : priorities.size;
+	const retained = new Set(
+		[...priorities]
+			.sort((a, b) => b[1] - a[1])
+			.slice(0, count)
+			.map(([key]) => key)
+	);
+	return { layers, retained };
+}
+
 // One queue per renderer. A seek and an export must never advance a decoder concurrently.
 export function createEditorEffectRenderer() {
 	const sessions = new Map<string, EffectSession>();
@@ -102,78 +151,50 @@ export function createEditorEffectRenderer() {
 	let queued = 0;
 	let tail: Promise<unknown> = Promise.resolve();
 	let idle: ReturnType<typeof setTimeout> | undefined;
-	const clear = async () => {
-		const entries = Array.from(sessions.values());
-		sessions.clear();
-		await Promise.allSettled(entries.map((session) => session.close()));
+	const release = async ({ except }: { except?: ReadonlySet<string> }) => {
+		const stale = Array.from(sessions).filter(([key]) => !except?.has(key));
+		await Promise.allSettled(
+			stale.map(async ([key, session]) => {
+				sessions.delete(key);
+				await session.close();
+			})
+		);
 	};
-	const getSession = async ({
-		settings,
-	}: {
-		settings: EffectSessionSettings;
-	}) => {
-		const key = JSON.stringify(settings);
-		const cached = sessions.get(key);
-		if (cached) {
-			sessions.delete(key);
-			sessions.set(key, cached);
-			return cached;
-		}
-		if (sessions.size >= MAX_SESSIONS) {
-			const oldest = sessions.entries().next().value;
-			if (oldest) {
-				sessions.delete(oldest[0]);
-				await oldest[1].close();
-			}
-		}
-		const session = await openEffectSession({
-			settings,
-			signal: controller.signal,
-		});
-		sessions.set(key, session);
-		return session;
+	const enqueueCleanup = () => {
+		tail = tail.then(() => release({}));
 	};
 	const render = async ({
 		request,
 	}: {
 		request: IndependentEffectFrameRequest;
 	}) => {
-		clearTimeout(idle);
-		const { width, height, frameRate, rgba, effects } = request;
 		try {
-			const result = await effects.reduce<Promise<Uint8Array>>(
-				async (pending, item) => {
+			controller.signal.throwIfAborted();
+			const { layers, retained } = planLayers({ request, sessions });
+			await release({ except: retained });
+			const result = await layers.reduce<Promise<Uint8Array>>(
+				async (pending, { key, settings, seconds, duration }) => {
 					const input = await pending;
 					controller.signal.throwIfAborted();
-					const definition = independentDefinition(item);
-					if (independentEffectProfile(definition).family === "temporal")
-						throw new Error("This effect requires sequential CLI rendering.");
-					const settings = {
-						definition,
-						width,
-						height,
-						frameRate,
-						adjustValues: item.adjustValues,
-					};
-					const session = await getSession({ settings });
-					return session.draw({
-						input,
-						seconds: item.frame / frameRate,
-						duration: item.durationSeconds,
-					});
+					const session =
+						sessions.get(key) ??
+						(await openEffectSession({ settings, signal: controller.signal }));
+					const keep = retained.has(key);
+					if (keep) sessions.set(key, session);
+					try {
+						controller.signal.throwIfAborted();
+						return await session.draw({ input, seconds, duration });
+					} finally {
+						if (!keep) await session.close();
+					}
 				},
-				Promise.resolve(rgba)
+				Promise.resolve(request.rgba)
 			);
 			controller.signal.throwIfAborted();
 			return result;
 		} catch (error) {
-			await clear();
+			await release({});
 			throw error;
-		} finally {
-			if (!controller.signal.aborted)
-				idle = setTimeout(() => {
-					void clear();
-				}, SESSION_IDLE_MS);
 		}
 	};
 	return {
@@ -181,11 +202,14 @@ export function createEditorEffectRenderer() {
 			validateFrame({ request });
 			controller.signal.throwIfAborted();
 			if (queued >= 4) throw new Error("Independent effect queue is full.");
+			clearTimeout(idle);
 			queued++;
 			const pending = tail
 				.then(() => render({ request }))
 				.finally(() => {
 					queued--;
+					if (!queued && !controller.signal.aborted)
+						idle = setTimeout(enqueueCleanup, SESSION_IDLE_MS);
 				});
 			tail = pending.catch(() => {});
 			return pending;
@@ -193,8 +217,8 @@ export function createEditorEffectRenderer() {
 		async dispose() {
 			clearTimeout(idle);
 			controller.abort();
+			enqueueCleanup();
 			await tail;
-			await clear();
 		},
 	};
 }
