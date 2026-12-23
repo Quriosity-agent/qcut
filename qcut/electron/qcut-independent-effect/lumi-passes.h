@@ -2,6 +2,24 @@
 
 namespace multipass {
 
+struct Stream {
+    GLuint image;
+    int width, height;
+    bool ready = false;
+    std::vector<uint8_t> pixels;
+
+    bool update() {
+        uint8_t changed = 0;
+        if (!readBytes(&changed, 1) || changed > 1) return false;
+        if (!changed) return ready;
+        if (!readBytes(pixels.data(), pixels.size())) return false;
+        glBindTexture(GL_TEXTURE_2D, image);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        ready = true;
+        return true;
+    }
+};
+
 struct Stage {
     GLuint program = 0;
     GLuint framebuffer = 0;
@@ -22,15 +40,20 @@ static int run(NSDictionary *config, int width, int height) {
     glBindVertexArray(vao);
     glDisable(GL_DITHER);
     std::vector<GLuint> images;
+    std::vector<Stream> streams;
     std::vector<Stage> stages;
     const GLuint original = texture(width, height);
     for (NSDictionary *item in textures) {
         if (![item isKindOfClass:[NSDictionary class]]) return 15;
         int w = [item[@"width"] intValue], h = [item[@"height"] intValue];
         if (w < 1 || h < 1 || w > 4096 || h > 4096) return 15;
+        images.push_back(texture(w, h));
+        if ([item[@"stream"] boolValue]) {
+            streams.push_back({images.back(), w, h, false, std::vector<uint8_t>(size_t(w) * h * 4)});
+            continue;
+        }
         std::vector<uint8_t> pixels(size_t(w) * h * 4);
         if (!readBytes(pixels.data(), pixels.size())) return 5;
-        images.push_back(texture(w, h));
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
     }
     for (NSDictionary *pass in passes) {
@@ -50,7 +73,7 @@ static int run(NSDictionary *config, int width, int height) {
         NSDictionary *inputs = pass[@"inputs"];
         if (inputs.count > 8) return 15;
         for (NSString *name in inputs) {
-            // Zero is the source frame. Positive indices reference earlier passes, negative indices static images.
+            // Zero is the source frame. Positive indices reference earlier passes, negative indices package textures.
             if (![inputs[name] isKindOfClass:[NSNumber class]]) return 15;
             int index = [inputs[name] intValue];
             if (index > int(stages.size()) || index < -int(images.size())) return 15;
@@ -67,9 +90,10 @@ static int run(NSDictionary *config, int width, int height) {
     std::vector<uint8_t> rgba(size_t(width) * height * 4);
     std::array<float,8> clock;
     while (readBytes(clock.data(), (extended ? 8 : 4) * sizeof(float))) {
+        glActiveTexture(GL_TEXTURE0);
+        for (auto& stream : streams) if (!stream.update()) return 5;
         if (!readBytes(rgba.data(),rgba.size())) return 5;
         flipRows(rgba, 4*width, height);
-        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, original);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         for (const Stage& stage : stages) {
