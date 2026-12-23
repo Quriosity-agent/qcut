@@ -64,8 +64,20 @@ inline bool exposureFrame(const Pixel *src, Pixel *dst, Pixel *layer, Pixel *tem
         for (int i=18;i<count;++i) if (plan[i]<0 || plan[i]>1) return false;
         springBlur(src,layer,temp,w,h,plan,count);
     }
-    // Outside the turn all six poses coincide. One lookup gives the same quantized pixel.
     bool single = turn && plan[6] == plan[16] && plan[7] == plan[17];
+    // At a still half-turn every shutter tap lands on the same texel.
+    if (single && std::abs(plan[6]) < 1e-12 && std::abs(plan[7]) == 1) {
+        const bool reverse = plan[7] < 0;
+        dispatch_apply(h, DISPATCH_APPLY_AUTO, ^(size_t row) {
+            for (int i=0; i<w; ++i) {
+                int p = int(row)*w+i;
+                Pixel value = layer[reverse ? w*h-1-p : p];
+                value[3] = src[p][3];
+                dst[p] = value;
+            }
+        });
+        return true;
+    }
     dispatch_apply(h, DISPATCH_APPLY_AUTO, ^(size_t row) {
 #pragma clang fp contract(off)
         double y=coords[w+row];
