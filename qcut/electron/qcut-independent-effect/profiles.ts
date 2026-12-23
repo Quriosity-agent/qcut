@@ -1,3 +1,4 @@
+import { PLATE_PRESETS } from "./plate-presets.js";
 import { ANIMATED_PRESETS, type PresetControls } from "./animated-presets.js";
 import { MOTION_PRESETS } from "./motion-presets.js";
 
@@ -86,6 +87,7 @@ const profiles = [
 	})),
 	...ANIMATED_PRESETS,
 	...MOTION_PRESETS,
+	...PLATE_PRESETS,
 ];
 
 export function effectControls({ profile }: { profile: PresetControls }) {
@@ -105,14 +107,21 @@ export function effectControls({ profile }: { profile: PresetControls }) {
 export function independentEffectLibrary({
 	vignetteInstalled = false,
 	ramps = new Set<string>(),
+	plates = new Set<string>(),
 }: {
 	vignetteInstalled?: boolean;
 	ramps?: ReadonlySet<string>;
+	plates?: ReadonlySet<string>;
 } = {}): {
 	effects: JianyingEffectDefinition[];
 	categories: JianyingEffectCategory[];
 } {
 	const categories: JianyingEffectCategory[] = [
+		{ id: "7729", name: "氛围", panel: "effects2", categoryIds: ["7729"] },
+		{ id: "7734", name: "自然", panel: "effects2", categoryIds: ["7734"] },
+		{ id: "38510", name: "潮酷", panel: "effects2", categoryIds: ["38510"] },
+		{ id: "39547", name: "光", panel: "effects2", categoryIds: ["39547"] },
+
 		{ id: "7728", name: "基础", panel: "effects2", categoryIds: ["7728"] },
 		{ id: "39246", name: "电影", panel: "effects2", categoryIds: ["39246"] },
 		{ id: "7730", name: "动感", panel: "effects2", categoryIds: ["7730"] },
@@ -121,11 +130,13 @@ export function independentEffectLibrary({
 	const effects = profiles.map((profile): JianyingEffectDefinition => {
 		const { name, effectId, resourceId, packageHash, category, kind } = profile;
 		const ready =
-			kind === "vignette"
-				? vignetteInstalled
-				: profile.family !== "color" ||
-					kind === "chromatic-offset" ||
-					ramps.has(kind);
+			profile.family === "plate"
+				? plates.has(kind)
+				: kind === "vignette"
+					? vignetteInstalled
+					: profile.family !== "color" ||
+						kind === "chromatic-offset" ||
+						ramps.has(kind);
 		return {
 			id: `jy-effect-${effectId}`,
 			name,
@@ -138,15 +149,17 @@ export function independentEffectLibrary({
 			defaultDurationMs:
 				profile.family === "base" ? 3000 : (profile.defaultDurationMs ?? 3000),
 			adjustParameters: effectControls({ profile }),
-			access: "free",
+			access: profile.family === "plate" ? "vip" : "free",
 			supported: ready,
 			...(ready
 				? {}
 				: {
 						unsupportedReason:
-							kind === "vignette"
-								? "Install the matching vignette mask in the QCut effect cache."
-								: "Install the matching color ramp in the QCut effect cache.",
+							profile.family === "plate"
+								? "Install the matching video texture in the QCut effect cache."
+								: kind === "vignette"
+									? "Install the matching vignette mask in the QCut effect cache."
+									: "Install the matching color ramp in the QCut effect cache.",
 					}),
 			requiresAlgorithm: false,
 			installed: ready,
