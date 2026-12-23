@@ -14,7 +14,12 @@ export interface DualLutProfile {
 	clampAlpha: boolean;
 	sharpen?: number;
 	cornerStages?: 3 | 9 | 11 | 15 | 27;
+	grain?: true;
 	softLight?: "half" | "short-720";
+}
+
+export function usesSwingGrain({ dualLut }: { dualLut?: DualLutProfile }) {
+	return dualLut?.grain === true || dualLut?.cornerStages === 27;
 }
 
 export interface IndependentGraphProfile extends IndependentFilterIdentity {
