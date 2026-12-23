@@ -139,6 +139,45 @@ describe("independent editor session cache", () => {
 		expect(peak()).toBe(4);
 		expect([...live]).toEqual([1, 2, 3]);
 	});
+	it("counts both workers of a paired video layer even when it is transient", async () => {
+		const { frame, opened, live, peak } = fixture();
+		const pair = PLATE_PRESETS.find((p) => p.behind);
+		if (!pair) throw new Error("Missing paired plate");
+		const effects = [
+			...plates({ count: 3 }),
+			{
+				effectId: "jy-effect-" + pair.effectId,
+				packageHash: pair.packageHash,
+				frame: 0,
+				durationSeconds: 3,
+			},
+		];
+		await frame({ effects });
+		expect([...live]).toEqual([1, 2]);
+		await frame({ effects: effects.reverse() });
+		expect(peak()).toBe(3);
+		expect(opened).toHaveLength(6);
+	});
+	it("reserves the extra RGBA frame of an underlay at 4K", async () => {
+		const { frame, peak, live } = fixture();
+		const layer = PLATE_PRESETS.find((p) => p.underlay);
+		if (!layer) throw new Error("Missing plate underlay");
+		await frame({
+			effects: [
+				...plates({ count: 1 }),
+				{
+					effectId: "jy-effect-" + layer.effectId,
+					packageHash: layer.packageHash,
+					frame: 0,
+					durationSeconds: 3,
+				},
+			],
+			width: 4096,
+			height: 4096,
+		});
+		expect(peak()).toBe(1);
+		expect(live.size).toBe(0);
+	});
 	it("narrows the working set when full-size plate frames reach the memory budget", async () => {
 		const { frame, peak, live } = fixture();
 		await frame({ effects: plates(), width: 4096, height: 4096 });
