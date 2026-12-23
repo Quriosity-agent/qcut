@@ -150,6 +150,16 @@ const entries = [
 			"af4ad901094acd0939af00dab1025544846e47710c2cd123f3b83d9656fd43d5",
 		cornerStages: 27,
 	},
+	{
+		resourceId: "7361791960652238143",
+		version: "8e49dcb5a0f26c818bfc31b1eb716a86",
+		title: "过期电影卷",
+		assetHash:
+			"672231dfec19b2d01853347d70fcd95dfcad9714f6c71bbaf811bf20c3ce067e",
+		controlHash:
+			"6cc9486d1a3db16cead2baf314dd24be5bd107c597d18c9e6b27e3ff520619c1",
+		cornerStages: 27,
+	},
 ] as const;
 export const DUAL_CORNER_PROFILES: readonly IndependentGraphProfile[] =
 	entries.map(({ cornerStages, ...identity }) => ({
