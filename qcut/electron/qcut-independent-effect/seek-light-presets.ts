@@ -131,5 +131,76 @@ export const SEEK_LIGHT_PRESETS = [
 				"69914484111229ebc0a37bb01a19befad9313faa7bb45168c84ad7725289c82c",
 		},
 	},
+	{
+		"family": "seek",
+		"kind": "chromatic-open",
+		"effectId": "7399492211714362624",
+		"name": "色差开幕",
+		"resourceId": "6868546720783929870",
+		"packageHash": "5d9c4bc36a2786f99ec94d586fc8571e",
+		"category": "7728",
+		"vip": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_vertical_chromatic",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_horizontal_chromatic",
+				"defaultValue": 0.67,
+			},
+			{
+				"key": "effects_adjust_texture",
+				"defaultValue": 1,
+			},
+			{
+				"key": "effects_adjust_distortion",
+				"defaultValue": 1,
+			},
+		],
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/16b838206ba672438eac9cf833226630/shaderGLES/74fb10f0ca765a83d15ccbbfcfaa95ce.frag",
+			"size": 3799,
+			"sha256":
+				"3464febea0495574f2bb2730c5ddc50c17a18382b088195361f87d29a29d0b96",
+		},
+		"stages": [
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/53602545dc4c72db88de9c7d69e28fca/shaderGLES/86ab89d270070359455dc167475b12de.frag",
+				"size": 9967,
+				"sha256":
+					"cc685e62eb4a980c36141d8a3ebe0f97a71c09bfed97ea30c6d4ec63a0355776",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/10cb2066e4e27816319373ff4f176faf/shaderGLES/4bb973a4a18049a7fd77b7e03c0c35f2.frag",
+				"size": 1433,
+				"sha256":
+					"49d05e88a9597527d90da5e4a7052dcb979d9804898a12f4a5292a24dbe16188",
+			},
+		],
+		"textures": [
+			{
+				"name": "inputImageTexture2",
+				"width": 725,
+				"height": 1279,
+				"file": "AmazingFeature/image/line.png",
+				"size": 44907,
+				"sha256":
+					"78abc8efb2f7a41cc272ebe315a0c4de49d1aeffdb8cb5295ab8f64c0fcf1f6e",
+			},
+			{
+				"name": "flowMap",
+				"width": 256,
+				"height": 256,
+				"file": "AmazingFeature/image/flowmap.png",
+				"size": 63549,
+				"sha256":
+					"47ac386e2607d95c370259652a8a95f4b3ed9932cf66cb5fa06920128ed502b5",
+			},
+		],
+	},
 ] as const;
 export type SeekLightKind = (typeof SEEK_LIGHT_PRESETS)[number]["kind"];
