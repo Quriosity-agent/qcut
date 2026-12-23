@@ -15,6 +15,7 @@ export interface DualLutProfile {
 	sharpen?: number;
 	cornerStages?: 3 | 9 | 11 | 15 | 27;
 	grain?: true;
+	emptySaliency?: true;
 	softLight?: "half" | "short-720";
 }
 
@@ -39,7 +40,10 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 		| "paper-soft-light"
 		| "steam-sequence"
 		| "vinyl-grain"
+		| "portrait-dual-lut"
 		| "paradise-film"
+		| "polarizer"
+		| "atmospheric-blur"
 		| "mask-invariant"
 		| "mask-invariant-sharpen"
 		| "skin-dual-lut";
