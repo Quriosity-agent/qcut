@@ -1,3 +1,5 @@
+import { SEEK_PRESETS } from "./seek-presets.js";
+import { readMaterial } from "./screen-asset.js";
 import { availableMagnifiers } from "./magnifier.js";
 import { hasLumiHost } from "./lumi-host.js";
 import { LUMI_PRESETS, type LumiPreset } from "./lumi-presets.js";
@@ -32,8 +34,13 @@ export async function availableLumi() {
 	if (!(await hasLumiHost())) return new Set<string>();
 	const installed = await availableMagnifiers();
 	await Promise.all(
-		LUMI_PRESETS.map(async (profile) => {
-			if (await verifiedMaterial({ profile })) installed.add(profile.effectId);
+		[...LUMI_PRESETS, ...SEEK_PRESETS].map(async (profile) => {
+			if (
+				profile.family === "seek"
+					? await readMaterial({ profile })
+					: await verifiedMaterial({ profile })
+			)
+				installed.add(profile.effectId);
 		})
 	);
 	return installed;
