@@ -1,3 +1,4 @@
+import { createDirectionalBlur } from "./directional-blur.js";
 import { createVignette } from "./vignette.js";
 import { renderFade } from "./fade.js";
 import type {
@@ -106,8 +107,8 @@ export function createIndependentEffectFrame({
 		height,
 		adjustValues,
 	});
-	if (profile.family === "plate")
-		throw new Error("A video texture requires streaming effect rendering.");
+	if (profile.family === "plate" || profile.family === "sequence")
+		throw new Error("Texture sequences require streaming effect rendering.");
 	if (profile.family !== "base") {
 		const options = {
 			width,
@@ -115,6 +116,25 @@ export function createIndependentEffectFrame({
 			value,
 			secondaryValue,
 		};
+		if (profile.family === "blur") {
+			const blur = createDirectionalBlur({ ...options, kind: profile.kind });
+			return ({
+				input,
+				seconds = 0,
+			}: {
+				input: Uint8Array;
+				seconds?: number;
+				duration?: number;
+			}) => {
+				if (
+					input.length !== width * height * 4 ||
+					!Number.isFinite(seconds) ||
+					seconds < 0
+				)
+					throw new Error("Invalid blur frame.");
+				return blur({ input, seconds });
+			};
+		}
 		const draw =
 			profile.family === "warp"
 				? createWarp({ ...options, kind: profile.kind })
