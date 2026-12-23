@@ -18,7 +18,7 @@ const cube = {
 const skinCube = { ...cube, values: new Float32Array(24).fill(1) };
 describe("hybrid dual catalog", () => {
 	it("pins the graph versions and keeps Core ML-only effects out of the hybrid catalog", () => {
-		expect(HYBRID_DUAL_PROFILES).toHaveLength(141);
+		expect(HYBRID_DUAL_PROFILES).toHaveLength(143);
 		const cards = HYBRID_DUAL_PROFILES.map((p) => ({
 			...p,
 			available: true,
