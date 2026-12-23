@@ -28,7 +28,7 @@ function graphFor({ variant }: { variant: number }) {
 describe("dual LUT portrait postprocessing", () => {
 	it("includes Leica I after cold-start replay and prevents CPU or local mask substitution", () => {
 		const ids = new Set(DUAL_CORNER_PROFILES.map((entry) => entry.resourceId));
-		expect(ids.size).toBe(15);
+		expect(ids.size).toBe(16);
 		expect(ids.has("7268562944093408523")).toBe(true);
 		for (const resourceId of ids) {
 			for (const maskProvider of [
