@@ -6,6 +6,9 @@ interface Key {
 	end: number;
 	from: number;
 	to: number;
+	hold?: boolean;
+	relative?: boolean;
+	sample?: ({ progress }: { progress: number }) => number;
 	curve?: readonly [number, number, number, number];
 }
 
@@ -21,11 +24,14 @@ export function trackValue({
 		end,
 		from,
 		to,
+		hold,
+		relative,
+		sample,
 		curve = [0.33333333, 0, 0.66666667, 1],
 	} of keys) {
 		if (time < start) return from;
 		if (time >= end) continue;
-		if (from === to) return from;
+		if (hold || (from === to && !relative && !sample)) return from;
 		const progress = (time - start) / (end - start);
 		const [x1, y1, x2, y2] = curve;
 		let low = 0,
@@ -36,10 +42,15 @@ export function trackValue({
 			if (cubic({ a: 0, b: x1, c: x2, d: 1, t }) <= progress) low = t;
 			else high = t;
 		}
-		return (
-			from +
-			(to - from) * cubic({ a: 0, b: y1, c: y2, d: 1, t: (low + high) / 2 })
-		);
+		const amount = cubic({
+			a: 0,
+			b: y1,
+			c: y2,
+			d: relative ? 0 : 1,
+			t: (low + high) / 2,
+		});
+		if (sample) return sample({ progress: amount });
+		return relative ? from + amount : from + (to - from) * amount;
 	}
 	return keys[keys.length - 1].to;
 }
