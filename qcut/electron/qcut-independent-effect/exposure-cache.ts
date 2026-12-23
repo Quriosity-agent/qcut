@@ -25,7 +25,7 @@ export function holdExposure({
 			if (!Number.isSafeInteger(key)) throw new Error("Invalid capture key.");
 			if (previous && frame.input.byteLength !== previous.output.byteLength)
 				throw new Error("Invalid exposure frame size.");
-			const continuous = step(frame) !== 0;
+			const continuous = step(frame) !== 0 && frame.seconds !== 0;
 			if (continuous && previous?.key === key)
 				return Buffer.from(previous.output);
 			previous = undefined;
