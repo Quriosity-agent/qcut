@@ -79,18 +79,35 @@ describe("Local Models menu", () => {
 		mock.ensure.mockResolvedValue({ root: "/private/cache", cached: false });
 	});
 
+	it.skipIf(!mac)(
+		"installs v5.1 and the runtime without unrelated body models",
+		async () => {
+			await menu().click("Install Filter Skin Masks v5.1 (Core ML)");
+			expect(mock.ensure.mock.calls).toEqual([
+				[{ feature: "filter-v51", offline: false, checkOnly: false }],
+			]);
+			expect(mock.runtime).toHaveBeenCalledWith(
+				expect.objectContaining({ includeSkeleton: false, checkOnly: false })
+			);
+			expect(mock.notify).toHaveBeenCalledOnce();
+			expect(mock.show.mock.calls[0][1].detail).toContain("Core ML");
+		}
+	);
 	it("does nothing at launch and only verifies locally when asked", async () => {
 		const { click } = menu();
 		expect(mock.ensure).not.toHaveBeenCalled();
 		mock.ensure.mockRejectedValueOnce(new Error("Missing model"));
 		await click("Check Installed Models");
 		expect(mock.ensure.mock.calls).toEqual(
-			["shot-split", "body-photo", "filter-v50"].map((feature) => [
-				{ feature, offline: true, checkOnly: true },
-			])
+			[
+				"shot-split",
+				"body-photo",
+				"filter-v50",
+				...(mac ? ["filter-v51"] : []),
+			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "3 of 4" : "2 of 3");
+		expect(options.message).toContain(mac ? "4 of 5" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -207,6 +224,7 @@ describe("Local Models menu", () => {
 			"shot-split",
 			"body-photo",
 			"filter-v50",
+			...(mac ? ["filter-v51"] : []),
 		]);
 		expect(items.filter((i) => i.click).every((i) => i.enabled)).toBe(true);
 		expect(mock.progress.mock.calls).toEqual([[2], [-1]]);
@@ -214,7 +232,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "3 / 4" : "2 / 3");
+		expect(options.message).toContain(mac ? "4 / 5" : "2 / 3");
 	});
 
 	it.each([
