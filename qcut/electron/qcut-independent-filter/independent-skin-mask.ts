@@ -37,10 +37,12 @@ const workerBackends = {
 	"qcut-v50-skin-v1": "v50",
 } as const;
 
-function workerPaths({ v50 }: { v50: boolean }) {
+function workerPaths({ v50, scene }: { v50: boolean; scene: boolean }) {
 	const resources = (process as NodeJS.Process & { resourcesPath?: string })
 		.resourcesPath;
-	const relative = "research/filter_skin_worker.py";
+	const relative = scene
+		? "research/filter_scene_worker.py"
+		: "research/filter_skin_worker.py";
 	const script = [
 		...(resources ? [join(resources, "independent-beauty", relative)] : []),
 		resolve(__dirname, "../../research/independent-beauty", relative),
@@ -50,16 +52,30 @@ function workerPaths({ v50 }: { v50: boolean }) {
 	const { runtimeRoot: runtime, python } = filterExecutionPaths({
 		environment: process.env,
 	});
-	if (!existsSync(python) || (!v50 && !existsSync(join(runtime, "research"))))
+	if (
+		!existsSync(python) ||
+		(!scene && !v50 && !existsSync(join(runtime, "research")))
+	)
 		throw new Error(
 			"Independent filter runtime missing. Set QCUT_INDEPENDENT_BEAUTY_RUNTIME and QCUT_INDEPENDENT_BEAUTY_PYTHON."
 		);
 	return { runtime, python, script };
 }
 
-export function decodeMaskHeader({ header }: { header: Buffer }) {
+export function decodeMaskHeader({
+	header,
+	sky = false,
+}: {
+	header: Buffer;
+	sky?: boolean;
+}) {
 	const width = header.readUInt32LE(0);
 	const height = header.readUInt32LE(4);
+	if (sky) {
+		if (width !== 320 || height !== 320)
+			throw new Error("Invalid sky mask dimensions.");
+		return { width, height };
+	}
 	const long = Math.max(width, height);
 	if (Math.min(width, height) !== 128 || long > 256 || long % 16 !== 0)
 		throw new Error("Invalid independent skin mask dimensions.");
@@ -72,13 +88,15 @@ export function startSkinWorker({
 	timeoutMs,
 	backend = "cpu",
 	swing = false,
+	warmSwing = false,
 	maskProvider,
 }: {
-	short: 128 | 360;
+	short: 128 | 192 | 320 | 360;
 	paths?: ReturnType<typeof workerPaths>;
 	timeoutMs?: number;
-	backend?: "cpu" | "coreml" | "v50";
+	backend?: "cpu" | "coreml" | "v50" | "portrait" | "sky";
 	swing?: boolean;
+	warmSwing?: boolean;
 	maskProvider?: FilterSkinProvider;
 }) {
 	const v50Root = backend === "v50" ? configuredV50Root() : undefined;
@@ -92,18 +110,20 @@ export function startSkinWorker({
 		throw new Error(
 			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
 		);
-	const paths = overridePaths ?? workerPaths({ v50: backend === "v50" });
-	const args = [
-		"-B",
-		"-s",
-		paths.script,
-		String(short),
-		v50Root ?? paths.runtime,
-		backend,
-	];
-	if (swing) args.push("--swing");
+	const scene = backend === "portrait" || backend === "sky";
+	const paths = overridePaths ?? workerPaths({ v50: backend === "v50", scene });
+	const modelRoot = scene
+		? managedFeaturePath({ feature: "filter-scenes" })
+		: (v50Root ?? paths.runtime);
+	const args = ["-B", "-s", paths.script, String(short), modelRoot, backend];
+	if (warmSwing) args.push("--swing-warm");
+	else if (swing) args.push("--swing");
 	// Offline renders keep a repeatable handoff. Live probes can race initialization against inference.
-	if (backend === "coreml" && process.env.QCUT_FILTER_COREML_STARTUP === "live")
+	if (
+		!warmSwing &&
+		backend === "coreml" &&
+		process.env.QCUT_FILTER_COREML_STARTUP === "live"
+	)
 		args.push("--async-init");
 	const child = spawn(paths.python, args, {
 		stdio: ["pipe", "pipe", "pipe"],
@@ -116,7 +136,8 @@ export function startSkinWorker({
 		},
 	});
 	const buffer = new FilterResponseBuffer({
-		maximumBytes: HEADER_BYTES + MAX_MASK_BYTES,
+		maximumBytes:
+			HEADER_BYTES + (backend === "sky" ? 320 * 320 : MAX_MASK_BYTES),
 	});
 	// The first response includes Python imports and cold model loading.
 	let ready = false;
@@ -150,7 +171,7 @@ export function startSkinWorker({
 	child.on("close", () =>
 		stop(
 			new Error(
-				"Independent skin worker exited. " + stderr.trim().split("\n").at(-1)
+				"Independent mask worker exited. " + stderr.trim().split("\n").at(-1)
 			)
 		)
 	);
@@ -173,7 +194,10 @@ export function startSkinWorker({
 					pending = undefined;
 					return;
 				}
-				pending.dimensions = decodeMaskHeader({ header });
+				pending.dimensions = decodeMaskHeader({
+					header,
+					sky: backend === "sky",
+				});
 				const { width, height } = pending.dimensions;
 				if (backend === "v50" && Math.max(width, height) !== 224)
 					throw new Error("Invalid v5.0 skin mask dimensions.");
@@ -188,7 +212,7 @@ export function startSkinWorker({
 			pending.resolve({
 				width,
 				height,
-				orientation: "bottom-left",
+				orientation: scene ? "top-left" : "bottom-left",
 				bytes: new Uint8Array(bytes),
 			});
 			pending = undefined;
@@ -263,6 +287,7 @@ export function createIndependentSkinMaskSource({
 				short,
 				backend: workerBackends[provider],
 				swing: usesSwingGrain(profile),
+				warmSwing: profile.dualLut?.emptySaliency,
 				maskProvider: provider,
 			});
 		},
