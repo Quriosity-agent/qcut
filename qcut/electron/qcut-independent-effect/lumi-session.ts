@@ -1,3 +1,5 @@
+import { loadMagnifier } from "./magnifier.js";
+import type { MagnifierPreset } from "./magnifier-presets.js";
 import { spawn } from "node:child_process";
 import { lumiBinary } from "./lumi-host.js";
 import { loadLumiMaterial, lumiClock } from "./lumi-material.js";
@@ -17,17 +19,23 @@ export async function openLumiSession({
 	width,
 	height,
 	speed,
+	values = [],
 	signal,
 }: {
-	profile: LumiPreset;
+	profile: LumiPreset | MagnifierPreset;
+	values?: readonly (number | undefined)[];
 	width: number;
 	height: number;
 	speed: number;
 	signal: AbortSignal;
 }): Promise<EffectSession> {
 	signal.throwIfAborted();
-	const [material, file] = await Promise.all([
-		loadLumiMaterial({ effectId: profile.effectId, signal }),
+	const [{ material, pixels }, file] = await Promise.all([
+		profile.family === "magnifier"
+			? loadMagnifier({ profile, width, height, values, signal })
+			: loadLumiMaterial({ effectId: profile.effectId, signal }).then(
+					(material) => ({ material, pixels: [] })
+				),
 		lumiBinary(),
 	]);
 	signal.throwIfAborted();
@@ -80,6 +88,7 @@ export async function openLumiSession({
 	signal.addEventListener("abort", abort, { once: true });
 	worker.stdin.write(prefix);
 	worker.stdin.write(header);
+	for (const rgba of pixels) worker.stdin.write(rgba);
 	return {
 		async draw({ input, seconds }) {
 			signal.throwIfAborted();
@@ -87,11 +96,14 @@ export async function openLumiSession({
 			if (pending) throw new Error("Concurrent GL frame request.");
 			if (input.byteLength !== size)
 				throw new Error("Invalid GL frame length.");
-			const { progress, intensity } = lumiClock({
-				clock: profile.clock,
-				speed,
-				seconds,
-			});
+			const { progress, intensity } =
+				profile.family === "magnifier"
+					? { progress: 0, intensity: 0 }
+					: lumiClock({
+							clock: profile.clock,
+							speed,
+							seconds,
+						});
 			const timing = Buffer.alloc(8);
 			timing.writeFloatLE(progress, 0);
 			timing.writeFloatLE(intensity, 4);
