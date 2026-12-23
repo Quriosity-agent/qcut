@@ -1,3 +1,4 @@
+import { BORDER_PRESETS } from "./plate-border-presets.js";
 import type { PlatePreset } from "./plate-presets.js";
 
 export interface PlateAsset {
@@ -10,9 +11,10 @@ export interface PlateAsset {
 
 export interface PlateVariant extends PlateAsset {
 	ratios: readonly number[];
+	zoom?: number;
 }
 
-type VariantPreset = Omit<PlatePreset, keyof PlateAsset | "variants"> & {
+export type VariantPreset = Omit<PlatePreset, keyof PlateAsset | "variants"> & {
 	variants: readonly [PlateVariant, ...PlateVariant[]];
 };
 
@@ -345,7 +347,10 @@ const variants: readonly VariantPreset[] = [
 	},
 ];
 
-export const MULTI_PLATES: readonly PlatePreset[] = variants.map((profile) => ({
+export const MULTI_PLATES: readonly PlatePreset[] = [
+	...variants,
+	...BORDER_PRESETS,
+].map((profile) => ({
 	...profile,
 	...profile.variants[0],
 }));
