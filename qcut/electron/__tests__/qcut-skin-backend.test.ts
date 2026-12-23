@@ -128,10 +128,10 @@ describe("filter skin backend selection", () => {
 		expect(exporter).toHaveBeenCalledTimes(2);
 		vi.stubEnv(backend, "independent-coreml");
 		const coreml = await catalog.listIndependentFilters({ exporter });
-		expect(coreml.count).toBe(131);
+		expect(coreml.count).toBe(133);
 		expect(
 			coreml.cards.filter((card) => card.maskProvider === "qcut-coreml-skin-v1")
-		).toHaveLength(130);
+		).toHaveLength(132);
 		expect(
 			coreml.cards.some((card) => card.resourceId === unsupported.resourceId)
 		).toBe(false);
