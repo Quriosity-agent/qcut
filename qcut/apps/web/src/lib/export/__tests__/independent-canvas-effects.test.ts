@@ -66,6 +66,57 @@ function prepare() {
 }
 afterEach(() => vi.unstubAllGlobals());
 describe("independent canvas effects", () => {
+	it("reconstructs the missing input range and retries the untouched target once", async () => {
+		const { context, putImageData, independentFrame } = prepare();
+		independentFrame.mockRejectedValueOnce(
+			new Error("QCUT_EFFECT_REPLAY_REQUIRED_3")
+		);
+		const replay = vi.fn(async () => {
+			expect(putImageData).not.toHaveBeenCalled();
+		});
+		await applyIndependentCanvasEffects({ context, currentTime: 1.25, replay });
+		expect(replay).toHaveBeenCalledWith({
+			first: 27,
+			end: 30,
+			sequenceId: expect.any(String),
+		});
+		expect(independentFrame).toHaveBeenCalledTimes(2);
+		expect(independentFrame.mock.calls[0]).toEqual(
+			independentFrame.mock.calls[1]
+		);
+		expect(putImageData).toHaveBeenCalledOnce();
+	});
+	it("does not retry arbitrary worker errors or cancelled history", async () => {
+		const { context, controller, independentFrame, putImageData } = prepare();
+		const replay = vi.fn(async () => controller.abort());
+		independentFrame.mockRejectedValueOnce(new Error("decode failed"));
+		await expect(
+			applyIndependentCanvasEffects({ context, currentTime: 1.25, replay })
+		).rejects.toThrow("decode failed");
+		expect(replay).not.toHaveBeenCalled();
+		independentFrame.mockRejectedValueOnce(
+			new Error("QCUT_EFFECT_REPLAY_REQUIRED_3")
+		);
+		await expect(
+			applyIndependentCanvasEffects({ context, currentTime: 1.25, replay })
+		).rejects.toMatchObject({ name: "AbortError" });
+		expect(independentFrame).toHaveBeenCalledTimes(2);
+		expect(putImageData).not.toHaveBeenCalled();
+	});
+	it("preserves a layer index when its earlier neighbor leaves the timeline", () => {
+		const tracks = timeline({
+			effects: [
+				preset,
+				{ ...preset, timelineRange: { startTime: 0.2, duration: 1 } },
+			],
+		});
+		const indices = (currentTime: number) =>
+			activeIndependentEffects({ tracks, currentTime, fps: 24 }).map(
+				(e) => e.layerIndex
+			);
+		expect(indices(1.25)).toEqual([0, 1]);
+		expect(indices(1.7)).toEqual([1]);
+	});
 	it("uses the same clip-local half-open window as the CLI on forward and reverse seeks", () => {
 		const tracks = timeline();
 		expect(collectJianyingEffectRequests({ tracks })).toEqual([
