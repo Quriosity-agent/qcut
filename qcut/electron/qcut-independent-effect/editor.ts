@@ -127,6 +127,7 @@ function planLayers({
 			family === "plate" ||
 			family === "lumi" ||
 			family === "magnifier" ||
+			family === "seek" ||
 			(process.platform === "darwin" &&
 				(profile.family === "lens" ||
 					(profile.family === "sweep" && profile.kind === "rewind-view")));
