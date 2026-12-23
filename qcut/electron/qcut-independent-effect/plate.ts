@@ -150,15 +150,17 @@ export function compositePlate({
 		for (let j = i; j < i + 3; j++) {
 			const base = input[j];
 			const pixel =
-				blend === "add"
-					? Math.min(255, base + plate[j])
-					: blend === "color-dodge"
-						? dodge({ base, source: plate[j] })
-						: blend === "lighten"
-							? Math.max(base, plate[j] * gain)
-							: packed
-								? plate[j] + base * (1 - alpha / 255)
-								: base + ((255 - base) * plate[j]) / 255;
+				blend === "multiply"
+					? (base * plate[j]) / 255
+					: blend === "add"
+						? Math.min(255, base + plate[j])
+						: blend === "color-dodge"
+							? dodge({ base, source: plate[j] })
+							: blend === "lighten"
+								? Math.max(base, plate[j] * gain)
+								: packed
+									? plate[j] + base * (1 - alpha / 255)
+									: base + ((255 - base) * plate[j]) / 255;
 			out[j] = base + (pixel - base) * opacity;
 		}
 	}
