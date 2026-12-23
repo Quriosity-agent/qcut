@@ -47,6 +47,11 @@ function sourceTimestampSeconds(source: ColorPreviewSource): number {
 	return 0;
 }
 
+function mayUseSceneMask({ settings }: BrowserColorGradeLayer) {
+	const effect = settings.multiPass?.nativeEffect;
+	return effect?.provider === "qcut-metal-graph-v1" && !effect.maskProvider;
+}
+
 export function ColorPreviewCanvas({
 	sourceSelector,
 	settings,
@@ -77,6 +82,7 @@ export function ColorPreviewCanvas({
 	// Read at draw time: the clip's time moves without re-running the draw effect.
 	const bodyVideoClipRef = useRef(bodyVideoClip);
 	bodyVideoClipRef.current = bodyVideoClip;
+	const graphSequence = useRef({ epoch: 0, time: -1 });
 	const renderTailRef = useRef<Promise<void>>(Promise.resolve());
 	const [independentPending, setIndependentPending] = useState(false);
 	const colorPickerActive = useColorPickerStore((state) => state.active);
@@ -222,9 +228,10 @@ export function ColorPreviewCanvas({
 		// sources show the original while the timeline plays and process the
 		// frame once paused. A seek or play abandons the frame in progress.
 		const independent = portraitAdjustments?.engine === "independent";
+		const sceneFilter = renderedLayers.some(mayUseSceneMask);
 		const movingSource = !(source instanceof HTMLImageElement);
 		let frameController = new AbortController();
-		const abandonIndependentFrame = () => {
+		const abandonFrame = () => {
 			frameController.abort();
 			frameController = new AbortController();
 		};
@@ -257,7 +264,11 @@ export function ColorPreviewCanvas({
 				queuedDraw = true;
 				return;
 			}
-			if (source instanceof HTMLVideoElement && source.readyState < 2) return;
+			if (
+				source instanceof HTMLVideoElement &&
+				(source.readyState < 2 || (sceneFilter && source.seeking))
+			)
+				return;
 			if (source instanceof HTMLImageElement && !source.complete) return;
 			drawing = true;
 			// Effect cleanup cancels commits, but cannot cancel an IPC frame already running.
@@ -276,6 +287,16 @@ export function ColorPreviewCanvas({
 					if (source instanceof HTMLVideoElement)
 						lastVideoTime = source.currentTime;
 					const timestampSeconds = sourceTimestampSeconds(source);
+					graphSequence.current.time = timestampSeconds;
+					const { epoch } = graphSequence.current;
+					const layers =
+						sceneFilter && epoch
+							? renderedLayers.map((layer) =>
+									mayUseSceneMask(layer)
+										? { ...layer, filterSeekEpoch: epoch }
+										: layer
+								)
+							: renderedLayers;
 					const prepared = prepareColorPreviewInput({
 						source,
 						canvasSize: { width: canvas.width, height: canvas.height },
@@ -335,7 +356,7 @@ export function ColorPreviewCanvas({
 							context: renderedContext,
 							source: prepared.source,
 							...bounds,
-							layers: renderedLayers,
+							layers,
 							frameSeed,
 							sourceKey,
 							timestampSeconds,
@@ -442,18 +463,38 @@ export function ColorPreviewCanvas({
 		});
 		observer.observe(parent);
 		const redraw = () => void draw();
-		const redrawSeek = () => {
-			if (independent) abandonIndependentFrame();
-			void draw();
+		const onSeeking = () => {
+			if (sceneFilter) abandonFrame();
+		};
+		const onSourceFrame = (event: Event) => {
+			const seek =
+				event.type === "seeked" ||
+				(event instanceof CustomEvent && event.detail?.seeked === true);
+			if (!seek) return redraw();
+			const time = sourceTimestampSeconds(source);
+			const changed = time !== graphSequence.current.time;
+			if (changed) {
+				// A forward seek cannot reuse the old person crop or optical flow.
+				graphSequence.current = {
+					epoch: graphSequence.current.epoch + 1,
+					time,
+				};
+			}
+			if ((independent && event.type === "seeked") || (sceneFilter && changed))
+				abandonFrame();
+			redraw();
 		};
 		source.addEventListener("loadeddata", redraw);
 		source.addEventListener("load", redraw);
-		source.addEventListener("seeked", redrawSeek);
-		source.addEventListener(COLOR_PREVIEW_SOURCE_FRAME_EVENT, redraw);
+		source.addEventListener("seeking", onSeeking);
+		source.addEventListener("seeked", onSourceFrame);
+		source.addEventListener(COLOR_PREVIEW_SOURCE_FRAME_EVENT, onSourceFrame);
 		const unsubscribePlayback =
 			independent && movingSource
 				? usePlaybackStore.subscribe((state, previous) => {
-						if (state.isPlaying !== previous.isPlaying) redrawSeek();
+						if (state.isPlaying === previous.isPlaying) return;
+						abandonFrame();
+						redraw();
 					})
 				: () => {};
 		animationFrame = requestAnimationFrame(loop);
@@ -464,8 +505,12 @@ export function ColorPreviewCanvas({
 			observer.disconnect();
 			source.removeEventListener("loadeddata", redraw);
 			source.removeEventListener("load", redraw);
-			source.removeEventListener("seeked", redrawSeek);
-			source.removeEventListener(COLOR_PREVIEW_SOURCE_FRAME_EVENT, redraw);
+			source.removeEventListener("seeking", onSeeking);
+			source.removeEventListener("seeked", onSourceFrame);
+			source.removeEventListener(
+				COLOR_PREVIEW_SOURCE_FRAME_EVENT,
+				onSourceFrame
+			);
 			cancelAnimationFrame(animationFrame);
 		};
 	}, [
