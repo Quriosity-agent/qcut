@@ -1,3 +1,4 @@
+import type { Geometry } from "./layer-vertex.js";
 import type { Stage } from "./seek-graph.js";
 
 export interface FrameTime {
@@ -18,6 +19,7 @@ export interface Pose {
 }
 export interface LayerStage extends Stage {
 	clockSlot: number;
+	mesh?: { vertices: number; indices: number };
 }
 type Clock = (frame: FrameTime) => readonly number[];
 type Blend =
@@ -171,15 +173,37 @@ export function layerGraph({
 }) {
 	const passes: LayerStage[] = [];
 	const clocks: Clock[] = [];
-	function stage({ clock = () => [], ...pass }: Stage & { clock?: Clock }) {
+	const geometry: Buffer[] = [];
+	function stage({
+		clock = () => [],
+		geometry: surface,
+		...pass
+	}: Stage & { clock?: Clock; geometry?: Geometry }) {
 		const slot = clocks.length;
 		if (slot >= 32) throw new Error("Too many effect passes.");
 		for (const ref of Object.values(pass.inputs)) {
 			if (!Number.isInteger(ref) || ref > slot || ref < -16)
 				throw new RangeError("Invalid layer reference.");
 		}
+		const stage: LayerStage = { ...pass, clockSlot: slot };
+		if (surface) {
+			const vertices = surface.points.length / 16;
+			const indices = surface.indices.length / 2;
+			if (
+				!stage.vertex ||
+				!Number.isInteger(vertices) ||
+				vertices < 3 ||
+				vertices > 65536 ||
+				!indices ||
+				indices % 3 ||
+				indices > 1048576
+			)
+				throw new RangeError("Invalid effect surface.");
+			stage.mesh = { vertices, indices };
+			geometry.push(surface.points, surface.indices);
+		}
 		clocks.push(clock);
-		passes.push({ ...pass, clockSlot: slot });
+		passes.push(stage);
 		return passes.length;
 	}
 	function place({
@@ -248,6 +272,6 @@ export function layerGraph({
 		}
 		return data;
 	}
-	return { passes, stage, place, blend, timing };
+	return { passes, geometry, stage, place, blend, timing };
 }
 export type LayerGraph = ReturnType<typeof layerGraph>;
