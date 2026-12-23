@@ -1,5 +1,5 @@
 import { interpolatedAxis } from "./raster.js";
-import { ease, cameraPath } from "./camera-path.js";
+import { TRIMMED_CAMERA_PERIOD, ease, cameraPath } from "./camera-path.js";
 const f = Math.fround;
 const controls = [
 	[0.97, 0.97, 0.13, 0.13],
@@ -109,7 +109,9 @@ export function rewindPlan({
 	const cols = interpolatedAxis({ length: width, other: height });
 	const rows = interpolatedAxis({ length: height, other: width, invert: true });
 	const poses = ({ seconds }: { seconds: number }) => {
-		const t = ((Math.round(seconds * 1e6) / 1e6) * (0.5 + speed * 1.5)) % 3;
+		const t =
+			((Math.round(seconds * 1e6) / 1e6) * (0.5 + speed * 1.5)) %
+			TRIMMED_CAMERA_PERIOD;
 		const a = keyframe({ t: t - 0.04 }),
 			b = keyframe({ t });
 		// Six interpolated camera poses share a 40 ms shutter interval.
