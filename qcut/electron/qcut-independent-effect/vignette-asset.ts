@@ -1,3 +1,4 @@
+import { availablePlates } from "./plate-stream.js";
 import { availableRamps } from "./color-asset.js";
 import { readEffectAsset, decodeEffectPng } from "./texture-asset.js";
 import { independentEffectLibrary, VIGNETTE } from "./profiles.js";
@@ -22,16 +23,18 @@ async function maskPng({
 	});
 }
 export async function discoverIndependentEffects() {
-	const [masks, ramps] = await Promise.all([
+	const [masks, ramps, plates] = await Promise.all([
 		Promise.all(
 			["9-16", "3-4", "1-1", "4-3", "16-9"].map((ratio) =>
 				maskPng({ name: ratio + ".png" })
 			)
 		),
 		availableRamps(),
+		availablePlates(),
 	]);
 	return independentEffectLibrary({
 		vignetteInstalled: masks.every(Boolean),
+		plates,
 		ramps,
 	});
 }
