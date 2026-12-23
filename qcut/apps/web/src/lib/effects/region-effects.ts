@@ -3,12 +3,7 @@ import type { EffectPreset } from "@/types/effects";
 import { inferEffectType } from "@/lib/utils/effects";
 import { generateUUID } from "@/lib/utils";
 
-/**
- * Instance carried by a region effect segment. Mirrors the construction in
- * effects-store.applyEffect so a preset behaves identically whether it is
- * applied to one clip or dropped as a region segment.
- */
-export function createRegionEffectInstance({
+export function createPresetInstance({
 	preset,
 }: {
 	preset: EffectPreset;
@@ -26,9 +21,14 @@ export function createRegionEffectInstance({
 		engine: preset.engine,
 		packageHash: preset.packageHash,
 		adjustParameters: preset.adjustParameters,
-		adjustValues: preset.adjustParameters?.map((parameter) => ({
-			key: parameter.key,
-			value: parameter.defaultValue,
-		})),
+		adjustValues:
+			preset.engine === "qcut-independent"
+				? []
+				: preset.adjustParameters?.map((parameter) => ({
+						key: parameter.key,
+						value: parameter.defaultValue,
+					})),
 	};
 }
+
+export const createRegionEffectInstance = createPresetInstance;

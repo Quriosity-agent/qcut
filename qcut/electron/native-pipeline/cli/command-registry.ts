@@ -187,9 +187,11 @@ export const CATEGORIES: CategoryDef[] = [
 		label: "Effect Lab",
 		commands: [
 			"effect-lab-list",
+			"effect-lab-list-independent",
 			"effect-lab-search",
 			"effect-lab-doctor",
 			"effect-lab-render",
+			"effect-lab-render-independent",
 		],
 	},
 	{

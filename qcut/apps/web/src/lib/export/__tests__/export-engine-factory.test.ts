@@ -79,12 +79,22 @@ function stubWebCodecs() {
 	}
 }
 
+const { ExportEngineFactory, ExportEngineType } = await import(
+	"../export-engine-factory"
+);
+
 describe("ExportEngineFactory", () => {
-	let ExportEngineFactory: any;
-	let ExportEngineType: any;
+	const defaultSettings: ExportSettingsWithAudio = {
+		format: "mp4" as const,
+		quality: "720p",
+		filename: "test.mp4",
+		width: 1280,
+		height: 720,
+	};
+
 	afterEach(() => vi.unstubAllGlobals());
 
-	beforeEach(async () => {
+	beforeEach(() => {
 		vi.clearAllMocks();
 		overlayMocks.stickers = [];
 		mockPlatform.isElectron = false;
@@ -97,13 +107,7 @@ describe("ExportEngineFactory", () => {
 			};
 		}
 
-		// Reset singleton between tests
-		const mod = await import("../export-engine-factory");
-		ExportEngineFactory = mod.ExportEngineFactory;
-		ExportEngineType = mod.ExportEngineType;
-
-		// Reset singleton instance
-		(ExportEngineFactory as any).instance = undefined;
+		Reflect.set(ExportEngineFactory, "instance", undefined);
 	});
 
 	describe("getInstance", () => {
@@ -173,15 +177,54 @@ describe("ExportEngineFactory", () => {
 		it("recommends CLI engine in Electron", async () => {
 			mockPlatform.isElectron = true;
 			const factory = ExportEngineFactory.getInstance();
-			const rec = await factory.getEngineRecommendation(
-				{ width: 1280, height: 720 },
-				10
-			);
+			const rec = await factory.getEngineRecommendation(defaultSettings, 10);
 
 			expect(rec.engineType).toBe(ExportEngineType.CLI);
 			expect(rec.estimatedPerformance).toBe("high");
 		});
 
+		it("keeps targeted independent effects on the same compositor as the preview", async () => {
+			mockPlatform.isElectron = true;
+			const factory = ExportEngineFactory.getInstance();
+			const effect = {
+				engine: "qcut-independent",
+				enabled: true,
+				presetId: "jy-effect-test",
+				packageHash: "a".repeat(32),
+			};
+			const tracks = [
+				{
+					type: "media",
+					elements: [
+						{
+							type: "media",
+							id: "clip",
+							startTime: 0,
+							duration: 2,
+							effects: [effect],
+						},
+					],
+				},
+			] as unknown as TimelineTrack[];
+			const rec = await factory.getEngineRecommendation(
+				defaultSettings,
+				2,
+				"medium",
+				tracks
+			);
+			expect(rec.engineType).toBe(ExportEngineType.MUXER);
+			effect.enabled = false;
+			expect(
+				(
+					await factory.getEngineRecommendation(
+						defaultSettings,
+						2,
+						"medium",
+						tracks
+					)
+				).engineType
+			).toBe(ExportEngineType.CLI);
+		});
 		it("uses fixed-timestamp muxing when a timeline needs the persistent local provider", async () => {
 			mockPlatform.isElectron = true;
 			const factory = ExportEngineFactory.getInstance();
@@ -209,7 +252,7 @@ describe("ExportEngineFactory", () => {
 			];
 
 			const rec = await factory.getEngineRecommendation(
-				{ width: 1280, height: 720 },
+				defaultSettings,
 				10,
 				"medium",
 				tracks as any
@@ -229,7 +272,7 @@ describe("ExportEngineFactory", () => {
 			];
 
 			const rec = await factory.getEngineRecommendation(
-				{ width: 1280, height: 720 },
+				defaultSettings,
 				10,
 				"medium",
 				tracks as any
@@ -248,7 +291,7 @@ describe("ExportEngineFactory", () => {
 			];
 
 			const rec = await factory.getEngineRecommendation(
-				{ width: 1280, height: 720 },
+				defaultSettings,
 				10,
 				"medium",
 				tracks as any
@@ -292,10 +335,7 @@ describe("ExportEngineFactory", () => {
 			const factory = ExportEngineFactory.getInstance();
 			await factory.refreshCapabilities();
 
-			const rec = await factory.getEngineRecommendation(
-				{ width: 1280, height: 720 },
-				10
-			);
+			const rec = await factory.getEngineRecommendation(defaultSettings, 10);
 
 			// Should recommend muxer when WebCodecs works (not simulator)
 			// May fall back if probe doesn't produce enough outputs in test env
@@ -327,10 +367,7 @@ describe("ExportEngineFactory", () => {
 			const factory = ExportEngineFactory.getInstance();
 			await factory.refreshCapabilities();
 
-			const rec = await factory.getEngineRecommendation(
-				{ width: 1280, height: 720 },
-				10
-			);
+			const rec = await factory.getEngineRecommendation(defaultSettings, 10);
 
 			expect(rec.engineType).not.toBe(ExportEngineType.MUXER);
 
@@ -341,10 +378,7 @@ describe("ExportEngineFactory", () => {
 		it("falls back to standard engine when no advanced features available", async () => {
 			const factory = ExportEngineFactory.getInstance();
 
-			const rec = await factory.getEngineRecommendation(
-				{ width: 1280, height: 720 },
-				10
-			);
+			const rec = await factory.getEngineRecommendation(defaultSettings, 10);
 
 			// In test env (no WebCodecs, no Electron), should get optimized or standard
 			expect([ExportEngineType.STANDARD, ExportEngineType.OPTIMIZED]).toContain(
@@ -390,13 +424,6 @@ describe("ExportEngineFactory", () => {
 			return canvas;
 		}
 
-		const defaultSettings: ExportSettingsWithAudio = {
-			format: "mp4" as const,
-			quality: "720p",
-			filename: "test.mp4",
-			width: 1280,
-			height: 720,
-		};
 		const stickerRuntime: StickerRuntimeDescriptor = {
 			kind: "png-sequence",
 			completion: "freeze-last",

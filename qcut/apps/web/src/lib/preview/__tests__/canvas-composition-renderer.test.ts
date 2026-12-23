@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderFrame } from "@/lib/export/export-engine-renderer";
 import { buildExportRenderIndex } from "@/lib/export/export-render-index";
+import { canvasSequence } from "@/lib/export/independent-canvas-replay";
+import { createCanvasPlaybackStream } from "../canvas-composition-playback-stream";
 import {
 	createCanvasCompositionRenderer,
 	type CanvasCompositionPreviewPlan,
@@ -93,6 +95,57 @@ describe("reusable composition renderer", () => {
 		expect(mocks.disposeAll).toHaveBeenCalledOnce();
 		expect(firstContext.canvas.width).toBe(0);
 		await expect(renderer.render({ frame: 2 })).rejects.toThrow("disposed");
+	});
+
+	it("continues effect history across fresh segment canvases and isolates new streams of the same plan", async () => {
+		const shared = { ...plan(), fps: 1 };
+		async function prepare() {
+			const files = new Map<number, Blob>();
+			const { signal } = new AbortController();
+			const stream = createCanvasPlaybackStream({
+				plan: shared,
+				frames: 6,
+				signal,
+				onChange: vi.fn(),
+				cache: {
+					id: "preview",
+					maxBytes: 64 * 1024 * 1024,
+					bytes: 0,
+					get frameCount() {
+						return files.size;
+					},
+					has: ({ frame }) => files.has(frame),
+					write: async ({ frame, blob }) => {
+						files.set(frame, blob);
+					},
+					read: async ({ frame }) => {
+						const blob = files.get(frame);
+						if (!blob) throw new Error("Missing prepared frame");
+						return blob;
+					},
+					remove: vi.fn(),
+					dispose: vi.fn(),
+				},
+			});
+			try {
+				stream.setTarget({ frame: 0 });
+				await stream.read({ frame: 5, signal });
+				expect(stream.stats.segmentFrames).toBe(2);
+			} finally {
+				await stream.dispose();
+			}
+		}
+		await prepare();
+		await prepare();
+		const calls = vi.mocked(renderFrame).mock.calls;
+		expect(calls).toHaveLength(12);
+		expect(new Set(calls.map(([context]) => context.canvas)).size).toBe(6);
+		const ids = calls.map(([context]) =>
+			canvasSequence({ context, settings: "a" })
+		);
+		expect(new Set(ids.slice(0, 6)).size).toBe(1);
+		expect(new Set(ids.slice(6)).size).toBe(1);
+		expect(ids[0]).not.toBe(ids[6]);
 	});
 
 	it("keeps a frame's canvas unchanged until its PNG has encoded", async () => {

@@ -34,7 +34,7 @@ const BROWSE_FLAGS = [
 	flag("--limit", "number", "Return at most this many matching effects"),
 ];
 
-export const EFFECT_LAB_COMMANDS: Record<string, CommandDef> = {
+const nativeCommands: Record<string, CommandDef> = {
 	"effect-lab-list": command({
 		name: "effect-lab-list",
 		description: "List effects available to QCut's local Effect Lab",
@@ -93,6 +93,26 @@ export const EFFECT_LAB_COMMANDS: Record<string, CommandDef> = {
 		examples: [
 			'qcut effect-lab render --effect "胶片框" --input input.mp4 --output output.mp4',
 			"qcut effect-lab render --effect 7538317048565203509 --input input.mp4 --adjust effects_adjust_intensity=0.8 --json",
+		],
+	}),
+};
+
+export const EFFECT_LAB_COMMANDS: Record<string, CommandDef> = {
+	...nativeCommands,
+	"effect-lab-list-independent": command({
+		name: "effect-lab-list-independent",
+		description:
+			"List built-in QCut effects available without a native runtime",
+		flags: BROWSE_FLAGS,
+		examples: ["qcut effect-lab list-independent --json"],
+	}),
+	"effect-lab-render-independent": command({
+		name: "effect-lab-render-independent",
+		description:
+			"Stream an independent effect onto a video using QCut and FFmpeg",
+		flags: nativeCommands["effect-lab-render"].flags,
+		examples: [
+			'qcut effect-lab render-independent --effect "马赛克" --adjust effects_adjust_blur=0.25 --input in.mp4 --output out.mp4',
 		],
 	}),
 };

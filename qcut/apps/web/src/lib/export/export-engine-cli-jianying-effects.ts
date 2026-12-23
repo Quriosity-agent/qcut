@@ -31,6 +31,8 @@ function buildEffectPassOutputPath({
 }
 
 export interface JianyingEffectExportRequest {
+	backend?: "independent";
+	targetElementId?: string;
 	effectId: string;
 	packageHash: string;
 	startSeconds: number;
@@ -40,8 +42,10 @@ export interface JianyingEffectExportRequest {
 
 export function collectJianyingEffectRequests({
 	tracks,
+	includeTargets = false,
 }: {
 	tracks: TimelineTrack[];
+	includeTargets?: boolean;
 }): JianyingEffectExportRequest[] {
 	const requests: JianyingEffectExportRequest[] = [];
 
@@ -61,7 +65,8 @@ export function collectJianyingEffectRequests({
 					? [...(element.effects ?? []), element.effect]
 					: (element.effects ?? []);
 			for (const effect of instances) {
-				if (effect.engine !== "jianying-local") continue;
+				const independent = effect.engine === "qcut-independent";
+				if (!independent && effect.engine !== "jianying-local") continue;
 				if (!effect.packageHash || !effect.presetId) continue;
 				if (!effect.enabled) continue;
 
@@ -74,7 +79,13 @@ export function collectJianyingEffectRequests({
 					range?.duration ??
 					(effect.duration > 0 ? effect.duration : element.duration);
 
+				const target =
+					element.type === "effect" ? element.targetElementId : element.id;
 				requests.push({
+					...(independent && includeTargets && target
+						? { targetElementId: target }
+						: {}),
+					...(independent ? { backend: "independent" as const } : {}),
 					effectId: effect.presetId,
 					packageHash: effect.packageHash,
 					startSeconds: start,
@@ -120,6 +131,7 @@ export async function applyJianyingTimelineEffects({
 			throw new Error("导出已取消。");
 		}
 		const result = await api.render({
+			...(request.backend ? { backend: request.backend } : {}),
 			effectId: request.effectId,
 			packageHash: request.packageHash,
 			inputPath: currentPath,
@@ -138,7 +150,7 @@ export async function applyJianyingTimelineEffects({
 					((index + 1) / requests.length) *
 						(EFFECT_PROGRESS_END - EFFECT_PROGRESS_START)
 				),
-			`已用本机剪映引擎渲染 ${index + 1}/${requests.length} 个特效`
+			`已用${request.backend === "independent" ? "QCut 独立引擎" : "本机剪映引擎"}渲染 ${index + 1}/${requests.length} 个特效`
 		);
 	}
 

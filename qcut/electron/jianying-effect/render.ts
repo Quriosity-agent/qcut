@@ -1,3 +1,4 @@
+import { effectDecodeFilter, effectEncodeArgs } from "./media-args.js";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -7,7 +8,6 @@ import type {
 	JianyingEffectDefinition,
 } from "./jianying-effect-contract.js";
 import { getFFmpegPath } from "../ffmpeg/paths.js";
-import { buildJianyingRawDecodeFilter } from "../jianying-transition/video-filters.js";
 import { jianyingModelDirectory } from "./model-directory.js";
 import type { JianyingEffectRuntimeInspection } from "./runtime-discovery.js";
 
@@ -114,20 +114,39 @@ export function runJianyingEffectProcess({
 	});
 }
 
-/** Serializes slider values the way the probe expects them on stdin-free env. */
-function encodeAdjustValues({
+// The current feature segment accepts a flat numeric map. Older bridges
+// only read the comma-separated adjustment list.
+function adjustmentEnvironment({
 	adjustValues,
 }: {
 	adjustValues: JianyingEffectAdjustValue[];
-}): string {
-	return adjustValues.map((entry) => `${entry.key}=${entry.value}`).join(",");
+}): NodeJS.ProcessEnv {
+	if (!adjustValues.length) return {};
+	const parameters = new Map<string, number>();
+	for (const { key, value } of adjustValues) {
+		if (
+			!/^[a-z0-9_]+$/i.test(key) ||
+			!Number.isFinite(value) ||
+			parameters.has(key)
+		)
+			throw new Error(`Invalid or duplicate effect adjustment: ${key}`);
+		parameters.set(key, value);
+	}
+	return {
+		JY_EFFECT_FEATURE_PARAMS: JSON.stringify(Object.fromEntries(parameters)),
+		JY_EFFECT_ADJUST: adjustValues
+			.map(({ key, value }) => `${key}=${value}`)
+			.join(","),
+	};
 }
 
 export function bridgeEnvironment({
 	inspection,
+	adjustValues = [],
 	extra,
 }: {
 	inspection: JianyingEffectRuntimeInspection;
+	adjustValues?: JianyingEffectAdjustValue[];
 	extra: NodeJS.ProcessEnv;
 }): NodeJS.ProcessEnv {
 	const runtimeFrameworks = inspection.runtimeRootPath
@@ -137,12 +156,15 @@ export function bridgeEnvironment({
 		? path.join(inspection.appBundlePath, "Contents", "Frameworks")
 		: undefined;
 	const {
+		JY_EFFECT_ADJUST: _inheritedAdjust,
+		JY_EFFECT_FEATURE_PARAMS: _inheritedFeatureParams,
 		JY_EFFECT_NATIVE_INPUT: _inheritedNativeInput,
 		JY_MODEL_DIRECTORY: _inheritedModelDirectory,
 		...baseEnvironment
 	} = process.env;
 	return {
 		...baseEnvironment,
+		...adjustmentEnvironment({ adjustValues }),
 		DYLD_LIBRARY_PATH: [
 			runtimeFrameworks,
 			appFrameworks,
@@ -224,7 +246,7 @@ export async function renderJianyingEffectClip({
 				"-i",
 				inputPath,
 				"-vf",
-				buildJianyingRawDecodeFilter({ fps: frameRate, width, height }),
+				effectDecodeFilter({ fps: frameRate, width, height }),
 				"-f",
 				"rawvideo",
 				"-pix_fmt",
@@ -238,6 +260,7 @@ export async function renderJianyingEffectClip({
 			args: [inspection.runtimeRootPath, "effect-video"],
 			retainPattern: EFFECT_FRAME_COUNT_PATTERN,
 			env: bridgeEnvironment({
+				adjustValues,
 				inspection,
 				extra: {
 					...algorithmEnvironment({
@@ -254,7 +277,6 @@ export async function renderJianyingEffectClip({
 					JY_EFFECT_DURATION: String(
 						durationSeconds ?? definition.defaultDurationMs / 1000
 					),
-					JY_EFFECT_ADJUST: encodeAdjustValues({ adjustValues }),
 				},
 			}),
 		});
@@ -268,43 +290,14 @@ export async function renderJianyingEffectClip({
 				"-loglevel",
 				"error",
 				"-y",
-				"-f",
-				"rawvideo",
-				"-pixel_format",
-				"rgba",
-				"-video_size",
-				`${width}x${height}`,
-				"-framerate",
-				String(frameRate),
-				"-i",
-				rawOutput,
-				"-i",
-				inputPath,
-				"-map",
-				"0:v:0",
-				"-map",
-				"1:a:0?",
-				"-c:a",
-				"copy",
-				"-vf",
-				"scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
-				"-c:v",
-				"libx264",
-				"-preset",
-				"medium",
-				"-crf",
-				"18",
-				"-color_range",
-				"tv",
-				"-colorspace",
-				"bt709",
-				"-color_trc",
-				"bt709",
-				"-color_primaries",
-				"bt709",
-				"-movflags",
-				"+faststart",
-				outputPath,
+				...effectEncodeArgs({
+					width,
+					height,
+					frameRate,
+					rawPath: rawOutput,
+					inputPath,
+					outputPath,
+				}),
 			],
 		});
 

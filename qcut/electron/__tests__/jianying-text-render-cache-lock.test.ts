@@ -9,7 +9,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { withJianyingTextRenderCacheLock } from "../jianying-text-runtime/render-cache-lock.js";
 
 const temporaryDirectories: string[] = [];
@@ -150,6 +150,34 @@ describe("Jianying text render cache lock", () => {
 		await expect(readFile(lockPath, "utf8")).rejects.toMatchObject({
 			code: "ENOENT",
 		});
+	});
+
+	it("allows for a truncated timestamp without keeping a stale lock forever", async () => {
+		const cacheRoot = await createCacheRoot();
+		const lockPath = path.join(cacheRoot, `${cacheKey}.lock`);
+		const second = Math.floor(Date.now() / 1000) * 1000 - 2_000;
+		await writeFile(lockPath, "active", "utf8");
+		await utimes(lockPath, new Date(second), new Date(second));
+		const now = vi.spyOn(Date, "now").mockReturnValue(second + 800);
+		try {
+			await expect(
+				runLocked({
+					cacheRoot,
+					options: { staleMs: 400, timeoutMs: 0 },
+					task: async () => "not reached",
+				})
+			).rejects.toThrow("Timed out acquiring");
+			expect(await readFile(lockPath, "utf8")).toBe("active");
+		} finally {
+			now.mockRestore();
+		}
+		await expect(
+			runLocked({
+				cacheRoot,
+				options: { staleMs: 400 },
+				task: async () => "recovered",
+			})
+		).resolves.toBe("recovered");
 	});
 
 	it("honors the deadline while discarding stale locks", async () => {

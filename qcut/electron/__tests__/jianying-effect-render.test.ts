@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	bridgeEnvironment,
 	EFFECT_FRAME_COUNT_PATTERN,
@@ -74,16 +74,49 @@ describe("bridgeEnvironment", () => {
 	};
 
 	afterEach(() => {
-		delete process.env.JY_EFFECT_NATIVE_INPUT;
-		delete process.env.JY_MODEL_DIRECTORY;
+		vi.unstubAllEnvs();
 	});
 
+	it("sends numeric feature parameters including zero to the bridge", () => {
+		const environment = bridgeEnvironment({
+			inspection,
+			extra: {},
+			adjustValues: [
+				{ key: "effects_adjust_range", value: 0 },
+				{ key: "effects_adjust_blur", value: 0.75 },
+			],
+		});
+		expect(environment.JY_EFFECT_FEATURE_PARAMS).toBe(
+			'{"effects_adjust_range":0,"effects_adjust_blur":0.75}'
+		);
+		expect(environment.JY_EFFECT_ADJUST).toBe(
+			"effects_adjust_range=0,effects_adjust_blur=0.75"
+		);
+	});
+	it("does not inherit research sliders on a default render", () => {
+		vi.stubEnv("JY_EFFECT_FEATURE_PARAMS", "{}");
+		vi.stubEnv("JY_EFFECT_ADJUST", "foo=1");
+		const environment = bridgeEnvironment({ inspection, extra: {} });
+		expect(environment.JY_EFFECT_ADJUST).toBeUndefined();
+		expect(environment.JY_EFFECT_FEATURE_PARAMS).toBeUndefined();
+	});
+	it("rejects conflicting keys and invalid JSON numbers", () => {
+		const first = { key: "effects_adjust_range", value: 1 };
+		for (const adjustValues of [
+			[first, first],
+			[{ ...first, value: Number.NaN }],
+		]) {
+			expect(() =>
+				bridgeEnvironment({ inspection, extra: {}, adjustValues })
+			).toThrow(/adjustment/);
+		}
+	});
 	// The bridge enters algorithm mode purely on JY_MODEL_DIRECTORY being
 	// present, so a value inherited from QCut's own environment must not
 	// leak into a blit render whose definition never asked for models.
 	it("drops an inherited JY_MODEL_DIRECTORY for blit renders", () => {
-		process.env.JY_EFFECT_NATIVE_INPUT = "1";
-		process.env.JY_MODEL_DIRECTORY = "/tmp/inherited-models";
+		vi.stubEnv("JY_EFFECT_NATIVE_INPUT", "1");
+		vi.stubEnv("JY_MODEL_DIRECTORY", "/tmp/inherited-models");
 
 		const environment = bridgeEnvironment({ inspection, extra: {} });
 
@@ -92,7 +125,7 @@ describe("bridgeEnvironment", () => {
 	});
 
 	it("keeps the explicitly supplied model directory", () => {
-		process.env.JY_MODEL_DIRECTORY = "/tmp/inherited-models";
+		vi.stubEnv("JY_MODEL_DIRECTORY", "/tmp/inherited-models");
 
 		const environment = bridgeEnvironment({
 			inspection,

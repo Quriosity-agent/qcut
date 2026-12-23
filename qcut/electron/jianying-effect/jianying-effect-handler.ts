@@ -1,8 +1,16 @@
+import {
+	createEditorEffectRenderer,
+	independentDefinition,
+	independentEditorStatus,
+} from "../qcut-independent-effect/editor.js";
+import { renderIndependentEffect } from "../qcut-independent-effect/render.js";
 import { access, constants } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { app, ipcMain } from "electron";
 import {
+	INDEPENDENT_EFFECT_FRAME_CHANNEL,
+	type IndependentEffectFrameRequest,
 	JIANYING_EFFECT_COVER_CHANNEL,
 	JIANYING_EFFECT_DOWNLOAD_CHANNEL,
 	JIANYING_EFFECT_PREVIEW_CHANNEL,
@@ -123,10 +131,35 @@ async function validateRenderRequest({
 }
 
 export function setupJianyingEffectIPC(): void {
-	ipcMain.handle(JIANYING_EFFECT_STATUS_CHANNEL, async () => {
-		const inspection = await inspectJianyingEffectRuntime();
-		return inspection.status;
-	});
+	const renderers = new WeakMap<
+		Electron.WebContents,
+		ReturnType<typeof createEditorEffectRenderer>
+	>();
+	ipcMain.handle(
+		INDEPENDENT_EFFECT_FRAME_CHANNEL,
+		({ sender }, request: IndependentEffectFrameRequest) => {
+			let renderer = renderers.get(sender);
+			if (!renderer) {
+				const owner = createEditorEffectRenderer();
+				sender.once("destroyed", () => {
+					void owner.dispose();
+				});
+				renderers.set(sender, owner);
+				renderer = owner;
+			}
+			return renderer.frame({ request });
+		}
+	);
+	ipcMain.handle(
+		JIANYING_EFFECT_STATUS_CHANNEL,
+		async (_event, options?: { backend: string }) => {
+			if (options?.backend === "independent") return independentEditorStatus();
+			if (options?.backend && options.backend !== "native")
+				throw new Error("未知特效引擎。");
+			const inspection = await inspectJianyingEffectRuntime();
+			return inspection.status;
+		}
+	);
 
 	ipcMain.handle(
 		JIANYING_EFFECT_COVER_CHANNEL,
@@ -185,6 +218,28 @@ export function setupJianyingEffectIPC(): void {
 			_event,
 			request: JianyingEffectRenderRequest
 		): Promise<JianyingEffectRenderResult> => {
+			if (request.backend === "independent") {
+				await validateRenderRequest({ request });
+				const definition = independentDefinition(request);
+				const counts = await renderIndependentEffect({
+					definition,
+					inputPath: request.inputPath,
+					outputPath: request.outputPath,
+					width: request.width,
+					height: request.height,
+					frameRate: request.frameRate,
+					startSeconds: request.startSeconds ?? 0,
+					durationSeconds: request.durationSeconds ?? 3,
+					adjustValues: request.adjustValues,
+				});
+				return {
+					effectId: request.effectId,
+					outputPath: request.outputPath,
+					...counts,
+				};
+			}
+			if (request.backend && request.backend !== "native")
+				throw new Error("未知特效引擎。");
 			const inspection = await inspectJianyingEffectRuntime();
 			const definition = inspection.effects.find(
 				(effect) => effect.id === request.effectId

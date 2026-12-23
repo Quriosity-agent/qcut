@@ -321,9 +321,13 @@ export const HANDLER_MAP: Record<string, CommandHandler> = {
 	"text-lab-animations": wrap(handleTextLabAnimations),
 	"text-lab-render": wrapOP(handleTextLabRender),
 	"effect-lab-list": wrap(handleEffectLabList),
+	"effect-lab-list-independent": wrap(handleEffectLabList),
 	"effect-lab-search": wrap(handleEffectLabSearch),
 	"effect-lab-doctor": wrap(handleEffectLabDoctor),
 	"effect-lab-render": wrapOP(handleEffectLabRender),
+	"effect-lab-render-independent": wrapOPS((options, progress, signal) =>
+		handleEffectLabRender(options, progress, undefined, signal)
+	),
 	"sticker-lab-root": wrap(handleStickerLabRoot),
 	"sticker-lab-set-root": wrap(handleStickerLabSetRoot),
 	"sticker-lab-reset-root": wrap(handleStickerLabResetRoot),

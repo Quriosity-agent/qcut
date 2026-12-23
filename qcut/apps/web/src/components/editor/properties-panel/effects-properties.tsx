@@ -294,7 +294,11 @@ export function EffectsProperties({ elementId }: EffectsPropertiesProps) {
 	// of QCut parameters. The values feed the export-time render request.
 	const renderJianyingAdjustControls = (effect: EffectInstance) => {
 		const parameters = effect.adjustParameters ?? [];
-		if (effect.engine !== "jianying-local" || parameters.length === 0) {
+		if (
+			(effect.engine !== "jianying-local" &&
+				effect.engine !== "qcut-independent") ||
+			parameters.length === 0
+		) {
 			return null;
 		}
 		return (
@@ -335,7 +339,10 @@ export function EffectsProperties({ elementId }: EffectsPropertiesProps) {
 	};
 
 	const renderEffectParameters = (effect: EffectInstance) => {
-		if (effect.engine === "jianying-local") {
+		if (
+			effect.engine === "jianying-local" ||
+			effect.engine === "qcut-independent"
+		) {
 			return renderJianyingAdjustControls(effect);
 		}
 

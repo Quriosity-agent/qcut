@@ -171,19 +171,19 @@ export interface EffectInstance {
 	timelineRange?: EffectTimelineRange;
 	/**
 	 * Which renderer owns this effect. "qcut" (the default) uses QCut's own
-	 * stages; "jianying-local" defers to the Jianying runtime installed on this
-	 * machine, which renders the package identified by packageHash.
+	 * stages. Lab effects pin a package revision and keep their selected
+	 * renderer when the project is reopened.
 	 */
 	engine?: EffectEngine;
-	/** Package md5, required when engine is "jianying-local". */
+	/** Package md5 for versioned lab presets. */
 	packageHash?: string;
-	/** Slider schema for jianying-local effects, copied from the package. */
+	/** Slider schema for the pinned lab preset. */
 	adjustParameters?: JianyingAdjustParameter[];
 	/** Current slider values, in the package's normalized units. */
 	adjustValues?: JianyingAdjustValue[];
 }
 
-export type EffectEngine = "qcut" | "jianying-local";
+export type EffectEngine = "qcut" | "jianying-local" | "qcut-independent";
 
 export interface EffectChain {
 	id: string;

@@ -48,6 +48,7 @@ export function createCanvasPlaybackStream({
 	const completed = new Set<number>();
 	const listeners = new Set<() => void>();
 	const lifetime = new AbortController();
+	const independentSequenceScope = {};
 	const workSignal = AbortSignal.any([signal, lifetime.signal]);
 	const started = performance.now();
 	let target = 0;
@@ -152,6 +153,7 @@ export function createCanvasPlaybackStream({
 			await prepareCanvasPlaybackFrames({
 				plan,
 				backgroundColor,
+				independentSequenceScope,
 				startFrame,
 				frames: range.end - startFrame,
 				signal: segmentSignal,

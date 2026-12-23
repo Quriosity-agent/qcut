@@ -1,0 +1,140 @@
+import { openSignalSession } from "./signal-material.js";
+import { hasLumiHost } from "./lumi-host.js";
+import { openSeekSession } from "./seek-material.js";
+import { cameraWorkerKind, openCameraSession } from "./camera-session.js";
+import { openLumiSession } from "./lumi-session.js";
+import { prepareSequence } from "./sequence-stream.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { decodeColorRamp } from "./color-asset.js";
+import { decodeVignette } from "./vignette-asset.js";
+import {
+	createIndependentEffectFrame,
+	resolveEffectSettings,
+} from "./frame.js";
+import { preparePlate } from "./plate-stream.js";
+
+export type EffectSessionSettings = Parameters<
+	typeof resolveEffectSettings
+>[0] & { frameRate: number };
+interface SessionFrame {
+	input: Uint8Array;
+	seconds: number;
+	duration: number;
+}
+export interface EffectSession {
+	draw: (frame: SessionFrame) => Uint8Array | Promise<Uint8Array>;
+	close: () => Promise<void>;
+}
+
+export async function openEffectSession({
+	settings,
+	signal,
+}: {
+	settings: EffectSessionSettings;
+	signal: AbortSignal;
+}): Promise<EffectSession> {
+	signal.throwIfAborted();
+	const { width, height, frameRate } = settings;
+	const { profile, value, secondaryValue, values } =
+		resolveEffectSettings(settings);
+	const cameraKind = cameraWorkerKind({ profile });
+	if (cameraKind) {
+		const camera = await openCameraSession({
+			width,
+			height,
+			kind: cameraKind,
+			values,
+			signal,
+		});
+		if (camera) return camera;
+	}
+	if (
+		process.platform === "darwin" &&
+		profile.family === "signal" &&
+		(await hasLumiHost())
+	)
+		return openSignalSession({
+			kind: profile.kind,
+			width,
+			height,
+			values,
+			signal,
+		});
+	if (profile.family === "seek")
+		return openSeekSession({
+			profile,
+			width,
+			height,
+			frameRate,
+			values,
+			signal,
+		});
+	if (profile.family === "lumi" || profile.family === "magnifier")
+		return openLumiSession({
+			profile,
+			width,
+			height,
+			speed: value ?? profile.defaultValue,
+			values,
+			signal,
+		});
+	if (profile.family === "sequence") {
+		const draw = await prepareSequence({
+			thirdValue: values[2],
+			frameRate,
+			profile,
+			width,
+			height,
+			value,
+			secondaryValue,
+			signal,
+		});
+		return { draw, close: () => Promise.resolve() };
+	}
+	if (profile.family === "plate") {
+		const directory = await mkdtemp(path.join(os.tmpdir(), "qcut-plate-"));
+		const controller = new AbortController();
+		const active = AbortSignal.any([controller.signal, signal]);
+		let completion: Promise<void> | undefined;
+		const close = async () => {
+			controller.abort();
+			await completion;
+			await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+		};
+		try {
+			const options = {
+				profile,
+				width,
+				height,
+				frameRate,
+				value,
+				secondaryValue,
+				values,
+				directory,
+				signal: active,
+			};
+			const open = await preparePlate(options);
+			const texture = open({ active });
+			completion = texture.completion;
+			return { draw: texture.draw, close };
+		} catch (error) {
+			await close();
+			throw error;
+		}
+	}
+	const vignette =
+		profile.kind === "vignette"
+			? await decodeVignette({ width, height, signal })
+			: undefined;
+	const ramp =
+		profile.family === "color" && profile.kind !== "chromatic-offset"
+			? await decodeColorRamp({
+					profile: { ...profile, kind: profile.kind },
+					signal,
+				})
+			: undefined;
+	const draw = createIndependentEffectFrame({ ...settings, vignette, ramp });
+	return { draw, close: () => Promise.resolve() };
+}

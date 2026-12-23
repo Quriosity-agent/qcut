@@ -1,0 +1,185 @@
+// @vitest-environment node
+import { describe, it, expect } from "vitest";
+import {
+	layerGraph,
+	poseClock,
+	type LayerGraph,
+} from "../qcut-independent-effect/layer-composition.js";
+import { lumiBinary } from "../qcut-independent-effect/lumi-host.js";
+import { openFrameWorker } from "../qcut-independent-effect/lumi-session.js";
+import { envelopeLayout } from "../qcut-independent-effect/layer-stack.js";
+import {
+	compositionTime,
+	createPlateClock,
+} from "../qcut-independent-effect/plate.js";
+import { imageIndex } from "../qcut-independent-effect/layer-session.js";
+
+const frame = { seconds: 1, duration: 3, time: 1 };
+describe("layer timing and placement", () => {
+	it("preserves the separately authored anchor and center in each aspect", () => {
+		expect(envelopeLayout({ width: 1080, height: 1920 }).scale).toBe(1.4);
+		expect(envelopeLayout({ width: 1920, height: 1080 }).front).toBeCloseTo(
+			413 / 720
+		);
+		expect(envelopeLayout({ width: 100, height: 100 }).sparkles).toBeCloseTo(
+			415 / 720
+		);
+		expect(envelopeLayout({ width: 200, height: 100 }).scale).toBe(1.14);
+		expect(
+			poseClock({ pose: { scale: 0, angle: 90, pivotX: 0, y: 0, opacity: 0 } })
+		).toEqual([0, 0, 0.5, 0, 0, 0.5, Math.PI / 2, 0]);
+	});
+	it("keeps the snow intro out of subsequent loops and trims before priming", () => {
+		const loopStart = 2.16129032258064;
+		const clock = createPlateClock({
+			profile: { fps: 30, frames: 90 },
+			frameRate: 12,
+			loopStart,
+		});
+		expect(clock({ seconds: 46 / 12 }).index).toBe(88);
+		expect(clock({ seconds: 0 }).index).toBe(0);
+		expect(clock({ seconds: 46 / 12 }).index).toBe(88);
+		expect(
+			compositionTime({ elapsed: 3, speed: 1, loopStart, cycle: 3 })
+		).toBeCloseTo(loopStart);
+		expect(
+			compositionTime({ elapsed: 3.02, speed: 2, loopStart, cycle: 3 })
+		).toBeGreaterThanOrEqual(loopStart);
+		expect(() =>
+			createPlateClock({ profile: { fps: 30, frames: 90 }, loopStart: 3 })
+		).toThrow();
+	});
+	it("distinguishes held and repeating sequences at the end", () => {
+		const opts = { time: 3, span: 3, frames: 75, fps: 25 };
+		expect(imageIndex(opts)).toBe(74);
+		expect(imageIndex({ ...opts, loop: true })).toBe(0);
+		expect(imageIndex({ ...opts, time: 0 })).toBe(0);
+	});
+	it("isolates pass clocks and rejects invalid input references and nonfinite controls", () => {
+		const graph = layerGraph({ width: 90, height: 160 });
+		expect(() => graph.place({ layer: 1 })).toThrow();
+		const a = graph.place({
+			layer: -1,
+			pose: ({ time }) => ({ x: time / 2, opacity: 0.25 }),
+		});
+		const b = graph.place({ layer: 0, pose: { angle: 90 } });
+		graph.blend({ background: a, foreground: b, opacity: 0.75 });
+		const bytes = graph.timing(frame);
+		expect(bytes.byteLength).toBe(96);
+		expect(bytes.readFloatLE(28)).toBe(0.25);
+		expect(bytes.readFloatLE(56)).toBeCloseTo(Math.PI / 2);
+		expect(bytes.readFloatLE(64)).toBe(0.75);
+		graph.place({ layer: 1, pose: { x: Number.NaN } });
+		expect(() => graph.timing(frame)).toThrow();
+	});
+});
+
+async function draw({
+	graph,
+	pixels,
+	input = [32, 64, 96, 255],
+}: {
+	graph: LayerGraph;
+	pixels: number[][];
+	input?: number[];
+}) {
+	const session = openFrameWorker({
+		width: 1,
+		height: 1,
+		signal: new AbortController().signal,
+		file: await lumiBinary(),
+		pixels: pixels.map((p) => Buffer.from(p)),
+		material: {
+			textures: pixels.map(() => ({ width: 1, height: 1 })),
+			passes: graph.passes,
+			clockSlots: graph.passes.length,
+			extendedClock: true,
+		},
+		prepare: ({ seconds, duration }) =>
+			graph.timing({ seconds, duration, time: seconds }),
+	});
+	try {
+		return Array.from(
+			await session.draw({ ...frame, input: Buffer.from(input) })
+		);
+	} finally {
+		await session.close();
+	}
+}
+
+describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
+	it("uses the cubic soft-light shoulder below quarter intensity", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		graph.blend({ background: 0, foreground: -1, mode: "soft-light" });
+		expect(await draw({ graph, pixels: [[255, 255, 0, 255]] })).toEqual([
+			88, 128, 36, 255,
+		]);
+	}, 90000);
+	it("multiplies coverage once for a transparent layer and an inverted alpha matte", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		const front = graph.place({ layer: -1 });
+		graph.blend({
+			background: 0,
+			foreground: front,
+			mask: { layer: -2, mode: "alpha-inverted" },
+		});
+		const actual = await draw({
+			graph,
+			pixels: [
+				[64, 16, 32, 128],
+				[0, 0, 0, 128],
+			],
+		});
+		expect(actual).toEqual([56, 56, 88, 255]);
+	}, 90000);
+	it("samples a transformed layer and a canvas-space luma matte in a single pass", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		graph.place({
+			layer: -1,
+			pose: { angle: 25, opacity: 0.5 },
+			over: { background: 0, mask: { layer: -2, mode: "luma" } },
+		});
+		expect(graph.passes).toHaveLength(1);
+		expect(
+			await draw({
+				graph,
+				pixels: [
+					[128, 64, 32, 255],
+					[128, 128, 128, 255],
+				],
+			})
+		).toEqual([56, 64, 80, 255]);
+	}, 90000);
+	it("lets an empty transformed foreground reveal the background", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		graph.place({
+			layer: -1,
+			pose: { scale: 0 },
+			over: { background: 0, mode: "soft-light" },
+		});
+		expect(await draw({ graph, pixels: [[255, 0, 0, 255]] })).toEqual([
+			32, 64, 96, 255,
+		]);
+	}, 90000);
+	it("keeps a shifted overlay outside its bounds without dimming the background", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		const front = graph.place({ layer: -1, pose: { x: 2 } });
+		graph.blend({ background: 0, foreground: front, mode: "screen" });
+		expect(await draw({ graph, pixels: [[255, 0, 0, 255]] })).toEqual([
+			32, 64, 96, 255,
+		]);
+	}, 90000);
+	it("applies independent opacity curves and addition before the UNORM write", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		const front = graph.place({ layer: -1, pose: { opacity: 0.5 } });
+		graph.blend({
+			background: 0,
+			foreground: front,
+			mode: "add",
+			opacity: ({ time }) => time / 2,
+		});
+		expect(await draw({ graph, pixels: [[128, 64, 32, 255]] })).toEqual([
+			64, 80, 104, 255,
+		]);
+	}, 90000);
+});

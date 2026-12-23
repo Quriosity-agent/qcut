@@ -1,0 +1,218 @@
+#pragma once
+#include "lumi-video.h"
+#include "lumi-mesh.h"
+
+namespace multipass {
+
+struct Stream {
+    GLuint image;
+    int width, height;
+    bool ready = false;
+    std::vector<uint8_t> pixels;
+    VideoSurface video;
+
+    bool update() {
+        uint8_t changed = 0;
+        if (!readBytes(&changed, 1) || changed > 1) return false;
+        if (!changed) return ready;
+        if (!readBytes(pixels.data(), pixels.size())) return false;
+        if (video.program) video.update(pixels.data());
+        else {
+            glBindTexture(GL_TEXTURE_2D, image);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        }
+        ready = true;
+        return true;
+    }
+};
+
+struct HistoryInput {
+    size_t unit, cache;
+    int age;
+};
+
+struct Stage {
+    Mesh mesh;
+    bool custom = false;
+    bool sourceAlpha = false;
+    GLuint program = 0;
+    GLuint framebuffer = 0;
+    GLuint output = 0;
+    GLint clocks[4] = {-1, -1, -1, -1};
+    int slot = 0;
+    int width = 0;
+    int height = 0;
+    std::vector<GLuint> inputs;
+    std::vector<HistoryInput> reads;
+};
+}
+
+#include "lumi-history.h"
+
+namespace multipass {
+
+static int run(NSDictionary *config, int width, int height) {
+    NSArray *textures = config[@"textures"], *passes = config[@"passes"];
+    if (![textures isKindOfClass:[NSArray class]] || textures.count > 16 ||
+        ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > 32) return 15;
+    const int vectors = config[@"clockVectors"] ? [config[@"clockVectors"] intValue]
+        : ([config[@"extendedClock"] boolValue] ? 2 : 1);
+    if (vectors < 1 || vectors > 4) return 15;
+    constexpr const char *clockNames[] = {"qClock", "qExtra", "qDetail", "qControl"};
+    const int slots = config[@"clockSlots"] ? [config[@"clockSlots"] intValue] : 1;
+    if (slots < 1 || slots > 32) return 15;
+    const int stride = vectors * 4;
+    size_t storage = size_t(width)*height*4;
+    constexpr size_t maxStorage = 512u*1024*1024;
+    NSArray *cache = config[@"history"];
+    if (cache && (![cache isKindOfClass:[NSArray class]] || cache.count > 8)) return 15;
+    std::vector<History> history(cache.count);
+    GLuint vao;
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    glDisable(GL_DITHER);
+    std::vector<GLuint> images;
+    std::vector<Stream> streams;
+    std::vector<Stage> stages;
+    GLuint conversion = 0;
+    const GLuint original = texture(width, height);
+    for (NSDictionary *item in textures) {
+        if (![item isKindOfClass:[NSDictionary class]]) return 15;
+        int w = [item[@"width"] intValue], h = [item[@"height"] intValue];
+        if (w < 1 || h < 1 || w > 4096 || h > 4096) return 15;
+        storage += size_t(w)*h*([item[@"yuv420p"] boolValue] ? 6 : 4);
+        if (storage > maxStorage) return 15;
+        if ([item[@"yuv420p"] boolValue]) {
+            if (![item[@"stream"] boolValue] || w%2 || h%2) return 15;
+            if (!conversion) conversion = VideoSurface::convertProgram();
+            const bool packed = [item[@"packed"] boolValue];
+            images.push_back(texture(packed ? w/2 : w, h));
+            Stream clip{images.back(),w,h,false,std::vector<uint8_t>(size_t(w)*h*3/2)};
+            if (!clip.video.prepare(conversion,clip.image,w,h,packed)) return 15;
+            streams.push_back(std::move(clip));
+            continue;
+        }
+        images.push_back(texture(w, h));
+        if ([item[@"stream"] boolValue]) {
+            streams.push_back({images.back(), w, h, false, std::vector<uint8_t>(size_t(w) * h * 4)});
+            continue;
+        }
+        std::vector<uint8_t> pixels(size_t(w) * h * 4);
+        if (!readBytes(pixels.data(), pixels.size())) return 5;
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    }
+    for (NSDictionary *pass in passes) {
+        if (![pass isKindOfClass:[NSDictionary class]] ||
+            ![pass[@"source"] isKindOfClass:[NSString class]] ||
+            ![pass[@"inputs"] isKindOfClass:[NSDictionary class]]) return 15;
+        Stage stage;
+        stage.width = pass[@"width"] ? [pass[@"width"] intValue] : width;
+        stage.height = pass[@"height"] ? [pass[@"height"] intValue] : height;
+        if (stage.width < 1 || stage.height < 1 || stage.width > 16384 || stage.height > 16384 ||
+            size_t(stage.width) * stage.height > size_t(4096) * 4096) return 15;
+        stage.slot = [pass[@"clockSlot"] intValue];
+        if (stage.slot < 0 || stage.slot >= slots) return 15;
+        storage += size_t(stage.width)*stage.height*4;
+        if (storage > maxStorage) return 15;
+        NSString *vertex = pass[@"vertex"];
+        if (vertex && (![vertex isKindOfClass:[NSString class]] || !vertex.length)) return 15;
+        stage.custom = vertex != nil;
+        if (pass[@"sourceAlpha"] && ![pass[@"sourceAlpha"] isKindOfClass:[NSNumber class]]) return 15;
+        stage.sourceAlpha = [pass[@"sourceAlpha"] boolValue];
+        if (pass[@"mesh"] && (!stage.custom ||
+            !stage.mesh.prepare(pass[@"mesh"],vao,storage,maxStorage))) return 15;
+        stage.program = loadProgram(pass[@"source"],vertex.UTF8String);
+        if (!stage.program) return 3;
+        setUniforms(stage.program, pass[@"uniforms"]);
+        for (int v = 0; v < vectors; ++v)
+            stage.clocks[v] = glGetUniformLocation(stage.program, clockNames[v]);
+        NSDictionary *inputs = pass[@"inputs"];
+        NSDictionary *reads = pass[@"history"];
+        if (reads && ![reads isKindOfClass:[NSDictionary class]]) return 15;
+        if (inputs.count + reads.count > 16) return 15;
+        for (NSString *name in inputs) {
+            // Zero is the source frame. Positive indices reference earlier passes, negative indices package textures.
+            if (![inputs[name] isKindOfClass:[NSNumber class]]) return 15;
+            int index = [inputs[name] intValue];
+            if (index > int(stages.size()) || index < -int(images.size())) return 15;
+            GLuint binding = index > 0 ? stages[index-1].output : index < 0 ? images[-index-1] : original;
+            glUniform1i(glGetUniformLocation(stage.program, name.UTF8String), GLint(stage.inputs.size()));
+            stage.inputs.push_back(binding);
+        }
+        for (NSString *name in reads) {
+            NSDictionary *binding = reads[name];
+            if (![binding isKindOfClass:[NSDictionary class]] || inputs[name]) return 15;
+            int slot = [binding[@"cache"] intValue], age = [binding[@"age"] intValue];
+            if (slot < 0 || slot >= int(cache.count) || age < 1) return 15;
+            glUniform1i(glGetUniformLocation(stage.program,name.UTF8String), GLint(stage.inputs.size()));
+            stage.reads.push_back({stage.inputs.size(),size_t(slot),age});
+            stage.inputs.push_back(original);
+        }
+        stage.output = texture(stage.width, stage.height);
+        stage.framebuffer = target(stage.output);
+        if (!stage.framebuffer) return 4;
+        stages.push_back(stage);
+    }
+    if (stages.back().width != width || stages.back().height != height) return 15;
+    size_t historyBytes = 0;
+    for (size_t k=0; k<history.size(); ++k)
+        if (!history[k].prepare(cache[k],original,width,height,stages,historyBytes)) return 15;
+    if (storage+historyBytes > maxStorage) return 15;
+    for (size_t k=0; k<stages.size(); ++k) {
+        for (const auto& read : stages[k].reads) {
+            const auto& bank = history[read.cache];
+            if (read.age > int(bank.slots.size())) return 15;
+            if (bank.indexed && (read.age!=1 || bank.sourceIndex>int(k))) return 15;
+        }
+    }
+    std::vector<uint8_t> rgba(size_t(width) * height * 4);
+    std::vector<float> clock(slots*stride);
+    while (readBytes(clock.data(), clock.size()*sizeof(float))) {
+        glActiveTexture(GL_TEXTURE0);
+        if (!history.empty()) {
+            uint8_t change;
+            if (!readBytes(&change,1) || change > 2) return 5;
+            for (auto& item : history) item.begin(change);
+        }
+        for (auto& stream : streams) if (!stream.update()) return 5;
+        if (!readBytes(rgba.data(),rgba.size())) return 5;
+        flipRows(rgba, 4*width, height);
+        glBindTexture(GL_TEXTURE_2D, original);
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+        for (Stage& stage : stages) {
+            const float *values = clock.data()+stage.slot*stride;
+            for (const auto& read : stage.reads) {
+                auto& bank = history[read.cache];
+                GLuint image = bank.indexed ? bank.selectFrame(values,original)
+                                            : bank.sample(read.age,original);
+                if (!image) return 15;
+                stage.inputs[read.unit] = image;
+            }
+            glUseProgram(stage.program);
+            for (int v = 0; v < vectors; ++v)
+                if (stage.clocks[v] >= 0) glUniform4fv(stage.clocks[v], 1, values + v * 4);
+            for (size_t i=1;i<stage.inputs.size();i++) {
+                glActiveTexture(GL_TEXTURE0 + i);
+                glBindTexture(GL_TEXTURE_2D, stage.inputs[i]);
+            }
+            glActiveTexture(GL_TEXTURE0);
+            GLuint first = stage.inputs.empty() ? original : stage.inputs[0];
+            if (stage.sourceAlpha) {
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ZERO);
+            }
+            if (stage.custom)
+                stage.mesh.render(vao, stage.framebuffer, first, stage.width, stage.height);
+            else
+                draw(stage.program,stage.framebuffer,first,stage.width,stage.height,false,true);
+            if (stage.sourceAlpha) glDisable(GL_BLEND);
+        }
+        glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+        if (glGetError()!=GL_NO_ERROR) return 6;
+        flipRows(rgba, 4*width, height);
+        if (fwrite(rgba.data(),1,rgba.size(),stdout)!=rgba.size() || fflush(stdout)) return 7;
+    }
+    return 0;
+}
+
+}

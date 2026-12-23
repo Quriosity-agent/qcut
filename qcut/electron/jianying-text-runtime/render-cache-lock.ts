@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const DEFAULT_LOCK_RETRY_MS = 50;
+const MAX_PENDING_DELETE_RETRIES = 3;
 const DEFAULT_LOCK_STALE_MS = 30 * 60_000;
 const DEFAULT_LOCK_TIMEOUT_MS = 20 * 60_000;
 
@@ -35,13 +36,16 @@ async function discardStaleRenderCacheLock({
 }) {
 	try {
 		const existing = await lstat(lockPath, { bigint: true });
-		if (Date.now() - Number(existing.mtimeMs) < staleMs) return false;
+		// A whole-second mtime may be a recent heartbeat truncated by the volume.
+		const precisionMs = existing.mtimeNs % 1_000_000_000n === 0n ? 1_000 : 1;
+		const expiresAt = Number(existing.mtimeMs) + precisionMs - 1 + staleMs;
+		if (Date.now() < expiresAt) return false;
 		const current = await lstat(lockPath, { bigint: true });
 		if (
 			current.dev !== existing.dev ||
 			current.ino !== existing.ino ||
 			current.mtimeNs !== existing.mtimeNs ||
-			Date.now() - Number(current.mtimeMs) < staleMs
+			Date.now() < expiresAt
 		)
 			return false;
 		await unlink(lockPath);
@@ -108,10 +112,34 @@ async function acquireRenderCacheLock({
 	staleMs: number;
 	throwIfCancelled: () => void;
 }): Promise<RenderCacheLock> {
+	async function openExclusive({
+		retries,
+	}: {
+		retries: number;
+	}): Promise<FileHandle> {
+		try {
+			return await open(lockPath, "wx", 0o600);
+		} catch (error) {
+			// Windows may deny creation while the previous owner's unlink is pending.
+			// EPERM alone never establishes that a lock is stale.
+			if (
+				process.platform !== "win32" ||
+				nodeErrorCode({ error }) !== "EPERM" ||
+				retries === 0
+			)
+				throw error;
+			const remainingMs = deadline - Date.now();
+			if (remainingMs <= 0) throw error;
+			await delay(Math.min(retryMs, DEFAULT_LOCK_RETRY_MS, remainingMs));
+			if (Date.now() >= deadline) throw error;
+			throwIfCancelled();
+			return openExclusive({ retries: retries - 1 });
+		}
+	}
 	throwIfCancelled();
 	let handle: FileHandle;
 	try {
-		handle = await open(lockPath, "wx", 0o600);
+		handle = await openExclusive({ retries: MAX_PENDING_DELETE_RETRIES });
 	} catch (error) {
 		if (nodeErrorCode({ error }) !== "EEXIST") throw error;
 		const discarded = await discardStaleRenderCacheLock({ lockPath, staleMs });

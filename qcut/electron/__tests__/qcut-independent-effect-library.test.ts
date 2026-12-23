@@ -1,0 +1,108 @@
+// @vitest-environment node
+import { describe, it, expect, vi } from "vitest";
+import {
+	independentEffectLibrary,
+	independentEffectProfile,
+} from "../qcut-independent-effect/profiles.js";
+import { createIndependentEffectFrame } from "../qcut-independent-effect/frame.js";
+import { PLATE_PRESETS } from "../qcut-independent-effect/plate-presets.js";
+import { discoverIndependentEffects } from "../qcut-independent-effect/vignette-asset.js";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { tmpdir } from "node:os";
+
+const { categories, effects } = independentEffectLibrary();
+describe("versioned effect discovery", () => {
+	it("keeps video assets and color ramps opt-in without affecting built-ins", () => {
+		expect(effects.length).toBe(381);
+		expect(new Set(effects.map((item) => item.effectId)).size).toBe(
+			effects.length
+		);
+		expect(effects.filter((item) => item.supported)).toHaveLength(74);
+		expect(effects.filter((item) => item.access === "vip")).toHaveLength(183);
+		for (const item of effects) {
+			expect(item.installed).toBe(item.supported);
+			expect(item.requiresAlgorithm).toBe(false);
+			expect(
+				item.categoryIds.every((id) =>
+					categories.some(
+						(category) => category.id === id && category.panel === item.panel
+					)
+				)
+			).toBe(true);
+			expect(() =>
+				independentEffectProfile({ ...item, packageHash: "mismatch" })
+			).toThrow(/Unsupported/);
+		}
+	});
+	it("does not mark an equal-size unverified plate as installed", async () => {
+		const root = await mkdtemp(path.join(tmpdir(), "effect-plate-"));
+		vi.stubEnv("QCUT_JIANYING_EFFECT_MANAGED_PACKAGE_ROOT", root);
+		try {
+			const first = PLATE_PRESETS[0];
+			const directory = path.join(
+				root,
+				first.effectId,
+				first.packageHash,
+				"AmazingFeature",
+				"resource",
+				"video"
+			);
+			await mkdir(directory, { recursive: true });
+			await writeFile(
+				path.join(directory, first.filename),
+				Buffer.alloc(first.size)
+			);
+			const library = await discoverIndependentEffects();
+			expect(
+				library.effects.find((item) => item.effectId === first.effectId)
+			).toMatchObject({
+				access: "vip",
+				supported: false,
+				downloadable: false,
+				installed: false,
+			});
+		} finally {
+			vi.unstubAllEnvs();
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+	it("renders every stand-alone built-in without mutating the input", () => {
+		const width = 32,
+			height = 24;
+		const input = Uint8Array.from(
+			{ length: width * height * 4 },
+			(_, i) => i % 256
+		);
+		const saved = input.slice();
+		for (const definition of effects.filter((item) => item.supported)) {
+			const draw = createIndependentEffectFrame({ definition, width, height });
+			const result = draw({ input, seconds: 0.6, duration: 2 });
+			expect(result.length).toBe(input.length);
+			expect(input).toEqual(saved);
+			expect(() => draw({ input: input.slice(4) })).toThrow();
+		}
+	});
+	it("binds sliders by key and rejects duplicates or invalid values", () => {
+		const definition = effects.find((item) => item.name === "镜头变焦");
+		if (!definition) throw new Error("Missing zoom");
+		const request = { definition, width: 12, height: 8 };
+		const input = Uint8Array.from({ length: 384 }, (_, index) => index % 256);
+		const a = { key: "effects_adjust_range", value: 0.9 };
+		const b = { key: "effects_adjust_speed", value: 0.2 };
+		const draw = (adjustValues: (typeof a)[]) =>
+			createIndependentEffectFrame({ ...request, adjustValues })({
+				input,
+				seconds: 1.5,
+			});
+		expect(draw([a, b])).toEqual(draw([b, a]));
+		expect(draw([a])).not.toEqual(draw([]));
+		for (const bad of [
+			[a, a],
+			[{ ...b, value: NaN }],
+			[{ ...a, key: "unknown" }],
+			[{ ...b, value: 1.01 }],
+		])
+			expect(() => draw(bad)).toThrow(/Invalid adjustment/);
+	});
+});

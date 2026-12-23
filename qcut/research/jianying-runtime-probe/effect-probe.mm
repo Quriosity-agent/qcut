@@ -48,6 +48,9 @@ constexpr std::string_view kVerifiedEffectCoreUuid =
     "D6342ECD-5432-33F0-A2AD-0C28F5699994";
 constexpr std::uintptr_t kAmazerContextScopeConstructorOffset = 0x3fb3bc;
 constexpr std::uintptr_t kAmazerContextScopeDestructorOffset = 0x3fb3e8;
+constexpr std::string_view kFinishRenderer =
+    "_ZN13AmazingEngine14RendererDevice6finishEv";
+constexpr std::uintptr_t kEngineRendererGetterOffset = 0x3f9fd8;
 constexpr std::size_t kAmazerContextScopeStorageSize = 0x8;
 
 /**
@@ -218,6 +221,8 @@ struct EffectSymbols {
   CreateSwingManagerApiMethod createSwingManager;
   DestroySwingManagerApiMethod destroySwingManager;
   GetObjectMethod getSwingManagerAmazer;
+  GetObjectMethod getEngineRenderer;
+  ObjectMethod finishRenderer;
   GetObjectMethod getSwingManagerGraphicsDevice;
   CreateSegmentApiMethod createSegment;
   DestroySegmentApiMethod destroySegment;
@@ -258,7 +263,7 @@ struct EffectSymbols {
   return {};
 }
 
-void assertVerifiedEffectCore(void* anchor) {
+[[nodiscard]] std::string verifiedEffectCoreUuid(void* anchor) {
   Dl_info image{};
   if (dladdr(anchor, &image) == 0 || image.dli_fbase == nullptr) {
     throw std::runtime_error(
@@ -276,7 +281,7 @@ void assertVerifiedEffectCore(void* anchor) {
                                    ? std::string(override)
                                    : std::string(kVerifiedEffectCoreUuid);
   if (loaded == expected) {
-    return;
+    return loaded;
   }
 
   throw std::runtime_error(
@@ -301,7 +306,9 @@ template <typename Function>
 [[nodiscard]] EffectSymbols loadEffectCore(const fs::path& runtimeRoot) {
   void* core = openLibrary(runtimeRoot / "Frameworks" / "libcccreator.dylib");
   void* anchor = resolveSymbol<void*>(core, kImageAnchorSymbol);
-  assertVerifiedEffectCore(anchor);
+  // A research override identifies another build, whose renderer offset is unknown.
+  const bool hasRendererGetter =
+      verifiedEffectCoreUuid(anchor) == kVerifiedEffectCoreUuid;
 
   return {
       .createSwingManager = resolveSymbol<CreateSwingManagerApiMethod>(
@@ -310,6 +317,14 @@ template <typename Function>
           core, kDestroySwingManagerApi),
       .getSwingManagerAmazer =
           resolveSymbol<GetObjectMethod>(core, kGetSwingManagerAmazer),
+      .getEngineRenderer =
+          hasRendererGetter
+              ? resolveImageOffset<GetObjectMethod>(
+                    anchor, kEngineRendererGetterOffset, "engine renderer")
+              : nullptr,
+      .finishRenderer = hasRendererGetter
+                            ? resolveSymbol<ObjectMethod>(core, kFinishRenderer)
+                            : nullptr,
       .getSwingManagerGraphicsDevice =
           resolveSymbol<GetObjectMethod>(core, kGetSwingManagerGraphicsDevice),
       .createSegment =
@@ -525,6 +540,13 @@ class EffectRenderSession {
       return;
     }
 
+    if (symbols.getEngineRenderer != nullptr) {
+      engineRenderer_ = symbols.getEngineRenderer(globalContext);
+      if (engineRenderer_ == nullptr) {
+        throw std::runtime_error("effect host has no engine renderer");
+      }
+    }
+
     // Without this the manager renders nothing at all.
     if (symbols.setManagerParameterBool(manager_->get(), "EnableSwingSimplify",
                                         true) != 0) {
@@ -606,8 +628,13 @@ class EffectRenderSession {
     if (symbols_.setVideoDeviceTexture(videoSegment_->get(), &input) != 0) {
       return false;
     }
-    return symbols_.seekManagerDeviceTexture(manager_->get(), timestamp, &input,
-                                             &output) == 0;
+    if (symbols_.seekManagerDeviceTexture(manager_->get(), timestamp, &input,
+                                          &output) != 0) {
+      return false;
+    }
+    // Swing writes on its own Metal queue. Readback uses a separate renderer.
+    if (engineRenderer_ != nullptr) symbols_.finishRenderer(engineRenderer_);
+    return true;
   }
 
   /** Sliders arrive as the package's own `effects_adjust_*` key/value pairs. */
@@ -646,6 +673,7 @@ class EffectRenderSession {
   const EffectSymbols& symbols_;
   void* graphicsDevice_ = nullptr;
   EngineGlContext& engineGlContext_;
+  void* engineRenderer_ = nullptr;
   std::unique_ptr<SwingManagerHandle> manager_;
   std::unique_ptr<AmazerContextScope> contextScope_;
   std::unique_ptr<SegmentHandle> videoSegment_;

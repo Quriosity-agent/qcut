@@ -30,6 +30,7 @@ export async function prepareCanvasPlaybackFrames({
 	cache,
 	signal,
 	onProgress,
+	independentSequenceScope,
 	startFrame = 0,
 }: {
 	plan: CanvasCompositionPreviewPlan;
@@ -42,6 +43,7 @@ export async function prepareCanvasPlaybackFrames({
 		metrics: CanvasPlaybackPreparationMetrics;
 	}) => void;
 	startFrame?: number;
+	independentSequenceScope?: object;
 }): Promise<CanvasPlaybackPreparationMetrics> {
 	signal.throwIfAborted();
 	const frameBytes = plan.width * plan.height * 4;
@@ -66,6 +68,7 @@ export async function prepareCanvasPlaybackFrames({
 		plan,
 		backgroundColor,
 		signal: workSignal,
+		independentSequenceScope,
 		maxInFlightFrames: capacity,
 	});
 	const started = performance.now();

@@ -1,3 +1,4 @@
+export const INDEPENDENT_EFFECT_FRAME_CHANNEL = "qcut-effect:frame";
 export const JIANYING_EFFECT_STATUS_CHANNEL = "jianying-effect:status";
 export const JIANYING_EFFECT_PREVIEW_CHANNEL = "jianying-effect:preview";
 export const JIANYING_EFFECT_RENDER_CHANNEL = "jianying-effect:render";
@@ -107,7 +108,25 @@ export interface JianyingEffectPreviewResult {
 	cached: boolean;
 }
 
+export interface IndependentEffectFrameRequest {
+	sequenceId?: string;
+	still?: boolean;
+	width: number;
+	height: number;
+	frameRate: number;
+	rgba: Uint8Array;
+	effects: {
+		layerIndex?: number;
+		effectId: string;
+		packageHash: string;
+		frame: number;
+		durationSeconds: number;
+		adjustValues?: JianyingEffectAdjustValue[];
+	}[];
+}
+
 export interface JianyingEffectRenderRequest {
+	backend?: "native" | "independent";
 	effectId: string;
 	/** Must match the catalog entry, so a repackaged effect fails loudly. */
 	packageHash?: string;
@@ -151,7 +170,12 @@ export interface JianyingEffectDownloadResult {
 }
 
 export interface JianyingEffectAPI {
-	status: () => Promise<JianyingEffectRuntimeStatus>;
+	status: (options?: {
+		backend: "native" | "independent";
+	}) => Promise<JianyingEffectRuntimeStatus>;
+	independentFrame?: (
+		request: IndependentEffectFrameRequest
+	) => Promise<Uint8Array>;
 	preview: (
 		request: JianyingEffectPreviewRequest
 	) => Promise<JianyingEffectPreviewResult>;

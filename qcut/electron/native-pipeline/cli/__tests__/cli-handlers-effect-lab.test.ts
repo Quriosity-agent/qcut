@@ -14,6 +14,7 @@ import {
 	handleEffectLabSearch,
 	type EffectLabHandlerDependencies,
 } from "../cli-handlers-effect-lab";
+import { formatCommandOutput } from "../cli-output-formatters";
 import { parseCliArgs } from "../cli";
 import type { CLIRunOptions } from "../cli-runner/types";
 
@@ -194,6 +195,84 @@ describe("effect-lab CLI", () => {
 		});
 	});
 
+	test("routes independent commands without discovery or a package download", async () => {
+		const loadLibrary = vi.fn(async () => ({ effects: [], categories: [] }));
+		const inspectRuntime = vi.fn(async () => inspection());
+		const ensurePackage = vi.fn(dependencies().ensurePackage);
+		const deps = dependencies({ loadLibrary, inspectRuntime, ensurePackage });
+		const list = parseCliArgs([
+			"effect-lab",
+			"list-independent",
+			"--query",
+			"马赛克",
+		]);
+		expect(list.command).toBe("effect-lab-list-independent");
+		const result = await handleEffectLabList(list, deps);
+		expect(result.data).toMatchObject({
+			matching: 2,
+			effects: expect.arrayContaining([
+				expect.objectContaining({ name: "马赛克", requiresAlgorithm: false }),
+				expect.objectContaining({
+					name: "扭曲马赛克",
+					requiresAlgorithm: false,
+				}),
+			]),
+		});
+		const cmd = parseCliArgs([
+			"effect-lab",
+			"render-independent",
+			"--input",
+			import.meta.filename,
+			"--effect",
+			"马赛克",
+			"--adjust",
+			"effects_adjust_blur=",
+		]);
+		expect(cmd.command).toBe("effect-lab-render-independent");
+		await expect(handleEffectLabRender(cmd, vi.fn(), deps)).rejects.toThrow(
+			/between/
+		);
+		await expect(
+			handleEffectLabRender(
+				{ ...cmd, effect: "missing-card", effectAdjustments: [] },
+				vi.fn(),
+				deps
+			)
+		).rejects.toThrow(/matches/);
+		expect(loadLibrary).not.toHaveBeenCalled();
+		expect(inspectRuntime).not.toHaveBeenCalled();
+		expect(ensurePackage).not.toHaveBeenCalled();
+	});
+	test("matches names containing extra spaces and marks unavailable results in plain text", async () => {
+		const result = await handleEffectLabSearch(
+			{ ...baseOptions({ command: "effect-lab-search" }), query: "开幕 II" },
+			dependencies({
+				loadLibrary: async () => ({
+					categories: CATEGORIES,
+					effects: [
+						createEffect({
+							effectId: "101",
+							name: "开幕  II",
+							supported: false,
+						}),
+					],
+				}),
+			})
+		);
+		expect(result.data).toMatchObject({
+			matching: 1,
+			effects: [{ effectId: "101", supported: false }],
+		});
+		const print = vi.spyOn(console, "log").mockImplementation(() => {});
+		try {
+			formatCommandOutput("effect-lab-search", result);
+			expect(print).toHaveBeenCalledWith(
+				expect.stringContaining("[unavailable]")
+			);
+		} finally {
+			print.mockRestore();
+		}
+	});
 	test("searches localized category names and stable IDs", async () => {
 		const byCategory = await handleEffectLabSearch(
 			{

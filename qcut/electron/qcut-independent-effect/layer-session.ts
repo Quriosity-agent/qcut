@@ -1,0 +1,189 @@
+import { openFrameWorker } from "./lumi-session.js";
+import { lumiBinary } from "./lumi-host.js";
+import { decodeMaterialTextures, type Premultiply } from "./screen-asset.js";
+import { openTextureSequences, type TextureSequence } from "./seek-stream.js";
+import { openLayerClips, type ClipPin } from "./layer-video.js";
+import type { GraphSession } from "./seek-graph.js";
+import type { FrameTime, LayerGraph } from "./layer-composition.js";
+import { compositionTime, createPlateClock, remap } from "./plate.js";
+
+interface LayerTiming {
+	duration?: number;
+	loopStart?: number;
+	speed?: number;
+	initialSpeed?: number;
+	primeOnce?: boolean;
+}
+// Rounding the slider to float before taking the remainder changes late Bezier segments.
+export function layerSpeed({
+	speed,
+	initialSpeed = 1,
+}: Pick<LayerTiming, "speed" | "initialSpeed">) {
+	return speed === undefined ? initialSpeed : 0.5 + 1.5 * speed;
+}
+interface LayerClip extends ClipPin {
+	keyDuration?: number;
+	sourceOffset?: number;
+	loop?: boolean;
+	endHold?: boolean;
+	playableFrames?: number;
+}
+
+export function layerVideoClock({
+	clip,
+	timing,
+	frameRate,
+}: {
+	clip: LayerClip;
+	timing: LayerTiming;
+	frameRate: number;
+}) {
+	const { playableFrames: frames = clip.frames } = clip;
+	if (!Number.isSafeInteger(frames) || frames < 1 || frames > clip.frames)
+		throw new Error("Invalid video layer duration.");
+	return createPlateClock({
+		profile: {
+			...clip,
+			frames,
+			initialSpeed: layerSpeed(timing),
+			cycleDuration: timing.duration ?? 3,
+		},
+		loopStart: timing.loopStart,
+		primeOnce: timing.primeOnce,
+		frameRate,
+	});
+}
+export function imageIndex({
+	time,
+	span,
+	fps,
+	frames,
+	loop = false,
+	offset = 0,
+}: {
+	time: number;
+	span: number;
+	fps: number;
+	frames: number;
+	loop?: boolean;
+	offset?: number;
+}) {
+	const t = remap({ progress: (time + offset) / span }) * span;
+	const position = Math.floor(Math.fround(t + 0.5 / fps) * fps);
+	return loop ? position % frames : Math.min(frames - 1, position);
+}
+
+function selectAnimation({
+	sequence,
+	width,
+	height,
+}: {
+	sequence: TextureSequence;
+	width: number;
+	height: number;
+}) {
+	if (sequence.strips.length !== 2) return sequence;
+	const portrait = width / height < 0.875;
+	return { ...sequence, strips: [sequence.strips[portrait ? 1 : 0]] };
+}
+
+export interface LayerSession extends GraphSession {
+	frameRate: number;
+	values: readonly (number | undefined)[];
+}
+export async function openLayerSession({
+	profile,
+	width,
+	height,
+	frameRate,
+	data,
+	signal,
+	graph,
+	clips = profile.clips ?? [],
+	timing = {},
+	images,
+	video,
+	premultiply,
+}: GraphSession & {
+	graph: LayerGraph;
+	premultiply?: Premultiply;
+	frameRate: number;
+	clips?: readonly LayerClip[];
+	timing?: LayerTiming;
+	images?: (frame: FrameTime) => number[];
+	video?: (frame: FrameTime) => number[];
+}) {
+	const { duration: cycle = 3, loopStart = 0 } = timing;
+	const speed = layerSpeed(timing);
+	const selected = (profile.streams ?? []).map((sequence) =>
+		selectAnimation({ sequence, width, height })
+	);
+	const [file, stills, streams] = await Promise.all([
+		lumiBinary(),
+		decodeMaterialTextures({ profile, signal, data, premultiply }),
+		openTextureSequences({
+			profile: { ...profile, streams: selected },
+			width,
+			height,
+			signal,
+			nearest: true,
+		}),
+	]);
+	const clocks = clips.map((clip) =>
+		layerVideoClock({ clip, timing, frameRate })
+	);
+	const videos = await openLayerClips({ profile, clips, signal });
+	try {
+		const worker = openFrameWorker({
+			width,
+			height,
+			file,
+			signal: videos.signal,
+			material: {
+				textures: [
+					...stills.textures,
+					...(streams?.textures ?? []),
+					...videos.textures,
+				],
+				passes: graph.passes,
+				extendedClock: true,
+				clockSlots: graph.passes.length,
+			},
+			pixels: [...stills.pixels, ...graph.geometry],
+			prepare: async ({ seconds, duration }) => {
+				const elapsed = (Math.round(seconds * 1e6) / 1e6) * speed;
+				const time = compositionTime({ elapsed, cycle, speed, loopStart });
+				const frame = { seconds, duration, time };
+				const timing = graph.timing(frame);
+				const indices = images
+					? images(frame)
+					: selected.map(({ strips, fps }) =>
+							imageIndex({ time, span: cycle, fps, frames: strips[0].frames })
+						);
+				const clips = await videos.prepare({
+					indices: video
+						? video(frame)
+						: clocks.map((clock) => clock({ seconds }).index),
+				});
+				const updates = streams
+					? await streams.prepare({ indices, seconds, timing })
+					: [timing];
+				clips.commit();
+				return [...updates, ...clips.packets];
+			},
+		});
+		return {
+			draw: worker.draw,
+			async close() {
+				try {
+					await worker.close();
+				} finally {
+					await videos.close();
+				}
+			},
+		};
+	} catch (error) {
+		await videos.close();
+		throw error;
+	}
+}

@@ -1,3 +1,4 @@
+import { createPresetInstance } from "@/lib/effects/region-effects";
 import { create } from "zustand";
 import { toast } from "sonner";
 import { generateUUID } from "@/lib/utils";
@@ -185,24 +186,7 @@ export const useEffectsStore = create<EffectsStore>((set, get) => ({
 			return;
 		}
 
-		const newEffect: EffectInstance = {
-			id: generateUUID(),
-			presetId: preset.id,
-			name: preset.name,
-			effectType: preset.effectType ?? inferEffectType(preset.parameters),
-			parameters: { ...preset.parameters },
-			renderProgram: preset.renderProgram,
-			audioCompanion: preset.audioCompanion,
-			duration: 0, // Will be set based on element duration
-			enabled: true,
-			engine: preset.engine,
-			packageHash: preset.packageHash,
-			adjustParameters: preset.adjustParameters,
-			adjustValues: preset.adjustParameters?.map((parameter) => ({
-				key: parameter.key,
-				value: parameter.defaultValue,
-			})),
-		};
+		const newEffect = createPresetInstance({ preset });
 
 		set((state) => {
 			const effects = state.activeEffects.get(elementId) || [];

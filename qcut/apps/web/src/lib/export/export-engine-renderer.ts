@@ -1,3 +1,5 @@
+import { replayCanvasHistory } from "./independent-canvas-replay";
+import { independentCanvasLayers } from "./independent-canvas-layers";
 import { prepareCaptionLayout } from "@qcut/editor-core";
 import type {
 	CanvasDimensions,
@@ -303,6 +305,8 @@ export interface RenderContext {
 	 */
 	strictMediaErrors?: boolean;
 	isolatedCompositor?: boolean;
+	/** A rolling preview replaces its canvas at each segment but retains ordered effect history. */
+	independentSequenceScope?: object;
 	ctx: CanvasRenderingContext2D;
 	canvas: HTMLCanvasElement;
 	tracks: import("@/types/timeline").TimelineTrack[];
@@ -339,7 +343,9 @@ export async function renderFrame(
 async function renderFrameUnlocked({
 	context,
 	currentTime,
+	sequenceId,
 }: {
+	sequenceId?: string;
 	context: RenderContext;
 	currentTime: number;
 }): Promise<void> {
@@ -391,15 +397,31 @@ async function renderFrameUnlocked({
 			),
 	});
 
+	const layers = independentCanvasLayers({
+		context,
+		currentTime,
+		sequenceId,
+		replay: sequenceId
+			? undefined
+			: (range) =>
+					replayCanvasHistory({
+						...range,
+						context,
+						render: renderFrameUnlocked,
+					}),
+	});
 	for (const { element, mediaItem } of activeElements) {
-		await renderElement(
-			context,
-			element,
-			mediaItem,
-			currentTime,
-			transitions?.statesByElementId.get(element.id),
-			stickerPreparations.get(element.id)
-		);
+		const render = (target: RenderContext) =>
+			renderElement(
+				target,
+				element,
+				mediaItem,
+				currentTime,
+				transitions?.statesByElementId.get(element.id),
+				stickerPreparations.get(element.id)
+			);
+		if (layers) await layers.draw({ elementId: element.id, render });
+		else await render(context);
 	}
 
 	const timelineStickerIds =
@@ -446,6 +468,7 @@ async function renderFrameUnlocked({
 			}
 		}
 	}
+	await layers?.finish();
 }
 
 /** Render individual element (media or text) */
@@ -556,7 +579,12 @@ function applyCanvasRegionEffect({
 }): void {
 	if (element.targetElementId) return;
 	const instance = element.effect;
-	if (!instance.enabled || instance.engine === "jianying-local") return;
+	if (
+		!instance.enabled ||
+		instance.engine === "qcut-independent" ||
+		instance.engine === "jianying-local"
+	)
+		return;
 
 	const { canvas, ctx } = context;
 	if (

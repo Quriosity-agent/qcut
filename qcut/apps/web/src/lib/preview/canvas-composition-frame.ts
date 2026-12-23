@@ -1,7 +1,12 @@
+import { hasIndependentEffects } from "../export/independent-canvas-effects";
 import { desktopPreviewIdentity } from "../transitions/jianying-timeline-preview";
 import { hasMediaPortraitAdjustments } from "@qcut/editor-core";
 import type { MediaItem } from "@/stores/media/media-store-types";
-import type { MediaElement, TimelineTrack } from "@/types/timeline";
+import type {
+	MediaElement,
+	TimelineElement,
+	TimelineTrack,
+} from "@/types/timeline";
 import {
 	DEFAULT_MEDIA_PERSPECTIVE,
 	effectiveMediaKeyframes,
@@ -66,16 +71,26 @@ function hasUnsupportedCanvasVisuals({
 	);
 }
 
+function isCanvasOverlay({ element }: { element: TimelineElement }) {
+	return (
+		(element.type === "text" && !element.jianyingTextStyle) ||
+		element.type === "captions" ||
+		element.type === "markdown" ||
+		element.type === "sticker" ||
+		element.type === "adjustment"
+	);
+}
+
 export function createCanvasCompositionPreviewPlan({
 	tracks,
 	mediaItems,
 	width,
 	height,
 	fps,
-}: Omit<
-	CanvasCompositionPreviewPlan,
-	"renderIndex"
->): CanvasCompositionPreviewPlan | null {
+	hasOverlayStickers = false,
+}: Omit<CanvasCompositionPreviewPlan, "renderIndex"> & {
+	hasOverlayStickers?: boolean;
+}): CanvasCompositionPreviewPlan | null {
 	if (
 		!Number.isInteger(width) ||
 		!Number.isInteger(height) ||
@@ -90,8 +105,10 @@ export function createCanvasCompositionPreviewPlan({
 	)
 		return null;
 	const mediaById = new Map(mediaItems.map((item) => [item.id, item]));
-	let hasVideo = false;
-	let hasEdits = false;
+	const independent = hasIndependentEffects({ tracks });
+	if (hasOverlayStickers && !independent) return null;
+	let hasVisual = false;
+	let hasEdits = independent;
 	for (const track of tracks) {
 		if (track.hidden || track.type === "audio") continue;
 		if (
@@ -104,10 +121,20 @@ export function createCanvasCompositionPreviewPlan({
 			return null;
 		for (const element of track.elements) {
 			if (element.hidden) continue;
+			if (
+				element.type === "effect" &&
+				element.effect?.engine === "qcut-independent"
+			)
+				continue;
+			if (independent && isCanvasOverlay({ element })) continue;
 			if (element.type !== "media") return null;
 			const media = mediaById.get(element.mediaId);
 			if (media?.type === "audio") continue;
-			if (media?.type !== "video" || !media.url) return null;
+			if (
+				!media?.url ||
+				!(media.type === "video" || (independent && media.type === "image"))
+			)
+				return null;
 			if (hasUnsupportedCanvasVisuals({ element })) return null;
 			const adjustments =
 				resolveMediaVisualProperties(element).portraitAdjustments;
@@ -132,7 +159,7 @@ export function createCanvasCompositionPreviewPlan({
 					}))
 			)
 				return null;
-			hasVideo = true;
+			hasVisual = true;
 			hasEdits ||=
 				hasMediaVisualEdits(element) ||
 				hasMediaPortraitAdjustments({
@@ -140,7 +167,7 @@ export function createCanvasCompositionPreviewPlan({
 				});
 		}
 	}
-	if (!hasVideo) return null;
+	if (!hasVisual) return null;
 	const snapshotTracks = structuredClone(tracks);
 	const snapshotMedia = mediaItems.map((item) => ({ ...item }));
 	const renderIndex = buildExportRenderIndex({
@@ -182,11 +209,13 @@ export function createCanvasCompositionRenderer({
 	plan,
 	backgroundColor,
 	signal,
+	independentSequenceScope,
 	maxInFlightFrames = 1,
 }: {
 	plan: CanvasCompositionPreviewPlan;
 	backgroundColor?: string;
 	signal: AbortSignal;
+	independentSequenceScope?: object;
 	maxInFlightFrames?: number;
 }): CanvasCompositionRenderer {
 	signal.throwIfAborted();
@@ -215,6 +244,7 @@ export function createCanvasCompositionRenderer({
 		signal,
 		strictMediaErrors: true,
 		isolatedCompositor: true,
+		independentSequenceScope,
 		renderIndex: plan.renderIndex,
 		sequentialVideo,
 	};
