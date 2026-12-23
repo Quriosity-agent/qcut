@@ -13,12 +13,25 @@ import {
 	sequenceFrameIndex,
 } from "./sequence.js";
 
+export type SequenceFiles = Pick<
+	SequencePreset,
+	| "effectId"
+	| "packageHash"
+	| "directory"
+	| "prefix"
+	| "startIndex"
+	| "frames"
+	| "digits"
+	| "size"
+	| "sha256"
+>;
+
 function locations({
 	root,
 	profile,
 }: {
 	root: string;
-	profile: SequencePreset;
+	profile: SequenceFiles;
 }) {
 	const directory = path.join(
 		root,
@@ -39,12 +52,12 @@ function locations({
 	return { directory, names };
 }
 
-async function isInstalled({
+export async function isSequenceInstalled({
 	root,
 	profile,
 }: {
 	root: string;
-	profile: SequencePreset;
+	profile: SequenceFiles;
 }) {
 	const { directory, names } = locations({ root, profile });
 	const entries = await readdir(directory, { withFileTypes: true }).catch(
@@ -111,7 +124,7 @@ export async function availableSequences() {
 			const screen = screenProfile({ profile });
 			if (screen) variants.push(screen);
 			const available = await Promise.all(
-				variants.map((item) => isInstalled({ root, profile: item }))
+				variants.map((item) => isSequenceInstalled({ root, profile: item }))
 			);
 			if (available.every(Boolean)) ready.add(profile.kind);
 		})
@@ -119,11 +132,11 @@ export async function availableSequences() {
 	return ready;
 }
 
-async function loadVerifiedSequence({
+export async function loadVerifiedSequence({
 	profile,
 	signal,
 }: {
-	profile: SequencePreset;
+	profile: SequenceFiles;
 	signal: AbortSignal;
 }) {
 	signal.throwIfAborted();
