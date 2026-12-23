@@ -15,6 +15,7 @@ interface Strip extends Omit<SequenceFiles, "effectId" | "packageHash"> {
 export interface TextureSequence {
 	fps: number;
 	indexed?: boolean;
+	pingPongFrom?: number;
 	strips: readonly Strip[];
 }
 interface Profile {
@@ -66,12 +67,14 @@ export function streamIndex({
 	frames,
 	speed = 1,
 	indexed = false,
+	pingPongFrom,
 }: {
 	seconds: number;
 	fps: number;
 	frames: number;
 	speed?: number;
 	indexed?: boolean;
+	pingPongFrom?: number;
 }) {
 	if (
 		!Number.isSafeInteger(frames) ||
@@ -90,7 +93,19 @@ export function streamIndex({
 			seconds,
 			profile: { frames, fps, initialSpeed: speed },
 		});
-	return Math.floor((Math.round(seconds * 1e6) / 1e6) * fps * speed) % frames;
+	const index = Math.floor((Math.round(seconds * 1e6) / 1e6) * fps * speed);
+	if (pingPongFrom === undefined) return index % frames;
+	if (
+		!Number.isInteger(pingPongFrom) ||
+		pingPongFrom < 0 ||
+		pingPongFrom >= frames
+	)
+		throw new RangeError("Invalid sequence loop.");
+	if (index < frames) return index;
+	// The turnarounds repeat each endpoint, including the last frame of the intro.
+	const length = frames - pingPongFrom;
+	const phase = (index - frames) % (2 * length);
+	return phase < length ? frames - 1 - phase : pingPongFrom + phase - length;
 }
 
 export async function openTextureSequences({
@@ -108,14 +123,24 @@ export async function openTextureSequences({
 	speed?: number;
 	nearest?: boolean;
 }) {
+	const sequences = profile.streams ?? [];
+	if (!sequences.length) return;
+	const perStripBytes = (32 * 1024 * 1024) / sequences.length;
 	const streams = await Promise.all(
-		(profile.streams ?? []).map(async ({ strips, fps, indexed }) => {
+		sequences.map(async (sequence) => {
+			const { strips, fps, indexed, pingPongFrom } = sequence;
 			const strip = selectStrip({ strips, width, height, nearest });
 			const bytes = await loadVerifiedSequence({
 				profile: { ...profile, ...strip },
 				signal,
 			});
 			let previous = -1;
+			// Pin the first visited frames. LRU would evict the entire cache on long loop wraps.
+			const limit =
+				strip.frames === 1
+					? 0
+					: Math.floor(perStripBytes / (strip.width * strip.height * 4));
+			const decoded = new Map<number, Buffer>();
 			const canvas = createCanvas(strip.width, strip.height);
 			const context = canvas.getContext("2d");
 			return {
@@ -125,20 +150,22 @@ export async function openTextureSequences({
 						seconds,
 						fps,
 						frames: strip.frames,
+						pingPongFrom,
 						indexed,
 						speed,
 					});
 					if (previous === index) return { index, chunks: [Buffer.from([0])] };
+					const hit = decoded.get(index);
+					if (hit) return { index, chunks: [Buffer.from([1]), hit] };
 					const image = await loadImage(textureBytes({ png: bytes[index] }));
 					signal.throwIfAborted();
 					if (image.width !== strip.width || image.height !== strip.height)
 						throw new Error("Invalid streamed material dimensions.");
 					context.clearRect(0, 0, strip.width, strip.height);
 					context.drawImage(image, 0, 0);
-					return {
-						index,
-						chunks: [Buffer.from([1]), Buffer.from(canvas.data())],
-					};
+					const frame = Buffer.from(canvas.data());
+					if (decoded.size < limit) decoded.set(index, frame);
+					return { index, chunks: [Buffer.from([1]), frame] };
 				},
 				commit({ index }: { index: number }) {
 					previous = index;
@@ -146,7 +173,6 @@ export async function openTextureSequences({
 			};
 		})
 	);
-	if (!streams.length) return;
 	return {
 		textures: streams.map((s) => s.texture),
 		async prepare({ seconds, timing }: { seconds: number; timing: Buffer }) {
