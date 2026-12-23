@@ -15,9 +15,11 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { effectEncodeArgs } from "../jianying-effect/media-args.js";
+import {
+	effectDecodeFilter,
+	effectEncodeArgs,
+} from "../jianying-effect/media-args.js";
 import type { JianyingEffectFrameCounts } from "../jianying-effect/render.js";
-import { buildJianyingRawDecodeFilter } from "../jianying-transition/video-filters.js";
 import { createFilterLabFrameStream } from "../native-pipeline/filters/filter-lab-frame-stream.js";
 import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
 
@@ -128,7 +130,7 @@ async function streamEffect({
 			"0:v:0",
 			"-an",
 			"-vf",
-			buildJianyingRawDecodeFilter({ fps: frameRate, width, height }),
+			effectDecodeFilter({ fps: frameRate, width, height }),
 			"-f",
 			"rawvideo",
 			"-pix_fmt",
