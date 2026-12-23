@@ -1,4 +1,6 @@
 import type { ClipPin } from "./layer-video.js";
+import { LAYER_REVEAL_PRESETS } from "./layer-reveal-presets.js";
+import type { RevealKind } from "./layer-reveal.js";
 import { LAYER_LIGHT_PRESETS } from "./layer-light-presets.js";
 import type { LightKind } from "./layer-light.js";
 import { LAYER_DISTORTION_PRESETS } from "./layer-distortion-presets.js";
@@ -48,6 +50,7 @@ export interface SeekPreset extends PresetControls {
 		| BounceKind
 		| DistortionKind
 		| LightKind
+		| RevealKind
 		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
@@ -92,6 +95,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_BOUNCE_PRESETS,
 	...LAYER_DISTORTION_PRESETS,
 	...LAYER_LIGHT_PRESETS,
+	...LAYER_REVEAL_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
