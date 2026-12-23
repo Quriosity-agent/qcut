@@ -17,6 +17,32 @@ import type { CLIResult } from "./cli-runner/types.js";
 export function formatCommandOutput(command: string, result: CLIResult): void {
 	if (!result.data) return;
 
+	if (
+		[
+			"effect-lab-list-independent",
+			"effect-lab-list",
+			"effect-lab-search",
+		].includes(command)
+	) {
+		const { effects, matching } = result.data as {
+			effects: Array<{
+				name: string;
+				effectId: string;
+				adjustParameters: { key: string }[];
+			}>;
+			matching: number;
+		};
+		console.log(`Effects (${effects.length}/${matching})`);
+		for (const effect of effects) {
+			const controls = effect.adjustParameters.map(({ key }) => key).join(", ");
+			console.log(
+				[`  ${effect.effectId}`, effect.name, controls]
+					.filter(Boolean)
+					.join("  ")
+			);
+		}
+		return;
+	}
 	if (command === "transition-list") {
 		const { backend, transitions } = result.data as {
 			backend: string;
