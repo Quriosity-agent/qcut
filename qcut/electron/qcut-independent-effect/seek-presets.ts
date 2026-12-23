@@ -1,0 +1,362 @@
+import type { PresetControls } from "./animated-presets.js";
+import type { TexturePin, MaterialPin } from "./screen-asset.js";
+export interface SeekPreset extends PresetControls {
+	family: "seek";
+	kind:
+		| "swing"
+		| "pulse"
+		| "duotone"
+		| "signal"
+		| "season"
+		| "frost"
+		| "crack"
+		| "flash";
+	name: string;
+	effectId: string;
+	resourceId: string;
+	packageHash: string;
+	category: string;
+	vip: boolean;
+	fragment: MaterialPin;
+	textures: readonly TexturePin[];
+}
+export const SEEK_PRESETS: readonly SeekPreset[] = [
+	{
+		"family": "seek",
+		"kind": "swing",
+		"effectId": "7399496337986768162",
+		"name": "幻术摇摆",
+		"resourceId": "6926400232615842318",
+		"packageHash": "e26d76b55e7d98827baf40a7e494658b",
+		"category": "7730",
+		"vip": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_filter",
+		"secondaryDefault": 1,
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/4e325dea9c56e6fa419751ed34d51c50/shaderGLES/4b19f3eddfe6e96846b37de8beb91ec5.frag",
+			"size": 1399,
+			"sha256":
+				"327ce4ac164dbfa59874edff37e5864131f717f294fad24bb1c2adeaa865e208",
+		},
+		"textures": [
+			{
+				"file": "AmazingFeature/image/1.png",
+				"size": 160943,
+				"sha256":
+					"70af01a04f08411632ab3070f628e6a3bf8fedcfbad480eb9b0a3b6acbcdb737",
+				"name": "filterTexture1",
+				"width": 512,
+				"height": 512,
+			},
+			{
+				"file": "AmazingFeature/image/2.png",
+				"size": 242254,
+				"sha256":
+					"64fc271655a2bcd9a338bcf9f22b63ee30347646be3a283e260c6359fd4c186d",
+				"name": "filterTexture2",
+				"width": 512,
+				"height": 512,
+			},
+		],
+	},
+	{
+		"family": "seek",
+		"kind": "pulse",
+		"effectId": "7399493163171286307",
+		"name": "脉搏跳动",
+		"resourceId": "7052226294972420621",
+		"packageHash": "357a5c99f199649c0daabd9d535627b8",
+		"category": "7730",
+		"vip": true,
+		"slider": "effects_adjust_luminance",
+		"defaultValue": 0.8,
+		"secondarySlider": "effects_adjust_intensity",
+		"secondaryDefault": 0.9,
+		"extraControls": [
+			{
+				"key": "effects_adjust_filter",
+				"defaultValue": 1,
+			},
+			{
+				"key": "effects_adjust_range",
+				"defaultValue": 0.7,
+			},
+		],
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/7d7be887361ef09c1fd37989fed04bbd/shaderGLES/5ccd5a0dc9629bd11c168be06e5aabd7.frag",
+			"size": 2243,
+			"sha256":
+				"d2c1ec4d39e00b217f223bee48d5565d2f21d44675c4b7f15fde599855db646e",
+		},
+		"textures": [
+			{
+				"file": "AmazingFeature/image/filter.png",
+				"size": 953746,
+				"sha256":
+					"6e727bff1a00060b554bb08e727121e82c277b2dcf6a25e4093f6382d7d160ac",
+				"name": "filterImageTexture",
+				"width": 1024,
+				"height": 1024,
+			},
+		],
+	},
+	{
+		"family": "seek",
+		"kind": "duotone",
+		"effectId": "7399493392972975412",
+		"name": "红蓝魔",
+		"resourceId": "7122384870294163975",
+		"packageHash": "9dbed663a43b9f23954170115784a88c",
+		"category": "37381",
+		"vip": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333,
+		"secondarySlider": "effects_adjust_color",
+		"secondaryDefault": 0,
+		"extraControls": [
+			{
+				"key": "effects_adjust_filter",
+				"defaultValue": 1,
+			},
+		],
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/e78b343a5a033f394dec98707ae359f2/shaderGLES/1a2372ffd032549b99494a70a72bfd2c.frag",
+			"size": 1116,
+			"sha256":
+				"3b284459175c82df5776af60ca36d16e3c853c27fc39bc0a5d18fd2b208bf9e0",
+		},
+		"textures": [
+			{
+				"file": "AmazingFeature/image/filter1.png",
+				"size": 94944,
+				"sha256":
+					"094308f31cd2709ad15862986f91a0fa4fab866b5cdbf55463874ed4f236f618",
+				"name": "u_lut1",
+				"width": 512,
+				"height": 512,
+			},
+			{
+				"file": "AmazingFeature/image/filter2.png",
+				"size": 92794,
+				"sha256":
+					"4a04155e31e535ba4e1be9a65d3a2c244d2bf818fc339f63d8723624b273248a",
+				"name": "u_lut2",
+				"width": 512,
+				"height": 512,
+			},
+		],
+	},
+	{
+		"family": "seek",
+		"kind": "signal",
+		"effectId": "7399493121500859648",
+		"name": "X-Signal",
+		"resourceId": "6709706971638927875",
+		"packageHash": "63d0d762e01086f188e331b08955bd6c",
+		"category": "7730",
+		"vip": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"fragment": {
+			"file":
+				"amazingfeature/Library/ShaderData/18c700ca34226ca953724eb05716799c/shaderGLES/b111665be7eeef7e9ff560598d61377e.frag",
+			"size": 2514,
+			"sha256":
+				"8bdca9630d5fc567e632a48cefaf1c0c42b5aa73969c164a646ef6b181e7094c",
+		},
+		"textures": [
+			{
+				"file": "amazingfeature/image/noise.png",
+				"size": 229776,
+				"sha256":
+					"1ba5611d8bade82b23ca627a62018dae234d0682bb7a9ead6c9c08c14c5ba467",
+				"name": "inputImageTexture2",
+				"width": 256,
+				"height": 256,
+			},
+		],
+	},
+	{
+		"family": "seek",
+		"kind": "season",
+		"effectId": "7399494132881771776",
+		"name": "变秋天",
+		"resourceId": "7012941093520020004",
+		"packageHash": "906fb5a9a76bb7eed192f22c082ae5b6",
+		"category": "7728",
+		"vip": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_filter",
+		"secondaryDefault": 1,
+		"fragment": {
+			"file":
+				"amazingfeature/Library/ShaderData/fa216982df39ac87079375c066c06139/shaderGLES/df6ce16425318a0b3f244755afe96b40.frag",
+			"size": 2508,
+			"sha256":
+				"20d3cd4ca1c24fb474da929dd592f3b3d82702eb5716e80dbfabbc7e25edd5d4",
+		},
+		"textures": [
+			{
+				"file": "amazingfeature/image/noise1.png",
+				"size": 18083,
+				"sha256":
+					"236602c253560bafef28e4b5c28104a902f6415cae392d4a35684abc1e186efb",
+				"name": "NoiseTex",
+				"width": 96,
+				"height": 96,
+			},
+			{
+				"file": "amazingfeature/image/summer.png",
+				"size": 205452,
+				"sha256":
+					"154ee0af480ad016a648cf7e4b7b79761a3dd424c1fa715a4f5d0f660a4b194b",
+				"name": "LutTexture1",
+				"width": 512,
+				"height": 512,
+			},
+			{
+				"file": "amazingfeature/image/autumn.png",
+				"size": 282755,
+				"sha256":
+					"678b670e0515c98ea3ed2106f5ea1c8b789d21e32ba9b076a1b4997216ac3791",
+				"name": "LutTexture2",
+				"width": 512,
+				"height": 512,
+			},
+		],
+	},
+	{
+		"family": "seek",
+		"kind": "frost",
+		"effectId": "7399495226424904960",
+		"name": "磨砂纹理",
+		"resourceId": "6732693826135134734",
+		"packageHash": "59e30baf88957fb1718a936c53c6789c",
+		"category": "5913775",
+		"vip": false,
+		"slider": "effects_adjust_texture",
+		"defaultValue": 1,
+		"fragment": {
+			"file":
+				"amazingfeature/Library/ShaderData/3ef31635a80c9c630015ff63b3cff0a6/shaderGLES/045ad66f1e3b9d36d5d997e585dd60d4.frag",
+			"size": 14768,
+			"sha256":
+				"607c39f39d76a2301da69614c498233a42783f1c813129c23f0fa5d918b01f17",
+		},
+		"textures": [
+			{
+				"file": "amazingfeature/image/a0.png",
+				"size": 905389,
+				"sha256":
+					"95755aab15440ce7ccc3c4954529de427cc3b69831c49974d8f03b7539f9a1c4",
+				"name": "blendTexture",
+				"width": 1125,
+				"height": 2000,
+			},
+		],
+	},
+	{
+		"family": "seek",
+		"kind": "crack",
+		"effectId": "7399497568465489186",
+		"name": "裂开了",
+		"resourceId": "6944914067702157861",
+		"packageHash": "e6ddb8ad0875fbc189ca77e1672b7dea",
+		"category": "27966",
+		"vip": false,
+		"slider": "",
+		"defaultValue": 0,
+		"fragment": {
+			"file":
+				"gaussBlur/Library/ShaderData/ff1cc0380832a3f850dc2d2ff5bcd049/shaderGLES/77af2c8376d77a74338b45ba81d7cd4d.frag",
+			"size": 2329,
+			"sha256":
+				"7740e6e38c233b8cda94fd1d37cdc7e80a1574899573064614e7f52020c5db57",
+		},
+		"textures": [
+			{
+				"file": "gaussBlur/image/mask.png",
+				"size": 41552,
+				"sha256":
+					"d496c05dff3c0bb84d8b9fa247ec15704f6223303a996a75e33c94bad2c384ce",
+				"name": "vertical",
+				"width": 485,
+				"height": 1024,
+			},
+			{
+				"file": "gaussBlur/image/mask1.png",
+				"size": 28436,
+				"sha256":
+					"9c0aca24acfe1773c1dad8d34a858bec3c016a10fa173d46604b1d984c2ec4c0",
+				"name": "horizontal",
+				"width": 1024,
+				"height": 485,
+			},
+		],
+	},
+	{
+		"family": "seek",
+		"kind": "flash",
+		"effectId": "7399495600804203828",
+		"name": "闪屏",
+		"resourceId": "6758298031608566280",
+		"packageHash": "fd7fe6edeed9fa1c1c98c7998fd51575",
+		"category": "7730",
+		"vip": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_filter",
+		"secondaryDefault": 1,
+		"fragment": {
+			"file":
+				"amazingfeature/Library/ShaderData/24906f3bf4aefcce14292173ece77756/shaderGLES/799ce9febc01c7fab26bade4d2b6da62.frag",
+			"size": 1376,
+			"sha256":
+				"db2b041ca409807aa2ad785c131f056479c9749067dc505780ef8b2ee7a3ebf6",
+		},
+		"textures": [
+			{
+				"file": "amazingfeature/image/a_0.png",
+				"size": 183161,
+				"sha256":
+					"95400b99aa2c5102a5660264624847c3dd0f5e9ad9118cf28928a671951db4fa",
+				"name": "lut0",
+				"width": 512,
+				"height": 512,
+			},
+			{
+				"file": "amazingfeature/image/a_1.png",
+				"size": 135734,
+				"sha256":
+					"0d048104a0352a9a03ff289ddfb9d27ae637ff376a5aad32a219270228f673db",
+				"name": "lut1",
+				"width": 512,
+				"height": 512,
+			},
+			{
+				"file": "amazingfeature/image/a_2.png",
+				"size": 178141,
+				"sha256":
+					"e3034a64cf9b5609115ba18b4d18e627932b5743bf33ad53e8c428e75e9e50af",
+				"name": "lut2",
+				"width": 512,
+				"height": 512,
+			},
+			{
+				"file": "amazingfeature/image/a_3.png",
+				"size": 158201,
+				"sha256":
+					"14893730e27038c082bf1449116d8b5360b5caa7cafa2b680dd145006923eda2",
+				"name": "lut3",
+				"width": 512,
+				"height": 512,
+			},
+		],
+	},
+];
