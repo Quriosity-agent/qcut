@@ -1,5 +1,6 @@
 #pragma once
 #include "lumi-video.h"
+#include "lumi-mesh.h"
 
 namespace multipass {
 
@@ -31,6 +32,8 @@ struct HistoryInput {
 };
 
 struct Stage {
+    Mesh mesh;
+    bool custom = false;
     GLuint program = 0;
     GLuint framebuffer = 0;
     GLuint output = 0;
@@ -107,7 +110,12 @@ static int run(NSDictionary *config, int width, int height) {
         if (stage.slot < 0 || stage.slot >= slots) return 15;
         storage += size_t(stage.width)*stage.height*4;
         if (storage > maxStorage) return 15;
-        stage.program = loadProgram(pass[@"source"]);
+        NSString *vertex = pass[@"vertex"];
+        if (vertex && (![vertex isKindOfClass:[NSString class]] || !vertex.length)) return 15;
+        stage.custom = vertex != nil;
+        if (pass[@"mesh"] && (!stage.custom ||
+            !stage.mesh.prepare(pass[@"mesh"],vao,storage,maxStorage))) return 15;
+        stage.program = loadProgram(pass[@"source"],vertex.UTF8String);
         if (!stage.program) return 3;
         setUniforms(stage.program, pass[@"uniforms"]);
         stage.clock = glGetUniformLocation(stage.program, "qClock");
@@ -173,8 +181,11 @@ static int run(NSDictionary *config, int width, int height) {
                 glBindTexture(GL_TEXTURE_2D, stage.inputs[i]);
             }
             glActiveTexture(GL_TEXTURE0);
-            draw(stage.program,stage.framebuffer,stage.inputs.empty()?original:stage.inputs[0],
-                 stage.width,stage.height,false,true);
+            GLuint first = stage.inputs.empty() ? original : stage.inputs[0];
+            if (stage.custom)
+                stage.mesh.render(vao, stage.framebuffer, first, stage.width, stage.height);
+            else
+                draw(stage.program,stage.framebuffer,first,stage.width,stage.height,false,true);
         }
         glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         if (glGetError()!=GL_NO_ERROR) return 6;
