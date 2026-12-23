@@ -2,21 +2,34 @@ import type { RenderContext } from "./export-engine-renderer";
 import { COMPOSITION_CANVAS_CONTEXT_SETTINGS } from "./composition-canvas-context";
 
 type CanvasSource = Pick<RenderContext, "tracks" | "canvas"> &
-	Partial<Pick<RenderContext, "mediaItems" | "backgroundColor">>;
-interface Sequence extends Omit<CanvasSource, "canvas"> {
+	Partial<
+		Pick<
+			RenderContext,
+			"mediaItems" | "backgroundColor" | "independentSequenceScope"
+		>
+	>;
+interface Sequence
+	extends Omit<CanvasSource, "canvas" | "independentSequenceScope"> {
 	id: string;
 	settings: string;
 }
-const sequences = new WeakMap<HTMLCanvasElement, Sequence>();
+const sequences = new WeakMap<object, Sequence>();
 
 export function canvasSequence({
-	context: { canvas, tracks, mediaItems, backgroundColor },
+	context: {
+		canvas,
+		tracks,
+		mediaItems,
+		backgroundColor,
+		independentSequenceScope,
+	},
 	settings,
 }: {
 	context: CanvasSource;
 	settings: string;
 }) {
-	const previous = sequences.get(canvas);
+	const scope = independentSequenceScope ?? canvas;
+	const previous = sequences.get(scope);
 	if (
 		previous &&
 		previous.tracks === tracks &&
@@ -26,7 +39,7 @@ export function canvasSequence({
 	)
 		return previous.id;
 	const id = crypto.randomUUID();
-	sequences.set(canvas, { id, tracks, mediaItems, backgroundColor, settings });
+	sequences.set(scope, { id, tracks, mediaItems, backgroundColor, settings });
 	return id;
 }
 
