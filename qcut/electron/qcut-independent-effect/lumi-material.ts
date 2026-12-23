@@ -1,3 +1,4 @@
+import { hasTextureSequences } from "./seek-stream.js";
 import { sceneClock, type SceneClock } from "./scene-clock.js";
 import { sceneMaterial } from "./scene-material.js";
 import { SEEK_PRESETS } from "./seek-presets.js";
@@ -51,7 +52,8 @@ export async function availableLumi() {
 		[...LUMI_PRESETS, ...SEEK_PRESETS].map(async (profile) => {
 			if (
 				profile.family === "seek"
-					? await readMaterial({ profile })
+					? (await hasTextureSequences({ profile })) &&
+						(await readMaterial({ profile }))
 					: await verifiedMaterial({ profile })
 			)
 				installed.add(profile.effectId);
