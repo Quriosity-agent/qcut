@@ -75,4 +75,17 @@ export const TRAVEL_PRESETS: readonly TravelPreset[] = [
 			},
 		],
 	},
+	{
+		family: "travel",
+		kind: "radial-push",
+		name: "推近推远",
+		effectId: "7434055685572137523",
+		resourceId: "7434055685572137523",
+		packageHash: "f05a7c37646e0451a39a8aabe89d5f3d",
+		category: "7730",
+		defaultDurationMs: 3000,
+		vip: true,
+		slider: "effects_adjust_speed",
+		defaultValue: 0.33333333333333,
+	},
 ];
