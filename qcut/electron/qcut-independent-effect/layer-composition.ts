@@ -1,0 +1,231 @@
+import type { Stage } from "./seek-graph.js";
+
+export interface FrameTime {
+	seconds: number;
+	duration: number;
+	time: number;
+}
+export interface Pose {
+	x?: number;
+	y?: number;
+	scale?: number;
+	scaleX?: number;
+	scaleY?: number;
+	angle?: number;
+	pivotX?: number;
+	pivotY?: number;
+	opacity?: number;
+}
+export interface LayerStage extends Stage {
+	clockSlot: number;
+}
+type Clock = (frame: FrameTime) => readonly number[];
+type Blend =
+	| "over"
+	| "add"
+	| "screen"
+	| "multiply"
+	| "lighten"
+	| "darken"
+	| "difference";
+type Matte = "alpha" | "alpha-inverted" | "luma" | "luma-inverted";
+type Fit = "stretch" | "fill" | "fit" | "pixels";
+type Edge = "tile" | "mirror" | "clamp" | "empty";
+
+export function layerShader({ body }: { body: string }) {
+	return `#version 410 core
+in vec2 vUv;
+out vec4 pixel;
+uniform vec4 qClock, qExtra;
+${body}`;
+}
+
+const placement = layerShader({
+	body: `
+uniform sampler2D layer;
+uniform vec2 canvasSize;
+uniform int fit,edge,flipY;
+void main(){
+ if(any(lessThan(abs(qClock.xy),vec2(.0001)))){pixel=vec4(0.);return;}
+ vec2 p = (vUv-(qClock.zw-.5))-.5;
+ float ratio=canvasSize.x/canvasSize.y;
+ float s=sin(qExtra.z),c=cos(qExtra.z);
+ p.y*=canvasSize.y/canvasSize.x;
+ p=mat2(c,s,-s,c)*p;
+ p.y*=ratio;
+ p=(p/qClock.xy+.5)+(qExtra.xy-.5);
+ vec2 size=vec2(textureSize(layer,0));
+ float sourceRatio=size.x/size.y;
+ if(fit==1||fit==2){
+    bool changeX=(fit==1)?sourceRatio>ratio:sourceRatio<ratio;
+    if(changeX)p.x=(p.x-.5)*(ratio/sourceRatio)+.5;
+    else p.y=(p.y-.5)*(sourceRatio/ratio)+.5;
+ }
+ if(fit==3)p=(p-.5)*(canvasSize/size)+.5;
+ if(edge==0)p=fract(p);
+ if(edge==1)p=abs(mod(p-1.,2.)-1.);
+ if(edge==3&&(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))){
+    pixel=vec4(0.);return;
+ }
+ if(flipY==1)p.y=1.-p.y;
+ pixel=texture(layer,p)*qExtra.w;
+}
+`,
+});
+const combine = layerShader({
+	body: `
+uniform sampler2D background,foreground,maskImage;
+uniform int blend,matte;
+void main(){
+ vec2 p=vUv+qClock.yz;
+ vec4 top=texture(foreground,p),base=texture(background,vUv);
+ if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))top=vec4(0.);
+ if(matte>0){
+    vec4 mask=texture(maskImage,vUv);
+    float weight=matte<3?mask.a:dot(mask.rgb,vec3(.299,.587,.114));
+    top*=matte==2||matte==4?1.-weight:weight;
+ }
+ top*=qClock.x;
+ vec3 a=top.rgb/max(top.a,.00001),b=base.rgb/max(base.a,.00001);
+ vec3 color=a;
+ if(blend==1)color=a+b;
+ if(blend==2)color=1.-(1.-a)*(1.-b);
+ if(blend==3)color=a*b;
+ if(blend==4)color=max(a,b);
+ if(blend==5)color=min(a,b);
+ if(blend==6)color=abs(a-b);
+ vec3 rgb=b*base.a*(1.-top.a) + a*top.a*(1.-base.a) + color*(base.a*top.a);
+ pixel=vec4(rgb,top.a+base.a*(1.-top.a));
+}`,
+});
+const edges: Record<Edge, number> = { tile: 0, mirror: 1, clamp: 2, empty: 3 };
+const fits: Record<Fit, number> = { stretch: 0, fill: 1, fit: 2, pixels: 3 };
+const blends: Record<Blend, number> = {
+	over: 0,
+	add: 1,
+	screen: 2,
+	multiply: 3,
+	lighten: 4,
+	darken: 5,
+	difference: 6,
+};
+const mattes: Record<Matte, number> = {
+	alpha: 1,
+	"alpha-inverted": 2,
+	luma: 3,
+	"luma-inverted": 4,
+};
+
+export function poseClock({ pose }: { pose: Pose }) {
+	const {
+		scale = 1,
+		x = 0.5,
+		y = 0.5,
+		scaleX = scale,
+		scaleY = scale,
+		angle = 0,
+		pivotX = 0.5,
+		pivotY = 0.5,
+		opacity = 1,
+	} = pose;
+	return [
+		scaleX,
+		scaleY,
+		x,
+		y,
+		pivotX,
+		pivotY,
+		(angle * Math.PI) / 180,
+		opacity,
+	];
+}
+
+export function layerGraph({
+	width,
+	height,
+}: {
+	width: number;
+	height: number;
+}) {
+	const passes: LayerStage[] = [];
+	const clocks: Clock[] = [];
+	function stage({ clock = () => [], ...pass }: Stage & { clock?: Clock }) {
+		const slot = clocks.length;
+		if (slot >= 32) throw new Error("Too many effect passes.");
+		for (const ref of Object.values(pass.inputs)) {
+			if (!Number.isInteger(ref) || ref > slot || ref < -16)
+				throw new RangeError("Invalid layer reference.");
+		}
+		clocks.push(clock);
+		passes.push({ ...pass, clockSlot: slot });
+		return passes.length;
+	}
+	function place({
+		layer,
+		fit = "stretch",
+		edge = "empty",
+		flipY = layer < 0,
+		pose = {},
+	}: {
+		layer: number;
+		fit?: Fit;
+		edge?: Edge;
+		flipY?: boolean;
+		pose?: Pose | ((frame: FrameTime) => Pose);
+	}) {
+		return stage({
+			source: placement,
+			inputs: { layer },
+			uniforms: {
+				canvasSize: [width, height],
+				fit: fits[fit],
+				edge: edges[edge],
+				flipY: Number(flipY),
+			},
+			clock: (frame) =>
+				poseClock({ pose: typeof pose === "function" ? pose(frame) : pose }),
+		});
+	}
+	function blend({
+		background,
+		foreground,
+		mode = "over",
+		offset = [0, 0],
+		opacity = 1,
+		mask,
+	}: {
+		background: number;
+		foreground: number;
+		mode?: Blend;
+		offset?: readonly [number, number];
+		opacity?: number | ((frame: FrameTime) => number);
+		mask?: { layer: number; mode: Matte };
+	}) {
+		return stage({
+			source: combine,
+			inputs: {
+				background,
+				foreground,
+				...(mask ? { maskImage: mask.layer } : {}),
+			},
+			uniforms: { blend: blends[mode], matte: mask ? mattes[mask.mode] : 0 },
+			clock: (frame) => [
+				typeof opacity === "function" ? opacity(frame) : opacity,
+				...offset,
+			],
+		});
+	}
+	function timing(frame: FrameTime) {
+		const data = Buffer.alloc(32 * clocks.length);
+		for (const [slot, clock] of clocks.entries()) {
+			const values = clock(frame);
+			if (values.length > 8 || !values.every(Number.isFinite))
+				throw new RangeError("Invalid effect layer parameters.");
+			for (const [j, value] of values.entries())
+				data.writeFloatLE(value, slot * 32 + j * 4);
+		}
+		return data;
+	}
+	return { passes, stage, place, blend, timing };
+}
+export type LayerGraph = ReturnType<typeof layerGraph>;
