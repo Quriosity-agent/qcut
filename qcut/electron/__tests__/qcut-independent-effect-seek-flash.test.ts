@@ -36,23 +36,45 @@ function track({
 describe("pinned animation data", () => {
 	it("pins all animation tables alongside their shaders", () => {
 		const animated = SEEK_PRESETS.filter((p) => p.animation);
-		expect(animated.map((p) => p.kind).sort()).toEqual([
-			"cross-shake",
-			"flare",
-			"lumi-countdown",
-			"lumi-horse",
-			"lumi-negative",
-			"lumi-torch",
-			"mermaid",
-			"strobe",
-		]);
-		for (const { animation, kind } of animated) {
-			expect(animation?.sha256).toMatch(/^[0-9a-f]{64}$/);
-			expect(animation?.file).toMatch(
-				kind.startsWith("lumi-")
-					? /^AmazingFeature\/lua\/LumiFamily\/LumiExportData\.lua$/
-					: /^(?:AmazingFeature|amazingfeature)\/lua\/SeekModeScript\.lua$/
+		const bySource = {
+			"AmazingFeature/lua/LumiFamily/LumiExportData.lua": [
+				"glass-reflection",
+				"glitch-countdown",
+				"football-confetti",
+				"lumi-countdown",
+				"lumi-horse",
+				"lumi-negative",
+				"lumi-torch",
+				"prism-countdown",
+				"silk-fireworks",
+				"six-led",
+				"steam-wipe",
+				"summer-night",
+				"summer-palms",
+			],
+			"AmazingFeature/lua/SeekModeScript.lua": [
+				"circle-split",
+				"cross-shake",
+				"flare",
+				"flash-jump",
+				"rebound-shake",
+				"strobe",
+			],
+			"amazingfeature/lua/SeekModeScript.lua": ["mermaid"],
+			"AmazingFeature/lua/seqConfig.lua": ["burst-contact"],
+			"AmazingFeature/lua/src/AE.lua": ["center-flash", "swing-retime"],
+		};
+		expect(animated).toHaveLength(Object.values(bySource).flat().length);
+		for (const [file, kinds] of Object.entries(bySource)) {
+			const profiles = animated.filter(
+				({ animation }) => animation?.file === file
 			);
+			expect(profiles.map(({ kind }) => kind).sort()).toEqual(
+				[...kinds].sort()
+			);
+		}
+		for (const { animation } of animated) {
+			expect(animation?.sha256).toMatch(/^[0-9a-f]{64}$/);
 			expect(animation?.size).toBeGreaterThan(0);
 		}
 	});
