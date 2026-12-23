@@ -1,0 +1,140 @@
+import type { SequencePreset } from "./sequence-presets.js";
+
+export function sequenceFrameIndex({
+	profile,
+	seconds,
+	value,
+}: {
+	profile: Pick<SequencePreset, "fps" | "frames" | "initialSpeed" | "repeatAt">;
+	seconds: number;
+	value?: number;
+}) {
+	if (
+		!Number.isFinite(seconds) ||
+		seconds < 0 ||
+		(value !== undefined && (!Number.isFinite(value) || value < 0 || value > 1))
+	)
+		throw new RangeError("Invalid sequence clock.");
+	const count = profile.frames + Number(profile.repeatAt !== undefined);
+	const speed =
+		value === undefined
+			? (profile.initialSpeed ?? 1)
+			: 0.5 + 1.5 * Math.fround(value);
+	// The duration is stored at single precision. Multiplying by fps directly changes boundary frames.
+	const duration = Math.fround(count / profile.fps);
+	const local = (Math.round(seconds * 1e6) / 1e6) * speed;
+	const index = Math.floor((local * count) / duration + 1e-6) % count;
+	return profile.repeatAt !== undefined && index > profile.repeatAt
+		? index - 1
+		: index;
+}
+
+function axis({
+	size,
+	texels,
+	span,
+	stride,
+}: {
+	size: number;
+	texels: number;
+	span: number;
+	stride: number;
+}) {
+	const first = new Int32Array(size);
+	const last = new Int32Array(size);
+	const weight = new Uint16Array(size);
+	for (let n = 0; n < size; n++) {
+		const coord = (n + 0.5 - size / 2) * span + texels / 2 - 0.5;
+		const start = Math.floor(coord);
+		first[n] = Math.max(0, Math.min(texels - 1, start)) * stride;
+		last[n] = Math.max(0, Math.min(texels - 1, start + 1)) * stride;
+		weight[n] = Math.round((coord - start) * 256);
+	}
+	return { first, last, weight };
+}
+
+export function createSequenceBlend({
+	profile,
+	width,
+	height,
+	secondaryValue = 1,
+}: {
+	profile: Pick<
+		SequencePreset,
+		"textureWidth" | "textureHeight" | "layoutWidth" | "layoutHeight" | "blend"
+	>;
+	width: number;
+	height: number;
+	secondaryValue?: number;
+}) {
+	if (
+		!Number.isFinite(secondaryValue) ||
+		secondaryValue < 0 ||
+		secondaryValue > 1
+	)
+		throw new RangeError("Invalid sequence opacity.");
+	const {
+		textureWidth,
+		textureHeight,
+		layoutWidth = textureWidth,
+		layoutHeight = textureHeight,
+		blend,
+	} = profile;
+	const scale = Math.min(layoutWidth / width, layoutHeight / height);
+	const horizontal = axis({
+		size: width,
+		texels: textureWidth,
+		span: (scale * textureWidth) / layoutWidth,
+		stride: 4,
+	});
+	const vertical = axis({
+		size: height,
+		texels: textureHeight,
+		span: (scale * textureHeight) / layoutHeight,
+		stride: textureWidth * 4,
+	});
+	const opacity = Math.fround(secondaryValue);
+	const sample = new Float64Array(4);
+	return ({ input, frame }: { input: Uint8Array; frame: Uint8Array }) => {
+		if (
+			input.length !== width * height * 4 ||
+			frame.length !== textureWidth * textureHeight * 4
+		)
+			throw new RangeError("Unexpected sequence buffer size.");
+		const result = new Uint8ClampedArray(input);
+		let pixel = 0;
+		for (let y = 0; y < height; y++) {
+			const top = vertical.first[y];
+			const bottom = vertical.last[y];
+			const dy = vertical.weight[y];
+			for (let x = 0; x < width; x++) {
+				const left = horizontal.first[x];
+				const right = horizontal.last[x];
+				const dx = horizontal.weight[x];
+				// Atlas samples are premultiplied and texture filtering retains four fractional bits.
+				for (let c = 0; c < 4; c++) {
+					const u =
+						frame[top + left + c] * (256 - dx) + frame[top + right + c] * dx;
+					const v =
+						frame[bottom + left + c] * (256 - dx) +
+						frame[bottom + right + c] * dx;
+					sample[c] = Math.round((u * (256 - dy) + v * dy) / 4096) / 16;
+				}
+				const alpha = sample[3] / 255;
+				if (alpha > 0) {
+					for (let c = 0; c < 3; c++) {
+						const base = input[pixel + c];
+						const color = Math.min(sample[c], sample[3]);
+						let delta = color - base * alpha;
+						if (blend === "screen") delta = color * (1 - base / 255);
+						if (blend === "add") delta = Math.min((255 - base) * alpha, color);
+						if (blend === "lighten") delta = Math.max(0, delta);
+						result[pixel + c] = base + opacity * delta;
+					}
+				}
+				pixel += 4;
+			}
+		}
+		return new Uint8Array(result.buffer);
+	};
+}
