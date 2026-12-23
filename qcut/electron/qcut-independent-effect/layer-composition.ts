@@ -40,6 +40,28 @@ uniform vec4 qClock, qExtra;
 ${body}`;
 }
 
+export function colorToAlpha({
+	graph,
+	layer,
+}: {
+	graph: LayerGraph;
+	layer: number;
+}) {
+	return graph.stage({
+		inputs: { layer },
+		uniforms: {},
+		source: layerShader({
+			body: `
+ uniform sampler2D layer;
+ void main(){
+  vec3 c=texture(layer,vUv).rgb;
+  pixel=vec4(c,max(max(c.r,c.g),c.b));
+ }
+ `,
+		}),
+	});
+}
+
 const placement = layerShader({
 	body: `
 uniform sampler2D layer;
