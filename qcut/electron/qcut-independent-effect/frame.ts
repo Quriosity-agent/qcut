@@ -87,7 +87,8 @@ export function resolveEffectSettings({
 	const secondaryValue = controls[1]
 		? supplied.get(controls[1].key)
 		: undefined;
-	return { profile, amount, value, secondaryValue };
+	const values = controls.map(({ key }) => supplied.get(key));
+	return { profile, amount, value, secondaryValue, values };
 }
 export function createIndependentEffectFrame({
 	definition,
