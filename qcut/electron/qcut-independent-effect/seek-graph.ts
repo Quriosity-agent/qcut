@@ -1,6 +1,11 @@
+import { openTextureSequences } from "./seek-stream.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
-import { decodeMaterialTextures, type readMaterial } from "./screen-asset.js";
+import {
+	decodeMaterialTextures,
+	type Premultiply,
+	type readMaterial,
+} from "./screen-asset.js";
 import type { SeekPreset } from "./seek-presets.js";
 export interface Stage {
 	source: string;
@@ -20,6 +25,8 @@ export function fragment({
 }) {
 	let body = bytes
 		.toString("utf8")
+		.replace(/\bsample\b/g, "qSample")
+		.replace(/vec2\s+vUv\s*=\s*uv0\s*;/g, "")
 		.replace(/precision\s+\w+\s+\w+\s*;/g, "")
 		.replace(/\b(highp|mediump|lowp)\b/g, "")
 		.replace(/varying\s+vec2\s+(\w+)\s*;/g, "\n#define $1 vUv\n");
@@ -72,11 +79,15 @@ export async function openGraphSession({
 	passes,
 	premultiply,
 	extendedClock = false,
+	streamSpeed,
+	nearestAspect,
 	clock,
 }: GraphSession & {
 	passes: Stage[];
-	premultiply?: string;
+	premultiply?: Premultiply;
 	extendedClock?: boolean;
+	streamSpeed?: number;
+	nearestAspect?: boolean;
 	clock: ({
 		seconds,
 		duration,
@@ -91,18 +102,30 @@ export async function openGraphSession({
 		signal,
 		premultiply,
 	});
+	const streams = await openTextureSequences({
+		profile,
+		width,
+		height,
+		signal,
+		speed: streamSpeed,
+		nearest: nearestAspect,
+	});
 	return openFrameWorker({
 		file: await lumiBinary(),
 		width,
 		height,
 		signal,
-		material: { passes, textures, extendedClock },
+		material: {
+			passes,
+			textures: streams ? [...textures, ...streams.textures] : textures,
+			extendedClock,
+		},
 		pixels,
 		prepare: ({ seconds, duration }) => {
 			const timing = Buffer.alloc(extendedClock ? 32 : 16);
 			for (const [i, value] of clock({ seconds, duration }).entries())
 				timing.writeFloatLE(value, 4 * i);
-			return timing;
+			return streams ? streams.prepare({ seconds, timing }) : timing;
 		},
 	});
 }
