@@ -48,7 +48,7 @@ inline bool boundary(float4 v, float2 last) {
 kernel void integrate(device const uchar4 *layer [[buffer(0)]],
                       device uchar4 *out [[buffer(1)]],
                       device const Axis *axis [[buffer(2)]],
-                      device const uchar *counts [[buffer(3)]],
+                      device uchar *counts [[buffer(3)]],
                       constant float4 *weights [[buffer(4)]],
                       constant uint2 &wh [[buffer(5)]],
                       uint2 i [[thread_position_in_grid]]) {
@@ -61,8 +61,15 @@ kernel void integrate(device const uchar4 *layer [[buffer(0)]],
         float4 s = compensatedSum(col.xy,row.xy);
         points[j] = float4(s.xy,s.zw+col.zw+row.zw);
     }
-    uint n = counts[p], valid = 0;
-    bool nearEdge = false;
+    float2 endpoints = (points[5].xy-points[0].xy)+(points[5].zw-points[0].zw);
+    float2 deltaUV = endpoints/(float2(wh)*256.f);
+    float distance = 5.f*length(deltaUV);
+    float radius = min(1.f,distance);
+    float taps = 12.f + 12.f*radius*radius*(3.f-2.f*radius);
+    uint n = clamp(uint(taps),12u,24u), valid = 0;
+    counts[p] = uchar(n);
+    // A rounded-up radius can move the last shutter interval from 23 to 24 taps.
+    bool nearEdge = distance<=1.00001f && taps>12.5f && abs(taps-rint(taps))<.00005f;
     uint4 rgb = 0;
     float2 last = float2(wh*256)-128.f;
     for (uint k=0; k<n; ++k) {
