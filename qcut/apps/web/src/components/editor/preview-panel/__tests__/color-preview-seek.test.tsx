@@ -296,3 +296,58 @@ it.each([
 	});
 	expect(keys()).toEqual(after);
 });
+
+it("resumes the original video when stabilization took over a pending seek", async () => {
+	const view = render(preview());
+	const video = view.container.querySelector("video")!;
+	const canvas = screen.getByTestId("color-preview-canvas");
+	await act(async () => {});
+	const initial = keys();
+	const seeking = vi
+		.spyOn(HTMLMediaElement.prototype, "seeking", "get")
+		.mockReturnValue(true);
+	video.currentTime = 3;
+	video.dispatchEvent(new Event("seeking"));
+	view.rerender(preview({ stabilized: true, frameSeed: 1 }));
+	await act(async () => {});
+	const before = canvas.dataset.renderedFrameCount;
+	expect(canvas.dataset.renderedFrameSeed).toBe("0");
+	seeking.mockReturnValue(false);
+	await act(async () => {
+		video.dispatchEvent(new Event("seeked"));
+	});
+	expect(canvas.dataset.renderedFrameCount).not.toBe(before);
+	expect(canvas.dataset.renderedSourceTimestampSeconds).toBe("3");
+	expect(keys()[0]).not.toBe(initial[0]);
+	view.rerender(preview({ frameSeed: 2 }));
+	await act(async () => {});
+	expect(view.container.querySelector("video")).toBe(video);
+	await act(async () => {
+		video.currentTime = 3.04;
+		playFrame();
+	});
+	expect(canvas.dataset.renderedSourceTimestampSeconds).toBe("3.04");
+	expect(canvas.dataset.renderedFrameSeed).toBe("2");
+});
+
+it("waits for seeked when switching back to a video that is still seeking", async () => {
+	const view = render(preview({ stabilized: true }));
+	const video = view.container.querySelector("video")!;
+	const canvas = screen.getByTestId("color-preview-canvas");
+	await act(async () => {});
+	const seeking = vi
+		.spyOn(HTMLMediaElement.prototype, "seeking", "get")
+		.mockReturnValue(true);
+	video.currentTime = 4;
+	video.dispatchEvent(new Event("seeking"));
+	view.rerender(preview({ frameSeed: 2 }));
+	await act(async () => {});
+	seeking.mockReturnValue(false);
+	await act(async () => playFrame());
+	expect(canvas.dataset.renderedSourceTimestampSeconds).toBe("0");
+	await act(async () => {
+		video.dispatchEvent(new Event("seeked"));
+	});
+	expect(canvas.dataset.renderedSourceTimestampSeconds).toBe("4");
+	expect(canvas.dataset.renderedFrameSeed).toBe("2");
+});
