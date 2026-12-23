@@ -1,3 +1,4 @@
+import { OVERLAY_SEQUENCES } from "./overlay-sequences.js";
 import type { PresetControls } from "./animated-presets.js";
 interface Sequence {
 	kind: string;
@@ -14,10 +15,14 @@ interface Sequence {
 	textureHeight: number;
 	layoutWidth?: number;
 	layoutHeight?: number;
-	blend: "normal" | "screen" | "add" | "lighten";
+	blend: "normal" | "screen" | "add" | "lighten" | "multiply";
 	size: number;
 	sha256: string;
 	initialSpeed?: number;
+	integerFps?: boolean;
+	digits?: number;
+	hold?: boolean;
+	stretch?: boolean;
 	repeatAt?: number;
 	defaultDurationMs?: number;
 }
@@ -434,13 +439,15 @@ const sequences: readonly Sequence[] = [
 			"e887fa4545d01a183a6a003ad0d8881dc0b4084ad1f16afa0a8ffbee64518159",
 	},
 ];
-export const SEQUENCE_PRESETS: readonly SequencePreset[] = sequences.map(
-	(item) => ({
-		...item,
-		family: "sequence",
-		slider: "effects_adjust_speed",
-		defaultValue: 0.33,
-		secondarySlider: "effects_adjust_background_animation",
-		secondaryDefault: 1,
-	})
-);
+const animatedSequences: readonly SequencePreset[] = sequences.map((item) => ({
+	...item,
+	family: "sequence",
+	slider: "effects_adjust_speed",
+	defaultValue: 0.33,
+	secondarySlider: "effects_adjust_background_animation",
+	secondaryDefault: 1,
+}));
+export const SEQUENCE_PRESETS: readonly SequencePreset[] = [
+	...animatedSequences,
+	...OVERLAY_SEQUENCES,
+];
