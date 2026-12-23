@@ -1,3 +1,5 @@
+import { SEEK_TRAILS_PRESETS } from "./seek-trails-presets.js";
+import type { TrailKind } from "./seek-trails.js";
 import {
 	SEEK_PARTICLE_PRESETS,
 	type SeekParticleKind,
@@ -18,6 +20,7 @@ import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
+		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
 		| SeekLightKind
@@ -51,6 +54,7 @@ export interface SeekPreset extends PresetControls {
 	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
+	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
 	...SEEK_LIGHT_PRESETS,
