@@ -1,4 +1,5 @@
-import type { PlateLayout } from "./plate-layout.js";
+import { LAYER_PLATES } from "./plate-layer-presets.js";
+import type { PlateLayout, PlatePlacement } from "./plate-layout.js";
 import type { PlateMatte } from "./plate-matte.js";
 import type { PresetControls } from "./animated-presets.js";
 import {
@@ -7,6 +8,8 @@ import {
 	type PlateVariant,
 } from "./plate-variants.js";
 export interface PlatePreset extends PresetControls, PlateAsset {
+	placements?: readonly PlatePlacement[];
+	sourceOffset?: number;
 	variants?: readonly PlateVariant[];
 	keyDuration?: number;
 	cycleDuration?: number;
@@ -485,4 +488,5 @@ export const PLATE_PRESETS: readonly PlatePreset[] = [
 		"matte": "maximum",
 	},
 	...MULTI_PLATES,
+	...LAYER_PLATES,
 ];
