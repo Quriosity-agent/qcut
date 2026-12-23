@@ -1,3 +1,4 @@
+import { openLayerScene } from "./layer-scene.js";
 import { isLayerStack, openLayerStack } from "./layer-stack.js";
 import { openCanvasOverlay } from "./seek-canvas.js";
 import { openTrail } from "./seek-trails.js";
@@ -209,6 +210,21 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (
+		profile.kind === "vinyl-opening" ||
+		profile.kind === "summer-frame" ||
+		profile.kind === "blossom-duet"
+	)
+		return openLayerScene({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
 	if (isLayerStack(profile.kind))
 		return openLayerStack({
 			kind: profile.kind,
