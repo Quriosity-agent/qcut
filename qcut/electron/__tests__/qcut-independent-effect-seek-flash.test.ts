@@ -39,13 +39,19 @@ describe("pinned animation data", () => {
 		expect(animated.map((p) => p.kind).sort()).toEqual([
 			"cross-shake",
 			"flare",
+			"lumi-countdown",
+			"lumi-horse",
+			"lumi-negative",
+			"lumi-torch",
 			"mermaid",
 			"strobe",
 		]);
-		for (const { animation } of animated) {
+		for (const { animation, kind } of animated) {
 			expect(animation?.sha256).toMatch(/^[0-9a-f]{64}$/);
 			expect(animation?.file).toMatch(
-				/^(?:AmazingFeature|amazingfeature)\/lua\/SeekModeScript\.lua$/
+				kind.startsWith("lumi-")
+					? /^AmazingFeature\/lua\/LumiFamily\/LumiExportData\.lua$/
+					: /^(?:AmazingFeature|amazingfeature)\/lua\/SeekModeScript\.lua$/
 			);
 			expect(animation?.size).toBeGreaterThan(0);
 		}
