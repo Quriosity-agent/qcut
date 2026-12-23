@@ -1,3 +1,4 @@
+import { isDistortion, openDistortion } from "./layer-distortion.js";
 import { isBounce, openBounce } from "./seek-bounce.js";
 import { isMeshLayer, openMeshLayer } from "./layer-mesh.js";
 import { isCountdown, openCountdown } from "./layer-countdown.js";
@@ -264,6 +265,17 @@ export async function openSeekSession({
 		});
 	if (isBounce(profile.kind))
 		return openBounce({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
+	if (isDistortion(profile.kind))
+		return openDistortion({
 			kind: profile.kind,
 			profile,
 			data,
