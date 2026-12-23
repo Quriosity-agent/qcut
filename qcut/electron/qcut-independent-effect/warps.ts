@@ -91,7 +91,8 @@ function transform({
 		return {
 			scale: 1,
 			angle:
-				(-Math.sin(f32(seconds) * 90 * f32(secondaryValue ?? 0.33)) * Math.PI) /
+				(-Math.sin(f32(seconds) * 90 * f32(secondaryValue ?? 1 / 3)) *
+					Math.PI) /
 				450,
 			tx: width * 0.01 * value * dx[tick],
 			ty: height * 0.01 * value * dy[tick],
@@ -109,7 +110,7 @@ function transform({
 			ty: 0,
 		};
 	}
-	const range = secondaryValue ?? (kind === "gentle-zoom" ? 0.5 : 0.3);
+	const range = secondaryValue ?? (kind === "gentle-zoom" ? 0.5 : 1 / 3);
 	const period = f32(0.333);
 	const phase = (f32(time) % period) / period;
 	const scale =
@@ -155,8 +156,30 @@ function staticScales({ kind, width, height, value }: WarpSettings) {
 	return scales;
 }
 
-export function createWarp(options: WarpSettings) {
-	const { kind, width, height, value, secondaryValue } = options;
+type WarpOptions = Omit<WarpSettings, "value"> & { value?: number };
+
+// An absent event leaves the initial material uniforms in place. Catalog
+// slider defaults are rounded and only apply when a slider event is sent.
+const unadjusted: Record<WarpKind, number> = {
+	"fisheye": 0.77,
+	"wide-angle": 1,
+	"gentle-zoom": 1 / 3,
+	"lens-zoom": 1 / 3,
+	"light-shake": 0.15,
+	"tremble": 0.15,
+	"ripple": 1 / 3,
+	"swing-ii": 0.33,
+};
+
+export function createWarp({
+	kind,
+	width,
+	height,
+	value = unadjusted[kind],
+	secondaryValue,
+}: WarpOptions) {
+	const options = { kind, width, height, value, secondaryValue };
+
 	const scales =
 		kind === "fisheye" || kind === "wide-angle"
 			? staticScales(options)
@@ -216,6 +239,6 @@ export function renderWarp({
 	output,
 	seconds,
 	...options
-}: WarpSettings & WarpFrame) {
+}: WarpOptions & WarpFrame) {
 	return createWarp(options)({ input, output, seconds });
 }
