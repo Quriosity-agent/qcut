@@ -173,4 +173,16 @@ export const INDEPENDENT_DETAIL_CHAIN_PROFILES: readonly IndependentGraphProfile
 			"assetHash":
 				"07d7d7c39a4c6ce372aed7ac241f1c6941829863333ca0575da6f33aa964dad2",
 		},
+		{
+			"resourceId": "7221805176410180921",
+			"version": "dcaf5f83bfd57d864799e1c6b2bef4df",
+			"title": "黑胶唱片",
+			"kind": "vinyl-grain",
+			"alphaWeighted": false,
+			"corner": 0.5,
+			"controlHash":
+				"5d90abb4551d63a39e81226b6d018878e2e2bb2b596f522a49bd9d5626ba7127",
+			"assetHash":
+				"56ab60b6646559a57eed63b5d56365410a2f47d36e28932f09968f1c6420a12a",
+		},
 	];
