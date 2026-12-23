@@ -3,7 +3,9 @@ import { ease } from "./camera-path.js";
 import { createRamp } from "./travel-ramp.js";
 import { cameraZoom } from "./travel-zoom.js";
 
+import { createPush } from "./travel-push.js";
 export type TravelKind =
+	| "radial-push"
 	| "handheld"
 	| "impact-push"
 	| "ramp-view"
@@ -128,7 +130,12 @@ export function createTravel({
 		height < 1
 	)
 		throw new RangeError("Invalid camera dimensions.");
-	const ramp = kind === "ramp-view" ? createRamp({ width, height }) : undefined;
+	const camera =
+		kind === "ramp-view"
+			? createRamp({ width, height })
+			: kind === "radial-push"
+				? createPush({ width, height })
+				: undefined;
 	const [speed, size = 0, h = 0.5, v = 0.5] = values;
 	return ({ input, seconds }: { input: Uint8Array; seconds: number }) => {
 		if (
@@ -151,7 +158,7 @@ export function createTravel({
 				first: elapsed === 0,
 			});
 		const time = clock % 3;
-		if (ramp) return ramp({ input, time });
+		if (camera) return camera({ input, time });
 		return cameraZoom({ input, width, height, time, size, h, v });
 	};
 }
