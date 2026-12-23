@@ -6,6 +6,7 @@ import {
 	graphTiledLutPath,
 	invariantAssetPaths,
 	PAPER_OVERLAY,
+	PARADISE_IMAGES,
 	readGraphAssets,
 	SECONDARY_ATLAS,
 	usesCornerOverlay,
@@ -24,6 +25,7 @@ import {
 	type IndependentGraphProfile,
 } from "./graph-profiles.js";
 import { encodeIndependentCube, type IndependentCube } from "./lut-data.js";
+import { loadParadiseTextures } from "./paradise-textures.js";
 import { STEAM_PATHS } from "./steam-sequence.js";
 
 export interface IndependentGraphData {
@@ -31,6 +33,7 @@ export interface IndependentGraphData {
 	cube: IndependentCube;
 	skinCube?: IndependentCube;
 	sequence?: readonly Buffer[];
+	paradiseImages?: readonly Uint8Array[];
 	overlay?: { width: number; height: number; rgba: Uint8Array };
 }
 
@@ -219,6 +222,10 @@ export async function loadIndependentGraph({
 	});
 	if (!cube) throw new Error("Independent graph LUT is invalid.");
 	if (sequence) return { profile, cube, sequence };
+	if (profile.kind === "paradise-film") {
+		const paradiseImages = await loadParadiseTextures({ root });
+		return { profile, cube, paradiseImages };
+	}
 	if (profile.kind === "film-soft-light")
 		return {
 			profile,
@@ -283,6 +290,7 @@ export function encodeIndependentGraph({
 		"paper-soft-light",
 		"steam-sequence",
 		"vinyl-grain",
+		"paradise-film",
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
@@ -305,6 +313,19 @@ export function encodeIndependentGraph({
 			graph.profile.maskInvariant)
 	)
 		throw new Error("Invalid vinyl grain graph.");
+	const paradise = graph.profile.kind === "paradise-film";
+	if (
+		paradise !== Boolean(graph.paradiseImages) ||
+		(paradise &&
+			(graph.cube.size !== 64 ||
+				graph.profile.alphaWeighted ||
+				graph.profile.maskInvariant ||
+				graph.paradiseImages?.length !== PARADISE_IMAGES.length ||
+				PARADISE_IMAGES.some(
+					({ side }, i) => graph.paradiseImages?.[i]?.length !== side * side * 4
+				)))
+	)
+		throw new Error("Invalid paradise film textures.");
 	const steam = graph.profile.kind === "steam-sequence";
 	if (
 		steam !== Boolean(graph.sequence) ||
@@ -435,5 +456,6 @@ export function encodeIndependentGraph({
 		encodeIndependentCube({ cube: graph.cube }),
 		dualBytes,
 		overlay?.rgba ?? new Uint8Array(),
+		...(graph.paradiseImages ?? []),
 	]);
 }
