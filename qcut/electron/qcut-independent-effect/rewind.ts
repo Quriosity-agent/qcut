@@ -96,7 +96,7 @@ function random({ x, y }: { x: number; y: number }) {
 	return z - Math.floor(z);
 }
 const lens = 2 * Math.tan((Math.PI * 39.599998474) / 360);
-export function createRewind({
+export function rewindPlan({
 	width,
 	height,
 	values = [],
@@ -108,12 +108,12 @@ export function createRewind({
 	const speed = values[0] ?? 1 / 3;
 	const cols = interpolatedAxis({ length: width, other: height });
 	const rows = interpolatedAxis({ length: height, other: width, invert: true });
-	return ({ input, seconds }: { input: Uint8Array; seconds: number }) => {
+	const poses = ({ seconds }: { seconds: number }) => {
 		const t = ((Math.round(seconds * 1e6) / 1e6) * (0.5 + speed * 1.5)) % 3;
 		const a = keyframe({ t: t - 0.04 }),
 			b = keyframe({ t });
 		// Six interpolated camera poses share a 40 ms shutter interval.
-		const samples = Array.from({ length: 6 }, (_, j) => {
+		return Array.from({ length: 6 }, (_, j) => {
 			const w = 0.75 + j * 0.1;
 			const theta = ((a.tilt + (b.tilt - a.tilt) * w) * Math.PI) / 180;
 			return {
@@ -124,6 +124,21 @@ export function createRewind({
 				s: Math.sin(theta) * lens,
 			};
 		});
+	};
+	return { poses, cols, rows };
+}
+export function createRewind({
+	width,
+	height,
+	values,
+}: {
+	width: number;
+	height: number;
+	values?: readonly (number | undefined)[];
+}) {
+	const { poses, cols, rows } = rewindPlan({ width, height, values });
+	return ({ input, seconds }: { input: Uint8Array; seconds: number }) => {
+		const samples = poses({ seconds });
 		const out = new Uint8ClampedArray(input);
 		const u = new Float64Array(6),
 			v = new Float64Array(6);
