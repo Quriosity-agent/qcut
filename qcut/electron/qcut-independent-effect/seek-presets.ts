@@ -1,9 +1,11 @@
+import { SEEK_OPTICS_PRESETS, type OpticsKind } from "./seek-optics-presets.js";
 import { SEEK_BLUR_PRESETS } from "./seek-blur-presets.js";
 import type { PresetControls } from "./animated-presets.js";
 import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
+		| OpticsKind
 		| "swing"
 		| "pulse"
 		| "duotone"
@@ -17,7 +19,8 @@ export interface SeekPreset extends PresetControls {
 		| "blue-line"
 		| "tilt-shift"
 		| "midnight"
-		| "spin-focus";
+		| "spin-focus"
+		| "cross-shake";
 	name: string;
 	effectId: string;
 	resourceId: string;
@@ -31,6 +34,7 @@ export interface SeekPreset extends PresetControls {
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_BLUR_PRESETS,
+	...SEEK_OPTICS_PRESETS,
 	{
 		"family": "seek",
 		"kind": "swing",
