@@ -1,13 +1,5 @@
 import { execFile } from "node:child_process";
-import {
-	link,
-	lstat,
-	mkdir,
-	mkdtemp,
-	rename,
-	rm,
-	stat,
-} from "node:fs/promises";
+import { lstat, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { parseArgs, promisify } from "node:util";
@@ -26,6 +18,7 @@ import type {
 	SkinMaskFrame,
 	SkinMaskSource,
 } from "../../electron/qcut-independent-filter/skin-mask-source";
+import { publishSceneMask } from "./scene-mask-output";
 
 const usage = [
 	"bun scripts/model-manager/scene-mask.ts <portrait|sky> <input> <output.png|output.mkv> [--offline] [--replace]",
@@ -315,42 +308,39 @@ async function run({
 			"Output already exists. Use --replace to replace after verification."
 		);
 	const { signal } = controller;
-	const media = await probeFilterLabMedia({ filePath: input, signal });
-	await prepare({ offline: Boolean(values.offline), signal });
-	signal.throwIfAborted();
-	const parent = path.dirname(output);
-	await mkdir(parent, { recursive: true });
-	const temp = await mkdtemp(path.join(parent, ".qcut-mask-"));
-	const file = path.join(temp, `mask${suffix}`);
-	try {
-		const image = suffix === ".png";
-		const frames = await render({
-			kind,
-			input,
-			file,
-			image,
-			media,
-			controller,
-		});
-		await verify({ file, expected: frames, media, signal });
-		signal.throwIfAborted();
-		if (values.replace) await rename(file, output);
-		else await link(file, output);
-		console.log(
-			JSON.stringify({
+	const image = suffix === ".png";
+	const { media, frames } = await publishSceneMask({
+		output,
+		replace: Boolean(values.replace),
+		signal,
+		async produce({ file }) {
+			const media = await probeFilterLabMedia({ filePath: input, signal });
+			await prepare({ offline: Boolean(values.offline), signal });
+			signal.throwIfAborted();
+			const frames = await render({
 				kind,
-				output,
-				width: media.width,
-				height: media.height,
-				frames,
-				frameRate: image ? null : media.frameRate,
-				format: image ? "png" : "ffv1",
-				pixelFormat: "gray",
-			})
-		);
-	} finally {
-		await rm(temp, { recursive: true, force: true });
-	}
+				input,
+				file,
+				image,
+				media,
+				controller,
+			});
+			await verify({ file, expected: frames, media, signal });
+			return { media, frames };
+		},
+	});
+	console.log(
+		JSON.stringify({
+			kind,
+			output,
+			width: media.width,
+			height: media.height,
+			frames,
+			frameRate: image ? null : media.frameRate,
+			format: image ? "png" : "ffv1",
+			pixelFormat: "gray",
+		})
+	);
 }
 
 if (import.meta.main) {
