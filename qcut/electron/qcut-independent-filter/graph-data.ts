@@ -311,29 +311,32 @@ export function encodeIndependentGraph({
 	)
 		throw new Error("Invalid portrait LUT pair.");
 	const atmosphere = graph.profile.kind === "atmospheric-blur";
-	const kind = atmosphere
-		? 20
-		: [
-				"direct",
-				"sharpen",
-				"vignette",
-				"soften",
-				"detail-chain",
-				"tiled-alpha",
-				"spring",
-				"edge-camera",
-				"edge-glow",
-				"mask-invariant",
-				"mask-invariant-sharpen",
-				"skin-dual-lut",
-				"edge-soft-light",
-				"film-soft-light",
-				"paper-soft-light",
-				"steam-sequence",
-				"vinyl-grain",
-				"paradise-film",
-				"polarizer",
-			].indexOf(portrait ? "skin-dual-lut" : graph.profile.kind);
+	const vintage = graph.profile.kind === "vintage-detail";
+	const customKind = vintage ? 21 : 20;
+	const kind =
+		atmosphere || vintage
+			? customKind
+			: [
+					"direct",
+					"sharpen",
+					"vignette",
+					"soften",
+					"detail-chain",
+					"tiled-alpha",
+					"spring",
+					"edge-camera",
+					"edge-glow",
+					"mask-invariant",
+					"mask-invariant-sharpen",
+					"skin-dual-lut",
+					"edge-soft-light",
+					"film-soft-light",
+					"paper-soft-light",
+					"steam-sequence",
+					"vinyl-grain",
+					"paradise-film",
+					"polarizer",
+				].indexOf(portrait ? "skin-dual-lut" : graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
 	const skinOnly = graph.profile.maskInvariant === "skin-only-vf";
@@ -485,6 +488,13 @@ export function encodeIndependentGraph({
 			overlay?.height !== 512)
 	)
 		throw new Error("Invalid atmospheric blur atlases.");
+	if (
+		vintage &&
+		(graph.profile.maskInvariant !== "tiled" ||
+			graph.profile.alphaWeighted ||
+			graph.cube.size !== 64)
+	)
+		throw new Error("Invalid vintage detail graph.");
 	const needsOverlay =
 		atmosphere || kind === 2 || kind === 13 || paper || hasCorner;
 	if (!needsOverlay && overlay) throw new Error("Unexpected graph overlay.");
