@@ -1,3 +1,7 @@
+import { openSeekParticle } from "./seek-particle.js";
+import type { SeekParticleKind } from "./seek-particle-presets.js";
+import { isLumiLua, openLumiLua } from "./lumi-lua.js";
+import type { LumiLuaKind } from "./lumi-lua-presets.js";
 import { openSeekLight } from "./seek-light.js";
 import type { SeekLightKind } from "./seek-light-presets.js";
 import { openRetro, type RetroKind } from "./seek-retro.js";
@@ -88,6 +92,7 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 		seconds: number;
 		duration: number;
 	}) {
+		if (isLumiLua(profile.kind)) return 0;
 		switch (profile.kind) {
 			case "swing":
 			case "signal":
@@ -117,9 +122,14 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 			case "quality-90":
 			case "tape-grain":
 			case "paper-frame":
+			case "film-countdown":
 			case "film-border":
 			case "film-border-ii":
 			case "surveillance":
+			case "star-rush":
+			case "heart-river":
+			case "doodle":
+			case "sakura":
 			case "blue-line":
 			case "tilt-shift":
 			case "midnight":
@@ -157,7 +167,14 @@ function fragmentSource({
 }: {
 	kind: Exclude<
 		SeekPreset["kind"],
-		"flare" | "strobe" | SeekBlurKind | OpticsKind | RetroKind | SeekLightKind
+		| "flare"
+		| "strobe"
+		| SeekBlurKind
+		| OpticsKind
+		| RetroKind
+		| SeekLightKind
+		| SeekParticleKind
+		| LumiLuaKind
 	>;
 	bytes: Buffer;
 	width: number;
@@ -227,6 +244,31 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (isLumiLua(profile.kind))
+		return openLumiLua({
+			profile,
+			kind: profile.kind,
+			data,
+			width,
+			height,
+			signal,
+			values,
+		});
+	if (
+		profile.kind === "star-rush" ||
+		profile.kind === "heart-river" ||
+		profile.kind === "doodle" ||
+		profile.kind === "sakura"
+	)
+		return openSeekParticle({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+		});
 	if (
 		profile.kind === "uneasy" ||
 		profile.kind === "angel-rays" ||
@@ -246,6 +288,7 @@ export async function openSeekSession({
 		profile.kind === "quality-90" ||
 		profile.kind === "tape-grain" ||
 		profile.kind === "paper-frame" ||
+		profile.kind === "film-countdown" ||
 		profile.kind === "film-border" ||
 		profile.kind === "film-border-ii" ||
 		profile.kind === "surveillance"
