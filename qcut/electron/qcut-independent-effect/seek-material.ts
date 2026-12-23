@@ -1,3 +1,4 @@
+import { openRetro, type RetroKind } from "./seek-retro.js";
 import { openOptics } from "./seek-optics.js";
 import type { OpticsKind } from "./seek-optics-presets.js";
 import { openSeekBlur } from "./seek-blur.js";
@@ -108,6 +109,12 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 				return Math.floor(seconds * rate * 3) % 4;
 			case "fisheye-strip":
 			case "fisheye-rim":
+			case "quality-90":
+			case "tape-grain":
+			case "paper-frame":
+			case "film-border":
+			case "film-border-ii":
+			case "surveillance":
 			case "blue-line":
 			case "tilt-shift":
 			case "midnight":
@@ -145,7 +152,7 @@ function fragmentSource({
 }: {
 	kind: Exclude<
 		SeekPreset["kind"],
-		"flare" | "strobe" | SeekBlurKind | OpticsKind
+		"flare" | "strobe" | SeekBlurKind | OpticsKind | RetroKind
 	>;
 	bytes: Buffer;
 	width: number;
@@ -215,6 +222,23 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (
+		profile.kind === "quality-90" ||
+		profile.kind === "tape-grain" ||
+		profile.kind === "paper-frame" ||
+		profile.kind === "film-border" ||
+		profile.kind === "film-border-ii" ||
+		profile.kind === "surveillance"
+	)
+		return openRetro({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+		});
 	if (profile.kind === "fisheye-strip" || profile.kind === "fisheye-rim")
 		return openOptics({
 			kind: profile.kind,
