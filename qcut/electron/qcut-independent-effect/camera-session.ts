@@ -8,6 +8,12 @@ import { pushEnvelope } from "./travel-push.js";
 import { rampPoses } from "./travel-ramp.js";
 import { interpolatedAxis } from "./raster.js";
 
+import {
+	cameraStage,
+	stageFields,
+	springSamples,
+	type StageKind,
+} from "./travel-stage.js";
 export function cameraWorkerKind({
 	profile,
 }: {
@@ -19,7 +25,11 @@ export function cameraWorkerKind({
 		return profile.kind;
 	if (
 		profile.family === "travel" &&
-		(profile.kind === "ramp-view" || profile.kind === "radial-push")
+		(profile.kind === "ramp-view" ||
+			profile.kind === "radial-push" ||
+			profile.kind === "turn-view" ||
+			profile.kind === "spring-view" ||
+			profile.kind === "shake-view")
 	)
 		return profile.kind;
 }
@@ -28,7 +38,7 @@ type Settings = {
 	width: number;
 	height: number;
 	values: readonly (number | undefined)[];
-	kind: LensKind | "rewind-view" | "ramp-view" | "radial-push";
+	kind: LensKind | "rewind-view" | "ramp-view" | "radial-push" | StageKind;
 	signal: AbortSignal;
 };
 function packet({ fields }: { fields: number[] }) {
@@ -39,7 +49,7 @@ function packet({ fields }: { fields: number[] }) {
 	return block;
 }
 function cameraPlan({ width, height, kind, values }: Settings) {
-	if (kind === "ramp-view" || kind === "radial-push") {
+	if (kind !== "rewind-view" && kind !== "bubble-lens" && kind !== "hex-lens") {
 		const cols = interpolatedAxis({ length: width, other: height }),
 			rows = interpolatedAxis({ length: height, other: width, invert: true });
 		const speed = 0.5 + 1.5 * (values[0] ?? 1 / 3);
@@ -48,6 +58,19 @@ function cameraPlan({ width, height, kind, values }: Settings) {
 			prepare: ({ seconds }: { seconds: number }) => {
 				if (!Number.isFinite(seconds) || seconds < 0)
 					throw new RangeError("Invalid camera effect frame.");
+				if (kind !== "ramp-view" && kind !== "radial-push") {
+					const stage = cameraStage({ kind, width, height, values, seconds });
+					const fields = stageFields({ stage });
+					if (stage.kind === "spring-view") {
+						const { w, h, step, weights } = springSamples({
+							width,
+							height,
+							amount: stage.amount,
+						});
+						fields.push(w, h, step, ...weights);
+					}
+					return packet({ fields });
+				}
 				const time = ((Math.round(seconds * 1e6) / 1e6) * speed) % 3;
 				if (kind === "radial-push") {
 					const { scale, amount } = pushEnvelope({ time });
