@@ -1,3 +1,4 @@
+import { createChannel } from "./channel.js";
 import { createTemporal } from "./temporal.js";
 import { createProjector } from "./projector.js";
 import { createFocus } from "./focus.js";
@@ -95,6 +96,7 @@ export function createIndependentEffectFrame({
 	width,
 	height,
 	adjustValues = [],
+	frameRate = 24,
 	vignette,
 	ramp,
 }: {
@@ -102,15 +104,17 @@ export function createIndependentEffectFrame({
 	width: number;
 	height: number;
 	adjustValues?: JianyingEffectAdjustValue[];
+	frameRate?: number;
 	ramp?: Uint8Array;
 	vignette?: Omit<Parameters<typeof createVignette>[0], "width" | "height">;
 }) {
-	const { profile, amount, value, secondaryValue } = resolveEffectSettings({
-		definition,
-		width,
-		height,
-		adjustValues,
-	});
+	const { profile, amount, value, secondaryValue, values } =
+		resolveEffectSettings({
+			definition,
+			width,
+			height,
+			adjustValues,
+		});
 	if (profile.family === "plate" || profile.family === "sequence")
 		throw new Error("Texture sequences require streaming effect rendering.");
 	if (profile.family !== "base") {
@@ -122,6 +126,14 @@ export function createIndependentEffectFrame({
 		};
 		const renderTimed = (() => {
 			switch (profile.family) {
+				case "channel":
+					return createChannel({
+						width,
+						height,
+						frameRate,
+						values,
+						kind: profile.kind,
+					});
 				case "blur":
 					return createDirectionalBlur({ ...options, kind: profile.kind });
 				case "focus":
