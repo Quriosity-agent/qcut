@@ -1,4 +1,8 @@
 import {
+	compileLumiHost,
+	LUMI_HOST,
+} from "../electron/qcut-independent-effect/lumi-host.js";
+import {
 	compileFogCpuHost,
 	FOG_CPU_HOST,
 } from "../electron/qcut-independent-filter/fog-cpu-bridge.js";
@@ -21,6 +25,9 @@ if (process.platform === "darwin") {
 	);
 	await compileIndependentFilterHost({ projectRoot, outputPath });
 	console.log(`Staged QCut independent Metal host: ${outputPath}`);
+	const effectPath = resolve(projectRoot, "electron/resources/bin", LUMI_HOST);
+	await compileLumiHost({ projectRoot, outputPath: effectPath });
+	console.log(`Staged QCut independent effect host: ${effectPath}`);
 	const softGlowPath = resolve(
 		projectRoot,
 		"electron/resources/bin",
