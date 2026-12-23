@@ -21,6 +21,21 @@ describe("overlay playback", () => {
 			sequenceFrameIndex({ profile, seconds: 1, duration: Number.NaN })
 		).toThrow();
 	});
+	it("rounds the seek clock before stretching without dropping exact boundaries", () => {
+		const profile = { frames: 120, fps: 25, stretch: true };
+		expect(sequenceFrameIndex({ profile, seconds: 0.5, duration: 4 })).toBe(15);
+		expect(
+			sequenceFrameIndex({ profile, seconds: 1.25, duration: 2, value: 0.72 })
+		).toBe(78);
+		expect(
+			sequenceFrameIndex({
+				profile,
+				seconds: 23 / 12,
+				duration: 2,
+				value: 0.72,
+			})
+		).toBe(1);
+	});
 	it("distinguishes a held final frame from a repeating overlay", () => {
 		const profile = { frames: 80, fps: 20 };
 		expect(sequenceFrameIndex({ profile, seconds: 6 })).toBe(40);
