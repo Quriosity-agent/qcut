@@ -72,6 +72,57 @@ describe("ordered temporal rendering", () => {
 			10, 30, 10, 30,
 		]);
 	});
+	it("matches normalized feedback for every pair of byte values including ties", () => {
+		const draw = createTemporal({ kind: "echo", width: 256, height: 256 });
+		const a = new Uint8Array(256 * 256 * 4),
+			b = a.slice(),
+			expected = new Uint8ClampedArray(a.length);
+		for (let i = 0; i < a.length; i++) {
+			const pixel = i >>> 2;
+			a[i] = pixel >>> 8;
+			b[i] = pixel & 255;
+			const previous = Math.fround(a[i] / 255);
+			expected[i] =
+				i % 4 === 3
+					? b[i]
+					: 255 *
+						Math.fround(
+							previous + Math.fround(0.1) * (Math.fround(b[i] / 255) - previous)
+						);
+		}
+		draw({ input: a, seconds: 0 });
+		const output = draw({ input: b, seconds: 1 / 25 });
+		expect(Buffer.from(output).equals(new Uint8Array(expected.buffer))).toBe(
+			true
+		);
+	});
+	it("keeps RGBA lanes separate on unaligned views as the four input slots turn over", () => {
+		const draw = createTemporal({ kind: "echo-ii", width: 257, height: 1 });
+		const frames = Array.from({ length: 17 }, (_, j) =>
+			Uint8Array.from(
+				{ length: 257 * 4 + 1 },
+				(_, i) => (17 * i * i + 39 * i * j + j * j * 31) % 256
+			).subarray(1)
+		);
+		for (const [index, input] of frames.entries()) {
+			const result = draw({ input, seconds: index / 30 });
+			if (index !== 16) continue;
+			const expected = new Uint8ClampedArray(input);
+			for (let i = 0; i < input.length; i++) {
+				if (i % 4 === 3) continue;
+				expected[i] =
+					(frames[11][i] +
+						2 * frames[13][i] +
+						4 * frames[15][i] +
+						frames[9][i] +
+						8 * input[i]) /
+					16;
+			}
+			expect(Buffer.from(result).equals(new Uint8Array(expected.buffer))).toBe(
+				true
+			);
+		}
+	});
 	const kinds: TemporalKind[] = ["echo", "echo-ii", "haze", "stall"];
 	it.each(
 		kinds
