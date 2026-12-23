@@ -245,4 +245,60 @@ export const SEEK_FILM_PRESETS = [
 			},
 		],
 	},
+	{
+		"family": "seek",
+		"kind": "film-countdown",
+		"effectId": "7395457287621479714",
+		"name": "倒计时 II",
+		"resourceId": "7051887173276013093",
+		"packageHash": "15759cb81d3ff08f45adab6aac88c312",
+		"category": "39241",
+		"vip": false,
+		"slider": "effects_adjust_blur",
+		"defaultValue": 1,
+		"secondarySlider": "effects_adjust_speed",
+		"secondaryDefault": 0.33,
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/b1ee7ba887483fde5280bfeb1eef70a1/shaderGLES/41dd526f10b69a547392921c533f2740.frag",
+			"size": 1621,
+			"sha256":
+				"04049b41afc40b15193bcd20b493a22724250f3859f989354bf4c5455f88d378",
+		},
+		"stages": [
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/d63c20d93c1a908072bd04a7c66ffa2b/shaderGLES/83e6daca1422d5e85a8ae1f0c5cbee2a.frag",
+				"size": 1545,
+				"sha256":
+					"8f21514bbfd1c1036382aa6ef275f3d13aaf40520f3c82a8ae984cbcd5875f1d",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/ec167af7480db0eca88dc676c23f43dc/shaderGLES/58e7ae8deb4610bbfbb249307e5ecbbb.frag",
+				"size": 9675,
+				"sha256":
+					"b36548f215eb679a1b1b6ee759a7465182ea54dc2ac3f2219370bdbfef2f58a8",
+			},
+		],
+		"textures": [],
+		"streams": [
+			{
+				"fps": 20,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/Untitled",
+						"prefix": "",
+						"frames": 100,
+						"width": 720,
+						"height": 960,
+						"size": 9524363,
+						"sha256":
+							"5c7a13aad3e8616f9dac9354b144517e6d1014dbc8a45892eb69837cde410205",
+						"digits": 3,
+					},
+				],
+			},
+		],
+	},
 ] as const;
