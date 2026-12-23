@@ -45,6 +45,7 @@ export async function openEffectSession({
 		});
 	if (profile.family === "sequence") {
 		const draw = await prepareSequence({
+			frameRate,
 			profile,
 			width,
 			height,
