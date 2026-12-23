@@ -220,208 +220,59 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	const session = { profile, data, width, height, values, signal, frameRate };
 	if (
 		profile.kind === "vinyl-opening" ||
 		profile.kind === "summer-frame" ||
 		profile.kind === "blossom-duet"
 	)
-		return openLayerScene({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openLayerScene({ ...session, kind: profile.kind });
 	if (isPulse(profile.kind))
-		return openPulse({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openPulse({ ...session, kind: profile.kind });
 	if (isCountdown(profile.kind))
-		return openCountdown({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openCountdown({ ...session, kind: profile.kind });
 	if (isMeshLayer(profile.kind))
-		return openMeshLayer({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openMeshLayer({ ...session, kind: profile.kind });
 	if (isBounce(profile.kind))
-		return openBounce({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openBounce({ ...session, kind: profile.kind });
 	if (isDistortion(profile.kind))
-		return openDistortion({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openDistortion({ ...session, kind: profile.kind });
 	if (isLightLayer(profile.kind))
-		return openLightLayer({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openLightLayer({ ...session, kind: profile.kind });
 	if (isRevealLayer(profile.kind))
-		return openRevealLayer({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openRevealLayer({ ...session, kind: profile.kind });
 	if (isExposure(profile.kind))
-		return openExposure({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openExposure({ ...session, kind: profile.kind });
 	if (isSeekMask(profile.kind))
-		return openSeekMask({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openSeekMask({ ...session, kind: profile.kind });
 	if (isFestivalLayer(profile.kind))
-		return openFestivalLayer({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openFestivalLayer({ ...session, kind: profile.kind });
 	if (isLayerStack(profile.kind))
-		return openLayerStack({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openLayerStack({ ...session, kind: profile.kind });
 	if (
 		profile.kind === "beam-sweep" ||
 		profile.kind === "rain-drops" ||
 		profile.kind === "blush-rays"
 	)
-		return openCanvasOverlay({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-		});
+		return openCanvasOverlay({ ...session, kind: profile.kind });
 	if (profile.kind === "vertigo-trail" || profile.kind === "rainbow-trail")
-		return openTrail({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openTrail({ ...session, kind: profile.kind });
 	if (isLumiLua(profile.kind))
-		return openLumiLua({
-			profile,
-			kind: profile.kind,
-			data,
-			width,
-			height,
-			signal,
-			values,
-		});
+		return openLumiLua({ ...session, kind: profile.kind });
 	if (
 		profile.kind === "star-rush" ||
 		profile.kind === "heart-river" ||
 		profile.kind === "doodle" ||
 		profile.kind === "sakura"
 	)
-		return openSeekParticle({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-		});
+		return openSeekParticle({ ...session, kind: profile.kind });
 	if (
 		profile.kind === "uneasy" ||
 		profile.kind === "angel-rays" ||
 		profile.kind === "mermaid" ||
 		profile.kind === "chromatic-open"
 	)
-		return openSeekLight({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-			frameRate,
-		});
+		return openSeekLight({ ...session, kind: profile.kind });
 	if (
 		profile.kind === "quality-90" ||
 		profile.kind === "tape-grain" ||
@@ -432,25 +283,9 @@ export async function openSeekSession({
 		profile.kind === "film-border-ii" ||
 		profile.kind === "surveillance"
 	)
-		return openRetro({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-		});
+		return openRetro({ ...session, kind: profile.kind });
 	if (profile.kind === "fisheye-strip" || profile.kind === "fisheye-rim")
-		return openOptics({
-			kind: profile.kind,
-			profile,
-			data,
-			width,
-			height,
-			values,
-			signal,
-		});
+		return openOptics({ ...session, kind: profile.kind });
 	if (
 		profile.kind === "blue-line" ||
 		profile.kind === "tilt-shift" ||
@@ -458,15 +293,7 @@ export async function openSeekSession({
 		profile.kind === "cross-shake" ||
 		profile.kind === "spin-focus"
 	)
-		return openSeekBlur({
-			profile,
-			kind: profile.kind,
-			data,
-			width,
-			height,
-			values,
-			signal,
-		});
+		return openSeekBlur({ ...session, kind: profile.kind });
 	if (profile.kind === "flare" || profile.kind === "strobe") {
 		if (!data.animation) throw new Error("Missing effect animation.");
 		return openFlashSession({
