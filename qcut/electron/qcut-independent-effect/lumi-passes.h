@@ -155,9 +155,13 @@ static int run(NSDictionary *config, int width, int height) {
     for (size_t k=0; k<history.size(); ++k)
         if (!history[k].prepare(cache[k],original,width,height,stages,historyBytes)) return 15;
     if (storage+historyBytes > maxStorage) return 15;
-    for (auto& stage : stages)
-        for (auto& read : stage.reads)
-            if (read.age > int(history[read.cache].slots.size())) return 15;
+    for (size_t k=0; k<stages.size(); ++k) {
+        for (const auto& read : stages[k].reads) {
+            const auto& bank = history[read.cache];
+            if (read.age > int(bank.slots.size())) return 15;
+            if (bank.indexed && (read.age!=1 || bank.sourceIndex>int(k))) return 15;
+        }
+    }
     std::vector<uint8_t> rgba(size_t(width) * height * 4);
     std::vector<float> clock(slots*stride);
     while (readBytes(clock.data(), clock.size()*sizeof(float))) {
@@ -173,10 +177,15 @@ static int run(NSDictionary *config, int width, int height) {
         glBindTexture(GL_TEXTURE_2D, original);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         for (Stage& stage : stages) {
-            for (auto& read : stage.reads)
-                stage.inputs[read.unit] = history[read.cache].sample(read.age,original);
-            glUseProgram(stage.program);
             const float *values = clock.data()+stage.slot*stride;
+            for (const auto& read : stage.reads) {
+                auto& bank = history[read.cache];
+                GLuint image = bank.indexed ? bank.selectFrame(values,original)
+                                            : bank.sample(read.age,original);
+                if (!image) return 15;
+                stage.inputs[read.unit] = image;
+            }
+            glUseProgram(stage.program);
             glUniform4fv(stage.clock,1,values);
             if (extended) glUniform4fv(stage.extra,1,values+4);
             for (size_t i=1;i<stage.inputs.size();i++) {
