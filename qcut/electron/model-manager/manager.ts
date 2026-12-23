@@ -50,6 +50,11 @@ export function packEntries({
 			return models.filter(({ member }) =>
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
+		case "filter-scenes":
+			return [
+				lookup({ id: "onnx-1aeb567d9d" }),
+				lookup({ id: "onnx-ab9c34c64c" }),
+			];
 		case "filter-v51":
 			// The other seven integer shapes and the float graph ship in the beauty runtime.
 			return [
@@ -108,6 +113,7 @@ export function ensureFeature({
 		"body-photo": 26,
 		"filter-v50": 2,
 		"filter-v51": 10,
+		"filter-scenes": 2,
 	};
 	if (entries.length !== counts[feature])
 		throw new Error("Incomplete model pack definition");
