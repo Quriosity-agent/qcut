@@ -1,19 +1,28 @@
+import { MULTI_ASPECT_SEQUENCES } from "./multi-aspect-sequences.js";
 import { ATLAS_SEQUENCES } from "./atlas-presets.js";
 import { OVERLAY_SEQUENCES } from "./overlay-sequences.js";
 import type { PresetControls } from "./animated-presets.js";
-interface Sequence {
+interface SequenceTexture {
+	directory: string;
+	prefix: string;
+	textureWidth: number;
+	textureHeight: number;
+	size: number;
+	sha256: string;
+}
+interface Sequence extends SequenceTexture {
+	vip?: boolean;
+	keyframes?: { period: number; duration: number };
+	portrait?: SequenceTexture & { aspect: number };
+	landscape?: { aspect: number; offsetY: number };
 	kind: string;
 	name: string;
 	effectId: string;
 	resourceId: string;
 	packageHash: string;
 	category: string;
-	directory: string;
-	prefix: string;
 	frames: number;
 	fps: number;
-	textureWidth: number;
-	textureHeight: number;
 	layoutWidth?: number;
 	layoutHeight?: number;
 	flipY?: boolean;
@@ -25,8 +34,6 @@ interface Sequence {
 	opacitySquared?: boolean;
 	startIndex?: 1;
 	blend: "normal" | "screen" | "add" | "lighten" | "multiply";
-	size: number;
-	sha256: string;
 	initialSpeed?: number;
 	integerFps?: boolean;
 	digits?: number;
@@ -460,4 +467,5 @@ export const SEQUENCE_PRESETS: readonly SequencePreset[] = [
 	...animatedSequences,
 	...OVERLAY_SEQUENCES,
 	...ATLAS_SEQUENCES,
+	...MULTI_ASPECT_SEQUENCES,
 ];
