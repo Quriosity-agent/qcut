@@ -73,20 +73,11 @@ class TurnPipeline {
                 axes[i].pose[k] = split(u*w*256-128,v*h*256-128);
             }
         }
-        auto counts = static_cast<uint8_t*>(buffers[3].contents);
-        dispatch_apply(h, DISPATCH_APPLY_AUTO, ^(size_t j) {
-#pragma clang fp contract(off)
-            double y = coords[w+j];
-            for (int k=0; k<6; ++k) {
-                double dy = -(y-.5)*h*256;
+        for (int j=0; j<h; ++j) {
+            double dy = -(coords[w+j]-.5)*h*256;
+            for (int k=0; k<6; ++k)
                 axes[w+j].pose[k] = split(dy*plan[6+k*2],dy*plan[7+k*2]);
-            }
-            for (int i=0; i<w; ++i) {
-                auto a = turnPoint(coords[i],y,w,h,plan,0);
-                auto b = turnPoint(coords[i],y,w,h,plan,5);
-                counts[j*w+i] = tapCount(a,b);
-            }
-        });
+        }
     }
 
     bool dispatch(int w, int h) {
