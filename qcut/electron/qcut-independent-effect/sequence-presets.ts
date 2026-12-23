@@ -1,3 +1,4 @@
+import { TIMED_SEQUENCES } from "./timed-sequences.js";
 import { MATERIAL_SEQUENCES } from "./material-sequences.js";
 import type { SequenceImage } from "./sequence-material.js";
 import { SEEK_SEQUENCES } from "./seek-sequences.js";
@@ -15,6 +16,18 @@ interface SequenceTexture {
 	sha256: string;
 }
 interface Sequence extends SequenceTexture {
+	overlay?: SequenceTexture & {
+		blend?: "normal" | "overlay";
+		fps?: number;
+		frames?: number;
+		keyframes?: Sequence["keyframes"];
+	};
+	ripple?: boolean;
+	poses?: readonly (readonly [
+		aspect: number,
+		scale: number,
+		offsetY: number,
+	])[];
 	vip?: boolean;
 	lut?: SequenceImage;
 	underlay?: SequenceImage;
@@ -27,7 +40,7 @@ interface Sequence extends SequenceTexture {
 	};
 	shake?: boolean;
 	advanceByDelta?: boolean;
-	keyframes?: { period: number; duration: number };
+	keyframes?: { period: number; duration: number; offset?: number };
 	portrait?: SequenceTexture & { aspect: number };
 	landscape?: { aspect: number; offsetY: number };
 	kind: string;
@@ -48,7 +61,7 @@ interface Sequence extends SequenceTexture {
 	anchor?: "landscapeTop" | "bottom" | "topLeft";
 	opacitySquared?: boolean;
 
-	blend: "normal" | "screen" | "add" | "lighten" | "multiply";
+	blend: "normal" | "screen" | "add" | "lighten" | "multiply" | "overlay";
 	initialSpeed?: number;
 	integerFps?: boolean;
 	digits?: number;
@@ -485,4 +498,5 @@ export const SEQUENCE_PRESETS: readonly SequencePreset[] = [
 	...MULTI_ASPECT_SEQUENCES,
 	...SEEK_SEQUENCES,
 	...MATERIAL_SEQUENCES,
+	...TIMED_SEQUENCES,
 ];
