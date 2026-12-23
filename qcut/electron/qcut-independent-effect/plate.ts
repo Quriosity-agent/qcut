@@ -28,7 +28,16 @@ export function createPlateClock({
 }: {
 	profile: Pick<
 		PlatePreset,
-		"fps" | "frames" | "kind" | "precompose" | "minimumSpeed" | "initialSpeed"
+		| "fps"
+		| "frames"
+		| "kind"
+		| "precompose"
+		| "minimumSpeed"
+		| "initialSpeed"
+		| "keyDuration"
+		| "cycleDuration"
+		| "loop"
+		| "fadeOut"
 	>;
 	value?: number;
 	frameRate?: number;
@@ -38,10 +47,11 @@ export function createPlateClock({
 		value === undefined
 			? (profile.initialSpeed ?? 1)
 			: minimum + (2 - minimum) * Math.fround(value);
-	const cycle = profile.precompose ? 89 / 30 : 3;
-	const looping = profile.kind === "firework-halo";
+	const cycle = profile.cycleDuration ?? (profile.precompose ? 89 / 30 : 3);
+	const span = profile.keyDuration ?? 3;
+	const looping = profile.loop || profile.kind === "firework-halo";
 	const sourceFrame = ({ time }: { time: number }) =>
-		Math.round(remap({ progress: time / 3 }) * 3 * profile.fps);
+		Math.round(remap({ progress: time / span }) * span * profile.fps);
 	// Floor(elapsed / cycle) can disagree with JS remainder at a fractional frame boundary.
 	const cycleIndex = ({ elapsed }: { elapsed: number }) =>
 		Math.round((elapsed - (elapsed % cycle)) / cycle);
@@ -75,8 +85,14 @@ export function createPlateClock({
 		else if (target < last) delay = target === 0 || looping ? 0 : 1;
 		last = target;
 		const fadeRate = profile.precompose ? 3 : 6;
-		const opacity =
-			profile.precompose || profile.kind === "floating-dust"
+		const opacity = profile.fadeOut
+			? 1 -
+				remap({
+					progress:
+						(t - profile.fadeOut[0]) /
+						(profile.fadeOut[1] - profile.fadeOut[0]),
+				})
+			: profile.precompose || profile.kind === "floating-dust"
 				? Math.min(
 						remap({ progress: t * 3 }),
 						remap({ progress: (3 - t) * fadeRate })
