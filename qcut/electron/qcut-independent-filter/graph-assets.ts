@@ -6,7 +6,7 @@ import type { IndependentGraphProfile } from "./graph-profiles.js";
 import { STEAM_PATHS } from "./steam-sequence.js";
 
 export function usesCornerOverlay({ stages }: { stages?: number }) {
-	return stages === 9 || stages === 11 || stages === 15;
+	return stages === 9 || stages === 11 || stages === 15 || stages === 27;
 }
 
 export function graphTiledLutPath({
