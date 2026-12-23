@@ -11,6 +11,20 @@ inline float jitter(float x, float y) {
     return z - std::floor(z);
 }
 
+inline Color bilinear(const Pixel *src, int w, int h, double x, double y) {
+#pragma clang fp contract(off)
+    double rx = std::clamp(std::floor((x)*256 + .5)/256, 0., w-1.);
+    double ry = std::clamp(std::floor((y)*256 + .5)/256, 0., h-1.);
+    int a = int(ry)*w + int(rx);
+    int b = a + (int(rx) + 1 < w ? 1 : 0);
+    int stride = int(ry) + 1 < h ? w : 0;
+    float fx = float(rx - int(rx)), fy = float(ry - int(ry));
+    Color upper = read(src, a), lower = read(src, a + stride);
+    upper += (read(src, b) - upper)*fx;
+    lower += (read(src, b + stride) - lower)*fx;
+    return upper + (lower - upper)*fy;
+}
+
 inline void rewindFrame(const Pixel *src, Pixel *dst, int w, int h,
                         const float *cols, const float *rows, const double *poses) {
     dispatch_apply(w, DISPATCH_APPLY_AUTO, ^(size_t col) {
@@ -39,16 +53,7 @@ inline void rewindFrame(const Pixel *src, Pixel *dst, int w, int h,
                     for (int c = 0; c < 3; ++c) rgb[c] += src[p][c];
                     continue;
                 }
-                double rx = std::clamp(std::floor((ox*w - .5)*256 + .5)/256, 0., w-1.);
-                double ry = std::clamp(std::floor(((1-oy)*h - .5)*256 + .5)/256, 0., h-1.);
-                int a = int(ry)*w + int(rx);
-                int b = a + (int(rx) + 1 < w ? 1 : 0);
-                int stride = int(ry) + 1 < h ? w : 0;
-                float fx = float(rx - int(rx)), fy = float(ry - int(ry));
-                Color upper = read(src, a), lower = read(src, a + stride);
-                upper += (read(src, b) - upper)*fx;
-                lower += (read(src, b + stride) - lower)*fx;
-                Color v = upper + (lower - upper)*fy;
+                Color v = bilinear(src, w, h, ox*w - .5, (1-oy)*h - .5);
                 for (int c = 0; c < 3; ++c) rgb[c] += v[c];
             }
             dst[p] = Pixel{byte(rgb[0]/24), byte(rgb[1]/24), byte(rgb[2]/24), src[p][3]};
