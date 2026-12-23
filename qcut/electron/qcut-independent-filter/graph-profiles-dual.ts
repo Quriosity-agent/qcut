@@ -1,3 +1,4 @@
+import { localFlowerProfiles } from "./graph-profiles-dual-flowers.js";
 import type { IndependentGraphProfile } from "./graph-profiles.js";
 import { COREML_DUAL_PROFILES } from "./graph-profiles-dual-coreml.js";
 import { DUAL_CORNER_PROFILES } from "./graph-profiles-dual-corner.js";
@@ -24,4 +25,5 @@ export const HYBRID_DUAL_PROFILES: readonly IndependentGraphProfile[] = [
 	...batch3Vf,
 	...DUAL_CORNER_PROFILES,
 	...COREML_DUAL_PROFILES,
+	...localFlowerProfiles(),
 ];
