@@ -1,4 +1,5 @@
 #pragma once
+#include "lumi-video.h"
 
 namespace multipass {
 
@@ -7,14 +8,18 @@ struct Stream {
     int width, height;
     bool ready = false;
     std::vector<uint8_t> pixels;
+    VideoSurface video;
 
     bool update() {
         uint8_t changed = 0;
         if (!readBytes(&changed, 1) || changed > 1) return false;
         if (!changed) return ready;
         if (!readBytes(pixels.data(), pixels.size())) return false;
-        glBindTexture(GL_TEXTURE_2D, image);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        if (video.program) video.update(pixels.data());
+        else {
+            glBindTexture(GL_TEXTURE_2D, image);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        }
         ready = true;
         return true;
     }
@@ -30,6 +35,7 @@ struct Stage {
     GLuint framebuffer = 0;
     GLuint output = 0;
     GLint clock = -1, extra = -1;
+    int slot = 0;
     int width = 0;
     int height = 0;
     std::vector<GLuint> inputs;
@@ -43,9 +49,14 @@ namespace multipass {
 
 static int run(NSDictionary *config, int width, int height) {
     NSArray *textures = config[@"textures"], *passes = config[@"passes"];
-    if (![textures isKindOfClass:[NSArray class]] || textures.count > 6 ||
-        ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > 8) return 15;
+    if (![textures isKindOfClass:[NSArray class]] || textures.count > 16 ||
+        ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > 32) return 15;
     const bool extended = [config[@"extendedClock"] boolValue];
+    const int slots = config[@"clockSlots"] ? [config[@"clockSlots"] intValue] : 1;
+    if (slots < 1 || slots > 32) return 15;
+    const int stride = extended ? 8 : 4;
+    size_t storage = size_t(width)*height*4;
+    constexpr size_t maxStorage = 512u*1024*1024;
     NSArray *cache = config[@"history"];
     if (cache && (![cache isKindOfClass:[NSArray class]] || cache.count > 8)) return 15;
     std::vector<History> history(cache.count);
@@ -56,11 +67,24 @@ static int run(NSDictionary *config, int width, int height) {
     std::vector<GLuint> images;
     std::vector<Stream> streams;
     std::vector<Stage> stages;
+    GLuint conversion = 0;
     const GLuint original = texture(width, height);
     for (NSDictionary *item in textures) {
         if (![item isKindOfClass:[NSDictionary class]]) return 15;
         int w = [item[@"width"] intValue], h = [item[@"height"] intValue];
         if (w < 1 || h < 1 || w > 4096 || h > 4096) return 15;
+        storage += size_t(w)*h*([item[@"yuv420p"] boolValue] ? 6 : 4);
+        if (storage > maxStorage) return 15;
+        if ([item[@"yuv420p"] boolValue]) {
+            if (![item[@"stream"] boolValue] || w%2 || h%2) return 15;
+            if (!conversion) conversion = VideoSurface::convertProgram();
+            const bool packed = [item[@"packed"] boolValue];
+            images.push_back(texture(packed ? w/2 : w, h));
+            Stream clip{images.back(),w,h,false,std::vector<uint8_t>(size_t(w)*h*3/2)};
+            if (!clip.video.prepare(conversion,clip.image,w,h,packed)) return 15;
+            streams.push_back(std::move(clip));
+            continue;
+        }
         images.push_back(texture(w, h));
         if ([item[@"stream"] boolValue]) {
             streams.push_back({images.back(), w, h, false, std::vector<uint8_t>(size_t(w) * h * 4)});
@@ -79,6 +103,10 @@ static int run(NSDictionary *config, int width, int height) {
         stage.height = pass[@"height"] ? [pass[@"height"] intValue] : height;
         if (stage.width < 1 || stage.height < 1 || stage.width > 16384 || stage.height > 16384 ||
             size_t(stage.width) * stage.height > size_t(4096) * 4096) return 15;
+        stage.slot = [pass[@"clockSlot"] intValue];
+        if (stage.slot < 0 || stage.slot >= slots) return 15;
+        storage += size_t(stage.width)*stage.height*4;
+        if (storage > maxStorage) return 15;
         stage.program = loadProgram(pass[@"source"]);
         if (!stage.program) return 3;
         setUniforms(stage.program, pass[@"uniforms"]);
@@ -115,12 +143,13 @@ static int run(NSDictionary *config, int width, int height) {
     size_t historyBytes = 0;
     for (size_t k=0; k<history.size(); ++k)
         if (!history[k].prepare(cache[k],original,width,height,stages,historyBytes)) return 15;
+    if (storage+historyBytes > maxStorage) return 15;
     for (auto& stage : stages)
         for (auto& read : stage.reads)
             if (read.age > int(history[read.cache].slots.size())) return 15;
     std::vector<uint8_t> rgba(size_t(width) * height * 4);
-    std::array<float,8> clock;
-    while (readBytes(clock.data(), (extended ? 8 : 4) * sizeof(float))) {
+    std::vector<float> clock(slots*stride);
+    while (readBytes(clock.data(), clock.size()*sizeof(float))) {
         glActiveTexture(GL_TEXTURE0);
         if (!history.empty()) {
             uint8_t change;
@@ -136,8 +165,9 @@ static int run(NSDictionary *config, int width, int height) {
             for (auto& read : stage.reads)
                 stage.inputs[read.unit] = history[read.cache].sample(read.age,original);
             glUseProgram(stage.program);
-            glUniform4fv(stage.clock,1,clock.data());
-            if (extended) glUniform4fv(stage.extra,1,clock.data()+4);
+            const float *values = clock.data()+stage.slot*stride;
+            glUniform4fv(stage.clock,1,values);
+            if (extended) glUniform4fv(stage.extra,1,values+4);
             for (size_t i=1;i<stage.inputs.size();i++) {
                 glActiveTexture(GL_TEXTURE0 + i);
                 glBindTexture(GL_TEXTURE_2D, stage.inputs[i]);
