@@ -1,5 +1,7 @@
 import { openMaterialSession } from "./lumi-session.js";
-import type { SignalKind } from "./signal.js";
+import { hasAcceleratedLumiRenderer } from "./lumi-host.js";
+import type { EffectSession } from "./session.js";
+import { createSignal, type SignalKind } from "./signal.js";
 import { analogShader, analogVertex } from "./signal-analog.js";
 import {
 	copyNeon,
@@ -91,13 +93,31 @@ export function signalMaterial({
 		}
 	}
 }
-export function openSignalSession({
+export async function openSignalSession({
 	kind,
 	width,
 	height,
 	values,
 	signal,
-}: SignalSettings & { signal: AbortSignal }) {
+}: SignalSettings & { signal: AbortSignal }): Promise<EffectSession> {
+	signal.throwIfAborted();
+	const accelerated = await hasAcceleratedLumiRenderer();
+	signal.throwIfAborted();
+	if (!accelerated) {
+		// Software GL can change procedural noise after the first draw of the same frame.
+		const draw = createSignal({ kind, width, height, values });
+		let closed = false;
+		return {
+			draw(frame) {
+				signal.throwIfAborted();
+				if (closed) throw new Error("Signal session closed.");
+				return draw(frame);
+			},
+			async close() {
+				closed = true;
+			},
+		};
+	}
 	return openMaterialSession({
 		width,
 		height,
