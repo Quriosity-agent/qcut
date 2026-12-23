@@ -32,8 +32,7 @@ export function impactFrame({
 	intensity?: number;
 }) {
 	const t =
-		secondsAt({ seconds }) *
-		(speed === undefined ? 1 : 0.5 + 1.5 * Math.fround(speed));
+		secondsAt({ seconds }) * (speed === undefined ? 1 : 0.5 + 1.5 * speed);
 	const index = Math.floor(t * 15);
 	const remaining = t > 1 ? 0 : 14 - (index % 15);
 	const [x, y] = directions[index % 5];
