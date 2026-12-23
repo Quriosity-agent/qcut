@@ -42,7 +42,7 @@ export function pairedShaders({
 		"in"
 	);
 	const common = `#version 410 core
-uniform vec4 qClock,qExtra;
+uniform vec4 qClock,qExtra,qDetail,qControl;
 #define texture2D texture
 `;
 	return {
