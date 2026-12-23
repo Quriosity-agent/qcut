@@ -1,3 +1,4 @@
+import { createSweep } from "./sweep.js";
 import { createPulse } from "./pulse.js";
 import { createLens } from "./lens.js";
 import { createSignal } from "./signal.js";
@@ -120,6 +121,7 @@ export function createIndependentEffectFrame({
 		});
 	if (
 		profile.family === "lumi" ||
+		profile.family === "magnifier" ||
 		profile.family === "plate" ||
 		profile.family === "sequence"
 	)
@@ -137,6 +139,8 @@ export function createIndependentEffectFrame({
 					return createLens({ kind: profile.kind, width, height, values });
 				case "pulse":
 					return createPulse({ kind: profile.kind, width, height, values });
+				case "sweep":
+					return createSweep({ kind: profile.kind, width, height, values });
 				case "signal":
 					return createSignal({
 						width,
