@@ -180,7 +180,7 @@ export function createPlateSampler({
 			(x) => Number.isSafeInteger(x) && x > 0 && x <= 16384
 		) ||
 		!Number.isFinite(zoom) ||
-		zoom < 1 ||
+		zoom < (layout === "frame" ? 0 : 1) ||
 		textureWidth % 2 ||
 		textureHeight % 2 ||
 		width * height > 4096 ** 2 ||
