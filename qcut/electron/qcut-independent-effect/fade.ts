@@ -26,10 +26,12 @@ function sampleAxis({
 	length,
 	count,
 	step = 0,
+	sourceTexture = false,
 }: {
 	length: number;
 	count: number;
 	step?: number;
+	sourceTexture?: boolean;
 }) {
 	const taps = step ? TAPS : 1;
 	const near = new Uint32Array(count * taps);
@@ -42,7 +44,8 @@ function sampleAxis({
 			const ix = i * taps + k;
 			near[ix] = Math.floor(t);
 			far[ix] = Math.min(near[ix] + 1, length - 1);
-			blend[ix] = t - near[ix];
+			const part = t - near[ix];
+			blend[ix] = sourceTexture ? Math.round(part * 256) / 256 : part;
 		}
 	}
 	return { near, far, blend };
@@ -51,11 +54,12 @@ function sampleAxis({
 // Intermediate render targets remain square even on portrait clips.
 function blur({ input, width, height }: FadeOptions) {
 	const xs = sampleAxis({
+		sourceTexture: true,
 		length: width,
 		count: SIZE,
 		step: (width * STEP) / SIZE,
 	});
-	const ys = sampleAxis({ length: height, count: SIZE });
+	const ys = sampleAxis({ length: height, count: SIZE, sourceTexture: true });
 	const vy = sampleAxis({
 		length: SIZE,
 		count: SIZE,
@@ -155,6 +159,34 @@ function composite({
 	return output;
 }
 
+function whiteFade({
+	output,
+	seconds,
+	speed,
+}: {
+	output: Uint8ClampedArray;
+	seconds: number;
+	speed: number;
+}) {
+	// Quantize the shader clock and the normalized color mix before writing RGBA8.
+	const f = Math.fround;
+	const time = f(f(seconds) * (0.5 + 1.5 * speed));
+	if (time >= 3) return output;
+	const peak = f(3 * f(0.6));
+	const gain = Math.max(0, f((time - peak) / (3 - peak)));
+	const white = Math.min(time / peak, 1 - gain);
+	const lut = new Uint8ClampedArray(256);
+	for (let i = 0; i < lut.length; i++) {
+		lut[i] = 255 * f(f(f(i / 255) * gain) + white);
+	}
+	for (let i = 0; i < output.length; i += 4) {
+		output[i] = lut[output[i]];
+		output[i + 1] = lut[output[i + 1]];
+		output[i + 2] = lut[output[i + 2]];
+	}
+	return output;
+}
+
 export function renderFade({
 	variant,
 	seconds,
@@ -183,31 +215,24 @@ export function renderFade({
 	}
 	const output = new Uint8ClampedArray(input);
 	if (seconds < 0 || seconds >= duration) return output;
+	if (variant === "white-in") return whiteFade({ output, seconds, speed });
 	const time = seconds * (0.5 + 1.5 * speed);
 	const opening = variant === "fade-in";
-	let gain = 0;
-	let offset = 0;
-	if (variant === "white-in") {
-		if (time >= 3) return output;
-		gain = Math.max(0, (time - 1.8) / 1.2);
-		offset = 255 * Math.min(time / 1.8, 1 - gain);
-	} else {
-		if (opening && time >= 3) return output;
-		const fadeTime = opening ? time : 3 - time;
-		if (fadeTime >= 1.71) {
-			const phase = (opening ? time - 1.71 : time) / 1.29;
-			return composite({
-				options: { variant, seconds, duration, speed, width, height, input },
-				phase,
-				output,
-			});
-		}
-		gain = Math.max(0, fadeTime / 1.71) ** 2;
+	if (opening && time >= 3) return output;
+	const fadeTime = opening ? time : 3 - time;
+	if (fadeTime >= 1.71) {
+		const phase = (opening ? time - 1.71 : time) / 1.29;
+		return composite({
+			options: { variant, seconds, duration, speed, width, height, input },
+			phase,
+			output,
+		});
 	}
+	const gain = Math.max(0, fadeTime / 1.71) ** 2;
 	for (let i = 0; i < output.length; i += 4) {
-		output[i] = input[i] * gain + offset;
-		output[i + 1] = input[i + 1] * gain + offset;
-		output[i + 2] = input[i + 2] * gain + offset;
+		output[i] = input[i] * gain;
+		output[i + 1] = input[i + 1] * gain;
+		output[i + 2] = input[i + 2] * gain;
 	}
 	return output;
 }
