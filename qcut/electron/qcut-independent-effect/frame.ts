@@ -1,3 +1,6 @@
+import { createTemporal } from "./temporal.js";
+import { createProjector } from "./projector.js";
+import { createFocus } from "./focus.js";
 import { createDirectionalBlur } from "./directional-blur.js";
 import { createVignette } from "./vignette.js";
 import { renderFade } from "./fade.js";
@@ -116,8 +119,19 @@ export function createIndependentEffectFrame({
 			value,
 			secondaryValue,
 		};
-		if (profile.family === "blur") {
-			const blur = createDirectionalBlur({ ...options, kind: profile.kind });
+		const renderTimed = (() => {
+			switch (profile.family) {
+				case "blur":
+					return createDirectionalBlur({ ...options, kind: profile.kind });
+				case "focus":
+					return createFocus({ ...options, kind: profile.kind });
+				case "projector":
+					return createProjector(options);
+				case "temporal":
+					return createTemporal({ ...options, kind: profile.kind });
+			}
+		})();
+		if (renderTimed) {
 			return ({
 				input,
 				seconds = 0,
@@ -131,8 +145,8 @@ export function createIndependentEffectFrame({
 					!Number.isFinite(seconds) ||
 					seconds < 0
 				)
-					throw new Error("Invalid blur frame.");
-				return blur({ input, seconds });
+					throw new Error("Invalid timed effect frame.");
+				return renderTimed({ input, seconds });
 			};
 		}
 		const draw =
