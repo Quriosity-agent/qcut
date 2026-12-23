@@ -1,3 +1,5 @@
+import { sceneClock, type SceneClock } from "./scene-clock.js";
+import { sceneMaterial } from "./scene-material.js";
 import { SEEK_PRESETS } from "./seek-presets.js";
 import { readMaterial } from "./screen-asset.js";
 import { availableMagnifiers } from "./magnifier.js";
@@ -5,6 +7,9 @@ import { hasLumiHost } from "./lumi-host.js";
 import { LUMI_PRESETS, type LumiPreset } from "./lumi-presets.js";
 import { readEffectAsset } from "./texture-asset.js";
 
+function embeddedPlane(clock: LumiPreset["clock"]): clock is SceneClock {
+	return clock !== "linear" && clock !== "preroll" && clock !== "delayed";
+}
 async function verifiedMaterial({
 	profile,
 	signal,
@@ -12,20 +17,29 @@ async function verifiedMaterial({
 	profile: LumiPreset;
 	signal?: AbortSignal;
 }) {
+	const plane = embeddedPlane(profile.clock);
 	const read = ({ pin, files }: { pin: string; files: string[] }) => {
 		const [length, sha256] = pin.split("-");
 		return readEffectAsset({
 			effectId: profile.effectId,
 			packageHash: profile.packageHash,
-			segments: ["AmazingFeature", "js", "pp", "LumiCustom", ...files],
+			segments: ["AmazingFeature", "js", ...files],
 			size: Number(length),
 			sha256,
 			signal,
 		});
 	};
 	const [fragment, pass] = await Promise.all([
-		read({ pin: profile.fragment, files: ["shaders", "shaderFrag.js"] }),
-		read({ pin: profile.pass, files: ["CustomShaderPass.js"] }),
+		read({
+			pin: profile.fragment,
+			files: plane
+				? ["ThreeJS", "scriptScene.js"]
+				: ["pp", "LumiCustom", "shaders", "shaderFrag.js"],
+		}),
+		read({
+			pin: profile.pass,
+			files: plane ? ["JSSys.js"] : ["pp", "LumiCustom", "CustomShaderPass.js"],
+		}),
 	]);
 	return fragment && pass ? { fragment, pass } : null;
 }
@@ -103,7 +117,19 @@ export async function loadLumiMaterial({
 }) {
 	const profile = LUMI_PRESETS.find((p) => p.effectId === effectId);
 	const data = profile && (await verifiedMaterial({ profile, signal }));
-	if (!data) throw new Error("Missing or invalid local QCut effect material.");
+	if (!profile || !data)
+		throw new Error("Missing or invalid local QCut effect material.");
+	if (embeddedPlane(profile.clock)) {
+		const scene = sceneMaterial({
+			text: data.fragment.toString("utf8"),
+			clock: profile.clock,
+		});
+		return {
+			projected: true,
+			source: adaptLumiFragment({ text: scene.text }),
+			uniforms: scene.uniforms,
+		};
+	}
 	return {
 		projected: true,
 		source: adaptLumiFragment({ text: data.fragment.toString("utf8") }),
@@ -132,6 +158,7 @@ export function lumiClock({
 	const rate = speed;
 	const duration = rate <= 0.5 ? 6 - 6 * rate : 4.5 - 3 * rate;
 	const phase = ((Math.round(seconds * 1e6) / 1e6) % duration) / duration;
+	if (embeddedPlane(clock)) return sceneClock({ clock, phase });
 	const delayed = clock === "delayed";
 	let progress = delayed
 		? Math.min(1, Math.max(0, (phase - 0.15) / 0.7))
