@@ -1,9 +1,5 @@
 import type { PresetControls } from "./animated-presets.js";
-interface MaterialPin {
-	file: string;
-	size: number;
-	sha256: string;
-}
+import type { MaterialPin, TexturePin } from "./screen-asset.js";
 export interface MagnifierPreset extends PresetControls {
 	family: "magnifier";
 	kind: "circle" | "dashed" | "screenshot" | "heart" | "pointer" | "instant";
@@ -19,11 +15,7 @@ export interface MagnifierPreset extends PresetControls {
 	fragment: MaterialPin;
 	kernel?: MaterialPin;
 	kernelVertex?: MaterialPin;
-	textures: readonly (MaterialPin & {
-		name: string;
-		width: number;
-		height: number;
-	})[];
+	textures: readonly TexturePin[];
 }
 export const MAGNIFIER_PRESETS: readonly MagnifierPreset[] = [
 	{
