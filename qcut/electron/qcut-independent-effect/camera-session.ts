@@ -1,3 +1,4 @@
+import { TRIMMED_CAMERA_PERIOD } from "./camera-path.js";
 import type { independentEffectProfile } from "./profiles.js";
 import { brightness, lensPlan, type LensKind } from "./lens.js";
 import { lumiBinary } from "./lumi-host.js";
@@ -71,7 +72,8 @@ function cameraPlan({ width, height, kind, values }: Settings) {
 					}
 					return packet({ fields });
 				}
-				const time = ((Math.round(seconds * 1e6) / 1e6) * speed) % 3;
+				const time =
+					((Math.round(seconds * 1e6) / 1e6) * speed) % TRIMMED_CAMERA_PERIOD;
 				if (kind === "radial-push") {
 					const { scale, amount } = pushEnvelope({ time });
 					return packet({ fields: [scale, amount] });
