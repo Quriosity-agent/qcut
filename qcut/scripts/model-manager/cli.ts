@@ -32,12 +32,15 @@ async function run({ args }: { args: string[] }) {
 		return console.log(JSON.stringify({ id: key, ...result }));
 	}
 	const features = [...modelFeatures, "beauty-runtime"] as const;
+	const mac = process.platform === "darwin";
+	if (!mac && key === "filter-v51")
+		throw new Error("Core ML filters require macOS.");
 	const selected = features.filter(
 		(feature) =>
 			key === feature ||
 			(key === "filter-v51" && feature === "beauty-runtime") ||
 			(key === "all" &&
-				(feature !== "beauty-runtime" || process.platform === "darwin"))
+				(mac || (feature !== "beauty-runtime" && feature !== "filter-v51")))
 	);
 	if (!selected.length || (command !== "check" && command !== "prepare"))
 		throw new Error(usage);
