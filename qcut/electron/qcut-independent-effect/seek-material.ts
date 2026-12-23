@@ -1,3 +1,5 @@
+import { openSeekLight } from "./seek-light.js";
+import type { SeekLightKind } from "./seek-light-presets.js";
 import { openRetro, type RetroKind } from "./seek-retro.js";
 import { openOptics } from "./seek-optics.js";
 import type { OpticsKind } from "./seek-optics-presets.js";
@@ -109,6 +111,9 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 				return Math.floor(seconds * rate * 3) % 4;
 			case "fisheye-strip":
 			case "fisheye-rim":
+			case "mermaid":
+			case "uneasy":
+			case "angel-rays":
 			case "quality-90":
 			case "tape-grain":
 			case "paper-frame":
@@ -152,7 +157,7 @@ function fragmentSource({
 }: {
 	kind: Exclude<
 		SeekPreset["kind"],
-		"flare" | "strobe" | SeekBlurKind | OpticsKind | RetroKind
+		"flare" | "strobe" | SeekBlurKind | OpticsKind | RetroKind | SeekLightKind
 	>;
 	bytes: Buffer;
 	width: number;
@@ -222,6 +227,21 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (
+		profile.kind === "uneasy" ||
+		profile.kind === "angel-rays" ||
+		profile.kind === "mermaid"
+	)
+		return openSeekLight({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
 	if (
 		profile.kind === "quality-90" ||
 		profile.kind === "tape-grain" ||
