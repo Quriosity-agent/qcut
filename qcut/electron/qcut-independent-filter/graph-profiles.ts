@@ -13,7 +13,7 @@ export interface DualLutProfile {
 	skinStrength: number;
 	clampAlpha: boolean;
 	sharpen?: number;
-	cornerStages?: 3 | 9 | 11 | 15;
+	cornerStages?: 3 | 9 | 11 | 15 | 27;
 	softLight?: "half" | "short-720";
 }
 
@@ -33,6 +33,7 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 		| "film-soft-light"
 		| "paper-soft-light"
 		| "steam-sequence"
+		| "vinyl-grain"
 		| "mask-invariant"
 		| "mask-invariant-sharpen"
 		| "skin-dual-lut";
