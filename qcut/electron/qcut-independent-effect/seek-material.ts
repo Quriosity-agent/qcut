@@ -1,3 +1,4 @@
+import { isCassette, openCassette } from "./seek-cassette.js";
 import { isFestivalLayer, openFestivalLayer } from "./layer-festival.js";
 import { isSeekMask, openSeekMask } from "./seek-masks.js";
 import { isExposure, openExposure } from "./seek-exposure.js";
@@ -247,6 +248,8 @@ export async function openSeekSession({
 		return openSeekMask({ ...session, kind: profile.kind });
 	if (isFestivalLayer(profile.kind))
 		return openFestivalLayer({ ...session, kind: profile.kind });
+	if (isCassette(profile.kind))
+		return openCassette({ ...session, kind: profile.kind });
 	if (isLayerStack(profile.kind))
 		return openLayerStack({ ...session, kind: profile.kind });
 	if (
