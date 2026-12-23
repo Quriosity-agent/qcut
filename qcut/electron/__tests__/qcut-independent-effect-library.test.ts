@@ -14,12 +14,12 @@ import { tmpdir } from "node:os";
 const { categories, effects } = independentEffectLibrary();
 describe("versioned effect discovery", () => {
 	it("keeps video assets and color ramps opt-in without affecting built-ins", () => {
-		expect(effects.length).toBe(290);
+		expect(effects.length).toBe(291);
 		expect(new Set(effects.map((item) => item.effectId)).size).toBe(
 			effects.length
 		);
-		expect(effects.filter((item) => item.supported)).toHaveLength(70);
-		expect(effects.filter((item) => item.access === "vip")).toHaveLength(129);
+		expect(effects.filter((item) => item.supported)).toHaveLength(71);
+		expect(effects.filter((item) => item.access === "vip")).toHaveLength(130);
 		for (const item of effects) {
 			expect(item.installed).toBe(item.supported);
 			expect(item.requiresAlgorithm).toBe(false);
