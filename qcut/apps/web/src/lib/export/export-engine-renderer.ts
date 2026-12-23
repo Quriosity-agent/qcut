@@ -305,6 +305,8 @@ export interface RenderContext {
 	 */
 	strictMediaErrors?: boolean;
 	isolatedCompositor?: boolean;
+	/** A rolling preview replaces its canvas at each segment but retains ordered effect history. */
+	independentSequenceScope?: object;
 	ctx: CanvasRenderingContext2D;
 	canvas: HTMLCanvasElement;
 	tracks: import("@/types/timeline").TimelineTrack[];
