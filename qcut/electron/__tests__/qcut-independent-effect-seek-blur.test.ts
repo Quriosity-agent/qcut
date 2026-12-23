@@ -47,6 +47,16 @@ describe.each(SEEK_BLUR_PRESETS)("multi-pass blur $kind", (profile) => {
 	});
 });
 describe("blur controls", () => {
+	it("holds the tail after the last full cross flash cycle", () => {
+		const args = {
+			kind: "cross-shake" as const,
+			values: [0.2, 1, 1],
+			duration: 3.5,
+		};
+		expect(blurTiming({ ...args, seconds: 2.5 })).toEqual([1, 1]);
+		expect(blurTiming({ ...args, seconds: 3 })).toEqual([0, 0]);
+	});
+
 	it("holds the midnight blur before the overlay switches", () => {
 		const frame = (seconds: number) =>
 			blurTiming({ kind: "midnight", values: [], duration: 3, seconds });
