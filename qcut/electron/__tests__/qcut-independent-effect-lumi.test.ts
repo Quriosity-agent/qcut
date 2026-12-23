@@ -85,11 +85,11 @@ describe("single-pass local materials", () => {
 			})
 		).rejects.toThrow(/Unsupported/);
 	});
-	it("accepts only static shader literals and maps the projected texture coordinates", () => {
+	it("accepts only static shader literals and preserves interpolated mesh UVs", () => {
 		const text =
 			"exports.source=`precision highp float;varying vec2 vUv;void main(){vec4 sample=texture2D(tex,vUv);gl_FragColor=sample;}`;";
 		const source = adaptLumiFragment({ text });
-		expect(source).toContain("0.99934");
+		expect(source).not.toContain("#define vUv");
 		expect(source).toContain("qcutSample");
 		expect(source).not.toMatch(/precision|highp/);
 		for (const invalid of [
@@ -100,6 +100,20 @@ describe("single-pass local materials", () => {
 		])
 			expect(() => adaptLumiFragment({ text: invalid })).toThrow();
 	});
+});
+it("folds the common fade without rewriting other spans", () => {
+	const text =
+		"exports.source=`varying vec2 vUv; const float fadeInEnd = 0.1; const float fadeOutStart = 0.9;float p=(progress - fadeInEnd)/(fadeOutStart - fadeInEnd);`;";
+	expect(adaptLumiFragment({ text })).toContain(
+		"(progress - fadeInEnd) * 1.25"
+	);
+	expect(adaptLumiFragment({ text: text.replace("0.9;", "0.95;") })).toContain(
+		"(fadeOutStart - fadeInEnd)"
+	);
+});
+it("preserves progress at a fast cycle boundary", () => {
+	const { progress } = lumiClock({ seconds: 2, speed: 0.84, clock: "linear" });
+	expect(Math.fround(progress)).toBe(Math.fround(1 / 99));
 });
 describe("authored material clock", () => {
 	it("wraps at each speed and seeks without history", () => {
