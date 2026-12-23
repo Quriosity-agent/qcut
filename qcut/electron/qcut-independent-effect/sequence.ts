@@ -59,17 +59,19 @@ function axis({
 	texels,
 	span,
 	stride,
+	origin = 0.5,
 }: {
 	size: number;
 	texels: number;
 	span: number;
 	stride: number;
+	origin?: number;
 }) {
 	const first = new Int32Array(size);
 	const last = new Int32Array(size);
 	const weight = new Uint16Array(size);
 	for (let n = 0; n < size; n++) {
-		const coord = (n + 0.5 - size / 2) * span + texels / 2 - 0.5;
+		const coord = (n + 0.5 - size * origin) * span + texels * origin - 0.5;
 		const start = Math.floor(coord);
 		first[n] = Math.max(0, Math.min(texels - 1, start)) * stride;
 		last[n] = Math.max(0, Math.min(texels - 1, start + 1)) * stride;
@@ -96,6 +98,8 @@ export function createSequenceBlend({
 		| "counterClockwise"
 		| "stretchTexture"
 		| "alphaFirst"
+		| "anchor"
+		| "opacitySquared"
 	>;
 	width: number;
 	height: number;
@@ -120,7 +124,14 @@ export function createSequenceBlend({
 			: profile.rotate === "landscape" && width > height;
 	const drawWidth = rotate ? layoutHeight : layoutWidth;
 	const drawHeight = rotate ? layoutWidth : layoutHeight;
-	const scale = Math.min(drawWidth / width, drawHeight / height);
+	const bottomAligned = profile.anchor === "bottom";
+	const topAligned = profile.anchor === "landscapeTop" && width > height;
+	const scale = bottomAligned
+		? drawWidth / width
+		: Math.min(drawWidth / width, drawHeight / height);
+	const firstRow = bottomAligned
+		? Math.max(0, Math.ceil(height - drawHeight / scale - 0.5))
+		: 0;
 	const ySign = profile.flipY ? -1 : 1;
 	const turn = profile.counterClockwise ? -1 : 1;
 	const columns = rotate ? textureHeight : textureWidth;
@@ -136,6 +147,7 @@ export function createSequenceBlend({
 	});
 	const vertical = axis({
 		size: height,
+		origin: bottomAligned ? 1 : topAligned ? 0 : 0.5,
 		texels: rows,
 		span:
 			(profile.stretchTexture ? rows / height : (scale * rows) / drawHeight) *
@@ -143,8 +155,14 @@ export function createSequenceBlend({
 		stride: rotate ? 4 : textureWidth * 4,
 	});
 	// Some atlases scale alpha before unpremultiplication, which clips saturated texels.
-	const opacity = profile.alphaFirst ? 1 : Math.fround(secondaryValue);
-	const mask = profile.alphaFirst ? Math.fround(secondaryValue) : 1;
+	const strength = Math.fround(secondaryValue);
+	const mask = profile.alphaFirst ? strength : 1;
+	// Scaling both unpremultiplied color and alpha squares the screen intensity.
+	const opacity = profile.alphaFirst
+		? 1
+		: profile.opacitySquared
+			? strength * strength
+			: strength;
 	const sample = new Float64Array(4);
 	return ({ input, frame }: { input: Uint8Array; frame: Uint8Array }) => {
 		if (
@@ -153,8 +171,8 @@ export function createSequenceBlend({
 		)
 			throw new RangeError("Unexpected sequence buffer size.");
 		const result = new Uint8ClampedArray(input);
-		let pixel = 0;
-		for (let y = 0; y < height; y++) {
+		let pixel = firstRow * width * 4;
+		for (let y = firstRow; y < height; y++) {
 			const top = vertical.first[y];
 			const bottom = vertical.last[y];
 			const dy = vertical.weight[y];
