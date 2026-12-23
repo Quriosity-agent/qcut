@@ -1,3 +1,4 @@
+import { hasIndependentEffects } from "../export/independent-canvas-effects";
 import { desktopPreviewIdentity } from "../transitions/jianying-timeline-preview";
 import { hasMediaPortraitAdjustments } from "@qcut/editor-core";
 import type { MediaItem } from "@/stores/media/media-store-types";
@@ -90,8 +91,9 @@ export function createCanvasCompositionPreviewPlan({
 	)
 		return null;
 	const mediaById = new Map(mediaItems.map((item) => [item.id, item]));
-	let hasVideo = false;
-	let hasEdits = false;
+	const independent = hasIndependentEffects({ tracks });
+	let hasVisual = false;
+	let hasEdits = independent;
 	for (const track of tracks) {
 		if (track.hidden || track.type === "audio") continue;
 		if (
@@ -104,10 +106,19 @@ export function createCanvasCompositionPreviewPlan({
 			return null;
 		for (const element of track.elements) {
 			if (element.hidden) continue;
+			if (
+				element.type === "effect" &&
+				element.effect?.engine === "qcut-independent"
+			)
+				continue;
 			if (element.type !== "media") return null;
 			const media = mediaById.get(element.mediaId);
 			if (media?.type === "audio") continue;
-			if (media?.type !== "video" || !media.url) return null;
+			if (
+				!media?.url ||
+				!(media.type === "video" || (independent && media.type === "image"))
+			)
+				return null;
 			if (hasUnsupportedCanvasVisuals({ element })) return null;
 			const adjustments =
 				resolveMediaVisualProperties(element).portraitAdjustments;
@@ -132,7 +143,7 @@ export function createCanvasCompositionPreviewPlan({
 					}))
 			)
 				return null;
-			hasVideo = true;
+			hasVisual = true;
 			hasEdits ||=
 				hasMediaVisualEdits(element) ||
 				hasMediaPortraitAdjustments({
@@ -140,7 +151,7 @@ export function createCanvasCompositionPreviewPlan({
 				});
 		}
 	}
-	if (!hasVideo) return null;
+	if (!hasVisual) return null;
 	const snapshotTracks = structuredClone(tracks);
 	const snapshotMedia = mediaItems.map((item) => ({ ...item }));
 	const renderIndex = buildExportRenderIndex({
