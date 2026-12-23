@@ -4,6 +4,7 @@ import { openCameraSession } from "../qcut-independent-effect/camera-session.js"
 import * as host from "../qcut-independent-effect/lumi-host.js";
 import { createLens } from "../qcut-independent-effect/lens.js";
 import { createRewind } from "../qcut-independent-effect/rewind.js";
+import { createTravel } from "../qcut-independent-effect/travel.js";
 const width = 37;
 const height = 19;
 const input = Uint8Array.from(
@@ -40,6 +41,10 @@ describe.skipIf(process.platform !== "darwin")(
 			{ kind: "hex-lens", values: [0.3, 0.72, 0.67, 1] },
 			{ kind: "bubble-lens", values: [] },
 			{ kind: "bubble-lens", values: [0.87, 1] },
+			{ kind: "radial-push", values: [] },
+			{ kind: "radial-push", values: [0.53] },
+			{ kind: "ramp-view", values: [] },
+			{ kind: "ramp-view", values: [0.84] },
 			{ kind: "rewind-view", values: [] },
 			{ kind: "rewind-view", values: [0.62] },
 		] as const;
@@ -51,7 +56,9 @@ describe.skipIf(process.platform !== "darwin")(
 			const render =
 				kind === "rewind-view"
 					? createRewind(settings)
-					: createLens({ ...settings, kind });
+					: kind === "ramp-view" || kind === "radial-push"
+						? createTravel({ ...settings, kind })
+						: createLens({ ...settings, kind });
 			const controller = new AbortController();
 			const session = await openCameraSession({
 				...settings,
@@ -61,7 +68,9 @@ describe.skipIf(process.platform !== "darwin")(
 			if (!session) throw new Error("Expected a compiled camera host.");
 			const sample = { input, duration: 2, seconds: 0.241 };
 			try {
-				const args = [0.241, 0.62, 1.281, 2.91, 0.241].map((seconds) => ({
+				const args = [
+					0.241, 0.62, 0.684, 1.281, 1.448, 1.951, 2.151, 2.91, 0.241,
+				].map((seconds) => ({
 					...sample,
 					seconds,
 				}));
