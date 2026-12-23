@@ -61,8 +61,8 @@ export function StabilizedVideoCanvas({
 		let cancelled = false;
 		let animationFrame = 0;
 		let lastDrawnTime = Number.NaN;
-		const draw = () => {
-			if (cancelled) return;
+		const draw = (event?: Event) => {
+			if (cancelled || timeSource.seeking) return;
 			if (source instanceof HTMLVideoElement && source.readyState < 2) return;
 			if (source instanceof HTMLImageElement && !source.complete) return;
 			const sourceTime = timeSource.currentTime + sourceTimeOffset;
@@ -79,7 +79,11 @@ export function StabilizedVideoCanvas({
 			});
 			lastDrawnTime = sourceTime;
 			canvas.dataset.sourceTime = String(sourceTime);
-			canvas.dispatchEvent(new Event(COLOR_PREVIEW_SOURCE_FRAME_EVENT));
+			canvas.dispatchEvent(
+				new CustomEvent(COLOR_PREVIEW_SOURCE_FRAME_EVENT, {
+					detail: { seeked: event?.type === "seeked" },
+				})
+			);
 		};
 		const loop = () => {
 			if (cancelled) return;
@@ -91,12 +95,15 @@ export function StabilizedVideoCanvas({
 		};
 		draw();
 		source.addEventListener("loadeddata", draw);
+		const onSeeking = () => canvas.dispatchEvent(new Event("seeking"));
+		timeSource.addEventListener("seeking", onSeeking);
 		timeSource.addEventListener("seeked", draw);
 		timeSource.addEventListener("loadeddata", draw);
 		animationFrame = requestAnimationFrame(loop);
 		return () => {
 			cancelled = true;
 			source.removeEventListener("loadeddata", draw);
+			timeSource.removeEventListener("seeking", onSeeking);
 			timeSource.removeEventListener("seeked", draw);
 			timeSource.removeEventListener("loadeddata", draw);
 			cancelAnimationFrame(animationFrame);

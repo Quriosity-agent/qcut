@@ -1,3 +1,4 @@
+import { portraitModelAvailable } from "./scene-mask-source.js";
 import { dirname } from "node:path";
 import { mapWithConcurrency } from "../lib/map-with-concurrency.js";
 import type {
@@ -77,13 +78,16 @@ export function supportsIndependentLut({
 
 export function selectIndependentCatalog({
 	catalog,
-	maskProvider,
-	v50MaskProvider = maskProvider,
+	maskProvider: override,
+	portraitReady = portraitModelAvailable(),
+	v50MaskProvider = override ?? filterSkinProvider({ skinModel: "v50" }),
 }: {
 	catalog: JianyingFilterCatalogExport;
 	maskProvider?: FilterSkinProvider;
+	portraitReady?: boolean;
 	v50MaskProvider?: FilterSkinProvider;
 }): JianyingFilterCatalogExport {
+	const maskProvider = override ?? filterSkinProvider();
 	const fog: JianyingFilterCatalogCard = {
 		resourceId: QCUT_FOG_RESOURCE,
 		version: QCUT_FOG_VERSION,
@@ -113,6 +117,13 @@ export function selectIndependentCatalog({
 		const profile = findIndependentGraphProfile({
 			identity: { resourceId: card.resourceId, version: card.version! },
 		});
+		if (
+			!portraitReady &&
+			(profile?.kind === "portrait-dual-lut" || profile?.kind === "polarizer")
+		)
+			return [];
+		if (profile?.dualLut && !profile.dualLut.skinModel && !maskProvider)
+			return [];
 		const selectedProvider = profile?.dualLut
 			? skinProfileProvider({
 					...profile,
@@ -164,9 +175,41 @@ function portableMetadata({
 			"implementation" | "requirements" | "lutCount"
 	  >
 	| undefined {
-	if (profile.kind === "steam-sequence")
+	if (profile.kind === "portrait-dual-lut")
+		return {
+			implementation: "shader",
+			lutCount: 0,
+			requirements: ["blit", "matting"],
+		};
+	if (profile.dualLut?.emptySaliency)
+		return {
+			implementation: "face-ai",
+			lutCount: 0,
+			requirements: [
+				"blit",
+				"matting",
+				"scene_recognition",
+				"script",
+				"skin_seg",
+			],
+		};
+	if (profile.kind === "polarizer")
+		return {
+			implementation: "shader",
+			lutCount: 0,
+			requirements: ["blit", "matting", "sky_seg"],
+		};
+	if (profile.kind === "paradise-film")
+		return { implementation: "shader", lutCount: 0, requirements: ["blit"] };
+	if (profile.kind === "steam-sequence" || profile.kind === "vinyl-grain")
 		return { implementation: "shader", lutCount: 0 };
-	if (profile.kind === "paper-soft-light")
+	if (profile.kind === "atmospheric-blur")
+		return {
+			implementation: "face-ai",
+			requirements: ["blit", "skin_seg"],
+			lutCount: 0,
+		};
+	if (profile.kind === "paper-soft-light" || profile.kind === "vintage-detail")
 		return {
 			implementation: "dual-lut",
 			requirements: ["blit", "skin_seg"],
@@ -227,8 +270,10 @@ async function includeLocalGraphPackages({
 
 let cached:
 	| {
-			maskProvider: FilterSkinProvider;
+			maskProvider?: FilterSkinProvider;
+			v50MaskProvider?: FilterSkinProvider;
 			v50Root?: string;
+			portraitReady: boolean;
 			packageRoots?: string;
 			expires: number;
 			result: Promise<JianyingFilterCatalogExport>;
@@ -247,12 +292,15 @@ export function listIndependentFilters({
 		v50MaskProvider === "jianying-local-skin-v1"
 			? undefined
 			: configuredV50Root();
+	const portraitReady = portraitModelAvailable();
 	const packageRoots = JSON.stringify(jianyingFilterCacheRoots());
 	if (
 		refresh ||
 		!cached ||
 		cached.maskProvider !== maskProvider ||
+		cached.v50MaskProvider !== v50MaskProvider ||
 		cached.v50Root !== v50Root ||
+		cached.portraitReady !== portraitReady ||
 		cached.packageRoots !== packageRoots ||
 		Date.now() >= cached.expires
 	) {
@@ -261,14 +309,21 @@ export function listIndependentFilters({
 				includeLocalGraphPackages({ catalog, includeV50: Boolean(v50Root) })
 			)
 			.then((catalog) =>
-				selectIndependentCatalog({ catalog, maskProvider, v50MaskProvider })
+				selectIndependentCatalog({
+					catalog,
+					maskProvider,
+					v50MaskProvider,
+					portraitReady,
+				})
 			)
 			.catch((error) => {
 				if (cached?.result === result) cached = undefined;
 				throw error;
 			});
 		cached = {
+			portraitReady,
 			maskProvider,
+			v50MaskProvider,
 			v50Root,
 			packageRoots,
 			result,

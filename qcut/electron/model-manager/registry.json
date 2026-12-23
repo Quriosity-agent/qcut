@@ -1867,6 +1867,28 @@
 			"member": "jianying-model-pytorch/onnx-phase4/dance/model.onnx",
 			"offset": 56635539,
 			"compressedBytes": 5660721
+		},
+		{
+			"id": "onnx-1aeb567d9d",
+			"format": "onnx",
+			"label": "滤镜人像抠图 v15",
+			"group": "vision",
+			"status": "experimental",
+			"sha256": "1aeb567d9d42a363fcc37ecb34c0f9f49aaf453c3f5d7e251bea9f87a3c017be",
+			"bytes": 830131,
+			"asset": "portrait-v15.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-ab9c34c64c",
+			"format": "onnx",
+			"label": "天空分割 SkySeg",
+			"group": "vision",
+			"status": "experimental",
+			"sha256": "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
+			"bytes": 175997079,
+			"asset": "skyseg.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -1899,6 +1921,18 @@
 			"tag": "filter-skin-v5.0.0",
 			"sha256": "2f31d79c49100fbc5e35609a891c8959f1ba8d6265b72fe68be93effca0be383",
 			"bytes": 2100807
+		},
+		{
+			"name": "portrait-v15.onnx",
+			"tag": "filter-scenes-v1.0.0",
+			"sha256": "1aeb567d9d42a363fcc37ecb34c0f9f49aaf453c3f5d7e251bea9f87a3c017be",
+			"bytes": 830131
+		},
+		{
+			"name": "skyseg.onnx",
+			"tag": "filter-scenes-v1.0.0",
+			"sha256": "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
+			"bytes": 175997079
 		}
 	],
 	"support": [

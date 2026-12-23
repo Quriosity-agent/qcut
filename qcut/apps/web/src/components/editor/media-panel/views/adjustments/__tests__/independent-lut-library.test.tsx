@@ -30,6 +30,17 @@ beforeEach(() => {
 	});
 });
 describe("independent local LUT library", () => {
+	it("reloads when Model Manager activates the runtime and cleans up on unmount", async () => {
+		const { unmount } = render(<IndependentLutLibrary onApply={vi.fn()} />);
+		await screen.findByText("本地滤镜 · 40");
+		list.mockResolvedValueOnce({ count: 1, cards: cards.slice(0, 1) });
+		fireEvent(window, new CustomEvent("qcut:beauty-runtime-installed"));
+		await screen.findByText("本地滤镜 · 1");
+		expect(list).toHaveBeenLastCalledWith({ refresh: true });
+		unmount();
+		fireEvent(window, new CustomEvent("qcut:beauty-runtime-installed"));
+		expect(list).toHaveBeenCalledTimes(2);
+	});
 	it("shows intensity and comparison controls for the CPU cinematic soft glow card", async () => {
 		const change = vi.fn();
 		const enabled = vi.fn();

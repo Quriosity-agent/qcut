@@ -1,0 +1,71 @@
+"""Consume top-down RGBA and return top-down single-channel scene masks."""
+
+import hashlib
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import onnxruntime as ort
+
+from filter_portrait import PortraitSequence
+from filter_skin_worker import HEADER, input_frames
+
+MODELS = {
+    "portrait": ("portrait-v15.onnx", 830131, "1aeb567d9d42a363fcc37ecb34c0f9f49aaf453c3f5d7e251bea9f87a3c017be"),
+    "sky": ("skyseg.onnx", 175997079, "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39"),
+}
+RGB_MEAN = np.array([.485, .456, .406], np.float32)
+RGB_STD = np.array([.229, .224, .225], np.float32)
+
+
+def load_session(*, kind, path):
+    name, size, digest = MODELS[kind]
+    model = Path(path) / name
+    if model.is_symlink() or not model.is_file() or model.stat().st_size != size:
+        raise ValueError("Install Portrait and Sky Masks in Local Models")
+    with model.open("rb") as handle:
+        data = handle.read(size + 1)
+    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("scene model identity mismatch")
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 4 if kind == "sky" else 2
+    return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
+
+
+def sky_mask(*, rgba, session):
+    pixels = cv2.resize(rgba[..., :3], (320, 320))
+    rgb = (pixels.astype(np.float32) / 255 - RGB_MEAN) / RGB_STD
+    prediction = session.run(["1959"], {"input.1": rgb.transpose(2, 0, 1)[None]})[0]
+    if prediction.shape != (1, 1, 320, 320) or not np.isfinite(prediction).all():
+        raise ValueError("invalid sky segmentation output")
+    return np.uint8(prediction[0, 0].clip(0, 1) * 255)
+
+
+class SceneSegmenter:
+    def __init__(self, *, kind, path, short):
+        if kind not in MODELS or short not in ((320,) if kind == "sky" else (192, 360)):
+            raise ValueError("unsupported scene sampling profile")
+        if cv2.__version__ != "4.12.0":
+            raise ValueError("expected OpenCV 4.12.0")
+        cv2.setNumThreads(1)
+        self.session = load_session(kind=kind, path=path)
+        self.portrait = (PortraitSequence(session=self.session, short=short)
+                         if kind == "portrait" else None)
+
+    def frame(self, rgba):
+        if self.portrait is not None:
+            return self.portrait.frame(rgba=rgba)
+        return sky_mask(rgba=rgba, session=self.session)
+
+
+def serve(*, reader, writer, segmenter):
+    for rgba in input_frames(reader=reader):
+        mask = segmenter.frame(rgba)
+        writer.write(HEADER.pack(mask.shape[1], mask.shape[0]) + mask.tobytes())
+        writer.flush()
+
+
+if __name__ == "__main__":
+    worker = SceneSegmenter(kind=sys.argv[3], path=sys.argv[2], short=int(sys.argv[1]))
+    serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, segmenter=worker)

@@ -2724,13 +2724,38 @@
 		},
 		{
 			"path": "research/filter_skin_sampling.py",
-			"bytes": 1948,
-			"sha256": "628e6e09d53c5de8404c922392454aae29c99b671dd1f33d5f8c72fa22ea2d7e"
+			"bytes": 2088,
+			"sha256": "1ec4c5915ffe99464784386022348d35c1de903da55c7ae28f9ca4e2c485bbba"
+		},
+		{
+			"path": "research/filter_portrait_flow.py",
+			"bytes": 2471,
+			"sha256": "b4ae41f9fc518ccf846e8e19ae83d63ceb042f7349b7a50cbf542216547d2d78"
+		},
+		{
+			"path": "research/filter_portrait.py",
+			"bytes": 6851,
+			"sha256": "ec51795515222deec04c576145849965a7d3eab00e6928732761906265a3a998"
+		},
+		{
+			"path": "research/filter_scene_worker.py",
+			"bytes": 2838,
+			"sha256": "d4885129aa24d21cbe87e4cf4809e4ccd0646cd092ce2720cb30e19e86ebdc7f"
+		},
+		{
+			"path": "research/tests/test_filter_portrait_flow.py",
+			"bytes": 3084,
+			"sha256": "d6376f0bbaa160d4bc90ac3d4ba1a80a5d66d4bf2ca46d00b492aa41ae9c236c"
+		},
+		{
+			"path": "research/tests/test_filter_scene_worker.py",
+			"bytes": 6521,
+			"sha256": "2452c3e21d59090010abef8bec1bbddc281534f143a56ef4f147fdf30c1fed5a"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
-			"bytes": 6800,
-			"sha256": "7e5d6c33b95cfdd55417cb8ba913f1d83b8cbc34389a51e38f01ef6262099ec4"
+			"bytes": 8506,
+			"sha256": "95ac256d89b677ef096e9c80f98de724bdb6f9c8c71902c6555a3e2a64a82a03"
 		},
 		{
 			"path": "research/filter_skin_sequence.py",
@@ -2744,8 +2769,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_skin_worker.py",
-			"bytes": 11261,
-			"sha256": "d90c540e74aebae22bddec1ef81fcda27e2c9399a146464e8c266200dabb6f4e"
+			"bytes": 14435,
+			"sha256": "f7277b238106ad49dc1e2e83f4407156b5f539b4c750cd1219f1c77e2f2dbb84"
 		},
 		{
 			"path": "research/tests/test_filter_skin_sequence.py",
@@ -3643,6 +3668,16 @@
 				"research/tests/test_body_coreml_capability_worker.py"
 			],
 			"reason": "Reuse a bounded resident capability inspector while validating model, helper and owned-source bytes for every request, including same-size same-mtime CPU archive changes. Keep inspection separate from rendering and restart on executable, source or environment changes. Add optional validated outerRequestId transport metadata to correlate editor requests with workers without changing render inputs, sequence history or output pixels. Tests cover repeated verification, malformed requests, failures and transport-only behavior. No private models or native assets are included."
+		},
+		{
+			"files": [
+				"research/filter_portrait_flow.py",
+				"research/filter_portrait.py",
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_portrait_flow.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Provide independent portrait tracking and sky inference for filters. ONNX bytes are installed separately through Model Manager."
 		},
 		{
 			"files": [

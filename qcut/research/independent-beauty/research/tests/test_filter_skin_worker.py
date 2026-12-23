@@ -1,4 +1,6 @@
 import hashlib
+import os
+from tempfile import TemporaryDirectory
 from io import BytesIO
 import json
 from pathlib import Path
@@ -41,6 +43,32 @@ class FilterSkinInputTests(unittest.TestCase):
                 (360, 641, 360, (360, 641)), (1, 1, 360, (1, 1))):
             with self.subTest(size=(width, height), short=short):
                 self.assertEqual(worker.blit_size(width=width, height=height, short=short), expected)
+
+    def test_swing_sampling_is_top_down_two_stage_q11(self):
+        for width, height, short, size in ((854, 480, 128, (398, 224)),
+                                           (480, 854, 128, (224, 398)),
+                                           (854, 480, 360, (640, 360))):
+            with self.subTest(width=width, height=height, short=short):
+                pixels = np.random.default_rng(74).integers(0, 256, (height, width, 4), dtype=np.uint8)
+                self.assertEqual(worker.blit_size(width=width, height=height, short=short, swing=True), size)
+                resized = resize_rgba(frame=pixels, size=size)
+                mask = (224, 128) if width > height else (128, 224)
+                expected = resize_rgba(frame=resized, size=mask)[:, :, 2::-1].astype(np.int16) - 128
+                tensor = worker.filter_tensor(rgba=pixels, short=short, swing=True)
+                np.testing.assert_array_equal(tensor[0], expected)
+
+    def test_swing_wire_restores_bottom_up_mask_and_rejects_wrong_backend(self):
+        pixels = np.zeros((128, 128, 4), dtype=np.uint8)
+        alpha = np.arange(128, dtype=np.uint8)[:, None].repeat(128, axis=1)
+        sequence = Mock(backend="coreml")
+        sequence.process.return_value = alpha
+        with patch.object(worker, "native_images", return_value={"loaded_images": [], "private_native_images": []}):
+            mask = worker.render(rgba=pixels, short=128, runtime=Path("."), sequence=sequence, swing=True)
+        np.testing.assert_array_equal(mask, alpha[::-1])
+        for backend in ("v50", "cpu"):
+            with self.assertRaisesRegex(ValueError, "Swing sampling requires Core ML"):
+                worker.serve(reader=BytesIO(), writer=BytesIO(), short=360, runtime=Path("."),
+                             backend=backend, swing=True)
 
     def test_filter_profiles_cover_both_orientations_without_expanding_beauty(self):
         shapes = {(128, n) for n in range(128, 257, 16)} | {(n, 128) for n in range(128, 257, 16)}
@@ -93,6 +121,25 @@ class FilterSkinInputTests(unittest.TestCase):
 
 
 class FilterSkinWorkerTests(unittest.TestCase):
+    def test_supplemental_models_require_exact_bytes_and_cannot_replace_beauty(self):
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {"QCUT_FILTER_V51_SHAPES": folder}):
+            path = Path(folder) / "skin-mask-integer-192x128.onnx"
+            args = dict(runtime=folder, width=192, height=128)
+            with self.assertRaisesRegex(ValueError, "Local Models"):
+                worker.session_for(**args)
+            data = bytes(worker.V51_EXTRA_BYTES)
+            path.write_bytes(data)
+            with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                worker.session_for(**args)
+            with patch.dict(worker.FILTER_MODELS, {(192, 128): hashlib.sha256(data).hexdigest()}), \
+                    patch.object(worker, "skin_cpu_session", return_value=object()) as supplemental:
+                self.assertIs(worker.session_for(**args), supplemental.return_value)
+                supplemental.assert_called_once_with(data=data, shape=[1, 128, 192, 3])
+            with patch.object(worker, "load_skin_session", return_value=("verified", None, None)) as loader:
+                self.assertEqual(worker.session_for(runtime=folder, width=128, height=128), "verified")
+                loader.assert_called_once()
+            worker.session_for.cache_clear()
+
     def setUp(self):
         self.runtime = Path("synthetic-worker-runtime")
         self.addCleanup(cv2.setNumThreads, cv2.getNumThreads())

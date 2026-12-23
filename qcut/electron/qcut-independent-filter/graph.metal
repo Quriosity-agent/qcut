@@ -1,3 +1,18 @@
+float grainMod(float n, float period) {
+    return n - period * floor(n / period);
+}
+
+// Interpolate the noise coordinates at the vertex stage. Flipping uv in the
+// fragment shader changes the sine hash by several ULPs on Apple GPUs.
+float filmGrain(float2 uv, float seconds, float amplitude) {
+    float seed = fract(sin(dot(uv, float2(12.9898, 78.233))) * 43758.546875);
+    float rate = (grainMod(seconds, 100.0) + 3.0) * 10.0 * amplitude;
+    // Preserve the multiply order under fast math. Reassociation changes the grain phase.
+    float value = fma(uv.y + seed, rate, 0.0) * (uv.x + seed);
+    float phase = (1.0 + grainMod(value, 13.0)) * (1.0 + grainMod(value, 123.0));
+    return (grainMod(phase, 0.01) - 0.005) * (16.0 * amplitude);
+}
+
 struct GraphConfig { uint kind; uint alphaWeighted; float corner; uint overlayWidth; uint overlayHeight; uint detailVariant; };
 
 float3 graphCube(texture3d<float> cube, sampler sampling, float3 color, bool texelCenters) {
@@ -22,10 +37,10 @@ float4 graphSharpen(texture2d<float> source, sampler sampling, float2 uv, consta
     return float4(clamp(sharpened, 0.0, 1.0) * original.a, original.a);
 }
 
-float4 graphBilateral(texture2d<float> source, sampler sampling, float2 uv, constant Parameters& params, bool adaptive) {
+float4 graphBilateral(texture2d<float> source, sampler sampling, float2 uv, constant Parameters& params, bool adaptive, float fixedAmount = -1.0) {
     float4 center = source.sample(sampling, uv);
-    float radius = mix(0.001, 8.0, 0.19 * params.strength);
-    float threshold = mix(0.001, 25.0, 0.31 * params.strength) / 255.0;
+    float radius = mix(0.001, 8.0, fixedAmount >= 0 ? fixedAmount : 0.19 * params.strength);
+    float threshold = mix(0.001, 25.0, fixedAmount >= 0 ? fixedAmount : 0.31 * params.strength) / 255.0;
     float3 sum = 0, weights = 0;
     // Vignette packages keep fixed uniforms; camera packages normalize the short side.
     float scale = min(params.width, params.height) / 720.0;
@@ -132,13 +147,14 @@ fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& pa
     if (graph.kind == 13 && params.stage >= 6)
         return softLightPass(source, detailBase, overlay, sampling, in.uv, 2.0 / float2(params.width, params.height),
                              params.stage - 6, params.strength, false, true);
-    if (graph.kind == 13 && params.stage == 5) {
+    if ((graph.kind == 13 && params.stage == 5) || (graph.kind == 16 && params.stage == 4)) {
         float4 color = source.sample(sampling, in.uv);
         float blue = color.b * 63.0;
         float3 a = overlay.sample(sampling, atlasCoordinates(floor(blue), color.rg)).rgb;
         float3 b = overlay.sample(sampling, atlasCoordinates(ceil(blue), color.rg)).rgb;
-        float3 graded = mix(color.rgb, mix(a, b, fract(blue)), 0.27 * params.strength);
-        return float4(graded, color.a);
+        float weight = graph.kind == 16 ? params.strength : 0.27 * params.strength;
+        float4 graded = float4(mix(color.rgb, mix(a, b, fract(blue)), weight), color.a);
+        return graph.kind == 16 ? graded * detailBase.sample(sampling, in.uv).a : graded;
     }
     if (graph.kind == 12) {
         if (params.stage < 11)
@@ -172,7 +188,14 @@ fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& pa
         return graphSmallBlur(source, sampling, in.uv,
             horizontal ? float2(distance / params.width, 0) : float2(0, distance / params.height));
     }
-    if (graph.kind == 4 || graph.kind == 13 || graph.kind == 7 || graph.kind == 8) {
+    if (graph.kind == 16 && params.stage == 5) {
+        float4 graded = source.sample(sampling, in.uv);
+        float4 original = detailBase.sample(sampling, in.uv);
+        float noise = filmGrain(in.noiseUV, params.seconds, params.strength);
+        float4 layer = rint(saturate(fma(float4(noise), graded.aaaa, graded)) * 255.0) / 255.0;
+        return layer + original * (1.0 - layer.a);
+    }
+    if (graph.kind == 16 || graph.kind == 4 || graph.kind == 13 || graph.kind == 7 || graph.kind == 8) {
         uint stage = params.stage - (graph.kind == 7 ? 2 : graph.kind == 8 ? 6 : 0);
         float4 pixel = source.sample(sampling, in.uv);
         if (stage < 2) return pixel;
@@ -212,4 +235,105 @@ fragment float4 graphFrame(VertexOutput in [[stage_in]], constant Parameters& pa
     float3 result = mix(input, graded, strength);
     if (graph.kind >= 2) result *= pixel.a;
     return float4(result, pixel.a);
+}
+
+float3 frostTint(texture2d<float> source, sampler sampling, float2 uv) {
+    constexpr float2 ring[] = {
+        {0,-10}, {5,-8}, {8,-5}, {10,0}, {8,5}, {5,8}, {0,10}, {-5,8}, {-8,5}, {-10,0}, {-8,-5}, {-5,-8},
+        {0,-6}, {-4,-4}, {-6,0}, {-4,4}, {0,6}, {4,4}, {6,0}, {4,-4}
+    };
+    float3 center = source.sample(sampling, uv).rgb;
+    float sum = center.g * 0.2;
+    float weights = 0.2;
+    for (uint i = 0; i < 20; ++i) {
+        float2 offset = ring[i] * float2(1.0 / 720, 1.0 / 1280) * (i < 12 ? 2.0 : 1.6);
+        float g = source.sample(sampling, uv + offset).g;
+        float w = (i < 12 ? 0.08 : 0.10) * saturate(1.0 - abs(g - center.g) * 3.6);
+        weights += w;
+        sum += g * w;
+    }
+    float mean = sum / weights;
+    float edge = center.g - mean + 0.5;
+    for (uint i = 0; i < 5; ++i)
+        edge = edge <= 0.5 ? edge * edge * 2.0 : 1.0 - 2.0 * (1.0 - edge) * (1.0 - edge);
+    float gain = 1.0 + pow(mean, 0.3) * 0.09;
+    float3 lifted = saturate(center * gain - edge * (gain - 1.0));
+    float3 low = mix(center, lifted, pow(center.g, 0.33));
+    float3 softened = mix(center, low, pow(center.g, 0.39));
+    // The 1.1 mix extrapolates below zero on saturated greens.
+    return pow(max(mix(center, softened, 1.1), float3(0.0)), float3(1.0 - 0.04 * 1.1));
+}
+
+// Intermediate passes use a bottom-up target. Keep the same quad diagonal
+// for sub-texel interpolation at the paper and grain sampling boundaries.
+vertex VertexOutput paradiseVertex(uint index [[vertex_id]]) {
+    constexpr float2 positions[] = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}, {-1, 1}, {1, -1}};
+    float2 p = positions[index];
+    return {float4(p, 0, 1), float2((p.x + 1) * 0.5, (1 - p.y) * 0.5), (p + 1.0) * 0.5};
+}
+
+fragment float4 paradiseFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+                              texture2d<float> source [[texture(0)]], texture2d<float> atlas [[texture(1)]],
+                              texture2d<float> layer [[texture(2)]], texture2d<float> base [[texture(3)]],
+                              sampler sampling [[sampler(0)]]) {
+    const uint stage = params.stage;
+    float2 uv = stage == 0 || stage == 9 ? in.noiseUV : in.uv;
+    float2 size = float2(params.width, params.height);
+    float4 color = source.sample(sampling, uv);
+    if (stage == 0 || stage == 8) {
+        texture2d<float> table = stage == 0 ? atlas : layer;
+        float blue = color.b * 63.0;
+        float3 low = table.sample(sampling, atlasCoordinates(floor(blue), color.rg)).rgb;
+        float3 high = table.sample(sampling, atlasCoordinates(ceil(blue), color.rg)).rgb;
+        float amount = stage == 0 ? params.strength : 1.2;
+        return float4(mix(color.rgb, mix(low, high, fract(blue)), amount), color.a);
+    }
+    if (stage == 1) {
+        float2 coord = (uv - 0.5) * size / max(size.x, size.y) + 0.5;
+        coord.y = 1.0 - coord.y;
+        float4 paper = layer.sample(sampling, coord);
+        float3 tinted = frostTint(source, sampling, uv);
+        float3 screened = 1.0 - (1.0 - paper.rgb) * (1.0 - tinted);
+        float4 original = base.sample(sampling, in.noiseUV);
+        return float4(mix(original.rgb, mix(tinted, screened, paper.a), params.strength), original.a);
+    }
+    if (stage == 2 || stage == 3) {
+        float2 step = (stage == 2 ? float2(1, 0) : float2(0, 1)) * 0.091 * 1.25 / size;
+        constexpr float weights[] = {0.2, 0.19, 0.17, 0.15, 0.13, 0.11, 0.08, 0.05, 0.02};
+        float4 sum = 0;
+        float denom = 0.2;
+        for (int i = 1; i <= 8; ++i) {
+            sum += source.sample(sampling, uv + i * step) * weights[i];
+            sum += source.sample(sampling, uv - i * step) * weights[i];
+            denom += 2.0 * weights[i];
+        }
+        return (sum + color * 0.2) / denom;
+    }
+    if (stage == 4 || stage == 5) {
+        float2 step = (stage == 4 ? float2(1, 0) : float2(0, 1)) * 1.599 / size;
+        float4 sum = color;
+        float denom = 1.0;
+        for (int i = 1; i <= 2; ++i) {
+            float weight = exp(-float(i) / 224.0);
+            sum += source.sample(sampling, uv + i * step) * weight;
+            sum += source.sample(sampling, uv - i * step) * weight;
+            denom += 2.0 * weight;
+        }
+        float4 blurred = sum / denom;
+        if (stage == 4) return blurred;
+        float4 detail = base.sample(sampling, uv);
+        return detail + (detail - blurred) * 1.2;
+    }
+    if (stage == 6)
+        return graphBilateral(source, sampling, uv, params, false, 0.408);
+    if (stage == 7) {
+        float2 grainUV = uv - 0.5;
+        grainUV.x *= size.x / size.y;
+        float3 paper = layer.sample(sampling, fract(grainUV * 3.6 + 0.5)).rgb;
+        float3 c = color.rgb;
+        float3 weight = select(sqrt(c) - c, c - c * c, paper < 0.5);
+        return float4(c + (paper * 2.0 - 1.0) * weight * 0.96, color.a);
+    }
+    float4 original = base.sample(sampling, uv);
+    return float4(mix(original.rgb, color.rgb, params.strength), original.a);
 }

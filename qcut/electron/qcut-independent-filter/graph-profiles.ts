@@ -13,8 +13,14 @@ export interface DualLutProfile {
 	skinStrength: number;
 	clampAlpha: boolean;
 	sharpen?: number;
-	cornerStages?: 3 | 9 | 11 | 15;
+	cornerStages?: 3 | 9 | 11 | 15 | 27;
+	grain?: true;
+	emptySaliency?: true;
 	softLight?: "half" | "short-720";
+}
+
+export function usesSwingGrain({ dualLut }: { dualLut?: DualLutProfile }) {
+	return dualLut?.grain === true || dualLut?.cornerStages === 27;
 }
 
 export interface IndependentGraphProfile extends IndependentFilterIdentity {
@@ -33,6 +39,12 @@ export interface IndependentGraphProfile extends IndependentFilterIdentity {
 		| "film-soft-light"
 		| "paper-soft-light"
 		| "steam-sequence"
+		| "vinyl-grain"
+		| "portrait-dual-lut"
+		| "paradise-film"
+		| "polarizer"
+		| "atmospheric-blur"
+		| "vintage-detail"
 		| "mask-invariant"
 		| "mask-invariant-sharpen"
 		| "skin-dual-lut";

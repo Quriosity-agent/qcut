@@ -38,8 +38,9 @@ def blit_rgba(*, frame, size):
     return result
 
 
-def sampled_tensor(*, rgba, size):
-    blit = blit_rgba(frame=rgba[::-1], size=size)
+def sampled_tensor(*, rgba, size, swing=False):
+    # Swing reads top-down camera pixels and uses staged Q11 on both resizes.
+    blit = resize_rgba(frame=rgba, size=size) if swing else blit_rgba(frame=rgba[::-1], size=size)
     ratio = min(256, 128 * max(size) // min(size))
     target = (ratio, 128) if size[0] >= size[1] else (128, ratio)
     mask = segmentation_size(width=target[0], height=target[1])

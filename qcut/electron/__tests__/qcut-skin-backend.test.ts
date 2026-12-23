@@ -58,12 +58,15 @@ afterEach(() => {
 describe("filter skin backend selection", () => {
 	beforeEach(() => {
 		vi.stubEnv("QCUT_FILTER_V50_ROOT", undefined);
+		vi.stubEnv("QCUT_MODEL_CACHE", "/no-installed-filter-runtime");
 	});
 
-	it("keeps the local provider by default and requires explicit ONNX selection", () => {
-		expect(filterSkinProvider({ environment: {} })).toBe(
-			"jianying-local-skin-v1"
-		);
+	it("does not silently use Jianying without managed models and honors explicit backends", () => {
+		expect(
+			filterSkinProvider({
+				environment: { QCUT_MODEL_CACHE: "/no-installed-filter-runtime" },
+			})
+		).toBeUndefined();
 		expect(
 			filterSkinProvider({ environment: { [backend]: "jianying-local" } })
 		).toBe("jianying-local-skin-v1");
@@ -126,10 +129,10 @@ describe("filter skin backend selection", () => {
 		expect(exporter).toHaveBeenCalledTimes(2);
 		vi.stubEnv(backend, "independent-coreml");
 		const coreml = await catalog.listIndependentFilters({ exporter });
-		expect(coreml.count).toBe(130);
+		expect(coreml.count).toBe(133);
 		expect(
 			coreml.cards.filter((card) => card.maskProvider === "qcut-coreml-skin-v1")
-		).toHaveLength(129);
+		).toHaveLength(132);
 		expect(
 			coreml.cards.some((card) => card.resourceId === unsupported.resourceId)
 		).toBe(false);
