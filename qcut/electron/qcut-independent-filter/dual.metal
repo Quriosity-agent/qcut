@@ -8,6 +8,21 @@ float3 sampleAtlas(texture2d<float> lut, sampler sampling, float3 color, uint mo
     return mix(lower, upper, fract(slice));
 }
 
+fragment float4 polarizerFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> mainLut [[texture(1)]],
+    texture2d<float> highlights [[texture(2)]], texture2d<float> subjectLut [[texture(4)]],
+    texture2d<float> matte [[texture(5)]], sampler sampling [[sampler(0)]]) {
+    float4 pixel = source.sample(sampling, in.uv);
+    float3 color = pixel.rgb;
+    float tone = dot(color, float3(0.299, 0.587, 0.114));
+    float3 grade = mix(color, sampleAtlas(mainLut, sampling, color, 1), params.strength);
+    float3 light = mix(color, sampleAtlas(highlights, sampling, color, 1), 0.5 * params.strength);
+    float3 portrait = mix(color, sampleAtlas(subjectLut, sampling, color, 1), params.strength);
+    // This version declares a sky pass, but only the portrait matte reaches the compositor.
+    float weight = matte.sample(sampling, float2(in.uv.x, 1.0 - in.uv.y)).r;
+    return float4(mix(mix(grade, light, smoothstep(0.7, 0.88, tone)), portrait, weight), pixel.a);
+}
+
 fragment float4 paperSoftLightFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
     texture2d<float> source [[texture(0)]], texture2d<float> atlas [[texture(1)]],
     texture2d<float> paper [[texture(2)]], sampler sampling [[sampler(0)]]) {
@@ -152,4 +167,62 @@ fragment float4 dualLightFrame(VertexOutput in [[stage_in]], constant Parameters
         return float4(mix(pixel.rgb, mix(pixel.rgb, color, pixel.a), params.strength), pixel.a);
     }
     return softLightPass(source, grade, merged, sampling, uv, step, stage - 1, params.strength, false);
+}
+
+float3 recolorHue(float3 color, float3 donor) {
+    float hi = max3(donor.r, donor.g, donor.b);
+    float lo = min3(donor.r, donor.g, donor.b);
+    float chroma = hi - lo;
+    float hue = 0;
+    if (chroma > 0) {
+        if (hi == donor.r) hue = (donor.g - donor.b) / chroma;
+        else if (hi == donor.g) hue = 2.0 + (donor.b - donor.r) / chroma;
+        else hue = 4.0 + (donor.r - donor.g) / chroma;
+    }
+    float3 wheel = abs(6.0 * fract((hue + float3(0,4,2)) / 6.0) - 3.0);
+    float maxC = max3(color.r,color.g,color.b);
+    float minC = min3(color.r,color.g,color.b);
+    return mix(float3(minC), float3(maxC), saturate(wheel - 1.0));
+}
+
+float4 gammaGauss(texture2d<float> source, sampler sampling, float2 uv, float2 step, uint radius) {
+    float4 center = pow(source.sample(sampling, uv), 2.2) * 0.099735;
+    float4 acc = 0;
+    float norm = 0.099735;
+    for (uint i = 1; i <= radius; ++i) {
+        float d = float(i) / float(radius) * 15.0;
+        float weight = 0.099735 * exp(-0.03125 * d * d);
+        acc += pow(source.sample(sampling, uv + float(i)*step), 2.2) * weight;
+        acc += pow(source.sample(sampling, uv - float(i)*step), 2.2) * weight;
+        norm += 2 * weight;
+    }
+    float4 c = pow((acc + center) / norm, 1.0 / 2.2);
+    return float4(min(c.rgb,c.a), c.a);
+}
+fragment float4 atmosphericFrame(VertexOutput in [[stage_in]], constant Parameters& params [[buffer(0)]],
+    texture2d<float> source [[texture(0)]], texture2d<float> grade [[texture(1)]],
+    texture2d<float> soft [[texture(2)]], texture2d<float> base [[texture(3)]],
+    sampler sampling [[sampler(0)]]) {
+    uint stage = params.stage;
+    float2 uv = in.uv;
+    float2 size = float2(params.width, params.height);
+    float strength = params.strength;
+    if (stage < 4 || stage == 5 || stage == 6) {
+        bool horizontal = stage == 0 || stage == 2 || stage == 5;
+        float2 step = (horizontal ? float2(1,0) : float2(0,1)) * min(size.x, size.y) / (size * 720.0);
+        return gammaGauss(source, sampling, uv, step, stage < 2 ? 4 : stage < 4 ? 28 : 2);
+    }
+    float4 layer = source.sample(sampling,uv);
+    float4 c = layer;
+    if (stage == 4 || stage == 7) {
+        c = base.sample(sampling, uv);
+        float3 dst = c.rgb / (c.a + 0.0001);
+        float3 src = layer.rgb / (layer.a + 0.0001);
+        float3 blend = stage == 4 ? 1.0 - (1.0 - dst) * (1.0 - src) : recolorHue(dst, src);
+        c.rgb = mix(c.rgb, blend * c.a, layer.a * strength);
+        if (stage == 7) return c;
+    }
+    float3 rgb = c.rgb / (c.a + 0.0001);
+    float3 mapped = sampleAtlas(stage == 4 ? soft : grade, sampling, rgb, 1);
+    return float4(mix(rgb,mapped,stage == 4 ? strength * 0.8 : strength) * c.a,c.a);
 }
