@@ -366,7 +366,6 @@ const overlays: readonly Overlay[] = [
 		"sha256":
 			"4f57f81a02d4df286c8825240036f3dd9706ee8018664a726c28503ff5866055",
 		"stretch": true,
-		"hold": true,
 	},
 	{
 		"kind": "laughter",
