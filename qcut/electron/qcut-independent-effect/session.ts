@@ -1,3 +1,4 @@
+import { prepareSequence } from "./sequence-stream.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -32,6 +33,17 @@ export async function openEffectSession({
 	signal.throwIfAborted();
 	const { width, height, frameRate } = settings;
 	const { profile, value, secondaryValue } = resolveEffectSettings(settings);
+	if (profile.family === "sequence") {
+		const draw = await prepareSequence({
+			profile,
+			width,
+			height,
+			value,
+			secondaryValue,
+			signal,
+		});
+		return { draw, close: () => Promise.resolve() };
+	}
 	if (profile.family === "plate") {
 		const directory = await mkdtemp(path.join(os.tmpdir(), "qcut-plate-"));
 		const controller = new AbortController();
