@@ -1,3 +1,4 @@
+import { ATLAS_SEQUENCES } from "./atlas-presets.js";
 import { OVERLAY_SEQUENCES } from "./overlay-sequences.js";
 import type { PresetControls } from "./animated-presets.js";
 interface Sequence {
@@ -15,6 +16,11 @@ interface Sequence {
 	textureHeight: number;
 	layoutWidth?: number;
 	layoutHeight?: number;
+	flipY?: boolean;
+	rotate?: "portrait" | "landscape";
+	counterClockwise?: boolean;
+	stretchTexture?: boolean;
+	alphaFirst?: boolean;
 	blend: "normal" | "screen" | "add" | "lighten" | "multiply";
 	size: number;
 	sha256: string;
@@ -450,4 +456,5 @@ const animatedSequences: readonly SequencePreset[] = sequences.map((item) => ({
 export const SEQUENCE_PRESETS: readonly SequencePreset[] = [
 	...animatedSequences,
 	...OVERLAY_SEQUENCES,
+	...ATLAS_SEQUENCES,
 ];
