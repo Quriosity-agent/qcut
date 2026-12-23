@@ -1,4 +1,9 @@
-import { plateTransform, type PlateLayout } from "./plate-layout.js";
+import { wipeFlag } from "./plate-treatment.js";
+import {
+	plateTransform,
+	type PlatePlacement,
+	type PlateLayout,
+} from "./plate-layout.js";
 import { applyPlateMatte, type PlateMatte } from "./plate-matte.js";
 interface PlateDimensions {
 	width: number;
@@ -8,6 +13,8 @@ interface PlateDimensions {
 	packed: boolean;
 	zoom?: number;
 	layout?: PlateLayout;
+	kind?: string;
+	placements?: readonly PlatePlacement[];
 	matte?: PlateMatte;
 	precompose?: boolean;
 	layerZoom?: boolean;
@@ -180,6 +187,8 @@ export function createPlateSampler({
 	flipY = false,
 	channelGain = 1,
 	layout,
+	kind,
+	placements,
 	matte,
 }: PlateDimensions) {
 	if (
@@ -196,6 +205,7 @@ export function createPlateSampler({
 		throw new RangeError("Invalid plate or target dimensions for YUV420p.");
 	const logicalWidth = packed ? textureWidth / 2 : textureWidth;
 	const { step, shiftX, shiftY, edge } = plateTransform({
+		placements,
 		width,
 		height,
 		scale: Math.min(logicalWidth / width, textureHeight / height),
@@ -239,19 +249,23 @@ export function createPlateSampler({
 		: undefined;
 	const stride = columns.taps.length * 4;
 	// The 101% layer transform samples an already cropped, quantized image.
+	const flag = kind === "red-flag";
 	const transform =
-		precompose || layerZoom
+		flag || precompose || layerZoom
 			? {
 					columns: samplingAxis({
 						size: width,
 						source: width,
-						scale: 1 / 1.01,
+						scale: flag ? 1 : 1 / 1.01,
 						indexed: false,
 					}),
 					rows: samplingAxis({
 						size: height,
 						source: height,
-						scale: 1 / 1.01,
+						scale: flag ? 1 / 1.12187512187512 : 1 / 1.01,
+						shift: flag
+							? (height * ((360 - 356.952392578125) / 720)) / 1.12187512187512
+							: 0,
 						indexed: false,
 					}),
 				}
@@ -267,6 +281,7 @@ export function createPlateSampler({
 			const channels = new Uint8ClampedArray(frame.buffer);
 			for (let i = 0; i < channels.length; i++) channels[i] *= channelGain;
 		}
+		if (kind === "holiday-flag") wipeFlag({ frame, width, height });
 		if (matte) applyPlateMatte({ frame, width, height, matte });
 		if (!transform) return frame;
 		return resample({
