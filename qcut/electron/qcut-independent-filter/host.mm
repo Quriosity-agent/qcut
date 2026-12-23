@@ -132,10 +132,12 @@ int main(int argc, const char* argv[]) {
             auto queue = [device newCommandQueue];
             GraphConfig graph{};
             constexpr uint32_t steamSide = 900;
+            if (graphMode) readExact(&graph, sizeof(graph));
+            const bool dualMode = graphMode && graph.kind == 11;
+            const bool dualGrain = dualMode && graph.detailVariant == 64;
             if (graphMode) {
-                readExact(&graph, sizeof(graph));
                 const bool light = graph.kind == 11 && isDualSoftLight(graph.detailVariant);
-                const bool corner = graph.kind == 11 && graph.detailVariant && !light;
+                const bool corner = graph.kind == 11 && graph.detailVariant && !light && !dualGrain;
                 const bool paper = graph.kind == 14;
                 const bool useOverlay = paper || graph.kind == 13 || graph.kind == 2 || (corner && (graph.detailVariant & 8));
                 if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15 && graph.detailVariant != 27) ||
@@ -150,16 +152,16 @@ int main(int argc, const char* argv[]) {
                 if (graph.kind == 16 && (cubeSize != 64 || graph.alphaWeighted))
                     throw std::runtime_error("Invalid vinyl grain graph");
                 if (graph.kind > 16 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
-                    graph.corner < 0 || graph.corner > 1 || (!corner && !light && graph.detailVariant > 2) ||
+                    graph.corner < 0 || graph.corner > 1 || (!corner && !light && !dualGrain && graph.detailVariant > 2) ||
                     (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
-                    (graph.kind != 0 && graph.kind != 4 && !corner && !light && graph.detailVariant) ||
+                    (graph.kind != 0 && graph.kind != 4 && !corner && !light && !dualGrain && graph.detailVariant) ||
                     graph.overlayWidth > 4096 || graph.overlayHeight > 4096 ||
                     (useOverlay && (!graph.overlayWidth || !graph.overlayHeight)) ||
                     (!useOverlay && (graph.overlayWidth || graph.overlayHeight)))
                     throw std::runtime_error("Invalid independent graph configuration");
             }
-            const bool dualMode = graphMode && graph.kind == 11;
-            const bool animatedGrain = (graphMode && graph.kind == 16) || (dualMode && graph.detailVariant == 27);
+            const bool animatedGrain = dualGrain || (graphMode && graph.kind == 16) ||
+                                       (dualMode && graph.detailVariant == 27);
             const bool steam = graphMode && graph.kind == 15;
             id<MTLTexture> vinylAtlas = nil;
             id<MTLTexture> lut;
@@ -179,9 +181,12 @@ int main(int argc, const char* argv[]) {
                     auto skin = readCube(dual.skinSize);
                     const bool atlas = dual.sampling && cubeSize == 64 && dual.skinSize == 64;
                     const bool light = isDualSoftLight(graph.detailVariant);
-                    if (graph.detailVariant && (!atlas || dual.sampling != (light ? 2u : 1u) || dual.sharpen != 0))
+                    if (dualGrain && (dual.sampling || !graph.alphaWeighted || dual.clampAlpha || dual.sharpen ||
+                                      cubeSize != 64 || dual.skinSize != 64 || dual.backgroundStrength != 1 || dual.skinStrength != 1))
+                        throw std::runtime_error("Invalid dual grain graph");
+                    if (!dualGrain && graph.detailVariant && (!atlas || dual.sampling != (light ? 2u : 1u) || dual.sharpen != 0))
                         throw std::runtime_error("Expected two 64-level tiled LUTs");
-                    shader = light ? @"dualLightFrame" : graph.detailVariant ? @"dualCornerFrame" :
+                    shader = dualGrain ? @"dualFrame" : light ? @"dualLightFrame" : graph.detailVariant ? @"dualCornerFrame" :
                         atlas ? @"dualAtlasFrame" : @"dualFrame";
                     if (atlas) {
                         lut = makeAtlas(device, values);
