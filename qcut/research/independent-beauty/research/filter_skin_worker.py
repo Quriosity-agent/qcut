@@ -1,5 +1,6 @@
 """Serial, model-only inference for QCut dual-LUT filters. Wire pixels are bottom-up on output."""
 import hashlib
+import os
 import struct
 import sys
 from functools import lru_cache
@@ -32,6 +33,7 @@ V50_MODELS = {
     (128, 224): "f3e1f52f38fee9d567bf1f34aeb1c73bc4e2423070b525937c3bc5449c6c507d",
 }
 V50_BYTES = 2_100_807
+V51_EXTRA_BYTES = 1_961_883
 BLITS = {128: 224, 360: 640}
 HEADER = struct.Struct("<II")
 
@@ -70,6 +72,19 @@ def filter_tensor(*, rgba, short):
 
 @lru_cache(maxsize=2)
 def session_for(*, runtime, width, height):
+    extra = os.environ.get("QCUT_FILTER_V51_SHAPES")
+    if extra and (width, height) not in MODELS:
+        model = Path(extra) / f"skin-mask-integer-{width}x{height}.onnx"
+        if model.is_symlink():
+            raise ValueError("linked v5.1 filter shape")
+        if model.is_file():
+            with model.open("rb") as handle:
+                data = handle.read(V51_EXTRA_BYTES + 1)
+            if len(data) != V51_EXTRA_BYTES or hashlib.sha256(data).hexdigest() != FILTER_MODELS[width, height]:
+                raise ValueError("v5.1 filter shape identity mismatch")
+            return skin_cpu_session(data=data, shape=[1, height, width, 3])
+        if not (Path(runtime) / "research" / model.name).is_file():
+            raise ValueError("Install Filter Skin Masks v5.1 in Local Models")
     session, _, _ = load_skin_session(
         runtime=runtime, width=width, height=height, expected_hash=FILTER_MODELS[width, height])
     return session
