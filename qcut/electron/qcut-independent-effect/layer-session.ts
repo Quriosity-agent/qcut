@@ -5,12 +5,7 @@ import { openTextureSequences, type TextureSequence } from "./seek-stream.js";
 import { openLayerClips, type ClipPin } from "./layer-video.js";
 import type { GraphSession } from "./seek-graph.js";
 import type { FrameTime, LayerGraph } from "./layer-composition.js";
-import {
-	compositionTime,
-	createPlateClock,
-	plateSpeed,
-	remap,
-} from "./plate.js";
+import { compositionTime, createPlateClock, remap } from "./plate.js";
 
 interface LayerTiming {
 	duration?: number;
@@ -18,6 +13,13 @@ interface LayerTiming {
 	speed?: number;
 	initialSpeed?: number;
 	primeOnce?: boolean;
+}
+// Rounding the slider to float before taking the remainder changes late Bezier segments.
+export function layerSpeed({
+	speed,
+	initialSpeed = 1,
+}: Pick<LayerTiming, "speed" | "initialSpeed">) {
+	return speed === undefined ? initialSpeed : 0.5 + 1.5 * speed;
 }
 export function imageIndex({
 	time,
@@ -84,13 +86,8 @@ export async function openLayerSession({
 	images?: (frame: FrameTime) => number[];
 	video?: (frame: FrameTime) => number[];
 }) {
-	const {
-		duration: cycle = 3,
-		loopStart = 0,
-		speed: value,
-		initialSpeed = 1,
-	} = timing;
-	const speed = plateSpeed({ profile: { initialSpeed }, value });
+	const { duration: cycle = 3, loopStart = 0 } = timing;
+	const speed = layerSpeed(timing);
 	const selected = (profile.streams ?? []).map((sequence) =>
 		selectAnimation({ sequence, width, height })
 	);
@@ -107,10 +104,9 @@ export async function openLayerSession({
 	]);
 	const clocks = clips.map((clip) =>
 		createPlateClock({
-			profile: { ...clip, initialSpeed, cycleDuration: cycle },
+			profile: { ...clip, initialSpeed: speed, cycleDuration: cycle },
 			loopStart,
 			primeOnce: timing.primeOnce,
-			value,
 			frameRate,
 		})
 	);
