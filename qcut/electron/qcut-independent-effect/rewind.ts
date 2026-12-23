@@ -86,7 +86,7 @@ function keyframe({ t }: { t: number }) {
 		...paths[ix]({ factor: ease({ keys: controls[ix], t: pos }) }),
 	};
 }
-function random({ x, y }: { x: number; y: number }) {
+export function shutterJitter({ x, y }: { x: number; y: number }) {
 	const a = f(x * f(13.517)),
 		b = f(y * f(13.517));
 	const p = a - Math.floor(a),
@@ -159,7 +159,8 @@ export function createRewind({
 					blue = 0;
 				for (let k = 0; k < 24; k++) {
 					const pos =
-						5 * (k / 23 + (random({ x: f(k + x), y: f(k * y) }) - 0.5) / 24);
+						5 *
+						(k / 23 + (shutterJitter({ x: f(k + x), y: f(k * y) }) - 0.5) / 24);
 					const ix = Math.max(0, Math.min(4, Math.floor(pos)));
 					const ox = u[ix] + (pos - ix) * (u[ix + 1] - u[ix]),
 						oy = v[ix] + (pos - ix) * (v[ix + 1] - v[ix]);
