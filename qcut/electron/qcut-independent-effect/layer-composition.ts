@@ -65,13 +65,12 @@ export function colorToAlpha({
 	});
 }
 
-const placement = layerShader({
-	body: `
+const layerSampling = `
 uniform sampler2D layer;
 uniform vec2 canvasSize;
 uniform int fit,edge,flipY;
-void main(){
- if(any(lessThan(abs(qClock.xy),vec2(.0001)))){pixel=vec4(0.);return;}
+vec4 samplePlaced(){
+ if(any(lessThan(abs(qClock.xy),vec2(.0001))))return vec4(0.);
  vec2 p = (vUv-(qClock.zw-.5))-.5;
  float ratio=canvasSize.x/canvasSize.y;
  float s=sin(qExtra.z),c=cos(qExtra.z);
@@ -90,27 +89,22 @@ void main(){
  if(edge==0)p=fract(p);
  if(edge==1)p=abs(mod(p-1.,2.)-1.);
  if(edge==3&&(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))){
-    pixel=vec4(0.);return;
+    return vec4(0.);
  }
  if(flipY==1)p.y=1.-p.y;
- pixel=texture(layer,p)*qExtra.w;
-}
-`,
-});
-const combine = layerShader({
-	body: `
-uniform sampler2D background,foreground,maskImage;
+ return texture(layer,p)*qExtra.w;
+}`;
+const compositing = `
+uniform sampler2D background,maskImage;
 uniform int blend,matte;
-void main(){
- vec2 p=vUv+qClock.yz;
- vec4 top=texture(foreground,p),base=texture(background,vUv);
- if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))top=vec4(0.);
+vec4 composite(vec4 top,float opacity){
+ vec4 base=texture(background,vUv);
  if(matte>0){
     vec4 mask=texture(maskImage,vUv);
     float weight=matte<3?mask.a:dot(mask.rgb,vec3(.299,.587,.114));
     top*=matte==2||matte==4?1.-weight:weight;
  }
- top*=qClock.x;
+ top*=opacity;
  vec3 a=top.rgb/max(top.a,.00001),b=base.rgb/max(base.a,.00001);
  vec3 color=a;
  if(blend==1)color=a+b;
@@ -124,7 +118,25 @@ void main(){
     color=mix(b-(1.-2.*a)*b*(1.-b),b+(2.*a-1.)*(contrast-b),step(.5,a));
  }
  vec3 rgb=b*base.a*(1.-top.a) + a*top.a*(1.-base.a) + color*(base.a*top.a);
- pixel=vec4(rgb,top.a+base.a*(1.-top.a));
+ return vec4(rgb,top.a+base.a*(1.-top.a));
+}`;
+const placement = layerShader({
+	body: `${layerSampling}
+void main(){pixel=samplePlaced();}`,
+});
+const placedComposite = layerShader({
+	body: `${layerSampling}
+${compositing}
+void main(){pixel=composite(samplePlaced(),1.);}`,
+});
+const combine = layerShader({
+	body: `${compositing}
+uniform sampler2D foreground;
+void main(){
+ vec2 p=vUv+qClock.yz;
+ vec4 top=texture(foreground,p);
+ if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))top=vec4(0.);
+ pixel=composite(top,qClock.x);
 }`,
 });
 const edges: Record<Edge, number> = { tile: 0, mirror: 1, clamp: 2, empty: 3 };
@@ -145,6 +157,18 @@ const mattes: Record<Matte, number> = {
 	luma: 3,
 	"luma-inverted": 4,
 };
+
+interface Backdrop {
+	background: number;
+	mode?: Blend;
+	mask?: { layer: number; mode: Matte };
+}
+function backdrop({ background, mode = "over", mask }: Backdrop) {
+	return {
+		inputs: { background, ...(mask ? { maskImage: mask.layer } : {}) },
+		uniforms: { blend: blends[mode], matte: mask ? mattes[mask.mode] : 0 },
+	};
+}
 
 export function poseClock({ pose }: { pose: Pose }) {
 	const {
@@ -218,17 +242,21 @@ export function layerGraph({
 		edge = "empty",
 		flipY = layer < 0,
 		pose = {},
+		over,
 	}: {
 		layer: number;
+		over?: Backdrop;
 		fit?: Fit;
 		edge?: Edge;
 		flipY?: boolean;
 		pose?: Pose | ((frame: FrameTime) => Pose);
 	}) {
+		const behind = over ? backdrop(over) : undefined;
 		return stage({
-			source: placement,
-			inputs: { layer },
+			source: over ? placedComposite : placement,
+			inputs: { layer, ...behind?.inputs },
 			uniforms: {
+				...behind?.uniforms,
 				canvasSize: [width, height],
 				fit: fits[fit],
 				edge: edges[edge],
@@ -245,22 +273,16 @@ export function layerGraph({
 		offset = [0, 0],
 		opacity = 1,
 		mask,
-	}: {
-		background: number;
+	}: Backdrop & {
 		foreground: number;
-		mode?: Blend;
 		offset?: readonly [number, number];
 		opacity?: number | ((frame: FrameTime) => number);
-		mask?: { layer: number; mode: Matte };
 	}) {
+		const { inputs, uniforms } = backdrop({ background, mode, mask });
 		return stage({
 			source: combine,
-			inputs: {
-				background,
-				foreground,
-				...(mask ? { maskImage: mask.layer } : {}),
-			},
-			uniforms: { blend: blends[mode], matte: mask ? mattes[mask.mode] : 0 },
+			inputs: { foreground, ...inputs },
+			uniforms,
 			clock: (frame) => [
 				typeof opacity === "function" ? opacity(frame) : opacity,
 				...offset,
