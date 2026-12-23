@@ -7,6 +7,10 @@ struct ScreenPasses {
     int unit = 0;
     float radius = 0;
     bool diagonal = false;
+    bool singlePass = false;
+    bool quad = false;
+    int passWidth = 0;
+    int passHeight = 0;
 
     bool prepare(GLuint program, NSDictionary *options, int width, int height) {
         NSArray *textures = options[@"textures"];
@@ -27,33 +31,42 @@ struct ScreenPasses {
         }
         glActiveTexture(GL_TEXTURE0);
         radius = [options[@"radius"] floatValue];
-        if (!radius) return true;
-        if (radius < 0 || radius > 2 || ![options[@"kernelVertex"] isKindOfClass:[NSString class]] ||
+        singlePass = [options[@"singlePass"] boolValue];
+        if (!radius && !singlePass) return true;
+        NSString *vertex = options[@"kernelVertex"];
+        if (radius < 0 || radius > 2 || (vertex && ![vertex isKindOfClass:[NSString class]]) ||
             ![options[@"kernel"] isKindOfClass:[NSString class]]) return false;
         glUniform1i(glGetUniformLocation(program, "outsideImageTexture"), ++unit);
-        blur = loadProgram(options[@"kernel"], [options[@"kernelVertex"] UTF8String]);
+        blur = loadProgram(options[@"kernel"], vertex.UTF8String);
         if (!blur) return false;
         diagonal = [options[@"diagonal"] boolValue];
         bool referenceSize = [options[@"referenceSize"] boolValue];
-        glUniform2f(glGetUniformLocation(blur, "inputSize"), referenceSize ? 720 : width, referenceSize ? 1280 : height);
-        for (int i = 0; i < 2; ++i) {
-            images[i] = texture(width, height);
+        quad = [options[@"screenQuad"] boolValue];
+        bool half = [options[@"halfResolution"] boolValue];
+        passWidth = half ? std::max(1, width / 2) : width;
+        passHeight = half ? std::max(1, height / 2) : height;
+        glUniform2f(glGetUniformLocation(blur, "inputSize"), referenceSize ? 720 : passWidth, referenceSize ? 1280 : passHeight);
+        for (int i = 0; i < (singlePass ? 1 : 2); ++i) {
+            images[i] = texture(passWidth, passHeight);
             targets[i] = target(images[i]);
             if (!targets[i]) return false;
         }
         return true;
     }
 
-    void process(GLuint input, int width, int height) {
+    void process(GLuint input, float progress) {
         if (!blur) return;
         glUseProgram(blur);
         GLint scale = glGetUniformLocation(blur, "u_scale");
         glUniform2f(scale, radius, diagonal ? radius : 0);
-        draw(blur, targets[0], input, width, height);
-        glUniform2f(scale, diagonal ? radius : 0, radius);
-        draw(blur, targets[1], images[0], width, height);
+        glUniform1f(glGetUniformLocation(blur, "progress"), progress);
+        draw(blur, targets[0], input, passWidth, passHeight, false, quad);
+        if (!singlePass) {
+            glUniform2f(scale, diagonal ? radius : 0, radius);
+            draw(blur, targets[1], images[0], passWidth, passHeight, false, quad);
+        }
         glActiveTexture(GL_TEXTURE0 + unit);
-        glBindTexture(GL_TEXTURE_2D, images[1]);
+        glBindTexture(GL_TEXTURE_2D, images[singlePass ? 0 : 1]);
         glActiveTexture(GL_TEXTURE0);
     }
 };
