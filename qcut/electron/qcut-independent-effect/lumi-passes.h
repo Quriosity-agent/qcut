@@ -34,6 +34,7 @@ struct HistoryInput {
 struct Stage {
     Mesh mesh;
     bool custom = false;
+    bool sourceAlpha = false;
     GLuint program = 0;
     GLuint framebuffer = 0;
     GLuint output = 0;
@@ -113,6 +114,8 @@ static int run(NSDictionary *config, int width, int height) {
         NSString *vertex = pass[@"vertex"];
         if (vertex && (![vertex isKindOfClass:[NSString class]] || !vertex.length)) return 15;
         stage.custom = vertex != nil;
+        if (pass[@"sourceAlpha"] && ![pass[@"sourceAlpha"] isKindOfClass:[NSNumber class]]) return 15;
+        stage.sourceAlpha = [pass[@"sourceAlpha"] boolValue];
         if (pass[@"mesh"] && (!stage.custom ||
             !stage.mesh.prepare(pass[@"mesh"],vao,storage,maxStorage))) return 15;
         stage.program = loadProgram(pass[@"source"],vertex.UTF8String);
@@ -182,10 +185,15 @@ static int run(NSDictionary *config, int width, int height) {
             }
             glActiveTexture(GL_TEXTURE0);
             GLuint first = stage.inputs.empty() ? original : stage.inputs[0];
+            if (stage.sourceAlpha) {
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ZERO);
+            }
             if (stage.custom)
                 stage.mesh.render(vao, stage.framebuffer, first, stage.width, stage.height);
             else
                 draw(stage.program,stage.framebuffer,first,stage.width,stage.height,false,true);
+            if (stage.sourceAlpha) glDisable(GL_BLEND);
         }
         glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         if (glGetError()!=GL_NO_ERROR) return 6;
