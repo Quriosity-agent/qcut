@@ -8,6 +8,7 @@ import { useEffectsStore } from "@/stores/ai/effects-store";
 import { useStickersOverlayStore } from "@/stores/stickers-overlay-store";
 import { platform } from "@qcut/platform-core";
 import { requiresJianyingLocalColorExport } from "./jianying-local-color-export";
+import { hasIndependentClipEffects } from "./independent-canvas-effects";
 import { timelineHasEnabledFilterStack } from "./export-filter-stack-policy";
 import { timelineHasShaderTransition } from "./export-shader-transitions";
 import { timelineHasStabilization } from "./export-stabilization";
@@ -139,6 +140,15 @@ export class ExportEngineFactory {
 				engineType: ExportEngineType.MUXER,
 				reason:
 					"Timeline uses a local Jianying color provider; fixed-timestamp canvas muxing preserves preview parity and timeline duration",
+				capabilities,
+				estimatedPerformance: "medium",
+			};
+		}
+		if (tracks && hasIndependentClipEffects({ tracks })) {
+			return {
+				engineType: ExportEngineType.MUXER,
+				reason:
+					"The canvas muxer renders independent effects on their target clips before compositing other tracks.",
 				capabilities,
 				estimatedPerformance: "medium",
 			};
@@ -350,7 +360,8 @@ export class ExportEngineFactory {
 			selectedEngineType = ExportEngineType.MUXER;
 		}
 		if (
-			timelineHasEnabledFilterStack({ tracks }) &&
+			(timelineHasEnabledFilterStack({ tracks }) ||
+				hasIndependentClipEffects({ tracks })) &&
 			selectedEngineType !== ExportEngineType.REMOTION
 		) {
 			selectedEngineType = ExportEngineType.MUXER;
