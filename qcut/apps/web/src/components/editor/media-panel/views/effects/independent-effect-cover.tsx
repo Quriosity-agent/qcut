@@ -43,6 +43,7 @@ async function drawCover({
 	const durationSeconds = definition.defaultDurationMs / 1000;
 	const frameRate = 24;
 	const rgba = await api.independentFrame({
+		still: true,
 		frameRate,
 		width,
 		height,
