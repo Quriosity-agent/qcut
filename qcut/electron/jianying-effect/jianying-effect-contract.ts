@@ -109,11 +109,14 @@ export interface JianyingEffectPreviewResult {
 }
 
 export interface IndependentEffectFrameRequest {
+	sequenceId?: string;
+	still?: boolean;
 	width: number;
 	height: number;
 	frameRate: number;
 	rgba: Uint8Array;
 	effects: {
+		layerIndex?: number;
 		effectId: string;
 		packageHash: string;
 		frame: number;
