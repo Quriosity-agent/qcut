@@ -131,7 +131,7 @@ export async function openLayerSession({
 				extendedClock: true,
 				clockSlots: graph.passes.length,
 			},
-			pixels: stills.pixels,
+			pixels: [...stills.pixels, ...graph.geometry],
 			prepare: async ({ seconds, duration }) => {
 				const elapsed = (Math.round(seconds * 1e6) / 1e6) * speed;
 				const time = compositionTime({ elapsed, cycle, speed, loopStart });
