@@ -151,7 +151,9 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Invalid steam graph");
                 if (graph.kind == 16 && (cubeSize != 64 || graph.alphaWeighted))
                     throw std::runtime_error("Invalid vinyl grain graph");
-                if (graph.kind > 16 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                if (graph.kind == 17 && (cubeSize != 64 || graph.alphaWeighted))
+                    throw std::runtime_error("Invalid paradise film graph");
+                if (graph.kind > 17 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
                     graph.corner < 0 || graph.corner > 1 || (!corner && !light && !dualGrain && graph.detailVariant > 2) ||
                     (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
                     (graph.kind != 0 && graph.kind != 4 && !corner && !light && !dualGrain && graph.detailVariant) ||
@@ -195,6 +197,10 @@ int main(int argc, const char* argv[]) {
                         lut = makeCube(device, values, cubeSize, dual.sampling == 0);
                         skinLut = makeCube(device, skin, dual.skinSize, dual.sampling == 0);
                     }
+                } else if (graph.kind == 17) {
+                    descriptor.vertexFunction = [library newFunctionWithName:@"paradiseVertex"];
+                    shader = @"paradiseFrame";
+                    lut = makeAtlas(device, values);
                 } else if (graph.kind == 14 || steam) {
                     shader = steam ? @"steamFrame" : @"paperSoftLightFrame";
                     lut = makeAtlas(device, values);
@@ -221,6 +227,19 @@ int main(int argc, const char* argv[]) {
             id<MTLTexture> overlay = vinylAtlas ? vinylAtlas : makeTexture(device, graph.overlayWidth ? graph.overlayWidth : defaultSide,
                                                 graph.overlayHeight ? graph.overlayHeight : defaultSide);
             std::vector<uint8_t> steamPixels(steam ? steamSide * steamSide * 4 : 0);
+            id<MTLTexture> paradiseImages[3] = {};
+            if (graphMode && graph.kind == 17) {
+                constexpr uint32_t sides[] = {360, 300, 512};
+                for (size_t i = 0; i < std::size(sides); ++i) {
+                    const auto side = sides[i];
+                    std::vector<uint8_t> image(side * side * 4);
+                    readExact(image.data(), image.size());
+                    auto tex = makeTexture(device, side, side);
+                    [tex replaceRegion:MTLRegionMake2D(0, 0, side, side) mipmapLevel:0
+                        withBytes:image.data() bytesPerRow:side * 4];
+                    paradiseImages[i] = tex;
+                }
+            }
             if (graphMode && graph.overlayWidth) {
                 std::vector<uint8_t> overlayBytes(size_t(graph.overlayWidth) * graph.overlayHeight * 4);
                 readExact(overlayBytes.data(), overlayBytes.size());
@@ -325,7 +344,9 @@ int main(int argc, const char* argv[]) {
                         [encoder setFragmentTexture:(!graphMode && index == 2 ? stages[1] : lut) atIndex:1];
                         if (graphMode) {
                             [encoder setFragmentBytes:&graph length:sizeof(graph) atIndex:1];
-                            [encoder setFragmentTexture:(stage.overlay < 0 ? overlay : stages[stage.overlay]) atIndex:2];
+                            id<MTLTexture> layer = stage.overlay < 0 ? overlay : stages[stage.overlay];
+                            if (graph.kind == 17) layer = paradiseImages[index == 1 ? 0 : index == 7 ? 1 : 2];
+                            [encoder setFragmentTexture:layer atIndex:2];
                             [encoder setFragmentTexture:(stage.base < 0 ? original : stages[stage.base]) atIndex:3];
                         }
                         if (dualMode) {
