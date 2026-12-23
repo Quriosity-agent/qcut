@@ -32,7 +32,10 @@ std::vector<GraphStage> makeGraphPlan(uint32_t kind, uint32_t variant, uint32_t 
         plan.back().overlay = 6;
         return plan;
     }
-    if (kind == 11 && variant != 0) {
+    if (kind == 11 && variant == 64) {
+        if (dualSharpen) throw std::runtime_error("Unexpected pre-sharpen stage");
+        count = 2;
+    } else if (kind == 11 && variant != 0) {
         if (dualSharpen || (variant != 3 && variant != 9 && variant != 11 && variant != 15 && variant != 27))
             throw std::runtime_error("Invalid dual corner topology");
         count = (variant == 27 || variant == 15) ? 4 : variant == 11 ? 3 : 2;
