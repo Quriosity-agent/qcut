@@ -1,3 +1,4 @@
+import { openPlatePair, pairedSettings } from "./plate-pair.js";
 import { createPlateBackdrop } from "./plate-treatment.js";
 import { selectPlateSource } from "./plate-variants.js";
 import { writeFile } from "node:fs/promises";
@@ -5,7 +6,13 @@ import path from "node:path";
 import type { Readable } from "node:stream";
 import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
 import { type PlatePreset, PLATE_PRESETS } from "./plate-presets.js";
-import { createPlateSampler } from "./plate-sampler.js";
+import { plateTemperature } from "./plate-temperature.js";
+import {
+	discZoom,
+	preparePlateUnderlay,
+	readPlateUnderlay,
+} from "./plate-overlay.js";
+import { createPlateSampler, rescalePlate } from "./plate-sampler.js";
 import { createPlateClock, compositePlate, plateSpeed } from "./plate.js";
 import { readEffectAsset } from "./texture-asset.js";
 
@@ -26,6 +33,12 @@ function readPlate({
 export async function availablePlates() {
 	const checks = await Promise.all(
 		PLATE_PRESETS.map(async (profile) => {
+			if (profile.underlay && !(await readPlateUnderlay({ profile }))) return;
+			if (
+				profile.behind &&
+				!(await readPlate({ profile: { ...profile, ...profile.behind } }))
+			)
+				return;
 			const options = profile.variants ?? [profile];
 			const present = await Promise.all(
 				options.map(async (source) =>
@@ -56,17 +69,7 @@ async function* frames({ stdout, bytes }: { stdout: Readable; bytes: number }) {
 	throw new Error("Unexpected end of video texture.");
 }
 
-export async function preparePlate({
-	profile: request,
-	directory,
-	signal,
-	width,
-	height,
-	value,
-	secondaryValue,
-	values,
-	frameRate,
-}: {
+interface PlateRequest {
 	profile: PlatePreset;
 	directory: string;
 	signal: AbortSignal;
@@ -76,32 +79,83 @@ export async function preparePlate({
 	secondaryValue?: number;
 	values?: (number | undefined)[];
 	frameRate?: number;
-}) {
-	const profile = selectPlateSource({ profile: request, width, height });
+}
+export async function preparePlate(options: PlateRequest) {
+	const { profile, width, height } = options;
+	const selected = selectPlateSource({ profile, width, height });
+	if (!selected.behind)
+		return preparePlateLayer({ ...options, profile: selected });
+	// Snapshot both files before starting either child so invalid assets cannot orphan a decoder.
+	const background = {
+		...selected,
+		...selected.behind,
+		blend: undefined,
+		variants: undefined,
+	};
+	const openBehind = await preparePlateLayer({
+		...options,
+		profile: background,
+		background: true,
+	});
+	const openFront = await preparePlateLayer({ ...options, profile: selected });
+	return ({ active }: { active: AbortSignal }) =>
+		openPlatePair({ active, openBehind, openFront });
+}
+async function preparePlateLayer({
+	profile,
+	directory,
+	signal,
+	width,
+	height,
+	value,
+	secondaryValue,
+	values,
+	frameRate,
+	background = false,
+}: PlateRequest & { background?: boolean }) {
 	const bytes = await readPlate({ profile, signal });
 	if (!bytes) throw new Error("Missing or invalid local QCut video texture.");
 	// A seekable snapshot pins the verified bytes across loops and supports trailing moov atoms.
-	const filename = path.join(directory, "plate.mp4");
+	const filename = path.join(
+		directory,
+		background ? "behind.mp4" : "plate.mp4"
+	);
 	await writeFile(filename, bytes, { flag: "wx", signal });
-	const zoom =
-		profile.secondarySlider === "effects_adjust_size"
+	const pair = profile.behind
+		? pairedSettings({ profile, secondaryValue, values, background })
+		: undefined;
+	const zoom = pair
+		? pair.zoom
+		: profile.secondarySlider === "effects_adjust_size"
 			? profile.layout === "frame"
 				? 2 * (secondaryValue ?? 0.5) * (profile.zoom ?? 1)
 				: 1 + (secondaryValue ?? 0)
 			: profile.zoom;
-	const channelGain =
-		profile.extraControls?.[0]?.key === "effects_adjust_background_animation"
+	const channelGain = pair
+		? pair.channelGain
+		: profile.extraControls?.[0]?.key === "effects_adjust_background_animation"
 			? 2 * (values?.[2] ?? 0.5)
 			: 1;
 	const opacityOffset =
 		profile.secondarySlider === "effects_adjust_intensity"
 			? (secondaryValue ?? 1) - 1
 			: 0;
+	const underlay = await preparePlateUnderlay({
+		profile,
+		signal,
+		width,
+		height,
+	});
+	const tint =
+		profile.kind === "meteor"
+			? plateTemperature({ color: values?.[2] ?? 0.5 })
+			: undefined;
+	const speed = plateSpeed({ profile, value });
 	const backdrop = createPlateBackdrop({
 		kind: profile.kind,
 		width,
 		height,
-		speed: plateSpeed({ profile, value }),
+		speed,
 	});
 	const sample = createPlateSampler({
 		...profile,
@@ -169,15 +223,35 @@ export async function preparePlate({
 			cursor = (cursor + 1) % profile.frames;
 			if (cursor !== index) return read({ index });
 			cached = sample({ yuv: result.value });
+			tint?.({ frame: cached });
 			return cached;
 		}
 		return {
 			completion: closed,
 			async draw({ input, seconds }: { input: Uint8Array; seconds: number }) {
+				let hold = false;
+				let source = underlay?.({ input }) ?? backdrop({ input, seconds });
+				if (profile.kind === "spring-disc") {
+					const time = (Math.round(seconds * 1e6) / 1e6) * speed;
+					source = rescalePlate({
+						bitmap: input,
+						width,
+						height,
+						textureWidth: width,
+						textureHeight: height,
+						scale: discZoom({ time }),
+					});
+					hold = time >= (profile.cycleDuration ?? 3);
+					// The disc scales the footage, leaving the original coverage plane intact.
+					for (let i = 3; i < input.length; i += 4) source[i] = input[i];
+				}
 				const { index, opacity } = clock({ seconds });
-				const plate = await read({ index });
+				// A non-looping plate holds the final primed frame when its keyframes stop.
+				const plate = await read({
+					index: hold ? Math.max(0, profile.frames - 2) : index,
+				});
 				return compositePlate({
-					input: backdrop({ input, seconds }),
+					input: source,
 					plate,
 					packed: profile.packed || Boolean(profile.matte),
 					blend: profile.blend,
