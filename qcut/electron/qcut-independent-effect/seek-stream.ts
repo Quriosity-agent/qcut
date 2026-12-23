@@ -1,3 +1,4 @@
+import { prepareIndexedPalette } from "./palette-texture.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
 import { sequenceFrameIndex } from "./sequence.js";
@@ -15,6 +16,7 @@ interface Strip extends Omit<SequenceFiles, "effectId" | "packageHash"> {
 export interface TextureSequence {
 	fps: number;
 	indexed?: boolean;
+	paletteAlpha?: boolean;
 	hold?: boolean;
 	pingPongFrom?: number;
 	strips: readonly Strip[];
@@ -161,7 +163,10 @@ export async function openTextureSequences({
 					if (previous === index) return { index, chunks: [Buffer.from([0])] };
 					const hit = decoded.get(index);
 					if (hit) return { index, chunks: [Buffer.from([1]), hit] };
-					const image = await loadImage(textureBytes({ png: bytes[index] }));
+					const png = textureBytes({ png: bytes[index] });
+					const image = await loadImage(
+						sequence.paletteAlpha ? prepareIndexedPalette({ png }) : png
+					);
 					signal.throwIfAborted();
 					if (image.width !== strip.width || image.height !== strip.height)
 						throw new Error("Invalid streamed material dimensions.");
