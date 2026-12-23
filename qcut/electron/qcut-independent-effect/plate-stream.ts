@@ -1,3 +1,4 @@
+import { createPlateBackdrop } from "./plate-treatment.js";
 import { selectPlateSource } from "./plate-variants.js";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -5,7 +6,7 @@ import type { Readable } from "node:stream";
 import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
 import { type PlatePreset, PLATE_PRESETS } from "./plate-presets.js";
 import { createPlateSampler } from "./plate-sampler.js";
-import { createPlateClock, compositePlate } from "./plate.js";
+import { createPlateClock, compositePlate, plateSpeed } from "./plate.js";
 import { readEffectAsset } from "./texture-asset.js";
 
 function readPlate({
@@ -96,6 +97,12 @@ export async function preparePlate({
 		profile.secondarySlider === "effects_adjust_intensity"
 			? (secondaryValue ?? 1) - 1
 			: 0;
+	const backdrop = createPlateBackdrop({
+		kind: profile.kind,
+		width,
+		height,
+		speed: plateSpeed({ profile, value }),
+	});
 	const sample = createPlateSampler({
 		...profile,
 		width,
@@ -170,14 +177,16 @@ export async function preparePlate({
 				const { index, opacity } = clock({ seconds });
 				const plate = await read({ index });
 				return compositePlate({
-					input,
+					input: backdrop({ input, seconds }),
 					plate,
 					packed: profile.packed || Boolean(profile.matte),
 					blend: profile.blend,
 					opacity:
 						zoom === 0
 							? 0
-							: Math.max(0, opacity + opacityOffset) * Math.min(1, strength),
+							: Math.max(0, opacity + opacityOffset) *
+								Math.min(1, strength) *
+								(profile.kind === "red-flag" ? 0.9 : 1),
 					gain: Math.max(1, strength),
 				});
 			},
