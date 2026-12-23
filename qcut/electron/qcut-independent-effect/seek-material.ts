@@ -1,3 +1,4 @@
+import { openFlashSession } from "./seek-flash.js";
 import { openMaterialSession } from "./lumi-session.js";
 import { decodeMaterialTextures, readMaterial } from "./screen-asset.js";
 import type { SeekPreset } from "./seek-presets.js";
@@ -101,6 +102,8 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 				return Math.min(pivot.angle, (seconds * 20) ** 2.2);
 			case "flash":
 				return Math.floor(seconds * rate * 3) % 4;
+			case "flare":
+			case "strobe":
 			case "frost":
 				return 0;
 		}
@@ -129,7 +132,7 @@ function fragmentSource({
 	width,
 	height,
 }: {
-	kind: SeekPreset["kind"];
+	kind: Exclude<SeekPreset["kind"], "flare" | "strobe">;
 	bytes: Buffer;
 	width: number;
 	height: number;
@@ -194,9 +197,23 @@ export async function openSeekSession({
 	height,
 	values,
 	signal,
-}: Settings & { signal: AbortSignal }) {
+	frameRate = 0,
+}: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (profile.kind === "flare" || profile.kind === "strobe") {
+		if (!data.animation) throw new Error("Missing effect animation.");
+		return openFlashSession({
+			profile,
+			width,
+			height,
+			frameRate,
+			values,
+			signal,
+			fragment: data.fragment,
+			text: data.animation.toString("utf8"),
+		});
+	}
 	const { textures, pixels } = await decodeMaterialTextures({
 		profile,
 		data,
