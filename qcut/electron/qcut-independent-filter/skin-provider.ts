@@ -6,6 +6,8 @@ import {
 	beautyExecutionPaths,
 	installedBeautyRoot,
 } from "../model-manager/beauty-runtime-paths.js";
+import { artifactName } from "../model-manager/cache.js";
+import { packEntries } from "../model-manager/manager.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import type { FilterSkinProvider } from "@qcut/editor-core";
 
@@ -66,6 +68,25 @@ const skinInputs = payload.files.filter(
 		path === "research/skin-seg-224x128.onnx"
 );
 
+// Discovery has no source dimensions, so it must support every worker shape.
+const filterShapes = packEntries({ feature: "filter-v51" }).map((entry) => ({
+	path: artifactName({ entry }),
+	bytes: entry.bytes,
+}));
+
+function hasInputs({
+	root,
+	inputs,
+}: {
+	root: string;
+	inputs: readonly { path: string; bytes: number }[];
+}) {
+	return inputs.every(({ path, bytes }) => {
+		const file = lstatSync(join(root, path));
+		return file.isFile() && file.size === bytes;
+	});
+}
+
 function hasManagedSkinRuntime({
 	environment,
 }: {
@@ -80,10 +101,13 @@ function hasManagedSkinRuntime({
 		const root = installedBeautyRoot({ environment });
 		if (!root || !hasFilterPython({ environment })) return false;
 		// Model Manager checks full digests on install. The worker checks the exact bytes consumed.
-		return skinInputs.every(({ path, bytes }) => {
-			const entry = lstatSync(join(root, path));
-			return entry.isFile() && entry.size === bytes;
-		});
+		return (
+			hasInputs({ root, inputs: skinInputs }) &&
+			hasInputs({
+				root: managedFeaturePath({ feature: "filter-v51", environment }),
+				inputs: filterShapes,
+			})
+		);
 	} catch {
 		return false;
 	}
