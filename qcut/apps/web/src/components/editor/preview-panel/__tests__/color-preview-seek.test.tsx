@@ -174,10 +174,7 @@ describe.each([false, true])("scene masks on stabilized=%s", (stabilized) => {
 	});
 });
 
-it.each([
-	false,
-	true,
-])("drops stale output and waits for decode while seeking with stabilized=%s", async (stabilized) => {
+function holdFirstRender() {
 	let complete: () => void;
 	const pending = new Promise<void>((resolve) => {
 		complete = resolve;
@@ -188,6 +185,14 @@ it.each([
 			return source;
 		}
 	);
+	return () => complete();
+}
+
+it.each([
+	false,
+	true,
+])("drops stale output and waits for decode while seeking with stabilized=%s", async (stabilized) => {
+	const complete = holdFirstRender();
 	const view = render(preview({ stabilized }));
 	const video = view.container.querySelector("video")!;
 	const canvas = screen.getByTestId("color-preview-canvas");
@@ -211,4 +216,83 @@ it.each([
 	});
 	expect(canvas.dataset.renderedFrameCount).toBe("1");
 	expect(keys()[0]).not.toBe(first[0]);
+});
+
+it.each([
+	false,
+	true,
+])("invalidates work queued behind IPC before decoding with stabilized=%s", async (stabilized) => {
+	const complete = holdFirstRender();
+	const view = render(preview({ stabilized }));
+	const video = view.container.querySelector("video")!;
+	await act(async () => {});
+	expect(effect.renderJianyingLocalEffectPreview).toHaveBeenCalledTimes(1);
+	view.rerender(preview({ stabilized, frameSeed: 1 }));
+	const seeking = vi
+		.spyOn(HTMLMediaElement.prototype, "seeking", "get")
+		.mockReturnValue(true);
+	await act(async () => {
+		video.currentTime = 3;
+		video.dispatchEvent(new Event("seeking"));
+		complete();
+	});
+	const canvas = screen.getByTestId("color-preview-canvas");
+	expect(canvas.dataset.renderedFrameCount).toBeUndefined();
+	expect(effect.renderJianyingLocalEffectPreview).toHaveBeenCalledTimes(3);
+	seeking.mockReturnValue(false);
+	await act(async () => {
+		video.dispatchEvent(new Event("seeked"));
+	});
+	expect(canvas.dataset.renderedSourceTimestampSeconds).toBe("3");
+});
+
+it("rechecks video readiness when a queued draw starts", async () => {
+	const complete = holdFirstRender();
+	const view = render(preview());
+	await act(async () => {});
+	view.rerender(preview({ frameSeed: 1 }));
+	const ready = vi
+		.spyOn(HTMLMediaElement.prototype, "readyState", "get")
+		.mockReturnValue(1);
+	await act(async () => complete());
+	const canvas = screen.getByTestId("color-preview-canvas");
+	expect(canvas.dataset.renderedFrameCount).toBeUndefined();
+	ready.mockReturnValue(2);
+	await act(async () => {
+		view.container
+			.querySelector("video")!
+			.dispatchEvent(new Event("loadeddata"));
+	});
+	expect(canvas.dataset.renderedFrameCount).toBe("1");
+});
+
+it.each([
+	false,
+	true,
+])("resets the graph exactly once when decode finishes before seeked with stabilized=%s", async (stabilized) => {
+	const view = render(preview({ stabilized }));
+	const video = view.container.querySelector("video")!;
+	await act(async () => {});
+	const before = keys();
+	const seeking = vi
+		.spyOn(HTMLMediaElement.prototype, "seeking", "get")
+		.mockReturnValue(true);
+	video.currentTime = 3;
+	video.dispatchEvent(new Event("seeking"));
+	view.rerender(preview({ stabilized, frameSeed: 75 }));
+	await act(async () => {});
+	seeking.mockReturnValue(false);
+	await act(async () => playFrame());
+	const firstReady = keys();
+	await act(async () => {
+		video.dispatchEvent(new Event("seeked"));
+	});
+	const after = keys();
+	expect(after[0]).not.toBe(before[0]);
+	expect(after.slice(1)).toEqual(before.slice(1));
+	if (stabilized) expect(firstReady).toEqual(after);
+	await act(async () => {
+		video.dispatchEvent(new Event("seeked"));
+	});
+	expect(keys()).toEqual(after);
 });
