@@ -1,4 +1,4 @@
-export type PlateLayout = "snowfall" | "spring-water";
+export type PlateLayout = "snowfall" | "spring-water" | "frame";
 
 const springWater = [
 	{
@@ -45,6 +45,13 @@ export function plateTransform({
 			shiftY: 0,
 			step: scale,
 			edge: "repeat" as const,
+		};
+	if (layout === "frame")
+		return {
+			shiftX: 0,
+			shiftY: 0,
+			step: scale / Math.max(zoom, 1 / 65536),
+			edge: "transparent" as const,
 		};
 	if (layout !== "spring-water")
 		return { shiftX: 0, shiftY: 0, step: scale / zoom, edge: "clamp" as const };
