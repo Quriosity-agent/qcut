@@ -2728,9 +2728,34 @@
 			"sha256": "1ec4c5915ffe99464784386022348d35c1de903da55c7ae28f9ca4e2c485bbba"
 		},
 		{
+			"path": "research/filter_portrait_flow.py",
+			"bytes": 2471,
+			"sha256": "b4ae41f9fc518ccf846e8e19ae83d63ceb042f7349b7a50cbf542216547d2d78"
+		},
+		{
+			"path": "research/filter_portrait.py",
+			"bytes": 6851,
+			"sha256": "ec51795515222deec04c576145849965a7d3eab00e6928732761906265a3a998"
+		},
+		{
+			"path": "research/filter_scene_worker.py",
+			"bytes": 2838,
+			"sha256": "d4885129aa24d21cbe87e4cf4809e4ccd0646cd092ce2720cb30e19e86ebdc7f"
+		},
+		{
+			"path": "research/tests/test_filter_portrait_flow.py",
+			"bytes": 3084,
+			"sha256": "d6376f0bbaa160d4bc90ac3d4ba1a80a5d66d4bf2ca46d00b492aa41ae9c236c"
+		},
+		{
+			"path": "research/tests/test_filter_scene_worker.py",
+			"bytes": 6521,
+			"sha256": "2452c3e21d59090010abef8bec1bbddc281534f143a56ef4f147fdf30c1fed5a"
+		},
+		{
 			"path": "research/filter_skin_worker.py",
-			"bytes": 8103,
-			"sha256": "cfa1847aaf4dc39b6e52c37a81e7e53b103a41df95f1ec9aaa0537e100c55acf"
+			"bytes": 8506,
+			"sha256": "95ac256d89b677ef096e9c80f98de724bdb6f9c8c71902c6555a3e2a64a82a03"
 		},
 		{
 			"path": "research/filter_skin_sequence.py",
@@ -3643,6 +3668,16 @@
 				"research/tests/test_body_coreml_capability_worker.py"
 			],
 			"reason": "Reuse a bounded resident capability inspector while validating model, helper and owned-source bytes for every request, including same-size same-mtime CPU archive changes. Keep inspection separate from rendering and restart on executable, source or environment changes. Add optional validated outerRequestId transport metadata to correlate editor requests with workers without changing render inputs, sequence history or output pixels. Tests cover repeated verification, malformed requests, failures and transport-only behavior. No private models or native assets are included."
+		},
+		{
+			"files": [
+				"research/filter_portrait_flow.py",
+				"research/filter_portrait.py",
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_portrait_flow.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Provide independent portrait tracking and sky inference for filters. ONNX bytes are installed separately through Model Manager."
 		},
 		{
 			"files": [
