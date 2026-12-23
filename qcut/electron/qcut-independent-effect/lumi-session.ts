@@ -38,6 +38,73 @@ export async function openLumiSession({
 				),
 		lumiBinary(),
 	]);
+	return openMaterialSession({
+		width,
+		height,
+		material,
+		pixels,
+		signal,
+		file,
+		clock: ({ seconds }) =>
+			profile.family === "magnifier"
+				? { progress: 0, intensity: 0 }
+				: lumiClock({ clock: profile.clock, speed, seconds }),
+	});
+}
+export async function openMaterialSession<T extends { source: string }>({
+	width,
+	height,
+	signal,
+	material,
+	pixels = [],
+	clock,
+	file,
+}: {
+	width: number;
+	height: number;
+	signal: AbortSignal;
+	material: T;
+	pixels?: readonly Uint8Array[];
+	file?: string;
+	clock: ({ seconds, duration }: { seconds: number; duration: number }) => {
+		progress: number;
+		intensity: number;
+	};
+}): Promise<EffectSession> {
+	signal.throwIfAborted();
+	return openFrameWorker({
+		file: file ?? (await lumiBinary()),
+		width,
+		height,
+		material,
+		pixels,
+		signal,
+		prepare: (frame) => {
+			const { progress, intensity } = clock(frame);
+			const timing = Buffer.alloc(8);
+			timing.writeFloatLE(progress, 0);
+			timing.writeFloatLE(intensity, 4);
+			return timing;
+		},
+	});
+}
+export function openFrameWorker({
+	file,
+	width,
+	height,
+	material,
+	pixels,
+	signal,
+	prepare,
+}: {
+	file: string;
+	width: number;
+	height: number;
+	material: object;
+	pixels: readonly Uint8Array[];
+	signal: AbortSignal;
+	prepare: (frame: { seconds: number; duration: number }) => Buffer;
+}): EffectSession {
 	signal.throwIfAborted();
 	const header = Buffer.from(JSON.stringify({ width, height, ...material }));
 	if (header.length > 131072) throw new Error("Oversized effect material.");
@@ -90,23 +157,13 @@ export async function openLumiSession({
 	worker.stdin.write(header);
 	for (const rgba of pixels) worker.stdin.write(rgba);
 	return {
-		async draw({ input, seconds }) {
+		async draw({ input, seconds, duration }) {
 			signal.throwIfAborted();
 			if (failure) throw failure;
 			if (pending) throw new Error("Concurrent GL frame request.");
 			if (input.byteLength !== size)
 				throw new Error("Invalid GL frame length.");
-			const { progress, intensity } =
-				profile.family === "magnifier"
-					? { progress: 0, intensity: 0 }
-					: lumiClock({
-							clock: profile.clock,
-							speed,
-							seconds,
-						});
-			const timing = Buffer.alloc(8);
-			timing.writeFloatLE(progress, 0);
-			timing.writeFloatLE(intensity, 4);
+			const timing = prepare({ seconds, duration });
 			return new Promise<Uint8Array>((resolve, reject) => {
 				pending = {
 					bytes: Buffer.allocUnsafe(size),
