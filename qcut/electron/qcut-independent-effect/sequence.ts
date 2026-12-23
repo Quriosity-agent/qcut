@@ -9,6 +9,10 @@ export function selectSequenceTexture({
 	width: number;
 	height: number;
 }): SequencePreset {
+	const variant = profile.variants?.find(
+		({ minimumAspect }) => width / height > minimumAspect
+	);
+	if (variant) return { ...profile, ...variant };
 	const { portrait } = profile;
 	// Each variant is compared against the default square aspect.
 	return portrait && width / height < (1 + portrait.aspect) / 2
@@ -140,6 +144,7 @@ export function createSequenceBlend({
 	width,
 	height,
 	secondaryValue = 1,
+	hue = 1,
 }: {
 	profile: Pick<
 		SequencePreset,
@@ -160,7 +165,10 @@ export function createSequenceBlend({
 	width: number;
 	height: number;
 	secondaryValue?: number;
+	hue?: number;
 }) {
+	if (!Number.isFinite(hue) || hue < 0 || hue > 1)
+		throw new RangeError("Invalid sequence hue.");
 	if (
 		!Number.isFinite(secondaryValue) ||
 		secondaryValue < 0 ||
@@ -181,7 +189,9 @@ export function createSequenceBlend({
 	const drawWidth = rotate ? layoutHeight : layoutWidth;
 	const drawHeight = rotate ? layoutWidth : layoutHeight;
 	const bottomAligned = profile.anchor === "bottom";
-	const topAligned = profile.anchor === "landscapeTop" && width > height;
+	const topAligned =
+		(profile.anchor === "landscapeTop" && width > height) ||
+		profile.anchor === "topLeft";
 	const scale = bottomAligned
 		? drawWidth / width
 		: Math.min(drawWidth / width, drawHeight / height);
@@ -194,6 +204,7 @@ export function createSequenceBlend({
 	const rows = rotate ? textureWidth : textureHeight;
 	const horizontal = axis({
 		size: width,
+		origin: profile.anchor === "topLeft" ? 0 : 0.5,
 		texels: columns,
 		span:
 			(profile.stretchTexture
@@ -223,6 +234,10 @@ export function createSequenceBlend({
 		: profile.opacitySquared
 			? strength * strength
 			: strength;
+	const angle = hue * Math.PI * 2;
+	const cosine = Math.cos(angle);
+	const sine = Math.sin(angle) / Math.sqrt(3);
+	const grayShare = (1 - cosine) / 3;
 	const sample = new Float64Array(4);
 	return ({ input, frame }: { input: Uint8Array; frame: Uint8Array }) => {
 		if (
@@ -254,7 +269,12 @@ export function createSequenceBlend({
 				if (alpha > 0) {
 					for (let c = 0; c < 3; c++) {
 						const base = input[pixel + c];
-						const color = Math.min(sample[c], coverage);
+						const color =
+							hue === 1
+								? Math.min(sample[c], coverage)
+								: sample[c] * cosine +
+									grayShare * (sample[0] + sample[1] + sample[2]) +
+									sine * (sample[(c + 1) % 3] - sample[(c + 2) % 3]);
 						let delta = color - base * alpha;
 						if (blend === "screen") delta = color * (1 - base / 255);
 						if (blend === "add") delta = Math.min((255 - base) * alpha, color);
