@@ -4,6 +4,7 @@ export type SceneClock =
 	| "grid"
 	| "pulse"
 	| "beat"
+	| "rhythm"
 	| "radial";
 
 function tween({
@@ -65,6 +66,13 @@ export function sceneClock({
 }) {
 	const ms = 3000 * phase;
 	switch (clock) {
+		case "rhythm": {
+			const beat = Math.min(4, Math.ceil((ms - 10) / 600) - 1);
+			return {
+				progress: (ms > 10 ? ms : 2.48) / 30,
+				intensity: beat < 1 ? -1 : Math.min(1, (ms - beat * 600) / 400),
+			};
+		}
 		case "grid":
 			return {
 				progress: 1.2 * tween({ ms: 1200 * phase, start: 50, span: 1100 }),
