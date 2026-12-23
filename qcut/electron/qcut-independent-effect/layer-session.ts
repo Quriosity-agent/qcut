@@ -1,0 +1,162 @@
+import { openFrameWorker } from "./lumi-session.js";
+import { lumiBinary } from "./lumi-host.js";
+import { decodeMaterialTextures } from "./screen-asset.js";
+import { openTextureSequences, type TextureSequence } from "./seek-stream.js";
+import { openLayerClips, type ClipPin } from "./layer-video.js";
+import type { GraphSession } from "./seek-graph.js";
+import type { FrameTime, LayerGraph } from "./layer-composition.js";
+import {
+	compositionTime,
+	createPlateClock,
+	plateSpeed,
+	remap,
+} from "./plate.js";
+
+interface LayerTiming {
+	duration?: number;
+	loopStart?: number;
+	speed?: number;
+	initialSpeed?: number;
+}
+export function imageIndex({
+	time,
+	span,
+	fps,
+	frames,
+	loop = false,
+	offset = 0,
+}: {
+	time: number;
+	span: number;
+	fps: number;
+	frames: number;
+	loop?: boolean;
+	offset?: number;
+}) {
+	const t = remap({ progress: (time + offset) / span }) * span;
+	const position = Math.floor(Math.fround(t + 0.5 / fps) * fps);
+	return loop ? position % frames : Math.min(frames - 1, position);
+}
+
+function selectAnimation({
+	sequence,
+	width,
+	height,
+}: {
+	sequence: TextureSequence;
+	width: number;
+	height: number;
+}) {
+	if (sequence.strips.length !== 2) return sequence;
+	const portrait = width / height < 0.875;
+	return { ...sequence, strips: [sequence.strips[portrait ? 1 : 0]] };
+}
+
+export interface LayerSession extends GraphSession {
+	frameRate: number;
+	values: readonly (number | undefined)[];
+}
+export async function openLayerSession({
+	profile,
+	width,
+	height,
+	frameRate,
+	data,
+	signal,
+	graph,
+	clips = profile.clips ?? [],
+	timing = {},
+	images,
+	video,
+}: GraphSession & {
+	graph: LayerGraph;
+	frameRate: number;
+	clips?: readonly ClipPin[];
+	timing?: LayerTiming;
+	images?: (frame: FrameTime) => number[];
+	video?: (frame: FrameTime) => number[];
+}) {
+	const {
+		duration: cycle = 3,
+		loopStart = 0,
+		speed: value,
+		initialSpeed = 1,
+	} = timing;
+	const speed = plateSpeed({ profile: { initialSpeed }, value });
+	const selected = (profile.streams ?? []).map((sequence) =>
+		selectAnimation({ sequence, width, height })
+	);
+	const [file, stills, streams] = await Promise.all([
+		lumiBinary(),
+		decodeMaterialTextures({ profile, signal, data }),
+		openTextureSequences({
+			profile: { ...profile, streams: selected },
+			width,
+			height,
+			signal,
+			nearest: true,
+		}),
+	]);
+	const clocks = clips.map((clip) =>
+		createPlateClock({
+			profile: { ...clip, initialSpeed, cycleDuration: cycle },
+			loopStart,
+			value,
+			frameRate,
+		})
+	);
+	const videos = await openLayerClips({ profile, clips, signal });
+	try {
+		const worker = openFrameWorker({
+			width,
+			height,
+			file,
+			signal: videos.signal,
+			material: {
+				textures: [
+					...stills.textures,
+					...(streams?.textures ?? []),
+					...videos.textures,
+				],
+				passes: graph.passes,
+				extendedClock: true,
+				clockSlots: graph.passes.length,
+			},
+			pixels: stills.pixels,
+			prepare: async ({ seconds, duration }) => {
+				const elapsed = (Math.round(seconds * 1e6) / 1e6) * speed;
+				const time = compositionTime({ elapsed, cycle, speed, loopStart });
+				const frame = { seconds, duration, time };
+				const timing = graph.timing(frame);
+				const indices = images
+					? images(frame)
+					: selected.map(({ strips, fps }) =>
+							imageIndex({ time, span: cycle, fps, frames: strips[0].frames })
+						);
+				const clips = await videos.prepare({
+					indices: video
+						? video(frame)
+						: clocks.map((clock) => clock({ seconds }).index),
+				});
+				const updates = streams
+					? await streams.prepare({ indices, seconds, timing })
+					: [timing];
+				clips.commit();
+				return [...updates, ...clips.packets];
+			},
+		});
+		return {
+			draw: worker.draw,
+			async close() {
+				try {
+					await worker.close();
+				} finally {
+					await videos.close();
+				}
+			},
+		};
+	} catch (error) {
+		await videos.close();
+		throw error;
+	}
+}
