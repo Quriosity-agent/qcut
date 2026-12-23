@@ -1,3 +1,4 @@
+import { applyIndependentCanvasEffects } from "./independent-canvas-effects";
 import { prepareCaptionLayout } from "@qcut/editor-core";
 import type {
 	CanvasDimensions,
@@ -446,6 +447,7 @@ async function renderFrameUnlocked({
 			}
 		}
 	}
+	await applyIndependentCanvasEffects({ context, currentTime });
 }
 
 /** Render individual element (media or text) */
@@ -556,7 +558,12 @@ function applyCanvasRegionEffect({
 }): void {
 	if (element.targetElementId) return;
 	const instance = element.effect;
-	if (!instance.enabled || instance.engine === "jianying-local") return;
+	if (
+		!instance.enabled ||
+		instance.engine === "qcut-independent" ||
+		instance.engine === "jianying-local"
+	)
+		return;
 
 	const { canvas, ctx } = context;
 	if (
