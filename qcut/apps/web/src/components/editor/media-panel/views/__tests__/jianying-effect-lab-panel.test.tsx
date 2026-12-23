@@ -143,6 +143,31 @@ describe("JianyingEffectLabPanel", () => {
 		(window as unknown as { electronAPI?: unknown }).electronAPI = undefined;
 	});
 
+	it("applies a verified independent revision even when the native bridge is missing", async () => {
+		status
+			.mockRejectedValueOnce(new Error("No native bridge"))
+			.mockResolvedValueOnce({
+				...readyStatus([definition({})]),
+				bridgeReady: false,
+			});
+		const onApply = vi.fn();
+		render(<LabHarness onApply={onApply} />);
+		fireEvent.click(await screen.findByTestId("effect-lab-engine-independent"));
+		fireEvent.click(await screen.findByTestId("effect-lab-card-jy-effect-1"));
+		expect(status).toHaveBeenLastCalledWith({ backend: "independent" });
+		expect(onApply).toHaveBeenCalledWith(
+			expect.objectContaining({
+				engine: "qcut-independent",
+				packageHash: "aaa",
+				adjustParameters: expect.arrayContaining([
+					expect.objectContaining({ key: "effects_adjust_speed" }),
+				]),
+			})
+		);
+		expect(download).not.toHaveBeenCalled();
+		expect(preview).not.toHaveBeenCalled();
+		expect(cover).not.toHaveBeenCalled();
+	});
 	it("applies an installed effect with its slider schema", async () => {
 		status.mockResolvedValue(readyStatus([definition({})]));
 		const onApply = vi.fn();
