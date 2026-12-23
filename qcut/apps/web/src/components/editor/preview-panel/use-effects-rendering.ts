@@ -38,7 +38,9 @@ export function buildElementEffectsRendering({
 }: {
 	effects: readonly EffectInstance[];
 }): ElementEffectsRendering {
-	const enabledEffects = effects.filter((effect) => effect.enabled);
+	const enabledEffects = effects.filter(
+		(effect) => effect.enabled && effect.engine !== "qcut-independent"
+	);
 	if (enabledEffects.length === 0) return EMPTY_ELEMENT_EFFECTS_RENDERING;
 
 	const mergedParameters = mergeEffectParameters(
