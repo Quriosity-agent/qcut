@@ -282,6 +282,7 @@ export function encodeIndependentGraph({
 		"film-soft-light",
 		"paper-soft-light",
 		"steam-sequence",
+		"vinyl-grain",
 	].indexOf(graph.profile.kind);
 	if (kind < 0 || ![0.5, 1].includes(graph.profile.corner))
 		throw new Error("Invalid independent graph configuration.");
@@ -297,6 +298,13 @@ export function encodeIndependentGraph({
 	if (detailCode < 0 || (detailCode !== 0 && kind !== 4))
 		throw new Error("Invalid detail-chain variant.");
 	const overlay = graph.overlay;
+	if (
+		graph.profile.kind === "vinyl-grain" &&
+		(graph.cube.size !== 64 ||
+			graph.profile.alphaWeighted ||
+			graph.profile.maskInvariant)
+	)
+		throw new Error("Invalid vinyl grain graph.");
 	const steam = graph.profile.kind === "steam-sequence";
 	if (
 		steam !== Boolean(graph.sequence) ||
@@ -357,7 +365,7 @@ export function encodeIndependentGraph({
 		throw new Error("Invalid dual soft light graph.");
 	if (
 		stages !== undefined &&
-		(![3, 9, 11, 15].includes(stages) ||
+		(![3, 9, 11, 15, 27].includes(stages) ||
 			dual?.format !== "tiled" ||
 			dual.sharpen ||
 			graph.cube.size !== 64 ||
