@@ -258,6 +258,7 @@ export const SEEK_RETRO_PRESETS = [
 		"streams": [
 			{
 				"fps": 5,
+				"indexed": true,
 				"strips": [
 					{
 						"directory": "AmazingFeature/image",
@@ -381,6 +382,7 @@ export const SEEK_RETRO_PRESETS = [
 		"streams": [
 			{
 				"fps": 5,
+				"indexed": true,
 				"strips": [
 					{
 						"directory": "amazingfeature/image",
