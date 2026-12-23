@@ -207,6 +207,7 @@ export function ColorPreviewCanvas({
 		const parent = canvas?.parentElement;
 		if (!canvas || !parent) return;
 		const source = parent.querySelector<ColorPreviewSource>(sourceSelector);
+		if (pendingSeek.current !== source) pendingSeek.current = null;
 		if (!source) return;
 		const elementId = parent.closest<HTMLElement>("[data-preview-element-id]")
 			?.dataset.previewElementId;
@@ -230,6 +231,15 @@ export function ColorPreviewCanvas({
 		// frame once paused. A seek or play abandons the frame in progress.
 		const independent = portraitAdjustments?.engine === "independent";
 		const sceneFilter = renderedLayers.some(mayUseSceneMask);
+		// Switching stabilization can bind mid-seek, before the first canvas frame.
+		if (
+			sceneFilter &&
+			((source instanceof HTMLVideoElement && source.seeking) ||
+				(source instanceof HTMLCanvasElement &&
+					source.dataset.stabilizedSourceId !== undefined &&
+					source.dataset.sourceTime === undefined))
+		)
+			pendingSeek.current = source;
 		const movingSource = !(source instanceof HTMLImageElement);
 		let frameController = new AbortController();
 		const abandonFrame = () => {
