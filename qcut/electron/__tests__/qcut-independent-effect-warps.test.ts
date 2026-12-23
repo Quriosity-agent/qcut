@@ -43,6 +43,49 @@ const probes: {
 ];
 
 describe("Independent geometric effects", () => {
+	test.each([
+		{
+			settings: { kind: "wide-angle" },
+			frame: 0,
+			x: 248,
+			y: 0,
+			rgb: [233, 12, 245],
+		},
+		{
+			settings: { kind: "lens-zoom" },
+			frame: 14,
+			x: 248,
+			y: 0,
+			rgb: [199, 39, 239],
+		},
+		{
+			settings: { kind: "lens-zoom", value: 0.74 },
+			frame: 8,
+			x: 248,
+			y: 0,
+			rgb: [201, 37, 239],
+		},
+		{
+			settings: { kind: "lens-zoom", secondaryValue: 0.21 },
+			frame: 1,
+			x: 44,
+			y: 0,
+			rgb: [47, 3, 50],
+		},
+	] as const)("keeps unsent material defaults for $settings at frame $frame", ({
+		settings,
+		frame,
+		x,
+		y,
+		rgb,
+	}) => {
+		const output = new Uint8Array(input.length);
+		const draw = createWarp({ ...settings, width, height });
+		draw({ input, output, seconds: frame / 13 });
+		const at = (x + y * width) * 4;
+		for (const [i, expected] of rgb.entries())
+			expect(Math.abs(output[at + i] - expected)).toBeLessThanOrEqual(1);
+	});
 	test.each(probes)("matches $kind at 20 fps, frame $frame", ({
 		kind,
 		frame,
@@ -52,7 +95,20 @@ describe("Independent geometric effects", () => {
 		y = 26,
 	}) => {
 		const output = new Uint8Array(input.length);
-		renderWarp({ ...options, output, kind, value, seconds: frame / 20 });
+		const secondaryValue =
+			kind === "lens-zoom"
+				? 0.3
+				: kind === "light-shake" || kind === "tremble"
+					? 0.33
+					: undefined;
+		renderWarp({
+			...options,
+			output,
+			kind,
+			value,
+			secondaryValue,
+			seconds: frame / 20,
+		});
 		const p = 4 * (y * width + x);
 		for (const [index, expected] of pixel.entries())
 			expect(Math.abs(output[p + index] - expected)).toBeLessThanOrEqual(1);
