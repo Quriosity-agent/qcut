@@ -57,7 +57,7 @@ export async function readMaterial({
 	return { fragment, animation, kernel, kernelVertex, stages, textures };
 }
 
-export type Premultiply = string | { name: string; rounding: "floor" };
+export type Premultiply = string | { name: string; rounding: "floor" | "byte" };
 export async function decodeMaterialTextures({
 	profile,
 	data,
@@ -91,7 +91,10 @@ export async function decodeMaterialTextures({
 					const alpha = rgba[p + 3];
 					if (alpha === 255) continue;
 					for (let c = p; c < p + 3; c++)
-						rgba[c] = round((rgba[c] * alpha) / 255);
+						rgba[c] =
+							typeof premultiply === "object" && premultiply.rounding === "byte"
+								? (rgba[c] * (alpha + 1)) >> 8
+								: round((rgba[c] * alpha) / 255);
 				}
 			}
 			return rgba;
