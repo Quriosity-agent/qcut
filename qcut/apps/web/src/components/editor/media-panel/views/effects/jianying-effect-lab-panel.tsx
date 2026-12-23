@@ -1,3 +1,4 @@
+import { IndependentEffectCover } from "./independent-effect-cover";
 import {
 	ChevronRight,
 	Download,
@@ -63,7 +64,12 @@ function EffectCoverTile({
 }) {
 	return (
 		<div className="relative aspect-video w-full overflow-hidden bg-foreground/5">
-			{coverDataUrl ? (
+			{independent ? (
+				<IndependentEffectCover
+					key={definition.packageHash}
+					definition={definition}
+				/>
+			) : coverDataUrl ? (
 				<img
 					src={coverDataUrl}
 					alt={definition.name}
@@ -293,7 +299,7 @@ function EffectLabGrid({
 	// disk cache makes revisits instant.
 	useEffect(() => {
 		const api = window.electronAPI?.jianyingEffects;
-		if (!api?.cover) return;
+		if (independent || !api?.cover) return;
 		const pending = visibleEffects.filter(
 			(effect) =>
 				Boolean(effect.coverUrl) &&
@@ -327,7 +333,7 @@ function EffectLabGrid({
 				}
 			})
 		);
-	}, [visibleEffects, covers]);
+	}, [visibleEffects, covers, independent]);
 
 	const handleDownload = useCallback(
 		async ({ definition }: { definition: JianyingEffectDefinition }) => {
