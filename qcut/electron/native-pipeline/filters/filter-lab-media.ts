@@ -33,6 +33,23 @@ export async function probeFilterLabMedia({
 	filePath: string;
 	signal: AbortSignal;
 }): Promise<FilterLabMediaInfo> {
+	const info = await probeVideoSource({ filePath, signal });
+	const { width, height } = info;
+	if (width > 8192 || height > 8192 || width * height > 4096 ** 2) {
+		throw new Error(
+			"Input must contain a video/image stream of at most 16 megapixels (8192 pixels per side)."
+		);
+	}
+	return info;
+}
+
+export async function probeVideoSource({
+	filePath,
+	signal,
+}: {
+	filePath: string;
+	signal: AbortSignal;
+}): Promise<FilterLabMediaInfo> {
 	const { stdout } = await promisify(execFile)(
 		await getFFprobePath(),
 		["-v", "error", "-show_streams", "-show_format", "-of", "json", filePath],
@@ -49,14 +66,9 @@ export async function probeFilterLabMedia({
 	const rotated = Math.abs(rotation) % 180 === 90;
 	const width = Number(rotated ? video?.height : video?.width);
 	const height = Number(rotated ? video?.width : video?.height);
-	if (
-		![width, height].every(
-			(value) => Number.isSafeInteger(value) && value > 0 && value <= 8192
-		) ||
-		width * height > 4096 ** 2
-	) {
+	if (![width, height].every((n) => Number.isSafeInteger(n) && n > 0)) {
 		throw new Error(
-			"Input must contain a video/image stream of at most 16 megapixels (8192 pixels per side)."
+			"Input must contain a video/image stream with valid dimensions."
 		);
 	}
 	const averageRate = frameRateValue({ value: video?.avg_frame_rate });
