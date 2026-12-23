@@ -54,6 +54,7 @@ function keyframeTime({
 
 export function sequenceFrameIndex({
 	profile,
+	startOffset = 0,
 	seconds,
 	value,
 	duration,
@@ -72,8 +73,11 @@ export function sequenceFrameIndex({
 	seconds: number;
 	duration?: number;
 	value?: number;
+	startOffset?: number;
 }) {
 	if (
+		!Number.isFinite(startOffset) ||
+		startOffset < 0 ||
 		!Number.isFinite(seconds) ||
 		seconds < 0 ||
 		(duration !== undefined && (!Number.isFinite(duration) || duration <= 0)) ||
@@ -95,6 +99,7 @@ export function sequenceFrameIndex({
 		? count / fps / Math.max(duration ?? 3, 3)
 		: 1;
 	const seek =
+		startOffset +
 		(Math.round(seconds * 1e6) / 1e6) * (profile.integerFps ? 1 : speed);
 	// Stretched atlases scale the single-precision seek time before indexing.
 	const local = profile.keyframes
