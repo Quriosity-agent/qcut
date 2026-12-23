@@ -21,6 +21,9 @@ interface Sequence {
 	counterClockwise?: boolean;
 	stretchTexture?: boolean;
 	alphaFirst?: boolean;
+	anchor?: "landscapeTop" | "bottom";
+	opacitySquared?: boolean;
+	startIndex?: 1;
 	blend: "normal" | "screen" | "add" | "lighten" | "multiply";
 	size: number;
 	sha256: string;
