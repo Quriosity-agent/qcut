@@ -1,3 +1,4 @@
+import { ripple } from "./sequence-ripple.js";
 import { prepareSequenceMaterial, textureBytes } from "./sequence-material.js";
 import { advancedSequenceTime, shakeSequenceInput } from "./sequence-motion.js";
 import { createHash } from "node:crypto";
@@ -60,6 +61,13 @@ function screenProfile({
 }: {
 	profile: SequencePreset;
 }): SequencePreset | undefined {
+	if (profile.overlay)
+		return {
+			...profile,
+			...profile.overlay,
+			blend: profile.overlay.blend ?? "overlay",
+			overlay: undefined,
+		};
 	if (!profile.screenLayer) return;
 	const { family, name, kind, effectId, resourceId, packageHash, category } =
 		profile;
@@ -160,6 +168,7 @@ export async function prepareSequence({ ...settings }: LayerSettings) {
 	const { width, height, frameRate, signal } = settings;
 	const after = await prepareSequenceLayer({
 		profile: screen,
+		value: screen.slider ? settings.value : undefined,
 		width,
 		height,
 		frameRate,
@@ -189,13 +198,17 @@ async function prepareSequenceLayer({
 		secondaryValue,
 		signal,
 	});
-	const opacity = profile.lut
-		? thirdValue
-		: (secondaryValue ?? profile.secondaryDefault);
+	const resize = profile.secondarySlider === "effects_adjust_size";
+	const opacity = resize
+		? 1
+		: profile.lut
+			? thirdValue
+			: (secondaryValue ?? profile.secondaryDefault);
 	const compose = createSequenceBlend({
 		profile,
 		width,
 		height,
+		zoom: resize ? 2 * (secondaryValue ?? 0.5) : 1,
 		hue: profile.slider === "effects_adjust_color" ? amount : undefined,
 		secondaryValue: opacityOnly ? amount : opacity,
 	});
@@ -215,6 +228,11 @@ async function prepareSequenceLayer({
 		const time = profile.advanceByDelta
 			? advancedSequenceTime({ seconds, frameRate })
 			: seconds;
+		const playTime = profile.ripple
+			? time * (value === undefined ? 1 : 0.5 + 1.5 * Math.fround(value))
+			: 0;
+		if (profile.ripple && playTime >= profile.frames / profile.fps)
+			return ripple({ input, width, height, time: playTime });
 		const index = sequenceFrameIndex({
 			profile,
 			value,
@@ -236,9 +254,12 @@ async function prepareSequenceLayer({
 		const base = profile.shake
 			? shakeSequenceInput({ input, width, height, seconds })
 			: input;
-		return compose({
+		const output = compose({
 			input: material ? material({ input: base }) : base,
 			frame: canvas.data(),
 		});
+		return profile.ripple
+			? ripple({ input: output, width, height, time: playTime })
+			: output;
 	};
 }
