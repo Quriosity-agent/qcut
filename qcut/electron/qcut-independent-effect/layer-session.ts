@@ -21,6 +21,38 @@ export function layerSpeed({
 }: Pick<LayerTiming, "speed" | "initialSpeed">) {
 	return speed === undefined ? initialSpeed : 0.5 + 1.5 * speed;
 }
+interface LayerClip extends ClipPin {
+	keyDuration?: number;
+	sourceOffset?: number;
+	loop?: boolean;
+	endHold?: boolean;
+	playableFrames?: number;
+}
+
+export function layerVideoClock({
+	clip,
+	timing,
+	frameRate,
+}: {
+	clip: LayerClip;
+	timing: LayerTiming;
+	frameRate: number;
+}) {
+	const { playableFrames: frames = clip.frames } = clip;
+	if (!Number.isSafeInteger(frames) || frames < 1 || frames > clip.frames)
+		throw new Error("Invalid video layer duration.");
+	return createPlateClock({
+		profile: {
+			...clip,
+			frames,
+			initialSpeed: layerSpeed(timing),
+			cycleDuration: timing.duration ?? 3,
+		},
+		loopStart: timing.loopStart,
+		primeOnce: timing.primeOnce,
+		frameRate,
+	});
+}
 export function imageIndex({
 	time,
 	span,
@@ -76,12 +108,7 @@ export async function openLayerSession({
 	graph: LayerGraph;
 	premultiply?: Premultiply;
 	frameRate: number;
-	clips?: readonly (ClipPin & {
-		keyDuration?: number;
-		sourceOffset?: number;
-		loop?: boolean;
-		endHold?: boolean;
-	})[];
+	clips?: readonly LayerClip[];
 	timing?: LayerTiming;
 	images?: (frame: FrameTime) => number[];
 	video?: (frame: FrameTime) => number[];
@@ -103,12 +130,7 @@ export async function openLayerSession({
 		}),
 	]);
 	const clocks = clips.map((clip) =>
-		createPlateClock({
-			profile: { ...clip, initialSpeed: speed, cycleDuration: cycle },
-			loopStart,
-			primeOnce: timing.primeOnce,
-			frameRate,
-		})
+		layerVideoClock({ clip, timing, frameRate })
 	);
 	const videos = await openLayerClips({ profile, clips, signal });
 	try {
