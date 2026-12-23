@@ -1,3 +1,4 @@
+import { isLayerStack, openLayerStack } from "./layer-stack.js";
 import { openCanvasOverlay } from "./seek-canvas.js";
 import { openTrail } from "./seek-trails.js";
 import { openSeekParticle } from "./seek-particle.js";
@@ -208,6 +209,17 @@ export async function openSeekSession({
 }: Settings & { signal: AbortSignal; frameRate?: number }) {
 	const data = await readMaterial({ profile, signal });
 	if (!data) throw new Error("Missing or invalid local screen material.");
+	if (isLayerStack(profile.kind))
+		return openLayerStack({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
 	if (
 		profile.kind === "beam-sweep" ||
 		profile.kind === "rain-drops" ||
