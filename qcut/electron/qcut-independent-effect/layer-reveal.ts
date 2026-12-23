@@ -1,3 +1,4 @@
+import { sourceOverStage } from "./source-composite.js";
 import { layerAnimation } from "./layer-animation.js";
 import { directionPass, gaussianPass } from "./layer-blur.js";
 import { layerGraph } from "./layer-composition.js";
@@ -67,6 +68,7 @@ export function openRevealLayer({
 			pose: { scale: 1.15 },
 			over: { background: mist, mode: "soft-light", mask },
 		});
+		graph.stage(sourceOverStage({ layer: graph.passes.length }));
 		return openLayerSession({
 			...session,
 			graph,
