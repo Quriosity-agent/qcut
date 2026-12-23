@@ -4,16 +4,20 @@ interface PlateDimensions {
 	textureWidth: number;
 	textureHeight: number;
 	packed: boolean;
+	zoom?: number;
+	precompose?: boolean;
 }
 
 function samplingAxis({
 	size,
 	source,
 	scale,
+	indexed = true,
 }: {
 	size: number;
 	source: number;
 	scale: number;
+	indexed?: boolean;
 }) {
 	const taps: number[] = [];
 	const first = new Uint32Array(size);
@@ -21,6 +25,7 @@ function samplingAxis({
 	const blend = new Uint16Array(size);
 	const indices = new Int32Array(source).fill(-1);
 	const add = ({ pixel }: { pixel: number }) => {
+		if (!indexed) return pixel;
 		if (indices[pixel] < 0) {
 			indices[pixel] = taps.length;
 			taps.push(pixel);
@@ -147,11 +152,15 @@ export function createPlateSampler({
 	textureWidth,
 	textureHeight,
 	packed,
+	zoom = 1,
+	precompose = false,
 }: PlateDimensions) {
 	if (
 		![width, height, textureWidth, textureHeight].every(
 			(x) => Number.isSafeInteger(x) && x > 0 && x <= 16384
 		) ||
+		!Number.isFinite(zoom) ||
+		zoom < 1 ||
 		textureWidth % 2 ||
 		textureHeight % 2 ||
 		width * height > 4096 ** 2 ||
@@ -159,7 +168,7 @@ export function createPlateSampler({
 	)
 		throw new RangeError("Invalid plate or target dimensions for YUV420p.");
 	const logicalWidth = packed ? textureWidth / 2 : textureWidth;
-	const scale = Math.min(logicalWidth / width, textureHeight / height);
+	const scale = Math.min(logicalWidth / width, textureHeight / height) / zoom;
 	const columns = samplingAxis({ size: width, source: logicalWidth, scale });
 	const rows = samplingAxis({ size: height, source: textureHeight, scale });
 	// Only convert source texels touched by the final bilinear sampling pass.
@@ -179,34 +188,76 @@ export function createPlateSampler({
 		? platePlane({ ...common, offset: 0, alpha: true })
 		: undefined;
 	const stride = columns.taps.length * 4;
+	// The 101% layer transform samples an already cropped, quantized image.
+	const transform = precompose
+		? {
+				columns: samplingAxis({
+					size: width,
+					source: width,
+					scale: 1 / 1.01,
+					indexed: false,
+				}),
+				rows: samplingAxis({
+					size: height,
+					source: height,
+					scale: 1 / 1.01,
+					indexed: false,
+				}),
+			}
+		: undefined;
 	const bitmap = new Uint8ClampedArray(stride * rows.taps.length);
 	return ({ yuv }: { yuv: Uint8Array }): Uint8Array => {
 		if (yuv.byteLength !== textureWidth * textureHeight * 1.5)
 			throw new RangeError("Expected one complete YUV420p plate frame.");
 		color({ yuv, bitmap });
 		opacity?.({ yuv, bitmap });
-		const frame = new Uint8Array(width * height * 4);
-		let pixel = 0;
-		for (let y = 0; y < height; y++) {
-			const top = rows.first[y] * stride,
-				bottom = rows.second[y] * stride;
-			const dy = rows.blend[y];
-			for (let x = 0; x < width; x++) {
-				const left = columns.first[x] * 4,
-					right = columns.second[x] * 4,
-					dx = columns.blend[x];
-				for (let c = 0; c < 4; c++) {
-					const upper =
-						bitmap[top + left + c] * (256 - dx) + bitmap[top + right + c] * dx;
-					const lower =
-						bitmap[bottom + left + c] * (256 - dx) +
-						bitmap[bottom + right + c] * dx;
-					// The texture unit rounds to 1/16 of a byte before UNORM8.
-					const weighted = upper * (256 - dy) + lower * dy;
-					frame[pixel++] = Math.round(Math.round(weighted / 4096) / 16);
-				}
+		const frame = resample({ width, height, columns, rows, stride, bitmap });
+		if (!transform) return frame;
+		return resample({
+			...transform,
+			width,
+			height,
+			stride: width * 4,
+			bitmap: frame,
+		});
+	};
+}
+function resample({
+	width,
+	height,
+	columns,
+	rows,
+	stride,
+	bitmap,
+}: {
+	width: number;
+	height: number;
+	columns: ReturnType<typeof samplingAxis>;
+	rows: ReturnType<typeof samplingAxis>;
+	stride: number;
+	bitmap: Uint8Array | Uint8ClampedArray;
+}) {
+	const frame = new Uint8Array(width * height * 4);
+	let pixel = 0;
+	for (let y = 0; y < height; y++) {
+		const top = rows.first[y] * stride,
+			bottom = rows.second[y] * stride;
+		const dy = rows.blend[y];
+		for (let x = 0; x < width; x++) {
+			const left = columns.first[x] * 4,
+				right = columns.second[x] * 4,
+				dx = columns.blend[x];
+			for (let c = 0; c < 4; c++) {
+				const upper =
+					bitmap[top + left + c] * (256 - dx) + bitmap[top + right + c] * dx;
+				const lower =
+					bitmap[bottom + left + c] * (256 - dx) +
+					bitmap[bottom + right + c] * dx;
+				// The texture unit rounds to 1/16 of a byte before UNORM8.
+				const weighted = upper * (256 - dy) + lower * dy;
+				frame[pixel++] = Math.round(Math.round(weighted / 4096) / 16);
 			}
 		}
-		return frame;
-	};
+	}
+	return frame;
 }
