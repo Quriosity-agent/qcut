@@ -12,14 +12,14 @@
 #include "fog-shader-source.h"
 #include "graph-plan.h"
 
-struct Parameters { float width; float height; float strength; uint32_t stage; };
+struct Parameters { float width; float height; float strength; uint32_t stage; float seconds; };
 struct FrameHeader { uint32_t width; uint32_t height; float strength; };
 struct GraphConfig { uint32_t kind; uint32_t alphaWeighted; float corner; uint32_t overlayWidth; uint32_t overlayHeight; uint32_t detailVariant; };
 struct DualConfig { float backgroundStrength; float skinStrength; uint32_t sampling; uint32_t clampAlpha; float sharpen; uint32_t skinSize; };
 struct MaskHeader { uint32_t width; uint32_t height; };
 static_assert(sizeof(DualConfig) == 24);
 static_assert(sizeof(GraphConfig) == 24);
-static_assert(sizeof(Parameters) == 16);
+static_assert(sizeof(Parameters) == 20);
 static_assert(sizeof(FrameHeader) == 12);
 
 bool readExact(void* target, size_t length, bool allowEof = false) {
@@ -138,7 +138,7 @@ int main(int argc, const char* argv[]) {
                 const bool corner = graph.kind == 11 && graph.detailVariant && !light;
                 const bool paper = graph.kind == 14;
                 const bool useOverlay = paper || graph.kind == 13 || graph.kind == 2 || (corner && (graph.detailVariant & 8));
-                if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15) ||
+                if (corner && ((graph.detailVariant != 3 && graph.detailVariant != 9 && graph.detailVariant != 11 && graph.detailVariant != 15 && graph.detailVariant != 27) ||
                     (useOverlay && (graph.overlayWidth != 720 || graph.overlayHeight != 720))))
                     throw std::runtime_error("Invalid corner stages");
                 if (graph.kind == 13 && (graph.overlayWidth != 512 || graph.overlayHeight != 512 || cubeSize != 64))
@@ -147,7 +147,9 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Invalid paper soft light graph");
                 if (graph.kind == 15 && (cubeSize != 64 || graph.alphaWeighted))
                     throw std::runtime_error("Invalid steam graph");
-                if (graph.kind > 15 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
+                if (graph.kind == 16 && (cubeSize != 64 || graph.alphaWeighted))
+                    throw std::runtime_error("Invalid vinyl grain graph");
+                if (graph.kind > 16 || graph.alphaWeighted > 1 || !std::isfinite(graph.corner) ||
                     graph.corner < 0 || graph.corner > 1 || (!corner && !light && graph.detailVariant > 2) ||
                     (graph.kind == 0 && graph.detailVariant && (graph.detailVariant != 1 || graph.alphaWeighted || cubeSize != 64)) ||
                     (graph.kind != 0 && graph.kind != 4 && !corner && !light && graph.detailVariant) ||
@@ -157,7 +159,9 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Invalid independent graph configuration");
             }
             const bool dualMode = graphMode && graph.kind == 11;
+            const bool animatedGrain = (graphMode && graph.kind == 16) || (dualMode && graph.detailVariant == 27);
             const bool steam = graphMode && graph.kind == 15;
+            id<MTLTexture> vinylAtlas = nil;
             id<MTLTexture> lut;
             id<MTLTexture> skinLut;
             id<MTLTexture> skinMask;
@@ -190,7 +194,13 @@ int main(int argc, const char* argv[]) {
                     shader = steam ? @"steamFrame" : @"paperSoftLightFrame";
                     lut = makeAtlas(device, values);
                 } else {
-                    lut = makeCube(device, values, cubeSize, graph.kind == 0 && graph.detailVariant == 1);
+                    if (graph.kind == 16) {
+                        vinylAtlas = makeAtlas(device, values);
+                        // graphFrame still requires a bound volume even when sampling the atlas.
+                        lut = makeCube(device, std::vector<float>(2 * 2 * 2 * 4), 2, false);
+                    } else {
+                        lut = makeCube(device, values, cubeSize, graph.kind == 0 && graph.detailVariant == 1);
+                    }
                 }
             } else {
                 std::vector<uint8_t> bytes(512 * 512 * 4);
@@ -203,7 +213,7 @@ int main(int argc, const char* argv[]) {
             auto pipeline = [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
             if (!pipeline) throw std::runtime_error(error.localizedDescription.UTF8String);
             const uint32_t defaultSide = steam ? steamSide : 1;
-            id<MTLTexture> overlay = makeTexture(device, graph.overlayWidth ? graph.overlayWidth : defaultSide,
+            id<MTLTexture> overlay = vinylAtlas ? vinylAtlas : makeTexture(device, graph.overlayWidth ? graph.overlayWidth : defaultSide,
                                                 graph.overlayHeight ? graph.overlayHeight : defaultSide);
             std::vector<uint8_t> steamPixels(steam ? steamSide * steamSide * 4 : 0);
             if (graphMode && graph.overlayWidth) {
@@ -219,7 +229,7 @@ int main(int argc, const char* argv[]) {
                     throw std::runtime_error("Unexpected third-party renderer loaded");
             }
             std::cerr << (graphMode ? "qcut-metal-graph-v1" : cubeMode ? "qcut-metal-lut-v1" : "qcut-metal-fog-v1") << " ready; device=" << device.name.UTF8String << "; jianyingLibraries=0\n";
-            const uint32_t ready = steam ? 0x51464d34 : dualMode ? 0x51464d33 : 0x51464d31;
+            const uint32_t ready = animatedGrain ? 0x51464d35 : steam ? 0x51464d34 : dualMode ? 0x51464d33 : 0x51464d31;
             writeExact(&ready, sizeof(ready));
             uint32_t lastWidth = 0, lastHeight = 0;
             id<MTLTexture> original;
@@ -252,6 +262,12 @@ int main(int argc, const char* argv[]) {
                         }
                         [skinMask replaceRegion:MTLRegionMake2D(0, 0, maskHeader.width, maskHeader.height) mipmapLevel:0
                             withBytes:maskBytes.data() bytesPerRow:maskHeader.width];
+                    }
+                    float seconds = 0;
+                    if (animatedGrain) {
+                        readExact(&seconds, sizeof(seconds));
+                        if (!std::isfinite(seconds) || seconds < 0)
+                            throw std::runtime_error("Invalid grain time");
                     }
                     if (header.strength == 0) {
                         writeExact(bytes.data(), bytes.size());
@@ -293,7 +309,11 @@ int main(int argc, const char* argv[]) {
                         [encoder setRenderPipelineState:pipeline];
                         [encoder setViewport:MTLViewport{0, 0, double(stages[index].width), double(stages[index].height), 0, 1}];
                         [encoder setCullMode:MTLCullModeNone];
-                        const Parameters params = {stage.sampleWidth, stage.sampleHeight, header.strength, index};
+                        // Swing serializes intensity to six decimals before applying the grain gain.
+                        const float strength = graph.kind == 16 && index == 5
+                            ? float(std::round(double(header.strength) * 1e6) * 0.7 / 1e6)
+                            : header.strength;
+                        const Parameters params = {stage.sampleWidth, stage.sampleHeight, strength, index, seconds};
                         [encoder setFragmentBytes:&params length:sizeof(params) atIndex:0];
                         [encoder setFragmentTexture:(graphMode ? (stage.source < 0 ? original : stages[stage.source]) :
                             (index == 0 || index == 2 ? original : stages[index - 1])) atIndex:0];
