@@ -81,7 +81,10 @@ export interface JianyingFilterCatalogCard {
 		| "paper-soft-light"
 		| "steam-sequence"
 		| "vinyl-grain"
+		| "portrait-dual-lut"
 		| "paradise-film"
+		| "polarizer"
+		| "atmospheric-blur"
 		| "mask-invariant"
 		| "mask-invariant-sharpen";
 }
