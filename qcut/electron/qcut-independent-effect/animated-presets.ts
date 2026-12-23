@@ -7,6 +7,7 @@ export interface PresetControls {
 	defaultValue: number;
 	secondarySlider?: string;
 	secondaryDefault?: number;
+	extraControls?: readonly { key: string; defaultValue: number }[];
 	defaultDurationMs?: number;
 }
 type Preset = PresetControls & {
