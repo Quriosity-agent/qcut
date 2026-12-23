@@ -18,7 +18,9 @@ export function retainedHistoryFrames({
 		}
 	}
 	return profile.family === "seek" &&
-		(profile.kind === "vertigo-trail" || profile.kind === "rainbow-trail")
+		(profile.kind === "burst-contact" ||
+			profile.kind === "vertigo-trail" ||
+			profile.kind === "rainbow-trail")
 		? 1
 		: 0;
 }
