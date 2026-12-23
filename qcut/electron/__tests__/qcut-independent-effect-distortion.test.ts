@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { createPlateClock } from "../qcut-independent-effect/plate.js";
-import { layerSpeed } from "../qcut-independent-effect/layer-session.js";
+import {
+	layerSpeed,
+	layerVideoClock,
+} from "../qcut-independent-effect/layer-session.js";
 import { trackValue } from "../qcut-independent-effect/layer-keys.js";
 import { LAYER_DISTORTION_PRESETS } from "../qcut-independent-effect/layer-distortion-presets.js";
 
@@ -22,8 +25,23 @@ describe("layer time and video displacement", () => {
 			(p) => p.kind === "error-dialog"
 		)?.clips[0];
 		if (!profile) throw new Error("Missing dialog layer.");
-		const draw = createPlateClock({ profile, frameRate: 24 });
+		const draw = layerVideoClock({ clip: profile, timing: {}, frameRate: 24 });
+		const retimed = layerVideoClock({
+			clip: profile,
+			timing: { initialSpeed: 1.8007 },
+			frameRate: 24,
+		});
+		expect(retimed({ seconds: 39 / 24 }).index).toBe(86);
+		expect(retimed({ seconds: 79 / 24 }).index).toBe(87);
+		expect(() =>
+			layerVideoClock({
+				clip: { ...profile, playableFrames: 90 },
+				timing: {},
+				frameRate: 24,
+			})
+		).toThrow(/duration/);
 		for (const [seconds, index] of [
+			[2.995, 86],
 			[2.8923656, 86],
 			[2.8885656, 85],
 			[2.29053, 68],
