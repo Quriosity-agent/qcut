@@ -36,7 +36,11 @@ function track({
 describe("pinned animation data", () => {
 	it("pins all animation tables alongside their shaders", () => {
 		const animated = SEEK_PRESETS.filter((p) => p.animation);
-		expect(animated.map((p) => p.kind)).toEqual(["flare", "strobe"]);
+		expect(animated.map((p) => p.kind).sort()).toEqual([
+			"cross-shake",
+			"flare",
+			"strobe",
+		]);
 		for (const { animation } of animated) {
 			expect(animation?.sha256).toMatch(/^[0-9a-f]{64}$/);
 			expect(animation?.file).toMatch(
@@ -56,6 +60,18 @@ describe("pinned animation data", () => {
 		expect(clock({ progress: 0.25 })[1]).toBeCloseTo(5, 3);
 		expect(clock({ progress: 1 })).toEqual([2, 7]);
 		expect(clock({ progress: -1 })).toEqual([0, 3]);
+	});
+	it("keeps both axes of a position track split across lines", () => {
+		const text =
+			'["ADBE_position"]={\n{{0,0,1,1,},{0,10,},{{1,3,4},\n  {9,7,4},},},\n},';
+		const x = readSeekTracks({ text, counts: [1], vectorAxis: 0 });
+		const y = readSeekTracks({ text, counts: [1] });
+		expect(x({ progress: 0.25 })[0]).toBeCloseTo(3, 3);
+		expect(y({ progress: 0.25 })[0]).toBeCloseTo(4, 3);
+		expect(x({ progress: 1 })[0]).toBe(9);
+		expect(() =>
+			readSeekTracks({ text: text.slice(0, -3) + "\n{{0,0,", counts: [1] })
+		).toThrow(/animation/);
 	});
 	it("rejects malformed keyframes and never evaluates expressions", () => {
 		for (const text of [
