@@ -1,3 +1,4 @@
+import { SEEK_PRESETS } from "./seek-presets.js";
 import { SWEEP_PRESETS } from "./sweep-presets.js";
 import { MAGNIFIER_PRESETS } from "./magnifier-presets.js";
 import { PULSE_PRESETS } from "./pulse-presets.js";
@@ -105,6 +106,7 @@ const profiles = [
 	...SIGNAL_PRESETS,
 	...SWEEP_PRESETS,
 	...MAGNIFIER_PRESETS,
+	...SEEK_PRESETS,
 	...PULSE_PRESETS,
 	...LENS_PRESETS,
 	...LUMI_PRESETS,
@@ -180,7 +182,9 @@ export function independentEffectLibrary({
 	const effects = profiles.map((profile): JianyingEffectDefinition => {
 		const { name, effectId, resourceId, packageHash, category, kind } = profile;
 		const ready =
-			profile.family === "lumi" || profile.family === "magnifier"
+			profile.family === "lumi" ||
+			profile.family === "magnifier" ||
+			profile.family === "seek"
 				? lumi.has(effectId)
 				: profile.family === "sequence"
 					? sequences.has(kind)
@@ -212,7 +216,9 @@ export function independentEffectLibrary({
 				? {}
 				: {
 						unsupportedReason:
-							profile.family === "lumi" || profile.family === "magnifier"
+							profile.family === "lumi" ||
+							profile.family === "magnifier" ||
+							profile.family === "seek"
 								? "Requires the QCut macOS GPU helper and matching local effect material."
 								: profile.family === "sequence"
 									? "Install the matching image sequence in the QCut effect cache."
