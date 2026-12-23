@@ -1,3 +1,4 @@
+import { decodeLayerPng } from "./rgba-texture.js";
 import { prepareIndexedPalette } from "./palette-texture.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
@@ -17,6 +18,7 @@ export interface TextureSequence {
 	fps: number;
 	indexed?: boolean;
 	paletteAlpha?: boolean;
+	rgbaAlpha?: boolean;
 	hold?: boolean;
 	pingPongFrom?: number;
 	strips: readonly Strip[];
@@ -146,8 +148,28 @@ export async function openTextureSequences({
 					? 0
 					: Math.floor(perStripBytes / (strip.width * strip.height * 4));
 			const decoded = new Map<number, Buffer>();
-			const canvas = createCanvas(strip.width, strip.height);
-			const context = canvas.getContext("2d");
+			const canvas = sequence.rgbaAlpha
+				? null
+				: createCanvas(strip.width, strip.height);
+			async function decode({ png }: { png: Buffer }) {
+				if (!canvas)
+					return decodeLayerPng({
+						png,
+						width: strip.width,
+						height: strip.height,
+						signal,
+					});
+				const image = await loadImage(
+					sequence.paletteAlpha ? prepareIndexedPalette({ png }) : png
+				);
+				signal.throwIfAborted();
+				if (image.width !== strip.width || image.height !== strip.height)
+					throw new Error("Invalid streamed material dimensions.");
+				const context = canvas.getContext("2d");
+				context.clearRect(0, 0, strip.width, strip.height);
+				context.drawImage(image, 0, 0);
+				return Buffer.from(canvas.data());
+			}
 			return {
 				texture: { width: strip.width, height: strip.height, stream: true },
 				async read({
@@ -178,15 +200,7 @@ export async function openTextureSequences({
 					const hit = decoded.get(index);
 					if (hit) return { index, chunks: [Buffer.from([1]), hit] };
 					const png = textureBytes({ png: bytes[index] });
-					const image = await loadImage(
-						sequence.paletteAlpha ? prepareIndexedPalette({ png }) : png
-					);
-					signal.throwIfAborted();
-					if (image.width !== strip.width || image.height !== strip.height)
-						throw new Error("Invalid streamed material dimensions.");
-					context.clearRect(0, 0, strip.width, strip.height);
-					context.drawImage(image, 0, 0);
-					const frame = Buffer.from(canvas.data());
+					const frame = await decode({ png });
 					if (decoded.size < limit) decoded.set(index, frame);
 					return { index, chunks: [Buffer.from([1]), frame] };
 				},
