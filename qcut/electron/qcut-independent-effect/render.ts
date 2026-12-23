@@ -1,3 +1,5 @@
+import { decodeVignette } from "./vignette-asset.js";
+import { independentEffectProfile } from "./profiles.js";
 import { link, mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -8,7 +10,10 @@ import { createFilterLabFrameStream } from "../native-pipeline/filters/filter-la
 import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
 import { createIndependentEffectFrame } from "./frame.js";
 
-type RenderRequest = Parameters<typeof createIndependentEffectFrame>[0] & {
+type RenderRequest = Omit<
+	Parameters<typeof createIndependentEffectFrame>[0],
+	"vignette"
+> & {
 	inputPath: string;
 	outputPath: string;
 	frameRate: number;
@@ -71,7 +76,12 @@ async function streamEffect({
 }): Promise<JianyingEffectFrameCounts> {
 	const { width, height, frameRate, inputPath, durationSeconds } = request;
 	const { first, end } = effectWindow(request);
-	const render = createIndependentEffectFrame(request);
+	const profile = independentEffectProfile(request.definition);
+	const vignette =
+		profile.kind === "vignette"
+			? await decodeVignette({ width, height, signal })
+			: undefined;
+	const render = createIndependentEffectFrame({ ...request, vignette });
 	const counts = { inputFrames: 0, outputFrames: 0, effectFrames: 0 };
 	const transform = createFilterLabFrameStream({
 		frameBytes: width * height * 4,
