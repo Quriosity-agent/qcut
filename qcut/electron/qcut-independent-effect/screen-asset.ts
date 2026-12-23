@@ -14,6 +14,7 @@ interface MaterialProfile {
 	effectId: string;
 	packageHash: string;
 	fragment: MaterialPin;
+	animation?: MaterialPin;
 	kernel?: MaterialPin;
 	kernelVertex?: MaterialPin;
 	textures: readonly TexturePin[];
@@ -35,19 +36,22 @@ export async function readMaterial({
 			sha256: pin.sha256,
 			signal,
 		});
-	const [fragment, kernel, kernelVertex, ...textures] = await Promise.all([
-		read(profile.fragment),
-		read(profile.kernel),
-		read(profile.kernelVertex),
-		...profile.textures.map(read),
-	]);
+	const [fragment, animation, kernel, kernelVertex, ...textures] =
+		await Promise.all([
+			read(profile.fragment),
+			read(profile.animation),
+			read(profile.kernel),
+			read(profile.kernelVertex),
+			...profile.textures.map(read),
+		]);
 	if (
 		!fragment ||
+		(profile.animation && !animation) ||
 		(profile.kernel && (!kernel || !kernelVertex)) ||
 		textures.some((bytes) => !bytes)
 	)
 		return null;
-	return { fragment, kernel, kernelVertex, textures };
+	return { fragment, animation, kernel, kernelVertex, textures };
 }
 
 export async function decodeMaterialTextures({
