@@ -1,6 +1,7 @@
 import { SEEK_PRESETS } from "./seek-presets.js";
 import { SWEEP_PRESETS } from "./sweep-presets.js";
 import { MAGNIFIER_PRESETS } from "./magnifier-presets.js";
+import { TRAVEL_PRESETS } from "./travel-presets.js";
 import { PULSE_PRESETS } from "./pulse-presets.js";
 import { LENS_PRESETS } from "./lens-presets.js";
 import { SIGNAL_PRESETS } from "./signal-presets.js";
@@ -107,6 +108,7 @@ const profiles = [
 	...SWEEP_PRESETS,
 	...MAGNIFIER_PRESETS,
 	...SEEK_PRESETS,
+	...TRAVEL_PRESETS,
 	...PULSE_PRESETS,
 	...LENS_PRESETS,
 	...LUMI_PRESETS,
