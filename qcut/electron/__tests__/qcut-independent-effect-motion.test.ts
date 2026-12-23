@@ -25,13 +25,62 @@ const probes: { kind: MotionKind; frame: number; pixel: number[] }[] = [
 ];
 
 describe("Independent motion effects", () => {
+	test.each([
+		{
+			settings: { kind: "chromatic-zoom" },
+			frame: 7,
+			x: 248,
+			y: 72,
+			rgb: [179, 80, 23],
+		},
+		{
+			settings: { kind: "chromatic-zoom", value: 0.74 },
+			frame: 4,
+			x: 244,
+			y: 72,
+			rgb: [177, 80, 20],
+		},
+		{
+			settings: { kind: "swing" },
+			frame: 17,
+			x: 248,
+			y: 0,
+			rgb: [230, 5, 235],
+		},
+		{
+			settings: { kind: "swing", secondaryValue: 0.21 },
+			frame: 17,
+			x: 236,
+			y: 0,
+			rgb: [222, 5, 227],
+		},
+	] as const)("keeps unsent material defaults for $settings at frame $frame", ({
+		settings,
+		frame,
+		x,
+		y,
+		rgb,
+	}) => {
+		const output = new Uint8Array(input.length);
+		const draw = createMotion({ ...settings, width, height });
+		draw({ input, output, seconds: frame / 13 });
+		const at = (x + y * width) * 4;
+		for (const [i, expected] of rgb.entries())
+			expect(Math.abs(output[at + i] - expected)).toBeLessThanOrEqual(1);
+	});
 	test.each(probes)("matches $kind at 30 fps, frame $frame", ({
 		kind,
 		frame,
 		pixel,
 	}) => {
 		const output = new Uint8Array(input.length);
-		const run = createMotion({ kind, width, height, value: 1 });
+		const run = createMotion({
+			kind,
+			width,
+			height,
+			value: 1,
+			secondaryValue: kind === "chromatic-zoom" ? 0.33 : undefined,
+		});
 		run({ input, output, seconds: frame / 30 });
 		const p = 4 * (26 * width + 12);
 		for (const [index, expected] of pixel.entries())
