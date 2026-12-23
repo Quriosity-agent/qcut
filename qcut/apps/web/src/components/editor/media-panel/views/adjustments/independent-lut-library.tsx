@@ -35,6 +35,7 @@ const RENDERER_LABELS = {
 	"portrait-dual-lut": "人像分区调色 · 双 LUT",
 	"paradise-film": "磨砂胶片 · 10 Pass",
 	polarizer: "人像抠图 · 三重 LUT",
+	"vintage-detail": "复古细节增强 · 12 Pass",
 	"atmospheric-blur": "三重高斯柔焦 · 9 Pass",
 	"mask-invariant": "等价双 LUT · 1 Pass",
 	"mask-invariant-sharpen": "等价双 LUT · 2 Pass",
