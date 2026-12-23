@@ -21,6 +21,18 @@ function remap({ progress }: { progress: number }) {
 function localTime({ seconds, speed }: { seconds: number; speed: number }) {
 	return (Math.round(seconds * 1e6) / 1e6) * speed;
 }
+export function plateSpeed({
+	profile,
+	value,
+}: {
+	profile: Pick<PlatePreset, "minimumSpeed" | "initialSpeed">;
+	value?: number;
+}) {
+	const minimum = profile.minimumSpeed ?? 0.5;
+	return value === undefined
+		? (profile.initialSpeed ?? 1)
+		: minimum + (2 - minimum) * Math.fround(value);
+}
 export function createPlateClock({
 	profile,
 	value,
@@ -35,6 +47,7 @@ export function createPlateClock({
 		| "minimumSpeed"
 		| "initialSpeed"
 		| "keyDuration"
+		| "sourceOffset"
 		| "cycleDuration"
 		| "loop"
 		| "fadeIn"
@@ -44,16 +57,16 @@ export function createPlateClock({
 	value?: number;
 	frameRate?: number;
 }) {
-	const minimum = profile.minimumSpeed ?? 0.5;
-	const speed =
-		value === undefined
-			? (profile.initialSpeed ?? 1)
-			: minimum + (2 - minimum) * Math.fround(value);
+	const speed = plateSpeed({ profile, value });
 	const cycle = profile.cycleDuration ?? (profile.precompose ? 89 / 30 : 3);
 	const span = profile.keyDuration ?? 3;
 	const looping = profile.loop || profile.kind === "firework-halo";
 	const sourceFrame = ({ time }: { time: number }) =>
-		Math.round(remap({ progress: time / span }) * span * profile.fps);
+		Math.round(
+			remap({ progress: (time + (profile.sourceOffset ?? 0)) / span }) *
+				span *
+				profile.fps
+		);
 	// Floor(elapsed / cycle) can disagree with JS remainder at a fractional frame boundary.
 	const cycleIndex = ({ elapsed }: { elapsed: number }) =>
 		Math.round((elapsed - (elapsed % cycle)) / cycle);
