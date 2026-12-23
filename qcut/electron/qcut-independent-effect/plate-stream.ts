@@ -146,7 +146,7 @@ export async function preparePlate({
 				return compositePlate({
 					input,
 					plate,
-					packed: profile.packed,
+					packed: profile.packed || Boolean(profile.matte),
 					blend: profile.blend,
 					opacity: opacity * Math.min(1, strength),
 					gain: Math.max(1, strength),
