@@ -1,3 +1,4 @@
+import { advancedSequenceTime, shakeSequenceInput } from "./sequence-motion.js";
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -53,6 +54,29 @@ async function isInstalled({
 	return names.every((name) => installed.has(name));
 }
 
+function screenProfile({
+	profile,
+}: {
+	profile: SequencePreset;
+}): SequencePreset | undefined {
+	if (!profile.screenLayer) return;
+	const { family, name, kind, effectId, resourceId, packageHash, category } =
+		profile;
+	return {
+		family,
+		name,
+		kind,
+		effectId,
+		resourceId,
+		packageHash,
+		category,
+		...profile.screenLayer,
+		blend: "screen",
+		slider: "",
+		defaultValue: 0,
+	};
+}
+
 export async function availableSequences() {
 	const root = qcutManagedEffectPackageRoot();
 	const ready = new Set<string>();
@@ -62,6 +86,10 @@ export async function availableSequences() {
 			const variants = profile.portrait
 				? [profile, { ...profile, ...profile.portrait }]
 				: [profile];
+			for (const variant of profile.variants ?? [])
+				variants.push({ ...profile, ...variant });
+			const screen = screenProfile({ profile });
+			if (screen) variants.push(screen);
 			const available = await Promise.all(
 				variants.map((item) => isInstalled({ root, profile: item }))
 			);
@@ -119,29 +147,48 @@ function textureBytes({ png }: { png: Buffer }) {
 	}
 	return png;
 }
-export async function prepareSequence({
+interface LayerSettings {
+	profile: SequencePreset;
+	width: number;
+	height: number;
+	frameRate: number;
+	value?: number;
+	secondaryValue?: number;
+	signal: AbortSignal;
+}
+export async function prepareSequence({ ...settings }: LayerSettings) {
+	const draw = await prepareSequenceLayer(settings);
+	const screen = screenProfile(settings);
+	if (!screen) return draw;
+	const { width, height, frameRate, signal } = settings;
+	const after = await prepareSequenceLayer({
+		profile: screen,
+		width,
+		height,
+		frameRate,
+		signal,
+	});
+	return async (frame: Parameters<typeof draw>[0]) =>
+		after({ ...frame, input: await draw(frame) });
+}
+async function prepareSequenceLayer({
+	frameRate,
 	profile: preset,
 	width,
 	height,
 	value: amount,
 	secondaryValue,
 	signal,
-}: {
-	profile: SequencePreset;
-	width: number;
-	height: number;
-	value?: number;
-	secondaryValue?: number;
-	signal: AbortSignal;
-}) {
+}: LayerSettings) {
 	const profile = selectSequenceTexture({ profile: preset, width, height });
 	const opacityOnly = profile.slider === "effects_adjust_background_animation";
-	const value = opacityOnly ? undefined : amount;
+	const value = profile.slider === "effects_adjust_speed" ? amount : undefined;
 	const bytes = await loadVerifiedSequence({ profile, signal });
 	const compose = createSequenceBlend({
 		profile,
 		width,
 		height,
+		hue: profile.slider === "effects_adjust_color" ? amount : undefined,
 		secondaryValue: opacityOnly
 			? amount
 			: (secondaryValue ?? profile.secondaryDefault),
@@ -159,7 +206,15 @@ export async function prepareSequence({
 		duration?: number;
 	}) => {
 		signal.throwIfAborted();
-		const index = sequenceFrameIndex({ profile, value, seconds, duration });
+		const time = profile.advanceByDelta
+			? advancedSequenceTime({ seconds, frameRate })
+			: seconds;
+		const index = sequenceFrameIndex({
+			profile,
+			value,
+			seconds: time,
+			duration,
+		});
 		if (index !== previous) {
 			const image = await loadImage(textureBytes({ png: bytes[index] }));
 			signal.throwIfAborted();
@@ -172,6 +227,9 @@ export async function prepareSequence({
 			context.drawImage(image, 0, 0);
 			previous = index;
 		}
-		return compose({ input, frame: canvas.data() });
+		const base = profile.shake
+			? shakeSequenceInput({ input, width, height, seconds })
+			: input;
+		return compose({ input: base, frame: canvas.data() });
 	};
 }
