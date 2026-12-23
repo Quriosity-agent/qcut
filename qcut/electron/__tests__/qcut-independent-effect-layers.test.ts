@@ -108,6 +108,13 @@ async function draw({
 }
 
 describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
+	it("uses the cubic soft-light shoulder below quarter intensity", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		graph.blend({ background: 0, foreground: -1, mode: "soft-light" });
+		expect(await draw({ graph, pixels: [[255, 255, 0, 255]] })).toEqual([
+			88, 128, 36, 255,
+		]);
+	}, 90000);
 	it("multiplies coverage once for a transparent layer and an inverted alpha matte", async () => {
 		const graph = layerGraph({ width: 1, height: 1 });
 		const front = graph.place({ layer: -1 });
