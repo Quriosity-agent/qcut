@@ -120,4 +120,29 @@ export const CHANNEL_PRESETS: readonly ChannelPreset[] = [
 		"slider": "effects_adjust_blur",
 		"defaultValue": 0.5,
 	},
+	{
+		"family": "channel",
+		"kind": "scan-glitch",
+		"name": "毛刺",
+		"effectId": "7399494977253838120",
+		"resourceId": "6709706457543086605",
+		"packageHash": "a2d2115dfafd541e34ba2cc6c65bc87d",
+		"category": "7730",
+		"defaultDurationMs": 3000,
+		"vip": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_intensity",
+		"secondaryDefault": 1,
+		"extraControls": [
+			{
+				"key": "effects_adjust_horizontal_chromatic",
+				"defaultValue": 0.75,
+			},
+			{
+				"key": "effects_adjust_vertical_chromatic",
+				"defaultValue": 0.5,
+			},
+		],
+	},
 ];
