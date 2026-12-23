@@ -121,7 +121,10 @@ export const LAYER_DISTORTION_PRESETS = [
 				"width": 1080,
 				"height": 1080,
 				"frames": 89,
-				// Measured across all 1,024 possible remap steps. The container average advances early.
+				// The last sample has a one-tick duration. The decoder still emits it on every lap.
+				"playableFrames": 88,
+				// Calibrated at every ambiguous step of the ten-subdivision remap.
+
 				"fps": 29.907,
 				"packed": false,
 			},
