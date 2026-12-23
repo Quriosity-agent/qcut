@@ -1,3 +1,4 @@
+import { PULSE_PRESETS } from "./pulse-presets.js";
 import { LENS_PRESETS } from "./lens-presets.js";
 import { SIGNAL_PRESETS } from "./signal-presets.js";
 import { LUMI_PRESETS } from "./lumi-presets.js";
@@ -100,6 +101,7 @@ const profiles = [
 	...SEQUENCE_PRESETS,
 	...CHANNEL_PRESETS,
 	...SIGNAL_PRESETS,
+	...PULSE_PRESETS,
 	...LENS_PRESETS,
 	...LUMI_PRESETS,
 ];
