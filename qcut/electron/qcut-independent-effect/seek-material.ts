@@ -116,12 +116,14 @@ export function seekSettings({ profile, values, width, height }: Settings) {
 				return Math.floor(seconds * rate * 3) % 4;
 			case "fisheye-strip":
 			case "fisheye-rim":
+			case "chromatic-open":
 			case "mermaid":
 			case "uneasy":
 			case "angel-rays":
 			case "quality-90":
 			case "tape-grain":
 			case "paper-frame":
+			case "countdown":
 			case "film-countdown":
 			case "film-border":
 			case "film-border-ii":
@@ -272,7 +274,8 @@ export async function openSeekSession({
 	if (
 		profile.kind === "uneasy" ||
 		profile.kind === "angel-rays" ||
-		profile.kind === "mermaid"
+		profile.kind === "mermaid" ||
+		profile.kind === "chromatic-open"
 	)
 		return openSeekLight({
 			kind: profile.kind,
@@ -288,6 +291,7 @@ export async function openSeekSession({
 		profile.kind === "quality-90" ||
 		profile.kind === "tape-grain" ||
 		profile.kind === "paper-frame" ||
+		profile.kind === "countdown" ||
 		profile.kind === "film-countdown" ||
 		profile.kind === "film-border" ||
 		profile.kind === "film-border-ii" ||
