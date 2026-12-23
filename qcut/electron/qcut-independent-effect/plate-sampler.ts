@@ -10,6 +10,9 @@ interface PlateDimensions {
 	layout?: PlateLayout;
 	matte?: PlateMatte;
 	precompose?: boolean;
+	layerZoom?: boolean;
+	flipY?: boolean;
+	channelGain?: number;
 }
 
 function samplingAxis({
@@ -172,6 +175,9 @@ export function createPlateSampler({
 	packed,
 	zoom = 1,
 	precompose = false,
+	layerZoom = false,
+	flipY = false,
+	channelGain = 1,
 	layout,
 	matte,
 }: PlateDimensions) {
@@ -209,6 +215,11 @@ export function createPlateSampler({
 		shift: shiftY,
 		edge,
 	});
+	if (flipY) {
+		rows.first.reverse();
+		rows.second.reverse();
+		rows.blend.reverse();
+	}
 	// Only convert source texels touched by the final bilinear sampling pass.
 	const common = {
 		xs: columns.taps,
@@ -227,22 +238,23 @@ export function createPlateSampler({
 		: undefined;
 	const stride = columns.taps.length * 4;
 	// The 101% layer transform samples an already cropped, quantized image.
-	const transform = precompose
-		? {
-				columns: samplingAxis({
-					size: width,
-					source: width,
-					scale: 1 / 1.01,
-					indexed: false,
-				}),
-				rows: samplingAxis({
-					size: height,
-					source: height,
-					scale: 1 / 1.01,
-					indexed: false,
-				}),
-			}
-		: undefined;
+	const transform =
+		precompose || layerZoom
+			? {
+					columns: samplingAxis({
+						size: width,
+						source: width,
+						scale: 1 / 1.01,
+						indexed: false,
+					}),
+					rows: samplingAxis({
+						size: height,
+						source: height,
+						scale: 1 / 1.01,
+						indexed: false,
+					}),
+				}
+			: undefined;
 	const bitmap = new Uint8ClampedArray(stride * rows.taps.length);
 	return ({ yuv }: { yuv: Uint8Array }): Uint8Array => {
 		if (yuv.byteLength !== textureWidth * textureHeight * 1.5)
@@ -250,6 +262,10 @@ export function createPlateSampler({
 		color({ yuv, bitmap });
 		opacity?.({ yuv, bitmap });
 		const frame = resample({ width, height, columns, rows, stride, bitmap });
+		if (channelGain !== 1) {
+			const channels = new Uint8ClampedArray(frame.buffer);
+			for (let i = 0; i < channels.length; i++) channels[i] *= channelGain;
+		}
 		if (matte) applyPlateMatte({ frame, width, height, matte });
 		if (!transform) return frame;
 		return resample({
