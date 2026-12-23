@@ -13,12 +13,14 @@ function evaluate({
 	end,
 	outgoing,
 	incoming,
+	iterations,
 	seconds,
 }: {
 	start: number[];
 	end: number[];
 	outgoing: number[];
 	incoming: number[];
+	iterations: 8 | 17;
 	seconds: number;
 }) {
 	let lo = 0,
@@ -31,7 +33,7 @@ function evaluate({
 			d: end[axis],
 			t,
 		});
-	for (let k = 0; k < 8; k++) {
+	for (let k = 0; k < iterations; k++) {
 		const t = (lo + hi) / 2;
 		if (value({ axis: 0, t }) > seconds) hi = t;
 		else lo = t;
@@ -62,11 +64,13 @@ function segment({
 	after,
 	curve,
 	spatial,
+	iterations,
 }: {
 	key: number[];
 	after: number[];
 	curve: AnimationTable;
 	spatial: boolean;
+	iterations: 8 | 17;
 }) {
 	if (curve.hold || curve.h === true) return () => key.slice(1);
 	if (!spatial) {
@@ -80,6 +84,7 @@ function segment({
 					end: [after[0], after[k + 1]],
 					outgoing,
 					incoming: into[k],
+					iterations,
 					seconds,
 				})
 			);
@@ -101,6 +106,7 @@ function segment({
 			end: [after[0], distance[distance.length - 1]],
 			outgoing,
 			incoming,
+			iterations,
 			seconds,
 		});
 		let lo = 0,
@@ -117,7 +123,13 @@ function segment({
 	};
 }
 
-export function animationCurve({ track }: { track: AnimationTable }) {
+export function animationCurve({
+	track,
+	iterations = 8,
+}: {
+	track: AnimationTable;
+	iterations?: 8 | 17;
+}) {
 	const keys = list(track.k).map(numbers);
 	const curves = list(track.s);
 	if (
@@ -137,6 +149,7 @@ export function animationCurve({ track }: { track: AnimationTable }) {
 			after: keys[j + 1],
 			curve: table(curve),
 			spatial: track.spatial === true,
+			iterations,
 		})
 	);
 	return ({ seconds }: { seconds: number }) => {
@@ -152,11 +165,15 @@ export function readCurveSet({
 	text,
 	name,
 	tracks,
+	iterations,
 }: {
 	text: string;
 	name: string;
 	tracks: string[];
+	iterations?: 8 | 17;
 }) {
 	const data = table(readAnimationLiteral({ text, name }));
-	return tracks.map((k) => animationCurve({ track: table(data[k]) }));
+	return tracks.map((k) =>
+		animationCurve({ track: table(data[k]), iterations })
+	);
 }
