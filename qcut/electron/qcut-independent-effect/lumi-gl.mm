@@ -30,11 +30,16 @@ static GLuint loadProgram(NSString *source, const char *customVertex = nullptr) 
     const char *vertex = R"(#version 410 core
 layout(location=0) in vec2 column;
 uniform bool projection;
+uniform bool screenQuad;
+uniform bool topDown;
 out vec2 vUv;
 void main() {
     if (!projection) {
-        vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+        // The quad diagonal changes UV interpolation at scanline and noise boundaries.
+        vUv = screenQuad ? vec2(1 - (gl_VertexID & 1), gl_VertexID >> 1)
+                         : vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
         gl_Position = vec4(2.0 * vUv - 1.0, 0.0, 1.0);
+        if (topDown) gl_Position.y = -gl_Position.y;
         return;
     }
     // The strip diagonal and the measured 53.1-degree projection both affect noise seeds.
@@ -115,13 +120,14 @@ static GLuint target(GLuint image) {
     return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE ? id : 0;
 }
 
-static void draw(GLuint program, GLuint framebuffer, GLuint image, int w, int h, bool projected = false) {
+static void draw(GLuint program, GLuint framebuffer, GLuint image, int w, int h, bool projected = false, bool quad = false) {
     glUseProgram(program);
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glBindTexture(GL_TEXTURE_2D, image);
     glViewport(0, 0, w, h);
     glUniform1i(glGetUniformLocation(program, "projection"), projected);
-    glDrawArrays(projected ? GL_TRIANGLE_STRIP : GL_TRIANGLES, 0, projected ? 202 : 3);
+    glUniform1i(glGetUniformLocation(program, "screenQuad"), quad);
+    glDrawArrays(projected || quad ? GL_TRIANGLE_STRIP : GL_TRIANGLES, 0, projected ? 202 : quad ? 4 : 3);
 }
 
 static bool opaque(const std::vector<uint8_t>& rgba) {
@@ -136,7 +142,9 @@ static bool opaque(const std::vector<uint8_t>& rgba) {
 static int run(NSDictionary *options) {
     int w = [options[@"width"] intValue], h = [options[@"height"] intValue];
     if (w < 1 || h < 1 || w > 16384 || h > 16384 || w * h > 4096 * 4096) return 2;
-    GLuint program = loadProgram(options[@"source"]);
+    NSString *vertex = options[@"vertex"];
+    if (vertex && ![vertex isKindOfClass:[NSString class]]) return 3;
+    GLuint program = loadProgram(options[@"source"], vertex.UTF8String);
     if (!program) return 3;
     setUniforms(program, options[@"uniforms"]);
     GLint progress = glGetUniformLocation(program, "progress");
@@ -166,6 +174,10 @@ static int run(NSDictionary *options) {
     GLint opaqueInput = direct ? -1 : glGetUniformLocation(copy, "opaqueInput");
 
     bool projected = [options[@"projected"] boolValue];
+    bool quad = [options[@"screenQuad"] boolValue];
+    bool topDown = direct && [options[@"topDown"] boolValue];
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "topDown"), topDown);
     ScreenPasses background;
     if (!background.prepare(program, options, w, h)) return 14;
     glDisable(GL_DITHER);
@@ -176,12 +188,12 @@ static int run(NSDictionary *options) {
         flipRows(rgba, 4*w, h);
         glBindTexture(GL_TEXTURE_2D, input);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-        background.process(input, w, h);
+        background.process(input, clock[0]);
         glUseProgram(program);
         glUniform1f(progress, clock[0]);
         glUniform1f(intensity, clock[1]);
         if (direct) {
-            draw(program, outputTarget, input, w, h);
+            draw(program, outputTarget, input, w, h, false, quad);
         } else {
             draw(program, effectTarget, input, side, side, projected);
             // The screen pass resolves out-of-bounds zero samples over opaque black.
@@ -191,7 +203,7 @@ static int run(NSDictionary *options) {
         }
         glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         if (glGetError()!=GL_NO_ERROR) return 6;
-        flipRows(rgba, 4*w, h);
+        if (!topDown) flipRows(rgba, 4*w, h);
         if (fwrite(rgba.data(),1,rgba.size(),stdout)!=rgba.size() || fflush(stdout)) return 7;
     }
     return feof(stdin) ? 0 : 8;
