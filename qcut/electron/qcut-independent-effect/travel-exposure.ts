@@ -123,6 +123,23 @@ export function createExposure({
 		const tex = sampler({ input: base, width, height }),
 			out = new Uint8ClampedArray(input),
 			rgb = new Float64Array(3);
+		// Both still poses land exactly on texel centers across the entire shutter.
+		if (
+			flip &&
+			Math.abs(stage.poses[0].c) === 1 &&
+			stage.poses.every(
+				({ s, c }) => Math.abs(s) < 1e-12 && c === stage.poses[0].c
+			)
+		) {
+			const reverse = stage.poses[0].c < 0;
+			for (let p = 0; p < input.length; p += 4) {
+				const source = reverse ? input.length - p - 4 : p;
+				out[p] = base[source];
+				out[p + 1] = base[source + 1];
+				out[p + 2] = base[source + 2];
+			}
+			return new Uint8Array(out.buffer);
+		}
 		const u = new Float64Array(6),
 			v = new Float64Array(6);
 		for (let j = 0; j < height; j++)
