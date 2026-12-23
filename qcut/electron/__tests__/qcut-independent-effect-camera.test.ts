@@ -76,7 +76,7 @@ describe.skipIf(process.platform !== "darwin")(
 			try {
 				const args = [
 					0.241, 0.885, 1.121, 1.93, 0.62, 0.684, 1.281, 1.448, 1.951, 2.151,
-					2.91, 0.241,
+					2.91, 25, 55, 0.241,
 				].map((seconds) => ({
 					...sample,
 					seconds,
