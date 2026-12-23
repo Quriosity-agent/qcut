@@ -58,6 +58,7 @@ afterEach(() => {
 describe("filter skin backend selection", () => {
 	beforeEach(() => {
 		vi.stubEnv("QCUT_FILTER_V50_ROOT", undefined);
+		vi.stubEnv("QCUT_MODEL_CACHE", "/no-installed-filter-runtime");
 	});
 
 	it("does not silently use Jianying without managed models and honors explicit backends", () => {
