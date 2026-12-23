@@ -1,4 +1,6 @@
 import type { ClipPin } from "./layer-video.js";
+import { SEEK_PULSE_PRESETS } from "./seek-pulse-presets.js";
+import type { PulseKind } from "./seek-pulse.js";
 import { LAYER_SCENE_PRESETS } from "./layer-scene-presets.js";
 import type { SceneKind } from "./layer-scene.js";
 import { LAYER_PRESETS } from "./layer-presets.js";
@@ -30,6 +32,7 @@ export interface SeekPreset extends PresetControls {
 		| CanvasKind
 		| LayerKind
 		| SceneKind
+		| PulseKind
 		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
@@ -68,6 +71,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_CANVAS_PRESETS,
 	...LAYER_PRESETS,
 	...LAYER_SCENE_PRESETS,
+	...SEEK_PULSE_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
