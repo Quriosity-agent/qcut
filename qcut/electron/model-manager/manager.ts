@@ -80,6 +80,7 @@ export function packEntries({
 }
 
 interface Options {
+	signal?: AbortSignal;
 	offline?: boolean;
 	environment?: NodeJS.ProcessEnv;
 	fetchAsset?: typeof downloadAsset;
@@ -89,6 +90,7 @@ export function modelSource({
 	environment = process.env,
 	offline = false,
 	fetchAsset = downloadAsset,
+	signal,
 }: Options) {
 	const archives = environment.QCUT_MODEL_ARCHIVES?.trim();
 	if (archives && !path.isAbsolute(archives))
@@ -98,6 +100,7 @@ export function modelSource({
 		archives,
 		offline: offline || environment.QCUT_MODEL_OFFLINE === "1",
 		fetchAsset,
+		signal,
 	};
 }
 
