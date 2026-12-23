@@ -149,6 +149,9 @@ static int run(NSDictionary *options) {
     setUniforms(program, options[@"uniforms"]);
     GLint progress = glGetUniformLocation(program, "progress");
     GLint intensity = glGetUniformLocation(program, "intensity");
+    const bool hasExtra = [options[@"extraClock"] boolValue];
+    GLint extra = hasExtra ? glGetUniformLocation(program, "extraClock") : -1;
+    if (hasExtra && extra < 0) return 3;
     GLuint vao;
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
@@ -182,8 +185,8 @@ static int run(NSDictionary *options) {
     if (!background.prepare(program, options, w, h)) return 14;
     glDisable(GL_DITHER);
     std::vector<uint8_t> rgba(size_t(w) * h * 4);
-    std::array<float, 2> clock;
-    while (readBytes(clock.data(), sizeof(clock))) {
+    std::array<float, 3> clock;
+    while (readBytes(clock.data(), (hasExtra ? 3 : 2) * sizeof(float))) {
         if (!readBytes(rgba.data(), rgba.size())) return 5;
         flipRows(rgba, 4*w, h);
         glBindTexture(GL_TEXTURE_2D, input);
@@ -192,6 +195,7 @@ static int run(NSDictionary *options) {
         glUseProgram(program);
         glUniform1f(progress, clock[0]);
         glUniform1f(intensity, clock[1]);
+        if (hasExtra) glUniform1f(extra, clock[2]);
         if (direct) {
             draw(program, outputTarget, input, w, h, false, quad);
         } else {
