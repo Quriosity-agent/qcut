@@ -1,0 +1,136 @@
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	truncateSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import payload from "../beauty-lab-runtime-payload.json";
+import { beautyRuntimeParent } from "../model-manager/beauty-runtime-paths";
+import { packEntries } from "../model-manager/manager";
+import { HYBRID_DUAL_PROFILES } from "../qcut-independent-filter/graph-profiles-dual";
+import { listIndependentFilters } from "../qcut-independent-filter/lut-catalog";
+import { filterSkinProvider } from "../qcut-independent-filter/skin-provider";
+
+let cache: string;
+let root: string;
+let python: string;
+const backend = "QCUT_FILTER_SKIN_BACKEND";
+const core = "qcut-coreml-skin-v1";
+const environment = () => ({ QCUT_MODEL_CACHE: cache });
+const resolveDefault = () =>
+	filterSkinProvider({ environment: environment(), platform: "darwin" });
+
+function activate() {
+	const parent = beautyRuntimeParent({ environment: environment() });
+	const name = "runtime-00000000-0000-4000-8000-000000000000";
+	root = join(parent, name);
+	python = join(root, ".venv/bin/python");
+	mkdirSync(dirname(python), { recursive: true });
+	writeFileSync(python, "", { mode: 0o700 });
+	mkdirSync(join(root, "research"));
+	for (const { path, bytes } of payload.files) {
+		if (!path.startsWith("research/skin-")) continue;
+		const file = join(root, path);
+		writeFileSync(file, "");
+		truncateSync(file, bytes);
+	}
+	symlinkSync(name, join(parent, "active"), "dir");
+}
+beforeEach(() => {
+	cache = mkdtempSync(join(tmpdir(), "managed-filter-"));
+	vi.stubEnv("QCUT_MODEL_CACHE", cache);
+	for (const key of [
+		backend,
+		"QCUT_INDEPENDENT_BEAUTY_PYTHON",
+		"QCUT_INDEPENDENT_BEAUTY_RUNTIME",
+		"QCUT_FILTER_V50_ROOT",
+	])
+		vi.stubEnv(key, undefined);
+});
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(cache, { recursive: true, force: true });
+});
+
+describe("managed filter masks", () => {
+	it("pins the ten extra shapes without adding duplicate beauty models", () => {
+		const entries = packEntries({ feature: "filter-v51" });
+		const existing = new Set(payload.files.map(({ path }) => path));
+		expect(entries).toHaveLength(10);
+		const paths = entries.map(({ member }) => member.slice("beauty/".length));
+		expect(new Set(paths).size).toBe(10);
+		for (const file of paths) {
+			expect(existing.has(file)).toBe(false);
+			expect(file).toMatch(/^research\/skin-mask-integer-\d+x\d+\.onnx$/);
+		}
+	});
+	it.skipIf(process.platform === "win32")(
+		"requires usable v5.1 assets and executable Python without falling back to a native session",
+		() => {
+			expect(resolveDefault()).toBeUndefined();
+			activate();
+			expect(resolveDefault()).toBe(core);
+			expect(
+				filterSkinProvider({ environment: environment(), platform: "linux" })
+			).toBeUndefined();
+			expect(
+				filterSkinProvider({
+					environment: { ...environment(), [backend]: "jianying-local" },
+				})
+			).toBe("jianying-local-skin-v1");
+			expect(
+				filterSkinProvider({
+					environment: { ...environment(), [backend]: "independent" },
+				})
+			).toBe("qcut-onnx-skin-v1");
+			chmodSync(python, 0o600);
+			expect(resolveDefault()).toBeUndefined();
+			chmodSync(python, 0o700);
+			expect(resolveDefault()).toBe(core);
+			truncateSync(join(root, "research/skin-seg-224x128.onnx"), 1);
+			expect(resolveDefault()).toBeUndefined();
+		}
+	);
+	it.skipIf(process.platform !== "darwin")(
+		"activates and withdraws the managed catalog in the same process",
+		async () => {
+			const cards = HYBRID_DUAL_PROFILES.filter(
+				({ dualLut }) => !dualLut?.skinModel
+			).map(({ title, resourceId, version }) => ({
+				title,
+				resourceId,
+				version,
+				categories: [],
+				implementation: "dual-lut" as const,
+				available: true,
+				cacheStatus: "cached" as const,
+				verification: "unverified" as const,
+				lutCount: 2,
+				requirements: ["skin_seg"],
+			}));
+			const exporter = vi.fn(async () => ({ count: cards.length, cards }));
+			const before = await listIndependentFilters({ exporter, refresh: true });
+			expect(before.cards.some((card) => card.maskProvider)).toBe(false);
+			activate();
+			const ready = await listIndependentFilters({ exporter });
+			expect(
+				ready.cards.filter((card) => card.maskProvider === core)
+			).toHaveLength(cards.length);
+			expect(
+				ready.cards.some(
+					(card) => card.maskProvider === "jianying-local-skin-v1"
+				)
+			).toBe(false);
+			rmSync(join(root, "research/skin-mask-integer-128x224.onnx"));
+			const after = await listIndependentFilters({ exporter });
+			expect(after.cards.some((card) => card.maskProvider)).toBe(false);
+			expect(exporter).toHaveBeenCalledTimes(3);
+		}
+	);
+});
