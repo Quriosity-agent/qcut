@@ -2,17 +2,19 @@ export function ease({
 	keys,
 	t,
 	flat = false,
+	iterations = 10,
 }: {
 	keys: readonly number[];
 	t: number;
 	flat?: boolean;
+	iterations?: number;
 }) {
 	const [a, b, c, d] = keys;
 	let lo = 0,
 		hi = 1;
 	const point = ({ u, v, x }: { u: number; v: number; x: number }) =>
 		x * (3 * (1 - x) * ((1 - x) * u + x * v) + x * x);
-	for (let j = 0; j < 10; j++) {
+	for (let j = 0; j < iterations; j++) {
 		const m = (lo + hi) * 0.5;
 		if (point({ u: a, v: c, x: m }) > t) hi = m;
 		else lo = m;
