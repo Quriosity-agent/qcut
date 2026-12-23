@@ -1,3 +1,4 @@
+import { PROCEDURAL_PRESETS } from "./procedural-presets.js";
 import { BLUR_PRESETS } from "./blur-presets.js";
 import { SEQUENCE_PRESETS } from "./sequence-presets.js";
 import { PLATE_PRESETS } from "./plate-presets.js";
@@ -91,6 +92,7 @@ const profiles = [
 	...MOTION_PRESETS,
 	...PLATE_PRESETS,
 	...BLUR_PRESETS,
+	...PROCEDURAL_PRESETS,
 	...SEQUENCE_PRESETS,
 ];
 
@@ -167,7 +169,10 @@ export function independentEffectLibrary({
 			defaultDurationMs:
 				profile.family === "base" ? 3000 : (profile.defaultDurationMs ?? 3000),
 			adjustParameters: effectControls({ profile }),
-			access: profile.family === "plate" ? "vip" : "free",
+			access:
+				profile.family === "plate" || ("vip" in profile && profile.vip)
+					? "vip"
+					: "free",
 			supported: ready,
 			...(ready
 				? {}
