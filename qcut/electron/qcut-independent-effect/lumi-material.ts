@@ -1,3 +1,4 @@
+import { hasLayerClips } from "./layer-video.js";
 import { hasTextureSequences } from "./seek-stream.js";
 import { sceneClock, type SceneClock } from "./scene-clock.js";
 import { sceneMaterial } from "./scene-material.js";
@@ -53,6 +54,7 @@ export async function availableLumi() {
 			if (
 				profile.family === "seek"
 					? (await hasTextureSequences({ profile })) &&
+						(await hasLayerClips({ profile })) &&
 						(await readMaterial({ profile }))
 					: await verifiedMaterial({ profile })
 			)
