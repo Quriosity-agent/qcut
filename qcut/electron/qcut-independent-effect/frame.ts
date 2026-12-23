@@ -45,20 +45,16 @@ function barThickness({
 	return Math.round(height * fraction * amount);
 }
 
-export function createIndependentEffectFrame({
+export function resolveEffectSettings({
 	definition,
 	width,
 	height,
 	adjustValues = [],
-	vignette,
-	ramp,
 }: {
 	definition: Pick<JianyingEffectDefinition, "effectId" | "packageHash">;
 	width: number;
 	height: number;
 	adjustValues?: JianyingEffectAdjustValue[];
-	ramp?: Uint8Array;
-	vignette?: Omit<Parameters<typeof createVignette>[0], "width" | "height">;
 }) {
 	if (
 		![width, height].every(
@@ -87,6 +83,31 @@ export function createIndependentEffectFrame({
 	const secondaryValue = controls[1]
 		? supplied.get(controls[1].key)
 		: undefined;
+	return { profile, amount, value, secondaryValue };
+}
+export function createIndependentEffectFrame({
+	definition,
+	width,
+	height,
+	adjustValues = [],
+	vignette,
+	ramp,
+}: {
+	definition: Pick<JianyingEffectDefinition, "effectId" | "packageHash">;
+	width: number;
+	height: number;
+	adjustValues?: JianyingEffectAdjustValue[];
+	ramp?: Uint8Array;
+	vignette?: Omit<Parameters<typeof createVignette>[0], "width" | "height">;
+}) {
+	const { profile, amount, value, secondaryValue } = resolveEffectSettings({
+		definition,
+		width,
+		height,
+		adjustValues,
+	});
+	if (profile.family === "plate")
+		throw new Error("A video texture requires streaming effect rendering.");
 	if (profile.family !== "base") {
 		const options = {
 			width,
