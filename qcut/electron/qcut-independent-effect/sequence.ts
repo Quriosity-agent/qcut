@@ -86,7 +86,16 @@ export function createSequenceBlend({
 }: {
 	profile: Pick<
 		SequencePreset,
-		"textureWidth" | "textureHeight" | "layoutWidth" | "layoutHeight" | "blend"
+		| "textureWidth"
+		| "textureHeight"
+		| "layoutWidth"
+		| "layoutHeight"
+		| "blend"
+		| "flipY"
+		| "rotate"
+		| "counterClockwise"
+		| "stretchTexture"
+		| "alphaFirst"
 	>;
 	width: number;
 	height: number;
@@ -105,20 +114,37 @@ export function createSequenceBlend({
 		layoutHeight = textureHeight,
 		blend,
 	} = profile;
-	const scale = Math.min(layoutWidth / width, layoutHeight / height);
+	const rotate =
+		profile.rotate === "portrait"
+			? height > width
+			: profile.rotate === "landscape" && width > height;
+	const drawWidth = rotate ? layoutHeight : layoutWidth;
+	const drawHeight = rotate ? layoutWidth : layoutHeight;
+	const scale = Math.min(drawWidth / width, drawHeight / height);
+	const ySign = profile.flipY ? -1 : 1;
+	const turn = profile.counterClockwise ? -1 : 1;
+	const columns = rotate ? textureHeight : textureWidth;
+	const rows = rotate ? textureWidth : textureHeight;
 	const horizontal = axis({
 		size: width,
-		texels: textureWidth,
-		span: (scale * textureWidth) / layoutWidth,
-		stride: 4,
+		texels: columns,
+		span:
+			(profile.stretchTexture
+				? columns / width
+				: (scale * columns) / drawWidth) * (rotate ? -turn * ySign : 1),
+		stride: rotate ? textureWidth * 4 : 4,
 	});
 	const vertical = axis({
 		size: height,
-		texels: textureHeight,
-		span: (scale * textureHeight) / layoutHeight,
-		stride: textureWidth * 4,
+		texels: rows,
+		span:
+			(profile.stretchTexture ? rows / height : (scale * rows) / drawHeight) *
+			(rotate ? turn : ySign),
+		stride: rotate ? 4 : textureWidth * 4,
 	});
-	const opacity = Math.fround(secondaryValue);
+	// Some atlases scale alpha before unpremultiplication, which clips saturated texels.
+	const opacity = profile.alphaFirst ? 1 : Math.fround(secondaryValue);
+	const mask = profile.alphaFirst ? Math.fround(secondaryValue) : 1;
 	const sample = new Float64Array(4);
 	return ({ input, frame }: { input: Uint8Array; frame: Uint8Array }) => {
 		if (
@@ -145,11 +171,12 @@ export function createSequenceBlend({
 						frame[bottom + right + c] * dx;
 					sample[c] = Math.round((u * (256 - dy) + v * dy) / 4096) / 16;
 				}
-				const alpha = sample[3] / 255;
+				const coverage = sample[3] * mask;
+				const alpha = coverage / 255;
 				if (alpha > 0) {
 					for (let c = 0; c < 3; c++) {
 						const base = input[pixel + c];
-						const color = Math.min(sample[c], sample[3]);
+						const color = Math.min(sample[c], coverage);
 						let delta = color - base * alpha;
 						if (blend === "screen") delta = color * (1 - base / 255);
 						if (blend === "add") delta = Math.min((255 - base) * alpha, color);
