@@ -4,7 +4,11 @@ import path from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
 import { SEQUENCE_PRESETS, type SequencePreset } from "./sequence-presets.js";
-import { createSequenceBlend, sequenceFrameIndex } from "./sequence.js";
+import {
+	createSequenceBlend,
+	selectSequenceTexture,
+	sequenceFrameIndex,
+} from "./sequence.js";
 
 function locations({
 	root,
@@ -32,20 +36,36 @@ function locations({
 	return { directory, names };
 }
 
+async function isInstalled({
+	root,
+	profile,
+}: {
+	root: string;
+	profile: SequencePreset;
+}) {
+	const { directory, names } = locations({ root, profile });
+	const entries = await readdir(directory, { withFileTypes: true }).catch(
+		() => []
+	);
+	const installed = new Set(
+		entries.filter((e) => e.isFile()).map((e) => e.name)
+	);
+	return names.every((name) => installed.has(name));
+}
+
 export async function availableSequences() {
 	const root = qcutManagedEffectPackageRoot();
 	const ready = new Set<string>();
 	if (!root) return ready;
 	await Promise.all(
 		SEQUENCE_PRESETS.map(async (profile) => {
-			const { directory, names } = locations({ root, profile });
-			const entries = await readdir(directory, { withFileTypes: true }).catch(
-				() => []
+			const variants = profile.portrait
+				? [profile, { ...profile, ...profile.portrait }]
+				: [profile];
+			const available = await Promise.all(
+				variants.map((item) => isInstalled({ root, profile: item }))
 			);
-			const installed = new Set(
-				entries.filter((e) => e.isFile()).map((e) => e.name)
-			);
-			if (names.every((name) => installed.has(name))) ready.add(profile.kind);
+			if (available.every(Boolean)) ready.add(profile.kind);
 		})
 	);
 	return ready;
@@ -100,10 +120,10 @@ function textureBytes({ png }: { png: Buffer }) {
 	return png;
 }
 export async function prepareSequence({
-	profile,
+	profile: preset,
 	width,
 	height,
-	value,
+	value: amount,
 	secondaryValue,
 	signal,
 }: {
@@ -114,12 +134,17 @@ export async function prepareSequence({
 	secondaryValue?: number;
 	signal: AbortSignal;
 }) {
+	const profile = selectSequenceTexture({ profile: preset, width, height });
+	const opacityOnly = profile.slider === "effects_adjust_background_animation";
+	const value = opacityOnly ? undefined : amount;
 	const bytes = await loadVerifiedSequence({ profile, signal });
 	const compose = createSequenceBlend({
 		profile,
 		width,
 		height,
-		secondaryValue,
+		secondaryValue: opacityOnly
+			? amount
+			: (secondaryValue ?? profile.secondaryDefault),
 	});
 	const canvas = createCanvas(profile.textureWidth, profile.textureHeight);
 	const context = canvas.getContext("2d");
