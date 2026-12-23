@@ -6,7 +6,8 @@ import { createIndependentFilterSession } from "../qcut-independent-filter/sessi
 
 const profile = INDEPENDENT_INVARIANT_PROFILES.find(
 	(entry) => entry.kind === "atmospheric-blur"
-)!;
+);
+if (!profile) throw new Error("Missing atmospheric filter profile.");
 const cube = { size: 64, values: new Float32Array(64 ** 3 * 3).fill(1) };
 const overlay = {
 	width: 512,
