@@ -1,3 +1,4 @@
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
 
 export interface MaterialPin {
@@ -6,6 +7,7 @@ export interface MaterialPin {
 	sha256: string;
 }
 export interface TexturePin extends MaterialPin {
+	jpegTable?: boolean;
 	name: string;
 	width: number;
 	height: number;
@@ -58,6 +60,28 @@ export async function readMaterial({
 }
 
 export type Premultiply = string | { name: string; rounding: "floor" | "byte" };
+async function decodeJpegTable({
+	bytes,
+	width,
+	height,
+	signal,
+}: {
+	bytes: Buffer;
+	width: number;
+	height: number;
+	signal: AbortSignal;
+}) {
+	signal.throwIfAborted();
+	if (bytes.length < 2 || bytes.readUInt16BE(0) !== 0xffd8)
+		throw new Error("Invalid JPEG color table.");
+	const image = await loadImage(bytes);
+	signal.throwIfAborted();
+	if (image.width !== width || image.height !== height)
+		throw new Error("Invalid color table dimensions.");
+	const canvas = createCanvas(width, height);
+	canvas.getContext("2d").drawImage(image, 0, 0);
+	return Buffer.from(canvas.data());
+}
 export async function decodeMaterialTextures({
 	profile,
 	data,
@@ -81,11 +105,13 @@ export async function decodeMaterialTextures({
 		textures.map(async ({ name, width, height }, i) => {
 			const bytes = data.textures[i];
 			if (!bytes) throw new Error("Missing material texture.");
-			const rgba = await decodeEffectImage({
-				bytes,
-				pixels: width * height,
-				signal,
-			});
+			const rgba = profile.textures[i].jpegTable
+				? await decodeJpegTable({ bytes, width, height, signal })
+				: await decodeEffectImage({
+						bytes,
+						pixels: width * height,
+						signal,
+					});
 			if (name === target || target === "*") {
 				for (let p = 0; p < rgba.length; p += 4) {
 					const alpha = rgba[p + 3];
