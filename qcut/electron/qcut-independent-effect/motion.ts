@@ -8,7 +8,7 @@ interface MotionSettings {
 	kind: MotionKind;
 	width: number;
 	height: number;
-	value: number;
+	value?: number;
 	secondaryValue?: number;
 }
 
@@ -118,7 +118,7 @@ function chromatic({
 	width,
 	height,
 	time,
-	secondaryValue = 0.33,
+	secondaryValue = 1,
 }: FrameContext) {
 	const p = pulse({ time });
 	output.set(input);
@@ -254,7 +254,7 @@ export function createMotion(options: MotionSettings) {
 	return ({ input, output, seconds }: MotionFrame) => {
 		// Native seek timestamps are rounded to microseconds before the 30 Hz key lookup.
 		const time =
-			(Math.round(seconds * 1e6) / 1e6) * (0.5 + 1.5 * options.value);
+			(Math.round(seconds * 1e6) / 1e6) * (0.5 + 1.5 * (options.value ?? 0.33));
 		render({ ...options, input, output, seconds, time });
 		return output;
 	};
