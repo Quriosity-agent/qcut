@@ -12,12 +12,18 @@ function invalid(): never {
 	throw new Error("Invalid composition track.");
 }
 
-export function layerAnimation({ animation }: { animation?: Buffer | null }) {
+export function layerAnimation({
+	animation,
+	trackTable = "ae_keyframes",
+}: {
+	animation?: Buffer | null;
+	trackTable?: "ae_keyframes" | "ae_attribute";
+}) {
 	if (!animation) return invalid();
 	const tracks = table(
 		readAnimationLiteral({
 			text: animation.toString("utf8"),
-			name: "ae_keyframes",
+			name: trackTable,
 		})
 	);
 	const paths = new Map<unknown, ReturnType<typeof layerPath>>();
