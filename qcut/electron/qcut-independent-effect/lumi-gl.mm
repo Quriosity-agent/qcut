@@ -1,0 +1,181 @@
+#define GL_SILENCE_DEPRECATION
+#import <Foundation/Foundation.h>
+#include <OpenGL/OpenGL.h>
+#include <OpenGL/gl3.h>
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <vector>
+
+static bool readBytes(void *destination, size_t size) {
+    return fread(destination, 1, size, stdin) == size;
+}
+
+static GLuint compile(GLenum kind, const char *source) {
+    GLuint shader = glCreateShader(kind);
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char message[768] = {};
+        glGetShaderInfoLog(shader, sizeof(message), nullptr, message);
+        fprintf(stderr, "Shader compilation failed: %s\n", message);
+        return 0;
+    }
+    return shader;
+}
+
+static GLuint loadProgram(NSString *source) {
+    const char *vertex = R"(#version 410 core
+out vec2 vUv;
+void main() {
+    vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(2.0 * vUv - 1.0, 0.0, 1.0);
+})";
+    GLuint vs = compile(GL_VERTEX_SHADER, vertex);
+    GLuint fs = compile(GL_FRAGMENT_SHADER, source.UTF8String);
+    if (!vs || !fs) return 0;
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint ok = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok) return 0;
+    glUseProgram(program);
+    return program;
+}
+
+static void setUniforms(GLuint program, NSDictionary *values) {
+    GLint count = 0;
+    glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &count);
+    for (int i = 0; i < count; i++) {
+        char name[256] = {};
+        GLint size;
+        GLenum type;
+        glGetActiveUniform(program, i, sizeof(name), nullptr, &size, &type, name);
+        GLint slot = glGetUniformLocation(program, name);
+        if (type == GL_SAMPLER_2D) {
+            glUniform1i(slot, 0);
+            continue;
+        }
+        id value = values[[NSString stringWithUTF8String:name]];
+        if (!value) continue;
+        NSArray *list = [value isKindOfClass:[NSArray class]] ? value : @[value];
+        float v[4] = {};
+        for (NSUInteger k=0; k<std::min<NSUInteger>(list.count, 4); k++) {
+            v[k] = [list[k] floatValue];
+        }
+        switch (type) {
+            case GL_INT: case GL_BOOL: glUniform1i(slot, (int)v[0]); break;
+            case GL_FLOAT: glUniform1f(slot,v[0]); break;
+            case GL_FLOAT_VEC2: glUniform2fv(slot,1,v); break;
+            case GL_FLOAT_VEC3: glUniform3fv(slot,1,v); break;
+            case GL_FLOAT_VEC4: glUniform4fv(slot,1,v); break;
+        }
+    }
+}
+
+static void flipRows(std::vector<uint8_t>& bytes, int stride, int height) {
+    for (int y = 0; y < height / 2; y++) {
+        auto first = bytes.begin() + y * stride;
+        std::swap_ranges(first, first + stride, bytes.begin() + (height - y - 1) * stride);
+    }
+}
+
+static GLuint texture(int w, int h) {
+    GLuint id;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    return id;
+}
+
+static GLuint target(GLuint image) {
+    GLuint id;
+    glGenFramebuffers(1, &id);
+    glBindFramebuffer(GL_FRAMEBUFFER, id);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image, 0);
+    return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE ? id : 0;
+}
+
+static void draw(GLuint program, GLuint framebuffer, GLuint image, int w, int h) {
+    glUseProgram(program);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glBindTexture(GL_TEXTURE_2D, image);
+    glViewport(0, 0, w, h);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+static int run(NSDictionary *options) {
+    int w = [options[@"width"] intValue], h = [options[@"height"] intValue];
+    if (w < 1 || h < 1 || w > 16384 || h > 16384 || w * h > 4096 * 4096) return 2;
+    GLuint program = loadProgram(options[@"source"]);
+    if (!program) return 3;
+    setUniforms(program, options[@"uniforms"]);
+    GLint progress = glGetUniformLocation(program, "progress");
+    GLint intensity = glGetUniformLocation(program, "intensity");
+    GLuint vao;
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    // The authored screen pass samples a square intermediate even for portrait media.
+    constexpr int side = 1024;
+    GLuint input = texture(w, h), square = texture(side, side);
+    GLuint effectTarget = target(square), outputTarget = target(texture(w, h));
+    if (!effectTarget || !outputTarget) return 4;
+    GLuint copy = loadProgram(@"#version 410 core\nin vec2 vUv;uniform sampler2D src;out vec4 pixel;void main(){pixel=texture(src,vUv);}");
+    if (!copy) return 3;
+
+    glDisable(GL_DITHER);
+    std::vector<uint8_t> rgba(size_t(w) * h * 4);
+    std::array<float, 2> clock;
+    while (readBytes(clock.data(), sizeof(clock))) {
+        if (!readBytes(rgba.data(), rgba.size())) return 5;
+        flipRows(rgba, 4*w, h);
+        glBindTexture(GL_TEXTURE_2D, input);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        glUseProgram(program);
+        glUniform1f(progress, clock[0]);
+        glUniform1f(intensity, clock[1]);
+        draw(program, effectTarget, input, side, side);
+        draw(copy, outputTarget, square, w, h);
+        glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+        if (glGetError()!=GL_NO_ERROR) return 6;
+        flipRows(rgba, 4*w, h);
+        if (fwrite(rgba.data(),1,rgba.size(),stdout)!=rgba.size() || fflush(stdout)) return 7;
+    }
+    return feof(stdin) ? 0 : 8;
+}
+
+int main() {
+    @autoreleasepool {
+        uint32_t length;
+        if (!readBytes(&length,sizeof(length)) || !length || length > 131072) return 9;
+        NSMutableData *data = [NSMutableData dataWithLength:length];
+        if (!readBytes(data.mutableBytes,length)) return 10;
+        NSDictionary *config = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![config isKindOfClass:[NSDictionary class]] ||
+            ![config[@"source"] isKindOfClass:[NSString class]]) return 11;
+        CGLPixelFormatAttribute attributes[] = {kCGLPFAOpenGLProfile,
+            (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core,kCGLPFAAccelerated,
+            (CGLPixelFormatAttribute)0};
+        CGLPixelFormatObj format = nullptr;
+        GLint count = 0;
+        if (CGLChoosePixelFormat(attributes,&format,&count) || !format) return 12;
+        CGLContextObj context = nullptr;
+        CGLError err = CGLCreateContext(format,nullptr,&context);
+        CGLReleasePixelFormat(format);
+        if (err || !context || CGLSetCurrentContext(context)) return 13;
+        int status = run(config);
+        CGLSetCurrentContext(nullptr);
+        CGLReleaseContext(context);
+        return status;
+    }
+}
