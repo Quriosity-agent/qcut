@@ -1,5 +1,9 @@
+import { createTurbulentFlash } from "./turbulent-flash.js";
+import { createGaussian } from "./gaussian.js";
 import { interpolatedAxis } from "./raster.js";
 export type ChannelKind =
+	| "turbulent-flash"
+	| "soft-blur"
 	| "rgb-jolt"
 	| "screen-wave"
 	| "grain"
@@ -157,6 +161,8 @@ export function createChannel(settings: Settings) {
 	)
 		throw new RangeError("Invalid channel effect dimensions or frame rate.");
 	const draw = {
+		"turbulent-flash": createTurbulentFlash,
+		"soft-blur": createGaussian,
 		"rgb-jolt": jolt,
 		"screen-wave": screenWave,
 		grain,
