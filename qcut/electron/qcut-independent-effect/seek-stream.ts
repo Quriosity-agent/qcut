@@ -150,16 +150,30 @@ export async function openTextureSequences({
 			const context = canvas.getContext("2d");
 			return {
 				texture: { width: strip.width, height: strip.height, stream: true },
-				async read({ seconds }: { seconds: number }) {
-					const index = streamIndex({
-						seconds,
-						fps,
-						frames: strip.frames,
-						hold,
-						pingPongFrom,
-						indexed,
-						speed,
-					});
+				async read({
+					seconds,
+					requested,
+				}: {
+					seconds: number;
+					requested?: number;
+				}) {
+					const index =
+						requested ??
+						streamIndex({
+							seconds,
+							fps,
+							frames: strip.frames,
+							hold,
+							pingPongFrom,
+							indexed,
+							speed,
+						});
+					if (
+						!Number.isSafeInteger(index) ||
+						index < 0 ||
+						index >= strip.frames
+					)
+						throw new RangeError("Invalid requested texture frame.");
 					if (previous === index) return { index, chunks: [Buffer.from([0])] };
 					const hit = decoded.get(index);
 					if (hit) return { index, chunks: [Buffer.from([1]), hit] };
@@ -184,10 +198,18 @@ export async function openTextureSequences({
 	);
 	return {
 		textures: streams.map((s) => s.texture),
-		async prepare({ seconds, timing }: { seconds: number; timing: Buffer }) {
+		async prepare({
+			seconds,
+			timing,
+			indices,
+		}: {
+			seconds: number;
+			timing: Buffer;
+			indices?: readonly number[];
+		}) {
 			signal.throwIfAborted();
 			const updates = await Promise.all(
-				streams.map((s) => s.read({ seconds }))
+				streams.map((s, i) => s.read({ seconds, requested: indices?.[i] }))
 			);
 			// Advance all cursors together so a failed second decode leaves the worker in sync.
 			for (const [i, update] of updates.entries()) streams[i].commit(update);
