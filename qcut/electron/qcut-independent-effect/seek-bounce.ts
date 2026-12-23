@@ -1,3 +1,4 @@
+import { sourceOverStage } from "./source-composite.js";
 import { numbers, readAnimationLiteral, table } from "./animation-literal.js";
 import { readCurveSet } from "./animation-curves.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
@@ -207,7 +208,9 @@ export function openBounce({
 	const graph = layerGraph(session);
 	const text = session.data.animation?.toString("utf8");
 	if (!text) throw new Error("Missing animation tracks.");
-	if (kind === "rebound-shake") rebound({ graph, session, text });
-	else jump({ graph, session, text });
+	if (kind === "rebound-shake") {
+		rebound({ graph, session, text });
+		graph.stage(sourceOverStage({ layer: graph.passes.length }));
+	} else jump({ graph, session, text });
 	return openLayerSession({ ...session, graph });
 }
