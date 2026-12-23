@@ -1,3 +1,6 @@
+import type { ClipPin } from "./layer-video.js";
+import { LAYER_PRESETS } from "./layer-presets.js";
+import type { LayerKind } from "./layer-stack.js";
 import { SEEK_CANVAS_PRESETS } from "./seek-canvas-presets.js";
 import type { CanvasKind } from "./seek-canvas.js";
 import { SEEK_TRAILS_PRESETS } from "./seek-trails-presets.js";
@@ -23,6 +26,7 @@ export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
 		| CanvasKind
+		| LayerKind
 		| TrailKind
 		| LumiLuaKind
 		| SeekParticleKind
@@ -54,10 +58,12 @@ export interface SeekPreset extends PresetControls {
 	animation?: MaterialPin;
 	stages?: readonly MaterialPin[];
 	textures: readonly TexturePin[];
+	clips?: readonly ClipPin[];
 	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_CANVAS_PRESETS,
+	...LAYER_PRESETS,
 	...SEEK_TRAILS_PRESETS,
 	...SEEK_BLUR_PRESETS,
 	...SEEK_OPTICS_PRESETS,
