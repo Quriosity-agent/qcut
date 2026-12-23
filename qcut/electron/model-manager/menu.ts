@@ -153,6 +153,13 @@ function report({
 				: "Photos and CPU video share skeleton models. Photos need the V3 body runtime. Video needs the independent beauty runtime and tracking policy. CoreML is configured separately."
 		);
 	}
+	if (packs.some(({ feature }) => feature === "filter-v51")) {
+		notes.push(
+			zh
+				? "v5.1 使用独立美颜运行时和 Core ML。自定义路径或显式指定的滤镜后端仍然优先。"
+				: "v5.1 uses the independent beauty runtime and Core ML. Custom paths and explicit filter backends take precedence."
+		);
+	}
 	if (packs.some(({ feature }) => feature === "filter-v50")) {
 		notes.push(
 			zh
@@ -192,10 +199,18 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 		},
 	];
 	if (process.platform === "darwin") {
-		packs.push({
-			feature: "beauty-runtime",
-			name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
-		});
+		packs.push(
+			{
+				feature: "filter-v51",
+				name: zh
+					? "滤镜肤区蒙版 v5.1（Core ML）"
+					: "Filter Skin Masks v5.1 (Core ML)",
+			},
+			{
+				feature: "beauty-runtime",
+				name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
+			}
+		);
 	}
 	let busy = false;
 
@@ -258,7 +273,15 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 			{ type: "separator" },
 			...packs.map((pack) => ({
 				label: zh ? `安装${pack.name}` : `Install ${pack.name}`,
-				click: action({ selected: [pack] }),
+				click: action({
+					selected:
+						pack.feature === "filter-v51"
+							? packs.filter(
+									({ feature }) =>
+										feature === "beauty-runtime" || feature === "filter-v51"
+								)
+							: [pack],
+				}),
 			})),
 		],
 	};
