@@ -1,13 +1,16 @@
 #pragma once
 #import <Metal/Metal.h>
+#include <atomic>
+#include <memory>
 #include "camera-shutter.h"
 #include "camera-turn-source.h"
 
 namespace camera {
-class TurnRenderer {
+class TurnPipeline {
+    friend class TurnRenderer;
     struct Axis { Color pose[6]; float noise[24]; };
     static_assert(sizeof(Axis)==192);
-    bool started = false;
+    std::atomic<bool> ready{false};
     id<MTLCommandQueue> queue = nil;
     id<MTLComputePipelineState> pipeline = nil;
     id<MTLBuffer> buffers[5] = {};
@@ -112,10 +115,6 @@ public:
     bool draw(const Pixel *src, Pixel *dst, const Pixel *layer, int w, int h,
               const float *coords, const double *plan) {
         @autoreleasepool {
-            if (!started) {
-                started = true;
-                if (!prepare(w,h,coords)) disable();
-            }
             if (!pipeline) return false;
             project(w,h,coords,plan);
             memcpy(buffers[0].contents,layer,size_t(w)*h*sizeof(Pixel));
@@ -135,6 +134,33 @@ public:
             });
             return true;
         }
+    }
+};
+
+class TurnRenderer {
+    std::shared_ptr<TurnPipeline> pipeline;
+
+public:
+    void prepare(int w, int h, const float *coords) {
+        if (pipeline) return;
+        auto job = std::make_shared<TurnPipeline>();
+        pipeline = job;
+        // The worker can close before Metal finishes compiling. The job owns all inputs.
+        std::vector<float> axis(coords,coords+w+h);
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+            @autoreleasepool {
+                if (job->prepare(w,h,axis.data()))
+                    job->ready.store(true,std::memory_order_release);
+                else job->disable();
+            }
+        });
+    }
+
+    bool draw(const Pixel *src, Pixel *dst, const Pixel *layer, int w, int h,
+              const float *coords, const double *plan) {
+        if (!pipeline) prepare(w,h,coords);
+        if (!pipeline->ready.load(std::memory_order_acquire)) return false;
+        return pipeline->draw(src,dst,layer,w,h,coords,plan);
     }
 };
 }
