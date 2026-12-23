@@ -128,19 +128,7 @@ def render(*, rgba, short, runtime, sequence=None, swing=False):
     return mask[::-1] if swing else mask
 
 
-def serve(*, reader, writer, short, runtime, backend="cpu", executor=None, swing=False):
-    if cv2.__version__ != "4.12.0":
-        raise ValueError("expected OpenCV 4.12.0")
-    if swing and backend != "coreml":
-        raise ValueError("Swing sampling requires Core ML")
-    if backend == "v50" and short != 360:
-        raise ValueError("expected v5.0 360 blit")
-    cv2.setNumThreads(1)
-    if executor is not None and backend == "coreml":
-        # Keep Python library import latency out of the backend handoff race.
-        from importlib import import_module
-        import_module("filter_skin_coreml")
-    sequence = FilterSkinSequence(backend=backend, executor=executor)
+def input_frames(*, reader):
     while header := reader.read(HEADER.size):
         if len(header) != HEADER.size:
             raise ValueError("truncated filter header")
@@ -150,6 +138,25 @@ def serve(*, reader, writer, short, runtime, backend="cpu", executor=None, swing
         if len(data) != width * height * 4:
             raise ValueError("truncated filter RGBA input")
         rgba = np.frombuffer(data, np.uint8).reshape(height, width, 4)
+        yield rgba
+
+
+def serve(*, reader, writer, short, runtime, backend="cpu", executor=None, swing=False, warm_swing=False):
+    if cv2.__version__ != "4.12.0":
+        raise ValueError("expected OpenCV 4.12.0")
+    if warm_swing and (not swing or short != 360 or executor is not None):
+        raise ValueError("expected synchronous 360 Swing initialization")
+    if swing and backend != "coreml":
+        raise ValueError("Swing sampling requires Core ML")
+    if backend == "v50" and short != 360:
+        raise ValueError("expected v5.0 360 blit")
+    cv2.setNumThreads(1)
+    if executor is not None and backend == "coreml":
+        # Keep Python library import latency out of the backend handoff race.
+        from importlib import import_module
+        import_module("filter_skin_coreml")
+    sequence = FilterSkinSequence(backend=backend, executor=executor, ready=(lambda: True) if warm_swing else None)
+    for rgba in input_frames(reader=reader):
         try:
             mask = render(rgba=rgba, short=short, runtime=runtime, sequence=sequence, swing=swing)
         except UnsupportedV50Shape:
@@ -167,9 +174,10 @@ if __name__ == "__main__":
 
     backend = sys.argv[3] if len(sys.argv) > 3 else "cpu"
     flags = sys.argv[4:]
-    if flags and (backend != "coreml" or flags not in (["--swing"], ["--async-init"], ["--swing", "--async-init"])):
+    if flags and (backend != "coreml" or flags not in (["--swing-warm"], ["--swing"], ["--async-init"], ["--swing", "--async-init"])):
         raise ValueError("expected --swing or --async-init with Core ML")
     live = "--async-init" in flags
     with (ThreadPoolExecutor(max_workers=1) if live else nullcontext()) as loader:
         serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, short=int(sys.argv[1]),
-              runtime=Path(sys.argv[2]), backend=backend, executor=loader, swing="--swing" in flags)
+              runtime=Path(sys.argv[2]), backend=backend, executor=loader, swing="--swing" in flags or "--swing-warm" in flags,
+              warm_swing="--swing-warm" in flags)
