@@ -1,3 +1,4 @@
+import { isRetime, openRetime } from "./seek-retime.js";
 import { isCassette, openCassette } from "./seek-cassette.js";
 import { isFestivalLayer, openFestivalLayer } from "./layer-festival.js";
 import { isSeekMask, openSeekMask } from "./seek-masks.js";
@@ -250,6 +251,8 @@ export async function openSeekSession({
 		return openFestivalLayer({ ...session, kind: profile.kind });
 	if (isCassette(profile.kind))
 		return openCassette({ ...session, kind: profile.kind });
+	if (isRetime(profile.kind))
+		return openRetime({ ...session, kind: profile.kind });
 	if (isLayerStack(profile.kind))
 		return openLayerStack({ ...session, kind: profile.kind });
 	if (
