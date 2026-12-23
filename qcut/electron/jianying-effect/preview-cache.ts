@@ -22,7 +22,7 @@ import {
 } from "./render.js";
 import { inspectJianyingEffectRuntime } from "./runtime-discovery.js";
 
-const PREVIEW_CACHE_VERSION = 1;
+const PREVIEW_CACHE_VERSION = 2;
 const PREVIEW_WIDTH = 320;
 const PREVIEW_HEIGHT = 180;
 const PREVIEW_FPS = 12;
