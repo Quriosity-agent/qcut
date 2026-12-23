@@ -45,6 +45,7 @@ export function fragment({
 }) {
 	let body = bytes
 		.toString("utf8")
+		.replace(/gl_FragData\s*\[0\]/g, "pixel")
 		.replace(/\bsample\b/g, "qSample")
 		.replace(/vec2\s+vUv\s*=\s*uv0\s*;/g, "")
 		.replace(/precision\s+\w+\s+\w+\s*;/g, "")
@@ -52,7 +53,7 @@ export function fragment({
 		.replace(/varying\s+vec2\s+(\w+)\s*;/g, "\n#define $1 vUv\n");
 	for (const [key, expr] of Object.entries(replace)) {
 		body = body.replace(
-			new RegExp("uniform\\s+(?:float|vec2)\\s+" + key + "\\s*;"),
+			new RegExp("uniform\\s+(?:float|vec[234])\\s+" + key + "\\s*;"),
 			"\n#define " + key + " (" + expr + ")\n"
 		);
 	}
