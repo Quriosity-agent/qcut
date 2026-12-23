@@ -128,6 +128,7 @@ describe("local sequence assets", () => {
 				profile,
 				width: 1,
 				height: 1,
+				frameRate: 24,
 				signal: controller.signal,
 			};
 			await Promise.all([writeFile(first, clear), writeFile(second, red)]);
