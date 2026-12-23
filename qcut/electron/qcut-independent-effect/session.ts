@@ -35,12 +35,13 @@ export async function openEffectSession({
 	const { width, height, frameRate } = settings;
 	const { profile, value, secondaryValue, values } =
 		resolveEffectSettings(settings);
-	if (profile.family === "lumi")
+	if (profile.family === "lumi" || profile.family === "magnifier")
 		return openLumiSession({
 			profile,
 			width,
 			height,
 			speed: value ?? profile.defaultValue,
+			values,
 			signal,
 		});
 	if (profile.family === "sequence") {
