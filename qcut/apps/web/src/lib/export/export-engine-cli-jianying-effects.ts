@@ -32,6 +32,7 @@ function buildEffectPassOutputPath({
 
 export interface JianyingEffectExportRequest {
 	backend?: "independent";
+	targetElementId?: string;
 	effectId: string;
 	packageHash: string;
 	startSeconds: number;
@@ -41,8 +42,10 @@ export interface JianyingEffectExportRequest {
 
 export function collectJianyingEffectRequests({
 	tracks,
+	includeTargets = false,
 }: {
 	tracks: TimelineTrack[];
+	includeTargets?: boolean;
 }): JianyingEffectExportRequest[] {
 	const requests: JianyingEffectExportRequest[] = [];
 
@@ -76,7 +79,12 @@ export function collectJianyingEffectRequests({
 					range?.duration ??
 					(effect.duration > 0 ? effect.duration : element.duration);
 
+				const target =
+					element.type === "effect" ? element.targetElementId : element.id;
 				requests.push({
+					...(independent && includeTargets && target
+						? { targetElementId: target }
+						: {}),
 					...(independent ? { backend: "independent" as const } : {}),
 					effectId: effect.presetId,
 					packageHash: effect.packageHash,
