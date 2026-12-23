@@ -207,6 +207,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 					: "Filter Skin Masks v5.1 (Core ML)",
 			},
 			{
+				feature: "filter-scenes",
+				name: zh ? "滤镜人像抠图与天空分割" : "Portrait and Sky Masks",
+			},
+			{
 				feature: "beauty-runtime",
 				name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
 			}
@@ -275,10 +279,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				label: zh ? `安装${pack.name}` : `Install ${pack.name}`,
 				click: action({
 					selected:
-						pack.feature === "filter-v51"
+						pack.feature === "filter-v51" || pack.feature === "filter-scenes"
 							? packs.filter(
 									({ feature }) =>
-										feature === "beauty-runtime" || feature === "filter-v51"
+										feature === "beauty-runtime" || feature === pack.feature
 								)
 							: [pack],
 				}),
