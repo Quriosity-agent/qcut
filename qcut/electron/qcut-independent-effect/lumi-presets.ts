@@ -1,3 +1,5 @@
+import { PLANE_REVISIONS } from "./scene-presets.js";
+import type { SceneClock } from "./scene-clock.js";
 import { GRAIN_REVISIONS } from "./lumi-grain-presets.js";
 import type { PresetControls } from "./animated-presets.js";
 
@@ -10,7 +12,7 @@ export interface LumiPreset extends PresetControls {
 	packageHash: string;
 	category: string;
 	vip: true;
-	clock: "linear" | "preroll" | "delayed";
+	clock: "linear" | "preroll" | "delayed" | SceneClock;
 	fragment: string;
 	pass: string;
 }
@@ -516,6 +518,7 @@ const audited: readonly (readonly [
 		"2166-a544e2c47a80616b0b88513eb9964e1c0b558ce0f3abff241146d9c50364fc3e",
 	],
 	...GRAIN_REVISIONS,
+	...PLANE_REVISIONS,
 ];
 
 export const LUMI_PRESETS: readonly LumiPreset[] = audited.map(
