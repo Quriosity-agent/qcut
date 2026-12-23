@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
-import { sinkBend, wavePhase } from "../qcut-independent-effect/layer-mesh.js";
+import {
+	sinkBend,
+	sinkTiming,
+	wavePhase,
+} from "../qcut-independent-effect/layer-mesh.js";
 import {
 	pairedShaders,
 	planeGeometry,
@@ -104,6 +108,11 @@ describe("indexed layer surfaces", () => {
 		expect(wavePhase({ seconds: 0 })).toBe(-50 / 256);
 		expect(wavePhase({ seconds: 3 })).toBeCloseTo(-0.3 - 50 / 256);
 		expect(wavePhase({ seconds: 5, speed: 0 })).toBe(-50 / 256);
+	});
+	it("avoids advancing one Bezier step on a long high-speed playback", () => {
+		const { initialSpeed, duration } = sinkTiming({ speed: 0.72 });
+		const time = (80.625 * initialSpeed) % duration;
+		expect(sinkBend({ time, distortion: 0.64 })).toBeCloseTo(-0.22369088, 7);
 	});
 	it("applies both sides of the asymmetric warp track", () => {
 		expect(sinkBend({ time: 1.5 })).toBeCloseTo(-1, 4);
