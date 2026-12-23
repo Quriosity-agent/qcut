@@ -1,4 +1,4 @@
-import { independentEffectLibrary } from "../../qcut-independent-effect/profiles.js";
+import { discoverIndependentEffects } from "../../qcut-independent-effect/vignette-asset.js";
 import {
 	effectWindow,
 	renderIndependentEffect,
@@ -305,7 +305,7 @@ async function browseEffects({
 	if (requireQuery && !query) throw new Error("--query is required.");
 	const library =
 		options.command === "effect-lab-list-independent"
-			? independentEffectLibrary()
+			? await discoverIndependentEffects()
 			: await dependencies.loadLibrary();
 	const panel = resolvePanel({ value: options.panel });
 	const categoryIds = categoryFilterIds({
@@ -435,7 +435,7 @@ export async function handleEffectLabRender(
 	}
 	const library = inspection
 		? { effects: inspection.effects, categories: inspection.status.categories }
-		: independentEffectLibrary();
+		: await discoverIndependentEffects();
 	const definition = resolveEffect({ selector, effects: library.effects });
 	if (!definition.supported) {
 		throw new Error(
