@@ -1,3 +1,4 @@
+import { isCountdown, openCountdown } from "./layer-countdown.js";
 import { isPulse, openPulse } from "./seek-pulse.js";
 import { openLayerScene } from "./layer-scene.js";
 import { isLayerStack, openLayerStack } from "./layer-stack.js";
@@ -228,6 +229,17 @@ export async function openSeekSession({
 		});
 	if (isPulse(profile.kind))
 		return openPulse({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
+	if (isCountdown(profile.kind))
+		return openCountdown({
 			kind: profile.kind,
 			profile,
 			data,
