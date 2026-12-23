@@ -19,9 +19,11 @@ from pathlib import Path
 SHOT = "jianying-model-pytorch/onnx-phase4/shot/"
 CONTRACT = SHOT + "contract.json"
 ARCHIVES = {"onnx": "qcut-onnx.zip", "pt": "qcut-pytorch.zip", "pt2": "qcut-pytorch.zip"}
+SCENES = "filter-scenes-v1.0.0"
+SCENE_NAMES = {"portrait-v15.onnx": "滤镜人像抠图 v15", "skyseg.onnx": "天空分割 SkySeg"}
 DIRECT = {
     "filter-skin-v5.0.0": {"v50-128x224.onnx", "v50-224x128.onnx"},
-    "filter-scenes-v1.0.0": {"portrait-v15.onnx", "skyseg.onnx"},
+    SCENES: set(SCENE_NAMES),
 }
 
 
@@ -133,12 +135,20 @@ def release_assets(directory, members):
 
 def build(catalog, archives):
     rows = json.loads(catalog.read_bytes())["models"]
-    models = [public_model(row) for row in rows]
-    check(len({m["id"] for m in models}) == len(rows), "duplicate model ID")
     assets, members = [], {}
-    for tag in sorted({row["release"] for row in rows}):
+    tags_in_catalog = {row["release"] for row in rows}
+    for tag in sorted(tags_in_catalog - {SCENES}) + [SCENES]:
         check(re.fullmatch(r"[a-z][a-z0-9.-]{1,64}", tag), "unexpected tag")
         assets.extend(release_assets(archives / tag, members))
+    # The original conversion catalog predates the standalone scene release.
+    if SCENES not in tags_in_catalog:
+        for name, family in SCENE_NAMES.items():
+            sha, entry = members[name]
+            rows.append(dict(id="onnx-" + sha[:10], family=family, group="vision", format="onnx",
+                             status="experimental", original=sha, digest=sha, bytes=entry["bytes"],
+                             member=name, release=SCENES))
+    models = [public_model(row) for row in rows]
+    check(len({m["id"] for m in models}) == len(rows), "duplicate model ID")
     tags = {asset["name"]: asset["tag"] for asset in assets}
     check(len(tags) == len(assets), "ambiguous archive tags")
     _, contract = members.pop(CONTRACT)
