@@ -1,3 +1,5 @@
+import { plateTransform, type PlateLayout } from "./plate-layout.js";
+import { applyPlateMatte, type PlateMatte } from "./plate-matte.js";
 interface PlateDimensions {
 	width: number;
 	height: number;
@@ -5,6 +7,8 @@ interface PlateDimensions {
 	textureHeight: number;
 	packed: boolean;
 	zoom?: number;
+	layout?: PlateLayout;
+	matte?: PlateMatte;
 	precompose?: boolean;
 }
 
@@ -13,11 +17,15 @@ function samplingAxis({
 	source,
 	scale,
 	indexed = true,
+	shift = 0,
+	edge = "clamp",
 }: {
 	size: number;
 	source: number;
 	scale: number;
 	indexed?: boolean;
+	shift?: number;
+	edge?: "clamp" | "transparent" | "repeat";
 }) {
 	const taps: number[] = [];
 	const first = new Uint32Array(size);
@@ -33,7 +41,17 @@ function samplingAxis({
 		return indices[pixel];
 	};
 	for (let i = 0; i < size; i++) {
-		const coordinate = (i + 0.5 - size * 0.5) * scale + (source - 1) * 0.5;
+		let coordinate =
+			(i + 0.5 - size * 0.5) * scale + (source - 1) * 0.5 + shift;
+		if (edge === "repeat")
+			coordinate = ((((coordinate + 0.5) % source) + source) % source) - 0.5;
+		if (
+			edge === "transparent" &&
+			(coordinate < -0.5 || coordinate > source - 0.5)
+		) {
+			blend[i] = 257;
+			continue;
+		}
 		const fixed = Math.round(
 			Math.max(0, Math.min(source - 1, coordinate)) * 256
 		);
@@ -154,6 +172,8 @@ export function createPlateSampler({
 	packed,
 	zoom = 1,
 	precompose = false,
+	layout,
+	matte,
 }: PlateDimensions) {
 	if (
 		![width, height, textureWidth, textureHeight].every(
@@ -168,9 +188,27 @@ export function createPlateSampler({
 	)
 		throw new RangeError("Invalid plate or target dimensions for YUV420p.");
 	const logicalWidth = packed ? textureWidth / 2 : textureWidth;
-	const scale = Math.min(logicalWidth / width, textureHeight / height) / zoom;
-	const columns = samplingAxis({ size: width, source: logicalWidth, scale });
-	const rows = samplingAxis({ size: height, source: textureHeight, scale });
+	const { step, shiftX, shiftY, edge } = plateTransform({
+		width,
+		height,
+		scale: Math.min(logicalWidth / width, textureHeight / height),
+		zoom,
+		layout,
+	});
+	const columns = samplingAxis({
+		size: width,
+		source: logicalWidth,
+		scale: step,
+		shift: shiftX,
+		edge,
+	});
+	const rows = samplingAxis({
+		size: height,
+		source: textureHeight,
+		scale: step,
+		shift: shiftY,
+		edge,
+	});
 	// Only convert source texels touched by the final bilinear sampling pass.
 	const common = {
 		xs: columns.taps,
@@ -212,6 +250,7 @@ export function createPlateSampler({
 		color({ yuv, bitmap });
 		opacity?.({ yuv, bitmap });
 		const frame = resample({ width, height, columns, rows, stride, bitmap });
+		if (matte) applyPlateMatte({ frame, width, height, matte });
 		if (!transform) return frame;
 		return resample({
 			...transform,
@@ -247,6 +286,11 @@ function resample({
 			const left = columns.first[x] * 4,
 				right = columns.second[x] * 4,
 				dx = columns.blend[x];
+			// A weight beyond the fixed-point interval marks a texel outside the matte.
+			if (dx > 256 || dy > 256) {
+				pixel += 4;
+				continue;
+			}
 			for (let c = 0; c < 4; c++) {
 				const upper =
 					bitmap[top + left + c] * (256 - dx) + bitmap[top + right + c] * dx;
