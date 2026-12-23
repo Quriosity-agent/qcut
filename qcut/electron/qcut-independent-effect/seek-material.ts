@@ -1,3 +1,4 @@
+import { isBounce, openBounce } from "./seek-bounce.js";
 import { isMeshLayer, openMeshLayer } from "./layer-mesh.js";
 import { isCountdown, openCountdown } from "./layer-countdown.js";
 import { isPulse, openPulse } from "./seek-pulse.js";
@@ -252,6 +253,17 @@ export async function openSeekSession({
 		});
 	if (isMeshLayer(profile.kind))
 		return openMeshLayer({
+			kind: profile.kind,
+			profile,
+			data,
+			width,
+			height,
+			values,
+			signal,
+			frameRate,
+		});
+	if (isBounce(profile.kind))
+		return openBounce({
 			kind: profile.kind,
 			profile,
 			data,
