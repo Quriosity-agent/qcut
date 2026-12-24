@@ -123,7 +123,11 @@ export async function openLumiAlbum({
 	const timing =
 		kind === "early-reel"
 			? { duration: 3 }
-			: { duration: 3 - 0.00001, speed: values[0] };
+			: {
+					duration: 3 - 0.00001,
+					speed: values[0],
+					wrapAtEnd: kind === "broken-signal",
+				};
 	return openLayerSession({
 		...session,
 		premultiply: kind === "film-mount" ? "*" : undefined,
