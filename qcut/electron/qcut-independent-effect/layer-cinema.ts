@@ -1,3 +1,4 @@
+import { filmLut } from "./layer-film-lut.js";
 import { LAYER_CINEMA_PRESETS } from "./layer-cinema-presets.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph } from "./layer-composition.js";
@@ -49,13 +50,12 @@ export async function openCinema(session: LayerSession & { kind: CinemaKind }) {
 		uniforms: { u_intensity: -0.27 },
 	});
 	const background = graph.blend({ background: dimmed, foreground: 0, mask });
-	const filtered = graph.stage({
-		source: fragment({ bytes: stages[2] }).replaceAll(
-			/texture2D\(_p0, (_t[45])\)/g,
-			"texture(_p0,vec2($1.x,1.-$1.y))"
-		),
-		inputs: { inputImageTexture: background, inputImageTexture2: -1 },
-		uniforms: { uniAlpha: opacity },
+	const filtered = filmLut({
+		graph,
+		bytes: stages[2],
+		layer: background,
+		table: -1,
+		amount: opacity,
 	});
 	const lit = softGlow({
 		...plan,
