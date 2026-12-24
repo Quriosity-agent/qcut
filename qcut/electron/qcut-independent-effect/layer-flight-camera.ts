@@ -1,6 +1,22 @@
 import { fragment } from "./seek-graph.js";
 import type { FrameTime, LayerGraph } from "./layer-composition.js";
 
+export const flightProjection =
+	"mat4(aspect/depth,0.,0.,0.,0.,1./depth,0.,0.,0.,0.,0.,0.,0.,0.,-1.,5.)";
+export function flightLens({
+	width,
+	height,
+}: {
+	width: number;
+	height: number;
+}) {
+	const aspect = width / height;
+	return {
+		aspect,
+		depth: aspect / Math.tan((Math.fround(39.6) * Math.PI) / 360),
+	};
+}
+
 function perspective({
 	bytes,
 	translate,
@@ -30,7 +46,7 @@ function perspective({
  ${geometry}
  return mat4(vec4(rotation[0]*size.x,0.),vec4(rotation[1]*size.y,0.),vec4(rotation[2],0.),vec4(center,1.));
  }
- #define flightProjection mat4(aspect/depth,0.,0.,0.,0.,1./depth,0.,0.,0.,0.,0.,0.,0.,0.,-1.,5.)
+ #define flightProjection ${flightProjection}
  `;
 	const source = fragment({ bytes })
 		.replace(
@@ -73,8 +89,7 @@ export function flightCamera({
 	samples?: number;
 	clock: (frame: FrameTime) => number[];
 }) {
-	const aspect = width / height;
-	const depth = aspect / Math.tan((Math.fround(39.6) * Math.PI) / 360);
+	const { aspect, depth } = flightLens({ width, height });
 	return graph.stage({
 		source: perspective({ bytes, translate }),
 		inputs: { inputTex: layer },
