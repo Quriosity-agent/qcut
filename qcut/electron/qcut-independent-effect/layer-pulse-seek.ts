@@ -26,6 +26,27 @@ export interface PulseSeekMaterial extends Settings {
 	shaders: Buffer[];
 	animation?: Buffer | null;
 }
+// The last two source-over draws each store RGBA8. Keep both rounding boundaries
+// for translucent input and avoid sampling the shutter altogether on opaque video.
+function phantomFinish({ bytes }: { bytes: Buffer }) {
+	const source = fragment({ bytes }).replace(
+		/void\s+main\s*\(/,
+		"void phantomColor("
+	);
+	return (
+		source +
+		`
+uniform sampler2D shutter;
+vec4 stored(vec4 c){return roundEven(clamp(c,0.,1.)*255.)*(1./255.);}
+void main(){
+ phantomColor();
+ if(pixel.a>=1.)return;
+ vec4 layer=stored(pixel);
+ vec4 composed=stored(layer+texture(shutter,vUv)*(1.-layer.a));
+ pixel=composed+texture(u_base,vUv)*(1.-composed.a);
+}`
+	);
+}
 // The feedback capture runs before the next blur, holding the previous cycle through both frames.
 function phantom({
 	width,
@@ -82,7 +103,10 @@ function phantom({
 			uniforms: { u_color: color, u_opacity: 1 },
 		},
 		{
-			source: fragment({ bytes: filter }),
+			source: fragment({
+				bytes: filter,
+				replace: Number.isInteger(factor) ? { u_intensity: "0." } : undefined,
+			}),
 			inputs: {
 				u_src: 11,
 				u_lut0: -2 - Math.floor(factor),
@@ -91,15 +115,10 @@ function phantom({
 			uniforms: { u_intensity: factor % 1 },
 		},
 		{
-			source: fragment({ bytes: blend }),
-			inputs: { u_src0: 12, u_base: 0 },
+			source: phantomFinish({ bytes: blend }),
+			inputs: { u_src0: 12, u_base: 0, shutter: 9 },
 			uniforms: { u_opacity: 1 },
-		},
-		{
-			...sourceOverStage({ layer: 13 }),
-			inputs: { original: 9, rendered: 13 },
-		},
-		sourceOverStage({ layer: 14 })
+		}
 	);
 	const stride = Math.floor(10 - 9 * (0.8 + 0.2 * rate));
 	const step = historyStep({ frameRate });
