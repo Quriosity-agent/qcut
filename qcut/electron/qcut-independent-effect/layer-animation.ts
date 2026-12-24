@@ -1,4 +1,5 @@
 import {
+	type AnimationTable,
 	list,
 	numbers,
 	readAnimationLiteral,
@@ -26,6 +27,10 @@ export function layerAnimation({
 			name: trackTable,
 		})
 	);
+	return layerChannels({ tracks });
+}
+
+export function layerChannels({ tracks }: { tracks: AnimationTable }) {
 	const paths = new Map<unknown, ReturnType<typeof layerPath>>();
 	return function channel({ name, axis = 0 }: { name: string; axis?: number }) {
 		const segments = list(tracks[name]);
