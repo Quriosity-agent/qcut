@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { layerVideoClock } from "../qcut-independent-effect/layer-session.js";
+import { compositionTime } from "../qcut-independent-effect/plate.js";
+import {
+	layerCycle,
+	layerVideoClock,
+} from "../qcut-independent-effect/layer-session.js";
 import {
 	bannerPose,
 	focusFrame,
@@ -89,6 +93,27 @@ describe("animated mattes and viewfinder layers", () => {
 		const { x, y } = inkSpacing({ width, height });
 		expect(x * width).toBeCloseTo(pixels, 9);
 		expect(y * height).toBeCloseTo(pixels, 9);
+	});
+	it("uses the package end point for both the opacity and the light leak frame", () => {
+		const preset = LAYER_VEIL_PRESETS.find((p) => p.kind === "amber-leak");
+		if (!preset) throw new Error("Missing amber leak.");
+		const cycle = layerCycle(preset);
+		const clock = layerVideoClock({
+			clip: preset.clips[0],
+			timing: { duration: cycle },
+			frameRate: 24,
+		});
+		expect(compositionTime({ elapsed: 108.5, cycle, speed: 1 })).toBeCloseTo(
+			0.50036,
+			10
+		);
+		expect(clock({ seconds: 108.5 }).index).toBe(13);
+		expect(clock({ seconds: 0.5 }).index).toBe(11);
+		expect(clock({ seconds: 72.5 }).index).toBe(13);
+		expect(layerCycle({ kind: "color-quad" })).toBe(cycle);
+		expect(layerCycle({ kind: "floating-frame" })).toBe(cycle);
+		expect(layerCycle({ kind: "hover-panel" })).toBe(3);
+		expect(layerCycle({ kind: "glass-window" })).toBe(3);
 	});
 	it("seeks both packed video layers across a 2.96 second loop without a second startup delay", () => {
 		const preset = LAYER_VEIL_PRESETS.find(
