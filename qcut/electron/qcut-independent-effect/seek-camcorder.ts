@@ -16,18 +16,21 @@ export function camcorderLowPass({
 	step,
 	sharpness,
 	verticalOnly = false,
+	verticalBlur = blur,
 }: Plan & {
 	materials: Buffer[];
 	blur: number;
 	step: number;
 	sharpness: number;
 	verticalOnly?: boolean;
+	verticalBlur?: number;
 }) {
-	for (const bytes of materials.slice(verticalOnly ? 1 : 0, 2)) {
+	for (const [index, blurSize] of [blur, verticalBlur].entries()) {
+		if (verticalOnly && index === 0) continue;
 		layer = graph.stage({
-			source: fragment({ bytes }),
+			source: fragment({ bytes: materials[index] }),
 			inputs: { inputImageTexture: layer },
-			uniforms: { inputWidth: width, inputHeight: height, blurSize: blur },
+			uniforms: { inputWidth: width, inputHeight: height, blurSize },
 		});
 	}
 	const uniforms = {
