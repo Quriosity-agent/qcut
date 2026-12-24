@@ -1,4 +1,4 @@
-import type { LayerGraph } from "./layer-composition.js";
+import type { FrameTime, LayerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 
 // The weight sum uses the unscaled exponential. Rounding the sample weight
@@ -45,7 +45,7 @@ export function blurPair({
 	let texture = input;
 	const source = gaussianEdgeSource({ bytes: blur });
 	for (const angle of [0, 90]) {
-		const ratio = angle === 0 ? 0.5 : scale;
+		const ratio = angle === 0 && scale !== 1 ? 0.5 : scale;
 		const size = {
 			width: Math.max(1, Math.floor(width * ratio)),
 			height: Math.max(1, Math.floor(height * ratio)),
@@ -106,6 +106,7 @@ export function edgeSharpen({
 	samples,
 	quantity,
 	corner,
+	fullSizeBlur,
 }: {
 	graph: LayerGraph;
 	width: number;
@@ -113,7 +114,8 @@ export function edgeSharpen({
 	materials: readonly Buffer[];
 	layer: number;
 	samples: number;
-	quantity: number;
+	quantity: number | ((frame: FrameTime) => number);
+	fullSizeBlur?: Buffer;
 	corner?: { image: number; amount: number };
 }) {
 	const [edge, blur, finish] = materials;
@@ -136,17 +138,23 @@ export function edgeSharpen({
 	const edgeTex = blurPair({
 		...pair,
 		input: edgeMap,
-		scale: corner ? 0.5 : 0.3,
+		scale: fullSizeBlur ? 1 : corner ? 0.5 : 0.3,
 		count: 30,
 	});
 	const blurTex = blurPair({
 		...pair,
 		input: layer,
-		scale: 0.5,
+		blur: fullSizeBlur ?? blur,
+		scale: fullSizeBlur ? 1 : 0.5,
 		count: samples,
 	});
 	return graph.stage({
-		source: fragment({ bytes: finish }),
+		source: fragment({
+			bytes: finish,
+			replace:
+				typeof quantity === "number" ? undefined : { quantity: "qClock.x" },
+		}),
+		clock: typeof quantity === "number" ? undefined : (f) => [quantity(f)],
 		inputs: {
 			edgeTex,
 			blurTex,
@@ -154,7 +162,7 @@ export function edgeSharpen({
 			...(corner ? { darkCornerTex: corner.image } : {}),
 		},
 		uniforms: {
-			quantity,
+			...(typeof quantity === "number" ? { quantity } : {}),
 			...(corner ? { darkCornerAlpha: corner.amount } : {}),
 		},
 	});
