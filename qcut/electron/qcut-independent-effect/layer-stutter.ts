@@ -41,6 +41,8 @@ export function stutterTime({
 	const elapsed = layerElapsed({ seconds, speed });
 	return compositionTime({ elapsed, cycle: 3, loopStart: 32 / 31, speed });
 }
+const interpolationPeriod = 1000;
+
 export function stutterNoiseSource({ bytes }: { bytes: Buffer }) {
 	let source = fragment({ bytes, replace: { u_evolution: "qClock.y" } });
 	// Match Metal's operand order before the hash bias. A one-byte noise
@@ -50,7 +52,12 @@ export function stutterNoiseSource({ bytes }: { bytes: Buffer }) {
 	)) {
 		source = source.replaceAll(`(${xy} + ${yx})`, `(${yx} + ${xy})`);
 	}
-	return source;
+	// Scale the lattice before applying the octave position. In portrait
+	// frames the other order rounds the fractional Y coordinate too early.
+	return source.replaceAll(
+		/\((_[a-z0-9]+) \* (_[a-z0-9]+)\) \/ vec2\(u_interpolationUVMap\)/g,
+		`$1 * ($2 * ${1 / interpolationPeriod})`
+	);
 }
 
 export function openStutter(session: LayerSession & { kind: StutterKind }) {
@@ -89,7 +96,7 @@ export function openStutter(session: LayerSession & { kind: StutterKind }) {
 			uniforms: {
 				u_cycle: 300,
 				u_ScreenParams: screenParams(small),
-				u_interpolationUVMap: 1000,
+				u_interpolationUVMap: interpolationPeriod,
 				u_type: 0,
 				u_offset: [0, 0],
 				u_scale: [5.6, 0.21],
