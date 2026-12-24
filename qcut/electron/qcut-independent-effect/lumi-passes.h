@@ -52,15 +52,16 @@ struct Stage {
 namespace multipass {
 
 static int run(NSDictionary *config, int width, int height) {
+    constexpr int maxPasses = 48;
     NSArray *textures = config[@"textures"], *passes = config[@"passes"];
     if (![textures isKindOfClass:[NSArray class]] || textures.count > 16 ||
-        ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > 32) return 15;
+        ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > maxPasses) return 15;
     const int vectors = config[@"clockVectors"] ? [config[@"clockVectors"] intValue]
         : ([config[@"extendedClock"] boolValue] ? 2 : 1);
     if (vectors < 1 || vectors > 4) return 15;
     constexpr const char *clockNames[] = {"qClock", "qExtra", "qDetail", "qControl"};
     const int slots = config[@"clockSlots"] ? [config[@"clockSlots"] intValue] : 1;
-    if (slots < 1 || slots > 32) return 15;
+    if (slots < 1 || slots > maxPasses) return 15;
     const int stride = vectors * 4;
     size_t storage = size_t(width)*height*4;
     constexpr size_t maxStorage = 512u*1024*1024;
