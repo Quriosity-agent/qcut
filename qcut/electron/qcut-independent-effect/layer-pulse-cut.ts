@@ -23,6 +23,16 @@ function sequence({ layer, name }: { layer: AnimationTable; name: string }) {
 		return track[a].map((v, index) => v + (track[b][index] - v) * (j - a));
 	};
 }
+// The authored decimal stays on the previous side of the cut at 6 and 21 seconds.
+export function cutawayTime({
+	seconds,
+	speed = 0.333333333,
+}: {
+	seconds: number;
+	speed?: number;
+}) {
+	return ((Math.round(seconds * 1e6) / 1e6) * (0.5 + speed)) % 3.5;
+}
 export function cutaway({
 	shaders: [looks, brightness, x, move, blend, invert, y],
 	values,
@@ -32,7 +42,7 @@ export function cutaway({
 }: PulseSeekMaterial) {
 	if (!animation) throw new Error("Missing cutaway animation.");
 	const text = animation.toString();
-	const [animate = 1, speed = 1 / 3, blur = 0.5, chroma = 0.2] = values;
+	const [animate = 1, speed, blur = 0.5, chroma = 0.2] = values;
 	const motion = ({ name }: { name: string }) =>
 		table(table(readAnimationLiteral({ text, name })).layer0);
 	const layer = motion({ name: "AE_Motion1" });
@@ -137,7 +147,7 @@ export function cutaway({
 		sourceOverStage({ layer: 8 })
 	);
 	const clock = ({ seconds }: { seconds: number }) => {
-		const t = ((Math.round(seconds * 1e6) / 1e6) * (0.5 + speed)) % 3.5;
+		const t = cutawayTime({ seconds, speed });
 		if (t >= 1.5) return [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0];
 		const motionTime = { frame: t * 30 },
 			key = { seconds: t };
