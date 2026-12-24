@@ -145,14 +145,18 @@ export function lumiPhase({
 	seconds,
 	speed,
 	wideRange = false,
+	period = 3,
 }: {
 	seconds: number;
 	speed: number;
 	wideRange?: boolean;
+	period?: number;
 }) {
 	if (
 		!Number.isFinite(seconds) ||
 		seconds < 0 ||
+		!Number.isFinite(period) ||
+		period <= 0 ||
 		!Number.isFinite(speed) ||
 		speed < 0 ||
 		speed > 1
@@ -165,8 +169,8 @@ export function lumiPhase({
 			? 10 - rate * 14
 			: 3 - (rate - 0.5) * 5.8
 		: rate <= 0.5
-			? 6 - 6 * rate
-			: 4.5 - 3 * rate;
+			? 2 * period - 2 * period * rate
+			: 1.5 * period - period * rate;
 	return ((Math.round(seconds * 1e6) / 1e6) % duration) / duration;
 }
 
