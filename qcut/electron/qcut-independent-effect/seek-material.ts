@@ -1,3 +1,4 @@
+import { isSceneAlbum, openSceneAlbum } from "./scene-album.js";
 import { isSceneDots, openSceneDots } from "./scene-dots.js";
 import { isSceneCards, openSceneCards } from "./scene-cards.js";
 import { isSceneBeat, openSceneBeat } from "./scene-beat.js";
@@ -427,6 +428,8 @@ export async function openSeekSession({
 		return openSceneCards({ ...session, kind: profile.kind });
 	if (isSceneDots(profile.kind))
 		return openSceneDots({ ...session, kind: profile.kind });
+	if (isSceneAlbum(profile.kind))
+		return openSceneAlbum({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
