@@ -1,3 +1,5 @@
+import { isLumiAlbum, openLumiAlbum } from "./layer-album.js";
+import { isPulseSeek, openPulseSeek } from "./layer-pulse-seek.js";
 import { isPortal, openPortal } from "./layer-portal.js";
 import { isMontage, openMontage } from "./seek-montage.js";
 import { isKinetic, openKinetic } from "./layer-kinetic.js";
@@ -289,6 +291,10 @@ export async function openSeekSession({
 		return openMontage({ ...session, kind: profile.kind });
 	if (isPortal(profile.kind))
 		return openPortal({ ...session, kind: profile.kind });
+	if (isPulseSeek(profile.kind))
+		return openPulseSeek({ ...session, kind: profile.kind });
+	if (isLumiAlbum(profile.kind))
+		return openLumiAlbum({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
