@@ -117,6 +117,7 @@ export interface IndependentEffectFrameRequest {
 	rgba: Uint8Array;
 	effects: {
 		layerIndex?: number;
+		spectrum?: Float32Array;
 		effectId: string;
 		packageHash: string;
 		frame: number;
