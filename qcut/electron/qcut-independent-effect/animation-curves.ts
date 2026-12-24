@@ -8,7 +8,7 @@ import {
 } from "./animation-literal.js";
 import { cubic } from "./seek-keyframes.js";
 
-function evaluate({
+export function evaluateAnimationSegment({
 	start,
 	end,
 	outgoing,
@@ -20,7 +20,7 @@ function evaluate({
 	end: number[];
 	outgoing: number[];
 	incoming: number[];
-	iterations: 8 | 17;
+	iterations: 8 | 10 | 17;
 	seconds: number;
 }) {
 	let lo = 0,
@@ -96,7 +96,7 @@ function vectorSegment({
 		previous = point;
 	}
 	return ({ seconds }: { seconds: number }) => {
-		const target = evaluate({
+		const target = evaluateAnimationSegment({
 			start: [key[0], 0],
 			end: [after[0], distance[steps]],
 			outgoing: [from, start],
@@ -154,7 +154,7 @@ function segment({
 			throw new Error("Animation curve dimension mismatch.");
 		return ({ seconds }: { seconds: number }) =>
 			out.map((outgoing, k) =>
-				evaluate({
+				evaluateAnimationSegment({
 					start: [key[0], key[k + 1]],
 					end: [after[0], after[k + 1]],
 					outgoing,
@@ -176,7 +176,7 @@ function segment({
 	)
 		throw new Error("Invalid animation distance table.");
 	return ({ seconds }: { seconds: number }) => {
-		const target = evaluate({
+		const target = evaluateAnimationSegment({
 			start: [key[0], 0],
 			end: [after[0], distance[distance.length - 1]],
 			outgoing,
