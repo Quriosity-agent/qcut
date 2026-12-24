@@ -1,3 +1,5 @@
+import { SEEK_FOCUS_PRESETS } from "./seek-focus-presets.js";
+import type { FocusKind } from "./seek-focus.js";
 import { LAYER_RADIANT_PRESETS } from "./layer-radiant-presets.js";
 import type { RadiantKind } from "./layer-radiant.js";
 import { LAYER_SHINE_PRESETS } from "./layer-shine-presets.js";
@@ -137,6 +139,7 @@ export interface SeekPreset extends PresetControls {
 		| LumiAlbumKind
 		| ShineKind
 		| RadiantKind
+		| FocusKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -217,6 +220,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_ALBUM_PRESETS,
 	...LAYER_SHINE_PRESETS,
 	...LAYER_RADIANT_PRESETS,
+	...SEEK_FOCUS_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
