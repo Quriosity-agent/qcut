@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { topDownQuad } from "../qcut-independent-effect/source-composite.js";
 import {
 	playerControls,
 	playerGraph,
@@ -16,10 +17,13 @@ function plan({ values = [] }: { values?: number[] } = {}) {
 			"}"
 	);
 	const bytes = Buffer.from("void main(){}");
+	const pose = Buffer.from(
+		"uniform sampler2D u_albedo; void main(){gl_FragData[0]=texture2D(u_albedo,uv0);}"
+	);
 	const data = {
 		animation,
 		fragment: bytes,
-		stages: Array<typeof bytes>(7).fill(bytes),
+		stages: [pose, ...Array<typeof bytes>(6).fill(bytes)],
 		textures: Array<typeof bytes>(4).fill(bytes),
 		kernel: undefined,
 		kernelVertex: undefined,
@@ -85,6 +89,13 @@ describe("spectrum player", () => {
 		expect(
 			noBlur.passes.find((p) => p.inputs.blurBackgroundTex === 0)
 		).toBeDefined();
+	});
+	it("samples the top-down rounded cover after the pose transform", () => {
+		const { passes } = playerGraph(plan());
+		expect(passes[0].vertex).toBe(topDownQuad);
+		expect(passes[1].inputs.u_albedo).toBe(1);
+		expect(passes[1].source).toContain("texture(u_albedo,vec2(p.x,1.-p.y))");
+		expect(passes[1].source).toContain("sampleUpper(uv0)");
 	});
 	it("rejects absent artwork and malformed tracks", () => {
 		const input = plan();
