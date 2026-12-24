@@ -41,6 +41,18 @@ export function stutterTime({
 	const elapsed = layerElapsed({ seconds, speed });
 	return compositionTime({ elapsed, cycle: 3, loopStart: 32 / 31, speed });
 }
+export function stutterNoiseSource({ bytes }: { bytes: Buffer }) {
+	let source = fragment({ bytes, replace: { u_evolution: "qClock.y" } });
+	// Match Metal's operand order before the hash bias. A one-byte noise
+	// difference can move the displacement across a hard edge.
+	for (const [, yx, xy] of source.matchAll(
+		/\bvec2\s+(_\d+)\s*=\s*(_\d+)\.yx\s*;/g
+	)) {
+		source = source.replaceAll(`(${xy} + ${yx})`, `(${yx} + ${xy})`);
+	}
+	return source;
+}
+
 export function openStutter(session: LayerSession & { kind: StutterKind }) {
 	const { width, height, values, data, frameRate } = session;
 	const stages = materialStages(session);
@@ -72,7 +84,7 @@ export function openStutter(session: LayerSession & { kind: StutterKind }) {
 	const passes: Stage[] = [
 		{
 			...small,
-			source: fragment({ bytes: noise, replace: { u_evolution: "qClock.y" } }),
+			source: stutterNoiseSource({ bytes: noise }),
 			inputs: {},
 			uniforms: {
 				u_cycle: 300,
