@@ -44,7 +44,7 @@ export function projectionLayers({
 		translated: true,
 		animateOpacity: true,
 	});
-	const lookup = /texture2D\(u_sourceTexture,(\w+)\)/g;
+	const lookup = /texture2D\(u_sourceTexture,\s*(\w+)\)/g;
 	if (!program.match(lookup))
 		throw new Error("Invalid projected texture lookup.");
 	const source = program.replace(
@@ -57,6 +57,7 @@ export function projectionLayers({
 		mask,
 		blendMode = 0,
 		matteMode = 0,
+		mirror = false,
 		pose,
 	}: {
 		layer: number;
@@ -64,11 +65,20 @@ export function projectionLayers({
 		mask?: number;
 		blendMode?: number;
 		matteMode?: number;
+		mirror?: boolean;
 		pose: PlanePose | ((frame: FrameTime) => PlanePose);
 	}) {
 		return graph.stage({
 			source,
-			...orbitBindings({ lens, layer, base, mask, blendMode, matteMode }),
+			...orbitBindings({
+				lens,
+				layer,
+				base,
+				mask,
+				blendMode,
+				matteMode,
+				mirror,
+			}),
 			clock: (frame) => [
 				...projectionClock({
 					aspect: lens.aspect,
