@@ -1,3 +1,4 @@
+import { screenParams } from "./seek-edge-pass.js";
 import { filmLut } from "./layer-film-lut.js";
 import { layerAnimation } from "./layer-animation.js";
 import { gaussianPass } from "./layer-blur.js";
@@ -5,7 +6,7 @@ import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { turnPaper } from "./layer-page-turn.js";
 import { projectionLayers } from "./layer-projection.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
-import { pairedShaders, planeGeometry } from "./layer-vertex.js";
+import { bendSurface } from "./layer-bend-surface.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import { sourceOverStage } from "./source-composite.js";
 import { LAYER_PEEL_PRESETS } from "./layer-peel-presets.js";
@@ -203,23 +204,16 @@ export function peelGraph({
 		pose: parent({ name: "LumiLayer_4303-trs-blend#p0_", gain: 1.337 }),
 	});
 	const curve = track({ name: "LumiWarp_4301-effect0#bend#number" });
-	const warped = graph.stage({
-		...pairedShaders({
-			fragment: warp,
-			vertex,
-			mesh: true,
-			replace: { u_bend: "qClock.x" },
-		}),
-		geometry: planeGeometry({ bytes: plane }),
-		inputs: { u_inputTex: combined },
-		uniforms: {
-			u_ScreenParams: [width, height, 1 + 1 / width, 1 + 1 / height],
-			u_axisVert: 1,
-			u_axisFrag: 1,
-			u_warpStyleVert: 3,
-			u_warpStyleFrag: 3,
-		},
-		clock: (f) => [bend * curve(f)],
+	const warped = bendSurface({
+		graph,
+		screen: screenParams({ width, height }),
+		layer: combined,
+		fragment: warp,
+		vertex,
+		plane,
+		axis: 1,
+		style: 3,
+		amount: (f) => bend * curve(f),
 	});
 	graph.stage(sourceOverStage({ layer: warped }));
 	return graph;
