@@ -12,6 +12,7 @@ import {
 	filmMount,
 } from "../qcut-independent-effect/layer-album-mount.js";
 import { silverRain } from "../qcut-independent-effect/layer-album-rain.js";
+import { orbitSource } from "../qcut-independent-effect/layer-orbit.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 
 function fakePlan({
@@ -60,6 +61,51 @@ describe("Lumi album material profiles", () => {
 			expect(mountTexture({ name })).toBe(expected);
 		}
 		expect(() => mountTexture({ name: "2_3" })).toThrow();
+	});
+	it("rotates the off-center film mount around its parent in output coordinates", () => {
+		const projection = Buffer.from(
+			"uniform mat4 u_mvMat; uniform mat4 u_pMat; void main(){gl_FragColor=vec4(1.);}"
+		);
+		const fields = [
+			["position#vector", "960,540,0"],
+			["rotation#number", "90"],
+		]
+			.map(
+				([name, values]) =>
+					`['LumiLayer_445-trs-blend#p0_${name}']={
+ {{0,0,1,1},{0,3},{{${values}},{${values}}},{6417},{2}},
+ {
+ {0,0,1,1},{3,4},{{0},{0}}}
+},`
+			)
+			.join("\n");
+		const animation = Buffer.from(`local ae_attribute={
+ ['LumiAnimSeqLoadAndCrop_445-effect0']={
+ specify_9_16=true,position_9_16={0.5,0.5},pivot_9_16={0.5,0.5},cropType_9_16=0,edgeType_9_16=3,rotation_9_16=0,scale_9_16=1,opacity_9_16=1}}
+ local ae_keyframes={${fields}}`);
+		for (const [width, height] of [
+			[1080, 1920],
+			[1920, 1080],
+		]) {
+			const plan = fakePlan({ width, height });
+			plan.stages[11] = projection;
+			filmMount({ ...plan, animation });
+			const { passes, timing } = plan.graph;
+			const offset = (passes.length - 1) * 32;
+			const clocks = timing({ time: 0, seconds: 0, duration: 3 });
+			expect(clocks.readFloatLE(offset)).toBeCloseTo(
+				(0.797 * 5.25073) / 540,
+				5
+			);
+			expect(clocks.readFloatLE(offset + 4)).toBeCloseTo(
+				(0.797 * 0.8683407 * width) / (960 * height),
+				5
+			);
+			expect(passes.at(-1)?.source).toContain("vec4(qClock.xy,-depth,1.)");
+		}
+		expect(orbitSource({ bytes: projection })).toContain(
+			"vec4(0.,0.,-depth,1.)"
+		);
 	});
 	it("rejects missing parent tracks before constructing a graph", () => {
 		const plan = {
