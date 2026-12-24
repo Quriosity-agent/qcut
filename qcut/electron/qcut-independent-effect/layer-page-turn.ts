@@ -15,13 +15,17 @@ function paperSource({
 	flip: boolean;
 	animated: boolean;
 }) {
+	// The folded edge is a hard coverage test. Keep the squared length as one dot product.
 	const source = fragment({
 		bytes,
 		replace: {
 			u_inFoldPosition: "qClock.xy",
 			...(animated ? { u_foldRadius: "qClock.z" } : {}),
 		},
-	});
+	}).replace(
+		"sqrt((_p1.x * _p1.x) + (_p1.y * _p1.y))",
+		"sqrt(dot(_p1.xy, _p1.xy))"
+	);
 	if (!flip) return source;
 	const decl = /uniform\s+sampler2D\s+u_frontTex\s*;/;
 	const lookup = /texture2D\(\s*u_frontTex\s*,/;
