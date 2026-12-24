@@ -29,9 +29,11 @@ export function numbers(value: AnimationValue | undefined): number[] {
 export function readAnimationLiteral({
 	text,
 	name,
+	indexedLists = false,
 }: {
 	text: string;
 	name: string;
+	indexedLists?: boolean;
 }) {
 	if (text.length > 2_097_152 || !/^[a-zA-Z_]\w{0,63}$/.test(name)) invalid();
 	const start = new RegExp("\\blocal\\s+" + name + "\\s*=\\s*(?=\\{)").exec(
@@ -87,6 +89,7 @@ export function readAnimationLiteral({
 		const fields: AnimationTable = Object.create(null);
 		const items: AnimationValue[] = [];
 		let keyed = false;
+		let indexed = false;
 		while (peek() !== "}") {
 			const first = peek();
 			if (
@@ -96,15 +99,26 @@ export function readAnimationLiteral({
 					first !== "true" &&
 					first !== "false")
 			) {
-				if (items.length) invalid();
-				keyed = true;
 				const key = take() === "[" ? read({ depth: depth + 1 }) : first;
 				if (first === "[") requireToken({ value: "]" });
-				if (typeof key !== "string" || Object.hasOwn(fields, key)) invalid();
 				requireToken({ value: "=" });
-				fields[key] = read({ depth: depth + 1 });
+				if (indexedLists && typeof key === "number") {
+					if (keyed || (!indexed && items.length) || key !== items.length + 1)
+						invalid();
+					indexed = true;
+					items.push(read({ depth: depth + 1 }));
+				} else {
+					if (
+						items.length ||
+						typeof key !== "string" ||
+						Object.hasOwn(fields, key)
+					)
+						invalid();
+					keyed = true;
+					fields[key] = read({ depth: depth + 1 });
+				}
 			} else {
-				if (keyed) invalid();
+				if (keyed || indexed) invalid();
 				items.push(read({ depth: depth + 1 }));
 			}
 			const sep = peek();
