@@ -1,3 +1,4 @@
+import { isSnapshot, openSnapshot } from "./layer-snapshot.js";
 import { isScan, openScan } from "./layer-scan.js";
 import { isTunnel, openTunnel } from "./layer-tunnel.js";
 import { isHandheld, openHandheld } from "./layer-handheld.js";
@@ -415,6 +416,8 @@ export async function openSeekSession({
 	if (isTunnel(profile.kind))
 		return openTunnel({ ...session, kind: profile.kind });
 	if (isScan(profile.kind)) return openScan({ ...session, kind: profile.kind });
+	if (isSnapshot(profile.kind))
+		return openSnapshot({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
