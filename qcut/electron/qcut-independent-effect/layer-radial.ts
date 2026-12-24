@@ -11,6 +11,8 @@ export function radialPass({
 	quality,
 	mode = 0,
 	weight = 1,
+	blurAlpha = true,
+	border = 0,
 	center = [0.5, 0.5],
 }: {
 	graph: LayerGraph;
@@ -22,6 +24,8 @@ export function radialPass({
 	quality: number;
 	mode?: number;
 	weight?: number;
+	blurAlpha?: boolean;
+	border?: 0 | 1;
 	center?: number[];
 }) {
 	return graph.stage({
@@ -39,8 +43,8 @@ export function radialPass({
 			u_sampleBias: 5,
 			u_dither: 0.5,
 			u_weightDecay: weight,
-			u_borderType: 0,
-			u_blurAlpha: 1,
+			u_borderType: border,
+			u_blurAlpha: Number(blurAlpha),
 		},
 		clock: (f) => [amount(f) / 200],
 	});
