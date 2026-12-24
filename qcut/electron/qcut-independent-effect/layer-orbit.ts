@@ -52,9 +52,11 @@ export function orbitLens({
 export function orbitSource({
 	bytes,
 	translated = false,
+	animateOpacity = false,
 }: {
 	bytes: Buffer;
 	translated?: boolean;
+	animateOpacity?: boolean;
 }) {
 	const view = `
  uniform float depth;
@@ -76,7 +78,13 @@ export function orbitSource({
 	)
 		throw new Error("Invalid orbit projection.");
 	return (
-		shader
+		(
+			animateOpacity
+				? shader
+						.replace(/uniform\s+float\s+u_alpha\s*;/, "")
+						.replaceAll(/\bu_alpha\b/g, "qExtra.z")
+				: shader
+		)
 			.replace("uniform mat4 u_mvMat;", view)
 			.replace("uniform mat4 u_pMat;", "")
 			.replace(
