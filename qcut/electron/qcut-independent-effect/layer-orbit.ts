@@ -97,6 +97,66 @@ export function orbitSource({ bytes }: { bytes: Buffer }) {
 	);
 }
 
+// Metal rounds the two nudged coordinates before subtracting the origin.
+// Keeping the other two multiply-adds fused preserves the shared diagonal.
+export function orbitEdgeClock({
+	transform: [, , c, s],
+	aspect,
+}: {
+	transform: ReturnType<typeof orbitTransform>;
+	aspect: number;
+}) {
+	const f = Math.fround;
+	const x = f(c * f(aspect));
+	const y = f(s * f(aspect));
+	const originX = f(-10 * f(x - s));
+	const originY = f(-10 * f(y + c));
+	const dx = f(x + s);
+	const dy = f(y - c);
+	const nudge = f(1e-5);
+	return [
+		f(f(f(dx * 10) + nudge) - originX),
+		f(dy * 10 - originY),
+		c,
+		s,
+		x,
+		y,
+		f(-dx * 10 - originX),
+		f(f(f(-dy * 10) + nudge) - originY),
+	];
+}
+
+function mirroredEdges({ source }: { source: string }) {
+	const first = "vec3 _404=_p3 - _p2;";
+	const second = "vec3 _408=_p4 - _p2;";
+	if (!source.includes(first) || !source.includes(second))
+		throw new Error("Missing orbit triangle edges.");
+	const forward = "vec3(qClock.xy,0.)";
+	const reverse = "vec3(qExtra.zw,0.)";
+	const triangles = new Set<string>();
+	const result = source
+		.replace(first, "vec3 _404=_p3;")
+		.replace(second, "vec3 _408=_p4;")
+		.replaceAll(
+			/(_t2([0-3])=_f7\(\w+,\w+,(\w+),)(\w+),(\w+)\);/g,
+			(
+				_match,
+				start: string,
+				index: string,
+				origin: string,
+				a: string,
+				b: string
+			) => {
+				triangles.add(index);
+				if (index === "0") return `${start}${forward},${reverse});`;
+				if (index === "2") return `${start}${reverse},${forward});`;
+				return `${start}${a}-${origin},${b}-${origin});`;
+			}
+		);
+	if (triangles.size !== 4) throw new Error("Missing orbit triangle calls.");
+	return result;
+}
+
 export function orbitLayer({
 	graph,
 	width,
@@ -121,8 +181,9 @@ export function orbitLayer({
 	const lens = orbitLens({ width, height });
 	const blend = Number(base !== undefined);
 	const aspect = Math.fround(lens.aspect);
+	const source = orbitSource({ bytes });
 	return graph.stage({
-		source: orbitSource({ bytes }),
+		source: mirror ? mirroredEdges({ source }) : source,
 		inputs: {
 			u_sourceTexture: layer,
 			u_baseTexure: base ?? 0,
@@ -145,6 +206,7 @@ export function orbitLayer({
 		},
 		clock: (frame) => {
 			const transform = clock(frame);
+			if (mirror) return orbitEdgeClock({ transform, aspect });
 			return [...transform, transform[2] * aspect, transform[3] * aspect];
 		},
 	});
