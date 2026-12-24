@@ -6,7 +6,8 @@ import {
 } from "./layer-session.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import { trackValue } from "./layer-keys.js";
-import { pairedShaders, planeGeometry } from "./layer-vertex.js";
+import { bendSurface } from "./layer-bend-surface.js";
+import { pairedShaders } from "./layer-vertex.js";
 import { LAYER_MESH_PRESETS } from "./layer-mesh-presets.js";
 
 export type MeshKind = (typeof LAYER_MESH_PRESETS)[number]["kind"];
@@ -120,23 +121,16 @@ export function openMeshLayer({
 	const [surface, vertex, plane] = materialStages(session);
 	const u_ScreenParams = [width, height, 1 / width, 1 / height];
 	if (kind === "sink-warp") {
-		graph.stage({
-			...pairedShaders({
-				fragment: surface,
-				vertex,
-				mesh: true,
-				replace: { u_bend: "qClock.x" },
-			}),
-			geometry: planeGeometry({ bytes: plane }),
-			inputs: { u_inputTex: 0 },
-			uniforms: {
-				u_ScreenParams,
-				u_axisVert: 0,
-				u_axisFrag: 0,
-				u_warpStyleFrag: 11,
-				u_warpStyleVert: 11,
-			},
-			clock: ({ time }) => [sinkBend({ time, distortion: amount })],
+		bendSurface({
+			graph,
+			layer: 0,
+			fragment: surface,
+			vertex,
+			plane,
+			axis: 0,
+			style: 11,
+			screen: u_ScreenParams,
+			amount: ({ time }) => sinkBend({ time, distortion: amount }),
 		});
 		return openLayerSession({
 			...session,
