@@ -7,17 +7,19 @@ export function strongSharpen({
 	width,
 	height,
 	amount,
+	range = 1.5,
 	materials,
 }: {
 	graph: LayerGraph;
 	layer: number;
 	width: number;
 	height: number;
+	range?: number;
 	amount: (f: FrameTime) => number;
 	materials: readonly Buffer[];
 }) {
-	// The 0.1 range/quality preset uses three source samples reduced to two taps per axis.
-	const radius = (1.5 * referenceSize({ width, height })) / 1000,
+	// Both supported radii use two taps per axis.
+	const radius = (range * referenceSize({ width, height })) / 1000,
 		dx = radius / width,
 		dy = radius / height;
 	const x = graph.stage({
