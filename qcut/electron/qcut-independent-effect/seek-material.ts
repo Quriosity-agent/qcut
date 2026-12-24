@@ -1,3 +1,4 @@
+import { isGrain, openGrain } from "./seek-grain.js";
 import { isDisc, openDisc } from "./seek-disc.js";
 import { isRipple, openRipple } from "./seek-ripple.js";
 import { isTyndall, openTyndall } from "./layer-tyndall.js";
@@ -395,6 +396,8 @@ export async function openSeekSession({
 	if (isRipple(profile.kind))
 		return openRipple({ ...session, kind: profile.kind });
 	if (isDisc(profile.kind)) return openDisc({ ...session, kind: profile.kind });
+	if (isGrain(profile.kind))
+		return openGrain({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
