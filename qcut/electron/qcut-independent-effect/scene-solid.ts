@@ -2,7 +2,11 @@ import { layerGraph } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { lumiPhase } from "./lumi-material.js";
 import { tween } from "./scene-clock.js";
-import { sceneSide } from "./scene-surface.js";
+import {
+	sceneSide,
+	sceneFaces,
+	sceneFocalLength as focalLength,
+} from "./scene-surface.js";
 import { compositeLastLayer } from "./source-composite.js";
 import { SCENE_SOLID_PRESETS } from "./scene-solid-presets.js";
 
@@ -10,7 +14,7 @@ export type SceneSolidKind = (typeof SCENE_SOLID_PRESETS)[number]["kind"];
 export function isSceneSolid(kind: string): kind is SceneSolidKind {
 	return SCENE_SOLID_PRESETS.some((p) => p.kind === kind);
 }
-const focalLength = Math.fround(2.0013144);
+
 export function cubeRotation({ ms }: { ms: number }) {
 	const axis = Math.min(2, Math.floor(ms / 1000));
 	const localMs = ms - axis * 1000;
@@ -75,20 +79,6 @@ export function dollyPose({
 		((offset * planar) / dist) * focalLength,
 	];
 }
-function faces() {
-	const points = new Float32Array(24 * 4);
-	const indices = new Uint16Array(36);
-	for (let i = 0; i < 6; i++) {
-		const j = i * 4;
-		for (let k = 0; k < 4; k++)
-			points.set([1 - (k & 1), k >> 1, i, 0], (j + k) * 4);
-		indices.set([j, j + 2, j + 1, j + 2, j + 3, j + 1], i * 6);
-	}
-	return {
-		points: Buffer.from(points.buffer),
-		indices: Buffer.from(indices.buffer),
-	};
-}
 export function boxMatrix({
 	pose,
 	dolly,
@@ -150,7 +140,7 @@ export function openSceneSolid(
 	graph.stage({
 		source: solidFragment,
 		vertex: solidVertex,
-		geometry: faces(),
+		geometry: sceneFaces({ count: 6 }),
 		depthClear: dolly ? "black" : "transparent",
 		inputs: { frame: 0 },
 		uniforms: { radius: dolly ? 0.0005 : 5 },
