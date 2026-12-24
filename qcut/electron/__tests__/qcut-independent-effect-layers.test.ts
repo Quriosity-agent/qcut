@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import {
 	layerGraph,
 	poseClock,
@@ -125,6 +125,11 @@ async function draw({
 }
 
 describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
+	// A source checkout compiles the GL helper on the first call.
+	beforeAll(async () => {
+		await lumiBinary();
+	}, 90_000);
+
 	it("sends the final clock through a deep render graph", async () => {
 		expect(
 			await draw({
