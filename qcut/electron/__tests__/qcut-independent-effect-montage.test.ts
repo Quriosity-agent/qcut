@@ -9,6 +9,11 @@ import {
 	rainFrame,
 	rainGraph,
 } from "../qcut-independent-effect/seek-montage-rain.js";
+import {
+	rainSpiral,
+	refractDrops,
+} from "../qcut-independent-effect/seek-rain-refraction.js";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { describe, expect, it } from "vitest";
 import {
 	isMontage,
@@ -66,12 +71,12 @@ describe("Seek montage materials", () => {
 		[1080, 1920],
 		[1000, 1000],
 	])("rasterizes rain noise from the top and restores the original row order for %i x %i", (width, height) => {
-		const stages = Array.from({ length: 4 }, () =>
+		const stages = Array.from({ length: 3 }, () =>
 			Buffer.from("void main(){}")
 		);
 		const axis =
 			"((abs((-2.0) * m + b) * 2.0 + abs((-2.0) * a + (b + c))) + abs((-2.0) * d + e))";
-		stages[3] = Buffer.from(`void main(){bool h = ${axis} >= ${axis};}`);
+		stages[2] = Buffer.from(`void main(){bool h = ${axis} >= ${axis};}`);
 		const { passes } = rainGraph({ width, height, values: [], stages });
 		const fxaa = passes.at(-2);
 		expect(fxaa?.source.match(/fma\(/g)).toHaveLength(8);
@@ -82,6 +87,34 @@ describe("Seek montage materials", () => {
 		);
 		expect(passes.at(-1)?.source).toContain("texture(original,vUv)");
 		expect(passes.at(-3)?.inputs._MainTex).toBe(-2);
+	});
+	it("accumulates both spiral coordinates as floats over the 39 probes", () => {
+		const spiral = rainSpiral();
+		expect(spiral).toHaveLength(39);
+		expect(spiral.at(-1)).toEqual([6.123002052307129, 0.09749998152256012]);
+		expect(spiral[0][0]).toBe(Math.fround(0.157));
+		expect(spiral[0][1]).toBe(Math.fround(0.00250000017695129));
+	});
+	it.each([
+		true,
+		false,
+	])("orients rain input once, with smoothing set to %s", (blurred) => {
+		const graph = layerGraph({ width: 1080, height: 1920 });
+		const layer = blurred
+			? graph.stage({ inputs: {}, source: "void main(){}", uniforms: {} })
+			: 0;
+		const result = refractDrops({
+			graph,
+			layer,
+			size: 0.4,
+			screen: [1080, 1920, 1 / 1080, 1 / 1920],
+		});
+		expect(result).toBe(2);
+		const [base, wet] = graph.passes;
+		if (blurred) expect(base.vertex).toContain("gl_Position.y=-gl_Position.y");
+		else expect(base.source).toContain("texelFetch");
+		expect(wet.inputs).toEqual({ inputTexture: 1, _MainTex: -2 });
+		expect(wet.uniforms.sizeIntensity).toBe(1.2);
 	});
 	it("rejects incomplete FXAA programs", () => {
 		expect(() => rainEdges({ source: "void main(){}" })).toThrow(/FXAA/);
