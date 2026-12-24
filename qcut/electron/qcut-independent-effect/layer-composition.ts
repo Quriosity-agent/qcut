@@ -33,7 +33,7 @@ type Blend =
 	| "soft-light";
 type Matte = "alpha" | "alpha-inverted" | "luma" | "luma-inverted";
 type Fit = "stretch" | "fill" | "fit" | "pixels";
-type Edge = "tile" | "mirror" | "clamp" | "empty";
+type Edge = "tile" | "rounded-tile" | "mirror" | "clamp" | "empty";
 
 export function layerShader({ body }: { body: string }) {
 	return `#version 410 core
@@ -86,7 +86,9 @@ vec4 samplePlaced(){
     else p.y=(p.y-.5)*(sourceRatio/ratio)+.5;
  }
  if(fit==3)p=(p-.5)*(canvasSize/size)+.5;
- if(edge==0)p=fract(p);
+ if(edge==0||edge==4)p=fract(p);
+ // Adding one first rounds the fractional UV at unit precision before sampling.
+ if(edge==4)p=(p+1.)-step(vec2(0.),p);
  if(edge==1)p=abs(mod(p-1.,2.)-1.);
  if(edge==3&&(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))){
     return vec4(0.);
@@ -139,7 +141,13 @@ void main(){
  pixel=composite(top,qClock.x);
 }`,
 });
-const edges: Record<Edge, number> = { tile: 0, mirror: 1, clamp: 2, empty: 3 };
+const edges: Record<Edge, number> = {
+	tile: 0,
+	mirror: 1,
+	clamp: 2,
+	empty: 3,
+	"rounded-tile": 4,
+};
 const fits: Record<Fit, number> = { stretch: 0, fill: 1, fit: 2, pixels: 3 };
 const blends: Record<Blend, number> = {
 	over: 0,
