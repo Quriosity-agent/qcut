@@ -1,3 +1,7 @@
+import { LAYER_ALBUM_PRESETS } from "./layer-album-presets.js";
+import type { LumiAlbumKind } from "./layer-album.js";
+import { LAYER_PULSE_SEEK_PRESETS } from "./layer-pulse-seek-presets.js";
+import type { PulseSeekKind } from "./layer-pulse-seek.js";
 import { LAYER_PORTAL_PRESETS } from "./layer-portal-presets.js";
 import type { PortalKind } from "./layer-portal.js";
 import { SEEK_MONTAGE_PRESETS } from "./seek-montage-presets.js";
@@ -125,6 +129,8 @@ export interface SeekPreset extends PresetControls {
 		| KineticKind
 		| MontageKind
 		| PortalKind
+		| PulseSeekKind
+		| LumiAlbumKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -201,6 +207,8 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_KINETIC_PRESETS,
 	...SEEK_MONTAGE_PRESETS,
 	...LAYER_PORTAL_PRESETS,
+	...LAYER_PULSE_SEEK_PRESETS,
+	...LAYER_ALBUM_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
