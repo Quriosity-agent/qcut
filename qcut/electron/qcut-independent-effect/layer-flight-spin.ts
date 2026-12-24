@@ -1,8 +1,31 @@
 import { flightTracks } from "./layer-flight-clock.js";
 import { deepGlow } from "./layer-footage-glow.js";
-import { layerShader } from "./layer-composition.js";
+import { flightLens, flightProjection } from "./layer-flight-camera.js";
 import { fragment } from "./seek-graph.js";
 import type { FlightPlan } from "./layer-flight.js";
+
+// Preserve the material’s triangle intersections and mirrored fallback along the shared diagonal.
+function orbitSource({ bytes }: { bytes: Buffer }) {
+	const view = `
+ uniform float aspect,depth;
+ mat4 orbitView(){
+  float c=cos(qClock.y),s=-sin(qClock.y);
+  vec2 size=qClock.x*vec2(aspect,1.);
+  return mat4(vec4(c,s,0.,0.)*size.x,vec4(-s,c,0.,0.)*size.y,vec4(0.,0.,1.,0.),vec4(0.,0.,-depth,1.));
+ }
+ #define u_mvMat orbitView()
+ #define u_pMat ${flightProjection}
+`;
+	const shader = fragment({ bytes });
+	if (
+		!shader.includes("uniform mat4 u_mvMat;") ||
+		!shader.includes("uniform mat4 u_pMat;")
+	)
+		throw new Error("Invalid orbit projection.");
+	return shader
+		.replace("uniform mat4 u_mvMat;", view)
+		.replace("uniform mat4 u_pMat;", "");
+}
 
 export function orbitGlow({
 	graph,
@@ -10,7 +33,7 @@ export function orbitGlow({
 	height,
 	animation,
 	values,
-	stages: [radial, ...stages],
+	stages: [radial, transform, ...stages],
 }: FlightPlan) {
 	const [speed = 1 / 3] = values;
 	const curve = flightTracks({ animation, speed, span: 0.875 - 0.00001 });
@@ -40,22 +63,24 @@ export function orbitGlow({
 	});
 	const glow = deepGlow({ graph, width, height, layer, stages, exposure });
 
-	// Preserve intermediate RGBA8 rounding when merging placement and source-over.
 	graph.stage({
-		source: layerShader({
-			body: `uniform sampler2D original,glow;
- uniform float aspect;
- void main(){
- vec2 p=(vUv-.5)*vec2(aspect,1.);
- float c=cos(qClock.y),s=sin(qClock.y);
- p=mat2(c,s,-s,c)*p/vec2(aspect,1.)/qClock.x+.5;
- vec2 uv=abs(mod(p-1.,2.)-1.);
- vec4 front=roundEven(texture(glow,uv)*255.)/255.;
- pixel=front+texture(original,vUv)*(1.-front.a);
- }`,
-		}),
-		inputs: { original: 0, glow },
-		uniforms: { aspect: width / height },
+		source: orbitSource({ bytes: transform }),
+		inputs: { u_sourceTexture: glow, u_baseTexure: 0, u_maskTexture: 0 },
+		uniforms: {
+			...flightLens({ width, height }),
+			u_mirrorEdge: 1,
+			u_alpha: 1,
+			u_hasTrs: 1,
+			u_hasBlend: 0,
+			u_hasMatte: 0,
+			u_layerType: 0,
+			u_hasSourceTexture: 1,
+			u_hasBaseTexture: 0,
+			u_layerOpacity: 1,
+			u_matteMode: 0,
+			u_enableMatte: 0,
+			u_blendMode: 0,
+		},
 		clock: (f) => [scale(f) / 100, (angle(f) * Math.PI) / 180],
 	});
 	return {};
