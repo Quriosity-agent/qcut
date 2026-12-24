@@ -134,6 +134,9 @@ void main(){pixel=texture(clip,vec2(vUv.x,1.-vUv.y));}`;
 				// With tight row strides these opposing high-contrast edges round the other way.
 				expect(out[396 * 4]).toBe(102);
 				expect(out[896 * 4]).toBe(229);
+				// Interpolation on the two decoder triangles diverges at a half-texel boundary.
+				expect(out[521 * 4]).toBe(123);
+				expect(out[((height - 1) * width + 521) * 4]).toBe(122);
 			}
 			expect(await worker.draw({ input, seconds: 0.5, duration: 1 })).toEqual(
 				out
