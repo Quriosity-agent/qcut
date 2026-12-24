@@ -20,18 +20,19 @@ function paeth({
 	return da <= dc ? above : corner;
 }
 
-// Only pinned, non-interlaced RGBA8 strips need the native eight-bit multiplier.
 // The canvas decoder has already rounded away the straight RGB values.
 export async function decodeLayerPng({
 	png,
 	width,
 	height,
 	signal,
+	highByte = false,
 }: {
 	png: Buffer;
 	width: number;
 	height: number;
 	signal: AbortSignal;
+	highByte?: boolean;
 }) {
 	signal.throwIfAborted();
 	if (
@@ -46,7 +47,7 @@ export async function decodeLayerPng({
 		png.toString("ascii", 12, 16) !== "IHDR" ||
 		png.readUInt32BE(16) !== width ||
 		png.readUInt32BE(20) !== height ||
-		png[24] !== 8 ||
+		png[24] !== (highByte ? 16 : 8) ||
 		png[25] !== 6 ||
 		png[26] ||
 		png[27] ||
@@ -64,7 +65,9 @@ export async function decodeLayerPng({
 		if (type === "IDAT") chunks.push(png.subarray(start + 8, end - 4));
 		start = end;
 	}
-	const stride = width * 4;
+	const sampleBytes = highByte ? 2 : 1;
+	const pixelBytes = sampleBytes * 4;
+	const stride = width * pixelBytes;
 	const length = (stride + 1) * height;
 	const bytes = await inflateRows(Buffer.concat(chunks), {
 		maxOutputLength: length,
@@ -78,7 +81,7 @@ export async function decodeLayerPng({
 		if (filter > 4) throw new Error("Invalid layer predictor.");
 		for (let x = 0; x < stride; x++) {
 			const index = start + 1 + x;
-			const left = x >= 4 ? bytes[index - 4] : 0;
+			const left = x >= pixelBytes ? bytes[index - pixelBytes] : 0;
 			const above = y > 0 ? bytes[index - stride - 1] : 0;
 			let predict = 0;
 			switch (filter) {
@@ -95,19 +98,21 @@ export async function decodeLayerPng({
 					predict = paeth({
 						left,
 						above,
-						corner: y && x >= 4 ? bytes[index - stride - 5] : 0,
+						corner:
+							y && x >= pixelBytes ? bytes[index - stride - 1 - pixelBytes] : 0,
 					});
 					break;
 			}
 			bytes[index] += predict;
 		}
-		for (let x = 0; x < stride; x += 4) {
+		// PNG prediction uses both bytes. Discard the low byte before premultiplication.
+		for (let x = 0; x < stride; x += pixelBytes) {
 			const i = start + 1 + x;
-			const j = y * stride + x;
-			const a = bytes[i + 3];
+			const j = (y * stride + x) / sampleBytes;
+			const a = bytes[i + 3 * sampleBytes];
 			rgba[j] = (bytes[i] * (a + 1)) >> 8;
-			rgba[j + 1] = (bytes[i + 1] * (a + 1)) >> 8;
-			rgba[j + 2] = (bytes[i + 2] * (a + 1)) >> 8;
+			rgba[j + 1] = (bytes[i + sampleBytes] * (a + 1)) >> 8;
+			rgba[j + 2] = (bytes[i + 2 * sampleBytes] * (a + 1)) >> 8;
 			rgba[j + 3] = a;
 		}
 	}
