@@ -27,6 +27,16 @@ export interface FlightPlan {
 	stages: readonly Buffer[];
 }
 
+// Metal rasterizes from the top. Flipping the viewport before interpolating
+// UV preserves the low bits that seed the per-pixel chromatic noise.
+const topDownQuad = `#version 410 core
+out vec2 vUv;
+void main(){
+ vUv=vec2(1-(gl_VertexID&1),gl_VertexID>>1);
+ gl_Position=vec4(2.*vUv-1.,0.,1.);
+ gl_Position.y=-gl_Position.y;
+}`;
+
 const builders = {
 	"prism-shake": prismShake,
 	"orbit-glow": orbitGlow,
@@ -42,7 +52,10 @@ const builders = {
 export function flightGraph({ kind, ...plan }: Omit<FlightPlan, "graph">) {
 	const graph = layerGraph(plan);
 	const timing = builders[kind]({ ...plan, kind, graph });
-	graph.stage(sourceOverStage({ layer: graph.passes.length }));
+	const layer = graph.passes.length;
+	const flipRenderedY = kind === "prism-shake";
+	if (flipRenderedY) graph.passes[layer - 1].vertex = topDownQuad;
+	graph.stage(sourceOverStage({ layer, flipRenderedY }));
 	return { graph, timing };
 }
 export async function openFlight({
