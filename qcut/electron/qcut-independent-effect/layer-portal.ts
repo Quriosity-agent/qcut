@@ -103,6 +103,25 @@ export function faultMapInputs({
 	};
 }
 
+export function placeFaultMap({
+	graph,
+	layout,
+	video,
+}: {
+	graph: LayerGraph;
+	layout: ReturnType<typeof layerLayout>;
+	video: number;
+}) {
+	const { fit, edge, pose } = layout.placement({ id: 209 });
+	// A one-byte map difference can move the source by several pixels.
+	return graph.place({
+		layer: video,
+		fit,
+		pose,
+		edge: edge === "tile" ? "rounded-tile" : edge,
+	});
+}
+
 function staticFault({ graph, session }: Plan) {
 	const { width, height, data, values } = session;
 	const { amount, offset, opacity, grainLevel } = faultControls({ values });
@@ -115,7 +134,7 @@ function staticFault({ graph, session }: Plan) {
 		graph,
 	});
 	const { video, vertical } = faultMapInputs(session.profile);
-	const mask = layout.place({ id: 209, layer: video });
+	const mask = placeFaultMap({ graph, layout, video });
 	const horizontal = layerAnimation(data)({
 		name: "LumiDisplacementMap_687-effect0#horizontalIntensity#number",
 	});
