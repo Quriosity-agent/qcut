@@ -1,3 +1,4 @@
+import { intensityPass } from "./layer-intensity.js";
 import { filmLut } from "./layer-film-lut.js";
 import { LAYER_CINEMA_PRESETS } from "./layer-cinema-presets.js";
 import { layerAnimation } from "./layer-animation.js";
@@ -10,7 +11,7 @@ import {
 	type LayerSession,
 } from "./layer-session.js";
 import { softGlow } from "./layer-soft-glow.js";
-import { fragment, materialStages } from "./seek-graph.js";
+import { materialStages } from "./seek-graph.js";
 import { sourceOverStage } from "./source-composite.js";
 
 export type CinemaKind = (typeof LAYER_CINEMA_PRESETS)[number]["kind"];
@@ -39,15 +40,17 @@ export async function openCinema(session: LayerSession & { kind: CinemaKind }) {
 		layer: layout.place({ id: 51, layer: -4 }),
 		mode: "alpha" as const,
 	};
-	const desaturated = graph.stage({
-		source: fragment({ bytes: stages[0] }),
-		inputs: { u_inputTexture: 0 },
-		uniforms: { u_intensity: 0.4 },
+	const desaturated = intensityPass({
+		graph,
+		bytes: stages[0],
+		layer: 0,
+		intensity: 0.4,
 	});
-	const dimmed = graph.stage({
-		source: fragment({ bytes: stages[1] }),
-		inputs: { u_inputTexture: desaturated },
-		uniforms: { u_intensity: -0.27 },
+	const dimmed = intensityPass({
+		graph,
+		bytes: stages[1],
+		layer: desaturated,
+		intensity: -0.27,
 	});
 	const background = graph.blend({ background: dimmed, foreground: 0, mask });
 	const filtered = filmLut({
