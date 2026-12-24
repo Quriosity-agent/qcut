@@ -27,6 +27,18 @@ vec2 b = (_1 + _2) + (_5 + _6);
 		expect(source).toContain("a = (_2 + _1) + (_4 + _3)");
 		expect(source).toContain("b = (_2 + _1) + (_5 + _6)");
 	});
+	it("scales the lattice before the octave position in both noise paths", () => {
+		const source = stutterNoiseSource({
+			bytes: Buffer.from(`
+vec2 a = fract((_p0 * _31) / vec2(u_interpolationUVMap));
+vec2 b = fract((_p0 * _42) / vec2(u_interpolationUVMap));
+vec2 c = floor((_p0 * _31) / vec2(100.0));
+`),
+		});
+		expect(source).toContain("a = fract(_p0 * (_31 * 0.001))");
+		expect(source).toContain("b = fract(_p0 * (_42 * 0.001))");
+		expect(source).toContain("c = floor((_p0 * _31) / vec2(100.0))");
+	});
 	it("uses the last capture timestamp for 3Hz extraction", () => {
 		const profile = independentEffectProfile(LAYER_STUTTER_PRESETS[0]);
 		expect(isStutter(profile.kind)).toBe(true);
