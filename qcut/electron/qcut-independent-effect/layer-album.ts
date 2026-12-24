@@ -11,7 +11,7 @@ import {
 } from "./layer-session.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import { layerLayout } from "./layer-layout.js";
-import { sourceOverStage } from "./source-composite.js";
+import { compositeLastLayer } from "./source-composite.js";
 import { LAYER_ALBUM_PRESETS } from "./layer-album-presets.js";
 import { earlyReel, signalPass } from "./layer-album-signal.js";
 export type LumiAlbumKind = (typeof LAYER_ALBUM_PRESETS)[number]["kind"];
@@ -97,7 +97,7 @@ export async function openLumiAlbum({
 	});
 	if (kind === "broken-signal")
 		graph.passes[graph.passes.length - 1].sourceAlpha = true;
-	graph.stage(sourceOverStage({ layer: graph.passes.length }));
+	compositeLastLayer({ graph, topDown: kind === "film-mount" });
 	if (kind === "multiple-fault") {
 		const clip = session.profile.clips?.[0];
 		if (!clip || clip.frames !== 75 || clip.fps !== 25)
