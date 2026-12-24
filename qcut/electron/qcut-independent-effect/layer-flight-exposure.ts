@@ -6,11 +6,13 @@ export function flightExposure({
 	bytes,
 	layer,
 	exposure,
+	correction,
 }: {
 	graph: LayerGraph;
 	bytes: Buffer;
 	layer: number;
 	exposure: (frame: FrameTime) => number;
+	correction?: (frame: FrameTime) => number;
 }) {
 	return graph.stage({
 		source: fragment({
@@ -19,6 +21,13 @@ export function flightExposure({
 				u_redExposure: "qClock.x",
 				u_greenExposure: "qClock.x",
 				u_blueExposure: "qClock.x",
+				...(correction
+					? {
+							u_redGrayscaleCorrection: "qClock.y",
+							u_greenGrayscaleCorrection: "qClock.y",
+							u_blueGrayscaleCorrection: "qClock.y",
+						}
+					: {}),
 			},
 		}),
 		inputs: { u_inputTexture: layer },
@@ -28,10 +37,14 @@ export function flightExposure({
 			u_redOffset: 0,
 			u_greenOffset: 0,
 			u_blueOffset: 0,
-			u_redGrayscaleCorrection: 1,
-			u_greenGrayscaleCorrection: 1,
-			u_blueGrayscaleCorrection: 1,
+			...(correction
+				? {}
+				: {
+						u_redGrayscaleCorrection: 1,
+						u_greenGrayscaleCorrection: 1,
+						u_blueGrayscaleCorrection: 1,
+					}),
 		},
-		clock: (f) => [exposure(f)],
+		clock: (f) => (correction ? [exposure(f), correction(f)] : [exposure(f)]),
 	});
 }
