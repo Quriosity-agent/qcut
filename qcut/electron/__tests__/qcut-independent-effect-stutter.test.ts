@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { extractionClock } from "../qcut-independent-effect/extraction-clock.js";
 import { retainedHistoryFrames } from "../qcut-independent-effect/editor-history.js";
 import { LAYER_STUTTER_PRESETS } from "../qcut-independent-effect/layer-stutter-presets.js";
 import {
-	extractionClock,
 	isStutter,
 	stutterTime,
 } from "../qcut-independent-effect/layer-stutter.js";
