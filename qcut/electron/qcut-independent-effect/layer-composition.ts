@@ -133,11 +133,14 @@ const placement = layerShader({
 	body: `${layerSampling}
 void main(){pixel=samplePlaced();}`,
 });
-const placedComposite = layerShader({
-	body: `${layerSampling}
+// A material that composites a separate RGBA8 crop has already rounded the foreground.
+function placedComposite({ quantize }: { quantize: boolean }) {
+	return layerShader({
+		body: `${layerSampling}
 ${compositing}
-void main(){pixel=composite(samplePlaced(),1.);}`,
-});
+void main(){pixel=composite(${quantize ? "roundEven(samplePlaced()*255.)/255." : "samplePlaced()"},1.);}`,
+	});
+}
 const combine = layerShader({
 	body: `${compositing}
 uniform sampler2D foreground;
@@ -267,7 +270,7 @@ export function layerGraph({
 		over,
 	}: {
 		layer: number;
-		over?: Backdrop;
+		over?: Backdrop & { quantize?: boolean };
 		fit?: Fit;
 		edge?: Edge;
 		flipY?: boolean;
@@ -275,7 +278,7 @@ export function layerGraph({
 	}) {
 		const behind = over ? backdrop(over) : undefined;
 		return stage({
-			source: over ? placedComposite : placement,
+			source: over ? placedComposite({ quantize: !!over.quantize }) : placement,
 			inputs: { layer, ...behind?.inputs },
 			uniforms: {
 				...behind?.uniforms,
