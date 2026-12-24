@@ -4,6 +4,7 @@ import {
 	flightGraph,
 	isFlight,
 } from "../qcut-independent-effect/layer-flight.js";
+import { smoothFlightSession } from "../qcut-independent-effect/layer-flight-smooth.js";
 import { flightClock } from "../qcut-independent-effect/layer-flight-clock.js";
 import { LAYER_FLIGHT_PRESETS } from "../qcut-independent-effect/layer-flight-presets.js";
 import type { LayerGraph } from "../qcut-independent-effect/layer-composition.js";
@@ -269,6 +270,31 @@ describe("Camera lenses", () => {
 		]);
 		expect(graph.passes[3].mesh).toEqual({ vertices: 3, indices: 3 });
 		expect(sample({ graph, slot: 3 })[0]).toBeCloseTo(0.2);
+	});
+	it("passes translucent frames through only after the camera source ends and recovers on seek", async () => {
+		const input = Uint8Array.of(68, 61, 60, 112);
+		const composited = Uint8Array.of(106, 95, 94, 175);
+		const controller = new AbortController();
+		let calls = 0;
+		const session = smoothFlightSession({
+			session: { width: 1, height: 1, values: [1], signal: controller.signal },
+			renderer: {
+				draw() {
+					calls++;
+					return composited;
+				},
+				close: () => Promise.resolve(),
+			},
+		});
+		const frame = { input, duration: 16 };
+		expect(await session.draw({ ...frame, seconds: 5.95 })).toEqual(composited);
+		expect(await session.draw({ ...frame, seconds: 5.950001 })).toEqual(input);
+		expect(await session.draw({ ...frame, seconds: 12 })).toEqual(input);
+		expect(await session.draw({ ...frame, seconds: 2 })).toEqual(composited);
+		expect(calls).toBe(2);
+		controller.abort();
+		await expect(session.draw({ ...frame, seconds: 12 })).rejects.toThrow();
+		await session.close();
 	});
 	it("restores the same aperture viewport for the square and vertical openings", () => {
 		for (const vertical of [true, false]) {
