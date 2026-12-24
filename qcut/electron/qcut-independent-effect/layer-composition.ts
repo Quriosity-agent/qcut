@@ -7,6 +7,7 @@ import type { Geometry } from "./layer-vertex.js";
 import type { Stage } from "./seek-graph.js";
 
 export interface FrameTime {
+	spectrum?: Float32Array;
 	seconds: number;
 	duration: number;
 	time: number;
