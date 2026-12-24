@@ -1,3 +1,5 @@
+import { LAYER_STUTTER_PRESETS } from "./layer-stutter-presets.js";
+import type { StutterKind } from "./layer-stutter.js";
 import { LAYER_WHIRL_PRESETS } from "./layer-whirl-presets.js";
 import type { WhirlKind } from "./layer-whirl.js";
 import { LAYER_HAZE_PRESETS } from "./layer-haze-presets.js";
@@ -215,6 +217,7 @@ export interface SeekPreset extends PresetControls {
 		| LiveIntroKind
 		| HazeKind
 		| WhirlKind
+		| StutterKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -321,6 +324,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_LIVE_INTRO_PRESETS,
 	...LAYER_HAZE_PRESETS,
 	...LAYER_WHIRL_PRESETS,
+	...LAYER_STUTTER_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
