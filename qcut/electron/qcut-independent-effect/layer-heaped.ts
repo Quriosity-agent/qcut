@@ -1,10 +1,7 @@
+import { alphaCut } from "./layer-alpha.js";
 import { yawTriangles } from "./layer-yaw-edges.js";
 import { layerAnimation } from "./layer-animation.js";
-import {
-	layerGraph,
-	layerShader,
-	type FrameTime,
-} from "./layer-composition.js";
+import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { layerLayout } from "./layer-layout.js";
 import {
 	orbitBindings,
@@ -77,13 +74,7 @@ export function photoStack({
 	}
 	function cut({ id, texture }: { id: number; texture: number }) {
 		const mask = place({ id, layer: texture });
-		return graph.stage({
-			source: layerShader({
-				body: "uniform sampler2D frame,mask;void main(){pixel=texture(frame,vUv)*texture(mask,vUv).a;}",
-			}),
-			inputs: { frame: 0, mask },
-			uniforms: {},
-		});
+		return alphaCut({ graph, layer: 0, mask });
 	}
 	function card({
 		id,
