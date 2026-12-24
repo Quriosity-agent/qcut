@@ -228,8 +228,20 @@ describe("Independent kinetic compositions", () => {
 			channels["AE_Transform_" + id + "-trs#opacity"] = 25;
 			channels["LumiLayerBlend_" + id + "-blend#sourceOpacity"] = 75;
 		}
+		const kind = "stripe-flash";
+		const preset = LAYER_KINETIC_PRESETS.find(
+			(profile) => profile.kind === kind
+		);
+		if (!preset) throw new Error("Missing stripe flash preset.");
+		expect(preset.defaultValue).toBeGreaterThanOrEqual(0);
+		expect(preset.defaultValue).toBeLessThanOrEqual(1);
+		const untouched = build({ kind, channels });
+		const published = build({ kind, channels, values: [preset.defaultValue] });
+		expect(frame({ graph: published.graph })).toEqual(
+			frame({ graph: untouched.graph })
+		);
 		const { graph } = build({
-			kind: "stripe-flash",
+			kind,
 			values: [0, 0, 0, 0, 0, 0],
 			channels,
 		});
