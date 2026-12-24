@@ -1,3 +1,4 @@
+import { shadowPass } from "./layer-shadow.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerShader, type LayerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
@@ -23,9 +24,6 @@ export function colorQuad({
 	const [pack, blur, shadow, round, fill] = materials;
 	const channel = layerAnimation({ animation });
 	const edge = Math.min(width, height);
-	const design = [(1080 * width) / edge, (1080 * height) / edge];
-	const scale = design[0] / (design[0] + 20);
-	const rad = scale * 10;
 	const mask = ({ radius }: { radius: number }) =>
 		graph.stage({
 			source: fragment({ bytes: round }).replace(
@@ -42,46 +40,18 @@ export function colorQuad({
 		});
 	const rounded = mask({ radius: 30 });
 	const outer = mask({ radius: 33.6 });
-	let packed = graph.stage({
-		source: fragment({ bytes: pack }),
-		inputs: { u_inputTexture: outer },
-		uniforms: { u_scale: scale },
-	});
-	for (const dir of [
-		[1, 0],
-		[0, 1],
-	]) {
-		packed = graph.stage({
-			source: fragment({ bytes: blur }).replace(
-				"#define v_p vUv",
-				"#define v_p (vUv*u_ScreenParams.xy*(1080./min(u_ScreenParams.x,u_ScreenParams.y)))"
-			),
-			inputs: { u_inputTexture: packed },
-			uniforms: {
-				u_ScreenParams: screen,
-				u_dir: dir,
-				u_radius: rad,
-				u_sigma: rad / 2.5,
-				u_step: 1,
-			},
-		});
-	}
-	const shade = graph.stage({
-		source: fragment({ bytes: shadow }),
-		inputs: {
-			u_inputTexture: outer,
-			u_shadowTexture: packed,
-			u_shadowMaskTexture: -1,
-		},
-		uniforms: {
-			u_inputOpacity: 0,
-			u_angle: 373,
-			u_distance: (5 * edge) / 1080,
-			u_screenSize: design,
-			u_scale: scale,
-			u_color: [0, 0, 0, 1],
-			u_opacity: 0.69,
-		},
+	const shade = shadowPass({
+		graph,
+		width,
+		height,
+		layer: outer,
+		mask: -1,
+		materials: [pack, blur, shadow],
+		angle: 373,
+		distance: 5,
+		opacity: 0.69,
+		radius: 10,
+		onlyShadow: true,
 	});
 	const scene = graph.stage({
 		width: 1,
