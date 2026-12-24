@@ -1,3 +1,4 @@
+import { sharePassSources } from "./pass-sources.js";
 import { loadMagnifier } from "./magnifier.js";
 import type { MagnifierPreset } from "./magnifier-presets.js";
 import { spawn } from "node:child_process";
@@ -109,7 +110,9 @@ export function openFrameWorker({
 	}) => Buffer | Promise<readonly Uint8Array[]>;
 }): EffectSession {
 	signal.throwIfAborted();
-	const header = Buffer.from(JSON.stringify({ width, height, ...material }));
+	const header = Buffer.from(
+		JSON.stringify({ width, height, ...sharePassSources({ material }) })
+	);
 	if (header.length > 131072) throw new Error("Oversized effect material.");
 	const prefix = Buffer.alloc(4);
 	prefix.writeUInt32LE(header.length);
