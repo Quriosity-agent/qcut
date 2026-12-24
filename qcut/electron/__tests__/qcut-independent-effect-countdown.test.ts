@@ -72,7 +72,7 @@ describe("Lumi countdown passes", () => {
 		expect(graph.passes[0]).toMatchObject({ width: 90, height: 1 });
 		expect(graph.passes[1].uniforms.u_stepX).toBeLessThan(0);
 	});
-	it("skips zero strength, limits scale branches and returns to the original frame", () => {
+	it("resizes a single pair of Gaussian targets at both scale thresholds", () => {
 		const size = { width: 1080, height: 1920 };
 		const graph = layerGraph(size);
 		const plan = {
@@ -85,13 +85,25 @@ describe("Lumi countdown passes", () => {
 		};
 		expect(gaussianPass({ ...plan, maximum: 0 })).toBe(0);
 		expect(graph.passes).toHaveLength(0);
-		expect(gaussianPass({ ...plan, maximum: 180 })).toBe(7);
-		expect(graph.passes[0]).toMatchObject({ width: 540, height: 960 });
-		expect(graph.passes[3]).toMatchObject({ width: 270, height: 480 });
+		expect(gaussianPass({ ...plan, maximum: 303 })).toBe(4);
+		expect(graph.passes).toHaveLength(4);
+		for (const stage of graph.passes.slice(0, 3))
+			expect(stage).toMatchObject({ width: 540, height: 960, clockSize: true });
 		const timing = ({ time }: { time: number }) =>
-			graph.timing({ seconds: time, duration: 2, time });
-		expect(timing({ time: 0 }).readFloatLE(6 * 32)).toBe(0);
-		expect(timing({ time: 1 }).readFloatLE(6 * 32)).toBe(101);
+			graph.timing({ seconds: time, duration: 4, time });
+		for (const [time, width, height] of [
+			[0, 540, 960],
+			[1, 270, 480],
+			[2, 135, 240],
+			[0.5, 540, 960],
+		]) {
+			const frame = timing({ time });
+			for (const offset of [0, 32, 64]) {
+				expect(frame.readFloatLE(offset + 24)).toBe(width);
+				expect(frame.readFloatLE(offset + 28)).toBe(height);
+			}
+			expect(frame.readFloatLE(96)).toBe(time * 101);
+		}
 	});
 	it("maps the film clip and UV fit together", () => {
 		expect(filmLayout({ aspect: 9 / 16 })).toEqual({ clip: 3, fit: "fill" });
