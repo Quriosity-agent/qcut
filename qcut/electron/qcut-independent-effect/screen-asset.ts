@@ -1,3 +1,4 @@
+import { untaggedTable } from "./jpeg-table.js";
 import { decodeLayerPng } from "./rgba-texture.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
@@ -8,7 +9,7 @@ export interface MaterialPin {
 	sha256: string;
 }
 export interface TexturePin extends MaterialPin {
-	jpegTable?: boolean;
+	jpegTable?: boolean | "numeric";
 	highByte?: boolean;
 	name: string;
 	width: number;
@@ -115,8 +116,14 @@ export async function decodeMaterialTextures({
 					signal,
 					highByte: true,
 				});
-			const rgba = profile.textures[i].jpegTable
-				? await decodeJpegTable({ bytes, width, height, signal })
+			const { jpegTable } = profile.textures[i];
+			const rgba = jpegTable
+				? await decodeJpegTable({
+						bytes: jpegTable === "numeric" ? untaggedTable({ bytes }) : bytes,
+						width,
+						height,
+						signal,
+					})
 				: await decodeEffectImage({
 						bytes,
 						pixels: width * height,
