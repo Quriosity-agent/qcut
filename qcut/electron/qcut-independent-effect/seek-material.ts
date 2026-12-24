@@ -1,3 +1,4 @@
+import { isInstant, openInstant } from "./layer-instant.js";
 import { isFinder, openFinder } from "./layer-finder.js";
 import { isAperture, openAperture } from "./layer-aperture.js";
 import { isCinema, openCinema } from "./layer-cinema.js";
@@ -321,6 +322,8 @@ export async function openSeekSession({
 		return openAperture({ ...session, kind: profile.kind });
 	if (isFinder(profile.kind))
 		return openFinder({ ...session, kind: profile.kind });
+	if (isInstant(profile.kind))
+		return openInstant({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
