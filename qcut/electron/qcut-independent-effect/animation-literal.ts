@@ -39,7 +39,7 @@ export function readAnimationLiteral({
 	);
 	if (!start) invalid();
 	const token =
-		/\s+|--[^\n]*|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|Amaz\.Vector[234]f\b|[a-zA-Z_]\w*|"[^"\\\r\n]*"|'[^'\\\r\n]*'|[{}[\],;=()]/y;
+		/\s+|--[^\n]*|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|Amaz\.(?:Vector[234]f|Color)\b|[a-zA-Z_]\w*|"[^"\\\r\n]*"|'[^'\\\r\n]*'|[{}[\],;=()]/y;
 	let cursor = start.index + start[0].length;
 	let budget = 200000;
 	function peek() {
@@ -65,10 +65,11 @@ export function readAnimationLiteral({
 		if (depth > 24) invalid();
 		const part = take();
 		const vector = /^Amaz\.Vector([234])f$/.exec(part);
-		if (vector) {
+		if (part === "Amaz.Color" || vector) {
+			const arity = vector ? Number(vector[1]) : 4;
 			requireToken({ value: "(" });
 			const components: number[] = [];
-			for (let index = 0; index < Number(vector[1]); index++) {
+			for (let index = 0; index < arity; index++) {
 				if (index) requireToken({ value: "," });
 				const component = Number(take());
 				if (!Number.isFinite(component)) return invalid();
