@@ -1,3 +1,5 @@
+import { LAYER_HALO_PRESETS } from "./layer-halo-presets.js";
+import type { HaloKind } from "./layer-halo.js";
 import { LAYER_OVERLAP_PRESETS } from "./layer-overlap-presets.js";
 import type { OverlapKind } from "./layer-overlap.js";
 import { LAYER_HEAPED_PRESETS } from "./layer-heaped-presets.js";
@@ -194,6 +196,7 @@ export interface SeekPreset extends PresetControls {
 		| PeelKind
 		| HeapedKind
 		| OverlapKind
+		| HaloKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -293,6 +296,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_PEEL_PRESETS,
 	...LAYER_HEAPED_PRESETS,
 	...LAYER_OVERLAP_PRESETS,
+	...LAYER_HALO_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
