@@ -1,3 +1,5 @@
+import { SEEK_RIPPLE_PRESETS } from "./seek-ripple-presets.js";
+import type { RippleKind } from "./seek-ripple.js";
 import { LAYER_TYNDALL_PRESETS } from "./layer-tyndall-presets.js";
 import type { TyndallKind } from "./layer-tyndall.js";
 import { LAYER_STARS_PRESETS } from "./layer-stars-presets.js";
@@ -236,6 +238,7 @@ export interface SeekPreset extends PresetControls {
 		| DispersionKind
 		| StarsKind
 		| TyndallKind
+		| RippleKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -349,6 +352,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_DISPERSION_PRESETS,
 	...LAYER_STARS_PRESETS,
 	...LAYER_TYNDALL_PRESETS,
+	...SEEK_RIPPLE_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
