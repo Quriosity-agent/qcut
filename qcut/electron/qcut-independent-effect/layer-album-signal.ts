@@ -15,6 +15,8 @@ interface SignalParams {
 	seed?: Control;
 	hue?: Control;
 	moire?: Control;
+	moireSize?: number;
+	moireSpeed?: number;
 	spread?: number;
 }
 export function signalPass({
@@ -31,6 +33,8 @@ export function signalPass({
 	seed = () => 0,
 	hue = () => noise,
 	moire = () => noise,
+	moireSize = 0.5,
+	moireSpeed = 0,
 	spread = 0,
 }: Pick<AlbumPlan, "graph" | "width" | "height" | "stages"> & SignalParams) {
 	const w = Math.max(Math.floor(width / 2), 1),
@@ -79,8 +83,8 @@ export function signalPass({
 			chromaNoise: noise,
 			chromaloss: spread ? noise : 0,
 			destruction: 0,
-			moireSize: 0.5,
-			moireSpeed: 0,
+			moireSize,
+			moireSpeed,
 		},
 		clock: (f) => [seed(f), grainTime(f), hue(f), moire(f)],
 	});
