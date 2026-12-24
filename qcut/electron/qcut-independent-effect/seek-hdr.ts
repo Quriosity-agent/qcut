@@ -3,7 +3,7 @@ import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { splitChannelGlow } from "./layer-kinetic-glow.js";
 import { fragment, materialStages } from "./seek-graph.js";
-import { sourceOverStage } from "./source-composite.js";
+import { compositeLastLayer } from "./source-composite.js";
 import { animated } from "./seek-imaging-stages.js";
 import { SEEK_HDR_PRESETS } from "./seek-hdr-presets.js";
 import { edgeSharpen, screenParams } from "./seek-edge-pass.js";
@@ -64,7 +64,7 @@ export function openHdr(session: LayerSession & { kind: HdrKind }) {
 		},
 	});
 	const span = Math.min(width, 360);
-	const fx = splitChannelGlow({
+	splitChannelGlow({
 		plan,
 		layer,
 		materials: [...materials.slice(5, 10), glowEdges({ bytes: materials[10] })],
@@ -79,7 +79,7 @@ export function openHdr(session: LayerSession & { kind: HdrKind }) {
 		mirror: true,
 		color: [0.99999982, 1, 0.99999],
 	});
-	graph.stage(sourceOverStage({ layer: fx }));
+	compositeLastLayer({ graph, topDown: true });
 	return openLayerSession({
 		...session,
 		graph,
