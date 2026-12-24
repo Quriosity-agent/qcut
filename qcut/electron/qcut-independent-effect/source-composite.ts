@@ -14,9 +14,11 @@ void main(){
 export function sourceOverStage({
 	layer,
 	flipRenderedY = false,
+	originalAfterWindow = false,
 }: {
 	layer: number;
 	flipRenderedY?: boolean;
+	originalAfterWindow?: boolean;
 }) {
 	const uv = flipRenderedY ? "vec2(vUv.x,1.-vUv.y)" : "vUv";
 	return {
@@ -24,8 +26,9 @@ export function sourceOverStage({
 in vec2 vUv;
 out vec4 pixel;
 uniform sampler2D original, rendered;
+${originalAfterWindow ? "uniform vec4 qClock;" : ""}
 void main(){
-  vec4 top=texture(rendered,${uv});
+  vec4 top=${originalAfterWindow ? "qClock.x==0.?texture(original,vUv):" : ""}texture(rendered,${uv});
   pixel=top+texture(original,vUv)*(1.-top.a);
 }`,
 		inputs: { original: 0, rendered: layer },
