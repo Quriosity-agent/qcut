@@ -9,6 +9,7 @@ interface GlowOptions {
 	height: number;
 	materials: readonly Buffer[];
 	threshold: number;
+	thresholdHigh?: number;
 	exposure: number;
 	quality: number;
 	amount: number;
@@ -21,6 +22,7 @@ export function softGlow({
 	height,
 	materials,
 	threshold,
+	thresholdHigh = 1,
 	exposure,
 	quality,
 	amount,
@@ -34,7 +36,7 @@ export function softGlow({
 		inputs: { u_inputTexture: layer },
 		uniforms: {
 			u_thresholdLow: threshold,
-			u_thresholdHigh: 1,
+			u_thresholdHigh: thresholdHigh,
 			u_thresholdSmooth: 0,
 			u_grayScale: 0,
 			u_thresholdType: 0,
