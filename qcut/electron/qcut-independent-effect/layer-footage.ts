@@ -255,12 +255,14 @@ function doorway({ graph, session, layout, stages }: FootagePlan) {
 		maximum: 20,
 		strength,
 	});
+	// The native composition leaves the door layer transparent in these three layouts.
+	const { name } = layout.placement({ id: 36 });
+	if (["9_16", "5.8", "4_3"].includes(name))
+		return { timing: { speed }, clips: [] };
 	// The separate light plate is disconnected, including at both extremes of its intensity control.
 	const door = layout.place({ id: 36, layer: -1 });
 	graph.blend({ background: glow, foreground: door });
-	const index = ["1_1", "16_9", "2.35_1", "3_4", "4_3", "5.8", "9_16"].indexOf(
-		layout.placement({ id: 36 }).name
-	);
+	const index = ["1_1", "16_9", "2.35_1", "3_4"].indexOf(name);
 	return { timing: { speed }, clips: [clips[index]] };
 }
 
