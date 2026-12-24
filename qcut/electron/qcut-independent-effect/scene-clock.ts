@@ -7,7 +7,7 @@ export type SceneClock =
 	| "rhythm"
 	| "radial";
 
-function tween({
+export function tween({
 	ms,
 	start,
 	span,
