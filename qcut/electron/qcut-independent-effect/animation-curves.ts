@@ -8,7 +8,7 @@ import {
 } from "./animation-literal.js";
 import { cubic } from "./seek-keyframes.js";
 
-function evaluate({
+export function evaluateAnimationSegment({
 	start,
 	end,
 	outgoing,
@@ -20,7 +20,7 @@ function evaluate({
 	end: number[];
 	outgoing: number[];
 	incoming: number[];
-	iterations: 8 | 17;
+	iterations: 8 | 10 | 17;
 	seconds: number;
 }) {
 	let lo = 0,
@@ -59,27 +59,102 @@ function scalarHandles({ curve }: { curve: AnimationTable }) {
 	};
 }
 
+function vectorSegment({
+	key,
+	after,
+	curve,
+	iterations,
+}: {
+	key: number[];
+	after: number[];
+	curve: AnimationTable;
+	iterations: 8 | 17;
+}) {
+	const control = numbers(curve.c);
+	const [from, start, to, end] = control;
+	const p1 = numbers(curve.p1),
+		p2 = numbers(curve.p2);
+	if (
+		control.length < 4 ||
+		p1.length !== key.length - 1 ||
+		p2.length !== p1.length ||
+		p1.length < 2 ||
+		p1.length > 3
+	)
+		throw new Error("Invalid spatial curve controls.");
+	const pointAt = ({ t }: { t: number }) =>
+		p1.map((b, i) => cubic({ a: key[i + 1], b, c: p2[i], d: after[i + 1], t }));
+	// The timing curve measures distance along a 128-chord approximation.
+	const steps = 128;
+	const distance = [0];
+	let previous = key.slice(1);
+	for (let index = 1; index <= steps; index++) {
+		const point = pointAt({ t: index / steps });
+		distance.push(
+			distance[index - 1] + Math.hypot(...point.map((v, i) => v - previous[i]))
+		);
+		previous = point;
+	}
+	return ({ seconds }: { seconds: number }) => {
+		const target = evaluateAnimationSegment({
+			start: [key[0], 0],
+			end: [after[0], distance[steps]],
+			outgoing: [from, start],
+			incoming: [to, end],
+			iterations,
+			seconds,
+		});
+		const { lo, t } = positionAt({ distance, target });
+		return pointAt({ t: (lo + t) / steps });
+	};
+}
+
+function positionAt({
+	distance,
+	target,
+}: {
+	distance: number[];
+	target: number;
+}) {
+	let lo = 0,
+		hi = distance.length - 1;
+	while (hi - lo > 1) {
+		const mid = Math.floor((lo + hi) / 2);
+		if (distance[mid] < target) lo = mid;
+		else hi = mid;
+	}
+	const d = distance[hi] - distance[lo];
+	return {
+		lo,
+		hi,
+		t: d === 0 ? 0 : Math.max(0, Math.min(1, (target - distance[lo]) / d)),
+	};
+}
+
 function segment({
 	key,
 	after,
 	curve,
 	spatial,
+	compact,
 	iterations,
 }: {
 	key: number[];
 	after: number[];
 	curve: AnimationTable;
 	spatial: boolean;
+	compact: boolean;
 	iterations: 8 | 17;
 }) {
 	if (curve.hold || curve.h === true) return () => key.slice(1);
+	if (compact) return vectorSegment({ key, after, curve, iterations });
 	if (!spatial) {
 		const { out, into } = scalarHandles({ curve });
 		if (out.length !== key.length - 1 || into.length !== out.length)
 			throw new Error("Animation curve dimension mismatch.");
 		return ({ seconds }: { seconds: number }) =>
 			out.map((outgoing, k) =>
-				evaluate({
+				evaluateAnimationSegment({
 					start: [key[0], key[k + 1]],
 					end: [after[0], after[k + 1]],
 					outgoing,
@@ -101,7 +176,7 @@ function segment({
 	)
 		throw new Error("Invalid animation distance table.");
 	return ({ seconds }: { seconds: number }) => {
-		const target = evaluate({
+		const target = evaluateAnimationSegment({
 			start: [key[0], 0],
 			end: [after[0], distance[distance.length - 1]],
 			outgoing,
@@ -109,16 +184,7 @@ function segment({
 			iterations,
 			seconds,
 		});
-		let lo = 0,
-			hi = distance.length - 1;
-		while (hi - lo > 1) {
-			const mid = Math.floor((lo + hi) / 2);
-			if (distance[mid] < target) lo = mid;
-			else hi = mid;
-		}
-		const d = distance[hi] - distance[lo];
-		const t =
-			d === 0 ? 0 : Math.max(0, Math.min(1, (target - distance[lo]) / d));
+		const { lo, hi, t } = positionAt({ distance, target });
 		return position.map((axis) => axis[lo] + (axis[hi] - axis[lo]) * t);
 	};
 }
@@ -149,6 +215,7 @@ export function animationCurve({
 			after: keys[j + 1],
 			curve: table(curve),
 			spatial: track.spatial === true,
+			compact: track.v === true,
 			iterations,
 		})
 	);

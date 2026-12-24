@@ -229,14 +229,14 @@ function parseAdjustments({
 	values: string[];
 	definition: JianyingEffectDefinition;
 }): JianyingEffectAdjustValue[] {
-	const allowedKeys = new Set(
-		definition.adjustParameters.map((parameter) => parameter.key)
-	);
+	const limits = new Map(definition.adjustParameters.map((p) => [p.key, p]));
+	const supplied = new Set<string>();
 	return values.map((assignment) => {
 		const separator = assignment.indexOf("=");
 		const key = assignment.slice(0, separator).trim();
 		const value = Number(assignment.slice(separator + 1));
-		if (separator <= 0 || !allowedKeys.has(key)) {
+		const range = limits.get(key);
+		if (separator <= 0 || !range) {
 			throw new Error(
 				`Unknown adjustment for ${definition.name}: ${key || assignment}`
 			);
@@ -244,11 +244,16 @@ function parseAdjustments({
 		if (
 			!assignment.slice(separator + 1).trim() ||
 			!Number.isFinite(value) ||
-			value < 0 ||
-			value > 1
+			value < range.minimum ||
+			value > range.maximum
 		) {
-			throw new Error(`Adjustment ${key} must be between 0 and 1.`);
+			throw new Error(
+				`Adjustment ${key} must be between ${range.minimum} and ${range.maximum}.`
+			);
 		}
+		if (supplied.has(key))
+			throw new Error("Duplicate effect adjustment: " + key);
+		supplied.add(key);
 		return { key, value };
 	});
 }

@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <cstring>
 #include <vector>
 
@@ -269,6 +271,12 @@ static int runWithContext(NSDictionary *config) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc == 2 && std::strcmp(argv[1], "--renderer") == 0) return runWithContext(nil);
+        // Keep the clock reader from buffering rows consumed by readv.
+        if (setvbuf(stdin, nullptr, _IONBF, 0)) return 9;
+        // Node uses socket pairs on macOS. Ordinary pipes retain their default capacity.
+        const int window = 1 << 20;
+        setsockopt(STDIN_FILENO, SOL_SOCKET, SO_RCVBUF, &window, sizeof(window));
+        setsockopt(STDOUT_FILENO, SOL_SOCKET, SO_SNDBUF, &window, sizeof(window));
         uint32_t length;
         if (!readBytes(&length,sizeof(length)) || !length || length > 131072) return 9;
         NSMutableData *data = [NSMutableData dataWithLength:length];

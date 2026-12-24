@@ -15,9 +15,11 @@ interface Key {
 export function trackValue({
 	keys,
 	time,
+	subdivisions = 10,
 }: {
 	keys: readonly [Key, ...Key[]];
 	time: number;
+	subdivisions?: 10 | 14;
 }) {
 	for (const {
 		start,
@@ -36,8 +38,8 @@ export function trackValue({
 		const [x1, y1, x2, y2] = curve;
 		let low = 0,
 			high = 1;
-		// Lumi samples the midpoint after ten subdivisions, even at the start of a segment.
-		for (let j = 0; j < 10; j++) {
+		// Lumi samples the final midpoint even at segment start. Exporters stop at 0.001 or 0.0001.
+		for (let j = 0; j < subdivisions; j++) {
 			const t = (low + high) / 2;
 			if (cubic({ a: 0, b: x1, c: x2, d: 1, t }) <= progress) low = t;
 			else high = t;

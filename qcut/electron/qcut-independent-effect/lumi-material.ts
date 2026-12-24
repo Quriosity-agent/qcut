@@ -64,7 +64,7 @@ export async function availableLumi() {
 	return installed;
 }
 
-function defaults({ text }: { text: string }) {
+export function lumiUniforms({ text }: { text: string }) {
 	const values: Record<string, number | number[]> = {};
 	// Only literal scalars and vectors in the pinned pass descriptions are used.
 	const entries = text.matchAll(
@@ -137,8 +137,41 @@ export async function loadLumiMaterial({
 	return {
 		projected: true,
 		source: adaptLumiFragment({ text: data.fragment.toString("utf8") }),
-		uniforms: defaults({ text: data.pass.toString("utf8") }),
+		uniforms: lumiUniforms({ text: data.pass.toString("utf8") }),
 	};
+}
+
+export function lumiPhase({
+	seconds,
+	speed,
+	wideRange = false,
+	period = 3,
+}: {
+	seconds: number;
+	speed: number;
+	wideRange?: boolean;
+	period?: number;
+}) {
+	if (
+		!Number.isFinite(seconds) ||
+		seconds < 0 ||
+		!Number.isFinite(period) ||
+		period <= 0 ||
+		!Number.isFinite(speed) ||
+		speed < 0 ||
+		speed > 1
+	)
+		throw new Error("Invalid effect clock.");
+	// The scene evaluates time in double precision until the uniform upload.
+	const rate = wideRange ? Math.min(0.99, Math.max(0.01, speed)) : speed;
+	const duration = wideRange
+		? rate <= 0.5
+			? 10 - rate * 14
+			: 3 - (rate - 0.5) * 5.8
+		: rate <= 0.5
+			? 2 * period - 2 * period * rate
+			: 1.5 * period - period * rate;
+	return ((Math.round(seconds * 1e6) / 1e6) % duration) / duration;
 }
 
 export function lumiClock({
@@ -150,19 +183,18 @@ export function lumiClock({
 	speed: number;
 	clock: LumiPreset["clock"];
 }) {
-	if (
-		!Number.isFinite(seconds) ||
-		seconds < 0 ||
-		!Number.isFinite(speed) ||
-		speed < 0 ||
-		speed > 1
-	)
-		throw new Error("Invalid effect clock.");
-	// The scene evaluates time in double precision until the uniform upload.
-	const rate = speed;
-	const duration = rate <= 0.5 ? 6 - 6 * rate : 4.5 - 3 * rate;
-	const phase = ((Math.round(seconds * 1e6) / 1e6) % duration) / duration;
+	const phase = lumiPhase({ seconds, speed });
 	if (embeddedPlane(clock)) return sceneClock({ clock, phase });
+	return lumiTween({ phase, clock });
+}
+
+export function lumiTween({
+	phase,
+	clock,
+}: {
+	phase: number;
+	clock: "delayed" | "linear" | "preroll";
+}) {
 	const delayed = clock === "delayed";
 	let progress = delayed
 		? Math.min(1, Math.max(0, (phase - 0.15) / 0.7))

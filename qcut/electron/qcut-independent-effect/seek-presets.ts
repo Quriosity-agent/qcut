@@ -1,3 +1,163 @@
+import { LAYER_SEQUENCED_PRESETS } from "./layer-sequenced-presets.js";
+import type { SequencedKind } from "./layer-sequenced.js";
+import { LAYER_VIBRATION_PRESETS } from "./layer-vibration-presets.js";
+import type { VibrationKind } from "./layer-vibration.js";
+import { SCENE_ALBUM_PRESETS } from "./scene-album-presets.js";
+import type { SceneAlbumKind } from "./scene-album.js";
+import { SCENE_DOTS_PRESETS } from "./scene-dots-presets.js";
+import type { SceneDotsKind } from "./scene-dots.js";
+import { SCENE_CARDS_PRESETS } from "./scene-cards-presets.js";
+import type { SceneCardsKind } from "./scene-cards.js";
+import { SCENE_BEAT_PRESETS } from "./scene-beat-presets.js";
+import type { SceneBeatKind } from "./scene-beat.js";
+import { LAYER_SNAPSHOT_PRESETS } from "./layer-snapshot-presets.js";
+import type { SnapshotKind } from "./layer-snapshot.js";
+import { LAYER_SCAN_PRESETS } from "./layer-scan-presets.js";
+import type { ScanKind } from "./layer-scan.js";
+import { LAYER_TUNNEL_PRESETS } from "./layer-tunnel-presets.js";
+import type { TunnelKind } from "./layer-tunnel.js";
+import { LAYER_HANDHELD_PRESETS } from "./layer-handheld-presets.js";
+import type { HandheldKind } from "./layer-handheld.js";
+import { SCENE_SOLID_PRESETS } from "./scene-solid-presets.js";
+import type { SceneSolidKind } from "./scene-solid.js";
+import { SCENE_LAYERS_PRESETS } from "./scene-layers-presets.js";
+import type { SceneLayersKind } from "./scene-layers.js";
+import { SCENE_SCREEN_PRESETS } from "./scene-screen-presets.js";
+import type { SceneScreenKind } from "./scene-screen.js";
+import { SEEK_GRAIN_PRESETS } from "./seek-grain-presets.js";
+import type { GrainKind } from "./seek-grain.js";
+import { SEEK_DISC_PRESETS } from "./seek-disc-presets.js";
+import type { DiscKind } from "./seek-disc.js";
+import { SEEK_RIPPLE_PRESETS } from "./seek-ripple-presets.js";
+import type { RippleKind } from "./seek-ripple.js";
+import { LAYER_TYNDALL_PRESETS } from "./layer-tyndall-presets.js";
+import type { TyndallKind } from "./layer-tyndall.js";
+import { LAYER_STARS_PRESETS } from "./layer-stars-presets.js";
+import type { StarsKind } from "./layer-stars.js";
+import { LAYER_DISPERSION_PRESETS } from "./layer-dispersion-presets.js";
+import type { DispersionKind } from "./layer-dispersion.js";
+import { LAYER_VHS_PRESETS } from "./layer-vhs-presets.js";
+import type { VhsKind } from "./layer-vhs.js";
+import { SEEK_FLIP_PRESETS } from "./seek-flip-presets.js";
+import type { FlipKind } from "./seek-flip.js";
+import { LAYER_BENT_PRESETS } from "./layer-bent-presets.js";
+import type { BentKind } from "./layer-bent.js";
+import { LAYER_STUTTER_PRESETS } from "./layer-stutter-presets.js";
+import type { StutterKind } from "./layer-stutter.js";
+import { LAYER_WHIRL_PRESETS } from "./layer-whirl-presets.js";
+import type { WhirlKind } from "./layer-whirl.js";
+import { LAYER_HAZE_PRESETS } from "./layer-haze-presets.js";
+import type { HazeKind } from "./layer-haze.js";
+import { SEEK_LIVE_INTRO_PRESETS } from "./seek-live-intro-presets.js";
+import type { LiveIntroKind } from "./seek-live-intro.js";
+import { LAYER_UNLOCK_PRESETS } from "./layer-unlock-presets.js";
+import type { UnlockKind } from "./layer-unlock.js";
+import { LAYER_ORB_PRESETS } from "./layer-orb-presets.js";
+import type { OrbKind } from "./layer-orb.js";
+import { LAYER_BARS_PRESETS } from "./layer-bars-presets.js";
+import type { BarsKind } from "./layer-bars.js";
+import { LAYER_HALO_PRESETS } from "./layer-halo-presets.js";
+import type { HaloKind } from "./layer-halo.js";
+import { LAYER_OVERLAP_PRESETS } from "./layer-overlap-presets.js";
+import type { OverlapKind } from "./layer-overlap.js";
+import { LAYER_HEAPED_PRESETS } from "./layer-heaped-presets.js";
+import type { HeapedKind } from "./layer-heaped.js";
+import { LAYER_PEEL_PRESETS } from "./layer-peel-presets.js";
+import type { PeelKind } from "./layer-peel.js";
+import { LAYER_PAPER_PRESETS } from "./layer-paper-presets.js";
+import type { PaperKind } from "./layer-paper.js";
+import { SEEK_PUSH_PRESETS } from "./seek-push-presets.js";
+import type { PushKind } from "./seek-push.js";
+import { SEEK_HEARTBEAT_PRESETS } from "./seek-heartbeat-presets.js";
+import type { HeartbeatKind } from "./seek-heartbeat.js";
+import { LAYER_LOUPE_PRESETS } from "./layer-loupe-presets.js";
+import type { LoupeKind } from "./layer-loupe.js";
+import { LAYER_TOGGLE_PRESETS } from "./layer-toggle-presets.js";
+import type { ToggleKind } from "./layer-toggle.js";
+import { SEEK_FLASH_MOTION_PRESETS } from "./seek-flash-motion-presets.js";
+import type { FlashMotionKind } from "./seek-flash-motion.js";
+import { SEEK_RECOIL_PRESETS } from "./seek-recoil-presets.js";
+import type { RecoilKind } from "./seek-recoil.js";
+import { SEEK_FLICKER_PRESETS } from "./seek-flicker-presets.js";
+import type { FlickerKind } from "./seek-flicker.js";
+import { LAYER_INSTANT_PRESETS } from "./layer-instant-presets.js";
+import type { InstantKind } from "./layer-instant.js";
+import { LAYER_FINDER_PRESETS } from "./layer-finder-presets.js";
+import type { FinderKind } from "./layer-finder.js";
+import { LAYER_APERTURE_PRESETS } from "./layer-aperture-presets.js";
+import type { ApertureKind } from "./layer-aperture.js";
+import { LAYER_CINEMA_PRESETS } from "./layer-cinema-presets.js";
+import type { CinemaKind } from "./layer-cinema.js";
+import { LAYER_PRISM_PRESETS } from "./layer-prism-presets.js";
+import type { PrismKind } from "./layer-prism.js";
+import { SEEK_HDR_PRESETS } from "./seek-hdr-presets.js";
+import type { HdrKind } from "./seek-hdr.js";
+import { SEEK_BLOOM_PRESETS } from "./seek-bloom-presets.js";
+import type { BloomKind } from "./seek-bloom.js";
+import { SEEK_FOCUS_PRESETS } from "./seek-focus-presets.js";
+import type { FocusKind } from "./seek-focus.js";
+import { LAYER_RADIANT_PRESETS } from "./layer-radiant-presets.js";
+import type { RadiantKind } from "./layer-radiant.js";
+import { LAYER_SHINE_PRESETS } from "./layer-shine-presets.js";
+import type { ShineKind } from "./layer-shine.js";
+import { LAYER_ALBUM_PRESETS } from "./layer-album-presets.js";
+import type { LumiAlbumKind } from "./layer-album.js";
+import { LAYER_PULSE_SEEK_PRESETS } from "./layer-pulse-seek-presets.js";
+import type { PulseSeekKind } from "./layer-pulse-seek.js";
+import { LAYER_PORTAL_PRESETS } from "./layer-portal-presets.js";
+import type { PortalKind } from "./layer-portal.js";
+import { SEEK_MONTAGE_PRESETS } from "./seek-montage-presets.js";
+import type { MontageKind } from "./seek-montage.js";
+import { LAYER_KINETIC_PRESETS } from "./layer-kinetic-presets.js";
+import type { KineticKind } from "./layer-kinetic.js";
+import { SEEK_COLLECTION_PRESETS } from "./seek-collection-presets.js";
+import type { CollectionKind } from "./seek-collection.js";
+import { LAYER_PUZZLE_PRESETS } from "./layer-puzzle-presets.js";
+import type { PuzzleKind } from "./layer-puzzle.js";
+import { SEEK_ALBUM_PRESETS } from "./seek-album-presets.js";
+import type { AlbumKind } from "./seek-album.js";
+import { LAYER_STARLIGHT_PRESETS } from "./layer-starlight-presets.js";
+import type { StarlightKind } from "./layer-starlight.js";
+import { LAYER_FOOTAGE_PRESETS } from "./layer-footage-presets.js";
+import type { FootageKind } from "./layer-footage.js";
+import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
+import type { FlightKind } from "./layer-flight.js";
+import { LAYER_GREETING_PRESETS } from "./layer-greeting-presets.js";
+import type { GreetingKind } from "./layer-greeting.js";
+import {
+	SEEK_BLUE_FLASH_PRESETS,
+	type BlueFlashKind,
+	SEEK_GLITTER_PRESETS,
+	type GlitterKind,
+} from "./seek-lighting-animated-presets.js";
+import { LAYER_CARDS_GLOW_PRESETS } from "./layer-cards-glow-presets.js";
+import type { CardGlowKind } from "./layer-cards-glow.js";
+import { LAYER_NOISE_PRESETS } from "./layer-noise-presets.js";
+import type { NoiseKind } from "./layer-noise.js";
+import { SEEK_LIGHTING_PRESETS } from "./seek-lighting-presets.js";
+import type { LightingKind } from "./seek-lighting-presets.js";
+import { LAYER_CARDS_PRESETS } from "./layer-cards-presets.js";
+import type { CardsKind } from "./layer-cards.js";
+import { SEEK_IMAGING_PRESETS } from "./seek-imaging-presets.js";
+import type { ImagingKind } from "./seek-imaging.js";
+import { LAYER_WIPE_PRESETS } from "./layer-wipe-presets.js";
+import type { WipeKind } from "./layer-wipe.js";
+import {
+	SEEK_RECORDER_PRESETS,
+	type RecorderKind,
+} from "./seek-recorder-presets.js";
+import { LAYER_PANELS_PRESETS } from "./layer-panels-presets.js";
+import type { PanelKind } from "./layer-panels.js";
+import {
+	SEEK_VINTAGE_PRESETS,
+	type VintageKind,
+} from "./seek-vintage-presets.js";
+
+import { SEEK_SEGMENTS_PRESETS } from "./seek-segments-presets.js";
+import type { SegmentKind } from "./seek-segments.js";
+import { LAYER_VEIL_PRESETS } from "./layer-veil-presets.js";
+import type { VeilKind } from "./layer-veil.js";
+import { SEEK_RAYS_PRESETS } from "./seek-rays-presets.js";
 import type { ClipPin } from "./layer-video.js";
 import { SEEK_CENTER_PRESETS } from "./seek-center-presets.js";
 import { SEEK_SURFACE_PRESETS } from "./seek-surface-presets.js";
@@ -53,6 +213,82 @@ import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
+		| WipeKind
+		| ImagingKind
+		| CardsKind
+		| LightingKind
+		| NoiseKind
+		| GlitterKind
+		| CardGlowKind
+		| BlueFlashKind
+		| GreetingKind
+		| FlightKind
+		| FootageKind
+		| StarlightKind
+		| AlbumKind
+		| PuzzleKind
+		| CollectionKind
+		| KineticKind
+		| MontageKind
+		| PortalKind
+		| PulseSeekKind
+		| LumiAlbumKind
+		| ShineKind
+		| RadiantKind
+		| FocusKind
+		| BloomKind
+		| HdrKind
+		| PrismKind
+		| CinemaKind
+		| ApertureKind
+		| FinderKind
+		| InstantKind
+		| FlickerKind
+		| RecoilKind
+		| FlashMotionKind
+		| ToggleKind
+		| LoupeKind
+		| HeartbeatKind
+		| PushKind
+		| PaperKind
+		| PeelKind
+		| HeapedKind
+		| OverlapKind
+		| HaloKind
+		| BarsKind
+		| OrbKind
+		| UnlockKind
+		| LiveIntroKind
+		| HazeKind
+		| WhirlKind
+		| StutterKind
+		| BentKind
+		| FlipKind
+		| VhsKind
+		| DispersionKind
+		| StarsKind
+		| TyndallKind
+		| RippleKind
+		| DiscKind
+		| GrainKind
+		| SceneScreenKind
+		| SceneLayersKind
+		| SceneSolidKind
+		| HandheldKind
+		| TunnelKind
+		| ScanKind
+		| SnapshotKind
+		| SceneBeatKind
+		| SceneCardsKind
+		| SceneDotsKind
+		| SceneAlbumKind
+		| VibrationKind
+		| SequencedKind
+		| VeilKind
+		| SegmentKind
+		| VintageKind
+		| PanelKind
+		| RecorderKind
 		| CanvasKind
 		| LayerKind
 		| SceneKind
@@ -67,6 +303,7 @@ export interface SeekPreset extends PresetControls {
 		| MaskKind
 		| FestivalKind
 		| CassetteKind
+		| "particle-rays"
 		| "surface-blur"
 		| "center-flash"
 		| RetimeKind
@@ -105,6 +342,82 @@ export interface SeekPreset extends PresetControls {
 	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
+	...LAYER_WIPE_PRESETS,
+	...SEEK_IMAGING_PRESETS,
+	...LAYER_CARDS_PRESETS,
+	...SEEK_LIGHTING_PRESETS,
+	...LAYER_NOISE_PRESETS,
+	...SEEK_GLITTER_PRESETS,
+	...LAYER_CARDS_GLOW_PRESETS,
+	...SEEK_BLUE_FLASH_PRESETS,
+	...LAYER_GREETING_PRESETS,
+	...LAYER_FLIGHT_PRESETS,
+	...LAYER_FOOTAGE_PRESETS,
+	...LAYER_STARLIGHT_PRESETS,
+	...SEEK_ALBUM_PRESETS,
+	...LAYER_PUZZLE_PRESETS,
+	...SEEK_COLLECTION_PRESETS,
+	...LAYER_KINETIC_PRESETS,
+	...SEEK_MONTAGE_PRESETS,
+	...LAYER_PORTAL_PRESETS,
+	...LAYER_PULSE_SEEK_PRESETS,
+	...LAYER_ALBUM_PRESETS,
+	...LAYER_SHINE_PRESETS,
+	...LAYER_RADIANT_PRESETS,
+	...SEEK_FOCUS_PRESETS,
+	...SEEK_BLOOM_PRESETS,
+	...SEEK_HDR_PRESETS,
+	...LAYER_PRISM_PRESETS,
+	...LAYER_CINEMA_PRESETS,
+	...LAYER_APERTURE_PRESETS,
+	...LAYER_FINDER_PRESETS,
+	...LAYER_INSTANT_PRESETS,
+	...SEEK_FLICKER_PRESETS,
+	...SEEK_RECOIL_PRESETS,
+	...SEEK_FLASH_MOTION_PRESETS,
+	...LAYER_TOGGLE_PRESETS,
+	...LAYER_LOUPE_PRESETS,
+	...SEEK_HEARTBEAT_PRESETS,
+	...SEEK_PUSH_PRESETS,
+	...LAYER_PAPER_PRESETS,
+	...LAYER_PEEL_PRESETS,
+	...LAYER_HEAPED_PRESETS,
+	...LAYER_OVERLAP_PRESETS,
+	...LAYER_HALO_PRESETS,
+	...LAYER_BARS_PRESETS,
+	...LAYER_ORB_PRESETS,
+	...LAYER_UNLOCK_PRESETS,
+	...SEEK_LIVE_INTRO_PRESETS,
+	...LAYER_HAZE_PRESETS,
+	...LAYER_WHIRL_PRESETS,
+	...LAYER_STUTTER_PRESETS,
+	...LAYER_BENT_PRESETS,
+	...SEEK_FLIP_PRESETS,
+	...LAYER_VHS_PRESETS,
+	...LAYER_DISPERSION_PRESETS,
+	...LAYER_STARS_PRESETS,
+	...LAYER_TYNDALL_PRESETS,
+	...SEEK_RIPPLE_PRESETS,
+	...SEEK_DISC_PRESETS,
+	...SEEK_GRAIN_PRESETS,
+	...SCENE_SCREEN_PRESETS,
+	...SCENE_LAYERS_PRESETS,
+	...SCENE_SOLID_PRESETS,
+	...LAYER_HANDHELD_PRESETS,
+	...LAYER_TUNNEL_PRESETS,
+	...LAYER_SCAN_PRESETS,
+	...LAYER_SNAPSHOT_PRESETS,
+	...SCENE_BEAT_PRESETS,
+	...SCENE_CARDS_PRESETS,
+	...SCENE_DOTS_PRESETS,
+	...SCENE_ALBUM_PRESETS,
+	...LAYER_VIBRATION_PRESETS,
+	...LAYER_SEQUENCED_PRESETS,
+	...LAYER_VEIL_PRESETS,
+	...SEEK_SEGMENTS_PRESETS,
+	...SEEK_VINTAGE_PRESETS,
+	...LAYER_PANELS_PRESETS,
+	...SEEK_RECORDER_PRESETS,
 	...SEEK_CANVAS_PRESETS,
 	...LAYER_PRESETS,
 	...LAYER_SCENE_PRESETS,
@@ -119,6 +432,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_MASKS_PRESETS,
 	...LAYER_FESTIVAL_PRESETS,
 	...SEEK_CASSETTE_PRESETS,
+	...SEEK_RAYS_PRESETS,
 	...SEEK_SURFACE_PRESETS,
 	...SEEK_CENTER_PRESETS,
 	...SEEK_RETIME_PRESETS,

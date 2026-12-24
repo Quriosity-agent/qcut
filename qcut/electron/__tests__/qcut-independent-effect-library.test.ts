@@ -14,12 +14,12 @@ import { tmpdir } from "node:os";
 const { categories, effects } = independentEffectLibrary();
 describe("versioned effect discovery", () => {
 	it("keeps video assets and color ramps opt-in without affecting built-ins", () => {
-		expect(effects.length).toBe(381);
+		expect(effects.length).toBe(559);
 		expect(new Set(effects.map((item) => item.effectId)).size).toBe(
 			effects.length
 		);
 		expect(effects.filter((item) => item.supported)).toHaveLength(74);
-		expect(effects.filter((item) => item.access === "vip")).toHaveLength(183);
+		expect(effects.filter((item) => item.access === "vip")).toHaveLength(340);
 		for (const item of effects) {
 			expect(item.installed).toBe(item.supported);
 			expect(item.requiresAlgorithm).toBe(false);
@@ -34,6 +34,16 @@ describe("versioned effect discovery", () => {
 				independentEffectProfile({ ...item, packageHash: "mismatch" })
 			).toThrow(/Unsupported/);
 		}
+	});
+	it("uses the native focus duration and split-screen panel", () => {
+		expect(
+			effects.find(({ name }) => name === "变清晰")?.defaultDurationMs
+		).toBe(1470);
+		expect(effects.find(({ name }) => name === "多彩四宫格")).toMatchObject({
+			categoryIds: ["7733"],
+			panel: "effects2",
+		});
+		expect(categories.find(({ id }) => id === "7733")?.name).toBe("分屏");
 	});
 	it("does not mark an equal-size unverified plate as installed", async () => {
 		const root = await mkdtemp(path.join(tmpdir(), "effect-plate-"));

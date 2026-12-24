@@ -225,6 +225,7 @@ export function createEditorEffectRenderer() {
 			if (request.still) {
 				const [{ settings, history }] = layers;
 				const session = await openEffectSession({
+					initialFrame: "timeline",
 					settings,
 					signal: controller.signal,
 				});
@@ -260,7 +261,11 @@ export function createEditorEffectRenderer() {
 					controller.signal.throwIfAborted();
 					const session =
 						sessions.get(key) ??
-						(await openEffectSession({ settings, signal: controller.signal }));
+						(await openEffectSession({
+							settings,
+							signal: controller.signal,
+							initialFrame: "timeline",
+						}));
 					const keep = retained.has(key);
 					if (keep) sessions.set(key, session);
 					try {

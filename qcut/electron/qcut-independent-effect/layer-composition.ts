@@ -1,3 +1,8 @@
+import {
+	vectorTracks,
+	type VectorLayout,
+	type VectorTrack,
+} from "./layer-vector-tracks.js";
 import type { Geometry } from "./layer-vertex.js";
 import type { Stage } from "./seek-graph.js";
 
@@ -19,6 +24,8 @@ export interface Pose {
 }
 export interface LayerStage extends Stage {
 	clockSlot: number;
+	vectorTracks?: VectorLayout[];
+	enabledSlot?: number;
 	mesh?: { vertices: number; indices: number };
 }
 type Clock = (frame: FrameTime) => readonly number[];
@@ -33,7 +40,7 @@ type Blend =
 	| "soft-light";
 type Matte = "alpha" | "alpha-inverted" | "luma" | "luma-inverted";
 type Fit = "stretch" | "fill" | "fit" | "pixels";
-type Edge = "tile" | "mirror" | "clamp" | "empty";
+type Edge = "tile" | "rounded-tile" | "mirror" | "clamp" | "empty";
 
 export function layerShader({ body }: { body: string }) {
 	return `#version 410 core
@@ -86,7 +93,9 @@ vec4 samplePlaced(){
     else p.y=(p.y-.5)*(sourceRatio/ratio)+.5;
  }
  if(fit==3)p=(p-.5)*(canvasSize/size)+.5;
- if(edge==0)p=fract(p);
+ if(edge==0||edge==4)p=fract(p);
+ // Adding one first rounds the fractional UV at unit precision before sampling.
+ if(edge==4)p=(p+1.)-step(vec2(0.),p);
  if(edge==1)p=abs(mod(p-1.,2.)-1.);
  if(edge==3&&(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))){
     return vec4(0.);
@@ -124,11 +133,14 @@ const placement = layerShader({
 	body: `${layerSampling}
 void main(){pixel=samplePlaced();}`,
 });
-const placedComposite = layerShader({
-	body: `${layerSampling}
+// A material that composites a separate RGBA8 crop has already rounded the foreground.
+function placedComposite({ quantize }: { quantize: boolean }) {
+	return layerShader({
+		body: `${layerSampling}
 ${compositing}
-void main(){pixel=composite(samplePlaced(),1.);}`,
-});
+void main(){pixel=composite(${quantize ? "roundEven(samplePlaced()*255.)/255." : "samplePlaced()"},1.);}`,
+	});
+}
 const combine = layerShader({
 	body: `${compositing}
 uniform sampler2D foreground;
@@ -139,7 +151,13 @@ void main(){
  pixel=composite(top,qClock.x);
 }`,
 });
-const edges: Record<Edge, number> = { tile: 0, mirror: 1, clamp: 2, empty: 3 };
+const edges: Record<Edge, number> = {
+	tile: 0,
+	mirror: 1,
+	clamp: 2,
+	empty: 3,
+	"rounded-tile": 4,
+};
 const fits: Record<Fit, number> = { stretch: 0, fill: 1, fit: 2, pixels: 3 };
 const blends: Record<Blend, number> = {
 	over: 0,
@@ -203,19 +221,33 @@ export function layerGraph({
 }) {
 	const passes: LayerStage[] = [];
 	const clocks: Clock[] = [];
+	const tracks = vectorTracks();
 	const geometry: Buffer[] = [];
 	function stage({
 		clock = () => [],
 		geometry: surface,
+		samples,
 		...pass
-	}: Stage & { clock?: Clock; geometry?: Geometry }) {
+	}: Stage & {
+		clock?: Clock;
+		geometry?: Geometry;
+		samples?: readonly VectorTrack[];
+	}) {
 		const slot = clocks.length;
-		if (slot >= 32) throw new Error("Too many effect passes.");
+		if (slot >= 48) throw new Error("Too many effect passes.");
 		for (const ref of Object.values(pass.inputs)) {
-			if (!Number.isInteger(ref) || ref > slot || ref < -16)
+			if (!Number.isInteger(ref) || ref > passes.length || ref < -16)
 				throw new RangeError("Invalid layer reference.");
 		}
 		const stage: LayerStage = { ...pass, clockSlot: slot };
+		if (
+			pass.depthClear !== undefined &&
+			(!surface ||
+				pass.sourceAlpha ||
+				pass.clockSize ||
+				(pass.depthClear !== "black" && pass.depthClear !== "transparent"))
+		)
+			throw new RangeError("Invalid depth surface.");
 		if (surface) {
 			const vertices = surface.points.length / 16;
 			const indices = surface.indices.length / 2;
@@ -230,8 +262,9 @@ export function layerGraph({
 			)
 				throw new RangeError("Invalid effect surface.");
 			stage.mesh = { vertices, indices };
-			geometry.push(surface.points, surface.indices);
 		}
+		if (samples?.length) stage.vectorTracks = tracks.append({ samples });
+		if (surface) geometry.push(surface.points, surface.indices);
 		clocks.push(clock);
 		passes.push(stage);
 		return passes.length;
@@ -245,7 +278,7 @@ export function layerGraph({
 		over,
 	}: {
 		layer: number;
-		over?: Backdrop;
+		over?: Backdrop & { quantize?: boolean };
 		fit?: Fit;
 		edge?: Edge;
 		flipY?: boolean;
@@ -253,7 +286,7 @@ export function layerGraph({
 	}) {
 		const behind = over ? backdrop(over) : undefined;
 		return stage({
-			source: over ? placedComposite : placement,
+			source: over ? placedComposite({ quantize: !!over.quantize }) : placement,
 			inputs: { layer, ...behind?.inputs },
 			uniforms: {
 				...behind?.uniforms,
@@ -289,8 +322,70 @@ export function layerGraph({
 			],
 		});
 	}
+	function adjust({
+		background,
+		foreground,
+		mask,
+		invert = false,
+		opacity = () => 1,
+	}: {
+		background: number;
+		foreground: number;
+		mask?: number;
+		invert?: boolean;
+		opacity?: (frame: FrameTime) => number;
+	}) {
+		if (invert && mask === undefined)
+			throw new Error("Cannot invert an absent adjustment mask.");
+		const coverage =
+			mask === undefined
+				? "1."
+				: invert
+					? "1.-texture(maskImage,vUv).a"
+					: "texture(maskImage,vUv).a";
+		// Adjustment layers interpolate straight colors before applying the new coverage.
+		return stage({
+			source: layerShader({
+				body: `
+uniform sampler2D background,foreground,maskImage;
+vec4 straight(vec4 c){return vec4(c.rgb/max(c.a,.00001),c.a);}
+void main(){
+ float amount=qClock.x*(${coverage});
+ pixel=mix(straight(texture(background,vUv)),straight(texture(foreground,vUv)),amount);
+ pixel.rgb*=pixel.a;
+}`,
+			}),
+			inputs: {
+				background,
+				foreground,
+				...(mask === undefined ? {} : { maskImage: mask }),
+			},
+			clock: (f) => [opacity(f)],
+			uniforms: {},
+		});
+	}
+	function during({
+		visible,
+		render,
+	}: {
+		visible: (frame: FrameTime) => boolean;
+		render: () => number;
+	}) {
+		const start = passes.length;
+		const layer = render();
+		const slot = clocks.length;
+		if (slot >= 48 || layer !== passes.length || start >= layer)
+			throw new RangeError("Invalid timed layer group.");
+		const group = passes.slice(start);
+		if (group.some((p) => p.enabledSlot !== undefined))
+			throw new Error("Nested layer windows are unsupported.");
+		for (const pass of group) pass.enabledSlot = slot;
+		clocks.push((f) => [Number(visible(f))]);
+		return layer;
+	}
 	function timing(frame: FrameTime) {
-		const data = Buffer.alloc(32 * clocks.length);
+		const offset = 32 * clocks.length;
+		const data = Buffer.alloc(offset + tracks.bytes);
 		for (const [slot, clock] of clocks.entries()) {
 			const values = clock(frame);
 			if (values.length > 8 || !values.every(Number.isFinite))
@@ -298,8 +393,21 @@ export function layerGraph({
 			for (const [j, value] of values.entries())
 				data.writeFloatLE(value, slot * 32 + j * 4);
 		}
+		tracks.write({ frame, buffer: data, offset });
 		return data;
 	}
-	return { passes, geometry, stage, place, blend, timing };
+	return {
+		passes,
+		geometry,
+		stage,
+		place,
+		blend,
+		adjust,
+		timing,
+		during,
+		get clockSlots() {
+			return clocks.length;
+		},
+	};
 }
 export type LayerGraph = ReturnType<typeof layerGraph>;

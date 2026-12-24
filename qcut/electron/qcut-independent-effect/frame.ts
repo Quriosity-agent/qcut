@@ -77,12 +77,13 @@ export function resolveEffectSettings({
 	const controls = effectControls({ profile });
 	const supplied = new Map<string, number>();
 	for (const { key, value } of adjustValues) {
+		const control = controls.find((item) => item.key === key);
 		if (
+			!control ||
 			supplied.has(key) ||
-			!controls.some((control) => control.key === key) ||
 			!Number.isFinite(value) ||
-			value < 0 ||
-			value > 1
+			value < control.minimum ||
+			value > control.maximum
 		)
 			throw new Error(`Invalid adjustment for ${profile.name}`);
 		supplied.set(key, value);

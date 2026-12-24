@@ -28,10 +28,31 @@ export interface EffectSession {
 	close: () => Promise<void>;
 }
 
+interface SceneStart {
+	initialFrame?: "native" | "timeline";
+}
+export function startSceneClock({
+	session,
+	initialFrame = "native",
+}: SceneStart & { session: EffectSession }): EffectSession {
+	if (initialFrame === "timeline") return session;
+	let first = true;
+	return {
+		close: () => session.close(),
+		draw: (frame) => {
+			const atOrigin =
+				first && Number.isFinite(frame.seconds) && frame.seconds > 0;
+			first = false;
+			return session.draw(atOrigin ? { ...frame, seconds: 0 } : frame);
+		},
+	};
+}
+
 export async function openEffectSession({
+	initialFrame = "native",
 	settings,
 	signal,
-}: {
+}: SceneStart & {
 	settings: EffectSessionSettings;
 	signal: AbortSignal;
 }): Promise<EffectSession> {
@@ -62,8 +83,8 @@ export async function openEffectSession({
 			values,
 			signal,
 		});
-	if (profile.family === "seek")
-		return openSeekSession({
+	if (profile.family === "seek") {
+		const session = await openSeekSession({
 			profile,
 			width,
 			height,
@@ -71,6 +92,12 @@ export async function openEffectSession({
 			values,
 			signal,
 		});
+		// JSSys renders its setup state once, even if the first input is a seek.
+		const nativeStart = profile.stages?.some((pin) =>
+			pin.file.endsWith("/js/JSSys.js")
+		);
+		return nativeStart ? startSceneClock({ session, initialFrame }) : session;
+	}
 	if (profile.family === "lumi" || profile.family === "magnifier")
 		return openLumiSession({
 			profile,

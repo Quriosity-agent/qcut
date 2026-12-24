@@ -19,7 +19,17 @@ export function retainedHistoryFrames({
 	}
 	return profile.family === "seek" &&
 		(profile.kind === "swing-retime" ||
+			profile.kind === "live-intro" ||
+			profile.kind === "vhs-memory" ||
+			profile.kind === "snapshot-stack" ||
+			profile.kind === "glitch-hold" ||
+			profile.kind === "color-grain" ||
+			profile.kind === "spectrum-phantom" ||
+			profile.kind === "analog-shutdown" ||
+			profile.kind === "light-flow" ||
+			profile.kind === "rewind-grab" ||
 			profile.kind === "burst-contact" ||
+			profile.kind === "glitter-stars" ||
 			profile.kind === "vertigo-trail" ||
 			profile.kind === "rainbow-trail")
 		? 1

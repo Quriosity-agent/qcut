@@ -1,19 +1,66 @@
+import type { LayerGraph } from "./layer-composition.js";
 import type { EffectSession } from "./session.js";
 
-export function sourceOverStage({ layer }: { layer: number }) {
+// Metal rasterizes from the top. Flipping the viewport before interpolating
+// UV preserves the low bits used by chromatic noise and ray intersections.
+export const topDownQuad = `#version 410 core
+out vec2 vUv;
+void main(){
+ vUv=vec2(1-(gl_VertexID&1),gl_VertexID>>1);
+ gl_Position=vec4(2.*vUv-1.,0.,1.);
+ gl_Position.y=-gl_Position.y;
+}`;
+
+export function sourceOverStage({
+	layer,
+	flipRenderedY = false,
+	originalAfterWindow = false,
+	idleLayer,
+}: {
+	layer: number;
+	flipRenderedY?: boolean;
+	originalAfterWindow?: boolean;
+	idleLayer?: number;
+}) {
+	const gated = originalAfterWindow || idleLayer !== undefined;
+	const sampler = idleLayer === undefined ? "original" : "idle";
+	const uv = flipRenderedY ? "vec2(vUv.x,1.-vUv.y)" : "vUv";
 	return {
 		source: `#version 410 core
 in vec2 vUv;
 out vec4 pixel;
 uniform sampler2D original, rendered;
+${idleLayer === undefined ? "" : "uniform sampler2D idle;"}
+${gated ? "uniform vec4 qClock;" : ""}
 void main(){
-  vec4 top=texture(rendered,vUv);
+  vec4 top=${gated ? `qClock.x==0.?texture(${sampler},vUv):` : ""}texture(rendered,${uv});
   pixel=top+texture(original,vUv)*(1.-top.a);
 }`,
-		inputs: { original: 0, rendered: layer },
+		inputs: {
+			original: 0,
+			rendered: layer,
+			...(idleLayer === undefined ? {} : { idle: idleLayer }),
+		},
 		uniforms: {},
 	};
 }
+export function compositeLastLayer({
+	graph,
+	topDown = false,
+}: {
+	graph: LayerGraph;
+	topDown?: boolean;
+}) {
+	const layer = graph.passes.length;
+	const last = graph.passes[layer - 1];
+	if (!last) throw new Error("Missing composite layer.");
+	if (topDown) {
+		if (last.vertex || last.mesh) throw new Error("Expected a screen quad.");
+		last.vertex = topDownQuad;
+	}
+	return graph.stage(sourceOverStage({ layer, flipRenderedY: topDown }));
+}
+
 type Coverage = "premultiplied" | "source-alpha";
 
 // The first blend writes RGBA8 with the same source factor on all four channels.

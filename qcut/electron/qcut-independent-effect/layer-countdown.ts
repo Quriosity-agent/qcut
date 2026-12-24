@@ -2,6 +2,7 @@ import { materialStages } from "./seek-graph.js";
 import { layerGraph } from "./layer-composition.js";
 import {
 	imageIndex,
+	layerCycle,
 	openLayerSession,
 	type LayerSession,
 } from "./layer-session.js";
@@ -16,8 +17,9 @@ export function isCountdown(kind: string): kind is CountdownKind {
 	return LAYER_COUNTDOWN_PRESETS.some((p) => p.kind === kind);
 }
 
-// Only the composition clock is shortened. The 75-image remap spans the full three seconds.
-export const countdownTwoTiming = { duration: 3 - 0.00001 } as const;
+export const countdownTwoTiming = {
+	duration: layerCycle({ kind: "countdown-two" }),
+} as const;
 
 const filmLayouts = [
 	{ aspect: 9 / 19.5, clip: 1 },

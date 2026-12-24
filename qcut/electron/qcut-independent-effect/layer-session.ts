@@ -8,11 +8,13 @@ import type { FrameTime, LayerGraph } from "./layer-composition.js";
 import { compositionTime, createPlateClock, remap } from "./plate.js";
 
 interface LayerTiming {
+	activeUntil?: number;
 	duration?: number;
 	loopStart?: number;
 	speed?: number;
 	initialSpeed?: number;
 	primeOnce?: boolean;
+	wrapAtEnd?: boolean;
 }
 // Rounding the slider to float before taking the remainder changes late Bezier segments.
 export function layerSpeed({
@@ -27,6 +29,35 @@ interface LayerClip extends ClipPin {
 	loop?: boolean;
 	endHold?: boolean;
 	playableFrames?: number;
+}
+
+const loopTrim = 0.00001;
+const trimmedCycle = 3 - loopTrim;
+
+// These managers exclude the last 10 µs from each composition loop.
+// Keyframes and footage still span the full authored duration.
+export function layerCycle({ kind }: Pick<GraphSession["profile"], "kind">) {
+	switch (kind) {
+		case "stitched-tunnel":
+			return 30 - loopTrim;
+		case "vinyl-memory":
+		case "opening-stars":
+		case "spring-bubbles":
+		case "double-rays":
+		case "amber-leak":
+		case "floating-frame":
+		case "color-quad":
+		case "countdown-two":
+		case "finder-push":
+		case "fullscreen-switch":
+		case "color-afterimages":
+		case "bent-glitch":
+		case "focus-dispersion":
+		case "fluorescent-sky":
+			return trimmedCycle;
+		default:
+			return 3;
+	}
 }
 
 export function layerVideoClock({
@@ -50,9 +81,30 @@ export function layerVideoClock({
 		},
 		loopStart: timing.loopStart,
 		primeOnce: timing.primeOnce,
+		wrapAtEnd: timing.wrapAtEnd,
 		frameRate,
 	});
 }
+export function layerSequenceIndex({
+	time,
+	cycle,
+	fps,
+	frames,
+}: {
+	time: number;
+	cycle: number;
+	fps: number;
+	frames: number;
+}) {
+	// The end guard shortens the composition loop only. The sequence track still spans its authored keys.
+	return imageIndex({
+		time,
+		span: cycle === trimmedCycle ? 3 : cycle,
+		fps,
+		frames,
+	});
+}
+
 export function imageIndex({
 	time,
 	span,
@@ -91,6 +143,15 @@ export interface LayerSession extends GraphSession {
 	frameRate: number;
 	values: readonly (number | undefined)[];
 }
+export function layerElapsed({
+	seconds,
+	speed,
+}: {
+	seconds: number;
+	speed: number;
+}) {
+	return (Math.round(seconds * 1e6) / 1e6) * speed;
+}
 export async function openLayerSession({
 	profile,
 	width,
@@ -99,13 +160,15 @@ export async function openLayerSession({
 	data,
 	signal,
 	graph,
+	captureLayer,
 	clips = profile.clips ?? [],
-	timing = {},
+	timing: requestedTiming = {},
 	images,
 	video,
 	premultiply,
 }: GraphSession & {
 	graph: LayerGraph;
+	captureLayer?: number;
 	premultiply?: Premultiply;
 	frameRate: number;
 	clips?: readonly LayerClip[];
@@ -113,8 +176,11 @@ export async function openLayerSession({
 	images?: (frame: FrameTime) => number[];
 	video?: (frame: FrameTime) => number[];
 }) {
-	const { duration: cycle = 3, loopStart = 0 } = timing;
+	const { duration: cycle = layerCycle(profile), loopStart = 0 } =
+		requestedTiming;
+	const timing = { ...requestedTiming, duration: cycle };
 	const speed = layerSpeed(timing);
+	const { activeUntil } = timing;
 	const selected = (profile.streams ?? []).map((sequence) =>
 		selectAnimation({ sequence, width, height })
 	);
@@ -146,19 +212,31 @@ export async function openLayerSession({
 					...videos.textures,
 				],
 				passes: graph.passes,
+				history:
+					captureLayer === undefined
+						? undefined
+						: [{ source: captureLayer, depth: 1, stride: 1, indexed: true }],
 				extendedClock: true,
-				clockSlots: graph.passes.length,
+				clockSlots: graph.clockSlots,
 			},
 			pixels: [...stills.pixels, ...graph.geometry],
+			bypass:
+				activeUntil === undefined
+					? undefined
+					: ({ seconds }) => layerElapsed({ seconds, speed }) > activeUntil,
 			prepare: async ({ seconds, duration }) => {
-				const elapsed = (Math.round(seconds * 1e6) / 1e6) * speed;
+				const elapsed = layerElapsed({ seconds, speed });
 				const time = compositionTime({ elapsed, cycle, speed, loopStart });
 				const frame = { seconds, duration, time };
-				const timing = graph.timing(frame);
+				const clocksData = graph.timing(frame);
+				const timing =
+					captureLayer === undefined
+						? clocksData
+						: Buffer.concat([clocksData, Buffer.from([1])]);
 				const indices = images
 					? images(frame)
 					: selected.map(({ strips, fps }) =>
-							imageIndex({ time, span: cycle, fps, frames: strips[0].frames })
+							layerSequenceIndex({ time, cycle, fps, frames: strips[0].frames })
 						);
 				const clips = await videos.prepare({
 					indices: video

@@ -4,7 +4,10 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openVideoTexture } from "../qcut-independent-effect/video-texture.js";
 import { openFrameWorker } from "../qcut-independent-effect/lumi-session.js";
-import { lumiBinary } from "../qcut-independent-effect/lumi-host.js";
+import {
+	hasAcceleratedLumiRenderer,
+	lumiBinary,
+} from "../qcut-independent-effect/lumi-host.js";
 import { createPlateSampler } from "../qcut-independent-effect/plate-sampler.js";
 import * as media from "../native-pipeline/filters/filter-lab-media.js";
 
@@ -76,18 +79,26 @@ describe("streamed layer frames", () => {
 });
 describe.skipIf(process.platform !== "darwin")("planar video textures", () => {
 	it.each([
-		true,
-		false,
-	])("matches the reference sampler, packed alpha %s", async (packed) => {
-		const textureWidth = 12,
-			height = 6,
-			width = packed ? 6 : 12;
+		{ packed: true, textureWidth: 12 },
+		{ packed: false, textureWidth: 12 },
+		{ packed: false, textureWidth: 700 },
+		{ packed: false, textureWidth: 1000 },
+	])("samples a $textureWidth-wide clip with packed alpha $packed", async ({
+		packed,
+		textureWidth,
+	}) => {
+		const height = textureWidth === 1000 ? 10 : 6,
+			width = packed ? textureWidth / 2 : textureWidth;
 		const yuv = Buffer.from(
 			Array.from(
 				{ length: textureWidth * height * 1.5 },
 				(_, j) => 17 + ((17 * j) % 212)
 			)
 		);
+		if (textureWidth === 1000) {
+			yuv.fill(128);
+			for (let i = 0; i < textureWidth * height; i++) yuv[i] = i % 2 ? 235 : 16;
+		}
 		const expected = createPlateSampler({
 			width,
 			height,
@@ -122,6 +133,18 @@ void main(){pixel=texture(clip,vec2(vUv.x,1.-vUv.y));}`;
 			expect(
 				Math.max(...Array.from(out, (v, j) => Math.abs(v - expected[j])))
 			).toBeLessThanOrEqual(1);
+			if (textureWidth === 1000 && process.arch === "arm64") {
+				// With tight row strides these opposing high-contrast edges round the other way.
+				expect(out[396 * 4]).toBe(102);
+				expect(out[896 * 4]).toBe(229);
+				// Apple's software rasterizer rounds the lower triangle at x=520, the GPU at x=521.
+				const accelerated = await hasAcceleratedLumiRenderer();
+				const bottom = (height - 1) * width;
+				expect(out[520 * 4]).toBe(133);
+				expect(out[521 * 4]).toBe(123);
+				expect(out[(bottom + 520) * 4]).toBe(accelerated ? 133 : 134);
+				expect(out[(bottom + 521) * 4]).toBe(accelerated ? 122 : 123);
+			}
 			expect(await worker.draw({ input, seconds: 0.5, duration: 1 })).toEqual(
 				out
 			);

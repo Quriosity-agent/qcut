@@ -117,18 +117,14 @@ const profiles = [
 export function effectControls({ profile }: { profile: PresetControls }) {
 	const { slider, defaultValue, secondarySlider, secondaryDefault } = profile;
 	if (!slider) return [];
-	const parameters = [{ key: slider, defaultValue, minimum: 0, maximum: 1 }];
+	const parameters = [{ key: slider, defaultValue }];
 	if (secondarySlider && secondaryDefault !== undefined)
-		parameters.push({
-			key: secondarySlider,
-			defaultValue: secondaryDefault,
-			minimum: 0,
-			maximum: 1,
-		});
-	for (const { key, defaultValue } of profile.extraControls ?? []) {
-		parameters.push({ key, defaultValue, minimum: 0, maximum: 1 });
-	}
-	return parameters;
+		parameters.push({ key: secondarySlider, defaultValue: secondaryDefault });
+	parameters.push(...(profile.extraControls ?? []));
+	return parameters.map(({ key, defaultValue }) => {
+		const [minimum, maximum] = profile.controlRanges?.[key] ?? [0, 1];
+		return { key, defaultValue, minimum, maximum };
+	});
 }
 
 export function independentEffectLibrary({
@@ -162,6 +158,7 @@ export function independentEffectLibrary({
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
 		{ id: "39539", name: "扭曲", panel: "effects2", categoryIds: ["39539"] },
 		{ id: "7729", name: "氛围", panel: "effects2", categoryIds: ["7729"] },
+		{ id: "7733", name: "分屏", panel: "effects2", categoryIds: ["7733"] },
 		{ id: "7734", name: "自然", panel: "effects2", categoryIds: ["7734"] },
 		{ id: "38510", name: "潮酷", panel: "effects2", categoryIds: ["38510"] },
 		{ id: "39547", name: "光", panel: "effects2", categoryIds: ["39547"] },

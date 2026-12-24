@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import {
 	layerGraph,
 	poseClock,
@@ -74,6 +74,23 @@ describe("layer timing and placement", () => {
 	});
 });
 
+function deepComposition() {
+	const graph = layerGraph({ width: 1, height: 1 });
+	for (let index = 0; index < 48; index++) {
+		graph.place({ layer: index, pose: { opacity: index === 47 ? 0.5 : 1 } });
+	}
+	return graph;
+}
+
+it("bounds the pass list and keeps the last glow clock distinct", () => {
+	const graph = deepComposition();
+	expect(() => graph.place({ layer: 48 })).toThrow("Too many effect passes.");
+	expect(graph.passes).toHaveLength(48);
+	const clocks = graph.timing(frame);
+	expect(clocks.length).toBe(48 * 32);
+	expect(clocks.readFloatLE(48 * 32 - 4)).toBe(0.5);
+});
+
 async function draw({
 	graph,
 	pixels,
@@ -108,12 +125,40 @@ async function draw({
 }
 
 describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
+	// A source checkout compiles the GL helper on the first call.
+	beforeAll(async () => {
+		await lumiBinary();
+	}, 90_000);
+
+	it("sends the final clock through a deep render graph", async () => {
+		expect(
+			await draw({
+				graph: deepComposition(),
+				pixels: [],
+				input: [32, 64, 96, 254],
+			})
+		).toEqual([16, 32, 48, 127]);
+	});
 	it("uses the cubic soft-light shoulder below quarter intensity", async () => {
 		const graph = layerGraph({ width: 1, height: 1 });
 		graph.blend({ background: 0, foreground: -1, mode: "soft-light" });
 		expect(await draw({ graph, pixels: [[255, 255, 0, 255]] })).toEqual([
 			88, 128, 36, 255,
 		]);
+	}, 90000);
+	it("mixes straight RGB and coverage independently under a translucent matte", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		graph.adjust({ background: 0, foreground: -1, mask: -2 });
+		expect(
+			await draw({
+				graph,
+				input: [16, 32, 48, 96],
+				pixels: [
+					[64, 16, 32, 128],
+					[0, 0, 0, 128],
+				],
+			})
+		).toEqual([37, 26, 42, 112]);
 	}, 90000);
 	it("multiplies coverage once for a transparent layer and an inverted alpha matte", async () => {
 		const graph = layerGraph({ width: 1, height: 1 });

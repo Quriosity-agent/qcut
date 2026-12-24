@@ -12,6 +12,8 @@ interface FrameStamp {
 	duration: number;
 }
 interface History {
+	capture?: (frame: FrameStamp) => boolean;
+	holdUntilRewind?: boolean;
 	frameRate: number;
 	captures: {
 		source: number;
@@ -20,7 +22,12 @@ interface History {
 		indexed?: boolean;
 	}[];
 }
-export function historyStep({ frameRate }: { frameRate: number }) {
+export function historyStep({
+	capture,
+	frameRate,
+	holdUntilRewind,
+}: Pick<History, "capture" | "frameRate" | "holdUntilRewind">) {
+	if (capture) return (frame: FrameStamp) => (capture(frame) ? 0 : 1);
 	let previous: number | undefined;
 	let length: number | undefined;
 	return ({ seconds, duration }: { seconds: number; duration: number }) => {
@@ -31,12 +38,16 @@ export function historyStep({ frameRate }: { frameRate: number }) {
 		const repeat = seconds === previous && duration === length;
 		previous = seconds;
 		length = duration;
+		if (holdUntilRewind) return delta > 0 ? 1 : 0;
 		if (repeat) return 1;
 		return frameRate > 0 && Math.abs(delta - 1) < 0.001 ? 2 : 0;
 	};
 }
 export interface Stage {
+	enabledSlot?: number;
+	clockSize?: boolean;
 	sourceAlpha?: boolean;
+	depthClear?: "black" | "transparent";
 	vertex?: string;
 	history?: Record<string, { cache: number; age: number }>;
 	source: string;
@@ -149,6 +160,7 @@ export async function openGraphSession({
 	}: {
 		seconds: number;
 		duration: number;
+		historyChange?: number;
 	}) => readonly number[];
 }) {
 	const { textures, pixels } = await decodeMaterialTextures({
@@ -181,9 +193,14 @@ export async function openGraphSession({
 		prepare: ({ seconds, duration }) => {
 			const bytes = clockVectors * 16;
 			const timing = Buffer.alloc(bytes + (step ? 1 : 0));
-			for (const [i, value] of clock({ seconds, duration }).entries())
+			const historyChange = step?.({ seconds, duration });
+			for (const [i, value] of clock({
+				seconds,
+				duration,
+				historyChange,
+			}).entries())
 				timing.writeFloatLE(value, 4 * i);
-			if (step) timing[bytes] = step({ seconds, duration });
+			if (historyChange !== undefined) timing[bytes] = historyChange;
 			return streams
 				? streams.prepare({
 						seconds,
@@ -193,4 +210,14 @@ export async function openGraphSession({
 				: timing;
 		},
 	});
+}
+
+export function esFragment(plan: Parameters<typeof fragment>[0]) {
+	return fragment(plan)
+		.replace("#version 300 es", "")
+		.replace(
+			/layout\s*\(\s*location\s*=\s*0\s*\)\s*out\s+vec4\s+FragColor\s*;/,
+			"#define FragColor pixel\n"
+		)
+		.replace(/\bin\s+vec2\s+(uv0|texCoordinate)\s*;/, "#define $1 vUv\n");
 }

@@ -96,11 +96,17 @@ export function streamIndex({
 	)
 		throw new RangeError("Invalid sequence position.");
 	// Only direct frame seeks bypass the float32 clip duration used by time seeks.
-	if (!indexed)
-		return sequenceFrameIndex({
+	if (!indexed) {
+		if (pingPongFrom !== undefined && pingPongFrom !== 0)
+			throw new RangeError("Time-based sequence loops must start at zero.");
+		// The clip duration includes both held endpoints on a return trip.
+		const count = pingPongFrom === 0 ? frames * 2 : frames;
+		const phase = sequenceFrameIndex({
 			seconds,
-			profile: { frames, fps, initialSpeed: speed, hold },
+			profile: { frames: count, fps, initialSpeed: speed, hold },
 		});
+		return phase < frames ? phase : count - 1 - phase;
+	}
 	const index = Math.floor((Math.round(seconds * 1e6) / 1e6) * fps * speed);
 	if (pingPongFrom === undefined) return index % frames;
 	if (

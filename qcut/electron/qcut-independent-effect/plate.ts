@@ -56,8 +56,10 @@ export function createPlateClock({
 	frameRate,
 	loopStart = 0,
 	primeOnce = false,
+	wrapAtEnd = false,
 }: {
 	primeOnce?: boolean;
+	wrapAtEnd?: boolean;
 	profile: Pick<
 		PlatePreset,
 		| "fps"
@@ -103,10 +105,17 @@ export function createPlateClock({
 		if (looping) return 0;
 		const before = Math.floor((start * rate) / speed);
 		const first = localTime({ seconds: before / rate, speed });
-		const after =
-			cycleIndex({ elapsed: first }) >= lap
-				? first
-				: localTime({ seconds: (before + 1) / rate, speed });
+		const onBoundary = cycleIndex({ elapsed: first }) >= lap;
+		const after = onBoundary
+			? first
+			: localTime({ seconds: (before + 1) / rate, speed });
+		// If the previous sample rounded up to frame zero, the decoder is already primed.
+		if (wrapAtEnd) {
+			const previous = onBoundary
+				? localTime({ seconds: (before - 1) / rate, speed })
+				: first;
+			if (sourceFrame({ time: previous % cycle }) >= profile.frames) return 0;
+		}
 		return sourceFrame({ time: after % cycle }) === 0 ? 0 : 1;
 	}
 	let last = 0,
@@ -115,9 +124,10 @@ export function createPlateClock({
 		const elapsed = localTime({ seconds, speed });
 		const t = compositionTime({ elapsed, cycle, speed, loopStart });
 		const requested = sourceFrame({ time: t });
-		const target = looping
-			? requested % profile.frames
-			: Math.min(profile.frames - (profile.endHold ? 0 : 1), requested);
+		const target =
+			looping || wrapAtEnd
+				? requested % profile.frames
+				: Math.min(profile.frames - (profile.endHold ? 0 : 1), requested);
 		if (primeOnce) delay = elapsed < cycle ? 1 : 0;
 		else if (loopStart > 0) delay = 1;
 		else if (frameRate) delay = seekDelay({ elapsed, rate: frameRate });

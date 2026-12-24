@@ -1,3 +1,4 @@
+import { inverseLensCoefficients } from "./lens-polynomial.js";
 import { TRIMMED_CAMERA_PERIOD, ease } from "./camera-path.js";
 import { springCenter } from "./travel-spring.js";
 
@@ -46,8 +47,7 @@ function turn({ time }: { time: number }) {
 		time >= 1.84
 			? 0
 			: (77 - 74 * progress({ time, start: 0, end: 0.28 })) / 180;
-	const k1 = 14.77 * f ** 10 + 2.7 * f ** 3,
-		k2 = 3.82 * f ** 2.54 + 0.529 * f;
+	const [k1, k2] = inverseLensCoefficients({ turn: f });
 	const gain =
 		2 **
 		((7 *
