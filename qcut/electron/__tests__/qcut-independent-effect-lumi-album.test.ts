@@ -13,6 +13,7 @@ import {
 } from "../qcut-independent-effect/layer-album-mount.js";
 import { silverRain } from "../qcut-independent-effect/layer-album-rain.js";
 import { orbitSource } from "../qcut-independent-effect/layer-orbit.js";
+import { layerVideoClock } from "../qcut-independent-effect/layer-session.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 
 function fakePlan({
@@ -117,6 +118,34 @@ describe("Lumi album material profiles", () => {
 	});
 });
 describe("Lumi composite timing", () => {
+	it("wraps the rounded final movie sample without losing a decoder frame on seeks", () => {
+		const signal = LAYER_ALBUM_PRESETS.find((p) => p.kind === "broken-signal");
+		if (!signal) throw new Error("Missing signal layers.");
+		const timing = { duration: 3 - 0.00001, speed: 0.72 };
+		for (const clip of signal.clips) {
+			const clock = layerVideoClock({
+				clip,
+				timing: { ...timing, wrapAtEnd: true },
+				frameRate: 24,
+			});
+			for (const [index, expected] of [
+				[93, 4],
+				[45, 88],
+				[136, 89],
+				[91, 0],
+				[92, 2],
+				[46, 0],
+				[47, 2],
+				[137, 0],
+				[93, 4],
+			]) {
+				expect(clock({ seconds: index / 24 }).index).toBe(expected);
+			}
+			const clamped = layerVideoClock({ clip, timing, frameRate: 24 });
+			expect(clamped({ seconds: 91 / 24 }).index).toBe(88);
+			expect(clamped({ seconds: 92 / 24 }).index).toBe(1);
+		}
+	});
 	it("reconstructs the decoder delay on the first cycle after arbitrary seeks", () => {
 		const frame = insertClock({ frameRate: 24, speed: 1 });
 		expect(frame({ time: 1.875, seconds: 1.875 })).toBe(3);
