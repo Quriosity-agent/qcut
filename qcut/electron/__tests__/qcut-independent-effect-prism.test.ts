@@ -1,9 +1,9 @@
 // @vitest-environment node
+import { keyedPlateFrame } from "../qcut-independent-effect/layer-video.js";
 import { describe, expect, it } from "vitest";
 import {
 	isPrism,
 	nearestPlate,
-	prismFrame,
 } from "../qcut-independent-effect/layer-prism.js";
 import { LAYER_PRISM_PRESETS } from "../qcut-independent-effect/layer-prism-presets.js";
 
@@ -27,20 +27,20 @@ describe("rainbow flash overlay", () => {
 	});
 	it("floors the remapped video clock and primes only the first traversal", () => {
 		const clip = clips[1];
-		expect(prismFrame({ seconds: 0, sourceTime: 0.0147, rate: 1, clip })).toBe(
-			0
-		);
 		expect(
-			prismFrame({ seconds: 1 / 6, sourceTime: 0.1637, rate: 1, clip })
+			keyedPlateFrame({ seconds: 0, sourceTime: 0.0147, rate: 1, clip })
+		).toBe(0);
+		expect(
+			keyedPlateFrame({ seconds: 1 / 6, sourceTime: 0.1637, rate: 1, clip })
 		).toBe(3);
 		expect(
-			prismFrame({ seconds: 1 / 6, sourceTime: 0.1637, rate: 2, clip })
+			keyedPlateFrame({ seconds: 1 / 6, sourceTime: 0.1637, rate: 2, clip })
 		).toBe(8);
 		expect(
-			prismFrame({ seconds: 1.66, sourceTime: 1.665, rate: 2, clip })
+			keyedPlateFrame({ seconds: 1.66, sourceTime: 1.665, rate: 2, clip })
 		).toBe(9);
 		expect(
-			prismFrame({ seconds: 3 + 1 / 6, sourceTime: 0.1637, rate: 1, clip })
+			keyedPlateFrame({ seconds: 3 + 1 / 6, sourceTime: 0.1637, rate: 1, clip })
 		).toBe(4);
 	});
 });
