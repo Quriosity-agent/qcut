@@ -224,10 +224,10 @@ export async function openLayerSession({
 				activeUntil === undefined
 					? undefined
 					: ({ seconds }) => layerElapsed({ seconds, speed }) > activeUntil,
-			prepare: async ({ seconds, duration }) => {
+			prepare: async ({ seconds, duration, spectrum }) => {
 				const elapsed = layerElapsed({ seconds, speed });
 				const time = compositionTime({ elapsed, cycle, speed, loopStart });
-				const frame = { seconds, duration, time };
+				const frame = { seconds, duration, time, spectrum };
 				const clocksData = graph.timing(frame);
 				const timing =
 					captureLayer === undefined
