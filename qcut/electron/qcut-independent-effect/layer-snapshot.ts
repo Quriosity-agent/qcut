@@ -38,15 +38,19 @@ void main()`
 const fade = ({ seconds, duration }: FrameTime) =>
 	Math.min(1, Math.max(0, (Math.max(3, duration) - seconds) / 0.3));
 export function createSnapshotClock() {
-	// Each video primes on its first seek. Rewinding to frame zero clears the one-frame delay.
+	// Restarting the source primes every decoder. A composition wrap can keep a warm decoder.
 	const windows = [
 		{ start: 28, span: 7 },
 		{ start: 63, span: 7 },
 		{ start: 57, span: 20 },
 	].map((window) => ({ ...window, previous: -1, delay: 1 }));
-	return ({ time }: FrameTime) => {
+	return ({ time, seconds }: FrameTime) => {
 		const tick = time * 30;
 		return windows.map((window) => {
+			if (seconds === 0) {
+				window.previous = -1;
+				window.delay = 1;
+			}
 			const offset = tick - window.start;
 			if (offset < 0 || offset >= window.span) return 0;
 			const target = Math.floor(offset);
