@@ -1,4 +1,22 @@
 import {
+	SEEK_BLUE_FLASH_PRESETS,
+	type BlueFlashKind,
+	SEEK_GLITTER_PRESETS,
+	type GlitterKind,
+} from "./seek-lighting-animated-presets.js";
+import { LAYER_CARDS_GLOW_PRESETS } from "./layer-cards-glow-presets.js";
+import type { CardGlowKind } from "./layer-cards-glow.js";
+import { LAYER_NOISE_PRESETS } from "./layer-noise-presets.js";
+import type { NoiseKind } from "./layer-noise.js";
+import { SEEK_LIGHTING_PRESETS } from "./seek-lighting-presets.js";
+import type { LightingKind } from "./seek-lighting-presets.js";
+import { LAYER_CARDS_PRESETS } from "./layer-cards-presets.js";
+import type { CardsKind } from "./layer-cards.js";
+import { SEEK_IMAGING_PRESETS } from "./seek-imaging-presets.js";
+import type { ImagingKind } from "./seek-imaging.js";
+import { LAYER_WIPE_PRESETS } from "./layer-wipe-presets.js";
+import type { WipeKind } from "./layer-wipe.js";
+import {
 	SEEK_RECORDER_PRESETS,
 	type RecorderKind,
 } from "./seek-recorder-presets.js";
@@ -69,6 +87,14 @@ import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
+		| WipeKind
+		| ImagingKind
+		| CardsKind
+		| LightingKind
+		| NoiseKind
+		| GlitterKind
+		| CardGlowKind
+		| BlueFlashKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -127,6 +153,14 @@ export interface SeekPreset extends PresetControls {
 	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
+	...LAYER_WIPE_PRESETS,
+	...SEEK_IMAGING_PRESETS,
+	...LAYER_CARDS_PRESETS,
+	...SEEK_LIGHTING_PRESETS,
+	...LAYER_NOISE_PRESETS,
+	...SEEK_GLITTER_PRESETS,
+	...LAYER_CARDS_GLOW_PRESETS,
+	...SEEK_BLUE_FLASH_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
