@@ -72,6 +72,67 @@ struct Stage {
 
 namespace multipass {
 
+// Logical pass numbers are one-based. While a pass is drawing its inputs
+// must remain distinct from its target, including the last read of each.
+class TargetPool {
+    struct Slot {
+        int width, height;
+        GLuint output, framebuffer;
+        size_t lastRead;
+    };
+    std::vector<size_t> lastRead;
+    std::vector<Slot> slots;
+
+public:
+    bool plan(NSArray *passes, NSArray *cache) {
+        lastRead.resize(passes.count + 1);
+        size_t cursor = 0;
+        for (NSDictionary *pass in passes) {
+            if (![pass isKindOfClass:[NSDictionary class]] ||
+                ![pass[@"inputs"] isKindOfClass:[NSDictionary class]]) return false;
+            NSDictionary *inputs = pass[@"inputs"];
+            if (inputs.count > 16) return false;
+            for (NSNumber *source in inputs.allValues) {
+                if (![source isKindOfClass:[NSNumber class]]) return false;
+                int index = source.intValue;
+                if (index > int(cursor)) return false;
+                if (index > 0) lastRead[index] = cursor + 1;
+            }
+            ++cursor;
+        }
+        for (NSDictionary *entry in cache) {
+            if (![entry isKindOfClass:[NSDictionary class]]) return false;
+            NSNumber *source = entry[@"source"];
+            if (source && ![source isKindOfClass:[NSNumber class]]) return false;
+            int index = source.intValue;
+            if (index < 0 || index > int(cursor)) return false;
+            if (index) lastRead[index] = cursor + 1;
+        }
+        return true;
+    }
+
+    bool prepare(Stage& stage, size_t index, bool fullWrite, size_t& storage, size_t limit) {
+        // A history source can be read on the next frame, before an indexed
+        // capture. Variable-size targets also retain their own resize state.
+        const bool shared = fullWrite && !stage.clockSize && lastRead[index] < lastRead.size();
+        if (shared) {
+            for (auto& slot : slots) {
+                if (slot.lastRead >= index || slot.width != stage.width || slot.height != stage.height) continue;
+                stage.output = slot.output;
+                stage.framebuffer = slot.framebuffer;
+                slot.lastRead = lastRead[index];
+                return true;
+            }
+        }
+        storage += size_t(stage.width)*stage.height*4;
+        if (storage > limit) return false;
+        stage.output = texture(stage.width, stage.height);
+        stage.framebuffer = target(stage.output);
+        if (shared) slots.push_back({stage.width,stage.height,stage.output,stage.framebuffer,lastRead[index]});
+        return true;
+    }
+};
+
 static int run(NSDictionary *config, int width, int height) {
     constexpr int maxPasses = 48;
     NSArray *textures = config[@"textures"], *passes = config[@"passes"];
@@ -89,6 +150,8 @@ static int run(NSDictionary *config, int width, int height) {
     NSArray *cache = config[@"history"];
     if (cache && (![cache isKindOfClass:[NSArray class]] || cache.count > 8)) return 15;
     std::vector<History> history(cache.count);
+    TargetPool pool;
+    if (!pool.plan(passes,cache)) return 15;
     GLuint vao;
     glGenVertexArrays(1, &vao);
     glBindVertexArray(vao);
@@ -125,9 +188,7 @@ static int run(NSDictionary *config, int width, int height) {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
     }
     for (NSDictionary *pass in passes) {
-        if (![pass isKindOfClass:[NSDictionary class]] ||
-            ![pass[@"source"] isKindOfClass:[NSString class]] ||
-            ![pass[@"inputs"] isKindOfClass:[NSDictionary class]]) return 15;
+        if (![pass[@"source"] isKindOfClass:[NSString class]]) return 15;
         Stage stage;
         stage.width = pass[@"width"] ? [pass[@"width"] intValue] : width;
         stage.height = pass[@"height"] ? [pass[@"height"] intValue] : height;
@@ -140,8 +201,6 @@ static int run(NSDictionary *config, int width, int height) {
         stage.frameHeight = stage.height;
         stage.slot = [pass[@"clockSlot"] intValue];
         if (stage.slot < 0 || stage.slot >= slots) return 15;
-        storage += size_t(stage.width)*stage.height*4;
-        if (storage > maxStorage) return 15;
         NSString *vertex = pass[@"vertex"];
         if (vertex && (![vertex isKindOfClass:[NSString class]] || !vertex.length)) return 15;
         stage.custom = vertex != nil;
@@ -160,9 +219,8 @@ static int run(NSDictionary *config, int width, int height) {
         if (inputs.count + reads.count > 16) return 15;
         for (NSString *name in inputs) {
             // Zero is the source frame. Positive indices reference earlier passes, negative indices package textures.
-            if (![inputs[name] isKindOfClass:[NSNumber class]]) return 15;
             int index = [inputs[name] intValue];
-            if (index > int(stages.size()) || index < -int(images.size())) return 15;
+            if (index < -int(images.size())) return 15;
             GLuint binding = index > 0 ? stages[index-1].output : index < 0 ? images[-index-1] : original;
             glUniform1i(glGetUniformLocation(stage.program, name.UTF8String), GLint(stage.inputs.size()));
             stage.inputs.push_back(binding);
@@ -176,8 +234,8 @@ static int run(NSDictionary *config, int width, int height) {
             stage.reads.push_back({stage.inputs.size(),size_t(slot),age});
             stage.inputs.push_back(original);
         }
-        stage.output = texture(stage.width, stage.height);
-        stage.framebuffer = target(stage.output);
+        const bool writesAll = stage.custom || ![pass[@"source"] containsString:@"discard"];
+        if (!pool.prepare(stage,stages.size()+1,writesAll,storage,maxStorage)) return 15;
         if (!stage.framebuffer) return 4;
         stages.push_back(stage);
     }
