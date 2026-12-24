@@ -4,19 +4,32 @@ import { layerAnimation } from "./layer-animation.js";
 import { layerShader, type FrameTime } from "./layer-composition.js";
 import type { KineticPlan } from "./layer-kinetic.js";
 
-export function spinSource({ bytes }: { bytes: Buffer }) {
+export function spinSource({
+	bytes,
+	identityInput,
+}: {
+	bytes: Buffer;
+	identityInput?: "inputImageTexture" | "u_inputImageTexture";
+}) {
+	const idle = identityInput
+		? `
+ if(qClock==vec4(0.,0.,1.,0.)&&qExtra==qClock){
+ pixel=texture(${identityInput},vUv);
+ return;
+ }`
+		: "";
 	return fragment({ bytes })
 		.replaceAll(/u_rotationFloatVector\[([0-5])\]/g, "angle($1.)")
 		.replaceAll(/u_positionVec2Vector\[([0-5])\]/g, "pose($1.).xy")
 		.replaceAll(/u_scaleVec2Vector\[([0-5])\]/g, "pose($1.).zz")
 		.replaceAll(/u_pivotVec2Vector\[([0-5])\]/g, "vec2(0.)")
 		.replace(
-			"void main()",
+			/void main\(\)\s*\{/,
 			`
  float fraction(float i){return (i/5.);}
  vec4 pose(float i){return mix(qExtra,qClock,fraction(i));}
  float angle(float i){return pose(i).w;}
- void main()`
+ void main(){${idle}`
 		);
 }
 export function kineticSpin(plan: KineticPlan) {
