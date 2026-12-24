@@ -162,6 +162,7 @@ export function independentEffectLibrary({
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
 		{ id: "39539", name: "扭曲", panel: "effects2", categoryIds: ["39539"] },
 		{ id: "7729", name: "氛围", panel: "effects2", categoryIds: ["7729"] },
+		{ id: "7733", name: "分屏", panel: "effects2", categoryIds: ["7733"] },
 		{ id: "7734", name: "自然", panel: "effects2", categoryIds: ["7734"] },
 		{ id: "38510", name: "潮酷", panel: "effects2", categoryIds: ["38510"] },
 		{ id: "39547", name: "光", panel: "effects2", categoryIds: ["39547"] },
