@@ -4,7 +4,7 @@ export function topDownSampler({
 	sampler,
 }: {
 	source: string;
-	sampler: "u_blurMidTexture" | "u_inputTexture";
+	sampler: "u_blurMidTexture" | "u_inputTexture" | "u_mask_wb";
 }) {
 	const main = "void main()";
 	const lookup = new RegExp("texture2D\\(\\s*" + sampler + "\\s*,", "g");
