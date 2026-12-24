@@ -1,3 +1,6 @@
+import { isPortal, openPortal } from "./layer-portal.js";
+import { isMontage, openMontage } from "./seek-montage.js";
+import { isKinetic, openKinetic } from "./layer-kinetic.js";
 import { isCollection, openCollection } from "./seek-collection.js";
 import { isPuzzle, openPuzzle } from "./layer-puzzle.js";
 import { isAlbum, openAlbum } from "./seek-album.js";
@@ -280,6 +283,12 @@ export async function openSeekSession({
 		return openPuzzle({ ...session, kind: profile.kind });
 	if (isCollection(profile.kind))
 		return openCollection({ ...session, kind: profile.kind });
+	if (isKinetic(profile.kind))
+		return openKinetic({ ...session, kind: profile.kind });
+	if (isMontage(profile.kind))
+		return openMontage({ ...session, kind: profile.kind });
+	if (isPortal(profile.kind))
+		return openPortal({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
