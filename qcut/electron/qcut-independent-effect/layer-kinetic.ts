@@ -1,3 +1,4 @@
+import { inverseLensCoefficients } from "./lens-polynomial.js";
 import { kineticSmoothing } from "./layer-kinetic-track.js";
 import { prismBounce } from "./layer-kinetic-bounce.js";
 import { flarePulse } from "./layer-kinetic-pulse.js";
@@ -371,7 +372,7 @@ function punchPull(plan: KineticPlan) {
 				// These tracks reach 130° (pincushion) and 20° (barrel), below the next polynomial segment.
 				const t = (angle(f) * distortion) / 180;
 				return inverse
-					? [14.77 * t ** 10 + 2.7 * t ** 3, 3.82 * t ** 2.54 + 0.529 * t]
+					? inverseLensCoefficients({ turn: t })
 					: [0, 22.759 * t ** 3.167 + 0.431 * t];
 			},
 		});
