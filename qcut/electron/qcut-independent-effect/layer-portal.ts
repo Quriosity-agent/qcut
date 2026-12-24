@@ -185,7 +185,12 @@ export function portalTiming({
 		if (clips.length !== 1) throw new Error("Missing displacement movie.");
 		return {
 			clips: clips.map((clip) => ({ ...clip, keyDuration: 2 })),
-			timing: { speed, duration: 59 / 30, loopStart: 1 / 3 },
+			// Keep the authored decimal times. Rounding to thirds selects the next loop at 82 s.
+			timing: {
+				speed,
+				duration: 1.96666666666667,
+				loopStart: 0.33333333333333,
+			},
 		};
 	}
 	if (clips.length !== 2) throw new Error("Missing record or matte movie.");
