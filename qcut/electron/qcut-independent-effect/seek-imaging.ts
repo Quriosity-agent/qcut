@@ -1,5 +1,7 @@
+import { roundLattice, turbulenceUniforms } from "./seek-turbulence.js";
 import type { LayerSession } from "./layer-session.js";
 import {
+	esFragment,
 	fragment,
 	materialStages,
 	openGraphSession,
@@ -92,15 +94,7 @@ function verticalFlash({
 }
 function guidedSharpen({ width, height, values, shaders }: GraphInputs) {
 	const [blur = 0, sharp = 0.3, size = 0.12, range = 1, filter = 0.7] = values;
-	const sources = shaders.map((bytes) =>
-		fragment({ bytes })
-			.replace("#version 300 es", "")
-			.replace(
-				/layout\(location = 0\) out vec4 FragColor;/,
-				"#define FragColor pixel"
-			)
-			.replace(/in\s+vec2 uv0;/, "#define uv0 vUv")
-	);
+	const sources = shaders.map((bytes) => esFragment({ bytes }));
 	const passes: Stage[] = [];
 	const half = reducedSize({ width, height });
 	function add({
@@ -328,29 +322,10 @@ function spirit({ width, height, values, animation, shaders }: GraphInputs) {
 	stage({
 		index: 3,
 		inputs: { inputImageTexture: exposed },
-		uniforms: {
-			u_Complexity: 1,
-			u_Cycle: 100,
-			u_Brightness: 0,
-			u_Range: 0.3,
-			u_Scale: [1.66, 1.66],
-			u_Offset: [0, 0],
-			u_Rotate: 0,
-			u_SubImpact: 0.6,
-			u_SubScale: 56,
-			u_SubRotate: 0,
-			u_SubOffset: [0, 0],
-			u_type: 0,
-			u_fix_type: 0,
-			motion_tile_type: 3,
-		},
+		uniforms: turbulenceUniforms({ scale: 1.66, tile: 3 }),
 		replace: { u_Contrast: "qDetail.z", u_Evolution: "qDetail.w" },
 	});
-	// A single rounding of the lattice scale matches the Metal gradient field.
-	passes[3].source = passes[3].source.replaceAll(
-		/34\.532\+(evol\d)\*n2/g,
-		"fma($1,n2,34.532)"
-	);
+	passes[3].source = roundLattice({ source: passes[3].source });
 	return { passes, clock };
 }
 const imagingGraphs = {
