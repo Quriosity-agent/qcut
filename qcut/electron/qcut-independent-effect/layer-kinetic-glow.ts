@@ -60,6 +60,8 @@ export function splitChannelGlow({
 	color = [1, 1, 1],
 	pattern,
 	horizontalSpread,
+	maskMix,
+	tint,
 	tone,
 	mirror = false,
 	dither,
@@ -77,6 +79,8 @@ export function splitChannelGlow({
 	color?: number | number[];
 	pattern?: number;
 	horizontalSpread?: (f: FrameTime) => number;
+	maskMix?: (f: FrameTime) => number;
+	tint?: { hChange: number; colIns: number; brightnessIns: number };
 	tone?: (f: FrameTime) => readonly [number, number, number, number];
 	mirror?: boolean;
 	dither?: number;
@@ -86,12 +90,16 @@ export function splitChannelGlow({
 	const { radii, sigma } = channelWeights({ radius: spread * w, channels });
 	const selected = graph.stage({
 		...size,
-		source: fragment({ bytes: mask }).replace(/\bsmooth\b/g, "qSmooth"),
+		source: fragment({
+			bytes: mask,
+			replace: maskMix ? { glowFromAlpha: "qClock.x" } : {},
+		}).replace(/\bsmooth\b/g, "qSmooth"),
 		inputs: { inputTexture: layer },
+		...(maskMix ? { clock: (f: FrameTime) => [maskMix(f)] } : {}),
 		uniforms: {
 			threshold,
 			color: [0, 0, 0],
-			glowFromAlpha: 0,
+			...(maskMix ? {} : { glowFromAlpha: 0 }),
 		},
 	});
 	function pair({ x, y, max }: { x: Buffer; y: Buffer; max: number }) {
@@ -170,6 +178,7 @@ export function splitChannelGlow({
 			lightBackground: 0,
 			bgBrightness: 1,
 			bgTextureSize: [1, 1],
+			...tint,
 		},
 		clock: (f) => [brightness(f), ...(tone ? tone(f) : [])],
 	});
