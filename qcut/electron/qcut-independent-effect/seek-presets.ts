@@ -1,3 +1,5 @@
+import { LAYER_APERTURE_PRESETS } from "./layer-aperture-presets.js";
+import type { ApertureKind } from "./layer-aperture.js";
 import { LAYER_CINEMA_PRESETS } from "./layer-cinema-presets.js";
 import type { CinemaKind } from "./layer-cinema.js";
 import { LAYER_PRISM_PRESETS } from "./layer-prism-presets.js";
@@ -152,6 +154,7 @@ export interface SeekPreset extends PresetControls {
 		| HdrKind
 		| PrismKind
 		| CinemaKind
+		| ApertureKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -237,6 +240,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_HDR_PRESETS,
 	...LAYER_PRISM_PRESETS,
 	...LAYER_CINEMA_PRESETS,
+	...LAYER_APERTURE_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
