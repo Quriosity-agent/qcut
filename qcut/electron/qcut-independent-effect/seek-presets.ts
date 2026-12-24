@@ -1,3 +1,5 @@
+import { LAYER_VHS_PRESETS } from "./layer-vhs-presets.js";
+import type { VhsKind } from "./layer-vhs.js";
 import { SEEK_FLIP_PRESETS } from "./seek-flip-presets.js";
 import type { FlipKind } from "./seek-flip.js";
 import { LAYER_BENT_PRESETS } from "./layer-bent-presets.js";
@@ -224,6 +226,7 @@ export interface SeekPreset extends PresetControls {
 		| StutterKind
 		| BentKind
 		| FlipKind
+		| VhsKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -333,6 +336,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_STUTTER_PRESETS,
 	...LAYER_BENT_PRESETS,
 	...SEEK_FLIP_PRESETS,
+	...LAYER_VHS_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
