@@ -1,3 +1,5 @@
+import { LAYER_UNLOCK_PRESETS } from "./layer-unlock-presets.js";
+import type { UnlockKind } from "./layer-unlock.js";
 import { LAYER_ORB_PRESETS } from "./layer-orb-presets.js";
 import type { OrbKind } from "./layer-orb.js";
 import { LAYER_BARS_PRESETS } from "./layer-bars-presets.js";
@@ -203,6 +205,7 @@ export interface SeekPreset extends PresetControls {
 		| HaloKind
 		| BarsKind
 		| OrbKind
+		| UnlockKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -305,6 +308,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_HALO_PRESETS,
 	...LAYER_BARS_PRESETS,
 	...LAYER_ORB_PRESETS,
+	...LAYER_UNLOCK_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
