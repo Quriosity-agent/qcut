@@ -13,6 +13,7 @@ describe("Lumi video composites", () => {
 	it("keeps the record video on its container timeline across jumps", () => {
 		const { clips, timing } = portalTiming({ ...record, speed: 0.72 });
 		expect(clips[0]).toBe(record.clips[0]);
+		expect(timing.duration).toBe(3);
 		expect(clips[1].fps).toBeCloseTo(29.92021, 4);
 		expect(record.clips[1].fps).toBe(30);
 		const clock = layerVideoClock({ clip: clips[1], frameRate: 24, timing });
@@ -25,7 +26,7 @@ describe("Lumi video composites", () => {
 		const { clips, timing } = portalTiming(fault);
 		expect(clips[0]).toMatchObject({ keyDuration: 2, frames: 60 });
 		expect(timing).toMatchObject({
-			duration: 59 / 30 - 0.00001,
+			duration: 59 / 30,
 			loopStart: 1 / 3,
 		});
 		expect(faultControls({ values: [] })).toEqual({
