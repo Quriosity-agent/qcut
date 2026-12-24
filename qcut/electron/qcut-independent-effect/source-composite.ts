@@ -1,13 +1,20 @@
 import type { EffectSession } from "./session.js";
 
-export function sourceOverStage({ layer }: { layer: number }) {
+export function sourceOverStage({
+	layer,
+	flipRenderedY = false,
+}: {
+	layer: number;
+	flipRenderedY?: boolean;
+}) {
+	const uv = flipRenderedY ? "vec2(vUv.x,1.-vUv.y)" : "vUv";
 	return {
 		source: `#version 410 core
 in vec2 vUv;
 out vec4 pixel;
 uniform sampler2D original, rendered;
 void main(){
-  vec4 top=texture(rendered,vUv);
+  vec4 top=texture(rendered,${uv});
   pixel=top+texture(original,vUv)*(1.-top.a);
 }`,
 		inputs: { original: 0, rendered: layer },
