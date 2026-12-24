@@ -33,8 +33,9 @@ export interface KineticPlan {
 	animation?: Buffer | null;
 	stages: readonly Buffer[];
 }
-function kineticGlow({
-	kind,
+export function kineticGlow({
+	sourceAlpha,
+	quality,
 	graph,
 	width,
 	height,
@@ -43,14 +44,16 @@ function kineticGlow({
 	threshold,
 	radius,
 	intensity,
-}: KineticPlan & {
+}: Pick<KineticPlan, "graph" | "width" | "height" | "stages"> & {
+	quality?: number;
+	sourceAlpha?: boolean;
 	layer: number;
 	threshold: (f: FrameTime) => number;
 	radius: number;
 	intensity: (f: FrameTime) => number;
 }) {
 	const scale =
-		kind === "punch-pull" ? 0.075 + 0.225 * 0.111571 : 1 - radius / 200;
+		quality === undefined ? 1 - radius / 200 : 0.075 + 0.225 * quality;
 	const reduced = {
 		width: Math.max(1, Math.floor(width * scale)),
 		height: Math.max(1, Math.floor(height * scale)),
@@ -82,6 +85,7 @@ function kineticGlow({
 		});
 	}
 	return graph.stage({
+		sourceAlpha,
 		source: fragment({ bytes: blend, replace: { u_intensity: "qClock.x" } }),
 		inputs: { u_inputTexture: layer, u_blurTexture: blurred },
 		uniforms: { u_glowColors: 0, u_show: 0, u_blendMode: 0 },
@@ -395,6 +399,7 @@ function punchPull(plan: KineticPlan) {
 	const lit = kineticGlow({
 		...plan,
 		layer: mix,
+		quality: 0.111571,
 		threshold: smooth({ initial: 1, value: threshold }),
 		radius: 100,
 		intensity: () => 0.71 * (light === undefined ? 1 : light * 1.25),
