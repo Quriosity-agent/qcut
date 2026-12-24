@@ -165,6 +165,42 @@ describe("Independent footage layer compositions", () => {
 			expect(scale).toBeLessThan(0.626);
 		}
 	});
+	it("keeps sunlit-door glow and animated blur without a plate for the three transparent layouts", () => {
+		for (const aspect of ["9_16", "5.8", "4_3"]) {
+			const { graph, timing, clips } = plan({
+				kind: "sunlit-door",
+				aspect,
+				values: [0.72, 1],
+			});
+			expect(timing.speed).toBe(0.72);
+			expect(clips).toEqual([]);
+			expect(graph.passes.some(({ inputs }) => "u_glowTexture" in inputs)).toBe(
+				true
+			);
+			expect(graph.passes.at(-2)?.inputs).toHaveProperty("halfImage");
+			const radius = (graph.passes.length - 2) * 32;
+			const at = ({ time }: { time: number }) =>
+				graph.timing({ seconds: time, time, duration: 4 }).readFloatLE(radius);
+			expect(at({ time: 0 })).not.toBe(at({ time: 2 }));
+		}
+	});
+	it("uses the matching sunlit-door video in each visible layout even at zero light intensity", () => {
+		for (const [aspect, file] of [
+			["1_1", "1.1.mp4"],
+			["16_9", "16.9.mp4"],
+			["2.35_1", "2.35.mp4"],
+			["3_4", "3.4.mp4"],
+		]) {
+			const { clips } = plan({
+				kind: "sunlit-door",
+				aspect,
+				values: [0, 0],
+			});
+			expect(clips).toMatchObject([
+				{ file: "AmazingFeature/resource/video/" + file, packed: true },
+			]);
+		}
+	});
 	it("does not reset the interference grain clock at the video wrap", () => {
 		const { graph } = plan({ kind: "glitch-static" });
 		const before = graph.timing({ seconds: 0, time: 0, duration: 5 });
