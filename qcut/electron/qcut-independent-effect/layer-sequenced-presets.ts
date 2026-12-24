@@ -1,4 +1,7 @@
+import { ZOOM_ENTRANCE_PRESET } from "./layer-zoom-entrance-preset.js";
+
 export const LAYER_SEQUENCED_PRESETS = [
+	ZOOM_ENTRANCE_PRESET,
 	{
 		"family": "seek",
 		"kind": "dynamic-trails",
