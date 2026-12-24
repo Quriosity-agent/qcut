@@ -1,3 +1,5 @@
+import { LAYER_SCAN_PRESETS } from "./layer-scan-presets.js";
+import type { ScanKind } from "./layer-scan.js";
 import { LAYER_TUNNEL_PRESETS } from "./layer-tunnel-presets.js";
 import type { TunnelKind } from "./layer-tunnel.js";
 import { LAYER_HANDHELD_PRESETS } from "./layer-handheld-presets.js";
@@ -260,6 +262,7 @@ export interface SeekPreset extends PresetControls {
 		| SceneSolidKind
 		| HandheldKind
 		| TunnelKind
+		| ScanKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -381,6 +384,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SCENE_SOLID_PRESETS,
 	...LAYER_HANDHELD_PRESETS,
 	...LAYER_TUNNEL_PRESETS,
+	...LAYER_SCAN_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
