@@ -1,3 +1,5 @@
+import { LAYER_WHIRL_PRESETS } from "./layer-whirl-presets.js";
+import type { WhirlKind } from "./layer-whirl.js";
 import { LAYER_HAZE_PRESETS } from "./layer-haze-presets.js";
 import type { HazeKind } from "./layer-haze.js";
 import { SEEK_LIVE_INTRO_PRESETS } from "./seek-live-intro-presets.js";
@@ -212,6 +214,7 @@ export interface SeekPreset extends PresetControls {
 		| UnlockKind
 		| LiveIntroKind
 		| HazeKind
+		| WhirlKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -317,6 +320,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_UNLOCK_PRESETS,
 	...SEEK_LIVE_INTRO_PRESETS,
 	...LAYER_HAZE_PRESETS,
+	...LAYER_WHIRL_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
