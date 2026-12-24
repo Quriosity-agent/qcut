@@ -297,6 +297,27 @@ export function layerGraph({
 			],
 		});
 	}
+	function adjust({
+		background,
+		foreground,
+		mask,
+	}: {
+		background: number;
+		foreground: number;
+		mask: number;
+	}) {
+		return stage({
+			source: layerShader({
+				body: `
+uniform sampler2D background,foreground,maskImage;
+void main(){
+ pixel=mix(texture(background,vUv),texture(foreground,vUv),texture(maskImage,vUv).a);
+}`,
+			}),
+			inputs: { background, foreground, maskImage: mask },
+			uniforms: {},
+		});
+	}
 	function timing(frame: FrameTime) {
 		const data = Buffer.alloc(32 * clocks.length);
 		for (const [slot, clock] of clocks.entries()) {
@@ -308,6 +329,6 @@ export function layerGraph({
 		}
 		return data;
 	}
-	return { passes, geometry, stage, place, blend, timing };
+	return { passes, geometry, stage, place, blend, adjust, timing };
 }
 export type LayerGraph = ReturnType<typeof layerGraph>;
