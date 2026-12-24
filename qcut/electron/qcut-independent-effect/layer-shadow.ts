@@ -41,10 +41,12 @@ export function shadowPass({
 		inputs: { u_inputTexture: layer },
 		uniforms: { u_scale: scale },
 	});
-	for (const dir of [
-		[1, 0],
-		[0, 1],
-	]) {
+	for (const dir of radius === 0
+		? []
+		: [
+				[1, 0],
+				[0, 1],
+			]) {
 		packed = graph.stage({
 			source: fragment({ bytes: blur }).replace(
 				"#define v_p vUv",
