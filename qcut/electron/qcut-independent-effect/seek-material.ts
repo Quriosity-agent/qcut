@@ -1,3 +1,4 @@
+import { isSceneBeat, openSceneBeat } from "./scene-beat.js";
 import { isSnapshot, openSnapshot } from "./layer-snapshot.js";
 import { isScan, openScan } from "./layer-scan.js";
 import { isTunnel, openTunnel } from "./layer-tunnel.js";
@@ -418,6 +419,8 @@ export async function openSeekSession({
 	if (isScan(profile.kind)) return openScan({ ...session, kind: profile.kind });
 	if (isSnapshot(profile.kind))
 		return openSnapshot({ ...session, kind: profile.kind });
+	if (isSceneBeat(profile.kind))
+		return openSceneBeat({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
