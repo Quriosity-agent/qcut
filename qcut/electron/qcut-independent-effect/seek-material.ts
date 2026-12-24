@@ -1,3 +1,4 @@
+import { isHaze, openHaze } from "./layer-haze.js";
 import { isLiveIntro, openLiveIntro } from "./seek-live-intro.js";
 import { isUnlock, openUnlock } from "./layer-unlock.js";
 import { isOrb, openOrb } from "./layer-orb.js";
@@ -367,6 +368,7 @@ export async function openSeekSession({
 		return openUnlock({ ...session, kind: profile.kind });
 	if (isLiveIntro(profile.kind))
 		return openLiveIntro({ ...session, kind: profile.kind });
+	if (isHaze(profile.kind)) return openHaze({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
