@@ -13,6 +13,8 @@ interface GlowPlan {
 	quality?: number;
 	iterations?: number;
 	threshold?: number;
+	thresholdSmooth?: number;
+
 	ratio?: number;
 	gamma?: number;
 }
@@ -60,12 +62,15 @@ export function deepGlow({
 	quality = 1,
 	iterations = 8,
 	threshold = 0,
+	thresholdSmooth = 0,
 	ratio = 1,
 	gamma = 2,
 }: GlowPlan) {
 	if (
 		!post ||
-		![width, height, threshold, quality, gamma, ratio].every(Number.isFinite) ||
+		![width, height, threshold, thresholdSmooth, quality, gamma, ratio].every(
+			Number.isFinite
+		) ||
 		(typeof exposure === "number" && !Number.isFinite(exposure)) ||
 		!Number.isInteger(iterations) ||
 		iterations < 1 ||
@@ -88,7 +93,7 @@ export function deepGlow({
 		inputs: { u_inputTex: layer },
 		uniforms: {
 			u_threshold: threshold,
-			u_thresholdSmooth: 0,
+			u_thresholdSmooth: thresholdSmooth,
 			u_greyScale: 0,
 			u_gamma: 1,
 			u_gammaValue: gamma,
