@@ -103,7 +103,7 @@ static int run(NSDictionary *config, int width, int height) {
         int w = [item[@"width"] intValue], h = [item[@"height"] intValue];
         if (w < 1 || h < 1 || w > 4096 || h > 4096) return 15;
         storage += size_t(w)*h*4;
-        if ([item[@"yuv420p"] boolValue]) storage += size_t(VideoSurface::pitch(w))*h*3/2;
+        if ([item[@"yuv420p"] boolValue]) storage += size_t(VideoSurface::pitch(w) + VideoSurface::pitch(w/2))*h;
         if (storage > maxStorage) return 15;
         if ([item[@"yuv420p"] boolValue]) {
             if (![item[@"stream"] boolValue] || w%2 || h%2) return 15;
