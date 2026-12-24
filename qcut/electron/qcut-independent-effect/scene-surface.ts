@@ -33,3 +33,21 @@ export function sceneGrid() {
 		},
 	};
 }
+
+export const sceneFocalLength = Math.fround(2.0013144);
+export function sceneFaces({ count }: { count: number }) {
+	if (!Number.isInteger(count) || count < 1 || count > 128)
+		throw new Error("Invalid scene face count.");
+	const points = new Float32Array(count * 16);
+	const indices = new Uint16Array(count * 6);
+	for (let i = 0; i < count; i++) {
+		const j = i * 4;
+		for (let k = 0; k < 4; k++)
+			points.set([1 - (k & 1), k >> 1, i, 0], (j + k) * 4);
+		indices.set([j, j + 2, j + 1, j + 2, j + 3, j + 1], i * 6);
+	}
+	return {
+		points: Buffer.from(points.buffer),
+		indices: Buffer.from(indices.buffer),
+	};
+}
