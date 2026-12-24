@@ -6,7 +6,10 @@ import {
 	type PulseSeekMaterial,
 } from "../qcut-independent-effect/layer-pulse-seek.js";
 import { LAYER_PULSE_SEEK_PRESETS } from "../qcut-independent-effect/layer-pulse-seek-presets.js";
-import { repeatRate } from "../qcut-independent-effect/layer-pulse-repeat.js";
+import {
+	repeatRate,
+	repeatVideoFrame,
+} from "../qcut-independent-effect/layer-pulse-repeat.js";
 
 const material: PulseSeekMaterial = {
 	kind: "spectrum-phantom",
@@ -19,6 +22,10 @@ const material: PulseSeekMaterial = {
 function stamp(frame: number) {
 	return { seconds: frame / material.frameRate, duration: 3 };
 }
+import {
+	analogShutdown,
+	shutdownPhase,
+} from "../qcut-independent-effect/layer-pulse-shutdown.js";
 describe("Seek feedback and motion profiles", () => {
 	it("admits only registered, pinned packages", () => {
 		for (const p of LAYER_PULSE_SEEK_PRESETS) {
@@ -76,6 +83,36 @@ describe("Seek feedback and motion profiles", () => {
 		expect(repeatRate({ speed: 0.125 })).toBeCloseTo(0.5);
 		expect(repeatRate({ speed: 1 / 3 })).toBe(1);
 		expect(repeatRate({ speed: 1 })).toBe(2);
+	});
+	it("primes the 30 fps overlay only on the first six second loop", () => {
+		expect(
+			[0, 1, 179, 180, 181, 359, 360].map((frame) =>
+				repeatVideoFrame({ elapsed: frame / 30 })
+			)
+		).toEqual([0, 0, 178, 0, 1, 179, 0]);
+	});
+	it("reproduces the shutdown offsets without advancing a paused draw", () => {
+		const { clock, indices } = analogShutdown({
+			...material,
+			kind: "analog-shutdown",
+			frameRate: 12,
+		});
+		const frame = (i: number) => ({ seconds: i / 12, duration: 4 });
+		expect(clock(frame(0)).slice(0, 2)).toEqual([0.01, 139 / 6000]);
+		expect(clock(frame(0)).slice(0, 2)).toEqual([0.01, 139 / 6000]);
+		expect(clock(frame(1)).slice(0, 2)).toEqual([0.08, 238 / 6000]);
+		expect(clock(frame(2)).slice(0, 5)).toEqual([
+			0.06,
+			165 / 6000,
+			0.005,
+			0,
+			180,
+		]);
+		expect(clock(frame(3)).slice(0, 4)).toEqual([0.06, 165 / 6000, 0.005, 1]);
+		expect(indices(frame(3))).toEqual([4]);
+		expect(indices(frame(0))).toEqual([9]);
+		expect(clock(frame(0)).slice(0, 2)).toEqual([0.01, 139 / 6000]);
+		expect(shutdownPhase({ seconds: 1.2 })).toBe(0);
 	});
 	it("requires the camera package's animation table", () => {
 		expect(() =>
