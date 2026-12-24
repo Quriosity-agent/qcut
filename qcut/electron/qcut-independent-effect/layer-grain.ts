@@ -15,6 +15,7 @@ export function filmGrain({
 	intensity,
 	channelGain = 1,
 	brightness = 0,
+	contrast = 1,
 	seed = (frame: FrameTime) => grainTime(frame) / 10,
 	reduction,
 	combine,
@@ -28,6 +29,7 @@ export function filmGrain({
 	intensity: number;
 	channelGain?: number;
 	brightness?: number;
+	contrast?: number;
 	seed?: (frame: FrameTime) => number;
 	combine: 0 | 3 | 4;
 	reduction?: { quality: number; bytes: Buffer };
@@ -61,7 +63,7 @@ export function filmGrain({
 			u_scaleB: 1,
 			u_monochrome: 0,
 			u_Brightness: brightness,
-			u_Contrast: 1,
+			u_Contrast: contrast,
 			u_Saturation: 0.5,
 			u_onlyNoise: Number(downsample),
 			...(downsample ? {} : blend),
