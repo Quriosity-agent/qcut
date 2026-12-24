@@ -8,6 +8,10 @@ export function repeatRate({ speed }: { speed?: number }) {
 	if (speed === 0) return 0;
 	return speed < 1 / 3 ? 0.2 + 2.4 * speed : 0.5 + 1.5 * speed;
 }
+export function repeatVideoFrame({ elapsed }: { elapsed: number }) {
+	const frame = Math.floor(elapsed * 30);
+	return frame < 180 ? Math.max(0, frame - 1) : frame % 180;
+}
 export function openRepeat({ values, ...session }: LayerSession) {
 	const { data, width, height } = session;
 	const [size = 1, intensity = 1, light = 1, texture = 1, speed] = values;
@@ -56,9 +60,12 @@ export function openRepeat({ values, ...session }: LayerSession) {
 	const clock = (time: FrameTime) => [
 		focus({ seconds: elapsed(time) % cycle })[0] / 36,
 	];
+	// The blur chain ping-pongs between the authored portrait target and the full-size output.
+	const intermediate = { width: 720, height: 1280 };
 	const replace = { u_SizeScale: "qClock.x" };
 	for (const u_Angle of [0, 60, -60])
 		layer = graph.stage({
+			...(u_Angle === 60 ? {} : intermediate),
 			source: fragment({ bytes: lens, replace }),
 			inputs: { u_Albedo: layer },
 			uniforms: {
@@ -74,6 +81,7 @@ export function openRepeat({ values, ...session }: LayerSession) {
 		[y, 90],
 	] as const)
 		layer = graph.stage({
+			...(u_Angle === 90 ? intermediate : {}),
 			source: fragment({ bytes, replace }),
 			inputs: { u_InputTex: layer },
 			uniforms: {
@@ -95,6 +103,6 @@ export function openRepeat({ values, ...session }: LayerSession) {
 	return openLayerSession({
 		...session,
 		graph,
-		video: (time) => [Math.max(0, Math.floor((elapsed(time) % 6) * 30) - 1)],
+		video: (time) => [repeatVideoFrame({ elapsed: elapsed(time) })],
 	});
 }
