@@ -1,3 +1,5 @@
+import { LAYER_FINDER_PRESETS } from "./layer-finder-presets.js";
+import type { FinderKind } from "./layer-finder.js";
 import { LAYER_APERTURE_PRESETS } from "./layer-aperture-presets.js";
 import type { ApertureKind } from "./layer-aperture.js";
 import { LAYER_CINEMA_PRESETS } from "./layer-cinema-presets.js";
@@ -155,6 +157,7 @@ export interface SeekPreset extends PresetControls {
 		| PrismKind
 		| CinemaKind
 		| ApertureKind
+		| FinderKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -241,6 +244,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_PRISM_PRESETS,
 	...LAYER_CINEMA_PRESETS,
 	...LAYER_APERTURE_PRESETS,
+	...LAYER_FINDER_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
