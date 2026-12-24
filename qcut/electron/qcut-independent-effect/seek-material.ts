@@ -1,3 +1,4 @@
+import { isRadiant, openRadiant } from "./layer-radiant.js";
 import { isShine, openShine } from "./layer-shine.js";
 import { isLumiAlbum, openLumiAlbum } from "./layer-album.js";
 import { isPulseSeek, openPulseSeek } from "./layer-pulse-seek.js";
@@ -298,6 +299,8 @@ export async function openSeekSession({
 		return openLumiAlbum({ ...session, kind: profile.kind });
 	if (isShine(profile.kind))
 		return openShine({ ...session, kind: profile.kind });
+	if (isRadiant(profile.kind))
+		return openRadiant({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
