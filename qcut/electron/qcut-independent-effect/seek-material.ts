@@ -1,3 +1,4 @@
+import { isBent, openBent } from "./layer-bent.js";
 import { isStutter, openStutter } from "./layer-stutter.js";
 import { isWhirl, openWhirl } from "./layer-whirl.js";
 import { isHaze, openHaze } from "./layer-haze.js";
@@ -375,6 +376,7 @@ export async function openSeekSession({
 		return openWhirl({ ...session, kind: profile.kind });
 	if (isStutter(profile.kind))
 		return openStutter({ ...session, kind: profile.kind });
+	if (isBent(profile.kind)) return openBent({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
