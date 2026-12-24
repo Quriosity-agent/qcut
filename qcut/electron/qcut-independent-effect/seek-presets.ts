@@ -1,3 +1,5 @@
+import { LAYER_VIBRATION_PRESETS } from "./layer-vibration-presets.js";
+import type { VibrationKind } from "./layer-vibration.js";
 import { SCENE_ALBUM_PRESETS } from "./scene-album-presets.js";
 import type { SceneAlbumKind } from "./scene-album.js";
 import { SCENE_DOTS_PRESETS } from "./scene-dots-presets.js";
@@ -278,6 +280,7 @@ export interface SeekPreset extends PresetControls {
 		| SceneCardsKind
 		| SceneDotsKind
 		| SceneAlbumKind
+		| VibrationKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -405,6 +408,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SCENE_CARDS_PRESETS,
 	...SCENE_DOTS_PRESETS,
 	...SCENE_ALBUM_PRESETS,
+	...LAYER_VIBRATION_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
