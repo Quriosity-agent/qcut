@@ -116,6 +116,31 @@ function phantom({
 		history: { frameRate, captures: [{ depth: 3, source: 10, stride: 1 }] },
 	};
 }
+// A single low-bit displacement error changes the next sine hash and
+// spreads through both history textures. Preserve multiply-add order in both passes.
+function fuseFlow({ source, trail }: { source: string; trail: string }) {
+	const phase =
+		/\((\w+\+[\d.]+)\)\*([\d.]+)\+\((\w+\+[\d.]+)\)\*([\d.]+)\+fract\(iTime\)\*([\d.]+)/;
+	const unpack = /(\w+)\.xy\+\1\.zw\/([\d.]+)/;
+	const feedback =
+		/(\w+)\s*=\s*([\d.]+)\*(\w+\([^;]+\));\s*(?:\/\/[^\n]*\n\s*)?\1\s*=\s*\(([\d.]+)\*(\w+)\s*\+\s*1\.\*\1\)\//;
+	const tint = /(\w+)\*=([\d.]+);\s*\1\+=([\d.]+)\*(\w+);/;
+	if (
+		!tint.test(trail) ||
+		!phase.test(source) ||
+		!unpack.test(source) ||
+		!feedback.test(source)
+	)
+		throw new Error("Missing light flow feedback operations.");
+	return {
+		update: source
+			.replace(phase, "fma(fract(iTime),$5,fma(($1),$2,($3)*$4))")
+			.replace(unpack, "fma($1.zw,vec2(1./$2),$1.xy)")
+			.replace(feedback, "$1=fma(vec2($2),$3,$4*$5)/"),
+		drift: trail.replace(tint, "$1=fma(vec4($3),$4,$2*$1);"),
+	};
+}
+
 function flow({
 	width,
 	height,
@@ -126,6 +151,10 @@ function flow({
 	const [amount = 1, range = 0, intensity = 1, lut = 1] = values;
 	const input = { inputWidth: 720, inputHeight: 1280 };
 	const replace = { iTime: "qClock.x", flag: "qClock.y" };
+	const fused = fuseFlow({
+		source: fragment({ bytes: update, replace }),
+		trail: fragment({ bytes: drift, replace }),
+	});
 	const prior = (cache: number) => ({ inputImageTexture: { cache, age: 1 } });
 	const passes: Stage[] = [
 		{
@@ -152,12 +181,12 @@ function flow({
 			uniforms: input,
 		},
 		{
-			source: fragment({ bytes: update, replace }),
+			source: fused.update,
 			inputs: { oriImageTexture: 2, inputImageTexture: 3 },
 			uniforms: input,
 		},
 		{
-			source: fragment({ bytes: drift, replace }),
+			source: fused.drift,
 			inputs: { uvImageTexture: 4, oriImageTexture: 2 },
 			history: prior(1),
 			uniforms: { ...input, mydis: range + 1 },
@@ -179,7 +208,7 @@ function flow({
 	const clock = (stamp: { seconds: number; duration: number }) => {
 		const move = step(stamp);
 		if (move !== 1) first = !move;
-		return [stamp.seconds, Number(first), 0, 0];
+		return [Math.round(stamp.seconds * 1e6) / 1e6, Number(first), 0, 0];
 	};
 	return {
 		passes,
