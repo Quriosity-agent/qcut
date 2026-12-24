@@ -1,3 +1,5 @@
+import { SCENE_BEAT_PRESETS } from "./scene-beat-presets.js";
+import type { SceneBeatKind } from "./scene-beat.js";
 import { LAYER_SNAPSHOT_PRESETS } from "./layer-snapshot-presets.js";
 import type { SnapshotKind } from "./layer-snapshot.js";
 import { LAYER_SCAN_PRESETS } from "./layer-scan-presets.js";
@@ -266,6 +268,7 @@ export interface SeekPreset extends PresetControls {
 		| TunnelKind
 		| ScanKind
 		| SnapshotKind
+		| SceneBeatKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -389,6 +392,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_TUNNEL_PRESETS,
 	...LAYER_SCAN_PRESETS,
 	...LAYER_SNAPSHOT_PRESETS,
+	...SCENE_BEAT_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
