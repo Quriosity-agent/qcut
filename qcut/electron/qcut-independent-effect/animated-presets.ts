@@ -3,6 +3,9 @@ import type { CurtainKind } from "./curtain.js";
 import type { ColorKind } from "./color.js";
 
 export interface PresetControls {
+	controlRanges?: Readonly<
+		Record<string, readonly [minimum: number, maximum: number]>
+	>;
 	slider: string;
 	defaultValue: number;
 	secondarySlider?: string;
