@@ -1,11 +1,8 @@
+import { playerTrack, playerTrace } from "./player-trace.js";
 import { screenParams } from "./seek-edge-pass.js";
 import { layerAnimation } from "./layer-animation.js";
 import { gaussianPass } from "./layer-blur.js";
-import {
-	layerGraph,
-	layerShader,
-	type FrameTime,
-} from "./layer-composition.js";
+import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import { topDownSampler } from "./layer-sampling.js";
@@ -108,19 +105,6 @@ function playerMotion({
 	};
 }
 
-// The video-only host supplies no audio bins. Its resting line has two dot pitches.
-const restingTrace = layerShader({
-	body: `
-void main(){
- float h=abs(vUv.y-.5);
- float stroke=1.-smoothstep(.001,.002,h);
- float d=abs(fract(vUv.x*185.)-.5);
- float col=stroke*(1.-smoothstep(.125,.25,d));
- vec2 p=vec2((fract(vUv.x*200.)-.5)/200.,h);
- pixel=vec4(.75*(length(p)<=.002?1.:col));
-}`,
-});
-
 export function playerGraph({
 	width,
 	height,
@@ -188,7 +172,8 @@ export function playerGraph({
 		uniforms: shift,
 	});
 	const trace = graph.stage({
-		source: restingTrace,
+		source: playerTrace,
+		samples: [playerTrack],
 		width: 1000,
 		height: 1000,
 		inputs: {},
