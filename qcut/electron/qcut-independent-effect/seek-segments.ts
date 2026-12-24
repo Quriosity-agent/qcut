@@ -2,7 +2,8 @@ import type { LayerSession } from "./layer-session.js";
 import { pairedShaders } from "./layer-vertex.js";
 import { fragment, materialStages, openGraphSession } from "./seek-graph.js";
 import { SEEK_SEGMENTS_PRESETS } from "./seek-segments-presets.js";
-import { sourceOverStage } from "./source-composite.js";
+import type { EffectSession } from "./session.js";
+import { finishComposite, sourceOverStage } from "./source-composite.js";
 
 export type SegmentKind = (typeof SEEK_SEGMENTS_PRESETS)[number]["kind"];
 
@@ -123,6 +124,75 @@ export function impactIndex({
 	return Math.min(17, Math.floor(local * 16 + 1e-6));
 }
 
+export function impactSession({
+	width,
+	height,
+	frameRate,
+	signal,
+	start,
+}: Pick<LayerSession, "width" | "height" | "frameRate" | "signal"> & {
+	start: () => Promise<EffectSession>;
+}): EffectSession {
+	let worker: Promise<EffectSession> | undefined;
+	let released = Promise.resolve();
+	let busy = false;
+	let closed = false;
+	let failure: unknown;
+	function release() {
+		if (worker) {
+			released = worker.then(
+				(active) => active.close(),
+				() => {}
+			);
+			worker = undefined;
+		}
+		return released;
+	}
+	function checkOpen() {
+		signal.throwIfAborted();
+		if (closed) throw new Error("Effect session closed.");
+		if (failure) throw failure;
+	}
+	return {
+		async draw(frame) {
+			checkOpen();
+			if (busy) throw new Error("Concurrent GL frame request.");
+			const { input, seconds } = frame;
+			if (input.byteLength !== width * height * 4)
+				throw new Error("Invalid GL frame length.");
+			const index = impactIndex({ seconds, frameRate });
+			busy = true;
+			try {
+				if (index < 0) {
+					if (worker) {
+						await release();
+						checkOpen();
+					}
+					// An absent sprite still composites the current frame over itself.
+					return finishComposite({
+						input,
+						output: Uint8Array.from(input),
+						coverage: "premultiplied",
+					});
+				}
+				worker ??= start();
+				const active = await worker;
+				checkOpen();
+				return await active.draw(frame);
+			} catch (error) {
+				failure = error;
+				throw error;
+			} finally {
+				busy = false;
+			}
+		},
+		close() {
+			closed = true;
+			return release();
+		},
+	};
+}
+
 function openImpact({ ...session }: LayerSession) {
 	const {
 		width,
@@ -131,38 +201,32 @@ function openImpact({ ...session }: LayerSession) {
 		frameRate,
 	} = session;
 	const [sprite, overlay] = materialStages(session);
-	const frame = ({ seconds }: { seconds: number }) =>
-		impactIndex({ seconds, frameRate });
-	const source = fragment({ bytes: sprite });
-	return openGraphSession({
+	return impactSession({
 		...session,
-		indices: (stamp) => [Math.max(0, frame(stamp))],
-		clock: (stamp) => [Number(frame(stamp) >= 0)],
-		passes: [
-			{
-				source:
-					source.replace("void main", "void drawImpact") +
-					`
-void main() {
- if (qClock.x == 0.) pixel = vec4(0.);
- else drawImpact();
-}`,
-				inputs: { _MainTex: -1 },
-				uniforms: {
-					u_ScreenParams: [width, height, 1 / width, 1 / height],
-					fullBlendTexSize: [720, 1280],
-					alphaFactor: 1,
-					_h: hue,
-					mattingValue: 1,
-				},
-			},
-			{
-				source: fragment({ bytes: overlay }),
-				inputs: { mainTexture: 0, inputTex: 1 },
-				uniforms: {},
-			},
-			sourceOverStage({ layer: 2 }),
-		],
+		start: () =>
+			openGraphSession({
+				...session,
+				indices: ({ seconds }) => [impactIndex({ seconds, frameRate })],
+				clock: () => [],
+				passes: [
+					{
+						source: fragment({ bytes: sprite }),
+						inputs: { _MainTex: -1 },
+						uniforms: {
+							u_ScreenParams: [width, height, 1 / width, 1 / height],
+							fullBlendTexSize: [720, 1280],
+							alphaFactor: 1,
+							_h: hue,
+							mattingValue: 1,
+						},
+					},
+					{
+						source: fragment({ bytes: overlay }),
+						inputs: { mainTexture: 0, inputTex: 1 },
+						uniforms: {},
+					},
+				],
+			}),
 	});
 }
 
