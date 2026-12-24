@@ -1,4 +1,5 @@
 #pragma once
+#include "lumi-frame-io.h"
 #include "lumi-video.h"
 #include "lumi-mesh.h"
 
@@ -167,6 +168,7 @@ static int run(NSDictionary *config, int width, int height) {
         }
     }
     std::vector<uint8_t> rgba(size_t(width) * height * 4);
+    FrameRows rows(rgba.data(), width, height);
     std::vector<float> clock(slots*stride);
     while (readBytes(clock.data(), clock.size()*sizeof(float))) {
         glActiveTexture(GL_TEXTURE0);
@@ -176,8 +178,7 @@ static int run(NSDictionary *config, int width, int height) {
             for (auto& item : history) item.begin(change);
         }
         for (auto& stream : streams) if (!stream.update()) return 5;
-        if (!readBytes(rgba.data(),rgba.size())) return 5;
-        flipRows(rgba, 4*width, height);
+        if (!rows.receive()) return 5;
         glBindTexture(GL_TEXTURE_2D, original);
         glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         for (Stage& stage : stages) {
@@ -210,8 +211,7 @@ static int run(NSDictionary *config, int width, int height) {
         }
         glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
         if (glGetError()!=GL_NO_ERROR) return 6;
-        flipRows(rgba, 4*width, height);
-        if (fwrite(rgba.data(),1,rgba.size(),stdout)!=rgba.size() || fflush(stdout)) return 7;
+        if (!rows.send()) return 7;
     }
     return 0;
 }
