@@ -49,6 +49,7 @@ export function layerCycle({ kind }: Pick<GraphSession["profile"], "kind">) {
 		case "fullscreen-switch":
 		case "color-afterimages":
 		case "bent-glitch":
+		case "focus-dispersion":
 			return trimmedCycle;
 		default:
 			return 3;
