@@ -54,19 +54,30 @@ export function blurKernel({
 const resampleSource = layerShader({
 	body: "uniform sampler2D original; void main(){pixel=texture(original,vUv);}",
 });
+function blurSize({ width, height, scale }: Size & { scale: number }) {
+	return {
+		width: Math.max(1, Math.floor(width * scale)),
+		height: Math.max(1, Math.floor(height * scale)),
+	};
+}
 export function resampleBlur({
 	graph,
 	layer,
 	width,
 	height,
 	scale,
-}: BlurPlan & { scale: number }) {
-	const size = {
-		width: Math.max(1, Math.floor(width * scale)),
-		height: Math.max(1, Math.floor(height * scale)),
-	};
+	frameScale,
+}: BlurPlan & { scale: number; frameScale?: (frame: FrameTime) => number }) {
+	const size = blurSize({ width, height, scale });
 	const reduced = graph.stage({
 		...size,
+		clockSize: !!frameScale,
+		clock: frameScale
+			? (frame) => {
+					const target = blurSize({ width, height, scale: frameScale(frame) });
+					return [0, 0, 0, 0, 0, 0, target.width, target.height];
+				}
+			: undefined,
 		source: resampleSource,
 		inputs: { original: layer },
 		uniforms: {},
@@ -125,24 +136,10 @@ export function directionPass({
 			uniforms: { ...uniforms, ...params },
 		});
 	}
-	const reduced = graph.stage({
-		clockSize: true,
-		source: resampleSource,
-		inputs: { original: layer },
-		uniforms: {},
-		clock: (f) => {
-			const { scale } = settings(amount(f));
-			return [
-				0,
-				0,
-				0,
-				0,
-				0,
-				0,
-				Math.max(1, Math.floor(width * scale)),
-				Math.max(1, Math.floor(height * scale)),
-			];
-		},
+	const { reduced } = resampleBlur({
+		...plan,
+		scale: directional[0][1],
+		frameScale: (f) => settings(amount(f)).scale,
 	});
 	return graph.stage({
 		source: fragment({
@@ -189,70 +186,75 @@ export function gaussianPass({
 	const { width, height, layer, graph, quality } = plan;
 	if (maximum <= 0.01) return layer;
 	const base = referenceSize(plan);
-	function axes({ scale }: { scale: number }) {
-		const { size, reduced } = resampleBlur({ ...plan, scale });
-		let input = reduced;
-		for (const horizontal of [true, false]) {
-			const axis = horizontal ? "X" : "Y";
-			const source = fragment({
-				bytes: horizontal ? x : y,
-				replace: {
-					["u_sample" + axis]: "qClock.x",
-					["u_sigma" + axis]: "qClock.y",
-					u_stepX: "qClock.z",
-					u_stepY: "qClock.w",
-				},
-			});
-			input = graph.stage({
-				...size,
-				source,
-				inputs: { u_inputTexture: input },
-				uniforms: {
-					u_ScreenParams: screen(size),
-					u_spaceDither: 0,
-					u_borderType: 0,
-					u_blurAlpha: 1,
-					u_gamma: 2.2,
-					u_inverseGammaCorrection: 1,
-				},
-				clock: (frame) => {
-					const amount = radiusAt({ frame, strength });
-					const kernel = blurKernel({ amount, quality });
-					const radius = (amount * base) / 1000;
-					const distance = radius / Math.max(kernel.samples, 0.00001);
-					return [
-						kernel.samples,
-						radius / (horizontal ? width : height) / 2.5,
-						distance / width,
-						distance / height,
-					];
-				},
-			});
-		}
-		return input;
+	// Tracks crossing a scale boundary share one pair of targets. Charge their
+	// largest supported size up front, then shrink only on kernel boundaries.
+	const variable = maximum > 100 && typeof strength !== "number";
+	const scale =
+		typeof strength === "number"
+			? blurKernel({ amount: strength, quality }).scale
+			: 0.5;
+	const { size, reduced } = resampleBlur({
+		...plan,
+		scale,
+		frameScale: variable
+			? (frame) =>
+					blurKernel({ amount: radiusAt({ frame, strength }), quality }).scale
+			: undefined,
+	});
+	let input = reduced;
+	for (const horizontal of [true, false]) {
+		const axis = horizontal ? "X" : "Y";
+		const source = fragment({
+			bytes: horizontal ? x : y,
+			replace: {
+				...(variable
+					? { u_ScreenParams: "vec4(qExtra.zw,1.+1./qExtra.zw)" }
+					: {}),
+				["u_sample" + axis]: "qClock.x",
+				["u_sigma" + axis]: "qClock.y",
+				u_stepX: "qClock.z",
+				u_stepY: "qClock.w",
+			},
+		});
+		input = graph.stage({
+			...size,
+			clockSize: variable,
+			source,
+			inputs: { u_inputTexture: input },
+			uniforms: {
+				...(variable ? {} : { u_ScreenParams: screen(size) }),
+				u_spaceDither: 0,
+				u_borderType: 0,
+				u_blurAlpha: 1,
+				u_gamma: 2.2,
+				u_inverseGammaCorrection: 1,
+			},
+			clock: (frame) => {
+				const amount = radiusAt({ frame, strength });
+				const kernel = blurKernel({ amount, quality });
+				const radius = (amount * base) / 1000;
+				const distance = radius / Math.max(kernel.samples, 0.00001);
+				const target = blurSize({ width, height, scale: kernel.scale });
+				return [
+					kernel.samples,
+					radius / (horizontal ? width : height) / 2.5,
+					distance / width,
+					distance / height,
+					...(variable ? [0, 0, target.width, target.height] : []),
+				];
+			},
+		});
 	}
-	// Pass sizes are immutable in a worker. Allocate extra scales only for tracks that cross a threshold.
-	const half = axes({ scale: 0.5 });
-	const quarter = maximum > 100 ? axes({ scale: 0.25 }) : half;
-	const eighth = maximum > 200 ? axes({ scale: 0.125 }) : quarter;
 	return graph.stage({
-		inputs: {
-			original: layer,
-			halfImage: half,
-			quarterImage: quarter,
-			eighthImage: eighth,
-		},
+		inputs: { original: layer, blurred: input },
 		uniforms: {},
 		clock: (frame) => [radiusAt({ frame, strength })],
 		source: layerShader({
-			body: `
-   uniform sampler2D original, halfImage, quarterImage, eighthImage;
-   void main(){
+			body: `uniform sampler2D original,blurred;
+ void main(){
     if(qClock.x<=0.)pixel=texture(original,vUv);
-    else if(qClock.x<=100.)pixel=texture(halfImage,vUv);
-    else if(qClock.x<=200.)pixel=texture(quarterImage,vUv);
-    else pixel=texture(eighthImage,vUv);
-   }`,
+    else pixel=texture(blurred,vUv);
+ }`,
 		}),
 	});
 }
