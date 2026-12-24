@@ -90,7 +90,9 @@ export function orbitSource({
 			)
 			.replaceAll(
 				/(_524|_529) ([+-]) (vec3\([^;]+\))/g,
-				(_match, corner: string, op: string, delta: string) => {
+				(match, corner: string, op: string, delta: string) => {
+					// A translated plane rounds the world position before the seam offset.
+					if (translated) return match;
 					const ray =
 						corner === "_524"
 							? "_p0[0].xyz-_p0[1].xyz"
