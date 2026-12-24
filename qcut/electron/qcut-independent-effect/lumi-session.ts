@@ -107,6 +107,7 @@ export function openFrameWorker({
 	signal: AbortSignal;
 	bypass?: (frame: { seconds: number; duration: number }) => boolean;
 	prepare: (frame: {
+		spectrum?: Float32Array;
 		seconds: number;
 		duration: number;
 	}) => Buffer | Promise<readonly Uint8Array[]>;
@@ -166,7 +167,7 @@ export function openFrameWorker({
 	worker.stdin.write(header);
 	for (const rgba of pixels) worker.stdin.write(rgba);
 	return {
-		async draw({ input, seconds, duration }) {
+		async draw({ input, seconds, duration, spectrum }) {
 			signal.throwIfAborted();
 			if (failure) throw failure;
 			if (pending || preparing) throw new Error("Concurrent GL frame request.");
@@ -176,7 +177,7 @@ export function openFrameWorker({
 			let chunks: readonly Uint8Array[];
 			preparing = true;
 			try {
-				const data = prepare({ seconds, duration });
+				const data = prepare({ seconds, duration, spectrum });
 				chunks = Buffer.isBuffer(data) ? [data] : await data;
 			} finally {
 				preparing = false;
