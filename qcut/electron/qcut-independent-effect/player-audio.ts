@@ -1,0 +1,99 @@
+import {
+	probeVideoSource,
+	startFilterLabFfmpeg,
+} from "../native-pipeline/filters/filter-lab-media.js";
+import {
+	PLAYER_RATE,
+	PLAYER_WINDOW,
+	playerAnalyzer,
+	spectrumBands,
+	spectrumEnd,
+} from "./player-spectrum.js";
+
+// Decode only the player's window. Retain one FFT window and carry any
+// partial float over the stdout boundary, even for non-integral frame rates.
+export async function openPlayerAudio({
+	inputPath,
+	frameRate,
+	first,
+	end,
+	signal,
+}: {
+	inputPath: string;
+	frameRate: number;
+	first: number;
+	end: number;
+	signal: AbortSignal;
+}) {
+	if (!(await probeVideoSource({ filePath: inputPath, signal })).hasAudio)
+		return;
+	const offset = Math.max(
+		0,
+		spectrumEnd({ seconds: first / frameRate }) - PLAYER_WINDOW
+	);
+	const limit = spectrumEnd({ seconds: (end - 1) / frameRate });
+	const task = startFilterLabFfmpeg({
+		signal,
+		args: [
+			"-ss",
+			String(offset / PLAYER_RATE),
+			"-i",
+			inputPath,
+			"-map",
+			"0:a:0",
+			"-vn",
+			"-af",
+			"aresample=44100:async=1:first_pts=0,pan=mono|c0=c0",
+			"-t",
+			String((limit - offset) / PLAYER_RATE),
+			"-f",
+			"f32le",
+			"pipe:1",
+		],
+	});
+	task.process.stdin.end();
+	const chunks = task.process.stdout[Symbol.asyncIterator]();
+	let bytes: Buffer = Buffer.alloc(0);
+	let start = offset;
+	let eof = false;
+	let lastFrame = -1;
+	const analyze = playerAnalyzer({
+		read: (stop) => {
+			const floats = Math.floor(bytes.byteLength / 4);
+			const samples = new Float32Array(bytes.buffer, bytes.byteOffset, floats);
+			return spectrumBands({ samples, end: stop - start });
+		},
+	});
+	async function readUntil(stop: number): Promise<void> {
+		if (eof || start + Math.floor(bytes.byteLength / 4) >= stop) return;
+		const chunk = await chunks.next();
+		if (chunk.done) {
+			await task.completion;
+			eof = true;
+			if (bytes.byteLength % 4) throw new Error("Truncated player audio.");
+			return;
+		}
+		if (!(chunk.value instanceof Uint8Array))
+			throw new Error("Invalid audio packet.");
+		const packet = Buffer.concat([bytes, chunk.value]);
+		const discard = Math.max(
+			0,
+			Math.min(stop - start, Math.floor(packet.length / 4)) - PLAYER_WINDOW
+		);
+		bytes = packet.subarray(discard * 4);
+		start += discard;
+		return readUntil(stop);
+	}
+	return {
+		completion: task.completion,
+		async sample({ frame }: { frame: number }) {
+			if (frame !== lastFrame + 1)
+				throw new RangeError("Expected sequential audio frames.");
+			signal.throwIfAborted();
+			const stop = spectrumEnd({ seconds: (first + frame) / frameRate });
+			await readUntil(stop);
+			lastFrame = frame;
+			return analyze({ frame, frameRate, first });
+		},
+	};
+}
