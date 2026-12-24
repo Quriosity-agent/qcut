@@ -76,10 +76,25 @@ describe("spinning orb", () => {
 		strongSharpen({
 			...canvas,
 			graph,
-			materials: [bytes, bytes],
+			materials: [
+				bytes,
+				Buffer.from(`
+ uniform sampler2D u_blurMidTexture;
+ uniform sampler2D u_inputTexture;
+ varying vec2 v_uv;
+ void main(){
+ gl_FragColor=texture2D(u_inputTexture,v_uv)+texture2D(u_blurMidTexture, v_uv+vec2(0.,.1));
+ }
+ `),
+			],
 			amount: () => 0.1,
 			layer: 0,
 		});
+		expect(graph.passes[0].vertex).toContain("gl_Position.y=-gl_Position.y");
+		expect(graph.passes[1].source).toMatch(
+			/sampleUpper\(\s*v_uv\+vec2\(0\.,\.1\)\)/
+		);
+		expect(graph.passes[1].source).toContain("texture2D(u_inputTexture,v_uv)");
 		expect(graph.passes[0].uniforms.u_dx).toBeCloseTo(0.00084375, 8);
 		expect(graph.passes[1].uniforms.u_sigmaY).toBeCloseTo(0.0012, 8);
 		expect(graph.passes[1].inputs).toEqual({
