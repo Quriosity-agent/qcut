@@ -1,5 +1,15 @@
 import type { EffectSession } from "./session.js";
 
+// Metal rasterizes from the top. Flipping the viewport before interpolating
+// UV preserves the low bits used by chromatic noise and ray intersections.
+export const topDownQuad = `#version 410 core
+out vec2 vUv;
+void main(){
+ vUv=vec2(1-(gl_VertexID&1),gl_VertexID>>1);
+ gl_Position=vec4(2.*vUv-1.,0.,1.);
+ gl_Position.y=-gl_Position.y;
+}`;
+
 export function sourceOverStage({
 	layer,
 	flipRenderedY = false,
