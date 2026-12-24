@@ -58,7 +58,9 @@ describe("player spectrum", () => {
 		spectrum[11] = 0.99;
 		spectrum[12] = 0.995;
 		const data = playerPoints({ spectrum });
-		expect(data[4]).toBe(1);
+		expect(data[3]).toBeCloseTo(9 / 46);
+		expect(data[4]).toBe(0);
+		expect(data[7]).toBe(1);
 		expect(data).not.toContain(spectrum[12]);
 		expect(() => playerPoints({ spectrum: spectrum.slice(1) })).toThrow();
 		expect(() => playerPoints({ spectrum: spectrum.fill(Infinity) })).toThrow();
