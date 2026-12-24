@@ -1,0 +1,63 @@
+import { prismShake } from "./layer-flight-prism.js";
+import { orbitGlow } from "./layer-flight-spin.js";
+import { blinkFocus } from "./layer-flight-blink.js";
+import { defocusDrift } from "./layer-flight-drift.js";
+import { smoothFlight } from "./layer-flight-smooth.js";
+import { spiralFlight } from "./layer-flight-curve.js";
+import { splitCrop } from "./layer-flight-split.js";
+import { turnShiver } from "./layer-flight-shiver.js";
+import { bokehOpening } from "./layer-flight-bokeh.js";
+import { layerGraph, type LayerGraph } from "./layer-composition.js";
+import { openLayerSession, type LayerSession } from "./layer-session.js";
+import { materialStages } from "./seek-graph.js";
+import { sourceOverStage } from "./source-composite.js";
+import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
+
+export type FlightKind = (typeof LAYER_FLIGHT_PRESETS)[number]["kind"];
+export function isFlight(kind: string): kind is FlightKind {
+	return LAYER_FLIGHT_PRESETS.some((p) => p.kind === kind);
+}
+export interface FlightPlan {
+	graph: LayerGraph;
+	kind: FlightKind;
+	width: number;
+	height: number;
+	values: LayerSession["values"];
+	animation?: Buffer | null;
+	stages: readonly Buffer[];
+}
+
+const builders = {
+	"prism-shake": prismShake,
+	"orbit-glow": orbitGlow,
+	"blink-focus": blinkFocus,
+	"defocus-drift": defocusDrift,
+	"smooth-flight": smoothFlight,
+	"spiral-flight": spiralFlight,
+	"turn-shiver": turnShiver,
+	"split-crop": splitCrop,
+	"square-bokeh": bokehOpening,
+	"vertical-bokeh": bokehOpening,
+};
+export function flightGraph({ kind, ...plan }: Omit<FlightPlan, "graph">) {
+	const graph = layerGraph(plan);
+	const timing = builders[kind]({ ...plan, kind, graph });
+	if (kind !== "orbit-glow")
+		graph.stage(sourceOverStage({ layer: graph.passes.length }));
+	return { graph, timing };
+}
+export function openFlight({
+	kind,
+	...session
+}: LayerSession & { kind: FlightKind }) {
+	const { width, height, values, data } = session;
+	const plan = flightGraph({
+		kind,
+		width,
+		height,
+		values,
+		animation: data.animation,
+		stages: materialStages(session),
+	});
+	return openLayerSession({ ...session, ...plan });
+}
