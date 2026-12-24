@@ -1,3 +1,4 @@
+import { isPeel, openPeel } from "./layer-peel.js";
 import { isPaper, openPaper } from "./layer-paper.js";
 import { isPush, openPush } from "./seek-push.js";
 import { isHeartbeat, openHeartbeat } from "./seek-heartbeat.js";
@@ -347,6 +348,7 @@ export async function openSeekSession({
 	if (isPush(profile.kind)) return openPush({ ...session, kind: profile.kind });
 	if (isPaper(profile.kind))
 		return openPaper({ ...session, kind: profile.kind });
+	if (isPeel(profile.kind)) return openPeel({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
