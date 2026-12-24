@@ -29,6 +29,20 @@ interface LayerClip extends ClipPin {
 	playableFrames?: number;
 }
 
+// These managers exclude the last 10 µs from each composition loop.
+// The animation keys and source video still span the full three seconds.
+export function layerCycle({ kind }: Pick<GraphSession["profile"], "kind">) {
+	switch (kind) {
+		case "amber-leak":
+		case "floating-frame":
+		case "color-quad":
+		case "countdown-two":
+			return 3 - 0.00001;
+		default:
+			return 3;
+	}
+}
+
 export function layerVideoClock({
 	clip,
 	timing,
@@ -100,7 +114,7 @@ export async function openLayerSession({
 	signal,
 	graph,
 	clips = profile.clips ?? [],
-	timing = {},
+	timing: requestedTiming = {},
 	images,
 	video,
 	premultiply,
@@ -113,7 +127,9 @@ export async function openLayerSession({
 	images?: (frame: FrameTime) => number[];
 	video?: (frame: FrameTime) => number[];
 }) {
-	const { duration: cycle = 3, loopStart = 0 } = timing;
+	const { duration: cycle = layerCycle(profile), loopStart = 0 } =
+		requestedTiming;
+	const timing = { ...requestedTiming, duration: cycle };
 	const speed = layerSpeed(timing);
 	const selected = (profile.streams ?? []).map((sequence) =>
 		selectAnimation({ sequence, width, height })
