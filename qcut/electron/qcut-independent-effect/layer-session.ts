@@ -13,6 +13,7 @@ interface LayerTiming {
 	speed?: number;
 	initialSpeed?: number;
 	primeOnce?: boolean;
+	wrapAtEnd?: boolean;
 }
 // Rounding the slider to float before taking the remainder changes late Bezier segments.
 export function layerSpeed({
@@ -70,6 +71,7 @@ export function layerVideoClock({
 		},
 		loopStart: timing.loopStart,
 		primeOnce: timing.primeOnce,
+		wrapAtEnd: timing.wrapAtEnd,
 		frameRate,
 	});
 }
