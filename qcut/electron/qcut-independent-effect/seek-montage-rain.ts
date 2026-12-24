@@ -1,3 +1,4 @@
+import { refractDrops } from "./seek-rain-refraction.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import { sourceOverStage, topDownQuad } from "./source-composite.js";
 import { gaussianPass } from "./layer-blur.js";
@@ -54,10 +55,13 @@ export function rainGraph({
 	width,
 	height,
 	values,
-	stages: [x, y, drop, fxaa],
+	stages,
 }: Pick<LayerSession, "width" | "height" | "values"> & {
 	stages: readonly Buffer[];
 }) {
+	const [x, y] = stages;
+	const fxaa = stages.at(-1);
+	if (stages.length < 3 || !fxaa) throw new Error("Missing rain materials.");
 	const [
 		size = 0,
 		texture = 1,
@@ -89,10 +93,11 @@ export function rainGraph({
 		strength: (f) => blur * 30 * gain(f),
 		maximum: blur * 30,
 	});
-	const wet = graph.stage({
-		source: fragment({ bytes: drop }),
-		inputs: { _MainTex: -2, inputTexture: smooth },
-		uniforms: { sizeIntensity: 1 + 0.5 * size, u_ScreenParams },
+	const wet = refractDrops({
+		graph,
+		layer: smooth,
+		size,
+		screen: u_ScreenParams,
 	});
 	const layer = graph.stage({
 		vertex: topDownQuad,
