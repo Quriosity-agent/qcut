@@ -1,3 +1,5 @@
+import { LAYER_PAPER_PRESETS } from "./layer-paper-presets.js";
+import type { PaperKind } from "./layer-paper.js";
 import { SEEK_PUSH_PRESETS } from "./seek-push-presets.js";
 import type { PushKind } from "./seek-push.js";
 import { SEEK_HEARTBEAT_PRESETS } from "./seek-heartbeat-presets.js";
@@ -182,6 +184,7 @@ export interface SeekPreset extends PresetControls {
 		| LoupeKind
 		| HeartbeatKind
 		| PushKind
+		| PaperKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -277,6 +280,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_LOUPE_PRESETS,
 	...SEEK_HEARTBEAT_PRESETS,
 	...SEEK_PUSH_PRESETS,
+	...LAYER_PAPER_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
