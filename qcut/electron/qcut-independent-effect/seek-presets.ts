@@ -1,3 +1,5 @@
+import { SEEK_FLIP_PRESETS } from "./seek-flip-presets.js";
+import type { FlipKind } from "./seek-flip.js";
 import { LAYER_BENT_PRESETS } from "./layer-bent-presets.js";
 import type { BentKind } from "./layer-bent.js";
 import { LAYER_STUTTER_PRESETS } from "./layer-stutter-presets.js";
@@ -221,6 +223,7 @@ export interface SeekPreset extends PresetControls {
 		| WhirlKind
 		| StutterKind
 		| BentKind
+		| FlipKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -329,6 +332,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_WHIRL_PRESETS,
 	...LAYER_STUTTER_PRESETS,
 	...LAYER_BENT_PRESETS,
+	...SEEK_FLIP_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
