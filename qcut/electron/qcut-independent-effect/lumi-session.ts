@@ -97,6 +97,7 @@ export function openFrameWorker({
 	pixels,
 	signal,
 	prepare,
+	bypass,
 }: {
 	file: string;
 	width: number;
@@ -104,6 +105,7 @@ export function openFrameWorker({
 	material: object;
 	pixels: readonly Uint8Array[];
 	signal: AbortSignal;
+	bypass?: (frame: { seconds: number; duration: number }) => boolean;
 	prepare: (frame: {
 		seconds: number;
 		duration: number;
@@ -170,6 +172,7 @@ export function openFrameWorker({
 			if (pending || preparing) throw new Error("Concurrent GL frame request.");
 			if (input.byteLength !== size)
 				throw new Error("Invalid GL frame length.");
+			if (bypass?.({ seconds, duration })) return Buffer.from(input);
 			let chunks: readonly Uint8Array[];
 			preparing = true;
 			try {
