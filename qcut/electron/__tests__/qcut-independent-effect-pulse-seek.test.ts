@@ -170,6 +170,9 @@ local AE_Opacity3 = {["ADBE Opacity_12"]=${fixed}}`);
 			animation,
 		});
 		expect(clock(stamp(0)).slice(4, 6)).toEqual([-165, 559]);
+		for (const pass of passes.slice(4, 6)) {
+			expect(pass).toMatchObject({ width: 1920, height: 1080 });
+		}
 		expect(passes[6].source).toContain("vec2(-p.y,-p.x)");
 		expect(passes[3].source).toContain("(vUv-.5-qClock.xy)/qClock.z");
 	});
