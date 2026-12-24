@@ -24,17 +24,26 @@ export type SequenceFiles = Pick<
 	| "digits"
 	| "size"
 	| "sha256"
-> & { fileNumbers?: readonly number[] };
+> & { fileNumbers?: readonly number[]; extension?: "png" | "jpg" };
 
 export function sequenceNames({
 	profile,
 }: {
 	profile: Pick<
 		SequenceFiles,
-		"prefix" | "frames" | "digits" | "startIndex" | "fileNumbers"
+		"prefix" | "frames" | "digits" | "startIndex" | "fileNumbers" | "extension"
 	>;
 }) {
-	const { fileNumbers, frames, prefix, digits = 1, startIndex = 0 } = profile;
+	const {
+		fileNumbers,
+		extension = "png",
+		frames,
+		prefix,
+		digits = 1,
+		startIndex = 0,
+	} = profile;
+	if (extension !== "jpg" && extension !== "png")
+		throw new Error("Invalid texture sequence format.");
 	if (
 		fileNumbers &&
 		(fileNumbers.length !== frames ||
@@ -46,7 +55,8 @@ export function sequenceNames({
 		(_, index) =>
 			prefix +
 			String(fileNumbers?.[index] ?? index + startIndex).padStart(digits, "0") +
-			".png"
+			"." +
+			extension
 	);
 }
 
