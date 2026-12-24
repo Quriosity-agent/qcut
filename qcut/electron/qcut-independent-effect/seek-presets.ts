@@ -1,3 +1,5 @@
+import { LAYER_LOUPE_PRESETS } from "./layer-loupe-presets.js";
+import type { LoupeKind } from "./layer-loupe.js";
 import { LAYER_TOGGLE_PRESETS } from "./layer-toggle-presets.js";
 import type { ToggleKind } from "./layer-toggle.js";
 import { SEEK_FLASH_MOTION_PRESETS } from "./seek-flash-motion-presets.js";
@@ -173,6 +175,7 @@ export interface SeekPreset extends PresetControls {
 		| RecoilKind
 		| FlashMotionKind
 		| ToggleKind
+		| LoupeKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -265,6 +268,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_RECOIL_PRESETS,
 	...SEEK_FLASH_MOTION_PRESETS,
 	...LAYER_TOGGLE_PRESETS,
+	...LAYER_LOUPE_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
