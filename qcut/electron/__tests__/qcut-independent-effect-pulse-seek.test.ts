@@ -152,6 +152,27 @@ delta=(2.*base + 1.*delta)/3.;
 		expect(cutawayTime({ seconds: 6, speed: 1 / 3 })).toBe(1.5);
 		expect(cutawayTime({ seconds: 0.5, speed: 0 })).toBe(0.25);
 	});
+	it("flips the rotated cutaway card vertically without flipping the base", () => {
+		const fixed = "{k={{0,100},{1,100}},s={{hold=true}}}";
+		const animation =
+			Buffer.from(`local AE_Motion1 = {layer0={position={{x=540,y=960}},scale={{x=100,y=100}}}}
+local AE_Motion2 = {layer0={position={{x=375,y=401}}}}
+local AE_Opacity1 = {["ADBE Opacity_16"]=${fixed}}
+local AE_Opacity2 = {["ADBE Brightness & Contrast 2-0001_2"]=${fixed},["ADBE Opacity_23"]=${fixed}}
+local AE_Opacity3 = {["ADBE Opacity_12"]=${fixed}}`);
+		const shaders = material.shaders.map(() =>
+			Buffer.from("varying vec2 v_uv1; void main(){}")
+		);
+		const { passes, clock } = pulseSeekGraph({
+			...material,
+			kind: "cutaway-flash",
+			shaders,
+			animation,
+		});
+		expect(clock(stamp(0)).slice(4, 6)).toEqual([-165, 559]);
+		expect(passes[6].source).toContain("vec2(-p.y,-p.x)");
+		expect(passes[3].source).toContain("(vUv-.5-qClock.xy)/qClock.z");
+	});
 	it("requires the camera package's animation table", () => {
 		expect(() =>
 			pulseSeekGraph({ ...material, kind: "cutaway-flash" })
