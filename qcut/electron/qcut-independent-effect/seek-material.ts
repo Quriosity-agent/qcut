@@ -1,3 +1,4 @@
+import { isHeartbeat, openHeartbeat } from "./seek-heartbeat.js";
 import { isLoupe, openLoupe } from "./layer-loupe.js";
 import { isToggle, openToggle } from "./layer-toggle.js";
 import { isFlashMotion, openFlashMotion } from "./seek-flash-motion.js";
@@ -339,6 +340,8 @@ export async function openSeekSession({
 		return openToggle({ ...session, kind: profile.kind });
 	if (isLoupe(profile.kind))
 		return openLoupe({ ...session, kind: profile.kind });
+	if (isHeartbeat(profile.kind))
+		return openHeartbeat({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
