@@ -38,7 +38,7 @@ const driven: Record<SceneClock, Record<string, string>> = {
 };
 
 // Only parse numeric and vector literals from the pinned single-plane material.
-function planeUniforms({ text }: { text: string }) {
+export function planeUniforms({ text }: { text: string }) {
 	const values: Record<string, number | number[]> = {};
 	for (const [, key, number, vector] of text.matchAll(
 		/(\w+):\{value:(?:([.\d-]+)|new THREE\.Vector[23]\(([-.,\d]+)\))\}/g
