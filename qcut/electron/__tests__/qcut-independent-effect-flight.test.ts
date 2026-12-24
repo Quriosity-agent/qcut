@@ -127,10 +127,15 @@ describe("Independent camera effects", () => {
 			1, 1,
 		]);
 	});
-	it("combines the orbital camera with the final source-over after a 30-pass glow", () => {
+	it("projects the mirrored orbital layer before the final source-over", () => {
 		const { graph } = flightGraph({
 			...base,
 			kind: "orbit-glow",
+			stages: [
+				flat,
+				Buffer.from("uniform mat4 u_mvMat; uniform mat4 u_pMat;"),
+				...base.stages,
+			],
 			animation: animation({
 				release: 0.875,
 				channels: {
@@ -141,8 +146,17 @@ describe("Independent camera effects", () => {
 				},
 			}),
 		});
-		expect(graph.passes).toHaveLength(32);
-		expect(graph.passes[31].inputs).toEqual({ original: 0, glow: 31 });
+		expect(graph.passes).toHaveLength(33);
+		expect(graph.passes[31].inputs.u_sourceTexture).toBe(31);
+		expect(graph.passes[31].uniforms).toMatchObject({
+			u_mirrorEdge: 1,
+			u_hasTrs: 1,
+			u_hasBlend: 0,
+			aspect: 853 / 481,
+		});
+		expect(graph.passes[31].source).toContain("#define u_mvMat orbitView()");
+		expect(graph.passes[31].source).toContain("#define u_pMat mat4(");
+		expect(graph.passes[32].inputs).toEqual({ original: 0, rendered: 32 });
 		expect(sample({ graph })[0]).toBe(0.25);
 		expect(sample({ graph, seconds: 3 })[0]).toBe(0.25);
 		expect(sample({ graph, slot: 5 })[0]).toBe(2);
