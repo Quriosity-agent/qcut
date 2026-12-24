@@ -12,6 +12,7 @@ export function radianceGlow({
 	exposure,
 	amount = 50,
 	angle = 0,
+	erode,
 	quality = 0.5,
 }: {
 	graph: LayerGraph;
@@ -23,6 +24,7 @@ export function radianceGlow({
 	exposure: number;
 	amount?: number;
 	angle?: number;
+	erode?: { bytes: Buffer; step: number };
 	quality?: number;
 }) {
 	const [key, ray, finish] = materials;
@@ -46,6 +48,14 @@ export function radianceGlow({
 		layer: highlights,
 		scale,
 	});
+	const light = erode
+		? graph.stage({
+				...size,
+				source: fragment({ bytes: erode.bytes }),
+				inputs: { u_inputTexture: reduced },
+				uniforms: { u_stepX: erode.step / width, u_stepY: erode.step / height },
+			})
+		: reduced;
 	const step =
 		(amount * referenceSize({ width, height })) /
 		1000 /
@@ -54,7 +64,7 @@ export function radianceGlow({
 	const glow = graph.stage({
 		...size,
 		source: fragment({ bytes: ray }),
-		inputs: { u_inputTexture: reduced },
+		inputs: { u_inputTexture: light },
 		uniforms: {
 			u_ScreenParams: [
 				size.width,
