@@ -64,9 +64,23 @@ describe("Seek feedback and motion profiles", () => {
 		expect(clock(stamp(1)).slice(0, 2)).toEqual([0.9, 1]);
 		expect(clock(stamp(0))[0]).toBe(0);
 	});
+	it("rejects an incomplete displacement shader before replay", () => {
+		expect(() => pulseSeekGraph({ ...material, kind: "light-flow" })).toThrow(
+			/feedback operations/
+		);
+	});
 	it("resets both flow histories on jumps, duration changes, and backwards seeks", () => {
+		const shaders = [...material.shaders];
+		shaders[3] = Buffer.from(`
+float h=(x+1.)*2.+(y+3.)*4.+fract(iTime)*5.;
+vec2 base=p.xy+p.zw/17.;
+delta=0.2*shift(base,h);
+delta=(2.*base + 1.*delta)/3.;
+`);
+		shaders[4] = Buffer.from("color*=0.7; color+=0.3*sampled;");
 		const { clock, passes } = pulseSeekGraph({
 			...material,
+			shaders,
 			kind: "light-flow",
 			values: [0, 0.3, 0.4, 0.5],
 		});
@@ -75,6 +89,17 @@ describe("Seek feedback and motion profiles", () => {
 		]);
 		expect(clock({ ...stamp(4), duration: 5 })[1]).toBe(1);
 		expect(passes[1].uniforms.u_alpha).toBe(0);
+		expect(clock(stamp(1))[0]).toBe(0.041667);
+		expect(passes[3].source).toContain(
+			"fma(fract(iTime),5.,fma((x+1.),2.,(y+3.)*4.))"
+		);
+		expect(passes[3].source).toContain("fma(p.zw,vec2(1./17.),p.xy)");
+		expect(passes[3].source).toContain(
+			"delta=fma(vec2(0.2),shift(base,h),2.*base)/3."
+		);
+		expect(passes[4].source).toContain(
+			"color=fma(vec4(0.3),sampled,0.7*color);"
+		);
 		expect(passes[4].uniforms.mydis).toBeCloseTo(1.3);
 		expect(passes[6].uniforms.alpha).toBe(0.4);
 	});
