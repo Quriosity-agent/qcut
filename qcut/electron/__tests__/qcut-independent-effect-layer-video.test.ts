@@ -78,6 +78,7 @@ describe.skipIf(process.platform !== "darwin")("planar video textures", () => {
 	it.each([
 		{ packed: true, textureWidth: 12 },
 		{ packed: false, textureWidth: 12 },
+		{ packed: false, textureWidth: 700 },
 		{ packed: false, textureWidth: 1000 },
 	])("samples a $textureWidth-wide clip with packed alpha $packed", async ({
 		packed,
