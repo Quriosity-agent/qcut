@@ -140,6 +140,14 @@ describe("Independent animated cards", () => {
 		expect(graph.passes[0].width).toBeUndefined();
 		expect(graph.passes[0].source).toContain("mirrorSample(vUv)");
 		expect(graph.passes[0].uniforms.baseRotate).toBe(-315);
+		for (const [width, height] of [
+			[7200, 320],
+			[320, 7200],
+		]) {
+			const narrow = cardsGraph({ ...input, width, height, stages: [a, b] });
+			expect(narrow.graph.passes).toHaveLength(2);
+			expect(narrow.graph.passes[0].source).toContain("mirrorSample(vUv)");
+		}
 		expect(graph.passes[0].uniforms.target).toMatchObject([
 			8832,
 			4968,
