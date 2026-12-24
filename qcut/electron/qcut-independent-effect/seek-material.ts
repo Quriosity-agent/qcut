@@ -1,3 +1,4 @@
+import { isRipple, openRipple } from "./seek-ripple.js";
 import { isTyndall, openTyndall } from "./layer-tyndall.js";
 import { isStars, openStars } from "./layer-stars.js";
 import { isDispersion, openDispersion } from "./layer-dispersion.js";
@@ -390,6 +391,8 @@ export async function openSeekSession({
 		return openStars({ ...session, kind: profile.kind });
 	if (isTyndall(profile.kind))
 		return openTyndall({ ...session, kind: profile.kind });
+	if (isRipple(profile.kind))
+		return openRipple({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
