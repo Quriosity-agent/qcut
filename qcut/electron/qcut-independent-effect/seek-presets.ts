@@ -1,3 +1,5 @@
+import { LAYER_TOGGLE_PRESETS } from "./layer-toggle-presets.js";
+import type { ToggleKind } from "./layer-toggle.js";
 import { SEEK_FLASH_MOTION_PRESETS } from "./seek-flash-motion-presets.js";
 import type { FlashMotionKind } from "./seek-flash-motion.js";
 import { SEEK_RECOIL_PRESETS } from "./seek-recoil-presets.js";
@@ -170,6 +172,7 @@ export interface SeekPreset extends PresetControls {
 		| FlickerKind
 		| RecoilKind
 		| FlashMotionKind
+		| ToggleKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -261,6 +264,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_FLICKER_PRESETS,
 	...SEEK_RECOIL_PRESETS,
 	...SEEK_FLASH_MOTION_PRESETS,
+	...LAYER_TOGGLE_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
