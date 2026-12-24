@@ -8,6 +8,7 @@ import {
 	orbitEdgeClock,
 	orbitLens,
 	orbitTransform,
+	orbitSource,
 } from "../qcut-independent-effect/layer-orbit.js";
 import { smoothFlightSession } from "../qcut-independent-effect/layer-flight-smooth.js";
 import { flightClock } from "../qcut-independent-effect/layer-flight-clock.js";
@@ -145,6 +146,17 @@ describe("Independent camera effects", () => {
 		expect(orbitTransform({ scale: 125, angle: -195.01377417705953 })).toEqual([
 			1.25, -3.403632640838623, -1.207329273223877, -0.3238143026828766,
 		]);
+	});
+	it("nudges translated corners after applying the offset and keeps centered projections fused", () => {
+		const bytes = Buffer.from(
+			"uniform mat4 u_mvMat; uniform mat4 u_pMat; vec3 p = _524 + vec3(1e-5, 0., 0.);"
+		);
+		expect(orbitSource({ bytes, translated: true })).toContain(
+			"_524 + vec3(1e-5,0.,0.)"
+		);
+		expect(orbitSource({ bytes })).toContain(
+			"fma(_p0[0].xyz-_p0[1].xyz,vec3(10.),_p0[3].xyz+vec3(1e-5,0.,0.))"
+		);
 	});
 	it("preserves the rounded edges of the 1080p diagonal at frame 1251", () => {
 		const transform = orbitTransform({
