@@ -19,6 +19,7 @@ export interface Pose {
 }
 export interface LayerStage extends Stage {
 	clockSlot: number;
+	enabledSlot?: number;
 	mesh?: { vertices: number; indices: number };
 }
 type Clock = (frame: FrameTime) => readonly number[];
@@ -220,7 +221,7 @@ export function layerGraph({
 		const slot = clocks.length;
 		if (slot >= 48) throw new Error("Too many effect passes.");
 		for (const ref of Object.values(pass.inputs)) {
-			if (!Number.isInteger(ref) || ref > slot || ref < -16)
+			if (!Number.isInteger(ref) || ref > passes.length || ref < -16)
 				throw new RangeError("Invalid layer reference.");
 		}
 		const stage: LayerStage = { ...pass, clockSlot: slot };
@@ -318,6 +319,25 @@ void main(){
 			uniforms: {},
 		});
 	}
+	function during({
+		visible,
+		render,
+	}: {
+		visible: (frame: FrameTime) => boolean;
+		render: () => number;
+	}) {
+		const start = passes.length;
+		const layer = render();
+		const slot = clocks.length;
+		if (slot >= 48 || layer !== passes.length || start >= layer)
+			throw new RangeError("Invalid timed layer group.");
+		const group = passes.slice(start);
+		if (group.some((p) => p.enabledSlot !== undefined))
+			throw new Error("Nested layer windows are unsupported.");
+		for (const pass of group) pass.enabledSlot = slot;
+		clocks.push((f) => [Number(visible(f))]);
+		return layer;
+	}
 	function timing(frame: FrameTime) {
 		const data = Buffer.alloc(32 * clocks.length);
 		for (const [slot, clock] of clocks.entries()) {
@@ -329,6 +349,18 @@ void main(){
 		}
 		return data;
 	}
-	return { passes, geometry, stage, place, blend, adjust, timing };
+	return {
+		passes,
+		geometry,
+		stage,
+		place,
+		blend,
+		adjust,
+		timing,
+		during,
+		get clockSlots() {
+			return clocks.length;
+		},
+	};
 }
 export type LayerGraph = ReturnType<typeof layerGraph>;
