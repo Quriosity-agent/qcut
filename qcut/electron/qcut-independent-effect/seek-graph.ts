@@ -195,3 +195,13 @@ export async function openGraphSession({
 		},
 	});
 }
+
+export function esFragment(plan: Parameters<typeof fragment>[0]) {
+	return fragment(plan)
+		.replace("#version 300 es", "")
+		.replace(
+			/layout\s*\(\s*location\s*=\s*0\s*\)\s*out\s+vec4\s+FragColor\s*;/,
+			"#define FragColor pixel\n"
+		)
+		.replace(/\bin\s+vec2\s+(uv0|texCoordinate)\s*;/, "#define $1 vUv\n");
+}
