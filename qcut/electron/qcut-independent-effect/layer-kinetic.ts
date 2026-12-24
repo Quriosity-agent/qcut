@@ -35,6 +35,7 @@ export interface KineticPlan {
 	stages: readonly Buffer[];
 }
 export function kineticGlow({
+	whiteRamp = false,
 	sourceAlpha,
 	quality,
 	graph,
@@ -47,6 +48,7 @@ export function kineticGlow({
 	intensity,
 }: Pick<KineticPlan, "graph" | "width" | "height" | "stages"> & {
 	quality?: number;
+	whiteRamp?: boolean;
 	sourceAlpha?: boolean;
 	layer: number;
 	threshold: (f: FrameTime) => number;
@@ -71,7 +73,7 @@ export function kineticGlow({
 			replace: { u_threshold: "qClock.x" },
 		}),
 		inputs: { u_inputTexture: layer },
-		uniforms: { u_glowColors: 0 },
+		uniforms: { u_glowColors: Number(whiteRamp) },
 		clock: (f) => [threshold(f)],
 	});
 	for (const [bytes, key] of [
@@ -89,7 +91,20 @@ export function kineticGlow({
 		sourceAlpha,
 		source: fragment({ bytes: blend, replace: { u_intensity: "qClock.x" } }),
 		inputs: { u_inputTexture: layer, u_blurTexture: blurred },
-		uniforms: { u_glowColors: 0, u_show: 0, u_blendMode: 0 },
+		uniforms: {
+			u_glowColors: Number(whiteRamp),
+			u_show: 0,
+			u_blendMode: 0,
+			...(whiteRamp
+				? {
+						u_midpoint: 0.5,
+						u_colorLoops: 1,
+						u_colorPhase: 0,
+						u_colorA: [1, 1, 1],
+						u_colorB: [0, 0, 0],
+					}
+				: {}),
+		},
 		clock: (f) => [intensity(f)],
 	});
 }
