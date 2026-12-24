@@ -1,3 +1,4 @@
+import { rebound } from "./layer-flight-rebound.js";
 import { prismShake } from "./layer-flight-prism.js";
 import { orbitGlow } from "./layer-flight-spin.js";
 import { blinkFocus } from "./layer-flight-blink.js";
@@ -28,6 +29,7 @@ export interface FlightPlan {
 }
 
 const builders = {
+	"glow-rebound": rebound,
 	"prism-shake": prismShake,
 	"orbit-glow": orbitGlow,
 	"blink-focus": blinkFocus,
