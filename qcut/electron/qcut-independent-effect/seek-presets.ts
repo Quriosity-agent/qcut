@@ -1,3 +1,5 @@
+import { LAYER_PRISM_PRESETS } from "./layer-prism-presets.js";
+import type { PrismKind } from "./layer-prism.js";
 import { SEEK_HDR_PRESETS } from "./seek-hdr-presets.js";
 import type { HdrKind } from "./seek-hdr.js";
 import { SEEK_BLOOM_PRESETS } from "./seek-bloom-presets.js";
@@ -146,6 +148,7 @@ export interface SeekPreset extends PresetControls {
 		| FocusKind
 		| BloomKind
 		| HdrKind
+		| PrismKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -229,6 +232,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_FOCUS_PRESETS,
 	...SEEK_BLOOM_PRESETS,
 	...SEEK_HDR_PRESETS,
+	...LAYER_PRISM_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
