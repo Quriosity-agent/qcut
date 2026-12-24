@@ -1,8 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
+import { layerLayout } from "../qcut-independent-effect/layer-layout.js";
 import {
 	faultControls,
 	faultMapInputs,
+	placeFaultMap,
 	isPortal,
 	portalTiming,
 } from "../qcut-independent-effect/layer-portal.js";
@@ -66,6 +69,33 @@ describe("Lumi video composites", () => {
 			vertical: 0,
 			video: -2,
 		});
+	});
+	it.each([
+		[0, 4],
+		[1, 1],
+		[2, 2],
+		[3, 3],
+	])("rounds only tiled displacement maps (edge %i)", (edge, expected) => {
+		const size = { width: 1920, height: 1080 };
+		const graph = layerGraph(size);
+		const animation = Buffer.from(`local ae_attribute={
+ ['LumiAnimSeqLoadAndCrop_209-effect0']={
+ specify_1_1=true,scale_1_1=1,position_1_1=Amaz.Vector2f(.5,.5),
+ pivot_1_1=Amaz.Vector2f(.5,.5),rotation_1_1=0,
+ cropType_1_1=0,edgeType_1_1=${edge},opacity_1_1=1
+ }}`);
+		const layout = layerLayout({ ...size, graph, animation });
+		const { video } = faultMapInputs(fault);
+		placeFaultMap({ graph, layout, video });
+		layout.place({ id: 209, layer: video });
+		expect(graph.passes[0].uniforms).toMatchObject({
+			edge: expected,
+			fit: 0,
+			flipY: 1,
+		});
+		expect(graph.passes[0].inputs.layer).toBe(video);
+		expect(graph.passes[0].source).toContain("(p+1.)-step(vec2(0.),p)");
+		expect(graph.passes[1].uniforms.edge).toBe(edge);
 	});
 	it("rejects missing clips and unrelated profiles", () => {
 		expect(isPortal("record-vortex")).toBe(true);
