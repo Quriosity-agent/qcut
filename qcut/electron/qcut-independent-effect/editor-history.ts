@@ -22,6 +22,7 @@ export function retainedHistoryFrames({
 			profile.kind === "live-intro" ||
 			profile.kind === "vhs-memory" ||
 			profile.kind === "glitch-hold" ||
+			profile.kind === "color-grain" ||
 			profile.kind === "spectrum-phantom" ||
 			profile.kind === "analog-shutdown" ||
 			profile.kind === "light-flow" ||
