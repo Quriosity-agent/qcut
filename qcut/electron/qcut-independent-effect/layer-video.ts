@@ -12,6 +12,23 @@ export interface ClipPin extends MaterialPin {
 	fps: number;
 	packed?: boolean;
 }
+// Only the video runs at the slider rate. The three-second composition
+// resets the key, while the decoder only primes on the first traversal.
+export function keyedPlateFrame({
+	seconds,
+	sourceTime,
+	rate,
+	clip,
+}: {
+	seconds: number;
+	sourceTime: number;
+	rate: number;
+	clip: Pick<ClipPin, "fps" | "frames">;
+}) {
+	const index = sourceTime * rate * clip.fps;
+	const prime = seconds < 3 && index < clip.frames;
+	return Math.max(0, (Math.floor(index) % clip.frames) - Number(prime));
+}
 interface ClipProfile {
 	effectId: string;
 	packageHash: string;
