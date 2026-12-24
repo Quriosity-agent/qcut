@@ -1,3 +1,5 @@
+import { SCENE_LAYERS_PRESETS } from "./scene-layers-presets.js";
+import type { SceneLayersKind } from "./scene-layers.js";
 import { SCENE_SCREEN_PRESETS } from "./scene-screen-presets.js";
 import type { SceneScreenKind } from "./scene-screen.js";
 import { SEEK_GRAIN_PRESETS } from "./seek-grain-presets.js";
@@ -248,6 +250,7 @@ export interface SeekPreset extends PresetControls {
 		| DiscKind
 		| GrainKind
 		| SceneScreenKind
+		| SceneLayersKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -365,6 +368,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_DISC_PRESETS,
 	...SEEK_GRAIN_PRESETS,
 	...SCENE_SCREEN_PRESETS,
+	...SCENE_LAYERS_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
