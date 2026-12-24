@@ -13,7 +13,7 @@ export function orbitGlow({
 	stages: [radial, ...stages],
 }: FlightPlan) {
 	const [speed = 1 / 3] = values;
-	const curve = flightTracks({ animation, speed, span: 0.875 });
+	const curve = flightTracks({ animation, speed, span: 0.875 - 0.00001 });
 	const exposure = curve({ name: "LumiDeepGlow_101-effect1#exposure#number" });
 	const strength = curve({ name: "LumiRadialBlur_101-effect0#amount#number" });
 	const scale = curve({ name: "LumiLayer_101-trs#scale#vector" });
