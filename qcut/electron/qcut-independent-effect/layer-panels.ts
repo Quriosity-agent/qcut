@@ -1,3 +1,4 @@
+import { colorQuad } from "./layer-color-quad.js";
 import { layerAnimation } from "./layer-animation.js";
 import { gaussianPass } from "./layer-blur.js";
 import {
@@ -319,6 +320,7 @@ function floatingFrame({
 }
 
 const builders = {
+	"color-quad": colorQuad,
 	triptych,
 	"floating-frame": floatingFrame,
 	"hover-panel": hoverPanel,
