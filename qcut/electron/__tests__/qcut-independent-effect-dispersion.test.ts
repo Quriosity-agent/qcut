@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { topDownSampler } from "../qcut-independent-effect/layer-sampling.js";
 import { describe, expect, it } from "vitest";
 import {
 	dispersionFade,
@@ -49,4 +50,19 @@ describe("focus dispersion", () => {
 			graph.adjust({ background: 0, foreground: 0, invert: true })
 		).toThrow(/mask/);
 	});
+});
+
+it("keeps the edge offsets in material space and flips both lookups", () => {
+	const sampler = "u_inputTexture";
+	const source =
+		"void main(){pixel=texture2D(u_inputTexture, p-d)+texture2D(u_inputTexture,p+d);}";
+	const result = topDownSampler({ source, sampler });
+	expect(result).toContain("texture(u_inputTexture,vec2(p.x,1.-p.y))");
+	expect(result).toContain("sampleUpper( p-d)+sampleUpper(p+d)");
+	expect(() => topDownSampler({ source: "void main(){}", sampler })).toThrow(
+		/sampler/
+	);
+	expect(() =>
+		topDownSampler({ source: "texture2D(u_inputTexture,p);", sampler })
+	).toThrow(/sampler/);
 });
