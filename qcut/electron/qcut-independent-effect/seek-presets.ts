@@ -1,3 +1,5 @@
+import { SEEK_RECOIL_PRESETS } from "./seek-recoil-presets.js";
+import type { RecoilKind } from "./seek-recoil.js";
 import { SEEK_FLICKER_PRESETS } from "./seek-flicker-presets.js";
 import type { FlickerKind } from "./seek-flicker.js";
 import { LAYER_INSTANT_PRESETS } from "./layer-instant-presets.js";
@@ -164,6 +166,7 @@ export interface SeekPreset extends PresetControls {
 		| FinderKind
 		| InstantKind
 		| FlickerKind
+		| RecoilKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -253,6 +256,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_FINDER_PRESETS,
 	...LAYER_INSTANT_PRESETS,
 	...SEEK_FLICKER_PRESETS,
+	...SEEK_RECOIL_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
