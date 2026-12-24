@@ -161,5 +161,9 @@ describe("snapshot stack", () => {
 		expect(frame({ tick: 30.475 })).toEqual([2, 0, 0]);
 		expect(frame({ tick: 58.125 })).toEqual([0, 0, 0]);
 		expect(frame({ tick: 60.1 })).toEqual([0, 0, 2]);
+		expect(frame({ tick: 0 })).toEqual([0, 0, 0]);
+		expect(frame({ tick: 28.5 })).toEqual([0, 0, 0]);
+		expect(frame({ tick: 30.475 })).toEqual([1, 0, 0]);
+		expect(frame({ tick: 60.1 })).toEqual([0, 0, 2]);
 	});
 });
