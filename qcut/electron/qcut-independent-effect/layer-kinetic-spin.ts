@@ -4,7 +4,7 @@ import { layerAnimation } from "./layer-animation.js";
 import { layerShader, type FrameTime } from "./layer-composition.js";
 import type { KineticPlan } from "./layer-kinetic.js";
 
-function spinSource({ bytes }: { bytes: Buffer }) {
+export function spinSource({ bytes }: { bytes: Buffer }) {
 	return fragment({ bytes })
 		.replaceAll(/u_rotationFloatVector\[([0-5])\]/g, "angle($1.)")
 		.replaceAll(/u_positionVec2Vector\[([0-5])\]/g, "pose($1.).xy")
