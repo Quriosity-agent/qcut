@@ -1,4 +1,10 @@
 // @vitest-environment node
+import {
+	layerCycle,
+	layerElapsed,
+} from "../qcut-independent-effect/layer-session.js";
+import { compositionTime } from "../qcut-independent-effect/plate.js";
+import { trackValue } from "../qcut-independent-effect/layer-keys.js";
 import { describe, expect, it } from "vitest";
 import {
 	cylinder,
@@ -50,4 +56,27 @@ describe("tiled cylinder", () => {
 			cylinderMaterial({ bytes: Buffer.from("void main(){}") })
 		).toThrow(/tunnel/);
 	});
+});
+
+it.each([
+	[1987, 1, -1.4006617],
+	[2707, 1, -1.4006617],
+	[3165, 2, -1.4804783],
+])("keeps the native Bezier interval after repeated 30-second loops at frame %i", (frame, speed, expected) => {
+	const cycle = layerCycle({ kind: "stitched-tunnel" });
+	const elapsed = layerElapsed({ seconds: frame / 24, speed });
+	const time = compositionTime({ elapsed, cycle, speed });
+	const shift = trackValue({
+		time,
+		keys: [
+			{
+				start: 0,
+				end: 30,
+				from: 540,
+				to: -2160,
+				curve: [0.166667, 0.166667, 0.833333, 0.833333],
+			},
+		],
+	});
+	expect(shift / 1080).toBeCloseTo(expected, 6);
 });
