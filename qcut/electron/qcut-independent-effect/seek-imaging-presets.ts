@@ -463,6 +463,7 @@ export const SEEK_IMAGING_PRESETS = [
 			},
 			{
 				"name": "colFilter.jpeg",
+				"jpegTable": "numeric",
 				"width": 770,
 				"height": 770,
 				"file": "AmazingFeature/image/colFilter.jpeg",
