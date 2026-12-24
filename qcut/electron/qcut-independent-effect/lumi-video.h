@@ -7,7 +7,7 @@ struct VideoSurface {
     int width = 0, height = 0;
     bool split = false;
 
-    // Decoder planes use a 64-byte luma stride and half that stride for chroma.
+    // Each decoder plane has its own 64-byte stride, even at half width.
     static int pitch(int w) { return (w + 63) & ~63; }
 
     static GLuint convertProgram() {
@@ -20,10 +20,11 @@ out vec4 pixel;
 vec3 convertPlane(float origin) {
     float w = float(textureSize(yPlane,0).x);
     float span = packedAlpha ? frameWidth * .5 : frameWidth;
-    float start = origin * frameWidth / w;
+    float chromaPitch = 2. * float(textureSize(uPlane,0).x);
+    float start = origin * frameWidth;
     // Each plane loses one horizontal texel over the full range of the mesh.
-    vec2 luma = vec2(start + vUv.x * ((span - 1.) / w), vUv.y);
-    vec2 chroma = vec2(start + vUv.x * ((span - 2.) / w), vUv.y);
+    vec2 luma = vec2(start / w + vUv.x * ((span - 1.) / w), vUv.y);
+    vec2 chroma = vec2(start / chromaPitch + vUv.x * ((span - 2.) / chromaPitch), vUv.y);
     float y = 1.164 * (texture(yPlane,luma).r * 255. - 16.);
     float cb = texture(uPlane,chroma).r * 255. - 127.5;
     float cr = texture(vPlane,chroma).r * 255. - 127.5;
@@ -56,7 +57,7 @@ void main(){
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-            glTexImage2D(GL_TEXTURE_2D,0,GL_R8,pitch(w)/d,h/d,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_R8,pitch(w/d),h/d,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
         }
         return true;
     }
