@@ -20,6 +20,13 @@ export const LAYER_FLIGHT_PRESETS = [
 		"stages": [
 			{
 				"file":
+					"AmazingFeature/Library/ShaderData/296e41d335270847e096d5973559a4a6/shaderGLES/17eab648c1002bf954187fcf7cbc51bc.frag",
+				"size": 43233,
+				"sha256":
+					"046d08e29661630421ed8791452b73cec9460225ce784cf1e3ff462b6b39a9a1",
+			},
+			{
+				"file":
 					"AmazingFeature/Library/ShaderData/bcf9120653158a2d5f2572afde0506c5/shaderGLES/b236017ea62fa0874417bac3d561da26.frag",
 				"size": 1549,
 				"sha256":
