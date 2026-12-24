@@ -1,6 +1,83 @@
 export const LAYER_PANELS_PRESETS = [
 	{
 		"family": "seek",
+		"kind": "color-quad",
+		"effectId": "7532347855252786457",
+		"name": "多彩四宫格",
+		"resourceId": "7532347855252786457",
+		"packageHash": "de681aa108270de495fc858bb55d629b",
+		"category": "7733",
+		"vip": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"secondarySlider": "effects_adjust_filter",
+		"secondaryDefault": 0.505,
+		"fragment": {
+			"file":
+				"AmazingFeature/effects/LumiDropShadow/xshader/shaderLib/shaderGLES/3a4c2ecfda72b27056295ae5f67c3d57.frag",
+			"size": 828,
+			"sha256":
+				"e1b46384bcc0870ff00b261befdaddcb4d327d8f853aef6811d7d1f8e29e75a0",
+		},
+		"stages": [
+			{
+				"file":
+					"AmazingFeature/effects/LumiDropShadow/xshader/shaderLib/shaderGLES/0359cd355f216772ea59de935179c22b.frag",
+				"size": 1907,
+				"sha256":
+					"683afd6c86d1631b74f7dee2e21a060ee2ad60e2f7ff8b12110d86167b3c852e",
+			},
+			{
+				"file":
+					"AmazingFeature/effects/LumiDropShadow/xshader/shaderLib/shaderGLES/cd574ffebb75f6bda1fc53d91bb6b9c5.frag",
+				"size": 1507,
+				"sha256":
+					"4e15483188c56b02c50b1352c4a9fc0af69d6da5458fddb93a9a73da8f7007c7",
+			},
+			{
+				"file":
+					"AmazingFeature/effects/LumiRoundCorner/xshader/shaderLib/shaderGLES/7094e5583224dcba9aeac6c665d38b34.frag",
+				"size": 518,
+				"sha256":
+					"ac44abbe22d4736745d9779e421ec862e48cc18fb4caf261845d0bd95804de2b",
+			},
+			{
+				"file":
+					"AmazingFeature/effects/LumiFill/xshader/shaderLib/shaderGLES/d1bebb0dbe4f9d4ad345f03a2ffd3029.frag",
+				"size": 2154,
+				"sha256":
+					"edb2d23aa4c56b38a3579179e140314a73355c54def680e40f85561267c46af2",
+			},
+		],
+		"textures": [
+			{
+				"name": "defaultMask.png",
+				"file": "AmazingFeature/effects/LumiDropShadow/image/defaultMask.png",
+				"size": 2879,
+				"sha256":
+					"5c612000f9a22c4ae5a297121ff1205e8ff6696c361ae5bdf6a4a0e6da8be6ea",
+				"width": 64,
+				"height": 64,
+			},
+			{
+				"name": "LumiSolidColor#FFFDF6FF.png",
+				"file": "AmazingFeature/resource/images/LumiSolidColor#FFFDF6FF.png",
+				"size": 70,
+				"sha256":
+					"0e1e288e4b95927ab48df6018826dcfdf79dc793a6035e8158a1ab1c21a2ad28",
+				"width": 1,
+				"height": 1,
+			},
+		],
+		"animation": {
+			"file": "AmazingFeature/lua/LumiFamily/LumiExportData.lua",
+			"size": 34483,
+			"sha256":
+				"f7cf14d1d330d78931acf8c512be113a6b74790ca5f85875f484a05fef5a293d",
+		},
+	},
+	{
+		"family": "seek",
 		"kind": "floating-frame",
 		"effectId": "7476102914197458201",
 		"name": "画框漂浮",
