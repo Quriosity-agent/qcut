@@ -88,12 +88,13 @@ export function filmMount(plan: AlbumPlan) {
 		scale: number;
 		angle: number;
 	}) {
-		const aspect = Math.fround(width / height);
+		const aspect = width / height;
 		const [, , childCos, childSin] = orbitTransform({
-			scale: scale * 100,
+			scale,
 			angle,
 		});
 		const round = Math.fround;
+		const anchor = round(aspect);
 		const dx = round((round(childX) / 960 - 1) * aspect);
 		const dy = round(1 - round(childY) / 540);
 		return (frame: FrameTime) => {
@@ -102,16 +103,16 @@ export function filmMount(plan: AlbumPlan) {
 				scale: 79.7,
 				angle: rotationDegrees,
 			});
-			// The parent anchor and child position are separate scene nodes. Round each translation in output space.
+			// Vector positions use the full aspect ratio. World matrices round each product before adding the parent translation.
 			const x0 = round((round(x(frame)) / 960 - 1) * aspect);
 			const y0 = round(1 - round(y(frame)) / 540);
-			const tx = round(round(c * aspect + s) + x0);
-			const ty = round(round(s * aspect - c) + y0);
+			const tx = round(round(round(c * anchor) + s) + x0);
+			const ty = round(round(round(s * anchor) - c) + y0);
 			return [
-				round(round(c * dx - round(s * dy)) + tx),
-				round(round(s * dx + round(c * dy)) + ty),
-				round(c * childCos - round(s * childSin)),
-				round(s * childCos + round(c * childSin)),
+				round(round(round(c * dx) - round(s * dy)) + tx),
+				round(round(round(s * dx) + round(c * dy)) + ty),
+				round(round(c * childCos) - round(s * childSin)),
+				round(round(s * childCos) + round(c * childSin)),
 			];
 		};
 	}
@@ -132,19 +133,19 @@ export function filmMount(plan: AlbumPlan) {
 		layer: soft,
 		base,
 		clock: position({
-			childX: 0.1012715,
-			childY: -9.318614,
-			scale: 1.31170514,
-			angle: 0.406789,
+			childX: 0.10127152705013,
+			childY: -9.31861435554072,
+			scale: 131.170514429109,
+			angle: 0.40678893502907,
 		}),
 	});
 	const photo = orbitLayer({
 		...projection,
 		layer: tinted,
 		clock: position({
-			childX: 0.014037,
-			childY: -7.912945,
-			scale: 1,
+			childX: 0.01403704284803,
+			childY: -7.9129450174687,
+			scale: 100,
 			angle: 0,
 		}),
 		base: backdrop,
@@ -156,10 +157,10 @@ export function filmMount(plan: AlbumPlan) {
 		...projection,
 		layer: mount,
 		clock: position({
-			childX: -0.8683407,
-			childY: -5.25073,
-			scale: 1.02743193,
-			angle: 0.401639,
+			childX: -0.8683407085303,
+			childY: -5.25073042570199,
+			scale: 102.74319294809,
+			angle: 0.40163882936682,
 		}),
 		base: photo,
 	});
