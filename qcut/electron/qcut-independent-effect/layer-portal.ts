@@ -90,6 +90,19 @@ function recordVortex({ graph, session }: Plan) {
 	});
 }
 
+export function faultMapInputs({
+	textures,
+}: {
+	textures: readonly { name: string }[];
+}) {
+	// Stills precede the displacement video. A neutral byte of 128 is not exactly 0.5.
+	const index = textures.findIndex(({ name }) => name === "mask.png");
+	return {
+		video: -(textures.length + 1),
+		vertical: index < 0 ? 0 : -(index + 1),
+	};
+}
+
 function staticFault({ graph, session }: Plan) {
 	const { width, height, data, values } = session;
 	const { amount, offset, opacity, grainLevel } = faultControls({ values });
@@ -101,7 +114,8 @@ function staticFault({ graph, session }: Plan) {
 		height,
 		graph,
 	});
-	const mask = layout.place({ id: 209, layer: -2 });
+	const { video, vertical } = faultMapInputs(session.profile);
+	const mask = layout.place({ id: 209, layer: video });
 	const horizontal = layerAnimation(data)({
 		name: "LumiDisplacementMap_687-effect0#horizontalIntensity#number",
 	});
@@ -113,13 +127,13 @@ function staticFault({ graph, session }: Plan) {
 		inputs: {
 			u_InputTexture: 0,
 			u_horizontalImage: mask,
-			u_verticalImage: mask,
+			u_verticalImage: vertical,
 		},
 		uniforms: {
 			u_ScreenParams: screen,
 			u_edgeType: 1,
 			u_horizontalFlag: 1,
-			u_verticalFlag: 0,
+			u_verticalFlag: Number(vertical !== 0),
 			u_horizontalType: 0,
 			u_verticalType: 0,
 			u_verticalIntensity: 0.05,
