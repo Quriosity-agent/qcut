@@ -1,3 +1,4 @@
+import { gradeLayer } from "./layer-grade.js";
 import { colorQuad } from "./layer-color-quad.js";
 import { layerAnimation } from "./layer-animation.js";
 import { gaussianPass } from "./layer-blur.js";
@@ -108,14 +109,7 @@ function camera({ graph, material, aspect, focal }: Projection) {
 
 const defaultFocal = Math.tan((19.8 * Math.PI) / 180);
 
-function triptych({
-	graph,
-	width,
-	height,
-	materials,
-	values,
-	screen,
-}: Composition) {
+function triptych({ graph, width, height, materials, values }: Composition) {
 	const [brilliance, map, adjust, material] = materials;
 	const aspect = width / height;
 	const draw = camera({ graph, material, aspect, focal: defaultFocal });
@@ -152,11 +146,15 @@ function triptych({
 	});
 	const layout = place({ scale: 0.5, x: -0.5, y: -0.5, background: pair });
 
-	// The 17-level lookup is rasterized at canvas size before use, including below 289px.
-	const grade = graph.stage({
-		source: fragment({ bytes: map }),
-		inputs: { combineLut: -5 },
-		uniforms: {
+	const foreground = gradeLayer({
+		graph,
+		width,
+		height,
+		layer: layout,
+		materials: [map, adjust, brilliance],
+		lut: -5,
+		curves: [-1, -2, -3, -4],
+		parameters: {
 			intensityBrightness: 0.08,
 			intensityContrast: 0.08,
 			intensityShadow: -0.15,
@@ -165,22 +163,7 @@ function triptych({
 			intensitySaturation: 0.08,
 			intensityLightSensation: 0.08,
 		},
-	});
-	const adjusted = graph.stage({
-		source: fragment({ bytes: adjust }),
-		inputs: { inputImage: layout, lut: grade },
-		uniforms: { u_ScreenParams: screen, intensitySharp: 0 },
-	});
-	const foreground = graph.stage({
-		source: fragment({ bytes: brilliance }),
-		inputs: {
-			pLut1: -1,
-			pLut2: -2,
-			nLut1: -3,
-			nLut2: -4,
-			inputImageTexture: adjusted,
-		},
-		uniforms: { ins: 0.775 },
+		strength: 0.775,
 	});
 	return graph.stage({
 		source: layerShader({
