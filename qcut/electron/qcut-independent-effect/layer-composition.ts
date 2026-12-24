@@ -240,6 +240,14 @@ export function layerGraph({
 				throw new RangeError("Invalid layer reference.");
 		}
 		const stage: LayerStage = { ...pass, clockSlot: slot };
+		if (
+			pass.depthClear !== undefined &&
+			(!surface ||
+				pass.sourceAlpha ||
+				pass.clockSize ||
+				(pass.depthClear !== "black" && pass.depthClear !== "transparent"))
+		)
+			throw new RangeError("Invalid depth surface.");
 		if (surface) {
 			const vertices = surface.points.length / 16;
 			const indices = surface.indices.length / 2;
