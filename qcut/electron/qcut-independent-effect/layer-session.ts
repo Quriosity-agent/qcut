@@ -8,6 +8,7 @@ import type { FrameTime, LayerGraph } from "./layer-composition.js";
 import { compositionTime, createPlateClock, remap } from "./plate.js";
 
 interface LayerTiming {
+	activeUntil?: number;
 	duration?: number;
 	loopStart?: number;
 	speed?: number;
@@ -135,6 +136,15 @@ export interface LayerSession extends GraphSession {
 	frameRate: number;
 	values: readonly (number | undefined)[];
 }
+export function layerElapsed({
+	seconds,
+	speed,
+}: {
+	seconds: number;
+	speed: number;
+}) {
+	return (Math.round(seconds * 1e6) / 1e6) * speed;
+}
 export async function openLayerSession({
 	profile,
 	width,
@@ -161,6 +171,7 @@ export async function openLayerSession({
 		requestedTiming;
 	const timing = { ...requestedTiming, duration: cycle };
 	const speed = layerSpeed(timing);
+	const { activeUntil } = timing;
 	const selected = (profile.streams ?? []).map((sequence) =>
 		selectAnimation({ sequence, width, height })
 	);
@@ -196,8 +207,12 @@ export async function openLayerSession({
 				clockSlots: graph.clockSlots,
 			},
 			pixels: [...stills.pixels, ...graph.geometry],
+			bypass:
+				activeUntil === undefined
+					? undefined
+					: ({ seconds }) => layerElapsed({ seconds, speed }) > activeUntil,
 			prepare: async ({ seconds, duration }) => {
-				const elapsed = (Math.round(seconds * 1e6) / 1e6) * speed;
+				const elapsed = layerElapsed({ seconds, speed });
 				const time = compositionTime({ elapsed, cycle, speed, loopStart });
 				const frame = { seconds, duration, time };
 				const timing = graph.timing(frame);
