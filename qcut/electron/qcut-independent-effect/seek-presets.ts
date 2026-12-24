@@ -1,3 +1,9 @@
+import { LAYER_PORTAL_PRESETS } from "./layer-portal-presets.js";
+import type { PortalKind } from "./layer-portal.js";
+import { SEEK_MONTAGE_PRESETS } from "./seek-montage-presets.js";
+import type { MontageKind } from "./seek-montage.js";
+import { LAYER_KINETIC_PRESETS } from "./layer-kinetic-presets.js";
+import type { KineticKind } from "./layer-kinetic.js";
 import { SEEK_COLLECTION_PRESETS } from "./seek-collection-presets.js";
 import type { CollectionKind } from "./seek-collection.js";
 import { LAYER_PUZZLE_PRESETS } from "./layer-puzzle-presets.js";
@@ -116,6 +122,9 @@ export interface SeekPreset extends PresetControls {
 		| AlbumKind
 		| PuzzleKind
 		| CollectionKind
+		| KineticKind
+		| MontageKind
+		| PortalKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -189,6 +198,9 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_ALBUM_PRESETS,
 	...LAYER_PUZZLE_PRESETS,
 	...SEEK_COLLECTION_PRESETS,
+	...LAYER_KINETIC_PRESETS,
+	...SEEK_MONTAGE_PRESETS,
+	...LAYER_PORTAL_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
