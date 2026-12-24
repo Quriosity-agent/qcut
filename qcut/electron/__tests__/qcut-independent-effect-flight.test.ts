@@ -24,13 +24,16 @@ const base = {
 function animation({
 	channels,
 	table = "ae_keyframes",
+	release,
 }: {
 	channels: Record<string, number[]>;
 	table?: string;
+	release?: number;
 }) {
 	const keys = Object.entries(channels).map(([name, values]) => {
 		const row = values.join(",");
-		return `['${name}']={{{0,0,1,1},{0,3},{{${row}},{${row}}},{6417},{2}}}`;
+		const end = release === undefined ? row : values.map(() => 0).join(",");
+		return `['${name}']={{{0,0,1,1},{0,${release ?? 3}},{{${row}},{${end}}},{6417},{2}}}`;
 	});
 	return Buffer.from("local " + table + " = {" + keys.join(",") + "}");
 }
@@ -128,6 +131,7 @@ describe("Independent camera effects", () => {
 			...base,
 			kind: "orbit-glow",
 			animation: animation({
+				release: 0.875,
 				channels: {
 					"LumiDeepGlow_101-effect1#exposure#number": [2],
 					"LumiRadialBlur_101-effect0#amount#number": [50],
@@ -139,6 +143,7 @@ describe("Independent camera effects", () => {
 		expect(graph.passes).toHaveLength(32);
 		expect(graph.passes[31].inputs).toEqual({ original: 0, glow: 31 });
 		expect(sample({ graph })[0]).toBe(0.25);
+		expect(sample({ graph, seconds: 3 })[0]).toBe(0.25);
 		expect(sample({ graph, slot: 5 })[0]).toBe(2);
 		const [scale, angle] = sample({ graph, slot: 31 });
 		expect(scale).toBe(1.5);
@@ -283,10 +288,11 @@ describe("Camera lenses", () => {
 			const { graph } = flightGraph({
 				...base,
 				kind: vertical ? "vertical-bokeh" : "square-bokeh",
-				animation: animation({ channels }),
+				animation: animation({ channels, release: 3 }),
 			});
 			const slot = vertical ? 2 : 3;
 			const lens = sample({ graph, slot });
+			expect(sample({ graph, slot, seconds: 3 })).toEqual(lens);
 			expect(lens.slice(0, 4)).toEqual([5.25, 1, 297, 167]);
 			expect(sample({ graph, slot: slot + 1 }).slice(0, 2)).toEqual(
 				lens.slice(2, 4)
