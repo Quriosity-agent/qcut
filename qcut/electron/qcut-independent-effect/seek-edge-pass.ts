@@ -1,5 +1,30 @@
 import type { LayerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
+
+// The weight sum uses the unscaled exponential. Rounding the sample weight
+// first shifts a few edge pixels by one byte before sharpening and FXAA.
+export function gaussianEdgeSource({ bytes }: { bytes: Buffer }) {
+	const source = fragment({ bytes });
+	if (!source.includes("normpdf")) return source;
+	const weight =
+		/weight\s*=\s*normpdf\(float\(i\)\s*\/\s*s\s*\*\s*15\.0,\s*sigma\);/;
+	const add = /sum_weight\s*\+=\s*weight\s*\*\s*2\.0;/;
+	if (
+		!/float\s+sigma\s*=\s*4\.0;/.test(source) ||
+		!weight.test(source) ||
+		!add.test(source)
+	)
+		throw new Error("Unexpected edge blur kernel.");
+	return source
+		.replace(
+			weight,
+			`
+ float distanceRatio=float(i)/s;
+ float gaussianWeight=exp((distanceRatio*(-7.5))*(distanceRatio*15.)*.0625);
+ weight=gaussianWeight*.099735;`
+		)
+		.replace(add, "sum_weight=fma(gaussianWeight,.19947,sum_weight);");
+}
 export function blurPair({
 	graph,
 	width,
@@ -18,6 +43,7 @@ export function blurPair({
 	count: number;
 }) {
 	let texture = input;
+	const source = gaussianEdgeSource({ bytes: blur });
 	for (const angle of [0, 90]) {
 		const ratio = angle === 0 ? 0.5 : scale;
 		const size = {
@@ -26,7 +52,7 @@ export function blurPair({
 		};
 		texture = graph.stage({
 			...size,
-			source: fragment({ bytes: blur }),
+			source,
 			inputs: { u_InputTex: texture },
 			uniforms: {
 				u_Angle: angle,
