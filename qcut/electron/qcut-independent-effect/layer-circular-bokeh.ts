@@ -10,6 +10,7 @@ export function circularBokeh({
 	materials,
 	layer,
 	lights,
+	region = 0.5,
 }: {
 	graph: LayerGraph;
 	width: number;
@@ -17,6 +18,7 @@ export function circularBokeh({
 	strength: (frame: FrameTime) => number;
 	materials: readonly Buffer[];
 	layer: number;
+	region?: number;
 	lights?: { noise: number; filter: number };
 }) {
 	const [v, h, iris, restore] = materials;
@@ -56,7 +58,7 @@ export function circularBokeh({
 			u_scaleX: 1,
 			u_scaleY: 1,
 			u_quality: quality,
-			u_regionIns: 0.5,
+			u_regionIns: region,
 			u_lightIns: lights ? 4 : 1,
 		},
 		clock: (f) => {
