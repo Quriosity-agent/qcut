@@ -1,3 +1,4 @@
+import { isVhs, openVhs } from "./layer-vhs.js";
 import { isFlip, openFlip } from "./seek-flip.js";
 import { isBent, openBent } from "./layer-bent.js";
 import { isStutter, openStutter } from "./layer-stutter.js";
@@ -379,6 +380,7 @@ export async function openSeekSession({
 		return openStutter({ ...session, kind: profile.kind });
 	if (isBent(profile.kind)) return openBent({ ...session, kind: profile.kind });
 	if (isFlip(profile.kind)) return openFlip({ ...session, kind: profile.kind });
+	if (isVhs(profile.kind)) return openVhs({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
