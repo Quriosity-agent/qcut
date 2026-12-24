@@ -1,3 +1,4 @@
+import { isLiveIntro, openLiveIntro } from "./seek-live-intro.js";
 import { isUnlock, openUnlock } from "./layer-unlock.js";
 import { isOrb, openOrb } from "./layer-orb.js";
 import { isBars, openBars } from "./layer-bars.js";
@@ -364,6 +365,8 @@ export async function openSeekSession({
 	if (isOrb(profile.kind)) return openOrb({ ...session, kind: profile.kind });
 	if (isUnlock(profile.kind))
 		return openUnlock({ ...session, kind: profile.kind });
+	if (isLiveIntro(profile.kind))
+		return openLiveIntro({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
