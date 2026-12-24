@@ -185,7 +185,7 @@ export function portalTiming({
 		if (clips.length !== 1) throw new Error("Missing displacement movie.");
 		return {
 			clips: clips.map((clip) => ({ ...clip, keyDuration: 2 })),
-			timing: { speed, duration: 59 / 30 - 0.00001, loopStart: 1 / 3 },
+			timing: { speed, duration: 59 / 30, loopStart: 1 / 3 },
 		};
 	}
 	if (clips.length !== 2) throw new Error("Missing record or matte movie.");
@@ -194,7 +194,7 @@ export function portalTiming({
 	const containerSeconds = 96256 / 48000;
 	return {
 		clips: [matte, { ...record, fps: record.frames / containerSeconds }],
-		timing: { speed, duration: 3 - 0.00001 },
+		timing: { speed, duration: 3 },
 	};
 }
 export function openPortal({
