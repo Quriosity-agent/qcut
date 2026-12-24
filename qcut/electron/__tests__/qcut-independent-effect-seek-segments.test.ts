@@ -1,8 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	focusTiming,
 	impactIndex,
+	impactSession,
 	isSegment,
 } from "../qcut-independent-effect/seek-segments.js";
 import { SEEK_SEGMENTS_PRESETS } from "../qcut-independent-effect/seek-segments-presets.js";
@@ -67,5 +68,74 @@ describe("single-play seek materials", () => {
 			expect(() => impactIndex({ seconds: 0, frameRate })).toThrow(RangeError);
 		for (const seconds of [-1, Number.NaN, Infinity])
 			expect(() => impactIndex({ seconds, frameRate: 24 })).toThrow(RangeError);
+	});
+});
+
+describe("impact worker lifecycle", () => {
+	const input = Uint8Array.from([17, 0, 31, 128, 1, 2, 3, 255]);
+	const idle = { input, seconds: 12, duration: 15 };
+	const active = { ...idle, seconds: 1 };
+	function fixture() {
+		const controller = new AbortController();
+		const draw = vi.fn(async () => Uint8Array.from(input));
+		const close = vi.fn(async () => {});
+		const start = vi.fn(async () => ({ draw, close }));
+		const session = impactSession({
+			width: 2,
+			height: 1,
+			frameRate: 24,
+			signal: controller.signal,
+			start,
+		});
+		return { session, controller, draw, close, start };
+	}
+	it("preserves premultiplied dark pixels without a worker and restarts after a seek", async () => {
+		const { session, draw, close, start } = fixture();
+		const result = await session.draw(idle);
+		expect([...result]).toEqual([25, 0, 46, 192, 1, 2, 3, 255]);
+		expect(result.buffer).not.toBe(input.buffer);
+		expect(start).not.toHaveBeenCalled();
+		await session.draw(active);
+		await session.draw(active);
+		expect(start).toHaveBeenCalledTimes(1);
+		expect(draw).toHaveBeenCalledTimes(2);
+		await session.draw(idle);
+		expect(close).toHaveBeenCalledTimes(1);
+		await session.draw(active);
+		expect(start).toHaveBeenCalledTimes(2);
+		await session.close();
+		await session.close();
+		expect(close).toHaveBeenCalledTimes(2);
+		await expect(session.draw(idle)).rejects.toThrow(/closed/);
+	});
+	it("propagates worker failure even when the next frame is inactive", async () => {
+		const { session, draw, close } = fixture();
+		draw.mockRejectedValueOnce(new Error("worker failed"));
+		await expect(session.draw(active)).rejects.toThrow("worker failed");
+		await expect(session.draw(idle)).rejects.toThrow("worker failed");
+		await session.close();
+		expect(close).toHaveBeenCalledTimes(1);
+	});
+	it("rejects truncated frames, overlapping draws and aborted sessions", async () => {
+		const { session, controller } = fixture();
+		await expect(
+			session.draw({ ...idle, input: input.subarray(2) })
+		).rejects.toThrow(/length/);
+		const first = session.draw(active);
+		const overlap = session.draw(idle);
+		await expect(overlap).rejects.toThrow(/Concurrent/);
+		await first;
+		controller.abort(new Error("aborted"));
+		await expect(session.draw(idle)).rejects.toThrow(/aborted/);
+		await session.close();
+	});
+	it("closes a newly started worker before its first draw when superseded", async () => {
+		const { session, draw, close } = fixture();
+		const first = session.draw(active);
+		const closing = session.close();
+		await expect(first).rejects.toThrow(/closed/);
+		await closing;
+		expect(draw).not.toHaveBeenCalled();
+		expect(close).toHaveBeenCalledTimes(1);
 	});
 });
