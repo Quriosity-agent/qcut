@@ -12,6 +12,7 @@ interface FrameStamp {
 	duration: number;
 }
 interface History {
+	capture?: (frame: FrameStamp) => boolean;
 	holdUntilRewind?: boolean;
 	frameRate: number;
 	captures: {
@@ -22,12 +23,11 @@ interface History {
 	}[];
 }
 export function historyStep({
+	capture,
 	frameRate,
 	holdUntilRewind,
-}: {
-	frameRate: number;
-	holdUntilRewind?: boolean;
-}) {
+}: Pick<History, "capture" | "frameRate" | "holdUntilRewind">) {
+	if (capture) return (frame: FrameStamp) => (capture(frame) ? 0 : 1);
 	let previous: number | undefined;
 	let length: number | undefined;
 	return ({ seconds, duration }: { seconds: number; duration: number }) => {
