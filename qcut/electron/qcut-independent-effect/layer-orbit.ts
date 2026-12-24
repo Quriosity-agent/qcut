@@ -49,13 +49,19 @@ export function orbitLens({
 }
 
 // Preserve the material’s triangle intersections and mirrored fallback along the shared diagonal.
-export function orbitSource({ bytes }: { bytes: Buffer }) {
+export function orbitSource({
+	bytes,
+	translated = false,
+}: {
+	bytes: Buffer;
+	translated?: boolean;
+}) {
 	const view = `
  uniform float depth;
  uniform vec3 rayScale;
  mat4 orbitView(){
   vec2 column=qClock.zw;
-  return mat4(vec4(qExtra.xy,0.,0.),vec4(-column.y,column.x,0.,0.),vec4(0.,0.,1.,0.),vec4(0.,0.,-depth,1.));
+  return mat4(vec4(qExtra.xy,0.,0.),vec4(-column.y,column.x,0.,0.),vec4(0.,0.,1.,0.),vec4(${translated ? "qClock.xy" : "0.,0."},-depth,1.));
  }
  vec3 orbitDirection(vec3 v){
   return v*inversesqrt(fma(v.z,v.z,fma(v.y,v.y,v.x*v.x)));
@@ -165,6 +171,7 @@ export function orbitLayer({
 	layer,
 	clock,
 	mirror = false,
+	translated = false,
 	alpha = 1,
 	base,
 }: {
@@ -175,13 +182,17 @@ export function orbitLayer({
 	layer: number;
 	clock: (frame: FrameTime) => ReturnType<typeof orbitTransform>;
 	mirror?: boolean;
+	translated?: boolean;
 	alpha?: number;
 	base?: number;
 }) {
 	const lens = orbitLens({ width, height });
 	const blend = Number(base !== undefined);
 	const aspect = Math.fround(lens.aspect);
-	const source = orbitSource({ bytes });
+	// Mirrored layers already use the first two clock slots for triangle edges.
+	if (mirror && translated)
+		throw new Error("Mirrored orbit translation is unsupported.");
+	const source = orbitSource({ bytes, translated });
 	return graph.stage({
 		source: mirror ? mirroredEdges({ source }) : source,
 		inputs: {
