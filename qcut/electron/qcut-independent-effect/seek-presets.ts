@@ -1,3 +1,5 @@
+import { SEEK_LIVE_INTRO_PRESETS } from "./seek-live-intro-presets.js";
+import type { LiveIntroKind } from "./seek-live-intro.js";
 import { LAYER_UNLOCK_PRESETS } from "./layer-unlock-presets.js";
 import type { UnlockKind } from "./layer-unlock.js";
 import { LAYER_ORB_PRESETS } from "./layer-orb-presets.js";
@@ -206,6 +208,7 @@ export interface SeekPreset extends PresetControls {
 		| BarsKind
 		| OrbKind
 		| UnlockKind
+		| LiveIntroKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -309,6 +312,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_BARS_PRESETS,
 	...LAYER_ORB_PRESETS,
 	...LAYER_UNLOCK_PRESETS,
+	...SEEK_LIVE_INTRO_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
