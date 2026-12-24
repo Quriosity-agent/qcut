@@ -4,7 +4,10 @@ import {
 	requireContinuity,
 } from "../qcut-independent-effect/editor-history.js";
 import { independentEffectProfile } from "../qcut-independent-effect/profiles.js";
-import { rainFrame } from "../qcut-independent-effect/seek-montage-rain.js";
+import {
+	rainFrame,
+	rainGraph,
+} from "../qcut-independent-effect/seek-montage-rain.js";
 import { describe, expect, it } from "vitest";
 import {
 	isMontage,
@@ -56,6 +59,24 @@ describe("Seek montage materials", () => {
 			expect(pin.size).toBeGreaterThan(0);
 			expect(pin.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
+	});
+	it.each([
+		[1920, 1080],
+		[1080, 1920],
+		[1000, 1000],
+	])("rasterizes rain noise from the top and restores the original row order for %i x %i", (width, height) => {
+		const stages = Array.from({ length: 4 }, () =>
+			Buffer.from("void main(){}")
+		);
+		const { passes } = rainGraph({ width, height, values: [], stages });
+		const fxaa = passes.at(-2);
+		expect(fxaa?.inputs.printTexture).toBe(-1);
+		expect(fxaa?.vertex).toContain("gl_Position.y=-gl_Position.y");
+		expect(passes.at(-1)?.source).toContain(
+			"texture(rendered,vec2(vUv.x,1.-vUv.y))"
+		);
+		expect(passes.at(-1)?.source).toContain("texture(original,vUv)");
+		expect(passes.at(-3)?.inputs._MainTex).toBe(-2);
 	});
 	it("selects mask frames using the rounded source timestamp before applying speed", () => {
 		expect(rainFrame({ seconds: 0 })).toBe(0);
