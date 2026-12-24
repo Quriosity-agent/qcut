@@ -82,11 +82,13 @@ describe("fullscreen switch", () => {
 	});
 	it("expires the button input one boundary before the layer", () => {
 		const { passes, sample } = example();
-		const slot = passes.length - 1;
+		const slot = passes[passes.length - 1].clockSlot;
 		expect(
 			[1.999999, 2, 2.00001, 2].map((time) => sample({ time, slot }))
 		).toEqual([0, 1, 0, 1]);
-		expect(sample({ time: 1.88, slot: 7, channel: 7 })).toBe(1);
+		expect(passes[6].enabledSlot).toBe(7);
+ expect(sample({time:1.879,slot:7})).toBe(0);
+ expect(sample({ time: 1.88, slot: 7 })).toBe(1);
 		expect(sample({ time: 1.92, slot: 8, channel: 7 })).toBe(0);
 	});
 });
