@@ -1,3 +1,7 @@
+import { SCENE_DOTS_PRESETS } from "./scene-dots-presets.js";
+import type { SceneDotsKind } from "./scene-dots.js";
+import { SCENE_CARDS_PRESETS } from "./scene-cards-presets.js";
+import type { SceneCardsKind } from "./scene-cards.js";
 import { SCENE_BEAT_PRESETS } from "./scene-beat-presets.js";
 import type { SceneBeatKind } from "./scene-beat.js";
 import { LAYER_SNAPSHOT_PRESETS } from "./layer-snapshot-presets.js";
@@ -269,6 +273,8 @@ export interface SeekPreset extends PresetControls {
 		| ScanKind
 		| SnapshotKind
 		| SceneBeatKind
+		| SceneCardsKind
+		| SceneDotsKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -393,6 +399,8 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_SCAN_PRESETS,
 	...LAYER_SNAPSHOT_PRESETS,
 	...SCENE_BEAT_PRESETS,
+	...SCENE_CARDS_PRESETS,
+	...SCENE_DOTS_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
