@@ -1,3 +1,4 @@
+import { filmGrain } from "./layer-grain.js";
 import type { AlbumPlan } from "./layer-album.js";
 import { layerGraph } from "./layer-composition.js";
 import { lightDiscs } from "./layer-disc-blur.js";
@@ -9,7 +10,7 @@ import {
 } from "./layer-session.js";
 import { LAYER_SHINE_PRESETS } from "./layer-shine-presets.js";
 import { softGlow } from "./layer-soft-glow.js";
-import { fragment, materialStages } from "./seek-graph.js";
+import { materialStages } from "./seek-graph.js";
 import { sourceOverStage } from "./source-composite.js";
 
 export type ShineKind = (typeof LAYER_SHINE_PRESETS)[number]["kind"];
@@ -46,30 +47,14 @@ export function envelopeAssets({
 	return { image, page, stamp };
 }
 function envelope(plan: AlbumPlan) {
-	const { width, height, values, stages, graph } = plan;
+	const { values, stages, graph } = plan;
 	const [, soft = 0.5, noise = 0.5] = values;
-	const grain = graph.stage({
-		source: fragment({ bytes: stages[0], replace: { u_seed: "qClock.x" } }),
-		inputs: { u_InputTexture: 0 },
-		uniforms: {
-			factor1: [1414 / 1000, 0.18, 0.42],
-			u_ScreenParams: [width, height, 1 + 1 / width, 1 + 1 / height],
-			u_scale: 0.3,
-			u_scaleR: 1,
-			u_scaleG: 1,
-			u_scaleB: 1,
-			u_monochrome: 0,
-			u_Brightness: 0,
-			u_Contrast: 1,
-			u_combine: 4,
-			u_Saturation: 0.5,
-			u_onlyNoise: 0,
-			u_intensity: noise * 0.02,
-			u_intensityR: 1,
-			u_intensityG: 1,
-			u_intensityB: 1,
-		},
-		clock: ({ seconds }) => [Math.round(seconds * 1e6) / 1e7],
+	const grain = filmGrain({
+		...plan,
+		bytes: stages[0],
+		scale: 0.3,
+		intensity: noise * 0.02,
+		combine: 4,
 	});
 	const glow = softGlow({
 		...plan,
