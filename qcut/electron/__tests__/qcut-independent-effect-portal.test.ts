@@ -26,6 +26,10 @@ describe("Lumi video composites", () => {
 			0, 34, 36, 38, 21, 23, 27, 34, 0,
 		]);
 	});
+	it("reproduces the native grain when applying the published noise default", () => {
+		const values = [fault.defaultValue, fault.secondaryDefault];
+		expect(faultControls({ values })).toEqual(faultControls({ values: [] }));
+	});
 	it("keeps the distortion key span distinct from the repeat window", () => {
 		const { clips, timing } = portalTiming(fault);
 		expect(clips[0]).toMatchObject({ keyDuration: 2, frames: 60 });
