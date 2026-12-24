@@ -20,6 +20,7 @@ export function retainedHistoryFrames({
 	return profile.family === "seek" &&
 		(profile.kind === "swing-retime" ||
 			profile.kind === "live-intro" ||
+			profile.kind === "vhs-memory" ||
 			profile.kind === "glitch-hold" ||
 			profile.kind === "spectrum-phantom" ||
 			profile.kind === "analog-shutdown" ||
