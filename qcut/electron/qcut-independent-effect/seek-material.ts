@@ -1,3 +1,4 @@
+import { isOrb, openOrb } from "./layer-orb.js";
 import { isBars, openBars } from "./layer-bars.js";
 import { isHalo, openHalo } from "./layer-halo.js";
 import { isOverlap, openOverlap } from "./layer-overlap.js";
@@ -359,6 +360,7 @@ export async function openSeekSession({
 		return openOverlap({ ...session, kind: profile.kind });
 	if (isHalo(profile.kind)) return openHalo({ ...session, kind: profile.kind });
 	if (isBars(profile.kind)) return openBars({ ...session, kind: profile.kind });
+	if (isOrb(profile.kind)) return openOrb({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
