@@ -193,7 +193,7 @@ export async function openLayerSession({
 				],
 				passes: graph.passes,
 				extendedClock: true,
-				clockSlots: graph.passes.length,
+				clockSlots: graph.clockSlots,
 			},
 			pixels: [...stills.pixels, ...graph.geometry],
 			prepare: async ({ seconds, duration }) => {
