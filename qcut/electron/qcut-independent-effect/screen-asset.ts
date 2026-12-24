@@ -1,3 +1,4 @@
+import { decodeLayerPng } from "./rgba-texture.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
 
@@ -8,6 +9,7 @@ export interface MaterialPin {
 }
 export interface TexturePin extends MaterialPin {
 	jpegTable?: boolean;
+	highByte?: boolean;
 	name: string;
 	width: number;
 	height: number;
@@ -105,6 +107,14 @@ export async function decodeMaterialTextures({
 		textures.map(async ({ name, width, height }, i) => {
 			const bytes = data.textures[i];
 			if (!bytes) throw new Error("Missing material texture.");
+			if (profile.textures[i].highByte)
+				return decodeLayerPng({
+					png: bytes,
+					width,
+					height,
+					signal,
+					highByte: true,
+				});
 			const rgba = profile.textures[i].jpegTable
 				? await decodeJpegTable({ bytes, width, height, signal })
 				: await decodeEffectImage({
