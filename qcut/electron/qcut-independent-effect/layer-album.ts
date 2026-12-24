@@ -5,6 +5,7 @@ import { filmMount, filmFlare } from "./layer-album-mount.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import {
 	openLayerSession,
+	layerSpeed,
 	layerVideoClock,
 	type LayerSession,
 } from "./layer-session.js";
@@ -58,12 +59,27 @@ const builders = {
 	"early-reel": earlyReel,
 	"broken-signal": brokenSignal,
 } satisfies Record<LumiAlbumKind, (plan: AlbumPlan) => void>;
-export function flashFrame({ time }: { time: number }) {
-	// A second decoder starts at 1.72 seconds and shows the previous sample of its four-frame clip.
-	return Math.max(
-		0,
-		Math.round(remap({ progress: (time - 1.72) / 0.16 }) * 4) - 1
-	);
+export function insertClock({
+	frameRate,
+	speed,
+}: {
+	frameRate: number;
+	speed: number;
+}) {
+	const start = 1.72;
+	const duration = 0.16;
+	const rate = frameRate / speed;
+	// A repeated single request never asks the second decoder to seek backwards.
+	const phaseLocked =
+		Number.isInteger(3 * rate) &&
+		Math.ceil(start * rate) === Math.floor((start + duration) * rate);
+	return ({ seconds, time }: { seconds: number; time: number }) => {
+		const requested = Math.round(
+			remap({ progress: (time - start) / duration }) * 4
+		);
+		const firstLoop = (Math.round(seconds * 1e6) / 1e6) * speed < 3;
+		return Math.max(0, requested - Number(firstLoop || phaseLocked));
+	};
 }
 export async function openLumiAlbum({
 	kind,
@@ -87,6 +103,10 @@ export async function openLumiAlbum({
 		if (!clip || clip.frames !== 75 || clip.fps !== 25)
 			throw new Error("Missing glitch movie.");
 		const timing = { speed: values[0], duration: 3, primeOnce: true };
+		const flashFrame = insertClock({
+			frameRate: session.frameRate,
+			speed: layerSpeed(timing),
+		});
 		const main = layerVideoClock({
 			clip,
 			timing,
