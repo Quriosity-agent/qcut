@@ -2,6 +2,7 @@
 #include "lumi-pixel-transfer.h"
 #include "lumi-video.h"
 #include "lumi-mesh.h"
+#include "lumi-vector-tracks.h"
 
 namespace multipass {
 
@@ -34,6 +35,7 @@ struct HistoryInput {
 
 struct Stage {
     Mesh mesh;
+    VectorTracks tracks;
     bool custom = false;
     bool sourceAlpha = false;
     GLuint program = 0;
@@ -147,6 +149,7 @@ static int run(NSDictionary *config, int width, int height) {
     const int slots = config[@"clockSlots"] ? [config[@"clockSlots"] intValue] : 1;
     if (slots < 1 || slots > maxPasses) return 15;
     const int stride = vectors * 4;
+    size_t parameterCount = slots * stride;
     size_t storage = size_t(width)*height*4;
     constexpr size_t maxStorage = 512u*1024*1024;
     NSArray *cache = config[@"history"];
@@ -220,6 +223,7 @@ static int run(NSDictionary *config, int width, int height) {
         stage.program = loadProgram(pass[@"source"],vertex.UTF8String);
         if (!stage.program) return 3;
         setUniforms(stage.program, pass[@"uniforms"]);
+        if (!stage.tracks.prepare(stage.program, pass[@"vectorTracks"], parameterCount)) return 15;
         for (int v = 0; v < vectors; ++v)
             stage.clocks[v] = glGetUniformLocation(stage.program, clockNames[v]);
         NSDictionary *inputs = pass[@"inputs"];
@@ -269,7 +273,7 @@ static int run(NSDictionary *config, int width, int height) {
     }
     PixelTransfer pixels(width, height);
     if (!pixels.prepare(maxStorage - storage - historyBytes)) return 6;
-    std::vector<float> clock(slots*stride);
+    std::vector<float> clock(parameterCount);
     while (readBytes(clock.data(), clock.size()*sizeof(float))) {
         glActiveTexture(GL_TEXTURE0);
         if (!history.empty()) {
@@ -298,6 +302,7 @@ static int run(NSDictionary *config, int width, int height) {
                 continue;
             }
             glUseProgram(stage.program);
+            stage.tracks.bind(clock.data());
             for (int v = 0; v < vectors; ++v)
                 if (stage.clocks[v] >= 0) glUniform4fv(stage.clocks[v], 1, values + v * 4);
             for (size_t i=1;i<stage.inputs.size();i++) {
