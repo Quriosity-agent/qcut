@@ -9,8 +9,15 @@ function chunk({ type, data }: { type: string; data: Buffer }) {
 	size.writeUInt32BE(data.length);
 	return Buffer.concat([size, Buffer.from(type), data, Buffer.alloc(4)]);
 }
-function fixture({ rows }: { rows: number[] }) {
+function fixture({
+	rows,
+	bitDepth = 8,
+}: {
+	rows: number[];
+	bitDepth?: 8 | 16;
+}) {
 	const header = Buffer.from("00000002000000020806000000", "hex");
+	header[8] = bitDepth;
 	const compressed = deflateSync(Buffer.from(rows));
 	return Buffer.concat([
 		Buffer.from("89504e470d0a1a0a", "hex"),
@@ -41,6 +48,31 @@ describe("pinned straight-alpha animation frames", () => {
 		expect(await decodeLayerPng({ png, width: 2, height: 2, signal })).toEqual(
 			expected
 		);
+	});
+	it.each([
+		{ filter: 1, row: [11, 39, 89, 0, 117, 193, 11, 128] },
+		{ filter: 4, row: [-1, -6, 1, 1, -2, 32, 0, 128] },
+	])("unfilters both bytes of RGBA16 predictor $filter before taking high bytes", async ({
+		filter,
+		row,
+	}) => {
+		const asWords = (samples: number[]) =>
+			samples.flatMap((value) => [value, 255]);
+		const png = fixture({
+			bitDepth: 16,
+			rows: [0, ...asWords(first), filter, ...asWords(row)],
+		});
+		const options = { png, width: 2, height: 2, signal };
+		await expect(decodeLayerPng(options)).rejects.toThrow(/format/);
+		expect(await decodeLayerPng({ ...options, highByte: true })).toEqual(
+			expected
+		);
+	});
+	it("rejects high-byte conversion on eight-bit material", async () => {
+		const png = fixture({ rows: [0, ...first, 0, ...second] });
+		await expect(
+			decodeLayerPng({ png, width: 2, height: 2, signal, highByte: true })
+		).rejects.toThrow(/format/);
 	});
 	it("rejects unsupported layouts, corrupt rows and inflated data over budget", async () => {
 		const decode = ({ png }: { png: Buffer }) =>
