@@ -177,7 +177,7 @@ describe("Independent footage layer compositions", () => {
 			expect(graph.passes.some(({ inputs }) => "u_glowTexture" in inputs)).toBe(
 				true
 			);
-			expect(graph.passes.at(-2)?.inputs).toHaveProperty("halfImage");
+			expect(graph.passes.at(-2)?.inputs).toEqual({ original: 5, blurred: 8 });
 			const radius = (graph.passes.length - 2) * 32;
 			const at = ({ time }: { time: number }) =>
 				graph.timing({ seconds: time, time, duration: 4 }).readFloatLE(radius);
