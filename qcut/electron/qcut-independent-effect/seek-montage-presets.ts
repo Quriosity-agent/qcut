@@ -537,13 +537,6 @@ export const SEEK_MONTAGE_PRESETS = [
 			},
 			{
 				"file":
-					"AmazingFeature/Library/ShaderData/5b485c3342a7a3291070711a0c81f835/shaderGLES/f450910ee0768750bfcf7d9fbc1a1096.frag",
-				"size": 3267,
-				"sha256":
-					"65acee5a97b37cb2051f31d79fc50deebc4750b750fda89c7926d3f0feeb569d",
-			},
-			{
-				"file":
 					"AmazingFeature/Library/ShaderData/7fc0169417451d1989f2edbffad9b2ab/shaderGLES/323af616e3c4cb50881dc4949a7f8767.frag",
 				"size": 11963,
 				"sha256":
