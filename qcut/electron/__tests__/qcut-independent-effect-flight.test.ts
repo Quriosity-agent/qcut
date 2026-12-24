@@ -5,6 +5,7 @@ import {
 	isFlight,
 } from "../qcut-independent-effect/layer-flight.js";
 import {
+	orbitEdgeClock,
 	orbitLens,
 	orbitTransform,
 } from "../qcut-independent-effect/layer-orbit.js";
@@ -145,13 +146,32 @@ describe("Independent camera effects", () => {
 			1.25, -3.403632640838623, -1.207329273223877, -0.3238143026828766,
 		]);
 	});
+	it("preserves the rounded edges of the 1080p diagonal at frame 1251", () => {
+		const transform = orbitTransform({
+			scale: 125,
+			angle: -169.19523001648486,
+		});
+		expect(orbitEdgeClock({ transform, aspect: 16 / 9 })).toEqual([
+			-43.6565055847168, 8.331689834594727, -1.227839469909668,
+			0.23432879149913788, -2.182825803756714, 0.4165845215320587,
+			-4.686574459075928, -24.556781768798828,
+		]);
+	});
 	it("projects the mirrored orbital layer before the final source-over", () => {
 		const { graph } = flightGraph({
 			...base,
 			kind: "orbit-glow",
 			stages: [
 				flat,
-				Buffer.from("uniform mat4 u_mvMat; uniform mat4 u_pMat;"),
+				Buffer.from(
+					[
+						"uniform mat4 u_mvMat; uniform mat4 u_pMat;",
+						"vec3 _404 = _p3 - _p2; vec3 _408 = _p4 - _p2;",
+						...[0, 1, 2, 3].map(
+							(index) => `vec4 _t2${index} = _f7(o, r, v, a, b);`
+						),
+					].join("\n")
+				),
 				...base.stages,
 			],
 			animation: animation({
@@ -179,11 +199,25 @@ describe("Independent camera effects", () => {
 		expect(sample({ graph })[0]).toBe(0.25);
 		expect(sample({ graph, seconds: 3 })[0]).toBe(0.25);
 		expect(sample({ graph, slot: 5 })[0]).toBe(2);
-		const [scale, angle, c, s, x, y] = sample({ graph, slot: 31 });
+		const source = graph.passes[31].source;
+		expect(source).toContain(
+			"_t20=_f7(o,r,v,vec3(qClock.xy,0.),vec3(qExtra.zw,0.))"
+		);
+		expect(source).toContain(
+			"_t22=_f7(o,r,v,vec3(qExtra.zw,0.),vec3(qClock.xy,0.))"
+		);
+		expect(source).toContain("_t21=_f7(o,r,v,a-v,b-v)");
+		expect(source).toContain("_t23=_f7(o,r,v,a-v,b-v)");
+		const clock = sample({ graph, slot: 31 });
+		const [, , c, s, x, y] = clock;
 		expect(x).toBe(Math.fround(c * Math.fround(853 / 481)));
 		expect(y).toBe(Math.fround(s * Math.fround(853 / 481)));
-		expect(scale).toBe(1.5);
-		expect(angle).toBeCloseTo(Math.PI / 2);
+		expect(clock).toEqual(
+			orbitEdgeClock({
+				transform: orbitTransform({ scale: 150, angle: 90 }),
+				aspect: 853 / 481,
+			})
+		);
 	});
 	it("restarts blink opacity on the loop but keeps physical-time camera jitter", () => {
 		const { graph, timing } = flightGraph({
