@@ -1,3 +1,4 @@
+import type { LayerGraph } from "./layer-composition.js";
 import type { EffectSession } from "./session.js";
 
 // Metal rasterizes from the top. Flipping the viewport before interpolating
@@ -31,6 +32,23 @@ void main(){
 		uniforms: {},
 	};
 }
+export function compositeLastLayer({
+	graph,
+	topDown = false,
+}: {
+	graph: LayerGraph;
+	topDown?: boolean;
+}) {
+	const layer = graph.passes.length;
+	const last = graph.passes[layer - 1];
+	if (!last) throw new Error("Missing composite layer.");
+	if (topDown) {
+		if (last.vertex || last.mesh) throw new Error("Expected a screen quad.");
+		last.vertex = topDownQuad;
+	}
+	return graph.stage(sourceOverStage({ layer, flipRenderedY: topDown }));
+}
+
 type Coverage = "premultiplied" | "source-alpha";
 
 // The first blend writes RGBA8 with the same source factor on all four channels.
