@@ -19,18 +19,25 @@ export function cardCamera({
 	y = 0,
 	z = 10,
 	targetZ = 0,
+	focal = sceneFocalLength,
 }: {
 	x?: number;
 	y?: number;
 	z?: number;
 	targetZ?: number;
+	focal?: number;
 } = {}) {
 	const dz = z - targetZ;
 	const distance = Math.hypot(x, y, dz);
 	const planar = Math.hypot(x, dz);
-	if (!Number.isFinite(distance) || planar === 0)
+	if (
+		!Number.isFinite(distance) ||
+		planar === 0 ||
+		!Number.isFinite(focal) ||
+		focal <= 0
+	)
 		throw new Error("Invalid scene camera.");
-	const f = sceneFocalLength;
+	const f = focal;
 	const right = [(f * dz) / planar, 0, (-f * x) / planar];
 	const up = [
 		(-f * x * y) / (distance * planar),
@@ -92,7 +99,7 @@ export function cardFrame({
 	return cards
 		.map(camera)
 		.sort((a, b) => b[10] - a[10])
-		.flatMap((row) => row);
+		.flat();
 }
 
 export function cardVertex({ count }: { count: number }) {
