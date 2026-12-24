@@ -1,3 +1,5 @@
+import { LAYER_STARS_PRESETS } from "./layer-stars-presets.js";
+import type { StarsKind } from "./layer-stars.js";
 import { LAYER_DISPERSION_PRESETS } from "./layer-dispersion-presets.js";
 import type { DispersionKind } from "./layer-dispersion.js";
 import { LAYER_VHS_PRESETS } from "./layer-vhs-presets.js";
@@ -230,6 +232,7 @@ export interface SeekPreset extends PresetControls {
 		| FlipKind
 		| VhsKind
 		| DispersionKind
+		| StarsKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -341,6 +344,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_FLIP_PRESETS,
 	...LAYER_VHS_PRESETS,
 	...LAYER_DISPERSION_PRESETS,
+	...LAYER_STARS_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
