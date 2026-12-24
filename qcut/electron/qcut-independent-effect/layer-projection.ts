@@ -1,5 +1,10 @@
 import type { LayerGraph, FrameTime } from "./layer-composition.js";
-import { orbitLens, orbitSource, orbitTransform } from "./layer-orbit.js";
+import {
+	orbitBindings,
+	orbitLens,
+	orbitSource,
+	orbitTransform,
+} from "./layer-orbit.js";
 
 interface PlanePose {
 	x?: number;
@@ -61,29 +66,9 @@ export function projectionLayers({
 		matteMode?: number;
 		pose: PlanePose | ((frame: FrameTime) => PlanePose);
 	}) {
-		const blend = Number(base !== undefined);
-		const matte = Number(mask !== undefined);
 		return graph.stage({
 			source,
-			inputs: {
-				u_sourceTexture: layer,
-				u_baseTexure: base ?? 0,
-				u_maskTexture: mask ?? 0,
-			},
-			uniforms: {
-				...lens,
-				u_mirrorEdge: 0,
-				u_hasTrs: 1,
-				u_hasBlend: blend,
-				u_hasMatte: matte,
-				u_layerType: 0,
-				u_hasSourceTexture: 1,
-				u_hasBaseTexture: blend,
-				u_layerOpacity: blend,
-				u_matteMode: matteMode,
-				u_enableMatte: matte,
-				u_blendMode: blendMode,
-			},
+			...orbitBindings({ lens, layer, base, mask, blendMode, matteMode }),
 			clock: (frame) => [
 				...projectionClock({
 					aspect: lens.aspect,
