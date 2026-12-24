@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { cutawayTime } from "../qcut-independent-effect/layer-pulse-cut.js";
 import { describe, expect, it } from "vitest";
 import {
 	pulseSeekGraph,
@@ -113,6 +114,18 @@ describe("Seek feedback and motion profiles", () => {
 		expect(indices(frame(0))).toEqual([9]);
 		expect(clock(frame(0)).slice(0, 2)).toEqual([0.01, 139 / 6000]);
 		expect(shutdownPhase({ seconds: 1.2 })).toBe(0);
+	});
+	it("preserves the authored speed at 24 fps cutaway boundaries", () => {
+		for (const frame of [144, 1152, 2160]) {
+			expect(cutawayTime({ seconds: frame / 24 })).toBeLessThan(1.5);
+			expect(cutawayTime({ seconds: (frame + 1) / 24 })).toBeGreaterThan(1.5);
+		}
+		for (const frame of [504, 1008, 2016]) {
+			expect(cutawayTime({ seconds: frame / 24 })).toBeGreaterThan(3.49);
+			expect(cutawayTime({ seconds: (frame + 1) / 24 })).toBeLessThan(0.04);
+		}
+		expect(cutawayTime({ seconds: 6, speed: 1 / 3 })).toBe(1.5);
+		expect(cutawayTime({ seconds: 0.5, speed: 0 })).toBe(0.25);
 	});
 	it("requires the camera package's animation table", () => {
 		expect(() =>
