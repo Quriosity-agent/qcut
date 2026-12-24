@@ -38,6 +38,8 @@ struct Stage {
     VectorTracks tracks;
     bool custom = false;
     bool sourceAlpha = false;
+    bool immutable = false;
+    bool rendered = false;
     GLuint program = 0;
     GLuint framebuffer = 0;
     GLuint output = 0;
@@ -283,6 +285,24 @@ static int run(NSDictionary *config, int width, int height) {
             if (bank.indexed && (read.age!=1 || bank.sourceIndex>int(k))) return 15;
         }
     }
+    // Only retain unaliased targets sampled exclusively from static package images.
+    // The final framebuffer must still be bound on every readback.
+    for (auto& stage : stages) {
+        if (&stage == &stages.back() || stage.enabledSlot >= 0 || stage.custom || stage.clockSize ||
+            stage.inputs.empty() || !stage.reads.empty() || !stage.tracks.bindings.empty()) continue;
+        const auto animated = [](GLint location) { return location >= 0; };
+        if (std::any_of(stage.clocks, stage.clocks + 4, animated)) continue;
+        const auto aliasesTarget = [&](const Stage& other) {
+            return &stage != &other && stage.output == other.output;
+        };
+        if (std::any_of(stages.begin(), stages.end(), aliasesTarget)) continue;
+        const auto fixed = [&](GLuint input) {
+            if (std::find(images.begin(), images.end(), input) == images.end()) return false;
+            return std::none_of(streams.begin(), streams.end(),
+                                [&](const Stream& stream) { return stream.image == input; });
+        };
+        stage.immutable = std::all_of(stage.inputs.begin(), stage.inputs.end(), fixed);
+    }
     PixelTransfer pixels(width, height);
     if (!pixels.prepare(maxStorage - storage - historyBytes)) return 6;
     std::vector<float> clock(parameterCount);
@@ -296,6 +316,7 @@ static int run(NSDictionary *config, int width, int height) {
         for (auto& stream : streams) if (!stream.update()) return 5;
         if (!pixels.upload(original)) return 5;
         for (Stage& stage : stages) {
+            if (stage.immutable && stage.rendered) continue;
             const float *values = clock.data()+stage.slot*stride;
             if (!stage.resize(values)) return 15;
             for (const auto& read : stage.reads) {
@@ -332,6 +353,7 @@ static int run(NSDictionary *config, int width, int height) {
             else
                 draw(stage.program,stage.framebuffer,first,stage.frameWidth,stage.frameHeight,false,true);
             if (stage.sourceAlpha) glDisable(GL_BLEND);
+            stage.rendered = true;
         }
         if (!pixels.download()) return 7;
     }
