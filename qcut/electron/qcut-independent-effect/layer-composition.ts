@@ -210,7 +210,7 @@ export function layerGraph({
 		...pass
 	}: Stage & { clock?: Clock; geometry?: Geometry }) {
 		const slot = clocks.length;
-		if (slot >= 32) throw new Error("Too many effect passes.");
+		if (slot >= 48) throw new Error("Too many effect passes.");
 		for (const ref of Object.values(pass.inputs)) {
 			if (!Number.isInteger(ref) || ref > slot || ref < -16)
 				throw new RangeError("Invalid layer reference.");
