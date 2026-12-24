@@ -5,12 +5,28 @@ import { retainedHistoryFrames } from "../qcut-independent-effect/editor-history
 import { LAYER_STUTTER_PRESETS } from "../qcut-independent-effect/layer-stutter-presets.js";
 import {
 	isStutter,
+	stutterNoiseSource,
 	stutterTime,
 } from "../qcut-independent-effect/layer-stutter.js";
 import { independentEffectProfile } from "../qcut-independent-effect/profiles.js";
 import { historyStep } from "../qcut-independent-effect/seek-graph.js";
 
 describe("displaced frame holds", () => {
+	it("keeps the swapped pair first in both hash terms and leaves other sums alone", () => {
+		const source = stutterNoiseSource({
+			bytes: Buffer.from(`
+uniform float u_evolution;
+vec2 _2 = _1.yx;
+vec2 _4 = _3.yx;
+vec2 _6 = _5.xy;
+vec2 a = (_1 + _2) + (_3 + _4);
+vec2 b = (_1 + _2) + (_5 + _6);
+`),
+		});
+		expect(source).toContain("#define u_evolution (qClock.y)");
+		expect(source).toContain("a = (_2 + _1) + (_4 + _3)");
+		expect(source).toContain("b = (_2 + _1) + (_5 + _6)");
+	});
 	it("uses the last capture timestamp for 3Hz extraction", () => {
 		const profile = independentEffectProfile(LAYER_STUTTER_PRESETS[0]);
 		expect(isStutter(profile.kind)).toBe(true);
