@@ -1,3 +1,4 @@
+import { isFinder, openFinder } from "./layer-finder.js";
 import { isAperture, openAperture } from "./layer-aperture.js";
 import { isCinema, openCinema } from "./layer-cinema.js";
 import { isPrism, openPrism } from "./layer-prism.js";
@@ -318,6 +319,8 @@ export async function openSeekSession({
 		return openCinema({ ...session, kind: profile.kind });
 	if (isAperture(profile.kind))
 		return openAperture({ ...session, kind: profile.kind });
+	if (isFinder(profile.kind))
+		return openFinder({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
