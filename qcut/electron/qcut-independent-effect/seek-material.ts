@@ -1,3 +1,4 @@
+import { isBloom, openBloom } from "./seek-bloom.js";
 import { isFocus, openFocus } from "./seek-focus.js";
 import { isRadiant, openRadiant } from "./layer-radiant.js";
 import { isShine, openShine } from "./layer-shine.js";
@@ -304,6 +305,8 @@ export async function openSeekSession({
 		return openRadiant({ ...session, kind: profile.kind });
 	if (isFocus(profile.kind))
 		return openFocus({ ...session, kind: profile.kind });
+	if (isBloom(profile.kind))
+		return openBloom({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
