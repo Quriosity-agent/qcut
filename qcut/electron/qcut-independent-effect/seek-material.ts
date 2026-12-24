@@ -1,3 +1,6 @@
+import { isSpin, openSpin } from "./seek-spin.js";
+import { openFilmShake } from "./seek-film-shake.js";
+import { openPlayer } from "./seek-player.js";
 import { isSequenced, openSequenced } from "./layer-sequenced.js";
 import { isVibration, openVibration } from "./layer-vibration.js";
 import { isSceneAlbum, openSceneAlbum } from "./scene-album.js";
@@ -445,6 +448,9 @@ export async function openSeekSession({
 		return openLayerPanels({ ...session, kind: profile.kind });
 	if (isRecorder(profile.kind))
 		return openRecorder({ ...session, kind: profile.kind });
+	if (isSpin(profile.kind)) return openSpin({ ...session, kind: profile.kind });
+	if (profile.kind === "film-shake") return openFilmShake(session);
+	if (profile.kind === "spectrum-player") return openPlayer(session);
 	if (isPulse(profile.kind))
 		return openPulse({ ...session, kind: profile.kind });
 	if (isCountdown(profile.kind))
