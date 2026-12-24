@@ -193,7 +193,16 @@ static int run(NSDictionary *config, int width, int height) {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
     }
     for (NSDictionary *pass in passes) {
-        if (![pass[@"source"] isKindOfClass:[NSString class]]) return 15;
+        NSString *source = pass[@"source"];
+        NSNumber *shared = pass[@"fragmentFrom"];
+        if (shared) {
+            if (source || ![shared isKindOfClass:[NSNumber class]] ||
+                CFGetTypeID((__bridge CFTypeRef)shared) == CFBooleanGetTypeID()) return 15;
+            const double index = shared.doubleValue;
+            if (!(index >= 0 && index < stages.size()) || index != int(index)) return 15;
+            source = passes[int(index)][@"source"];
+        }
+        if (![source isKindOfClass:[NSString class]] || !source.length) return 15;
         Stage stage;
         NSNumber *enabledSlot = pass[@"enabledSlot"];
         if (enabledSlot) {
@@ -220,7 +229,7 @@ static int run(NSDictionary *config, int width, int height) {
         stage.sourceAlpha = [pass[@"sourceAlpha"] boolValue];
         if (pass[@"mesh"] && (!stage.custom ||
             !stage.mesh.prepare(pass[@"mesh"],vao,storage,maxStorage))) return 15;
-        stage.program = loadProgram(pass[@"source"],vertex.UTF8String);
+        stage.program = loadProgram(source,vertex.UTF8String);
         if (!stage.program) return 3;
         setUniforms(stage.program, pass[@"uniforms"]);
         if (!stage.tracks.prepare(stage.program, pass[@"vectorTracks"], parameterCount)) return 15;
