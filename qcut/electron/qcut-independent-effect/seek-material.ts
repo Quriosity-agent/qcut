@@ -1,3 +1,4 @@
+import { isCinema, openCinema } from "./layer-cinema.js";
 import { isPrism, openPrism } from "./layer-prism.js";
 import { isHdr, openHdr } from "./seek-hdr.js";
 import { isBloom, openBloom } from "./seek-bloom.js";
@@ -312,6 +313,8 @@ export async function openSeekSession({
 	if (isHdr(profile.kind)) return openHdr({ ...session, kind: profile.kind });
 	if (isPrism(profile.kind))
 		return openPrism({ ...session, kind: profile.kind });
+	if (isCinema(profile.kind))
+		return openCinema({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
