@@ -1,0 +1,55 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { retainedHistoryFrames } from "../qcut-independent-effect/editor-history.js";
+import { LAYER_STUTTER_PRESETS } from "../qcut-independent-effect/layer-stutter-presets.js";
+import {
+	extractionClock,
+	isStutter,
+	stutterTime,
+} from "../qcut-independent-effect/layer-stutter.js";
+import { independentEffectProfile } from "../qcut-independent-effect/profiles.js";
+import { historyStep } from "../qcut-independent-effect/seek-graph.js";
+
+describe("displaced frame holds", () => {
+	it("uses the last capture timestamp for 3Hz extraction", () => {
+		const profile = independentEffectProfile(LAYER_STUTTER_PRESETS[0]);
+		expect(isStutter(profile.kind)).toBe(true);
+		expect(retainedHistoryFrames({ profile })).toBe(1);
+		for (const [rate, indices] of [
+			[24, [0, 9, 18, 27, 36, 45]],
+			[12, [0, 5, 10, 14, 19, 23, 28, 32, 37, 41, 46]],
+		] as const) {
+			const capture = extractionClock({ fps: 3 });
+			const hits = Array.from({ length: 48 }, (_, i) => i).filter((i) =>
+				capture({ seconds: i / rate, duration: 4 })
+			);
+			expect(hits).toEqual(indices);
+		}
+	});
+	it("recaptures a repeated capture time but retains a short backward scrub", () => {
+		const step = historyStep({
+			frameRate: 24,
+			capture: extractionClock({ fps: 3 }),
+		});
+		const frames = [
+			0, 1, 5, 8, 8, 9, 18, 6, 7, 47, 50, 59, 60, 84, 84, 2, 12, 0, 1, 45, 65,
+			22, 21, 22, 10, 10, 15, 16, 34,
+		];
+		expect(
+			frames.flatMap((f, i) =>
+				step({ seconds: f / 24, duration: 120 }) ? [] : [i]
+			)
+		).toEqual([
+			0, 5, 6, 7, 9, 11, 13, 14, 15, 16, 17, 19, 20, 21, 23, 24, 25, 28,
+		]);
+		expect(step({ seconds: 35 / 24, duration: 121 })).toBe(0);
+	});
+	it("uses the untrimmed authored loop after the opening", () => {
+		expect(stutterTime({ seconds: 0.16, speed: 2 })).toBeCloseTo(0.32, 8);
+		expect(stutterTime({ seconds: 3, speed: 1 })).toBeCloseTo(32 / 31, 8);
+		expect(stutterTime({ seconds: 3 + 61 / 31, speed: 1 })).toBeCloseTo(
+			32 / 31,
+			5
+		);
+	});
+});
