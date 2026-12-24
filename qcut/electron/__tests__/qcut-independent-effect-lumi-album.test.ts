@@ -1,0 +1,167 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import {
+	isLumiAlbum,
+	insertClock,
+} from "../qcut-independent-effect/layer-album.js";
+import { LAYER_ALBUM_PRESETS } from "../qcut-independent-effect/layer-album-presets.js";
+import { signalPass } from "../qcut-independent-effect/layer-album-signal.js";
+import { edgeFade } from "../qcut-independent-effect/layer-album-fault.js";
+import {
+	mountTexture,
+	filmMount,
+} from "../qcut-independent-effect/layer-album-mount.js";
+import { silverRain } from "../qcut-independent-effect/layer-album-rain.js";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
+
+function fakePlan({
+	width = 321,
+	height = 179,
+}: {
+	width?: number;
+	height?: number;
+} = {}) {
+	const graph = layerGraph({ width, height });
+	const stages = Array.from({ length: 12 }, () =>
+		Buffer.from("void main(){gl_FragColor=vec4(1.);}")
+	);
+	return { graph, width, height, values: [], stages };
+}
+describe("Lumi album material profiles", () => {
+	it("keeps the Lumi and Seek album families disjoint", () => {
+		expect(isLumiAlbum("backlight-focus")).toBe(false);
+		expect(isLumiAlbum("album")).toBe(false);
+		expect(new Set(LAYER_ALBUM_PRESETS.map((p) => p.effectId)).size).toBe(6);
+		for (const profile of LAYER_ALBUM_PRESETS) {
+			expect(isLumiAlbum(profile.kind)).toBe(true);
+			for (const pin of [
+				profile.fragment,
+				...profile.stages,
+				profile.animation,
+				...profile.textures,
+			]) {
+				expect(pin.sha256).toMatch(/^[a-f\d]{64}$/);
+				expect(pin.size).toBeGreaterThan(0);
+			}
+		}
+	});
+	it("selects the installed film frame for each authored canvas", () => {
+		for (const [name, expected] of [
+			["1_1", -5],
+			["16_9", -2],
+			["9_16", -2],
+			["3_4", -5],
+			["4_3", -5],
+			["1.85_1", -2],
+			["5.8", -4],
+			["2.35_1", -4],
+			["2_1", -3],
+		] as const) {
+			expect(mountTexture({ name })).toBe(expected);
+		}
+		expect(() => mountTexture({ name: "2_3" })).toThrow();
+	});
+	it("rejects missing parent tracks before constructing a graph", () => {
+		const plan = {
+			...fakePlan(),
+			animation: Buffer.from("local ae_attribute={['key']=1}"),
+		};
+		expect(() => filmMount(plan)).toThrow(/parent track/);
+		expect(plan.graph.passes).toHaveLength(0);
+	});
+});
+describe("Lumi composite timing", () => {
+	it("reconstructs the decoder delay on the first cycle after arbitrary seeks", () => {
+		const frame = insertClock({ frameRate: 24, speed: 1 });
+		expect(frame({ time: 1.875, seconds: 1.875 })).toBe(3);
+		expect(frame({ time: 1.875, seconds: 4.875 })).toBe(4);
+		expect(frame({ time: 1.75, seconds: 7.75 })).toBe(1);
+		expect(frame({ time: 1.75, seconds: 1.75 })).toBe(0);
+		expect(frame({ time: 1.72, seconds: 1.72 })).toBe(0);
+	});
+	it("retains the first decoder sample if each loop requests one identical frame", () => {
+		const frame = insertClock({ frameRate: 12, speed: 2 });
+		for (const index of [11, 29, 47])
+			expect(frame({ time: 11 / 6, seconds: index / 12 })).toBe(2);
+	});
+	it("preserves finite vignette settings near the aspect threshold", () => {
+		for (const aspect of [1 / 100, 0.1, 0.133333, 9 / 16, 0.95, 1]) {
+			for (const midpoint of [0.18, 0.33, 0.68]) {
+				const values = edgeFade({ midpoint, aspect });
+				expect(values.every(Number.isFinite)).toBe(true);
+				expect(values[2]).toBeGreaterThan(1);
+			}
+		}
+	});
+	it("quantizes each signal intermediate at half resolution before blitting", () => {
+		for (const [width, height] of [
+			[321, 179],
+			[1, 1],
+		]) {
+			const plan = fakePlan({ width, height });
+			const output = signalPass({
+				...plan,
+				source: 0,
+				quality: (f) => f.time,
+				strength: 0.5,
+				sharpen: 0.01,
+				size: 1,
+				seed: (f) => 12 * f.time,
+			});
+			expect(output).toBe(8);
+			const { passes, timing } = plan.graph;
+			for (const pass of passes.slice(0, 7)) {
+				expect(pass.width).toBe(Math.max(1, Math.floor(width / 2)));
+				expect(pass.height).toBe(Math.max(1, Math.floor(height / 2)));
+			}
+			expect(passes[7].width).toBeUndefined();
+			expect(passes[0].inputs.lutImageTexture).toBe(-1);
+			expect(passes[2].inputs).toEqual({
+				inputImageTexture: 1,
+				blurImageTexture: 2,
+			});
+			const controls = timing({ time: 0.5, seconds: 9.5, duration: 12 });
+			expect(controls.readFloatLE(0)).toBe(0.5);
+			expect(controls.readFloatLE(3 * 32)).toBe(6);
+		}
+	});
+	it("changes active rain layers only at their authored in and out points", () => {
+		const channels = [
+			"contrast",
+			"complexity",
+			"scale_y",
+			"evolution",
+			"offset_y",
+			"sub_impact",
+		];
+		const names = [139, 172].flatMap((id) =>
+			channels.map(
+				(name) => "LumiTurbulentSpectrum_" + id + "-effect0#" + name + "#number"
+			)
+		);
+		names.push(
+			...[209, 220].map((id) => "LumiLayer_" + id + "-trs-blend#opacity#number")
+		);
+		const fields = names
+			.map(
+				(name) =>
+					"['" + name + "']={{{0,0,1,1},{0,3},{{100},{100}},{6417},{1}}}"
+			)
+			.join(",");
+		const plan = {
+			...fakePlan(),
+			animation: Buffer.from("local ae_keyframes={" + fields + "}"),
+		};
+		silverRain(plan);
+		const { passes, timing } = plan.graph;
+		const offset = (passes.length - 2) * 32;
+		function active({ time }: { time: number }) {
+			const clocks = timing({ time, seconds: time, duration: 3 });
+			return [clocks.readFloatLE(offset), clocks.readFloatLE(offset + 4)];
+		}
+		expect(active({ time: 1 })).toEqual([1, 0]);
+		expect(active({ time: 1.125 })).toEqual([1, 1]);
+		expect(active({ time: 2.21 })).toEqual([0, 1]);
+		expect(active({ time: 0 })).toEqual([1, 0]);
+	});
+});
