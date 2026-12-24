@@ -58,3 +58,71 @@ void main(){
 	},
 	60000
 );
+
+it.skipIf(process.platform !== "darwin")(
+	"uploads video textures before each mapped frame and preserves prior readbacks",
+	async () => {
+		const width = 513;
+		const height = 259;
+		const input = Buffer.alloc(width * height * 4);
+		const frame = ({ value }: { value: number }) =>
+			Buffer.from([value, 83, 165, 255]);
+		const session = openFrameWorker({
+			file: await lumiBinary(),
+			width,
+			height,
+			signal: new AbortController().signal,
+			material: {
+				textures: [{ width: 1, height: 1, stream: true }],
+				passes: [
+					{
+						source: `#version 410 core
+uniform sampler2D image, video;
+out vec4 pixel;
+void main(){
+ pixel=texelFetch(video,ivec2(0),0);
+ pixel.g=texelFetch(image,ivec2(gl_FragCoord.xy),0).g;
+}`,
+						inputs: { image: 0, video: -1 },
+						uniforms: {},
+					},
+				],
+			},
+			pixels: [],
+			prepare: async ({ seconds }) =>
+				seconds === 2
+					? [Buffer.alloc(17)]
+					: [Buffer.alloc(16), Buffer.of(1), frame({ value: seconds + 1 })],
+		});
+		const draw = ({ seconds }: { seconds: number }) => {
+			input.fill(seconds + 12);
+			return session.draw({ input, seconds, duration: 3 });
+		};
+		try {
+			const first = await draw({ seconds: 0 });
+			const second = await draw({ seconds: 1 });
+			const third = await draw({ seconds: 2 });
+			const verify = ({
+				pixels,
+				red,
+				green,
+			}: {
+				pixels: Uint8Array;
+				red: number;
+				green: number;
+			}) => {
+				const expected = Buffer.alloc(
+					input.length,
+					Buffer.from([red, green, 165, 255])
+				);
+				expect(expected.equals(pixels)).toBe(true);
+			};
+			verify({ pixels: first, red: 1, green: 12 });
+			verify({ pixels: second, red: 2, green: 13 });
+			verify({ pixels: third, red: 2, green: 14 });
+		} finally {
+			await session.close();
+		}
+	},
+	60000
+);
