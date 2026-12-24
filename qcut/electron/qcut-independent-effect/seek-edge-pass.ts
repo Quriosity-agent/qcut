@@ -25,6 +25,21 @@ export function gaussianEdgeSource({ bytes }: { bytes: Buffer }) {
 		)
 		.replace(add, "sum_weight=fma(gaussianWeight,.19947,sum_weight);");
 }
+// The second convolution blends before RGBA8 quantization. Its red halo can carry light at zero alpha.
+function screenBlur({ source }: { source: string }) {
+	const entry = /void\s+main\s*\(\s*\)/;
+	if (!entry.test(source)) throw new Error("Missing glow blur entry point.");
+	return (
+		source.replace(entry, "void blurLight()") +
+		`
+uniform sampler2D baseFrame;
+void main(){
+ blurLight();
+ pixel+=texture(baseFrame,vUv)*(1.-pixel);
+}`
+	);
+}
+
 export function blurPair({
 	graph,
 	width,
@@ -33,6 +48,7 @@ export function blurPair({
 	input,
 	scale,
 	count,
+	screenOver,
 }: {
 	graph: LayerGraph;
 	width: number;
@@ -41,6 +57,7 @@ export function blurPair({
 	input: number;
 	scale: number;
 	count: number;
+	screenOver?: number;
 }) {
 	let texture = input;
 	const source = gaussianEdgeSource({ bytes: blur });
@@ -50,10 +67,14 @@ export function blurPair({
 			width: Math.max(1, Math.floor(width * ratio)),
 			height: Math.max(1, Math.floor(height * ratio)),
 		};
+		const base = angle === 90 ? screenOver : undefined;
 		texture = graph.stage({
 			...size,
-			source,
-			inputs: { u_InputTex: texture },
+			source: base === undefined ? source : screenBlur({ source }),
+			inputs: {
+				u_InputTex: texture,
+				...(base === undefined ? {} : { baseFrame: base }),
+			},
 			uniforms: {
 				u_Angle: angle,
 				u_Steps: 1,
