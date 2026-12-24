@@ -63,13 +63,19 @@ describe("Lumi album material profiles", () => {
 		}
 		expect(() => mountTexture({ name: "2_3" })).toThrow();
 	});
-	it("rotates the off-center film mount around its parent in output coordinates", () => {
+	function mountScene({
+		position,
+		rotation,
+	}: {
+		position: string;
+		rotation: string;
+	}) {
 		const projection = Buffer.from(
 			"uniform mat4 u_mvMat; uniform mat4 u_pMat; void main(){gl_FragColor=vec4(1.);}"
 		);
 		const fields = [
-			["position#vector", "960,540,0"],
-			["rotation#number", "90"],
+			["position#vector", position],
+			["rotation#number", rotation],
 		]
 			.map(
 				([name, values]) =>
@@ -84,6 +90,47 @@ describe("Lumi album material profiles", () => {
  ['LumiAnimSeqLoadAndCrop_445-effect0']={
  specify_9_16=true,position_9_16={0.5,0.5},pivot_9_16={0.5,0.5},cropType_9_16=0,edgeType_9_16=3,rotation_9_16=0,scale_9_16=1,opacity_9_16=1}}
  local ae_keyframes={${fields}}`);
+		return { projection, animation };
+	}
+	it("keeps both sides of a subpixel film boundary on the same texels as the native projection", () => {
+		const { projection, animation } = mountScene({
+			position: "962.9759426633186,547.7761217308969,0",
+			rotation: "-0.3860032905908105",
+		});
+		const plan = fakePlan({ width: 1080, height: 1920 });
+		plan.stages[11] = projection;
+		filmMount({ ...plan, animation });
+		const { passes, timing } = plan.graph;
+		const bytes = timing({ time: 0, seconds: 0, duration: 3 });
+		const rows = passes.flatMap((pass, index) =>
+			pass.uniforms.depth
+				? [
+						Array.from({ length: 6 }, (_, column) =>
+							bytes.readFloatLE(index * 32 + column * 4)
+						),
+					]
+				: []
+		);
+		expect(rows).toEqual([
+			[
+				0.0016983747482299805, -0.0006465911865234375, 1.0454288721084595,
+				-0.00037925830110907555, 0.5880537629127502, -0.000213332794373855,
+			],
+			[
+				0.00167161226272583, -0.002721548080444336, 0.7969818711280823,
+				0.005369370803236961, 0.448302298784256, 0.0030202711932361126,
+			],
+			[
+				0.0012860298156738281, -0.006653487682342529, 0.8188632130622864,
+				-0.0002234610728919506, 0.460610568523407, -0.00012569685350172222,
+			],
+		]);
+	});
+	it("rotates the off-center film mount around its parent in output coordinates", () => {
+		const { projection, animation } = mountScene({
+			position: "960,540,0",
+			rotation: "90",
+		});
 		for (const [width, height] of [
 			[1080, 1920],
 			[1920, 1080],
