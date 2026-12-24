@@ -1,5 +1,5 @@
 import { blurKernel, referenceSize, resampleBlur } from "./layer-blur.js";
-import type { LayerGraph } from "./layer-composition.js";
+import type { LayerGraph, FrameTime } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 
 interface GlowOptions {
@@ -8,9 +8,12 @@ interface GlowOptions {
 	width: number;
 	height: number;
 	materials: readonly Buffer[];
-	threshold: number;
+	threshold: number | ((f: FrameTime) => number);
+	thresholdType?: number;
+	smooth?: number;
+	grayscale?: number;
 	thresholdHigh?: number;
-	exposure: number;
+	exposure: number | ((f: FrameTime) => number);
 	quality: number;
 	amount: number;
 }
@@ -23,6 +26,9 @@ export function softGlow({
 	materials,
 	threshold,
 	thresholdHigh = 1,
+	thresholdType = 0,
+	smooth = 0,
+	grayscale = 0,
 	exposure,
 	quality,
 	amount,
@@ -30,43 +36,66 @@ export function softGlow({
 	const [key, x, y, blend] = materials;
 	const { scale, samples } = blurKernel({ amount, quality, direction: true });
 	const radius = (referenceSize({ width, height }) * amount) / 1000;
-	const gain = exposure * Math.min(1, amount / 20) ** 2;
-	const highlights = graph.stage({
-		source: fragment({ bytes: key }),
-		inputs: { u_inputTexture: layer },
-		uniforms: {
-			u_thresholdLow: threshold,
-			u_thresholdHigh: thresholdHigh,
-			u_thresholdSmooth: 0,
-			u_grayScale: 0,
-			u_thresholdType: 0,
-		},
-	});
-	const { size, reduced } = resampleBlur({
-		graph,
-		layer: highlights,
-		width,
-		height,
-		scale,
-	});
-	let image = reduced;
-	for (const axis of ["X", "Y"]) {
-		const distance = radius / (axis === "X" ? width : height);
-		image = graph.stage({
-			...size,
-			source: fragment({ bytes: axis === "X" ? x : y }),
-			inputs: { u_inputTexture: image },
+	const intensity = Math.min(1, amount / 20) ** 2;
+	const light =
+		typeof exposure === "function"
+			? (f: FrameTime) => [exposure(f) * intensity]
+			: undefined;
+	const replace = light ? { u_exposure: "qClock.x" } : undefined;
+	const gain: Record<string, number> =
+		typeof exposure === "number" ? { u_exposure: exposure * intensity } : {};
+	const dynamic = typeof threshold === "function";
+	const render = () => {
+		const highlights = graph.stage({
+			source: fragment({
+				bytes: key,
+				replace: dynamic ? { u_thresholdLow: "qClock.x" } : undefined,
+			}),
+			clock: dynamic ? (f) => [threshold(f)] : undefined,
+			inputs: { u_inputTexture: layer },
 			uniforms: {
-				["u_sample" + axis]: samples,
-				["u_sigma" + axis]: distance / 2.5,
-				["u_step" + axis]: distance / Math.max(samples, 0.00001),
-				...(axis === "Y" ? { u_exposure: gain } : {}),
+				...(dynamic ? {} : { u_thresholdLow: threshold }),
+				u_thresholdHigh: thresholdHigh,
+				u_thresholdSmooth: smooth,
+				u_grayScale: grayscale,
+				u_thresholdType: thresholdType,
 			},
 		});
-	}
+		const { size, reduced } = resampleBlur({
+			graph,
+			layer: highlights,
+			width,
+			height,
+			scale,
+		});
+		let image = reduced;
+		for (const axis of ["X", "Y"]) {
+			const distance = radius / (axis === "X" ? width : height);
+			image = graph.stage({
+				...size,
+				source: fragment({
+					bytes: axis === "X" ? x : y,
+					replace: axis === "Y" ? replace : undefined,
+				}),
+				clock: axis === "Y" ? light : undefined,
+				inputs: { u_inputTexture: image },
+				uniforms: {
+					["u_sample" + axis]: samples,
+					["u_sigma" + axis]: distance / 2.5,
+					["u_step" + axis]: distance / Math.max(samples, 0.00001),
+					...(axis === "Y" ? gain : {}),
+				},
+			});
+		}
+		return image;
+	};
+	const image = light
+		? graph.during({ visible: (f) => light(f)[0] > Math.fround(1e-5), render })
+		: render();
 	return graph.stage({
-		source: fragment({ bytes: blend }),
+		source: fragment({ bytes: blend, replace }),
+		clock: light,
 		inputs: { u_inputTexture: layer, u_glowTexture: image },
-		uniforms: { u_exposure: gain, u_glowColor: [1, 1, 1], u_displayGlow: 0 },
+		uniforms: { ...gain, u_glowColor: [1, 1, 1], u_displayGlow: 0 },
 	});
 }
