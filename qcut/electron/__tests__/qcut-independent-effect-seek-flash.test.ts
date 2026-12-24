@@ -38,7 +38,7 @@ describe("pinned animation data", () => {
 		const animated = SEEK_PRESETS.filter((p) => p.animation);
 		const bySource = {
 			"AmazingFeature/effects/Glow/lua/SeekModeScript.lua": ["flash-tremor"],
-			"AmazingFeature/lua/AEData.lua": ["light-trails"],
+			"AmazingFeature/lua/AEData.lua": ["light-trails", "snapshot-stack"],
 			"AmazingFeature/lua/LumiFamily/LumiExportData.lua": [
 				"amber-leak",
 				"anime-halo",
