@@ -3,6 +3,7 @@ import {
 	layerGraph,
 	layerShader,
 	type LayerGraph,
+	type FrameTime,
 } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { shadowPass } from "./layer-shadow.js";
@@ -37,7 +38,7 @@ export function wipe({
 	layer: number;
 	id: string;
 	rotation?: number;
-	feather?: number;
+	feather?: number | ((frame: FrameTime) => number);
 }) {
 	const key = "LumiLinearWipe_" + id + "#";
 	const progress = track({ name: key + "progress#number" });
@@ -48,11 +49,19 @@ export function wipe({
 	return graph.stage({
 		source: fragment({
 			bytes: materials[0],
-			replace: { u_progress: "qClock.x", u_rotation: "qClock.y" },
+			replace: {
+				u_progress: "qClock.x",
+				u_rotation: "qClock.y",
+				...(typeof feather === "number" ? {} : { u_feather: "qClock.z" }),
+			},
 		}),
 		inputs: { u_inputTexture: layer },
-		uniforms: { u_feather: feather },
-		clock: (frame) => [2 * progress(frame) - 0.5, angle(frame)],
+		uniforms: typeof feather === "number" ? { u_feather: feather } : {},
+		clock: (frame) => [
+			2 * progress(frame) - 0.5,
+			angle(frame),
+			...(typeof feather === "number" ? [] : [feather(frame)]),
+		],
 	});
 }
 function haze(plan: WipePlan) {
