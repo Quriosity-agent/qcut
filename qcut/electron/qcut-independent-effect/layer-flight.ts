@@ -42,8 +42,7 @@ const builders = {
 export function flightGraph({ kind, ...plan }: Omit<FlightPlan, "graph">) {
 	const graph = layerGraph(plan);
 	const timing = builders[kind]({ ...plan, kind, graph });
-	if (kind !== "orbit-glow")
-		graph.stage(sourceOverStage({ layer: graph.passes.length }));
+	graph.stage(sourceOverStage({ layer: graph.passes.length }));
 	return { graph, timing };
 }
 export async function openFlight({
