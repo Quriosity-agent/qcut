@@ -117,18 +117,14 @@ const profiles = [
 export function effectControls({ profile }: { profile: PresetControls }) {
 	const { slider, defaultValue, secondarySlider, secondaryDefault } = profile;
 	if (!slider) return [];
-	const parameters = [{ key: slider, defaultValue, minimum: 0, maximum: 1 }];
+	const parameters = [{ key: slider, defaultValue }];
 	if (secondarySlider && secondaryDefault !== undefined)
-		parameters.push({
-			key: secondarySlider,
-			defaultValue: secondaryDefault,
-			minimum: 0,
-			maximum: 1,
-		});
-	for (const { key, defaultValue } of profile.extraControls ?? []) {
-		parameters.push({ key, defaultValue, minimum: 0, maximum: 1 });
-	}
-	return parameters;
+		parameters.push({ key: secondarySlider, defaultValue: secondaryDefault });
+	parameters.push(...(profile.extraControls ?? []));
+	return parameters.map(({ key, defaultValue }) => {
+		const [minimum, maximum] = profile.controlRanges?.[key] ?? [0, 1];
+		return { key, defaultValue, minimum, maximum };
+	});
 }
 
 export function independentEffectLibrary({
