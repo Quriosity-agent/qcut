@@ -1,3 +1,5 @@
+import { LAYER_SHINE_PRESETS } from "./layer-shine-presets.js";
+import type { ShineKind } from "./layer-shine.js";
 import { LAYER_ALBUM_PRESETS } from "./layer-album-presets.js";
 import type { LumiAlbumKind } from "./layer-album.js";
 import { LAYER_PULSE_SEEK_PRESETS } from "./layer-pulse-seek-presets.js";
@@ -131,6 +133,7 @@ export interface SeekPreset extends PresetControls {
 		| PortalKind
 		| PulseSeekKind
 		| LumiAlbumKind
+		| ShineKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -209,6 +212,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_PORTAL_PRESETS,
 	...LAYER_PULSE_SEEK_PRESETS,
 	...LAYER_ALBUM_PRESETS,
+	...LAYER_SHINE_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
