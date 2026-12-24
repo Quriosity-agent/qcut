@@ -261,6 +261,9 @@ static int run(NSDictionary *config, int width, int height) {
         const bool writesAll = stage.custom || ![pass[@"source"] containsString:@"discard"];
         if (!pool.prepare(stage,stages.size()+1,writesAll,storage,maxStorage)) return 15;
         if (!stage.framebuffer) return 4;
+        if (pass[@"depthClear"] && (stage.clockSize || stage.sourceAlpha ||
+            !stage.mesh.attachDepth(pass[@"depthClear"], stage.framebuffer, stage.width,
+                                    stage.height, storage, maxStorage))) return 15;
         stages.push_back(stage);
     }
     if (stages.back().clockSize || stages.back().width != width || stages.back().height != height) return 15;
