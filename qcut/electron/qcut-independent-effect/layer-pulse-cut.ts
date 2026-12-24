@@ -129,9 +129,10 @@ export function cutaway({
 			uniforms: {},
 		},
 		{
+			// Motion2 flips the output Y axis after rotating its landscape card.
 			source: fragment({ bytes: move }).replace(
 				"#define v_uv1 vUv",
-				"uniform vec2 display;\nvec2 mapped(){vec2 p=(vUv-.5)*display-qExtra.xy;return vec2(-p.y,p.x)/(vec2(1920.,1080.)*5.66)+.5;}\n#define v_uv1 mapped()\n"
+				"uniform vec2 display;\nvec2 mapped(){vec2 p=(vUv-.5)*display-qExtra.xy;return vec2(-p.y,-p.x)/(vec2(1920.,1080.)*5.66)+.5;}\n#define v_uv1 mapped()\n"
 			),
 			inputs: { u_base: 6 },
 			uniforms: { display: screen },
