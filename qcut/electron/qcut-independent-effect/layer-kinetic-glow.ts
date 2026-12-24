@@ -71,7 +71,7 @@ export function splitChannelGlow({
 	materials: readonly Buffer[];
 	brightness: (f: FrameTime) => number;
 	size: { width: number; height: number };
-	threshold: number;
+	threshold: number | ((frame: FrameTime) => number);
 	spread: number;
 	quality?: number;
 	channels?: readonly number[];
@@ -92,12 +92,22 @@ export function splitChannelGlow({
 		...size,
 		source: fragment({
 			bytes: mask,
-			replace: maskMix ? { glowFromAlpha: "qClock.x" } : {},
+			replace: {
+				...(maskMix ? { glowFromAlpha: "qClock.x" } : {}),
+				...(typeof threshold === "function" ? { threshold: "qClock.y" } : {}),
+			},
 		}).replace(/\bsmooth\b/g, "qSmooth"),
 		inputs: { inputTexture: layer },
-		...(maskMix ? { clock: (f: FrameTime) => [maskMix(f)] } : {}),
+		...(maskMix || typeof threshold === "function"
+			? {
+					clock: (f: FrameTime) => [
+						maskMix?.(f) ?? 0,
+						typeof threshold === "function" ? threshold(f) : 0,
+					],
+				}
+			: {}),
 		uniforms: {
-			threshold,
+			...(typeof threshold === "number" ? { threshold } : {}),
 			color: [0, 0, 0],
 			...(maskMix ? {} : { glowFromAlpha: 0 }),
 		},
