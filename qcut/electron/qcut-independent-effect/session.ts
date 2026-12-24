@@ -19,6 +19,7 @@ export type EffectSessionSettings = Parameters<
 	typeof resolveEffectSettings
 >[0] & { frameRate: number };
 interface SessionFrame {
+	spectrum?: Float32Array;
 	input: Uint8Array;
 	seconds: number;
 	duration: number;
