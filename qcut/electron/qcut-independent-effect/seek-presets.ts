@@ -1,3 +1,5 @@
+import { LAYER_TYNDALL_PRESETS } from "./layer-tyndall-presets.js";
+import type { TyndallKind } from "./layer-tyndall.js";
 import { LAYER_STARS_PRESETS } from "./layer-stars-presets.js";
 import type { StarsKind } from "./layer-stars.js";
 import { LAYER_DISPERSION_PRESETS } from "./layer-dispersion-presets.js";
@@ -233,6 +235,7 @@ export interface SeekPreset extends PresetControls {
 		| VhsKind
 		| DispersionKind
 		| StarsKind
+		| TyndallKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -345,6 +348,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_VHS_PRESETS,
 	...LAYER_DISPERSION_PRESETS,
 	...LAYER_STARS_PRESETS,
+	...LAYER_TYNDALL_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
