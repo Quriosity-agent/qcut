@@ -1,3 +1,4 @@
+import { yawTriangles } from "./layer-yaw-edges.js";
 import { layerAnimation } from "./layer-animation.js";
 import {
 	layerGraph,
@@ -7,6 +8,7 @@ import {
 import { layerLayout } from "./layer-layout.js";
 import {
 	orbitBindings,
+	roundedEdges,
 	orbitLens,
 	orbitSource,
 	orbitTransform,
@@ -38,9 +40,9 @@ export function stackClock({
 }) {
 	const [size, , c, ns] = orbitTransform({ angle: yaw, scale });
 	return [
-		(x / 270 - 1) * aspect,
-		1 - y / 270,
-		-depth - (z * aspect) / 270,
+		(Math.fround(x) / 270 - 1) * aspect,
+		1 - Math.fround(y) / 270,
+		-Math.fround(depth) - Math.fround((Math.fround(z) * aspect) / 270),
 		size,
 		c * aspect,
 		-ns * aspect,
@@ -65,7 +67,10 @@ export function photoStack({
 		track = layerAnimation({ animation });
 	const lens = orbitLens({ width, height, fovX: 39.5977527100237 });
 	const layout = layerLayout({ width, height, animation, graph });
-	const source = orbitSource({ bytes, translated: true, yaw: true });
+	const source = roundedEdges({
+		source: orbitSource({ bytes, translated: true, yaw: true }),
+		spatial: true,
+	});
 	const amount = stackScale({ size });
 	function place({ layer, id }: { layer: number; id: number }) {
 		return layout.place({ id, layer, scale: amount });
@@ -101,15 +106,24 @@ export function photoStack({
 		return graph.stage({
 			source,
 			...orbitBindings({ lens, layer, base, alpha: 1 }),
-			clock: (f: FrameTime) =>
-				stackClock({
-					x: x(f),
-					y: y(f),
-					z: z(f),
-					scale: scale(f),
-					yaw: angle(f),
-					...lens,
-				}),
+			samples: [
+				{
+					name: "qCorners",
+					width: 3,
+					count: 6,
+					sample: (f: FrameTime) =>
+						yawTriangles({
+							pose: stackClock({
+								x: x(f),
+								y: y(f),
+								z: z(f),
+								scale: scale(f),
+								yaw: angle(f),
+								...lens,
+							}),
+						}),
+				},
+			],
 		});
 	}
 	// The extra solid in front has zero projected area.
