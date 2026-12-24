@@ -1,7 +1,7 @@
 export const SEEK_SPIN_PRESETS = [
 	{
 		"family": "seek",
-		"kind": "spin-focus",
+		"kind": "spin-zoom-lens",
 		"effectId": "7399494867660836131",
 		"name": "旋转变焦",
 		"resourceId": "7311544501057622555",
