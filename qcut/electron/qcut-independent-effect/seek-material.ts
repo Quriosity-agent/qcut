@@ -1,3 +1,4 @@
+import { isLoupe, openLoupe } from "./layer-loupe.js";
 import { isToggle, openToggle } from "./layer-toggle.js";
 import { isFlashMotion, openFlashMotion } from "./seek-flash-motion.js";
 import { isRecoil, openRecoil } from "./seek-recoil.js";
@@ -336,6 +337,8 @@ export async function openSeekSession({
 		return openFlashMotion({ ...session, kind: profile.kind });
 	if (isToggle(profile.kind))
 		return openToggle({ ...session, kind: profile.kind });
+	if (isLoupe(profile.kind))
+		return openLoupe({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
