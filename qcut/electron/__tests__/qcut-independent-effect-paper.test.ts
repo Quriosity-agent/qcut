@@ -7,6 +7,11 @@ import { LAYER_PAPER_PRESETS } from "../qcut-independent-effect/layer-paper-pres
 const page = Buffer.from(
 	"uniform sampler2D u_frontTex; uniform vec2 u_inFoldPosition; void main(){ gl_FragColor=texture2D(u_frontTex,u_inFoldPosition); }"
 );
+const fold = Buffer.from(`
+float lineLength(vec3 _p1){
+ return sqrt((_p1.x * _p1.x) + (_p1.y * _p1.y));
+}
+`);
 const aa = Buffer.from(
 	"float QUALITY[4]; QUALITY[0]=1.;QUALITY[1]=2.;QUALITY[2]=4.;for(int i=2;i<6;i++){}"
 );
@@ -73,7 +78,13 @@ describe("paper layers", () => {
 		expect(() => turnPaper({ ...plan, bytes: empty, front: -1 })).toThrow(
 			/front/
 		);
-		turnPaper({ ...plan, bytes: page, front: 0, classic: 1 });
+		turnPaper({
+			...plan,
+			bytes: Buffer.concat([fold, page]),
+			front: 0,
+			classic: 1,
+		});
+		expect(graph.passes[0].source).toContain("sqrt(dot(_p1.xy, _p1.xy))");
 		expect(graph.passes[0].source).not.toContain("paperFront(");
 		expect(graph.passes[0].uniforms.u_classicUi).toBe(1);
 		expect(graph.passes[1].source).toContain("texelFetch");
