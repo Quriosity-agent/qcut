@@ -8,7 +8,8 @@ import {
 } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { fragment, materialStages } from "./seek-graph.js";
-import { sourceOverStage } from "./source-composite.js";
+import { topDownSampler } from "./layer-sampling.js";
+import { sourceOverStage, topDownQuad } from "./source-composite.js";
 
 // Position presets use the midpoint between adjacent aspect ratios.
 const layouts = [
@@ -138,15 +139,21 @@ export function playerGraph({
 		u_ScreenParams: screenParams({ width, height }),
 	};
 	const spectrum = { u_spectrumPos: "vec3(qClock.zw,qExtra.x)" };
+	// The rounded cover is stored top-down. A one-level error in near-zero
+	// alpha can become a bright fringe during shadow unpremultiplication.
 	const cover = graph.stage({
+		vertex: topDownQuad,
 		source: fragment({ bytes: crop }),
 		inputs: { u_albedo: 0 },
 		uniforms: { ...screen, u_roundSize: 0.05 },
 	});
 	const card = graph.stage({
-		source: fragment({
-			bytes: pose,
-			replace: { ...spectrum, u_offset: "qClock.xy" },
+		source: topDownSampler({
+			sampler: "u_albedo",
+			source: fragment({
+				bytes: pose,
+				replace: { ...spectrum, u_offset: "qClock.xy" },
+			}),
 		}),
 		inputs: { u_albedo: cover },
 		uniforms: { u_scale: 0.71, u_size: size },
