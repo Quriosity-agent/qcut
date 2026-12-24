@@ -1,3 +1,5 @@
+import { SEEK_PUSH_PRESETS } from "./seek-push-presets.js";
+import type { PushKind } from "./seek-push.js";
 import { SEEK_HEARTBEAT_PRESETS } from "./seek-heartbeat-presets.js";
 import type { HeartbeatKind } from "./seek-heartbeat.js";
 import { LAYER_LOUPE_PRESETS } from "./layer-loupe-presets.js";
@@ -179,6 +181,7 @@ export interface SeekPreset extends PresetControls {
 		| ToggleKind
 		| LoupeKind
 		| HeartbeatKind
+		| PushKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -273,6 +276,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_TOGGLE_PRESETS,
 	...LAYER_LOUPE_PRESETS,
 	...SEEK_HEARTBEAT_PRESETS,
+	...SEEK_PUSH_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
