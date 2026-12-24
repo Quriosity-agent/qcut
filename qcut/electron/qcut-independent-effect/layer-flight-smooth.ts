@@ -2,7 +2,7 @@ import { layerSpeed, type LayerSession } from "./layer-session.js";
 import type { EffectSession } from "./session.js";
 import { layerAnimation } from "./layer-animation.js";
 import { gaussianPass } from "./layer-blur.js";
-import { pairedShaders, planeGeometry } from "./layer-vertex.js";
+import { bendSurface } from "./layer-bend-surface.js";
 import { flightExposure } from "./layer-flight-exposure.js";
 import { flightCamera } from "./layer-flight-camera.js";
 import type { FlightPlan } from "./layer-flight.js";
@@ -89,23 +89,16 @@ export function smoothFlight({
 		strength: (f) => 2 * blur * radius(f),
 		maximum: 340 * blur,
 	});
-	graph.stage({
-		...pairedShaders({
-			fragment: warp,
-			vertex,
-			mesh: true,
-			replace: { u_bend: "qClock.x" },
-		}),
-		geometry: planeGeometry({ bytes: plane }),
-		inputs: { u_inputTex: layer },
-		uniforms: {
-			u_ScreenParams: [width, height, 1 / width, 1 / height],
-			u_axisVert: 0,
-			u_axisFrag: 0,
-			u_warpStyleFrag: 11,
-			u_warpStyleVert: 11,
-		},
-		clock: (f) => [0.02 * distortion * bend(f)],
+	bendSurface({
+		graph,
+		layer,
+		fragment: warp,
+		vertex,
+		plane,
+		axis: 0,
+		style: 11,
+		screen: [width, height, 1 / width, 1 / height],
+		amount: (f) => 0.02 * distortion * bend(f),
 	});
 	return { speed, duration: Number.MAX_VALUE };
 }
