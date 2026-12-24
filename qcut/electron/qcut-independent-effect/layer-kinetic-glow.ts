@@ -59,6 +59,7 @@ export function splitChannelGlow({
 	combine = 0,
 	color = [1, 1, 1],
 	pattern,
+	tone,
 	mirror = false,
 	dither,
 }: {
@@ -74,6 +75,7 @@ export function splitChannelGlow({
 	combine?: number;
 	color?: number | number[];
 	pattern?: number;
+	tone?: (f: FrameTime) => readonly [number, number, number, number];
 	mirror?: boolean;
 	dither?: number;
 }) {
@@ -119,7 +121,13 @@ export function splitChannelGlow({
 	const rg = pair({ x: xRG, y: yRG, max: Math.floor(quality) });
 	const ba = pair({ x: xBA, y: yBA, max: quality });
 	return graph.stage({
-		source: fragment({ bytes: blend, replace: { brightness: "qClock.x" } }),
+		source: fragment({
+			bytes: blend,
+			replace: {
+				brightness: "qClock.x",
+				...(tone ? { GlowColor: "qClock.yzw", u_Intensity: "qExtra.x" } : {}),
+			},
+		}),
 		inputs: {
 			inputTexture: layer,
 			blurTexture1: rg,
@@ -129,7 +137,14 @@ export function splitChannelGlow({
 		},
 		uniforms: {
 			u_ScreenParams: [width, height, 1 / width, 1 / height],
-			GlowColor: color,
+			...(tone
+				? {
+						u_Alpha: 1,
+						u_Offset: 0,
+						u_GrayscaleCorrect: 1,
+						use_linear_light: 0,
+					}
+				: { GlowColor: color }),
 			combine,
 			glowUnderSource: 0,
 			sourceOpacity: 1,
@@ -138,6 +153,6 @@ export function splitChannelGlow({
 			bgBrightness: 1,
 			bgTextureSize: [1, 1],
 		},
-		clock: (f) => [brightness(f)],
+		clock: (f) => [brightness(f), ...(tone ? tone(f) : [])],
 	});
 }
