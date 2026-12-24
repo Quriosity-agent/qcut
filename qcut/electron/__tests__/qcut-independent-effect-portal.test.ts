@@ -26,9 +26,13 @@ describe("Lumi video composites", () => {
 		const { clips, timing } = portalTiming(fault);
 		expect(clips[0]).toMatchObject({ keyDuration: 2, frames: 60 });
 		expect(timing).toMatchObject({
-			duration: 59 / 30,
-			loopStart: 1 / 3,
+			duration: 1.96666666666667,
+			loopStart: 0.33333333333333,
 		});
+		const clock = layerVideoClock({ clip: clips[0], frameRate: 24, timing });
+		expect(clock({ seconds: 82 }).index).toBe(58);
+		expect(clock({ seconds: 106.5 }).index).toBe(58);
+		expect(clock({ seconds: 0 }).index).toBe(0);
 		expect(faultControls({ values: [] })).toEqual({
 			amount: 1,
 			offset: 0.02,
