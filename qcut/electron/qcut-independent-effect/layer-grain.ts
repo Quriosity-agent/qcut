@@ -24,7 +24,7 @@ export function filmGrain({
 	scale: number;
 	intensity: number;
 	channelGain?: number;
-	combine: 3 | 4;
+	combine: 0 | 3 | 4;
 }) {
 	return graph.stage({
 		source: fragment({ bytes, replace: { u_seed: "qClock.x" } }),
