@@ -95,7 +95,8 @@ export function cutaway({
 			bytes: looks,
 			replace: { u_params: "vec4(" + rgb.join(",") + ",qDetail.y)" },
 		});
-	const picture = { width: 1290, height: 726 };
+	// The 1290 × 726 asset is graded in the landscape composition before it is rotated.
+	const picture = { width: 1920, height: 1080 };
 	passes.push(
 		{
 			source: shift([0.0538, 0.0973, 0.0215]),
