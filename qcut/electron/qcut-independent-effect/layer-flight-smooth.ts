@@ -1,3 +1,5 @@
+import { layerSpeed, type LayerSession } from "./layer-session.js";
+import type { EffectSession } from "./session.js";
 import { layerAnimation } from "./layer-animation.js";
 import { gaussianPass } from "./layer-blur.js";
 import { pairedShaders, planeGeometry } from "./layer-vertex.js";
@@ -106,4 +108,35 @@ export function smoothFlight({
 		clock: (f) => [0.02 * distortion * bend(f)],
 	});
 	return { speed, duration: Number.MAX_VALUE };
+}
+
+// The camera settles near 1.97s. Its source remains composited until 11.9s,
+// then even translucent input passes through without another source-over.
+export function smoothFlightSession({
+	renderer,
+	session: {
+		width,
+		height,
+		signal,
+		values: [speed],
+	},
+}: {
+	renderer: EffectSession;
+	session: Pick<LayerSession, "width" | "height" | "signal" | "values">;
+}): EffectSession {
+	const rate = layerSpeed({ speed });
+	let closed = false;
+	return {
+		async draw({ input, seconds, duration }) {
+			signal.throwIfAborted();
+			const elapsed = (Math.round(seconds * 1e6) / 1e6) * rate;
+			if (!closed && input.byteLength === width * height * 4 && elapsed > 11.9)
+				return input;
+			return renderer.draw({ input, seconds, duration });
+		},
+		close() {
+			closed = true;
+			return renderer.close();
+		},
+	};
 }
