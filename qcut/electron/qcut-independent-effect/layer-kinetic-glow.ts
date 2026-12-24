@@ -4,7 +4,7 @@ import type { KineticPlan } from "./layer-kinetic.js";
 export function channelGlow({
 	plan,
 	layer,
-	materials: [mask, xRG, yRG, xBA, yBA, blend],
+	materials,
 	brightness,
 	screenMode = false,
 }: {
@@ -14,48 +14,110 @@ export function channelGlow({
 	brightness: (f: FrameTime) => number;
 	screenMode?: boolean;
 }) {
-	const { width, height, graph } = plan;
+	const { width, height } = plan;
 	const amber = plan.kind === "prism-bounce";
 	const w = Math.min(screenMode ? 360 : 240, width);
 	const h = Math.max(1, Math.floor((height * w) / width));
-	const size = { width: w, height: h };
-	const radius = [1, 1.2, 1.4, 1].map((c) => Math.fround(0.1 * w * c));
-	const sigma = radius.map((r) => 2 * Math.fround(r / Math.fround(2.4)) ** 2);
+	return splitChannelGlow({
+		plan,
+		layer,
+		materials,
+		brightness,
+		size: { width: w, height: h },
+		mirror: true,
+		channels: [1, 1.2, 1.4, 1],
+		threshold: amber ? 0 : screenMode ? 0.3 : 0.5,
+		spread: 0.1,
+		quality: screenMode ? 13 : 30,
+		combine: Number(screenMode || amber),
+		color: amber ? [1, 0.982408, 0.844665] : [1, 1, 1],
+		...(amber ? { dither: 0.2 } : {}),
+	});
+}
+
+export function channelWeights({
+	radius,
+	channels = [1, 1.2, 1.4],
+}: {
+	radius: number;
+	channels?: readonly number[];
+}) {
+	const radii = channels.map((c) => Math.fround(radius * c));
+	const sigma = radii.map((r) => 2 * Math.fround(r / Math.fround(2.4)) ** 2);
+	return { radii, sigma };
+}
+export function splitChannelGlow({
+	plan,
+	layer,
+	materials: [mask, xRG, yRG, xBA, yBA, blend],
+	brightness,
+	size,
+	threshold,
+	spread,
+	quality = 30,
+	channels,
+	combine = 0,
+	color = [1, 1, 1],
+	pattern,
+	mirror = false,
+	dither,
+}: {
+	plan: Pick<KineticPlan, "width" | "height" | "graph">;
+	layer: number;
+	materials: readonly Buffer[];
+	brightness: (f: FrameTime) => number;
+	size: { width: number; height: number };
+	threshold: number;
+	spread: number;
+	quality?: number;
+	channels?: readonly number[];
+	combine?: number;
+	color?: number | number[];
+	pattern?: number;
+	mirror?: boolean;
+	dither?: number;
+}) {
+	const { width, height, graph } = plan;
+	const { width: w, height: h } = size;
+	const { radii, sigma } = channelWeights({ radius: spread * w, channels });
 	const selected = graph.stage({
 		...size,
 		source: fragment({ bytes: mask }).replace(/\bsmooth\b/g, "qSmooth"),
 		inputs: { inputTexture: layer },
 		uniforms: {
-			threshold: amber ? 0 : screenMode ? 0.3 : 0.5,
+			threshold,
 			color: [0, 0, 0],
 			glowFromAlpha: 0,
 		},
 	});
-	function pair({ x, y }: { x: Buffer; y: Buffer }) {
+	function pair({ x, y, max }: { x: Buffer; y: Buffer; max: number }) {
 		let input = selected;
 		for (const bytes of [x, y]) {
-			const source = fragment({ bytes }).replace(
-				/texture2D\(inputTexture, (uv[12]|_[0-9]+)\)/g,
-				"texture2D(inputTexture,1.-abs(1.-mod($1,vec2(2.))))"
-			);
+			const base = fragment({ bytes });
+			const source = mirror
+				? base.replace(
+						/texture2D\(inputTexture, (uv[12]|_[0-9]+)\)/g,
+						"texture2D(inputTexture,1.-abs(1.-mod($1,vec2(2.))))"
+					)
+				: base;
 			input = graph.stage({
 				...size,
 				source,
 				inputs: { inputTexture: input },
 				uniforms: {
 					u_ScreenParams: [w, h, 1 / w, 1 / h],
-					ColorRadius: radius,
+					ColorRadius: radii,
 					ColorSigma: sigma,
-					MaxRadius: screenMode ? 13 : 30,
-					...(amber ? { dither: 0.2 } : {}),
+					MaxRadius: max,
+					...(dither === undefined ? {} : { dither }),
 					edgeMode: 1,
 				},
 			});
 		}
 		return input;
 	}
-	const rg = pair({ x: xRG, y: yRG });
-	const ba = pair({ x: xBA, y: yBA });
+	const rg = pair({ x: xRG, y: yRG, max: Math.floor(quality) });
+	const ba = pair({ x: xBA, y: yBA, max: quality });
 	return graph.stage({
 		source: fragment({ bytes: blend, replace: { brightness: "qClock.x" } }),
 		inputs: {
@@ -63,11 +125,12 @@ export function channelGlow({
 			blurTexture1: rg,
 			blurTexture2: ba,
 			bgTexture: 0,
+			...(pattern === undefined ? {} : { GlowColorPattern: pattern }),
 		},
 		uniforms: {
 			u_ScreenParams: [width, height, 1 / width, 1 / height],
-			GlowColor: amber ? [1, 0.982408, 0.844665] : [1, 1, 1],
-			combine: Number(screenMode || amber),
+			GlowColor: color,
+			combine,
 			glowUnderSource: 0,
 			sourceOpacity: 1,
 			hasBgTex: 0,
