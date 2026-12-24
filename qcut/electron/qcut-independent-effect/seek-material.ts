@@ -1,3 +1,4 @@
+import { isHdr, openHdr } from "./seek-hdr.js";
 import { isBloom, openBloom } from "./seek-bloom.js";
 import { isFocus, openFocus } from "./seek-focus.js";
 import { isRadiant, openRadiant } from "./layer-radiant.js";
@@ -307,6 +308,7 @@ export async function openSeekSession({
 		return openFocus({ ...session, kind: profile.kind });
 	if (isBloom(profile.kind))
 		return openBloom({ ...session, kind: profile.kind });
+	if (isHdr(profile.kind)) return openHdr({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
