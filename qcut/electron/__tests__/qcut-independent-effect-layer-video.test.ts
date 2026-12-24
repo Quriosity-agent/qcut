@@ -4,7 +4,10 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openVideoTexture } from "../qcut-independent-effect/video-texture.js";
 import { openFrameWorker } from "../qcut-independent-effect/lumi-session.js";
-import { lumiBinary } from "../qcut-independent-effect/lumi-host.js";
+import {
+	hasAcceleratedLumiRenderer,
+	lumiBinary,
+} from "../qcut-independent-effect/lumi-host.js";
 import { createPlateSampler } from "../qcut-independent-effect/plate-sampler.js";
 import * as media from "../native-pipeline/filters/filter-lab-media.js";
 
@@ -134,9 +137,13 @@ void main(){pixel=texture(clip,vec2(vUv.x,1.-vUv.y));}`;
 				// With tight row strides these opposing high-contrast edges round the other way.
 				expect(out[396 * 4]).toBe(102);
 				expect(out[896 * 4]).toBe(229);
-				// Interpolation on the two decoder triangles diverges at a half-texel boundary.
+				// Apple's software rasterizer rounds the lower triangle at x=520, the GPU at x=521.
+				const accelerated = await hasAcceleratedLumiRenderer();
+				const bottom = (height - 1) * width;
+				expect(out[520 * 4]).toBe(133);
 				expect(out[521 * 4]).toBe(123);
-				expect(out[((height - 1) * width + 521) * 4]).toBe(122);
+				expect(out[(bottom + 520) * 4]).toBe(accelerated ? 133 : 134);
+				expect(out[(bottom + 521) * 4]).toBe(accelerated ? 122 : 123);
 			}
 			expect(await worker.draw({ input, seconds: 0.5, duration: 1 })).toEqual(
 				out
