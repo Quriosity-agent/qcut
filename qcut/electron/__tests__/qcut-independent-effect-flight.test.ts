@@ -4,6 +4,10 @@ import {
 	flightGraph,
 	isFlight,
 } from "../qcut-independent-effect/layer-flight.js";
+import {
+	orbitLens,
+	orbitTransform,
+} from "../qcut-independent-effect/layer-orbit.js";
 import { smoothFlightSession } from "../qcut-independent-effect/layer-flight-smooth.js";
 import { flightClock } from "../qcut-independent-effect/layer-flight-clock.js";
 import { LAYER_FLIGHT_PRESETS } from "../qcut-independent-effect/layer-flight-presets.js";
@@ -127,6 +131,20 @@ describe("Independent camera effects", () => {
 			1, 1,
 		]);
 	});
+	it("matches the orbital camera columns at the diagonal of a 1080p rotation", () => {
+		const { depth, rayScale } = orbitLens({ width: 1920, height: 1080 });
+		expect(Math.fround(depth)).toBe(4.937967777252197);
+		expect(rayScale.map(Math.fround)).toEqual([
+			0.3600221276283264, 0.2025124579668045, 5.000499725341797,
+		]);
+		const portrait = orbitLens({ width: 480, height: 640 });
+		expect(portrait.rayScale.slice(0, 2).map(Math.fround)).toEqual([
+			0.3600221574306488, 0.4800295829772949,
+		]);
+		expect(orbitTransform({ scale: 125, angle: -195.01377417705953 })).toEqual([
+			1.25, -3.403632640838623, -1.207329273223877, -0.3238143026828766,
+		]);
+	});
 	it("projects the mirrored orbital layer before the final source-over", () => {
 		const { graph } = flightGraph({
 			...base,
@@ -154,13 +172,16 @@ describe("Independent camera effects", () => {
 			u_hasBlend: 0,
 			aspect: 853 / 481,
 		});
+		expect(graph.passes[31].vertex).toContain("gl_Position.y=-gl_Position.y");
 		expect(graph.passes[31].source).toContain("#define u_mvMat orbitView()");
 		expect(graph.passes[31].source).toContain("#define u_pMat mat4(");
 		expect(graph.passes[32].inputs).toEqual({ original: 0, rendered: 32 });
 		expect(sample({ graph })[0]).toBe(0.25);
 		expect(sample({ graph, seconds: 3 })[0]).toBe(0.25);
 		expect(sample({ graph, slot: 5 })[0]).toBe(2);
-		const [scale, angle] = sample({ graph, slot: 31 });
+		const [scale, angle, c, s, x, y] = sample({ graph, slot: 31 });
+		expect(x).toBe(Math.fround(c * Math.fround(853 / 481)));
+		expect(y).toBe(Math.fround(s * Math.fround(853 / 481)));
 		expect(scale).toBe(1.5);
 		expect(angle).toBeCloseTo(Math.PI / 2);
 	});
@@ -419,6 +440,26 @@ describe("Prismatic camera shake", () => {
 			[36, 90, 5],
 		]);
 		expect(graph.passes[6].inputs).toEqual({ u_InputTex: 1, u_MaskTex: 6 });
+	});
+	it("flips the prism viewport before interpolation and restores only the rendered layer", () => {
+		const { graph } = flightGraph(plan);
+		expect(graph.passes).toHaveLength(12);
+		expect(graph.passes[9].vertex).toBeUndefined();
+		expect(graph.passes[10].vertex).toContain("gl_Position.y=-gl_Position.y");
+		const composite = graph.passes[11];
+		expect(composite.inputs).toEqual({ original: 0, rendered: 11 });
+		expect(composite.source).toContain(
+			"texture(rendered,vec2(vUv.x,1.-vUv.y))"
+		);
+		expect(composite.source).toContain("texture(original,vUv)");
+		const other = flightGraph({
+			...base,
+			kind: "spiral-flight",
+			stages: [flat, flat, camera],
+		});
+		expect(other.graph.passes.at(-1)?.source).toContain(
+			"texture(rendered,vUv)"
+		);
 	});
 	it("freezes the glitch timer at zero speed and gates turbulence on the 208-frame camera", () => {
 		const frozen = flightGraph({ ...plan, values: [1, 1, 0.5, 1, 0] }).graph;
