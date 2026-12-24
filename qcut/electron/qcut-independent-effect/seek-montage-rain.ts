@@ -1,5 +1,5 @@
 import { fragment, materialStages } from "./seek-graph.js";
-import { sourceOverStage } from "./source-composite.js";
+import { sourceOverStage, topDownQuad } from "./source-composite.js";
 import { gaussianPass } from "./layer-blur.js";
 import { layerGraph, type FrameTime } from "./layer-composition.js";
 import {
@@ -23,8 +23,14 @@ export function rainFrame({
 	// The decoder primes the first cycle only. Quantize before wrapping to preserve exact ticks.
 	return frame < 240 ? Math.max(0, frame - 1) : frame % 240;
 }
-export function openRain({ ...session }: LayerSession) {
-	const { data, values, width, height } = session;
+export function rainGraph({
+	width,
+	height,
+	values,
+	stages: [x, y, drop, fxaa],
+}: Pick<LayerSession, "width" | "height" | "values"> & {
+	stages: readonly Buffer[];
+}) {
 	const [
 		size = 0,
 		texture = 1,
@@ -34,7 +40,7 @@ export function openRain({ ...session }: LayerSession) {
 		intensity = 0,
 		range = 0,
 	] = values;
-	const [x, y, drop, fxaa] = materialStages({ data });
+
 	const graph = layerGraph({ width, height });
 	const u_ScreenParams = [width, height, 1 / width, 1 / height];
 	const gain = ({ seconds, duration }: FrameTime) =>
@@ -62,6 +68,7 @@ export function openRain({ ...session }: LayerSession) {
 		uniforms: { sizeIntensity: 1 + 0.5 * size, u_ScreenParams },
 	});
 	const layer = graph.stage({
+		vertex: topDownQuad,
 		source: fragment({
 			bytes: fxaa,
 			replace: { u_time: "qClock.x", u_effectIntensity: "qClock.y" },
@@ -81,7 +88,14 @@ export function openRain({ ...session }: LayerSession) {
 		},
 		clock: (f) => [rainTime({ seconds: f.seconds, speed }), gain(f)],
 	});
-	graph.stage(sourceOverStage({ layer }));
+	graph.stage(sourceOverStage({ layer, flipRenderedY: true }));
+	return graph;
+}
+export function openRain(session: LayerSession) {
+	const {
+		values: [, , , speed],
+	} = session;
+	const graph = rainGraph({ ...session, stages: materialStages(session) });
 	return openLayerSession({
 		...session,
 		graph,
