@@ -1,3 +1,4 @@
+import { isVibration, openVibration } from "./layer-vibration.js";
 import { isSceneAlbum, openSceneAlbum } from "./scene-album.js";
 import { isSceneDots, openSceneDots } from "./scene-dots.js";
 import { isSceneCards, openSceneCards } from "./scene-cards.js";
@@ -430,6 +431,8 @@ export async function openSeekSession({
 		return openSceneDots({ ...session, kind: profile.kind });
 	if (isSceneAlbum(profile.kind))
 		return openSceneAlbum({ ...session, kind: profile.kind });
+	if (isVibration(profile.kind))
+		return openVibration({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
