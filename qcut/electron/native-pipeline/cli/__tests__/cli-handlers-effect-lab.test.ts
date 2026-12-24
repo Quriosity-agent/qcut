@@ -373,6 +373,61 @@ describe("effect-lab CLI", () => {
 		}
 	});
 
+	test("honors material-specific slider bounds on the CLI", async () => {
+		const directory = await mkdtemp(path.join(tmpdir(), "qcut-effect-lab-"));
+		const input = path.join(directory, "input.mp4");
+		const output = path.join(directory, "out.mp4");
+		const key = "effects_adjust_size";
+		const effect = {
+			...EFFECTS[0],
+			adjustParameters: [{ key, minimum: 0.1, defaultValue: 1.4, maximum: 3 }],
+		};
+		const ensurePackage = vi.fn(dependencies().ensurePackage);
+		const renderEffect = vi.fn(
+			async ({ outputPath }: { outputPath: string }) => {
+				await writeFile(outputPath, "rendered");
+				return { inputFrames: 60, effectFrames: 45, outputFrames: 60 };
+			}
+		);
+		const deps = dependencies({
+			inspectRuntime: async () => ({ ...inspection(), effects: [effect] }),
+			ensurePackage,
+			renderEffect,
+		});
+		const run = ({ values }: { values: number[] }) =>
+			handleEffectLabRender(
+				{
+					...baseOptions({
+						command: "effect-lab-render",
+						outputDir: directory,
+					}),
+					effect: effect.name,
+					input,
+					output,
+					effectAdjustments: values.map((value) => key + "=" + value),
+				},
+				() => undefined,
+				deps
+			);
+		try {
+			await writeFile(input, "video");
+			await expect(run({ values: [0.09] })).rejects.toThrow(
+				"between 0.1 and 3"
+			);
+			await expect(run({ values: [3.01] })).rejects.toThrow(
+				"between 0.1 and 3"
+			);
+			await expect(run({ values: [0.4, 1.4] })).rejects.toThrow("Duplicate");
+			expect(ensurePackage).not.toHaveBeenCalled();
+			expect(await run({ values: [3] })).toMatchObject({ success: true });
+			expect(renderEffect).toHaveBeenCalledWith(
+				expect.objectContaining({ adjustValues: [{ key, value: 3 }] })
+			);
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
 	test("renders by title with probed dimensions and normalized adjustments", async () => {
 		const directory = await mkdtemp(path.join(tmpdir(), "qcut-effect-lab-"));
 		const input = path.join(directory, "input.mp4");
