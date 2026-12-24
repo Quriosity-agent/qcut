@@ -61,6 +61,7 @@ describe("pinned animation data", () => {
 				"dream-opening",
 				"early-reel",
 				"envelope-rise",
+				"fault-entrance",
 				"film-flare",
 				"film-matte",
 				"film-mount",
