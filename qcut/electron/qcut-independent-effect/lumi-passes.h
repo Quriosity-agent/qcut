@@ -43,8 +43,28 @@ struct Stage {
     int slot = 0;
     int width = 0;
     int height = 0;
+    int frameWidth = 0;
+    int frameHeight = 0;
+    bool clockSize = false;
     std::vector<GLuint> inputs;
     std::vector<HistoryInput> reads;
+
+    bool resize(const float *values) {
+        if (!clockSize) return true;
+        // The backing texture may shrink, but its maximum allocation is charged up front.
+        const float w = values[6], h = values[7];
+        if (!(w >= 1 && w <= width && h >= 1 && h <= height) ||
+            w != int(w) || h != int(h)) return false;
+        if (frameWidth == int(w) && frameHeight == int(h)) return true;
+        frameWidth = int(w);
+        frameHeight = int(h);
+        glBindTexture(GL_TEXTURE_2D, output);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, frameWidth, frameHeight, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE &&
+               glGetError() == GL_NO_ERROR;
+    }
 };
 }
 
@@ -112,6 +132,11 @@ static int run(NSDictionary *config, int width, int height) {
         stage.height = pass[@"height"] ? [pass[@"height"] intValue] : height;
         if (stage.width < 1 || stage.height < 1 || stage.width > 16384 || stage.height > 16384 ||
             size_t(stage.width) * stage.height > size_t(4096) * 4096) return 15;
+        if (pass[@"clockSize"] && ![pass[@"clockSize"] isKindOfClass:[NSNumber class]]) return 15;
+        stage.clockSize = [pass[@"clockSize"] boolValue];
+        if (stage.clockSize && stride < 8) return 15;
+        stage.frameWidth = stage.width;
+        stage.frameHeight = stage.height;
         stage.slot = [pass[@"clockSlot"] intValue];
         if (stage.slot < 0 || stage.slot >= slots) return 15;
         storage += size_t(stage.width)*stage.height*4;
@@ -155,10 +180,13 @@ static int run(NSDictionary *config, int width, int height) {
         if (!stage.framebuffer) return 4;
         stages.push_back(stage);
     }
-    if (stages.back().width != width || stages.back().height != height) return 15;
+    if (stages.back().clockSize || stages.back().width != width || stages.back().height != height) return 15;
     size_t historyBytes = 0;
-    for (size_t k=0; k<history.size(); ++k)
+    for (size_t k=0; k<history.size(); ++k) {
         if (!history[k].prepare(cache[k],original,width,height,stages,historyBytes)) return 15;
+        int source = history[k].sourceIndex;
+        if (source && stages[source-1].clockSize) return 15;
+    }
     if (storage+historyBytes > maxStorage) return 15;
     for (size_t k=0; k<stages.size(); ++k) {
         for (const auto& read : stages[k].reads) {
@@ -181,6 +209,7 @@ static int run(NSDictionary *config, int width, int height) {
         if (!pixels.upload(original)) return 5;
         for (Stage& stage : stages) {
             const float *values = clock.data()+stage.slot*stride;
+            if (!stage.resize(values)) return 15;
             for (const auto& read : stage.reads) {
                 auto& bank = history[read.cache];
                 GLuint image = bank.indexed ? bank.selectFrame(values,original)
@@ -202,9 +231,9 @@ static int run(NSDictionary *config, int width, int height) {
                 glBlendFunc(GL_SRC_ALPHA, GL_ZERO);
             }
             if (stage.custom)
-                stage.mesh.render(vao, stage.framebuffer, first, stage.width, stage.height);
+                stage.mesh.render(vao, stage.framebuffer, first, stage.frameWidth, stage.frameHeight);
             else
-                draw(stage.program,stage.framebuffer,first,stage.width,stage.height,false,true);
+                draw(stage.program,stage.framebuffer,first,stage.frameWidth,stage.frameHeight,false,true);
             if (stage.sourceAlpha) glDisable(GL_BLEND);
         }
         if (!pixels.download()) return 7;
