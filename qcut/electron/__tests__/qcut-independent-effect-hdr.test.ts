@@ -2,7 +2,10 @@
 import { expect, it } from "vitest";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { glowEdges } from "../qcut-independent-effect/layer-fxaa.js";
-import { edgeSharpen } from "../qcut-independent-effect/seek-edge-pass.js";
+import {
+	edgeSharpen,
+	gaussianEdgeSource,
+} from "../qcut-independent-effect/seek-edge-pass.js";
 import { hdrPulse } from "../qcut-independent-effect/seek-hdr.js";
 
 const animation = Buffer.from(`local ae_attribute={
@@ -62,4 +65,19 @@ it("rounds the transfer exponent once and fuses all six HDR edge taps", () => {
 	expect(adjusted.match(/fma\(/g)).toHaveLength(6);
 	expect(() => glowEdges({ bytes: source.subarray(7) })).toThrow();
 	expect(() => glowEdges({ bytes: source.subarray(0, 83) })).toThrow();
+});
+
+it("accumulates Gaussian weight before sample quantization", () => {
+	const bytes = Buffer.from(`float sigma = 4.0;
+ weight=normpdf(float(i)/s*15.0, sigma);
+ sum_weight += weight * 2.0;`);
+	const source = gaussianEdgeSource({ bytes });
+	expect(source).toContain("float distanceRatio=float(i)/s;");
+	expect(source).toContain("weight=gaussianWeight*.099735");
+	expect(source).toContain("sum_weight=fma(gaussianWeight,.19947,sum_weight)");
+	expect(source).not.toContain("normpdf(");
+	for (const invalid of ["sigma = 4.0", "sum_weight", "15.0"]) {
+		const malformed = Buffer.from(bytes.toString().replace(invalid, ""));
+		expect(() => gaussianEdgeSource({ bytes: malformed })).toThrow(/kernel/);
+	}
 });
