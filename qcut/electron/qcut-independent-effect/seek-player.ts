@@ -96,11 +96,12 @@ function playerMotion({
 	const cover = offset({ name: "ADBE_Position_0_0" });
 	const trace = offset({ name: "ADBE_Position_1_1" });
 	return (frame: FrameTime) => {
+		// Both vectors pass through float storage before the script combines them.
 		const [x, y] = trace(frame);
 		return [
 			...cover(frame),
-			layout.x + x * 0.72,
-			layout.y + y * 0.72,
+			Math.fround(layout.x) + Math.fround(x) * 0.72,
+			Math.fround(layout.y) + Math.fround(y) * 0.72,
 			layout.radius,
 		];
 	};
