@@ -1,3 +1,4 @@
+import { isWhirl, openWhirl } from "./layer-whirl.js";
 import { isHaze, openHaze } from "./layer-haze.js";
 import { isLiveIntro, openLiveIntro } from "./seek-live-intro.js";
 import { isUnlock, openUnlock } from "./layer-unlock.js";
@@ -369,6 +370,8 @@ export async function openSeekSession({
 	if (isLiveIntro(profile.kind))
 		return openLiveIntro({ ...session, kind: profile.kind });
 	if (isHaze(profile.kind)) return openHaze({ ...session, kind: profile.kind });
+	if (isWhirl(profile.kind))
+		return openWhirl({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
