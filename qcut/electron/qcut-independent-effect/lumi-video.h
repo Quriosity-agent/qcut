@@ -11,6 +11,15 @@ struct VideoSurface {
     static int pitch(int w) { return (w + 63) & ~63; }
 
     static GLuint convertProgram() {
+        // The decoder uses the opposite strip diagonal from the compositor.
+        // Rounding on that diagonal affects sub-texel mask edges after magnification.
+        const char *vertex = R"GLSL(#version 410 core
+out vec2 vUv;
+void main(){
+    vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+    gl_Position = vec4(vUv * 2. - 1., 0., 1.);
+}
+)GLSL";
         return loadProgram([NSString stringWithUTF8String:R"GLSL(#version 410 core
 uniform sampler2D yPlane, uPlane, vPlane;
 uniform bool packedAlpha;
@@ -35,7 +44,7 @@ void main(){
     float alpha = packedAlpha ? dot(convertPlane(0.),vec3(1./3.)) : 1.;
     pixel = vec4(color,alpha);
 }
-)GLSL"]);
+)GLSL"], vertex);
     }
 
     bool prepare(GLuint conversion, GLuint image, int w, int h, bool packed) {
