@@ -41,6 +41,8 @@ struct Stage {
     GLuint output = 0;
     GLint clocks[4] = {-1, -1, -1, -1};
     int slot = 0;
+    int enabledSlot = -1;
+    bool externalRead = false;
     int width = 0;
     int height = 0;
     int frameWidth = 0;
@@ -190,6 +192,13 @@ static int run(NSDictionary *config, int width, int height) {
     for (NSDictionary *pass in passes) {
         if (![pass[@"source"] isKindOfClass:[NSString class]]) return 15;
         Stage stage;
+        NSNumber *enabledSlot = pass[@"enabledSlot"];
+        if (enabledSlot) {
+            if (![enabledSlot isKindOfClass:[NSNumber class]]) return 15;
+            const double index = enabledSlot.doubleValue;
+            if (!(index >= 0 && index < slots) || index != int(index)) return 15;
+            stage.enabledSlot = int(index);
+        }
         stage.width = pass[@"width"] ? [pass[@"width"] intValue] : width;
         stage.height = pass[@"height"] ? [pass[@"height"] intValue] : height;
         if (stage.width < 1 || stage.height < 1 || stage.width > 16384 || stage.height > 16384 ||
@@ -221,6 +230,8 @@ static int run(NSDictionary *config, int width, int height) {
             // Zero is the source frame. Positive indices reference earlier passes, negative indices package textures.
             int index = [inputs[name] intValue];
             if (index < -int(images.size())) return 15;
+            if (index > 0 && stages[index-1].enabledSlot != stage.enabledSlot)
+                stages[index-1].externalRead = true;
             GLuint binding = index > 0 ? stages[index-1].output : index < 0 ? images[-index-1] : original;
             glUniform1i(glGetUniformLocation(stage.program, name.UTF8String), GLint(stage.inputs.size()));
             stage.inputs.push_back(binding);
@@ -240,11 +251,13 @@ static int run(NSDictionary *config, int width, int height) {
         stages.push_back(stage);
     }
     if (stages.back().clockSize || stages.back().width != width || stages.back().height != height) return 15;
+    stages.back().externalRead = true;
     size_t historyBytes = 0;
     for (size_t k=0; k<history.size(); ++k) {
         if (!history[k].prepare(cache[k],original,width,height,stages,historyBytes)) return 15;
         int source = history[k].sourceIndex;
         if (source && stages[source-1].clockSize) return 15;
+        if (source) stages[source-1].externalRead = true;
     }
     if (storage+historyBytes > maxStorage) return 15;
     for (size_t k=0; k<stages.size(); ++k) {
@@ -275,6 +288,14 @@ static int run(NSDictionary *config, int width, int height) {
                                             : bank.sample(read.age,original);
                 if (!image) return 15;
                 stage.inputs[read.unit] = image;
+            }
+            if (stage.enabledSlot >= 0 && clock[stage.enabledSlot*stride] == 0) {
+                if (!stage.externalRead) continue;
+                // A pooled attachment can still contain another layer or an earlier frame.
+                constexpr GLfloat clear[4] = {};
+                glBindFramebuffer(GL_FRAMEBUFFER, stage.framebuffer);
+                glClearBufferfv(GL_COLOR, 0, clear);
+                continue;
             }
             glUseProgram(stage.program);
             for (int v = 0; v < vectors; ++v)
