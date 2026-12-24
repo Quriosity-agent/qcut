@@ -85,6 +85,23 @@ describe("Lumi wipe and shadow passes", () => {
 			);
 		});
 	}
+	it("finishes all FXAA search steps without changing the last defined tap", () => {
+		const shaders = [...materials];
+		shaders[5] = Buffer.from(
+			"float QUALITY[10]; void main(){ QUALITY[6] = 8.0; }"
+		);
+		const graph = wipeGraph({
+			...options,
+			kind: "rotating-strip",
+			materials: shaders,
+		});
+		const fxaa = graph.passes.find(
+			(pass) => pass.inputs.inputImageTexture !== undefined
+		);
+		expect(fxaa?.source).toContain("QUALITY[6] = 8.0;");
+		for (const index of [7, 8, 9])
+			expect(fxaa?.source).toContain("QUALITY[" + index + "] = 0.0;");
+	});
 	it("replays the zero-sized fill only at clip start, including seeks", () => {
 		const graph = wipeGraph({ ...options, kind: "rotating-strip" });
 		const row = (seconds: number) =>
