@@ -51,7 +51,7 @@ export function blurKernel({
 	};
 }
 
-function resample({
+export function resampleBlur({
 	graph,
 	layer,
 	width,
@@ -72,7 +72,7 @@ function resample({
 	});
 	return { size, reduced };
 }
-function referenceSize({ width, height }: Size) {
+export function referenceSize({ width, height }: Size) {
 	return Math.max(Math.min(width, height), Math.max(width, height) * 0.5);
 }
 function screen({ width, height }: Size) {
@@ -92,7 +92,7 @@ export function directionPass({
 }) {
 	const { width, height, quality, graph } = plan;
 	const { scale, samples } = blurKernel({ amount, quality, direction: true });
-	const { reduced } = resample({ ...plan, scale });
+	const { reduced } = resampleBlur({ ...plan, scale });
 	const theta = ((-angle - 90) * Math.PI) / 180;
 	const step = amount / 1000 / Math.max(samples, 0.00001);
 	const base = referenceSize(plan);
@@ -140,7 +140,7 @@ export function gaussianPass({
 	if (maximum <= 0.01) return layer;
 	const base = referenceSize(plan);
 	function axes({ scale }: { scale: number }) {
-		const { size, reduced } = resample({ ...plan, scale });
+		const { size, reduced } = resampleBlur({ ...plan, scale });
 		let input = reduced;
 		for (const horizontal of [true, false]) {
 			const axis = horizontal ? "X" : "Y";
