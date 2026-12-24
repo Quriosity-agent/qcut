@@ -103,7 +103,7 @@ export function mirrorPlane({
 		blendwd: blur / 50,
 		op: 1 - opacity,
 	};
-	if (width * height > 4096 ** 2) {
+	if (width > 16384 || height > 16384 || width * height > 4096 ** 2) {
 		graph.stage({
 			source: virtualMirror({ extract: a, combine: b }),
 			inputs: { u_InputTexture: 0 },
