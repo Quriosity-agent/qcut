@@ -764,4 +764,187 @@ export const LAYER_FLIGHT_PRESETS = [
 				"e6e7012f13a727923492af54e4438b71d3927d14cfdd3adb9f568c6968d086f8",
 		},
 	},
+	{
+		"family": "seek",
+		"kind": "glow-rebound",
+		"effectId": "7399497103275232564",
+		"name": "弹动摇镜",
+		"resourceId": "7332839146907505215",
+		"packageHash": "5de85a953ed98385f879296cee111b0f",
+		"category": "7730",
+		"vip": true,
+		"slider": "effects_adjust_blur",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_luminance",
+		"secondaryDefault": 1,
+		"extraControls": [
+			{
+				"key": "effects_adjust_speed",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_color",
+				"defaultValue": 0.5,
+			},
+		],
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/896c4ddfcb7e6c47a18bfa593317d3f5/shaderGLES/b2b7a883cb4d0f2f485b269442d4a361.frag",
+			"size": 538,
+			"sha256":
+				"5f1f4c045727de9b15c7653956f63913c3dc9779456b0de5a0e18615ca0c2ab5",
+		},
+		"stages": [
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/c8b8115857e4b0784288f71b30c90e64/shaderGLES/cb73ba2330d0754607e13fcb1d1225f1.frag",
+				"size": 1768,
+				"sha256":
+					"fb77dedbb4c18d48648a54eb8ec85d0aed3e9369c9f7a4a4525d248e43128e1e",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/aac59ebc7bbac29a8aa6da377d37659a/shaderGLES/c4e8dba41de952cfad2b02b1f6bbf86f.frag",
+				"size": 818,
+				"sha256":
+					"203dd84432b20fa379b59a2230363de2aad5448656181d788cb3d218d2f5013d",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/18dd6ca56371929bc44bbd92bacb1e9c/shaderGLES/b612406925645f8df5c5f5d3b26b40d7.frag",
+				"size": 519,
+				"sha256":
+					"aca0df29920b5d5c43f4a7aaaf28c1dc49364dd1ddf00cd6657f2326f9f1a986",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/b60afb9d480551cad6d027fcd557bb6b/shaderGLES/8929b1d6148d3c6defe0ce2a19cd959b.frag",
+				"size": 1685,
+				"sha256":
+					"b4a2acd999703925439152af18cf4d47eaca8b07e06bcd59cf11a71024489086",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/f8ce2eab56835973ca9c918983b2a294/shaderGLES/1682fd565b73db20e052a74d800f3624.frag",
+				"size": 1440,
+				"sha256":
+					"ba24aad8b535cf3dff5a4c7fed35a301376501b335597984aa6558c3cc4ce91d",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/3d36595b416d3dcb83aa08e269431a2c/shaderGLES/80353bb778ee478d4ee8ee692e83407d.frag",
+				"size": 1389,
+				"sha256":
+					"cb49c8466beeb51986d7d64533079901857766964be167b18fd10476157f5442",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/c9f1cfa97c0ba0a03275bb51f92cde4c/shaderGLES/74a5852da0fa23e32794a404a8a9b4d5.frag",
+				"size": 4358,
+				"sha256":
+					"706278d6ead87ecc5eaf403c023f6442ce18fba9f0ebc64b32a3c598df089226",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/50875fdb441f8f0a90b99e40cbd043a7/shaderGLES/5bb03a69192845c1ccc1dbe05988998a.frag",
+				"size": 1810,
+				"sha256":
+					"ebe12764cc85cf2520670ed85a255a48517a8dd42a2b75b98f270e8d4165b747",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/1d946c4f671831a2d783f207210a7167/shaderGLES/b553ec0f15ef0e6c929e1a83a5b91ce0.frag",
+				"size": 1810,
+				"sha256":
+					"ebe12764cc85cf2520670ed85a255a48517a8dd42a2b75b98f270e8d4165b747",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/78107d867d9359f43cabbfc885c6051e/shaderGLES/1db946d822cf0e5634f006b08b808e1d.frag",
+				"size": 9472,
+				"sha256":
+					"1243ae750671dc78c0b639c66c1eddf56871278ffd5aade356fdfbff893ae36f",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/a2d4e14718ecb27da0ee530836a7f7d8/shaderGLES/2ea35e6e3ef857f9d015090b1e711d57.frag",
+				"size": 1077,
+				"sha256":
+					"9f6705aac56a7a6c3cace905cae04b600d9e9cd5827e5b307c88a1638d3894ee",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/bc14d12daeacd27224dc1984c408ea2f/shaderGLES/b39406e5af67454dd9e0f0d5a9c86338.frag",
+				"size": 2619,
+				"sha256":
+					"2bdefabc3d3dec5aace43fae861aaeb58a96344912fb4ba32a52aa6a773e5ab2",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/1014cddf21731e02efa18e82199aba6f/shaderGLES/d628b3bd53155ab40f9e4ef872316620.frag",
+				"size": 2598,
+				"sha256":
+					"e4f743995f2ab4c03d1f6a86f8e2a2c65d9d8ba73f9c6e4744b46921f8082fc5",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/4562831bebfa759883dd0ac68e7bf0dd/shaderGLES/3afa783ec70ec61fec4ae8192cc31ed9.frag",
+				"size": 2619,
+				"sha256":
+					"06bddd377d73c8a958ba337a763e12b26751fad9e82cd44b6af4a66b6d22caf4",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/cec520457b991309489fbede8de61f32/shaderGLES/d80400cb783141cc53d479c7992e8ff5.frag",
+				"size": 2598,
+				"sha256":
+					"6c96ef3de0c32c2336903e9949b82eb89dd1ea0d6b95fb069023dbe9ff872360",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/563d3d9478129a61b182bd5e949e09ed/shaderGLES/14fdd6475c9049003e517fad0e0514ba.frag",
+				"size": 3098,
+				"sha256":
+					"0eabd3d8bc9c0a0f655c6ab3181b54b8b0beec354f938c38dcc7b9429deabbb3",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/2ada13ae31260b39dc98c0ecedc281d1/shaderGLES/13c72417683eca6f2e222e8d1dad4dd2.frag",
+				"size": 8288,
+				"sha256":
+					"5e70fa8df2c8aa73b3c70f2ca43298befd047261f0affbfee1744b25f7eb87b8",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/c76264427405ebdedec0818398e17be0/shaderGLES/f83037e6e1d23e1463ba368e16118bed.frag",
+				"size": 2092,
+				"sha256":
+					"5eab94039ed9ebc1e57bf7f93ec3a2003c598579a4c88bbf72f58825d903f36a",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/0825ec695c2815b9d477c83bf5b29ce2/shaderGLES/42e9fa9938854d9845d683486cbf2693.frag",
+				"size": 922,
+				"sha256":
+					"d810e3d7ebe835479150dcfcb3f4f026fa16f2a05151b806da5cd18122da1221",
+			},
+		],
+		"textures": [
+			{
+				"name": "color3.png",
+				"file": "AmazingFeature/image/color3.png",
+				"size": 6293,
+				"sha256":
+					"b22ff2aa1ff97b9c3b499ebcc27afbf90bd67a9bc119112b579bee45f5f00e9b",
+				"width": 300,
+				"height": 20,
+			},
+		],
+		"animation": {
+			"file": "AmazingFeature/lua/LumiFamily/LumiExportData.lua",
+			"size": 33434,
+			"sha256":
+				"218b826fcd14dee0fe422cf6fed384ef1446e3ec1a50883e0d508e34b319c117",
+		},
+	},
 ] as const;
