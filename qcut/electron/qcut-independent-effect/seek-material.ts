@@ -1,3 +1,4 @@
+import { isStars, openStars } from "./layer-stars.js";
 import { isDispersion, openDispersion } from "./layer-dispersion.js";
 import { isVhs, openVhs } from "./layer-vhs.js";
 import { isFlip, openFlip } from "./seek-flip.js";
@@ -384,6 +385,8 @@ export async function openSeekSession({
 	if (isVhs(profile.kind)) return openVhs({ ...session, kind: profile.kind });
 	if (isDispersion(profile.kind))
 		return openDispersion({ ...session, kind: profile.kind });
+	if (isStars(profile.kind))
+		return openStars({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
