@@ -28,7 +28,7 @@ export interface FlightPlan {
 }
 
 // Metal rasterizes from the top. Flipping the viewport before interpolating
-// UV preserves the low bits that seed the per-pixel chromatic noise.
+// UV preserves the low bits used by chromatic noise and ray intersections.
 const topDownQuad = `#version 410 core
 out vec2 vUv;
 void main(){
@@ -53,7 +53,7 @@ export function flightGraph({ kind, ...plan }: Omit<FlightPlan, "graph">) {
 	const graph = layerGraph(plan);
 	const timing = builders[kind]({ ...plan, kind, graph });
 	const layer = graph.passes.length;
-	const flipRenderedY = kind === "prism-shake";
+	const flipRenderedY = kind === "prism-shake" || kind === "orbit-glow";
 	if (flipRenderedY) graph.passes[layer - 1].vertex = topDownQuad;
 	graph.stage(sourceOverStage({ layer, flipRenderedY }));
 	return { graph, timing };
