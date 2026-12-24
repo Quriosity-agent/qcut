@@ -1,3 +1,17 @@
+import { SEEK_COLLECTION_PRESETS } from "./seek-collection-presets.js";
+import type { CollectionKind } from "./seek-collection.js";
+import { LAYER_PUZZLE_PRESETS } from "./layer-puzzle-presets.js";
+import type { PuzzleKind } from "./layer-puzzle.js";
+import { SEEK_ALBUM_PRESETS } from "./seek-album-presets.js";
+import type { AlbumKind } from "./seek-album.js";
+import { LAYER_STARLIGHT_PRESETS } from "./layer-starlight-presets.js";
+import type { StarlightKind } from "./layer-starlight.js";
+import { LAYER_FOOTAGE_PRESETS } from "./layer-footage-presets.js";
+import type { FootageKind } from "./layer-footage.js";
+import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
+import type { FlightKind } from "./layer-flight.js";
+import { LAYER_GREETING_PRESETS } from "./layer-greeting-presets.js";
+import type { GreetingKind } from "./layer-greeting.js";
 import {
 	SEEK_BLUE_FLASH_PRESETS,
 	type BlueFlashKind,
@@ -95,6 +109,13 @@ export interface SeekPreset extends PresetControls {
 		| GlitterKind
 		| CardGlowKind
 		| BlueFlashKind
+		| GreetingKind
+		| FlightKind
+		| FootageKind
+		| StarlightKind
+		| AlbumKind
+		| PuzzleKind
+		| CollectionKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -161,6 +182,13 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_GLITTER_PRESETS,
 	...LAYER_CARDS_GLOW_PRESETS,
 	...SEEK_BLUE_FLASH_PRESETS,
+	...LAYER_GREETING_PRESETS,
+	...LAYER_FLIGHT_PRESETS,
+	...LAYER_FOOTAGE_PRESETS,
+	...LAYER_STARLIGHT_PRESETS,
+	...SEEK_ALBUM_PRESETS,
+	...LAYER_PUZZLE_PRESETS,
+	...SEEK_COLLECTION_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
