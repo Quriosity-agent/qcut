@@ -1,0 +1,58 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import {
+	faultControls,
+	isPortal,
+	portalTiming,
+} from "../qcut-independent-effect/layer-portal.js";
+import { LAYER_PORTAL_PRESETS } from "../qcut-independent-effect/layer-portal-presets.js";
+import { layerVideoClock } from "../qcut-independent-effect/layer-session.js";
+
+describe("Lumi video composites", () => {
+	const [record, fault] = LAYER_PORTAL_PRESETS;
+	it("keeps the record video on its container timeline across jumps", () => {
+		const { clips, timing } = portalTiming({ ...record, speed: 0.72 });
+		expect(clips[0]).toBe(record.clips[0]);
+		expect(clips[1].fps).toBeCloseTo(29.92021, 4);
+		expect(record.clips[1].fps).toBe(30);
+		const clock = layerVideoClock({ clip: clips[1], frameRate: 24, timing });
+		const order = [0, 18, 19, 20, 57, 58, 60, 18, 0];
+		expect(order.map((frame) => clock({ seconds: frame / 24 }).index)).toEqual([
+			0, 34, 36, 38, 21, 23, 27, 34, 0,
+		]);
+	});
+	it("keeps the distortion key span distinct from the repeat window", () => {
+		const { clips, timing } = portalTiming(fault);
+		expect(clips[0]).toMatchObject({ keyDuration: 2, frames: 60 });
+		expect(timing).toMatchObject({
+			duration: 59 / 30 - 0.00001,
+			loopStart: 1 / 3,
+		});
+		expect(faultControls({ values: [] })).toEqual({
+			amount: 1,
+			offset: 0.02,
+			opacity: 1,
+			grainLevel: 0.1,
+		});
+		expect(faultControls({ values: [0, 0, 0, 0, 0] })).toEqual({
+			amount: -1,
+			offset: -0.1,
+			opacity: 0,
+			grainLevel: 0,
+		});
+		expect(faultControls({ values: [1, 1, 1, 1, 1] })).toEqual({
+			amount: 4,
+			offset: 0.1,
+			opacity: 1,
+			grainLevel: 0.4,
+		});
+	});
+	it("rejects missing clips and unrelated profiles", () => {
+		expect(isPortal("record-vortex")).toBe(true);
+		expect(isPortal("double-rays")).toBe(false);
+		expect(() =>
+			portalTiming({ kind: record.kind, clips: record.clips.slice(0, 1) })
+		).toThrow(/matte/);
+		expect(() => portalTiming({ kind: fault.kind })).toThrow(/displacement/);
+	});
+});
