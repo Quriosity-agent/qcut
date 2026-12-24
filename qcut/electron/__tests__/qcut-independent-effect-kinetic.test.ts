@@ -165,6 +165,14 @@ describe("Independent kinetic compositions", () => {
 				"S_Glow_96-effect0#brightness": 1,
 			},
 		});
+		const pairs = graph.passes.filter((p) => p.uniforms.ColorRadius);
+		expect(pairs).toHaveLength(8);
+		for (const pass of pairs) {
+			expect(pass.uniforms.ColorRadius).toEqual(
+				[24, 28.8, 33.6, 24].map(Math.fround)
+			);
+			expect(pass.uniforms.ColorSigma).toHaveLength(4);
+		}
 		expect(graph.passes[1].mesh).toEqual({ vertices: 1024, indices: 5766 });
 		expect(graph.passes[1].uniforms.u_HorizontalStretchIntensity).toBe(0.75);
 		expect(frame({ graph })[1].slice(0, 4)).toEqual([-0.25, -0.5, 1.25, 1.5]);
