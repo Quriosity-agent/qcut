@@ -1,3 +1,5 @@
+import { LAYER_HAZE_PRESETS } from "./layer-haze-presets.js";
+import type { HazeKind } from "./layer-haze.js";
 import { SEEK_LIVE_INTRO_PRESETS } from "./seek-live-intro-presets.js";
 import type { LiveIntroKind } from "./seek-live-intro.js";
 import { LAYER_UNLOCK_PRESETS } from "./layer-unlock-presets.js";
@@ -209,6 +211,7 @@ export interface SeekPreset extends PresetControls {
 		| OrbKind
 		| UnlockKind
 		| LiveIntroKind
+		| HazeKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -313,6 +316,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_ORB_PRESETS,
 	...LAYER_UNLOCK_PRESETS,
 	...SEEK_LIVE_INTRO_PRESETS,
+	...LAYER_HAZE_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
