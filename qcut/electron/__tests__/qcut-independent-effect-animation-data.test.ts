@@ -27,7 +27,22 @@ describe("pinned animation constants", () => {
 		expect(values.y).toEqual([-0.1, 1]);
 		expect(values.hold).toBe(false);
 	});
+	it("reads RGBA constants alongside keyframe vectors", () => {
+		const values = table(
+			readAnimationLiteral({
+				text: "local M = { tint=Amaz.Color(.1, .5, 1e-3, 1), size=Amaz.Vector2f(2, 3) }",
+				name: "M",
+			})
+		);
+		expect(numbers(values.tint)).toEqual([0.1, 0.5, 0.001, 1]);
+		expect(numbers(values.size)).toEqual([2, 3]);
+	});
 	it.each([
+		"{x=Amaz.Color(1, 2, 3)}",
+		"{x=Amaz.Color(1, 2, 3, 4, 5)}",
+		"{x=Amaz.Color(1, 2, 3, 1e999)}",
+		"{x=Amaz.Color(1, 2, 3, value())}",
+		"{x=Amaz.Colorize(1, 2, 3, 4)}",
 		"{}",
 		"{x=2,x=3}",
 		"{value=other()}",
