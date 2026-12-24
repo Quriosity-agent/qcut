@@ -1,3 +1,4 @@
+import { isFlicker, openFlicker } from "./seek-flicker.js";
 import { isInstant, openInstant } from "./layer-instant.js";
 import { isFinder, openFinder } from "./layer-finder.js";
 import { isAperture, openAperture } from "./layer-aperture.js";
@@ -324,6 +325,8 @@ export async function openSeekSession({
 		return openFinder({ ...session, kind: profile.kind });
 	if (isInstant(profile.kind))
 		return openInstant({ ...session, kind: profile.kind });
+	if (isFlicker(profile.kind))
+		return openFlicker({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
