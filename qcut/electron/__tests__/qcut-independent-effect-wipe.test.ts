@@ -108,6 +108,25 @@ describe("Lumi wipe and shadow passes", () => {
 			graph.timing({ seconds, duration: 6, time: 0 }).readFloatLE(0);
 		expect([0, 1 / 30, 3, 0].map(row)).toEqual([0, 1, 1, 0]);
 	});
+	it("preserves the packed silhouette for hard shadows without sampling a zero-width Gaussian", () => {
+		const size = { width: 1080, height: 1920 };
+		const graph = layerGraph(size);
+		const layer = shadowPass({
+			...size,
+			graph,
+			materials,
+			layer: 0,
+			mask: -1,
+			angle: 45,
+			distance: 10,
+			radius: 0,
+			opacity: 0.4,
+		});
+		expect(layer).toBe(2);
+		expect(graph.passes[0].uniforms.u_scale).toBe(1);
+		expect(graph.passes[1].inputs.u_shadowTexture).toBe(1);
+		expect(graph.passes[1].uniforms.u_opacity).toBe(0.4);
+	});
 	it("uses the short edge for blur distance and the design width for padding", () => {
 		const size = { width: 720, height: 1280 };
 		const graph = layerGraph(size);
