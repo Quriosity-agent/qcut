@@ -1,5 +1,5 @@
-import { blurKernel } from "./layer-blur.js";
-import { layerShader, type LayerGraph } from "./layer-composition.js";
+import { blurKernel, referenceSize, resampleBlur } from "./layer-blur.js";
+import type { LayerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 
 interface GlowOptions {
@@ -27,14 +27,8 @@ export function softGlow({
 }: GlowOptions) {
 	const [key, x, y, blend] = materials;
 	const { scale, samples } = blurKernel({ amount, quality, direction: true });
-	const radius =
-		(Math.max(Math.min(width, height), Math.max(width, height) / 2) * amount) /
-		1000;
+	const radius = (referenceSize({ width, height }) * amount) / 1000;
 	const gain = exposure * Math.min(1, amount / 20) ** 2;
-	const size = {
-		width: Math.max(1, Math.floor(width * scale)),
-		height: Math.max(1, Math.floor(height * scale)),
-	};
 	const highlights = graph.stage({
 		source: fragment({ bytes: key }),
 		inputs: { u_inputTexture: layer },
@@ -46,14 +40,14 @@ export function softGlow({
 			u_thresholdType: 0,
 		},
 	});
-	let image = graph.stage({
-		...size,
-		source: layerShader({
-			body: "uniform sampler2D base;void main(){pixel=texture(base,vUv);}",
-		}),
-		inputs: { base: highlights },
-		uniforms: {},
+	const { size, reduced } = resampleBlur({
+		graph,
+		layer: highlights,
+		width,
+		height,
+		scale,
 	});
+	let image = reduced;
 	for (const axis of ["X", "Y"]) {
 		const distance = radius / (axis === "X" ? width : height);
 		image = graph.stage({
