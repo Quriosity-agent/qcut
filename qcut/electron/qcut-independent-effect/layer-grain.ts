@@ -14,6 +14,8 @@ export function filmGrain({
 	scale,
 	intensity,
 	channelGain = 1,
+	brightness = 0,
+	seed = (frame: FrameTime) => grainTime(frame) / 10,
 	reduction,
 	combine,
 }: {
@@ -25,6 +27,8 @@ export function filmGrain({
 	scale: number;
 	intensity: number;
 	channelGain?: number;
+	brightness?: number;
+	seed?: (frame: FrameTime) => number;
 	combine: 0 | 3 | 4;
 	reduction?: { quality: number; bytes: Buffer };
 }) {
@@ -56,13 +60,13 @@ export function filmGrain({
 			u_scaleG: 1,
 			u_scaleB: 1,
 			u_monochrome: 0,
-			u_Brightness: 0,
+			u_Brightness: brightness,
 			u_Contrast: 1,
 			u_Saturation: 0.5,
 			u_onlyNoise: Number(downsample),
 			...(downsample ? {} : blend),
 		},
-		clock: (frame) => [grainTime(frame) / 10],
+		clock: (frame) => [seed(frame)],
 	});
 	if (!downsample) return noise;
 	return graph.stage({
