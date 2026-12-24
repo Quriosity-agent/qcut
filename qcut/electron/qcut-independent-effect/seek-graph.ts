@@ -12,6 +12,7 @@ interface FrameStamp {
 	duration: number;
 }
 interface History {
+	holdUntilRewind?: boolean;
 	frameRate: number;
 	captures: {
 		source: number;
@@ -20,7 +21,13 @@ interface History {
 		indexed?: boolean;
 	}[];
 }
-export function historyStep({ frameRate }: { frameRate: number }) {
+export function historyStep({
+	frameRate,
+	holdUntilRewind,
+}: {
+	frameRate: number;
+	holdUntilRewind?: boolean;
+}) {
 	let previous: number | undefined;
 	let length: number | undefined;
 	return ({ seconds, duration }: { seconds: number; duration: number }) => {
@@ -31,11 +38,13 @@ export function historyStep({ frameRate }: { frameRate: number }) {
 		const repeat = seconds === previous && duration === length;
 		previous = seconds;
 		length = duration;
+		if (holdUntilRewind) return delta > 0 ? 1 : 0;
 		if (repeat) return 1;
 		return frameRate > 0 && Math.abs(delta - 1) < 0.001 ? 2 : 0;
 	};
 }
 export interface Stage {
+	enabledSlot?: number;
 	clockSize?: boolean;
 	sourceAlpha?: boolean;
 	vertex?: string;
@@ -150,6 +159,7 @@ export async function openGraphSession({
 	}: {
 		seconds: number;
 		duration: number;
+		historyChange?: number;
 	}) => readonly number[];
 }) {
 	const { textures, pixels } = await decodeMaterialTextures({
@@ -182,9 +192,14 @@ export async function openGraphSession({
 		prepare: ({ seconds, duration }) => {
 			const bytes = clockVectors * 16;
 			const timing = Buffer.alloc(bytes + (step ? 1 : 0));
-			for (const [i, value] of clock({ seconds, duration }).entries())
+			const historyChange = step?.({ seconds, duration });
+			for (const [i, value] of clock({
+				seconds,
+				duration,
+				historyChange,
+			}).entries())
 				timing.writeFloatLE(value, 4 * i);
-			if (step) timing[bytes] = step({ seconds, duration });
+			if (historyChange !== undefined) timing[bytes] = historyChange;
 			return streams
 				? streams.prepare({
 						seconds,
