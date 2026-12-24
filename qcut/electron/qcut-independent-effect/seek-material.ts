@@ -1,6 +1,7 @@
 import { isSpin, openSpin } from "./seek-spin.js";
 import { openFilmShake } from "./seek-film-shake.js";
 import { openPixelShock } from "./seek-pixel-shock.js";
+import { openNeon } from "./scene-neon.js";
 import { openPlayer } from "./seek-player.js";
 import { isSequenced, openSequenced } from "./layer-sequenced.js";
 import { isVibration, openVibration } from "./layer-vibration.js";
@@ -452,6 +453,7 @@ export async function openSeekSession({
 	if (isSpin(profile.kind)) return openSpin({ ...session, kind: profile.kind });
 	if (profile.kind === "film-shake") return openFilmShake(session);
 	if (profile.kind === "pixel-shock") return openPixelShock(session);
+	if (profile.kind === "neon-countdown") return openNeon(session);
 	if (profile.kind === "spectrum-player") return openPlayer(session);
 	if (isPulse(profile.kind))
 		return openPulse({ ...session, kind: profile.kind });
