@@ -84,7 +84,7 @@ export const LAYER_PORTAL_PRESETS = [
 		"slider": "effects_adjust_speed",
 		"defaultValue": 0.33333333333333,
 		"secondarySlider": "effects_adjust_noise",
-		"secondaryDefault": 0.5,
+		"secondaryDefault": 0.25,
 		"extraControls": [
 			{
 				"key": "effects_adjust_intensity",
