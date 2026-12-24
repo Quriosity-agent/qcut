@@ -1,3 +1,5 @@
+import { isSceneDots, openSceneDots } from "./scene-dots.js";
+import { isSceneCards, openSceneCards } from "./scene-cards.js";
 import { isSceneBeat, openSceneBeat } from "./scene-beat.js";
 import { isSnapshot, openSnapshot } from "./layer-snapshot.js";
 import { isScan, openScan } from "./layer-scan.js";
@@ -421,6 +423,10 @@ export async function openSeekSession({
 		return openSnapshot({ ...session, kind: profile.kind });
 	if (isSceneBeat(profile.kind))
 		return openSceneBeat({ ...session, kind: profile.kind });
+	if (isSceneCards(profile.kind))
+		return openSceneCards({ ...session, kind: profile.kind });
+	if (isSceneDots(profile.kind))
+		return openSceneDots({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
