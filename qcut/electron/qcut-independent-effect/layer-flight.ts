@@ -10,7 +10,7 @@ import { bokehOpening } from "./layer-flight-bokeh.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { materialStages } from "./seek-graph.js";
-import { sourceOverStage } from "./source-composite.js";
+import { sourceOverStage, topDownQuad } from "./source-composite.js";
 import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
 
 export type FlightKind = (typeof LAYER_FLIGHT_PRESETS)[number]["kind"];
@@ -26,16 +26,6 @@ export interface FlightPlan {
 	animation?: Buffer | null;
 	stages: readonly Buffer[];
 }
-
-// Metal rasterizes from the top. Flipping the viewport before interpolating
-// UV preserves the low bits used by chromatic noise and ray intersections.
-const topDownQuad = `#version 410 core
-out vec2 vUv;
-void main(){
- vUv=vec2(1-(gl_VertexID&1),gl_VertexID>>1);
- gl_Position=vec4(2.*vUv-1.,0.,1.);
- gl_Position.y=-gl_Position.y;
-}`;
 
 const builders = {
 	"prism-shake": prismShake,
