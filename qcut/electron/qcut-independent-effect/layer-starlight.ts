@@ -1,10 +1,11 @@
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph } from "./layer-composition.js";
-import { deepGlow } from "./layer-footage-glow.js";
 import { brightnessUniform } from "./layer-festival.js";
-import { LAYER_STARLIGHT_PRESETS } from "./layer-starlight-presets.js";
+import { deepGlow } from "./layer-footage-glow.js";
 import { layerLayout } from "./layer-layout.js";
-import { openLayerSession, type LayerSession } from "./layer-session.js";
+import { orbitLayer, orbitTransform } from "./layer-orbit.js";
+import { type LayerSession, openLayerSession } from "./layer-session.js";
+import { LAYER_STARLIGHT_PRESETS } from "./layer-starlight-presets.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import { sourceOverStage } from "./source-composite.js";
 
@@ -64,14 +65,16 @@ export function openStarlight({
 			inputs: { u_inputTex: input },
 			uniforms: { u_unmult: 1 },
 		});
-		const background = graph.place({
-			layer: light,
-			pose: { scale: -1, opacity },
+		const pose = { graph, width, height, layer: light, bytes: stages[7] };
+		const background = orbitLayer({
+			...pose,
+			alpha: opacity,
+			clock: () => orbitTransform({ scale: -100, angle: 0 }),
 		});
-		const layer = graph.place({
-			layer: light,
-			pose: { scale: 1.1 },
-			over: { background },
+		const layer = orbitLayer({
+			...pose,
+			base: background,
+			clock: () => orbitTransform({ scale: 110, angle: 0 }),
 		});
 		const foreground = deepGlow({
 			...plan,
