@@ -1,3 +1,5 @@
+import { LAYER_OVERLAP_PRESETS } from "./layer-overlap-presets.js";
+import type { OverlapKind } from "./layer-overlap.js";
 import { LAYER_HEAPED_PRESETS } from "./layer-heaped-presets.js";
 import type { HeapedKind } from "./layer-heaped.js";
 import { LAYER_PEEL_PRESETS } from "./layer-peel-presets.js";
@@ -191,6 +193,7 @@ export interface SeekPreset extends PresetControls {
 		| PaperKind
 		| PeelKind
 		| HeapedKind
+		| OverlapKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -289,6 +292,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_PAPER_PRESETS,
 	...LAYER_PEEL_PRESETS,
 	...LAYER_HEAPED_PRESETS,
+	...LAYER_OVERLAP_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
