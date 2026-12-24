@@ -1,5 +1,5 @@
 #pragma once
-#include "lumi-frame-io.h"
+#include "lumi-pixel-transfer.h"
 #include "lumi-video.h"
 #include "lumi-mesh.h"
 
@@ -167,8 +167,8 @@ static int run(NSDictionary *config, int width, int height) {
             if (bank.indexed && (read.age!=1 || bank.sourceIndex>int(k))) return 15;
         }
     }
-    std::vector<uint8_t> rgba(size_t(width) * height * 4);
-    FrameRows rows(rgba.data(), width, height);
+    PixelTransfer pixels(width, height);
+    if (!pixels.prepare(maxStorage - storage - historyBytes)) return 6;
     std::vector<float> clock(slots*stride);
     while (readBytes(clock.data(), clock.size()*sizeof(float))) {
         glActiveTexture(GL_TEXTURE0);
@@ -178,9 +178,7 @@ static int run(NSDictionary *config, int width, int height) {
             for (auto& item : history) item.begin(change);
         }
         for (auto& stream : streams) if (!stream.update()) return 5;
-        if (!rows.receive()) return 5;
-        glBindTexture(GL_TEXTURE_2D, original);
-        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+        if (!pixels.upload(original)) return 5;
         for (Stage& stage : stages) {
             const float *values = clock.data()+stage.slot*stride;
             for (const auto& read : stage.reads) {
@@ -209,9 +207,7 @@ static int run(NSDictionary *config, int width, int height) {
                 draw(stage.program,stage.framebuffer,first,stage.width,stage.height,false,true);
             if (stage.sourceAlpha) glDisable(GL_BLEND);
         }
-        glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
-        if (glGetError()!=GL_NO_ERROR) return 6;
-        if (!rows.send()) return 7;
+        if (!pixels.download()) return 7;
     }
     return 0;
 }
