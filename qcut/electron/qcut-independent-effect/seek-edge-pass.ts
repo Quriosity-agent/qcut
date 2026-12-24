@@ -73,6 +73,30 @@ export function screenParams({
 }) {
 	return [width, height, 1 + 1 / width, 1 + 1 / height];
 }
+export function sobelSource({ bytes }: { bytes: Buffer }) {
+	// Reducing RGB first preserves a grayscale edge at half-byte boundaries.
+	return fragment({ bytes })
+		.replace(
+			/0\.333\s*\*\s*(g[xy])\.r\s*\+\s*0\.333\s*\*\s*\1\.g\s*\+\s*0\.333\s*\*\s*\1\.b/g,
+			".333*(($1.r+$1.g)+$1.b)"
+		)
+		.replace(/\bx\s*\*\s*x\s*\+\s*y\s*\*\s*y\b/g, "fma(x,x,y*y)")
+		.replace(/\bgx\s*\*\s*gx\s*\+\s*gy\s*\*\s*gy\b/g, "fma(gx,gx,gy*gy)");
+}
+
+// Scale as a rational. 180 * 0.7 rounds just below 126 in JavaScript.
+export function reducedEdgeSize({
+	width,
+	height,
+}: {
+	width: number;
+	height: number;
+}) {
+	return {
+		width: Math.max(1, Math.floor((width * 7) / 10)),
+		height: Math.max(1, Math.floor((height * 7) / 10)),
+	};
+}
 export function edgeSharpen({
 	graph,
 	width,
@@ -94,14 +118,11 @@ export function edgeSharpen({
 }) {
 	const [edge, blur, finish] = materials;
 	const mapSize = corner
-		? {
-				width: Math.max(1, Math.floor(width * 0.7)),
-				height: Math.max(1, Math.floor(height * 0.7)),
-			}
+		? reducedEdgeSize({ width, height })
 		: { width, height };
 	const edgeMap = graph.stage({
 		...mapSize,
-		source: fragment({ bytes: edge }),
+		source: sobelSource({ bytes: edge }),
 		inputs: { inputImageTexture: layer },
 		uniforms: {
 			u_ScreenParams: screenParams(mapSize),
