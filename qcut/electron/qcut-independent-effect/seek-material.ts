@@ -1,3 +1,4 @@
+import { isPrism, openPrism } from "./layer-prism.js";
 import { isHdr, openHdr } from "./seek-hdr.js";
 import { isBloom, openBloom } from "./seek-bloom.js";
 import { isFocus, openFocus } from "./seek-focus.js";
@@ -309,6 +310,8 @@ export async function openSeekSession({
 	if (isBloom(profile.kind))
 		return openBloom({ ...session, kind: profile.kind });
 	if (isHdr(profile.kind)) return openHdr({ ...session, kind: profile.kind });
+	if (isPrism(profile.kind))
+		return openPrism({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
