@@ -1,18 +1,18 @@
 ---
-version: "2026.12.23.2"
-date: "2026-12-23"
+version: "2026.12.24.1"
+date: "2026-12-24"
 channel: "stable"
 ---
 
-# QCut v2026.12.23.2
+# QCut v2026.12.24.1
 
 ### Added
 
-- On compatible Macs, use Local Models to install the v5.1 Core ML skin masks and the portrait and sky models. Downloads require access to the private model repository. Verified packs work offline. (#556)
-- Apply more filters locally, including portrait looks, vinyl grain, polarizer and atmospheric blur. Export a portrait or sky mask as a PNG or a lossless FFV1 video from the CLI. (#556)
+- Choose QCut independent rendering in Effect Lab or the CLI. The editor saves the renderer and slider settings with each effect. Available effects depend on the platform and installed resources. (#557)
+- Apply an effect to a single clip before compositing other tracks, or apply it to the whole frame. Effects that use earlier frames can now rebuild their history after a seek or a settings change. (#557)
 
 ### Fixed
 
-- Preview discards queued frames when you seek and resets the portrait mask on the first decoded frame, including on stabilized clips. (#556)
-- Automatic Core ML selection now checks the full set of landscape and portrait shapes. Cancelling the last active download leaves the previous installation available. (#556)
-- Corrected saturated green pixels in the Old Paradise filter. (#556)
+- Foreground overlays stay clear of effects applied to a background clip. Switching preview segments no longer forces a full replay of continuous footage. (#557)
+- On Macs without accelerated OpenGL, the effects renderer can use software rendering. Five noise effects use the CPU to keep repeated frames consistent. (#557)
+- Text rendering on Windows now retries brief file access conflicts when another process releases the cache lock. (#557)
