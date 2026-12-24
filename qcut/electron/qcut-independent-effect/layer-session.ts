@@ -45,6 +45,7 @@ export function layerCycle({ kind }: Pick<GraphSession["profile"], "kind">) {
 		case "color-quad":
 		case "countdown-two":
 		case "finder-push":
+		case "fullscreen-switch":
 			return trimmedCycle;
 		default:
 			return 3;
