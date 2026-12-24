@@ -155,6 +155,7 @@ export async function openLayerSession({
 	data,
 	signal,
 	graph,
+	captureLayer,
 	clips = profile.clips ?? [],
 	timing: requestedTiming = {},
 	images,
@@ -162,6 +163,7 @@ export async function openLayerSession({
 	premultiply,
 }: GraphSession & {
 	graph: LayerGraph;
+	captureLayer?: number;
 	premultiply?: Premultiply;
 	frameRate: number;
 	clips?: readonly LayerClip[];
@@ -205,6 +207,10 @@ export async function openLayerSession({
 					...videos.textures,
 				],
 				passes: graph.passes,
+				history:
+					captureLayer === undefined
+						? undefined
+						: [{ source: captureLayer, depth: 1, stride: 1, indexed: true }],
 				extendedClock: true,
 				clockSlots: graph.clockSlots,
 			},
@@ -217,7 +223,11 @@ export async function openLayerSession({
 				const elapsed = layerElapsed({ seconds, speed });
 				const time = compositionTime({ elapsed, cycle, speed, loopStart });
 				const frame = { seconds, duration, time };
-				const timing = graph.timing(frame);
+				const clocksData = graph.timing(frame);
+				const timing =
+					captureLayer === undefined
+						? clocksData
+						: Buffer.concat([clocksData, Buffer.from([1])]);
 				const indices = images
 					? images(frame)
 					: selected.map(({ strips, fps }) =>
