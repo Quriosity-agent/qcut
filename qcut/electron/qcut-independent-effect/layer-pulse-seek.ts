@@ -1,3 +1,4 @@
+import { analogShutdown } from "./layer-pulse-shutdown.js";
 import { cutaway } from "./layer-pulse-cut.js";
 import { openRepeat } from "./layer-pulse-repeat.js";
 import {
@@ -193,6 +194,7 @@ function flow({
 	};
 }
 export function pulseSeekGraph(material: PulseSeekMaterial) {
+	if (material.kind === "analog-shutdown") return analogShutdown(material);
 	if (material.kind === "cutaway-flash") return cutaway(material);
 	if (material.kind === "spectrum-phantom") return phantom(material);
 	if (material.kind !== "light-flow")
