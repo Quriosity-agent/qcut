@@ -1,3 +1,4 @@
+import { isStutter, openStutter } from "./layer-stutter.js";
 import { isWhirl, openWhirl } from "./layer-whirl.js";
 import { isHaze, openHaze } from "./layer-haze.js";
 import { isLiveIntro, openLiveIntro } from "./seek-live-intro.js";
@@ -372,6 +373,8 @@ export async function openSeekSession({
 	if (isHaze(profile.kind)) return openHaze({ ...session, kind: profile.kind });
 	if (isWhirl(profile.kind))
 		return openWhirl({ ...session, kind: profile.kind });
+	if (isStutter(profile.kind))
+		return openStutter({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
