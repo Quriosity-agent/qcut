@@ -1,3 +1,5 @@
+import { LAYER_ORB_PRESETS } from "./layer-orb-presets.js";
+import type { OrbKind } from "./layer-orb.js";
 import { LAYER_BARS_PRESETS } from "./layer-bars-presets.js";
 import type { BarsKind } from "./layer-bars.js";
 import { LAYER_HALO_PRESETS } from "./layer-halo-presets.js";
@@ -200,6 +202,7 @@ export interface SeekPreset extends PresetControls {
 		| OverlapKind
 		| HaloKind
 		| BarsKind
+		| OrbKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -301,6 +304,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_OVERLAP_PRESETS,
 	...LAYER_HALO_PRESETS,
 	...LAYER_BARS_PRESETS,
+	...LAYER_ORB_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
