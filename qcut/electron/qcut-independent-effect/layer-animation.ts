@@ -16,8 +16,10 @@ function invalid(): never {
 export function layerAnimation({
 	animation,
 	trackTable = "ae_keyframes",
+	subdivisions,
 }: {
 	animation?: Buffer | null;
+	subdivisions?: 10 | 14;
 	trackTable?: "ae_keyframes" | "ae_attribute" | "AE";
 }) {
 	if (!animation) return invalid();
@@ -27,10 +29,16 @@ export function layerAnimation({
 			name: trackTable,
 		})
 	);
-	return layerChannels({ tracks });
+	return layerChannels({ tracks, subdivisions });
 }
 
-export function layerChannels({ tracks }: { tracks: AnimationTable }) {
+export function layerChannels({
+	tracks,
+	subdivisions,
+}: {
+	tracks: AnimationTable;
+	subdivisions?: 10 | 14;
+}) {
 	const paths = new Map<unknown, ReturnType<typeof layerPath>>();
 	return function channel({ name, axis = 0 }: { name: string; axis?: number }) {
 		const segments = list(tracks[name]);
@@ -93,6 +101,7 @@ export function layerChannels({ tracks }: { tracks: AnimationTable }) {
 			};
 		});
 		const keys = [first, ...rest] as const;
-		return ({ time }: Pick<FrameTime, "time">) => trackValue({ keys, time });
+		return ({ time }: Pick<FrameTime, "time">) =>
+			trackValue({ keys, time, subdivisions });
 	};
 }
