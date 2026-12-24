@@ -12,7 +12,6 @@ function rainTime({ seconds, speed }: { seconds: number; speed?: number }) {
 	return (Math.round(seconds * 1e6) / 1e6) * layerSpeed({ speed });
 }
 
-// Fixed seeking selects the previous whole frame of the four-second 60 fps mask.
 export function rainFrame({
 	seconds,
 	speed,
@@ -20,7 +19,9 @@ export function rainFrame({
 	seconds: number;
 	speed?: number;
 }) {
-	return Math.max(0, Math.floor((rainTime({ seconds, speed }) % 4) * 60) - 1);
+	const frame = Math.floor(rainTime({ seconds, speed }) * 60);
+	// The decoder primes the first cycle only. Quantize before wrapping to preserve exact ticks.
+	return frame < 240 ? Math.max(0, frame - 1) : frame % 240;
 }
 export function openRain({ ...session }: LayerSession) {
 	const { data, values, width, height } = session;
