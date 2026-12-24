@@ -1,3 +1,4 @@
+import { isHalo, openHalo } from "./layer-halo.js";
 import { isOverlap, openOverlap } from "./layer-overlap.js";
 import { isHeaped, openHeaped } from "./layer-heaped.js";
 import { isPeel, openPeel } from "./layer-peel.js";
@@ -355,6 +356,7 @@ export async function openSeekSession({
 		return openHeaped({ ...session, kind: profile.kind });
 	if (isOverlap(profile.kind))
 		return openOverlap({ ...session, kind: profile.kind });
+	if (isHalo(profile.kind)) return openHalo({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
