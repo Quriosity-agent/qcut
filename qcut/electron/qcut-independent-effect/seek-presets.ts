@@ -125,6 +125,7 @@ import { LAYER_STARLIGHT_PRESETS } from "./layer-starlight-presets.js";
 import type { StarlightKind } from "./layer-starlight.js";
 import { LAYER_FOOTAGE_PRESETS } from "./layer-footage-presets.js";
 import type { FootageKind } from "./layer-footage.js";
+import { LAYER_FLIGHT_CASCADE_PRESETS } from "./layer-flight-cascade-presets.js";
 import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
 import type { FlightKind } from "./layer-flight.js";
 import { LAYER_GREETING_PRESETS } from "./layer-greeting-presets.js";
@@ -361,6 +362,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_BLUE_FLASH_PRESETS,
 	...LAYER_GREETING_PRESETS,
 	...LAYER_FLIGHT_PRESETS,
+	...LAYER_FLIGHT_CASCADE_PRESETS,
 	...LAYER_FOOTAGE_PRESETS,
 	...LAYER_STARLIGHT_PRESETS,
 	...SEEK_ALBUM_PRESETS,
