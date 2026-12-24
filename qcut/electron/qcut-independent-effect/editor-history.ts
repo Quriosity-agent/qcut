@@ -19,6 +19,7 @@ export function retainedHistoryFrames({
 	}
 	return profile.family === "seek" &&
 		(profile.kind === "swing-retime" ||
+			profile.kind === "rewind-grab" ||
 			profile.kind === "burst-contact" ||
 			profile.kind === "glitter-stars" ||
 			profile.kind === "vertigo-trail" ||
