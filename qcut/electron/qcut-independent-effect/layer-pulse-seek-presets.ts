@@ -196,6 +196,85 @@ export const LAYER_PULSE_SEEK_PRESETS = [
 	},
 	{
 		"family": "seek",
+		"kind": "analog-shutdown",
+		"effectId": "7399495203779808552",
+		"name": "电视关机",
+		"resourceId": "6719656840646365707",
+		"packageHash": "7419b81f73eaa5ad8addb6f3b6eb93d2",
+		"category": "7731",
+		"vip": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_horizontal_chromatic",
+		"secondaryDefault": 0.6,
+		"extraControls": [
+			{
+				"key": "effects_adjust_vertical_chromatic",
+				"defaultValue": 0.6,
+			},
+		],
+		"fragment": {
+			"file":
+				"amazingfeature/Library/ShaderData/7cf906c5a386bb60a9d305c58e43e0dc/shaderGLES/c0cc077a8b5d7172740bdb1a6569ccd0.frag",
+			"size": 2111,
+			"sha256":
+				"0a1adc468afa71d169a439d3204527b5a6bace03c2f284fa50a02af04504a854",
+		},
+		"stages": [
+			{
+				"file":
+					"amazingfeature/Library/ShaderData/820ebedeaceb739f4226235ebf572fe6/shaderGLES/83c5194a8971b0b187c9c4d0bf3caf99.frag",
+				"size": 661,
+				"sha256":
+					"5fb52407d4d4e2c6b3c4414c4fcad7857132d12d6d3b3eb5020a021dbcf1fda1",
+			},
+			{
+				"file":
+					"amazingfeature/Library/ShaderData/b0fff013ad38ba1fc372a5fb32643994/shaderGLES/c46cd798a91ef6270badff8b1d1a388a.frag",
+				"size": 12863,
+				"sha256":
+					"a7206fe04df5ac9f7404fc9a40f6fd43c54e22fdcb2da9347b021ae025201a5c",
+			},
+			{
+				"file":
+					"amazingfeature/Library/ShaderData/59cf90a9e64ba288d42b84a5d1d3f241/shaderGLES/4d43527215fce9b8293a830ca55f2816.frag",
+				"size": 12855,
+				"sha256":
+					"0cb55bf096238beaf8d854a6c1bf16f69d11000c926301823345f07d1cff8fe6",
+			},
+		],
+		"textures": [
+			{
+				"name": "clipname2_000.png",
+				"file": "amazingfeature/image/clipname2_000.png",
+				"size": 14929,
+				"sha256":
+					"24ccb0b7fdb01e41ce0298d165b19026d527c4dcfc9b4ce125bc56a9fa1f8625",
+				"width": 500,
+				"height": 889,
+			},
+		],
+		"streams": [
+			{
+				"fps": 30,
+				"paletteAlpha": true,
+				"strips": [
+					{
+						"directory": "amazingfeature/image",
+						"prefix": "a_",
+						"frames": 10,
+						"width": 500,
+						"height": 889,
+						"size": 70505,
+						"sha256":
+							"22162595417c155ec8999a508e8b34821ad9e85a8a0a1d63380c3318f3490822",
+					},
+				],
+			},
+		],
+	},
+	{
+		"family": "seek",
 		"kind": "spectrum-phantom",
 		"effectId": "7399491955006164239",
 		"name": "彩色拖影",
