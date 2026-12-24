@@ -2,7 +2,7 @@ import { prismShake } from "./layer-flight-prism.js";
 import { orbitGlow } from "./layer-flight-spin.js";
 import { blinkFocus } from "./layer-flight-blink.js";
 import { defocusDrift } from "./layer-flight-drift.js";
-import { smoothFlight } from "./layer-flight-smooth.js";
+import { smoothFlight, smoothFlightSession } from "./layer-flight-smooth.js";
 import { spiralFlight } from "./layer-flight-curve.js";
 import { splitCrop } from "./layer-flight-split.js";
 import { turnShiver } from "./layer-flight-shiver.js";
@@ -46,7 +46,7 @@ export function flightGraph({ kind, ...plan }: Omit<FlightPlan, "graph">) {
 		graph.stage(sourceOverStage({ layer: graph.passes.length }));
 	return { graph, timing };
 }
-export function openFlight({
+export async function openFlight({
 	kind,
 	...session
 }: LayerSession & { kind: FlightKind }) {
@@ -59,5 +59,7 @@ export function openFlight({
 		animation: data.animation,
 		stages: materialStages(session),
 	});
-	return openLayerSession({ ...session, ...plan });
+	const renderer = await openLayerSession({ ...session, ...plan });
+	if (kind !== "smooth-flight") return renderer;
+	return smoothFlightSession({ renderer, session });
 }
