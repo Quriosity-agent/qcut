@@ -3,6 +3,8 @@ import {
 	type EffectSessionSettings,
 	openEffectSession,
 } from "./session.js";
+import { openPlayerAudio } from "./player-audio.js";
+import { PLAYER_EFFECT_ID } from "./player-spectrum.js";
 import { constants } from "node:fs";
 import {
 	copyFile,
@@ -141,9 +143,20 @@ async function streamEffect({
 	const pending: Promise<unknown>[] = [decode.completion];
 	const closed = [waitForClose({ task: decode })];
 	let session: EffectSession | undefined;
+	let audio: Awaited<ReturnType<typeof openPlayerAudio>>;
 	try {
 		decode.process.stdin.end();
 		session = await openEffectSession({ settings: request, signal: active });
+		audio =
+			request.definition.effectId === PLAYER_EFFECT_ID
+				? await openPlayerAudio({
+						inputPath,
+						frameRate,
+						first,
+						end,
+						signal: active,
+					})
+				: undefined;
 		const render = session.draw;
 		const transform = createFilterLabFrameStream({
 			frameBytes: width * height * 4,
@@ -154,6 +167,9 @@ async function streamEffect({
 				counts.effectFrames++;
 				return render({
 					input: rgba,
+					...(audio
+						? { spectrum: await audio.sample({ frame: index - first }) }
+						: {}),
 					seconds: (index - first) / frameRate,
 					duration: durationSeconds,
 				});
@@ -191,7 +207,12 @@ async function streamEffect({
 		return { ...counts, outputFrames: counts.inputFrames };
 	} finally {
 		controller.abort();
-		await Promise.allSettled([...pending, ...closed, session?.close()]);
+		await Promise.allSettled([
+			...pending,
+			...closed,
+			audio?.completion,
+			session?.close(),
+		]);
 	}
 }
 
