@@ -353,7 +353,6 @@ export const SEEK_VINTAGE_PRESETS = [
 					},
 				],
 				"paletteAlpha": true,
-				"indexed": true,
 				"pingPongFrom": 0,
 			},
 			{
