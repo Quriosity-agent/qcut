@@ -1,3 +1,4 @@
+import { attachPlayerAudio } from "./independent-player-audio";
 import { canvasSequence, historyStart } from "./independent-canvas-replay";
 import type { TimelineTrack } from "@/types/timeline";
 import { collectJianyingEffectRequests } from "./export-engine-cli-jianying-effects";
@@ -89,7 +90,8 @@ export async function applyIndependentCanvasEffects({
 		end: number;
 		sequenceId: string;
 	}) => Promise<void>;
-	context: Pick<RenderContext, "tracks" | "canvas" | "ctx" | "fps" | "signal">;
+	context: Pick<RenderContext, "tracks" | "canvas" | "ctx" | "fps" | "signal"> &
+		Partial<Pick<RenderContext, "mediaItems">>;
 	currentTime: number;
 }) {
 	const { tracks, canvas, ctx, fps, signal } = context;
@@ -112,8 +114,22 @@ export async function applyIndependentCanvasEffects({
 		selection?.sequenceId ??
 		sequenceId ??
 		canvasSequence({ context, settings: JSON.stringify(requests) });
+	const layers = await attachPlayerAudio({
+		context,
+		effects,
+		currentTime,
+		getRequests: () => (selection ? independentRequests({ tracks }) : requests),
+	});
+	signal?.throwIfAborted();
 	const draw = () =>
-		render({ rgba, width, height, frameRate: fps, effects, sequenceId: id });
+		render({
+			rgba,
+			width,
+			height,
+			frameRate: fps,
+			effects: layers,
+			sequenceId: id,
+		});
 	const result = await draw().catch(async (error: unknown) => {
 		if (!replay) throw error;
 		const end = Math.round(currentTime * fps);
