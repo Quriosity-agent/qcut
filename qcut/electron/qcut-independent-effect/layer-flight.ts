@@ -10,7 +10,7 @@ import { bokehOpening } from "./layer-flight-bokeh.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { materialStages } from "./seek-graph.js";
-import { sourceOverStage, topDownQuad } from "./source-composite.js";
+import { compositeLastLayer } from "./source-composite.js";
 import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
 
 export type FlightKind = (typeof LAYER_FLIGHT_PRESETS)[number]["kind"];
@@ -42,10 +42,10 @@ const builders = {
 export function flightGraph({ kind, ...plan }: Omit<FlightPlan, "graph">) {
 	const graph = layerGraph(plan);
 	const timing = builders[kind]({ ...plan, kind, graph });
-	const layer = graph.passes.length;
-	const flipRenderedY = kind === "prism-shake" || kind === "orbit-glow";
-	if (flipRenderedY) graph.passes[layer - 1].vertex = topDownQuad;
-	graph.stage(sourceOverStage({ layer, flipRenderedY }));
+	compositeLastLayer({
+		graph,
+		topDown: kind === "prism-shake" || kind === "orbit-glow",
+	});
 	return { graph, timing };
 }
 export async function openFlight({
