@@ -1,3 +1,4 @@
+import { isSceneLayers, openSceneLayers } from "./scene-layers.js";
 import { isSceneScreen, openSceneScreen } from "./scene-screen.js";
 import { isGrain, openGrain } from "./seek-grain.js";
 import { isDisc, openDisc } from "./seek-disc.js";
@@ -401,6 +402,8 @@ export async function openSeekSession({
 		return openGrain({ ...session, kind: profile.kind });
 	if (isSceneScreen(profile.kind))
 		return openSceneScreen({ ...session, kind: profile.kind });
+	if (isSceneLayers(profile.kind))
+		return openSceneLayers({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
