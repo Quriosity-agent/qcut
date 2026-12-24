@@ -163,6 +163,24 @@ describe("independent vintage Seek graphs", () => {
 		);
 		expect(indices).toEqual([1, 1, 19, 22]);
 	});
+	it("preserves the bokeh return phase on long 24 fps seeks", () => {
+		const preset = SEEK_VINTAGE_PRESETS.find((p) => p.kind === "heart-bokeh");
+		if (!preset) throw new Error("Missing bokeh strips");
+		const third = preset.streams[2];
+		const { streamSpeed } = renderGraph({ kind: preset.kind });
+		const indices = [1280, 2240, 3200, 1280].map((frame) =>
+			streamIndex({
+				...third,
+				seconds: frame / 24,
+				speed: streamSpeed,
+				frames: third.strips[0].frames,
+			})
+		);
+		expect(indices).toEqual([1, 7, 16, 1]);
+		expect(() =>
+			streamIndex({ frames: 21, seconds: 0, fps: 15, pingPongFrom: 1 })
+		).toThrow(RangeError);
+	});
 	it("rejects missing shader pins, invalid controls and sizes", () => {
 		expect(isVintage("unrelated")).toBe(false);
 		expect(() =>
