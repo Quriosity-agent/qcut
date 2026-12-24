@@ -126,3 +126,101 @@ void main(){
 	},
 	60000
 );
+
+function resizingSession({
+	file,
+	limit = 11,
+}: {
+	file: string;
+	limit?: number;
+}) {
+	const width = 11,
+		height = 7;
+	const graph = layerGraph({ width, height });
+	const resize = graph.stage({
+		clockSize: true,
+		source: `#version 410 core
+out vec4 pixel;
+void main(){pixel=vec4(gl_FragCoord.xy/255.,0.,1.);}`,
+		inputs: {},
+		uniforms: {},
+		clock: ({ seconds }) => [
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			seconds === 0 ? 3 : limit,
+			seconds === 0 ? 2 : height,
+		],
+	});
+	graph.stage({
+		source: `#version 410 core
+uniform sampler2D src;
+out vec4 pixel;
+void main(){
+ ivec2 size=textureSize(src,0);
+ pixel=vec4(vec2(size)/255.,texelFetch(src,size-1,0).rg);
+}`,
+		inputs: { src: resize },
+		uniforms: {},
+	});
+	const worker = openFrameWorker({
+		file,
+		width,
+		height,
+		signal: new AbortController().signal,
+		material: {
+			textures: [],
+			passes: graph.passes,
+			extendedClock: true,
+			clockSlots: graph.passes.length,
+		},
+		pixels: [],
+		prepare: ({ seconds, duration }) =>
+			graph.timing({ time: seconds, seconds, duration }),
+	});
+	const input = Buffer.alloc(width * height * 4);
+	return {
+		draw: ({ seconds }: { seconds: number }) =>
+			worker.draw({ input, seconds, duration: 2 }),
+		close: () => worker.close(),
+	};
+}
+it.skipIf(process.platform !== "darwin")(
+	"resizes the actual sampling surface on both forward and backward jumps",
+	async () => {
+		const session = resizingSession({ file: await lumiBinary() });
+		try {
+			const first = await session.draw({ seconds: 0 });
+			const expanded = await session.draw({ seconds: 1 });
+			const back = await session.draw({ seconds: 0 });
+			expect([...first.subarray(0, 2)]).toEqual([3, 2]);
+			expect([...expanded.subarray(0, 2)]).toEqual([11, 7]);
+			expect(expanded[2]).toBeGreaterThan(first[2]);
+			expect(back).toEqual(first);
+		} finally {
+			await session.close();
+		}
+	},
+	60000
+);
+
+it.skipIf(process.platform !== "darwin")(
+	"rejects empty, fractional and over-budget clock dimensions",
+	async () => {
+		const file = await lumiBinary();
+		await Promise.all(
+			[0, 1.25, 12].map(async (limit) => {
+				const session = resizingSession({ file, limit });
+				try {
+					await expect(session.draw({ seconds: 1 })).rejects.toThrow();
+				} finally {
+					await session.close();
+				}
+			})
+		);
+	},
+	60000
+);
