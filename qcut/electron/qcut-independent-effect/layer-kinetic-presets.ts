@@ -267,7 +267,7 @@ export const LAYER_KINETIC_PRESETS = [
 		"category": "7730",
 		"vip": true,
 		"slider": "effects_adjust_luminance",
-		"defaultValue": 1.7,
+		"defaultValue": 1,
 		"secondarySlider": "effects_adjust_blur",
 		"secondaryDefault": 1,
 		"extraControls": [
