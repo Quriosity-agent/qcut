@@ -5,6 +5,7 @@ import {
 } from "../qcut-independent-effect/editor-history.js";
 import { independentEffectProfile } from "../qcut-independent-effect/profiles.js";
 import {
+	rainEdges,
 	rainFrame,
 	rainGraph,
 } from "../qcut-independent-effect/seek-montage-rain.js";
@@ -68,8 +69,12 @@ describe("Seek montage materials", () => {
 		const stages = Array.from({ length: 4 }, () =>
 			Buffer.from("void main(){}")
 		);
+		const axis =
+			"((abs((-2.0) * m + b) * 2.0 + abs((-2.0) * a + (b + c))) + abs((-2.0) * d + e))";
+		stages[3] = Buffer.from(`void main(){bool h = ${axis} >= ${axis};}`);
 		const { passes } = rainGraph({ width, height, values: [], stages });
 		const fxaa = passes.at(-2);
+		expect(fxaa?.source.match(/fma\(/g)).toHaveLength(8);
 		expect(fxaa?.inputs.printTexture).toBe(-1);
 		expect(fxaa?.vertex).toContain("gl_Position.y=-gl_Position.y");
 		expect(passes.at(-1)?.source).toContain(
@@ -77,6 +82,9 @@ describe("Seek montage materials", () => {
 		);
 		expect(passes.at(-1)?.source).toContain("texture(original,vUv)");
 		expect(passes.at(-3)?.inputs._MainTex).toBe(-2);
+	});
+	it("rejects incomplete FXAA programs", () => {
+		expect(() => rainEdges({ source: "void main(){}" })).toThrow(/FXAA/);
 	});
 	it("selects mask frames using the rounded source timestamp before applying speed", () => {
 		expect(rainFrame({ seconds: 0 })).toBe(0);
