@@ -1,3 +1,7 @@
+import { SEEK_SPIN_PRESETS } from "./seek-spin-presets.js";
+import type { SpinKind } from "./seek-spin.js";
+import { SEEK_FILM_SHAKE_PRESETS } from "./seek-film-shake-presets.js";
+import { SEEK_PLAYER_PRESETS } from "./seek-player-presets.js";
 import { LAYER_SEQUENCED_PRESETS } from "./layer-sequenced-presets.js";
 import type { SequencedKind } from "./layer-sequenced.js";
 import { LAYER_VIBRATION_PRESETS } from "./layer-vibration-presets.js";
@@ -292,6 +296,9 @@ export interface SeekPreset extends PresetControls {
 		| CanvasKind
 		| LayerKind
 		| SceneKind
+		| SpinKind
+		| "film-shake"
+		| "spectrum-player"
 		| PulseKind
 		| CountdownKind
 		| MeshKind
@@ -421,6 +428,9 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_CANVAS_PRESETS,
 	...LAYER_PRESETS,
 	...LAYER_SCENE_PRESETS,
+	...SEEK_FILM_SHAKE_PRESETS,
+	...SEEK_SPIN_PRESETS,
+	...SEEK_PLAYER_PRESETS,
 	...SEEK_PULSE_PRESETS,
 	...LAYER_COUNTDOWN_PRESETS,
 	...LAYER_MESH_PRESETS,
