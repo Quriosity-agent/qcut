@@ -1,3 +1,4 @@
+import { motionShutter } from "./layer-shutter.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
@@ -73,24 +74,6 @@ function bloom({
 		clock: (f) => [threshold(f), intensity(f)],
 	});
 }
-function sweptPose({ bytes }: { bytes: Buffer }) {
-	const source = fragment({ bytes })
-		.replaceAll(/u_rotationFloatVector\[([0-5])\]/g, "pose($1.).w")
-		.replaceAll(/u_positionVec2Vector\[([0-5])\]/g, "pose($1.).xy")
-		.replaceAll(/u_scaleVec2Vector\[([0-5])\]/g, "pose($1.).zz")
-		.replaceAll(/u_pivotVec2Vector\[([0-5])\]/g, "vec2(0.)")
-		.replace(
-			"void main()",
-			"vec4 pose(float i){return mix(qExtra,qClock,.75+i*1.75/5.);}\nvoid main()"
-		);
-	if (
-		!source.includes("pose(5.).xy") ||
-		!source.includes("pose(5.).zz") ||
-		!source.includes("pose(5.).w")
-	)
-		throw new Error("Invalid motion shutter material.");
-	return source;
-}
 function adjusted({
 	graph,
 	bytes,
@@ -120,28 +103,13 @@ function adjusted({
 }
 function animeHalo({ graph, screen, session, stages }: CardPlan) {
 	const track = layerAnimation(session);
-	const clock = ["", "ae_pre_"].flatMap((prefix) => {
-		const key = "LumiMotionBlur2D_35-effect0#" + prefix;
-		return [
-			"position#vector",
-			"position#vector",
-			"scale_x#number",
-			"rotate#number",
-		].map((suffix, i) => track({ name: key + suffix, axis: i === 1 ? 1 : 0 }));
-	});
-	const input = graph.stage({
-		source: sweptPose({ bytes: stages[0] }),
-		inputs: { u_inputImageTexture: 0 },
-		uniforms: {
-			u_skipSample: 0,
-			u_ScreenParams: screen,
-			u_minSamples: 12,
-			u_maxSamples: 24,
-			u_dither: 1,
-			u_mirrorEdge: 1,
-		},
-		clock: (f) =>
-			clock.map((channel, index) => channel(f) - (index % 4 < 2 ? 0.5 : 0)),
+	const input = motionShutter({
+		graph,
+		screen,
+		track,
+		id: 35,
+		span: 1.75,
+		bytes: stages[0],
 	});
 	const threshold = track({
 		name: "LumiBCCGlowOBS_35-effect1#glowThreshold#number",
