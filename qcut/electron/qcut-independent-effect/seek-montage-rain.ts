@@ -23,6 +23,33 @@ export function rainFrame({
 	// The decoder primes the first cycle only. Quantize before wrapping to preserve exact ticks.
 	return frame < 240 ? Math.max(0, frame - 1) : frame % 240;
 }
+
+// FXAA compares two second derivatives. Reassociating the center tap can
+// swap the chosen edge and move the refraction sample across a highlight.
+function fusedEdge({ axis }: { axis: string }) {
+	const taps: string[] = [];
+	const shape = axis.replace(
+		/abs\(\(-2\.0\) \* (\w+) \+ (\w+|\(\w+ \+ \w+\))\)/g,
+		(_tap, value: string, pair: string) => {
+			taps.push(`abs(fma(-2.,${value},${pair}))`);
+			return "tap";
+		}
+	);
+	if (shape !== "((tap * 2.0 + tap) + tap)")
+		throw new Error("Invalid rain FXAA derivative.");
+	const [center, left, right] = taps;
+	return `(fma(${center},2.,${left})+${right})`;
+}
+export function rainEdges({ source }: { source: string }) {
+	const pattern = /(bool \w+ = )(\(\(abs\(\(-2\.0\)[^;\n]+?) >= ([^;\n]+);/;
+	const match = pattern.exec(source);
+	if (!match) throw new Error("Missing rain FXAA edge directions.");
+	const [, declaration, horizontal, vertical] = match;
+	return source.replace(
+		pattern,
+		`${declaration}${fusedEdge({ axis: horizontal })} >= ${fusedEdge({ axis: vertical })};`
+	);
+}
 export function rainGraph({
 	width,
 	height,
@@ -69,9 +96,11 @@ export function rainGraph({
 	});
 	const layer = graph.stage({
 		vertex: topDownQuad,
-		source: fragment({
-			bytes: fxaa,
-			replace: { u_time: "qClock.x", u_effectIntensity: "qClock.y" },
+		source: rainEdges({
+			source: fragment({
+				bytes: fxaa,
+				replace: { u_time: "qClock.x", u_effectIntensity: "qClock.y" },
+			}),
 		}),
 		inputs: {
 			inputTexture: wet,
