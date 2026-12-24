@@ -1,3 +1,4 @@
+import { edgeFade } from "./layer-vignette.js";
 import { temperatureMatrix } from "./plate-temperature.js";
 import { shadowPass } from "./layer-shadow.js";
 import { layerAnimation } from "./layer-animation.js";
@@ -34,16 +35,10 @@ export function snow({
 		uniforms: { u_redVec3, u_greenVec3, u_blueVec3 },
 	});
 	const aspect = Math.min(width, height) / Math.max(width, height);
-	const roundness = 0.96 - 0.7 * aspect;
-	const fade = 0.2 * roundness - 1 + aspect;
-	const rolloff =
-		fade > 0
-			? 1 + (fade / (roundness - 1 + aspect)) * (0.1 / Math.sqrt(aspect) - 1)
-			: 1;
-	const feather =
-		0.5 * (1 - 0.46508 * 0.5 ** 5.21286 - 0.33492 * 0.5) * rolloff;
-	const midpoint =
-		0.2875 * (1 + 0.04 * (-6.09 * aspect ** 0.881 - 0.14 + 5.33 * aspect));
+	const [u_midpoint, u_featherPivot, u_featherPower] = edgeFade({
+		midpoint: 0.5,
+		aspect,
+	});
 	const shade = graph.stage({
 		source: fragment({ bytes: vignette }),
 		inputs: { u_inputTexture: white },
@@ -53,9 +48,9 @@ export function snow({
 			u_geometricMeanSize: Math.sqrt(width * height) * aspect ** -0.25,
 			u_center: [0.5, 0.5],
 			u_roundness: -0.2,
-			u_midpoint: midpoint,
-			u_featherPower: 1 / (0.38 * feather + 0.01),
-			u_featherPivot: 0.5 - 0.17 * feather ** 2,
+			u_midpoint,
+			u_featherPower,
+			u_featherPivot,
 			u_highlight: 0,
 			u_opacity: 0.7038888750000006,
 			u_color: [0, 0, 0],
