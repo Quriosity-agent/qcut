@@ -1,5 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { bendSurface } from "../qcut-independent-effect/layer-bend-surface.js";
+import { bentControls } from "../qcut-independent-effect/layer-bent.js";
+import {
+	layerCycle,
+	layerVideoClock,
+} from "../qcut-independent-effect/layer-session.js";
+import { LAYER_BENT_PRESETS } from "../qcut-independent-effect/layer-bent-presets.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import {
 	sinkBend,
@@ -54,6 +61,76 @@ void main(){gl_FragColor=texture2D(tex,vec2(coords[0].x,coords[1].y));}
 	replace: { shrink: "qClock.x" },
 });
 describe("indexed layer surfaces", () => {
+	it("synchronizes all displacement and shadow frames after a minute and a seek", () => {
+		const { kind, clips } = LAYER_BENT_PRESETS[0];
+		const duration = layerCycle({ kind });
+		expect(clips).toHaveLength(3);
+		for (const clip of clips) {
+			const at = layerVideoClock({ clip, timing: { duration }, frameRate: 24 });
+			expect(
+				[0, 72, 1522, 1666, 1702, 2178, 72, 2178].map(
+					(i) => at({ seconds: i / 24 }).index
+				)
+			).toEqual([0, 0, 13, 13, 58, 23, 0, 23]);
+		}
+	});
+	it.each([
+		3, 11, 12,
+	] as const)("keeps the mesh and fragment on the same bend axis for style %i", (style) => {
+		const graph = layerGraph({ width: 128, height: 96 });
+		const axis = style === 3 ? 1 : 0;
+		const screen = [128, 96, 1 / 128, 1 / 96];
+		const shader = Buffer.from("uniform float u_bend;\nvoid main(){}");
+		const layer = bendSurface({
+			graph,
+			screen,
+			layer: 0,
+			fragment: shader,
+			vertex: shader,
+			plane: quad(),
+			axis,
+			style,
+			amount: style === 12 ? 0.05 : ({ time }) => time / 2,
+		});
+		const pass = graph.passes[layer - 1];
+		expect(pass.mesh).toEqual({ vertices: 4, indices: 6 });
+		expect(pass.uniforms).toMatchObject({
+			u_warpStyleVert: style,
+			u_warpStyleFrag: style,
+			u_axisVert: axis,
+			u_axisFrag: axis,
+			u_ScreenParams: screen,
+		});
+		if (style === 12) {
+			expect(pass.uniforms.u_bend).toBe(0.05);
+			return;
+		}
+		expect(pass.uniforms.u_bend).toBeUndefined();
+		expect(
+			graph.timing({ seconds: 1, time: 0.6, duration: 3 }).readFloatLE()
+		).toBeCloseTo(0.3);
+	});
+	it("keeps the two shadow clips and the displacement map independent", () => {
+		const controls = bentControls({
+			values: [0.72, 0.34, 0.64, 0.42, 0.48, 0.84, 0.33],
+		});
+		expect(controls.speed).toBe(0.72);
+		expect(controls.shift).toBeCloseTo(0.1224);
+		expect(controls.shade).toBeCloseTo(0.32);
+		expect(controls.shadow).toBeCloseTo(0.072);
+		expect(controls.grade).toBeCloseTo(0.84084);
+		expect(controls.amplitude).toBeCloseTo(0.594);
+		expect(bentControls({ values: [] }).grade).toBeCloseTo(0.7);
+		expect(bentControls({ values: [0, 0, 0, 0, 0, 0, 0] })).toEqual({
+			speed: 0,
+			shift: 0,
+			shade: 0,
+			shadow: 0,
+			lines: 0,
+			grade: 0,
+			amplitude: 0,
+		});
+	});
 	it("sends normalized XY and UV once outside of the per-frame clock", () => {
 		const geometry = planeGeometry({ bytes: quad() });
 		expect(geometry.points.length).toBe(64);
