@@ -336,6 +336,13 @@ export const LAYER_ALBUM_PRESETS = [
 				"sha256":
 					"44c9b16e34754437997911f28b52bb2e5013e08cae27f0f8edbba2704ad0ec08",
 			},
+			{
+				"file":
+					"AmazingFeature/effects/LumiLayer/xshader/shaderLib/shaderGLES/311011f458f3dd960d75dc31e1ae2f74.frag",
+				"size": 43233,
+				"sha256":
+					"046d08e29661630421ed8791452b73cec9460225ce784cf1e3ff462b6b39a9a1",
+			},
 		],
 		"textures": [
 			{
