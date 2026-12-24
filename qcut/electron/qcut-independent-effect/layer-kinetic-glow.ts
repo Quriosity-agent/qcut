@@ -59,6 +59,7 @@ export function splitChannelGlow({
 	combine = 0,
 	color = [1, 1, 1],
 	pattern,
+	horizontalSpread,
 	tone,
 	mirror = false,
 	dither,
@@ -75,6 +76,7 @@ export function splitChannelGlow({
 	combine?: number;
 	color?: number | number[];
 	pattern?: number;
+	horizontalSpread?: (f: FrameTime) => number;
 	tone?: (f: FrameTime) => readonly [number, number, number, number];
 	mirror?: boolean;
 	dither?: number;
@@ -94,8 +96,12 @@ export function splitChannelGlow({
 	});
 	function pair({ x, y, max }: { x: Buffer; y: Buffer; max: number }) {
 		let input = selected;
-		for (const bytes of [x, y]) {
-			const base = fragment({ bytes });
+		for (const [axis, bytes] of [x, y].entries()) {
+			const stretch = axis === 0 ? horizontalSpread : undefined;
+			const base = fragment({
+				bytes,
+				replace: stretch ? { ColorRadius: "qClock", ColorSigma: "qExtra" } : {},
+			});
 			const source = mirror
 				? base.replace(
 						/texture2D\(inputTexture, (uv[12]|_[0-9]+)\)/g,
@@ -106,10 +112,22 @@ export function splitChannelGlow({
 				...size,
 				source,
 				inputs: { inputTexture: input },
+				...(stretch
+					? {
+							clock: (f: FrameTime) => {
+								const mult = stretch(f);
+								// The mask coverage channel retains its base radius while RGB stretches.
+								const weights = channelWeights({
+									radius: spread * w,
+									channels: [mult, mult * 1.2, mult * 1.4, 1],
+								});
+								return [...weights.radii, ...weights.sigma];
+							},
+						}
+					: {}),
 				uniforms: {
 					u_ScreenParams: [w, h, 1 / w, 1 / h],
-					ColorRadius: radii,
-					ColorSigma: sigma,
+					...(stretch ? {} : { ColorRadius: radii, ColorSigma: sigma }),
 					MaxRadius: max,
 					...(dither === undefined ? {} : { dither }),
 					edgeMode: 1,
