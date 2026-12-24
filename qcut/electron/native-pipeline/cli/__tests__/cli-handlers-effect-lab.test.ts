@@ -209,9 +209,13 @@ describe("effect-lab CLI", () => {
 		expect(list.command).toBe("effect-lab-list-independent");
 		const result = await handleEffectLabList(list, deps);
 		expect(result.data).toMatchObject({
-			matching: 2,
+			matching: 3,
 			effects: expect.arrayContaining([
 				expect.objectContaining({ name: "马赛克", requiresAlgorithm: false }),
+				expect.objectContaining({
+					name: "马赛克变焦",
+					requiresAlgorithm: false,
+				}),
 				expect.objectContaining({
 					name: "扭曲马赛克",
 					requiresAlgorithm: false,
