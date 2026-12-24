@@ -1,3 +1,19 @@
+import {
+	SEEK_RECORDER_PRESETS,
+	type RecorderKind,
+} from "./seek-recorder-presets.js";
+import { LAYER_PANELS_PRESETS } from "./layer-panels-presets.js";
+import type { PanelKind } from "./layer-panels.js";
+import {
+	SEEK_VINTAGE_PRESETS,
+	type VintageKind,
+} from "./seek-vintage-presets.js";
+
+import { SEEK_SEGMENTS_PRESETS } from "./seek-segments-presets.js";
+import type { SegmentKind } from "./seek-segments.js";
+import { LAYER_VEIL_PRESETS } from "./layer-veil-presets.js";
+import type { VeilKind } from "./layer-veil.js";
+import { SEEK_RAYS_PRESETS } from "./seek-rays-presets.js";
 import type { ClipPin } from "./layer-video.js";
 import { SEEK_CENTER_PRESETS } from "./seek-center-presets.js";
 import { SEEK_SURFACE_PRESETS } from "./seek-surface-presets.js";
@@ -53,6 +69,11 @@ import type { TexturePin, MaterialPin } from "./screen-asset.js";
 export interface SeekPreset extends PresetControls {
 	family: "seek";
 	kind:
+		| VeilKind
+		| SegmentKind
+		| VintageKind
+		| PanelKind
+		| RecorderKind
 		| CanvasKind
 		| LayerKind
 		| SceneKind
@@ -67,6 +88,7 @@ export interface SeekPreset extends PresetControls {
 		| MaskKind
 		| FestivalKind
 		| CassetteKind
+		| "particle-rays"
 		| "surface-blur"
 		| "center-flash"
 		| RetimeKind
@@ -105,6 +127,11 @@ export interface SeekPreset extends PresetControls {
 	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
+	...LAYER_VEIL_PRESETS,
+	...SEEK_SEGMENTS_PRESETS,
+	...SEEK_VINTAGE_PRESETS,
+	...LAYER_PANELS_PRESETS,
+	...SEEK_RECORDER_PRESETS,
 	...SEEK_CANVAS_PRESETS,
 	...LAYER_PRESETS,
 	...LAYER_SCENE_PRESETS,
@@ -119,6 +146,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_MASKS_PRESETS,
 	...LAYER_FESTIVAL_PRESETS,
 	...SEEK_CASSETTE_PRESETS,
+	...SEEK_RAYS_PRESETS,
 	...SEEK_SURFACE_PRESETS,
 	...SEEK_CENTER_PRESETS,
 	...SEEK_RETIME_PRESETS,
