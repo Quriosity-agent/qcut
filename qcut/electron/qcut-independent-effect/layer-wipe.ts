@@ -184,7 +184,12 @@ void main(){
 		});
 	}
 	const smooth = graph.stage({
-		source: fragment({ bytes: aa }),
+		// The package defines seven of ten edge-search steps. The remaining taps
+		// stay in place in the reference render, while desktop GLSL leaves them undefined.
+		source: fragment({ bytes: aa }).replace(
+			"QUALITY[6] = 8.0;",
+			"QUALITY[6] = 8.0; QUALITY[7] = 0.0; QUALITY[8] = 0.0; QUALITY[9] = 0.0;"
+		),
 		inputs: { inputImageTexture: layer },
 		uniforms: { FBS: [width, height] },
 	});
