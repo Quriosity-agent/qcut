@@ -134,7 +134,7 @@ export function orbitEdgeClock({
 	];
 }
 
-function mirroredEdges({ source }: { source: string }) {
+function roundedEdges({ source }: { source: string }) {
 	const first = "vec3 _404=_p3 - _p2;";
 	const second = "vec3 _408=_p4 - _p2;";
 	if (!source.includes(first) || !source.includes(second))
@@ -173,6 +173,7 @@ export function orbitLayer({
 	layer,
 	clock,
 	mirror = false,
+	preserveEdges = false,
 	translated = false,
 	alpha = 1,
 	base,
@@ -184,6 +185,7 @@ export function orbitLayer({
 	layer: number;
 	clock: (frame: FrameTime) => ReturnType<typeof orbitTransform>;
 	mirror?: boolean;
+	preserveEdges?: boolean;
 	translated?: boolean;
 	alpha?: number;
 	base?: number;
@@ -191,12 +193,13 @@ export function orbitLayer({
 	const lens = orbitLens({ width, height });
 	const blend = Number(base !== undefined);
 	const aspect = Math.fround(lens.aspect);
-	// Mirrored layers already use the first two clock slots for triangle edges.
-	if (mirror && translated)
+	// The projected edges occupy the same clock slots as translation.
+	const edges = mirror || preserveEdges;
+	if (edges && translated)
 		throw new Error("Mirrored orbit translation is unsupported.");
 	const source = orbitSource({ bytes, translated });
 	return graph.stage({
-		source: mirror ? mirroredEdges({ source }) : source,
+		source: edges ? roundedEdges({ source }) : source,
 		inputs: {
 			u_sourceTexture: layer,
 			u_baseTexure: base ?? 0,
@@ -219,7 +222,7 @@ export function orbitLayer({
 		},
 		clock: (frame) => {
 			const transform = clock(frame);
-			if (mirror) return orbitEdgeClock({ transform, aspect });
+			if (edges) return orbitEdgeClock({ transform, aspect });
 			return [...transform, transform[2] * aspect, transform[3] * aspect];
 		},
 	});
