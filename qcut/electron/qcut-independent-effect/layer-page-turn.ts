@@ -6,10 +6,21 @@ import {
 } from "./layer-composition.js";
 import { topDownQuad } from "./source-composite.js";
 
-function paperSource({ bytes, flip }: { bytes: Buffer; flip: boolean }) {
+function paperSource({
+	bytes,
+	flip,
+	animated,
+}: {
+	bytes: Buffer;
+	flip: boolean;
+	animated: boolean;
+}) {
 	const source = fragment({
 		bytes,
-		replace: { u_inFoldPosition: "qClock.xy" },
+		replace: {
+			u_inFoldPosition: "qClock.xy",
+			...(animated ? { u_foldRadius: "qClock.z" } : {}),
+		},
 	});
 	if (!flip) return source;
 	const decl = /uniform\s+sampler2D\s+u_frontTex\s*;/;
@@ -41,22 +52,23 @@ export function turnPaper({
 	front: number;
 	back: number;
 	corner: number[];
-	radius: number;
+	radius: number | ((frame: FrameTime) => number);
 	fold: (f: FrameTime) => readonly number[];
 	classic?: number;
 	face?: number;
 }) {
+	const animated = typeof radius === "function";
 	const turn = graph.stage({
 		vertex: topDownQuad,
-		source: paperSource({ bytes, flip: front < 0 }),
+		source: paperSource({ bytes, flip: front < 0, animated }),
 		inputs: { u_backTex: back, u_frontTex: front },
 		uniforms: {
 			u_renderFace: face,
 			u_inCornerPosition: corner,
-			u_foldRadius: radius,
+			...(animated ? {} : { u_foldRadius: radius }),
 			u_classicUi: classic,
 		},
-		clock: fold,
+		clock: animated ? (f) => [...fold(f), radius(f)] : fold,
 	});
 	return graph.stage({
 		source: layerShader({
