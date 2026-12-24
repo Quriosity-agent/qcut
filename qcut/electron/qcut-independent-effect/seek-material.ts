@@ -1,3 +1,11 @@
+import { isBlueFlash, openBlueFlash } from "./seek-lighting-flash.js";
+import { isCardGlow, openCardGlow } from "./layer-cards-glow.js";
+import { isGlitter, openGlitter } from "./seek-lighting-glitter.js";
+import { isNoise, openNoise } from "./layer-noise.js";
+import { isLighting, openLighting } from "./seek-lighting.js";
+import { isCards, openCards } from "./layer-cards.js";
+import { isImaging, openImaging } from "./seek-imaging.js";
+import { isWipe, openWipe } from "./layer-wipe.js";
 import { isRecorder, openRecorder } from "./seek-recorder.js";
 import { isLayerPanels, openLayerPanels } from "./layer-panels.js";
 import { isVintage, openVintage } from "./seek-vintage.js";
@@ -237,6 +245,20 @@ export async function openSeekSession({
 		profile.kind === "blossom-duet"
 	)
 		return openLayerScene({ ...session, kind: profile.kind });
+	if (isWipe(profile.kind)) return openWipe({ ...session, kind: profile.kind });
+	if (isImaging(profile.kind))
+		return openImaging({ ...session, kind: profile.kind });
+	if (isCards(profile.kind))
+		return openCards({ ...session, kind: profile.kind });
+	if (isLighting(profile.kind))
+		return openLighting({ ...session, kind: profile.kind });
+	if (isNoise(profile.kind)) return openNoise(session);
+	if (isGlitter(profile.kind))
+		return openGlitter({ ...session, kind: profile.kind });
+	if (isCardGlow(profile.kind))
+		return openCardGlow({ ...session, kind: profile.kind });
+	if (isBlueFlash(profile.kind))
+		return openBlueFlash({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
