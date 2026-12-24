@@ -1,3 +1,4 @@
+import { orbitLayer, orbitTransform } from "./layer-orbit.js";
 import type { AlbumPlan } from "./layer-album.js";
 import { signalPass } from "./layer-album-signal.js";
 import { layerAnimation } from "./layer-animation.js";
@@ -87,50 +88,80 @@ export function filmMount(plan: AlbumPlan) {
 		scale: number;
 		angle: number;
 	}) {
+		const aspect = Math.fround(width / height);
+		const [, , childCos, childSin] = orbitTransform({
+			scale: scale * 100,
+			angle,
+		});
+		const round = Math.fround;
+		const dx = round((round(childX) / 960 - 1) * aspect);
+		const dy = round(1 - round(childY) / 540);
 		return (frame: FrameTime) => {
-			const a = (rotation(frame) * Math.PI) / 180,
-				c = Math.cos(a),
-				s = Math.sin(a);
-			return {
-				x: (x(frame) + 0.797 * (childX * c - childY * s)) / 1920,
-				y: 1 - (y(frame) + 0.797 * (childX * s + childY * c)) / 1080,
-				scale: scale * 0.797,
-				angle: angle + rotation(frame),
-			};
+			const rotationDegrees = rotation(frame);
+			const [, , c, s] = orbitTransform({
+				scale: 79.7,
+				angle: rotationDegrees,
+			});
+			// The parent anchor and child position are separate scene nodes. Round each translation in output space.
+			const x0 = round((round(x(frame)) / 960 - 1) * aspect);
+			const y0 = round(1 - round(y(frame)) / 540);
+			const tx = round(round(c * aspect + s) + x0);
+			const ty = round(round(s * aspect - c) + y0);
+			return [
+				round(round(c * dx - round(s * dy)) + tx),
+				round(round(s * dx + round(c * dy)) + ty),
+				round(c * childCos - round(s * childSin)),
+				round(s * childCos + round(c * childSin)),
+			];
 		};
 	}
+	const projection = {
+		graph,
+		width,
+		height,
+		bytes: stages[11],
+		translated: true,
+	};
 	const base = graph.stage({
 		source: layerShader({ body: "void main(){pixel=vec4(0.,0.,0.,1.);}" }),
 		inputs: {},
 		uniforms: {},
 	});
-	const backdrop = graph.place({
+	const backdrop = orbitLayer({
+		...projection,
 		layer: soft,
-		over: { background: base },
-		pose: position({
+		base,
+		clock: position({
 			childX: 0.1012715,
 			childY: -9.318614,
 			scale: 1.31170514,
 			angle: 0.406789,
 		}),
 	});
-	const photo = graph.place({
+	const photo = orbitLayer({
+		...projection,
 		layer: tinted,
-		pose: position({ childX: 0.014037, childY: -7.912945, scale: 1, angle: 0 }),
-		over: { background: backdrop },
+		clock: position({
+			childX: 0.014037,
+			childY: -7.912945,
+			scale: 1,
+			angle: 0,
+		}),
+		base: backdrop,
 	});
 	const { name } = layout.placement({ id: 445 });
 	const layer = mountTexture({ name });
 	const mount = layout.place({ id: 445, layer });
-	graph.place({
+	orbitLayer({
+		...projection,
 		layer: mount,
-		pose: position({
+		clock: position({
 			childX: -0.8683407,
 			childY: -5.25073,
 			scale: 1.02743193,
 			angle: 0.401639,
 		}),
-		over: { background: photo },
+		base: photo,
 	});
 }
 export function filmFlare(plan: AlbumPlan) {
