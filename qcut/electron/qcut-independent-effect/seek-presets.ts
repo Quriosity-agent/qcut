@@ -1,3 +1,5 @@
+import { LAYER_HANDHELD_PRESETS } from "./layer-handheld-presets.js";
+import type { HandheldKind } from "./layer-handheld.js";
 import { SCENE_SOLID_PRESETS } from "./scene-solid-presets.js";
 import type { SceneSolidKind } from "./scene-solid.js";
 import { SCENE_LAYERS_PRESETS } from "./scene-layers-presets.js";
@@ -254,6 +256,7 @@ export interface SeekPreset extends PresetControls {
 		| SceneScreenKind
 		| SceneLayersKind
 		| SceneSolidKind
+		| HandheldKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -373,6 +376,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SCENE_SCREEN_PRESETS,
 	...SCENE_LAYERS_PRESETS,
 	...SCENE_SOLID_PRESETS,
+	...LAYER_HANDHELD_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
