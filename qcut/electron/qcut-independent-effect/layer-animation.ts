@@ -17,9 +17,11 @@ export function layerAnimation({
 	animation,
 	trackTable = "ae_keyframes",
 	subdivisions,
+	endpointsOnly,
 }: {
 	animation?: Buffer | null;
 	subdivisions?: 10 | 14;
+	endpointsOnly?: boolean;
 	trackTable?: "ae_keyframes" | "ae_attribute" | "AE";
 }) {
 	if (!animation) return invalid();
@@ -29,15 +31,17 @@ export function layerAnimation({
 			name: trackTable,
 		})
 	);
-	return layerChannels({ tracks, subdivisions });
+	return layerChannels({ tracks, subdivisions, endpointsOnly });
 }
 
 export function layerChannels({
 	tracks,
 	subdivisions,
+	endpointsOnly,
 }: {
 	tracks: AnimationTable;
 	subdivisions?: 10 | 14;
+	endpointsOnly?: boolean;
 }) {
 	const paths = new Map<unknown, ReturnType<typeof layerPath>>();
 	return function channel({ name, axis = 0 }: { name: string; axis?: number }) {
@@ -81,6 +85,7 @@ export function layerChannels({
 						]
 					: handles;
 			const key = { start, end, from, to, curve: [x1, y1, x2, y2] as const };
+			if (endpointsOnly) return key;
 			if (interpolation === 0 && (type === 6413 || type === 6415)) {
 				const dimensions = type === 6413 ? 3 : 2;
 				if (axis >= dimensions || handles.length !== 4) return invalid();
