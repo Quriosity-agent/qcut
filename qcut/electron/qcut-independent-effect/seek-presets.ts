@@ -1,3 +1,5 @@
+import { SEEK_GRAIN_PRESETS } from "./seek-grain-presets.js";
+import type { GrainKind } from "./seek-grain.js";
 import { SEEK_DISC_PRESETS } from "./seek-disc-presets.js";
 import type { DiscKind } from "./seek-disc.js";
 import { SEEK_RIPPLE_PRESETS } from "./seek-ripple-presets.js";
@@ -242,6 +244,7 @@ export interface SeekPreset extends PresetControls {
 		| TyndallKind
 		| RippleKind
 		| DiscKind
+		| GrainKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -357,6 +360,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_TYNDALL_PRESETS,
 	...SEEK_RIPPLE_PRESETS,
 	...SEEK_DISC_PRESETS,
+	...SEEK_GRAIN_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
