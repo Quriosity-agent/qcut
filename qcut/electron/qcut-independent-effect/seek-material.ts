@@ -1,3 +1,10 @@
+import { isCollection, openCollection } from "./seek-collection.js";
+import { isPuzzle, openPuzzle } from "./layer-puzzle.js";
+import { isAlbum, openAlbum } from "./seek-album.js";
+import { isStarlight, openStarlight } from "./layer-starlight.js";
+import { isFootage, openFootage } from "./layer-footage.js";
+import { isFlight, openFlight } from "./layer-flight.js";
+import { isGreeting, openGreeting } from "./layer-greeting.js";
 import { isBlueFlash, openBlueFlash } from "./seek-lighting-flash.js";
 import { isCardGlow, openCardGlow } from "./layer-cards-glow.js";
 import { isGlitter, openGlitter } from "./seek-lighting-glitter.js";
@@ -259,6 +266,20 @@ export async function openSeekSession({
 		return openCardGlow({ ...session, kind: profile.kind });
 	if (isBlueFlash(profile.kind))
 		return openBlueFlash({ ...session, kind: profile.kind });
+	if (isGreeting(profile.kind))
+		return openGreeting({ ...session, kind: profile.kind });
+	if (isFlight(profile.kind))
+		return openFlight({ ...session, kind: profile.kind });
+	if (isFootage(profile.kind))
+		return openFootage({ ...session, kind: profile.kind });
+	if (isStarlight(profile.kind))
+		return openStarlight({ ...session, kind: profile.kind });
+	if (isAlbum(profile.kind))
+		return openAlbum({ ...session, kind: profile.kind });
+	if (isPuzzle(profile.kind))
+		return openPuzzle({ ...session, kind: profile.kind });
+	if (isCollection(profile.kind))
+		return openCollection({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
