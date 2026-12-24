@@ -1,3 +1,4 @@
+import { topDownSampler } from "./layer-sampling.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { LAYER_DISPERSION_PRESETS } from "./layer-dispersion-presets.js";
@@ -8,7 +9,7 @@ import { inverseLensCoefficients } from "./lens-polynomial.js";
 import { gaussianPass } from "./layer-blur.js";
 import { screenParams } from "./seek-edge-pass.js";
 import { fragment, materialStages } from "./seek-graph.js";
-import { sourceOverStage } from "./source-composite.js";
+import { sourceOverStage, topDownQuad } from "./source-composite.js";
 export type DispersionKind = (typeof LAYER_DISPERSION_PRESETS)[number]["kind"];
 export function isDispersion(kind: string): kind is DispersionKind {
 	return LAYER_DISPERSION_PRESETS.some((p) => p.kind === kind);
@@ -142,6 +143,7 @@ export function openDispersion(
 	});
 	const curved = graph.stage({
 		source: fragment({ bytes: optics }),
+		vertex: topDownQuad,
 		inputs: { u_inputTexture: crisp },
 		uniforms: {
 			u_center: [0.5, 0.5],
@@ -154,7 +156,10 @@ export function openDispersion(
 		},
 	});
 	const result = graph.stage({
-		source: fragment({ bytes: edges }),
+		source: topDownSampler({
+			sampler: "u_inputTexture",
+			source: fragment({ bytes: edges }),
+		}),
 		inputs: { u_inputTexture: curved },
 		uniforms: { u_ScreenParams: screen },
 	});
