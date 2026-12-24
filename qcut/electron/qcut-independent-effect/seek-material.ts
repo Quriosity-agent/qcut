@@ -1,4 +1,10 @@
+import { isRecorder, openRecorder } from "./seek-recorder.js";
+import { isLayerPanels, openLayerPanels } from "./layer-panels.js";
+import { isVintage, openVintage } from "./seek-vintage.js";
+import { isSegment, openSegment } from "./seek-segments.js";
+import { isVeil, openVeil } from "./layer-veil.js";
 import { openCenter } from "./seek-center.js";
+import { openRays } from "./seek-rays.js";
 import { openSurface } from "./seek-surface.js";
 import { isRetime, openRetime } from "./seek-retime.js";
 import { isCassette, openCassette } from "./seek-cassette.js";
@@ -231,6 +237,15 @@ export async function openSeekSession({
 		profile.kind === "blossom-duet"
 	)
 		return openLayerScene({ ...session, kind: profile.kind });
+	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
+	if (isSegment(profile.kind))
+		return openSegment({ ...session, kind: profile.kind });
+	if (isVintage(profile.kind))
+		return openVintage({ ...session, kind: profile.kind });
+	if (isLayerPanels(profile.kind))
+		return openLayerPanels({ ...session, kind: profile.kind });
+	if (isRecorder(profile.kind))
+		return openRecorder({ ...session, kind: profile.kind });
 	if (isPulse(profile.kind))
 		return openPulse({ ...session, kind: profile.kind });
 	if (isCountdown(profile.kind))
@@ -254,6 +269,7 @@ export async function openSeekSession({
 	if (isCassette(profile.kind))
 		return openCassette({ ...session, kind: profile.kind });
 	if (profile.kind === "center-flash") return openCenter(session);
+	if (profile.kind === "particle-rays") return openRays(session);
 	if (profile.kind === "surface-blur") return openSurface(session);
 	if (isRetime(profile.kind))
 		return openRetime({ ...session, kind: profile.kind });
