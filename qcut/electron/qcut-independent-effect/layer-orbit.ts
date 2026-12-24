@@ -23,12 +23,14 @@ export function orbitTransform({
 export function orbitLens({
 	width,
 	height,
+	fovX = 39.6,
 }: {
 	width: number;
 	height: number;
+	fovX?: number;
 }) {
 	const aspect = width / height;
-	const depth = aspect / Math.tan((39.6 * Math.PI) / 360);
+	const depth = aspect / Math.tan((fovX * Math.PI) / 360);
 	const fov = Math.fround((360 * Math.atan(1 / depth)) / Math.PI);
 	const halfAngle = Math.fround(Math.fround(fov / 360) * Math.fround(Math.PI));
 	const focalY = Math.fround(
@@ -53,17 +55,27 @@ export function orbitSource({
 	bytes,
 	translated = false,
 	animateOpacity = false,
+	yaw = false,
 }: {
 	bytes: Buffer;
 	translated?: boolean;
 	animateOpacity?: boolean;
+	yaw?: boolean;
 }) {
+	const translation = translated ? "qClock.xy" : "0.,0.";
+	const columns = yaw
+		? `
+ return mat4(vec4(qExtra.x,0.,qExtra.y,0.),vec4(0.,qClock.w,0.,0.),
+             vec4(qExtra.z,0.,qExtra.w,0.),vec4(qClock.xyz,1.));`
+		: `
+ vec2 column=qClock.zw;
+ return mat4(vec4(qExtra.xy,0.,0.),vec4(-column.y,column.x,0.,0.),
+             vec4(0.,0.,1.,0.),vec4(${translation},-depth,1.));`;
 	const view = `
  uniform float depth;
  uniform vec3 rayScale;
  mat4 orbitView(){
-  vec2 column=qClock.zw;
-  return mat4(vec4(qExtra.xy,0.,0.),vec4(-column.y,column.x,0.,0.),vec4(0.,0.,1.,0.),vec4(${translated ? "qClock.xy" : "0.,0."},-depth,1.));
+  ${columns}
  }
  vec3 orbitDirection(vec3 v){
   return v*inversesqrt(fma(v.z,v.z,fma(v.y,v.y,v.x*v.x)));
@@ -173,6 +185,52 @@ function roundedEdges({ source }: { source: string }) {
 	return result;
 }
 
+export function orbitBindings({
+	lens,
+	layer,
+	base,
+	mask,
+	blendMode = 0,
+	matteMode = 0,
+	mirror = false,
+	alpha,
+	opacity = Number(base !== undefined),
+}: {
+	lens: ReturnType<typeof orbitLens>;
+	layer: number;
+	base?: number;
+	mask?: number;
+	blendMode?: number;
+	matteMode?: number;
+	mirror?: boolean;
+	alpha?: number;
+	opacity?: number;
+}) {
+	const blend = Number(base !== undefined);
+	const matte = Number(mask !== undefined);
+	return {
+		inputs: {
+			u_sourceTexture: layer,
+			u_baseTexure: base ?? 0,
+			u_maskTexture: mask ?? 0,
+		},
+		uniforms: {
+			...lens,
+			u_mirrorEdge: Number(mirror),
+			...(alpha === undefined ? {} : { u_alpha: alpha }),
+			u_hasTrs: 1,
+			u_hasBlend: blend,
+			u_hasMatte: matte,
+			u_layerType: 0,
+			u_hasSourceTexture: 1,
+			u_hasBaseTexture: blend,
+			u_layerOpacity: opacity,
+			u_matteMode: matteMode,
+			u_enableMatte: matte,
+			u_blendMode: blendMode,
+		},
+	};
+}
 export function orbitLayer({
 	graph,
 	width,
@@ -199,7 +257,7 @@ export function orbitLayer({
 	base?: number;
 }) {
 	const lens = orbitLens({ width, height });
-	const blend = Number(base !== undefined);
+
 	const aspect = Math.fround(lens.aspect);
 	// The projected edges occupy the same clock slots as translation.
 	const edges = mirror || preserveEdges;
@@ -208,26 +266,7 @@ export function orbitLayer({
 	const source = orbitSource({ bytes, translated });
 	return graph.stage({
 		source: edges ? roundedEdges({ source }) : source,
-		inputs: {
-			u_sourceTexture: layer,
-			u_baseTexure: base ?? 0,
-			u_maskTexture: 0,
-		},
-		uniforms: {
-			...lens,
-			u_mirrorEdge: Number(mirror),
-			u_alpha: alpha,
-			u_hasTrs: 1,
-			u_hasBlend: blend,
-			u_hasMatte: 0,
-			u_layerType: 0,
-			u_hasSourceTexture: 1,
-			u_hasBaseTexture: blend,
-			u_layerOpacity: 1,
-			u_matteMode: 0,
-			u_enableMatte: 0,
-			u_blendMode: 0,
-		},
+		...orbitBindings({ lens, layer, base, mirror, alpha, opacity: 1 }),
 		clock: (frame) => {
 			const transform = clock(frame);
 			if (edges) return orbitEdgeClock({ transform, aspect });
