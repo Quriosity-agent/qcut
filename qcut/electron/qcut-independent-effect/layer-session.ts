@@ -29,15 +29,21 @@ interface LayerClip extends ClipPin {
 	playableFrames?: number;
 }
 
+const trimmedCycle = 3 - 0.00001;
+
 // These managers exclude the last 10 µs from each composition loop.
 // The animation keys and source video still span the full three seconds.
 export function layerCycle({ kind }: Pick<GraphSession["profile"], "kind">) {
 	switch (kind) {
+		case "vinyl-memory":
+		case "opening-stars":
+		case "spring-bubbles":
+		case "double-rays":
 		case "amber-leak":
 		case "floating-frame":
 		case "color-quad":
 		case "countdown-two":
-			return 3 - 0.00001;
+			return trimmedCycle;
 		default:
 			return 3;
 	}
@@ -67,6 +73,26 @@ export function layerVideoClock({
 		frameRate,
 	});
 }
+export function layerSequenceIndex({
+	time,
+	cycle,
+	fps,
+	frames,
+}: {
+	time: number;
+	cycle: number;
+	fps: number;
+	frames: number;
+}) {
+	// The end guard shortens the composition loop only. The sequence track still spans its authored keys.
+	return imageIndex({
+		time,
+		span: cycle === trimmedCycle ? 3 : cycle,
+		fps,
+		frames,
+	});
+}
+
 export function imageIndex({
 	time,
 	span,
@@ -174,7 +200,7 @@ export async function openLayerSession({
 				const indices = images
 					? images(frame)
 					: selected.map(({ strips, fps }) =>
-							imageIndex({ time, span: cycle, fps, frames: strips[0].frames })
+							layerSequenceIndex({ time, cycle, fps, frames: strips[0].frames })
 						);
 				const clips = await videos.prepare({
 					indices: video
