@@ -755,39 +755,6 @@ export const LAYER_FOOTAGE_PRESETS = [
 				"fps": 24.0,
 				"packed": true,
 			},
-			{
-				"file": "AmazingFeature/resource/video/4.3.mp4",
-				"size": 251920,
-				"sha256":
-					"6790c36239b24695410f47de7f7400b3c5cd8db6ca226c4932e7aa16041fb5d8",
-				"width": 1024,
-				"height": 512,
-				"frames": 72,
-				"fps": 24.0,
-				"packed": true,
-			},
-			{
-				"file": "AmazingFeature/resource/video/5.8.mp4",
-				"size": 257031,
-				"sha256":
-					"e95c6f5235dff5b0fd46ca13f51ab20bdcac93fc44a94b23aa5fc3597a402c79",
-				"width": 1024,
-				"height": 512,
-				"frames": 72,
-				"fps": 24.0,
-				"packed": true,
-			},
-			{
-				"file": "AmazingFeature/resource/video/9.16.mp4",
-				"size": 256617,
-				"sha256":
-					"64665488f2664365f3d41faebdd1b5a329dbd1c56f5510bfbe6a171ee683ee9a",
-				"width": 1024,
-				"height": 512,
-				"frames": 72,
-				"fps": 24.0,
-				"packed": true,
-			},
 		],
 	},
 	{
