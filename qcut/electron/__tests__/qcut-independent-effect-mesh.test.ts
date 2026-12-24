@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { bendSurface } from "../qcut-independent-effect/layer-bend-surface.js";
+import {
+	bendSurface,
+	preserveBendRadii,
+} from "../qcut-independent-effect/layer-bend-surface.js";
 import { bentControls } from "../qcut-independent-effect/layer-bent.js";
 import {
 	layerCycle,
@@ -60,6 +63,14 @@ void main(){gl_FragColor=texture2D(tex,vec2(coords[0].x,coords[1].y));}
 	mesh: true,
 	replace: { shrink: "qClock.x" },
 });
+const radiusFixture = `
+vec2 _f14(vec2 position) {
+ float param_3 = sqrt(_f2(param_1) + _f2(param_2));
+ float param_7 = sqrt(_f2(param_5) + _f2(param_6));
+ return position * vec2(_f2(param_3), _f2(param_7));
+}
+`;
+
 describe("indexed layer surfaces", () => {
 	it("synchronizes all displacement and shadow frames after a minute and a seek", () => {
 		const { kind, clips } = LAYER_BENT_PRESETS[0];
@@ -86,7 +97,10 @@ describe("indexed layer surfaces", () => {
 			screen,
 			layer: 0,
 			fragment: shader,
-			vertex: shader,
+			vertex:
+				style === 12
+					? Buffer.concat([Buffer.from(radiusFixture), shader])
+					: shader,
 			plane: quad(),
 			axis,
 			style,
@@ -103,12 +117,27 @@ describe("indexed layer surfaces", () => {
 		});
 		if (style === 12) {
 			expect(pass.uniforms.u_bend).toBe(0.05);
+			expect(pass.vertex).toContain(
+				"vec2((_f2(param_1) + _f2(param_2)), (_f2(param_5) + _f2(param_6)))"
+			);
 			return;
 		}
 		expect(pass.uniforms.u_bend).toBeUndefined();
 		expect(
 			graph.timing({ seconds: 1, time: 0.6, duration: 3 }).readFloatLE()
 		).toBeCloseTo(0.3);
+	});
+	it("only folds paired roots inside the projected bend function", () => {
+		const other = "float extra(float param_3){return _f2(param_3);}";
+		expect(
+			preserveBendRadii({ vertex: other + radiusFixture + other }).split(other)
+		).toHaveLength(3);
+		expect(() => preserveBendRadii({ vertex: other })).toThrow(
+			"Missing curved"
+		);
+		expect(() =>
+			preserveBendRadii({ vertex: radiusFixture.replace("_f2(param_7)", "1.") })
+		).toThrow("Invalid curved");
 	});
 	it("keeps the two shadow clips and the displacement map independent", () => {
 		const controls = bentControls({
