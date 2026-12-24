@@ -51,6 +51,9 @@ export function blurKernel({
 	};
 }
 
+const resampleSource = layerShader({
+	body: "uniform sampler2D original; void main(){pixel=texture(original,vUv);}",
+});
 export function resampleBlur({
 	graph,
 	layer,
@@ -64,9 +67,7 @@ export function resampleBlur({
 	};
 	const reduced = graph.stage({
 		...size,
-		source: layerShader({
-			body: "uniform sampler2D original; void main(){pixel=texture(original,vUv);}",
-		}),
+		source: resampleSource,
 		inputs: { original: layer },
 		uniforms: {},
 	});
@@ -85,30 +86,79 @@ export function directionPass({
 	bytes,
 	...plan
 }: BlurPlan & {
-	amount: number;
+	amount: Strength;
 	angle: number;
 	exposure?: number;
 	bytes: Buffer;
 }) {
-	const { width, height, quality, graph } = plan;
-	const { scale, samples } = blurKernel({ amount, quality, direction: true });
-	const { reduced } = resampleBlur({ ...plan, scale });
-	const theta = ((-angle - 90) * Math.PI) / 180;
-	const step = amount / 1000 / Math.max(samples, 0.00001);
-	const base = referenceSize(plan);
-	return graph.stage({
-		source: fragment({ bytes }),
-		inputs: { u_inputTexture: reduced },
-		uniforms: {
-			u_ScreenParams: screen(plan),
+	const { width, height, quality, graph, layer } = plan;
+	const theta = ((-angle - 90) * Math.PI) / 180,
+		base = referenceSize(plan);
+	function settings(strength: number) {
+		const { scale, samples } = blurKernel({
+			amount: strength,
+			quality,
+			direction: true,
+		});
+		const step = strength / 1000 / Math.max(samples, 0.00001);
+		return {
+			scale,
 			u_stepX: (step * Math.cos(theta) * base) / width,
 			u_stepY: (step * Math.sin(theta) * base) / height,
 			u_sample: samples,
-			u_sigma: amount / 3000,
-			u_spaceDither: 0,
-			u_borderType: 0,
-			u_directionNum: 1,
-			u_exposure: exposure,
+			u_sigma: strength / 3000,
+		};
+	}
+	const uniforms = {
+		u_ScreenParams: screen(plan),
+		u_spaceDither: 0,
+		u_borderType: 0,
+		u_directionNum: 1,
+		u_exposure: exposure,
+	};
+	if (typeof amount === "number") {
+		const { scale, ...params } = settings(amount);
+		const { reduced } = resampleBlur({ ...plan, scale });
+		return graph.stage({
+			source: fragment({ bytes }),
+			inputs: { u_inputTexture: reduced },
+			uniforms: { ...uniforms, ...params },
+		});
+	}
+	const reduced = graph.stage({
+		clockSize: true,
+		source: resampleSource,
+		inputs: { original: layer },
+		uniforms: {},
+		clock: (f) => {
+			const { scale } = settings(amount(f));
+			return [
+				0,
+				0,
+				0,
+				0,
+				0,
+				0,
+				Math.max(1, Math.floor(width * scale)),
+				Math.max(1, Math.floor(height * scale)),
+			];
+		},
+	});
+	return graph.stage({
+		source: fragment({
+			bytes,
+			replace: {
+				u_stepX: "qClock.x",
+				u_stepY: "qClock.y",
+				u_sample: "qClock.z",
+				u_sigma: "qClock.w",
+			},
+		}),
+		inputs: { u_inputTexture: reduced },
+		uniforms,
+		clock: (f) => {
+			const { u_stepX, u_stepY, u_sample, u_sigma } = settings(amount(f));
+			return [u_stepX, u_stepY, u_sample, u_sigma];
 		},
 	});
 }
