@@ -31,12 +31,15 @@ interface LayerClip extends ClipPin {
 	playableFrames?: number;
 }
 
-const trimmedCycle = 3 - 0.00001;
+const loopTrim = 0.00001;
+const trimmedCycle = 3 - loopTrim;
 
 // These managers exclude the last 10 µs from each composition loop.
-// The animation keys and source video still span the full three seconds.
+// Keyframes and footage still span the full authored duration.
 export function layerCycle({ kind }: Pick<GraphSession["profile"], "kind">) {
 	switch (kind) {
+		case "stitched-tunnel":
+			return 30 - loopTrim;
 		case "vinyl-memory":
 		case "opening-stars":
 		case "spring-bubbles":
