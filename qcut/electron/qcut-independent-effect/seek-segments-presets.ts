@@ -4,6 +4,7 @@ export const SEEK_SEGMENTS_PRESETS = [
 		"kind": "iris-focus",
 		"effectId": "7399491323343998208",
 		"name": "变清晰",
+		"defaultDurationMs": 1470,
 		"resourceId": "6719658716750156291",
 		"packageHash": "fb5c40ab533a4882e67fd98608678748",
 		"category": "7728",
