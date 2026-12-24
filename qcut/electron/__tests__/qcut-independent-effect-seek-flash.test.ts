@@ -89,6 +89,7 @@ describe("pinned animation data", () => {
 				"ink-wash",
 				"instant-exposure",
 				"kinetic-spin",
+				"light-scan",
 				"lion-border",
 				"lumi-countdown",
 				"lumi-horse",
