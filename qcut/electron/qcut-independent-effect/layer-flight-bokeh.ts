@@ -44,7 +44,7 @@ export function bokehOpening({
 	const shift = (third ?? 0.25) * 4;
 	const rotation = (second ?? 0.5) * 2;
 	const color = (fourth ?? 0.25) * 4;
-	const curve = flightTracks({ animation });
+	const curve = flightTracks({ animation, span: 3 - 0.00001 });
 	const base = vertical ? 412 : 432;
 	const strength = curve({
 		name: "LumiBokehBlur_" + base + "-effect0#sample#number",
