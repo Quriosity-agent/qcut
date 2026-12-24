@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	faultControls,
+	faultMapInputs,
 	isPortal,
 	portalTiming,
 } from "../qcut-independent-effect/layer-portal.js";
@@ -50,6 +51,20 @@ describe("Lumi video composites", () => {
 			offset: 0.1,
 			opacity: 1,
 			grainLevel: 0.4,
+		});
+	});
+	it("binds the neutral vertical map separately from the moving displacement clip", () => {
+		expect(fault.textures.map(({ name }) => name)).toEqual([
+			"grid.png",
+			"mask.png",
+		]);
+		expect(faultMapInputs(fault)).toEqual({ vertical: -2, video: -3 });
+		expect(faultMapInputs({ textures: [...fault.textures].reverse() })).toEqual(
+			{ vertical: -1, video: -3 }
+		);
+		expect(faultMapInputs({ textures: [fault.textures[0]] })).toEqual({
+			vertical: 0,
+			video: -2,
 		});
 	});
 	it("rejects missing clips and unrelated profiles", () => {
