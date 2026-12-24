@@ -1,3 +1,5 @@
+import { brightnessUniform } from "./layer-brightness.js";
+export { brightnessUniform } from "./layer-brightness.js";
 import { sourceOverStage } from "./source-composite.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph, type FrameTime } from "./layer-composition.js";
@@ -9,11 +11,6 @@ import { fragment, materialStages } from "./seek-graph.js";
 export type FestivalKind = (typeof LAYER_FESTIVAL_PRESETS)[number]["kind"];
 export function isFestivalLayer(kind: string): kind is FestivalKind {
 	return LAYER_FESTIVAL_PRESETS.some((p) => p.kind === kind);
-}
-
-export function brightnessUniform({ level }: { level: number }) {
-	if (level <= 0) return level;
-	return level <= 0.7 ? 0.3 * level : 0.6333 * level - 0.2333;
 }
 
 export function festivalControls({
