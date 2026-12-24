@@ -1,3 +1,5 @@
+import { LAYER_BENT_PRESETS } from "./layer-bent-presets.js";
+import type { BentKind } from "./layer-bent.js";
 import { LAYER_STUTTER_PRESETS } from "./layer-stutter-presets.js";
 import type { StutterKind } from "./layer-stutter.js";
 import { LAYER_WHIRL_PRESETS } from "./layer-whirl-presets.js";
@@ -218,6 +220,7 @@ export interface SeekPreset extends PresetControls {
 		| HazeKind
 		| WhirlKind
 		| StutterKind
+		| BentKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -325,6 +328,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_HAZE_PRESETS,
 	...LAYER_WHIRL_PRESETS,
 	...LAYER_STUTTER_PRESETS,
+	...LAYER_BENT_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
