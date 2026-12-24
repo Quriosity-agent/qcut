@@ -63,6 +63,10 @@ describe("Seek montage materials", () => {
 		expect(rainFrame({ seconds: 1 / 6 })).toBe(9);
 		expect(rainFrame({ seconds: 1, speed: 1 })).toBe(119);
 		expect(rainFrame({ seconds: 2, speed: 1 })).toBe(0);
+		expect(rainFrame({ seconds: 5 })).toBe(60);
+		expect(rainFrame({ seconds: 721 / 24 })).toBe(122);
+		expect(rainFrame({ seconds: 2026 / 24 })).toBe(25);
+		expect(rainFrame({ seconds: 4 + 1 / 12 })).toBe(4);
 		expect(rainFrame({ seconds: 1, speed: 1 })).toBe(119);
 	});
 	it("rejects unmatched presets", () => expect(isMontage("")).toBe(false));
