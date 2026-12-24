@@ -25,7 +25,7 @@ interface WipePlan {
 	materials: readonly Buffer[];
 	track: ReturnType<typeof layerAnimation>;
 }
-function wipe({
+export function wipe({
 	graph,
 	materials,
 	track,
