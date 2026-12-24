@@ -154,7 +154,13 @@ export function orbitEdgeClock({
 	];
 }
 
-function roundedEdges({ source }: { source: string }) {
+export function roundedEdges({
+	source,
+	spatial = false,
+}: {
+	source: string;
+	spatial?: boolean;
+}) {
 	const first = "vec3 _404=_p3 - _p2;";
 	const second = "vec3 _408=_p4 - _p2;";
 	if (!source.includes(first) || !source.includes(second))
@@ -166,7 +172,7 @@ function roundedEdges({ source }: { source: string }) {
 		.replace(first, "vec3 _404=_p3;")
 		.replace(second, "vec3 _408=_p4;")
 		.replaceAll(
-			/(_t2([0-3])=_f7\(\w+,\w+,(\w+),)(\w+),(\w+)\);/g,
+			/(_t2([0-3])=_f7\(\w+,\w+,)(\w+),(\w+),(\w+)\);/g,
 			(
 				_match,
 				start: string,
@@ -176,13 +182,26 @@ function roundedEdges({ source }: { source: string }) {
 				b: string
 			) => {
 				triangles.add(index);
-				if (index === "0") return `${start}${forward},${reverse});`;
-				if (index === "2") return `${start}${reverse},${forward});`;
-				return `${start}${a}-${origin},${b}-${origin});`;
+				if (spatial) {
+					const offset = (Number(index) % 2) * 3;
+					const edge = Number(index) < 2 ? 1 : 2;
+					return `${start}qCorners[${offset}],qCorners[${offset + edge}],qCorners[${offset + 3 - edge}]);`;
+				}
+				const head = start + origin + ",";
+				if (index === "0") return `${head}${forward},${reverse});`;
+				if (index === "2") return `${head}${reverse},${forward});`;
+				return `${head}${a}-${origin},${b}-${origin});`;
 			}
 		);
 	if (triangles.size !== 4) throw new Error("Missing orbit triangle calls.");
-	return result;
+	if (!spatial) return result;
+	const declaration = "vec4 _f7(";
+	if (!result.includes(declaration))
+		throw new Error("Missing orbit intersection.");
+	return result.replace(
+		declaration,
+		"uniform vec3 qCorners[6];\n" + declaration
+	);
 }
 
 export function orbitBindings({
