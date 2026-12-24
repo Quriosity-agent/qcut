@@ -1,3 +1,5 @@
+import { SCENE_SOLID_PRESETS } from "./scene-solid-presets.js";
+import type { SceneSolidKind } from "./scene-solid.js";
 import { SCENE_LAYERS_PRESETS } from "./scene-layers-presets.js";
 import type { SceneLayersKind } from "./scene-layers.js";
 import { SCENE_SCREEN_PRESETS } from "./scene-screen-presets.js";
@@ -251,6 +253,7 @@ export interface SeekPreset extends PresetControls {
 		| GrainKind
 		| SceneScreenKind
 		| SceneLayersKind
+		| SceneSolidKind
 		| VeilKind
 		| SegmentKind
 		| VintageKind
@@ -369,6 +372,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_GRAIN_PRESETS,
 	...SCENE_SCREEN_PRESETS,
 	...SCENE_LAYERS_PRESETS,
+	...SCENE_SOLID_PRESETS,
 	...LAYER_VEIL_PRESETS,
 	...SEEK_SEGMENTS_PRESETS,
 	...SEEK_VINTAGE_PRESETS,
