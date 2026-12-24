@@ -318,20 +318,41 @@ export function layerGraph({
 		background,
 		foreground,
 		mask,
+		invert = false,
+		opacity = () => 1,
 	}: {
 		background: number;
 		foreground: number;
-		mask: number;
+		mask?: number;
+		invert?: boolean;
+		opacity?: (frame: FrameTime) => number;
 	}) {
+		if (invert && mask === undefined)
+			throw new Error("Cannot invert an absent adjustment mask.");
+		const coverage =
+			mask === undefined
+				? "1."
+				: invert
+					? "1.-texture(maskImage,vUv).a"
+					: "texture(maskImage,vUv).a";
+		// Adjustment layers interpolate straight colors before applying the new coverage.
 		return stage({
 			source: layerShader({
 				body: `
 uniform sampler2D background,foreground,maskImage;
+vec4 straight(vec4 c){return vec4(c.rgb/max(c.a,.00001),c.a);}
 void main(){
- pixel=mix(texture(background,vUv),texture(foreground,vUv),texture(maskImage,vUv).a);
+ float amount=qClock.x*(${coverage});
+ pixel=mix(straight(texture(background,vUv)),straight(texture(foreground,vUv)),amount);
+ pixel.rgb*=pixel.a;
 }`,
 			}),
-			inputs: { background, foreground, maskImage: mask },
+			inputs: {
+				background,
+				foreground,
+				...(mask === undefined ? {} : { maskImage: mask }),
+			},
+			clock: (f) => [opacity(f)],
 			uniforms: {},
 		});
 	}
