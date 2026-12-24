@@ -1,3 +1,4 @@
+import { isFlashMotion, openFlashMotion } from "./seek-flash-motion.js";
 import { isRecoil, openRecoil } from "./seek-recoil.js";
 import { isFlicker, openFlicker } from "./seek-flicker.js";
 import { isInstant, openInstant } from "./layer-instant.js";
@@ -330,6 +331,8 @@ export async function openSeekSession({
 		return openFlicker({ ...session, kind: profile.kind });
 	if (isRecoil(profile.kind))
 		return openRecoil({ ...session, kind: profile.kind });
+	if (isFlashMotion(profile.kind))
+		return openFlashMotion({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
