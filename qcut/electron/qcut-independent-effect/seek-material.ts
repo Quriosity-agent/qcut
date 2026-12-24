@@ -1,3 +1,4 @@
+import { isHeaped, openHeaped } from "./layer-heaped.js";
 import { isPeel, openPeel } from "./layer-peel.js";
 import { isPaper, openPaper } from "./layer-paper.js";
 import { isPush, openPush } from "./seek-push.js";
@@ -349,6 +350,8 @@ export async function openSeekSession({
 	if (isPaper(profile.kind))
 		return openPaper({ ...session, kind: profile.kind });
 	if (isPeel(profile.kind)) return openPeel({ ...session, kind: profile.kind });
+	if (isHeaped(profile.kind))
+		return openHeaped({ ...session, kind: profile.kind });
 	if (isVeil(profile.kind)) return openVeil({ ...session, kind: profile.kind });
 	if (isSegment(profile.kind))
 		return openSegment({ ...session, kind: profile.kind });
