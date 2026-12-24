@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { SEEK_GLITTER_PRESETS } from "../qcut-independent-effect/seek-lighting-animated-presets.js";
 import { describe, expect, it } from "vitest";
 import {
 	requireContinuity,
@@ -8,7 +9,6 @@ import { independentEffectProfile } from "../qcut-independent-effect/profiles.js
 import {
 	glitterGraph,
 	isGlitter,
-	SEEK_GLITTER_PRESETS,
 } from "../qcut-independent-effect/seek-lighting-glitter.js";
 
 const [preset] = SEEK_GLITTER_PRESETS;
