@@ -1,3 +1,8 @@
+import {
+	vectorTracks,
+	type VectorLayout,
+	type VectorTrack,
+} from "./layer-vector-tracks.js";
 import type { Geometry } from "./layer-vertex.js";
 import type { Stage } from "./seek-graph.js";
 
@@ -19,6 +24,7 @@ export interface Pose {
 }
 export interface LayerStage extends Stage {
 	clockSlot: number;
+	vectorTracks?: VectorLayout[];
 	enabledSlot?: number;
 	mesh?: { vertices: number; indices: number };
 }
@@ -212,12 +218,18 @@ export function layerGraph({
 }) {
 	const passes: LayerStage[] = [];
 	const clocks: Clock[] = [];
+	const tracks = vectorTracks();
 	const geometry: Buffer[] = [];
 	function stage({
 		clock = () => [],
 		geometry: surface,
+		samples,
 		...pass
-	}: Stage & { clock?: Clock; geometry?: Geometry }) {
+	}: Stage & {
+		clock?: Clock;
+		geometry?: Geometry;
+		samples?: readonly VectorTrack[];
+	}) {
 		const slot = clocks.length;
 		if (slot >= 48) throw new Error("Too many effect passes.");
 		for (const ref of Object.values(pass.inputs)) {
@@ -239,8 +251,9 @@ export function layerGraph({
 			)
 				throw new RangeError("Invalid effect surface.");
 			stage.mesh = { vertices, indices };
-			geometry.push(surface.points, surface.indices);
 		}
+		if (samples?.length) stage.vectorTracks = tracks.append({ samples });
+		if (surface) geometry.push(surface.points, surface.indices);
 		clocks.push(clock);
 		passes.push(stage);
 		return passes.length;
@@ -339,7 +352,8 @@ void main(){
 		return layer;
 	}
 	function timing(frame: FrameTime) {
-		const data = Buffer.alloc(32 * clocks.length);
+		const offset = 32 * clocks.length;
+		const data = Buffer.alloc(offset + tracks.bytes);
 		for (const [slot, clock] of clocks.entries()) {
 			const values = clock(frame);
 			if (values.length > 8 || !values.every(Number.isFinite))
@@ -347,6 +361,7 @@ void main(){
 			for (const [j, value] of values.entries())
 				data.writeFloatLE(value, slot * 32 + j * 4);
 		}
+		tracks.write({ frame, buffer: data, offset });
 		return data;
 	}
 	return {
