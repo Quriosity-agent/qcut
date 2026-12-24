@@ -8,7 +8,7 @@ import {
 	openLayerSession,
 	type LayerSession,
 } from "./layer-session.js";
-import type { ClipPin } from "./layer-video.js";
+import { keyedPlateFrame, type ClipPin } from "./layer-video.js";
 import { fragment, materialStages } from "./seek-graph.js";
 import { sourceOverStage } from "./source-composite.js";
 
@@ -39,23 +39,6 @@ export function nearestPlate({
 	}
 	if (!best) throw new Error("Missing aspect plate.");
 	return best;
-}
-// Only the video runs at the slider rate. The three-second composition
-// resets the key, while the decoder only primes on the first traversal.
-export function prismFrame({
-	seconds,
-	sourceTime,
-	rate,
-	clip,
-}: {
-	seconds: number;
-	sourceTime: number;
-	rate: number;
-	clip: Pick<ClipPin, "fps" | "frames">;
-}) {
-	const index = sourceTime * rate * clip.fps;
-	const prime = seconds < 3 && index < clip.frames;
-	return Math.max(0, (Math.floor(index) % clip.frames) - Number(prime));
 }
 export async function openPrism(session: LayerSession & { kind: PrismKind }) {
 	const {
@@ -154,7 +137,7 @@ export async function openPrism(session: LayerSession & { kind: PrismKind }) {
 		graph,
 		clips: [clip],
 		video: ({ time, seconds }) => [
-			prismFrame({
+			keyedPlateFrame({
 				seconds,
 				sourceTime: video({ time }),
 				rate: layerSpeed({ speed }),
