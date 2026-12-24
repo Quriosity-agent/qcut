@@ -1,3 +1,4 @@
+import { channelWeights } from "./layer-kinetic-glow.js";
 import type { LayerSession } from "./layer-session.js";
 import {
 	fragment,
@@ -17,8 +18,10 @@ export function isBlueFlash(kind: string): kind is BlueFlashKind {
 }
 
 function gaussian({ radius, axis }: { radius: number; axis: number }) {
-	const radii = [1.01, 1.2, 1.41].map((c) => Math.fround(radius * axis * c));
-	const sigma = radii.map((r) => 2 * Math.fround(r / Math.fround(2.4)) ** 2);
+	const { radii, sigma } = channelWeights({
+		radius: radius * axis,
+		channels: [1.01, 1.2, 1.41],
+	});
 	return [...radii, ...sigma];
 }
 function glowClock({
