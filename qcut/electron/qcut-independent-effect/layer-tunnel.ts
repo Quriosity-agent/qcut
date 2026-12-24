@@ -189,7 +189,7 @@ export function openTunnel(session: LayerSession & { kind: TunnelKind }) {
 	return openLayerSession({
 		...session,
 		graph,
-		timing: { duration: 30, speed: session.values[0] },
+		timing: { speed: session.values[0] },
 		premultiply: "*",
 	});
 }
