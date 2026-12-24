@@ -18,7 +18,7 @@ export function layerAnimation({
 	trackTable = "ae_keyframes",
 }: {
 	animation?: Buffer | null;
-	trackTable?: "ae_keyframes" | "ae_attribute";
+	trackTable?: "ae_keyframes" | "ae_attribute" | "AE";
 }) {
 	if (!animation) return invalid();
 	const tracks = table(
