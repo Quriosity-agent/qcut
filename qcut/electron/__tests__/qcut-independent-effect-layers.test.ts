@@ -146,6 +146,20 @@ describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
 			88, 128, 36, 255,
 		]);
 	}, 90000);
+	it("interpolates adjustment coverage without accumulating alpha", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		graph.adjust({ background: 0, foreground: -1, mask: -2 });
+		expect(
+			await draw({
+				graph,
+				input: [16, 32, 48, 96],
+				pixels: [
+					[64, 16, 32, 128],
+					[0, 0, 0, 128],
+				],
+			})
+		).toEqual([40, 24, 40, 112]);
+	}, 90000);
 	it("multiplies coverage once for a transparent layer and an inverted alpha matte", async () => {
 		const graph = layerGraph({ width: 1, height: 1 });
 		const front = graph.place({ layer: -1 });
