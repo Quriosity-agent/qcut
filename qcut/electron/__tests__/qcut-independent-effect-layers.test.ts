@@ -146,7 +146,7 @@ describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
 			88, 128, 36, 255,
 		]);
 	}, 90000);
-	it("interpolates adjustment coverage without accumulating alpha", async () => {
+	it("mixes straight RGB and coverage independently under a translucent matte", async () => {
 		const graph = layerGraph({ width: 1, height: 1 });
 		graph.adjust({ background: 0, foreground: -1, mask: -2 });
 		expect(
@@ -158,7 +158,7 @@ describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
 					[0, 0, 0, 128],
 				],
 			})
-		).toEqual([40, 24, 40, 112]);
+		).toEqual([37, 26, 42, 112]);
 	}, 90000);
 	it("multiplies coverage once for a transparent layer and an inverted alpha matte", async () => {
 		const graph = layerGraph({ width: 1, height: 1 });
