@@ -62,39 +62,40 @@ export function toggleGraph({
 		name: "LumiDirectionalBlurs_276-effect1#blurIntensity#number",
 	});
 	const scale = track({ name: "LumiLayer_276-trs-blend#scale#vector" });
-	const lit = kineticGlow({
-		width,
-		height,
-		graph,
-		layer: 0,
-		stages: stages.slice(1, 5),
-		threshold,
-		intensity: () => 1,
-		radius: 51,
-		sourceAlpha: true,
-		quality: 0.2,
-	});
-	const blurred = directionPass({
-		width,
-		height,
-		graph,
-		layer: lit,
-		amount,
-		angle: 0,
-		bytes: stages[5],
-	});
-	const projected = orbitLayer({
-		graph,
-		width,
-		height,
-		bytes: stages[6],
-		preserveEdges: true,
-		layer: blurred,
-		clock: (f) => orbitTransform({ scale: scale(f), angle: 90 }),
-	});
-	const rotated = graph.place({
-		layer: projected,
-		pose: (f) => ({ opacity: Number(f.time >= 1.88) }),
+	const rotated = graph.during({
+		visible: (f) => f.time >= 1.88,
+		render: () => {
+			const lit = kineticGlow({
+				width,
+				height,
+				graph,
+				layer: 0,
+				stages: stages.slice(1, 5),
+				threshold,
+				intensity: () => 1,
+				radius: 51,
+				sourceAlpha: true,
+				quality: 0.2,
+			});
+			const blurred = directionPass({
+				width,
+				height,
+				graph,
+				layer: lit,
+				amount,
+				angle: 0,
+				bytes: stages[5],
+			});
+			return orbitLayer({
+				graph,
+				width,
+				height,
+				bytes: stages[6],
+				preserveEdges: true,
+				layer: blurred,
+				clock: (f) => orbitTransform({ scale: scale(f), angle: 90 }),
+			});
+		},
 	});
 	const base = graph.place({
 		layer: 0,
