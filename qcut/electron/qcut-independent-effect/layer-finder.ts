@@ -148,7 +148,7 @@ export async function openFinder(session: LayerSession & { kind: FinderKind }) {
 		data: { ...data, textures: stills.map((i) => data.textures[i]) },
 		graph,
 		clips: [{ ...clip, keyDuration: 1.5 }],
-		timing: { speed, duration: 3 },
+		timing: { speed },
 		premultiply: "*",
 	});
 }
