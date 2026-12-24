@@ -1,3 +1,4 @@
+import { filmGrain, grainTime } from "./layer-grain.js";
 import { type FrameTime } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 import { layerAnimation } from "./layer-animation.js";
@@ -81,7 +82,7 @@ export function signalPass({
 			moireSize: 0.5,
 			moireSpeed: 0,
 		},
-		clock: (f) => [seed(f), f.time, hue(f), moire(f)],
+		clock: (f) => [seed(f), grainTime(f), hue(f), moire(f)],
 	});
 	let blur = grain;
 	for (const bytes of [stages[4], stages[5]])
@@ -105,8 +106,6 @@ export function signalPass({
 }
 export function earlyReel(plan: AlbumPlan) {
 	const {
-		width,
-		height,
 		stages,
 		graph,
 		values: [intensity = 0.5, strength = 0.5],
@@ -115,28 +114,13 @@ export function earlyReel(plan: AlbumPlan) {
 	const seed = layerAnimation({ animation })({
 		name: "LumiGlitchSignal_30-effect2#randomSeed#number",
 	});
-	const grain = graph.stage({
-		source: fragment({ bytes: stages[8], replace: { u_seed: "qClock.x" } }),
-		inputs: { u_InputTexture: 0 },
-		uniforms: {
-			u_ScreenParams: [width, height, 1 + 1 / width, 1 + 1 / height],
-			factor1: [1, 1, 1],
-			u_scale: 0.2,
-			u_scaleR: 1,
-			u_scaleG: 1,
-			u_scaleB: 1,
-			u_intensity: 0.01,
-			u_intensityR: 0.5,
-			u_intensityG: 0.5,
-			u_intensityB: 0.5,
-			u_combine: 3,
-			u_Saturation: 0.5,
-			u_monochrome: 0,
-			u_onlyNoise: 0,
-			u_Brightness: 0,
-			u_Contrast: 1,
-		},
-		clock: (f) => [f.time / 10],
+	const grain = filmGrain({
+		...plan,
+		bytes: stages[8],
+		scale: 0.2,
+		intensity: 0.01,
+		channelGain: 0.5,
+		combine: 3,
 	});
 	const light = graph.stage({
 		source: fragment({ bytes: stages[9] }),
