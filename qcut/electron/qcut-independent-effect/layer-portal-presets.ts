@@ -160,6 +160,15 @@ export const LAYER_PORTAL_PRESETS = [
 				"width": 1280,
 				"height": 1280,
 			},
+			{
+				"name": "mask.png",
+				"file": "AmazingFeature/effects/LumiDisplacementMap/image/mask.png",
+				"size": 2392,
+				"sha256":
+					"413eaf2ee8b3f59b6cadd531c83a3452285b9a55e9bff7f9982dfa950f727313",
+				"width": 256,
+				"height": 256,
+			},
 		],
 		"animation": {
 			"file": "AmazingFeature/lua/LumiFamily/LumiExportData.lua",
