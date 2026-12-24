@@ -1,3 +1,4 @@
+import { faultEntrance } from "./layer-fault-entrance.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { materialStages } from "./seek-graph.js";
@@ -17,7 +18,10 @@ export interface SequencePlan {
 	animation?: Buffer | null;
 	stages: readonly Buffer[];
 }
-const builders = { "dynamic-trails": dynamicTrails };
+const builders = {
+	"fault-entrance": faultEntrance,
+	"dynamic-trails": dynamicTrails,
+};
 export function sequencedGraph({
 	kind,
 	...plan
