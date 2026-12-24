@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { lumiBinary } from "../qcut-independent-effect/lumi-host.js";
+import { openFrameWorker } from "../qcut-independent-effect/lumi-session.js";
 import { cutawayTime } from "../qcut-independent-effect/layer-pulse-cut.js";
 import { describe, expect, it } from "vitest";
 import {
@@ -58,6 +60,56 @@ describe("Seek feedback and motion profiles", () => {
 		expect(passes[11].uniforms.u_intensity).toBeCloseTo(0.44);
 		expect(passes[8].uniforms.u_step).toBeCloseTo(0.16);
 	});
+	it("finishes the phantom without allocating the last two targets", () => {
+		const graph = pulseSeekGraph(material);
+		if (!("history" in graph)) throw new Error("Missing phantom history.");
+		const { passes, history } = graph;
+		expect(passes).toHaveLength(13);
+		expect(passes[12].inputs).toMatchObject({
+			u_base: 0,
+			shutter: 9,
+			u_src0: 12,
+		});
+		expect(history.captures[0].source).toBe(10);
+	});
+	it.skipIf(process.platform !== "darwin")(
+		"retains both byte roundings in the combined translucent composite",
+		async () => {
+			const shaders = [...material.shaders];
+			shaders[6] = Buffer.from(
+				"uniform sampler2D u_base; void main(){gl_FragColor=vec4(0.003,0.08,0.101,0.214);}"
+			);
+			const { passes } = pulseSeekGraph({ ...material, shaders });
+			const finish = passes[12];
+			const worker = openFrameWorker({
+				width: 1,
+				height: 1,
+				file: await lumiBinary(),
+				signal: new AbortController().signal,
+				pixels: [Buffer.of(59, 21, 38, 111)],
+				material: {
+					textures: [{ width: 1, height: 1 }],
+					passes: [{ ...finish, inputs: { u_base: 0, shutter: -1 } }],
+				},
+				prepare: () => Buffer.alloc(16),
+			});
+			const original = Buffer.of(60, 131, 27, 181);
+			const over = ({ top, base }: { top: number[]; base: Uint8Array }) =>
+				top.map((v, i) => Math.round(v + (base[i] * (255 - top[3])) / 255));
+			const layer = [0.003, 0.08, 0.101, 0.214].map((v) => Math.round(v * 255));
+			const frame = over({ top: layer, base: Buffer.of(59, 21, 38, 111) });
+			try {
+				expect(
+					Array.from(
+						await worker.draw({ input: original, seconds: 0, duration: 1 })
+					)
+				).toEqual(over({ top: frame, base: original }));
+			} finally {
+				await worker.close();
+			}
+		},
+		90000
+	);
 	it("captures each frame at maximum phantom speed", () => {
 		const { clock } = pulseSeekGraph(material);
 		expect(clock(stamp(0))[0]).toBe(0);
