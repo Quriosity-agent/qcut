@@ -149,6 +149,7 @@ describe("pinned animation data", () => {
 				"vertical-bokeh",
 				"vhs-memory",
 				"vinyl-memory",
+				"zoom-entrance",
 			],
 			"AmazingFeature/lua/LumiFamily/LumiManager.lua": ["shake-glow"],
 			"AmazingFeature/lua/SeekModeScript.lua": [
@@ -179,6 +180,7 @@ describe("pinned animation data", () => {
 				"ripple-smear",
 				"rotation-rebound",
 				"soft-lens-glow",
+				"spectrum-player",
 				"spirit-echo",
 				"strobe",
 				"vertical-flash",
