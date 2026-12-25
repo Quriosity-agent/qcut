@@ -1,3 +1,6 @@
+import { openNewspaper } from "./layer-newspaper.js";
+import { openPiano } from "./layer-piano.js";
+import { openRippleStrobe } from "./layer-ripple-strobe.js";
 import { openGoldStars } from "./layer-gold-stars.js";
 import { openPrismImpact } from "./layer-prism-impact.js";
 import { openDust } from "./scene-dust.js";
@@ -472,6 +475,9 @@ export async function openSeekSession({
 	if (profile.kind === "round-monitor") return openRoundMonitor(session);
 	if (profile.kind === "butterfly-window") return openWindow(session);
 	if (profile.kind === "waterfall") return openWaterfall(session);
+	if (profile.kind === "newspaper-tear") return openNewspaper(session);
+	if (profile.kind === "piano-flow") return openPiano(session);
+	if (profile.kind === "ripple-strobe") return openRippleStrobe(session);
 	if (profile.kind === "gold-stars") return openGoldStars(session);
 	if (profile.kind === "prism-impact") return openPrismImpact(session);
 	if (profile.kind === "dust-assemble") return openDust(session);
