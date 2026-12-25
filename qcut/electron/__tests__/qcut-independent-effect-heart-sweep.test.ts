@@ -133,14 +133,38 @@ it("reconstructs decoder priming at fractional 3.9-second loop boundaries on a s
 	const track = ({ time }: { time: number }) =>
 		60 * remap({ progress: time / 60 });
 	const seek = heartPlateClock({ frameRate: 24, track });
+	const { localTime } = heartSweepPlan(fixture());
 	const indexAt = ({ j }: { j: number }) => {
 		const seconds = Math.round((j / 24) * 1e6) / 1e6;
-		return seek({ seconds, duration: 120, time: seconds % 3.9 });
+		return seek({
+			seconds,
+			duration: 120,
+			time: localTime({ elapsed: seconds }),
+		});
 	};
 	for (const j of [360, 128, 224, 20, 378, 360]) {
 		const requested = Math.floor(
-			track({ time: (Math.round((j / 24) * 1e6) / 1e6) % 3.9 }) * 30
+			track({
+				time: localTime({ elapsed: Math.round((j / 24) * 1e6) / 1e6 }),
+			}) * 30
 		);
 		expect(indexAt({ j })).toBe(requested - Number(j === 20 || j === 224));
+	}
+});
+
+it("keeps frame zero on exact 30 fps lap starts, including after a backward seek", () => {
+	const { localTime } = heartSweepPlan({ ...fixture(), frameRate: 30 });
+	const track = ({ time }: { time: number }) => 2 * time;
+	const seek = heartPlateClock({ frameRate: 30, track });
+	for (const j of [702, 351, 117, 468, 234, 585, 351]) {
+		const elapsed = j / 30;
+		expect(localTime({ elapsed })).toBe(0);
+		expect(localTime({ elapsed: elapsed - 0.000001 })).toBeCloseTo(3.899999, 6);
+		const seconds = (j + 9) / 30;
+		const time = localTime({ elapsed: seconds });
+		expect(time).toBeCloseTo(0.3, 6);
+		expect(seek({ seconds, duration: 40, time })).toBe(
+			Math.floor(track({ time }) * 30)
+		);
 	}
 });
