@@ -1,3 +1,4 @@
+import { TEMPLATE_PROFILES } from "./multi-input-plan.js";
 import { SEEK_PRESETS } from "./seek-presets.js";
 import { SWEEP_PRESETS } from "./sweep-presets.js";
 import { MAGNIFIER_PRESETS } from "./magnifier-presets.js";
@@ -112,6 +113,7 @@ const profiles = [
 	...PULSE_PRESETS,
 	...LENS_PRESETS,
 	...LUMI_PRESETS,
+	...TEMPLATE_PROFILES,
 ];
 
 export function effectControls({ profile }: { profile: PresetControls }) {
@@ -131,12 +133,14 @@ export function independentEffectLibrary({
 	vignetteInstalled = false,
 	ramps = new Set<string>(),
 	plates = new Set<string>(),
+	templates = new Set<string>(),
 	lumi = new Set<string>(),
 	sequences = new Set<string>(),
 }: {
 	vignetteInstalled?: boolean;
 	ramps?: ReadonlySet<string>;
 	plates?: ReadonlySet<string>;
+	templates?: ReadonlySet<string>;
 	lumi?: ReadonlySet<string>;
 	sequences?: ReadonlySet<string>;
 } = {}): {
@@ -190,19 +194,21 @@ export function independentEffectLibrary({
 	const effects = profiles.map((profile): JianyingEffectDefinition => {
 		const { name, effectId, resourceId, packageHash, category, kind } = profile;
 		const ready =
-			profile.family === "lumi" ||
-			profile.family === "magnifier" ||
-			profile.family === "seek"
-				? lumi.has(effectId)
-				: profile.family === "sequence"
-					? sequences.has(kind)
-					: profile.family === "plate"
-						? plates.has(kind)
-						: kind === "vignette"
-							? vignetteInstalled
-							: profile.family !== "color" ||
-								kind === "chromatic-offset" ||
-								ramps.has(kind);
+			profile.family === "template"
+				? templates.has(effectId)
+				: profile.family === "lumi" ||
+						profile.family === "magnifier" ||
+						profile.family === "seek"
+					? lumi.has(effectId)
+					: profile.family === "sequence"
+						? sequences.has(kind)
+						: profile.family === "plate"
+							? plates.has(kind)
+							: kind === "vignette"
+								? vignetteInstalled
+								: profile.family !== "color" ||
+									kind === "chromatic-offset" ||
+									ramps.has(kind);
 		return {
 			id: `jy-effect-${effectId}`,
 			name,
@@ -224,6 +230,7 @@ export function independentEffectLibrary({
 				? {}
 				: {
 						unsupportedReason:
+							profile.family === "template" ||
 							profile.family === "lumi" ||
 							profile.family === "magnifier" ||
 							profile.family === "seek"
