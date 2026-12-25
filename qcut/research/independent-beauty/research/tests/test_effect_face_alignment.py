@@ -1,0 +1,99 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from body_face_policy import RejectedVideoFace
+from effect_face_alignment import (
+    MODEL_SHA256, EffectFaceHead, accept_effect, initialize_effect_face,
+)
+
+
+class EffectAlignmentTest(unittest.TestCase):
+    @staticmethod
+    def probabilities(*values):
+        return np.asarray(values, np.float32).reshape(1, 1, 1, -1)
+
+    def test_different_seed_and_tracking_probability_gates(self):
+        for seed, values in ((True, [.9, .1]), (False, [.15, .6, .25])):
+            with self.subTest(seed=seed):
+                scores = self.probabilities(*values)
+                expected = .9 if seed else .4
+                self.assertEqual(accept_effect(probability=scores, seed=seed), np.float32(expected))
+                scores[..., 0] -= np.float32(.001)
+                with self.assertRaises(RejectedVideoFace):
+                    accept_effect(probability=scores, seed=seed)
+
+    def test_rejects_invalid_scores_and_shapes(self):
+        for p in ((.9, .1, 0.), (np.nan, 0.), (-.2, 1.2), (.3,), (.9, np.inf)):
+            with self.assertRaises(ValueError):
+                accept_effect(probability=self.probabilities(*p), seed=True)
+
+    def test_seed_is_absolute_with_permutation_and_endpoint_transform(self):
+        image = np.zeros((224, 168, 4), np.uint8)
+        image[:] = [210, 94, 17, 255]
+        raw = np.zeros((1, 1, 1, 212), np.float32)
+        raw[..., :2] = 119
+        model = Mock()
+        model.infer.return_value = {"fc_landmark_s1": raw}
+        face = {"initialization": {"box": [45, 29, 68, 98]}, "order": np.arange(105, -1, -1)}
+        result = {"heads": {}, "tensors": {}}
+        initialize_effect_face(algorithm=image, face=face, model=model, result=result)
+        self.assertEqual(result["seed_crop"]["rect"], (-4, 9, 137, 137))
+        tensor = result["tensors"]["seed120"]
+        self.assertEqual(tensor.shape, (1, 120, 120, 3))
+        self.assertEqual(tensor.dtype, np.int16)
+        np.testing.assert_array_equal(tensor[0, 0, 0], [-128] * 3)
+        np.testing.assert_array_equal(tensor[0, 40, 50], [-111, -34, 82])
+        np.testing.assert_allclose(result["seed"][0], [-4, 9], atol=1e-5)
+        np.testing.assert_allclose(result["seed"][-1], [132, 145], atol=2e-5)
+        self.assertEqual(set(result["heads"]), {"seed120"})
+
+    def test_upscale_uses_nearest_and_preserves_bgr_orientation(self):
+        image = np.zeros((100, 100, 4), np.uint8)
+        image[:, :, 2] = np.arange(100)
+        model = Mock()
+        model.infer.return_value = {"fc_landmark_s1": np.zeros((1, 1, 1, 212), np.float32)}
+        face = {"initialization": {"box": [40, 40, 20, 20]}, "order": np.arange(106)}
+        result = {"heads": {}, "tensors": {}}
+        initialize_effect_face(algorithm=image, face=face, model=model, result=result)
+        self.assertEqual(result["seed_crop"]["rect"], (36, 36, 28, 28))
+        np.testing.assert_array_equal(result["tensors"]["seed120"][0, 0, :6, 0], [-92] * 5 + [-91])
+
+    def test_rejects_missing_altered_and_linked_models(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for key, (name, _) in MODEL_SHA256.items():
+                path = root / name
+                with self.assertRaises(ValueError):
+                    EffectFaceHead(root=root, key=key)
+                path.write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    EffectFaceHead(root=root, key=key)
+                target = path.rename(path.with_suffix(".tmp"))
+                path.symlink_to(target)
+                with self.assertRaises(ValueError):
+                    EffectFaceHead(root=root, key=key)
+
+    def test_checks_tensor_before_inference_and_validates_outputs(self):
+        head = EffectFaceHead.__new__(EffectFaceHead)
+        head.seed = True
+        head.session = Mock()
+        valid = np.zeros((1, 120, 120, 3), np.int16)
+        for invalid in (valid[0], valid.astype(np.int8), valid + 128, valid - 129):
+            with self.assertRaises(ValueError):
+                head.infer(tensor=invalid)
+        head.session.run.assert_not_called()
+        pitch = self.probabilities(0.)
+        head.session.run.return_value = [np.full((1, 1, 1, 212), np.nan, np.float32),
+                                         self.probabilities(.95, .05), pitch, pitch]
+        with self.assertRaises(ValueError):
+            head.infer(tensor=valid)
+
+
+if __name__ == "__main__":
+    unittest.main()
