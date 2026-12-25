@@ -43,6 +43,14 @@ describe("window footage", () => {
 			expect(group[i].file).not.toBe(group[i + 1].file);
 		}
 	});
+	it("uses the wide rear matte before the front pane", () => {
+		const wide = windowClips({ aspect: "2.35_1", clips });
+		expect(wide[1].file).toMatch(/235-700-alpha_0\.mp4$/);
+		expect(wide[5].file).toMatch(/235-700-alpha\.mp4$/);
+		const double = windowClips({ aspect: "2_1", clips });
+		expect(double[1].file).toMatch(/21alpha\.mp4$/);
+		expect(double[6].file).toMatch(/21\.guang\.mp4$/);
+	});
 	it("refuses missing or mismatched clip sets", () => {
 		expect(() =>
 			windowClips({ clips: clips.slice(1), aspect: "1_1" })
