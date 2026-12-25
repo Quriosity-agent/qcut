@@ -113,6 +113,6 @@ void main(){
 		atlas: { width: n, height: frames * 3, pixels },
 		vertex,
 		geometry: { indices, points },
-		depthClear: "transparent" as const,
+		depthClear: "transparent-replace" as const,
 	};
 }
