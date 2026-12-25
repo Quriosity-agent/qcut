@@ -2824,13 +2824,13 @@
 		},
 		{
 			"path": "research/effect_face_camera.py",
-			"bytes": 5594,
-			"sha256": "fa356142daff7df3c13ecad383965688aa510b58d9b12a05bc936a0c978f8d16"
+			"bytes": 7196,
+			"sha256": "c22d65450b5dc63f4c1da3038d73a4a88061d0f3a38dc55b37c23ead2386a1fc"
 		},
 		{
 			"path": "research/tests/test_effect_face_camera.py",
-			"bytes": 3814,
-			"sha256": "e4ed8bb234ed4378898fa0e5988dda25d62d69cf849b4f5d9e1a00f3b03592eb"
+			"bytes": 4384,
+			"sha256": "de435af584274d485232b6437c2a817342e03852a677997270cd013fbc032a12"
 		}
 	],
 	"importPatches": [
