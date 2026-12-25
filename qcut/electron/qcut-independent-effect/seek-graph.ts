@@ -47,7 +47,7 @@ export interface Stage {
 	enabledSlot?: number;
 	clockSize?: boolean;
 	sourceAlpha?: boolean;
-	depthClear?: "black" | "transparent" | "transparent-msaa4";
+	depthClear?: "black" | "transparent" | "transparent-msaa4" | "particles";
 	vertex?: string;
 	history?: Record<string, { cache: number; age: number }>;
 	source: string;
