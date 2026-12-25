@@ -71,7 +71,7 @@ The first invocation consumes exactly one frame per file and uses the CPU refere
 
 Only the separate native reference probe needs the compatible native runtime. For a local `effect-video` run, set both `JY_EFFECT_SLOT_COUNT` (1–10) and `JY_EFFECT_SLOT_RGBA` (a regular file). Interleave each active frame's slot textures in ascending index order in this file, with the same dimensions as the base video. Exclude the base and any preroll frames. Omit both variables for ordinary single-input probes. Compare raw frames before encoding, including the first frame, slot changes and the loop boundary.
 
-## Running the 30 vision effects
+## Running the 59 vision effects
 
 These effects use local effect materials, the QCut macOS GL helper and the independent beauty Python runtime. The frame limit is 2,073,600 pixels with neither edge over 4,096. Both 1920×1080 and 1080×1920 fit.
 
@@ -85,6 +85,10 @@ These effects use local effect materials, the QCut macOS GL helper and the indep
 | 声波, 漩涡, 火焰环绕 | Portrait model, verified sequences | One 360 px mask, timed overlays and optional distortion |
 | 热力光谱 I, 热力光谱 II | Portrait model, thermal ramps | 128 px masks and nine frames of silhouette history |
 | [9 still accessories](../../electron/qcut-independent-effect/lumi-face-presets.ts) and [9 animated accessories](../../electron/qcut-independent-effect/lumi-face-animated.ts) | Face resources, matching local textures | Capture on the first frame, then project up to four sprite planes |
+| [Six portrait sequences](../../electron/qcut-independent-effect/portrait-sequence-presets.ts) | Portrait model, local image strips and ramps | Preserve the distinction between scaling elapsed time and changing the playback rate |
+| [Six portrait layers](../../electron/qcut-independent-effect/portrait-layer-presets.ts) | Portrait model and matching local materials | Composite foreground and background with the preset mask resolution |
+| [Ten layered accessories](../../electron/qcut-independent-effect/lumi-face-layers.ts) | Face resources and local images | Evaluate layer opacity, pivot, rotation and image sequence curves |
+| [Seven video accessories](../../electron/qcut-independent-effect/lumi-face-videos.ts) | Face resources and pinned split-alpha clips | Keep a decoder clock per effect and composite the decoded color and matte on the projected plane |
 
 Use Model Manager to prepare the independent beauty runtime and scene masks. For a checkout with private model access, run these commands from the QCut package directory.
 
@@ -94,9 +98,34 @@ bun scripts/model-manager/cli.ts prepare filter-scenes
 bun scripts/model-manager/cli.ts check filter-scenes --offline
 ```
 
-The original scene pack provides the segmentation model. For closer matching of portrait clips, the nine portrait effects can also read an optional, authorized `portrait-v15-fc.f32` file next to `portrait-v15.onnx` in `packs/filter-scenes/v1.0.0`. It is separate from the original pack. The [presence adapter](../independent-beauty/research/filter_portrait_head.py) verifies its 1,032 bytes and SHA-256, then exposes an additional output in memory. A missing file uses segmentation alone. A damaged or linked file fails initialization. The old model stays intact. The filter paths at 192 and 360 retain their original two passes.
+The original scene pack provides the segmentation model. For closer matching of portrait clips, the portrait effects can also read an optional, authorized `portrait-v15-fc.f32` file next to `portrait-v15.onnx` in `packs/filter-scenes/v1.0.0`. It is separate from the original pack. The [presence adapter](../independent-beauty/research/filter_portrait_head.py) verifies its 1,032 bytes and SHA-256, then exposes an additional output in memory. A missing file uses segmentation alone. A damaged or linked file fails initialization. The old model stays intact. The filter paths at 192 and 360 retain their original two passes.
 
 For video, send an ordered sequence with a stable sequence ID and a layer index. Rebuild history from the clip start after a seek or a parameter change. In native comparison mode, 敲打, 憔悴 and 懵 wait for the first tracking update. Lumi accessories capture on the first frame. Timeline preview and export both seed on the first frame. Additional faces are tracked but only the first published subject receives the overlay.
+
+### Optional effect face models
+
+The managed beauty runtime provides a general face detector and 160 px initialization. The effect-specific detector is a separate local option. It requires the managed base runtime, its tracking policy and four additional ONNX files. The standard download does not supply these additions.
+
+To prepare the four files offline, start with an authorized local capture. Set `FACE_SSD_CAPTURE` to the directory containing the detector's `graph.txt` and `arena.bin`. Set `FACE_ALIGN_CAPTURES` to the parent of the three capture directories named by the first 16 characters of each graph digest in [the alignment converter](export-face-alignment.py). Both converters validate the input digests. Use a Python environment with NumPy and ONNX, and a fresh private staging directory outside this checkout.
+
+```sh
+mkdir -p "$FACE_STAGE"
+python3 research/independent-effects/export-face-ssd.py \
+  --source "$FACE_SSD_CAPTURE" --output "$FACE_STAGE"
+python3 research/independent-effects/export-face-alignment.py \
+  --source "$FACE_ALIGN_CAPTURES" --output "$FACE_STAGE"
+```
+
+Install the four outputs together in the `research` directory of a private runtime copy and point `QCUT_INDEPENDENT_BEAUTY_RUNTIME` at that copy. Restart the effect session. Keep capture data, conversions and calibration outside Git and the application bundle.
+
+| Local file | Purpose |
+| --- | --- |
+| `effect-face-ssd-v1.onnx` | Six detection heads, score ordering and inclusive face rectangles |
+| `effect-face-seed-120.onnx` | Absolute 106-point acquisition in a 120 px crop |
+| `effect-face-track-120.onnx` | Residual updates relative to the mean face |
+| `effect-face-partial-120.onnx` | Absolute update for faces partly outside the frame |
+
+The worker selects the general tracker when all four files are absent. An incomplete set, linked file or hash mismatch fails initialization. The specialized path uses a two-anchor crop on acquisition and for partial faces. It selects the next head from the last accepted yaw and horizontal and vertical counts of offscreen points. Separate entry and exit thresholds prevent rapid toggling. Lumi detects every frame and starts tracking new faces immediately. Seek retains its scheduled detection cadence.
 
 ### Optional 3D face calibration
 
@@ -112,9 +141,9 @@ The [offline preparation tool](export-face-camera.py) accepts an authorized refe
 
 Keep the resulting 1,322-byte `effect-face-camera-v1.npz` private and outside the repository. It contains the landmark indices and 3D coordinates used by [the pose solver](../independent-beauty/research/effect_face_camera.py). The renderer never loads the reference library. The optional calibration is separate from the Model Manager download. A malformed or linked calibration fails validation.
 
-The solver scales points to a 720 px camera width, initializes with five-point hypotheses over 51 interior landmarks, refits over 51 on the next frame and then follows 11 supports. It clears pose history on loss or a change of subject. The face fitting ONNX with 212 inputs and 442 outputs serves a different geometry pipeline. It cannot supply the missing reference SSD detector or the 120 px absolute-coordinate initialization head.
+The solver scales points to a 720 px camera width, initializes with five-point hypotheses over 51 interior landmarks, refits over 51 on the next frame and then follows 11 supports. It clears pose history on loss or a change of subject. The face fitting ONNX with 212 inputs and 442 outputs serves a different geometry pipeline.
 
-Compare the independent tracker and the solver separately. Replaying captured points tests only the camera. The end-to-end path still uses the installed detector, 160 px alignment and 120 px tracking. Close-ups, oblique faces and changes in visibility can shift sticker edges or cause different activation frames. The thermal effects and overlay clock also require chronological input for valid comparisons.
+Compare the independent tracker and the solver separately. Replaying captured points exercises only the camera. For an end-to-end comparison, feed identical input frames in timestamp order and check activation intervals, RGB error on active frames, peak differences and cold and warm timings. Check first detection, reacquisition and fast turns explicitly. Very similar full-frame means can conceal an offset around one eye or an accessory edge. A sparse timeline and a full-rate sequence can follow different capture histories.
 
 ## Measuring playback
 
