@@ -87,7 +87,8 @@ def reader(*, root, width, height, timeline=False, lumi=False):
         slot_class = EffectSlot
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
-        warmup_seed = timeline
+        continuous_detection = specialized and lumi
+        warmup_seed = timeline and not continuous_detection
         retry_on_loss = False
 
         def _load_models(self):
@@ -101,7 +102,6 @@ def reader(*, root, width, height, timeline=False, lumi=False):
 
     sequence = EffectSequence(runtime=root.parent)
     size = effect_algorithm_size(width=width, height=height, lumi=lumi)
-
 
     def detect(*, rgba):
         data, _ = sequence.update(algorithm=resize_rgba(frame=rgba, size=size))
