@@ -1,3 +1,4 @@
+import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
@@ -14,8 +15,23 @@ import { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import type { EffectSession } from "./session.js";
 
 type VisionProfile =
+	| (typeof LUMI_FACE_PROFILES)[number]
 	| (typeof FACE_PROP_PROFILES)[number]
 	| (typeof PORTRAIT_PROFILES)[number];
+
+function matteOptions({ profile }: { profile: VisionProfile }) {
+	if (profile.family === "face-prop")
+		return { backend: "portrait", short: 192 } as const;
+	switch (profile.kind) {
+		case "rgb-outline":
+		case "backdrop-trail":
+		case "portrait-overlay":
+		case "sound-wave":
+			return { backend: "portrait-effect", short: 360 } as const;
+		default:
+			return { backend: "portrait", short: 128 } as const;
+	}
+}
 
 export async function availableVision() {
 	const enabled = new Set<string>();
@@ -29,7 +45,7 @@ export async function availableVision() {
 			)
 		),
 	]);
-	for (const profile of FACE_PROP_PROFILES) {
+	for (const profile of [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES]) {
 		if (face.has(profile.effectId) && (!profile.requiresMatte || matte))
 			enabled.add(profile.effectId);
 	}
@@ -61,6 +77,7 @@ export function openVisionSession({
 		width * height > 1920 * 1080
 	)
 		throw new Error("Vision effects require input up to 1080p.");
+	const captureStart = profile.kind === "lumi-face" ? "timeline" : initialFrame;
 	const options = { width, height, signal, values };
 	const lifecycle = new AbortController();
 	const face =
@@ -68,7 +85,7 @@ export function openVisionSession({
 			? startLandmarks({
 					width,
 					height,
-					initialFrame,
+					initialFrame: captureStart,
 					signal: lifecycle.signal,
 				})
 			: undefined;
@@ -102,7 +119,7 @@ export function openVisionSession({
 		if (profile.family === "face-prop")
 			return openFaceProp({
 				...options,
-				initialFrame,
+				initialFrame: captureStart,
 				effectId: profile.effectId,
 				matteWidth: matte?.width,
 				matteHeight: matte?.height,
@@ -129,10 +146,7 @@ export function openVisionSession({
 			pending = true;
 			try {
 				if (profile.requiresMatte)
-					mask ??= startSkinWorker({
-						backend: "portrait",
-						short: profile.family === "portrait-effect" ? 128 : 192,
-					});
+					mask ??= startSkinWorker(matteOptions({ profile }));
 				const [pose, result] = await Promise.all([
 					face?.read(frame),
 					mask?.render({ width, height, rgba: frame.input }),
