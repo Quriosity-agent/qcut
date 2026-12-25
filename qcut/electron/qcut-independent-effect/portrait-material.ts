@@ -1,3 +1,4 @@
+import { portraitThermalGraph } from "./portrait-thermal.js";
 import { portraitEdgeGraph } from "./portrait-edge.js";
 import { portraitOverlayGraph } from "./portrait-overlay.js";
 import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
@@ -36,20 +37,31 @@ export async function portraitMaterial({
 			sha256,
 			signal,
 		});
-	const [script, shaders, noise, sequences] = await Promise.all([
+	const images =
+		profile.kind === "aura"
+			? [{ ...profile.noise, width: 125, height: 125 }]
+			: profile.kind === "portrait-thermal"
+				? profile.images
+				: [];
+	const [script, shaders, pixels, sequences] = await Promise.all([
 		load(profile.script),
 		Promise.all(profile.shaders.map(load)),
-		profile.kind === "aura" ? load(profile.noise) : undefined,
+		Promise.all(images.map(load)),
 		"streams" in profile ? hasTextureSequences({ profile }) : true,
 	]);
 	if (
 		!sequences ||
 		!script ||
-		noise === null ||
-		!shaders.every((b) => b !== null)
+		!shaders.every((b) => b !== null) ||
+		!pixels.every((b) => b !== null)
 	)
 		return null;
-	return { script, shaders, noise };
+	return {
+		script,
+		shaders,
+		pixels,
+		textures: images.map(({ width, height }) => ({ width, height })),
+	};
 }
 
 export async function openPortrait({
@@ -86,15 +98,19 @@ export async function openPortrait({
 		shaders: assets.shaders,
 		script: assets.script,
 	};
-	const noise = { width: 125, height: 125 };
-	const aura =
-		profile.kind === "aura"
-			? auraGraph({
+	const temporal =
+		profile.kind === "portrait-thermal"
+			? portraitThermalGraph({
 					...options,
-					noiseWidth: noise.width,
-					noiseHeight: noise.height,
+					gradient: profile.images.length > 1,
 				})
-			: undefined;
+			: profile.kind === "aura"
+				? auraGraph({
+						...options,
+						noiseWidth: assets.textures[0].width,
+						noiseHeight: assets.textures[0].height,
+					})
+				: undefined;
 	const overlay =
 		"streams" in profile
 			? portraitOverlayGraph({ ...options, profile, frameRate })
@@ -105,20 +121,20 @@ export async function openPortrait({
 			: undefined;
 	if (overlay && !streams) throw new Error("Missing portrait animation.");
 	const graph =
-		aura ??
+		temporal ??
 		overlay ??
 		(profile.kind === "rgb-outline" || profile.kind === "backdrop-trail"
 			? portraitEdgeGraph({ ...options, kind: profile.kind })
 			: instantBlurGraph(options));
-	const pixels = assets.noise
-		? [
-				await decodeEffectImage({
-					bytes: assets.noise,
-					pixels: noise.width * noise.height,
-					signal,
-				}),
-			]
-		: [];
+	const pixels = await Promise.all(
+		assets.textures.map(({ width, height }, i) =>
+			decodeEffectImage({
+				bytes: assets.pixels[i],
+				pixels: width * height,
+				signal,
+			})
+		)
+	);
 	const step = historyStep({ frameRate });
 	const plane = Buffer.alloc(maskWidth * maskHeight * 4);
 	const expanded = new Uint32Array(
@@ -135,13 +151,13 @@ export async function openPortrait({
 		material: {
 			textures: [
 				{ width: maskWidth, height: maskHeight, stream: true },
-				...(assets.noise ? [noise] : []),
+				...assets.textures,
 				...(streams?.textures ?? []),
 			],
 			passes: graph.passes,
 			clockSlots: graph.clockSlots,
 			extendedClock: true,
-			...(aura ? { history: aura.history } : {}),
+			...(temporal ? { history: temporal.history } : {}),
 		},
 		prepare: async ({ seconds, duration }) => {
 			const mask = readMask();
@@ -156,8 +172,8 @@ export async function openPortrait({
 				expanded[i] = mask.bytes[i] * 0x01010101;
 			const stamp = { seconds, duration };
 			const change = step(stamp);
-			const clock = aura
-				? [aura.historyTiming({ ...stamp, change }), Buffer.of(change)]
+			const clock = temporal
+				? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
 				: [graph.timing({ ...stamp, time: seconds })];
 			const chunks = [...clock, Buffer.of(1), plane];
 			if (!overlay || !streams) return chunks;
