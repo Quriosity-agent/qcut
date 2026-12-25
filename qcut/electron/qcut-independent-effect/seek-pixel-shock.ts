@@ -47,6 +47,42 @@ export function pixelSortSource({ bytes }: { bytes: Buffer }) {
 	return ranked;
 }
 
+// Preserve the float matrix multiplies. A sub-texel change can switch a rank
+// and move a high-contrast edge across an entire run of sorted pixels.
+function motionAxis({ span, offset }: { span: number; offset: number }) {
+	const scale = Math.fround(1 / span);
+	const center = Math.fround(scale * Math.fround(span / 2));
+	const displaced = Math.fround(scale * Math.fround(span / 2 - offset));
+	return center - displaced;
+}
+
+const motionVertex = `#version 410 core
+out vec2 vUv;
+uniform vec4 qClock;
+void main(){
+ vec2 corner=vec2(1-(gl_VertexID&1),gl_VertexID>>1);
+ gl_Position=vec4(2.*corner-1.,0.,1.);
+ gl_Position.y=-gl_Position.y;
+ vUv=corner+qClock.xy;
+}`;
+
+// Keep the source in top-down order until after mirror wrapping. Mirroring
+// the coordinate alone changes how bilinear weights round at half steps.
+const topDownInput = `#version 410 core
+out vec4 pixel;
+uniform sampler2D raw;
+void main(){
+ ivec2 p=ivec2(gl_FragCoord.xy);
+ pixel=texelFetch(raw,ivec2(p.x,textureSize(raw,0).y-1-p.y),0);
+}`;
+
+function mirrorSource({ bytes, replace }: Parameters<typeof fragment>[0]) {
+	return fragment({ bytes, replace }).replace(
+		/texture2D\(tex, (uv|fract\(uv\))\)/g,
+		"texture2D(tex,vec2(($1).x,1.-($1).y))"
+	);
+}
+
 type Settings = Pick<LayerSession, "width" | "height" | "values" | "data">;
 function shockAnimation({ width, height, values, data }: Settings) {
 	const [range = 0.5, intensity = 0.5, speed = 1 / 3] = values;
@@ -56,16 +92,17 @@ function shockAnimation({ width, height, values, data }: Settings) {
 		name: "AE",
 		tracks,
 	});
+	const screenScale = 1080 / Math.min(width, height);
 	let previous: FrameTime | undefined;
 	let state: number[] = [];
 	return (frame: FrameTime) => {
 		if (previous === frame) return state;
 		const { seconds, fade } = shockTime({ ...frame, speed });
 		const [[x, y], [u], [v], [a], ...sorts] = curves.map((c) => c({ seconds }));
-		const distance = (range * 2 * fade * Math.min(width, height)) / 1080;
+		const distance = range * 2 * fade;
 		state = [
-			((540 - x) * distance) / width,
-			((y - 960) * distance) / height,
+			motionAxis({ span: width * screenScale, offset: (540 - x) * distance }),
+			motionAxis({ span: height * screenScale, offset: (y - 960) * distance }),
 			u * 0.01 * fade,
 			v * 0.01 * fade,
 			a * 0.01 * fade,
@@ -101,17 +138,20 @@ export function pixelShockGraph(settings: Settings) {
 	const sample = shockAnimation(settings);
 	const clock = (frame: FrameTime) => sample(frame).slice(0, 5);
 	const graph = layerGraph({ width, height });
+	const source = graph.stage({
+		source: topDownInput,
+		inputs: { raw: 0 },
+		uniforms: {},
+	});
 	const moved = graph.stage({
-		source: fragment({ bytes: motion }).replace(
-			"v_uv vUv",
-			"v_uv (vUv+qClock.xy)"
-		),
-		inputs: { u_inputTex: 0 },
+		vertex: motionVertex,
+		source: mirrorSource({ bytes: motion }),
+		inputs: { u_inputTex: source },
 		uniforms: {},
 		clock,
 	});
 	const warped = graph.stage({
-		source: fragment({
+		source: mirrorSource({
 			bytes: displace,
 			replace: {
 				u_horizontalIntensity: "qClock.z",
