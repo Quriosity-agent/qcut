@@ -1,5 +1,6 @@
-"""Single-subject effect landmarks in top-left input pixels, pose in radians."""
+"""Tracked effect landmarks in top-left input pixels, pose in radians."""
 import sys
+from copy import copy
 from pathlib import Path
 
 import numpy as np
@@ -59,7 +60,7 @@ def specialized_models(*, root):
     return True
 
 
-def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False):
+def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -110,16 +111,30 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         data, _ = sequence.update(algorithm=algorithm)
         if data is None:
             return None
-        published = (s for s in sequence.slots if s.active and not s.new)
-        first = min(published, key=lambda s: s.identifier)
-        return {"faces": data["faces"][:1], "rolls": data["rolls"][:1], "metadata": first.pose,
-                "identifier": first.identifier, "camera_points": first.points.copy(), "algorithm_size": size}
+        published = sorted((s for s in sequence.slots if s.active and not s.new), key=lambda s: s.identifier)
+
+        def subject(index):
+            slot = published[index]
+            return {"faces": data["faces"][index:index+1], "rolls": data["rolls"][index:index+1],
+                    "metadata": slot.pose, "identifier": slot.identifier, "camera_points": slot.points.copy(),
+                    "algorithm_size": size}
+
+        if not multi_face:
+            return subject(0)
+        indices = range(len(published))
+        if len(published) > 2:
+            def area(i):
+                box = published[i].box
+                return box[2] * box[3]
+            indices = sorted(sorted(indices, key=area, reverse=True)[:2])
+        return [subject(i) for i in indices]
 
     detect.reset = sequence.reset
     return detect
 
 
-def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False):
+def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False):
+    cameras = {}
     previous = None
     size = effect_algorithm_size(width=width, height=height, lumi=lumi)
     while True:
@@ -128,6 +143,7 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
             return
         if command == b'R':
             detect.reset()
+            cameras.clear()
             if camera is not None:
                 camera(points=None)
             previous = None
@@ -145,12 +161,34 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
             raise EOFError("truncated effect frame")
         rgba = np.frombuffer(data, np.uint8).reshape(h, w, 4)
         result = detect(rgba=rgba)
-        current = result.get("identifier") if result is not None else None
-        # A different slot can take over without an intervening empty frame.
-        if camera is not None and previous is not None and current is not None and previous != current:
-            camera(points=None)
-        previous = current
-        sink.write(packet(result=result, width=width, height=height, camera=camera))
+        if multi_face:
+            # Slot 1 can move to slot 0 without losing its camera history.
+            # Copies share immutable calibration but own their solver state.
+            subjects = result or []
+            active = {}
+            packets = []
+            for face in subjects:
+                identifier = face["identifier"]
+                if identifier in active or len(active) >= 2:
+                    raise ValueError("invalid effect face slots")
+                tracker = cameras.get(identifier)
+                if tracker is None and camera is not None:
+                    tracker = copy(camera)
+                    tracker(points=None)
+                active[identifier] = tracker
+                packets.append(packet(result=face, width=width, height=height, camera=tracker))
+            cameras = active
+            if len(packets) < 2:
+                blank = packet(result=None, width=width, height=height, camera=camera)
+                packets.extend([blank] * (2 - len(packets)))
+            sink.write(b"".join(packets))
+        else:
+            current = result.get("identifier") if result is not None else None
+            # A different slot can take over without an intervening empty frame.
+            if camera is not None and previous is not None and current is not None and previous != current:
+                camera(points=None)
+            previous = current
+            sink.write(packet(result=result, width=width, height=height, camera=camera))
         del data, rgba, result
         sink.flush()
 
@@ -172,6 +210,7 @@ if __name__ == "__main__":
             solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
         camera = load_camera(root=root, width=w, height=h, solve=solve)
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
-          managed="--managed-frames" in flags, lumi="--lumi-face" in flags,
+          multi_face="--multi-face" in flags, managed="--managed-frames" in flags, lumi="--lumi-face" in flags,
           detect=reader(root=root, width=w, height=h, timeline="timeline" in flags,
+                        multi_face="--multi-face" in flags,
                         lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags))
