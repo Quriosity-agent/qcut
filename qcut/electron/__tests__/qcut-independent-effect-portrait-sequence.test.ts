@@ -33,6 +33,11 @@ describe("segmented sequence materials", () => {
 				expect(g.indices({ seconds: i / 4 })).toEqual([n, n]);
 		}
 	});
+	it("keeps the double precision confetti clock at three seconds", () => {
+		expect(graph({ profile: confetti }).indices({ seconds: 3 })).toEqual([
+			104, 104,
+		]);
+	});
 	it("separates the static glow and looping heart, even on reverse seeks", () => {
 		const g = graph({ profile: love });
 		expect(g.indices({ seconds: 3 })).toEqual([0, 6]);
