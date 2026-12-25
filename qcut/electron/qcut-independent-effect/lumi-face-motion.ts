@@ -18,7 +18,8 @@ export function faceCompositionTime({ profile, seconds, speed }: Clock) {
 			: undefined;
 	const [min, max] = profile.speedRange ?? [0.5, 2];
 	const multiplier = rate === undefined ? 1 : min + (max - min) * rate;
-	const time = seconds * multiplier;
+	const timestamp = profile.clip ? Math.round(seconds * 1e6) / 1e6 : seconds;
+	const time = timestamp * multiplier;
 	if (!Number.isSafeInteger(Math.floor(time * 1000)))
 		throw new RangeError("Face animation time out of range.");
 	return profile.loopSeconds ? time % profile.loopSeconds : time;
@@ -58,12 +59,13 @@ function faceFrames({
 			profile.sequenceClock === "repeat"
 				? mapped % frames
 				: Math.min(mapped, frames - 1);
-		// The 25 fps decoder loses its one-frame priming delay on the first source wrap.
+		// A source wrap clears the decoder delay. At 30 fps a sparse
+		// seek past frame zero retains it until the decoder reaches zero.
 		const primed =
-			fps === 25 &&
 			!!previous &&
 			seconds >= previous.seconds &&
-			(previous.primed || target < previous.target);
+			(previous.primed ||
+				(target < previous.target && (fps === 25 || target < 1)));
 		const index = Math.max(0, Math.floor(target) - Number(!primed));
 		return { indices: [index], position: { seconds, target, primed } };
 	}
