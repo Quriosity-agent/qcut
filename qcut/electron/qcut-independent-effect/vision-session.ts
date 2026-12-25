@@ -1,3 +1,4 @@
+import { landmarkSize, landmarkSampler } from "./landmark-frame.js";
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
@@ -41,6 +42,40 @@ function matteOptions({ profile }: { profile: VisionProfile }) {
 		default:
 			return { backend: "portrait", short: 128 } as const;
 	}
+}
+
+// Match filter_portrait.prepare so the shader can compile during the first mask inference.
+export function portraitLayout({
+	width,
+	height,
+	short,
+}: {
+	width: number;
+	height: number;
+	short: 128 | 192 | 360;
+}) {
+	const portrait = width < height;
+	const small = Math.min(width, height),
+		large = Math.max(width, height);
+	const fitted = short === 360 || (short === 128 && portrait);
+	const edge = Math.min(small, portrait ? 192 : 224);
+	const lumi = short === 360;
+	const size = fitted
+		? landmarkSize({ width: small, height: large, lumi })
+		: { width: edge, height: Math.floor((large * edge) / small) };
+	const long = Math.min(
+		256,
+		16 * Math.round(Math.floor((128 * size.height) / size.width) / 16)
+	);
+	const sample =
+		portrait && fitted ? landmarkSampler({ width, height, lumi }) : undefined;
+	return {
+		mask: portrait
+			? { width: 128, height: long }
+			: { width: long, height: 128 },
+		input: sample ? size : { width, height },
+		sample,
+	};
 }
 
 export async function availableVision() {
@@ -93,8 +128,12 @@ export function openVisionSession({
 	const sameFrame =
 		profile.kind === "lumi-face" || profile.kind === "seek-face";
 	const captureStart = sameFrame ? "timeline" : initialFrame;
-	const options = { width, height, signal, values };
 	const lifecycle = new AbortController();
+	const options = { width, height, signal: lifecycle.signal, values };
+	const sampling = matteOptions({ profile });
+	const layout = profile.requiresMatte
+		? portraitLayout({ width, height, short: sampling.short })
+		: undefined;
 	const face =
 		profile.family === "face-prop"
 			? startLandmarks({
@@ -108,7 +147,7 @@ export function openVisionSession({
 				})
 			: undefined;
 	let mask: ReturnType<typeof startSkinWorker> | undefined;
-	let renderer: EffectSession | undefined;
+	let renderer: Promise<EffectSession> | undefined;
 	let matte: SkinMaskFrame | undefined;
 	let sample: FacePropSample | null = null;
 	let pending = false;
@@ -123,7 +162,10 @@ export function openVisionSession({
 			const finishedFace = face?.close();
 			lifecycle.abort();
 			closing = Promise.all([
-				renderer?.close(),
+				renderer?.then(
+					(scene) => scene.close(),
+					() => {}
+				),
 				finishedFace,
 				mask?.dispose(),
 			]).then(() => {});
@@ -135,22 +177,28 @@ export function openVisionSession({
 		void close().catch(() => {});
 	}
 	signal.addEventListener("abort", abort, { once: true });
+	function rendererForFrame() {
+		renderer ??= setup();
+		return renderer;
+	}
 	async function setup() {
+		lifecycle.signal.throwIfAborted();
 		if (profile.family === "face-prop")
 			return openFaceProp({
 				...options,
 				initialFrame: captureStart,
 				effectId: profile.effectId,
-				matteWidth: matte?.width,
-				matteHeight: matte?.height,
+				matteWidth: layout?.mask.width,
+				matteHeight: layout?.mask.height,
 				faceAbsent: () => !sample,
 				readFace: async () => sample,
 			});
+		if (!layout) throw new Error("Missing portrait layout.");
 		return openPortrait({
 			...options,
 			frameRate,
 			profile,
-			first: readMask(),
+			first: layout.mask,
 			readMask,
 		});
 	}
@@ -166,13 +214,23 @@ export function openVisionSession({
 				throw new Error("Invalid vision frame.");
 			pending = true;
 			try {
-				if (profile.requiresMatte)
-					mask ??= startSkinWorker(matteOptions({ profile }));
-				const [pose, result] = await Promise.all([
+				if (profile.requiresMatte) mask ??= startSkinWorker(sampling);
+				const [pose, result, scene] = await Promise.all([
 					face?.read(frame),
-					mask?.render({ width, height, rgba: frame.input }),
+					layout &&
+						mask?.render({
+							...layout.input,
+							rgba: layout.sample?.(frame) ?? frame.input,
+						}),
+					rendererForFrame(),
 				]);
 				lifecycle.signal.throwIfAborted();
+				if (
+					layout &&
+					(result?.width !== layout.mask.width ||
+						result.height !== layout.mask.height)
+				)
+					throw new Error("Unexpected portrait mask dimensions.");
 				matte = result;
 				sample = pose ? { ...pose, matte: matte?.bytes } : null;
 				if (
@@ -181,14 +239,7 @@ export function openVisionSession({
 					profile.material?.backdrop
 				)
 					sample = { points: [], matte: matte?.bytes };
-				if (!renderer) {
-					renderer = await setup();
-					if (closing) {
-						await renderer.close();
-						throw new Error("Vision session closed during startup.");
-					}
-				}
-				return await renderer.draw(frame);
+				return await scene.draw(frame);
 			} catch (error) {
 				lifecycle.abort();
 				await close();
