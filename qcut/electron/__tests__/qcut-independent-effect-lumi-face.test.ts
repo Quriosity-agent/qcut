@@ -1,10 +1,14 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
-import { faceSpriteIndices } from "../qcut-independent-effect/lumi-face-motion.js";
+import {
+	createFaceClock,
+	faceSpriteIndices,
+} from "../qcut-independent-effect/lumi-face-motion.js";
 import { projectFaceProps } from "../qcut-independent-effect/face-prop-transform.js";
 import { effectControls } from "../qcut-independent-effect/profiles.js";
 
+import { faceLayerKeyframes } from "../qcut-independent-effect/lumi-face-keyframes.js";
 function lookup({ name }: { name: string }) {
 	const profile = LUMI_FACE_PROFILES.find((item) => item.name === name);
 	if (!profile) throw new Error("Missing face preset");
@@ -38,7 +42,7 @@ describe("Lumi face capture", () => {
 		expect(sprites.length).toBeGreaterThan(0);
 		expect(sprites.length).toBeLessThanOrEqual(4);
 		expect(new Set(sprites.map((s) => s.source))).toEqual(
-			new Set(streams.map((_, index) => index))
+			new Set(profile.clip ? [0] : streams.map((_, index) => index))
 		);
 		for (const key of ["defaultValue", "minimum", "maximum"] as const) {
 			const planes = project({
@@ -84,6 +88,59 @@ describe("Lumi face capture", () => {
 			0, 1, 2, 3, 4, 5, 6, 7,
 		]);
 		expect(indices({ name: "圣诞帽" })).toEqual(Array(8).fill(0));
+	});
+	it("keeps split alpha decoders local to the clip and resets on a backwards seek", () => {
+		const profile = lookup({ name: "雪花光环" });
+		const clock = createFaceClock();
+		const at = (seconds: number) => clock({ profile, seconds })[0];
+		expect([0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(at)).toEqual([
+			0, 5, 11, 18, 24, 30, 36, 6, 12,
+		]);
+		expect(at(2)).toBe(12);
+		expect(at(0.25)).toBe(5);
+		expect(createFaceClock()({ profile, seconds: 2 })).toEqual([11]);
+	});
+	it("waits for a decoded wrap even when the authored video is shorter than one sampling step", () => {
+		const profile = lookup({ name: "福气光环" });
+		const clock = createFaceClock();
+		expect(
+			Array.from({ length: 6 }, (_, i) => clock({ profile, seconds: i / 2 })[0])
+		).toEqual([0, 1, 4, 6, 0, 3]);
+	});
+	it("rounds video presentation times to microseconds before composition wrapping", () => {
+		const profile = lookup({ name: "乌云惊雷" });
+		const clock = createFaceClock();
+		expect(
+			[88, 89, 90, 91].map((i) => clock({ profile, seconds: i / 30 })[0])
+		).toEqual([87, 0, 1, 2]);
+	});
+	it("evaluates the animated ear pivot and the bounce before looping", () => {
+		const ear = faceLayerKeyframes({
+			animation: "message",
+			seconds: 0.25,
+			layer: 1,
+			size: 1.768953,
+		});
+		expect(ear.opacity).toBeCloseTo(0.07845725, 6);
+		expect(ear.size).toBeCloseTo(1.02291167, 6);
+		expect(
+			faceLayerKeyframes({
+				animation: "message",
+				seconds: 0.25,
+				layer: 0,
+				size: 1,
+			}).opacity
+		).toBe(0);
+		expect(
+			faceLayerKeyframes({
+				animation: "bounce",
+				seconds: 0.25,
+				layer: 0,
+				size: 1.6,
+			}).size
+		).toBeCloseTo(1.42861153, 6);
+		const profile = lookup({ name: "嘿嘿" });
+		expect(faceSpriteIndices({ profile, seconds: 2.97 })).toEqual([0, 0]);
 	});
 	it("rejects invalid frame requests", () => {
 		const profile = lookup({ name: "双马尾" });
