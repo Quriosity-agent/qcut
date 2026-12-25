@@ -1,3 +1,4 @@
+import { multiFaceEnabled } from "./multi-face.js";
 import { landmarkSize, landmarkSampler } from "./landmark-frame.js";
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
@@ -137,6 +138,7 @@ export function openVisionSession({
 	const face =
 		profile.family === "face-prop"
 			? startLandmarks({
+					multiFace: multiFaceEnabled({ effectId: profile.effectId }),
 					cameraLibrary,
 					lumi: sameFrame && !eyes,
 					continuousDetection: eyes,
