@@ -9,6 +9,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from alignment_crop_transform import _solve_endpoints
 from alignment_sampling import inverse_forward
 from facefitting_input import fma32
 
@@ -79,6 +80,17 @@ def inverse_mapping(*, forward):
     if not np.isfinite(result).all() or np.max(np.abs(result)) > 32768:
         raise ValueError("mapping inverse exceeds budget")
     return result
+
+
+def effect_acquisition_transform(*, points):
+    # Only the first effect crop uses the two midpoints. Caching this
+    # transform would skip the full mean-face fit on the next frame.
+    (x, y), (u, v) = anchors(points=points)
+    matrix = np.array([[x, -y, 1, 0], [y, x, 0, 1], [u, -v, 1, 0], [v, u, 0, 1]], np.float32)
+    target = np.array([60, 60 - 120 / 7, 60, 60 + 120 / 7], np.float32)
+    scale, turn, tx, ty = _solve_endpoints(matrix=matrix, target=target)
+    forward = np.array([[scale, -turn, tx], [turn, scale, ty]], np.float32)
+    return forward, inverse_mapping(forward=forward)
 
 
 def fit(*, source, target):
