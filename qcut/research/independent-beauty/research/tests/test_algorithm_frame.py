@@ -5,10 +5,40 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from algorithm_frame import resize_rgba
+from algorithm_frame import axis, resize_rgba
 
 
 class AlgorithmFrameTest(unittest.TestCase):
+    def test_packed_gathers_match_staged_full_precision_reference(self):
+        rng = np.random.default_rng(37)
+        source = rng.integers(0, 256, (1920, 1080, 4), np.uint8)
+        source[..., 3] = 255
+        source.flags.writeable = False
+        for frame, size in [(source, (128, 227)), (source, (192, 341)),
+                            (source[:227, :128].copy(), (128, 224)),
+                            (source[:30, :23, ::-1], (36, 45)),
+                            (source[::-11, ::-8], (127, 223)),
+                            (source[:40, :1], (1, 53))]:
+            for coordinate in ("half-pixel", "asymmetric", "align-corners"):
+                for rounding in ("floor", "even"):
+                    with self.subTest(shape=frame.shape, size=size,
+                                      coordinate=coordinate, rounding=rounding):
+                        options = dict(coordinate=coordinate, weight_rounding=rounding)
+                        x0, x1, u, v = axis(source=frame.shape[1], target=size[0],
+                                            bits=11, **options)
+                        y0, y1, w, z = axis(source=frame.shape[0], target=size[1],
+                                            bits=11, **options)
+
+                        def row_product(indices, weights):
+                            left = frame[indices[:, None], x0] * u[:, None]
+                            right = frame[indices[:, None], x1] * v[:, None]
+                            return (((left + right) >> 4) * weights[:, None, None]) >> 16
+
+                        expected = (row_product(y0, w) + row_product(y1, z) + 2) >> 2
+                        actual = resize_rgba(frame=frame, size=size, **options)
+                        self.assertEqual(actual.dtype, np.uint8)
+                        np.testing.assert_array_equal(actual, expected)
+
     def test_odd_stride_matches_staged_q11(self):
         rng = np.random.default_rng(181)
         for height, width, dy, dx in [(1920, 1080, 3, 3), (640, 480, 1, 1),
