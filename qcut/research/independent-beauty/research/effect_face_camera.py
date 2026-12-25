@@ -161,7 +161,7 @@ class FaceCamera:
         self.guess = rvec, tvec
         return _transform(state=self.previous)
 
-    def __call__(self, *, points):
+    def __call__(self, *, points, algorithm_size=None):
         import cv2
 
         if points is None:
@@ -170,7 +170,19 @@ class FaceCamera:
         points = np.asarray(points, dtype=np.float32)
         if points.shape != (106, 2) or not np.isfinite(points).all() or np.abs(points).max() > 1e6:
             raise ValueError("expected 106 finite, bounded pixel pairs")
-        image = points[self.indices] * self.scale
+        image = points[self.indices]
+        if algorithm_size is None:
+            image = image * self.scale
+        else:
+            # The reciprocal and bottom-up Y conversion round before projection.
+            # A single ULP can select a different five-point pose.
+            size = np.asarray(algorithm_size, np.float32)
+            if size.shape != (2,) or not np.isfinite(size).all() or np.min(size) < 1 or np.max(size) > 4096:
+                raise ValueError("invalid face algorithm dimensions")
+            image[:, 1] = size[1] - image[:, 1]
+            image *= np.float32(1) / size
+            image[:, 1] = 1 - image[:, 1]
+            image *= np.float32([720, 2 * self.camera[1, 2]])
         pivot = image[_PIVOT].mean(axis=0)
         image = np.float32((image - pivot).astype(np.float64) * 1.1 + pivot)
         result = None
