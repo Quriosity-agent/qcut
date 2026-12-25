@@ -53,15 +53,23 @@ export function rippleStrobePlan({
 		}),
 	});
 	const screen = screenParams({ width, height });
+	// The depth prepass and both glows share the narrow intermediate. The final displacement uses a quarter-resolution target.
+	const w = Math.min(width, 360);
+	const size = {
+		width: w,
+		height: Math.max(1, Math.floor((height * w) / width)),
+	};
+	const reduced = screenParams(size);
 	const matte = graph.stage({
 		source: fragment({ bytes: fit }),
 		inputs: { _MainTex: -1 },
 		uniforms: { u_ScreenParams: screen },
 	});
 	const horiz = graph.stage({
+		...size,
 		source: fragment({ bytes: x }),
 		inputs: { inputImageTexture: matte },
-		uniforms: { u_ScreenParams: screen, blurSize: 2 },
+		uniforms: { u_ScreenParams: reduced, blurSize: 2 },
 	});
 	const quarter = {
 		width: Math.max(1, Math.floor(width / 4)),
@@ -132,8 +140,7 @@ export function rippleStrobePlan({
 	const level = track({ name: "ADBE_IE_4b0df5c7b7f7374f12ba496-0003_1_2" });
 	const under = kineticGlow({
 		graph,
-		width,
-		height,
+		...size,
 		stages: stages.slice(8, 12),
 		layer: haze,
 		whiteRamp: true,
@@ -143,17 +150,18 @@ export function rippleStrobePlan({
 		threshold: () => 0.86,
 		intensity: (f) => level(f) * brightness,
 	});
+	Object.assign(graph.passes[under - 4], size);
 	graph.passes[under - 1].uniforms.u_colorB = [
 		0.80392158, 0.73333329, 0.886274517,
 	];
-	const w = Math.min(width, 360);
+
 	const strength = track({ name: "ADBE_IE_6bef21f3d8718ceb19fdaaf-0001_1_3" });
 	const lit = splitChannelGlow({
 		plan: { graph, width, height },
 		layer: under,
 		materials: stages.slice(12, 18),
 		brightness: (f) => strength(f) * brightness,
-		size: { width: w, height: Math.max(1, Math.floor((height * w) / width)) },
+		size,
 		spread: 0.398,
 		threshold: 0.29,
 		channels: [1, 1.2, 1.4, 1],
