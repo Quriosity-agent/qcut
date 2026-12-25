@@ -1,3 +1,4 @@
+import { isTemplate } from "./independent-template-inputs";
 import type { JianyingAdjustValue } from "@/types/effects";
 import type { TimelineTrack } from "@/types/timeline";
 
@@ -33,6 +34,7 @@ function buildEffectPassOutputPath({
 export interface JianyingEffectExportRequest {
 	backend?: "independent";
 	targetElementId?: string;
+	templateTrackId?: string;
 	effectId: string;
 	packageHash: string;
 	startSeconds: number;
@@ -82,6 +84,12 @@ export function collectJianyingEffectRequests({
 				const target =
 					element.type === "effect" ? element.targetElementId : element.id;
 				requests.push({
+					...(independent &&
+					includeTargets &&
+					!target &&
+					isTemplate({ effectId: effect.presetId })
+						? { templateTrackId: track.id }
+						: {}),
 					...(independent && includeTargets && target
 						? { targetElementId: target }
 						: {}),
