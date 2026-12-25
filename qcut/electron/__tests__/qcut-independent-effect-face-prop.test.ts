@@ -65,12 +65,16 @@ vi.mock("../qcut-independent-effect/seek-stream.js", () => ({
 }));
 vi.mock("../qcut-independent-effect/lumi-session.js", () => ({
 	openFrameWorker: ({
+		bypass,
 		prepare,
 	}: {
 		prepare: (frame: ReturnType<typeof request>) => Promise<Buffer[]>;
+		bypass?: (frame: ReturnType<typeof request>) => boolean;
 	}) => ({
 		draw: async (frame: ReturnType<typeof request>) =>
-			Buffer.concat(await prepare(frame)),
+			bypass?.(frame)
+				? Buffer.from(frame.input)
+				: Buffer.concat(await prepare(frame)),
 		close: async () => {},
 	}),
 }));
@@ -156,11 +160,16 @@ describe("tracked face props", () => {
 			new Set([
 				hammer.effectId,
 				tired.effectId,
-				...LUMI_FACE_PROFILES.map((p) => p.effectId),
+				...FACE_PROP_PROFILES.filter((p) => p.kind === "seek-face").map(
+					(p) => p.effectId
+				),
+				...LUMI_FACE_PROFILES.filter((p) => !p.requiresMatte || p.clip).map(
+					(p) => p.effectId
+				),
 			])
 		);
 		expect(
-			FACE_PROP_PROFILES.map((p) =>
+			FACE_PROP_PROFILES.filter((p) => p.kind === "face-prop").map((p) =>
 				p.streams.map((s) => [s.fps, s.hold, s.strips[0].frames])
 			)
 		).toEqual([
@@ -177,6 +186,24 @@ describe("tracked face props", () => {
 		]);
 	});
 
+	it("bypasses GPU work on absent unmasked faces without hiding the next capture", async () => {
+		let absent = true;
+		const readFace = vi.fn(async () => sample());
+		const session = await openFaceProp({
+			...options(),
+			readFace,
+			faceAbsent: () => absent,
+		});
+		const first = request({ seconds: 0 });
+		const result = await session.draw(first);
+		expect(result).toEqual(Buffer.from(first.input));
+		expect(result.buffer).not.toBe(first.input.buffer);
+		expect(readFace).not.toHaveBeenCalled();
+		absent = false;
+		await session.draw(request({ seconds: 0.1 }));
+		expect(readFace).toHaveBeenCalledOnce();
+		await session.close();
+	});
 	it("validates all pose inputs, allows off-screen points and hides a degenerate frame", () => {
 		const points = [...sample().points];
 		points[0] = { x: -10, y: 640 };
