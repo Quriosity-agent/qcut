@@ -1,0 +1,83 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from effect_face_camera import CALIBRATION, FaceCamera, load_camera
+
+
+class FaceCameraTest(unittest.TestCase):
+    def setUp(self):
+        # Synthetic non-coplanar supports. A private calibration is never a test fixture.
+        self.indices = np.arange(51, dtype="<i4")
+        self.xyz = np.random.default_rng(31).uniform(-1, 1, (51, 3)).astype("<f4")
+        self.pose = FaceCamera(width=720, height=960, indices=self.indices, xyz=self.xyz)
+        self.points = np.zeros((106, 2), np.float32)
+        projected = 1280 * self.xyz[:, :2] * [1, -1] / (16 - self.xyz[:, 2:])
+        center = projected[[22, 25, 31, 37]].mean(0)
+        self.points[self.indices] = (projected - center) / 1.1 + center + [360, 480]
+
+    def test_perspective_and_coordinate_convention(self):
+        position = np.zeros(3)
+        for _ in range(5):
+            result = self.pose(points=self.points)
+            self.assertEqual(result.dtype, np.float32)
+            rotation = result[:9].reshape(3, 3)
+            np.testing.assert_allclose(rotation.T @ rotation, np.eye(3), atol=1e-6)
+            self.assertAlmostEqual(float(np.linalg.det(rotation)), 1.0, places=5)
+            self.assertGreater(result[0], .99)
+            self.assertGreater(result[4], .99)
+            delta = np.array([.1, 0, -16]) - position
+            scale = np.array([.01, .01, 1])
+            position += delta * (1 - np.exp(-np.sqrt(np.abs(delta) / scale)))
+            np.testing.assert_allclose(result[9:], position, atol=1e-5)
+
+    def test_acquisition_tracking_and_loss(self):
+        import cv2
+
+        with patch.object(cv2, "solvePnPRansac", wraps=cv2.solvePnPRansac) as seed, \
+                patch.object(cv2, "solvePnP", wraps=cv2.solvePnP) as update:
+            first = self.pose(points=self.points)
+            self.pose(points=self.points)
+            self.pose(points=self.points)
+            self.assertEqual([len(call.args[0]) for call in update.call_args_list], [51, 11])
+            self.assertIsNone(self.pose(points=None))
+            np.testing.assert_equal(self.pose(points=self.points), first)
+            self.assertEqual(seed.call_count, 2)
+            self.assertEqual(len(seed.call_args.args[0]), 51)
+
+    def test_bad_measurements_clear_history(self):
+        self.pose(points=self.points)
+        self.assertIsNone(self.pose(points=self.points * 0))
+        self.assertIsNone(self.pose.guess)
+        with patch("cv2.solvePnPRansac", return_value=(False, None, None, None)):
+            self.assertIsNone(self.pose(points=self.points))
+        self.assertIsNotNone(self.pose(points=self.points))
+        for points in (self.points[:105], np.full_like(self.points, np.inf)):
+            with self.assertRaises(ValueError):
+                self.pose(points=points)
+
+    def test_resolution_invariance(self):
+        other = FaceCamera(width=1440, height=1920, indices=self.indices, xyz=self.xyz)
+        for _ in range(4):
+            np.testing.assert_equal(other(points=self.points * 2), self.pose(points=self.points))
+
+    def test_rejects_untrusted_geometry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / CALIBRATION
+            for data in (b"bad", b"x" * 4097):
+                path.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    load_camera(root=root, width=720, height=960)
+            np.savez(path, indices=self.indices, xyz=self.xyz)
+            with self.assertRaisesRegex(ValueError, "unsupported"):
+                load_camera(root=root, width=720, height=960)
+
+
+if __name__ == "__main__":
+    unittest.main()
