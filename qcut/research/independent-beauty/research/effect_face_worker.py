@@ -142,7 +142,12 @@ if __name__ == "__main__":
     if "--face-camera" in flags:
         from effect_face_camera import load_camera
 
-        camera = load_camera(root=root, width=w, height=h)
+        solve = None
+        if "--camera-library" in flags:
+            from effect_face_epnp import load_solver
+
+            solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
+        camera = load_camera(root=root, width=w, height=h, solve=solve)
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
           detect=reader(root=root, width=w, height=h, timeline="timeline" in flags,
                         lumi="--lumi-face" in flags))
