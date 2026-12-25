@@ -1,8 +1,47 @@
+import { orbitLens, orbitTransform } from "./layer-orbit.js";
 import type { FlightPlan } from "./layer-flight.js";
 import { layerAnimation } from "./layer-animation.js";
 import { fragment } from "./seek-graph.js";
 import { cascadeGlow } from "./layer-cascade-glow.js";
 import { layerShader, type FrameTime } from "./layer-composition.js";
+
+function shakeMatrix({
+	lens: {
+		aspect,
+		depth,
+		rayScale: [rx, ry],
+	},
+	x,
+	y,
+	scale,
+	angle,
+	strength,
+}: {
+	lens: ReturnType<typeof orbitLens>;
+	x: number;
+	y: number;
+	scale: number;
+	angle: number;
+	strength: number;
+}) {
+	const f = Math.fround;
+	const [, , c, s] = orbitTransform({
+		scale: 100 + (f(scale) - 100) * strength,
+		angle: f(angle) * strength,
+	});
+	const tx = f(((f(x) - 540) / 540) * aspect * strength);
+	const ty = f(((960 - f(y)) / 960) * strength);
+	return [
+		f(c * f(aspect)) / rx,
+		-s / rx,
+		f(s * f(aspect)) / ry,
+		c / ry,
+		tx / rx,
+		ty / ry,
+		0,
+		depth,
+	];
+}
 
 export function chromaticFlight({
 	graph,
@@ -43,15 +82,34 @@ export function chromaticFlight({
 		},
 		clock: (f) => [heightChannel(f) * amount(f)],
 	});
-	let layer = graph.place({
-		layer: bulged,
-		edge: "mirror",
-		pose: (f) => ({
-			x: 0.5 + ((px(f) - 540) * amount(f)) / 1080,
-			y: 0.5 - ((py(f) - 960) * amount(f)) / 1920,
-			scale: 1 + ((scale(f) - 100) * amount(f)) / 100,
-			angle: angle(f) * amount(f),
+	const lens = orbitLens({ width, height });
+	// Interpolate the mirrored plane before applying the hard glow threshold.
+	let layer = graph.stage({
+		vertex: `#version 410 core
+uniform vec4 qClock,qExtra;
+out vec2 vUv;
+void main(){
+ vec2 p = (vec2(1-(gl_VertexID&1),gl_VertexID>>1)*2.-1.)*10.;
+ vUv = .5+p*.5;
+ gl_Position=vec4(dot(p,qClock.xy)+qExtra.x,dot(p,qClock.zw)+qExtra.y,qExtra.zw);
+}`,
+		source: layerShader({
+			body: `uniform sampler2D layer;
+void main(){
+ pixel=texture(layer,abs(mod(vUv-1.,2.)-1.));
+}`,
 		}),
+		inputs: { layer: bulged },
+		uniforms: {},
+		clock: (f) =>
+			shakeMatrix({
+				lens,
+				x: px(f),
+				y: py(f),
+				scale: scale(f),
+				angle: angle(f),
+				strength: amount(f),
+			}),
 	});
 
 	// The native Metal pass tints the two solids with opacity only. The range slider still scales opacity.
