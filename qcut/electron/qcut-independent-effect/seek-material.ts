@@ -1,3 +1,4 @@
+import { openGlassCountdown } from "./layer-glass-countdown.js";
 import { openLoFi } from "./layer-lo-fi.js";
 import { openNewspaper } from "./layer-newspaper.js";
 import { openPiano } from "./layer-piano.js";
@@ -476,6 +477,7 @@ export async function openSeekSession({
 	if (profile.kind === "round-monitor") return openRoundMonitor(session);
 	if (profile.kind === "butterfly-window") return openWindow(session);
 	if (profile.kind === "waterfall") return openWaterfall(session);
+	if (profile.kind === "glass-countdown") return openGlassCountdown(session);
 	if (profile.kind === "lo-fi") return openLoFi(session);
 	if (profile.kind === "newspaper-tear") return openNewspaper(session);
 	if (profile.kind === "piano-flow") return openPiano(session);
