@@ -171,7 +171,7 @@ export function startLandmarks({
 		...(camera && cameraLibrary ? [cameraLibrary] : []),
 	];
 	const key = JSON.stringify([args, files.map((file) => identity({ file }))]);
-	const sample = landmarkSampler({ width, height, lumi });
+	const sample = landmarkSampler({ width, height, lumi, multiFace });
 	const worker = acquireLandmarks({
 		python: paths.python,
 		args,
