@@ -1,3 +1,4 @@
+import { textureRouter } from "./template-textures.js";
 import { cubeGraph } from "./cube-stream.js";
 import { multiFlatGraph } from "./multi-flat.js";
 import { multiMemoryGraph, selectMemoryImages } from "./multi-memory.js";
@@ -67,7 +68,7 @@ export async function openMultiSession({
 	};
 	const graph = create(options);
 	const refresh = Buffer.from([1]);
-	const size = width * height * 4;
+	const route = textureRouter({ count, size: width * height * 4 });
 	return openFrameWorker({
 		file,
 		width,
@@ -75,24 +76,17 @@ export async function openMultiSession({
 		signal,
 		pixels: [...images.map((image) => image.rgba), ...graph.geometry],
 		material: {
+			routedInputs: count,
 			textures,
 			passes: graph.passes,
 			extendedClock: true,
 			clockSlots: graph.clockSlots,
 		},
 		prepare: async ({ seconds, duration, input, slots }) => {
-			if (slots && slots.length !== count)
-				throw new Error("Incorrect template input count.");
 			const packets: Uint8Array[] = [
 				graph.timing({ time: seconds, seconds, duration }),
+				...route({ input, slots }),
 			];
-			// A clip-attached effect binds its parent to every input, including cover previews.
-			for (let index = 0; index < count; index++) {
-				const frame = slots ? slots[index] : input;
-				if (!(frame instanceof Uint8Array) || frame.byteLength !== size)
-					throw new Error("Invalid template input plane.");
-				packets.push(refresh, frame);
-			}
 			if (video) packets.push(refresh, video.frame({ seconds }));
 			return packets;
 		},
