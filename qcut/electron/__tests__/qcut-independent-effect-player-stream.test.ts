@@ -3,7 +3,6 @@ import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { openPlayerAudio } from "../qcut-independent-effect/player-audio.js";
 import {
-	PLAYER_RATE,
 	PLAYER_WINDOW,
 	playerAnalyzer,
 	spectrumBands,
@@ -73,9 +72,9 @@ describe("player audio stream", () => {
 			],
 		});
 		const args = media.startFilterLabFfmpeg.mock.lastCall?.[0].args as string[];
-		expect(args[args.indexOf("-ss") + 1]).toEqual(String(offset / PLAYER_RATE));
-		expect(args[args.indexOf("-t") + 1]).toEqual(
-			String((length - offset) / PLAYER_RATE)
+		expect(args).not.toContain("-ss");
+		expect(args[args.indexOf("-af") + 1]).toContain(
+			`atrim=start_sample=${offset}:end_sample=${length},asetpts=N/SR/TB`
 		);
 		const frames = Array.from({ length: end - first }, (_, frame) => frame);
 		await frames.reduce(async (previous, frame) => {
