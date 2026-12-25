@@ -2734,13 +2734,13 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 6996,
-			"sha256": "57bae766b20185463889fd311538ca2474ab4a374b9d2706bbcb232e4dad4e48"
+			"bytes": 7256,
+			"sha256": "59eabbc8e78e53bd0fc55a9ee49649d5f9a11b765134d19e1e431d01b284f84d"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 2843,
-			"sha256": "ac9c02ab722a92a714a0b4f02faa51f84fa321940f61ee2f1d74b6d1f8f19551"
+			"bytes": 3117,
+			"sha256": "be7734de65333c17a8b4f5b872e35c0c328b216e721696d04b8dd27d3a4ecffa"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2806,6 +2806,16 @@
 			"path": "research/tests/test_effect_face_worker.py",
 			"bytes": 4009,
 			"sha256": "5110e462b2af7e12950d7743086b9fd4baab748d8a40d6d0e63db7d0d4acce06"
+		},
+		{
+			"path": "research/filter_portrait_head.py",
+			"bytes": 2801,
+			"sha256": "7d11716302b5d974a29ab0521b69d0f0841757feed61c22fc6135a339cc15c63"
+		},
+		{
+			"path": "research/tests/test_filter_portrait_head.py",
+			"bytes": 3707,
+			"sha256": "5abb04a3b6f50e1d98cc1fdf7cf9b4b9fb8f1342abf2741b96b344de9f3c6933"
 		}
 	],
 	"importPatches": [
@@ -3724,6 +3734,13 @@
 				"research/filter_portrait.py"
 			],
 			"reason": "Share local face alignment and portrait sampling with the independent effect renderer."
+		},
+		{
+			"files": [
+				"research/filter_portrait_head.py",
+				"research/tests/test_filter_portrait_head.py"
+			],
+			"reason": "Add optional portrait presence scoring for video effects using a private classification head."
 		}
 	],
 	"sourceWorkingTreeStatus": [
