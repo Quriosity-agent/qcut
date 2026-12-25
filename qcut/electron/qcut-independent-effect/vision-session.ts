@@ -63,6 +63,7 @@ export async function availableVision() {
 }
 
 export function openVisionSession({
+	cameraLibrary,
 	profile,
 	width,
 	height,
@@ -78,6 +79,7 @@ export function openVisionSession({
 	values: readonly (number | undefined)[];
 	signal: AbortSignal;
 	initialFrame: "timeline" | "native";
+	cameraLibrary?: string;
 }): EffectSession {
 	signal.throwIfAborted();
 	if (
@@ -91,6 +93,7 @@ export function openVisionSession({
 	const face =
 		profile.family === "face-prop"
 			? startLandmarks({
+					cameraLibrary,
 					lumi: profile.kind === "lumi-face",
 					width,
 					height,
