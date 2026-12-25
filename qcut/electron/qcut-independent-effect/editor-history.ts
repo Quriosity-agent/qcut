@@ -129,11 +129,12 @@ export async function renderCover({
 	history: number;
 	signal: AbortSignal;
 }) {
-	const { frame, durationSeconds: duration } = request.effects[0];
+	const { frame, durationSeconds: duration, spectrum } = request.effects[0];
 	const draw = ({ index }: { index: number }) => {
 		signal.throwIfAborted();
 		return session.draw({
 			input: request.rgba,
+			...(spectrum ? { spectrum } : {}),
 			seconds: index / request.frameRate,
 			duration,
 		});
