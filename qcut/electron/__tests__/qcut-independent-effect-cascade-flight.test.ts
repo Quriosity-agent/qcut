@@ -135,11 +135,11 @@ describe("Cascaded motion effects", () => {
 		expect(sample({ graph, seconds: 3.9 })).toBeCloseTo(0.02);
 		expect(sample({ graph, seconds: 4 })).toBe(0);
 	});
-	it("applies flash speed twice and reconstructs the prior frame fade after a seek", () => {
-		const { graph, timing } = flightGraph({
+	function flash({ frameRate }: { frameRate?: number }) {
+		return flightGraph({
 			...dimensions,
 			kind: "flash-flight",
-			frameRate: 20,
+			frameRate,
 			values: [1, 0.25, 0.25, 0.25],
 			stages,
 			animation: row({
@@ -156,6 +156,22 @@ describe("Cascaded motion effects", () => {
 				},
 			}),
 		});
+	}
+	it.each([
+		undefined,
+		0,
+		-1,
+		Number.NaN,
+		Number.POSITIVE_INFINITY,
+	])("uses the 30 fps shutter fade when the session supplies %s fps", (frameRate) => {
+		const { graph } = flash({ frameRate });
+		const position = { seconds: 3.9, channel: 2 };
+		const expected = sample({ ...flash({ frameRate: 30 }), ...position });
+		expect(expected).toBeCloseTo(0.54444, 3);
+		expect(sample({ graph, ...position })).toBe(expected);
+	});
+	it("applies flash speed twice and reconstructs the prior frame fade after a seek", () => {
+		const { graph, timing } = flash({ frameRate: 20 });
 		expect(timing).toMatchObject({ initialSpeed: 4, duration: 5 });
 		expect(sample({ graph })).toBeCloseTo(1.05);
 		const shifted = sample({ graph, seconds: 3.9, channel: 2 });
