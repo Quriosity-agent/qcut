@@ -115,6 +115,8 @@ describe("pinned animation data", () => {
 				"paper-drift",
 				"pearl-frame",
 				"peel-film",
+				"newspaper-tear",
+				"piano-flow",
 				"pin-unlock",
 				"prism-bounce",
 				"prism-countdown",
@@ -160,7 +162,10 @@ describe("pinned animation data", () => {
 				"vinyl-memory",
 				"zoom-entrance",
 			],
-			"AmazingFeature/lua/LumiFamily/LumiManager.lua": ["shake-glow"],
+			"AmazingFeature/lua/LumiFamily/LumiManager.lua": [
+				"shake-glow",
+				"ripple-strobe",
+			],
 			"AmazingFeature/lua/SeekModeScript.lua": [
 				"blue-flash-glow",
 				"circle-split",
