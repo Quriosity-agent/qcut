@@ -22,7 +22,13 @@ type VisionProfile =
 function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (profile.family === "face-prop")
 		return { backend: "portrait", short: 192 } as const;
-	if (profile.kind === "portrait-sequence" && profile.layout === "confetti")
+	if (
+		(profile.kind === "portrait-sequence" && profile.layout === "confetti") ||
+		(profile.kind === "portrait-layer" &&
+			(profile.layout === "flash" ||
+				profile.layout === "spin" ||
+				profile.layout === "rock"))
+	)
 		return { backend: "portrait-effect", short: 360 } as const;
 	switch (profile.kind) {
 		case "rgb-outline":
@@ -85,6 +91,7 @@ export function openVisionSession({
 	const face =
 		profile.family === "face-prop"
 			? startLandmarks({
+					lumi: profile.kind === "lumi-face",
 					width,
 					height,
 					initialFrame: captureStart,
