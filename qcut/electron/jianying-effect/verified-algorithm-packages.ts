@@ -1,9 +1,29 @@
+// The top-level catalog omits these model dependencies. With identical native inputs,
+// two model-on/off pairs per build reproduced the same frame differences.
+const VERIFIED_EMBEDDED_ALGORITHM_KEYS = [
+	"7395460422771526912:b2825c9168fd6e61dbae29c5726f9dd4", // 打击
+	"7395460797691972899:a14400a6b53946a4566ac555c5af6d9a", // 憔悴
+	"7395460849734880546:fd8366e8871999977d0b40f1e4b1b98b", // 懵
+	"7395460895532485928:43cd656fc77e40b4824d454497fc7397", // 害羞
+	"7395461003590389026:d61f823e292e8f3c9480b737f769b91c", // 灵机一动
+	"7395461272554245410:328a612ee55417cd222be6624f1f1c21", // 难过
+	"7395461320050593064:5824f54505eb17857ec163aef88fe3e7", // 敲打
+	"7399492162745896226:a3835a806b9c076cddac321971a019ab", // 瞬间模糊
+	"7399492574798466319:c1f584bfb8611ccd86f4556fdeed61aa", // 霓虹摇摆
+	"7399493871979203880:11738e6dac062fb19f22fd4f89766917", // 自然
+	"7399495067230145827:f514a50a4d1a565ab8538d8e7cdc7ef8", // 幻彩故障
+	"7399496326389484834:519c2a0eb3c935d5cc1478ede8fa8a01", // 白色描边
+	"7399498059249388840:6e209629e3acdf9a2f306f66c8fbb63e", // 彩色重影
+	"7408090789609360640:068cd971ca37277f7738b8615de5a6cb", // 妖气
+] as const;
+
 /**
  * Exact package builds proven by the local model-on/model-off reference batch.
  * This file contains compatibility metadata only; proprietary packages, models,
  * reference clips, and runtime libraries stay in gitignored local storage.
  */
 const VERIFIED_ALGORITHM_PACKAGE_KEYS = new Set<string>([
+	...VERIFIED_EMBEDDED_ALGORITHM_KEYS,
 	"7395460374868348175:6503b8ca1b73bb0a3281a97dfa8ece0b",
 	"7395460553700920616:2ba8abc39b3ca799ddbf028de2907f87",
 	"7395460638073556264:d11fdfdb14e92e450974cde02562d691",
@@ -405,6 +425,7 @@ const VERIFIED_ALGORITHM_PACKAGE_KEYS = new Set<string>([
 ]);
 
 const KNOWN_HIDDEN_ALGORITHM_PACKAGE_KEYS = new Set<string>([
+	...VERIFIED_EMBEDDED_ALGORITHM_KEYS,
 	"7295719072552029490:eea2f7f97f55b93edd3305f8b06da963",
 	"7295719072552045874:f2a6d0ea199eb3d8fb4c95f17ffc6458",
 	"7295719072552062258:5d9137e2a275cf3900ed7a6d140b7633",
