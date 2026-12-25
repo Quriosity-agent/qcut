@@ -1,3 +1,4 @@
+import { memoryPlane } from "./multi-memory-plane.js";
 import {
 	layerGraph,
 	layerShader,
@@ -18,7 +19,7 @@ const wash = layerShader({
 uniform sampler2D plate;
 uniform vec2 stride;
 void main(){
- vec3 c=pow(texture(plate,vUv).rgb,vec3(2.2));
+ vec4 c=pow(texture(plate,vUv),vec4(2.2,2.2,2.2,1.));
  float weight=1.;
  for(int j=1;j<=70;j++){
   float u=float(j);
@@ -26,11 +27,11 @@ void main(){
   for(int k=-1;k<=1;k+=2){
    vec2 p=vUv+stride*(u*float(k));
    if(any(lessThan(p,vec2(0)))||any(greaterThan(p,vec2(1))))continue;
-   c+=w*pow(texture(plate,p).rgb,vec3(2.2));
+   c+=w*pow(texture(plate,p),vec4(2.2,2.2,2.2,1.));
    weight+=w;
   }
  }
- pixel=vec4(pow(c/weight,vec3(1./2.2)),1.);
+ pixel=vec4(pow(c.rgb/weight,vec3(1./2.2)),c.a/weight);
 }`,
 });
 const cards = layerShader({
@@ -49,6 +50,8 @@ float coverage(vec2 edge,float r){
  float c=rounded(p+vec2(0.,1.),r),d=rounded(p+1.,r);
  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
 }
+
+${memoryPlane}
 vec4 card(sampler2D surface,vec4 p){
  vec2 q=(vUv-.5)*canvas;
  float co=cos(p.z),si=sin(p.z);
@@ -58,10 +61,11 @@ vec4 card(sampler2D surface,vec4 p){
  vec2 edge=abs(delta)-.5*canvas;
  if(k<=.001||any(greaterThan(edge,vec2(0.))))return vec4(0.);
  float a=coverage(edge,p.w);
- vec4 color=texture(surface,.5+trim*delta/canvas);
- return a*color;
+ vec4 color=plane(surface,delta/canvas);
+ return a*vec4(color.rgb,1.);
 }
 void main(){
+ if(qClock.x>0.){pixel=card(image0,pose[0]);return;}
  vec4 c=vec4(0.);
  ${Array.from({ length: 9 }, (_, i) => "if(c.a<1.)c+=card(image" + i + ",pose[" + i + "])*(1.-c.a);").join("\n")}
  pixel=c;
@@ -100,7 +104,7 @@ void main(){
  vec4 green=texture(stack,vUv);
  vec4 blue=texture(stack,vUv-offset);
  float opacity=roundEven((red.a+green.a+blue.a)*85.)/255.;
- pixel=vec4(vec3(red.r,green.g,blue.b)+(1.-opacity)*texture(backdrop,vUv).rgb,1.);
+ pixel=vec4(red.r,green.g,blue.b,opacity)+(1.-opacity)*texture(backdrop,vUv);
 }`,
 });
 
@@ -119,6 +123,17 @@ function poseTrack(layer: Record<string, unknown>) {
 		];
 	};
 }
+// The last chromatic offset disappears at tick 87. The front card then fills the canvas.
+export function searchSettled({
+	seconds,
+	speed,
+}: {
+	seconds: number;
+	speed: number;
+}) {
+	return aeTick({ seconds, speed, period: 0 }) >= 87;
+}
+
 export function searchGraph(settings: MemorySettings) {
 	const { width, height, speed, data, textures } = settings;
 	const doc = record(data),
@@ -146,35 +161,54 @@ export function searchGraph(settings: MemorySettings) {
 	const clock = (f: FrameTime) =>
 		aeTick({ seconds: f.seconds, speed, period: 0 });
 	const low = { width: Math.floor(w / 4), height: Math.floor(h / 4) };
-	let plate = graph.stage({
-		...low,
-		inputs: { image: -1 },
-		uniforms: { trim },
-		source: layerShader({
-			body: "uniform sampler2D image;uniform vec2 trim;void main(){pixel=texture(image,(vUv-.5)*trim+.5);}",
-		}),
-	});
-	for (const stride of [
-		[200 / 70 / w, 0],
-		[0, 200 / 70 / h],
-	])
-		plate = graph.stage({
-			...low,
-			source: wash,
-			inputs: { plate },
-			uniforms: { stride },
-		});
-	const backdrop = graph.stage({
-		...full,
-		source: layerShader({
-			body: "uniform sampler2D plate;void main(){pixel=vec4(roundEven(texture(plate,vUv).rgb*255.)/255.*exp2(-4.3/2.2),1.);}",
-		}),
-		inputs: { plate },
-		uniforms: {},
+	const unsettled = ({ seconds }: FrameTime) =>
+		!searchSettled({ seconds, speed });
+	const backdrop = graph.during({
+		visible: unsettled,
+		render: () => {
+			let plate = graph.stage({
+				...low,
+				inputs: { image: -1 },
+				uniforms: { trim },
+				source: layerShader({
+					body: "uniform sampler2D image;uniform vec2 trim;void main(){pixel=texture(image,(vUv-.5)*trim+.5);}",
+				}),
+			});
+			for (const stride of [
+				[200 / 70 / w, 0],
+				[0, 200 / 70 / h],
+			])
+				plate = graph.stage({
+					...low,
+					source: wash,
+					inputs: { plate },
+					uniforms: { stride },
+				});
+			return graph.stage({
+				...full,
+				source: layerShader({
+					body: `
+uniform sampler2D plate,original;
+uniform vec2 trim;
+void main(){
+ vec4 exposure=roundEven(texture(plate,vUv)*255.)/255.;
+ exposure.rgb*=exp2(-4.3/2.2);
+ vec4 source=texture(original,(vUv-.5)*trim+.5);
+ // Two source layers above a half-opaque black plate remain visible through a transparent blur.
+ vec4 under=source*(2.-source.a);
+ under.a+=.5*(1.-under.a);
+ pixel=exposure+(1.-exposure.a)*under*vec4(.5,.5,.5,1.);
+}`,
+				}),
+				inputs: { plate, original: -1 },
+				uniforms: { trim },
+			});
+		},
 	});
 	const stackLayer = graph.stage({
 		...full,
 		source: cards,
+		clock: (f) => [Number(!unsettled(f))],
 		inputs: Object.fromEntries(poses.map((_, i) => ["image" + i, -i - 1])),
 		uniforms: { canvas, focal, trim },
 		samples: [
@@ -190,25 +224,31 @@ export function searchGraph(settings: MemorySettings) {
 			},
 		],
 	});
-	const radial = graph.stage({
-		...full,
-		source: rays,
-		inputs: { stack: stackLayer },
-		uniforms: {},
-		clock: (f) => [blur(clock(f))[0] / 200],
-	});
-	const result = graph.stage({
-		...full,
-		source: fringe,
-		inputs: { stack: radial, backdrop },
-		uniforms: {},
-		clock: (f) => [x(clock(f))[0] / 5, y(clock(f))[0] / 5],
+	const result = graph.during({
+		visible: unsettled,
+		render: () => {
+			const radial = graph.stage({
+				...full,
+				source: rays,
+				inputs: { stack: stackLayer },
+				uniforms: {},
+				clock: (f) => [blur(clock(f))[0] / 200],
+			});
+			return graph.stage({
+				...full,
+				source: fringe,
+				inputs: { stack: radial, backdrop },
+				uniforms: {},
+				clock: (f) => [x(clock(f))[0] / 5, y(clock(f))[0] / 5],
+			});
+		},
 	});
 	graph.stage({
 		source: layerShader({
-			body: "uniform sampler2D image;uniform vec2 fit;void main(){pixel=texture(image,(vec2(vUv.x,1.-vUv.y)-.5)*fit+.5);}",
+			body: "uniform sampler2D image,settled;uniform vec2 fit;void main(){vec2 p=(vec2(vUv.x,1.-vUv.y)-.5)*fit+.5;pixel=qClock.x>0.?texture(image,p):texture(settled,p);}",
 		}),
-		inputs: { image: result },
+		inputs: { image: result, settled: stackLayer },
+		clock: (f) => [Number(unsettled(f))],
 		uniforms: {
 			fit: [
 				Math.max(1, width / height / (w / h)),
