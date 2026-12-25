@@ -27,6 +27,7 @@ export type SequenceFiles = Pick<
 > & {
 	singleFile?: boolean;
 	fileNumbers?: readonly number[];
+	numberWidths?: readonly number[];
 	extension?: "png" | "jpg";
 };
 
@@ -40,12 +41,14 @@ export function sequenceNames({
 		| "digits"
 		| "startIndex"
 		| "fileNumbers"
+		| "numberWidths"
 		| "extension"
 		| "singleFile"
 	>;
 }) {
 	const {
 		fileNumbers,
+		numberWidths,
 		extension = "png",
 		frames,
 		prefix,
@@ -58,12 +61,19 @@ export function sequenceNames({
 		if (
 			frames !== 1 ||
 			fileNumbers ||
+			numberWidths ||
 			startIndex !== 0 ||
 			!/^[a-zA-Z0-9_-]+$/.test(prefix)
 		)
 			throw new Error("Invalid static texture name.");
 		return [prefix + "." + extension];
 	}
+	if (
+		numberWidths &&
+		(numberWidths.length !== frames ||
+			numberWidths.some((n) => !Number.isInteger(n) || n < 1 || n > 12))
+	)
+		throw new Error("Invalid texture number widths.");
 	if (
 		fileNumbers &&
 		(fileNumbers.length !== frames ||
@@ -74,7 +84,10 @@ export function sequenceNames({
 		{ length: frames },
 		(_, index) =>
 			prefix +
-			String(fileNumbers?.[index] ?? index + startIndex).padStart(digits, "0") +
+			String(fileNumbers?.[index] ?? index + startIndex).padStart(
+				numberWidths?.[index] ?? digits,
+				"0"
+			) +
 			"." +
 			extension
 	);
