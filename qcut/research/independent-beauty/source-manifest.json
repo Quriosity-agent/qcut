@@ -12,8 +12,8 @@
 		},
 		{
 			"path": "research/algorithm_frame.py",
-			"bytes": 4504,
-			"sha256": "267eb62c18e7566732b5efaaff73c49ad4c14dca09708735a8f5e68bec70d419",
+			"bytes": 5805,
+			"sha256": "c14b9736d3e8534cad2bffe5e426b535397b8ffdb27b40f21d977c310d5651bb",
 			"sourceSha256": "2138aa24ffa7d8cafe588c38f1960e6c5ebf3dca23aec96a65cb956a394b5d14"
 		},
 		{
@@ -2819,8 +2819,8 @@
 		},
 		{
 			"path": "research/tests/test_algorithm_frame.py",
-			"bytes": 2586,
-			"sha256": "2be06d3fff26f5abf3380f941b7e9d96aa8834a17d3d9206ddd0162a08e326a8"
+			"bytes": 4430,
+			"sha256": "afaffa3ce8028f7eb20fbfb56f7396962f4c06d7d839be312eeb9a5bff4d614d"
 		},
 		{
 			"path": "research/effect_face_camera.py",
