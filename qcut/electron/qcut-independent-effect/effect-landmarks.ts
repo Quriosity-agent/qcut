@@ -68,6 +68,7 @@ export function decodeLandmarks({
 }
 
 export function startLandmarks({
+	cameraLibrary,
 	width,
 	height,
 	signal,
@@ -83,6 +84,7 @@ export function startLandmarks({
 	initialFrame?: "native" | "timeline";
 	lumi?: boolean;
 	timeoutMs?: number;
+	cameraLibrary?: string;
 }) {
 	signal.throwIfAborted();
 	if (!paths)
@@ -102,6 +104,7 @@ export function startLandmarks({
 			paths.root,
 			initialFrame,
 			...(camera ? ["--face-camera"] : []),
+			...(camera && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
 			...(lumi ? ["--lumi-face"] : []),
 		],
 		{
