@@ -1,3 +1,6 @@
+import { LAYER_NEWSPAPER_PRESETS } from "./layer-newspaper-presets.js";
+import { LAYER_PIANO_PRESETS } from "./layer-piano-presets.js";
+import { LAYER_RIPPLE_STROBE_PRESETS } from "./layer-ripple-strobe-presets.js";
 import { LAYER_GOLD_STARS_PRESETS } from "./layer-gold-stars-presets.js";
 import { LAYER_PRISM_IMPACT_PRESETS } from "./layer-prism-impact-presets.js";
 import { SCENE_DUST_PRESETS } from "./scene-dust-presets.js";
@@ -322,6 +325,9 @@ export interface SeekPreset extends PresetControls {
 		| "round-monitor"
 		| "butterfly-window"
 		| "waterfall"
+		| "newspaper-tear"
+		| "piano-flow"
+		| "ripple-strobe"
 		| "gold-stars"
 		| "prism-impact"
 		| "dust-assemble"
@@ -473,6 +479,9 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_ROUND_MONITOR_PRESETS,
 	...LAYER_WINDOW_PRESETS,
 	...SEEK_WATERFALL_PRESETS,
+	...LAYER_NEWSPAPER_PRESETS,
+	...LAYER_PIANO_PRESETS,
+	...LAYER_RIPPLE_STROBE_PRESETS,
 	...LAYER_GOLD_STARS_PRESETS,
 	...LAYER_PRISM_IMPACT_PRESETS,
 	...SCENE_DUST_PRESETS,
