@@ -132,7 +132,7 @@ export async function scheduleTemplates({
 	const { width, height } = context.canvas;
 	const cache = new Map<string, Promise<Uint8Array>>();
 	// A media decoder can serve several offsets in this frame. Serialize seeks and reuse identical samples.
-	let tail = Promise.resolve();
+	let tail: Promise<unknown> = Promise.resolve();
 	function read(sample: Sample | null) {
 		const key = sample
 			? JSON.stringify([sample.element.id, sample.offset])
@@ -153,7 +153,7 @@ export async function scheduleTemplates({
 				const ctx = canvas.getContext("2d", {
 					...COMPOSITION_CANVAS_CONTEXT_SETTINGS,
 					alpha: true,
-					willReadFrequently: true,
+					desynchronized: false,
 				});
 				if (!ctx) throw new Error("Cannot create template input canvas.");
 				scratch = { ...context, canvas, ctx, strictMediaErrors: true };
@@ -169,10 +169,7 @@ export async function scheduleTemplates({
 				ctx.restore();
 			}
 		});
-		tail = pending.then(
-			() => {},
-			() => {}
-		);
+		tail = pending;
 		cache.set(key, pending);
 		return pending;
 	}
