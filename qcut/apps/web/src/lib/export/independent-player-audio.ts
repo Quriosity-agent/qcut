@@ -1,4 +1,8 @@
 import {
+	BASS_EFFECT_ID,
+	bassTimeline,
+} from "../../../../../electron/qcut-independent-effect/bass-spectrum";
+import {
 	PLAYER_EFFECT_ID,
 	PLAYER_RATE,
 	spectrumEnd,
@@ -18,11 +22,15 @@ interface Analysis {
 	mediaItems: Context["mediaItems"];
 	fps: number;
 	mix?: ProjectAudioMixSettings;
-	pending: Promise<ReturnType<typeof playerAnalyzer> | null>;
+	pending: ReturnType<typeof prepare>;
 }
 
 const cache = new WeakMap<Context["tracks"], Analysis>();
 const playerId = "jy-effect-" + PLAYER_EFFECT_ID;
+const bassId = "jy-effect-" + BASS_EFFECT_ID;
+function reactsToAudio({ effectId }: { effectId: string }) {
+	return effectId === playerId || effectId === bassId;
+}
 
 async function prepare({
 	tracks,
@@ -41,7 +49,7 @@ async function prepare({
 	// hop clock. A fixed lookahead eventually falls behind on long timelines.
 	let lastFrame = 0;
 	for (const item of requests) {
-		if (item.effectId !== playerId) continue;
+		if (!reactsToAudio(item)) continue;
 		const first = Math.round(item.startSeconds * fps);
 		const count = Math.round(item.durationSeconds * fps);
 		if (count > 0) lastFrame = Math.max(lastFrame, first + count - 1);
@@ -57,12 +65,15 @@ async function prepare({
 	});
 	if (!audio) return null;
 	const samples = audio.getChannelData(0);
-	return playerAnalyzer({
-		read: (stop) => spectrumBands({ samples, end: stop }),
-	});
+	return {
+		bass: bassTimeline({ samples, fps }),
+		player: playerAnalyzer({
+			read: (stop) => spectrumBands({ samples, end: stop }),
+		}),
+	};
 }
 
-// Rebuild the preceding three samples from timeline positions after a seek.
+// Recover prior samples from the timeline on a seek.
 // A hidden layer or an earlier preview must never seed another player's trace.
 export async function attachPlayerAudio({
 	context,
@@ -76,11 +87,7 @@ export async function attachPlayerAudio({
 	getRequests: () => ReturnType<typeof independentRequests>;
 }) {
 	const { tracks, mediaItems, fps, signal } = context;
-	if (
-		!mediaItems?.length ||
-		!effects.some((item) => item.effectId === playerId)
-	)
-		return effects;
+	if (!mediaItems?.length || !effects.some(reactsToAudio)) return effects;
 	signal?.throwIfAborted();
 	const { useProjectStore } = await import("@/stores/project-store");
 	const mix = useProjectStore.getState().activeProject?.audioMix;
@@ -108,16 +115,14 @@ export async function attachPlayerAudio({
 	signal?.throwIfAborted();
 	if (!analyze) return effects;
 	const index = Math.round(currentTime * fps);
-	return effects.map((item) =>
-		item.effectId !== playerId
-			? item
-			: {
-					...item,
-					spectrum: analyze({
-						frame: item.frame,
-						frameRate: fps,
-						first: index - item.frame,
-					}),
-				}
-	);
+	return effects.map((item) => {
+		if (!reactsToAudio(item)) return item;
+		const { frame, adjustValues, layerIndex } = item;
+		const first = index - frame;
+		const spectrum =
+			item.effectId === bassId
+				? analyze.bass({ frame, first, adjustValues, layerIndex })
+				: analyze.player({ frame, first, frameRate: fps });
+		return { ...item, spectrum };
+	});
 }
