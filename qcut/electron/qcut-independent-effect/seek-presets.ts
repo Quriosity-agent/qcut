@@ -1,3 +1,4 @@
+import { SEEK_CCD_PRESETS } from "./seek-ccd-presets.js";
 import { SEEK_SPIN_PRESETS } from "./seek-spin-presets.js";
 import type { SpinKind } from "./seek-spin.js";
 import { SEEK_FILM_SHAKE_PRESETS } from "./seek-film-shake-presets.js";
@@ -314,6 +315,7 @@ export interface SeekPreset extends PresetControls {
 		| "round-monitor"
 		| "butterfly-window"
 		| "waterfall"
+		| "ccd"
 		| "neon-countdown"
 		| "pixel-shock"
 		| "spectrum-player"
@@ -457,6 +459,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_ROUND_MONITOR_PRESETS,
 	...LAYER_WINDOW_PRESETS,
 	...SEEK_WATERFALL_PRESETS,
+	...SEEK_CCD_PRESETS,
 	...SCENE_NEON_PRESETS,
 	...SEEK_PIXEL_SHOCK_PRESETS,
 	...SEEK_PULSE_PRESETS,
