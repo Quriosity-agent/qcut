@@ -489,7 +489,7 @@ export const PORTRAIT_LAYERS = [
 		requiresMatte: true,
 		kind: "portrait-layer",
 		layout: "lateral",
-		category: "5913857",
+		category: "40521",
 		slider: "effects_adjust_speed",
 		defaultValue: 0.5,
 		secondarySlider: "effects_adjust_rotate",
