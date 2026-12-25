@@ -1,3 +1,4 @@
+import type { ClipPin } from "./layer-video.js";
 import type { PresetControls } from "./animated-presets.js";
 import type { TextureSequence } from "./seek-stream.js";
 
@@ -9,9 +10,16 @@ interface FaceSprite {
 	pivot: readonly [number, number];
 	angle: number;
 	source: number;
+	space?: "camera" | "roll";
 }
 
-export interface LumiFaceProfile extends PresetControls {
+interface SpriteTiming {
+	loopSeconds?: number;
+	animation?: "message" | "bounce";
+	sequenceClock?: "repeat" | "hold" | "extended";
+	weightedAlpha?: boolean;
+}
+export interface LumiFaceProfile extends PresetControls, SpriteTiming {
 	family: "face-prop";
 	kind: "lumi-face";
 	effectId: string;
@@ -22,12 +30,17 @@ export interface LumiFaceProfile extends PresetControls {
 	vip: boolean;
 	requiresMatte: false;
 	streams: readonly TextureSequence[];
+	clip?: ClipPin;
 	sprites: readonly FaceSprite[];
 	speedRange?: readonly [low: number, high: number];
 	repeatedEndpoint?: boolean;
 }
 
 export function face({
+	animation,
+	sequenceClock,
+	weightedAlpha,
+	loopSeconds,
 	name,
 	effectId,
 	resourceId,
@@ -38,6 +51,7 @@ export function face({
 	controls,
 	fps,
 	sources,
+	clip,
 	sprites,
 	speedRange,
 	repeatedEndpoint,
@@ -53,16 +67,33 @@ export function face({
 	| "sprites"
 	| "speedRange"
 	| "repeatedEndpoint"
-> & {
-	controls: readonly (readonly [key: string, value: number])[];
-	fps: number;
-	sources: readonly TextureSequence["strips"][number][];
-}): LumiFaceProfile {
+> &
+	SpriteTiming & {
+		controls: readonly (readonly [key: string, value: number])[];
+	} & (
+		| {
+				fps: number;
+				sources: readonly TextureSequence["strips"][number][];
+				clip?: never;
+		  }
+		| { clip: ClipPin; fps?: never; sources?: never }
+	)): LumiFaceProfile {
 	const [primary, secondary, ...extraControls] = controls.map(
 		([key, defaultValue]) => ({ key: "effects_adjust_" + key, defaultValue })
 	);
+	if (
+		clip &&
+		(!clip.packed ||
+			clip.width % 2 ||
+			sprites.some((sprite) => sprite.source !== 0))
+	)
+		throw new Error("Expected one split-alpha face video.");
 	return {
 		family: "face-prop",
+		animation,
+		sequenceClock,
+		weightedAlpha,
+		loopSeconds,
 		kind: "lumi-face",
 		name,
 		effectId,
@@ -80,6 +111,7 @@ export function face({
 		sprites,
 		speedRange,
 		repeatedEndpoint,
-		streams: sources.map((strip) => ({ fps, strips: [strip] })),
+		clip,
+		streams: clip ? [] : sources.map((strip) => ({ fps, strips: [strip] })),
 	};
 }
