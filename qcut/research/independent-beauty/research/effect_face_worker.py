@@ -59,13 +59,15 @@ def specialized_models(*, root):
     return True
 
 
-def reader(*, root, width, height, timeline=False, lumi=False):
+def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
     from body_video_face_sequence import BodyVideoFaceSequence
 
     specialized = specialized_models(root=root)
+    # Some Seek effects detect on every frame with the smaller 128x224 blit.
+    continuous_capture = specialized and (lumi or continuous_detection)
 
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
@@ -87,7 +89,7 @@ def reader(*, root, width, height, timeline=False, lumi=False):
         slot_class = EffectSlot
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
-        continuous_detection = specialized and lumi
+        continuous_detection = continuous_capture
         warmup_seed = timeline and not continuous_detection
         retry_on_loss = False
 
@@ -172,4 +174,4 @@ if __name__ == "__main__":
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
           managed="--managed-frames" in flags, lumi="--lumi-face" in flags,
           detect=reader(root=root, width=w, height=h, timeline="timeline" in flags,
-                        lumi="--lumi-face" in flags))
+                        lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags))
