@@ -1,3 +1,5 @@
+import { faceCompositionTime } from "./lumi-face-motion.js";
+import { faceLayerKeyframes } from "./lumi-face-keyframes.js";
 import type { LumiFaceProfile } from "./lumi-face-profile.js";
 import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 
@@ -21,6 +23,7 @@ interface Camera {
 	origin: Vec;
 }
 interface Layout {
+	space?: "roll" | "camera";
 	offset: Vec;
 	scale: [number, number];
 	local?: Basis;
@@ -232,11 +235,24 @@ function inversePlane({
 	return [...u, ...v, ...w].map((t) => t / det);
 }
 
+function spriteDimensions({
+	profile,
+	source,
+}: {
+	profile: LumiFaceProfile;
+	source: number;
+}) {
+	if (profile.clip)
+		return { width: profile.clip.width / 2, height: profile.clip.height };
+	return profile.streams[source].strips[0];
+}
 function spriteLayout({
+	seconds,
 	profile,
 	values,
 }: {
 	profile: LumiFaceProfile;
+	seconds: number;
 	values: Controls;
 }): Layout[] {
 	const keys = [
@@ -265,26 +281,56 @@ function spriteLayout({
 			? center + ((low - center) * (pivot - value)) / pivot
 			: center + ((high - center) * (value - pivot)) / (1 - pivot);
 	}
-	return profile.sprites.map((sprite) => {
-		const { width, height } = profile.streams[sprite.source].strips[0];
+	const time = faceCompositionTime({ profile, seconds, speed: values[0] });
+	return profile.sprites.map((sprite, layer) => {
+		const { width, height } = spriteDimensions({
+			profile,
+			source: sprite.source,
+		});
 		const longest = Math.max(width, height);
-		const size = sample({ key: "size", curve: sprite.scale });
+		const { size, opacity: fade } = faceLayerKeyframes({
+			seconds: time,
+			layer,
+			animation: profile.animation,
+			size: sample({ key: "size", curve: sprite.scale }),
+		});
 		// The pivot is fixed on the unscaled quad. Only the distance from it scales.
-		const dx = ((1 - 2 * sprite.pivot[0]) * (size - 1) * width) / longest;
-		const dy = ((1 - 2 * sprite.pivot[1]) * (size - 1) * height) / longest;
+		const px = ((2 * sprite.pivot[0] - 1) * width) / longest;
+		const py = ((2 * sprite.pivot[1] - 1) * height) / longest;
 		const local = rotate({ z: sprite.angle });
-		const offset = transform({ axes: local, point: [dx, dy, 0] });
+		const offset = transform({
+			axes: local,
+			point: [-px * size, -py * size, 0],
+		});
+		offset[0] += px;
+		offset[1] += py;
 		// Sprite curves are measured relative to the face capture pivot in head space.
-		offset[0] += 1 / 45 + sample({ key: "horizontal_shift", curve: sprite.x });
+		offset[0] +=
+			(sprite.space ? 0 : 1 / 45) +
+			sample({ key: "horizontal_shift", curve: sprite.x });
 		offset[1] += sample({ key: "vertical_shift", curve: sprite.y });
 		offset[2] += 1;
-		const gain = keys.indexOf("effects_adjust_background_animation");
-		const opacity = gain < 0 ? 1 : Math.min(1, 2 * (values[gain] ?? 0.5));
-		return { offset, scale: [size, size], local, opacity };
+		const gain = keys.findIndex(
+			(key) =>
+				key === "effects_adjust_background_animation" ||
+				key === "effects_adjust_intensity"
+		);
+		const opacity = gain < 0 ? 1 : 2 * (values[gain] ?? defaults[gain] ?? 0.5);
+		return {
+			offset,
+			scale: [size, size],
+			local,
+			opacity:
+				(profile.weightedAlpha || profile.clip
+					? opacity
+					: Math.min(1, opacity)) * fade,
+			space: sprite.space,
+		};
 	});
 }
 
 export function projectFaceProps({
+	seconds = 0,
 	profile,
 	camera,
 	previous,
@@ -294,6 +340,7 @@ export function projectFaceProps({
 }: Canvas & {
 	profile: Profile | LumiFaceProfile;
 	camera: Camera;
+	seconds?: number;
 	previous?: Basis;
 	values: Controls;
 }) {
@@ -301,25 +348,34 @@ export function projectFaceProps({
 	const projection = [2 * focalRatio, (2 * focalRatio * width) / height, -1];
 	const layers =
 		profile.kind === "lumi-face"
-			? spriteLayout({ profile, values })
+			? spriteLayout({ profile, values, seconds })
 			: layout({ profile, values, previous });
 	return layers.map(
 		(
-			{ offset, scale, local, size = 1, shift = [0, 0], opacity = 1 },
+			{ offset, scale, local, size = 1, shift = [0, 0], opacity = 1, space },
 			index
 		) => {
 			const strip =
-				profile.streams[
-					profile.kind === "lumi-face" ? profile.sprites[index].source : index
-				].strips[0];
+				profile.kind === "lumi-face"
+					? spriteDimensions({ profile, source: profile.sprites[index].source })
+					: profile.streams[index].strips[0];
+			// Billboards share the camera translation. Roll-only layers keep the twist about its optical axis.
+			const basis = space
+				? rotate({
+						z:
+							space === "roll"
+								? Math.atan2(axes[0][1] - axes[1][0], axes[0][0] + axes[1][1])
+								: 0,
+					})
+				: axes;
 			const longest = Math.max(strip.width, strip.height);
 			const [a, b] = local
 				? [
-						transform({ axes, point: local[0] }),
-						transform({ axes, point: local[1] }),
+						transform({ axes: basis, point: local[0] }),
+						transform({ axes: basis, point: local[1] }),
 					]
-				: axes;
-			const center = transform({ axes, point: offset });
+				: basis;
+			const center = transform({ axes: basis, point: offset });
 			for (let axis = 0; axis < 3; axis++) {
 				center[axis] =
 					(origin[axis] +
@@ -335,7 +391,11 @@ export function projectFaceProps({
 				[b[0] * projection[0] * sy, b[1] * projection[1] * sy, -b[2] * sy],
 				center,
 			];
-			return { opacity, rows: inversePlane({ columns }) };
+			return {
+				opacity,
+				rows: inversePlane({ columns }),
+				depth: columns.map((axis) => axis[2]),
+			};
 		}
 	);
 }
