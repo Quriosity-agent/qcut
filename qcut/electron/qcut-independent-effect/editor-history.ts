@@ -7,6 +7,8 @@ export function retainedHistoryFrames({
 }: {
 	profile: ReturnType<typeof independentEffectProfile>;
 }) {
+	if (profile.family === "face-prop" || profile.family === "portrait-effect")
+		return 1;
 	if (profile.family === "temporal") {
 		switch (profile.kind) {
 			case "echo-ii":
