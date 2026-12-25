@@ -1,3 +1,5 @@
+import { createFaceSide, seekFaceSpeed, seekFaceFrames } from "./seek-face.js";
+import { faceMaterialDraw, type FaceMaterial } from "./lumi-face-material.js";
 import { hasLayerClips, openLayerClips } from "./layer-video.js";
 import { createFaceClock } from "./lumi-face-motion.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
@@ -41,6 +43,7 @@ interface SessionOptions {
 	matteHeight?: number;
 	values: readonly (number | undefined)[];
 	signal: AbortSignal;
+	faceAbsent?: () => boolean;
 	readFace: (frame: {
 		input: Uint8Array;
 		seconds: number;
@@ -48,11 +51,15 @@ interface SessionOptions {
 }
 
 function shader({
+	fragment,
+	material,
 	weighted,
 	sources,
 	masked,
 	lumi,
 }: {
+	fragment?: "screen" | "source-alpha";
+	material?: FaceMaterial;
 	sources: number[];
 	masked: boolean;
 	lumi: boolean;
@@ -60,12 +67,14 @@ function shader({
 }) {
 	const layers = sources.length;
 	const indices = Array.from({ length: layers }, (_, i) => i);
-	const draw = indices
-		.map(
-			(i) =>
-				`drawSprite(tex${sources[i]},${i * 4},qClock[${i}],${i === 0 && masked});`
-		)
-		.join("\n");
+	const draw = material
+		? faceMaterialDraw({ sources, material })
+		: indices
+				.map(
+					(i) =>
+						`drawSprite(tex${sources[i]},${i * 4},qClock[${i}],${i === 0 && masked});`
+				)
+				.join("\n");
 	// A lumi-alpha draw into a transparent surface weights alpha twice.
 	// The native pipeline rounds that intermediate surface before each layer.
 	return layerShader({
@@ -105,14 +114,14 @@ void drawSprite(sampler2D sprite,int row,float amount,bool masked){
 			: ""
  }
 
- accum=roundEven(255.*(vec4(top.rgb,${lumi ? "top.a" : "top.a*top.a"})+accum*(1.-top.a)))/255.;
+ accum=roundEven(255.*(vec4(top.rgb,${lumi || fragment === "source-alpha" ? "top.a" : "top.a*top.a"})+accum*(1.-top.a)))/255.;
 }
 void main(){
  base=texture(baseImage,vUv);
- if(qClock.w==0.){pixel=base;return;}
+ ${material?.backdrop ? "" : "if(qClock.w==0.){pixel=base;return;}"}
  accum=vec4(0.);
  ${draw}
- pixel=accum+base*(1.-accum.a);
+ pixel=${fragment === "screen" ? "vec4(base.rgb+(1.-base.rgb)*accum.rgb,base.a)" : "accum"}${material || fragment === "screen" ? "" : "+base*(1.-accum.a)"};
 }`,
 	});
 }
@@ -190,6 +199,7 @@ export async function openFaceProp({
 	matteHeight = height,
 	values,
 	signal,
+	faceAbsent,
 	readFace,
 }: SessionOptions): Promise<EffectSession> {
 	signal.throwIfAborted();
@@ -209,9 +219,11 @@ export async function openFaceProp({
 	)
 		throw new RangeError("Invalid face prop adjustment.");
 	const speed =
-		profile.slider === "effects_adjust_speed" && values[0] !== undefined
-			? 0.5 + 1.5 * Math.fround(values[0])
-			: 1;
+		profile.kind === "seek-face"
+			? seekFaceSpeed({ profile, values })
+			: profile.slider === "effects_adjust_speed" && values[0] !== undefined
+				? 0.5 + 1.5 * Math.fround(values[0])
+				: 1;
 	const file = await lumiBinary();
 	const streams = await openSpriteStreams({
 		profile,
@@ -222,6 +234,8 @@ export async function openFaceProp({
 	});
 	try {
 		const { requiresMatte: masked } = profile;
+		const material =
+			profile.kind === "lumi-face" ? profile.material : undefined;
 		const sources =
 			profile.kind === "lumi-face"
 				? profile.sprites.map((sprite) => sprite.source)
@@ -234,7 +248,7 @@ export async function openFaceProp({
 			...streams.textures,
 		];
 		if (masked) {
-			inputs.portrait = -(layers + 1);
+			inputs.portrait = -(textures.length + 1);
 			textures.push({ width: matteWidth, height: matteHeight, stream: true });
 		}
 		const graph = layerGraph({ width, height });
@@ -245,6 +259,13 @@ export async function openFaceProp({
 		const emptyRows = Array<number>(layers * 12).fill(0);
 		graph.stage({
 			source: shader({
+				fragment:
+					profile.kind === "seek-face" && profile.rig.anchor === "eyes"
+						? "screen"
+						: profile.kind === "seek-face" && profile.rig.anchor === "chin"
+							? "source-alpha"
+							: undefined,
+				material,
 				sources,
 				masked,
 				weighted:
@@ -273,6 +294,10 @@ export async function openFaceProp({
 			],
 		});
 		const faceSpriteIndices = createFaceClock();
+		const chooseSide =
+			profile.kind === "seek-face" && profile.rig.anchor === "hat"
+				? createFaceSide()
+				: undefined;
 		const worker = openFrameWorker({
 			file,
 			width,
@@ -285,18 +310,42 @@ export async function openFaceProp({
 				extendedClock: true,
 				clockSlots: graph.clockSlots,
 			},
+			bypass: ({ seconds }) => {
+				if (masked || !faceAbsent?.()) return false;
+				chooseSide?.({ seconds });
+				if (profile.kind === "lumi-face")
+					faceSpriteIndices({
+						profile,
+						seconds,
+						speed: values[0],
+						captured: false,
+					});
+				if (previousTime !== undefined && seconds < previousTime)
+					previous = null;
+				if (initialFrame === "native") warmup = 2;
+				previousTime = seconds;
+				return true;
+			},
 			prepare: async ({ input, seconds, duration }) => {
 				const sample = await readFace({ input, seconds });
 				signal.throwIfAborted();
-				const camera = sample
-					? estimateFaceCamera({ sample, width, height, acquiring: warmup > 0 })
-					: null;
+				const camera =
+					sample && (!material?.backdrop || sample.points.length)
+						? estimateFaceCamera({
+								sample,
+								width,
+								height,
+								acquiring: warmup > 0,
+							})
+						: null;
 				// The scene has no active capture on its initialization tick.
 				const active =
 					camera && (initialFrame === "timeline" || previousTime !== undefined);
 				const rewind = previousTime !== undefined && seconds < previousTime;
+				const side = chooseSide?.({ seconds, yaw: sample?.yaw });
 				planes = active
 					? projectFaceProps({
+							side,
 							seconds,
 							camera,
 							profile,
@@ -308,15 +357,22 @@ export async function openFaceProp({
 					: [];
 				const matte = masked
 					? packedMatte({
-							sample: active ? sample : null,
+							sample: active || material?.backdrop ? sample : null,
 							length: matteWidth * matteHeight,
 						})
 					: null;
 				const timing = graph.timing({ seconds, duration, time: seconds });
 				const indices =
 					profile.kind === "lumi-face"
-						? faceSpriteIndices({ profile, seconds, speed: values[0] })
-						: undefined;
+						? faceSpriteIndices({
+								profile,
+								seconds,
+								speed: values[0],
+								captured: !!active,
+							})
+						: profile.kind === "seek-face"
+							? seekFaceFrames({ profile, seconds, speed })
+							: undefined;
 				const chunks = await streams.prepare({ seconds, timing, indices });
 				// A temporarily lost face hides the sprite but retains its last local orientation.
 				if (active || rewind) previous = camera;
