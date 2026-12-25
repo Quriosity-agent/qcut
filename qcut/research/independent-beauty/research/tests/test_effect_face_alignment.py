@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from body_face_policy import RejectedVideoFace
 from effect_face_alignment import (
-    MODEL_SHA256, EffectFaceHead, accept_effect, initialize_effect_face,
+    MODEL_SHA256, EffectFaceHead, absolute_effect_points, accept_effect, initialize_effect_face,
 )
 
 
@@ -27,6 +27,34 @@ class EffectAlignmentTest(unittest.TestCase):
                 scores[..., 0] -= np.float32(.001)
                 with self.assertRaises(RejectedVideoFace):
                     accept_effect(probability=scores, seed=seed)
+
+    def test_partial_head_uses_two_channels_and_tracking_threshold(self):
+        head = EffectFaceHead.__new__(EffectFaceHead)
+        head.seed, head.partial = False, True
+        head.session = Mock()
+        raw = np.zeros((1, 1, 1, 212), np.float32)
+        scores = self.probabilities(.4, .6)
+        angle = self.probabilities(0.)
+        head.session.run.return_value = [raw, scores, angle, angle]
+        tensor = np.zeros((1, 120, 120, 3), np.int16)
+        self.assertIs(head.infer(tensor=tensor)["prob"], scores)
+        scores[..., 0] = np.nextafter(np.float32(.4), np.float32(0))
+        with self.assertRaises(RejectedVideoFace):
+            head.infer(tensor=tensor)
+        with self.assertRaises(ValueError):
+            accept_effect(probability=self.probabilities(.1, .6, .3), seed=False, partial=True)
+        with self.assertRaises(ValueError):
+            accept_effect(probability=scores, seed=True, partial=True)
+
+    def test_partial_coordinates_preserve_out_of_frame_landmarks(self):
+        raw = np.zeros((1, 1, 1, 212), np.float32)
+        raw[..., :2] = [-3, 121]
+        inverse = np.asarray([[0, -2, 100], [2, 0, 1]], np.float32)
+        stage, points = absolute_effect_points(heads={"fc_landmark_s1": raw},
+                                               order=np.arange(105, -1, -1), inverse=inverse)
+        np.testing.assert_array_equal(stage[-1], [-3, 121])
+        np.testing.assert_array_equal(points[-1], [-142, -5])
+        np.testing.assert_array_equal(points[0], [100, 1])
 
     def test_rejects_invalid_scores_and_shapes(self):
         for p in ((.9, .1, 0.), (np.nan, 0.), (-.2, 1.2), (.3,), (.9, np.inf)):
@@ -81,7 +109,7 @@ class EffectAlignmentTest(unittest.TestCase):
 
     def test_checks_tensor_before_inference_and_validates_outputs(self):
         head = EffectFaceHead.__new__(EffectFaceHead)
-        head.seed = True
+        head.seed, head.partial = True, False
         head.session = Mock()
         valid = np.zeros((1, 120, 120, 3), np.int16)
         for invalid in (valid[0], valid.astype(np.int8), valid + 128, valid - 129):
