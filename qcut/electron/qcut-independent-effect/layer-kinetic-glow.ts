@@ -56,6 +56,8 @@ export function splitChannelGlow({
 	spread,
 	quality = 30,
 	channels,
+	verticalChannels,
+	sobel = false,
 	combine = 0,
 	color = [1, 1, 1],
 	pattern,
@@ -75,6 +77,8 @@ export function splitChannelGlow({
 	spread: number;
 	quality?: number;
 	channels?: readonly number[];
+	verticalChannels?: readonly number[];
+	sobel?: boolean;
 	combine?: number;
 	color?: number | number[];
 	pattern?: number;
@@ -87,7 +91,10 @@ export function splitChannelGlow({
 }) {
 	const { width, height, graph } = plan;
 	const { width: w, height: h } = size;
-	const { radii, sigma } = channelWeights({ radius: spread * w, channels });
+	const horizontal = channelWeights({ radius: spread * w, channels });
+	const vertical = verticalChannels
+		? channelWeights({ radius: spread * w, channels: verticalChannels })
+		: horizontal;
 	const selected = graph.stage({
 		...size,
 		source: fragment({
@@ -109,12 +116,14 @@ export function splitChannelGlow({
 		uniforms: {
 			...(typeof threshold === "number" ? { threshold } : {}),
 			color: [0, 0, 0],
+			...(sobel ? { u_ScreenParams: [w, h, 1 + 1 / w, 1 + 1 / h] } : {}),
 			...(maskMix ? {} : { glowFromAlpha: 0 }),
 		},
 	});
 	function pair({ x, y, max }: { x: Buffer; y: Buffer; max: number }) {
 		let input = selected;
 		for (const [axis, bytes] of [x, y].entries()) {
+			const { radii, sigma } = axis === 0 ? horizontal : vertical;
 			const stretch = axis === 0 ? horizontalSpread : undefined;
 			const base = fragment({
 				bytes,
