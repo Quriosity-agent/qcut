@@ -12,9 +12,10 @@ import { compositeLastLayer } from "./source-composite.js";
 import { screenParams } from "./seek-edge-pass.js";
 
 const cycle = 3.9;
-// Lua subtracts whole laps. The JS remainder places 11.7 s at the end of lap three.
+// The remainder puts 11.7 s at the end of the previous lap. Keep its precision
+// between boundaries, where rounding can flip a keyframe or texture sample.
 function localTime({ elapsed }: { elapsed: number }) {
-	return elapsed - Math.floor(elapsed / cycle) * cycle;
+	return elapsed === Math.round(elapsed / cycle) * cycle ? 0 : elapsed % cycle;
 }
 export function heartPlateClock({
 	frameRate,
