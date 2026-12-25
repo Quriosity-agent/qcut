@@ -88,6 +88,26 @@ class PartialEffectTest(unittest.TestCase):
             self.assertEqual(self.models[120].infer.call_count, count)
         self.models["seed120"].infer.assert_called_once()
 
+    def test_seek_red_eyes_acquires_a_late_face_on_the_compact_blit(self):
+        detector = Mock()
+        empty = {"rects": self.box[None][:0]}
+        detector.detect.side_effect = [empty, empty, empty, {"rects": self.box[None]}]
+        with (patch("effect_face_worker.specialized_models", return_value=True),
+              patch("effect_face_ssd.EffectFaceDetector", return_value=detector),
+              patch("body_video_face_sequence.load_assets", return_value=self.assets),
+              patch("effect_face_alignment.load_effect_alignment", return_value=self.models)):
+            detect = reader(root=Path("/unused/research"), width=1080, height=1920,
+                            timeline=True, continuous_detection=True)
+        frame = np.full((227, 128, 4), 128, np.uint8)
+        for _ in range(3):
+            self.assertIsNone(detect(rgba=frame))
+        result = detect(rgba=frame)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["algorithm_size"], (128, 227))
+        self.assertEqual(detector.detect.call_count, 4)
+        self.models["seed120"].infer.assert_called_once()
+        self.models[120].infer.assert_called_once()
+
     def test_partial_cache_is_separate_from_mean_fit_and_clears_on_loss(self):
         engine, _, face, size = start_video_face(algorithm=self.frame, box=self.box, assets=self.assets,
                                                  models=self.models, model_root=None, seed_only=True)
