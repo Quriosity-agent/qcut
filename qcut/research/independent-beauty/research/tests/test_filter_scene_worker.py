@@ -14,12 +14,14 @@ from filter_scene_worker import HEADER, SceneSegmenter, load_session, serve, sky
 
 
 class PortraitTests(unittest.TestCase):
-    def test_two_blit_profiles_keep_the_same_network_shape(self):
+    def test_blit_profiles_keep_the_same_network_shape(self):
         frame = np.zeros((480, 854, 4), dtype=np.uint8)
         frame[:, :, 2] = 200
         frame[:, 432:440, 0] = 255
         first = prepare(rgba=frame, short=360)
         other = prepare(rgba=frame, short=192)
+        np.testing.assert_array_equal(prepare(rgba=frame, short=128), other)
+        self.assertEqual(prepare(rgba=np.zeros((640, 480, 4), np.uint8), short=128).shape, (176, 128, 3))
         self.assertEqual(first.shape, (128, 224, 3))
         self.assertEqual(first.shape, other.shape)
         self.assertTrue(np.all(first[..., 0] == 200))
