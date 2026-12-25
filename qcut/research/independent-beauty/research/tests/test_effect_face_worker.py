@@ -194,3 +194,12 @@ class OptionalDetectorTest(unittest.TestCase):
                 self.skipTest("Symlinks unavailable")
             with self.assertRaisesRegex(ValueError, 'incomplete'):
                 specialized_models(root=root)
+
+    def test_lumi_uses_its_own_capture_size_independent_of_timeline_warmup(self):
+        from effect_face_worker import effect_algorithm_size
+        for canvas, expected in [
+            ((480, 640), (480, 640)), ((1080, 1920), (360, 640)), ((1920, 1080), (1137, 640)),
+            ((359, 1080), (359, 1080)), ((384, 1024), (360, 960)),
+        ]:
+            with self.subTest(canvas=canvas):
+                self.assertEqual(effect_algorithm_size(width=canvas[0], height=canvas[1], lumi=True), expected)
