@@ -87,8 +87,12 @@ function stubBuffer({
 function stubOfflineContext({
 	lengths,
 	filters,
+	gains,
+	sources,
 }: {
 	lengths: number[];
+	gains?: ReturnType<typeof audioNode>[];
+	sources?: ReturnType<typeof audioNode>[];
 	/** Every biquad the render creates, in creation order. */
 	filters?: Array<ReturnType<typeof audioNode> & { type?: string }>;
 }) {
@@ -107,7 +111,11 @@ function stubOfflineContext({
 				(numberOfChannels: number, length: number, sampleRate: number) =>
 					stubBuffer({ numberOfChannels, length, sampleRate })
 			);
-			createBufferSource = vi.fn(() => audioNode());
+			createBufferSource = vi.fn(() => {
+				const node = audioNode();
+				sources?.push(node);
+				return node;
+			});
 			createBiquadFilter = vi.fn(() => {
 				const node = audioNode();
 				filters?.push(node);
@@ -115,7 +123,11 @@ function stubOfflineContext({
 			});
 			createDynamicsCompressor = vi.fn(() => audioNode());
 			createStereoPanner = vi.fn(() => audioNode());
-			createGain = vi.fn(() => audioNode());
+			createGain = vi.fn(() => {
+				const node = audioNode();
+				gains?.push(node);
+				return node;
+			});
 			createConvolver = vi.fn(() => audioNode());
 			createDelay = vi.fn(() => audioNode());
 			startRendering = vi.fn(async () =>
@@ -184,6 +196,28 @@ describe("browser audio export dynamics lookahead", () => {
 				channel * 1_000_000 + LOOKAHEAD_FRAMES + 95_999
 			);
 		}
+	});
+
+	it("keeps the original fade-out when only the start of a clip is mixed", async () => {
+		const gains: ReturnType<typeof audioNode>[] = [];
+		const sources: ReturnType<typeof audioNode>[] = [];
+		stubOfflineContext({ lengths: [], gains, sources });
+		const clip = {
+			...element,
+			audio: { ...DEFAULT_MEDIA_AUDIO_SETTINGS, fadeOut: 0.5 },
+		};
+		await renderBrowserTimelineAudio({
+			tracks: [{ ...track, elements: [clip] }],
+			mediaItems: [mediaItem],
+			totalDuration: 1,
+			fps: 30,
+		});
+		const ramps = gains.flatMap(
+			(node) => node.gain.linearRampToValueAtTime.mock.calls
+		);
+		expect(ramps).toContainEqual([1, 1.5]);
+		expect(ramps).toContainEqual([0, 2]);
+		expect(sources[0].stop).toHaveBeenCalledWith(1 + LOOKAHEAD_FRAMES / 48000);
 	});
 
 	it("leaves every pass-through cut filter flat", async () => {
