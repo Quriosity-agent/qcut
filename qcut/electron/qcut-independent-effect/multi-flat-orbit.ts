@@ -1,3 +1,4 @@
+import type { FrameTime } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 import { type FlatScene, resizeSlot, placeFlat } from "./multi-flat-stage.js";
 import { sample, option, transform } from "./multi-flat-track.js";
@@ -21,25 +22,58 @@ export function orbit({ scene }: { scene: FlatScene }) {
 			}));
 		const active = (t: number) =>
 			choices.find(({ layer }) => layer.ip <= t && layer.op > t);
-		const slot = resizeSlot({ scene, src: -1 - s });
-		const src = graph.stage({
-			width,
-			height,
-			inputs: { u_inputTexture: slot },
-			uniforms: {
-				u_ScreenParams: [width, height, 1 + 1 / width, 1 + 1 / height],
-			},
-			source,
-			clock: (f) => {
-				const t = frame(f);
-				const current = active(t);
-				if (!current) return [0, -0.1, 0];
-				const r =
-					(sample({ value: current.radius, frame: t })[0] *
-						Math.min(width, height)) /
-					512;
-				const outside = sample({ value: current.mode, frame: t })[0] === 2;
-				return outside ? [r, 0, 0.1] : [r, -0.1, 0];
+		const placement = (f: FrameTime) => {
+			const t = frame(f),
+				current = active(t);
+			if (!current) return null;
+			const m = transform({
+				layer: current.layer,
+				frame: t,
+				layers,
+				dx: (width - data.w) / 2,
+				dy: (height - data.h) / 2,
+			});
+
+			// The two transformed edge vectors bound the rotated card, including partially visible corners.
+			const rx = width * m.a,
+				ry = width * m.b,
+				sx = height * m.c,
+				sy = height * m.d;
+			if (
+				m.x + Math.min(0, rx) + Math.min(0, sx) >= width ||
+				m.y + Math.min(0, ry) + Math.min(0, sy) >= height ||
+				m.x + Math.max(0, rx) + Math.max(0, sx) <= 0 ||
+				m.y + Math.max(0, ry) + Math.max(0, sy) <= 0
+			)
+				return null;
+			return m;
+		};
+		const src = graph.during({
+			visible: (f) => placement(f) !== null,
+			render: () => {
+				const image = scene.textures[s];
+				const exactSize = width === image.width && height === image.height;
+				const slot = exactSize ? -1 - s : resizeSlot({ scene, src: -1 - s });
+				return graph.stage({
+					width,
+					height,
+					inputs: { u_inputTexture: slot },
+					uniforms: {
+						u_ScreenParams: [width, height, 1 + 1 / width, 1 + 1 / height],
+					},
+					source,
+					clock: (f) => {
+						const t = frame(f);
+						const current = active(t);
+						if (!current) return [0, -0.1, 0];
+						const r =
+							(sample({ value: current.radius, frame: t })[0] *
+								Math.min(width, height)) /
+							512;
+						const outside = sample({ value: current.mode, frame: t })[0] === 2;
+						return outside ? [r, 0, 0.1] : [r, -0.1, 0];
+					},
+				});
 			},
 		});
 		base = placeFlat({
@@ -47,16 +81,8 @@ export function orbit({ scene }: { scene: FlatScene }) {
 			src,
 			base,
 			clock: (f) => {
-				const t = frame(f),
-					current = active(t);
-				if (!current) return [0, 0, 0, 0, 0, 0, 0];
-				const m = transform({
-					layer: current.layer,
-					frame: t,
-					layers,
-					dx: (width - data.w) / 2,
-					dy: (height - data.h) / 2,
-				});
+				const m = placement(f);
+				if (!m) return [0, 0, 0, 0, 0, 0, 0];
 				return [
 					m.a * width,
 					m.b * width,
