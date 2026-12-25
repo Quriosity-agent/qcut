@@ -1,3 +1,4 @@
+import { memoryPlane } from "./multi-memory-plane.js";
 import {
 	layerGraph,
 	layerShader,
@@ -12,6 +13,7 @@ import {
 	type MemorySettings,
 } from "./multi-memory-tracks.js";
 
+// The 20.7 pixel Gaussian is sampled every third pixel up to 21 steps either side.
 const soften = layerShader({
 	body: `
 uniform sampler2D backdrop;
@@ -19,9 +21,9 @@ uniform vec2 axis;
 void main(){
  float w=0.;
  vec4 c=vec4(0.);
- for(int i=-31;i<=31;i++){
-  float x=float(i)/31.;
-  float k=exp(-4.5*x*x);
+ for(int i=-21;i<=21;i++){
+  float x=float(i);
+  float k=exp(-.5*x*x/(6.9*6.9));
   c+=k*texture(backdrop,vUv+axis*x);
   w+=k;
  }
@@ -52,6 +54,32 @@ void main(){
 function fit({ input, output }: { input: number; output: number }) {
 	return [Math.min(1, output / input), Math.min(1, input / output)];
 }
+function albumTick({ seconds, speed }: { seconds: number; speed: number }) {
+	return aeTick({ seconds, speed, period: 74 });
+}
+function photoWindow({ layer }: { layer: Record<string, unknown> }) {
+	const start = numberValue(layer.ip),
+		end = numberValue(layer.op);
+	return (tick: number) => tick >= start && tick < end;
+}
+export function instantInputs({
+	data,
+	seconds,
+	speed,
+}: {
+	data: unknown;
+	seconds: number;
+	speed: number;
+}) {
+	const layers = rows(record(data).layers);
+	if (layers.length !== 18) return undefined;
+	const tick = albumTick({ seconds, speed });
+	const indices = layers
+		.slice(2, 9)
+		.flatMap((layer, i) => (photoWindow({ layer })(tick) ? [i] : []));
+	// The eighth slot supplies the out-of-focus backdrop throughout.
+	return [...indices, 7];
+}
 export function instantGraph({
 	settings,
 	suffix,
@@ -70,8 +98,7 @@ export function instantGraph({
 		h = Math.round(Math.min(1920, 1080 / aspect));
 	const full = { width: w, height: h },
 		canvas = [w, h];
-	const time = (f: FrameTime) =>
-		aeTick({ seconds: f.seconds, speed, period: 74 });
+	const time = (f: FrameTime) => albumTick({ seconds: f.seconds, speed });
 	const ratio = w / h,
 		film = textures[8];
 	const size = fit({ input: film.width / film.height, output: ratio });
@@ -86,8 +113,8 @@ export function instantGraph({
 		uniforms: { trim },
 	});
 	for (const axis of [
-		[62.1 / w, 0],
-		[0, 62.1 / h],
+		[3 / w, 0],
+		[0, 3 / h],
 	])
 		base = graph.stage({
 			...full,
@@ -99,10 +126,9 @@ export function instantGraph({
 		const position = effectValue({ layer, name: "position_" + suffix });
 		const rotation = effectValue({ layer, name: "rotation_" + suffix });
 		const scale = effectValue({ layer, name: "scale_" + suffix });
-		const start = numberValue(layer.ip),
-			end = numberValue(layer.op);
+		const active = photoWindow({ layer });
 		return (t: number) => {
-			if (t < start || t >= end) return [0, 0, 0, 0];
+			if (!active(t)) return [0, 0, 0, 0];
 			const [x, y] = position(t);
 			return [
 				x / 1080,
@@ -112,22 +138,28 @@ export function instantGraph({
 			];
 		};
 	});
-	const photos = poses.map((_, i) =>
-		graph.stage({
-			...full,
-			source: layerShader({
-				body: `uniform sampler2D picture,border;
- uniform vec2 fit,trim;
+	const photos = poses.map((pose, i) =>
+		graph.during({
+			visible: (f) => pose(time(f))[3] > 0,
+			render: () =>
+				graph.stage({
+					...full,
+					source: layerShader({
+						body: `uniform sampler2D picture,border;
+ uniform vec2 fit,trim,canvas;
+${memoryPlane}
+
  void main(){
  vec4 paper=texture(border,.5+(vUv-.5)*fit);
  vec2 p=(vUv-.5)/.96;
- vec4 photo=texture(picture,.5+p*trim);
+ vec4 photo=plane(picture,p);
  if(any(greaterThan(abs(p),vec2(.5))))photo=vec4(0.);
  pixel=paper+(1.-paper.a)*photo;
  }`,
-			}),
-			inputs: { picture: -1 - i, border: -9 },
-			uniforms: { fit: size, trim },
+					}),
+					inputs: { picture: -1 - i, border: -9 },
+					uniforms: { fit: size, trim, canvas },
+				}),
 		})
 	);
 	let output = graph.stage({
