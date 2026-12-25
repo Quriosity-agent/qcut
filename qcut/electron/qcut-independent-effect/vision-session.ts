@@ -65,7 +65,12 @@ export function openVisionSession({
 	const lifecycle = new AbortController();
 	const face =
 		profile.family === "face-prop"
-			? startLandmarks({ width, height, signal: lifecycle.signal })
+			? startLandmarks({
+					width,
+					height,
+					initialFrame,
+					signal: lifecycle.signal,
+				})
 			: undefined;
 	let mask: ReturnType<typeof startSkinWorker> | undefined;
 	let renderer: EffectSession | undefined;
