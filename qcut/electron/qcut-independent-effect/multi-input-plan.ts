@@ -44,6 +44,32 @@ const OFFSET_KEYS = [
 	"sharpen",
 ];
 
+export function templateSpeed({ ratio = 0.5 }: { ratio?: number }) {
+	const value = Math.min(1, Math.max(0, ratio));
+	return value < 0.5 ? 0.25 + 1.5 * value : 1 + 6 * (value - 0.5);
+}
+
+export const TEMPLATE_PROFILES = MULTI_INPUT_PRESETS.map((preset) => ({
+	...preset,
+	family: "template" as const,
+	kind: "multi-input" as const,
+	resourceId: preset.effectId,
+	category: "38510",
+	vip: true as const,
+	slider: "effects_adjust_speed",
+	defaultValue: 0.5,
+	extraControls:
+		preset.fill === "offset"
+			? OFFSET_KEYS.slice(0, preset.count - 1).map((suffix, index) => ({
+					key:
+						"effects_adjust_" +
+						(index === 2 && preset.filterStart ? "filter_new" : suffix),
+					defaultValue: Number(((index + 1) / preset.count).toFixed(14)),
+				}))
+			: [],
+}));
+export type TemplateProfile = (typeof TEMPLATE_PROFILES)[number];
+
 function mainTrack({
 	clips,
 	effect,
@@ -215,11 +241,7 @@ export function planMultiInput({
 			throw new Error("Invalid media input");
 		ids.set(clip.id, clip);
 	}
-	const ratio = Math.min(
-		1,
-		Math.max(0, effect.controls?.effects_adjust_speed ?? 0.5)
-	);
-	const speed = ratio < 0.5 ? 0.25 + 1.5 * ratio : 1 + 6 * (ratio - 0.5);
+	const speed = templateSpeed({ ratio: effect.controls?.effects_adjust_speed });
 	const legacy = preset.fill === "offset";
 	const parent = effect.parentId;
 	const main =
