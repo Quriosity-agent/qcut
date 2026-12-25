@@ -89,33 +89,37 @@ export function estimateFaceCamera({
 		dy = right.y - left.y;
 	const span = Math.hypot(dx, dy);
 	if (span < 1) return null;
-	const angle = roll ?? Math.atan2(-dy, dx);
-	// Estimate the head pivot in eye space. Correct camera convergence away from canvas center.
+	// Use the observed eye axis: the filtered roll can lag during fast tilts.
+	const eyeAngle = Math.atan2(-dy, dx);
+	const sin = Math.sin(eyeAngle);
+	const cos = Math.cos(eyeAngle);
 	const focal = width * focalRatio;
-	// Calibrated inter-pupil distance and eye-to-pivot depth in scene units.
-	const eyeDepth = (focal * 1.82 * Math.max(0.65, Math.cos(yaw))) / span;
-	// Native capture starts closer for the first two tracked samples.
-	const distance = (eyeDepth + 1.58) * (acquiring ? 0.87 : 1);
-	const unit = focal / distance;
-	const lateral = 1.55 * yaw;
-	const vertical = 0.2625 - 0.5 * pitch;
-	const x =
-		((left.x + right.x - width) * 0.5) / unit +
-		Math.cos(angle) * lateral +
-		Math.sin(angle) * vertical;
-	const y =
-		((height - left.y - right.y) * 0.5) / unit +
-		Math.sin(angle) * lateral -
-		Math.cos(angle) * vertical;
+	const eyeX = (left.x + right.x) / 2;
+	const eyeY = (left.y + right.y) / 2;
+	const azimuth = Math.atan2(eyeX - width / 2, focal);
+	const elevation = Math.atan2(height / 2 - eyeY, focal);
+	const axes = rotate({
+		x: pitch - 0.015 + 1.29 * elevation,
+		y: -1.3 * yaw - azimuth * cos - elevation * sin,
+		z: eyeAngle - 0.04,
+	});
 
-	return {
-		origin: [x, y, -distance],
-		axes: rotate({
-			x: pitch + 0.05 + Math.atan2(y, distance),
-			y: -1.3 * yaw - Math.atan2(x, distance),
-			z: angle - 1.3 * yaw * Math.atan2(y, distance),
-		}),
-	};
+	// In the calibrated head space the chin is about 3.45 units below the
+	// eyes. Its perpendicular distance is less sensitive to yaw than pupil span.
+	const chin = points[16];
+	const rise = (chin.x - eyeX) * sin + (chin.y - eyeY) * cos;
+	if (rise <= 0) return null;
+	const pixelsPerUnit = 0.9 * (rise / 3.45) + 0.1 * (span / 1.9);
+	const depth = (focal / pixelsPerUnit) * (acquiring ? 0.87 : 1);
+
+	// Back-project the nose bridge at its own depth before removing its
+	// rotated local offset. Using the eye midpoint alone shifts oblique faces.
+	const bridge = points[43];
+	const offset = transform({ axes, point: [-0.06, 0.32, 1] });
+	const unit = (depth - offset[2]) / focal;
+	const x = (bridge.x - width / 2) * unit - offset[0];
+	const y = (height / 2 - bridge.y) * unit - offset[1] + 0.36 * elevation;
+	return { origin: [x, y, -depth], axes };
 }
 
 function hammerLocal({ previous }: { previous?: Basis }): Basis {
