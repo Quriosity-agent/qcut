@@ -126,4 +126,28 @@ describe("Seek face capture", () => {
 			faceSpriteIndices({ profile, seconds: 1 })
 		);
 	});
+	it("respects the 25fps initial seek threshold and fractional source ticks", () => {
+		const profile = LUMI_FACE_PROFILES.find((p) => p.name === "头发着火");
+		if (!profile) throw new Error("Expected a 25 fps source");
+		const frames = [25, 26, 38, 52, 53, 54, 59, 60, 65, 66, 71, 72];
+		expect(
+			frames.map(
+				(frame) => createFaceClock()({ profile, seconds: frame / 25 })[0]
+			)
+		).toEqual([24, 26, 38, 52, 52, 54, 58, 60, 64, 66, 71, 72]);
+		const clock = createFaceClock();
+		clock({ profile, seconds: 0, captured: false });
+		expect(clock({ profile, seconds: 1.5, captured: true })).toEqual([38]);
+		expect(clock({ profile, seconds: 1, captured: true })).toEqual([24]);
+	});
+	it("keeps the pre-roll subtraction before flooring the cross animation time", () => {
+		const profile = find({ name: "X" });
+		const frames = (speed: number) =>
+			Array.from(
+				{ length: 8 },
+				(_, i) => seekFaceFrames({ profile, seconds: i / 4, speed })?.[0]
+			);
+		expect(frames(0.5)).toEqual([0, 2, 3, 6, 8, 10, 12, 14]);
+		expect(frames(2)).toEqual([0, 8, 15, 24, 32, 40, 19, 27]);
+	});
 });
