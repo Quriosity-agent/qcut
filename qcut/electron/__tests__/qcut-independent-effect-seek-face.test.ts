@@ -150,4 +150,23 @@ describe("Seek face capture", () => {
 		expect(frames(0.5)).toEqual([0, 2, 3, 6, 8, 10, 12, 14]);
 		expect(frames(2)).toEqual([0, 8, 15, 24, 32, 40, 19, 27]);
 	});
+	it("compares the new PTS against the last visible capture after disappearance", () => {
+		const profile = LUMI_FACE_PROFILES.find((p) => p.name === "头发着火");
+		if (!profile) throw new Error("Expected a tracked clip");
+		const tick = createFaceClock();
+		const at = ({
+			frame,
+			captured = true,
+		}: {
+			frame: number;
+			captured?: boolean;
+		}) => tick({ profile, seconds: frame / 25, captured })[0];
+		expect(at({ frame: 12 })).toBe(11);
+		at({ frame: 24, captured: false });
+		expect(at({ frame: 38 })).toBe(38);
+		expect(at({ frame: 39 })).toBe(39);
+		expect(at({ frame: 65 })).toBe(64);
+		expect(at({ frame: 66 })).toBe(65);
+		expect(at({ frame: 75 })).toBe(1);
+	});
 });
