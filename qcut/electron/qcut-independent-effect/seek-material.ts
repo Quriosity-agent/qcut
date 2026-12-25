@@ -3,6 +3,7 @@ import { openFilmShake } from "./seek-film-shake.js";
 import { openPixelShock } from "./seek-pixel-shock.js";
 import { openDoubleGlow } from "./seek-double-glow.js";
 import { openBass } from "./scene-bass.js";
+import { openRoundMonitor } from "./seek-round-monitor.js";
 import { openNeon } from "./scene-neon.js";
 import { openPixelSort } from "./seek-pixel-sort.js";
 import { openPlayer } from "./seek-player.js";
@@ -458,6 +459,7 @@ export async function openSeekSession({
 	if (profile.kind === "pixel-shock") return openPixelShock(session);
 	if (profile.kind === "double-glow") return openDoubleGlow(session);
 	if (profile.kind === "bass-glitch") return openBass(session);
+	if (profile.kind === "round-monitor") return openRoundMonitor(session);
 	if (profile.kind === "neon-countdown") return openNeon(session);
 	if (profile.kind === "pixel-sort") return openPixelSort(session);
 	if (profile.kind === "spectrum-player") return openPlayer(session);
