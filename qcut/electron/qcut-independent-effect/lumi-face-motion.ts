@@ -44,6 +44,16 @@ export function createFaceClock() {
 export function faceSpriteIndices(clock: Clock) {
 	return faceFrames(clock).indices;
 }
+function primesFirstSeek({ fps, target }: { fps: number; target: number }) {
+	const frame = Math.floor(target);
+	if (fps !== 25 || frame <= fps) return false;
+	// A long initial seek uses the source time base. Reproduce both float
+	// roundings before truncating to ticks, including positions just below a PTS.
+	const timescale = 25000;
+	const ticks = Math.fround(Math.fround(frame / fps) * timescale);
+	return Math.trunc(ticks) >= frame * (timescale / fps);
+}
+
 function faceFrames({
 	profile,
 	seconds,
@@ -65,10 +75,10 @@ function faceFrames({
 		// A source wrap clears the decoder delay. At 30 fps a sparse
 		// seek past frame zero retains it until the decoder reaches zero.
 		const primed =
-			!!previous &&
-			seconds >= previous.seconds &&
-			(previous.primed ||
-				(target < previous.target && (fps === 25 || target < 1)));
+			previous && seconds >= previous.seconds
+				? previous.primed ||
+					(target < previous.target && (fps === 25 || target < 1))
+				: primesFirstSeek({ fps, target });
 		const index = Math.max(0, Math.floor(target) - Number(!primed));
 		return { indices: [index], position: { seconds, target, primed } };
 	}
