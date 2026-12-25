@@ -179,6 +179,12 @@ export function independentEffectLibrary({
 		{ id: "15502", name: "Bling", panel: "effects2", categoryIds: ["15502"] },
 		{ id: "21924", name: "爱心", panel: "effects2", categoryIds: ["21924"] },
 		{ id: "39241", name: "金粉", panel: "effects2", categoryIds: ["39241"] },
+		{
+			id: "5913750",
+			name: "其他",
+			panel: "effects2",
+			categoryIds: ["5913750"],
+		},
 		{ id: "40390", name: "其他", panel: "effects2", categoryIds: ["40390"] },
 	];
 	const effects = profiles.map((profile): JianyingEffectDefinition => {
