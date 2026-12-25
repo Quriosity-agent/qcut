@@ -1,3 +1,4 @@
+import { isTemplate } from "./independent-template-inputs";
 import { attachPlayerAudio } from "./independent-player-audio";
 import { canvasSequence, historyStart } from "./independent-canvas-replay";
 import type { TimelineTrack } from "@/types/timeline";
@@ -15,8 +16,8 @@ export function hasIndependentClipEffects({
 }: {
 	tracks: TimelineTrack[];
 }) {
-	return independentRequests({ tracks }).some((request) =>
-		Boolean(request.targetElementId)
+	return independentRequests({ tracks }).some(
+		(request) => Boolean(request.targetElementId) || isTemplate(request)
 	);
 }
 
