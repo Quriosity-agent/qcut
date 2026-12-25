@@ -9,25 +9,25 @@ export const SEEK_WATERFALL_PRESETS = [
 		"category": "7728",
 		"vip": true,
 		"slider": "effects_adjust_speed",
-		"defaultValue": 0.57,
+		"defaultValue": Math.fround(0.581),
 		"secondarySlider": "effects_adjust_intensity",
-		"secondaryDefault": 0.65,
+		"secondaryDefault": 1,
 		"extraControls": [
 			{
 				"key": "effects_adjust_texture",
-				"defaultValue": 0,
+				"defaultValue": 0.218,
 			},
 			{
 				"key": "effects_adjust_distortion",
-				"defaultValue": 0.26,
+				"defaultValue": 0.431,
 			},
 			{
 				"key": "effects_adjust_range",
-				"defaultValue": 0.25,
+				"defaultValue": 0.405,
 			},
 			{
 				"key": "effects_adjust_blur",
-				"defaultValue": 0.6,
+				"defaultValue": 0.286,
 			},
 		],
 		"fragment": {
