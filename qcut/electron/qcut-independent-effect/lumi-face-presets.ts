@@ -1,9 +1,14 @@
+import { FACE_VIDEOS } from "./lumi-face-videos.js";
+import { FACE_LAYERS } from "./lumi-face-layers.js";
 import { face, type LumiFaceProfile } from "./lumi-face-profile.js";
 import { ANIMATED_FACE_PROFILES } from "./lumi-face-animated.js";
 export const LUMI_FACE_PROFILES: readonly LumiFaceProfile[] = [
 	...ANIMATED_FACE_PROFILES,
+	...FACE_VIDEOS,
+	...FACE_LAYERS,
 	face({
 		"name": "川剧脸谱",
+		weightedAlpha: true,
 		"effectId": "7548847058375986494",
 		"resourceId": "7548847058375986494",
 		"packageHash": "0aaa855ac99fe5c7cd7b9f9dcd61d8e5",
@@ -42,6 +47,7 @@ export const LUMI_FACE_PROFILES: readonly LumiFaceProfile[] = [
 	}),
 	face({
 		"name": "圣诞帽",
+		weightedAlpha: true,
 		"effectId": "7564711209233108249",
 		"resourceId": "7564711209233108249",
 		"packageHash": "1737b22c2a50ae94c4aea842be2a8856",
