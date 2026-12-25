@@ -79,6 +79,21 @@ class FaceCameraTest(unittest.TestCase):
         for _ in range(4):
             np.testing.assert_equal(other(points=self.points * 2), self.pose(points=self.points))
 
+    def test_algorithm_points_round_via_normalized_bottom_up_coordinates(self):
+        raw = np.zeros((106, 2), np.float32)
+        raw[self.indices] = self.points[self.indices] / np.float32(4.2)
+        scaled = raw[self.indices] * np.float32([1 / 168, 1 / 224])
+        scaled[:, 1] = 1 - (224 - raw[self.indices, 1]) * np.float32(1 / 224)
+        scaled *= np.float32([720, 960])
+        pivot = scaled[[22, 25, 31, 37]].mean(axis=0)
+        expected = np.float32((scaled - pivot).astype(np.float64) * 1.1 + pivot)
+        with patch.object(self.pose, "_solve", return_value=np.zeros(12)) as solve:
+            self.pose(points=raw, algorithm_size=(168, 224))
+            np.testing.assert_array_equal(solve.call_args.kwargs["image"], expected)
+        for bad in [(0, 64), (100,), (168, np.nan), (4097, 1)]:
+            with self.assertRaises(ValueError):
+                self.pose(points=raw, algorithm_size=bad)
+
     def test_rejects_untrusted_geometry(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
