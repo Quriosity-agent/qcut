@@ -42,17 +42,18 @@ export function portraitOverlayGraph({
 		strips: [{ frames }],
 	} = profile.streams[0];
 	const length = frames / fps;
-	const speed = pulse
-		? 1
-		: 0.5 + 1.5 * Math.fround(values[0] ?? profile.defaultValue);
+	const speed = pulse ? 1 : 0.5 + 1.5 * (values[0] ?? profile.defaultValue);
 	const hue = values[pulse ? 0 : 1] ?? 1;
 
 	function at({ seconds }: { seconds: number }) {
-		// The animator advances before drawing. The first tick follows the 30 Hz detector warm-up.
-		const step = seconds === 0 ? 1 / 30 : 1 / frameRate;
+		// The animator adds a rounded frame delta before subtracting the detector’s
+		// 200 ms preroll. Reordering those operations changes exact loop boundaries.
+		const timestamp = (s: number) => (200_000 + Math.round(s * 1e6)) / 1e6;
+		const current = timestamp(seconds);
+		const step =
+			seconds === 0 ? 0 : current - timestamp(seconds - 1 / frameRate);
 		const position =
-			((Math.round(seconds * 1e6) / 1e6 + step) * speed) %
-			(length + (pulse ? 0 : 1));
+			((current + step - 0.2) * speed) % (length + (pulse ? 0 : 1));
 		const local = position - (pulse ? 0 : 0.5);
 		const visible = local >= 0 && local < length;
 		// Hidden sequences seek to zero. Showing at exactly zero retains the automatic frame step.
