@@ -412,7 +412,7 @@ describe("effect package algorithm inspection", () => {
 
 describe("effect algorithm support gate", () => {
 	it("ships the complete isolated CV verification set", () => {
-		expect(VERIFIED_ALGORITHM_PACKAGE_COUNT).toBe(398);
+		expect(VERIFIED_ALGORITHM_PACKAGE_COUNT).toBe(412);
 	});
 
 	it.each(NEWLY_VERIFIED_PACKAGES)("ships newly isolated package $effectId", ({
@@ -470,6 +470,87 @@ describe("effect algorithm support gate", () => {
 				},
 			})
 		).toEqual({ supported: true, requiresAlgorithm: false });
+	});
+
+	it.each([
+		{
+			effectId: "7399492574798466319",
+			packageHash: "c1f584bfb8611ccd86f4556fdeed61aa",
+		},
+		{
+			effectId: "7399492162745896226",
+			packageHash: "a3835a806b9c076cddac321971a019ab",
+		},
+		{
+			effectId: "7399496326389484834",
+			packageHash: "519c2a0eb3c935d5cc1478ede8fa8a01",
+		},
+		{
+			effectId: "7399495067230145827",
+			packageHash: "f514a50a4d1a565ab8538d8e7cdc7ef8",
+		},
+		{
+			effectId: "7408090789609360640",
+			packageHash: "068cd971ca37277f7738b8615de5a6cb",
+		},
+		{
+			effectId: "7399498059249388840",
+			packageHash: "6e209629e3acdf9a2f306f66c8fbb63e",
+		},
+		{
+			effectId: "7395461320050593064",
+			packageHash: "5824f54505eb17857ec163aef88fe3e7",
+		},
+		{
+			effectId: "7395461003590389026",
+			packageHash: "d61f823e292e8f3c9480b737f769b91c",
+		},
+		{
+			effectId: "7395461272554245410",
+			packageHash: "328a612ee55417cd222be6624f1f1c21",
+		},
+		{
+			effectId: "7395460422771526912",
+			packageHash: "b2825c9168fd6e61dbae29c5726f9dd4",
+		},
+		{
+			effectId: "7395460797691972899",
+			packageHash: "a14400a6b53946a4566ac555c5af6d9a",
+		},
+		{
+			effectId: "7395460895532485928",
+			packageHash: "43cd656fc77e40b4824d454497fc7397",
+		},
+		{
+			effectId: "7395460849734880546",
+			packageHash: "fd8366e8871999977d0b40f1e4b1b98b",
+		},
+		{
+			effectId: "7399493871979203880",
+			packageHash: "11738e6dac062fb19f22fd4f89766917",
+		},
+	])("enables native input and models for isolated nested graph $effectId", ({
+		effectId,
+		packageHash,
+	}) => {
+		const options = {
+			effectId,
+			packageHash: packageHash.toUpperCase(),
+			unsupportedRequirements: [],
+		};
+		expect(resolveEffectSupport(options)).toEqual({
+			supported: true,
+			requiresAlgorithm: true,
+		});
+		expect(
+			resolveEffectSupport({ ...options, packageHash: "a".repeat(32) })
+		).toEqual({ supported: true, requiresAlgorithm: false });
+		expect(
+			resolveEffectSupport({
+				...options,
+				localVerdict: { packageHash, ok: false, algorithmIsolated: false },
+			})
+		).toMatchObject({ supported: false, requiresAlgorithm: true });
 	});
 
 	it("keeps known hidden CV graphs locked without isolation evidence", () => {
