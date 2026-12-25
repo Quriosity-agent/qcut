@@ -43,7 +43,9 @@ function fixture() {
 	return { context, draw, controller, requests };
 }
 describe("independent timeline spectrum", () => {
-	beforeEach(() => render.mockReset());
+	beforeEach(() => {
+		render.mockReset();
+	});
 	it("draws from the project mix and reuses a decode after seeking", async () => {
 		const { draw } = fixture();
 		const data = new Float32Array(88200);
@@ -106,6 +108,33 @@ describe("independent timeline spectrum", () => {
 		controller.abort();
 		await expect(draw({ frame: 0 })).rejects.toThrow();
 		expect(render).not.toHaveBeenCalled();
+	});
+	it("cancels one wait without rejecting or duplicating the shared mix", async () => {
+		const { draw, controller, context } = fixture();
+		let finish: () => void = () => {
+			throw new Error("mix not started");
+		};
+		const started = new Promise<void>((resolve) => {
+			render.mockImplementation(
+				() =>
+					new Promise<null>((done) => {
+						finish = () => done(null);
+						resolve();
+					})
+			);
+		});
+		const abandoned = draw({ frame: 0 });
+		await started;
+		const other = new AbortController();
+		const remove = vi.spyOn(other.signal, "removeEventListener");
+		context.signal = other.signal;
+		const kept = draw({ frame: 1 });
+		controller.abort(new Error("cancel one"));
+		await expect(abandoned).rejects.toThrow("cancel one");
+		finish();
+		expect(await kept).toHaveLength(1);
+		expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+		expect(render).toHaveBeenCalledTimes(1);
 	});
 	it("allows retry after an audio decoder failure", async () => {
 		const { draw } = fixture();
