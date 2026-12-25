@@ -12,6 +12,11 @@ function stageFixture({ index }: { index: number }) {
 	switch (index) {
 		case 0:
 			return Buffer.from("void main(){ddir = angle * density / samples;}");
+		case 2:
+			return Buffer.from(`varying vec2 blurCoordinates[9];
+void main(){vec2 topLeft=blurCoordinates[0];vec2 bottomRight=blurCoordinates[8];
+SobelX = ApplyTemplate(SobelTemplateX, src);
+SobelY = ApplyTemplate(SobelTemplateY, src);}`);
 		case 5:
 			return Buffer.from(`float screen(float base, float blend){return 1.0-((1.0-base)*(1.0-blend));}
  void main(){combColor=1. - (1. - srcColor) * (1. - combColor);gl_FragColor.a = srcColor.a;}`);
@@ -86,8 +91,20 @@ describe("pixel sort", () => {
 		expect(passes[9].source).toContain("fma(srcColor-1.");
 		expect(passes[11].source).toContain("(h+.001)-floor(h)");
 		expect(passes[11].source).not.toContain("hash21(uv0)+0.001");
-		for (const invalidStage of [0, 5, 7])
+		for (const invalidStage of [0, 2, 5, 7])
 			expect(() => build({ invalidStage })).toThrow(/shader expression/);
+	});
+	it("preserves Sobel evaluation order across opposite corners", () => {
+		const { passes } = build({});
+		const edges = passes[4].source;
+		expect(edges).toContain("vec2(-1,-1)");
+		expect(edges).toContain("vec2(1,1)");
+		expect(edges).toContain(
+			"SobelX=-src[0]+src[2]-2.*src[3]+2.*src[5]-src[6]+src[8];"
+		);
+		expect(edges).toContain(
+			"SobelY=-src[0]-2.*src[1]-src[2]+src[6]+2.*src[7]+src[8];"
+		);
 	});
 	it("uses the previous Sobel color under partial coverage", () => {
 		const { passes } = build({});
