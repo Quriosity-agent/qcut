@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { createCubeProjection } from "../qcut-independent-effect/cube-projection.js";
 
+import { cubeGraph } from "../qcut-independent-effect/cube-stream.js";
 function fixture() {
 	const fixed = <T>({ k }: { k: T }) => ({ a: 0, k });
 	const zero = fixed({ k: 0 });
@@ -122,5 +123,48 @@ describe("four-face cube projection", () => {
 		expect(() =>
 			createCubeProjection(crossing)({ ...screen, seconds: 0 })
 		).toThrow(/camera/);
+	});
+});
+
+describe("cube frame stream", () => {
+	const textures = Array.from({ length: 4 }, () => ({
+		width: 640,
+		height: 480,
+	}));
+	it("resamples all four inputs, paints in depth order, then composites over the original", () => {
+		const settings = { data: fixture().data, ...screen, textures, speed: 1 };
+		const graph = cubeGraph(settings);
+		expect(graph.passes).toHaveLength(9);
+		for (const [index, pass] of graph.passes.slice(0, 4).entries()) {
+			expect(pass).toMatchObject({
+				width: 1280,
+				height: 720,
+				inputs: { image: -1 - index },
+				uniforms: { span: [0.75, 1] },
+			});
+		}
+		expect(graph.passes.slice(4, 8).map((p) => p.inputs.under)).toEqual([
+			0, 5, 6, 7,
+		]);
+		expect(graph.passes[8].inputs).toEqual({ base: 0, overlay: 8 });
+		const at = ({ seconds }: { seconds: number }) =>
+			graph.timing({ seconds, time: seconds, duration: 2 });
+		const start = at({ seconds: 0 });
+		const turned = at({ seconds: 1 });
+		expect(start.readFloatLE(7 * 32 + 24)).toBe(0);
+		expect(turned.readFloatLE(7 * 32 + 24)).toBe(1);
+		expect(at({ seconds: 0 })).toEqual(start);
+	});
+	it("rejects oversized surfaces, incomplete input counts and invalid rates", () => {
+		const settings = { data: fixture().data, ...screen, textures, speed: 1 };
+		for (const changes of [
+			{ textures: textures.slice(0, 3) },
+			{ speed: NaN },
+			{ height: 0 },
+			{ width: 4097 },
+			{ width: 4096, height: 8 },
+		]) {
+			expect(() => cubeGraph({ ...settings, ...changes })).toThrow();
+		}
 	});
 });
