@@ -1,9 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+	openStarZoom,
 	zoomGraph,
 	zoomTrack,
 } from "../qcut-independent-effect/seek-starlight.js";
+import * as layers from "../qcut-independent-effect/layer-session.js";
 import { SEEK_STARLIGHT_PRESETS } from "../qcut-independent-effect/seek-starlight-presets.js";
 const [profile] = SEEK_STARLIGHT_PRESETS;
 const tracks = Buffer.from(`local AE={
@@ -23,6 +25,9 @@ function scene({
 	frameRate?: number;
 } = {}) {
 	const fragment = Buffer.from("varying vec2 v_uv1;void main(){}");
+	const iris = Buffer.from(
+		"uniform int u_lineNum;\nfloat sdf(vec2 uv){\n return 0.;\n}\nvoid main(){}"
+	);
 	const mask = Buffer.from(
 		"void main(){_t58 *= step(_f2(param_35), u_NumberThreshold) + u_Brightness;}"
 	);
@@ -33,7 +38,9 @@ function scene({
 		values,
 		data: {
 			fragment,
-			stages: profile.stages.map((_, i) => (i === 6 ? mask : fragment)),
+			stages: profile.stages.map((_, i) =>
+				i === 6 ? mask : i === 2 ? iris : fragment
+			),
 			textures: [],
 			animation: tracks,
 			kernel: undefined,
@@ -103,6 +110,8 @@ describe("starlight zoom", () => {
 		expect(passes[0].inputs.u_src1).toBe(-3);
 		expect(passes[0].source).toContain("vUv.yx");
 		expect(passes[3].clockSize).toBe(true);
+		expect(passes[3].source).toContain("const int u_lineNum=4;");
+		expect(passes[3].source.match(/side\(uv,/g)).toHaveLength(4);
 		expect(passes[6]).toMatchObject({ width: 720, height: 1280 });
 		expect(passes[8].source).toContain("fma(_t58,step(");
 		expect(passes[8].uniforms).toMatchObject({
@@ -141,4 +150,40 @@ describe("starlight zoom", () => {
 			})
 		).toThrow(/tracks/);
 	});
+});
+
+it("composites translucent input once across the GPU cutoff and backward seeks", async () => {
+	const input = Uint8Array.of(64, 0, 0, 128);
+	const rendered = Uint8Array.of(96, 0, 0, 192);
+	const close = vi.fn(async () => {});
+	const worker = vi
+		.spyOn(layers, "openLayerSession")
+		.mockImplementation(async ({ graph }) => {
+			expect(graph.passes.at(-1)?.inputs).toEqual({
+				original: 0,
+				rendered: 26,
+			});
+			return {
+				draw: async ({ seconds }) =>
+					seconds > 0.88 ? input.slice() : rendered.slice(),
+				close,
+			};
+		});
+	try {
+		const session = await openStarZoom({
+			...scene({ width: 1, height: 1 }),
+			profile,
+			signal: new AbortController().signal,
+		});
+		const draw = ({ seconds }: { seconds: number }) =>
+			session.draw({ input, seconds, duration: 10 });
+		expect(await draw({ seconds: 0.88 })).toEqual(rendered);
+		expect(await draw({ seconds: 0.880001 })).toEqual(rendered);
+		expect(await draw({ seconds: 0.5 })).toEqual(rendered);
+		expect(input).toEqual(Uint8Array.of(64, 0, 0, 128));
+		await session.close();
+		expect(close).toHaveBeenCalledTimes(1);
+	} finally {
+		worker.mockRestore();
+	}
 });
