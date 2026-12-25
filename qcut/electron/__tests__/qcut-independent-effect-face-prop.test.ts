@@ -1,0 +1,220 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	availableFaceProps,
+	FACE_PROP_PROFILES,
+	openFaceProp,
+	type FacePropSample,
+} from "../qcut-independent-effect/face-prop.js";
+import {
+	estimateFaceCamera,
+	projectFaceProps,
+} from "../qcut-independent-effect/face-prop-transform.js";
+
+const [hammer, tired, puzzled] = FACE_PROP_PROFILES;
+const settings = { width: 480, height: 640 };
+const sample = (): FacePropSample => {
+	const points = Array.from({ length: 106 }, () => ({ x: 240, y: 320 }));
+	points[104] = { x: 192, y: 200 };
+	points[105] = { x: 288, y: 200 };
+	return { points, pitch: -0.1, yaw: 0.1, roll: 0.02 };
+};
+const request = ({ seconds }: { seconds: number }) => ({
+	input: new Uint8Array(4),
+	duration: 5,
+	seconds,
+});
+
+vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
+	lumiBinary: async () => "test",
+}));
+vi.mock("../qcut-independent-effect/seek-stream.js", () => ({
+	hasTextureSequences: ({ profile }: { profile: { requiresMatte: boolean } }) =>
+		!profile.requiresMatte,
+	openTextureSequences: ({
+		profile,
+		speed,
+	}: {
+		profile: (typeof FACE_PROP_PROFILES)[number];
+		speed: number;
+	}) => ({
+		textures: profile.streams.map(({ strips }) => strips[0]),
+		prepare: ({ timing }: { timing: Buffer }) => [
+			timing,
+			Buffer.from([speed * 100]),
+		],
+	}),
+}));
+vi.mock("../qcut-independent-effect/lumi-session.js", () => ({
+	openFrameWorker: ({
+		prepare,
+	}: {
+		prepare: (frame: ReturnType<typeof request>) => Promise<Buffer[]>;
+	}) => ({
+		draw: async (frame: ReturnType<typeof request>) =>
+			Buffer.concat(await prepare(frame)),
+		close: async () => {},
+	}),
+}));
+
+function options() {
+	return {
+		...settings,
+		effectId: hammer.effectId,
+		values: [],
+		signal: new AbortController().signal,
+		readFace: async () => sample(),
+	};
+}
+function camera() {
+	const pose = estimateFaceCamera({ ...settings, sample: sample() });
+	if (!pose) throw new Error("Expected a valid test pose.");
+	return pose;
+}
+
+describe("tracked face props", () => {
+	it("checks every required strip and advertises only installed packages", async () => {
+		expect(await availableFaceProps()).toEqual(
+			new Set([hammer.effectId, tired.effectId])
+		);
+		expect(
+			FACE_PROP_PROFILES.map((p) =>
+				p.streams.map((s) => [s.fps, s.hold, s.strips[0].frames])
+			)
+		).toEqual([
+			[[25, false, 52]],
+			[
+				[16, true, 11],
+				[10, false, 25],
+				[10, false, 25],
+			],
+			[
+				[30, true, 50],
+				[30, true, 49],
+			],
+		]);
+	});
+
+	it("validates all pose inputs, allows off-screen points and hides a degenerate frame", () => {
+		const points = [...sample().points];
+		points[0] = { x: -10, y: 640 };
+		const estimate = () =>
+			estimateFaceCamera({ ...settings, sample: { points } });
+		expect(estimate()).not.toBeNull();
+		points[104] = points[105];
+		expect(estimate()).toBeNull();
+		points[0] = { x: NaN, y: 0 };
+		expect(estimate).toThrow("landmarks");
+		points.pop();
+		expect(estimate).toThrow("landmarks");
+		expect(() =>
+			estimateFaceCamera({
+				...settings,
+				sample: { ...sample(), roll: Infinity },
+			})
+		).toThrow("landmarks");
+	});
+
+	it("projects the three asset pivots with the camera perspective and top-down origin", () => {
+		const planes = projectFaceProps({
+			...settings,
+			profile: tired,
+			values: [],
+			camera: {
+				origin: [0, 0, -20],
+				axes: [
+					[1, 0, 0],
+					[0, 1, 0],
+					[0, 0, 1],
+				],
+			},
+		});
+		const pivots = [
+			[-0.08, 1.6, -0.2],
+			[-2, 2.4, 0.1],
+			[2.6, 0.2, 0.1],
+		];
+		for (const [i, [x, y, z]] of pivots.entries()) {
+			const [a, b, c, d, e, f, g, h, k] = planes[i].rows;
+			const u = ((32 / 9) * x) / (20 - z);
+			const v = ((32 / 9) * (0.75 * y)) / (20 - z);
+			expect(a * u + b * v + c).toBeCloseTo(0, 8);
+			expect(d * u + e * v + f).toBeCloseTo(0, 8);
+			expect(g * u + h * v + k).toBeCloseTo(1 / (20 - z), 8);
+		}
+	});
+
+	it("keeps background geometry independent of size and vertical shift, and distinguishes unset opacity", () => {
+		const scene = { ...settings, camera: camera(), profile: tired };
+		const base = projectFaceProps({ ...scene, values: [] });
+		const changed = projectFaceProps({ ...scene, values: [1, 0, 0] });
+		expect(changed[0].opacity).toBe(0);
+		expect(changed[0].rows).toEqual(base[0].rows);
+		expect(changed[1].rows).not.toEqual(base[1].rows);
+		expect(changed[2].rows).not.toEqual(base[2].rows);
+		const props = (values: number[]) =>
+			projectFaceProps({ ...scene, profile: puzzled, values }).map(
+				(p) => p.opacity
+			);
+		expect(props([])).toEqual([1, 0.2]);
+		expect(props([0, 1])).toEqual([0, 1]);
+	});
+
+	it("uses the last successfully tracked orientation across gaps and resets it on rewind", async () => {
+		const readFace = async ({ seconds }: { seconds: number }) =>
+			seconds === 1 ? null : sample();
+		const session = await openFaceProp({
+			...options(),
+			initialFrame: "timeline",
+			readFace,
+			values: [1],
+		});
+		const packet = async (seconds: number) =>
+			Buffer.from(await session.draw(request({ seconds })));
+		const start = await packet(0);
+		expect(start.readFloatLE(12)).toBe(1);
+		expect(start.at(-1)).toBe(200);
+		expect((await packet(1)).readFloatLE(12)).toBe(0);
+		const recovered = await packet(2);
+		expect(recovered).not.toEqual(start);
+		expect(recovered).toEqual(await packet(3));
+		expect(await packet(0)).toEqual(start);
+	});
+
+	it("does not show a sprite until capture starts, then uses the mask red channel", async () => {
+		const readFace = async () => ({
+			...sample(),
+			matte: new Uint8Array([17, 231]),
+		});
+		const config = {
+			...options(),
+			effectId: puzzled.effectId,
+			matteWidth: 2,
+			matteHeight: 1,
+		};
+		const session = await openFaceProp({ ...config, readFace });
+		const cold = Buffer.from(await session.draw(request({ seconds: 0 })));
+		expect(cold.readFloatLE(12)).toBe(0);
+		const active = Buffer.from(await session.draw(request({ seconds: 0.1 })));
+		expect(active.readFloatLE(12)).toBe(1);
+		expect([...active.subarray(-9)]).toEqual([1, 17, 0, 0, 0, 231, 0, 0, 0]);
+		const invalid = await openFaceProp({ ...config, initialFrame: "timeline" });
+		await expect(invalid.draw(request({ seconds: 0 }))).rejects.toThrow(
+			"matte"
+		);
+	});
+
+	it("fails invalid or cancelled sessions before opening assets", async () => {
+		await expect(
+			openFaceProp({ ...options(), values: [1.01] })
+		).rejects.toThrow("adjustment");
+		await expect(openFaceProp({ ...options(), width: 0 })).rejects.toThrow(
+			"dimensions"
+		);
+		await expect(
+			openFaceProp({ ...options(), effectId: "unknown" })
+		).rejects.toThrow("Unsupported");
+		await expect(
+			openFaceProp({ ...options(), signal: AbortSignal.abort() })
+		).rejects.toThrow();
+	});
+});
