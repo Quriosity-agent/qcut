@@ -122,6 +122,7 @@ export function createIndependentEffectFrame({
 			adjustValues,
 		});
 	if (
+		profile.family === "template" ||
 		profile.family === "lumi" ||
 		profile.family === "magnifier" ||
 		profile.family === "seek" ||
