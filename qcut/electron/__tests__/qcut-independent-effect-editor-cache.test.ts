@@ -131,12 +131,12 @@ describe("independent editor session cache", () => {
 		await render({ still: true, spectrum });
 		await render({ still: false, spectrum });
 		expect(draw.mock.calls).toEqual([[{ spectrum }], [{ spectrum }]]);
-		await expect(
-			render({ still: true, spectrum: spectrum.slice(1) })
-		).rejects.toThrow(/player audio/);
-		await expect(
+		expect(() => render({ still: true, spectrum: spectrum.slice(1) })).toThrow(
+			/player audio/
+		);
+		expect(() =>
 			render({ still: false, spectrum: new Float32Array(47).fill(Number.NaN) })
-		).rejects.toThrow(/player audio/);
+		).toThrow(/player audio/);
 		expect(draw).toHaveBeenCalledTimes(2);
 	});
 
