@@ -223,6 +223,8 @@ describe("independent visual effects", () => {
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		const compact =
+			(profile.kind === "portrait-layer" &&
+				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
 			["instant-blur", "aura", "portrait-thermal"].includes(profile.kind);
 		expect(stubs.mask).toHaveBeenCalledWith(
