@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
+import { managedFeaturePath } from "../model-manager/paths";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	bodyPhotoEnvironment,
@@ -45,11 +46,32 @@ describe("body-photo local runtime", () => {
 	] as const)("finds the V3 body venv on %s without downloading models", async (platform) => {
 		const python = await bundle({ platform });
 		expect(
-			await resolveBodyPhotoRuntime({ selection: root, platform })
+			await resolveBodyPhotoRuntime({
+				selection: root,
+				platform,
+				environment: { QCUT_MODEL_CACHE: path.join(root, "models") },
+			})
 		).toEqual({
 			bundleRoot: root,
 			runtimeRoot: path.join(root, "runtime"),
 			python,
+		});
+	});
+	it("discovers a managed skeleton pack alongside the V3 interpreter", async () => {
+		const python = await bundle();
+		const environment = { QCUT_MODEL_CACHE: path.join(root, "models") };
+		const skeletonRoot = managedFeaturePath({
+			feature: "body-photo",
+			environment,
+		});
+		await fs.mkdir(skeletonRoot, { recursive: true });
+		expect(
+			await resolveBodyPhotoRuntime({ selection: root, environment })
+		).toEqual({
+			bundleRoot: root,
+			runtimeRoot: path.join(root, "runtime"),
+			python,
+			skeletonRoot: await fs.realpath(skeletonRoot),
 		});
 	});
 	it("accepts the runtime root and an explicit local Python", async () => {
