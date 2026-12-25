@@ -18,7 +18,7 @@ function plan({ speed = 0.5 }: { speed?: number } = {}) {
 		animation: undefined,
 		kernel: undefined,
 		kernelVertex: undefined,
-		stages: [pass, ...Array<Buffer>(4).fill(Buffer.alloc(1))],
+		stages: [pass, ...Array<typeof pass>(4).fill(Buffer.alloc(1))],
 		textures: [],
 	};
 	return { width: 1920, height: 1080, values: [speed], data };
