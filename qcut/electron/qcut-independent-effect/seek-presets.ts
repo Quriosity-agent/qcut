@@ -1,3 +1,6 @@
+import { LAYER_GOLD_STARS_PRESETS } from "./layer-gold-stars-presets.js";
+import { LAYER_PRISM_IMPACT_PRESETS } from "./layer-prism-impact-presets.js";
+import { SCENE_DUST_PRESETS } from "./scene-dust-presets.js";
 import { SEEK_STARLIGHT_PRESETS } from "./seek-starlight-presets.js";
 import { SCENE_COLLAPSE_PRESETS } from "./scene-collapse-presets.js";
 import { LAYER_STACKED_WINDOWS_PRESETS } from "./layer-stacked-windows-presets.js";
@@ -319,6 +322,9 @@ export interface SeekPreset extends PresetControls {
 		| "round-monitor"
 		| "butterfly-window"
 		| "waterfall"
+		| "gold-stars"
+		| "prism-impact"
+		| "dust-assemble"
 		| "starlight-zoom"
 		| "scene-collapse"
 		| "stacked-windows"
@@ -467,6 +473,9 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_ROUND_MONITOR_PRESETS,
 	...LAYER_WINDOW_PRESETS,
 	...SEEK_WATERFALL_PRESETS,
+	...LAYER_GOLD_STARS_PRESETS,
+	...LAYER_PRISM_IMPACT_PRESETS,
+	...SCENE_DUST_PRESETS,
 	...SEEK_STARLIGHT_PRESETS,
 	...SCENE_COLLAPSE_PRESETS,
 	...LAYER_STACKED_WINDOWS_PRESETS,
