@@ -25,6 +25,24 @@ const request = ({ seconds }: { seconds: number }) => ({
 	seconds,
 });
 
+const video = vi.hoisted(() => ({
+	available: vi.fn(async () => true),
+	close: vi.fn(async () => {}),
+	commit: vi.fn(),
+}));
+vi.mock("../qcut-independent-effect/layer-video.js", () => ({
+	hasLayerClips: video.available,
+	openLayerClips: async () => ({
+		textures: [
+			{ width: 1600, height: 400, packed: true, yuv420p: true, stream: true },
+		],
+		close: video.close,
+		prepare: async ({ indices }: { indices: number[] }) => ({
+			packets: [Buffer.from(indices)],
+			commit: video.commit,
+		}),
+	}),
+}));
 vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
 	lumiBinary: async () => "test",
 }));
@@ -73,6 +91,35 @@ function camera() {
 }
 
 describe("tracked face props", () => {
+	it("checks split video availability independently of the image strips", async () => {
+		const profile = LUMI_FACE_PROFILES.find((p) => p.clip);
+		if (!profile) throw new Error("Expected a video profile");
+		video.available.mockResolvedValue(false);
+		try {
+			const active = await availableFaceProps();
+			expect(active.has(profile.effectId)).toBe(false);
+			expect(active.has(hammer.effectId)).toBe(true);
+		} finally {
+			video.available.mockResolvedValue(true);
+		}
+	});
+	it("sends one video index per draw and closes a clip only once", async () => {
+		const profile = LUMI_FACE_PROFILES.find((p) => p.name === "雪花光环");
+		if (!profile) throw new Error("Expected a video profile");
+		const session = await openFaceProp({
+			...options(),
+			effectId: profile.effectId,
+			initialFrame: "timeline",
+		});
+		try {
+			expect((await session.draw(request({ seconds: 0.25 }))).at(-1)).toBe(5);
+			expect((await session.draw(request({ seconds: 1.5 }))).at(-1)).toBe(36);
+			expect(video.commit).toHaveBeenCalledTimes(2);
+		} finally {
+			await Promise.all([session.close(), session.close()]);
+		}
+		expect(video.close).toHaveBeenCalledTimes(1);
+	});
 	it("uses the solved pose in both acquisition and tracking, with worker rows mapped to local axes", () => {
 		const camera = [0, -1, 0, 1, 0, 0, 0, 0, 1, 0.25, 0.5, -16];
 		for (const acquiring of [true, false]) {
