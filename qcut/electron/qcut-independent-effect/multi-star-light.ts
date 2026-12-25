@@ -115,7 +115,11 @@ export function starLight({
 					u_warpAmount: -1.90682983,
 					u_ScreenParams: screen,
 				},
-				source: fragment({ bytes: shaders[3] }),
+				// With no lens gradient the blur repeats its center tap. Only elide exact zero to preserve accumulation rounding.
+				source: fragment({ bytes: shaders[3] }).replace(
+					/vec4\s+(\w+)\s*=\s*texture2D\(\s*_p0\s*,\s*_p1\s*\)\s*;/,
+					"$&\nif(all(equal(_p2,vec2(0.)))&&all(equal($1,vec4(0.))))return $1;\n"
+				),
 			});
 		},
 	});
