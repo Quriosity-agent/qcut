@@ -5,6 +5,7 @@ import { SEEK_PIXEL_SHOCK_PRESETS } from "./seek-pixel-shock-presets.js";
 import { SEEK_DOUBLE_GLOW_PRESETS } from "./seek-double-glow-presets.js";
 import { SCENE_BASS_PRESETS } from "./scene-bass-presets.js";
 import { SEEK_ROUND_MONITOR_PRESETS } from "./seek-round-monitor-presets.js";
+import { LAYER_WINDOW_PRESETS } from "./layer-window-presets.js";
 import { SCENE_NEON_PRESETS } from "./scene-neon-presets.js";
 import { SEEK_PIXEL_SORT_PRESETS } from "./seek-pixel-sort-presets.js";
 import { SEEK_PLAYER_PRESETS } from "./seek-player-presets.js";
@@ -130,6 +131,7 @@ import { LAYER_STARLIGHT_PRESETS } from "./layer-starlight-presets.js";
 import type { StarlightKind } from "./layer-starlight.js";
 import { LAYER_FOOTAGE_PRESETS } from "./layer-footage-presets.js";
 import type { FootageKind } from "./layer-footage.js";
+import { LAYER_FLIGHT_CURTAIN_PRESETS } from "./layer-flight-curtain-presets.js";
 import { LAYER_FLIGHT_CASCADE_PRESETS } from "./layer-flight-cascade-presets.js";
 import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
 import type { FlightKind } from "./layer-flight.js";
@@ -309,6 +311,7 @@ export interface SeekPreset extends PresetControls {
 		| "double-glow"
 		| "bass-glitch"
 		| "round-monitor"
+		| "butterfly-window"
 		| "neon-countdown"
 		| "pixel-shock"
 		| "spectrum-player"
@@ -373,6 +376,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_GREETING_PRESETS,
 	...LAYER_FLIGHT_PRESETS,
 	...LAYER_FLIGHT_CASCADE_PRESETS,
+	...LAYER_FLIGHT_CURTAIN_PRESETS,
 	...LAYER_FOOTAGE_PRESETS,
 	...LAYER_STARLIGHT_PRESETS,
 	...SEEK_ALBUM_PRESETS,
@@ -449,6 +453,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_DOUBLE_GLOW_PRESETS,
 	...SCENE_BASS_PRESETS,
 	...SEEK_ROUND_MONITOR_PRESETS,
+	...LAYER_WINDOW_PRESETS,
 	...SCENE_NEON_PRESETS,
 	...SEEK_PIXEL_SHOCK_PRESETS,
 	...SEEK_PULSE_PRESETS,
