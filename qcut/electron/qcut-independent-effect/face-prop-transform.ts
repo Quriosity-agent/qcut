@@ -7,6 +7,7 @@ import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 type Profile = (typeof FACE_PROP_PROFILES)[number];
 
 export interface FacePropSample {
+	secondary?: FacePropSample;
 	/** 106 landmarks in top-left pixel coordinates. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
 	camera?: readonly number[];
