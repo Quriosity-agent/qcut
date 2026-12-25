@@ -1,7 +1,13 @@
-import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync, lstatSync } from "node:fs";
+import {
+	accessSync,
+	constants,
+	existsSync,
+	lstatSync,
+	statSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
-import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
+import { landmarkSampler } from "./landmark-frame.js";
+import { acquireLandmarks } from "./landmark-pool.js";
 import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 
@@ -14,6 +20,30 @@ const artifacts = [
 	["face-align-160.onnx", 2451456],
 	["alignment-assets-v1.npz", 2286],
 ] as const;
+
+const optional = [
+	"effect-face-camera-v1.npz",
+	"effect-face-ssd-v1.onnx",
+	"effect-face-seed-120.onnx",
+	"effect-face-track-120.onnx",
+	"effect-face-partial-120.onnx",
+];
+
+function identity({ file }: { file: string }) {
+	const entry = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+	const info = entry?.isSymbolicLink()
+		? statSync(file, { bigint: true, throwIfNoEntry: false })
+		: entry;
+	return [
+		file,
+		entry?.ino,
+		entry?.ctimeNs,
+		info?.dev,
+		info?.ino,
+		info?.size,
+		info?.ctimeNs,
+	].join("|");
+}
 
 export function landmarkPaths() {
 	const resources = (process as NodeJS.Process & { resourcesPath?: string })
@@ -93,92 +123,62 @@ export function startLandmarks({
 		);
 	const camera = existsSync(join(paths.root, "effect-face-camera-v1.npz"));
 	const packetSize = camera ? CAMERA_BYTES : LANDMARK_BYTES;
-	const child = spawn(
+	if (
+		![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 4096) ||
+		width * height > 1920 * 1080
+	)
+		throw new Error("Invalid effect face dimensions.");
+	const args = [
+		"-B",
+		"-s",
+		paths.script,
+		String(width),
+		String(height),
+		paths.root,
+		initialFrame,
+		"--managed-frames",
+		...(camera ? ["--face-camera"] : []),
+		...(camera && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
+		...(lumi ? ["--lumi-face"] : []),
+	];
+	const files = [
 		paths.python,
-		[
-			"-B",
-			"-s",
-			paths.script,
-			String(width),
-			String(height),
-			paths.root,
-			initialFrame,
-			...(camera ? ["--face-camera"] : []),
-			...(camera && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
-			...(lumi ? ["--lumi-face"] : []),
-		],
-		{
-			stdio: ["pipe", "pipe", "ignore"],
-			env: independentBeautyEnvironment({ environment: process.env }),
-		}
-	);
-	const closed = new Promise<void>((resolve) =>
-		child.once("close", () => resolve())
-	);
-	let failure: Error | undefined;
-	let request:
-		| {
-				resolve: (face: FacePropSample | null) => void;
-				reject: (error: Error) => void;
-				timer: ReturnType<typeof setTimeout>;
-		  }
-		| undefined;
-	const bytes = Buffer.alloc(packetSize);
-	let offset = 0;
-	let ready = false;
-	function abort() {
-		stop(new Error("Effect landmark worker cancelled."));
-	}
-	function stop(error: Error) {
-		if (failure) return;
-		failure = error;
-		signal.removeEventListener("abort", abort);
-		if (request) {
-			clearTimeout(request.timer);
-			request.reject(error);
-			request = undefined;
-		}
-		child.kill("SIGKILL");
-	}
-	signal.addEventListener("abort", abort, { once: true });
-	child.once("error", stop);
-	child.stdin.on("error", stop);
-	child.stdout.on("error", stop);
-	child.once("close", () => stop(new Error("Effect landmark worker exited.")));
-	child.stdout.on("data", (chunk: Buffer) => {
-		if (!request || offset + chunk.length > packetSize)
-			return stop(new Error("Excess effect landmark bytes."));
-		offset += chunk.copy(bytes, offset);
-		if (offset !== packetSize) return;
-		try {
-			const face = decodeLandmarks({ bytes });
-			ready = true;
-			clearTimeout(request.timer);
-			request.resolve(face);
-			request = undefined;
-		} catch (error) {
-			stop(error instanceof Error ? error : new Error(String(error)));
-		}
+		paths.script,
+		...artifacts.map(([name]) => join(paths.root, name)),
+		...optional.map((name) => join(paths.root, name)),
+		...(camera && cameraLibrary ? [cameraLibrary] : []),
+	];
+	const key = JSON.stringify([args, files.map((file) => identity({ file }))]);
+	const sample = landmarkSampler({ width, height, lumi });
+	const worker = acquireLandmarks({
+		python: paths.python,
+		args,
+		key,
+		signal,
+		packetSize,
+		timeoutMs,
+		compact: !!sample,
 	});
+	let busy = false;
 	return {
+		close: worker.close,
 		async read({ input }: { input: Uint8Array }) {
-			if (failure) throw failure;
-			if (request) throw new Error("Effect landmark worker is busy.");
-			if (input.length !== width * height * 4)
+			if (busy) throw new Error("Effect landmark worker is busy.");
+			if (!(input instanceof Uint8Array) || input.length !== width * height * 4)
 				throw new Error("Invalid effect face input.");
-			offset = 0;
-			return new Promise<FacePropSample | null>((resolve, reject) => {
-				const timer = setTimeout(
-					() => stop(new Error("Effect landmark timeout.")),
-					timeoutMs ?? (ready ? 30000 : 120000)
-				);
-				request = { resolve, reject, timer };
-				child.stdin.write(input);
-			});
-		},
-		close() {
-			stop(new Error("Effect landmarks closed."));
-			return closed;
+			busy = true;
+			try {
+				const bytes = await worker.read({
+					input: sample ? sample({ input }) : input,
+				});
+				signal.throwIfAborted();
+				return decodeLandmarks({ bytes });
+			} catch (error) {
+				worker.abort();
+				throw error;
+			} finally {
+				busy = false;
+			}
 		},
 	};
 }
