@@ -96,6 +96,12 @@ function bassProgress({
 	return curve({ x: sum / spectrum.length, kind: Math.floor(color * 10) });
 }
 
+interface BassPosition extends BassSettings {
+	first: number;
+	frame: number;
+	layerIndex: number;
+}
+
 export function bassTimeline({
 	samples,
 	fps,
@@ -112,12 +118,7 @@ export function bassTimeline({
 			meter: ReturnType<typeof bassMeter>;
 		}
 	>();
-	return ({
-		first,
-		frame,
-		adjustValues,
-		layerIndex,
-	}: BassSettings & { first: number; frame: number; layerIndex: number }) => {
+	function cursor({ first, frame, adjustValues, layerIndex }: BassPosition) {
 		if (
 			!Number.isSafeInteger(frame) ||
 			frame < 0 ||
@@ -140,12 +141,41 @@ export function bassTimeline({
 			layers.set(layerIndex, entry);
 		}
 		const { meter, levels } = entry;
-		// The peak decays from the start of each effect. Cache one scalar per frame for backwards seeks.
-		while (levels.length <= frame) {
-			const end = spectrumEnd({ seconds: (first + levels.length) / fps });
-			const bins = spectrumBands({ samples, end, bass: true });
-			levels.push(meter({ bins })[0]);
+		// A seek keeps its own entry if another caller changes the controls while it yields.
+		return {
+			levels,
+			advance({ through, signal }: { through: number; signal?: AbortSignal }) {
+				while (levels.length <= through) {
+					signal?.throwIfAborted();
+					const end = spectrumEnd({ seconds: (first + levels.length) / fps });
+					const bins = spectrumBands({ samples, end, bass: true });
+					levels.push(meter({ bins })[0]);
+				}
+			},
+		};
+	}
+	function read({ ...position }: BassPosition) {
+		const { levels, advance } = cursor(position);
+		advance({ through: position.frame });
+		return Float32Array.of(levels[position.frame]);
+	}
+	async function readAsync({
+		signal,
+		...position
+	}: BassPosition & { signal?: AbortSignal }) {
+		signal?.throwIfAborted();
+		const { levels, advance } = cursor(position);
+		const { frame } = position;
+		function resume(): Float32Array | Promise<Float32Array> {
+			signal?.throwIfAborted();
+			// A macrotask between FFT batches lets cancellation and preview input run.
+			advance({ through: Math.min(frame, levels.length + 15), signal });
+			if (levels.length > frame) return Float32Array.of(levels[frame]);
+			return new Promise<void>((resolve) => setTimeout(resolve, 0)).then(
+				resume
+			);
 		}
-		return Float32Array.of(levels[frame]);
-	};
+		return resume();
+	}
+	return Object.assign(read, { readAsync });
 }
