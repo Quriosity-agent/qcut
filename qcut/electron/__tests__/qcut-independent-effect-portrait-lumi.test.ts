@@ -69,7 +69,9 @@ describe("Lumi portrait layer playback", () => {
 		const g = graph({ profile: curtains });
 		expect(g.indices({ seconds: 0 }).clips).toEqual([0, 0]);
 		expect(g.indices({ seconds: 0.75 }).clips).toEqual([22, 22]);
-		expect(g.indices({ seconds: 12 }).clips).toEqual([89, 89]);
+		expect(g.indices({ seconds: 2.5 }).clips).toEqual([74, 74]);
+		expect(g.indices({ seconds: 3 }).clips).toEqual([88, 88]);
+		expect(g.indices({ seconds: 12 }).clips).toEqual([88, 88]);
 		expect(g.passes[0].inputs.u_mask).toBe(-1);
 	});
 	it("uses the authored aspect and single-frame startup crop for the fire", () => {
