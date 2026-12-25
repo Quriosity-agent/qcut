@@ -401,10 +401,10 @@ export const LAYER_WINDOW_PRESETS = [
 				"packed": false,
 			},
 			{
-				"file": "AmazingFeature/resource/video/235-700-alpha.mp4",
-				"size": 132639,
+				"file": "AmazingFeature/resource/video/235-700-alpha_0.mp4",
+				"size": 45791,
 				"sha256":
-					"ba597e3c6e33c8023aa18f9208e5be13d2ec76f6428d8a2762afcd01f6d58b31",
+					"1efb83c3132aea210478859761d5ce4881bb161e71724899d3d50a0437e33fbc",
 				"width": 700,
 				"height": 298,
 				"frames": 75,
@@ -445,10 +445,10 @@ export const LAYER_WINDOW_PRESETS = [
 				"packed": false,
 			},
 			{
-				"file": "AmazingFeature/resource/video/235-700-alpha_0.mp4",
-				"size": 45791,
+				"file": "AmazingFeature/resource/video/235-700-alpha.mp4",
+				"size": 132639,
 				"sha256":
-					"1efb83c3132aea210478859761d5ce4881bb161e71724899d3d50a0437e33fbc",
+					"ba597e3c6e33c8023aa18f9208e5be13d2ec76f6428d8a2762afcd01f6d58b31",
 				"width": 700,
 				"height": 298,
 				"frames": 75,
