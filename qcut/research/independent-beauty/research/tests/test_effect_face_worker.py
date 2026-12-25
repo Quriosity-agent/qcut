@@ -171,7 +171,7 @@ class EffectFaceGeometryTest(unittest.TestCase):
 
 
 class OptionalDetectorTest(unittest.TestCase):
-    def test_selection_requires_three_regular_files(self):
+    def test_selection_requires_complete_bundle(self):
         from tempfile import TemporaryDirectory
         from effect_face_worker import specialized_models
         from effect_face_ssd import MODEL_FILENAME
