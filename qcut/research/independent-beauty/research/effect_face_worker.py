@@ -24,7 +24,11 @@ def packet(*, result, width, height, camera=None):
     if result is None:
         camera(points=None)
     else:
-        pose = camera(points=values[1:213].reshape(106, 2).copy())
+        if "algorithm_size" in result:
+            pose = camera(points=result["camera_points"], algorithm_size=result["algorithm_size"])
+        else:
+            pixels = result.get("camera_points")
+            pose = camera(points=values[1:213].reshape(106, 2).copy() if pixels is None else pixels)
         if pose is not None:
             pose = np.asarray(pose, dtype="<f4")
             if pose.shape != (12,) or not np.isfinite(pose).all():
@@ -33,14 +37,14 @@ def packet(*, result, width, height, camera=None):
     return values.tobytes() + transform.tobytes()
 
 
-def effect_algorithm_size(*, width, height):
-    # The effect blit keeps a 128×224 minimum in canvas coordinates.
-    # The landscape case does not transpose this requirement.
-    if width <= 128 or height <= 224:
+def effect_algorithm_size(*, width, height, lumi=False):
+    # Each package declares a minimum blit in canvas coordinates, even in landscape.
+    min_width, min_height = (360, 640) if lumi else (128, 224)
+    if width <= min_width or height <= min_height:
         return width, height
-    if width * 224 >= height * 128:
-        return width * 224 // height, 224
-    return 128, height * 128 // width
+    if width * min_height >= height * min_width:
+        return width * min_height // height, min_height
+    return min_width, height * min_width // width
 
 
 def specialized_models(*, root):
@@ -55,7 +59,7 @@ def specialized_models(*, root):
     return True
 
 
-def reader(*, root, width, height, timeline=False):
+def reader(*, root, width, height, timeline=False, lumi=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -92,7 +96,8 @@ def reader(*, root, width, height, timeline=False):
             self.models = load_effect_alignment(root=self.root)
 
     sequence = EffectSequence(runtime=root.parent)
-    size = effect_algorithm_size(width=width, height=height)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi)
+
 
     def detect(*, rgba):
         data, _ = sequence.update(algorithm=resize_rgba(frame=rgba, size=size))
@@ -101,7 +106,7 @@ def reader(*, root, width, height, timeline=False):
         published = (s for s in sequence.slots if s.active and not s.new)
         first = min(published, key=lambda s: s.identifier)
         return {"faces": data["faces"][:1], "rolls": data["rolls"][:1], "metadata": first.pose,
-                "identifier": first.identifier}
+                "identifier": first.identifier, "camera_points": first.points.copy(), "algorithm_size": size}
 
     return detect
 
@@ -135,4 +140,5 @@ if __name__ == "__main__":
 
         camera = load_camera(root=root, width=w, height=h)
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
-          detect=reader(root=root, width=w, height=h, timeline="timeline" in flags))
+          detect=reader(root=root, width=w, height=h, timeline="timeline" in flags,
+                        lumi="--lumi-face" in flags))
