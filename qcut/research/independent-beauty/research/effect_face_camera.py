@@ -64,6 +64,54 @@ def _transform(*, state):
                      d, -c*b, -c*a, x, -y, -z], np.float32)
 
 
+def _seed_subsets():
+    # Same five-point sample order as the effect's OpenCV RANSAC, without
+    # perturbing any other consumer of cv2's process-global random state.
+    state = (1 << 64) - 1
+    for _ in range(100):
+        subset = []
+        while len(subset) < 5:
+            state = (state & 0xffffffff) * 4164903690 + (state >> 32)
+            index = (state & 0xffffffff) % 51
+            if index not in subset:
+                subset.append(index)
+        yield subset
+
+
+_SUBSETS = tuple(_seed_subsets())
+
+
+def _acquire(*, xyz, image, camera):
+    import cv2
+
+    # The effect retains the winning hypothesis. solvePnPRansac returns a
+    # second pose optimized over all inliers, visibly shifting acquisition.
+    xyz = xyz.astype(np.float64)
+    image = image.astype(np.float64)
+    best = None
+    best_count = 5
+    limit = len(_SUBSETS)
+    for trial, sample in enumerate(_SUBSETS):
+        if trial >= limit:
+            break
+        ok, rotation, translation = cv2.solvePnP(
+            xyz[sample], image[sample], camera, None, flags=cv2.SOLVEPNP_EPNP)
+        if not ok:
+            continue
+        projected, _ = cv2.projectPoints(xyz, rotation, translation, camera, None)
+        delta = projected.reshape(-1, 2) - image
+        count = np.count_nonzero(np.sum(delta * delta, axis=1) <= 8**2)
+        if count <= best_count:
+            continue
+        best_count = count
+        best = rotation, translation
+        if count == len(xyz):
+            break
+        miss = 1 - (count / len(xyz))**5
+        limit = min(limit, round(math.log(0.01) / math.log(miss)))
+    return best
+
+
 class FaceCamera:
     def __init__(self, *, width, height, indices, xyz):
         if not (1 <= width <= 4096 and 1 <= height <= 4096):
@@ -84,9 +132,10 @@ class FaceCamera:
         import cv2
 
         if self.guess is None:
-            ok, rvec, tvec, _ = cv2.solvePnPRansac(
-                self.xyz, image, self.camera, None, iterationsCount=100, reprojectionError=8,
-                confidence=0.99, flags=cv2.SOLVEPNP_ITERATIVE)
+            seed = _acquire(xyz=self.xyz, image=image, camera=self.camera)
+            if seed is None:
+                return None
+            rvec, tvec = seed
         else:
             # The second solve seeds the tracker using all 51 supports.
             # Only subsequent frames use the compact nose/eye subset.
@@ -94,7 +143,9 @@ class FaceCamera:
             ok, rvec, tvec = cv2.solvePnP(
                 self.track_xyz if compact else self.xyz, image[_TRACK] if compact else image,
                 self.camera, None, *self.guess, True, flags=cv2.SOLVEPNP_ITERATIVE)
-        if not ok or not np.isfinite(rvec).all() or not np.isfinite(tvec).all():
+            if not ok:
+                return None
+        if not np.isfinite(rvec).all() or not np.isfinite(tvec).all():
             return None
         if not 0 < tvec[2, 0] < 1e6 or np.abs(tvec).max() > 1e6:
             return None
