@@ -173,7 +173,10 @@ function planLayers({
 				? [settings, request.sequenceId, item.layerIndex, item.durationSeconds]
 				: settings
 		);
+		const vision =
+			profile.family === "face-prop" || profile.family === "portrait-effect";
 		const startsProcess =
+			vision ||
 			family === "template" ||
 			family === "plate" ||
 			family === "lumi" ||
@@ -188,8 +191,18 @@ function planLayers({
 		const cost = startsProcess ? 4 : family === "sequence" ? 2 : 0;
 		priorities.set(key, {
 			rank: cost + Number(sessions.has(key)) + (history ? 16 : 0),
-			slots: paired ? 2 : 1,
-			frames: 1 + history + Number(paired) + Number(Boolean(extraFrame)),
+			slots:
+				profile.family === "face-prop" && profile.requiresMatte
+					? 3
+					: vision || paired
+						? 2
+						: 1,
+			frames:
+				1 +
+				(profile.family === "template" ? profile.count : 0) +
+				history +
+				Number(paired) +
+				Number(Boolean(extraFrame)),
 		});
 		return {
 			key,
