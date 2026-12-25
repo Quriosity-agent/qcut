@@ -4,7 +4,10 @@ import {
 	collapseGeometry,
 	collapseAtlas,
 } from "../qcut-independent-effect/collapse-geometry.js";
-import { collapseTime } from "../qcut-independent-effect/scene-collapse.js";
+import {
+	collapseLighting,
+	collapseTime,
+} from "../qcut-independent-effect/scene-collapse.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { lumiBinary } from "../qcut-independent-effect/lumi-host.js";
 import { openFrameWorker } from "../qcut-independent-effect/lumi-session.js";
@@ -70,7 +73,7 @@ describe("collapse vertex animation", () => {
 	});
 });
 it.skipIf(process.platform !== "darwin")(
-	"resolves partial coverage and hides the back face behind the translucent front",
+	"wraps top-edge UVs before resolving translucent front-face coverage",
 	async () => {
 		const graph = layerGraph({ width: 4, height: 4 });
 		const points = Buffer.from(
@@ -81,12 +84,14 @@ it.skipIf(process.platform !== "darwin")(
 			vertex: `#version 410 core
 layout(location=0) in vec2 pos;
 void main(){gl_Position=vec4(pos,0.,1.);}`,
-			source: `#version 410 core
-out vec4 pixel;
-void main(){
+			source: collapseLighting({
+				bytes: Buffer.from(`void main(){
+ vec2 _p1 = vec2(1., 0.);
+ _p1 = fract(_p1);
  gl_FragDepth=gl_FrontFacing?.25:.75;
- pixel=gl_FrontFacing?vec4(1,0,0,.5):vec4(0,0,1,1);
-}`,
+ pixel=gl_FrontFacing?vec4(_p1.y,_p1.x,0,.5):vec4(0,0,1,1);
+}`),
+			}),
 			geometry: { points, indices },
 			depthClear: "transparent-msaa4",
 			inputs: {},
@@ -119,7 +124,7 @@ void main(){
 			expect(red.filter((value) => value > 0 && value < 120)).toHaveLength(4);
 			expect(
 				Array.from(out)
-					.filter((_, i) => i % 4 === 2)
+					.filter((_, i) => i % 4 === 2 || i % 4 === 1)
 					.every((x) => x === 0)
 			).toBe(true);
 		} finally {
