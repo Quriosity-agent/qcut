@@ -11,9 +11,14 @@ import { openFrameWorker } from "./lumi-session.js";
 import { fragment, materialGlsl, materialStages } from "./seek-graph.js";
 import { compositeLastLayer } from "./source-composite.js";
 
-function collapseLighting({ bytes }: { bytes: Buffer }) {
+export function collapseLighting({ bytes }: { bytes: Buffer }) {
 	const source = materialGlsl({ bytes })
 		.replace(/\bvarying\b/g, "in")
+		// Wrapping in top-down space keeps faces with y=0 on the top row.
+		.replace(
+			"_p1 = fract(_p1);",
+			"_p1 = vec2(fract(_p1.x), 1. - fract(1. - _p1.y));"
+		)
 		.replaceAll("u_DirLightsDirection[0]", "vec3(0,0,-1)")
 		.replaceAll("u_DirLightsColor[0]", "vec3(1)")
 		.replaceAll("u_DirLightsIntensity[0]", "3.3")
@@ -24,7 +29,6 @@ function collapseLighting({ bytes }: { bytes: Buffer }) {
 		.replaceAll("u_PointLightsIntensity[1]", "qClock.z")
 		.replaceAll("u_PointLightsAttenRangeInv[0]", "qClock.y")
 		.replaceAll("u_PointLightsAttenRangeInv[1]", "(1./15.)")
-
 		.replace("* _1802;", "* (gl_FrontFacing ? _1802 : vec4(1.));")
 		.replace("vec4(u_pbrBlend)", "vec4(gl_FrontFacing?u_pbrBlend:1.)");
 	return `#version 410 core
