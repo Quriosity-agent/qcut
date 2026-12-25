@@ -38,9 +38,11 @@ def packet(*, result, width, height, camera=None):
     return values.tobytes() + transform.tobytes()
 
 
-def effect_algorithm_size(*, width, height, lumi=False):
-    # Each package declares a minimum blit in canvas coordinates, even in landscape.
+def effect_algorithm_size(*, width, height, lumi=False, multi_face=False):
+    # Paired captures rotate the declared blit to match the canvas.
     min_width, min_height = (360, 640) if lumi else (128, 224)
+    if multi_face and width > height:
+        min_width, min_height = min_height, min_width
     if width <= min_width or height <= min_height:
         return width, height
     if width * min_height >= height * min_width:
@@ -104,7 +106,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
             self.models = load_effect_alignment(root=self.root)
 
     sequence = EffectSequence(runtime=root.parent)
-    size = effect_algorithm_size(width=width, height=height, lumi=lumi)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
 
     def detect(*, rgba):
         algorithm = rgba if rgba.shape[:2] == (size[1], size[0]) else resize_rgba(frame=rgba, size=size)
@@ -136,7 +138,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False):
     cameras = {}
     previous = None
-    size = effect_algorithm_size(width=width, height=height, lumi=lumi)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
     while True:
         command = source.read(1) if managed else b'F'
         if not command:
