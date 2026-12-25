@@ -1,3 +1,4 @@
+import { BASS_EFFECT_ID } from "./bass-spectrum.js";
 import {
 	recentHistoryFrame,
 	renderCover,
@@ -83,14 +84,17 @@ function validateFrame({
 		adjustValues = [],
 	} of effects) {
 		const definition = independentDefinition({ effectId, packageHash });
+		const bass = definition.effectId === BASS_EFFECT_ID;
 		if (
 			spectrum !== undefined &&
-			(definition.effectId !== PLAYER_EFFECT_ID ||
+			((!bass && definition.effectId !== PLAYER_EFFECT_ID) ||
 				!(spectrum instanceof Float32Array) ||
-				spectrum.length !== PLAYER_BANDS ||
+				spectrum.length !== (bass ? 1 : PLAYER_BANDS) ||
 				spectrum.some(
 					(value) =>
-						!Number.isFinite(value) || value < 0 || value > Math.fround(1.2)
+						!Number.isFinite(value) ||
+						value < 0 ||
+						value > (bass ? 1 : Math.fround(1.2))
 				))
 		)
 			throw new Error("Invalid independent player audio.");
