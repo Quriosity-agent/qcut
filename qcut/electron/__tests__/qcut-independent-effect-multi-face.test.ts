@@ -1,12 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { decodeMultiFace } from "../qcut-independent-effect/effect-landmarks.js";
-import { multiFaceEnabled } from "../qcut-independent-effect/multi-face.js";
+import { SEEK_FACE_PROFILES } from "../qcut-independent-effect/seek-face-presets.js";
+import {
+	multiFaceEnabled,
+	secondaryFaceProfile,
+} from "../qcut-independent-effect/multi-face.js";
 
 describe("multi-face capture", () => {
 	it("enables only the two verified dual captures", () => {
 		expect(multiFaceEnabled({ effectId: "7399499074409385250" })).toBe(true);
 		expect(multiFaceEnabled({ effectId: "7399497823823154432" })).toBe(true);
 		expect(multiFaceEnabled({ effectId: "7395461320050593064" })).toBe(false);
+	});
+	it("keeps the second halo's initial pitch and yaw separate from the primary", () => {
+		const profile = SEEK_FACE_PROFILES.find(
+			(p) => p.effectId === "7399499074409385250"
+		);
+		if (!profile) throw new Error("Missing halo");
+		const secondary = secondaryFaceProfile({ profile });
+		expect(secondary?.rig.follow).toEqual([-0.0845929, -0.1042966]);
+		expect(profile.rig.follow).toEqual([-0.2419348, 0.0747445]);
+		expect(secondary?.streams).toBe(profile.streams);
 	});
 	it.each([
 		216, 228,
