@@ -4,6 +4,7 @@ import { instantBlurGraph } from "./instant-blur.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
 import { portraitEdgeGraph } from "./portrait-edge.js";
+import { portraitLayerGraph } from "./portrait-layer.js";
 import { portraitOverlayGraph } from "./portrait-overlay.js";
 import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import { portraitSequenceGraph } from "./portrait-sequence.js";
@@ -43,6 +44,7 @@ export async function portraitMaterial({
 		profile.kind === "aura"
 			? [{ ...profile.noise, width: 125, height: 125 }]
 			: profile.kind === "portrait-thermal" ||
+					profile.kind === "portrait-layer" ||
 					profile.kind === "portrait-sequence"
 				? profile.images
 				: [];
@@ -114,6 +116,10 @@ export async function openPortrait({
 						noiseHeight: assets.textures[0].height,
 					})
 				: undefined;
+	const layers =
+		profile.kind === "portrait-layer"
+			? portraitLayerGraph({ ...options, profile })
+			: undefined;
 	const sequence =
 		profile.kind === "portrait-sequence"
 			? portraitSequenceGraph({ ...options, profile })
@@ -126,10 +132,11 @@ export async function openPortrait({
 		"streams" in profile
 			? await openTextureSequences({ profile, width, height, signal })
 			: undefined;
-	if ((overlay || sequence) && !streams)
+	if ("streams" in profile && !streams)
 		throw new Error("Missing portrait animation.");
 	const graph =
 		temporal ??
+		layers ??
 		sequence ??
 		overlay ??
 		(profile.kind === "rgb-outline" || profile.kind === "backdrop-trail"
@@ -189,7 +196,9 @@ export async function openPortrait({
 			const updates = await streams.prepare({
 				seconds,
 				timing: clock[0],
-				indices: overlay ? [overlay.at(stamp).index] : sequence?.indices(stamp),
+				indices: overlay
+					? [overlay.at(stamp).index]
+					: (sequence?.indices(stamp) ?? layers?.indices(stamp)),
 			});
 			return [...chunks, ...updates.slice(1)];
 		},
