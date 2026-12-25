@@ -77,8 +77,13 @@ describe("independent timeline spectrum", () => {
 		for (let i = 0; i < data.length; i += 2500) data[i] = 1;
 		render.mockResolvedValue({ getChannelData: () => data });
 		const late = await draw({ frame: 14 });
-		expect(late.map((item) => item.spectrum?.length)).toEqual([47, 1, 1]);
-		expect(late[1].spectrum).not.toEqual(late[2].spectrum);
+		const spectra = late.map((item) => {
+			if (!("spectrum" in item) || !(item.spectrum instanceof Float32Array))
+				throw new Error("Expected audio on all three layers.");
+			return item.spectrum;
+		});
+		expect(spectra.map((bands) => bands.length)).toEqual([47, 1, 1]);
+		expect(spectra[1]).not.toEqual(spectra[2]);
 		const early = await draw({ frame: 2 });
 		expect(early).toHaveLength(2);
 		expect(await draw({ frame: 14 })).toEqual(late);
