@@ -155,7 +155,10 @@ describe("automatic template sources", () => {
 			restore: vi.fn(),
 			getImageData: () => ({ data: new Uint8ClampedArray([pixel, 0, 0, 255]) }),
 		};
-		vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+		const prototype: {
+			getContext: (id: "2d") => CanvasRenderingContext2D | null;
+		} = HTMLCanvasElement.prototype;
+		vi.spyOn(prototype, "getContext").mockReturnValue(
 			scratch as unknown as CanvasRenderingContext2D
 		);
 		await independentCanvasLayers({
