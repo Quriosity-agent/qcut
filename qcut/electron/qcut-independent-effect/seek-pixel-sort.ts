@@ -157,7 +157,21 @@ export function pixelSortGraph(settings: Settings) {
 		...half,
 	});
 	const sobel = graph.stage({
-		source: edgeSource({ bytes: edges }),
+		// Keep the nonzero Sobel terms in native evaluation order. A
+		// one-code difference here can swap distant pixels downstream.
+		source: rankSource({
+			source: edgeSource({ bytes: edges }),
+			expressions: [
+				[
+					"SobelX = ApplyTemplate(SobelTemplateX, src);",
+					"SobelX=-src[0]+src[2]-2.*src[3]+2.*src[5]-src[6]+src[8];",
+				],
+				[
+					"SobelY = ApplyTemplate(SobelTemplateY, src);",
+					"SobelY=-src[0]-2.*src[1]-src[2]+src[6]+2.*src[7]+src[8];",
+				],
+			],
+		}),
 		inputs: { srcTex: 0 },
 		uniforms: { screen: screenParams(settings) },
 	});
