@@ -1,14 +1,14 @@
-import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
 import { landmarkPaths, startLandmarks } from "./effect-landmarks.js";
 import {
 	availableFaceProps,
-	openFaceProp,
 	type FacePropSample,
+	openFaceProp,
 } from "./face-prop.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
+import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { hasLumiHost } from "./lumi-host.js";
 import { openPortrait, portraitMaterial } from "./portrait-material.js";
 import { PORTRAIT_PROFILES } from "./portrait-presets.js";
@@ -22,6 +22,8 @@ type VisionProfile =
 function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (profile.family === "face-prop")
 		return { backend: "portrait", short: 192 } as const;
+	if (profile.kind === "portrait-sequence" && profile.layout === "confetti")
+		return { backend: "portrait-effect", short: 360 } as const;
 	switch (profile.kind) {
 		case "rgb-outline":
 		case "backdrop-trail":
