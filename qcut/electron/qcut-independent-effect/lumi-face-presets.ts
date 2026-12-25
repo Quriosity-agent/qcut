@@ -1,3 +1,4 @@
+import { FACE_MATERIALS } from "./lumi-face-material-presets.js";
 import { FACE_VIDEOS } from "./lumi-face-videos.js";
 import { FACE_LAYERS } from "./lumi-face-layers.js";
 import { face, type LumiFaceProfile } from "./lumi-face-profile.js";
@@ -5,6 +6,7 @@ import { ANIMATED_FACE_PROFILES } from "./lumi-face-animated.js";
 export const LUMI_FACE_PROFILES: readonly LumiFaceProfile[] = [
 	...ANIMATED_FACE_PROFILES,
 	...FACE_VIDEOS,
+	...FACE_MATERIALS,
 	...FACE_LAYERS,
 	face({
 		"name": "川剧脸谱",
