@@ -73,6 +73,7 @@ export function startLandmarks({
 	signal,
 	paths = landmarkPaths(),
 	initialFrame = "native",
+	lumi = false,
 	timeoutMs,
 }: {
 	width: number;
@@ -80,6 +81,7 @@ export function startLandmarks({
 	signal: AbortSignal;
 	paths?: ReturnType<typeof landmarkPaths>;
 	initialFrame?: "native" | "timeline";
+	lumi?: boolean;
 	timeoutMs?: number;
 }) {
 	signal.throwIfAborted();
@@ -100,6 +102,7 @@ export function startLandmarks({
 			paths.root,
 			initialFrame,
 			...(camera ? ["--face-camera"] : []),
+			...(lumi ? ["--lumi-face"] : []),
 		],
 		{
 			stdio: ["pipe", "pipe", "ignore"],
