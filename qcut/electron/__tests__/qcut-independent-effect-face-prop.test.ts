@@ -114,6 +114,37 @@ describe("tracked face props", () => {
 		).toThrow("landmarks");
 	});
 
+	it("uses the current eye axis for fast tilts and rejects an inverted chin", () => {
+		const input = sample();
+		const base = estimateFaceCamera({ ...settings, sample: input });
+		const lateRoll = estimateFaceCamera({
+			...settings,
+			sample: { ...input, roll: -0.4 },
+		});
+		expect(base).toEqual(lateRoll);
+		const points = [...input.points];
+		points[16] = { x: 240, y: 100 };
+		expect(estimateFaceCamera({ ...settings, sample: { points } })).toBeNull();
+	});
+
+	it("preserves projection under resolution changes and places nearer faces closer", () => {
+		const input = sample();
+		const points = input.points.map(({ x, y }) => ({ x: x * 2, y: y * 2 }));
+		const larger = estimateFaceCamera({
+			width: 960,
+			height: 1280,
+			sample: { ...input, points },
+		});
+		expect(larger).toEqual(camera());
+		points[16] = { x: 480, y: 800 };
+		const closer = estimateFaceCamera({
+			width: 960,
+			height: 1280,
+			sample: { ...input, points },
+		});
+		expect(closer?.origin[2]).toBeGreaterThan(camera().origin[2]);
+	});
+
 	it("projects the three asset pivots with the camera perspective and top-down origin", () => {
 		const planes = projectFaceProps({
 			...settings,
