@@ -117,7 +117,8 @@ describe("tracked face props", () => {
 		});
 		try {
 			expect((await session.draw(request({ seconds: 0.25 }))).at(-1)).toBe(5);
-			expect((await session.draw(request({ seconds: 1.5 }))).at(-1)).toBe(36);
+			// A direct seek crosses the decoder threshold. Stepping at 4 fps yields 36.
+			expect((await session.draw(request({ seconds: 1.5 }))).at(-1)).toBe(37);
 			expect(video.commit).toHaveBeenCalledTimes(2);
 		} finally {
 			await Promise.all([session.close(), session.close()]);
