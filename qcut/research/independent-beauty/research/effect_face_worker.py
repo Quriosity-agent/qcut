@@ -70,14 +70,18 @@ def reader(*, root, width, height, timeline=False, lumi=False):
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
             super().accept(result=result, size=size)
-            if specialized:
-                from effect_face_alignment import accept_effect
-                head = result['heads']['seed120' if self.new else 120]
-                self.confidence = accept_effect(probability=head['prob'], seed=self.new)
             if self.new:
                 self.filter = FaceMetadata()
             else:
                 self.pose = self.filter.update(result, size=size)
+            if specialized:
+                from alignment_sequence import partial_effect_face
+                from effect_face_alignment import accept_effect
+
+                head = result['heads']['seed120' if self.new else 120]
+                self.confidence = accept_effect(probability=head['prob'], seed=self.new, partial=self.engine.partial)
+                yaw = head['fc_yaw'].item() if self.new else self.filter.current[0]
+                self.engine.partial = partial_effect_face(points=self.points, size=size, yaw=yaw, previous=self.engine.partial)
 
     class EffectSequence(BodyVideoFaceSequence):
         slot_class = EffectSlot
