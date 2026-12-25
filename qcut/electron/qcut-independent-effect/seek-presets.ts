@@ -1,3 +1,4 @@
+import { LAYER_HEART_SWEEP_PRESETS } from "./layer-heart-sweep-presets.js";
 import { SEEK_CCD_PRESETS } from "./seek-ccd-presets.js";
 import { SEEK_SPIN_PRESETS } from "./seek-spin-presets.js";
 import type { SpinKind } from "./seek-spin.js";
@@ -315,6 +316,7 @@ export interface SeekPreset extends PresetControls {
 		| "round-monitor"
 		| "butterfly-window"
 		| "waterfall"
+		| "heart-sweep"
 		| "ccd"
 		| "neon-countdown"
 		| "pixel-shock"
@@ -459,6 +461,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_ROUND_MONITOR_PRESETS,
 	...LAYER_WINDOW_PRESETS,
 	...SEEK_WATERFALL_PRESETS,
+	...LAYER_HEART_SWEEP_PRESETS,
 	...SEEK_CCD_PRESETS,
 	...SCENE_NEON_PRESETS,
 	...SEEK_PIXEL_SHOCK_PRESETS,
