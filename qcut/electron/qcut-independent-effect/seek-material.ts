@@ -1,3 +1,6 @@
+import { openGoldStars } from "./layer-gold-stars.js";
+import { openPrismImpact } from "./layer-prism-impact.js";
+import { openDust } from "./scene-dust.js";
 import { openStarZoom } from "./seek-starlight.js";
 import { openCollapse } from "./scene-collapse.js";
 import { openStackedWindows } from "./layer-stacked-windows.js";
@@ -469,6 +472,9 @@ export async function openSeekSession({
 	if (profile.kind === "round-monitor") return openRoundMonitor(session);
 	if (profile.kind === "butterfly-window") return openWindow(session);
 	if (profile.kind === "waterfall") return openWaterfall(session);
+	if (profile.kind === "gold-stars") return openGoldStars(session);
+	if (profile.kind === "prism-impact") return openPrismImpact(session);
+	if (profile.kind === "dust-assemble") return openDust(session);
 	if (profile.kind === "starlight-zoom") return openStarZoom(session);
 	if (profile.kind === "scene-collapse") return openCollapse(session);
 	if (profile.kind === "stacked-windows") return openStackedWindows(session);
