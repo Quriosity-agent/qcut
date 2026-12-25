@@ -139,8 +139,9 @@ describe("memory templates", () => {
 		const graph = multiMemoryGraph({ ...settings, data });
 		const pass = graph.passes.find((p) => p.inputs.picture === -7);
 		if (pass?.enabledSlot === undefined) throw new Error("Missing frame gate");
+		const offset = pass.enabledSlot * 32;
 		const enabled = (seconds: number) =>
-			graph.timing(frame(seconds)).readFloatLE(pass.enabledSlot * 32);
+			graph.timing(frame(seconds)).readFloatLE(offset);
 		expect(enabled(0)).toBe(1);
 		expect(enabled(1)).toBe(0);
 		expect(enabled(1.25)).toBe(1);
