@@ -169,11 +169,11 @@ class FaceCamera:
         return _transform(state=self.previous)
 
     def __call__(self, *, points, algorithm_size=None):
-        import cv2
-
         if points is None:
             self.reset()
             return None
+        import cv2
+
         points = np.asarray(points, dtype=np.float32)
         if points.shape != (106, 2) or not np.isfinite(points).all() or np.abs(points).max() > 1e6:
             raise ValueError("expected 106 finite, bounded pixel pairs")
