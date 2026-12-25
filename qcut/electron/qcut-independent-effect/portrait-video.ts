@@ -10,10 +10,14 @@ interface Options {
 	profile: Profile;
 	width: number;
 	height: number;
+	frameRate: number;
 	values: readonly (number | undefined)[];
 	shaders: readonly Buffer[];
 	script: Buffer;
 }
+
+const introFrames = 104;
+const featherIntro = introFrames / 30;
 
 function featherTime({ script }: { script: Buffer }) {
 	// Feather remaps include the authored interpolation ID and flags after each key.
@@ -21,20 +25,25 @@ function featherTime({ script }: { script: Buffer }) {
 		.toString("utf8")
 		.replace(/,\s*\{6417,\s*\},\s*\{0,\s*\},/g, ",");
 	const keys = readSeekTracks({ text, counts: [22] });
-	const first = 104 / 30;
+
 	return ({ time }: { time: number }) =>
-		time > first ? time - first : keys({ progress: time / first })[0];
+		time > featherIntro
+			? time - featherIntro
+			: keys({ progress: time / featherIntro })[0];
 }
 
 export function portraitVideoGraph({
 	profile,
 	width,
 	height,
+	frameRate,
 	values,
 	shaders,
 	script,
 }: Options) {
 	if (
+		!Number.isFinite(frameRate) ||
+		frameRate <= 0 ||
 		![width, height].every((n) => Number.isSafeInteger(n) && n > 0) ||
 		shaders.length !== profile.shaders.length ||
 		values.some(
@@ -60,13 +69,26 @@ export function portraitVideoGraph({
 		const elapsed = Math.round(seconds * 1e6) / 1e6;
 		const time = elapsed * speed;
 		const stamp = remap?.({ time }) ?? time;
-		const clips = profile.clips.map(({ fps, frames }) => {
-			// Packed video decoders expose the preceding frame. Doves hold the tail.
-			const frame = Math.floor(remap ? Math.fround(stamp * fps) : stamp * fps);
-			return Math.max(
-				0,
-				(layout === "doves" ? Math.min(frame, frames - 1) : frame % frames) - 1
-			);
+		const clips = profile.clips.map(({ fps, frames, packed }) => {
+			// Packed alpha uses a float frame cursor. The separate glow retains sub-frame precision.
+			const tick =
+				remap && time > featherIntro ? time * fps - introFrames : stamp * fps;
+			const frame = Math.floor(remap && packed ? Math.fround(tick) : tick);
+			if (layout === "doves")
+				return Math.max(0, Math.min(frame, frames - 1) - 1);
+			const target = frame % frames;
+			// The 60 fps back plate retains the initial delay across wraps.
+			if (!target || frame < frames || fps !== 30)
+				return Math.max(0, target - 1);
+			// A seek landing on the first video frame primes the decoder for this lap.
+			// Reconstruct that boundary from the project clock so reverse seeks agree.
+			const intro = remap ? featherIntro : 0;
+			const start = (frame - target) / fps;
+			const first = Math.ceil(((start + intro) * frameRate) / speed);
+			const elapsedAtFirst =
+				(Math.round((first / frameRate) * 1e6) / 1e6) * speed;
+			const primed = (elapsedAtFirst - intro - start) * fps < 1;
+			return target - Number(!primed);
 		});
 		const streams = profile.streams.map(({ fps, strips }) =>
 			streamIndex({ seconds: elapsed, speed, fps, frames: strips[0].frames })
@@ -89,13 +111,19 @@ export function portraitVideoGraph({
 			layout === "feathers" && index !== 2
 				? `((vUv-vec2(.8,0.))*vec2(${width / extent},${-height / extent})+vec2(.8,1.))`
 				: `((vUv-.5)*vec2(${width / extent},${-height / extent})+.5)`;
+		const source = fragment({
+			bytes: shaders[index],
+			replace: { filterInsProgress: "qClock.x" },
+		}).replace(/#define sucaiUV vUv/g, `#define sucaiUV ${uv}`);
+		// The isolated feather plate is blended onto transparent black with source alpha.
+		const sourceAlpha = layout === "feathers" && index === 0;
 		return graph.stage({
 			inputs,
 			uniforms: { sucaiIns: 1, ...uniforms },
-			source: fragment({
-				bytes: shaders[index],
-				replace: { filterInsProgress: "qClock.x" },
-			}).replace(/#define sucaiUV vUv/g, `#define sucaiUV ${uv}`),
+			source: sourceAlpha
+				? source.replace(/void\s+main\s*\(/, "void layerMain(") +
+					"\nvoid main(){ layerMain(); pixel*=pixel.a; }"
+				: source,
 			clock: ({ seconds, duration }) => [
 				layout === "doves"
 					? 1
