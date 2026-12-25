@@ -12,6 +12,10 @@ import { compositeLastLayer } from "./source-composite.js";
 import { screenParams } from "./seek-edge-pass.js";
 
 const cycle = 3.9;
+// Lua subtracts whole laps. The JS remainder places 11.7 s at the end of lap three.
+function localTime({ elapsed }: { elapsed: number }) {
+	return elapsed - Math.floor(elapsed / cycle) * cycle;
+}
 export function heartPlateClock({
 	frameRate,
 	speed,
@@ -245,7 +249,7 @@ export function heartSweepPlan({
 	compositeLastLayer({ graph });
 	const index = heartPlateClock({ frameRate, speed, track: plate });
 	const video = (f: FrameTime) => [index(f)];
-	return { graph, video, timing: { duration: cycle, speed } };
+	return { graph, video, localTime, timing: { duration: cycle, speed } };
 }
 export function openHeartSweep(session: LayerSession) {
 	return openLayerSession({ ...session, ...heartSweepPlan(session) });
