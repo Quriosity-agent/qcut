@@ -20,6 +20,8 @@ type VisionProfile =
 	| (typeof PORTRAIT_PROFILES)[number];
 
 function matteOptions({ profile }: { profile: VisionProfile }) {
+	if (profile.kind === "lumi-face" || profile.kind === "portrait-lumi")
+		return { backend: "portrait-effect", short: 360 } as const;
 	if (profile.family === "face-prop")
 		return { backend: "portrait", short: 192 } as const;
 	if (
@@ -87,14 +89,18 @@ export function openVisionSession({
 		width * height > 1920 * 1080
 	)
 		throw new Error("Vision effects require input up to 1080p.");
-	const captureStart = profile.kind === "lumi-face" ? "timeline" : initialFrame;
+	const highResolution =
+		profile.kind === "lumi-face" || profile.kind === "seek-face";
+	const captureStart = highResolution ? "timeline" : initialFrame;
 	const options = { width, height, signal, values };
 	const lifecycle = new AbortController();
 	const face =
 		profile.family === "face-prop"
 			? startLandmarks({
 					cameraLibrary,
-					lumi: profile.kind === "lumi-face",
+					lumi:
+						highResolution &&
+						!(profile.kind === "seek-face" && profile.rig.anchor === "eyes"),
 					width,
 					height,
 					initialFrame: captureStart,
@@ -114,16 +120,18 @@ export function openVisionSession({
 	function close() {
 		if (!closing) {
 			signal.removeEventListener("abort", abort);
+			const finishedFace = face?.close();
 			lifecycle.abort();
 			closing = Promise.all([
 				renderer?.close(),
-				face?.close(),
+				finishedFace,
 				mask?.dispose(),
 			]).then(() => {});
 		}
 		return closing;
 	}
 	function abort() {
+		lifecycle.abort();
 		void close().catch(() => {});
 	}
 	signal.addEventListener("abort", abort, { once: true });
@@ -135,6 +143,7 @@ export function openVisionSession({
 				effectId: profile.effectId,
 				matteWidth: matte?.width,
 				matteHeight: matte?.height,
+				faceAbsent: () => !sample,
 				readFace: async () => sample,
 			});
 		return openPortrait({
@@ -166,6 +175,12 @@ export function openVisionSession({
 				lifecycle.signal.throwIfAborted();
 				matte = result;
 				sample = pose ? { ...pose, matte: matte?.bytes } : null;
+				if (
+					!sample &&
+					profile.kind === "lumi-face" &&
+					profile.material?.backdrop
+				)
+					sample = { points: [], matte: matte?.bytes };
 				if (!renderer) {
 					renderer = await setup();
 					if (closing) {
@@ -175,6 +190,7 @@ export function openVisionSession({
 				}
 				return await renderer.draw(frame);
 			} catch (error) {
+				lifecycle.abort();
 				await close();
 				throw error;
 			} finally {
