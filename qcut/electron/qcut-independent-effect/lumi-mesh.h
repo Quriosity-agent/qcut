@@ -9,6 +9,7 @@ struct Mesh {
     GLuint depth = 0;
     GLuint multisample = 0;
     bool opaque = false;
+    bool replaceColor = false;
 
     bool prepare(NSDictionary *entry, GLuint quad, size_t& storage, size_t limit) {
         if (![entry isKindOfClass:[NSDictionary class]] ||
@@ -55,8 +56,9 @@ struct Mesh {
         if (!clear) return true;
         if (![clear isKindOfClass:[NSString class]] || !vao ||
             !([clear isEqual:@"black"] || [clear isEqual:@"transparent"] ||
-              [clear isEqual:@"transparent-msaa4"])) return false;
+              [clear isEqual:@"transparent-msaa4"] || [clear isEqual:@"transparent-replace"])) return false;
         opaque = [clear isEqual:@"black"];
+        replaceColor = [clear isEqual:@"transparent-replace"];
         const bool resolve = [clear isEqual:@"transparent-msaa4"];
         // The single-sample color target is already charged by TargetPool.
         storage += size_t(w)*h*sizeof(float)*(resolve ? 8 : 1);
@@ -101,8 +103,13 @@ struct Mesh {
             glClear(GL_DEPTH_BUFFER_BIT);
             glEnable(GL_DEPTH_TEST);
             glDepthFunc(multisample ? GL_LESS : GL_LEQUAL);
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            // An animated surface writes the nearest texel, including its original alpha.
+            if (replaceColor) {
+                glDisable(GL_BLEND);
+            } else {
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            }
         } else {
             glClear(GL_COLOR_BUFFER_BIT);
         }
