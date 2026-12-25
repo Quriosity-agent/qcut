@@ -36,6 +36,7 @@ export interface KineticPlan {
 }
 export function kineticGlow({
 	whiteRamp = false,
+	targetScale,
 	sourceAlpha,
 	quality,
 	graph,
@@ -49,6 +50,7 @@ export function kineticGlow({
 }: Pick<KineticPlan, "graph" | "width" | "height" | "stages"> & {
 	quality?: number;
 	whiteRamp?: boolean;
+	targetScale?: number;
 	sourceAlpha?: boolean;
 	layer: number;
 	threshold: (f: FrameTime) => number;
@@ -56,7 +58,8 @@ export function kineticGlow({
 	intensity: (f: FrameTime) => number;
 }) {
 	const scale =
-		quality === undefined ? 1 - radius / 200 : 0.075 + 0.225 * quality;
+		targetScale ??
+		(quality === undefined ? 1 - radius / 200 : 0.075 + 0.225 * quality);
 	const reduced = {
 		width: Math.max(1, Math.floor(width * scale)),
 		height: Math.max(1, Math.floor(height * scale)),
