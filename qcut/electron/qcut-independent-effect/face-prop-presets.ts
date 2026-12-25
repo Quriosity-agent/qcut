@@ -1,3 +1,5 @@
+import { FACE_INTERACTIONS } from "./seek-face-interactions.js";
+import { SEEK_FACE_PROFILES } from "./seek-face-presets.js";
 export const FACE_PROP_PROFILES = [
 	{
 		"family": "face-prop",
@@ -164,4 +166,6 @@ export const FACE_PROP_PROFILES = [
 			},
 		],
 	},
+	...SEEK_FACE_PROFILES,
+	...FACE_INTERACTIONS,
 ] as const;
