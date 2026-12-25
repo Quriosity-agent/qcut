@@ -39,22 +39,35 @@ class FaceCameraTest(unittest.TestCase):
     def test_acquisition_tracking_and_loss(self):
         import cv2
 
-        with patch.object(cv2, "solvePnPRansac", wraps=cv2.solvePnPRansac) as seed, \
-                patch.object(cv2, "solvePnP", wraps=cv2.solvePnP) as update:
+        with patch.object(cv2, "solvePnP", wraps=cv2.solvePnP) as update:
             first = self.pose(points=self.points)
             self.pose(points=self.points)
             self.pose(points=self.points)
-            self.assertEqual([len(call.args[0]) for call in update.call_args_list], [51, 11])
+            self.assertEqual([len(call.args[0]) for call in update.call_args_list], [5, 51, 11])
+            seed = update.call_args_list[0]
+            self.assertEqual(seed.kwargs["flags"], cv2.SOLVEPNP_EPNP)
+            np.testing.assert_equal(seed.args[0], self.xyz[[39, 43, 29, 3, 27]])
             self.assertIsNone(self.pose(points=None))
             np.testing.assert_equal(self.pose(points=self.points), first)
-            self.assertEqual(seed.call_count, 2)
-            self.assertEqual(len(seed.call_args.args[0]), 51)
+            self.assertEqual(len(update.call_args.args[0]), 5)
+
+    def test_seed_ignores_outliers_without_refitting(self):
+        import cv2
+
+        noisy = self.points.copy()
+        noisy[[0, 1, 2, 4, 5]] += [30, -40]
+        baseline = self.pose(points=self.points)
+        self.pose.reset()
+        with patch.object(cv2, "solvePnP", wraps=cv2.solvePnP) as solve:
+            np.testing.assert_equal(self.pose(points=noisy), baseline)
+            self.assertGreater(solve.call_count, 1)
+            self.assertTrue(all(len(call.args[0]) == 5 for call in solve.call_args_list))
 
     def test_bad_measurements_clear_history(self):
         self.pose(points=self.points)
         self.assertIsNone(self.pose(points=self.points * 0))
         self.assertIsNone(self.pose.guess)
-        with patch("cv2.solvePnPRansac", return_value=(False, None, None, None)):
+        with patch("cv2.solvePnP", return_value=(False, None, None)):
             self.assertIsNone(self.pose(points=self.points))
         self.assertIsNotNone(self.pose(points=self.points))
         for points in (self.points[:105], np.full_like(self.points, np.inf)):
