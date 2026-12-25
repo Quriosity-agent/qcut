@@ -1,3 +1,4 @@
+import { seekFaceLayout, type FaceSide } from "./seek-face.js";
 import { faceCompositionTime } from "./lumi-face-motion.js";
 import { faceLayerKeyframes } from "./lumi-face-keyframes.js";
 import type { LumiFaceProfile } from "./lumi-face-profile.js";
@@ -17,12 +18,13 @@ export interface FacePropSample {
 }
 
 type Vec = [number, number, number];
-type Basis = [Vec, Vec, Vec];
+export type Basis = [Vec, Vec, Vec];
 interface Camera {
 	axes: Basis;
 	origin: Vec;
 }
-interface Layout {
+export interface Layout {
+	clipY?: number;
 	space?: "roll" | "camera";
 	offset: Vec;
 	scale: [number, number];
@@ -32,7 +34,7 @@ interface Layout {
 	opacity?: number;
 }
 
-function rotate({
+export function rotate({
 	x = 0,
 	y = 0,
 	z = 0,
@@ -154,14 +156,24 @@ function hammerLocal({ previous }: { previous?: Basis }): Basis {
 
 type Controls = readonly (number | undefined)[];
 function layout({
+	side,
 	profile,
 	values,
 	previous,
 }: {
 	profile: Profile;
+	side?: FaceSide;
 	values: Controls;
 	previous?: Basis;
 }): Layout[] {
+	if (profile.kind === "seek-face")
+		return seekFaceLayout({
+			side,
+			profile,
+			values,
+			previous,
+			rotation: rotate,
+		});
 	const [primary, secondary, third] = values;
 	const tilt = Math.PI / 18;
 	switch (profile.effectId) {
@@ -329,7 +341,19 @@ function spriteLayout({
 	});
 }
 
+function rollBasis({ axes }: { axes: Basis }): Basis {
+	// The capture discards quaternion X and Y without renormalizing W and Z.
+	const c = (1 + axes[0][0] + axes[1][1] - axes[2][2]) / 2;
+	const s = (axes[0][1] - axes[1][0]) / 2;
+	return [
+		[c, s, 0],
+		[-s, c, 0],
+		[0, 0, 1],
+	];
+}
+
 export function projectFaceProps({
+	side,
 	seconds = 0,
 	profile,
 	camera,
@@ -339,6 +363,7 @@ export function projectFaceProps({
 	height,
 }: Canvas & {
 	profile: Profile | LumiFaceProfile;
+	side?: FaceSide;
 	camera: Camera;
 	seconds?: number;
 	previous?: Basis;
@@ -349,10 +374,19 @@ export function projectFaceProps({
 	const layers =
 		profile.kind === "lumi-face"
 			? spriteLayout({ profile, values, seconds })
-			: layout({ profile, values, previous });
+			: layout({ side, profile, values, previous });
 	return layers.map(
 		(
-			{ offset, scale, local, size = 1, shift = [0, 0], opacity = 1, space },
+			{
+				offset,
+				scale,
+				local,
+				size = 1,
+				shift = [0, 0],
+				opacity = 1,
+				space,
+				clipY = 0,
+			},
 			index
 		) => {
 			const strip =
@@ -360,14 +394,12 @@ export function projectFaceProps({
 					? spriteDimensions({ profile, source: profile.sprites[index].source })
 					: profile.streams[index].strips[0];
 			// Billboards share the camera translation. Roll-only layers keep the twist about its optical axis.
-			const basis = space
-				? rotate({
-						z:
-							space === "roll"
-								? Math.atan2(axes[0][1] - axes[1][0], axes[0][0] + axes[1][1])
-								: 0,
-					})
-				: axes;
+			const basis =
+				space === "roll"
+					? rollBasis({ axes })
+					: space === "camera"
+						? rotate({})
+						: axes;
 			const longest = Math.max(strip.width, strip.height);
 			const [a, b] = local
 				? [
@@ -384,6 +416,7 @@ export function projectFaceProps({
 						b[axis] * scale[1] * shift[1]) *
 					projection[axis];
 			}
+			center[1] += clipY;
 			const sx = (scale[0] * size * strip.width) / longest;
 			const sy = (scale[1] * size * strip.height) / longest;
 			const columns: Basis = [
