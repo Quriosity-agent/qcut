@@ -271,6 +271,12 @@ class MultiFaceTest(unittest.TestCase):
         self.assertFalse(read().any())
         self.assertEqual(sink.read(), b'')
 
+    def test_dual_capture_rotates_landscape_detector_extent(self):
+        from effect_face_worker import effect_algorithm_size
+        for width, height, expected in [(960, 640, (640, 426)), (1024, 768, (640, 480)),
+                                        (1920, 1080, (640, 360)), (1080, 1920, (360, 640))]:
+            self.assertEqual(effect_algorithm_size(width=width, height=height, lumi=True, multi_face=True), expected)
+
     def test_without_camera_or_secondary(self):
         sink = io.BytesIO()
         serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
