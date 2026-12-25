@@ -248,6 +248,7 @@ export function layerGraph({
 				pass.clockSize ||
 				(pass.depthClear !== "black" &&
 					pass.depthClear !== "transparent" &&
+					pass.depthClear !== "transparent-replace" &&
 					pass.depthClear !== "transparent-msaa4" &&
 					pass.depthClear !== "particles"))
 		)
