@@ -10,8 +10,10 @@ import { SEEK_STARLIGHT_PRESETS } from "../qcut-independent-effect/seek-starligh
 const [profile] = SEEK_STARLIGHT_PRESETS;
 const tracks = Buffer.from(`local AE={
 IE_3={k={{0,.5}},s={}},Sample_4={k={{0,10}},s={}},
-Angle_1={k={{0,-90}},s={}},Angle_2={k={{0,0}},s={}},
-Scale_1={k={{0,100}},s={}},Scale_2={k={{0,200}},s={}}
+Angle_1={k={{0,-90}},s={}},
+Angle_2={k={{.48,-60},{.52,60}},s={{o={{.48,-60}},i={{.52,60}}}}},
+Scale_1={k={{0,100}},s={}},
+Scale_2={k={{.48,100},{.52,300}},s={{o={{.48,100}},i={{.52,300}}}}}
 }`);
 function scene({
 	values = [],
@@ -92,9 +94,16 @@ describe("starlight zoom", () => {
 		const { matrices } = zoomTrack(scene());
 		const first = matrices(frame({ seconds: 0.4 }));
 		expect(first).toHaveLength(153);
-		expect(first[0]).toBe(0.5);
-		expect([...first.slice(6, 9)]).toEqual([480, 270, 1]);
-		expect(first.slice(144)).toEqual(first.slice(0, 9));
+		// At the cut, the shutter spans -30° at 150% through +30° at 250%.
+		expect(first[0]).toBeCloseTo(Math.sqrt(3) / 3, 4);
+		expect(first[1]).toBeCloseTo(-1 / 3, 4);
+		const center = first.slice(8 * 9, 9 * 9);
+		expect(center[0]).toBeCloseTo(0.5, 4);
+		expect(center[6]).toBeCloseTo(480, 1);
+		expect(center[7]).toBeCloseTo(270, 1);
+		expect(center[8]).toBe(1);
+		expect(first[16 * 9]).toBeCloseTo(Math.sqrt(3) / 5, 4);
+		expect(first[16 * 9 + 1]).toBeCloseTo(1 / 5, 4);
 		const second = matrices(frame({ seconds: 0.401 }));
 		expect(second[0]).toBeCloseTo(0);
 		expect(second[1]).toBeCloseTo(-1);
