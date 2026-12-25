@@ -15,7 +15,7 @@ export const SCENE_BASS_PRESETS = [
 		"extraControls": [
 			{
 				"key": "effects_adjust_color",
-				"defaultValue": 0,
+				"defaultValue": 0.5,
 			},
 			{
 				"key": "effects_adjust_texture",
