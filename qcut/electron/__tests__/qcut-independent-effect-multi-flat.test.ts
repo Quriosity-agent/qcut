@@ -115,4 +115,62 @@ describe("flat multi-input compositions", () => {
 			expect(() => multiFlatGraph({ ...calendar(), ...change })).toThrow();
 		}
 	});
+
+	it("gates completed and unopened page passes and reactivates them on a seek", () => {
+		const input = calendar();
+		for (const layer of input.data.layers) {
+			layer.ef[0].ef[0].v.k = [
+				{ t: 10, s: [1111, 540] },
+				{ t: 70, s: [-235, 540] },
+			];
+		}
+		const graph = multiFlatGraph(input);
+		const page = graph.passes.find((p) => "u_frontTex" in p.inputs);
+		if (!page) throw new Error("Missing page.");
+		const front = graph.passes[page.inputs.u_frontTex - 1];
+		const enabled = ({ seconds }: { seconds: number }) => {
+			const buf = graph.timing({ seconds, time: seconds, duration: 5 });
+			return [front, page].map((p) =>
+				p.enabledSlot === undefined ? null : buf.readFloatLE(32 * p.enabledSlot)
+			);
+		};
+		expect(enabled({ seconds: 0 })).toEqual([1, 0]);
+		expect(enabled({ seconds: 1 })).toEqual([1, 1]);
+		expect(enabled({ seconds: 3 })).toEqual([0, 0]);
+		expect(enabled({ seconds: 1 })).toEqual([1, 1]);
+	});
+	it("binds exact-size orbit textures directly and retains resizing for expanded canvases", () => {
+		const score = calendar();
+		const slots = Array.from({ length: 7 }, (_, i) => ({
+			asset_id: "image_" + i,
+		}));
+		const layers = Array.from({ length: 16 }, (_, i) => ({
+			...still,
+			ind: i + 2,
+			refId: "comp_" + (i % 7),
+			ef: [
+				{
+					ef: [
+						{ nm: "radius", v: { k: 20 } },
+						{ nm: "fadeType", v: { k: 1 } },
+					],
+				},
+			],
+		}));
+		const orbit = ({ width, height }: { width: number; height: number }) =>
+			multiFlatGraph({
+				...score,
+				width,
+				height,
+				textures: slots.map(() => ({ width, height })),
+				effectId: "7603629365913586980",
+				data: { ...score.data, w: 1920, layers, slots },
+			});
+		const refs = ({ width, height }: { width: number; height: number }) =>
+			orbit({ width, height }).passes.filter(
+				(p) => p.inputs.u_inputTexture < 0
+			);
+		expect(refs({ width: 1920, height: 1080 })).toHaveLength(8);
+		expect(refs({ width: 1080, height: 1920 })).toHaveLength(0);
+	});
 });
