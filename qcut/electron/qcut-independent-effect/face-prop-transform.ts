@@ -1,3 +1,4 @@
+import type { LumiFaceProfile } from "./lumi-face-profile.js";
 import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 
 type Profile = (typeof FACE_PROP_PROFILES)[number];
@@ -5,6 +6,7 @@ type Profile = (typeof FACE_PROP_PROFILES)[number];
 export interface FacePropSample {
 	/** 106 landmarks in top-left pixel coordinates. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
+	camera?: readonly number[];
 	yaw?: number;
 	pitch?: number;
 	roll?: number;
@@ -83,6 +85,20 @@ export function estimateFaceCamera({
 		![yaw, pitch, roll ?? 0].every(Number.isFinite)
 	)
 		throw new RangeError("Invalid face landmarks.");
+	if (sample.camera) {
+		const m = sample.camera;
+		if (m.length !== 12 || !m.every(Number.isFinite) || m[11] >= 0)
+			throw new RangeError("Invalid face camera transform.");
+		// Transport is row-major. Sprite projection expects the three basis columns.
+		return {
+			axes: [
+				[m[0], m[3], m[6]],
+				[m[1], m[4], m[7]],
+				[m[2], m[5], m[8]],
+			],
+			origin: [m[9], m[10], m[11]],
+		};
+	}
 	const left = points[104],
 		right = points[105];
 	const dx = right.x - left.x,
@@ -216,6 +232,57 @@ function inversePlane({
 	return [...u, ...v, ...w].map((t) => t / det);
 }
 
+function spriteLayout({
+	profile,
+	values,
+}: {
+	profile: LumiFaceProfile;
+	values: Controls;
+}): Layout[] {
+	const keys = [
+		profile.slider,
+		profile.secondarySlider,
+		...(profile.extraControls ?? []).map((control) => control.key),
+	];
+	const defaults = [
+		profile.defaultValue,
+		profile.secondaryDefault,
+		...(profile.extraControls ?? []).map((control) => control.defaultValue),
+	];
+	function sample({
+		key,
+		curve: [low, center, high],
+	}: {
+		key: string;
+		curve: readonly [number, number, number];
+	}) {
+		const index = keys.indexOf("effects_adjust_" + key);
+		const pivot = defaults[index];
+		const value = values[index];
+		if (value === undefined || pivot === undefined || value === pivot)
+			return center;
+		return value < pivot
+			? center + ((low - center) * (pivot - value)) / pivot
+			: center + ((high - center) * (value - pivot)) / (1 - pivot);
+	}
+	return profile.sprites.map((sprite) => {
+		const { width, height } = profile.streams[sprite.source].strips[0];
+		const longest = Math.max(width, height);
+		const size = sample({ key: "size", curve: sprite.scale });
+		// The pivot is fixed on the unscaled quad. Only the distance from it scales.
+		const dx = ((1 - 2 * sprite.pivot[0]) * (size - 1) * width) / longest;
+		const dy = ((1 - 2 * sprite.pivot[1]) * (size - 1) * height) / longest;
+		const local = rotate({ z: sprite.angle });
+		const offset = transform({ axes: local, point: [dx, dy, 0] });
+		offset[0] += sample({ key: "horizontal_shift", curve: sprite.x });
+		offset[1] += sample({ key: "vertical_shift", curve: sprite.y });
+		offset[2] += 1;
+		const gain = keys.indexOf("effects_adjust_background_animation");
+		const opacity = gain < 0 ? 1 : Math.min(1, 2 * (values[gain] ?? 0.5));
+		return { offset, scale: [size, size], local, opacity };
+	});
+}
+
 export function projectFaceProps({
 	profile,
 	camera,
@@ -224,19 +291,26 @@ export function projectFaceProps({
 	width,
 	height,
 }: Canvas & {
-	profile: Profile;
+	profile: Profile | LumiFaceProfile;
 	camera: Camera;
 	previous?: Basis;
 	values: Controls;
 }) {
 	const { axes, origin } = camera;
 	const projection = [2 * focalRatio, (2 * focalRatio * width) / height, -1];
-	return layout({ profile, values, previous }).map(
+	const layers =
+		profile.kind === "lumi-face"
+			? spriteLayout({ profile, values })
+			: layout({ profile, values, previous });
+	return layers.map(
 		(
 			{ offset, scale, local, size = 1, shift = [0, 0], opacity = 1 },
 			index
 		) => {
-			const strip = profile.streams[index].strips[0];
+			const strip =
+				profile.streams[
+					profile.kind === "lumi-face" ? profile.sprites[index].source : index
+				].strips[0];
 			const longest = Math.max(strip.width, strip.height);
 			const [a, b] = local
 				? [
