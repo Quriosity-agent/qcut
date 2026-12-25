@@ -1,3 +1,4 @@
+import { openMultiSession } from "./multi-input-session.js";
 import { openSignalSession } from "./signal-material.js";
 import { hasLumiHost } from "./lumi-host.js";
 import { openSeekSession } from "./seek-material.js";
@@ -62,6 +63,8 @@ export async function openEffectSession({
 	const { width, height, frameRate } = settings;
 	const { profile, value, secondaryValue, values } =
 		resolveEffectSettings(settings);
+	if (profile.family === "template")
+		return openMultiSession({ profile, width, height, signal, ratio: value });
 	const cameraKind = cameraWorkerKind({ profile });
 	if (cameraKind) {
 		const camera = await openCameraSession({
