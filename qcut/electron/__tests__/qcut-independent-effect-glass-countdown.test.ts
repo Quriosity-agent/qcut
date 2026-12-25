@@ -103,6 +103,9 @@ describe("glass countdown", () => {
 	it("selects digits by the stretched duration and replays jumps deterministically", () => {
 		const { graph, images, video } = glassPlan(scene());
 		const digits = graph.passes.filter((p) => p.mesh);
+		expect(digits.every((p) => p.depthClear === "transparent-replace")).toBe(
+			true
+		);
 		expect(digits.map((p) => p.inputs.positions)).toEqual([-3, -4, -5]);
 		for (const [seconds, active] of [
 			[0.5, 0],
