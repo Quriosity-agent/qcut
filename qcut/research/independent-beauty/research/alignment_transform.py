@@ -90,7 +90,14 @@ def effect_acquisition_transform(*, points):
     target = np.array([60, 60 - 120 / 7, 60, 60 + 120 / 7], np.float32)
     scale, turn, tx, ty = _solve_endpoints(matrix=matrix, target=target)
     forward = np.array([[scale, -turn, tx], [turn, scale, ty]], np.float32)
-    return forward, inverse_mapping(forward=forward)
+    # The legacy two-anchor path divides in float32 before the translation.
+    norm = scale * scale + turn * turn
+    if not np.isfinite(norm) or norm < 1e-8:
+        raise ValueError("degenerate two-anchor transform")
+    a, b = scale / norm, turn / norm
+    inverse = np.array([[a, b, -(tx * a + ty * b)],
+                        [-b, a, tx * b - ty * a]], np.float32)
+    return forward, inverse
 
 
 def fit(*, source, target):
