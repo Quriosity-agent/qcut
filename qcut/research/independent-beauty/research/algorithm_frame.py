@@ -55,6 +55,14 @@ def resize_rgba(*, frame, size, bits=11, coordinate="half-pixel",
     if arithmetic in ("staged", "no-horizontal-truncation") and bits != 11:
         raise ValueError("staged byte arithmetic requires 11-bit weights")
     height, width = frame.shape[:2]
+    if (bits == 11 and arithmetic == "staged" and coordinate == "half-pixel"
+            and weight_rounding == "even"):
+        # Half-pixel coordinates land on source centers for odd integer strides.
+        # The Q11 weights are exactly (2048, 0). Keep owning the output, even at 1:1.
+        dx, rx = divmod(width, size[0])
+        dy, ry = divmod(height, size[1])
+        if rx == ry == 0 and dx % 2 and dy % 2:
+            return frame[dy // 2::dy, dx // 2::dx].copy(order="C")
     x0, x1, a0, a1 = axis(source=width, target=size[0], coordinate=coordinate,
                           bits=bits, weight_rounding=weight_rounding)
     y0, y1, b0, b1 = axis(source=height, target=size[1], coordinate=coordinate,
