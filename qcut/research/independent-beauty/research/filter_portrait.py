@@ -90,15 +90,18 @@ def foreground_probability(*, logits):
     return np.where(delta == 0, np.float32(.5), 1 - result.view(np.float32))
 
 
-def infer(*, bgr, session, bounds):
+def infer(*, bgr, session, bounds, head=None):
     height, width = bgr.shape[:2]
     x, y, w, h = crop_region(bounds=bounds, width=width, height=height)
     cropped = (w, h) != (width, height)
     if cropped:
         bgr = resize_roi(bgr=bgr[y:y + h, x:x + w], size=(width, height))
     tensor = (bgr.astype(np.float32) - 128).transpose(2, 0, 1)[None]
-    logits = session.run(["up3"], {"data": tensor})[0][0]
-    probability = foreground_probability(logits=logits)
+    outputs = ["up3", "block19_concat"] if head is not None else ["up3"]
+    result = session.run(outputs, {"data": tensor})
+    if head is not None and not head.accept(features=result[1]):
+        return np.zeros((height, width), dtype=np.float32)
+    probability = foreground_probability(logits=result[0][0])
     if not cropped:
         return probability
     raw = np.zeros_like(probability)
@@ -130,7 +133,8 @@ def refine(*, probability, previous, single_pass=False):
 
 
 class PortraitSequence:
-    def __init__(self, *, session, short):
+    def __init__(self, *, session, short, head=None):
+        self.head = head
         self.session = session
         self.short = short
         self.flow = create_flow(cv=cv2)
@@ -142,7 +146,7 @@ class PortraitSequence:
         gray = gray_from_bgr(bgr=bgr)
         if self.gray is not None and gray.shape != self.gray.shape:
             raise ValueError("portrait dimensions changed within a sequence")
-        raw = infer(bgr=bgr, session=self.session, bounds=self.bounds)
+        raw = infer(bgr=bgr, session=self.session, bounds=self.bounds, head=self.head)
         if self.gray is not None:
             # The filter evaluates twice per frame with a fourteen-call refresh cycle.
             raw = smooth(raw=raw, previous=self.probability, gray=gray,
