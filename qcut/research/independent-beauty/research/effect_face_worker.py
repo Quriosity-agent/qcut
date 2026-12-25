@@ -21,22 +21,38 @@ def packet(*, result, width, height):
     return values.tobytes()
 
 
-def reader(*, root, width, height):
-    from copy import copy
+def reader(*, root, width, height, timeline=False):
     from algorithm_frame import resize_rgba
-    from body_face_sequence import BodyFaceSequence
     from body_face_metadata import FaceMetadata
+    from body_face_slots import BodyFaceSlot
+    from body_video_face_sequence import BodyVideoFaceSequence
     from detection_geometry import algorithm_size
 
-    seed = BodyFaceSequence(model_root=root)
+    class EffectSlot(BodyFaceSlot):
+        def accept(self, *, result, size):
+            super().accept(result=result, size=size)
+            if self.new:
+                self.filter = FaceMetadata()
+            else:
+                self.pose = self.filter.update(result, size=size)
+
+    class EffectSequence(BodyVideoFaceSequence):
+        slot_class = EffectSlot
+        # A timeline seek must show its first image. Normal video publishes
+        # the seed on the following frame and rechecks loss at detector ticks.
+        warmup_seed = timeline
+        retry_on_loss = False
+
+    sequence = EffectSequence(runtime=root.parent)
     size = algorithm_size(size=(width, height))
 
     def detect(*, rgba):
-        # Share the initialized nets. Each frame needs an accepted detection,
-        # so a cut or a missing subject cannot keep the previous face alive.
-        frame = copy(seed)
-        frame.metadata = FaceMetadata()
-        return frame.update(resize_rgba(frame=rgba, size=size))
+        data, _ = sequence.update(algorithm=resize_rgba(frame=rgba, size=size))
+        if data is None:
+            return None
+        published = (s for s in sequence.slots if s.active and not s.new)
+        first = min(published, key=lambda s: s.identifier)
+        return {"faces": data["faces"][:1], "rolls": data["rolls"][:1], "metadata": first.pose}
 
     return detect
 
@@ -59,4 +75,4 @@ if __name__ == "__main__":
     if min(w, h) < 1 or max(w, h) > 4096 or w * h > 1920 * 1080:
         raise ValueError("invalid effect dimensions")
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h,
-          detect=reader(root=Path(sys.argv[3]), width=w, height=h))
+          detect=reader(root=Path(sys.argv[3]), width=w, height=h, timeline=sys.argv[4:] == ["timeline"]))
