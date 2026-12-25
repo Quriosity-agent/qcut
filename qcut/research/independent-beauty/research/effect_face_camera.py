@@ -81,7 +81,7 @@ def _seed_subsets():
 _SUBSETS = tuple(_seed_subsets())
 
 
-def _acquire(*, xyz, image, camera):
+def _acquire(*, xyz, image, camera, solve=None):
     import cv2
 
     # The effect retains the winning hypothesis. solvePnPRansac returns a
@@ -94,10 +94,16 @@ def _acquire(*, xyz, image, camera):
     for trial, sample in enumerate(_SUBSETS):
         if trial >= limit:
             break
-        ok, rotation, translation = cv2.solvePnP(
-            xyz[sample], image[sample], camera, None, flags=cv2.SOLVEPNP_EPNP)
-        if not ok:
-            continue
+        if solve is not None:
+            pose = solve(xyz=xyz[sample], image=image[sample], camera=camera)
+            if pose is None:
+                continue
+            rotation, translation = pose
+        else:
+            ok, rotation, translation = cv2.solvePnP(
+                xyz[sample], image[sample], camera, None, flags=cv2.SOLVEPNP_EPNP)
+            if not ok:
+                continue
         projected, _ = cv2.projectPoints(xyz, rotation, translation, camera, None)
         delta = projected.reshape(-1, 2) - image
         count = np.count_nonzero(np.sum(delta * delta, axis=1) <= 8**2)
@@ -113,7 +119,8 @@ def _acquire(*, xyz, image, camera):
 
 
 class FaceCamera:
-    def __init__(self, *, width, height, indices, xyz):
+    def __init__(self, *, width, height, indices, xyz, solve=None):
+        self.solve = solve
         if not (1 <= width <= 4096 and 1 <= height <= 4096):
             raise ValueError("invalid face camera dimensions")
         self.indices = indices
@@ -132,7 +139,7 @@ class FaceCamera:
         import cv2
 
         if self.guess is None:
-            seed = _acquire(xyz=self.xyz, image=image, camera=self.camera)
+            seed = _acquire(xyz=self.xyz, image=image, camera=self.camera, solve=self.solve)
             if seed is None:
                 return None
             rvec, tvec = seed
@@ -196,6 +203,6 @@ class FaceCamera:
         return result
 
 
-def load_camera(*, root: Path, width, height):
+def load_camera(*, root: Path, width, height, solve=None):
     indices, xyz = load_geometry(root=root)
-    return FaceCamera(width=width, height=height, indices=indices, xyz=xyz)
+    return FaceCamera(width=width, height=height, indices=indices, xyz=xyz, solve=solve)
