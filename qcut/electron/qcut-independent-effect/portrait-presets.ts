@@ -1,4 +1,5 @@
 import { PORTRAIT_EDGES } from "./portrait-edge-presets.js";
+import { PORTRAIT_LAYERS } from "./portrait-layer-presets.js";
 import { PORTRAIT_OVERLAYS } from "./portrait-overlay-presets.js";
 import { PORTRAIT_SEQUENCES } from "./portrait-sequence-presets.js";
 import { PORTRAIT_THERMAL } from "./portrait-thermal-presets.js";
@@ -135,4 +136,5 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_EDGES,
 	...PORTRAIT_OVERLAYS,
 	...PORTRAIT_SEQUENCES,
+	...PORTRAIT_LAYERS,
 ] as const;
