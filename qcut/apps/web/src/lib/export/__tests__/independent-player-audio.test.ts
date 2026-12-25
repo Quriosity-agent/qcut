@@ -69,6 +69,21 @@ describe("independent timeline spectrum", () => {
 		);
 	});
 
+	it("keeps a separate history for overlapping bass and player layers on seeks", async () => {
+		const { draw, requests } = fixture();
+		const bass = { ...requests[0], effectId: "jy-effect-7620275300651273510" };
+		requests.push(bass, { ...bass, startSeconds: 0.5 });
+		const data = new Float32Array(88200);
+		for (let i = 0; i < data.length; i += 2500) data[i] = 1;
+		render.mockResolvedValue({ getChannelData: () => data });
+		const late = await draw({ frame: 14 });
+		expect(late.map((item) => item.spectrum?.length)).toEqual([47, 1, 1]);
+		expect(late[1].spectrum).not.toEqual(late[2].spectrum);
+		const early = await draw({ frame: 2 });
+		expect(early).toHaveLength(2);
+		expect(await draw({ frame: 14 })).toEqual(late);
+		expect(render).toHaveBeenCalledTimes(1);
+	});
 	it("leaves silence unchanged and invalidates when the mix inputs change", async () => {
 		const { draw, context } = fixture();
 		render.mockResolvedValue(null);
