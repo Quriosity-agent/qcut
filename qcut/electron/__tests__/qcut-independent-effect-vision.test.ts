@@ -1,0 +1,181 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { independentEffectLibrary } from "../qcut-independent-effect/profiles.js";
+import { FACE_PROP_PROFILES } from "../qcut-independent-effect/face-prop-presets.js";
+import { PORTRAIT_PROFILES } from "../qcut-independent-effect/portrait-presets.js";
+import {
+	availableVision,
+	openVisionSession,
+} from "../qcut-independent-effect/vision-session.js";
+import { decodeLandmarks } from "../qcut-independent-effect/effect-landmarks.js";
+import { retainedHistoryFrames } from "../qcut-independent-effect/editor-history.js";
+const stubs = vi.hoisted(() => ({
+	host: vi.fn(() => true),
+	portrait: vi.fn(() => true),
+	paths: vi.fn(() => true),
+	material: vi.fn(() => true),
+	mask: vi.fn(),
+	landmarks: vi.fn(),
+	renderer: vi.fn(),
+	face: vi.fn(),
+}));
+vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
+	hasLumiHost: stubs.host,
+}));
+vi.mock("../qcut-independent-filter/scene-mask-source.js", () => ({
+	portraitModelAvailable: stubs.portrait,
+}));
+vi.mock("../qcut-independent-filter/independent-skin-mask.js", () => ({
+	startSkinWorker: stubs.mask,
+}));
+vi.mock("../qcut-independent-effect/portrait-material.js", () => ({
+	portraitMaterial: stubs.material,
+	openPortrait: stubs.renderer,
+}));
+vi.mock("../qcut-independent-effect/face-prop.js", () => ({
+	availableFaceProps: () => new Set(FACE_PROP_PROFILES.map((p) => p.effectId)),
+	openFaceProp: stubs.face,
+}));
+vi.mock("../qcut-independent-effect/effect-landmarks.js", async (original) => ({
+	...(await original<
+		typeof import("../qcut-independent-effect/effect-landmarks.js")
+	>()),
+	landmarkPaths: stubs.paths,
+	startLandmarks: stubs.landmarks,
+}));
+
+const profiles = [...FACE_PROP_PROFILES, ...PORTRAIT_PROFILES];
+const frame = { input: Buffer.alloc(16), seconds: 0, duration: 3 };
+const options = {
+	width: 2,
+	height: 2,
+	frameRate: 24,
+	values: [],
+	initialFrame: "timeline" as const,
+};
+describe("independent visual effects", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		stubs.paths.mockReturnValue(true);
+		stubs.portrait.mockReturnValue(true);
+		stubs.host.mockReturnValue(true);
+		stubs.material.mockReturnValue(true);
+	});
+	it("exposes the intersection of verified assets, inference and GPU support", async () => {
+		const vision = await availableVision();
+		expect(vision.size).toBe(5);
+		const { effects } = independentEffectLibrary({ vision });
+		for (const profile of profiles) {
+			expect(retainedHistoryFrames({ profile })).toBe(1);
+			expect(
+				effects.find((e) => e.effectId === profile.effectId)?.supported
+			).toBe(true);
+		}
+		stubs.portrait.mockReturnValue(false);
+		expect(await availableVision()).toEqual(
+			new Set(profiles.filter((p) => !p.requiresMatte).map((p) => p.effectId))
+		);
+		stubs.paths.mockReturnValue(false);
+		expect((await availableVision()).size).toBe(0);
+		stubs.portrait.mockReturnValue(true);
+		expect((await availableVision()).size).toBe(2);
+		stubs.material.mockReturnValue(false);
+		expect((await availableVision()).size).toBe(0);
+		stubs.host.mockReturnValue(false);
+		stubs.paths.mockReturnValue(true);
+		expect((await availableVision()).size).toBe(0);
+	});
+	it("rejects truncated, stale and nonfinite packets while retaining top-left coordinates", () => {
+		const bytes = Buffer.alloc(864);
+		expect(decodeLandmarks({ bytes })).toBeNull();
+		expect(() => decodeLandmarks({ bytes: bytes.subarray(1) })).toThrow();
+		bytes.writeFloatLE(212, 8);
+		expect(() => decodeLandmarks({ bytes })).toThrow();
+		bytes.writeFloatLE(1, 0);
+		bytes.writeFloatLE(123, 4);
+		bytes.writeFloatLE(-0.25, 860);
+		const result = decodeLandmarks({ bytes });
+		expect(result?.points).toHaveLength(106);
+		expect(result?.points[0]).toEqual({ x: 123, y: 212 });
+		expect(result?.roll).toEqual(-0.25);
+		bytes.writeFloatLE(Number.NaN, 16);
+		expect(() => decodeLandmarks({ bytes })).toThrow();
+	});
+	it("shares the per-frame matte with the face renderer and cleans up both workers on abort", async () => {
+		const controller = new AbortController();
+		const close = vi.fn(),
+			end = vi.fn(),
+			dispose = vi.fn();
+		const bytes = Buffer.of(127);
+		const read = vi
+			.fn()
+			.mockResolvedValueOnce({ points: [] })
+			.mockResolvedValueOnce(null);
+		stubs.landmarks.mockReturnValue({ read, close: end });
+		stubs.mask.mockReturnValue({
+			render: async () => ({ width: 1, height: 1, bytes }),
+			dispose,
+		});
+		const samples: unknown[] = [];
+		stubs.face.mockImplementation(
+			({ readFace }: { readFace: () => Promise<unknown> }) => ({
+				close,
+				async draw() {
+					samples.push(await readFace());
+					return frame.input;
+				},
+			})
+		);
+		const session = openVisionSession({
+			...options,
+			signal: controller.signal,
+			profile: FACE_PROP_PROFILES[2],
+		});
+		await session.draw(frame);
+		await session.draw({ ...frame, seconds: 1 / 24 });
+		expect(samples).toEqual([{ points: [], matte: bytes }, null]);
+		expect(stubs.face).toHaveBeenCalledTimes(1);
+		expect(stubs.mask).toHaveBeenCalledWith({
+			backend: "portrait",
+			short: 192,
+		});
+		controller.abort();
+		await session.close();
+		for (const fn of [dispose, close, end]) expect(fn).toHaveBeenCalledTimes(1);
+		await expect(session.draw(frame)).rejects.toThrow(/closed/);
+	});
+	it("stops an aborted startup without opening a GPU worker", async () => {
+		const controller = new AbortController();
+		const dispose = vi.fn();
+		stubs.mask.mockReturnValue({
+			render: async () => {
+				controller.abort();
+				return {};
+			},
+			dispose,
+		});
+		const session = openVisionSession({
+			...options,
+			signal: controller.signal,
+			profile: PORTRAIT_PROFILES[1],
+		});
+		await expect(session.draw(frame)).rejects.toThrow();
+		expect(stubs.mask).toHaveBeenCalledWith({
+			backend: "portrait",
+			short: 128,
+		});
+		expect(stubs.renderer).not.toHaveBeenCalled();
+		expect(dispose).toHaveBeenCalledOnce();
+	});
+	it("rejects oversized frames before launching any workers", () => {
+		expect(() =>
+			openVisionSession({
+				...options,
+				width: 1920,
+				height: 1081,
+				signal: new AbortController().signal,
+				profile: FACE_PROP_PROFILES[0],
+			})
+		).toThrow(/1080/);
+		expect(stubs.landmarks).not.toHaveBeenCalled();
+	});
+});
