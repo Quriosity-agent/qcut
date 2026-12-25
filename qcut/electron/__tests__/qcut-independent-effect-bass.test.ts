@@ -43,6 +43,41 @@ describe("bass glitch", () => {
 		expect(fallback).toBeCloseTo(1 - (1 - raw) ** 4, 6);
 		expect(fallback).toBeGreaterThan(raw);
 	});
+	it("ramps from a saturated first frame into the decaying peak ratio", () => {
+		const meter = bassMeter({ adjustValues: linear() });
+		const bins = new Float32Array(BASS_COUNT).fill(64);
+		const levels: number[] = [];
+		for (let frame = 1; frame <= 5; frame++) {
+			const ratio = 0.5 / 0.99 ** frame;
+			levels.push(1 + ((ratio - 1) * frame) / 5);
+			const recent = levels.slice(-3);
+			const expected =
+				recent.reduce((sum, value) => sum + value, 0) / recent.length;
+			expect(meter({ bins })[0]).toBeCloseTo(expected, 6);
+		}
+	});
+	it("interrupts long seeks and resumes the exact sequential meter history", async () => {
+		const samples = new Float32Array(160000);
+		for (let i = 100; i < samples.length; i += 599) samples[i] = 0.5;
+		const options = { samples, fps: 30 };
+		const timeline = bassTimeline(options);
+		const position = {
+			frame: 80,
+			first: 0,
+			layerIndex: 1,
+			adjustValues: linear(),
+		};
+		const controller = new AbortController();
+		const job = timeline.readAsync({ ...position, signal: controller.signal });
+		controller.abort(new Error("seek cancelled"));
+		await expect(job).rejects.toThrow("seek cancelled");
+		const expected = bassTimeline(options)(position);
+		expect(await timeline.readAsync(position)).toEqual(expected);
+		expect(timeline(position)).toEqual(expected);
+		await expect(
+			timeline.readAsync({ ...position, signal: controller.signal })
+		).rejects.toThrow("seek cancelled");
+	});
 	it("retains the five-frame warmup, three-frame average and decaying peak", () => {
 		const meter = bassMeter({ adjustValues: linear() });
 		const quiet = new Float32Array(BASS_COUNT);
