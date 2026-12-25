@@ -2799,13 +2799,13 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 6607,
-			"sha256": "7f2b607a015ac6438b5d932e61686718f78e0eec2fffa577a85d81280054095f"
+			"bytes": 7468,
+			"sha256": "12aa2f39fcb7c19ef8fd66d38cf1eea25515f7cdf55588c782bcbb7cf256e4e2"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 9412,
-			"sha256": "4e3b89f4b59734647082b87deac696292348c53a31d3efc6ee7dc28f34dccf0b"
+			"bytes": 11021,
+			"sha256": "4b93382cbab6f2fcef2e4dc868d75f20217eae6c572e87ad236c6b470cec2fe9"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -2825,7 +2825,7 @@
 		{
 			"path": "research/effect_face_camera.py",
 			"bytes": 8198,
-			"sha256": "e25791230a542645b2a055a87179efa79ed7a06d85273c82cd18473330bade81"
+			"sha256": "90722aed2f7977a241de7bfd605a121d5ba9a213f8931ae92dcf5f1319794550"
 		},
 		{
 			"path": "research/tests/test_effect_face_camera.py",
