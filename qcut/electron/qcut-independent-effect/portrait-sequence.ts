@@ -93,6 +93,8 @@ export function portraitSequenceGraph({
 	}
 	switch (profile.layout) {
 		case "confetti": {
+			// This Lua clock reads the original slider, before the uniform rounds to float32.
+			speed = 0.5 + 1.5 * (values[0] ?? profile.defaultValue);
 			const base = lut({ strength: d });
 			graph.stage({
 				inputs: { u_base: base, u_mask: -1, u_src1: -3, u_src2: -4 },
