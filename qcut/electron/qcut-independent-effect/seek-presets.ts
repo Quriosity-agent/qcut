@@ -1,3 +1,6 @@
+import { SEEK_STARLIGHT_PRESETS } from "./seek-starlight-presets.js";
+import { SCENE_COLLAPSE_PRESETS } from "./scene-collapse-presets.js";
+import { LAYER_STACKED_WINDOWS_PRESETS } from "./layer-stacked-windows-presets.js";
 import { LAYER_HEART_SWEEP_PRESETS } from "./layer-heart-sweep-presets.js";
 import { SEEK_CCD_PRESETS } from "./seek-ccd-presets.js";
 import { SEEK_SPIN_PRESETS } from "./seek-spin-presets.js";
@@ -316,6 +319,9 @@ export interface SeekPreset extends PresetControls {
 		| "round-monitor"
 		| "butterfly-window"
 		| "waterfall"
+		| "starlight-zoom"
+		| "scene-collapse"
+		| "stacked-windows"
 		| "heart-sweep"
 		| "ccd"
 		| "neon-countdown"
@@ -461,6 +467,9 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_ROUND_MONITOR_PRESETS,
 	...LAYER_WINDOW_PRESETS,
 	...SEEK_WATERFALL_PRESETS,
+	...SEEK_STARLIGHT_PRESETS,
+	...SCENE_COLLAPSE_PRESETS,
+	...LAYER_STACKED_WINDOWS_PRESETS,
 	...LAYER_HEART_SWEEP_PRESETS,
 	...SEEK_CCD_PRESETS,
 	...SCENE_NEON_PRESETS,
