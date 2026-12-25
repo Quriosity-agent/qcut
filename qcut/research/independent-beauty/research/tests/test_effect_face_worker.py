@@ -168,3 +168,29 @@ class EffectFaceGeometryTest(unittest.TestCase):
             self.assertIsNone(detect(rgba=source))
         np.testing.assert_array_equal(update.call_args.kwargs["algorithm"],
                                       resize_rgba(frame=source, size=(128, 227)))
+
+
+class OptionalDetectorTest(unittest.TestCase):
+    def test_selection_requires_three_regular_files(self):
+        from tempfile import TemporaryDirectory
+        from effect_face_worker import specialized_models
+        from effect_face_ssd import MODEL_FILENAME
+        from effect_face_alignment import MODEL_SHA256
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertFalse(specialized_models(root=root))
+            detector = root / MODEL_FILENAME
+            detector.touch()
+            with self.assertRaisesRegex(ValueError, 'incomplete'):
+                specialized_models(root=root)
+            for name, _ in MODEL_SHA256.values():
+                (root / name).touch()
+            self.assertTrue(specialized_models(root=root))
+            detector.unlink()
+            try:
+                detector.symlink_to(root / 'missing')
+            except OSError:
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaisesRegex(ValueError, 'incomplete'):
+                specialized_models(root=root)
