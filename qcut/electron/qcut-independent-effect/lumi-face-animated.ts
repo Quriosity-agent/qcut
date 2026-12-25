@@ -42,6 +42,7 @@ export const ANIMATED_FACE_PROFILES: readonly LumiFaceProfile[] = [
 	}),
 	face({
 		"name": "一脸问号",
+		weightedAlpha: true,
 		"effectId": "7544784743028706584",
 		"repeatedEndpoint": true,
 		"speedRange": [0.15, 1],
@@ -83,6 +84,7 @@ export const ANIMATED_FACE_PROFILES: readonly LumiFaceProfile[] = [
 	}),
 	face({
 		"name": "喵喵框",
+		weightedAlpha: true,
 		"effectId": "7549058191053802777",
 		"repeatedEndpoint": true,
 		"resourceId": "7549058191053802777",
@@ -240,6 +242,7 @@ export const ANIMATED_FACE_PROFILES: readonly LumiFaceProfile[] = [
 	}),
 	face({
 		"name": "双马尾",
+		weightedAlpha: true,
 		"effectId": "7527946807226223897",
 		"resourceId": "7527946807226223897",
 		"packageHash": "a4bb797c40352686de250780e8fb201c",
