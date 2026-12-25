@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 import {
+	memoryInputs,
 	multiMemoryGraph,
 	selectMemoryImages,
 } from "../qcut-independent-effect/multi-memory.js";
@@ -92,6 +93,59 @@ function search() {
 	};
 }
 describe("memory templates", () => {
+	it("can drop all but the front card only after the last search key", () => {
+		const settings = search();
+		const inputs = (seconds: number) => memoryInputs({ ...settings, seconds });
+		expect(inputs(2.899)).toBeUndefined();
+		expect(inputs(2.9)).toEqual([0]);
+		expect(inputs(111)).toEqual([0]);
+		expect(inputs(0)).toBeUndefined();
+		expect(memoryInputs({ ...settings, speed: 2, seconds: 1.45 })).toEqual([0]);
+		expect(
+			memoryInputs({ ...settings, effectId: "unsupported", seconds: 111 })
+		).toBeUndefined();
+		const graph = multiMemoryGraph(settings);
+		const passes = graph.passes.filter(
+			(pass) => pass.enabledSlot !== undefined
+		);
+		expect(passes.length).toBeGreaterThan(0);
+		for (const seconds of [0, 2.9, 20, 1]) {
+			const data = graph.timing(frame(seconds));
+			for (const pass of passes) {
+				if (pass.enabledSlot === undefined) throw new Error("Missing gate");
+				expect(data.readFloatLE(pass.enabledSlot * 32)).toBe(
+					Number(seconds < 2.9)
+				);
+			}
+		}
+	});
+	it("keeps the backdrop and every active card across album repeats and seeks", () => {
+		const settings = instant();
+		const layers = settings.data.layers.map((layer, i) => ({
+			...layer,
+			ip: (8 - i) * 10,
+			op: i === 8 ? 40 : 75,
+		}));
+		const data = { ...settings.data, layers };
+		const inputs = (seconds: number) =>
+			memoryInputs({ ...settings, data, seconds });
+		expect(inputs(0)).toEqual([6, 7]);
+		expect(inputs(0.5)).toEqual([3, 4, 5, 6, 7]);
+		expect(inputs(1)).toEqual([0, 1, 2, 3, 4, 5, 7]);
+		expect(inputs(1.25)).toEqual([6, 7]);
+		expect(inputs(0.5)).toEqual([3, 4, 5, 6, 7]);
+		expect(inputs(Number.NaN)).toBeUndefined();
+		expect(memoryInputs({ ...settings, data: {}, seconds: 1 })).toBeUndefined();
+		const graph = multiMemoryGraph({ ...settings, data });
+		const pass = graph.passes.find((p) => p.inputs.picture === -7);
+		if (pass?.enabledSlot === undefined) throw new Error("Missing frame gate");
+		const enabled = (seconds: number) =>
+			graph.timing(frame(seconds)).readFloatLE(pass.enabledSlot * 32);
+		expect(enabled(0)).toBe(1);
+		expect(enabled(1)).toBe(0);
+		expect(enabled(1.25)).toBe(1);
+	});
+
 	it("loads the corresponding frame only for the instant format", () => {
 		for (const [width, height, index] of [
 			[1, 1, 0],
