@@ -32,3 +32,59 @@ class EffectFaceTest(unittest.TestCase):
         with self.assertRaises(EOFError):
             serve(source=io.BytesIO(b"abc"), sink=io.BytesIO(), width=1, height=1,
                   detect=lambda **_: None)
+
+
+class TrackedPropsTest(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import Mock, patch
+        import body_video_face_sequence as video
+
+        self.rgba = np.zeros((100, 100, 4), np.uint8)
+        self.engines = []
+        self.detector = Mock()
+        self.detector.detect.return_value = {"rects": np.array([[10, 10, 20, 30]], np.float32)}
+
+        def setup(sequence, *, runtime):
+            sequence.root, sequence.assets, sequence.models = runtime / "research", {}, {}
+            sequence.detector = self.detector
+            sequence.reset()
+
+        def seed(*, box, **kwargs):
+            points = np.linspace(box[:2], box[:2] + box[2:], 106, dtype=np.float32)
+            heads = {"prob": np.array([.05, .95, 0]), "fc_yaw": np.array([5]), "fc_pitch": np.array([-8])}
+            result = {"points": points, "tracked": points}
+            engine = Mock()
+            engine.process.return_value = {**result, "heads": {120: heads}}
+            self.engines.append(engine)
+            return engine, {**result, "heads": {160: heads}}, {"mode": "update"}, (100, 100)
+
+        self.addCleanup(patch.stopall)
+        patch.object(video.BodyVideoFaceSequence, "__init__", setup).start()
+        patch.object(video, "start_video_face", side_effect=seed).start()
+
+    def detector_for(self, *, timeline):
+        from effect_face_worker import reader
+        return reader(root=Path("/unused/research"), width=100, height=100, timeline=timeline)
+
+    def test_video_keeps_pose_history_and_reacquires_at_detector_tick(self):
+        from body_face_policy import RejectedVideoFace
+
+        detect = self.detector_for(timeline=False)
+        self.assertIsNone(detect(rgba=self.rgba))
+        first = detect(rgba=self.rgba)
+        second = detect(rgba=self.rgba)
+        self.assertLess(second["metadata"]["yaw"][0], first["metadata"]["yaw"][0])
+        self.engines[0].process.side_effect = RejectedVideoFace("lost", details={})
+        self.assertIsNone(detect(rgba=self.rgba))
+        self.assertEqual(self.detector.detect.call_count, 1)
+        self.assertIsNone(detect(rgba=self.rgba))
+        self.assertEqual(self.detector.detect.call_count, 2)
+        reacquired = detect(rgba=self.rgba)
+        np.testing.assert_equal(reacquired["metadata"]["yaw"], first["metadata"]["yaw"])
+
+    def test_timeline_publishes_first_tracked_subject_without_blank_preview(self):
+        self.detector.detect.return_value = {"rects": np.array([[10, 10, 20, 30], [60, 10, 20, 30]], np.float32)}
+        face = self.detector_for(timeline=True)(rgba=self.rgba)
+        self.assertEqual(len(self.engines), 2)
+        self.assertEqual(face["faces"].shape, (1, 106, 2))
+        self.assertLess(face["faces"][0, :, 0].max(), .5)
