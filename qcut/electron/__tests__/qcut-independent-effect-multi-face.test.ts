@@ -1,3 +1,4 @@
+import { landmarkSize } from "../qcut-independent-effect/landmark-frame.js";
 import { describe, expect, it } from "vitest";
 import { decodeMultiFace } from "../qcut-independent-effect/effect-landmarks.js";
 import { SEEK_FACE_PROFILES } from "../qcut-independent-effect/seek-face-presets.js";
@@ -7,6 +8,16 @@ import {
 } from "../qcut-independent-effect/multi-face.js";
 
 describe("multi-face capture", () => {
+	it.each([
+		[960, 640, 640, 426],
+		[1024, 768, 640, 480],
+		[1920, 1080, 640, 360],
+		[1080, 1920, 360, 640],
+	])("orients paired detector frames at %i × %i", (width, height, w, h) => {
+		expect(
+			landmarkSize({ width, height, lumi: true, multiFace: true })
+		).toEqual({ width: w, height: h });
+	});
 	it("enables only the two verified dual captures", () => {
 		expect(multiFaceEnabled({ effectId: "7399499074409385250" })).toBe(true);
 		expect(multiFaceEnabled({ effectId: "7399497823823154432" })).toBe(true);
