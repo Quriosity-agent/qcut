@@ -100,12 +100,16 @@ describe("prism impact", () => {
 		const { graph, premultiply } = prismImpactPlan(fixture());
 		expect(premultiply).toBe("heightMap");
 		const landscape = sample({ graph });
-		expect(landscape({ index: 1, axis: 2 })).toBeCloseTo(
-			0.5 - (35 * (320 / 180)) / 1080,
+		const depth = landscape({ index: 1, axis: 6 });
+		expect(depth).toBeCloseTo(4.937968, 5);
+		expect(landscape({ index: 1, axis: 0 })).toBeCloseTo(5.836488, 5);
+		expect(landscape({ index: 1, axis: 1 })).toBeCloseTo(-10.019966, 5);
+		expect(landscape({ index: 1, axis: 4 }) / depth).toBeCloseTo(
+			(-35 * (320 / 180)) / 540,
 			6
 		);
 		const portrait = prismImpactPlan(fixture({ width: 180, height: 320 }));
-		expect(sample(portrait)({ index: 1, axis: 2 })).toBe(0.5);
+		expect(sample(portrait)({ index: 1, axis: 4 })).toBe(0);
 		expect(graph.passes[2]).toMatchObject({ width: 80, height: 45 });
 		expect(graph.passes[8]).toMatchObject({ width: 52, height: 29 });
 		expect(graph.passes[10].sourceAlpha).toBe(true);
