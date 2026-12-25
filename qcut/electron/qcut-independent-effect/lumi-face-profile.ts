@@ -1,3 +1,4 @@
+import type { FaceMaterial } from "./lumi-face-material.js";
 import type { ClipPin } from "./layer-video.js";
 import type { PresetControls } from "./animated-presets.js";
 import type { TextureSequence } from "./seek-stream.js";
@@ -14,6 +15,7 @@ interface FaceSprite {
 }
 
 interface SpriteTiming {
+	material?: FaceMaterial;
 	loopSeconds?: number;
 	animation?: "message" | "bounce";
 	sequenceClock?: "repeat" | "hold" | "extended";
@@ -28,7 +30,7 @@ export interface LumiFaceProfile extends PresetControls, SpriteTiming {
 	name: string;
 	category: string;
 	vip: boolean;
-	requiresMatte: false;
+	requiresMatte: boolean;
 	streams: readonly TextureSequence[];
 	clip?: ClipPin;
 	sprites: readonly FaceSprite[];
@@ -37,6 +39,7 @@ export interface LumiFaceProfile extends PresetControls, SpriteTiming {
 }
 
 export function face({
+	material,
 	animation,
 	sequenceClock,
 	weightedAlpha,
@@ -102,7 +105,8 @@ export function face({
 		category,
 		vip,
 		defaultDurationMs,
-		requiresMatte: false,
+		material,
+		requiresMatte: !!material,
 		slider: primary.key,
 		defaultValue: primary.defaultValue,
 		secondarySlider: secondary.key,
