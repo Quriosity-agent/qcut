@@ -43,6 +43,19 @@ describe("composition track binding", () => {
 		})({ name, axis: 2 });
 		expect(z({ time: 0.5 })).toBeCloseTo(40, 0);
 	});
+	it("preserves the flash camera offset on a stationary spatial segment", () => {
+		const name = "node#position#vector";
+		const channel = makeTracks({
+			rows: "{{.33,.33,0,0},{0,1.166667},{{540,960,0},{540,960,0},{540,960,0},{540,960,0}},{6413},{0}}",
+		});
+		const x = channel({ name });
+		const y = channel({ name, axis: 1 });
+		const beforeCut = { time: 1.083333 };
+		expect(x(beforeCut)).toBe(539.984375);
+		expect(y(beforeCut)).toBe(959.953125);
+		expect(x({ time: 1.166667 })).toBe(540);
+		expect(y({ time: 1.166667 })).toBe(960);
+	});
 	it("holds a key until the cut and preserves relative scalar excursions", () => {
 		const name = "node#position#vector";
 		const sample = makeTracks({
