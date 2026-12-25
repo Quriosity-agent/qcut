@@ -1,3 +1,5 @@
+import { faceSpriteIndices } from "./lumi-face-motion.js";
+import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import {
 	estimateFaceCamera,
@@ -11,11 +13,12 @@ import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
 import type { EffectSession } from "./session.js";
 
 export { FACE_PROP_PROFILES };
+const props = [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES];
 export type { FacePropSample };
 
 export async function availableFaceProps(): Promise<Set<string>> {
 	const installed = await Promise.all(
-		FACE_PROP_PROFILES.map(async (profile) =>
+		props.map(async (profile) =>
 			(await hasTextureSequences({ profile })) ? [profile.effectId] : []
 		)
 	);
@@ -37,18 +40,30 @@ interface SessionOptions {
 	}) => Promise<FacePropSample | null>;
 }
 
-function shader({ layers, masked }: { layers: number; masked: boolean }) {
+function shader({
+	sources,
+	masked,
+	lumi,
+}: {
+	sources: number[];
+	masked: boolean;
+	lumi: boolean;
+}) {
+	const layers = sources.length;
 	const indices = Array.from({ length: layers }, (_, i) => i);
 	const draw = indices
 		.map(
-			(i) => `drawSprite(tex${i},${i * 3},qClock[${i}],${i === 0 && masked});`
+			(i) =>
+				`drawSprite(tex${sources[i]},${i * 3},qClock[${i}],${i === 0 && masked});`
 		)
 		.join("\n");
-	// A straight-alpha draw into a transparent surface weights alpha twice.
+	// A lumi-alpha draw into a transparent surface weights alpha twice.
 	// The native pipeline rounds that intermediate surface before each layer.
 	return layerShader({
 		body: `
-uniform sampler2D baseImage,${indices.map((i) => "tex" + i).join(",")};
+uniform sampler2D baseImage,${Array.from(new Set(sources))
+			.map((i) => "tex" + i)
+			.join(",")};
 ${masked ? "uniform sampler2D portrait;" : ""}
 uniform vec3 plane[${layers * 3}];
 vec4 base,accum;
@@ -68,7 +83,8 @@ void drawSprite(sampler2D sprite,int row,float amount,bool masked){
  }`
 			: ""
  }
- accum=roundEven(255.*(vec4(top.rgb,top.a*top.a)+accum*(1.-top.a)))/255.;
+
+ accum=roundEven(255.*(vec4(top.rgb,${lumi ? "top.a" : "top.a*top.a"})+accum*(1.-top.a)))/255.;
 }
 void main(){
  base=texture(baseImage,vUv);
@@ -108,7 +124,7 @@ export async function openFaceProp({
 	readFace,
 }: SessionOptions): Promise<EffectSession> {
 	signal.throwIfAborted();
-	const profile = FACE_PROP_PROFILES.find((p) => p.effectId === effectId);
+	const profile = props.find((p) => p.effectId === effectId);
 	if (!profile) throw new Error("Unsupported face prop.");
 	if (
 		![width, height, matteWidth, matteHeight].every(
@@ -133,9 +149,14 @@ export async function openFaceProp({
 	]);
 	if (!streams) throw new Error("Missing face prop textures.");
 	const { requiresMatte: masked } = profile;
-	const layers = streams.textures.length;
+	const sources =
+		profile.kind === "lumi-face"
+			? profile.sprites.map((sprite) => sprite.source)
+			: streams.textures.map((_, i) => i);
+	const layers = sources.length;
 	const inputs: Record<string, number> = { baseImage: 0 };
-	for (let i = 0; i < layers; i++) inputs["tex" + i] = -(i + 1);
+	for (let i = 0; i < streams.textures.length; i++)
+		inputs["tex" + i] = -(i + 1);
 	const textures = [...streams.textures];
 	if (masked) {
 		inputs.portrait = -(layers + 1);
@@ -148,14 +169,14 @@ export async function openFaceProp({
 	let planes: ReturnType<typeof projectFaceProps> = [];
 	const emptyRows = Array<number>(layers * 9).fill(0);
 	graph.stage({
-		source: shader({ layers, masked }),
+		source: shader({ sources, masked, lumi: profile.kind === "lumi-face" }),
 		inputs,
 		uniforms: {},
 		clock: () => [
 			planes[0]?.opacity ?? 0,
 			planes[1]?.opacity ?? 0,
 			planes[2]?.opacity ?? 0,
-			Number(planes.length > 0),
+			planes[3]?.opacity ?? Number(planes.length > 0),
 		],
 		samples: [
 			{
@@ -206,7 +227,11 @@ export async function openFaceProp({
 					})
 				: null;
 			const timing = graph.timing({ seconds, duration, time: seconds });
-			const chunks = await streams.prepare({ seconds, timing });
+			const indices =
+				profile.kind === "lumi-face"
+					? faceSpriteIndices({ profile, seconds, speed: values[0] })
+					: undefined;
+			const chunks = await streams.prepare({ seconds, timing, indices });
 			// A temporarily lost face hides the sprite but retains its last local orientation.
 			if (active || rewind) previous = camera;
 			if (!camera && initialFrame === "native") warmup = 2;
