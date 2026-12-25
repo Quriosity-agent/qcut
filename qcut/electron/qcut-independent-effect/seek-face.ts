@@ -5,7 +5,15 @@ import type { Basis, Layout, rotate } from "./face-prop-transform.js";
 interface Rig {
 	offset: [number, number, number];
 	scale: [number, number];
-	anchor?: "chin" | "horns" | "cross" | "cloud" | "hat" | "eyes";
+	anchor?:
+		| "chin"
+		| "horns"
+		| "cross"
+		| "cloud"
+		| "hat"
+		| "eyes"
+		| "storm"
+		| "graded";
 	follow?: [number, number];
 	clipOrigin?: number;
 	fixedY?: number;
@@ -55,10 +63,16 @@ export function seekFaceFrames({
 	seconds: number;
 	speed: number;
 }) {
-	if (profile.rig.anchor !== "cross") return;
+	if (profile.rig.anchor !== "cross" && profile.rig.anchor !== "storm") return;
 	// Lua subtracts the detector preroll in seconds. Cancelling that offset
 	// in integer microseconds shifts exact floor boundaries by one frame.
 	const local = (200_000 + Math.round(seconds * 1e6)) / 1e6 - 0.2;
+	if (profile.rig.anchor === "storm") {
+		// The two strips share a 30 Hz scene cursor, independent of their asset FPS.
+		const tick = Math.floor(local * 30);
+		const frame = tick < 42 ? tick : 10 + ((tick - 42) % 32);
+		return [frame, frame];
+	}
 	const frame = Math.floor(local * profile.streams[0].fps * speed);
 	// The last image is an endpoint. The intro is played once.
 	return [frame < 44 ? frame : 15 + ((frame - 44) % 29)];
@@ -118,6 +132,26 @@ export function seekFaceLayout({
 		? rotation(followAngles({ previous, initial: follow }))
 		: undefined;
 	switch (anchor) {
+		case "storm": {
+			const rise = 3 * (vertical - 0.5);
+			return [
+				{
+					offset,
+					scale,
+					size,
+					local,
+					shift: [0, 1.35 * rise],
+					opacity: values[2] ?? profile.extraControls?.[0]?.defaultValue ?? 0.8,
+				},
+				{
+					offset: [0, 4.6, -0.8],
+					scale: [6.6, 6.6],
+					size,
+					local,
+					shift: [0, rise + 0.2 * (size - 1)],
+				},
+			];
+		}
 		case "hat": {
 			if (!side?.visible) return [];
 			const angle =
