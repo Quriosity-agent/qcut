@@ -119,19 +119,23 @@ void main(){gl_Position=vec4(pos,0.,1.);}`,
 				seconds: 0,
 				duration: 1,
 			});
-			// The native first pass uses source alpha for both RGB and alpha before compositing.
-			const coverage = new Map<string, number>();
+			// A diagonal can cover different sample positions on different GPUs.
+			// Each of the four samples contributes 1/4 of the source-alpha blend.
+			const counts = { empty: 0, partial: 0, full: 0 };
 			for (let i = 0; i < out.length; i += 4) {
-				const pixel = out.slice(i, i + 4).join(",");
-				coverage.set(pixel, (coverage.get(pixel) ?? 0) + 1);
+				const samples = out[i] / 32;
+				expect([0, 1, 2, 3, 4]).toContain(samples);
+				expect(Array.from(out.subarray(i, i + 4))).toEqual([
+					32 * samples,
+					0,
+					0,
+					16 * samples,
+				]);
+				if (samples === 4) counts.full++;
+				else if (samples === 0) counts.empty++;
+				else counts.partial++;
 			}
-			expect(coverage).toEqual(
-				new Map([
-					["128,0,0,64", 6],
-					["64,0,0,32", 4],
-					["0,0,0,0", 6],
-				])
-			);
+			expect(counts).toEqual({ empty: 6, partial: 4, full: 6 });
 		} finally {
 			await session.close();
 		}
