@@ -1,4 +1,4 @@
-"""Stateful person matte for the two portrait filter sampling profiles."""
+"""Stateful person matte for the portrait filter and effect sampling profiles."""
 
 import cv2
 import numpy as np
@@ -12,7 +12,7 @@ from skin_mask_sequence import create_flow, gray_from_bgr
 
 def prepare(*, rgba, short):
     height, width = rgba.shape[:2]
-    if short == 360:
+    if short in (128, 360):
         size = blit_size(width=width, height=height, short=short)
     elif short == 192:
         edge = min(width, height, 224 if width >= height else 192)
