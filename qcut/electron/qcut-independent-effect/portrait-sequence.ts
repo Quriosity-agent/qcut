@@ -190,7 +190,7 @@ export function portraitSequenceGraph({
 			break;
 		}
 		case "dissolve": {
-			speed = Math.fround(1 + 3.5 * b);
+			speed = Math.fround(1 + 3.5 * (values[1] ?? profile.secondaryDefault));
 			const matte = graph.stage({
 				inputs: { u_albedo: 0, u_mattingMask: -1 },
 				uniforms: {},
@@ -239,7 +239,13 @@ export function portraitSequenceGraph({
 	}
 	function indices({ seconds }: { seconds: number }) {
 		return profile.streams.map(({ fps, strips }) =>
-			streamIndex({ seconds, speed, fps, frames: strips[0].frames })
+			streamIndex({
+				seconds,
+				// AnimSeq.speed changes the clip duration before the seek.
+				fps: profile.layout === "dissolve" ? Math.fround(fps * speed) : fps,
+				speed: profile.layout === "dissolve" ? 1 : speed,
+				frames: strips[0].frames,
+			})
 		);
 	}
 	return { ...graph, indices };
