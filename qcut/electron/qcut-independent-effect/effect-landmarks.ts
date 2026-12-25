@@ -105,6 +105,7 @@ export function startLandmarks({
 	paths = landmarkPaths(),
 	initialFrame = "native",
 	lumi = false,
+	continuousDetection = false,
 	timeoutMs,
 }: {
 	width: number;
@@ -113,6 +114,7 @@ export function startLandmarks({
 	paths?: ReturnType<typeof landmarkPaths>;
 	initialFrame?: "native" | "timeline";
 	lumi?: boolean;
+	continuousDetection?: boolean;
 	timeoutMs?: number;
 	cameraLibrary?: string;
 }) {
@@ -140,6 +142,7 @@ export function startLandmarks({
 		...(camera ? ["--face-camera"] : []),
 		...(camera && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
 		...(lumi ? ["--lumi-face"] : []),
+		...(continuousDetection && !lumi ? ["--continuous-detection"] : []),
 	];
 	const files = [
 		paths.python,
