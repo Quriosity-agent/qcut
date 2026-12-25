@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 
-def packet(*, result, width, height):
+def packet(*, result, width, height, camera=None):
     values = np.zeros(216, dtype="<f4")
     if result is not None:
         points = np.asarray(result["faces"])
@@ -18,7 +18,19 @@ def packet(*, result, width, height):
         values[-3:] = (metadata["yaw"][0], metadata["pitch"][0], result["rolls"][0])
         if not np.isfinite(values).all():
             raise ValueError("nonfinite landmark or pose")
-    return values.tobytes()
+    if camera is None:
+        return values.tobytes()
+    transform = np.zeros(12, dtype="<f4")
+    if result is None:
+        camera(points=None)
+    else:
+        pose = camera(points=values[1:213].reshape(106, 2).copy())
+        if pose is not None:
+            pose = np.asarray(pose, dtype="<f4")
+            if pose.shape != (12,) or not np.isfinite(pose).all():
+                raise ValueError("invalid effect camera transform")
+            transform = pose
+    return values.tobytes() + transform.tobytes()
 
 
 def reader(*, root, width, height, timeline=False):
@@ -52,27 +64,39 @@ def reader(*, root, width, height, timeline=False):
             return None
         published = (s for s in sequence.slots if s.active and not s.new)
         first = min(published, key=lambda s: s.identifier)
-        return {"faces": data["faces"][:1], "rolls": data["rolls"][:1], "metadata": first.pose}
+        return {"faces": data["faces"][:1], "rolls": data["rolls"][:1], "metadata": first.pose,
+                "identifier": first.identifier}
 
     return detect
 
 
-def serve(*, source, sink, width, height, detect):
+def serve(*, source, sink, width, height, detect, camera=None):
+    previous = None
     length = width * height * 4
     while data := source.read(length):
         if len(data) != length:
             raise EOFError("truncated effect frame")
         rgba = np.frombuffer(data, np.uint8).reshape(height, width, 4)
-        sink.write(packet(result=detect(rgba=rgba), width=width, height=height))
+        result = detect(rgba=rgba)
+        current = result.get("identifier") if result is not None else None
+        # A different slot can take over without an intervening empty frame.
+        if camera is not None and previous is not None and current is not None and previous != current:
+            camera(points=None)
+        previous = current
+        sink.write(packet(result=result, width=width, height=height, camera=camera))
         sink.flush()
 
 
 if __name__ == "__main__":
-    import cv2
-
-    cv2.setNumThreads(1)
     w, h = map(int, sys.argv[1:3])
     if min(w, h) < 1 or max(w, h) > 4096 or w * h > 1920 * 1080:
         raise ValueError("invalid effect dimensions")
-    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h,
-          detect=reader(root=Path(sys.argv[3]), width=w, height=h, timeline=sys.argv[4:] == ["timeline"]))
+    root = Path(sys.argv[3])
+    flags = sys.argv[4:]
+    camera = None
+    if "--face-camera" in flags:
+        from effect_face_camera import load_camera
+
+        camera = load_camera(root=root, width=w, height=h)
+    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
+          detect=reader(root=root, width=w, height=h, timeline="timeline" in flags))
