@@ -8,12 +8,28 @@ import { SEEK_PIXEL_SORT_PRESETS } from "../qcut-independent-effect/seek-pixel-s
 import { topDownQuad } from "../qcut-independent-effect/source-composite.js";
 
 const [preset] = SEEK_PIXEL_SORT_PRESETS;
+function stageFixture({ index }: { index: number }) {
+	switch (index) {
+		case 0:
+			return Buffer.from("void main(){ddir = angle * density / samples;}");
+		case 5:
+			return Buffer.from(`float screen(float base, float blend){return 1.0-((1.0-base)*(1.0-blend));}
+ void main(){combColor=1. - (1. - srcColor) * (1. - combColor);gl_FragColor.a = srcColor.a;}`);
+		case 7:
+			return Buffer.from(`float hash21(vec2 p){vec2 p2=p;return fract((p2.x+p2.y)*p2.y);}
+ void main(){float noise=hash21(uv0)+0.001;}`);
+		default:
+			return Buffer.from("void main(){}");
+	}
+}
 function build({
 	width = 1920,
 	height = 1080,
+	invalidStage = -1,
 }: {
 	width?: number;
 	height?: number;
+	invalidStage?: number;
 }) {
 	const fragment = Buffer.from("void main(){}");
 	return pixelSortGraph({
@@ -22,10 +38,8 @@ function build({
 		values: [0.72, 0.34, 0.64],
 		data: {
 			fragment,
-			stages: preset.stages.map((_, i) =>
-				i === 5
-					? Buffer.from("void main(){gl_FragColor.a = srcColor.a;}")
-					: fragment
+			stages: preset.stages.map((_, index) =>
+				index === invalidStage ? fragment : stageFixture({ index })
 			),
 			animation: undefined,
 			textures: [],
@@ -53,6 +67,27 @@ describe("pixel sort", () => {
 		expect(at(3.9)[4]).toBeCloseTo(0);
 		expect(at(3.9)[0]).toBeCloseTo(0.34 / 28);
 		expect(at(0)[4]).toBeCloseTo(0.136);
+	});
+	it("matches the native threshold at two equal-luma boundaries", () => {
+		const pose = sortClock({ values: [0.72, 0.34, 0.64] });
+		const threshold = ({ frame }: { frame: number }) =>
+			Math.fround(pose({ seconds: frame / 24, time: 0, duration: 80 / 24 })[1]);
+		expect(threshold({ frame: 57 })).toBe(0.7930000424385071);
+		expect(threshold({ frame: 67 })).toBe(0.8830001354217529);
+		expect(threshold({ frame: 57 })).toBeGreaterThan(
+			Math.fround((230 * 299 + 205 * 587 + 115 * 114) / 255000)
+		);
+	});
+	it("preserves the order of ray stepping, screen blend and noise bias", () => {
+		const { passes } = build({});
+		expect(passes[1].source).toEqual(passes[2].source);
+		expect(passes[1].source).toContain("min(screen.x,screen.y)*(.5/angleVal)");
+		expect(passes[9].source).toContain("fma(base-1.");
+		expect(passes[9].source).toContain("fma(srcColor-1.");
+		expect(passes[11].source).toContain("(h+.001)-floor(h)");
+		expect(passes[11].source).not.toContain("hash21(uv0)+0.001");
+		for (const invalidStage of [0, 5, 7])
+			expect(() => build({ invalidStage })).toThrow(/shader expression/);
 	});
 	it("uses the previous Sobel color under partial coverage", () => {
 		const { passes } = build({});
