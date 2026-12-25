@@ -398,6 +398,8 @@ async function renderFrameUnlocked({
 	});
 
 	const layers = independentCanvasLayers({
+		renderSource: ({ context: target, element, mediaItem, offset }) =>
+			renderMediaElement(target, element, mediaItem, offset),
 		context,
 		currentTime,
 		sequenceId,
