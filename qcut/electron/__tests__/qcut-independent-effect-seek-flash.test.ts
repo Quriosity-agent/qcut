@@ -115,6 +115,7 @@ describe("pinned animation data", () => {
 				"paper-drift",
 				"pearl-frame",
 				"peel-film",
+				"glass-countdown",
 				"newspaper-tear",
 				"piano-flow",
 				"pin-unlock",
