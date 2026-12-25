@@ -83,8 +83,8 @@ def inverse_mapping(*, forward):
 
 
 def effect_acquisition_transform(*, points):
-    # Only the first effect crop uses the two midpoints. Caching this
-    # transform would skip the full mean-face fit on the next frame.
+    # Acquisition and partial faces use two midpoints. Caching this
+    # transform would skip the next full mean-face fit.
     (x, y), (u, v) = anchors(points=points)
     matrix = np.array([[x, -y, 1, 0], [y, x, 0, 1], [u, -v, 1, 0], [v, u, 0, 1]], np.float32)
     target = np.array([60, 60 - 120 / 7, 60, 60 + 120 / 7], np.float32)
