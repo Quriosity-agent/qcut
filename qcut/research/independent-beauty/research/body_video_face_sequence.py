@@ -34,6 +34,10 @@ class _AcceptedVideoModel:
 
 
 class BodyVideoFaceSequence:
+    slot_class = BodyFaceSlot
+    warmup_seed = True
+    retry_on_loss = True
+
     def __init__(self, *, runtime):
         self.root = Path(runtime) / 'research'
         self.policy = VideoFacePolicy(runtime=runtime)
@@ -104,7 +108,7 @@ class BodyVideoFaceSequence:
                     self.slots[slot_index].new = False
                 reasons.append(str(error))
                 continue
-            slot = BodyFaceSlot(engine=engine, face=face, identifier=self.next_identifier,
+            slot = self.slot_class(engine=engine, face=face, identifier=self.next_identifier,
                                 persistent_id=self.next_identifier)
             self.slots[slot_index] = slot
             self.next_identifier += 1
@@ -135,8 +139,8 @@ class BodyVideoFaceSequence:
             if not scheduled and self.dimension_failure_pending:
                 receipt.update(self._detect(algorithm=algorithm, keep=False, initialize_tracking=True))
                 self.dimension_failure_pending = False
-            if failures or scheduled:
-                retry = bool(failures)
+            if scheduled or (self.retry_on_loss and failures):
+                retry = self.retry_on_loss and bool(failures)
                 receipt.update(self._detect(algorithm=algorithm, keep=True, initialize_tracking=retry))
                 receipt['status'] = 'redetected' if retry else 'tracked'
         elif scheduled:
@@ -176,7 +180,7 @@ class BodyVideoFaceSequence:
                     slot.resize(size=(width, height))
         self.size = (width, height)
         warmup = None
-        if self.frame_counter < 0:
+        if self.warmup_seed and self.frame_counter < 0:
             # Body export starts after the native same-image seed warmup.
             _, warmup = self._step(algorithm=algorithm)
         data, receipt = self._step(algorithm=algorithm)
