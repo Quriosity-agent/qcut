@@ -35,6 +35,7 @@ class _AcceptedVideoModel:
 
 class BodyVideoFaceSequence:
     slot_class = BodyFaceSlot
+    continuous_detection = False
     warmup_seed = True
     retry_on_loss = True
 
@@ -132,7 +133,7 @@ class BodyVideoFaceSequence:
         self.attempts = []
         receipt = {'status': 'tracked'}
         retry = False
-        if self.recovery.active:
+        if self.continuous_detection or self.recovery.active:
             self._track(algorithm=algorithm)
             retained = self._active_count()
             receipt.update(self._detect(algorithm=algorithm, keep=True, initialize_tracking=True))
