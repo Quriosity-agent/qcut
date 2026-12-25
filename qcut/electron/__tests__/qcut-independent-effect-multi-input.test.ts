@@ -45,7 +45,7 @@ const calendar = template({ name: "挂历翻页" });
 
 describe("multi-input template scheduling", () => {
 	it("pins unique templates, honors missing media and rejects unknown revisions", () => {
-		expect(new Set(MULTI_INPUT_PRESETS.map((p) => p.effectId)).size).toBe(13);
+		expect(new Set(MULTI_INPUT_PRESETS.map((p) => p.effectId)).size).toBe(14);
 		for (const p of MULTI_INPUT_PRESETS) {
 			const effect = template(p);
 			expect(planMultiInput({ effect, clips: [] }).slots).toEqual([]);
