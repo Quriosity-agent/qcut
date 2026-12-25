@@ -246,7 +246,9 @@ export function layerGraph({
 			(!surface ||
 				pass.sourceAlpha ||
 				pass.clockSize ||
-				(pass.depthClear !== "black" && pass.depthClear !== "transparent"))
+				(pass.depthClear !== "black" &&
+					pass.depthClear !== "transparent" &&
+					pass.depthClear !== "transparent-msaa4"))
 		)
 			throw new RangeError("Invalid depth surface.");
 		if (surface) {
