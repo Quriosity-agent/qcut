@@ -203,3 +203,33 @@ class OptionalDetectorTest(unittest.TestCase):
         ]:
             with self.subTest(canvas=canvas):
                 self.assertEqual(effect_algorithm_size(width=canvas[0], height=canvas[1], lumi=True), expected)
+
+
+class ManagedFrameTest(unittest.TestCase):
+    def test_commands_keep_canvas_coordinates_and_reset_both_histories(self):
+        from unittest.mock import Mock
+
+        face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
+                    metadata=dict(yaw=[1], pitch=[2]), rolls=[3], identifier=1)
+        detect = Mock(side_effect=[face, {**face, "identifier": 2}])
+        camera = Mock(return_value=None)
+        sink = io.BytesIO()
+        data = b'S' + bytes(128 * 224 * 4) + b'RF' + bytes(256 * 448 * 4)
+        serve(source=io.BytesIO(data), sink=sink, width=256, height=448,
+              detect=detect, camera=camera, managed=True)
+        self.assertEqual([c.kwargs['rgba'].shape for c in detect.call_args_list],
+                         [(224, 128, 4), (448, 256, 4)])
+        detect.reset.assert_called_once_with()
+        self.assertEqual([c.kwargs['points'] is None for c in camera.call_args_list],
+                         [False, True, False])
+        frame = packet(result=face, width=256, height=448, camera=lambda **_: None)
+        self.assertEqual(sink.getvalue(), frame + b'R' + frame)
+
+    def test_unknown_and_truncated_commands_fail_without_a_packet(self):
+        for stream, error in [(b'!', ValueError), (b'S', EOFError), (b'Fabc', EOFError)]:
+            with self.subTest(stream=stream):
+                sink = io.BytesIO()
+                with self.assertRaises(error):
+                    serve(source=io.BytesIO(stream), sink=sink, width=4, height=4,
+                          detect=lambda **_: None, managed=True)
+                self.assertEqual(sink.getvalue(), b'')
