@@ -7,9 +7,13 @@ export function landmarkSize({
 	width,
 	height,
 	lumi,
-}: Canvas & { lumi: boolean }) {
-	const minWidth = lumi ? 360 : 128;
-	const minHeight = lumi ? 640 : 224;
+	multiFace = false,
+}: Canvas & { lumi: boolean; multiFace?: boolean }) {
+	const short = lumi ? 360 : 128;
+	const long = lumi ? 640 : 224;
+	const landscape = multiFace && width > height;
+	const minWidth = landscape ? long : short;
+	const minHeight = landscape ? short : long;
 	if (width <= minWidth || height <= minHeight) return { width, height };
 	if (width * minHeight >= height * minWidth)
 		return {
@@ -78,8 +82,9 @@ export function landmarkSampler({
 	width,
 	height,
 	lumi,
-}: Canvas & { lumi: boolean }) {
-	const size = landmarkSize({ width, height, lumi });
+	multiFace = false,
+}: Canvas & { lumi: boolean; multiFace?: boolean }) {
+	const size = landmarkSize({ width, height, lumi, multiFace });
 	const dx = width / size.width;
 	const dy = height / size.height;
 	const centered = dx % 2 === 1 && dy % 2 === 1;
