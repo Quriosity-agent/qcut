@@ -274,7 +274,8 @@ function spriteLayout({
 		const dy = ((1 - 2 * sprite.pivot[1]) * (size - 1) * height) / longest;
 		const local = rotate({ z: sprite.angle });
 		const offset = transform({ axes: local, point: [dx, dy, 0] });
-		offset[0] += sample({ key: "horizontal_shift", curve: sprite.x });
+		// Sprite curves are measured relative to the face capture pivot in head space.
+		offset[0] += 1 / 45 + sample({ key: "horizontal_shift", curve: sprite.x });
 		offset[1] += sample({ key: "vertical_shift", curve: sprite.y });
 		offset[2] += 1;
 		const gain = keys.indexOf("effects_adjust_background_animation");
