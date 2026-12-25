@@ -47,14 +47,19 @@ def sky_mask(*, rgba, session):
 
 class SceneSegmenter:
     def __init__(self, *, kind, path, short):
+        effect = kind == "portrait-effect"
+        if effect:
+            if short != 360:
+                raise ValueError("expected 360 portrait effect sampling")
+            kind = "portrait"
         if kind not in MODELS or short not in ((320,) if kind == "sky" else (128, 192, 360)):
             raise ValueError("unsupported scene sampling profile")
         if cv2.__version__ != "4.12.0":
             raise ValueError("expected OpenCV 4.12.0")
         cv2.setNumThreads(1)
-        head = load_head(path=path) if kind == "portrait" and short == 128 else None
+        head = load_head(path=path) if kind == "portrait" and (effect or short == 128) else None
         self.session = load_session(kind=kind, path=path, with_features=head is not None)
-        self.portrait = (PortraitSequence(session=self.session, short=short, head=head)
+        self.portrait = (PortraitSequence(session=self.session, short=short, head=head, single_pass=effect)
                          if kind == "portrait" else None)
 
     def frame(self, rgba):
