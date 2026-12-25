@@ -5,6 +5,7 @@ namespace multipass {
 struct Mesh {
     GLuint vao = 0;
     GLsizei count = 0;
+    GLsizei instances = 0;
     GLuint depth = 0;
     GLuint multisample = 0;
     bool opaque = false;
@@ -16,6 +17,12 @@ struct Mesh {
         int vertices = [entry[@"vertices"] intValue];
         count = [entry[@"indices"] intValue];
         if (vertices < 3 || vertices > 65536 || count < 3 || count > 1048576 || count%3) return false;
+        if (id n = entry[@"instances"]) {
+            if (![n isKindOfClass:[NSNumber class]] || vertices != 4 || count != 6 ||
+                !([n doubleValue] >= 1 && [n doubleValue] <= 262144) ||
+                [n doubleValue] != [n intValue]) return false;
+            instances = [n intValue];
+        }
         constexpr size_t stride = sizeof(float)*4;
         storage += size_t(vertices)*stride + size_t(count)*sizeof(uint16_t);
         if (storage > limit) return false;
@@ -44,6 +51,7 @@ struct Mesh {
 
     bool attachDepth(NSString *clear, GLuint framebuffer, int w, int h,
                      size_t& storage, size_t limit) {
+        if (instances) return [clear isKindOfClass:[NSString class]] && [clear isEqual:@"particles"];
         if (!clear) return true;
         if (![clear isKindOfClass:[NSString class]] || !vao ||
             !([clear isEqual:@"black"] || [clear isEqual:@"transparent"] ||
@@ -98,7 +106,14 @@ struct Mesh {
         } else {
             glClear(GL_COLOR_BUFFER_BIT);
         }
-        if (vao) {
+        if (instances) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glBindVertexArray(vao);
+            glDrawElementsInstanced(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr, instances);
+            glBindVertexArray(quad);
+            glDisable(GL_BLEND);
+        } else if (vao) {
             glBindVertexArray(vao);
             if (multisample) {
                 // The second material shades only the still-exposed back faces.
