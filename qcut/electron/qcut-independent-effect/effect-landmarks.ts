@@ -5,7 +5,8 @@ import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-e
 import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 
-const PACKET = 216 * 4;
+const LANDMARK_BYTES = 216 * 4;
+const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
 const artifacts = [
 	["body-face-video-policy-v1.json", 752],
 	["face-detector-dynamic.onnx", 1749659],
@@ -45,15 +46,17 @@ export function decodeLandmarks({
 }: {
 	bytes: Buffer;
 }): FacePropSample | null {
-	if (bytes.length !== PACKET)
+	if (bytes.length !== LANDMARK_BYTES && bytes.length !== CAMERA_BYTES)
 		throw new Error("Unexpected effect landmark size.");
 	if (bytes.readFloatLE(0) === 0 && bytes.every((v) => v === 0)) return null;
-	const values = Array.from({ length: 216 }, (_, i) =>
+	const values = Array.from({ length: bytes.length / 4 }, (_, i) =>
 		bytes.readFloatLE(4 * i)
 	);
 	if (values[0] !== 1 || !values.every(Number.isFinite))
 		throw new Error("Invalid effect face pose.");
+	const transform = values.slice(216);
 	return {
+		...(transform.some((value) => value !== 0) ? { camera: transform } : {}),
 		points: Array.from({ length: 106 }, (_, i) => ({
 			x: values[2 * i + 1],
 			y: values[2 * i + 2],
@@ -84,6 +87,8 @@ export function startLandmarks({
 		throw new Error(
 			"Install the independent beauty runtime to enable face effects."
 		);
+	const camera = existsSync(join(paths.root, "effect-face-camera-v1.npz"));
+	const packetSize = camera ? CAMERA_BYTES : LANDMARK_BYTES;
 	const child = spawn(
 		paths.python,
 		[
@@ -94,6 +99,7 @@ export function startLandmarks({
 			String(height),
 			paths.root,
 			initialFrame,
+			...(camera ? ["--face-camera"] : []),
 		],
 		{
 			stdio: ["pipe", "pipe", "ignore"],
@@ -111,7 +117,7 @@ export function startLandmarks({
 				timer: ReturnType<typeof setTimeout>;
 		  }
 		| undefined;
-	const bytes = Buffer.alloc(PACKET);
+	const bytes = Buffer.alloc(packetSize);
 	let offset = 0;
 	let ready = false;
 	function abort() {
@@ -134,10 +140,10 @@ export function startLandmarks({
 	child.stdout.on("error", stop);
 	child.once("close", () => stop(new Error("Effect landmark worker exited.")));
 	child.stdout.on("data", (chunk: Buffer) => {
-		if (!request || offset + chunk.length > PACKET)
+		if (!request || offset + chunk.length > packetSize)
 			return stop(new Error("Excess effect landmark bytes."));
 		offset += chunk.copy(bytes, offset);
-		if (offset !== PACKET) return;
+		if (offset !== packetSize) return;
 		try {
 			const face = decodeLandmarks({ bytes });
 			ready = true;
