@@ -33,12 +33,21 @@ def packet(*, result, width, height, camera=None):
     return values.tobytes() + transform.tobytes()
 
 
+def effect_algorithm_size(*, width, height):
+    # The effect blit keeps a 128×224 minimum in canvas coordinates.
+    # The landscape case does not transpose this requirement.
+    if width <= 128 or height <= 224:
+        return width, height
+    if width * 224 >= height * 128:
+        return width * 224 // height, 224
+    return 128, height * 128 // width
+
+
 def reader(*, root, width, height, timeline=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
     from body_video_face_sequence import BodyVideoFaceSequence
-    from detection_geometry import algorithm_size
 
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
@@ -56,7 +65,7 @@ def reader(*, root, width, height, timeline=False):
         retry_on_loss = False
 
     sequence = EffectSequence(runtime=root.parent)
-    size = algorithm_size(size=(width, height))
+    size = effect_algorithm_size(width=width, height=height)
 
     def detect(*, rgba):
         data, _ = sequence.update(algorithm=resize_rgba(frame=rgba, size=size))
