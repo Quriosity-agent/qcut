@@ -57,6 +57,19 @@ describe("segmented sequence materials", () => {
 			graph({ profile: neon, values: [0] }).indices({ seconds: 15 })
 		).toEqual([0]);
 	});
+	it("applies dissolve speed before quantizing the sequence duration", () => {
+		for (const [speed, seconds, index] of [
+			[0.45, 4, 20],
+			[0.4, 0.5, 35],
+			[0.6, 1, 45],
+			[0.8, 1, 18],
+			[0.8, 1.5, 26],
+			[0.92, 5, 8],
+		] as const) {
+			const g = graph({ profile: dissolve, values: [0.45, speed] });
+			expect(g.indices({ seconds })).toEqual([index]);
+		}
+	});
 	it("envelopes displacement only on sufficiently long clips", () => {
 		const g = graph({ profile: dissolve });
 		const offset = ({
