@@ -88,3 +88,45 @@ class TrackedPropsTest(unittest.TestCase):
         self.assertEqual(len(self.engines), 2)
         self.assertEqual(face["faces"].shape, (1, 106, 2))
         self.assertLess(face["faces"][0, :, 0].max(), .5)
+
+
+class EffectCameraTest(unittest.TestCase):
+    def setUp(self):
+        self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
+                         metadata=dict(yaw=[1], pitch=[2]), rolls=[3], identifier=4)
+
+    def test_camera_appends_transform_without_changing_legacy_packet(self):
+        def camera(*, points):
+            np.testing.assert_array_equal(points, np.tile([2, 4], (106, 1)))
+            points.fill(0)
+            return np.arange(12, dtype=np.float64)
+
+        legacy = packet(result=self.face, width=8, height=16)
+        extended = packet(result=self.face, width=8, height=16, camera=camera)
+        self.assertEqual(len(legacy), 216 * 4)
+        self.assertEqual(extended[:len(legacy)], legacy)
+        np.testing.assert_array_equal(np.frombuffer(extended[len(legacy):], "<f4"), np.arange(12))
+
+    def test_reset_when_subject_lost_or_replaced(self):
+        from unittest.mock import Mock
+
+        camera = Mock(return_value=np.ones(12))
+        results = iter([self.face, self.face, {**self.face, "identifier": 7}, None, self.face])
+        sink = io.BytesIO()
+        serve(source=io.BytesIO(bytes(5 * 8 * 16 * 4)), sink=sink, width=8, height=16,
+              detect=lambda **_: next(results), camera=camera)
+        frames = np.frombuffer(sink.getvalue(), "<f4").reshape(5, 228)
+        np.testing.assert_array_equal(frames[3], np.zeros(228))
+        np.testing.assert_array_equal(frames[:, -1], [1, 1, 1, 0, 1])
+        self.assertEqual([i for i, c in enumerate(camera.call_args_list)
+                          if c.kwargs["points"] is None], [2, 4])
+
+    def test_missing_camera_output_is_zero_and_invalid_pose_fails(self):
+        from unittest.mock import Mock
+
+        part = packet(result=self.face, width=8, height=16, camera=Mock(return_value=None))
+        self.assertEqual(part[-48:], bytes(48))
+        self.assertNotEqual(part[:864], bytes(864))
+        for pose in (np.ones(11), np.ones((3, 4)), np.full(12, np.nan)):
+            with self.assertRaisesRegex(ValueError, "camera"):
+                packet(result=self.face, width=8, height=16, camera=Mock(return_value=pose))
