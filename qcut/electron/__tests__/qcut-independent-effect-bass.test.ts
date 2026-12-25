@@ -4,6 +4,7 @@ import {
 	bassMeter,
 	bassTimeline,
 } from "../qcut-independent-effect/bass-spectrum.js";
+import { SCENE_BASS_PRESETS } from "../qcut-independent-effect/scene-bass-presets.js";
 import { bassGraph } from "../qcut-independent-effect/scene-bass.js";
 import {
 	BASS_COUNT,
@@ -18,6 +19,30 @@ function linear() {
 	];
 }
 describe("bass glitch", () => {
+	it("advertises the native untouched curve while preserving an explicit linear zero", () => {
+		const [preset] = SCENE_BASS_PRESETS;
+		const color = preset.extraControls.find(
+			({ key }) => key === "effects_adjust_color"
+		);
+		expect(color?.defaultValue).toBe(0.5);
+		const bins = new Float32Array(BASS_COUNT).fill(1);
+		const fallback = bassMeter({})({ bins })[0];
+		const partial = bassMeter({
+			adjustValues: [{ key: preset.slider, value: preset.defaultValue }],
+		})({ bins })[0];
+		const advertised = bassMeter({
+			adjustValues: preset.extraControls.map(({ key, defaultValue }) => ({
+				key,
+				value: defaultValue,
+			})),
+		})({ bins })[0];
+		const raw = bassMeter({ adjustValues: linear() })({ bins })[0];
+		expect(fallback).toBe(advertised);
+		expect(partial).toBe(advertised);
+		expect(raw).toBeGreaterThan(0);
+		expect(fallback).toBeCloseTo(1 - (1 - raw) ** 4, 6);
+		expect(fallback).toBeGreaterThan(raw);
+	});
 	it("retains the five-frame warmup, three-frame average and decaying peak", () => {
 		const meter = bassMeter({ adjustValues: linear() });
 		const quiet = new Float32Array(BASS_COUNT);
