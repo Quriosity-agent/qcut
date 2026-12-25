@@ -73,6 +73,22 @@ async function prepare({
 	};
 }
 
+// Cancellation belongs to the caller. Other layers may still need the same mix.
+async function waitForMix({
+	pending,
+	signal,
+}: Pick<Analysis, "pending"> & { signal?: AbortSignal }) {
+	if (!signal) return pending;
+	signal.throwIfAborted();
+	return new Promise<Awaited<Analysis["pending"]>>((resolve, reject) => {
+		const abort = () => reject(signal.reason);
+		signal.addEventListener("abort", abort, { once: true });
+		void pending
+			.then(resolve, reject)
+			.finally(() => signal.removeEventListener("abort", abort));
+	});
+}
+
 // Recover prior samples from the timeline on a seek.
 // A hidden layer or an earlier preview must never seed another player's trace.
 export async function attachPlayerAudio({
@@ -111,18 +127,26 @@ export async function attachPlayerAudio({
 			if (cache.get(tracks)?.pending === pending) cache.delete(tracks);
 		});
 	}
-	const analyze = await entry.pending;
+	const analyze = await waitForMix({ pending: entry.pending, signal });
 	signal?.throwIfAborted();
 	if (!analyze) return effects;
 	const index = Math.round(currentTime * fps);
-	return effects.map((item) => {
-		if (!reactsToAudio(item)) return item;
-		const { frame, adjustValues, layerIndex } = item;
-		const first = index - frame;
-		const spectrum =
-			item.effectId === bassId
-				? analyze.bass({ frame, first, adjustValues, layerIndex })
-				: analyze.player({ frame, first, frameRate: fps });
-		return { ...item, spectrum };
-	});
+	return Promise.all(
+		effects.map(async (item) => {
+			if (!reactsToAudio(item)) return item;
+			const { frame, adjustValues, layerIndex } = item;
+			const first = index - frame;
+			const spectrum =
+				item.effectId === bassId
+					? await analyze.bass.readAsync({
+							frame,
+							first,
+							adjustValues,
+							layerIndex,
+							signal,
+						})
+					: analyze.player({ frame, first, frameRate: fps });
+			return { ...item, spectrum };
+		})
+	);
 }
