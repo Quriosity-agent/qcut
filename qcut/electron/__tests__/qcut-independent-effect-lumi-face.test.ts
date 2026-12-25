@@ -53,10 +53,10 @@ describe("Lumi face capture", () => {
 			}
 		}
 	});
-	it("centers a neutral mask and preserves horizontal and vertical controls", () => {
+	it("retains the neutral mask capture offset and preserves horizontal and vertical controls", () => {
 		const name = "川剧脸谱";
 		const [neutral] = project({ name });
-		expect(neutral.rows[2]).toBe(0);
+		expect(neutral.rows[2]).toBeCloseTo(-1 / (45 * 3 * 19), 9);
 		expect(neutral.rows[5]).toBe(0);
 		const [moved] = project({ name, values: [0.5, 1, 1] });
 		expect(moved.rows[2]).toBeLessThan(0);
