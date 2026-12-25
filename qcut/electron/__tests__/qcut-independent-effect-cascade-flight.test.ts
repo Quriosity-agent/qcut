@@ -103,16 +103,17 @@ describe("Cascaded motion effects", () => {
 	});
 	it("holds the authored chromatic pose on short clips and releases it at the composition end", () => {
 		const { graph, timing } = flightGraph({
-			...dimensions,
+			width: 1920,
+			height: 1080,
 			kind: "color-shake",
 			values: [0.5, 0.3],
 			stages: stages.slice(0, 5),
 			animation: row({
 				channels: {
 					"LumiBulge_79-effect0#bulge_height#number": [0.04],
-					"LumiLayerTransform_79-trs#position#vector": [540, 960],
-					"LumiLayerTransform_79-trs#scale#vector": [120],
-					"LumiLayerTransform_79-trs#rotation#number": [5],
+					"LumiLayerTransform_79-trs#position#vector": [540, 898.9095122058387],
+					"LumiLayerTransform_79-trs#scale#vector": [105.14709279988892],
+					"LumiLayerTransform_79-trs#rotation#number": [1.2838883882757213],
 					"LumiDeepGlow_17-effect0#exposure#number": [1],
 					"LumiDeepGlow_17-effect0#glowIntensity#number": [0.35],
 					"LumiLayerTransform_21-trs#opacity#number": [20],
@@ -120,6 +121,15 @@ describe("Cascaded motion effects", () => {
 				},
 			}),
 		});
+		const matrix = Array.from({ length: 8 }, (_, channel) =>
+			sample({ graph, slot: 1, channel })
+		);
+		expect(matrix).toEqual([
+			5.190826892852783, 0.06543895602226257, -0.20681941509246826,
+			5.190826416015625, 0, 0.3142322897911072, 0, 4.937967777252197,
+		]);
+		expect(graph.passes[1].inputs).toEqual({ layer: 1 });
+		expect(sample({ graph, slot: 1, channel: 5, seconds: 4 })).toBe(0);
 		expect(timing).toMatchObject({ speed: 0.3, duration: 3 });
 		expect(sample({ graph, duration: 2, seconds: 1.9 })).toBeCloseTo(0.04);
 		expect(sample({ graph, seconds: 3.9 })).toBeCloseTo(0.02);
