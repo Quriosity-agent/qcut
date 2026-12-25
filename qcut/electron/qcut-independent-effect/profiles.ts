@@ -1,3 +1,5 @@
+import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
+import { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import { TEMPLATE_PROFILES } from "./multi-input-plan.js";
 import { SEEK_PRESETS } from "./seek-presets.js";
 import { SWEEP_PRESETS } from "./sweep-presets.js";
@@ -114,6 +116,8 @@ const profiles = [
 	...LENS_PRESETS,
 	...LUMI_PRESETS,
 	...TEMPLATE_PROFILES,
+	...FACE_PROP_PROFILES,
+	...PORTRAIT_PROFILES,
 ];
 
 export function effectControls({ profile }: { profile: PresetControls }) {
@@ -134,6 +138,7 @@ export function independentEffectLibrary({
 	ramps = new Set<string>(),
 	plates = new Set<string>(),
 	templates = new Set<string>(),
+	vision = new Set<string>(),
 	lumi = new Set<string>(),
 	sequences = new Set<string>(),
 }: {
@@ -141,6 +146,7 @@ export function independentEffectLibrary({
 	ramps?: ReadonlySet<string>;
 	plates?: ReadonlySet<string>;
 	templates?: ReadonlySet<string>;
+	vision?: ReadonlySet<string>;
 	lumi?: ReadonlySet<string>;
 	sequences?: ReadonlySet<string>;
 } = {}): {
@@ -194,21 +200,23 @@ export function independentEffectLibrary({
 	const effects = profiles.map((profile): JianyingEffectDefinition => {
 		const { name, effectId, resourceId, packageHash, category, kind } = profile;
 		const ready =
-			profile.family === "template"
-				? templates.has(effectId)
-				: profile.family === "lumi" ||
-						profile.family === "magnifier" ||
-						profile.family === "seek"
-					? lumi.has(effectId)
-					: profile.family === "sequence"
-						? sequences.has(kind)
-						: profile.family === "plate"
-							? plates.has(kind)
-							: kind === "vignette"
-								? vignetteInstalled
-								: profile.family !== "color" ||
-									kind === "chromatic-offset" ||
-									ramps.has(kind);
+			profile.family === "face-prop" || profile.family === "portrait-effect"
+				? vision.has(effectId)
+				: profile.family === "template"
+					? templates.has(effectId)
+					: profile.family === "lumi" ||
+							profile.family === "magnifier" ||
+							profile.family === "seek"
+						? lumi.has(effectId)
+						: profile.family === "sequence"
+							? sequences.has(kind)
+							: profile.family === "plate"
+								? plates.has(kind)
+								: kind === "vignette"
+									? vignetteInstalled
+									: profile.family !== "color" ||
+										kind === "chromatic-offset" ||
+										ramps.has(kind);
 		return {
 			id: `jy-effect-${effectId}`,
 			name,
@@ -219,7 +227,11 @@ export function independentEffectLibrary({
 			packagePath: "",
 			categoryIds: [category],
 			defaultDurationMs:
-				profile.family === "base" ? 3000 : (profile.defaultDurationMs ?? 3000),
+				profile.family === "base"
+					? 3000
+					: "defaultDurationMs" in profile
+						? (profile.defaultDurationMs ?? 3000)
+						: 3000,
 			adjustParameters: effectControls({ profile }),
 			access:
 				profile.family === "plate" || ("vip" in profile && profile.vip)
@@ -230,18 +242,21 @@ export function independentEffectLibrary({
 				? {}
 				: {
 						unsupportedReason:
-							profile.family === "template" ||
-							profile.family === "lumi" ||
-							profile.family === "magnifier" ||
-							profile.family === "seek"
-								? "Requires the QCut macOS GPU helper and matching local effect material."
-								: profile.family === "sequence"
-									? "Install the matching image sequence in the QCut effect cache."
-									: profile.family === "plate"
-										? "Install the matching video texture in the QCut effect cache."
-										: kind === "vignette"
-											? "Install the matching vignette mask in the QCut effect cache."
-											: "Install the matching color ramp in the QCut effect cache.",
+							profile.family === "face-prop" ||
+							profile.family === "portrait-effect"
+								? "Requires the macOS GPU helper, matching effect material and local vision models in Model Manager."
+								: profile.family === "template" ||
+										profile.family === "lumi" ||
+										profile.family === "magnifier" ||
+										profile.family === "seek"
+									? "Requires the QCut macOS GPU helper and matching local effect material."
+									: profile.family === "sequence"
+										? "Install the matching image sequence in the QCut effect cache."
+										: profile.family === "plate"
+											? "Install the matching video texture in the QCut effect cache."
+											: kind === "vignette"
+												? "Install the matching vignette mask in the QCut effect cache."
+												: "Install the matching color ramp in the QCut effect cache.",
 					}),
 			requiresAlgorithm: false,
 			installed: ready,
