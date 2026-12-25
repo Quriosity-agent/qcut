@@ -10,8 +10,8 @@
       "origin": "QCut lifecycle/source integration"
     },
     "README.md": {
-      "bytes": 2873,
-      "sha256": "b67f5146178749b4cb39197d5716bd6763ab2c8bfcabd9fd72a9398e4378bd3d",
+      "bytes": 2867,
+      "sha256": "d739de9435238aea706f83a78d0a61fb74295683a22ba5f8df11310533bcf192",
       "origin": "QCut lifecycle/source integration"
     },
     "body/PHOTO-CONTROLS.md": {
@@ -571,10 +571,25 @@
     }
   },
   "engineOverrides": {
+    "algorithm_frame.py": {
+      "sourcePath": "engine-overrides/algorithm_frame.py",
+      "bytes": 4020,
+      "sha256": "2138aa24ffa7d8cafe588c38f1960e6c5ebf3dca23aec96a65cb956a394b5d14"
+    },
     "alignment_decode.py": {
       "sourcePath": "engine-overrides/alignment_decode.py",
       "bytes": 3245,
       "sha256": "daba103023933078aff3245dcafddaf7c09d0711040f4c112e9239550a078eed"
+    },
+    "alignment_sequence.py": {
+      "sourcePath": "engine-overrides/alignment_sequence.py",
+      "bytes": 15248,
+      "sha256": "a7728c26b9000c451979d1dbd0baf10efa2ef870f18b29087da7a3317b86cc3c"
+    },
+    "alignment_transform.py": {
+      "sourcePath": "engine-overrides/alignment_transform.py",
+      "bytes": 5692,
+      "sha256": "aa7fa4961ac66c3f05cea8fbec283e8701c948accce09e7c6c5ace1fd8c3a723"
     },
     "independent_pipeline.py": {
       "sourcePath": "engine-overrides/independent_pipeline.py",
