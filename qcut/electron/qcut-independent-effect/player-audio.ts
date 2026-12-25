@@ -1,3 +1,4 @@
+import { bassMeter } from "./bass-spectrum.js";
 import {
 	probeVideoSource,
 	startFilterLabFfmpeg,
@@ -16,12 +17,14 @@ export async function openPlayerAudio({
 	frameRate,
 	first,
 	end,
+	bass,
 	signal,
 }: {
 	inputPath: string;
 	frameRate: number;
 	first: number;
 	end: number;
+	bass?: Parameters<typeof bassMeter>[0];
 	signal: AbortSignal;
 }) {
 	if (!(await probeVideoSource({ filePath: inputPath, signal })).hasAudio)
@@ -60,13 +63,13 @@ export async function openPlayerAudio({
 	let start = offset;
 	let eof = false;
 	let lastFrame = -1;
-	const analyze = playerAnalyzer({
-		read: (stop) => {
-			const floats = Math.floor(bytes.byteLength / 4);
-			const samples = new Float32Array(bytes.buffer, bytes.byteOffset, floats);
-			return spectrumBands({ samples, end: stop - start });
-		},
-	});
+	const read = (stop: number) => {
+		const floats = Math.floor(bytes.byteLength / 4);
+		const samples = new Float32Array(bytes.buffer, bytes.byteOffset, floats);
+		return spectrumBands({ samples, end: stop - start, bass: Boolean(bass) });
+	};
+	const analyze = playerAnalyzer({ read });
+	const meter = bass ? bassMeter(bass) : null;
 	async function readUntil(stop: number): Promise<void> {
 		if (eof || start + Math.floor(bytes.byteLength / 4) >= stop) return;
 		const chunk = await chunks.next();
@@ -96,7 +99,9 @@ export async function openPlayerAudio({
 			const stop = spectrumEnd({ seconds: (first + frame) / frameRate });
 			await readUntil(stop);
 			lastFrame = frame;
-			return analyze({ frame, frameRate, first });
+			return meter
+				? meter({ bins: read(stop) })
+				: analyze({ frame, frameRate, first });
 		},
 	};
 }
