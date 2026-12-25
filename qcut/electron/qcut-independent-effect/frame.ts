@@ -122,6 +122,8 @@ export function createIndependentEffectFrame({
 			adjustValues,
 		});
 	if (
+		profile.family === "face-prop" ||
+		profile.family === "portrait-effect" ||
 		profile.family === "template" ||
 		profile.family === "lumi" ||
 		profile.family === "magnifier" ||
