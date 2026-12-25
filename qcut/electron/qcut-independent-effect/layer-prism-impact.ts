@@ -1,3 +1,4 @@
+import { flightLens } from "./layer-flight-camera.js";
 import { hasLayerClips } from "./layer-video.js";
 import { PRISM_PARTICLES } from "./layer-prism-impact-presets.js";
 import { kineticGlow } from "./layer-kinetic.js";
@@ -85,15 +86,40 @@ export function prismImpactPlan({
 	const ratio = width / height;
 	// Only landscape shifts the backdrop. Its horizontal scale changes up to 3:1.
 	const offset = ratio >= 1 ? 35 * ratio : 0;
-	const mask = graph.place({
-		layer: -1,
-		pose: (f) => ({
-			x: (left(f) - offset) / 1080,
-			y: 1 - (top(f) + offset) / 1920,
-			angle: 44,
-			scaleX: (1007 / 1080) * 3.13286 * (ratio <= 3 ? 1 / ratio : 1),
-			scaleY: (488 / 1920) * 2.47387,
+	const { depth: depthScale } = flightLens({ width, height });
+	const sx =
+		(1007 / 1080) *
+		(Math.fround(313.286) / 100) *
+		depthScale *
+		(ratio <= 3 ? 1 / ratio : 1);
+	const sy = (488 / 1920) * (Math.fround(247.387) / 100) * depthScale;
+	const cosine = Math.cos((44 * Math.PI) / 180),
+		sine = Math.sin((44 * Math.PI) / 180);
+	// Preserve the extended camera quad. One byte at a mask edge can move the refracted color by several pixels.
+	const mask = graph.stage({
+		source: layerShader({
+			body: "uniform sampler2D tex;void main(){pixel=any(greaterThan(abs(vUv-.5),vec2(.5)))?vec4(0.):texture(tex,vUv);}",
 		}),
+		inputs: { tex: -1 },
+		uniforms: {},
+		vertex: `#version 410 core
+ uniform vec4 qClock,qExtra;
+ out vec2 vUv;
+ void main(){
+ vec2 p=(vec2(1-(gl_VertexID&1),gl_VertexID>>1)*2.-1.)*10.;
+ vUv=.5+vec2(1.,-1.)*p*.5;
+ gl_Position=vec4(mat2(qClock)*p+qExtra.xy,0.,qExtra.z);
+ }
+ `,
+		clock: (f) => [
+			sx * cosine,
+			-sx * ratio * sine,
+			(sy * sine) / ratio,
+			sy * cosine,
+			((Math.fround(left(f)) - offset) / 540 - 1) * depthScale,
+			(1 - (Math.fround(top(f)) + offset) / 960) * depthScale,
+			depthScale,
+		],
 	});
 	const size = ({ scale }: { scale: number }) => ({
 		width: Math.max(1, Math.floor(width * scale)),
