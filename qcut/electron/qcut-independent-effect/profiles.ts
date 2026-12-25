@@ -1,3 +1,4 @@
+import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import { TEMPLATE_PROFILES } from "./multi-input-plan.js";
@@ -117,6 +118,7 @@ const profiles = [
 	...LUMI_PRESETS,
 	...TEMPLATE_PROFILES,
 	...FACE_PROP_PROFILES,
+	...LUMI_FACE_PROFILES,
 	...PORTRAIT_PROFILES,
 ];
 
@@ -163,6 +165,8 @@ export function independentEffectLibrary({
 		},
 		{ id: "39264", name: "DV", panel: "effects2", categoryIds: ["39264"] },
 		{ id: "34204", name: "装饰", panel: "face-prop", categoryIds: ["34204"] },
+		{ id: "38501", name: "挡脸", panel: "face-prop", categoryIds: ["38501"] },
+		{ id: "34205", name: "头饰", panel: "face-prop", categoryIds: ["34205"] },
 		{ id: "31759", name: "情绪", panel: "face-prop", categoryIds: ["31759"] },
 		{ id: "34207", name: "身体", panel: "face-prop", categoryIds: ["34207"] },
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
