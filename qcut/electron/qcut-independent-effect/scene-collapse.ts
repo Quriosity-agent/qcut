@@ -8,7 +8,8 @@ import { layerGraph } from "./layer-composition.js";
 import { type LayerSession, layerElapsed } from "./layer-session.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
-import { fragment, materialGlsl, materialStages } from "./seek-graph.js";
+import { boundedFxaa } from "./layer-fxaa.js";
+import { materialGlsl, materialStages } from "./seek-graph.js";
 import { compositeLastLayer } from "./source-composite.js";
 
 export function collapseLighting({ bytes }: { bytes: Buffer }) {
@@ -97,7 +98,7 @@ export async function openCollapse({ ...session }: LayerSession) {
 		],
 	});
 	const smoothed = graph.stage({
-		source: fragment({ bytes: fxaa }),
+		source: boundedFxaa({ bytes: fxaa }),
 		inputs: { inputImageTexture: fragments },
 		uniforms: { FBS: [width, height] },
 	});
