@@ -1,15 +1,17 @@
-import { portraitThermalGraph } from "./portrait-thermal.js";
-import { portraitEdgeGraph } from "./portrait-edge.js";
-import { portraitOverlayGraph } from "./portrait-overlay.js";
-import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
+import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
 import { auraGraph } from "./aura-graph.js";
 import { instantBlurGraph } from "./instant-blur.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
+import { portraitEdgeGraph } from "./portrait-edge.js";
+import { portraitOverlayGraph } from "./portrait-overlay.js";
 import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
+import { portraitSequenceGraph } from "./portrait-sequence.js";
+import { portraitThermalGraph } from "./portrait-thermal.js";
 import { historyStep } from "./seek-graph.js";
-import { readEffectAsset, decodeEffectImage } from "./texture-asset.js";
-import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
+import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
+import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
+
 type Portrait = (typeof PORTRAIT_PROFILES)[number];
 
 export async function portraitMaterial({
@@ -40,7 +42,8 @@ export async function portraitMaterial({
 	const images =
 		profile.kind === "aura"
 			? [{ ...profile.noise, width: 125, height: 125 }]
-			: profile.kind === "portrait-thermal"
+			: profile.kind === "portrait-thermal" ||
+					profile.kind === "portrait-sequence"
 				? profile.images
 				: [];
 	const [script, shaders, pixels, sequences] = await Promise.all([
@@ -111,17 +114,23 @@ export async function openPortrait({
 						noiseHeight: assets.textures[0].height,
 					})
 				: undefined;
+	const sequence =
+		profile.kind === "portrait-sequence"
+			? portraitSequenceGraph({ ...options, profile })
+			: undefined;
 	const overlay =
-		"streams" in profile
+		profile.kind === "portrait-overlay" || profile.kind === "sound-wave"
 			? portraitOverlayGraph({ ...options, profile, frameRate })
 			: undefined;
 	const streams =
 		"streams" in profile
 			? await openTextureSequences({ profile, width, height, signal })
 			: undefined;
-	if (overlay && !streams) throw new Error("Missing portrait animation.");
+	if ((overlay || sequence) && !streams)
+		throw new Error("Missing portrait animation.");
 	const graph =
 		temporal ??
+		sequence ??
 		overlay ??
 		(profile.kind === "rgb-outline" || profile.kind === "backdrop-trail"
 			? portraitEdgeGraph({ ...options, kind: profile.kind })
@@ -176,11 +185,11 @@ export async function openPortrait({
 				? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
 				: [graph.timing({ ...stamp, time: seconds })];
 			const chunks = [...clock, Buffer.of(1), plane];
-			if (!overlay || !streams) return chunks;
+			if (!streams) return chunks;
 			const updates = await streams.prepare({
 				seconds,
 				timing: clock[0],
-				indices: [overlay.at(stamp).index],
+				indices: overlay ? [overlay.at(stamp).index] : sequence?.indices(stamp),
 			});
 			return [...chunks, ...updates.slice(1)];
 		},
