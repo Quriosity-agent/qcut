@@ -122,7 +122,7 @@ def classify(*, probability, previous):
 
 
 def refine(*, probability, previous, single_pass=False):
-    # Aura evaluates once. The filter updates hysteresis twice with the same logits.
+    # Portrait effects evaluate once. The filter updates hysteresis twice with the same logits.
     first = classify(probability=probability, previous=previous)
     binary = first if single_pass else classify(probability=probability, previous=first)
     x, y, w, h = cv2.boundingRect(binary)
@@ -133,7 +133,8 @@ def refine(*, probability, previous, single_pass=False):
 
 
 class PortraitSequence:
-    def __init__(self, *, session, short, head=None):
+    def __init__(self, *, session, short, head=None, single_pass=False):
+        self.single_pass = single_pass or short == 128
         self.head = head
         self.session = session
         self.short = short
@@ -152,7 +153,7 @@ class PortraitSequence:
             raw = smooth(raw=raw, previous=self.probability, gray=gray,
                          previous_gray=self.gray, flow=self.flow, force_refresh=self.index % 7 == 0)
         self.binary, self.bounds, matte = refine(
-            probability=raw, previous=self.binary, single_pass=self.short == 128)
+            probability=raw, previous=self.binary, single_pass=self.single_pass)
         self.gray, self.probability = gray, raw
         self.index += 1
         return matte
