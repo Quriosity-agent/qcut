@@ -34,7 +34,11 @@ export function createFaceClock() {
 	return (clock: Clock & { captured?: boolean }) => {
 		if (previous && clock.seconds < previous.seconds) previous = undefined;
 		// A hidden clip cannot prime the video decoder until a face has been acquired.
-		if (!previous && clock.captured === false) return faceSpriteIndices(clock);
+		if (
+			clock.captured === false &&
+			(!previous || clock.profile.clip?.fps === 25)
+		)
+			return faceSpriteIndices(clock);
 		const result = faceFrames({ ...clock, previous });
 		previous = result.position;
 		return result.indices;
@@ -44,7 +48,7 @@ export function createFaceClock() {
 export function faceSpriteIndices(clock: Clock) {
 	return faceFrames(clock).indices;
 }
-function primesFirstSeek({ fps, target }: { fps: number; target: number }) {
+function primesSeek({ fps, target }: { fps: number; target: number }) {
 	const frame = Math.floor(target);
 	if (fps !== 25 || frame <= fps) return false;
 	// A long initial seek uses the source time base. Reproduce both float
@@ -74,11 +78,15 @@ function faceFrames({
 				: Math.min(mapped, frames - 1);
 		// A source wrap clears the decoder delay. At 30 fps a sparse
 		// seek past frame zero retains it until the decoder reaches zero.
+		const prior =
+			previous && seconds >= previous.seconds ? previous : undefined;
+		const gap = Math.floor(target) - Math.floor(prior?.target ?? 0);
 		const primed =
-			previous && seconds >= previous.seconds
-				? previous.primed ||
-					(target < previous.target && (fps === 25 || target < 1))
-				: primesFirstSeek({ fps, target });
+			gap > fps && fps === 25
+				? primesSeek({ fps, target })
+				: !!prior &&
+					(prior.primed ||
+						(target < prior.target && (fps === 25 || target < 1)));
 		const index = Math.max(0, Math.floor(target) - Number(!primed));
 		return { indices: [index], position: { seconds, target, primed } };
 	}
