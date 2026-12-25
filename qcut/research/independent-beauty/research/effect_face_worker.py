@@ -43,15 +43,33 @@ def effect_algorithm_size(*, width, height):
     return 128, height * 128 // width
 
 
+def specialized_models(*, root):
+    from effect_face_alignment import MODEL_SHA256
+    from effect_face_ssd import MODEL_FILENAME
+
+    paths = [root / MODEL_FILENAME, *(root / name for name, _ in MODEL_SHA256.values())]
+    if not any(path.exists() or path.is_symlink() for path in paths):
+        return False
+    if any(path.is_symlink() or not path.is_file() for path in paths):
+        raise ValueError("incomplete effect face model bundle")
+    return True
+
+
 def reader(*, root, width, height, timeline=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
     from body_video_face_sequence import BodyVideoFaceSequence
 
+    specialized = specialized_models(root=root)
+
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
             super().accept(result=result, size=size)
+            if specialized:
+                from effect_face_alignment import accept_effect
+                head = result['heads']['seed120' if self.new else 120]
+                self.confidence = accept_effect(probability=head['prob'], seed=self.new)
             if self.new:
                 self.filter = FaceMetadata()
             else:
@@ -63,6 +81,15 @@ def reader(*, root, width, height, timeline=False):
         # the seed on the following frame and rechecks loss at detector ticks.
         warmup_seed = timeline
         retry_on_loss = False
+
+        def _load_models(self):
+            if not specialized:
+                return super()._load_models()
+            from effect_face_alignment import load_effect_alignment
+            from effect_face_ssd import EffectFaceDetector, MODEL_FILENAME
+
+            self.detector = EffectFaceDetector(model=self.root / MODEL_FILENAME)
+            self.models = load_effect_alignment(root=self.root)
 
     sequence = EffectSequence(runtime=root.parent)
     size = effect_algorithm_size(width=width, height=height)
