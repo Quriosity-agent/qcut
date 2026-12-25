@@ -1,4 +1,4 @@
-import { multiFaceEnabled } from "./multi-face.js";
+import { secondaryFaceProfile } from "./multi-face.js";
 import { createFaceSide, seekFaceSpeed, seekFaceFrames } from "./seek-face.js";
 import { faceMaterialDraw, type FaceMaterial } from "./lumi-face-material.js";
 import { hasLayerClips, openLayerClips } from "./layer-video.js";
@@ -59,7 +59,7 @@ function shader({
 	masked,
 	lumi,
 }: {
-	fragment?: "screen" | "source-alpha";
+	fragment?: "screen" | "source-alpha" | "storm";
 	material?: FaceMaterial;
 	sources: number[];
 	masked: boolean;
@@ -115,6 +115,7 @@ void drawSprite(sampler2D sprite,int row,float amount,bool masked){
 			: ""
  }
 
+ ${fragment === "storm" ? "if(row==0){top=vec4(base.rgb*(1.-top.a+top.rgb),base.a);}" : ""}
  accum=roundEven(255.*(vec4(top.rgb,${lumi || fragment === "source-alpha" ? "top.a" : "top.a*top.a"})+accum*(1.-top.a)))/255.;
 }
 void main(){
@@ -237,15 +238,22 @@ export async function openFaceProp({
 		const { requiresMatte: masked } = profile;
 		const material =
 			profile.kind === "lumi-face" ? profile.material : undefined;
-		const spriteSources =
-			profile.kind === "lumi-face"
+		const anchor =
+			profile.kind === "seek-face" ? profile.rig.anchor : undefined;
+		const graded = anchor === "graded";
+		const spriteSources = graded
+			? [0]
+			: profile.kind === "lumi-face"
 				? profile.sprites.map((sprite) => sprite.source)
 				: streams.textures.map((_, i) => i);
-		const dual = multiFaceEnabled({ effectId });
+		const dual =
+			profile.kind === "seek-face"
+				? secondaryFaceProfile({ profile })
+				: undefined;
 		const sources = dual ? [...spriteSources, ...spriteSources] : spriteSources;
 		const layers = sources.length;
 		const inputs: Record<string, number> = { baseImage: 0 };
-		for (let i = 0; i < streams.textures.length; i++)
+		for (let i = 0; i < (graded ? 1 : streams.textures.length); i++)
 			inputs["tex" + i] = -(i + 1);
 		const textures: { width: number; height: number; stream: boolean }[] = [
 			...streams.textures,
@@ -255,6 +263,26 @@ export async function openFaceProp({
 			textures.push({ width: matteWidth, height: matteHeight, stream: true });
 		}
 		const graph = layerGraph({ width, height });
+		if (graded)
+			inputs.baseImage = graph.stage({
+				source: layerShader({
+					body: `
+uniform sampler2D original, cubeMap;
+vec3 sliceColor(vec2 rg, float index){
+ vec2 cell=vec2(mod(index,8.),floor(index/8.));
+ return texture(cubeMap,(64.*cell+63.*rg+.5)/512.).rgb;
+}
+void main(){
+ vec4 src=texture(original,vUv);
+ float z=src.b*63.;
+ vec3 color=mix(sliceColor(src.rg,floor(z)),sliceColor(src.rg,ceil(z)),fract(z));
+ pixel=vec4(mix(src.rgb,color,qClock.x),src.a);
+}`,
+				}),
+				inputs: { original: 0, cubeMap: -2 },
+				uniforms: {},
+				clock: () => [values[1] ?? profile.secondaryDefault ?? 0.5],
+			});
 		let previous: ReturnType<typeof estimateFaceCamera> = null;
 		let previousSecondary: ReturnType<typeof estimateFaceCamera> = null;
 		let previousTime: number | undefined;
@@ -264,11 +292,13 @@ export async function openFaceProp({
 		graph.stage({
 			source: shader({
 				fragment:
-					profile.kind === "seek-face" && profile.rig.anchor === "eyes"
-						? "screen"
-						: profile.kind === "seek-face" && profile.rig.anchor === "chin"
-							? "source-alpha"
-							: undefined,
+					anchor === "storm"
+						? "storm"
+						: profile.kind === "seek-face" && profile.rig.anchor === "eyes"
+							? "screen"
+							: profile.kind === "seek-face" && profile.rig.anchor === "chin"
+								? "source-alpha"
+								: undefined,
 				material,
 				sources,
 				masked,
@@ -317,7 +347,7 @@ export async function openFaceProp({
 				clockSlots: graph.clockSlots,
 			},
 			bypass: ({ seconds }) => {
-				if (masked || !faceAbsent?.()) return false;
+				if (graded || masked || !faceAbsent?.()) return false;
 				chooseSide?.({ seconds });
 				if (profile.kind === "lumi-face")
 					faceSpriteIndices({
@@ -352,9 +382,11 @@ export async function openFaceProp({
 				const rewind = previousTime !== undefined && seconds < previousTime;
 				const side = chooseSide?.({ seconds, yaw: sample?.yaw });
 				const project = ({
+					capture = profile,
 					current,
 					prior,
 				}: {
+					capture?: (typeof props)[number];
 					current: NonNullable<ReturnType<typeof estimateFaceCamera>>;
 					prior: ReturnType<typeof estimateFaceCamera>;
 				}) =>
@@ -362,7 +394,7 @@ export async function openFaceProp({
 						side,
 						seconds,
 						camera: current,
-						profile,
+						profile: capture,
 						values,
 						width,
 						height,
@@ -383,7 +415,11 @@ export async function openFaceProp({
 							: null;
 					if (next)
 						planes.push(
-							...project({ current: next, prior: previousSecondary })
+							...project({
+								current: next,
+								prior: previousSecondary,
+								capture: dual,
+							})
 						);
 					if (next || rewind) previousSecondary = next;
 				}
