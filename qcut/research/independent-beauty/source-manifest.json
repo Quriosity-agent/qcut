@@ -2734,13 +2734,13 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 6851,
-			"sha256": "ec51795515222deec04c576145849965a7d3eab00e6928732761906265a3a998"
+			"bytes": 6902,
+			"sha256": "8e0bfc128a77007b7cc92aaeda1f1ba8d5968596140243d8e98fbef837c184e5"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 2838,
-			"sha256": "d4885129aa24d21cbe87e4cf4809e4ccd0646cd092ce2720cb30e19e86ebdc7f"
+			"bytes": 2843,
+			"sha256": "ac9c02ab722a92a714a0b4f02faa51f84fa321940f61ee2f1d74b6d1f8f19551"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 6521,
-			"sha256": "2452c3e21d59090010abef8bec1bbddc281534f143a56ef4f147fdf30c1fed5a"
+			"bytes": 6700,
+			"sha256": "cd454048bd93dad889d7439d75c5c8ee6b62294e77509d3fc1bb277851aff2e0"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -2796,6 +2796,16 @@
 			"path": "research/tests/test_body_video_models.py",
 			"bytes": 3138,
 			"sha256": "ca6b3e3b18fdb81b7fcc942e1f21d18203b35684615c8a8c015b7973d4a1e4c3"
+		},
+		{
+			"path": "research/effect_face_worker.py",
+			"bytes": 2205,
+			"sha256": "c10e8d12f8ae2e6393bf2f0da1dec2d50c952307f0459f689c3a4b8b0cdef303"
+		},
+		{
+			"path": "research/tests/test_effect_face_worker.py",
+			"bytes": 1272,
+			"sha256": "c3469dd3fc7f23441b323caeb724c6d4935821a83113c0c0b03c7fe6196ceddb"
 		}
 	],
 	"importPatches": [
@@ -3704,6 +3714,16 @@
 		{
 			"files": ["research/setup.sh"],
 			"reason": "Keep the validated OpenCV 4.12 optical flow implementation and resolve its declared NumPy dependency with the rest of the Python environment. Verify dependencies before running inference."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py",
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_scene_worker.py",
+				"research/filter_portrait.py"
+			],
+			"reason": "Share local face alignment and portrait sampling with the independent effect renderer."
 		}
 	],
 	"sourceWorkingTreeStatus": [
