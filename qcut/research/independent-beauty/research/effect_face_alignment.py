@@ -11,9 +11,16 @@ from vendor.face_geometry import crop_pixels, crop_region, reorder_landmarks
 
 
 MODEL_SHA256 = {
+    "partial120": ("effect-face-partial-120.onnx", "9bc304c0b66218a5cdbe7dbfaee6f92f4052314183d85208c2bd4f191f593a48"),
     "seed120": ("effect-face-seed-120.onnx", "4c669603bd84ed82ea7c93c527099a68b7b19e134f3ea03f6f9f428a36d6c259"),
     120: ("effect-face-track-120.onnx", "a031baf8a3d518d270061b62c6dddca370db6e1ad051d3a6fd4e1dbd2c3fae5b"),
 }
+
+
+def absolute_effect_points(*, heads, order, inverse):
+    # Seed and partial-face models predict coordinates, without the tracking mean.
+    stage = reorder_landmarks(raw_pairs=heads["fc_landmark_s1"].reshape(106, 2), destinations=order)
+    return stage, map_affine(points=stage, inverse=inverse)
 
 
 def initialize_effect_face(*, algorithm, face, model, result):
@@ -28,21 +35,21 @@ def initialize_effect_face(*, algorithm, face, model, result):
     tensor = crop[indices[:, None], indices].astype(np.int16)[None] - 128
     forward, inverse = crop_matrices(rect=region.rect, network_size=(120, 120))
     heads = model.infer(tensor=tensor)
-    absolute = reorder_landmarks(raw_pairs=heads["fc_landmark_s1"].reshape(106, 2),
-                                 destinations=face["order"])
-    result["seed"] = map_affine(points=absolute, inverse=inverse)
+    _, result["seed"] = absolute_effect_points(heads=heads, order=face["order"], inverse=inverse)
     result["seed_crop"] = {"rect": region.rect, "resize": "nearest", "forward": forward, "inverse": inverse}
     result["heads"]["seed120"] = heads
     result["tensors"]["seed120"] = tensor
 
 
-def accept_effect(*, probability, seed):
-    count = 2 if seed else 3
+def accept_effect(*, probability, seed, partial=False):
+    if type(seed) is not bool or type(partial) is not bool or seed and partial:
+        raise ValueError("expected one effect face mode")
+    count = 2 if seed or partial else 3
     if (not isinstance(probability, np.ndarray) or probability.shape != (1, 1, 1, count) or probability.dtype != np.float32
             or not np.isfinite(probability).all() or np.min(probability) < 0 or np.max(probability) > 1):
         raise ValueError("invalid effect face probability")
     p = probability.ravel()
-    score = p[0] if seed else np.float32(p[0] + p[2])
+    score = p[0] if seed or partial else np.float32(p[0] + p[2])
     threshold = np.float32(.9 if seed else .4)
     if score < threshold:
         raise RejectedVideoFace("effect face below acceptance threshold",
@@ -60,6 +67,7 @@ class EffectFaceHead:
         if hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError("unknown effect face alignment model")
         self.seed = key == "seed120"
+        self.partial = key == "partial120"
         self.session = cpu_session(data=raw, optimize=True)
 
     def infer(self, *, tensor):
@@ -72,7 +80,7 @@ class EffectFaceHead:
             x = heads[name]
             if x.shape != (1, 1, 1, count) or x.dtype != np.float32 or not np.isfinite(x).all():
                 raise ValueError("invalid effect facial output")
-        accept_effect(probability=heads["prob"], seed=self.seed)
+        accept_effect(probability=heads["prob"], seed=self.seed, partial=self.partial)
         return heads
 
 
