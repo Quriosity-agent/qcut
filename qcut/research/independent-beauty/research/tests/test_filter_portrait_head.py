@@ -14,7 +14,7 @@ from filter_scene_worker import SceneSegmenter
 
 
 class PortraitHeadTests(unittest.TestCase):
-    def test_only_128_portrait_reads_optional_parameters(self):
+    def test_default_filter_profiles_do_not_request_effect_parameters(self):
         with patch('filter_scene_worker.load_head', return_value=None) as reader, \
                 patch('filter_scene_worker.load_session') as load:
             for kind, short in [('sky', 320), ('portrait', 360), ('portrait', 192)]:
@@ -27,6 +27,22 @@ class PortraitHeadTests(unittest.TestCase):
             reader.return_value = Mock()
             SceneSegmenter(kind='portrait', path='pack', short=128)
             self.assertTrue(load.call_args.kwargs['with_features'])
+
+    def test_large_effect_uses_one_classification_with_optional_features(self):
+        with patch('filter_scene_worker.load_head', return_value=None) as reader, \
+                patch('filter_scene_worker.load_session') as load:
+            for features in (False, True):
+                reader.return_value = Mock() if features else None
+                worker = SceneSegmenter(kind='portrait-effect', path='pack', short=360)
+                load.assert_called_with(kind='portrait', path='pack', with_features=features)
+                self.assertEqual(worker.portrait.short, 360)
+                self.assertTrue(worker.portrait.single_pass)
+            for short in (128, 192, 320):
+                with self.assertRaises(ValueError):
+                    SceneSegmenter(kind='portrait-effect', path='pack', short=short)
+            for short in (128, 192, 360):
+                ordinary = SceneSegmenter(kind='portrait', path='pack', short=short)
+                self.assertEqual(ordinary.portrait.single_pass, short == 128)
 
     def test_absent_optional_file_and_rejection_of_broken_or_linked_heads(self):
         with tempfile.TemporaryDirectory() as directory:
