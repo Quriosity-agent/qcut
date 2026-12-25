@@ -233,3 +233,54 @@ class ManagedFrameTest(unittest.TestCase):
                     serve(source=io.BytesIO(stream), sink=sink, width=4, height=4,
                           detect=lambda **_: None, managed=True)
                 self.assertEqual(sink.getvalue(), b'')
+
+
+class MultiFaceTest(unittest.TestCase):
+    def setUp(self):
+        self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
+                         metadata=dict(yaw=[1], pitch=[2]), rolls=[3], identifier=4)
+        self.other = {**self.face, "identifier": 7, "rolls": [5]}
+
+    def test_secondary_keeps_camera_on_promotion_and_resets_on_managed_reuse(self):
+        from unittest.mock import Mock
+
+        class Camera:
+            age = 0
+
+            def __call__(self, *, points):
+                self.age = self.age + 1 if points is not None else 0
+                return np.full(12, self.age)
+
+        detect = Mock(side_effect=[[self.face, self.other], [self.other], [self.other], None])
+        source = io.BytesIO((b'F' + bytes(4)) * 2 + b'R' + (b'F' + bytes(4)) * 2)
+        sink = io.BytesIO()
+        serve(source=source, sink=sink, width=1, height=1, detect=detect, camera=Camera(),
+              managed=True, multi_face=True)
+        sink.seek(0)
+
+        def read():
+            return np.frombuffer(sink.read(2 * 228 * 4), "<f4").reshape(2, 228)
+
+        both, one = read(), read()
+        np.testing.assert_equal(both[:, 215], [3, 5])
+        np.testing.assert_equal(both[:, -1], [1, 1])
+        np.testing.assert_equal(one[:, -1], [2, 0])
+        self.assertFalse(one[1].any())
+        self.assertEqual(sink.read(1), b'R')
+        np.testing.assert_equal(read()[:, -1], [1, 0])
+        self.assertFalse(read().any())
+        self.assertEqual(sink.read(), b'')
+
+    def test_without_camera_or_secondary(self):
+        sink = io.BytesIO()
+        serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+              detect=lambda **_: [self.face], multi_face=True)
+        self.assertEqual(sink.getvalue(), packet(result=self.face, width=1, height=1) + bytes(216 * 4))
+
+    def test_duplicate_or_excess_slots_do_not_write_partial_frames(self):
+        for faces in [[self.face, self.face], [self.face, self.other, {**self.face, "identifier": 9}]]:
+            sink = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, 'slots'):
+                serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+                      detect=lambda **_: faces, multi_face=True)
+            self.assertFalse(sink.getvalue())
