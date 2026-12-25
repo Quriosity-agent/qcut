@@ -24,9 +24,17 @@ describe("player spectrum", () => {
 		samples[PLAYER_WINDOW] = 0.5;
 		const first = spectrumBands({ samples, end: 1024 });
 		expect(first).toHaveLength(47);
-		expect([...first].every((x) => x === 1 / 8192)).toBe(true);
+		// The native Float32 butterflies put these bins one and two low bits below unity.
+		for (const value of first)
+			expect(Math.abs(value * PLAYER_WINDOW - 1)).toBeLessThanOrEqual(2 ** -23);
+		expect(first[1] * PLAYER_WINDOW).toBe(1 - 2 ** -24);
+		expect(first[21] * PLAYER_WINDOW).toBe(1 - 2 ** -23);
 		const tail = spectrumBands({ samples, end: PLAYER_WINDOW + 4 });
-		expect([...tail].every((x) => x === 0.5 / 8192)).toBe(true);
+		for (const value of tail)
+			expect(Math.abs(value * PLAYER_WINDOW - 0.5)).toBeLessThanOrEqual(
+				2 ** -24
+			);
+		expect(tail[40] * PLAYER_WINDOW).toBe(0.5 + 2 ** -24);
 	});
 	it("uses four weighted frames, clipping before smoothing", () => {
 		const bins = (value: number) => new Float32Array(PLAYER_BANDS).fill(value);
