@@ -97,6 +97,21 @@ export function decodeLandmarks({
 	};
 }
 
+export function decodeMultiFace({
+	bytes,
+}: {
+	bytes: Buffer;
+}): FacePropSample | null {
+	const size = bytes.length / 2;
+	if (size !== LANDMARK_BYTES && size !== CAMERA_BYTES)
+		throw new Error("Unexpected multi-face packet size.");
+	const first = decodeLandmarks({ bytes: bytes.subarray(0, size) });
+	const secondary = decodeLandmarks({ bytes: bytes.subarray(size) });
+	if (!secondary) return first;
+	if (!first) throw new Error("Missing primary face.");
+	return { ...first, secondary };
+}
+
 export function startLandmarks({
 	cameraLibrary,
 	width,
@@ -106,6 +121,7 @@ export function startLandmarks({
 	initialFrame = "native",
 	lumi = false,
 	continuousDetection = false,
+	multiFace = false,
 	timeoutMs,
 }: {
 	width: number;
@@ -115,6 +131,7 @@ export function startLandmarks({
 	initialFrame?: "native" | "timeline";
 	lumi?: boolean;
 	continuousDetection?: boolean;
+	multiFace?: boolean;
 	timeoutMs?: number;
 	cameraLibrary?: string;
 }) {
@@ -124,7 +141,8 @@ export function startLandmarks({
 			"Install the independent beauty runtime to enable face effects."
 		);
 	const camera = existsSync(join(paths.root, "effect-face-camera-v1.npz"));
-	const packetSize = camera ? CAMERA_BYTES : LANDMARK_BYTES;
+	const packetSize =
+		(camera ? CAMERA_BYTES : LANDMARK_BYTES) * (multiFace ? 2 : 1);
 	if (
 		![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 4096) ||
 		width * height > 1920 * 1080
@@ -142,6 +160,7 @@ export function startLandmarks({
 		...(camera ? ["--face-camera"] : []),
 		...(camera && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
 		...(lumi ? ["--lumi-face"] : []),
+		...(multiFace ? ["--multi-face"] : []),
 		...(continuousDetection && !lumi ? ["--continuous-detection"] : []),
 	];
 	const files = [
@@ -175,7 +194,9 @@ export function startLandmarks({
 					input: sample ? sample({ input }) : input,
 				});
 				signal.throwIfAborted();
-				return decodeLandmarks({ bytes });
+				return multiFace
+					? decodeMultiFace({ bytes })
+					: decodeLandmarks({ bytes });
 			} catch (error) {
 				worker.abort();
 				throw error;
