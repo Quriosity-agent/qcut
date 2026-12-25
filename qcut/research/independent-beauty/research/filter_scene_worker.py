@@ -9,6 +9,7 @@ import numpy as np
 import onnxruntime as ort
 
 from filter_portrait import PortraitSequence
+from filter_portrait_head import expose_features, load_head
 from filter_skin_worker import HEADER, input_frames
 
 MODELS = {
@@ -19,7 +20,7 @@ RGB_MEAN = np.array([.485, .456, .406], np.float32)
 RGB_STD = np.array([.229, .224, .225], np.float32)
 
 
-def load_session(*, kind, path):
+def load_session(*, kind, path, with_features=False):
     name, size, digest = MODELS[kind]
     model = Path(path) / name
     if model.is_symlink() or not model.is_file() or model.stat().st_size != size:
@@ -28,6 +29,8 @@ def load_session(*, kind, path):
         data = handle.read(size + 1)
     if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("scene model identity mismatch")
+    if with_features:
+        data = expose_features(model=data)
     options = ort.SessionOptions()
     options.intra_op_num_threads = 4 if kind == "sky" else 2
     return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
@@ -49,8 +52,9 @@ class SceneSegmenter:
         if cv2.__version__ != "4.12.0":
             raise ValueError("expected OpenCV 4.12.0")
         cv2.setNumThreads(1)
-        self.session = load_session(kind=kind, path=path)
-        self.portrait = (PortraitSequence(session=self.session, short=short)
+        head = load_head(path=path) if kind == "portrait" and short == 128 else None
+        self.session = load_session(kind=kind, path=path, with_features=head is not None)
+        self.portrait = (PortraitSequence(session=self.session, short=short, head=head)
                          if kind == "portrait" else None)
 
     def frame(self, rgba):
