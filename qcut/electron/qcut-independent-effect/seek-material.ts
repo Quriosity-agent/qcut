@@ -1,3 +1,4 @@
+import { openCCD } from "./seek-ccd.js";
 import { isSpin, openSpin } from "./seek-spin.js";
 import { openFilmShake } from "./seek-film-shake.js";
 import { openPixelShock } from "./seek-pixel-shock.js";
@@ -464,6 +465,7 @@ export async function openSeekSession({
 	if (profile.kind === "round-monitor") return openRoundMonitor(session);
 	if (profile.kind === "butterfly-window") return openWindow(session);
 	if (profile.kind === "waterfall") return openWaterfall(session);
+	if (profile.kind === "ccd") return openCCD(session);
 	if (profile.kind === "neon-countdown") return openNeon(session);
 	if (profile.kind === "pixel-sort") return openPixelSort(session);
 	if (profile.kind === "spectrum-player") return openPlayer(session);
