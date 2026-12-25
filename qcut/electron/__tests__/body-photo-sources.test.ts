@@ -96,7 +96,7 @@ describe("body photo source-only assembly", () => {
 		).toThrow("integrity failed");
 		expect(readFileSync(module, "utf8")).toContain("preserve tampered");
 	});
-	test("assembles exactly107 frozen engine files and the curated app without a runtime", () => {
+	test("assembles exactly 107 frozen engine files and the curated app without a runtime", () => {
 		const staged = stage();
 		expect(staged.bodyRoot).toBe(path.join(destinationRoot, "body"));
 		expect(staged.manifestSha256).toBe(BODY_PHOTO_SOURCE_MANIFEST_SHA256);
@@ -119,6 +119,19 @@ describe("body photo source-only assembly", () => {
 			readFileSync(
 				path.join(destinationRoot, "runtime/body-portable/coarse.onnx")
 			)
+		).toThrow();
+	});
+
+	test("rejects a changed frozen engine override without falling back to the live video engine", () => {
+		writeFileSync(
+			path.join(sourceRoot, "engine-overrides/algorithm_frame.py"),
+			"# changed sampling kernel\n"
+		);
+		expect(stage).toThrow(
+			"Body photo source integrity failed: engine/research/algorithm_frame.py"
+		);
+		expect(() =>
+			readFileSync(path.join(destinationRoot, "source-manifest.json"))
 		).toThrow();
 	});
 
