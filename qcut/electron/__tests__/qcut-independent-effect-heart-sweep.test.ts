@@ -1,6 +1,10 @@
 // @vitest-environment node
+import { remap } from "../qcut-independent-effect/plate.js";
 import { describe, expect, it } from "vitest";
-import { heartSweepPlan } from "../qcut-independent-effect/layer-heart-sweep.js";
+import {
+	heartPlateClock,
+	heartSweepPlan,
+} from "../qcut-independent-effect/layer-heart-sweep.js";
 import { LAYER_HEART_SWEEP_PRESETS } from "../qcut-independent-effect/layer-heart-sweep-presets.js";
 
 function fixture({
@@ -31,6 +35,7 @@ function fixture({
 	return {
 		width,
 		height,
+		frameRate: 24,
 		values,
 		data: {
 			fragment: material,
@@ -122,4 +127,20 @@ describe("heart sweep", () => {
 		expect(read({ seconds: 3.75, duration: 4 })).toBeCloseTo(0.5, 5);
 		expect(read({ seconds: 3.95, duration: 4 })).toBe(0);
 	});
+});
+
+it("reconstructs decoder priming at fractional 3.9-second loop boundaries on a seek", () => {
+	const track = ({ time }: { time: number }) =>
+		60 * remap({ progress: time / 60 });
+	const seek = heartPlateClock({ frameRate: 24, track });
+	const indexAt = ({ j }: { j: number }) => {
+		const seconds = Math.round((j / 24) * 1e6) / 1e6;
+		return seek({ seconds, duration: 120, time: seconds % 3.9 });
+	};
+	for (const j of [360, 128, 224, 20, 378, 360]) {
+		const requested = Math.floor(
+			track({ time: (Math.round((j / 24) * 1e6) / 1e6) % 3.9 }) * 30
+		);
+		expect(indexAt({ j })).toBe(requested - Number(j === 20 || j === 224));
+	}
 });
