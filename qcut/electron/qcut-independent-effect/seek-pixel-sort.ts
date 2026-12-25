@@ -1,9 +1,5 @@
 import { layerGraph, type FrameTime } from "./layer-composition.js";
-import {
-	layerElapsed,
-	openLayerSession,
-	type LayerSession,
-} from "./layer-session.js";
+import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { screenParams } from "./seek-edge-pass.js";
 import { fragment, materialStages, type Stage } from "./seek-graph.js";
 import { ease } from "./seek-keyframes.js";
@@ -19,8 +15,10 @@ function featherEnd({ frame }: { frame: number }) {
 export function sortClock({ values }: Pick<LayerSession, "values">) {
 	const [amount = 0.94, light = 1] = values;
 	return ({ seconds, duration }: FrameTime) => {
+		// The threshold can equal a pixel luminance within one ULP. Both
+		// endpoints of the source time range use integer microseconds.
 		const progress =
-			layerElapsed({ seconds, speed: 1 }) / Math.max(3, duration);
+			Math.round(seconds * 1e6) / Math.max(3e6, Math.round(duration * 1e6));
 		const tail =
 			1 -
 			ease({
@@ -44,6 +42,23 @@ function edgeSource({ bytes }: { bytes: Buffer }) {
 			const k = Number(index);
 			return `(vUv+8.*(screen.zw-1.)*vec2(${(k % 3) - 1},${Math.floor(k / 3) - 1}))`;
 		});
+}
+
+// Rounding by one color level can exchange the ranks of distant pixels.
+function rankSource({
+	source,
+	expressions,
+}: {
+	source: string;
+	expressions: [string, string][];
+}) {
+	let updated = source;
+	for (const [expected, replacement] of expressions) {
+		if (!updated.includes(expected))
+			throw new Error("Unexpected pixel sort shader expression.");
+		updated = updated.replace(expected, replacement);
+	}
+	return updated;
 }
 
 type Settings = Pick<LayerSession, "width" | "height" | "values" | "data">;
@@ -94,8 +109,18 @@ export function pixelSortGraph(settings: Settings) {
 		uniforms: { threshold1: 0.603, threshold2: 1 },
 		...quarter,
 	});
-	const first = pass({
-		bytes: beam,
+	const rays = rankSource({
+		source: fragment({ bytes: beam }),
+		expressions: [
+			[
+				"ddir = angle * density / samples;",
+				"ddir = vec2(-angleVal,-3.)*(min(screen.x,screen.y)*(.5/angleVal))/screen*density/samples;",
+			],
+		],
+	});
+	const first = graph.stage({
+		source: rays,
+		clock,
 		inputs: { u_albedo: bright },
 		uniforms: {
 			...white,
@@ -108,8 +133,9 @@ export function pixelSortGraph(settings: Settings) {
 		...half,
 	});
 	// This pass targets a top-down surface. Its jitter depends on the interpolated UV.
-	const second = pass({
-		bytes: beam,
+	const second = graph.stage({
+		source: rays,
+		clock,
 		inputs: { u_albedo: first },
 		uniforms: {
 			...white,
@@ -158,7 +184,16 @@ export function pixelSortGraph(settings: Settings) {
 		uniforms: { ...dims, blurSize: 5, blurRadius: 4, intensity: 1 },
 	});
 	// The glow renderer reuses the Sobel target and retains its RGB under translucent pixels.
-	const merged = fragment({ bytes: merge, replace: { intensity: "qClock.x" } })
+	const merged = rankSource({
+		source: fragment({ bytes: merge, replace: { intensity: "qClock.x" } }),
+		expressions: [
+			["1.0-((1.0-base)*(1.0-blend))", "fma(base-1.,1.-blend,1.)"],
+			[
+				"1. - (1. - srcColor) * (1. - combColor)",
+				"fma(srcColor-1.,1.-combColor,vec4(1.))",
+			],
+		],
+	})
 		.replace("void main()", "uniform sampler2D retained;\nvoid main()")
 		.replace(
 			"gl_FragColor.a = srcColor.a;",
@@ -183,12 +218,23 @@ export function pixelSortGraph(settings: Settings) {
 		uniforms: { rotate: 0 },
 		...field,
 	});
-	const choice = pass({
-		bytes: mask,
+	// Round the bias against the full hash before removing its integer
+	// part. Applying it after fract changes which pixels begin a run.
+	const choice = graph.stage({
+		source: rankSource({
+			source: fragment({ bytes: mask, replace: { threshold: "qClock.y" } }),
+			expressions: [
+				[
+					"return fract((p2.x+p2.y)*p2.y);",
+					"float h=(p2.x+p2.y)*p2.y; return (h+.001)-floor(h);",
+				],
+				["hash21(uv0)+0.001", "hash21(uv0)"],
+			],
+		}),
+		clock,
 		inputs: { inputImageTexture: raw },
 		uniforms: { randomly: noise, sortType: 0 },
 		...field,
-		replace: { threshold: "qClock.y" },
 	});
 	const info = pass({
 		bytes: rank,
