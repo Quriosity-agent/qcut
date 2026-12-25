@@ -56,7 +56,13 @@ const panel = z.object({
 		s: coordinates,
 	}),
 });
+const binding = z.object({
+	type: z.literal("img"),
+	asset_id: z.string().min(1),
+	layers_id: z.tuple([z.tuple([z.string()])]),
+});
 const scene = z.object({
+	slots: z.array(binding).length(4),
 	w: scalar.positive(),
 	h: scalar.positive(),
 	fr: scalar.positive(),
@@ -139,6 +145,7 @@ export function createCubeProjection({ data }: { data: unknown }) {
 		fr,
 		ip,
 		op,
+		slots: bindings,
 		layers: [view, rig, ...faces],
 	} = scene.parse(data);
 	const [x, y, z] = view.ks.p.k;
@@ -156,8 +163,14 @@ export function createCubeProjection({ data }: { data: unknown }) {
 		view.ks.a.k[2] <= z
 	)
 		throw new Error("Unsupported cube camera.");
-	const slots = faces.map((face) => Number(face.nm.slice(-1)));
+	// The host numbers textures by slot order. MainInput labels can be permuted.
+	const slots = faces.map((face) =>
+		bindings.findIndex((entry) => entry.layers_id[0][0] === `r.${face.ind}.1`)
+	);
 	if (
+		slots.includes(-1) ||
+		new Set(bindings.map((entry) => entry.asset_id)).size !== 4 ||
+		new Set(faces.map((face) => face.nm)).size !== 4 ||
 		new Set(slots).size !== 4 ||
 		new Set([rig, ...faces].map((layer) => layer.ind)).size !== 5 ||
 		faces.some(
