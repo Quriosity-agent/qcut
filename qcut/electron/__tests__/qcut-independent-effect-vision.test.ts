@@ -203,6 +203,7 @@ describe("independent visual effects", () => {
 		expect(stubs.landmarks).toHaveBeenCalledWith(
 			expect.objectContaining({
 				lumi: profile.name !== "拽酷红眼",
+				continuousDetection: profile.name === "拽酷红眼",
 				initialFrame: "timeline",
 			})
 		);
