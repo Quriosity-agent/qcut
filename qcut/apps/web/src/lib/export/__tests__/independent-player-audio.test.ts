@@ -58,6 +58,17 @@ describe("independent timeline spectrum", () => {
 			expect.objectContaining({ sampleRate: 44100, fps: 24 })
 		);
 	});
+	it("renders through the last extractor hop on a long timeline", async () => {
+		const { draw, context, requests } = fixture();
+		context.fps = 30;
+		requests[0].startSeconds = 3598;
+		render.mockResolvedValue(null);
+		await draw({ frame: 107999 });
+		expect(render).toHaveBeenCalledWith(
+			expect.objectContaining({ totalDuration: 158769152 / 44100 })
+		);
+	});
+
 	it("leaves silence unchanged and invalidates when the mix inputs change", async () => {
 		const { draw, context } = fixture();
 		render.mockResolvedValue(null);
