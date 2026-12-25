@@ -123,6 +123,30 @@ describe("waterfall curtain", () => {
 		);
 		expect(video(at({ frame: 6, duration: 120 }))).toEqual([0, 0]);
 	});
+	it("reconstructs the untouched curtain when every advertised default is supplied", () => {
+		const [preset] = SEEK_WATERFALL_PRESETS;
+		const values = [
+			preset.defaultValue,
+			preset.secondaryDefault,
+			...preset.extraControls.map(({ defaultValue }) => defaultValue),
+		];
+		const explicit = plan({ values });
+		const omitted = plan();
+		const current = waterfallTiming(explicit);
+		const initial = waterfallTiming(omitted);
+		for (const frame of [0, 1, 6, 23, 62, 79, 155, 1499]) {
+			const time = at({ frame, duration: 111.5 });
+			expect(current.samples(time)).toEqual(initial.samples(time));
+			expect(current.scale(time)).toBe(initial.scale(time));
+			expect(current.wave(time)).toBe(initial.wave(time));
+			expect(current.video(time)).toEqual(initial.video(time));
+		}
+		const uniforms = ({ graph }: ReturnType<typeof waterfallPlan>) =>
+			graph.passes.map(({ uniforms }) => uniforms);
+		expect(uniforms(waterfallPlan(explicit))).toEqual(
+			uniforms(waterfallPlan(omitted))
+		);
+	});
 	it("maps all six adjusted controls without overriding explicit zeros", () => {
 		const profile = plan({ values: [0, 0, 0, 0, 0, 0] });
 		const {
