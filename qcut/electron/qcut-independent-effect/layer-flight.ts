@@ -1,5 +1,7 @@
+import { glowCurtain, curtainSession } from "./layer-flight-curtain.js";
 import { chromaticFlight } from "./layer-flight-chromatic.js";
 import { flashFlight } from "./layer-flight-shutter.js";
+import { LAYER_FLIGHT_CURTAIN_PRESETS } from "./layer-flight-curtain-presets.js";
 import { LAYER_FLIGHT_CASCADE_PRESETS } from "./layer-flight-cascade-presets.js";
 import { rebound } from "./layer-flight-rebound.js";
 import { prismShake } from "./layer-flight-prism.js";
@@ -20,6 +22,7 @@ import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
 const flightPresets = [
 	...LAYER_FLIGHT_PRESETS,
 	...LAYER_FLIGHT_CASCADE_PRESETS,
+	...LAYER_FLIGHT_CURTAIN_PRESETS,
 ] as const;
 export type FlightKind = (typeof flightPresets)[number]["kind"];
 export function isFlight(kind: string): kind is FlightKind {
@@ -37,6 +40,7 @@ export interface FlightPlan {
 }
 
 const builders = {
+	"glow-curtain": glowCurtain,
 	"color-shake": chromaticFlight,
 	"flash-flight": flashFlight,
 	"glow-rebound": rebound,
@@ -75,6 +79,8 @@ export async function openFlight({
 		stages: materialStages(session),
 	});
 	const renderer = await openLayerSession({ ...session, ...plan });
+	if (kind === "glow-curtain")
+		return curtainSession({ renderer, speed: values[1] });
 	if (kind !== "smooth-flight") return renderer;
 	return smoothFlightSession({ renderer, session });
 }
