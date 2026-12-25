@@ -1,3 +1,6 @@
+import { openStarZoom } from "./seek-starlight.js";
+import { openCollapse } from "./scene-collapse.js";
+import { openStackedWindows } from "./layer-stacked-windows.js";
 import { openHeartSweep } from "./layer-heart-sweep.js";
 import { openCCD } from "./seek-ccd.js";
 import { isSpin, openSpin } from "./seek-spin.js";
@@ -466,6 +469,9 @@ export async function openSeekSession({
 	if (profile.kind === "round-monitor") return openRoundMonitor(session);
 	if (profile.kind === "butterfly-window") return openWindow(session);
 	if (profile.kind === "waterfall") return openWaterfall(session);
+	if (profile.kind === "starlight-zoom") return openStarZoom(session);
+	if (profile.kind === "scene-collapse") return openCollapse(session);
+	if (profile.kind === "stacked-windows") return openStackedWindows(session);
 	if (profile.kind === "heart-sweep") return openHeartSweep(session);
 	if (profile.kind === "ccd") return openCCD(session);
 	if (profile.kind === "neon-countdown") return openNeon(session);
