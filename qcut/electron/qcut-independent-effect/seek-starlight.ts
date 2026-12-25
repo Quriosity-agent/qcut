@@ -3,6 +3,7 @@ import {
 	layerElapsed,
 	layerSpeed,
 	openLayerSession,
+	pastLayerEnd,
 	type LayerSession,
 } from "./layer-session.js";
 import { fragment, materialStages } from "./seek-graph.js";
@@ -11,7 +12,8 @@ import { readCurveSet } from "./animation-curves.js";
 import { apertureControls } from "./layer-flight-viewport.js";
 import { flightExposure } from "./layer-flight-exposure.js";
 import { cubic } from "./seek-keyframes.js";
-import { sourceComposite } from "./source-composite.js";
+import type { EffectSession } from "./session.js";
+import { compositeLastLayer, sourceComposite } from "./source-composite.js";
 
 // At zero progress, the exporter's 14 midpoint iterations still leave
 // half an interval between the two end handles.
@@ -174,13 +176,25 @@ export function zoomGraph(settings: Settings) {
 	layer = graph.stage({
 		...dim,
 		clockSize: true,
+		// This aperture always closes at vertex four. The fifth, zero-length edge contributes one.
 		source: fragment({
 			bytes: iris,
 			replace: { u_intensity: "qClock.y", u_blurSize: "qClock.x" },
-		}).replace(
-			/uniform vec2 u_posVec\[10\];/,
-			"const vec2 u_posVec[10]=vec2[10](vec2(0,11),vec2(-11,0),vec2(0,-11),vec2(11,0),vec2(0,11),vec2(0),vec2(0),vec2(0),vec2(0),vec2(0));"
-		),
+		})
+			.replace(
+				/uniform vec2 u_posVec\[10\];/,
+				"const vec2 u_posVec[10]=vec2[10](vec2(0,11),vec2(-11,0),vec2(0,-11),vec2(11,0),vec2(0,11),vec2(0),vec2(0),vec2(0),vec2(0),vec2(0));"
+			)
+			.replace(/uniform (?:mediump )?int u_lineNum;/, "const int u_lineNum=4;")
+			.replace(
+				/float sdf\(vec2 uv\)[\s\S]*?\n}/,
+				`float sdf(vec2 uv){
+     return side(uv,u_posVec[0],u_posVec[1]) *
+            side(uv,u_posVec[1],u_posVec[2]) *
+            side(uv,u_posVec[2],u_posVec[3]) *
+            side(uv,u_posVec[3],u_posVec[4]);
+ }`
+			),
 		inputs: { u_inputTex: layer },
 		uniforms: {
 			...viewport,
@@ -320,13 +334,27 @@ export function zoomGraph(settings: Settings) {
 
 	return { graph, images: (f: FrameTime) => [clock(f).texture] };
 }
-export async function openStarZoom(session: LayerSession) {
-	// Past the fade the shader returns raw input. Premultiplied coverage
-	// still applies on transparent frames.
-	const active = await openLayerSession({
-		...session,
-		...zoomGraph(session),
-		timing: { activeUntil: 1.1, speed: session.values[3], initialSpeed },
-	});
-	return sourceComposite({ session: active, coverage: "premultiplied" });
+export async function openStarZoom(
+	session: LayerSession
+): Promise<EffectSession> {
+	const speed = session.values[3];
+	const timing = { activeUntil: 1.1, speed, initialSpeed };
+	const plan = zoomGraph(session);
+	compositeLastLayer(plan);
+	const active = await openLayerSession({ ...session, ...plan, timing });
+	// Only bypassed frames skip the GPU composite. They still need premultiplied source-over.
+	const tail = sourceComposite({ session: active, coverage: "premultiplied" });
+	const rate = layerSpeed(timing);
+	return {
+		draw(frame) {
+			return pastLayerEnd({
+				seconds: frame.seconds,
+				speed: rate,
+				activeUntil: timing.activeUntil,
+			})
+				? tail.draw(frame)
+				: active.draw(frame);
+		},
+		close: active.close,
+	};
 }
