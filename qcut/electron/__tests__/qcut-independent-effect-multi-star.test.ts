@@ -111,4 +111,16 @@ describe("eight-input tunnel", () => {
 		expect(() => multiStarGraph({ ...fixture(), textures: [] })).toThrow();
 		expect(() => multiStarGraph({ ...fixture(), shaders: [] })).toThrow();
 	});
+
+	it("elides repeated taps only for a flat gradient and a transparent center", () => {
+		const input = fixture();
+		input.shaders[3] = Buffer.from("vec4 tap = texture2D(_p0, _p1);");
+		const source = multiStarGraph(input).passes.find(
+			(p) => "u_lens" in p.inputs
+		)?.source;
+		expect(source).toContain(
+			"all(equal(_p2,vec2(0.)))&&all(equal(tap,vec4(0.)))"
+		);
+		expect(source).toContain("return tap;");
+	});
 });
