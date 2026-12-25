@@ -44,7 +44,7 @@ def sky_mask(*, rgba, session):
 
 class SceneSegmenter:
     def __init__(self, *, kind, path, short):
-        if kind not in MODELS or short not in ((320,) if kind == "sky" else (192, 360)):
+        if kind not in MODELS or short not in ((320,) if kind == "sky" else (128, 192, 360)):
             raise ValueError("unsupported scene sampling profile")
         if cv2.__version__ != "4.12.0":
             raise ValueError("expected OpenCV 4.12.0")
