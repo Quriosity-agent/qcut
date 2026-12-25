@@ -6,6 +6,7 @@ import { SEEK_DOUBLE_GLOW_PRESETS } from "./seek-double-glow-presets.js";
 import { SCENE_BASS_PRESETS } from "./scene-bass-presets.js";
 import { SEEK_ROUND_MONITOR_PRESETS } from "./seek-round-monitor-presets.js";
 import { LAYER_WINDOW_PRESETS } from "./layer-window-presets.js";
+import { SEEK_WATERFALL_PRESETS } from "./seek-waterfall-presets.js";
 import { SCENE_NEON_PRESETS } from "./scene-neon-presets.js";
 import { SEEK_PIXEL_SORT_PRESETS } from "./seek-pixel-sort-presets.js";
 import { SEEK_PLAYER_PRESETS } from "./seek-player-presets.js";
@@ -312,6 +313,7 @@ export interface SeekPreset extends PresetControls {
 		| "bass-glitch"
 		| "round-monitor"
 		| "butterfly-window"
+		| "waterfall"
 		| "neon-countdown"
 		| "pixel-shock"
 		| "spectrum-player"
@@ -454,6 +456,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SCENE_BASS_PRESETS,
 	...SEEK_ROUND_MONITOR_PRESETS,
 	...LAYER_WINDOW_PRESETS,
+	...SEEK_WATERFALL_PRESETS,
 	...SCENE_NEON_PRESETS,
 	...SEEK_PIXEL_SHOCK_PRESETS,
 	...SEEK_PULSE_PRESETS,
