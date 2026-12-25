@@ -31,7 +31,10 @@ interface VideoPosition {
 }
 export function createFaceClock() {
 	let previous: VideoPosition | undefined;
-	return (clock: Clock) => {
+	return (clock: Clock & { captured?: boolean }) => {
+		if (previous && clock.seconds < previous.seconds) previous = undefined;
+		// A hidden clip cannot prime the video decoder until a face has been acquired.
+		if (!previous && clock.captured === false) return faceSpriteIndices(clock);
 		const result = faceFrames({ ...clock, previous });
 		previous = result.position;
 		return result.indices;
