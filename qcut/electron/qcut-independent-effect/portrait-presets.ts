@@ -1,6 +1,7 @@
-import { PORTRAIT_THERMAL } from "./portrait-thermal-presets.js";
 import { PORTRAIT_EDGES } from "./portrait-edge-presets.js";
 import { PORTRAIT_OVERLAYS } from "./portrait-overlay-presets.js";
+import { PORTRAIT_SEQUENCES } from "./portrait-sequence-presets.js";
+import { PORTRAIT_THERMAL } from "./portrait-thermal-presets.js";
 export const PORTRAIT_PROFILES = [
 	{
 		name: "瞬间模糊",
@@ -133,4 +134,5 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_THERMAL,
 	...PORTRAIT_EDGES,
 	...PORTRAIT_OVERLAYS,
+	...PORTRAIT_SEQUENCES,
 ] as const;
