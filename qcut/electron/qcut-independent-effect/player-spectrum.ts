@@ -1,11 +1,12 @@
+import { frameMagnitudes, PLAYER_WINDOW } from "./player-fft.js";
 export const PLAYER_EFFECT_ID = "7486100794744327478";
 export const PLAYER_RATE = 44_100;
-export const PLAYER_WINDOW = 8192;
+export { PLAYER_WINDOW };
 const HOP = 1024;
 const HOP_US = Math.trunc((HOP * 1e6) / PLAYER_RATE);
-const START = 65;
+export const BASS_START = 3;
+export const BASS_COUNT = 21;
 export const PLAYER_BANDS = 47;
-const MASK = PLAYER_WINDOW - 1;
 
 export function spectrumEnd({ seconds }: { seconds: number }) {
 	if (!Number.isFinite(seconds) || seconds < 0)
@@ -18,43 +19,23 @@ export function spectrumEnd({ seconds }: { seconds: number }) {
 	);
 }
 
-let waves: Float64Array | undefined;
-function cosineTable() {
-	if (!waves)
-		waves = Float64Array.from({ length: PLAYER_WINDOW }, (_, index) =>
-			Math.cos((2 * Math.PI * index) / PLAYER_WINDOW)
-		);
-	return waves;
-}
-
-// Only bins 65..111 (350–600 Hz) reach the player. Evaluate those terms
-// directly so a seek doesn't need the rest of the FFT or an audio context.
+// The player reads bins 65..111. The bass meter uses bins 3..23 with a one-bin weighting offset.
 export function spectrumBands({
 	samples,
 	end,
+	bass = false,
 }: {
 	samples: Float32Array;
 	end: number;
+	bass?: boolean;
 }) {
-	const bands = new Float32Array(PLAYER_BANDS);
-	const first = Math.max(0, end - PLAYER_WINDOW);
-	const last = Math.min(end, samples.length);
-	if (first >= last) return bands;
-	const cos = cosineTable();
-	for (let i = 0; i < PLAYER_BANDS; i++) {
-		let real = 0,
-			imaginary = 0,
-			phase = 0;
-		for (let j = first; j < last; j++) {
-			real += samples[j] * cos[phase];
-			imaginary += samples[j] * cos[(phase + PLAYER_WINDOW / 4) & MASK];
-			phase = (phase + START + i) & MASK;
-		}
-		bands[i] = Math.fround(Math.hypot(real, imaginary) / PLAYER_WINDOW);
-	}
-	return bands;
+	return frameMagnitudes({
+		samples,
+		end,
+		first: bass ? BASS_START : 65,
+		count: bass ? BASS_COUNT : PLAYER_BANDS,
+	});
 }
-
 export function smoothSpectrum({
 	history,
 }: {
