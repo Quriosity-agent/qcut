@@ -50,9 +50,11 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 function open({
 	lumi = false,
+	continuousDetection = false,
 	timeoutMs = 2000,
 }: {
 	lumi?: boolean;
+	continuousDetection?: boolean;
 	timeoutMs?: number;
 } = {}) {
 	const control = new AbortController();
@@ -62,6 +64,7 @@ function open({
 		signal: control.signal,
 		paths: { root, python: process.execPath, script: join(root, "face.py") },
 		lumi,
+		continuousDetection,
 		timeoutMs,
 	});
 	return {
@@ -103,6 +106,19 @@ describe("landmark session isolation", () => {
 		expect((await fresh.read())?.y).not.toBe(three?.y);
 		fresh.abort();
 		await fresh.close();
+	});
+	it("isolates continuous detection from periodic detection at the same resolution", async () => {
+		const periodic = open();
+		const first = await periodic.read();
+		await periodic.close();
+		const continuous = open({ continuousDetection: true });
+		const acquired = await continuous.read();
+		expect(acquired?.y).not.toBe(first?.y);
+		await continuous.close();
+		const next = open({ continuousDetection: true });
+		expect(await next.read()).toEqual(acquired);
+		next.abort();
+		await next.close();
 	});
 	it("keeps simultaneous requests separate and discards a cancelled worker", async () => {
 		const one = open(),
