@@ -334,7 +334,7 @@ export const PORTRAIT_LUMI = [
 		"vip": true,
 		"requiresMatte": true,
 		"kind": "portrait-lumi",
-		"category": "39975",
+		"category": "7734",
 		"slider": "effects_adjust_speed",
 		"defaultValue": 0.33333333333333,
 		"secondarySlider": "effects_adjust_horizontal_shift",
@@ -449,7 +449,7 @@ export const PORTRAIT_LUMI = [
 		"vip": true,
 		"requiresMatte": true,
 		"kind": "portrait-lumi",
-		"category": "42771",
+		"category": "7729",
 		"slider": "effects_adjust_speed",
 		"defaultValue": 0.33333333333333,
 		"script": {
