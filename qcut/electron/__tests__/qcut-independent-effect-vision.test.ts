@@ -222,9 +222,9 @@ describe("independent visual effects", () => {
 			profile,
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
-		const compact = ["instant-blur", "aura", "portrait-thermal"].includes(
-			profile.kind
-		);
+		const compact =
+			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
+			["instant-blur", "aura", "portrait-thermal"].includes(profile.kind);
 		expect(stubs.mask).toHaveBeenCalledWith(
 			compact
 				? { backend: "portrait", short: 128 }
