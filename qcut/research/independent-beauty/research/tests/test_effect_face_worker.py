@@ -130,3 +130,41 @@ class EffectCameraTest(unittest.TestCase):
         for pose in (np.ones(11), np.ones((3, 4)), np.full(12, np.nan)):
             with self.assertRaisesRegex(ValueError, "camera"):
                 packet(result=self.face, width=8, height=16, camera=Mock(return_value=pose))
+
+
+class EffectFaceGeometryTest(unittest.TestCase):
+    def test_native_algorithm_extents(self):
+        from effect_face_worker import effect_algorithm_size
+
+        for (width, height), expected in {
+            (1080, 1920): (128, 227),
+            (1920, 1080): (398, 224),
+            (480, 640): (168, 224),
+            (640, 480): (298, 224),
+            (640, 640): (224, 224),
+            (1080, 1919): (128, 227),
+            (480, 848): (128, 226),
+            (853, 480): (398, 224),
+            (150, 225): (149, 224),
+            (127, 480): (127, 480),
+            (130, 223): (130, 223),
+            (300, 208): (300, 208),
+            (84, 126): (84, 126),
+        }.items():
+            with self.subTest(width=width, height=height):
+                self.assertEqual(effect_algorithm_size(width=width, height=height), expected)
+
+    def test_algorithm_pixels_enter_detector_without_double_scaling(self):
+        from unittest.mock import patch
+
+        import body_video_face_sequence as video
+        from algorithm_frame import resize_rgba
+        from effect_face_worker import reader
+
+        source = np.random.default_rng(22).integers(0, 256, (1920, 1080, 4), dtype=np.uint8)
+        with patch.object(video.BodyVideoFaceSequence, "__init__", return_value=None), \
+             patch.object(video.BodyVideoFaceSequence, "update", return_value=(None, {})) as update:
+            detect = reader(root=Path("/unused/research"), width=1080, height=1920)
+            self.assertIsNone(detect(rgba=source))
+        np.testing.assert_array_equal(update.call_args.kwargs["algorithm"],
+                                      resize_rgba(frame=source, size=(128, 227)))
