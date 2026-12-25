@@ -1,6 +1,26 @@
 # Multi-input effect replay
 
-Run from the QCut package root with its Bun dependencies installed. The planner covers the 14 specific revisions in [multi-input-presets.ts](../../electron/qcut-independent-effect/multi-input-presets.ts). The CPU and GPU replay paths currently render **立方向下**. They are research tools, separate from the single-input discovery list. The material package and source frames stay local.
+The independent editor supports the 14 revisions in [multi-input-presets.ts](../../electron/qcut-independent-effect/multi-input-presets.ts). It requires the QCut macOS GL helper and matching local effect packages. Discovery verifies the composition, image, shader and overlay files against [the asset manifest](../../electron/qcut-independent-effect/multi-input-assets.ts). The material packages and media remain local.
+
+## Use a template in the editor
+
+1. Put several images or video clips on the main media track. Clear the clip selection and move the playhead to the start of the effect.
+2. Open the independent effect library and apply a template such as **立方向下**. Keep its effect region above the source track. Selecting a clip instead binds that clip to every input.
+3. Scrub through the region, change the speed or source offsets, then export through the canvas renderer. Both paths use the same [timeline scheduler](../../apps/web/src/lib/export/independent-template-inputs.ts) before the effect frames cross the desktop bridge.
+
+The selected source is the lowest visible, unmuted media track below the region. The scheduler orders clips by time and divides overlaps at the midpoint. It preserves gaps as transparent inputs. Extra tracks remain part of the base composition.
+
+| Input mode | Templates | Source selection |
+| --- | --- | --- |
+| Offset | 多屏球形, 回忆检索, 日历流逝, 3D旋转, 星际穿越, 切牌, 环形切换, 新年信封, 挂历翻页 | The first input follows the edit. Each additional slider selects a fraction of the last clip’s timeline end. |
+| Once | 回忆拍立得, 立方向下, 圆角翻面, 循环翻页 | Divide visible clip durations into slots in clip order and hold each final sample. |
+| Loop | 悬空展示 | Repeat each assigned source interval independently. |
+
+回忆拍立得 also selects a frame image by aspect ratio and plays a 2.5-second video overlay at its own rate. Moving the animation speed slider does not retime this overlay. The renderer limits additional input planes to 256 MiB per request. For example, ten RGBA8 inputs fit at 1080p and exceed this limit at 4K.
+
+## Research tools
+
+Run from the QCut package root with its Bun dependencies installed. The scheduling probe covers all 14 revisions. Its standalone CPU and GPU frame replay modes exercise **立方向下**.
 
 ## Check the schedule
 
