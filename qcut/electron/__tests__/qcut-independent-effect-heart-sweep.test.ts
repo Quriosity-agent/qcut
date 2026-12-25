@@ -156,6 +156,8 @@ it("keeps frame zero on exact 30 fps lap starts, including after a backward seek
 	const { localTime } = heartSweepPlan({ ...fixture(), frameRate: 30 });
 	const track = ({ time }: { time: number }) => 2 * time;
 	const seek = heartPlateClock({ frameRate: 30, track });
+	const offBoundary = Math.round((296 / 24) * 1e6) / 1e6;
+	expect(localTime({ elapsed: offBoundary })).toBe(offBoundary % 3.9);
 	for (const j of [702, 351, 117, 468, 234, 585, 351]) {
 		const elapsed = j / 30;
 		expect(localTime({ elapsed })).toBe(0);
