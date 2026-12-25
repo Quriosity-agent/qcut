@@ -11,6 +11,21 @@ describe("material sequence files", () => {
 			"light.0011.png",
 		]);
 	});
+	it("reuses the verified texture loader for unnumbered single sprites", () => {
+		const image = { singleFile: true, frames: 1, prefix: "hat_red" };
+		expect(sequenceNames({ profile: image })).toEqual(["hat_red.png"]);
+		for (const invalid of [
+			{ frames: 2 },
+			{ prefix: "../hat" },
+			{ prefix: "" },
+			{ startIndex: 1 },
+			{ fileNumbers: [1] },
+		]) {
+			expect(() =>
+				sequenceNames({ profile: { ...image, ...invalid } })
+			).toThrow("Invalid static");
+		}
+	});
 	it("supports ordered JPEG strips with repeated source frames", () => {
 		expect(
 			sequenceNames({
