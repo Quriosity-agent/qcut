@@ -1,3 +1,4 @@
+import { LAYER_LO_FI_PRESETS } from "./layer-lo-fi-presets.js";
 import { LAYER_NEWSPAPER_PRESETS } from "./layer-newspaper-presets.js";
 import { LAYER_PIANO_PRESETS } from "./layer-piano-presets.js";
 import { LAYER_RIPPLE_STROBE_PRESETS } from "./layer-ripple-strobe-presets.js";
@@ -325,6 +326,7 @@ export interface SeekPreset extends PresetControls {
 		| "round-monitor"
 		| "butterfly-window"
 		| "waterfall"
+		| "lo-fi"
 		| "newspaper-tear"
 		| "piano-flow"
 		| "ripple-strobe"
@@ -479,6 +481,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_ROUND_MONITOR_PRESETS,
 	...LAYER_WINDOW_PRESETS,
 	...SEEK_WATERFALL_PRESETS,
+	...LAYER_LO_FI_PRESETS,
 	...LAYER_NEWSPAPER_PRESETS,
 	...LAYER_PIANO_PRESETS,
 	...LAYER_RIPPLE_STROBE_PRESETS,
