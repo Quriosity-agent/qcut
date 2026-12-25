@@ -5,6 +5,7 @@ import { FACE_PROP_PROFILES } from "../qcut-independent-effect/face-prop-presets
 import { PORTRAIT_PROFILES } from "../qcut-independent-effect/portrait-presets.js";
 import {
 	availableVision,
+	portraitLayout,
 	openVisionSession,
 } from "../qcut-independent-effect/vision-session.js";
 import { decodeLandmarks } from "../qcut-independent-effect/effect-landmarks.js";
@@ -135,7 +136,7 @@ describe("independent visual effects", () => {
 			.mockResolvedValueOnce(null);
 		stubs.landmarks.mockReturnValue({ read, close: end });
 		stubs.mask.mockReturnValue({
-			render: async () => ({ width: 1, height: 1, bytes }),
+			render: async () => ({ width: 128, height: 128, bytes }),
 			dispose,
 		});
 		const samples: unknown[] = [];
@@ -215,7 +216,7 @@ describe("independent visual effects", () => {
 		if (!profile) throw new Error("Expected a background material");
 		const bytes = Buffer.of(128);
 		stubs.mask.mockReturnValue({
-			render: async () => ({ width: 1, height: 1, bytes }),
+			render: async () => ({ width: 128, height: 128, bytes }),
 			dispose: vi.fn(),
 		});
 		stubs.landmarks.mockReturnValue({ read: async () => null, close: vi.fn() });
@@ -293,6 +294,45 @@ describe("independent visual effects", () => {
 				: { backend: "portrait-effect", short: 360 }
 		);
 		expect(dispose).toHaveBeenCalledOnce();
+	});
+	it.each([
+		[1080, 1920, 360, 128, 224, 360, 640],
+		[1080, 1920, 128, 128, 224, 128, 227],
+		[1920, 1080, 360, 224, 128, 1920, 1080],
+		[480, 640, 192, 128, 176, 480, 640],
+		[4096, 16, 128, 256, 128, 4096, 16],
+	] as const)("matches the mask layout for %ix%i at %i", (width, height, short, mw, mh, w, h) => {
+		const layout = portraitLayout({ width, height, short });
+		expect(layout.mask).toEqual({ width: mw, height: mh });
+		expect(layout.input).toEqual({ width: w, height: h });
+	});
+	it("overlaps renderer setup with detection and drains a late renderer on failure", async () => {
+		const dispose = vi.fn();
+		let finish = () => {};
+		const close = vi.fn();
+		const draw = vi.fn();
+		stubs.mask.mockReturnValue({
+			render: async () => ({ width: 1, height: 1 }),
+			dispose,
+		});
+		stubs.renderer.mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve({ close, draw });
+				})
+		);
+		const session = openVisionSession({
+			...options,
+			profile: PORTRAIT_PROFILES[0],
+			signal: new AbortController().signal,
+		});
+		const pending = session.draw(frame);
+		expect(stubs.renderer).toHaveBeenCalledOnce();
+		finish();
+		await expect(pending).rejects.toThrow(/dimensions/);
+		expect(close).toHaveBeenCalledOnce();
+		expect(dispose).toHaveBeenCalledOnce();
+		expect(draw).not.toHaveBeenCalled();
 	});
 	it("rejects oversized frames before launching any workers", () => {
 		expect(() =>
