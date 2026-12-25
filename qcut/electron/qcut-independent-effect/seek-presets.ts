@@ -1,3 +1,4 @@
+import { LAYER_GLASS_COUNTDOWN_PRESETS } from "./layer-glass-countdown-presets.js";
 import { LAYER_LO_FI_PRESETS } from "./layer-lo-fi-presets.js";
 import { LAYER_NEWSPAPER_PRESETS } from "./layer-newspaper-presets.js";
 import { LAYER_PIANO_PRESETS } from "./layer-piano-presets.js";
@@ -326,6 +327,7 @@ export interface SeekPreset extends PresetControls {
 		| "round-monitor"
 		| "butterfly-window"
 		| "waterfall"
+		| "glass-countdown"
 		| "lo-fi"
 		| "newspaper-tear"
 		| "piano-flow"
@@ -481,6 +483,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_ROUND_MONITOR_PRESETS,
 	...LAYER_WINDOW_PRESETS,
 	...SEEK_WATERFALL_PRESETS,
+	...LAYER_GLASS_COUNTDOWN_PRESETS,
 	...LAYER_LO_FI_PRESETS,
 	...LAYER_NEWSPAPER_PRESETS,
 	...LAYER_PIANO_PRESETS,
