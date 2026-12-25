@@ -89,7 +89,14 @@ describe("ripple strobe", () => {
 				waveProgressIns: 1,
 			});
 		}
-		expect(passes[13]).toMatchObject({ width: 360, height: 640 });
+		for (const index of [2, 9, 10, 11, 13])
+			expect(passes[index]).toMatchObject({ width: 360, height: 640 });
+		expect(passes[2].uniforms.u_ScreenParams).toEqual([
+			360,
+			640,
+			1 + 1 / 360,
+			1 + 1 / 640,
+		]);
 	});
 	it("keeps the moving background separate from the distortion, light and blur weights", () => {
 		const { graph } = rippleStrobePlan(
