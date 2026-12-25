@@ -12,9 +12,9 @@ from skin_mask_sequence import create_flow, gray_from_bgr
 
 def prepare(*, rgba, short):
     height, width = rgba.shape[:2]
-    if short in (128, 360):
+    if short == 360 or (short == 128 and width < height):
         size = blit_size(width=width, height=height, short=short)
-    elif short == 192:
+    elif short in (128, 192):
         edge = min(width, height, 224 if width >= height else 192)
         size = (width * edge // min(width, height), height * edge // min(width, height))
     else:
