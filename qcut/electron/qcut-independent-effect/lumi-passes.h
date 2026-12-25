@@ -54,6 +54,7 @@ struct Stage {
     bool clockSize = false;
     std::vector<GLuint> inputs;
     std::vector<HistoryInput> reads;
+    std::vector<std::pair<size_t, size_t>> routes;
 
     bool resize(const float *values) {
         if (!clockSize) return true;
@@ -166,12 +167,17 @@ static int run(NSDictionary *config, int width, int height) {
     std::vector<GLuint> images;
     std::vector<Stream> streams;
     std::vector<Stage> stages;
+    const int routed = [config[@"routedInputs"] intValue];
+    if (routed < 0 || routed > 10 || routed > int(textures.count)) return 15;
+    std::vector<uint8_t> routing(routed);
     GLuint conversion = 0;
     const GLuint original = texture(width, height);
     for (NSDictionary *item in textures) {
         if (![item isKindOfClass:[NSDictionary class]]) return 15;
         int w = [item[@"width"] intValue], h = [item[@"height"] intValue];
         if (w < 1 || h < 1 || w > 4096 || h > 4096) return 15;
+        if (images.size() < routing.size() && (w != width || h != height ||
+            ![item[@"stream"] boolValue] || [item[@"yuv420p"] boolValue])) return 15;
         storage += size_t(w)*h*4;
         if ([item[@"yuv420p"] boolValue]) storage += size_t(VideoSurface::pitch(w) + VideoSurface::pitch(w/2))*h;
         if (storage > maxStorage) return 15;
@@ -249,6 +255,8 @@ static int run(NSDictionary *config, int width, int height) {
                 stages[index-1].externalRead = true;
             GLuint binding = index > 0 ? stages[index-1].output : index < 0 ? images[-index-1] : original;
             glUniform1i(glGetUniformLocation(stage.program, name.UTF8String), GLint(stage.inputs.size()));
+            if (index < 0 && index >= -routed)
+                stage.routes.emplace_back(stage.inputs.size(), size_t(-index-1));
             stage.inputs.push_back(binding);
         }
         for (NSString *name in reads) {
@@ -313,7 +321,20 @@ static int run(NSDictionary *config, int width, int height) {
             if (!readBytes(&change,1) || change > 2) return 5;
             for (auto& item : history) item.begin(change);
         }
-        for (auto& stream : streams) if (!stream.update()) return 5;
+        // Auxiliary images are top-down; the primary framebuffer has a different orientation.
+        // Only streams in the verified same-size RGBA prefix can alias one another.
+        if (routed) {
+            if (!readBytes(routing.data(), routing.size())) return 5;
+            bool referenced[10] = {};
+            for (const auto index : routing) {
+                if (index >= routed) return 5;
+                referenced[index] = true;
+            }
+            for (int index = 0; index < routed; ++index)
+                if (referenced[index] && !streams[index].update()) return 5;
+        }
+        for (size_t index = routing.size(); index < streams.size(); ++index)
+            if (!streams[index].update()) return 5;
         if (!pixels.upload(original)) return 5;
         for (Stage& stage : stages) {
             if (stage.immutable && stage.rendered) continue;
@@ -334,6 +355,8 @@ static int run(NSDictionary *config, int width, int height) {
                 glClearBufferfv(GL_COLOR, 0, clear);
                 continue;
             }
+            for (const auto& [unit, slot] : stage.routes)
+                stage.inputs[unit] = streams[routing[slot]].image;
             glUseProgram(stage.program);
             stage.tracks.bind(clock.data());
             for (int v = 0; v < vectors; ++v)
