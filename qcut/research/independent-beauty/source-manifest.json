@@ -2289,8 +2289,8 @@
 		},
 		{
 			"path": "research/body_video_face_sequence.py",
-			"bytes": 9271,
-			"sha256": "ce9e3adb0326c515334c72d6db069c205cea09ef14125f761b76e1606a768d46"
+			"bytes": 9422,
+			"sha256": "9dc82997fc14af3f7b34aa6c9803b8d313e78f643ad7e6231dd30b5b9cc1c845"
 		},
 		{
 			"path": "research/manual_body_zoom_geometry.py",
@@ -2734,8 +2734,8 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 6902,
-			"sha256": "8e0bfc128a77007b7cc92aaeda1f1ba8d5968596140243d8e98fbef837c184e5"
+			"bytes": 6996,
+			"sha256": "57bae766b20185463889fd311538ca2474ab4a374b9d2706bbcb232e4dad4e48"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 6700,
-			"sha256": "cd454048bd93dad889d7439d75c5c8ee6b62294e77509d3fc1bb277851aff2e0"
+			"bytes": 7240,
+			"sha256": "753f11092b448e9e850f94e8aef252db13b11defbe7f929778fea9a0dd4a4e2c"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -2799,13 +2799,13 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 2205,
-			"sha256": "c10e8d12f8ae2e6393bf2f0da1dec2d50c952307f0459f689c3a4b8b0cdef303"
+			"bytes": 2953,
+			"sha256": "bdf5f5388687fae68a1d7499ad00d1cfe6902ed726128389504929559d2bc13d"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 1272,
-			"sha256": "c3469dd3fc7f23441b323caeb724c6d4935821a83113c0c0b03c7fe6196ceddb"
+			"bytes": 4009,
+			"sha256": "5110e462b2af7e12950d7743086b9fd4baab748d8a40d6d0e63db7d0d4acce06"
 		}
 	],
 	"importPatches": [
