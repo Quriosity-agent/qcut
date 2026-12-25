@@ -8,8 +8,13 @@ import {
 import { SEEK_SPIN_PRESETS } from "../qcut-independent-effect/seek-spin-presets.js";
 
 const [preset] = SEEK_SPIN_PRESETS;
+const feather = "smoothstep(sizeIns_1,sizeIns_2,dis)";
+const hardEdge = "float(dis > sizeIns_1)";
 function graphAt({ values }: { values: number[] }) {
-	const fragment = Buffer.from("void main(){}");
+	const fragment = Buffer.from(`
+uniform float sizeIns_1, sizeIns_2;
+void main(){float dis = length(vUv); gl_FragColor = vec4(${feather});}
+`);
 	return spinGraph({
 		width: 1920,
 		height: 1080,
@@ -65,6 +70,18 @@ describe("rotating focus", () => {
 			sizeIns_1: edge,
 			sizeIns_2: edge,
 		});
+	});
+	it.each([
+		{ size: 0, collapsed: true },
+		{ size: 0.3, collapsed: false },
+		{ size: 0.65, collapsed: true },
+		{ size: 1, collapsed: true },
+	])("emits the expected focus shader at size $size", ({ size, collapsed }) => {
+		const { passes } = graphAt({ values: [1, size] });
+		for (const i of [0, 1, 2, 3, 4, 6, 7]) {
+			expect(passes[i].source).toContain(collapsed ? hardEdge : feather);
+			expect(passes[i].source).not.toContain(collapsed ? feather : hardEdge);
+		}
 	});
 	it("binds the three highlights before rotation and lens distortion", () => {
 		const { passes } = graphAt({
