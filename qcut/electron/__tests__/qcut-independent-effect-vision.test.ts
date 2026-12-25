@@ -1,3 +1,4 @@
+import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { independentEffectLibrary } from "../qcut-independent-effect/profiles.js";
 import { FACE_PROP_PROFILES } from "../qcut-independent-effect/face-prop-presets.js";
@@ -32,7 +33,10 @@ vi.mock("../qcut-independent-effect/portrait-material.js", () => ({
 	openPortrait: stubs.renderer,
 }));
 vi.mock("../qcut-independent-effect/face-prop.js", () => ({
-	availableFaceProps: () => new Set(FACE_PROP_PROFILES.map((p) => p.effectId)),
+	availableFaceProps: () =>
+		new Set(
+			[...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES].map((p) => p.effectId)
+		),
 	openFaceProp: stubs.face,
 }));
 vi.mock("../qcut-independent-effect/effect-landmarks.js", async (original) => ({
@@ -43,7 +47,11 @@ vi.mock("../qcut-independent-effect/effect-landmarks.js", async (original) => ({
 	startLandmarks: stubs.landmarks,
 }));
 
-const profiles = [...FACE_PROP_PROFILES, ...PORTRAIT_PROFILES];
+const profiles = [
+	...FACE_PROP_PROFILES,
+	...LUMI_FACE_PROFILES,
+	...PORTRAIT_PROFILES,
+];
 const frame = { input: Buffer.alloc(16), seconds: 0, duration: 3 };
 const options = {
 	width: 2,
@@ -62,7 +70,7 @@ describe("independent visual effects", () => {
 	});
 	it("exposes the intersection of verified assets, inference and GPU support", async () => {
 		const vision = await availableVision();
-		expect(vision.size).toBe(5);
+		expect(vision.size).toBe(profiles.length);
 		const { effects } = independentEffectLibrary({ vision });
 		for (const profile of profiles) {
 			expect(retainedHistoryFrames({ profile })).toBe(1);
@@ -77,7 +85,7 @@ describe("independent visual effects", () => {
 		stubs.paths.mockReturnValue(false);
 		expect((await availableVision()).size).toBe(0);
 		stubs.portrait.mockReturnValue(true);
-		expect((await availableVision()).size).toBe(2);
+		expect((await availableVision()).size).toBe(PORTRAIT_PROFILES.length);
 		stubs.material.mockReturnValue(false);
 		expect((await availableVision()).size).toBe(0);
 		stubs.host.mockReturnValue(false);
@@ -98,6 +106,21 @@ describe("independent visual effects", () => {
 		expect(result?.points[0]).toEqual({ x: 123, y: 212 });
 		expect(result?.roll).toEqual(-0.25);
 		bytes.writeFloatLE(Number.NaN, 16);
+		expect(() => decodeLandmarks({ bytes })).toThrow();
+	});
+	it("decodes optional camera rows while treating an empty fit as landmarks only", () => {
+		const bytes = Buffer.alloc(228 * 4);
+		expect(decodeLandmarks({ bytes })).toBeNull();
+		bytes.writeFloatLE(1, 0);
+		expect(decodeLandmarks({ bytes })?.camera).toBeUndefined();
+		const transform = [1, 0, 0, 0, 1, 0, 0, 0, 1, 2, -3, -16];
+		for (const [index, value] of transform.entries())
+			bytes.writeFloatLE(value, (216 + index) * 4);
+		expect(decodeLandmarks({ bytes })?.camera).toEqual(transform);
+		expect(() => decodeLandmarks({ bytes: bytes.subarray(0, -4) })).toThrow();
+		bytes.writeFloatLE(Number.POSITIVE_INFINITY, 227 * 4);
+		expect(() => decodeLandmarks({ bytes })).toThrow();
+		bytes.writeFloatLE(0, 0);
 		expect(() => decodeLandmarks({ bytes })).toThrow();
 	});
 	it("shares the per-frame matte with the face renderer and cleans up both workers on abort", async () => {
@@ -164,6 +187,49 @@ describe("independent visual effects", () => {
 			short: 128,
 		});
 		expect(stubs.renderer).not.toHaveBeenCalled();
+		expect(dispose).toHaveBeenCalledOnce();
+	});
+	it("seeds Lumi face capture on the first native frame", async () => {
+		const close = vi.fn();
+		stubs.landmarks.mockReturnValue({ close });
+		const session = openVisionSession({
+			...options,
+			profile: LUMI_FACE_PROFILES[0],
+			initialFrame: "native",
+			signal: new AbortController().signal,
+		});
+		expect(stubs.landmarks).toHaveBeenCalledWith(
+			expect.objectContaining({ initialFrame: "timeline" })
+		);
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
+	});
+	it.each(
+		PORTRAIT_PROFILES
+	)("uses the correct mask sampling for $name", async (profile) => {
+		const controller = new AbortController();
+		const dispose = vi.fn();
+		stubs.mask.mockReturnValue({
+			render: async () => {
+				controller.abort();
+				return {};
+			},
+			dispose,
+		});
+		const session = openVisionSession({
+			...options,
+			signal: controller.signal,
+			profile,
+		});
+		await expect(session.draw(frame)).rejects.toThrow();
+		const compact = ["instant-blur", "aura", "portrait-thermal"].includes(
+			profile.kind
+		);
+		expect(stubs.mask).toHaveBeenCalledWith(
+			compact
+				? { backend: "portrait", short: 128 }
+				: { backend: "portrait-effect", short: 360 }
+		);
 		expect(dispose).toHaveBeenCalledOnce();
 	});
 	it("rejects oversized frames before launching any workers", () => {
