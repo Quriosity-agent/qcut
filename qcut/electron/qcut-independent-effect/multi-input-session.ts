@@ -1,7 +1,11 @@
 import { textureRouter } from "./template-textures.js";
 import { cubeGraph } from "./cube-stream.js";
 import { multiFlatGraph } from "./multi-flat.js";
-import { multiMemoryGraph, selectMemoryImages } from "./multi-memory.js";
+import {
+	memoryInputs,
+	multiMemoryGraph,
+	selectMemoryImages,
+} from "./multi-memory.js";
 import { multiThreeGraph } from "./multi-three.js";
 import { multiStarGraph } from "./multi-star.js";
 import { templateSpeed, type TemplateProfile } from "./multi-input-plan.js";
@@ -85,7 +89,14 @@ export async function openMultiSession({
 		prepare: async ({ seconds, duration, input, slots }) => {
 			const packets: Uint8Array[] = [
 				graph.timing({ time: seconds, seconds, duration }),
-				...route({ input, slots }),
+				...route({
+					input,
+					slots,
+					active:
+						create === multiMemoryGraph
+							? memoryInputs({ ...options, seconds })
+							: undefined,
+				}),
 			];
 			if (video) packets.push(refresh, video.frame({ seconds }));
 			return packets;
