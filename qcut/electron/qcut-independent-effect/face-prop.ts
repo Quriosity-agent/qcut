@@ -209,6 +209,7 @@ export async function openFaceProp({
 			const chunks = await streams.prepare({ seconds, timing });
 			// A temporarily lost face hides the sprite but retains its last local orientation.
 			if (active || rewind) previous = camera;
+			if (!camera && initialFrame === "native") warmup = 2;
 			if (active && warmup > 0) warmup--;
 			previousTime = seconds;
 			if (matte) chunks.push(Buffer.from([1]), matte);
