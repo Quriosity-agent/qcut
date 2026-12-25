@@ -45,6 +45,7 @@ describe("pinned animation data", () => {
 				"autumn-matte",
 				"banana-rain",
 				"bar-curtain",
+				"butterfly-window",
 				"bent-glitch",
 				"birthday-banner",
 				"blink-focus",
@@ -83,6 +84,7 @@ describe("pinned animation data", () => {
 				"glass-window",
 				"glitch-color-three",
 				"glitch-countdown",
+				"glow-curtain",
 				"glitch-hold",
 				"glitch-static",
 				"glow-rebound",
@@ -193,6 +195,7 @@ describe("pinned animation data", () => {
 			"AmazingFeature/lua/seqConfig.lua": ["burst-contact"],
 			"AmazingFeature/lua/src/AE.lua": [
 				"center-flash",
+				"round-monitor",
 				"split-crop",
 				"swing-retime",
 			],
