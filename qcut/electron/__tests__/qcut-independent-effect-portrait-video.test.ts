@@ -8,15 +8,18 @@ function graph({
 	profile,
 	values = [],
 	script = Buffer.alloc(0),
+	frameRate = 4,
 }: {
 	profile: (typeof PORTRAIT_VIDEOS)[number];
 	values?: number[];
 	script?: Buffer;
+	frameRate?: number;
 }) {
 	return portraitVideoGraph({
 		profile,
 		values,
 		script,
+		frameRate,
 		width: 480,
 		height: 640,
 		shaders: profile.shaders.map(() =>
@@ -87,6 +90,13 @@ describe("portrait video occlusion", () => {
 			['["ADBE_Time_Remapping_0_0"]={', ...rows, "},"].join("\n")
 		);
 		const g = graph({ profile: feathers, script, values: [0, 0] });
+		expect(g.passes[0].source).toContain("pixel*=pixel.a;");
+		expect(g.passes[1].source).not.toContain("pixel*=pixel.a;");
+		const defaultRate = graph({ profile: feathers, script, frameRate: 2 });
+		expect(defaultRate.indices({ seconds: 12 }).clips).toEqual([110, 110, 107]);
+		expect(defaultRate.indices({ seconds: 59 }).clips.slice(0, 2)).toEqual([
+			16, 16,
+		]);
 		expect(g.indices({ seconds: 1 })).toEqual({
 			clips: [29, 29, 29],
 			streams: [],
@@ -101,8 +111,20 @@ describe("portrait video occlusion", () => {
 			_MainTex2: -4,
 		});
 	});
+	it("reconstructs the first request of each lap across long forward and backward seeks", () => {
+		const g = graph({ profile: packets, frameRate: 2 });
+		expect(g.indices({ seconds: 139 }).clips).toEqual([89, 45]);
+		expect(g.indices({ seconds: 54 }).clips).toEqual([30, 15]);
+		expect(g.indices({ seconds: 56.5 }).clips[1]).toBe(90);
+		expect(g.indices({ seconds: 2 }).clips[1]).toBe(58);
+		expect(g.indices({ seconds: 139 }).clips).toEqual([89, 45]);
+		const b = graph({ profile: butterflies, frameRate: 2 });
+		expect(b.indices({ seconds: 19 }).clips[0]).toBe(15);
+		expect(b.indices({ seconds: 37.5 }).clips[0]).toBe(15);
+	});
 	it("rejects invalid animation inputs before decoding", () => {
 		expect(() => graph({ profile: feathers })).toThrow();
+		expect(() => graph({ profile: packets, frameRate: 0 })).toThrow(RangeError);
 		expect(() => graph({ profile: packets, values: [Number.NaN] })).toThrow(
 			RangeError
 		);
