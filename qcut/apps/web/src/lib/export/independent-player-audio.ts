@@ -1,7 +1,7 @@
 import {
 	PLAYER_EFFECT_ID,
 	PLAYER_RATE,
-	PLAYER_WINDOW,
+	spectrumEnd,
 	playerAnalyzer,
 	spectrumBands,
 } from "../../../../../electron/qcut-independent-effect/player-spectrum";
@@ -37,18 +37,21 @@ async function prepare({
 	const { renderBrowserTimelineAudio } = await import(
 		"../audio/browser-audio-export"
 	);
-	const end = requests.reduce(
-		(maximum, item) =>
-			item.effectId === playerId
-				? Math.max(maximum, item.startSeconds + item.durationSeconds)
-				: maximum,
-		0
-	);
+	// Match the separately rounded effect bounds and the extractor's integer
+	// hop clock. A fixed lookahead eventually falls behind on long timelines.
+	let lastFrame = 0;
+	for (const item of requests) {
+		if (item.effectId !== playerId) continue;
+		const first = Math.round(item.startSeconds * fps);
+		const count = Math.round(item.durationSeconds * fps);
+		if (count > 0) lastFrame = Math.max(lastFrame, first + count - 1);
+	}
+	const samplesNeeded = spectrumEnd({ seconds: lastFrame / fps });
 	const audio = await renderBrowserTimelineAudio({
 		tracks,
 		mediaItems,
 		fps,
-		totalDuration: end + PLAYER_WINDOW / PLAYER_RATE,
+		totalDuration: samplesNeeded / PLAYER_RATE,
 		sampleRate: PLAYER_RATE,
 		audioMix: mix,
 	});
