@@ -52,6 +52,11 @@ function fixture() {
 		fr: 10,
 		ip: 0,
 		op: 21,
+		slots: [1, 0, 3, 2].map((i) => ({
+			type: "img",
+			asset_id: "asset-" + i,
+			layers_id: [["r." + faces[i].ind + ".1"]],
+		})),
 		timeAdaptMode: "loop",
 		adaptMode: "height",
 		layers: [camera, rig, ...faces],
@@ -93,6 +98,14 @@ describe("four-face cube projection", () => {
 		expect(at(1)[3].corners[0].x).toBeCloseTo(-0.1, 6);
 		expect(at(1)[3].corners[0].y).toBeCloseTo(0.1, 6);
 		expect(at(1)).toEqual(sample({ width: 1080, height: 1920, seconds: 1 }));
+	});
+	it("uses the physical texture order when layer names are swapped", () => {
+		const input = fixture();
+		input.data.slots.reverse();
+		const sample = createCubeProjection(input);
+		expect(sample({ ...screen, seconds: 0 })[3].slot).toBe(3);
+		input.data.slots[0].layers_id = [["r.999.1"]];
+		expect(() => createCubeProjection(input)).toThrow(/hierarchy/);
 	});
 	it("rejects inconsistent layers, non-monotonic keys, invalid samples and camera crossings", () => {
 		const duplicate = fixture();
