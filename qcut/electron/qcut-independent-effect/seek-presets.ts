@@ -2,6 +2,7 @@ import { SEEK_SPIN_PRESETS } from "./seek-spin-presets.js";
 import type { SpinKind } from "./seek-spin.js";
 import { SEEK_FILM_SHAKE_PRESETS } from "./seek-film-shake-presets.js";
 import { SEEK_PIXEL_SHOCK_PRESETS } from "./seek-pixel-shock-presets.js";
+import { SEEK_DOUBLE_GLOW_PRESETS } from "./seek-double-glow-presets.js";
 import { SCENE_NEON_PRESETS } from "./scene-neon-presets.js";
 import { SEEK_PIXEL_SORT_PRESETS } from "./seek-pixel-sort-presets.js";
 import { SEEK_PLAYER_PRESETS } from "./seek-player-presets.js";
@@ -303,6 +304,7 @@ export interface SeekPreset extends PresetControls {
 		| SpinKind
 		| "film-shake"
 		| "pixel-sort"
+		| "double-glow"
 		| "neon-countdown"
 		| "pixel-shock"
 		| "spectrum-player"
@@ -440,6 +442,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_SPIN_PRESETS,
 	...SEEK_PLAYER_PRESETS,
 	...SEEK_PIXEL_SORT_PRESETS,
+	...SEEK_DOUBLE_GLOW_PRESETS,
 	...SCENE_NEON_PRESETS,
 	...SEEK_PIXEL_SHOCK_PRESETS,
 	...SEEK_PULSE_PRESETS,
