@@ -104,7 +104,8 @@ def reader(*, root, width, height, timeline=False, lumi=False):
     size = effect_algorithm_size(width=width, height=height, lumi=lumi)
 
     def detect(*, rgba):
-        data, _ = sequence.update(algorithm=resize_rgba(frame=rgba, size=size))
+        algorithm = rgba if rgba.shape[:2] == (size[1], size[0]) else resize_rgba(frame=rgba, size=size)
+        data, _ = sequence.update(algorithm=algorithm)
         if data is None:
             return None
         published = (s for s in sequence.slots if s.active and not s.new)
@@ -112,16 +113,35 @@ def reader(*, root, width, height, timeline=False, lumi=False):
         return {"faces": data["faces"][:1], "rolls": data["rolls"][:1], "metadata": first.pose,
                 "identifier": first.identifier, "camera_points": first.points.copy(), "algorithm_size": size}
 
+    detect.reset = sequence.reset
     return detect
 
 
-def serve(*, source, sink, width, height, detect, camera=None):
+def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False):
     previous = None
-    length = width * height * 4
-    while data := source.read(length):
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi)
+    while True:
+        command = source.read(1) if managed else b'F'
+        if not command:
+            return
+        if command == b'R':
+            detect.reset()
+            if camera is not None:
+                camera(points=None)
+            previous = None
+            sink.write(b'R')
+            sink.flush()
+            continue
+        if command not in (b'S', b'F'):
+            raise ValueError("invalid effect frame command")
+        w, h = size if command == b'S' else (width, height)
+        length = w * h * 4
+        data = source.read(length)
+        if not data and not managed:
+            return
         if len(data) != length:
             raise EOFError("truncated effect frame")
-        rgba = np.frombuffer(data, np.uint8).reshape(height, width, 4)
+        rgba = np.frombuffer(data, np.uint8).reshape(h, w, 4)
         result = detect(rgba=rgba)
         current = result.get("identifier") if result is not None else None
         # A different slot can take over without an intervening empty frame.
@@ -129,6 +149,7 @@ def serve(*, source, sink, width, height, detect, camera=None):
             camera(points=None)
         previous = current
         sink.write(packet(result=result, width=width, height=height, camera=camera))
+        del data, rgba, result
         sink.flush()
 
 
@@ -149,5 +170,6 @@ if __name__ == "__main__":
             solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
         camera = load_camera(root=root, width=w, height=h, solve=solve)
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
+          managed="--managed-frames" in flags, lumi="--lumi-face" in flags,
           detect=reader(root=root, width=w, height=h, timeline="timeline" in flags,
                         lumi="--lumi-face" in flags))
