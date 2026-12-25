@@ -4,19 +4,25 @@
 
 #include "filter-host-support.h"
 #include "graphics-probe.h"
+#include "graphics-runtime.h"
 #include "probe-utils.h"
 
 #include <dlfcn.h>
 #include <mach-o/loader.h>
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -218,6 +224,7 @@ using ConvertMetalTextureInPlaceMethod = void (*)(DeviceTextureProbe*, void*,
 using ContextScopeConstructorMethod = void (*)(void*, void*);
 
 struct EffectSymbols {
+  void* core;
   CreateSwingManagerApiMethod createSwingManager;
   DestroySwingManagerApiMethod destroySwingManager;
   GetObjectMethod getSwingManagerAmazer;
@@ -311,6 +318,7 @@ template <typename Function>
       verifiedEffectCoreUuid(anchor) == kVerifiedEffectCoreUuid;
 
   return {
+      .core = core,
       .createSwingManager = resolveSymbol<CreateSwingManagerApiMethod>(
           core, kCreateSwingManagerApi),
       .destroySwingManager = resolveSymbol<DestroySwingManagerApiMethod>(
@@ -509,6 +517,110 @@ class SegmentHandle {
   return bridged;
 }
 
+constexpr unsigned kMaximumSlotCount = 10;
+using SetSlotTexture = int (*)(void*, const char*, const DeviceTextureProbe*);
+
+struct EffectSlots {
+  GraphicsSymbols graphics;
+  SetSlotTexture setTexture;
+  std::ifstream input;
+  std::vector<char> pixels;
+  std::vector<std::string> keys;
+};
+
+[[nodiscard]] std::unique_ptr<EffectSlots> openEffectSlots(
+    const fs::path& runtimeRoot, const EffectSymbols& symbols, int width,
+    int height) {
+  const char* count = std::getenv("JY_EFFECT_SLOT_COUNT");
+  const char* path = std::getenv("JY_EFFECT_SLOT_RGBA");
+  if (!count && !path) return nullptr;
+  if (!count || !path || !*path) {
+    throw std::runtime_error(
+        "JY_EFFECT_SLOT_COUNT and JY_EFFECT_SLOT_RGBA must be set together");
+  }
+  unsigned slots = 0;
+  const char* end = count + std::strlen(count);
+  const auto parsed = std::from_chars(count, end, slots);
+  if (parsed.ec != std::errc{} || parsed.ptr != end || slots == 0 ||
+      slots > kMaximumSlotCount) {
+    throw std::runtime_error("JY_EFFECT_SLOT_COUNT must be between 1 and 10");
+  }
+  if (width <= 0 || width > 16384 || height <= 0 || height > 16384) {
+    throw std::runtime_error("invalid effect slot dimensions");
+  }
+  const auto bytes = static_cast<std::size_t>(width) * height * 4;
+  if (!fs::is_regular_file(path)) {
+    throw std::runtime_error("JY_EFFECT_SLOT_RGBA must name a regular file");
+  }
+  const auto size = fs::file_size(path);
+  if (!size || size % (bytes * slots) != 0) {
+    throw std::runtime_error("expected complete groups of RGBA slot frames");
+  }
+  auto result = std::make_unique<EffectSlots>();
+  result->input.open(path, std::ios::binary);
+  if (!result->input) throw std::runtime_error("cannot open effect slot input");
+  result->setTexture = resolveSymbol<SetSlotTexture>(
+      symbols.core, "bef_swing_segment_set_user_device_texture");
+  result->graphics = loadGraphicsRuntime(runtimeRoot);
+  result->pixels.resize(bytes);
+  for (unsigned i = 0; i < slots; ++i) {
+    result->keys.push_back("CCJsScriptMultiInputClip" + std::to_string(i));
+  }
+  return result;
+}
+
+// Swing borrows each uploaded texture until the Metal queue finishes. Clear
+// its bindings before releasing the device textures, including partial batches.
+class SlotFrame {
+ public:
+  SlotFrame(EffectSlots& slots, void* feature, void* device)
+      : slots_(slots),
+        feature_(feature),
+        renderer_(slots.graphics.getRendererDevice(device)) {}
+  SlotFrame(const SlotFrame&) = delete;
+  SlotFrame& operator=(const SlotFrame&) = delete;
+
+  ~SlotFrame() {
+    for (std::size_t i = 0; i < slots_.keys.size(); ++i) {
+      if (!textures_[i].texture) continue;
+      slots_.setTexture(feature_, slots_.keys[i].c_str(), nullptr);
+      slots_.graphics.destroyTexture(renderer_, textures_[i]);
+    }
+  }
+
+  [[nodiscard]] bool bind(const EffectSymbols& symbols, void* manager,
+                          int width, int height, std::int64_t timestamp) {
+    if (!renderer_) return false;
+    constexpr int kRgba8 = 0x2b;
+    constexpr int kLinear = 1;
+    constexpr int kClamp = 1;
+    for (std::size_t i = 0; i < slots_.keys.size(); ++i) {
+      if (!slots_.input.read(slots_.pixels.data(), slots_.pixels.size())) {
+        std::cerr << "unexpected end of JY_EFFECT_SLOT_RGBA at slot " << i
+                  << '\n';
+        return false;
+      }
+      const void* mip[] = {slots_.pixels.data()};
+      textures_[i] = slots_.graphics.createTexture2D(
+          renderer_, width, height, mip, kRgba8, kLinear, kLinear, kClamp,
+          kClamp, nullptr, "effect slot", false, false);
+      if (!textures_[i].texture) return false;
+      const auto texture = bridgeTexture(symbols, manager, textures_[i], timestamp);
+      if (!texture.texture ||
+          slots_.setTexture(feature_, slots_.keys[i].c_str(), &texture) != 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+ private:
+  EffectSlots& slots_;
+  void* feature_;
+  void* renderer_;
+  std::array<DeviceTextureProbe, kMaximumSlotCount> textures_{};
+};
+
 /**
  * Holds the loaded package for the lifetime of a clip's render.
  *
@@ -591,7 +703,7 @@ class EffectRenderSession {
   EffectRenderSession& operator=(const EffectRenderSession&) = delete;
 
   [[nodiscard]] bool render(const GraphicsFrameResources& resources,
-                            double seconds) {
+                            double seconds, EffectSlots* slots) {
     if (!ready_ || resources.graphicsDevice != graphicsDevice_) {
       return false;
     }
@@ -610,12 +722,14 @@ class EffectRenderSession {
     const auto timestamp =
         timelineOffsetMicroseconds_ +
         static_cast<std::int64_t>(std::llround(seconds * 1'000'000.0));
-    return renderAt(resources, timestamp);
+    // Hidden preroll reuses the base image and consumes no external frames.
+    return renderAt(resources, timestamp, slots);
   }
 
  private:
   [[nodiscard]] bool renderAt(const GraphicsFrameResources& resources,
-                              std::int64_t timestamp) {
+                              std::int64_t timestamp,
+                              EffectSlots* slots = nullptr) {
     engineGlContext_.makeCurrent();
     const DeviceTextureProbe input =
         bridgeTexture(symbols_, manager_->get(), resources.inputA, timestamp);
@@ -628,13 +742,19 @@ class EffectRenderSession {
     if (symbols_.setVideoDeviceTexture(videoSegment_->get(), &input) != 0) {
       return false;
     }
-    if (symbols_.seekManagerDeviceTexture(manager_->get(), timestamp, &input,
-                                          &output) != 0) {
-      return false;
+    std::optional<SlotFrame> batch;
+    if (slots) {
+      batch.emplace(*slots, effectSegment_->get(), graphicsDevice_);
+      if (!batch->bind(symbols_, manager_->get(), resources.width,
+                       resources.height, timestamp)) {
+        return false;
+      }
     }
+    const int status = symbols_.seekManagerDeviceTexture(
+        manager_->get(), timestamp, &input, &output);
     // Swing writes on its own Metal queue. Readback uses a separate renderer.
     if (engineRenderer_ != nullptr) symbols_.finishRenderer(engineRenderer_);
-    return true;
+    return status == 0;
   }
 
   /** Sliders arrive as the package's own `effects_adjust_*` key/value pairs. */
@@ -690,6 +810,7 @@ struct EffectRenderContext {
   std::vector<EffectAdjustParameter> adjustParameters;
   double durationSeconds = 3.0;
   double seconds = 0.0;
+  std::unique_ptr<EffectSlots> slots;
   std::unique_ptr<EffectRenderSession> session;
 };
 
@@ -704,7 +825,7 @@ struct EffectRenderContext {
         context.symbols, context.packagePath, context.durationSeconds,
         context.adjustParameters, resources, context.engineGlContext);
   }
-  return context.session->render(resources, context.seconds);
+  return context.session->render(resources, context.seconds, context.slots.get());
 }
 
 }  // namespace
@@ -749,6 +870,7 @@ struct EffectPixelSession::Impl {
             .adjustParameters = {adjustParameters.begin(),
                                  adjustParameters.end()},
             .durationSeconds = durationSeconds,
+            .slots = openEffectSlots(runtimeRoot, symbols, width, height),
         } {}
 
   [[nodiscard]] EffectPixelFrameResult renderFrame(
