@@ -1,4 +1,4 @@
-"""Convert two authorized Espresso face captures to portable four-head ONNX."""
+"""Convert three authorized Espresso face captures to portable four-head ONNX."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -13,6 +13,8 @@ from espresso_graph import analyze
 
 
 PROFILES = {
+    "partial": ("f6067b1f6bb270ef0668ea8f0c16efed2090d9787ba5dccff3e1d71196d959de",
+                "1a987e114a7a0047297d89106cfee0309365e126937a8bb5a3b1d8dcfca2aeb6"),
     "seed": ("b91158956cb941c1899d32388f509ad05f7badb7221bb6877685081466aa65b0",
              "eab2fcafea8e661a41951fd047abf2dd250e73cec6a2802fe8a99fdf271f07c2"),
     "track": ("16e18b7bf21646ede767dbf29724489fdac95d822de83e4bcc4a7acf477e5db6",
@@ -34,6 +36,10 @@ def parameters(*, arena, layer, count, channels):
     if layer["weight"]["type"] == 4:
         values = np.frombuffer(arena, "<f4", count + channels, offset)
         return values[:count], values[count:]
+    if not layer["packed"]:
+        weights = np.frombuffer(arena, "<i2", count, offset)
+        bias = np.frombuffer(arena, "<i4", channels, offset + count * 2)
+        return weights.astype(np.float64), bias.astype(np.float64)
     # Espresso's B format stores two biased 12-bit coefficients in three bytes.
     a, b, c = np.frombuffer(arena, "u1", count * 3 // 2, offset).astype(np.int32).reshape(-1, 3).T
     weights = np.stack([a * 16 + b // 16, (b % 16) * 256 + c], axis=1).ravel() - 2047
@@ -91,7 +97,7 @@ class Exporter:
         src = layer["inputs"][0]
         ci = self.graph["shapes"][src][-1]
         co = layer["shape"][-1]
-        kh, kw = layer["kernel"]
+        kh, kw = layer.get("kernel", (1, 1))
         depthwise = layer["op"] == "DepthwiseSeparableConvolution"
         weights, bias = parameters(arena=self.arena, layer=layer,
                                    count=co * kh * kw * (1 if depthwise else ci), channels=co)
@@ -107,8 +113,9 @@ class Exporter:
                 x = self.emit("Reshape", x, [1, *layer["shape"][1:3], -1])
             total = self.emit("MatMul", x, weights.reshape(co, -1).T)
         fraction = layer["weight"]["fraction"] + self.frac(src)
-        if fraction != layer["bias_storage"]["fraction"]:
-            raise ValueError("unsupported convolution accumulator scale")
+        shift = layer["bias_storage"]["fraction"] - fraction
+        if shift:
+            bias = np.floor(bias * 2.**-shift + .5)
         total = self.emit("Add", total, bias)
         # Double precision preserves every integer product and sum before int32 wrap.
         total = self.emit("Cast", self.emit("Cast", self.emit("Cast", total, to=T.INT64),
@@ -144,9 +151,9 @@ class Exporter:
         for layer in self.graph["layers"][1:]:
             op = layer["op"]
             inputs = [self.blobs[s] for s in layer["inputs"]]
-            if op in ("Convolution", "DepthwiseSeparableConvolution"):
+            if op in ("Convolution", "DepthwiseSeparableConvolution", "InnerProduct"):
                 results = [self.convolution(layer, inputs[0])]
-            elif op == "PoolingDown":
+            elif op in ("PoolingDown", "Pooling"):
                 mean = self.emit("ReduceMean", inputs[0], axes=[1, 2], keepdims=1)
                 results = [self.emit("Cast", self.emit("Mul", mean, 2.**-self.frac(layer["inputs"][0])), to=T.FLOAT)]
             elif op == "Softmax":
