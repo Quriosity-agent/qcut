@@ -70,3 +70,32 @@ The first invocation consumes exactly one frame per file and uses the CPU refere
 ## Native comparison
 
 Only the separate native reference probe needs the compatible native runtime. For a local `effect-video` run, set both `JY_EFFECT_SLOT_COUNT` (1–10) and `JY_EFFECT_SLOT_RGBA` (a regular file). Interleave each active frame's slot textures in ascending index order in this file, with the same dimensions as the base video. Exclude the base and any preroll frames. Omit both variables for ordinary single-input probes. Compare raw frames before encoding, including the first frame, slot changes and the loop boundary.
+
+## Running the five vision effects
+
+These effects use local effect materials, the QCut macOS GL helper and the independent beauty Python runtime. The frame limit is 2,073,600 pixels with neither edge over 4,096. Both 1920×1080 and 1080×1920 fit.
+
+| Effect | Managed resources | Stateful behavior |
+| --- | --- | --- |
+| 瞬间模糊 | Portrait model | One classification pass and a 30 Hz jitter track |
+| 妖气 | Portrait model | Foreground mask, noise texture and three history surfaces |
+| 敲打, 憔悴 | Face detector, alignment models and video policy | First published subject in tracking order |
+| 懵 | Face resources and portrait model | Face projection and foreground occlusion |
+
+Use Model Manager to prepare the independent beauty runtime and scene masks. For a checkout with private model access, run these commands from the QCut package directory.
+
+```sh
+bun scripts/model-manager/cli.ts prepare beauty-runtime
+bun scripts/model-manager/cli.ts prepare filter-scenes
+bun scripts/model-manager/cli.ts check filter-scenes --offline
+```
+
+The original scene pack provides the segmentation model. For closer matching of portrait clips, the two standalone matte effects also read an optional, authorized `portrait-v15-fc.f32` file next to `portrait-v15.onnx` in `packs/filter-scenes/v1.0.0`. It is separate from the original pack. The [presence adapter](../independent-beauty/research/filter_portrait_head.py) verifies its 1,032 bytes and SHA-256, then exposes an additional output in memory. A missing file uses segmentation alone. A damaged or linked file fails initialization. The old model stays intact. The filter paths at 192 and 360 retain their original two passes.
+
+For video, send an ordered sequence with a stable sequence ID and a layer index. Rebuild history from the clip start after a seek or a parameter change. The native comparison mode has an acquisition tick. Timeline preview and export both seed on the first frame. Facial overlays use an estimated camera and can shift during close-ups or fast head motion. Additional faces are tracked but only the first published subject receives the overlay.
+
+## Measuring playback
+
+Use the same source, timestamps, controls and slot order for each renderer. Record the first draw separately. Compare the raw RGB channels before encoding, keep alpha errors separate, and inspect high-error frames. Report the full frame rate separately from subsampled runs. Subsampling can change both tracking and temporal effects.
+
+The [texture router](../../electron/qcut-independent-effect/template-textures.ts) reuses byte-identical input planes. It retains snapshots only when all template slots together fit in 96 MiB. Include distinct moving inputs as well as repeated frames when measuring it. The editor accounts for live workers and retained planes separately.
