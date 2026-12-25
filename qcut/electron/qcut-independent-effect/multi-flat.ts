@@ -17,51 +17,69 @@ function calendar({ scene }: { scene: FlatScene }) {
 	const { graph, width, height, data, frame, shaders } = scene;
 	let base = 0;
 	for (const [i, layer] of [...data.layers].reverse().entries()) {
-		const src = resizeSlot({ scene, src: i - 6, flip: true });
-		const front = graph.stage({
-			width,
-			height,
-			inputs: { src },
-			uniforms: {},
-			source: layerShader({
-				body: `
+		const drawFront = () => {
+			const src = resizeSlot({ scene, src: i - 6, flip: true });
+			return graph.stage({
+				width,
+				height,
+				inputs: { src },
+				uniforms: {},
+				source: layerShader({
+					body: `
  uniform sampler2D src;
  void main(){
   vec2 p=(vUv-.5)/.85+.5;
   pixel=all(lessThan(abs(p-.5),vec2(.5)))?texture(src,p):vec4(0.);
  }
  `,
-			}),
-		});
+				}),
+			});
+		};
 		if (!i) {
-			base = front;
+			base = drawFront();
 			continue;
 		}
 		const value = option({ layer, name: "inFoldPosition" });
-		const page = turnPaper({
-			graph,
-			bytes: shaders[0],
-			front,
-			back: front,
-			corner: [1, 0],
-			radius: 0.2,
-			classic: 1,
-			fold: (f) => [
-				(sample({ value, frame: frame(f) })[0] * 2) / data.w - 1,
-				0,
-			],
+		// At the two authored hold positions the paper pass is either identity or fully clipped.
+		const flat = 1111;
+		const clipped = -235;
+		const foldX = (f: FrameTime) => sample({ value, frame: frame(f) })[0];
+		const front = graph.during({
+			visible: (f) => foldX(f) !== clipped,
+			render: drawFront,
+		});
+		const page = graph.during({
+			visible: (f) => {
+				const x = foldX(f);
+				return x !== flat && x !== clipped;
+			},
+			render: () =>
+				turnPaper({
+					graph,
+					bytes: shaders[0],
+					front,
+					back: front,
+					corner: [1, 0],
+					radius: 0.2,
+					classic: 1,
+					fold: (f) => [(foldX(f) * 2) / data.w - 1, 0],
+				}),
 		});
 		Object.assign(graph.passes[page - 2], { width, height });
 		Object.assign(graph.passes[page - 1], { width, height });
 		base = graph.stage({
 			width,
 			height,
-			inputs: { base, page },
+			inputs: { base, page, front },
+			clock: (f) => [foldX(f) === flat ? 1 : 0],
 			uniforms: {},
 			source: layerShader({
 				body: `
- uniform sampler2D base,page;
- void main(){vec4 top=texture(page,vUv);pixel=top+texture(base,vUv)*(1.-top.a);}
+ uniform sampler2D base,page,front;
+ void main(){
+   vec4 top=qClock.x>0.?texture(front,vUv):texture(page,vUv);
+   pixel=top+texture(base,vUv)*(1.-top.a);
+ }
  `,
 			}),
 		});
