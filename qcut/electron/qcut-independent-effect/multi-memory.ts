@@ -1,6 +1,6 @@
-import { instantGraph } from "./multi-memory-instant.js";
+import { instantGraph, instantInputs } from "./multi-memory-instant.js";
 import { record, rows, type MemorySettings } from "./multi-memory-tracks.js";
-import { searchGraph } from "./multi-memory-search.js";
+import { searchGraph, searchSettled } from "./multi-memory-search.js";
 const formats = [
 	["1_1", 1],
 	["9_16", 9 / 16],
@@ -44,6 +44,33 @@ export function selectMemoryImages({
 		throw new Error("Missing photo frame.");
 	return [id];
 }
+export function memoryInputs({
+	effectId,
+	data,
+	seconds,
+	speed,
+}: Omit<MemorySettings, "textures"> & { seconds: number }):
+	| readonly number[]
+	| undefined {
+	if (
+		!Number.isFinite(seconds) ||
+		seconds < 0 ||
+		!Number.isFinite(speed) ||
+		speed <= 0
+	)
+		return undefined;
+	if (effectId === "7584420975496760639" && searchSettled({ seconds, speed }))
+		return [0];
+	if (effectId === "7651847893602651416") {
+		try {
+			return instantInputs({ data, seconds, speed });
+		} catch {
+			return undefined;
+		}
+	}
+	return undefined;
+}
+
 export function multiMemoryGraph(settings: MemorySettings) {
 	if (settings.effectId === "7651847893602651416")
 		return instantGraph({ settings, suffix: selectedFormat(settings).suffix });
