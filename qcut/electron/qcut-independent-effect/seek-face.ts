@@ -56,10 +56,11 @@ export function seekFaceFrames({
 	speed: number;
 }) {
 	if (profile.rig.anchor !== "cross") return;
+	// Lua subtracts the detector preroll in seconds. Cancelling that offset
+	// in integer microseconds shifts exact floor boundaries by one frame.
+	const local = (200_000 + Math.round(seconds * 1e6)) / 1e6 - 0.2;
+	const frame = Math.floor(local * profile.streams[0].fps * speed);
 	// The last image is an endpoint. The intro is played once.
-	const frame = Math.floor(
-		(Math.round(seconds * 1e6) / 1e6) * profile.streams[0].fps * speed
-	);
 	return [frame < 44 ? frame : 15 + ((frame - 44) % 29)];
 }
 function followAngles({
