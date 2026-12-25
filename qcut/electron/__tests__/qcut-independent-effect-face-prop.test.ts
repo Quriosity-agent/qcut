@@ -1,3 +1,4 @@
+import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
 import { describe, expect, it, vi } from "vitest";
 import {
 	availableFaceProps,
@@ -72,9 +73,44 @@ function camera() {
 }
 
 describe("tracked face props", () => {
+	it("uses the solved pose in both acquisition and tracking, with worker rows mapped to local axes", () => {
+		const camera = [0, -1, 0, 1, 0, 0, 0, 0, 1, 0.25, 0.5, -16];
+		for (const acquiring of [true, false]) {
+			const view = estimateFaceCamera({
+				...settings,
+				acquiring,
+				sample: { ...sample(), camera },
+			});
+			expect(view).toEqual({
+				axes: [
+					[0, 1, 0],
+					[-1, 0, 0],
+					[0, 0, 1],
+				],
+				origin: [0.25, 0.5, -16],
+			});
+		}
+		for (const invalid of [
+			camera.slice(1),
+			[...camera.slice(0, 11), 0],
+			[NaN, ...camera.slice(1)],
+		]) {
+			expect(() =>
+				estimateFaceCamera({
+					...settings,
+					sample: { ...sample(), camera: invalid },
+				})
+			).toThrow("camera");
+		}
+	});
+
 	it("checks every required strip and advertises only installed packages", async () => {
 		expect(await availableFaceProps()).toEqual(
-			new Set([hammer.effectId, tired.effectId])
+			new Set([
+				hammer.effectId,
+				tired.effectId,
+				...LUMI_FACE_PROFILES.map((p) => p.effectId),
+			])
 		);
 		expect(
 			FACE_PROP_PROFILES.map((p) =>
