@@ -152,6 +152,17 @@ export function layerElapsed({
 }) {
 	return (Math.round(seconds * 1e6) / 1e6) * speed;
 }
+export function pastLayerEnd({
+	seconds,
+	speed,
+	activeUntil,
+}: {
+	seconds: number;
+	speed: number;
+	activeUntil: number;
+}) {
+	return layerElapsed({ seconds, speed }) > activeUntil;
+}
 export async function openLayerSession({
 	profile,
 	width,
@@ -163,6 +174,7 @@ export async function openLayerSession({
 	captureLayer,
 	clips = profile.clips ?? [],
 	timing: requestedTiming = {},
+	localTime = compositionTime,
 	images,
 	video,
 	premultiply,
@@ -173,6 +185,7 @@ export async function openLayerSession({
 	frameRate: number;
 	clips?: readonly LayerClip[];
 	timing?: LayerTiming;
+	localTime?: typeof compositionTime;
 	images?: (frame: FrameTime) => number[];
 	video?: (frame: FrameTime) => number[];
 }) {
@@ -223,10 +236,10 @@ export async function openLayerSession({
 			bypass:
 				activeUntil === undefined
 					? undefined
-					: ({ seconds }) => layerElapsed({ seconds, speed }) > activeUntil,
+					: ({ seconds }) => pastLayerEnd({ seconds, speed, activeUntil }),
 			prepare: async ({ seconds, duration, spectrum }) => {
 				const elapsed = layerElapsed({ seconds, speed });
-				const time = compositionTime({ elapsed, cycle, speed, loopStart });
+				const time = localTime({ elapsed, cycle, speed, loopStart });
 				const frame = { seconds, duration, time, spectrum };
 				const clocksData = graph.timing(frame);
 				const timing =
