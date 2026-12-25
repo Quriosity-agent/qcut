@@ -11,7 +11,7 @@ export function flashFlight(plan: FlightPlan) {
 		graph,
 		width,
 		height,
-		frameRate = 30,
+		frameRate,
 		animation,
 		values: [
 			speed,
@@ -38,6 +38,11 @@ export function flashFlight(plan: FlightPlan) {
 			y,
 		],
 	} = plan;
+	// Seek sessions pass zero when the project has no frame rate.
+	const frameStep =
+		frameRate && Number.isFinite(frameRate) && frameRate > 0
+			? 1 / frameRate
+			: 1 / 30;
 	const read = layerAnimation({ animation });
 	const fade = ({ seconds, duration }: FrameTime) =>
 		Math.min(1, Math.max(0, (Math.max(duration, 3) - seconds) / 0.3));
@@ -56,7 +61,7 @@ export function flashFlight(plan: FlightPlan) {
 	const opacity = read({ name: "LumiLayer_120-trs-blend#opacity#number" });
 	// Both camera passes multiply the zoom. Translation uses the previous frame's fade.
 	const pose = (f: FrameTime) => {
-		const previous = fade({ ...f, seconds: f.seconds - 1 / frameRate });
+		const previous = fade({ ...f, seconds: f.seconds - frameStep });
 		const depth = width / height / Math.tan((19.8 * Math.PI) / 180);
 		const perspective =
 			f.seconds === 0 || previous < 1 ? depth / (depth + 1 / 960) : 1;
