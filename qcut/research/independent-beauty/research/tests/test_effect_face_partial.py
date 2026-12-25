@@ -74,6 +74,20 @@ class PartialEffectTest(unittest.TestCase):
         self.assertIsNotNone(detect(rgba=self.frame))
         self.models[120].infer.assert_called_once()
 
+    def test_lumi_acquires_without_double_seed_and_detects_on_every_frame(self):
+        detector = Mock()
+        detector.detect.side_effect = [{"rects": self.box[None]}, {"rects": self.box[None][:0]}, {"rects": self.box[None][:0]}]
+        with (patch("effect_face_worker.specialized_models", return_value=True),
+              patch("effect_face_ssd.EffectFaceDetector", return_value=detector),
+              patch("body_video_face_sequence.load_assets", return_value=self.assets),
+              patch("effect_face_alignment.load_effect_alignment", return_value=self.models)):
+            detect = reader(root=Path("/unused/research"), width=100, height=100, lumi=True, timeline=True)
+        for count in range(1, 4):
+            self.assertIsNotNone(detect(rgba=self.frame))
+            self.assertEqual(detector.detect.call_count, count)
+            self.assertEqual(self.models[120].infer.call_count, count)
+        self.models["seed120"].infer.assert_called_once()
+
     def test_partial_cache_is_separate_from_mean_fit_and_clears_on_loss(self):
         engine, _, face, size = start_video_face(algorithm=self.frame, box=self.box, assets=self.assets,
                                                  models=self.models, model_root=None, seed_only=True)
