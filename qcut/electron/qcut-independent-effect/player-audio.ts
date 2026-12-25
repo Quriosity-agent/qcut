@@ -10,8 +10,7 @@ import {
 	spectrumEnd,
 } from "./player-spectrum.js";
 
-// Decode only the player's window. Retain one FFT window and carry any
-// partial float over the stdout boundary, even for non-integral frame rates.
+// Only the active window crosses stdout. Keep partial floats across chunks.
 export async function openPlayerAudio({
 	inputPath,
 	frameRate,
@@ -32,20 +31,24 @@ export async function openPlayerAudio({
 		spectrumEnd({ seconds: first / frameRate }) - PLAYER_WINDOW
 	);
 	const limit = spectrumEnd({ seconds: (end - 1) / frameRate });
+	// Demuxer seeks can round to a container tick or lose AAC priming.
+	// Trim on the resampled clock while the video prefix is being encoded.
+	const filters = [
+		`aresample=${PLAYER_RATE}:async=1:first_pts=0`,
+		"pan=mono|c0=c0",
+		`atrim=start_sample=${offset}:end_sample=${limit}`,
+		"asetpts=N/SR/TB",
+	];
 	const task = startFilterLabFfmpeg({
 		signal,
 		args: [
-			"-ss",
-			String(offset / PLAYER_RATE),
 			"-i",
 			inputPath,
 			"-map",
 			"0:a:0",
 			"-vn",
 			"-af",
-			"aresample=44100:async=1:first_pts=0,pan=mono|c0=c0",
-			"-t",
-			String((limit - offset) / PLAYER_RATE),
+			filters.join(","),
 			"-f",
 			"f32le",
 			"pipe:1",
