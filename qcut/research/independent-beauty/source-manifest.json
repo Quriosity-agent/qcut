@@ -12,8 +12,8 @@
 		},
 		{
 			"path": "research/algorithm_frame.py",
-			"bytes": 4020,
-			"sha256": "2138aa24ffa7d8cafe588c38f1960e6c5ebf3dca23aec96a65cb956a394b5d14",
+			"bytes": 4504,
+			"sha256": "267eb62c18e7566732b5efaaff73c49ad4c14dca09708735a8f5e68bec70d419",
 			"sourceSha256": "2138aa24ffa7d8cafe588c38f1960e6c5ebf3dca23aec96a65cb956a394b5d14"
 		},
 		{
@@ -2734,13 +2734,13 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 7256,
-			"sha256": "59eabbc8e78e53bd0fc55a9ee49649d5f9a11b765134d19e1e431d01b284f84d"
+			"bytes": 7340,
+			"sha256": "683ba9f3c25e9d781cfd20b6db8570f387fe8af6cb9a399a0c341d05a4afbb28"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 3117,
-			"sha256": "be7734de65333c17a8b4f5b872e35c0c328b216e721696d04b8dd27d3a4ecffa"
+			"bytes": 3344,
+			"sha256": "b68564a4c573307b0e7cf34e61354a8319da016eab865044dc815873b8690c90"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2799,13 +2799,13 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 2953,
-			"sha256": "bdf5f5388687fae68a1d7499ad00d1cfe6902ed726128389504929559d2bc13d"
+			"bytes": 4383,
+			"sha256": "e9b7a74ddeb68f1b26a4bdbb07ee9cda3d45589fda2a47f2002a122cd20ec22a"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 4009,
-			"sha256": "5110e462b2af7e12950d7743086b9fd4baab748d8a40d6d0e63db7d0d4acce06"
+			"bytes": 7813,
+			"sha256": "bb9fe7ed0b1abbdc1322ad62b0952453369ee66428b09da2f5eacaababb95307"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -2814,8 +2814,23 @@
 		},
 		{
 			"path": "research/tests/test_filter_portrait_head.py",
-			"bytes": 3707,
-			"sha256": "5abb04a3b6f50e1d98cc1fdf7cf9b4b9fb8f1342abf2741b96b344de9f3c6933"
+			"bytes": 4750,
+			"sha256": "cf68c3d944ef7655287e2b9f98579dc62bae2e1b7827cbb4440b35753eb8f584"
+		},
+		{
+			"path": "research/tests/test_algorithm_frame.py",
+			"bytes": 2586,
+			"sha256": "2be06d3fff26f5abf3380f941b7e9d96aa8834a17d3d9206ddd0162a08e326a8"
+		},
+		{
+			"path": "research/effect_face_camera.py",
+			"bytes": 5594,
+			"sha256": "fa356142daff7df3c13ecad383965688aa510b58d9b12a05bc936a0c978f8d16"
+		},
+		{
+			"path": "research/tests/test_effect_face_camera.py",
+			"bytes": 3814,
+			"sha256": "e4ed8bb234ed4378898fa0e5988dda25d62d69cf849b4f5d9e1a00f3b03592eb"
 		}
 	],
 	"importPatches": [
@@ -3741,6 +3756,20 @@
 				"research/tests/test_filter_portrait_head.py"
 			],
 			"reason": "Add optional portrait presence scoring for video effects using a private classification head."
+		},
+		{
+			"files": [
+				"research/tests/test_algorithm_frame.py",
+				"research/effect_face_camera.py",
+				"research/tests/test_effect_face_camera.py",
+				"research/algorithm_frame.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py",
+				"research/filter_portrait.py",
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_portrait_head.py"
+			],
+			"reason": "Match effect detector sizing and portrait masks, and support optional calibrated face projection."
 		}
 	],
 	"sourceWorkingTreeStatus": [
