@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { decodeMultiFace } from "../qcut-independent-effect/effect-landmarks.js";
+import { multiFaceEnabled } from "../qcut-independent-effect/multi-face.js";
+
+describe("multi-face capture", () => {
+	it("enables only the two verified dual captures", () => {
+		expect(multiFaceEnabled({ effectId: "7399499074409385250" })).toBe(true);
+		expect(multiFaceEnabled({ effectId: "7399497823823154432" })).toBe(true);
+		expect(multiFaceEnabled({ effectId: "7395461320050593064" })).toBe(false);
+	});
+	it.each([
+		216, 228,
+	])("keeps both %i-float samples in publication order", (length) => {
+		const packet = Buffer.alloc(2 * 4 * length);
+		expect(decodeMultiFace({ bytes: packet })).toBeNull();
+		packet.writeFloatLE(1);
+		packet.writeFloatLE(46, 4);
+		if (length === 228) packet.writeFloatLE(-51, 4 * 227);
+		expect(decodeMultiFace({ bytes: packet })?.secondary).toBeUndefined();
+		packet.writeFloatLE(1, length * 4);
+		packet.writeFloatLE(8, length * 4 + 4);
+		if (length === 228) packet.writeFloatLE(-61, 4 * (length + 227));
+		const sample = decodeMultiFace({ bytes: packet });
+		expect(sample?.points[0].x).toBe(46);
+		expect(sample?.secondary?.points[0].x).toBe(8);
+		expect(sample?.secondary?.camera?.[11]).toBe(
+			length === 228 ? -61 : undefined
+		);
+		packet.writeFloatLE(Number.NaN, length * 4 + 4);
+		expect(() => decodeMultiFace({ bytes: packet })).toThrow(/pose/);
+	});
+	it("rejects a truncated or orphaned second capture", () => {
+		expect(() => decodeMultiFace({ bytes: Buffer.alloc(1727) })).toThrow(
+			/size/
+		);
+		const bytes = Buffer.alloc(1728);
+		bytes.writeFloatLE(1, 864);
+		expect(() => decodeMultiFace({ bytes })).toThrow(/primary/);
+	});
+});
