@@ -1,3 +1,28 @@
+import { LAYER_GLASS_COUNTDOWN_PRESETS } from "./layer-glass-countdown-presets.js";
+import { LAYER_LO_FI_PRESETS } from "./layer-lo-fi-presets.js";
+import { LAYER_NEWSPAPER_PRESETS } from "./layer-newspaper-presets.js";
+import { LAYER_PIANO_PRESETS } from "./layer-piano-presets.js";
+import { LAYER_RIPPLE_STROBE_PRESETS } from "./layer-ripple-strobe-presets.js";
+import { LAYER_GOLD_STARS_PRESETS } from "./layer-gold-stars-presets.js";
+import { LAYER_PRISM_IMPACT_PRESETS } from "./layer-prism-impact-presets.js";
+import { SCENE_DUST_PRESETS } from "./scene-dust-presets.js";
+import { SEEK_STARLIGHT_PRESETS } from "./seek-starlight-presets.js";
+import { SCENE_COLLAPSE_PRESETS } from "./scene-collapse-presets.js";
+import { LAYER_STACKED_WINDOWS_PRESETS } from "./layer-stacked-windows-presets.js";
+import { LAYER_HEART_SWEEP_PRESETS } from "./layer-heart-sweep-presets.js";
+import { SEEK_CCD_PRESETS } from "./seek-ccd-presets.js";
+import { SEEK_SPIN_PRESETS } from "./seek-spin-presets.js";
+import type { SpinKind } from "./seek-spin.js";
+import { SEEK_FILM_SHAKE_PRESETS } from "./seek-film-shake-presets.js";
+import { SEEK_PIXEL_SHOCK_PRESETS } from "./seek-pixel-shock-presets.js";
+import { SEEK_DOUBLE_GLOW_PRESETS } from "./seek-double-glow-presets.js";
+import { SCENE_BASS_PRESETS } from "./scene-bass-presets.js";
+import { SEEK_ROUND_MONITOR_PRESETS } from "./seek-round-monitor-presets.js";
+import { LAYER_WINDOW_PRESETS } from "./layer-window-presets.js";
+import { SEEK_WATERFALL_PRESETS } from "./seek-waterfall-presets.js";
+import { SCENE_NEON_PRESETS } from "./scene-neon-presets.js";
+import { SEEK_PIXEL_SORT_PRESETS } from "./seek-pixel-sort-presets.js";
+import { SEEK_PLAYER_PRESETS } from "./seek-player-presets.js";
 import { LAYER_SEQUENCED_PRESETS } from "./layer-sequenced-presets.js";
 import type { SequencedKind } from "./layer-sequenced.js";
 import { LAYER_VIBRATION_PRESETS } from "./layer-vibration-presets.js";
@@ -120,6 +145,8 @@ import { LAYER_STARLIGHT_PRESETS } from "./layer-starlight-presets.js";
 import type { StarlightKind } from "./layer-starlight.js";
 import { LAYER_FOOTAGE_PRESETS } from "./layer-footage-presets.js";
 import type { FootageKind } from "./layer-footage.js";
+import { LAYER_FLIGHT_CURTAIN_PRESETS } from "./layer-flight-curtain-presets.js";
+import { LAYER_FLIGHT_CASCADE_PRESETS } from "./layer-flight-cascade-presets.js";
 import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
 import type { FlightKind } from "./layer-flight.js";
 import { LAYER_GREETING_PRESETS } from "./layer-greeting-presets.js";
@@ -292,6 +319,30 @@ export interface SeekPreset extends PresetControls {
 		| CanvasKind
 		| LayerKind
 		| SceneKind
+		| SpinKind
+		| "film-shake"
+		| "pixel-sort"
+		| "double-glow"
+		| "bass-glitch"
+		| "round-monitor"
+		| "butterfly-window"
+		| "waterfall"
+		| "glass-countdown"
+		| "lo-fi"
+		| "newspaper-tear"
+		| "piano-flow"
+		| "ripple-strobe"
+		| "gold-stars"
+		| "prism-impact"
+		| "dust-assemble"
+		| "starlight-zoom"
+		| "scene-collapse"
+		| "stacked-windows"
+		| "heart-sweep"
+		| "ccd"
+		| "neon-countdown"
+		| "pixel-shock"
+		| "spectrum-player"
 		| PulseKind
 		| CountdownKind
 		| MeshKind
@@ -352,6 +403,8 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_BLUE_FLASH_PRESETS,
 	...LAYER_GREETING_PRESETS,
 	...LAYER_FLIGHT_PRESETS,
+	...LAYER_FLIGHT_CASCADE_PRESETS,
+	...LAYER_FLIGHT_CURTAIN_PRESETS,
 	...LAYER_FOOTAGE_PRESETS,
 	...LAYER_STARLIGHT_PRESETS,
 	...SEEK_ALBUM_PRESETS,
@@ -421,6 +474,30 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...SEEK_CANVAS_PRESETS,
 	...LAYER_PRESETS,
 	...LAYER_SCENE_PRESETS,
+	...SEEK_FILM_SHAKE_PRESETS,
+	...SEEK_SPIN_PRESETS,
+	...SEEK_PLAYER_PRESETS,
+	...SEEK_PIXEL_SORT_PRESETS,
+	...SEEK_DOUBLE_GLOW_PRESETS,
+	...SCENE_BASS_PRESETS,
+	...SEEK_ROUND_MONITOR_PRESETS,
+	...LAYER_WINDOW_PRESETS,
+	...SEEK_WATERFALL_PRESETS,
+	...LAYER_GLASS_COUNTDOWN_PRESETS,
+	...LAYER_LO_FI_PRESETS,
+	...LAYER_NEWSPAPER_PRESETS,
+	...LAYER_PIANO_PRESETS,
+	...LAYER_RIPPLE_STROBE_PRESETS,
+	...LAYER_GOLD_STARS_PRESETS,
+	...LAYER_PRISM_IMPACT_PRESETS,
+	...SCENE_DUST_PRESETS,
+	...SEEK_STARLIGHT_PRESETS,
+	...SCENE_COLLAPSE_PRESETS,
+	...LAYER_STACKED_WINDOWS_PRESETS,
+	...LAYER_HEART_SWEEP_PRESETS,
+	...SEEK_CCD_PRESETS,
+	...SCENE_NEON_PRESETS,
+	...SEEK_PIXEL_SHOCK_PRESETS,
 	...SEEK_PULSE_PRESETS,
 	...LAYER_COUNTDOWN_PRESETS,
 	...LAYER_MESH_PRESETS,

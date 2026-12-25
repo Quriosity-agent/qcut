@@ -1,5 +1,3 @@
-import { cubic } from "./seek-keyframes.js";
-
 // The composition clock advances by distance. A short control handle must not
 // slow the layer on its way into or out of a spatial key.
 export function layerPath({
@@ -18,14 +16,19 @@ export function layerPath({
 	)
 		throw new Error("Invalid layer path.");
 	const [start, end, outgoing, incoming] = points;
-	const position = ({ axis, t }: { axis: number; t: number }) =>
-		cubic({
-			a: start[axis],
-			b: outgoing[axis],
-			c: incoming[axis],
-			d: end[axis],
-			t,
-		});
+	// A stationary path can extrapolate beyond its last length sample. Keep the
+	// original power grouping so cancellation gives the same subpixel offsets.
+	const position = ({ axis, t }: { axis: number; t: number }) => {
+		const u = 1 - t;
+		const u2 = u * u;
+		const t2 = t * t;
+		return (
+			start[axis] * (u2 * u) +
+			3 * outgoing[axis] * u2 * t +
+			3 * incoming[axis] * u * t2 +
+			end[axis] * (t2 * t)
+		);
+	};
 	const lengths = new Float64Array(201);
 	const previous = start.slice(0, dimensions);
 	for (let j = 1; j <= 200; j++) {
@@ -51,7 +54,8 @@ export function layerPath({
 			else a = mid;
 		}
 		const t =
-			(a + (progress - lengths[a]) / (lengths[b] - lengths[a] + 1e-6)) / 200;
+			a / 200 +
+			(0.005 * (progress - lengths[a])) / (lengths[b] - lengths[a] + 1e-6);
 		return position({ axis, t });
 	};
 }

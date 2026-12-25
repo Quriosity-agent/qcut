@@ -68,9 +68,12 @@ describe("independent runtime payload", () => {
 		);
 		expect(
 			source.default.files.length + source.default.generatedFiles.length
-		).toBe(506);
+		).toBe(521);
 		expect(source.default.generatedFiles.map(({ path: name }) => name)).toEqual(
 			expect.arrayContaining([
+				"research/effect_face_alignment.py",
+				"research/effect_face_ssd.py",
+				"research/effect_face_epnp.py",
 				"research/body_video_models.py",
 				"research/tests/test_body_video_models.py",
 				"research/filter_skin_sampling.py",
@@ -78,6 +81,13 @@ describe("independent runtime payload", () => {
 				"research/filter_portrait.py",
 				"research/filter_portrait_flow.py",
 				"research/filter_scene_worker.py",
+				"research/filter_portrait_head.py",
+				"research/tests/test_filter_portrait_head.py",
+				"research/tests/test_algorithm_frame.py",
+				"research/effect_face_camera.py",
+				"research/tests/test_effect_face_camera.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py",
 				"research/tests/test_filter_portrait_flow.py",
 				"research/tests/test_filter_scene_worker.py",
 				"research/filter_skin_sequence.py",

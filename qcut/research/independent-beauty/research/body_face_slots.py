@@ -45,7 +45,8 @@ class BodyFaceSlot:
             self.face['mode'] = 'update'
         self.roll_value = (np.float32(raw_roll(points=self.tracked) * DEGREE_TO_RADIAN) if seeded or resized
                            else self.roll.update(points=self.tracked))
-        probability = np.asarray(result['heads'][160 if seeded else 120]['prob'], np.float32).reshape(-1)
+        seed_head = 'seed120' if 'seed120' in result['heads'] else 160
+        probability = np.asarray(result['heads'][seed_head if seeded else 120]['prob'], np.float32).reshape(-1)
         combined = probability[0]
         for extra in probability[3:]:
             combined = np.float32(combined + extra)

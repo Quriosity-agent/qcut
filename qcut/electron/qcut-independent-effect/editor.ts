@@ -1,3 +1,4 @@
+import { BASS_EFFECT_ID } from "./bass-spectrum.js";
 import {
 	recentHistoryFrame,
 	renderCover,
@@ -5,6 +6,7 @@ import {
 	retainedHistoryFrames,
 	validateSequence,
 } from "./editor-history.js";
+import { PLAYER_BANDS, PLAYER_EFFECT_ID } from "./player-spectrum.js";
 import { cameraWorkerKind } from "./camera-session.js";
 import { independentEffectProfile } from "./profiles.js";
 import type {
@@ -73,14 +75,51 @@ function validateFrame({
 	)
 		throw new Error("Invalid independent editor frame.");
 	validateSequence({ request });
+	let inputBytes = 0;
 	for (const {
 		effectId,
 		packageHash,
 		frame,
+		slots,
+		spectrum,
 		durationSeconds,
 		adjustValues = [],
 	} of effects) {
-		independentDefinition({ effectId, packageHash });
+		const definition = independentDefinition({ effectId, packageHash });
+		if (slots !== undefined) {
+			const profile = independentEffectProfile(definition);
+			if (
+				request.still ||
+				profile.family !== "template" ||
+				!Array.isArray(slots) ||
+				slots.length !== profile.count
+			)
+				throw new Error("Unexpected template inputs.");
+			for (const plane of slots) {
+				if (
+					!(plane instanceof Uint8Array) ||
+					plane.byteLength !== rgba.byteLength
+				)
+					throw new Error("Invalid template input plane.");
+				inputBytes += plane.byteLength;
+				if (inputBytes > 256 * 1024 * 1024)
+					throw new Error("Template inputs exceed frame budget.");
+			}
+		}
+		const bass = definition.effectId === BASS_EFFECT_ID;
+		if (
+			spectrum !== undefined &&
+			((!bass && definition.effectId !== PLAYER_EFFECT_ID) ||
+				!(spectrum instanceof Float32Array) ||
+				spectrum.length !== (bass ? 1 : PLAYER_BANDS) ||
+				spectrum.some(
+					(value) =>
+						!Number.isFinite(value) ||
+						value < 0 ||
+						value > (bass ? 1 : Math.fround(1.2))
+				))
+		)
+			throw new Error("Invalid independent player audio.");
 		if (
 			!Number.isSafeInteger(frame) ||
 			frame < 0 ||
@@ -134,7 +173,11 @@ function planLayers({
 				? [settings, request.sequenceId, item.layerIndex, item.durationSeconds]
 				: settings
 		);
+		const vision =
+			profile.family === "face-prop" || profile.family === "portrait-effect";
 		const startsProcess =
+			vision ||
+			family === "template" ||
 			family === "plate" ||
 			family === "lumi" ||
 			family === "magnifier" ||
@@ -148,13 +191,25 @@ function planLayers({
 		const cost = startsProcess ? 4 : family === "sequence" ? 2 : 0;
 		priorities.set(key, {
 			rank: cost + Number(sessions.has(key)) + (history ? 16 : 0),
-			slots: paired ? 2 : 1,
-			frames: 1 + history + Number(paired) + Number(Boolean(extraFrame)),
+			slots:
+				profile.family === "face-prop" && profile.requiresMatte
+					? 3
+					: vision || paired
+						? 2
+						: 1,
+			frames:
+				1 +
+				(profile.family === "template" ? profile.count : 0) +
+				history +
+				Number(paired) +
+				Number(Boolean(extraFrame)),
 		});
 		return {
 			key,
 			history,
 			frame: item.frame,
+			spectrum: item.spectrum,
+			slots: item.slots,
 			settings,
 			seconds: item.frame / frameRate,
 			duration: item.durationSeconds,
@@ -186,6 +241,7 @@ function planLayers({
 		frames += entry.frames;
 	}
 	const canRepeat =
+		!layers.some((layer) => layer.slots) &&
 		largestHistory > 0 &&
 		(frames + 2) * rgba.byteLength <= MAX_SESSION_FRAME_BYTES;
 	return { layers, retained, canRepeat };
@@ -242,7 +298,12 @@ export function createEditorEffectRenderer() {
 			}
 			const key = canRepeat
 				? JSON.stringify(
-						layers.map(({ key, frame, duration }) => [key, frame, duration])
+						layers.map(({ key, frame, duration, spectrum }) => [
+							key,
+							frame,
+							duration,
+							spectrum,
+						])
 					)
 				: "";
 			if (key) {
@@ -255,7 +316,7 @@ export function createEditorEffectRenderer() {
 			const result = await layers.reduce<Promise<Uint8Array>>(
 				async (
 					pending,
-					{ key, settings, seconds, duration, history, frame }
+					{ key, settings, seconds, duration, history, frame, spectrum, slots }
 				) => {
 					const input = await pending;
 					controller.signal.throwIfAborted();
@@ -270,7 +331,13 @@ export function createEditorEffectRenderer() {
 					if (keep) sessions.set(key, session);
 					try {
 						controller.signal.throwIfAborted();
-						const output = await session.draw({ input, seconds, duration });
+						const output = await session.draw({
+							input,
+							seconds,
+							duration,
+							...(spectrum ? { spectrum } : {}),
+							...(slots ? { slots } : {}),
+						});
 						if (history) nextFrames.set(key, frame + 1);
 						return output;
 					} finally {

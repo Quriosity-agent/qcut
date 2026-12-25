@@ -1,3 +1,4 @@
+import { zoomEntrance } from "./layer-zoom-entrance.js";
 import { faultEntrance } from "./layer-fault-entrance.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
@@ -19,6 +20,7 @@ export interface SequencePlan {
 	stages: readonly Buffer[];
 }
 const builders = {
+	"zoom-entrance": zoomEntrance,
 	"fault-entrance": faultEntrance,
 	"dynamic-trails": dynamicTrails,
 };

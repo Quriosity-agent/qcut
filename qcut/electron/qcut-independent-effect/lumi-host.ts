@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 export const LUMI_HOST = "qcut-independent-effect-gl";
+const cameraFile = "qcut-effect-camera.dylib";
 const source = "electron/qcut-independent-effect/lumi-gl.mm";
 const execute = promisify(execFile);
 
@@ -35,6 +36,23 @@ export async function compileLumiHost({
 			outputPath,
 		],
 		{ timeout: 90000 }
+	);
+	await execute(
+		"/usr/bin/xcrun",
+		[
+			"clang",
+			"-O2",
+			"-std=c11",
+			"-ffp-contract=off",
+			"-fvisibility=hidden",
+			"-dynamiclib",
+			"-install_name",
+			"@rpath/" + cameraFile,
+			join(projectRoot, "electron/qcut-independent-effect/face-epnp.c"),
+			"-o",
+			join(dirname(outputPath), cameraFile),
+		],
+		{ timeout: 30000 }
 	);
 	return outputPath;
 }
@@ -122,4 +140,10 @@ export function lumiBinary() {
 		throw error;
 	});
 	return building;
+}
+
+// Resolve only alongside the application helper, never from a downloaded model pack.
+export async function faceCameraLibrary() {
+	const file = join(dirname(await lumiBinary()), cameraFile);
+	return existsSync(file) ? file : undefined;
 }

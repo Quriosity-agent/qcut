@@ -35,7 +35,7 @@ function harness({
 	backend,
 }: {
 	timeoutMs?: number;
-	backend?: "cpu" | "coreml" | "v50";
+	backend?: "cpu" | "coreml" | "v50" | "portrait-effect";
 } = {}) {
 	const child = Object.assign(new EventEmitter(), {
 		stdin: new PassThrough(),
@@ -53,7 +53,7 @@ function harness({
 		child as unknown as ReturnType<typeof spawn>
 	);
 	const worker = startSkinWorker({
-		short: backend === "v50" ? 360 : 128,
+		short: backend === "v50" || backend === "portrait-effect" ? 360 : 128,
 		paths,
 		timeoutMs,
 		backend,
@@ -67,6 +67,28 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 describe("independent skin model inputs", () => {
+	it("requests the dedicated portrait effect profile only with a 360 blit", async () => {
+		const backend = "portrait-effect";
+		expect(() => startSkinWorker({ paths, backend, short: 192 })).toThrow(
+			/360/
+		);
+		expect(spawn).not.toHaveBeenCalled();
+		const { worker } = harness({ backend });
+		try {
+			const args = vi.mocked(spawn).mock.calls[0][1];
+			expect(args).toEqual([
+				"-B",
+				"-s",
+				paths.script,
+				"360",
+				expect.stringContaining("filter-scenes"),
+				backend,
+			]);
+		} finally {
+			await worker.dispose();
+		}
+	});
+
 	it("rejects only the unsupported v5.0 frame and accepts the next pinned frame", async () => {
 		vi.stubEnv("QCUT_FILTER_SKIN_BACKEND", "independent");
 		vi.spyOn(profiles, "configuredV50Root").mockReturnValue("/v50");

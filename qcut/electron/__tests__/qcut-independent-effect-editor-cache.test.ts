@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createEditorEffectRenderer } from "../qcut-independent-effect/editor.js";
+import { SEEK_PLAYER_PRESETS } from "../qcut-independent-effect/seek-player-presets.js";
 import { PLATE_PRESETS } from "../qcut-independent-effect/plate-presets.js";
 import { openEffectSession } from "../qcut-independent-effect/session.js";
 import type { IndependentEffectFrameRequest } from "../jianying-effect/jianying-effect-contract.js";
@@ -20,15 +21,15 @@ function fixture() {
 	const live = new Set<number>();
 	let peak = 0;
 	const close = vi.fn(async () => {});
-	const draw = vi.fn(() => {});
+	const draw = vi.fn<({ spectrum }: { spectrum?: Float32Array }) => void>();
 	vi.mocked(openEffectSession).mockImplementation(async ({ settings }) => {
 		const id = opened.push(settings.definition.effectId);
 		live.add(id);
 		peak = Math.max(peak, live.size);
 		return {
-			draw: ({ input }) => {
+			draw: ({ input, spectrum }) => {
 				drawn.push(id);
-				draw();
+				draw({ spectrum });
 				return input;
 			},
 			close: async () => {
@@ -98,6 +99,47 @@ function plates({
 }
 
 describe("independent editor session cache", () => {
+	it("passes a validated spectrum through both still and timeline draws", async () => {
+		const { renderer, draw } = fixture();
+		const { effectId, packageHash } = SEEK_PLAYER_PRESETS[0];
+		const render = ({
+			still,
+			spectrum,
+		}: {
+			still: boolean;
+			spectrum: Float32Array;
+		}) =>
+			renderer.frame({
+				request: {
+					width: 2,
+					height: 2,
+					rgba: new Uint8Array(16),
+					frameRate: 30,
+					still,
+					effects: [
+						{
+							effectId: "jy-effect-" + effectId,
+							packageHash,
+							frame: 0,
+							durationSeconds: 2,
+							spectrum,
+						},
+					],
+				},
+			});
+		const spectrum = new Float32Array(47).fill(0.25);
+		await render({ still: true, spectrum });
+		await render({ still: false, spectrum });
+		expect(draw.mock.calls).toEqual([[{ spectrum }], [{ spectrum }]]);
+		expect(() => render({ still: true, spectrum: spectrum.slice(1) })).toThrow(
+			/player audio/
+		);
+		expect(() =>
+			render({ still: false, spectrum: new Float32Array(47).fill(Number.NaN) })
+		).toThrow(/player audio/);
+		expect(draw).toHaveBeenCalledTimes(2);
+	});
+
 	it("warms four distinct decoders once and preserves layer order on queued frames", async () => {
 		const { frame, opened, closed, drawn, renderer } = fixture();
 		await Promise.all([

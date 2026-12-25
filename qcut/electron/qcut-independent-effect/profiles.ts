@@ -1,3 +1,7 @@
+import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
+import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
+import { PORTRAIT_PROFILES } from "./portrait-presets.js";
+import { TEMPLATE_PROFILES } from "./multi-input-plan.js";
 import { SEEK_PRESETS } from "./seek-presets.js";
 import { SWEEP_PRESETS } from "./sweep-presets.js";
 import { MAGNIFIER_PRESETS } from "./magnifier-presets.js";
@@ -112,6 +116,10 @@ const profiles = [
 	...PULSE_PRESETS,
 	...LENS_PRESETS,
 	...LUMI_PRESETS,
+	...TEMPLATE_PROFILES,
+	...FACE_PROP_PROFILES,
+	...LUMI_FACE_PROFILES,
+	...PORTRAIT_PROFILES,
 ];
 
 export function effectControls({ profile }: { profile: PresetControls }) {
@@ -131,12 +139,16 @@ export function independentEffectLibrary({
 	vignetteInstalled = false,
 	ramps = new Set<string>(),
 	plates = new Set<string>(),
+	templates = new Set<string>(),
+	vision = new Set<string>(),
 	lumi = new Set<string>(),
 	sequences = new Set<string>(),
 }: {
 	vignetteInstalled?: boolean;
 	ramps?: ReadonlySet<string>;
 	plates?: ReadonlySet<string>;
+	templates?: ReadonlySet<string>;
+	vision?: ReadonlySet<string>;
 	lumi?: ReadonlySet<string>;
 	sequences?: ReadonlySet<string>;
 } = {}): {
@@ -153,7 +165,10 @@ export function independentEffectLibrary({
 		},
 		{ id: "39264", name: "DV", panel: "effects2", categoryIds: ["39264"] },
 		{ id: "34204", name: "装饰", panel: "face-prop", categoryIds: ["34204"] },
+		{ id: "38501", name: "挡脸", panel: "face-prop", categoryIds: ["38501"] },
+		{ id: "34205", name: "头饰", panel: "face-prop", categoryIds: ["34205"] },
 		{ id: "31759", name: "情绪", panel: "face-prop", categoryIds: ["31759"] },
+		{ id: "40521", name: "克隆", panel: "face-prop", categoryIds: ["40521"] },
 		{ id: "34207", name: "身体", panel: "face-prop", categoryIds: ["34207"] },
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
 		{ id: "39539", name: "扭曲", panel: "effects2", categoryIds: ["39539"] },
@@ -179,24 +194,34 @@ export function independentEffectLibrary({
 		{ id: "15502", name: "Bling", panel: "effects2", categoryIds: ["15502"] },
 		{ id: "21924", name: "爱心", panel: "effects2", categoryIds: ["21924"] },
 		{ id: "39241", name: "金粉", panel: "effects2", categoryIds: ["39241"] },
+		{
+			id: "5913750",
+			name: "其他",
+			panel: "effects2",
+			categoryIds: ["5913750"],
+		},
 		{ id: "40390", name: "其他", panel: "effects2", categoryIds: ["40390"] },
 	];
 	const effects = profiles.map((profile): JianyingEffectDefinition => {
 		const { name, effectId, resourceId, packageHash, category, kind } = profile;
 		const ready =
-			profile.family === "lumi" ||
-			profile.family === "magnifier" ||
-			profile.family === "seek"
-				? lumi.has(effectId)
-				: profile.family === "sequence"
-					? sequences.has(kind)
-					: profile.family === "plate"
-						? plates.has(kind)
-						: kind === "vignette"
-							? vignetteInstalled
-							: profile.family !== "color" ||
-								kind === "chromatic-offset" ||
-								ramps.has(kind);
+			profile.family === "face-prop" || profile.family === "portrait-effect"
+				? vision.has(effectId)
+				: profile.family === "template"
+					? templates.has(effectId)
+					: profile.family === "lumi" ||
+							profile.family === "magnifier" ||
+							profile.family === "seek"
+						? lumi.has(effectId)
+						: profile.family === "sequence"
+							? sequences.has(kind)
+							: profile.family === "plate"
+								? plates.has(kind)
+								: kind === "vignette"
+									? vignetteInstalled
+									: profile.family !== "color" ||
+										kind === "chromatic-offset" ||
+										ramps.has(kind);
 		return {
 			id: `jy-effect-${effectId}`,
 			name,
@@ -207,7 +232,11 @@ export function independentEffectLibrary({
 			packagePath: "",
 			categoryIds: [category],
 			defaultDurationMs:
-				profile.family === "base" ? 3000 : (profile.defaultDurationMs ?? 3000),
+				profile.family === "base"
+					? 3000
+					: "defaultDurationMs" in profile
+						? (profile.defaultDurationMs ?? 3000)
+						: 3000,
 			adjustParameters: effectControls({ profile }),
 			access:
 				profile.family === "plate" || ("vip" in profile && profile.vip)
@@ -218,17 +247,21 @@ export function independentEffectLibrary({
 				? {}
 				: {
 						unsupportedReason:
-							profile.family === "lumi" ||
-							profile.family === "magnifier" ||
-							profile.family === "seek"
-								? "Requires the QCut macOS GPU helper and matching local effect material."
-								: profile.family === "sequence"
-									? "Install the matching image sequence in the QCut effect cache."
-									: profile.family === "plate"
-										? "Install the matching video texture in the QCut effect cache."
-										: kind === "vignette"
-											? "Install the matching vignette mask in the QCut effect cache."
-											: "Install the matching color ramp in the QCut effect cache.",
+							profile.family === "face-prop" ||
+							profile.family === "portrait-effect"
+								? "Requires the macOS GPU helper, matching effect material and local vision models in Model Manager."
+								: profile.family === "template" ||
+										profile.family === "lumi" ||
+										profile.family === "magnifier" ||
+										profile.family === "seek"
+									? "Requires the QCut macOS GPU helper and matching local effect material."
+									: profile.family === "sequence"
+										? "Install the matching image sequence in the QCut effect cache."
+										: profile.family === "plate"
+											? "Install the matching video texture in the QCut effect cache."
+											: kind === "vignette"
+												? "Install the matching vignette mask in the QCut effect cache."
+												: "Install the matching color ramp in the QCut effect cache.",
 					}),
 			requiresAlgorithm: false,
 			installed: ready,

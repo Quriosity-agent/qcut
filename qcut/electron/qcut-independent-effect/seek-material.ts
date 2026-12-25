@@ -1,3 +1,27 @@
+import { openGlassCountdown } from "./layer-glass-countdown.js";
+import { openLoFi } from "./layer-lo-fi.js";
+import { openNewspaper } from "./layer-newspaper.js";
+import { openPiano } from "./layer-piano.js";
+import { openRippleStrobe } from "./layer-ripple-strobe.js";
+import { openGoldStars } from "./layer-gold-stars.js";
+import { openPrismImpact } from "./layer-prism-impact.js";
+import { openDust } from "./scene-dust.js";
+import { openStarZoom } from "./seek-starlight.js";
+import { openCollapse } from "./scene-collapse.js";
+import { openStackedWindows } from "./layer-stacked-windows.js";
+import { openHeartSweep } from "./layer-heart-sweep.js";
+import { openCCD } from "./seek-ccd.js";
+import { isSpin, openSpin } from "./seek-spin.js";
+import { openFilmShake } from "./seek-film-shake.js";
+import { openPixelShock } from "./seek-pixel-shock.js";
+import { openDoubleGlow } from "./seek-double-glow.js";
+import { openBass } from "./scene-bass.js";
+import { openRoundMonitor } from "./seek-round-monitor.js";
+import { openWindow } from "./layer-window.js";
+import { openWaterfall } from "./seek-waterfall.js";
+import { openNeon } from "./scene-neon.js";
+import { openPixelSort } from "./seek-pixel-sort.js";
+import { openPlayer } from "./seek-player.js";
 import { isSequenced, openSequenced } from "./layer-sequenced.js";
 import { isVibration, openVibration } from "./layer-vibration.js";
 import { isSceneAlbum, openSceneAlbum } from "./scene-album.js";
@@ -445,6 +469,30 @@ export async function openSeekSession({
 		return openLayerPanels({ ...session, kind: profile.kind });
 	if (isRecorder(profile.kind))
 		return openRecorder({ ...session, kind: profile.kind });
+	if (isSpin(profile.kind)) return openSpin({ ...session, kind: profile.kind });
+	if (profile.kind === "film-shake") return openFilmShake(session);
+	if (profile.kind === "pixel-shock") return openPixelShock(session);
+	if (profile.kind === "double-glow") return openDoubleGlow(session);
+	if (profile.kind === "bass-glitch") return openBass(session);
+	if (profile.kind === "round-monitor") return openRoundMonitor(session);
+	if (profile.kind === "butterfly-window") return openWindow(session);
+	if (profile.kind === "waterfall") return openWaterfall(session);
+	if (profile.kind === "glass-countdown") return openGlassCountdown(session);
+	if (profile.kind === "lo-fi") return openLoFi(session);
+	if (profile.kind === "newspaper-tear") return openNewspaper(session);
+	if (profile.kind === "piano-flow") return openPiano(session);
+	if (profile.kind === "ripple-strobe") return openRippleStrobe(session);
+	if (profile.kind === "gold-stars") return openGoldStars(session);
+	if (profile.kind === "prism-impact") return openPrismImpact(session);
+	if (profile.kind === "dust-assemble") return openDust(session);
+	if (profile.kind === "starlight-zoom") return openStarZoom(session);
+	if (profile.kind === "scene-collapse") return openCollapse(session);
+	if (profile.kind === "stacked-windows") return openStackedWindows(session);
+	if (profile.kind === "heart-sweep") return openHeartSweep(session);
+	if (profile.kind === "ccd") return openCCD(session);
+	if (profile.kind === "neon-countdown") return openNeon(session);
+	if (profile.kind === "pixel-sort") return openPixelSort(session);
+	if (profile.kind === "spectrum-player") return openPlayer(session);
 	if (isPulse(profile.kind))
 		return openPulse({ ...session, kind: profile.kind });
 	if (isCountdown(profile.kind))

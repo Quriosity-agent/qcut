@@ -12,8 +12,8 @@
 		},
 		{
 			"path": "research/algorithm_frame.py",
-			"bytes": 4020,
-			"sha256": "2138aa24ffa7d8cafe588c38f1960e6c5ebf3dca23aec96a65cb956a394b5d14",
+			"bytes": 5805,
+			"sha256": "c14b9736d3e8534cad2bffe5e426b535397b8ffdb27b40f21d977c310d5651bb",
 			"sourceSha256": "2138aa24ffa7d8cafe588c38f1960e6c5ebf3dca23aec96a65cb956a394b5d14"
 		},
 		{
@@ -72,8 +72,8 @@
 		},
 		{
 			"path": "research/alignment_sequence.py",
-			"bytes": 15248,
-			"sha256": "a7728c26b9000c451979d1dbd0baf10efa2ef870f18b29087da7a3317b86cc3c",
+			"bytes": 17403,
+			"sha256": "894ba75080174b72aec94b68d060178b4a8ec7927911f1b4a6cc8fe1f7eeec6e",
 			"sourceSha256": "58d8fdd19f0be5128d1003186a394ebe6b68c072f2db8c6c6bdfe19d3598efb5"
 		},
 		{
@@ -90,8 +90,8 @@
 		},
 		{
 			"path": "research/alignment_transform.py",
-			"bytes": 5692,
-			"sha256": "aa7fa4961ac66c3f05cea8fbec283e8701c948accce09e7c6c5ace1fd8c3a723",
+			"bytes": 6676,
+			"sha256": "73bb339f2391d062a6a6ccba49972e8e78c0b22e2d31f50afd0950eafdb812f9",
 			"sourceSha256": "aa7fa4961ac66c3f05cea8fbec283e8701c948accce09e7c6c5ace1fd8c3a723"
 		},
 		{
@@ -2244,8 +2244,8 @@
 		},
 		{
 			"path": "research/body_face_start.py",
-			"bytes": 1501,
-			"sha256": "f9c2cf7f872b224ed2c046d7b113ab7114c65dadef4fdfa538304879d07664a4"
+			"bytes": 1644,
+			"sha256": "f27ed8f2a2aa4ab92beb9fed005df272adaea2716d8ccd68a0c3ddbd9b186e7f"
 		},
 		{
 			"path": "research/body_mesh_renderer.py",
@@ -2289,8 +2289,8 @@
 		},
 		{
 			"path": "research/body_video_face_sequence.py",
-			"bytes": 9271,
-			"sha256": "ce9e3adb0326c515334c72d6db069c205cea09ef14125f761b76e1606a768d46"
+			"bytes": 9550,
+			"sha256": "2d3b0ff71c7ec96da46df38fbcaf2cf1810b8c8909671232cdfcaeec245724d3"
 		},
 		{
 			"path": "research/manual_body_zoom_geometry.py",
@@ -2414,8 +2414,8 @@
 		},
 		{
 			"path": "research/body_face_slots.py",
-			"bytes": 2035,
-			"sha256": "e9939c242fbe5a1610bed8cead66814b0e1c76f6907a2a02eb1f6d5447af8085"
+			"bytes": 2112,
+			"sha256": "f078623b44538820cbea32b50fab2478f4dea323aaa8542c4361ced3dba6faa7"
 		},
 		{
 			"path": "research/body_face_duplicates.py",
@@ -2734,13 +2734,13 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 6851,
-			"sha256": "ec51795515222deec04c576145849965a7d3eab00e6928732761906265a3a998"
+			"bytes": 7340,
+			"sha256": "683ba9f3c25e9d781cfd20b6db8570f387fe8af6cb9a399a0c341d05a4afbb28"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 2838,
-			"sha256": "d4885129aa24d21cbe87e4cf4809e4ccd0646cd092ce2720cb30e19e86ebdc7f"
+			"bytes": 3344,
+			"sha256": "b68564a4c573307b0e7cf34e61354a8319da016eab865044dc815873b8690c90"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 6521,
-			"sha256": "2452c3e21d59090010abef8bec1bbddc281534f143a56ef4f147fdf30c1fed5a"
+			"bytes": 7240,
+			"sha256": "753f11092b448e9e850f94e8aef252db13b11defbe7f929778fea9a0dd4a4e2c"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -2796,6 +2796,81 @@
 			"path": "research/tests/test_body_video_models.py",
 			"bytes": 3138,
 			"sha256": "ca6b3e3b18fdb81b7fcc942e1f21d18203b35684615c8a8c015b7973d4a1e4c3"
+		},
+		{
+			"path": "research/effect_face_worker.py",
+			"bytes": 9563,
+			"sha256": "1681bcd9899b99f9e047ca120ae588a82ed11f6907fcdfe48e921235223aafa7"
+		},
+		{
+			"path": "research/tests/test_effect_face_worker.py",
+			"bytes": 13716,
+			"sha256": "e04b2938fbfc3caa4c04b20cc6199164947274190027889fe527ed6730685a11"
+		},
+		{
+			"path": "research/filter_portrait_head.py",
+			"bytes": 2801,
+			"sha256": "7d11716302b5d974a29ab0521b69d0f0841757feed61c22fc6135a339cc15c63"
+		},
+		{
+			"path": "research/tests/test_filter_portrait_head.py",
+			"bytes": 4750,
+			"sha256": "cf68c3d944ef7655287e2b9f98579dc62bae2e1b7827cbb4440b35753eb8f584"
+		},
+		{
+			"path": "research/tests/test_algorithm_frame.py",
+			"bytes": 4430,
+			"sha256": "afaffa3ce8028f7eb20fbfb56f7396962f4c06d7d839be312eeb9a5bff4d614d"
+		},
+		{
+			"path": "research/effect_face_camera.py",
+			"bytes": 8198,
+			"sha256": "90722aed2f7977a241de7bfd605a121d5ba9a213f8931ae92dcf5f1319794550"
+		},
+		{
+			"path": "research/tests/test_effect_face_camera.py",
+			"bytes": 5304,
+			"sha256": "8d7e195e66fa0ef379bb852ae7c618101edf09b8d57ebc210d060e67b3f527e6"
+		},
+		{
+			"path": "research/effect_face_alignment.py",
+			"bytes": 4532,
+			"sha256": "7a0b74524501cbc5675c0256b6dd87dfa8f1de758ec6b423466fd90922150131"
+		},
+		{
+			"path": "research/effect_face_ssd.py",
+			"bytes": 4315,
+			"sha256": "5852c0d76859c3b8e2e144ac7bbf8fa76836003cefd9898ec9c8fe51ebe279cd"
+		},
+		{
+			"path": "research/tests/test_effect_face_alignment.py",
+			"bytes": 6181,
+			"sha256": "ab3772d3f8c048860c19c02b1a6437ae3fadff6efa2fc79521a1d6f72decd683"
+		},
+		{
+			"path": "research/tests/test_effect_face_partial.py",
+			"bytes": 6983,
+			"sha256": "f920c8ed87423e77de0950d13419db41f469fc0132f374b463fa35f3ad0eed62"
+		},
+		{
+			"path": "research/tests/test_effect_face_ssd.py",
+			"bytes": 3675,
+			"sha256": "643f00a13acf3cbba06bc6d340a96643aae9ea1ec2080b5807c7e9747401dd49"
+		},
+		{
+			"path": "research/tests/test_effect_face_transform.py",
+			"bytes": 1794,
+			"sha256": "24eeb56961bb74384bd59ff65ccdc5ee060ac6d500afaa348a42e58f1455e0f8"
+		},
+		{
+			"path": "research/effect_face_epnp.py",
+			"bytes": 4041,
+			"sha256": "c59154febf4e14a90907ad9a3e21be9aadbd4ec1a9d09037f703e30c09750fba"
+		},
+		{
+			"path": "research/tests/test_effect_face_epnp.py",
+			"bytes": 3546,
+			"sha256": "863c1f7cb0ee90539b11e6fd8964c4f6a074ce3a7f9b9d1c425da69b93c455ec"
 		}
 	],
 	"importPatches": [
@@ -3704,6 +3779,59 @@
 		{
 			"files": ["research/setup.sh"],
 			"reason": "Keep the validated OpenCV 4.12 optical flow implementation and resolve its declared NumPy dependency with the rest of the Python environment. Verify dependencies before running inference."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py",
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_scene_worker.py",
+				"research/filter_portrait.py"
+			],
+			"reason": "Share local face alignment and portrait sampling with the independent effect renderer."
+		},
+		{
+			"files": [
+				"research/filter_portrait_head.py",
+				"research/tests/test_filter_portrait_head.py"
+			],
+			"reason": "Add optional portrait presence scoring for video effects using a private classification head."
+		},
+		{
+			"files": [
+				"research/tests/test_algorithm_frame.py",
+				"research/effect_face_camera.py",
+				"research/tests/test_effect_face_camera.py",
+				"research/algorithm_frame.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py",
+				"research/filter_portrait.py",
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_portrait_head.py"
+			],
+			"reason": "Match effect detector sizing and portrait masks, and support optional calibrated face projection."
+		},
+		{
+			"files": [
+				"research/alignment_sequence.py",
+				"research/alignment_transform.py",
+				"research/body_face_slots.py",
+				"research/body_face_start.py",
+				"research/body_video_face_sequence.py",
+				"research/effect_face_alignment.py",
+				"research/effect_face_camera.py",
+				"research/effect_face_epnp.py",
+				"research/effect_face_ssd.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_alignment.py",
+				"research/tests/test_effect_face_camera.py",
+				"research/tests/test_effect_face_epnp.py",
+				"research/tests/test_effect_face_partial.py",
+				"research/tests/test_effect_face_ssd.py",
+				"research/tests/test_effect_face_transform.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Support optional SSD detection, 120 px acquisition, full and partial tracking, and calibrated projection in the effect worker."
 		}
 	],
 	"sourceWorkingTreeStatus": [

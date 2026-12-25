@@ -1,3 +1,8 @@
+import { glowCurtain, curtainSession } from "./layer-flight-curtain.js";
+import { chromaticFlight } from "./layer-flight-chromatic.js";
+import { flashFlight } from "./layer-flight-shutter.js";
+import { LAYER_FLIGHT_CURTAIN_PRESETS } from "./layer-flight-curtain-presets.js";
+import { LAYER_FLIGHT_CASCADE_PRESETS } from "./layer-flight-cascade-presets.js";
 import { rebound } from "./layer-flight-rebound.js";
 import { prismShake } from "./layer-flight-prism.js";
 import { orbitGlow } from "./layer-flight-spin.js";
@@ -14,12 +19,18 @@ import { materialStages } from "./seek-graph.js";
 import { compositeLastLayer } from "./source-composite.js";
 import { LAYER_FLIGHT_PRESETS } from "./layer-flight-presets.js";
 
-export type FlightKind = (typeof LAYER_FLIGHT_PRESETS)[number]["kind"];
+const flightPresets = [
+	...LAYER_FLIGHT_PRESETS,
+	...LAYER_FLIGHT_CASCADE_PRESETS,
+	...LAYER_FLIGHT_CURTAIN_PRESETS,
+] as const;
+export type FlightKind = (typeof flightPresets)[number]["kind"];
 export function isFlight(kind: string): kind is FlightKind {
-	return LAYER_FLIGHT_PRESETS.some((p) => p.kind === kind);
+	return flightPresets.some((p) => p.kind === kind);
 }
 export interface FlightPlan {
 	graph: LayerGraph;
+	frameRate?: number;
 	kind: FlightKind;
 	width: number;
 	height: number;
@@ -29,6 +40,9 @@ export interface FlightPlan {
 }
 
 const builders = {
+	"glow-curtain": glowCurtain,
+	"color-shake": chromaticFlight,
+	"flash-flight": flashFlight,
 	"glow-rebound": rebound,
 	"prism-shake": prismShake,
 	"orbit-glow": orbitGlow,
@@ -56,6 +70,7 @@ export async function openFlight({
 }: LayerSession & { kind: FlightKind }) {
 	const { width, height, values, data } = session;
 	const plan = flightGraph({
+		frameRate: session.frameRate,
 		kind,
 		width,
 		height,
@@ -64,6 +79,8 @@ export async function openFlight({
 		stages: materialStages(session),
 	});
 	const renderer = await openLayerSession({ ...session, ...plan });
+	if (kind === "glow-curtain")
+		return curtainSession({ renderer, speed: values[1] });
 	if (kind !== "smooth-flight") return renderer;
 	return smoothFlightSession({ renderer, session });
 }

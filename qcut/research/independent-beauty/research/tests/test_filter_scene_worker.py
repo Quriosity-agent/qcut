@@ -14,17 +14,29 @@ from filter_scene_worker import HEADER, SceneSegmenter, load_session, serve, sky
 
 
 class PortraitTests(unittest.TestCase):
-    def test_two_blit_profiles_keep_the_same_network_shape(self):
+    def test_blit_profiles_keep_the_same_network_shape(self):
         frame = np.zeros((480, 854, 4), dtype=np.uint8)
         frame[:, :, 2] = 200
         frame[:, 432:440, 0] = 255
         first = prepare(rgba=frame, short=360)
         other = prepare(rgba=frame, short=192)
+        np.testing.assert_array_equal(prepare(rgba=frame, short=128), other)
+        self.assertEqual(prepare(rgba=np.zeros((640, 480, 4), np.uint8), short=128).shape, (176, 128, 3))
         self.assertEqual(first.shape, (128, 224, 3))
         self.assertEqual(first.shape, other.shape)
         self.assertTrue(np.all(first[..., 0] == 200))
         self.assertFalse(np.array_equal(first, other))
         self.assertEqual(prepare(rgba=frame.transpose(1, 0, 2), short=192).shape, (224, 128, 3))
+
+    def test_effect_classifies_once_and_filter_keeps_both_passes(self):
+        probability = np.ones((64, 64), np.float32)
+        probability[26:38, 26:38] = .4
+        with patch("filter_portrait.classify", wraps=classify) as classify_calls:
+            refine(probability=probability, previous=None, single_pass=True)
+            self.assertEqual(classify_calls.call_count, 1)
+            classify_calls.reset_mock()
+            refine(probability=probability, previous=None)
+            self.assertEqual(classify_calls.call_count, 2)
 
     def test_bounds_expand_with_aspect_and_large_regions_use_the_frame(self):
         def crop(bounds):

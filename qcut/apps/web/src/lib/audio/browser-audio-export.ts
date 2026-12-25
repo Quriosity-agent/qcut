@@ -177,14 +177,13 @@ async function scheduleClip({
 }) {
 	const { element, buffer } = clip;
 	const startTime = Math.max(0, element.startTime);
-	const duration = Math.max(
-		0,
-		Math.min(
-			getMediaTimelineDuration(element, fps),
-			context.length / context.sampleRate - startTime
-		)
+	// A partial mix (e.g. a player spectrum) must not move the clip's fade-out.
+	const duration = getMediaTimelineDuration(element, fps);
+	const scheduledDuration = Math.min(
+		duration,
+		context.length / context.sampleRate - startTime
 	);
-	if (duration <= 0) return;
+	if (scheduledDuration <= 0) return;
 
 	// Both are pure functions of the element, so they can be resolved before
 	// the graph exists — which is what lets a fully disabled reverb skip its
@@ -398,7 +397,7 @@ async function scheduleClip({
 	);
 	if (sourceDuration <= 0) return;
 	source.start(startTime, trimStart, sourceDuration);
-	source.stop(startTime + duration);
+	source.stop(startTime + scheduledDuration);
 }
 
 /** Loads the pitch worklet into `context` when any clip needs it. */

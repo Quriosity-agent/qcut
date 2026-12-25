@@ -1,5 +1,7 @@
+import { openVisionSession } from "./vision-session.js";
+import { openMultiSession } from "./multi-input-session.js";
 import { openSignalSession } from "./signal-material.js";
-import { hasLumiHost } from "./lumi-host.js";
+import { faceCameraLibrary, hasLumiHost } from "./lumi-host.js";
 import { openSeekSession } from "./seek-material.js";
 import { cameraWorkerKind, openCameraSession } from "./camera-session.js";
 import { openLumiSession } from "./lumi-session.js";
@@ -19,6 +21,8 @@ export type EffectSessionSettings = Parameters<
 	typeof resolveEffectSettings
 >[0] & { frameRate: number };
 interface SessionFrame {
+	spectrum?: Float32Array;
+	slots?: readonly Uint8Array[];
 	input: Uint8Array;
 	seconds: number;
 	duration: number;
@@ -60,6 +64,20 @@ export async function openEffectSession({
 	const { width, height, frameRate } = settings;
 	const { profile, value, secondaryValue, values } =
 		resolveEffectSettings(settings);
+	if (profile.family === "face-prop" || profile.family === "portrait-effect")
+		return openVisionSession({
+			cameraLibrary:
+				profile.family === "face-prop" ? await faceCameraLibrary() : undefined,
+			profile,
+			width,
+			height,
+			frameRate,
+			values,
+			signal,
+			initialFrame,
+		});
+	if (profile.family === "template")
+		return openMultiSession({ profile, width, height, signal, ratio: value });
 	const cameraKind = cameraWorkerKind({ profile });
 	if (cameraKind) {
 		const camera = await openCameraSession({

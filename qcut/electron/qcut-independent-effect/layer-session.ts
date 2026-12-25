@@ -152,6 +152,17 @@ export function layerElapsed({
 }) {
 	return (Math.round(seconds * 1e6) / 1e6) * speed;
 }
+export function pastLayerEnd({
+	seconds,
+	speed,
+	activeUntil,
+}: {
+	seconds: number;
+	speed: number;
+	activeUntil: number;
+}) {
+	return layerElapsed({ seconds, speed }) > activeUntil;
+}
 export async function openLayerSession({
 	profile,
 	width,
@@ -161,21 +172,37 @@ export async function openLayerSession({
 	signal,
 	graph,
 	captureLayer,
+	atlases = [],
 	clips = profile.clips ?? [],
 	timing: requestedTiming = {},
+	localTime = compositionTime,
 	images,
 	video,
 	premultiply,
 }: GraphSession & {
 	graph: LayerGraph;
 	captureLayer?: number;
+	atlases?: readonly { width: number; height: number; pixels: Buffer }[];
 	premultiply?: Premultiply;
 	frameRate: number;
 	clips?: readonly LayerClip[];
 	timing?: LayerTiming;
+	localTime?: typeof compositionTime;
 	images?: (frame: FrameTime) => number[];
 	video?: (frame: FrameTime) => number[];
 }) {
+	for (const { width: columns, height: rows, pixels } of atlases) {
+		if (
+			!Number.isInteger(columns) ||
+			!Number.isInteger(rows) ||
+			columns < 1 ||
+			rows < 1 ||
+			columns > 4096 ||
+			rows > 4096 ||
+			pixels.length !== columns * rows * 4
+		)
+			throw new RangeError("Invalid effect data texture.");
+	}
 	const { duration: cycle = layerCycle(profile), loopStart = 0 } =
 		requestedTiming;
 	const timing = { ...requestedTiming, duration: cycle };
@@ -210,6 +237,7 @@ export async function openLayerSession({
 					...stills.textures,
 					...(streams?.textures ?? []),
 					...videos.textures,
+					...atlases.map(({ width, height }) => ({ width, height })),
 				],
 				passes: graph.passes,
 				history:
@@ -219,15 +247,19 @@ export async function openLayerSession({
 				extendedClock: true,
 				clockSlots: graph.clockSlots,
 			},
-			pixels: [...stills.pixels, ...graph.geometry],
+			pixels: [
+				...stills.pixels,
+				...atlases.map((t) => t.pixels),
+				...graph.geometry,
+			],
 			bypass:
 				activeUntil === undefined
 					? undefined
-					: ({ seconds }) => layerElapsed({ seconds, speed }) > activeUntil,
-			prepare: async ({ seconds, duration }) => {
+					: ({ seconds }) => pastLayerEnd({ seconds, speed, activeUntil }),
+			prepare: async ({ seconds, duration, spectrum }) => {
 				const elapsed = layerElapsed({ seconds, speed });
-				const time = compositionTime({ elapsed, cycle, speed, loopStart });
-				const frame = { seconds, duration, time };
+				const time = localTime({ elapsed, cycle, speed, loopStart });
+				const frame = { seconds, duration, time, spectrum };
 				const clocksData = graph.timing(frame);
 				const timing =
 					captureLayer === undefined

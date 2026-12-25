@@ -1,3 +1,7 @@
+import {
+	scheduleTemplates,
+	type RenderTemplateSource,
+} from "./independent-template-inputs";
 import type { RenderContext } from "./export-engine-renderer";
 import { COMPOSITION_CANVAS_CONTEXT_SETTINGS } from "./composition-canvas-context";
 import {
@@ -43,12 +47,14 @@ export function independentCanvasLayers({
 	context,
 	currentTime,
 	sequenceId,
+	renderSource,
 	replay,
 }: {
 	context: RenderContext;
 	currentTime: number;
 	sequenceId?: string;
 	replay?: Replay;
+	renderSource?: RenderTemplateSource;
 }) {
 	const requests = independentRequests({ tracks: context.tracks });
 	if (!requests.length) return;
@@ -77,7 +83,16 @@ export function independentCanvasLayers({
 			context: layer,
 			currentTime,
 			replay,
-			selection: { effects, sequenceId: id, clip: target !== undefined },
+			selection: {
+				effects: await scheduleTemplates({
+					context: layer,
+					effects,
+					requests,
+					render: renderSource,
+				}),
+				sequenceId: id,
+				clip: target !== undefined,
+			},
 		});
 	}
 	return {

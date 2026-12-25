@@ -11,6 +11,44 @@ describe("material sequence files", () => {
 			"light.0011.png",
 		]);
 	});
+	it("resolves irregular source numbering without accepting arbitrary filenames", () => {
+		const mixed = {
+			prefix: "dyj",
+			frames: 3,
+			startIndex: 9,
+			numberWidths: [2, 3, 2],
+		};
+		expect(sequenceNames({ profile: mixed })).toEqual([
+			"dyj09.png",
+			"dyj010.png",
+			"dyj11.png",
+		]);
+		for (const numberWidths of [
+			[2, 2],
+			[1, 0, 2],
+			[1, 2.5, 2],
+			[2, 128, 2],
+		])
+			expect(() =>
+				sequenceNames({ profile: { ...mixed, numberWidths } })
+			).toThrow("widths");
+	});
+	it("reuses the verified texture loader for unnumbered single sprites", () => {
+		const image = { singleFile: true, frames: 1, prefix: "hat_red" };
+		expect(sequenceNames({ profile: image })).toEqual(["hat_red.png"]);
+		for (const invalid of [
+			{ frames: 2 },
+			{ prefix: "../hat" },
+			{ prefix: "" },
+			{ startIndex: 1 },
+			{ fileNumbers: [1] },
+			{ numberWidths: [1] },
+		]) {
+			expect(() =>
+				sequenceNames({ profile: { ...image, ...invalid } })
+			).toThrow("Invalid static");
+		}
+	});
 	it("supports ordered JPEG strips with repeated source frames", () => {
 		expect(
 			sequenceNames({

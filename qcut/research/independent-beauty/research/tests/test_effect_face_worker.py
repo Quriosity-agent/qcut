@@ -1,0 +1,292 @@
+import io
+import sys
+from pathlib import Path
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from effect_face_worker import packet, serve
+
+
+class EffectFaceTest(unittest.TestCase):
+    def setUp(self):
+        self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
+                         metadata=dict(yaw=[1], pitch=[2]), rolls=[3])
+
+    def test_pixels_pose_and_loss(self):
+        results = iter([self.face, None])
+        sink = io.BytesIO()
+        serve(source=io.BytesIO(bytes(2 * 8 * 16 * 4)), sink=sink, width=8, height=16,
+              detect=lambda **_: next(results))
+        a, b = np.frombuffer(sink.getvalue(), "<f4").reshape(2, 216)
+        np.testing.assert_equal(a, [1] + [2, 4] * 106 + [1, 2, 3])
+        np.testing.assert_equal(b, np.zeros_like(a))
+
+    def test_invalid_face(self):
+        for points in (np.zeros((2, 106, 2)), np.full((1, 106, 2), np.nan)):
+            with self.assertRaises(ValueError):
+                packet(result={**self.face, "faces": points}, width=8, height=16)
+
+    def test_incomplete_input(self):
+        with self.assertRaises(EOFError):
+            serve(source=io.BytesIO(b"abc"), sink=io.BytesIO(), width=1, height=1,
+                  detect=lambda **_: None)
+
+
+class TrackedPropsTest(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import Mock, patch
+        import body_video_face_sequence as video
+
+        self.rgba = np.zeros((100, 100, 4), np.uint8)
+        self.engines = []
+        self.detector = Mock()
+        self.detector.detect.return_value = {"rects": np.array([[10, 10, 20, 30]], np.float32)}
+
+        def setup(sequence, *, runtime):
+            sequence.root, sequence.assets, sequence.models = runtime / "research", {}, {}
+            sequence.detector = self.detector
+            sequence.reset()
+
+        def seed(*, box, **kwargs):
+            points = np.linspace(box[:2], box[:2] + box[2:], 106, dtype=np.float32)
+            heads = {"prob": np.array([.05, .95, 0]), "fc_yaw": np.array([5]), "fc_pitch": np.array([-8])}
+            result = {"points": points, "tracked": points}
+            engine = Mock()
+            engine.process.return_value = {**result, "heads": {120: heads}}
+            self.engines.append(engine)
+            return engine, {**result, "heads": {160: heads}}, {"mode": "update"}, (100, 100)
+
+        self.addCleanup(patch.stopall)
+        patch.object(video.BodyVideoFaceSequence, "__init__", setup).start()
+        patch.object(video, "start_video_face", side_effect=seed).start()
+
+    def detector_for(self, *, timeline):
+        from effect_face_worker import reader
+        return reader(root=Path("/unused/research"), width=100, height=100, timeline=timeline)
+
+    def test_video_keeps_pose_history_and_reacquires_at_detector_tick(self):
+        from body_face_policy import RejectedVideoFace
+
+        detect = self.detector_for(timeline=False)
+        self.assertIsNone(detect(rgba=self.rgba))
+        first = detect(rgba=self.rgba)
+        second = detect(rgba=self.rgba)
+        self.assertLess(second["metadata"]["yaw"][0], first["metadata"]["yaw"][0])
+        self.engines[0].process.side_effect = RejectedVideoFace("lost", details={})
+        self.assertIsNone(detect(rgba=self.rgba))
+        self.assertEqual(self.detector.detect.call_count, 1)
+        self.assertIsNone(detect(rgba=self.rgba))
+        self.assertEqual(self.detector.detect.call_count, 2)
+        reacquired = detect(rgba=self.rgba)
+        np.testing.assert_equal(reacquired["metadata"]["yaw"], first["metadata"]["yaw"])
+
+    def test_timeline_publishes_first_tracked_subject_without_blank_preview(self):
+        self.detector.detect.return_value = {"rects": np.array([[10, 10, 20, 30], [60, 10, 20, 30]], np.float32)}
+        face = self.detector_for(timeline=True)(rgba=self.rgba)
+        self.assertEqual(len(self.engines), 2)
+        self.assertEqual(face["faces"].shape, (1, 106, 2))
+        self.assertLess(face["faces"][0, :, 0].max(), .5)
+
+
+class EffectCameraTest(unittest.TestCase):
+    def setUp(self):
+        self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
+                         metadata=dict(yaw=[1], pitch=[2]), rolls=[3], identifier=4)
+
+    def test_camera_appends_transform_without_changing_legacy_packet(self):
+        def camera(*, points):
+            np.testing.assert_array_equal(points, np.tile([2, 4], (106, 1)))
+            points.fill(0)
+            return np.arange(12, dtype=np.float64)
+
+        legacy = packet(result=self.face, width=8, height=16)
+        extended = packet(result=self.face, width=8, height=16, camera=camera)
+        self.assertEqual(len(legacy), 216 * 4)
+        self.assertEqual(extended[:len(legacy)], legacy)
+        np.testing.assert_array_equal(np.frombuffer(extended[len(legacy):], "<f4"), np.arange(12))
+
+    def test_reset_when_subject_lost_or_replaced(self):
+        from unittest.mock import Mock
+
+        camera = Mock(return_value=np.ones(12))
+        results = iter([self.face, self.face, {**self.face, "identifier": 7}, None, self.face])
+        sink = io.BytesIO()
+        serve(source=io.BytesIO(bytes(5 * 8 * 16 * 4)), sink=sink, width=8, height=16,
+              detect=lambda **_: next(results), camera=camera)
+        frames = np.frombuffer(sink.getvalue(), "<f4").reshape(5, 228)
+        np.testing.assert_array_equal(frames[3], np.zeros(228))
+        np.testing.assert_array_equal(frames[:, -1], [1, 1, 1, 0, 1])
+        self.assertEqual([i for i, c in enumerate(camera.call_args_list)
+                          if c.kwargs["points"] is None], [2, 4])
+
+    def test_missing_camera_output_is_zero_and_invalid_pose_fails(self):
+        from unittest.mock import Mock
+
+        part = packet(result=self.face, width=8, height=16, camera=Mock(return_value=None))
+        self.assertEqual(part[-48:], bytes(48))
+        self.assertNotEqual(part[:864], bytes(864))
+        for pose in (np.ones(11), np.ones((3, 4)), np.full(12, np.nan)):
+            with self.assertRaisesRegex(ValueError, "camera"):
+                packet(result=self.face, width=8, height=16, camera=Mock(return_value=pose))
+
+
+class EffectFaceGeometryTest(unittest.TestCase):
+    def test_native_algorithm_extents(self):
+        from effect_face_worker import effect_algorithm_size
+
+        for (width, height), expected in {
+            (1080, 1920): (128, 227),
+            (1920, 1080): (398, 224),
+            (480, 640): (168, 224),
+            (640, 480): (298, 224),
+            (640, 640): (224, 224),
+            (1080, 1919): (128, 227),
+            (480, 848): (128, 226),
+            (853, 480): (398, 224),
+            (150, 225): (149, 224),
+            (127, 480): (127, 480),
+            (130, 223): (130, 223),
+            (300, 208): (300, 208),
+            (84, 126): (84, 126),
+        }.items():
+            with self.subTest(width=width, height=height):
+                self.assertEqual(effect_algorithm_size(width=width, height=height), expected)
+
+    def test_algorithm_pixels_enter_detector_without_double_scaling(self):
+        from unittest.mock import patch
+
+        import body_video_face_sequence as video
+        from algorithm_frame import resize_rgba
+        from effect_face_worker import reader
+
+        source = np.random.default_rng(22).integers(0, 256, (1920, 1080, 4), dtype=np.uint8)
+        with patch.object(video.BodyVideoFaceSequence, "__init__", return_value=None), \
+             patch.object(video.BodyVideoFaceSequence, "update", return_value=(None, {})) as update:
+            detect = reader(root=Path("/unused/research"), width=1080, height=1920)
+            self.assertIsNone(detect(rgba=source))
+        np.testing.assert_array_equal(update.call_args.kwargs["algorithm"],
+                                      resize_rgba(frame=source, size=(128, 227)))
+
+
+class OptionalDetectorTest(unittest.TestCase):
+    def test_selection_requires_complete_bundle(self):
+        from tempfile import TemporaryDirectory
+        from effect_face_worker import specialized_models
+        from effect_face_ssd import MODEL_FILENAME
+        from effect_face_alignment import MODEL_SHA256
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertFalse(specialized_models(root=root))
+            detector = root / MODEL_FILENAME
+            detector.touch()
+            with self.assertRaisesRegex(ValueError, 'incomplete'):
+                specialized_models(root=root)
+            for name, _ in MODEL_SHA256.values():
+                (root / name).touch()
+            self.assertTrue(specialized_models(root=root))
+            detector.unlink()
+            try:
+                detector.symlink_to(root / 'missing')
+            except OSError:
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaisesRegex(ValueError, 'incomplete'):
+                specialized_models(root=root)
+
+    def test_lumi_uses_its_own_capture_size_independent_of_timeline_warmup(self):
+        from effect_face_worker import effect_algorithm_size
+        for canvas, expected in [
+            ((480, 640), (480, 640)), ((1080, 1920), (360, 640)), ((1920, 1080), (1137, 640)),
+            ((359, 1080), (359, 1080)), ((384, 1024), (360, 960)),
+        ]:
+            with self.subTest(canvas=canvas):
+                self.assertEqual(effect_algorithm_size(width=canvas[0], height=canvas[1], lumi=True), expected)
+
+
+class ManagedFrameTest(unittest.TestCase):
+    def test_commands_keep_canvas_coordinates_and_reset_both_histories(self):
+        from unittest.mock import Mock
+
+        face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
+                    metadata=dict(yaw=[1], pitch=[2]), rolls=[3], identifier=1)
+        detect = Mock(side_effect=[face, {**face, "identifier": 2}])
+        camera = Mock(return_value=None)
+        sink = io.BytesIO()
+        data = b'S' + bytes(128 * 224 * 4) + b'RF' + bytes(256 * 448 * 4)
+        serve(source=io.BytesIO(data), sink=sink, width=256, height=448,
+              detect=detect, camera=camera, managed=True)
+        self.assertEqual([c.kwargs['rgba'].shape for c in detect.call_args_list],
+                         [(224, 128, 4), (448, 256, 4)])
+        detect.reset.assert_called_once_with()
+        self.assertEqual([c.kwargs['points'] is None for c in camera.call_args_list],
+                         [False, True, False])
+        frame = packet(result=face, width=256, height=448, camera=lambda **_: None)
+        self.assertEqual(sink.getvalue(), frame + b'R' + frame)
+
+    def test_unknown_and_truncated_commands_fail_without_a_packet(self):
+        for stream, error in [(b'!', ValueError), (b'S', EOFError), (b'Fabc', EOFError)]:
+            with self.subTest(stream=stream):
+                sink = io.BytesIO()
+                with self.assertRaises(error):
+                    serve(source=io.BytesIO(stream), sink=sink, width=4, height=4,
+                          detect=lambda **_: None, managed=True)
+                self.assertEqual(sink.getvalue(), b'')
+
+
+class MultiFaceTest(unittest.TestCase):
+    def setUp(self):
+        self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
+                         metadata=dict(yaw=[1], pitch=[2]), rolls=[3], identifier=4)
+        self.other = {**self.face, "identifier": 7, "rolls": [5]}
+
+    def test_secondary_keeps_camera_on_promotion_and_resets_on_managed_reuse(self):
+        from unittest.mock import Mock
+
+        class Camera:
+            age = 0
+
+            def __call__(self, *, points):
+                self.age = self.age + 1 if points is not None else 0
+                return np.full(12, self.age)
+
+        detect = Mock(side_effect=[[self.face, self.other], [self.other], [self.other], None])
+        source = io.BytesIO((b'F' + bytes(4)) * 2 + b'R' + (b'F' + bytes(4)) * 2)
+        sink = io.BytesIO()
+        serve(source=source, sink=sink, width=1, height=1, detect=detect, camera=Camera(),
+              managed=True, multi_face=True)
+        sink.seek(0)
+
+        def read():
+            return np.frombuffer(sink.read(2 * 228 * 4), "<f4").reshape(2, 228)
+
+        both, one = read(), read()
+        np.testing.assert_equal(both[:, 215], [3, 5])
+        np.testing.assert_equal(both[:, -1], [1, 1])
+        np.testing.assert_equal(one[:, -1], [2, 0])
+        self.assertFalse(one[1].any())
+        self.assertEqual(sink.read(1), b'R')
+        np.testing.assert_equal(read()[:, -1], [1, 0])
+        self.assertFalse(read().any())
+        self.assertEqual(sink.read(), b'')
+
+    def test_dual_capture_rotates_landscape_detector_extent(self):
+        from effect_face_worker import effect_algorithm_size
+        for width, height, expected in [(960, 640, (640, 426)), (1024, 768, (640, 480)),
+                                        (1920, 1080, (640, 360)), (1080, 1920, (360, 640))]:
+            self.assertEqual(effect_algorithm_size(width=width, height=height, lumi=True, multi_face=True), expected)
+
+    def test_without_camera_or_secondary(self):
+        sink = io.BytesIO()
+        serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+              detect=lambda **_: [self.face], multi_face=True)
+        self.assertEqual(sink.getvalue(), packet(result=self.face, width=1, height=1) + bytes(216 * 4))
+
+    def test_duplicate_or_excess_slots_do_not_write_partial_frames(self):
+        for faces in [[self.face, self.face], [self.face, self.other, {**self.face, "identifier": 9}]]:
+            sink = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, 'slots'):
+                serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+                      detect=lambda **_: faces, multi_face=True)
+            self.assertFalse(sink.getvalue())

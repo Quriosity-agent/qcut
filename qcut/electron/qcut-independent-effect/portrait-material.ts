@@ -1,0 +1,246 @@
+import { portraitLumiGraph } from "./portrait-lumi.js";
+import { portraitVideoGraph } from "./portrait-video.js";
+import { hasLayerClips, openLayerClips } from "./layer-video.js";
+import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
+import { auraGraph } from "./aura-graph.js";
+import { instantBlurGraph } from "./instant-blur.js";
+import { lumiBinary } from "./lumi-host.js";
+import { openFrameWorker } from "./lumi-session.js";
+import { portraitEdgeGraph } from "./portrait-edge.js";
+import { portraitLayerGraph } from "./portrait-layer.js";
+import { portraitOverlayGraph } from "./portrait-overlay.js";
+import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
+import { portraitSequenceGraph } from "./portrait-sequence.js";
+import { portraitThermalGraph } from "./portrait-thermal.js";
+import { historyStep } from "./seek-graph.js";
+import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
+import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
+
+type Portrait = (typeof PORTRAIT_PROFILES)[number];
+
+export async function portraitMaterial({
+	profile,
+	signal,
+}: {
+	profile: Portrait;
+	signal?: AbortSignal;
+}) {
+	const { effectId, packageHash } = profile;
+	const load = ({
+		segments,
+		size,
+		sha256,
+	}: {
+		segments: readonly string[];
+		size: number;
+		sha256: string;
+	}) =>
+		readEffectAsset({
+			effectId,
+			packageHash,
+			segments: [...segments],
+			size,
+			sha256,
+			signal,
+		});
+	const images =
+		profile.kind === "aura"
+			? [{ ...profile.noise, width: 125, height: 125 }]
+			: "images" in profile
+				? profile.images
+				: [];
+	const [script, shaders, pixels, sequences, validClips] = await Promise.all([
+		load(profile.script),
+		Promise.all(profile.shaders.map(load)),
+		Promise.all(images.map(load)),
+		"streams" in profile ? hasTextureSequences({ profile }) : true,
+		"clips" in profile ? hasLayerClips({ profile }) : true,
+	]);
+	if (
+		!validClips ||
+		!sequences ||
+		!script ||
+		!shaders.every((b) => b !== null) ||
+		!pixels.every((b) => b !== null)
+	)
+		return null;
+	return {
+		script,
+		shaders,
+		pixels,
+		textures: images.map(({ width, height }) => ({ width, height })),
+	};
+}
+
+export async function openPortrait({
+	profile,
+	width,
+	height,
+	values,
+	signal,
+	frameRate,
+	first,
+	readMask,
+}: {
+	profile: Portrait;
+	width: number;
+	height: number;
+	values: readonly (number | undefined)[];
+	signal: AbortSignal;
+	frameRate: number;
+	first: Pick<SkinMaskFrame, "width" | "height">;
+	readMask: () => SkinMaskFrame;
+}) {
+	const [assets, file] = await Promise.all([
+		portraitMaterial({ profile, signal }),
+		lumiBinary(),
+	]);
+	if (!assets) throw new Error("Missing or invalid portrait effect material.");
+	const { width: maskWidth, height: maskHeight } = first;
+	const options = {
+		width,
+		height,
+		maskWidth,
+		maskHeight,
+		values,
+		shaders: assets.shaders,
+		script: assets.script,
+	};
+	const temporal =
+		profile.kind === "portrait-thermal"
+			? portraitThermalGraph({
+					...options,
+					gradient: profile.images.length > 1,
+				})
+			: profile.kind === "aura"
+				? auraGraph({
+						...options,
+						noiseWidth: assets.textures[0].width,
+						noiseHeight: assets.textures[0].height,
+					})
+				: undefined;
+	const layers =
+		profile.kind === "portrait-layer"
+			? portraitLayerGraph({ ...options, profile })
+			: undefined;
+	const sequence =
+		profile.kind === "portrait-sequence"
+			? portraitSequenceGraph({ ...options, profile })
+			: undefined;
+	const overlay =
+		profile.kind === "portrait-overlay" || profile.kind === "sound-wave"
+			? portraitOverlayGraph({ ...options, profile, frameRate })
+			: undefined;
+	const streams =
+		"streams" in profile
+			? await openTextureSequences({ profile, width, height, signal })
+			: undefined;
+	if ("streams" in profile && profile.streams.length && !streams)
+		throw new Error("Missing portrait animation.");
+	const video =
+		profile.kind === "portrait-video"
+			? portraitVideoGraph({ ...options, profile, frameRate })
+			: profile.kind === "portrait-lumi"
+				? portraitLumiGraph({ ...options, profile, frameRate })
+				: undefined;
+	const graph =
+		video ??
+		temporal ??
+		layers ??
+		sequence ??
+		overlay ??
+		(profile.kind === "rgb-outline" || profile.kind === "backdrop-trail"
+			? portraitEdgeGraph({ ...options, kind: profile.kind })
+			: instantBlurGraph(options));
+	const pixels = await Promise.all(
+		assets.textures.map(({ width, height }, i) =>
+			decodeEffectImage({
+				bytes: assets.pixels[i],
+				pixels: width * height,
+				signal,
+			})
+		)
+	);
+	const step = historyStep({ frameRate });
+	const plane = Buffer.alloc(maskWidth * maskHeight * 4);
+	const expanded = new Uint32Array(
+		plane.buffer,
+		plane.byteOffset,
+		plane.length / 4
+	);
+	const clips =
+		"clips" in profile && profile.clips.length
+			? await openLayerClips({ profile, clips: profile.clips, signal })
+			: undefined;
+	try {
+		const worker = openFrameWorker({
+			width,
+			height,
+			signal,
+			file,
+			pixels: [...pixels, ...graph.geometry],
+			material: {
+				textures: [
+					{ width: maskWidth, height: maskHeight, stream: true },
+					...assets.textures,
+					...(streams?.textures ?? []),
+					...(clips?.textures ?? []),
+				],
+				passes: graph.passes,
+				clockSlots: graph.clockSlots,
+				extendedClock: true,
+				...(temporal ? { history: temporal.history } : {}),
+			},
+			prepare: async ({ seconds, duration }) => {
+				const mask = readMask();
+				if (
+					mask.orientation !== "top-left" ||
+					mask.width !== maskWidth ||
+					mask.height !== maskHeight ||
+					mask.bytes.length !== expanded.length
+				)
+					throw new Error("Unexpected portrait matte layout.");
+				for (let i = 0; i < expanded.length; i++)
+					expanded[i] = mask.bytes[i] * 0x01010101;
+				const stamp = { seconds, duration };
+				const change = step(stamp);
+				const clock = temporal
+					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
+					: [graph.timing({ ...stamp, time: seconds })];
+				const chunks = [...clock, Buffer.of(1), plane];
+				if (!streams && !clips) return chunks;
+				const frames = video?.indices(stamp);
+				const [updates, changeSet] = await Promise.all([
+					streams?.prepare({
+						seconds,
+						timing: clock[0],
+						indices: overlay
+							? [overlay.at(stamp).index]
+							: (sequence?.indices(stamp) ??
+								layers?.indices(stamp) ??
+								frames?.streams),
+					}),
+					clips?.prepare({ indices: frames?.clips ?? [] }),
+				]);
+				changeSet?.commit();
+				return [
+					...chunks,
+					...(updates?.slice(1) ?? []),
+					...(changeSet?.packets ?? []),
+				];
+			},
+		});
+		if (!clips) return worker;
+		let closing: Promise<void> | undefined;
+		return {
+			...worker,
+			close() {
+				closing ??= Promise.all([worker.close(), clips.close()]).then(() => {});
+				return closing;
+			},
+		};
+	} catch (error) {
+		await clips?.close();
+		throw error;
+	}
+}

@@ -1,0 +1,218 @@
+"""Tracked effect landmarks in top-left input pixels, pose in radians."""
+import sys
+from copy import copy
+from pathlib import Path
+
+import numpy as np
+
+
+def packet(*, result, width, height, camera=None):
+    values = np.zeros(216, dtype="<f4")
+    if result is not None:
+        points = np.asarray(result["faces"])
+        if points.shape != (1, 106, 2):
+            raise ValueError("expected one 106 point face")
+        values[0] = 1
+        values[1:213:2] = points[0, :, 0] * width
+        values[2:213:2] = (1 - points[0, :, 1]) * height
+        metadata = result["metadata"]
+        values[-3:] = (metadata["yaw"][0], metadata["pitch"][0], result["rolls"][0])
+        if not np.isfinite(values).all():
+            raise ValueError("nonfinite landmark or pose")
+    if camera is None:
+        return values.tobytes()
+    transform = np.zeros(12, dtype="<f4")
+    if result is None:
+        camera(points=None)
+    else:
+        if "algorithm_size" in result:
+            pose = camera(points=result["camera_points"], algorithm_size=result["algorithm_size"])
+        else:
+            pixels = result.get("camera_points")
+            pose = camera(points=values[1:213].reshape(106, 2).copy() if pixels is None else pixels)
+        if pose is not None:
+            pose = np.asarray(pose, dtype="<f4")
+            if pose.shape != (12,) or not np.isfinite(pose).all():
+                raise ValueError("invalid effect camera transform")
+            transform = pose
+    return values.tobytes() + transform.tobytes()
+
+
+def effect_algorithm_size(*, width, height, lumi=False, multi_face=False):
+    # Paired captures rotate the declared blit to match the canvas.
+    min_width, min_height = (360, 640) if lumi else (128, 224)
+    if multi_face and width > height:
+        min_width, min_height = min_height, min_width
+    if width <= min_width or height <= min_height:
+        return width, height
+    if width * min_height >= height * min_width:
+        return width * min_height // height, min_height
+    return min_width, height * min_width // width
+
+
+def specialized_models(*, root):
+    from effect_face_alignment import MODEL_SHA256
+    from effect_face_ssd import MODEL_FILENAME
+
+    paths = [root / MODEL_FILENAME, *(root / name for name, _ in MODEL_SHA256.values())]
+    if not any(path.exists() or path.is_symlink() for path in paths):
+        return False
+    if any(path.is_symlink() or not path.is_file() for path in paths):
+        raise ValueError("incomplete effect face model bundle")
+    return True
+
+
+def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False):
+    from algorithm_frame import resize_rgba
+    from body_face_metadata import FaceMetadata
+    from body_face_slots import BodyFaceSlot
+    from body_video_face_sequence import BodyVideoFaceSequence
+
+    specialized = specialized_models(root=root)
+    # Some Seek effects detect on every frame with the smaller 128x224 blit.
+    continuous_capture = specialized and (lumi or continuous_detection)
+
+    class EffectSlot(BodyFaceSlot):
+        def accept(self, *, result, size):
+            super().accept(result=result, size=size)
+            if self.new:
+                self.filter = FaceMetadata()
+            else:
+                self.pose = self.filter.update(result, size=size)
+            if specialized:
+                from alignment_sequence import partial_effect_face
+                from effect_face_alignment import accept_effect
+
+                head = result['heads']['seed120' if self.new else 120]
+                self.confidence = accept_effect(probability=head['prob'], seed=self.new, partial=self.engine.partial)
+                yaw = head['fc_yaw'].item() if self.new else self.filter.current[0]
+                self.engine.partial = partial_effect_face(points=self.points, size=size, yaw=yaw, previous=self.engine.partial)
+
+    class EffectSequence(BodyVideoFaceSequence):
+        slot_class = EffectSlot
+        # A timeline seek must show its first image. Normal video publishes
+        # the seed on the following frame and rechecks loss at detector ticks.
+        continuous_detection = continuous_capture
+        warmup_seed = timeline and not continuous_detection
+        retry_on_loss = False
+
+        def _load_models(self):
+            if not specialized:
+                return super()._load_models()
+            from effect_face_alignment import load_effect_alignment
+            from effect_face_ssd import EffectFaceDetector, MODEL_FILENAME
+
+            self.detector = EffectFaceDetector(model=self.root / MODEL_FILENAME)
+            self.models = load_effect_alignment(root=self.root)
+
+    sequence = EffectSequence(runtime=root.parent)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
+
+    def detect(*, rgba):
+        algorithm = rgba if rgba.shape[:2] == (size[1], size[0]) else resize_rgba(frame=rgba, size=size)
+        data, _ = sequence.update(algorithm=algorithm)
+        if data is None:
+            return None
+        published = sorted((s for s in sequence.slots if s.active and not s.new), key=lambda s: s.identifier)
+
+        def subject(index):
+            slot = published[index]
+            return {"faces": data["faces"][index:index+1], "rolls": data["rolls"][index:index+1],
+                    "metadata": slot.pose, "identifier": slot.identifier, "camera_points": slot.points.copy(),
+                    "algorithm_size": size}
+
+        if not multi_face:
+            return subject(0)
+        indices = range(len(published))
+        if len(published) > 2:
+            def area(i):
+                box = published[i].box
+                return box[2] * box[3]
+            indices = sorted(sorted(indices, key=area, reverse=True)[:2])
+        return [subject(i) for i in indices]
+
+    detect.reset = sequence.reset
+    return detect
+
+
+def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False):
+    cameras = {}
+    previous = None
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
+    while True:
+        command = source.read(1) if managed else b'F'
+        if not command:
+            return
+        if command == b'R':
+            detect.reset()
+            cameras.clear()
+            if camera is not None:
+                camera(points=None)
+            previous = None
+            sink.write(b'R')
+            sink.flush()
+            continue
+        if command not in (b'S', b'F'):
+            raise ValueError("invalid effect frame command")
+        w, h = size if command == b'S' else (width, height)
+        length = w * h * 4
+        data = source.read(length)
+        if not data and not managed:
+            return
+        if len(data) != length:
+            raise EOFError("truncated effect frame")
+        rgba = np.frombuffer(data, np.uint8).reshape(h, w, 4)
+        result = detect(rgba=rgba)
+        if multi_face:
+            # Slot 1 can move to slot 0 without losing its camera history.
+            # Copies share immutable calibration but own their solver state.
+            subjects = result or []
+            active = {}
+            packets = []
+            for face in subjects:
+                identifier = face["identifier"]
+                if identifier in active or len(active) >= 2:
+                    raise ValueError("invalid effect face slots")
+                tracker = cameras.get(identifier)
+                if tracker is None and camera is not None:
+                    tracker = copy(camera)
+                    tracker(points=None)
+                active[identifier] = tracker
+                packets.append(packet(result=face, width=width, height=height, camera=tracker))
+            cameras = active
+            if len(packets) < 2:
+                blank = packet(result=None, width=width, height=height, camera=camera)
+                packets.extend([blank] * (2 - len(packets)))
+            sink.write(b"".join(packets))
+        else:
+            current = result.get("identifier") if result is not None else None
+            # A different slot can take over without an intervening empty frame.
+            if camera is not None and previous is not None and current is not None and previous != current:
+                camera(points=None)
+            previous = current
+            sink.write(packet(result=result, width=width, height=height, camera=camera))
+        del data, rgba, result
+        sink.flush()
+
+
+if __name__ == "__main__":
+    w, h = map(int, sys.argv[1:3])
+    if min(w, h) < 1 or max(w, h) > 4096 or w * h > 1920 * 1080:
+        raise ValueError("invalid effect dimensions")
+    root = Path(sys.argv[3])
+    flags = sys.argv[4:]
+    camera = None
+    if "--face-camera" in flags:
+        from effect_face_camera import load_camera
+
+        solve = None
+        if "--camera-library" in flags:
+            from effect_face_epnp import load_solver
+
+            solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
+        camera = load_camera(root=root, width=w, height=h, solve=solve)
+    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
+          multi_face="--multi-face" in flags, managed="--managed-frames" in flags, lumi="--lumi-face" in flags,
+          detect=reader(root=root, width=w, height=h, timeline="timeline" in flags,
+                        multi_face="--multi-face" in flags,
+                        lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags))

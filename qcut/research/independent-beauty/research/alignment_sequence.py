@@ -2,12 +2,13 @@
 
 Detector decisions, private decode tables and reset signals remain caller
 inputs. The owned-transform route derives the crop inverse from its rectangle
-and tracking matrices from its own 160 seed and 120 history.
+and tracking matrices from its own detector seed and 120 history.
 An owned Extra106 refinement may replace fresh-photo tracking input between
 the seed prediction and the reset prediction; filter history is retained.
 """
 import copy
 import hashlib
+from typing import NamedTuple
 
 import numpy as np
 
@@ -17,7 +18,7 @@ from alignment_decode import decode, normalized
 from alignment_infer import Stage1
 from alignment_sampling import signed_input
 from alignment_temporal import initialize, initialize_base, update, update_base
-from alignment_transform import points106, update_transform
+from alignment_transform import effect_acquisition_transform, needs_refresh, points106, update_transform
 
 FACE_KEYS = {"identity", "mode", "forward", "inverse", "order", "mean", "smoothing", "initialization"}
 OWNED_FACE_KEYS = (FACE_KEYS - {"forward", "inverse"}) | {"tracking_smoothing"}
@@ -33,7 +34,7 @@ def parameters(*, face):
     identity = face["identity"]
     if (not isinstance(identity, tuple) or len(identity) != 3
             or any(type(value) is not int or not 0 <= value < 2**53 for value in identity)
-            or face["mode"] not in ("seed-160", "reset-120", "update")):
+            or face["mode"] not in ("seed-160", "seed-effect", "reset-120", "update")):
         raise ValueError("typed face identity and explicit lifecycle mode required")
     profile = face["smoothing"]
     if (not isinstance(profile, list) or len(profile) != 2
@@ -51,6 +52,21 @@ def tracking_parameters(*, face):
     return profile
 
 
+class _EffectTransform(NamedTuple):
+    source: np.ndarray
+    forward: np.ndarray
+    inverse: np.ndarray
+
+
+def partial_effect_face(*, points, size, yaw, previous):
+    # Hysteresis keeps the partial head active until enough points are back in frame.
+    limits = np.array([10, 30] if abs(yaw) > 30 else [30, 50])
+    if previous:
+        limits = limits * 3 // 5
+    outside = (points < 0) | (points >= size)
+    return bool(np.any(outside.sum(axis=0) >= limits))
+
+
 class Sequence:
     def __init__(self, *, model_root, models=None, normalize_output=True, sampling_profile="fast"):
         if type(normalize_output) is not bool:
@@ -61,8 +77,10 @@ class Sequence:
         self.normalize_output = normalize_output
         self.models = ({size: Stage1(size=size, model=model_root / f"face-align-{size}.onnx") for size in (120, 160)}
                        if models is None else models.copy())
-        if set(self.models) != {120, 160}:
-            raise ValueError("both alignment models required")
+        if set(self.models) not in ({120, 160}, {120, "seed120", "partial120"}):
+            raise ValueError("complete alignment models required")
+        self.partial = False
+        self.effect_transform = None
         self.index = -1
         self.state = None
         self.identity = None
@@ -82,6 +100,12 @@ class Sequence:
         if state is None:
             raise ValueError("owned tracking filter initialization required")
         filtered, state = update(state=state, points=points, optimized=False)
+        if "seed120" in self.models and (self.index <= 0 or self.partial):
+            cached = self.effect_transform
+            if cached is not None and not needs_refresh(points=filtered, cached=cached.source, threshold=.2):
+                return cached, state, filtered, False
+            forward, inverse = effect_acquisition_transform(points=filtered)
+            return _EffectTransform(filtered.copy(), forward, inverse), state, filtered, True
         transform, refreshed = update_transform(state=None if initialize_filter else self.transform,
                                                 points=filtered, mean=face["mean"])
         return transform, state, filtered, refreshed
@@ -123,8 +147,8 @@ class Sequence:
         algorithm = resize_rgba(frame=rgba, size=size)
         if type(discarded_tracking) is not bool:
             raise ValueError("typed discarded tracking decision required")
-        if type(seed_only) is not bool or seed_only and (face is None or face.get('mode') != 'seed-160'):
-            raise ValueError('seed-only output requires explicit seed-160 mode')
+        if type(seed_only) is not bool or seed_only and (face is None or face.get('mode') not in ("seed-160", "seed-effect")):
+            raise ValueError('seed-only output requires explicit seed mode')
         result = {"algorithm": algorithm, "heads": {}, "tensors": {}, "points": None,
                   "normalized": None, "seed": None, "stage1": None, "tracked": None,
                   "forward": None, "inverse": None, "tracking_filtered": None,
@@ -132,7 +156,8 @@ class Sequence:
                   "native_seed_inverse_used": False, "tracking_filter_state": None}
         if face is None:
             if discarded_tracking:
-                if (discarded_forward is not None or self.transform is None or self.state is None
+                if (discarded_forward is not None or self.state is None
+                        or self.transform is None and self.effect_transform is None
                         or self.tracking_profile is None or self.decode_profile[0] != size):
                     raise ValueError("rejected tracking requires same-resolution owned history")
                 transform, tracking_state, filtered, refreshed = self.tracked_transform(points=self.tracking_points,
@@ -144,7 +169,8 @@ class Sequence:
             if discarded_forward is not None:
                 tensor = signed_input(frame=algorithm, forward=discarded_forward, profile=self.sampling_profile)
                 result["tensors"][120] = tensor
-                result["heads"][120] = self.models[120].infer(tensor=tensor)
+                result["heads"][120] = self.models["partial120" if self.partial else 120].infer(tensor=tensor)
+            self.partial, self.effect_transform = False, None
             self.state, self.identity, self.profile, self.decode_profile, self.index = None, None, None, None, index
             self.transform, self.tracking_state, self.tracking_points, self.tracking_profile = None, None, None, None
             return result
@@ -152,6 +178,7 @@ class Sequence:
             raise ValueError("discarded inference cannot carry an accepted face")
         profile = parameters(face=face)
         mode, identity = face["mode"], face["identity"]
+        seeding = mode in ("seed-160", "seed-effect")
         own_transform = owned_transform(face=face)
         track_profile = tracking_parameters(face=face) if own_transform else None
         if not isinstance(face["order"], np.ndarray) or not isinstance(face["mean"], np.ndarray):
@@ -162,10 +189,17 @@ class Sequence:
                 or self.state is not None and decode_profile != self.decode_profile
                 or self.state is None and identity in self.seen
                 or mode == "update" and self.state is None
-                or mode == "seed-160" and self.state is not None
+                or seeding and self.state is not None
                 or own_transform and self.state is not None and track_profile != self.tracking_profile["tracking_smoothing"]):
             raise ValueError("unobserved identity/parameter/initialization transition")
-        if mode == "seed-160":
+        if mode == "seed-effect":
+            if "seed120" not in self.models or not own_transform:
+                raise ValueError("effect initialization requires owned 120 models")
+            from effect_face_alignment import initialize_effect_face
+            initialize_effect_face(algorithm=algorithm, face=face, model=self.models["seed120"], result=result)
+        elif mode == "seed-160":
+            if 160 not in self.models:
+                raise ValueError("160 initialization model required")
             init = face["initialization"]
             expected_fields = {"call"} if own_transform else {"call", "inverse"}
             if not isinstance(init, dict) or set(init) != expected_fields:
@@ -198,9 +232,9 @@ class Sequence:
             return result
         transform, tracking_state = None, None
         if own_transform:
-            previous = result["seed"] if mode == "seed-160" else self.tracking_points
+            previous = result["seed"] if seeding else self.tracking_points
             transform, tracking_state, filtered, refreshed = self.tracked_transform(points=previous,
-                face=face, initialize_filter=mode == "seed-160")
+                face=face, initialize_filter=seeding)
             forward, inverse = transform.forward, transform.inverse
             result.update(tracking_filtered=filtered, transform_refreshed=refreshed, owned_tracking_transform=True,
                           tracking_filter_state=tracking_state)
@@ -208,13 +242,17 @@ class Sequence:
             forward, inverse = face["forward"], face["inverse"]
         result.update(forward=forward.copy(), inverse=inverse.copy())
         tensor = signed_input(frame=algorithm, forward=forward, profile=self.sampling_profile)
-        heads = self.models[120].infer(tensor=tensor)
+        heads = self.models["partial120" if self.partial else 120].infer(tensor=tensor)
         result["tensors"][120], result["heads"][120] = tensor, heads
-        stage, tracked = decode(raw=heads["fc_landmark_s1"].reshape(106, 2), order=face["order"],
-                                inverse=inverse, size=120, mean=face["mean"])
+        if self.partial:
+            from effect_face_alignment import absolute_effect_points
+            stage, tracked = absolute_effect_points(heads=heads, order=face["order"], inverse=inverse)
+        else:
+            stage, tracked = decode(raw=heads["fc_landmark_s1"].reshape(106, 2), order=face["order"],
+                                    inverse=inverse, size=120, mean=face["mean"])
         state = self.state
-        if mode in ("seed-160", "reset-120"):
-            state = initialize_base(points=result["seed"] if mode == "seed-160" else tracked,
+        if seeding or mode == "reset-120":
+            state = initialize_base(points=result["seed"] if seeding else tracked,
                 width=profile[0]["width"], height=profile[0]["height"],
                 escales=tuple(row["escale"] for row in profile), alphas=tuple(row["alpha"] for row in profile))
         points = tracked.copy()
@@ -224,7 +262,11 @@ class Sequence:
                       normalized=normalized(points=points, size=size) if self.normalize_output else None)
         self.state, self.identity, self.profile, self.index = state, identity, copy.deepcopy(profile), index
         self.decode_profile = decode_profile
-        self.transform, self.tracking_state = transform, tracking_state
+        self.tracking_state = tracking_state
+        if isinstance(transform, _EffectTransform):
+            self.effect_transform = transform
+        else:
+            self.transform = transform
         self.tracking_points = tracked.copy() if own_transform else None
         self.tracking_profile = copy.deepcopy(face) if own_transform else None
         self.seen.add(identity)

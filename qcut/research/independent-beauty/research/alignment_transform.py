@@ -9,6 +9,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from alignment_crop_transform import _solve_endpoints
 from alignment_sampling import inverse_forward
 from facefitting_input import fma32
 
@@ -79,6 +80,24 @@ def inverse_mapping(*, forward):
     if not np.isfinite(result).all() or np.max(np.abs(result)) > 32768:
         raise ValueError("mapping inverse exceeds budget")
     return result
+
+
+def effect_acquisition_transform(*, points):
+    # Acquisition and partial faces use two midpoints. Caching this
+    # transform would skip the next full mean-face fit.
+    (x, y), (u, v) = anchors(points=points)
+    matrix = np.array([[x, -y, 1, 0], [y, x, 0, 1], [u, -v, 1, 0], [v, u, 0, 1]], np.float32)
+    target = np.array([60, 60 - 120 / 7, 60, 60 + 120 / 7], np.float32)
+    scale, turn, tx, ty = _solve_endpoints(matrix=matrix, target=target)
+    forward = np.array([[scale, -turn, tx], [turn, scale, ty]], np.float32)
+    # The legacy two-anchor path divides in float32 before the translation.
+    norm = scale * scale + turn * turn
+    if not np.isfinite(norm) or norm < 1e-8:
+        raise ValueError("degenerate two-anchor transform")
+    a, b = scale / norm, turn / norm
+    inverse = np.array([[a, b, -(tx * a + ty * b)],
+                        [-b, a, tx * b - ty * a]], np.float32)
+    return forward, inverse
 
 
 def fit(*, source, target):

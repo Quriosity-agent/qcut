@@ -1,0 +1,173 @@
+import { FACE_COMPOSITIONS } from "./seek-face-compositions.js";
+import { FACE_INTERACTIONS } from "./seek-face-interactions.js";
+import { SEEK_FACE_PROFILES } from "./seek-face-presets.js";
+export const FACE_PROP_PROFILES = [
+	{
+		"family": "face-prop",
+		"kind": "face-prop",
+		"effectId": "7395461320050593064",
+		"name": "敲打",
+		"resourceId": "6986918523704447501",
+		"packageHash": "5824f54505eb17857ec163aef88fe3e7",
+		"category": "31759",
+		"vip": false,
+		"requiresMatte": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_size",
+		"secondaryDefault": 0.5,
+		"streams": [
+			{
+				"fps": 25,
+				"paletteAlpha": true,
+				"hold": false,
+				"strips": [
+					{
+						"width": 640,
+						"height": 550,
+						"directory": "AmazingFeature/seq/cz",
+						"prefix": "cz_",
+						"frames": 52,
+						"digits": 1,
+						"size": 1869084,
+						"sha256":
+							"540e3dc7fa9a4659ed50a7684cb06001142afb897a424d848a7c854bbbfacff1",
+					},
+				],
+			},
+		],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-prop",
+		"effectId": "7395460797691972899",
+		"name": "憔悴",
+		"resourceId": "6986160256103485989",
+		"packageHash": "a14400a6b53946a4566ac555c5af6d9a",
+		"category": "31759",
+		"vip": false,
+		"requiresMatte": false,
+		"slider": "effects_adjust_size",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_background_animation",
+		"secondaryDefault": 1,
+		"extraControls": [
+			{
+				"key": "effects_adjust_vertical_shift",
+				"defaultValue": 0.75,
+			},
+		],
+		"streams": [
+			{
+				"fps": 16,
+				"paletteAlpha": true,
+				"hold": true,
+				"strips": [
+					{
+						"width": 360,
+						"height": 256,
+						"directory": "AmazingFeature/seq/a_2",
+						"prefix": "a",
+						"frames": 11,
+						"digits": 1,
+						"size": 67250,
+						"sha256":
+							"64028febff315d1fe5b392d4cb64765605d9d191badac10a1e7a90b2bbc9bde4",
+					},
+				],
+			},
+			{
+				"fps": 10,
+				"paletteAlpha": true,
+				"hold": false,
+				"strips": [
+					{
+						"width": 332,
+						"height": 400,
+						"directory": "AmazingFeature/seq/b",
+						"prefix": "b_",
+						"frames": 25,
+						"digits": 1,
+						"size": 468822,
+						"sha256":
+							"a65f86eb738d3f6d542110a84294c25863c341e3135bc2e05755e301de94d104",
+					},
+				],
+			},
+			{
+				"fps": 10,
+				"paletteAlpha": true,
+				"hold": false,
+				"strips": [
+					{
+						"width": 248,
+						"height": 500,
+						"directory": "AmazingFeature/seq/a",
+						"prefix": "a_",
+						"frames": 25,
+						"digits": 1,
+						"size": 331972,
+						"sha256":
+							"48d0ba1edd4c21bec7eac2a5537c2a6044b415431ab9eda2762ef2709ea00202",
+					},
+				],
+			},
+		],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-prop",
+		"effectId": "7395460849734880546",
+		"name": "懵",
+		"resourceId": "6980272649066779143",
+		"packageHash": "fd8366e8871999977d0b40f1e4b1b98b",
+		"category": "31759",
+		"vip": false,
+		"requiresMatte": true,
+		"slider": "effects_adjust_background_animation",
+		"defaultValue": 1,
+		"secondarySlider": "sticker",
+		"secondaryDefault": 1,
+		"streams": [
+			{
+				"fps": 30,
+				"paletteAlpha": true,
+				"hold": true,
+				"strips": [
+					{
+						"width": 211,
+						"height": 320,
+						"directory": "AmazingFeature/seq/m",
+						"prefix": "m_",
+						"frames": 50,
+						"digits": 1,
+						"size": 1174428,
+						"sha256":
+							"4b15df80a60aac7dce108bc2a49d3613c397462b6799108f49d1974dceb94801",
+					},
+				],
+			},
+			{
+				"fps": 30,
+				"paletteAlpha": true,
+				"hold": true,
+				"strips": [
+					{
+						"width": 320,
+						"height": 320,
+						"directory": "AmazingFeature/seq/wh",
+						"prefix": "wh_",
+						"frames": 49,
+						"digits": 1,
+						"size": 480771,
+						"sha256":
+							"a51833c34a2607eb8c8babbfbf00ac9dffb816e3c5cc9cc0c56b3eaf39f210b3",
+					},
+				],
+			},
+		],
+	},
+	...SEEK_FACE_PROFILES,
+	...FACE_INTERACTIONS,
+	...FACE_COMPOSITIONS,
+] as const;

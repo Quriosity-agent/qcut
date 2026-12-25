@@ -34,15 +34,23 @@ class _AcceptedVideoModel:
 
 
 class BodyVideoFaceSequence:
+    slot_class = BodyFaceSlot
+    continuous_detection = False
+    warmup_seed = True
+    retry_on_loss = True
+
     def __init__(self, *, runtime):
         self.root = Path(runtime) / 'research'
-        self.policy = VideoFacePolicy(runtime=runtime)
+        self._load_models()
+        self.assets = load_assets(path=self.root / 'alignment-assets-v1.npz')
+        self.reset()
+
+    def _load_models(self):
+        self.policy = VideoFacePolicy(runtime=self.root.parent)
         self.detector = Detector(model=self.root / 'face-detector-dynamic.onnx')
         self.models = {size: _AcceptedVideoModel(owner=self, size=size,
                        model=Stage1(size=size, model=self.root / f'face-align-{size}.onnx', probability_heads=True))
                        for size in (120, 160)}
-        self.assets = load_assets(path=self.root / 'alignment-assets-v1.npz')
-        self.reset()
 
     def reset(self):
         self.slots = [BodyFaceSlot() for _ in range(FACE_SLOT_COUNT)]
@@ -104,7 +112,7 @@ class BodyVideoFaceSequence:
                     self.slots[slot_index].new = False
                 reasons.append(str(error))
                 continue
-            slot = BodyFaceSlot(engine=engine, face=face, identifier=self.next_identifier,
+            slot = self.slot_class(engine=engine, face=face, identifier=self.next_identifier,
                                 persistent_id=self.next_identifier)
             self.slots[slot_index] = slot
             self.next_identifier += 1
@@ -125,7 +133,7 @@ class BodyVideoFaceSequence:
         self.attempts = []
         receipt = {'status': 'tracked'}
         retry = False
-        if self.recovery.active:
+        if self.continuous_detection or self.recovery.active:
             self._track(algorithm=algorithm)
             retained = self._active_count()
             receipt.update(self._detect(algorithm=algorithm, keep=True, initialize_tracking=True))
@@ -135,8 +143,8 @@ class BodyVideoFaceSequence:
             if not scheduled and self.dimension_failure_pending:
                 receipt.update(self._detect(algorithm=algorithm, keep=False, initialize_tracking=True))
                 self.dimension_failure_pending = False
-            if failures or scheduled:
-                retry = bool(failures)
+            if scheduled or (self.retry_on_loss and failures):
+                retry = self.retry_on_loss and bool(failures)
                 receipt.update(self._detect(algorithm=algorithm, keep=True, initialize_tracking=retry))
                 receipt['status'] = 'redetected' if retry else 'tracked'
         elif scheduled:
@@ -176,7 +184,7 @@ class BodyVideoFaceSequence:
                     slot.resize(size=(width, height))
         self.size = (width, height)
         warmup = None
-        if self.frame_counter < 0:
+        if self.warmup_seed and self.frame_counter < 0:
             # Body export starts after the native same-image seed warmup.
             _, warmup = self._step(algorithm=algorithm)
         data, receipt = self._step(algorithm=algorithm)

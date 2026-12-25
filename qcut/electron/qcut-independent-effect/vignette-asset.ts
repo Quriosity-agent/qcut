@@ -1,3 +1,5 @@
+import { availableVision } from "./vision-session.js";
+import { availableTemplates } from "./multi-input-material.js";
 import { availableLumi } from "./lumi-material.js";
 import { availableSequences } from "./sequence-stream.js";
 import { availablePlates } from "./plate-stream.js";
@@ -25,18 +27,23 @@ async function maskPng({
 	});
 }
 export async function discoverIndependentEffects() {
-	const [masks, ramps, plates, sequences, lumi] = await Promise.all([
-		Promise.all(
-			["9-16", "3-4", "1-1", "4-3", "16-9"].map((ratio) =>
-				maskPng({ name: ratio + ".png" })
-			)
-		),
-		availableRamps(),
-		availablePlates(),
-		availableSequences(),
-		availableLumi(),
-	]);
+	const [masks, ramps, plates, sequences, lumi, templates, vision] =
+		await Promise.all([
+			Promise.all(
+				["9-16", "3-4", "1-1", "4-3", "16-9"].map((ratio) =>
+					maskPng({ name: ratio + ".png" })
+				)
+			),
+			availableRamps(),
+			availablePlates(),
+			availableSequences(),
+			availableLumi(),
+			availableTemplates(),
+			availableVision(),
+		]);
 	return independentEffectLibrary({
+		templates,
+		vision,
 		lumi,
 		vignetteInstalled: masks.every(Boolean),
 		sequences,
