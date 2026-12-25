@@ -3,6 +3,8 @@ import { PORTRAIT_LAYERS } from "./portrait-layer-presets.js";
 import { PORTRAIT_OVERLAYS } from "./portrait-overlay-presets.js";
 import { PORTRAIT_SEQUENCES } from "./portrait-sequence-presets.js";
 import { PORTRAIT_THERMAL } from "./portrait-thermal-presets.js";
+import { PORTRAIT_VIDEOS } from "./portrait-video-presets.js";
+import { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
 export const PORTRAIT_PROFILES = [
 	{
 		name: "瞬间模糊",
@@ -137,4 +139,6 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_OVERLAYS,
 	...PORTRAIT_SEQUENCES,
 	...PORTRAIT_LAYERS,
+	...PORTRAIT_VIDEOS,
+	...PORTRAIT_LUMI,
 ] as const;
