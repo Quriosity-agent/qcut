@@ -189,6 +189,63 @@ describe("independent visual effects", () => {
 		expect(stubs.renderer).not.toHaveBeenCalled();
 		expect(dispose).toHaveBeenCalledOnce();
 	});
+	it.each(
+		FACE_PROP_PROFILES.filter((p) => p.kind === "seek-face")
+	)("uses authored first-frame capture for $name", async (profile) => {
+		const close = vi.fn();
+		stubs.landmarks.mockReturnValue({ close });
+		const session = openVisionSession({
+			...options,
+			profile,
+			initialFrame: "native",
+			signal: new AbortController().signal,
+		});
+		expect(stubs.landmarks).toHaveBeenCalledWith(
+			expect.objectContaining({
+				lumi: profile.name !== "拽酷红眼",
+				initialFrame: "timeline",
+			})
+		);
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
+	});
+	it("preserves the background plate before acquisition and requests the full portrait detector", async () => {
+		const profile = LUMI_FACE_PROFILES.find((p) => p.material?.backdrop);
+		if (!profile) throw new Error("Expected a background material");
+		const bytes = Buffer.of(128);
+		stubs.mask.mockReturnValue({
+			render: async () => ({ width: 1, height: 1, bytes }),
+			dispose: vi.fn(),
+		});
+		stubs.landmarks.mockReturnValue({ read: async () => null, close: vi.fn() });
+		stubs.face.mockImplementation(
+			({
+				readFace,
+				faceAbsent,
+			}: {
+				readFace: () => Promise<unknown>;
+				faceAbsent: () => boolean;
+			}) => ({
+				close: vi.fn(),
+				async draw() {
+					expect(faceAbsent()).toBe(false);
+					expect(await readFace()).toEqual({ points: [], matte: bytes });
+					return frame.input;
+				},
+			})
+		);
+		const session = openVisionSession({
+			...options,
+			profile,
+			signal: new AbortController().signal,
+		});
+		await session.draw(frame);
+		expect(stubs.mask).toHaveBeenCalledWith({
+			backend: "portrait-effect",
+			short: 360,
+		});
+		await session.close();
+	});
 	it("seeds Lumi face capture on the first native frame", async () => {
 		const close = vi.fn();
 		stubs.landmarks.mockReturnValue({ close });
@@ -226,7 +283,9 @@ describe("independent visual effects", () => {
 			(profile.kind === "portrait-layer" &&
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
-			["instant-blur", "aura", "portrait-thermal"].includes(profile.kind);
+			["instant-blur", "aura", "portrait-thermal", "portrait-video"].includes(
+				profile.kind
+			);
 		expect(stubs.mask).toHaveBeenCalledWith(
 			compact
 				? { backend: "portrait", short: 128 }
