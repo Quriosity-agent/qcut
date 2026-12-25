@@ -37,6 +37,23 @@ describe("matte occluded portrait animations", () => {
 			[-1, 8, -1, -1, 3, 11, -1, -1]
 		);
 	});
+	it("keeps Lua speed in double precision at the fire animation boundary", () => {
+		for (const [frameRate, frame, index] of [
+			[2, 39, 0],
+			[4, 79, 0],
+			[10, 199, -1],
+			[24, 479, 25],
+			[30, 599, -1],
+		]) {
+			const graph = portraitOverlayGraph({
+				...settings,
+				profile: fire,
+				frameRate,
+			});
+			const sample = graph.at({ seconds: frame / frameRate });
+			expect(sample.visible ? sample.index : -1).toBe(index);
+		}
+	});
 	it("keeps the animated sequence behind the matte and changes the hue independently", () => {
 		const graph = portraitOverlayGraph({ ...settings, values: [1, 0.75] });
 		const [layer, composite] = graph.passes;
