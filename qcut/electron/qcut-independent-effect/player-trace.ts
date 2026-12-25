@@ -58,8 +58,11 @@ float curve(float x,float center){
    if(x<b.x){
     float span=b.x-a.x;
     float t=(center-a.x)/span;
+    // Recover the integer bin interval before normalizing a short ramp.
+    float bins=${PLAYER_BANDS - 1}.;
+    float u=clamp((center-a.x)*bins/round(span*bins),0.,1.);
     float slope=(a.x<.01||b.x>.99||span<.05)
-     ?smoothstep(a.x,b.x,center)
+     ?u*u*(3.-2.*u)
      :(b.y>a.y?ramp(t):1.-ramp(1.-t));
     return .2*mix(a.y,b.y,slope);
    }
