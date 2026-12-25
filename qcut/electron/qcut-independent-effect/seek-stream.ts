@@ -1,8 +1,7 @@
-import { decodeLayerPng } from "./rgba-texture.js";
-import { textureCache } from "./texture-cache.js";
-import { prepareIndexedPalette } from "./palette-texture.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
+import { prepareIndexedPalette, straightPalette } from "./palette-texture.js";
+import { decodeLayerPng } from "./rgba-texture.js";
 import { sequenceFrameIndex } from "./sequence.js";
 import { textureBytes } from "./sequence-material.js";
 import {
@@ -10,6 +9,7 @@ import {
 	loadVerifiedSequence,
 	type SequenceFiles,
 } from "./sequence-stream.js";
+import { textureCache } from "./texture-cache.js";
 
 interface Strip extends Omit<SequenceFiles, "effectId" | "packageHash"> {
 	width: number;
@@ -19,6 +19,7 @@ export interface TextureSequence {
 	fps: number;
 	indexed?: boolean;
 	paletteAlpha?: boolean;
+	straightAlpha?: boolean;
 	rgbaAlpha?: boolean;
 	hold?: boolean;
 	pingPongFrom?: number;
@@ -175,8 +176,13 @@ export async function openTextureSequences({
 						height: strip.height,
 						signal,
 					});
+				const indexed = sequence.straightAlpha
+					? straightPalette({ png })
+					: undefined;
 				const image = await loadImage(
-					sequence.paletteAlpha ? prepareIndexedPalette({ png }) : png
+					sequence.paletteAlpha
+						? prepareIndexedPalette({ png })
+						: (indexed?.indices ?? png)
 				);
 				signal.throwIfAborted();
 				if (image.width !== strip.width || image.height !== strip.height)
@@ -184,7 +190,8 @@ export async function openTextureSequences({
 				const context = canvas.getContext("2d");
 				context.clearRect(0, 0, strip.width, strip.height);
 				context.drawImage(image, 0, 0);
-				return Buffer.from(canvas.data());
+				const pixels = Buffer.from(canvas.data());
+				return indexed ? indexed.expand({ pixels }) : pixels;
 			}
 			return {
 				texture: { width: strip.width, height: strip.height, stream: true },
