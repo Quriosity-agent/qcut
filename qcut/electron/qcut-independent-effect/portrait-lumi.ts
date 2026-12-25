@@ -62,7 +62,8 @@ export function portraitLumiGraph({
 				const frame = Math.round(
 					remap({ progress: Math.min(3, t) / 30 }) * 30 * fps
 				);
-				return Math.max(0, Math.min(frames, frame) - 1);
+				// The held endpoint is a seek to the final PTS with the decoder still one frame behind.
+				return Math.max(0, Math.min(frames - 1, frame) - 1);
 			}
 			// The opening key spans 3..9 s, then only the 3..6 s range is repeated.
 			const calligraphy = layout === "calligraphy";
