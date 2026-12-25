@@ -5,6 +5,7 @@ import {
 	windowDisplayWidth,
 } from "../qcut-independent-effect/layer-window.js";
 import { LAYER_WINDOW_PRESETS } from "../qcut-independent-effect/layer-window-presets.js";
+import { layerVideoClock } from "../qcut-independent-effect/layer-session.js";
 import { contrastUniforms } from "../qcut-independent-effect/layer-contrast.js";
 
 const [{ clips }] = LAYER_WINDOW_PRESETS;
@@ -42,6 +43,15 @@ describe("window footage", () => {
 			expect(group[i].height).toBe(group[i + 1].height);
 			expect(group[i].file).not.toBe(group[i + 1].file);
 		}
+	});
+	it("seeks square overlays on the movie timescale at half-frame boundaries", () => {
+		const clocks = windowClips({ aspect: "1_1", clips }).map((clip) =>
+			layerVideoClock({ clip, timing: {}, frameRate: 12 })
+		);
+		const indices = ({ frame }: { frame: number }) =>
+			clocks.map((clock) => clock({ seconds: frame / 12 }).index);
+		expect(indices({ frame: 11 })).toEqual([27, 27, 27, 27, 27, 27, 26]);
+		expect(indices({ frame: 29 })).toEqual([72, 72, 71, 71, 72, 72, 71]);
 	});
 	it("uses the wide rear matte before the front pane", () => {
 		const wide = windowClips({ aspect: "2.35_1", clips });
