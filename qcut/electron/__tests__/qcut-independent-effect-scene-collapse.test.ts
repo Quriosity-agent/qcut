@@ -73,7 +73,7 @@ describe("collapse vertex animation", () => {
 	});
 });
 it.skipIf(process.platform !== "darwin")(
-	"wraps top-edge UVs before resolving translucent front-face coverage",
+	"wraps top-edge UVs and keeps the first coplanar surface in the resolve",
 	async () => {
 		const graph = layerGraph({ width: 4, height: 4 });
 		const points = Buffer.from(
@@ -88,7 +88,7 @@ void main(){gl_Position=vec4(pos,0.,1.);}`,
 				bytes: Buffer.from(`void main(){
  vec2 _p1 = vec2(1., 0.);
  _p1 = fract(_p1);
- gl_FragDepth=gl_FrontFacing?.25:.75;
+ gl_FragDepth=.25;
  pixel=gl_FrontFacing?vec4(_p1.y,_p1.x,0,.5):vec4(0,0,1,1);
 }`),
 			}),
