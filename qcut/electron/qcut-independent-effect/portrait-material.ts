@@ -1,3 +1,6 @@
+import { portraitLumiGraph } from "./portrait-lumi.js";
+import { portraitVideoGraph } from "./portrait-video.js";
+import { hasLayerClips, openLayerClips } from "./layer-video.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
 import { auraGraph } from "./aura-graph.js";
 import { instantBlurGraph } from "./instant-blur.js";
@@ -43,18 +46,18 @@ export async function portraitMaterial({
 	const images =
 		profile.kind === "aura"
 			? [{ ...profile.noise, width: 125, height: 125 }]
-			: profile.kind === "portrait-thermal" ||
-					profile.kind === "portrait-layer" ||
-					profile.kind === "portrait-sequence"
+			: "images" in profile
 				? profile.images
 				: [];
-	const [script, shaders, pixels, sequences] = await Promise.all([
+	const [script, shaders, pixels, sequences, validClips] = await Promise.all([
 		load(profile.script),
 		Promise.all(profile.shaders.map(load)),
 		Promise.all(images.map(load)),
 		"streams" in profile ? hasTextureSequences({ profile }) : true,
+		"clips" in profile ? hasLayerClips({ profile }) : true,
 	]);
 	if (
+		!validClips ||
 		!sequences ||
 		!script ||
 		!shaders.every((b) => b !== null) ||
@@ -132,9 +135,16 @@ export async function openPortrait({
 		"streams" in profile
 			? await openTextureSequences({ profile, width, height, signal })
 			: undefined;
-	if ("streams" in profile && !streams)
+	if ("streams" in profile && profile.streams.length && !streams)
 		throw new Error("Missing portrait animation.");
+	const video =
+		profile.kind === "portrait-video"
+			? portraitVideoGraph({ ...options, profile })
+			: profile.kind === "portrait-lumi"
+				? portraitLumiGraph({ ...options, profile, frameRate })
+				: undefined;
 	const graph =
+		video ??
 		temporal ??
 		layers ??
 		sequence ??
@@ -158,49 +168,79 @@ export async function openPortrait({
 		plane.byteOffset,
 		plane.length / 4
 	);
-	return openFrameWorker({
-		width,
-		height,
-		signal,
-		file,
-		pixels: [...pixels, ...graph.geometry],
-		material: {
-			textures: [
-				{ width: maskWidth, height: maskHeight, stream: true },
-				...assets.textures,
-				...(streams?.textures ?? []),
-			],
-			passes: graph.passes,
-			clockSlots: graph.clockSlots,
-			extendedClock: true,
-			...(temporal ? { history: temporal.history } : {}),
-		},
-		prepare: async ({ seconds, duration }) => {
-			const mask = readMask();
-			if (
-				mask.orientation !== "top-left" ||
-				mask.width !== maskWidth ||
-				mask.height !== maskHeight ||
-				mask.bytes.length !== expanded.length
-			)
-				throw new Error("Unexpected portrait matte layout.");
-			for (let i = 0; i < expanded.length; i++)
-				expanded[i] = mask.bytes[i] * 0x01010101;
-			const stamp = { seconds, duration };
-			const change = step(stamp);
-			const clock = temporal
-				? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
-				: [graph.timing({ ...stamp, time: seconds })];
-			const chunks = [...clock, Buffer.of(1), plane];
-			if (!streams) return chunks;
-			const updates = await streams.prepare({
-				seconds,
-				timing: clock[0],
-				indices: overlay
-					? [overlay.at(stamp).index]
-					: (sequence?.indices(stamp) ?? layers?.indices(stamp)),
-			});
-			return [...chunks, ...updates.slice(1)];
-		},
-	});
+	const clips =
+		"clips" in profile && profile.clips.length
+			? await openLayerClips({ profile, clips: profile.clips, signal })
+			: undefined;
+	try {
+		const worker = openFrameWorker({
+			width,
+			height,
+			signal,
+			file,
+			pixels: [...pixels, ...graph.geometry],
+			material: {
+				textures: [
+					{ width: maskWidth, height: maskHeight, stream: true },
+					...assets.textures,
+					...(streams?.textures ?? []),
+					...(clips?.textures ?? []),
+				],
+				passes: graph.passes,
+				clockSlots: graph.clockSlots,
+				extendedClock: true,
+				...(temporal ? { history: temporal.history } : {}),
+			},
+			prepare: async ({ seconds, duration }) => {
+				const mask = readMask();
+				if (
+					mask.orientation !== "top-left" ||
+					mask.width !== maskWidth ||
+					mask.height !== maskHeight ||
+					mask.bytes.length !== expanded.length
+				)
+					throw new Error("Unexpected portrait matte layout.");
+				for (let i = 0; i < expanded.length; i++)
+					expanded[i] = mask.bytes[i] * 0x01010101;
+				const stamp = { seconds, duration };
+				const change = step(stamp);
+				const clock = temporal
+					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
+					: [graph.timing({ ...stamp, time: seconds })];
+				const chunks = [...clock, Buffer.of(1), plane];
+				if (!streams && !clips) return chunks;
+				const frames = video?.indices(stamp);
+				const [updates, changeSet] = await Promise.all([
+					streams?.prepare({
+						seconds,
+						timing: clock[0],
+						indices: overlay
+							? [overlay.at(stamp).index]
+							: (sequence?.indices(stamp) ??
+								layers?.indices(stamp) ??
+								frames?.streams),
+					}),
+					clips?.prepare({ indices: frames?.clips ?? [] }),
+				]);
+				changeSet?.commit();
+				return [
+					...chunks,
+					...(updates?.slice(1) ?? []),
+					...(changeSet?.packets ?? []),
+				];
+			},
+		});
+		if (!clips) return worker;
+		let closing: Promise<void> | undefined;
+		return {
+			...worker,
+			close() {
+				closing ??= Promise.all([worker.close(), clips.close()]).then(() => {});
+				return closing;
+			},
+		};
+	} catch (error) {
+		await clips?.close();
+		throw error;
+	}
 }
