@@ -88,7 +88,7 @@ export async function openPortrait({
 	values: readonly (number | undefined)[];
 	signal: AbortSignal;
 	frameRate: number;
-	first: SkinMaskFrame;
+	first: Pick<SkinMaskFrame, "width" | "height">;
 	readMask: () => SkinMaskFrame;
 }) {
 	const [assets, file] = await Promise.all([
