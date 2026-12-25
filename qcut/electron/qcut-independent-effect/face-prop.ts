@@ -1,3 +1,4 @@
+import { multiFaceEnabled } from "./multi-face.js";
 import { createFaceSide, seekFaceSpeed, seekFaceFrames } from "./seek-face.js";
 import { faceMaterialDraw, type FaceMaterial } from "./lumi-face-material.js";
 import { hasLayerClips, openLayerClips } from "./layer-video.js";
@@ -236,10 +237,12 @@ export async function openFaceProp({
 		const { requiresMatte: masked } = profile;
 		const material =
 			profile.kind === "lumi-face" ? profile.material : undefined;
-		const sources =
+		const spriteSources =
 			profile.kind === "lumi-face"
 				? profile.sprites.map((sprite) => sprite.source)
 				: streams.textures.map((_, i) => i);
+		const dual = multiFaceEnabled({ effectId });
+		const sources = dual ? [...spriteSources, ...spriteSources] : spriteSources;
 		const layers = sources.length;
 		const inputs: Record<string, number> = { baseImage: 0 };
 		for (let i = 0; i < streams.textures.length; i++)
@@ -253,6 +256,7 @@ export async function openFaceProp({
 		}
 		const graph = layerGraph({ width, height });
 		let previous: ReturnType<typeof estimateFaceCamera> = null;
+		let previousSecondary: ReturnType<typeof estimateFaceCamera> = null;
 		let previousTime: number | undefined;
 		let warmup = initialFrame === "timeline" ? 0 : 2;
 		let planes: ReturnType<typeof projectFaceProps> = [];
@@ -288,7 +292,9 @@ export async function openFaceProp({
 					count: layers * 4,
 					sample: () =>
 						planes.length
-							? planes.flatMap((p) => [...p.rows, ...p.depth])
+							? planes
+									.flatMap((p) => [...p.rows, ...p.depth])
+									.concat(emptyRows.slice(planes.length * 12))
 							: emptyRows,
 				},
 			],
@@ -320,8 +326,10 @@ export async function openFaceProp({
 						speed: values[0],
 						captured: false,
 					});
-				if (previousTime !== undefined && seconds < previousTime)
+				if (previousTime !== undefined && seconds < previousTime) {
 					previous = null;
+					previousSecondary = null;
+				}
 				if (initialFrame === "native") warmup = 2;
 				previousTime = seconds;
 				return true;
@@ -343,18 +351,42 @@ export async function openFaceProp({
 					camera && (initialFrame === "timeline" || previousTime !== undefined);
 				const rewind = previousTime !== undefined && seconds < previousTime;
 				const side = chooseSide?.({ seconds, yaw: sample?.yaw });
-				planes = active
-					? projectFaceProps({
-							side,
-							seconds,
-							camera,
-							profile,
-							values,
-							width,
-							height,
-							previous: rewind ? undefined : previous?.axes,
-						})
-					: [];
+				const project = ({
+					current,
+					prior,
+				}: {
+					current: NonNullable<ReturnType<typeof estimateFaceCamera>>;
+					prior: ReturnType<typeof estimateFaceCamera>;
+				}) =>
+					projectFaceProps({
+						side,
+						seconds,
+						camera: current,
+						profile,
+						values,
+						width,
+						height,
+						previous: rewind ? undefined : prior?.axes,
+					});
+				planes = active ? project({ current: camera, prior: previous }) : [];
+				if (dual) {
+					// Pose solving follows the person. The child transform reads
+					// the previous pose of its scene slot, even after reassignment.
+					const next =
+						active && sample?.secondary
+							? estimateFaceCamera({
+									sample: sample.secondary,
+									width,
+									height,
+									acquiring: warmup > 0,
+								})
+							: null;
+					if (next)
+						planes.push(
+							...project({ current: next, prior: previousSecondary })
+						);
+					if (next || rewind) previousSecondary = next;
+				}
 				const matte = masked
 					? packedMatte({
 							sample: active || material?.backdrop ? sample : null,
