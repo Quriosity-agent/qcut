@@ -2,16 +2,51 @@ import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { layerAnimation } from "./layer-animation.js";
 import { splitChannelGlow } from "./layer-kinetic-glow.js";
 import { fragment, materialStages } from "./seek-graph.js";
-import { openLayerSession, type LayerSession } from "./layer-session.js";
+import {
+	layerElapsed,
+	layerSpeed,
+	openLayerSession,
+	type LayerSession,
+} from "./layer-session.js";
 import { compositeLastLayer } from "./source-composite.js";
 import { screenParams } from "./seek-edge-pass.js";
 
+const cycle = 3.9;
+export function heartPlateClock({
+	frameRate,
+	speed,
+	track,
+}: {
+	frameRate: number;
+	speed?: number;
+	track: ({ time }: Pick<FrameTime, "time">) => number;
+}) {
+	const rate = layerSpeed({ speed });
+	const index = ({ time }: Pick<FrameTime, "time">) =>
+		Math.floor(track({ time }) * 30);
+	const elapsedAt = ({ seconds }: Pick<FrameTime, "seconds">) =>
+		layerElapsed({ seconds, speed: rate });
+	return (frame: FrameTime) => {
+		const elapsed = elapsedAt(frame);
+		if (elapsed < cycle) return Math.max(0, index(frame) - 1);
+		// Fixed-seek video has a one-frame delay unless the loop includes its frame zero.
+		// Reconstruct the first displayed sample of the current lap for random access.
+		const start = Math.round((elapsed - frame.time) / cycle) * cycle;
+		const near = Math.floor((start * frameRate) / rate);
+		const before = elapsedAt({ seconds: near / frameRate });
+		const first =
+			before >= start ? before : elapsedAt({ seconds: (near + 1) / frameRate });
+		const delay = Number(index({ time: first - start }) !== 0);
+		return Math.max(0, index(frame) - delay);
+	};
+}
 export function heartSweepPlan({
 	width,
 	height,
+	frameRate,
 	data,
 	values,
-}: Pick<LayerSession, "width" | "height" | "data" | "values">) {
+}: Pick<LayerSession, "width" | "height" | "frameRate" | "data" | "values">) {
 	const graph = layerGraph({ width, height });
 	const steps = materialStages({ data });
 	if (steps.length !== 16) throw new Error("Incomplete heart sweep materials.");
@@ -208,8 +243,9 @@ export function heartSweepPlan({
 	});
 	apply({ base: pre, layer: exposed, mode: 0 });
 	compositeLastLayer({ graph });
-	const video = (f: FrameTime) => [Math.max(0, Math.floor(plate(f) * 30) - 1)];
-	return { graph, video, timing: { duration: 3.9, speed } };
+	const index = heartPlateClock({ frameRate, speed, track: plate });
+	const video = (f: FrameTime) => [index(f)];
+	return { graph, video, timing: { duration: cycle, speed } };
 }
 export function openHeartSweep(session: LayerSession) {
 	return openLayerSession({ ...session, ...heartSweepPlan(session) });
