@@ -28,6 +28,16 @@ class PortraitTests(unittest.TestCase):
         self.assertFalse(np.array_equal(first, other))
         self.assertEqual(prepare(rgba=frame.transpose(1, 0, 2), short=192).shape, (224, 128, 3))
 
+    def test_effect_classifies_once_and_filter_keeps_both_passes(self):
+        probability = np.ones((64, 64), np.float32)
+        probability[26:38, 26:38] = .4
+        with patch("filter_portrait.classify", wraps=classify) as classify_calls:
+            refine(probability=probability, previous=None, single_pass=True)
+            self.assertEqual(classify_calls.call_count, 1)
+            classify_calls.reset_mock()
+            refine(probability=probability, previous=None)
+            self.assertEqual(classify_calls.call_count, 2)
+
     def test_bounds_expand_with_aspect_and_large_regions_use_the_frame(self):
         def crop(bounds):
             return crop_region(bounds=bounds, width=224, height=128)
