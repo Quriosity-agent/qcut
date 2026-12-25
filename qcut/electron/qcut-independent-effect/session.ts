@@ -1,3 +1,4 @@
+import { openVisionSession } from "./vision-session.js";
 import { openMultiSession } from "./multi-input-session.js";
 import { openSignalSession } from "./signal-material.js";
 import { hasLumiHost } from "./lumi-host.js";
@@ -63,6 +64,16 @@ export async function openEffectSession({
 	const { width, height, frameRate } = settings;
 	const { profile, value, secondaryValue, values } =
 		resolveEffectSettings(settings);
+	if (profile.family === "face-prop" || profile.family === "portrait-effect")
+		return openVisionSession({
+			profile,
+			width,
+			height,
+			frameRate,
+			values,
+			signal,
+			initialFrame,
+		});
 	if (profile.family === "template")
 		return openMultiSession({ profile, width, height, signal, ratio: value });
 	const cameraKind = cameraWorkerKind({ profile });
