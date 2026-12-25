@@ -119,14 +119,19 @@ void main(){gl_Position=vec4(pos,0.,1.);}`,
 				seconds: 0,
 				duration: 1,
 			});
-			const red = Array.from(out).filter((_, i) => i % 4 === 0);
-			expect(Math.max(...red)).toBeCloseTo(128, -1);
-			expect(red.filter((value) => value > 0 && value < 120)).toHaveLength(4);
-			expect(
-				Array.from(out)
-					.filter((_, i) => i % 4 === 2 || i % 4 === 1)
-					.every((x) => x === 0)
-			).toBe(true);
+			// The native first pass uses source alpha for both RGB and alpha before compositing.
+			const coverage = new Map<string, number>();
+			for (let i = 0; i < out.length; i += 4) {
+				const pixel = out.slice(i, i + 4).join(",");
+				coverage.set(pixel, (coverage.get(pixel) ?? 0) + 1);
+			}
+			expect(coverage).toEqual(
+				new Map([
+					["128,0,0,64", 6],
+					["64,0,0,32", 4],
+					["0,0,0,0", 6],
+				])
+			);
 		} finally {
 			await session.close();
 		}
