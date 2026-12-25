@@ -29,17 +29,6 @@ let temporary: string;
 let sourceRoot: string;
 let destinationRoot: string;
 
-beforeEach(() => {
-	temporary = mkdtempSync(
-		path.join(realpathSync(tmpdir()), "qcut-body-photo-sources-")
-	);
-	sourceRoot = path.join(temporary, "source");
-	destinationRoot = path.join(temporary, "stage");
-	cpSync(originalSource, sourceRoot, { recursive: true });
-});
-
-afterEach(() => rmSync(temporary, { recursive: true, force: true }));
-
 function stage() {
 	return stageBodyPhotoSources({
 		sourceRoot,
@@ -48,7 +37,7 @@ function stage() {
 	});
 }
 
-describe("body photo source-only assembly", () => {
+describe("body photo source paths", () => {
 	test.each([
 		["C:\\repo", "D:\\temp\\stage", false],
 		["C:\\repo", "C:\\repo2", false],
@@ -61,6 +50,19 @@ describe("body photo source-only assembly", () => {
 			expected
 		);
 	});
+});
+
+describe("body photo source-only assembly", () => {
+	beforeEach(() => {
+		temporary = mkdtempSync(
+			path.join(realpathSync(tmpdir()), "qcut-body-photo-sources-")
+		);
+		sourceRoot = path.join(temporary, "source");
+		destinationRoot = path.join(temporary, "stage");
+		cpSync(originalSource, sourceRoot, { recursive: true });
+	});
+
+	afterEach(() => rmSync(temporary, { recursive: true, force: true }));
 
 	test("repeated owned builds replace the source stage safely", () => {
 		const first = stageBodyPhotoBuild({
@@ -235,14 +237,8 @@ describe("body photo source-only assembly", () => {
 	});
 
 	test("rejects a shared engine whose bytes differ from its frozen manifest", () => {
-		const shared = path.join(temporary, "shared");
-		cpSync(sharedEngineRoot, shared, {
-			recursive: true,
-			filter: (name) =>
-				!name.includes("__pycache__") &&
-				!name.endsWith(".onnx") &&
-				!name.endsWith(".npz"),
-		});
+		const { bodyRoot } = stage();
+		const shared = path.join(bodyRoot, "engine/research");
 		writeFileSync(
 			path.join(shared, "body_smart_render.py"),
 			"# changed video engine\n"
@@ -251,8 +247,10 @@ describe("body photo source-only assembly", () => {
 			stageBodyPhotoSources({
 				sourceRoot,
 				sharedEngineRoot: shared,
-				destinationRoot,
+				destinationRoot: path.join(temporary, "restaged"),
 			})
-		).toThrow("integrity failed");
+		).toThrow(
+			"Body photo source integrity failed: engine/research/body_smart_render.py"
+		);
 	});
 });
