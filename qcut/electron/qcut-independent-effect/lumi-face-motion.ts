@@ -1,13 +1,11 @@
+import { faceSequenceTime } from "./lumi-face-keyframes.js";
 import type { LumiFaceProfile } from "./lumi-face-profile.js";
-export function faceSpriteIndices({
-	profile,
-	seconds,
-	speed,
-}: {
+interface Clock {
 	profile: LumiFaceProfile;
 	seconds: number;
 	speed?: number;
-}) {
+}
+export function faceCompositionTime({ profile, seconds, speed }: Clock) {
 	if (
 		!Number.isFinite(seconds) ||
 		seconds < 0 ||
@@ -20,10 +18,69 @@ export function faceSpriteIndices({
 			: undefined;
 	const [min, max] = profile.speedRange ?? [0.5, 2];
 	const multiplier = rate === undefined ? 1 : min + (max - min) * rate;
-	return profile.streams.map(({ fps, strips }) => {
+	const time = seconds * multiplier;
+	if (!Number.isSafeInteger(Math.floor(time * 1000)))
+		throw new RangeError("Face animation time out of range.");
+	return profile.loopSeconds ? time % profile.loopSeconds : time;
+}
+interface VideoPosition {
+	seconds: number;
+	target: number;
+	primed: boolean;
+}
+export function createFaceClock() {
+	let previous: VideoPosition | undefined;
+	return (clock: Clock) => {
+		const result = faceFrames({ ...clock, previous });
+		previous = result.position;
+		return result.indices;
+	};
+}
+
+export function faceSpriteIndices(clock: Clock) {
+	return faceFrames(clock).indices;
+}
+function faceFrames({
+	profile,
+	seconds,
+	speed,
+	previous,
+}: Clock & { previous?: VideoPosition }): {
+	indices: number[];
+	position?: VideoPosition;
+} {
+	const elapsed = faceCompositionTime({ profile, seconds, speed });
+	if (profile.clip) {
+		const { fps, frames } = profile.clip;
+		const mapped =
+			faceSequenceTime({ seconds: elapsed, extended: false }) * fps + 0.5;
+		const target =
+			profile.sequenceClock === "repeat"
+				? mapped % frames
+				: Math.min(mapped, frames - 1);
+		// The 25 fps decoder loses its one-frame priming delay on the first source wrap.
+		const primed =
+			fps === 25 &&
+			!!previous &&
+			seconds >= previous.seconds &&
+			(previous.primed || target < previous.target);
+		const index = Math.max(0, Math.floor(target) - Number(!primed));
+		return { indices: [index], position: { seconds, target, primed } };
+	}
+	const indices = profile.streams.map(({ fps, strips }) => {
 		const frames = strips[0].frames;
 		if (frames === 1) return 0;
-		const t = Math.fround(seconds * multiplier * fps);
+		if (profile.sequenceClock) {
+			const mapped = faceSequenceTime({
+				seconds: elapsed,
+				extended: profile.sequenceClock === "extended",
+			});
+			const index = Math.floor(mapped * fps + 0.5);
+			return profile.sequenceClock === "hold"
+				? Math.min(index, frames - 1)
+				: index % frames;
+		}
+		const t = Math.fround(elapsed * fps);
 		const lower = Math.floor(t);
 		// Lumi samples the nearest image with ties to even, unlike Seek's truncated clock.
 		const index = t - lower === 0.5 ? lower + (lower % 2) : Math.round(t);
@@ -32,4 +89,5 @@ export function faceSpriteIndices({
 			throw new RangeError("Face sprite time out of range.");
 		return index % length;
 	});
+	return { indices };
 }
