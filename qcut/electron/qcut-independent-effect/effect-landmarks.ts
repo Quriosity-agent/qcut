@@ -7,6 +7,7 @@ import type { FacePropSample } from "./face-prop-transform.js";
 
 const PACKET = 216 * 4;
 const artifacts = [
+	["body-face-video-policy-v1.json", 752],
 	["face-detector-dynamic.onnx", 1749659],
 	["face-align-120.onnx", 2460958],
 	["face-align-160.onnx", 2451456],
@@ -68,12 +69,14 @@ export function startLandmarks({
 	height,
 	signal,
 	paths = landmarkPaths(),
+	initialFrame = "native",
 	timeoutMs,
 }: {
 	width: number;
 	height: number;
 	signal: AbortSignal;
 	paths?: ReturnType<typeof landmarkPaths>;
+	initialFrame?: "native" | "timeline";
 	timeoutMs?: number;
 }) {
 	signal.throwIfAborted();
@@ -83,7 +86,15 @@ export function startLandmarks({
 		);
 	const child = spawn(
 		paths.python,
-		["-B", "-s", paths.script, String(width), String(height), paths.root],
+		[
+			"-B",
+			"-s",
+			paths.script,
+			String(width),
+			String(height),
+			paths.root,
+			initialFrame,
+		],
 		{
 			stdio: ["pipe", "pipe", "ignore"],
 			env: independentBeautyEnvironment({ environment: process.env }),
