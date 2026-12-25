@@ -20,6 +20,7 @@ export type EffectSessionSettings = Parameters<
 >[0] & { frameRate: number };
 interface SessionFrame {
 	spectrum?: Float32Array;
+	slots?: readonly Uint8Array[];
 	input: Uint8Array;
 	seconds: number;
 	duration: number;
