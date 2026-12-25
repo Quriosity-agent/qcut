@@ -1,3 +1,4 @@
+import { BASS_EFFECT_ID } from "./bass-spectrum.js";
 import {
 	type EffectSession,
 	type EffectSessionSettings,
@@ -147,13 +148,15 @@ async function streamEffect({
 	try {
 		decode.process.stdin.end();
 		session = await openEffectSession({ settings: request, signal: active });
+		const bass = request.definition.effectId === BASS_EFFECT_ID;
 		audio =
-			request.definition.effectId === PLAYER_EFFECT_ID
+			bass || request.definition.effectId === PLAYER_EFFECT_ID
 				? await openPlayerAudio({
 						inputPath,
 						frameRate,
 						first,
 						end,
+						bass: bass ? { adjustValues: request.adjustValues } : undefined,
 						signal: active,
 					})
 				: undefined;
