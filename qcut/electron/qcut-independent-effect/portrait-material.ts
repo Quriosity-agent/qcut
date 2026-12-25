@@ -1,3 +1,6 @@
+import { portraitEdgeGraph } from "./portrait-edge.js";
+import { portraitOverlayGraph } from "./portrait-overlay.js";
+import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
 import { auraGraph } from "./aura-graph.js";
 import { instantBlurGraph } from "./instant-blur.js";
 import { lumiBinary } from "./lumi-host.js";
@@ -33,12 +36,18 @@ export async function portraitMaterial({
 			sha256,
 			signal,
 		});
-	const [script, shaders, noise] = await Promise.all([
+	const [script, shaders, noise, sequences] = await Promise.all([
 		load(profile.script),
 		Promise.all(profile.shaders.map(load)),
 		profile.kind === "aura" ? load(profile.noise) : undefined,
+		"streams" in profile ? hasTextureSequences({ profile }) : true,
 	]);
-	if (!script || noise === null || !shaders.every((b) => b !== null))
+	if (
+		!sequences ||
+		!script ||
+		noise === null ||
+		!shaders.every((b) => b !== null)
+	)
 		return null;
 	return { script, shaders, noise };
 }
@@ -86,7 +95,21 @@ export async function openPortrait({
 					noiseHeight: noise.height,
 				})
 			: undefined;
-	const graph = aura ?? instantBlurGraph(options);
+	const overlay =
+		"streams" in profile
+			? portraitOverlayGraph({ ...options, profile, frameRate })
+			: undefined;
+	const streams =
+		"streams" in profile
+			? await openTextureSequences({ profile, width, height, signal })
+			: undefined;
+	if (overlay && !streams) throw new Error("Missing portrait animation.");
+	const graph =
+		aura ??
+		overlay ??
+		(profile.kind === "rgb-outline" || profile.kind === "backdrop-trail"
+			? portraitEdgeGraph({ ...options, kind: profile.kind })
+			: instantBlurGraph(options));
 	const pixels = assets.noise
 		? [
 				await decodeEffectImage({
@@ -113,6 +136,7 @@ export async function openPortrait({
 			textures: [
 				{ width: maskWidth, height: maskHeight, stream: true },
 				...(assets.noise ? [noise] : []),
+				...(streams?.textures ?? []),
 			],
 			passes: graph.passes,
 			clockSlots: graph.clockSlots,
@@ -135,7 +159,14 @@ export async function openPortrait({
 			const clock = aura
 				? [aura.historyTiming({ ...stamp, change }), Buffer.of(change)]
 				: [graph.timing({ ...stamp, time: seconds })];
-			return [...clock, Buffer.of(1), plane];
+			const chunks = [...clock, Buffer.of(1), plane];
+			if (!overlay || !streams) return chunks;
+			const updates = await streams.prepare({
+				seconds,
+				timing: clock[0],
+				indices: [overlay.at(stamp).index],
+			});
+			return [...chunks, ...updates.slice(1)];
 		},
 	});
 }
