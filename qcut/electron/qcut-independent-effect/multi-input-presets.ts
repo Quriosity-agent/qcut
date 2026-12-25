@@ -110,4 +110,11 @@ export const MULTI_INPUT_PRESETS: readonly MultiInputPreset[] = [
 		"count": 8,
 		"fill": "once",
 	},
+	{
+		"effectId": "7587707773853388051",
+		"packageHash": "29da51a2d28a74ca7ba258f5ecd55538",
+		"name": "新年信封",
+		"count": 3,
+		"fill": "offset",
+	},
 ];
