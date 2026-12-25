@@ -1,3 +1,6 @@
+// The glass pair and flare use the 2,534-tick movie duration, not the shorter 30 fps media timeline.
+const squareOverlayFps = (76 * 1000) / 2534;
+
 export const LAYER_WINDOW_PRESETS = [
 	{
 		"family": "seek",
@@ -111,7 +114,7 @@ export const LAYER_WINDOW_PRESETS = [
 				"width": 100,
 				"height": 100,
 				"frames": 76,
-				"fps": 30.0,
+				"fps": squareOverlayFps,
 				"packed": false,
 			},
 			{
@@ -122,7 +125,7 @@ export const LAYER_WINDOW_PRESETS = [
 				"width": 100,
 				"height": 100,
 				"frames": 76,
-				"fps": 30.0,
+				"fps": squareOverlayFps,
 				"packed": false,
 			},
 			{
@@ -155,7 +158,7 @@ export const LAYER_WINDOW_PRESETS = [
 				"width": 350,
 				"height": 350,
 				"frames": 76,
-				"fps": 30.0,
+				"fps": squareOverlayFps,
 				"packed": false,
 			},
 			{
