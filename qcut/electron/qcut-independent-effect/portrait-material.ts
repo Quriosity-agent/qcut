@@ -139,7 +139,7 @@ export async function openPortrait({
 		throw new Error("Missing portrait animation.");
 	const video =
 		profile.kind === "portrait-video"
-			? portraitVideoGraph({ ...options, profile })
+			? portraitVideoGraph({ ...options, profile, frameRate })
 			: profile.kind === "portrait-lumi"
 				? portraitLumiGraph({ ...options, profile, frameRate })
 				: undefined;
