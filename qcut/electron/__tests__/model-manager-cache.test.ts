@@ -107,11 +107,27 @@ describe("model registry", () => {
 		});
 	});
 
+	it("does not require the video refinement pack for existing face consumers", () => {
+		const entries = packEntries({ feature: "effect-detail" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-detail-v1.onnx",
+		]);
+		const [entry] = entries;
+		expect(packEntries({ feature: "effect-face" })).not.toContainEqual(entry);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-detail-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
-		expect(models).toHaveLength(153);
+		expect(models).toHaveLength(154);
 		expect(new Set(models.map(({ id }) => id)).size).toBe(models.length);
-		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(103);
+		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(104);
 		expect(models.filter(({ format }) => format === "pt")).toHaveLength(39);
 		expect(models.filter(({ format }) => format === "pt2")).toHaveLength(11);
 		for (const model of models) {
@@ -119,7 +135,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(15);
+		expect(assets.size).toBe(16);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
