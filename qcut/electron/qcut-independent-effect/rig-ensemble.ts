@@ -20,7 +20,9 @@ import type { FacePropSample } from "./face-prop-transform.js";
 import type { avatarTexture } from "./avatar-material.js";
 
 type Assets = NonNullable<Awaited<ReturnType<typeof headAssets>>>;
+import type { openTextureSequences } from "./seek-stream.js";
 interface Ensemble {
+	streams?: Awaited<ReturnType<typeof openTextureSequences>>;
 	profile: HeadProfile;
 	width: number;
 	height: number;
@@ -60,10 +62,10 @@ export function ensembleSettings({
 		speed = tears ? 0.3 : 0.5,
 	] = tears ? [1, ...values] : values;
 	return {
-		amount: Math.floor(amount * 12 + 0.001),
+		amount: Math.floor(amount * (profile.layout === "temper" ? 8 : 12) + 0.001),
 		x: tears ? x * 4 : x * 4 - 2,
 		y: y * 4 - 2,
-		size: 1 + size,
+		size: 1 + size * (profile.layout === "temper" ? 0.5 : 1),
 		filter,
 		speed: 0.5 + speed * 2,
 	};
@@ -83,7 +85,9 @@ function applySettings({
 	for (const { root } of controllers) {
 		const group = need(nodes.get(root)?.parent);
 		const index = Number(names.get(group));
-		const node = need(nodes.get(group));
+		const target =
+			profile.scaleTargets?.find((t) => t.from === group)?.to ?? group;
+		const node = need(nodes.get(target));
 		const axes = profile.layout === "hearts" ? 2 : 3;
 		for (let k = 0; k < axes; k++) node.scale[k] *= settings.size;
 		if (!Number.isFinite(index) || index > 12) continue;
@@ -137,7 +141,20 @@ function ensembleAssets({
 	return { hierarchy, part, paints };
 }
 
+export function accessoryFrame({
+	seconds,
+	track,
+}: {
+	seconds: number;
+	track: HeadProfile["streams"][number];
+}) {
+	return (
+		Math.floor((seekFaceTime({ seconds }) + 0.2) * track.fps) %
+		track.strips[0].frames
+	);
+}
 export function openEnsemble({
+	streams,
 	profile,
 	assets,
 	images,
@@ -181,7 +198,14 @@ export function openEnsemble({
 		});
 	}
 	if (!leading) base = gradeFrame();
-	const source = paintSource({ shader, count: paints.length });
+	const sequence = paints.findIndex((p) => p.sequence);
+	if ((streams?.textures.length ?? 0) !== (sequence < 0 ? 0 : 1))
+		throw new Error("Unexpected accessory texture sequence.");
+	const source = paintSource({
+		shader,
+		count: paints.length,
+		sequence: sequence < 0 ? undefined : sequence,
+	});
 	for (const [index, batch] of batches.entries()) {
 		const foreground = graph.during({
 			visible: () => tracked,
@@ -200,6 +224,9 @@ export function openEnsemble({
 						u_RadianceTexture: -2,
 						u_IrradianceTexture: -3,
 						paintImage: -4,
+						...(streams
+							? { sequenceMap: -1 - images.length - batches.length }
+							: {}),
 					},
 					samples: [
 						{
@@ -256,6 +283,7 @@ export function openEnsemble({
 			textures: [
 				...images.map((img) => img.texture),
 				...batches.map((b) => b.texture),
+				...(streams?.textures ?? []),
 			],
 		},
 		pixels: [
@@ -282,7 +310,11 @@ export function openEnsemble({
 				camera[10] += settings.y;
 			}
 			for (const batch of batches) batch.update({ camera });
-			return [graph.timing({ seconds, duration, time: seconds })];
+			const timing = graph.timing({ seconds, duration, time: seconds });
+			if (!streams) return [timing];
+			const track = profile.streams[0];
+			const frame = accessoryFrame({ seconds, track });
+			return streams.prepare({ timing, seconds, indices: [frame] });
 		},
 	});
 }
