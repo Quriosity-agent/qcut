@@ -12,7 +12,15 @@ function sprite({
 	over: boolean;
 	straight: boolean;
 }) {
-	const source = fragment({ bytes, replace: { cok: "qExtra.x" } })
+	const source = fragment({
+		bytes,
+		replace: {
+			cok: "qExtra.x",
+			_h: "qExtra.x",
+			u_color: "qExtra.x",
+			hue: "qExtra.x",
+		},
+	})
 		.replace("void main", "void shade")
 		.replace(
 			"#define uv0 vUv",
@@ -49,6 +57,7 @@ export function bodySprite({
 	previous,
 	clock,
 	mask,
+	maskTexture = "mattingTexture",
 	straight = false,
 }: {
 	graph: LayerGraph;
@@ -59,13 +68,14 @@ export function bodySprite({
 	previous: number;
 	clock: () => number[];
 	mask: "foreground" | "background" | "behind" | "none";
+	maskTexture?: "mattingTexture" | "u_Matting";
 	straight?: boolean;
 }) {
 	const fill = mask === "foreground" || mask === "background";
 	const inputs: Record<string, number> = { _MainTex: texture };
 	if (previous) inputs.previous = previous;
 	if (fill) inputs.u_MattingMaskTex = -1;
-	if (mask === "behind") inputs.mattingTexture = -1;
+	if (mask === "behind") inputs[maskTexture] = -1;
 	return graph.stage({
 		source: sprite({ bytes, fill, over: previous > 0, straight }),
 		inputs,
