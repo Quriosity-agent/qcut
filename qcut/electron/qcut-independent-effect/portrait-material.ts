@@ -16,6 +16,7 @@ import { portraitScanGraph } from "./portrait-scan.js";
 import { portraitAngelGraph } from "./portrait-angel.js";
 import { bodyWaveGraph } from "./body-wave.js";
 import { bodyMountGraph } from "./body-mount.js";
+import { bodyShoulderGraph } from "./body-shoulder.js";
 import { bodyPairGraph } from "./body-pair.js";
 import { bodyEmitterGraph } from "./body-emitter.js";
 import { bodySceneGraph } from "./body-scene.js";
@@ -285,6 +286,8 @@ export async function openPortrait({
 					readFace,
 					frameRate,
 				});
+			case "body-shoulder":
+				return bodyShoulderGraph({ ...options, profile, readPose });
 			case "body-pair":
 				return bodyPairGraph({ ...options, profile, readPose });
 			case "body-emitter":
