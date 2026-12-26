@@ -55,6 +55,12 @@ function payload({
 	return offset + 4;
 }
 
+const indexHeader = "5f2c286b16000000";
+export function singleFaceIndices({ bytes }: { bytes: Buffer }) {
+	const tag = Buffer.from(indexHeader, "hex");
+	const first = bytes.indexOf(tag);
+	return first >= 0 && first === bytes.lastIndexOf(tag);
+}
 export function faceGeometry({
 	bytes,
 	eyes = false,
@@ -72,7 +78,7 @@ export function faceGeometry({
 	});
 	const triangles = payload({
 		bytes,
-		tag: "5f2c286b16000000",
+		tag: indexHeader,
 		count: indexCount,
 		size: 2,
 	});
@@ -102,7 +108,9 @@ export function surfacePacket({
 	sample,
 	eyes = false,
 	crowd = false,
+	repeatFirst = false,
 }: MeshFlags & {
+	repeatFirst?: boolean;
 	sample: FacePropSample;
 }) {
 	const count = sample.points.length;
@@ -117,11 +125,14 @@ export function surfacePacket({
 		);
 	// Inactive slots collapse to degenerate triangles in the same draw.
 	const bytes = Buffer.alloc(packetBytes - 4);
-	for (const [j, { x, y }] of sample.points.entries()) {
+	for (const [j, actual] of sample.points.entries()) {
+		const { x, y } = actual;
 		if (!(Math.abs(x) <= 65536 && Math.abs(y) <= 65536))
 			throw new Error("Invalid face surface vertex.");
-		bytes.writeFloatLE(x, j * 8);
-		bytes.writeFloatLE(y, j * 8 + 4);
+		// Some meshes draw the same index buffer once per active subject.
+		const point = repeatFirst ? sample.points[j % vertices] : actual;
+		bytes.writeFloatLE(point.x, j * 8);
+		bytes.writeFloatLE(point.y, j * 8 + 4);
 	}
 	return bytes;
 }
