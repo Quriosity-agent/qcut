@@ -23,8 +23,9 @@ function paeth({
 // The canvas decoder has already rounded away the straight RGB values.
 export async function decodeLayerPng({
 	png,
-	width,
-	height,
+	width: targetWidth,
+	height: targetHeight,
+	uniformTiles = false,
 	signal,
 	highByte = false,
 }: {
@@ -33,20 +34,28 @@ export async function decodeLayerPng({
 	height: number;
 	signal: AbortSignal;
 	highByte?: boolean;
+	uniformTiles?: boolean;
 }) {
 	signal.throwIfAborted();
 	if (
-		!Number.isSafeInteger(width) ||
-		!Number.isSafeInteger(height) ||
-		width < 1 ||
-		height < 1 ||
-		width * height > 16777216 ||
-		png.length < 45 ||
+		!Number.isSafeInteger(targetWidth) ||
+		!Number.isSafeInteger(targetHeight) ||
+		targetWidth < 1 ||
+		targetHeight < 1 ||
+		targetWidth * targetHeight > 16777216 ||
+		png.length < 45
+	)
+		throw new Error("Unexpected RGBA layer format.");
+	const width = png.readUInt32BE(16);
+	const height = png.readUInt32BE(20);
+	const expand = width !== targetWidth || height !== targetHeight;
+	// Some animation tracks encode flat frames as one or two identical texels.
+	if (
+		(expand &&
+			(!uniformTiles || width !== 1 || (height !== 1 && height !== 2))) ||
 		!signature.equals(png.subarray(0, 8)) ||
 		png.readUInt32BE(8) !== 13 ||
 		png.toString("ascii", 12, 16) !== "IHDR" ||
-		png.readUInt32BE(16) !== width ||
-		png.readUInt32BE(20) !== height ||
 		png[24] !== (highByte ? 16 : 8) ||
 		png[25] !== 6 ||
 		png[26] ||
@@ -116,5 +125,8 @@ export async function decodeLayerPng({
 			rgba[j + 3] = a;
 		}
 	}
-	return rgba;
+	if (!expand) return rgba;
+	if (height === 2 && rgba.readUInt32LE(0) !== rgba.readUInt32LE(4))
+		throw new Error("Nonuniform animation tile.");
+	return Buffer.alloc(targetWidth * targetHeight * 4, rgba.subarray(0, 4));
 }
