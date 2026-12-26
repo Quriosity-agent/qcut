@@ -51,7 +51,9 @@ describe("camera caption with a portrait matte", () => {
 			clips: [],
 			streams: [24, 24],
 		});
-		expect(graph.indices({ seconds: 79 / 16 }).streams).toEqual([0, 0]);
+		expect(graph.indices({ seconds: 79 / 16 }).streams).toEqual([31, 0]);
+		expect(graph.indices({ seconds: 4.875 }).streams).toEqual([30, 78]);
+		expect(graph.indices({ seconds: 830 / 24 }).streams).toEqual([73, 0]);
 	});
 	it("projects at the captured depth and clears the plane when tracking is lost", () => {
 		let found = true;
