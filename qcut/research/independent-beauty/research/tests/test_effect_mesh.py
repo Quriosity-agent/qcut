@@ -1,3 +1,4 @@
+import io
 import sys
 import tempfile
 import unittest
@@ -7,11 +8,59 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from alignment_temporal import update
-from effect_face_worker import reader
+from effect_face_worker import detail_layout, reader, serve
 from effect_mesh import CALIBRATION, calibration, filter_arcs, mesh_packet, seed_mesh
 
 
 class MeshTest(unittest.TestCase):
+    def test_detail_modes_keep_camera_and_mesh_independent(self):
+        flags = ["--managed-frames", "--detail-models", "detail", "--effect-models", "face"]
+        mesh = ["--mesh-models", "mesh"]
+        camera = ["--face-camera", "--scene-camera", "sprite"]
+        self.assertEqual(detail_layout(flags=flags), (None, False, None))
+        self.assertEqual(detail_layout(flags=flags + mesh), ("mesh", False, None))
+        self.assertEqual(detail_layout(flags=flags + camera), (None, True, "sprite"))
+        self.assertEqual(detail_layout(flags=flags + mesh + ["--face-camera"]), ("mesh", True, None))
+        self.assertEqual(detail_layout(flags=flags + camera + ["--camera-library", "path"]), (None, True, "sprite"))
+        for extra in (mesh[:1], camera[1:], camera[:-1], camera + camera, camera + ["--camera-library"],
+                      ["--face-camera", "--scene-camera", "portrait"]):
+            with self.assertRaises(ValueError):
+                detail_layout(flags=flags + extra)
+
+    def test_single_pose_tracks_peers_and_resets_on_worker_reuse(self):
+        from unittest.mock import Mock
+
+        class Camera:
+            frame = 0
+
+            def __call__(self, *, points):
+                self.frame = 0 if points is None else self.frame + 1
+                return np.full(12, self.frame)
+
+        def face(key):
+            return dict(identifier=key, vertices=np.full((248, 2), key, np.float32),
+                        faces=np.ones((1, 106, 2), np.float32), rolls=[0], metadata={"yaw": [0], "pitch": [0]})
+
+        request = b"F" + bytes(4)
+        source = io.BytesIO(request * 2 + b"R" + request * 2)
+        sink = io.BytesIO()
+        detect = Mock(side_effect=[[face(1), face(2), face(3)], [face(3)], [face(3)], None])
+        serve(source=source, sink=sink, width=1, height=1, detect=detect, camera=Camera(), managed=True,
+              multi_face=True, primary_camera=True, encode=mesh_packet)
+        sink.seek(0)
+
+        def read():
+            return np.frombuffer(sink.read((497 + 228) * 4), "<f4")
+
+        first, promoted = read(), read()
+        self.assertEqual((first[1], first[-1]), (1, 1))
+        self.assertEqual((promoted[1], promoted[-1]), (3, 2))
+        self.assertEqual(sink.read(1), b"R")
+        self.assertEqual(read()[-1], 1)
+        self.assertFalse(read().any())
+        self.assertEqual(sink.read(), b"")
+        detect.reset.assert_called_once()
+
     def test_missing_replaced_truncated_or_redirected_calibration(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
