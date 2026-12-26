@@ -1,3 +1,4 @@
+import { BODY_JOINTS } from "./body-joint-presets.js";
 import { BODY_MATERIALS } from "./body-anchor-assets.js";
 const anchor = {
 	family: "portrait-effect",
@@ -42,6 +43,7 @@ const timedColor = {
 } as const;
 
 export const BODY_ANCHORS = [
+	...BODY_JOINTS,
 	{
 		...anchor,
 		...shiftAndSize,
