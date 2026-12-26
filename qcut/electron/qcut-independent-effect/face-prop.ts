@@ -1,6 +1,11 @@
 import { secondaryFaceProfile } from "./multi-face.js";
-import { createFaceSide, seekFaceSpeed, seekFaceFrames } from "./seek-face.js";
-import { faceMaterialDraw, type FaceMaterial } from "./lumi-face-material.js";
+import {
+	heartFade,
+	createFaceSide,
+	seekFaceSpeed,
+	seekFaceFrames,
+} from "./seek-face.js";
+import { facePropShader } from "./face-prop-shader.js";
 import { hasLayerClips, openLayerClips } from "./layer-video.js";
 import { createFaceClock } from "./lumi-face-motion.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
@@ -49,83 +54,6 @@ interface SessionOptions {
 		input: Uint8Array;
 		seconds: number;
 	}) => Promise<FacePropSample | null>;
-}
-
-function shader({
-	fragment,
-	material,
-	weighted,
-	sources,
-	masked,
-	lumi,
-}: {
-	fragment?: "screen" | "source-alpha" | "storm";
-	material?: FaceMaterial;
-	sources: number[];
-	masked: boolean;
-	lumi: boolean;
-	weighted: boolean;
-}) {
-	const layers = sources.length;
-	const indices = Array.from({ length: layers }, (_, i) => i);
-	const draw = material
-		? faceMaterialDraw({ sources, material })
-		: indices
-				.map(
-					(i) =>
-						`drawSprite(tex${sources[i]},${i * 4},qClock[${i}],${i === 0 && masked});`
-				)
-				.join("\n");
-	// A lumi-alpha draw into a transparent surface weights alpha twice.
-	// The native pipeline rounds that intermediate surface before each layer.
-	return layerShader({
-		body: `
-uniform sampler2D baseImage,${Array.from(new Set(sources))
-			.map((i) => "tex" + i)
-			.join(",")};
-${masked ? "uniform sampler2D portrait;" : ""}
-uniform vec3 plane[${layers * 4}];
-vec4 base,accum;
-void drawSprite(sampler2D sprite,int row,float amount,bool masked){
- vec3 p=vec3(2.*vUv-1.,1.);
- float depth=dot(plane[row+2],p);
- if(depth<=0.)return;
- vec2 local=vec2(dot(plane[row],p),dot(plane[row+1],p))/depth;
- if(any(greaterThan(abs(local),vec2(1.))))return;
- ${
-		lumi
-			? `
- // The vertex shader divides by W before rasterization. Interpolate the
- // two triangles in screen space along the mesh diagonal.
- vec3 z=plane[row+3];
- float xy=abs(local.x+local.y)-1.;
- local=depth*(local*z.z+z.xy+z.yx*xy);
- `
-			: ""
- }
- vec4 top=texture(sprite,.5+vec2(.5,-.5)*local);
- ${weighted ? "top.a=clamp(top.a*amount,0.,1.);top*=top.a;" : "top*=amount;"}
- ${
-		masked
-			? `if(masked){
-  vec3 overlay=base.rgb+min(base.rgb,1.-base.rgb)*(2.*top.rgb-top.a);
-  float alpha=base.a*(1.-texture(portrait,vec2(vUv.x,1.-vUv.y)).r);
-  top=vec4(overlay*alpha,alpha);
- }`
-			: ""
- }
-
- ${fragment === "storm" ? "if(row==0){top=vec4(base.rgb*(1.-top.a+top.rgb),base.a);}" : ""}
- accum=roundEven(255.*(vec4(top.rgb,${lumi || fragment === "source-alpha" ? "top.a" : "top.a*top.a"})+accum*(1.-top.a)))/255.;
-}
-void main(){
- base=texture(baseImage,vUv);
- ${material?.backdrop ? "" : "if(qClock.w==0.){pixel=base;return;}"}
- accum=vec4(0.);
- ${draw}
- pixel=${fragment === "screen" ? "vec4(base.rgb+(1.-base.rgb)*accum.rgb,base.a)" : "accum"}${material || fragment === "screen" ? "" : "+base*(1.-accum.a)"};
-}`,
-	});
 }
 
 function packedMatte({
@@ -286,19 +214,14 @@ void main(){
 		let previous: ReturnType<typeof estimateFaceCamera> = null;
 		let previousSecondary: ReturnType<typeof estimateFaceCamera> = null;
 		let previousTime: number | undefined;
+		// A missed capture clears the heart scene's authored camera stretch until rewind.
+		let cameraScaleY = anchor === "heart" ? 1.1 : 1;
 		let warmup = initialFrame === "timeline" ? 0 : 2;
 		let planes: ReturnType<typeof projectFaceProps> = [];
 		const emptyRows = Array<number>(layers * 12).fill(0);
 		graph.stage({
-			source: shader({
-				fragment:
-					anchor === "storm"
-						? "storm"
-						: profile.kind === "seek-face" && profile.rig.anchor === "eyes"
-							? "screen"
-							: profile.kind === "seek-face" && profile.rig.anchor === "chin"
-								? "source-alpha"
-								: undefined,
+			source: facePropShader({
+				anchor,
 				material,
 				sources,
 				masked,
@@ -331,9 +254,7 @@ void main(){
 		});
 		const faceSpriteIndices = createFaceClock();
 		const chooseSide =
-			profile.kind === "seek-face" && profile.rig.anchor === "hat"
-				? createFaceSide()
-				: undefined;
+			anchor === "hat" || anchor === "slap" ? createFaceSide() : undefined;
 		const worker = openFrameWorker({
 			file,
 			width,
@@ -347,7 +268,13 @@ void main(){
 				clockSlots: graph.clockSlots,
 			},
 			bypass: ({ seconds }) => {
-				if (graded || masked || !faceAbsent?.()) return false;
+				if (
+					graded ||
+					(masked && profile.kind !== "seek-face") ||
+					!faceAbsent?.()
+				)
+					return false;
+				if (anchor === "heart") cameraScaleY = 1;
 				chooseSide?.({ seconds });
 				if (profile.kind === "lumi-face")
 					faceSpriteIndices({
@@ -380,7 +307,19 @@ void main(){
 				const active =
 					camera && (initialFrame === "timeline" || previousTime !== undefined);
 				const rewind = previousTime !== undefined && seconds < previousTime;
-				const side = chooseSide?.({ seconds, yaw: sample?.yaw });
+				if (anchor === "heart") {
+					if (!camera) cameraScaleY = 1;
+					else if (rewind) cameraScaleY = 1.1;
+				}
+				const side = chooseSide?.({
+					seconds,
+					yaw:
+						anchor === "slap"
+							? rewind || !previous
+								? 0
+								: -previous.axes[2][0]
+							: sample?.yaw,
+				});
 				const project = ({
 					capture = profile,
 					current,
@@ -394,6 +333,7 @@ void main(){
 						side,
 						seconds,
 						camera: current,
+						cameraScaleY,
 						profile: capture,
 						values,
 						width,
@@ -423,6 +363,8 @@ void main(){
 						);
 					if (next || rewind) previousSecondary = next;
 				}
+				if (anchor === "heart" && planes.length)
+					planes[0].opacity = heartFade({ seconds, duration });
 				const matte = masked
 					? packedMatte({
 							sample: active || material?.backdrop ? sample : null,
