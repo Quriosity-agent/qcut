@@ -235,3 +235,99 @@ class WorkerTests(unittest.TestCase):
                 sys, 'argv', ['worker', 'models', '--await-layout']):
             worker.main()
         self.assertEqual(sink.getvalue(), b'R')
+
+
+class PairedPoseTests(unittest.TestCase):
+    def setUp(self):
+        self.tracker = pose.PairedPose(models={'coarse': object(), 'refine': object()})
+        self.frame = np.zeros((640, 360, 4), dtype=np.uint8)
+
+    def test_split_shared_region_preserves_unsplit_centers_and_input_order(self):
+        left, right = joints(), joints()
+        left[1][0], right[1][0] = 177, 314
+        original = [([166, 138, 194, 502], (260., 389.)), ([62, 123, 281, 513], (168., 379.5))]
+        with patch.object(pose, 'tracking_window', side_effect=original):
+            windows = pose.paired_windows(people=[right, left], size=(360, 640))
+        self.assertEqual(windows, [([216, 138, 144, 502], (260., 389.)), ([62, 123, 212, 513], (168., 379.5))])
+
+    def test_non_intersecting_and_failed_windows_pass_through(self):
+        first = ([20, 30, 80, 160], (60., 110.))
+        for second in (None, ([100, 30, 80, 160], (140., 110.))):
+            with patch.object(pose, 'tracking_window', side_effect=[first, second]):
+                self.assertEqual(pose.paired_windows(people=[joints(), joints()], size=(360, 640)), [first, second])
+
+    def test_left_seed_refines_first_and_slots_alternate_without_reordering(self):
+        a, b = joints(), joints()
+        for point in a:
+            point[0] += 80
+
+        def keep(*, previous, window, **_):
+            return window[0], previous
+        with patch.object(pose, 'detect_people', return_value=[a, b]) as detect, patch.object(
+                pose, 'refine', side_effect=keep) as refine:
+            for expected in [b, a, b, a]:
+                slots = self.tracker.update(algorithm=self.frame)
+                self.assertEqual([result[1] for result in slots], [a, b])
+                self.assertIs(refine.call_args.kwargs['previous'], expected)
+            self.assertEqual(detect.call_count, 1)
+            self.tracker.reset()
+            self.tracker.update(algorithm=self.frame)
+            self.assertEqual(detect.call_count, 2)
+            self.assertIs(refine.call_args.kwargs['previous'], b)
+        self.tracker.reset()
+        with patch.object(pose, 'detect_people', return_value=[b, a]), patch.object(
+                pose, 'refine', side_effect=keep) as refine:
+            self.tracker.update(algorithm=self.frame)
+            self.assertIs(refine.call_args.kwargs['previous'], b)
+
+    def test_refresh_publishes_old_slot_then_merges_before_next_refinement(self):
+        a, b, c = joints(), joints(), joints()
+        b[1][0] = 160
+        c[2][0] += 1
+        prior = ([0, 0, 240, 640], a)
+        self.tracker.targets = [prior]
+        self.tracker.size = (360, 640)
+        self.tracker.age = 30
+        with patch.object(pose, 'detect_people', return_value=[b, c]), patch.object(
+                pose, 'refine', return_value=prior) as refine:
+            self.assertEqual(self.tracker.update(algorithm=self.frame), [prior])
+            refine.assert_not_called()
+            slots = self.tracker.update(algorithm=self.frame)
+            self.assertEqual(len(slots), 2)
+            self.assertIs(slots[1][1], b)
+            self.assertEqual(self.tracker.age, 1)
+
+    def test_lost_refresh_discards_one_coarse_only_frame(self):
+        a = joints()
+        prior = ([0, 0, 240, 640], a)
+        self.tracker.targets = [prior]
+        self.tracker.size = (360, 640)
+        self.tracker.age = 30
+        with patch.object(pose, 'detect_people', side_effect=[[], [a], [a]]), patch.object(
+                pose, 'refine', return_value=prior) as refine:
+            self.assertEqual(self.tracker.update(algorithm=self.frame), [prior])
+            self.assertEqual(self.tracker.update(algorithm=self.frame), [])
+            refine.assert_not_called()
+            self.assertEqual(self.tracker.update(algorithm=self.frame), [prior])
+
+    def test_correspondence_requires_six_common_joints(self):
+        for count, expected in [(5, 0.), (6, 1.)]:
+            self.assertEqual(pose.pose_similarity(current=joints(count=count), previous=joints(), scale=640), expected)
+
+    def test_pair_wire_format_padding_and_reset(self):
+        first = ([4, 8, 90, 100], joints())
+        args = {'size': (360, 640)}
+        zero = bytes(304)
+        one = worker.packet(result=first, **args)
+        self.assertEqual(worker.paired_packet(results=[], **args), zero * 2)
+        self.assertEqual(worker.paired_packet(results=[first], **args), one + zero)
+        self.assertEqual(worker.paired_packet(results=[first, first], **args), one * 2)
+        with self.assertRaises(ValueError):
+            worker.paired_packet(results=[first] * 3, **args)
+        tracker = Mock()
+        tracker.update.return_value = [first]
+        sink = io.BytesIO()
+        worker.serve(source=io.BytesIO(b'S' + self.frame.tobytes() + b'R'), sink=sink, width=1080,
+                     height=1920, tracker=tracker, paired=True)
+        tracker.reset.assert_called_once()
+        self.assertEqual(sink.getvalue(), one + zero + b'R')
