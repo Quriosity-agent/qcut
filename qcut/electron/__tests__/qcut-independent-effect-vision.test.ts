@@ -1,3 +1,4 @@
+import { BODY_PAIRS } from "../qcut-independent-effect/body-pair-presets.js";
 import { BODY_EMITTERS } from "../qcut-independent-effect/body-emitter-presets.js";
 import { BODY_SCENES } from "../qcut-independent-effect/body-scene-presets.js";
 import { BODY_TECH } from "../qcut-independent-effect/body-tech-presets.js";
@@ -179,7 +180,7 @@ describe("independent visual effects", () => {
 		stubs.paths.mockReturnValue(false);
 		expect(await availableVision()).toEqual(
 			new Set(
-				[...TRIGGER_PROFILES, ...BODY_ANCHORS, ...BODY_SCENES]
+				[...TRIGGER_PROFILES, ...BODY_ANCHORS, ...BODY_SCENES, ...BODY_PAIRS]
 					.filter((p) => !p.requiresMatte)
 					.map((p) => p.effectId)
 			)
@@ -195,6 +196,7 @@ describe("independent visual effects", () => {
 		const poseProfiles = [
 			...BODY_ANCHORS,
 			...BODY_TECH,
+			...BODY_PAIRS,
 			...BODY_EMITTERS.filter((p) => p.needsPose),
 			...BODY_SCENES.filter((p) => p.needsPose),
 			...TRIGGER_PROFILES.filter((p) => p.needsPose),
