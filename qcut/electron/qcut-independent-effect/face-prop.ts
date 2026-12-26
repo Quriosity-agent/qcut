@@ -46,14 +46,17 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
-			if (profile.kind === "face-scene") {
+			if (
+				profile.kind === "face-scene" ||
+				(profile.kind === "face-liquify" && profile.overlay)
+			) {
 				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
 				if (!sceneReady) return;
 			}
-			if (profile.kind === "face-liquify")
-				return (await liquifyAssets({ profile }))
-					? profile.effectId
-					: undefined;
+			if (profile.kind === "face-liquify") {
+				if (!(await liquifyAssets({ profile }))) return;
+				if (!profile.overlay) return profile.effectId;
+			}
 			if (profile.kind === "face-warp")
 				return (await hasWarpAssets({ profile }))
 					? profile.effectId
