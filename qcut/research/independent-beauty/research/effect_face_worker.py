@@ -108,12 +108,15 @@ def defer_camera(*, heads):
 
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
-           prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False):
+           prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False,
+           lumi_fill=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
     from body_video_face_sequence import BodyVideoFaceSequence
 
+    if lumi_fill and (mesh_root is None or model_root is None or eyes or prepared is not None or portrait):
+        raise ValueError("Lumi face fill requires an independent mesh with partial-face models")
     specialized = prepared is not None or model_root is not None or specialized_models(root=root)
     # Some Seek effects detect on every frame with the smaller 128x224 blit.
     continuous_capture = specialized and (lumi or continuous_detection)
@@ -144,7 +147,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 self.filter = FaceMetadata()
                 if detail is not None:
                     self.engine.detail = detail
-                    initial = initialize_extra(seed=self.points, size=size)
+                    initial = initialize_extra(seed=self.points, size=size, contour_scale=1 if lumi_fill else 10)
                     self.engine.state = (initial if mesh_root is None else
                                          seed_mesh(primary=initial, size=size, seed=sequence.mesh_seeds.get(slot)))
             else:
@@ -155,8 +158,10 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 from alignment_sequence import partial_effect_face
                 from effect_face_alignment import accept_effect
 
-                head = result['heads']['seed120' if self.new else 120]
-                self.confidence = accept_effect(probability=head['prob'], seed=self.new, partial=self.engine.partial)
+                seed_key = 160 if lumi_fill else 'seed120'
+                head = result['heads'][seed_key if self.new else 120]
+                if not lumi_fill:
+                    self.confidence = accept_effect(probability=head['prob'], seed=self.new, partial=self.engine.partial)
                 yaw = head['fc_yaw'].item() if self.new else self.filter.current[0]
                 self.engine.partial = partial_effect_face(points=self.points, size=size, yaw=yaw, previous=self.engine.partial)
 
@@ -165,6 +170,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
         continuous_detection = continuous_capture
+        parallel_detection = lumi_fill
         warmup_seed = timeline and not continuous_detection
         retry_on_loss = False
 
@@ -173,6 +179,12 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
             self.mesh_seeds = {}
 
         def _load_models(self):
+            if lumi_fill:
+                # Lumi fill keeps the video 160 seed and visibility gates but switches to the effect head at frame edges.
+                from effect_face_alignment import EffectFaceHead
+                super()._load_models(fold_windows=True)
+                self.models["partial120"] = EffectFaceHead(root=model_root, key="partial120")
+                return
             if not specialized:
                 return super()._load_models()
             self.detector, self.models = prepared or capture_models(root=model_root or root)
@@ -377,6 +389,8 @@ def detail_layout(*, flags):
     surface = None
     if len(suffix) >= 2 and suffix[0] == "--mesh-models":
         mesh_root, suffix = suffix[1], suffix[2:]
+        if suffix == ["--lumi-face-fill"]:
+            return mesh_root, False, None, "fill"
         if suffix == ["--face-surfaces"]:
             return mesh_root, False, None, "crowd"
         if suffix[:1] == ["--eye-surface"]:
@@ -431,13 +445,14 @@ def main():
         encode = None if primary_camera else detail_packet
         if mesh_root is not None:
             from effect_mesh import crowd_packet, eye_packet, mesh_packet
-            encode = {"crowd": crowd_packet, "eyes": eye_packet, None: mesh_packet}[surface]
+            encode = {"crowd": crowd_packet, "fill": crowd_packet, "eyes": eye_packet, None: mesh_packet}[surface]
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
-                        model_root=model_root, detail_root=flags[2], mesh_root=mesh_root, eyes=surface == "eyes")
+                        model_root=model_root, detail_root=flags[2], mesh_root=mesh_root,
+                        eyes=surface == "eyes", lumi_fill=surface == "fill")
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
                      camera=camera, primary_camera=primary_camera)
