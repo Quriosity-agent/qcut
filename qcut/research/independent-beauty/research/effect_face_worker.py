@@ -218,7 +218,8 @@ def tracked_packets(*, subjects, cameras, camera, width, height, count):
     return active, b"".join(packets)
 
 
-def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False):
+def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
+          encode=None):
     cameras = {}
     previous = None
     size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
@@ -246,7 +247,9 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
             raise EOFError("truncated effect frame")
         rgba = np.frombuffer(data, np.uint8).reshape(h, w, 4)
         result = detect(rgba=rgba)
-        if multi_face or (lumi and camera is not None):
+        if encode is not None:
+            sink.write(encode(result))
+        elif multi_face or (lumi and camera is not None):
             subjects = result or []
             if result and not multi_face:
                 subjects = [result, *result.get("camera_peers", ())]
@@ -289,6 +292,17 @@ def read_layout(*, source):
 def main():
     root = Path(sys.argv[3])
     flags = sys.argv[4:]
+    if "--focus-models" in flags:
+        from effect_focus import FocusReader, focus_packet
+
+        if len(flags) != 3 or flags[:2] != ["--managed-frames", "--focus-models"]:
+            raise ValueError("expected managed focus model directory")
+        w, h = map(int, sys.argv[1:3])
+        validate_size(w, h)
+        size = effect_algorithm_size(width=w, height=h, lumi=True)
+        return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h,
+                     detect=FocusReader(root=root, folder=flags[2], size=size),
+                     lumi=True, managed=True, encode=focus_packet)
     model_root = managed_face_root(flags=flags)
     prepared = None
     camera_enabled = "--face-camera" in flags
