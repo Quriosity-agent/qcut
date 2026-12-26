@@ -14,6 +14,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 			profile.kind === "body-emitter" ||
 			profile.kind === "body-scene") &&
 			profile.needsPose) ||
+		profile.kind === "body-electric" ||
 		profile.kind === "body-wave" ||
 		profile.kind === "body-pair" ||
 		profile.kind === "body-tech" ||
@@ -56,6 +57,8 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		return { backend: "portrait-effect", short: 360 } as const;
 	switch (profile.kind) {
 		case "body-wave":
+		case "portrait-sweep":
+		case "body-electric":
 		case "body-mount":
 		case "body-pair":
 		case "body-emitter":
