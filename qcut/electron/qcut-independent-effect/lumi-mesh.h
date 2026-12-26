@@ -5,6 +5,7 @@ namespace multipass {
 struct Mesh {
     GLuint vao = 0;
     GLsizei count = 0;
+    GLenum indexType = GL_UNSIGNED_SHORT;
     GLsizei instances = 0;
     GLuint particleBase = 0;
     GLuint depth = 0;
@@ -19,22 +20,38 @@ struct Mesh {
             ![entry[@"indices"] isKindOfClass:[NSNumber class]]) return false;
         int vertices = [entry[@"vertices"] intValue];
         count = [entry[@"indices"] intValue];
-        if (vertices < 3 || vertices > 65536 || count < 3 || count > 1048576 || count%3) return false;
+        const bool wide = vertices > 65536;
+        id indexBytes = entry[@"indexBytes"];
+        if (wide) {
+            if (![indexBytes isKindOfClass:[NSNumber class]] || [indexBytes doubleValue] != 4 ||
+                vertices > 262144) return false;
+        } else if (indexBytes) {
+            return false;
+        }
+        if (vertices < 3 || count < 3 || count > 1048576 || count%3 ||
+            [entry[@"vertices"] doubleValue] != vertices || [entry[@"indices"] doubleValue] != count) return false;
         if (id n = entry[@"instances"]) {
             if (![n isKindOfClass:[NSNumber class]] || vertices != 4 || count != 6 ||
                 !([n doubleValue] >= 1 && [n doubleValue] <= 262144) ||
                 [n doubleValue] != [n intValue]) return false;
             instances = [n intValue];
         }
+        indexType = wide ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
+        return wide ? upload<uint32_t>(vertices, quad, storage, limit)
+                    : upload<uint16_t>(vertices, quad, storage, limit);
+    }
+
+    template <class Index>
+    bool upload(int vertices, GLuint quad, size_t& storage, size_t limit) {
         constexpr size_t stride = sizeof(float)*4;
-        storage += size_t(vertices)*stride + size_t(count)*sizeof(uint16_t);
+        storage += size_t(vertices)*stride + size_t(count)*sizeof(Index);
         if (storage > limit) return false;
         std::vector<float> points(vertices*4);
-        std::vector<uint16_t> indices(count);
+        std::vector<Index> indices(count);
         if (!readBytes(points.data(), points.size()*sizeof(float)) ||
-            !readBytes(indices.data(), indices.size()*sizeof(uint16_t))) return false;
+            !readBytes(indices.data(), indices.size()*sizeof(Index))) return false;
         for (float value : points) if (!std::isfinite(value)) return false;
-        for (auto index : indices) if (index >= vertices) return false;
+        for (auto index : indices) if (index >= static_cast<unsigned>(vertices)) return false;
         GLuint buffers[2];
         glGenVertexArrays(1, &vao);
         glBindVertexArray(vao);
@@ -46,7 +63,7 @@ struct Mesh {
             glVertexAttribPointer(j, 2, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(j*2*sizeof(float)));
         }
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size()*sizeof(uint16_t), indices.data(), GL_STATIC_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size()*sizeof(Index), indices.data(), GL_STATIC_DRAW);
         glBindVertexArray(quad);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         return glGetError() == GL_NO_ERROR;
@@ -129,7 +146,7 @@ struct Mesh {
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glBindVertexArray(vao);
-            glDrawElementsInstanced(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr, instances);
+            glDrawElementsInstanced(GL_TRIANGLES, count, indexType, nullptr, instances);
             glBindVertexArray(quad);
             glDisable(GL_BLEND);
         } else if (vao) {
@@ -138,10 +155,10 @@ struct Mesh {
                 // The second material shades only the still-exposed back faces.
                 glEnable(GL_CULL_FACE);
                 glCullFace(GL_BACK);
-                glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr);
+                glDrawElements(GL_TRIANGLES, count, indexType, nullptr);
                 glCullFace(GL_FRONT);
             }
-            glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr);
+            glDrawElements(GL_TRIANGLES, count, indexType, nullptr);
             if (doubleSided) {
                 glCullFace(GL_BACK);
                 glDisable(GL_CULL_FACE);
