@@ -1,3 +1,4 @@
+import { premultiplyRgba } from "./layer-alpha.js";
 import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { warpAssets } from "./warp-asset.js";
@@ -5,6 +6,7 @@ import { faceWarpLayer } from "./face-warp.js";
 import { projectionGraph } from "./face-projection.js";
 import { faceLensGraph } from "./face-lens.js";
 import { portraitSweepGraph } from "./portrait-sweep.js";
+import { bodyTrailGraph } from "./body-trail.js";
 import { bodyElectricGraph } from "./body-electric.js";
 import { portraitNeonGraph } from "./portrait-neon.js";
 import { bodyGeometryGraph } from "./body-geometry.js";
@@ -86,6 +88,7 @@ export async function portraitMaterial({
 		pixels,
 		sequences,
 		validClips,
+		timeline,
 		controller,
 		mesh,
 		warp,
@@ -95,6 +98,9 @@ export async function portraitMaterial({
 		Promise.all(images.map(load)),
 		"streams" in profile ? hasTextureSequences({ profile }) : true,
 		"clips" in profile ? hasLayerClips({ profile }) : true,
+		"timeline" in profile && profile.kind === "body-trail"
+			? load(profile.timeline)
+			: true,
 		"controller" in profile ? load(profile.controller) : true,
 		profile.kind === "portrait-angel" ? load(profile.mesh) : undefined,
 		"warp" in profile
@@ -108,6 +114,7 @@ export async function portraitMaterial({
 		warp === null ||
 		mesh === null ||
 		!validClips ||
+		!timeline ||
 		!controller ||
 		!sequences ||
 		!script ||
@@ -171,26 +178,28 @@ export async function openPortrait({
 		script: assets.script,
 	};
 	const temporal =
-		profile.kind === "portrait-freeze"
-			? freezeGraph({ ...options, profile })
-			: profile.kind === "portrait-plume"
-				? plumeGraph({ ...options, profile })
-				: profile.kind === "portrait-phantom"
-					? phantomGraph({ ...options, profile })
-					: profile.kind === "portrait-pass" && profile.layout === "paper"
-						? paperGraph({ ...options, frameRate })
-						: profile.kind === "portrait-thermal"
-							? portraitThermalGraph({
-									...options,
-									gradient: profile.images.length > 1,
-								})
-							: profile.kind === "aura"
-								? auraGraph({
+		profile.kind === "body-trail"
+			? bodyTrailGraph({ ...options, profile, readPose })
+			: profile.kind === "portrait-freeze"
+				? freezeGraph({ ...options, profile })
+				: profile.kind === "portrait-plume"
+					? plumeGraph({ ...options, profile })
+					: profile.kind === "portrait-phantom"
+						? phantomGraph({ ...options, profile })
+						: profile.kind === "portrait-pass" && profile.layout === "paper"
+							? paperGraph({ ...options, frameRate })
+							: profile.kind === "portrait-thermal"
+								? portraitThermalGraph({
 										...options,
-										noiseWidth: assets.textures[0].width,
-										noiseHeight: assets.textures[0].height,
+										gradient: profile.images.length > 1,
 									})
-								: undefined;
+								: profile.kind === "aura"
+									? auraGraph({
+											...options,
+											noiseWidth: assets.textures[0].width,
+											noiseHeight: assets.textures[0].height,
+										})
+									: undefined;
 	const stroke =
 		profile.kind === "portrait-stroke"
 			? strokeGraph({ ...options, profile })
@@ -336,6 +345,7 @@ export async function openPortrait({
 	);
 	if (profile.kind === "portrait-stroke" && profile.layout === "ink")
 		premultiplyInk({ pixels });
+	if (profile.kind === "body-trail") premultiplyRgba({ pixels });
 	const step = historyStep({ frameRate });
 	const plane = Buffer.alloc(uploadMatte ? maskWidth * maskHeight * 4 : 0);
 	const expanded = new Uint32Array(
