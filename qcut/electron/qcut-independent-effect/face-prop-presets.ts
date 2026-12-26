@@ -1,3 +1,4 @@
+import { FACE_WARPS } from "./warp-presets.js";
 import type { SeekFaceProfile } from "./seek-face.js";
 import { FACE_CAPTIONS } from "./face-caption-presets.js";
 import { FACE_COLOR_PRESETS } from "./seek-face-color-presets.js";
@@ -229,4 +230,5 @@ export const FACE_PROP_PROFILES = [
 	sunlight,
 	...FACE_COLOR_PRESETS,
 	...FACE_ECHO_PROFILES,
+	...FACE_WARPS,
 ] as const;
