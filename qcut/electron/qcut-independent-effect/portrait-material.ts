@@ -1,4 +1,5 @@
 import type { FacePropSample } from "./face-prop-transform.js";
+import { bodyTriggerGraph } from "./body-trigger.js";
 import { bodyAnchorGraph } from "./body-anchor.js";
 import type { BodyPose } from "./effect-pose.js";
 import { portraitCloneGraph } from "./portrait-clone.js";
@@ -97,7 +98,7 @@ export async function openPortrait({
 	values: readonly (number | undefined)[];
 	signal: AbortSignal;
 	frameRate: number;
-	first: Pick<SkinMaskFrame, "width" | "height">;
+	first?: Pick<SkinMaskFrame, "width" | "height">;
 	readMask: () => SkinMaskFrame;
 	readPose?: () => BodyPose | null;
 	readFace?: () => FacePropSample | null;
@@ -107,7 +108,10 @@ export async function openPortrait({
 		lumiBinary(),
 	]);
 	if (!assets) throw new Error("Missing or invalid portrait effect material.");
-	const { width: maskWidth, height: maskHeight } = first;
+	if (profile.requiresMatte && !first)
+		throw new Error("Missing portrait layout.");
+	const maskWidth = first?.width ?? 0;
+	const maskHeight = first?.height ?? 0;
 	const options = {
 		width,
 		height,
@@ -153,9 +157,17 @@ export async function openPortrait({
 	if ("streams" in profile && profile.streams.length && !streams)
 		throw new Error("Missing portrait animation.");
 	const body =
-		profile.kind === "body-anchor"
-			? bodyAnchorGraph({ ...options, profile, readFace, readPose, frameRate })
-			: undefined;
+		profile.kind === "body-trigger"
+			? bodyTriggerGraph({ ...options, profile, readPose })
+			: profile.kind === "body-anchor"
+				? bodyAnchorGraph({
+						...options,
+						profile,
+						readFace,
+						readPose,
+						frameRate,
+					})
+				: undefined;
 	const video =
 		profile.kind === "portrait-video"
 			? portraitVideoGraph({ ...options, profile, frameRate })
@@ -202,7 +214,9 @@ export async function openPortrait({
 			pixels: [...pixels, ...graph.geometry],
 			material: {
 				textures: [
-					{ width: maskWidth, height: maskHeight, stream: true },
+					...(first
+						? [{ width: maskWidth, height: maskHeight, stream: true }]
+						: []),
 					...assets.textures,
 					...(streams?.textures ?? []),
 					...(clips?.textures ?? []),
@@ -213,24 +227,26 @@ export async function openPortrait({
 				...(temporal ? { history: temporal.history } : {}),
 			},
 			prepare: async ({ seconds, duration }) => {
-				const mask = readMask();
-				if (
-					mask.orientation !== "top-left" ||
-					mask.width !== maskWidth ||
-					mask.height !== maskHeight ||
-					mask.bytes.length !== expanded.length
-				)
-					throw new Error("Unexpected portrait matte layout.");
-				for (let i = 0; i < expanded.length; i++)
-					expanded[i] = mask.bytes[i] * 0x01010101;
+				if (first) {
+					const mask = readMask();
+					if (
+						mask.orientation !== "top-left" ||
+						mask.width !== maskWidth ||
+						mask.height !== maskHeight ||
+						mask.bytes.length !== expanded.length
+					)
+						throw new Error("Unexpected portrait matte layout.");
+					for (let i = 0; i < expanded.length; i++)
+						expanded[i] = mask.bytes[i] * 0x01010101;
+					clone?.update({ seconds, duration, bytes: mask.bytes });
+				}
 				const stamp = { seconds, duration };
-				clone?.update({ ...stamp, bytes: mask.bytes });
 				body?.update(stamp);
 				const change = step(stamp);
 				const clock = temporal
 					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
 					: [graph.timing({ ...stamp, time: seconds })];
-				const chunks = [...clock, Buffer.of(1), plane];
+				const chunks = first ? [...clock, Buffer.of(1), plane] : clock;
 				if (!streams && !clips) return chunks;
 				const frames = video?.indices(stamp);
 				const [updates, changeSet] = await Promise.all([
