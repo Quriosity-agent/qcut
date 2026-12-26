@@ -129,7 +129,8 @@ export function openVisionSession({
 		width * height > 1920 * 1080
 	)
 		throw new Error("Vision effects require input up to 1080p.");
-	const eyes = profile.kind === "seek-face" && profile.rig.anchor === "eyes";
+	const compact =
+		profile.kind === "seek-face" && profile.rig.detector === "compact";
 	const sameFrame =
 		profile.kind === "lumi-face" || profile.kind === "seek-face";
 	const captureStart = sameFrame ? "timeline" : initialFrame;
@@ -144,8 +145,8 @@ export function openVisionSession({
 			? startLandmarks({
 					multiFace: multiFaceEnabled({ effectId: profile.effectId }),
 					cameraLibrary,
-					lumi: sameFrame && !eyes,
-					continuousDetection: eyes,
+					lumi: sameFrame && !compact,
+					continuousDetection: compact,
 					width,
 					height,
 					initialFrame: captureStart,
