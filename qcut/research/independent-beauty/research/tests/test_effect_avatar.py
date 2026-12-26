@@ -149,7 +149,7 @@ class AvatarTest(unittest.TestCase):
         detector = Mock(side_effect=[subject(0), subject(0), subject(2), subject(2), None, subject(0)])
         camera = Mock(return_value=np.arange(12, dtype=np.float32))
         effects = np.linspace(0, 1, 52, dtype=np.float32)
-        driver.return_value.step.side_effect = [(x, anchors()) for x in [None, effects, None, effects, None]]
+        driver.return_value.step.side_effect = [(effects, anchors(), flag) for flag in [False, True, False, True, False]]
         tracker = AvatarReader(folder=None, detect=detector, camera=camera,
                                size=(1, 1), width=1, height=1)
         frame = b"F" + bytes(4)
@@ -160,6 +160,7 @@ class AvatarTest(unittest.TestCase):
         sink.seek(0)
         packets = np.frombuffer(sink.read(260*5), "<f4").reshape(5, 65)
         np.testing.assert_array_equal(packets[:, 0], [1, 2, 1, 2, 0])
+        np.testing.assert_array_equal(packets[0, 13:], effects)
         np.testing.assert_array_equal(packets[1, 13:], effects)
         self.assertFalse(packets[4].any())
         self.assertEqual(sink.read(1), b"R")
