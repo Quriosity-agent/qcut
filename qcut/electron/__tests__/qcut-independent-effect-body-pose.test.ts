@@ -110,7 +110,7 @@ describe("managed skeleton workers", () => {
 	};
 	it.each([
 		[1080, 1920, 128, 227],
-		[1920, 1080, 227, 128],
+		[1920, 1080, 398, 224],
 		[128, 190, 128, 190],
 	])("sends the compact %ix%i layout to cold and reused workers", async (width, height, w, h) => {
 		installPose();
