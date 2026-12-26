@@ -1,3 +1,4 @@
+import { EYE_PROFILES } from "./eye-presets.js";
 import { TINT_PROFILES } from "./face-tint-presets.js";
 import { SCENE_STICKERS } from "./scene-sticker-presets.js";
 import { LIQUIFY_PROFILES } from "./liquify-presets.js";
@@ -237,4 +238,5 @@ export const FACE_PROP_PROFILES = [
 	...LIQUIFY_PROFILES,
 	...SCENE_STICKERS,
 	...TINT_PROFILES,
+	...EYE_PROFILES,
 ] as const;
