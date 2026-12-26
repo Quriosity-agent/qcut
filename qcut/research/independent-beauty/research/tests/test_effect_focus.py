@@ -133,6 +133,29 @@ class FocusDetectorTest(unittest.TestCase):
         reader._locate = lambda frame, box: (focus.BodyFaceSlot(active=True), box)
         self.assertEqual(reader(rgba=frame), [0, 1])
 
+
+    def test_managed_focus_frame_orientation(self):
+        import effect_face_worker as worker
+
+        for w, h, expected in [(1920, 1080, (640, 360)), (1080, 1920, (360, 640)),
+                               (1280, 960, (640, 480)), (320, 180, (320, 180))]:
+            with self.subTest(width=w, height=h):
+                frame = bytes(expected[0] * expected[1] * 4)
+                source = io.BytesIO(b"S" + frame + b"R")
+                sink = io.BytesIO()
+                argv = ["worker", str(w), str(h), "root", "--managed-frames",
+                        "--focus-models", "models"]
+                with patch.object(sys, "argv", argv), patch.object(focus, "FocusReader") as model, \
+                        patch.object(sys, "stdin", Mock(buffer=source)), \
+                        patch.object(sys, "stdout", Mock(buffer=sink)):
+                    model.return_value.return_value = []
+                    worker.main()
+                self.assertEqual(model.call_args.kwargs["size"], expected)
+                self.assertEqual(model.return_value.call_args.kwargs["rgba"].shape,
+                                 (expected[1], expected[0], 4))
+                model.return_value.reset.assert_called_once_with()
+                self.assertEqual(sink.getvalue(), bytes(100) + b"R")
+
     def test_bounded_finite_focus_packets(self):
         item = ([.2, .3, .4, .25], .5)
         data = focus.focus_packet([item])
