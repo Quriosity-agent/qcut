@@ -4,6 +4,8 @@ import {
 	alignmentPaths,
 	alignmentFiles,
 	decodeLandmarks,
+	decodeTrackedFaces,
+	TRACKED_LANDMARK_BYTES,
 	CAMERA_BYTES,
 } from "./effect-landmarks.js";
 import { createTrackerPool } from "./landmark-pool.js";
@@ -16,7 +18,7 @@ import {
 import type { FollowFace } from "./follow-crop.js";
 
 const { acquireLandmarks } = createTrackerPool();
-import { meshLayout } from "./tint-surface.js";
+import { meshLayout, vertexCount } from "./tint-surface.js";
 const SUBJECTS = 5;
 const ROW_BYTES = 5 * Float32Array.BYTES_PER_ELEMENT;
 const PACKET_SIZE = SUBJECTS * ROW_BYTES;
@@ -199,6 +201,29 @@ export function startDetailPose({
 	});
 }
 
+const warpBytes = meshLayout({ crowd: true }).packetBytes;
+export function decodeWarpFill({ bytes }: { bytes: Buffer }) {
+	if (bytes.length !== warpBytes + TRACKED_LANDMARK_BYTES)
+		throw new Error("Unexpected warp fill packet size.");
+	const mesh = decodeMesh({ bytes: bytes.subarray(0, warpBytes), crowd: true });
+	const face = decodeTrackedFaces({ bytes: bytes.subarray(warpBytes) });
+	if (!mesh && !face) return null;
+	if (!mesh || !face || !!face.secondary !== mesh.points.length > vertexCount)
+		throw new Error("Inconsistent warp slots.");
+	return { ...face, landmarks: face.points, points: mesh.points };
+}
+export function startWarpFill(options: Capture) {
+	return startCapture({
+		...options,
+		detail: true,
+		mesh: true,
+		crowd: true,
+		lumiFill: true,
+		warp: true,
+		packetSize: warpBytes + TRACKED_LANDMARK_BYTES,
+		decode: decodeWarpFill,
+	});
+}
 export function startMesh({
 	width,
 	height,
@@ -261,6 +286,7 @@ export function startCapture<T>({
 	eyes = false,
 	crowd = false,
 	lumiFill = false,
+	warp = false,
 	width,
 	height,
 	signal,
@@ -274,9 +300,12 @@ export function startCapture<T>({
 		eyes?: boolean;
 		crowd?: boolean;
 		lumiFill?: boolean;
+		warp?: boolean;
 		packetSize: number;
 		decode: ({ bytes }: { bytes: Buffer }) => T;
 	}) {
+	if (warp && (!lumiFill || projection))
+		throw new Error("Invalid warp fill capture.");
 	if (lumiFill && (!crowd || !mesh || eyes || resolved))
 		throw new Error("Invalid Lumi fill capture.");
 	const paths = resolved ?? focusPaths({ detail, mesh, eyes, lumiFill });
@@ -298,7 +327,11 @@ export function startCapture<T>({
 		root,
 		"--managed-frames",
 		...paths.flags,
-		...(crowd ? [lumiFill ? "--lumi-face-fill" : "--face-surfaces"] : []),
+		...(warp
+			? ["--lumi-warp-fill"]
+			: crowd
+				? [lumiFill ? "--lumi-face-fill" : "--face-surfaces"]
+				: []),
 		...(projection ? ["--face-camera"] : []),
 		...(projection && projection !== "base"
 			? ["--scene-camera", projection]
