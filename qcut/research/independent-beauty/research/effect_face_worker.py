@@ -401,6 +401,18 @@ def main():
                      detect=FocusReader(root=root, folder=flags[2], size=size),
                      lumi=True, managed=True, encode=focus_packet)
     model_root = managed_face_root(flags=flags)
+    if "--avatar-models" in flags:
+        from effect_avatar import AvatarReader, avatar_folder
+
+        folder = avatar_folder(flags=flags)
+        w, h = map(int, sys.argv[1:3])
+        validate_size(w, h)
+        camera = capture_camera(flags=flags, root=model_root, width=w, height=h, scene=None)
+        detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, model_root=model_root)
+        size = effect_algorithm_size(width=w, height=h, lumi=True)
+        avatar = AvatarReader(folder=folder, detect=detect, camera=camera, size=size, width=w, height=h)
+        return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h,
+                     detect=avatar, lumi=True, managed=True, encode=lambda packet: packet)
     if "--detail-models" in flags:
         from effect_detail import detail_packet
 
