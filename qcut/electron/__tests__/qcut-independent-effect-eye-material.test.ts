@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+	heartMaterial,
+	heartPlanes,
+} from "../qcut-independent-effect/eye-planes.js";
+import {
 	decodeMesh,
 	decodeMeshPose,
 } from "../qcut-independent-effect/focus-stream.js";
@@ -32,6 +36,44 @@ function frame({ faces }: { faces: number }) {
 }
 
 describe("tracked eye materials", () => {
+	it("uses two camera offsets and fully clears the projection on face loss", () => {
+		const screen = { width: 1080, height: 1920 };
+		const sample = {
+			points: Array.from({ length: 106 }, () => ({ x: 0, y: 0 })),
+			camera: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -40],
+		};
+		const rows = heartPlanes({ ...screen, sample, size: 0.2 });
+		expect(rows).toHaveLength(18);
+		expect(rows.every(Number.isFinite)).toBe(true);
+		expect(rows.slice(0, 9)).not.toEqual(rows.slice(9));
+		expect(heartPlanes({ ...screen, sample: null, size: 0 })).toEqual(
+			Array(18).fill(0)
+		);
+	});
+	it.each([
+		[0, 0, 0.5],
+		[0.05, 0.2, 0.5],
+		[0.5, 2, 0.5],
+		[1, 2, 1],
+	])("maps heart range %f to gain and radius independently", (range, gain, radius) => {
+		const screen = { width: 1080, height: 1920 };
+		const graph = layerGraph(screen);
+		const shaders = Array.from({ length: 4 }, () =>
+			Buffer.from("varying vec2 uv0;void main(){gl_FragColor=vec4(uv0,0.,1.);}")
+		);
+		const hearts = heartMaterial({
+			...screen,
+			graph,
+			shaders,
+			controls: [0.15, 0.2, range, 0.3, 0.7],
+		});
+		expect(hearts.update({ seconds: 2, sample: null })).toBeCloseTo(0.95);
+		expect(graph.passes[1].uniforms.u_BlurStrength).toBe(radius);
+		expect(graph.passes[hearts.output - 1].uniforms).toMatchObject({
+			u_Strength: [1, gain, expect.closeTo(0.35 * gain)],
+			u_Filter: 0.7,
+		});
+	});
 	it("preserves subpixel positions and clears the full inactive tail", () => {
 		expect(decodeMesh({ eyes: true, bytes: frame({ faces: 0 }) })).toBeNull();
 		for (const faces of [1, 2, 5]) {
