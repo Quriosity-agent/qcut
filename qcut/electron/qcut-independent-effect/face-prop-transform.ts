@@ -17,6 +17,7 @@ type Profile = Exclude<
 			| "face-caption"
 			| "face-warp"
 			| "face-liquify"
+			| "face-panel"
 			| "face-eyes"
 			| "face-tint"
 			| "face-scene";
