@@ -1,3 +1,4 @@
+import { LIQUIFY_PROFILES } from "./liquify-presets.js";
 import { FACE_WARPS } from "./warp-presets.js";
 import type { SeekFaceProfile } from "./seek-face.js";
 import { FACE_CAPTIONS } from "./face-caption-presets.js";
@@ -231,4 +232,5 @@ export const FACE_PROP_PROFILES = [
 	...FACE_COLOR_PRESETS,
 	...FACE_ECHO_PROFILES,
 	...FACE_WARPS,
+	...LIQUIFY_PROFILES,
 ] as const;
