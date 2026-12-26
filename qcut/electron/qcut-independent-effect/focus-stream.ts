@@ -23,15 +23,18 @@ const PACKET_SIZE = SUBJECTS * ROW_BYTES;
 
 export function focusPaths({
 	eyes = false,
-	mesh = eyes,
+	lumiFill = false,
+	mesh = eyes || lumiFill,
 	detail = mesh,
 }: {
 	detail?: boolean;
+	lumiFill?: boolean;
 	mesh?: boolean;
 	eyes?: boolean;
 } = {}) {
-	if ((mesh && !detail) || (eyes && !mesh)) return;
-	const paths = alignmentPaths({ includeDetector: false });
+	if ((mesh && !detail) || (eyes && !mesh) || (lumiFill && (!mesh || eyes)))
+		return;
+	const paths = alignmentPaths({ includeDetector: lumiFill });
 	if (!paths) return;
 	const { script, root } = paths;
 	const detector = join(dirname(script), "effect_focus.py");
@@ -60,6 +63,7 @@ export function focusPaths({
 		);
 		const flags = ["--detail-models", modelRoot, "--effect-models", faceRoot];
 		if (mesh) {
+			if (lumiFill) files.push(join(root, "face-detector-dynamic.onnx"));
 			const directory = managedTrackerRoot({ feature: "effect-mesh" });
 			const module = join(dirname(script), "effect_mesh.py");
 			const dependencies = eyes
@@ -201,7 +205,13 @@ export function startMesh({
 	cameraLibrary,
 	eyes = false,
 	crowd = false,
-}: Capture & Partial<Projection> & { eyes?: boolean; crowd?: boolean }) {
+	lumiFill = false,
+}: Capture &
+	Partial<Projection> & {
+		eyes?: boolean;
+		crowd?: boolean;
+		lumiFill?: boolean;
+	}) {
 	if (crowd && projection)
 		throw new Error("Crowd surfaces do not carry a primary camera.");
 	return startCapture({
@@ -212,6 +222,7 @@ export function startMesh({
 		mesh: true,
 		eyes,
 		crowd,
+		lumiFill,
 		projection,
 		cameraLibrary,
 		packetSize:
@@ -247,6 +258,7 @@ export function startCapture<T>({
 	mesh = false,
 	eyes = false,
 	crowd = false,
+	lumiFill = false,
 	width,
 	height,
 	signal,
@@ -259,10 +271,13 @@ export function startCapture<T>({
 		mesh?: boolean;
 		eyes?: boolean;
 		crowd?: boolean;
+		lumiFill?: boolean;
 		packetSize: number;
 		decode: ({ bytes }: { bytes: Buffer }) => T;
 	}) {
-	const paths = resolved ?? focusPaths({ detail, mesh, eyes });
+	if (lumiFill && (!crowd || !mesh || eyes || projection || resolved))
+		throw new Error("Invalid Lumi fill capture.");
+	const paths = resolved ?? focusPaths({ detail, mesh, eyes, lumiFill });
 	if (!paths) {
 		if (mesh) throw new Error("Install effect-mesh in Model Manager.");
 		throw new Error(
@@ -281,7 +296,7 @@ export function startCapture<T>({
 		root,
 		"--managed-frames",
 		...paths.flags,
-		...(crowd ? ["--face-surfaces"] : []),
+		...(crowd ? [lumiFill ? "--lumi-face-fill" : "--face-surfaces"] : []),
 		...(projection ? ["--face-camera"] : []),
 		...(projection && projection !== "base"
 			? ["--scene-camera", projection]
