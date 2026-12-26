@@ -1,3 +1,4 @@
+import { silhouetteFlash } from "./portrait-flash.js";
 import { layerGraph } from "./layer-composition.js";
 import { deepGlow } from "./layer-footage-glow.js";
 import { portraitCutout } from "./portrait-cutout.js";
@@ -19,6 +20,7 @@ export function portraitSurfaceGraph({
 	frameRate,
 	values,
 	shaders,
+	script,
 }: SurfaceInputs) {
 	if (
 		!Number.isFinite(frameRate) ||
@@ -28,6 +30,8 @@ export function portraitSurfaceGraph({
 		values.some((v) => v !== undefined && !(v >= 0 && v <= 1))
 	)
 		throw new RangeError("Invalid portrait surface.");
+	if (profile.layout === "flash")
+		return silhouetteFlash({ width, height, values, shaders, script });
 	const graph = layerGraph({ width, height });
 	const subject = portraitCutout({
 		graph,
