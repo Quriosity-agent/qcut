@@ -137,26 +137,37 @@ function distanceBands({
 			const x = grid.x[col];
 			let top = Infinity,
 				bottom = -Infinity;
+			let crossings = 0;
 			for (let i = 0; i < outline.length; i += 2) {
 				const j = (i + 2) % outline.length;
-				const dx = outline[j] - outline[i];
+				const dx = Math.fround(outline[j] - outline[i]);
 				if (Math.abs(dx) < 1e-6 || (outline[i] - x) * (outline[j] - x) > 0)
 					continue;
-				const y =
-					outline[i + 1] +
-					((x - outline[i]) * (outline[j + 1] - outline[i + 1])) / dx;
+				const t = Math.fround(Math.fround(x - outline[i]) / dx);
+				const dy = Math.fround(outline[j + 1] - outline[i + 1]);
+				const y = Math.fround(outline[i + 1] + Math.fround(t * dy));
 				top = Math.min(top, y);
 				bottom = Math.max(bottom, y);
+				crossings++;
 			}
-			if (top > bottom) continue;
-			for (let row = 0; row < grid.y.length; row++) {
+			if (crossings < 2) continue;
+			const start = Math.fround(top - 1e-6);
+			const end = Math.fround(bottom + 1e-6);
+			let first = 0,
+				last = grid.y.length - 1;
+			while (first < grid.y.length && grid.y[first] <= start) first++;
+			while (last >= 0 && grid.y[last] >= end) last--;
+			// The native lower-bound search returns -1 on a miss, clamped to row zero even below the image.
+			if (first === grid.y.length) first = 0;
+			for (let row = first; row <= last; row++) {
 				const idx = row * grid.x.length + col;
-				if (
-					bands[idx] === -1 &&
-					grid.y[row] >= top - 1e-6 &&
-					grid.y[row] <= bottom + 1e-6
-				)
-					bands[idx] = k;
+				if (bands[idx] !== -1) break;
+				bands[idx] = k;
+			}
+			for (let row = last; row >= first; row--) {
+				const idx = row * grid.x.length + col;
+				if (bands[idx] !== -1) break;
+				bands[idx] = k;
 			}
 		}
 	}
