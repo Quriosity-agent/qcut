@@ -16,7 +16,13 @@ interface Rig {
 		| "graded"
 		| "burst"
 		| "heart"
-		| "slap";
+		| "slap"
+		| "eye-bar"
+		| "light-bar"
+		| "flame"
+		| "lettering";
+	rise?: number;
+	tilt?: [number, number];
 	follow?: [number, number];
 	clipOrigin?: number;
 	fixedY?: number;
@@ -257,6 +263,24 @@ export function seekFaceLayout({
 				},
 			];
 		}
+		case "eye-bar":
+		case "light-bar": {
+			const y =
+				anchor === "eye-bar"
+					? 3.6 * ((values[2] ?? 0.5) - 0.5)
+					: -2 * (values[3] ?? 0);
+			return [
+				{
+					offset: [offset[0], offset[1] + y, offset[2]],
+					scale,
+					space: "roll",
+					stretch: true,
+					local: rig.tilt
+						? rotation({ x: rig.tilt[0], y: rig.tilt[1] })
+						: undefined,
+				},
+			];
+		}
 		case "eyes":
 			return [
 				{
@@ -301,6 +325,28 @@ export function seekFaceLayout({
 		primary <= 0.5
 			? low + 2 * primary * (mid - low)
 			: mid + 2 * (primary - 0.5) * (high - mid);
+	if (anchor === "lettering") {
+		const y = 12 * ((values[3] ?? 0.5) - 0.132);
+		return [
+			{ offset, scale, size: adjusted, local, clipY: y },
+			{
+				offset: [-0.2, -1.3, 1.19],
+				scale: [4.6, 4.6],
+				size: adjusted,
+				local,
+				clipY: y + 0.2,
+			},
+		];
+	}
+	if (anchor === "flame")
+		return [
+			{
+				offset: [0, offset[1] + (rig.rise ?? 0) * adjusted, 0],
+				scale,
+				stretch: true,
+				size: adjusted,
+			},
+		];
 	return [
 		{
 			offset,
