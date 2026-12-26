@@ -225,6 +225,7 @@ export function openVisionSession({
 	const cameraOverlay = requiresBodyCamera({ profile });
 	const sameFrame =
 		cameraOverlay ||
+		profile.kind === "face-rig" ||
 		profile.kind === "face-scene" ||
 		profile.kind === "face-panel" ||
 		profile.kind === "face-liquify" ||
@@ -280,7 +281,7 @@ export function openVisionSession({
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
 				sceneCamera:
-					profile.kind === "face-scene"
+					profile.kind === "face-rig" || profile.kind === "face-scene"
 						? profile.sceneCamera
 						: (profile.kind === "face-panel" &&
 									profile.layout === "negative") ||
@@ -290,6 +291,7 @@ export function openVisionSession({
 				trackIds: tagged,
 				multiFace:
 					tagged ||
+					profile.kind === "face-rig" ||
 					profile.kind === "face-panel" ||
 					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
