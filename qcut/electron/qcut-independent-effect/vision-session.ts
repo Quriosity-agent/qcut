@@ -194,6 +194,7 @@ export function openVisionSession({
 		profile.kind === "face-warp" ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
 	const landmarksOnly =
+		profile.kind === "body-beam" ||
 		profile.kind === "face-projection" ||
 		profile.kind === "face-lens" ||
 		profile.kind === "face-card" ||
@@ -291,6 +292,7 @@ export function openVisionSession({
 				trackIds: tagged,
 				multiFace:
 					tagged ||
+					profile.kind === "body-beam" ||
 					profile.kind === "face-rig" ||
 					profile.kind === "face-panel" ||
 					profile.kind === "face-projection" ||
@@ -313,6 +315,7 @@ export function openVisionSession({
 					height,
 					signal: lifecycle.signal,
 					sharedInput: !!layout?.sample,
+					paired: profile.kind === "body-beam",
 					compact:
 						profile.kind === "body-clone" ||
 						(profile.kind === "body-shoulder" && profile.layout === "knives"),
