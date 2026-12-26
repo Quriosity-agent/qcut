@@ -55,6 +55,9 @@ function launch({ python, args }: Launch) {
 		closed,
 		stop,
 		available: () => !failure && !request && child.exitCode === null,
+		configure({ layout }: { layout: Buffer }) {
+			child.stdin.write(layout);
+		},
 		reference({ idle }: { idle: boolean }) {
 			// Pipe handles also keep a CLI process alive after the renderer closes.
 			const method = idle ? "unref" : "ref";
@@ -99,6 +102,7 @@ type Connection = ReturnType<typeof launch>;
 let spare:
 	| {
 			key: string;
+			deferred: boolean;
 			worker: Connection;
 			timer: ReturnType<typeof setTimeout>;
 	  }
@@ -111,13 +115,55 @@ function discard() {
 	spare = undefined;
 }
 
-function take({ key, python, args }: Launch & { key: string }) {
-	if (spare?.key === key && spare.worker.available()) {
-		const { worker, timer } = spare;
-		clearTimeout(timer);
-		spare = undefined;
-		worker.reference({ idle: false });
-		return worker;
+function reserve({
+	worker,
+	key,
+	deferred,
+}: {
+	worker: Connection;
+	key: string;
+	deferred: boolean;
+}) {
+	discard();
+	worker.reference({ idle: true });
+	spare = {
+		key,
+		worker,
+		deferred,
+		timer: setTimeout(discard, IDLE_MS).unref(),
+	};
+}
+
+export function primeLandmarks({
+	python,
+	args,
+	key,
+}: Launch & { key: string }) {
+	if (spare?.worker.available() && (!spare.deferred || spare.key === key))
+		return;
+	reserve({ worker: launch({ python, args }), key, deferred: true });
+}
+
+interface Capture {
+	key: string;
+	layout: Buffer;
+}
+
+function take({
+	key,
+	python,
+	args,
+	capture,
+}: Launch & { key: string; capture?: Capture }) {
+	if (spare?.worker.available()) {
+		const { worker, timer, deferred } = spare;
+		if (spare.key === (deferred ? capture?.key : key)) {
+			clearTimeout(timer);
+			spare = undefined;
+			worker.reference({ idle: false });
+			if (deferred && capture) worker.configure({ layout: capture.layout });
+			return worker;
+		}
 	}
 	discard();
 	return launch({ python, args });
@@ -136,9 +182,7 @@ async function park({ worker, key }: { worker: Connection; key: string }) {
 		worker.stop(new Error("Cannot reuse effect landmark worker."));
 		return worker.closed;
 	}
-	discard();
-	worker.reference({ idle: true });
-	spare = { key, worker, timer: setTimeout(discard, IDLE_MS).unref() };
+	reserve({ worker, key, deferred: false });
 }
 
 export function acquireLandmarks({
@@ -148,16 +192,18 @@ export function acquireLandmarks({
 	signal,
 	packetSize,
 	timeoutMs,
+	capture,
 	compact,
 }: Launch & {
 	key: string;
 	signal: AbortSignal;
 	packetSize: number;
 	timeoutMs?: number;
+	capture?: Capture;
 	compact: boolean;
 }) {
 	signal.throwIfAborted();
-	const worker = take({ python, args, key });
+	const worker = take({ python, args, key, capture });
 	const command = Buffer.from(compact ? "S" : "F");
 	let closing: Promise<void> | undefined;
 	let ready = false;
