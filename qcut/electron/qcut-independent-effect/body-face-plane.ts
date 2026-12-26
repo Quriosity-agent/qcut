@@ -42,6 +42,7 @@ export function bodyFacePlane({
 	placement,
 	matte,
 	rest,
+	alpha = 1,
 	hue = 1,
 	screen = false,
 	behind = false,
@@ -56,6 +57,7 @@ export function bodyFacePlane({
 	visible: () => boolean;
 	texture: number;
 	previous?: number;
+	alpha?: number;
 	hue?: number;
 	screen?: boolean;
 	behind?: boolean;
@@ -67,12 +69,15 @@ export function bodyFacePlane({
 	if (matte || behind) inputs[maskTexture] = -1;
 	const gl = fragment({
 		bytes,
-		replace: { _alpha: "1.", u_useMatting: "qExtra.z" },
+		replace: { _alpha: "qOpacity", u_useMatting: "qExtra.z" },
 	})
+		.replace(/varying\s+vec4\s+ucolor\s*;/, "const vec4 ucolor=vec4(1.);")
 		.replace("#define uv0 vUv", "vec2 uv0;")
 		.replace("void main", "void shade");
 	const source =
-		gl.replace("#define uv1 vUv", behind ? "vec2 uv1;" : "#define uv1 vUv") +
+		gl
+			.replace("out vec4 pixel;", "out vec4 pixel;\nuniform float qOpacity;")
+			.replace("#define uv1 vUv", behind ? "vec2 uv1;" : "#define uv1 vUv") +
 		(behind ? occlusionUV : "") +
 		`
  ${previous !== undefined ? "uniform sampler2D video;" : ""}
@@ -103,7 +108,12 @@ export function bodyFacePlane({
 	return graph.stage({
 		source,
 		inputs,
-		uniforms: { _Atlas_InnerTex_ST: [1, 1, 0, 0], u_color: hue, _h: hue },
+		uniforms: {
+			qOpacity: alpha,
+			_Atlas_InnerTex_ST: [1, 1, 0, 0],
+			u_color: hue,
+			_h: hue,
+		},
 		clock: () => {
 			if (!rest && !visible()) return [];
 			const sample = readFace();
