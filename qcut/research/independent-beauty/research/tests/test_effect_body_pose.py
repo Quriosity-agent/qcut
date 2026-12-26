@@ -88,6 +88,35 @@ class TrackerTests(unittest.TestCase):
             self.assertIsNone(self.tracker.update(algorithm=self.frame))
             refine.assert_not_called()
 
+    def test_lost_crop_runs_a_single_coarse_pass_and_discards_its_seed(self):
+        tracker = self.tracker
+        tracker.size = (360, 640)
+        tracker.previous = joints(count=0)
+        stale, fresh = joints(), joints()
+        result = ([0, 0, 250, 360], fresh)
+        with patch.object(pose, 'detect', side_effect=[stale, fresh]) as detect, patch.object(
+                pose, 'refine', return_value=result) as refine:
+            self.assertIsNone(tracker.update(algorithm=self.frame))
+            detect.assert_not_called()
+            self.assertIsNone(tracker.update(algorithm=self.frame))
+            detect.assert_called_once()
+            refine.assert_not_called()
+            self.assertIs(tracker.update(algorithm=self.frame), result)
+            self.assertEqual(detect.call_count, 2)
+            self.assertIs(refine.call_args.kwargs['previous'], fresh)
+
+    def test_reset_and_resize_restore_same_frame_refinement_after_lost_crop(self):
+        with patch.object(pose, 'detect', return_value=joints()), patch.object(
+                pose, 'refine', return_value=([0, 0, 20, 30], joints())):
+            for reset in (True, False):
+                self.tracker.size = (360, 640)
+                self.tracker.previous = joints(count=0)
+                self.assertIsNone(self.tracker.update(algorithm=self.frame))
+                if reset:
+                    self.tracker.reset()
+                frame = self.frame if reset else self.frame[:320, :180].copy()
+                self.assertIsNotNone(self.tracker.update(algorithm=frame))
+
     def test_compact_coarse_raster_preserves_the_unpaired_border(self):
         rgb = np.full((227, 128, 3), [224, 128, 1], 'u1')
         for image in (rgb, rgb.transpose(1, 0, 2)):
