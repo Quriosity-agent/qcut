@@ -1,3 +1,4 @@
+import { hostTimestamp } from "./effect-clock.js";
 import type { BodyAnchor } from "./body-anchor-presets.js";
 import type { BodyPose } from "./effect-pose.js";
 import { effectControls } from "./profiles.js";
@@ -42,11 +43,9 @@ export function bodyFrameTime({
 		frameRate <= 0
 	)
 		throw new RangeError("Invalid body effect time.");
-	const tick = Math.round(seconds * 1e6);
-	if (tick === 0) return 0;
-	const previous = Math.round((seconds - 1 / frameRate) * 1e6);
-	const lead = 200_000;
-	return 2 * ((tick + lead) / 1e6) - (previous + lead) / 1e6 - lead / 1e6;
+	if (Math.round(seconds * 1e6) === 0) return 0;
+	const previous = hostTimestamp({ seconds: seconds - 1 / frameRate });
+	return 2 * hostTimestamp({ seconds }) - previous - 0.2;
 }
 
 function duration({ stream }: { stream: TextureSequence }) {
