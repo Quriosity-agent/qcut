@@ -124,7 +124,16 @@ describe("independent visual effects", () => {
 		bytes.writeFloatLE(0, 0);
 		expect(() => decodeLandmarks({ bytes })).toThrow();
 	});
-	it("shares the per-frame matte with the face renderer and cleans up both workers on abort", async () => {
+	it.each([
+		{ profile: FACE_PROP_PROFILES[2], backend: "portrait", short: 192 },
+		...FACE_PROP_PROFILES.filter(
+			(p) => p.kind === "seek-face" && p.requiresMatte
+		).map((profile) => ({ profile, backend: "portrait-effect", short: 360 })),
+	])("shares the $short px matte for $profile.name and closes both workers on abort", async ({
+		profile,
+		backend,
+		short,
+	}) => {
 		const controller = new AbortController();
 		const close = vi.fn(),
 			end = vi.fn(),
@@ -152,15 +161,15 @@ describe("independent visual effects", () => {
 		const session = openVisionSession({
 			...options,
 			signal: controller.signal,
-			profile: FACE_PROP_PROFILES[2],
+			profile,
 		});
 		await session.draw(frame);
 		await session.draw({ ...frame, seconds: 1 / 24 });
 		expect(samples).toEqual([{ points: [], matte: bytes }, null]);
 		expect(stubs.face).toHaveBeenCalledTimes(1);
 		expect(stubs.mask).toHaveBeenCalledWith({
-			backend: "portrait",
-			short: 192,
+			backend,
+			short,
 		});
 		controller.abort();
 		await session.close();
