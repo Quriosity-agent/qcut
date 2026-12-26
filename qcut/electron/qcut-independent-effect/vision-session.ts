@@ -173,6 +173,7 @@ export function openVisionSession({
 	const landmarksOnly =
 		profile.kind === "face-projection" ||
 		profile.kind === "face-lens" ||
+		profile.kind === "face-card" ||
 		(profile.kind === "face-liquify" && !profile.overlay) ||
 		profile.kind === "face-warp" ||
 		profile.kind === "face-echo" ||
@@ -242,6 +243,7 @@ export function openVisionSession({
 					tagged ||
 					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
+					profile.kind === "face-card" ||
 					profile.kind === "face-liquify" ||
 					multiFaceEnabled({ effectId: profile.effectId }),
 				landmarksOnly,
@@ -374,6 +376,8 @@ export function openVisionSession({
 				matte = result;
 				skeleton = bodyPose ?? null;
 				sample = pose ? { ...pose, matte: matte?.bytes } : null;
+				// Cards seek by absolute time and only advance tilt on successful detections.
+				if (profile.kind === "face-card" && !sample) return frame.input;
 				if (
 					!sample &&
 					profile.kind === "lumi-face" &&
