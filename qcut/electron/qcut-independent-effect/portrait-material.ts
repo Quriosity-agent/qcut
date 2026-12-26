@@ -4,6 +4,8 @@ import { portraitSweepGraph } from "./portrait-sweep.js";
 import { bodyElectricGraph } from "./body-electric.js";
 import { portraitNeonGraph } from "./portrait-neon.js";
 import { bodyGeometryGraph } from "./body-geometry.js";
+import { portraitArcGraph } from "./portrait-arc.js";
+import { portraitScanGraph } from "./portrait-scan.js";
 import { bodyWaveGraph } from "./body-wave.js";
 import { bodyMountGraph } from "./body-mount.js";
 import { bodyPairGraph } from "./body-pair.js";
@@ -194,6 +196,10 @@ export async function openPortrait({
 					readPose,
 					readFace,
 				});
+			case "portrait-arc":
+				return portraitArcGraph({ ...options, profile, frameRate });
+			case "portrait-scan":
+				return portraitScanGraph({ ...options, profile, frameRate, readPose });
 			case "body-wave":
 				return bodyWaveGraph({
 					...options,
