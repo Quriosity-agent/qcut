@@ -24,6 +24,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 		profile.kind === "body-shoulder" ||
 		profile.kind === "body-clone" ||
 		profile.kind === "body-pair" ||
+		profile.kind === "body-beam" ||
 		profile.kind === "body-tech" ||
 		profile.kind === "body-anchor" ||
 		(profile.kind === "body-trigger" && profile.needsPose)
@@ -31,7 +32,11 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 }
 
 export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
-	if (profile.kind === "face-projection" || profile.kind === "face-card")
+	if (
+		profile.kind === "face-projection" ||
+		profile.kind === "face-card" ||
+		profile.kind === "body-beam"
+	)
 		return true;
 	if (profile.kind === "portrait-angel" || profile.kind === "face-lens")
 		return true;
