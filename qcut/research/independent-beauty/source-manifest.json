@@ -2799,13 +2799,13 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 11015,
-			"sha256": "383f38df01f313058ce237ccf4f389038b06ffd3220ba8b64bc097624c1c2617"
+			"bytes": 12069,
+			"sha256": "9e8207a388decb0f8ea68184b01c9bec44b63a6c235ca5e8dd59e599ef046265"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 14731,
-			"sha256": "b6f68d0c0fe1b2c714b16b1b2b021b90912e7f0d49d39f6e930fcb965b647176"
+			"bytes": 17521,
+			"sha256": "a7edf1522ddcf47ff548d6a9addae1d7f962d35040f5800a1a010e3336c699aa"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -2834,8 +2834,8 @@
 		},
 		{
 			"path": "research/effect_face_alignment.py",
-			"bytes": 4870,
-			"sha256": "14d04651c940afef4a4978968d92b22053996c15f2def4e7b8058ad56dcb1c26"
+			"bytes": 5114,
+			"sha256": "0c60464aedfbbecedefbc9d721e62741200c64600b376381dc4454a74ec2b022"
 		},
 		{
 			"path": "research/effect_face_ssd.py",
@@ -2844,8 +2844,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_alignment.py",
-			"bytes": 7291,
-			"sha256": "d9273da8b9475e6e35d3605fa41ecd9e6de88eee8f8487d43504575f4b405be5"
+			"bytes": 8713,
+			"sha256": "1fe848ea7df44783cbad0d271ece9cf752df8a8b1191d027b724df9c7975bb53"
 		},
 		{
 			"path": "research/tests/test_effect_face_partial.py",
