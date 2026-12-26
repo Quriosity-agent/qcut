@@ -505,4 +505,199 @@ export const MASK_PROFILES: readonly MaskProfile[] = [
 		],
 		"streams": [],
 	},
+
+	{
+		"family": "face-prop",
+		"kind": "face-mask",
+		"effectId": "7576934672241003838",
+		"name": "黄绿交替",
+		"resourceId": "7576934672241003838",
+		"packageHash": "d989f6c11adb1cf1ca666e6ba5b139aa",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"secondarySlider": "effects_adjust_size",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_intensity",
+				"defaultValue": 0.5,
+			},
+		],
+		"layout": "alternating",
+		"scripts": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"lua",
+					"LumiFamily",
+					"LumiExportData.lua",
+				],
+				"size": 16360,
+				"sha256":
+					"8227a8d5529eefe3cd42f510d4a0c1cb1545dbd286c9d40c6370d4a0588fbbd1",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiFaceFillSticker",
+					"lua",
+					"LumiFaceFillSticker.lua",
+				],
+				"size": 4398,
+				"sha256":
+					"13f7025decaa52b4ea8c1249690fd7c596e722618f1944f5bcfb889441a5fcd8",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiFill",
+					"lua",
+					"LumiFill.lua",
+				],
+				"size": 2766,
+				"sha256":
+					"aa12acc8ff0b72edbe775bc09e6764d74c72f1a20ef44fea5f0c31b2e1d60b83",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiGaussianBlur",
+					"lua",
+					"ScriptCompGaussianBlur.lua",
+				],
+				"size": 11555,
+				"sha256":
+					"5837789715c95330ceb255a4ee4f94d1b0a616190fe9fa0e6e41f93cc62b10bc",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"lua",
+					"LumiLayer.lua",
+				],
+				"size": 15583,
+				"sha256":
+					"9eed41d069f1387843ac407e5ac701917861b7f7d4458aa4fde0cc517334a220",
+			},
+		],
+		"mesh": {
+			"segments": [
+				"AmazingFeature",
+				"effects",
+				"LumiFaceFillSticker",
+				"mesh",
+				"trueMask.mesh",
+			],
+			"size": 45481,
+			"sha256":
+				"85109f8014aa9eac83fb2506804670ff78b746084f48e1b703cdadff9e8c359d",
+		},
+		"images": [
+			{
+				"segments": ["AmazingFeature", "resource", "images", "bzrl.png"],
+				"size": 21907,
+				"sha256":
+					"95706ec401503fd9c7bffa92ffa5619659d4d0d8228bc52be1560cfd76a4ff9a",
+				"width": 720,
+				"height": 720,
+			},
+		],
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiFaceFillSticker",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"99938fc52d3970071a3d406f9caff75b.frag",
+				],
+				"size": 623,
+				"sha256":
+					"b834de7129e4d65a9f08ae8209ac9d726cc044ed0622cc0f220b60fb2af12fef",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiFaceFillSticker",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"c5a980dd51b24c117152df2522625f55.frag",
+				],
+				"size": 201,
+				"sha256":
+					"1a0ab5a76b7036edf39d74dcc547c36abcfbc11b2a7b6467ac87054a045ed774",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiFill",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"d1bebb0dbe4f9d4ad345f03a2ffd3029.frag",
+				],
+				"size": 2154,
+				"sha256":
+					"edb2d23aa4c56b38a3579179e140314a73355c54def680e40f85561267c46af2",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiGaussianBlur",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"3cdb1c4f5b7f78cd677e4d9e4208c2f6.frag",
+				],
+				"size": 4189,
+				"sha256":
+					"e29ce68714d322f2caedddba9cab45e4e04f228da584af8273fb26e1d15dc9c7",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiGaussianBlur",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"fb87d49c516c36d90d1c3bd5cd8dfdc4.frag",
+				],
+				"size": 4153,
+				"sha256":
+					"44c9b16e34754437997911f28b52bb2e5013e08cae27f0f8edbba2704ad0ec08",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"311011f458f3dd960d75dc31e1ae2f74.frag",
+				],
+				"size": 8166,
+				"sha256":
+					"53794f124fd81d900f49ca34630108277aaab69b2844c06a14255d5cb1648025",
+			},
+		],
+		"streams": [],
+		"lumiFill": true,
+	},
 ];
