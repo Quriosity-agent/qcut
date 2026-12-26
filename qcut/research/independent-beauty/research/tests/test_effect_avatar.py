@@ -107,6 +107,29 @@ class AvatarTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 AvatarDriver(root=root, size=(360, 640))
 
+    def test_compact_camera_starts_from_zero_on_every_frame(self):
+        from effect_face_camera import FaceCamera
+        rng = np.random.default_rng(13)
+        camera = FaceCamera(width=480, height=640, indices=np.arange(51),
+                            xyz=rng.normal(size=(51, 3)).astype("f"), scene="avatar-compact")
+        points = rng.normal(size=(106, 2)).astype("f") + [200, 200]
+        previous = []
+
+        def solve(xyz, image, intrinsics, distortion, rvec, tvec, use_guess, *, flags):
+            self.assertEqual((xyz.shape, image.shape), ((11, 3), (11, 2)))
+            self.assertTrue(use_guess)
+            self.assertFalse(rvec.any() or tvec.any())
+            previous.append(np.copy(image))
+            tvec[2, 0] = 15
+            return True, rvec, tvec
+
+        with patch("cv2.solvePnP", side_effect=solve):
+            first = camera(points=points)
+            second = camera(points=points)
+        np.testing.assert_array_equal(first, second)
+        self.assertEqual(first[-1], -15)
+        self.assertEqual(len(previous), 2)
+
     def test_managed_flags_are_unambiguous(self):
         with tempfile.TemporaryDirectory() as tmp:
             flags = ["--managed-frames", "--avatar-models", tmp,
