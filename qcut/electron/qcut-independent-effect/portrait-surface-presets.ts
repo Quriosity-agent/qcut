@@ -206,4 +206,120 @@ export const PORTRAIT_SURFACES = [
 		"streams": [],
 		"clips": [],
 	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-surface",
+		"effectId": "7399499215602273571",
+		"name": "X瞬移",
+		"resourceId": "7265629618424517157",
+		"packageHash": "6d08495f141128eb12eaf77c3a43f89e",
+		"category": "40521",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_luminance",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_horizontal_shift",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_intensity",
+				"defaultValue": 0.8,
+			},
+		],
+		"layout": "teleport",
+		"script": {
+			"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+			"size": 39934,
+			"sha256":
+				"77e59c95481be94a55faf2270cadd87da02139e0cbdaa8b463e9cc2cddfe12b1",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"95a6622bd6849a58087462b2f8221488",
+					"shaderGLES",
+					"2eea9fd80824bf0fa03f41673e798672.frag",
+				],
+				"size": 305,
+				"sha256":
+					"98d05e18b65a300cd6511673b4e8b179b070d1c2b2d15503e3139d5104693d6d",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"20b5ac2aaa3f3eb886a246346a1d7cf5",
+					"shaderGLES",
+					"c56324c5e13b3b28b3913e6741e03a6e.frag",
+				],
+				"size": 2336,
+				"sha256":
+					"d2cc6d6eccad0d12b50eddf227fb795bc901ceda89ed1b44bc1dde828e12fa58",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"9ed80c0e304b080324d3cb211eae89af",
+					"shaderGLES",
+					"66b1127796778792f8416bdbbde18c78.frag",
+				],
+				"size": 1861,
+				"sha256":
+					"25c648eb90667af21d1eb56abe84f8e39d578bff76f8e20a09b3ffcbf735bf19",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"1dacaab468ad1553d1645878ee1117fd",
+					"shaderGLES",
+					"de1f27b3c9fab6c8baac4858152123e5.frag",
+				],
+				"size": 3626,
+				"sha256":
+					"83d823c09e89649fb4f9504fc0333c051d38891509e7bf315a58bcc7d9bb950b",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"cfc224599b2a57ca411db3562f27acd8",
+					"shaderGLES",
+					"9353c3431b6e65970e60aba4bf9b5c67.frag",
+				],
+				"size": 1905,
+				"sha256":
+					"24ab6103a5fe97c1e443c3cc6842cdf48f5f66347bf94577ccef0efce4b59d74",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"711f5bc99a3669c3edd1e835c6b25680",
+					"shaderGLES",
+					"83f841bd3c3cb90e3548ea9b4beb09e1.frag",
+				],
+				"size": 719,
+				"sha256":
+					"f4fdba24608966642ee8dab802aa47e517209444f27c6880004f70d9c2195872",
+			},
+		],
+		"images": [],
+		"streams": [],
+		"clips": [],
+	},
 ] as const;
