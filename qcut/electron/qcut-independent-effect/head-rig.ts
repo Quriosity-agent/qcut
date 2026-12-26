@@ -1,3 +1,4 @@
+import { opticalFrames } from "./rig-optics.js";
 import { avatarTexture } from "./avatar-material.js";
 import { avatarAttributes, avatarMesh, vertexStride } from "./avatar-mesh.js";
 import { meshObjects, meshSurface } from "./skinned-mesh.js";
@@ -12,7 +13,7 @@ import type { FacePropSample } from "./face-prop-transform.js";
 export interface HeadProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-rig";
 	sceneCamera: "sprite" | "vertical";
-	layout: "antlers";
+	layout: "antlers" | "cyber";
 	scene: EffectAsset;
 	anchor: number;
 	nodes: readonly number[];
@@ -74,7 +75,8 @@ function rigVertex({ parts }: { parts: number }) {
 ${avatarAttributes}
 uniform vec4 transforms[${3 * parts}];
 uniform vec2 lens;
-out vec2 uv;
+out vec2 uv,varTexcoord0,varScreenCoord;
+out vec3 varWorldPosition,varWorldNormal,varModelPos;
 flat out int part;
 void main(){
  int i=gl_VertexID*${vertexStride};
@@ -85,6 +87,12 @@ void main(){
  uv=vec2(attributeValue(i+7),1.-attributeValue(i+8));
  float w=-world.z;
  gl_Position=vec4(world.xy*lens,1.00020002*w-.200020002,w);
+ varTexcoord0=vec2(uv.x,1.-uv.y);
+ varScreenCoord=gl_Position.xy/w;
+ varWorldPosition=world+vec3(0.,0.,40.);
+ varModelPos=p.xyz;
+ mat3 rows=mat3(transforms[row].xyz,transforms[row+1].xyz,transforms[row+2].xyz);
+ varWorldNormal=normalize(inverse(rows)*triple(i));
 }`;
 }
 
@@ -141,29 +149,44 @@ export async function openHeadRig({
 	const graph = layerGraph({ width, height });
 	const empty = new Float32Array(12 * local.length);
 	let transforms = empty;
-	const foreground = graph.stage({
-		geometry: mesh.geometry,
-		depthClear: "transparent",
-		inputs: { attributesImage: -1, ears: -2, horns: -3 },
-		uniforms: {
-			lens: rigLens({
-				width,
-				height,
-				vertical: profile.sceneCamera === "vertical",
-			}),
-		},
-		vertex: rigVertex({ parts: local.length }),
-		source: antlers,
-		samples: [
-			{
-				name: "transforms",
-				width: 4,
-				count: local.length * 3,
-				sample: () => transforms,
-			},
-		],
+	const lens = rigLens({
+		width,
+		height,
+		vertical: profile.sceneCamera === "vertical",
 	});
-	graph.blend({ foreground, background: 0 });
+	const vertex = rigVertex({ parts: local.length });
+	if (profile.layout === "cyber") {
+		opticalFrames({
+			graph,
+			geometry: mesh.geometry,
+			vertex,
+			lens,
+			width,
+			height,
+			materials: assets.materials,
+			sample: () => transforms,
+		});
+	} else {
+		const foreground = graph.stage({
+			geometry: mesh.geometry,
+			depthClear: "transparent",
+			inputs: { attributesImage: -1, ears: -2, horns: -3 },
+			uniforms: {
+				lens,
+			},
+			vertex,
+			source: antlers,
+			samples: [
+				{
+					name: "transforms",
+					width: 4,
+					count: local.length * 3,
+					sample: () => transforms,
+				},
+			],
+		});
+		graph.blend({ foreground, background: 0 });
+	}
 	return openFrameWorker({
 		file,
 		width,
