@@ -1,0 +1,156 @@
+import { accessSync, constants } from "node:fs";
+import { join } from "node:path";
+import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
+import { createTrackerPool } from "./landmark-pool.js";
+import {
+	landmarkSampler,
+	landmarkSize,
+	validVisionSize,
+} from "./landmark-frame.js";
+import {
+	managedTrackerRoot,
+	trackerFiles,
+	trackerScript,
+	visionFileIdentity,
+} from "./tracker-paths.js";
+
+export interface PosePoint {
+	x: number;
+	y: number;
+	score: number;
+	valid: boolean;
+}
+export interface BodyPose {
+	rect: { x: number; y: number; width: number; height: number };
+	points: readonly PosePoint[];
+}
+
+const packetSize = 19 * 4 * 4;
+const feature = "effect-body";
+let pool: ReturnType<typeof createTrackerPool> | undefined;
+
+export function decodePose({ packet }: { packet: Buffer }): BodyPose | null {
+	if (packet.length !== packetSize)
+		throw new Error("Invalid skeleton packet length.");
+	const values = Array.from({ length: packetSize / 4 }, (_, i) =>
+		packet.readFloatLE(i * 4)
+	);
+	if (values.every((v) => v === 0)) return null;
+	if (!values.every(Number.isFinite))
+		throw new Error("Non-finite skeleton data.");
+	const [x, y, width, height] = values;
+	if (
+		x < 0 ||
+		y < 0 ||
+		width <= 0 ||
+		height <= 0 ||
+		x + width > 1.000001 ||
+		y + height > 1.000001
+	)
+		throw new Error("Invalid skeleton bounds.");
+	const points: PosePoint[] = [];
+	for (let i = 4; i < values.length; i += 4) {
+		const px = values[i],
+			py = values[i + 1],
+			score = values[i + 2],
+			flag = values[i + 3];
+		if (
+			(flag !== 0 && flag !== 1) ||
+			Math.abs(px) > 3 ||
+			Math.abs(py) > 3 ||
+			score < -1 ||
+			score > 2
+		)
+			throw new Error("Invalid skeleton landmark.");
+		points.push({ x: px, y: py, score, valid: flag === 1 });
+	}
+	return { rect: { x, y, width, height }, points };
+}
+
+export function posePaths() {
+	try {
+		const root = managedTrackerRoot({ feature });
+		const script = trackerScript({ name: "effect_body_worker" });
+		if (!root || !script) return;
+		const { python } = filterExecutionPaths({ environment: process.env });
+		accessSync(python, constants.X_OK);
+		const files = [
+			python,
+			script,
+			...trackerFiles({ feature }).map(({ name }) => join(root, name)),
+		];
+		const key = JSON.stringify(
+			files.map((file) => visionFileIdentity({ file }))
+		);
+		return { python, script, root, key };
+	} catch {
+		return;
+	}
+}
+
+export function preparePose() {
+	const paths = posePaths();
+	if (!paths) return;
+	pool ??= createTrackerPool();
+	const { python, script, root, key } = paths;
+	pool.primeLandmarks({
+		python,
+		args: ["-B", script, root, "--await-layout"],
+		key,
+	});
+}
+
+export function startPose({
+	width,
+	height,
+	signal,
+	sharedInput,
+}: {
+	width: number;
+	height: number;
+	signal: AbortSignal;
+	sharedInput: boolean;
+}) {
+	signal.throwIfAborted();
+	if (!validVisionSize({ width, height }))
+		throw new Error("Invalid skeleton frame dimensions.");
+	const paths = posePaths();
+	if (!paths)
+		throw new Error("Install Body Tracking for Effects in Local Models.");
+	const { python, script, root, key } = paths;
+	const layout = Buffer.alloc(4);
+	layout.writeUInt16LE(width);
+	layout.writeUInt16LE(height, 2);
+	const source = sharedInput
+		? landmarkSize({ width, height, lumi: true, multiFace: true })
+		: { width, height };
+	const sample = sharedInput
+		? undefined
+		: landmarkSampler({ width, height, lumi: true, multiFace: true });
+	pool ??= createTrackerPool();
+	const worker = pool.acquireLandmarks({
+		python,
+		args: ["-B", script, root, String(width), String(height)],
+		signal,
+		compact: sharedInput || !!sample,
+		packetSize,
+		key: JSON.stringify([key, width, height]),
+		capture: { key, layout },
+	});
+	return {
+		close: worker.close,
+		async read({ input }: { input: Uint8Array }) {
+			try {
+				if (input.byteLength !== source.width * source.height * 4)
+					throw new Error("Invalid skeleton frame length.");
+				const packet = await worker.read({
+					input: sample ? sample({ input }) : input,
+				});
+				return decodePose({ packet });
+			} catch (error) {
+				worker.abort();
+				throw error;
+			}
+		},
+	};
+}
