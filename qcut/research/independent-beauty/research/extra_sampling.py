@@ -22,9 +22,9 @@ def signed_extra_input(*, frame, forward):
     return (output.astype(np.int16)-128)[None, ...]
 
 
-def initialize_extra(*, seed, size):
+def initialize_extra(*, seed, size, contour_scale=10):
     from alignment_temporal import initialize_base
-    return initialize_base(points=seed, width=size[0], height=size[1], escales=(10, 1),
+    return initialize_base(points=seed, width=size[0], height=size[1], escales=(contour_scale, 1),
                            alphas=(float(np.float32(.2)),) * 2)
 
 
