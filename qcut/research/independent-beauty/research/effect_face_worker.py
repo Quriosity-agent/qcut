@@ -145,6 +145,9 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 slot = next(i for i, value in enumerate(sequence.slots) if value is self)
             if self.new:
                 self.filter = FaceMetadata()
+                if lumi_fill:
+                    from alignment_sequence import VideoFaceCrops
+                    self.engine.video_crops = sequence.mesh_crops.setdefault(slot, VideoFaceCrops())
                 if detail is not None:
                     self.engine.detail = detail
                     initial = initialize_extra(seed=self.points, size=size, contour_scale=1 if lumi_fill else 10)
@@ -177,6 +180,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         def reset(self):
             super().reset()
             self.mesh_seeds = {}
+            self.mesh_crops = {}
 
         def _load_models(self):
             if lumi_fill:
