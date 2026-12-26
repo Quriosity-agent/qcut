@@ -393,11 +393,11 @@ def detail_layout(*, flags):
     surface = None
     if len(suffix) >= 2 and suffix[0] == "--mesh-models":
         mesh_root, suffix = suffix[1], suffix[2:]
-        if suffix == ["--lumi-face-fill"]:
-            return mesh_root, False, None, "fill"
-        if suffix == ["--face-surfaces"]:
+        if suffix[:1] == ["--lumi-face-fill"]:
+            surface, suffix = "fill", suffix[1:]
+        elif suffix == ["--face-surfaces"]:
             return mesh_root, False, None, "crowd"
-        if suffix[:1] == ["--eye-surface"]:
+        elif suffix[:1] == ["--eye-surface"]:
             surface = "eyes"
             suffix = suffix[1:]
     if not suffix:
@@ -406,6 +406,8 @@ def detail_layout(*, flags):
         raise ValueError("invalid detail capture mode")
     suffix = suffix[1:]
     scene = scene_flag(flags=suffix)
+    if surface == "fill" and scene is not None:
+        raise ValueError("Lumi fills use the base camera")
     if scene and scene != "portrait" and suffix[0] == "--scene-camera":
         suffix = suffix[2:]
     if suffix and (len(suffix) != 2 or suffix[0] != "--camera-library"):
