@@ -50,6 +50,8 @@ export function packEntries({
 			return models.filter(({ member }) =>
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
+		case "effect-body":
+			return models.filter(({ group }) => group === feature);
 		case "effect-face":
 			return [
 				...models.filter(({ group }) => group === feature),
@@ -123,6 +125,7 @@ export function ensureFeature({
 		"filter-v51": 10,
 		"filter-scenes": 2,
 		"effect-face": 5,
+		"effect-body": 2,
 	};
 	if (entries.length !== counts[feature])
 		throw new Error("Incomplete model pack definition");
