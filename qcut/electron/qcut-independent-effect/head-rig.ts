@@ -16,7 +16,8 @@ import type { FacePropSample } from "./face-prop-transform.js";
 export interface HeadProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-rig";
 	sceneCamera: "sprite" | "vertical";
-	layout: "antlers" | "cyber" | "hearts" | "laugh" | "temper";
+	layout: "antlers" | "cyber" | "hearts" | "laugh" | "temper" | "thumbs";
+
 	paint?: readonly (PaintStyle & { name: string })[];
 	scaleTargets?: readonly { from: number; to: number }[];
 	scene: EffectAsset;
