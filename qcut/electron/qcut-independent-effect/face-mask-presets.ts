@@ -372,4 +372,137 @@ export const MASK_PROFILES: readonly MaskProfile[] = [
 			},
 		],
 	},
+
+	{
+		"family": "face-prop",
+		"kind": "face-mask",
+		"effectId": "7516818923518430489",
+		"name": "OK墨镜",
+		"resourceId": "7516818923518430489",
+		"packageHash": "4e17247d7d8e7ee5f2768bacf68afcf5",
+		"category": "34205",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_size",
+		"defaultValue": 1,
+		"lumiFill": true,
+		"layout": "shades",
+		"scripts": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"lua",
+					"LumiFamily",
+					"LumiExportData.lua",
+				],
+				"size": 7237,
+				"sha256":
+					"e4976bb94bb8d94335ff555fa9b52d41feddd42d2fed4655c170783d3b7906c3",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiFaceFillSticker",
+					"lua",
+					"LumiFaceFillSticker.lua",
+				],
+				"size": 4276,
+				"sha256":
+					"f0a2e95b5ab4e59ba82ca76a62ab7d2795eff4da75028e4ee95286cd1138f86c",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqLoadAndCrop",
+					"lua",
+					"LumiAnimSeqLoadAndCrop.lua",
+				],
+				"size": 11118,
+				"sha256":
+					"4d55d27dab29ad06155d0ac3a80de2bcd1a28e4bacfd7bf27182f05e98d55278",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"lua",
+					"LumiLayer.lua",
+				],
+				"size": 15583,
+				"sha256":
+					"9eed41d069f1387843ac407e5ac701917861b7f7d4458aa4fde0cc517334a220",
+			},
+		],
+		"mesh": {
+			"segments": [
+				"AmazingFeature",
+				"effects",
+				"LumiFaceFillSticker",
+				"mesh",
+				"trueMask.mesh",
+			],
+			"size": 45481,
+			"sha256":
+				"cf3c518517bedc0bcfd351ba10c4401cafa6aae70c6c6e0f1047685707dd2ec7",
+		},
+		"images": [
+			{
+				"segments": ["AmazingFeature", "resource", "images", "01-1.png"],
+				"size": 682346,
+				"sha256":
+					"56348d43b818370e9f7f7158be1fb0241489b627930daaf0307ef8258ee69955",
+				"width": 2000,
+				"height": 2000,
+			},
+		],
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqLoadAndCrop",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"eade43c2f1bac03288c074b3071433fe.frag",
+				],
+				"size": 3669,
+				"sha256":
+					"cad2966ff735e42a7a8216d079ed833dd1f40764b1a19f39e2a711f038209109",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiFaceFillSticker",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"c5a980dd51b24c117152df2522625f55.frag",
+				],
+				"size": 207,
+				"sha256":
+					"6601114f1fbf4646c016b008a9e6824c9bbeaa604c1e7e009636b82ee66c745a",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"311011f458f3dd960d75dc31e1ae2f74.frag",
+				],
+				"size": 43233,
+				"sha256":
+					"046d08e29661630421ed8791452b73cec9460225ce784cf1e3ff462b6b39a9a1",
+			},
+		],
+		"streams": [],
+	},
 ];
