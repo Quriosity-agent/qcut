@@ -38,7 +38,11 @@ describe("pinned animation data", () => {
 		const animated = SEEK_PRESETS.filter((p) => p.animation);
 		const bySource = {
 			"AmazingFeature/effects/Glow/lua/SeekModeScript.lua": ["flash-tremor"],
-			"AmazingFeature/lua/AEData.lua": ["light-trails", "snapshot-stack"],
+			"AmazingFeature/lua/AEData.lua": [
+				"corner-zoom",
+				"light-trails",
+				"snapshot-stack",
+			],
 			"AmazingFeature/lua/LumiFamily/LumiExportData.lua": [
 				"amber-leak",
 				"anime-halo",
@@ -195,6 +199,7 @@ describe("pinned animation data", () => {
 				"rewind-grab",
 				"ripple-smear",
 				"rotation-rebound",
+				"shake-camera",
 				"starlight-zoom",
 				"soft-lens-glow",
 				"spectrum-player",
