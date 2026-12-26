@@ -1,3 +1,4 @@
+import { teleportGraph } from "./portrait-teleport.js";
 import { silhouetteFlash } from "./portrait-flash.js";
 import { layerGraph } from "./layer-composition.js";
 import { deepGlow } from "./layer-footage-glow.js";
@@ -30,6 +31,8 @@ export function portraitSurfaceGraph({
 		values.some((v) => v !== undefined && !(v >= 0 && v <= 1))
 	)
 		throw new RangeError("Invalid portrait surface.");
+	if (profile.layout === "teleport")
+		return teleportGraph({ width, height, values, shaders, script });
 	if (profile.layout === "flash")
 		return silhouetteFlash({ width, height, values, shaders, script });
 	const graph = layerGraph({ width, height });
