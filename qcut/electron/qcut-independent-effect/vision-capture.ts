@@ -14,6 +14,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 			profile.kind === "body-emitter" ||
 			profile.kind === "body-scene") &&
 			profile.needsPose) ||
+		profile.kind === "body-geometry" ||
 		profile.kind === "body-electric" ||
 		profile.kind === "body-wave" ||
 		profile.kind === "body-pair" ||
@@ -25,6 +26,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 
 export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 	return (
+		profile.kind === "body-geometry" ||
 		(profile.kind === "body-anchor" && profile.layout === "heart") ||
 		((profile.kind === "body-wave" || profile.kind === "body-mount") &&
 			profile.needsFace)
@@ -59,6 +61,8 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		case "body-wave":
 		case "portrait-sweep":
 		case "body-electric":
+		case "portrait-neon":
+		case "body-geometry":
 		case "body-mount":
 		case "body-pair":
 		case "body-emitter":
