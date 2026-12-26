@@ -2,7 +2,12 @@ import { portraitCutout } from "./portrait-cutout.js";
 import { layerLayout } from "./layer-layout.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph, layerShader } from "./layer-composition.js";
-import { layerElapsed, layerSpeed, imageIndex } from "./layer-session.js";
+import {
+	layerElapsed,
+	layerSpeed,
+	imageIndex,
+	trimmedCycle,
+} from "./layer-session.js";
 import { remap } from "./plate.js";
 import { screenParams } from "./seek-edge-pass.js";
 import { fragment } from "./seek-graph.js";
@@ -52,8 +57,9 @@ export function portraitLumiGraph({
 			: 1;
 	const elapsed = ({ seconds }: { seconds: number }) =>
 		layerElapsed({ seconds, speed });
+	const cycle = layout === "grunge" || layout === "roses" ? trimmedCycle : 3;
 	const time = ({ seconds }: { seconds: number }) =>
-		layout === "curtains" ? Math.min(3, seconds) : elapsed({ seconds }) % 3;
+		layout === "curtains" ? Math.min(3, seconds) : elapsed({ seconds }) % cycle;
 	function indices({ seconds }: { seconds: number }) {
 		if (!Number.isFinite(seconds) || seconds < 0)
 			throw new RangeError("Invalid portrait time.");
@@ -73,9 +79,9 @@ export function portraitLumiGraph({
 			const pos =
 				calligraphy && t < 9 ? t + offset : time({ seconds }) + offset;
 			const frame = Math.round(remap({ progress: pos / span }) * span * fps);
-			const looped = !calligraphy && t >= span;
+			const looped = !calligraphy && t >= cycle;
 			const first = Math.ceil(
-				(Math.floor(t / span) * span * frameRate) / speed
+				(Math.floor(t / cycle) * cycle * frameRate) / speed
 			);
 			const loopPrimed =
 				looped && time({ seconds: first / frameRate }) < 0.5 / fps;
@@ -87,7 +93,7 @@ export function portraitLumiGraph({
 		const streams = profile.streams.map(({ fps, strips }) =>
 			imageIndex({
 				time: time({ seconds }),
-				span: 3,
+				span: layout === "roses" ? 6 : 3,
 				fps,
 				frames: strips[0].frames,
 				loop: true,
@@ -116,6 +122,7 @@ export function portraitLumiGraph({
 		bytes: shaders[layout === "curtains" ? 1 : 0],
 		threshold: layout === "fire" ? strength * 0.796 : 0.5,
 		feather: layout === "fire" ? 0 : 0.5,
+		maskOnly: layout === "grunge",
 	});
 	const { placement } = layerLayout({
 		animation: script,
@@ -123,18 +130,30 @@ export function portraitLumiGraph({
 		height,
 		graph,
 	});
+	const edgeTypes: Partial<Record<Options["profile"]["layout"], number>> = {
+		fire: 2,
+		spotlight: 3,
+		grunge: 1,
+	};
+	const edgeType = edgeTypes[layout] ?? 0;
 	const crop = ({
 		index,
 		dimension,
 		id,
+		sourceHeight = dimension,
+		zoom = 1,
+		opacity = 1,
 	}: {
 		index: number;
 		dimension: number;
+		sourceHeight?: number;
+		zoom?: number;
+		opacity?: number;
 		id: number;
 	}) => {
 		const { pose, name } = placement({ id });
 		const fire = layout === "fire" && name === "1_1";
-		const scale = fire ? size * 2 : pose.scale;
+		const scale = fire ? size * 2 : pose.scale * zoom;
 		const px = fire ? x : pose.x;
 		const py = fire ? y : pose.y;
 		return graph.stage({
@@ -151,14 +170,75 @@ export function portraitLumiGraph({
 					Math.fround(pose.pivotX) - 0.5,
 					Math.fround(pose.pivotY) - 0.5,
 				],
-				u_seqTexSize: [dimension, dimension],
+				u_seqTexSize: [dimension, sourceHeight],
 				u_cropType: 1,
-				u_edgeType: layout === "fire" ? 2 : layout === "spotlight" ? 3 : 0,
-				u_opacity: 1,
+				u_edgeType: edgeType,
+				u_opacity: opacity,
 			},
 		});
 	};
 	switch (layout) {
+		case "grunge": {
+			const paper = graph.blend({
+				background: 0,
+				foreground: crop({ index: 0, dimension: 700, id: 130 }),
+			});
+			const matte = graph.stage({
+				inputs: { u_inputTexture: subject },
+				uniforms: { u_num: 2 },
+				source: fragment({ bytes: shaders[4] }),
+			});
+			const people = graph.blend({
+				background: paper,
+				foreground: 0,
+				mask: { layer: matte, mode: "luma" },
+			});
+			const [tx, ty] = ["X", "Y"].map((axis) =>
+				read({
+					name: "LumiChromaticAberration_133-effect0#offset" + axis + "#number",
+				})
+			);
+			graph.stage({
+				inputs: { u_inputTexture: people },
+				uniforms: {},
+				source: fragment({
+					bytes: shaders[5],
+					replace: { u_offsetX: "qClock.x", u_offsetY: "qClock.y" },
+				}),
+				clock: (f) => {
+					const stamp = { time: time(f) };
+					return [tx(stamp) * 0.2, ty(stamp) * 0.2];
+				},
+			});
+			break;
+		}
+		case "roses": {
+			// The crop ratio stays pinned to the first texture, even after its 1x2 placeholder.
+			const zoom = 1 + (values[1] ?? profile.secondaryDefault) * 0.5;
+			const sparkles = crop({
+				index: 0,
+				dimension: 1,
+				sourceHeight: 2,
+				id: 218,
+				opacity: values[2] ?? 1,
+			});
+			const back = graph.blend({
+				background: 0,
+				foreground: sparkles,
+				mode: "add",
+			});
+			const rose = graph.blend({
+				background: back,
+				foreground: crop({ index: 1, dimension: 800, id: 220, zoom }),
+			});
+			// The lightweight layer program never reads the authored opacity track.
+			const people = graph.blend({ background: rose, foreground: subject });
+			graph.blend({
+				background: people,
+				foreground: crop({ index: 2, dimension: 800, id: 214, zoom }),
+			});
+			break;
+		}
 		case "calligraphy": {
 			const flakes = crop({ index: 1, dimension: 500, id: 441 });
 			const stars = graph.blend({
