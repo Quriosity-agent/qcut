@@ -64,7 +64,7 @@ export function sequenceNames({
 			fileNumbers ||
 			numberWidths ||
 			startIndex !== 0 ||
-			!/^[a-zA-Z0-9_-]+$/.test(prefix)
+			!/^[a-zA-Z0-9_~-]+$/.test(prefix)
 		)
 			throw new Error("Invalid static texture name.");
 		return [prefix + "." + extension];
