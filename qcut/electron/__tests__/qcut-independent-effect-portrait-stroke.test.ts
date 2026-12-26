@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { spriteStream } from "../qcut-independent-effect/contour-sprites.js";
+import { chantClock } from "../qcut-independent-effect/portrait-chant.js";
+import {
+	contourStamps,
+	spriteStream,
+} from "../qcut-independent-effect/contour-sprites.js";
 import {
 	inkPositions,
 	premultiplyInk,
@@ -23,6 +27,48 @@ const ring = {
 const grid = { maskWidth: 256, maskHeight: 128 };
 
 describe("portrait outline sprites", () => {
+	it("uses the scene offset and a strict reveal boundary at the lowest speed", () => {
+		const base = { number: 0, speed: 0 };
+		expect(chantClock({ ...base, seconds: 9.8 }).count).toBe(0);
+		expect(chantClock({ ...base, seconds: 9.800001 }).count).toBe(1);
+		expect(chantClock({ number: 1, speed: 1, seconds: 90 }).count).toBe(51);
+		expect(chantClock({ number: 0.5, speed: 0.33, seconds: 1 }).count).toBe(6);
+	});
+	it("does not advance a nearly integral sample after a minute of playback", () => {
+		const { positionAt } = chantClock({
+			seconds: 1624 / 24,
+			number: 0.5,
+			speed: 0.33,
+		});
+		expect(Math.floor(positionAt({ length: 636, index: 11 })) % 636).toBe(433);
+		expect(Math.floor(positionAt({ length: 636, index: 24 })) % 636).toBe(115);
+	});
+	it("keeps the ink stride division ahead of the three-quarter scale", () => {
+		const slots = new Float32Array(75 * 4);
+		inkPositions({
+			...grid,
+			slots,
+			ratio: 0.75,
+			contour: { ...ring, points: ring.points.slice(0, 62) },
+		});
+		expect(slots[10 * 4]).toBe(24 / 128 - 1);
+	});
+	it("walks the contour backwards with a wrapped forward tangent", () => {
+		const slots = new Float32Array(8);
+		const count = contourStamps({
+			...grid,
+			ratio: 0.75,
+			slots,
+			contour: ring,
+			count: 2,
+			positionAt: ({ length, index }) => length * (1.5 - index * 0.25),
+			divisor: 50,
+		});
+		expect(count).toBe(2);
+		expect(slots[0]).toBeCloseTo(50 / 128 - 1);
+		expect(slots[4]).toBe(-1);
+		expect(slots[6]).toBeCloseTo(0.2 + (4 / 256) * 0.75 * 0.2);
+	});
 	it("shares exact floating-point coordinates with the frame worker", () => {
 		const stream = spriteStream({ capacity: 257, vertexBody: "" });
 		expect(stream.texture).toEqual({ width: 1024, height: 2, stream: true });
