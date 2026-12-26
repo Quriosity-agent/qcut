@@ -2734,8 +2734,8 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 7340,
-			"sha256": "683ba9f3c25e9d781cfd20b6db8570f387fe8af6cb9a399a0c341d05a4afbb28"
+			"bytes": 7641,
+			"sha256": "349e94a4be352ef1e6d42ad3baeb6a0900eb62be7b03bb8456bfbd4d538453b6"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 7240,
-			"sha256": "753f11092b448e9e850f94e8aef252db13b11defbe7f929778fea9a0dd4a4e2c"
+			"bytes": 7876,
+			"sha256": "6429f4645d6b9be00a73711fd71d0c3a4c3697f4ea05ebc0845e2c92b06136f8"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -3843,6 +3843,13 @@
 				"research/tests/test_effect_face_worker.py"
 			],
 			"reason": "Defer photo-only imports and tracker compilation, and allow the editor to initialize verified face models before receiving frame dimensions."
+		},
+		{
+			"files": [
+				"research/filter_portrait.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Match single-round portrait crop padding at frame boundaries in the independent mask worker."
 		}
 	],
 	"sourceWorkingTreeStatus": [
