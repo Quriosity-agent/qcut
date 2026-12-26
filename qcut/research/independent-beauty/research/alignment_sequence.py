@@ -57,6 +57,29 @@ class _EffectTransform(NamedTuple):
     inverse: np.ndarray
 
 
+class VideoFaceCrops:
+    """One slot retains separate refresh anchors but a single last-applied sampling matrix."""
+
+    def __init__(self):
+        self.full = None
+        self.partial_source = None
+        self.current = None
+
+    def select(self, *, points, mean, partial):
+        if partial:
+            refresh = needs_refresh(points=points, cached=self.partial_source, threshold=.2)
+            if refresh:
+                forward, inverse = effect_acquisition_transform(points=points)
+                self.partial_source = points.copy()
+                self.current = _EffectTransform(self.partial_source, forward, inverse)
+        else:
+            self.full, refresh = update_transform(state=self.full, points=points, mean=mean)
+            if refresh:
+                self.current = self.full
+        # Rejected faces also advance the crop: classification runs after sampling.
+        return self.current, refresh
+
+
 def partial_effect_face(*, points, size, yaw, previous):
     # Hysteresis keeps the partial head active until enough points are back in frame.
     limits = np.array([10, 30] if abs(yaw) > 30 else [30, 50])
@@ -80,6 +103,7 @@ class Sequence:
             raise ValueError("complete alignment models required")
         self.partial = False
         self.effect_transform = None
+        self.video_crops = None
         self.detail = None
         self.index = -1
         self.state = None
@@ -100,6 +124,9 @@ class Sequence:
         if state is None:
             raise ValueError("owned tracking filter initialization required")
         filtered, state = update(state=state, points=points, optimized=False)
+        if self.video_crops is not None:
+            transform, refreshed = self.video_crops.select(points=filtered, mean=face["mean"], partial=self.partial)
+            return transform, state, filtered, refreshed
         if self.partial or ("seed120" in self.models and self.index <= 0):
             cached = self.effect_transform
             if cached is not None and not needs_refresh(points=filtered, cached=cached.source, threshold=.2):
