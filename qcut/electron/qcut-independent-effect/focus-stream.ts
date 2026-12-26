@@ -15,7 +15,14 @@ const SUBJECTS = 5;
 const ROW_BYTES = 5 * Float32Array.BYTES_PER_ELEMENT;
 const PACKET_SIZE = SUBJECTS * ROW_BYTES;
 
-export function focusPaths({ detail = false }: { detail?: boolean } = {}) {
+export function focusPaths({
+	mesh = false,
+	detail = mesh,
+}: {
+	detail?: boolean;
+	mesh?: boolean;
+} = {}) {
+	if (mesh && !detail) return;
 	const paths = alignmentPaths({ includeDetector: false });
 	if (!paths) return;
 	const { script, root } = paths;
@@ -43,11 +50,23 @@ export function focusPaths({ detail = false }: { detail?: boolean } = {}) {
 				join(faceRoot, name)
 			)
 		);
-		return {
-			...paths,
-			files,
-			flags: ["--detail-models", modelRoot, "--effect-models", faceRoot],
-		};
+		const flags = ["--detail-models", modelRoot, "--effect-models", faceRoot];
+		if (mesh) {
+			const directory = managedTrackerRoot({ feature: "effect-mesh" });
+			const module = join(dirname(script), "effect_mesh.py");
+			const lip = join(root, "lip-v1.npz");
+			if (!directory || !lstatSync(module).isFile() || !lstatSync(lip).isFile())
+				return;
+			files.push(
+				module,
+				lip,
+				...trackerFiles({ feature: "effect-mesh" }).map(({ name }) =>
+					join(directory, name)
+				)
+			);
+			flags.push("--mesh-models", directory);
+		}
+		return { ...paths, files, flags };
 	} catch {
 		return;
 	}
@@ -81,24 +100,82 @@ export function decodeFocus({ bytes }: { bytes: Buffer }) {
 	return faces;
 }
 
+interface Capture {
+	width: number;
+	height: number;
+	signal: AbortSignal;
+}
+
+const meshVertices = 248;
+const meshBytes = (1 + meshVertices * 2) * Float32Array.BYTES_PER_ELEMENT;
+
+export function decodeMesh({ bytes }: { bytes: Buffer }) {
+	if (bytes.length !== meshBytes)
+		throw new Error("Unexpected mesh packet size.");
+	const present = bytes.readFloatLE(0);
+	if (present === 0 && bytes.every((value) => value === 0)) return null;
+	if (present !== 1) throw new Error("Invalid mesh presence.");
+	const points = Array.from({ length: meshVertices }, (_, i) => {
+		const x = bytes.readFloatLE(4 + i * 8);
+		const y = bytes.readFloatLE(8 + i * 8);
+		if (!(Math.abs(x) <= 65536 && Math.abs(y) <= 65536))
+			throw new Error("Invalid mesh point.");
+		return { x, y };
+	});
+	return { points };
+}
+
+export function startMesh({ width, height, signal }: Capture) {
+	return startCapture({
+		width,
+		height,
+		signal,
+		detail: true,
+		mesh: true,
+		packetSize: meshBytes,
+		decode: decodeMesh,
+	});
+}
+
 export function startFocus({
 	detail = false,
 	width,
 	height,
 	signal,
-}: {
-	width: number;
-	height: number;
-	signal: AbortSignal;
-	detail?: boolean;
+}: Capture & { detail?: boolean }) {
+	return startCapture({
+		width,
+		height,
+		signal,
+		detail,
+		packetSize: PACKET_SIZE,
+		decode: decodeFocus,
+	});
+}
+
+function startCapture<T>({
+	detail,
+	mesh = false,
+	width,
+	height,
+	signal,
+	decode,
+	packetSize,
+}: Capture & {
+	detail: boolean;
+	mesh?: boolean;
+	packetSize: number;
+	decode: ({ bytes }: { bytes: Buffer }) => T;
 }) {
-	const paths = focusPaths({ detail });
-	if (!paths)
+	const paths = focusPaths({ detail, mesh });
+	if (!paths) {
+		if (mesh) throw new Error("Install effect-mesh in Model Manager.");
 		throw new Error(
 			detail
 				? "Install effect-detail in Model Manager."
 				: "Install the beauty runtime and effect-focus in Model Manager."
 		);
+	}
 	const { python, script, root } = paths;
 	const args = [
 		"-B",
@@ -131,14 +208,14 @@ export function startFocus({
 		args,
 		key,
 		signal,
-		packetSize: PACKET_SIZE,
+		packetSize,
 		compact: !!sample,
 	});
 	return {
 		close: worker.close,
 		async read({ input }: { input: Uint8Array }) {
 			try {
-				return decodeFocus({
+				return decode({
 					bytes: await worker.read({
 						input: sample ? sample({ input }) : input,
 					}),
