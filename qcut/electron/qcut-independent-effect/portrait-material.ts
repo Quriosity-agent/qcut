@@ -64,7 +64,7 @@ export async function portraitMaterial({
 			Promise.all(images.map(load)),
 			"streams" in profile ? hasTextureSequences({ profile }) : true,
 			"clips" in profile ? hasLayerClips({ profile }) : true,
-			profile.kind === "body-anchor" ? load(profile.controller) : true,
+			"controller" in profile ? load(profile.controller) : true,
 		]);
 	if (
 		!validClips ||
