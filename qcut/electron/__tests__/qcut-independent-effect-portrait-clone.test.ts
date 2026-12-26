@@ -43,6 +43,13 @@ describe("tracked portrait copies", () => {
 		expect(release.zoom).toBeCloseTo(0.5, 6);
 		expect(at({ seconds: 0.837001 }).progress).toBeLessThan(0.001);
 	});
+	it("retains slider precision when long clips land on integer blur taps", () => {
+		const phase = fanTime({ seconds: 297 / 24, speed: 0.55 });
+		expect(phase.progress).toBeCloseTo(0.29999970942736, 10);
+		expect(Math.floor((1 - phase.progress) * 50)).toBe(35);
+		const later = fanTime({ seconds: 1188 / 24, speed: 0.55 });
+		expect(later.zoom).toBeCloseTo(0.61538107085, 8);
+	});
 	it("clears fan history on reverse seeks and writes the same phase to each pass", () => {
 		const profile = PORTRAIT_CLONES.find((item) => item.layout === "fan")!;
 		const source = Buffer.from("void main(){gl_FragColor=vec4(0.);}");
