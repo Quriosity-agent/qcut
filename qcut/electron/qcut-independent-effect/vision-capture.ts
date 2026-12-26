@@ -8,6 +8,7 @@ export type VisionProfile =
 
 export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 	return (
+		(profile.kind === "body-scene" && profile.needsPose) ||
 		profile.kind === "body-tech" ||
 		profile.kind === "body-anchor" ||
 		(profile.kind === "body-trigger" && profile.needsPose)
@@ -43,6 +44,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 	)
 		return { backend: "portrait-effect", short: 360 } as const;
 	switch (profile.kind) {
+		case "body-scene":
 		case "body-tech":
 		case "body-trigger":
 		case "body-anchor":
