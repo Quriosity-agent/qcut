@@ -33,7 +33,12 @@ import {
 } from "./face-prop.js";
 import { FOLLOW_PROFILES } from "./follow-presets.js";
 import { openFollowCamera, hasFollowCamera } from "./follow-camera.js";
-import { focusPaths, startFocus, startMesh } from "./focus-stream.js";
+import {
+	focusPaths,
+	startFocus,
+	startMesh,
+	startDetailPose,
+} from "./focus-stream.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { hasLumiHost } from "./lumi-host.js";
@@ -212,6 +217,12 @@ export function openVisionSession({
 	try {
 		if (profile.kind === "face-follow")
 			focus = startFocus({ ...options, detail: profile.layout === "push" });
+		else if (profile.kind === "face-scene" && profile.layout === "stars")
+			face = startDetailPose({
+				...options,
+				projection: profile.sceneCamera,
+				cameraLibrary,
+			});
 		else if (profile.kind === "face-tint")
 			face = startMesh({
 				...options,
