@@ -16,6 +16,20 @@ type Placement =
 			rest: [number, number, number];
 	  };
 
+// The rig computes normalized screen UVs at the corners, then perspective-interpolates them across each triangle.
+const occlusionUV = `
+ vec2 corner(mat3 projection,vec2 xy) {
+  vec3 clip=projection*vec3(xy,1.);
+  return clip.xy/clip.z*.5+.5;
+ }
+ vec2 interpolatedMaskUV(vec2 st) {
+  mat3 projection=inverse(transpose(mat3(qClock.xyz,vec3(qClock.w,qExtra.xy),vec3(qExtra.zw,1.))));
+  vec2 a=corner(projection,vec2(-1.,-1.)),d=corner(projection,vec2(1.,1.));
+  vec2 b=corner(projection,vec2(1.,-1.)),c=corner(projection,vec2(-1.,1.));
+  return st.x>st.y?a*(1.-st.x)+b*(st.x-st.y)+d*st.y:a*(1.-st.y)+c*(st.y-st.x)+d*st.x;
+ }
+`;
+
 export function bodyFacePlane({
 	graph,
 	width,
@@ -30,6 +44,7 @@ export function bodyFacePlane({
 	rest,
 	hue = 1,
 	screen = false,
+	behind = false,
 }: Placement & {
 	graph: LayerGraph;
 	width: number;
@@ -41,10 +56,11 @@ export function bodyFacePlane({
 	previous?: number;
 	hue?: number;
 	screen?: boolean;
+	behind?: boolean;
 }) {
 	const inputs: Record<string, number> = { _MainTex: texture };
 	if (previous !== undefined) inputs.video = previous;
-	if (matte) inputs.mattingTexture = -1;
+	if (matte || behind) inputs.mattingTexture = -1;
 	const gl = fragment({
 		bytes,
 		replace: { _alpha: "1.", u_useMatting: "qExtra.z" },
@@ -52,7 +68,8 @@ export function bodyFacePlane({
 		.replace("#define uv0 vUv", "vec2 uv0;")
 		.replace("void main", "void shade");
 	const source =
-		gl +
+		gl.replace("#define uv1 vUv", behind ? "vec2 uv1;" : "#define uv1 vUv") +
+		(behind ? occlusionUV : "") +
 		`
  ${previous !== undefined ? "uniform sampler2D video;" : ""}
  void main(){
@@ -63,7 +80,9 @@ export function bodyFacePlane({
  vec2 local=vec2(dot(qClock.xyz,p),dot(vec3(qClock.w,qExtra.xy),p))/depth;
  if(any(greaterThan(abs(local),vec2(1.))))return;
  uv0=vec2(1.,-1.)*local*.5+.5;
+ ${behind ? "uv1=interpolatedMaskUV(local*.5+.5);" : ""}
  shade();
+ ${behind ? "pixel*=pixel.a;" : ""}
  ${screen ? "pixel=1.-(1.-base)*(1.-roundEven(255.*clamp(pixel,0.,1.))/255.);" : "pixel+=base*(1.-pixel.a);"}
  }`;
 	// The untracked billboard starts under a 60 degree vertical camera, then retains its last capture across detection gaps.
