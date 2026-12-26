@@ -285,19 +285,31 @@ export function backgroundWarp({ width, height }: Dimensions) {
 	});
 	const spacing = Math.max(width, height) / (side - 1);
 	let frames = 0;
+	let track: number | undefined;
+	let remaining = 0;
+	let previous: Float32Array | undefined;
 	function reset() {
 		history.length = 0;
 		frames = 0;
+		track = undefined;
+		if (!remaining) previous = undefined;
 	}
 	function apply({
+		trackId,
 		grid,
 		support,
 		values,
 	}: {
+		trackId?: number;
 		grid: WarpGrid;
 		support: Float32Array;
 		values: Float32Array;
 	}) {
+		if (trackId !== track) {
+			if (track !== undefined) remaining = steps;
+			history.length = 0;
+			track = trackId;
+		}
 		const bounds = new Float32Array(2 * count);
 		for (const [j, i] of rimIndices.entries()) {
 			bounds[j * 2] = support[i * 2];
@@ -343,7 +355,7 @@ export function backgroundWarp({ width, height }: Dimensions) {
 			reset();
 			return values;
 		}
-		const positions = projectTriangles({
+		let positions = projectTriangles({
 			source,
 			target,
 			triangles,
@@ -352,6 +364,26 @@ export function backgroundWarp({ width, height }: Dimensions) {
 			height,
 		}).xy;
 		stabilize({ positions, bands, weights, history });
+		// A handoff mixes the last displayed lattice without contaminating the new face's history.
+		if (remaining > 0 && previous) {
+			const rings = Math.trunc(2.5 * levels);
+			const transition = distanceBands({
+				bounds,
+				rays: center.rays,
+				grid: fixed,
+				spacing,
+				levels: rings,
+			});
+			positions = positions.slice();
+			for (let i = 0; i < positions.length; i++) {
+				const ring = transition[i >> 1];
+				const weight =
+					(remaining / steps) * (ring < 0 ? 1 : ring / (rings - 1));
+				positions[i] += (previous[i] - positions[i]) * weight;
+			}
+			remaining--;
+		}
+		if (trackId !== undefined) previous = positions;
 		const blend = frames / steps;
 		frames = Math.min(steps, frames + 1);
 		if (!blend) return values;
