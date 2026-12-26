@@ -120,7 +120,7 @@ export function startPose({
 	if (!paths)
 		throw new Error("Install Body Tracking for Effects in Local Models.");
 	const { python, script, root, key } = paths;
-	const detector = { width, height, lumi: !compact, multiFace: true };
+	const detector = { width, height, lumi: !compact, multiFace: !compact };
 	const size = landmarkSize(detector);
 	const workerSize = compact ? size : { width, height };
 	const layout = Buffer.alloc(4);
