@@ -1,5 +1,6 @@
 import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
+import { bodyMountGraph } from "./body-mount.js";
 import { bodyPairGraph } from "./body-pair.js";
 import { bodyEmitterGraph } from "./body-emitter.js";
 import { bodySceneGraph } from "./body-scene.js";
@@ -174,6 +175,14 @@ export async function openPortrait({
 		throw new Error("Missing portrait animation.");
 	const body = (() => {
 		switch (profile.kind) {
+			case "body-mount":
+				return bodyMountGraph({
+					...options,
+					profile,
+					readPose,
+					readFace,
+					frameRate,
+				});
 			case "body-pair":
 				return bodyPairGraph({ ...options, profile, readPose });
 			case "body-emitter":
