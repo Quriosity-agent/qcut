@@ -71,7 +71,7 @@ The first invocation consumes exactly one frame per file and uses the CPU refere
 
 Only the separate native reference probe needs the compatible native runtime. For a local `effect-video` run, set both `JY_EFFECT_SLOT_COUNT` (1–10) and `JY_EFFECT_SLOT_RGBA` (a regular file). Interleave each active frame's slot textures in ascending index order in this file, with the same dimensions as the base video. Exclude the base and any preroll frames. Omit both variables for ordinary single-input probes. Compare raw frames before encoding, including the first frame, slot changes and the loop boundary.
 
-## Running the 87 vision effects
+## Running the 93 vision effects
 
 These effects use local effect materials, the QCut macOS GL helper and the independent beauty Python runtime. The frame limit is 2,073,600 pixels with neither edge over 4,096. Both 1920×1080 and 1080×1920 fit.
 
@@ -91,6 +91,8 @@ These effects use local effect materials, the QCut macOS GL helper and the indep
 | [Seven video accessories](../../electron/qcut-independent-effect/lumi-face-videos.ts) | Face resources and pinned split-alpha clips | Keep a decoder clock per effect and composite the decoded color and matte on the projected plane |
 | [Six occluded face materials](../../electron/qcut-independent-effect/lumi-face-material-presets.ts) | Face resources, portrait model, local clips and images | Blend behind the live subject, restore its feathered silhouette, then draw the front planes. 来财帽子 keeps its independent background when no face is visible. |
 | [Eleven Seek accessories](../../electron/qcut-independent-effect/seek-face-presets.ts) and [two interactions](../../electron/qcut-independent-effect/seek-face-interactions.ts) | Face resources and verified texture sequences | Follow the previous pose, preserve roll, lock the hat side after three ticks or screen-blend eye highlights |
+| [Three tracked compositions](../../electron/qcut-independent-effect/seek-face-compositions.ts) | Face resources and verified sequences | 梦境 and 捕梦 grade the frame while following the face. 衰 shares an intro and a 30 Hz loop across two layers. |
+| [Three tracked reactions](../../electron/qcut-independent-effect/seek-face-reactions.ts) | Face resources and verified sequences. 气炸了 and 心动 also require the portrait model. | 气炸了 cuts out the subject after rendering the burst. 心动 fades behind a soft silhouette. 打脸 locks the side on the third tick, then holds the last image of each strip separately. |
 | [Four split-video effects](../../electron/qcut-independent-effect/portrait-video-presets.ts) | Portrait model, videos, sequences and packaged shader assets | Composite behind and in front of a 128 px detector's subject, preserving each decoder's loop phase |
 | [Five animated portrait layers](../../electron/qcut-independent-effect/portrait-lumi-presets.ts) | Portrait model, local shaders, images and clips | Use the 360 px detector, track animation keys and freeze once-only sequences at the final decoded PTS |
 
@@ -104,13 +106,15 @@ bun scripts/model-manager/cli.ts check filter-scenes --offline
 
 The original scene pack provides the segmentation model. For closer matching of portrait clips, the portrait effects can also read an optional, authorized `portrait-v15-fc.f32` file next to `portrait-v15.onnx` in `packs/filter-scenes/v1.0.0`. It is separate from the original pack. The [presence adapter](../independent-beauty/research/filter_portrait_head.py) verifies its 1,032 bytes and SHA-256, then exposes an additional output in memory. A missing file uses segmentation alone. A damaged or linked file fails initialization. The old model stays intact. The filter paths at 192 and 360 retain their original two passes.
 
-For video, send an ordered sequence with a stable sequence ID and a layer index. Rebuild history from the clip start after a seek or a parameter change. In native comparison mode, 敲打, 憔悴 and 懵 wait for the first tracking update. Lumi accessories capture on the first frame. Timeline preview and export both seed on the first frame. Additional faces are tracked but only the first published subject receives the overlay.
+For video, send an ordered sequence with a stable sequence ID and a layer index. Rebuild history from the clip start after a seek or a parameter change. In native comparison mode, 敲打, 憔悴 and 懵 wait for the first tracking update. Lumi accessories capture on the first frame. Timeline preview and export both seed on the first frame. 天使环 and 恶魔角 follow up to two subjects in capture order. Other face accessories follow the first published subject.
 
 ### Capture and playback details
 
 The material renderer projects textured planes through a tracked camera. The occlusion boundary follows the portrait matte. It does not reconstruct per-pixel mesh depth or animate an arbitrary skinned model. A 128 × 176 matte can come from a 360 px short-edge detector. Choose the detector by profile and use the returned matte dimensions for sampling.
 
 The new Seek profiles publish the first capture immediately. Most use the high-resolution detector. 拽酷红眼 instead runs the compact detector on each frame. A reset clears all pose history before the next compatible session borrows the worker. The pool keeps one idle process for up to ten seconds. Cancellation or a failed reset discards it. Empty unmasked frames bypass compositing while the attachment clock still advances.
+
+For the masked reactions, use the 360 px portrait input even when the returned mask is only 128 pixels wide. Check both a face present at the start and one entering later. 心动 retains its initial camera stretch until the first missing capture. For 气炸了, compare output alpha as well as RGB over the translucent flash. For 打脸, play past both strip durations to catch a repeated impact.
 
 Select profiles by effect ID. The two 圣诞帽 packages share a label, with different capture and texture rules. The Seek variant is `7399498731000794403`. Some original scripts, including 大眼睛 and 拼贴风暴, choose a random animation offset on startup. QCut uses a stable timeline origin so repeated playback is reproducible. Record a second native pass before attributing a phase difference to tracking.
 
