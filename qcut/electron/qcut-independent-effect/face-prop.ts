@@ -189,6 +189,8 @@ export async function openFaceProp({
 		throw new RangeError("Invalid face prop adjustment.");
 	if (profile.kind === "face-rig")
 		return openHeadRig({
+			frameRate,
+			values,
 			profile,
 			width,
 			height,
