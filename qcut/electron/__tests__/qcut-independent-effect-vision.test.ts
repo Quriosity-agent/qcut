@@ -609,7 +609,7 @@ describe("independent visual effects", () => {
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		const compact =
-			(profile.kind === "portrait-clone" && profile.layout !== "fan") ||
+			(profile.kind === "portrait-clone" && profile.short === 128) ||
 			((profile.kind === "portrait-split" ||
 				profile.kind === "portrait-pass" ||
 				profile.kind === "portrait-stroke") &&
