@@ -1,4 +1,9 @@
-import { seekFaceLayout, type FaceSide } from "./seek-face.js";
+import {
+	heartCameraAxes,
+	reverseFaceTilt,
+	seekFaceLayout,
+	type FaceSide,
+} from "./seek-face.js";
 import { faceCompositionTime } from "./lumi-face-motion.js";
 import { faceLayerKeyframes } from "./lumi-face-keyframes.js";
 import type { LumiFaceProfile } from "./lumi-face-profile.js";
@@ -144,17 +149,6 @@ export function estimateFaceCamera({
 	return { origin: [x, y, -depth], axes };
 }
 
-function hammerLocal({ previous }: { previous?: Basis }): Basis {
-	if (!previous) return rotate({ x: 0.24928, y: 0.09061, z: -0.05751 });
-	// The animated child cancels pitch and yaw from the previous face pose, retaining roll.
-	const [[a, b, c], [d, e, f], [g, h, i]] = previous;
-	return [
-		[a, b, -c],
-		[d, e, -f],
-		[-g, -h, i],
-	];
-}
-
 type Controls = readonly (number | undefined)[];
 function layout({
 	side,
@@ -184,7 +178,9 @@ function layout({
 				{
 					offset: [2.4, 3.4, 0],
 					scale: [3, 3],
-					local: hammerLocal({ previous }),
+					local: previous
+						? reverseFaceTilt({ previous })
+						: rotate({ x: 0.24928, y: 0.09061, z: -0.05751 }),
 					size,
 					shift: [(size - 1) * 0.5, 0],
 				},
@@ -356,6 +352,7 @@ function rollBasis({ axes }: { axes: Basis }): Basis {
 export function projectFaceProps({
 	side,
 	seconds = 0,
+	cameraScaleY = 1,
 	profile,
 	camera,
 	previous,
@@ -367,15 +364,28 @@ export function projectFaceProps({
 	side?: FaceSide;
 	camera: Camera;
 	seconds?: number;
+	cameraScaleY?: number;
 	previous?: Basis;
 	values: Controls;
 }) {
 	const { axes, origin } = camera;
-	const projection = [2 * focalRatio, (2 * focalRatio * width) / height, -1];
+	const projection = [
+		2 * focalRatio,
+		(2 * focalRatio * width) / (height * cameraScaleY),
+		-1,
+	];
 	const layers =
 		profile.kind === "lumi-face"
 			? spriteLayout({ profile, values, seconds })
-			: layout({ side, profile, values, previous });
+			: layout({
+					side,
+					profile,
+					values,
+					previous:
+						previous && cameraScaleY !== 1
+							? heartCameraAxes({ axes: previous, scaleY: cameraScaleY })
+							: previous,
+				});
 	return layers.map(
 		(
 			{
