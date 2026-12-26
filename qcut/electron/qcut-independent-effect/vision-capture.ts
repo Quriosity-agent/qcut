@@ -20,6 +20,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 		profile.kind === "body-electric" ||
 		profile.kind === "body-wave" ||
 		profile.kind === "body-shoulder" ||
+		profile.kind === "body-clone" ||
 		profile.kind === "body-pair" ||
 		profile.kind === "body-tech" ||
 		profile.kind === "body-anchor" ||
