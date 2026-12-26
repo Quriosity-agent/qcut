@@ -1,3 +1,4 @@
+import { checkProfiles, type EffectSelection } from "./availability.js";
 import { ripple } from "./sequence-ripple.js";
 import { prepareSequenceMaterial, textureBytes } from "./sequence-material.js";
 import { advancedSequenceTime, shakeSequenceInput } from "./sequence-motion.js";
@@ -157,12 +158,13 @@ function screenProfile({
 	};
 }
 
-export async function availableSequences() {
+export async function availableSequences(selection: EffectSelection = {}) {
 	const root = qcutManagedEffectPackageRoot();
-	const ready = new Set<string>();
-	if (!root) return ready;
-	await Promise.all(
-		SEQUENCE_PRESETS.map(async (profile) => {
+	if (!root) return new Set<string>();
+	return checkProfiles({
+		profiles: SEQUENCE_PRESETS,
+		selection,
+		check: async ({ profile }) => {
 			const material = profile.lut ?? profile.underlay;
 			if (material) {
 				const file = path.join(
@@ -184,10 +186,9 @@ export async function availableSequences() {
 			const available = await Promise.all(
 				variants.map((item) => isSequenceInstalled({ root, profile: item }))
 			);
-			if (available.every(Boolean)) ready.add(profile.kind);
-		})
-	);
-	return ready;
+			if (available.every(Boolean)) return profile.kind;
+		},
+	});
 }
 
 export async function loadVerifiedSequence({
