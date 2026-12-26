@@ -201,6 +201,35 @@ describe("adaptive face mesh", () => {
 		}
 	});
 
+	it("keeps columns protected below the canvas but releases columns above it", () => {
+		const { template } = fixture();
+		const axis = Float32Array.from({ length: 31 }, (_, i) => i * 10);
+		const grid = gridPoints({ x: axis, y: axis });
+		function displace({ offset }: { offset: number }) {
+			const history = backgroundWarp(size);
+			const support = template.reference.map((value, i) =>
+				i % 2 ? value + offset : value
+			);
+			const render = () =>
+				history.apply({
+					grid,
+					support,
+					values: grid.xy.map((value, i) => (i % 2 ? value : value + 12)),
+				});
+			for (let i = 0; i < 4; i++) render();
+			const result = render();
+			expect(result.every(Number.isFinite)).toBe(true);
+			return result;
+		}
+		const below = displace({ offset: 210 }),
+			above = displace({ offset: -210 });
+		const edge = 2 * (15 * 31 + 9),
+			center = 2 * (15 * 31 + 15);
+		expect(below[edge]).toBeCloseTo(102);
+		expect(above[edge]).toBeCloseTo(91.5, 1);
+		expect(below[center]).toBeCloseTo(156.5, 1);
+	});
+
 	it("resets ring interpolation and temporal history without touching the current face region", () => {
 		const { template } = fixture();
 		const axis = Float32Array.from({ length: 31 }, (_, i) => 10 * i);
