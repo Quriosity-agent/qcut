@@ -3,7 +3,7 @@ import { fragment } from "./seek-graph.js";
 import { screenParams } from "./seek-edge-pass.js";
 import { type faceGeometry, faceSurfaceVertex } from "./tint-surface.js";
 
-interface FaceFill {
+export interface FaceFill {
 	graph: LayerGraph;
 	width: number;
 	height: number;
@@ -35,15 +35,24 @@ export function blendFill({
 	front,
 	base = 0,
 	mode = 0,
+	opacity,
 }: {
 	graph: LayerGraph;
 	layer: Buffer;
 	front: number;
 	base?: number;
 	mode?: number;
+	opacity?: ({ seconds }: { seconds: number }) => number;
 }) {
+	const source = fragment({ bytes: layer });
 	return graph.stage({
-		source: fragment({ bytes: layer }),
+		source: opacity
+			? source.replace(
+					"texture2D(u_sourceTexture, uv0);",
+					"texture2D(u_sourceTexture, uv0)*qClock.x;"
+				)
+			: source,
+		clock: opacity ? (f) => [opacity(f)] : undefined,
 		inputs: { u_sourceTexture: front, u_baseTexure: base },
 		uniforms: {
 			u_hasSourceTexture: 1,
