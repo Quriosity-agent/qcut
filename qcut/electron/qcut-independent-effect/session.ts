@@ -71,7 +71,8 @@ export async function openEffectSession({
 		return openVisionSession({
 			forwardOnly,
 			cameraLibrary:
-				profile.family === "face-prop" || requiresBodyCamera({ profile })
+				(profile.family === "face-prop" && profile.kind !== "face-follow") ||
+				requiresBodyCamera({ profile })
 					? await faceCameraLibrary()
 					: undefined,
 			profile,
