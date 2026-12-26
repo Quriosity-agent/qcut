@@ -175,15 +175,15 @@ export function trailMotion({
 		last = time;
 		const seek = now + delta - 0.2;
 		const phase = seek % 5;
-		const keep = time > 0 && data.active;
+		const keep = time > 0 && (data.active || data.keep);
 		const inside = phase > 0 && phase < 4;
 		const active = profile.timed
 			? inside && armed
 			: profile.sheet !== "notes" || seek >= 0.1;
-		// Each five-second cycle uses its first in-range frame to clear feedback.
+		// The cycle hides the output but preserves the previous ribbon for re-entry.
 		if (profile.timed) armed = inside;
 		if (!active) {
-			data = { active: false, keep: false, right: [], left: [], sprites: [] };
+			data = { active: false, keep, right: [], left: [], sprites: [] };
 			return data;
 		}
 		// Both motion gates read the left wrist cursor, even after one wrist drops out.
