@@ -1,4 +1,5 @@
 import { geometryFinished } from "./body-geometry.js";
+import { angelFinished } from "./portrait-angel.js";
 import { electricFinished } from "./body-electric.js";
 import {
 	checkProfiles,
@@ -173,6 +174,8 @@ export function openVisionSession({
 			return starFinished({ profile, values });
 		if (profile.kind === "body-geometry")
 			return geometryFinished({ profile, values, frameRate });
+		if (profile.kind === "portrait-angel")
+			return angelFinished({ profile, values, frameRate });
 		if (profile.kind === "body-electric")
 			return electricFinished({ profile, values, width, height });
 	})();
