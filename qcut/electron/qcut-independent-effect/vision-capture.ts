@@ -1,0 +1,39 @@
+import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
+import type { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
+import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
+export type VisionProfile =
+	| (typeof LUMI_FACE_PROFILES)[number]
+	| (typeof FACE_PROP_PROFILES)[number]
+	| (typeof PORTRAIT_PROFILES)[number];
+
+export function matteOptions({ profile }: { profile: VisionProfile }) {
+	if (profile.kind === "seek-face" && profile.rig.detector === "periodic")
+		return { backend: "portrait", short: 128 } as const;
+	if (
+		profile.kind === "lumi-face" ||
+		profile.kind === "portrait-lumi" ||
+		profile.kind === "face-caption" ||
+		(profile.kind === "portrait-clone" && profile.short === 360) ||
+		profile.kind === "seek-face"
+	)
+		return { backend: "portrait-effect", short: 360 } as const;
+	if (profile.family === "face-prop")
+		return { backend: "portrait", short: 192 } as const;
+	if (
+		(profile.kind === "portrait-sequence" && profile.layout === "confetti") ||
+		(profile.kind === "portrait-layer" &&
+			(profile.layout === "flash" ||
+				profile.layout === "spin" ||
+				profile.layout === "rock"))
+	)
+		return { backend: "portrait-effect", short: 360 } as const;
+	switch (profile.kind) {
+		case "rgb-outline":
+		case "backdrop-trail":
+		case "portrait-overlay":
+		case "sound-wave":
+			return { backend: "portrait-effect", short: 360 } as const;
+		default:
+			return { backend: "portrait", short: 128 } as const;
+	}
+}
