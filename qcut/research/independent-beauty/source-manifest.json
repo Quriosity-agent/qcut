@@ -54,8 +54,8 @@
 		},
 		{
 			"path": "research/alignment_infer.py",
-			"bytes": 5802,
-			"sha256": "16d45442080ce26388fd0b3e3d9c24f653a9783a0d65d1293ff6fc4b99644c1f",
+			"bytes": 5821,
+			"sha256": "58d06a87281ea76aff544ee700c95dacfc00e399e1557e86a9075d3e4300b275",
 			"sourceSha256": "2264c520f5b54a245178e8ed117b04eae8e1b215ac461a29ebd30cd3f3ab2614"
 		},
 		{
@@ -2804,13 +2804,13 @@
 		},
 		{
 			"path": "research/effect_focus.py",
-			"bytes": 7623,
-			"sha256": "1360889d22c699f12b9798b18b9265fab42e09dd356ca0b9f35c610786150c4b"
+			"bytes": 8488,
+			"sha256": "e79414ae30f717ef134e0d68b75f517eec154012681ac62c248b12c4edc3f0ce"
 		},
 		{
 			"path": "research/tests/test_effect_focus.py",
-			"bytes": 5010,
-			"sha256": "bd2f6c0a5f52fbf983a10ca4070958b96a60b6fdbcaa1e9c805847154b06afc8"
+			"bytes": 6472,
+			"sha256": "33c6de0da2d899ce8597c68bcbe4cecc701b2302cab895ec8f878a7df458ae46"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
@@ -3911,6 +3911,14 @@
 				"research/tests/test_effect_focus.py"
 			],
 			"reason": "Use a separate SSD2 detector and image-mode visibility checks for multi-subject follow cameras."
+		},
+		{
+			"files": [
+				"research/alignment_infer.py",
+				"research/effect_focus.py",
+				"research/tests/test_effect_focus.py"
+			],
+			"reason": "Enable optimized CPU alignment sessions for focus cameras and bound concurrent subject refinement in detector order."
 		}
 	],
 	"sourceWorkingTreeStatus": [
