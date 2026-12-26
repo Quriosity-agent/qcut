@@ -14,16 +14,23 @@ import type { FacePropSample } from "./face-prop-transform.js";
 
 const LANDMARK_BYTES = 216 * 4;
 const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
-const artifacts = [
+export const alignmentFiles = [
 	["body-face-video-policy-v1.json", 752],
-	["face-detector-dynamic.onnx", 1749659],
 	["face-align-120.onnx", 2460958],
 	["face-align-160.onnx", 2451456],
 	["alignment-assets-v1.npz", 2286],
 ] as const;
 
+const artifacts = [
+	...alignmentFiles,
+	["face-detector-dynamic.onnx", 1749659] as const,
+];
 const facePack = trackerFiles({ feature: "effect-face" });
-export function landmarkPaths() {
+export function alignmentPaths({
+	includeDetector,
+}: {
+	includeDetector: boolean;
+}) {
 	const script = trackerScript({ name: "effect_face_worker" });
 	if (!script) return;
 	try {
@@ -32,12 +39,22 @@ export function landmarkPaths() {
 		});
 		const root = join(runtimeRoot, "research");
 		accessSync(python, constants.X_OK);
-		for (const [name, size] of artifacts) {
+		for (const [name, size] of includeDetector ? artifacts : alignmentFiles) {
 			const file = lstatSync(join(root, name));
 			if (!file.isFile() || file.size !== size) return;
 		}
+		return { python, script, root };
+	} catch {
+		return;
+	}
+}
+
+export function landmarkPaths() {
+	const paths = alignmentPaths({ includeDetector: true });
+	if (!paths) return;
+	try {
 		const faceRoot = managedTrackerRoot({ feature: "effect-face" });
-		return { python, script, root, ...(faceRoot ? { faceRoot } : {}) };
+		return { ...paths, ...(faceRoot ? { faceRoot } : {}) };
 	} catch {
 		return;
 	}
