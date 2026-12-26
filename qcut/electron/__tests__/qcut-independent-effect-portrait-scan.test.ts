@@ -27,6 +27,28 @@ describe("portrait scan", () => {
 		expect(track({ pose: null }).torso).toBeUndefined();
 		expect(track({ pose: sample() }).center?.x).toBe(-0.5);
 	});
+	it("holds both turnaround frames of the lightning sequence", () => {
+		const m = scanMotion({
+			profile: PORTRAIT_SCANS[0],
+			aspect: 1,
+			frameRate: 24,
+		});
+		const got = [12, 13, 14, 16, 18, 26, 27, 28, 84, 85, 88].map((frame) => {
+			const seconds = frame / 24;
+			m.update({ seconds, pose: sample() });
+			return m.indices()[0];
+		});
+		expect(got).toEqual([16, 16, 15, 12, 10, 0, 1, 2, 16, 16, 12]);
+		const slow = scanMotion({
+			profile: PORTRAIT_SCANS[0],
+			aspect: 1,
+			frameRate: 60,
+		});
+		for (const frame of [66, 68]) {
+			slow.update({ seconds: frame / 60, pose: null });
+			expect(slow.indices()).toEqual([0]);
+		}
+	});
 	it("uses a square sprite, keeps the beam independent and clips the third repeat", () => {
 		const m = scanMotion({
 			profile: PORTRAIT_SCANS[0],
