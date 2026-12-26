@@ -1,3 +1,4 @@
+import { openEnsemble } from "./rig-ensemble.js";
 import { opticalFrames } from "./rig-optics.js";
 import { avatarTexture } from "./avatar-material.js";
 import { avatarAttributes, avatarMesh, vertexStride } from "./avatar-mesh.js";
@@ -13,7 +14,13 @@ import type { FacePropSample } from "./face-prop-transform.js";
 export interface HeadProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-rig";
 	sceneCamera: "sprite" | "vertical";
-	layout: "antlers" | "cyber";
+	layout: "antlers" | "cyber" | "hearts" | "laugh";
+	paint?: readonly {
+		name: string;
+		rim?: boolean;
+		emission?: boolean;
+		map?: number;
+	}[];
 	scene: EffectAsset;
 	anchor: number;
 	nodes: readonly number[];
@@ -112,6 +119,8 @@ export async function openHeadRig({
 	width,
 	height,
 	readFace,
+	values,
+	frameRate,
 	faceAbsent,
 	signal,
 }: {
@@ -119,6 +128,8 @@ export async function openHeadRig({
 	width: number;
 	height: number;
 	signal: AbortSignal;
+	values: readonly (number | undefined)[];
+	frameRate: number;
 	faceAbsent?: () => boolean;
 	readFace: (frame: {
 		input: Uint8Array;
@@ -129,13 +140,30 @@ export async function openHeadRig({
 		lumiBinary(),
 		headAssets({ profile, signal }),
 	]);
-	if (!assets || profile.nodes.length !== assets.meshes.length)
+	if (
+		!assets ||
+		(!profile.paint && profile.nodes.length !== assets.meshes.length)
+	)
 		throw new Error("Missing head accessory assets.");
 	const images = await Promise.all(
 		assets.images.map((bytes) =>
 			avatarTexture({ bytes, signal, premultiply: false })
 		)
 	);
+	if (profile.paint)
+		return openEnsemble({
+			profile,
+			width,
+			height,
+			frameRate,
+			values,
+			assets,
+			images,
+			file,
+			signal,
+			readFace,
+			faceAbsent,
+		});
 	const nodes = sceneRig({ bytes: assets.scene });
 	const local = rigTransforms({
 		nodes,
