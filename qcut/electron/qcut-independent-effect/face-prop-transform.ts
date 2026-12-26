@@ -15,6 +15,7 @@ type Profile = Exclude<
 >;
 
 export interface FacePropSample {
+	trackId?: number;
 	secondary?: FacePropSample;
 	/** 106 landmarks in top-left pixel coordinates. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
