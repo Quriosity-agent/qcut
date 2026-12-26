@@ -1,5 +1,6 @@
 import { managedFeaturePath } from "../model-manager/paths.js";
 import { spawn } from "node:child_process";
+import type { Socket } from "node:net";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
@@ -60,6 +61,17 @@ function workerPaths({ v50, scene }: { v50: boolean; scene: boolean }) {
 			"Independent filter runtime missing. Set QCUT_INDEPENDENT_BEAUTY_RUNTIME and QCUT_INDEPENDENT_BEAUTY_PYTHON."
 		);
 	return { runtime, python, script };
+}
+
+export function portraitWorkerFiles() {
+	const { python, script } = workerPaths({ scene: true, v50: false });
+	const root = managedFeaturePath({ feature: "filter-scenes" });
+	return [
+		python,
+		script,
+		join(root, "portrait-v15.onnx"),
+		join(root, "portrait-v15-fc.f32"),
+	];
 }
 
 export function decodeMaskHeader({
@@ -226,6 +238,12 @@ export function startSkinWorker({
 		}
 	});
 	return {
+		setIdle({ idle }: { idle: boolean }) {
+			const method = idle ? "unref" : "ref";
+			child[method]();
+			for (const stream of [child.stdin, child.stdout, child.stderr])
+				(stream as Partial<Socket>)[method]?.();
+		},
 		get failed() {
 			return Boolean(failed);
 		},
