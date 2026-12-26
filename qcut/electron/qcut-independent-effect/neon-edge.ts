@@ -22,19 +22,10 @@ export function traceEdge({
 	function blur({ input, blurSize }: { input: number; blurSize: number }) {
 		let stage = input;
 		for (const index of [1, 2]) {
-			const shader = fragment({ bytes: shaders[index] });
-			const source =
-				index === 2 && blurSize === 1.7
-					? shader.replace(
-							"#define texture2D texture",
-							`
-    vec4 nearestPixel(sampler2D tex,vec2 point){
-     ivec2 size=textureSize(tex,0);
-     return texelFetch(tex,clamp(ivec2(point*vec2(size)),ivec2(0),size-1),0);
-    }
-    #define texture2D nearestPixel`
-						)
-					: shader;
+			const source = fragment({
+				bytes: shaders[index],
+				nearest: index === 2 && blurSize === 1.7,
+			});
 			stage = graph.stage({
 				source,
 				inputs: { inputImageTexture: stage },
