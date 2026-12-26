@@ -128,6 +128,8 @@ function layout(bytes: Buffer) {
 	return {
 		stride,
 		position: offset({ kind: 0, size: 3 }),
+		tangent:
+			attributes.get(2)?.size === 4 ? attributes.get(2)?.offset : undefined,
 		normal: offset({ kind: 1, size: 3 }),
 		uv: offset({ kind: 6, size: 2 }),
 		skin:
@@ -140,23 +142,56 @@ function layout(bytes: Buffer) {
 	};
 }
 
-function readMesh({ bytes }: { bytes: Buffer }) {
+export { records as meshRecords, vector as meshVector, floats as meshFloats };
+
+export function meshObjects({
+	bytes,
+	limit = 1,
+}: {
+	bytes: Buffer;
+	limit?: number;
+}) {
 	check(
 		bytes.length <= 16 * 1024 * 1024 &&
 			bytes.subarray(0, 20).equals(Buffer.from("%SerializedFormat%@\n"))
 	);
 	const reader = new Reader(bytes);
 	reader.take(20);
-	check(reader.uint() === 2 && reader.uint() === 1);
+	check(reader.uint() === 2);
+	const count = reader.uint();
+	check(count > 0 && count <= limit && count <= 64);
 	reader.take(36);
-	check(
-		reader.uint() === 1 &&
-			reader.uint() === 0x7c890592 &&
-			reader.uint() === bytes.length - 76 &&
-			reader.uint() === 0x7c890592
-	);
-	const field = object(reader);
+	const directory = Array.from({ length: count }, (_, index) => {
+		check(reader.uint() === index + 1);
+		const type = reader.uint();
+		const size = reader.uint();
+		check(size >= 12);
+		return { type, size };
+	});
+	const items = directory.map(({ type, size }) => {
+		const body = new Reader(reader.take(size));
+		check(body.uint() === type);
+		return {
+			type,
+			fields() {
+				const record = new Reader(body.bytes.subarray(4));
+				const field = object(record);
+				record.end();
+				return field;
+			},
+		};
+	});
 	reader.end();
+	return items;
+}
+
+function readMesh({ bytes }: { bytes: Buffer }) {
+	const [item] = meshObjects({ bytes });
+	check(item.type === 0x7c890592);
+	return meshSurface({ field: item.fields() });
+}
+
+export function meshSurface({ field }: { field: ReturnType<typeof object> }) {
 	const attr = layout(field(0xe167a5fc, 34));
 	const data = vector({ bytes: field(0xd31fda6a, 24), width: 4 });
 	const n = data.length / 4 / attr.stride;
