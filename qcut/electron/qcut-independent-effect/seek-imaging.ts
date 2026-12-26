@@ -15,6 +15,7 @@ import {
 	reducedSize,
 	type GraphInputs,
 } from "./seek-imaging-stages.js";
+import { cornerZoom } from "./seek-corner-zoom.js";
 import { ripple, swirl } from "./seek-imaging-water.js";
 export type ImagingKind = (typeof SEEK_IMAGING_PRESETS)[number]["kind"];
 export function isImaging(kind: string): kind is ImagingKind {
@@ -329,6 +330,7 @@ function spirit({ width, height, values, animation, shaders }: GraphInputs) {
 	return { passes, clock };
 }
 const imagingGraphs = {
+	"corner-zoom": cornerZoom,
 	"spirit-echo": spirit,
 	"water-swirl": swirl,
 	"water-ripple": ripple,
