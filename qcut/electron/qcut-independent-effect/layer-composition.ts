@@ -27,7 +27,12 @@ export interface LayerStage extends Stage {
 	clockSlot: number;
 	vectorTracks?: VectorLayout[];
 	enabledSlot?: number;
-	mesh?: { vertices: number; indices: number; instances?: number };
+	mesh?: {
+		vertices: number;
+		indices: number;
+		instances?: number;
+		indexBytes?: 4;
+	};
 }
 type Clock = (frame: FrameTime) => readonly number[];
 type Blend =
@@ -231,7 +236,7 @@ export function layerGraph({
 		...pass
 	}: Stage & {
 		clock?: Clock;
-		geometry?: Geometry & { instances?: number };
+		geometry?: Geometry & { instances?: number; indexBytes?: 4 };
 		samples?: readonly VectorTrack[];
 	}) {
 		const slot = clocks.length;
@@ -269,12 +274,14 @@ export function layerGraph({
 			throw new RangeError("Invalid depth surface.");
 		if (surface) {
 			const vertices = surface.points.length / 16;
-			const indices = surface.indices.length / 2;
+			const wide = vertices > 65536;
+			const indices = surface.indices.length / (wide ? 4 : 2);
 			if (
 				!stage.vertex ||
 				!Number.isInteger(vertices) ||
 				vertices < 3 ||
-				vertices > 65536 ||
+				vertices > 262144 ||
+				(wide ? surface.indexBytes !== 4 : surface.indexBytes !== undefined) ||
 				!indices ||
 				indices % 3 ||
 				indices > 1048576
@@ -294,7 +301,9 @@ export function layerGraph({
 					throw new RangeError("Invalid particle instances.");
 				stage.mesh = { vertices, indices, instances };
 			} else {
-				stage.mesh = { vertices, indices };
+				stage.mesh = wide
+					? { vertices, indices, indexBytes: 4 }
+					: { vertices, indices };
 			}
 		}
 		if (samples?.length) stage.vectorTracks = tracks.append({ samples });
