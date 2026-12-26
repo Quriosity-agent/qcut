@@ -1,5 +1,6 @@
 import {
 	projectFacePlane,
+	rotate,
 	estimateFaceCamera,
 	type FacePropSample,
 	type Layout,
@@ -8,8 +9,12 @@ import { fragment } from "./seek-graph.js";
 import type { LayerGraph } from "./layer-composition.js";
 
 type Placement =
-	| { placement: Layout; matte?: never }
-	| { placement: Layout & { space: "camera" }; matte: () => boolean };
+	| { placement: Layout; matte?: never; rest?: never }
+	| {
+			placement: Layout & { space: "camera" };
+			matte: () => boolean;
+			rest: [number, number, number];
+	  };
 
 export function bodyFacePlane({
 	graph,
@@ -22,6 +27,7 @@ export function bodyFacePlane({
 	previous,
 	placement,
 	matte,
+	rest,
 	hue = 1,
 	screen = false,
 }: Placement & {
@@ -60,17 +66,30 @@ export function bodyFacePlane({
  shade();
  ${screen ? "pixel=1.-(1.-base)*(1.-roundEven(255.*clamp(pixel,0.,1.))/255.);" : "pixel+=base*(1.-pixel.a);"}
  }`;
+	// The untracked billboard starts under a 60 degree vertical camera, then retains its last capture across detection gaps.
+	let held: ReturnType<typeof estimateFaceCamera> = rest
+		? {
+				axes: rotate({}),
+				origin: [
+					rest[0],
+					rest[1],
+					(rest[2] * (32 / 9) * width) / (height * Math.sqrt(3)),
+				],
+			}
+		: null;
 	return graph.stage({
 		source,
 		inputs,
 		uniforms: { _Atlas_InnerTex_ST: [1, 1, 0, 0], u_color: hue },
 		clock: () => {
-			if (!visible()) return [];
+			if (!rest && !visible()) return [];
 			const sample = readFace();
-			const camera = sample
+			const current = sample
 				? estimateFaceCamera({ sample, width, height })
 				: null;
-			if (!camera) return [];
+			if (rest && current) held = current;
+			const camera = current ?? held;
+			if (!camera || !visible()) return [];
 			const { rows } = projectFacePlane({
 				width,
 				height,
