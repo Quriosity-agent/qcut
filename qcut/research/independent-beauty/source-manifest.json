@@ -2799,8 +2799,18 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 13787,
-			"sha256": "58acd366f5b65f754c05b3470da5756d6023ea696bb214c88fedf0e3db857e89"
+			"bytes": 14500,
+			"sha256": "218d8893a3c5e691156a5341760cd5e0a45b565bdadc5cf14d97ac8db31d635e"
+		},
+		{
+			"path": "research/effect_focus.py",
+			"bytes": 7623,
+			"sha256": "1360889d22c699f12b9798b18b9265fab42e09dd356ca0b9f35c610786150c4b"
+		},
+		{
+			"path": "research/tests/test_effect_focus.py",
+			"bytes": 5010,
+			"sha256": "bd2f6c0a5f52fbf983a10ca4070958b96a60b6fdbcaa1e9c805847154b06afc8"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
@@ -3893,6 +3903,14 @@
 				"research/tests/test_effect_body_pose.py"
 			],
 			"reason": "Decode and track the selected 18-joint target for effects with a separate verified pose pack. Leave the smart-body crop settings unchanged."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_focus.py",
+				"research/tests/test_effect_focus.py"
+			],
+			"reason": "Use a separate SSD2 detector and image-mode visibility checks for multi-subject follow cameras."
 		}
 	],
 	"sourceWorkingTreeStatus": [
