@@ -7,10 +7,19 @@ const versions = {
 	"filter-v50": "v5.0.0",
 	"filter-v51": "v5.1.0",
 	"filter-scenes": "v1.0.0",
+	"effect-face": "v1.0.0",
 } as const;
 
 export type ModelFeature = keyof typeof versions;
 export const modelFeatures = Object.keys(versions) as ModelFeature[];
+
+export function needsBeautyRuntime({ feature }: { feature: string }) {
+	return (
+		feature === "filter-scenes" ||
+		feature === "filter-v51" ||
+		feature === "effect-face"
+	);
+}
 
 export function modelCacheRoot({
 	environment = process.env,
