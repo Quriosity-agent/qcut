@@ -69,8 +69,26 @@ def capture_models(*, root):
     return EffectFaceDetector(model=root / MODEL_FILENAME), load_effect_alignment(root=root)
 
 
+def prepare_camera(*, heads):
+    from importlib import import_module
+
+    import_module("cv2")
+    for head in heads:
+        head.prepare()
+
+
+def defer_camera(*, heads):
+    from concurrent.futures import ThreadPoolExecutor
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(prepare_camera, heads=heads)
+    finally:
+        pool.shutdown(wait=False)
+
+
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
-           prepared=None):
+           prepared=None, warm_camera=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -112,11 +130,25 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     sequence = EffectSequence(runtime=root.parent)
     size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
 
+    cold = warm_camera and prepared is None
+    pending = None
+
     def detect(*, rgba):
+        nonlocal cold, pending
+
         algorithm = rgba if rgba.shape[:2] == (size[1], size[0]) else resize_rgba(frame=rgba, size=size)
         data, _ = sequence.update(algorithm=algorithm)
+        # Only a cold start with no published subject needs speculative work.
+        if cold:
+            cold = False
+            if data is None:
+                pending = defer_camera(heads=tuple(sequence.models.values()) if specialized else ())
         if data is None:
             return None
+        if pending is not None:
+            # OpenCV swaps its module during bootstrap. Join before solving any pose.
+            pending.result()
+            pending = None
         published = sorted((s for s in sequence.slots if s.active and not s.new), key=lambda s: s.identifier)
 
         def subject(index):
@@ -230,13 +262,11 @@ def main():
             raise ValueError("deferred capture requires managed frames")
         from importlib import import_module
 
-        import_module("cv2")
         import_module("body_video_face_sequence")
 
         if specialized_models(root=root):
             prepared = capture_models(root=root)
-            for head in prepared[1].values():
-                head.prepare()
+        prepare_camera(heads=prepared[1].values() if prepared is not None else ())
         layout = read_layout(source=sys.stdin.buffer)
         if layout is None:
             return
@@ -256,9 +286,11 @@ def main():
 
             solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
         camera = load_camera(root=root, width=w, height=h, solve=solve)
+    warm_camera = camera is not None and "--managed-frames" in flags and "--await-layout" not in flags
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
           multi_face=options["multi_face"], managed="--managed-frames" in flags, lumi=options["lumi"],
-          detect=reader(root=root, width=w, height=h, prepared=prepared, **options))
+          detect=reader(root=root, width=w, height=h, prepared=prepared, **options,
+                        warm_camera=warm_camera))
 
 
 if __name__ == "__main__":
