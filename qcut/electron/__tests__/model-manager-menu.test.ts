@@ -93,12 +93,15 @@ describe("Local Models menu", () => {
 			expect(mock.show.mock.calls[0][1].detail).toContain("Core ML");
 		}
 	);
-	it.skipIf(!mac)(
-		"installs scene masks with just their shared runtime",
-		async () => {
-			await menu().click("Install Portrait and Sky Masks");
+	it.skipIf(!mac).each([
+		["Install Portrait and Sky Masks", "filter-scenes"],
+		["Install Face Tracking for Effects", "effect-face"],
+	])(
+		"%s requests only its own pack and shared runtime",
+		async (label, feature) => {
+			await menu().click(label);
 			expect(mock.ensure.mock.calls).toEqual([
-				[{ feature: "filter-scenes", offline: false, checkOnly: false }],
+				[{ feature, offline: false, checkOnly: false }],
 			]);
 			expect(mock.runtime).toHaveBeenCalledWith(
 				expect.objectContaining({ includeSkeleton: false, checkOnly: false })
@@ -116,11 +119,11 @@ describe("Local Models menu", () => {
 				"shot-split",
 				"body-photo",
 				"filter-v50",
-				...(mac ? ["filter-v51", "filter-scenes"] : []),
+				...(mac ? ["filter-v51", "filter-scenes", "effect-face"] : []),
 			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "5 of 6" : "2 of 3");
+		expect(options.message).toContain(mac ? "6 of 7" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -237,7 +240,7 @@ describe("Local Models menu", () => {
 			"shot-split",
 			"body-photo",
 			"filter-v50",
-			...(mac ? ["filter-v51", "filter-scenes"] : []),
+			...(mac ? ["filter-v51", "filter-scenes", "effect-face"] : []),
 		]);
 		expect(items.filter((i) => i.click).every((i) => i.enabled)).toBe(true);
 		expect(mock.progress.mock.calls).toEqual([[2], [-1]]);
@@ -245,7 +248,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "5 / 6" : "2 / 3");
+		expect(options.message).toContain(mac ? "6 / 7" : "2 / 3");
 	});
 
 	it.each([
