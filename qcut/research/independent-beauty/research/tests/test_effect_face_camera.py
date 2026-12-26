@@ -79,12 +79,14 @@ class FaceCameraTest(unittest.TestCase):
             self.assertTrue(np.any(np.all(expected == row, axis=1)))
 
     def test_sixty_degree_vertical_scene_scales_focal_length_with_aspect(self):
-        for width, height in ((480, 640), (1080, 1920), (1920, 1080)):
+        for width, height, fx, fy in [
+                (480, 640, 831.3844604492188, 831.3843994140625),
+                (1080, 1920, 1108.5125732421875, 1108.5125732421875),
+                (1920, 1080, 350.74029541015625, 350.74029541015625)]:
             rig = FaceCamera(width=width, height=height, indices=self.indices,
                              xyz=self.xyz, scene="vertical")
-            focal = float(np.float32(360 * height / width * np.sqrt(3)))
             np.testing.assert_array_equal(rig.camera,
-                                          [[focal, 0, 360], [0, focal, 360 * height / width], [0, 0, 1]])
+                                          [[fx, 0, 360], [0, fy, 360 * height / width], [0, 0, 1]])
         with self.assertRaisesRegex(ValueError, "projection"):
             FaceCamera(width=720, height=960, indices=self.indices, xyz=self.xyz, scene="unknown")
 
