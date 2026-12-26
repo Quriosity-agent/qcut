@@ -98,6 +98,15 @@ function camera() {
 }
 
 describe("tracked face props", () => {
+	it("requires both the displacement fields and the sprite textures", async () => {
+		const profile = LUMI_FACE_PROFILES.find((p) => p.warp);
+		if (!profile) throw new Error("Missing deformed face profile");
+		const active = await availableFaceProps();
+		expect(active.has(profile.effectId)).toBe(false);
+		await expect(
+			openFaceProp({ ...options(), effectId: profile.effectId })
+		).rejects.toThrow(/deformation assets/);
+	});
 	it("checks split video availability independently of the image strips", async () => {
 		const profile = LUMI_FACE_PROFILES.find((p) => p.clip);
 		if (!profile) throw new Error("Expected a video profile");
@@ -169,9 +178,9 @@ describe("tracked face props", () => {
 						(p.kind === "seek-face" && !p.requiresMatte) ||
 						(p.kind === "face-echo" && p.motion === "orbit")
 				).map((p) => p.effectId),
-				...LUMI_FACE_PROFILES.filter((p) => !p.requiresMatte || p.clip).map(
-					(p) => p.effectId
-				),
+				...LUMI_FACE_PROFILES.filter(
+					(p) => !p.warp && (!p.requiresMatte || p.clip)
+				).map((p) => p.effectId),
 			])
 		);
 		expect(
