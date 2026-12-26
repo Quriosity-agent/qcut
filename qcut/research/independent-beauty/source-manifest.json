@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 17543,
-			"sha256": "660a056f9457b0939a692c14875fb53200148be5522d92ccb12b23c90609ec05"
+			"bytes": 18773,
+			"sha256": "74764d120e1b48a599dc922f2020cff430ab54808b187aa8ab0c1d446fd31ff6"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2814,8 +2814,8 @@
 		},
 		{
 			"path": "research/effect_detail.py",
-			"bytes": 3021,
-			"sha256": "62a384ab7f7ba8d970dc31551035c339df4d73ff3c332748be155e496d9c8066"
+			"bytes": 4006,
+			"sha256": "60bbd23af8f8a38ddaf8bef7c4d2fe5bf79d2e50ba4f20d6a03fe176e908eb61"
 		},
 		{
 			"path": "research/tests/test_effect_detail.py",
@@ -2916,6 +2916,16 @@
 			"path": "research/tests/test_effect_body_pose.py",
 			"bytes": 9787,
 			"sha256": "cd0296b0d8b8c4135d9aa472e5a679e2ac68c22ac75a9f6c3bd692f79161fd97"
+		},
+		{
+			"path": "research/effect_mesh.py",
+			"bytes": 3853,
+			"sha256": "1af37241f63a27d75adf7bfd6f55c5fbc552e426eb7bfa698d945792d8752efb"
+		},
+		{
+			"path": "research/tests/test_effect_mesh.py",
+			"bytes": 3531,
+			"sha256": "55a4f0a48df2c215438f76ece887fbe28fe38693c4e914abcf732bb5ab8dc2f0"
 		}
 	],
 	"importPatches": [
@@ -3964,6 +3974,15 @@
 				"research/tests/test_effect_face_worker.py"
 			],
 			"reason": "Share scene-scale face calibration and vertical projection across sticker sequences."
+		},
+		{
+			"files": [
+				"research/effect_detail.py",
+				"research/effect_mesh.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Reconstruct the 248-point display mesh and retain uncorrected arcs when a detector slot is reused."
 		}
 	],
 	"sourceWorkingTreeStatus": [
