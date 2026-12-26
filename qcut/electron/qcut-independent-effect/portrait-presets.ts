@@ -4,6 +4,7 @@ import { PORTRAIT_NEONS } from "./portrait-neon-presets.js";
 import { BODY_GEOMETRY } from "./body-geometry-presets.js";
 import { PORTRAIT_ARCS } from "./portrait-arc-presets.js";
 import { PORTRAIT_SCANS } from "./portrait-scan-presets.js";
+import { PORTRAIT_ANGELS } from "./portrait-angel-presets.js";
 import { BODY_WAVES } from "./body-wave-presets.js";
 import { BODY_MOUNTS } from "./body-mount-presets.js";
 import { BODY_PAIRS } from "./body-pair-presets.js";
@@ -168,6 +169,7 @@ export const PORTRAIT_PROFILES = [
 	...BODY_PAIRS,
 	...BODY_MOUNTS,
 	...BODY_WAVES,
+	...PORTRAIT_ANGELS,
 	...PORTRAIT_SCANS,
 	...PORTRAIT_ARCS,
 	...BODY_GEOMETRY,
