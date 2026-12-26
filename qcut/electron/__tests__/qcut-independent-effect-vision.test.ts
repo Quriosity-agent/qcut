@@ -126,8 +126,16 @@ describe("independent visual effects", () => {
 	});
 	it.each([
 		{ profile: FACE_PROP_PROFILES[2], backend: "portrait", short: 192 },
+		...FACE_PROP_PROFILES.filter((p) => p.name === "阳光").map((profile) => ({
+			profile,
+			backend: "portrait",
+			short: 128,
+		})),
 		...FACE_PROP_PROFILES.filter(
-			(p) => p.kind === "seek-face" && p.requiresMatte
+			(p) =>
+				(p.kind === "seek-face" || p.kind === "face-caption") &&
+				p.requiresMatte &&
+				p.name !== "阳光"
 		).map((profile) => ({ profile, backend: "portrait-effect", short: 360 })),
 	])("shares the $short px matte for $profile.name and closes both workers on abort", async ({
 		profile,
@@ -200,7 +208,12 @@ describe("independent visual effects", () => {
 		expect(dispose).toHaveBeenCalledOnce();
 	});
 	it.each(
-		FACE_PROP_PROFILES.filter((p) => p.kind === "seek-face")
+		FACE_PROP_PROFILES.filter(
+			(p) =>
+				p.kind === "seek-face" ||
+				p.kind === "face-caption" ||
+				p.kind === "face-echo"
+		)
 	)("uses authored first-frame capture for $name", async (profile) => {
 		const close = vi.fn();
 		stubs.landmarks.mockReturnValue({ close });
@@ -210,12 +223,15 @@ describe("independent visual effects", () => {
 			initialFrame: "native",
 			signal: new AbortController().signal,
 		});
+		const periodic = profile.name === "阳光";
 		const compact = ["拽酷红眼", "迷茫", "潮流入侵"].includes(profile.name);
 		expect(stubs.landmarks).toHaveBeenCalledWith(
 			expect.objectContaining({
-				lumi: !compact,
+				lumi: !compact && !periodic,
+				landmarksOnly:
+					profile.kind === "face-caption" || profile.kind === "face-echo",
 				continuousDetection: compact,
-				initialFrame: "timeline",
+				initialFrame: periodic ? "native" : "timeline",
 			})
 		);
 		await session.close();
