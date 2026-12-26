@@ -3,6 +3,7 @@ import {
 	selectedProfiles,
 	type EffectSelection,
 } from "./availability.js";
+import { starFinished } from "./body-mount-motion.js";
 import { triggerFinished } from "./body-trigger-motion.js";
 import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
 import {
@@ -165,7 +166,11 @@ export function openVisionSession({
 	const finished =
 		forwardOnly && profile.kind === "body-trigger"
 			? triggerFinished({ profile, values })
-			: undefined;
+			: forwardOnly &&
+					profile.kind === "body-mount" &&
+					profile.layout === "star"
+				? starFinished({ profile, values })
+				: undefined;
 	const cameraOverlay = requiresBodyCamera({ profile });
 	const sameFrame =
 		cameraOverlay ||
