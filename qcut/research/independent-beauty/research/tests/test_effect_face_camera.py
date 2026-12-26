@@ -63,6 +63,31 @@ class FaceCameraTest(unittest.TestCase):
             self.assertGreater(solve.call_count, 1)
             self.assertTrue(all(len(call.args[0]) == 5 for call in solve.call_args_list))
 
+    def test_scene_geometry_is_truncated_before_tracking_and_does_not_mutate_calibration(self):
+        original = self.xyz.copy()
+        camera = FaceCamera(width=480, height=640, indices=self.indices,
+                            xyz=self.xyz, scene="sprite")
+        expected = np.trunc(original * np.float32(3.5) * 10000) / 10000
+        np.testing.assert_array_equal(self.xyz, original)
+        np.testing.assert_array_equal(self.pose.xyz, original)
+        np.testing.assert_array_equal(camera.xyz, expected)
+        self.assertEqual(camera.xyz.dtype, np.dtype("float32"))
+        self.assertTrue(any(not np.allclose(a, b) for a, b in zip(camera.xyz, original * 3.5)))
+        self.assertEqual(camera.camera[0, 0], 1280)
+        self.assertFalse(np.shares_memory(camera.xyz, self.xyz))
+        for row in camera.track_xyz:
+            self.assertTrue(np.any(np.all(expected == row, axis=1)))
+
+    def test_sixty_degree_vertical_scene_scales_focal_length_with_aspect(self):
+        for width, height in ((480, 640), (1080, 1920), (1920, 1080)):
+            rig = FaceCamera(width=width, height=height, indices=self.indices,
+                             xyz=self.xyz, scene="vertical")
+            focal = float(np.float32(360 * height / width * np.sqrt(3)))
+            np.testing.assert_array_equal(rig.camera,
+                                          [[focal, 0, 360], [0, focal, 360 * height / width], [0, 0, 1]])
+        with self.assertRaisesRegex(ValueError, "projection"):
+            FaceCamera(width=720, height=960, indices=self.indices, xyz=self.xyz, scene="unknown")
+
     def test_bad_measurements_clear_history(self):
         self.pose(points=self.points)
         self.assertIsNone(self.pose(points=self.points * 0))
