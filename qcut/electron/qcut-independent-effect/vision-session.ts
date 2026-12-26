@@ -1,7 +1,13 @@
+import { requiresBodyCamera } from "./vision-capture.js";
+import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
 import { matteOptions, type VisionProfile } from "./vision-capture.js";
 import { claimPortraitWorker } from "./vision-warmup.js";
 import { multiFaceEnabled } from "./multi-face.js";
-import { landmarkSize, landmarkSampler } from "./landmark-frame.js";
+import {
+	landmarkSize,
+	landmarkSampler,
+	validVisionSize,
+} from "./landmark-frame.js";
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
@@ -56,11 +62,17 @@ export async function availableVision() {
 	const enabled = new Set<string>();
 	if (!(await hasLumiHost())) return enabled;
 	const matte = portraitModelAvailable();
+	const body = !!posePaths();
+	const haveFace = !!landmarkPaths();
 	const [face, portraits] = await Promise.all([
-		landmarkPaths() ? availableFaceProps() : new Set<string>(),
+		haveFace ? availableFaceProps() : new Set<string>(),
 		Promise.all(
 			PORTRAIT_PROFILES.map(
-				async (profile) => matte && (await portraitMaterial({ profile }))
+				async (profile) =>
+					matte &&
+					(profile.kind !== "body-anchor" ||
+						(body && (!requiresBodyCamera({ profile }) || haveFace))) &&
+					(await portraitMaterial({ profile }))
 			)
 		),
 	]);
@@ -93,10 +105,7 @@ export function openVisionSession({
 	cameraLibrary?: string;
 }): EffectSession {
 	signal.throwIfAborted();
-	if (
-		![width, height].every((v) => Number.isInteger(v) && v >= 1 && v <= 4096) ||
-		width * height > 1920 * 1080
-	)
+	if (!validVisionSize({ width, height }))
 		throw new Error("Vision effects require input up to 1080p.");
 	const compact =
 		profile.kind === "face-warp" ||
@@ -105,7 +114,9 @@ export function openVisionSession({
 		profile.kind === "face-warp" ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
+	const cameraOverlay = requiresBodyCamera({ profile });
 	const sameFrame =
+		cameraOverlay ||
 		landmarksOnly ||
 		profile.kind === "lumi-face" ||
 		(profile.kind === "seek-face" && profile.rig.detector !== "periodic");
@@ -116,20 +127,37 @@ export function openVisionSession({
 	const layout = profile.requiresMatte
 		? portraitLayout({ width, height, short: sampling.short })
 		: undefined;
-	const face =
-		profile.family === "face-prop"
-			? startLandmarks({
-					multiFace: multiFaceEnabled({ effectId: profile.effectId }),
-					landmarksOnly,
-					cameraLibrary,
-					lumi: sameFrame && !compact,
-					continuousDetection: compact,
-					width,
-					height,
-					initialFrame: captureStart,
-					signal: lifecycle.signal,
-				})
-			: undefined;
+	let face: ReturnType<typeof startLandmarks> | undefined;
+	let body: ReturnType<typeof startPose> | undefined;
+	try {
+		face =
+			cameraOverlay || profile.family === "face-prop"
+				? startLandmarks({
+						multiFace: multiFaceEnabled({ effectId: profile.effectId }),
+						landmarksOnly,
+						cameraLibrary,
+						lumi: sameFrame && !compact,
+						continuousDetection: compact,
+						width,
+						height,
+						initialFrame: captureStart,
+						signal: lifecycle.signal,
+					})
+				: undefined;
+		body =
+			profile.kind === "body-anchor"
+				? startPose({
+						width,
+						height,
+						signal: lifecycle.signal,
+						sharedInput: !!layout?.sample,
+					})
+				: undefined;
+	} catch (error) {
+		lifecycle.abort();
+		throw error;
+	}
+	let skeleton: BodyPose | null = null;
 	let mask: ReturnType<typeof startSkinWorker> | undefined;
 	let renderer: Promise<EffectSession> | undefined;
 	let matte: SkinMaskFrame | undefined;
@@ -144,6 +172,7 @@ export function openVisionSession({
 		if (!closing) {
 			signal.removeEventListener("abort", abort);
 			const finishedFace = face?.close();
+			const finishedBody = body?.close();
 			lifecycle.abort();
 			closing = Promise.all([
 				renderer?.then(
@@ -151,6 +180,7 @@ export function openVisionSession({
 					() => {}
 				),
 				finishedFace,
+				finishedBody,
 				mask?.dispose(),
 			]).then(() => {});
 		}
@@ -185,6 +215,8 @@ export function openVisionSession({
 			profile,
 			first: layout.mask,
 			readMask,
+			readPose: () => skeleton,
+			readFace: () => sample,
 		});
 	}
 	return {
@@ -205,14 +237,16 @@ export function openVisionSession({
 							? claimPortraitWorker()
 							: undefined) ?? startSkinWorker(sampling);
 				}
-				const [pose, result, scene] = await Promise.all([
+				const pixels = layout?.sample?.(frame) ?? frame.input;
+				const [pose, result, scene, bodyPose] = await Promise.all([
 					face?.read(frame),
 					layout &&
 						mask?.render({
 							...layout.input,
-							rgba: layout.sample?.(frame) ?? frame.input,
+							rgba: pixels,
 						}),
 					rendererForFrame(),
+					body?.read({ input: pixels }),
 				]);
 				lifecycle.signal.throwIfAborted();
 				if (
@@ -222,6 +256,7 @@ export function openVisionSession({
 				)
 					throw new Error("Unexpected portrait mask dimensions.");
 				matte = result;
+				skeleton = bodyPose ?? null;
 				sample = pose ? { ...pose, matte: matte?.bytes } : null;
 				if (
 					!sample &&
