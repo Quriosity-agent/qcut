@@ -23,6 +23,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		return { backend: "portrait", short: 128 } as const;
 	if (
 		profile.kind === "lumi-face" ||
+		(profile.kind === "portrait-stroke" && profile.short === 360) ||
 		profile.kind === "portrait-lumi" ||
 		profile.kind === "face-caption" ||
 		(profile.kind === "portrait-clone" && profile.short === 360) ||
