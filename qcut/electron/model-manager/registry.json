@@ -1933,6 +1933,28 @@
 			"bytes": 925978,
 			"asset": "effect-face-partial-120.onnx",
 			"member": ""
+		},
+		{
+			"id": "onnx-8d9f88403e",
+			"format": "onnx",
+			"label": "特效骨骼多人检测",
+			"group": "effect-body",
+			"status": "validated",
+			"sha256": "8d9f88403ef1caf1d7cc8ac41bd4711667592ff7ab5600bc416c694c657b1474",
+			"bytes": 538465,
+			"asset": "effect-body-coarse-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-968103b313",
+			"format": "onnx",
+			"label": "特效骨骼关节精修",
+			"group": "effect-body",
+			"status": "validated",
+			"sha256": "968103b31368330784fb391aba73a01aa5838670ca25e15509b1261756bf73aa",
+			"bytes": 936408,
+			"asset": "effect-body-refine-v1.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -2007,6 +2029,18 @@
 			"tag": "effect-face-v1.0.0",
 			"sha256": "4bc58f1e2259b2b0b83f37ecc4ef2292c489c2f5b15beeddf3fd870be49fb5a5",
 			"bytes": 1322
+		},
+		{
+			"name": "effect-body-coarse-v1.onnx",
+			"tag": "effect-body-v1.0.0",
+			"sha256": "8d9f88403ef1caf1d7cc8ac41bd4711667592ff7ab5600bc416c694c657b1474",
+			"bytes": 538465
+		},
+		{
+			"name": "effect-body-refine-v1.onnx",
+			"tag": "effect-body-v1.0.0",
+			"sha256": "968103b31368330784fb391aba73a01aa5838670ca25e15509b1261756bf73aa",
+			"bytes": 936408
 		}
 	],
 	"support": [
