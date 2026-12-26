@@ -4,7 +4,10 @@ import {
 	faceGeometry,
 	surfacePacket,
 } from "../qcut-independent-effect/tint-surface.js";
-import { buildTint } from "../qcut-independent-effect/face-tint.js";
+import {
+	buildTint,
+	cheekPlanes,
+} from "../qcut-independent-effect/face-tint.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { TINT_PROFILES } from "../qcut-independent-effect/face-tint-presets.js";
 
@@ -26,6 +29,23 @@ function subject() {
 }
 
 describe("animated face tint", () => {
+	it("projects two mirrored smoke sprites and holds the transparent end frame", () => {
+		const screen = { width: 1080, height: 1920 };
+		const profile = TINT_PROFILES.find((p) => p.layout === "red")!;
+		expect(profile.streams).toHaveLength(2);
+		for (const stream of profile.streams) {
+			expect(stream).toMatchObject({
+				hold: true,
+				fps: 20,
+				strips: [{ unnumberedFirst: true, frames: 31 }],
+			});
+		}
+		const camera = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -14];
+		const planes = cheekPlanes({ ...screen, sample: { ...subject(), camera } });
+		expect(planes[0]).toBeCloseTo(-planes[9]);
+		expect(planes[2]).not.toEqual(planes[11]);
+		expect(cheekPlanes({ ...screen, sample: null })).toEqual(Array(18).fill(0));
+	});
 	it("takes static UVs from the first slot and positions from the current frame", () => {
 		const { points, indices } = faceGeometry({ bytes: surface() });
 		expect(indices.readUInt16LE(0)).toBe(247);
