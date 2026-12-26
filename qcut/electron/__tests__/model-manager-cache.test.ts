@@ -141,6 +141,24 @@ describe("model registry", () => {
 		});
 	});
 
+	it("pins the 134 residual pairs separately from detectors and published model listings", () => {
+		const entries = packEntries({ feature: "effect-mesh" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-mesh-v1.bin",
+		]);
+		const [entry] = entries;
+		expect(entry.bytes).toBe((240 - 106) * 2 * 4);
+		expect(packEntries({ feature: "effect-detail" })).not.toContainEqual(entry);
+		expect(listModels().some((model) => model.id === entry.id)).toBe(false);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-mesh-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
 		expect(models).toHaveLength(154);
@@ -153,7 +171,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(17);
+		expect(assets.size).toBe(18);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
