@@ -13,6 +13,7 @@ import { BODY_WAVES } from "./body-wave-presets.js";
 import { BODY_MOUNTS } from "./body-mount-presets.js";
 import { BODY_SHOULDERS } from "./body-shoulder-presets.js";
 import { BODY_CLONES } from "./body-clone-presets.js";
+import { BODY_BEAMS } from "./body-beam-presets.js";
 import { BODY_PAIRS } from "./body-pair-presets.js";
 import { BODY_EMITTERS } from "./body-emitter-presets.js";
 import { BODY_SCENES } from "./body-scene-presets.js";
@@ -181,6 +182,7 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_SPLITS,
 	...TRIGGER_PROFILES,
 	...BODY_PAIRS,
+	...BODY_BEAMS,
 	...BODY_CLONES,
 	...BODY_SHOULDERS,
 	...BODY_MOUNTS,
