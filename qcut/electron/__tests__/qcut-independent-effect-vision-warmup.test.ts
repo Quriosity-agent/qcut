@@ -41,6 +41,22 @@ describe("editor vision preparation", () => {
 		expect(mocks.prepare).not.toHaveBeenCalled();
 		expect(mocks.start).not.toHaveBeenCalled();
 	});
+	it("prepares the 360 px mask alone when only a portrait outline is available", async () => {
+		await prepareCatalogVision({ available: new Set(["7399492162745896226"]) });
+		expect(mocks.start).not.toHaveBeenCalled();
+		await prepareCatalogVision({ available: new Set(["7399493259246046498"]) });
+		expect(mocks.prepare).not.toHaveBeenCalled();
+		expect(mocks.start).toHaveBeenCalledOnce();
+		expect(claimPortraitWorker()).toBeDefined();
+	});
+	it("distinguishes a compact portrait from a full-resolution caption", async () => {
+		await prepareCatalogVision({ available: new Set(["7395460843107798324"]) });
+		expect(mocks.prepare).toHaveBeenCalledOnce();
+		expect(mocks.start).not.toHaveBeenCalled();
+		await prepareCatalogVision({ available: new Set(["7395461044673481999"]) });
+		expect(mocks.start).toHaveBeenCalledOnce();
+		expect(claimPortraitWorker()).toBeDefined();
+	});
 	it("arms both workers only for available face and matte profiles", async () => {
 		await prepareCatalogVision({ available: new Set(["7395461451542007080"]) });
 		expect(mocks.prepare).toHaveBeenCalledWith({ cameraLibrary: "camera" });
