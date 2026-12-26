@@ -1,3 +1,4 @@
+import { luaRandom } from "./lua-random.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { landmarkSize } from "./landmark-frame.js";
 
@@ -97,11 +98,9 @@ export function echoTime({ seconds }: { seconds: number }) {
 }
 
 export function missingEchoRegion() {
-	// The first two values of a fresh Darwin Lua random stream.
-	const next = ({ state }: { state: number }) => (state * 16807) % 2147483647;
-	const first = next({ state: 1 });
-	const x = 0.1 + (0.8 * first) / 2147483647;
-	const y = 0.1 + (0.8 * next({ state: first })) / 2147483647;
+	const next = luaRandom();
+	const x = 0.1 + 0.8 * next();
+	const y = 0.1 + 0.8 * next();
 	return [x, y, Math.min(x, 1 - x, y, 1 - y)];
 }
 
