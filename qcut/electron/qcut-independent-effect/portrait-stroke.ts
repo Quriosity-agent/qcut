@@ -6,6 +6,7 @@ import {
 	spriteStream,
 	type StrokeOptions,
 } from "./contour-sprites.js";
+import { chalkGraph } from "./portrait-chalk.js";
 import { inkGraph } from "./portrait-ink.js";
 import type { PORTRAIT_STROKES } from "./portrait-stroke-presets.js";
 
@@ -163,6 +164,7 @@ function chaseGraph({
 export function strokeGraph(
 	options: StrokeOptions & { profile: (typeof PORTRAIT_STROKES)[number] }
 ) {
+	if (options.profile.layout === "chalk") return chalkGraph(options);
 	return options.profile.layout === "ink"
 		? inkGraph(options)
 		: chaseGraph(options);
