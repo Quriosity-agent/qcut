@@ -1,4 +1,5 @@
 import { focusPaths } from "./focus-stream.js";
+import { eyeAssets, openEyeMaterial } from "./eye-material.js";
 import { openTint, tintAssets } from "./face-tint.js";
 import { drawMagnifier } from "./face-magnifier.js";
 import { checkProfiles, type EffectSelection } from "./availability.js";
@@ -55,6 +56,14 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 					!(await sceneColor({ profile, signal: selection.signal })))
 			)
 				return;
+			if (profile.kind === "face-eyes") {
+				if (
+					!focusPaths({ eyes: true }) ||
+					!(await eyeAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				if (!profile.streams.length) return profile.effectId;
+			}
 			if (profile.kind === "face-tint") {
 				if (
 					!focusPaths({ mesh: true }) ||
@@ -161,6 +170,16 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-eyes")
+		return openEyeMaterial({
+			profile,
+			width,
+			height,
+			values,
+			signal,
+			readFace,
+			faceAbsent,
+		});
 	if (profile.kind === "face-tint")
 		return openTint({
 			profile,
