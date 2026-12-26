@@ -1,3 +1,4 @@
+import { hasWarpAssets, openFaceWarp } from "./face-warp.js";
 import { openFaceCaption } from "./face-caption.js";
 import { advancedSequenceTime } from "./sequence-motion.js";
 import { openFaceEcho, hasEchoTracks } from "./face-echo.js";
@@ -31,6 +32,8 @@ export type { FacePropSample };
 export async function availableFaceProps(): Promise<Set<string>> {
 	const installed = await Promise.all(
 		props.map(async (profile) => {
+			if (profile.kind === "face-warp")
+				return (await hasWarpAssets({ profile })) ? [profile.effectId] : [];
 			const present =
 				profile.kind === "lumi-face" && profile.clip
 					? await hasLayerClips({
@@ -172,6 +175,16 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-warp")
+		return openFaceWarp({
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+			faceAbsent,
+		});
 	if (profile.kind === "face-echo")
 		return openFaceEcho({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-caption")
