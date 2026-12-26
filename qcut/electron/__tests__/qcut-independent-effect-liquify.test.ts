@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	faceVertices,
+	liquifyActions,
 	liquifyScene,
 	subdivision,
 } from "../qcut-independent-effect/liquify-assets.js";
@@ -15,6 +16,8 @@ import {
 	steps,
 } from "../qcut-independent-effect/liquify-pass.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
+import { liquifyOverlay } from "../qcut-independent-effect/liquify-overlay.js";
+import { sceneFxaa } from "../qcut-independent-effect/scene-fxaa.js";
 import { LIQUIFY_PROFILES } from "../qcut-independent-effect/liquify-presets.js";
 
 const width = 400,
@@ -151,6 +154,62 @@ describe("portable liquify materials", () => {
 		);
 		expect(points[418]).toBeCloseTo((points[0] + points[2] + points[4]) / 3, 6);
 		expect(anchors).toEqual(copy);
+	});
+	it("indexes typed programs independently of references and rejects truncated secondary data", () => {
+		const second = commands.slice(0, 9);
+		const bytes = Buffer.concat([
+			fixture(),
+			Buffer.from("FS_V6Params_2"),
+			numbers({ key: "FS_V6Params_2_0", values: second }),
+		]);
+		expect([...liquifyActions({ bytes })]).toEqual(commands);
+		expect([...liquifyActions({ bytes, occurrence: 1 })]).toEqual(second);
+		expect(() => liquifyActions({ bytes, occurrence: 2 })).toThrow("truncated");
+		expect(() =>
+			liquifyActions({ bytes: bytes.subarray(0, -1), occurrence: 1 })
+		).toThrow("truncated");
+	});
+	it("chains both face slots from each program into the perspective postprocess", () => {
+		const graph = layerGraph({ width, height });
+		const layout = {
+			graph,
+			width,
+			height,
+			...liquifyScene({ bytes: fixture() }),
+			triples: subdivision({ bytes: topology() }),
+		};
+		const first = liquifyPass(layout);
+		const second = liquifyPass({
+			...layout,
+			source: first.output,
+			surface: -2,
+		});
+		sceneFxaa({ graph, width, height, source: second.output });
+		expect(graph.passes.map((p) => p.inputs)).toEqual([
+			{ original: 0, surface: -1 },
+			{ original: 1, surface: -1 },
+			{ original: 2, surface: -2 },
+			{ original: 3, surface: -2 },
+			{ scene: 4 },
+		]);
+	});
+	it("advances the independent drop clocks while hiding planes on face loss", () => {
+		const profile = LIQUIFY_PROFILES.find((p) => p.overlay === "drops");
+		if (!profile) throw new Error("Missing drop preset");
+		const read = liquifyOverlay({ profile, width, height });
+		const frame = read({ sample: null, seconds: 0.5 });
+		expect(frame.planes).toEqual(Array(54).fill(0));
+		expect(frame.indices).toEqual([5, 8, 8, 8, 8, 8]);
+		expect(read({ sample: null, seconds: 0 }).indices).toEqual([
+			0, 0, 0, 0, 0, 0,
+		]);
+		expect(() =>
+			liquifyOverlay({
+				profile: { ...profile, streams: profile.streams.slice(1) },
+				width,
+				height,
+			})
+		).toThrow();
 	});
 	it("clears the second person and the empty frame independently", () => {
 		const graph = layerGraph({ width, height });
