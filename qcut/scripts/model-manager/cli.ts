@@ -14,7 +14,7 @@ import {
 
 const usage = [
 	"bun scripts/model-manager/cli.ts list",
-	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|filter-v51|filter-scenes|effect-face|effect-body|beauty-runtime> [--offline]",
+	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|filter-v51|filter-scenes|effect-face|effect-body|effect-focus|beauty-runtime> [--offline]",
 	"bun scripts/model-manager/cli.ts get <model-id> [--offline]",
 ].join("\n");
 
