@@ -5,6 +5,7 @@ import { cloneAnchor } from "./body-clone.js";
 import { visibleShoulders } from "./body-shoulder.js";
 import { geometryFinished } from "./body-geometry.js";
 import { angelFinished } from "./portrait-angel.js";
+import { spiritClock } from "./face-spirit.js";
 import { electricFinished } from "./body-electric.js";
 import {
 	checkProfiles,
@@ -188,6 +189,7 @@ export function openVisionSession({
 	if (!validVisionSize({ width, height }))
 		throw new Error("Vision effects require input up to 1080p.");
 	const compact =
+		(profile.kind === "face-panel" && profile.layout === "spirit") ||
 		profile.kind === "face-projection" ||
 		profile.kind === "face-warp" ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
@@ -201,6 +203,11 @@ export function openVisionSession({
 		profile.kind === "face-caption";
 	const finished = (() => {
 		if (!forwardOnly) return;
+		if (profile.kind === "face-panel" && profile.layout === "spirit") {
+			const speed = values[0] ?? profile.defaultValue;
+			return ({ seconds }: { seconds: number }) =>
+				spiritClock({ speed, seconds }).shift >= 1;
+		}
 		if (profile.kind === "body-trigger")
 			return triggerFinished({ profile, values });
 		if (profile.kind === "body-mount" && profile.layout === "star")
@@ -219,6 +226,7 @@ export function openVisionSession({
 	const sameFrame =
 		cameraOverlay ||
 		profile.kind === "face-scene" ||
+		profile.kind === "face-panel" ||
 		profile.kind === "face-liquify" ||
 		landmarksOnly ||
 		profile.kind === "lumi-face" ||
@@ -273,12 +281,15 @@ export function openVisionSession({
 				sceneCamera:
 					profile.kind === "face-scene"
 						? profile.sceneCamera
-						: profile.kind === "face-liquify" && profile.overlay
+						: (profile.kind === "face-panel" &&
+									profile.layout === "negative") ||
+								(profile.kind === "face-liquify" && profile.overlay)
 							? "sprite"
 							: undefined,
 				trackIds: tagged,
 				multiFace:
 					tagged ||
+					profile.kind === "face-panel" ||
 					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
 					profile.kind === "face-card" ||
@@ -435,8 +446,8 @@ export function openVisionSession({
 					return frame.input;
 				if (
 					!sample &&
-					profile.kind === "lumi-face" &&
-					profile.material?.backdrop
+					((profile.kind === "lumi-face" && profile.material?.backdrop) ||
+						(profile.kind === "face-panel" && profile.requiresMatte))
 				)
 					sample = { points: [], matte: matte?.bytes };
 				return await scene.draw(frame);
