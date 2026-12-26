@@ -1,3 +1,4 @@
+import { BODY_PAIRS } from "./body-pair-presets.js";
 import { BODY_EMITTERS } from "./body-emitter-presets.js";
 import { BODY_SCENES } from "./body-scene-presets.js";
 import { BODY_TECH } from "./body-tech-presets.js";
@@ -156,6 +157,7 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_PASSES,
 	...PORTRAIT_SPLITS,
 	...TRIGGER_PROFILES,
+	...BODY_PAIRS,
 	...BODY_EMITTERS,
 	...BODY_SCENES,
 	...BODY_TECH,
