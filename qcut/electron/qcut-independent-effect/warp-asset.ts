@@ -11,6 +11,7 @@ export interface WarpProfile
 	requiresMatte: false;
 	input: number;
 	gain: number;
+	compression?: boolean;
 	boundary: Resource;
 	organ: Resource;
 }
