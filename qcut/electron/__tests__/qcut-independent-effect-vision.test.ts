@@ -197,7 +197,8 @@ describe("independent visual effects", () => {
 		const noFace = await availableVision();
 		for (const profile of PORTRAIT_PROFILES)
 			expect(noFace.has(profile.effectId)).toBe(
-				profile.kind !== "body-geometry" &&
+				profile.kind !== "portrait-angel" &&
+					profile.kind !== "body-geometry" &&
 					(profile.kind !== "body-anchor" || profile.layout !== "heart") &&
 					!(
 						(profile.kind === "body-wave" || profile.kind === "body-mount") &&
@@ -219,9 +220,10 @@ describe("independent visual effects", () => {
 			...BODY_SCENES.filter((p) => p.needsPose),
 			...TRIGGER_PROFILES.filter((p) => p.needsPose),
 		];
-		expect(noBody.size).toBe(PORTRAIT_PROFILES.length - poseProfiles.length);
-		for (const profile of poseProfiles)
-			expect(noBody.has(profile.effectId)).toBe(false);
+		const poseIds = new Set<string>(poseProfiles.map((p) => p.effectId));
+		expect(noBody).toEqual(
+			new Set([...noFace].filter((id) => !poseIds.has(id)))
+		);
 		stubs.material.mockReturnValue(false);
 		expect((await availableVision()).size).toBe(0);
 		stubs.host.mockReturnValue(false);
