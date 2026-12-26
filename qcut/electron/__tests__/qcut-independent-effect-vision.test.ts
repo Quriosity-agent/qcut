@@ -614,7 +614,7 @@ describe("independent visual effects", () => {
 				profile.kind === "portrait-pass" ||
 				profile.kind === "portrait-stroke") &&
 				profile.short === 128) ||
-			(profile.kind === "portrait-surface" && profile.layout === "flash") ||
+			(profile.kind === "portrait-surface" && profile.layout !== "halo") ||
 			(profile.kind === "portrait-layer" &&
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
