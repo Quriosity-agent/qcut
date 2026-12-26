@@ -14,16 +14,19 @@ function fixture({
 	bitDepth = 8,
 	width = 2,
 	height = 2,
+	interlace = 0,
 }: {
 	rows: number[];
 	bitDepth?: 8 | 16;
 	width?: number;
 	height?: number;
+	interlace?: number;
 }) {
 	const header = Buffer.from("00000002000000020806000000", "hex");
 	header.writeUInt32BE(width, 0);
 	header.writeUInt32BE(height, 4);
 	header[8] = bitDepth;
+	header[12] = interlace;
 	const compressed = deflateSync(Buffer.from(rows));
 	return Buffer.concat([
 		Buffer.from("89504e470d0a1a0a", "hex"),
@@ -114,6 +117,57 @@ describe("pinned straight-alpha animation frames", () => {
 		).rejects.toThrow(/format/);
 		await expect(
 			decodeLayerPng({ ...options, width: 8192, height: 8192, png })
+		).rejects.toThrow(/format/);
+	});
+	it("scatters Adam7 rows into an odd canvas and restarts prediction per pass", async () => {
+		const rows = [
+			[0],
+			[4],
+			[20, 24],
+			[2],
+			[22],
+			[10, 12, 14],
+			[1, 3],
+			[11, 13],
+			[21, 23],
+			[5, 6, 7, 8, 9],
+			[15, 16, 17, 18, 19],
+		];
+		const encoded = rows.flatMap((row, i) => {
+			const previous = [4, 7, 8, 10].includes(i) ? rows[i - 1] : undefined;
+			return [
+				2,
+				...row.flatMap((value, k) => [
+					value - (previous?.[k] ?? 0),
+					0,
+					0,
+					previous ? 0 : 255,
+				]),
+			];
+		});
+		const png = fixture({ width: 5, height: 5, interlace: 1, rows: encoded });
+		const expected = Buffer.from(
+			Array.from({ length: 25 }, (_, i) => [i, 0, 0, 255]).flat()
+		);
+		expect(await decodeLayerPng({ png, signal, width: 5, height: 5 })).toEqual(
+			expected
+		);
+	});
+	it("skips empty Adam7 passes for compact frames and rejects unknown interlace modes", async () => {
+		const frame = {
+			rows: [0, 7, 9, 4, 255, 0, 7, 9, 4, 255],
+			width: 1,
+			height: 2,
+		};
+		const opts = { signal, width: 8, height: 3, uniformTiles: true };
+		expect(
+			await decodeLayerPng({
+				...opts,
+				png: fixture({ ...frame, interlace: 1 }),
+			})
+		).toEqual(Buffer.alloc(96, Buffer.from([7, 9, 4, 255])));
+		await expect(
+			decodeLayerPng({ ...opts, png: fixture({ ...frame, interlace: 2 }) })
 		).rejects.toThrow(/format/);
 	});
 	it("rejects high-byte conversion on eight-bit material", async () => {
