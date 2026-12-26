@@ -168,7 +168,7 @@ export function openVisionSession({
 	const landmarksOnly =
 		profile.kind === "face-projection" ||
 		profile.kind === "face-lens" ||
-		profile.kind === "face-liquify" ||
+		(profile.kind === "face-liquify" && !profile.overlay) ||
 		profile.kind === "face-warp" ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
@@ -192,6 +192,7 @@ export function openVisionSession({
 	const sameFrame =
 		cameraOverlay ||
 		profile.kind === "face-scene" ||
+		profile.kind === "face-liquify" ||
 		landmarksOnly ||
 		profile.kind === "lumi-face" ||
 		(profile.kind === "seek-face" && profile.rig.detector !== "periodic");
@@ -211,7 +212,11 @@ export function openVisionSession({
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
 				sceneCamera:
-					profile.kind === "face-scene" ? profile.sceneCamera : undefined,
+					profile.kind === "face-scene"
+						? profile.sceneCamera
+						: profile.kind === "face-liquify" && profile.overlay
+							? "sprite"
+							: undefined,
 				trackIds: tagged,
 				multiFace:
 					tagged ||
