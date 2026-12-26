@@ -58,11 +58,19 @@ export function readDisplacement({
 	if (![columns, rows].every((v) => Number.isInteger(v) && v >= 2 && v <= 256))
 		fail();
 	const name = "merge_" + part;
-	const start = 148 + name.length;
+	// Some scenes serialize an extra 16-byte object identifier before the field name.
+	const identified =
+		bytes.length >= 160 &&
+		bytes.readUInt32LE(108) === 0x7c978a2e &&
+		bytes.readUInt32LE(112) === 24 &&
+		bytes.readUInt32LE(116) === 0x7c85fe0e &&
+		bytes.readUInt32LE(120) === 36;
+	const label = identified ? 160 : 128;
+	const start = label + 20 + name.length;
 	if (
 		bytes.length < start + 20 ||
-		bytes.readUInt32LE(124) !== name.length ||
-		bytes.toString("utf8", 128, 128 + name.length) !== name
+		bytes.readUInt32LE(label - 4) !== name.length ||
+		bytes.toString("utf8", label, label + name.length) !== name
 	)
 		fail();
 	const count = bytes.readUInt32LE(start - 4);
@@ -169,7 +177,10 @@ export async function warpAssets({
 	profile,
 	signal,
 }: {
-	profile: WarpProfile;
+	profile: Pick<
+		WarpProfile,
+		"effectId" | "packageHash" | "input" | "boundary" | "organ"
+	>;
 	signal?: AbortSignal;
 }) {
 	const { effectId, packageHash, input } = profile;
