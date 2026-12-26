@@ -39,6 +39,7 @@ export interface FacePropSample {
 	secondary?: FacePropSample;
 	/** Landmarks, a dense face surface or concatenated eye surfaces in top-left pixels. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
+	landmarks?: FacePropSample["points"];
 	camera?: readonly number[];
 	yaw?: number;
 	pitch?: number;
