@@ -26,6 +26,7 @@ import { portraitLumiGraph } from "./portrait-lumi.js";
 import { portraitVideoGraph } from "./portrait-video.js";
 import { hasLayerClips, openLayerClips } from "./layer-video.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
+import { plumeGraph } from "./portrait-plume.js";
 import { auraGraph } from "./aura-graph.js";
 import { instantBlurGraph } from "./instant-blur.js";
 import { lumiBinary } from "./lumi-host.js";
@@ -35,6 +36,7 @@ import { portraitLayerGraph } from "./portrait-layer.js";
 import { portraitOverlayGraph } from "./portrait-overlay.js";
 import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import { portraitSequenceGraph } from "./portrait-sequence.js";
+import { phantomGraph } from "./portrait-phantom.js";
 import { portraitThermalGraph } from "./portrait-thermal.js";
 import { historyStep } from "./seek-graph.js";
 import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
@@ -144,20 +146,24 @@ export async function openPortrait({
 		script: assets.script,
 	};
 	const temporal =
-		profile.kind === "portrait-pass" && profile.layout === "paper"
-			? paperGraph({ ...options, frameRate })
-			: profile.kind === "portrait-thermal"
-				? portraitThermalGraph({
-						...options,
-						gradient: profile.images.length > 1,
-					})
-				: profile.kind === "aura"
-					? auraGraph({
-							...options,
-							noiseWidth: assets.textures[0].width,
-							noiseHeight: assets.textures[0].height,
-						})
-					: undefined;
+		profile.kind === "portrait-plume"
+			? plumeGraph({ ...options, profile })
+			: profile.kind === "portrait-phantom"
+				? phantomGraph({ ...options, profile })
+				: profile.kind === "portrait-pass" && profile.layout === "paper"
+					? paperGraph({ ...options, frameRate })
+					: profile.kind === "portrait-thermal"
+						? portraitThermalGraph({
+								...options,
+								gradient: profile.images.length > 1,
+							})
+						: profile.kind === "aura"
+							? auraGraph({
+									...options,
+									noiseWidth: assets.textures[0].width,
+									noiseHeight: assets.textures[0].height,
+								})
+							: undefined;
 	const stroke =
 		profile.kind === "portrait-stroke"
 			? strokeGraph({ ...options, profile })
