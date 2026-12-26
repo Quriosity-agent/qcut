@@ -33,6 +33,7 @@ interface Camera {
 	origin: Vec;
 }
 export interface Layout {
+	stretch?: boolean;
 	clipY?: number;
 	space?: "roll" | "camera";
 	offset: Vec;
@@ -400,6 +401,7 @@ export function projectFaceProps({
 				opacity = 1,
 				space,
 				clipY = 0,
+				stretch = false,
 			},
 			index
 		) => {
@@ -431,8 +433,12 @@ export function projectFaceProps({
 					projection[axis];
 			}
 			center[1] += clipY;
-			const sx = (scale[0] * size * strip.width) / longest;
-			const sy = (scale[1] * size * strip.height) / longest;
+			const sx = stretch
+				? scale[0] * size
+				: (scale[0] * size * strip.width) / longest;
+			const sy = stretch
+				? scale[1] * size
+				: (scale[1] * size * strip.height) / longest;
 			const columns: Basis = [
 				[a[0] * projection[0] * sx, a[1] * projection[1] * sx, -a[2] * sx],
 				[b[0] * projection[0] * sy, b[1] * projection[1] * sy, -b[2] * sy],
