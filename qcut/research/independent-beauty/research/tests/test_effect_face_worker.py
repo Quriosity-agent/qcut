@@ -1,4 +1,5 @@
 import io
+import struct
 import sys
 from pathlib import Path
 import unittest
@@ -6,13 +7,30 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from effect_face_worker import packet, serve
+from effect_face_worker import packet, read_layout, serve
 
 
 class EffectFaceTest(unittest.TestCase):
     def setUp(self):
         self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
                          metadata=dict(yaw=[1], pitch=[2]), rolls=[3])
+
+    def test_deferred_layout_preserves_the_first_frame_command(self):
+        for flags in (0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13):
+            data = io.BytesIO(struct.pack("<HHB", 1080, 1920, flags) + b"S")
+            self.assertEqual(read_layout(source=data), (1080, 1920, {
+                "timeline": bool(flags & 1), "lumi": bool(flags & 2),
+                "continuous_detection": bool(flags & 4), "multi_face": bool(flags & 8),
+            }))
+            self.assertEqual(data.read(), b"S")
+        self.assertIsNone(read_layout(source=io.BytesIO()))
+
+    def test_deferred_layout_rejects_bad_sizes_and_ambiguous_detector_modes(self):
+        for layout in ((0, 1080, 0), (4097, 1, 0), (1920, 1081, 0), (1, 1, 6), (1, 1, 16)):
+            with self.subTest(layout=layout), self.assertRaises(ValueError):
+                read_layout(source=io.BytesIO(struct.pack("<HHB", *layout)))
+        with self.assertRaises(EOFError):
+            read_layout(source=io.BytesIO(bytes(4)))
 
     def test_pixels_pose_and_loss(self):
         results = iter([self.face, None])
