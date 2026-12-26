@@ -17,6 +17,7 @@ import { portraitAngelGraph } from "./portrait-angel.js";
 import { bodyWaveGraph } from "./body-wave.js";
 import { bodyMountGraph } from "./body-mount.js";
 import { bodyShoulderGraph } from "./body-shoulder.js";
+import { bodyCloneGraph } from "./body-clone.js";
 import { bodyPairGraph } from "./body-pair.js";
 import { bodyEmitterGraph } from "./body-emitter.js";
 import { bodySceneGraph } from "./body-scene.js";
@@ -288,6 +289,8 @@ export async function openPortrait({
 				});
 			case "body-shoulder":
 				return bodyShoulderGraph({ ...options, profile, readPose });
+			case "body-clone":
+				return bodyCloneGraph({ ...options, readPose });
 			case "body-pair":
 				return bodyPairGraph({ ...options, profile, readPose });
 			case "body-emitter":
