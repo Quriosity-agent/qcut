@@ -1,0 +1,375 @@
+import type { MaskProfile } from "./face-mask.js";
+export const MASK_PROFILES: readonly MaskProfile[] = [
+	{
+		"family": "face-prop",
+		"kind": "face-mask",
+		"effectId": "7399496114153590050",
+		"name": "碎闪描边",
+		"resourceId": "7130585329609740814",
+		"packageHash": "8922adf551e9aa47c26f22aa6f59c561",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_filter",
+		"defaultValue": 0.6,
+		"secondarySlider": "effects_adjust_color",
+		"secondaryDefault": 0.55,
+		"extraControls": [
+			{
+				"key": "effects_adjust_intensity",
+				"defaultValue": 0.4,
+			},
+		],
+		"layout": "glitter",
+		"mesh": {
+			"segments": ["AmazingFeature", "mesh", "mask_faceuv22994_mesh.mesh"],
+			"size": 45481,
+			"sha256":
+				"9e62d9a50050e6eb5f9288a071e7829481969ca099c0a23e618560822ab167d6",
+		},
+		"scripts": [
+			{
+				"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+				"size": 4780,
+				"sha256":
+					"8f8063e87687351bb7122aecaa1fa74fd65aa87138fc1af56cf3c97bf2089576",
+			},
+		],
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"918c50085f4feca099605e143fd5a35b",
+					"shaderGLES",
+					"9c970bd1d8d8462ca93865b8694345cc.frag",
+				],
+				"size": 890,
+				"sha256":
+					"dadd066532240e6d0ac5e855c2c29c1ebb5fdf9847a8365314e669c8608c7ded",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"7091c61918100ad5eee5b6fb6d81d94b",
+					"shaderGLES",
+					"8dacca52d9068ca52b4ab7cced84f334.frag",
+				],
+				"size": 913,
+				"sha256":
+					"87cf054c72f9eaeeb8c46f21076d801ca431dcfbe110c789799101e1b0bca0d2",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"0f4ee043855ed827735a352b4fd87b96",
+					"shaderGLES",
+					"226b9f6a19a4dbd715861739ad52789f.frag",
+				],
+				"size": 747,
+				"sha256":
+					"5c99ca386acf3d0e525e271287cca7531d7766c7e2e4c3080d1b353eaba6e027",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"0f4ee043855ed827735a352b4fd87b96",
+					"shaderGLES",
+					"226b9f6a19a4dbd715861739ad52789f.vert",
+				],
+				"size": 634,
+				"sha256":
+					"797229d1cc266d68ac057cb5a915013a47c8a47ff87ddba481cb530d1911284b",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"23d80941191655a669cad467a50808e2",
+					"shaderGLES",
+					"3840120c636b792d12dfea17c178129c.frag",
+				],
+				"size": 1310,
+				"sha256":
+					"15d12021eda223f2a48c6dec4dca63d0cbb599d1d2926076ffa64dfb9476c20c",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"23d80941191655a669cad467a50808e2",
+					"shaderGLES",
+					"3840120c636b792d12dfea17c178129c.vert",
+				],
+				"size": 980,
+				"sha256":
+					"5cceff5f30a3cee889e67b8045ef12fcc838d675aca2396962a8f7c99a4849bb",
+			},
+		],
+		"images": [
+			{
+				"segments": ["AmazingFeature", "image", "mask.png"],
+				"size": 2393,
+				"sha256":
+					"b8357dfe8cad8a57dde302be05529f8d8f666f8c9633ea692c14f0783dc7d0a1",
+				"width": 50,
+				"height": 50,
+			},
+			{
+				"segments": ["AmazingFeature", "image", "filter.png"],
+				"size": 311430,
+				"sha256":
+					"764a5f586b2487c517b46d78622c232a3bb02bfa4e14e2615b207b8c12790fe0",
+				"width": 512,
+				"height": 512,
+			},
+			{
+				"segments": ["AmazingFeature", "image", "src0.png"],
+				"size": 942052,
+				"sha256":
+					"ea5e2e62e489f92fbe490266992a6b09cb51640b7f0b1e096acd2f60741ba0be",
+				"width": 1000,
+				"height": 1000,
+			},
+		],
+		"streams": [],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-mask",
+		"effectId": "7399492311949774132",
+		"name": "樱花飘落",
+		"resourceId": "7207718227382637113",
+		"packageHash": "c93982049f6c8730775b0cac6b52da7f",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_luminance",
+		"defaultValue": 0.8,
+		"secondarySlider": "effects_adjust_blur",
+		"secondaryDefault": 0.7,
+		"extraControls": [
+			{
+				"key": "effects_adjust_filter",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_speed",
+				"defaultValue": 0.1,
+			},
+			{
+				"key": "effects_adjust_size",
+				"defaultValue": 0,
+			},
+		],
+		"layout": "blossom",
+		"mesh": {
+			"segments": ["AmazingFeature", "mesh", "mask_faceuv22994_mesh.mesh"],
+			"size": 45481,
+			"sha256":
+				"0f44f6092c63ac5e1789225afb138bf07a4cee280e5ed03a741769027661c0ea",
+		},
+		"scripts": [
+			{
+				"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+				"size": 6737,
+				"sha256":
+					"174760cd4dcae0c943dd384d79035f5d53441bfaf49238e4f528d402c29653b4",
+			},
+		],
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"11360d88717071b6faecbc2322dc099d",
+					"shaderGLES",
+					"d165a899ca16164f988ba3779db6a528.frag",
+				],
+				"size": 1065,
+				"sha256":
+					"50bd90a7846d689bad33e68f5d51fb39bdcee5c997c12808f227739c50545c41",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"2ae134a8af5ea97b9415892a81a44516",
+					"shaderGLES",
+					"4155cf79fa8ca8d1623111854939a5a4.frag",
+				],
+				"size": 837,
+				"sha256":
+					"78334b1080ae97c7f7c97cd06b5d398039c41114aa6f062d46eb0e12c954cd31",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"7d3ea15d487bacc813b40f23190de9f2",
+					"shaderGLES",
+					"acaf2e066b9abcbd071aab43384c0640.frag",
+				],
+				"size": 2065,
+				"sha256":
+					"ed343a28aa330decd70f5d42bb5348c59a63fb8aab573175319d6b54adbee7be",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"387aab23da44f119e717099658def8c6",
+					"shaderGLES",
+					"64deea00cb8e5961dd83c742d9814f58.frag",
+				],
+				"size": 1946,
+				"sha256":
+					"1d7ca7ba8b3579f5e1c8a94dc864de22c3fe1afeb2bfc1c409e00b0cb730933b",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"f7e8d14da74b138b03bdabbbf31785f0",
+					"shaderGLES",
+					"b6d480fbaca729459bade1ddfc40d803.frag",
+				],
+				"size": 1567,
+				"sha256":
+					"68a151a9b4390d232e6b041bf2475d2e14eb5021f190bc43402d231aa831a842",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"f7e8d14da74b138b03bdabbbf31785f0",
+					"shaderGLES",
+					"b6d480fbaca729459bade1ddfc40d803.vert",
+				],
+				"size": 366,
+				"sha256":
+					"fad70da349a5479a65e63e39b813ffb87840ee2c65a7bd774c32d9db53f39f83",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"beaab327e74bf4504cb39ca9d42206d8",
+					"shaderGLES",
+					"d130c313248acc0f98458bad6285450a.frag",
+				],
+				"size": 1968,
+				"sha256":
+					"9f7952871c02515e3a82672b3b0ec62446745663ca50461eff3175e6c63f508a",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"beaab327e74bf4504cb39ca9d42206d8",
+					"shaderGLES",
+					"d130c313248acc0f98458bad6285450a.vert",
+				],
+				"size": 1592,
+				"sha256":
+					"b74ec2673b337ed5d15d73351841d82548bb60b9f661294a01de4f0406219fce",
+			},
+		],
+		"images": [
+			{
+				"segments": ["AmazingFeature", "image", "lipsMask.png"],
+				"size": 11342,
+				"sha256":
+					"c511b362b6ae8bc6cfea9e42a40c198a97b53a0566f940ac3355af1f72cc2b08",
+				"width": 1024,
+				"height": 1024,
+			},
+		],
+		"cubes": [
+			{
+				"segments": ["AmazingFeature", "texture", "filter_bg.3dl.vf"],
+				"size": 3145738,
+				"sha256":
+					"69d7afd5eb02b955d893bd1bda051be7663f3533359349ac053dba70d4fa8d9d",
+			},
+			{
+				"segments": ["AmazingFeature", "texture", "filter_lips.3dl.vf"],
+				"size": 3145738,
+				"sha256":
+					"963c7947f3bb120dcf3e8904b3c769aa2381811251f08cede4273b250204c109",
+			},
+		],
+		"streams": [
+			{
+				"fps": 30,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/bg1-1280",
+						"prefix": "bg1-1280_",
+						"digits": 2,
+						"width": 720,
+						"height": 720,
+						"frames": 80,
+						"size": 2952058,
+						"sha256":
+							"d0199f8617bcf396a6c4ebb9583001419bd2973d7048f8fe3a06b3e787a2aeb5",
+					},
+				],
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 30,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/fg1-1280",
+						"prefix": "fg1-1280_",
+						"digits": 2,
+						"width": 720,
+						"height": 720,
+						"frames": 80,
+						"size": 1093657,
+						"sha256":
+							"773702067d6976894338528fe30dbbf8881300cbccf807c1730ea341f0ec5363",
+					},
+				],
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 30,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/fg2-500",
+						"prefix": "fg2-500_",
+						"digits": 2,
+						"width": 500,
+						"height": 500,
+						"frames": 80,
+						"size": 2130540,
+						"sha256":
+							"146da1ce18bef4944c2763b3bc14d21eb6adb154c316454b9512cb06a478872c",
+					},
+				],
+				"paletteAlpha": true,
+			},
+		],
+	},
+];
