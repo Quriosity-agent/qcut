@@ -47,6 +47,11 @@ def sky_mask(*, rgba, session):
 
 class SceneSegmenter:
     def __init__(self, *, kind, path, short):
+        self.binary = kind == "portrait-binary"
+        if self.binary:
+            if short != 128:
+                raise ValueError("expected 128 silhouette sampling")
+            kind = "portrait"
         effect = kind == "portrait-effect"
         if effect:
             if short != 360:
@@ -64,7 +69,9 @@ class SceneSegmenter:
 
     def frame(self, rgba):
         if self.portrait is not None:
-            return self.portrait.frame(rgba=rgba)
+            matte = self.portrait.frame(rgba=rgba)
+            # Bounds are computed before the soft edge is quantized to zero.
+            return self.portrait.binary if self.binary else matte
         return sky_mask(rgba=rgba, session=self.session)
 
 
