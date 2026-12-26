@@ -80,6 +80,7 @@ class Sequence:
             raise ValueError("complete alignment models required")
         self.partial = False
         self.effect_transform = None
+        self.detail = None
         self.index = -1
         self.state = None
         self.identity = None
@@ -256,9 +257,15 @@ class Sequence:
             state = initialize_base(points=result["seed"] if seeding else tracked,
                 width=profile[0]["width"], height=profile[0]["height"],
                 escales=tuple(row["escale"] for row in profile), alphas=tuple(row["alpha"] for row in profile))
-        points = tracked.copy()
-        if mode != "reset-120":
+        history = tracked
+        if self.detail is not None:
+            if not own_transform or mode != "update":
+                raise ValueError("detail refinement requires an initialized video track")
+            history, points, state = self.detail.refine(frame=algorithm, primary=tracked, state=state)
+        elif mode != "reset-120":
             points, state = update_base(state=state, points=tracked, optimized=False)
+        else:
+            points = tracked.copy()
         result.update(stage1=stage, tracked=tracked, points=points,
                       normalized=normalized(points=points, size=size) if self.normalize_output else None)
         self.state, self.identity, self.profile, self.index = state, identity, copy.deepcopy(profile), index
@@ -268,7 +275,7 @@ class Sequence:
             self.effect_transform = transform
         else:
             self.transform = transform
-        self.tracking_points = tracked.copy() if own_transform else None
+        self.tracking_points = history.copy() if own_transform else None
         self.tracking_profile = copy.deepcopy(face) if own_transform else None
         self.seen.add(identity)
         return result
