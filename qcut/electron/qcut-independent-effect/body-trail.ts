@@ -27,16 +27,19 @@ export function bodyTrailGraph({
 		profile,
 	});
 	const feedback = graph.stage({
-		source: fragment({ bytes: shaders[2] }).replace(
+		source: fragment({
+			bytes: shaders[2],
+			replace: { u_MixValue: "vec4(qClock.y)" },
+		}).replace(
 			/texture2D\(u_albedo,\s*uv0\)/,
 			"(qClock.x>0.?texture(u_albedo,uv0):vec4(0.))"
 		),
 		inputs: { u_Input: strip },
 		history: { u_albedo: { cache: 0, age: 1 } },
-		uniforms: { u_MixValue: [0.3, 0.3, 0.3, 0.3], u_LastAlpha: 1 },
-		clock: () => [Number(keep())],
+		uniforms: { u_LastAlpha: 1 },
+		clock: () => [Number(keep()), active() ? 0.3 : 0],
 	});
-	const base = sprites({ base: feedback });
+
 	const notes = profile.sheet === "notes",
 		stars = profile.sheet === "stars";
 	const w = notes ? Math.max(1, Math.floor(width / 4)) : 180;
@@ -63,35 +66,46 @@ export function bodyTrailGraph({
 		}
 		return layer;
 	}
-	const inner = blur({ input: base, radius: 1 });
-	const outer = blur({ input: inner, radius: stars ? 1.5 : 2 });
-	const glow = graph.stage({
-		sourceAlpha: true,
-		source: fragment({ bytes: shaders[4] })
-			.replace(/\btexture\b/g, "blurSampler")
-			.replace("#define texture2D blurSampler", "#define texture2D texture")
-			.replace(/texture2D\(u_CameraTexture,\s*uv0\)/, "vec4(0.)"),
-		inputs: { u_albedo: base, u_Blur: inner, u_Blur1: outer },
-		uniforms: {
-			u_RainbowPow: profile.gamma,
-			u_BlurPow: 1,
-			u_BlurPow1: profile.outerPower,
-			...(notes
-				? {
-						u_Insentity1: profile.gain,
-						u_Insentity: profile.bloom,
-						u_Insentity2: profile.bloom,
-						u_Color: [...profile.inner],
-					}
-				: {
-						u_OriginInsentity: profile.gain,
-						u_InnerInsentity: profile.bloom,
-						u_OuterInsentity: profile.bloom,
-						u_InnerBloomColor: [...profile.inner],
-						u_OuterBloomColor: [...profile.outer],
-					}),
-		},
-	});
+	function lights() {
+		const base = sprites({ base: feedback });
+		const inner = blur({ input: base, radius: 1 });
+		const outer = blur({ input: inner, radius: stars ? 1.5 : 2 });
+		return graph.stage({
+			sourceAlpha: true,
+			source: fragment({ bytes: shaders[4] })
+				.replace(/\btexture\b/g, "blurSampler")
+				.replace("#define texture2D blurSampler", "#define texture2D texture")
+				.replace(/texture2D\(u_CameraTexture,\s*uv0\)/, "vec4(0.)"),
+			inputs: { u_albedo: base, u_Blur: inner, u_Blur1: outer },
+			uniforms: {
+				u_RainbowPow: profile.gamma,
+				u_BlurPow: 1,
+				u_BlurPow1: profile.outerPower,
+				...(notes
+					? {
+							u_Insentity1: profile.gain,
+							u_Insentity: profile.bloom,
+							u_Insentity2: profile.bloom,
+							u_Color: [...profile.inner],
+						}
+					: {
+							u_OriginInsentity: profile.gain,
+							u_InnerInsentity: profile.bloom,
+							u_OuterInsentity: profile.bloom,
+							u_InnerBloomColor: [...profile.inner],
+							u_OuterBloomColor: [...profile.outer],
+						}),
+			},
+		});
+	}
+	const glow =
+		profile.timed || profile.sheet === "fire"
+			? graph.during({
+					render: lights,
+					visible: () =>
+						profile.sheet === "fire" ? Boolean(readPose?.()) : active(),
+				})
+			: lights();
 	const source = fragment({
 		bytes: shaders[5],
 		replace: { u_TrailState: "qClock.x", uniAlpha: "qClock.x" },
