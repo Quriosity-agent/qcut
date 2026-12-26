@@ -11,7 +11,7 @@ import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 
 type Profile = Exclude<
 	(typeof FACE_PROP_PROFILES)[number],
-	{ kind: "face-echo" | "face-caption" | "face-warp" }
+	{ kind: "face-echo" | "face-caption" | "face-warp" | "face-liquify" }
 >;
 
 export interface FacePropSample {
