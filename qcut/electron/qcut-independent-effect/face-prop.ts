@@ -1,4 +1,5 @@
 import { focusPaths } from "./focus-stream.js";
+import { maskAssets, openFaceMask } from "./face-mask.js";
 import { openPanel, panelAssets } from "./face-panel.js";
 import { eyeAssets, openEyeMaterial } from "./eye-material.js";
 import { openTint, tintAssets } from "./face-tint.js";
@@ -65,10 +66,12 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 					return;
 				if (!profile.streams.length) return profile.effectId;
 			}
-			if (profile.kind === "face-tint") {
+			if (profile.kind === "face-tint" || profile.kind === "face-mask") {
 				if (
 					!focusPaths({ mesh: true }) ||
-					!(await tintAssets({ profile, signal: selection.signal }))
+					!(await (profile.kind === "face-tint"
+						? tintAssets({ profile, signal: selection.signal })
+						: maskAssets({ profile, signal: selection.signal })))
 				)
 					return;
 				if (!profile.streams.length) return profile.effectId;
@@ -178,6 +181,17 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-mask")
+		return openFaceMask({
+			profile,
+			width,
+			height,
+			values,
+			signal,
+			readFace,
+			matteWidth,
+			matteHeight,
+		});
 	if (profile.kind === "face-panel")
 		return openPanel({
 			frameRate,
