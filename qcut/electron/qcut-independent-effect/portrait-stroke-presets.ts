@@ -387,4 +387,54 @@ export const PORTRAIT_STROKES = [
 			},
 		],
 	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-stroke",
+		"effectId": "7395461539056143650",
+		"name": "我不听",
+		"resourceId": "7001058741571293709",
+		"packageHash": "29d9c96feff89f1e590678ef7d4d1bb1",
+		"category": "31759",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_number",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_size",
+		"secondaryDefault": 0.33,
+		"extraControls": [{ "key": "effects_adjust_speed", "defaultValue": 0.33 }],
+		"layout": "chant",
+		"short": 360,
+		"script": {
+			"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+			"size": 6107,
+			"sha256":
+				"d0391e38c7f292dc430c2069ed991cd67210f116cc5427d8e7d80fda13ba2221",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"5483d22f8068cbe0c33c1c008f52bf3e",
+					"shaderGLES",
+					"8ad7523726f1a465661aa01d83c637a5.frag",
+				],
+				"size": 8325,
+				"sha256":
+					"8b26c07fc680e1f2f62efc57d4636d00eabee969d789ce901a7863b549f9ff15",
+			},
+		],
+		"images": [
+			{
+				"segments": ["AmazingFeature", "image", "wbut 2.png"],
+				"size": 96911,
+				"sha256":
+					"80927eae80037978999b61e7bcd8eb3ea0b70b4b417630cadb49a7691fc352a8",
+				"width": 795,
+				"height": 243,
+			},
+		],
+	},
 ] as const;
