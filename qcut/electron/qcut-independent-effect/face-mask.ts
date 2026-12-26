@@ -1,3 +1,5 @@
+import { premultiplyRgba } from "./layer-alpha.js";
+import { sunglasses } from "./face-fill.js";
 import { vfSamples } from "../native-pipeline/filters/filter-lab-vf.js";
 import { packedMatte } from "./face-sprite-stream.js";
 import { openTextureSequences } from "./seek-stream.js";
@@ -24,7 +26,8 @@ import {
 
 export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-mask";
-	layout: "glitter" | "blossom";
+	lumiFill?: true;
+	layout: "glitter" | "blossom" | "shades";
 	cubes?: readonly EffectAsset[];
 	mesh: EffectAsset;
 	scripts: readonly EffectAsset[];
@@ -206,6 +209,7 @@ export async function openFaceMask({
 			})
 		)
 	);
+	if (profile.lumiFill) premultiplyRgba({ pixels: images });
 	const blossom = profile.layout === "blossom";
 	const streams = blossom
 		? await openTextureSequences({
@@ -238,7 +242,8 @@ export async function openFaceMask({
 			scale: 0.3,
 		});
 		blossomMaterial({ ...surface, coverage });
-	} else glitterMaterial(surface);
+	} else if (profile.layout === "shades") sunglasses(surface);
+	else glitterMaterial(surface);
 	const empty = Buffer.alloc(crowdSurface.width * 4);
 	return openFrameWorker({
 		file,
