@@ -60,6 +60,9 @@ vi.mock("../qcut-independent-effect/effect-landmarks.js", async (original) => ({
 	startLandmarks: stubs.landmarks,
 }));
 
+vi.mock("../qcut-independent-effect/focus-stream.js", () => ({
+	focusPaths: () => undefined,
+}));
 const profiles = [
 	...FACE_PROP_PROFILES,
 	...LUMI_FACE_PROFILES,
