@@ -212,3 +212,36 @@ describe("body attachment and visibility", () => {
 		);
 	});
 });
+
+describe("joint overlays", () => {
+	it("keeps the heart above the matte and loops with a one-second gap", () => {
+		const profile = rig({ layout: "broken" });
+		const run = createBodyMotion({ ...canvas, profile });
+		expect(profile.requiresMatte).toBe(false);
+		expect(run({ seconds: 0, pose: null }).clock[2]).toBe(0);
+		const first = run({ seconds: 0.25, pose: null });
+		expect(first.indices).toEqual([4]);
+		expect(first.clock[4]).toBe(1);
+		expect(first.clock[1]).toBeCloseTo(0.55271091, 6);
+		expect(run({ seconds: 2.25, pose: null }).clock[2]).toBe(0);
+		expect(run({ seconds: 3.25, pose: null })).toEqual(first);
+	});
+	it("attaches the tail to the left hip, with its center offset by half a width", () => {
+		const profile = rig({ layout: "tail" });
+		const run = createBodyMotion({ ...canvas, profile });
+		const human = target();
+		const pose = {
+			...human,
+			points: human.points.map((p, i) =>
+				i === 11 ? { ...p, x: 0.7, y: 0.2 } : p
+			),
+		};
+		expect(run({ seconds: 0, pose }).clock[2]).toBe(0);
+		const { clock, indices } = run({ seconds: 0.25, pose });
+		expect(indices).toEqual([8]);
+		expect(clock[0]).toBeCloseTo(0.7 + clock[2] / 4);
+		expect(clock[1]).toBeCloseTo(0.2 + (0.2 * 0.6875) / 2);
+		expect(clock[4]).toBe(0);
+		expect(run({ seconds: 1.25, pose: null }).indices).toEqual([3]);
+	});
+});
