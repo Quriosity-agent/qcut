@@ -22,7 +22,7 @@ export function sceneRig({ bytes }: { bytes: Buffer }) {
 	for (const { id, type, fields } of records) {
 		if (type !== 0x9405bd61) continue;
 		const field = fields();
-		const parent = nodes.size
+		const parent = field.has(0x143c538f)
 			? field(0x143c538f, 32).readUInt32LE()
 			: undefined;
 		const position = meshFloats(field(0xaaf52b45, 7));
