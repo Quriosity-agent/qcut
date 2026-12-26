@@ -486,7 +486,7 @@ describe("independent visual effects", () => {
 				p.kind === "seek-face" ||
 				p.kind === "face-caption" ||
 				p.kind === "face-echo" ||
-				p.kind === "face-warp"
+				(p.kind === "face-warp" && p.overlay?.layout !== "bruise")
 		)
 	)("uses authored first-frame capture for $name", async (profile) => {
 		const close = vi.fn();
@@ -499,7 +499,7 @@ describe("independent visual effects", () => {
 		});
 		const periodic = profile.name === "阳光";
 		const compact =
-			profile.kind === "face-warp" ||
+			(profile.kind === "face-warp" && !profile.overlay) ||
 			["拽酷红眼", "迷茫", "潮流入侵"].includes(profile.name);
 		expect(stubs.landmarks).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -507,7 +507,7 @@ describe("independent visual effects", () => {
 				landmarksOnly:
 					profile.kind === "face-caption" ||
 					profile.kind === "face-echo" ||
-					profile.kind === "face-warp",
+					(profile.kind === "face-warp" && !profile.overlay),
 				continuousDetection: compact,
 				initialFrame: periodic ? "native" : "timeline",
 			})
