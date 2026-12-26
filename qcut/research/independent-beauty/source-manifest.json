@@ -1579,8 +1579,8 @@
 		},
 		{
 			"path": "research/independent_session_cache.py",
-			"bytes": 2699,
-			"sha256": "00a6cb5c49921783a3f6ea786797cfd5d0e8b3a34fdb59e88b8fa46cd40581ae"
+			"bytes": 3107,
+			"sha256": "615064cf4f93e7dc551c63d99a300913b3688c8c6f8c85daff48de8610d52022"
 		},
 		{
 			"path": "research/independent_stage_runner.py",
@@ -1599,8 +1599,8 @@
 		},
 		{
 			"path": "research/tests/test_independent_session_cache.py",
-			"bytes": 4218,
-			"sha256": "bc9e41e7d2fe8474c9958779489875e05416eac8a381c502d12dcf1d039c6858"
+			"bytes": 5538,
+			"sha256": "acacb41a3d40e8ef7c8b3550a100feb42a98f1a598210b4f86046a8e38148de9"
 		},
 		{
 			"path": "research/tests/test_independent_worker.py",
@@ -2929,13 +2929,13 @@
 		},
 		{
 			"path": "research/effect_avatar.py",
-			"bytes": 12458,
-			"sha256": "f7d1e7a66b664ddec1d3467f93237cfb089f18ecd489ced430988bb539ecb289"
+			"bytes": 12481,
+			"sha256": "235450156844aba811735fef0acf739af73ce6dd96eb76df52663e0e80a53125"
 		},
 		{
 			"path": "research/tests/test_effect_avatar.py",
-			"bytes": 8232,
-			"sha256": "ee8642f24c4a222c5176d8eb7ea25e15fab1f7acfd706cbf5602ef2a49bda5a2"
+			"bytes": 9100,
+			"sha256": "b0b56fa68d716371f54eb086ab0862aa1bac567ad16ab79712e61384fbe5d123"
 		}
 	],
 	"importPatches": [
@@ -4016,6 +4016,15 @@
 				"research/tests/test_effect_avatar.py"
 			],
 			"reason": "Drive 3D avatar expressions and switch from detector to projected camera landmarks on tracked frames."
+		},
+		{
+			"files": [
+				"research/effect_avatar.py",
+				"research/independent_session_cache.py",
+				"research/tests/test_effect_avatar.py",
+				"research/tests/test_independent_session_cache.py"
+			],
+			"reason": "Use a bounded non-spinning CPU pool for avatar inference and keep serial sessions isolated."
 		}
 	],
 	"sourceWorkingTreeStatus": [
