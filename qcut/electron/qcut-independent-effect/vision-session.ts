@@ -276,6 +276,7 @@ export function openVisionSession({
 			face = startMesh({
 				...options,
 				crowd: profile.kind === "face-mask",
+				lumiFill: profile.kind === "face-mask" && profile.lumiFill,
 				projection: profile.layout === "red" ? "base" : undefined,
 				cameraLibrary,
 			});
