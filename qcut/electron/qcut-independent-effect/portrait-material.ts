@@ -4,6 +4,7 @@ import type { FacePropSample } from "./face-prop-transform.js";
 import { warpAssets } from "./warp-asset.js";
 import { faceWarpLayer } from "./face-warp.js";
 import { projectionGraph } from "./face-projection.js";
+import { faceCardGraph } from "./face-card.js";
 import { faceLensGraph } from "./face-lens.js";
 import { portraitSweepGraph } from "./portrait-sweep.js";
 import { bodyTrailGraph } from "./body-trail.js";
@@ -28,6 +29,7 @@ import { sinkGraph } from "./portrait-sink.js";
 import { beamGraph } from "./portrait-beam.js";
 import { strokeGraph } from "./portrait-stroke.js";
 import { portraitCloneGraph } from "./portrait-clone.js";
+import { updatePortraitMask } from "./portrait-cutout.js";
 import { portraitLumiGraph } from "./portrait-lumi.js";
 import { portraitVideoGraph } from "./portrait-video.js";
 import { hasLayerClips, openLayerClips } from "./layer-video.js";
@@ -237,6 +239,8 @@ export async function openPortrait({
 					frameRate,
 					readMask,
 				});
+			case "face-card":
+				return faceCardGraph({ ...options, profile, readFace });
 			case "face-lens":
 				return faceLensGraph({ ...options, profile, frameRate, readFace });
 			case "portrait-sweep":
@@ -390,12 +394,15 @@ export async function openPortrait({
 					if (
 						mask.orientation !== "top-left" ||
 						mask.width !== maskWidth ||
-						mask.height !== maskHeight ||
-						mask.bytes.length !== expanded.length
+						mask.height !== maskHeight
 					)
 						throw new Error("Unexpected portrait matte layout.");
-					for (let i = 0; i < expanded.length; i++)
-						expanded[i] = mask.bytes[i] * 0x01010101;
+					updatePortraitMask({
+						bytes: mask.bytes,
+						expanded,
+						retainOnEmpty:
+							profile.kind === "portrait-lumi" && profile.layout === "roses",
+					});
 					const outline = { seconds, duration, bytes: mask.bytes };
 					(clone ?? stroke)?.update(outline);
 				}
