@@ -123,9 +123,10 @@ class FaceCamera:
         self.solve = solve
         if not (1 <= width <= 4096 and 1 <= height <= 4096):
             raise ValueError("invalid face camera dimensions")
-        if scene not in (None, "sprite", "vertical"):
+        if scene not in (None, "sprite", "vertical", "avatar-compact"):
             raise ValueError("invalid face camera projection")
-        if scene:
+        self.stateless = scene == "avatar-compact"
+        if scene and not self.stateless:
             # The larger rig quantizes supports before the pose solve. Scaling
             # the smoothed translation afterwards changes both acquisition and loss.
             xyz = np.trunc(xyz * np.float32(3.5) * 10000) / 10000
@@ -152,6 +153,9 @@ class FaceCamera:
     def _solve(self, *, image, snap=False):
         import cv2
 
+        if self.stateless:
+            # The compact avatar solves the eleven supports from a zero pose every frame.
+            self.guess = (np.zeros((3, 1), np.float64), np.zeros((3, 1), np.float64))
         if self.guess is None:
             seed = _acquire(xyz=self.xyz, image=image, camera=self.camera, solve=self.solve)
             if seed is None:
@@ -160,7 +164,7 @@ class FaceCamera:
         else:
             # The second solve seeds the tracker using all 51 supports.
             # Only subsequent frames use the compact nose/eye subset.
-            compact = self.frames >= 2
+            compact = self.stateless or self.frames >= 2
             ok, rvec, tvec = cv2.solvePnP(
                 self.track_xyz if compact else self.xyz, image[_TRACK] if compact else image,
                 self.camera, None, *self.guess, True, flags=cv2.SOLVEPNP_ITERATIVE)
@@ -176,7 +180,7 @@ class FaceCamera:
         incoming = np.array([*angles, tx + 0.1, ty, tz], np.float32)
         if not np.isfinite(incoming).all():
             return None
-        if snap:
+        if snap or self.stateless:
             self.previous = incoming
         else:
             weight = np.exp(-np.sqrt(np.abs(incoming - self.previous) / _SCALES))
