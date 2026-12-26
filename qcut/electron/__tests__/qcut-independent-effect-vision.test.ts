@@ -212,7 +212,8 @@ describe("independent visual effects", () => {
 			(p) =>
 				p.kind === "seek-face" ||
 				p.kind === "face-caption" ||
-				p.kind === "face-echo"
+				p.kind === "face-echo" ||
+				p.kind === "face-warp"
 		)
 	)("uses authored first-frame capture for $name", async (profile) => {
 		const close = vi.fn();
@@ -224,12 +225,16 @@ describe("independent visual effects", () => {
 			signal: new AbortController().signal,
 		});
 		const periodic = profile.name === "阳光";
-		const compact = ["拽酷红眼", "迷茫", "潮流入侵"].includes(profile.name);
+		const compact =
+			profile.kind === "face-warp" ||
+			["拽酷红眼", "迷茫", "潮流入侵"].includes(profile.name);
 		expect(stubs.landmarks).toHaveBeenCalledWith(
 			expect.objectContaining({
 				lumi: !compact && !periodic,
 				landmarksOnly:
-					profile.kind === "face-caption" || profile.kind === "face-echo",
+					profile.kind === "face-caption" ||
+					profile.kind === "face-echo" ||
+					profile.kind === "face-warp",
 				continuousDetection: compact,
 				initialFrame: periodic ? "native" : "timeline",
 			})
