@@ -11,6 +11,9 @@ from alignment_decode import OutOfFrameLandmarks
 from alignment_infer import Stage1
 from body_face_policy import RejectedVideoFace, VideoFacePolicy
 from alignment_sequence import initialize, tracking_parameters
+from body_face_duplicates import suppress_duplicates
+from body_face_matching import tracked_rectangle
+from body_face_slots import BodyFaceSlot
 from body_face_metadata import DEGREE_TO_RADIAN, raw_roll, rectangle
 from body_face_start import start_video_face
 from detection_order import native_score_order
@@ -137,6 +140,12 @@ def subject(*, result, size):
     return box, raw_roll(points) * DEGREE_TO_RADIAN if accept_roll else 0
 
 
+def select_subjects(*, candidates):
+    if len(candidates) > 1:
+        suppress_duplicates(slots=[slot for slot, _ in candidates])
+    return [sample for slot, sample in candidates if slot.active]
+
+
 _PARALLEL_FACES = 3
 _aligners = ThreadPoolExecutor(max_workers=_PARALLEL_FACES, thread_name_prefix="effect-focus")
 
@@ -165,7 +174,10 @@ class FocusReader:
                             models=self.models)
         except (OutOfFrameLandmarks, RejectedVideoFace):
             return None
-        return subject(result=result, size=self.size)
+        # Two detections can converge on one face. The last 120px head decides which one survives.
+        confidence = np.float32(1) - result["heads"][120]["prob"].reshape(-1)[0]
+        slot = BodyFaceSlot(active=True, confidence=confidence, box=tracked_rectangle(points=result["points"], size=self.size))
+        return slot, subject(result=result, size=self.size)
 
     def __call__(self, *, rgba):
         frame = resize_rgba(frame=rgba, size=self.size)
@@ -184,5 +196,5 @@ class FocusReader:
                 candidates = _aligners.map(lambda box: self._locate(frame=frame, box=box), batch)
             subjects.extend(face for face in candidates if face is not None)
         self.image = frame.copy()
-        self.subjects = subjects
-        return subjects
+        self.subjects = select_subjects(candidates=subjects)
+        return self.subjects
