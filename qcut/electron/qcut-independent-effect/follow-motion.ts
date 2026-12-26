@@ -71,7 +71,7 @@ function settings({
 	values: readonly (number | undefined)[];
 }) {
 	const read = ({ index, initial }: { index: number; initial: number }) =>
-		Math.fround(values[index] ?? initial);
+		values[index] ?? initial;
 	const crowd = layout === "crowd";
 	const horizontal = read({ index: 1, initial: crowd ? 0.15 : 0.4 });
 	const velocity = read({ index: 2, initial: 0.3 });
@@ -132,7 +132,7 @@ function createIdle() {
 		const count = recent.filter(Boolean).length;
 		if (count <= 3) visible = 0;
 		if (count >= 5) missing = 0;
-		if (playing && !paused) progress = ((now - start) / 3 + offset) % 1;
+		if (playing && !paused) progress = (((now - start) % 3) / 3 + offset) % 1;
 		const stop = !allowed || visible >= 10;
 		if (stop) {
 			offset = progress;
@@ -186,7 +186,7 @@ export function createFollowMotion({
 	}) => {
 		const time = Math.round(seconds * 1e6) / 1e6;
 		const now = time + 0.2;
-		const end = Math.max(3, duration + 0.2);
+		const end = Math.max(3, Math.round(duration * 1e6) / 1e6 + 0.2);
 		const remaining = Math.max(0, end - now);
 		const release = Math.max(0, 1 - remaining) ** 2;
 		const frame = crop({ faces, settings: last, reset: index === 1 });
