@@ -39,12 +39,14 @@ export async function decodeLayerPng({
 	uniformTiles = false,
 	signal,
 	highByte = false,
+	premultiply = true,
 }: {
 	png: Buffer;
 	width: number;
 	height: number;
 	signal: AbortSignal;
 	highByte?: boolean;
+	premultiply?: boolean;
 	uniformTiles?: boolean;
 }) {
 	signal.throwIfAborted();
@@ -142,9 +144,11 @@ export async function decodeLayerPng({
 				const i = start + 1 + x;
 
 				const a = bytes[i + 3 * sampleBytes];
-				rgba[j] = (bytes[i] * (a + 1)) >> 8;
-				rgba[j + 1] = (bytes[i + sampleBytes] * (a + 1)) >> 8;
-				rgba[j + 2] = (bytes[i + 2 * sampleBytes] * (a + 1)) >> 8;
+				// Environment maps can encode radiance in alpha, independent of RGB.
+				const factor = premultiply ? a + 1 : 256;
+				rgba[j] = (bytes[i] * factor) >> 8;
+				rgba[j + 1] = (bytes[i + sampleBytes] * factor) >> 8;
+				rgba[j + 2] = (bytes[i + 2 * sampleBytes] * factor) >> 8;
 				rgba[j + 3] = a;
 				j += 4 * dx;
 			}
