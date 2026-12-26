@@ -45,6 +45,8 @@ export function bodyFacePlane({
 	hue = 1,
 	screen = false,
 	behind = false,
+	premultiplied = false,
+	maskTexture = "mattingTexture",
 }: Placement & {
 	graph: LayerGraph;
 	width: number;
@@ -57,10 +59,12 @@ export function bodyFacePlane({
 	hue?: number;
 	screen?: boolean;
 	behind?: boolean;
+	premultiplied?: boolean;
+	maskTexture?: "mattingTexture" | "u_Matting";
 }) {
 	const inputs: Record<string, number> = { _MainTex: texture };
 	if (previous !== undefined) inputs.video = previous;
-	if (matte || behind) inputs.mattingTexture = -1;
+	if (matte || behind) inputs[maskTexture] = -1;
 	const gl = fragment({
 		bytes,
 		replace: { _alpha: "1.", u_useMatting: "qExtra.z" },
@@ -82,7 +86,7 @@ export function bodyFacePlane({
  uv0=vec2(1.,-1.)*local*.5+.5;
  ${behind ? "uv1=interpolatedMaskUV(local*.5+.5);" : ""}
  shade();
- ${behind ? "pixel*=pixel.a;" : ""}
+ ${behind && !premultiplied ? "pixel*=pixel.a;" : ""}
  ${screen ? "pixel=1.-(1.-base)*(1.-roundEven(255.*clamp(pixel,0.,1.))/255.);" : "pixel+=base*(1.-pixel.a);"}
  }`;
 	// The untracked billboard starts under a 60 degree vertical camera, then retains its last capture across detection gaps.
@@ -99,7 +103,7 @@ export function bodyFacePlane({
 	return graph.stage({
 		source,
 		inputs,
-		uniforms: { _Atlas_InnerTex_ST: [1, 1, 0, 0], u_color: hue },
+		uniforms: { _Atlas_InnerTex_ST: [1, 1, 0, 0], u_color: hue, _h: hue },
 		clock: () => {
 			if (!rest && !visible()) return [];
 			const sample = readFace();
