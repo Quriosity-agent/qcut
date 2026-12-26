@@ -1,3 +1,4 @@
+import { readStretchRig } from "./stretch-controls.js";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ export interface LiquifyProfile
 	extends Omit<SeekFaceProfile, "rig" | "kind" | "requiresMatte"> {
 	kind: "face-liquify";
 	requiresMatte: false;
+	stretch?: boolean;
 	scene: { size: number; sha256: string };
 }
 export const faceVertices = 2270;
@@ -152,5 +154,6 @@ export async function liquifyAssets({
 	return {
 		...liquifyScene({ bytes: scene }),
 		triples: subdivision({ bytes: table }),
+		stretch: profile.stretch ? readStretchRig({ bytes: scene }) : undefined,
 	};
 }
