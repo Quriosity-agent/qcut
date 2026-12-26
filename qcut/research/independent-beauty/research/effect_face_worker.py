@@ -374,14 +374,16 @@ def detail_layout(*, flags):
         raise ValueError("paired detail and face model directories required")
     suffix = flags[5:]
     mesh_root = None
-    eyes = False
+    surface = None
     if len(suffix) >= 2 and suffix[0] == "--mesh-models":
         mesh_root, suffix = suffix[1], suffix[2:]
+        if suffix == ["--face-surfaces"]:
+            return mesh_root, False, None, "crowd"
         if suffix[:1] == ["--eye-surface"]:
-            eyes = True
+            surface = "eyes"
             suffix = suffix[1:]
     if not suffix:
-        return mesh_root, False, None, eyes
+        return mesh_root, False, None, surface
     if suffix[0] != "--face-camera":
         raise ValueError("invalid detail capture mode")
     suffix = suffix[1:]
@@ -390,7 +392,7 @@ def detail_layout(*, flags):
         suffix = suffix[2:]
     if suffix and (len(suffix) != 2 or suffix[0] != "--camera-library"):
         raise ValueError("invalid detail camera flags")
-    return mesh_root, True, scene, eyes
+    return mesh_root, True, scene, surface
 
 
 def main():
@@ -425,17 +427,17 @@ def main():
     if "--detail-models" in flags:
         from effect_detail import detail_packet
 
-        mesh_root, primary_camera, scene, eyes = detail_layout(flags=flags)
+        mesh_root, primary_camera, scene, surface = detail_layout(flags=flags)
         encode = None if primary_camera else detail_packet
         if mesh_root is not None:
-            from effect_mesh import eye_packet, mesh_packet
-            encode = eye_packet if eyes else mesh_packet
+            from effect_mesh import crowd_packet, eye_packet, mesh_packet
+            encode = {"crowd": crowd_packet, "eyes": eye_packet, None: mesh_packet}[surface]
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
-                        model_root=model_root, detail_root=flags[2], mesh_root=mesh_root, eyes=eyes)
+                        model_root=model_root, detail_root=flags[2], mesh_root=mesh_root, eyes=surface == "eyes")
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
                      camera=camera, primary_camera=primary_camera)
