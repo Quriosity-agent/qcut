@@ -2904,18 +2904,18 @@
 		},
 		{
 			"path": "research/effect_body_pose.py",
-			"bytes": 5182,
-			"sha256": "a5a2330ff74cf06eb10971e85b5fd6e3c1cbeebb2dc6b3e403cd1ecc12ebd4ac"
+			"bytes": 10066,
+			"sha256": "6aeb1d8a98ec567920ea3c60fa41c7cc59df8554b92b9d639dad74cd2bda3e90"
 		},
 		{
 			"path": "research/effect_body_worker.py",
-			"bytes": 2286,
-			"sha256": "9bfaf602bcfdeedd5eb907616228e93b0f93a71999fbe62f92fe3d86d0d54d2b"
+			"bytes": 2807,
+			"sha256": "a89eeb9b13aaae233e8251d7a884bda7fb7bfa97735745c2d41255150760a6c2"
 		},
 		{
 			"path": "research/tests/test_effect_body_pose.py",
-			"bytes": 12152,
-			"sha256": "4e28459fa3a8e1071ef2ccc1feb3fd7216592183f4c1684676555166037a56ce"
+			"bytes": 17117,
+			"sha256": "d15ccf257bef05e4c79021a4ec479e55ccd15094e0a9f20e0d937e9dc373140e"
 		},
 		{
 			"path": "research/effect_mesh.py",
@@ -4048,6 +4048,14 @@
 				"research/tests/test_effect_mesh.py"
 			],
 			"reason": "Publish all active face surfaces for multi-person masks while preserving the primary-only tint packet."
+		},
+		{
+			"files": [
+				"research/effect_body_pose.py",
+				"research/effect_body_worker.py",
+				"research/tests/test_effect_body_pose.py"
+			],
+			"reason": "Schedule paired skeleton refresh, overlap adjustment and delayed publication for dual tracking."
 		}
 	],
 	"sourceWorkingTreeStatus": [
