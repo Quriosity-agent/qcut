@@ -67,6 +67,18 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 					return;
 				if (!profile.streams.length) return profile.effectId;
 			}
+			if (
+				profile.kind === "face-scene" ||
+				(profile.kind === "face-mask" && profile.projection) ||
+				profile.kind === "face-rig" ||
+				profile.kind === "face-panel" ||
+				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
+				(profile.kind === "face-tint" && profile.layout === "red") ||
+				(profile.kind === "face-liquify" && profile.overlay)
+			) {
+				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
+				if (!sceneReady) return;
+			}
 			if (profile.kind === "face-tint" || profile.kind === "face-mask") {
 				if (
 					!focusPaths({
@@ -79,17 +91,6 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				)
 					return;
 				if (!profile.streams.length) return profile.effectId;
-			}
-			if (
-				profile.kind === "face-scene" ||
-				profile.kind === "face-rig" ||
-				profile.kind === "face-panel" ||
-				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
-				(profile.kind === "face-tint" && profile.layout === "red") ||
-				(profile.kind === "face-liquify" && profile.overlay)
-			) {
-				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
-				if (!sceneReady) return;
 			}
 			if (
 				profile.kind === "face-panel" &&
