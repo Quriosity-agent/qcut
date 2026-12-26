@@ -50,6 +50,13 @@ class EffectFaceTest(unittest.TestCase):
             self.assertEqual(data.read(), b"S")
         self.assertIsNone(read_layout(source=io.BytesIO()))
 
+    def test_track_header_negotiation_requires_both_landmark_slots(self):
+        for flags in (32, 40, 48, 62, 64):
+            with self.assertRaisesRegex(ValueError, "flags"):
+                read_layout(source=io.BytesIO(struct.pack("<HHB", 4, 4, flags)))
+        _, _, layout = read_layout(source=io.BytesIO(struct.pack("<HHB", 4, 4, 60)))
+        self.assertTrue(all(layout[k] for k in ("multi_face", "landmarks_only", "continuous_detection", "track_ids")))
+
     def test_landmarks_only_layout_does_not_load_camera_geometry(self):
         from unittest.mock import Mock, patch
         from effect_face_worker import main
@@ -474,6 +481,33 @@ class MultiFaceTest(unittest.TestCase):
         for width, height, expected in [(960, 640, (640, 426)), (1024, 768, (640, 480)),
                                         (1920, 1080, (640, 360)), (1080, 1920, (360, 640))]:
             self.assertEqual(effect_algorithm_size(width=width, height=height, lumi=True, multi_face=True), expected)
+
+    def test_tagged_slots_follow_promotion_without_reusing_zero_as_an_empty_slot(self):
+        first = {**self.face, "identifier": 0}
+        second = {**self.other, "identifier": 4}
+        subjects = iter([[first, second], [second], []])
+        sink = io.BytesIO()
+        serve(source=io.BytesIO(bytes(12)), sink=sink, width=1, height=1,
+              detect=lambda **_: next(subjects), multi_face=True, track_ids=True)
+        a = packet(result=first, width=1, height=1)
+        b = packet(result=second, width=1, height=1)
+        self.assertEqual(sink.getvalue(), struct.pack("<II", 1, 5) + a + b
+                         + struct.pack("<II", 5, 0) + b + bytes(len(a)) + bytes(8 + 2 * len(a)))
+
+    def test_rejects_unsupported_tracking_layouts_without_writing_partial_packets(self):
+        for options in (dict(), dict(multi_face=True, camera=lambda **_: None),
+                        dict(multi_face=True, encode=lambda _: b"")):
+            sink = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, "protocol"):
+                serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+                      detect=lambda **_: [self.face], track_ids=True, **options)
+            self.assertEqual(sink.getvalue(), b"")
+        for ident in (-1, 0xffffffff):
+            sink = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, "identifiers"):
+                serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+                      detect=lambda **_: [{**self.face, "identifier": ident}], multi_face=True, track_ids=True)
+            self.assertEqual(sink.getvalue(), b"")
 
     def test_without_camera_or_secondary(self):
         sink = io.BytesIO()
