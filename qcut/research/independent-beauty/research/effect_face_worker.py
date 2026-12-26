@@ -108,7 +108,7 @@ def defer_camera(*, heads):
 
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
-           prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None):
+           prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -119,6 +119,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     continuous_capture = specialized and (lumi or continuous_detection)
 
     detail = None
+    if eyes and mesh_root is None:
+        raise ValueError("eye surfaces require mesh calibration")
     if mesh_root is not None and detail_root is None:
         raise ValueError("effect mesh requires detail refinement")
     if detail_root is not None:
@@ -130,7 +132,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         detail = DetailModel(root=root, folder=detail_root)
         if mesh_root is not None:
             from effect_mesh import MeshModel, seed_mesh
-            detail = MeshModel(root=root, folder=mesh_root, detail=detail, image_size=(width, height))
+            detail = MeshModel(root=root, folder=mesh_root, detail=detail,
+                               image_size=(width, height), eyes=eyes)
 
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
@@ -371,10 +374,14 @@ def detail_layout(*, flags):
         raise ValueError("paired detail and face model directories required")
     suffix = flags[5:]
     mesh_root = None
+    eyes = False
     if len(suffix) >= 2 and suffix[0] == "--mesh-models":
         mesh_root, suffix = suffix[1], suffix[2:]
+        if suffix[:1] == ["--eye-surface"]:
+            eyes = True
+            suffix = suffix[1:]
     if not suffix:
-        return mesh_root, False, None
+        return mesh_root, False, None, eyes
     if suffix[0] != "--face-camera":
         raise ValueError("invalid detail capture mode")
     suffix = suffix[1:]
@@ -383,7 +390,7 @@ def detail_layout(*, flags):
         suffix = suffix[2:]
     if suffix and (len(suffix) != 2 or suffix[0] != "--camera-library"):
         raise ValueError("invalid detail camera flags")
-    return mesh_root, True, scene
+    return mesh_root, True, scene, eyes
 
 
 def main():
@@ -418,17 +425,17 @@ def main():
     if "--detail-models" in flags:
         from effect_detail import detail_packet
 
-        mesh_root, primary_camera, scene = detail_layout(flags=flags)
+        mesh_root, primary_camera, scene, eyes = detail_layout(flags=flags)
         encode = None if primary_camera else detail_packet
         if mesh_root is not None:
-            from effect_mesh import mesh_packet
-            encode = mesh_packet
+            from effect_mesh import eye_packet, mesh_packet
+            encode = eye_packet if eyes else mesh_packet
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
-                        model_root=model_root, detail_root=flags[2], mesh_root=mesh_root)
+                        model_root=model_root, detail_root=flags[2], mesh_root=mesh_root, eyes=eyes)
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
                      camera=camera, primary_camera=primary_camera)
