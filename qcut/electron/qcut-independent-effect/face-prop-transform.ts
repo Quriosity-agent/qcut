@@ -9,7 +9,10 @@ import { faceLayerKeyframes } from "./lumi-face-keyframes.js";
 import type { LumiFaceProfile } from "./lumi-face-profile.js";
 import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 
-type Profile = (typeof FACE_PROP_PROFILES)[number];
+type Profile = Exclude<
+	(typeof FACE_PROP_PROFILES)[number],
+	{ kind: "face-echo" }
+>;
 
 export interface FacePropSample {
 	secondary?: FacePropSample;
