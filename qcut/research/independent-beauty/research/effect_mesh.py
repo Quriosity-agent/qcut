@@ -89,19 +89,27 @@ def _vertices(*, subject, count):
     return points.ravel()
 
 
-def eye_packet(subjects):
+def _surface_packet(*, subjects, vertices):
     from body_face_slots import FACE_SLOT_COUNT
 
     count = len(subjects) if subjects else 0
     if count > FACE_SLOT_COUNT:
-        raise ValueError("too many eye surfaces")
-    stride = 174 * 2
+        raise ValueError("too many effect surfaces")
+    stride = vertices * 2
     row = np.zeros(1 + FACE_SLOT_COUNT * stride, dtype="<f4")
     row[0] = count
     for index in range(count):
         start = 1 + index * stride
-        row[start:start + stride] = _vertices(subject=subjects[index], count=174)
+        row[start:start + stride] = _vertices(subject=subjects[index], count=vertices)
     return row.tobytes()
+
+
+def eye_packet(subjects):
+    return _surface_packet(subjects=subjects, vertices=174)
+
+
+def crowd_packet(subjects):
+    return _surface_packet(subjects=subjects, vertices=248)
 
 
 def mesh_packet(subjects):
