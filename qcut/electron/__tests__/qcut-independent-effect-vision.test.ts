@@ -210,10 +210,11 @@ describe("independent visual effects", () => {
 			initialFrame: "native",
 			signal: new AbortController().signal,
 		});
+		const compact = ["拽酷红眼", "迷茫"].includes(profile.name);
 		expect(stubs.landmarks).toHaveBeenCalledWith(
 			expect.objectContaining({
-				lumi: profile.name !== "拽酷红眼",
-				continuousDetection: profile.name === "拽酷红眼",
+				lumi: !compact,
+				continuousDetection: compact,
 				initialFrame: "timeline",
 			})
 		);
