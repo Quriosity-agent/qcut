@@ -1,3 +1,5 @@
+import { focusPaths } from "./focus-stream.js";
+import { openTint, tintAssets } from "./face-tint.js";
 import { drawMagnifier } from "./face-magnifier.js";
 import { checkProfiles, type EffectSelection } from "./availability.js";
 import { liquifyAssets } from "./liquify-assets.js";
@@ -46,6 +48,14 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (profile.kind === "face-tint") {
+				if (
+					!focusPaths({ mesh: true }) ||
+					!(await tintAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				if (!profile.streams.length) return profile.effectId;
+			}
 			if (
 				profile.kind === "face-scene" ||
 				(profile.kind === "face-liquify" && profile.overlay)
@@ -143,6 +153,16 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-tint")
+		return openTint({
+			profile,
+			width,
+			height,
+			values,
+			signal,
+			readFace,
+			faceAbsent,
+		});
 	if (profile.kind === "face-scene")
 		return openSceneStickers({
 			profile,
