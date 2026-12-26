@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { alignmentPaths, alignmentFiles } from "./effect-landmarks.js";
 import { createTrackerPool } from "./landmark-pool.js";
@@ -15,14 +15,39 @@ const SUBJECTS = 5;
 const ROW_BYTES = 5 * Float32Array.BYTES_PER_ELEMENT;
 const PACKET_SIZE = SUBJECTS * ROW_BYTES;
 
-export function focusPaths() {
+export function focusPaths({ detail = false }: { detail?: boolean } = {}) {
 	const paths = alignmentPaths({ includeDetector: false });
 	if (!paths) return;
-	const detector = join(dirname(paths.script), "effect_focus.py");
+	const { script, root } = paths;
+	const detector = join(dirname(script), "effect_focus.py");
 	if (!existsSync(detector)) return;
 	try {
-		const focusRoot = managedTrackerRoot({ feature: "effect-focus" });
-		if (focusRoot) return { ...paths, focusRoot, detector };
+		const feature = detail ? "effect-detail" : "effect-focus";
+		const modelRoot = managedTrackerRoot({ feature });
+		if (!modelRoot) return;
+		const files = [
+			detector,
+			...trackerFiles({ feature }).map(({ name }) => join(modelRoot, name)),
+		];
+		if (!detail)
+			return { ...paths, files, flags: ["--focus-models", modelRoot] };
+		const faceRoot = managedTrackerRoot({ feature: "effect-face" });
+		const refinement = join(dirname(script), "effect_detail.py");
+		const means = join(root, "extra-means-v1.npz");
+		if (!faceRoot || !existsSync(refinement) || !lstatSync(means).isFile())
+			return;
+		files.push(
+			refinement,
+			means,
+			...trackerFiles({ feature: "effect-face" }).map(({ name }) =>
+				join(faceRoot, name)
+			)
+		);
+		return {
+			...paths,
+			files,
+			flags: ["--detail-models", modelRoot, "--effect-models", faceRoot],
+		};
 	} catch {
 		return;
 	}
@@ -57,6 +82,7 @@ export function decodeFocus({ bytes }: { bytes: Buffer }) {
 }
 
 export function startFocus({
+	detail = false,
 	width,
 	height,
 	signal,
@@ -64,13 +90,16 @@ export function startFocus({
 	width: number;
 	height: number;
 	signal: AbortSignal;
+	detail?: boolean;
 }) {
-	const paths = focusPaths();
+	const paths = focusPaths({ detail });
 	if (!paths)
 		throw new Error(
-			"Install the beauty runtime and effect-focus in Model Manager."
+			detail
+				? "Install effect-detail in Model Manager."
+				: "Install the beauty runtime and effect-focus in Model Manager."
 		);
-	const { python, script, root, focusRoot, detector } = paths;
+	const { python, script, root } = paths;
 	const args = [
 		"-B",
 		"-s",
@@ -79,23 +108,24 @@ export function startFocus({
 		String(height),
 		root,
 		"--managed-frames",
-		"--focus-models",
-		focusRoot,
+		...paths.flags,
 	];
 	const files = [
 		python,
 		script,
-		detector,
+		...paths.files,
 		...alignmentFiles.map(([name]) => join(root, name)),
-		...trackerFiles({ feature: "effect-focus" }).map(({ name }) =>
-			join(focusRoot, name)
-		),
 	];
 	const key = JSON.stringify([
 		args,
 		files.map((file) => visionFileIdentity({ file })),
 	]);
-	const sample = landmarkSampler({ width, height, lumi: true });
+	const sample = landmarkSampler({
+		width,
+		height,
+		lumi: true,
+		multiFace: detail,
+	});
 	const worker = acquireLandmarks({
 		python,
 		args,
