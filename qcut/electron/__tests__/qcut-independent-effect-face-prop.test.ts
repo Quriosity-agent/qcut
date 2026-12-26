@@ -25,6 +25,11 @@ const request = ({ seconds }: { seconds: number }) => ({
 	seconds,
 });
 
+const calibration = vi.hoisted(() => vi.fn(() => false));
+vi.mock("../qcut-independent-effect/effect-landmarks.js", () => ({
+	landmarkPaths: () => undefined,
+	hasSceneCamera: calibration,
+}));
 const video = vi.hoisted(() => ({
 	available: vi.fn(async () => true),
 	close: vi.fn(async () => {}),
@@ -166,6 +171,18 @@ describe("tracked face props", () => {
 				})
 			).toThrow("camera");
 		}
+	});
+
+	it("requires a scene calibration in addition to all sprite strips", async () => {
+		const effectIds = new Set(
+			FACE_PROP_PROFILES.filter((p) => p.kind === "face-scene").map(
+				(p) => p.effectId
+			)
+		);
+		expect(effectIds.size).toBeGreaterThan(0);
+		expect(await availableFaceProps({ effectIds })).toEqual(new Set());
+		calibration.mockReturnValueOnce(true);
+		expect(await availableFaceProps({ effectIds })).toEqual(effectIds);
 	});
 
 	it("checks every required strip and advertises only installed packages", async () => {
