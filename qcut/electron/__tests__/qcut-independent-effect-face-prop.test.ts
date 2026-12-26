@@ -28,6 +28,7 @@ const request = ({ seconds }: { seconds: number }) => ({
 const calibration = vi.hoisted(() => vi.fn(() => false));
 vi.mock("../qcut-independent-effect/effect-landmarks.js", () => ({
 	landmarkPaths: () => undefined,
+	alignmentPaths: () => undefined,
 	hasSceneCamera: calibration,
 }));
 const video = vi.hoisted(() => ({
