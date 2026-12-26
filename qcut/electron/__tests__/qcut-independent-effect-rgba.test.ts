@@ -12,11 +12,17 @@ function chunk({ type, data }: { type: string; data: Buffer }) {
 function fixture({
 	rows,
 	bitDepth = 8,
+	width = 2,
+	height = 2,
 }: {
 	rows: number[];
 	bitDepth?: 8 | 16;
+	width?: number;
+	height?: number;
 }) {
 	const header = Buffer.from("00000002000000020806000000", "hex");
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
 	header[8] = bitDepth;
 	const compressed = deflateSync(Buffer.from(rows));
 	return Buffer.concat([
@@ -67,6 +73,48 @@ describe("pinned straight-alpha animation frames", () => {
 		expect(await decodeLayerPng({ ...options, highByte: true })).toEqual(
 			expected
 		);
+	});
+	it.each([
+		{ height: 1, alpha: 0 },
+		{ height: 2, alpha: 255 },
+		{ height: 2, alpha: 64 },
+	])("expands uniform 1 x $height frames at alpha $alpha only on opted-in tracks", async ({
+		height,
+		alpha,
+	}) => {
+		const row = [0, 130, 200, 100, alpha];
+		const png = fixture({
+			width: 1,
+			height,
+			rows: height === 1 ? row : [...row, ...row],
+		});
+		const options = { png, width: 13, height: 12, signal };
+		await expect(decodeLayerPng(options)).rejects.toThrow(/format/);
+		const color =
+			alpha === 0
+				? [0, 0, 0, 0]
+				: alpha === 255
+					? row.slice(1)
+					: [33, 50, 25, 64];
+		expect(await decodeLayerPng({ ...options, uniformTiles: true })).toEqual(
+			Buffer.alloc(13 * 12 * 4, Buffer.from(color))
+		);
+	});
+	it("keeps size checks and rejects distinct texels in a compact frame", async () => {
+		const options = { width: 13, height: 12, signal, uniformTiles: true };
+		const png = fixture({ width: 1, rows: [0, 0, 0, 0, 255, 0, 0, 0, 0, 0] });
+		await expect(decodeLayerPng({ ...options, png })).rejects.toThrow(
+			/nonuniform/i
+		);
+		await expect(
+			decodeLayerPng({
+				...options,
+				png: fixture({ rows: [0, ...first, 0, ...first] }),
+			})
+		).rejects.toThrow(/format/);
+		await expect(
+			decodeLayerPng({ ...options, width: 8192, height: 8192, png })
+		).rejects.toThrow(/format/);
 	});
 	it("rejects high-byte conversion on eight-bit material", async () => {
 		const png = fixture({ rows: [0, ...first, 0, ...second] });
