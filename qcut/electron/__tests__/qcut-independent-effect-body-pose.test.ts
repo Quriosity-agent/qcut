@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import {
 	decodePose,
+	decodePairedPose,
 	posePaths,
 	preparePose,
 	startPose,
@@ -43,6 +44,28 @@ function sample() {
 	return packet;
 }
 describe("effect skeleton packets", () => {
+	it("validates two fixed-length slots without treating padding as another subject", () => {
+		const one = sample(),
+			empty = Buffer.alloc(304);
+		const two = Buffer.from(one);
+		two.writeFloatLE(0.375, 16);
+		const pair = decodePairedPose({ packet: Buffer.concat([one, two]) });
+		expect(pair?.points[0].x).toBe(0.75);
+		expect(pair?.secondary?.points[0].x).toBe(0.375);
+		expect(decodePairedPose({ packet: Buffer.concat([one, empty]) })).toEqual(
+			decodePose({ packet: one })
+		);
+		expect(decodePairedPose({ packet: Buffer.alloc(608) })).toBeNull();
+		two.writeFloatLE(NaN, 16);
+		for (const packet of [
+			one,
+			Buffer.alloc(609),
+			Buffer.concat([empty, one]),
+			Buffer.concat([one, two]),
+		]) {
+			expect(() => decodePairedPose({ packet })).toThrow(/skeleton/);
+		}
+	});
 	it("keeps the rectangle and all 18 landmarks in bottom-left coordinates", () => {
 		const pose = decodePose({ packet: sample() });
 		expect(pose?.rect).toEqual({ x: 0.25, y: 0, width: 0.5, height: 1 });
