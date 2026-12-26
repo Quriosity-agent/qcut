@@ -2,7 +2,11 @@ import { alphaCut } from "./layer-alpha.js";
 import { layerAnimation } from "./layer-animation.js";
 import { fragment } from "./seek-graph.js";
 import { blendFill, fillSticker, type FaceFill } from "./face-fill.js";
-import { faceLayer, type TrackedLayer } from "./face-layer.js";
+import {
+	transformFaceLayer,
+	faceLayer,
+	type TrackedLayer,
+} from "./face-layer.js";
 
 export function fanClock() {
 	// Projected origin of the authored layer before the first detection.
@@ -49,7 +53,7 @@ export function fanLayers({
 	const [speed, size, opacity] = controls.map(Math.fround);
 	const factor = 0.5 + size * 1.5;
 	const aspect = width / height;
-	const depth = aspect / Math.tan((19.8 * Math.PI) / 180);
+
 	const rotation = layerAnimation({ animation, subdivisions: 10 })({
 		name: "LumiAnimSeqFace_4103-effect0#rotation#number",
 	});
@@ -76,26 +80,13 @@ export function fanLayers({
 		angle,
 	});
 	const spin = fanClock();
-	const mixed = graph.stage({
-		source: fragment({ bytes: layer })
-			.replace(
-				"uniform mat4 u_mvMat;",
-				"uniform float distanceZ;\n#define u_mvMat mat4(qClock.xy,0.,0.,qClock.zw,0.,0.,0.,0.,1.,0.,qExtra.xy,-distanceZ,1.)\n"
-			)
-			.replace(
-				"uniform mat4 u_pMat;",
-				"uniform vec2 lens;\n#define u_pMat mat4(lens.x,0.,0.,0.,0.,lens.y,0.,0.,0.,0.,0.,0.,0.,0.,-1.,5.)\n"
-			),
-		inputs: { u_sourceTexture: cut, u_baseTexure: blades },
-		uniforms: {
-			distanceZ: depth,
-			lens: [aspect / depth, 1 / depth],
-			u_hasTrs: 1,
-			u_hasSourceTexture: 1,
-			u_hasBaseTexture: 1,
-			u_hasBlend: 1,
-			u_alpha: 1,
-		},
+	const mixed = transformFaceLayer({
+		graph,
+		width,
+		height,
+		layer,
+		front: cut,
+		base: blades,
 		clock: (f) => spin({ angle: angle(f), aspect, camera: current()?.camera }),
 	});
 	const body = faceLayer({
