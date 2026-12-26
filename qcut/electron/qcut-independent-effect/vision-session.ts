@@ -121,14 +121,16 @@ export async function availableVision(selection: EffectSelection = {}) {
 				enabled.add(profile.effectId);
 		}
 	}
-	if (follows.length && focusPaths()) {
+	if (follows.length) {
 		const cameras = await checkProfiles({
 			profiles: follows,
 			selection,
-			check: async ({ profile }) =>
-				(await hasFollowCamera({ profile, signal: selection.signal }))
+			check: async ({ profile }) => {
+				if (!focusPaths({ detail: profile.layout === "push" })) return;
+				return (await hasFollowCamera({ profile, signal: selection.signal }))
 					? profile.effectId
-					: undefined,
+					: undefined;
+			},
 		});
 		for (const id of cameras) enabled.add(id);
 	}
@@ -196,7 +198,8 @@ export function openVisionSession({
 	let face: ReturnType<typeof startLandmarks> | undefined;
 	let body: ReturnType<typeof startPose> | undefined;
 	try {
-		if (profile.kind === "face-follow") focus = startFocus(options);
+		if (profile.kind === "face-follow")
+			focus = startFocus({ ...options, detail: profile.layout === "push" });
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
 				multiFace: multiFaceEnabled({ effectId: profile.effectId }),
