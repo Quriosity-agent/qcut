@@ -46,6 +46,9 @@ vi.mock("../qcut-independent-effect/layer-video.js", () => ({
 vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
 	lumiBinary: async () => "test",
 }));
+vi.mock("../qcut-independent-effect/texture-asset.js", () => ({
+	readEffectAsset: async () => null,
+}));
 vi.mock("../qcut-independent-effect/seek-stream.js", () => ({
 	hasTextureSequences: ({ profile }: { profile: { requiresMatte: boolean } }) =>
 		!profile.requiresMatte,
@@ -162,7 +165,9 @@ describe("tracked face props", () => {
 				hammer.effectId,
 				tired.effectId,
 				...FACE_PROP_PROFILES.filter(
-					(p) => p.kind === "seek-face" && !p.requiresMatte
+					(p) =>
+						(p.kind === "seek-face" && !p.requiresMatte) ||
+						(p.kind === "face-echo" && p.motion === "orbit")
 				).map((p) => p.effectId),
 				...LUMI_FACE_PROFILES.filter((p) => !p.requiresMatte || p.clip).map(
 					(p) => p.effectId
