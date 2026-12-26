@@ -405,6 +405,40 @@ class MultiFaceTest(unittest.TestCase):
                          metadata=dict(yaw=[1], pitch=[2]), rolls=[3], identifier=4)
         self.other = {**self.face, "identifier": 7, "rolls": [5]}
 
+    def test_lumi_single_output_advances_hidden_cameras_and_drops_lost_ids(self):
+        from unittest.mock import Mock
+
+        class Camera:
+            def __call__(self, *, points):
+                self.age = 0 if points is None else self.age + 1
+                return np.full(12, self.age)
+
+        peers = [{**self.other, "identifier": i} for i in range(5, 9)]
+        group = {**self.face, "camera_peers": peers}
+        last = peers[-1]
+        detect = Mock(side_effect=[group, group, last, self.face, last, None, last, group, last])
+        frame = b'F' + bytes(4)
+        source = io.BytesIO(frame * 8 + b'R' + frame)
+        sink = io.BytesIO()
+        serve(source=source, sink=sink, width=1, height=1, detect=detect, camera=Camera(),
+              managed=True, lumi=True)
+        stride = 228 * 4
+        raw = sink.getvalue()
+        self.assertEqual(len(raw), stride * 9 + 1)
+        self.assertEqual(raw[8*stride:8*stride+1], b'R')
+        data = np.frombuffer(raw[:8*stride] + raw[-stride:], "<f4").reshape(9, 228)
+        np.testing.assert_array_equal(data[:, 216], [1, 2, 3, 1, 1, 0, 1, 1, 1])
+        np.testing.assert_array_equal(data[:, 215], [3, 3, 5, 3, 5, 0, 5, 3, 5])
+        detect.reset.assert_called_once_with()
+
+    def test_single_output_rejects_duplicate_or_excess_camera_peers(self):
+        for peers in [[self.face], [{**self.face, "identifier": i} for i in range(5, 10)]]:
+            sink = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, "slots"):
+                serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1, lumi=True,
+                      camera=lambda **_: None, detect=lambda **_: {**self.face, "camera_peers": peers})
+            self.assertFalse(sink.getvalue())
+
     def test_secondary_keeps_camera_on_promotion_and_resets_on_managed_reuse(self):
         from unittest.mock import Mock
 
