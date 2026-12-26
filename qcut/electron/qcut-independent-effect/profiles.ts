@@ -1,5 +1,6 @@
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { FOLLOW_PROFILES } from "./follow-presets.js";
+import { AVATAR_PROFILES } from "./avatar-presets.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import { TEMPLATE_PROFILES } from "./multi-input-plan.js";
@@ -119,6 +120,7 @@ const profiles = [
 	...LUMI_PRESETS,
 	...TEMPLATE_PROFILES,
 	...FACE_PROP_PROFILES,
+	...AVATAR_PROFILES,
 	...FOLLOW_PROFILES,
 	...LUMI_FACE_PROFILES,
 	...PORTRAIT_PROFILES,
