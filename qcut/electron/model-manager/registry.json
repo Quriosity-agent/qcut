@@ -1966,6 +1966,17 @@
 			"bytes": 224774,
 			"asset": "effect-focus-v1.onnx",
 			"member": ""
+		},
+		{
+			"id": "onnx-5585b4a5f8",
+			"format": "onnx",
+			"label": "特效视频人脸精修",
+			"group": "effect-detail",
+			"status": "validated",
+			"sha256": "5585b4a5f8b7f8e6358ad1a5ef92d0d3cdda67d8603475bb7dd529c3646f8b3f",
+			"bytes": 2728010,
+			"asset": "effect-detail-v1.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -2058,6 +2069,12 @@
 			"tag": "effect-focus-v1.0.0",
 			"sha256": "16a0cbac12e47b95d7ed245af17ced3d26d701ca8aaaafc0fb5e772e28d99bbc",
 			"bytes": 224774
+		},
+		{
+			"name": "effect-detail-v1.onnx",
+			"tag": "effect-detail-v1.0.0",
+			"sha256": "5585b4a5f8b7f8e6358ad1a5ef92d0d3cdda67d8603475bb7dd529c3646f8b3f",
+			"bytes": 2728010
 		}
 	],
 	"support": [
