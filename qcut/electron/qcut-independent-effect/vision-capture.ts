@@ -6,6 +6,10 @@ export type VisionProfile =
 	| (typeof FACE_PROP_PROFILES)[number]
 	| (typeof PORTRAIT_PROFILES)[number];
 
+export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
+	return profile.kind === "body-anchor" && profile.layout === "heart";
+}
+
 export function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (profile.kind === "seek-face" && profile.rig.detector === "periodic")
 		return { backend: "portrait", short: 128 } as const;
@@ -28,6 +32,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 	)
 		return { backend: "portrait-effect", short: 360 } as const;
 	switch (profile.kind) {
+		case "body-anchor":
 		case "rgb-outline":
 		case "backdrop-trail":
 		case "portrait-overlay":
