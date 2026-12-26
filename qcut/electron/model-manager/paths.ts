@@ -10,6 +10,7 @@ const versions = {
 	"effect-face": "v1.0.0",
 	"effect-body": "v1.0.0",
 	"effect-focus": "v1.0.0",
+	"effect-detail": "v1.0.0",
 } as const;
 
 export type ModelFeature = keyof typeof versions;
@@ -21,6 +22,7 @@ export function needsBeautyRuntime({ feature }: { feature: string }) {
 		feature === "filter-v51" ||
 		feature === "effect-face" ||
 		feature === "effect-focus" ||
+		feature === "effect-detail" ||
 		feature === "effect-body"
 	);
 }
@@ -35,6 +37,7 @@ export function includesModelPack({
 	if (feature === selected) return true;
 	if (feature === "beauty-runtime")
 		return needsBeautyRuntime({ feature: selected });
+	if (selected === "effect-detail") return feature === "effect-face";
 	return selected === "effect-body" && feature === "filter-scenes";
 }
 
