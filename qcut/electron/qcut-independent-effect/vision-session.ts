@@ -252,6 +252,8 @@ export function openVisionSession({
 				cameraLibrary,
 				compact: profile.compact,
 			});
+		else if (profile.kind === "face-eyes")
+			face = startMesh({ ...options, eyes: true });
 		else if (profile.kind === "face-tint")
 			face = startMesh({
 				...options,
