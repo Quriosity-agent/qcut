@@ -111,15 +111,21 @@ export const EFFECT_LAB_COMMANDS: Record<string, CommandDef> = {
 		description:
 			"Render an independent effect on a video or still image with QCut and FFmpeg",
 		flags: [
-			...nativeCommands["effect-lab-render"].flags.map((entry) =>
-				entry.name === "--input"
-					? {
-							...entry,
-							description:
-								"Primary video or still image. Stills run through the end of the effect window.",
-						}
-					: entry
-			),
+			...nativeCommands["effect-lab-render"].flags.map((entry) => {
+				if (entry.name === "--input")
+					return {
+						...entry,
+						description:
+							"Primary video or still image. Stills run through the end of the effect window.",
+					};
+				if (entry.name === "--output")
+					return {
+						...entry,
+						description:
+							"MP4 (H.264) or lossless MKV (FFV1 with alpha). Defaults to MP4.",
+					};
+				return entry;
+			}),
 			flag(
 				"--effect-input",
 				"string[]",
@@ -129,6 +135,7 @@ export const EFFECT_LAB_COMMANDS: Record<string, CommandDef> = {
 		examples: [
 			'qcut effect-lab render-independent --effect "马赛克" --adjust effects_adjust_blur=0.25 --input in.mp4 --output out.mp4',
 			'qcut effect-lab render-independent --effect "迷茫" --input portrait.png --duration 3 --output clip.mp4 --json',
+			'qcut effect-lab render-independent --effect "窗口叠层" --input layered.png --duration 2 --output overlay.mkv --json',
 			'qcut effect-lab render-independent --effect "悬空展示" --input a.mp4 --effect-input b.png --effect-input c.mp4 --output gallery.mp4',
 		],
 	}),
