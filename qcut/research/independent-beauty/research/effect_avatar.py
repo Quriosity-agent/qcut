@@ -247,7 +247,7 @@ class AvatarDriver:
         weights = self.motion.step(prediction=prediction, clock=clock, rate=rate)
         projected = restore_landmarks(prediction=prediction[-1], matrix=matrix)
         tracked = self.landmarks.step(points=projected, clock=clock)
-        return (weights, tracked[:106]) if clock else (None, landmarks)
+        return weights, tracked[:106] if clock else landmarks, bool(clock)
 
 
 def avatar_folder(*, flags):
@@ -293,11 +293,10 @@ class AvatarReader:
         if identifier != self.subject:
             self.sequence += 1
             self.subject = identifier
-        weights, points = self.driver.step(rgba=rgba, landmarks=result["camera_points"],
-                                           identifier=identifier)
+        weights, points, driven = self.driver.step(
+            rgba=rgba, landmarks=result["camera_points"], identifier=identifier)
         # The fallback pose uses the detector ID. A driven pose uses a one-based
         # sequence ID. If they coincide, the same camera history continues.
-        driven = weights is not None
         source = self.sequence if driven else identifier
         changed = source != self.source
         if changed:
@@ -310,8 +309,7 @@ class AvatarReader:
         if pose is not None:
             packet[0] = 2 if driven else 1
             packet[1:13] = pose
-            if driven:
-                packet[13:] = weights
+            packet[13:] = weights
         if not np.isfinite(packet).all():
             raise ValueError("nonfinite avatar packet")
         return packet.tobytes()
