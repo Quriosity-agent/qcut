@@ -13,6 +13,7 @@ import { BODY_SCENES } from "../qcut-independent-effect/body-scene-presets.js";
 import { BODY_TECH } from "../qcut-independent-effect/body-tech-presets.js";
 import { TRIGGER_PROFILES } from "../qcut-independent-effect/body-trigger-presets.js";
 import { BODY_ANCHORS } from "../qcut-independent-effect/body-anchor-presets.js";
+import { AVATAR_PROFILES } from "../qcut-independent-effect/avatar-presets.js";
 import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { independentEffectLibrary } from "../qcut-independent-effect/profiles.js";
@@ -69,10 +70,21 @@ vi.mock("../qcut-independent-effect/effect-landmarks.js", async (original) => ({
 	startLandmarks: stubs.landmarks,
 }));
 
+vi.mock("../qcut-independent-effect/avatar-stream.js", () => ({
+	avatarPaths: stubs.paths,
+	startAvatar: stubs.landmarks,
+}));
+vi.mock("../qcut-independent-effect/avatar-material.js", () => ({
+	avatarAssets: stubs.material,
+}));
+vi.mock("../qcut-independent-effect/avatar-scene.js", () => ({
+	openAvatar: stubs.face,
+}));
 vi.mock("../qcut-independent-effect/focus-stream.js", () => ({
 	focusPaths: () => undefined,
 }));
 const profiles = [
+	...AVATAR_PROFILES,
 	...FACE_PROP_PROFILES,
 	...LUMI_FACE_PROFILES,
 	...PORTRAIT_PROFILES,
@@ -239,6 +251,44 @@ describe("independent visual effects", () => {
 			})
 		).toThrow("Pose unavailable");
 		expect(abort).toHaveBeenCalledOnce();
+	});
+	it("passes the avatar driver observations to the renderer and clears them on loss", async () => {
+		const tracked = {
+			expressions: new Float32Array(52),
+			acquired: true,
+			camera: Array(12).fill(0),
+		};
+		const read = vi
+			.fn()
+			.mockResolvedValueOnce(tracked)
+			.mockResolvedValueOnce(null);
+		const close = vi.fn();
+		stubs.landmarks.mockReturnValue({ read, close });
+		const states: unknown[] = [];
+		stubs.face.mockImplementationOnce(
+			({ readAvatar }: { readAvatar: () => unknown }) => ({
+				draw: () => {
+					states.push(readAvatar());
+					return frame.input;
+				},
+				close: vi.fn(),
+			})
+		);
+		const profile = AVATAR_PROFILES[0];
+		const session = openVisionSession({
+			...options,
+			profile,
+			signal: new AbortController().signal,
+		});
+		await session.draw(frame);
+		await session.draw({ ...frame, seconds: 1 });
+		await session.close();
+		expect(states).toEqual([tracked, null]);
+		expect(stubs.landmarks).toHaveBeenCalledWith(
+			expect.objectContaining({ compact: profile.compact })
+		);
+		expect(close).toHaveBeenCalledOnce();
+		expect(stubs.mask).not.toHaveBeenCalled();
 	});
 	it("exposes the intersection of verified assets, inference and GPU support", async () => {
 		const vision = await availableVision();
