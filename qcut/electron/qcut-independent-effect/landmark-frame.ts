@@ -3,6 +3,13 @@ interface Canvas {
 	height: number;
 }
 
+export function validVisionSize({ width, height }: Canvas) {
+	return (
+		[width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 4096) &&
+		width * height <= 1920 * 1080
+	);
+}
+
 export function landmarkSize({
 	width,
 	height,
