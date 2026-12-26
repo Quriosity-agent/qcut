@@ -1977,6 +1977,17 @@
 			"bytes": 2728010,
 			"asset": "effect-detail-v1.onnx",
 			"member": ""
+		},
+		{
+			"id": "onnx-5d3fc34a4e",
+			"format": "onnx",
+			"label": "特效三维头像表情驱动",
+			"group": "effect-avatar",
+			"status": "validated",
+			"sha256": "5d3fc34a4e4106dc3702a7625a95735970ca5183c283dd09945ad373fe3332ed",
+			"bytes": 3100555,
+			"asset": "effect-avatar-v1.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -2087,6 +2098,12 @@
 			"tag": "effect-mesh-v1.0.0",
 			"sha256": "f9371c2ad9d8d9da3a411f398cba5ea6ea57f25bd366cec1ed3f95507d8e4adf",
 			"bytes": 1072
+		},
+		{
+			"name": "effect-avatar-v1.onnx",
+			"tag": "effect-avatar-v1.0.0",
+			"sha256": "5d3fc34a4e4106dc3702a7625a95735970ca5183c283dd09945ad373fe3332ed",
+			"bytes": 3100555
 		}
 	],
 	"support": [
