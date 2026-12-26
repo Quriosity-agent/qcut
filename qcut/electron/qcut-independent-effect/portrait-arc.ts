@@ -2,7 +2,7 @@ import { fragment } from "./seek-graph.js";
 import { layerGraph } from "./layer-composition.js";
 import { bodyFrameTime } from "./body-anchor-motion.js";
 import { seekSeconds } from "./effect-clock.js";
-import { contourPasses, shiftedColor, sweepAngle } from "./portrait-contour.js";
+import { angularContour, sweepAngle } from "./portrait-contour.js";
 import type { PORTRAIT_ARCS } from "./portrait-arc-presets.js";
 
 type Arc = (typeof PORTRAIT_ARCS)[number];
@@ -58,28 +58,12 @@ export function portraitArcGraph({
 }) {
 	const graph = layerGraph({ width, height });
 	const motion = arcMotion({ profile, values, frameRate });
-	const { outline, blur } = contourPasses({ graph, shaders, width, height });
-	const edge = graph.stage({
-		source: fragment({ bytes: shaders[4] }),
-		inputs: { u_edgeTex: outline, u_colorTex: 0 },
-		uniforms: { colorOrRamp: 1, lineColor: [1, 0.99999, 0.99999, 1] },
-	});
-	const glow = blur({
-		input: edge,
-		radius: 2.3,
-		intermediate: { width: 720, height: 1280 },
-	});
-	const beam = graph.stage({
-		source: fragment({
-			bytes: shaders[5],
-			replace: { radian: "qClock.x", lineAlpha: "qClock.y" },
-		}),
-		inputs: { u_OriTex: edge, u_BlurTex: glow, mattingTex: -1 },
-		uniforms: {
-			circleCenter: [0, 0],
-			bloomIntensity: 1.54,
-			bloomColor: shiftedColor({ rgb: [168, 230, 200], hue: motion.hue }),
-		},
+	const { beam } = angularContour({
+		graph,
+		shaders,
+		width,
+		height,
+		hue: motion.hue,
 		clock: motion.sweep,
 	});
 	const burst = graph.stage({
