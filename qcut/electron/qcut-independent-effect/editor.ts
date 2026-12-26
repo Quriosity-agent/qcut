@@ -1,3 +1,4 @@
+import { prepareCatalogVision } from "./vision-warmup.js";
 import { BASS_EFFECT_ID } from "./bass-spectrum.js";
 import {
 	recentHistoryFrame,
@@ -22,7 +23,14 @@ import {
 
 export async function independentEditorStatus(): Promise<JianyingEffectRuntimeStatus> {
 	const { effects, categories } = await discoverIndependentEffects();
-	const availableCount = effects.filter((effect) => effect.supported).length;
+	const available = effects.filter((effect) => effect.supported);
+	const availableCount = available.length;
+	void prepareCatalogVision({
+		available: new Set(available.map((effect) => effect.effectId)),
+	}).catch(() => {
+		/* A failed warmup must not hide the rest of the library. */
+	});
+
 	return {
 		state: "ready",
 		platform: process.platform,
