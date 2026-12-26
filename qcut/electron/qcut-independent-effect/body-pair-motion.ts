@@ -9,8 +9,13 @@ interface Settings {
 	values: readonly (number | undefined)[];
 }
 function indices({ profile, seconds }: { profile: Pair; seconds: number }) {
+	// The orbit clock is already retimed from a microsecond timestamp. Its local seek keeps the remaining fraction.
+	const seek =
+		profile.layout === "orbit"
+			? { seconds: 0, startOffset: seconds }
+			: { seconds };
 	return profile.streams.map(({ fps, strips }) =>
-		sequenceFrameIndex({ seconds, profile: { fps, frames: strips[0].frames } })
+		sequenceFrameIndex({ ...seek, profile: { fps, frames: strips[0].frames } })
 	);
 }
 
