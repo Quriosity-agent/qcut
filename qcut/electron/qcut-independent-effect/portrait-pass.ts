@@ -30,12 +30,13 @@ export function predictedPortraitSeconds({
 	const earlier = hostTimestamp({ seconds: (frame - 2) / frameRate });
 	return 2 * previous - earlier - 0.2;
 }
-export function screenParams({
-	width,
-	height,
+export { screenParams } from "./seek-edge-pass.js";
+export function portraitProgress({
+	seconds,
+	duration,
 }: {
-	width: number;
-	height: number;
+	seconds: number;
+	duration: number;
 }) {
-	return [width, height, 1 + 1 / width, 1 + 1 / height];
+	return portraitSeconds({ seconds }) / Math.max(2.8, duration);
 }
