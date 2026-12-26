@@ -6,6 +6,35 @@ import {
 } from "./animation-literal.js";
 import { layerChannels } from "./layer-animation.js";
 
+export function attributePlayback({
+	duration,
+	speed,
+}: {
+	duration: number;
+	speed: number;
+}) {
+	if (
+		!Number.isFinite(duration) ||
+		duration <= 0 ||
+		!(speed >= 0 && speed <= 1)
+	)
+		throw new RangeError("Invalid animation interval.");
+	const rate = Math.fround(speed);
+	const period =
+		duration *
+		(rate < 0.33 ? 2 - rate / 0.33 : 1 - (0.5 * (rate - 0.33)) / 0.67);
+	return ({ seconds }: { seconds: number }) => {
+		if (!Number.isFinite(seconds) || seconds < 0)
+			throw new RangeError("Invalid animation time.");
+		const t = Math.round(seconds * 1e6) / 1e6;
+		// Color selection wraps on the exact interval. Keyframes include a 1ms tail.
+		return {
+			cycle: Math.floor(t / period),
+			progress: (t % (period + 0.001)) / (period + 0.001),
+		};
+	};
+}
+
 export function attributeChannels({
 	animation,
 	name = "ae_attribute",
