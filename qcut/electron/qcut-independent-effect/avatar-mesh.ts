@@ -167,7 +167,13 @@ type Part = ReturnType<typeof avatarPart>;
 const stride = 11;
 const atlasWidth = 1024;
 
-export function avatarMesh({ parts }: { parts: readonly Part[] }) {
+export function avatarMesh({
+	parts,
+	rigid = false,
+}: {
+	parts: readonly Part[];
+	rigid?: boolean;
+}) {
 	const vertices = parts.reduce((n, p) => n + p.surface.n, 0);
 	const count = parts.reduce((n, p) => n + p.surface.indices.length, 0);
 	const entries = parts.reduce(
@@ -176,7 +182,7 @@ export function avatarMesh({ parts }: { parts: readonly Part[] }) {
 	);
 	check(
 		parts.length > 0 &&
-			parts.length <= 3 &&
+			parts.length <= (rigid ? 48 : 3) &&
 			vertices <= 65536 &&
 			count <= 1048576
 	);
@@ -196,19 +202,21 @@ export function avatarMesh({ parts }: { parts: readonly Part[] }) {
 		cursor = vertices * stride;
 	for (const [part, { surface, morphs }] of parts.entries()) {
 		const { attr, n, normals, uv, positions } = surface;
-		check(attr.tangent !== undefined);
+		check(rigid ? !attr.skin && !morphs.length : attr.tangent !== undefined);
 		for (const { ids } of morphs) for (const id of ids) offsets[first + id]++;
 		for (let i = 0; i < n; i++) {
 			const id = first + i;
 			const dst = id * stride;
-			const tangent = i * attr.stride + attr.tangent;
+			const tangent = i * attr.stride + (attr.tangent ?? 0);
 			for (let k = 0; k < 3; k++) {
 				points.writeFloatLE(positions[3 * i + k], 16 * id + 4 * k);
 				data[dst + k] = normals[3 * i + k];
 			}
 			points.writeFloatLE(part, id * 16 + 12);
-			for (let k = 0; k < 4; k++)
-				data[dst + k + 3] = surface.vertices[tangent + k];
+			if (attr.tangent !== undefined) {
+				for (let k = 0; k < 4; k++)
+					data[dst + k + 3] = surface.vertices[tangent + k];
+			}
 			data[dst + 7] = uv[2 * i];
 			data[dst + 8] = uv[2 * i + 1];
 			data[dst + 9] = cursor;
