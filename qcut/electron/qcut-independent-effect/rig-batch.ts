@@ -9,6 +9,7 @@ import { cameraTransforms, rigTransforms } from "./scene-rig.js";
 import type { AnimatedHierarchy } from "./rig-binding.js";
 
 export interface DrawPart {
+	start?: number;
 	node: number;
 	color: number;
 	bytes: Buffer;
@@ -58,14 +59,16 @@ export function rigBatch({
 		pixels.byteOffset,
 		pixels.byteLength / 4
 	);
+	const pending = new Map<number, number>();
 	const palette: Joint[] = [];
 	let first = 0,
 		cursor = 0;
-	for (const { node, color, bytes } of parts) {
+	for (const { node, color, bytes, start } of parts) {
 		const model = sources.get(bytes);
 		check(!!model);
 		const { plane, skin } = model;
 		const row = palette.length;
+		if (start) pending.set(row, start);
 		palette.push({ id: node });
 		if (skin) {
 			for (const { name, inverseBind } of skin.bones) {
@@ -99,7 +102,13 @@ export function rigBatch({
 	check(rows > 0 && rows <= 512);
 	const hidden = new Float32Array(rows * 4);
 	let state = hidden;
-	function update({ camera }: { camera?: readonly number[] }) {
+	function update({
+		camera,
+		time = 0,
+	}: {
+		camera?: readonly number[];
+		time?: number;
+	}) {
 		if (!camera) {
 			state = hidden;
 			return;
@@ -113,6 +122,8 @@ export function rigBatch({
 				});
 		}
 		state = cameraTransforms({ camera, local: matrices });
+		for (const [row, start] of pending)
+			if (time < start) state[row * 12 + 11] = 0;
 	}
 	return {
 		geometry: { points, indices, indexBytes: wide ? (4 as const) : undefined },
@@ -132,6 +143,7 @@ uniform vec2 lens;
 out vec2 varTexcoord0,varScreenCoord;
 out vec3 varWorldPosition,varWorldNormal,varModelPos;
 flat out int part;
+flat out float orientation;
 mat4 affine(int j){
  int i=j*3;
  return transpose(mat4(transforms[i],transforms[i+1],transforms[i+2],vec4(0.,0.,0.,1.)));
@@ -149,6 +161,7 @@ void main(){
  surface=mat4(0.);
  for(int j=0;j<4;j++)surface+=affine(row+1+int(attributeValue(i+8+j)))*attributeValue(i+12+j);
  }
+ orientation=skin?determinant(mat3(surface)):1.;
  vec3 world=(surface*p).xyz;
  float w=-world.z;
  gl_Position=vec4(world.xy*lens,1.00001991*w-.20000199,w);
