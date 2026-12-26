@@ -577,4 +577,168 @@ export const BODY_MOUNTS = [
 		"needsPose": false,
 		"needsFace": true,
 	},
+	{
+		"family": "portrait-effect",
+		"kind": "body-mount",
+		"effectId": "7399498328360160547",
+		"name": "科技氛围 III",
+		"resourceId": "6983927792010269214",
+		"packageHash": "18b3bda40cab7eaa23fd8b821df29778",
+		"category": "34204",
+		"vip": false,
+		"defaultDurationMs": 5000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"script": {
+			"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+			"size": 45419,
+			"sha256":
+				"a50979df6de64b7f76621b4c7b5a4cd118c037ea37bc2c4cf1fe0f140421b5ed",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"4db18ee0fd7b93b3e3d1b8711cd30ff4",
+					"shaderGLES",
+					"65511fca596e68f8e6ce308d937fff87.frag",
+				],
+				"size": 2500,
+				"sha256":
+					"d584b2896ff0ae4d95c96690728263cbe37353094ad3dcfd06b8d68e433d18e2",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"8194ba7e53dcc6f930a69eea8315a59e",
+					"shaderGLES",
+					"a4c5d1cac2ba5458516e574ac291b3e9.frag",
+				],
+				"size": 2690,
+				"sha256":
+					"5dc57dd8da0a860bf2a7769503f4f1cf3e522c9f159b0df5e6d0e7623e75775b",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"8b378243344f465fb01412c0c50d4d64",
+					"shaderGLES",
+					"9c1533791873be085e52a641256eafe1.frag",
+				],
+				"size": 735,
+				"sha256":
+					"9b8f0fdd67008beb358927a01d309b43656d47a53ff28fd5e01797e67e7397c8",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"8dfa1e2f35b7e6dd2216c4e323aac0ad",
+					"shaderGLES",
+					"5697f881e08d16011647f96730b653ed.frag",
+				],
+				"size": 914,
+				"sha256":
+					"4c1cb9fcf05520d048b009e54bf1e7a60cb547a4f602eaa4abe657e4a9c4fbb2",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"e29a454f1e6298861ef37c4d90fb3228",
+					"shaderGLES",
+					"8ffdd852d764ae04e33e5e9f2c5df4c7.frag",
+				],
+				"size": 735,
+				"sha256":
+					"9b8f0fdd67008beb358927a01d309b43656d47a53ff28fd5e01797e67e7397c8",
+			},
+		],
+		"streams": [
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/6-Triangle",
+						"prefix": "6-Triangle_",
+						"digits": 5,
+						"width": 400,
+						"height": 400,
+						"frames": 20,
+						"size": 314227,
+						"sha256":
+							"4609328603e8aaace84fe51bc0c7a5e7f5465663475ab00f9fd9aacf72173f44",
+						"startIndex": 11,
+					},
+				],
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/7-sanjiao",
+						"prefix": "7-sanjiao_",
+						"digits": 5,
+						"width": 360,
+						"height": 640,
+						"frames": 18,
+						"size": 157531,
+						"sha256":
+							"cd8cde6173d378896e975244ae7b5e6e4a2fba9b4880e236f3929f5c7021ef23",
+						"startIndex": 231,
+					},
+				],
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/8-zc",
+						"prefix": "8-zc_",
+						"digits": 5,
+						"width": 360,
+						"height": 640,
+						"frames": 49,
+						"size": 1158931,
+						"sha256":
+							"31d7e1313f37a659f47dcd988adb46551e6b050045c9a6a8e0878fcd3d471440",
+						"startIndex": 263,
+					},
+				],
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/Arrow",
+						"prefix": "Arrow_",
+						"digits": 5,
+						"width": 256,
+						"height": 256,
+						"frames": 22,
+						"size": 117463,
+						"sha256":
+							"65a2aa06a65869a9d4a64e14458a4b60f6ba4008967b4713d2456e92e7b389cb",
+						"startIndex": 5,
+					},
+				],
+				"paletteAlpha": true,
+			},
+		],
+		"layout": "arrows",
+		"needsPose": true,
+		"needsFace": true,
+	},
 ] as const;
