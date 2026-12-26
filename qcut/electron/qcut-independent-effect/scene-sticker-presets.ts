@@ -305,4 +305,126 @@ export const SCENE_STICKERS: readonly SceneStickerProfile[] = [
 		"layout": "bunny",
 		"sceneCamera": "sprite",
 	},
+	{
+		"family": "face-prop",
+		"kind": "face-scene",
+		"effectId": "7399496262866750735",
+		"name": "五星好评",
+		"resourceId": "7176947440350663223",
+		"packageHash": "057772cfb6b16940badb9b3e9e6669a8",
+		"category": "27966",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_intensity",
+		"defaultValue": 1,
+		"secondarySlider": "effects_adjust_size",
+		"secondaryDefault": 0.33333333333,
+		"extraControls": [
+			{
+				"key": "effects_adjust_vertical_shift",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_background_animation",
+				"defaultValue": 1,
+			},
+			{
+				"key": "effects_adjust_filter",
+				"defaultValue": 1,
+			},
+		],
+		"streams": [
+			{
+				"fps": 16,
+				"hold": true,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/5x",
+						"prefix": "5x_",
+						"digits": 3,
+						"width": 848,
+						"height": 293,
+						"frames": 22,
+						"size": 417787,
+						"sha256":
+							"69b0c275e0b6de7f6de0486ffe2cc45dba9a1d6d396bf77688c843d8e4b14836",
+						"startIndex": 5,
+					},
+				],
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 16,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/xia",
+						"prefix": "xia_",
+						"digits": 3,
+						"width": 1069,
+						"height": 622,
+						"frames": 68,
+						"size": 6075758,
+						"sha256":
+							"3a852d18c0a8f8e59add72a63865cc79a93efed92c9e9032be8db571251c667f",
+					},
+				],
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 16,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/xx",
+						"prefix": "xx_",
+						"digits": 3,
+						"width": 960,
+						"height": 1280,
+						"frames": 44,
+						"size": 293986,
+						"sha256":
+							"a7c042fee19222944bf9fcac76007e30b4fb1581fd7f365c4479e2fb8a63d8c2",
+					},
+				],
+				"paletteAlpha": true,
+			},
+		],
+		"sceneCamera": "sprite",
+		"layout": "stars",
+		"color": {
+			"fragment": {
+				"size": 982,
+				"sha256":
+					"23258235f820d4faa29951df55bf8d61ff06318715c58194fdfb49eca299dac7",
+				"file":
+					"AmazingFeature/Library/ShaderData/6a3058c6432f4a5aa25f48d28526c048/shaderGLES/c325a2326193b33d64d9702d3e3004ab.frag",
+			},
+			"animation": {
+				"size": 7089,
+				"sha256":
+					"bf73a33956e43f0dc65ad0cefd2e536b4fadba53165d0e0e8d8b0865423db66d",
+				"file": "AmazingFeature/lua/SeekModeScript.lua",
+			},
+			"stages": [
+				{
+					"size": 219,
+					"sha256":
+						"5811d5164a1f50b609a12f8795c8375811dc5c5274ce1ed0d04f344cecc8e496",
+					"file":
+						"AmazingFeature/Library/ShaderData/6fa1a991fbaf6460c842d40dc425e77e/shaderGLES/c01a867758a76097c5ae95640bfee150.frag",
+				},
+			],
+			"textures": [
+				{
+					"size": 245585,
+					"sha256":
+						"3dc5185893342436cd3f4931ab6c7517558b8f81c27c3dd8a8c1db094d3539b7",
+					"name": "u_lut",
+					"width": 512,
+					"height": 512,
+					"file": "AmazingFeature/image/filter.png",
+				},
+			],
+		},
+	},
 ];
