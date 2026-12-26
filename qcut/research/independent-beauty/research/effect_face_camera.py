@@ -149,7 +149,7 @@ class FaceCamera:
         self.guess = None
         self.frames = 0
 
-    def _solve(self, *, image):
+    def _solve(self, *, image, snap=False):
         import cv2
 
         if self.guess is None:
@@ -176,13 +176,16 @@ class FaceCamera:
         incoming = np.array([*angles, tx + 0.1, ty, tz], np.float32)
         if not np.isfinite(incoming).all():
             return None
-        weight = np.exp(-np.sqrt(np.abs(incoming - self.previous) / _SCALES))
-        self.previous = weight * self.previous + (1 - weight) * incoming
+        if snap:
+            self.previous = incoming
+        else:
+            weight = np.exp(-np.sqrt(np.abs(incoming - self.previous) / _SCALES))
+            self.previous = weight * self.previous + (1 - weight) * incoming
         self.frames += 1
         self.guess = rvec, tvec
         return _transform(state=self.previous)
 
-    def __call__(self, *, points, algorithm_size=None):
+    def __call__(self, *, points, algorithm_size=None, snap=False):
         if points is None:
             self.reset()
             return None
@@ -209,7 +212,7 @@ class FaceCamera:
         result = None
         if np.linalg.matrix_rank(image - pivot) == 2:
             try:
-                result = self._solve(image=image)
+                result = self._solve(image=image, snap=snap)
             except cv2.error:
                 pass
         if result is None:
