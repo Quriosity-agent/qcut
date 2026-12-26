@@ -1,4 +1,5 @@
 import { focusPaths } from "./focus-stream.js";
+import { headAssets, openHeadRig } from "./head-rig.js";
 import { maskAssets, openFaceMask } from "./face-mask.js";
 import { openPanel, panelAssets } from "./face-panel.js";
 import { eyeAssets, openEyeMaterial } from "./eye-material.js";
@@ -78,6 +79,7 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			}
 			if (
 				profile.kind === "face-scene" ||
+				profile.kind === "face-rig" ||
 				profile.kind === "face-panel" ||
 				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
 				(profile.kind === "face-tint" && profile.layout === "red") ||
@@ -91,6 +93,10 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				!(await panelAssets({ profile, signal: selection.signal }))
 			)
 				return;
+			if (profile.kind === "face-rig")
+				return (await headAssets({ profile, signal: selection.signal }))
+					? profile.effectId
+					: undefined;
 			if (profile.kind === "face-liquify") {
 				if (!(await liquifyAssets({ profile }))) return;
 				if (!profile.overlay) return profile.effectId;
@@ -181,6 +187,15 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-rig")
+		return openHeadRig({
+			profile,
+			width,
+			height,
+			signal,
+			readFace,
+			faceAbsent,
+		});
 	if (profile.kind === "face-mask")
 		return openFaceMask({
 			profile,
