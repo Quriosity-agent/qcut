@@ -16,7 +16,13 @@ function run({
 	payload = Buffer.alloc(0),
 }: {
 	file: string;
-	texture?: Record<string, number | boolean>;
+	texture?: {
+		width?: number;
+		height?: number;
+		stream?: boolean;
+		yuv420p?: boolean;
+		packed?: boolean;
+	};
 	payload?: Buffer;
 }) {
 	const descriptor = Buffer.from(
