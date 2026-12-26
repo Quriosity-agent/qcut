@@ -73,8 +73,14 @@ export function billboardGraph({
 		...graph,
 		indices: ({ seconds }: { seconds: number }) => ({
 			clips: [],
-			streams: profile.streams.map(({ fps, strips: [{ frames }] }) =>
-				sequenceFrameIndex({ profile: { frames, fps }, seconds })
+			streams: profile.streams.map(({ fps, strips: [{ frames }] }, layer) =>
+				sequenceFrameIndex({
+					profile: { frames, fps },
+					seconds:
+						layer === 0 && seconds > 1.875
+							? 1.875 + ((seconds - 1.875) % 3)
+							: seconds,
+				})
 			),
 		}),
 	};
