@@ -41,10 +41,12 @@ export function rigSurface({
 	bytes,
 	view = false,
 	clip = "",
+	skinned = false,
 }: {
 	bytes: Buffer;
 	view?: boolean;
 	clip?: string;
+	skinned?: boolean;
 }) {
 	let body = materialGlsl({ bytes })
 		.replace(/\bvarying\b/g, "in")
@@ -56,13 +58,14 @@ export function rigSurface({
 		);
 	return `#version 410 core
  flat in int part;
+ ${skinned ? "flat in float orientation;" : ""}
  uniform float rigDraw;
  out vec4 pixel;
  #define gl_FragColor pixel
  #define texture2D texture
  ${body}
  void main(){
- if(!gl_FrontFacing)discard;
+ if(${skinned ? "gl_FrontFacing==(orientation<0.)" : "!gl_FrontFacing"})discard;
  ${clip}
  renderPart();
  }`;
