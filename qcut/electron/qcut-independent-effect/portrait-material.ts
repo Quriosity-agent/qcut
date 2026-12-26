@@ -345,7 +345,11 @@ export async function openPortrait({
 	);
 	if (profile.kind === "portrait-stroke" && profile.layout === "ink")
 		premultiplyInk({ pixels });
-	if (profile.kind === "body-trail") premultiplyRgba({ pixels });
+	if (
+		profile.kind === "body-trail" ||
+		(profile.kind === "portrait-stroke" && profile.layout === "chant")
+	)
+		premultiplyRgba({ pixels });
 	const step = historyStep({ frameRate });
 	const plane = Buffer.alloc(uploadMatte ? maskWidth * maskHeight * 4 : 0);
 	const expanded = new Uint32Array(
