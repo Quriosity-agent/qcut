@@ -14,6 +14,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 			profile.kind === "body-emitter" ||
 			profile.kind === "body-scene") &&
 			profile.needsPose) ||
+		profile.kind === "portrait-scan" ||
 		profile.kind === "body-geometry" ||
 		profile.kind === "body-electric" ||
 		profile.kind === "body-wave" ||
@@ -63,6 +64,8 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		case "body-electric":
 		case "portrait-neon":
 		case "body-geometry":
+		case "portrait-arc":
+		case "portrait-scan":
 		case "body-mount":
 		case "body-pair":
 		case "body-emitter":
