@@ -11,6 +11,7 @@ struct Mesh {
     GLuint multisample = 0;
     bool opaque = false;
     bool replaceColor = false;
+    bool doubleSided = false;
 
     bool prepare(NSDictionary *entry, GLuint quad, size_t& storage, size_t limit) {
         if (![entry isKindOfClass:[NSDictionary class]] ||
@@ -57,27 +58,32 @@ struct Mesh {
         if (!clear) return true;
         if (![clear isKindOfClass:[NSString class]] || !vao ||
             !([clear isEqual:@"black"] || [clear isEqual:@"transparent"] ||
-              [clear isEqual:@"transparent-msaa4"] || [clear isEqual:@"transparent-replace"])) return false;
+              [clear isEqual:@"transparent-msaa2"] || [clear isEqual:@"transparent-msaa4"] ||
+              [clear isEqual:@"transparent-replace"])) return false;
         opaque = [clear isEqual:@"black"];
         replaceColor = [clear isEqual:@"transparent-replace"];
-        const bool resolve = [clear isEqual:@"transparent-msaa4"];
+        doubleSided = [clear isEqual:@"transparent-msaa4"];
+        const GLsizei samples = doubleSided ? 4 : [clear isEqual:@"transparent-msaa2"] ? 2 : 0;
         // The single-sample color target is already charged by TargetPool.
-        storage += size_t(w)*h*sizeof(float)*(resolve ? 8 : 1);
+        storage += size_t(w)*h*sizeof(float)*(samples ? samples * 2 : 1);
         if (storage > limit) return false;
         glGenRenderbuffers(1, &depth);
         if (!depth) return false;
         glBindRenderbuffer(GL_RENDERBUFFER, depth);
-        if (resolve) {
+        if (samples) {
             GLint limitSamples = 0;
             glGetIntegerv(GL_MAX_SAMPLES, &limitSamples);
-            if (limitSamples < 4) return false;
-            glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT32F, w, h);
+            if (limitSamples < samples) return false;
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT32F, w, h);
             GLuint color = 0;
             glGenRenderbuffers(1, &color);
             glGenFramebuffers(1, &multisample);
             if (!color || !multisample) return false;
             glBindRenderbuffer(GL_RENDERBUFFER, color);
-            glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, w, h);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, w, h);
+            GLint actual = 0;
+            glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &actual);
+            if (actual != samples) return false;
             glBindFramebuffer(GL_FRAMEBUFFER, multisample);
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
         } else {
@@ -128,7 +134,7 @@ struct Mesh {
             glDisable(GL_BLEND);
         } else if (vao) {
             glBindVertexArray(vao);
-            if (multisample) {
+            if (doubleSided) {
                 // The second material shades only the still-exposed back faces.
                 glEnable(GL_CULL_FACE);
                 glCullFace(GL_BACK);
@@ -136,7 +142,7 @@ struct Mesh {
                 glCullFace(GL_FRONT);
             }
             glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, nullptr);
-            if (multisample) {
+            if (doubleSided) {
                 glCullFace(GL_BACK);
                 glDisable(GL_CULL_FACE);
             }
