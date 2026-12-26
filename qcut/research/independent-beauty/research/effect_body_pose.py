@@ -8,7 +8,6 @@ from alignment_probability import scalar_exp
 from body_skeleton_decode import (REFINE_SIZE, crop_layout_and_roi, map_local_to_global,
                                   refine_tensor, smooth_keypoints, tracking_body_box)
 from body_skeleton_identity import select_seed
-from body_skeleton_preprocess import skeleton005_auto
 from effect_body_peaks import decode_joints
 from independent_session_cache import cpu_session
 
@@ -41,8 +40,17 @@ def _run(*, model, tensor):
     return model.run(None, {'data': tensor[None].astype(np.int8)})
 
 
+def coarse_tensor(*, rgb):
+    height, width = rgb.shape[:2]
+    longest = max(width, height)
+    tw, th = (((round(d * 224 / longest) + 15) // 16) * 16 for d in (width, height))
+    # The detector truncates both projected edges independently. A 128x227
+    # input occupies columns [0,127), even though its ideal width rounds to 126.
+    return refine_tensor(rgb, [0, 0, width, height], out_h=th, out_w=tw)
+
+
 def detect(*, rgb, model):
-    tensor, _ = skeleton005_auto(rgb)
+    tensor = coarse_tensor(rgb=rgb)
     th, tw = tensor.shape[:2]
     h, w = rgb.shape[:2]
     heat, fields = _run(model=model, tensor=tensor)
