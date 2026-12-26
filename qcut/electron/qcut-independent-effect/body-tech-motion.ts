@@ -1,5 +1,5 @@
 import { bodyControls, torso } from "./body-controls.js";
-import { streamIndex } from "./seek-stream.js";
+import { sequenceFrameIndex } from "./sequence.js";
 import type { BodyPose } from "./effect-pose.js";
 import type { BODY_TECH } from "./body-tech-presets.js";
 
@@ -88,14 +88,13 @@ export function techMotion({
 				const { fps, rate, start, frames } = stream;
 				const elapsed = time - start;
 				stream.visible = elapsed > 0 && elapsed < frames / (fps * rate);
-				if (stream.visible)
-					stream.index = streamIndex({
-						seconds: elapsed,
-						fps,
-						frames,
-						speed: rate,
-						hold: true,
-					});
+				if (!stream.visible) continue;
+				// Only the incoming timestamp is in microseconds. Rounding the local seek again can drop a frame.
+				stream.index = sequenceFrameIndex({
+					seconds: 0,
+					startOffset: elapsed * rate,
+					profile: { frames, fps, hold: true },
+				});
 			}
 			position({ pose });
 		},
