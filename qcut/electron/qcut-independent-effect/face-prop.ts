@@ -74,6 +74,8 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				profile.kind === "face-panel" ||
 				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
 				(profile.kind === "face-tint" && profile.layout === "red") ||
+				(profile.kind === "face-warp" &&
+					profile.overlay?.layout === "weathered") ||
 				(profile.kind === "face-liquify" && profile.overlay)
 			) {
 				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
@@ -106,10 +108,16 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				if (!(await liquifyAssets({ profile }))) return;
 				if (!profile.overlay) return profile.effectId;
 			}
-			if (profile.kind === "face-warp")
-				return (await hasWarpAssets({ profile }))
+			if (profile.kind === "face-warp") {
+				if (
+					profile.overlay?.layout === "bruise" &&
+					!focusPaths({ mesh: true, lumiFill: true })
+				)
+					return;
+				return (await hasWarpAssets({ profile, signal: selection.signal }))
 					? profile.effectId
 					: undefined;
+			}
 			if (
 				profile.kind === "lumi-face" &&
 				profile.warp &&
