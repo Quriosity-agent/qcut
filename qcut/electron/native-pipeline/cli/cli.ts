@@ -340,6 +340,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"installed-only": { type: "boolean", default: false },
 			"supported-only": { type: "boolean", default: false },
 			adjust: { type: "string", multiple: true },
+			"effect-input": { type: "string", multiple: true },
 			"reference-model": { type: "string" },
 			"reference-strength": { type: "string" },
 			// transcribe options
@@ -910,6 +911,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		installedOnly: (values["installed-only"] as boolean) ?? false,
 		supportedOnly: (values["supported-only"] as boolean) ?? false,
 		effectAdjustments: values.adjust as string[] | undefined,
+		effectInputs: values["effect-input"] as string[] | undefined,
 		referenceModel: values["reference-model"] as string | undefined,
 		referenceStrength: values["reference-strength"]
 			? Number.isNaN(parseFloat(values["reference-strength"] as string))
