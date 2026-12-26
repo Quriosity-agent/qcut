@@ -353,6 +353,77 @@ function rollBasis({ axes }: { axes: Basis }): Basis {
 	];
 }
 
+export function projectFacePlane({
+	width,
+	height,
+	camera,
+	strip,
+	cameraScaleY = 1,
+	placement: {
+		offset,
+		scale,
+		local,
+		size = 1,
+		shift = [0, 0],
+		opacity = 1,
+		space,
+		clipY = 0,
+		stretch = false,
+	},
+}: Canvas & {
+	camera: Camera;
+	strip: Canvas;
+	placement: Layout;
+	cameraScaleY?: number;
+}) {
+	const { axes, origin } = camera;
+	const projection = [
+		2 * focalRatio,
+		(2 * focalRatio * width) / (height * cameraScaleY),
+		-1,
+	];
+	// Billboards share the camera translation. Roll-only layers keep the twist about its optical axis.
+	const basis =
+		space === "roll"
+			? rollBasis({ axes })
+			: space === "camera"
+				? rotate({})
+				: axes;
+	const longest = Math.max(strip.width, strip.height);
+	const [a, b] = local
+		? [
+				transform({ axes: basis, point: local[0] }),
+				transform({ axes: basis, point: local[1] }),
+			]
+		: basis;
+	const center = transform({ axes: basis, point: offset });
+	for (let axis = 0; axis < 3; axis++) {
+		center[axis] =
+			(origin[axis] +
+				center[axis] +
+				a[axis] * scale[0] * shift[0] +
+				b[axis] * scale[1] * shift[1]) *
+			projection[axis];
+	}
+	center[1] += clipY;
+	const sx = stretch
+		? scale[0] * size
+		: (scale[0] * size * strip.width) / longest;
+	const sy = stretch
+		? scale[1] * size
+		: (scale[1] * size * strip.height) / longest;
+	const columns: Basis = [
+		[a[0] * projection[0] * sx, a[1] * projection[1] * sx, -a[2] * sx],
+		[b[0] * projection[0] * sy, b[1] * projection[1] * sy, -b[2] * sy],
+		center,
+	];
+	return {
+		opacity,
+		rows: inversePlane({ columns }),
+		depth: columns.map((axis) => axis[2]),
+	};
+}
+
 export function projectFaceProps({
 	side,
 	seconds = 0,
@@ -372,12 +443,6 @@ export function projectFaceProps({
 	previous?: Basis;
 	values: Controls;
 }) {
-	const { axes, origin } = camera;
-	const projection = [
-		2 * focalRatio,
-		(2 * focalRatio * width) / (height * cameraScaleY),
-		-1,
-	];
 	const layers =
 		profile.kind === "lumi-face"
 			? spriteLayout({ profile, values, seconds })
@@ -390,65 +455,18 @@ export function projectFaceProps({
 							? heartCameraAxes({ axes: previous, scaleY: cameraScaleY })
 							: previous,
 				});
-	return layers.map(
-		(
-			{
-				offset,
-				scale,
-				local,
-				size = 1,
-				shift = [0, 0],
-				opacity = 1,
-				space,
-				clipY = 0,
-				stretch = false,
-			},
-			index
-		) => {
-			const strip =
-				profile.kind === "lumi-face"
-					? spriteDimensions({ profile, source: profile.sprites[index].source })
-					: profile.streams[index].strips[0];
-			// Billboards share the camera translation. Roll-only layers keep the twist about its optical axis.
-			const basis =
-				space === "roll"
-					? rollBasis({ axes })
-					: space === "camera"
-						? rotate({})
-						: axes;
-			const longest = Math.max(strip.width, strip.height);
-			const [a, b] = local
-				? [
-						transform({ axes: basis, point: local[0] }),
-						transform({ axes: basis, point: local[1] }),
-					]
-				: basis;
-			const center = transform({ axes: basis, point: offset });
-			for (let axis = 0; axis < 3; axis++) {
-				center[axis] =
-					(origin[axis] +
-						center[axis] +
-						a[axis] * scale[0] * shift[0] +
-						b[axis] * scale[1] * shift[1]) *
-					projection[axis];
-			}
-			center[1] += clipY;
-			const sx = stretch
-				? scale[0] * size
-				: (scale[0] * size * strip.width) / longest;
-			const sy = stretch
-				? scale[1] * size
-				: (scale[1] * size * strip.height) / longest;
-			const columns: Basis = [
-				[a[0] * projection[0] * sx, a[1] * projection[1] * sx, -a[2] * sx],
-				[b[0] * projection[0] * sy, b[1] * projection[1] * sy, -b[2] * sy],
-				center,
-			];
-			return {
-				opacity,
-				rows: inversePlane({ columns }),
-				depth: columns.map((axis) => axis[2]),
-			};
-		}
-	);
+	return layers.map((placement, index) => {
+		const strip =
+			profile.kind === "lumi-face"
+				? spriteDimensions({ profile, source: profile.sprites[index].source })
+				: profile.streams[index].strips[0];
+		return projectFacePlane({
+			width,
+			height,
+			camera,
+			strip,
+			cameraScaleY,
+			placement,
+		});
+	});
 }
