@@ -6,6 +6,7 @@ import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets
 import { BODY_WAVES } from "../qcut-independent-effect/body-wave-presets.js";
 import { BODY_MOUNTS } from "../qcut-independent-effect/body-mount-presets.js";
 import { BODY_SHOULDERS } from "../qcut-independent-effect/body-shoulder-presets.js";
+import { BODY_CLONES } from "../qcut-independent-effect/body-clone-presets.js";
 import { BODY_PAIRS } from "../qcut-independent-effect/body-pair-presets.js";
 import { BODY_EMITTERS } from "../qcut-independent-effect/body-emitter-presets.js";
 import { BODY_SCENES } from "../qcut-independent-effect/body-scene-presets.js";
@@ -286,6 +287,7 @@ describe("independent visual effects", () => {
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
 		const poseProfiles = [
+			...BODY_CLONES,
 			...BODY_SHOULDERS,
 			...BODY_ANCHORS,
 			...BODY_TECH,
@@ -569,6 +571,7 @@ describe("independent visual effects", () => {
 				"portrait-phantom",
 				"portrait-freeze",
 				"portrait-plume",
+				"body-clone",
 			].includes(profile.kind);
 		expect(stubs.mask).toHaveBeenCalledWith(
 			profile.kind === "face-projection"
