@@ -180,6 +180,7 @@ export async function openFaceProp({
 		throw new RangeError("Invalid face prop adjustment.");
 	if (profile.kind === "face-panel")
 		return openPanel({
+			frameRate,
 			profile,
 			width,
 			height,
