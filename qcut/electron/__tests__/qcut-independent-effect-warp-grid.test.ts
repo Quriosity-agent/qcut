@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { faceWarpLayer } from "../qcut-independent-effect/face-warp.js";
 import type { WarpTemplate } from "../qcut-independent-effect/warp-asset.js";
 import {
 	createWarpMesh,
@@ -97,6 +98,38 @@ describe("adaptive face mesh", () => {
 		expect([...d.slice(-4)]).toEqual([1, -1, 1, 0]);
 	});
 
+	it("keeps a single background owner when the detector publishes faces in the opposite order", () => {
+		const { template, sample } = fixture();
+		const a = { ...sample, trackId: 0 },
+			b = {
+				trackId: 1,
+				points: sample.points.map(({ x, y }) => ({ x: x + 17, y })),
+			};
+		const open = () => faceWarpLayer({ ...size, template, tracked: true });
+		const left = open(),
+			right = open();
+		const pair = { sample: { ...a, secondary: b }, strength: 1 };
+		const reverse = { sample: { ...b, secondary: a }, strength: 1 };
+		expect(left.texture.height).toBe(2 * MESH_WIDTH);
+		expect(() => left.next({ ...pair, sample })).toThrow(/subject/);
+		expect(() =>
+			left.next({ ...pair, sample: { ...a, secondary: a } })
+		).toThrow(/subject/);
+		for (let i = 0; i < 6; i++) {
+			expect(left.next(pair).equals(right.next(i % 2 ? reverse : pair))).toBe(
+				true
+			);
+		}
+		const primary = { sample: b, strength: 1 };
+		const direct = left.next(primary);
+		const fresh = open().next(primary);
+		expect(direct.equals(fresh)).toBe(false);
+		expect(direct.equals(right.next(primary))).toBe(true);
+		const half = fresh.length / 2;
+		expect(direct.subarray(half).every((v) => !v)).toBe(true);
+		for (let i = 0; i < 4; i++) left.next({ sample: null, strength: 1 });
+		expect(left.fading()).toBe(false);
+	});
 	it("releases the full displacement over four missed poses without compounding it", () => {
 		const { template, sample } = fixture();
 		const mesh = createWarpMesh({ ...size, template });
