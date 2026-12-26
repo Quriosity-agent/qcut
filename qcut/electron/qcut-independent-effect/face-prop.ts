@@ -58,7 +58,7 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				return;
 			if (profile.kind === "face-eyes") {
 				if (
-					!focusPaths({ eyes: true }) ||
+					!focusPaths({ detail: true, eyes: profile.layout !== "hearts" }) ||
 					!(await eyeAssets({ profile, signal: selection.signal }))
 				)
 					return;
@@ -74,6 +74,7 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			}
 			if (
 				profile.kind === "face-scene" ||
+				(profile.kind === "face-eyes" && profile.layout === "hearts") ||
 				(profile.kind === "face-tint" && profile.layout === "red") ||
 				(profile.kind === "face-liquify" && profile.overlay)
 			) {
