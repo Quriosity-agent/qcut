@@ -1,5 +1,10 @@
+import { preparePose } from "./effect-pose.js";
 import { PORTRAIT_PROFILES } from "./portrait-presets.js";
-import { matteOptions, type VisionProfile } from "./vision-capture.js";
+import {
+	requiresBodyCamera,
+	matteOptions,
+	type VisionProfile,
+} from "./vision-capture.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import {
@@ -68,6 +73,11 @@ export function prepareCatalogVision({
 }: {
 	available: ReadonlySet<string>;
 }) {
+	const portraits = PORTRAIT_PROFILES.filter(({ effectId }) =>
+		available.has(effectId)
+	);
+	if (portraits.some((profile) => profile.kind === "body-anchor"))
+		preparePose();
 	const faces = [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES].filter(
 		({ effectId }) => available.has(effectId)
 	);
@@ -78,12 +88,10 @@ export function prepareCatalogVision({
 		);
 	}
 	return prepareVision({
-		face: faces.length > 0,
-		portrait:
-			faces.some(needsPortrait) ||
-			PORTRAIT_PROFILES.some(
-				(profile) => available.has(profile.effectId) && needsPortrait(profile)
-			),
+		face:
+			faces.length > 0 ||
+			portraits.some((profile) => requiresBodyCamera({ profile })),
+		portrait: faces.some(needsPortrait) || portraits.some(needsPortrait),
 	});
 }
 
