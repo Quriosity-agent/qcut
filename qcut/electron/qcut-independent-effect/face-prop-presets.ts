@@ -1,9 +1,60 @@
+import type { SeekFaceProfile } from "./seek-face.js";
+import { FACE_CAPTIONS } from "./face-caption-presets.js";
 import { FACE_COLOR_PRESETS } from "./seek-face-color-presets.js";
 import { FACE_ECHO_PROFILES } from "./face-echo-presets.js";
 import { FACE_REACTIONS } from "./seek-face-reactions.js";
 import { FACE_COMPOSITIONS } from "./seek-face-compositions.js";
 import { FACE_INTERACTIONS } from "./seek-face-interactions.js";
 import { SEEK_FACE_PROFILES } from "./seek-face-presets.js";
+const sunlight: SeekFaceProfile = {
+	"family": "face-prop",
+	"kind": "seek-face",
+	"effectId": "7395460843107798324",
+	"name": "阳光",
+	"resourceId": "6986176759725036039",
+	"packageHash": "7ea97e6b6156a1066459a400f0c26692",
+	"category": "31759",
+	"vip": false,
+	"defaultDurationMs": 3000,
+	"requiresMatte": true,
+	"slider": "effects_adjust_speed",
+	"defaultValue": 0.33,
+	"secondarySlider": "effects_adjust_size",
+	"secondaryDefault": 0.5,
+	"extraControls": [
+		{
+			"key": "effects_adjust_vertical_shift",
+			"defaultValue": 0.75,
+		},
+	],
+	"streams": [
+		{
+			"fps": 25,
+			"hold": true,
+			"strips": [
+				{
+					"directory": "AmazingFeature/seq/yg",
+					"prefix": "yg",
+					"digits": 1,
+					"width": 560,
+					"height": 558,
+					"frames": 76,
+					"size": 1852717,
+					"sha256":
+						"dbce3031c921db3d7e1f5af5692041787b7b822c374a48577c0dc2aa205cba78",
+				},
+			],
+			"paletteAlpha": true,
+		},
+	],
+	"rig": {
+		"anchor": "sun",
+		"offset": [-0.2, 1, -0.8],
+		"scale": [4.8, 4.8],
+		"detector": "periodic",
+	},
+};
+
 export const FACE_PROP_PROFILES = [
 	{
 		"family": "face-prop",
@@ -174,6 +225,8 @@ export const FACE_PROP_PROFILES = [
 	...FACE_INTERACTIONS,
 	...FACE_COMPOSITIONS,
 	...FACE_REACTIONS,
+	...FACE_CAPTIONS,
+	sunlight,
 	...FACE_COLOR_PRESETS,
 	...FACE_ECHO_PROFILES,
 ] as const;
