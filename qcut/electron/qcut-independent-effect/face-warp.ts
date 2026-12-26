@@ -5,7 +5,12 @@ import {
 	type WarpProfile,
 	type WarpTemplate,
 } from "./warp-asset.js";
-import { createWarpMesh, MESH_WIDTH, warpSurface } from "./warp-grid.js";
+import {
+	acceptsWarpPose,
+	createWarpMesh,
+	MESH_WIDTH,
+	warpSurface,
+} from "./warp-grid.js";
 import { layerGraph, layerShader } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
@@ -34,12 +39,14 @@ export function faceWarpLayer({
 	template,
 	compact = false,
 	tracked = false,
+	surfaceIndex = -1,
 }: {
 	width: number;
 	height: number;
 	template: WarpTemplate;
 	compact?: boolean;
 	tracked?: boolean;
+	surfaceIndex?: number;
 }) {
 	const graph = layerGraph({ width, height });
 	const count = tracked ? 2 : 1;
@@ -55,7 +62,7 @@ export function faceWarpLayer({
 				body: "uniform sampler2D original; void main(){pixel=texture(original,vUv);}",
 			}),
 			uniforms: {},
-			inputs: { original: output, surface: -1 },
+			inputs: { original: output, surface: surfaceIndex },
 			clock: () => [Number(active[slot]), slot],
 		});
 	}
@@ -94,10 +101,15 @@ export function faceWarpLayer({
 			)
 				throw new Error("Invalid deformation subject.");
 			// Only the previously selected face owns the background, regardless of detector order.
-			const swap = sample?.secondary && sample.secondary.trackId === selected;
+			const swap =
+				sample?.secondary &&
+				acceptsWarpPose({ sample: sample.secondary, compact }) &&
+				(!acceptsWarpPose({ sample, compact }) ||
+					sample.secondary.trackId === selected);
 			const focus = (swap ? sample?.secondary : sample) ?? null;
 			const rest = (swap ? sample : sample?.secondary) ?? null;
-			if (focus) selected = focus.trackId;
+			if (focus && acceptsWarpPose({ sample: focus, compact }))
+				selected = focus.trackId;
 			const front = primary.next({ sample: focus, strength });
 			const back = rest && other.next({ sample: rest, strength });
 			const first = back ?? front,
