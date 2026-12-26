@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { decodeMesh } from "../qcut-independent-effect/focus-stream.js";
 import { describe, expect, it } from "vitest";
 import {
 	faceGeometry,
@@ -29,6 +30,42 @@ function subject() {
 }
 
 describe("animated face tint", () => {
+	it("reserves independent index ranges for five faces without changing tint's first subject", () => {
+		const bytes = surface();
+		const single = faceGeometry({ bytes });
+		const batch = faceGeometry({ bytes, crowd: true });
+		expect(single.indices.length).toBe(1113 * 2);
+		expect(batch.indices.length).toBe(5 * single.indices.length);
+		expect(batch.points.length).toBe(248 * 5 * 16);
+		for (let i = 0; i < 5; i++)
+			expect(batch.indices.readUInt16LE(i * 1113 * 2)).toBe(247 + i * 248);
+	});
+	it("retains ordered face coordinates and zeroes the unused tail after a crowd leaves", () => {
+		const primary = subject();
+		const secondary = primary.points.map(({ x, y }) => ({ x: x + 500, y }));
+		const sample = { points: [...primary.points, ...secondary] };
+		const packet = surfacePacket({ sample, crowd: true });
+		expect(packet.length).toBe(5 * 248 * 8);
+		expect(packet.readFloatLE(248 * 8)).toBe(499.75);
+		expect(packet.subarray(248 * 16).every((x) => x === 0)).toBe(true);
+		const bytes = Buffer.concat([Buffer.alloc(4), packet]);
+		bytes.writeFloatLE(2);
+		expect(decodeMesh({ bytes, crowd: true })).toEqual(sample);
+		expect(() => decodeMesh({ bytes })).toThrow(/size/);
+		bytes.writeFloatLE(1);
+		expect(() => decodeMesh({ bytes, crowd: true })).toThrow(/inactive/);
+		bytes.writeFloatLE(6);
+		expect(() => decodeMesh({ bytes, crowd: true })).toThrow(/presence/);
+		expect(() =>
+			surfacePacket({ sample: primary, eyes: true, crowd: true })
+		).toThrow(/Conflicting/);
+		expect(() =>
+			surfacePacket({
+				sample: { points: Array(6).fill(primary.points).flat() },
+				crowd: true,
+			})
+		).toThrow(/vertex/);
+	});
 	it("projects two mirrored smoke sprites and holds the transparent end frame", () => {
 		const screen = { width: 1080, height: 1920 };
 		const profile = TINT_PROFILES.find((p) => p.layout === "red")!;
