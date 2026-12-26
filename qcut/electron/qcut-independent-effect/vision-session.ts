@@ -286,6 +286,7 @@ export function openVisionSession({
 						? profile.sceneCamera
 						: (profile.kind === "face-panel" &&
 									profile.layout === "negative") ||
+								profile.kind === "portrait-billboard" ||
 								(profile.kind === "face-liquify" && profile.overlay)
 							? "sprite"
 							: undefined,
