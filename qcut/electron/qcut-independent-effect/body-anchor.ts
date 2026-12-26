@@ -30,7 +30,12 @@ function sprite({
 }) {
 	const gl = fragment({
 		bytes,
-		replace: { mattingValue: "qExtra.x", _h: "qExtra.y", _col: "qExtra.y" },
+		replace: {
+			mattingValue: "qExtra.x",
+			_h: "qExtra.y",
+			_col: "qExtra.y",
+			hue: "qExtra.y",
+		},
 	})
 		.replace("#define uv0 vUv", "vec2 uv0;")
 		.replace("void main", "void shade");
@@ -102,9 +107,10 @@ export function bodyAnchorGraph({
 	let clock: number[] = [];
 	let overlay = false;
 	const inputs: Record<string, number> = {
-		_MainTex: -2,
-		[profile.layout === "halo" ? "u_Matting" : "mattingTex"]: -1,
+		_MainTex: profile.requiresMatte ? -2 : -1,
 	};
+	if (profile.requiresMatte)
+		inputs[profile.layout === "halo" ? "u_Matting" : "mattingTex"] = -1;
 	if (!totem) inputs[over ? "oriTex" : "video"] = 0;
 	const layer = graph.stage({
 		source: sprite({ bytes: shaders[0], over, isolated: totem }),
