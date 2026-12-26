@@ -261,7 +261,9 @@ def track_header(subjects):
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
-          encode=None, track_ids=False, portrait=False):
+          encode=None, track_ids=False, portrait=False, primary_camera=False):
+    if primary_camera and (not multi_face or camera is None or track_ids):
+        raise ValueError("a primary pose requires paired camera capture")
     if track_ids and (not multi_face or encode is not None):
         raise ValueError("tracked identifiers require the two-face landmark protocol")
     cameras = {}
@@ -291,14 +293,17 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
             raise EOFError("truncated effect frame")
         rgba = np.frombuffer(data, np.uint8).reshape(h, w, 4)
         result = detect(rgba=rgba)
-        if encode is not None:
+        if encode is not None and not primary_camera:
             sink.write(encode(result))
         elif multi_face or (lumi and camera is not None):
             subjects = result or []
             if result and not multi_face:
                 subjects = [result, *result.get("camera_peers", ())]
             cameras, encoded = tracked_packets(subjects=subjects, cameras=cameras, camera=camera,
-                                                width=width, height=height, count=2 if multi_face else 1)
+                                                width=width, height=height,
+                                                count=2 if multi_face and not primary_camera else 1)
+            if encode is not None:
+                encoded = encode(result) + encoded
             sink.write(track_header(subjects) + encoded if track_ids else encoded)
         else:
             current = result.get("identifier") if result is not None else None
@@ -347,6 +352,40 @@ def read_layout(*, source):
                                landmarks_only=bool(flags & 16), **({"track_ids": True} if flags & 32 else {}))
 
 
+def capture_camera(*, flags, root, width, height, scene):
+    from effect_face_camera import load_camera
+
+    solve = None
+    if "--camera-library" in flags:
+        from effect_face_epnp import load_solver
+        index = flags.index("--camera-library") + 1
+        if index >= len(flags) or flags.count("--camera-library") != 1:
+            raise ValueError("camera library path required")
+        solve = load_solver(path=Path(flags[index]))
+    return load_camera(root=root, width=width, height=height, solve=solve, scene=scene)
+
+
+def detail_layout(*, flags):
+    if (len(flags) < 5 or flags[:2] != ["--managed-frames", "--detail-models"]
+            or flags[3] != "--effect-models"):
+        raise ValueError("paired detail and face model directories required")
+    suffix = flags[5:]
+    mesh_root = None
+    if len(suffix) >= 2 and suffix[0] == "--mesh-models":
+        mesh_root, suffix = suffix[1], suffix[2:]
+    if not suffix:
+        return mesh_root, False, None
+    if suffix[0] != "--face-camera":
+        raise ValueError("invalid detail capture mode")
+    suffix = suffix[1:]
+    scene = scene_flag(flags=suffix)
+    if scene and scene != "portrait" and suffix[0] == "--scene-camera":
+        suffix = suffix[2:]
+    if suffix and (len(suffix) != 2 or suffix[0] != "--camera-library"):
+        raise ValueError("invalid detail camera flags")
+    return mesh_root, True, scene
+
+
 def main():
     root = Path(sys.argv[3])
     flags = sys.argv[4:]
@@ -365,21 +404,20 @@ def main():
     if "--detail-models" in flags:
         from effect_detail import detail_packet
 
-        encode = detail_packet
-        mesh_root = None
-        if len(flags) == 7 and flags[5] == "--mesh-models":
+        mesh_root, primary_camera, scene = detail_layout(flags=flags)
+        encode = None if primary_camera else detail_packet
+        if mesh_root is not None:
             from effect_mesh import mesh_packet
-            encode, mesh_root = mesh_packet, flags[6]
-            flags = flags[:5]
-        if (len(flags) != 5 or flags[:2] != ["--managed-frames", "--detail-models"]
-                or flags[3] != "--effect-models" or model_root is None):
-            raise ValueError("paired detail and face model directories required")
+            encode = mesh_packet
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
+        camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
+                                scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
                         model_root=model_root, detail_root=flags[2], mesh_root=mesh_root)
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
-                     lumi=True, multi_face=True, managed=True, encode=encode)
+                     lumi=True, multi_face=True, managed=True, encode=encode,
+                     camera=camera, primary_camera=primary_camera)
     prepared = None
     camera_enabled = "--face-camera" in flags
     if "--await-layout" in flags:
@@ -409,17 +447,8 @@ def main():
     if scene and not (camera_enabled and options["lumi"] and options["timeline"]):
         raise ValueError("scene capture requires a timeline camera")
     portrait = scene == "portrait"
-    camera = None
-    if camera_enabled:
-        from effect_face_camera import load_camera
-
-        solve = None
-        if "--camera-library" in flags:
-            from effect_face_epnp import load_solver
-
-            solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
-        camera = load_camera(root=model_root or root, width=w, height=h, solve=solve,
-                             scene="sprite" if portrait else scene)
+    camera = capture_camera(flags=flags, root=model_root or root, width=w, height=h,
+                            scene="sprite" if portrait else scene) if camera_enabled else None
     track_ids = options.pop("track_ids", "--track-ids" in flags)
     warm_camera = camera is not None and "--managed-frames" in flags and "--await-layout" not in flags
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
