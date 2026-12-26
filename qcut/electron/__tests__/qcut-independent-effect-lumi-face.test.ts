@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
+import { drawMagnifier } from "../qcut-independent-effect/face-magnifier.js";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
 import {
 	createFaceClock,
@@ -57,6 +59,38 @@ describe("Lumi face capture", () => {
 			}
 		}
 	});
+	it("rasterizes both zoom planes before resampling and clears the mask on loss", () => {
+		const name = "圆圈放大镜";
+		const lens = lookup({ name }).magnifier;
+		if (!lens) throw new Error("Missing lens");
+		let planes = project({ name });
+		expect(Float32Array.from(planes[0].rows)).toEqual(
+			Float32Array.from(planes[1].rows)
+		);
+		const larger = project({ name, values: [1, 0.5, 0.5] });
+		expect(planes[0].rows[0] / larger[0].rows[0]).toBeCloseTo(14.26 / 7.96, 5);
+		const graph = layerGraph({ width: 1080, height: 1920 });
+		drawMagnifier({
+			graph,
+			inputs: { baseImage: 0, tex0: -1, tex1: -2 },
+			planes: () => planes,
+			lens,
+		});
+		expect(graph.passes.map((p) => p.inputs)).toEqual([
+			{ plate: -1 },
+			{ plate: -2 },
+			{ original: 0, mask: 1, ring: 2 },
+		]);
+		const clock = () => graph.timing({ duration: 3, seconds: 0.5, time: 0.5 });
+		const active = clock();
+		expect(active.readFloatLE(64)).toBeCloseTo(-12 / 1080, 6);
+		expect(active.readFloatLE(68)).toBeCloseTo(-52 / 1920, 6);
+		expect(active.readFloatLE(72)).toBeCloseTo(1.258, 6);
+		expect(active.readFloatLE(96)).toBeCloseTo(planes[0].rows[0], 6);
+		planes = [];
+		expect(clock().subarray(96)).toEqual(Buffer.alloc(72));
+	});
+
 	it("keeps the whisker plane fixed while resizing the ear planes", () => {
 		const name = "老鼠人";
 		const neutral = project({ name });
