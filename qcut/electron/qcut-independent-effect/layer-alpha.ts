@@ -17,13 +17,23 @@ export function alphaCut({
 	});
 }
 
-export function premultiplyRgba({ pixels }: { pixels: readonly Buffer[] }) {
+export function premultiplyRgba({
+	pixels,
+	rounding = "nearest",
+}: {
+	pixels: readonly Buffer[];
+	rounding?: "nearest" | "byte" | "floor";
+}) {
+	const round = rounding === "floor" ? Math.floor : Math.round;
 	for (const rgba of pixels) {
 		for (let i = 0; i < rgba.length; i += 4) {
 			const alpha = rgba[i + 3];
 			if (alpha === 255) continue;
 			for (let j = i; j < i + 3; j++)
-				rgba[j] = Math.round((rgba[j] * alpha) / 255);
+				rgba[j] =
+					rounding === "byte"
+						? (rgba[j] * (alpha + 1)) >> 8
+						: round((rgba[j] * alpha) / 255);
 		}
 	}
 }
