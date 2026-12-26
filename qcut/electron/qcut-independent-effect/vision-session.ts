@@ -1,3 +1,8 @@
+import {
+	checkProfiles,
+	selectedProfiles,
+	type EffectSelection,
+} from "./availability.js";
 import { triggerFinished } from "./body-trigger-motion.js";
 import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
 import {
@@ -63,30 +68,48 @@ export function portraitLayout({
 	};
 }
 
-export async function availableVision() {
-	const enabled = new Set<string>();
-	if (!(await hasLumiHost())) return enabled;
-	const matte = portraitModelAvailable();
-	const body = !!posePaths();
-	const haveFace = !!landmarkPaths();
-	const [face, portraits] = await Promise.all([
-		haveFace ? availableFaceProps() : new Set<string>(),
-		Promise.all(
-			PORTRAIT_PROFILES.map(
-				async (profile) =>
-					(!profile.requiresMatte || matte) &&
-					(!requiresBodyPose({ profile }) || body) &&
-					(!requiresBodyCamera({ profile }) || haveFace) &&
-					(await portraitMaterial({ profile }))
+export async function availableVision(selection: EffectSelection = {}) {
+	const portraits = selectedProfiles({
+		profiles: PORTRAIT_PROFILES,
+		selection,
+	});
+	const props = selectedProfiles({
+		profiles: [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES],
+		selection,
+	});
+	if ((!props.length && !portraits.length) || !(await hasLumiHost()))
+		return new Set<string>();
+	const matte =
+		[...props, ...portraits].some((profile) => profile.requiresMatte) &&
+		portraitModelAvailable();
+	const haveFace =
+		(props.length > 0 ||
+			portraits.some((profile) => requiresBodyCamera({ profile }))) &&
+		!!landmarkPaths();
+	const body =
+		portraits.some((profile) => requiresBodyPose({ profile })) && !!posePaths();
+	const enabled: Set<string> = await checkProfiles({
+		profiles: portraits,
+		selection,
+		check: async ({ profile }) => {
+			if (
+				(profile.requiresMatte && !matte) ||
+				(requiresBodyPose({ profile }) && !body) ||
+				(requiresBodyCamera({ profile }) && !haveFace)
 			)
-		),
-	]);
-	for (const profile of [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES]) {
-		if (face.has(profile.effectId) && (!profile.requiresMatte || matte))
-			enabled.add(profile.effectId);
+				return;
+			return (await portraitMaterial({ profile, signal: selection.signal }))
+				? profile.effectId
+				: undefined;
+		},
+	});
+	if (props.length && haveFace) {
+		const face = await availableFaceProps(selection);
+		for (const profile of props) {
+			if (face.has(profile.effectId) && (!profile.requiresMatte || matte))
+				enabled.add(profile.effectId);
+		}
 	}
-	for (const [i, profile] of PORTRAIT_PROFILES.entries())
-		if (portraits[i]) enabled.add(profile.effectId);
 	return enabled;
 }
 
