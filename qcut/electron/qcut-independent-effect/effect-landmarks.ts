@@ -1,15 +1,13 @@
+import { accessSync, constants, existsSync, lstatSync } from "node:fs";
+import { join } from "node:path";
 import {
-	accessSync,
-	constants,
-	existsSync,
-	lstatSync,
-	statSync,
-} from "node:fs";
-import { join, resolve } from "node:path";
-import { artifactName } from "../model-manager/cache.js";
-import { packEntries } from "../model-manager/manager.js";
-import { managedFeaturePath } from "../model-manager/paths.js";
-import { landmarkSampler } from "./landmark-frame.js";
+	trackerFiles,
+	managedTrackerRoot,
+	trackerScript,
+	visionFileIdentity,
+} from "./tracker-paths.js";
+export { visionFileIdentity } from "./tracker-paths.js";
+import { landmarkSampler, validVisionSize } from "./landmark-frame.js";
 import { acquireLandmarks, primeLandmarks } from "./landmark-pool.js";
 import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
 import type { FacePropSample } from "./face-prop-transform.js";
@@ -24,50 +22,9 @@ const artifacts = [
 	["alignment-assets-v1.npz", 2286],
 ] as const;
 
-const facePack = packEntries({ feature: "effect-face" }).map((entry) => ({
-	name: artifactName({ entry }),
-	bytes: entry.bytes,
-}));
-
-function managedFaceRoot() {
-	const root = managedFeaturePath({ feature: "effect-face" });
-	const dir = lstatSync(root, { throwIfNoEntry: false });
-	if (!dir) return;
-	if (!dir.isDirectory()) throw new Error("Invalid effect model directory.");
-	// The worker verifies the contents before inference. Never mix packs during replacement.
-	for (const { name, bytes } of facePack) {
-		const file = lstatSync(join(root, name));
-		if (!file.isFile() || file.size !== bytes)
-			throw new Error("Incomplete effect model pack.");
-	}
-	return root;
-}
-
-export function visionFileIdentity({ file }: { file: string }) {
-	const entry = lstatSync(file, { bigint: true, throwIfNoEntry: false });
-	const info = entry?.isSymbolicLink()
-		? statSync(file, { bigint: true, throwIfNoEntry: false })
-		: entry;
-	return [
-		file,
-		entry?.ino,
-		entry?.ctimeNs,
-		info?.dev,
-		info?.ino,
-		info?.size,
-		info?.ctimeNs,
-	].join("|");
-}
-
+const facePack = trackerFiles({ feature: "effect-face" });
 export function landmarkPaths() {
-	const resources = (process as NodeJS.Process & { resourcesPath?: string })
-		.resourcesPath;
-	const worker = "independent-beauty/research/effect_face_worker.py";
-	const script = [
-		...(resources ? [join(resources, worker)] : []),
-		resolve(__dirname, "../../research", worker),
-		resolve(__dirname, "../../../research", worker),
-	].find((file) => existsSync(file));
+	const script = trackerScript({ name: "effect_face_worker" });
 	if (!script) return;
 	try {
 		const { python, runtimeRoot } = filterExecutionPaths({
@@ -79,7 +36,7 @@ export function landmarkPaths() {
 			const file = lstatSync(join(root, name));
 			if (!file.isFile() || file.size !== size) return;
 		}
-		const faceRoot = managedFaceRoot();
+		const faceRoot = managedTrackerRoot({ feature: "effect-face" });
 		return { python, script, root, ...(faceRoot ? { faceRoot } : {}) };
 	} catch {
 		return;
@@ -227,10 +184,7 @@ export function startLandmarks({
 	const packetSize =
 		(camera && !landmarksOnly ? CAMERA_BYTES : LANDMARK_BYTES) *
 		(multiFace ? 2 : 1);
-	if (
-		![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 4096) ||
-		width * height > 1920 * 1080
-	)
+	if (!validVisionSize({ width, height }))
 		throw new Error("Invalid effect face dimensions.");
 	const args = [
 		"-B",
