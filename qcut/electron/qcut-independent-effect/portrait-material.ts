@@ -2,6 +2,8 @@ import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { portraitSweepGraph } from "./portrait-sweep.js";
 import { bodyElectricGraph } from "./body-electric.js";
+import { portraitNeonGraph } from "./portrait-neon.js";
+import { bodyGeometryGraph } from "./body-geometry.js";
 import { bodyWaveGraph } from "./body-wave.js";
 import { bodyMountGraph } from "./body-mount.js";
 import { bodyPairGraph } from "./body-pair.js";
@@ -182,6 +184,16 @@ export async function openPortrait({
 				return portraitSweepGraph({ ...options, profile, frameRate });
 			case "body-electric":
 				return bodyElectricGraph({ ...options, profile, readPose });
+			case "portrait-neon":
+				return portraitNeonGraph({ ...options, profile, frameRate });
+			case "body-geometry":
+				return bodyGeometryGraph({
+					...options,
+					profile,
+					frameRate,
+					readPose,
+					readFace,
+				});
 			case "body-wave":
 				return bodyWaveGraph({
 					...options,
