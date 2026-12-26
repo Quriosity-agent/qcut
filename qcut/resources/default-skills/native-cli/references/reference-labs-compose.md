@@ -15,7 +15,7 @@ most useful options, not every flag.
 | `compose snapshot / apply / project --target editor` | Yes | No | — |
 | `compose plan / validate / render / project` (bundle) | No | Filter Lab cards, stickers, sounds referenced by the manifest | — |
 | `filter-lab` | No | Locally cached Jianying filter metadata and LUTs | `render-independent` is macOS only, up to 1080p |
-| `effect-lab` | No | Local Effect Lab runtime, bridge, and cache | Run `effect-lab doctor` first |
+| `effect-lab` | No | QCut independent renderer or local native reference runtime | Check the selected renderer with `list-independent` or `doctor` |
 | `text-lab` | No | QCut's private flower-text cache and native text runtime | — |
 | `sticker-lab` | No | Private local sticker reference batches (`--root` or `QCUT_STICKER_LAB_ROOT`) | — |
 | `transition` | No | Local Jianying Professional app and QCut bridge | Run `transition doctor` first |
@@ -153,10 +153,57 @@ back to a different backend.
 
 | Action | Required | Key options | What it does |
 | --- | --- | --- | --- |
+| `effect-lab list-independent` | — | `--query`, `--panel`, `--category`, `--installed-only`, `--supported-only`, `--limit` | Find QCut effects, required inputs, sliders, and local readiness |
+| `effect-lab render-independent` | `--effect --input` | `--output`, `--effect-input`, `--start-time`, `--duration`, `--fps`, `--width`, `--height`, `--adjust` | Render a video or animate a still using QCut |
 | `effect-lab list` | — | `--query`, `--panel`, `--category`, `--installed-only`, `--supported-only`, `--limit` | List effects available to the local Effect Lab |
 | `effect-lab search` | `--query` | `--panel`, `--category`, `--installed-only`, `--supported-only`, `--limit` | Search by title, ID, or category |
 | `effect-lab doctor` | — | — | Check the local runtime, bridge, and cache |
 | `effect-lab render` | `--effect --input` | `--output`, `--start-time`, `--duration`, `--fps`, `--width`, `--height`, `--adjust` | Render one effect onto a video |
+
+### Independent effects for agents
+
+Start with `qcut effect-lab --help --json` to check this installation. Use
+`list-independent` for the QCut renderer. `doctor`, `list`, `search`, and
+`render` address the separate native reference path.
+
+```sh
+qcut effect-lab list-independent --query "迷茫" --limit 5 --json
+qcut effect-lab render-independent --effect 7395461451542007080 \
+  --input portrait.png --duration 2 --fps 4 --adjust effects_adjust_size=0.8 \
+  --output sample.mp4 --json
+qcut effect-lab render-independent --effect "悬空展示" --input a.mp4 \
+  --effect-input b.png --effect-input c.mp4 --output gallery.mp4 --json
+```
+
+- Read `data.data.effects` in the JSON result. Pick a supported match, preserve
+  the decimal `effectId` as a string, and use the returned `adjustParameters`
+  keys and ranges. A narrow query avoids inspecting every local asset.
+- Some effects need a QCut GPU helper on macOS, local materials, and specific
+  Model Manager packs. If the entry is unavailable, report its
+  `unsupportedReason`. Avoid switching engines without a request.
+- `inputCount` includes the primary image or video. Provide extra inputs in
+  slot order with repeated `--effect-input`. Empty slots use the primary input.
+  Use an audio-bearing video for audio-driven effects.
+- Set a duration for a still. Use MP4 for normal viewing or MKV with lossless
+  FFV1 for alpha. Use a fresh output path unless overwriting is authorized.
+- For independent results, check `status`, `data.data.backend` (expected
+  `qcut-independent`), `outputPath`, `outputFrames`, and `effectFrames`. Compare
+  the decoded output with the source when the visible change matters. A mask,
+  pose, sound, or time window may not trigger on a particular clip.
+
+Queue commands in one CLI process with `--session`. Omit the leading `qcut` on
+each input line. Parse successive JSON objects and check each result.
+
+```sh
+qcut --session --json --quiet <<'COMMANDS'
+effect-lab list-independent --query 迷茫 --limit 1
+effect-lab render-independent --effect 迷茫 --input portrait.png --fps 4 --duration 2 --output default.mp4
+effect-lab render-independent --effect 迷茫 --input portrait.png --fps 4 --duration 2 --adjust effects_adjust_size=0.8 --output adjusted.mp4
+exit
+COMMANDS
+```
+
+### Native reference commands
 
 ```bash
 qcut effect-lab doctor --json
