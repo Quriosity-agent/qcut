@@ -17,6 +17,7 @@ type Profile = Exclude<
 			| "face-caption"
 			| "face-warp"
 			| "face-liquify"
+			| "face-eyes"
 			| "face-tint"
 			| "face-scene";
 	}
@@ -25,7 +26,7 @@ type Profile = Exclude<
 export interface FacePropSample {
 	trackId?: number;
 	secondary?: FacePropSample;
-	/** 106 landmarks or a dense 248-point surface in top-left pixels. Pose angles are radians. */
+	/** Landmarks, a dense face surface or concatenated eye surfaces in top-left pixels. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
 	camera?: readonly number[];
 	yaw?: number;
