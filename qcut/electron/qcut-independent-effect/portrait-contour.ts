@@ -25,11 +25,13 @@ export function contourPasses({
 		input,
 		radius,
 		shrink = 1,
+		nearest = false,
 		intermediate,
 	}: {
 		input: number;
 		radius: number;
 		shrink?: number;
+		nearest?: boolean;
 		intermediate?: { width: number; height: number };
 	}) {
 		const size = {
@@ -38,7 +40,7 @@ export function contourPasses({
 		};
 		const first = intermediate ?? size;
 		const vertical = graph.stage({
-			source: fragment({ bytes: shaders[1] }),
+			source: fragment({ bytes: shaders[1], nearest }),
 			inputs: { inputImageTexture: input },
 			...first,
 			uniforms: {
@@ -104,4 +106,58 @@ export function sweepAngle({
 		},
 		get: () => [angle, Number(active)],
 	};
+}
+
+export function angularContour({
+	graph,
+	shaders,
+	width,
+	height,
+	hue,
+	texture,
+	clock,
+}: {
+	graph: LayerGraph;
+	shaders: readonly Buffer[];
+	width: number;
+	height: number;
+	hue: number;
+	texture?: number;
+	clock: () => number[];
+}) {
+	const { outline, blur } = contourPasses({ graph, shaders, width, height });
+	const edge = graph.stage({
+		source: fragment({ bytes: shaders[4] }),
+		inputs: { u_edgeTex: outline, u_colorTex: 0 },
+		uniforms: { colorOrRamp: 1, lineColor: [1, 0.99999, 0.99999, 1] },
+	});
+	const glow = blur({
+		input: edge,
+		radius: 2.3,
+		intermediate: { width: 720, height: 1280 },
+	});
+	const beam = graph.stage({
+		source: fragment({
+			bytes: shaders[5],
+			replace: {
+				radian: "qClock.x",
+				lineAlpha: "qClock.y",
+				bloomAnimAlpha: "qClock.z",
+			},
+		}),
+		inputs: {
+			u_OriTex: edge,
+			u_BlurTex: glow,
+			mattingTex: -1,
+			...(texture ? { _MainTex: texture } : {}),
+		},
+		uniforms: {
+			circleCenter: [0, 0],
+			bloomIntensity: 1.54,
+			guangdaiColor: shiftedColor({ rgb: [228, 255, 230], hue }),
+			bloomColor: shiftedColor({ rgb: [168, 230, 200], hue: hue }),
+		},
+		clock: clock,
+	});
+	return { beam, blur };
 }
