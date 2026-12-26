@@ -9,6 +9,7 @@ const versions = {
 	"filter-scenes": "v1.0.0",
 	"effect-face": "v1.0.0",
 	"effect-body": "v1.0.0",
+	"effect-focus": "v1.0.0",
 } as const;
 
 export type ModelFeature = keyof typeof versions;
@@ -19,6 +20,7 @@ export function needsBeautyRuntime({ feature }: { feature: string }) {
 		feature === "filter-scenes" ||
 		feature === "filter-v51" ||
 		feature === "effect-face" ||
+		feature === "effect-focus" ||
 		feature === "effect-body"
 	);
 }
