@@ -214,7 +214,7 @@ def next_body_box(points, image_size, aspect_threshold=.8, wide_margin=.4, other
     return [left, top, width, height]
 
 
-def tracking_body_box(points, image_size):
+def tracking_body_box(points, image_size, *, head_recovery=2):
     """Bach CPU tracker crop with its default missing-ankle and missing-knee recovery."""
     box = next_body_box(points, image_size)
     if box is None:
@@ -226,18 +226,18 @@ def tracking_body_box(points, image_size):
         height = bottom - top
     if points[0][3] and points[1][3] and not (points[9][3] and points[12][3]):
         nose_y, neck_y = points[0][1], points[1][1]
-        recovered_top = max(0, fcvtzs(f32(fma(-f32(neck_y - nose_y), f32(2), f32(neck_y)))))
+        recovered_top = max(0, fcvtzs(f32(fma(-f32(neck_y - nose_y), f32(head_recovery), f32(neck_y)))))
         new_top = min(top, recovered_top)
         height += top - new_top
         top = new_top
     return [left, top, width, height]
 
 
-def crop_layout_and_roi(box, target=REFINE_SIZE):
+def crop_layout_and_roi(box, target=REFINE_SIZE, *, center=None):
     """Raster rectangle of `box` aspect-fitted into `target`, and the effective image ROI."""
     x, y, w, h = box
     tw, th = target
-    cx, cy = f32(x + w * .5), f32(y + h * .5)
+    cx, cy = map(f32, center) if center is not None else (f32(x + w * .5), f32(y + h * .5))
     fx, fy, fw, fh = map(f32, (x, y, w, h))
     ftw, fth = map(f32, target)
     left, top = f32(cx - fx), f32(cy - fy)
@@ -258,10 +258,10 @@ def crop_layout_and_roi(box, target=REFINE_SIZE):
     return [sx, sy, cw, ch], roi
 
 
-def refine_tensor(rgb, box, out_h=192, out_w=144):
+def refine_tensor(rgb, box, out_h=192, out_w=144, *, center=None):
     """The refine network's int16 input: `box` aspect-fitted into 144x192, BGR minus 128."""
     x, y, w, h = map(int, box)
-    (left, top, cw, ch), _ = crop_layout_and_roi(box, (out_w, out_h))
+    (left, top, cw, ch), _ = crop_layout_and_roi(box, (out_w, out_h), center=center)
     rgba = np.concatenate((rgb, np.full((*rgb.shape[:2], 1), 255, np.uint8)), axis=-1)
     resized = resize_linear_u8(rgba, ch, cw, (x, y, w, h))[..., :3]
     data = np.zeros((out_h, out_w, 3), np.int16)
