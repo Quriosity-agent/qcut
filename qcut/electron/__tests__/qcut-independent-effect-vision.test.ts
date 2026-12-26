@@ -197,7 +197,8 @@ describe("independent visual effects", () => {
 		const noFace = await availableVision();
 		for (const profile of PORTRAIT_PROFILES)
 			expect(noFace.has(profile.effectId)).toBe(
-				profile.kind !== "face-lens" &&
+				profile.kind !== "face-projection" &&
+					profile.kind !== "face-lens" &&
 					profile.kind !== "portrait-angel" &&
 					profile.kind !== "body-geometry" &&
 					(profile.kind !== "body-anchor" || profile.layout !== "heart") &&
@@ -417,6 +418,29 @@ describe("independent visual effects", () => {
 		});
 		await session.close();
 	});
+	it("shares both tagged poses between the warp and the camera solve", async () => {
+		const profile = LUMI_FACE_PROFILES.find((p) => p.warp);
+		if (!profile) throw new Error("Missing tracked face warp");
+		const close = vi.fn();
+		stubs.landmarks.mockReturnValue({ close });
+		const session = openVisionSession({
+			...options,
+			profile,
+			initialFrame: "native",
+			signal: new AbortController().signal,
+		});
+		expect(stubs.landmarks).toHaveBeenCalledWith(
+			expect.objectContaining({
+				initialFrame: "timeline",
+				trackIds: true,
+				multiFace: true,
+				lumi: true,
+				landmarksOnly: false,
+			})
+		);
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
+	});
 	it("seeds Lumi face capture on the first native frame", async () => {
 		const close = vi.fn();
 		stubs.landmarks.mockReturnValue({ close });
@@ -469,9 +493,11 @@ describe("independent visual effects", () => {
 				"portrait-plume",
 			].includes(profile.kind);
 		expect(stubs.mask).toHaveBeenCalledWith(
-			compact
-				? { backend: "portrait", short: 128 }
-				: { backend: "portrait-effect", short: 360 }
+			profile.kind === "face-projection"
+				? { backend: "portrait-binary", short: 128 }
+				: compact
+					? { backend: "portrait", short: 128 }
+					: { backend: "portrait-effect", short: 360 }
 		);
 		expect(dispose).toHaveBeenCalledOnce();
 	});
