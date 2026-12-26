@@ -7,12 +7,16 @@ import {
 
 const mocks = vi.hoisted(() => ({
 	prepare: vi.fn(),
+	pose: vi.fn(),
 	start: vi.fn(() => ({
 		failed: false,
 		dispose: vi.fn(async () => {}),
 		setIdle: vi.fn(),
 	})),
 	files: vi.fn(() => ["original"]),
+}));
+vi.mock("../qcut-independent-effect/effect-pose.js", () => ({
+	preparePose: mocks.pose,
 }));
 vi.mock("../qcut-independent-effect/effect-landmarks.js", () => ({
 	prepareLandmarks: mocks.prepare,
@@ -28,6 +32,15 @@ vi.mock("../qcut-independent-filter/independent-skin-mask.js", () => ({
 const request = { face: true, portrait: true };
 
 describe("editor vision preparation", () => {
+	it("warms body and portrait for wings, including the camera only for dual trackers", async () => {
+		await prepareCatalogVision({ available: new Set(["7399498424015392052"]) });
+		expect(mocks.pose).toHaveBeenCalledOnce();
+		expect(mocks.start).toHaveBeenCalledOnce();
+		expect(mocks.prepare).not.toHaveBeenCalled();
+		await prepareCatalogVision({ available: new Set(["7399498793206418723"]) });
+		expect(mocks.pose).toHaveBeenCalledTimes(2);
+		expect(mocks.prepare).toHaveBeenCalledOnce();
+	});
 	beforeEach(() => {
 		vi.useFakeTimers();
 		vi.clearAllMocks();
