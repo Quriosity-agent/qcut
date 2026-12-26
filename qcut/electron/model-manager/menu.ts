@@ -223,6 +223,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效跟随运镜" : "Follow Camera for Effects",
 			},
 			{
+				feature: "effect-detail",
+				name: zh ? "特效视频人脸精修" : "Video Face Refinement for Effects",
+			},
+			{
 				feature: "beauty-runtime",
 				name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
 			}
