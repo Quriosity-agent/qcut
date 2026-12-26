@@ -63,7 +63,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		(profile.kind === "portrait-pass" && profile.short === 360) ||
 		(profile.kind === "portrait-split" && profile.short === 360) ||
 		profile.kind === "portrait-lumi" ||
-		profile.kind === "portrait-surface" ||
+		(profile.kind === "portrait-surface" && profile.layout === "halo") ||
 		profile.kind === "face-mask" ||
 		profile.kind === "face-caption" ||
 		(profile.kind === "portrait-clone" && profile.short === 360) ||
