@@ -1,6 +1,11 @@
 import { existsSync, lstatSync } from "node:fs";
 import { join, dirname } from "node:path";
-import { alignmentPaths, alignmentFiles } from "./effect-landmarks.js";
+import {
+	alignmentPaths,
+	alignmentFiles,
+	decodeLandmarks,
+	CAMERA_BYTES,
+} from "./effect-landmarks.js";
 import { createTrackerPool } from "./landmark-pool.js";
 import { landmarkSampler } from "./landmark-frame.js";
 import {
@@ -125,15 +130,57 @@ export function decodeMesh({ bytes }: { bytes: Buffer }) {
 	return { points };
 }
 
-export function startMesh({ width, height, signal }: Capture) {
+export function decodeMeshPose({ bytes }: { bytes: Buffer }) {
+	if (bytes.length !== meshBytes + CAMERA_BYTES)
+		throw new Error("Unexpected mesh pose packet size.");
+	const mesh = decodeMesh({ bytes: bytes.subarray(0, meshBytes) });
+	const face = decodeLandmarks({ bytes: bytes.subarray(meshBytes) });
+	if (!face && !mesh) return null;
+	if (!face || !mesh) throw new Error("Inconsistent mesh pose presence.");
+	return { ...face, ...mesh };
+}
+
+interface Projection {
+	projection: "base" | "sprite" | "vertical";
+	cameraLibrary?: string;
+}
+
+export function startDetailPose({
+	width,
+	height,
+	signal,
+	projection,
+	cameraLibrary,
+}: Capture & Projection) {
+	return startCapture({
+		width,
+		height,
+		signal,
+		projection,
+		cameraLibrary,
+		detail: true,
+		packetSize: CAMERA_BYTES,
+		decode: decodeLandmarks,
+	});
+}
+
+export function startMesh({
+	width,
+	height,
+	signal,
+	projection,
+	cameraLibrary,
+}: Capture & Partial<Projection>) {
 	return startCapture({
 		width,
 		height,
 		signal,
 		detail: true,
 		mesh: true,
-		packetSize: meshBytes,
-		decode: decodeMesh,
+		projection,
+		cameraLibrary,
+		packetSize: meshBytes + (projection ? CAMERA_BYTES : 0),
+		decode: projection ? decodeMeshPose : decodeMesh,
 	});
 }
 
@@ -154,6 +201,8 @@ export function startFocus({
 }
 
 function startCapture<T>({
+	projection,
+	cameraLibrary,
 	detail,
 	mesh = false,
 	width,
@@ -161,12 +210,13 @@ function startCapture<T>({
 	signal,
 	decode,
 	packetSize,
-}: Capture & {
-	detail: boolean;
-	mesh?: boolean;
-	packetSize: number;
-	decode: ({ bytes }: { bytes: Buffer }) => T;
-}) {
+}: Capture &
+	Partial<Projection> & {
+		detail: boolean;
+		mesh?: boolean;
+		packetSize: number;
+		decode: ({ bytes }: { bytes: Buffer }) => T;
+	}) {
 	const paths = focusPaths({ detail, mesh });
 	if (!paths) {
 		if (mesh) throw new Error("Install effect-mesh in Model Manager.");
@@ -186,11 +236,17 @@ function startCapture<T>({
 		root,
 		"--managed-frames",
 		...paths.flags,
+		...(projection ? ["--face-camera"] : []),
+		...(projection && projection !== "base"
+			? ["--scene-camera", projection]
+			: []),
+		...(projection && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
 	];
 	const files = [
 		python,
 		script,
 		...paths.files,
+		...(projection && cameraLibrary ? [cameraLibrary] : []),
 		...alignmentFiles.map(([name]) => join(root, name)),
 	];
 	const key = JSON.stringify([
