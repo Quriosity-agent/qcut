@@ -57,6 +57,22 @@ describe("Lumi face capture", () => {
 			}
 		}
 	});
+	it("keeps the whisker plane fixed while resizing the ear planes", () => {
+		const name = "老鼠人";
+		const neutral = project({ name });
+		const larger = project({ name, values: [1, 0.5, 0.5, 0.55] });
+		expect(neutral).toHaveLength(3);
+		expect(larger[0].rows).not.toEqual(neutral[0].rows);
+		expect(larger[1].rows).not.toEqual(neutral[1].rows);
+		expect(larger[2]).toEqual(neutral[2]);
+		expect(
+			project({ name, values: [0.5, 0] }).every((p) => p.opacity === 0)
+		).toBe(true);
+	});
+	it("keeps the hat and mouth visible when the deformation control is off", () => {
+		const name = "搞怪小明";
+		expect(project({ name, values: [0, 0.5] })).toEqual(project({ name }));
+	});
 	it("retains the neutral mask capture offset and preserves horizontal and vertical controls", () => {
 		const name = "川剧脸谱";
 		const [neutral] = project({ name });
