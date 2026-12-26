@@ -1,3 +1,5 @@
+import { openFaceProp } from "../qcut-independent-effect/face-prop.js";
+import { WARPED_SPRITES } from "../qcut-independent-effect/warped-sprites.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
 	hasWarpAssets,
@@ -16,6 +18,16 @@ vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
 }));
 vi.mock("../qcut-independent-effect/warp-asset.js", () => ({
 	warpAssets: vi.fn(),
+}));
+vi.mock("../qcut-independent-effect/seek-stream.js", () => ({
+	openTextureSequences: async () => ({
+		textures: Array.from({ length: 3 }, () => ({
+			width: 8,
+			height: 8,
+			stream: true,
+		})),
+		prepare: ({ timing }: { timing: Buffer }) => [timing, Buffer.alloc(3)],
+	}),
 }));
 const field = {
 	triangles: new Uint16Array(),
@@ -41,6 +53,29 @@ describe("local warp material", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		vi.mocked(warpAssets).mockResolvedValue(template);
+	});
+	it("supplies both meshes before streaming a surface after the sprite textures", async () => {
+		const profile = WARPED_SPRITES[0];
+		await openFaceProp({ ...options, effectId: profile.effectId });
+		const [worker] = vi.mocked(openFrameWorker).mock.calls[0];
+		expect(worker.pixels).toHaveLength(4);
+		expect(worker.pixels.every((buffer) => buffer.byteLength > 0)).toBe(true);
+		expect(worker.material).toMatchObject({
+			textures: [
+				{ width: 8 },
+				{ width: 8 },
+				{ width: 8 },
+				{ width: MESH_WIDTH * 4, height: MESH_WIDTH * 2, stream: true },
+			],
+			passes: [
+				{ inputs: { original: 0, surface: -4 } },
+				{ inputs: { original: 1, surface: -4 } },
+				{ inputs: { baseImage: 2, tex0: -1, tex1: -2, tex2: -3 } },
+			],
+		});
+		const chunks = await worker.prepare(frame);
+		expect(chunks.at(-2)).toEqual(Buffer.of(1));
+		expect(chunks.at(-1)).toHaveLength(2 * MESH_WIDTH * MESH_WIDTH * 16);
 	});
 	it("requires the verified control and both displacements before opening a worker", async () => {
 		const profile = FACE_WARPS[0];
