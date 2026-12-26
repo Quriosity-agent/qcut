@@ -1889,6 +1889,50 @@
 			"bytes": 175997079,
 			"asset": "skyseg.onnx",
 			"member": ""
+		},
+		{
+			"id": "onnx-0fdc623755",
+			"format": "onnx",
+			"label": "特效人脸检测 SSD",
+			"group": "effect-face",
+			"status": "validated",
+			"sha256": "0fdc623755dc1baea95fa2a5fafbc24c15ef4ed5d5bb91ecf6c1ada8578b3eb9",
+			"bytes": 66017,
+			"asset": "effect-face-ssd-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-4c669603bd",
+			"format": "onnx",
+			"label": "特效人脸初始化 120",
+			"group": "effect-face",
+			"status": "validated",
+			"sha256": "4c669603bd84ed82ea7c93c527099a68b7b19e134f3ea03f6f9f428a36d6c259",
+			"bytes": 925978,
+			"asset": "effect-face-seed-120.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-a031baf8a3",
+			"format": "onnx",
+			"label": "特效人脸跟踪 120",
+			"group": "effect-face",
+			"status": "validated",
+			"sha256": "a031baf8a3d518d270061b62c6dddca370db6e1ad051d3a6fd4e1dbd2c3fae5b",
+			"bytes": 1718787,
+			"asset": "effect-face-track-120.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-9bc304c0b6",
+			"format": "onnx",
+			"label": "特效局部人脸 120",
+			"group": "effect-face",
+			"status": "validated",
+			"sha256": "9bc304c0b66218a5cdbe7dbfaee6f92f4052314183d85208c2bd4f191f593a48",
+			"bytes": 925978,
+			"asset": "effect-face-partial-120.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -1933,6 +1977,36 @@
 			"tag": "filter-scenes-v1.0.0",
 			"sha256": "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
 			"bytes": 175997079
+		},
+		{
+			"name": "effect-face-ssd-v1.onnx",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "0fdc623755dc1baea95fa2a5fafbc24c15ef4ed5d5bb91ecf6c1ada8578b3eb9",
+			"bytes": 66017
+		},
+		{
+			"name": "effect-face-seed-120.onnx",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "4c669603bd84ed82ea7c93c527099a68b7b19e134f3ea03f6f9f428a36d6c259",
+			"bytes": 925978
+		},
+		{
+			"name": "effect-face-track-120.onnx",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "a031baf8a3d518d270061b62c6dddca370db6e1ad051d3a6fd4e1dbd2c3fae5b",
+			"bytes": 1718787
+		},
+		{
+			"name": "effect-face-partial-120.onnx",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "9bc304c0b66218a5cdbe7dbfaee6f92f4052314183d85208c2bd4f191f593a48",
+			"bytes": 925978
+		},
+		{
+			"name": "effect-face-camera-v1.npz",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "4bc58f1e2259b2b0b83f37ecc4ef2292c489c2f5b15beeddf3fd870be49fb5a5",
+			"bytes": 1322
 		}
 	],
 	"support": [
@@ -1944,6 +2018,13 @@
 			"member": "jianying-model-pytorch/onnx-phase4/shot/contract.json",
 			"offset": 687322,
 			"compressedBytes": 456
+		},
+		{
+			"id": "effect-camera",
+			"sha256": "4bc58f1e2259b2b0b83f37ecc4ef2292c489c2f5b15beeddf3fd870be49fb5a5",
+			"bytes": 1322,
+			"asset": "effect-face-camera-v1.npz",
+			"member": ""
 		}
 	]
 }
