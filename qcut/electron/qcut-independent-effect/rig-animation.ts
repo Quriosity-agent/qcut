@@ -153,6 +153,7 @@ export function rigMotion({
 	}) => {
 		for (const [k, { bindings, duration, phase }] of bound.entries()) {
 			// The animator advances once after the absolute seek. The first draw still uses the bind frame.
+			if (offsets && seconds * speed < offsets[k]) continue;
 			const time = offsets
 				? Math.max(0, seconds * speed - offsets[k])
 				: (seconds + phase) * speed;
