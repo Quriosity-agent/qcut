@@ -1,3 +1,4 @@
+import { WARP_OVERLAYS } from "./warp-overlay-presets.js";
 import type { WarpProfile } from "./warp-asset.js";
 export const FACE_WARPS: readonly WarpProfile[] = [
 	{
@@ -109,4 +110,5 @@ export const FACE_WARPS: readonly WarpProfile[] = [
 		"compression": true,
 		"streams": [],
 	},
+	...WARP_OVERLAYS,
 ];
