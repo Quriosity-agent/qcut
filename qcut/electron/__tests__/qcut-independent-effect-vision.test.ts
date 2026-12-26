@@ -1,3 +1,4 @@
+import { BODY_MOUNTS } from "../qcut-independent-effect/body-mount-presets.js";
 import { BODY_PAIRS } from "../qcut-independent-effect/body-pair-presets.js";
 import { BODY_EMITTERS } from "../qcut-independent-effect/body-emitter-presets.js";
 import { BODY_SCENES } from "../qcut-independent-effect/body-scene-presets.js";
@@ -192,13 +193,15 @@ describe("independent visual effects", () => {
 		const noFace = await availableVision();
 		for (const profile of PORTRAIT_PROFILES)
 			expect(noFace.has(profile.effectId)).toBe(
-				profile.kind !== "body-anchor" || profile.layout !== "heart"
+				(profile.kind !== "body-anchor" || profile.layout !== "heart") &&
+					!(profile.kind === "body-mount" && profile.needsFace)
 			);
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
 		const poseProfiles = [
 			...BODY_ANCHORS,
 			...BODY_TECH,
+			...BODY_MOUNTS,
 			...BODY_PAIRS,
 			...BODY_EMITTERS.filter((p) => p.needsPose),
 			...BODY_SCENES.filter((p) => p.needsPose),
