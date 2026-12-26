@@ -1,3 +1,6 @@
+import type { FacePropSample } from "./face-prop-transform.js";
+import { bodyAnchorGraph } from "./body-anchor.js";
+import type { BodyPose } from "./effect-pose.js";
 import { portraitCloneGraph } from "./portrait-clone.js";
 import { portraitLumiGraph } from "./portrait-lumi.js";
 import { portraitVideoGraph } from "./portrait-video.js";
@@ -50,15 +53,18 @@ export async function portraitMaterial({
 			: "images" in profile
 				? profile.images
 				: [];
-	const [script, shaders, pixels, sequences, validClips] = await Promise.all([
-		load(profile.script),
-		Promise.all(profile.shaders.map(load)),
-		Promise.all(images.map(load)),
-		"streams" in profile ? hasTextureSequences({ profile }) : true,
-		"clips" in profile ? hasLayerClips({ profile }) : true,
-	]);
+	const [script, shaders, pixels, sequences, validClips, controller] =
+		await Promise.all([
+			load(profile.script),
+			Promise.all(profile.shaders.map(load)),
+			Promise.all(images.map(load)),
+			"streams" in profile ? hasTextureSequences({ profile }) : true,
+			"clips" in profile ? hasLayerClips({ profile }) : true,
+			profile.kind === "body-anchor" ? load(profile.controller) : true,
+		]);
 	if (
 		!validClips ||
+		!controller ||
 		!sequences ||
 		!script ||
 		!shaders.every((b) => b !== null) ||
@@ -82,6 +88,8 @@ export async function openPortrait({
 	frameRate,
 	first,
 	readMask,
+	readPose,
+	readFace,
 }: {
 	profile: Portrait;
 	width: number;
@@ -91,6 +99,8 @@ export async function openPortrait({
 	frameRate: number;
 	first: Pick<SkinMaskFrame, "width" | "height">;
 	readMask: () => SkinMaskFrame;
+	readPose?: () => BodyPose | null;
+	readFace?: () => FacePropSample | null;
 }) {
 	const [assets, file] = await Promise.all([
 		portraitMaterial({ profile, signal }),
@@ -142,6 +152,10 @@ export async function openPortrait({
 			: undefined;
 	if ("streams" in profile && profile.streams.length && !streams)
 		throw new Error("Missing portrait animation.");
+	const body =
+		profile.kind === "body-anchor"
+			? bodyAnchorGraph({ ...options, profile, readFace, readPose, frameRate })
+			: undefined;
 	const video =
 		profile.kind === "portrait-video"
 			? portraitVideoGraph({ ...options, profile, frameRate })
@@ -149,6 +163,7 @@ export async function openPortrait({
 				? portraitLumiGraph({ ...options, profile, frameRate })
 				: undefined;
 	const graph =
+		body ??
 		video ??
 		clone ??
 		temporal ??
@@ -210,6 +225,7 @@ export async function openPortrait({
 					expanded[i] = mask.bytes[i] * 0x01010101;
 				const stamp = { seconds, duration };
 				clone?.update({ ...stamp, bytes: mask.bytes });
+				body?.update(stamp);
 				const change = step(stamp);
 				const clock = temporal
 					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
@@ -223,7 +239,8 @@ export async function openPortrait({
 						timing: clock[0],
 						indices: overlay
 							? [overlay.at(stamp).index]
-							: (sequence?.indices(stamp) ??
+							: (body?.indices() ??
+								sequence?.indices(stamp) ??
 								layers?.indices(stamp) ??
 								frames?.streams),
 					}),
