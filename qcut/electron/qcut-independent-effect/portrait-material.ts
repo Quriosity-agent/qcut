@@ -1,5 +1,6 @@
 import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
+import { bodyPairGraph } from "./body-pair.js";
 import { bodyEmitterGraph } from "./body-emitter.js";
 import { bodySceneGraph } from "./body-scene.js";
 import { bodyTechGraph } from "./body-tech.js";
@@ -171,24 +172,30 @@ export async function openPortrait({
 			: undefined;
 	if ("streams" in profile && profile.streams.length && !streams)
 		throw new Error("Missing portrait animation.");
-	const body =
-		profile.kind === "body-emitter"
-			? bodyEmitterGraph({ ...options, profile, readPose, frameRate })
-			: profile.kind === "body-scene"
-				? bodySceneGraph({ ...options, profile, readPose, frameRate })
-				: profile.kind === "body-tech"
-					? bodyTechGraph({ ...options, profile, readPose })
-					: profile.kind === "body-trigger"
-						? bodyTriggerGraph({ ...options, profile, readPose })
-						: profile.kind === "body-anchor"
-							? bodyAnchorGraph({
-									...options,
-									profile,
-									readFace,
-									readPose,
-									frameRate,
-								})
-							: undefined;
+	const body = (() => {
+		switch (profile.kind) {
+			case "body-pair":
+				return bodyPairGraph({ ...options, profile, readPose });
+			case "body-emitter":
+				return bodyEmitterGraph({ ...options, profile, readPose, frameRate });
+			case "body-scene":
+				return bodySceneGraph({ ...options, profile, readPose, frameRate });
+			case "body-tech":
+				return bodyTechGraph({ ...options, profile, readPose });
+			case "body-trigger":
+				return bodyTriggerGraph({ ...options, profile, readPose });
+			case "body-anchor":
+				return bodyAnchorGraph({
+					...options,
+					profile,
+					readFace,
+					readPose,
+					frameRate,
+				});
+			default:
+				return;
+		}
+	})();
 	const video =
 		profile.kind === "portrait-video"
 			? portraitVideoGraph({ ...options, profile, frameRate })
