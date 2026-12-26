@@ -326,4 +326,595 @@ export const HEAD_RIGS: readonly HeadProfile[] = [
 		],
 		"streams": [],
 	},
+	{
+		"family": "face-prop",
+		"kind": "face-rig",
+		"effectId": "7395460701034237199",
+		"name": "爱心",
+		"resourceId": "7068191600148484638",
+		"packageHash": "878718ddc9b65441ccfef796b31c15ab",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_number",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_horizontal_shift",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_vertical_shift",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_size",
+				"defaultValue": 0,
+			},
+			{
+				"key": "effects_adjust_filter",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_speed",
+				"defaultValue": 0.5,
+			},
+		],
+		"layout": "hearts",
+		"sceneCamera": "sprite",
+		"materials": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"b353dbacdb3acbb4638a13e03b68297d",
+					"shaderGLES",
+					"806223afc9a5f48267d7dde92259ebdc.frag",
+				],
+				"size": 2277,
+				"sha256":
+					"86414ebf2873e692a8fac0ea02be21f710f65c2535a17d35a8d128b655585346",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"32e3f0b64a8a48f69837a5995b4a4a45",
+					"shaderGLES",
+					"343a4a38d88ae02972e1189af1713a5c.frag",
+				],
+				"size": 40534,
+				"sha256":
+					"bda65846495fdc6f4593932b6419f92669e70b5be39b007cb4bc49fabf174f85",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"1xmalrfou_1645670299.material",
+				],
+				"size": 1495,
+				"sha256":
+					"8fb22351b04e90d380de87c675ad93c86c480758db0e63c05c0d3bf8af15b352",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"eyxecgzp_1645670299.material",
+				],
+				"size": 1439,
+				"sha256":
+					"9fd80d579a7f4dbdeecafa0333a6951ebc67b8e5744662581c36710fc3b52633",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"filter_vjti_1646013045.material",
+				],
+				"size": 721,
+				"sha256":
+					"55c3c7338d64a6c715c3c42df35408f98f5f595904cf63e271c244ba53dc6ec1",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"headModel_tkka_1646012919.material",
+				],
+				"size": 613,
+				"sha256":
+					"818a73abdd4b2bac87b0c0c5f546edb5915cfa38d1f06e6e92a726b96fcc058f",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"kltofikl_1645670299.material",
+				],
+				"size": 1462,
+				"sha256":
+					"35e6fa8f3c5f6fbf56f8ea0ca38ffd745b99b64d07b85118f114a58e4db50c7b",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"pwzxknlz_1645673598.material",
+				],
+				"size": 1439,
+				"sha256":
+					"e07604c632cc490850fa8ff01425b53602bde92032178e7907c79802cdd51d5f",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"ubgggeej_1645670299.material",
+				],
+				"size": 1430,
+				"sha256":
+					"a7752c051852423eaea96177be8c6eb674927c6369a24d9df126487c46ad0369",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"xmalrfou_1645670299.material",
+				],
+				"size": 1342,
+				"sha256":
+					"ef2c8831c9a1d953af799b3027f92716ffeb9ff343e6c9b124785036109b16e3",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"animaz",
+					"skeleton_animation3_1645786052.animaz",
+				],
+				"size": 26216,
+				"sha256":
+					"abafb9635b9bbd263facb518301e6e4aaecc17413b3a8d87a96277018e4f9f3d",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"animaz",
+					"skeleton_animation4_1645791040.animaz",
+				],
+				"size": 2127,
+				"sha256":
+					"496513b3e00b5dfa7269efa378f1a53ad2a206f4549c47a148726c7a932be481",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"animaz",
+					"skeleton_animation5_1645792031.animaz",
+				],
+				"size": 2127,
+				"sha256":
+					"b5aba32d888017a27d9e0f6d6d413631dd25577cf4a088006ef37f1291ae3d22",
+			},
+			{
+				"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+				"size": 5822,
+				"sha256":
+					"051aa26496052351aca1ecdd88dc6c2bfdf5dfb40167e5e0de28a2f3d8dd69a2",
+			},
+			{
+				"segments": ["AmazingFeature", "lua", "BuiltinFXAA.lua"],
+				"size": 21961,
+				"sha256":
+					"7d49902857ffdb2562cb6b31dd843a44ca3117ad8a61fd977f1a88d6f35e3a2a",
+			},
+		],
+		"scene": {
+			"segments": ["AmazingFeature", "main.scene"],
+			"size": 53658,
+			"sha256":
+				"7c1e1f69ac180bdb3983dacf813b2a2d3b1cdee64c12d888e057a962279ef20b",
+		},
+		"meshes": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"mesh",
+					"headModelV5_ebsn_1646012919.mesh",
+				],
+				"size": 53131,
+				"sha256":
+					"780b33bc6419768065ec2ad04b298ba731552809de2bd40d66fba08c0c555a0e",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh30_1645792031.mesh"],
+				"size": 46587,
+				"sha256":
+					"a995c2af95339e9373e710739857160f8c3d6c8b0e90b34ee16ee44018e44c7d",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh31_1645792031.mesh"],
+				"size": 94841,
+				"sha256":
+					"c116475e69042eeb1c035ab9638d2260bd7131826a5e1b70fac59ca1e60e964b",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh29_1645791040.mesh"],
+				"size": 46587,
+				"sha256":
+					"7841a83a09b1563ab1877ec7692bd12949624dd27cad7bf2116bf36320904937",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh22_1645786052.mesh"],
+				"size": 284870,
+				"sha256":
+					"833df0241eab2a2c617daf44409e38f1211e3882d0b250fc6394a93b74dd32e2",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh24_1645786052.mesh"],
+				"size": 620114,
+				"sha256":
+					"aa8ece5f4e8c05535866d3642c1b1c30cf8b0a43fbaf234a7d90ca6f7f1434f3",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh25_1645786052.mesh"],
+				"size": 36329,
+				"sha256":
+					"fd06298fc9698ebb3fd954a07132ec06ad56c78cb28e24afe9c0e08a36b1fbf0",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh26_1645786052.mesh"],
+				"size": 37409,
+				"sha256":
+					"a7f73a6a86c38e74873f7f23f0d809acde3dbec6a0daf9b4c6a32eb144a59026",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh27_1645786052.mesh"],
+				"size": 41307,
+				"sha256":
+					"c718c679253f68a599adecec109e8915ebd70d7a9793aecf02a6d3c7c745430b",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh28_1645786052.mesh"],
+				"size": 46587,
+				"sha256":
+					"9341fb1deac7612e6d175857cb9598d1decb3c0161c89fe1ca74e238375930c4",
+			},
+		],
+		"anchor": 5,
+		"images": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"default_filter_rrgc_1646013045.png",
+				],
+				"size": 367975,
+				"sha256":
+					"6b8b1b30118df5f3e909c03f6e90134884c34298c7bc57777558f98c166b2014",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"IBL_EnvMap_Specular_xzud_1646012919.png",
+				],
+				"size": 429826,
+				"sha256":
+					"6da57567b8c09b40a3db035f5694218924ae918578d82bd6c9ddc40a5aa9bbeb",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"IBL_EnvMap_Diffuse_mipt_1646012919.png",
+				],
+				"size": 4139,
+				"sha256":
+					"9ef4e7daa5acd583c9309444baaae5f891e47b1615b167bf6c6ab012a4d7537f",
+			},
+			{
+				"segments": ["AmazingFeature", "image", "liwqzspb_1645672171.png"],
+				"size": 25309,
+				"sha256":
+					"d6732f916da6eae7338a1338ee5708de617201fee593bf1ee1d39fd22e464430",
+			},
+		],
+		"nodes": [
+			89, 10, 11, 16, 17, 22, 27, 32, 37, 42, 47, 52, 57, 62, 67, 73, 80, 81,
+			82, 85, 88,
+		],
+		"paint": [
+			{
+				"name": "kltofikl_1645670299.material",
+				"rim": true,
+			},
+			{
+				"name": "pwzxknlz_1645673598.material",
+			},
+			{
+				"name": "ubgggeej_1645670299.material",
+				"map": 1,
+			},
+			{
+				"name": "1xmalrfou_1645670299.material",
+				"rim": true,
+			},
+			{
+				"name": "eyxecgzp_1645670299.material",
+			},
+		],
+		"streams": [],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-rig",
+		"effectId": "7395460858652020003",
+		"name": "笑哭",
+		"resourceId": "7072173200418804231",
+		"packageHash": "55fc8e3b5737fbbb55acce07c1c6e3c1",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_horizontal_shift",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_vertical_shift",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_size",
+				"defaultValue": 0,
+			},
+			{
+				"key": "effects_adjust_filter",
+				"defaultValue": 0.25,
+			},
+			{
+				"key": "effects_adjust_speed",
+				"defaultValue": 0.3,
+			},
+		],
+		"layout": "laugh",
+		"sceneCamera": "sprite",
+		"materials": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"48bf354a7db2043292d27791fff6e690",
+					"shaderGLES",
+					"1868477b266a185d3c1a89838535cfc8.frag",
+				],
+				"size": 2277,
+				"sha256":
+					"86414ebf2873e692a8fac0ea02be21f710f65c2535a17d35a8d128b655585346",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"e11a1f9e6ec378de4d21ce4edd831679",
+					"shaderGLES",
+					"068968809a15ee47a9607d43993dbaa7.frag",
+				],
+				"size": 40553,
+				"sha256":
+					"cf068881d83478454db75bb3cfd22e126c7c8c6ef6ae18302d162795ea026809",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"1drlxziqz_1645670298.material",
+				],
+				"size": 1573,
+				"sha256":
+					"42891b45476086e1cfa2a1889b98c0b4a6bd737a5aaa3ab179bf6696c6387fb2",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"1eyxecgzp_1645670299.material",
+				],
+				"size": 1472,
+				"sha256":
+					"a38cc0c22a150cf1f343912abd539f8671955246166f23c5f383c5f3d1cb4597",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"1zsrcghon_1646132625.material",
+				],
+				"size": 1594,
+				"sha256":
+					"f9014fc250ac7a7ce4263508245dc9ed4fa5a8866d9fae1422490aa8652083b2",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"filter_wmiy_1646653447.material",
+				],
+				"size": 721,
+				"sha256":
+					"10c0c1d86ecab94508f22349e06137d224d967dc8042e36612e7a1ebbe8eb546",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"headModel_huib_1646653385.material",
+				],
+				"size": 613,
+				"sha256":
+					"568061ead99380cf0f725fb0139f3804b0798bc456bf56cbb049ca110d2b71ca",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"kltofikl_1645670299.material",
+				],
+				"size": 1439,
+				"sha256":
+					"d0cb805172c396143f2957952df8cda2ae02b1b59a130e3cbd0c3560587c24af",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"animaz",
+					"skeleton_animation2_1646367091.animaz",
+				],
+				"size": 67796,
+				"sha256":
+					"e1762689ac3658f3fb27bb9aa9fdbb9b74803c0aeffb261cda963721612af85e",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"animaz",
+					"skeleton_animation9_1646652037.animaz",
+				],
+				"size": 9978,
+				"sha256":
+					"79e2834ce75731743dbd39ff4c56c69027cc468b6aa7f823a62363e9e3fb320a",
+			},
+			{
+				"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+				"size": 6198,
+				"sha256":
+					"19b8140c88f22d85e4c867ec2d3322a7f008c50f624ba76d053716497fdac61d",
+			},
+			{
+				"segments": ["AmazingFeature", "lua", "BuiltinFXAA.lua"],
+				"size": 21961,
+				"sha256":
+					"7d49902857ffdb2562cb6b31dd843a44ca3117ad8a61fd977f1a88d6f35e3a2a",
+			},
+		],
+		"scene": {
+			"segments": ["AmazingFeature", "main.scene"],
+			"size": 52743,
+			"sha256":
+				"e351328571fc9a6d85223ad7774cf9209831f4acf35ad4a0439d3d56efbcd899",
+		},
+		"meshes": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"mesh",
+					"headModelV5_slql_1646653385.mesh",
+				],
+				"size": 53131,
+				"sha256":
+					"6a2f182949e287a8991b28690b42a13e1d1d1d88bc8983e80b2252e90860e17c",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh12_1646652037.mesh"],
+				"size": 486308,
+				"sha256":
+					"f2eff87daf99852958a57b4a8cfca16c5f9aa21a039c20548eefafd8a45456e2",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh2_1646367090.mesh"],
+				"size": 486306,
+				"sha256":
+					"76a8d98ba80dce4d08ae41eabd08b189fab41fffb3071680a965169403f47c2b",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh11_1646367091.mesh"],
+				"size": 754310,
+				"sha256":
+					"052eaf8ed2bae69eb0fd5fcb8fa93171a0a8e3cefb79721a8d59359af914d556",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh12_1646367091.mesh"],
+				"size": 164007,
+				"sha256":
+					"eb259eeeaa1e0f857fc7ac722ac647f1dac3eb3afa83b0e9850de19d5e110a5b",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh13_1646367091.mesh"],
+				"size": 52863,
+				"sha256":
+					"afc40e1b80d5fa84935dd789b3d6740fe615b6d1e98e50f8887afad8ffa26ace",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh14_1646367091.mesh"],
+				"size": 55255,
+				"sha256":
+					"dc57a7f0501bdd437d26c7962c955dc74528df923d9d286bdfe13f3f0b5aeed5",
+			},
+		],
+		"anchor": 5,
+		"images": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"default_filter_suvv_1646653447.png",
+				],
+				"size": 664861,
+				"sha256":
+					"9f79a81135eb47f5155a84d73efd71f20d0aae80ebdde76fdc8bbf626afce1f5",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"IBL_EnvMap_Specular_zklv_1646653385.png",
+				],
+				"size": 429826,
+				"sha256":
+					"6da57567b8c09b40a3db035f5694218924ae918578d82bd6c9ddc40a5aa9bbeb",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"IBL_EnvMap_Diffuse_otdi_1646653385.png",
+				],
+				"size": 4139,
+				"sha256":
+					"9ef4e7daa5acd583c9309444baaae5f891e47b1615b167bf6c6ab012a4d7537f",
+			},
+			{
+				"segments": ["AmazingFeature", "image", "hlddyeyu_1646190526.png"],
+				"size": 13312,
+				"sha256":
+					"935000390a19c41d6c11a62f7bf569d8aac8e40700b5d4a09a128970c3353dc8",
+			},
+		],
+		"nodes": [
+			6, 12, 14, 16, 22, 24, 26, 32, 34, 36, 42, 44, 46, 55, 57, 59, 61, 63, 65,
+			67, 69, 71, 75, 77, 79, 81,
+		],
+		"paint": [
+			{
+				"name": "kltofikl_1645670299.material",
+			},
+			{
+				"name": "1zsrcghon_1646132625.material",
+				"rim": true,
+				"emission": true,
+				"map": 1,
+			},
+			{
+				"name": "1drlxziqz_1645670298.material",
+				"emission": true,
+				"map": 2,
+			},
+			{
+				"name": "1eyxecgzp_1645670299.material",
+			},
+		],
+		"streams": [],
+	},
 ];
