@@ -1,3 +1,4 @@
+import { FACE_CARDS } from "../qcut-independent-effect/face-card-presets.js";
 import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
 import { BODY_TRAILS } from "../qcut-independent-effect/body-trail-presets.js";
@@ -90,6 +91,38 @@ describe("independent visual effects", () => {
 		stubs.portrait.mockReturnValue(true);
 		stubs.host.mockReturnValue(true);
 		stubs.material.mockReturnValue(true);
+	});
+	it("continues tracking on an empty card frame and resumes at the incoming timestamp", async () => {
+		const read = vi
+			.fn()
+			.mockResolvedValueOnce(null)
+			.mockResolvedValueOnce({ points: [] });
+		const close = vi.fn(),
+			draw = vi.fn().mockResolvedValue(frame.input);
+		stubs.landmarks.mockReturnValue({ read, close });
+		stubs.renderer.mockReturnValue({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			signal: new AbortController().signal,
+			profile: FACE_CARDS[0],
+		});
+		expect(await session.draw(frame)).toBe(frame.input);
+		expect(draw).not.toHaveBeenCalled();
+		await session.draw({ ...frame, seconds: 1.375 });
+		expect(read).toHaveBeenCalledTimes(2);
+		expect(draw).toHaveBeenCalledWith(
+			expect.objectContaining({ seconds: 1.375 })
+		);
+		expect(stubs.landmarks).toHaveBeenCalledWith(
+			expect.objectContaining({
+				multiFace: true,
+				lumi: true,
+				landmarksOnly: true,
+			})
+		);
+		expect(stubs.mask).not.toHaveBeenCalled();
+		await session.close();
+		expect(close).toHaveBeenCalledTimes(1);
 	});
 	it("streams one image to body, face camera and foreground with independent histories", async () => {
 		const profile = BODY_ANCHORS.find((p) => p.layout === "heart");
@@ -206,6 +239,7 @@ describe("independent visual effects", () => {
 			expect(noFace.has(profile.effectId)).toBe(
 				profile.kind !== "face-projection" &&
 					profile.kind !== "face-lens" &&
+					profile.kind !== "face-card" &&
 					profile.kind !== "portrait-angel" &&
 					profile.kind !== "body-geometry" &&
 					(profile.kind !== "body-anchor" || profile.layout !== "heart") &&
