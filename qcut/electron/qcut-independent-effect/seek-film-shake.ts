@@ -1,3 +1,4 @@
+import { luaRandom } from "./lua-random.js";
 import { sourceOverStage } from "./source-composite.js";
 import {
 	fragment,
@@ -14,24 +15,9 @@ interface ShakeSettings {
 	seed?: number;
 }
 
-// Darwin Lua uses Park-Miller. Jump five draws per pose without replaying a
-// whole clip or consuming more random numbers on a repeated preview frame.
 function poseRandom({ seed, pose }: { seed: number; pose: number }) {
-	const modulus = 2147483647n;
-	let state = BigInt(seed) % modulus;
-	let power = 16807n;
-	for (
-		let remaining = pose * 5;
-		remaining > 0;
-		remaining = Math.floor(remaining / 2)
-	) {
-		if (remaining % 2) state = (state * power) % modulus;
-		power = (power * power) % modulus;
-	}
-	return () => {
-		state = (state * 16807n) % modulus;
-		return (Number(state) * 2) / Number(modulus) - 1;
-	};
+	const draw = luaRandom({ seed, skip: pose * 5 });
+	return () => 2 * draw() - 1;
 }
 
 export function filmShakeClock({
