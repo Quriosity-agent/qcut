@@ -72,8 +72,8 @@
 		},
 		{
 			"path": "research/alignment_sequence.py",
-			"bytes": 17403,
-			"sha256": "894ba75080174b72aec94b68d060178b4a8ec7927911f1b4a6cc8fe1f7eeec6e",
+			"bytes": 17416,
+			"sha256": "84089b1b718f6748aed11b7916b7b2cd17142fbcc489b3f0589f98cec0b4b24d",
 			"sourceSha256": "58d8fdd19f0be5128d1003186a394ebe6b68c072f2db8c6c6bdfe19d3598efb5"
 		},
 		{
@@ -342,8 +342,8 @@
 		},
 		{
 			"path": "research/facefitting_infer.py",
-			"bytes": 6316,
-			"sha256": "e50f0c5d5778b9effada264090074f0c4ee880dbf86fdfcf08b4955f56804563",
+			"bytes": 6353,
+			"sha256": "c1f95cf142a457bc9619811e8e99f8c74792964e2e210b3146a17c3fcf91d372",
 			"sourceSha256": "e50f0c5d5778b9effada264090074f0c4ee880dbf86fdfcf08b4955f56804563"
 		},
 		{
@@ -2799,13 +2799,13 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 9563,
-			"sha256": "1681bcd9899b99f9e047ca120ae588a82ed11f6907fcdfe48e921235223aafa7"
+			"bytes": 11015,
+			"sha256": "383f38df01f313058ce237ccf4f389038b06ffd3220ba8b64bc097624c1c2617"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 13716,
-			"sha256": "e04b2938fbfc3caa4c04b20cc6199164947274190027889fe527ed6730685a11"
+			"bytes": 14731,
+			"sha256": "b6f68d0c0fe1b2c714b16b1b2b021b90912e7f0d49d39f6e930fcb965b647176"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -2834,8 +2834,8 @@
 		},
 		{
 			"path": "research/effect_face_alignment.py",
-			"bytes": 4532,
-			"sha256": "7a0b74524501cbc5675c0256b6dd87dfa8f1de758ec6b423466fd90922150131"
+			"bytes": 4870,
+			"sha256": "14d04651c940afef4a4978968d92b22053996c15f2def4e7b8058ad56dcb1c26"
 		},
 		{
 			"path": "research/effect_face_ssd.py",
@@ -2844,8 +2844,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_alignment.py",
-			"bytes": 6181,
-			"sha256": "ab3772d3f8c048860c19c02b1a6437ae3fadff6efa2fc79521a1d6f72decd683"
+			"bytes": 7291,
+			"sha256": "d9273da8b9475e6e35d3605fa41ecd9e6de88eee8f8487d43504575f4b405be5"
 		},
 		{
 			"path": "research/tests/test_effect_face_partial.py",
@@ -3832,6 +3832,17 @@
 				"research/tests/test_effect_face_worker.py"
 			],
 			"reason": "Support optional SSD detection, 120 px acquisition, full and partial tracking, and calibrated projection in the effect worker."
+		},
+		{
+			"files": [
+				"research/alignment_sequence.py",
+				"research/effect_face_alignment.py",
+				"research/effect_face_worker.py",
+				"research/facefitting_infer.py",
+				"research/tests/test_effect_face_alignment.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Defer photo-only imports and tracker compilation, and allow the editor to initialize verified face models before receiving frame dimensions."
 		}
 	],
 	"sourceWorkingTreeStatus": [
