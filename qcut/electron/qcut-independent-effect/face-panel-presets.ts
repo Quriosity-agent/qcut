@@ -165,4 +165,198 @@ export const PANEL_PROFILES: readonly PanelProfile[] = [
 			},
 		],
 	},
+	{
+		"family": "face-prop",
+		"kind": "face-panel",
+		"effectId": "7399499265770261794",
+		"name": "局部扭曲",
+		"resourceId": "7038521452668129822",
+		"packageHash": "47282dfa720bb7b69e75840e7f84b144",
+		"category": "38501",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_intensity",
+		"defaultValue": 1,
+		"secondarySlider": "effects_adjust_speed",
+		"secondaryDefault": 0.5,
+		"layout": "ripple",
+		"script": {
+			"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+			"size": 2681,
+			"sha256":
+				"e971d8e495c39868c8247fb4a4f39d1ee8b4be605e67caa65c5b6f289db58caa",
+		},
+		"images": [],
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"46f97d09776b1e93a0cb729105b25055",
+					"shaderGLES",
+					"77036bac1f824019d659b97f1f036c65.frag",
+				],
+				"size": 2107,
+				"sha256":
+					"140312c0e59c67f11426df16bb90d8e42411d9a8590868d1e397b23bca666d8d",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"f4b646f043545f1f4db14ff47312478b",
+					"shaderGLES",
+					"be6340364bd649b26a9c5b3e07147c4b.frag",
+				],
+				"size": 423,
+				"sha256":
+					"ad8bc3032174fd33341ea8a5d7ad84a5c8ecf29daad28e5d015df0d5a4abc464",
+			},
+		],
+		"streams": [],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-panel",
+		"effectId": "7395461181126774016",
+		"name": "流口水",
+		"resourceId": "7072912940101276196",
+		"packageHash": "1f5b828ddfbd0874ca9c872f22f66d75",
+		"category": "31759",
+		"vip": false,
+		"defaultDurationMs": 2000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_vertical_shift",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_rotate",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_size",
+				"defaultValue": 0.8,
+			},
+		],
+		"streams": [
+			{
+				"fps": 16,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/lks",
+						"prefix": "lks_",
+						"digits": 2,
+						"width": 321,
+						"height": 720,
+						"frames": 34,
+						"size": 297173,
+						"sha256":
+							"88284099c0c04274f4cd6724d36a3c1c6faa7323206202f5bfa3b50feeb90b98",
+					},
+				],
+				"rgbaAlpha": true,
+			},
+		],
+		"layout": "mouth",
+		"script": {
+			"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+			"size": 2409,
+			"sha256":
+				"f143e9ed5db41a850f2cbd54aba84c4a26f69435d652f70cba50f0792a354da2",
+		},
+		"images": [],
+		"shaders": [],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-panel",
+		"effectId": "7399497392506162484",
+		"name": "阴暗面",
+		"resourceId": "7000679723906896397",
+		"packageHash": "d361bd506cd0a1b871ca10928b7003c9",
+		"category": "34205",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_size",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_color",
+		"secondaryDefault": 1,
+		"extraControls": [
+			{
+				"key": "effects_adjust_vertical_shift",
+				"defaultValue": 0.5,
+			},
+		],
+		"streams": [
+			{
+				"fps": 16,
+				"strips": [
+					{
+						"directory": "cleanAvatar3D/seq/emolian1",
+						"prefix": "emolian1_",
+						"digits": 5,
+						"width": 400,
+						"height": 400,
+						"frames": 4,
+						"size": 77644,
+						"sha256":
+							"161d2a84c93daed32994f40cbdd84574e1f15afcb7442e15d72f7ac5531a6fcb",
+						"startIndex": 110,
+					},
+				],
+				"paletteAlpha": true,
+			},
+		],
+		"layout": "shadow",
+		"script": {
+			"segments": ["cleanAvatar3D", "lua", "anim", "SeekModeScript.lua"],
+			"size": 2137,
+			"sha256":
+				"2e8e7bd992cb294e195b077fa7021869b0d22d67d8c51b2155d3cd2b8bef9679",
+		},
+		"images": [],
+		"shaders": [
+			{
+				"segments": [
+					"cleanAvatar3D",
+					"Library",
+					"ShaderData",
+					"092b5e37fb1acaeac58be43883dd28e2",
+					"shaderGLES",
+					"f12f848659129009f5a7a11caa41842c.frag",
+				],
+				"size": 4203,
+				"sha256":
+					"724eef8c5ce03d005cee8b22304750e7ba7ac90de4c76011458550752fdc71c9",
+			},
+			{
+				"segments": [
+					"cleanAvatar3D",
+					"Library",
+					"ShaderData",
+					"93161c2f699c810ab95ab143e70aad50",
+					"shaderGLES",
+					"a928ab4af187ae6f44cacc8595018ee5.frag",
+				],
+				"size": 423,
+				"sha256":
+					"f98472fa651897592bb4bf9f02dcb697b38663522e14e87364d638da0dbf1a63",
+			},
+			{
+				"segments": [
+					"cleanAvatar3D",
+					"Library",
+					"ShaderData",
+					"ab006f98c1e791f5cd3c1af53eb3ff9c",
+					"shaderGLES",
+					"b9bff5fb1ac9938c49f746738c72d8a6.frag",
+				],
+				"size": 1019,
+				"sha256":
+					"2664051ae600dfbeabe763e55529dfd2a444513892cc7e45c82a055b4cde9f09",
+			},
+		],
+	},
 ];
