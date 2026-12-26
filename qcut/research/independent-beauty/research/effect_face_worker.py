@@ -62,13 +62,21 @@ def specialized_models(*, root):
     return True
 
 
-def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False):
+def capture_models(*, root):
+    from effect_face_alignment import load_effect_alignment
+    from effect_face_ssd import EffectFaceDetector, MODEL_FILENAME
+
+    return EffectFaceDetector(model=root / MODEL_FILENAME), load_effect_alignment(root=root)
+
+
+def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
+           prepared=None):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
     from body_video_face_sequence import BodyVideoFaceSequence
 
-    specialized = specialized_models(root=root)
+    specialized = prepared is not None or specialized_models(root=root)
     # Some Seek effects detect on every frame with the smaller 128x224 blit.
     continuous_capture = specialized and (lumi or continuous_detection)
 
@@ -99,11 +107,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         def _load_models(self):
             if not specialized:
                 return super()._load_models()
-            from effect_face_alignment import load_effect_alignment
-            from effect_face_ssd import EffectFaceDetector, MODEL_FILENAME
-
-            self.detector = EffectFaceDetector(model=self.root / MODEL_FILENAME)
-            self.models = load_effect_alignment(root=self.root)
+            self.detector, self.models = prepared or capture_models(root=root)
 
     sequence = EffectSequence(runtime=root.parent)
     size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
@@ -195,12 +199,53 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
         sink.flush()
 
 
-if __name__ == "__main__":
-    w, h = map(int, sys.argv[1:3])
-    if min(w, h) < 1 or max(w, h) > 4096 or w * h > 1920 * 1080:
+def validate_size(width, height):
+    if min(width, height) < 1 or max(width, height) > 4096 or width * height > 1920 * 1080:
         raise ValueError("invalid effect dimensions")
+
+
+def read_layout(*, source):
+    import struct
+
+    data = source.read(5)
+    if not data:
+        return None
+    if len(data) != 5:
+        raise EOFError("truncated capture layout")
+    width, height, flags = struct.unpack("<HHB", data)
+    validate_size(width, height)
+    if flags > 15 or flags & 6 == 6:
+        raise ValueError("invalid capture flags")
+    return width, height, dict(timeline=bool(flags & 1), lumi=bool(flags & 2),
+                               continuous_detection=bool(flags & 4), multi_face=bool(flags & 8))
+
+
+def main():
     root = Path(sys.argv[3])
     flags = sys.argv[4:]
+    prepared = None
+    if "--await-layout" in flags:
+        # The editor can open the vision catalog before a clip has dimensions.
+        if "--managed-frames" not in flags:
+            raise ValueError("deferred capture requires managed frames")
+        from importlib import import_module
+
+        import_module("cv2")
+        import_module("body_video_face_sequence")
+
+        if specialized_models(root=root):
+            prepared = capture_models(root=root)
+            for head in prepared[1].values():
+                head.prepare()
+        layout = read_layout(source=sys.stdin.buffer)
+        if layout is None:
+            return
+        w, h, options = layout
+    else:
+        w, h = map(int, sys.argv[1:3])
+        options = dict(timeline="timeline" in flags, multi_face="--multi-face" in flags,
+                       lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags)
+        validate_size(w, h)
     camera = None
     if "--face-camera" in flags:
         from effect_face_camera import load_camera
@@ -212,7 +257,9 @@ if __name__ == "__main__":
             solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
         camera = load_camera(root=root, width=w, height=h, solve=solve)
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
-          multi_face="--multi-face" in flags, managed="--managed-frames" in flags, lumi="--lumi-face" in flags,
-          detect=reader(root=root, width=w, height=h, timeline="timeline" in flags,
-                        multi_face="--multi-face" in flags,
-                        lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags))
+          multi_face=options["multi_face"], managed="--managed-frames" in flags, lumi=options["lumi"],
+          detect=reader(root=root, width=w, height=h, prepared=prepared, **options))
+
+
+if __name__ == "__main__":
+    main()
