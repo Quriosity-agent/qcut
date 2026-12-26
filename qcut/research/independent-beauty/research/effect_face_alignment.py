@@ -1,5 +1,6 @@
 """Independent single-face effect initialization and 120 px tracking."""
 import hashlib
+from threading import Lock
 
 import numpy as np
 
@@ -72,11 +73,16 @@ class EffectFaceHead:
         # Retain the verified bytes so a later file change cannot affect this clip.
         self._model = raw
         self.session = None
+        self._compile_lock = Lock()
 
     def prepare(self):
-        if self.session is None:
-            self.session = cpu_session(data=self._model, optimize=True)
-            self._model = None
+        # A face may arrive while the empty lead-in is preparing the same head.
+        if self.session is not None:
+            return
+        with self._compile_lock:
+            if self.session is None:
+                self.session = cpu_session(data=self._model, optimize=True)
+                self._model = None
 
     def infer(self, *, tensor):
         if (not isinstance(tensor, np.ndarray) or tensor.shape != (1, 120, 120, 3) or tensor.dtype != np.int16
