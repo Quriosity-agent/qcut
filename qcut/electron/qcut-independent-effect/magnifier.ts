@@ -1,16 +1,17 @@
+import { checkProfiles, type EffectSelection } from "./availability.js";
 import {
 	MAGNIFIER_PRESETS,
 	type MagnifierPreset,
 } from "./magnifier-presets.js";
 import { readMaterial, decodeMaterialTextures } from "./screen-asset.js";
-export async function availableMagnifiers() {
-	const installed = new Set<string>();
-	await Promise.all(
-		MAGNIFIER_PRESETS.map(async (profile) => {
-			if (await readMaterial({ profile })) installed.add(profile.effectId);
-		})
-	);
-	return installed;
+export async function availableMagnifiers(selection: EffectSelection = {}) {
+	return checkProfiles({
+		profiles: MAGNIFIER_PRESETS,
+		selection,
+		check: async ({ profile }) => {
+			if (await readMaterial({ profile })) return profile.effectId;
+		},
+	});
 }
 
 export function magnifierSettings({
