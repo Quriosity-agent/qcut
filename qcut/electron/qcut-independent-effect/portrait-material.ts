@@ -1,3 +1,4 @@
+import { portraitCloneGraph } from "./portrait-clone.js";
 import { portraitLumiGraph } from "./portrait-lumi.js";
 import { portraitVideoGraph } from "./portrait-video.js";
 import { hasLayerClips, openLayerClips } from "./layer-video.js";
@@ -119,6 +120,10 @@ export async function openPortrait({
 						noiseHeight: assets.textures[0].height,
 					})
 				: undefined;
+	const clone =
+		profile.kind === "portrait-clone"
+			? portraitCloneGraph({ ...options, profile })
+			: undefined;
 	const layers =
 		profile.kind === "portrait-layer"
 			? portraitLayerGraph({ ...options, profile })
@@ -145,6 +150,7 @@ export async function openPortrait({
 				: undefined;
 	const graph =
 		video ??
+		clone ??
 		temporal ??
 		layers ??
 		sequence ??
@@ -203,6 +209,7 @@ export async function openPortrait({
 				for (let i = 0; i < expanded.length; i++)
 					expanded[i] = mask.bytes[i] * 0x01010101;
 				const stamp = { seconds, duration };
+				clone?.update({ ...stamp, bytes: mask.bytes });
 				const change = step(stamp);
 				const clock = temporal
 					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
