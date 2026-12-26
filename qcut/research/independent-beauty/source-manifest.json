@@ -2799,13 +2799,13 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 12069,
-			"sha256": "9e8207a388decb0f8ea68184b01c9bec44b63a6c235ca5e8dd59e599ef046265"
+			"bytes": 12246,
+			"sha256": "88ca1ab29e26c3a68e1c493aacb0336cb7458cd93f186d4e5301be95a76c484f"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 17521,
-			"sha256": "a7edf1522ddcf47ff548d6a9addae1d7f962d35040f5800a1a010e3336c699aa"
+			"bytes": 18730,
+			"sha256": "cb0db8a824e87adc6d02843162f7148ef976d1d16173f9dda94b688d684bdf0c"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
