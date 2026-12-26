@@ -69,7 +69,10 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			}
 			if (profile.kind === "face-tint" || profile.kind === "face-mask") {
 				if (
-					!focusPaths({ mesh: true }) ||
+					!focusPaths({
+						mesh: true,
+						lumiFill: profile.kind === "face-mask" && profile.lumiFill,
+					}) ||
 					!(await (profile.kind === "face-tint"
 						? tintAssets({ profile, signal: selection.signal })
 						: maskAssets({ profile, signal: selection.signal })))
