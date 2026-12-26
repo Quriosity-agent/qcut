@@ -1,5 +1,5 @@
 import type { SeekFaceProfile } from "./seek-face.js";
-export interface FollowProfile
+export interface ImageFollowProfile
 	extends Omit<SeekFaceProfile, "rig" | "kind" | "streams" | "requiresMatte"> {
 	kind: "face-follow";
 	layout: "crowd" | "tilt" | "pulse";
@@ -7,6 +7,17 @@ export interface FollowProfile
 	choreography: { size: number; sha256: string };
 }
 
+interface Material {
+	segments: string[];
+	size: number;
+	sha256: string;
+}
+export type FollowProfile =
+	| ImageFollowProfile
+	| (Omit<ImageFollowProfile, "layout"> & {
+			layout: "push";
+			shaders: [Material, Material];
+	  });
 export const FOLLOW_PROFILES: readonly FollowProfile[] = [
 	{
 		"family": "face-prop",
@@ -98,6 +109,62 @@ export const FOLLOW_PROFILES: readonly FollowProfile[] = [
 			"size": 26035,
 			"sha256":
 				"6ac6d275f5b48f48724a0b1be9228b887367634b9ed5a1d7fc9a7ac0cb41e94d",
+		},
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-follow",
+		"effectId": "7399494277727784192",
+		"name": "摇晃推镜",
+		"resourceId": "7311585733976789554",
+		"packageHash": "e84772e753fb66838ed1b65ff926790a",
+		"category": "7728",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_range",
+		"defaultValue": 1,
+		"secondarySlider": "effects_adjust_rotate",
+		"secondaryDefault": 1,
+		"extraControls": [
+			{
+				"key": "effects_adjust_speed",
+				"defaultValue": 0.3333333333,
+			},
+		],
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"1d471fb459580b85dcc3becfa2f87f10",
+					"shaderGLES",
+					"b71aa25bdb766cb07de7f282b08e3ea0.frag",
+				],
+				"size": 2099,
+				"sha256":
+					"4efbf59df8446098e65d4b40755ecda0f7beac3c3ce1211fb60804e8b61384cd",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"3d09a5ba43b9c92ee33d3e14d4d66077",
+					"shaderGLES",
+					"8143933b9debbf12f8517324dba9ccd0.frag",
+				],
+				"size": 922,
+				"sha256":
+					"d810e3d7ebe835479150dcfcb3f4f026fa16f2a05151b806da5cd18122da1221",
+			},
+		],
+		"layout": "push",
+		"choreography": {
+			"size": 38578,
+			"sha256":
+				"7414dd0343a107f3bd2a23c48a3776ecc7b4711f3be05a2bbd352a9261dc7f7f",
 		},
 	},
 ];
