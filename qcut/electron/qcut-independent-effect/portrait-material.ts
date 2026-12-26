@@ -1,5 +1,6 @@
 import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
+import { faceLensGraph } from "./face-lens.js";
 import { portraitSweepGraph } from "./portrait-sweep.js";
 import { bodyElectricGraph } from "./body-electric.js";
 import { portraitNeonGraph } from "./portrait-neon.js";
@@ -195,6 +196,8 @@ export async function openPortrait({
 		throw new Error("Missing portrait animation.");
 	const body = (() => {
 		switch (profile.kind) {
+			case "face-lens":
+				return faceLensGraph({ ...options, profile, frameRate, readFace });
 			case "portrait-sweep":
 				return portraitSweepGraph({ ...options, profile, frameRate });
 			case "body-electric":
