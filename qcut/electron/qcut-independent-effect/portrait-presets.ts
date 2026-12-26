@@ -21,6 +21,7 @@ import { PORTRAIT_EDGES } from "./portrait-edge-presets.js";
 import { PORTRAIT_LAYERS } from "./portrait-layer-presets.js";
 import { PORTRAIT_OVERLAYS } from "./portrait-overlay-presets.js";
 import { PORTRAIT_SEQUENCES } from "./portrait-sequence-presets.js";
+import { PORTRAIT_FREEZES } from "./portrait-freeze-presets.js";
 import { PORTRAIT_PLUMES } from "./portrait-plume-presets.js";
 import { PORTRAIT_PHANTOMS } from "./portrait-phantom-presets.js";
 import { PORTRAIT_THERMAL } from "./portrait-thermal-presets.js";
@@ -155,6 +156,7 @@ export const PORTRAIT_PROFILES = [
 			},
 		],
 	},
+	...PORTRAIT_FREEZES,
 	...PORTRAIT_PLUMES,
 	...PORTRAIT_PHANTOMS,
 	...PORTRAIT_THERMAL,
