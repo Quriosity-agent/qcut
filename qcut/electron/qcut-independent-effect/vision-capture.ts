@@ -35,6 +35,7 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "face-projection" ||
 		profile.kind === "face-card" ||
+		profile.kind === "portrait-billboard" ||
 		profile.kind === "body-beam"
 	)
 		return true;
@@ -87,6 +88,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		case "body-geometry":
 		case "portrait-arc":
 		case "portrait-scan":
+		case "portrait-billboard":
 		case "portrait-angel":
 		case "body-mount":
 		case "body-shoulder":
