@@ -1,4 +1,8 @@
 // @vitest-environment node
+import { rotateYXZ } from "../qcut-independent-effect/face-rotation.js";
+import { ripplePose } from "../qcut-independent-effect/face-ripple.js";
+import { mouthPlane } from "../qcut-independent-effect/landmark-sprite.js";
+import { shadowClock } from "../qcut-independent-effect/face-shadow.js";
 import { describe, expect, it } from "vitest";
 import {
 	negativeFrame,
@@ -19,6 +23,54 @@ const pose = {
 	camera: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -16],
 };
 describe("face projected panels", () => {
+	it("uses a detector-space lip pivot even without camera calibration", () => {
+		const points = pose.points.map((p) => ({ ...p }));
+		points[0] = { x: 120, y: 120 };
+		points[32] = { x: 360, y: 120 };
+		const control = [0.5, 0.5, 0.8];
+		const project = ({ controls = control }: { controls?: number[] } = {}) =>
+			mouthPlane({ ...canvas, sample: { points }, controls });
+		const first = project();
+		expect(first).toHaveLength(9);
+		expect(first.every(Number.isFinite)).toBe(true);
+		points[102] = { x: 288, y: 320 };
+		expect(project()).not.toEqual(first);
+		expect(project({ controls: [1, 0, 1] })).not.toEqual(project());
+		expect(mouthPlane({ ...canvas, sample: null, controls: control })).toEqual(
+			Array(9).fill(0)
+		);
+		expect(() =>
+			mouthPlane({ ...canvas, sample: { points: [] }, controls: control })
+		).toThrow();
+	});
+	it("keeps the roll-only ripple clear when the face disappears", () => {
+		expect(ripplePose({ ...canvas, sample: null }).slice(2, 4)).toEqual([0, 0]);
+		const [x, y, rx, ry, c, s] = ripplePose({ ...canvas, sample: pose });
+		expect(x).toBeCloseTo(0);
+		expect(y).toBeCloseTo(0.041667, 5);
+		expect(rx / ry).toBeCloseTo(5);
+		expect([c, s]).toEqual([1, 0]);
+	});
+	it("keeps shadow flashing at output cadence independently of the texture clock", () => {
+		const frameRate = 24;
+		expect(shadowClock({ seconds: 0, frameRate })).toEqual({
+			fade: 0,
+			index: 0,
+		});
+		const values = Array.from({ length: 7 }, (_, i) =>
+			shadowClock({ seconds: i / frameRate, frameRate })
+		);
+		expect(values.map((v) => v.index)).toEqual([0, 0, 1, 2, 2, 3, 0]);
+		expect(values[1].fade).toBeCloseTo(0.500003636, 6);
+		expect(shadowClock({ seconds: 2.5, frameRate: 4 }).fade).toBeCloseTo(1);
+	});
+	it("inverts the composed YXZ rotation by negating each channel without reversing the order", () => {
+		const angles = { x: 0.13, y: -0.26, z: 0.41 };
+		const result = counterRotation({ axes: rotateYXZ(angles) });
+		const expected = rotateYXZ({ x: -0.13, y: 0.26, z: -0.41 }).flat();
+		for (const [i, value] of result.flat().entries())
+			expect(value).toBeCloseTo(expected[i], 6);
+	});
 	it("keeps same-name negative effects distinct and retains different lookup sizes", () => {
 		const negative = PANEL_PROFILES.find((p) => p.layout === "negative");
 		expect(negative?.effectId).toBe("7399498016597593384");
