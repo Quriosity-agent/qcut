@@ -1,12 +1,21 @@
 import { effectControls } from "./profiles.js";
 import type { BodyPose } from "./effect-pose.js";
 
-export function torso({ pose }: { pose: BodyPose }) {
+export function torso({
+	pose,
+	confidence = 0.8,
+	hipWeight = 0.5,
+}: {
+	pose: BodyPose;
+	confidence?: number;
+	hipWeight?: number;
+}) {
 	const { points: p } = pose;
-	if (Math.min(p[1].score, p[8].score, p[11].score) <= 0.8) return;
+	if (Math.min(p[1].score, p[8].score, p[11].score) <= confidence) return;
+	const neckWeight = 2 * (1 - hipWeight);
 	return {
-		x: p[1].x + (p[8].x + p[11].x) / 2 - 1,
-		y: p[1].y + (p[8].y + p[11].y) / 2 - 1,
+		x: p[1].x * neckWeight + (p[8].x + p[11].x) * hipWeight - 1,
+		y: p[1].y * neckWeight + (p[8].y + p[11].y) * hipWeight - 1,
 	};
 }
 
