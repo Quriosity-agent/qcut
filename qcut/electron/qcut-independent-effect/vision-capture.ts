@@ -26,6 +26,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 }
 
 export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
+	if (profile.kind === "face-projection") return true;
 	if (profile.kind === "portrait-angel" || profile.kind === "face-lens")
 		return true;
 	return (
@@ -37,6 +38,8 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 }
 
 export function matteOptions({ profile }: { profile: VisionProfile }) {
+	if (profile.kind === "face-projection" && profile.layout === "planet")
+		return { backend: "portrait-binary", short: 128 } as const;
 	if (profile.kind === "seek-face" && profile.rig.detector === "periodic")
 		return { backend: "portrait", short: 128 } as const;
 	if (
