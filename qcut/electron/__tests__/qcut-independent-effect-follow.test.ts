@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { decodeFocus } from "../qcut-independent-effect/focus-stream.js";
+import {
+	decodeFocus,
+	decodeMesh,
+} from "../qcut-independent-effect/focus-stream.js";
 import { createFollowCrop } from "../qcut-independent-effect/follow-crop.js";
 import {
 	createFollowMotion,
@@ -47,6 +50,31 @@ function packet({ slots }: { slots: number[][] }) {
 }
 
 describe("focus detector records", () => {
+	it("decodes all 248 vertices without clipping points off screen", () => {
+		const bytes = Buffer.alloc(1988);
+		expect(decodeMesh({ bytes })).toBeNull();
+		bytes.writeFloatLE(1, 0);
+		bytes.writeFloatLE(-16.5, 4);
+		bytes.writeFloatLE(734.25, 1984);
+		const result = decodeMesh({ bytes });
+		expect(result?.points).toHaveLength(248);
+		expect(result?.points[0]).toEqual({ x: -16.5, y: 0 });
+		expect(result?.points[247]).toEqual({ x: 0, y: 734.25 });
+	});
+	it("rejects malformed mesh packets and stale coordinates after loss", () => {
+		const bytes = Buffer.alloc(1988);
+		expect(() => decodeMesh({ bytes: bytes.subarray(4) })).toThrow(/size/);
+		bytes.writeFloatLE(2, 0);
+		expect(() => decodeMesh({ bytes })).toThrow(/presence/);
+		bytes.writeFloatLE(0, 0);
+		bytes.writeFloatLE(1, 8);
+		expect(() => decodeMesh({ bytes })).toThrow(/presence/);
+		bytes.writeFloatLE(1, 0);
+		for (const bad of [Number.NaN, Infinity, -65537]) {
+			bytes.writeFloatLE(bad, 8);
+			expect(() => decodeMesh({ bytes })).toThrow(/point/);
+		}
+	});
 	it("keeps all five subjects in detection order including partial boxes", () => {
 		const slots = Array.from({ length: 5 }, (_, i) => [
 			i / 4,
