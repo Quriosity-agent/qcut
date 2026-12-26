@@ -12,6 +12,7 @@ import { PORTRAIT_ANGELS } from "./portrait-angel-presets.js";
 import { BODY_WAVES } from "./body-wave-presets.js";
 import { BODY_MOUNTS } from "./body-mount-presets.js";
 import { BODY_SHOULDERS } from "./body-shoulder-presets.js";
+import { BODY_CLONES } from "./body-clone-presets.js";
 import { BODY_PAIRS } from "./body-pair-presets.js";
 import { BODY_EMITTERS } from "./body-emitter-presets.js";
 import { BODY_SCENES } from "./body-scene-presets.js";
@@ -178,6 +179,7 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_SPLITS,
 	...TRIGGER_PROFILES,
 	...BODY_PAIRS,
+	...BODY_CLONES,
 	...BODY_SHOULDERS,
 	...BODY_MOUNTS,
 	...BODY_WAVES,
