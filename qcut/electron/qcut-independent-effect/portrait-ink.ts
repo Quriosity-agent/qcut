@@ -1,9 +1,11 @@
+import { sourceOverStage } from "./source-composite.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import { layerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 import {
 	portraitStampScale,
-	spriteStream,
+	stampStream,
+	contourStamps,
 	type StrokeOptions,
 } from "./contour-sprites.js";
 import { createContourReader, type MatteContour } from "./matte-contours.js";
@@ -28,49 +30,23 @@ export function inkPositions({
 	slots: Float32Array;
 	ratio: number;
 }) {
-	if (!contour) return 0;
-	const { points } = contour;
-	const n = points.length / 2 - 1;
-	if (n <= 0) return 0;
-	if (slots.length < glyphs * 4)
-		throw new RangeError("Incomplete ink atlas buffer.");
-	for (let k = 1; k <= glyphs; k++) {
-		const s = k * ((n / glyphs) * 0.75) + n * 1.69;
-		const start = (Math.floor(s) % n) * 2;
-		const end = (Math.floor(s + n / 40) % n) * 2;
-		const i = (k - 1) * 4;
-		slots[i] = (points[start] / maskWidth) * 2 - 1;
-		slots[i + 1] = 1 - (points[start + 1] / maskHeight) * 2;
-		// The material quantizes the biased tangent before rotating the quad.
-		slots[i + 2] =
-			0.2 + ((points[end] - points[start]) / maskWidth) * ratio * 0.2;
-		slots[i + 3] =
-			0.2 + ((points[start + 1] - points[end + 1]) / maskHeight) * 0.2;
-	}
-	return glyphs;
+	return contourStamps({
+		contour,
+		maskWidth,
+		maskHeight,
+		ratio,
+		slots,
+		count: glyphs,
+		positionAt: ({ length, index }) =>
+			index * ((length / glyphs) * 0.75) + length * 1.69,
+		divisor: 40,
+	});
 }
-
 function inkStream() {
-	return spriteStream({
+	return stampStream({
 		capacity: glyphs,
 		plates: 2,
-		varyings: "out vec4 screenPos; flat out int plate;",
-		vertexBody: `
-   plate=-sprite;
-   if(plate>0){
-    gl_Position=vec4(corner,0.,1.);
-    screenPos=gl_Position;
-    vUv=coord;
-    return;
-   }
-   vec2 tangent=.2-data.zw;
-   if(dot(tangent,tangent)==0.)return;
-   vec2 axis=normalize(tangent);
-   vec2 at=vec2(coord.x-.5,coord.y)*qClock.z*qClock.w;
-   vec2 offset=mat2(axis.x,axis.y,-axis.y,axis.x)*at;
-   gl_Position=vec4(data.xy+offset/vec2(qClock.w,1.),0.,1.);
-   screenPos=gl_Position;
-   int tile=74-sprite;
+		tile: `int tile=74-sprite;
    vUv=vec2((float(tile%15)+coord.x)*.0666667,(float(tile/15)+1.-coord.y)*.2);`,
 	});
 }
@@ -180,18 +156,7 @@ export function inkGraph({
 		inputs: { inputImageTexture: layer },
 		uniforms: {},
 	});
-	graph.stage({
-		source: `#version 410 core
- in vec2 vUv;
- uniform sampler2D drawn,src;
- out vec4 pixel;
- void main(){
-  vec4 c=texture(drawn,vUv);
-  pixel=c+texture(src,vUv)*(1.-c.a);
- }`,
-		inputs: { drawn: grain, src: 0 },
-		uniforms: {},
-	});
+	graph.stage(sourceOverStage({ layer: grain }));
 	return {
 		...graph,
 		data,
