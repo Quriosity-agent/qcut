@@ -1,3 +1,5 @@
+import { openTextureSequences } from "./seek-stream.js";
+import type { PaintStyle } from "./rig-paint.js";
 import { openEnsemble } from "./rig-ensemble.js";
 import { opticalFrames } from "./rig-optics.js";
 import { avatarTexture } from "./avatar-material.js";
@@ -14,13 +16,9 @@ import type { FacePropSample } from "./face-prop-transform.js";
 export interface HeadProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-rig";
 	sceneCamera: "sprite" | "vertical";
-	layout: "antlers" | "cyber" | "hearts" | "laugh";
-	paint?: readonly {
-		name: string;
-		rim?: boolean;
-		emission?: boolean;
-		map?: number;
-	}[];
+	layout: "antlers" | "cyber" | "hearts" | "laugh" | "temper";
+	paint?: readonly (PaintStyle & { name: string })[];
+	scaleTargets?: readonly { from: number; to: number }[];
 	scene: EffectAsset;
 	anchor: number;
 	nodes: readonly number[];
@@ -136,9 +134,12 @@ export async function openHeadRig({
 		seconds: number;
 	}) => Promise<FacePropSample | null>;
 }) {
-	const [file, assets] = await Promise.all([
+	const [file, assets, streams] = await Promise.all([
 		lumiBinary(),
 		headAssets({ profile, signal }),
+		profile.streams.length
+			? openTextureSequences({ profile, width, height, signal })
+			: undefined,
 	]);
 	if (
 		!assets ||
@@ -146,12 +147,17 @@ export async function openHeadRig({
 	)
 		throw new Error("Missing head accessory assets.");
 	const images = await Promise.all(
-		assets.images.map((bytes) =>
-			avatarTexture({ bytes, signal, premultiply: false })
+		assets.images.map((bytes, index) =>
+			avatarTexture({
+				bytes,
+				signal,
+				premultiply: profile.layout === "temper" && index === 3,
+			})
 		)
 	);
 	if (profile.paint)
 		return openEnsemble({
+			streams,
 			profile,
 			width,
 			height,
