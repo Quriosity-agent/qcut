@@ -62,6 +62,24 @@ def specialized_models(*, root):
     return True
 
 
+def managed_face_root(*, flags):
+    key = "--effect-models"
+    if key not in flags:
+        return None
+    index = flags.index(key) + 1
+    if index == len(flags) or flags.count(key) != 1:
+        raise ValueError("exactly one effect model directory required")
+    root = Path(flags[index])
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise ValueError("invalid effect model directory")
+    from effect_face_camera import CALIBRATION
+
+    camera = root / CALIBRATION
+    if camera.is_symlink() or not camera.is_file() or not specialized_models(root=root):
+        raise ValueError("incomplete effect face model bundle")
+    return root
+
+
 def capture_models(*, root):
     from effect_face_alignment import load_effect_alignment
     from effect_face_ssd import EffectFaceDetector, MODEL_FILENAME
@@ -88,13 +106,13 @@ def defer_camera(*, heads):
 
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
-           prepared=None, warm_camera=False):
+           prepared=None, warm_camera=False, model_root=None):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
     from body_video_face_sequence import BodyVideoFaceSequence
 
-    specialized = prepared is not None or specialized_models(root=root)
+    specialized = prepared is not None or model_root is not None or specialized_models(root=root)
     # Some Seek effects detect on every frame with the smaller 128x224 blit.
     continuous_capture = specialized and (lumi or continuous_detection)
 
@@ -125,7 +143,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         def _load_models(self):
             if not specialized:
                 return super()._load_models()
-            self.detector, self.models = prepared or capture_models(root=root)
+            self.detector, self.models = prepared or capture_models(root=model_root or root)
 
     sequence = EffectSequence(runtime=root.parent)
     size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
@@ -256,6 +274,7 @@ def read_layout(*, source):
 def main():
     root = Path(sys.argv[3])
     flags = sys.argv[4:]
+    model_root = managed_face_root(flags=flags)
     prepared = None
     camera_enabled = "--face-camera" in flags
     if "--await-layout" in flags:
@@ -266,8 +285,8 @@ def main():
 
         import_module("body_video_face_sequence")
 
-        if specialized_models(root=root):
-            prepared = capture_models(root=root)
+        if model_root is not None or specialized_models(root=root):
+            prepared = capture_models(root=model_root or root)
         prepare_camera(heads=prepared[1].values() if prepared is not None else ())
         layout = read_layout(source=sys.stdin.buffer)
         if layout is None:
@@ -289,12 +308,12 @@ def main():
             from effect_face_epnp import load_solver
 
             solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
-        camera = load_camera(root=root, width=w, height=h, solve=solve)
+        camera = load_camera(root=model_root or root, width=w, height=h, solve=solve)
     warm_camera = camera is not None and "--managed-frames" in flags and "--await-layout" not in flags
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
           multi_face=options["multi_face"], managed="--managed-frames" in flags, lumi=options["lumi"],
           detect=reader(root=root, width=w, height=h, prepared=prepared, **options,
-                        warm_camera=warm_camera))
+                        warm_camera=warm_camera, model_root=model_root))
 
 
 if __name__ == "__main__":
