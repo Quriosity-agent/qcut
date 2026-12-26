@@ -65,7 +65,7 @@ export function dancerMotion({
 	};
 }
 
-function bodyDistance({ points: p }: BodyPose) {
+export function bodyDistance({ points: p }: BodyPose) {
 	const len = ({ i, j }: { i: number; j: number }) =>
 		Math.hypot(p[i].x - p[j].x, p[i].y - p[j].y);
 	const hips = p[8].score > 0.5 && p[11].score > 0.5;
@@ -84,15 +84,18 @@ function bodyDistance({ points: p }: BodyPose) {
 	);
 }
 
-function perspective({
+export function perspective({
 	distance,
 	reference,
+	exponent = 3,
 }: {
 	distance: number;
 	reference: number;
+	exponent?: number;
 }) {
 	const delta = distance - reference;
-	const scale = 1 + (2.1 * Math.abs(delta) ** 3) / (delta + 0.01) / reference;
+	const scale =
+		1 + (2.1 * Math.abs(delta) ** exponent) / (delta + 0.01) / reference;
 	return scale > 0.001 && Number.isFinite(scale) ? scale : 1;
 }
 
