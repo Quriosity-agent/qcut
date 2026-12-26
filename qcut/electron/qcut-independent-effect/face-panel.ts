@@ -1,3 +1,6 @@
+import { shadowMaterial } from "./face-shadow.js";
+import { mouthMaterial } from "./landmark-sprite.js";
+import { rippleMaterial } from "./face-ripple.js";
 import { spiritMaterial } from "./face-spirit.js";
 import { openTextureSequences } from "./seek-stream.js";
 import { packedMatte } from "./face-sprite-stream.js";
@@ -17,7 +20,7 @@ interface PanelImage extends EffectAsset {
 }
 export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 	kind: "face-panel";
-	layout: "negative" | "spirit";
+	layout: "negative" | "spirit" | "ripple" | "mouth" | "shadow";
 	script: EffectAsset;
 	images: readonly PanelImage[];
 	shaders: readonly EffectAsset[];
@@ -48,12 +51,14 @@ export async function openPanel({
 	faceAbsent,
 	matteWidth,
 	matteHeight,
+	frameRate,
 }: {
 	profile: PanelProfile;
 	width: number;
 	height: number;
 	matteWidth: number;
 	matteHeight: number;
+	frameRate: number;
 	values: readonly (number | undefined)[];
 	signal: AbortSignal;
 	readFace: (frame: {
@@ -77,19 +82,31 @@ export async function openPanel({
 	].map((v, i) => values[i] ?? v ?? 0);
 	const graph = layerGraph({ width, height });
 	const spirit = profile.layout === "spirit";
-	if (spirit && (streams?.textures.length !== 2 || assets.shaders.length !== 4))
-		throw new Error("Expected a pair of spirit sequences.");
-	if (!spirit && (assets.images.length !== 4 || assets.shaders.length !== 1))
-		throw new Error("Expected four negative lookups.");
-	const update = spirit
-		? spiritMaterial({
-				graph,
-				width,
-				height,
-				controls,
-				shaders: assets.shaders,
-			})
-		: negativeMaterial({ graph, width, height, controls });
+	const update = (() => {
+		const options = { graph, width, height, controls, shaders: assets.shaders };
+		switch (profile.layout) {
+			case "spirit":
+				if (streams?.textures.length !== 2 || assets.shaders.length !== 4)
+					throw new Error("Expected a pair of spirit sequences.");
+				return spiritMaterial(options);
+			case "negative":
+				if (assets.images.length !== 4 || assets.shaders.length !== 1)
+					throw new Error("Expected four negative lookups.");
+				return negativeMaterial(options);
+			case "shadow":
+				if (streams?.textures.length !== 1 || assets.shaders.length !== 3)
+					throw new Error("Expected a shadow animation.");
+				return shadowMaterial({ ...options, frameRate });
+			case "mouth":
+				if (streams?.textures.length !== 1)
+					throw new Error("Expected a mouth animation.");
+				return mouthMaterial(options);
+			case "ripple":
+				if (assets.shaders.length !== 2)
+					throw new Error("Expected a two-pass ripple.");
+				return rippleMaterial(options);
+		}
+	})();
 	const textures = profile.images.map(({ width, height }) => ({
 		width,
 		height,
@@ -105,7 +122,7 @@ export async function openPanel({
 		height,
 		signal,
 		pixels,
-		bypass: spirit ? undefined : faceAbsent,
+		bypass: spirit || profile.layout === "shadow" ? undefined : faceAbsent,
 		material: {
 			passes: graph.passes,
 			extendedClock: true,
