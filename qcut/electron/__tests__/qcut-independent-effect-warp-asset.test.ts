@@ -46,6 +46,24 @@ function template() {
 }
 
 describe("local face warp assets", () => {
+	it("recognizes the optional object identifier only with its complete field tags", () => {
+		const src = field({ part: "organ" });
+		const header = Buffer.alloc(32);
+		header.writeUInt32LE(0x7c978a2e);
+		header.writeUInt32LE(24, 4);
+		header.writeUInt32LE(0x7c85fe0e, 8);
+		header.writeUInt32LE(36, 12);
+		const bytes = Buffer.concat([
+			src.subarray(0, 108),
+			header,
+			src.subarray(108),
+		]);
+		const read = () =>
+			readDisplacement({ bytes, part: "organ", columns: 3, rows: 3 });
+		expect(read().offsets[8]).toBe(1.25);
+		bytes.writeUInt32LE(35, 120);
+		expect(read).toThrow();
+	});
 	it("activates all four cells touching a sparse displacement", () => {
 		const data = readDisplacement({
 			bytes: field({ part: "organ" }),
