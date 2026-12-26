@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { lionFrames } from "../qcut-independent-effect/face-lion.js";
 import { fanClock } from "../qcut-independent-effect/face-fan.js";
 import { faceLayer } from "../qcut-independent-effect/face-layer.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
@@ -12,6 +13,21 @@ import {
 const camera = [1, 0, 0, 0, 1, 0, 0, 0, 1, 2, -1, -16];
 
 describe("Lumi face layers", () => {
+	it("keeps the lion and confetti tracks separate at half frames and loop boundaries", () => {
+		const track = ({ end }: { end: number }) =>
+			`{{{0.166666667,0.166666667,0.833333333,0.833333333},{0,${end}},{{0},{${end}}},{6417},{1}}}`;
+		const animation = Buffer.from(`local ae_keyframes = {
+ ["LumiAnimSeqFace_78-effect0#seqTime#number"]=${track({ end: 3 + 1 / 30 })},
+ ["LumiAnimSeqLoadAndCrop_307-effect0#seqTime#number"]=${track({ end: 3 })},
+ }`);
+		const sample = lionFrames({ animation, speed: 0.33333333333333 });
+		expect(sample({ seconds: 2 / 24 })).toEqual([3, 2]);
+		expect(sample({ seconds: 3 })).toEqual([90, 90]);
+		expect(sample({ seconds: 3 + 1 / 24 })).toEqual([1, 1]);
+		expect(lionFrames({ animation, speed: 1 })({ seconds: 1.5 })).toEqual([
+			0, 0,
+		]);
+	});
 	it("rotates the matte around the previous head and keeps that pivot while lost", () => {
 		const advance = fanClock();
 		const frame = { angle: Math.PI, aspect: 9 / 16 };
