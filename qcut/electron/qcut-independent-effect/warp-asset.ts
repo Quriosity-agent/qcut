@@ -1,3 +1,4 @@
+import type { WarpOverlay } from "./warp-overlay.js";
 import type { SeekFaceProfile } from "./seek-face.js";
 import { readEffectAsset } from "./texture-asset.js";
 
@@ -12,6 +13,7 @@ export interface WarpProfile
 	input: number;
 	gain: number;
 	compression?: boolean;
+	overlay?: WarpOverlay;
 	boundary: Resource;
 	organ: Resource;
 }
