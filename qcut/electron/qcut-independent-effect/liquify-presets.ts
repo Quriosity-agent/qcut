@@ -40,4 +40,25 @@ export const LIQUIFY_PROFILES: readonly LiquifyProfile[] = [
 				"62d3474be09dd9b86efdedd4bb23b6f4fcdf8e08b033306106d4195b249ff7f8",
 		},
 	},
+	{
+		"family": "face-prop",
+		"kind": "face-liquify",
+		"effectId": "7395461354372533519",
+		"name": "猩猩脸",
+		"stretch": true,
+		"resourceId": "7112786295771894285",
+		"packageHash": "e4352df69bc7f7bb2577785aecbd6100",
+		"category": "31759",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "",
+		"defaultValue": 0,
+		"streams": [],
+		"scene": {
+			"size": 234697,
+			"sha256":
+				"f296d695b15a1d47139fb478207d6c47f51b541c8a5794540fa9498a3bf26d34",
+		},
+	},
 ];
