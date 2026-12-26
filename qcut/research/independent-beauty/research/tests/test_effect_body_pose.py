@@ -118,6 +118,23 @@ class TrackerTests(unittest.TestCase):
             points[7] = [-1, -1, -1, 0]
             self.assertIsNone(pose.refine(rgb=self.frame[..., :3], previous=joints(count=7), model=None))
 
+    def test_single_precision_exponential_precedes_joint_truncation(self):
+        before, after = joints(), joints()
+        before[1] = [269, 123, .8788378834724426, 1]
+        after[1] = [277, 123, .8517184257507324, 1]
+        # Capture the ARM64 expf result independently of the host running the test.
+        exp32 = Mock(return_value=.7372561693191528)
+        with patch.object(pose, 'tracking_window', return_value=([187, 0, 156, 483], (270, 241.5))), patch.object(
+                pose, '_run', return_value=[None]), patch.object(pose, 'decode_joints', return_value=[None]), patch.object(
+                pose, 'map_local_to_global', return_value=[after]), patch.object(pose, 'scalar_exp', return_value=exp32):
+            _, selected = pose.refine(rgb=self.frame[..., :3], previous=before, model=None)
+        exp32.assert_any_call(-.30481982231140137)
+        self.assertEqual(selected[1][:2], [270, 122])
+        if sys.platform == "darwin" and sys.implementation.name == "cpython":
+            import platform
+            if platform.machine() == "arm64":
+                self.assertEqual(pose.scalar_exp()(-.30481982231140137), .7372561693191528)
+
     def test_model_sizes_and_digests_checked_before_inference(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(pose, 'cpu_session') as build:
             root = Path(temp)
