@@ -25,6 +25,28 @@ function sample({ x = 0.25, y = 0.75, score = 0.9 } = {}) {
 }
 const timing = { aspect: 16 / 9, values: [1 / 3] };
 describe("tracked neon overlays", () => {
+	it.each([
+		{ layout: "cyber", frame: 600, expected: [6, 5] },
+		{ layout: "cyber", frame: 2160, expected: [4, 3] },
+		{ layout: "cyber", frame: 2400, expected: [25, 20] },
+		{ layout: "ring", frame: 1280, expected: [0, 20] },
+		{ layout: "ring", frame: 2120, expected: [0, 11] },
+		{ layout: "ring", frame: 2520, expected: [0, 26] },
+		{ layout: "ring", frame: 2960, expected: [26, 2] },
+		{ layout: "ring", frame: 3360, expected: [0, 17] },
+	] as const)("preserves fractional $layout clip seeks at 24 fps frame $frame", ({
+		layout,
+		frame,
+		expected,
+	}) => {
+		const motion = techMotion({
+			aspect: 16 / 9,
+			profile: select({ layout }),
+			values: [0.33],
+		});
+		motion.update({ seconds: frame / 24, pose: null });
+		expect(motion.indices()).toEqual(expected);
+	});
 	it.each(BODY_TECH)("uses only the required inputs for $name", (profile) => {
 		expect(requiresBodyPose({ profile })).toBe(true);
 		expect(requiresBodyCamera({ profile })).toBe(false);
