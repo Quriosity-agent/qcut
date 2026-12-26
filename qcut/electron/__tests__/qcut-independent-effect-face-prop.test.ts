@@ -182,8 +182,15 @@ describe("tracked face props", () => {
 		);
 		expect(effectIds.size).toBeGreaterThan(0);
 		expect(await availableFaceProps({ effectIds })).toEqual(new Set());
+		const needsDetail = FACE_PROP_PROFILES.find(
+			(p) => p.kind === "face-scene" && p.layout === "stars"
+		)!;
+		expect(needsDetail).toBeDefined();
 		calibration.mockReturnValueOnce(true);
-		expect(await availableFaceProps({ effectIds })).toEqual(effectIds);
+		const available = await availableFaceProps({ effectIds });
+		expect(available).toEqual(
+			new Set([...effectIds].filter((id) => id !== needsDetail.effectId))
+		);
 	});
 
 	it("checks every required strip and advertises only installed packages", async () => {
