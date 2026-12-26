@@ -8,6 +8,7 @@ const versions = {
 	"filter-v51": "v5.1.0",
 	"filter-scenes": "v1.0.0",
 	"effect-face": "v1.0.0",
+	"effect-body": "v1.0.0",
 } as const;
 
 export type ModelFeature = keyof typeof versions;
@@ -17,8 +18,22 @@ export function needsBeautyRuntime({ feature }: { feature: string }) {
 	return (
 		feature === "filter-scenes" ||
 		feature === "filter-v51" ||
-		feature === "effect-face"
+		feature === "effect-face" ||
+		feature === "effect-body"
 	);
+}
+
+export function includesModelPack({
+	selected,
+	feature,
+}: {
+	selected: string;
+	feature: ModelFeature | "beauty-runtime";
+}) {
+	if (feature === selected) return true;
+	if (feature === "beauty-runtime")
+		return needsBeautyRuntime({ feature: selected });
+	return selected === "effect-body" && feature === "filter-scenes";
 }
 
 export function modelCacheRoot({
