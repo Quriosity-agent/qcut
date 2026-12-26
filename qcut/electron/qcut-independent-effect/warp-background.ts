@@ -292,7 +292,13 @@ export function backgroundWarp({ width, height }: Dimensions) {
 		history.length = 0;
 		frames = 0;
 		track = undefined;
-		if (!remaining) previous = undefined;
+		remaining = 0;
+		previous = undefined;
+	}
+	// A short loss restarts the visibility ramp. The same track still owns the short position history.
+	function lose() {
+		if (track === undefined) return reset();
+		frames = 0;
 	}
 	function apply({
 		trackId,
@@ -306,7 +312,7 @@ export function backgroundWarp({ width, height }: Dimensions) {
 		values: Float32Array;
 	}) {
 		if (trackId !== track) {
-			if (track !== undefined) remaining = steps;
+			if (track !== undefined && frames > 0) remaining = steps;
 			history.length = 0;
 			track = trackId;
 		}
@@ -406,5 +412,5 @@ export function backgroundWarp({ width, height }: Dimensions) {
 		}
 		return values;
 	}
-	return { apply, reset };
+	return { apply, reset, lose };
 }
