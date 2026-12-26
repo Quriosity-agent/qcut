@@ -64,11 +64,27 @@ function fixture({ cache }: { cache: string }) {
 }
 
 describe("model registry", () => {
+	it("installs all four effect heads and the camera from the same release", () => {
+		const entries = packEntries({ feature: "effect-face" });
+		expect(entries.map((entry) => artifactName({ entry })).sort()).toEqual([
+			"effect-face-camera-v1.npz",
+			"effect-face-partial-120.onnx",
+			"effect-face-seed-120.onnx",
+			"effect-face-ssd-v1.onnx",
+			"effect-face-track-120.onnx",
+		]);
+		for (const entry of entries) {
+			expect(
+				registry.assets.find(({ name }) => name === entry.asset)?.tag
+			).toBe("effect-face-v1.0.0");
+		}
+	});
+
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
-		expect(models).toHaveLength(146);
+		expect(models).toHaveLength(150);
 		expect(new Set(models.map(({ id }) => id)).size).toBe(models.length);
-		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(96);
+		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(100);
 		expect(models.filter(({ format }) => format === "pt")).toHaveLength(39);
 		expect(models.filter(({ format }) => format === "pt2")).toHaveLength(11);
 		for (const model of models) {
@@ -76,7 +92,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(7);
+		expect(assets.size).toBe(12);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
