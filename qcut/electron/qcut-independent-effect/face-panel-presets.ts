@@ -359,4 +359,169 @@ export const PANEL_PROFILES: readonly PanelProfile[] = [
 			},
 		],
 	},
+
+	{
+		"family": "face-prop",
+		"kind": "face-panel",
+		"effectId": "7540464443738869017",
+		"name": "石化了",
+		"resourceId": "7540464443738869017",
+		"packageHash": "7fc29d76336bc75865a7375289eb7c5d",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_size",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_background_animation",
+		"secondaryDefault": 0.5,
+		"streams": [
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/resource/seq/zhezhao",
+						"prefix": "zhezhao_",
+						"digits": 5,
+						"width": 500,
+						"height": 500,
+						"frames": 72,
+						"size": 252602,
+						"sha256":
+							"c370992ce5cede4b12a3e0aece8fa1248517d81e7d43d58744cba5f7ca1ed8b3",
+						"startIndex": 10,
+					},
+				],
+				"rgbaAlpha": true,
+			},
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/resource/seq/shitou",
+						"prefix": "shitou_",
+						"digits": 5,
+						"width": 500,
+						"height": 500,
+						"frames": 72,
+						"size": 118009,
+						"sha256":
+							"5060a93399064c9fb4eec03b369c8aefeac39497169c899ddc58a82dddfd057f",
+					},
+				],
+				"rgbaAlpha": true,
+			},
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/resource/seq/liehen",
+						"prefix": "liehen_",
+						"digits": 5,
+						"width": 500,
+						"height": 500,
+						"frames": 72,
+						"size": 1006488,
+						"sha256":
+							"a778a283e143bdf135a9012ba94d057ebdff4dd4c0b3150edf1986d70fad8e01",
+					},
+				],
+				"rgbaAlpha": true,
+			},
+		],
+		"layout": "stone",
+		"script": {
+			"segments": ["AmazingFeature", "lua", "LumiFamily", "LumiExportData.lua"],
+			"size": 15885,
+			"sha256":
+				"6029fcf86802360c2cf1ece6249f38394e812a04b3ac1447776cf57740390dc9",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqFace",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"4371507749847ace4183f20c6f20ffe9.frag",
+				],
+				"size": 592,
+				"sha256":
+					"89d08d5d0ef2bad8eff2415a40379d28988a103d9bbece582eb5b9448cee269e",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqFace",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"4371507749847ace4183f20c6f20ffe9.vert",
+				],
+				"size": 1387,
+				"sha256":
+					"837d9d70175dc2fb8f30aa7bd19f39c4c263059031a588ca2d13f3ac23e14158",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqLoadAndCrop",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"eade43c2f1bac03288c074b3071433fe.frag",
+				],
+				"size": 3669,
+				"sha256":
+					"cad2966ff735e42a7a8216d079ed833dd1f40764b1a19f39e2a711f038209109",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiMatting",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"b7f678c077cbaa20d133605093bac99a.frag",
+				],
+				"size": 2533,
+				"sha256":
+					"f101c351cd85688f24ad03b87a17b3e7f824bc60c8e610e149ed5996c52a218d",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"311011f458f3dd960d75dc31e1ae2f74.frag",
+				],
+				"size": 43233,
+				"sha256":
+					"046d08e29661630421ed8791452b73cec9460225ce784cf1e3ff462b6b39a9a1",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiDirectionalBlurs",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"055a9fb689e266e9355cbb5563ef4324.frag",
+				],
+				"size": 4385,
+				"sha256":
+					"1da1713995197fd367ceac1eda967822e8589558e1486d99017ea2e264f98d11",
+			},
+		],
+		"images": [],
+	},
 ];
