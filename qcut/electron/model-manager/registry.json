@@ -2075,6 +2075,12 @@
 			"tag": "effect-detail-v1.0.0",
 			"sha256": "5585b4a5f8b7f8e6358ad1a5ef92d0d3cdda67d8603475bb7dd529c3646f8b3f",
 			"bytes": 2728010
+		},
+		{
+			"name": "effect-liquify-v1.bin",
+			"tag": "effect-liquify-v1.0.0",
+			"sha256": "b10076001d4ccaedfe7c884b6b620a9828df03c21bf9aad8138902972f17cef8",
+			"bytes": 7470
 		}
 	],
 	"support": [
@@ -2092,6 +2098,13 @@
 			"sha256": "4bc58f1e2259b2b0b83f37ecc4ef2292c489c2f5b15beeddf3fd870be49fb5a5",
 			"bytes": 1322,
 			"asset": "effect-face-camera-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-liquify-topology",
+			"sha256": "b10076001d4ccaedfe7c884b6b620a9828df03c21bf9aad8138902972f17cef8",
+			"bytes": 7470,
+			"asset": "effect-liquify-v1.bin",
 			"member": ""
 		}
 	]
