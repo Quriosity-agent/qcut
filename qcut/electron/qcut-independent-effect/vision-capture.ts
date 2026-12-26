@@ -10,7 +10,9 @@ export type VisionProfile =
 
 export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 	return (
-		((profile.kind === "body-emitter" || profile.kind === "body-scene") &&
+		((profile.kind === "body-mount" ||
+			profile.kind === "body-emitter" ||
+			profile.kind === "body-scene") &&
 			profile.needsPose) ||
 		profile.kind === "body-pair" ||
 		profile.kind === "body-tech" ||
@@ -20,7 +22,10 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 }
 
 export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
-	return profile.kind === "body-anchor" && profile.layout === "heart";
+	return (
+		(profile.kind === "body-anchor" && profile.layout === "heart") ||
+		(profile.kind === "body-mount" && profile.needsFace)
+	);
 }
 
 export function matteOptions({ profile }: { profile: VisionProfile }) {
@@ -48,6 +53,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 	)
 		return { backend: "portrait-effect", short: 360 } as const;
 	switch (profile.kind) {
+		case "body-mount":
 		case "body-pair":
 		case "body-emitter":
 		case "body-scene":
