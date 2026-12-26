@@ -269,6 +269,16 @@ def tracked_packets(*, subjects, cameras, camera, width, height, count):
     return active, b"".join(packets)
 
 
+def warp_fill_packet(subjects, *, width, height):
+    from effect_mesh import crowd_packet
+
+    # Mesh paint covers every published subject. WarpX consumes two identified slots.
+    pair = (subjects or [])[:2]
+    _, landmarks = tracked_packets(subjects=pair, cameras={}, camera=None,
+                                   width=width, height=height, count=2)
+    return crowd_packet(subjects) + track_header(pair) + landmarks
+
+
 def track_header(subjects):
     import struct
 
@@ -395,6 +405,8 @@ def detail_layout(*, flags):
         mesh_root, suffix = suffix[1], suffix[2:]
         if suffix[:1] == ["--lumi-face-fill"]:
             surface, suffix = "fill", suffix[1:]
+        elif suffix == ["--lumi-warp-fill"]:
+            return mesh_root, False, None, "warp"
         elif suffix == ["--face-surfaces"]:
             return mesh_root, False, None, "crowd"
         elif suffix[:1] == ["--eye-surface"]:
@@ -451,14 +463,18 @@ def main():
         encode = None if primary_camera else detail_packet
         if mesh_root is not None:
             from effect_mesh import crowd_packet, eye_packet, mesh_packet
-            encode = {"crowd": crowd_packet, "fill": crowd_packet, "eyes": eye_packet, None: mesh_packet}[surface]
+            if surface == "warp":
+                from functools import partial
+                encode = partial(warp_fill_packet, width=int(sys.argv[1]), height=int(sys.argv[2]))
+            else:
+                encode = {"crowd": crowd_packet, "fill": crowd_packet, "eyes": eye_packet, None: mesh_packet}[surface]
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
                         model_root=model_root, detail_root=flags[2], mesh_root=mesh_root,
-                        eyes=surface == "eyes", lumi_fill=surface == "fill")
+                        eyes=surface == "eyes", lumi_fill=surface in ("fill", "warp"))
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
                      camera=camera, primary_camera=primary_camera)
