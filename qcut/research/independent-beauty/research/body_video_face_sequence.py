@@ -36,6 +36,7 @@ class _AcceptedVideoModel:
 class BodyVideoFaceSequence:
     slot_class = BodyFaceSlot
     continuous_detection = False
+    parallel_detection = False
     warmup_seed = True
     retry_on_loss = True
 
@@ -45,11 +46,12 @@ class BodyVideoFaceSequence:
         self.assets = load_assets(path=self.root / 'alignment-assets-v1.npz')
         self.reset()
 
-    def _load_models(self):
+    def _load_models(self, *, fold_windows=False):
         self.policy = VideoFacePolicy(runtime=self.root.parent)
-        self.detector = Detector(model=self.root / 'face-detector-dynamic.onnx')
+        self.detector = Detector(model=self.root / 'face-detector-dynamic.onnx', fold_windows=fold_windows)
         self.models = {size: _AcceptedVideoModel(owner=self, size=size,
-                       model=Stage1(size=size, model=self.root / f'face-align-{size}.onnx', probability_heads=True))
+                       model=Stage1(size=size, model=self.root / f'face-align-{size}.onnx',
+                                    probability_heads=True, fold_windows=fold_windows))
                        for size in (120, 160)}
 
     def reset(self):
@@ -91,8 +93,9 @@ class BodyVideoFaceSequence:
                         self.dimension_failure_pending = True
         return failures
 
-    def _detect(self, *, algorithm, keep, initialize_tracking):
-        boxes = self.detector.detect(rgba=algorithm, prepared_algorithm=True)['rects']
+    def _detect(self, *, algorithm, keep, initialize_tracking, boxes=None):
+        if boxes is None:
+            boxes = self.detector.detect(rgba=algorithm, prepared_algorithm=True)['rects']
         matches = {index: nearest_detection(retained=slot.box, detections=boxes, capacity=FACE_SLOT_COUNT)
                    for index, slot in enumerate(self.slots) if keep and slot.active}
         reasons = []
@@ -134,9 +137,18 @@ class BodyVideoFaceSequence:
         receipt = {'status': 'tracked'}
         retry = False
         if self.continuous_detection or self.recovery.active:
-            self._track(algorithm=algorithm)
+            boxes = None
+            if self.parallel_detection and previous_count:
+                from concurrent.futures import ThreadPoolExecutor
+                # The detector only reads the blit. Match boxes after tracking has updated the retained slots.
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    pending = pool.submit(self.detector.detect, rgba=algorithm, prepared_algorithm=True)
+                    self._track(algorithm=algorithm)
+                    boxes = pending.result()['rects']
+            else:
+                self._track(algorithm=algorithm)
             retained = self._active_count()
-            receipt.update(self._detect(algorithm=algorithm, keep=True, initialize_tracking=True))
+            receipt.update(self._detect(algorithm=algorithm, keep=True, initialize_tracking=True, boxes=boxes))
             receipt['status'] = 'recovery-retained' if retained else 'redetected' if previous_count else 'tracked'
         elif previous_count:
             failures = self._track(algorithm=algorithm)
