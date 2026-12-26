@@ -219,6 +219,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效骨骼跟踪与遮挡" : "Body Tracking for Effects",
 			},
 			{
+				feature: "effect-focus",
+				name: zh ? "特效跟随运镜" : "Follow Camera for Effects",
+			},
+			{
 				feature: "beauty-runtime",
 				name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
 			}
