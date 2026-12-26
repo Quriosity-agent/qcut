@@ -4,6 +4,9 @@ import { bodyTechGraph } from "./body-tech.js";
 import { bodyTriggerGraph } from "./body-trigger.js";
 import { bodyAnchorGraph } from "./body-anchor.js";
 import type { BodyPose } from "./effect-pose.js";
+import { paperGraph } from "./portrait-paper.js";
+import { sinkGraph } from "./portrait-sink.js";
+import { beamGraph } from "./portrait-beam.js";
 import { strokeGraph } from "./portrait-stroke.js";
 import { portraitCloneGraph } from "./portrait-clone.js";
 import { portraitLumiGraph } from "./portrait-lumi.js";
@@ -125,18 +128,20 @@ export async function openPortrait({
 		script: assets.script,
 	};
 	const temporal =
-		profile.kind === "portrait-thermal"
-			? portraitThermalGraph({
-					...options,
-					gradient: profile.images.length > 1,
-				})
-			: profile.kind === "aura"
-				? auraGraph({
+		profile.kind === "portrait-pass" && profile.layout === "paper"
+			? paperGraph({ ...options, frameRate })
+			: profile.kind === "portrait-thermal"
+				? portraitThermalGraph({
 						...options,
-						noiseWidth: assets.textures[0].width,
-						noiseHeight: assets.textures[0].height,
+						gradient: profile.images.length > 1,
 					})
-				: undefined;
+				: profile.kind === "aura"
+					? auraGraph({
+							...options,
+							noiseWidth: assets.textures[0].width,
+							noiseHeight: assets.textures[0].height,
+						})
+					: undefined;
 	const stroke =
 		profile.kind === "portrait-stroke"
 			? strokeGraph({ ...options, profile })
@@ -183,7 +188,15 @@ export async function openPortrait({
 			: profile.kind === "portrait-lumi"
 				? portraitLumiGraph({ ...options, profile, frameRate })
 				: undefined;
+	const pass =
+		profile.kind === "portrait-pass" && profile.layout !== "paper"
+			? (profile.layout === "sink" ? sinkGraph : beamGraph)({
+					...options,
+					frameRate,
+				})
+			: undefined;
 	const graph =
+		pass ??
 		stroke ??
 		body ??
 		video ??
