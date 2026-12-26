@@ -102,6 +102,7 @@ type Connection = ReturnType<typeof launch>;
 let spare:
 	| {
 			key: string;
+			runtimeKey: string;
 			deferred: boolean;
 			worker: Connection;
 			timer: ReturnType<typeof setTimeout>;
@@ -118,16 +119,19 @@ function discard() {
 function reserve({
 	worker,
 	key,
+	runtimeKey,
 	deferred,
 }: {
 	worker: Connection;
 	key: string;
+	runtimeKey: string;
 	deferred: boolean;
 }) {
 	discard();
 	worker.reference({ idle: true });
 	spare = {
 		key,
+		runtimeKey,
 		worker,
 		deferred,
 		timer: setTimeout(discard, IDLE_MS).unref(),
@@ -139,9 +143,13 @@ export function primeLandmarks({
 	args,
 	key,
 }: Launch & { key: string }) {
-	if (spare?.worker.available() && (!spare.deferred || spare.key === key))
-		return;
-	reserve({ worker: launch({ python, args }), key, deferred: true });
+	if (spare?.worker.available() && spare.runtimeKey === key) return;
+	reserve({
+		worker: launch({ python, args }),
+		key,
+		runtimeKey: key,
+		deferred: true,
+	});
 }
 
 interface Capture {
@@ -169,7 +177,15 @@ function take({
 	return launch({ python, args });
 }
 
-async function park({ worker, key }: { worker: Connection; key: string }) {
+async function park({
+	worker,
+	key,
+	runtimeKey,
+}: {
+	worker: Connection;
+	key: string;
+	runtimeKey: string;
+}) {
 	try {
 		const reply = await worker.exchange({
 			command: RESET,
@@ -182,7 +198,7 @@ async function park({ worker, key }: { worker: Connection; key: string }) {
 		worker.stop(new Error("Cannot reuse effect landmark worker."));
 		return worker.closed;
 	}
-	reserve({ worker, key, deferred: false });
+	reserve({ worker, key, runtimeKey, deferred: false });
 }
 
 export function acquireLandmarks({
@@ -232,7 +248,7 @@ export function acquireLandmarks({
 				if (!ready || !worker.available()) abort();
 				else {
 					signal.removeEventListener("abort", abort);
-					closing = park({ worker, key });
+					closing = park({ worker, key, runtimeKey: capture?.key ?? key });
 				}
 			}
 			return closing ?? worker.closed;
