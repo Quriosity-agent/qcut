@@ -18,16 +18,15 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import {
-	effectDecodeFilter,
-	effectEncodeArgs,
-} from "../jianying-effect/media-args.js";
+import { effectEncodeArgs } from "../jianying-effect/media-args.js";
+import { effectClipInputs } from "./clip-input.js";
 import type { JianyingEffectFrameCounts } from "../jianying-effect/render.js";
 import { createFilterLabFrameStream } from "../native-pipeline/filters/filter-lab-frame-stream.js";
 import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
 
 type RenderRequest = EffectSessionSettings & {
 	inputPath: string;
+	effectInputs?: readonly string[];
 	outputPath: string;
 	startSeconds: number;
 	durationSeconds: number;
@@ -58,13 +57,17 @@ export function effectWindow({
 
 async function assertDestination({
 	inputPath,
+	effectInputs = [],
 	outputPath,
 	force,
-}: Pick<RenderRequest, "inputPath" | "outputPath" | "force">) {
+}: Pick<RenderRequest, "inputPath" | "effectInputs" | "outputPath" | "force">) {
 	if (path.extname(outputPath).toLowerCase() !== ".mp4")
 		throw new Error("Expected an MP4 output path.");
-	const source = await stat(inputPath);
-	if (!source.isFile()) throw new Error("Input must be a regular file.");
+	const sources = await Promise.all(
+		[...new Set([inputPath, ...effectInputs])].map((file) => stat(file))
+	);
+	if (sources.some((source) => !source.isFile()))
+		throw new Error("Input must be a regular file.");
 	const target = await stat(outputPath).catch(
 		(error: NodeJS.ErrnoException) => {
 			if (error.code !== "ENOENT") throw error;
@@ -72,7 +75,11 @@ async function assertDestination({
 		}
 	);
 	if (!target) return;
-	if (target.dev === source.dev && target.ino === source.ino)
+	if (
+		sources.some(
+			(source) => target.dev === source.dev && target.ino === source.ino
+		)
+	)
 		throw new Error("Output cannot overwrite the input video.");
 	if (!force || !target.isFile()) throw new Error("Output already exists.");
 }
@@ -123,24 +130,8 @@ async function streamEffect({
 	const counts = { inputFrames: 0, outputFrames: 0, effectFrames: 0 };
 	const controller = new AbortController();
 	const active = AbortSignal.any([signal, controller.signal]);
-	const decode = startFilterLabFfmpeg({
-		signal: active,
-		args: [
-			"-xerror",
-			"-i",
-			inputPath,
-			"-map",
-			"0:v:0",
-			"-an",
-			"-vf",
-			effectDecodeFilter({ fps: frameRate, width, height }),
-			"-f",
-			"rawvideo",
-			"-pix_fmt",
-			"rgba",
-			"pipe:1",
-		],
-	});
+	const inputs = effectClipInputs({ ...request, first, end });
+	const decode = startFilterLabFfmpeg({ signal: active, args: inputs.args });
 	const pending: Promise<unknown>[] = [decode.completion];
 	const closed = [waitForClose({ task: decode })];
 	let session: EffectSession | undefined;
@@ -166,14 +157,16 @@ async function streamEffect({
 				: undefined;
 		const render = session.draw;
 		const transform = createFilterLabFrameStream({
-			frameBytes: width * height * 4,
+			frameBytes: inputs.frameBytes,
+			outputFrameBytes: inputs.planeBytes,
 			renderFrame: async ({ rgba, index }) => {
 				signal.throwIfAborted();
 				counts.inputFrames++;
-				if (index < first || index >= end) return rgba;
+				if (index < first || index >= end)
+					return rgba.subarray(0, inputs.planeBytes);
 				counts.effectFrames++;
 				return render({
-					input: rgba,
+					...inputs.unpack({ rgba }),
 					...(audio
 						? { spectrum: await audio.sample({ frame: index - first }) }
 						: {}),
