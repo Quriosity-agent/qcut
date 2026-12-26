@@ -122,14 +122,26 @@ describe("adaptive face mesh", () => {
 		expect(mesh.next(lost)).toBeNull();
 	});
 
-	it("uses an immediate cut with compression, including a profile view outside the yaw range", () => {
+	it("accepts profile views up to the authored compression yaw limit and cuts immediately on loss", () => {
 		const { template, sample } = fixture();
 		const mesh = createWarpMesh({ ...size, template, compact: true });
 		vertexData({ buffer: mesh.next({ sample, strength: 0.5 }) });
 		expect(mesh.fading()).toBe(false);
 		expect(mesh.next({ sample: null, strength: 0.5 })).toBeNull();
+		vertexData({
+			buffer: mesh.next({ sample: { ...sample, yaw: -1.01 }, strength: 1 }),
+		});
+		vertexData({
+			buffer: mesh.next({ sample: { ...sample, yaw: 2 }, strength: 1 }),
+		});
 		expect(
-			mesh.next({ sample: { ...sample, yaw: -1.01 }, strength: 1 })
+			createWarpMesh({ ...size, template }).next({
+				sample: { ...sample, yaw: 1.01 },
+				strength: 1,
+			})
+		).toBeNull();
+		expect(
+			mesh.next({ sample: { ...sample, yaw: -2.01 }, strength: 1 })
 		).toBeNull();
 		for (const strength of [NaN, Infinity, -0.001, 1.01]) {
 			expect(() => mesh.next({ sample, strength })).toThrow(RangeError);
