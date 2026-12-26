@@ -1,5 +1,6 @@
 import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
+import { BODY_TRAILS } from "../qcut-independent-effect/body-trail-presets.js";
 import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets.js";
 import { BODY_WAVES } from "../qcut-independent-effect/body-wave-presets.js";
 import { BODY_MOUNTS } from "../qcut-independent-effect/body-mount-presets.js";
@@ -188,7 +189,13 @@ describe("independent visual effects", () => {
 		stubs.paths.mockReturnValue(false);
 		expect(await availableVision()).toEqual(
 			new Set(
-				[...TRIGGER_PROFILES, ...BODY_ANCHORS, ...BODY_SCENES, ...BODY_PAIRS]
+				[
+					...TRIGGER_PROFILES,
+					...BODY_ANCHORS,
+					...BODY_SCENES,
+					...BODY_PAIRS,
+					...BODY_TRAILS,
+				]
 					.filter((p) => !p.requiresMatte)
 					.map((p) => p.effectId)
 			)
@@ -215,6 +222,7 @@ describe("independent visual effects", () => {
 			...BODY_MOUNTS,
 			...BODY_WAVES,
 			...BODY_ELECTRICS,
+			...BODY_TRAILS,
 			...BODY_GEOMETRY,
 			...PORTRAIT_SCANS,
 			...BODY_PAIRS,
