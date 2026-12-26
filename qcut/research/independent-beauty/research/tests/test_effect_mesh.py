@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from alignment_temporal import update
 from effect_face_worker import detail_layout, reader, serve
-from effect_mesh import CALIBRATION, calibration, filter_arcs, mesh_packet, seed_mesh
+from effect_mesh import CALIBRATION, calibration, filter_arcs, mesh_packet, eye_packet, seed_mesh
 
 
 class MeshTest(unittest.TestCase):
@@ -17,15 +17,42 @@ class MeshTest(unittest.TestCase):
         flags = ["--managed-frames", "--detail-models", "detail", "--effect-models", "face"]
         mesh = ["--mesh-models", "mesh"]
         camera = ["--face-camera", "--scene-camera", "sprite"]
-        self.assertEqual(detail_layout(flags=flags), (None, False, None))
-        self.assertEqual(detail_layout(flags=flags + mesh), ("mesh", False, None))
-        self.assertEqual(detail_layout(flags=flags + camera), (None, True, "sprite"))
-        self.assertEqual(detail_layout(flags=flags + mesh + ["--face-camera"]), ("mesh", True, None))
-        self.assertEqual(detail_layout(flags=flags + camera + ["--camera-library", "path"]), (None, True, "sprite"))
+        self.assertEqual(detail_layout(flags=flags), (None, False, None, False))
+        self.assertEqual(detail_layout(flags=flags + mesh), ("mesh", False, None, False))
+        self.assertEqual(detail_layout(flags=flags + camera), (None, True, "sprite", False))
+        self.assertEqual(detail_layout(flags=flags + mesh + ["--face-camera"]), ("mesh", True, None, False))
+        self.assertEqual(detail_layout(flags=flags + camera + ["--camera-library", "path"]), (None, True, "sprite", False))
         for extra in (mesh[:1], camera[1:], camera[:-1], camera + camera, camera + ["--camera-library"],
                       ["--face-camera", "--scene-camera", "portrait"]):
             with self.assertRaises(ValueError):
                 detail_layout(flags=flags + extra)
+
+    def test_eye_mesh_requires_calibration_and_supports_camera(self):
+        flags = ["--managed-frames", "--detail-models", "detail", "--effect-models", "face"]
+        eyes = ["--mesh-models", "mesh", "--eye-surface"]
+        self.assertEqual(detail_layout(flags=flags + eyes), ("mesh", False, None, True))
+        camera = ["--face-camera", "--scene-camera", "sprite"]
+        self.assertEqual(detail_layout(flags=flags + eyes + camera), ("mesh", True, "sprite", True))
+        for extra in (["--eye-surface"], eyes + ["--eye-surface"], camera + ["--eye-surface"]):
+            with self.assertRaises(ValueError):
+                detail_layout(flags=flags + extra)
+
+    def test_eye_packet_preserves_draw_order_and_clears_inactive_slots(self):
+        points = np.arange(348, dtype=np.float32).reshape(174, 2)
+        cases = [{"vertices": points + i} for i in range(5)]
+        for count in range(6):
+            packet = np.frombuffer(eye_packet(cases[:count]), "<f4")
+            self.assertEqual(len(packet), 1741)
+            self.assertEqual(packet[0], count)
+            for i in range(count):
+                np.testing.assert_array_equal(packet[1+i*348:1+(i+1)*348], (points + i).ravel())
+            self.assertFalse(packet[1+count*348:].any())
+        self.assertEqual(eye_packet(None), bytes(1741 * 4))
+        with self.assertRaises(ValueError):
+            eye_packet(cases * 2)
+        for value in (points[:106], points.astype(float), points * np.nan, points + 65536):
+            with self.assertRaises(ValueError):
+                eye_packet([cases[0], {"vertices": value}])
 
     def test_single_pose_tracks_peers_and_resets_on_worker_reuse(self):
         from unittest.mock import Mock
