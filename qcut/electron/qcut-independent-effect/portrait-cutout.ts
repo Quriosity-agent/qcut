@@ -2,6 +2,22 @@ import type { LayerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 import { screenParams } from "./seek-edge-pass.js";
 
+export function updatePortraitMask({
+	bytes,
+	expanded,
+	retainOnEmpty = false,
+}: {
+	bytes: Uint8Array;
+	expanded: Uint32Array;
+	retainOnEmpty?: boolean;
+}) {
+	if (bytes.length !== expanded.length)
+		throw new Error("Unexpected portrait matte length.");
+	// Lightweight matte passes sample the last uploaded texture during tracker loss.
+	if (retainOnEmpty && !bytes.some(Boolean)) return;
+	for (let i = 0; i < expanded.length; i++) expanded[i] = bytes[i] * 0x01010101;
+}
+
 export function portraitCutout({
 	graph,
 	width,
