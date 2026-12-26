@@ -91,7 +91,10 @@ export function decodeTrackedFaces({
 }: {
 	bytes: Buffer;
 }): FacePropSample | null {
-	if (bytes.length !== LANDMARK_BYTES * 2 + 8)
+	if (
+		bytes.length !== LANDMARK_BYTES * 2 + 8 &&
+		bytes.length !== CAMERA_BYTES * 2 + 8
+	)
 		throw new Error("Unexpected tracked face packet.");
 	const first = bytes.readUInt32LE(0),
 		second = bytes.readUInt32LE(4);
@@ -225,7 +228,7 @@ export function startLandmarks({
 		flags,
 		captureFlags,
 	} = runtime({ paths, cameraLibrary });
-	if (trackIds && (!landmarksOnly || !multiFace))
+	if (trackIds && !multiFace)
 		throw new Error("Tracking IDs require two-face landmarks.");
 	const skipCamera = camera && landmarksOnly;
 	const packetSize =
@@ -257,7 +260,7 @@ export function startLandmarks({
 		Number(initialFrame === "timeline") |
 		(lumi ? 2 : continuousDetection ? 4 : 0) |
 		(multiFace ? 8 : 0) |
-		(skipCamera || trackIds ? 16 : 0) |
+		(landmarksOnly ? 16 : 0) |
 		(trackIds ? 32 : 0);
 	const sample = landmarkSampler({ width, height, lumi, multiFace });
 	const worker = acquireLandmarks({
