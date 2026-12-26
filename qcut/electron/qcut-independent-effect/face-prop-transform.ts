@@ -87,6 +87,48 @@ interface Canvas {
 
 const focalRatio = 16 / 9;
 
+function cameraProjection({
+	width,
+	height,
+	cameraScaleY = 1,
+}: Canvas & { cameraScaleY?: number }): Vec {
+	return [
+		2 * focalRatio,
+		(2 * focalRatio * width) / (height * cameraScaleY),
+		-1,
+	];
+}
+
+export function projectFaceMesh({
+	camera,
+	width,
+	height,
+	offset,
+	scale,
+}: Canvas & { camera: Camera; offset: Vec; scale: Vec }) {
+	const { axes, origin } = camera;
+	const [fx, fy] = cameraProjection({ width, height });
+	const center = transform({ axes, point: offset });
+	const near = 0.1,
+		far = 10000;
+	const a = (far + near) / (far - near),
+		b = (2 * far * near) / (far - near);
+	const clip = axes.flatMap(([x, y, z], i) => [
+		fx * x * scale[i],
+		fy * y * scale[i],
+		-a * z * scale[i],
+		-z * scale[i],
+	]);
+	const depth = -origin[2] - center[2];
+	return [
+		...clip,
+		fx * (origin[0] + center[0]),
+		fy * (origin[1] + center[1]),
+		a * depth - b,
+		depth,
+	];
+}
+
 export function estimateFaceCamera({
 	sample,
 	acquiring = false,
@@ -377,11 +419,7 @@ export function projectFacePlane({
 	cameraScaleY?: number;
 }) {
 	const { axes, origin } = camera;
-	const projection = [
-		2 * focalRatio,
-		(2 * focalRatio * width) / (height * cameraScaleY),
-		-1,
-	];
+	const projection = cameraProjection({ width, height, cameraScaleY });
 	// Billboards share the camera translation. Roll-only layers keep the twist about its optical axis.
 	const basis =
 		space === "roll"
