@@ -21,6 +21,7 @@ export interface PosePoint {
 	valid: boolean;
 }
 export interface BodyPose {
+	secondary?: BodyPose;
 	rect: { x: number; y: number; width: number; height: number };
 	points: readonly PosePoint[];
 }
@@ -67,6 +68,19 @@ export function decodePose({ packet }: { packet: Buffer }): BodyPose | null {
 	return { rect: { x, y, width, height }, points };
 }
 
+export function decodePairedPose({
+	packet,
+}: {
+	packet: Buffer;
+}): BodyPose | null {
+	if (packet.length !== 2 * packetSize)
+		throw new Error("Invalid paired skeleton packet length.");
+	const first = decodePose({ packet: packet.subarray(0, packetSize) });
+	const second = decodePose({ packet: packet.subarray(packetSize) });
+	if (!second) return first;
+	if (!first) throw new Error("Missing primary skeleton.");
+	return { ...first, secondary: second };
+}
 export function posePaths() {
 	try {
 		const root = managedTrackerRoot({ feature });
@@ -106,12 +120,14 @@ export function startPose({
 	signal,
 	sharedInput,
 	compact = false,
+	paired = false,
 }: {
 	width: number;
 	height: number;
 	signal: AbortSignal;
 	sharedInput: boolean;
 	compact?: boolean;
+	paired?: boolean;
 }) {
 	signal.throwIfAborted();
 	if (!validVisionSize({ width, height }))
@@ -143,12 +159,13 @@ export function startPose({
 			root,
 			String(workerSize.width),
 			String(workerSize.height),
+			...(paired ? ["--pair"] : []),
 		],
 		signal,
 		compact: sharedInput || !!sample,
-		packetSize,
-		key: JSON.stringify([key, workerSize.width, workerSize.height]),
-		capture: { key, layout },
+		packetSize: paired ? packetSize * 2 : packetSize,
+		key: JSON.stringify([key, workerSize.width, workerSize.height, paired]),
+		capture: paired ? undefined : { key, layout },
 	});
 	return {
 		close: worker.close,
@@ -159,7 +176,7 @@ export function startPose({
 				const packet = await worker.read({
 					input: sample ? sample({ input }) : input,
 				});
-				return decodePose({ packet });
+				return paired ? decodePairedPose({ packet }) : decodePose({ packet });
 			} catch (error) {
 				worker.abort();
 				throw error;
