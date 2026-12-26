@@ -301,7 +301,7 @@ export function startCapture<T>({
 		width,
 		height,
 		lumi: true,
-		multiFace: detail,
+		multiFace: true,
 	});
 	const worker = acquireLandmarks({
 		python,
