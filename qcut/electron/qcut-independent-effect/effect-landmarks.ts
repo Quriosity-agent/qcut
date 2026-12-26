@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, lstatSync } from "node:fs";
+import { accessSync, constants, lstatSync } from "node:fs";
 import { join } from "node:path";
 import {
 	trackerFiles,
@@ -132,6 +132,14 @@ export function decodeMultiFace({
 
 type Paths = NonNullable<ReturnType<typeof landmarkPaths>>;
 
+export function hasSceneCamera({ paths }: { paths: Paths | undefined }) {
+	if (!paths) return false;
+	const file = lstatSync(
+		join(paths.faceRoot ?? paths.root, "effect-face-camera-v1.npz"),
+		{ throwIfNoEntry: false }
+	);
+	return Boolean(file?.isFile() && file.size > 0 && file.size <= 4096);
+}
 function runtime({
 	paths,
 	cameraLibrary,
@@ -140,7 +148,7 @@ function runtime({
 	cameraLibrary?: string;
 }) {
 	const models = paths.faceRoot ?? paths.root;
-	const camera = existsSync(join(models, "effect-face-camera-v1.npz"));
+	const camera = hasSceneCamera({ paths });
 	const captureFlags = [
 		"--managed-frames",
 		...(paths.faceRoot ? ["--effect-models", paths.faceRoot] : []),
