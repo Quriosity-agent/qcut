@@ -44,10 +44,26 @@ describe("portrait scan", () => {
 			aspect: 1,
 			frameRate: 60,
 		});
-		for (const frame of [66, 68]) {
-			slow.update({ seconds: frame / 60, pose: null });
+		for (const frame of [0, 66, 68]) {
+			slow.update({ seconds: frame / 60, pose: sample() });
 			expect(slow.indices()).toEqual([0]);
 		}
+	});
+	it("swaps only on visible forward crossings and preserves the prepared order over a wrap", () => {
+		const m = scanMotion({
+			profile: PORTRAIT_SCANS[0],
+			aspect: 1,
+			frameRate: 24,
+		});
+		const frames = [240, 509, 511, 534, 576, 589, 591, 600, 604, 648, 666];
+		const got: number[] = [];
+		const visible = new Set(frames);
+		for (let frame = 0; frame <= 666; frame++) {
+			const pose = visible.has(frame) ? sample() : null;
+			m.update({ seconds: frame / 24, pose });
+			if (pose) got.push(m.indices()[0]);
+		}
+		expect(got).toEqual([14, 7, 10, 4, 1, 0, 3, 14, 2, 1, 10]);
 	});
 	it("uses a square sprite, keeps the beam independent and clips the third repeat", () => {
 		const m = scanMotion({
