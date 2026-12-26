@@ -1,3 +1,5 @@
+import { PORTRAIT_SWEEPS } from "./portrait-sweep-presets.js";
+import { BODY_ELECTRICS } from "./body-electric-presets.js";
 import { BODY_WAVES } from "./body-wave-presets.js";
 import { BODY_MOUNTS } from "./body-mount-presets.js";
 import { BODY_PAIRS } from "./body-pair-presets.js";
@@ -162,6 +164,8 @@ export const PORTRAIT_PROFILES = [
 	...BODY_PAIRS,
 	...BODY_MOUNTS,
 	...BODY_WAVES,
+	...BODY_ELECTRICS,
+	...PORTRAIT_SWEEPS,
 	...BODY_EMITTERS,
 	...BODY_SCENES,
 	...BODY_TECH,
