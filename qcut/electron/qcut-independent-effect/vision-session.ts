@@ -27,6 +27,9 @@ import {
 	type FacePropSample,
 	openFaceProp,
 } from "./face-prop.js";
+import { FOLLOW_PROFILES } from "./follow-presets.js";
+import { openFollowCamera, hasFollowCamera } from "./follow-camera.js";
+import { focusPaths, startFocus } from "./focus-stream.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { hasLumiHost } from "./lumi-host.js";
@@ -77,7 +80,11 @@ export async function availableVision(selection: EffectSelection = {}) {
 		profiles: [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES],
 		selection,
 	});
-	if ((!props.length && !portraits.length) || !(await hasLumiHost()))
+	const follows = selectedProfiles({ profiles: FOLLOW_PROFILES, selection });
+	if (
+		(!props.length && !portraits.length && !follows.length) ||
+		!(await hasLumiHost())
+	)
 		return new Set<string>();
 	const matte =
 		[...props, ...portraits].some((profile) => profile.requiresMatte) &&
@@ -109,6 +116,17 @@ export async function availableVision(selection: EffectSelection = {}) {
 			if (face.has(profile.effectId) && (!profile.requiresMatte || matte))
 				enabled.add(profile.effectId);
 		}
+	}
+	if (follows.length && focusPaths()) {
+		const cameras = await checkProfiles({
+			profiles: follows,
+			selection,
+			check: async ({ profile }) =>
+				(await hasFollowCamera({ profile, signal: selection.signal }))
+					? profile.effectId
+					: undefined,
+		});
+		for (const id of cameras) enabled.add(id);
 	}
 	return enabled;
 }
@@ -161,23 +179,23 @@ export function openVisionSession({
 	const layout = profile.requiresMatte
 		? portraitLayout({ width, height, short: sampling.short })
 		: undefined;
+	let focus: ReturnType<typeof startFocus> | undefined;
 	let face: ReturnType<typeof startLandmarks> | undefined;
 	let body: ReturnType<typeof startPose> | undefined;
 	try {
-		face =
-			cameraOverlay || profile.family === "face-prop"
-				? startLandmarks({
-						multiFace: multiFaceEnabled({ effectId: profile.effectId }),
-						landmarksOnly,
-						cameraLibrary,
-						lumi: sameFrame && !compact,
-						continuousDetection: compact,
-						width,
-						height,
-						initialFrame: captureStart,
-						signal: lifecycle.signal,
-					})
-				: undefined;
+		if (profile.kind === "face-follow") focus = startFocus(options);
+		else if (cameraOverlay || profile.family === "face-prop")
+			face = startLandmarks({
+				multiFace: multiFaceEnabled({ effectId: profile.effectId }),
+				landmarksOnly,
+				cameraLibrary,
+				lumi: sameFrame && !compact,
+				continuousDetection: compact,
+				width,
+				height,
+				initialFrame: captureStart,
+				signal: lifecycle.signal,
+			});
 		body = requiresBodyPose({ profile })
 			? startPose({
 					width,
@@ -205,6 +223,7 @@ export function openVisionSession({
 		if (!closing) {
 			signal.removeEventListener("abort", abort);
 			const finishedFace = face?.close();
+			const finishedFocus = focus?.close();
 			const finishedBody = body?.close();
 			lifecycle.abort();
 			closing = Promise.all([
@@ -212,6 +231,7 @@ export function openVisionSession({
 					(scene) => scene.close(),
 					() => {}
 				),
+				finishedFocus,
 				finishedFace,
 				finishedBody,
 				mask?.dispose(),
@@ -230,6 +250,10 @@ export function openVisionSession({
 	}
 	async function setup() {
 		lifecycle.signal.throwIfAborted();
+		if (profile.kind === "face-follow") {
+			if (!focus) throw new Error("Focus tracker unavailable.");
+			return openFollowCamera({ ...options, profile, readFaces: focus.read });
+		}
 		if (profile.family === "face-prop")
 			return openFaceProp({
 				frameRate,
