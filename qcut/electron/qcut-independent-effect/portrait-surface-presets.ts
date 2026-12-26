@@ -103,4 +103,107 @@ export const PORTRAIT_SURFACES = [
 		"clips": [],
 		"streams": [],
 	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-surface",
+		"effectId": "7399498565791370536",
+		"name": "人影爆闪",
+		"resourceId": "7260741462269104697",
+		"packageHash": "b186451b3dfee17dee9a81af5cc9acea",
+		"category": "34207",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_color",
+		"secondaryDefault": 0,
+		"extraControls": [
+			{
+				"key": "effects_adjust_luminance",
+				"defaultValue": 0.45,
+			},
+			{
+				"key": "effects_adjust_intensity",
+				"defaultValue": 1,
+			},
+			{
+				"key": "effects_adjust_background_animation",
+				"defaultValue": 0.8,
+			},
+		],
+		"layout": "flash",
+		"script": {
+			"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+			"size": 26917,
+			"sha256":
+				"69caed373b029bc4d6842d4c82628e1b107389db35053afb5238f5da6cd30fa4",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"a39dead4b6fa13163a4a48ec3cc072e3",
+					"shaderGLES",
+					"9a15e2beb7e5b1b99844aa8db647066e.frag",
+				],
+				"size": 196,
+				"sha256":
+					"915447f58be73ecddc4f718cf1c06de3738e43c0ca39b77b96c15a7c2aa6014a",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"369e1c73a3d1c1fb018cc512a1f1f497",
+					"shaderGLES",
+					"166a7a5845add124687d8d67d362943b.frag",
+				],
+				"size": 1665,
+				"sha256":
+					"ac6417cbcd12fff8746e7045de3d7039a4a135f728ab7b1dd8ccc958b8abd38d",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"63e6913f1e53d4189dac7ab6c04cdba4",
+					"shaderGLES",
+					"3bbc5d361f490734e0a0b0a8e292d612.frag",
+				],
+				"size": 1665,
+				"sha256":
+					"ac6417cbcd12fff8746e7045de3d7039a4a135f728ab7b1dd8ccc958b8abd38d",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"6ae16e29ed0c751d48e48a1a8d94c03a",
+					"shaderGLES",
+					"f396ad238676b98ca2097f2847d179ee.frag",
+				],
+				"size": 3638,
+				"sha256":
+					"c553b098a22c6da501785ad3d60a83363fe8057a035770e33b49fbe1d37fa3d9",
+			},
+		],
+		"images": [
+			{
+				"segments": ["AmazingFeature", "images", "bright_colrange.png"],
+				"size": 322,
+				"sha256":
+					"c911efd32fc961b0b77a5d2d17d3fb9a88876d5a08043c4b5bd0afca269f4b7b",
+				"width": 200,
+				"height": 1,
+			},
+		],
+		"streams": [],
+		"clips": [],
+	},
 ] as const;
