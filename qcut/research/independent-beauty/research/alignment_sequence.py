@@ -76,7 +76,7 @@ class Sequence:
         self.normalize_output = normalize_output
         self.models = ({size: Stage1(size=size, model=model_root / f"face-align-{size}.onnx") for size in (120, 160)}
                        if models is None else models.copy())
-        if set(self.models) not in ({120, 160}, {120, "seed120", "partial120"}):
+        if set(self.models) not in ({120, 160}, {120, 160, "partial120"}, {120, "seed120", "partial120"}):
             raise ValueError("complete alignment models required")
         self.partial = False
         self.effect_transform = None
@@ -100,7 +100,7 @@ class Sequence:
         if state is None:
             raise ValueError("owned tracking filter initialization required")
         filtered, state = update(state=state, points=points, optimized=False)
-        if "seed120" in self.models and (self.index <= 0 or self.partial):
+        if self.partial or ("seed120" in self.models and self.index <= 0):
             cached = self.effect_transform
             if cached is not None and not needs_refresh(points=filtered, cached=cached.source, threshold=.2):
                 return cached, state, filtered, False
