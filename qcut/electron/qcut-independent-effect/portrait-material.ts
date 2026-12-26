@@ -32,6 +32,7 @@ import { beamGraph } from "./portrait-beam.js";
 import { strokeGraph } from "./portrait-stroke.js";
 import { portraitCloneGraph } from "./portrait-clone.js";
 import { updatePortraitMask } from "./portrait-cutout.js";
+import { portraitSurfaceGraph } from "./portrait-surface.js";
 import { portraitLumiGraph } from "./portrait-lumi.js";
 import { portraitVideoGraph } from "./portrait-video.js";
 import { hasLayerClips, openLayerClips } from "./layer-video.js";
@@ -316,9 +317,11 @@ export async function openPortrait({
 	const video =
 		profile.kind === "portrait-video"
 			? portraitVideoGraph({ ...options, profile, frameRate })
-			: profile.kind === "portrait-lumi"
-				? portraitLumiGraph({ ...options, profile, frameRate })
-				: undefined;
+			: profile.kind === "portrait-surface"
+				? portraitSurfaceGraph({ ...options, profile, frameRate })
+				: profile.kind === "portrait-lumi"
+					? portraitLumiGraph({ ...options, profile, frameRate })
+					: undefined;
 	const split =
 		profile.kind === "portrait-split"
 			? splitGraph({ ...options, frameRate, profile })
@@ -407,7 +410,10 @@ export async function openPortrait({
 						bytes: mask.bytes,
 						expanded,
 						retainOnEmpty:
-							profile.kind === "portrait-lumi" && profile.layout === "roses",
+							(profile.kind === "portrait-lumi" &&
+								profile.layout === "roses") ||
+							(profile.kind === "portrait-surface" &&
+								profile.layout === "halo"),
 					});
 					const outline = { seconds, duration, bytes: mask.bytes };
 					(clone ?? stroke)?.update(outline);
