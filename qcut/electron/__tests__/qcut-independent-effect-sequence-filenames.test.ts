@@ -36,9 +36,14 @@ describe("material sequence files", () => {
 	it("reuses the verified texture loader for unnumbered single sprites", () => {
 		const image = { singleFile: true, frames: 1, prefix: "hat_red" };
 		expect(sequenceNames({ profile: image })).toEqual(["hat_red.png"]);
+		expect(sequenceNames({ profile: { ...image, prefix: "11~1" } })).toEqual([
+			"11~1.png",
+		]);
 		for (const invalid of [
 			{ frames: 2 },
 			{ prefix: "../hat" },
+			{ prefix: "~/hat" },
+			{ prefix: "11~1.png" },
 			{ prefix: "" },
 			{ startIndex: 1 },
 			{ fileNumbers: [1] },
