@@ -246,16 +246,18 @@ def read_layout(*, source):
         raise EOFError("truncated capture layout")
     width, height, flags = struct.unpack("<HHB", data)
     validate_size(width, height)
-    if flags > 15 or flags & 6 == 6:
+    if flags > 31 or flags & 6 == 6:
         raise ValueError("invalid capture flags")
     return width, height, dict(timeline=bool(flags & 1), lumi=bool(flags & 2),
-                               continuous_detection=bool(flags & 4), multi_face=bool(flags & 8))
+                               continuous_detection=bool(flags & 4), multi_face=bool(flags & 8),
+                               landmarks_only=bool(flags & 16))
 
 
 def main():
     root = Path(sys.argv[3])
     flags = sys.argv[4:]
     prepared = None
+    camera_enabled = "--face-camera" in flags
     if "--await-layout" in flags:
         # The editor can open the vision catalog before a clip has dimensions.
         if "--managed-frames" not in flags:
@@ -271,13 +273,15 @@ def main():
         if layout is None:
             return
         w, h, options = layout
+        if options.pop("landmarks_only"):
+            camera_enabled = False
     else:
         w, h = map(int, sys.argv[1:3])
         options = dict(timeline="timeline" in flags, multi_face="--multi-face" in flags,
                        lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags)
         validate_size(w, h)
     camera = None
-    if "--face-camera" in flags:
+    if camera_enabled:
         from effect_face_camera import load_camera
 
         solve = None
