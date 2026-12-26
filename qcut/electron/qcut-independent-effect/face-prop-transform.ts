@@ -11,7 +11,14 @@ import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 
 type Profile = Exclude<
 	(typeof FACE_PROP_PROFILES)[number],
-	{ kind: "face-echo" | "face-caption" | "face-warp" | "face-liquify" }
+	{
+		kind:
+			| "face-echo"
+			| "face-caption"
+			| "face-warp"
+			| "face-liquify"
+			| "face-scene";
+	}
 >;
 
 export interface FacePropSample {
@@ -92,7 +99,12 @@ function cameraProjection({
 	width,
 	height,
 	cameraScaleY = 1,
-}: Canvas & { cameraScaleY?: number }): Vec {
+	verticalFov = false,
+}: Canvas & { cameraScaleY?: number; verticalFov?: boolean }): Vec {
+	if (verticalFov) {
+		const y = Math.fround(1 / Math.fround(Math.tan(Math.PI / 6)));
+		return [Math.fround(y / Math.fround(width / height)), y, -1];
+	}
 	return [
 		2 * focalRatio,
 		(2 * focalRatio * width) / (height * cameraScaleY),
@@ -402,6 +414,7 @@ export function projectFacePlane({
 	camera,
 	strip,
 	cameraScaleY = 1,
+	verticalFov,
 	placement: {
 		offset,
 		scale,
@@ -418,9 +431,15 @@ export function projectFacePlane({
 	strip: Canvas;
 	placement: Layout;
 	cameraScaleY?: number;
+	verticalFov?: boolean;
 }) {
 	const { axes, origin } = camera;
-	const projection = cameraProjection({ width, height, cameraScaleY });
+	const projection = cameraProjection({
+		width,
+		height,
+		cameraScaleY,
+		verticalFov,
+	});
 	// Billboards share the camera translation. Roll-only layers keep the twist about its optical axis.
 	const basis =
 		space === "roll"
