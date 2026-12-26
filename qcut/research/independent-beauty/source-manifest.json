@@ -66,14 +66,14 @@
 		},
 		{
 			"path": "research/alignment_sampling.py",
-			"bytes": 3892,
-			"sha256": "ce534cd18c644a2a0794c8a0842c3f0dfa2beb1ba3e5e9ee91c9bc145307b913",
+			"bytes": 3954,
+			"sha256": "734863b743ccdc13bb336df88bab6b80b3f982564e986eed278cf9ab69dc611b",
 			"sourceSha256": "a7f56d772a293a9b6de414c1a097beaada8b6bff8c94a10bab69df48bba89d2e"
 		},
 		{
 			"path": "research/alignment_sequence.py",
-			"bytes": 17416,
-			"sha256": "84089b1b718f6748aed11b7916b7b2cd17142fbcc489b3f0589f98cec0b4b24d",
+			"bytes": 17772,
+			"sha256": "3adeab3770afaf9a059dd7ae6f1a2f33a89e71df4fa15b386ab44133620ea59a",
 			"sourceSha256": "58d8fdd19f0be5128d1003186a394ebe6b68c072f2db8c6c6bdfe19d3598efb5"
 		},
 		{
@@ -180,8 +180,8 @@
 		},
 		{
 			"path": "research/extra_geometry.py",
-			"bytes": 3188,
-			"sha256": "29a46711c36f7b44e4d353588e6a6a67e727afd6dcca577a89327201119ec165",
+			"bytes": 3454,
+			"sha256": "42f3347c35faea2d84c00ae8a896cc7a1fd83287ccf64ab6e71d426374b6cd2d",
 			"sourceSha256": "29a46711c36f7b44e4d353588e6a6a67e727afd6dcca577a89327201119ec165"
 		},
 		{
@@ -198,8 +198,8 @@
 		},
 		{
 			"path": "research/extra_sampling.py",
-			"bytes": 1968,
-			"sha256": "1bcc95564d68299960b8a65b6f2ba68ae01bac7ed9ef6645165ee58d2f28ba9b",
+			"bytes": 2161,
+			"sha256": "1c00362481e39173639a3a803a509b6b54a015137bb423dbeb748d2d2f0ada75",
 			"sourceSha256": "1bcc95564d68299960b8a65b6f2ba68ae01bac7ed9ef6645165ee58d2f28ba9b"
 		},
 		{
@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 14500,
-			"sha256": "218d8893a3c5e691156a5341760cd5e0a45b565bdadc5cf14d97ac8db31d635e"
+			"bytes": 15806,
+			"sha256": "ba623fff6e89f3c427755019d2848f17cb0253c63736183ff90ea0ac9d84b3d9"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2811,6 +2811,16 @@
 			"path": "research/tests/test_effect_focus.py",
 			"bytes": 7156,
 			"sha256": "66dab8a6e132f54297e378dd221814ce8e9ba752afe82b7a1119aab8c753fe77"
+		},
+		{
+			"path": "research/effect_detail.py",
+			"bytes": 3021,
+			"sha256": "62a384ab7f7ba8d970dc31551035c339df4d73ff3c332748be155e496d9c8066"
+		},
+		{
+			"path": "research/tests/test_effect_detail.py",
+			"bytes": 4705,
+			"sha256": "54417ad499bd9cc8cb53616bd278f0c4af24187a900a8628d3397e349728967c"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
@@ -3919,6 +3929,18 @@
 				"research/tests/test_effect_focus.py"
 			],
 			"reason": "Enable optimized CPU alignment sessions for focus cameras and bound concurrent subject refinement in detector order."
+		},
+		{
+			"files": [
+				"research/alignment_sampling.py",
+				"research/alignment_sequence.py",
+				"research/extra_geometry.py",
+				"research/extra_sampling.py",
+				"research/effect_detail.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_detail.py"
+			],
+			"reason": "Separate video landmark tracking history from Extra256 display calibration and silhouette smoothing."
 		}
 	],
 	"sourceWorkingTreeStatus": [
