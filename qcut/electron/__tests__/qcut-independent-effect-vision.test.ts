@@ -210,7 +210,7 @@ describe("independent visual effects", () => {
 			initialFrame: "native",
 			signal: new AbortController().signal,
 		});
-		const compact = ["拽酷红眼", "迷茫"].includes(profile.name);
+		const compact = ["拽酷红眼", "迷茫", "潮流入侵"].includes(profile.name);
 		expect(stubs.landmarks).toHaveBeenCalledWith(
 			expect.objectContaining({
 				lumi: !compact,
