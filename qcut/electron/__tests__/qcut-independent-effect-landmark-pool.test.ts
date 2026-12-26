@@ -36,7 +36,8 @@ vi.mock("node:child_process", async (original) => {
 				if(marker===1) continue;
 				if(marker===2) process.exit(1);
 				if(marker===3) badReset=true;
-				const result=Buffer.alloc(864);
+				const camera=process.argv[2]==="camera" && (layout===-1||!(layout&16));
+				const result=Buffer.alloc(camera?912:864);
 				result.writeFloatLE(marker===4?NaN:1,0);
 				result.writeFloatLE(++count,4);
 				result.writeFloatLE(process.pid,8);
@@ -51,7 +52,12 @@ vi.mock("node:child_process", async (original) => {
 		spawn: (_command: string, args: string[]) =>
 			api.spawn(
 				process.execPath,
-				["-e", script, args.includes("--await-layout") ? "defer" : "direct"],
+				[
+					"-e",
+					script,
+					args.includes("--await-layout") ? "defer" : "direct",
+					args.includes("--face-camera") ? "camera" : "2d",
+				],
 				{
 					stdio: ["pipe", "pipe", "ignore"],
 				}
@@ -72,10 +78,12 @@ function paths() {
 function open({
 	lumi = false,
 	continuousDetection = false,
+	landmarksOnly = false,
 	timeoutMs = 2000,
 }: {
 	lumi?: boolean;
 	continuousDetection?: boolean;
+	landmarksOnly?: boolean;
 	timeoutMs?: number;
 } = {}) {
 	const control = new AbortController();
@@ -86,6 +94,7 @@ function open({
 		paths: paths(),
 		lumi,
 		continuousDetection,
+		landmarksOnly,
 		timeoutMs,
 	});
 	return {
@@ -99,6 +108,40 @@ function open({
 }
 
 describe("landmark session isolation", () => {
+	it("reserves the camera-capable process for 2D work without appending a transform", async () => {
+		writeFileSync(join(root, "effect-face-camera-v1.npz"), "geometry");
+		prepareLandmarks({ paths: paths() });
+		const first = open({ lumi: true, landmarksOnly: true });
+		expect(await first.layout()).toBe(18);
+		const pose = await first.read();
+		await first.close();
+		const again = open({ lumi: true, landmarksOnly: true });
+		expect((await again.read())?.y).toBe(pose?.y);
+		await again.close();
+		const camera = open({ lumi: true });
+		expect((await camera.read())?.y).not.toBe(pose?.y);
+		await camera.close();
+		const direct = open({ lumi: true, landmarksOnly: true });
+		expect(await direct.layout()).toBe(-1);
+		direct.abort();
+		await direct.close();
+	});
+	it("keeps a reset tracker for the same runtime and prepares a new layout after an update", async () => {
+		const old = open();
+		const pose = await old.read();
+		await old.close();
+		prepareLandmarks({ paths: paths() });
+		const next = open();
+		expect((await next.read())?.y).toBe(pose?.y);
+		await next.close();
+		writeFileSync(join(root, "face.py"), "updated");
+		prepareLandmarks({ paths: paths() });
+		const changed = open({ lumi: true });
+		expect(await changed.layout()).toBe(2);
+		expect((await changed.read())?.y).not.toBe(pose?.y);
+		changed.abort();
+		await changed.close();
+	});
 	it("configures a reserved process once and keeps the selected capture mode after reset", async () => {
 		prepareLandmarks({ paths: paths() });
 		prepareLandmarks({ paths: paths() });
