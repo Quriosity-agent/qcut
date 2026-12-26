@@ -256,7 +256,12 @@ export function openVisionSession({
 			face =
 				profile.layout === "hearts"
 					? startDetailPose({ ...options, projection: "sprite", cameraLibrary })
-					: startMesh({ ...options, eyes: true });
+					: startMesh({
+							...options,
+							eyes: true,
+							projection: profile.layout === "flash" ? "vertical" : undefined,
+							cameraLibrary,
+						});
 		else if (profile.kind === "face-tint")
 			face = startMesh({
 				...options,
