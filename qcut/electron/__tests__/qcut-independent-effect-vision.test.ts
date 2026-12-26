@@ -5,6 +5,7 @@ import { BODY_TRAILS } from "../qcut-independent-effect/body-trail-presets.js";
 import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets.js";
 import { BODY_WAVES } from "../qcut-independent-effect/body-wave-presets.js";
 import { BODY_MOUNTS } from "../qcut-independent-effect/body-mount-presets.js";
+import { BODY_SHOULDERS } from "../qcut-independent-effect/body-shoulder-presets.js";
 import { BODY_PAIRS } from "../qcut-independent-effect/body-pair-presets.js";
 import { BODY_EMITTERS } from "../qcut-independent-effect/body-emitter-presets.js";
 import { BODY_SCENES } from "../qcut-independent-effect/body-scene-presets.js";
@@ -91,6 +92,39 @@ describe("independent visual effects", () => {
 		stubs.portrait.mockReturnValue(true);
 		stubs.host.mockReturnValue(true);
 		stubs.material.mockReturnValue(true);
+	});
+	it.each(
+		BODY_SHOULDERS
+	)("tracks through shoulder loss and seeks $name by absolute time", async (profile) => {
+		const read = vi
+			.fn()
+			.mockResolvedValueOnce(null)
+			.mockResolvedValueOnce({ points: [{}, { score: 0.749 }] })
+			.mockResolvedValueOnce({ points: [{}, { score: 0.75 }] });
+		const draw = vi.fn().mockResolvedValue(frame.input);
+		stubs.startPose.mockReturnValue({ read, close: vi.fn() });
+		stubs.renderer.mockReturnValue({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			signal: new AbortController().signal,
+			profile,
+		});
+		expect(stubs.startPose).toHaveBeenCalledWith(
+			expect.objectContaining({
+				compact: profile.layout === "knives",
+				sharedInput: false,
+			})
+		);
+		expect(await session.draw(frame)).toBe(frame.input);
+		expect(await session.draw({ ...frame, seconds: 0.25 })).toBe(frame.input);
+		expect(draw).not.toHaveBeenCalled();
+		await session.draw({ ...frame, seconds: 1.125 });
+		expect(draw).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ seconds: 1.125 })
+		);
+		expect(read).toHaveBeenCalledTimes(3);
+		expect(stubs.mask).not.toHaveBeenCalled();
+		await session.close();
 	});
 	it("continues tracking on an empty card frame and resumes at the incoming timestamp", async () => {
 		const read = vi
@@ -227,6 +261,7 @@ describe("independent visual effects", () => {
 					...BODY_ANCHORS,
 					...BODY_SCENES,
 					...BODY_PAIRS,
+					...BODY_SHOULDERS,
 					...BODY_TRAILS,
 				]
 					.filter((p) => !p.requiresMatte)
@@ -251,6 +286,7 @@ describe("independent visual effects", () => {
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
 		const poseProfiles = [
+			...BODY_SHOULDERS,
 			...BODY_ANCHORS,
 			...BODY_TECH,
 			...BODY_MOUNTS,
