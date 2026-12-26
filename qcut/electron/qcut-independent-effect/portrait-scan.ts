@@ -1,3 +1,4 @@
+import { streamIndex } from "./seek-stream.js";
 import { fragment } from "./seek-graph.js";
 import { layerGraph } from "./layer-composition.js";
 import { bodyFrameTime } from "./body-anchor-motion.js";
@@ -35,7 +36,15 @@ export function scanMotion({
 			);
 			const { center, torso } = track({ pose });
 			const lit = time < (3 * frames) / fps;
-			index = lit ? Math.floor(time * fps) % frames : 0;
+			index = lit
+				? streamIndex({
+						seconds: time,
+						fps,
+						frames,
+						pingPongFrom: 0,
+						indexed: true,
+					})
+				: 0;
 			const size = torso?.scale ?? 0;
 			placement =
 				center && torso && lit
