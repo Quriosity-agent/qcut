@@ -119,15 +119,23 @@ def _acquire(*, xyz, image, camera, solve=None):
 
 
 class FaceCamera:
-    def __init__(self, *, width, height, indices, xyz, solve=None):
+    def __init__(self, *, width, height, indices, xyz, solve=None, scene=None):
         self.solve = solve
         if not (1 <= width <= 4096 and 1 <= height <= 4096):
             raise ValueError("invalid face camera dimensions")
+        if scene not in (None, "sprite", "vertical"):
+            raise ValueError("invalid face camera projection")
+        if scene:
+            # The larger rig quantizes supports before the pose solve. Scaling
+            # the smoothed translation afterwards changes both acquisition and loss.
+            xyz = np.trunc(xyz * np.float32(3.5) * 10000) / 10000
         self.indices = indices
         self.xyz = xyz
         self.track_xyz = xyz[_TRACK]
         self.scale = np.float32(720 / width)
-        self.camera = np.array([[1280, 0, 360], [0, 1280, 360 * height / width], [0, 0, 1]], np.float64)
+        center_y = 360 * height / width
+        focal = float(np.float32(center_y * math.sqrt(3))) if scene == "vertical" else 1280
+        self.camera = np.array([[focal, 0, 360], [0, focal, center_y], [0, 0, 1]], np.float64)
         self.reset()
 
     def reset(self):
@@ -203,6 +211,6 @@ class FaceCamera:
         return result
 
 
-def load_camera(*, root: Path, width, height, solve=None):
+def load_camera(*, root: Path, width, height, solve=None, scene=None):
     indices, xyz = load_geometry(root=root)
-    return FaceCamera(width=width, height=height, indices=indices, xyz=xyz, solve=solve)
+    return FaceCamera(width=width, height=height, indices=indices, xyz=xyz, solve=solve, scene=scene)
