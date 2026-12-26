@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { fillWarmup } from "../qcut-independent-effect/face-fill-glow.js";
 import { sunglasses } from "../qcut-independent-effect/face-fill.js";
 import { MASK_PROFILES } from "../qcut-independent-effect/face-mask-presets.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
@@ -7,6 +8,23 @@ import {
 	focusPaths,
 } from "../qcut-independent-effect/focus-stream.js";
 
+describe("alternating glow", () => {
+	it("primes each shared surface only once across loops", () => {
+		const warm = fillWarmup();
+		expect(
+			[0.5, 0.5, 1.2, 2.4, 2.4, 0.5].map((time) => warm({ time }))
+		).toEqual([102, 0, 0, 105, 0, 0]);
+		expect(fillWarmup()({ time: 0.5 })).toBe(102);
+	});
+	it("tracks first use even when playback begins within the layer", () => {
+		const warm = fillWarmup();
+		expect(warm({ time: 0 })).toBe(0);
+		expect(warm({ time: 0.9 })).toBe(102);
+		expect(warm({ time: 0.5 })).toBe(0);
+		expect(warm({ time: 42 / 30 })).toBe(0);
+		expect(warm({ time: 71 / 30 })).toBe(105);
+	});
+});
 function fixture() {
 	const width = 480,
 		height = 640;
