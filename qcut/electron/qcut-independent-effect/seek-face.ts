@@ -22,6 +22,7 @@ interface Rig {
 	fixedY?: number;
 	size?: [number, number, number];
 	zeroSpeed?: boolean;
+	detector?: "compact";
 }
 export interface SeekFaceProfile extends PresetControls {
 	family: "face-prop";
