@@ -22,7 +22,11 @@ type VisionProfile =
 	| (typeof PORTRAIT_PROFILES)[number];
 
 function matteOptions({ profile }: { profile: VisionProfile }) {
-	if (profile.kind === "lumi-face" || profile.kind === "portrait-lumi")
+	if (
+		profile.kind === "lumi-face" ||
+		profile.kind === "portrait-lumi" ||
+		profile.kind === "seek-face"
+	)
 		return { backend: "portrait-effect", short: 360 } as const;
 	if (profile.family === "face-prop")
 		return { backend: "portrait", short: 192 } as const;
