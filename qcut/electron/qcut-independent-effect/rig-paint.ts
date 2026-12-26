@@ -1,14 +1,31 @@
 import { rigLighting, rigSurface } from "./rig-optics.js";
 
-export interface Paint {
+export interface Paint extends PaintStyle {
 	bytes: Buffer;
+}
+export interface PaintStyle {
+	indirect?: boolean;
+	sequence?: boolean;
+	mappedEmission?: boolean;
 	rim?: boolean;
 	emission?: boolean;
 	map?: number;
 }
 export function paletteValues({ paints }: { paints: Paint[] }) {
 	const result: number[] = [];
-	for (const { bytes, rim, emission, map = 0 } of paints) {
+	for (const {
+		bytes,
+		rim,
+		emission,
+		map = 0,
+		indirect,
+		mappedEmission,
+		sequence,
+	} of paints) {
+		if (sequence) {
+			result.push(...new Float32Array(20));
+			continue;
+		}
 		const values = rigLighting({
 			material: bytes,
 			keys: [
@@ -48,7 +65,7 @@ export function paletteValues({ paints }: { paints: Paint[] }) {
 			map,
 			number("AOIntensity"),
 			number("Cutoff"),
-			0
+			(indirect ? 1 : 0) + (mappedEmission ? 2 : 0)
 		);
 	}
 	return result;
@@ -57,7 +74,9 @@ export function paletteValues({ paints }: { paints: Paint[] }) {
 export function paintSource({
 	shader,
 	count,
+	sequence,
 }: {
+	sequence?: number;
 	shader: Buffer;
 	count: number;
 }) {
@@ -83,7 +102,11 @@ export function paintSource({
 		)
 		.replace(
 			/Texture2DScale\(u_EmissiveTexture, FB.texcoord0, 1.0\)/g,
-			"vec4(1.)"
+			"(paints[part*5+4].w>=2.?texture(paintImage,FB.texcoord0):vec4(1.))"
+		)
+		.replace(
+			"final_color += LightShading(SB, LP);",
+			"if(mod(paints[part*5+4].w,2.)<.5)final_color += LightShading(SB, LP);"
 		);
 	for (const [name, slot] of Object.entries(lookup)) {
 		const key = "u_" + name;
@@ -95,6 +118,7 @@ export function paintSource({
 	const source = `#define Emissive 1
  #define RimColor 1
  uniform sampler2D paintImage;
+ ${sequence === undefined ? "" : "uniform sampler2D sequenceMap;"}
  uniform vec4 paints[${count * 5}];
  vec4 sampleMap(vec2 uv){
  float map=paints[part*5+4].x;
@@ -103,7 +127,11 @@ export function paintSource({
  ${body}`;
 	return rigSurface({
 		bytes: Buffer.from(source),
-		clip: "if(part<0){pixel=vec4(0.);return;}",
+		clip:
+			"if(part<0){pixel=vec4(0.);return;}" +
+			(sequence === undefined
+				? ""
+				: `if(part==${sequence}){pixel=texture(sequenceMap,vec2(varTexcoord0.x,1.-varTexcoord0.y));return;}`),
 	});
 }
 
