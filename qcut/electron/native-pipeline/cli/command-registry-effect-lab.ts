@@ -103,8 +103,18 @@ export const EFFECT_LAB_COMMANDS: Record<string, CommandDef> = {
 		name: "effect-lab-list-independent",
 		description:
 			"List built-in QCut effects available without a native runtime",
-		flags: BROWSE_FLAGS,
-		examples: ["qcut effect-lab list-independent --json"],
+		flags: [
+			...BROWSE_FLAGS,
+			flag(
+				"--catalog-only",
+				"boolean",
+				"List metadata without checking local assets. Cannot combine with availability filters."
+			),
+		],
+		examples: [
+			"qcut effect-lab list-independent --catalog-only --json",
+			"qcut effect-lab list-independent --query 迷茫 --supported-only --json",
+		],
 	}),
 	"effect-lab-render-independent": command({
 		name: "effect-lab-render-independent",
