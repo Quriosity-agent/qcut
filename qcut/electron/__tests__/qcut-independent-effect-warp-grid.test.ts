@@ -130,6 +130,26 @@ describe("adaptive face mesh", () => {
 		for (let i = 0; i < 4; i++) left.next({ sample: null, strength: 1 });
 		expect(left.fading()).toBe(false);
 	});
+	it("moves stabilization to the eligible face before releasing the previous subject", () => {
+		const { template, sample } = fixture();
+		const a = { ...sample, trackId: 0 },
+			b = { ...sample, trackId: 1 };
+		const visible = faceWarpLayer({ ...size, template, tracked: true });
+		const paired = faceWarpLayer({ ...size, template, tracked: true });
+		for (let i = 0; i < 5; i++) {
+			visible.next({ sample: a, strength: 1 });
+			paired.next({ sample: a, strength: 1 });
+		}
+		const oblique = { ...a, yaw: 1.01, secondary: b };
+		const expected = visible.next({ sample: b, strength: 1 });
+		const actual = paired.next({ sample: oblique, strength: 1 });
+		expect(actual.equals(expected)).toBe(true);
+		expect(
+			paired
+				.next({ sample: b, strength: 1 })
+				.equals(visible.next({ sample: b, strength: 1 }))
+		).toBe(true);
+	});
 	it("releases the full displacement over four missed poses without compounding it", () => {
 		const { template, sample } = fixture();
 		const mesh = createWarpMesh({ ...size, template });
