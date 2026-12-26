@@ -1290,4 +1290,243 @@ export const HEAD_RIGS: readonly HeadProfile[] = [
 			},
 		],
 	},
+	{
+		"family": "face-prop",
+		"kind": "face-rig",
+		"effectId": "7395461741414468898",
+		"name": "点赞",
+		"resourceId": "7072663671096218143",
+		"packageHash": "68c30b22c24b800697c531f006ddf9ba",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_horizontal_shift",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_vertical_shift",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_size",
+				"defaultValue": 0,
+			},
+			{
+				"key": "effects_adjust_filter",
+				"defaultValue": 0.25,
+			},
+			{
+				"key": "effects_adjust_speed",
+				"defaultValue": 0.3,
+			},
+			{
+				"key": "effects_adjust_number",
+				"defaultValue": 0.5,
+			},
+		],
+		"layout": "thumbs",
+		"sceneCamera": "sprite",
+		"materials": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"7619b0bc27438422d688f363797cba32",
+					"shaderGLES",
+					"8273fa9433a499eb0032e6ebdc720653.frag",
+				],
+				"size": 2277,
+				"sha256":
+					"86414ebf2873e692a8fac0ea02be21f710f65c2535a17d35a8d128b655585346",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"4c0bbeddf52f690192691adc7584a77a",
+					"shaderGLES",
+					"4a0785330bc4c1f51603973e8aa20788.frag",
+				],
+				"size": 40553,
+				"sha256":
+					"cf068881d83478454db75bb3cfd22e126c7c8c6ef6ae18302d162795ea026809",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"1bausjzss_1646378857.material",
+				],
+				"size": 1603,
+				"sha256":
+					"b0271f2f76440dc50332d089163a99b875f35e399492e2bea10a4ddaf5209d87",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"bausjzss_1646378857.material",
+				],
+				"size": 1450,
+				"sha256":
+					"e964c8c869da2aef354f92efd3a4d26ea729c8d21c79fa14b7a20ad2cc5b18bb",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"filter_psxx_1646729224.material",
+				],
+				"size": 721,
+				"sha256":
+					"a10aef4c2e9bfda9485b95682481c3506ff5a9b97ab490fb34b85364627a30e9",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"headModel_ajfh_1646745032.material",
+				],
+				"size": 613,
+				"sha256":
+					"954921d112d82f300816083f132aa0b6aa3661d656d91738a35a7ca010e8b106",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"material",
+					"ytpvfpoo_1646379501.material",
+				],
+				"size": 1462,
+				"sha256":
+					"1ded4cee2859eeda2c036575e064d8036f521a9d7f8db077aeb2f6805b4c0628",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"animaz",
+					"skeleton_animation2_1646721997.animaz",
+				],
+				"size": 86502,
+				"sha256":
+					"01f833898cf6099f66d9d4adc6979a1e6a3f950e66c224ccbf4b07c9015dae87",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"animaz",
+					"skeleton_animation3_1646723535.animaz",
+				],
+				"size": 7230,
+				"sha256":
+					"ba836bc9aa700be0c4c384faa4f5143f43733fb5d8b8be098d3c7bf6f4176ffd",
+			},
+			{
+				"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+				"size": 5104,
+				"sha256":
+					"4186e6a7c720c86c954058598c6c6eb59d28dec4cadc4a78f7af9f895323d782",
+			},
+			{
+				"segments": ["AmazingFeature", "lua", "BuiltinFXAA.lua"],
+				"size": 21961,
+				"sha256":
+					"7d49902857ffdb2562cb6b31dd843a44ca3117ad8a61fd977f1a88d6f35e3a2a",
+			},
+		],
+		"scene": {
+			"segments": ["AmazingFeature", "main.scene"],
+			"size": 637493,
+			"sha256":
+				"61fcda62a7ed0b67a683558263d70257707b980539a5bc0d52d8b707062619bf",
+		},
+		"meshes": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"mesh",
+					"headModelV5_lanu_1646745032.mesh",
+				],
+				"size": 53131,
+				"sha256":
+					"789aacb5073cf2d9eabf69769a9fa5dfb68a1614dd3b131011e98b5d1a103348",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh3_1646723535.mesh"],
+				"size": 46587,
+				"sha256":
+					"db4060fb42ac798130ec2b4575724645640f79af114e2e427f2ec697dc40790f",
+			},
+			{
+				"segments": ["AmazingFeature", "mesh", "normalMesh2_1646721997.mesh"],
+				"size": 316328,
+				"sha256":
+					"ef68bb89d012c6483ae0aa669789ba3a8c9b9f48d3dbe9a2da72c3c461dcc998",
+			},
+		],
+		"anchor": 1091,
+		"images": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"default_filter_mipt_1646745031.png",
+				],
+				"size": 664861,
+				"sha256":
+					"9f79a81135eb47f5155a84d73efd71f20d0aae80ebdde76fdc8bbf626afce1f5",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"IBL_EnvMap_Specular_ebsn_1646745032.png",
+				],
+				"size": 429826,
+				"sha256":
+					"6da57567b8c09b40a3db035f5694218924ae918578d82bd6c9ddc40a5aa9bbeb",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"IBL_EnvMap_Diffuse_tkka_1646745032.png",
+				],
+				"size": 4139,
+				"sha256":
+					"9ef4e7daa5acd583c9309444baaae5f891e47b1615b167bf6c6ab012a4d7537f",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"image",
+					"defaultWhite_psxx_1646745032.png",
+				],
+				"size": 78,
+				"sha256":
+					"68e6781a759ddac2b1ff7948b3b57b799960ee1dd04063bbb61f496dca5d494e",
+			},
+		],
+		"nodes": [
+			185, 365, 550, 730, 910, 1090, 12, 17, 22, 27, 32, 36, 55, 74, 93, 112,
+			131, 150, 169, 192, 197, 202, 207, 212, 216, 235, 254, 273, 292, 311, 330,
+			349, 377, 382, 387, 392, 397, 401, 420, 439, 458, 477, 496, 515, 534, 557,
+			562, 567, 572, 577, 581, 600, 619, 638, 657, 676, 695, 714, 737, 742, 747,
+			752, 757, 761, 780, 799, 818, 837, 856, 875, 894, 917, 922, 927, 932, 937,
+			941, 960, 979, 998, 1017, 1036, 1055, 1074,
+		],
+		"paint": [
+			{
+				"name": "ytpvfpoo_1646379501.material",
+				"rim": true,
+			},
+			{
+				"name": "1bausjzss_1646378857.material",
+				"rim": true,
+				"emission": true,
+			},
+		],
+		"streams": [],
+	},
 ];
