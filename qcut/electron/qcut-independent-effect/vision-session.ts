@@ -277,7 +277,12 @@ export function openVisionSession({
 				...options,
 				crowd: profile.kind === "face-mask",
 				lumiFill: profile.kind === "face-mask" && profile.lumiFill,
-				projection: profile.layout === "red" ? "base" : undefined,
+				projection:
+					profile.kind === "face-mask"
+						? profile.projection
+						: profile.layout === "red"
+							? "base"
+							: undefined,
 				cameraLibrary,
 			});
 		else if (cameraOverlay || profile.family === "face-prop")
