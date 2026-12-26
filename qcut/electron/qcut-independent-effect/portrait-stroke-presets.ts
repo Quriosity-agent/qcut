@@ -264,4 +264,127 @@ export const PORTRAIT_STROKES = [
 			},
 		],
 	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-stroke",
+		"effectId": "7405156082974248244",
+		"name": "彩色蜡笔描边",
+		"resourceId": "7398459331294794259",
+		"packageHash": "9b7872b2dee7d5b07a38963c94e27baf",
+		"category": "34207",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_color",
+		"defaultValue": 0,
+		"secondarySlider": "effects_adjust_size",
+		"secondaryDefault": 0.5,
+		"layout": "chalk",
+		"short": 128,
+		"script": {
+			"segments": ["AmazingFeature", "lua", "SeekModeScript.lua"],
+			"size": 13199,
+			"sha256":
+				"2d8c72efeeef6583181e4908ca85bf47c9991f7887ce0efc47559e6a984cd621",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"f259560b302a6de13d094aa6cd78f2df",
+					"shaderGLES",
+					"20b5ec88e4e2020ae6ded40210a12035.frag",
+				],
+				"size": 1621,
+				"sha256":
+					"3d5eca300c5125fdb19dffaad3e9a3f9f8959c1f72711b259ecbeed0a13c1a3e",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"e64b1ee2bbbaa14405ee9e26478e0484",
+					"shaderGLES",
+					"77d6e6c09bfbeb3fe572d9b0ec5ab76b.frag",
+				],
+				"size": 2120,
+				"sha256":
+					"37d3d72fae4d0480d49006c9e73017c888a278d7ebb246bff0baa2f14dc9f0b6",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"cb55574dbdbb58ce60738db272812962",
+					"shaderGLES",
+					"1807d3d8f928c4e34efb618734006740.frag",
+				],
+				"size": 2216,
+				"sha256":
+					"141987ab76ef9d2de630c02b1ce3f00e2c57ef585c811a1019aa305e1188ffc6",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"a9e5ff7f846e91c5f6131e820afb3b12",
+					"shaderGLES",
+					"aae8b72f1650a10990da507d9a096c65.frag",
+				],
+				"size": 1262,
+				"sha256":
+					"df95232bd5064dd29d65fe8514c0871683f48177e588aa625565f3783800473c",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"a9e5ff7f846e91c5f6131e820afb3b12",
+					"shaderGLES",
+					"aae8b72f1650a10990da507d9a096c65.vert",
+				],
+				"size": 2167,
+				"sha256":
+					"aaef61fdef4ae4e7df0f91137dbc75cfd430fd4244dcf3f88e739fbbdc2dc03a",
+			},
+		],
+		"controller": {
+			"segments": ["AmazingFeature", "js", "GameController.js"],
+			"size": 4259,
+			"sha256":
+				"ce3d08cf43c8ba4235786aaba463737dc8942a05407a8c914354b007c06895d1",
+		},
+		"images": [
+			{
+				"segments": ["AmazingFeature", "image", "shape.png"],
+				"size": 81863,
+				"sha256":
+					"09a9b9dfa8fbc08a6dc99c9d1bc6f406a0fe3f2cabd27e25c01ed08a76ca74ae",
+				"width": 328,
+				"height": 328,
+			},
+			{
+				"segments": ["AmazingFeature", "image", "grain.png"],
+				"size": 105523,
+				"sha256":
+					"b16e6b42435b1554493402af1280b438f342b3cdee69e0875abe60dcb5f4f905",
+				"width": 328,
+				"height": 328,
+			},
+			{
+				"segments": ["AmazingFeature", "image", "pattern.png"],
+				"size": 2885,
+				"sha256":
+					"27fab531b670ad757fbfb908fc949e47eb4f322c02ea4819a38318f3b97a575e",
+				"width": 750,
+				"height": 3,
+			},
+		],
+	},
 ] as const;
