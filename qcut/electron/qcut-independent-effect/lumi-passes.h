@@ -53,6 +53,7 @@ struct Stage {
     int frameHeight = 0;
     bool clockSize = false;
     std::vector<GLuint> inputs;
+    std::array<bool,16> cubes{};
     std::vector<HistoryInput> reads;
     std::vector<std::pair<size_t, size_t>> routes;
 
@@ -165,6 +166,7 @@ static int run(NSDictionary *config, int width, int height) {
     glBindVertexArray(vao);
     glDisable(GL_DITHER);
     std::vector<GLuint> images;
+    std::array<bool,16> cubeImages{};
     std::vector<Stream> streams;
     std::vector<Stage> stages;
     const int routed = [config[@"routedInputs"] intValue];
@@ -178,6 +180,27 @@ static int run(NSDictionary *config, int width, int height) {
         if (w < 1 || h < 1 || w > 4096 || h > 4096) return 15;
         if (images.size() < routing.size() && (w != width || h != height ||
             ![item[@"stream"] boolValue] || [item[@"yuv420p"] boolValue])) return 15;
+        if ([item[@"rgbCube"] boolValue]) {
+            if (w != h || w < 2 || w > 128 || [item[@"stream"] boolValue] ||
+                [item[@"yuv420p"] boolValue] || [item[@"packed"] boolValue]) return 15;
+            const size_t texels = size_t(w)*w*w;
+            storage += texels*8;
+            if (storage > maxStorage) return 15;
+            std::vector<float> rgb(texels*3);
+            if (!readBytes(rgb.data(), rgb.size()*sizeof(float))) return 5;
+            GLuint cube = 0;
+            glGenTextures(1, &cube);
+            glBindTexture(GL_TEXTURE_3D, cube);
+            glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            for (GLenum axis : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
+                glTexParameteri(GL_TEXTURE_3D, axis, GL_CLAMP_TO_EDGE);
+            glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA16F, w,w,w, 0, GL_RGB, GL_FLOAT, rgb.data());
+            if (glGetError() != GL_NO_ERROR) return 15;
+            cubeImages[images.size()] = true;
+            images.push_back(cube);
+            continue;
+        }
         storage += size_t(w)*h*4;
         if ([item[@"yuv420p"] boolValue]) storage += size_t(VideoSurface::pitch(w) + VideoSurface::pitch(w/2))*h;
         if (storage > maxStorage) return 15;
@@ -257,6 +280,7 @@ static int run(NSDictionary *config, int width, int height) {
             glUniform1i(glGetUniformLocation(stage.program, name.UTF8String), GLint(stage.inputs.size()));
             if (index < 0 && index >= -routed)
                 stage.routes.emplace_back(stage.inputs.size(), size_t(-index-1));
+            if (index < 0) stage.cubes[stage.inputs.size()] = cubeImages[-index-1];
             stage.inputs.push_back(binding);
         }
         for (NSString *name in reads) {
@@ -372,10 +396,15 @@ static int run(NSDictionary *config, int width, int height) {
                 if (stage.clocks[v] >= 0) glUniform4fv(stage.clocks[v], 1, values + v * 4);
             for (size_t i=1;i<stage.inputs.size();i++) {
                 glActiveTexture(GL_TEXTURE0 + i);
-                glBindTexture(GL_TEXTURE_2D, stage.inputs[i]);
+                glBindTexture(stage.cubes[i] ? GL_TEXTURE_3D : GL_TEXTURE_2D, stage.inputs[i]);
             }
             glActiveTexture(GL_TEXTURE0);
             GLuint first = stage.inputs.empty() ? original : stage.inputs[0];
+            // The quad and mesh draw helpers also bind a 2D texture on unit zero.
+            if (stage.cubes[0]) {
+                glBindTexture(GL_TEXTURE_3D, first);
+                first = 0;
+            }
             if (stage.sourceAlpha) {
                 glEnable(GL_BLEND);
                 glBlendFunc(GL_SRC_ALPHA, GL_ZERO);
