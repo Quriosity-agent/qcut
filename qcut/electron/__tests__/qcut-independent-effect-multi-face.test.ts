@@ -1,6 +1,9 @@
 import { landmarkSize } from "../qcut-independent-effect/landmark-frame.js";
 import { describe, expect, it } from "vitest";
-import { decodeMultiFace } from "../qcut-independent-effect/effect-landmarks.js";
+import {
+	decodeMultiFace,
+	decodeTrackedFaces,
+} from "../qcut-independent-effect/effect-landmarks.js";
 import { SEEK_FACE_PROFILES } from "../qcut-independent-effect/seek-face-presets.js";
 import {
 	multiFaceEnabled,
@@ -53,6 +56,27 @@ describe("multi-face capture", () => {
 		);
 		packet.writeFloatLE(Number.NaN, length * 4 + 4);
 		expect(() => decodeMultiFace({ bytes: packet })).toThrow(/pose/);
+	});
+	it("matches track headers to both slots and preserves identifier zero", () => {
+		const bytes = Buffer.alloc(8 + 2 * 864);
+		expect(decodeTrackedFaces({ bytes })).toBeNull();
+		bytes.writeUInt32LE(1);
+		bytes.writeFloatLE(1, 8);
+		expect(decodeTrackedFaces({ bytes })?.trackId).toBe(0);
+		bytes.writeUInt32LE(5, 4);
+		bytes.writeFloatLE(1, 872);
+		const pair = decodeTrackedFaces({ bytes });
+		expect([pair?.trackId, pair?.secondary?.trackId]).toEqual([0, 4]);
+		bytes.writeUInt32LE(1, 4);
+		expect(() => decodeTrackedFaces({ bytes })).toThrow(/identifiers/);
+		bytes.writeUInt32LE(0, 4);
+		expect(() => decodeTrackedFaces({ bytes })).toThrow(/identifiers/);
+		bytes.writeFloatLE(0, 872);
+		bytes.writeFloatLE(0, 8);
+		expect(() => decodeTrackedFaces({ bytes })).toThrow(/identifiers/);
+		expect(() => decodeTrackedFaces({ bytes: bytes.subarray(1) })).toThrow(
+			/packet/
+		);
 	});
 	it("rejects a truncated or orphaned second capture", () => {
 		expect(() => decodeMultiFace({ bytes: Buffer.alloc(1727) })).toThrow(
