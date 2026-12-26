@@ -274,6 +274,15 @@ static int run(NSDictionary *config, int width, int height) {
         if ((pass[@"depthClear"] || stage.mesh.instances) && (stage.clockSize || stage.sourceAlpha ||
             !stage.mesh.attachDepth(pass[@"depthClear"], stage.framebuffer, stage.width,
                                     stage.height, storage, maxStorage))) return 15;
+        if (NSNumber *layer = inputs[@"qParticleBase"]) {
+            int index = layer.intValue;
+            if (!stage.mesh.instances || index < 1 || index > int(stages.size()) || layer.doubleValue != index)
+                return 15;
+            const auto& base = stages[index-1];
+            if (base.clockSize || base.width != stage.width || base.height != stage.height ||
+                base.framebuffer == stage.framebuffer) return 15;
+            stage.mesh.particleBase = base.framebuffer;
+        }
         stages.push_back(stage);
     }
     if (stages.back().clockSize || stages.back().width != width || stages.back().height != height) return 15;
