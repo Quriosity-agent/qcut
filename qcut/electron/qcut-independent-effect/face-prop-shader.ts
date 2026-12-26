@@ -9,7 +9,7 @@ interface Placement {
 
 function spriteMask({ masked, anchor }: Placement & { masked: boolean }) {
 	if (!masked || anchor === "burst") return "";
-	if (anchor === "heart")
+	if (anchor === "heart" || anchor === "sun")
 		return `float background=base.a*(1.-texture(portrait,vec2(vUv.x,1.-vUv.y)).r);
  top=vec4((top.rgb+base.rgb*(1.-top.a))*background,background);`;
 	return `if(masked){
@@ -53,6 +53,7 @@ export function facePropShader({
 			: lumi || anchor === "chin"
 				? "top.a"
 				: "top.a*top.a";
+	const blend = `vec4(top.rgb,${coverage})+accum*(1.-top.a)`;
 	const indices = Array.from({ length: layers }, (_, i) => i);
 	const draw = material
 		? faceMaterialDraw({ sources, material })
@@ -94,7 +95,7 @@ void drawSprite(sampler2D sprite,int row,float amount,bool masked){
  ${weighted ? "top.a=clamp(top.a*amount,0.,1.);top*=top.a;" : "top*=amount;"}
  ${spriteMask({ masked, anchor })}
  ${anchor === "storm" ? "if(row==0){top=vec4(base.rgb*(1.-top.a+top.rgb),base.a);}" : ""}
- accum=roundEven(255.*(vec4(top.rgb,${coverage})+accum*(1.-top.a)))/255.;
+ accum=${anchor === "sun" ? blend : `roundEven(255.*(${blend}))/255.`};
 }
 void main(){
  base=texture(baseImage,vUv);
