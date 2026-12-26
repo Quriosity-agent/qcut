@@ -25,7 +25,8 @@ function composite({
 	if (anchor === "burst")
 		return "vec4(mix(base.rgb,accum.rgb,accum.a*(1.-step(.1,texture(portrait,vec2(vUv.x,1.-vUv.y)).r))),base.a)";
 	if (anchor === "eyes") return "vec4(base.rgb+(1.-base.rgb)*accum.rgb,base.a)";
-	return material ? "accum" : "accum+base*(1.-accum.a)";
+	// The track compositor applies clip opacity after the sprite pass.
+	return material ? "accum" : "vec4(accum.rgb+base.rgb*(1.-accum.a),base.a)";
 }
 
 export function facePropShader({
