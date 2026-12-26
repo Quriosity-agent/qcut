@@ -35,6 +35,7 @@ export function blendFill({
 	front,
 	base = 0,
 	mode = 0,
+	matte,
 	opacity,
 }: {
 	graph: LayerGraph;
@@ -42,6 +43,7 @@ export function blendFill({
 	front: number;
 	base?: number;
 	mode?: number;
+	matte?: number;
 	opacity?: ({ seconds }: { seconds: number }) => number;
 }) {
 	const source = fragment({ bytes: layer });
@@ -53,13 +55,18 @@ export function blendFill({
 				)
 			: source,
 		clock: opacity ? (f) => [opacity(f)] : undefined,
-		inputs: { u_sourceTexture: front, u_baseTexure: base },
+		inputs: {
+			u_sourceTexture: front,
+			u_baseTexure: base,
+			...(matte === undefined ? {} : { u_maskTexture: matte }),
+		},
 		uniforms: {
 			u_hasSourceTexture: 1,
 			u_hasBaseTexture: 1,
 			u_hasBlend: 1,
 			u_alpha: 1,
 			u_blendMode: mode,
+			...(matte === undefined ? {} : { u_hasMatte: 1, u_enableMatte: 1 }),
 		},
 	});
 }
