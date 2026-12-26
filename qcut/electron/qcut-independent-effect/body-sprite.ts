@@ -1,18 +1,22 @@
 import { fragment } from "./seek-graph.js";
 import type { LayerGraph } from "./layer-composition.js";
 
+type SpriteBasis = readonly [number, number, number, number];
+
 function sprite({
 	bytes,
 	fill,
 	over,
 	straight,
 	rotate,
+	basis,
 }: {
 	bytes: Buffer;
 	fill: boolean;
 	over: boolean;
 	straight: boolean;
 	rotate: boolean;
+	basis?: SpriteBasis;
 }) {
 	const source = fragment({
 		bytes,
@@ -43,7 +47,9 @@ function sprite({
 			: `
   vec2 delta=vUv-qClock.xy;
   ${rotate ? "delta=mat2(qExtra.y,-qExtra.z/qExtra.w,qExtra.z*qExtra.w,qExtra.y)*delta;" : ""}
-  uv0=delta/qClock.zw+.5;
+  uv0=delta/qClock.zw;
+  ${basis ? `uv0=inverse(mat2(${basis.join(",")}))*uv0;` : ""}
+  uv0+=.5;
   uv0.y=1.-uv0.y;
   if(any(lessThan(uv0,vec2(0.)))||any(greaterThan(uv0,vec2(1.))))return;`
 	}
@@ -63,6 +69,7 @@ export function bodySprite({
 	clock,
 	mask,
 	maskTexture = "mattingTexture",
+	basis,
 	rotate = false,
 	straight = false,
 }: {
@@ -76,6 +83,7 @@ export function bodySprite({
 	mask: "foreground" | "background" | "behind" | "none";
 	maskTexture?: "mattingTexture" | "u_Matting";
 	rotate?: boolean;
+	basis?: SpriteBasis;
 	straight?: boolean;
 }) {
 	const fill = mask === "foreground" || mask === "background";
@@ -84,7 +92,14 @@ export function bodySprite({
 	if (fill) inputs.u_MattingMaskTex = -1;
 	if (mask === "behind") inputs[maskTexture] = -1;
 	return graph.stage({
-		source: sprite({ bytes, fill, over: previous > 0, rotate, straight }),
+		source: sprite({
+			bytes,
+			fill,
+			over: previous > 0,
+			rotate,
+			straight,
+			basis,
+		}),
 		inputs,
 		uniforms: {
 			_alpha: 1,
