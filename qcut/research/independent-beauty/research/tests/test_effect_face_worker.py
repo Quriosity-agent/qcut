@@ -51,11 +51,16 @@ class EffectFaceTest(unittest.TestCase):
         self.assertIsNone(read_layout(source=io.BytesIO()))
 
     def test_track_header_negotiation_requires_both_landmark_slots(self):
-        for flags in (32, 40, 48, 62, 64):
+        for flags in (32, 48, 62, 64):
             with self.assertRaisesRegex(ValueError, "flags"):
                 read_layout(source=io.BytesIO(struct.pack("<HHB", 4, 4, flags)))
         _, _, layout = read_layout(source=io.BytesIO(struct.pack("<HHB", 4, 4, 60)))
         self.assertTrue(all(layout[k] for k in ("multi_face", "landmarks_only", "continuous_detection", "track_ids")))
+
+    def test_slot_tags_can_accompany_full_camera_samples(self):
+        _, _, layout = read_layout(source=io.BytesIO(struct.pack("<HHB", 16, 24, 43)))
+        self.assertTrue(layout["multi_face"] and layout["track_ids"] and layout["lumi"])
+        self.assertFalse(layout["landmarks_only"])
 
     def test_landmarks_only_layout_does_not_load_camera_geometry(self):
         from unittest.mock import Mock, patch
@@ -495,7 +500,7 @@ class MultiFaceTest(unittest.TestCase):
                          + struct.pack("<II", 5, 0) + b + bytes(len(a)) + bytes(8 + 2 * len(a)))
 
     def test_rejects_unsupported_tracking_layouts_without_writing_partial_packets(self):
-        for options in (dict(), dict(multi_face=True, camera=lambda **_: None),
+        for options in (dict(), dict(camera=lambda **_: None),
                         dict(multi_face=True, encode=lambda _: b"")):
             sink = io.BytesIO()
             with self.assertRaisesRegex(ValueError, "protocol"):
@@ -508,6 +513,16 @@ class MultiFaceTest(unittest.TestCase):
                 serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
                       detect=lambda **_: [{**self.face, "identifier": ident}], multi_face=True, track_ids=True)
             self.assertEqual(sink.getvalue(), b"")
+
+    def test_tagged_camera_keeps_its_pose_and_padded_second_record(self):
+        sink = io.BytesIO()
+        pose = np.arange(12, dtype=np.float32)
+        serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+              detect=lambda **_: [self.other], multi_face=True, track_ids=True,
+              camera=lambda **_: pose)
+        tag = struct.pack("<II", 8, 0)
+        first = packet(result=self.other, width=1, height=1)
+        self.assertEqual(sink.getvalue(), tag + first + pose.tobytes() + bytes(228 * 4))
 
     def test_without_camera_or_secondary(self):
         sink = io.BytesIO()
