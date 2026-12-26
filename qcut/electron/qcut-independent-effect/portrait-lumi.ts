@@ -1,3 +1,4 @@
+import { portraitCutout } from "./portrait-cutout.js";
 import { layerLayout } from "./layer-layout.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph, layerShader } from "./layer-composition.js";
@@ -107,18 +108,14 @@ export function portraitLumiGraph({
 					clock: (f) => [f.seconds],
 				})
 			: 0;
-	const subject = graph.stage({
-		source: fragment({ bytes: shaders[layout === "curtains" ? 1 : 0] }),
-		inputs: { u_mask: -1, u_albedo: input, u_contour: 0 },
-		uniforms: {
-			u_hasBgMask: 1,
-			u_maskAlpha: 0,
-			u_outputType: 1,
-			u_maskColor: [1, 1, 1],
-			u_threshold: layout === "fire" ? strength * 0.796 : 0.5,
-			u_feather: layout === "fire" ? 0 : 0.5,
-			u_ScreenParams,
-		},
+	const subject = portraitCutout({
+		graph,
+		width,
+		height,
+		input,
+		bytes: shaders[layout === "curtains" ? 1 : 0],
+		threshold: layout === "fire" ? strength * 0.796 : 0.5,
+		feather: layout === "fire" ? 0 : 0.5,
 	});
 	const { placement } = layerLayout({
 		animation: script,
