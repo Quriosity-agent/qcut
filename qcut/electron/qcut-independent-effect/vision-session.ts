@@ -212,7 +212,12 @@ export function openVisionSession({
 	try {
 		if (profile.kind === "face-follow")
 			focus = startFocus({ ...options, detail: profile.layout === "push" });
-		else if (profile.kind === "face-tint") face = startMesh(options);
+		else if (profile.kind === "face-tint")
+			face = startMesh({
+				...options,
+				projection: profile.layout === "red" ? "base" : undefined,
+				cameraLibrary,
+			});
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
 				sceneCamera:
