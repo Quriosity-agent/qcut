@@ -15,6 +15,7 @@ interface Surface {
 	maps: readonly Pin[];
 	offset?: readonly [number, number, number];
 	pitch?: number;
+	yaw?: number;
 }
 export interface AvatarProfile
 	extends Omit<SeekFaceProfile, "rig" | "kind" | "streams" | "requiresMatte"> {
@@ -25,6 +26,9 @@ export interface AvatarProfile
 	scale: readonly [number, number];
 	translation: readonly [number, number, number];
 	power: number;
+	samples?: 2;
+	shading?: "unlit" | "standard" | "radiance";
+	fragment?: Pin;
 	scene: Pin;
 	parts: readonly Surface[];
 }
@@ -51,8 +55,9 @@ export async function avatarAssets({
 		cache.set(file, result);
 		return result;
 	}
-	const [scene, ...parts] = await Promise.all([
+	const [scene, fragment, ...parts] = await Promise.all([
 		read(profile.scene),
+		profile.fragment && read(profile.fragment),
 		...profile.parts.map(async (part) => {
 			const [file, material, companion, ...maps] = await Promise.all([
 				read(part.mesh),
@@ -70,8 +75,9 @@ export async function avatarAssets({
 			return { file, companion, material, maps };
 		}),
 	]);
-	if (!scene || !parts.every((part) => part !== null)) return;
-	return { scene, parts };
+	if (!scene || fragment === null || !parts.every((part) => part !== null))
+		return;
+	return { scene, fragment, parts };
 }
 
 export function avatarLighting({ material }: { material: Buffer }) {
@@ -105,18 +111,41 @@ export function avatarLighting({ material }: { material: Buffer }) {
 	return values;
 }
 
+const pngHeader = Buffer.from("89504e470d0a1a0a", "hex");
+export function avatarImage({ bytes }: { bytes: Buffer }) {
+	if (bytes.subarray(0, 8).equals(pngHeader)) return bytes;
+	const start = bytes.indexOf(pngHeader);
+	if (
+		!bytes.subarray(0, 20).equals(Buffer.from("%SerializedFormat%@\n")) ||
+		start < 12 ||
+		bytes.readUInt32LE(start - 12) !== 0x6d26b879 ||
+		bytes.readUInt32LE(start - 8) !== 2 ||
+		bytes.readUInt32LE(start - 4) !== bytes.length - start
+	)
+		throw new Error("Invalid embedded avatar image.");
+	return bytes.subarray(start);
+}
 async function avatarTexture({
-	bytes,
+	bytes: encoded,
 	signal,
+	premultiply,
 }: {
 	bytes: Buffer;
+	premultiply: boolean;
 	signal: AbortSignal;
 }) {
 	signal.throwIfAborted();
+	const bytes = avatarImage({ bytes: encoded });
 	if (bytes[25] === 6) {
 		const width = bytes.readUInt32BE(16),
 			height = bytes.readUInt32BE(20);
-		const pixels = await decodeLayerPng({ png: bytes, width, height, signal });
+		const pixels = await decodeLayerPng({
+			png: bytes,
+			width,
+			height,
+			signal,
+			premultiply,
+		});
 		return { pixels, texture: { width, height } };
 	}
 	const image = await loadImage(textureBytes({ png: bytes }));
@@ -150,14 +179,22 @@ export async function prepareAvatar({
 		return loaded;
 	});
 	const surface = avatarMesh({ parts });
-	const lighting = assets.parts.flatMap(avatarLighting);
+	const lighting = profile.shading ? [] : assets.parts.flatMap(avatarLighting);
 	const images = await Promise.all(
 		assets.parts.flatMap(({ maps }) =>
-			maps.map((bytes) => avatarTexture({ bytes, signal }))
+			maps.map((bytes) =>
+				avatarTexture({
+					bytes,
+					signal,
+					premultiply: profile.shading !== "unlit",
+				})
+			)
 		)
 	);
 	return {
 		values,
+		fragment: assets.fragment,
+		material: assets.parts[0].material,
 		lighting,
 		geometry: surface.geometry,
 		textures: [surface.texture, ...images.map((image) => image.texture)],
