@@ -7,6 +7,7 @@ import numpy as np
 
 from alignment_temporal import BaseState, FilterState, initialize, update
 from lip_assets import load_assets
+from eye_support import eye_mesh
 from makeup_geometry import original_pixels, working_mesh
 
 CALIBRATION = "effect-mesh-v1.bin"
@@ -63,9 +64,9 @@ def filter_arcs(*, state, points, size):
 
 
 class MeshModel:
-    def __init__(self, *, root, folder, detail, image_size):
+    def __init__(self, *, root, folder, detail, image_size, eyes=False):
         self.offsets = calibration(folder=folder)
-        self.assets = load_assets(path=root / "lip-v1.npz")
+        self.assets = None if eyes else load_assets(path=root / "lip-v1.npz")
         self.detail = detail
         self.image_size = image_size
 
@@ -75,18 +76,38 @@ class MeshModel:
             frame=frame, primary=primary, state=state.primary, mesh_offsets=self.offsets)
         display[170:], features = filter_arcs(state=state.features, points=display[170:], size=size)
         pixels = original_pixels(points=display, algorithm_size=size, image_size=self.image_size)
-        vertices = working_mesh(points=pixels, assets=self.assets)
+        vertices = (eye_mesh(points=pixels) if self.assets is None else
+                    working_mesh(points=pixels, assets=self.assets))
         return history, published, MeshState(primary=base, features=features, vertices=vertices, seed=seed)
+
+
+def _vertices(*, subject, count):
+    points = subject["vertices"]
+    if (not isinstance(points, np.ndarray) or points.shape != (count, 2) or points.dtype != np.float32
+            or not np.isfinite(points).all() or np.max(np.abs(points)) > 65536):
+        raise ValueError("invalid effect mesh coordinates")
+    return points.ravel()
+
+
+def eye_packet(subjects):
+    from body_face_slots import FACE_SLOT_COUNT
+
+    count = len(subjects) if subjects else 0
+    if count > FACE_SLOT_COUNT:
+        raise ValueError("too many eye surfaces")
+    stride = 174 * 2
+    row = np.zeros(1 + FACE_SLOT_COUNT * stride, dtype="<f4")
+    row[0] = count
+    for index in range(count):
+        start = 1 + index * stride
+        row[start:start + stride] = _vertices(subject=subjects[index], count=174)
+    return row.tobytes()
 
 
 def mesh_packet(subjects):
     row = np.zeros(497, dtype="<f4")
     if subjects:
         # The tint material draws only the first published face.
-        points = subjects[0]["vertices"]
-        if (not isinstance(points, np.ndarray) or points.shape != (248, 2) or points.dtype != np.float32
-                or not np.isfinite(points).all() or np.max(np.abs(points)) > 65536):
-            raise ValueError("invalid effect mesh coordinates")
         row[0] = 1
-        row[1:] = points.ravel()
+        row[1:] = _vertices(subject=subjects[0], count=248)
     return row.tobytes()
