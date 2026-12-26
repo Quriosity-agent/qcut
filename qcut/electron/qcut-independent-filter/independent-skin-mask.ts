@@ -106,7 +106,14 @@ export function startSkinWorker({
 	short: 128 | 192 | 320 | 360;
 	paths?: ReturnType<typeof workerPaths>;
 	timeoutMs?: number;
-	backend?: "cpu" | "coreml" | "v50" | "portrait" | "portrait-effect" | "sky";
+	backend?:
+		| "cpu"
+		| "coreml"
+		| "v50"
+		| "portrait"
+		| "portrait-binary"
+		| "portrait-effect"
+		| "sky";
 	swing?: boolean;
 	warmSwing?: boolean;
 	maskProvider?: FilterSkinProvider;
@@ -122,9 +129,12 @@ export function startSkinWorker({
 		throw new Error(
 			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
 		);
+	if (backend === "portrait-binary" && short !== 128)
+		throw new RangeError("Expected a 128 silhouette blit.");
 	if (backend === "portrait-effect" && short !== 360)
 		throw new RangeError("Expected a 360 portrait effect blit.");
 	const scene =
+		backend === "portrait-binary" ||
 		backend === "portrait" ||
 		backend === "portrait-effect" ||
 		backend === "sky";
