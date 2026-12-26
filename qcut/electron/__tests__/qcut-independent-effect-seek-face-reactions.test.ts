@@ -77,6 +77,15 @@ describe("tracked reaction layers", () => {
 		);
 		expect(shader({ profile: heart })).toContain("base.a*(1.-texture(portrait");
 		expect(shader({ profile: slap })).not.toContain("sampler2D portrait");
+		for (const profile of [
+			heart,
+			slap,
+			...FACE_REACTIONS.filter((item) => !item.rig.anchor),
+		]) {
+			expect(shader({ profile })).toContain(
+				"pixel=vec4(accum.rgb+base.rgb*(1.-accum.a),base.a)"
+			);
+		}
 	});
 	it("positions the burst in camera space regardless of the previous tilt", () => {
 		const placement = ({ values }: { values: number[] }) =>
