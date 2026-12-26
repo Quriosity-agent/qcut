@@ -1,4 +1,6 @@
+import { PORTRAIT_STAGES } from "./portrait-stage-presets.js";
 export const PORTRAIT_SPLITS = [
+	...PORTRAIT_STAGES,
 	{
 		"family": "portrait-effect",
 		"kind": "portrait-split",
