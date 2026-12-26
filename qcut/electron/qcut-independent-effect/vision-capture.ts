@@ -16,6 +16,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 			profile.needsPose) ||
 		profile.kind === "portrait-scan" ||
 		profile.kind === "body-geometry" ||
+		profile.kind === "body-trail" ||
 		profile.kind === "body-electric" ||
 		profile.kind === "body-wave" ||
 		profile.kind === "body-pair" ||
