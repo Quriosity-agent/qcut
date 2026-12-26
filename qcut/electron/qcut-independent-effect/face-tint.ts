@@ -18,13 +18,11 @@ import { openFrameWorker } from "./lumi-session.js";
 import type { SeekFaceProfile } from "./seek-face.js";
 import { fragment } from "./seek-graph.js";
 import type { EffectSession } from "./session.js";
-import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
-
-interface Asset {
-	segments: readonly string[];
-	size: number;
-	sha256: string;
-}
+import {
+	decodeEffectImage,
+	readEffectAssets,
+	type EffectAsset as Asset,
+} from "./texture-asset.js";
 export interface TintProfile
 	extends Omit<SeekFaceProfile, "rig" | "kind" | "requiresMatte"> {
 	kind: "face-tint";
@@ -43,21 +41,12 @@ export async function tintAssets({
 	profile: TintProfile;
 	signal?: AbortSignal;
 }) {
-	const { effectId, packageHash } = profile;
-	const files = await Promise.all(
-		[profile.mesh, profile.mask, profile.script, ...profile.shaders].map(
-			({ segments, size, sha256 }) =>
-				readEffectAsset({
-					effectId,
-					packageHash,
-					segments: [...segments],
-					size,
-					sha256,
-					signal,
-				})
-		)
-	);
-	if (!files.every((file) => file !== null)) return;
+	const files = await readEffectAssets({
+		profile,
+		assets: [profile.mesh, profile.mask, profile.script, ...profile.shaders],
+		signal,
+	});
+	if (!files) return;
 	const [mesh, mask, , ...shaders] = files;
 	return { geometry: faceGeometry({ bytes: mesh }), mask, shaders };
 }
