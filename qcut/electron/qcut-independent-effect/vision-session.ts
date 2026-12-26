@@ -1,3 +1,4 @@
+import { electricFinished } from "./body-electric.js";
 import {
 	checkProfiles,
 	selectedProfiles,
@@ -163,14 +164,15 @@ export function openVisionSession({
 		profile.kind === "face-warp" ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
-	const finished =
-		forwardOnly && profile.kind === "body-trigger"
-			? triggerFinished({ profile, values })
-			: forwardOnly &&
-					profile.kind === "body-mount" &&
-					profile.layout === "star"
-				? starFinished({ profile, values })
-				: undefined;
+	const finished = (() => {
+		if (!forwardOnly) return;
+		if (profile.kind === "body-trigger")
+			return triggerFinished({ profile, values });
+		if (profile.kind === "body-mount" && profile.layout === "star")
+			return starFinished({ profile, values });
+		if (profile.kind === "body-electric")
+			return electricFinished({ profile, values, width, height });
+	})();
 	const cameraOverlay = requiresBodyCamera({ profile });
 	const sameFrame =
 		cameraOverlay ||
