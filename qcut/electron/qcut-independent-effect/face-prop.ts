@@ -1,3 +1,4 @@
+import { drawMagnifier } from "./face-magnifier.js";
 import { checkProfiles, type EffectSelection } from "./availability.js";
 import { liquifyAssets } from "./liquify-assets.js";
 import { openLiquify } from "./face-liquify.js";
@@ -277,40 +278,48 @@ void main(){
 		let warmup = initialFrame === "timeline" ? 0 : 2;
 		let planes: ReturnType<typeof projectFaceProps> = [];
 		const emptyRows = Array<number>(layers * 12).fill(0);
-		graph.stage({
-			source: facePropShader({
-				anchor,
-				material,
-				sources,
-				masked,
-				weighted:
-					profile.kind === "lumi-face" &&
-					(!!profile.clip || !!profile.weightedAlpha),
-				lumi: profile.kind === "lumi-face",
-			}),
-			inputs,
-			uniforms: {},
-			clock: ({ seconds }) => [
-				planes[0]?.opacity ?? 0,
-				planes[1]?.opacity ?? 0,
-				planes[2]?.opacity ?? 0,
-				planes[3]?.opacity ?? Number(planes.length > 0),
-				...(colorControls ? [seconds, ...colorControls] : []),
-			],
-			samples: [
-				{
-					name: "plane",
-					width: 3,
-					count: layers * 4,
-					sample: () =>
-						planes.length
-							? planes
-									.flatMap((p) => [...p.rows, ...p.depth])
-									.concat(emptyRows.slice(planes.length * 12))
-							: emptyRows,
-				},
-			],
-		});
+		if (profile.kind === "lumi-face" && profile.magnifier)
+			drawMagnifier({
+				graph,
+				inputs,
+				planes: () => planes,
+				lens: profile.magnifier,
+			});
+		else
+			graph.stage({
+				source: facePropShader({
+					anchor,
+					material,
+					sources,
+					masked,
+					weighted:
+						profile.kind === "lumi-face" &&
+						(!!profile.clip || !!profile.weightedAlpha),
+					lumi: profile.kind === "lumi-face",
+				}),
+				inputs,
+				uniforms: {},
+				clock: ({ seconds }) => [
+					planes[0]?.opacity ?? 0,
+					planes[1]?.opacity ?? 0,
+					planes[2]?.opacity ?? 0,
+					planes[3]?.opacity ?? Number(planes.length > 0),
+					...(colorControls ? [seconds, ...colorControls] : []),
+				],
+				samples: [
+					{
+						name: "plane",
+						width: 3,
+						count: layers * 4,
+						sample: () =>
+							planes.length
+								? planes
+										.flatMap((p) => [...p.rows, ...p.depth])
+										.concat(emptyRows.slice(planes.length * 12))
+								: emptyRows,
+					},
+				],
+			});
 		const faceSpriteIndices = createFaceClock();
 		const chooseSide =
 			anchor === "hat" || anchor === "slap" ? createFaceSide() : undefined;
