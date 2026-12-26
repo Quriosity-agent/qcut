@@ -7,7 +7,7 @@ export function effectDecodeFilter(
 	return `setpts=PTS-STARTPTS,${buildJianyingRawDecodeFilter(options)}`;
 }
 
-// Both paths mux source audio and perform the same full-range RGBA to BT.709 conversion.
+// Keep the source audio unmodified on both render paths.
 export function effectEncodeArgs({
 	width,
 	height,
@@ -23,7 +23,7 @@ export function effectEncodeArgs({
 	inputPath: string;
 	outputPath: string;
 }): string[] {
-	return [
+	const inputs = [
 		"-f",
 		"rawvideo",
 		"-pixel_format",
@@ -42,6 +42,22 @@ export function effectEncodeArgs({
 		"1:a?",
 		"-c:a",
 		"copy",
+	];
+	if (outputPath.toLowerCase().endsWith(".mkv")) {
+		// FFV1 BGRA keeps 8-bit alpha and RGB values even for transparent pixels.
+		return [
+			...inputs,
+			"-c:v",
+			"ffv1",
+			"-pix_fmt",
+			"bgra",
+			"-threads:v",
+			"2",
+			outputPath,
+		];
+	}
+	return [
+		...inputs,
 		"-vf",
 		"scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
 		"-c:v",

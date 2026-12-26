@@ -1,18 +1,7 @@
 """Image -> research landmarks -> 212 input floats -> independent 442 output floats."""
-import argparse
 import ctypes as ct
-import hashlib
-import json
 from pathlib import Path
 import sys
-
-import numpy as np
-from PIL import Image
-
-from facefitting_image import decode_image
-from facefitting_input import MODEL_SHA256, load_mean_face, prepare_input
-from facefitting_model import FittingNetwork
-from facefitting_output import map_output, resize_forward
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +23,16 @@ def native_images():
 
 
 def run_image(*, image, output, model, max_edge, fit_3d=False):
+    import hashlib
+    import json
+    import numpy as np
+    from PIL import Image
+
+    from facefitting_image import decode_image
+    from facefitting_input import MODEL_SHA256, load_mean_face, prepare_input
+    from facefitting_model import FittingNetwork
+    from facefitting_output import map_output, resize_forward
+
     if output.exists():
         raise ValueError("use a fresh output directory")
     if not output.resolve().is_relative_to((ROOT / "output").resolve()):
@@ -103,6 +102,8 @@ def run_image(*, image, output, model, max_edge, fit_3d=False):
 
 
 if __name__ == "__main__":
+    import argparse
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

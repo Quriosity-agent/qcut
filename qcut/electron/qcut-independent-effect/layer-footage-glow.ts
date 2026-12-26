@@ -14,7 +14,9 @@ interface GlowPlan {
 	iterations?: number;
 	threshold?: number;
 	thresholdSmooth?: number;
-
+	stepsMult?: number;
+	downSample?: number;
+	softLightTint?: readonly [number, number, number];
 	ratio?: number;
 	gamma?: number;
 }
@@ -25,14 +27,17 @@ export function glowSteps({
 	base,
 	pass,
 	ratio,
+	stepsMult = 1.5,
 }: {
 	radius: number;
 	base: number;
 	pass: number;
+	stepsMult?: number;
 	ratio: number;
 }) {
 	if (
-		![radius, base, ratio].every(Number.isFinite) ||
+		![radius, base, ratio, stepsMult].every(Number.isFinite) ||
+		stepsMult <= 0 ||
 		base <= 0 ||
 		ratio < 0 ||
 		ratio > 2 ||
@@ -43,7 +48,7 @@ export function glowSteps({
 	)
 		throw new RangeError("Invalid glow sampling.");
 	const factor = radius / 100;
-	const stride = factor / (base * 1.5 * Math.max(1, 0.5 + factor / 2));
+	const stride = factor / (base * stepsMult * Math.max(1, 0.5 + factor / 2));
 
 	const steps = Math.min(
 		factor * fibonacci[pass - 1],
@@ -63,11 +68,20 @@ export function deepGlow({
 	iterations = 8,
 	threshold = 0,
 	thresholdSmooth = 0,
+	stepsMult = 1.5,
+	downSample = 0.8,
+	softLightTint,
 	ratio = 1,
 	gamma = 2,
 }: GlowPlan) {
 	if (
 		!post ||
+		!Number.isFinite(stepsMult) ||
+		stepsMult <= 0 ||
+		!(downSample > 0 && downSample <= 1) ||
+		(softLightTint &&
+			(softLightTint.length !== 3 ||
+				!softLightTint.every((v) => v >= 0 && v <= 1))) ||
 		![width, height, threshold, thresholdSmooth, quality, gamma, ratio].every(
 			Number.isFinite
 		) ||
@@ -135,7 +149,7 @@ export function deepGlow({
 			const axis = angle ? 2 - ratio : ratio;
 			const [steps, stride] =
 				typeof radius === "number"
-					? glowSteps({ radius, base, pass, ratio: axis })
+					? glowSteps({ radius, base, pass, ratio: axis, stepsMult })
 					: [];
 
 			reduced = graph.stage({
@@ -144,13 +158,20 @@ export function deepGlow({
 				clock:
 					typeof radius === "number"
 						? undefined
-						: (f) => glowSteps({ radius: radius(f), base, pass, ratio: axis }),
+						: (f) =>
+								glowSteps({
+									radius: radius(f),
+									base,
+									pass,
+									ratio: axis,
+									stepsMult,
+								}),
 				inputs: { u_inputTex: reduced },
 				uniforms: {
 					...(typeof radius === "number"
 						? { u_steps: steps, u_stride: stride }
 						: {}),
-					u_stepsInt: 1.25,
+					u_stepsInt: 1 / downSample,
 
 					u_sigma: 4,
 					u_angle: angle,
@@ -181,7 +202,10 @@ export function deepGlow({
 		},
 		uniforms: {
 			u_unmult: 1,
-			u_tint: 0,
+			u_tint: softLightTint ? 1 : 0,
+			...(softLightTint
+				? { u_tintColor: [...softLightTint], u_tintMix: 1, u_tintMode: 0 }
+				: {}),
 			u_srcOpacity: 1,
 			u_view: 1,
 			u_blendMode: 0,

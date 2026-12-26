@@ -1,3 +1,5 @@
+import { templateInputCount } from "../../qcut-independent-effect/clip-input.js";
+import { independentEffectLibrary } from "../../qcut-independent-effect/profiles.js";
 import { discoverIndependentEffects } from "../../qcut-independent-effect/vignette-asset.js";
 import {
 	effectWindow,
@@ -132,13 +134,18 @@ function searchableText({
 }
 
 function effectRow({
+	catalogOnly = false,
+	independent = false,
 	effect,
 	categoryNames,
 }: {
 	effect: JianyingEffectDefinition;
+	independent?: boolean;
+	catalogOnly?: boolean;
 	categoryNames: Map<string, string[]>;
 }) {
 	return {
+		...(independent ? { inputCount: templateInputCount(effect) ?? 1 } : {}),
 		id: effect.id,
 		effectId: effect.effectId,
 		resourceId: effect.resourceId,
@@ -153,10 +160,10 @@ function effectRow({
 		],
 		defaultDurationMs: effect.defaultDurationMs,
 		access: effect.access,
-		supported: effect.supported,
-		unsupportedReason: effect.unsupportedReason,
+		supported: catalogOnly ? null : effect.supported,
+		unsupportedReason: catalogOnly ? undefined : effect.unsupportedReason,
 		requiresAlgorithm: effect.requiresAlgorithm,
-		installed: effect.installed,
+		installed: catalogOnly ? null : effect.installed,
 		downloadable: effect.downloadable,
 		adjustParameters: effect.adjustParameters,
 	};
@@ -308,10 +315,18 @@ async function browseEffects({
 }): Promise<CLIResult> {
 	const query = options.query?.trim() ?? "";
 	if (requireQuery && !query) throw new Error("--query is required.");
-	const library =
-		options.command === "effect-lab-list-independent"
-			? await discoverIndependentEffects()
-			: await dependencies.loadLibrary();
+	const independent = options.command === "effect-lab-list-independent";
+	const catalogOnly = options.effectCatalogOnly === true;
+	const filterAvailability = options.installedOnly || options.supportedOnly;
+	if (catalogOnly && !independent)
+		throw new Error("--catalog-only requires effect-lab list-independent.");
+	if (catalogOnly && filterAvailability)
+		throw new Error(
+			"--catalog-only cannot be combined with --supported-only or --installed-only."
+		);
+	const library = independent
+		? independentEffectLibrary()
+		: await dependencies.loadLibrary();
 	const panel = resolvePanel({ value: options.panel });
 	const categoryIds = categoryFilterIds({
 		category: options.category,
@@ -319,7 +334,7 @@ async function browseEffects({
 	});
 	const categoryNames = categoryNamesById({ categories: library.categories });
 	const queryNeedle = normalized({ value: query });
-	const matching = library.effects.filter((effect) => {
+	const candidates = library.effects.filter((effect) => {
 		if (panel && effect.panel !== panel) return false;
 		if (
 			categoryIds &&
@@ -327,8 +342,6 @@ async function browseEffects({
 		) {
 			return false;
 		}
-		if (options.installedOnly && !effect.installed) return false;
-		if (options.supportedOnly && !effect.supported) return false;
 		return (
 			queryNeedle.length === 0 ||
 			searchableText({ effect, categoryNames }).includes(queryNeedle)
@@ -336,19 +349,37 @@ async function browseEffects({
 	});
 	const limit = positiveInteger({
 		value: options.limit,
-		defaultValue: matching.length || 1,
+		defaultValue: candidates.length || 1,
 		label: "--limit",
 		maximum: MAX_LIST_RESULTS,
 	});
+	// Count metadata matches before loading material bytes. Availability filters need every candidate.
+	const page = filterAvailability ? candidates : candidates.slice(0, limit);
+	const inspected =
+		independent && !catalogOnly && page.length
+			? (
+					await discoverIndependentEffects({
+						effectIds: new Set(page.map(({ effectId }) => effectId)),
+					})
+				).effects
+			: page;
+	const matching = inspected.filter(
+		(effect) =>
+			(!options.installedOnly || effect.installed) &&
+			(!options.supportedOnly || effect.supported)
+	);
 	const returned = matching
 		.slice(0, limit)
-		.map((effect) => effectRow({ effect, categoryNames }));
+		.map((effect) =>
+			effectRow({ effect, categoryNames, independent, catalogOnly })
+		);
 
 	return {
 		success: true,
 		data: {
+			...(independent ? { availabilityChecked: !catalogOnly } : {}),
 			total: library.effects.length,
-			matching: matching.length,
+			matching: filterAvailability ? matching.length : candidates.length,
 			returned: returned.length,
 			query: query || undefined,
 			filters: {
@@ -413,7 +444,15 @@ export async function handleEffectLabRender(
 	dependencies: EffectLabHandlerDependencies = DEFAULT_DEPENDENCIES,
 	signal?: AbortSignal
 ): Promise<CLIResult> {
+	if (options.effectCatalogOnly)
+		throw new Error("--catalog-only requires effect-lab list-independent.");
 	const independent = options.command === "effect-lab-render-independent";
+	const effectInputs = options.effectInputs?.map((file) => {
+		if (!file.trim()) throw new Error("Empty --effect-input path.");
+		return path.resolve(file);
+	});
+	if (effectInputs?.length && !independent)
+		throw new Error("--effect-input requires render-independent.");
 	const selector = options.effect?.trim();
 	if (!selector) throw new Error("--effect is required.");
 	const input = path.resolve(options.input?.trim() || "");
@@ -440,13 +479,31 @@ export async function handleEffectLabRender(
 	}
 	const library = inspection
 		? { effects: inspection.effects, categories: inspection.status.categories }
-		: await discoverIndependentEffects();
-	const definition = resolveEffect({ selector, effects: library.effects });
+		: independentEffectLibrary();
+	const candidate = resolveEffect({
+		selector,
+		effects: library.effects,
+	});
+	const definition = independent
+		? (
+				await discoverIndependentEffects({
+					effectIds: new Set([candidate.effectId]),
+					signal,
+				})
+			).effects[0]
+		: candidate;
+	if (!definition)
+		throw new Error(`Missing independent effect: ${candidate.name}`);
 	if (!definition.supported) {
 		throw new Error(
 			definition.unsupportedReason ?? `${definition.name} is not renderable.`
 		);
 	}
+	if (
+		effectInputs?.length &&
+		effectInputs.length >= (templateInputCount(definition) ?? 1)
+	)
+		throw new Error(`Too many additional inputs for ${definition.name}.`);
 	const adjustValues = parseAdjustments({
 		values: options.effectAdjustments ?? [],
 		definition,
@@ -458,7 +515,7 @@ export async function handleEffectLabRender(
 				`${path.parse(input).name}-${definition.effectId}.mp4`
 			)
 	);
-	if (outputPath === input)
+	if (outputPath === input || effectInputs?.includes(outputPath))
 		throw new Error("Output cannot overwrite the input video.");
 	const outputExists = await stat(outputPath)
 		.then(() => true)
@@ -548,6 +605,7 @@ export async function handleEffectLabRender(
 				})
 			: await renderIndependentEffect({
 					...request,
+					effectInputs,
 					definition,
 					signal,
 					force: options.force,
@@ -563,8 +621,9 @@ export async function handleEffectLabRender(
 		outputPath,
 		duration: probe.duration,
 		data: {
-			...(independent ? { backend: "qcut-independent" } : {}),
+			...(independent ? { backend: "qcut-independent", effectInputs } : {}),
 			effect: effectRow({
+				independent,
 				effect: definition,
 				categoryNames: categoryNamesById({
 					categories: library.categories,

@@ -77,13 +77,28 @@ constexpr std::int64_t kMinimumEffectDurationMicroseconds = 3'000'000;
 constexpr std::int64_t kAlgorithmPrerollMicroseconds = 200'000;
 constexpr int kAlgorithmPrerollFrames = 6;
 
-[[nodiscard]] std::int64_t segmentDurationMicroseconds(double durationSeconds) {
+// Swing takes an absolute end time. The hidden warm-up must not consume
+// the last 200 ms of the visible clip or extend the output frame count.
+[[nodiscard]] constexpr std::int64_t segmentEndMicroseconds(
+    std::int64_t duration, std::int64_t start) {
+  return std::max(kMinimumEffectDurationMicroseconds, start + duration);
+}
+
+static_assert(segmentEndMicroseconds(4'000'000, 0) == 4'000'000);
+static_assert(segmentEndMicroseconds(4'000'000, kAlgorithmPrerollMicroseconds) ==
+              4'200'000);
+static_assert(segmentEndMicroseconds(2'000'000, kAlgorithmPrerollMicroseconds) ==
+              3'000'000);
+
+[[nodiscard]] std::int64_t clipDurationMicroseconds(double durationSeconds) {
   if (!std::isfinite(durationSeconds) || durationSeconds <= 0.0) {
-    return kMinimumEffectDurationMicroseconds;
+    return 0;
   }
-  const auto requested =
-      static_cast<std::int64_t>(std::llround(durationSeconds * 1'000'000.0));
-  return std::max(requested, kMinimumEffectDurationMicroseconds);
+  const double micros = durationSeconds * 1'000'000.0;
+  if (micros >= static_cast<double>(INT64_MAX - kAlgorithmPrerollMicroseconds)) {
+    throw std::out_of_range("effect time range exceeds microsecond clock");
+  }
+  return static_cast<std::int64_t>(std::llround(micros));
 }
 
 constexpr std::string_view kCreateSwingManagerApi =
@@ -679,15 +694,16 @@ class EffectRenderSession {
 
     applyAdjustParameters(adjustParameters);
 
-    const std::int64_t span = segmentDurationMicroseconds(durationSeconds);
     // Some package scripts latch their first detection result. Start the
     // feature after a hidden warm-up so its local animation time remains zero.
     timelineOffsetMicroseconds_ =
         effectPrerollEnabled() ? kAlgorithmPrerollMicroseconds : 0;
-    const int videoRange = symbols.setSegmentTimeRange(
-        videoSegment_->get(), 0, span + timelineOffsetMicroseconds_);
+    const std::int64_t end = segmentEndMicroseconds(
+        clipDurationMicroseconds(durationSeconds), timelineOffsetMicroseconds_);
+    const int videoRange =
+        symbols.setSegmentTimeRange(videoSegment_->get(), 0, end);
     const int effectRange = symbols.setSegmentTimeRange(
-        effectSegment_->get(), timelineOffsetMicroseconds_, span);
+        effectSegment_->get(), timelineOffsetMicroseconds_, end);
     const int videoIndex = symbols.setSegmentRenderIndex(videoSegment_->get(), 0);
     static_cast<void>(symbols.featureSetOrder(effectSegment_->get(), 0));
     const int attachResult =

@@ -1,3 +1,4 @@
+import { seekSeconds } from "./effect-clock.js";
 export type WarpKind =
 	| "fisheye"
 	| "wide-angle"
@@ -87,13 +88,12 @@ function transform({
 }: WarpSettings & { seconds: number }) {
 	const time = f32(seconds) * (0.5 + 1.5 * f32(value));
 	if (kind === "light-shake" || kind === "tremble") {
-		const tick = Math.floor(seconds * 10) % 10;
+		const seek = seekSeconds({ seconds });
+		const tick = Math.floor(seek * 10) % 10;
 		return {
 			scale: 1,
 			angle:
-				(-Math.sin(f32(seconds) * 90 * f32(secondaryValue ?? 1 / 3)) *
-					Math.PI) /
-				450,
+				(-Math.sin(seek * 90 * f32(secondaryValue ?? 1 / 3)) * Math.PI) / 450,
 			tx: width * 0.01 * value * dx[tick],
 			ty: height * 0.01 * value * dy[tick],
 		};

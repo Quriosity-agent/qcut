@@ -28,7 +28,7 @@ export function formatCommandOutput(command: string, result: CLIResult): void {
 			effects: Array<{
 				name: string;
 				effectId: string;
-				supported: boolean;
+				supported: boolean | null;
 				adjustParameters: { key: string }[];
 			}>;
 			matching: number;
@@ -41,6 +41,7 @@ export function formatCommandOutput(command: string, result: CLIResult): void {
 					`  ${effect.effectId}`,
 					effect.name,
 					effect.supported === false ? "[unavailable]" : "",
+					effect.supported === null ? "[unchecked]" : "",
 					controls,
 				]
 					.filter(Boolean)

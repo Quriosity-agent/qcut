@@ -1,3 +1,4 @@
+import { glareSpinGraph } from "./seek-glare-spin.js";
 import { layerGraph } from "./layer-composition.js";
 import { splitChannelGlow } from "./layer-kinetic-glow.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
@@ -126,5 +127,8 @@ export function openSpin({
 	...session
 }: LayerSession & { kind: SpinKind }) {
 	if (!isSpin(kind)) throw new Error("Unsupported spin material.");
-	return openLayerSession({ ...session, graph: spinGraph(session) });
+	return openLayerSession({
+		...session,
+		graph: kind === "glare-spin" ? glareSpinGraph(session) : spinGraph(session),
+	});
 }

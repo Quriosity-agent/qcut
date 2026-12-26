@@ -1,7 +1,9 @@
 // @vitest-environment node
+import { rigidSurface } from "../qcut-independent-effect/face-surface.js";
 import { describe, it, expect } from "vitest";
 import {
 	decodeSkinnedMesh,
+	decodeRigidMesh,
 	skinVertices,
 } from "../qcut-independent-effect/skinned-mesh.js";
 
@@ -26,7 +28,13 @@ function object(...fields: Buffer[]) {
 function matrix(x: number) {
 	return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
 }
-function mesh({ joint = 1, weight = 0.25, index = 2, position = 1 } = {}) {
+function mesh({
+	rigid = false,
+	joint = 1,
+	weight = 0.25,
+	index = 2,
+	position = 1,
+} = {}) {
 	const attrs = [
 		[0, 0, 3],
 		[1, 12, 3],
@@ -34,6 +42,7 @@ function mesh({ joint = 1, weight = 0.25, index = 2, position = 1 } = {}) {
 		[4, 32, 4],
 		[5, 48, 4],
 	];
+	if (rigid) attrs.splice(3);
 	const attributes = attrs.map(([kind, offset, count]) =>
 		Buffer.concat([
 			uint(0x904eef68),
@@ -54,24 +63,28 @@ function mesh({ joint = 1, weight = 0.25, index = 2, position = 1 } = {}) {
 			),
 		])
 	);
-	const vertices = [0, 1, 2].flatMap((i) => [
-		position,
-		i,
-		0,
-		0,
-		1,
-		0,
-		0,
-		0,
-		0,
-		joint,
-		2,
-		3,
-		weight,
-		0.25,
-		0.25,
-		0.25,
-	]);
+	const vertices = [0, 1, 2].flatMap((i) =>
+		rigid
+			? [position, i, 0, 0, 1, 0, 0, 0]
+			: [
+					position,
+					i,
+					0,
+					0,
+					1,
+					0,
+					0,
+					0,
+					0,
+					joint,
+					2,
+					3,
+					weight,
+					0.25,
+					0.25,
+					0.25,
+				]
+	);
 	const skin = object(
 		field(0x0735ee7c, 34, Buffer.concat([uint(4), ...bones]))
 	);
@@ -83,7 +96,7 @@ function mesh({ joint = 1, weight = 0.25, index = 2, position = 1 } = {}) {
 	const root = Buffer.concat([
 		uint(type),
 		object(
-			field(0x7c9df43a, 2, skin.subarray(4)),
+			...(rigid ? [] : [field(0x7c9df43a, 2, skin.subarray(4))]),
 			field(0xe167a5fc, 34, Buffer.concat([uint(attrs.length), ...attributes])),
 			field(
 				0xd31fda6a,
@@ -102,6 +115,34 @@ function mesh({ joint = 1, weight = 0.25, index = 2, position = 1 } = {}) {
 	]);
 }
 
+describe("Rigid sticker surfaces", () => {
+	it("reuses validated indexed positions without a joint palette", () => {
+		const surface = decodeRigidMesh({ bytes: mesh({ rigid: true }) });
+		expect(Array.from(surface.positions)).toEqual([1, 0, 0, 1, 1, 0, 1, 2, 0]);
+		expect(Array.from(surface.indices)).toEqual([0, 1, 2]);
+		expect(surface.uv).toHaveLength(6);
+		const { points, indices } = rigidSurface({ bytes: mesh({ rigid: true }) });
+		expect(points).toEqual(floats(1, 0, 0, 1, 1, 1, 0, 1, 1, 2, 0, 1));
+		expect(indices).toEqual(
+			Buffer.from(
+				surface.indices.buffer,
+				surface.indices.byteOffset,
+				surface.indices.byteLength
+			)
+		);
+		expect(surface.normals).toHaveLength(9);
+	});
+	it("rejects crossed layouts and malformed geometry", () => {
+		expect(() => decodeSkinnedMesh({ bytes: mesh({ rigid: true }) })).toThrow();
+		expect(() => decodeRigidMesh({ bytes: mesh() })).toThrow();
+		for (const bytes of [
+			mesh({ rigid: true, index: 3 }),
+			mesh({ rigid: true, position: NaN }),
+			mesh({ rigid: true }).subarray(0, -4),
+		])
+			expect(() => decodeRigidMesh({ bytes })).toThrow();
+	});
+});
 describe("Skinned sticker surfaces", () => {
 	it("applies inverse bind and all four influences without translating normals", () => {
 		const decoded = decodeSkinnedMesh({ bytes: mesh() });

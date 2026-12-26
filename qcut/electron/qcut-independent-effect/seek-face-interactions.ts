@@ -55,7 +55,12 @@ export const FACE_INTERACTIONS: readonly SeekFaceProfile[] = [
 		"extraControls": [
 			{ "key": "effects_adjust_horizontal_shift", "defaultValue": 0.5 },
 		],
-		"rig": { "offset": [0.05, 0.4, 0.8], "scale": [4, 4], "anchor": "eyes" },
+		"rig": {
+			"offset": [0.05, 0.4, 0.8],
+			"scale": [4, 4],
+			"anchor": "eyes",
+			"detector": "compact",
+		},
 		"streams": [
 			{
 				"fps": 25,

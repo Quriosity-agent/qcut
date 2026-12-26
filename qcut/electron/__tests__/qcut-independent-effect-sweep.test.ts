@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
+import { cameraPath } from "../qcut-independent-effect/camera-path.js";
+import { rewindPlan } from "../qcut-independent-effect/rewind.js";
 import { createSweep } from "../qcut-independent-effect/sweep.js";
 
 const width = 32,
@@ -98,4 +100,29 @@ describe("seekable sweep effects", () => {
 			RangeError
 		);
 	});
+});
+
+it("keeps all shutter samples centered on a stationary camera segment", () => {
+	const { poses } = rewindPlan({ width: 480, height: 640 });
+	for (const seconds of [0.125, 0.25, 0.5, 0.63]) {
+		const samples = poses({ seconds });
+		expect(samples).toHaveLength(6);
+		for (const { x, y } of samples) expect([x, y]).toEqual([0.5, 0.5]);
+	}
+});
+it("distinguishes a constant point from a returning Bezier arc", () => {
+	const point = {
+		start: 0.43,
+		end: 0.43,
+		a: 0.43,
+		b: 0.43,
+		y: 0.6,
+		finishY: 0.6,
+	};
+	const stationary = cameraPath({ ...point, controlY: [0.6, 0.6] });
+	expect(stationary({ factor: 0.92 })).toEqual({ x: 0.43, y: 0.6 });
+	const vertical = cameraPath({ ...point, controlY: [0.8, 0.8] });
+	expect(vertical({ factor: 0.5 }).y).toBeGreaterThan(0.7);
+	const horizontal = cameraPath({ ...point, a: 0.8, b: 0.8 });
+	expect(horizontal({ factor: 0.5 }).x).toBeGreaterThan(0.6);
 });

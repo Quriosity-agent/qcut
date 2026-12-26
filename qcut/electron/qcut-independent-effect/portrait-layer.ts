@@ -1,3 +1,4 @@
+import { portraitStreak } from "./portrait-streak.js";
 import { layerGraph } from "./layer-composition.js";
 import type { PORTRAIT_LAYERS } from "./portrait-layer-presets.js";
 import { fragment } from "./seek-graph.js";
@@ -243,39 +244,14 @@ export function portraitLayerGraph({
 			const [rate, rotation, intensity] = controls;
 			const angle = (rotation - 0.5) * 2;
 			const axis = (angle > 0 ? angle - 1 : angle + 1) * Math.PI;
-			const range = (0.5001 + 0.0499 * intensity) * 200 - 100;
-			const spread = Math.ceil(Math.sqrt(range));
-			const distance = range / spread;
-			const mask = graph.stage({
-				inputs: { inputImageTexture: 0, bgMask: -1 },
-				uniforms: {},
-				source: fragment({ bytes: shaders[1] }),
-			});
-			const blur = ({ slot }: { slot: number }) =>
-				fragment({ bytes: shaders[slot] }).replace(
-					/uniform int (u_RightBlur2?);/g,
-					"#define $1 1\n"
-				);
-			const base = graph.stage({
-				inputs: { inputImageTexture: mask },
-				uniforms: {
-					baseTexWidth: width,
-					tanAngle: angle * Math.PI,
-					y_indez: distance,
-					GlowRange: spread,
-				},
-				source: blur({ slot: 3 }),
-			});
-			const horizontal = graph.stage({
-				inputs: { inputImageTexture: base, oriImageTexture: mask },
-				uniforms: {
-					baseTexWidth: width,
-					tanAngle: angle * Math.PI,
-					y_indez: 4.2,
-					GlowRange: Math.ceil(distance),
-					alpha: intensity,
-				},
-				source: blur({ slot: 2 }),
+			const horizontal = portraitStreak({
+				graph,
+				width,
+				angle: angle * Math.PI,
+				maskShader: shaders[1],
+				firstShader: shaders[3],
+				secondShader: shaders[2],
+				control: { mode: "lateral", intensity },
 			});
 			graph.stage({
 				inputs: { u_src: horizontal, inputTex: 0 },

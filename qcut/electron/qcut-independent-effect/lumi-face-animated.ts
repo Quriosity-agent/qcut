@@ -1,6 +1,49 @@
 import { face, type LumiFaceProfile } from "./lumi-face-profile.js";
 export const ANIMATED_FACE_PROFILES: readonly LumiFaceProfile[] = [
 	face({
+		"name": "NPC",
+		"effectId": "7540233356764515609",
+		"resourceId": "7540233356764515609",
+		"packageHash": "acf311dd398ce1471a263df777cf9abb",
+		"category": "34205",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"controls": [
+			["speed", 0.33333333333333],
+			["size", 0.5],
+			["horizontal_shift", 0.5],
+			["vertical_shift", 0.5],
+		],
+		"fps": 30,
+		"sources": [
+			{
+				"directory": "AmazingFeature/resource/seq/02-512",
+				"prefix": "02_",
+				"width": 512,
+				"height": 512,
+				"frames": 31,
+				"digits": 5,
+				"size": 4171078,
+				"sha256":
+					"8708cfa57bbcda5d5259ff525c1975fd2a370c7b4dfc68abdc38f6924f9c6075",
+			},
+		],
+		"sprites": [
+			{
+				"x": [-4.022222222222222, -0.022222222222222223, 3.977777777777778],
+				"y": [4, 5.21875, 6.4375],
+				"scale": [0, 1.6, 3.2],
+				"pivot": [0.5, 0],
+				"angle": 0,
+				"source": 0,
+			},
+		],
+		"weightedAlpha": true,
+		"sequenceClock": "repeat",
+		"loopSeconds": 2.96666666666667,
+	}),
+
+	face({
 		"name": "消声禁言",
 		"effectId": "7528798736487828761",
 		"resourceId": "7528798736487828761",

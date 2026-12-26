@@ -1,3 +1,4 @@
+import { checkProfiles, type EffectSelection } from "./availability.js";
 import { ANIMATED_PRESETS } from "./animated-presets.js";
 import { readEffectAsset, decodeEffectPng } from "./texture-asset.js";
 const ramps = {
@@ -44,16 +45,17 @@ function colorPng({
 		signal,
 	});
 }
-export async function availableRamps() {
-	const available = await Promise.all(
-		ANIMATED_PRESETS.map(async (profile) => {
+export async function availableRamps(selection: EffectSelection = {}) {
+	return checkProfiles({
+		profiles: ANIMATED_PRESETS,
+		selection,
+		check: async ({ profile }) => {
 			if (profile.family !== "color" || profile.kind === "chromatic-offset")
 				return;
 			if (await colorPng({ profile: { ...profile, kind: profile.kind } }))
 				return profile.kind;
-		})
-	);
-	return new Set(available.filter((item): item is NegativeKind => !!item));
+		},
+	});
 }
 export async function decodeColorRamp({
 	profile,

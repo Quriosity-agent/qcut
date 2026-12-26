@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TRAVEL_PRESETS } from "../qcut-independent-effect/travel-presets.js";
+import { cameraZoom } from "../qcut-independent-effect/travel-zoom.js";
 import { createTravel } from "../qcut-independent-effect/travel.js";
 const width = 37,
 	height = 19;
@@ -153,4 +154,25 @@ it.each([
 	expect(
 		pixels.flatMap((i) => Array.from(frame.subarray(i * 4, i * 4 + 3)))
 	).toEqual(expected);
+});
+
+it("keeps camera blur stable across last-bit differences in exp", () => {
+	const width = 48,
+		height = 64;
+	const input = Uint8Array.from({ length: width * height * 4 }, (_, i) =>
+		i % 4 === 3 ? 255 : ((i % 7) * 18 + i * 23) % 255
+	);
+	const options = { width, height, input, time: 1, size: 0, h: 0.5, v: 0.5 };
+	const expected = cameraZoom(options);
+	const exp = Math.exp;
+	const varied = vi
+		.spyOn(Math, "exp")
+		.mockImplementation((value) => exp(value) * (1 + Number.EPSILON));
+	try {
+		const actual = cameraZoom(options);
+		expect(varied).toHaveBeenCalled();
+		expect(actual).toEqual(expected);
+	} finally {
+		varied.mockRestore();
+	}
 });

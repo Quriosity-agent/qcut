@@ -1,10 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { updatePortraitMask } from "../qcut-independent-effect/portrait-cutout.js";
 import { portraitLumiGraph } from "../qcut-independent-effect/portrait-lumi.js";
 import { PORTRAIT_LUMI } from "../qcut-independent-effect/portrait-lumi-presets.js";
 
-const [calligraphy, spotlight, curtains, fire, wishes] = PORTRAIT_LUMI;
-const cropIds = [441, 439, 415, 75, 222, 218, 102, 290, 279, 283, 319];
+const [calligraphy, spotlight, curtains, fire, wishes, roses, grunge] =
+	PORTRAIT_LUMI;
+const cropIds = [
+	441, 439, 415, 75, 222, 218, 102, 290, 279, 283, 319, 220, 214, 130,
+];
 const layout = cropIds
 	.map(
 		(id) => `['LumiAnimSeqLoadAndCrop_${id}-effect0']={
@@ -17,6 +21,8 @@ const layout = cropIds
 	.join(",");
 const script = Buffer.from(`local ae_attribute={${layout}}
 local ae_keyframes={
+['LumiChromaticAberration_133-effect0#offsetX#number']={{{.1,.1,.9,.9},{0,3},{{.14},{-.14}}}},
+['LumiChromaticAberration_133-effect0#offsetY#number']={{{.1,.1,.9,.9},{0,3},{{-.05},{.05}}}},
 ['LumiLayer_40-trs-blend#position#vector']={{{.1,.1,.9,.9},{0,3},{{540,540,0},{570,510,0}}}},
 ['LumiExposure_127-effect0#exposure#number']={{{.1,.1,.9,.9},{0,3},{{-4.5},{0}}}}
 }`);
@@ -100,6 +106,74 @@ describe("Lumi portrait layer playback", () => {
 		expect(g.indices({ seconds: 1 }).streams).toEqual([16, 16, 0, 0]);
 		expect(g.passes[1].uniforms.u_pivot).toEqual([-0.25, 0.25]);
 		expect(g.passes[5].inputs).toMatchObject({ background: 5, foreground: 1 });
+	});
+	it("uses the opening tile aspect while scaling both full-size rose layers", () => {
+		const g = graph({ profile: roses, values: [1, 1, 0.25] });
+		expect(g.indices({ seconds: 0.25 }).streams).toEqual([15, 15, 15]);
+		expect(g.indices({ seconds: 1.5 }).streams).toEqual([0, 0, 0]);
+		const long = graph({ profile: roses });
+		expect(long.indices({ seconds: 62 / 24 }).streams).toEqual([77, 77, 77]);
+		expect(long.indices({ seconds: 1718 / 24 }).streams).toEqual([78, 78, 78]);
+		expect(g.passes[1].uniforms).toMatchObject({
+			u_seqTexSize: [1, 2],
+			u_scale: [1, 1],
+			u_opacity: 0.25,
+		});
+		expect(g.passes[3].uniforms.u_scale).toEqual([1.5, 1.5]);
+		expect(g.passes[6].uniforms.u_scale).toEqual([1.5, 1.5]);
+		expect(g.passes[5].inputs).toMatchObject({ background: 5, foreground: 1 });
+		expect(graph({ profile: roses }).passes[3].uniforms.u_scale).toEqual([
+			1, 1,
+		]);
+	});
+	it("preserves lightweight masks on loss without carrying stale coverage into other programs", () => {
+		const expanded = new Uint32Array(2);
+		const draw = ({
+			data,
+			retainOnEmpty = true,
+		}: {
+			data: number[];
+			retainOnEmpty?: boolean;
+		}) =>
+			updatePortraitMask({
+				bytes: Uint8Array.from(data),
+				expanded,
+				retainOnEmpty,
+			});
+		draw({ data: [0, 0] });
+		expect(Array.from(expanded)).toEqual([0, 0]);
+		draw({ data: [12, 255] });
+		draw({ data: [0, 0] });
+		expect(Array.from(expanded)).toEqual([0x0c0c0c0c, 0xffffffff]);
+		draw({ data: [0, 15] });
+		expect(Array.from(expanded)).toEqual([0, 0x0f0f0f0f]);
+		draw({ data: [0, 0], retainOnEmpty: false });
+		expect(Array.from(expanded)).toEqual([0, 0]);
+		expect(() => draw({ data: [0] })).toThrow(/length/);
+	});
+	it("reads legacy packed footage through posterized luminance and animated channel offsets", () => {
+		const g = graph({
+			profile: grunge,
+			animation: Buffer.from(
+				script
+					.toString()
+					.replace(
+						"LumiAnimSeqLoadAndCrop_130",
+						"LumiAnimSeqLoadAndCropDeprecated_130"
+					)
+			),
+		});
+		expect(g.passes[0].uniforms.u_outputType).toBe(0);
+		expect(g.passes[1].uniforms.u_edgeType).toBe(1);
+		expect(g.passes[3].uniforms.u_num).toBe(2);
+		expect(g.passes[4].inputs).toMatchObject({
+			foreground: 0,
+			background: 3,
+			maskImage: 4,
+		});
+		expect(g.passes[5].inputs).toMatchObject({ u_inputTexture: 5 });
+		expect(g.indices({ seconds: 0.5 }).clips).toEqual([11]);
+		expect(g.indices({ seconds: 3 }).clips).toEqual([0]);
 	});
 	it("rejects malformed layouts, controls, and nonfinite timestamps", () => {
 		expect(() =>

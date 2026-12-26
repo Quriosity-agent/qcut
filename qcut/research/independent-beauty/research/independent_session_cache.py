@@ -21,14 +21,14 @@ class SessionCache:
         self.hits = 0
         self.misses = 0
 
-    def acquire(self, *, data, optimize, create):
-        key = (hashlib.sha256(data).hexdigest(), optimize)
+    def acquire(self, *, data, optimize, create, intra_threads=1):
+        key = (hashlib.sha256(data).hexdigest(), optimize, intra_threads)
         if key in self.entries:
             self.hits += 1
             self.entries.move_to_end(key)
             return self.entries[key][0]
         self.misses += 1
-        session = create(data=data, optimize=optimize)
+        session = create(data=data, optimize=optimize, intra_threads=intra_threads)
         if len(data) <= self.max_bytes:
             while self.entries and (len(self.entries) >= self.max_entries or self.bytes + len(data) > self.max_bytes):
                 _, (_, size) = self.entries.popitem(last=False)
@@ -52,19 +52,24 @@ def reuse_sessions(*, cache):
         ACTIVE_CACHE.reset(token)
 
 
-def _create(*, data, optimize):
+def _create(*, data, optimize, intra_threads):
     import onnxruntime as ort
     options = ort.SessionOptions()
-    options.intra_op_num_threads = options.inter_op_num_threads = 1
+    options.inter_op_num_threads = 1
+    options.intra_op_num_threads = intra_threads
+    if intra_threads > 1:
+        options.add_session_config_entry('session.intra_op.allow_spinning', '0')
     if not optimize:
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
     return ort.InferenceSession(data, sess_options=options, providers=['CPUExecutionProvider'])
 
 
-def cpu_session(*, data, optimize=False):
+def cpu_session(*, data, optimize=False, intra_threads=1):
+    if type(intra_threads) is not int or not 1 <= intra_threads <= 4:
+        raise ValueError('bounded CPU thread count required')
     if type(data) is not bytes or not 0 < len(data) <= MAX_MODEL_BYTES or type(optimize) is not bool:
         raise ValueError('bounded model bytes and explicit CPU optimization mode required')
     cache = ACTIVE_CACHE.get()
     if cache is None:
-        return _create(data=data, optimize=optimize)
-    return cache.acquire(data=data, optimize=optimize, create=_create)
+        return _create(data=data, optimize=optimize, intra_threads=intra_threads)
+    return cache.acquire(data=data, optimize=optimize, create=_create, intra_threads=intra_threads)

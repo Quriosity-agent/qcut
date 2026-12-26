@@ -1,4 +1,4 @@
-/** V2 sticker meshes, with one indexed triangle surface and a local joint palette. */
+/** One V2 sticker surface with a local joint palette. */
 export interface SkinnedMesh {
 	positions: Float32Array;
 	normals: Float32Array;
@@ -10,7 +10,7 @@ export interface SkinnedMesh {
 }
 
 function check(valid: boolean): asserts valid {
-	if (!valid) throw new RangeError("Invalid skinned sticker mesh.");
+	if (!valid) throw new RangeError("Invalid sticker mesh.");
 }
 
 class Reader {
@@ -43,11 +43,12 @@ function object(reader: Reader, inline = false) {
 		check(size >= 8 && (!fields.has(key) || key === 0x7c9b0c46));
 		fields.set(key, reader.take(size - 4));
 	}
-	return (key: number, tag: number) => {
+	function read(key: number, tag: number) {
 		const value = fields.get(key);
 		check(value !== undefined && value.readUInt32LE() === tag);
 		return value.subarray(4);
-	};
+	}
+	return Object.assign(read, { has: (key: number) => fields.has(key) });
 }
 
 function records({
@@ -103,7 +104,13 @@ function palette(bytes: Buffer) {
 	});
 }
 
-function layout(bytes: Buffer) {
+function layout({
+	bytes,
+	allowUntextured,
+}: {
+	bytes: Buffer;
+	allowUntextured: boolean;
+}) {
 	const attributes = new Map<number, { offset: number; size: number }>();
 	let stride = 0;
 	for (const field of records({ bytes, type: 0x904eef68, limit: 32 })) {
@@ -128,32 +135,91 @@ function layout(bytes: Buffer) {
 	return {
 		stride,
 		position: offset({ kind: 0, size: 3 }),
+		tangent:
+			attributes.get(2)?.size === 4 ? attributes.get(2)?.offset : undefined,
 		normal: offset({ kind: 1, size: 3 }),
-		uv: offset({ kind: 6, size: 2 }),
-		joint: offset({ kind: 4, size: 4 }),
-		weight: offset({ kind: 5, size: 4 }),
+		uv:
+			allowUntextured && !attributes.has(6)
+				? null
+				: offset({ kind: 6, size: 2 }),
+		skin:
+			attributes.has(4) || attributes.has(5)
+				? {
+						joint: offset({ kind: 4, size: 4 }),
+						weight: offset({ kind: 5, size: 4 }),
+					}
+				: null,
 	};
 }
 
-export function decodeSkinnedMesh({ bytes }: { bytes: Buffer }): SkinnedMesh {
+export {
+	palette as meshPalette,
+	records as meshRecords,
+	vector as meshVector,
+	floats as meshFloats,
+};
+
+export function meshObjects({
+	bytes,
+	limit = 1,
+	sparseIds = false,
+}: {
+	bytes: Buffer;
+	limit?: number;
+	sparseIds?: boolean;
+}) {
 	check(
 		bytes.length <= 16 * 1024 * 1024 &&
 			bytes.subarray(0, 20).equals(Buffer.from("%SerializedFormat%@\n"))
 	);
 	const reader = new Reader(bytes);
 	reader.take(20);
-	check(reader.uint() === 2 && reader.uint() === 1);
+	check(reader.uint() === 2);
+	const count = reader.uint();
+	check(count > 0 && count <= limit && count <= (sparseIds ? 2048 : 64));
 	reader.take(36);
-	check(
-		reader.uint() === 1 &&
-			reader.uint() === 0x7c890592 &&
-			reader.uint() === bytes.length - 76 &&
-			reader.uint() === 0x7c890592
-	);
-	const field = object(reader);
+	let previous = 0;
+	const directory = Array.from({ length: count }, (_, index) => {
+		const id = reader.uint();
+		check(sparseIds ? id > previous : id === index + 1);
+		previous = id;
+		const type = reader.uint();
+		const size = reader.uint();
+		check(size >= 12);
+		return { id, type, size };
+	});
+	const items = directory.map(({ id, type, size }) => {
+		const body = new Reader(reader.take(size));
+		check(body.uint() === type);
+		return {
+			id,
+			type,
+			fields() {
+				const record = new Reader(body.bytes.subarray(4));
+				const field = object(record);
+				record.end();
+				return field;
+			},
+		};
+	});
 	reader.end();
-	const bones = palette(field(0x7c9df43a, 2));
-	const attr = layout(field(0xe167a5fc, 34));
+	return items;
+}
+
+function readMesh({ bytes }: { bytes: Buffer }) {
+	const [item] = meshObjects({ bytes });
+	check(item.type === 0x7c890592);
+	return meshSurface({ field: item.fields() });
+}
+
+export function meshSurface({
+	field,
+	allowUntextured = false,
+}: {
+	field: (key: number, tag: number) => Buffer;
+	allowUntextured?: boolean;
+}) {
+	const attr = layout({ bytes: field(0xe167a5fc, 34), allowUntextured });
 	const data = vector({ bytes: field(0xd31fda6a, 24), width: 4 });
 	const n = data.length / 4 / attr.stride;
 	check(Number.isInteger(n) && n >= 3 && n <= 65536);
@@ -178,8 +244,6 @@ export function decodeSkinnedMesh({ bytes }: { bytes: Buffer }): SkinnedMesh {
 	const positions = new Float32Array(n * 3);
 	const normals = new Float32Array(n * 3);
 	const uv = new Float32Array(n * 2);
-	const joints = new Uint8Array(n * 4);
-	const weights = new Float32Array(n * 4);
 	for (let i = 0; i < n; i++) {
 		const base = i * attr.stride;
 		positions.set(
@@ -190,11 +254,31 @@ export function decodeSkinnedMesh({ bytes }: { bytes: Buffer }): SkinnedMesh {
 			vertices.subarray(base + attr.normal, base + attr.normal + 3),
 			i * 3
 		);
-		uv.set(vertices.subarray(base + attr.uv, base + attr.uv + 2), i * 2);
+		if (attr.uv !== null)
+			uv.set(vertices.subarray(base + attr.uv, base + attr.uv + 2), i * 2);
+	}
+	return { positions, normals, uv, indices, attr, n, vertices, field };
+}
+
+export function decodeRigidMesh({ bytes }: { bytes: Buffer }) {
+	const { positions, normals, uv, indices, attr } = readMesh({ bytes });
+	check(!attr.skin);
+	return { positions, normals, uv, indices };
+}
+
+export function decodeSkinnedMesh({ bytes }: { bytes: Buffer }): SkinnedMesh {
+	const { positions, normals, uv, indices, attr, n, vertices, field } =
+		readMesh({ bytes });
+	check(attr.skin !== null);
+	const bones = palette(field(0x7c9df43a, 2));
+	const joints = new Uint8Array(n * 4);
+	const weights = new Float32Array(n * 4);
+	for (let i = 0; i < n; i++) {
+		const base = i * attr.stride;
 		let sum = 0;
 		for (let k = 0; k < 4; k++) {
-			const id = vertices[base + attr.joint + k];
-			const weight = vertices[base + attr.weight + k];
+			const id = vertices[base + attr.skin.joint + k];
+			const weight = vertices[base + attr.skin.weight + k];
 			check(
 				Number.isInteger(id) &&
 					id >= 0 &&
@@ -211,6 +295,25 @@ export function decodeSkinnedMesh({ bytes }: { bytes: Buffer }): SkinnedMesh {
 	return { positions, normals, uv, joints, weights, indices, bones };
 }
 
+export function multiplySkinTransforms({
+	left,
+	right,
+}: {
+	left: Float32Array;
+	right: Float32Array;
+}) {
+	check(left.length === 16 && right.length === 16);
+	const matrix = new Float32Array(16);
+	for (let column = 0; column < 16; column += 4) {
+		for (let row = 0; row < 4; row++) {
+			for (let k = 0; k < 4; k++)
+				matrix[column + row] += left[k * 4 + row] * right[column + k];
+		}
+	}
+	check(matrix.every(Number.isFinite));
+	return matrix;
+}
+
 /** Joint matrices and inverse binds share the same column-major model space. */
 export function skinVertices({
 	mesh,
@@ -222,15 +325,7 @@ export function skinVertices({
 	const palette = mesh.bones.map(({ name, inverseBind }) => {
 		const world = transforms.get(name);
 		check(world?.length === 16 && world.every(Number.isFinite));
-		const matrix = new Float32Array(16);
-		for (let column = 0; column < 16; column += 4) {
-			for (let row = 0; row < 4; row++) {
-				for (let k = 0; k < 4; k++) {
-					matrix[column + row] += world[k * 4 + row] * inverseBind[column + k];
-				}
-			}
-		}
-		return matrix;
+		return multiplySkinTransforms({ left: world, right: inverseBind });
 	});
 	const positions = new Float32Array(mesh.positions.length);
 	const normals = new Float32Array(mesh.normals.length);

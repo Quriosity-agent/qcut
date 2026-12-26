@@ -55,6 +55,9 @@ function launch({ python, args }: Launch) {
 		closed,
 		stop,
 		available: () => !failure && !request && child.exitCode === null,
+		configure({ layout }: { layout: Buffer }) {
+			child.stdin.write(layout);
+		},
 		reference({ idle }: { idle: boolean }) {
 			// Pipe handles also keep a CLI process alive after the renderer closes.
 			const method = idle ? "unref" : "ref";
@@ -96,100 +99,160 @@ function launch({ python, args }: Launch) {
 
 type Connection = ReturnType<typeof launch>;
 
-let spare:
-	| {
-			key: string;
-			worker: Connection;
-			timer: ReturnType<typeof setTimeout>;
-	  }
-	| undefined;
+export function createTrackerPool() {
+	let spare:
+		| {
+				key: string;
+				runtimeKey: string;
+				deferred: boolean;
+				worker: Connection;
+				timer: ReturnType<typeof setTimeout>;
+		  }
+		| undefined;
 
-function discard() {
-	if (!spare) return;
-	clearTimeout(spare.timer);
-	spare.worker.stop(new Error("Idle effect landmark worker expired."));
-	spare = undefined;
-}
-
-function take({ key, python, args }: Launch & { key: string }) {
-	if (spare?.key === key && spare.worker.available()) {
-		const { worker, timer } = spare;
-		clearTimeout(timer);
+	function discard() {
+		if (!spare) return;
+		clearTimeout(spare.timer);
+		spare.worker.stop(new Error("Idle effect landmark worker expired."));
 		spare = undefined;
-		worker.reference({ idle: false });
-		return worker;
 	}
-	discard();
-	return launch({ python, args });
-}
 
-async function park({ worker, key }: { worker: Connection; key: string }) {
-	try {
-		const reply = await worker.exchange({
-			command: RESET,
-			length: 1,
-			timeoutMs: 2000,
+	function reserve({
+		worker,
+		key,
+		runtimeKey,
+		deferred,
+	}: {
+		worker: Connection;
+		key: string;
+		runtimeKey: string;
+		deferred: boolean;
+	}) {
+		discard();
+		worker.reference({ idle: true });
+		spare = {
+			key,
+			runtimeKey,
+			worker,
+			deferred,
+			timer: setTimeout(discard, IDLE_MS).unref(),
+		};
+	}
+
+	function primeLandmarks({ python, args, key }: Launch & { key: string }) {
+		if (spare?.worker.available() && spare.runtimeKey === key) return;
+		reserve({
+			worker: launch({ python, args }),
+			key,
+			runtimeKey: key,
+			deferred: true,
 		});
-		if (!reply.equals(RESET) || !worker.available())
-			throw new Error("Effect landmark reset failed.");
-	} catch {
-		worker.stop(new Error("Cannot reuse effect landmark worker."));
-		return worker.closed;
 	}
-	discard();
-	worker.reference({ idle: true });
-	spare = { key, worker, timer: setTimeout(discard, IDLE_MS).unref() };
-}
 
-export function acquireLandmarks({
-	python,
-	args,
-	key,
-	signal,
-	packetSize,
-	timeoutMs,
-	compact,
-}: Launch & {
-	key: string;
-	signal: AbortSignal;
-	packetSize: number;
-	timeoutMs?: number;
-	compact: boolean;
-}) {
-	signal.throwIfAborted();
-	const worker = take({ python, args, key });
-	const command = Buffer.from(compact ? "S" : "F");
-	let closing: Promise<void> | undefined;
-	let ready = false;
-	function abort() {
-		if (closing) return;
-		signal.removeEventListener("abort", abort);
-		worker.stop(new Error("Effect landmark worker cancelled."));
-		closing = worker.closed;
+	interface Capture {
+		key: string;
+		layout: Buffer;
 	}
-	signal.addEventListener("abort", abort, { once: true });
-	return {
-		abort,
-		async read({ input }: { input: Uint8Array }) {
-			if (closing) throw new Error("Effect landmarks closed.");
-			const response = await worker.exchange({
-				command,
-				data: input,
-				length: packetSize,
-				timeoutMs: timeoutMs ?? (ready ? 30000 : 120000),
-			});
-			ready = true;
-			return response;
-		},
-		close() {
-			if (!closing) {
-				if (!ready || !worker.available()) abort();
-				else {
-					signal.removeEventListener("abort", abort);
-					closing = park({ worker, key });
-				}
+
+	function take({
+		key,
+		python,
+		args,
+		capture,
+	}: Launch & { key: string; capture?: Capture }) {
+		if (spare?.worker.available()) {
+			const { worker, timer, deferred } = spare;
+			if (spare.key === (deferred ? capture?.key : key)) {
+				clearTimeout(timer);
+				spare = undefined;
+				worker.reference({ idle: false });
+				if (deferred && capture) worker.configure({ layout: capture.layout });
+				return worker;
 			}
-			return closing ?? worker.closed;
-		},
-	};
+		}
+		discard();
+		return launch({ python, args });
+	}
+
+	async function park({
+		worker,
+		key,
+		runtimeKey,
+	}: {
+		worker: Connection;
+		key: string;
+		runtimeKey: string;
+	}) {
+		try {
+			const reply = await worker.exchange({
+				command: RESET,
+				length: 1,
+				timeoutMs: 2000,
+			});
+			if (!reply.equals(RESET) || !worker.available())
+				throw new Error("Effect landmark reset failed.");
+		} catch {
+			worker.stop(new Error("Cannot reuse effect landmark worker."));
+			return worker.closed;
+		}
+		reserve({ worker, key, runtimeKey, deferred: false });
+	}
+
+	function acquireLandmarks({
+		python,
+		args,
+		key,
+		signal,
+		packetSize,
+		timeoutMs,
+		capture,
+		compact,
+	}: Launch & {
+		key: string;
+		signal: AbortSignal;
+		packetSize: number;
+		timeoutMs?: number;
+		capture?: Capture;
+		compact: boolean;
+	}) {
+		signal.throwIfAborted();
+		const worker = take({ python, args, key, capture });
+		const command = Buffer.from(compact ? "S" : "F");
+		let closing: Promise<void> | undefined;
+		let ready = false;
+		function abort() {
+			if (closing) return;
+			signal.removeEventListener("abort", abort);
+			worker.stop(new Error("Effect landmark worker cancelled."));
+			closing = worker.closed;
+		}
+		signal.addEventListener("abort", abort, { once: true });
+		return {
+			abort,
+			async read({ input }: { input: Uint8Array }) {
+				if (closing) throw new Error("Effect landmarks closed.");
+				const response = await worker.exchange({
+					command,
+					data: input,
+					length: packetSize,
+					timeoutMs: timeoutMs ?? (ready ? 30000 : 120000),
+				});
+				ready = true;
+				return response;
+			},
+			close() {
+				if (!closing) {
+					if (!ready || !worker.available()) abort();
+					else {
+						signal.removeEventListener("abort", abort);
+						closing = park({ worker, key, runtimeKey: capture?.key ?? key });
+					}
+				}
+				return closing ?? worker.closed;
+			},
+		};
+	}
+
+	return { primeLandmarks, acquireLandmarks };
 }
+export const { primeLandmarks, acquireLandmarks } = createTrackerPool();

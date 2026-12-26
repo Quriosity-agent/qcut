@@ -1,3 +1,4 @@
+import { withFeedback } from "./portrait-feedback.js";
 import { layerGraph, layerShader } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 
@@ -86,51 +87,16 @@ void main(){
 export function auraGraph(settings: AuraSettings) {
 	const { width, height, shaders } = settings;
 	const range = validate(settings);
-	const graph = layerGraph({ width, height });
-	const half = { width: Math.floor(width / 2), height: Math.floor(height / 2) };
-	const canvas = { width: 360, height: 640 };
-	const motionSource = fragment({ bytes: shaders[0] }).replace(
-		/texture2D\s*\(\s*inputImageTextureLast\s*,/,
-		"qClock.y*texture2D(inputImageTextureLast,"
-	);
-	if (
-		!motionSource.includes("qClock.y*texture2D") ||
-		!motionSource.includes("bgMask")
-	)
-		throw new Error("Invalid aura motion layer.");
-	const motion = graph.stage({
-		...canvas,
-		source: motionSource,
-		inputs: { inputImageTexture: 0, bgMask: -1 },
-		history: { inputImageTextureLast: { cache: 0, age: 1 } },
-		uniforms: {},
-		clock: ({ time }) => [0, time],
-	});
-	const solver = graph.stage({
-		...canvas,
-		source: simulation({ bytes: shaders[1], ...half }),
-		inputs: { noiseTex: -2 },
-		history: {
-			sourceTex1: { cache: 1, age: 1 },
-			solverTex: { cache: 2, age: 1 },
+	const { graph, solver, signals } = auraSimulation({
+		width,
+		height,
+		shaders,
+		range,
+		solverSize: {
+			width: Math.floor(width / 2),
+			height: Math.floor(height / 2),
 		},
-		uniforms: {},
-		clock: ({ seconds, time }) => [
-			Math.round(seconds * 1e6) / 1e6,
-			time,
-			range,
-		],
 	});
-	const signals = [motion, solver].map((layer) =>
-		graph.stage({
-			...half,
-			source: layerShader({
-				body: "uniform sampler2D layer;void main(){pixel=texture(layer,vUv);}",
-			}),
-			inputs: { layer },
-			uniforms: {},
-		})
-	);
 	const output = fragment({ bytes: shaders[2] });
 	if (!output.includes("solverTex") || !output.includes("bgMask"))
 		throw new Error("Invalid aura output.");
@@ -145,18 +111,71 @@ export function auraGraph(settings: AuraSettings) {
 		depth: 1,
 		stride: 1,
 	}));
-	let valid = false;
-	function historyTiming({
-		seconds,
-		duration,
-		change,
-	}: {
-		seconds: number;
-		duration: number;
-		change: number;
-	}) {
-		if (change !== 1) valid = change === 2;
-		return graph.timing({ seconds, duration, time: Number(valid) });
-	}
-	return { ...graph, history, historyTiming };
+	return withFeedback({ graph, history });
+}
+export function auraSimulation({
+	width,
+	height,
+	shaders,
+	range,
+	solverSize,
+	warmup = "black",
+	motionUniforms = {},
+}: {
+	width: number;
+	height: number;
+	shaders: readonly Buffer[];
+	range: number;
+	solverSize: { width: number; height: number };
+	warmup?: "black" | "current" | "deferred";
+	motionUniforms?: Record<string, number>;
+}) {
+	const graph = layerGraph({ width, height });
+	const half = { width: Math.floor(width / 2), height: Math.floor(height / 2) };
+	const canvas = { width: 360, height: 640 };
+	// Deferred cameras read the input first, then the untouched half of the buffer pair.
+	const emptyFrame = { black: 0, current: -1, deferred: 1 }[warmup];
+	const motionSource = fragment({ bytes: shaders[0] }).replace(
+		/texture2D\s*\(\s*inputImageTextureLast\s*,/,
+		"qClock.y*texture2D(inputImageTextureLast,"
+	);
+	if (
+		!motionSource.includes("qClock.y*texture2D") ||
+		!motionSource.includes("bgMask")
+	)
+		throw new Error("Invalid aura motion layer.");
+	const motion = graph.stage({
+		...canvas,
+		source: motionSource,
+		inputs: { inputImageTexture: 0, bgMask: -1 },
+		history: { inputImageTextureLast: { cache: 0, age: 1 } },
+		uniforms: motionUniforms,
+		clock: ({ time }) => [0, Number(time !== emptyFrame)],
+	});
+	const solver = graph.stage({
+		...canvas,
+		source: simulation({ bytes: shaders[1], ...solverSize }),
+		inputs: { noiseTex: -2 },
+		history: {
+			sourceTex1: { cache: 1, age: 1 },
+			solverTex: { cache: 2, age: 1 },
+		},
+		uniforms: {},
+		clock: ({ seconds, time }) => [
+			Math.round(seconds * 1e6) / 1e6,
+			Number(time > 0),
+			range,
+		],
+	});
+	const signals = [motion, solver].map((layer) =>
+		graph.stage({
+			...half,
+			source: layerShader({
+				body: "uniform sampler2D layer;void main(){pixel=texture(layer,vUv);}",
+			}),
+			inputs: { layer },
+			uniforms: {},
+		})
+	);
+	return { graph, signals, solver };
 }

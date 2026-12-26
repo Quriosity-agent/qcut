@@ -19,6 +19,14 @@ def map_points(*, points, matrix):
     return result
 
 
+def part_projection(*, primary, part_mean):
+    # Both Extra160 and Extra256 keep the intermediate 160px projection's float32 rounding.
+    target = (part_mean.astype(np.float64) / 256 * 160).astype(np.float32)
+    forward, inverse = fit(source=primary, target=target)
+    source = map_affine(points=map_affine(points=primary, inverse=forward), inverse=inverse)
+    return source, forward, inverse
+
+
 def crop_geometry(*, primary, seed, part_mean, extra_mean, size, reset):
     points106(points=primary);points106(points=seed);points106(points=part_mean)
     if ((part_mean<0).any() or (part_mean>256).any()
@@ -27,9 +35,7 @@ def crop_geometry(*, primary, seed, part_mean, extra_mean, size, reset):
             or not isinstance(size,tuple) or len(size)!=2
             or any(type(n) is not int or not 1<=n<=4096 for n in size) or type(reset) is not bool):
         raise ValueError('bounded Extra mean, algorithm dimensions and reset profile required')
-    stage2_forward,stage2_inverse=fit(source=primary,
-        target=(part_mean.astype(np.float64)/256*160).astype(np.float32))
-    source=map_affine(points=map_affine(points=primary,inverse=stage2_forward),inverse=stage2_inverse)
+    source,stage2_forward,stage2_inverse = part_projection(primary=primary, part_mean=part_mean)
     if not reset:
         scale=np.float32(3/720*min(size))
         displacement=source-seed

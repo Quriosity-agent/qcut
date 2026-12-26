@@ -68,7 +68,8 @@ function blurRows({
 		}
 		return Array.from(taps, ([y, weight]) => ({
 			y,
-			weight: (weight * 1.3) / sum,
+			// Float uniforms also avoid engine-specific exp rounding on half-byte ties.
+			weight: Math.fround((weight * 1.3) / sum),
 		}));
 	});
 }

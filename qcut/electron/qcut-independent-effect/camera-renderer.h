@@ -36,7 +36,7 @@ static int run(NSDictionary *config) {
     while (readBytes(&count, sizeof(count))) {
         if (count > parameters.size() || (rewind && count != 30) || (ramp && count != 18) || (push && count != 2)) return 11;
         if (count && !readBytes(parameters.data(), sizeof(double)*count)) return 10;
-        for (int i = 0; i < count; ++i) if (!std::isfinite(parameters[i])) return 11;
+        for (uint32_t i = 0; i < count; ++i) if (!std::isfinite(parameters[i])) return 11;
         if (!readBytes(input.data(), bytes)) return 5;
         if (exposure) {
             if (!exposureFrame(input.data(), output.data(), layer.data(), temp.data(), w, h,
@@ -46,7 +46,7 @@ static int run(NSDictionary *config) {
             if (scale < .5 || scale > 4 || amount < 0 || amount > .5) return 11;
             pushFrame(input.data(), output.data(), layer.data(), w, h, table.data(), table.data()+w, scale, amount);
         } else if (ramp) {
-            for (int i = 0; i < count; ++i) if (std::abs(parameters[i]) > 1000) return 11;
+            for (uint32_t i = 0; i < count; ++i) if (std::abs(parameters[i]) > 1000) return 11;
             rampFrame(input.data(), output.data(), layer.data(), w, h, table.data(), table.data()+w, parameters.data());
         } else if (rewind) {
             rewindFrame(input.data(), output.data(), w, h, table.data(), table.data()+w, parameters.data());

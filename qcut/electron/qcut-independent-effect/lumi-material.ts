@@ -1,3 +1,4 @@
+import { checkProfiles, type EffectSelection } from "./availability.js";
 import { hasLayerClips } from "./layer-video.js";
 import { hasTextureSequences } from "./seek-stream.js";
 import { sceneClock, type SceneClock } from "./scene-clock.js";
@@ -46,11 +47,12 @@ async function verifiedMaterial({
 	return fragment && pass ? { fragment, pass } : null;
 }
 
-export async function availableLumi() {
+export async function availableLumi(selection: EffectSelection = {}) {
 	if (!(await hasLumiHost())) return new Set<string>();
-	const installed = await availableMagnifiers();
-	await Promise.all(
-		[...LUMI_PRESETS, ...SEEK_PRESETS].map(async (profile) => {
+	const ready = await checkProfiles({
+		profiles: [...LUMI_PRESETS, ...SEEK_PRESETS],
+		selection,
+		check: async ({ profile }) => {
 			if (
 				profile.family === "seek"
 					? (await hasTextureSequences({ profile })) &&
@@ -58,10 +60,12 @@ export async function availableLumi() {
 						(await readMaterial({ profile }))
 					: await verifiedMaterial({ profile })
 			)
-				installed.add(profile.effectId);
-		})
-	);
-	return installed;
+				return profile.effectId;
+		},
+	});
+	const magnifiers = await availableMagnifiers(selection);
+	for (const id of magnifiers) ready.add(id);
+	return ready;
 }
 
 export function lumiUniforms({ text }: { text: string }) {

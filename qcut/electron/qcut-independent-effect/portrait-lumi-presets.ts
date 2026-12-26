@@ -594,4 +594,267 @@ export const PORTRAIT_LUMI = [
 			},
 		],
 	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-lumi",
+		"effectId": "7463437625777459721",
+		"name": "玫瑰冲屏",
+		"resourceId": "7463437625777459721",
+		"packageHash": "9909e3be25c7759aff9131551e92dc01",
+		"category": "39654",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"secondarySlider": "effects_adjust_size",
+		"secondaryDefault": 0,
+		"extraControls": [
+			{ "key": "effects_adjust_background_animation", "defaultValue": 1 },
+		],
+		"layout": "roses",
+		"script": {
+			"segments": ["AmazingFeature", "lua", "LumiFamily", "LumiExportData.lua"],
+			"size": 21041,
+			"sha256":
+				"708890bdf467e64d77dc504d30c803b6669a994c45c16a9073399427905b868b",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiMatting",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"b7f678c077cbaa20d133605093bac99a.frag",
+				],
+				"size": 251,
+				"sha256":
+					"bb0660c0c4f05b67307d9b27fd0f583a8a5d2b51cf59f198323f5fd6ffa52026",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiMatting",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"6a8de096526b8154d71ef15498ec8610.frag",
+				],
+				"size": 424,
+				"sha256":
+					"ed405a0d9d099d9a41730d9c5330d7a44d0af5d7a3a9b91d3093f1f577b1ee6c",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"311011f458f3dd960d75dc31e1ae2f74.frag",
+				],
+				"size": 1304,
+				"sha256":
+					"3e745d4517a3ade3f875cd7a9cedd058c5ff12dce56734d6fb69849d30fc1f6a",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqLoadAndCrop",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"eade43c2f1bac03288c074b3071433fe.frag",
+				],
+				"size": 1422,
+				"sha256":
+					"f872dccc3750ac120fe8b1fbb4a668369573e79b39500cef7d7c643703832768",
+			},
+		],
+		"clips": [],
+		"images": [],
+		"streams": [
+			{
+				"fps": 30,
+				"strips": [
+					{
+						"directory": "AmazingFeature/resource/seq/kira",
+						"prefix": "kira_",
+						"digits": 5,
+						"width": 360,
+						"height": 640,
+						"frames": 90,
+						"size": 2023051,
+						"sha256":
+							"94759cd4a4d885d71d2710a614a669e95804361159a6a0fe678512c31aaa3c59",
+					},
+				],
+				"uniformTiles": true,
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 30,
+				"strips": [
+					{
+						"directory": "AmazingFeature/resource/seq/bgOut",
+						"prefix": "bg_",
+						"digits": 5,
+						"width": 800,
+						"height": 800,
+						"frames": 90,
+						"size": 2707551,
+						"sha256":
+							"8bb1d4fdf1d1f729478a8deb076279c83e94f37b05a9fa8b8219614681c55750",
+					},
+				],
+				"paletteAlpha": true,
+			},
+			{
+				"fps": 30,
+				"strips": [
+					{
+						"directory": "AmazingFeature/resource/seq/fnout",
+						"prefix": "fn_",
+						"digits": 5,
+						"width": 800,
+						"height": 800,
+						"frames": 90,
+						"size": 3854586,
+						"sha256":
+							"55bd72b166cf954a172747a004999a0aa85327c337b3c07a3902bb00737b4453",
+					},
+				],
+				"uniformTiles": true,
+				"rgbaAlpha": true,
+			},
+		],
+	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-lumi",
+		"effectId": "7449588013115380251",
+		"name": "西海岸涂鸦",
+		"resourceId": "7449588013115380251",
+		"packageHash": "cd245412884199a350400bffdb8a6ea8",
+		"category": "5913750",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "",
+		"defaultValue": 0,
+		"layout": "grunge",
+		"script": {
+			"segments": ["AmazingFeature", "lua", "LumiFamily", "LumiExportData.lua"],
+			"size": 18058,
+			"sha256":
+				"d145af91bcc3e23e0eac65654812a60e7cfb6faf823b18818e6a070e056379a0",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiMatting",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"b7f678c077cbaa20d133605093bac99a.frag",
+				],
+				"size": 1310,
+				"sha256":
+					"35c725ec8761761abb7439cde23b97063126d4d55b674152187f309bf436d030",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiMatting",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"6a8de096526b8154d71ef15498ec8610.frag",
+				],
+				"size": 424,
+				"sha256":
+					"ed405a0d9d099d9a41730d9c5330d7a44d0af5d7a3a9b91d3093f1f577b1ee6c",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"311011f458f3dd960d75dc31e1ae2f74.frag",
+				],
+				"size": 43233,
+				"sha256":
+					"046d08e29661630421ed8791452b73cec9460225ce784cf1e3ff462b6b39a9a1",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqLoadAndCropDeprecated",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"5bc36e1f804b8ce42925831547ddc7a0.frag",
+				],
+				"size": 3694,
+				"sha256":
+					"c6234921ff63b614de29afe2fbe8e873b1997b1fa50b88b32147246331961de7",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiPosterize",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"eab6cbb6c6c4d4dca7b7e09654054017.frag",
+				],
+				"size": 506,
+				"sha256":
+					"ddef19b44f3ef754458b1617498008d35e318e2d0e7629dd855443ca1a4d54ee",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiChromaticAberration",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"28ca007346d7379f4aebbb10fc2fa522.frag",
+				],
+				"size": 513,
+				"sha256":
+					"bba6e635b5425cddea85146d3616fffc735e337fc1a82a7be5ecf7fab43656b0",
+			},
+		],
+		"clips": [
+			{
+				"file": "AmazingFeature/resource/video/grunge-alpha-fix_4.mp4",
+				"size": 3806742,
+				"sha256":
+					"61af2cbf74fffc43893d6ad4a5fdc7c440bb5c0ccf5dd04d70b1465d1d2ef76f",
+				"width": 1400,
+				"height": 700,
+				"fps": 25.0,
+				"frames": 75,
+				"packed": true,
+			},
+		],
+		"images": [],
+		"streams": [],
+	},
 ] as const;

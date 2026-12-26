@@ -7,10 +7,52 @@ const versions = {
 	"filter-v50": "v5.0.0",
 	"filter-v51": "v5.1.0",
 	"filter-scenes": "v1.0.0",
+	"effect-face": "v1.0.0",
+	"effect-body": "v1.0.0",
+	"effect-focus": "v1.0.0",
+	"effect-detail": "v1.0.0",
+	"effect-liquify": "v1.0.0",
+	"effect-mesh": "v1.0.0",
+	"effect-avatar": "v1.0.0",
 } as const;
 
 export type ModelFeature = keyof typeof versions;
 export const modelFeatures = Object.keys(versions) as ModelFeature[];
+
+export function needsBeautyRuntime({ feature }: { feature: string }) {
+	return (
+		feature === "filter-scenes" ||
+		feature === "filter-v51" ||
+		feature === "effect-face" ||
+		feature === "effect-focus" ||
+		feature === "effect-detail" ||
+		feature === "effect-liquify" ||
+		feature === "effect-mesh" ||
+		feature === "effect-avatar" ||
+		feature === "effect-body"
+	);
+}
+
+export function includesModelPack({
+	selected,
+	feature,
+}: {
+	selected: string;
+	feature: ModelFeature | "beauty-runtime";
+}) {
+	if (feature === selected) return true;
+	if (feature === "beauty-runtime")
+		return needsBeautyRuntime({ feature: selected });
+	if (selected === "effect-mesh")
+		return feature === "effect-face" || feature === "effect-detail";
+	if (
+		selected === "effect-avatar" ||
+		selected === "effect-detail" ||
+		selected === "effect-liquify"
+	)
+		return feature === "effect-face";
+	return selected === "effect-body" && feature === "filter-scenes";
+}
 
 export function modelCacheRoot({
 	environment = process.env,

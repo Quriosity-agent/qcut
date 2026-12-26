@@ -1,3 +1,4 @@
+import { seekSeconds } from "./effect-clock.js";
 import { faceSequenceTime } from "./lumi-face-keyframes.js";
 import type { LumiFaceProfile } from "./lumi-face-profile.js";
 interface Clock {
@@ -18,7 +19,9 @@ export function faceCompositionTime({ profile, seconds, speed }: Clock) {
 			: undefined;
 	const [min, max] = profile.speedRange ?? [0.5, 2];
 	const multiplier = rate === undefined ? 1 : min + (max - min) * rate;
-	const timestamp = profile.clip ? Math.round(seconds * 1e6) / 1e6 : seconds;
+	let timestamp = seconds;
+	if (profile.clip) timestamp = Math.round(seconds * 1e6) / 1e6;
+	else if (profile.sequenceClock) timestamp = seekSeconds({ seconds });
 	const time = timestamp * multiplier;
 	if (!Number.isSafeInteger(Math.floor(time * 1000)))
 		throw new RangeError("Face animation time out of range.");

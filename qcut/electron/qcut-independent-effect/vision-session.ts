@@ -1,5 +1,33 @@
+import { type AvatarFrame, avatarPaths, startAvatar } from "./avatar-stream.js";
+import { openAvatar } from "./avatar-scene.js";
+import { avatarAssets } from "./avatar-material.js";
+import { cloneAnchor } from "./body-clone.js";
+import { visibleShoulders } from "./body-shoulder.js";
+import { geometryFinished } from "./body-geometry.js";
+import { angelFinished } from "./portrait-angel.js";
+import { spiritClock } from "./face-spirit.js";
+import { electricFinished } from "./body-electric.js";
+import {
+	checkProfiles,
+	selectedProfiles,
+	type EffectSelection,
+} from "./availability.js";
+import { starFinished } from "./body-mount-motion.js";
+import { triggerFinished } from "./body-trigger-motion.js";
+import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
+import {
+	requiresBodyCamera,
+	requiresBodyPose,
+	matteOptions,
+	type VisionProfile,
+} from "./vision-capture.js";
+import { claimPortraitWorker } from "./vision-warmup.js";
 import { multiFaceEnabled } from "./multi-face.js";
-import { landmarkSize, landmarkSampler } from "./landmark-frame.js";
+import {
+	landmarkSize,
+	landmarkSampler,
+	validVisionSize,
+} from "./landmark-frame.js";
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
@@ -9,41 +37,22 @@ import {
 	type FacePropSample,
 	openFaceProp,
 } from "./face-prop.js";
+import { FOLLOW_PROFILES } from "./follow-presets.js";
+import { openFollowCamera, hasFollowCamera } from "./follow-camera.js";
+import {
+	focusPaths,
+	startFocus,
+	startMesh,
+	startWarpFill,
+	startDetailPose,
+} from "./focus-stream.js";
+import { AVATAR_PROFILES } from "./avatar-presets.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { hasLumiHost } from "./lumi-host.js";
 import { openPortrait, portraitMaterial } from "./portrait-material.js";
 import { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import type { EffectSession } from "./session.js";
-
-type VisionProfile =
-	| (typeof LUMI_FACE_PROFILES)[number]
-	| (typeof FACE_PROP_PROFILES)[number]
-	| (typeof PORTRAIT_PROFILES)[number];
-
-function matteOptions({ profile }: { profile: VisionProfile }) {
-	if (profile.kind === "lumi-face" || profile.kind === "portrait-lumi")
-		return { backend: "portrait-effect", short: 360 } as const;
-	if (profile.family === "face-prop")
-		return { backend: "portrait", short: 192 } as const;
-	if (
-		(profile.kind === "portrait-sequence" && profile.layout === "confetti") ||
-		(profile.kind === "portrait-layer" &&
-			(profile.layout === "flash" ||
-				profile.layout === "spin" ||
-				profile.layout === "rock"))
-	)
-		return { backend: "portrait-effect", short: 360 } as const;
-	switch (profile.kind) {
-		case "rgb-outline":
-		case "backdrop-trail":
-		case "portrait-overlay":
-		case "sound-wave":
-			return { backend: "portrait-effect", short: 360 } as const;
-		default:
-			return { backend: "portrait", short: 128 } as const;
-	}
-}
 
 // Match filter_portrait.prepare so the shader can compile during the first mask inference.
 export function portraitLayout({
@@ -79,28 +88,85 @@ export function portraitLayout({
 	};
 }
 
-export async function availableVision() {
-	const enabled = new Set<string>();
-	if (!(await hasLumiHost())) return enabled;
-	const matte = portraitModelAvailable();
-	const [face, portraits] = await Promise.all([
-		landmarkPaths() ? availableFaceProps() : new Set<string>(),
-		Promise.all(
-			PORTRAIT_PROFILES.map(
-				async (profile) => matte && (await portraitMaterial({ profile }))
+export async function availableVision(selection: EffectSelection = {}) {
+	const portraits = selectedProfiles({
+		profiles: PORTRAIT_PROFILES,
+		selection,
+	});
+	const props = selectedProfiles({
+		profiles: [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES],
+		selection,
+	});
+	const avatars = selectedProfiles({ profiles: AVATAR_PROFILES, selection });
+	const follows = selectedProfiles({ profiles: FOLLOW_PROFILES, selection });
+	if (
+		(!props.length &&
+			!portraits.length &&
+			!follows.length &&
+			!avatars.length) ||
+		!(await hasLumiHost())
+	)
+		return new Set<string>();
+	const matte =
+		[...props, ...portraits].some((profile) => profile.requiresMatte) &&
+		portraitModelAvailable();
+	const haveFace =
+		(props.length > 0 ||
+			portraits.some((profile) => requiresBodyCamera({ profile }))) &&
+		!!landmarkPaths();
+	const body =
+		portraits.some((profile) => requiresBodyPose({ profile })) && !!posePaths();
+	const enabled: Set<string> = await checkProfiles({
+		profiles: portraits,
+		selection,
+		check: async ({ profile }) => {
+			if (
+				(profile.requiresMatte && !matte) ||
+				(requiresBodyPose({ profile }) && !body) ||
+				(requiresBodyCamera({ profile }) && !haveFace)
 			)
-		),
-	]);
-	for (const profile of [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES]) {
-		if (face.has(profile.effectId) && (!profile.requiresMatte || matte))
-			enabled.add(profile.effectId);
+				return;
+			return (await portraitMaterial({ profile, signal: selection.signal }))
+				? profile.effectId
+				: undefined;
+		},
+	});
+	if (props.length && haveFace) {
+		const face = await availableFaceProps(selection);
+		for (const profile of props) {
+			if (face.has(profile.effectId) && (!profile.requiresMatte || matte))
+				enabled.add(profile.effectId);
+		}
 	}
-	for (const [i, profile] of PORTRAIT_PROFILES.entries())
-		if (portraits[i]) enabled.add(profile.effectId);
+	if (avatars.length && avatarPaths()) {
+		const ready = await checkProfiles({
+			profiles: avatars,
+			selection,
+			check: async ({ profile }) =>
+				(await avatarAssets({ profile, signal: selection.signal }))
+					? profile.effectId
+					: undefined,
+		});
+		for (const id of ready) enabled.add(id);
+	}
+	if (follows.length) {
+		const cameras = await checkProfiles({
+			profiles: follows,
+			selection,
+			check: async ({ profile }) => {
+				if (!focusPaths({ detail: profile.layout === "push" })) return;
+				return (await hasFollowCamera({ profile, signal: selection.signal }))
+					? profile.effectId
+					: undefined;
+			},
+		});
+		for (const id of cameras) enabled.add(id);
+	}
 	return enabled;
 }
 
 export function openVisionSession({
+	forwardOnly = false,
 	cameraLibrary,
 	profile,
 	width,
@@ -111,6 +177,7 @@ export function openVisionSession({
 	initialFrame,
 }: {
 	profile: VisionProfile;
+	forwardOnly?: boolean;
 	width: number;
 	height: number;
 	frameRate: number;
@@ -120,14 +187,57 @@ export function openVisionSession({
 	cameraLibrary?: string;
 }): EffectSession {
 	signal.throwIfAborted();
-	if (
-		![width, height].every((v) => Number.isInteger(v) && v >= 1 && v <= 4096) ||
-		width * height > 1920 * 1080
-	)
+	if (!validVisionSize({ width, height }))
 		throw new Error("Vision effects require input up to 1080p.");
-	const eyes = profile.kind === "seek-face" && profile.rig.anchor === "eyes";
+	const compact =
+		(profile.kind === "face-panel" && profile.layout === "spirit") ||
+		profile.kind === "face-projection" ||
+		(profile.kind === "face-warp" && !profile.overlay) ||
+		(profile.kind === "seek-face" && profile.rig.detector === "compact");
+	const landmarksOnly =
+		profile.kind === "body-beam" ||
+		profile.kind === "face-projection" ||
+		profile.kind === "face-lens" ||
+		profile.kind === "face-card" ||
+		(profile.kind === "face-liquify" && !profile.overlay) ||
+		(profile.kind === "face-warp" && !profile.overlay) ||
+		profile.kind === "face-echo" ||
+		profile.kind === "face-caption";
+	const finished = (() => {
+		if (!forwardOnly) return;
+		if (profile.kind === "face-panel" && profile.layout === "spirit") {
+			const speed = values[0] ?? profile.defaultValue;
+			return ({ seconds }: { seconds: number }) =>
+				spiritClock({ speed, seconds }).shift >= 1;
+		}
+		if (profile.kind === "body-trigger")
+			return triggerFinished({ profile, values });
+		if (profile.kind === "body-mount" && profile.layout === "star")
+			return starFinished({ profile, values });
+		if (profile.kind === "body-geometry")
+			return geometryFinished({ profile, values, frameRate });
+		if (profile.kind === "portrait-angel")
+			return angelFinished({ profile, values, frameRate });
+		if (profile.kind === "body-electric")
+			return electricFinished({ profile, values, width, height });
+	})();
+	const tagged =
+		(profile.kind === "face-projection" && profile.layout === "planet") ||
+		(profile.kind === "lumi-face" && !!profile.warp) ||
+		(profile.kind === "face-warp" && profile.overlay?.layout === "weathered");
+	const cameraOverlay = requiresBodyCamera({ profile });
+	const warpFill =
+		profile.kind === "face-warp" && profile.overlay?.layout === "bruise";
 	const sameFrame =
-		profile.kind === "lumi-face" || profile.kind === "seek-face";
+		profile.kind === "face-warp" ||
+		cameraOverlay ||
+		profile.kind === "face-rig" ||
+		profile.kind === "face-scene" ||
+		profile.kind === "face-panel" ||
+		profile.kind === "face-liquify" ||
+		landmarksOnly ||
+		profile.kind === "lumi-face" ||
+		(profile.kind === "seek-face" && profile.rig.detector !== "periodic");
 	const captureStart = sameFrame ? "timeline" : initialFrame;
 	const lifecycle = new AbortController();
 	const options = { width, height, signal: lifecycle.signal, values };
@@ -135,22 +245,104 @@ export function openVisionSession({
 	const layout = profile.requiresMatte
 		? portraitLayout({ width, height, short: sampling.short })
 		: undefined;
-	const face =
-		profile.family === "face-prop"
-			? startLandmarks({
-					multiFace: multiFaceEnabled({ effectId: profile.effectId }),
-					cameraLibrary,
-					lumi: sameFrame && !eyes,
-					continuousDetection: eyes,
+	let focus: ReturnType<typeof startFocus> | undefined;
+	let face:
+		| ReturnType<typeof startLandmarks>
+		| ReturnType<typeof startMesh>
+		| ReturnType<typeof startAvatar>
+		| undefined;
+	let body: ReturnType<typeof startPose> | undefined;
+	try {
+		if (profile.kind === "face-follow")
+			focus = startFocus({ ...options, detail: profile.layout === "push" });
+		else if (profile.kind === "face-scene" && profile.layout === "stars")
+			face = startDetailPose({
+				...options,
+				projection: profile.sceneCamera,
+				cameraLibrary,
+			});
+		else if (profile.kind === "face-avatar")
+			face = startAvatar({
+				...options,
+				cameraLibrary,
+				compact: profile.compact,
+			});
+		else if (profile.kind === "face-eyes")
+			face =
+				profile.layout === "hearts"
+					? startDetailPose({ ...options, projection: "sprite", cameraLibrary })
+					: startMesh({
+							...options,
+							eyes: true,
+							projection: profile.layout === "flash" ? "vertical" : undefined,
+							cameraLibrary,
+						});
+		else if (warpFill) face = startWarpFill(options);
+		else if (profile.kind === "face-tint" || profile.kind === "face-mask")
+			face = startMesh({
+				...options,
+				crowd: profile.kind === "face-mask",
+				lumiFill: profile.kind === "face-mask" && profile.lumiFill,
+				projection:
+					profile.kind === "face-mask"
+						? profile.projection
+						: profile.layout === "red"
+							? "base"
+							: undefined,
+				cameraLibrary,
+			});
+		else if (cameraOverlay || profile.family === "face-prop")
+			face = startLandmarks({
+				sceneCamera:
+					profile.kind === "face-rig" || profile.kind === "face-scene"
+						? profile.sceneCamera
+						: (profile.kind === "face-panel" &&
+									profile.layout === "negative") ||
+								profile.kind === "portrait-billboard" ||
+								(profile.kind === "face-liquify" && profile.overlay)
+							? "sprite"
+							: undefined,
+				trackIds: tagged,
+				multiFace:
+					tagged ||
+					profile.kind === "body-beam" ||
+					profile.kind === "face-rig" ||
+					profile.kind === "face-panel" ||
+					profile.kind === "face-projection" ||
+					profile.kind === "face-lens" ||
+					profile.kind === "face-card" ||
+					profile.kind === "face-liquify" ||
+					multiFaceEnabled({ effectId: profile.effectId }),
+				landmarksOnly,
+				cameraLibrary,
+				lumi: sameFrame && !compact,
+				continuousDetection: compact,
+				width,
+				height,
+				initialFrame: captureStart,
+				signal: lifecycle.signal,
+			});
+		body = requiresBodyPose({ profile })
+			? startPose({
 					width,
 					height,
-					initialFrame: captureStart,
 					signal: lifecycle.signal,
+					sharedInput: !!layout?.sample,
+					paired: profile.kind === "body-beam",
+					compact:
+						profile.kind === "body-clone" ||
+						(profile.kind === "body-shoulder" && profile.layout === "knives"),
 				})
 			: undefined;
+	} catch (error) {
+		lifecycle.abort();
+		throw error;
+	}
+	let skeleton: BodyPose | null = null;
 	let mask: ReturnType<typeof startSkinWorker> | undefined;
 	let renderer: Promise<EffectSession> | undefined;
 	let matte: SkinMaskFrame | undefined;
+	let avatar: AvatarFrame | null = null;
 	let sample: FacePropSample | null = null;
 	let pending = false;
 	let closing: Promise<void> | undefined;
@@ -162,13 +354,17 @@ export function openVisionSession({
 		if (!closing) {
 			signal.removeEventListener("abort", abort);
 			const finishedFace = face?.close();
+			const finishedFocus = focus?.close();
+			const finishedBody = body?.close();
 			lifecycle.abort();
 			closing = Promise.all([
 				renderer?.then(
 					(scene) => scene.close(),
 					() => {}
 				),
+				finishedFocus,
 				finishedFace,
+				finishedBody,
 				mask?.dispose(),
 			]).then(() => {});
 		}
@@ -185,8 +381,15 @@ export function openVisionSession({
 	}
 	async function setup() {
 		lifecycle.signal.throwIfAborted();
+		if (profile.kind === "face-follow") {
+			if (!focus) throw new Error("Focus tracker unavailable.");
+			return openFollowCamera({ ...options, profile, readFaces: focus.read });
+		}
+		if (profile.kind === "face-avatar")
+			return openAvatar({ ...options, profile, readAvatar: () => avatar });
 		if (profile.family === "face-prop")
 			return openFaceProp({
+				frameRate,
 				...options,
 				initialFrame: captureStart,
 				effectId: profile.effectId,
@@ -195,13 +398,15 @@ export function openVisionSession({
 				faceAbsent: () => !sample,
 				readFace: async () => sample,
 			});
-		if (!layout) throw new Error("Missing portrait layout.");
+
 		return openPortrait({
 			...options,
 			frameRate,
 			profile,
-			first: layout.mask,
+			first: layout?.mask,
 			readMask,
+			readPose: () => skeleton,
+			readFace: () => sample,
 		});
 	}
 	return {
@@ -214,17 +419,26 @@ export function openVisionSession({
 				frame.input.length !== width * height * 4
 			)
 				throw new Error("Invalid vision frame.");
+			lifecycle.signal.throwIfAborted();
+			if (finished?.(frame)) return frame.input;
 			pending = true;
 			try {
-				if (profile.requiresMatte) mask ??= startSkinWorker(sampling);
-				const [pose, result, scene] = await Promise.all([
+				if (profile.requiresMatte) {
+					mask ??=
+						(sampling.backend === "portrait-effect"
+							? claimPortraitWorker()
+							: undefined) ?? startSkinWorker(sampling);
+				}
+				const pixels = layout?.sample?.(frame) ?? frame.input;
+				const [pose, result, scene, bodyPose] = await Promise.all([
 					face?.read(frame),
 					layout &&
 						mask?.render({
 							...layout.input,
-							rgba: layout.sample?.(frame) ?? frame.input,
+							rgba: pixels,
 						}),
 					rendererForFrame(),
+					body?.read({ input: pixels }),
 				]);
 				lifecycle.signal.throwIfAborted();
 				if (
@@ -234,11 +448,26 @@ export function openVisionSession({
 				)
 					throw new Error("Unexpected portrait mask dimensions.");
 				matte = result;
-				sample = pose ? { ...pose, matte: matte?.bytes } : null;
+				skeleton = bodyPose ?? null;
+				if (pose && "expressions" in pose) avatar = pose;
+				else {
+					avatar = null;
+					sample = pose ? { ...pose, matte: matte?.bytes } : null;
+				}
+				// Cards seek by absolute time and only advance tilt on successful detections.
+				if (profile.kind === "face-card" && !sample) return frame.input;
+				if (profile.kind === "body-clone" && !cloneAnchor({ pose: skeleton }))
+					return frame.input;
+				if (
+					profile.kind === "body-shoulder" &&
+					!visibleShoulders({ pose: skeleton })
+				)
+					return frame.input;
 				if (
 					!sample &&
-					profile.kind === "lumi-face" &&
-					profile.material?.backdrop
+					((profile.kind === "lumi-face" && profile.material?.backdrop) ||
+						((profile.kind === "face-panel" || profile.kind === "face-mask") &&
+							profile.requiresMatte))
 				)
 					sample = { points: [], matte: matte?.bytes };
 				return await scene.draw(frame);

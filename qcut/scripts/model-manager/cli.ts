@@ -6,11 +6,15 @@ import {
 	ensureModel,
 	listModels,
 } from "../../electron/model-manager/manager";
-import { modelFeatures } from "../../electron/model-manager/paths";
+import {
+	modelFeatures,
+	includesModelPack,
+	needsBeautyRuntime,
+} from "../../electron/model-manager/paths";
 
 const usage = [
 	"bun scripts/model-manager/cli.ts list",
-	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|filter-v51|filter-scenes|beauty-runtime> [--offline]",
+	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|filter-v51|filter-scenes|effect-face|effect-body|effect-focus|effect-detail|effect-liquify|effect-mesh|effect-avatar|beauty-runtime> [--offline]",
 	"bun scripts/model-manager/cli.ts get <model-id> [--offline]",
 ].join("\n");
 
@@ -33,16 +37,15 @@ async function run({ args }: { args: string[] }) {
 	}
 	const features = [...modelFeatures, "beauty-runtime"] as const;
 	const mac = process.platform === "darwin";
-	const needsRuntime = (name: string) =>
-		name === "filter-v51" || name === "filter-scenes";
-	if (!mac && needsRuntime(key))
-		throw new Error("Managed filter runtimes require macOS.");
+	const requiresBeauty = needsBeautyRuntime({ feature: key });
+	if (!mac && requiresBeauty)
+		throw new Error("Managed filter and effect runtimes require macOS.");
 	const selected = features.filter(
 		(feature) =>
-			key === feature ||
-			(needsRuntime(key) && feature === "beauty-runtime") ||
+			includesModelPack({ selected: key, feature }) ||
 			(key === "all" &&
-				(mac || (feature !== "beauty-runtime" && !needsRuntime(feature))))
+				(mac ||
+					(feature !== "beauty-runtime" && !needsBeautyRuntime({ feature }))))
 	);
 	if (!selected.length || (command !== "check" && command !== "prepare"))
 		throw new Error(usage);

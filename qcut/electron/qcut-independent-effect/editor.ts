@@ -1,3 +1,4 @@
+import { prepareCatalogVision } from "./vision-warmup.js";
 import { BASS_EFFECT_ID } from "./bass-spectrum.js";
 import {
 	recentHistoryFrame,
@@ -22,7 +23,14 @@ import {
 
 export async function independentEditorStatus(): Promise<JianyingEffectRuntimeStatus> {
 	const { effects, categories } = await discoverIndependentEffects();
-	const availableCount = effects.filter((effect) => effect.supported).length;
+	const available = effects.filter((effect) => effect.supported);
+	const availableCount = available.length;
+	void prepareCatalogVision({
+		available: new Set(available.map((effect) => effect.effectId)),
+	}).catch(() => {
+		/* A failed warmup must not hide the rest of the library. */
+	});
+
 	return {
 		state: "ready",
 		platform: process.platform,
@@ -312,7 +320,12 @@ export function createEditorEffectRenderer() {
 			}
 			recent.clear();
 			requireContinuity({ layers, retained, nextFrames });
-			await release({ except: retained });
+			// A restart at frame zero must drop the previous tracker, including a completed one-shot.
+			const continuing = new Set(retained);
+			for (const { key, history, frame } of layers) {
+				if (history && frame === 0) continuing.delete(key);
+			}
+			await release({ except: continuing });
 			const result = await layers.reduce<Promise<Uint8Array>>(
 				async (
 					pending,
@@ -323,6 +336,7 @@ export function createEditorEffectRenderer() {
 					const session =
 						sessions.get(key) ??
 						(await openEffectSession({
+							forwardOnly: !!history,
 							settings,
 							signal: controller.signal,
 							initialFrame: "timeline",

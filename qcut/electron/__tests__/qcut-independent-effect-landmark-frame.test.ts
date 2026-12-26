@@ -6,6 +6,16 @@ import {
 } from "../qcut-independent-effect/landmark-frame.js";
 
 describe("effect landmark transport", () => {
+	it.each([
+		[480, 640, 350, 467],
+		[1080, 1920, 262, 467],
+		[240, 640, 240, 640],
+		[360, 960, 240, 640],
+	])("uses the portrait capture dimensions at %dx%d", (width, height, w, h) => {
+		const params = { width, height, lumi: true, portrait: true };
+		expect(landmarkSize(params)).toEqual({ width: w, height: h });
+		expect(landmarkSampler(params)).toBeUndefined();
+	});
 	// Digests from algorithm_frame.resize_rgba across all RGBA channels.
 	it.each([
 		[

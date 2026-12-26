@@ -1,3 +1,4 @@
+import { requiresBodyCamera } from "./vision-capture.js";
 import { openVisionSession } from "./vision-session.js";
 import { openMultiSession } from "./multi-input-session.js";
 import { openSignalSession } from "./signal-material.js";
@@ -53,11 +54,13 @@ export function startSceneClock({
 }
 
 export async function openEffectSession({
+	forwardOnly = false,
 	initialFrame = "native",
 	settings,
 	signal,
 }: SceneStart & {
 	settings: EffectSessionSettings;
+	forwardOnly?: boolean;
 	signal: AbortSignal;
 }): Promise<EffectSession> {
 	signal.throwIfAborted();
@@ -66,8 +69,12 @@ export async function openEffectSession({
 		resolveEffectSettings(settings);
 	if (profile.family === "face-prop" || profile.family === "portrait-effect")
 		return openVisionSession({
+			forwardOnly,
 			cameraLibrary:
-				profile.family === "face-prop" ? await faceCameraLibrary() : undefined,
+				(profile.family === "face-prop" && profile.kind !== "face-follow") ||
+				requiresBodyCamera({ profile })
+					? await faceCameraLibrary()
+					: undefined,
 			profile,
 			width,
 			height,

@@ -21,6 +21,7 @@ export interface TextureSequence {
 	paletteAlpha?: boolean;
 	straightAlpha?: boolean;
 	rgbaAlpha?: boolean;
+	uniformTiles?: boolean;
 	hold?: boolean;
 	pingPongFrom?: number;
 	strips: readonly Strip[];
@@ -34,11 +35,10 @@ export async function hasTextureSequences({ profile }: { profile: Profile }) {
 	if (!profile.streams?.length) return true;
 	const root = qcutManagedEffectPackageRoot();
 	if (!root) return false;
+	const strips = new Set(profile.streams.flatMap(({ strips }) => strips));
 	const present = await Promise.all(
-		profile.streams.flatMap(({ strips }) =>
-			strips.map((strip) =>
-				isSequenceInstalled({ root, profile: { ...profile, ...strip } })
-			)
+		Array.from(strips, (strip) =>
+			isSequenceInstalled({ root, profile: { ...profile, ...strip } })
 		)
 	);
 	return present.every(Boolean);
@@ -68,6 +68,44 @@ export function selectStrip({
 	if (aspect > 6 / 7) return strips[0];
 	return aspect > 9 / 14 ? strips[1] : strips[3];
 }
+// Alternating time seeks keep two frame tables per player. Skipped invisible
+// updates and backward seeks can leave both pointing in the same direction.
+export function alternatingPlayback({
+	frames,
+	fps,
+}: {
+	frames: number;
+	fps: number;
+}) {
+	const duration = Math.fround(frames / fps);
+	if (
+		!Number.isSafeInteger(frames) ||
+		frames < 1 ||
+		!(duration > 0) ||
+		!Number.isFinite(duration)
+	)
+		throw new RangeError("Invalid sequence duration.");
+	let last = 0;
+	let reverse: boolean | undefined;
+	let pending = false;
+	return ({ seconds }: { seconds: number }) => {
+		if (!Number.isFinite(seconds) || seconds < 0)
+			throw new RangeError("Invalid sequence time.");
+		const cycle = Math.floor(seconds / duration + 1e-6);
+		if (reverse === undefined) {
+			reverse = cycle % 2 === 1;
+			pending = !reverse;
+		}
+		if (cycle > last && (cycle - last) % 2 === 1) {
+			reverse = pending;
+			pending = cycle % 2 === 0;
+		}
+		last = cycle;
+		const offset = Math.floor((seconds * frames) / duration + 1e-6) % frames;
+		return reverse ? frames - 1 - offset : offset;
+	};
+}
+
 export function streamIndex({
 	seconds,
 	fps,
@@ -140,19 +178,28 @@ export async function openTextureSequences({
 }) {
 	const sequences = profile.streams ?? [];
 	if (!sequences.length) return;
-	const perStripBytes = (32 * 1024 * 1024) / sequences.length;
+	// Repeated layers share immutable verified bytes. Decoding also depends on
+	// the palette and alpha settings, so share a decoder only for the same preset.
+	const unique = [...new Set(sequences)];
+	const files = new Map<Strip, ReturnType<typeof loadVerifiedSequence>>();
+	const perStripBytes = (32 * 1024 * 1024) / unique.length;
 	const shared = {
-		available: perStripBytes * sequences.filter((s) => s.rgbaAlpha).length,
+		available: perStripBytes * unique.filter((s) => s.rgbaAlpha).length,
 	};
-	const streams = await Promise.all(
-		sequences.map(async (sequence) => {
+	const readers = await Promise.all(
+		unique.map(async (sequence) => {
 			const { strips, fps, indexed, hold, pingPongFrom } = sequence;
 			const strip = selectStrip({ strips, width, height, nearest });
-			const bytes = await loadVerifiedSequence({
-				profile: { ...profile, ...strip },
-				signal,
-			});
-			let previous = -1;
+			let verified = files.get(strip);
+			if (!verified) {
+				verified = loadVerifiedSequence({
+					profile: { ...profile, ...strip },
+					signal,
+				});
+				files.set(strip, verified);
+			}
+			const bytes = await verified;
+			const pending = new Map<number, Promise<Buffer>>();
 			const cache =
 				strip.frames === 1
 					? undefined
@@ -169,11 +216,15 @@ export async function openTextureSequences({
 				: createCanvas(strip.width, strip.height);
 			async function decode({ png }: { png: Buffer }) {
 				// Indexed animation strips can contain individual true-color frames.
-				if (!canvas || (sequence.paletteAlpha && png[25] === 6))
+				if (
+					!canvas ||
+					((sequence.paletteAlpha || sequence.uniformTiles) && png[25] === 6)
+				)
 					return decodeLayerPng({
 						png,
 						width: strip.width,
 						height: strip.height,
+						uniformTiles: sequence.uniformTiles,
 						signal,
 					});
 				const indexed = sequence.straightAlpha
@@ -196,9 +247,11 @@ export async function openTextureSequences({
 			return {
 				texture: { width: strip.width, height: strip.height, stream: true },
 				async read({
+					previous,
 					seconds,
 					requested,
 				}: {
+					previous: number;
 					seconds: number;
 					requested?: number;
 				}) {
@@ -222,17 +275,26 @@ export async function openTextureSequences({
 					if (previous === index) return { index, chunks: [Buffer.from([0])] };
 					const hit = cache?.restore({ index });
 					if (hit) return { index, chunks: [Buffer.from([1]), hit] };
-					const png = textureBytes({ png: bytes[index] });
-					const frame = await decode({ png });
-					cache?.store({ index, frame });
+					let work = pending.get(index);
+					if (!work) {
+						work = decode({ png: textureBytes({ png: bytes[index] }) })
+							.then((frame) => {
+								cache?.store({ index, frame });
+								return frame;
+							})
+							.finally(() => pending.delete(index));
+						pending.set(index, work);
+					}
+					const frame = await work;
 					return { index, chunks: [Buffer.from([1]), frame] };
-				},
-				commit({ index }: { index: number }) {
-					previous = index;
 				},
 			};
 		})
 	);
+	const streams = sequences.map(
+		(sequence) => readers[unique.indexOf(sequence)]
+	);
+	const cursors = sequences.map(() => -1);
 	return {
 		textures: streams.map((s) => s.texture),
 		async prepare({
@@ -246,10 +308,12 @@ export async function openTextureSequences({
 		}) {
 			signal.throwIfAborted();
 			const updates = await Promise.all(
-				streams.map((s, i) => s.read({ seconds, requested: indices?.[i] }))
+				streams.map((s, i) =>
+					s.read({ previous: cursors[i], seconds, requested: indices?.[i] })
+				)
 			);
 			// Advance all cursors together so a failed second decode leaves the worker in sync.
-			for (const [i, update] of updates.entries()) streams[i].commit(update);
+			for (const [i, update] of updates.entries()) cursors[i] = update.index;
 			return [timing, ...updates.flatMap((u) => u.chunks)];
 		},
 	};

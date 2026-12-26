@@ -1,3 +1,4 @@
+import { checkProfiles, type EffectSelection } from "./availability.js";
 import { televisionFrame, snowExposure } from "./plate-keyframes.js";
 import { openPlatePair, pairedSettings } from "./plate-pair.js";
 import { createPlateBackdrop } from "./plate-treatment.js";
@@ -31,9 +32,11 @@ function readPlate({
 	});
 }
 
-export async function availablePlates() {
-	const checks = await Promise.all(
-		PLATE_PRESETS.map(async (profile) => {
+export async function availablePlates(selection: EffectSelection = {}) {
+	return checkProfiles({
+		profiles: PLATE_PRESETS,
+		selection,
+		check: async ({ profile }) => {
 			if (profile.underlay && !(await readPlateUnderlay({ profile }))) return;
 			const options = profile.variants ?? [profile];
 			const present = await Promise.all(
@@ -52,9 +55,8 @@ export async function availablePlates() {
 				})
 			);
 			return present.every(Boolean) ? profile.kind : undefined;
-		})
-	);
-	return new Set(checks.filter((kind): kind is string => !!kind));
+		},
+	});
 }
 
 interface PlateRequest {

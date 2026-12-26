@@ -54,8 +54,8 @@
 		},
 		{
 			"path": "research/alignment_infer.py",
-			"bytes": 5802,
-			"sha256": "16d45442080ce26388fd0b3e3d9c24f653a9783a0d65d1293ff6fc4b99644c1f",
+			"bytes": 6152,
+			"sha256": "7c17fe556c79e62f9e85a7cec742d5aaf4c01c640d61b65f077a2212575a783f",
 			"sourceSha256": "2264c520f5b54a245178e8ed117b04eae8e1b215ac461a29ebd30cd3f3ab2614"
 		},
 		{
@@ -66,14 +66,14 @@
 		},
 		{
 			"path": "research/alignment_sampling.py",
-			"bytes": 3892,
-			"sha256": "ce534cd18c644a2a0794c8a0842c3f0dfa2beb1ba3e5e9ee91c9bc145307b913",
+			"bytes": 3954,
+			"sha256": "734863b743ccdc13bb336df88bab6b80b3f982564e986eed278cf9ab69dc611b",
 			"sourceSha256": "a7f56d772a293a9b6de414c1a097beaada8b6bff8c94a10bab69df48bba89d2e"
 		},
 		{
 			"path": "research/alignment_sequence.py",
-			"bytes": 17403,
-			"sha256": "894ba75080174b72aec94b68d060178b4a8ec7927911f1b4a6cc8fe1f7eeec6e",
+			"bytes": 18974,
+			"sha256": "d1a44f45aa9e072e7c8ce7ab2918e145adf6b90f4e085539cb978812c74bc576",
 			"sourceSha256": "58d8fdd19f0be5128d1003186a394ebe6b68c072f2db8c6c6bdfe19d3598efb5"
 		},
 		{
@@ -180,8 +180,8 @@
 		},
 		{
 			"path": "research/extra_geometry.py",
-			"bytes": 3188,
-			"sha256": "29a46711c36f7b44e4d353588e6a6a67e727afd6dcca577a89327201119ec165",
+			"bytes": 3454,
+			"sha256": "42f3347c35faea2d84c00ae8a896cc7a1fd83287ccf64ab6e71d426374b6cd2d",
 			"sourceSha256": "29a46711c36f7b44e4d353588e6a6a67e727afd6dcca577a89327201119ec165"
 		},
 		{
@@ -198,8 +198,8 @@
 		},
 		{
 			"path": "research/extra_sampling.py",
-			"bytes": 1968,
-			"sha256": "1bcc95564d68299960b8a65b6f2ba68ae01bac7ed9ef6645165ee58d2f28ba9b",
+			"bytes": 2190,
+			"sha256": "6acfcbaeb1eaf51864e804c8727248e0468e6519b380183f428664b4098db2cd",
 			"sourceSha256": "1bcc95564d68299960b8a65b6f2ba68ae01bac7ed9ef6645165ee58d2f28ba9b"
 		},
 		{
@@ -246,8 +246,8 @@
 		},
 		{
 			"path": "research/face_detection.py",
-			"bytes": 2837,
-			"sha256": "bc8309dc645a06dd7c172a121d2465a36c02b80580d6e4a0540aebc7de2d01cc",
+			"bytes": 3003,
+			"sha256": "90850d934a3f3fd76d0884ebcbae447628b773646caace7d2ed6a5fd60a162d1",
 			"sourceSha256": "aafec85107876664bc82ef14c0602c5e5583a47729a0a5f42ac7509fb86c02d7"
 		},
 		{
@@ -342,8 +342,8 @@
 		},
 		{
 			"path": "research/facefitting_infer.py",
-			"bytes": 6316,
-			"sha256": "e50f0c5d5778b9effada264090074f0c4ee880dbf86fdfcf08b4955f56804563",
+			"bytes": 6353,
+			"sha256": "c1f95cf142a457bc9619811e8e99f8c74792964e2e210b3146a17c3fcf91d372",
 			"sourceSha256": "e50f0c5d5778b9effada264090074f0c4ee880dbf86fdfcf08b4955f56804563"
 		},
 		{
@@ -1579,8 +1579,8 @@
 		},
 		{
 			"path": "research/independent_session_cache.py",
-			"bytes": 2699,
-			"sha256": "00a6cb5c49921783a3f6ea786797cfd5d0e8b3a34fdb59e88b8fa46cd40581ae"
+			"bytes": 3107,
+			"sha256": "615064cf4f93e7dc551c63d99a300913b3688c8c6f8c85daff48de8610d52022"
 		},
 		{
 			"path": "research/independent_stage_runner.py",
@@ -1599,8 +1599,8 @@
 		},
 		{
 			"path": "research/tests/test_independent_session_cache.py",
-			"bytes": 4218,
-			"sha256": "bc9e41e7d2fe8474c9958779489875e05416eac8a381c502d12dcf1d039c6858"
+			"bytes": 5538,
+			"sha256": "acacb41a3d40e8ef7c8b3550a100feb42a98f1a598210b4f86046a8e38148de9"
 		},
 		{
 			"path": "research/tests/test_independent_worker.py",
@@ -1684,8 +1684,8 @@
 		},
 		{
 			"path": "research/body_skeleton_decode.py",
-			"bytes": 16818,
-			"sha256": "4936662e1c113f72398fc8dc65bc5fc3b0e955955d3a3d8983077be871a1d132"
+			"bytes": 16971,
+			"sha256": "33b077aaf20f5423fb533f4abf52c02ffbfd66afa46601eac340b2b652f68319"
 		},
 		{
 			"path": "research/body_longleg_state.py",
@@ -2289,8 +2289,8 @@
 		},
 		{
 			"path": "research/body_video_face_sequence.py",
-			"bytes": 9550,
-			"sha256": "2d3b0ff71c7ec96da46df38fbcaf2cf1810b8c8909671232cdfcaeec245724d3"
+			"bytes": 10308,
+			"sha256": "80e22cbe5881e13eb0da14d541759ca4e9ef45b1dc25a3f08d09a66c02ec286d"
 		},
 		{
 			"path": "research/manual_body_zoom_geometry.py",
@@ -2734,13 +2734,13 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 7340,
-			"sha256": "683ba9f3c25e9d781cfd20b6db8570f387fe8af6cb9a399a0c341d05a4afbb28"
+			"bytes": 7641,
+			"sha256": "349e94a4be352ef1e6d42ad3baeb6a0900eb62be7b03bb8456bfbd4d538453b6"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 3344,
-			"sha256": "b68564a4c573307b0e7cf34e61354a8319da016eab865044dc815873b8690c90"
+			"bytes": 3688,
+			"sha256": "bdaab78f37ae4d81ea7471bd605fde5015477a1b15abcb3bc3c0e94fa050351c"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 7240,
-			"sha256": "753f11092b448e9e850f94e8aef252db13b11defbe7f929778fea9a0dd4a4e2c"
+			"bytes": 9004,
+			"sha256": "44868c5f7816e8a49027b780ace835027ceb4d0b6eb4241d848ce779a9fe0ce4"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -2799,13 +2799,33 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 9563,
-			"sha256": "1681bcd9899b99f9e047ca120ae588a82ed11f6907fcdfe48e921235223aafa7"
+			"bytes": 23723,
+			"sha256": "6f3fd625a3e65320ec7cdddfbe9d068bac0440e8c6461e91dacd463ebf4247b1"
+		},
+		{
+			"path": "research/effect_focus.py",
+			"bytes": 9178,
+			"sha256": "b3c683a5117e1635ba3f995d12c5a911e850965dceb75353f744d8ef6775b79e"
+		},
+		{
+			"path": "research/tests/test_effect_focus.py",
+			"bytes": 8451,
+			"sha256": "da5ed7215bc0b5a1031d160a214520c34699d60cd4d7a73a27547a2b16c21d1d"
+		},
+		{
+			"path": "research/effect_detail.py",
+			"bytes": 4006,
+			"sha256": "60bbd23af8f8a38ddaf8bef7c4d2fe5bf79d2e50ba4f20d6a03fe176e908eb61"
+		},
+		{
+			"path": "research/tests/test_effect_detail.py",
+			"bytes": 4705,
+			"sha256": "54417ad499bd9cc8cb53616bd278f0c4af24187a900a8628d3397e349728967c"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 13716,
-			"sha256": "e04b2938fbfc3caa4c04b20cc6199164947274190027889fe527ed6730685a11"
+			"bytes": 28113,
+			"sha256": "b1ea6d85b5a3460e03ed7eabaad58f3d6460975fd5e0adaa0dad662aae8152c5"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -2824,18 +2844,18 @@
 		},
 		{
 			"path": "research/effect_face_camera.py",
-			"bytes": 8198,
-			"sha256": "90722aed2f7977a241de7bfd605a121d5ba9a213f8931ae92dcf5f1319794550"
+			"bytes": 9452,
+			"sha256": "235a8400b2e81327842276bbb346029c3add4345f5f40280a1d9595623ba1c6e"
 		},
 		{
 			"path": "research/tests/test_effect_face_camera.py",
-			"bytes": 5304,
-			"sha256": "8d7e195e66fa0ef379bb852ae7c618101edf09b8d57ebc210d060e67b3f527e6"
+			"bytes": 6986,
+			"sha256": "b9632f0049ce83248472ab1772842a3372932fb875b76bc04b795fb8a6ded73d"
 		},
 		{
 			"path": "research/effect_face_alignment.py",
-			"bytes": 4532,
-			"sha256": "7a0b74524501cbc5675c0256b6dd87dfa8f1de758ec6b423466fd90922150131"
+			"bytes": 5114,
+			"sha256": "0c60464aedfbbecedefbc9d721e62741200c64600b376381dc4454a74ec2b022"
 		},
 		{
 			"path": "research/effect_face_ssd.py",
@@ -2844,8 +2864,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_alignment.py",
-			"bytes": 6181,
-			"sha256": "ab3772d3f8c048860c19c02b1a6437ae3fadff6efa2fc79521a1d6f72decd683"
+			"bytes": 8713,
+			"sha256": "1fe848ea7df44783cbad0d271ece9cf752df8a8b1191d027b724df9c7975bb53"
 		},
 		{
 			"path": "research/tests/test_effect_face_partial.py",
@@ -2859,8 +2879,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_transform.py",
-			"bytes": 1794,
-			"sha256": "24eeb56961bb74384bd59ff65ccdc5ee060ac6d500afaa348a42e58f1455e0f8"
+			"bytes": 2991,
+			"sha256": "6de4b4d4fbd5854262393aa90b6b469292566cf4f7141f08a7a90e843cbee2b1"
 		},
 		{
 			"path": "research/effect_face_epnp.py",
@@ -2871,6 +2891,61 @@
 			"path": "research/tests/test_effect_face_epnp.py",
 			"bytes": 3546,
 			"sha256": "863c1f7cb0ee90539b11e6fd8964c4f6a074ce3a7f9b9d1c425da69b93c455ec"
+		},
+		{
+			"path": "research/effect_body_affinity.py",
+			"bytes": 4050,
+			"sha256": "9d4f4d37a738ec301fac9432339321cf5c328aeea8e8e24ea08474d7046c829e"
+		},
+		{
+			"path": "research/effect_body_peaks.py",
+			"bytes": 3877,
+			"sha256": "de4f0ed1b1deb958f8df6d17d141880e75dc94aab3e9a81ec98a9c4fca6ac907"
+		},
+		{
+			"path": "research/effect_body_pose.py",
+			"bytes": 10066,
+			"sha256": "6aeb1d8a98ec567920ea3c60fa41c7cc59df8554b92b9d639dad74cd2bda3e90"
+		},
+		{
+			"path": "research/effect_body_worker.py",
+			"bytes": 2807,
+			"sha256": "a89eeb9b13aaae233e8251d7a884bda7fb7bfa97735745c2d41255150760a6c2"
+		},
+		{
+			"path": "research/tests/test_effect_body_pose.py",
+			"bytes": 17117,
+			"sha256": "d15ccf257bef05e4c79021a4ec479e55ccd15094e0a9f20e0d937e9dc373140e"
+		},
+		{
+			"path": "research/effect_mesh.py",
+			"bytes": 4749,
+			"sha256": "945cdeda1223fc03d809e0b7f607e8d5656d617d30a07ecb76546fdcce05e314"
+		},
+		{
+			"path": "research/tests/test_effect_mesh.py",
+			"bytes": 12657,
+			"sha256": "044ef558df435cd6e2c518dfe651873ef4d8f579cb1f973df529042caad7ce92"
+		},
+		{
+			"path": "research/effect_avatar.py",
+			"bytes": 12481,
+			"sha256": "235450156844aba811735fef0acf739af73ce6dd96eb76df52663e0e80a53125"
+		},
+		{
+			"path": "research/tests/test_effect_avatar.py",
+			"bytes": 9100,
+			"sha256": "b0b56fa68d716371f54eb086ab0862aa1bac567ad16ab79712e61384fbe5d123"
+		},
+		{
+			"path": "research/face_windows.py",
+			"bytes": 5302,
+			"sha256": "1956d4be93d1ed3d938b9f754da3d2565ab50fa5779cc8456d16b582a151a384"
+		},
+		{
+			"path": "research/tests/test_face_windows.py",
+			"bytes": 3597,
+			"sha256": "e1de489e7ea8313f5b4b63944bfa9d8e4c9b5bba68d172e1b4728303a91583be"
 		}
 	],
 	"importPatches": [
@@ -3832,6 +3907,201 @@
 				"research/tests/test_effect_face_worker.py"
 			],
 			"reason": "Support optional SSD detection, 120 px acquisition, full and partial tracking, and calibrated projection in the effect worker."
+		},
+		{
+			"files": [
+				"research/alignment_sequence.py",
+				"research/effect_face_alignment.py",
+				"research/effect_face_worker.py",
+				"research/facefitting_infer.py",
+				"research/tests/test_effect_face_alignment.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Defer photo-only imports and tracker compilation, and allow the editor to initialize verified face models before receiving frame dimensions."
+		},
+		{
+			"files": [
+				"research/filter_portrait.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Match single-round portrait crop padding at frame boundaries in the independent mask worker."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Load the private effect detector, tracking heads and calibration together from a separate managed directory. Keep the base runtime and alignment assets unchanged."
+		},
+		{
+			"files": [
+				"research/body_skeleton_decode.py",
+				"research/effect_body_affinity.py",
+				"research/effect_body_peaks.py",
+				"research/effect_body_pose.py",
+				"research/effect_body_worker.py",
+				"research/tests/test_effect_body_pose.py"
+			],
+			"reason": "Decode and track the selected 18-joint target for effects with a separate verified pose pack. Leave the smart-body crop settings unchanged."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_focus.py",
+				"research/tests/test_effect_focus.py"
+			],
+			"reason": "Use a separate SSD2 detector and image-mode visibility checks for multi-subject follow cameras."
+		},
+		{
+			"files": [
+				"research/alignment_infer.py",
+				"research/effect_focus.py",
+				"research/tests/test_effect_focus.py"
+			],
+			"reason": "Enable optimized CPU alignment sessions for focus cameras and bound concurrent subject refinement in detector order."
+		},
+		{
+			"files": [
+				"research/alignment_sampling.py",
+				"research/alignment_sequence.py",
+				"research/extra_geometry.py",
+				"research/extra_sampling.py",
+				"research/effect_detail.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_detail.py"
+			],
+			"reason": "Separate video landmark tracking history from Extra256 display calibration and silhouette smoothing."
+		},
+		{
+			"files": [
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Expose the filtered binary silhouette before coverage weighting for projection effects."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Optionally tag both landmark slots with stable face IDs for background handoff."
+		},
+		{
+			"files": [
+				"research/effect_face_camera.py",
+				"research/tests/test_effect_face_camera.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Share scene-scale face calibration and vertical projection across sticker sequences."
+		},
+		{
+			"files": [
+				"research/effect_detail.py",
+				"research/effect_mesh.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Reconstruct the 248-point display mesh and retain uncorrected arcs when a detector slot is reused."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Share identity-aware camera poses with calibrated detail and mesh captures."
+		},
+		{
+			"files": [
+				"research/effect_body_pose.py",
+				"research/tests/test_effect_body_pose.py"
+			],
+			"reason": "Match projected raster edges and coarse-only recovery when the tracked crop is lost."
+		},
+		{
+			"files": [
+				"research/effect_avatar.py",
+				"research/effect_face_camera.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_avatar.py"
+			],
+			"reason": "Drive 3D avatar expressions and switch from detector to projected camera landmarks on tracked frames."
+		},
+		{
+			"files": [
+				"research/effect_avatar.py",
+				"research/independent_session_cache.py",
+				"research/tests/test_effect_avatar.py",
+				"research/tests/test_independent_session_cache.py"
+			],
+			"reason": "Use a bounded non-spinning CPU pool for avatar inference and keep serial sessions isolated."
+		},
+		{
+			"files": [
+				"research/effect_mesh.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Publish calibrated eye surfaces for up to five tracked effect subjects."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_focus.py"
+			],
+			"reason": "Orient the multi-face focus detector to the landscape input and use the same size for managed frame reads."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_mesh.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Publish all active face surfaces for multi-person masks while preserving the primary-only tint packet."
+		},
+		{
+			"files": [
+				"research/effect_body_pose.py",
+				"research/effect_body_worker.py",
+				"research/tests/test_effect_body_pose.py"
+			],
+			"reason": "Schedule paired skeleton refresh, overlap adjustment and delayed publication for dual tracking."
+		},
+		{
+			"files": [
+				"research/face_windows.py",
+				"research/face_detection.py",
+				"research/alignment_infer.py",
+				"research/body_video_face_sequence.py",
+				"research/alignment_sequence.py",
+				"research/extra_sampling.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_face_windows.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Use the video detector and partial alignment head for Lumi fill meshes. Fold bounded integer windows after model validation."
+		},
+		{
+			"files": [
+				"research/alignment_sequence.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_transform.py"
+			],
+			"reason": "Retain Lumi sampling matrices across model changes with separate full and partial anchor histories."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Allow one base camera with all published Lumi mesh slots."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Emit identified warp landmarks alongside all Lumi paint surfaces from a single capture."
 		}
 	],
 	"sourceWorkingTreeStatus": [

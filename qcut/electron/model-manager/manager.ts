@@ -50,6 +50,24 @@ export function packEntries({
 			return models.filter(({ member }) =>
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
+		case "effect-mesh":
+			return registry.support.filter(
+				({ id }) => id === "effect-mesh-calibration"
+			);
+		case "effect-liquify":
+			return registry.support.filter(
+				({ id }) => id === "effect-liquify-topology"
+			);
+		case "effect-avatar":
+		case "effect-detail":
+		case "effect-focus":
+		case "effect-body":
+			return models.filter(({ group }) => group === feature);
+		case "effect-face":
+			return [
+				...models.filter(({ group }) => group === feature),
+				...registry.support.filter(({ id }) => id === "effect-camera"),
+			];
 		case "filter-scenes":
 			return [
 				lookup({ id: "onnx-1aeb567d9d" }),
@@ -117,6 +135,13 @@ export function ensureFeature({
 		"filter-v50": 2,
 		"filter-v51": 10,
 		"filter-scenes": 2,
+		"effect-face": 5,
+		"effect-focus": 1,
+		"effect-detail": 1,
+		"effect-liquify": 1,
+		"effect-mesh": 1,
+		"effect-avatar": 1,
+		"effect-body": 2,
 	};
 	if (entries.length !== counts[feature])
 		throw new Error("Incomplete model pack definition");

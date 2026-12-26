@@ -55,7 +55,8 @@ def sample_bgr(*, frame, forward, size=(120, 120), profile="fast"):
     if (values.dtype != np.uint8 or values.ndim != 3 or values.shape[2] != 4 or
             not all(1 <= side <= 4096 for side in values.shape[:2]) or
             values.nbytes > 64 * 1024**2 or not isinstance(size, tuple) or len(size) != 2 or
-            not all(type(side) is int and 2 <= side <= 160 for side in size)):
+            not all(type(side) is int for side in size)
+            or (size != (256, 256) and not all(2 <= side <= 160 for side in size))):
         raise ValueError("bounded RGBA frame and sampling size required")
     if profile not in ('fast', 'ordinary'):
         raise ValueError('known alignment sampling profile required')

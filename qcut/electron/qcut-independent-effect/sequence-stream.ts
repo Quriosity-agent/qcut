@@ -1,3 +1,4 @@
+import { checkProfiles, type EffectSelection } from "./availability.js";
 import { ripple } from "./sequence-ripple.js";
 import { prepareSequenceMaterial, textureBytes } from "./sequence-material.js";
 import { advancedSequenceTime, shakeSequenceInput } from "./sequence-motion.js";
@@ -26,6 +27,7 @@ export type SequenceFiles = Pick<
 	| "sha256"
 > & {
 	singleFile?: boolean;
+	unnumberedFirst?: boolean;
 	fileNumbers?: readonly number[];
 	numberWidths?: readonly number[];
 	extension?: "png" | "jpg";
@@ -44,8 +46,9 @@ export function sequenceNames({
 		| "numberWidths"
 		| "extension"
 		| "singleFile"
+		| "unnumberedFirst"
 	>;
-}) {
+}): string[] {
 	const {
 		fileNumbers,
 		numberWidths,
@@ -57,13 +60,31 @@ export function sequenceNames({
 	} = profile;
 	if (extension !== "jpg" && extension !== "png")
 		throw new Error("Invalid texture sequence format.");
+	if (profile.unnumberedFirst) {
+		if (
+			profile.singleFile ||
+			fileNumbers ||
+			numberWidths ||
+			!Number.isSafeInteger(frames) ||
+			frames < 2 ||
+			frames > 65536 ||
+			!/^[a-zA-Z0-9_~-]+$/.test(prefix)
+		)
+			throw new Error("Invalid sequence lead frame.");
+		return [
+			prefix + "." + extension,
+			...sequenceNames({
+				profile: { ...profile, frames: frames - 1, unnumberedFirst: false },
+			}),
+		];
+	}
 	if (profile.singleFile) {
 		if (
 			frames !== 1 ||
 			fileNumbers ||
 			numberWidths ||
 			startIndex !== 0 ||
-			!/^[a-zA-Z0-9_-]+$/.test(prefix)
+			!/^[a-zA-Z0-9_~-]+$/.test(prefix)
 		)
 			throw new Error("Invalid static texture name.");
 		return [prefix + "." + extension];
@@ -157,12 +178,13 @@ function screenProfile({
 	};
 }
 
-export async function availableSequences() {
+export async function availableSequences(selection: EffectSelection = {}) {
 	const root = qcutManagedEffectPackageRoot();
-	const ready = new Set<string>();
-	if (!root) return ready;
-	await Promise.all(
-		SEQUENCE_PRESETS.map(async (profile) => {
+	if (!root) return new Set<string>();
+	return checkProfiles({
+		profiles: SEQUENCE_PRESETS,
+		selection,
+		check: async ({ profile }) => {
 			const material = profile.lut ?? profile.underlay;
 			if (material) {
 				const file = path.join(
@@ -184,10 +206,9 @@ export async function availableSequences() {
 			const available = await Promise.all(
 				variants.map((item) => isSequenceInstalled({ root, profile: item }))
 			);
-			if (available.every(Boolean)) ready.add(profile.kind);
-		})
-	);
-	return ready;
+			if (available.every(Boolean)) return profile.kind;
+		},
+	});
 }
 
 export async function loadVerifiedSequence({

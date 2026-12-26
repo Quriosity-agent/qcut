@@ -14,6 +14,7 @@ import {
 	handleEffectLabSearch,
 	type EffectLabHandlerDependencies,
 } from "../cli-handlers-effect-lab";
+import * as discovery from "../../../qcut-independent-effect/vignette-asset.js";
 import { formatCommandOutput } from "../cli-output-formatters";
 import { parseCliArgs } from "../cli";
 import type { CLIRunOptions } from "../cli-runner/types";
@@ -195,6 +196,75 @@ describe("effect-lab CLI", () => {
 		});
 	});
 
+	test("lists independent controls without probing packages or claiming availability", async () => {
+		const discover = vi.spyOn(discovery, "discoverIndependentEffects");
+		const print = vi.spyOn(console, "log").mockImplementation(() => {});
+		try {
+			const options = parseCliArgs([
+				"effect-lab",
+				"list-independent",
+				"--catalog-only",
+				"--query",
+				"马赛克",
+				"--limit",
+				"1",
+			]);
+			const result = await handleEffectLabList(options, dependencies());
+			expect(result.data).toMatchObject({
+				availabilityChecked: false,
+				matching: 3,
+				returned: 1,
+				effects: [
+					{
+						effectId: expect.any(String),
+						supported: null,
+						installed: null,
+						inputCount: 1,
+						adjustParameters: expect.any(Array),
+					},
+				],
+			});
+			expect(JSON.stringify(result.data)).not.toContain("unsupportedReason");
+			formatCommandOutput(options.command, result);
+			expect(print).toHaveBeenCalledWith(
+				expect.stringContaining("[unchecked]")
+			);
+			expect(discover).not.toHaveBeenCalled();
+		} finally {
+			print.mockRestore();
+			discover.mockRestore();
+		}
+	});
+	test.each([
+		"--supported-only",
+		"--installed-only",
+	])("rejects catalog-only with %s", async (flag) => {
+		const cmd = parseCliArgs([
+			"effect-lab",
+			"list-independent",
+			"--catalog-only",
+			flag,
+		]);
+		await expect(handleEffectLabList(cmd, dependencies())).rejects.toThrow(
+			/--catalog-only/
+		);
+	});
+	test("rejects the unchecked catalog flag outside independent listing", async () => {
+		const cmd = parseCliArgs(["effect-lab", "list", "--catalog-only"]);
+		await expect(handleEffectLabList(cmd, dependencies())).rejects.toThrow(
+			/list-independent/
+		);
+		const render = parseCliArgs([
+			"effect-lab",
+			"render-independent",
+			"--effect",
+			"马赛克",
+			"--catalog-only",
+		]);
+		await expect(
+			handleEffectLabRender(render, vi.fn(), dependencies())
+		).rejects.toThrow(/list-independent/);
+	});
 	test("routes independent commands without discovery or a package download", async () => {
 		const loadLibrary = vi.fn(async () => ({ effects: [], categories: [] }));
 		const inspectRuntime = vi.fn(async () => inspection());
@@ -209,6 +279,7 @@ describe("effect-lab CLI", () => {
 		expect(list.command).toBe("effect-lab-list-independent");
 		const result = await handleEffectLabList(list, deps);
 		expect(result.data).toMatchObject({
+			availabilityChecked: true,
 			matching: 3,
 			effects: expect.arrayContaining([
 				expect.objectContaining({ name: "马赛克", requiresAlgorithm: false }),

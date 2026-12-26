@@ -3,12 +3,18 @@ import { mapWithConcurrency } from "../../lib/map-with-concurrency.js";
 
 export function createFilterLabFrameStream({
 	frameBytes,
+	outputFrameBytes = frameBytes,
 	renderFrame,
 }: {
 	frameBytes: number;
+	outputFrameBytes?: number;
 	renderFrame: (input: { rgba: Buffer; index: number }) => Promise<Uint8Array>;
 }): Transform {
-	if (!Number.isSafeInteger(frameBytes) || frameBytes <= 0) {
+	if (
+		[frameBytes, outputFrameBytes].some(
+			(size) => !Number.isSafeInteger(size) || size <= 0
+		)
+	) {
 		throw new Error("Frame byte size must be a positive integer.");
 	}
 	let chunks: Buffer[] = [];
@@ -36,7 +42,7 @@ export function createFilterLabFrameStream({
 						rgba: buffer.subarray(item * frameBytes, (item + 1) * frameBytes),
 						index: frameIndex++,
 					});
-					if (result.byteLength !== frameBytes)
+					if (result.byteLength !== outputFrameBytes)
 						throw new Error("Native filter returned an invalid frame size.");
 					this.push(Buffer.from(result));
 				},

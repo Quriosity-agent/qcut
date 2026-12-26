@@ -174,7 +174,7 @@ path, or use a public/network URL that the model provider can read.
 | `edit` | Autoclip, upscale, motion, subtitles, cleanup, portrait, deflicker, stickers, sound search | `edit upscale --image img.png` |
 | `compose` | Snapshot, plan, validate, apply, render, and package multi-resource edits; `compose schema` prints the manifest format | `compose render --config edit.qcut-compose.json --output final.mp4` |
 | `filter-lab` | Browse, render, stack, and verify locally cached filters; QCut's own Metal renderer | `filter-lab render-independent --resource-id <id> -i in.png --output out.png` |
-| `effect-lab` | Search and render locally cached video effects | `effect-lab render --effect "胶片框" --input in.mp4 --output out.mp4` |
+| `effect-lab` | Discover and render [independent QCut effects](references/reference-labs-compose.md#independent-effects-for-agents) or use the native reference renderer | `effect-lab list-independent --query "迷茫" --json` |
 | `text-lab` | Browse and render cached flower text and text animations | `text-lab animations --slot loop --json` |
 | `sticker-lab` | Browse private local sticker reference batches | `sticker-lab search --query "安排" --json` |
 | `transition` | Inspect and render transitions through the local Jianying runtime | `transition render --preset <preset> --input-a a.mp4 --input-b b.mp4` |

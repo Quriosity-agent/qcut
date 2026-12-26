@@ -4,6 +4,7 @@ import {
 	cpSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
@@ -124,13 +125,17 @@ describe("body photo source-only assembly", () => {
 		).toThrow();
 	});
 
-	test("rejects a changed frozen engine override without falling back to the live video engine", () => {
+	test.each(
+		readdirSync(path.join(originalSource, "engine-overrides")).filter((file) =>
+			file.endsWith(".py")
+		)
+	)("rejects a changed frozen %s without falling back to the video engine", (name) => {
 		writeFileSync(
-			path.join(sourceRoot, "engine-overrides/algorithm_frame.py"),
-			"# changed sampling kernel\n"
+			path.join(sourceRoot, "engine-overrides", name),
+			"# changed frozen source\n"
 		);
 		expect(stage).toThrow(
-			"Body photo source integrity failed: engine/research/algorithm_frame.py"
+			"Body photo source integrity failed: engine/research/" + name
 		);
 		expect(() =>
 			readFileSync(path.join(destinationRoot, "source-manifest.json"))

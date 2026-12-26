@@ -1889,6 +1889,105 @@
 			"bytes": 175997079,
 			"asset": "skyseg.onnx",
 			"member": ""
+		},
+		{
+			"id": "onnx-0fdc623755",
+			"format": "onnx",
+			"label": "特效人脸检测 SSD",
+			"group": "effect-face",
+			"status": "validated",
+			"sha256": "0fdc623755dc1baea95fa2a5fafbc24c15ef4ed5d5bb91ecf6c1ada8578b3eb9",
+			"bytes": 66017,
+			"asset": "effect-face-ssd-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-4c669603bd",
+			"format": "onnx",
+			"label": "特效人脸初始化 120",
+			"group": "effect-face",
+			"status": "validated",
+			"sha256": "4c669603bd84ed82ea7c93c527099a68b7b19e134f3ea03f6f9f428a36d6c259",
+			"bytes": 925978,
+			"asset": "effect-face-seed-120.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-a031baf8a3",
+			"format": "onnx",
+			"label": "特效人脸跟踪 120",
+			"group": "effect-face",
+			"status": "validated",
+			"sha256": "a031baf8a3d518d270061b62c6dddca370db6e1ad051d3a6fd4e1dbd2c3fae5b",
+			"bytes": 1718787,
+			"asset": "effect-face-track-120.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-9bc304c0b6",
+			"format": "onnx",
+			"label": "特效局部人脸 120",
+			"group": "effect-face",
+			"status": "validated",
+			"sha256": "9bc304c0b66218a5cdbe7dbfaee6f92f4052314183d85208c2bd4f191f593a48",
+			"bytes": 925978,
+			"asset": "effect-face-partial-120.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-8d9f88403e",
+			"format": "onnx",
+			"label": "特效骨骼多人检测",
+			"group": "effect-body",
+			"status": "validated",
+			"sha256": "8d9f88403ef1caf1d7cc8ac41bd4711667592ff7ab5600bc416c694c657b1474",
+			"bytes": 538465,
+			"asset": "effect-body-coarse-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-968103b313",
+			"format": "onnx",
+			"label": "特效骨骼关节精修",
+			"group": "effect-body",
+			"status": "validated",
+			"sha256": "968103b31368330784fb391aba73a01aa5838670ca25e15509b1261756bf73aa",
+			"bytes": 936408,
+			"asset": "effect-body-refine-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-16a0cbac12",
+			"format": "onnx",
+			"label": "特效跟随运镜人脸检测",
+			"group": "effect-focus",
+			"status": "validated",
+			"sha256": "16a0cbac12e47b95d7ed245af17ced3d26d701ca8aaaafc0fb5e772e28d99bbc",
+			"bytes": 224774,
+			"asset": "effect-focus-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-5585b4a5f8",
+			"format": "onnx",
+			"label": "特效视频人脸精修",
+			"group": "effect-detail",
+			"status": "validated",
+			"sha256": "5585b4a5f8b7f8e6358ad1a5ef92d0d3cdda67d8603475bb7dd529c3646f8b3f",
+			"bytes": 2728010,
+			"asset": "effect-detail-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "onnx-5d3fc34a4e",
+			"format": "onnx",
+			"label": "特效三维头像表情驱动",
+			"group": "effect-avatar",
+			"status": "validated",
+			"sha256": "5d3fc34a4e4106dc3702a7625a95735970ca5183c283dd09945ad373fe3332ed",
+			"bytes": 3100555,
+			"asset": "effect-avatar-v1.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -1933,6 +2032,78 @@
 			"tag": "filter-scenes-v1.0.0",
 			"sha256": "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
 			"bytes": 175997079
+		},
+		{
+			"name": "effect-face-ssd-v1.onnx",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "0fdc623755dc1baea95fa2a5fafbc24c15ef4ed5d5bb91ecf6c1ada8578b3eb9",
+			"bytes": 66017
+		},
+		{
+			"name": "effect-face-seed-120.onnx",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "4c669603bd84ed82ea7c93c527099a68b7b19e134f3ea03f6f9f428a36d6c259",
+			"bytes": 925978
+		},
+		{
+			"name": "effect-face-track-120.onnx",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "a031baf8a3d518d270061b62c6dddca370db6e1ad051d3a6fd4e1dbd2c3fae5b",
+			"bytes": 1718787
+		},
+		{
+			"name": "effect-face-partial-120.onnx",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "9bc304c0b66218a5cdbe7dbfaee6f92f4052314183d85208c2bd4f191f593a48",
+			"bytes": 925978
+		},
+		{
+			"name": "effect-face-camera-v1.npz",
+			"tag": "effect-face-v1.0.0",
+			"sha256": "4bc58f1e2259b2b0b83f37ecc4ef2292c489c2f5b15beeddf3fd870be49fb5a5",
+			"bytes": 1322
+		},
+		{
+			"name": "effect-body-coarse-v1.onnx",
+			"tag": "effect-body-v1.0.0",
+			"sha256": "8d9f88403ef1caf1d7cc8ac41bd4711667592ff7ab5600bc416c694c657b1474",
+			"bytes": 538465
+		},
+		{
+			"name": "effect-body-refine-v1.onnx",
+			"tag": "effect-body-v1.0.0",
+			"sha256": "968103b31368330784fb391aba73a01aa5838670ca25e15509b1261756bf73aa",
+			"bytes": 936408
+		},
+		{
+			"name": "effect-focus-v1.onnx",
+			"tag": "effect-focus-v1.0.0",
+			"sha256": "16a0cbac12e47b95d7ed245af17ced3d26d701ca8aaaafc0fb5e772e28d99bbc",
+			"bytes": 224774
+		},
+		{
+			"name": "effect-detail-v1.onnx",
+			"tag": "effect-detail-v1.0.0",
+			"sha256": "5585b4a5f8b7f8e6358ad1a5ef92d0d3cdda67d8603475bb7dd529c3646f8b3f",
+			"bytes": 2728010
+		},
+		{
+			"name": "effect-liquify-v1.bin",
+			"tag": "effect-liquify-v1.0.0",
+			"sha256": "b10076001d4ccaedfe7c884b6b620a9828df03c21bf9aad8138902972f17cef8",
+			"bytes": 7470
+		},
+		{
+			"name": "effect-mesh-v1.bin",
+			"tag": "effect-mesh-v1.0.0",
+			"sha256": "f9371c2ad9d8d9da3a411f398cba5ea6ea57f25bd366cec1ed3f95507d8e4adf",
+			"bytes": 1072
+		},
+		{
+			"name": "effect-avatar-v1.onnx",
+			"tag": "effect-avatar-v1.0.0",
+			"sha256": "5d3fc34a4e4106dc3702a7625a95735970ca5183c283dd09945ad373fe3332ed",
+			"bytes": 3100555
 		}
 	],
 	"support": [
@@ -1944,6 +2115,27 @@
 			"member": "jianying-model-pytorch/onnx-phase4/shot/contract.json",
 			"offset": 687322,
 			"compressedBytes": 456
+		},
+		{
+			"id": "effect-camera",
+			"sha256": "4bc58f1e2259b2b0b83f37ecc4ef2292c489c2f5b15beeddf3fd870be49fb5a5",
+			"bytes": 1322,
+			"asset": "effect-face-camera-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-liquify-topology",
+			"sha256": "b10076001d4ccaedfe7c884b6b620a9828df03c21bf9aad8138902972f17cef8",
+			"bytes": 7470,
+			"asset": "effect-liquify-v1.bin",
+			"member": ""
+		},
+		{
+			"id": "effect-mesh-calibration",
+			"sha256": "f9371c2ad9d8d9da3a411f398cba5ea6ea57f25bd366cec1ed3f95507d8e4adf",
+			"bytes": 1072,
+			"asset": "effect-mesh-v1.bin",
+			"member": ""
 		}
 	]
 }

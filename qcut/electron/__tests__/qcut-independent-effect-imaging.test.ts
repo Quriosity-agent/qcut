@@ -50,7 +50,21 @@ ADBE_Opacity_0_1=${track},
 ["ADBE_IE_92959d1fb849aa97f8ff858-0001_0_0"]=${track},
 ["ADBE_IE_92959d1fb849aa97f8ff858-0004_0_1"]=${track}
 }`);
+const pivot = "{{{0,0,1,1},{0,21},{{0,0},{1080,1920}}}}";
+const corner = Buffer.from(`local ae_attribute={
+ADBE_IE_c252dda59e6a41e66335bc0_0002_0_0=${pivot},
+ADBE_IE_c252dda59e6a41e66335bc0_0003_0_1=${pivot},
+ADBE_Geometry2_0002_0_2=${pivot},
+ADBE_Geometry2_0003_0_3=${track},
+ADBE_Geometry2_0007_0_4=${track},
+ADBE_Optics_Compensation_0001_0_5=${track},
+ADBE_Optics_Compensation_0001_0_6=${track},
+ADBE_IE_5a1ff1b7caffac514aaba44_0001_0_7=${track},
+ADBE_IE_f27e10b94d011bf31c57ec1_0002_0_8=${track},
+ADBE_Scale_0_9=${track}
+}`);
 const animations = {
+	"corner-zoom": corner,
 	"water-ripple": ripple,
 	"water-swirl": swirl,
 	"spirit-echo": spirit,
@@ -104,6 +118,35 @@ describe("independent Seek imaging graphs", () => {
 			original: 0,
 			rendered: passes.length - 1,
 		});
+	});
+	it("pins opposite corners, compensates twice and applies a separable blur before stretching", () => {
+		const { clock, passes } = graph({
+			kind: "corner-zoom",
+			animation: corner,
+			values: [0, 0, 0, 0.25, 0.75],
+		});
+		expect(passes).toHaveLength(7);
+		expect(passes[2]).toMatchObject({
+			inputs: { u_Albedo: 2 },
+			uniforms: { optical_center: [0.25, 0.25] },
+		});
+		expect(passes.slice(3, 5).map((p) => p.uniforms.u_Angle)).toEqual([0, 90]);
+		const first = clock({ seconds: 0, duration: 2 });
+		expect(first[0]).toBeCloseTo(0.8);
+		expect(first[1]).toBeCloseTo(0.2);
+		expect(first.slice(6, 10)).toEqual([
+			expect.closeTo(1),
+			expect.closeTo(1),
+			0,
+			0,
+		]);
+		expect(clock({ seconds: 1.4, duration: 2 })).toEqual(
+			clock({ seconds: 1.4, duration: 2.8 })
+		);
+		expect(clock({ seconds: 1.4, duration: 6 })).not.toEqual(
+			clock({ seconds: 1.4, duration: 2 })
+		);
+		expect(() => graph({ kind: "corner-zoom" })).toThrow();
 	});
 	it("reconstructs the two averaged coefficients at full size before sharpening", () => {
 		const { passes } = graph({

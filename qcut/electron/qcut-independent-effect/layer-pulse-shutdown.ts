@@ -1,3 +1,4 @@
+import { luaRandom } from "./lua-random.js";
 import { fragment, historyStep, type Stage } from "./seek-graph.js";
 import { sourceOverStage } from "./source-composite.js";
 import type { PulseSeekMaterial } from "./layer-pulse-seek.js";
@@ -65,18 +66,15 @@ export function analogShutdown({
 		},
 		sourceOverStage({ layer: 4 }),
 	];
-	let seed = 1;
-	// Darwin Lua consumes two draws on each active update, even if the 30 Hz tick repeats.
-	const draw = ({ count }: { count: number }) => {
-		seed = (16807 * seed) % 2147483647;
-		return Math.floor((seed / 2147483647) * count);
-	};
+	let random = luaRandom();
+	// The controller consumes two draws per update, even when the 30 Hz tick repeats.
+	const draw = ({ count }: { count: number }) => Math.floor(random() * count);
 	let last: number[] = [];
 	const clock = (stamp: { seconds: number; duration: number }) => {
 		const move = step(stamp);
 		if (move === 1) return last;
 		if (!move) {
-			seed = 1;
+			random = luaRandom();
 			last = [0.1, 0.1, 0.1, 1, 0, 0, 0, 0];
 		}
 		const phase = shutdownPhase({ seconds: stamp.seconds, speed });

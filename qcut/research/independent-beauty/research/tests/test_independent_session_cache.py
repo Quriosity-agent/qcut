@@ -63,6 +63,26 @@ class SessionCacheTests(unittest.TestCase):
             self.assertEqual(create.call_args.kwargs['sess_options'].graph_optimization_level,
                              ort.SessionOptions().graph_optimization_level)
 
+    def test_worker_count_is_bounded_and_scoped_to_the_model_session(self):
+        import onnxruntime as ort
+        cache = sessions.SessionCache()
+        with patch.object(ort, 'InferenceSession', side_effect=lambda *a, **kw: object()) as create:
+            with sessions.reuse_sessions(cache=cache):
+                serial = sessions.cpu_session(data=b'model')
+                parallel = sessions.cpu_session(data=b'model', intra_threads=3)
+                self.assertIsNot(serial, parallel)
+                options = create.call_args.kwargs['sess_options']
+                self.assertEqual(options.intra_op_num_threads, 3)
+                self.assertEqual(options.inter_op_num_threads, 1)
+                self.assertEqual(options.get_session_config_entry('session.intra_op.allow_spinning'), '0')
+                self.assertIs(parallel, sessions.cpu_session(data=b'model', intra_threads=3))
+                self.assertIs(serial, sessions.cpu_session(data=b'model', intra_threads=1))
+                for invalid in (True, 0, -1, 1.0, '1', 5):
+                    with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                        sessions.cpu_session(data=b'model', intra_threads=invalid)
+        self.assertEqual(create.call_count, 2)
+        self.assertEqual(cache.snapshot()['hits'], 2)
+
     def test_budget_and_input_types_are_bounded(self):
         for arguments in ({'max_entries': 0}, {'max_entries': True}, {'max_entries': 33}, {'max_bytes': 0}):
             with self.subTest(arguments=arguments), self.assertRaises(ValueError):
