@@ -50,6 +50,7 @@ export function packEntries({
 			return models.filter(({ member }) =>
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
+		case "effect-focus":
 		case "effect-body":
 			return models.filter(({ group }) => group === feature);
 		case "effect-face":
@@ -125,6 +126,7 @@ export function ensureFeature({
 		"filter-v51": 10,
 		"filter-scenes": 2,
 		"effect-face": 5,
+		"effect-focus": 1,
 		"effect-body": 2,
 	};
 	if (entries.length !== counts[feature])
