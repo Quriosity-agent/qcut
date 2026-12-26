@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from algorithm_frame import resize_rgba
-from effect_body_pose import EffectPose, load_pose_models
+from effect_body_pose import EffectPose, PairedPose, load_pose_models
 from effect_face_worker import effect_algorithm_size, validate_size
 
 
@@ -23,7 +23,14 @@ def packet(*, result, size):
     return values.tobytes()
 
 
-def serve(*, source, sink, width, height, tracker):
+def paired_packet(*, results, size):
+    if len(results) > 2:
+        raise ValueError('too many skeletons for paired response')
+    slots = list(results) + [None] * (2 - len(results))
+    return b''.join(packet(result=target, size=size) for target in slots)
+
+
+def serve(*, source, sink, width, height, tracker, paired=False):
     validate_size(width, height)
     size = effect_algorithm_size(width=width, height=height, lumi=True, multi_face=True)
     while command := source.read(1):
@@ -37,7 +44,8 @@ def serve(*, source, sink, width, height, tracker):
                 raise EOFError('truncated effect skeleton frame')
             frame = np.frombuffer(data, np.uint8).reshape(h, w, 4)
             image = frame if (w, h) == size else resize_rgba(frame=frame, size=size)
-            sink.write(packet(result=tracker.update(algorithm=image), size=size))
+            result = tracker.update(algorithm=image)
+            sink.write(paired_packet(results=result, size=size) if paired else packet(result=result, size=size))
         else:
             raise ValueError('invalid effect skeleton command')
         sink.flush()
@@ -47,7 +55,11 @@ def main():
     root = Path(sys.argv[1])
     models = load_pose_models(root=root)
     source = sys.stdin.buffer
-    if sys.argv[2:] == ['--await-layout']:
+    args = sys.argv[2:]
+    paired = args[-1:] == ['--pair']
+    if paired:
+        args = args[:-1]
+    if args == ['--await-layout']:
         layout = source.read(4)
         if not layout:
             return
@@ -55,8 +67,9 @@ def main():
             raise EOFError('truncated effect skeleton layout')
         width, height = struct.unpack('<HH', layout)
     else:
-        width, height = map(int, sys.argv[2:])
-    serve(source=source, sink=sys.stdout.buffer, width=width, height=height, tracker=EffectPose(models=models))
+        width, height = map(int, args)
+    tracker = (PairedPose if paired else EffectPose)(models=models)
+    serve(source=source, sink=sys.stdout.buffer, width=width, height=height, tracker=tracker, paired=paired)
 
 
 if __name__ == '__main__':
