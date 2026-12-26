@@ -148,7 +148,11 @@ export function liquifyPass({
 	actions,
 	indices,
 	triples,
+	source = 0,
+	surface = -1,
 }: Layout & {
+	source?: number;
+	surface?: number;
 	graph: ReturnType<typeof layerGraph>;
 	indices: Uint16Array;
 	triples: Uint16Array;
@@ -161,7 +165,7 @@ export function liquifyPass({
 		indices: Buffer.from(ordered.buffer),
 	};
 	let present = 0;
-	let original = 0;
+	let original = source;
 	for (const slot of [0, 1]) {
 		original = graph.stage({
 			vertex,
@@ -170,7 +174,7 @@ export function liquifyPass({
 				body: "uniform sampler2D original; void main(){pixel=texture(original,vUv);}",
 			}),
 			uniforms: {},
-			inputs: { original, surface: -1 },
+			inputs: { original, surface },
 			clock: () => [
 				slot < present ? actions.length / actionStride : 0,
 				slot,
