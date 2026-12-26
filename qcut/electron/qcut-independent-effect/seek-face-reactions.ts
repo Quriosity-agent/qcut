@@ -143,4 +143,45 @@ export const FACE_REACTIONS: readonly SeekFaceProfile[] = [
 			},
 		],
 	},
+	{
+		"family": "face-prop",
+		"kind": "seek-face",
+		"effectId": "7395461451542007080",
+		"name": "迷茫",
+		"resourceId": "6979931594408595975",
+		"packageHash": "19618c1e22b607642e7b27dc2602832f",
+		"category": "31759",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_size",
+		"defaultValue": 0.5,
+		"secondarySlider": "effects_adjust_vertical_shift",
+		"secondaryDefault": 0.5,
+		"streams": [
+			{
+				"fps": 16,
+				"strips": [
+					{
+						"directory": "AmazingFeature/seq/a",
+						"prefix": "a_",
+						"digits": 1,
+						"width": 909,
+						"height": 262,
+						"frames": 32,
+						"size": 2188129,
+						"sha256":
+							"6d6a3fee0e8250912897e206144ebb5a15a4e621f776cc271f4476cd9a7efcce",
+					},
+				],
+			},
+		],
+		"rig": {
+			"offset": [-0.08, 3.31, -0.745],
+			"scale": [4.2, 4.2],
+			"clipOrigin": 0.5,
+			"follow": [0.1137484, 0.6572598],
+			"detector": "compact",
+		},
+	},
 ];
