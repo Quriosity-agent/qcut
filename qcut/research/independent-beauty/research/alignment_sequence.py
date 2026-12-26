@@ -13,7 +13,6 @@ from typing import NamedTuple
 import numpy as np
 
 from algorithm_frame import resize_rgba
-from align160_prepare import prepare_bgr
 from alignment_decode import decode, normalized
 from alignment_infer import Stage1
 from alignment_sampling import signed_input
@@ -205,6 +204,8 @@ class Sequence:
             if not isinstance(init, dict) or set(init) != expected_fields:
                 raise ValueError("explicit detection crop and compatible initialization fields required")
             bgr = np.ascontiguousarray(algorithm[:, :, :3][:, :, ::-1])
+            from align160_prepare import prepare_bgr
+
             prepared = prepare_bgr(source=bgr, call=init["call"])
             result["seed_crop"] = {"rect": prepared["post_crop_rect"], "resize": prepared["resize"],
                                    "forward": prepared["forward"].copy(), "inverse": prepared["inverse"].copy()}
