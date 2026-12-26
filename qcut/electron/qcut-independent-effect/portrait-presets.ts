@@ -1,3 +1,4 @@
+import { PORTRAIT_CLONES } from "./portrait-clone-presets.js";
 import { PORTRAIT_EDGES } from "./portrait-edge-presets.js";
 import { PORTRAIT_LAYERS } from "./portrait-layer-presets.js";
 import { PORTRAIT_OVERLAYS } from "./portrait-overlay-presets.js";
@@ -141,4 +142,5 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_LAYERS,
 	...PORTRAIT_VIDEOS,
 	...PORTRAIT_LUMI,
+	...PORTRAIT_CLONES,
 ] as const;
