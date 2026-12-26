@@ -1,3 +1,4 @@
+import { geometryFinished } from "./body-geometry.js";
 import { electricFinished } from "./body-electric.js";
 import {
 	checkProfiles,
@@ -170,6 +171,8 @@ export function openVisionSession({
 			return triggerFinished({ profile, values });
 		if (profile.kind === "body-mount" && profile.layout === "star")
 			return starFinished({ profile, values });
+		if (profile.kind === "body-geometry")
+			return geometryFinished({ profile, values, frameRate });
 		if (profile.kind === "body-electric")
 			return electricFinished({ profile, values, width, height });
 	})();
