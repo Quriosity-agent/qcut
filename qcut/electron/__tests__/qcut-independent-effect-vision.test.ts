@@ -464,6 +464,7 @@ describe("independent visual effects", () => {
 				"portrait-thermal",
 				"portrait-video",
 				"portrait-phantom",
+				"portrait-freeze",
 				"portrait-plume",
 			].includes(profile.kind);
 		expect(stubs.mask).toHaveBeenCalledWith(
