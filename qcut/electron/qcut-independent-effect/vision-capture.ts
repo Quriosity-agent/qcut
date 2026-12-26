@@ -24,6 +24,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "lumi-face" ||
 		(profile.kind === "portrait-stroke" && profile.short === 360) ||
+		(profile.kind === "portrait-pass" && profile.short === 360) ||
 		profile.kind === "portrait-lumi" ||
 		profile.kind === "face-caption" ||
 		(profile.kind === "portrait-clone" && profile.short === 360) ||
