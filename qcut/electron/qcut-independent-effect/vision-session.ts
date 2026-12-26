@@ -1,3 +1,4 @@
+import { matteOptions, type VisionProfile } from "./vision-capture.js";
 import { claimPortraitWorker } from "./vision-warmup.js";
 import { multiFaceEnabled } from "./multi-face.js";
 import { landmarkSize, landmarkSampler } from "./landmark-frame.js";
@@ -16,40 +17,6 @@ import { hasLumiHost } from "./lumi-host.js";
 import { openPortrait, portraitMaterial } from "./portrait-material.js";
 import { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import type { EffectSession } from "./session.js";
-
-type VisionProfile =
-	| (typeof LUMI_FACE_PROFILES)[number]
-	| (typeof FACE_PROP_PROFILES)[number]
-	| (typeof PORTRAIT_PROFILES)[number];
-
-function matteOptions({ profile }: { profile: VisionProfile }) {
-	if (
-		profile.kind === "lumi-face" ||
-		profile.kind === "portrait-lumi" ||
-		(profile.kind === "portrait-clone" && profile.short === 360) ||
-		profile.kind === "seek-face"
-	)
-		return { backend: "portrait-effect", short: 360 } as const;
-	if (profile.family === "face-prop")
-		return { backend: "portrait", short: 192 } as const;
-	if (
-		(profile.kind === "portrait-sequence" && profile.layout === "confetti") ||
-		(profile.kind === "portrait-layer" &&
-			(profile.layout === "flash" ||
-				profile.layout === "spin" ||
-				profile.layout === "rock"))
-	)
-		return { backend: "portrait-effect", short: 360 } as const;
-	switch (profile.kind) {
-		case "rgb-outline":
-		case "backdrop-trail":
-		case "portrait-overlay":
-		case "sound-wave":
-			return { backend: "portrait-effect", short: 360 } as const;
-		default:
-			return { backend: "portrait", short: 128 } as const;
-	}
-}
 
 // Match filter_portrait.prepare so the shader can compile during the first mask inference.
 export function portraitLayout({
@@ -133,10 +100,12 @@ export function openVisionSession({
 		throw new Error("Vision effects require input up to 1080p.");
 	const compact =
 		profile.kind === "seek-face" && profile.rig.detector === "compact";
+	const landmarksOnly =
+		profile.kind === "face-echo" || profile.kind === "face-caption";
 	const sameFrame =
+		landmarksOnly ||
 		profile.kind === "lumi-face" ||
-		profile.kind === "seek-face" ||
-		profile.kind === "face-echo";
+		(profile.kind === "seek-face" && profile.rig.detector !== "periodic");
 	const captureStart = sameFrame ? "timeline" : initialFrame;
 	const lifecycle = new AbortController();
 	const options = { width, height, signal: lifecycle.signal, values };
@@ -148,7 +117,7 @@ export function openVisionSession({
 		profile.family === "face-prop"
 			? startLandmarks({
 					multiFace: multiFaceEnabled({ effectId: profile.effectId }),
-					landmarksOnly: profile.kind === "face-echo",
+					landmarksOnly,
 					cameraLibrary,
 					lumi: sameFrame && !compact,
 					continuousDetection: compact,
