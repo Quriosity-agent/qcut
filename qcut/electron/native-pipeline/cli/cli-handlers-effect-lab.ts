@@ -134,12 +134,14 @@ function searchableText({
 }
 
 function effectRow({
+	catalogOnly = false,
 	independent = false,
 	effect,
 	categoryNames,
 }: {
 	effect: JianyingEffectDefinition;
 	independent?: boolean;
+	catalogOnly?: boolean;
 	categoryNames: Map<string, string[]>;
 }) {
 	return {
@@ -158,10 +160,10 @@ function effectRow({
 		],
 		defaultDurationMs: effect.defaultDurationMs,
 		access: effect.access,
-		supported: effect.supported,
-		unsupportedReason: effect.unsupportedReason,
+		supported: catalogOnly ? null : effect.supported,
+		unsupportedReason: catalogOnly ? undefined : effect.unsupportedReason,
 		requiresAlgorithm: effect.requiresAlgorithm,
-		installed: effect.installed,
+		installed: catalogOnly ? null : effect.installed,
 		downloadable: effect.downloadable,
 		adjustParameters: effect.adjustParameters,
 	};
@@ -314,6 +316,14 @@ async function browseEffects({
 	const query = options.query?.trim() ?? "";
 	if (requireQuery && !query) throw new Error("--query is required.");
 	const independent = options.command === "effect-lab-list-independent";
+	const catalogOnly = options.effectCatalogOnly === true;
+	const filterAvailability = options.installedOnly || options.supportedOnly;
+	if (catalogOnly && !independent)
+		throw new Error("--catalog-only requires effect-lab list-independent.");
+	if (catalogOnly && filterAvailability)
+		throw new Error(
+			"--catalog-only cannot be combined with --supported-only or --installed-only."
+		);
 	const library = independent
 		? independentEffectLibrary()
 		: await dependencies.loadLibrary();
@@ -343,11 +353,10 @@ async function browseEffects({
 		label: "--limit",
 		maximum: MAX_LIST_RESULTS,
 	});
-	const filterAvailability = options.installedOnly || options.supportedOnly;
 	// Count metadata matches before loading material bytes. Availability filters need every candidate.
 	const page = filterAvailability ? candidates : candidates.slice(0, limit);
 	const inspected =
-		independent && page.length
+		independent && !catalogOnly && page.length
 			? (
 					await discoverIndependentEffects({
 						effectIds: new Set(page.map(({ effectId }) => effectId)),
@@ -361,11 +370,14 @@ async function browseEffects({
 	);
 	const returned = matching
 		.slice(0, limit)
-		.map((effect) => effectRow({ effect, categoryNames, independent }));
+		.map((effect) =>
+			effectRow({ effect, categoryNames, independent, catalogOnly })
+		);
 
 	return {
 		success: true,
 		data: {
+			...(independent ? { availabilityChecked: !catalogOnly } : {}),
 			total: library.effects.length,
 			matching: filterAvailability ? matching.length : candidates.length,
 			returned: returned.length,
@@ -432,6 +444,8 @@ export async function handleEffectLabRender(
 	dependencies: EffectLabHandlerDependencies = DEFAULT_DEPENDENCIES,
 	signal?: AbortSignal
 ): Promise<CLIResult> {
+	if (options.effectCatalogOnly)
+		throw new Error("--catalog-only requires effect-lab list-independent.");
 	const independent = options.command === "effect-lab-render-independent";
 	const effectInputs = options.effectInputs?.map((file) => {
 		if (!file.trim()) throw new Error("Empty --effect-input path.");
