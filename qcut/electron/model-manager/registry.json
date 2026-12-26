@@ -1955,6 +1955,17 @@
 			"bytes": 936408,
 			"asset": "effect-body-refine-v1.onnx",
 			"member": ""
+		},
+		{
+			"id": "onnx-16a0cbac12",
+			"format": "onnx",
+			"label": "特效跟随运镜人脸检测",
+			"group": "effect-focus",
+			"status": "validated",
+			"sha256": "16a0cbac12e47b95d7ed245af17ced3d26d701ca8aaaafc0fb5e772e28d99bbc",
+			"bytes": 224774,
+			"asset": "effect-focus-v1.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -2041,6 +2052,12 @@
 			"tag": "effect-body-v1.0.0",
 			"sha256": "968103b31368330784fb391aba73a01aa5838670ca25e15509b1261756bf73aa",
 			"bytes": 936408
+		},
+		{
+			"name": "effect-focus-v1.onnx",
+			"tag": "effect-focus-v1.0.0",
+			"sha256": "16a0cbac12e47b95d7ed245af17ced3d26d701ca8aaaafc0fb5e772e28d99bbc",
+			"bytes": 224774
 		}
 	],
 	"support": [
