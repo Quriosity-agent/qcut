@@ -326,6 +326,7 @@ describe("independent visual effects", () => {
 			expect(noFace.has(profile.effectId)).toBe(
 				profile.kind !== "face-projection" &&
 					profile.kind !== "face-lens" &&
+					profile.kind !== "portrait-billboard" &&
 					profile.kind !== "face-card" &&
 					profile.kind !== "portrait-angel" &&
 					profile.kind !== "body-geometry" &&
