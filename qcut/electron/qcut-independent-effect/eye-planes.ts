@@ -5,6 +5,7 @@ import {
 	type Layout,
 } from "./face-prop-transform.js";
 import { layerShader, type LayerGraph } from "./layer-composition.js";
+import { streamIndex } from "./seek-stream.js";
 import { eyeGlow } from "./eye-glow.js";
 import { fragment } from "./seek-graph.js";
 
@@ -57,6 +58,21 @@ export function heartPlanes({
 				placement,
 			}).rows
 	);
+}
+export function heartFrame({
+	seconds,
+	speed,
+}: {
+	seconds: number;
+	speed: number;
+}) {
+	// AnimSeq quantizes the source timestamp before applying the Lua rate.
+	return streamIndex({
+		seconds,
+		speed: 0.25 + 0.75 * speed,
+		frames: 7,
+		fps: 30,
+	});
 }
 export function heartMaterial({
 	graph,
@@ -129,7 +145,7 @@ export function heartMaterial({
 			seconds: number;
 		}) {
 			planes = heartPlanes({ sample, width, height, size });
-			return seconds * (0.25 + 0.75 * speed);
+			return heartFrame({ seconds, speed });
 		},
 	};
 }
