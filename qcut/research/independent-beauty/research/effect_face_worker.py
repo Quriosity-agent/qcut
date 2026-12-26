@@ -233,15 +233,16 @@ def tracked_packets(*, subjects, cameras, camera, width, height, count):
 def track_header(subjects):
     import struct
 
+    # Zero is the empty slot, including when the tracker assigns subject zero.
     tags = [s["identifier"] + 1 for s in subjects]
-    if len(tags) > 2 or len(set(tags)) != len(tags) or any(not 0 < k <= 0xffffffff for k in tags):
+    if any(not 0 < k <= 0xffffffff for k in tags):
         raise ValueError("invalid tracked face identifiers")
     return struct.pack("<II", *(tags + [0] * (2 - len(tags))))
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
           encode=None, track_ids=False):
-    if track_ids and (not multi_face or camera is not None or encode is not None):
+    if track_ids and (not multi_face or encode is not None):
         raise ValueError("tracked identifiers require the two-face landmark protocol")
     cameras = {}
     previous = None
@@ -305,7 +306,7 @@ def read_layout(*, source):
         raise EOFError("truncated capture layout")
     width, height, flags = struct.unpack("<HHB", data)
     validate_size(width, height)
-    if flags > 63 or flags & 6 == 6 or (flags & 32 and flags & 24 != 24):
+    if flags > 63 or flags & 6 == 6 or (flags & 32 and not flags & 8):
         raise ValueError("invalid capture flags")
     return width, height, dict(timeline=bool(flags & 1), lumi=bool(flags & 2),
                                continuous_detection=bool(flags & 4), multi_face=bool(flags & 8),
