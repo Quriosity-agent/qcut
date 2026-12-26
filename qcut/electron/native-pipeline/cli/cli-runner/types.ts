@@ -162,6 +162,7 @@ export interface CLIRunOptions {
 	installedOnly?: boolean;
 	supportedOnly?: boolean;
 	effectAdjustments?: string[];
+	effectInputs?: string[];
 	referenceModel?: string;
 	referenceStrength?: number;
 	// autoclip options
