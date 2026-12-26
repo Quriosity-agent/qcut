@@ -19,22 +19,27 @@ function indices({ profile, seconds }: { profile: Pair; seconds: number }) {
 	);
 }
 
-export function bodyScale() {
+export function bodyAverage() {
 	const weight = 0.99;
 	const history = new Float64Array(5);
 	const norm = (1 - weight ** history.length) / (1 - weight);
 	let sum = 0,
 		cursor = 0;
 
-	return ({ rect }: BodyPose) => {
-		const value = 1 / Math.sqrt(rect.width * rect.height);
+	return ({ value }: { value: number }) => {
 		sum =
 			(sum - history[cursor] * weight ** (history.length - 1)) * weight + value;
 		history[cursor] = value;
 		cursor = (cursor + 1) % history.length;
 
-		return norm / sum;
+		return sum / norm;
 	};
+}
+
+export function bodyScale() {
+	const average = bodyAverage();
+	return ({ rect }: BodyPose) =>
+		1 / average({ value: 1 / Math.sqrt(rect.width * rect.height) });
 }
 
 export function dancerMotion({
