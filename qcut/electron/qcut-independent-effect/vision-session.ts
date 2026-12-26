@@ -191,6 +191,7 @@ export function openVisionSession({
 	const cameraOverlay = requiresBodyCamera({ profile });
 	const sameFrame =
 		cameraOverlay ||
+		profile.kind === "face-scene" ||
 		landmarksOnly ||
 		profile.kind === "lumi-face" ||
 		(profile.kind === "seek-face" && profile.rig.detector !== "periodic");
@@ -209,6 +210,8 @@ export function openVisionSession({
 			focus = startFocus({ ...options, detail: profile.layout === "push" });
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
+				sceneCamera:
+					profile.kind === "face-scene" ? profile.sceneCamera : undefined,
 				trackIds: tagged,
 				multiFace:
 					tagged ||
