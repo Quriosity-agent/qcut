@@ -248,4 +248,82 @@ export const PORTRAIT_CLONES = [
 			},
 		],
 	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-clone",
+		"effectId": "7399499025621191971",
+		"name": "分身 III",
+		"resourceId": "7281245666309837349",
+		"packageHash": "9e7dada07cd93c842967a0c4c83ebfd3",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.3,
+		"secondarySlider": "effects_adjust_blur",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_intensity",
+				"defaultValue": 0.5,
+			},
+		],
+		"layout": "twin",
+		"short": 360,
+		"script": {
+			"segments": [
+				"AmazingFeature",
+				"effects",
+				"lumi_matting",
+				"lua",
+				"SeekModeScript.lua",
+			],
+			"size": 16979,
+			"sha256":
+				"cb543a78e2db243320d9726f9e7d7c50835773542468e540b58d5beeb1c5b5b4",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"7afb524c25f4d2ce106cbbbf8bf6304f",
+					"shaderGLES",
+					"bb8b673490315e9052c4f43e7a0d6740.frag",
+				],
+				"size": 2228,
+				"sha256":
+					"b179b225788647cab4bd7424826e05d13e34d8c2e70949c723ef723057753aa2",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"1b4c5363435765331f836584536bc9c4",
+					"shaderGLES",
+					"c5b3a56aa31680fdf5f617328e1473c2.frag",
+				],
+				"size": 2628,
+				"sha256":
+					"0f91c53369743d885d2b02be03e10a440244b1a6d655af425490f16b09776d24",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"6f29b6645c0da4056a12f69a6f478566",
+					"shaderGLES",
+					"01f0763cf95d92b5ef7a822409e47720.frag",
+				],
+				"size": 634,
+				"sha256":
+					"a18c35c6858cac365537b63d82ff1ba0e44525c43d059cfb33f7efdd12994493",
+			},
+		],
+		"images": [],
+	},
 ] as const;
