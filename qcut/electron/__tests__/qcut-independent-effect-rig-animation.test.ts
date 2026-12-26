@@ -6,7 +6,10 @@ import {
 	rigClip,
 } from "../qcut-independent-effect/rig-animation.js";
 import { rigAncestor } from "../qcut-independent-effect/rig-binding.js";
-import { ensembleSettings } from "../qcut-independent-effect/rig-ensemble.js";
+import {
+	accessoryFrame,
+	ensembleSettings,
+} from "../qcut-independent-effect/rig-ensemble.js";
 import { HEAD_RIGS } from "../qcut-independent-effect/head-rig-presets.js";
 
 function joint({ parent }: { parent?: number } = {}) {
@@ -35,6 +38,20 @@ function animation() {
 	return { node, advance };
 }
 describe("bound accessory animation", () => {
+	it("uses the face preroll for the painted texture sequence independently of animator speed", () => {
+		const profile = HEAD_RIGS.find((p) => p.layout === "temper");
+		if (!profile) throw new Error("Missing sequence rig");
+		const [track] = profile.streams;
+		expect(
+			[0, 1 / 24, 4 / 24, 31 / 24, 35 / 24, 36 / 24, 2].map((seconds) =>
+				accessoryFrame({ seconds, track })
+			)
+		).toEqual([6, 7, 11, 44, 49, 1, 16]);
+		expect(
+			ensembleSettings({ profile, values: [1, 0.5, 0.5, 1, 0, 1] })
+		).toMatchObject({ amount: 8, x: 0, y: 0, size: 1.5, speed: 2.5 });
+		expect(profile.paint?.filter((p) => p.sequence)).toHaveLength(1);
+	});
 	it("interpolates uneven keys with antipodal rotations and clamps at both ends", () => {
 		const node = joint();
 		sampleRig({ node, track, seconds: -0.5 });
