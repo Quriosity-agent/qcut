@@ -197,7 +197,8 @@ describe("independent visual effects", () => {
 		const noFace = await availableVision();
 		for (const profile of PORTRAIT_PROFILES)
 			expect(noFace.has(profile.effectId)).toBe(
-				profile.kind !== "portrait-angel" &&
+				profile.kind !== "face-lens" &&
+					profile.kind !== "portrait-angel" &&
 					profile.kind !== "body-geometry" &&
 					(profile.kind !== "body-anchor" || profile.layout !== "heart") &&
 					!(
