@@ -125,12 +125,18 @@ export function createWarpMesh({
 	height,
 	template,
 	compact = false,
-}: Dimensions & { template: WarpTemplate; compact?: boolean }) {
+	stabilized = true,
+}: Dimensions & {
+	template: WarpTemplate;
+	compact?: boolean;
+	stabilized?: boolean;
+}) {
 	// The 48-segment layout does not run the 75-point background history or the loss ramp.
 	const outer = compact ? 8 : 10,
 		inner = compact ? 48 : 60;
 	const yawLimit = compact ? 2 : 1;
-	const background = compact ? undefined : backgroundWarp({ width, height });
+	const background =
+		compact || !stabilized ? undefined : backgroundWarp({ width, height });
 	let previous: Buffer | undefined;
 	let missing = 0;
 	function release() {
@@ -192,7 +198,9 @@ export function createWarpMesh({
 			input: features,
 			field: template.boundary,
 		});
-		const result = background?.apply({ grid, support, values }) ?? values;
+		const result =
+			background?.apply({ grid, support, values, trackId: sample?.trackId }) ??
+			values;
 		const columns = x.length;
 		missing = 0;
 		previous = packWarp({
@@ -204,5 +212,8 @@ export function createWarpMesh({
 		});
 		return previous;
 	}
-	return { next, fading: () => !compact && Boolean(previous) && missing < 4 };
+	return {
+		next,
+		fading: () => !!background && Boolean(previous) && missing < 4,
+	};
 }
