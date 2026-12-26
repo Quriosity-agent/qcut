@@ -10,7 +10,7 @@ import {
 	type FollowFace,
 	type CropSettings,
 } from "./follow-crop.js";
-import type { FollowProfile } from "./follow-presets.js";
+import type { ImageFollowProfile as FollowProfile } from "./follow-presets.js";
 
 function channel({
 	text,
