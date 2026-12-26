@@ -147,7 +147,11 @@ async function streamEffect({
 	let audio: Awaited<ReturnType<typeof openPlayerAudio>>;
 	try {
 		decode.process.stdin.end();
-		session = await openEffectSession({ settings: request, signal: active });
+		session = await openEffectSession({
+			settings: request,
+			signal: active,
+			forwardOnly: true,
+		});
 		const bass = request.definition.effectId === BASS_EFFECT_ID;
 		audio =
 			bass || request.definition.effectId === PLAYER_EFFECT_ID
