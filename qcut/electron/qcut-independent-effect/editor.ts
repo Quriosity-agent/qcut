@@ -320,7 +320,12 @@ export function createEditorEffectRenderer() {
 			}
 			recent.clear();
 			requireContinuity({ layers, retained, nextFrames });
-			await release({ except: retained });
+			// A restart at frame zero must drop the previous tracker, including a completed one-shot.
+			const continuing = new Set(retained);
+			for (const { key, history, frame } of layers) {
+				if (history && frame === 0) continuing.delete(key);
+			}
+			await release({ except: continuing });
 			const result = await layers.reduce<Promise<Uint8Array>>(
 				async (
 					pending,
@@ -331,6 +336,7 @@ export function createEditorEffectRenderer() {
 					const session =
 						sessions.get(key) ??
 						(await openEffectSession({
+							forwardOnly: !!history,
 							settings,
 							signal: controller.signal,
 							initialFrame: "timeline",
