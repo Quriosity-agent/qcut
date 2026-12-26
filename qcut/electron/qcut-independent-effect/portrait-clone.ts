@@ -64,7 +64,8 @@ export function fanTime({
 	seconds: number;
 	speed: number;
 }) {
-	const scale = 3 * (1.1 - Math.fround(speed));
+	// Slider events keep double precision. Only the authored span vector is float32.
+	const scale = 3 * (1.1 - speed);
 	const span = Math.fround(0.2),
 		middle = Math.fround(0.065);
 	const time =
