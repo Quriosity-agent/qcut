@@ -1,7 +1,7 @@
 import { hostTimestamp } from "./effect-clock.js";
 import type { BodyAnchor } from "./body-anchor-presets.js";
 import type { BodyPose } from "./effect-pose.js";
-import { effectControls } from "./profiles.js";
+import { bodyControls } from "./body-controls.js";
 import { streamIndex, type TextureSequence } from "./seek-stream.js";
 
 type Setup = {
@@ -11,21 +11,6 @@ type Setup = {
 	frameRate: number;
 	values: readonly (number | undefined)[];
 };
-
-function bodyControls({ profile, values }: Pick<Setup, "profile" | "values">) {
-	const controls = effectControls({ profile });
-	const sliders = new Map(
-		controls.map(({ key, defaultValue }, i) => [key, values[i] ?? defaultValue])
-	);
-	const { rig } = profile;
-	return {
-		speed: (sliders.get("effects_adjust_speed") ?? 1 / 3) * 1.5 + 0.5,
-		size: rig.size * ((sliders.get("effects_adjust_size") ?? 0.5) + 0.5),
-		shift:
-			rig.shift + (sliders.get("effects_adjust_vertical_shift") ?? 0.5) - 0.5,
-		hue: sliders.get("effects_adjust_color") ?? 1,
-	};
-}
 
 // Extrapolate inside the 200 ms preroll before subtracting it. Rounding
 // the difference first can make the layer visible one frame too early.
@@ -71,6 +56,10 @@ function bodyAnimation({
 	let last = -1;
 	function playhead({ now }: { now: number }) {
 		switch (layout) {
+			case "broken":
+				return now % (length + 1);
+			case "tail":
+				return now % length;
 			case "butterfly":
 				return Math.min(now, length - 0.1);
 			case "demon":
@@ -129,7 +118,15 @@ export function createBodyMotion({
 	values,
 }: Setup) {
 	const { layout, rig } = profile;
-	const { speed, size, hue, shift } = bodyControls({ profile, values });
+	const {
+		speed,
+		size: amount,
+		hue,
+		shift: offset,
+	} = bodyControls({ profile, values });
+	const tail = layout === "tail";
+	const size = tail ? amount - 0.4 : rig.size * amount;
+	const shift = tail ? 0.4 * offset : rig.shift + offset;
 	const animate = bodyAnimation({ profile, frameRate, speed });
 	const strip = profile.streams[0].strips[0];
 	const extent = Math.max(strip.width, strip.height);
@@ -167,11 +164,11 @@ export function createBodyMotion({
 			indices,
 			overlay,
 			clock: [
-				(1 + x) * 0.5,
+				(1 + x + (tail ? sx * stretch * 0.5 : 0)) * 0.5,
 				(1 + y + shift * scale) * 0.5,
 				draw ? sx * stretch : 0,
 				sy * stretch,
-				front ? 0 : 1,
+				layout === "broken" ? 1 : tail || front ? 0 : 1,
 				hue,
 			],
 		};
