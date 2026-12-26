@@ -67,6 +67,44 @@ export function selectStrip({
 	if (aspect > 6 / 7) return strips[0];
 	return aspect > 9 / 14 ? strips[1] : strips[3];
 }
+// Alternating time seeks keep two frame tables per player. Skipped invisible
+// updates and backward seeks can leave both pointing in the same direction.
+export function alternatingPlayback({
+	frames,
+	fps,
+}: {
+	frames: number;
+	fps: number;
+}) {
+	const duration = Math.fround(frames / fps);
+	if (
+		!Number.isSafeInteger(frames) ||
+		frames < 1 ||
+		!(duration > 0) ||
+		!Number.isFinite(duration)
+	)
+		throw new RangeError("Invalid sequence duration.");
+	let last = 0;
+	let reverse: boolean | undefined;
+	let pending = false;
+	return ({ seconds }: { seconds: number }) => {
+		if (!Number.isFinite(seconds) || seconds < 0)
+			throw new RangeError("Invalid sequence time.");
+		const cycle = Math.floor(seconds / duration + 1e-6);
+		if (reverse === undefined) {
+			reverse = cycle % 2 === 1;
+			pending = !reverse;
+		}
+		if (cycle > last && (cycle - last) % 2 === 1) {
+			reverse = pending;
+			pending = cycle % 2 === 0;
+		}
+		last = cycle;
+		const offset = Math.floor((seconds * frames) / duration + 1e-6) % frames;
+		return reverse ? frames - 1 - offset : offset;
+	};
+}
+
 export function streamIndex({
 	seconds,
 	fps,
