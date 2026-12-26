@@ -76,11 +76,13 @@ function paths() {
 }
 
 function open({
+	sceneCamera,
 	lumi = false,
 	continuousDetection = false,
 	landmarksOnly = false,
 	timeoutMs = 2000,
 }: {
+	sceneCamera?: "sprite" | "vertical" | "portrait";
 	lumi?: boolean;
 	continuousDetection?: boolean;
 	landmarksOnly?: boolean;
@@ -92,6 +94,8 @@ function open({
 		height: 1,
 		signal: control.signal,
 		paths: paths(),
+		sceneCamera,
+		initialFrame: sceneCamera ? "timeline" : "native",
 		lumi,
 		continuousDetection,
 		landmarksOnly,
@@ -108,6 +112,30 @@ function open({
 }
 
 describe("landmark session isolation", () => {
+	it.each([
+		["sprite", 67],
+		["vertical", 131],
+		["portrait", 195],
+	] as const)("defers the %s scene projection with its own tracking layout", async (sceneCamera, layout) => {
+		expect(() => open({ sceneCamera, lumi: true })).toThrow("calibrated");
+		writeFileSync(join(root, "effect-face-camera-v1.npz"), "geometry");
+		expect(() =>
+			open({ sceneCamera, lumi: true, landmarksOnly: true })
+		).toThrow("calibrated");
+		expect(() => open({ sceneCamera })).toThrow("calibrated");
+		prepareLandmarks({ paths: paths() });
+		const first = open({ lumi: true, sceneCamera });
+		expect(await first.layout()).toBe(layout);
+		const pose = await first.read();
+		await first.close();
+		const different = open({
+			lumi: true,
+			sceneCamera: sceneCamera === "vertical" ? "sprite" : "vertical",
+		});
+		expect((await different.read())?.y).not.toBe(pose?.y);
+		await different.close();
+	});
+
 	it("reserves the camera-capable process for 2D work without appending a transform", async () => {
 		writeFileSync(join(root, "effect-face-camera-v1.npz"), "geometry");
 		prepareLandmarks({ paths: paths() });
