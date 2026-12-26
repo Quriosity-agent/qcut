@@ -2739,8 +2739,8 @@
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 3344,
-			"sha256": "b68564a4c573307b0e7cf34e61354a8319da016eab865044dc815873b8690c90"
+			"bytes": 3688,
+			"sha256": "bdaab78f37ae4d81ea7471bd605fde5015477a1b15abcb3bc3c0e94fa050351c"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 7876,
-			"sha256": "6429f4645d6b9be00a73711fd71d0c3a4c3697f4ea05ebc0845e2c92b06136f8"
+			"bytes": 9004,
+			"sha256": "44868c5f7816e8a49027b780ace835027ceb4d0b6eb4241d848ce779a9fe0ce4"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 15806,
-			"sha256": "ba623fff6e89f3c427755019d2848f17cb0253c63736183ff90ea0ac9d84b3d9"
+			"bytes": 16537,
+			"sha256": "a353627ccb4c13d786afb3bd32ece16a38e5d824bdb0464199f9a3e1de9e9afb"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2824,8 +2824,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 23796,
-			"sha256": "51732e75169a1278c7187422b2f1a478af2420f39042e2a1b4638a4abb8b9b15"
+			"bytes": 25897,
+			"sha256": "bdae5ceaf3fa175a8e350c7f532999defa62b055f60f7c3bd532bc3e51f1f3b0"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -3941,6 +3941,20 @@
 				"research/tests/test_effect_detail.py"
 			],
 			"reason": "Separate video landmark tracking history from Extra256 display calibration and silhouette smoothing."
+		},
+		{
+			"files": [
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Expose the filtered binary silhouette before coverage weighting for projection effects."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Optionally tag both landmark slots with stable face IDs for background handoff."
 		}
 	],
 	"sourceWorkingTreeStatus": [
