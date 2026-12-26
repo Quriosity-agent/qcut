@@ -404,10 +404,12 @@ def main():
     if "--avatar-models" in flags:
         from effect_avatar import AvatarReader, avatar_folder
 
-        folder = avatar_folder(flags=flags)
+        compact = flags[5:6] == ["--avatar-compact"]
+        folder = avatar_folder(flags=flags[:5] + flags[6:] if compact else flags)
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
-        camera = capture_camera(flags=flags, root=model_root, width=w, height=h, scene=None)
+        camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
+                                scene="avatar-compact" if compact else None)
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, model_root=model_root)
         size = effect_algorithm_size(width=w, height=h, lumi=True)
         avatar = AvatarReader(folder=folder, detect=detect, camera=camera, size=size, width=w, height=h)
