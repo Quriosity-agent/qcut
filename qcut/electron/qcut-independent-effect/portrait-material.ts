@@ -6,6 +6,7 @@ import { portraitNeonGraph } from "./portrait-neon.js";
 import { bodyGeometryGraph } from "./body-geometry.js";
 import { portraitArcGraph } from "./portrait-arc.js";
 import { portraitScanGraph } from "./portrait-scan.js";
+import { portraitAngelGraph } from "./portrait-angel.js";
 import { bodyWaveGraph } from "./body-wave.js";
 import { bodyMountGraph } from "./body-mount.js";
 import { bodyPairGraph } from "./body-pair.js";
@@ -72,7 +73,7 @@ export async function portraitMaterial({
 			: "images" in profile
 				? profile.images
 				: [];
-	const [script, shaders, pixels, sequences, validClips, controller] =
+	const [script, shaders, pixels, sequences, validClips, controller, mesh] =
 		await Promise.all([
 			load(profile.script),
 			Promise.all(profile.shaders.map(load)),
@@ -80,8 +81,10 @@ export async function portraitMaterial({
 			"streams" in profile ? hasTextureSequences({ profile }) : true,
 			"clips" in profile ? hasLayerClips({ profile }) : true,
 			"controller" in profile ? load(profile.controller) : true,
+			profile.kind === "portrait-angel" ? load(profile.mesh) : undefined,
 		]);
 	if (
+		mesh === null ||
 		!validClips ||
 		!controller ||
 		!sequences ||
@@ -92,6 +95,7 @@ export async function portraitMaterial({
 		return null;
 	return {
 		script,
+		mesh,
 		shaders,
 		pixels,
 		textures: images.map(({ width, height }) => ({ width, height })),
@@ -200,6 +204,14 @@ export async function openPortrait({
 				return portraitArcGraph({ ...options, profile, frameRate });
 			case "portrait-scan":
 				return portraitScanGraph({ ...options, profile, frameRate, readPose });
+			case "portrait-angel":
+				return portraitAngelGraph({
+					...options,
+					profile,
+					frameRate,
+					readFace,
+					mesh: assets.mesh,
+				});
 			case "body-wave":
 				return bodyWaveGraph({
 					...options,
