@@ -99,9 +99,12 @@ export function openVisionSession({
 	)
 		throw new Error("Vision effects require input up to 1080p.");
 	const compact =
-		profile.kind === "seek-face" && profile.rig.detector === "compact";
+		profile.kind === "face-warp" ||
+		(profile.kind === "seek-face" && profile.rig.detector === "compact");
 	const landmarksOnly =
-		profile.kind === "face-echo" || profile.kind === "face-caption";
+		profile.kind === "face-warp" ||
+		profile.kind === "face-echo" ||
+		profile.kind === "face-caption";
 	const sameFrame =
 		landmarksOnly ||
 		profile.kind === "lumi-face" ||
