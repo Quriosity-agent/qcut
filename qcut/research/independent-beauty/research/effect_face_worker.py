@@ -106,7 +106,7 @@ def defer_camera(*, heads):
 
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
-           prepared=None, warm_camera=False, model_root=None):
+           prepared=None, warm_camera=False, model_root=None, detail_root=None):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -116,11 +116,23 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     # Some Seek effects detect on every frame with the smaller 128x224 blit.
     continuous_capture = specialized and (lumi or continuous_detection)
 
+    detail = None
+    if detail_root is not None:
+        if not (specialized and lumi and multi_face):
+            raise ValueError("detail refinement requires a paired effect face layout")
+        from effect_detail import DetailModel
+        from extra_sampling import initialize_extra
+
+        detail = DetailModel(root=root, folder=detail_root)
+
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
             super().accept(result=result, size=size)
             if self.new:
                 self.filter = FaceMetadata()
+                if detail is not None:
+                    self.engine.detail = detail
+                    self.engine.state = initialize_extra(seed=self.points, size=size)
             else:
                 self.pose = self.filter.update(result, size=size)
             if specialized:
@@ -181,7 +193,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 primary["camera_peers"] = [subject(i) for i in range(1, len(published))]
             return primary
         indices = range(len(published))
-        if len(published) > 2:
+        if detail is None and len(published) > 2:
             def area(i):
                 box = published[i].box
                 return box[2] * box[3]
@@ -304,6 +316,18 @@ def main():
                      detect=FocusReader(root=root, folder=flags[2], size=size),
                      lumi=True, managed=True, encode=focus_packet)
     model_root = managed_face_root(flags=flags)
+    if "--detail-models" in flags:
+        from effect_detail import detail_packet
+
+        if (len(flags) != 5 or flags[:2] != ["--managed-frames", "--detail-models"]
+                or flags[3] != "--effect-models" or model_root is None):
+            raise ValueError("paired detail and face model directories required")
+        w, h = map(int, sys.argv[1:3])
+        validate_size(w, h)
+        detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
+                        model_root=model_root, detail_root=flags[2])
+        return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
+                     lumi=True, multi_face=True, managed=True, encode=detail_packet)
     prepared = None
     camera_enabled = "--face-camera" in flags
     if "--await-layout" in flags:
