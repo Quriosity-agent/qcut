@@ -1,3 +1,4 @@
+import { imagePlanes } from "./plane-sampling.js";
 import {
 	projectFacePlane,
 	estimateFaceCamera,
@@ -9,18 +10,7 @@ import { streamIndex } from "./seek-stream.js";
 import { eyeGlow } from "./eye-glow.js";
 import { fragment } from "./seek-graph.js";
 
-export const pairedPlanes = `
-uniform vec3 planes[6];
-vec4 projectedImage(sampler2D art,int start) {
- vec3 pixelPos=vec3(2.*vUv-1.,1.);
- float depth=dot(pixelPos,planes[start+2]);
- if(depth<=0.)return vec4(0.);
- vec2 pos=vec2(dot(pixelPos,planes[start]),dot(pixelPos,planes[start+1]))/depth;
- if(any(greaterThan(abs(pos),vec2(1.))))return vec4(0.);
- return texture(art,vec2(.5)+pos*vec2(.5,-.5));
-}
-`;
-
+export const pairedPlanes = imagePlanes({ count: 2 });
 interface Canvas {
 	width: number;
 	height: number;
