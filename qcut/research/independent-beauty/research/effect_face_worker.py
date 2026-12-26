@@ -230,8 +230,19 @@ def tracked_packets(*, subjects, cameras, camera, width, height, count):
     return active, b"".join(packets)
 
 
+def track_header(subjects):
+    import struct
+
+    tags = [s["identifier"] + 1 for s in subjects]
+    if len(tags) > 2 or len(set(tags)) != len(tags) or any(not 0 < k <= 0xffffffff for k in tags):
+        raise ValueError("invalid tracked face identifiers")
+    return struct.pack("<II", *(tags + [0] * (2 - len(tags))))
+
+
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
-          encode=None):
+          encode=None, track_ids=False):
+    if track_ids and (not multi_face or camera is not None or encode is not None):
+        raise ValueError("tracked identifiers require the two-face landmark protocol")
     cameras = {}
     previous = None
     size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
@@ -267,7 +278,7 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
                 subjects = [result, *result.get("camera_peers", ())]
             cameras, encoded = tracked_packets(subjects=subjects, cameras=cameras, camera=camera,
                                                 width=width, height=height, count=2 if multi_face else 1)
-            sink.write(encoded)
+            sink.write(track_header(subjects) + encoded if track_ids else encoded)
         else:
             current = result.get("identifier") if result is not None else None
             # A different slot can take over without an intervening empty frame.
@@ -294,11 +305,11 @@ def read_layout(*, source):
         raise EOFError("truncated capture layout")
     width, height, flags = struct.unpack("<HHB", data)
     validate_size(width, height)
-    if flags > 31 or flags & 6 == 6:
+    if flags > 63 or flags & 6 == 6 or (flags & 32 and flags & 24 != 24):
         raise ValueError("invalid capture flags")
     return width, height, dict(timeline=bool(flags & 1), lumi=bool(flags & 2),
                                continuous_detection=bool(flags & 4), multi_face=bool(flags & 8),
-                               landmarks_only=bool(flags & 16))
+                               landmarks_only=bool(flags & 16), **({"track_ids": True} if flags & 32 else {}))
 
 
 def main():
@@ -362,9 +373,10 @@ def main():
 
             solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
         camera = load_camera(root=model_root or root, width=w, height=h, solve=solve)
+    track_ids = options.pop("track_ids", "--track-ids" in flags)
     warm_camera = camera is not None and "--managed-frames" in flags and "--await-layout" not in flags
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
-          multi_face=options["multi_face"], managed="--managed-frames" in flags, lumi=options["lumi"],
+          multi_face=options["multi_face"], track_ids=track_ids, managed="--managed-frames" in flags, lumi=options["lumi"],
           detect=reader(root=root, width=w, height=h, prepared=prepared, **options,
                         warm_camera=warm_camera, model_root=model_root))
 
