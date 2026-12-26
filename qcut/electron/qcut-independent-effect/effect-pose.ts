@@ -105,11 +105,13 @@ export function startPose({
 	height,
 	signal,
 	sharedInput,
+	compact = false,
 }: {
 	width: number;
 	height: number;
 	signal: AbortSignal;
 	sharedInput: boolean;
+	compact?: boolean;
 }) {
 	signal.throwIfAborted();
 	if (!validVisionSize({ width, height }))
@@ -118,23 +120,34 @@ export function startPose({
 	if (!paths)
 		throw new Error("Install Body Tracking for Effects in Local Models.");
 	const { python, script, root, key } = paths;
+	const detector = { width, height, lumi: !compact, multiFace: true };
+	const size = landmarkSize(detector);
+	const workerSize = compact ? size : { width, height };
 	const layout = Buffer.alloc(4);
-	layout.writeUInt16LE(width);
-	layout.writeUInt16LE(height, 2);
-	const source = sharedInput
-		? landmarkSize({ width, height, lumi: true, multiFace: true })
-		: { width, height };
-	const sample = sharedInput
-		? undefined
-		: landmarkSampler({ width, height, lumi: true, multiFace: true });
+	layout.writeUInt16LE(workerSize.width);
+	layout.writeUInt16LE(workerSize.height, 2);
+	const source = sharedInput ? size : { width, height };
+	const sample = sharedInput ? undefined : landmarkSampler(detector);
+	if (
+		!sharedInput &&
+		!sample &&
+		(workerSize.width !== width || workerSize.height !== height)
+	)
+		throw new Error("Unsupported compact skeleton aspect ratio.");
 	pool ??= createTrackerPool();
 	const worker = pool.acquireLandmarks({
 		python,
-		args: ["-B", script, root, String(width), String(height)],
+		args: [
+			"-B",
+			script,
+			root,
+			String(workerSize.width),
+			String(workerSize.height),
+		],
 		signal,
 		compact: sharedInput || !!sample,
 		packetSize,
-		key: JSON.stringify([key, width, height]),
+		key: JSON.stringify([key, workerSize.width, workerSize.height]),
 		capture: { key, layout },
 	});
 	return {
