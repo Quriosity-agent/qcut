@@ -1,3 +1,4 @@
+import { cloneAnchor } from "./body-clone.js";
 import { visibleShoulders } from "./body-shoulder.js";
 import { geometryFinished } from "./body-geometry.js";
 import { angelFinished } from "./portrait-angel.js";
@@ -263,7 +264,8 @@ export function openVisionSession({
 					signal: lifecycle.signal,
 					sharedInput: !!layout?.sample,
 					compact:
-						profile.kind === "body-shoulder" && profile.layout === "knives",
+						profile.kind === "body-clone" ||
+						(profile.kind === "body-shoulder" && profile.layout === "knives"),
 				})
 			: undefined;
 	} catch (error) {
@@ -381,6 +383,8 @@ export function openVisionSession({
 				sample = pose ? { ...pose, matte: matte?.bytes } : null;
 				// Cards seek by absolute time and only advance tilt on successful detections.
 				if (profile.kind === "face-card" && !sample) return frame.input;
+				if (profile.kind === "body-clone" && !cloneAnchor({ pose: skeleton }))
+					return frame.input;
 				if (
 					profile.kind === "body-shoulder" &&
 					!visibleShoulders({ pose: skeleton })
