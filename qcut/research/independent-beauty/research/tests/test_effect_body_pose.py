@@ -88,6 +88,22 @@ class TrackerTests(unittest.TestCase):
             self.assertIsNone(self.tracker.update(algorithm=self.frame))
             refine.assert_not_called()
 
+    def test_compact_coarse_raster_preserves_the_unpaired_border(self):
+        rgb = np.full((227, 128, 3), [224, 128, 1], 'u1')
+        for image in (rgb, rgb.transpose(1, 0, 2)):
+            tensor = pose.coarse_tensor(rgb=image)
+            if image.shape[0] < image.shape[1]:
+                tensor = tensor.transpose(1, 0, 2)
+            self.assertEqual(tensor.shape, (224, 128, 3))
+            self.assertTrue((tensor[:, :127] == [-127, 0, 96]).all())
+            self.assertFalse(tensor[:, 127].any())
+
+    def test_full_pose_frame_still_centers_exact_integer_content(self):
+        tensor = pose.coarse_tensor(rgb=self.frame[..., :3])
+        self.assertEqual(tensor.shape, (224, 128, 3))
+        self.assertFalse(tensor[:, [0, -1]].any())
+        self.assertTrue((tensor[:, 1:-1] == -128).all())
+
     def test_hips_then_neck_and_midpoint_fallback(self):
         points = joints()
         box, center = pose.tracking_window(previous=points, size=(360, 640))
