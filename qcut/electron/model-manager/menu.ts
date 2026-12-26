@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
-import type { ModelFeature } from "./paths.js";
+import { type ModelFeature, needsBeautyRuntime } from "./paths.js";
 import { ModelAccessError } from "./release.js";
 
 type Pack = {
@@ -211,6 +211,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "滤镜人像抠图与天空分割" : "Portrait and Sky Masks",
 			},
 			{
+				feature: "effect-face",
+				name: zh ? "特效人脸定位与跟踪" : "Face Tracking for Effects",
+			},
+			{
 				feature: "beauty-runtime",
 				name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
 			}
@@ -278,13 +282,12 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 			...packs.map((pack) => ({
 				label: zh ? `安装${pack.name}` : `Install ${pack.name}`,
 				click: action({
-					selected:
-						pack.feature === "filter-v51" || pack.feature === "filter-scenes"
-							? packs.filter(
-									({ feature }) =>
-										feature === "beauty-runtime" || feature === pack.feature
-								)
-							: [pack],
+					selected: needsBeautyRuntime({ feature: pack.feature })
+						? packs.filter(
+								({ feature }) =>
+									feature === "beauty-runtime" || feature === pack.feature
+							)
+						: [pack],
 				}),
 			})),
 		],
