@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 21480,
-			"sha256": "e8613ffb201541318c598de4d30299a81d8083c08bee8cf2ffc168aadf4fcd0a"
+			"bytes": 21514,
+			"sha256": "85798fd252e086d646346bdc37dfaf8241a6d10c2f27bb38c7c9d8b0837a0f77"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2809,8 +2809,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_focus.py",
-			"bytes": 7156,
-			"sha256": "66dab8a6e132f54297e378dd221814ce8e9ba752afe82b7a1119aab8c753fe77"
+			"bytes": 8451,
+			"sha256": "da5ed7215bc0b5a1031d160a214520c34699d60cd4d7a73a27547a2b16c21d1d"
 		},
 		{
 			"path": "research/effect_detail.py",
@@ -4033,6 +4033,13 @@
 				"research/tests/test_effect_mesh.py"
 			],
 			"reason": "Publish calibrated eye surfaces for up to five tracked effect subjects."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_focus.py"
+			],
+			"reason": "Orient the multi-face focus detector to the landscape input and use the same size for managed frame reads."
 		}
 	],
 	"sourceWorkingTreeStatus": [
