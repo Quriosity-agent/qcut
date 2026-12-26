@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 21514,
-			"sha256": "85798fd252e086d646346bdc37dfaf8241a6d10c2f27bb38c7c9d8b0837a0f77"
+			"bytes": 21686,
+			"sha256": "c147309edc1dfce70941111c53417583d54bd819249c71e9598cca0bfcf06703"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2919,13 +2919,13 @@
 		},
 		{
 			"path": "research/effect_mesh.py",
-			"bytes": 4540,
-			"sha256": "a284e810ec05f576e5bf07ce66f5725d706a3046170a13038ce636c82c8afa17"
+			"bytes": 4749,
+			"sha256": "945cdeda1223fc03d809e0b7f607e8d5656d617d30a07ecb76546fdcce05e314"
 		},
 		{
 			"path": "research/tests/test_effect_mesh.py",
-			"bytes": 7622,
-			"sha256": "19e26e3f40f059fded1eb5e4fc35f127b42631d21bbbd8e8c0b308a738b31312"
+			"bytes": 9132,
+			"sha256": "3f09f0a0068b480312114e22463655fad17a7e929387cf48aba4e812788dd79b"
 		},
 		{
 			"path": "research/effect_avatar.py",
@@ -4040,6 +4040,14 @@
 				"research/tests/test_effect_focus.py"
 			],
 			"reason": "Orient the multi-face focus detector to the landscape input and use the same size for managed frame reads."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_mesh.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Publish all active face surfaces for multi-person masks while preserving the primary-only tint packet."
 		}
 	],
 	"sourceWorkingTreeStatus": [
