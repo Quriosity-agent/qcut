@@ -130,7 +130,8 @@ export function stoneMaterial({
 		seconds: number;
 	}) => {
 		face = sample;
-		time = (Math.round(seconds * 1e6) * 1e-6) % (71 / 24);
+		// The authored decimal and 71/24 wrap to opposite ends at exact microsecond boundaries.
+		time = (Math.round(seconds * 1e6) * 1e-6) % 2.95833333333333;
 		return tracks.map(
 			(track) => Math.floor(Math.fround(track({ time }) + 1 / 48) * 24) % 72
 		);
