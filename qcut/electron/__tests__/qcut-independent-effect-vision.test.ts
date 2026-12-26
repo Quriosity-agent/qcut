@@ -1,3 +1,4 @@
+import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
 import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets.js";
 import { BODY_WAVES } from "../qcut-independent-effect/body-wave-presets.js";
@@ -212,6 +213,7 @@ describe("independent visual effects", () => {
 			...BODY_WAVES,
 			...BODY_ELECTRICS,
 			...BODY_GEOMETRY,
+			...PORTRAIT_SCANS,
 			...BODY_PAIRS,
 			...BODY_EMITTERS.filter((p) => p.needsPose),
 			...BODY_SCENES.filter((p) => p.needsPose),
