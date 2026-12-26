@@ -159,14 +159,16 @@ export function decodeMesh({
 export function decodeMeshPose({
 	bytes,
 	eyes = false,
+	crowd = false,
 }: {
 	bytes: Buffer;
 	eyes?: boolean;
+	crowd?: boolean;
 }) {
-	const size = meshLayout({ eyes }).packetBytes;
+	const size = meshLayout({ eyes, crowd }).packetBytes;
 	if (bytes.length !== size + CAMERA_BYTES)
 		throw new Error("Unexpected mesh pose packet size.");
-	const mesh = decodeMesh({ bytes: bytes.subarray(0, size), eyes });
+	const mesh = decodeMesh({ bytes: bytes.subarray(0, size), eyes, crowd });
 	const face = decodeLandmarks({ bytes: bytes.subarray(size) });
 	if (!face && !mesh) return null;
 	if (!face || !mesh) throw new Error("Inconsistent mesh pose presence.");
@@ -212,8 +214,8 @@ export function startMesh({
 		crowd?: boolean;
 		lumiFill?: boolean;
 	}) {
-	if (crowd && projection)
-		throw new Error("Crowd surfaces do not carry a primary camera.");
+	if (crowd && projection && !(lumiFill && projection === "base"))
+		throw new Error("Crowd projection requires the Lumi fill base camera.");
 	return startCapture({
 		width,
 		height,
@@ -229,7 +231,7 @@ export function startMesh({
 			meshLayout({ eyes, crowd }).packetBytes + (projection ? CAMERA_BYTES : 0),
 		decode: ({ bytes }) =>
 			projection
-				? decodeMeshPose({ bytes, eyes })
+				? decodeMeshPose({ bytes, eyes, crowd })
 				: decodeMesh({ bytes, eyes, crowd }),
 	});
 }
@@ -275,7 +277,7 @@ export function startCapture<T>({
 		packetSize: number;
 		decode: ({ bytes }: { bytes: Buffer }) => T;
 	}) {
-	if (lumiFill && (!crowd || !mesh || eyes || projection || resolved))
+	if (lumiFill && (!crowd || !mesh || eyes || resolved))
 		throw new Error("Invalid Lumi fill capture.");
 	const paths = resolved ?? focusPaths({ detail, mesh, eyes, lumiFill });
 	if (!paths) {
