@@ -2904,8 +2904,8 @@
 		},
 		{
 			"path": "research/effect_body_pose.py",
-			"bytes": 4587,
-			"sha256": "c13f3136cd083deabc36ae12cafc94de2e3dbda203dd94c1d230e58336991dd9"
+			"bytes": 5182,
+			"sha256": "a5a2330ff74cf06eb10971e85b5fd6e3c1cbeebb2dc6b3e403cd1ecc12ebd4ac"
 		},
 		{
 			"path": "research/effect_body_worker.py",
@@ -2914,8 +2914,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_body_pose.py",
-			"bytes": 10595,
-			"sha256": "65f6f9e3787c61bd5c512f9ee50db4ea0e39c028f885be148ba3007c83300746"
+			"bytes": 12152,
+			"sha256": "4e28459fa3a8e1071ef2ccc1feb3fd7216592183f4c1684676555166037a56ce"
 		},
 		{
 			"path": "research/effect_mesh.py",
@@ -3996,7 +3996,7 @@
 				"research/effect_body_pose.py",
 				"research/tests/test_effect_body_pose.py"
 			],
-			"reason": "Use projected crop edges for the coarse skeleton raster on compact and full frames."
+			"reason": "Match projected raster edges and coarse-only recovery when the tracked crop is lost."
 		}
 	],
 	"sourceWorkingTreeStatus": [
