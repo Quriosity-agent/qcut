@@ -1,9 +1,10 @@
 import type { FacePropSample } from "./face-prop-transform.js";
 import { surfaceCoordinates } from "./surface-coordinates.js";
 
-const vertexCount = 248;
+export const vertexCount = 248;
 export const eyeVertices = 174;
-export const eyeSlots = 5;
+export const faceSlots = 5;
+export const eyeSlots = faceSlots;
 export const eyeSurface = {
 	width: eyeVertices * eyeSlots * 2,
 	height: 1,
@@ -13,6 +14,24 @@ const meshSlots = 6;
 const stride = 5;
 export const faceSurface = { width: vertexCount * 2, height: 1, stream: true };
 
+export const crowdSurface = {
+	...faceSurface,
+	width: faceSurface.width * faceSlots,
+};
+interface MeshFlags {
+	eyes?: boolean;
+	crowd?: boolean;
+}
+export function meshLayout({ eyes, crowd }: MeshFlags) {
+	if (eyes && crowd) throw new Error("Conflicting mesh surfaces.");
+	const vertices = eyes ? eyeVertices : vertexCount;
+	const slots = eyes || crowd ? faceSlots : 1;
+	return {
+		vertices,
+		slots,
+		packetBytes: (1 + vertices * slots * 2) * Float32Array.BYTES_PER_ELEMENT,
+	};
+}
 function payload({
 	bytes,
 	tag,
@@ -39,13 +58,12 @@ function payload({
 export function faceGeometry({
 	bytes,
 	eyes = false,
-}: {
+	crowd = false,
+}: MeshFlags & {
 	bytes: Buffer;
-	eyes?: boolean;
 }) {
-	const count = eyes ? eyeVertices : vertexCount;
+	const { vertices: count, slots: copies } = meshLayout({ eyes, crowd });
 	const indexCount = eyes ? 1002 : 1113;
-	const copies = eyes ? eyeSlots : 1;
 	const vertices = payload({
 		bytes,
 		tag: "6e587acf18000000",
@@ -83,20 +101,22 @@ export function faceGeometry({
 export function surfacePacket({
 	sample,
 	eyes = false,
-}: {
+	crowd = false,
+}: MeshFlags & {
 	sample: FacePropSample;
-	eyes?: boolean;
 }) {
 	const count = sample.points.length;
-	if (eyes) {
-		if (!count || count % eyeVertices || count > eyeSlots * eyeVertices)
-			throw new Error("Invalid eye vertex count.");
-	} else if (count !== vertexCount)
-		throw new Error("Expected 248 face vertices.");
+	const { vertices, slots, packetBytes } = meshLayout({ eyes, crowd });
+	if (!count || count % vertices || count > slots * vertices)
+		throw new Error(
+			eyes
+				? "Invalid eye vertex count."
+				: crowd
+					? "Invalid crowd vertex count."
+					: "Expected 248 face vertices."
+		);
 	// Inactive slots collapse to degenerate triangles in the same draw.
-	const bytes = eyes
-		? Buffer.alloc(eyeSurface.width * 4)
-		: Buffer.allocUnsafe(vertexCount * 8);
+	const bytes = Buffer.alloc(packetBytes - 4);
 	for (const [j, { x, y }] of sample.points.entries()) {
 		if (!(Math.abs(x) <= 65536 && Math.abs(y) <= 65536))
 			throw new Error("Invalid face surface vertex.");
