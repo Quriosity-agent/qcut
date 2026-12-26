@@ -1,5 +1,8 @@
 import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
+import { warpAssets } from "./warp-asset.js";
+import { faceWarpLayer } from "./face-warp.js";
+import { projectionGraph } from "./face-projection.js";
 import { faceLensGraph } from "./face-lens.js";
 import { portraitSweepGraph } from "./portrait-sweep.js";
 import { bodyElectricGraph } from "./body-electric.js";
@@ -77,17 +80,32 @@ export async function portraitMaterial({
 			: "images" in profile
 				? profile.images
 				: [];
-	const [script, shaders, pixels, sequences, validClips, controller, mesh] =
-		await Promise.all([
-			load(profile.script),
-			Promise.all(profile.shaders.map(load)),
-			Promise.all(images.map(load)),
-			"streams" in profile ? hasTextureSequences({ profile }) : true,
-			"clips" in profile ? hasLayerClips({ profile }) : true,
-			"controller" in profile ? load(profile.controller) : true,
-			profile.kind === "portrait-angel" ? load(profile.mesh) : undefined,
-		]);
+	const [
+		script,
+		shaders,
+		pixels,
+		sequences,
+		validClips,
+		controller,
+		mesh,
+		warp,
+	] = await Promise.all([
+		load(profile.script),
+		Promise.all(profile.shaders.map(load)),
+		Promise.all(images.map(load)),
+		"streams" in profile ? hasTextureSequences({ profile }) : true,
+		"clips" in profile ? hasLayerClips({ profile }) : true,
+		"controller" in profile ? load(profile.controller) : true,
+		profile.kind === "portrait-angel" ? load(profile.mesh) : undefined,
+		"warp" in profile
+			? warpAssets({
+					profile: { ...profile.warp, effectId, packageHash },
+					signal,
+				})
+			: undefined,
+	]);
 	if (
+		warp === null ||
 		mesh === null ||
 		!validClips ||
 		!controller ||
@@ -100,6 +118,7 @@ export async function portraitMaterial({
 	return {
 		script,
 		mesh,
+		warp,
 		shaders,
 		pixels,
 		textures: images.map(({ width, height }) => ({ width, height })),
@@ -138,6 +157,10 @@ export async function openPortrait({
 		throw new Error("Missing portrait layout.");
 	const maskWidth = first?.width ?? 0;
 	const maskHeight = first?.height ?? 0;
+	const deformation = assets.warp
+		? faceWarpLayer({ width, height, template: assets.warp, tracked: true })
+		: undefined;
+	const uploadMatte = first && profile.kind !== "face-projection";
 	const options = {
 		width,
 		height,
@@ -196,6 +219,15 @@ export async function openPortrait({
 		throw new Error("Missing portrait animation.");
 	const body = (() => {
 		switch (profile.kind) {
+			case "face-projection":
+				return projectionGraph({
+					deformation,
+					...options,
+					profile,
+					readFace,
+					frameRate,
+					readMask,
+				});
 			case "face-lens":
 				return faceLensGraph({ ...options, profile, frameRate, readFace });
 			case "portrait-sweep":
@@ -305,7 +337,7 @@ export async function openPortrait({
 	if (profile.kind === "portrait-stroke" && profile.layout === "ink")
 		premultiplyInk({ pixels });
 	const step = historyStep({ frameRate });
-	const plane = Buffer.alloc(maskWidth * maskHeight * 4);
+	const plane = Buffer.alloc(uploadMatte ? maskWidth * maskHeight * 4 : 0);
 	const expanded = new Uint32Array(
 		plane.buffer,
 		plane.byteOffset,
@@ -324,7 +356,8 @@ export async function openPortrait({
 			pixels: [...pixels, ...graph.geometry],
 			material: {
 				textures: [
-					...(first
+					...(deformation ? [deformation.texture] : []),
+					...(uploadMatte
 						? [{ width: maskWidth, height: maskHeight, stream: true }]
 						: []),
 					...(stroke ? [stroke.data.texture] : []),
@@ -338,7 +371,7 @@ export async function openPortrait({
 				...(temporal ? { history: temporal.history } : {}),
 			},
 			prepare: async ({ seconds, duration }) => {
-				if (first) {
+				if (uploadMatte) {
 					const mask = readMask();
 					if (
 						mask.orientation !== "top-left" ||
@@ -354,11 +387,22 @@ export async function openPortrait({
 				}
 				const stamp = { seconds, duration };
 				body?.update(stamp);
+				const warped =
+					deformation && "warp" in profile
+						? deformation.next({
+								sample: readFace?.() ?? null,
+								strength: profile.warp.strength,
+							})
+						: undefined;
 				const change = step(stamp);
 				const clock = temporal
 					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
 					: [graph.timing({ ...stamp, time: seconds })];
-				const chunks = first ? [...clock, Buffer.of(1), plane] : clock;
+				const chunks = warped
+					? [...clock, Buffer.of(1), warped]
+					: uploadMatte
+						? [...clock, Buffer.of(1), plane]
+						: clock;
 				if (stroke) chunks.push(Buffer.of(1), stroke.data.bytes);
 				if (!streams && !clips) return chunks;
 				const frames = video?.indices(stamp);
