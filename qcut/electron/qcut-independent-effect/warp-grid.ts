@@ -129,6 +129,7 @@ export function createWarpMesh({
 	// The 48-segment layout does not run the 75-point background history or the loss ramp.
 	const outer = compact ? 8 : 10,
 		inner = compact ? 48 : 60;
+	const yawLimit = compact ? 2 : 1;
 	const background = compact ? undefined : backgroundWarp({ width, height });
 	let previous: Buffer | undefined;
 	let missing = 0;
@@ -171,7 +172,7 @@ export function createWarpMesh({
 			return null;
 		}
 		const face = sample && warpSupport({ sample, width, height });
-		if (!face || Math.abs(sample?.yaw ?? 0) > 1) {
+		if (!face || Math.abs(sample?.yaw ?? 0) > yawLimit) {
 			return release();
 		}
 		const { ref: support, left, right, top, bottom } = face;
