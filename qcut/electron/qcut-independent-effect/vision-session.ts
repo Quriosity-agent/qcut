@@ -165,6 +165,7 @@ export function openVisionSession({
 		profile.kind === "face-warp" ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
 	const landmarksOnly =
+		profile.kind === "face-liquify" ||
 		profile.kind === "face-warp" ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
@@ -202,7 +203,9 @@ export function openVisionSession({
 			focus = startFocus({ ...options, detail: profile.layout === "push" });
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
-				multiFace: multiFaceEnabled({ effectId: profile.effectId }),
+				multiFace:
+					profile.kind === "face-liquify" ||
+					multiFaceEnabled({ effectId: profile.effectId }),
 				landmarksOnly,
 				cameraLibrary,
 				lumi: sameFrame && !compact,
