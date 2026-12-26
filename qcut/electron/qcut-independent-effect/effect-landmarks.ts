@@ -13,6 +13,7 @@ import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.j
 import type { FacePropSample } from "./face-prop-transform.js";
 
 const LANDMARK_BYTES = 216 * 4;
+export const TRACKED_LANDMARK_BYTES = LANDMARK_BYTES * 2 + 8;
 export const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
 export const alignmentFiles = [
 	["body-face-video-policy-v1.json", 752],
@@ -92,7 +93,7 @@ export function decodeTrackedFaces({
 	bytes: Buffer;
 }): FacePropSample | null {
 	if (
-		bytes.length !== LANDMARK_BYTES * 2 + 8 &&
+		bytes.length !== TRACKED_LANDMARK_BYTES &&
 		bytes.length !== CAMERA_BYTES * 2 + 8
 	)
 		throw new Error("Unexpected tracked face packet.");
