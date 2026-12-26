@@ -1,3 +1,4 @@
+import { detailTracks, detailStages, detailCamera } from "./detail-camera.js";
 import { readEffectAsset } from "./texture-asset.js";
 import { layerGraph, layerShader } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
@@ -20,11 +21,33 @@ async function choreography({
 		...profile.choreography,
 		signal,
 	});
-	if (bytes)
-		return followTracks({
+	if (!bytes) return;
+	if (profile.layout === "push") {
+		const [motion, exposure] = await Promise.all(
+			profile.shaders.map((asset) =>
+				readEffectAsset({
+					...asset,
+					effectId: profile.effectId,
+					packageHash: profile.packageHash,
+					signal,
+				})
+			)
+		);
+		if (!motion || !exposure) return;
+		return {
+			layout: profile.layout,
+			tracks: detailTracks({ animation: bytes }),
+			motion,
+			exposure,
+		} as const;
+	}
+	return {
+		layout: profile.layout,
+		tracks: followTracks({
 			text: bytes.toString("utf8"),
 			layout: profile.layout,
-		});
+		}),
+	} as const;
 }
 
 export async function hasFollowCamera({
@@ -37,34 +60,40 @@ export async function hasFollowCamera({
 	return !!(await choreography({ profile, signal }));
 }
 
-export async function openFollowCamera({
-	profile,
+function stages({
+	graph,
+	program,
 	width,
 	height,
 	values,
-	signal,
-	readFaces,
 }: {
-	profile: FollowProfile;
+	graph: ReturnType<typeof layerGraph>;
+	program: NonNullable<Awaited<ReturnType<typeof choreography>>>;
 	width: number;
 	height: number;
 	values: readonly (number | undefined)[];
-	signal: AbortSignal;
-	readFaces: ({ input }: { input: Uint8Array }) => Promise<FollowFace[]>;
 }) {
-	const [file, tracks] = await Promise.all([
-		lumiBinary(),
-		choreography({ profile, signal }),
-	]);
-	if (!tracks) throw new Error("Missing follow camera animation.");
+	if (program.layout === "push") {
+		const camera = detailCamera({
+			width,
+			height,
+			values,
+			tracks: program.tracks,
+		});
+		return detailStages({
+			graph,
+			camera,
+			shaders: [program.motion, program.exposure],
+		});
+	}
+	const { tracks } = program;
 	const aspect = width / height;
 	const motion = createFollowMotion({
 		aspect,
-		layout: profile.layout,
+		layout: program.layout,
 		values,
 		tracks,
 	});
-	const graph = layerGraph({ width, height });
 	let state: ReturnType<typeof motion>;
 	const crop = graph.stage({
 		source: layerShader({
@@ -97,6 +126,33 @@ void main(){
 			uniforms: {},
 			clock: () => [state.pulse],
 		});
+	return (frame: Parameters<typeof motion>[0]) => {
+		state = motion(frame);
+	};
+}
+
+export async function openFollowCamera({
+	profile,
+	width,
+	height,
+	values,
+	signal,
+	readFaces,
+}: {
+	profile: FollowProfile;
+	width: number;
+	height: number;
+	values: readonly (number | undefined)[];
+	signal: AbortSignal;
+	readFaces: ({ input }: { input: Uint8Array }) => Promise<FollowFace[]>;
+}) {
+	const [file, program] = await Promise.all([
+		lumiBinary(),
+		choreography({ profile, signal }),
+	]);
+	if (!program) throw new Error("Missing follow camera animation.");
+	const graph = layerGraph({ width, height });
+	const update = stages({ graph, width, height, values, program });
 	return openFrameWorker({
 		file,
 		width,
@@ -112,7 +168,7 @@ void main(){
 		prepare: async ({ input, seconds, duration }) => {
 			const faces = await readFaces({ input });
 			signal.throwIfAborted();
-			state = motion({ seconds, duration, faces });
+			update({ seconds, duration, faces });
 			return [graph.timing({ seconds, duration, time: seconds })];
 		},
 	});
