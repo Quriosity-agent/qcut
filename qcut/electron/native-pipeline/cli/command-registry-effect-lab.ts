@@ -109,10 +109,27 @@ export const EFFECT_LAB_COMMANDS: Record<string, CommandDef> = {
 	"effect-lab-render-independent": command({
 		name: "effect-lab-render-independent",
 		description:
-			"Stream an independent effect onto a video using QCut and FFmpeg",
-		flags: nativeCommands["effect-lab-render"].flags,
+			"Render an independent effect on a video or still image with QCut and FFmpeg",
+		flags: [
+			...nativeCommands["effect-lab-render"].flags.map((entry) =>
+				entry.name === "--input"
+					? {
+							...entry,
+							description:
+								"Primary video or still image. Stills run through the end of the effect window.",
+						}
+					: entry
+			),
+			flag(
+				"--effect-input",
+				"string[]",
+				"Repeat for template slots 2 onward. Each video starts with the effect and holds its last frame. Empty slots use the primary input."
+			),
+		],
 		examples: [
 			'qcut effect-lab render-independent --effect "马赛克" --adjust effects_adjust_blur=0.25 --input in.mp4 --output out.mp4',
+			'qcut effect-lab render-independent --effect "迷茫" --input portrait.png --duration 3 --output clip.mp4 --json',
+			'qcut effect-lab render-independent --effect "悬空展示" --input a.mp4 --effect-input b.png --effect-input c.mp4 --output gallery.mp4',
 		],
 	}),
 };
