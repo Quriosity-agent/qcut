@@ -51,6 +51,24 @@ function packet({ slots }: { slots: number[][] }) {
 }
 
 describe("focus detector records", () => {
+	it("keeps every surface but reads one primary camera after the entire crowd buffer", () => {
+		const size = 2481 * 4;
+		const bytes = Buffer.alloc(size + 228 * 4);
+		const read = () => decodeMeshPose({ bytes, crowd: true });
+		expect(read()).toBeNull();
+		bytes.writeFloatLE(2, 0);
+		bytes.writeFloatLE(136.25, 497 * 4);
+		expect(read).toThrow(/presence/);
+		bytes.writeFloatLE(1, size);
+		bytes.writeFloatLE(-27, bytes.length - 4);
+		const sample = read();
+		expect(sample?.points).toHaveLength(496);
+		expect(sample?.points[248].x).toBe(136.25);
+		expect(sample?.camera?.at(-1)).toBe(-27);
+		bytes.writeFloatLE(3, size - 4);
+		expect(read).toThrow(/inactive/);
+	});
+
 	it("pairs the selected pose with the same dense subject or an empty packet", () => {
 		const bytes = Buffer.alloc(1988 + 228 * 4);
 		expect(decodeMeshPose({ bytes })).toBeNull();
