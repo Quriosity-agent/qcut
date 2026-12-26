@@ -6,6 +6,7 @@ struct Mesh {
     GLuint vao = 0;
     GLsizei count = 0;
     GLsizei instances = 0;
+    GLuint particleBase = 0;
     GLuint depth = 0;
     GLuint multisample = 0;
     bool opaque = false;
@@ -110,6 +111,11 @@ struct Mesh {
                 glEnable(GL_BLEND);
                 glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             }
+        } else if (particleBase) {
+            // Blend each sprite into the retained RGBA8 surface, including overlaps.
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, particleBase);
+            glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
         } else {
             glClear(GL_COLOR_BUFFER_BIT);
         }
