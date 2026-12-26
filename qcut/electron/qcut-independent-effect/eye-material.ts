@@ -1,3 +1,4 @@
+import { flashMaterial } from "./eye-flash.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { heartMaterial } from "./eye-planes.js";
 import { openTextureSequences } from "./seek-stream.js";
@@ -23,7 +24,7 @@ interface Image extends EffectAsset {
 export interface EyeProfile
 	extends Omit<SeekFaceProfile, "rig" | "kind" | "requiresMatte"> {
 	kind: "face-eyes";
-	layout: "glow" | "hearts";
+	layout: "glow" | "hearts" | "flash";
 	requiresMatte: false;
 	script: EffectAsset;
 	mesh?: EffectAsset;
@@ -180,7 +181,21 @@ export async function openEyeMaterial({
 					controls: eyeControls({ profile, values }),
 				})
 			: undefined;
-	if (hearts) {
+	const flash =
+		profile.layout === "flash"
+			? flashMaterial({
+					graph,
+					width,
+					height,
+					shaders: assets.shaders,
+					geometry: assets.geometry,
+					controls: eyeControls({ profile, values }),
+				})
+			: undefined;
+	if (flash) {
+		if (streams?.textures.length !== 4 || profile.images.length !== 3)
+			throw new Error("Expected paired flash animations.");
+	} else if (hearts) {
 		if (streams?.textures.length !== 1 || profile.images.length !== 3)
 			throw new Error("Expected a heart animation and palette.");
 	} else buildEyeMaterial({ profile, width, height, values, graph, ...assets });
@@ -212,25 +227,27 @@ export async function openEyeMaterial({
 			],
 		},
 		pixels: [...pixels, ...graph.geometry],
-		bypass: hearts ? undefined : faceAbsent,
+		bypass: hearts || flash ? undefined : faceAbsent,
 		prepare: async ({ input, seconds, duration }) => {
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
 			if (hearts && streams) {
-				const time = hearts.update({ sample, seconds });
+				const index = hearts.update({ sample, seconds });
 				return streams.prepare({
-					timing: graph.timing({ seconds, duration, time }),
-					seconds: time,
+					timing: graph.timing({ seconds, duration, time: seconds }),
+					seconds,
+					indices: [index],
 				});
 			}
 			const vertices = sample
 				? surfacePacket({ sample, eyes: true })
 				: Buffer.alloc(eyeSurface.width * 4);
-			return [
-				graph.timing({ seconds, duration, time: seconds }),
-				Buffer.from([1]),
-				vertices,
-			];
+			const indices = flash?.update({ sample, seconds });
+			const timing = graph.timing({ seconds, duration, time: seconds });
+			const packets = [timing, Buffer.from([1]), vertices];
+			if (!streams || !indices) return packets;
+			const [, ...images] = await streams.prepare({ seconds, timing, indices });
+			return [...packets, ...images];
 		},
 	});
 }
