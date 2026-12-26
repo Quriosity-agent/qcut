@@ -1,0 +1,291 @@
+import { vfSamples } from "../native-pipeline/filters/filter-lab-vf.js";
+import { packedMatte } from "./face-sprite-stream.js";
+import { openTextureSequences } from "./seek-stream.js";
+import { blossomMaterial } from "./face-blossom.js";
+import { effectControls } from "./profiles.js";
+import { seekFaceTime, type SeekFaceProfile } from "./seek-face.js";
+import type { FacePropSample } from "./face-prop-transform.js";
+import {
+	faceGeometry,
+	crowdSurface,
+	faceSurfaceVertex,
+	surfacePacket,
+} from "./tint-surface.js";
+import { fragment } from "./seek-graph.js";
+import { pairedShaders } from "./layer-vertex.js";
+import { layerGraph, type LayerGraph } from "./layer-composition.js";
+import { lumiBinary } from "./lumi-host.js";
+import { openFrameWorker } from "./lumi-session.js";
+import {
+	readEffectAssets,
+	decodeEffectImage,
+	type EffectAsset,
+} from "./texture-asset.js";
+
+export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
+	kind: "face-mask";
+	layout: "glitter" | "blossom";
+	cubes?: readonly EffectAsset[];
+	mesh: EffectAsset;
+	scripts: readonly EffectAsset[];
+	shaders: readonly EffectAsset[];
+	images: readonly (EffectAsset & { width: number; height: number })[];
+}
+export async function maskAssets({
+	profile,
+	signal,
+}: {
+	profile: MaskProfile;
+	signal?: AbortSignal;
+}) {
+	const files = await readEffectAssets({
+		profile,
+		signal,
+		assets: [
+			...profile.scripts,
+			profile.mesh,
+			...profile.shaders,
+			...profile.images,
+			...(profile.cubes ?? []),
+		],
+	});
+	if (!files) return;
+	const [mesh, ...material] = files.slice(profile.scripts.length);
+	const imageEnd = profile.shaders.length + profile.images.length;
+	const cubes = material.slice(imageEnd).map((data) => {
+		const decoded = vfSamples({ data });
+		if (!decoded || decoded.size > 128)
+			throw new Error("Invalid effect colour cube.");
+		return decoded;
+	});
+	return {
+		cubes,
+		geometry: faceGeometry({ bytes: mesh, crowd: true }),
+		shaders: material.slice(0, profile.shaders.length),
+		images: material.slice(profile.shaders.length, imageEnd),
+	};
+}
+interface Surface {
+	graph: LayerGraph;
+	width: number;
+	height: number;
+	geometry: ReturnType<typeof faceGeometry>;
+}
+export function faceCoverage({
+	graph,
+	width,
+	height,
+	geometry,
+	mask,
+	opacity = 1,
+	intensity = 1,
+	scale = 1,
+}: Surface & {
+	mask: Buffer;
+	opacity?: number;
+	intensity?: number;
+	scale?: number;
+}) {
+	return graph.stage({
+		width: Math.max(1, Math.ceil(width * scale)),
+		height: Math.max(1, Math.ceil(height * scale)),
+		geometry,
+		vertex: faceSurfaceVertex,
+		source: fragment({ bytes: mask }).replace(
+			"#define sucaiTexCoord vUv",
+			"#define sucaiTexCoord vec2(vUv.x,1.-vUv.y)"
+		),
+		inputs: { surface: -1, u_FBOTexture: -2, sucaiImageTexture: -3 },
+		uniforms: { canvas: [width, height], opacity, intensity },
+		depthClear: "transparent-replace",
+	});
+}
+export function glitterAngle({ seconds }: { seconds: number }) {
+	const stamp = seekFaceTime({ seconds });
+	return [0, 45, 25, 90][Math.floor((stamp * 25) / 2) % 4];
+}
+export function glitterMaterial({
+	graph,
+	width,
+	height,
+	geometry,
+	shaders,
+	controls,
+}: Surface & {
+	shaders: Buffer[];
+	controls: number[];
+}) {
+	if (shaders.length !== 6 || controls.length !== 3)
+		throw new Error("Incomplete glitter mask material.");
+	const [mask, grade, edge, offsets, mix, spin] = shaders;
+	const [filter, color, intensity] = controls;
+	const span = Math.max(width, height, (width + height) * Math.SQRT1_2);
+	const face = faceCoverage({
+		graph,
+		width,
+		height,
+		geometry,
+		mask,
+		intensity: 2,
+	});
+	const graded = graph.stage({
+		source: fragment({ bytes: grade }),
+		inputs: { u_src: 0, u_lut: -4 },
+		uniforms: { u_intensity: filter },
+	});
+	const edges = graph.stage({
+		...pairedShaders({ fragment: edge, vertex: offsets }),
+		inputs: { u_tex: 0 },
+		uniforms: {
+			u_step_x: 1 / width,
+			u_step_y: 1 / height,
+			u_intensity: (3 * span * intensity) / (1000 * Math.SQRT2),
+			u_exp: 0.5,
+		},
+	});
+	graph.stage({
+		...pairedShaders({
+			fragment: mix,
+			vertex: spin,
+			replace: { u_sprite_rotation: "qClock.x" },
+		}),
+		inputs: { u_dst0: graded, u_src0: -5, u_msk0: edges, u_msk1: face },
+		uniforms: {
+			u_screen_size: [width, height],
+			u_sprite_size: [span, span],
+			u_color: color,
+		},
+		clock: ({ seconds }) => [glitterAngle({ seconds })],
+	});
+}
+
+export async function openFaceMask({
+	profile,
+	width,
+	height,
+	values,
+	signal,
+	readFace,
+	matteWidth,
+	matteHeight,
+}: {
+	matteWidth: number;
+	matteHeight: number;
+	profile: MaskProfile;
+	width: number;
+	height: number;
+	values: readonly (number | undefined)[];
+	signal: AbortSignal;
+	readFace: ({
+		input,
+		seconds,
+	}: {
+		input: Uint8Array;
+		seconds: number;
+	}) => Promise<FacePropSample | null>;
+}) {
+	const [file, assets] = await Promise.all([
+		lumiBinary(),
+		maskAssets({ profile, signal }),
+	]);
+	if (!assets) throw new Error("Missing or invalid face mask assets.");
+	const graph = layerGraph({ width, height });
+	const controls = effectControls({ profile }).map(
+		({ defaultValue }, i) => values[i] ?? defaultValue
+	);
+	const textures = profile.images.map(({ width, height }) => ({
+		width,
+		height,
+	}));
+	const images = await Promise.all(
+		assets.images.map((bytes, i) =>
+			decodeEffectImage({
+				bytes,
+				pixels: textures[i].width * textures[i].height,
+				signal,
+			})
+		)
+	);
+	const blossom = profile.layout === "blossom";
+	const streams = blossom
+		? await openTextureSequences({
+				profile,
+				width,
+				height,
+				signal,
+				speed: 0.5 + 1.5 * controls[3],
+			})
+		: undefined;
+	const surface = {
+		graph,
+		width,
+		height,
+		geometry: assets.geometry,
+		shaders: assets.shaders,
+		controls,
+	};
+	if (blossom) {
+		if (
+			!profile.requiresMatte ||
+			assets.cubes.length !== 2 ||
+			textures.length !== 1 ||
+			streams?.textures.length !== 3
+		)
+			throw new Error("Missing blossom textures.");
+		const coverage = faceCoverage({
+			...surface,
+			mask: assets.shaders[0],
+			scale: 0.3,
+		});
+		blossomMaterial({ ...surface, coverage });
+	} else glitterMaterial(surface);
+	const empty = Buffer.alloc(crowdSurface.width * 4);
+	return openFrameWorker({
+		file,
+		width,
+		height,
+		signal,
+		material: {
+			passes: graph.passes,
+			extendedClock: true,
+			clockSlots: graph.clockSlots,
+			textures: [
+				crowdSurface,
+				{ width: 1, height: 1 },
+				...textures,
+				...assets.cubes.map(({ size }) => ({
+					width: size,
+					height: size,
+					rgbCube: true,
+				})),
+				...(streams?.textures ?? []),
+				...(profile.requiresMatte
+					? [{ width: matteWidth, height: matteHeight, stream: true }]
+					: []),
+			],
+		},
+		pixels: [
+			Buffer.alloc(4, blossom ? 255 : 0),
+			...images,
+			...assets.cubes.map(({ rgb }) => rgb),
+			...graph.geometry,
+		],
+		prepare: async ({ input, seconds, duration }) => {
+			const sample = await readFace({ input, seconds });
+			signal.throwIfAborted();
+			const vertices = sample?.points.length
+				? surfacePacket({ sample, crowd: true })
+				: empty;
+			const timing = graph.timing({ time: seconds, seconds, duration });
+			const packets = [timing, Buffer.from([1]), vertices];
+			if (!streams) return packets;
+			const [, ...layers] = await streams.prepare({ seconds, timing });
+			return [
+				...packets,
+				...layers,
+				Buffer.from([1]),
+				packedMatte({ sample, length: matteWidth * matteHeight }),
+			];
+		},
+	});
+}
