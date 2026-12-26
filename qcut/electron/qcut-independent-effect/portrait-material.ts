@@ -1,5 +1,6 @@
 import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
+import { bodySceneGraph } from "./body-scene.js";
 import { bodyTechGraph } from "./body-tech.js";
 import { bodyTriggerGraph } from "./body-trigger.js";
 import { bodyAnchorGraph } from "./body-anchor.js";
@@ -170,19 +171,21 @@ export async function openPortrait({
 	if ("streams" in profile && profile.streams.length && !streams)
 		throw new Error("Missing portrait animation.");
 	const body =
-		profile.kind === "body-tech"
-			? bodyTechGraph({ ...options, profile, readPose })
-			: profile.kind === "body-trigger"
-				? bodyTriggerGraph({ ...options, profile, readPose })
-				: profile.kind === "body-anchor"
-					? bodyAnchorGraph({
-							...options,
-							profile,
-							readFace,
-							readPose,
-							frameRate,
-						})
-					: undefined;
+		profile.kind === "body-scene"
+			? bodySceneGraph({ ...options, profile, readPose, frameRate })
+			: profile.kind === "body-tech"
+				? bodyTechGraph({ ...options, profile, readPose })
+				: profile.kind === "body-trigger"
+					? bodyTriggerGraph({ ...options, profile, readPose })
+					: profile.kind === "body-anchor"
+						? bodyAnchorGraph({
+								...options,
+								profile,
+								readFace,
+								readPose,
+								frameRate,
+							})
+						: undefined;
 	const video =
 		profile.kind === "portrait-video"
 			? portraitVideoGraph({ ...options, profile, frameRate })
