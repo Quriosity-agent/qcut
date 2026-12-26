@@ -177,6 +177,7 @@ export function startLandmarks({
 	lumi = false,
 	continuousDetection = false,
 	multiFace = false,
+	landmarksOnly = false,
 	timeoutMs,
 }: {
 	width: number;
@@ -187,6 +188,7 @@ export function startLandmarks({
 	lumi?: boolean;
 	continuousDetection?: boolean;
 	multiFace?: boolean;
+	landmarksOnly?: boolean;
 	timeoutMs?: number;
 	cameraLibrary?: string;
 }) {
@@ -196,8 +198,10 @@ export function startLandmarks({
 			"Install the independent beauty runtime to enable face effects."
 		);
 	const { camera, key: runtimeKey, flags } = runtime({ paths, cameraLibrary });
+	const skipCamera = camera && landmarksOnly;
 	const packetSize =
-		(camera ? CAMERA_BYTES : LANDMARK_BYTES) * (multiFace ? 2 : 1);
+		(camera && !landmarksOnly ? CAMERA_BYTES : LANDMARK_BYTES) *
+		(multiFace ? 2 : 1);
 	if (
 		![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 4096) ||
 		width * height > 1920 * 1080
@@ -211,7 +215,7 @@ export function startLandmarks({
 		String(height),
 		paths.root,
 		initialFrame,
-		...flags,
+		...(skipCamera ? ["--managed-frames"] : flags),
 		...(lumi ? ["--lumi-face"] : []),
 		...(multiFace ? ["--multi-face"] : []),
 		...(continuousDetection && !lumi ? ["--continuous-detection"] : []),
@@ -224,7 +228,8 @@ export function startLandmarks({
 	layout[4] =
 		Number(initialFrame === "timeline") |
 		(lumi ? 2 : continuousDetection ? 4 : 0) |
-		(multiFace ? 8 : 0);
+		(multiFace ? 8 : 0) |
+		(skipCamera ? 16 : 0);
 	const sample = landmarkSampler({ width, height, lumi, multiFace });
 	const worker = acquireLandmarks({
 		capture: { key: runtimeKey, layout },
