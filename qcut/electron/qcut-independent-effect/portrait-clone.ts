@@ -1,3 +1,4 @@
+import { twinGraph } from "./portrait-twin.js";
 import { radialGraph } from "./portrait-radial.js";
 import { readSeekTracks } from "./seek-keyframes.js";
 import { layerGraph } from "./layer-composition.js";
@@ -159,6 +160,7 @@ export function portraitCloneGraph({
 	profile,
 	...options
 }: CloneOptions & { profile: (typeof PORTRAIT_CLONES)[number] }) {
+	if (profile.layout === "twin") return twinGraph(options);
 	if (profile.layout === "radial") return radialGraph(options);
 	if (profile.layout === "slide") return slideGraph(options);
 	const { width, height, maskWidth, maskHeight, shaders, values } = options;
