@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { flashMotion } from "../qcut-independent-effect/eye-flash.js";
 import {
+	heartFrame,
 	heartMaterial,
 	heartPlanes,
 } from "../qcut-independent-effect/eye-planes.js";
@@ -36,6 +38,63 @@ function frame({ faces }: { faces: number }) {
 }
 
 describe("tracked eye materials", () => {
+	it("retains the native preroll boundary at 24 fps", () => {
+		const step = flashMotion({ width: 1080, height: 1920 });
+		const values = Array.from(
+			{ length: 14 },
+			(_, i) => step({ seconds: i / 24, sample: null }).alpha
+		);
+		expect(values.slice(10)).toEqual([1, 1, 1, 0.5]);
+	});
+	it("uses the last visible local depth for winks and resets it on backward seeks", () => {
+		const motion = flashMotion({ width: 1080, height: 1920 });
+		const points = Array.from({ length: 174 }, (_, i) => {
+			const j = i % 87,
+				top = j >= 4 && j < 8;
+			const gap = i < 87 ? 1.8 : 1.2;
+			return { x: 500, y: (top ? gap * 19.2 : 0) * (i < 87 ? 1.0015 : 0.999) };
+		});
+		const pose = (depth: number) => ({
+			camera: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, depth],
+			points,
+		});
+		expect(motion({ seconds: 0, sample: pose(-32) })).toMatchObject({
+			left: false,
+			right: true,
+		});
+		expect(motion({ seconds: 0.1, sample: null }).planes).toEqual(
+			Array(18).fill(0)
+		);
+		expect(motion({ seconds: 0.2, sample: pose(-95) })).toMatchObject({
+			left: true,
+			right: true,
+		});
+		expect(motion({ seconds: 0.3, sample: pose(-95) })).toMatchObject({
+			left: false,
+			right: false,
+		});
+		expect(motion({ seconds: 0, sample: pose(-32) })).toMatchObject({
+			left: false,
+			right: true,
+		});
+		expect(() => motion({ seconds: 0.2, sample: { points } })).toThrow();
+	});
+	it("keeps a local flicker stream and stops blinking brightness after 2.5 seconds", () => {
+		const motion = flashMotion({ width: 480, height: 640 });
+		const times = [0, 0.02, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2.51, 5];
+		const sample = () =>
+			times.map((seconds) => motion({ seconds, sample: null }).alpha);
+		const expected = [0.5, 0.5, 0.5, 1, 0.5, 1, 0.5, 0.5, 1, 1, 1];
+		expect(sample()).toEqual(expected);
+		expect(sample()).toEqual(expected);
+	});
+	it("quantizes the input timestamp before retiming long animation loops", () => {
+		expect(
+			[2367, 2368, 2369, 2943, 2944, 2945].map((frame) =>
+				heartFrame({ seconds: frame / 24, speed: 0.3 })
+			)
+		).toEqual([5, 5, 6, 4, 4, 5]);
+	});
 	it("uses two camera offsets and fully clears the projection on face loss", () => {
 		const screen = { width: 1080, height: 1920 };
 		const sample = {
@@ -67,7 +126,7 @@ describe("tracked eye materials", () => {
 			shaders,
 			controls: [0.15, 0.2, range, 0.3, 0.7],
 		});
-		expect(hearts.update({ seconds: 2, sample: null })).toBeCloseTo(0.95);
+		expect(hearts.update({ seconds: 2, sample: null })).toBe(0);
 		expect(graph.passes[1].uniforms.u_BlurStrength).toBe(radius);
 		expect(graph.passes[hearts.output - 1].uniforms).toMatchObject({
 			u_Strength: [1, gain, expect.closeTo(0.35 * gain)],
