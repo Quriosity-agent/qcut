@@ -57,6 +57,28 @@ class EffectFaceTest(unittest.TestCase):
         _, _, layout = read_layout(source=io.BytesIO(struct.pack("<HHB", 4, 4, 60)))
         self.assertTrue(all(layout[k] for k in ("multi_face", "landmarks_only", "continuous_detection", "track_ids")))
 
+    def test_scene_layout_and_cold_flags_agree_without_consuming_the_first_frame(self):
+        from effect_face_worker import scene_flag
+        for slot, scene in enumerate(("sprite", "vertical", "portrait"), start=1):
+            tag = slot << 6
+            source = io.BytesIO(struct.pack("<HHB", 1080, 1920, tag | 3) + b"F")
+            _, _, layout = read_layout(source=source)
+            self.assertEqual(layout["scene"], scene)
+            self.assertEqual(scene_flag(flags=["--scene-camera", scene]), scene)
+            self.assertEqual(source.read(), b"F")
+            for invalid in (0, 1, 2, 7, 19, 35):
+                with self.assertRaisesRegex(ValueError, "flags"):
+                    read_layout(source=io.BytesIO(struct.pack("<HHB", 640, 480, tag | invalid)))
+        for extra in ([], ["invalid"], ["sprite", "--scene-camera", "vertical"]):
+            with self.assertRaisesRegex(ValueError, "scene camera"):
+                scene_flag(flags=["--scene-camera", *extra])
+
+    def test_portrait_detector_matches_the_authored_blit(self):
+        from effect_face_worker import effect_algorithm_size
+        for width, height, expected in [(480, 640, (350, 467)), (1080, 1920, (262, 467)),
+                                        (224, 440, (224, 440)), (360, 960, (240, 640))]:
+            self.assertEqual(effect_algorithm_size(width=width, height=height, lumi=True, portrait=True), expected)
+
     def test_slot_tags_can_accompany_full_camera_samples(self):
         _, _, layout = read_layout(source=io.BytesIO(struct.pack("<HHB", 16, 24, 43)))
         self.assertTrue(layout["multi_face"] and layout["track_ids"] and layout["lumi"])
