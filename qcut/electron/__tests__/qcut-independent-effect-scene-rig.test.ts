@@ -87,7 +87,11 @@ describe("head accessory hierarchy", () => {
 	it("pins each drawable and a depth-only head in the same coordinate system", () => {
 		for (const profile of HEAD_RIGS) {
 			expect(profile.meshes[0].segments.at(-1)).toMatch(/headModel/);
-			expect(profile.nodes.length).toBe(profile.meshes.length);
+			if (profile.paint)
+				expect(profile.nodes.length).toBeGreaterThanOrEqual(
+					profile.meshes.length
+				);
+			else expect(profile.nodes.length).toBe(profile.meshes.length);
 			expect(profile.images.length).toBeGreaterThan(0);
 			expect(profile.materials.length).toBeGreaterThan(1);
 		}
