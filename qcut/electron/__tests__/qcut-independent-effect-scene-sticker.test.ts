@@ -19,6 +19,34 @@ const sample = {
 	points: Array.from({ length: 106 }, () => ({ x: 0, y: 0 })),
 };
 describe("face-attached scenes", () => {
+	it("keeps the final star image and independently wraps the lower banner and glints", () => {
+		const profile = preset({ layout: "stars" });
+		const at = ({ seconds }: { seconds: number }) =>
+			sceneStickerFrames({ profile, seconds });
+		expect(at({ seconds: 0 })).toEqual([0, 0, 0]);
+		expect(at({ seconds: 0.5 })).toEqual([8, 7, 7]);
+		expect(at({ seconds: 4.25 })).toEqual([21, 21, 24]);
+		expect(at({ seconds: 44 / 16 })).toEqual([21, 44, 0]);
+	});
+	it("uses a screen rating on loss while retaining both screen decorations", () => {
+		const profile = preset({ layout: "stars" });
+		for (const view of [canvas, { width: 1920, height: 1080 }]) {
+			const layout = sceneStickerLayout({ profile, ...view, values: [] });
+			const empty = layout.project({ sample: null });
+			const attached = layout.project({ sample });
+			expect(empty[0]).toBeCloseTo(
+				view.width / (Math.min(view.width, view.height) * 0.8)
+			);
+			expect(empty[9]).toBeCloseTo(1);
+			expect(empty[14]).toBeCloseTo(empty[13] - 1);
+			expect(attached.slice(0, 9)).not.toEqual(empty.slice(0, 9));
+			expect(attached.slice(9)).toEqual(empty.slice(9));
+			expect(
+				layout.project({ sample: { points: sample.points } }).slice(0, 9)
+			).toEqual(Array(9).fill(0));
+			expect(layout.project({ sample: null })).toEqual(empty);
+		}
+	});
 	it("holds both words and restarts only the authored foreground interval", () => {
 		const bitter = preset({ layout: "bitter" });
 		const sweet = preset({ layout: "sweet" });
