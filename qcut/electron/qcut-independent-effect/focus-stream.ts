@@ -200,7 +200,8 @@ export function startFocus({
 	});
 }
 
-function startCapture<T>({
+export function startCapture<T>({
+	resolved,
 	projection,
 	cameraLibrary,
 	detail,
@@ -213,11 +214,12 @@ function startCapture<T>({
 }: Capture &
 	Partial<Projection> & {
 		detail: boolean;
+		resolved?: NonNullable<ReturnType<typeof focusPaths>>;
 		mesh?: boolean;
 		packetSize: number;
 		decode: ({ bytes }: { bytes: Buffer }) => T;
 	}) {
-	const paths = focusPaths({ detail, mesh });
+	const paths = resolved ?? focusPaths({ detail, mesh });
 	if (!paths) {
 		if (mesh) throw new Error("Install effect-mesh in Model Manager.");
 		throw new Error(
