@@ -75,8 +75,8 @@ def tracking_window(*, previous, size):
     return box, (cx, y + height * .5)
 
 
-def refine(*, rgb, previous, model):
-    window = tracking_window(previous=previous, size=rgb.shape[1::-1])
+def refine(*, rgb, previous, model, window=None):
+    window = window or tracking_window(previous=previous, size=rgb.shape[1::-1])
     if window is None:
         return None
     box, center = window
@@ -106,6 +106,7 @@ class EffectPose:
     def reset(self):
         self.previous = None
         self.size = None
+        self.coarse_only = False
 
     def update(self, *, algorithm):
         size = algorithm.shape[1::-1]
@@ -113,11 +114,25 @@ class EffectPose:
         if min(size) > 640 or min(size) * 7 < max(size):
             raise ValueError('unsupported effect skeleton dimensions')
         rgb = algorithm[..., :3]
-        previous = self.previous if self.size == size else None
+        if self.size != size:
+            self.reset()
+        previous = self.previous
+        window = None
         if previous is None:
             previous = detect(rgb=rgb, model=self.models['coarse'])
+            if self.coarse_only:
+                self.coarse_only = False
+                return None
+        else:
+            window = tracking_window(previous=previous, size=size)
+            if window is None:
+                # A failed crop leaves zero refinement iterations on the next
+                # detection. That seed is discarded before normal reacquisition.
+                self.previous = None
+                self.coarse_only = True
+                return None
         current = None if previous is None else refine(
-            rgb=rgb, previous=previous, model=self.models['refine'])
+            rgb=rgb, previous=previous, model=self.models['refine'], window=window)
         self.previous = current[1] if current is not None else None
         self.size = size
         return current
