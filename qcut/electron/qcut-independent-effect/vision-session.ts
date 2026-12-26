@@ -253,7 +253,10 @@ export function openVisionSession({
 				compact: profile.compact,
 			});
 		else if (profile.kind === "face-eyes")
-			face = startMesh({ ...options, eyes: true });
+			face =
+				profile.layout === "hearts"
+					? startDetailPose({ ...options, projection: "sprite", cameraLibrary })
+					: startMesh({ ...options, eyes: true });
 		else if (profile.kind === "face-tint")
 			face = startMesh({
 				...options,
