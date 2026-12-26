@@ -57,6 +57,16 @@ describe("multi-face capture", () => {
 		packet.writeFloatLE(Number.NaN, length * 4 + 4);
 		expect(() => decodeMultiFace({ bytes: packet })).toThrow(/pose/);
 	});
+	it("keeps the camera record aligned after a tracking header", () => {
+		const bytes = Buffer.alloc(8 + 228 * 8);
+		bytes.writeUInt32LE(8);
+		bytes.writeFloatLE(1, 8);
+		bytes.writeFloatLE(-49, 8 + 227 * 4);
+		const face = decodeTrackedFaces({ bytes });
+		expect(face?.camera?.[11]).toBe(-49);
+		expect(face?.trackId).toBe(7);
+		expect(face?.secondary).toBeUndefined();
+	});
 	it("matches track headers to both slots and preserves identifier zero", () => {
 		const bytes = Buffer.alloc(8 + 2 * 864);
 		expect(decodeTrackedFaces({ bytes })).toBeNull();
