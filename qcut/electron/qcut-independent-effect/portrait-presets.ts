@@ -32,6 +32,7 @@ import { PORTRAIT_PLUMES } from "./portrait-plume-presets.js";
 import { PORTRAIT_PHANTOMS } from "./portrait-phantom-presets.js";
 import { PORTRAIT_THERMAL } from "./portrait-thermal-presets.js";
 import { PORTRAIT_VIDEOS } from "./portrait-video-presets.js";
+import { PORTRAIT_SURFACES } from "./portrait-surface-presets.js";
 import { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
 export const PORTRAIT_PROFILES = [
 	{
@@ -172,6 +173,7 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_LAYERS,
 	...PORTRAIT_VIDEOS,
 	...PORTRAIT_LUMI,
+	...PORTRAIT_SURFACES,
 	...PORTRAIT_CLONES,
 	...BODY_ANCHORS,
 	...PORTRAIT_STROKES,
