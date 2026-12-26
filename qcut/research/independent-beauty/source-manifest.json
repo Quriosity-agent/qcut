@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 20230,
-			"sha256": "c1fcc762541ac3f42dca7f62a6280ccaa7c9577e524a02fed2afc3b09a752183"
+			"bytes": 20987,
+			"sha256": "6028275a505b5a65145d6b2e69698c0190daedcc7606ba4030b424a25a7387d6"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2844,8 +2844,8 @@
 		},
 		{
 			"path": "research/effect_face_camera.py",
-			"bytes": 9010,
-			"sha256": "f94b791bbbea65cae988824d2d7c3bee42d5d7bc7f0c0578a135998f7a37a051"
+			"bytes": 9121,
+			"sha256": "4be2cd51a6f1bc260f89cb0be51831292ddca5c52fda0822412c677b9df1e8d3"
 		},
 		{
 			"path": "research/tests/test_effect_face_camera.py",
@@ -2926,6 +2926,16 @@
 			"path": "research/tests/test_effect_mesh.py",
 			"bytes": 5977,
 			"sha256": "ae82e63fd6f5777a0a3767ca04fe8d24e8dd04b51a829694b0c2f78e09cf9c70"
+		},
+		{
+			"path": "research/effect_avatar.py",
+			"bytes": 12541,
+			"sha256": "a683ab4a6426529529ddd7ba25c07ca5a6424bfe043b47e5844ca46e82314cd5"
+		},
+		{
+			"path": "research/tests/test_effect_avatar.py",
+			"bytes": 7096,
+			"sha256": "7f1dcd9184674b07f1ae368cf638b0c47e09136f5fd6f0fdfe4401988aaad1ce"
 		}
 	],
 	"importPatches": [
@@ -3997,6 +4007,15 @@
 				"research/tests/test_effect_body_pose.py"
 			],
 			"reason": "Match projected raster edges and coarse-only recovery when the tracked crop is lost."
+		},
+		{
+			"files": [
+				"research/effect_avatar.py",
+				"research/effect_face_camera.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_avatar.py"
+			],
+			"reason": "Drive 3D avatar expressions and switch from detector to projected camera landmarks on tracked frames."
 		}
 	],
 	"sourceWorkingTreeStatus": [
