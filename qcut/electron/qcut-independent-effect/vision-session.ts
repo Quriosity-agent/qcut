@@ -43,6 +43,7 @@ import {
 	focusPaths,
 	startFocus,
 	startMesh,
+	startWarpFill,
 	startDetailPose,
 } from "./focus-stream.js";
 import { AVATAR_PROFILES } from "./avatar-presets.js";
@@ -191,7 +192,7 @@ export function openVisionSession({
 	const compact =
 		(profile.kind === "face-panel" && profile.layout === "spirit") ||
 		profile.kind === "face-projection" ||
-		profile.kind === "face-warp" ||
+		(profile.kind === "face-warp" && !profile.overlay) ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
 	const landmarksOnly =
 		profile.kind === "body-beam" ||
@@ -199,7 +200,7 @@ export function openVisionSession({
 		profile.kind === "face-lens" ||
 		profile.kind === "face-card" ||
 		(profile.kind === "face-liquify" && !profile.overlay) ||
-		profile.kind === "face-warp" ||
+		(profile.kind === "face-warp" && !profile.overlay) ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
 	const finished = (() => {
@@ -222,9 +223,13 @@ export function openVisionSession({
 	})();
 	const tagged =
 		(profile.kind === "face-projection" && profile.layout === "planet") ||
-		(profile.kind === "lumi-face" && !!profile.warp);
+		(profile.kind === "lumi-face" && !!profile.warp) ||
+		(profile.kind === "face-warp" && profile.overlay?.layout === "weathered");
 	const cameraOverlay = requiresBodyCamera({ profile });
+	const warpFill =
+		profile.kind === "face-warp" && profile.overlay?.layout === "bruise";
 	const sameFrame =
+		profile.kind === "face-warp" ||
 		cameraOverlay ||
 		profile.kind === "face-rig" ||
 		profile.kind === "face-scene" ||
@@ -272,6 +277,7 @@ export function openVisionSession({
 							projection: profile.layout === "flash" ? "vertical" : undefined,
 							cameraLibrary,
 						});
+		else if (warpFill) face = startWarpFill(options);
 		else if (profile.kind === "face-tint" || profile.kind === "face-mask")
 			face = startMesh({
 				...options,
