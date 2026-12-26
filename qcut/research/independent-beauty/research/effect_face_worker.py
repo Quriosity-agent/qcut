@@ -403,10 +403,10 @@ def main():
             raise ValueError("expected managed focus model directory")
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
-        size = effect_algorithm_size(width=w, height=h, lumi=True)
+        size = effect_algorithm_size(width=w, height=h, lumi=True, multi_face=True)
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h,
                      detect=FocusReader(root=root, folder=flags[2], size=size),
-                     lumi=True, managed=True, encode=focus_packet)
+                     lumi=True, managed=True, multi_face=True, encode=focus_packet)
     model_root = managed_face_root(flags=flags)
     if "--avatar-models" in flags:
         from effect_avatar import AvatarReader, avatar_folder
