@@ -16,18 +16,21 @@ import {
 import type { FollowFace } from "./follow-crop.js";
 
 const { acquireLandmarks } = createTrackerPool();
+import { eyeVertices, eyeSlots } from "./tint-surface.js";
 const SUBJECTS = 5;
 const ROW_BYTES = 5 * Float32Array.BYTES_PER_ELEMENT;
 const PACKET_SIZE = SUBJECTS * ROW_BYTES;
 
 export function focusPaths({
-	mesh = false,
+	eyes = false,
+	mesh = eyes,
 	detail = mesh,
 }: {
 	detail?: boolean;
 	mesh?: boolean;
+	eyes?: boolean;
 } = {}) {
-	if (mesh && !detail) return;
+	if ((mesh && !detail) || (eyes && !mesh)) return;
 	const paths = alignmentPaths({ includeDetector: false });
 	if (!paths) return;
 	const { script, root } = paths;
@@ -59,17 +62,26 @@ export function focusPaths({
 		if (mesh) {
 			const directory = managedTrackerRoot({ feature: "effect-mesh" });
 			const module = join(dirname(script), "effect_mesh.py");
-			const lip = join(root, "lip-v1.npz");
-			if (!directory || !lstatSync(module).isFile() || !lstatSync(lip).isFile())
+			const dependencies = eyes
+				? ["eye_support.py", "eye_trig.py"].map((name) =>
+						join(dirname(script), name)
+					)
+				: [join(root, "lip-v1.npz")];
+			if (
+				!directory ||
+				!lstatSync(module).isFile() ||
+				!dependencies.every((file) => lstatSync(file).isFile())
+			)
 				return;
 			files.push(
 				module,
-				lip,
+				...dependencies,
 				...trackerFiles({ feature: "effect-mesh" }).map(({ name }) =>
 					join(directory, name)
 				)
 			);
 			flags.push("--mesh-models", directory);
+			if (eyes) flags.push("--eye-surface");
 		}
 		return { ...paths, files, flags };
 	} catch {
@@ -114,13 +126,29 @@ interface Capture {
 const meshVertices = 248;
 const meshBytes = (1 + meshVertices * 2) * Float32Array.BYTES_PER_ELEMENT;
 
-export function decodeMesh({ bytes }: { bytes: Buffer }) {
-	if (bytes.length !== meshBytes)
+const eyeBytes =
+	(1 + eyeVertices * eyeSlots * 2) * Float32Array.BYTES_PER_ELEMENT;
+export function decodeMesh({
+	bytes,
+	eyes = false,
+}: {
+	bytes: Buffer;
+	eyes?: boolean;
+}) {
+	if (bytes.length !== (eyes ? eyeBytes : meshBytes))
 		throw new Error("Unexpected mesh packet size.");
 	const present = bytes.readFloatLE(0);
 	if (present === 0 && bytes.every((value) => value === 0)) return null;
-	if (present !== 1) throw new Error("Invalid mesh presence.");
-	const points = Array.from({ length: meshVertices }, (_, i) => {
+	if (
+		!Number.isInteger(present) ||
+		present < 1 ||
+		present > (eyes ? eyeSlots : 1)
+	)
+		throw new Error("Invalid mesh presence.");
+	const length = eyes ? eyeVertices * present : meshVertices;
+	if (eyes && bytes.subarray(4 + length * 8).some((value) => value !== 0))
+		throw new Error("Unexpected inactive mesh data.");
+	const points = Array.from({ length }, (_, i) => {
 		const x = bytes.readFloatLE(4 + i * 8);
 		const y = bytes.readFloatLE(8 + i * 8);
 		if (!(Math.abs(x) <= 65536 && Math.abs(y) <= 65536))
@@ -130,11 +158,18 @@ export function decodeMesh({ bytes }: { bytes: Buffer }) {
 	return { points };
 }
 
-export function decodeMeshPose({ bytes }: { bytes: Buffer }) {
-	if (bytes.length !== meshBytes + CAMERA_BYTES)
+export function decodeMeshPose({
+	bytes,
+	eyes = false,
+}: {
+	bytes: Buffer;
+	eyes?: boolean;
+}) {
+	const size = eyes ? eyeBytes : meshBytes;
+	if (bytes.length !== size + CAMERA_BYTES)
 		throw new Error("Unexpected mesh pose packet size.");
-	const mesh = decodeMesh({ bytes: bytes.subarray(0, meshBytes) });
-	const face = decodeLandmarks({ bytes: bytes.subarray(meshBytes) });
+	const mesh = decodeMesh({ bytes: bytes.subarray(0, size), eyes });
+	const face = decodeLandmarks({ bytes: bytes.subarray(size) });
 	if (!face && !mesh) return null;
 	if (!face || !mesh) throw new Error("Inconsistent mesh pose presence.");
 	return { ...face, ...mesh };
@@ -170,17 +205,22 @@ export function startMesh({
 	signal,
 	projection,
 	cameraLibrary,
-}: Capture & Partial<Projection>) {
+	eyes = false,
+}: Capture & Partial<Projection> & { eyes?: boolean }) {
 	return startCapture({
 		width,
 		height,
 		signal,
 		detail: true,
 		mesh: true,
+		eyes,
 		projection,
 		cameraLibrary,
-		packetSize: meshBytes + (projection ? CAMERA_BYTES : 0),
-		decode: projection ? decodeMeshPose : decodeMesh,
+		packetSize: (eyes ? eyeBytes : meshBytes) + (projection ? CAMERA_BYTES : 0),
+		decode: ({ bytes }) =>
+			projection
+				? decodeMeshPose({ bytes, eyes })
+				: decodeMesh({ bytes, eyes }),
 	});
 }
 
@@ -206,6 +246,7 @@ export function startCapture<T>({
 	cameraLibrary,
 	detail,
 	mesh = false,
+	eyes = false,
 	width,
 	height,
 	signal,
@@ -216,10 +257,11 @@ export function startCapture<T>({
 		detail: boolean;
 		resolved?: NonNullable<ReturnType<typeof focusPaths>>;
 		mesh?: boolean;
+		eyes?: boolean;
 		packetSize: number;
 		decode: ({ bytes }: { bytes: Buffer }) => T;
 	}) {
-	const paths = resolved ?? focusPaths({ detail, mesh });
+	const paths = resolved ?? focusPaths({ detail, mesh, eyes });
 	if (!paths) {
 		if (mesh) throw new Error("Install effect-mesh in Model Manager.");
 		throw new Error(
