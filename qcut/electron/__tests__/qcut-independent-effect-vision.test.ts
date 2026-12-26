@@ -423,6 +423,7 @@ describe("independent visual effects", () => {
 		await expect(session.draw(frame)).rejects.toThrow();
 		const compact =
 			(profile.kind === "portrait-clone" && profile.layout !== "fan") ||
+			(profile.kind === "portrait-stroke" && profile.short === 128) ||
 			(profile.kind === "portrait-layer" &&
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
