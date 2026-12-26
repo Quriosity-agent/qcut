@@ -1,3 +1,4 @@
+import { TRIGGER_PROFILES } from "./body-trigger-presets.js";
 import { BODY_ANCHORS } from "./body-anchor-presets.js";
 import { PORTRAIT_CLONES } from "./portrait-clone-presets.js";
 import { PORTRAIT_EDGES } from "./portrait-edge-presets.js";
@@ -145,4 +146,5 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_LUMI,
 	...PORTRAIT_CLONES,
 	...BODY_ANCHORS,
+	...TRIGGER_PROFILES,
 ] as const;
