@@ -103,7 +103,13 @@ function palette(bytes: Buffer) {
 	});
 }
 
-function layout(bytes: Buffer) {
+function layout({
+	bytes,
+	allowUntextured,
+}: {
+	bytes: Buffer;
+	allowUntextured: boolean;
+}) {
 	const attributes = new Map<number, { offset: number; size: number }>();
 	let stride = 0;
 	for (const field of records({ bytes, type: 0x904eef68, limit: 32 })) {
@@ -131,7 +137,10 @@ function layout(bytes: Buffer) {
 		tangent:
 			attributes.get(2)?.size === 4 ? attributes.get(2)?.offset : undefined,
 		normal: offset({ kind: 1, size: 3 }),
-		uv: offset({ kind: 6, size: 2 }),
+		uv:
+			allowUntextured && !attributes.has(6)
+				? null
+				: offset({ kind: 6, size: 2 }),
 		skin:
 			attributes.has(4) || attributes.has(5)
 				? {
@@ -166,7 +175,7 @@ export function meshObjects({
 	reader.take(20);
 	check(reader.uint() === 2);
 	const count = reader.uint();
-	check(count > 0 && count <= limit && count <= 64);
+	check(count > 0 && count <= limit && count <= (sparseIds ? 2048 : 64));
 	reader.take(36);
 	let previous = 0;
 	const directory = Array.from({ length: count }, (_, index) => {
@@ -202,8 +211,14 @@ function readMesh({ bytes }: { bytes: Buffer }) {
 	return meshSurface({ field: item.fields() });
 }
 
-export function meshSurface({ field }: { field: ReturnType<typeof object> }) {
-	const attr = layout(field(0xe167a5fc, 34));
+export function meshSurface({
+	field,
+	allowUntextured = false,
+}: {
+	field: ReturnType<typeof object>;
+	allowUntextured?: boolean;
+}) {
+	const attr = layout({ bytes: field(0xe167a5fc, 34), allowUntextured });
 	const data = vector({ bytes: field(0xd31fda6a, 24), width: 4 });
 	const n = data.length / 4 / attr.stride;
 	check(Number.isInteger(n) && n >= 3 && n <= 65536);
@@ -238,7 +253,8 @@ export function meshSurface({ field }: { field: ReturnType<typeof object> }) {
 			vertices.subarray(base + attr.normal, base + attr.normal + 3),
 			i * 3
 		);
-		uv.set(vertices.subarray(base + attr.uv, base + attr.uv + 2), i * 2);
+		if (attr.uv !== null)
+			uv.set(vertices.subarray(base + attr.uv, base + attr.uv + 2), i * 2);
 	}
 	return { positions, normals, uv, indices, attr, n, vertices, field };
 }
