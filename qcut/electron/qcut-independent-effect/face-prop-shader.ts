@@ -1,3 +1,4 @@
+import { faceColor } from "./face-color.js";
 import { layerShader } from "./layer-composition.js";
 import { faceMaterialDraw, type FaceMaterial } from "./lumi-face-material.js";
 import type { SeekFaceProfile } from "./seek-face.js";
@@ -24,7 +25,8 @@ function composite({
 	// Burst composites the rounded offscreen alpha a second time, after a hard foreground cut.
 	if (anchor === "burst")
 		return "vec4(mix(base.rgb,accum.rgb,accum.a*(1.-step(.1,texture(portrait,vec2(vUv.x,1.-vUv.y)).r))),base.a)";
-	if (anchor === "eyes") return "vec4(base.rgb+(1.-base.rgb)*accum.rgb,base.a)";
+	if (anchor === "eyes" || anchor === "flame")
+		return "vec4(base.rgb+(1.-base.rgb)*accum.rgb,base.a)";
 	// The track compositor applies clip opacity after the sprite pass.
 	return material ? "accum" : "vec4(accum.rgb+base.rgb*(1.-accum.a),base.a)";
 }
@@ -44,6 +46,13 @@ export function facePropShader({
 	weighted: boolean;
 }) {
 	const layers = sources.length;
+	// The shadow surface uses premultiplied coverage, the foreground uses source alpha twice.
+	const coverage =
+		anchor === "lettering"
+			? "(row==0?top.a:top.a*top.a)"
+			: lumi || anchor === "chin"
+				? "top.a"
+				: "top.a*top.a";
 	const indices = Array.from({ length: layers }, (_, i) => i);
 	const draw = material
 		? faceMaterialDraw({ sources, material })
@@ -60,6 +69,7 @@ export function facePropShader({
 uniform sampler2D baseImage,${Array.from(new Set(sources))
 			.map((i) => "tex" + i)
 			.join(",")};
+${anchor === "lettering" ? "uniform sampler2D tex2,tex3;" : ""}
 ${masked ? "uniform sampler2D portrait;" : ""}
 uniform vec3 plane[${layers * 4}];
 vec4 base,accum;
@@ -80,11 +90,11 @@ void drawSprite(sampler2D sprite,int row,float amount,bool masked){
  `
 			: ""
  }
- vec4 top=texture(sprite,.5+vec2(.5,-.5)*local);
+ ${faceColor({ anchor })}
  ${weighted ? "top.a=clamp(top.a*amount,0.,1.);top*=top.a;" : "top*=amount;"}
  ${spriteMask({ masked, anchor })}
  ${anchor === "storm" ? "if(row==0){top=vec4(base.rgb*(1.-top.a+top.rgb),base.a);}" : ""}
- accum=roundEven(255.*(vec4(top.rgb,${lumi || anchor === "chin" ? "top.a" : "top.a*top.a"})+accum*(1.-top.a)))/255.;
+ accum=roundEven(255.*(vec4(top.rgb,${coverage})+accum*(1.-top.a)))/255.;
 }
 void main(){
  base=texture(baseImage,vUv);
