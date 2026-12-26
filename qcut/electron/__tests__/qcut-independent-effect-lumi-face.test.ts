@@ -152,3 +152,22 @@ describe("Lumi face capture", () => {
 		).toThrow();
 	});
 });
+
+describe("NPC face sequence timing", () => {
+	it.each([
+		{ fps: 4, first: 0, expected: [0, 8, 15, 22, 30, 7, 14, 21] },
+		{ fps: 4, first: 10, expected: [13, 20, 1, 8, 16] },
+		{ fps: 24, first: 69, expected: [24, 26, 27, 1, 2] },
+		{ fps: 30, first: 87, expected: [25, 26, 0, 1, 2] },
+	])("wraps the composition separately from the 31 source images at $fps fps from frame $first", ({
+		fps,
+		first,
+		expected,
+	}) => {
+		const profile = lookup({ name: "NPC" });
+		const indices = expected.map(
+			(_, i) => faceSpriteIndices({ profile, seconds: (first + i) / fps })[0]
+		);
+		expect(indices).toEqual(expected);
+	});
+});
