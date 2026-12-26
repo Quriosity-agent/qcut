@@ -43,7 +43,7 @@ def compare_heads(*, actual, expected, size):
 
 
 class Stage1:
-    def __init__(self, *, size, model, expected_sha256=None, pose_heads=False, probability_heads=False):
+    def __init__(self, *, size, model, expected_sha256=None, pose_heads=False, probability_heads=False, optimize=False):
         """Optional pose and probability heads use the effect's CPU float32 order
         on shared pooled features; ONNX Runtime's matrix product rounds differently."""
         import onnxruntime as ort
@@ -70,7 +70,7 @@ class Stage1:
             self.probability = (features, parameters)
             if features not in self.feature_names:
                 self.feature_names.append(features)
-        self.runner = cpu_session(data=data, optimize=False)
+        self.runner = cpu_session(data=data, optimize=optimize)
         inputs, outputs = self.runner.get_inputs(), self.runner.get_outputs()
         heads = outputs[:len(self.channels)]
         features = outputs[len(self.channels):]
