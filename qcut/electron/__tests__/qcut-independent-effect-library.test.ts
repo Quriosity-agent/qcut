@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 const { categories, effects } = independentEffectLibrary();
 describe("versioned effect discovery", () => {
 	it("keeps video assets and color ramps opt-in without affecting built-ins", () => {
-		expect(effects.length).toBe(850);
+		expect(effects.length).toBe(851);
 		expect(new Set(effects.map((item) => item.effectId)).size).toBe(
 			effects.length
 		);
