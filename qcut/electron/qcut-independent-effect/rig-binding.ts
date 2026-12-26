@@ -27,6 +27,7 @@ function entities({ bytes }: { bytes: Buffer }) {
 		type: 0xb0dae9a2,
 	});
 	const names = new Map<number, string>();
+	const disabled = new Set<number>();
 	const animations = new Map<number, string>();
 	const meshes = new Map<number, { file: string; material: string }>();
 	for (const row of items) {
@@ -37,6 +38,8 @@ function entities({ bytes }: { bytes: Buffer }) {
 		const id = components.readUInt32LE(12);
 		check(components.readUInt32LE(8) === 32 && !names.has(id));
 		names.set(id, name);
+		if (row.has(0x2b96e41d) && !row(0x2b96e41d, 4).readUInt8())
+			disabled.add(id);
 		const clip = asset({ components, extension: "animaz" });
 		if (clip) animations.set(id, clip);
 		const file = asset({ components, extension: "mesh" });
@@ -44,7 +47,7 @@ function entities({ bytes }: { bytes: Buffer }) {
 		if (file && material && !file.startsWith("Quad_"))
 			meshes.set(id, { file, material });
 	}
-	return { names, animations, meshes };
+	return { names, animations, meshes, disabled };
 }
 
 export function rigAncestor({
@@ -72,7 +75,7 @@ export function animatedHierarchy({
 	clips: ReadonlyMap<string, Buffer>;
 }) {
 	const nodes = sceneRig({ bytes: scene });
-	const { names, animations, meshes } = entities({ bytes: scene });
+	const { names, animations, meshes, disabled } = entities({ bytes: scene });
 	const indices = new Map<string, number>();
 	const decoded = Array.from(clips, ([name, bytes], i) => {
 		indices.set(name, i);
@@ -110,6 +113,6 @@ export function animatedHierarchy({
 		return result;
 	}
 	const advance = rigMotion({ nodes, controllers, clips: decoded });
-	return { nodes, names, meshes, bone, controllers, advance };
+	return { nodes, names, meshes, bone, controllers, advance, disabled };
 }
 export type AnimatedHierarchy = ReturnType<typeof animatedHierarchy>;
