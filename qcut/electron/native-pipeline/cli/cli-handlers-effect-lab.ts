@@ -1,3 +1,4 @@
+import { templateInputCount } from "../../qcut-independent-effect/clip-input.js";
 import { independentEffectLibrary } from "../../qcut-independent-effect/profiles.js";
 import { discoverIndependentEffects } from "../../qcut-independent-effect/vignette-asset.js";
 import {
@@ -133,13 +134,16 @@ function searchableText({
 }
 
 function effectRow({
+	independent = false,
 	effect,
 	categoryNames,
 }: {
 	effect: JianyingEffectDefinition;
+	independent?: boolean;
 	categoryNames: Map<string, string[]>;
 }) {
 	return {
+		...(independent ? { inputCount: templateInputCount(effect) ?? 1 } : {}),
 		id: effect.id,
 		effectId: effect.effectId,
 		resourceId: effect.resourceId,
@@ -357,7 +361,7 @@ async function browseEffects({
 	);
 	const returned = matching
 		.slice(0, limit)
-		.map((effect) => effectRow({ effect, categoryNames }));
+		.map((effect) => effectRow({ effect, categoryNames, independent }));
 
 	return {
 		success: true,
@@ -429,6 +433,12 @@ export async function handleEffectLabRender(
 	signal?: AbortSignal
 ): Promise<CLIResult> {
 	const independent = options.command === "effect-lab-render-independent";
+	const effectInputs = options.effectInputs?.map((file) => {
+		if (!file.trim()) throw new Error("Empty --effect-input path.");
+		return path.resolve(file);
+	});
+	if (effectInputs?.length && !independent)
+		throw new Error("--effect-input requires render-independent.");
 	const selector = options.effect?.trim();
 	if (!selector) throw new Error("--effect is required.");
 	const input = path.resolve(options.input?.trim() || "");
@@ -475,6 +485,11 @@ export async function handleEffectLabRender(
 			definition.unsupportedReason ?? `${definition.name} is not renderable.`
 		);
 	}
+	if (
+		effectInputs?.length &&
+		effectInputs.length >= (templateInputCount(definition) ?? 1)
+	)
+		throw new Error(`Too many additional inputs for ${definition.name}.`);
 	const adjustValues = parseAdjustments({
 		values: options.effectAdjustments ?? [],
 		definition,
@@ -486,7 +501,7 @@ export async function handleEffectLabRender(
 				`${path.parse(input).name}-${definition.effectId}.mp4`
 			)
 	);
-	if (outputPath === input)
+	if (outputPath === input || effectInputs?.includes(outputPath))
 		throw new Error("Output cannot overwrite the input video.");
 	const outputExists = await stat(outputPath)
 		.then(() => true)
@@ -576,6 +591,7 @@ export async function handleEffectLabRender(
 				})
 			: await renderIndependentEffect({
 					...request,
+					effectInputs,
 					definition,
 					signal,
 					force: options.force,
@@ -591,8 +607,9 @@ export async function handleEffectLabRender(
 		outputPath,
 		duration: probe.duration,
 		data: {
-			...(independent ? { backend: "qcut-independent" } : {}),
+			...(independent ? { backend: "qcut-independent", effectInputs } : {}),
 			effect: effectRow({
+				independent,
 				effect: definition,
 				categoryNames: categoryNamesById({
 					categories: library.categories,
