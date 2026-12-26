@@ -9,7 +9,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from alignment_temporal import update
 from effect_face_worker import detail_layout, reader, serve
-from effect_mesh import CALIBRATION, calibration, filter_arcs, mesh_packet, eye_packet, seed_mesh
+from effect_mesh import CALIBRATION, calibration, crowd_packet, filter_arcs, mesh_packet, eye_packet, seed_mesh
 
 
 class MeshTest(unittest.TestCase):
@@ -17,11 +17,11 @@ class MeshTest(unittest.TestCase):
         flags = ["--managed-frames", "--detail-models", "detail", "--effect-models", "face"]
         mesh = ["--mesh-models", "mesh"]
         camera = ["--face-camera", "--scene-camera", "sprite"]
-        self.assertEqual(detail_layout(flags=flags), (None, False, None, False))
-        self.assertEqual(detail_layout(flags=flags + mesh), ("mesh", False, None, False))
-        self.assertEqual(detail_layout(flags=flags + camera), (None, True, "sprite", False))
-        self.assertEqual(detail_layout(flags=flags + mesh + ["--face-camera"]), ("mesh", True, None, False))
-        self.assertEqual(detail_layout(flags=flags + camera + ["--camera-library", "path"]), (None, True, "sprite", False))
+        self.assertEqual(detail_layout(flags=flags), (None, False, None, None))
+        self.assertEqual(detail_layout(flags=flags + mesh), ("mesh", False, None, None))
+        self.assertEqual(detail_layout(flags=flags + camera), (None, True, "sprite", None))
+        self.assertEqual(detail_layout(flags=flags + mesh + ["--face-camera"]), ("mesh", True, None, None))
+        self.assertEqual(detail_layout(flags=flags + camera + ["--camera-library", "path"]), (None, True, "sprite", None))
         for extra in (mesh[:1], camera[1:], camera[:-1], camera + camera, camera + ["--camera-library"],
                       ["--face-camera", "--scene-camera", "portrait"]):
             with self.assertRaises(ValueError):
@@ -30,12 +30,37 @@ class MeshTest(unittest.TestCase):
     def test_eye_mesh_requires_calibration_and_supports_camera(self):
         flags = ["--managed-frames", "--detail-models", "detail", "--effect-models", "face"]
         eyes = ["--mesh-models", "mesh", "--eye-surface"]
-        self.assertEqual(detail_layout(flags=flags + eyes), ("mesh", False, None, True))
+        self.assertEqual(detail_layout(flags=flags + eyes), ("mesh", False, None, "eyes"))
         camera = ["--face-camera", "--scene-camera", "sprite"]
-        self.assertEqual(detail_layout(flags=flags + eyes + camera), ("mesh", True, "sprite", True))
+        self.assertEqual(detail_layout(flags=flags + eyes + camera), ("mesh", True, "sprite", "eyes"))
         for extra in (["--eye-surface"], eyes + ["--eye-surface"], camera + ["--eye-surface"]):
             with self.assertRaises(ValueError):
                 detail_layout(flags=flags + extra)
+
+    def test_crowd_requires_both_model_sets_and_disallows_single_camera_packets(self):
+        flags = ["--managed-frames", "--detail-models", "detail", "--effect-models", "face"]
+        crowd = ["--mesh-models", "mesh", "--face-surfaces"]
+        self.assertEqual(detail_layout(flags=flags + crowd), ("mesh", False, None, "crowd"))
+        for extra in (["--face-surfaces"], crowd + ["--face-camera"], crowd + ["--eye-surface"],
+                      crowd + ["--face-surfaces"]):
+            with self.assertRaises(ValueError):
+                detail_layout(flags=flags + extra)
+
+    def test_crowd_preserves_each_mesh_and_clears_departed_subjects(self):
+        points = np.arange(496, dtype=np.float32).reshape(248, 2)
+        people = [{"vertices": points + j * 10.25} for j in range(5)]
+        for count in (1, 5, 2, 0):
+            packet = np.frombuffer(crowd_packet(people[:count]), "<f4")
+            self.assertEqual(packet.shape, (2481,))
+            self.assertEqual(packet[0], count)
+            for i in range(count):
+                np.testing.assert_array_equal(packet[1 + i*496:1 + (i+1)*496], people[i]["vertices"].ravel())
+            self.assertFalse(packet[1+count*496:].any())
+        self.assertEqual(crowd_packet(None), bytes(2481 * 4))
+        for invalid in (people * 2, [people[0], {"vertices": points[:174]}],
+                        [people[0], {"vertices": points + np.inf}]):
+            with self.assertRaises(ValueError):
+                crowd_packet(invalid)
 
     def test_eye_packet_preserves_draw_order_and_clears_inactive_slots(self):
         points = np.arange(348, dtype=np.float32).reshape(174, 2)
