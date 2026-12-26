@@ -15,6 +15,30 @@ class EffectFaceTest(unittest.TestCase):
         self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
                          metadata=dict(yaw=[1], pitch=[2]), rolls=[3])
 
+    def test_camera_preload_overlaps_empty_frames_without_mutating_pose(self):
+        from threading import Event
+        from unittest.mock import Mock, patch
+        from effect_face_worker import defer_camera
+
+        loading, release = Event(), Event()
+        head = Mock()
+
+        def load(module):
+            self.assertEqual(module, "cv2")
+            loading.set()
+            self.assertTrue(release.wait(5))
+
+        with patch("importlib.import_module", side_effect=load):
+            try:
+                pending = defer_camera(heads=(head,))
+                self.assertTrue(loading.wait(5))
+                self.assertFalse(pending.done())
+                head.prepare.assert_not_called()
+            finally:
+                release.set()
+            pending.result(timeout=5)
+        head.prepare.assert_called_once_with()
+
     def test_deferred_layout_preserves_the_first_frame_command(self):
         for flags in (0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13):
             data = io.BytesIO(struct.pack("<HHB", 1080, 1920, flags) + b"S")
@@ -83,6 +107,44 @@ class TrackedPropsTest(unittest.TestCase):
     def detector_for(self, *, timeline):
         from effect_face_worker import reader
         return reader(root=Path("/unused/research"), width=100, height=100, timeline=timeline)
+
+    def test_first_empty_capture_prepares_once_across_resets_and_joins_before_pose(self):
+        from unittest.mock import patch
+        from effect_face_worker import reader
+
+        with patch("effect_face_worker.defer_camera") as defer:
+            detect = reader(root=Path("/unused/research"), width=100, height=100, warm_camera=True)
+            self.assertIsNone(detect(rgba=self.rgba))
+            defer.assert_called_once_with(heads=())
+            defer.return_value.result.assert_not_called()
+            detect.reset()
+            self.assertIsNone(detect(rgba=self.rgba))
+            self.assertIsNotNone(detect(rgba=self.rgba))
+            self.assertIsNotNone(detect(rgba=self.rgba))
+            defer.assert_called_once()
+            defer.return_value.result.assert_called_once_with()
+
+    def test_visible_first_frame_and_ordinary_landmarks_do_not_start_background_work(self):
+        from unittest.mock import patch
+        from effect_face_worker import reader
+
+        with patch("effect_face_worker.defer_camera") as defer:
+            self.assertIsNone(self.detector_for(timeline=False)(rgba=self.rgba))
+            detect = reader(root=Path("/unused/research"), width=100, height=100,
+                            warm_camera=True, timeline=True)
+            self.assertIsNotNone(detect(rgba=self.rgba))
+            defer.assert_not_called()
+
+    def test_camera_initialization_failure_surfaces_on_first_face(self):
+        from unittest.mock import patch
+        from effect_face_worker import reader
+
+        with patch("effect_face_worker.defer_camera") as defer:
+            defer.return_value.result.side_effect = ImportError("camera unavailable")
+            detect = reader(root=Path("/unused/research"), width=100, height=100, warm_camera=True)
+            self.assertIsNone(detect(rgba=self.rgba))
+            with self.assertRaisesRegex(ImportError, "camera unavailable"):
+                detect(rgba=self.rgba)
 
     def test_video_keeps_pose_history_and_reacquires_at_detector_tick(self):
         from body_face_policy import RejectedVideoFace
