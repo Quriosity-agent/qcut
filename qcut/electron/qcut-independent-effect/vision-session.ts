@@ -1,3 +1,6 @@
+import { type AvatarFrame, avatarPaths, startAvatar } from "./avatar-stream.js";
+import { openAvatar } from "./avatar-scene.js";
+import { avatarAssets } from "./avatar-material.js";
 import { cloneAnchor } from "./body-clone.js";
 import { visibleShoulders } from "./body-shoulder.js";
 import { geometryFinished } from "./body-geometry.js";
@@ -41,6 +44,7 @@ import {
 	startMesh,
 	startDetailPose,
 } from "./focus-stream.js";
+import { AVATAR_PROFILES } from "./avatar-presets.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { hasLumiHost } from "./lumi-host.js";
@@ -91,9 +95,13 @@ export async function availableVision(selection: EffectSelection = {}) {
 		profiles: [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES],
 		selection,
 	});
+	const avatars = selectedProfiles({ profiles: AVATAR_PROFILES, selection });
 	const follows = selectedProfiles({ profiles: FOLLOW_PROFILES, selection });
 	if (
-		(!props.length && !portraits.length && !follows.length) ||
+		(!props.length &&
+			!portraits.length &&
+			!follows.length &&
+			!avatars.length) ||
 		!(await hasLumiHost())
 	)
 		return new Set<string>();
@@ -127,6 +135,17 @@ export async function availableVision(selection: EffectSelection = {}) {
 			if (face.has(profile.effectId) && (!profile.requiresMatte || matte))
 				enabled.add(profile.effectId);
 		}
+	}
+	if (avatars.length && avatarPaths()) {
+		const ready = await checkProfiles({
+			profiles: avatars,
+			selection,
+			check: async ({ profile }) =>
+				(await avatarAssets({ profile, signal: selection.signal }))
+					? profile.effectId
+					: undefined,
+		});
+		for (const id of ready) enabled.add(id);
 	}
 	if (follows.length) {
 		const cameras = await checkProfiles({
@@ -215,6 +234,7 @@ export function openVisionSession({
 	let face:
 		| ReturnType<typeof startLandmarks>
 		| ReturnType<typeof startMesh>
+		| ReturnType<typeof startAvatar>
 		| undefined;
 	let body: ReturnType<typeof startPose> | undefined;
 	try {
@@ -225,6 +245,12 @@ export function openVisionSession({
 				...options,
 				projection: profile.sceneCamera,
 				cameraLibrary,
+			});
+		else if (profile.kind === "face-avatar")
+			face = startAvatar({
+				...options,
+				cameraLibrary,
+				compact: profile.compact,
 			});
 		else if (profile.kind === "face-tint")
 			face = startMesh({
@@ -276,6 +302,7 @@ export function openVisionSession({
 	let mask: ReturnType<typeof startSkinWorker> | undefined;
 	let renderer: Promise<EffectSession> | undefined;
 	let matte: SkinMaskFrame | undefined;
+	let avatar: AvatarFrame | null = null;
 	let sample: FacePropSample | null = null;
 	let pending = false;
 	let closing: Promise<void> | undefined;
@@ -318,6 +345,8 @@ export function openVisionSession({
 			if (!focus) throw new Error("Focus tracker unavailable.");
 			return openFollowCamera({ ...options, profile, readFaces: focus.read });
 		}
+		if (profile.kind === "face-avatar")
+			return openAvatar({ ...options, profile, readAvatar: () => avatar });
 		if (profile.family === "face-prop")
 			return openFaceProp({
 				frameRate,
@@ -380,7 +409,11 @@ export function openVisionSession({
 					throw new Error("Unexpected portrait mask dimensions.");
 				matte = result;
 				skeleton = bodyPose ?? null;
-				sample = pose ? { ...pose, matte: matte?.bytes } : null;
+				if (pose && "expressions" in pose) avatar = pose;
+				else {
+					avatar = null;
+					sample = pose ? { ...pose, matte: matte?.bytes } : null;
+				}
 				// Cards seek by absolute time and only advance tilt on successful detections.
 				if (profile.kind === "face-card" && !sample) return frame.input;
 				if (profile.kind === "body-clone" && !cloneAnchor({ pose: skeleton }))
