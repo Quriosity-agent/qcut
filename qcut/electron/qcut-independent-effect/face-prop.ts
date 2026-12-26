@@ -1,7 +1,12 @@
 import { checkProfiles, type EffectSelection } from "./availability.js";
 import { liquifyAssets } from "./liquify-assets.js";
 import { openLiquify } from "./face-liquify.js";
-import { hasWarpAssets, openFaceWarp } from "./face-warp.js";
+import {
+	spriteWarp,
+	packedMatte,
+	openSpriteStreams,
+} from "./face-sprite-stream.js";
+import { faceWarpLayer, hasWarpAssets, openFaceWarp } from "./face-warp.js";
 import { openFaceCaption } from "./face-caption.js";
 import { advancedSequenceTime } from "./sequence-motion.js";
 import { openFaceEcho, hasEchoTracks } from "./face-echo.js";
@@ -13,7 +18,7 @@ import {
 	seekFaceFrames,
 } from "./seek-face.js";
 import { facePropShader } from "./face-prop-shader.js";
-import { hasLayerClips, openLayerClips } from "./layer-video.js";
+import { hasLayerClips } from "./layer-video.js";
 import { createFaceClock } from "./lumi-face-motion.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
@@ -25,7 +30,7 @@ import {
 import { layerGraph, layerShader } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
-import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
+import { hasTextureSequences } from "./seek-stream.js";
 import type { EffectSession } from "./session.js";
 
 export { FACE_PROP_PROFILES };
@@ -45,6 +50,12 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				return (await hasWarpAssets({ profile }))
 					? profile.effectId
 					: undefined;
+			if (
+				profile.kind === "lumi-face" &&
+				profile.warp &&
+				!(await spriteWarp({ profile }))
+			)
+				return;
 			const present =
 				profile.kind === "lumi-face" && profile.clip
 					? await hasLayerClips({
@@ -92,70 +103,6 @@ export function faceSpriteTime({
 		? advancedSequenceTime({ seconds, frameRate })
 		: seconds;
 }
-function packedMatte({
-	sample,
-	length,
-}: {
-	sample: FacePropSample | null;
-	length: number;
-}) {
-	const result = Buffer.alloc(length * 4);
-	if (!sample) return result;
-	const { matte } = sample;
-	if (!matte || matte.byteLength !== length)
-		throw new RangeError("Missing or invalid face prop matte.");
-	for (let i = 0; i < length; i++) result[i * 4] = matte[i];
-	return result;
-}
-
-async function openSpriteStreams({
-	profile,
-	width,
-	height,
-	speed,
-	signal,
-}: {
-	profile: (typeof props)[number];
-	width: number;
-	height: number;
-	speed: number;
-	signal: AbortSignal;
-}) {
-	if (profile.kind !== "lumi-face" || !profile.clip) {
-		const sequences = await openTextureSequences({
-			profile,
-			width,
-			height,
-			speed,
-			signal,
-		});
-		if (!sequences) throw new Error("Missing face prop textures.");
-		return { ...sequences, close: undefined };
-	}
-	const video = await openLayerClips({
-		profile,
-		clips: [profile.clip],
-		signal,
-	});
-	return {
-		textures: video.textures,
-		close: video.close,
-		async prepare({
-			timing,
-			indices,
-		}: {
-			timing: Buffer;
-			indices?: readonly number[];
-			seconds: number;
-		}) {
-			if (indices?.length !== 1) throw new Error("Missing face clip frame.");
-			const update = await video.prepare({ indices: [indices[0]] });
-			update.commit();
-			return [timing, ...update.packets];
-		},
-	};
-}
-
 export async function openFaceProp({
 	effectId,
 	initialFrame = "native",
@@ -225,7 +172,18 @@ export async function openFaceProp({
 			: profile.slider === "effects_adjust_speed" && values[0] !== undefined
 				? 0.5 + 1.5 * Math.fround(values[0])
 				: 1;
-	const file = await lumiBinary();
+	const warp = profile.kind === "lumi-face" ? profile.warp : undefined;
+	const [file, template] = await Promise.all([
+		lumiBinary(),
+		profile.kind === "lumi-face" ? spriteWarp({ profile, signal }) : undefined,
+	]);
+	if (template === null) throw new Error("Missing face deformation assets.");
+	const strength = warp?.adjustIntensity
+		? Math.min(
+				1,
+				2 * (values[0] ?? profile.defaultValue ?? 0.5) * warp.strength
+			)
+		: (warp?.strength ?? 0);
 	const streams = await openSpriteStreams({
 		profile,
 		width,
@@ -277,7 +235,20 @@ export async function openFaceProp({
 			inputs.portrait = -(textures.length + 1);
 			textures.push({ width: matteWidth, height: matteHeight, stream: true });
 		}
-		const graph = layerGraph({ width, height });
+		const deformation = template
+			? faceWarpLayer({
+					width,
+					height,
+					template,
+					tracked: true,
+					surfaceIndex: -(textures.length + 1),
+				})
+			: undefined;
+		const graph = deformation?.graph ?? layerGraph({ width, height });
+		if (deformation) {
+			inputs.baseImage = deformation.output;
+			textures.push(deformation.texture);
+		}
 		if (graded)
 			inputs.baseImage = graph.stage({
 				source: layerShader({
@@ -348,7 +319,7 @@ void main(){
 			width,
 			height,
 			signal,
-			pixels: [],
+			pixels: graph.geometry,
 			material: {
 				textures,
 				passes: graph.passes,
@@ -358,6 +329,7 @@ void main(){
 			bypass: ({ seconds }) => {
 				if (
 					graded ||
+					deformation?.fading() ||
 					(masked && profile.kind !== "seek-face") ||
 					!faceAbsent?.()
 				)
@@ -459,6 +431,7 @@ void main(){
 							length: matteWidth * matteHeight,
 						})
 					: null;
+				const warped = deformation?.next({ sample, strength });
 				const timing = graph.timing({ seconds, duration, time: seconds });
 				const indices =
 					profile.kind === "lumi-face"
@@ -483,6 +456,7 @@ void main(){
 				if (active && warmup > 0) warmup--;
 				previousTime = seconds;
 				if (matte) chunks.push(Buffer.from([1]), matte);
+				if (warped) chunks.push(Buffer.of(1), warped);
 				return chunks;
 			},
 		});
