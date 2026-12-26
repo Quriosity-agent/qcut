@@ -1,3 +1,4 @@
+import { independentEffectLibrary } from "../../qcut-independent-effect/profiles.js";
 import { discoverIndependentEffects } from "../../qcut-independent-effect/vignette-asset.js";
 import {
 	effectWindow,
@@ -308,10 +309,10 @@ async function browseEffects({
 }): Promise<CLIResult> {
 	const query = options.query?.trim() ?? "";
 	if (requireQuery && !query) throw new Error("--query is required.");
-	const library =
-		options.command === "effect-lab-list-independent"
-			? await discoverIndependentEffects()
-			: await dependencies.loadLibrary();
+	const independent = options.command === "effect-lab-list-independent";
+	const library = independent
+		? independentEffectLibrary()
+		: await dependencies.loadLibrary();
 	const panel = resolvePanel({ value: options.panel });
 	const categoryIds = categoryFilterIds({
 		category: options.category,
@@ -319,7 +320,7 @@ async function browseEffects({
 	});
 	const categoryNames = categoryNamesById({ categories: library.categories });
 	const queryNeedle = normalized({ value: query });
-	const matching = library.effects.filter((effect) => {
+	const candidates = library.effects.filter((effect) => {
 		if (panel && effect.panel !== panel) return false;
 		if (
 			categoryIds &&
@@ -327,8 +328,6 @@ async function browseEffects({
 		) {
 			return false;
 		}
-		if (options.installedOnly && !effect.installed) return false;
-		if (options.supportedOnly && !effect.supported) return false;
 		return (
 			queryNeedle.length === 0 ||
 			searchableText({ effect, categoryNames }).includes(queryNeedle)
@@ -336,10 +335,26 @@ async function browseEffects({
 	});
 	const limit = positiveInteger({
 		value: options.limit,
-		defaultValue: matching.length || 1,
+		defaultValue: candidates.length || 1,
 		label: "--limit",
 		maximum: MAX_LIST_RESULTS,
 	});
+	const filterAvailability = options.installedOnly || options.supportedOnly;
+	// Count metadata matches before loading material bytes. Availability filters need every candidate.
+	const page = filterAvailability ? candidates : candidates.slice(0, limit);
+	const inspected =
+		independent && page.length
+			? (
+					await discoverIndependentEffects({
+						effectIds: new Set(page.map(({ effectId }) => effectId)),
+					})
+				).effects
+			: page;
+	const matching = inspected.filter(
+		(effect) =>
+			(!options.installedOnly || effect.installed) &&
+			(!options.supportedOnly || effect.supported)
+	);
 	const returned = matching
 		.slice(0, limit)
 		.map((effect) => effectRow({ effect, categoryNames }));
@@ -348,7 +363,7 @@ async function browseEffects({
 		success: true,
 		data: {
 			total: library.effects.length,
-			matching: matching.length,
+			matching: filterAvailability ? matching.length : candidates.length,
 			returned: returned.length,
 			query: query || undefined,
 			filters: {
@@ -440,8 +455,21 @@ export async function handleEffectLabRender(
 	}
 	const library = inspection
 		? { effects: inspection.effects, categories: inspection.status.categories }
-		: await discoverIndependentEffects();
-	const definition = resolveEffect({ selector, effects: library.effects });
+		: independentEffectLibrary();
+	const candidate = resolveEffect({
+		selector,
+		effects: library.effects,
+	});
+	const definition = independent
+		? (
+				await discoverIndependentEffects({
+					effectIds: new Set([candidate.effectId]),
+					signal,
+				})
+			).effects[0]
+		: candidate;
+	if (!definition)
+		throw new Error(`Missing independent effect: ${candidate.name}`);
 	if (!definition.supported) {
 		throw new Error(
 			definition.unsupportedReason ?? `${definition.name} is not renderable.`
