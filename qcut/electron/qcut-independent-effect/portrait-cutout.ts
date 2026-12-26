@@ -28,6 +28,8 @@ export function portraitCutout({
 	feather = 0.5,
 	maskOnly = false,
 	maskAlpha = false,
+	maskTexture = -1,
+	color = [1, 1, 1],
 }: {
 	graph: LayerGraph;
 	width: number;
@@ -38,15 +40,17 @@ export function portraitCutout({
 	feather?: number;
 	maskOnly?: boolean;
 	maskAlpha?: boolean;
+	maskTexture?: number;
+	color?: [number, number, number];
 }) {
 	return graph.stage({
 		source: fragment({ bytes }),
-		inputs: { u_mask: -1, u_albedo: input, u_contour: 0 },
+		inputs: { u_mask: maskTexture, u_albedo: input, u_contour: 0 },
 		uniforms: {
 			u_hasBgMask: 1,
 			u_maskAlpha: Number(maskAlpha),
 			u_outputType: maskOnly ? 0 : 1,
-			u_maskColor: [1, 1, 1],
+			u_maskColor: color,
 			u_threshold: threshold,
 			u_feather: feather,
 			u_ScreenParams: screenParams({ width, height }),
