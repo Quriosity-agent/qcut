@@ -898,4 +898,191 @@ export const MASK_PROFILES: readonly MaskProfile[] = [
 		],
 		"streams": [],
 	},
+
+	{
+		"family": "face-prop",
+		"kind": "face-mask",
+		"effectId": "7587384072759037246",
+		"name": "醒狮献瑞",
+		"resourceId": "7587384072759037246",
+		"packageHash": "2234ac848048aa11c64ea5e2aa0a33a1",
+		"category": "34205",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33333333333333,
+		"secondarySlider": "effects_adjust_size",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_horizontal_shift",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_vertical_shift",
+				"defaultValue": 0.5,
+			},
+		],
+		"streams": [
+			{
+				"fps": 30,
+				"strips": [
+					{
+						"directory": "AmazingFeature/resource/seq/shizitou",
+						"prefix": "shizt",
+						"digits": 7,
+						"width": 666,
+						"height": 666,
+						"frames": 100,
+						"size": 6339906,
+						"sha256":
+							"8a27c9ca7ba5436a76cc223e13b76efc2be1de3356e1d88f4ca40a502ca63c2a",
+						"startIndex": 6600000,
+					},
+				],
+				"straightAlpha": true,
+			},
+			{
+				"fps": 30,
+				"strips": [
+					{
+						"directory": "AmazingFeature/resource/seq/Z86",
+						"prefix": "Z86_",
+						"digits": 5,
+						"width": 400,
+						"height": 400,
+						"frames": 95,
+						"size": 3450794,
+						"sha256":
+							"fe644d1f87cf8dcfb5413645665b727e7591225355933caa9dccafecda297745",
+					},
+				],
+				"rgbaAlpha": true,
+			},
+		],
+		"layout": "lion",
+		"projection": "base",
+		"lumiFill": true,
+		"scripts": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"lua",
+					"LumiFamily",
+					"LumiExportData.lua",
+				],
+				"size": 12788,
+				"sha256":
+					"b729b850657bd6df081832f5e7fe5f836bd04e27fd1a825800447f4e2f670dfa",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqFace",
+					"lua",
+					"LumiAnimSeqFace.lua",
+				],
+				"size": 13669,
+				"sha256":
+					"5768571ce69b72d636c7b8492ef86c7a9bca75f59d94bde4d388b6fc61575859",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqLoadAndCrop",
+					"lua",
+					"LumiAnimSeqLoadAndCrop.lua",
+				],
+				"size": 11218,
+				"sha256":
+					"58ba21e40750ca96148a1c64efb2c4061dfbef028d6d119b96ccaed6f5c20bbc",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"lua",
+					"LumiLayer.lua",
+				],
+				"size": 15583,
+				"sha256":
+					"9eed41d069f1387843ac407e5ac701917861b7f7d4458aa4fde0cc517334a220",
+			},
+		],
+		"mesh": {
+			"segments": [
+				"AmazingFeature",
+				"effects",
+				"LumiFaceFillSticker",
+				"mesh",
+				"trueMask.mesh",
+			],
+			"size": 45481,
+			"sha256":
+				"85109f8014aa9eac83fb2506804670ff78b746084f48e1b703cdadff9e8c359d",
+		},
+		"images": [],
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqFace",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"4371507749847ace4183f20c6f20ffe9.frag",
+				],
+				"size": 592,
+				"sha256":
+					"89d08d5d0ef2bad8eff2415a40379d28988a103d9bbece582eb5b9448cee269e",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqFace",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"4371507749847ace4183f20c6f20ffe9.vert",
+				],
+				"size": 1387,
+				"sha256":
+					"837d9d70175dc2fb8f30aa7bd19f39c4c263059031a588ca2d13f3ac23e14158",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiAnimSeqLoadAndCrop",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"eade43c2f1bac03288c074b3071433fe.frag",
+				],
+				"size": 3669,
+				"sha256":
+					"cad2966ff735e42a7a8216d079ed833dd1f40764b1a19f39e2a711f038209109",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"effects",
+					"LumiLayer",
+					"xshader",
+					"shaderLib",
+					"shaderGLES",
+					"311011f458f3dd960d75dc31e1ae2f74.frag",
+				],
+				"size": 7105,
+				"sha256":
+					"57b0d3a4fb4ccce838ee5209d16ffc75d46a796af745abe9e5f1a318d24374ed",
+			},
+		],
+	},
 ];
