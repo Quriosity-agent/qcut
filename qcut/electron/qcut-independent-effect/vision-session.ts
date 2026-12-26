@@ -26,6 +26,7 @@ function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "lumi-face" ||
 		profile.kind === "portrait-lumi" ||
+		(profile.kind === "portrait-clone" && profile.short === 360) ||
 		profile.kind === "seek-face"
 	)
 		return { backend: "portrait-effect", short: 360 } as const;
