@@ -1,6 +1,8 @@
 import { drawMagnifier } from "./face-magnifier.js";
 import { checkProfiles, type EffectSelection } from "./availability.js";
 import { liquifyAssets } from "./liquify-assets.js";
+import { hasSceneCamera, landmarkPaths } from "./effect-landmarks.js";
+import { openSceneStickers } from "./scene-sticker.js";
 import { openLiquify } from "./face-liquify.js";
 import {
 	spriteWarp,
@@ -39,10 +41,15 @@ const props = [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES];
 export type { FacePropSample };
 
 export async function availableFaceProps(selection: EffectSelection = {}) {
+	let sceneReady: boolean | undefined;
 	return checkProfiles({
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (profile.kind === "face-scene") {
+				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
+				if (!sceneReady) return;
+			}
 			if (profile.kind === "face-liquify")
 				return (await liquifyAssets({ profile }))
 					? profile.effectId
@@ -133,6 +140,15 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-scene")
+		return openSceneStickers({
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+		});
 	if (profile.kind === "face-warp")
 		return openFaceWarp({
 			profile,
