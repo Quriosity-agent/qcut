@@ -50,6 +50,12 @@ describe("face projected panels", () => {
 			controls: [0.5, 0.5],
 			animation: Buffer.from("local ae_keyframes={" + table + "}"),
 		});
+		for (const frame of [213, 426, 2982]) {
+			expect(update({ seconds: frame / 24, sample: pose })).toEqual([0, 0, 0]);
+			expect(update({ seconds: (frame - 1) / 24, sample: pose })).toEqual([
+				70, 70, 70,
+			]);
+		}
 		const draw = (sample: typeof pose | null) => {
 			const indices = update({ seconds: 1, sample });
 			expect(indices).toEqual([24, 24, 24]);
