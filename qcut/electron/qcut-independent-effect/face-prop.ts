@@ -1,3 +1,4 @@
+import { openFaceCaption } from "./face-caption.js";
 import { advancedSequenceTime } from "./sequence-motion.js";
 import { openFaceEcho, hasEchoTracks } from "./face-echo.js";
 import { secondaryFaceProfile } from "./multi-face.js";
@@ -173,6 +174,19 @@ export async function openFaceProp({
 		throw new RangeError("Invalid face prop adjustment.");
 	if (profile.kind === "face-echo")
 		return openFaceEcho({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-caption")
+		return openFaceCaption({
+			profile,
+			width,
+			height,
+			matteWidth,
+			matteHeight,
+			signal,
+			values,
+			faceAbsent,
+			readFace,
+			pack: packedMatte,
+		});
 	const speed =
 		profile.kind === "seek-face"
 			? seekFaceSpeed({ profile, values })
