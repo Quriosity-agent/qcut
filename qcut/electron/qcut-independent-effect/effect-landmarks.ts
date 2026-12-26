@@ -6,6 +6,9 @@ import {
 	statSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { artifactName } from "../model-manager/cache.js";
+import { packEntries } from "../model-manager/manager.js";
+import { managedFeaturePath } from "../model-manager/paths.js";
 import { landmarkSampler } from "./landmark-frame.js";
 import { acquireLandmarks, primeLandmarks } from "./landmark-pool.js";
 import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
@@ -21,13 +24,24 @@ const artifacts = [
 	["alignment-assets-v1.npz", 2286],
 ] as const;
 
-const optional = [
-	"effect-face-camera-v1.npz",
-	"effect-face-ssd-v1.onnx",
-	"effect-face-seed-120.onnx",
-	"effect-face-track-120.onnx",
-	"effect-face-partial-120.onnx",
-];
+const facePack = packEntries({ feature: "effect-face" }).map((entry) => ({
+	name: artifactName({ entry }),
+	bytes: entry.bytes,
+}));
+
+function managedFaceRoot() {
+	const root = managedFeaturePath({ feature: "effect-face" });
+	const dir = lstatSync(root, { throwIfNoEntry: false });
+	if (!dir) return;
+	if (!dir.isDirectory()) throw new Error("Invalid effect model directory.");
+	// The worker verifies the contents before inference. Never mix packs during replacement.
+	for (const { name, bytes } of facePack) {
+		const file = lstatSync(join(root, name));
+		if (!file.isFile() || file.size !== bytes)
+			throw new Error("Incomplete effect model pack.");
+	}
+	return root;
+}
 
 export function visionFileIdentity({ file }: { file: string }) {
 	const entry = lstatSync(file, { bigint: true, throwIfNoEntry: false });
@@ -65,7 +79,8 @@ export function landmarkPaths() {
 			const file = lstatSync(join(root, name));
 			if (!file.isFile() || file.size !== size) return;
 		}
-		return { python, script, root };
+		const faceRoot = managedFaceRoot();
+		return { python, script, root, ...(faceRoot ? { faceRoot } : {}) };
 	} catch {
 		return;
 	}
@@ -121,9 +136,14 @@ function runtime({
 	paths: Paths;
 	cameraLibrary?: string;
 }) {
-	const camera = existsSync(join(paths.root, "effect-face-camera-v1.npz"));
-	const flags = [
+	const models = paths.faceRoot ?? paths.root;
+	const camera = existsSync(join(models, "effect-face-camera-v1.npz"));
+	const captureFlags = [
 		"--managed-frames",
+		...(paths.faceRoot ? ["--effect-models", paths.faceRoot] : []),
+	];
+	const flags = [
+		...captureFlags,
 		...(camera ? ["--face-camera"] : []),
 		...(camera && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
 	];
@@ -131,7 +151,7 @@ function runtime({
 		paths.python,
 		paths.script,
 		...artifacts.map(([name]) => join(paths.root, name)),
-		...optional.map((name) => join(paths.root, name)),
+		...facePack.map(({ name }) => join(models, name)),
 		...(camera && cameraLibrary ? [cameraLibrary] : []),
 	];
 
@@ -139,7 +159,7 @@ function runtime({
 		flags,
 		files.map((file) => visionFileIdentity({ file })),
 	]);
-	return { camera, key, flags };
+	return { camera, key, flags, captureFlags };
 }
 
 export function prepareLandmarks({
@@ -197,7 +217,12 @@ export function startLandmarks({
 		throw new Error(
 			"Install the independent beauty runtime to enable face effects."
 		);
-	const { camera, key: runtimeKey, flags } = runtime({ paths, cameraLibrary });
+	const {
+		camera,
+		key: runtimeKey,
+		flags,
+		captureFlags,
+	} = runtime({ paths, cameraLibrary });
 	const skipCamera = camera && landmarksOnly;
 	const packetSize =
 		(camera && !landmarksOnly ? CAMERA_BYTES : LANDMARK_BYTES) *
@@ -215,7 +240,7 @@ export function startLandmarks({
 		String(height),
 		paths.root,
 		initialFrame,
-		...(skipCamera ? ["--managed-frames"] : flags),
+		...(skipCamera ? captureFlags : flags),
 		...(lumi ? ["--lumi-face"] : []),
 		...(multiFace ? ["--multi-face"] : []),
 		...(continuousDetection && !lumi ? ["--continuous-detection"] : []),
