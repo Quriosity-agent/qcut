@@ -120,6 +120,15 @@ export function packWarp({
 	return Buffer.from(texture.buffer);
 }
 
+export function acceptsWarpPose({
+	sample,
+	compact = false,
+}: {
+	sample: FacePropSample | null | undefined;
+	compact?: boolean;
+}) {
+	return !!sample && Math.abs(sample.yaw ?? 0) <= (compact ? 2 : 1);
+}
 export function createWarpMesh({
 	width,
 	height,
@@ -134,14 +143,14 @@ export function createWarpMesh({
 	// The 48-segment layout does not run the 75-point background history or the loss ramp.
 	const outer = compact ? 8 : 10,
 		inner = compact ? 48 : 60;
-	const yawLimit = compact ? 2 : 1;
+
 	const background =
 		compact || !stabilized ? undefined : backgroundWarp({ width, height });
 	let previous: Buffer | undefined;
 	let missing = 0;
 	function release() {
 		if (!background) return null;
-		background.reset();
+		background.lose();
 		if (!previous || missing >= 4) {
 			previous = undefined;
 			return null;
@@ -177,8 +186,9 @@ export function createWarpMesh({
 			background?.reset();
 			return null;
 		}
-		const face = sample && warpSupport({ sample, width, height });
-		if (!face || Math.abs(sample?.yaw ?? 0) > yawLimit) {
+		if (!sample || !acceptsWarpPose({ sample, compact })) return release();
+		const face = warpSupport({ sample, width, height });
+		if (!face) {
 			return release();
 		}
 		const { ref: support, left, right, top, bottom } = face;
@@ -199,7 +209,7 @@ export function createWarpMesh({
 			field: template.boundary,
 		});
 		const result =
-			background?.apply({ grid, support, values, trackId: sample?.trackId }) ??
+			background?.apply({ grid, support, values, trackId: sample.trackId }) ??
 			values;
 		const columns = x.length;
 		missing = 0;
