@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from alignment_temporal import update
-from effect_face_worker import detail_layout, reader, serve
+from effect_face_worker import detail_layout, reader, serve, warp_fill_packet
 from effect_mesh import CALIBRATION, calibration, crowd_packet, filter_arcs, mesh_packet, eye_packet, seed_mesh
 
 
@@ -51,6 +51,10 @@ class MeshTest(unittest.TestCase):
         mesh = ["--mesh-models", "mesh"]
         fill = ["--lumi-face-fill"]
         self.assertEqual(detail_layout(flags=flags + mesh + fill), ("mesh", False, None, "fill"))
+        warp = mesh + ["--lumi-warp-fill"]
+        self.assertEqual(detail_layout(flags=flags + warp), ("mesh", False, None, "warp"))
+        with self.assertRaises(ValueError):
+            detail_layout(flags=flags + warp + ["--face-camera"])
         tracked = mesh + fill + ["--face-camera"]
         for suffix in ([], ["--camera-library", "solver"]):
             self.assertEqual(detail_layout(flags=flags + tracked + suffix), ("mesh", True, None, "fill"))
@@ -71,6 +75,26 @@ class MeshTest(unittest.TestCase):
         self.assertEqual(fill.first33.scale, .5)
         self.assertEqual(default.first33.scale, 5)
         self.assertEqual(fill.last73.scale, default.last73.scale)
+
+    def test_warp_slots_follow_the_same_frame_as_the_painted_mesh(self):
+        import struct
+        faces = [dict(identifier=i, vertices=np.full((248, 2), i, np.float32),
+                      faces=np.full((1, 106, 2), .25, np.float32), rolls=[0],
+                      metadata={"yaw": [0], "pitch": [0]}) for i in (3, 0, 5)]
+        for subjects in (faces, faces[1:], faces[2:], None):
+            packet = warp_fill_packet(subjects, width=480, height=640)
+            mesh = crowd_packet(subjects)
+            self.assertEqual(packet[:len(mesh)], mesh)
+            identifiers = [s["identifier"] + 1 for s in (subjects or [])]
+            self.assertEqual(struct.unpack_from("<II", packet, len(mesh)), tuple((identifiers + [0, 0])[:2]))
+            points = np.frombuffer(packet, "<f4", offset=len(mesh)+8).reshape(2, 216)
+            for i, data in enumerate(points):
+                if i < len(identifiers):
+                    np.testing.assert_array_equal(data[:3], [1, 120, 480])
+                else:
+                    self.assertFalse(data.any())
+        with self.assertRaises(ValueError):
+            warp_fill_packet(faces[:1] * 2, width=480, height=640)
 
     def test_crowd_preserves_each_mesh_and_clears_departed_subjects(self):
         points = np.arange(496, dtype=np.float32).reshape(248, 2)
