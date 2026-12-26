@@ -123,6 +123,24 @@ describe("model registry", () => {
 		});
 	});
 
+	it("isolates private liquify topology from the face detector and learned models", () => {
+		const entries = packEntries({ feature: "effect-liquify" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-liquify-v1.bin",
+		]);
+		const [entry] = entries;
+		expect(entry.bytes).toBe(1245 * 3 * 2);
+		expect(packEntries({ feature: "effect-face" })).not.toContainEqual(entry);
+		expect(listModels().some((model) => model.id === entry.id)).toBe(false);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-liquify-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
 		expect(models).toHaveLength(154);
@@ -135,7 +153,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(16);
+		expect(assets.size).toBe(17);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
