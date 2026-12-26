@@ -36,7 +36,7 @@ interface Camera {
 export interface Layout {
 	stretch?: boolean;
 	clipY?: number;
-	space?: "roll" | "camera";
+	space?: "face" | "roll" | "camera";
 	offset: Vec;
 	scale: [number, number];
 	local?: Basis;
@@ -360,7 +360,7 @@ function spriteLayout({
 		});
 		offset[0] += px;
 		offset[1] += py;
-		// Sprite curves are measured relative to the face capture pivot in head space.
+		// Legacy curves were measured relative to the capture pivot. Explicit spaces use scene coordinates.
 		offset[0] +=
 			(sprite.space ? 0 : 1 / 45) +
 			sample({ key: "horizontal_shift", curve: sprite.x });
@@ -369,7 +369,7 @@ function spriteLayout({
 		const gain = keys.findIndex(
 			(key) =>
 				key === "effects_adjust_background_animation" ||
-				key === "effects_adjust_intensity"
+				(key === "effects_adjust_intensity" && !profile.warp?.adjustIntensity)
 		);
 		const opacity = gain < 0 ? 1 : 2 * (values[gain] ?? defaults[gain] ?? 0.5);
 		return {
