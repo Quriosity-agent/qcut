@@ -134,8 +134,14 @@ class FaceCamera:
         self.track_xyz = xyz[_TRACK]
         self.scale = np.float32(720 / width)
         center_y = 360 * height / width
-        focal = float(np.float32(center_y * math.sqrt(3))) if scene == "vertical" else 1280
-        self.camera = np.array([[focal, 0, 360], [0, focal, center_y], [0, 0, 1]], np.float64)
+        fx = fy = 1280
+        if scene == "vertical":
+            # Scale each GL projection axis separately. A one-ULP difference
+            # in the horizontal focal length can select a different seed.
+            y = np.float32(1) / np.float32(math.tan(math.pi / 6))
+            x = y / np.float32(width / height)
+            fx, fy = x * np.float32(360), y * np.float32(center_y)
+        self.camera = np.array([[fx, 0, 360], [0, fy, center_y], [0, 0, 1]], np.float64)
         self.reset()
 
     def reset(self):
