@@ -1,3 +1,4 @@
+import { stoneMaterial } from "./face-stone.js";
 import { shadowMaterial } from "./face-shadow.js";
 import { mouthMaterial } from "./landmark-sprite.js";
 import { rippleMaterial } from "./face-ripple.js";
@@ -20,7 +21,7 @@ interface PanelImage extends EffectAsset {
 }
 export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 	kind: "face-panel";
-	layout: "negative" | "spirit" | "ripple" | "mouth" | "shadow";
+	layout: "negative" | "spirit" | "ripple" | "mouth" | "shadow" | "stone";
 	script: EffectAsset;
 	images: readonly PanelImage[];
 	shaders: readonly EffectAsset[];
@@ -39,7 +40,11 @@ export async function panelAssets({
 	});
 	if (!files) return;
 	const offset = profile.shaders.length + 1;
-	return { shaders: files.slice(1, offset), images: files.slice(offset) };
+	return {
+		animation: files[0],
+		shaders: files.slice(1, offset),
+		images: files.slice(offset),
+	};
 }
 export async function openPanel({
 	profile,
@@ -85,6 +90,14 @@ export async function openPanel({
 	const update = (() => {
 		const options = { graph, width, height, controls, shaders: assets.shaders };
 		switch (profile.layout) {
+			case "stone":
+				if (
+					!profile.requiresMatte ||
+					streams?.textures.length !== 3 ||
+					assets.images.length !== 0
+				)
+					throw new Error("Expected three stone textures.");
+				return stoneMaterial({ ...options, animation: assets.animation });
 			case "spirit":
 				if (streams?.textures.length !== 2 || assets.shaders.length !== 4)
 					throw new Error("Expected a pair of spirit sequences.");
@@ -121,8 +134,11 @@ export async function openPanel({
 		width,
 		height,
 		signal,
-		pixels,
-		bypass: spirit || profile.layout === "shadow" ? undefined : faceAbsent,
+		pixels: [...pixels, ...graph.geometry],
+		bypass:
+			spirit || profile.layout === "stone" || profile.layout === "shadow"
+				? undefined
+				: faceAbsent,
 		material: {
 			passes: graph.passes,
 			extendedClock: true,
