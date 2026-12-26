@@ -1,3 +1,4 @@
+import { armorGraph } from "./body-armor.js";
 import { bodyFacePlane } from "./body-face-plane.js";
 import { bodySprite } from "./body-sprite.js";
 import { mountMotion, type Mount } from "./body-mount-motion.js";
@@ -57,6 +58,16 @@ export function bodyMountGraph({
 	readPose?: () => BodyPose | null;
 	readFace?: () => FacePropSample | null;
 }) {
+	if (profile.layout === "arrows")
+		return armorGraph({
+			profile,
+			width,
+			height,
+			readFace,
+			readPose,
+			values,
+			shaders,
+		});
 	if (profile.needsPose && !readPose)
 		throw new Error("Missing skeleton worker.");
 	const graph = layerGraph({ width, height });
