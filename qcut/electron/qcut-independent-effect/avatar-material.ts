@@ -125,7 +125,7 @@ export function avatarImage({ bytes }: { bytes: Buffer }) {
 		throw new Error("Invalid embedded avatar image.");
 	return bytes.subarray(start);
 }
-async function avatarTexture({
+export async function avatarTexture({
 	bytes: encoded,
 	signal,
 	premultiply,
