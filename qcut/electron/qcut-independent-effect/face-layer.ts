@@ -111,11 +111,13 @@ export function transformFaceLayer({
 	layer,
 	front,
 	base,
+	alpha = 1,
 	clock,
 }: Pick<TrackedLayer, "graph" | "width" | "height"> & {
 	layer: Buffer;
 	front: number;
 	base?: number;
+	alpha?: number;
 	clock: (frame: FrameTime) => number[];
 }) {
 	const aspect = width / height;
@@ -138,7 +140,7 @@ export function transformFaceLayer({
 			u_hasSourceTexture: 1,
 			u_hasBaseTexture: 1,
 			u_hasBlend: Number(base !== undefined),
-			u_alpha: 1,
+			u_alpha: alpha,
 		},
 		clock,
 	});
