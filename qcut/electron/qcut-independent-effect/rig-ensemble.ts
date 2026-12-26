@@ -20,6 +20,11 @@ import type { FacePropSample } from "./face-prop-transform.js";
 import type { avatarTexture } from "./avatar-material.js";
 
 type Assets = NonNullable<Awaited<ReturnType<typeof headAssets>>>;
+import {
+	staggeredSettings,
+	staggeredArrangement,
+	arrangementCamera,
+} from "./rig-arrangement.js";
 import type { openTextureSequences } from "./seek-stream.js";
 interface Ensemble {
 	streams?: Awaited<ReturnType<typeof openTextureSequences>>;
@@ -52,6 +57,7 @@ export function ensembleSettings({
 	profile: HeadProfile;
 	values: Ensemble["values"];
 }) {
+	if (profile.layout === "thumbs") return staggeredSettings({ values });
 	const tears = profile.layout === "laugh";
 	const [
 		amount = 0.5,
@@ -169,19 +175,31 @@ export function openEnsemble({
 }: Ensemble) {
 	const { hierarchy, part, paints } = ensembleAssets({ profile, assets });
 	const settings = ensembleSettings({ profile, values });
-	const hidden = applySettings({ hierarchy, settings, profile });
-	const parts = profile.nodes
-		.filter(
-			(key) => !rigAncestor({ nodes: hierarchy.nodes, key, roots: hidden })
-		)
-		.map((node) => part({ node }));
+	const arrangement =
+		profile.layout === "thumbs"
+			? staggeredArrangement({ hierarchy, profile, settings, part })
+			: undefined;
+	const hidden = arrangement
+		? new Set<number>()
+		: applySettings({ hierarchy, settings, profile });
+	const parts =
+		arrangement?.parts ??
+		profile.nodes
+			.filter(
+				(key) => !rigAncestor({ nodes: hierarchy.nodes, key, roots: hidden })
+			)
+			.map((node) => part({ node }));
 	const [head, ...visible] = parts;
 	const leading = profile.layout === "hearts" && visible[0]?.node === 10;
 	const draws = leading
 		? [visible.slice(0, 1), [{ ...visible[0], color: -1 }, ...visible.slice(1)]]
 		: [visible];
 	const batches = draws.map((group) =>
-		rigBatch({ parts: [head, ...group], hierarchy, anchor: profile.anchor })
+		rigBatch({
+			parts: [head, ...group],
+			hierarchy,
+			anchor: arrangement?.anchor ?? profile.anchor,
+		})
 	);
 	const palette = paletteValues({ paints });
 	const graph = layerGraph({ width, height });
@@ -261,13 +279,14 @@ export function openEnsemble({
 		if (leading && index === 0) base = gradeFrame();
 	}
 	// Resolve emissive pixels with zero alpha against the original after FXAA.
-	sceneFxaa({
-		graph,
-		source: base,
-		width,
-		height,
-		underlay: profile.layout === "laugh" ? 0 : undefined,
-	});
+	if (!arrangement)
+		sceneFxaa({
+			graph,
+			source: base,
+			width,
+			height,
+			underlay: profile.layout === "laugh" ? 0 : undefined,
+		});
 	// The laugh scene enables FXAA on first acquisition. Later losses hide the grade but retain FXAA.
 	let active = profile.layout !== "laugh";
 	return openFrameWorker({
@@ -299,17 +318,22 @@ export function openEnsemble({
 			gradeMix =
 				!sample?.camera && profile.layout === "laugh" ? 0 : settings.filter;
 			const delta = seconds === 0 ? 0 : 1 / frameRate;
+			const local = seekFaceTime({ seconds }) + (arrangement ? 0 : 0.2);
 			hierarchy.advance({
-				seconds: seekFaceTime({ seconds }) + 0.2,
+				seconds: local,
+				offsets: arrangement?.offsets,
 				delta,
 				speed: settings.speed,
 			});
-			const camera = sample?.camera?.slice();
-			if (camera) {
+			let camera = sample?.camera?.slice();
+			if (camera && arrangement)
+				camera = arrangementCamera({ camera, ...settings });
+			else if (camera) {
 				if (profile.layout !== "laugh") camera[9] += settings.x;
 				camera[10] += settings.y;
 			}
-			for (const batch of batches) batch.update({ camera });
+			for (const batch of batches)
+				batch.update({ camera, time: local * settings.speed });
 			const timing = graph.timing({ seconds, duration, time: seconds });
 			if (!streams) return [timing];
 			const track = profile.streams[0];
