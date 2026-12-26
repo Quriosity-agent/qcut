@@ -185,18 +185,24 @@ function decodeVfSize({
  * Decodes Jianying's `.vf` cube: the ASCII magic `VF_V`, three uint16
  * dimensions, then float32 RGB triples ordered red fastest.
  */
-export function decodeVfCube({ data }: { data: Buffer }): FilterLabCube | null {
+export function vfSamples({ data }: { data: Buffer }) {
 	const width = decodeVfSize({
 		header: data.subarray(0, VF_HEADER_BYTES),
 		byteLength: data.length,
 	});
 	if (!width) return null;
+	return { size: width, rgb: data.subarray(VF_HEADER_BYTES) };
+}
 
-	const values = new Float64Array(width ** 3 * 3);
+export function decodeVfCube({ data }: { data: Buffer }): FilterLabCube | null {
+	const samples = vfSamples({ data });
+	if (!samples) return null;
+	const { size, rgb } = samples;
+	const values = new Float64Array(size ** 3 * 3);
 	for (let index = 0; index < values.length; index += 1) {
-		values[index] = data.readFloatLE(VF_HEADER_BYTES + index * 4);
+		values[index] = rgb.readFloatLE(index * 4);
 	}
-	return { size: width, values };
+	return { size, values };
 }
 
 export function measureCubeChroma({ cube }: { cube: FilterLabCube }): number {
