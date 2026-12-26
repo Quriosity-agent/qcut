@@ -1,4 +1,4 @@
-import { effectControls } from "./profiles.js";
+import { bodyControls, torso } from "./body-controls.js";
 import { streamIndex } from "./seek-stream.js";
 import type { TRIGGER_PROFILES } from "./body-trigger-presets.js";
 import type { BodyPose } from "./effect-pose.js";
@@ -9,15 +9,6 @@ interface Layer {
 	y: number;
 	visible: boolean;
 	index: number;
-}
-
-function torso({ pose }: { pose: BodyPose }) {
-	const { points: p } = pose;
-	if (Math.min(p[1].score, p[8].score, p[11].score) <= 0.8) return;
-	return {
-		x: p[1].x + (p[8].x + p[11].x) / 2 - 1,
-		y: p[1].y + (p[8].y + p[11].y) / 2 - 1,
-	};
 }
 
 function placeBurst({
@@ -52,22 +43,11 @@ interface TriggerOptions {
 	values: readonly (number | undefined)[];
 }
 function sequenceClock({ profile, values }: TriggerOptions) {
-	const controls = effectControls({ profile });
-	const settings = new Map(
-		controls.map(({ key, defaultValue }, i) => [key, values[i] ?? defaultValue])
-	);
-	const speed = 0.5 + 1.5 * (settings.get("effects_adjust_speed") ?? 1 / 3);
-
 	const rate =
 		profile.layout === "burst" || profile.layout === "strike"
 			? 1
 			: Math.fround(0.8333);
-	return {
-		settings,
-		rate,
-		at: ({ seconds }: { seconds: number }) =>
-			(Math.round(seconds * 1e6) / 1e6) * speed,
-	};
+	return { ...bodyControls({ profile, values }), rate };
 }
 
 // The shake continues beyond the last lightning cel. Only forward playback can retire tracking.
@@ -88,10 +68,7 @@ export function triggerMotion({
 	aspect,
 	values,
 }: TriggerOptions & { aspect: number }) {
-	const { rate, at, settings } = sequenceClock({ profile, values });
-	const size = 0.5 + (settings.get("effects_adjust_size") ?? 0.5);
-	const shift = (settings.get("effects_adjust_vertical_shift") ?? 0.5) - 0.5;
-	const hue = settings.get("effects_adjust_color") ?? 1;
+	const { rate, at, size, shift, hue } = sequenceClock({ profile, values });
 	const burst = profile.layout === "burst";
 	const layers: Layer[] = profile.streams.map((_, i) => ({
 		x:
