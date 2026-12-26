@@ -270,9 +270,10 @@ export function openVisionSession({
 							projection: profile.layout === "flash" ? "vertical" : undefined,
 							cameraLibrary,
 						});
-		else if (profile.kind === "face-tint")
+		else if (profile.kind === "face-tint" || profile.kind === "face-mask")
 			face = startMesh({
 				...options,
+				crowd: profile.kind === "face-mask",
 				projection: profile.layout === "red" ? "base" : undefined,
 				cameraLibrary,
 			});
@@ -447,7 +448,8 @@ export function openVisionSession({
 				if (
 					!sample &&
 					((profile.kind === "lumi-face" && profile.material?.backdrop) ||
-						(profile.kind === "face-panel" && profile.requiresMatte))
+						((profile.kind === "face-panel" || profile.kind === "face-mask") &&
+							profile.requiresMatte))
 				)
 					sample = { points: [], matte: matte?.bytes };
 				return await scene.draw(frame);
