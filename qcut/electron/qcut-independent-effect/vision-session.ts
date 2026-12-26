@@ -133,7 +133,9 @@ export function openVisionSession({
 	const compact =
 		profile.kind === "seek-face" && profile.rig.detector === "compact";
 	const sameFrame =
-		profile.kind === "lumi-face" || profile.kind === "seek-face";
+		profile.kind === "lumi-face" ||
+		profile.kind === "seek-face" ||
+		profile.kind === "face-echo";
 	const captureStart = sameFrame ? "timeline" : initialFrame;
 	const lifecycle = new AbortController();
 	const options = { width, height, signal: lifecycle.signal, values };
