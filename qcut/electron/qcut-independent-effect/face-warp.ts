@@ -1,3 +1,4 @@
+import { surfaceCoordinates } from "./surface-coordinates.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { warpAssets, type WarpProfile } from "./warp-asset.js";
 import { createWarpMesh, MESH_WIDTH, warpSurface } from "./warp-grid.js";
@@ -10,16 +11,10 @@ export async function hasWarpAssets({ profile }: { profile: WarpProfile }) {
 	return Boolean(await warpAssets({ profile }));
 }
 
-// Send IEEE-754 coordinates through the worker's existing RGBA8 stream.
-// Integer texel loads preserve subpixel motion, including off-screen points.
 const vertex = `#version 410 core
-uniform sampler2D surface;
+${surfaceCoordinates}
 uniform vec4 qClock;
 out vec2 vUv;
-float unpackCoord(ivec2 p){
- uvec4 data=uvec4(round(texelFetch(surface,p,0)*255.));
- return uintBitsToFloat(data.x|(data.y<<8u)|(data.z<<16u)|(data.w<<24u));
-}
 void main(){
  int n=textureSize(surface,0).y;
  ivec2 id=ivec2(gl_VertexID%n,gl_VertexID/n);
