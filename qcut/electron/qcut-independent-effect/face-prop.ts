@@ -1,4 +1,6 @@
 import { checkProfiles, type EffectSelection } from "./availability.js";
+import { liquifyAssets } from "./liquify-assets.js";
+import { openLiquify } from "./face-liquify.js";
 import { hasWarpAssets, openFaceWarp } from "./face-warp.js";
 import { openFaceCaption } from "./face-caption.js";
 import { advancedSequenceTime } from "./sequence-motion.js";
@@ -35,6 +37,10 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (profile.kind === "face-liquify")
+				return (await liquifyAssets({ profile }))
+					? profile.effectId
+					: undefined;
 			if (profile.kind === "face-warp")
 				return (await hasWarpAssets({ profile }))
 					? profile.effectId
@@ -186,6 +192,15 @@ export async function openFaceProp({
 			height,
 			signal,
 			values,
+			readFace,
+			faceAbsent,
+		});
+	if (profile.kind === "face-liquify")
+		return openLiquify({
+			profile,
+			width,
+			height,
+			signal,
 			readFace,
 			faceAbsent,
 		});
