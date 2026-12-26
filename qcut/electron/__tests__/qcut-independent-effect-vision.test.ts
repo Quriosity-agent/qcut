@@ -1,3 +1,4 @@
+import { BODY_SCENES } from "../qcut-independent-effect/body-scene-presets.js";
 import { BODY_TECH } from "../qcut-independent-effect/body-tech-presets.js";
 import { TRIGGER_PROFILES } from "../qcut-independent-effect/body-trigger-presets.js";
 import { BODY_ANCHORS } from "../qcut-independent-effect/body-anchor-presets.js";
@@ -177,7 +178,9 @@ describe("independent visual effects", () => {
 		stubs.paths.mockReturnValue(false);
 		expect(await availableVision()).toEqual(
 			new Set(
-				TRIGGER_PROFILES.filter((p) => !p.requiresMatte).map((p) => p.effectId)
+				[...TRIGGER_PROFILES, ...BODY_ANCHORS, ...BODY_SCENES]
+					.filter((p) => !p.requiresMatte)
+					.map((p) => p.effectId)
 			)
 		);
 		stubs.portrait.mockReturnValue(true);
@@ -191,6 +194,7 @@ describe("independent visual effects", () => {
 		const poseProfiles = [
 			...BODY_ANCHORS,
 			...BODY_TECH,
+			...BODY_SCENES.filter((p) => p.needsPose),
 			...TRIGGER_PROFILES.filter((p) => p.needsPose),
 		];
 		expect(noBody.size).toBe(PORTRAIT_PROFILES.length - poseProfiles.length);
