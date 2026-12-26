@@ -1,4 +1,4 @@
-import { streamIndex } from "./seek-stream.js";
+import { alternatingPlayback } from "./seek-stream.js";
 import { fragment } from "./seek-graph.js";
 import { layerGraph } from "./layer-composition.js";
 import { bodyFrameTime } from "./body-anchor-motion.js";
@@ -22,6 +22,7 @@ export function scanMotion({
 	const track = torsoTracker();
 	const { fps, strips } = profile.streams[0];
 	const { frames } = strips[0];
+	const advance = alternatingPlayback({ frames, fps });
 	let index = 0,
 		placement = [0, 0, 0, 0],
 		alpha = 0,
@@ -36,15 +37,7 @@ export function scanMotion({
 			);
 			const { center, torso } = track({ pose });
 			const lit = time < (3 * frames) / fps;
-			index = lit
-				? streamIndex({
-						seconds: time,
-						fps,
-						frames,
-						pingPongFrom: 0,
-						indexed: true,
-					})
-				: 0;
+			index = lit && torso ? advance({ seconds: time }) : 0;
 			const size = torso?.scale ?? 0;
 			placement =
 				center && torso && lit
