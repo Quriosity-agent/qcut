@@ -72,8 +72,8 @@
 		},
 		{
 			"path": "research/alignment_sequence.py",
-			"bytes": 17798,
-			"sha256": "f3861331a98690a3b7459f27ac372ea95a37d74de5fee6a7faf0f279cab061b3",
+			"bytes": 18974,
+			"sha256": "d1a44f45aa9e072e7c8ce7ab2918e145adf6b90f4e085539cb978812c74bc576",
 			"sourceSha256": "58d8fdd19f0be5128d1003186a394ebe6b68c072f2db8c6c6bdfe19d3598efb5"
 		},
 		{
@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 22646,
-			"sha256": "ef7056da432136c0f8e76f775ed06793959ead9657c1409f9c6a9f397550a9af"
+			"bytes": 22876,
+			"sha256": "a0df72012a97fed84c1473bf2afc0ef5e1012cdd3b396fc5dc7156a36841fbfe"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2879,8 +2879,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_transform.py",
-			"bytes": 1794,
-			"sha256": "24eeb56961bb74384bd59ff65ccdc5ee060ac6d500afaa348a42e58f1455e0f8"
+			"bytes": 2991,
+			"sha256": "6de4b4d4fbd5854262393aa90b6b469292566cf4f7141f08a7a90e843cbee2b1"
 		},
 		{
 			"path": "research/effect_face_epnp.py",
@@ -4080,6 +4080,14 @@
 				"research/tests/test_effect_mesh.py"
 			],
 			"reason": "Use the video detector and partial alignment head for Lumi fill meshes. Fold bounded integer windows after model validation."
+		},
+		{
+			"files": [
+				"research/alignment_sequence.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_transform.py"
+			],
+			"reason": "Retain Lumi sampling matrices across model changes with separate full and partial anchor histories."
 		}
 	],
 	"sourceWorkingTreeStatus": [
