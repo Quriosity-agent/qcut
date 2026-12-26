@@ -165,6 +165,7 @@ export function openVisionSession({
 		profile.kind === "face-warp" ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
 	const landmarksOnly =
+		profile.kind === "face-lens" ||
 		profile.kind === "face-liquify" ||
 		profile.kind === "face-warp" ||
 		profile.kind === "face-echo" ||
@@ -204,6 +205,7 @@ export function openVisionSession({
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
 				multiFace:
+					profile.kind === "face-lens" ||
 					profile.kind === "face-liquify" ||
 					multiFaceEnabled({ effectId: profile.effectId }),
 				landmarksOnly,
