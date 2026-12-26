@@ -1,5 +1,6 @@
-"""One selected effect skeleton. A coarse detection seeds a same-frame refinement."""
+"""Single and paired skeleton tracking for independent effect layers."""
 import hashlib
+import math
 
 import numpy as np
 
@@ -49,16 +50,21 @@ def coarse_tensor(*, rgb):
     return refine_tensor(rgb, [0, 0, width, height], out_h=th, out_w=tw)
 
 
-def detect(*, rgb, model):
+def detect_people(*, rgb, model):
     tensor = coarse_tensor(rgb=rgb)
     th, tw = tensor.shape[:2]
     h, w = rgb.shape[:2]
     heat, fields = _run(model=model, tensor=tensor)
     groups = decode_joints(heatmap=heat, fields=fields)
     if not groups:
-        return None
+        return []
     _, roi = crop_layout_and_roi([0, 0, w, h], (tw, th))
-    return select_seed(people=map_local_to_global(groups, (tw, th), roi))
+    people = map_local_to_global(groups, (tw, th), roi)
+    return [seed for person in people if (seed := select_seed(people=[person]))]
+
+
+def detect(*, rgb, model):
+    return next(iter(detect_people(rgb=rgb, model=model)), None)
 
 
 def tracking_window(*, previous, size):
@@ -89,13 +95,25 @@ def refine(*, rgb, previous, model, window=None):
     current = select_seed(people=map_local_to_global(local, REFINE_SIZE, roi))
     if current is None:
         return None
+    return box, merge_joints(current=current, previous=previous, scale=max(box[2:]))
+
+
+def merge_joints(*, current, previous, scale):
     # Pruning counts detections before the per-joint confidence gate.
     for i, point in enumerate(current):
         threshold = .2 if previous[i][3] else .5
         if point[3] and point[2] < threshold:
             current[i] = [-1, -1, 0., 0]
     # Rounding a double exp to float changes the integer joint at truncation boundaries.
-    return box, smooth_keypoints(current, previous, max(box[2:]), .03, exponential=scalar_exp())
+    return smooth_keypoints(current, previous, scale, .03, exponential=scalar_exp())
+
+
+def pose_size(*, algorithm):
+    size = algorithm.shape[1::-1]
+    validate_frame(frame=algorithm, size=size)
+    if min(size) > 640 or min(size) * 7 < max(size):
+        raise ValueError('unsupported effect skeleton dimensions')
+    return size
 
 
 class EffectPose:
@@ -109,10 +127,7 @@ class EffectPose:
         self.coarse_only = False
 
     def update(self, *, algorithm):
-        size = algorithm.shape[1::-1]
-        validate_frame(frame=algorithm, size=size)
-        if min(size) > 640 or min(size) * 7 < max(size):
-            raise ValueError('unsupported effect skeleton dimensions')
+        size = pose_size(algorithm=algorithm)
         rgb = algorithm[..., :3]
         if self.size != size:
             self.reset()
@@ -136,3 +151,115 @@ class EffectPose:
         self.previous = current[1] if current is not None else None
         self.size = size
         return current
+
+
+def paired_windows(*, people, size):
+    windows = [tracking_window(previous=joints, size=size) for joints in people]
+    if len(windows) != 2 or not all(windows):
+        return windows
+    i, j = sorted(range(2), key=lambda k: windows[k][1][0])
+    left, right = windows[i][0], windows[j][0]
+    width = min(left[0] + left[2], right[0] + right[2]) - max(left[0], right[0])
+    height = min(left[1] + left[3], right[1] + right[3]) - max(left[1], right[1])
+    if min(width, height) <= 0:
+        return windows
+    area = width * height
+    areas = [box[2] * box[3] for box in (left, right)]
+    if .8 * min(areas) <= area <= .3 * max(areas):
+        return windows
+    overlap = int(min(left[2], right[2]) * .3)
+    edges = left[0] + left[2], right[0]
+    if edges[0] - edges[1] < overlap:
+        return windows
+    # Move only the crop edges. Each sampler retains its original hip/neck center.
+    necks = people[i][1], people[j][1]
+    midpoint = int((sum(p[0] for p in necks) if all(p[3] for p in necks) else sum(edges)) * .5)
+    start = int(midpoint - overlap * .5)
+    left[2] = int(midpoint + overlap * .5) - left[0]
+    right[2] -= start - right[0]
+    right[0] = start
+    return [w if min(w[0][2:]) >= 32 else None for w in windows]
+
+
+_JOINT_SIGMAS = (.026, .079, .079, .072, .062, .079, .072, .062, .107, .087, .089,
+                 .107, .087, .089, .025, .025, .035, .035)
+
+
+def pose_similarity(*, current, previous, scale):
+    scores = []
+    for a, b, sigma in zip(current, previous, _JOINT_SIGMAS, strict=True):
+        if a[3] and b[3]:
+            d2 = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+            scores.append(math.exp(-.5 * d2 / (max(1, scale) * sigma) ** 2))
+    return sum(scores) / len(scores) if len(scores) >= 6 else 0.
+
+
+class PairedPose:
+    def __init__(self, *, models):
+        self.models = models
+        self.reset()
+
+    def reset(self):
+        self.targets = []
+        self.size = None
+        self.next_slot = None
+        self.age = 0
+        self.coarse_only = False
+
+    def _refresh(self, *, rgb):
+        previous = self.targets[0][1]
+        people = detect_people(rgb=rgb, model=self.models['coarse'])
+        if not people:
+            self.targets = []
+            self.coarse_only = True
+            return
+        scale = max(self.size)
+        scores = [pose_similarity(current=p, previous=previous, scale=scale) for p in people]
+        index = scores.index(max(scores))
+        if scores[index] > 0:
+            joints = merge_joints(current=people.pop(index), previous=previous, scale=scale)
+            self.targets[0] = (self.targets[0][0], joints)
+        if people:
+            self.targets.append((None, people[0]))
+
+    def update(self, *, algorithm):
+        size = pose_size(algorithm=algorithm)
+        if self.size != size:
+            self.reset()
+            self.size = size
+        rgb = algorithm[..., :3]
+        if not self.targets:
+            people = detect_people(rgb=rgb, model=self.models['coarse'])
+            self.age = 0
+            if self.coarse_only or not people:
+                self.coarse_only = False
+                return []
+            self.targets = [(None, person) for person in people[:2]]
+            self.next_slot = None
+        elif len(self.targets) == 1 and self.age >= 30:
+            # Refresh consumes the frame's single inference budget. Publish on the next refinement.
+            published = self.targets.copy()
+            self._refresh(rgb=rgb)
+            self.next_slot = 0
+            self.age = 0
+            return published
+        windows = paired_windows(people=[target[1] for target in self.targets], size=size)
+        # Stable priority ties are broken by the sampler's left-to-right order.
+        if self.next_slot is None:
+            self.next_slot = min(range(len(windows)), key=lambda k: windows[k][1][0] if windows[k] else math.inf)
+        slot = self.next_slot % len(self.targets)
+        self.next_slot = 1 - slot
+        self.age += 1
+        active = []
+        for i, ((box, joints), window) in enumerate(zip(self.targets, windows, strict=True)):
+            if not window:
+                continue
+            if i != slot:
+                active.append((box or window[0], joints))
+                continue
+            result = refine(rgb=rgb, model=self.models['refine'], previous=joints, window=window)
+            if result:
+                active.append(result)
+        self.coarse_only = not active and not any(windows)
+        self.targets = active
+        return active
