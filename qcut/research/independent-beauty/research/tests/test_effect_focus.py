@@ -60,16 +60,20 @@ class FocusDetectorTest(unittest.TestCase):
                 focus.FocusDetector(model=path)
             build.assert_not_called()
 
-    def test_warm_rejection_stops_refinement(self):
-        heads = {k: object() for k in (120, 160)}
-        engine = Mock()
-        policy = Mock()
-        policy.validate.side_effect = [None, focus.RejectedVideoFace("obscured")]
-        with patch.object(focus, "start_video_face", return_value=(engine, {"heads": heads}, {}, (32, 32))):
-            with self.assertRaises(focus.RejectedVideoFace):
-                focus.refine(rgba=None, box=None, root=None, assets=None, models={}, policy=policy)
-        self.assertEqual([item.kwargs["size"] for item in policy.validate.call_args_list], [120, 120])
-        engine.process.assert_not_called()
+    def test_each_head_must_pass_the_120_table_before_landmark_decoding(self):
+        for size in (160, 120):
+            with self.subTest(size=size):
+                stage = focus.FocusStage.__new__(focus.FocusStage)
+                stage.size = size
+                stage.policy = Mock()
+                heads = {"visibility": object()}
+                stage.policy.validate.side_effect = [None, focus.RejectedVideoFace("occluded")]
+                with patch.object(focus.Stage1, "infer", return_value=heads):
+                    self.assertIs(stage.infer(tensor=None), heads)
+                    with self.assertRaises(focus.RejectedVideoFace):
+                        stage.infer(tensor=None)
+                self.assertEqual(stage.policy.validate.call_count, 2)
+                stage.policy.validate.assert_called_with(heads=heads, size=120)
 
     def test_clips_only_box_before_integer_rounding_and_suppresses_extreme_yaw(self):
         points = np.linspace([-34.5, 30], [29.75, 85], 106, dtype=np.float32)
@@ -93,6 +97,31 @@ class FocusDetectorTest(unittest.TestCase):
               detect=reader, encode=focus.focus_packet)
         self.assertEqual(reader.detector.detect.call_count, 2)
         self.assertEqual(sink.getvalue(), bytes(200) + b"R" + bytes(100))
+
+    def test_multiple_candidates_keep_detector_order_and_stop_at_fifth_valid_face(self):
+        reader = focus.FocusReader.__new__(focus.FocusReader)
+        reader.size = (32, 32)
+        reader.reset()
+        reader.detector = Mock()
+        reader.detector.detect.return_value = {"rects": list(range(9))}
+        reader._locate = Mock(side_effect=lambda frame, box: None if box in (1, 4) else box)
+        out = reader(rgba=np.zeros((32, 32, 4), np.uint8))
+        self.assertEqual(out, [0, 2, 3, 5, 6])
+        self.assertCountEqual([item.kwargs["box"] for item in reader._locate.call_args_list], range(7))
+
+    def test_failed_parallel_candidate_does_not_cache_a_partial_frame(self):
+        reader = focus.FocusReader.__new__(focus.FocusReader)
+        reader.size = (32, 32)
+        reader.reset()
+        reader.detector = Mock()
+        reader.detector.detect.return_value = {"rects": [0, 1]}
+        reader._locate = Mock(side_effect=ValueError("invalid head"))
+        frame = np.zeros((32, 32, 4), np.uint8)
+        with self.assertRaisesRegex(ValueError, "invalid head"):
+            reader(rgba=frame)
+        self.assertIsNone(reader.image)
+        reader._locate = lambda frame, box: box
+        self.assertEqual(reader(rgba=frame), [0, 1])
 
     def test_bounded_finite_focus_packets(self):
         item = ([.2, .3, .4, .25], .5)
