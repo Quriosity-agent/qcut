@@ -4,6 +4,7 @@ import hashlib
 import numpy as np
 
 from algorithm_frame import validate_frame
+from alignment_probability import scalar_exp
 from body_skeleton_decode import (REFINE_SIZE, crop_layout_and_roi, map_local_to_global,
                                   refine_tensor, smooth_keypoints, tracking_body_box)
 from body_skeleton_identity import select_seed
@@ -85,7 +86,8 @@ def refine(*, rgb, previous, model):
         threshold = .2 if previous[i][3] else .5
         if point[3] and point[2] < threshold:
             current[i] = [-1, -1, 0., 0]
-    return box, smooth_keypoints(current, previous, max(box[2:]), .03)
+    # Rounding a double exp to float changes the integer joint at truncation boundaries.
+    return box, smooth_keypoints(current, previous, max(box[2:]), .03, exponential=scalar_exp())
 
 
 class EffectPose:
