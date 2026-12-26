@@ -1,3 +1,4 @@
+import { claimPortraitWorker } from "./vision-warmup.js";
 import { multiFaceEnabled } from "./multi-face.js";
 import { landmarkSize, landmarkSampler } from "./landmark-frame.js";
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
@@ -221,7 +222,12 @@ export function openVisionSession({
 				throw new Error("Invalid vision frame.");
 			pending = true;
 			try {
-				if (profile.requiresMatte) mask ??= startSkinWorker(sampling);
+				if (profile.requiresMatte) {
+					mask ??=
+						(sampling.backend === "portrait-effect"
+							? claimPortraitWorker()
+							: undefined) ?? startSkinWorker(sampling);
+				}
 				const [pose, result, scene] = await Promise.all([
 					face?.read(frame),
 					layout &&
