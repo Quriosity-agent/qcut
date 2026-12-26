@@ -4,7 +4,14 @@ import {
 	faceSurfaceVertex,
 	surfacePacket,
 } from "./tint-surface.js";
-import type { FacePropSample } from "./face-prop-transform.js";
+import {
+	estimateFaceCamera,
+	projectFacePlane,
+	type Layout,
+	type FacePropSample,
+} from "./face-prop-transform.js";
+import { openTextureSequences } from "./seek-stream.js";
+import { scenePlanes } from "./scene-sticker.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
@@ -142,6 +149,40 @@ export function buildTint({
 	};
 }
 
+const cheeks: readonly Layout[] = [
+	{ offset: [-4, -0.2, -0.6], scale: [2, 2.5] },
+	{ offset: [3.5, 0.1, -0.6], scale: [-2, 2.5] },
+];
+
+export function cheekPlanes({
+	sample,
+	width,
+	height,
+}: {
+	sample: FacePropSample | null;
+	width: number;
+	height: number;
+}) {
+	const camera = sample?.camera
+		? estimateFaceCamera({
+				sample: { ...sample, points: sample.points.slice(0, 106) },
+				width,
+				height,
+			})
+		: null;
+	if (!camera) return Array<number>(18).fill(0);
+	return cheeks.flatMap(
+		(placement) =>
+			projectFacePlane({
+				camera,
+				placement,
+				width,
+				height,
+				strip: { width: 280, height: 280 },
+			}).rows
+	);
+}
+
 export async function openTint({
 	profile,
 	width,
@@ -161,13 +202,29 @@ export async function openTint({
 		seconds: number;
 	}) => Promise<FacePropSample | null>;
 }): Promise<EffectSession> {
-	const [file, assets] = await Promise.all([
+	const [file, assets, streams] = await Promise.all([
 		lumiBinary(),
 		tintAssets({ profile, signal }),
+		profile.layout === "red"
+			? openTextureSequences({ profile, width, height, signal })
+			: undefined,
 	]);
 	if (!assets) throw new Error("Missing or invalid tint assets.");
 	const graph = layerGraph({ width, height });
 	const tint = buildTint({ profile, width, height, values, graph, ...assets });
+	if (profile.layout === "red" && streams?.textures.length !== 2)
+		throw new Error("Missing cheek sequences.");
+	const art = streams
+		? scenePlanes({
+				graph,
+				count: 2,
+				images: 2,
+				start: 2,
+				original: tint.output,
+				affected: [0, 1],
+				opacity: values[0] ?? profile.defaultValue,
+			})
+		: undefined;
 	const mask = await decodeEffectImage({
 		bytes: assets.mask,
 		pixels: 200 * 200,
@@ -182,7 +239,11 @@ export async function openTint({
 			passes: graph.passes,
 			extendedClock: true,
 			clockSlots: graph.clockSlots,
-			textures: [faceSurface, { width: 200, height: 200 }],
+			textures: [
+				faceSurface,
+				{ width: 200, height: 200 },
+				...(streams?.textures ?? []),
+			],
 		},
 		pixels: [mask, ...graph.geometry],
 		bypass: faceAbsent,
@@ -192,11 +253,15 @@ export async function openTint({
 			const bytes = sample
 				? tint.update({ sample })
 				: Buffer.alloc(faceSurface.width * 4);
-			return [
-				graph.timing({ seconds, duration, time: seconds }),
-				Buffer.from([1]),
-				bytes,
-			];
+			if (art) art.update({ planes: cheekPlanes({ sample, width, height }) });
+			const timing = graph.timing({ seconds, duration, time: seconds });
+			const packets = [timing, Buffer.from([1]), bytes];
+			if (!streams) return packets;
+			const [, ...textures] = await streams.prepare({
+				timing,
+				seconds: Math.max(seconds - 0.4, 0),
+			});
+			return [...packets, ...textures];
 		},
 	});
 }
