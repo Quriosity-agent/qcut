@@ -458,9 +458,14 @@ describe("independent visual effects", () => {
 			(profile.kind === "portrait-layer" &&
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
-			["instant-blur", "aura", "portrait-thermal", "portrait-video"].includes(
-				profile.kind
-			);
+			[
+				"instant-blur",
+				"aura",
+				"portrait-thermal",
+				"portrait-video",
+				"portrait-phantom",
+				"portrait-plume",
+			].includes(profile.kind);
 		expect(stubs.mask).toHaveBeenCalledWith(
 			compact
 				? { backend: "portrait", short: 128 }
