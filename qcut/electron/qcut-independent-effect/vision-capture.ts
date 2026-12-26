@@ -26,7 +26,8 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 }
 
 export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
-	if (profile.kind === "portrait-angel") return true;
+	if (profile.kind === "portrait-angel" || profile.kind === "face-lens")
+		return true;
 	return (
 		profile.kind === "body-geometry" ||
 		(profile.kind === "body-anchor" && profile.layout === "heart") ||
