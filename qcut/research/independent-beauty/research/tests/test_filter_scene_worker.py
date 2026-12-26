@@ -126,6 +126,27 @@ class PortraitTests(unittest.TestCase):
 
 
 class SceneWorkerTests(unittest.TestCase):
+    def test_binary_portrait_publishes_the_current_contour_without_affecting_soft_masks(self):
+        with patch('filter_scene_worker.load_session'), patch('filter_scene_worker.load_head'), \
+                patch('filter_scene_worker.PortraitSequence') as make:
+            hard = SceneSegmenter(kind="portrait-binary", path="pack", short=128)
+            soft = SceneSegmenter(kind="portrait", path="pack", short=128)
+            self.assertEqual(make.call_count, 2)
+            model = make.return_value
+            with self.assertRaises(ValueError):
+                SceneSegmenter(kind="portrait-binary", path="pack", short=360)
+            blank = np.zeros((128, 224), np.uint8)
+            subject = blank.copy()
+            subject[:, 40:130] = 255
+            soft_edge = subject // 2
+            model.frame.return_value = soft_edge
+            model.binary = subject
+            self.assertIs(hard.frame(None), subject)
+            self.assertIs(soft.frame(None), soft_edge)
+            model.binary = blank
+            self.assertIs(hard.frame(None), blank)
+            self.assertEqual(model.frame.call_count, 3)
+
     def test_missing_short_or_corrupt_model_never_reaches_ort(self):
         with tempfile.TemporaryDirectory() as root, patch("filter_scene_worker.ort.InferenceSession") as ort:
             model = Path(root) / "portrait-v15.onnx"
