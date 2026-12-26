@@ -93,10 +93,11 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				!(await panelAssets({ profile, signal: selection.signal }))
 			)
 				return;
-			if (profile.kind === "face-rig")
-				return (await headAssets({ profile, signal: selection.signal }))
-					? profile.effectId
-					: undefined;
+			if (
+				profile.kind === "face-rig" &&
+				!(await headAssets({ profile, signal: selection.signal }))
+			)
+				return;
 			if (profile.kind === "face-liquify") {
 				if (!(await liquifyAssets({ profile }))) return;
 				if (!profile.overlay) return profile.effectId;
