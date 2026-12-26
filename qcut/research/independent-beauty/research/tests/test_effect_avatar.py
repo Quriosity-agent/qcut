@@ -35,6 +35,21 @@ class AvatarTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             restore_landmarks(prediction=projected, matrix=np.zeros_like(warp))
 
+    def test_avatar_input_is_signed_bgr_and_ignores_alpha(self):
+        driver = AvatarDriver.__new__(AvatarDriver)
+        driver.crop = Mock()
+        driver.crop.step.return_value = (np.eye(2, 3, dtype=np.float32), 1)
+        driver.session = Mock()
+        driver.session.run.side_effect = RuntimeError("stop after preprocessing")
+        pixels = np.random.default_rng(41).integers(256, size=(256, 256, 4), dtype=np.uint8)
+        expected = pixels[None, :, :, 2::-1].astype(np.int16) - 128
+        with self.assertRaisesRegex(RuntimeError, "stop after preprocessing"):
+            driver.step(rgba=pixels, landmarks=anchors(), identifier=42)
+        tensor = driver.session.run.call_args.args[1]["data"]
+        self.assertEqual(tensor.dtype, np.int16)
+        self.assertTrue(tensor.flags.c_contiguous)
+        np.testing.assert_array_equal(tensor, expected)
+
     def test_cropping_changes_identity_after_the_current_sample(self):
         crop = AvatarCrop()
         for j in range(3):
