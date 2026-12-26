@@ -1,3 +1,4 @@
+import { checkProfiles, type EffectSelection } from "./availability.js";
 import { hasWarpAssets, openFaceWarp } from "./face-warp.js";
 import { openFaceCaption } from "./face-caption.js";
 import { advancedSequenceTime } from "./sequence-motion.js";
@@ -29,11 +30,15 @@ export { FACE_PROP_PROFILES };
 const props = [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES];
 export type { FacePropSample };
 
-export async function availableFaceProps(): Promise<Set<string>> {
-	const installed = await Promise.all(
-		props.map(async (profile) => {
+export async function availableFaceProps(selection: EffectSelection = {}) {
+	return checkProfiles({
+		profiles: props,
+		selection,
+		check: async ({ profile }) => {
 			if (profile.kind === "face-warp")
-				return (await hasWarpAssets({ profile })) ? [profile.effectId] : [];
+				return (await hasWarpAssets({ profile }))
+					? profile.effectId
+					: undefined;
 			const present =
 				profile.kind === "lumi-face" && profile.clip
 					? await hasLayerClips({
@@ -45,11 +50,10 @@ export async function availableFaceProps(): Promise<Set<string>> {
 				present &&
 				!(await hasEchoTracks({ profile }))
 			)
-				return [];
-			return present ? [profile.effectId] : [];
-		})
-	);
-	return new Set(installed.flat());
+				return;
+			return present ? profile.effectId : undefined;
+		},
+	});
 }
 
 interface SessionOptions {
