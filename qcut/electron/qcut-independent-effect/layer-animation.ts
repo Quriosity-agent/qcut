@@ -18,10 +18,12 @@ export function layerAnimation({
 	trackTable = "ae_keyframes",
 	subdivisions,
 	endpointsOnly,
+	fullRangeOnMiss,
 }: {
 	animation?: Buffer | null;
 	subdivisions?: 10 | 14;
 	endpointsOnly?: boolean;
+	fullRangeOnMiss?: boolean;
 	trackTable?: "ae_keyframes" | "ae_attribute" | "AE";
 }) {
 	if (!animation) return invalid();
@@ -31,17 +33,24 @@ export function layerAnimation({
 			name: trackTable,
 		})
 	);
-	return layerChannels({ tracks, subdivisions, endpointsOnly });
+	return layerChannels({
+		tracks,
+		subdivisions,
+		endpointsOnly,
+		fullRangeOnMiss,
+	});
 }
 
 export function layerChannels({
 	tracks,
 	subdivisions,
 	endpointsOnly,
+	fullRangeOnMiss,
 }: {
 	tracks: AnimationTable;
 	subdivisions?: 10 | 14;
 	endpointsOnly?: boolean;
+	fullRangeOnMiss?: boolean;
 }) {
 	const paths = new Map<unknown, ReturnType<typeof layerPath>>();
 	return function channel({ name, axis = 0 }: { name: string; axis?: number }) {
@@ -91,7 +100,11 @@ export function layerChannels({
 				if (axis >= dimensions || handles.length !== 4) return invalid();
 				const path =
 					paths.get(segment) ??
-					layerPath({ points: list(values).map(numbers), dimensions });
+					layerPath({
+						points: list(values).map(numbers),
+						dimensions,
+						fullRangeOnMiss,
+					});
 				paths.set(segment, path);
 				return {
 					...key,
