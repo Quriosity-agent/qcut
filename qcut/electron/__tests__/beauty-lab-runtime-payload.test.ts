@@ -68,10 +68,15 @@ describe("independent runtime payload", () => {
 		);
 		expect(
 			source.default.files.length + source.default.generatedFiles.length
-		).toBe(521);
+		).toBe(526);
 		expect(source.default.generatedFiles.map(({ path: name }) => name)).toEqual(
 			expect.arrayContaining([
 				"research/effect_face_alignment.py",
+				"research/effect_body_pose.py",
+				"research/effect_body_worker.py",
+				"research/effect_body_peaks.py",
+				"research/effect_body_affinity.py",
+				"research/tests/test_effect_body_pose.py",
 				"research/effect_face_ssd.py",
 				"research/effect_face_epnp.py",
 				"research/body_video_models.py",
