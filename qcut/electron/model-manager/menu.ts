@@ -231,6 +231,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效人脸形变" : "Face Liquify for Effects",
 			},
 			{
+				feature: "effect-mesh",
+				name: zh ? "特效人脸网格" : "Face Mesh for Effects",
+			},
+			{
 				feature: "beauty-runtime",
 				name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
 			}
