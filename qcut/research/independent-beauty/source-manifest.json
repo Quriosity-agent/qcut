@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 22876,
-			"sha256": "a0df72012a97fed84c1473bf2afc0ef5e1012cdd3b396fc5dc7156a36841fbfe"
+			"bytes": 22990,
+			"sha256": "03984fb27866064e561f0be75663a74f3107bb90065288df4ba444200e8db4c7"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2924,8 +2924,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_mesh.py",
-			"bytes": 10477,
-			"sha256": "28683ac18054f63862dfc00ab92ca38cea59f64fb1a707fcb46a2eca1e360244"
+			"bytes": 11220,
+			"sha256": "06319b3170a370472b35aca0a20648cc5bbfff00ff8ce8a5fe6d9414cf4a11d8"
 		},
 		{
 			"path": "research/effect_avatar.py",
@@ -4088,6 +4088,13 @@
 				"research/tests/test_effect_face_transform.py"
 			],
 			"reason": "Retain Lumi sampling matrices across model changes with separate full and partial anchor histories."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Allow one base camera with all published Lumi mesh slots."
 		}
 	],
 	"sourceWorkingTreeStatus": [
