@@ -43,11 +43,12 @@ function object(reader: Reader, inline = false) {
 		check(size >= 8 && (!fields.has(key) || key === 0x7c9b0c46));
 		fields.set(key, reader.take(size - 4));
 	}
-	return (key: number, tag: number) => {
+	function read(key: number, tag: number) {
 		const value = fields.get(key);
 		check(value !== undefined && value.readUInt32LE() === tag);
 		return value.subarray(4);
-	};
+	}
+	return Object.assign(read, { has: (key: number) => fields.has(key) });
 }
 
 function records({
@@ -215,7 +216,7 @@ export function meshSurface({
 	field,
 	allowUntextured = false,
 }: {
-	field: ReturnType<typeof object>;
+	field: (key: number, tag: number) => Buffer;
 	allowUntextured?: boolean;
 }) {
 	const attr = layout({ bytes: field(0xe167a5fc, 34), allowUntextured });
