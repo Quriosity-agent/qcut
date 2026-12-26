@@ -8,16 +8,26 @@ const right = [3, 5, 5, 6, 6, 6, 5, 5, 3, 3, 0];
 const margin = 6;
 const inset = 28 - margin;
 
-function axis({ length }: { length: number }) {
+function axis({
+	length,
+	vertical = false,
+}: {
+	length: number;
+	vertical?: boolean;
+}) {
 	const size = (length * 21) / 16;
 	const first = new Uint16Array(size);
 	const second = new Uint16Array(size);
 	const weight = new Uint16Array(size);
 	for (let i = 0; i < size; i++) {
-		const src = Math.max(0, ((i + 0.5) * 16) / 21 - 0.5);
-		first[i] = Math.floor(src);
-		second[i] = Math.min(length - 1, first[i] + 1);
-		weight[i] = Math.round((src - first[i]) * 2048);
+		// Vertical sampling clamps the row indices independently. At the top edge
+		// both taps select row zero, but each product still truncates separately.
+		const source = ((i + 0.5) * 16) / 21 - 0.5;
+		const src = vertical ? source : Math.max(0, source);
+		const index = Math.floor(src);
+		first[i] = Math.max(0, index);
+		second[i] = Math.min(length - 1, index + 1);
+		weight[i] = Math.round((src - index) * 2048);
 	}
 	return { size, first, second, weight };
 }
@@ -37,7 +47,7 @@ export function createChalkReader({
 	)
 		throw new RangeError("Invalid chalk mask dimensions.");
 	const x = axis({ length: maskWidth });
-	const y = axis({ length: maskHeight });
+	const y = axis({ length: maskHeight, vertical: true });
 	const width = x.size + 2 * margin;
 	const height = y.size + 2 * margin;
 	const reader = createContourReader({ width, height });
