@@ -1,0 +1,96 @@
+import { layerShader } from "./layer-composition.js";
+import { faceMaterialDraw, type FaceMaterial } from "./lumi-face-material.js";
+import type { SeekFaceProfile } from "./seek-face.js";
+
+interface Placement {
+	anchor?: SeekFaceProfile["rig"]["anchor"];
+}
+
+function spriteMask({ masked, anchor }: Placement & { masked: boolean }) {
+	if (!masked || anchor === "burst") return "";
+	if (anchor === "heart")
+		return `float background=base.a*(1.-texture(portrait,vec2(vUv.x,1.-vUv.y)).r);
+ top=vec4((top.rgb+base.rgb*(1.-top.a))*background,background);`;
+	return `if(masked){
+  vec3 overlay=base.rgb+min(base.rgb,1.-base.rgb)*(2.*top.rgb-top.a);
+  float alpha=base.a*(1.-texture(portrait,vec2(vUv.x,1.-vUv.y)).r);
+  top=vec4(overlay*alpha,alpha);
+ }`;
+}
+function composite({
+	anchor,
+	material,
+}: Placement & { material?: FaceMaterial }) {
+	// Burst composites the rounded offscreen alpha a second time, after a hard foreground cut.
+	if (anchor === "burst")
+		return "vec4(mix(base.rgb,accum.rgb,accum.a*(1.-step(.1,texture(portrait,vec2(vUv.x,1.-vUv.y)).r))),base.a)";
+	if (anchor === "eyes") return "vec4(base.rgb+(1.-base.rgb)*accum.rgb,base.a)";
+	return material ? "accum" : "accum+base*(1.-accum.a)";
+}
+
+export function facePropShader({
+	anchor,
+	material,
+	weighted,
+	sources,
+	masked,
+	lumi,
+}: Placement & {
+	material?: FaceMaterial;
+	sources: number[];
+	masked: boolean;
+	lumi: boolean;
+	weighted: boolean;
+}) {
+	const layers = sources.length;
+	const indices = Array.from({ length: layers }, (_, i) => i);
+	const draw = material
+		? faceMaterialDraw({ sources, material })
+		: indices
+				.map(
+					(i) =>
+						`drawSprite(tex${sources[i]},${i * 4},qClock[${i}],${i === 0 && masked});`
+				)
+				.join("\n");
+	// A lumi-alpha draw into a transparent surface weights alpha twice.
+	// The native pipeline rounds that intermediate surface before each layer.
+	return layerShader({
+		body: `
+uniform sampler2D baseImage,${Array.from(new Set(sources))
+			.map((i) => "tex" + i)
+			.join(",")};
+${masked ? "uniform sampler2D portrait;" : ""}
+uniform vec3 plane[${layers * 4}];
+vec4 base,accum;
+void drawSprite(sampler2D sprite,int row,float amount,bool masked){
+ vec3 p=vec3(2.*vUv-1.,1.);
+ float depth=dot(plane[row+2],p);
+ if(depth<=0.)return;
+ vec2 local=vec2(dot(plane[row],p),dot(plane[row+1],p))/depth;
+ if(any(greaterThan(abs(local),vec2(1.))))return;
+ ${
+		lumi
+			? `
+ // The vertex shader divides by W before rasterization. Interpolate the
+ // two triangles in screen space along the mesh diagonal.
+ vec3 z=plane[row+3];
+ float xy=abs(local.x+local.y)-1.;
+ local=depth*(local*z.z+z.xy+z.yx*xy);
+ `
+			: ""
+ }
+ vec4 top=texture(sprite,.5+vec2(.5,-.5)*local);
+ ${weighted ? "top.a=clamp(top.a*amount,0.,1.);top*=top.a;" : "top*=amount;"}
+ ${spriteMask({ masked, anchor })}
+ ${anchor === "storm" ? "if(row==0){top=vec4(base.rgb*(1.-top.a+top.rgb),base.a);}" : ""}
+ accum=roundEven(255.*(vec4(top.rgb,${lumi || anchor === "chin" ? "top.a" : "top.a*top.a"})+accum*(1.-top.a)))/255.;
+}
+void main(){
+ base=texture(baseImage,vUv);
+ ${material?.backdrop ? "" : "if(qClock.w==0.){pixel=base;return;}"}
+ accum=vec4(0.);
+ ${draw}
+ pixel=${composite({ anchor, material })};
+}`,
+	});
+}
