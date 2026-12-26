@@ -1,3 +1,4 @@
+import { premultiplyRgba } from "./layer-alpha.js";
 import { layerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 import {
@@ -11,14 +12,7 @@ const glyphs = 75;
 
 export function premultiplyInk({ pixels }: { pixels: readonly Buffer[] }) {
 	// The first three images are a LUT, a palette and an occlusion mask.
-	for (const rgba of pixels.slice(3)) {
-		for (let i = 0; i < rgba.length; i += 4) {
-			const alpha = rgba[i + 3];
-			if (alpha === 255) continue;
-			for (let j = i; j < i + 3; j++)
-				rgba[j] = Math.round((rgba[j] * alpha) / 255);
-		}
-	}
+	premultiplyRgba({ pixels: pixels.slice(3) });
 }
 
 export function inkPositions({
