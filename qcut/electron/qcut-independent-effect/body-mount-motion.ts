@@ -9,6 +9,20 @@ export type Mount = (typeof BODY_MOUNTS)[number];
 const growth = [-0.2, 0, 0.2, 0.1, -0.1];
 const travel = [0, -0.1, -0.21, -0.33, -0.48];
 
+export function starFinished({
+	profile,
+	values,
+}: {
+	profile: Extract<Mount, { layout: "star" }>;
+	values: readonly (number | undefined)[];
+}) {
+	const { at } = bodyControls({ profile, values });
+	const end = Math.max(
+		...profile.streams.map(({ fps, strips }) => strips[0].frames / fps)
+	);
+	return ({ seconds }: { seconds: number }) => at({ seconds }) >= end;
+}
+
 export function mountMotion({
 	profile,
 	frameRate,
