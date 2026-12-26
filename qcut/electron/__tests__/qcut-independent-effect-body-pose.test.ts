@@ -108,6 +108,35 @@ describe("managed skeleton workers", () => {
 		sharedInput: true,
 		signal: new AbortController().signal,
 	};
+	it.each([
+		[1080, 1920, 128, 227],
+		[1920, 1080, 227, 128],
+		[128, 190, 128, 190],
+	])("sends the compact %ix%i layout to cold and reused workers", async (width, height, w, h) => {
+		installPose();
+		const session = startPose({
+			...clip,
+			width,
+			height,
+			sharedInput: false,
+			compact: true,
+		});
+		const layout = Buffer.alloc(4);
+		layout.writeUInt16LE(w);
+		layout.writeUInt16LE(h, 2);
+		expect(pool.acquireLandmarks).toHaveBeenCalledWith(
+			expect.objectContaining({
+				args: expect.arrayContaining([String(w), String(h)]),
+				capture: expect.objectContaining({ layout }),
+			})
+		);
+		worker.read.mockResolvedValueOnce(sample());
+		await session.read({ input: Buffer.alloc(width * height * 4, 42) });
+		const input = worker.read.mock.calls[0][0].input;
+		expect(input).toHaveLength(w * h * 4);
+		expect(input.every((value: number) => value === 42)).toBe(true);
+		session.close();
+	});
 	it("requires a complete body pack before reserving a worker", () => {
 		preparePose();
 		expect(posePaths()).toBeUndefined();
