@@ -4,6 +4,7 @@ import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { describe, expect, it } from "vitest";
 import {
 	mountMotion,
+	starFinished,
 	type Mount,
 } from "../qcut-independent-effect/body-mount-motion.js";
 import { BODY_MOUNTS } from "../qcut-independent-effect/body-mount-presets.js";
@@ -47,6 +48,16 @@ function pose({
 	return { points, rect: { x: 0, y: 0, width: 1, height: 1 } };
 }
 describe("body-mounted sequences", () => {
+	it("stops only after both non-looping strips finish, including at the slowest speed", () => {
+		const profile = BODY_MOUNTS.find((p) => p.layout === "star");
+		if (!profile) throw new Error("Missing single-shot mount");
+		const over = starFinished({ profile, values: [0] });
+		expect(over({ seconds: 2.749999 })).toBe(false);
+		expect(over({ seconds: 2.75 })).toBe(true);
+		expect(starFinished({ profile, values: [1] })({ seconds: 0.6875 })).toBe(
+			true
+		);
+	});
 	it("keeps the authored offset without a subject and plays the rear layer at its authored rate", () => {
 		const m = motion({ layout: "cyber", values: [1 / 3, 0.75, 0.5, 0.62] });
 		m.update({ seconds: 0, pose: null });
