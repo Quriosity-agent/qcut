@@ -19,6 +19,24 @@ function indices({ profile, seconds }: { profile: Pair; seconds: number }) {
 	);
 }
 
+export function bodyScale() {
+	const weight = 0.99;
+	const history = new Float64Array(5);
+	const norm = (1 - weight ** history.length) / (1 - weight);
+	let sum = 0,
+		cursor = 0;
+
+	return ({ rect }: BodyPose) => {
+		const value = 1 / Math.sqrt(rect.width * rect.height);
+		sum =
+			(sum - history[cursor] * weight ** (history.length - 1)) * weight + value;
+		history[cursor] = value;
+		cursor = (cursor + 1) % history.length;
+
+		return norm / sum;
+	};
+}
+
 export function dancerMotion({
 	profile,
 	values,
@@ -31,11 +49,7 @@ export function dancerMotion({
 		y = 0.2,
 		zoom = 1;
 	const ratio = height / width;
-	const weight = 0.99;
-	const history = new Float64Array(5);
-	const norm = (1 - weight ** history.length) / (1 - weight);
-	let sum = 0,
-		cursor = 0;
+	const scale = bodyScale();
 	let current = 0;
 
 	return {
@@ -50,14 +64,8 @@ export function dancerMotion({
 		update({ seconds, pose }: { seconds: number; pose: BodyPose | null }) {
 			current = seconds;
 			if (!pose) return;
-			const { rect } = pose;
-			const value = 1 / Math.sqrt(rect.width * rect.height);
-			sum =
-				(sum - history[cursor] * weight ** (history.length - 1)) * weight +
-				value;
-			history[cursor] = value;
-			cursor = (cursor + 1) % history.length;
-			zoom = norm / sum;
+			zoom = scale(pose);
+
 			const center = torso({ pose, confidence: 0.4, hipWeight: 0.6 });
 			x = center?.x ?? 0;
 			y = (center?.y ?? 0) + shift * 2 * zoom;
