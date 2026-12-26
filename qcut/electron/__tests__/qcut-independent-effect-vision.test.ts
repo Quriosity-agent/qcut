@@ -7,6 +7,7 @@ import { BODY_WAVES } from "../qcut-independent-effect/body-wave-presets.js";
 import { BODY_MOUNTS } from "../qcut-independent-effect/body-mount-presets.js";
 import { BODY_SHOULDERS } from "../qcut-independent-effect/body-shoulder-presets.js";
 import { BODY_CLONES } from "../qcut-independent-effect/body-clone-presets.js";
+import { BODY_BEAMS } from "../qcut-independent-effect/body-beam-presets.js";
 import { BODY_PAIRS } from "../qcut-independent-effect/body-pair-presets.js";
 import { BODY_EMITTERS } from "../qcut-independent-effect/body-emitter-presets.js";
 import { BODY_SCENES } from "../qcut-independent-effect/body-scene-presets.js";
@@ -328,6 +329,7 @@ describe("independent visual effects", () => {
 					profile.kind !== "face-card" &&
 					profile.kind !== "portrait-angel" &&
 					profile.kind !== "body-geometry" &&
+					profile.kind !== "body-beam" &&
 					(profile.kind !== "body-anchor" || profile.layout !== "heart") &&
 					!(
 						(profile.kind === "body-wave" || profile.kind === "body-mount") &&
@@ -337,6 +339,7 @@ describe("independent visual effects", () => {
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
 		const poseProfiles = [
+			...BODY_BEAMS,
 			...BODY_CLONES,
 			...BODY_SHOULDERS,
 			...BODY_ANCHORS,
