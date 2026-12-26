@@ -86,6 +86,32 @@ export function decodeLandmarks({
 	};
 }
 
+export function decodeTrackedFaces({
+	bytes,
+}: {
+	bytes: Buffer;
+}): FacePropSample | null {
+	if (bytes.length !== LANDMARK_BYTES * 2 + 8)
+		throw new Error("Unexpected tracked face packet.");
+	const first = bytes.readUInt32LE(0),
+		second = bytes.readUInt32LE(4);
+	const face = decodeMultiFace({ bytes: bytes.subarray(8) });
+	if (
+		Boolean(first) !== Boolean(face) ||
+		Boolean(second) !== Boolean(face?.secondary) ||
+		(second && second === first)
+	)
+		throw new Error("Invalid face identifiers.");
+	if (!face) return null;
+	return {
+		...face,
+		trackId: first - 1,
+		...(face.secondary
+			? { secondary: { ...face.secondary, trackId: second - 1 } }
+			: {}),
+	};
+}
+
 export function decodeMultiFace({
 	bytes,
 }: {
@@ -172,6 +198,7 @@ export function startLandmarks({
 	continuousDetection = false,
 	multiFace = false,
 	landmarksOnly = false,
+	trackIds = false,
 	timeoutMs,
 }: {
 	width: number;
@@ -183,6 +210,7 @@ export function startLandmarks({
 	continuousDetection?: boolean;
 	multiFace?: boolean;
 	landmarksOnly?: boolean;
+	trackIds?: boolean;
 	timeoutMs?: number;
 	cameraLibrary?: string;
 }) {
@@ -197,10 +225,13 @@ export function startLandmarks({
 		flags,
 		captureFlags,
 	} = runtime({ paths, cameraLibrary });
+	if (trackIds && (!landmarksOnly || !multiFace))
+		throw new Error("Tracking IDs require two-face landmarks.");
 	const skipCamera = camera && landmarksOnly;
 	const packetSize =
 		(camera && !landmarksOnly ? CAMERA_BYTES : LANDMARK_BYTES) *
-		(multiFace ? 2 : 1);
+			(multiFace ? 2 : 1) +
+		(trackIds ? 8 : 0);
 	if (!validVisionSize({ width, height }))
 		throw new Error("Invalid effect face dimensions.");
 	const args = [
@@ -214,6 +245,7 @@ export function startLandmarks({
 		...(skipCamera ? captureFlags : flags),
 		...(lumi ? ["--lumi-face"] : []),
 		...(multiFace ? ["--multi-face"] : []),
+		...(trackIds ? ["--track-ids"] : []),
 		...(continuousDetection && !lumi ? ["--continuous-detection"] : []),
 	];
 	const key = JSON.stringify([args, runtimeKey]);
@@ -225,7 +257,8 @@ export function startLandmarks({
 		Number(initialFrame === "timeline") |
 		(lumi ? 2 : continuousDetection ? 4 : 0) |
 		(multiFace ? 8 : 0) |
-		(skipCamera ? 16 : 0);
+		(skipCamera || trackIds ? 16 : 0) |
+		(trackIds ? 32 : 0);
 	const sample = landmarkSampler({ width, height, lumi, multiFace });
 	const worker = acquireLandmarks({
 		capture: { key: runtimeKey, layout },
@@ -250,6 +283,7 @@ export function startLandmarks({
 					input: sample ? sample({ input }) : input,
 				});
 				signal.throwIfAborted();
+				if (trackIds) return decodeTrackedFaces({ bytes });
 				return multiFace
 					? decodeMultiFace({ bytes })
 					: decodeLandmarks({ bytes });
