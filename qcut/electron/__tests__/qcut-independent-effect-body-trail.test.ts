@@ -64,16 +64,18 @@ describe("wrist trails", () => {
 			expect(frames.findIndex((f) => f.active)).toBe(first);
 		}
 	});
-	it("clears on a five-second boundary and resumes frozen emitters", () => {
+	it("retains feedback and frozen emitters across the fifth second", () => {
 		const f = stills({ profile: geometry, rate: 24, count: 145 });
 		expect(f.slice(0, 3).map((v) => v.active)).toEqual([false, false, true]);
 		expect(f[95].sprites).toHaveLength(25 * 8);
 		expect(f.slice(96, 121).every((v) => !v.active && !v.sprites.length)).toBe(
 			true
 		);
-		expect(f[121].keep).toBe(false);
+		expect(f[96].keep).toBe(true);
+		expect(f[120].keep).toBe(true);
+		expect(f[121].keep).toBe(true);
 		expect(f[121].sprites).toHaveLength(25 * 8);
-		expect(f[122].keep).toBe(true);
+		expect(f[2].keep).toBe(false);
 		expect(f[144].sprites).toHaveLength(26 * 8);
 	});
 	it("preserves asymmetric emitter limits and advances survivors in queue order", () => {
