@@ -27,6 +27,7 @@ type Profile = Exclude<
 			| "face-liquify"
 			| "face-panel"
 			| "face-eyes"
+			| "face-rig"
 			| "face-mask"
 			| "face-tint"
 			| "face-scene";
