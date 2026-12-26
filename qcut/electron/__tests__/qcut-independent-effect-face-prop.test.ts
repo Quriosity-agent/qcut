@@ -161,9 +161,9 @@ describe("tracked face props", () => {
 			new Set([
 				hammer.effectId,
 				tired.effectId,
-				...FACE_PROP_PROFILES.filter((p) => p.kind === "seek-face").map(
-					(p) => p.effectId
-				),
+				...FACE_PROP_PROFILES.filter(
+					(p) => p.kind === "seek-face" && !p.requiresMatte
+				).map((p) => p.effectId),
 				...LUMI_FACE_PROFILES.filter((p) => !p.requiresMatte || p.clip).map(
 					(p) => p.effectId
 				),
