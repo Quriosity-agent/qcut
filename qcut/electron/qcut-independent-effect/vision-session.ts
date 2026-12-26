@@ -195,6 +195,7 @@ export function openVisionSession({
 		lifecycle.signal.throwIfAborted();
 		if (profile.family === "face-prop")
 			return openFaceProp({
+				frameRate,
 				...options,
 				initialFrame: captureStart,
 				effectId: profile.effectId,
