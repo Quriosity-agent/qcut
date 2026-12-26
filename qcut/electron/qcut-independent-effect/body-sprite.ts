@@ -6,11 +6,13 @@ function sprite({
 	fill,
 	over,
 	straight,
+	rotate,
 }: {
 	bytes: Buffer;
 	fill: boolean;
 	over: boolean;
 	straight: boolean;
+	rotate: boolean;
 }) {
 	const source = fragment({
 		bytes,
@@ -19,6 +21,7 @@ function sprite({
 			_h: "qExtra.x",
 			u_color: "qExtra.x",
 			hue: "qExtra.x",
+			k: "qExtra.x",
 		},
 	})
 		.replace("void main", "void shade")
@@ -38,7 +41,9 @@ function sprite({
 		fill
 			? ""
 			: `
-  uv0=(vUv-qClock.xy)/qClock.zw+.5;
+  vec2 delta=vUv-qClock.xy;
+  ${rotate ? "delta=mat2(qExtra.y,-qExtra.z/qExtra.w,qExtra.z*qExtra.w,qExtra.y)*delta;" : ""}
+  uv0=delta/qClock.zw+.5;
   uv0.y=1.-uv0.y;
   if(any(lessThan(uv0,vec2(0.)))||any(greaterThan(uv0,vec2(1.))))return;`
 	}
@@ -58,6 +63,7 @@ export function bodySprite({
 	clock,
 	mask,
 	maskTexture = "mattingTexture",
+	rotate = false,
 	straight = false,
 }: {
 	graph: LayerGraph;
@@ -69,6 +75,7 @@ export function bodySprite({
 	clock: () => number[];
 	mask: "foreground" | "background" | "behind" | "none";
 	maskTexture?: "mattingTexture" | "u_Matting";
+	rotate?: boolean;
 	straight?: boolean;
 }) {
 	const fill = mask === "foreground" || mask === "background";
@@ -77,7 +84,7 @@ export function bodySprite({
 	if (fill) inputs.u_MattingMaskTex = -1;
 	if (mask === "behind") inputs[maskTexture] = -1;
 	return graph.stage({
-		source: sprite({ bytes, fill, over: previous > 0, straight }),
+		source: sprite({ bytes, fill, over: previous > 0, rotate, straight }),
 		inputs,
 		uniforms: {
 			_alpha: 1,
