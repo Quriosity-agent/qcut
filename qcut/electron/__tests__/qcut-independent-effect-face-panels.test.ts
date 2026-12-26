@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { stoneMaterial } from "../qcut-independent-effect/face-stone.js";
 import { rotateYXZ } from "../qcut-independent-effect/face-rotation.js";
 import { ripplePose } from "../qcut-independent-effect/face-ripple.js";
 import { mouthPlane } from "../qcut-independent-effect/landmark-sprite.js";
@@ -23,6 +24,47 @@ const pose = {
 	camera: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -16],
 };
 describe("face projected panels", () => {
+	it("shares the portrait matte and restores both projection passes after a missed face", () => {
+		const profile = PANEL_PROFILES.find((p) => p.layout === "stone");
+		if (!profile) throw new Error("Missing stone profile.");
+		expect(matteOptions({ profile })).toEqual({
+			backend: "portrait-effect",
+			short: 360,
+		});
+		expect(profile.streams.map((s) => s.fps)).toEqual([24, 24, 24]);
+		const keys = [
+			"LumiAnimSeqLoadAndCrop_11703-effect0#seqTime#number",
+			"LumiAnimSeqFace_106-effect0#seqTime#number",
+			"LumiAnimSeqFace_105-effect0#seqTime#number",
+			"LumiLayer_11705-trs#position#vector",
+			"LumiDirectionalBlurs_101-effect0#blurIntensity#number",
+		];
+		const table = keys
+			.map((name) => `["${name}"]={{{0,0,1,1},{0,3},{{0},{3}},{6417},{1}}}`)
+			.join(",");
+		const graph = layerGraph(canvas);
+		const update = stoneMaterial({
+			...canvas,
+			graph,
+			shaders: Array.from({ length: 6 }, () => Buffer.from("void main(){}")),
+			controls: [0.5, 0.5],
+			animation: Buffer.from("local ae_keyframes={" + table + "}"),
+		});
+		const draw = (sample: typeof pose | null) => {
+			const indices = update({ seconds: 1, sample });
+			expect(indices).toEqual([24, 24, 24]);
+			return graph.timing({ seconds: 1, duration: 3, time: 1 });
+		};
+		const withFace = draw(pose);
+		expect(draw(null).equals(withFace)).toBe(false);
+		expect(draw(pose).equals(withFace)).toBe(true);
+		expect(graph.passes.filter((p) => p.inputs.u_mask === -4)).toHaveLength(2);
+		expect(
+			graph.passes.filter((p) => p.uniforms.u_hasMatte === 1)
+		).toHaveLength(2);
+		expect(graph.geometry).toHaveLength(4);
+	});
+
 	it("uses a detector-space lip pivot even without camera calibration", () => {
 		const points = pose.points.map((p) => ({ ...p }));
 		points[0] = { x: 120, y: 120 };
