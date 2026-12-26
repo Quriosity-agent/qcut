@@ -71,6 +71,20 @@ describe("paired body overlays", () => {
 		scene.update({ seconds: 0.1, pose: p });
 		expect(scene.transform({ index: 1 }).slice(0, 2)).toEqual([0.5, 0.5]);
 	});
+	it.each([
+		{ frame: 200, expected: [22, 22] },
+		{ frame: 400, expected: [46, 46] },
+		{ frame: 600, expected: [68, 69] },
+		{ frame: 1200, expected: [49, 50] },
+		{ frame: 2000, expected: [53, 53] },
+	])("keeps the fractional loop seek at 24 fps on frame $frame", ({
+		frame,
+		expected,
+	}) => {
+		const motion = orbit({ values: [] });
+		motion.update({ seconds: frame / 24, pose: null });
+		expect(motion.indices()).toEqual(expected);
+	});
 	it("separates the orbit strips and hides each on its own end boundary", () => {
 		const s = orbit();
 		s.update({ seconds: 0, pose: subject() });
