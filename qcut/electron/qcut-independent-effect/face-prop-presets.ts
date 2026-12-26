@@ -1,3 +1,4 @@
+import { FACE_ECHO_PROFILES } from "./face-echo-presets.js";
 import { FACE_REACTIONS } from "./seek-face-reactions.js";
 import { FACE_COMPOSITIONS } from "./seek-face-compositions.js";
 import { FACE_INTERACTIONS } from "./seek-face-interactions.js";
@@ -172,4 +173,5 @@ export const FACE_PROP_PROFILES = [
 	...FACE_INTERACTIONS,
 	...FACE_COMPOSITIONS,
 	...FACE_REACTIONS,
+	...FACE_ECHO_PROFILES,
 ] as const;
