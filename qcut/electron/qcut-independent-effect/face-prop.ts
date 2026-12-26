@@ -74,7 +74,7 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			}
 			if (
 				profile.kind === "face-scene" ||
-				(profile.kind === "face-eyes" && profile.layout === "hearts") ||
+				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
 				(profile.kind === "face-tint" && profile.layout === "red") ||
 				(profile.kind === "face-liquify" && profile.overlay)
 			) {
