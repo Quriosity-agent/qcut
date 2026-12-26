@@ -40,6 +40,42 @@ class EffectAlignmentTest(unittest.TestCase):
             create.assert_called_once_with(data=data, optimize=True)
             self.assertIsNone(head._model)
 
+    def test_overlapping_capture_shares_the_same_compilation(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        data = b"test model"
+        model = ("test.onnx", hashlib.sha256(data).hexdigest())
+        entered, requested, release = Event(), Event(), Event()
+
+        def compile_session(**_):
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return Mock()
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(MODEL_SHA256, {"seed120": model}), \
+                patch("effect_face_alignment.cpu_session", side_effect=compile_session) as create:
+            root = Path(folder)
+            (root / model[0]).write_bytes(data)
+            head = EffectFaceHead(root=root, key="seed120")
+
+            def capture():
+                requested.set()
+                head.prepare()
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                warm = pool.submit(head.prepare)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    read = pool.submit(capture)
+                    self.assertTrue(requested.wait(5))
+                finally:
+                    release.set()
+                warm.result(timeout=5)
+                read.result(timeout=5)
+            create.assert_called_once_with(data=data, optimize=True)
+            self.assertIsNone(head._model)
+
     def test_different_seed_and_tracking_probability_gates(self):
         for seed, values in ((True, [.9, .1]), (False, [.15, .6, .25])):
             with self.subTest(seed=seed):
