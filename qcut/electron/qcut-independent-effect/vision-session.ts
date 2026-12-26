@@ -33,7 +33,7 @@ import {
 } from "./face-prop.js";
 import { FOLLOW_PROFILES } from "./follow-presets.js";
 import { openFollowCamera, hasFollowCamera } from "./follow-camera.js";
-import { focusPaths, startFocus } from "./focus-stream.js";
+import { focusPaths, startFocus, startMesh } from "./focus-stream.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { hasLumiHost } from "./lumi-host.js";
@@ -204,11 +204,15 @@ export function openVisionSession({
 		? portraitLayout({ width, height, short: sampling.short })
 		: undefined;
 	let focus: ReturnType<typeof startFocus> | undefined;
-	let face: ReturnType<typeof startLandmarks> | undefined;
+	let face:
+		| ReturnType<typeof startLandmarks>
+		| ReturnType<typeof startMesh>
+		| undefined;
 	let body: ReturnType<typeof startPose> | undefined;
 	try {
 		if (profile.kind === "face-follow")
 			focus = startFocus({ ...options, detail: profile.layout === "push" });
+		else if (profile.kind === "face-tint") face = startMesh(options);
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
 				sceneCamera:
