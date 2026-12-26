@@ -13,7 +13,7 @@ import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.j
 import type { FacePropSample } from "./face-prop-transform.js";
 
 const LANDMARK_BYTES = 216 * 4;
-const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
+export const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
 export const alignmentFiles = [
 	["body-face-video-policy-v1.json", 752],
 	["face-align-120.onnx", 2460958],
