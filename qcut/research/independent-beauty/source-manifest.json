@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 21143,
-			"sha256": "828b4b33cc1fcad6984ca0863b5076cc14f271cb50912d4f92c8b69de09bf6ad"
+			"bytes": 21480,
+			"sha256": "e8613ffb201541318c598de4d30299a81d8083c08bee8cf2ffc168aadf4fcd0a"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2919,13 +2919,13 @@
 		},
 		{
 			"path": "research/effect_mesh.py",
-			"bytes": 3853,
-			"sha256": "1af37241f63a27d75adf7bfd6f55c5fbc552e426eb7bfa698d945792d8752efb"
+			"bytes": 4540,
+			"sha256": "a284e810ec05f576e5bf07ce66f5725d706a3046170a13038ce636c82c8afa17"
 		},
 		{
 			"path": "research/tests/test_effect_mesh.py",
-			"bytes": 5977,
-			"sha256": "ae82e63fd6f5777a0a3767ca04fe8d24e8dd04b51a829694b0c2f78e09cf9c70"
+			"bytes": 7622,
+			"sha256": "19e26e3f40f059fded1eb5e4fc35f127b42631d21bbbd8e8c0b308a738b31312"
 		},
 		{
 			"path": "research/effect_avatar.py",
@@ -4025,6 +4025,14 @@
 				"research/tests/test_independent_session_cache.py"
 			],
 			"reason": "Use a bounded non-spinning CPU pool for avatar inference and keep serial sessions isolated."
+		},
+		{
+			"files": [
+				"research/effect_mesh.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Publish calibrated eye surfaces for up to five tracked effect subjects."
 		}
 	],
 	"sourceWorkingTreeStatus": [
