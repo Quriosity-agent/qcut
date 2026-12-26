@@ -16,7 +16,7 @@ import {
 import type { FollowFace } from "./follow-crop.js";
 
 const { acquireLandmarks } = createTrackerPool();
-import { eyeVertices, eyeSlots } from "./tint-surface.js";
+import { meshLayout } from "./tint-surface.js";
 const SUBJECTS = 5;
 const ROW_BYTES = 5 * Float32Array.BYTES_PER_ELEMENT;
 const PACKET_SIZE = SUBJECTS * ROW_BYTES;
@@ -123,30 +123,24 @@ interface Capture {
 	signal: AbortSignal;
 }
 
-const meshVertices = 248;
-const meshBytes = (1 + meshVertices * 2) * Float32Array.BYTES_PER_ELEMENT;
-
-const eyeBytes =
-	(1 + eyeVertices * eyeSlots * 2) * Float32Array.BYTES_PER_ELEMENT;
 export function decodeMesh({
 	bytes,
 	eyes = false,
+	crowd = false,
 }: {
 	bytes: Buffer;
 	eyes?: boolean;
+	crowd?: boolean;
 }) {
-	if (bytes.length !== (eyes ? eyeBytes : meshBytes))
+	const { vertices, slots, packetBytes } = meshLayout({ eyes, crowd });
+	if (bytes.length !== packetBytes)
 		throw new Error("Unexpected mesh packet size.");
 	const present = bytes.readFloatLE(0);
 	if (present === 0 && bytes.every((value) => value === 0)) return null;
-	if (
-		!Number.isInteger(present) ||
-		present < 1 ||
-		present > (eyes ? eyeSlots : 1)
-	)
+	if (!Number.isInteger(present) || present < 1 || present > slots)
 		throw new Error("Invalid mesh presence.");
-	const length = eyes ? eyeVertices * present : meshVertices;
-	if (eyes && bytes.subarray(4 + length * 8).some((value) => value !== 0))
+	const length = vertices * present;
+	if (bytes.subarray(4 + length * 8).some((value) => value !== 0))
 		throw new Error("Unexpected inactive mesh data.");
 	const points = Array.from({ length }, (_, i) => {
 		const x = bytes.readFloatLE(4 + i * 8);
@@ -165,7 +159,7 @@ export function decodeMeshPose({
 	bytes: Buffer;
 	eyes?: boolean;
 }) {
-	const size = eyes ? eyeBytes : meshBytes;
+	const size = meshLayout({ eyes }).packetBytes;
 	if (bytes.length !== size + CAMERA_BYTES)
 		throw new Error("Unexpected mesh pose packet size.");
 	const mesh = decodeMesh({ bytes: bytes.subarray(0, size), eyes });
@@ -206,7 +200,10 @@ export function startMesh({
 	projection,
 	cameraLibrary,
 	eyes = false,
-}: Capture & Partial<Projection> & { eyes?: boolean }) {
+	crowd = false,
+}: Capture & Partial<Projection> & { eyes?: boolean; crowd?: boolean }) {
+	if (crowd && projection)
+		throw new Error("Crowd surfaces do not carry a primary camera.");
 	return startCapture({
 		width,
 		height,
@@ -214,13 +211,15 @@ export function startMesh({
 		detail: true,
 		mesh: true,
 		eyes,
+		crowd,
 		projection,
 		cameraLibrary,
-		packetSize: (eyes ? eyeBytes : meshBytes) + (projection ? CAMERA_BYTES : 0),
+		packetSize:
+			meshLayout({ eyes, crowd }).packetBytes + (projection ? CAMERA_BYTES : 0),
 		decode: ({ bytes }) =>
 			projection
 				? decodeMeshPose({ bytes, eyes })
-				: decodeMesh({ bytes, eyes }),
+				: decodeMesh({ bytes, eyes, crowd }),
 	});
 }
 
@@ -247,6 +246,7 @@ export function startCapture<T>({
 	detail,
 	mesh = false,
 	eyes = false,
+	crowd = false,
 	width,
 	height,
 	signal,
@@ -258,6 +258,7 @@ export function startCapture<T>({
 		resolved?: NonNullable<ReturnType<typeof focusPaths>>;
 		mesh?: boolean;
 		eyes?: boolean;
+		crowd?: boolean;
 		packetSize: number;
 		decode: ({ bytes }: { bytes: Buffer }) => T;
 	}) {
@@ -280,6 +281,7 @@ export function startCapture<T>({
 		root,
 		"--managed-frames",
 		...paths.flags,
+		...(crowd ? ["--face-surfaces"] : []),
 		...(projection ? ["--face-camera"] : []),
 		...(projection && projection !== "base"
 			? ["--scene-camera", projection]
