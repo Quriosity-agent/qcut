@@ -43,6 +43,18 @@ const expected = Buffer.from([
 	12, 45, 88, 255, 33, 50, 25, 64, 0, 0, 0, 0, 64, 116, 50, 128,
 ]);
 describe("pinned straight-alpha animation frames", () => {
+	it("keeps radiance RGB values even when the exponent byte is zero", async () => {
+		const png = fixture({ rows: [0, ...first, 0, ...second] });
+		expect(
+			await decodeLayerPng({
+				png,
+				width: 2,
+				height: 2,
+				signal,
+				premultiply: false,
+			})
+		).toEqual(Buffer.from([...first, ...second]));
+	});
 	it.each([
 		{ filter: 0, row: second },
 		{ filter: 1, row: [11, 39, 89, 0, 117, 193, 11, 128] },
