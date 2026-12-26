@@ -4,7 +4,7 @@ import { drawMagnifier } from "./face-magnifier.js";
 import { checkProfiles, type EffectSelection } from "./availability.js";
 import { liquifyAssets } from "./liquify-assets.js";
 import { hasSceneCamera, landmarkPaths } from "./effect-landmarks.js";
-import { openSceneStickers } from "./scene-sticker.js";
+import { openSceneStickers, sceneColor } from "./scene-sticker.js";
 import { openLiquify } from "./face-liquify.js";
 import {
 	spriteWarp,
@@ -48,6 +48,13 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (
+				profile.kind === "face-scene" &&
+				profile.layout === "stars" &&
+				(!focusPaths({ detail: true }) ||
+					!(await sceneColor({ profile, signal: selection.signal })))
+			)
+				return;
 			if (profile.kind === "face-tint") {
 				if (
 					!focusPaths({ mesh: true }) ||
