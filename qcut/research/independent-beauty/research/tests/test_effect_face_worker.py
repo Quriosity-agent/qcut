@@ -70,6 +70,69 @@ class EffectFaceTest(unittest.TestCase):
         self.assertTrue(build.call_args.kwargs["timeline"])
         self.assertNotIn("landmarks_only", build.call_args.kwargs)
 
+    def test_managed_files_never_mix_with_the_base_runtime(self):
+        from tempfile import TemporaryDirectory
+        from effect_face_alignment import MODEL_SHA256
+        from effect_face_camera import CALIBRATION
+        from effect_face_ssd import MODEL_FILENAME
+        from effect_face_worker import managed_face_root
+
+        flag = "--effect-models"
+        self.assertIsNone(managed_face_root(flags=["--face-camera"]))
+        with TemporaryDirectory() as folder:
+            pack = Path(folder) / "models"
+            pack.mkdir()
+            args = [flag, str(pack)]
+            for invalid in ([flag], [flag, "relative"], args * 2, args):
+                with self.subTest(flags=invalid), self.assertRaises(ValueError):
+                    managed_face_root(flags=invalid)
+            (pack / CALIBRATION).touch()
+            with self.assertRaises(ValueError):
+                managed_face_root(flags=args)
+            for filename, _ in MODEL_SHA256.values():
+                (pack / filename).touch()
+            with self.assertRaises(ValueError):
+                managed_face_root(flags=args)
+            (pack / MODEL_FILENAME).touch()
+            self.assertEqual(managed_face_root(flags=args), pack)
+            alias = Path(folder) / "alias"
+            alias.symlink_to(pack, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                managed_face_root(flags=[flag, str(alias)])
+            (pack / CALIBRATION).unlink()
+            (pack / CALIBRATION).symlink_to(pack / MODEL_FILENAME)
+            with self.assertRaises(ValueError):
+                managed_face_root(flags=args)
+
+    def test_managed_capture_uses_separate_models_for_direct_and_deferred_poses(self):
+        from unittest.mock import Mock, patch
+        from effect_face_worker import main
+
+        for deferred in (False, True):
+            flags = ["--managed-frames", "--face-camera", "--effect-models", "/models"]
+            data = b"F" + bytes(4)
+            if deferred:
+                flags.append("--await-layout")
+                data = struct.pack("<HHB", 1, 1, 0) + data
+            root = Path("/runtime/research")
+            with self.subTest(deferred=deferred), \
+                    patch.object(sys, "argv", ["worker", "1", "1", str(root), *flags]), \
+                    patch.object(sys, "stdin", buffer=io.BytesIO(data)), \
+                    patch.object(sys, "stdout", buffer=io.BytesIO()), \
+                    patch("effect_face_worker.reader", return_value=Mock(return_value=None)) as build, \
+                    patch("effect_face_worker.managed_face_root", return_value=Path("/models")), \
+                    patch("effect_face_worker.capture_models", return_value=(Mock(), {})) as capture, \
+                    patch("effect_face_worker.prepare_camera"), \
+                    patch("effect_face_camera.load_camera", return_value=None) as load:
+                main()
+            self.assertEqual(load.call_args.kwargs["root"], Path("/models"))
+            self.assertEqual(build.call_args.kwargs["root"], root)
+            self.assertEqual(build.call_args.kwargs["model_root"], Path("/models"))
+            if deferred:
+                capture.assert_called_once_with(root=Path("/models"))
+            else:
+                capture.assert_not_called()
+
     def test_deferred_layout_rejects_bad_sizes_and_ambiguous_detector_modes(self):
         for layout in ((0, 1080, 0), (4097, 1, 0), (1920, 1081, 0), (1, 1, 6), (1, 1, 22), (1, 1, 32)):
             with self.subTest(layout=layout), self.assertRaises(ValueError):
