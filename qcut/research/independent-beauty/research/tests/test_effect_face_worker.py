@@ -40,17 +40,38 @@ class EffectFaceTest(unittest.TestCase):
         head.prepare.assert_called_once_with()
 
     def test_deferred_layout_preserves_the_first_frame_command(self):
-        for flags in (0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13):
+        for flags in (v for v in range(32) if v & 6 != 6):
             data = io.BytesIO(struct.pack("<HHB", 1080, 1920, flags) + b"S")
             self.assertEqual(read_layout(source=data), (1080, 1920, {
                 "timeline": bool(flags & 1), "lumi": bool(flags & 2),
                 "continuous_detection": bool(flags & 4), "multi_face": bool(flags & 8),
+                "landmarks_only": bool(flags & 16),
             }))
             self.assertEqual(data.read(), b"S")
         self.assertIsNone(read_layout(source=io.BytesIO()))
 
+    def test_landmarks_only_layout_does_not_load_camera_geometry(self):
+        from unittest.mock import Mock, patch
+        from effect_face_worker import main
+
+        source = io.BytesIO(struct.pack("<HHB", 1, 1, 19) + b"F" + bytes(4))
+        sink = io.BytesIO()
+        with patch.object(sys, "argv", ["worker", "0", "0", "/unused", "--managed-frames",
+                                        "--await-layout", "--face-camera"]), \
+                patch.object(sys, "stdin", buffer=source), patch.object(sys, "stdout", buffer=sink), \
+                patch("effect_face_worker.reader", return_value=Mock(return_value=None)) as build, \
+                patch("effect_face_worker.prepare_camera"), \
+                patch("effect_face_worker.specialized_models", return_value=False), \
+                patch("effect_face_camera.load_camera") as load:
+            main()
+        load.assert_not_called()
+        self.assertEqual(sink.getvalue(), bytes(216 * 4))
+        self.assertTrue(build.call_args.kwargs["lumi"])
+        self.assertTrue(build.call_args.kwargs["timeline"])
+        self.assertNotIn("landmarks_only", build.call_args.kwargs)
+
     def test_deferred_layout_rejects_bad_sizes_and_ambiguous_detector_modes(self):
-        for layout in ((0, 1080, 0), (4097, 1, 0), (1920, 1081, 0), (1, 1, 6), (1, 1, 16)):
+        for layout in ((0, 1080, 0), (4097, 1, 0), (1920, 1081, 0), (1, 1, 6), (1, 1, 22), (1, 1, 32)):
             with self.subTest(layout=layout), self.assertRaises(ValueError):
                 read_layout(source=io.BytesIO(struct.pack("<HHB", *layout)))
         with self.assertRaises(EOFError):
