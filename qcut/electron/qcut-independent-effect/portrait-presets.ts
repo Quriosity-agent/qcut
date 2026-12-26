@@ -1,3 +1,4 @@
+import { BODY_ANCHORS } from "./body-anchor-presets.js";
 import { PORTRAIT_CLONES } from "./portrait-clone-presets.js";
 import { PORTRAIT_EDGES } from "./portrait-edge-presets.js";
 import { PORTRAIT_LAYERS } from "./portrait-layer-presets.js";
@@ -143,4 +144,5 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_VIDEOS,
 	...PORTRAIT_LUMI,
 	...PORTRAIT_CLONES,
+	...BODY_ANCHORS,
 ] as const;
