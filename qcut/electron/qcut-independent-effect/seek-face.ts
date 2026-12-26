@@ -16,6 +16,7 @@ interface Rig {
 		| "graded"
 		| "burst"
 		| "heart"
+		| "sun"
 		| "slap"
 		| "eye-bar"
 		| "light-bar"
@@ -28,7 +29,7 @@ interface Rig {
 	fixedY?: number;
 	size?: [number, number, number];
 	zeroSpeed?: boolean;
-	detector?: "compact";
+	detector?: "compact" | "periodic";
 }
 export interface SeekFaceProfile extends PresetControls {
 	family: "face-prop";
@@ -66,6 +67,11 @@ export function seekFaceSpeed({ profile, values }: FaceSettings) {
 	);
 	return profile.rig.zeroSpeed ? 3 * control : 0.5 + 1.5 * control;
 }
+export function seekFaceTime({ seconds }: { seconds: number }) {
+	// Lua subtracts the detector preroll in seconds. Cancelling that offset
+	// in integer microseconds shifts exact floor boundaries by one frame.
+	return (200_000 + Math.round(seconds * 1e6)) / 1e6 - 0.2;
+}
 export function seekFaceFrames({
 	profile,
 	seconds,
@@ -76,9 +82,7 @@ export function seekFaceFrames({
 	speed: number;
 }) {
 	if (profile.rig.anchor !== "cross" && profile.rig.anchor !== "storm") return;
-	// Lua subtracts the detector preroll in seconds. Cancelling that offset
-	// in integer microseconds shifts exact floor boundaries by one frame.
-	const local = (200_000 + Math.round(seconds * 1e6)) / 1e6 - 0.2;
+	const local = seekFaceTime({ seconds });
 	if (profile.rig.anchor === "storm") {
 		// The two strips share a 30 Hz scene cursor, independent of their asset FPS.
 		const tick = Math.floor(local * 30);
@@ -186,10 +190,13 @@ export function seekFaceLayout({
 		? rotation(followAngles({ previous, initial: follow }))
 		: undefined;
 	switch (anchor) {
+		case "sun":
 		case "heart": {
 			const orientation = previous
 				? reverseFaceTilt({ previous })
-				: rotation({ x: -0.1791906, y: -0.0144099, z: -0.0108209 });
+				: anchor === "sun"
+					? rotation({ x: 0.04082282, y: 0.0121625, z: -0.0815465 })
+					: rotation({ x: -0.1791906, y: -0.0144099, z: -0.0108209 });
 			return [
 				{
 					offset,
