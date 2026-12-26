@@ -51,6 +51,7 @@ export interface Stage {
 		| "black"
 		| "transparent"
 		| "transparent-replace"
+		| "transparent-msaa2"
 		| "transparent-msaa4"
 		| "particles";
 	vertex?: string;
@@ -89,11 +90,11 @@ export function materialGlsl({
 	return body;
 }
 
-const nearestSampler = `vec4 nearestPixel(sampler2D tex,vec2 point){
+export const nearestPixel = `vec4 nearestPixel(sampler2D tex,vec2 point){
      ivec2 size=textureSize(tex,0);
      return texelFetch(tex,clamp(ivec2(point*vec2(size)),ivec2(0),size-1),0);
-    }
-    #define texture2D nearestPixel`;
+    }`;
+const nearestSampler = `${nearestPixel}\n#define texture2D nearestPixel`;
 
 export function fragment({
 	bytes,
