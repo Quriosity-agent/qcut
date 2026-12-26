@@ -1,6 +1,9 @@
 import { layerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
-import { portraitSeconds, type PortraitPassOptions } from "./portrait-pass.js";
+import {
+	predictedPortraitSeconds,
+	type PortraitPassOptions,
+} from "./portrait-pass.js";
 export function sinkClock({
 	seconds,
 	frameRate,
@@ -12,8 +15,7 @@ export function sinkClock({
 }) {
 	const frame = Math.round(seconds * frameRate);
 	if (frame === 0) return [0, 0];
-	// The material receives the previous scale on its first visible draw.
-	const t = frame === 1 ? 0 : portraitSeconds({ seconds }) * speed;
+	const t = predictedPortraitSeconds({ frame, frameRate }) * speed;
 	return [1 - ((4 * t) % 1) ** 2, 1 - ((2 * t) % 1) ** 2];
 }
 
