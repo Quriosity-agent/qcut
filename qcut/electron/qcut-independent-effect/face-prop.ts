@@ -1,3 +1,4 @@
+import { advancedSequenceTime } from "./sequence-motion.js";
 import { openFaceEcho, hasEchoTracks } from "./face-echo.js";
 import { secondaryFaceProfile } from "./multi-face.js";
 import {
@@ -48,6 +49,7 @@ export async function availableFaceProps(): Promise<Set<string>> {
 }
 
 interface SessionOptions {
+	frameRate?: number;
 	effectId: string;
 	initialFrame?: "native" | "timeline";
 	width: number;
@@ -63,6 +65,19 @@ interface SessionOptions {
 	}) => Promise<FacePropSample | null>;
 }
 
+export function faceSpriteTime({
+	anchor,
+	seconds,
+	frameRate,
+}: {
+	anchor?: Parameters<typeof facePropShader>[0]["anchor"];
+	seconds: number;
+	frameRate: number;
+}) {
+	return anchor === "flame"
+		? advancedSequenceTime({ seconds, frameRate })
+		: seconds;
+}
 function packedMatte({
 	sample,
 	length,
@@ -130,6 +145,7 @@ async function openSpriteStreams({
 export async function openFaceProp({
 	effectId,
 	initialFrame = "native",
+	frameRate = 30,
 	width,
 	height,
 	matteWidth = width,
@@ -177,12 +193,28 @@ export async function openFaceProp({
 			profile.kind === "lumi-face" ? profile.material : undefined;
 		const anchor =
 			profile.kind === "seek-face" ? profile.rig.anchor : undefined;
+		const colorControls =
+			profile.kind === "seek-face" &&
+			(anchor === "eye-bar" ||
+				anchor === "light-bar" ||
+				anchor === "lettering" ||
+				anchor === "flame")
+				? [
+						values[0] ?? profile.defaultValue ?? 0,
+						values[1] ?? profile.secondaryDefault ?? 0,
+						values[2] ?? profile.extraControls?.[0]?.defaultValue ?? 1,
+					]
+				: undefined;
 		const graded = anchor === "graded";
-		const spriteSources = graded
-			? [0]
-			: profile.kind === "lumi-face"
-				? profile.sprites.map((sprite) => sprite.source)
-				: streams.textures.map((_, i) => i);
+		// The two color ramps are samplers only. The static shadow draws under the animated text.
+		const spriteSources =
+			anchor === "lettering"
+				? [1, 0]
+				: graded
+					? [0]
+					: profile.kind === "lumi-face"
+						? profile.sprites.map((sprite) => sprite.source)
+						: streams.textures.map((_, i) => i);
 		const dual =
 			profile.kind === "seek-face"
 				? secondaryFaceProfile({ profile })
@@ -241,11 +273,12 @@ void main(){
 			}),
 			inputs,
 			uniforms: {},
-			clock: () => [
+			clock: ({ seconds }) => [
 				planes[0]?.opacity ?? 0,
 				planes[1]?.opacity ?? 0,
 				planes[2]?.opacity ?? 0,
 				planes[3]?.opacity ?? Number(planes.length > 0),
+				...(colorControls ? [seconds, ...colorControls] : []),
 			],
 			samples: [
 				{
@@ -392,7 +425,12 @@ void main(){
 						: profile.kind === "seek-face"
 							? seekFaceFrames({ profile, seconds, speed })
 							: undefined;
-				const chunks = await streams.prepare({ seconds, timing, indices });
+				const sceneTime = faceSpriteTime({ anchor, seconds, frameRate });
+				const chunks = await streams.prepare({
+					seconds: sceneTime,
+					timing,
+					indices,
+				});
 				// A temporarily lost face hides the sprite but retains its last local orientation.
 				if (active || rewind) previous = camera;
 				if (!camera && initialFrame === "native") warmup = 2;
