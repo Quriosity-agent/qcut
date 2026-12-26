@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 16543,
-			"sha256": "9b94547551cf183f01853693a6a0bfc21fb22ba0803a474322636586f00df2ec"
+			"bytes": 17543,
+			"sha256": "660a056f9457b0939a692c14875fb53200148be5522d92ccb12b23c90609ec05"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2824,8 +2824,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 26699,
-			"sha256": "d678ea13da9a28804be9dfeb7d619e8816c6acc70dd4c8a8613da96298c28474"
+			"bytes": 28113,
+			"sha256": "b1ea6d85b5a3460e03ed7eabaad58f3d6460975fd5e0adaa0dad662aae8152c5"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -2844,13 +2844,13 @@
 		},
 		{
 			"path": "research/effect_face_camera.py",
-			"bytes": 8198,
-			"sha256": "90722aed2f7977a241de7bfd605a121d5ba9a213f8931ae92dcf5f1319794550"
+			"bytes": 8722,
+			"sha256": "06898e2f35338317bd77f9673ca443c6e5de5f6f032c74d34c78f4f0196c6eab"
 		},
 		{
 			"path": "research/tests/test_effect_face_camera.py",
-			"bytes": 5304,
-			"sha256": "8d7e195e66fa0ef379bb852ae7c618101edf09b8d57ebc210d060e67b3f527e6"
+			"bytes": 6890,
+			"sha256": "71cb698b19dbbeb055994401dcd6f34c419dd3b96daa96d59c43f8f6b7e8fd70"
 		},
 		{
 			"path": "research/effect_face_alignment.py",
@@ -3955,6 +3955,15 @@
 				"research/tests/test_effect_face_worker.py"
 			],
 			"reason": "Optionally tag both landmark slots with stable face IDs for background handoff."
+		},
+		{
+			"files": [
+				"research/effect_face_camera.py",
+				"research/tests/test_effect_face_camera.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Share scene-scale face calibration and vertical projection across sticker sequences."
 		}
 	],
 	"sourceWorkingTreeStatus": [
