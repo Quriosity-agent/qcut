@@ -1684,8 +1684,8 @@
 		},
 		{
 			"path": "research/body_skeleton_decode.py",
-			"bytes": 16818,
-			"sha256": "4936662e1c113f72398fc8dc65bc5fc3b0e955955d3a3d8983077be871a1d132"
+			"bytes": 16943,
+			"sha256": "4f8303ab04d33888cbf3953acf623d5d4133dfd3c15baaae494d8253b430876a"
 		},
 		{
 			"path": "research/body_longleg_state.py",
@@ -2871,6 +2871,31 @@
 			"path": "research/tests/test_effect_face_epnp.py",
 			"bytes": 3546,
 			"sha256": "863c1f7cb0ee90539b11e6fd8964c4f6a074ce3a7f9b9d1c425da69b93c455ec"
+		},
+		{
+			"path": "research/effect_body_affinity.py",
+			"bytes": 4050,
+			"sha256": "9d4f4d37a738ec301fac9432339321cf5c328aeea8e8e24ea08474d7046c829e"
+		},
+		{
+			"path": "research/effect_body_peaks.py",
+			"bytes": 3877,
+			"sha256": "de4f0ed1b1deb958f8df6d17d141880e75dc94aab3e9a81ec98a9c4fca6ac907"
+		},
+		{
+			"path": "research/effect_body_pose.py",
+			"bytes": 4073,
+			"sha256": "7977108804fb9137f38df46172bf458333ff14df83b7fd4d70f9561c2f591045"
+		},
+		{
+			"path": "research/effect_body_worker.py",
+			"bytes": 2286,
+			"sha256": "9bfaf602bcfdeedd5eb907616228e93b0f93a71999fbe62f92fe3d86d0d54d2b"
+		},
+		{
+			"path": "research/tests/test_effect_body_pose.py",
+			"bytes": 8624,
+			"sha256": "c8caa52ec2cc4956b67be5e48efc156e012996b134426896440b75737991933a"
 		}
 	],
 	"importPatches": [
@@ -3857,6 +3882,17 @@
 				"research/tests/test_effect_face_worker.py"
 			],
 			"reason": "Load the private effect detector, tracking heads and calibration together from a separate managed directory. Keep the base runtime and alignment assets unchanged."
+		},
+		{
+			"files": [
+				"research/body_skeleton_decode.py",
+				"research/effect_body_affinity.py",
+				"research/effect_body_peaks.py",
+				"research/effect_body_pose.py",
+				"research/effect_body_worker.py",
+				"research/tests/test_effect_body_pose.py"
+			],
+			"reason": "Decode and track the selected 18-joint target for effects with a separate verified pose pack. Leave the smart-body crop settings unchanged."
 		}
 	],
 	"sourceWorkingTreeStatus": [
