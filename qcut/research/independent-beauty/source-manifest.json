@@ -2804,13 +2804,13 @@
 		},
 		{
 			"path": "research/effect_focus.py",
-			"bytes": 8488,
-			"sha256": "e79414ae30f717ef134e0d68b75f517eec154012681ac62c248b12c4edc3f0ce"
+			"bytes": 9178,
+			"sha256": "b3c683a5117e1635ba3f995d12c5a911e850965dceb75353f744d8ef6775b79e"
 		},
 		{
 			"path": "research/tests/test_effect_focus.py",
-			"bytes": 6472,
-			"sha256": "33c6de0da2d899ce8597c68bcbe4cecc701b2302cab895ec8f878a7df458ae46"
+			"bytes": 7156,
+			"sha256": "66dab8a6e132f54297e378dd221814ce8e9ba752afe82b7a1119aab8c753fe77"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
