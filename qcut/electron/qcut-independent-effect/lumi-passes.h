@@ -11,7 +11,7 @@ struct Stream {
     int width, height;
     bool ready = false;
     std::vector<uint8_t> pixels;
-    VideoSurface video;
+    VideoSurface video{};
 
     bool update() {
         uint8_t changed = 0;
