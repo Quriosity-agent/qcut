@@ -1,6 +1,8 @@
-import { attributeChannels } from "./ae-attributes.js";
+import { attributeChannels, attributePlayback } from "./ae-attributes.js";
 import { layerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
+import { screenParams } from "./seek-edge-pass.js";
+import { directionalSamples } from "./directional-samples.js";
 import { luaRandom } from "./lua-random.js";
 
 interface Parameters {
@@ -27,22 +29,16 @@ function pulseColor({ frame, cycle }: { frame: number; cycle: number }) {
 
 export function flashEnvelope({ values, script }: Parameters) {
 	const [speed = 0.33, color = 0, , intensity = 1, background = 0.8] = values;
-	const rate = Math.fround(speed);
-	const period =
-		1.2333 * (rate < 0.33 ? 2 - rate / 0.33 : 1 - (0.5 * (rate - 0.33)) / 0.67);
+	const playback = attributePlayback({ duration: 1.2333, speed });
 	const { channel, at } = attributeChannels({ animation: script });
 	const opacity = channel({ name: "ADBE_Opacity_0_0" });
 
 	return ({ seconds }: { seconds: number }) => {
-		const time = Math.round(seconds * 1e6) / 1e6;
-		const t = (time % (period + 0.001)) / (period + 0.001);
+		const { progress: t, cycle } = playback({ seconds });
 		const progress = Math.floor(t * 37) / 37;
 		const f = at({ progress });
 		const alpha = f.time < 12 ? 0 : opacity(f) * 0.01;
-		const hue =
-			color < 0.001
-				? pulseColor({ frame: f.time, cycle: Math.floor(time / period) })
-				: color;
+		const hue = color < 0.001 ? pulseColor({ frame: f.time, cycle }) : color;
 		return [hue, alpha * intensity, alpha * background];
 	};
 }
@@ -78,15 +74,15 @@ export function silhouetteFlash({
 			graph.stage({
 				width: w,
 				height: h,
-				source: fragment({ bytes: shaders[index] }).replace(
-					"uniform int GLOWSAMPLE;",
-					"\n#define GLOWSAMPLE int(qClock.x)\n"
-				),
+				source: directionalSamples({
+					bytes: shaders[index],
+					count: "qClock.x",
+				}),
 				inputs: { u_InputTex: source },
 				uniforms: {
 					u_Angle: angle,
 					u_Steps: 1,
-					u_ScreenParams: [w, h, 1 + 1 / w, 1 + 1 / h],
+					u_ScreenParams: screenParams({ width: w, height: h }),
 				},
 				clock: () => [radius ?? (first ? 100 : radiusSteps)],
 			});
