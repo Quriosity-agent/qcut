@@ -1,3 +1,5 @@
+import type { MatteContour } from "./matte-contours.js";
+
 export interface StrokeOptions {
 	width: number;
 	height: number;
@@ -5,6 +7,79 @@ export interface StrokeOptions {
 	maskHeight: number;
 	values: readonly (number | undefined)[];
 	shaders: readonly Buffer[];
+}
+
+export function contourStamps({
+	contour,
+	maskWidth,
+	maskHeight,
+	slots,
+	ratio,
+	count,
+	positionAt,
+	divisor,
+}: {
+	contour?: MatteContour;
+	maskWidth: number;
+	maskHeight: number;
+	slots: Float32Array;
+	ratio: number;
+	count: number;
+	positionAt: (options: { length: number; index: number }) => number;
+	divisor: number;
+}) {
+	if (!contour) return 0;
+	const { points } = contour;
+	const n = points.length / 2 - 1;
+	if (n <= 0) return 0;
+	if (!Number.isSafeInteger(count) || count < 0 || slots.length < count * 4)
+		throw new RangeError("Incomplete ink atlas buffer.");
+	for (let k = 1; k <= count; k++) {
+		const position = positionAt({ length: n, index: k });
+		const start = (Math.floor(position) % n) * 2;
+		const end = (Math.floor(position + n / divisor) % n) * 2;
+		const i = (k - 1) * 4;
+		slots[i] = (points[start] / maskWidth) * 2 - 1;
+		slots[i + 1] = 1 - (points[start + 1] / maskHeight) * 2;
+		// The scene quantizes the biased tangent before rotating a stamp.
+		slots[i + 2] =
+			0.2 + ((points[end] - points[start]) / maskWidth) * ratio * 0.2;
+		slots[i + 3] =
+			0.2 + ((points[start + 1] - points[end + 1]) / maskHeight) * 0.2;
+	}
+	return count;
+}
+
+export function stampStream({
+	capacity,
+	plates,
+	tile,
+}: {
+	capacity: number;
+	plates: 0 | 2;
+	tile: string;
+}) {
+	return spriteStream({
+		capacity,
+		plates,
+		varyings: "out vec4 screenPos; flat out int plate;",
+		vertexBody: `
+   plate=-sprite;
+   if(plate>0){
+    gl_Position=vec4(corner,0.,1.);
+    screenPos=gl_Position;
+    vUv=coord;
+    return;
+   }
+   vec2 tangent=.2-data.zw;
+   if(dot(tangent,tangent)==0.)return;
+   vec2 axis=normalize(tangent);
+   vec2 at=vec2(coord.x-.5,coord.y)*qClock.z*qClock.w;
+   vec2 offset=mat2(axis.x,axis.y,-axis.y,axis.x)*at;
+   gl_Position=vec4(data.xy+offset/vec2(qClock.w,1.),0.,1.);
+   screenPos=gl_Position;
+   ${tile}`,
+	});
 }
 
 export function portraitStampScale({
