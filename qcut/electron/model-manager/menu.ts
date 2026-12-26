@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
-import type { ModelFeature } from "./paths.js";
+import { type ModelFeature, includesModelPack } from "./paths.js";
 import { ModelAccessError } from "./release.js";
 
 type Pack = {
@@ -211,6 +211,34 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "滤镜人像抠图与天空分割" : "Portrait and Sky Masks",
 			},
 			{
+				feature: "effect-face",
+				name: zh ? "特效人脸定位与跟踪" : "Face Tracking for Effects",
+			},
+			{
+				feature: "effect-body",
+				name: zh ? "特效骨骼跟踪与遮挡" : "Body Tracking for Effects",
+			},
+			{
+				feature: "effect-focus",
+				name: zh ? "特效跟随运镜" : "Follow Camera for Effects",
+			},
+			{
+				feature: "effect-detail",
+				name: zh ? "特效视频人脸精修" : "Video Face Refinement for Effects",
+			},
+			{
+				feature: "effect-liquify",
+				name: zh ? "特效人脸形变" : "Face Liquify for Effects",
+			},
+			{
+				feature: "effect-mesh",
+				name: zh ? "特效人脸网格" : "Face Mesh for Effects",
+			},
+			{
+				feature: "effect-avatar",
+				name: zh ? "特效三维头像" : "3D Avatars for Effects",
+			},
+			{
 				feature: "beauty-runtime",
 				name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
 			}
@@ -278,13 +306,9 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 			...packs.map((pack) => ({
 				label: zh ? `安装${pack.name}` : `Install ${pack.name}`,
 				click: action({
-					selected:
-						pack.feature === "filter-v51" || pack.feature === "filter-scenes"
-							? packs.filter(
-									({ feature }) =>
-										feature === "beauty-runtime" || feature === pack.feature
-								)
-							: [pack],
+					selected: packs.filter(({ feature }) =>
+						includesModelPack({ selected: pack.feature, feature })
+					),
 				}),
 			})),
 		],

@@ -58,6 +58,10 @@ import {
 } from "./command-groups.js";
 import { warnIfDeprecated } from "./aliases.js";
 import {
+	EFFECT_LAB_PARSE_OPTIONS,
+	readEffectLabOptions,
+} from "./effect-lab-cli-options.js";
+import {
 	AUDIO_MIX_PARSE_OPTIONS,
 	readAudioMixOptions,
 } from "./audio-mix-cli-options.js";
@@ -336,10 +340,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"exit-animation": { type: "string" },
 			"loop-animation": { type: "string" },
 			slot: { type: "string" },
-			effect: { type: "string" },
-			"installed-only": { type: "boolean", default: false },
-			"supported-only": { type: "boolean", default: false },
-			adjust: { type: "string", multiple: true },
+			...EFFECT_LAB_PARSE_OPTIONS,
 			"reference-model": { type: "string" },
 			"reference-strength": { type: "string" },
 			// transcribe options
@@ -906,10 +907,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		exitAnimation: values["exit-animation"] as string | undefined,
 		loopAnimation: values["loop-animation"] as string | undefined,
 		animationSlot: values.slot as string | undefined,
-		effect: values.effect as string | undefined,
-		installedOnly: (values["installed-only"] as boolean) ?? false,
-		supportedOnly: (values["supported-only"] as boolean) ?? false,
-		effectAdjustments: values.adjust as string[] | undefined,
+		...readEffectLabOptions({ values }),
 		referenceModel: values["reference-model"] as string | undefined,
 		referenceStrength: values["reference-strength"]
 			? Number.isNaN(parseFloat(values["reference-strength"] as string))

@@ -16,12 +16,15 @@ MODEL_SHA256 = "4733751ec48c8dc5f8ca3fe3fbbfaa87c7f1393be5fba1d02320e4e71faa749a
 
 
 class Detector:
-    def __init__(self, *, model):
+    def __init__(self, *, model, fold_windows=False):
         data = model.read_bytes()
         self.sha256 = hashlib.sha256(data).hexdigest()
         if self.sha256 != MODEL_SHA256:
             raise ValueError("unsupported dynamic detector model identity")
-        self.session = cpu_session(data=data, optimize=False)
+        if fold_windows:
+            from face_windows import fold_face_windows
+            data = fold_face_windows(data=data, size=None)
+        self.session = cpu_session(data=data, optimize=fold_windows)
         inputs, outputs = self.session.get_inputs(), self.session.get_outputs()
         if (len(inputs) != 1 or inputs[0].name != "data" or inputs[0].type != "tensor(int64)"
                 or len(inputs[0].shape) != 4 or inputs[0].shape[0] != 1 or inputs[0].shape[3] != 3

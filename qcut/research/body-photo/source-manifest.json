@@ -10,8 +10,8 @@
       "origin": "QCut lifecycle/source integration"
     },
     "README.md": {
-      "bytes": 2867,
-      "sha256": "d739de9435238aea706f83a78d0a61fb74295683a22ba5f8df11310533bcf192",
+      "bytes": 2886,
+      "sha256": "6f3eff135cc67f2546b72de720ad2f9bf2ca992da945d74597082f6e39a1ef63",
       "origin": "QCut lifecycle/source integration"
     },
     "body/PHOTO-CONTROLS.md": {
@@ -590,6 +590,16 @@
       "sourcePath": "engine-overrides/alignment_transform.py",
       "bytes": 5692,
       "sha256": "aa7fa4961ac66c3f05cea8fbec283e8701c948accce09e7c6c5ace1fd8c3a723"
+    },
+    "body_skeleton_decode.py": {
+      "sourcePath": "engine-overrides/body_skeleton_decode.py",
+      "bytes": 16818,
+      "sha256": "4936662e1c113f72398fc8dc65bc5fc3b0e955955d3a3d8983077be871a1d132"
+    },
+    "facefitting_infer.py": {
+      "sourcePath": "engine-overrides/facefitting_infer.py",
+      "bytes": 6316,
+      "sha256": "e50f0c5d5778b9effada264090074f0c4ee880dbf86fdfcf08b4955f56804563"
     },
     "independent_pipeline.py": {
       "sourcePath": "engine-overrides/independent_pipeline.py",

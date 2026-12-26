@@ -1,6 +1,9 @@
 import { landmarkSize } from "../qcut-independent-effect/landmark-frame.js";
 import { describe, expect, it } from "vitest";
-import { decodeMultiFace } from "../qcut-independent-effect/effect-landmarks.js";
+import {
+	decodeMultiFace,
+	decodeTrackedFaces,
+} from "../qcut-independent-effect/effect-landmarks.js";
 import { SEEK_FACE_PROFILES } from "../qcut-independent-effect/seek-face-presets.js";
 import {
 	multiFaceEnabled,
@@ -53,6 +56,37 @@ describe("multi-face capture", () => {
 		);
 		packet.writeFloatLE(Number.NaN, length * 4 + 4);
 		expect(() => decodeMultiFace({ bytes: packet })).toThrow(/pose/);
+	});
+	it("keeps the camera record aligned after a tracking header", () => {
+		const bytes = Buffer.alloc(8 + 228 * 8);
+		bytes.writeUInt32LE(8);
+		bytes.writeFloatLE(1, 8);
+		bytes.writeFloatLE(-49, 8 + 227 * 4);
+		const face = decodeTrackedFaces({ bytes });
+		expect(face?.camera?.[11]).toBe(-49);
+		expect(face?.trackId).toBe(7);
+		expect(face?.secondary).toBeUndefined();
+	});
+	it("matches track headers to both slots and preserves identifier zero", () => {
+		const bytes = Buffer.alloc(8 + 2 * 864);
+		expect(decodeTrackedFaces({ bytes })).toBeNull();
+		bytes.writeUInt32LE(1);
+		bytes.writeFloatLE(1, 8);
+		expect(decodeTrackedFaces({ bytes })?.trackId).toBe(0);
+		bytes.writeUInt32LE(5, 4);
+		bytes.writeFloatLE(1, 872);
+		const pair = decodeTrackedFaces({ bytes });
+		expect([pair?.trackId, pair?.secondary?.trackId]).toEqual([0, 4]);
+		bytes.writeUInt32LE(1, 4);
+		expect(() => decodeTrackedFaces({ bytes })).toThrow(/identifiers/);
+		bytes.writeUInt32LE(0, 4);
+		expect(() => decodeTrackedFaces({ bytes })).toThrow(/identifiers/);
+		bytes.writeFloatLE(0, 872);
+		bytes.writeFloatLE(0, 8);
+		expect(() => decodeTrackedFaces({ bytes })).toThrow(/identifiers/);
+		expect(() => decodeTrackedFaces({ bytes: bytes.subarray(1) })).toThrow(
+			/packet/
+		);
 	});
 	it("rejects a truncated or orphaned second capture", () => {
 		expect(() => decodeMultiFace({ bytes: Buffer.alloc(1727) })).toThrow(

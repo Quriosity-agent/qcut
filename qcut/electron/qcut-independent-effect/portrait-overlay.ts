@@ -1,3 +1,4 @@
+import { hostTimestamp } from "./effect-clock.js";
 import { layerGraph } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 import type { PORTRAIT_OVERLAYS } from "./portrait-overlay-presets.js";
@@ -48,10 +49,12 @@ export function portraitOverlayGraph({
 	function at({ seconds }: { seconds: number }) {
 		// The animator adds a rounded frame delta before subtracting the detector’s
 		// 200 ms preroll. Reordering those operations changes exact loop boundaries.
-		const timestamp = (s: number) => (200_000 + Math.round(s * 1e6)) / 1e6;
-		const current = timestamp(seconds);
+
+		const current = hostTimestamp({ seconds });
 		const step =
-			seconds === 0 ? 0 : current - timestamp(seconds - 1 / frameRate);
+			seconds === 0
+				? 0
+				: current - hostTimestamp({ seconds: seconds - 1 / frameRate });
 		const position =
 			((current + step - 0.2) * speed) % (length + (pulse ? 0 : 1));
 		const local = position - (pulse ? 0 : 0.5);

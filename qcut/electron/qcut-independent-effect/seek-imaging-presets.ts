@@ -544,4 +544,84 @@ export const SEEK_IMAGING_PRESETS = [
 				"96fdb02bbbae8ebc63aabbd4508f523fd9148730acb70cd62e872bacbc38adb4",
 		},
 	},
+	{
+		"family": "seek",
+		"kind": "corner-zoom",
+		"effectId": "7399494734030359808",
+		"name": "扭曲变焦",
+		"resourceId": "7299392770534281765",
+		"packageHash": "76492abc2d1e501cc370e167f5a5169a",
+		"category": "7728",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"slider": "effects_adjust_intensity",
+		"defaultValue": 1,
+		"secondarySlider": "effects_adjust_distortion",
+		"secondaryDefault": 1,
+		"extraControls": [
+			{
+				"key": "effects_adjust_blur",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_horizontal_shift",
+				"defaultValue": 0.2,
+			},
+			{
+				"key": "effects_adjust_vertical_shift",
+				"defaultValue": 0,
+			},
+		],
+		"animation": {
+			"file": "AmazingFeature/lua/AEData.lua",
+			"size": 1725,
+			"sha256":
+				"e8f77dcd4d4425123a2b8dd370e4103f0fc177ed368d75a5c5ed10a23698728b",
+		},
+		"fragment": {
+			"file":
+				"AmazingFeature/Library/ShaderData/54b8915482c4a7f9f30b5c5be0ac0f4d/shaderGLES/f7d5236dc721e44054cf5549104f0813.frag",
+			"size": 2406,
+			"sha256":
+				"24563850768b625a12b802d1a48e87759d265d50306f82aed64e7984cfb9c854",
+		},
+		"stages": [
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/263a0887b3dd92564198f94a2323b72a/shaderGLES/3d38cf699193091a5e44455852c3d0a1.frag",
+				"size": 828,
+				"sha256":
+					"c79adcc9ed1116d4ff4ce1306a498ade5d41f5dab63779d6ea24de31194f60c6",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/9bcd582273b2b11f0c0dd6996a410a02/shaderGLES/d437363129455a08ba698aaa000f8368.frag",
+				"size": 1476,
+				"sha256":
+					"7c20eecc563f86cef369bc83cb0b7c59cae1171f079e995e725d1dc2d99bb904",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/2db498ad8c73f264e660dbe5b14dee34/shaderGLES/3d179a5c154734bf823c8e66437b5662.frag",
+				"size": 1767,
+				"sha256":
+					"5d85f0aa064d3f918b91bf8bb2c39f60ac2a0375ad144ac35a78b4eb5bc9cb21",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/f2a04745f739b6e31ec445e9639120d7/shaderGLES/63f32be9043b2087b03126006470068e.frag",
+				"size": 1767,
+				"sha256":
+					"5d85f0aa064d3f918b91bf8bb2c39f60ac2a0375ad144ac35a78b4eb5bc9cb21",
+			},
+			{
+				"file":
+					"AmazingFeature/Library/ShaderData/4fa93e16e8f40f9e7e739eba342266c3/shaderGLES/a85b8243b4283ac9bfa11d47c95d92e8.frag",
+				"size": 767,
+				"sha256":
+					"49951c80ab75be02f721466cf245ee7c321b783965726e1b7fa0719e322effbd",
+			},
+		],
+		"textures": [],
+	},
 ] as const;

@@ -1,59 +1,38 @@
+import { accessSync, constants, lstatSync } from "node:fs";
+import { join } from "node:path";
 import {
-	accessSync,
-	constants,
-	existsSync,
-	lstatSync,
-	statSync,
-} from "node:fs";
-import { join, resolve } from "node:path";
-import { landmarkSampler } from "./landmark-frame.js";
-import { acquireLandmarks } from "./landmark-pool.js";
+	trackerFiles,
+	managedTrackerRoot,
+	trackerScript,
+	visionFileIdentity,
+} from "./tracker-paths.js";
+export { visionFileIdentity } from "./tracker-paths.js";
+import { landmarkSampler, validVisionSize } from "./landmark-frame.js";
+import { acquireLandmarks, primeLandmarks } from "./landmark-pool.js";
 import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 
 const LANDMARK_BYTES = 216 * 4;
-const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
-const artifacts = [
+export const TRACKED_LANDMARK_BYTES = LANDMARK_BYTES * 2 + 8;
+export const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
+export const alignmentFiles = [
 	["body-face-video-policy-v1.json", 752],
-	["face-detector-dynamic.onnx", 1749659],
 	["face-align-120.onnx", 2460958],
 	["face-align-160.onnx", 2451456],
 	["alignment-assets-v1.npz", 2286],
 ] as const;
 
-const optional = [
-	"effect-face-camera-v1.npz",
-	"effect-face-ssd-v1.onnx",
-	"effect-face-seed-120.onnx",
-	"effect-face-track-120.onnx",
-	"effect-face-partial-120.onnx",
+const artifacts = [
+	...alignmentFiles,
+	["face-detector-dynamic.onnx", 1749659] as const,
 ];
-
-function identity({ file }: { file: string }) {
-	const entry = lstatSync(file, { bigint: true, throwIfNoEntry: false });
-	const info = entry?.isSymbolicLink()
-		? statSync(file, { bigint: true, throwIfNoEntry: false })
-		: entry;
-	return [
-		file,
-		entry?.ino,
-		entry?.ctimeNs,
-		info?.dev,
-		info?.ino,
-		info?.size,
-		info?.ctimeNs,
-	].join("|");
-}
-
-export function landmarkPaths() {
-	const resources = (process as NodeJS.Process & { resourcesPath?: string })
-		.resourcesPath;
-	const worker = "independent-beauty/research/effect_face_worker.py";
-	const script = [
-		...(resources ? [join(resources, worker)] : []),
-		resolve(__dirname, "../../research", worker),
-		resolve(__dirname, "../../../research", worker),
-	].find((file) => existsSync(file));
+const facePack = trackerFiles({ feature: "effect-face" });
+export function alignmentPaths({
+	includeDetector,
+}: {
+	includeDetector: boolean;
+}) {
+	const script = trackerScript({ name: "effect_face_worker" });
 	if (!script) return;
 	try {
 		const { python, runtimeRoot } = filterExecutionPaths({
@@ -61,11 +40,22 @@ export function landmarkPaths() {
 		});
 		const root = join(runtimeRoot, "research");
 		accessSync(python, constants.X_OK);
-		for (const [name, size] of artifacts) {
+		for (const [name, size] of includeDetector ? artifacts : alignmentFiles) {
 			const file = lstatSync(join(root, name));
 			if (!file.isFile() || file.size !== size) return;
 		}
 		return { python, script, root };
+	} catch {
+		return;
+	}
+}
+
+export function landmarkPaths() {
+	const paths = alignmentPaths({ includeDetector: true });
+	if (!paths) return;
+	try {
+		const faceRoot = managedTrackerRoot({ feature: "effect-face" });
+		return { ...paths, ...(faceRoot ? { faceRoot } : {}) };
 	} catch {
 		return;
 	}
@@ -97,6 +87,35 @@ export function decodeLandmarks({
 	};
 }
 
+export function decodeTrackedFaces({
+	bytes,
+}: {
+	bytes: Buffer;
+}): FacePropSample | null {
+	if (
+		bytes.length !== TRACKED_LANDMARK_BYTES &&
+		bytes.length !== CAMERA_BYTES * 2 + 8
+	)
+		throw new Error("Unexpected tracked face packet.");
+	const first = bytes.readUInt32LE(0),
+		second = bytes.readUInt32LE(4);
+	const face = decodeMultiFace({ bytes: bytes.subarray(8) });
+	if (
+		Boolean(first) !== Boolean(face) ||
+		Boolean(second) !== Boolean(face?.secondary) ||
+		(second && second === first)
+	)
+		throw new Error("Invalid face identifiers.");
+	if (!face) return null;
+	return {
+		...face,
+		trackId: first - 1,
+		...(face.secondary
+			? { secondary: { ...face.secondary, trackId: second - 1 } }
+			: {}),
+	};
+}
+
 export function decodeMultiFace({
 	bytes,
 }: {
@@ -112,7 +131,77 @@ export function decodeMultiFace({
 	return { ...first, secondary };
 }
 
+type Paths = NonNullable<ReturnType<typeof landmarkPaths>>;
+
+export function hasSceneCamera({ paths }: { paths: Paths | undefined }) {
+	if (!paths) return false;
+	const file = lstatSync(
+		join(paths.faceRoot ?? paths.root, "effect-face-camera-v1.npz"),
+		{ throwIfNoEntry: false }
+	);
+	return Boolean(file?.isFile() && file.size > 0 && file.size <= 4096);
+}
+function runtime({
+	paths,
+	cameraLibrary,
+}: {
+	paths: Paths;
+	cameraLibrary?: string;
+}) {
+	const models = paths.faceRoot ?? paths.root;
+	const camera = hasSceneCamera({ paths });
+	const captureFlags = [
+		"--managed-frames",
+		...(paths.faceRoot ? ["--effect-models", paths.faceRoot] : []),
+	];
+	const flags = [
+		...captureFlags,
+		...(camera ? ["--face-camera"] : []),
+		...(camera && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
+	];
+	const files = [
+		paths.python,
+		paths.script,
+		...artifacts.map(([name]) => join(paths.root, name)),
+		...facePack.map(({ name }) => join(models, name)),
+		...(camera && cameraLibrary ? [cameraLibrary] : []),
+	];
+
+	const key = JSON.stringify([
+		flags,
+		files.map((file) => visionFileIdentity({ file })),
+	]);
+	return { camera, key, flags, captureFlags };
+}
+
+export function prepareLandmarks({
+	cameraLibrary,
+	paths = landmarkPaths(),
+}: {
+	cameraLibrary?: string;
+	paths?: Paths;
+}) {
+	if (!paths) return;
+	const { key, flags } = runtime({ paths, cameraLibrary });
+	primeLandmarks({
+		python: paths.python,
+		args: [
+			"-B",
+			"-s",
+			paths.script,
+			"0",
+			"0",
+			paths.root,
+			"--await-layout",
+			...flags,
+		],
+		key,
+	});
+}
+
+const sceneSlots = { sprite: 1, vertical: 2, portrait: 3 } as const;
 export function startLandmarks({
+	sceneCamera,
 	cameraLibrary,
 	width,
 	height,
@@ -122,6 +211,8 @@ export function startLandmarks({
 	lumi = false,
 	continuousDetection = false,
 	multiFace = false,
+	landmarksOnly = false,
+	trackIds = false,
 	timeoutMs,
 }: {
 	width: number;
@@ -132,6 +223,9 @@ export function startLandmarks({
 	lumi?: boolean;
 	continuousDetection?: boolean;
 	multiFace?: boolean;
+	landmarksOnly?: boolean;
+	trackIds?: boolean;
+	sceneCamera?: keyof typeof sceneSlots;
 	timeoutMs?: number;
 	cameraLibrary?: string;
 }) {
@@ -140,13 +234,25 @@ export function startLandmarks({
 		throw new Error(
 			"Install the independent beauty runtime to enable face effects."
 		);
-	const camera = existsSync(join(paths.root, "effect-face-camera-v1.npz"));
-	const packetSize =
-		(camera ? CAMERA_BYTES : LANDMARK_BYTES) * (multiFace ? 2 : 1);
+	const {
+		camera,
+		key: runtimeKey,
+		flags,
+		captureFlags,
+	} = runtime({ paths, cameraLibrary });
+	if (trackIds && !multiFace)
+		throw new Error("Tracking IDs require two-face landmarks.");
 	if (
-		![width, height].every((v) => Number.isInteger(v) && v > 0 && v <= 4096) ||
-		width * height > 1920 * 1080
+		sceneCamera &&
+		(!camera || landmarksOnly || !lumi || initialFrame !== "timeline")
 	)
+		throw new Error("Scene effects require calibrated timeline landmarks.");
+	const skipCamera = camera && landmarksOnly;
+	const packetSize =
+		(camera && !landmarksOnly ? CAMERA_BYTES : LANDMARK_BYTES) *
+			(multiFace ? 2 : 1) +
+		(trackIds ? 8 : 0);
+	if (!validVisionSize({ width, height }))
 		throw new Error("Invalid effect face dimensions.");
 	const args = [
 		"-B",
@@ -156,23 +262,34 @@ export function startLandmarks({
 		String(height),
 		paths.root,
 		initialFrame,
-		"--managed-frames",
-		...(camera ? ["--face-camera"] : []),
-		...(camera && cameraLibrary ? ["--camera-library", cameraLibrary] : []),
+		...(skipCamera ? captureFlags : flags),
+		...(sceneCamera ? ["--scene-camera", sceneCamera] : []),
 		...(lumi ? ["--lumi-face"] : []),
 		...(multiFace ? ["--multi-face"] : []),
+		...(trackIds ? ["--track-ids"] : []),
 		...(continuousDetection && !lumi ? ["--continuous-detection"] : []),
 	];
-	const files = [
-		paths.python,
-		paths.script,
-		...artifacts.map(([name]) => join(paths.root, name)),
-		...optional.map((name) => join(paths.root, name)),
-		...(camera && cameraLibrary ? [cameraLibrary] : []),
-	];
-	const key = JSON.stringify([args, files.map((file) => identity({ file }))]);
-	const sample = landmarkSampler({ width, height, lumi, multiFace });
+	const key = JSON.stringify([args, runtimeKey]);
+	// The deferred worker reads two little-endian dimensions and the capture mode before its first frame.
+	const layout = Buffer.alloc(5);
+	layout.writeUInt16LE(width);
+	layout.writeUInt16LE(height, 2);
+	layout[4] =
+		Number(initialFrame === "timeline") |
+		(lumi ? 2 : continuousDetection ? 4 : 0) |
+		(multiFace ? 8 : 0) |
+		(landmarksOnly ? 16 : 0) |
+		(trackIds ? 32 : 0) |
+		(sceneCamera ? sceneSlots[sceneCamera] << 6 : 0);
+	const sample = landmarkSampler({
+		width,
+		height,
+		lumi,
+		multiFace,
+		portrait: sceneCamera === "portrait",
+	});
 	const worker = acquireLandmarks({
+		capture: { key: runtimeKey, layout },
 		python: paths.python,
 		args,
 		key,
@@ -194,6 +311,7 @@ export function startLandmarks({
 					input: sample ? sample({ input }) : input,
 				});
 				signal.throwIfAborted();
+				if (trackIds) return decodeTrackedFaces({ bytes });
 				return multiFace
 					? decodeMultiFace({ bytes })
 					: decodeLandmarks({ bytes });

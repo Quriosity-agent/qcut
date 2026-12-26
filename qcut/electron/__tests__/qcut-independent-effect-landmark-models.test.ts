@@ -1,0 +1,134 @@
+import {
+	mkdirSync,
+	mkdtempSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+	truncateSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { artifactName } from "../model-manager/cache.js";
+import { packEntries } from "../model-manager/manager.js";
+import { managedFeaturePath } from "../model-manager/paths.js";
+import {
+	landmarkPaths,
+	prepareLandmarks,
+	startLandmarks,
+} from "../qcut-independent-effect/effect-landmarks.js";
+
+const pool = vi.hoisted(() => ({
+	acquireLandmarks: vi.fn().mockReturnValue({ close: vi.fn() }),
+	primeLandmarks: vi.fn(),
+}));
+vi.mock("../qcut-independent-effect/landmark-pool.js", () => pool);
+
+let cache: string;
+let base: string;
+let models: string;
+function stub({ file, bytes }: { file: string; bytes: number }) {
+	writeFileSync(file, "");
+	truncateSync(file, bytes);
+}
+
+function install() {
+	mkdirSync(models, { recursive: true });
+	for (const entry of packEntries({ feature: "effect-face" })) {
+		stub({ file: join(models, artifactName({ entry })), bytes: entry.bytes });
+	}
+}
+beforeEach(() => {
+	cache = mkdtempSync(join(tmpdir(), "effect-models-"));
+	vi.stubEnv("QCUT_MODEL_CACHE", cache);
+	vi.stubEnv("QCUT_INDEPENDENT_BEAUTY_RUNTIME", cache);
+	vi.stubEnv("QCUT_INDEPENDENT_BEAUTY_PYTHON", process.execPath);
+	base = join(cache, "research");
+	mkdirSync(base);
+	for (const [name, bytes] of Object.entries({
+		"body-face-video-policy-v1.json": 752,
+		"face-detector-dynamic.onnx": 1749659,
+		"face-align-120.onnx": 2460958,
+		"face-align-160.onnx": 2451456,
+		"alignment-assets-v1.npz": 2286,
+	})) {
+		stub({ file: join(base, name), bytes });
+	}
+	models = managedFeaturePath({ feature: "effect-face" });
+});
+afterEach(() => {
+	vi.unstubAllEnvs();
+	vi.clearAllMocks();
+	rmSync(cache, { recursive: true, force: true });
+});
+
+describe("managed effect face models", () => {
+	it("keeps an unmodified base runtime and switches reservations when a pack arrives", () => {
+		expect(landmarkPaths()).toMatchObject({ root: base });
+		prepareLandmarks({});
+		const [legacy] = pool.primeLandmarks.mock.calls[0];
+		expect(legacy.args).not.toContain("--effect-models");
+		install();
+		expect(landmarkPaths()).toMatchObject({ root: base, faceRoot: models });
+		prepareLandmarks({});
+		const [installed] = pool.primeLandmarks.mock.calls[1];
+		expect(installed.args).toContain("--face-camera");
+		expect(installed.args[installed.args.indexOf("--effect-models") + 1]).toBe(
+			models
+		);
+		expect(installed.key).not.toBe(legacy.key);
+		const file = join(models, "effect-face-track-120.onnx");
+		renameSync(file, file + ".old");
+		install();
+		prepareLandmarks({});
+		expect(pool.primeLandmarks.mock.calls[2][0].key).not.toBe(installed.key);
+	});
+
+	it.each([
+		false,
+		true,
+	])("uses managed capture for landmarksOnly=%s", (landmarksOnly) => {
+		install();
+		startLandmarks({
+			width: 2,
+			height: 2,
+			signal: new AbortController().signal,
+			landmarksOnly,
+		});
+		const [call] = pool.acquireLandmarks.mock.calls[0];
+		expect(call.args).toContain("--effect-models");
+		expect(call.args[call.args.indexOf("--effect-models") + 1]).toBe(models);
+		expect(call.args.includes("--face-camera")).toBe(!landmarksOnly);
+		expect(call.packetSize).toBe(landmarksOnly ? 864 : 912);
+		expect(call.capture.layout[4]).toBe(landmarksOnly ? 16 : 0);
+	});
+
+	it("rejects a partial or damaged pack even if that file exists in the old runtime", () => {
+		install();
+		const name = "effect-face-partial-120.onnx";
+		const file = join(models, name);
+		renameSync(file, join(base, name));
+		expect(landmarkPaths()).toBeUndefined();
+		stub({ file, bytes: 1 });
+		expect(landmarkPaths()).toBeUndefined();
+		prepareLandmarks({});
+		expect(pool.primeLandmarks).not.toHaveBeenCalled();
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"rejects linked calibration and pack directories",
+		() => {
+			install();
+			const calibration = join(models, "effect-face-camera-v1.npz");
+			renameSync(calibration, calibration + ".other");
+			symlinkSync(calibration + ".other", calibration);
+			expect(landmarkPaths()).toBeUndefined();
+			rmSync(calibration);
+			renameSync(calibration + ".other", calibration);
+			renameSync(models, models + ".other");
+			symlinkSync(models + ".other", models, "dir");
+			expect(landmarkPaths()).toBeUndefined();
+		}
+	);
+});

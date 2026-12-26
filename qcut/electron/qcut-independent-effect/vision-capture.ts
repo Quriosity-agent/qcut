@@ -1,0 +1,110 @@
+import type { AvatarProfile } from "./avatar-material.js";
+import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
+import type { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
+import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
+import type { FollowProfile } from "./follow-presets.js";
+export type VisionProfile =
+	| AvatarProfile
+	| FollowProfile
+	| (typeof LUMI_FACE_PROFILES)[number]
+	| (typeof FACE_PROP_PROFILES)[number]
+	| (typeof PORTRAIT_PROFILES)[number];
+
+export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
+	return (
+		((profile.kind === "body-mount" ||
+			profile.kind === "body-emitter" ||
+			profile.kind === "body-scene") &&
+			profile.needsPose) ||
+		profile.kind === "portrait-scan" ||
+		profile.kind === "body-geometry" ||
+		profile.kind === "body-trail" ||
+		profile.kind === "body-electric" ||
+		profile.kind === "body-wave" ||
+		profile.kind === "body-shoulder" ||
+		profile.kind === "body-clone" ||
+		profile.kind === "body-pair" ||
+		profile.kind === "body-beam" ||
+		profile.kind === "body-tech" ||
+		profile.kind === "body-anchor" ||
+		(profile.kind === "body-trigger" && profile.needsPose)
+	);
+}
+
+export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
+	if (
+		profile.kind === "face-projection" ||
+		profile.kind === "face-card" ||
+		profile.kind === "portrait-billboard" ||
+		profile.kind === "body-beam"
+	)
+		return true;
+	if (profile.kind === "portrait-angel" || profile.kind === "face-lens")
+		return true;
+	return (
+		profile.kind === "body-geometry" ||
+		(profile.kind === "body-anchor" && profile.layout === "heart") ||
+		((profile.kind === "body-wave" || profile.kind === "body-mount") &&
+			profile.needsFace)
+	);
+}
+
+export function matteOptions({ profile }: { profile: VisionProfile }) {
+	if (profile.kind === "face-projection" && profile.layout === "planet")
+		return { backend: "portrait-binary", short: 128 } as const;
+	if (
+		(profile.kind === "face-panel" && profile.layout === "spirit") ||
+		(profile.kind === "seek-face" && profile.rig.detector === "periodic")
+	)
+		return { backend: "portrait", short: 128 } as const;
+	if (
+		profile.kind === "lumi-face" ||
+		(profile.kind === "portrait-stroke" && profile.short === 360) ||
+		(profile.kind === "portrait-pass" && profile.short === 360) ||
+		(profile.kind === "portrait-split" && profile.short === 360) ||
+		profile.kind === "portrait-lumi" ||
+		(profile.kind === "portrait-surface" && profile.layout === "halo") ||
+		profile.kind === "face-mask" ||
+		(profile.kind === "face-panel" && profile.layout === "stone") ||
+		profile.kind === "face-caption" ||
+		(profile.kind === "portrait-clone" && profile.short === 360) ||
+		profile.kind === "seek-face"
+	)
+		return { backend: "portrait-effect", short: 360 } as const;
+	if (profile.family === "face-prop")
+		return { backend: "portrait", short: 192 } as const;
+	if (
+		(profile.kind === "portrait-sequence" && profile.layout === "confetti") ||
+		(profile.kind === "portrait-layer" &&
+			(profile.layout === "flash" ||
+				profile.layout === "spin" ||
+				profile.layout === "rock"))
+	)
+		return { backend: "portrait-effect", short: 360 } as const;
+	switch (profile.kind) {
+		case "body-wave":
+		case "portrait-sweep":
+		case "body-electric":
+		case "portrait-neon":
+		case "body-geometry":
+		case "portrait-arc":
+		case "portrait-scan":
+		case "portrait-billboard":
+		case "portrait-angel":
+		case "body-mount":
+		case "body-shoulder":
+		case "body-pair":
+		case "body-emitter":
+		case "body-scene":
+		case "body-tech":
+		case "body-trigger":
+		case "body-anchor":
+		case "rgb-outline":
+		case "backdrop-trail":
+		case "portrait-overlay":
+		case "sound-wave":
+			return { backend: "portrait-effect", short: 360 } as const;
+		default:
+			return { backend: "portrait", short: 128 } as const;
+	}
+}

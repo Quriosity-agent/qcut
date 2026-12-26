@@ -56,6 +56,7 @@ import { isOverlap, openOverlap } from "./layer-overlap.js";
 import { isHeaped, openHeaped } from "./layer-heaped.js";
 import { isPeel, openPeel } from "./layer-peel.js";
 import { isPaper, openPaper } from "./layer-paper.js";
+import { openShake } from "./seek-shake.js";
 import { isPush, openPush } from "./seek-push.js";
 import { isHeartbeat, openHeartbeat } from "./seek-heartbeat.js";
 import { isLoupe, openLoupe } from "./layer-loupe.js";
@@ -401,6 +402,7 @@ export async function openSeekSession({
 		return openLoupe({ ...session, kind: profile.kind });
 	if (isHeartbeat(profile.kind))
 		return openHeartbeat({ ...session, kind: profile.kind });
+	if (profile.kind === "shake-camera") return openShake(session);
 	if (isPush(profile.kind)) return openPush({ ...session, kind: profile.kind });
 	if (isPaper(profile.kind))
 		return openPaper({ ...session, kind: profile.kind });

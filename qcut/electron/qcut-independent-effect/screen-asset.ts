@@ -1,3 +1,4 @@
+import { premultiplyRgba } from "./layer-alpha.js";
 import { untaggedTable } from "./jpeg-table.js";
 import { decodeLayerPng } from "./rgba-texture.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
@@ -98,7 +99,6 @@ export async function decodeMaterialTextures({
 }) {
 	const target =
 		typeof premultiply === "string" ? premultiply : premultiply?.name;
-	const round = typeof premultiply === "object" ? Math.floor : Math.round;
 	const textures = profile.textures.map(({ name, width, height }) => ({
 		name,
 		width,
@@ -130,15 +130,11 @@ export async function decodeMaterialTextures({
 						signal,
 					});
 			if (name === target || target === "*") {
-				for (let p = 0; p < rgba.length; p += 4) {
-					const alpha = rgba[p + 3];
-					if (alpha === 255) continue;
-					for (let c = p; c < p + 3; c++)
-						rgba[c] =
-							typeof premultiply === "object" && premultiply.rounding === "byte"
-								? (rgba[c] * (alpha + 1)) >> 8
-								: round((rgba[c] * alpha) / 255);
-				}
+				premultiplyRgba({
+					pixels: [rgba],
+					rounding:
+						typeof premultiply === "object" ? premultiply.rounding : "nearest",
+				});
 			}
 			return rgba;
 		})

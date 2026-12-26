@@ -5,6 +5,37 @@ import { pipeline } from "node:stream/promises";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
 import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
 
+export interface EffectAsset {
+	segments: readonly string[];
+	size: number;
+	sha256: string;
+}
+
+export async function readEffectAssets({
+	profile,
+	assets,
+	signal,
+}: {
+	profile: { effectId: string; packageHash: string };
+	assets: readonly EffectAsset[];
+	signal?: AbortSignal;
+}) {
+	const { effectId, packageHash } = profile;
+	const files = await Promise.all(
+		assets.map(({ segments, size, sha256 }) =>
+			readEffectAsset({
+				effectId,
+				packageHash,
+				segments: [...segments],
+				size,
+				sha256,
+				signal,
+			})
+		)
+	);
+	if (files.every((file) => file !== null)) return files;
+}
+
 export async function readEffectAsset({
 	effectId,
 	packageHash,

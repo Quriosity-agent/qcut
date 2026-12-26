@@ -6,15 +6,21 @@ import { createFilterLabFrameStream } from "../native-pipeline/filters/filter-la
 
 async function renderChunks({
 	chunks,
+	outputFrameBytes,
 	renderFrame,
 }: {
 	chunks: Buffer[];
+	outputFrameBytes?: number;
 	renderFrame: (input: { rgba: Buffer; index: number }) => Promise<Uint8Array>;
 }) {
 	const outputs: Buffer[] = [];
 	await pipeline(
 		Readable.from(chunks),
-		createFilterLabFrameStream({ frameBytes: 8, renderFrame }),
+		createFilterLabFrameStream({
+			frameBytes: 8,
+			outputFrameBytes,
+			renderFrame,
+		}),
 		new Writable({
 			write(chunk: Buffer, _encoding, callback) {
 				outputs.push(chunk);
@@ -51,6 +57,32 @@ describe("Filter Lab RGBA stream", () => {
 		expect(maxActive).toBe(1);
 	});
 
+	it("reduces each multi-plane packet to one tightly sized output", async () => {
+		const source = Buffer.from([
+			1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+		]);
+		const chunks = [source.subarray(0, 5), source.subarray(5)];
+		const out = await renderChunks({
+			chunks,
+			outputFrameBytes: 4,
+			renderFrame: async ({ rgba }) => rgba.subarray(4),
+		});
+		expect([...out]).toEqual([5, 6, 7, 8, 13, 14, 15, 16]);
+		await expect(
+			renderChunks({
+				chunks,
+				outputFrameBytes: 4,
+				renderFrame: async ({ rgba }) => rgba,
+			})
+		).rejects.toThrow("invalid frame size");
+		await expect(
+			renderChunks({
+				chunks,
+				outputFrameBytes: 0,
+				renderFrame: async ({ rgba }) => rgba,
+			})
+		).rejects.toThrow("positive integer");
+	});
 	it("rejects incomplete and empty frame streams", async () => {
 		const renderFrame = async ({ rgba }: { rgba: Buffer }) => rgba;
 		await expect(

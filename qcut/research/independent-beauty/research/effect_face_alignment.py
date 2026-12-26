@@ -1,5 +1,6 @@
 """Independent single-face effect initialization and 120 px tracking."""
 import hashlib
+from threading import Lock
 
 import numpy as np
 
@@ -68,12 +69,26 @@ class EffectFaceHead:
             raise ValueError("unknown effect face alignment model")
         self.seed = key == "seed120"
         self.partial = key == "partial120"
-        self.session = cpu_session(data=raw, optimize=True)
+        # Only the selected full or partial tracker needs an execution plan.
+        # Retain the verified bytes so a later file change cannot affect this clip.
+        self._model = raw
+        self.session = None
+        self._compile_lock = Lock()
+
+    def prepare(self):
+        # A face may arrive while the empty lead-in is preparing the same head.
+        if self.session is not None:
+            return
+        with self._compile_lock:
+            if self.session is None:
+                self.session = cpu_session(data=self._model, optimize=True)
+                self._model = None
 
     def infer(self, *, tensor):
         if (not isinstance(tensor, np.ndarray) or tensor.shape != (1, 120, 120, 3) or tensor.dtype != np.int16
                 or np.min(tensor) < -128 or np.max(tensor) > 127):
             raise ValueError("expected a centered BGR 120 px image")
+        self.prepare()
         names = ["fc_landmark_s1", "prob", "fc_pitch", "fc_yaw"]
         heads = dict(zip(names, self.session.run(names, {"data": tensor}), strict=True))
         for name, count in (("fc_landmark_s1", 212), ("fc_pitch", 1), ("fc_yaw", 1)):

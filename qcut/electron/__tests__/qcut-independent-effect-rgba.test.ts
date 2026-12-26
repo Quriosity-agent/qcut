@@ -12,12 +12,21 @@ function chunk({ type, data }: { type: string; data: Buffer }) {
 function fixture({
 	rows,
 	bitDepth = 8,
+	width = 2,
+	height = 2,
+	interlace = 0,
 }: {
 	rows: number[];
 	bitDepth?: 8 | 16;
+	width?: number;
+	height?: number;
+	interlace?: number;
 }) {
 	const header = Buffer.from("00000002000000020806000000", "hex");
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
 	header[8] = bitDepth;
+	header[12] = interlace;
 	const compressed = deflateSync(Buffer.from(rows));
 	return Buffer.concat([
 		Buffer.from("89504e470d0a1a0a", "hex"),
@@ -34,6 +43,18 @@ const expected = Buffer.from([
 	12, 45, 88, 255, 33, 50, 25, 64, 0, 0, 0, 0, 64, 116, 50, 128,
 ]);
 describe("pinned straight-alpha animation frames", () => {
+	it("keeps radiance RGB values even when the exponent byte is zero", async () => {
+		const png = fixture({ rows: [0, ...first, 0, ...second] });
+		expect(
+			await decodeLayerPng({
+				png,
+				width: 2,
+				height: 2,
+				signal,
+				premultiply: false,
+			})
+		).toEqual(Buffer.from([...first, ...second]));
+	});
 	it.each([
 		{ filter: 0, row: second },
 		{ filter: 1, row: [11, 39, 89, 0, 117, 193, 11, 128] },
@@ -67,6 +88,99 @@ describe("pinned straight-alpha animation frames", () => {
 		expect(await decodeLayerPng({ ...options, highByte: true })).toEqual(
 			expected
 		);
+	});
+	it.each([
+		{ height: 1, alpha: 0 },
+		{ height: 2, alpha: 255 },
+		{ height: 2, alpha: 64 },
+	])("expands uniform 1 x $height frames at alpha $alpha only on opted-in tracks", async ({
+		height,
+		alpha,
+	}) => {
+		const row = [0, 130, 200, 100, alpha];
+		const png = fixture({
+			width: 1,
+			height,
+			rows: height === 1 ? row : [...row, ...row],
+		});
+		const options = { png, width: 13, height: 12, signal };
+		await expect(decodeLayerPng(options)).rejects.toThrow(/format/);
+		const color =
+			alpha === 0
+				? [0, 0, 0, 0]
+				: alpha === 255
+					? row.slice(1)
+					: [33, 50, 25, 64];
+		expect(await decodeLayerPng({ ...options, uniformTiles: true })).toEqual(
+			Buffer.alloc(13 * 12 * 4, Buffer.from(color))
+		);
+	});
+	it("keeps size checks and rejects distinct texels in a compact frame", async () => {
+		const options = { width: 13, height: 12, signal, uniformTiles: true };
+		const png = fixture({ width: 1, rows: [0, 0, 0, 0, 255, 0, 0, 0, 0, 0] });
+		await expect(decodeLayerPng({ ...options, png })).rejects.toThrow(
+			/nonuniform/i
+		);
+		await expect(
+			decodeLayerPng({
+				...options,
+				png: fixture({ rows: [0, ...first, 0, ...first] }),
+			})
+		).rejects.toThrow(/format/);
+		await expect(
+			decodeLayerPng({ ...options, width: 8192, height: 8192, png })
+		).rejects.toThrow(/format/);
+	});
+	it("scatters Adam7 rows into an odd canvas and restarts prediction per pass", async () => {
+		const rows = [
+			[0],
+			[4],
+			[20, 24],
+			[2],
+			[22],
+			[10, 12, 14],
+			[1, 3],
+			[11, 13],
+			[21, 23],
+			[5, 6, 7, 8, 9],
+			[15, 16, 17, 18, 19],
+		];
+		const encoded = rows.flatMap((row, i) => {
+			const previous = [4, 7, 8, 10].includes(i) ? rows[i - 1] : undefined;
+			return [
+				2,
+				...row.flatMap((value, k) => [
+					value - (previous?.[k] ?? 0),
+					0,
+					0,
+					previous ? 0 : 255,
+				]),
+			];
+		});
+		const png = fixture({ width: 5, height: 5, interlace: 1, rows: encoded });
+		const expected = Buffer.from(
+			Array.from({ length: 25 }, (_, i) => [i, 0, 0, 255]).flat()
+		);
+		expect(await decodeLayerPng({ png, signal, width: 5, height: 5 })).toEqual(
+			expected
+		);
+	});
+	it("skips empty Adam7 passes for compact frames and rejects unknown interlace modes", async () => {
+		const frame = {
+			rows: [0, 7, 9, 4, 255, 0, 7, 9, 4, 255],
+			width: 1,
+			height: 2,
+		};
+		const opts = { signal, width: 8, height: 3, uniformTiles: true };
+		expect(
+			await decodeLayerPng({
+				...opts,
+				png: fixture({ ...frame, interlace: 1 }),
+			})
+		).toEqual(Buffer.alloc(96, Buffer.from([7, 9, 4, 255])));
+		await expect(
+			decodeLayerPng({ ...opts, png: fixture({ ...frame, interlace: 2 }) })
+		).rejects.toThrow(/format/);
 	});
 	it("rejects high-byte conversion on eight-bit material", async () => {
 		const png = fixture({ rows: [0, ...first, 0, ...second] });

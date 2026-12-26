@@ -2,6 +2,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createEditorEffectRenderer } from "../qcut-independent-effect/editor.js";
 import { SEEK_PLAYER_PRESETS } from "../qcut-independent-effect/seek-player-presets.js";
+import { TRIGGER_PROFILES } from "../qcut-independent-effect/body-trigger-presets.js";
 import { PLATE_PRESETS } from "../qcut-independent-effect/plate-presets.js";
 import { openEffectSession } from "../qcut-independent-effect/session.js";
 import type { IndependentEffectFrameRequest } from "../jianying-effect/jianying-effect-contract.js";
@@ -99,6 +100,38 @@ function plates({
 }
 
 describe("independent editor session cache", () => {
+	it("drops the previous tracking session when the same video restarts at frame zero", async () => {
+		const { renderer, closed, drawn } = fixture();
+		const { effectId, packageHash } = TRIGGER_PROFILES[0];
+		const render = ({ frame }: { frame: number }) =>
+			renderer.frame({
+				request: {
+					width: 2,
+					height: 2,
+					rgba: new Uint8Array(16),
+					frameRate: 24,
+					sequenceId: "restart",
+					effects: [
+						{
+							effectId: "jy-effect-" + effectId,
+							packageHash,
+							layerIndex: 0,
+							frame,
+							durationSeconds: 3,
+						},
+					],
+				},
+			});
+		await render({ frame: 0 });
+		await render({ frame: 1 });
+		await render({ frame: 0 });
+		expect(drawn).toEqual([1, 1, 2]);
+		expect(closed).toEqual([1]);
+		expect(
+			vi.mocked(openEffectSession).mock.calls.at(-1)?.[0].forwardOnly
+		).toBe(true);
+	});
+
 	it("passes a validated spectrum through both still and timeline draws", async () => {
 		const { renderer, draw } = fixture();
 		const { effectId, packageHash } = SEEK_PLAYER_PRESETS[0];

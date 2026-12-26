@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
+import { drawMagnifier } from "../qcut-independent-effect/face-magnifier.js";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
 import {
 	createFaceClock,
@@ -56,6 +58,54 @@ describe("Lumi face capture", () => {
 				expect(plane.rows.every(Number.isFinite)).toBe(true);
 			}
 		}
+	});
+	it("rasterizes both zoom planes before resampling and clears the mask on loss", () => {
+		const name = "圆圈放大镜";
+		const lens = lookup({ name }).magnifier;
+		if (!lens) throw new Error("Missing lens");
+		let planes = project({ name });
+		expect(Float32Array.from(planes[0].rows)).toEqual(
+			Float32Array.from(planes[1].rows)
+		);
+		const larger = project({ name, values: [1, 0.5, 0.5] });
+		expect(planes[0].rows[0] / larger[0].rows[0]).toBeCloseTo(14.26 / 7.96, 5);
+		const graph = layerGraph({ width: 1080, height: 1920 });
+		drawMagnifier({
+			graph,
+			inputs: { baseImage: 0, tex0: -1, tex1: -2 },
+			planes: () => planes,
+			lens,
+		});
+		expect(graph.passes.map((p) => p.inputs)).toEqual([
+			{ plate: -1 },
+			{ plate: -2 },
+			{ original: 0, mask: 1, ring: 2 },
+		]);
+		const clock = () => graph.timing({ duration: 3, seconds: 0.5, time: 0.5 });
+		const active = clock();
+		expect(active.readFloatLE(64)).toBeCloseTo(-12 / 1080, 6);
+		expect(active.readFloatLE(68)).toBeCloseTo(-52 / 1920, 6);
+		expect(active.readFloatLE(72)).toBeCloseTo(1.258, 6);
+		expect(active.readFloatLE(96)).toBeCloseTo(planes[0].rows[0], 6);
+		planes = [];
+		expect(clock().subarray(96)).toEqual(Buffer.alloc(72));
+	});
+
+	it("keeps the whisker plane fixed while resizing the ear planes", () => {
+		const name = "老鼠人";
+		const neutral = project({ name });
+		const larger = project({ name, values: [1, 0.5, 0.5, 0.55] });
+		expect(neutral).toHaveLength(3);
+		expect(larger[0].rows).not.toEqual(neutral[0].rows);
+		expect(larger[1].rows).not.toEqual(neutral[1].rows);
+		expect(larger[2]).toEqual(neutral[2]);
+		expect(
+			project({ name, values: [0.5, 0] }).every((p) => p.opacity === 0)
+		).toBe(true);
+	});
+	it("keeps the hat and mouth visible when the deformation control is off", () => {
+		const name = "搞怪小明";
+		expect(project({ name, values: [0, 0.5] })).toEqual(project({ name }));
 	});
 	it("retains the neutral mask capture offset and preserves horizontal and vertical controls", () => {
 		const name = "川剧脸谱";
@@ -150,5 +200,24 @@ describe("Lumi face capture", () => {
 		expect(() =>
 			faceSpriteIndices({ profile, seconds: 1, speed: 1.1 })
 		).toThrow();
+	});
+});
+
+describe("NPC face sequence timing", () => {
+	it.each([
+		{ fps: 4, first: 0, expected: [0, 8, 15, 22, 30, 7, 14, 21] },
+		{ fps: 4, first: 10, expected: [13, 20, 1, 8, 16] },
+		{ fps: 24, first: 69, expected: [24, 26, 27, 1, 2] },
+		{ fps: 30, first: 87, expected: [25, 26, 0, 1, 2] },
+	])("wraps the composition separately from the 31 source images at $fps fps from frame $first", ({
+		fps,
+		first,
+		expected,
+	}) => {
+		const profile = lookup({ name: "NPC" });
+		const indices = expected.map(
+			(_, i) => faceSpriteIndices({ profile, seconds: (first + i) / fps })[0]
+		);
+		expect(indices).toEqual(expected);
 	});
 });

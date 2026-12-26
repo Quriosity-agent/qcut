@@ -91,6 +91,7 @@ import { LAYER_PEEL_PRESETS } from "./layer-peel-presets.js";
 import type { PeelKind } from "./layer-peel.js";
 import { LAYER_PAPER_PRESETS } from "./layer-paper-presets.js";
 import type { PaperKind } from "./layer-paper.js";
+import { SEEK_SHAKE_PRESETS } from "./seek-shake-presets.js";
 import { SEEK_PUSH_PRESETS } from "./seek-push-presets.js";
 import type { PushKind } from "./seek-push.js";
 import { SEEK_HEARTBEAT_PRESETS } from "./seek-heartbeat-presets.js";
@@ -276,6 +277,7 @@ export interface SeekPreset extends PresetControls {
 		| ToggleKind
 		| LoupeKind
 		| HeartbeatKind
+		| (typeof SEEK_SHAKE_PRESETS)[number]["kind"]
 		| PushKind
 		| PaperKind
 		| PeelKind
@@ -431,6 +433,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_TOGGLE_PRESETS,
 	...LAYER_LOUPE_PRESETS,
 	...SEEK_HEARTBEAT_PRESETS,
+	...SEEK_SHAKE_PRESETS,
 	...SEEK_PUSH_PRESETS,
 	...LAYER_PAPER_PRESETS,
 	...LAYER_PEEL_PRESETS,

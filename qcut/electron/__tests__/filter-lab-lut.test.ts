@@ -7,6 +7,7 @@ import {
 	compareCubes,
 	createJianyingLutId,
 	decodeVfCube,
+	vfSamples,
 	gridColours,
 	listJianyingLutReferences,
 	loadJianyingLut,
@@ -68,6 +69,23 @@ function serializeTextCube({ cube }: { cube: FilterLabCube }): string {
 }
 
 describe("filter lab LUT decoding", () => {
+	it("shares a validated red-fastest float payload for the effect renderer", () => {
+		const values = Array.from(identityCube({ size: 2 }).values);
+		const data = encodeVf({ size: 2, values });
+		const samples = vfSamples({ data });
+		expect(samples?.size).toBe(2);
+		expect(samples?.rgb.buffer).toBe(data.buffer);
+		expect(samples?.rgb.byteLength).toBe(96);
+		expect(values.map((_, i) => samples?.rgb.readFloatLE(i * 4))).toEqual(
+			values
+		);
+		expect(vfSamples({ data: data.subarray(0, -1) })).toBeNull();
+		expect(
+			vfSamples({ data: Buffer.concat([data, Buffer.alloc(1)]) })
+		).toBeNull();
+		data.writeUInt16LE(3, 8);
+		expect(vfSamples({ data })).toBeNull();
+	});
 	it("lets the native CLI target the desktop managed package root", () => {
 		const previous = process.env.QCUT_JIANYING_FILTER_PACKAGE_ROOT;
 		const root = join(tmpdir(), "qcut-managed-filter-packages");

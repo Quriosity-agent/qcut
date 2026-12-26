@@ -1,3 +1,5 @@
+import type { Magnifier } from "./face-magnifier.js";
+import type { WarpProfile } from "./warp-asset.js";
 import type { FaceMaterial } from "./lumi-face-material.js";
 import type { ClipPin } from "./layer-video.js";
 import type { PresetControls } from "./animated-presets.js";
@@ -11,10 +13,15 @@ interface FaceSprite {
 	pivot: readonly [number, number];
 	angle: number;
 	source: number;
-	space?: "camera" | "roll";
+	space?: "face" | "camera" | "roll";
 }
 
 interface SpriteTiming {
+	magnifier?: Magnifier;
+	warp?: Pick<WarpProfile, "input" | "boundary" | "organ"> & {
+		strength: number;
+		adjustIntensity?: boolean;
+	};
 	material?: FaceMaterial;
 	loopSeconds?: number;
 	animation?: "message" | "bounce";
@@ -39,6 +46,8 @@ export interface LumiFaceProfile extends PresetControls, SpriteTiming {
 }
 
 export function face({
+	magnifier,
+	warp,
 	material,
 	animation,
 	sequenceClock,
@@ -93,6 +102,8 @@ export function face({
 		throw new Error("Expected one split-alpha face video.");
 	return {
 		family: "face-prop",
+		magnifier,
+		warp,
 		animation,
 		sequenceClock,
 		weightedAlpha,

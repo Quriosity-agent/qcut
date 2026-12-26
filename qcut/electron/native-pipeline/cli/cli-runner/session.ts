@@ -32,6 +32,10 @@ import {
 import { resolveCommandGroup } from "../command-groups.js";
 import { emitJsonResult } from "../json-output.js";
 import {
+	EFFECT_LAB_PARSE_OPTIONS,
+	readEffectLabOptions,
+} from "../effect-lab-cli-options.js";
+import {
 	AUDIO_MIX_PARSE_OPTIONS,
 	readAudioMixOptions,
 } from "../audio-mix-cli-options.js";
@@ -188,7 +192,10 @@ export function parseSessionLine(
 	const tokens = tokenize(trimmed);
 	if (tokens.length === 0) return null;
 
-	const group = tokens[0] === "transition" ? resolveCommandGroup(tokens) : null;
+	const group =
+		tokens[0] === "transition" || tokens[0] === "effect-lab"
+			? resolveCommandGroup(tokens)
+			: null;
 	const command = group?.command ?? tokens[0];
 	const argTokens = group?.remainingArgs ?? tokens.slice(1);
 
@@ -218,7 +225,7 @@ export function parseSessionLine(
 		skipHealth: baseOptions.skipHealth,
 		noCapabilityCheck: baseOptions.noCapabilityCheck,
 		projectId: baseOptions.projectId,
-		panel: baseOptions.panel,
+		panel: command.startsWith("effect-lab-") ? undefined : baseOptions.panel,
 		tab: baseOptions.tab,
 		session: baseOptions.session,
 		...parsed.options,
@@ -286,7 +293,8 @@ function parseSessionArgs({
 	options: Partial<CLIRunOptions>;
 	missingValues: string[];
 } {
-	const strict = command.startsWith("transition-");
+	const lab = command.startsWith("effect-lab-");
+	const strict = command.startsWith("transition-") || lab;
 	try {
 		const options = {
 			model: { type: "string", short: "m" },
@@ -332,6 +340,11 @@ function parseSessionArgs({
 			"match-media": { type: "string" },
 			color: { type: "string" },
 			...AUDIO_MIX_PARSE_OPTIONS,
+			...EFFECT_LAB_PARSE_OPTIONS,
+			input: { type: "string", short: "i" },
+			category: { type: "string" },
+			query: { type: "string" },
+			limit: { type: "string" },
 			elements: { type: "string" },
 			time: { type: "string" },
 			"new-name": { type: "string" },
@@ -484,6 +497,14 @@ function parseSessionArgs({
 			result.matchMedia = values["match-media"] as string;
 		if (values.color) result.color = values.color as string;
 		Object.assign(result, readAudioMixOptions(values));
+		if (lab) {
+			Object.assign(result, readEffectLabOptions({ values }));
+			if (typeof values.input === "string") result.input = values.input;
+			if (typeof values.category === "string")
+				result.category = values.category;
+			if (typeof values.query === "string") result.query = values.query;
+			if (values.limit !== undefined) result.limit = Number(values.limit);
+		}
 		if (values.elements) result.elements = values.elements as string;
 		if (values["new-name"]) result.newName = values["new-name"] as string;
 		if (values.name) result.name = values.name as string;

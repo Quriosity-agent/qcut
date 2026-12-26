@@ -13,7 +13,6 @@ from typing import NamedTuple
 import numpy as np
 
 from algorithm_frame import resize_rgba
-from align160_prepare import prepare_bgr
 from alignment_decode import decode, normalized
 from alignment_infer import Stage1
 from alignment_sampling import signed_input
@@ -58,6 +57,29 @@ class _EffectTransform(NamedTuple):
     inverse: np.ndarray
 
 
+class VideoFaceCrops:
+    """One slot retains separate refresh anchors but a single last-applied sampling matrix."""
+
+    def __init__(self):
+        self.full = None
+        self.partial_source = None
+        self.current = None
+
+    def select(self, *, points, mean, partial):
+        if partial:
+            refresh = needs_refresh(points=points, cached=self.partial_source, threshold=.2)
+            if refresh:
+                forward, inverse = effect_acquisition_transform(points=points)
+                self.partial_source = points.copy()
+                self.current = _EffectTransform(self.partial_source, forward, inverse)
+        else:
+            self.full, refresh = update_transform(state=self.full, points=points, mean=mean)
+            if refresh:
+                self.current = self.full
+        # Rejected faces also advance the crop: classification runs after sampling.
+        return self.current, refresh
+
+
 def partial_effect_face(*, points, size, yaw, previous):
     # Hysteresis keeps the partial head active until enough points are back in frame.
     limits = np.array([10, 30] if abs(yaw) > 30 else [30, 50])
@@ -77,10 +99,12 @@ class Sequence:
         self.normalize_output = normalize_output
         self.models = ({size: Stage1(size=size, model=model_root / f"face-align-{size}.onnx") for size in (120, 160)}
                        if models is None else models.copy())
-        if set(self.models) not in ({120, 160}, {120, "seed120", "partial120"}):
+        if set(self.models) not in ({120, 160}, {120, 160, "partial120"}, {120, "seed120", "partial120"}):
             raise ValueError("complete alignment models required")
         self.partial = False
         self.effect_transform = None
+        self.video_crops = None
+        self.detail = None
         self.index = -1
         self.state = None
         self.identity = None
@@ -100,7 +124,10 @@ class Sequence:
         if state is None:
             raise ValueError("owned tracking filter initialization required")
         filtered, state = update(state=state, points=points, optimized=False)
-        if "seed120" in self.models and (self.index <= 0 or self.partial):
+        if self.video_crops is not None:
+            transform, refreshed = self.video_crops.select(points=filtered, mean=face["mean"], partial=self.partial)
+            return transform, state, filtered, refreshed
+        if self.partial or ("seed120" in self.models and self.index <= 0):
             cached = self.effect_transform
             if cached is not None and not needs_refresh(points=filtered, cached=cached.source, threshold=.2):
                 return cached, state, filtered, False
@@ -205,6 +232,8 @@ class Sequence:
             if not isinstance(init, dict) or set(init) != expected_fields:
                 raise ValueError("explicit detection crop and compatible initialization fields required")
             bgr = np.ascontiguousarray(algorithm[:, :, :3][:, :, ::-1])
+            from align160_prepare import prepare_bgr
+
             prepared = prepare_bgr(source=bgr, call=init["call"])
             result["seed_crop"] = {"rect": prepared["post_crop_rect"], "resize": prepared["resize"],
                                    "forward": prepared["forward"].copy(), "inverse": prepared["inverse"].copy()}
@@ -255,9 +284,15 @@ class Sequence:
             state = initialize_base(points=result["seed"] if seeding else tracked,
                 width=profile[0]["width"], height=profile[0]["height"],
                 escales=tuple(row["escale"] for row in profile), alphas=tuple(row["alpha"] for row in profile))
-        points = tracked.copy()
-        if mode != "reset-120":
+        history = tracked
+        if self.detail is not None:
+            if not own_transform or mode != "update":
+                raise ValueError("detail refinement requires an initialized video track")
+            history, points, state = self.detail.refine(frame=algorithm, primary=tracked, state=state)
+        elif mode != "reset-120":
             points, state = update_base(state=state, points=tracked, optimized=False)
+        else:
+            points = tracked.copy()
         result.update(stage1=stage, tracked=tracked, points=points,
                       normalized=normalized(points=points, size=size) if self.normalize_output else None)
         self.state, self.identity, self.profile, self.index = state, identity, copy.deepcopy(profile), index
@@ -267,7 +302,7 @@ class Sequence:
             self.effect_transform = transform
         else:
             self.transform = transform
-        self.tracking_points = tracked.copy() if own_transform else None
+        self.tracking_points = history.copy() if own_transform else None
         self.tracking_profile = copy.deepcopy(face) if own_transform else None
         self.seen.add(identity)
         return result

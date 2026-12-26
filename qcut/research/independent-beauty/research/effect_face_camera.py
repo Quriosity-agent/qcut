@@ -119,15 +119,30 @@ def _acquire(*, xyz, image, camera, solve=None):
 
 
 class FaceCamera:
-    def __init__(self, *, width, height, indices, xyz, solve=None):
+    def __init__(self, *, width, height, indices, xyz, solve=None, scene=None):
         self.solve = solve
         if not (1 <= width <= 4096 and 1 <= height <= 4096):
             raise ValueError("invalid face camera dimensions")
+        if scene not in (None, "sprite", "vertical", "avatar-compact"):
+            raise ValueError("invalid face camera projection")
+        self.stateless = scene == "avatar-compact"
+        if scene and not self.stateless:
+            # The larger rig quantizes supports before the pose solve. Scaling
+            # the smoothed translation afterwards changes both acquisition and loss.
+            xyz = np.trunc(xyz * np.float32(3.5) * 10000) / 10000
         self.indices = indices
         self.xyz = xyz
         self.track_xyz = xyz[_TRACK]
         self.scale = np.float32(720 / width)
-        self.camera = np.array([[1280, 0, 360], [0, 1280, 360 * height / width], [0, 0, 1]], np.float64)
+        center_y = 360 * height / width
+        fx = fy = 1280
+        if scene == "vertical":
+            # Scale each GL projection axis separately. A one-ULP difference
+            # in the horizontal focal length can select a different seed.
+            y = np.float32(1) / np.float32(math.tan(math.pi / 6))
+            x = y / np.float32(width / height)
+            fx, fy = x * np.float32(360), y * np.float32(center_y)
+        self.camera = np.array([[fx, 0, 360], [0, fy, center_y], [0, 0, 1]], np.float64)
         self.reset()
 
     def reset(self):
@@ -135,9 +150,12 @@ class FaceCamera:
         self.guess = None
         self.frames = 0
 
-    def _solve(self, *, image):
+    def _solve(self, *, image, snap=False):
         import cv2
 
+        if self.stateless:
+            # The compact avatar solves the eleven supports from a zero pose every frame.
+            self.guess = (np.zeros((3, 1), np.float64), np.zeros((3, 1), np.float64))
         if self.guess is None:
             seed = _acquire(xyz=self.xyz, image=image, camera=self.camera, solve=self.solve)
             if seed is None:
@@ -146,7 +164,7 @@ class FaceCamera:
         else:
             # The second solve seeds the tracker using all 51 supports.
             # Only subsequent frames use the compact nose/eye subset.
-            compact = self.frames >= 2
+            compact = self.stateless or self.frames >= 2
             ok, rvec, tvec = cv2.solvePnP(
                 self.track_xyz if compact else self.xyz, image[_TRACK] if compact else image,
                 self.camera, None, *self.guess, True, flags=cv2.SOLVEPNP_ITERATIVE)
@@ -162,13 +180,16 @@ class FaceCamera:
         incoming = np.array([*angles, tx + 0.1, ty, tz], np.float32)
         if not np.isfinite(incoming).all():
             return None
-        weight = np.exp(-np.sqrt(np.abs(incoming - self.previous) / _SCALES))
-        self.previous = weight * self.previous + (1 - weight) * incoming
+        if snap or self.stateless:
+            self.previous = incoming
+        else:
+            weight = np.exp(-np.sqrt(np.abs(incoming - self.previous) / _SCALES))
+            self.previous = weight * self.previous + (1 - weight) * incoming
         self.frames += 1
         self.guess = rvec, tvec
         return _transform(state=self.previous)
 
-    def __call__(self, *, points, algorithm_size=None):
+    def __call__(self, *, points, algorithm_size=None, snap=False):
         if points is None:
             self.reset()
             return None
@@ -195,7 +216,7 @@ class FaceCamera:
         result = None
         if np.linalg.matrix_rank(image - pivot) == 2:
             try:
-                result = self._solve(image=image)
+                result = self._solve(image=image, snap=snap)
             except cv2.error:
                 pass
         if result is None:
@@ -203,6 +224,6 @@ class FaceCamera:
         return result
 
 
-def load_camera(*, root: Path, width, height, solve=None):
+def load_camera(*, root: Path, width, height, solve=None, scene=None):
     indices, xyz = load_geometry(root=root)
-    return FaceCamera(width=width, height=height, indices=indices, xyz=xyz, solve=solve)
+    return FaceCamera(width=width, height=height, indices=indices, xyz=xyz, solve=solve, scene=scene)

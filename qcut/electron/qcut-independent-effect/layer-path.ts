@@ -3,9 +3,11 @@
 export function layerPath({
 	points,
 	dimensions,
+	fullRangeOnMiss = false,
 }: {
 	points: readonly number[][];
 	dimensions: number;
+	fullRangeOnMiss?: boolean;
 }) {
 	if (
 		points.length !== 4 ||
@@ -48,7 +50,10 @@ export function layerPath({
 		if (progress >= 1) return end[axis];
 		let a = 0,
 			b = 200;
-		while (b - a > 1) {
+		// Some AE scripts leave both bounds untouched when the normalized
+		// length table ends just below the requested progress.
+		const missed = fullRangeOnMiss && progress > lengths[b];
+		while (!missed && b - a > 1) {
 			const mid = (a + b) >>> 1;
 			if (lengths[mid] >= progress) b = mid;
 			else a = mid;

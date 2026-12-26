@@ -66,12 +66,19 @@ describe("independent runtime payload", () => {
 				)
 				.digest("hex")
 		);
-		expect(
-			source.default.files.length + source.default.generatedFiles.length
-		).toBe(521);
+		const files = [...source.default.files, ...source.default.generatedFiles];
+		expect(files).toHaveLength(536);
+		expect(new Set(files.map(({ path }) => path)).size).toBe(files.length);
 		expect(source.default.generatedFiles.map(({ path: name }) => name)).toEqual(
 			expect.arrayContaining([
+				"research/face_windows.py",
+				"research/tests/test_face_windows.py",
 				"research/effect_face_alignment.py",
+				"research/effect_body_pose.py",
+				"research/effect_body_worker.py",
+				"research/effect_body_peaks.py",
+				"research/effect_body_affinity.py",
+				"research/tests/test_effect_body_pose.py",
 				"research/effect_face_ssd.py",
 				"research/effect_face_epnp.py",
 				"research/body_video_models.py",
@@ -87,6 +94,14 @@ describe("independent runtime payload", () => {
 				"research/effect_face_camera.py",
 				"research/tests/test_effect_face_camera.py",
 				"research/effect_face_worker.py",
+				"research/effect_detail.py",
+				"research/tests/test_effect_detail.py",
+				"research/effect_mesh.py",
+				"research/tests/test_effect_mesh.py",
+				"research/effect_avatar.py",
+				"research/tests/test_effect_avatar.py",
+				"research/effect_focus.py",
+				"research/tests/test_effect_focus.py",
 				"research/tests/test_effect_face_worker.py",
 				"research/tests/test_filter_portrait_flow.py",
 				"research/tests/test_filter_scene_worker.py",

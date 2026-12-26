@@ -64,11 +64,124 @@ function fixture({ cache }: { cache: string }) {
 }
 
 describe("model registry", () => {
+	it("keeps the two effect pose networks separate from the still-photo decoder", () => {
+		const entries = packEntries({ feature: "effect-body" });
+		expect(entries.map((entry) => artifactName({ entry })).sort()).toEqual([
+			"effect-body-coarse-v1.onnx",
+			"effect-body-refine-v1.onnx",
+		]);
+		for (const entry of entries) {
+			expect(
+				registry.assets.find(({ name }) => name === entry.asset)?.tag
+			).toBe("effect-body-v1.0.0");
+		}
+	});
+	it("installs all four effect heads and the camera from the same release", () => {
+		const entries = packEntries({ feature: "effect-face" });
+		expect(entries.map((entry) => artifactName({ entry })).sort()).toEqual([
+			"effect-face-camera-v1.npz",
+			"effect-face-partial-120.onnx",
+			"effect-face-seed-120.onnx",
+			"effect-face-ssd-v1.onnx",
+			"effect-face-track-120.onnx",
+		]);
+		for (const entry of entries) {
+			expect(
+				registry.assets.find(({ name }) => name === entry.asset)?.tag
+			).toBe("effect-face-v1.0.0");
+		}
+	});
+
+	it("keeps image-mode SSD2 separate from the video sticker model pack", () => {
+		const entries = packEntries({ feature: "effect-focus" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-focus-v1.onnx",
+		]);
+		const [entry] = entries;
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-focus-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
+	it("does not require the video refinement pack for existing face consumers", () => {
+		const entries = packEntries({ feature: "effect-detail" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-detail-v1.onnx",
+		]);
+		const [entry] = entries;
+		expect(packEntries({ feature: "effect-face" })).not.toContainEqual(entry);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-detail-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
+	it("isolates private liquify topology from the face detector and learned models", () => {
+		const entries = packEntries({ feature: "effect-liquify" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-liquify-v1.bin",
+		]);
+		const [entry] = entries;
+		expect(entry.bytes).toBe(1245 * 3 * 2);
+		expect(packEntries({ feature: "effect-face" })).not.toContainEqual(entry);
+		expect(listModels().some((model) => model.id === entry.id)).toBe(false);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-liquify-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
+	it("pins the 134 residual pairs separately from detectors and published model listings", () => {
+		const entries = packEntries({ feature: "effect-mesh" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-mesh-v1.bin",
+		]);
+		const [entry] = entries;
+		expect(entry.bytes).toBe((240 - 106) * 2 * 4);
+		expect(packEntries({ feature: "effect-detail" })).not.toContainEqual(entry);
+		expect(listModels().some((model) => model.id === entry.id)).toBe(false);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-mesh-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
+	it("pins the avatar ONNX driver outside the detector pack", () => {
+		const entries = packEntries({ feature: "effect-avatar" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-avatar-v1.onnx",
+		]);
+		const [entry] = entries;
+		expect(entry.bytes).toBe(3100555);
+		expect(packEntries({ feature: "effect-face" })).not.toContainEqual(entry);
+		expect(listModels().some((model) => model.id === entry.id)).toBe(true);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-avatar-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
-		expect(models).toHaveLength(146);
+		expect(models).toHaveLength(155);
 		expect(new Set(models.map(({ id }) => id)).size).toBe(models.length);
-		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(96);
+		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(105);
 		expect(models.filter(({ format }) => format === "pt")).toHaveLength(39);
 		expect(models.filter(({ format }) => format === "pt2")).toHaveLength(11);
 		for (const model of models) {
@@ -76,7 +189,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(7);
+		expect(assets.size).toBe(19);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();

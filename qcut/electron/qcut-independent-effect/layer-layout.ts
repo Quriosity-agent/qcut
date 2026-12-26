@@ -76,7 +76,11 @@ export function layerLayout({
 		})
 	);
 	function placement({ id }: { id: number }) {
-		const fields = table(nodes["LumiAnimSeqLoadAndCrop_" + id + "-effect0"]);
+		const suffix = "_" + id + "-effect0";
+		const fields = table(
+			nodes["LumiAnimSeqLoadAndCrop" + suffix] ??
+				nodes["LumiAnimSeqLoadAndCropDeprecated" + suffix]
+		);
 		const choices = Object.keys(fields)
 			.filter((k) => k.startsWith("specify_") && fields[k] === true)
 			.map((k) => k.slice(8));

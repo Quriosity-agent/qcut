@@ -26,6 +26,12 @@ def prepare(*, rgba, short):
     return resize_rgba(frame=blit, size=target)[..., 2::-1]
 
 
+def _padded_origin(*, position, length):
+    # The crop uses one float32 multiply-subtract. Rounding the product first
+    # moves the top of a 160-pixel region at y=17 from row zero to row one.
+    return max(0, int(np.float32(position - float(np.float32(.1)) * length)))
+
+
 def crop_region(*, bounds, width, height):
     full = (0, 0, width, height)
     if not bounds:
@@ -39,8 +45,8 @@ def crop_region(*, bounds, width, height):
     if min(cw, ch) < 1 or cw * ch * 4 >= width * height * 3:
         return full
     # Padding follows the original bounds even when aspect fitting expands one edge.
-    left = min(width - cw, max(0, int(x - .1 * w)))
-    top = min(height - ch, max(0, int(y - .1 * h)))
+    left = min(width - cw, _padded_origin(position=x, length=w))
+    top = min(height - ch, _padded_origin(position=y, length=h))
     return left, top, cw, ch
 
 

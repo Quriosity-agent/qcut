@@ -1,0 +1,189 @@
+import { readStretchRig } from "./stretch-controls.js";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { packEntries } from "../model-manager/manager.js";
+import { artifactName } from "../model-manager/cache.js";
+import { managedTrackerRoot } from "./tracker-paths.js";
+import type { SeekFaceProfile } from "./seek-face.js";
+import { readEffectAsset } from "./texture-asset.js";
+
+export interface LiquifyProfile
+	extends Omit<SeekFaceProfile, "rig" | "kind" | "requiresMatte"> {
+	kind: "face-liquify";
+	requiresMatte: false;
+	stretch?: boolean;
+	overlay?: "drops";
+	scene: {
+		size: number;
+		sha256: string;
+		directory?: "AmazingFeature_reshape";
+		secondProgram?: 1 | 2;
+	};
+}
+export const faceVertices = 2270;
+export const interiorVertices = 1454;
+const baseVertices = 209;
+export const maxSteps = 40;
+export const actionStride = 9;
+const arrayHeader = Buffer.from([0x78, 0x9b, 0xd6, 0xd7, 34, 0, 0, 0]);
+const sceneLimit = 4 * 1024 * 1024;
+
+export function subdivision({ bytes }: { bytes: Buffer }) {
+	if (bytes.length !== (interiorVertices - baseVertices) * 6)
+		throw new Error("Unexpected face subdivision length.");
+	const indices = new Uint16Array(bytes.length / 2);
+	for (let i = 0; i < indices.length; i += 3) {
+		const a = bytes.readUInt16LE(i * 2);
+		const b = bytes.readUInt16LE(i * 2 + 2);
+		const c = bytes.readUInt16LE(i * 2 + 4);
+		if (
+			Math.max(a, b, c) >= baseVertices + i / 3 ||
+			a === b ||
+			b === c ||
+			a === c
+		)
+			throw new Error("Invalid face subdivision.");
+		indices[i] = a;
+		indices[i + 1] = b;
+		indices[i + 2] = c;
+	}
+	return indices;
+}
+
+// A scene contains both a reference to a named array and its typed payload.
+function numericArray({
+	bytes,
+	name,
+	limit,
+	occurrence = 0,
+}: {
+	bytes: Buffer;
+	name: string;
+	limit: number;
+	occurrence?: number;
+}) {
+	let cursor = 0;
+	while (cursor < bytes.length) {
+		const start = bytes.indexOf(name, cursor, "ascii");
+		if (start < 0) break;
+		cursor = start + name.length;
+		if (name.endsWith("_")) {
+			while (
+				cursor < bytes.length &&
+				(bytes[cursor] === 95 || (bytes[cursor] >= 48 && bytes[cursor] <= 57))
+			)
+				cursor++;
+		}
+		if (!bytes.subarray(cursor, cursor + 8).equals(arrayHeader)) continue;
+		if (cursor + 12 > bytes.length) break;
+		const count = bytes.readUInt32LE(cursor + 8);
+		let offset = cursor + 12;
+		if (count < 1 || count > limit || count * 16 > bytes.length - offset) break;
+		if (occurrence > 0) {
+			occurrence--;
+			cursor = offset + count * 16;
+			continue;
+		}
+		const data = new Float32Array(count);
+		for (let i = 0; i < count; i++) {
+			const type = bytes.readUInt32LE(offset + 4);
+			const key = bytes.readUInt32LE(offset);
+			if (type === 3 && key === 0xd66433a)
+				data[i] = Number(bytes.readBigInt64LE(offset + 8));
+			else if (type === 5 && key === 0xae984700)
+				data[i] = bytes.readDoubleLE(offset + 8);
+			else throw new Error("Unexpected face scene element.");
+			if (!Number.isFinite(data[i]) || Math.abs(data[i]) > 65535)
+				throw new Error("Invalid face scene value.");
+			offset += 16;
+		}
+		return data;
+	}
+	throw new Error("Missing or truncated face scene payload.");
+}
+export function liquifyActions({
+	bytes,
+	occurrence = 0,
+}: {
+	bytes: Buffer;
+	occurrence?: number;
+}) {
+	if (bytes.length > sceneLimit) throw new Error("Oversized face scene.");
+	const actions = numericArray({
+		bytes,
+		name: "FS_V6Params_",
+		occurrence,
+		limit: maxSteps * actionStride,
+	});
+	if (actions.length % actionStride)
+		throw new Error("Incomplete liquify action.");
+	for (let k = 0; k < actions.length; k += actionStride) {
+		const kind = actions[k],
+			key = actions[k + 6],
+			radius = actions[k + 7],
+			intensity = actions[k + 8];
+		if (
+			!Number.isInteger(kind) ||
+			kind < 0 ||
+			kind > 2 ||
+			!Number.isInteger(key) ||
+			key < 0 ||
+			key >= 106 ||
+			radius <= 0 ||
+			intensity < 0 ||
+			intensity > 1
+		)
+			throw new Error("Invalid liquify action.");
+	}
+	return actions;
+}
+export function liquifyScene({ bytes }: { bytes: Buffer }) {
+	const actions = liquifyActions({ bytes });
+	const layout = numericArray({ bytes, name: "FDV6_Indices", limit: 13416 });
+	if (
+		layout.length !== 13416 ||
+		layout.some((v) => !Number.isInteger(v) || v < 0 || v >= faceVertices)
+	)
+		throw new Error("Invalid liquify surface.");
+	return { actions, indices: Uint16Array.from(layout) };
+}
+export async function liquifyAssets({
+	profile,
+	signal,
+}: {
+	profile: LiquifyProfile;
+	signal?: AbortSignal;
+}) {
+	signal?.throwIfAborted();
+	const feature = "effect-liquify";
+	const root = managedTrackerRoot({ feature });
+	if (!root) return null;
+	const [entry] = packEntries({ feature });
+	const [table, scene] = await Promise.all([
+		readFile(join(root, artifactName({ entry })), { signal }),
+		readEffectAsset({
+			effectId: profile.effectId,
+			packageHash: profile.packageHash,
+			segments: [profile.scene.directory ?? "AmazingFeature", "main.scene"],
+			...profile.scene,
+			signal,
+		}),
+	]);
+	if (
+		!scene ||
+		createHash("sha256").update(table).digest("hex") !== entry.sha256
+	)
+		return null;
+	return {
+		...liquifyScene({ bytes: scene }),
+		secondary: profile.scene.secondProgram
+			? liquifyActions({
+					bytes: scene,
+					occurrence: profile.scene.secondProgram,
+				})
+			: undefined,
+		triples: subdivision({ bytes: table }),
+		stretch: profile.stretch ? readStretchRig({ bytes: scene }) : undefined,
+	};
+}

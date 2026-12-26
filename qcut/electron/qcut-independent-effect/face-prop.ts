@@ -1,7 +1,33 @@
+import { focusPaths } from "./focus-stream.js";
+import { headAssets, openHeadRig } from "./head-rig.js";
+import { maskAssets, openFaceMask } from "./face-mask.js";
+import { openPanel, panelAssets } from "./face-panel.js";
+import { eyeAssets, openEyeMaterial } from "./eye-material.js";
+import { openTint, tintAssets } from "./face-tint.js";
+import { drawMagnifier } from "./face-magnifier.js";
+import { checkProfiles, type EffectSelection } from "./availability.js";
+import { liquifyAssets } from "./liquify-assets.js";
+import { hasSceneCamera, landmarkPaths } from "./effect-landmarks.js";
+import { openSceneStickers, sceneColor } from "./scene-sticker.js";
+import { openLiquify } from "./face-liquify.js";
+import {
+	spriteWarp,
+	packedMatte,
+	openSpriteStreams,
+} from "./face-sprite-stream.js";
+import { faceWarpLayer, hasWarpAssets, openFaceWarp } from "./face-warp.js";
+import { openFaceCaption } from "./face-caption.js";
+import { advancedSequenceTime } from "./sequence-motion.js";
+import { openFaceEcho, hasEchoTracks } from "./face-echo.js";
 import { secondaryFaceProfile } from "./multi-face.js";
-import { createFaceSide, seekFaceSpeed, seekFaceFrames } from "./seek-face.js";
-import { faceMaterialDraw, type FaceMaterial } from "./lumi-face-material.js";
-import { hasLayerClips, openLayerClips } from "./layer-video.js";
+import {
+	heartFade,
+	createFaceSide,
+	seekFaceSpeed,
+	seekFaceFrames,
+} from "./seek-face.js";
+import { facePropShader } from "./face-prop-shader.js";
+import { hasLayerClips } from "./layer-video.js";
 import { createFaceClock } from "./lumi-face-motion.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
@@ -13,29 +39,110 @@ import {
 import { layerGraph, layerShader } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
-import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
+import { hasTextureSequences } from "./seek-stream.js";
 import type { EffectSession } from "./session.js";
 
 export { FACE_PROP_PROFILES };
 const props = [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES];
 export type { FacePropSample };
 
-export async function availableFaceProps(): Promise<Set<string>> {
-	const installed = await Promise.all(
-		props.map(async (profile) => {
+export async function availableFaceProps(selection: EffectSelection = {}) {
+	let sceneReady: boolean | undefined;
+	return checkProfiles({
+		profiles: props,
+		selection,
+		check: async ({ profile }) => {
+			if (
+				profile.kind === "face-scene" &&
+				profile.layout === "stars" &&
+				(!focusPaths({ detail: true }) ||
+					!(await sceneColor({ profile, signal: selection.signal })))
+			)
+				return;
+			if (profile.kind === "face-eyes") {
+				if (
+					!focusPaths({ detail: true, eyes: profile.layout !== "hearts" }) ||
+					!(await eyeAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				if (!profile.streams.length) return profile.effectId;
+			}
+			if (
+				profile.kind === "face-scene" ||
+				(profile.kind === "face-mask" && profile.projection) ||
+				profile.kind === "face-rig" ||
+				profile.kind === "face-panel" ||
+				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
+				(profile.kind === "face-tint" && profile.layout === "red") ||
+				(profile.kind === "face-warp" &&
+					profile.overlay?.layout === "weathered") ||
+				(profile.kind === "face-liquify" && profile.overlay)
+			) {
+				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
+				if (!sceneReady) return;
+			}
+			if (profile.kind === "face-tint" || profile.kind === "face-mask") {
+				if (
+					!focusPaths({
+						mesh: true,
+						lumiFill: profile.kind === "face-mask" && profile.lumiFill,
+					}) ||
+					!(await (profile.kind === "face-tint"
+						? tintAssets({ profile, signal: selection.signal })
+						: maskAssets({ profile, signal: selection.signal })))
+				)
+					return;
+				if (!profile.streams.length) return profile.effectId;
+			}
+			if (
+				profile.kind === "face-panel" &&
+				!(await panelAssets({ profile, signal: selection.signal }))
+			)
+				return;
+			if (
+				profile.kind === "face-rig" &&
+				!(await headAssets({ profile, signal: selection.signal }))
+			)
+				return;
+			if (profile.kind === "face-liquify") {
+				if (!(await liquifyAssets({ profile }))) return;
+				if (!profile.overlay) return profile.effectId;
+			}
+			if (profile.kind === "face-warp") {
+				if (
+					profile.overlay?.layout === "bruise" &&
+					!focusPaths({ mesh: true, lumiFill: true })
+				)
+					return;
+				return (await hasWarpAssets({ profile, signal: selection.signal }))
+					? profile.effectId
+					: undefined;
+			}
+			if (
+				profile.kind === "lumi-face" &&
+				profile.warp &&
+				!(await spriteWarp({ profile }))
+			)
+				return;
 			const present =
 				profile.kind === "lumi-face" && profile.clip
 					? await hasLayerClips({
 							profile: { ...profile, clips: [profile.clip] },
 						})
 					: await hasTextureSequences({ profile });
-			return present ? [profile.effectId] : [];
-		})
-	);
-	return new Set(installed.flat());
+			if (
+				profile.kind === "face-echo" &&
+				present &&
+				!(await hasEchoTracks({ profile }))
+			)
+				return;
+			return present ? profile.effectId : undefined;
+		},
+	});
 }
 
 interface SessionOptions {
+	frameRate?: number;
 	effectId: string;
 	initialFrame?: "native" | "timeline";
 	width: number;
@@ -51,150 +158,23 @@ interface SessionOptions {
 	}) => Promise<FacePropSample | null>;
 }
 
-function shader({
-	fragment,
-	material,
-	weighted,
-	sources,
-	masked,
-	lumi,
+export function faceSpriteTime({
+	anchor,
+	seconds,
+	frameRate,
 }: {
-	fragment?: "screen" | "source-alpha" | "storm";
-	material?: FaceMaterial;
-	sources: number[];
-	masked: boolean;
-	lumi: boolean;
-	weighted: boolean;
+	anchor?: Parameters<typeof facePropShader>[0]["anchor"];
+	seconds: number;
+	frameRate: number;
 }) {
-	const layers = sources.length;
-	const indices = Array.from({ length: layers }, (_, i) => i);
-	const draw = material
-		? faceMaterialDraw({ sources, material })
-		: indices
-				.map(
-					(i) =>
-						`drawSprite(tex${sources[i]},${i * 4},qClock[${i}],${i === 0 && masked});`
-				)
-				.join("\n");
-	// A lumi-alpha draw into a transparent surface weights alpha twice.
-	// The native pipeline rounds that intermediate surface before each layer.
-	return layerShader({
-		body: `
-uniform sampler2D baseImage,${Array.from(new Set(sources))
-			.map((i) => "tex" + i)
-			.join(",")};
-${masked ? "uniform sampler2D portrait;" : ""}
-uniform vec3 plane[${layers * 4}];
-vec4 base,accum;
-void drawSprite(sampler2D sprite,int row,float amount,bool masked){
- vec3 p=vec3(2.*vUv-1.,1.);
- float depth=dot(plane[row+2],p);
- if(depth<=0.)return;
- vec2 local=vec2(dot(plane[row],p),dot(plane[row+1],p))/depth;
- if(any(greaterThan(abs(local),vec2(1.))))return;
- ${
-		lumi
-			? `
- // The vertex shader divides by W before rasterization. Interpolate the
- // two triangles in screen space along the mesh diagonal.
- vec3 z=plane[row+3];
- float xy=abs(local.x+local.y)-1.;
- local=depth*(local*z.z+z.xy+z.yx*xy);
- `
-			: ""
- }
- vec4 top=texture(sprite,.5+vec2(.5,-.5)*local);
- ${weighted ? "top.a=clamp(top.a*amount,0.,1.);top*=top.a;" : "top*=amount;"}
- ${
-		masked
-			? `if(masked){
-  vec3 overlay=base.rgb+min(base.rgb,1.-base.rgb)*(2.*top.rgb-top.a);
-  float alpha=base.a*(1.-texture(portrait,vec2(vUv.x,1.-vUv.y)).r);
-  top=vec4(overlay*alpha,alpha);
- }`
-			: ""
- }
-
- ${fragment === "storm" ? "if(row==0){top=vec4(base.rgb*(1.-top.a+top.rgb),base.a);}" : ""}
- accum=roundEven(255.*(vec4(top.rgb,${lumi || fragment === "source-alpha" ? "top.a" : "top.a*top.a"})+accum*(1.-top.a)))/255.;
+	return anchor === "flame"
+		? advancedSequenceTime({ seconds, frameRate })
+		: seconds;
 }
-void main(){
- base=texture(baseImage,vUv);
- ${material?.backdrop ? "" : "if(qClock.w==0.){pixel=base;return;}"}
- accum=vec4(0.);
- ${draw}
- pixel=${fragment === "screen" ? "vec4(base.rgb+(1.-base.rgb)*accum.rgb,base.a)" : "accum"}${material || fragment === "screen" ? "" : "+base*(1.-accum.a)"};
-}`,
-	});
-}
-
-function packedMatte({
-	sample,
-	length,
-}: {
-	sample: FacePropSample | null;
-	length: number;
-}) {
-	const result = Buffer.alloc(length * 4);
-	if (!sample) return result;
-	const { matte } = sample;
-	if (!matte || matte.byteLength !== length)
-		throw new RangeError("Missing or invalid face prop matte.");
-	for (let i = 0; i < length; i++) result[i * 4] = matte[i];
-	return result;
-}
-
-async function openSpriteStreams({
-	profile,
-	width,
-	height,
-	speed,
-	signal,
-}: {
-	profile: (typeof props)[number];
-	width: number;
-	height: number;
-	speed: number;
-	signal: AbortSignal;
-}) {
-	if (profile.kind !== "lumi-face" || !profile.clip) {
-		const sequences = await openTextureSequences({
-			profile,
-			width,
-			height,
-			speed,
-			signal,
-		});
-		if (!sequences) throw new Error("Missing face prop textures.");
-		return { ...sequences, close: undefined };
-	}
-	const video = await openLayerClips({
-		profile,
-		clips: [profile.clip],
-		signal,
-	});
-	return {
-		textures: video.textures,
-		close: video.close,
-		async prepare({
-			timing,
-			indices,
-		}: {
-			timing: Buffer;
-			indices?: readonly number[];
-			seconds: number;
-		}) {
-			if (indices?.length !== 1) throw new Error("Missing face clip frame.");
-			const update = await video.prepare({ indices: [indices[0]] });
-			update.commit();
-			return [timing, ...update.packets];
-		},
-	};
-}
-
 export async function openFaceProp({
 	effectId,
 	initialFrame = "native",
+	frameRate = 30,
 	width,
 	height,
 	matteWidth = width,
@@ -220,13 +200,122 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-rig")
+		return openHeadRig({
+			frameRate,
+			values,
+			profile,
+			width,
+			height,
+			signal,
+			readFace,
+			faceAbsent,
+		});
+	if (profile.kind === "face-mask")
+		return openFaceMask({
+			profile,
+			width,
+			height,
+			values,
+			signal,
+			readFace,
+			matteWidth,
+			matteHeight,
+		});
+	if (profile.kind === "face-panel")
+		return openPanel({
+			frameRate,
+			profile,
+			width,
+			height,
+			values,
+			signal,
+			readFace,
+			faceAbsent,
+			matteWidth,
+			matteHeight,
+		});
+	if (profile.kind === "face-eyes")
+		return openEyeMaterial({
+			profile,
+			width,
+			height,
+			values,
+			signal,
+			readFace,
+			faceAbsent,
+		});
+	if (profile.kind === "face-tint")
+		return openTint({
+			profile,
+			width,
+			height,
+			values,
+			signal,
+			readFace,
+			faceAbsent,
+		});
+	if (profile.kind === "face-scene")
+		return openSceneStickers({
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+		});
+	if (profile.kind === "face-warp")
+		return openFaceWarp({
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+			faceAbsent,
+		});
+	if (profile.kind === "face-liquify")
+		return openLiquify({
+			profile,
+			width,
+			height,
+			signal,
+			readFace,
+			faceAbsent,
+		});
+	if (profile.kind === "face-echo")
+		return openFaceEcho({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-caption")
+		return openFaceCaption({
+			profile,
+			width,
+			height,
+			matteWidth,
+			matteHeight,
+			signal,
+			values,
+			faceAbsent,
+			readFace,
+			pack: packedMatte,
+		});
 	const speed =
 		profile.kind === "seek-face"
 			? seekFaceSpeed({ profile, values })
 			: profile.slider === "effects_adjust_speed" && values[0] !== undefined
 				? 0.5 + 1.5 * Math.fround(values[0])
 				: 1;
-	const file = await lumiBinary();
+	const warp = profile.kind === "lumi-face" ? profile.warp : undefined;
+	const [file, template] = await Promise.all([
+		lumiBinary(),
+		profile.kind === "lumi-face" ? spriteWarp({ profile, signal }) : undefined,
+	]);
+	if (template === null) throw new Error("Missing face deformation assets.");
+	const strength = warp?.adjustIntensity
+		? Math.min(
+				1,
+				2 * (values[0] ?? profile.defaultValue ?? 0.5) * warp.strength
+			)
+		: (warp?.strength ?? 0);
 	const streams = await openSpriteStreams({
 		profile,
 		width,
@@ -240,12 +329,28 @@ export async function openFaceProp({
 			profile.kind === "lumi-face" ? profile.material : undefined;
 		const anchor =
 			profile.kind === "seek-face" ? profile.rig.anchor : undefined;
+		const colorControls =
+			profile.kind === "seek-face" &&
+			(anchor === "eye-bar" ||
+				anchor === "light-bar" ||
+				anchor === "lettering" ||
+				anchor === "flame")
+				? [
+						values[0] ?? profile.defaultValue ?? 0,
+						values[1] ?? profile.secondaryDefault ?? 0,
+						values[2] ?? profile.extraControls?.[0]?.defaultValue ?? 1,
+					]
+				: undefined;
 		const graded = anchor === "graded";
-		const spriteSources = graded
-			? [0]
-			: profile.kind === "lumi-face"
-				? profile.sprites.map((sprite) => sprite.source)
-				: streams.textures.map((_, i) => i);
+		// The two color ramps are samplers only. The static shadow draws under the animated text.
+		const spriteSources =
+			anchor === "lettering"
+				? [1, 0]
+				: graded
+					? [0]
+					: profile.kind === "lumi-face"
+						? profile.sprites.map((sprite) => sprite.source)
+						: streams.textures.map((_, i) => i);
 		const dual =
 			profile.kind === "seek-face"
 				? secondaryFaceProfile({ profile })
@@ -262,7 +367,20 @@ export async function openFaceProp({
 			inputs.portrait = -(textures.length + 1);
 			textures.push({ width: matteWidth, height: matteHeight, stream: true });
 		}
-		const graph = layerGraph({ width, height });
+		const deformation = template
+			? faceWarpLayer({
+					width,
+					height,
+					template,
+					tracked: true,
+					surfaceIndex: -(textures.length + 1),
+				})
+			: undefined;
+		const graph = deformation?.graph ?? layerGraph({ width, height });
+		if (deformation) {
+			inputs.baseImage = deformation.output;
+			textures.push(deformation.texture);
+		}
 		if (graded)
 			inputs.baseImage = graph.stage({
 				source: layerShader({
@@ -286,60 +404,62 @@ void main(){
 		let previous: ReturnType<typeof estimateFaceCamera> = null;
 		let previousSecondary: ReturnType<typeof estimateFaceCamera> = null;
 		let previousTime: number | undefined;
+		// A missed capture clears the heart scene's authored camera stretch until rewind.
+		let cameraScaleY = anchor === "heart" ? 1.1 : 1;
 		let warmup = initialFrame === "timeline" ? 0 : 2;
 		let planes: ReturnType<typeof projectFaceProps> = [];
 		const emptyRows = Array<number>(layers * 12).fill(0);
-		graph.stage({
-			source: shader({
-				fragment:
-					anchor === "storm"
-						? "storm"
-						: profile.kind === "seek-face" && profile.rig.anchor === "eyes"
-							? "screen"
-							: profile.kind === "seek-face" && profile.rig.anchor === "chin"
-								? "source-alpha"
-								: undefined,
-				material,
-				sources,
-				masked,
-				weighted:
-					profile.kind === "lumi-face" &&
-					(!!profile.clip || !!profile.weightedAlpha),
-				lumi: profile.kind === "lumi-face",
-			}),
-			inputs,
-			uniforms: {},
-			clock: () => [
-				planes[0]?.opacity ?? 0,
-				planes[1]?.opacity ?? 0,
-				planes[2]?.opacity ?? 0,
-				planes[3]?.opacity ?? Number(planes.length > 0),
-			],
-			samples: [
-				{
-					name: "plane",
-					width: 3,
-					count: layers * 4,
-					sample: () =>
-						planes.length
-							? planes
-									.flatMap((p) => [...p.rows, ...p.depth])
-									.concat(emptyRows.slice(planes.length * 12))
-							: emptyRows,
-				},
-			],
-		});
+		if (profile.kind === "lumi-face" && profile.magnifier)
+			drawMagnifier({
+				graph,
+				inputs,
+				planes: () => planes,
+				lens: profile.magnifier,
+			});
+		else
+			graph.stage({
+				source: facePropShader({
+					anchor,
+					material,
+					sources,
+					masked,
+					weighted:
+						profile.kind === "lumi-face" &&
+						(!!profile.clip || !!profile.weightedAlpha),
+					lumi: profile.kind === "lumi-face",
+				}),
+				inputs,
+				uniforms: {},
+				clock: ({ seconds }) => [
+					planes[0]?.opacity ?? 0,
+					planes[1]?.opacity ?? 0,
+					planes[2]?.opacity ?? 0,
+					planes[3]?.opacity ?? Number(planes.length > 0),
+					...(colorControls ? [seconds, ...colorControls] : []),
+				],
+				samples: [
+					{
+						name: "plane",
+						width: 3,
+						count: layers * 4,
+						sample: () =>
+							planes.length
+								? planes
+										.flatMap((p) => [...p.rows, ...p.depth])
+										.concat(emptyRows.slice(planes.length * 12))
+								: emptyRows,
+					},
+				],
+			});
 		const faceSpriteIndices = createFaceClock();
 		const chooseSide =
-			profile.kind === "seek-face" && profile.rig.anchor === "hat"
-				? createFaceSide()
-				: undefined;
+			anchor === "hat" || anchor === "slap" ? createFaceSide() : undefined;
 		const worker = openFrameWorker({
 			file,
 			width,
 			height,
 			signal,
-			pixels: [],
+			pixels: graph.geometry,
 			material: {
 				textures,
 				passes: graph.passes,
@@ -347,7 +467,14 @@ void main(){
 				clockSlots: graph.clockSlots,
 			},
 			bypass: ({ seconds }) => {
-				if (graded || masked || !faceAbsent?.()) return false;
+				if (
+					graded ||
+					deformation?.fading() ||
+					(masked && profile.kind !== "seek-face") ||
+					!faceAbsent?.()
+				)
+					return false;
+				if (anchor === "heart") cameraScaleY = 1;
 				chooseSide?.({ seconds });
 				if (profile.kind === "lumi-face")
 					faceSpriteIndices({
@@ -380,13 +507,25 @@ void main(){
 				const active =
 					camera && (initialFrame === "timeline" || previousTime !== undefined);
 				const rewind = previousTime !== undefined && seconds < previousTime;
-				const side = chooseSide?.({ seconds, yaw: sample?.yaw });
+				if (anchor === "heart") {
+					if (!camera) cameraScaleY = 1;
+					else if (rewind) cameraScaleY = 1.1;
+				}
+				const side = chooseSide?.({
+					seconds,
+					yaw:
+						anchor === "slap"
+							? rewind || !previous
+								? 0
+								: -previous.axes[2][0]
+							: sample?.yaw,
+				});
 				const project = ({
 					capture = profile,
 					current,
 					prior,
 				}: {
-					capture?: (typeof props)[number];
+					capture?: Parameters<typeof projectFaceProps>[0]["profile"];
 					current: NonNullable<ReturnType<typeof estimateFaceCamera>>;
 					prior: ReturnType<typeof estimateFaceCamera>;
 				}) =>
@@ -394,6 +533,7 @@ void main(){
 						side,
 						seconds,
 						camera: current,
+						cameraScaleY,
 						profile: capture,
 						values,
 						width,
@@ -423,12 +563,15 @@ void main(){
 						);
 					if (next || rewind) previousSecondary = next;
 				}
+				if (anchor === "heart" && planes.length)
+					planes[0].opacity = heartFade({ seconds, duration });
 				const matte = masked
 					? packedMatte({
 							sample: active || material?.backdrop ? sample : null,
 							length: matteWidth * matteHeight,
 						})
 					: null;
+				const warped = deformation?.next({ sample, strength });
 				const timing = graph.timing({ seconds, duration, time: seconds });
 				const indices =
 					profile.kind === "lumi-face"
@@ -441,13 +584,19 @@ void main(){
 						: profile.kind === "seek-face"
 							? seekFaceFrames({ profile, seconds, speed })
 							: undefined;
-				const chunks = await streams.prepare({ seconds, timing, indices });
+				const sceneTime = faceSpriteTime({ anchor, seconds, frameRate });
+				const chunks = await streams.prepare({
+					seconds: sceneTime,
+					timing,
+					indices,
+				});
 				// A temporarily lost face hides the sprite but retains its last local orientation.
 				if (active || rewind) previous = camera;
 				if (!camera && initialFrame === "native") warmup = 2;
 				if (active && warmup > 0) warmup--;
 				previousTime = seconds;
 				if (matte) chunks.push(Buffer.from([1]), matte);
+				if (warped) chunks.push(Buffer.of(1), warped);
 				return chunks;
 			},
 		});

@@ -91,6 +91,54 @@ it("bounds the pass list and keeps the last glow clock distinct", () => {
 	expect(clocks.readFloatLE(48 * 32 - 4)).toBe(0.5);
 });
 
+function particlePair({ graph, base }: { graph: LayerGraph; base: number }) {
+	return graph.stage({
+		inputs: { qParticleBase: base },
+		uniforms: {},
+		geometry: {
+			points: Buffer.alloc(64),
+			indices: Buffer.from(new Uint16Array([0, 1, 2, 2, 1, 3]).buffer),
+			instances: 2,
+		},
+		depthClear: "particles",
+		vertex: `#version 410 core
+ void main(){
+  vec2 corner=vec2(gl_VertexID%2,gl_VertexID/2);
+  gl_Position=vec4(corner*2.-1.,0.,1.);
+ }`,
+		source: `#version 410 core
+ out vec4 pixel;
+ void main(){pixel=vec4(0.,0.,1.,1./3.);}`,
+	});
+}
+it("only seeds particles from a preceding fixed-size pass of the same dimensions", () => {
+	const graph = layerGraph({ width: 1, height: 1 });
+	const base = graph.stage({
+		source: "",
+		inputs: {},
+		uniforms: {},
+		width: 2,
+		height: 2,
+	});
+	const dynamic = graph.stage({
+		source: "",
+		inputs: {},
+		uniforms: {},
+		clockSize: true,
+	});
+	for (const id of [-1, 0, base, dynamic])
+		expect(() => particlePair({ graph, base: id })).toThrow(/background/);
+	expect(() =>
+		graph.stage({
+			source: "",
+			inputs: { qParticleBase: base },
+			uniforms: {},
+			width: 2,
+			height: 2,
+		})
+	).toThrow(/background/);
+});
+
 async function draw({
 	graph,
 	pixels,
@@ -105,7 +153,7 @@ async function draw({
 		height: 1,
 		signal: new AbortController().signal,
 		file: await lumiBinary(),
-		pixels: pixels.map((p) => Buffer.from(p)),
+		pixels: [...pixels.map((p) => Buffer.from(p)), ...graph.geometry],
 		material: {
 			textures: pixels.map(() => ({ width: 1, height: 1 })),
 			passes: graph.passes,
@@ -130,6 +178,13 @@ describe.skipIf(process.platform !== "darwin")("layer renderer", () => {
 		await lumiBinary();
 	}, 90_000);
 
+	it("retains the base and rounds after each overlapping particle", async () => {
+		const graph = layerGraph({ width: 1, height: 1 });
+		const base = graph.place({ layer: 0 });
+		particlePair({ graph, base });
+		const result = await draw({ graph, pixels: [], input: [27, 54, 81, 255] });
+		expect(result).toEqual([12, 24, 178, 160]);
+	});
 	it("sends the final clock through a deep render graph", async () => {
 		expect(
 			await draw({

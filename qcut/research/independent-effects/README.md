@@ -1,4 +1,20 @@
-# Multi-input effect replay
+# Independent effects
+
+## Find and render an effect from the CLI
+
+Use a QCut CLI build that lists `render-independent` under `qcut effect-lab --help`. The [CLI examples](../../.agents/skills/native-cli/references/reference-labs-compose.md#independent-effects-for-agents) also cover extra inputs and a persistent session.
+
+```sh
+qcut effect-lab list-independent --catalog-only --json
+qcut effect-lab list-independent --query '迷茫' --supported-only --json
+qcut effect-lab render-independent --effect 7395461451542007080 --input portrait.png --fps 4 --duration 2 --output sample.mp4 --json
+```
+
+The first command reads the built-in catalog. It returns `availabilityChecked: false` and null availability fields. The second checks matching materials, runtime files and host capabilities. To diagnose an empty supported result, remove `--supported-only` and inspect `unsupportedReason`. Keep effect IDs as strings, especially when multiple packages share a name. The renderer uses the selected local revision and never switches to the native comparator.
+
+Check the returned backend, frame counts and output path. Compare decoded frames with the source. An effect may render a valid video with no visible change if a required gesture, body or face never appears.
+
+## Multi-input effect replay
 
 The independent editor supports the 14 revisions in [multi-input-presets.ts](../../electron/qcut-independent-effect/multi-input-presets.ts). It requires the QCut macOS GL helper and matching local effect packages. Discovery verifies the composition, image, shader and overlay files against [the asset manifest](../../electron/qcut-independent-effect/multi-input-assets.ts). The material packages and media remain local.
 
@@ -71,7 +87,7 @@ The first invocation consumes exactly one frame per file and uses the CPU refere
 
 Only the separate native reference probe needs the compatible native runtime. For a local `effect-video` run, set both `JY_EFFECT_SLOT_COUNT` (1–10) and `JY_EFFECT_SLOT_RGBA` (a regular file). Interleave each active frame's slot textures in ascending index order in this file, with the same dimensions as the base video. Exclude the base and any preroll frames. Omit both variables for ordinary single-input probes. Compare raw frames before encoding, including the first frame, slot changes and the loop boundary.
 
-## Running the 87 vision effects
+## Running vision effects
 
 These effects use local effect materials, the QCut macOS GL helper and the independent beauty Python runtime. The frame limit is 2,073,600 pixels with neither edge over 4,096. Both 1920×1080 and 1080×1920 fit.
 
@@ -91,20 +107,28 @@ These effects use local effect materials, the QCut macOS GL helper and the indep
 | [Seven video accessories](../../electron/qcut-independent-effect/lumi-face-videos.ts) | Face resources and pinned split-alpha clips | Keep a decoder clock per effect and composite the decoded color and matte on the projected plane |
 | [Six occluded face materials](../../electron/qcut-independent-effect/lumi-face-material-presets.ts) | Face resources, portrait model, local clips and images | Blend behind the live subject, restore its feathered silhouette, then draw the front planes. 来财帽子 keeps its independent background when no face is visible. |
 | [Eleven Seek accessories](../../electron/qcut-independent-effect/seek-face-presets.ts) and [two interactions](../../electron/qcut-independent-effect/seek-face-interactions.ts) | Face resources and verified texture sequences | Follow the previous pose, preserve roll, lock the hat side after three ticks or screen-blend eye highlights |
+| [Three tracked compositions](../../electron/qcut-independent-effect/seek-face-compositions.ts) | Face resources and verified sequences | 梦境 and 捕梦 grade the frame while following the face. 衰 shares an intro and a 30 Hz loop across two layers. |
+| [Three tracked reactions](../../electron/qcut-independent-effect/seek-face-reactions.ts) | Face resources and verified sequences. 气炸了 and 心动 also require the portrait model. | 气炸了 cuts out the subject after rendering the burst. 心动 fades behind a soft silhouette. 打脸 locks the side on the third tick, then holds the last image of each strip separately. |
 | [Four split-video effects](../../electron/qcut-independent-effect/portrait-video-presets.ts) | Portrait model, videos, sequences and packaged shader assets | Composite behind and in front of a 128 px detector's subject, preserving each decoder's loop phase |
 | [Five animated portrait layers](../../electron/qcut-independent-effect/portrait-lumi-presets.ts) | Portrait model, local shaders, images and clips | Use the 360 px detector, track animation keys and freeze once-only sequences at the final decoded PTS |
+| [Tracked pairs](../../electron/qcut-independent-effect/body-pair-presets.ts) | Skeleton, two sequences and an optional portrait matte | 舞者 II uses five detections for scale. 机械环绕 I positions two independently timed rings around a subject. |
 
-Use Model Manager to prepare the independent beauty runtime and scene masks. For a checkout with private model access, run these commands from the QCut package directory.
+Use Model Manager from the QCut package directory with authorized private model access. Prepare the shared runtime and the groups needed for the selected effect. Face overlays can require the face pack, skeleton overlays use the body pack and occlusion uses the scene pack. Some packages combine them.
 
 ```sh
 bun scripts/model-manager/cli.ts prepare beauty-runtime
 bun scripts/model-manager/cli.ts prepare filter-scenes
+bun scripts/model-manager/cli.ts prepare effect-face
+bun scripts/model-manager/cli.ts prepare effect-body
+bun scripts/model-manager/cli.ts check beauty-runtime --offline
 bun scripts/model-manager/cli.ts check filter-scenes --offline
+bun scripts/model-manager/cli.ts check effect-face --offline
+bun scripts/model-manager/cli.ts check effect-body --offline
 ```
 
 The original scene pack provides the segmentation model. For closer matching of portrait clips, the portrait effects can also read an optional, authorized `portrait-v15-fc.f32` file next to `portrait-v15.onnx` in `packs/filter-scenes/v1.0.0`. It is separate from the original pack. The [presence adapter](../independent-beauty/research/filter_portrait_head.py) verifies its 1,032 bytes and SHA-256, then exposes an additional output in memory. A missing file uses segmentation alone. A damaged or linked file fails initialization. The old model stays intact. The filter paths at 192 and 360 retain their original two passes.
 
-For video, send an ordered sequence with a stable sequence ID and a layer index. Rebuild history from the clip start after a seek or a parameter change. In native comparison mode, 敲打, 憔悴 and 懵 wait for the first tracking update. Lumi accessories capture on the first frame. Timeline preview and export both seed on the first frame. Additional faces are tracked but only the first published subject receives the overlay.
+For video, send an ordered sequence with a stable sequence ID and a layer index. Rebuild history from the clip start after a seek or a parameter change. In native comparison mode, 敲打, 憔悴 and 懵 wait for the first tracking update. Lumi accessories capture on the first frame. Timeline preview and export both seed on the first frame. 天使环 and 恶魔角 follow up to two subjects in capture order. Other face accessories follow the first published subject.
 
 ### Capture and playback details
 
@@ -112,11 +136,13 @@ The material renderer projects textured planes through a tracked camera. The occ
 
 The new Seek profiles publish the first capture immediately. Most use the high-resolution detector. 拽酷红眼 instead runs the compact detector on each frame. A reset clears all pose history before the next compatible session borrows the worker. The pool keeps one idle process for up to ten seconds. Cancellation or a failed reset discards it. Empty unmasked frames bypass compositing while the attachment clock still advances.
 
+For the masked reactions, use the 360 px portrait input even when the returned mask is only 128 pixels wide. Check both a face present at the start and one entering later. 心动 retains its initial camera stretch until the first missing capture. For 气炸了, compare output alpha as well as RGB over the translucent flash. For 打脸, play past both strip durations to catch a repeated impact.
+
 Select profiles by effect ID. The two 圣诞帽 packages share a label, with different capture and texture rules. The Seek variant is `7399498731000794403`. Some original scripts, including 大眼睛 and 拼贴风暴, choose a random animation offset on startup. QCut uses a stable timeline origin so repeated playback is reproducible. Record a second native pass before attributing a phase difference to tracking.
 
 ### Optional effect face models
 
-The managed beauty runtime provides a general face detector and 160 px initialization. The effect-specific detector is a separate local option. It requires the managed base runtime, its tracking policy and four additional ONNX files. The standard download does not supply these additions.
+The managed beauty runtime provides a general face detector and 160 px initialization. The effect-specific detector is a separate local option. It requires the managed base runtime, its tracking policy and four additional ONNX files. The private `effect-face` group supplies the four ONNX files and the camera table. The conversion steps below are only needed when rebuilding those artifacts from an authorized local capture.
 
 To prepare the four files offline, start with an authorized local capture. Set `FACE_SSD_CAPTURE` to the directory containing the detector's `graph.txt` and `arena.bin`. Set `FACE_ALIGN_CAPTURES` to the parent of the three capture directories named by the first 16 characters of each graph digest in [the alignment converter](export-face-alignment.py). Both converters validate the input digests. Use a Python environment with NumPy and ONNX, and a fresh private staging directory outside this checkout.
 

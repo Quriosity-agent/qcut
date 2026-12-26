@@ -46,6 +46,16 @@ export function cameraPath({
 	finishY?: number;
 	controlY?: readonly [number, number];
 }) {
+	// Stationary keys have zero arc length. Extrapolating through the epsilon
+	// denominator magnifies one-ulp math library differences into visible jitter.
+	if (
+		x === a &&
+		x === p &&
+		x === q &&
+		y === b &&
+		(!controlY || controlY.every((v) => v === y))
+	)
+		return () => ({ x, y });
 	const curve = ({ u }: { u: number }) => ({
 		x: x * (1 - u) ** 3 + 3 * u * (1 - u) * ((1 - u) * p + u * q) + a * u ** 3,
 		y: controlY

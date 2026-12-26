@@ -1,9 +1,41 @@
+import { FACE_PROJECTIONS } from "./face-projection-presets.js";
+import { FACE_CARDS } from "./face-card-presets.js";
+import { FACE_LENSES } from "./face-lens-presets.js";
+import { PORTRAIT_SWEEPS } from "./portrait-sweep-presets.js";
+import { BODY_TRAILS } from "./body-trail-presets.js";
+import { BODY_ELECTRICS } from "./body-electric-presets.js";
+import { PORTRAIT_NEONS } from "./portrait-neon-presets.js";
+import { BODY_GEOMETRY } from "./body-geometry-presets.js";
+import { PORTRAIT_ARCS } from "./portrait-arc-presets.js";
+import { PORTRAIT_SCANS } from "./portrait-scan-presets.js";
+import { PORTRAIT_ANGELS } from "./portrait-angel-presets.js";
+import { BODY_WAVES } from "./body-wave-presets.js";
+import { BODY_MOUNTS } from "./body-mount-presets.js";
+import { BODY_SHOULDERS } from "./body-shoulder-presets.js";
+import { BODY_CLONES } from "./body-clone-presets.js";
+import { BODY_BEAMS } from "./body-beam-presets.js";
+import { BODY_PAIRS } from "./body-pair-presets.js";
+import { BODY_EMITTERS } from "./body-emitter-presets.js";
+import { BODY_SCENES } from "./body-scene-presets.js";
+import { BODY_TECH } from "./body-tech-presets.js";
+import { TRIGGER_PROFILES } from "./body-trigger-presets.js";
+import { PORTRAIT_SPLITS } from "./portrait-split-presets.js";
+import { PORTRAIT_PASSES } from "./portrait-pass-presets.js";
+import { PORTRAIT_STROKES } from "./portrait-stroke-presets.js";
+import { BODY_ANCHORS } from "./body-anchor-presets.js";
+import { PORTRAIT_CLONES } from "./portrait-clone-presets.js";
 import { PORTRAIT_EDGES } from "./portrait-edge-presets.js";
 import { PORTRAIT_LAYERS } from "./portrait-layer-presets.js";
 import { PORTRAIT_OVERLAYS } from "./portrait-overlay-presets.js";
 import { PORTRAIT_SEQUENCES } from "./portrait-sequence-presets.js";
+import { PORTRAIT_FREEZES } from "./portrait-freeze-presets.js";
+import { PORTRAIT_PLUMES } from "./portrait-plume-presets.js";
+import { PORTRAIT_PHANTOMS } from "./portrait-phantom-presets.js";
 import { PORTRAIT_THERMAL } from "./portrait-thermal-presets.js";
 import { PORTRAIT_VIDEOS } from "./portrait-video-presets.js";
+import { PORTRAIT_SURFACES } from "./portrait-surface-presets.js";
+import { PORTRAIT_BILLBOARDS } from "./portrait-billboard-presets.js";
+import { PORTRAIT_LIGHTS } from "./portrait-light-presets.js";
 import { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
 export const PORTRAIT_PROFILES = [
 	{
@@ -134,6 +166,9 @@ export const PORTRAIT_PROFILES = [
 			},
 		],
 	},
+	...PORTRAIT_FREEZES,
+	...PORTRAIT_PLUMES,
+	...PORTRAIT_PHANTOMS,
 	...PORTRAIT_THERMAL,
 	...PORTRAIT_EDGES,
 	...PORTRAIT_OVERLAYS,
@@ -141,4 +176,33 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_LAYERS,
 	...PORTRAIT_VIDEOS,
 	...PORTRAIT_LUMI,
+	...PORTRAIT_LIGHTS,
+	...PORTRAIT_BILLBOARDS,
+	...PORTRAIT_SURFACES,
+	...PORTRAIT_CLONES,
+	...BODY_ANCHORS,
+	...PORTRAIT_STROKES,
+	...PORTRAIT_PASSES,
+	...PORTRAIT_SPLITS,
+	...TRIGGER_PROFILES,
+	...BODY_PAIRS,
+	...BODY_BEAMS,
+	...BODY_CLONES,
+	...BODY_SHOULDERS,
+	...BODY_MOUNTS,
+	...BODY_WAVES,
+	...PORTRAIT_ANGELS,
+	...PORTRAIT_SCANS,
+	...PORTRAIT_ARCS,
+	...BODY_GEOMETRY,
+	...PORTRAIT_NEONS,
+	...BODY_ELECTRICS,
+	...BODY_TRAILS,
+	...FACE_PROJECTIONS,
+	...FACE_LENSES,
+	...FACE_CARDS,
+	...PORTRAIT_SWEEPS,
+	...BODY_EMITTERS,
+	...BODY_SCENES,
+	...BODY_TECH,
 ] as const;

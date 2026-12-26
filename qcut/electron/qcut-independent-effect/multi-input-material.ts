@@ -1,3 +1,4 @@
+import { checkProfiles, type EffectSelection } from "./availability.js";
 import { pipeline } from "node:stream/promises";
 import { startFilterLabFfmpeg } from "../native-pipeline/filters/filter-lab-media.js";
 import { TEMPLATE_ASSETS } from "./multi-input-assets.js";
@@ -22,20 +23,21 @@ async function bytes({ profile, signal, asset }: Request & { asset: Asset }) {
 	});
 }
 
-export async function availableTemplates() {
+export async function availableTemplates(selection: EffectSelection = {}) {
 	if (!(await hasLumiHost())) return new Set<string>();
-	const ready = await Promise.all(
-		TEMPLATE_PROFILES.map(async (profile) => {
+	return checkProfiles({
+		profiles: TEMPLATE_PROFILES,
+		selection,
+		check: async ({ profile }) => {
 			const { data, shaders, images, video } =
 				TEMPLATE_ASSETS[profile.effectId];
 			const files = [data, ...shaders, ...images, ...(video ? [video] : [])];
 			const checks = await Promise.all(
 				files.map(async (asset) => Boolean(await bytes({ profile, asset })))
 			);
-			return checks.every(Boolean) ? [profile.effectId] : [];
-		})
-	);
-	return new Set(ready.flat());
+			return checks.every(Boolean) ? profile.effectId : undefined;
+		},
+	});
 }
 
 async function decodeOverlay({

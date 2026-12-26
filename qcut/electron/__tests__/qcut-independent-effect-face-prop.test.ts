@@ -25,6 +25,12 @@ const request = ({ seconds }: { seconds: number }) => ({
 	seconds,
 });
 
+const calibration = vi.hoisted(() => vi.fn(() => false));
+vi.mock("../qcut-independent-effect/effect-landmarks.js", () => ({
+	landmarkPaths: () => undefined,
+	alignmentPaths: () => undefined,
+	hasSceneCamera: calibration,
+}));
 const video = vi.hoisted(() => ({
 	available: vi.fn(async () => true),
 	close: vi.fn(async () => {}),
@@ -45,6 +51,9 @@ vi.mock("../qcut-independent-effect/layer-video.js", () => ({
 }));
 vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
 	lumiBinary: async () => "test",
+}));
+vi.mock("../qcut-independent-effect/texture-asset.js", () => ({
+	readEffectAsset: async () => null,
 }));
 vi.mock("../qcut-independent-effect/seek-stream.js", () => ({
 	hasTextureSequences: ({ profile }: { profile: { requiresMatte: boolean } }) =>
@@ -95,6 +104,15 @@ function camera() {
 }
 
 describe("tracked face props", () => {
+	it("requires both the displacement fields and the sprite textures", async () => {
+		const profile = LUMI_FACE_PROFILES.find((p) => p.warp);
+		if (!profile) throw new Error("Missing deformed face profile");
+		const active = await availableFaceProps();
+		expect(active.has(profile.effectId)).toBe(false);
+		await expect(
+			openFaceProp({ ...options(), effectId: profile.effectId })
+		).rejects.toThrow(/deformation assets/);
+	});
 	it("checks split video availability independently of the image strips", async () => {
 		const profile = LUMI_FACE_PROFILES.find((p) => p.clip);
 		if (!profile) throw new Error("Expected a video profile");
@@ -156,17 +174,38 @@ describe("tracked face props", () => {
 		}
 	});
 
+	it("requires a scene calibration in addition to all sprite strips", async () => {
+		const effectIds = new Set(
+			FACE_PROP_PROFILES.filter((p) => p.kind === "face-scene").map(
+				(p) => p.effectId
+			)
+		);
+		expect(effectIds.size).toBeGreaterThan(0);
+		expect(await availableFaceProps({ effectIds })).toEqual(new Set());
+		const needsDetail = FACE_PROP_PROFILES.find(
+			(p) => p.kind === "face-scene" && p.layout === "stars"
+		)!;
+		expect(needsDetail).toBeDefined();
+		calibration.mockReturnValueOnce(true);
+		const available = await availableFaceProps({ effectIds });
+		expect(available).toEqual(
+			new Set([...effectIds].filter((id) => id !== needsDetail.effectId))
+		);
+	});
+
 	it("checks every required strip and advertises only installed packages", async () => {
 		expect(await availableFaceProps()).toEqual(
 			new Set([
 				hammer.effectId,
 				tired.effectId,
-				...FACE_PROP_PROFILES.filter((p) => p.kind === "seek-face").map(
-					(p) => p.effectId
-				),
-				...LUMI_FACE_PROFILES.filter((p) => !p.requiresMatte || p.clip).map(
-					(p) => p.effectId
-				),
+				...FACE_PROP_PROFILES.filter(
+					(p) =>
+						(p.kind === "seek-face" && !p.requiresMatte) ||
+						(p.kind === "face-echo" && p.motion === "orbit")
+				).map((p) => p.effectId),
+				...LUMI_FACE_PROFILES.filter(
+					(p) => !p.warp && (!p.requiresMatte || p.clip)
+				).map((p) => p.effectId),
 			])
 		);
 		expect(

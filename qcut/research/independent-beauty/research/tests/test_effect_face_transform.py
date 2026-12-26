@@ -5,10 +5,32 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from alignment_sequence import VideoFaceCrops
 from alignment_transform import anchors, effect_acquisition_transform
 
 
 class EffectTransformTest(unittest.TestCase):
+    def test_slot_retains_independent_anchors_and_the_latest_matrix_across_head_switches(self):
+        points = np.arange(212, dtype=np.float32).reshape(106, 2)
+        points[[55, 58, 84, 90]] = [[39, 57], [93, 73], [46, 99], [75, 106]]
+        cache = VideoFaceCrops()
+        first, refresh = cache.select(points=points, mean=points, partial=True)
+        self.assertTrue(refresh)
+        full, refresh = cache.select(points=points, mean=points, partial=False)
+        self.assertTrue(refresh)
+        self.assertIsNot(first, full)
+        reused, refresh = cache.select(points=points + 1, mean=points, partial=True)
+        self.assertFalse(refresh)
+        self.assertIs(reused, full)
+        other, refresh = cache.select(points=points + 12, mean=points, partial=True)
+        self.assertTrue(refresh)
+        held, refresh = cache.select(points=points, mean=points, partial=False)
+        self.assertFalse(refresh)
+        self.assertIs(held, other)
+        fresh, refresh = VideoFaceCrops().select(points=points, mean=points, partial=False)
+        self.assertTrue(refresh)
+        np.testing.assert_array_equal(fresh.forward, full.forward)
+
     def test_eye_and_mouth_centres_define_the_first_crop(self):
         points = np.zeros((106, 2), np.float32)
         points[[55, 58, 84, 90]] = [[39, 57], [93, 73], [46, 99], [75, 106]]

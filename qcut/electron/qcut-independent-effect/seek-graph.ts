@@ -51,6 +51,7 @@ export interface Stage {
 		| "black"
 		| "transparent"
 		| "transparent-replace"
+		| "transparent-msaa2"
 		| "transparent-msaa4"
 		| "particles";
 	vertex?: string;
@@ -82,21 +83,29 @@ export function materialGlsl({
 	}
 	for (const [key, expr] of Object.entries(replace)) {
 		body = body.replace(
-			new RegExp("uniform\\s+(?:float|vec[234])\\s+" + key + "\\s*;"),
+			new RegExp("uniform\\s+(?:float|vec[234]|mat4)\\s+" + key + "\\s*;"),
 			"\n#define " + key + " (" + expr + ")\n"
 		);
 	}
 	return body;
 }
 
+export const nearestPixel = `vec4 nearestPixel(sampler2D tex,vec2 point){
+     ivec2 size=textureSize(tex,0);
+     return texelFetch(tex,clamp(ivec2(point*vec2(size)),ivec2(0),size-1),0);
+    }`;
+const nearestSampler = `${nearestPixel}\n#define texture2D nearestPixel`;
+
 export function fragment({
 	bytes,
 	replace,
 	overlay = false,
+	nearest = false,
 }: {
 	bytes: Buffer;
 	replace?: Record<string, string>;
 	overlay?: boolean;
+	nearest?: boolean;
 }) {
 	let body = materialGlsl({ bytes, replace })
 		.replace(/vec2\s+vUv\s*=\s*uv0\s*;/g, "")
@@ -118,7 +127,7 @@ in vec2 vUv;
 out vec4 pixel;
 uniform vec4 qClock, qExtra, qDetail, qControl;
 #define gl_FragColor pixel
-#define texture2D texture
+${nearest ? nearestSampler : "#define texture2D texture"}
 ${body}`;
 }
 

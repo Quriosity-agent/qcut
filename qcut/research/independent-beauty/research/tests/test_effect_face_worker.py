@@ -1,4 +1,5 @@
 import io
+import struct
 import sys
 from pathlib import Path
 import unittest
@@ -6,13 +7,172 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from effect_face_worker import packet, serve
+from effect_face_worker import packet, read_layout, serve
 
 
 class EffectFaceTest(unittest.TestCase):
     def setUp(self):
         self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
                          metadata=dict(yaw=[1], pitch=[2]), rolls=[3])
+
+    def test_camera_preload_overlaps_empty_frames_without_mutating_pose(self):
+        from threading import Event
+        from unittest.mock import Mock, patch
+        from effect_face_worker import defer_camera
+
+        loading, release = Event(), Event()
+        head = Mock()
+
+        def load(module):
+            self.assertEqual(module, "cv2")
+            loading.set()
+            self.assertTrue(release.wait(5))
+
+        with patch("importlib.import_module", side_effect=load):
+            try:
+                pending = defer_camera(heads=(head,))
+                self.assertTrue(loading.wait(5))
+                self.assertFalse(pending.done())
+                head.prepare.assert_not_called()
+            finally:
+                release.set()
+            pending.result(timeout=5)
+        head.prepare.assert_called_once_with()
+
+    def test_deferred_layout_preserves_the_first_frame_command(self):
+        for flags in (v for v in range(32) if v & 6 != 6):
+            data = io.BytesIO(struct.pack("<HHB", 1080, 1920, flags) + b"S")
+            self.assertEqual(read_layout(source=data), (1080, 1920, {
+                "timeline": bool(flags & 1), "lumi": bool(flags & 2),
+                "continuous_detection": bool(flags & 4), "multi_face": bool(flags & 8),
+                "landmarks_only": bool(flags & 16),
+            }))
+            self.assertEqual(data.read(), b"S")
+        self.assertIsNone(read_layout(source=io.BytesIO()))
+
+    def test_track_header_negotiation_requires_both_landmark_slots(self):
+        for flags in (32, 48, 62, 64):
+            with self.assertRaisesRegex(ValueError, "flags"):
+                read_layout(source=io.BytesIO(struct.pack("<HHB", 4, 4, flags)))
+        _, _, layout = read_layout(source=io.BytesIO(struct.pack("<HHB", 4, 4, 60)))
+        self.assertTrue(all(layout[k] for k in ("multi_face", "landmarks_only", "continuous_detection", "track_ids")))
+
+    def test_scene_layout_and_cold_flags_agree_without_consuming_the_first_frame(self):
+        from effect_face_worker import scene_flag
+        for slot, scene in enumerate(("sprite", "vertical", "portrait"), start=1):
+            tag = slot << 6
+            source = io.BytesIO(struct.pack("<HHB", 1080, 1920, tag | 3) + b"F")
+            _, _, layout = read_layout(source=source)
+            self.assertEqual(layout["scene"], scene)
+            self.assertEqual(scene_flag(flags=["--scene-camera", scene]), scene)
+            self.assertEqual(source.read(), b"F")
+            for invalid in (0, 1, 2, 7, 19, 35):
+                with self.assertRaisesRegex(ValueError, "flags"):
+                    read_layout(source=io.BytesIO(struct.pack("<HHB", 640, 480, tag | invalid)))
+        for extra in ([], ["invalid"], ["sprite", "--scene-camera", "vertical"]):
+            with self.assertRaisesRegex(ValueError, "scene camera"):
+                scene_flag(flags=["--scene-camera", *extra])
+
+    def test_portrait_detector_matches_the_authored_blit(self):
+        from effect_face_worker import effect_algorithm_size
+        for width, height, expected in [(480, 640, (350, 467)), (1080, 1920, (262, 467)),
+                                        (224, 440, (224, 440)), (360, 960, (240, 640))]:
+            self.assertEqual(effect_algorithm_size(width=width, height=height, lumi=True, portrait=True), expected)
+
+    def test_slot_tags_can_accompany_full_camera_samples(self):
+        _, _, layout = read_layout(source=io.BytesIO(struct.pack("<HHB", 16, 24, 43)))
+        self.assertTrue(layout["multi_face"] and layout["track_ids"] and layout["lumi"])
+        self.assertFalse(layout["landmarks_only"])
+
+    def test_landmarks_only_layout_does_not_load_camera_geometry(self):
+        from unittest.mock import Mock, patch
+        from effect_face_worker import main
+
+        source = io.BytesIO(struct.pack("<HHB", 1, 1, 19) + b"F" + bytes(4))
+        sink = io.BytesIO()
+        with patch.object(sys, "argv", ["worker", "0", "0", "/unused", "--managed-frames",
+                                        "--await-layout", "--face-camera"]), \
+                patch.object(sys, "stdin", buffer=source), patch.object(sys, "stdout", buffer=sink), \
+                patch("effect_face_worker.reader", return_value=Mock(return_value=None)) as build, \
+                patch("effect_face_worker.prepare_camera"), \
+                patch("effect_face_worker.specialized_models", return_value=False), \
+                patch("effect_face_camera.load_camera") as load:
+            main()
+        load.assert_not_called()
+        self.assertEqual(sink.getvalue(), bytes(216 * 4))
+        self.assertTrue(build.call_args.kwargs["lumi"])
+        self.assertTrue(build.call_args.kwargs["timeline"])
+        self.assertNotIn("landmarks_only", build.call_args.kwargs)
+
+    def test_managed_files_never_mix_with_the_base_runtime(self):
+        from tempfile import TemporaryDirectory
+        from effect_face_alignment import MODEL_SHA256
+        from effect_face_camera import CALIBRATION
+        from effect_face_ssd import MODEL_FILENAME
+        from effect_face_worker import managed_face_root
+
+        flag = "--effect-models"
+        self.assertIsNone(managed_face_root(flags=["--face-camera"]))
+        with TemporaryDirectory() as folder:
+            pack = Path(folder) / "models"
+            pack.mkdir()
+            args = [flag, str(pack)]
+            for invalid in ([flag], [flag, "relative"], args * 2, args):
+                with self.subTest(flags=invalid), self.assertRaises(ValueError):
+                    managed_face_root(flags=invalid)
+            (pack / CALIBRATION).touch()
+            with self.assertRaises(ValueError):
+                managed_face_root(flags=args)
+            for filename, _ in MODEL_SHA256.values():
+                (pack / filename).touch()
+            with self.assertRaises(ValueError):
+                managed_face_root(flags=args)
+            (pack / MODEL_FILENAME).touch()
+            self.assertEqual(managed_face_root(flags=args), pack)
+            alias = Path(folder) / "alias"
+            alias.symlink_to(pack, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                managed_face_root(flags=[flag, str(alias)])
+            (pack / CALIBRATION).unlink()
+            (pack / CALIBRATION).symlink_to(pack / MODEL_FILENAME)
+            with self.assertRaises(ValueError):
+                managed_face_root(flags=args)
+
+    def test_managed_capture_uses_separate_models_for_direct_and_deferred_poses(self):
+        from unittest.mock import Mock, patch
+        from effect_face_worker import main
+
+        for deferred in (False, True):
+            flags = ["--managed-frames", "--face-camera", "--effect-models", "/models"]
+            data = b"F" + bytes(4)
+            if deferred:
+                flags.append("--await-layout")
+                data = struct.pack("<HHB", 1, 1, 0) + data
+            root = Path("/runtime/research")
+            with self.subTest(deferred=deferred), \
+                    patch.object(sys, "argv", ["worker", "1", "1", str(root), *flags]), \
+                    patch.object(sys, "stdin", buffer=io.BytesIO(data)), \
+                    patch.object(sys, "stdout", buffer=io.BytesIO()), \
+                    patch("effect_face_worker.reader", return_value=Mock(return_value=None)) as build, \
+                    patch("effect_face_worker.managed_face_root", return_value=Path("/models")), \
+                    patch("effect_face_worker.capture_models", return_value=(Mock(), {})) as capture, \
+                    patch("effect_face_worker.prepare_camera"), \
+                    patch("effect_face_camera.load_camera", return_value=None) as load:
+                main()
+            self.assertEqual(load.call_args.kwargs["root"], Path("/models"))
+            self.assertEqual(build.call_args.kwargs["root"], root)
+            self.assertEqual(build.call_args.kwargs["model_root"], Path("/models"))
+            if deferred:
+                capture.assert_called_once_with(root=Path("/models"))
+            else:
+                capture.assert_not_called()
+
+    def test_deferred_layout_rejects_bad_sizes_and_ambiguous_detector_modes(self):
+        for layout in ((0, 1080, 0), (4097, 1, 0), (1920, 1081, 0), (1, 1, 6), (1, 1, 22), (1, 1, 32)):
+            with self.subTest(layout=layout), self.assertRaises(ValueError):
+                read_layout(source=io.BytesIO(struct.pack("<HHB", *layout)))
+        with self.assertRaises(EOFError):
+            read_layout(source=io.BytesIO(bytes(4)))
 
     def test_pixels_pose_and_loss(self):
         results = iter([self.face, None])
@@ -65,6 +225,44 @@ class TrackedPropsTest(unittest.TestCase):
     def detector_for(self, *, timeline):
         from effect_face_worker import reader
         return reader(root=Path("/unused/research"), width=100, height=100, timeline=timeline)
+
+    def test_first_empty_capture_prepares_once_across_resets_and_joins_before_pose(self):
+        from unittest.mock import patch
+        from effect_face_worker import reader
+
+        with patch("effect_face_worker.defer_camera") as defer:
+            detect = reader(root=Path("/unused/research"), width=100, height=100, warm_camera=True)
+            self.assertIsNone(detect(rgba=self.rgba))
+            defer.assert_called_once_with(heads=())
+            defer.return_value.result.assert_not_called()
+            detect.reset()
+            self.assertIsNone(detect(rgba=self.rgba))
+            self.assertIsNotNone(detect(rgba=self.rgba))
+            self.assertIsNotNone(detect(rgba=self.rgba))
+            defer.assert_called_once()
+            defer.return_value.result.assert_called_once_with()
+
+    def test_visible_first_frame_and_ordinary_landmarks_do_not_start_background_work(self):
+        from unittest.mock import patch
+        from effect_face_worker import reader
+
+        with patch("effect_face_worker.defer_camera") as defer:
+            self.assertIsNone(self.detector_for(timeline=False)(rgba=self.rgba))
+            detect = reader(root=Path("/unused/research"), width=100, height=100,
+                            warm_camera=True, timeline=True)
+            self.assertIsNotNone(detect(rgba=self.rgba))
+            defer.assert_not_called()
+
+    def test_camera_initialization_failure_surfaces_on_first_face(self):
+        from unittest.mock import patch
+        from effect_face_worker import reader
+
+        with patch("effect_face_worker.defer_camera") as defer:
+            defer.return_value.result.side_effect = ImportError("camera unavailable")
+            detect = reader(root=Path("/unused/research"), width=100, height=100, warm_camera=True)
+            self.assertIsNone(detect(rgba=self.rgba))
+            with self.assertRaisesRegex(ImportError, "camera unavailable"):
+                detect(rgba=self.rgba)
 
     def test_video_keeps_pose_history_and_reacquires_at_detector_tick(self):
         from body_face_policy import RejectedVideoFace
@@ -241,6 +439,40 @@ class MultiFaceTest(unittest.TestCase):
                          metadata=dict(yaw=[1], pitch=[2]), rolls=[3], identifier=4)
         self.other = {**self.face, "identifier": 7, "rolls": [5]}
 
+    def test_lumi_single_output_advances_hidden_cameras_and_drops_lost_ids(self):
+        from unittest.mock import Mock
+
+        class Camera:
+            def __call__(self, *, points):
+                self.age = 0 if points is None else self.age + 1
+                return np.full(12, self.age)
+
+        peers = [{**self.other, "identifier": i} for i in range(5, 9)]
+        group = {**self.face, "camera_peers": peers}
+        last = peers[-1]
+        detect = Mock(side_effect=[group, group, last, self.face, last, None, last, group, last])
+        frame = b'F' + bytes(4)
+        source = io.BytesIO(frame * 8 + b'R' + frame)
+        sink = io.BytesIO()
+        serve(source=source, sink=sink, width=1, height=1, detect=detect, camera=Camera(),
+              managed=True, lumi=True)
+        stride = 228 * 4
+        raw = sink.getvalue()
+        self.assertEqual(len(raw), stride * 9 + 1)
+        self.assertEqual(raw[8*stride:8*stride+1], b'R')
+        data = np.frombuffer(raw[:8*stride] + raw[-stride:], "<f4").reshape(9, 228)
+        np.testing.assert_array_equal(data[:, 216], [1, 2, 3, 1, 1, 0, 1, 1, 1])
+        np.testing.assert_array_equal(data[:, 215], [3, 3, 5, 3, 5, 0, 5, 3, 5])
+        detect.reset.assert_called_once_with()
+
+    def test_single_output_rejects_duplicate_or_excess_camera_peers(self):
+        for peers in [[self.face], [{**self.face, "identifier": i} for i in range(5, 10)]]:
+            sink = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, "slots"):
+                serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1, lumi=True,
+                      camera=lambda **_: None, detect=lambda **_: {**self.face, "camera_peers": peers})
+            self.assertFalse(sink.getvalue())
+
     def test_secondary_keeps_camera_on_promotion_and_resets_on_managed_reuse(self):
         from unittest.mock import Mock
 
@@ -276,6 +508,43 @@ class MultiFaceTest(unittest.TestCase):
         for width, height, expected in [(960, 640, (640, 426)), (1024, 768, (640, 480)),
                                         (1920, 1080, (640, 360)), (1080, 1920, (360, 640))]:
             self.assertEqual(effect_algorithm_size(width=width, height=height, lumi=True, multi_face=True), expected)
+
+    def test_tagged_slots_follow_promotion_without_reusing_zero_as_an_empty_slot(self):
+        first = {**self.face, "identifier": 0}
+        second = {**self.other, "identifier": 4}
+        subjects = iter([[first, second], [second], []])
+        sink = io.BytesIO()
+        serve(source=io.BytesIO(bytes(12)), sink=sink, width=1, height=1,
+              detect=lambda **_: next(subjects), multi_face=True, track_ids=True)
+        a = packet(result=first, width=1, height=1)
+        b = packet(result=second, width=1, height=1)
+        self.assertEqual(sink.getvalue(), struct.pack("<II", 1, 5) + a + b
+                         + struct.pack("<II", 5, 0) + b + bytes(len(a)) + bytes(8 + 2 * len(a)))
+
+    def test_rejects_unsupported_tracking_layouts_without_writing_partial_packets(self):
+        for options in (dict(), dict(camera=lambda **_: None),
+                        dict(multi_face=True, encode=lambda _: b"")):
+            sink = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, "protocol"):
+                serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+                      detect=lambda **_: [self.face], track_ids=True, **options)
+            self.assertEqual(sink.getvalue(), b"")
+        for ident in (-1, 0xffffffff):
+            sink = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, "identifiers"):
+                serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+                      detect=lambda **_: [{**self.face, "identifier": ident}], multi_face=True, track_ids=True)
+            self.assertEqual(sink.getvalue(), b"")
+
+    def test_tagged_camera_keeps_its_pose_and_padded_second_record(self):
+        sink = io.BytesIO()
+        pose = np.arange(12, dtype=np.float32)
+        serve(source=io.BytesIO(bytes(4)), sink=sink, width=1, height=1,
+              detect=lambda **_: [self.other], multi_face=True, track_ids=True,
+              camera=lambda **_: pose)
+        tag = struct.pack("<II", 8, 0)
+        first = packet(result=self.other, width=1, height=1)
+        self.assertEqual(sink.getvalue(), tag + first + pose.tobytes() + bytes(228 * 4))
 
     def test_without_camera_or_secondary(self):
         sink = io.BytesIO()

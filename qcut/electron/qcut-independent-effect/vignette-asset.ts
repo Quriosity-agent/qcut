@@ -1,3 +1,4 @@
+import type { EffectSelection } from "./availability.js";
 import { availableVision } from "./vision-session.js";
 import { availableTemplates } from "./multi-input-material.js";
 import { availableLumi } from "./lumi-material.js";
@@ -26,30 +27,33 @@ async function maskPng({
 		sha256: EXPECTED_PNG,
 	});
 }
-export async function discoverIndependentEffects() {
-	const [masks, ramps, plates, sequences, lumi, templates, vision] =
-		await Promise.all([
-			Promise.all(
+export async function discoverIndependentEffects(
+	selection: EffectSelection = {}
+) {
+	const { effectIds, signal } = selection;
+	signal?.throwIfAborted();
+	const needsMask = !effectIds || effectIds.has(VIGNETTE.effectId);
+	const masks = needsMask
+		? await Promise.all(
 				["9-16", "3-4", "1-1", "4-3", "16-9"].map((ratio) =>
-					maskPng({ name: ratio + ".png" })
+					maskPng({ name: ratio + ".png", signal })
 				)
-			),
-			availableRamps(),
-			availablePlates(),
-			availableSequences(),
-			availableLumi(),
-			availableTemplates(),
-			availableVision(),
-		]);
-	return independentEffectLibrary({
-		templates,
-		vision,
-		lumi,
-		vignetteInstalled: masks.every(Boolean),
-		sequences,
-		plates,
-		ramps,
+			)
+		: [];
+	const library = independentEffectLibrary({
+		vignetteInstalled: needsMask && masks.every(Boolean),
+		ramps: await availableRamps(selection),
+		plates: await availablePlates(selection),
+		sequences: await availableSequences(selection),
+		lumi: await availableLumi(selection),
+		templates: await availableTemplates(selection),
+		vision: await availableVision(selection),
 	});
+	if (!effectIds) return library;
+	return {
+		...library,
+		effects: library.effects.filter(({ effectId }) => effectIds.has(effectId)),
+	};
 }
 export async function decodeVignette({
 	width,

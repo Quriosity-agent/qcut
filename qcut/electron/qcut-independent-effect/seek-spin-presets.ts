@@ -142,4 +142,61 @@ export const SEEK_SPIN_PRESETS = [
 			},
 		],
 	},
+	{
+		"family": "seek",
+		"kind": "glare-spin",
+		"effectId": "7399491817907014946",
+		"name": "眩光旋移",
+		"resourceId": "7195791460032057912",
+		"packageHash": "4df2df27627c4d888c44a124a4d271dd",
+		"category": "7728",
+		"vip": true,
+		"slider": "effects_adjust_rotate",
+		"defaultValue": 1,
+		"secondarySlider": "effects_adjust_size",
+		"secondaryDefault": 0.5,
+		"extraControls": [
+			{
+				"key": "effects_adjust_range",
+				"defaultValue": 0.7,
+			},
+			{
+				"key": "effects_adjust_luminance",
+				"defaultValue": 0.4,
+			},
+			{
+				"key": "effects_adjust_speed",
+				"defaultValue": 0.5,
+			},
+			{
+				"key": "effects_adjust_horizontal_shift",
+				"defaultValue": 0.33,
+			},
+		],
+		"fragment": {
+			"file": "zoom/xshader/fshader.frag",
+			"size": 3214,
+			"sha256":
+				"0762c8a7fe48f065d499624cff9bddb00c23031f470df23f639567b244318b15",
+		},
+		"stages": [
+			{
+				"file": "rotateBlur/xshader/fshader.frag",
+				"size": 3960,
+				"sha256":
+					"3f3b4602debc74cf6593b1be4b2c79917c78a4ef5b5a9a19c3fb65d15a29ac8f",
+			},
+		],
+		"textures": [
+			{
+				"file": "rotateBlur/image/filter.png",
+				"size": 203366,
+				"sha256":
+					"83417091f21534e57481736b1adf5ba2a3e2aa1b21caa3d38e998ffbde13e78d",
+				"name": "filter.png",
+				"width": 512,
+				"height": 512,
+			},
+		],
+	},
 ] as const;

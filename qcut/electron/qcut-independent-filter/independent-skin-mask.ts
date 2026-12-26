@@ -1,5 +1,6 @@
 import { managedFeaturePath } from "../model-manager/paths.js";
 import { spawn } from "node:child_process";
+import type { Socket } from "node:net";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
@@ -62,6 +63,17 @@ function workerPaths({ v50, scene }: { v50: boolean; scene: boolean }) {
 	return { runtime, python, script };
 }
 
+export function portraitWorkerFiles() {
+	const { python, script } = workerPaths({ scene: true, v50: false });
+	const root = managedFeaturePath({ feature: "filter-scenes" });
+	return [
+		python,
+		script,
+		join(root, "portrait-v15.onnx"),
+		join(root, "portrait-v15-fc.f32"),
+	];
+}
+
 export function decodeMaskHeader({
 	header,
 	sky = false,
@@ -94,7 +106,14 @@ export function startSkinWorker({
 	short: 128 | 192 | 320 | 360;
 	paths?: ReturnType<typeof workerPaths>;
 	timeoutMs?: number;
-	backend?: "cpu" | "coreml" | "v50" | "portrait" | "portrait-effect" | "sky";
+	backend?:
+		| "cpu"
+		| "coreml"
+		| "v50"
+		| "portrait"
+		| "portrait-binary"
+		| "portrait-effect"
+		| "sky";
 	swing?: boolean;
 	warmSwing?: boolean;
 	maskProvider?: FilterSkinProvider;
@@ -110,9 +129,12 @@ export function startSkinWorker({
 		throw new Error(
 			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
 		);
+	if (backend === "portrait-binary" && short !== 128)
+		throw new RangeError("Expected a 128 silhouette blit.");
 	if (backend === "portrait-effect" && short !== 360)
 		throw new RangeError("Expected a 360 portrait effect blit.");
 	const scene =
+		backend === "portrait-binary" ||
 		backend === "portrait" ||
 		backend === "portrait-effect" ||
 		backend === "sky";
@@ -226,6 +248,12 @@ export function startSkinWorker({
 		}
 	});
 	return {
+		setIdle({ idle }: { idle: boolean }) {
+			const method = idle ? "unref" : "ref";
+			child[method]();
+			for (const stream of [child.stdin, child.stdout, child.stderr])
+				(stream as Partial<Socket>)[method]?.();
+		},
 		get failed() {
 			return Boolean(failed);
 		},
