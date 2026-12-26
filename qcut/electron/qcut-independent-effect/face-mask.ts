@@ -1,3 +1,4 @@
+import { fanLayers } from "./face-fan.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import { alternatingGlow } from "./face-fill-glow.js";
 import { sunglasses } from "./face-fill.js";
@@ -10,6 +11,7 @@ import { seekFaceTime, type SeekFaceProfile } from "./seek-face.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import {
 	faceGeometry,
+	singleFaceIndices,
 	crowdSurface,
 	faceSurfaceVertex,
 	surfacePacket,
@@ -28,7 +30,8 @@ import {
 export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-mask";
 	lumiFill?: true;
-	layout: "glitter" | "blossom" | "shades" | "alternating";
+	projection?: "base";
+	layout: "glitter" | "blossom" | "shades" | "alternating" | "fan";
 	cubes?: readonly EffectAsset[];
 	mesh: EffectAsset;
 	scripts: readonly EffectAsset[];
@@ -66,6 +69,7 @@ export async function maskAssets({
 		cubes,
 		scripts: files.slice(0, profile.scripts.length),
 		geometry: faceGeometry({ bytes: mesh, crowd: true }),
+		repeatFirst: profile.lumiFill && singleFaceIndices({ bytes: mesh }),
 		shaders: material.slice(0, profile.shaders.length),
 		images: material.slice(profile.shaders.length, imageEnd),
 	};
@@ -211,7 +215,11 @@ export async function openFaceMask({
 			})
 		)
 	);
-	if (profile.lumiFill) premultiplyRgba({ pixels: images });
+	if (profile.lumiFill)
+		premultiplyRgba({
+			pixels: images,
+			rounding: profile.projection ? "byte" : "nearest",
+		});
 	const blossom = profile.layout === "blossom";
 	const streams = blossom
 		? await openTextureSequences({
@@ -222,7 +230,9 @@ export async function openFaceMask({
 				speed: 0.5 + 1.5 * controls[3],
 			})
 		: undefined;
+	let sample: FacePropSample | null = null;
 	const surface = {
+		current: () => sample,
 		graph,
 		width,
 		height,
@@ -244,7 +254,9 @@ export async function openFaceMask({
 			scale: 0.3,
 		});
 		blossomMaterial({ ...surface, coverage });
-	} else if (profile.layout === "alternating")
+	} else if (profile.layout === "fan")
+		fanLayers({ ...surface, animation: assets.scripts[0] });
+	else if (profile.layout === "alternating")
 		alternatingGlow({ ...surface, animation: assets.scripts[0] });
 	else if (profile.layout === "shades") sunglasses(surface);
 	else glitterMaterial(surface);
@@ -280,10 +292,14 @@ export async function openFaceMask({
 			...graph.geometry,
 		],
 		prepare: async ({ input, seconds, duration }) => {
-			const sample = await readFace({ input, seconds });
+			sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
 			const vertices = sample?.points.length
-				? surfacePacket({ sample, crowd: true })
+				? surfacePacket({
+						sample,
+						crowd: true,
+						repeatFirst: assets.repeatFirst,
+					})
 				: empty;
 			const timing = graph.timing({ time: seconds, seconds, duration });
 			const packets = [timing, Buffer.from([1]), vertices];
