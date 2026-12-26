@@ -8,7 +8,6 @@ export interface AvatarFrame {
 	camera: number[];
 	expressions: Float32Array;
 	acquired: boolean;
-	points: [];
 }
 
 const packetSize = (1 + 12 + 52) * Float32Array.BYTES_PER_ELEMENT;
@@ -35,7 +34,6 @@ export function decodeAvatar({ bytes }: { bytes: Buffer }): AvatarFrame | null {
 		camera,
 		expressions: Float32Array.from(weights),
 		acquired: state === 1,
-		points: [],
 	};
 }
 
