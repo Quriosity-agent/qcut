@@ -58,6 +58,7 @@ export function packEntries({
 			return registry.support.filter(
 				({ id }) => id === "effect-liquify-topology"
 			);
+		case "effect-avatar":
 		case "effect-detail":
 		case "effect-focus":
 		case "effect-body":
@@ -139,6 +140,7 @@ export function ensureFeature({
 		"effect-detail": 1,
 		"effect-liquify": 1,
 		"effect-mesh": 1,
+		"effect-avatar": 1,
 		"effect-body": 2,
 	};
 	if (entries.length !== counts[feature])
