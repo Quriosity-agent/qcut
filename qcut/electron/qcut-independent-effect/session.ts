@@ -54,11 +54,13 @@ export function startSceneClock({
 }
 
 export async function openEffectSession({
+	forwardOnly = false,
 	initialFrame = "native",
 	settings,
 	signal,
 }: SceneStart & {
 	settings: EffectSessionSettings;
+	forwardOnly?: boolean;
 	signal: AbortSignal;
 }): Promise<EffectSession> {
 	signal.throwIfAborted();
@@ -67,6 +69,7 @@ export async function openEffectSession({
 		resolveEffectSettings(settings);
 	if (profile.family === "face-prop" || profile.family === "portrait-effect")
 		return openVisionSession({
+			forwardOnly,
 			cameraLibrary:
 				profile.family === "face-prop" || requiresBodyCamera({ profile })
 					? await faceCameraLibrary()
