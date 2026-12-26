@@ -240,6 +240,19 @@ export function layerGraph({
 			if (!Number.isInteger(ref) || ref > passes.length || ref < -16)
 				throw new RangeError("Invalid layer reference.");
 		}
+		const background = pass.inputs.qParticleBase;
+		if (background !== undefined) {
+			const base = passes[background - 1];
+			if (
+				!base ||
+				pass.depthClear !== "particles" ||
+				base.clockSize ||
+				(base.width ?? width) !== (pass.width ?? width) ||
+				(base.height ?? height) !== (pass.height ?? height)
+			) {
+				throw new RangeError("Invalid particle background.");
+			}
+		}
 		const stage: LayerStage = { ...pass, clockSlot: slot };
 		if (
 			pass.depthClear !== undefined &&
