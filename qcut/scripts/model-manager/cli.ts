@@ -8,12 +8,13 @@ import {
 } from "../../electron/model-manager/manager";
 import {
 	modelFeatures,
+	includesModelPack,
 	needsBeautyRuntime,
 } from "../../electron/model-manager/paths";
 
 const usage = [
 	"bun scripts/model-manager/cli.ts list",
-	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|filter-v51|filter-scenes|effect-face|beauty-runtime> [--offline]",
+	"bun scripts/model-manager/cli.ts check|prepare <all|shot-split|body-photo|filter-v50|filter-v51|filter-scenes|effect-face|effect-body|beauty-runtime> [--offline]",
 	"bun scripts/model-manager/cli.ts get <model-id> [--offline]",
 ].join("\n");
 
@@ -41,8 +42,7 @@ async function run({ args }: { args: string[] }) {
 		throw new Error("Managed filter and effect runtimes require macOS.");
 	const selected = features.filter(
 		(feature) =>
-			key === feature ||
-			(requiresBeauty && feature === "beauty-runtime") ||
+			includesModelPack({ selected: key, feature }) ||
 			(key === "all" &&
 				(mac ||
 					(feature !== "beauty-runtime" && !needsBeautyRuntime({ feature }))))
