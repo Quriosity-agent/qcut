@@ -1,8 +1,9 @@
+import hashlib
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -17,6 +18,27 @@ class EffectAlignmentTest(unittest.TestCase):
     @staticmethod
     def probabilities(*values):
         return np.asarray(values, np.float32).reshape(1, 1, 1, -1)
+
+    def test_verified_head_compiles_once_without_reopening_the_model(self):
+        data = b"test model"
+        model = ("test.onnx", hashlib.sha256(data).hexdigest())
+        with tempfile.TemporaryDirectory() as folder, patch.dict(MODEL_SHA256, {"seed120": model}), \
+                patch("effect_face_alignment.cpu_session") as create:
+            root = Path(folder)
+            (root / model[0]).write_bytes(data)
+            head = EffectFaceHead(root=root, key="seed120")
+            (root / model[0]).write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                head.infer(tensor=np.array([0]))
+            create.assert_not_called()
+            create.return_value.run.return_value = [
+                np.zeros((1, 1, 1, 212), np.float32), self.probabilities(1, 0),
+                self.probabilities(0), self.probabilities(0),
+            ]
+            head.infer(tensor=np.zeros((1, 120, 120, 3), np.int16))
+            head.prepare()
+            create.assert_called_once_with(data=data, optimize=True)
+            self.assertIsNone(head._model)
 
     def test_different_seed_and_tracking_probability_gates(self):
         for seed, values in ((True, [.9, .1]), (False, [.15, .6, .25])):
