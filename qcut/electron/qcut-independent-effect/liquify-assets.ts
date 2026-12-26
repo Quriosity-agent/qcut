@@ -13,7 +13,13 @@ export interface LiquifyProfile
 	kind: "face-liquify";
 	requiresMatte: false;
 	stretch?: boolean;
-	scene: { size: number; sha256: string };
+	overlay?: "drops";
+	scene: {
+		size: number;
+		sha256: string;
+		directory?: "AmazingFeature_reshape";
+		secondProgram?: 1 | 2;
+	};
 }
 export const faceVertices = 2270;
 export const interiorVertices = 1454;
@@ -50,10 +56,12 @@ function numericArray({
 	bytes,
 	name,
 	limit,
+	occurrence = 0,
 }: {
 	bytes: Buffer;
 	name: string;
 	limit: number;
+	occurrence?: number;
 }) {
 	let cursor = 0;
 	while (cursor < bytes.length) {
@@ -72,6 +80,11 @@ function numericArray({
 		const count = bytes.readUInt32LE(cursor + 8);
 		let offset = cursor + 12;
 		if (count < 1 || count > limit || count * 16 > bytes.length - offset) break;
+		if (occurrence > 0) {
+			occurrence--;
+			cursor = offset + count * 16;
+			continue;
+		}
 		const data = new Float32Array(count);
 		for (let i = 0; i < count; i++) {
 			const type = bytes.readUInt32LE(offset + 4);
@@ -89,11 +102,18 @@ function numericArray({
 	}
 	throw new Error("Missing or truncated face scene payload.");
 }
-export function liquifyScene({ bytes }: { bytes: Buffer }) {
+export function liquifyActions({
+	bytes,
+	occurrence = 0,
+}: {
+	bytes: Buffer;
+	occurrence?: number;
+}) {
 	if (bytes.length > sceneLimit) throw new Error("Oversized face scene.");
 	const actions = numericArray({
 		bytes,
 		name: "FS_V6Params_",
+		occurrence,
 		limit: maxSteps * actionStride,
 	});
 	if (actions.length % actionStride)
@@ -116,6 +136,10 @@ export function liquifyScene({ bytes }: { bytes: Buffer }) {
 		)
 			throw new Error("Invalid liquify action.");
 	}
+	return actions;
+}
+export function liquifyScene({ bytes }: { bytes: Buffer }) {
+	const actions = liquifyActions({ bytes });
 	const layout = numericArray({ bytes, name: "FDV6_Indices", limit: 13416 });
 	if (
 		layout.length !== 13416 ||
@@ -141,7 +165,7 @@ export async function liquifyAssets({
 		readEffectAsset({
 			effectId: profile.effectId,
 			packageHash: profile.packageHash,
-			segments: ["AmazingFeature", "main.scene"],
+			segments: [profile.scene.directory ?? "AmazingFeature", "main.scene"],
 			...profile.scene,
 			signal,
 		}),
@@ -153,6 +177,12 @@ export async function liquifyAssets({
 		return null;
 	return {
 		...liquifyScene({ bytes: scene }),
+		secondary: profile.scene.secondProgram
+			? liquifyActions({
+					bytes: scene,
+					occurrence: profile.scene.secondProgram,
+				})
+			: undefined,
 		triples: subdivision({ bytes: table }),
 		stretch: profile.stretch ? readStretchRig({ bytes: scene }) : undefined,
 	};
