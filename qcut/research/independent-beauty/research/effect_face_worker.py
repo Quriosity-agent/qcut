@@ -176,7 +176,10 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                     "algorithm_size": size}
 
         if not multi_face:
-            return subject(0)
+            primary = subject(0)
+            if lumi and len(published) > 1:
+                primary["camera_peers"] = [subject(i) for i in range(1, len(published))]
+            return primary
         indices = range(len(published))
         if len(published) > 2:
             def area(i):
@@ -187,6 +190,32 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
 
     detect.reset = sequence.reset
     return detect
+
+
+def tracked_packets(*, subjects, cameras, camera, width, height, count):
+    from body_face_slots import FACE_SLOT_COUNT
+
+    # Lumi solves published faces before selecting a drawing slot. A face promoted
+    # without an empty frame already has a filtered pose, even with one sprite.
+    limit = FACE_SLOT_COUNT if count == 1 else count
+    if len(subjects) > limit or len({s["identifier"] for s in subjects}) != len(subjects):
+        raise ValueError("invalid effect face slots")
+    active = {}
+    packets = []
+    for face in subjects:
+        identifier = face["identifier"]
+        tracker = cameras.get(identifier)
+        if tracker is None and camera is not None:
+            tracker = copy(camera)
+            tracker(points=None)
+        active[identifier] = tracker
+        encoded = packet(result=face, width=width, height=height, camera=tracker)
+        if len(packets) < count:
+            packets.append(encoded)
+    if len(packets) < count:
+        blank = packet(result=None, width=width, height=height, camera=camera)
+        packets.extend([blank] * (count - len(packets)))
+    return active, b"".join(packets)
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False):
@@ -217,27 +246,13 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
             raise EOFError("truncated effect frame")
         rgba = np.frombuffer(data, np.uint8).reshape(h, w, 4)
         result = detect(rgba=rgba)
-        if multi_face:
-            # Slot 1 can move to slot 0 without losing its camera history.
-            # Copies share immutable calibration but own their solver state.
+        if multi_face or (lumi and camera is not None):
             subjects = result or []
-            active = {}
-            packets = []
-            for face in subjects:
-                identifier = face["identifier"]
-                if identifier in active or len(active) >= 2:
-                    raise ValueError("invalid effect face slots")
-                tracker = cameras.get(identifier)
-                if tracker is None and camera is not None:
-                    tracker = copy(camera)
-                    tracker(points=None)
-                active[identifier] = tracker
-                packets.append(packet(result=face, width=width, height=height, camera=tracker))
-            cameras = active
-            if len(packets) < 2:
-                blank = packet(result=None, width=width, height=height, camera=camera)
-                packets.extend([blank] * (2 - len(packets)))
-            sink.write(b"".join(packets))
+            if result and not multi_face:
+                subjects = [result, *result.get("camera_peers", ())]
+            cameras, encoded = tracked_packets(subjects=subjects, cameras=cameras, camera=camera,
+                                                width=width, height=height, count=2 if multi_face else 1)
+            sink.write(encoded)
         else:
             current = result.get("identifier") if result is not None else None
             # A different slot can take over without an intervening empty frame.
