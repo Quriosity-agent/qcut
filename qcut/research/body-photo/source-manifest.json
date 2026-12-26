@@ -10,8 +10,8 @@
       "origin": "QCut lifecycle/source integration"
     },
     "README.md": {
-      "bytes": 2886,
-      "sha256": "6f3eff135cc67f2546b72de720ad2f9bf2ca992da945d74597082f6e39a1ef63",
+      "bytes": 2907,
+      "sha256": "a64c55c0ea4506a00a6adb2faa38605a98e364f0fa968b96ad03c0b746fed421",
       "origin": "QCut lifecycle/source integration"
     },
     "body/PHOTO-CONTROLS.md": {
@@ -581,6 +581,16 @@
       "bytes": 3245,
       "sha256": "daba103023933078aff3245dcafddaf7c09d0711040f4c112e9239550a078eed"
     },
+    "alignment_infer.py": {
+      "sourcePath": "engine-overrides/alignment_infer.py",
+      "bytes": 5802,
+      "sha256": "16d45442080ce26388fd0b3e3d9c24f653a9783a0d65d1293ff6fc4b99644c1f"
+    },
+    "alignment_sampling.py": {
+      "sourcePath": "engine-overrides/alignment_sampling.py",
+      "bytes": 3892,
+      "sha256": "ce534cd18c644a2a0794c8a0842c3f0dfa2beb1ba3e5e9ee91c9bc145307b913"
+    },
     "alignment_sequence.py": {
       "sourcePath": "engine-overrides/alignment_sequence.py",
       "bytes": 15248,
@@ -596,6 +606,11 @@
       "bytes": 16818,
       "sha256": "4936662e1c113f72398fc8dc65bc5fc3b0e955955d3a3d8983077be871a1d132"
     },
+    "face_detection.py": {
+      "sourcePath": "engine-overrides/face_detection.py",
+      "bytes": 2837,
+      "sha256": "bc8309dc645a06dd7c172a121d2465a36c02b80580d6e4a0540aebc7de2d01cc"
+    },
     "facefitting_infer.py": {
       "sourcePath": "engine-overrides/facefitting_infer.py",
       "bytes": 6316,
@@ -605,6 +620,11 @@
       "sourcePath": "engine-overrides/independent_pipeline.py",
       "bytes": 26940,
       "sha256": "b88454f22c1c9fa686109594bbc035c4464e539cdc497ed3fdd0d9f9868612af"
+    },
+    "independent_session_cache.py": {
+      "sourcePath": "engine-overrides/independent_session_cache.py",
+      "bytes": 2699,
+      "sha256": "00a6cb5c49921783a3f6ea786797cfd5d0e8b3a34fdb59e88b8fa46cd40581ae"
     }
   },
   "excluded": {
