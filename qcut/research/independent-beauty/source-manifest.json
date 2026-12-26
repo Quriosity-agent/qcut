@@ -2799,13 +2799,13 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 12246,
-			"sha256": "88ca1ab29e26c3a68e1c493aacb0336cb7458cd93f186d4e5301be95a76c484f"
+			"bytes": 13105,
+			"sha256": "810b6795197e165670d969b31bf8e333ee43b8c9e7a349487833b4a1d0eea244"
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 18730,
-			"sha256": "cb0db8a824e87adc6d02843162f7148ef976d1d16173f9dda94b688d684bdf0c"
+			"bytes": 22046,
+			"sha256": "a1708131f1a67f18fb614ff6c18ef118b47f049366757fb60b44b52162e72bb0"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -3850,6 +3850,13 @@
 				"research/tests/test_filter_scene_worker.py"
 			],
 			"reason": "Match single-round portrait crop padding at frame boundaries in the independent mask worker."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Load the private effect detector, tracking heads and calibration together from a separate managed directory. Keep the base runtime and alignment assets unchanged."
 		}
 	],
 	"sourceWorkingTreeStatus": [
