@@ -38,9 +38,11 @@ def packet(*, result, width, height, camera=None):
     return values.tobytes() + transform.tobytes()
 
 
-def effect_algorithm_size(*, width, height, lumi=False, multi_face=False):
+def effect_algorithm_size(*, width, height, lumi=False, multi_face=False, portrait=False):
     # Paired captures rotate the declared blit to match the canvas.
     min_width, min_height = (360, 640) if lumi else (128, 224)
+    if portrait:
+        min_width, min_height = 240, 467
     if multi_face and width > height:
         min_width, min_height = min_height, min_width
     if width <= min_width or height <= min_height:
@@ -106,7 +108,7 @@ def defer_camera(*, heads):
 
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
-           prepared=None, warm_camera=False, model_root=None, detail_root=None):
+           prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -158,7 +160,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
             self.detector, self.models = prepared or capture_models(root=model_root or root)
 
     sequence = EffectSequence(runtime=root.parent)
-    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face, portrait=portrait)
 
     cold = warm_camera and prepared is None
     pending = None
@@ -241,12 +243,12 @@ def track_header(subjects):
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
-          encode=None, track_ids=False):
+          encode=None, track_ids=False, portrait=False):
     if track_ids and (not multi_face or encode is not None):
         raise ValueError("tracked identifiers require the two-face landmark protocol")
     cameras = {}
     previous = None
-    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face, portrait=portrait)
     while True:
         command = source.read(1) if managed else b'F'
         if not command:
@@ -296,6 +298,18 @@ def validate_size(width, height):
         raise ValueError("invalid effect dimensions")
 
 
+_SCENES = (None, "sprite", "vertical", "portrait")
+
+
+def scene_flag(*, flags):
+    if "--scene-camera" not in flags:
+        return None
+    index = flags.index("--scene-camera") + 1
+    if flags.count("--scene-camera") != 1 or index >= len(flags) or flags[index] not in _SCENES[1:]:
+        raise ValueError("invalid scene camera")
+    return flags[index]
+
+
 def read_layout(*, source):
     import struct
 
@@ -306,9 +320,11 @@ def read_layout(*, source):
         raise EOFError("truncated capture layout")
     width, height, flags = struct.unpack("<HHB", data)
     validate_size(width, height)
-    if flags > 63 or flags & 6 == 6 or (flags & 32 and not flags & 8):
+    scene = _SCENES[flags >> 6]
+    if flags & 6 == 6 or (flags & 32 and not flags & 8) or (scene and (flags & 19) != 3):
         raise ValueError("invalid capture flags")
-    return width, height, dict(timeline=bool(flags & 1), lumi=bool(flags & 2),
+    return width, height, dict(**({"scene": scene} if scene else {}),
+                               timeline=bool(flags & 1), lumi=bool(flags & 2),
                                continuous_detection=bool(flags & 4), multi_face=bool(flags & 8),
                                landmarks_only=bool(flags & 16), **({"track_ids": True} if flags & 32 else {}))
 
@@ -357,13 +373,18 @@ def main():
         if layout is None:
             return
         w, h, options = layout
+        scene = options.pop("scene", None)
         if options.pop("landmarks_only"):
             camera_enabled = False
     else:
         w, h = map(int, sys.argv[1:3])
+        scene = scene_flag(flags=flags)
         options = dict(timeline="timeline" in flags, multi_face="--multi-face" in flags,
                        lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags)
         validate_size(w, h)
+    if scene and not (camera_enabled and options["lumi"] and options["timeline"]):
+        raise ValueError("scene capture requires a timeline camera")
+    portrait = scene == "portrait"
     camera = None
     if camera_enabled:
         from effect_face_camera import load_camera
@@ -373,12 +394,13 @@ def main():
             from effect_face_epnp import load_solver
 
             solve = load_solver(path=Path(flags[flags.index("--camera-library") + 1]))
-        camera = load_camera(root=model_root or root, width=w, height=h, solve=solve)
+        camera = load_camera(root=model_root or root, width=w, height=h, solve=solve,
+                             scene="sprite" if portrait else scene)
     track_ids = options.pop("track_ids", "--track-ids" in flags)
     warm_camera = camera is not None and "--managed-frames" in flags and "--await-layout" not in flags
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
-          multi_face=options["multi_face"], track_ids=track_ids, managed="--managed-frames" in flags, lumi=options["lumi"],
-          detect=reader(root=root, width=w, height=h, prepared=prepared, **options,
+          multi_face=options["multi_face"], track_ids=track_ids, portrait=portrait, managed="--managed-frames" in flags, lumi=options["lumi"],
+          detect=reader(root=root, width=w, height=h, prepared=prepared, portrait=portrait, **options,
                         warm_camera=warm_camera, model_root=model_root))
 
 
