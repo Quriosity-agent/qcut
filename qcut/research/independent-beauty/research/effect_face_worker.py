@@ -108,7 +108,7 @@ def defer_camera(*, heads):
 
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
-           prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False):
+           prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -119,6 +119,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     continuous_capture = specialized and (lumi or continuous_detection)
 
     detail = None
+    if mesh_root is not None and detail_root is None:
+        raise ValueError("effect mesh requires detail refinement")
     if detail_root is not None:
         if not (specialized and lumi and multi_face):
             raise ValueError("detail refinement requires a paired effect face layout")
@@ -126,17 +128,26 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         from extra_sampling import initialize_extra
 
         detail = DetailModel(root=root, folder=detail_root)
+        if mesh_root is not None:
+            from effect_mesh import MeshModel, seed_mesh
+            detail = MeshModel(root=root, folder=mesh_root, detail=detail, image_size=(width, height))
 
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
             super().accept(result=result, size=size)
+            if mesh_root is not None:
+                slot = next(i for i, value in enumerate(sequence.slots) if value is self)
             if self.new:
                 self.filter = FaceMetadata()
                 if detail is not None:
                     self.engine.detail = detail
-                    self.engine.state = initialize_extra(seed=self.points, size=size)
+                    initial = initialize_extra(seed=self.points, size=size)
+                    self.engine.state = (initial if mesh_root is None else
+                                         seed_mesh(primary=initial, size=size, seed=sequence.mesh_seeds.get(slot)))
             else:
                 self.pose = self.filter.update(result, size=size)
+                if mesh_root is not None:
+                    sequence.mesh_seeds[slot] = self.engine.state.seed
             if specialized:
                 from alignment_sequence import partial_effect_face
                 from effect_face_alignment import accept_effect
@@ -153,6 +164,10 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         continuous_detection = continuous_capture
         warmup_seed = timeline and not continuous_detection
         retry_on_loss = False
+
+        def reset(self):
+            super().reset()
+            self.mesh_seeds = {}
 
         def _load_models(self):
             if not specialized:
@@ -185,9 +200,12 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
 
         def subject(index):
             slot = published[index]
-            return {"faces": data["faces"][index:index+1], "rolls": data["rolls"][index:index+1],
+            value = {"faces": data["faces"][index:index+1], "rolls": data["rolls"][index:index+1],
                     "metadata": slot.pose, "identifier": slot.identifier, "camera_points": slot.points.copy(),
-                    "algorithm_size": size}
+                     "algorithm_size": size}
+            if mesh_root is not None:
+                value["vertices"] = slot.engine.state.vertices
+            return value
 
         if not multi_face:
             primary = subject(0)
@@ -347,15 +365,21 @@ def main():
     if "--detail-models" in flags:
         from effect_detail import detail_packet
 
+        encode = detail_packet
+        mesh_root = None
+        if len(flags) == 7 and flags[5] == "--mesh-models":
+            from effect_mesh import mesh_packet
+            encode, mesh_root = mesh_packet, flags[6]
+            flags = flags[:5]
         if (len(flags) != 5 or flags[:2] != ["--managed-frames", "--detail-models"]
                 or flags[3] != "--effect-models" or model_root is None):
             raise ValueError("paired detail and face model directories required")
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
-                        model_root=model_root, detail_root=flags[2])
+                        model_root=model_root, detail_root=flags[2], mesh_root=mesh_root)
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
-                     lumi=True, multi_face=True, managed=True, encode=detail_packet)
+                     lumi=True, multi_face=True, managed=True, encode=encode)
     prepared = None
     camera_enabled = "--face-camera" in flags
     if "--await-layout" in flags:
