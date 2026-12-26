@@ -2929,13 +2929,13 @@
 		},
 		{
 			"path": "research/effect_avatar.py",
-			"bytes": 12541,
-			"sha256": "a683ab4a6426529529ddd7ba25c07ca5a6424bfe043b47e5844ca46e82314cd5"
+			"bytes": 12458,
+			"sha256": "f7d1e7a66b664ddec1d3467f93237cfb089f18ecd489ced430988bb539ecb289"
 		},
 		{
 			"path": "research/tests/test_effect_avatar.py",
-			"bytes": 8156,
-			"sha256": "286bcd72d9beb94de5eb7ac421bf676f82bdc89f774fc9477c34cfec044f01b1"
+			"bytes": 8232,
+			"sha256": "ee8642f24c4a222c5176d8eb7ea25e15fab1f7acfd706cbf5602ef2a49bda5a2"
 		}
 	],
 	"importPatches": [
