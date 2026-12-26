@@ -1,3 +1,4 @@
+import { overlayAssets, addWarpOverlay, warpControls } from "./warp-overlay.js";
 import { surfaceCoordinates } from "./surface-coordinates.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import {
@@ -16,8 +17,18 @@ import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
 import type { EffectSession } from "./session.js";
 
-export async function hasWarpAssets({ profile }: { profile: WarpProfile }) {
-	return Boolean(await warpAssets({ profile }));
+export async function hasWarpAssets({
+	profile,
+	signal,
+}: {
+	profile: WarpProfile;
+	signal?: AbortSignal;
+}) {
+	const [template, overlay] = await Promise.all([
+		warpAssets({ profile, signal }),
+		overlayAssets({ profile, signal }),
+	]);
+	return Boolean(template && (!profile.overlay || overlay));
 }
 
 const vertex = `#version 410 core
@@ -141,12 +152,15 @@ export async function openFaceWarp({
 		seconds: number;
 	}) => Promise<FacePropSample | null>;
 }): Promise<EffectSession> {
-	const [file, template] = await Promise.all([
+	const [file, template, assets] = await Promise.all([
 		lumiBinary(),
 		warpAssets({ profile, signal }),
+		overlayAssets({ profile, signal }),
 	]);
-	if (!template) throw new Error("Missing or invalid face warp assets.");
-	const gain = (values[0] ?? profile.defaultValue ?? 0.5) * profile.gain;
+	if (!template || (profile.overlay && !assets))
+		throw new Error("Missing or invalid face warp assets.");
+	const controls = warpControls({ profile, values });
+	const { gain } = controls;
 	if (!Number.isFinite(gain) || gain < 0)
 		throw new RangeError("Invalid face warp gain.");
 	function intensity({ seconds }: { seconds: number }) {
@@ -155,12 +169,25 @@ export async function openFaceWarp({
 			: 1;
 		return Math.min(1, gain * envelope);
 	}
-	const { graph, texture, next, fading } = faceWarpLayer({
+	const { graph, texture, output, next, fading } = faceWarpLayer({
 		width,
 		height,
 		template,
 		compact: profile.compression,
+		surfaceIndex: assets?.mesh ? -2 : -1,
+		tracked: !!profile.overlay,
 	});
+	const overlay = assets
+		? await addWarpOverlay({
+				assets,
+				graph,
+				width,
+				height,
+				base: output,
+				controls,
+				signal,
+			})
+		: undefined;
 	return openFrameWorker({
 		file,
 		width,
@@ -170,10 +197,13 @@ export async function openFaceWarp({
 			passes: graph.passes,
 			extendedClock: true,
 			clockSlots: graph.clockSlots,
-			textures: [texture],
+			textures: overlay
+				? [...overlay.surfaces, texture, overlay.texture]
+				: [texture],
 		},
-		pixels: graph.geometry,
+		pixels: overlay ? [overlay.image, ...graph.geometry] : graph.geometry,
 		bypass: ({ seconds }) => {
+			if (overlay) return false;
 			return (
 				intensity({ seconds }) === 0 || (Boolean(faceAbsent?.()) && !fading())
 			);
@@ -182,9 +212,15 @@ export async function openFaceWarp({
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
 			const strength = intensity({ seconds });
-			const packed = next({ sample, strength });
+			const extra = overlay?.next({ sample }) ?? [];
+			const packed = next({
+				sample: sample?.landmarks
+					? { ...sample, points: sample.landmarks }
+					: sample,
+				strength,
+			});
 			const timing = graph.timing({ seconds, duration, time: seconds });
-			return [timing, Buffer.from([1]), packed];
+			return [timing, ...extra, Buffer.from([1]), packed];
 		},
 	});
 }
