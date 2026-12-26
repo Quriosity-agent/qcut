@@ -1,3 +1,4 @@
+import { PANEL_PROFILES } from "./face-panel-presets.js";
 import { EYE_PROFILES } from "./eye-presets.js";
 import { TINT_PROFILES } from "./face-tint-presets.js";
 import { SCENE_STICKERS } from "./scene-sticker-presets.js";
@@ -239,4 +240,5 @@ export const FACE_PROP_PROFILES = [
 	...SCENE_STICKERS,
 	...TINT_PROFILES,
 	...EYE_PROFILES,
+	...PANEL_PROFILES,
 ] as const;
