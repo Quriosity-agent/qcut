@@ -283,7 +283,7 @@ def coco17_to_cpm18(points):
     return out
 
 
-def smooth_keypoints(current, previous, scale, sigma):
+def smooth_keypoints(current, previous, scale, sigma, *, exponential=math.exp):
     """Adaptive smoothing toward the previous pose for joints valid in both."""
     scale, sigma = f32(scale), f32(sigma)
     inverse = f32(1.0 / f32(max(scale, 1.0) * sigma))
@@ -293,7 +293,7 @@ def smooth_keypoints(current, previous, scale, sigma):
         if valid and last[3]:
             dx = f32(f32(_int32(x - last[0])) * inverse)
             dy = f32(f32(_int32(y - last[1])) * inverse)
-            e = f32(math.exp(-f32(f32(dx * dx) + f32(dy * dy))))
+            e = f32(exponential(-f32(f32(dx * dx) + f32(dy * dy))))
             a = f32(fma(-e, score, score))
             b = f32(fma(f32(e - 1.0), score, 1.0))
             x = fcvtzs(f32(fma(f32(last[0]), b, f32(f32(x) * a))))
