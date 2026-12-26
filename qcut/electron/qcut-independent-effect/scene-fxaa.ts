@@ -7,14 +7,19 @@ export function sceneFxaa({
 	source,
 	width,
 	height,
+	underlay,
 }: {
 	graph: LayerGraph;
 	source: number;
 	width: number;
 	height: number;
+	underlay?: number;
 }) {
 	return graph.stage({
-		inputs: { scene: source },
+		inputs: {
+			scene: source,
+			...(underlay === undefined ? {} : { original: underlay }),
+		},
 		uniforms: { screenParams: [width, height, 1 + 1 / width, 1 + 1 / height] },
 		source: layerShader({
 			body: `
@@ -33,7 +38,7 @@ vec2 findEnd(vec2 uv,vec2 move,float average,float stopAt,bool back){
  if(abs(change)<stopAt)point+=move*8.;
  return vec2(dot(point-uv,sign(move)), change);
 }
-void main(){
+void filterScene(){
  pixel=texture(scene,vUv);
  vec2 delta=screenParams.zw-1.;
  vec2 dx=vec2(delta.x,0.),dy=vec2(0.,delta.y);
@@ -60,6 +65,17 @@ void main(){
  vec2 nearEnd=a.x<=b.x?a:b;
  float offset=(nearEnd.y>=0.)==(c>=center)?0.:.5-nearEnd.x/(a.x+b.x);
  pixel=texture(scene,vUv+across*max(sub*sub,offset));
+}
+${
+	underlay === undefined
+		? "void main(){filterScene();}"
+		: `uniform sampler2D original;
+void main(){
+ filterScene();
+ if(pixel.a==1.)return;
+ pixel=roundEven(pixel*255.)/255.;
+ pixel+=(1.-pixel.a)*texture(original,vUv);
+}`
 }`,
 		}),
 	});
