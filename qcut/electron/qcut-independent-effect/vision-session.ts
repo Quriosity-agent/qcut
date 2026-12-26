@@ -148,6 +148,7 @@ export function openVisionSession({
 		profile.family === "face-prop"
 			? startLandmarks({
 					multiFace: multiFaceEnabled({ effectId: profile.effectId }),
+					landmarksOnly: profile.kind === "face-echo",
 					cameraLibrary,
 					lumi: sameFrame && !compact,
 					continuousDetection: compact,
