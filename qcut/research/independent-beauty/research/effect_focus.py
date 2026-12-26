@@ -1,5 +1,6 @@
 """Per-image SSD2 detections and two independent alignment passes for follow cameras."""
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -79,7 +80,7 @@ class FocusDetector:
         data = model.read_bytes()
         if hashlib.sha256(data).hexdigest() != MODEL_SHA256:
             raise ValueError("unsupported focus camera detector identity")
-        self.session = cpu_session(data=data, optimize=False)
+        self.session = cpu_session(data=data, optimize=True)
 
     def detect(self, *, rgba):
         size = (rgba.shape[1], rgba.shape[0])
@@ -92,18 +93,25 @@ class FocusDetector:
         return {"rects": boxes, "scores": scores}
 
 
-def refine(*, rgba, box, root, assets, models, policy):
+class FocusStage(Stage1):
+    def __init__(self, *, size, model, policy):
+        super().__init__(size=size, model=model, probability_heads=True, optimize=True)
+        self.policy = policy
+
+    def infer(self, *, tensor):
+        heads = super().infer(tensor=tensor)
+        # Both stages use the 120px table. Rejected seeds must never reach the affine fit.
+        self.policy.validate(heads=heads, size=120)
+        return heads
+
+
+def refine(*, rgba, box, root, assets, models):
     engine, warm, face, size = start_video_face(algorithm=rgba, box=box, model_root=root,
                                                 assets=assets, models=models)
-    # The image detector uses the 120px visibility table even at 160px.
-    for head in (warm["heads"][160], warm["heads"][120]):
-        policy.validate(heads=head, size=120)
     # This second pass starts a new crop from the first raw 120px prediction.
     engine.transform = None
     engine.tracking_state = initialize(points=warm["tracked"], **tracking_parameters(face=face))
-    result = engine.process(rgba=rgba, size=size, index=1, face=face)
-    policy.validate(heads=result["heads"][120], size=120)
-    return result
+    return engine.process(rgba=rgba, size=size, index=1, face=face)
 
 
 def focus_packet(result):
@@ -129,6 +137,10 @@ def subject(*, result, size):
     return box, raw_roll(points) * DEGREE_TO_RADIAN if accept_roll else 0
 
 
+_PARALLEL_FACES = 3
+_aligners = ThreadPoolExecutor(max_workers=_PARALLEL_FACES, thread_name_prefix="effect-focus")
+
+
 class FocusReader:
     def __init__(self, *, root, folder, size):
         directory = Path(folder)
@@ -137,7 +149,7 @@ class FocusReader:
         self.detector = FocusDetector(model=directory / MODEL_FILENAME)
         self.policy = VideoFacePolicy(runtime=root.parent)
         self.assets = load_assets(path=root / "alignment-assets-v1.npz")
-        self.models = {side: Stage1(size=side, model=root / f"face-align-{side}.onnx", probability_heads=True)
+        self.models = {side: FocusStage(size=side, model=root / f"face-align-{side}.onnx", policy=self.policy)
                        for side in (120, 160)}
         self.root = root
         self.size = size
@@ -147,20 +159,30 @@ class FocusReader:
         self.image = None
         self.subjects = []
 
+    def _locate(self, *, frame, box):
+        try:
+            result = refine(rgba=frame, box=box, root=self.root, assets=self.assets,
+                            models=self.models)
+        except (OutOfFrameLandmarks, RejectedVideoFace):
+            return None
+        return subject(result=result, size=self.size)
+
     def __call__(self, *, rgba):
         frame = resize_rgba(frame=rgba, size=self.size)
         if self.image is not None and np.array_equal(self.image, frame):
             return self.subjects
         subjects = []
-        for box in self.detector.detect(rgba=frame)["rects"]:
-            try:
-                result = refine(rgba=frame, box=box, root=self.root, assets=self.assets,
-                                models=self.models, policy=self.policy)
-            except (OutOfFrameLandmarks, RejectedVideoFace):
-                continue
-            subjects.append(subject(result=result, size=self.size))
-            if len(subjects) == FACE_LIMIT:
-                break
+        boxes = self.detector.detect(rgba=frame)["rects"]
+        offset = 0
+        while offset < len(boxes) and len(subjects) < FACE_LIMIT:
+            batch = boxes[offset:offset + min(_PARALLEL_FACES, FACE_LIMIT - len(subjects))]
+            offset += len(batch)
+            if len(batch) == 1:
+                candidates = [self._locate(frame=frame, box=batch[0])]
+            else:
+                # Never reorder candidates by completion time or refine past the last available slot.
+                candidates = _aligners.map(lambda box: self._locate(frame=frame, box=box), batch)
+            subjects.extend(face for face in candidates if face is not None)
         self.image = frame.copy()
         self.subjects = subjects
         return subjects
