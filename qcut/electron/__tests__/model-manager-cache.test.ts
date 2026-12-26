@@ -64,6 +64,18 @@ function fixture({ cache }: { cache: string }) {
 }
 
 describe("model registry", () => {
+	it("keeps the two effect pose networks separate from the still-photo decoder", () => {
+		const entries = packEntries({ feature: "effect-body" });
+		expect(entries.map((entry) => artifactName({ entry })).sort()).toEqual([
+			"effect-body-coarse-v1.onnx",
+			"effect-body-refine-v1.onnx",
+		]);
+		for (const entry of entries) {
+			expect(
+				registry.assets.find(({ name }) => name === entry.asset)?.tag
+			).toBe("effect-body-v1.0.0");
+		}
+	});
 	it("installs all four effect heads and the camera from the same release", () => {
 		const entries = packEntries({ feature: "effect-face" });
 		expect(entries.map((entry) => artifactName({ entry })).sort()).toEqual([
@@ -82,9 +94,9 @@ describe("model registry", () => {
 
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
-		expect(models).toHaveLength(150);
+		expect(models).toHaveLength(152);
 		expect(new Set(models.map(({ id }) => id)).size).toBe(models.length);
-		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(100);
+		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(102);
 		expect(models.filter(({ format }) => format === "pt")).toHaveLength(39);
 		expect(models.filter(({ format }) => format === "pt2")).toHaveLength(11);
 		for (const model of models) {
@@ -92,7 +104,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(12);
+		expect(assets.size).toBe(14);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
