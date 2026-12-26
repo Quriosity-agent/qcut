@@ -24,11 +24,13 @@ export function spriteStream({
 	vertexBody,
 	varyings = "",
 	plates = 0,
+	stride = 4,
 }: {
 	capacity: number;
 	vertexBody: string;
 	varyings?: string;
 	plates?: number;
+	stride?: 4 | 5;
 }) {
 	if (
 		!Number.isSafeInteger(capacity) ||
@@ -39,10 +41,14 @@ export function spriteStream({
 		plates > 2
 	)
 		throw new RangeError("Invalid contour sprite capacity.");
-	const width = Math.min(capacity * 4, 1024);
-	const height = Math.ceil((capacity * 4) / width);
+	const width = Math.min(capacity * stride, 1024);
+	const height = Math.ceil((capacity * stride) / width);
 	const bytes = Buffer.alloc(width * height * 4);
-	const slots = new Float32Array(bytes.buffer, bytes.byteOffset, capacity * 4);
+	const slots = new Float32Array(
+		bytes.buffer,
+		bytes.byteOffset,
+		capacity * stride
+	);
 	const texture = { width, height, stream: true };
 	const points = Buffer.from(
 		new Float32Array([-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1])
@@ -68,7 +74,7 @@ export function spriteStream({
   if(sprite>=int(qClock.x))return;
   vec4 data=vec4(0.);
   if(sprite>=0){
-   int i=sprite*4;
+   int i=sprite*${stride};
    data=vec4(readValue(i),readValue(i+1),readValue(i+2),readValue(i+3));
   }
   ${vertexBody}
