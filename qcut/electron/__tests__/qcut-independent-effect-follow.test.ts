@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	decodeFocus,
 	decodeMesh,
+	decodeMeshPose,
 } from "../qcut-independent-effect/focus-stream.js";
 import { createFollowCrop } from "../qcut-independent-effect/follow-crop.js";
 import {
@@ -50,6 +51,22 @@ function packet({ slots }: { slots: number[][] }) {
 }
 
 describe("focus detector records", () => {
+	it("pairs the selected pose with the same dense subject or an empty packet", () => {
+		const bytes = Buffer.alloc(1988 + 228 * 4);
+		expect(decodeMeshPose({ bytes })).toBeNull();
+		expect(() => decodeMeshPose({ bytes: bytes.subarray(4) })).toThrow(/size/);
+		bytes.writeFloatLE(1, 1988);
+		expect(() => decodeMeshPose({ bytes })).toThrow(/presence/);
+		bytes.writeFloatLE(1, 0);
+		bytes.writeFloatLE(72.5, 4);
+		bytes.writeFloatLE(-62, bytes.length - 4);
+		const subject = decodeMeshPose({ bytes });
+		expect(subject?.points.length).toBe(248);
+		expect(subject?.points[0].x).toBe(72.5);
+		expect(subject?.camera?.at(-1)).toBe(-62);
+		bytes.writeFloatLE(NaN, bytes.length - 4);
+		expect(() => decodeMeshPose({ bytes })).toThrow(/pose/);
+	});
 	it("decodes all 248 vertices without clipping points off screen", () => {
 		const bytes = Buffer.alloc(1988);
 		expect(decodeMesh({ bytes })).toBeNull();
