@@ -10,7 +10,8 @@ interface TrackerOptions {
 		| "effect-focus"
 		| "effect-detail"
 		| "effect-liquify"
-		| "effect-mesh";
+		| "effect-mesh"
+		| "effect-avatar";
 }
 export function trackerFiles({ feature }: TrackerOptions) {
 	return packEntries({ feature }).map((entry) => ({
