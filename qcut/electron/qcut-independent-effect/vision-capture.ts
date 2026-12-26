@@ -46,7 +46,10 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 export function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (profile.kind === "face-projection" && profile.layout === "planet")
 		return { backend: "portrait-binary", short: 128 } as const;
-	if (profile.kind === "seek-face" && profile.rig.detector === "periodic")
+	if (
+		(profile.kind === "face-panel" && profile.layout === "spirit") ||
+		(profile.kind === "seek-face" && profile.rig.detector === "periodic")
+	)
 		return { backend: "portrait", short: 128 } as const;
 	if (
 		profile.kind === "lumi-face" ||
