@@ -6,7 +6,7 @@ import { managedFeaturePath } from "../model-manager/paths.js";
 export function trackerFiles({
 	feature,
 }: {
-	feature: "effect-face" | "effect-body" | "effect-focus";
+	feature: "effect-face" | "effect-body" | "effect-focus" | "effect-detail";
 }) {
 	return packEntries({ feature }).map((entry) => ({
 		name: artifactName({ entry }),
@@ -16,7 +16,7 @@ export function trackerFiles({
 export function managedTrackerRoot({
 	feature,
 }: {
-	feature: "effect-face" | "effect-body" | "effect-focus";
+	feature: "effect-face" | "effect-body" | "effect-focus" | "effect-detail";
 }) {
 	const root = managedFeaturePath({ feature });
 	const dir = lstatSync(root, { throwIfNoEntry: false });
