@@ -1,3 +1,4 @@
+import { BODY_ANCHORS } from "../qcut-independent-effect/body-anchor-presets.js";
 import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { independentEffectLibrary } from "../qcut-independent-effect/profiles.js";
@@ -12,6 +13,8 @@ import { decodeLandmarks } from "../qcut-independent-effect/effect-landmarks.js"
 import { retainedHistoryFrames } from "../qcut-independent-effect/editor-history.js";
 const stubs = vi.hoisted(() => ({
 	host: vi.fn(() => true),
+	posePaths: vi.fn(() => true),
+	startPose: vi.fn(),
 	portrait: vi.fn(() => true),
 	paths: vi.fn(() => true),
 	material: vi.fn(() => true),
@@ -19,6 +22,10 @@ const stubs = vi.hoisted(() => ({
 	landmarks: vi.fn(),
 	renderer: vi.fn(),
 	face: vi.fn(),
+}));
+vi.mock("../qcut-independent-effect/effect-pose.js", () => ({
+	posePaths: stubs.posePaths,
+	startPose: stubs.startPose,
 }));
 vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
 	hasLumiHost: stubs.host,
@@ -65,9 +72,91 @@ describe("independent visual effects", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		stubs.paths.mockReturnValue(true);
+		stubs.posePaths.mockReturnValue(true);
 		stubs.portrait.mockReturnValue(true);
 		stubs.host.mockReturnValue(true);
 		stubs.material.mockReturnValue(true);
+	});
+	it("streams one image to body, face camera and foreground with independent histories", async () => {
+		const profile = BODY_ANCHORS.find((p) => p.layout === "heart");
+		if (!profile) throw new Error("Missing heart rig");
+		const controller = new AbortController();
+		const draw = vi.fn(),
+			close = vi.fn(),
+			end = vi.fn(),
+			dispose = vi.fn(),
+			stop = vi.fn();
+		const body = { points: [{ x: 0.25 }] },
+			bytes = Buffer.of(127);
+		const joints = vi
+			.fn()
+			.mockResolvedValueOnce(body)
+			.mockResolvedValueOnce(null);
+		const face = vi
+			.fn()
+			.mockResolvedValueOnce({ points: [] })
+			.mockResolvedValueOnce(null);
+		const render = vi
+			.fn()
+			.mockResolvedValue({ width: 128, height: 128, bytes });
+		stubs.startPose.mockReturnValue({ read: joints, close: stop });
+		stubs.landmarks.mockReturnValue({ read: face, close: end });
+		stubs.mask.mockReturnValue({ render, dispose });
+		stubs.renderer.mockImplementation(
+			({
+				readPose,
+				readFace,
+			}: {
+				readPose: () => unknown;
+				readFace: () => unknown;
+			}) => ({ close, draw: () => draw(readPose(), readFace()) })
+		);
+		const session = openVisionSession({
+			...options,
+			signal: controller.signal,
+			profile,
+		});
+		await session.draw(frame);
+		await session.draw({ ...frame, seconds: 1 / 24 });
+		expect(draw.mock.calls).toEqual([
+			[body, { points: [], matte: bytes }],
+			[null, null],
+		]);
+		expect(stubs.landmarks).toHaveBeenCalledWith(
+			expect.objectContaining({
+				lumi: true,
+				landmarksOnly: false,
+				initialFrame: "timeline",
+			})
+		);
+		expect(render.mock.calls[0][0].rgba).toBe(joints.mock.calls[0][0].input);
+		expect(face).toHaveBeenCalledTimes(2);
+		controller.abort();
+		await session.close();
+		for (const release of [end, stop, dispose, close])
+			expect(release).toHaveBeenCalledOnce();
+	});
+	it("aborts the camera when the second tracker cannot start", () => {
+		const profile = BODY_ANCHORS.find((p) => p.layout === "heart");
+		if (!profile) throw new Error("Missing heart rig");
+		const abort = vi.fn();
+		stubs.landmarks.mockImplementationOnce(
+			({ signal }: { signal: AbortSignal }) => {
+				signal.addEventListener("abort", abort);
+				return {};
+			}
+		);
+		stubs.startPose.mockImplementationOnce(() => {
+			throw new Error("Pose unavailable");
+		});
+		expect(() =>
+			openVisionSession({
+				...options,
+				signal: new AbortController().signal,
+				profile,
+			})
+		).toThrow("Pose unavailable");
+		expect(abort).toHaveBeenCalledOnce();
 	});
 	it("exposes the intersection of verified assets, inference and GPU support", async () => {
 		const vision = await availableVision();
@@ -86,7 +175,16 @@ describe("independent visual effects", () => {
 		stubs.paths.mockReturnValue(false);
 		expect((await availableVision()).size).toBe(0);
 		stubs.portrait.mockReturnValue(true);
-		expect((await availableVision()).size).toBe(PORTRAIT_PROFILES.length);
+		const noFace = await availableVision();
+		for (const profile of PORTRAIT_PROFILES)
+			expect(noFace.has(profile.effectId)).toBe(
+				profile.kind !== "body-anchor" || profile.layout !== "heart"
+			);
+		stubs.posePaths.mockReturnValue(false);
+		const noBody = await availableVision();
+		expect(noBody.size).toBe(PORTRAIT_PROFILES.length - BODY_ANCHORS.length);
+		for (const profile of BODY_ANCHORS)
+			expect(noBody.has(profile.effectId)).toBe(false);
 		stubs.material.mockReturnValue(false);
 		expect((await availableVision()).size).toBe(0);
 		stubs.host.mockReturnValue(false);
