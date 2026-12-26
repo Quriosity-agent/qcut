@@ -162,9 +162,11 @@ export function openVisionSession({
 	if (!validVisionSize({ width, height }))
 		throw new Error("Vision effects require input up to 1080p.");
 	const compact =
+		profile.kind === "face-projection" ||
 		profile.kind === "face-warp" ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
 	const landmarksOnly =
+		profile.kind === "face-projection" ||
 		profile.kind === "face-lens" ||
 		profile.kind === "face-liquify" ||
 		profile.kind === "face-warp" ||
@@ -183,6 +185,9 @@ export function openVisionSession({
 		if (profile.kind === "body-electric")
 			return electricFinished({ profile, values, width, height });
 	})();
+	const tagged =
+		(profile.kind === "face-projection" && profile.layout === "planet") ||
+		(profile.kind === "lumi-face" && !!profile.warp);
 	const cameraOverlay = requiresBodyCamera({ profile });
 	const sameFrame =
 		cameraOverlay ||
@@ -204,7 +209,10 @@ export function openVisionSession({
 			focus = startFocus({ ...options, detail: profile.layout === "push" });
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
+				trackIds: tagged,
 				multiFace:
+					tagged ||
+					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
 					profile.kind === "face-liquify" ||
 					multiFaceEnabled({ effectId: profile.effectId }),
