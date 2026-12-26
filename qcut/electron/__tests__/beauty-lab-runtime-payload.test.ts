@@ -67,7 +67,7 @@ describe("independent runtime payload", () => {
 				.digest("hex")
 		);
 		const files = [...source.default.files, ...source.default.generatedFiles];
-		expect(files).toHaveLength(532);
+		expect(files).toHaveLength(534);
 		expect(new Set(files.map(({ path }) => path)).size).toBe(files.length);
 		expect(source.default.generatedFiles.map(({ path: name }) => name)).toEqual(
 			expect.arrayContaining([
@@ -96,6 +96,8 @@ describe("independent runtime payload", () => {
 				"research/tests/test_effect_detail.py",
 				"research/effect_mesh.py",
 				"research/tests/test_effect_mesh.py",
+				"research/effect_avatar.py",
+				"research/tests/test_effect_avatar.py",
 				"research/effect_focus.py",
 				"research/tests/test_effect_focus.py",
 				"research/tests/test_effect_face_worker.py",
