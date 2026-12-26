@@ -2,6 +2,7 @@ import { preparePose } from "./effect-pose.js";
 import { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import {
 	requiresBodyCamera,
+	requiresBodyPose,
 	matteOptions,
 	type VisionProfile,
 } from "./vision-capture.js";
@@ -76,8 +77,7 @@ export function prepareCatalogVision({
 	const portraits = PORTRAIT_PROFILES.filter(({ effectId }) =>
 		available.has(effectId)
 	);
-	if (portraits.some((profile) => profile.kind === "body-anchor"))
-		preparePose();
+	if (portraits.some((profile) => requiresBodyPose({ profile }))) preparePose();
 	const faces = [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES].filter(
 		({ effectId }) => available.has(effectId)
 	);
