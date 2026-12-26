@@ -21,6 +21,7 @@ export interface TextureSequence {
 	paletteAlpha?: boolean;
 	straightAlpha?: boolean;
 	rgbaAlpha?: boolean;
+	uniformTiles?: boolean;
 	hold?: boolean;
 	pingPongFrom?: number;
 	strips: readonly Strip[];
@@ -215,11 +216,15 @@ export async function openTextureSequences({
 				: createCanvas(strip.width, strip.height);
 			async function decode({ png }: { png: Buffer }) {
 				// Indexed animation strips can contain individual true-color frames.
-				if (!canvas || (sequence.paletteAlpha && png[25] === 6))
+				if (
+					!canvas ||
+					((sequence.paletteAlpha || sequence.uniformTiles) && png[25] === 6)
+				)
 					return decodeLayerPng({
 						png,
 						width: strip.width,
 						height: strip.height,
+						uniformTiles: sequence.uniformTiles,
 						signal,
 					});
 				const indexed = sequence.straightAlpha
