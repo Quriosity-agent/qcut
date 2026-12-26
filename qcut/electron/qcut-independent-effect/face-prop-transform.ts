@@ -144,6 +144,24 @@ export function projectFaceMesh({
 	];
 }
 
+export function storedFaceCamera({
+	matrix: m,
+}: {
+	matrix: readonly number[];
+}): Camera {
+	if (m.length !== 12 || !m.every(Number.isFinite) || m[11] >= 0)
+		throw new RangeError("Invalid face camera transform.");
+	// Transport is row-major. Sprite projection expects the three basis columns.
+	return {
+		axes: [
+			[m[0], m[3], m[6]],
+			[m[1], m[4], m[7]],
+			[m[2], m[5], m[8]],
+		],
+		origin: [m[9], m[10], m[11]],
+	};
+}
+
 export function estimateFaceCamera({
 	sample,
 	acquiring = false,
@@ -157,20 +175,7 @@ export function estimateFaceCamera({
 		![yaw, pitch, roll ?? 0].every(Number.isFinite)
 	)
 		throw new RangeError("Invalid face landmarks.");
-	if (sample.camera) {
-		const m = sample.camera;
-		if (m.length !== 12 || !m.every(Number.isFinite) || m[11] >= 0)
-			throw new RangeError("Invalid face camera transform.");
-		// Transport is row-major. Sprite projection expects the three basis columns.
-		return {
-			axes: [
-				[m[0], m[3], m[6]],
-				[m[1], m[4], m[7]],
-				[m[2], m[5], m[8]],
-			],
-			origin: [m[9], m[10], m[11]],
-		};
-	}
+	if (sample.camera) return storedFaceCamera({ matrix: sample.camera });
 	const left = points[104],
 		right = points[105];
 	const dx = right.x - left.x,
