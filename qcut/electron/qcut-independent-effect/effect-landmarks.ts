@@ -190,7 +190,9 @@ export function prepareLandmarks({
 	});
 }
 
+const sceneSlots = { sprite: 1, vertical: 2, portrait: 3 } as const;
 export function startLandmarks({
+	sceneCamera,
 	cameraLibrary,
 	width,
 	height,
@@ -214,6 +216,7 @@ export function startLandmarks({
 	multiFace?: boolean;
 	landmarksOnly?: boolean;
 	trackIds?: boolean;
+	sceneCamera?: keyof typeof sceneSlots;
 	timeoutMs?: number;
 	cameraLibrary?: string;
 }) {
@@ -230,6 +233,11 @@ export function startLandmarks({
 	} = runtime({ paths, cameraLibrary });
 	if (trackIds && !multiFace)
 		throw new Error("Tracking IDs require two-face landmarks.");
+	if (
+		sceneCamera &&
+		(!camera || landmarksOnly || !lumi || initialFrame !== "timeline")
+	)
+		throw new Error("Scene effects require calibrated timeline landmarks.");
 	const skipCamera = camera && landmarksOnly;
 	const packetSize =
 		(camera && !landmarksOnly ? CAMERA_BYTES : LANDMARK_BYTES) *
@@ -246,6 +254,7 @@ export function startLandmarks({
 		paths.root,
 		initialFrame,
 		...(skipCamera ? captureFlags : flags),
+		...(sceneCamera ? ["--scene-camera", sceneCamera] : []),
 		...(lumi ? ["--lumi-face"] : []),
 		...(multiFace ? ["--multi-face"] : []),
 		...(trackIds ? ["--track-ids"] : []),
@@ -261,8 +270,15 @@ export function startLandmarks({
 		(lumi ? 2 : continuousDetection ? 4 : 0) |
 		(multiFace ? 8 : 0) |
 		(landmarksOnly ? 16 : 0) |
-		(trackIds ? 32 : 0);
-	const sample = landmarkSampler({ width, height, lumi, multiFace });
+		(trackIds ? 32 : 0) |
+		(sceneCamera ? sceneSlots[sceneCamera] << 6 : 0);
+	const sample = landmarkSampler({
+		width,
+		height,
+		lumi,
+		multiFace,
+		portrait: sceneCamera === "portrait",
+	});
 	const worker = acquireLandmarks({
 		capture: { key: runtimeKey, layout },
 		python: paths.python,
