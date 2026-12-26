@@ -1,4 +1,5 @@
 import { FACE_PROJECTIONS } from "./face-projection-presets.js";
+import { FACE_CARDS } from "./face-card-presets.js";
 import { FACE_LENSES } from "./face-lens-presets.js";
 import { PORTRAIT_SWEEPS } from "./portrait-sweep-presets.js";
 import { BODY_TRAILS } from "./body-trail-presets.js";
@@ -187,6 +188,7 @@ export const PORTRAIT_PROFILES = [
 	...BODY_TRAILS,
 	...FACE_PROJECTIONS,
 	...FACE_LENSES,
+	...FACE_CARDS,
 	...PORTRAIT_SWEEPS,
 	...BODY_EMITTERS,
 	...BODY_SCENES,
