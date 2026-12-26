@@ -65,6 +65,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		profile.kind === "portrait-lumi" ||
 		(profile.kind === "portrait-surface" && profile.layout === "halo") ||
 		profile.kind === "face-mask" ||
+		(profile.kind === "face-panel" && profile.layout === "stone") ||
 		profile.kind === "face-caption" ||
 		(profile.kind === "portrait-clone" && profile.short === 360) ||
 		profile.kind === "seek-face"
