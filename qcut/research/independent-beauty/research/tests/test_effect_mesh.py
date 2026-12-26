@@ -46,6 +46,28 @@ class MeshTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 detail_layout(flags=flags + extra)
 
+    def test_lumi_fill_requires_a_complete_dedicated_capture(self):
+        flags = ["--managed-frames", "--detail-models", "detail", "--effect-models", "face"]
+        mesh = ["--mesh-models", "mesh"]
+        fill = ["--lumi-face-fill"]
+        self.assertEqual(detail_layout(flags=flags + mesh + fill), ("mesh", False, None, "fill"))
+        for extra in (fill, mesh + fill * 2, mesh + fill + ["--eye-surface"], mesh + fill + ["--face-camera"]):
+            with self.assertRaises(ValueError):
+                detail_layout(flags=flags + extra)
+        for options in ({}, {"mesh_root": "mesh"}, {"model_root": "face"},
+                        {"mesh_root": "mesh", "model_root": "face", "eyes": True}):
+            with self.assertRaises(ValueError):
+                reader(root=Path("/unused"), width=480, height=640, lumi_fill=True, **options)
+
+    def test_lumi_contours_use_the_inner_scale_without_changing_other_meshes(self):
+        from extra_sampling import initialize_extra
+        points = np.zeros((106, 2), np.float32)
+        fill = initialize_extra(seed=points, size=(360, 640), contour_scale=1)
+        default = initialize_extra(seed=points, size=(360, 640))
+        self.assertEqual(fill.first33.scale, .5)
+        self.assertEqual(default.first33.scale, 5)
+        self.assertEqual(fill.last73.scale, default.last73.scale)
+
     def test_crowd_preserves_each_mesh_and_clears_departed_subjects(self):
         points = np.arange(496, dtype=np.float32).reshape(248, 2)
         people = [{"vertices": points + j * 10.25} for j in range(5)]
