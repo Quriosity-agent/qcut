@@ -1,4 +1,5 @@
 import { premultiplyRgba } from "./layer-alpha.js";
+import { alternatingGlow } from "./face-fill-glow.js";
 import { sunglasses } from "./face-fill.js";
 import { vfSamples } from "../native-pipeline/filters/filter-lab-vf.js";
 import { packedMatte } from "./face-sprite-stream.js";
@@ -27,7 +28,7 @@ import {
 export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-mask";
 	lumiFill?: true;
-	layout: "glitter" | "blossom" | "shades";
+	layout: "glitter" | "blossom" | "shades" | "alternating";
 	cubes?: readonly EffectAsset[];
 	mesh: EffectAsset;
 	scripts: readonly EffectAsset[];
@@ -63,6 +64,7 @@ export async function maskAssets({
 	});
 	return {
 		cubes,
+		scripts: files.slice(0, profile.scripts.length),
 		geometry: faceGeometry({ bytes: mesh, crowd: true }),
 		shaders: material.slice(0, profile.shaders.length),
 		images: material.slice(profile.shaders.length, imageEnd),
@@ -242,7 +244,9 @@ export async function openFaceMask({
 			scale: 0.3,
 		});
 		blossomMaterial({ ...surface, coverage });
-	} else if (profile.layout === "shades") sunglasses(surface);
+	} else if (profile.layout === "alternating")
+		alternatingGlow({ ...surface, animation: assets.scripts[0] });
+	else if (profile.layout === "shades") sunglasses(surface);
 	else glitterMaterial(surface);
 	const empty = Buffer.alloc(crowdSurface.width * 4);
 	return openFrameWorker({
