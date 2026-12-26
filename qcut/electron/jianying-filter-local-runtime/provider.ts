@@ -37,9 +37,7 @@ interface ProfiledRenderRequest extends JianyingFilterLocalRenderRequest {
 }
 
 export interface JianyingFilterLocalProvider {
-	inspect: ({
-		refresh,
-	}?: {
+	inspect: (options?: {
 		refresh?: boolean;
 	}) => Promise<JianyingFilterLocalRuntimeStatus>;
 	render: (
