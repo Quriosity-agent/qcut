@@ -50,6 +50,10 @@ export function packEntries({
 			return models.filter(({ member }) =>
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
+		case "effect-liquify":
+			return registry.support.filter(
+				({ id }) => id === "effect-liquify-topology"
+			);
 		case "effect-detail":
 		case "effect-focus":
 		case "effect-body":
@@ -129,6 +133,7 @@ export function ensureFeature({
 		"effect-face": 5,
 		"effect-focus": 1,
 		"effect-detail": 1,
+		"effect-liquify": 1,
 		"effect-body": 2,
 	};
 	if (entries.length !== counts[feature])
