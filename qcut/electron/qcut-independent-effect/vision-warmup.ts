@@ -1,3 +1,5 @@
+import { PORTRAIT_PROFILES } from "./portrait-presets.js";
+import { matteOptions, type VisionProfile } from "./vision-capture.js";
 import { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import {
@@ -69,13 +71,19 @@ export function prepareCatalogVision({
 	const faces = [...FACE_PROP_PROFILES, ...LUMI_FACE_PROFILES].filter(
 		({ effectId }) => available.has(effectId)
 	);
+	function needsPortrait(profile: VisionProfile) {
+		return (
+			profile.requiresMatte &&
+			matteOptions({ profile }).backend === options.backend
+		);
+	}
 	return prepareVision({
 		face: faces.length > 0,
-		portrait: faces.some(
-			(profile) =>
-				profile.requiresMatte &&
-				(profile.kind === "lumi-face" || profile.kind === "seek-face")
-		),
+		portrait:
+			faces.some(needsPortrait) ||
+			PORTRAIT_PROFILES.some(
+				(profile) => available.has(profile.effectId) && needsPortrait(profile)
+			),
 	});
 }
 
