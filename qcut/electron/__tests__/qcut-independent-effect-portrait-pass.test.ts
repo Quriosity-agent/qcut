@@ -5,7 +5,10 @@ import {
 	beamGraph,
 } from "../qcut-independent-effect/portrait-beam.js";
 import { paperGraph } from "../qcut-independent-effect/portrait-paper.js";
-import { portraitSeconds } from "../qcut-independent-effect/portrait-pass.js";
+import {
+	portraitSeconds,
+	predictedPortraitSeconds,
+} from "../qcut-independent-effect/portrait-pass.js";
 import { PORTRAIT_PASSES } from "../qcut-independent-effect/portrait-pass-presets.js";
 import {
 	sinkClock,
@@ -52,6 +55,26 @@ describe("portrait postprocessing", () => {
 		expect(sinkClock({ seconds: 1.25, frameRate: 4, speed: 0 })).toEqual([
 			1, 1,
 		]);
+	});
+	it("uses the prior update clock for held uniforms across long clip wrap boundaries", () => {
+		const sample = ({ frame }: { frame: number }) =>
+			sinkClock({ seconds: frame / 24, frameRate: 24, speed: 0.33 });
+		expect(sample({ frame: 200 })[0]).toBeCloseTo(1, 8);
+		expect(sample({ frame: 1200 })[0]).toBeCloseTo(0, 4);
+		expect(sample({ frame: 1200 })[1]).toBeCloseTo(0, 4);
+		expect(sample({ frame: 1400 })[0]).toBeCloseTo(1, 8);
+		expect(sample({ frame: 2400 })[1]).toBeCloseTo(0, 4);
+		expect(sample({ frame: 3000 })[0]).toBeCloseTo(0, 4);
+	});
+	it.each([
+		[24, 0.12499900000000003],
+		[30, 0.10000099999999995],
+		[24000 / 1001, 0.1251259999999999],
+		[25, 0.12000000000000005],
+		[30000 / 1001, 0.10009899999999999],
+		[60, 0.049999000000000016],
+	])("respects the native presentation clock at %f fps", (frameRate, expected) => {
+		expect(predictedPortraitSeconds({ frame: 3, frameRate })).toBe(expected);
 	});
 	it("limits point sampling to the first silhouette pass", () => {
 		const data =
