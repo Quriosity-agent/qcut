@@ -255,7 +255,7 @@ export const PORTRAIT_CLONES = [
 		"name": "分身 III",
 		"resourceId": "7281245666309837349",
 		"packageHash": "9e7dada07cd93c842967a0c4c83ebfd3",
-		"category": "31759",
+		"category": "40521",
 		"vip": true,
 		"defaultDurationMs": 3000,
 		"requiresMatte": true,
