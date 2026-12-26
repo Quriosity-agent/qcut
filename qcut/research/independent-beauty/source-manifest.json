@@ -1684,8 +1684,8 @@
 		},
 		{
 			"path": "research/body_skeleton_decode.py",
-			"bytes": 16943,
-			"sha256": "4f8303ab04d33888cbf3953acf623d5d4133dfd3c15baaae494d8253b430876a"
+			"bytes": 16971,
+			"sha256": "33b077aaf20f5423fb533f4abf52c02ffbfd66afa46601eac340b2b652f68319"
 		},
 		{
 			"path": "research/body_longleg_state.py",
@@ -2884,8 +2884,8 @@
 		},
 		{
 			"path": "research/effect_body_pose.py",
-			"bytes": 4073,
-			"sha256": "7977108804fb9137f38df46172bf458333ff14df83b7fd4d70f9561c2f591045"
+			"bytes": 4233,
+			"sha256": "1185c4e125db8d07e4473e4e00f952b98cc0e65bea60916b57a38a0aa7e48f6d"
 		},
 		{
 			"path": "research/effect_body_worker.py",
@@ -2894,8 +2894,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_body_pose.py",
-			"bytes": 8624,
-			"sha256": "c8caa52ec2cc4956b67be5e48efc156e012996b134426896440b75737991933a"
+			"bytes": 9787,
+			"sha256": "cd0296b0d8b8c4135d9aa472e5a679e2ac68c22ac75a9f6c3bd692f79161fd97"
 		}
 	],
 	"importPatches": [
