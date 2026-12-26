@@ -27,6 +27,7 @@ export type SequenceFiles = Pick<
 	| "sha256"
 > & {
 	singleFile?: boolean;
+	unnumberedFirst?: boolean;
 	fileNumbers?: readonly number[];
 	numberWidths?: readonly number[];
 	extension?: "png" | "jpg";
@@ -45,8 +46,9 @@ export function sequenceNames({
 		| "numberWidths"
 		| "extension"
 		| "singleFile"
+		| "unnumberedFirst"
 	>;
-}) {
+}): string[] {
 	const {
 		fileNumbers,
 		numberWidths,
@@ -58,6 +60,24 @@ export function sequenceNames({
 	} = profile;
 	if (extension !== "jpg" && extension !== "png")
 		throw new Error("Invalid texture sequence format.");
+	if (profile.unnumberedFirst) {
+		if (
+			profile.singleFile ||
+			fileNumbers ||
+			numberWidths ||
+			!Number.isSafeInteger(frames) ||
+			frames < 2 ||
+			frames > 65536 ||
+			!/^[a-zA-Z0-9_~-]+$/.test(prefix)
+		)
+			throw new Error("Invalid sequence lead frame.");
+		return [
+			prefix + "." + extension,
+			...sequenceNames({
+				profile: { ...profile, frames: frames - 1, unnumberedFirst: false },
+			}),
+		];
+	}
 	if (profile.singleFile) {
 		if (
 			frames !== 1 ||
