@@ -1,3 +1,4 @@
+import { WARPED_SPRITES } from "./warped-sprites.js";
 import { FACE_MATERIALS } from "./lumi-face-material-presets.js";
 import { FACE_VIDEOS } from "./lumi-face-videos.js";
 import { FACE_LAYERS } from "./lumi-face-layers.js";
@@ -8,6 +9,7 @@ export const LUMI_FACE_PROFILES: readonly LumiFaceProfile[] = [
 	...FACE_VIDEOS,
 	...FACE_MATERIALS,
 	...FACE_LAYERS,
+	...WARPED_SPRITES,
 	face({
 		"name": "川剧脸谱",
 		weightedAlpha: true,
