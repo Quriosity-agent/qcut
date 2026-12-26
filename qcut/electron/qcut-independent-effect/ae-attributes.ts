@@ -25,7 +25,10 @@ export function attributeChannels({
 		end = Number.NEGATIVE_INFINITY;
 	for (const [key, entries] of Object.entries(tracks)) {
 		tracks[key] = list(entries).filter((entry) => {
-			const range = numbers(list(entry)[1]);
+			const part = list(entry);
+			const range = numbers(part[1]);
+			// Older typed exports omit the default interpolation code.
+			if (part.length === 4) part.push([0]);
 			if (range.length !== 2 || range[0] > range[1])
 				throw new Error("Invalid attribute interval.");
 			// Legacy exports insert zero-duration jumps between adjacent segments.
