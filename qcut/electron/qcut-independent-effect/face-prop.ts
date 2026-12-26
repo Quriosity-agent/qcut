@@ -1,3 +1,4 @@
+import { openFaceEcho, hasEchoTracks } from "./face-echo.js";
 import { secondaryFaceProfile } from "./multi-face.js";
 import {
 	heartFade,
@@ -34,6 +35,12 @@ export async function availableFaceProps(): Promise<Set<string>> {
 							profile: { ...profile, clips: [profile.clip] },
 						})
 					: await hasTextureSequences({ profile });
+			if (
+				profile.kind === "face-echo" &&
+				present &&
+				!(await hasEchoTracks({ profile }))
+			)
+				return [];
 			return present ? [profile.effectId] : [];
 		})
 	);
@@ -148,6 +155,8 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-echo")
+		return openFaceEcho({ profile, width, height, signal, values, readFace });
 	const speed =
 		profile.kind === "seek-face"
 			? seekFaceSpeed({ profile, values })
@@ -325,7 +334,7 @@ void main(){
 					current,
 					prior,
 				}: {
-					capture?: (typeof props)[number];
+					capture?: Parameters<typeof projectFaceProps>[0]["profile"];
 					current: NonNullable<ReturnType<typeof estimateFaceCamera>>;
 					prior: ReturnType<typeof estimateFaceCamera>;
 				}) =>
