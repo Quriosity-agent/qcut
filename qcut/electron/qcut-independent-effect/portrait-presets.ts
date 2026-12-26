@@ -1,3 +1,4 @@
+import { FACE_PROJECTIONS } from "./face-projection-presets.js";
 import { FACE_LENSES } from "./face-lens-presets.js";
 import { PORTRAIT_SWEEPS } from "./portrait-sweep-presets.js";
 import { BODY_ELECTRICS } from "./body-electric-presets.js";
@@ -182,6 +183,7 @@ export const PORTRAIT_PROFILES = [
 	...BODY_GEOMETRY,
 	...PORTRAIT_NEONS,
 	...BODY_ELECTRICS,
+	...FACE_PROJECTIONS,
 	...FACE_LENSES,
 	...PORTRAIT_SWEEPS,
 	...BODY_EMITTERS,
