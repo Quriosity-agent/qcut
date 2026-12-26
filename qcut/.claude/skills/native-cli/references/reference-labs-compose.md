@@ -153,7 +153,7 @@ back to a different backend.
 
 | Action | Required | Key options | What it does |
 | --- | --- | --- | --- |
-| `effect-lab list-independent` | — | `--query`, `--panel`, `--category`, `--installed-only`, `--supported-only`, `--limit` | Find QCut effects, required inputs, sliders, and local readiness |
+| `effect-lab list-independent` | — | `--catalog-only`, `--query`, `--panel`, `--category`, `--installed-only`, `--supported-only`, `--limit` | Find QCut effects, required inputs, sliders, and local readiness |
 | `effect-lab render-independent` | `--effect --input` | `--output`, `--effect-input`, `--start-time`, `--duration`, `--fps`, `--width`, `--height`, `--adjust` | Render a video or animate a still using QCut |
 | `effect-lab list` | — | `--query`, `--panel`, `--category`, `--installed-only`, `--supported-only`, `--limit` | List effects available to the local Effect Lab |
 | `effect-lab search` | `--query` | `--panel`, `--category`, `--installed-only`, `--supported-only`, `--limit` | Search by title, ID, or category |
@@ -165,6 +165,12 @@ back to a different backend.
 Start with `qcut effect-lab --help --json` to check this installation. Use
 `list-independent` for the QCut renderer. `doctor`, `list`, `search`, and
 `render` address the separate native reference path.
+
+For a quick inventory run `qcut effect-lab list-independent --catalog-only --json`.
+The CLI skips local checks. In `data.data`, `availabilityChecked` is false and
+each effect has `installed: null` and `supported: null`. Run a targeted query
+without `--catalog-only` before selecting an effect. Combining `--catalog-only`
+with `--installed-only` or `--supported-only` is an error.
 
 ```sh
 qcut effect-lab list-independent --query "迷茫" --limit 5 --json
