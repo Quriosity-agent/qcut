@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 18773,
-			"sha256": "74764d120e1b48a599dc922f2020cff430ab54808b187aa8ab0c1d446fd31ff6"
+			"bytes": 20230,
+			"sha256": "c1fcc762541ac3f42dca7f62a6280ccaa7c9577e524a02fed2afc3b09a752183"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2924,8 +2924,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_mesh.py",
-			"bytes": 3531,
-			"sha256": "55a4f0a48df2c215438f76ece887fbe28fe38693c4e914abcf732bb5ab8dc2f0"
+			"bytes": 5977,
+			"sha256": "ae82e63fd6f5777a0a3767ca04fe8d24e8dd04b51a829694b0c2f78e09cf9c70"
 		}
 	],
 	"importPatches": [
@@ -3983,6 +3983,13 @@
 				"research/tests/test_effect_mesh.py"
 			],
 			"reason": "Reconstruct the 248-point display mesh and retain uncorrected arcs when a detector slot is reused."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Share identity-aware camera poses with calibrated detail and mesh captures."
 		}
 	],
 	"sourceWorkingTreeStatus": [
