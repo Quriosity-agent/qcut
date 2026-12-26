@@ -1,3 +1,4 @@
+import { requiresBodyCamera } from "./vision-capture.js";
 import { openVisionSession } from "./vision-session.js";
 import { openMultiSession } from "./multi-input-session.js";
 import { openSignalSession } from "./signal-material.js";
@@ -67,7 +68,9 @@ export async function openEffectSession({
 	if (profile.family === "face-prop" || profile.family === "portrait-effect")
 		return openVisionSession({
 			cameraLibrary:
-				profile.family === "face-prop" ? await faceCameraLibrary() : undefined,
+				profile.family === "face-prop" || requiresBodyCamera({ profile })
+					? await faceCameraLibrary()
+					: undefined,
 			profile,
 			width,
 			height,
