@@ -1,3 +1,4 @@
+import { fragment as layerShader } from "./seek-graph.js";
 import {
 	projectFaceMesh,
 	storedFaceCamera,
@@ -76,7 +77,7 @@ export function faceLayer({
 			u_compScale: [1, 1],
 			u_center: [0.5, 0.5],
 			u_texFlag: Number(!sequence),
-			u_yFlip: Number(!sequence),
+			u_yFlip: 1,
 			u_opacity: opacity,
 		},
 		clock: (frame) => [angle?.(frame) ?? 0],
@@ -100,5 +101,45 @@ export function faceLayer({
 				},
 			},
 		],
+	});
+}
+
+export function transformFaceLayer({
+	graph,
+	width,
+	height,
+	layer,
+	front,
+	base,
+	clock,
+}: Pick<TrackedLayer, "graph" | "width" | "height"> & {
+	layer: Buffer;
+	front: number;
+	base?: number;
+	clock: (frame: FrameTime) => number[];
+}) {
+	const aspect = width / height;
+	const depth = aspect / Math.tan((19.8 * Math.PI) / 180);
+	return graph.stage({
+		source: layerShader({ bytes: layer })
+			.replace(
+				"uniform mat4 u_mvMat;",
+				"uniform float distanceZ;\n#define u_mvMat mat4(qClock.xy,0.,0.,qClock.zw,0.,0.,0.,0.,1.,0.,qExtra.xy,-distanceZ,1.)\n"
+			)
+			.replace(
+				"uniform mat4 u_pMat;",
+				"uniform vec2 lens;\n#define u_pMat mat4(lens.x,0.,0.,0.,0.,lens.y,0.,0.,0.,0.,0.,0.,0.,0.,-1.,5.)\n"
+			),
+		inputs: { u_sourceTexture: front, u_baseTexure: base ?? 0 },
+		uniforms: {
+			distanceZ: depth,
+			lens: [aspect / depth, 1 / depth],
+			u_hasTrs: 1,
+			u_hasSourceTexture: 1,
+			u_hasBaseTexture: 1,
+			u_hasBlend: Number(base !== undefined),
+			u_alpha: 1,
+		},
+		clock,
 	});
 }
