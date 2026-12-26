@@ -127,6 +127,7 @@ export function paintSource({
  ${body}`;
 	return rigSurface({
 		bytes: Buffer.from(source),
+		skinned: true,
 		clip:
 			"if(part<0){pixel=vec4(0.);return;}" +
 			(sequence === undefined
