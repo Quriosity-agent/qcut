@@ -58,6 +58,7 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			}
 			if (
 				profile.kind === "face-scene" ||
+				(profile.kind === "face-tint" && profile.layout === "red") ||
 				(profile.kind === "face-liquify" && profile.overlay)
 			) {
 				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
