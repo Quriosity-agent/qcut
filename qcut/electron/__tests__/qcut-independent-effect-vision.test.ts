@@ -619,6 +619,7 @@ describe("independent visual effects", () => {
 			[
 				"instant-blur",
 				"aura",
+				"portrait-light",
 				"portrait-thermal",
 				"portrait-video",
 				"portrait-phantom",
