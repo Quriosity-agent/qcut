@@ -1,3 +1,4 @@
+import { TRIGGER_PROFILES } from "../qcut-independent-effect/body-trigger-presets.js";
 import { BODY_ANCHORS } from "../qcut-independent-effect/body-anchor-presets.js";
 import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -173,7 +174,11 @@ describe("independent visual effects", () => {
 			new Set(profiles.filter((p) => !p.requiresMatte).map((p) => p.effectId))
 		);
 		stubs.paths.mockReturnValue(false);
-		expect((await availableVision()).size).toBe(0);
+		expect(await availableVision()).toEqual(
+			new Set(
+				TRIGGER_PROFILES.filter((p) => !p.requiresMatte).map((p) => p.effectId)
+			)
+		);
 		stubs.portrait.mockReturnValue(true);
 		const noFace = await availableVision();
 		for (const profile of PORTRAIT_PROFILES)
@@ -182,8 +187,12 @@ describe("independent visual effects", () => {
 			);
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
-		expect(noBody.size).toBe(PORTRAIT_PROFILES.length - BODY_ANCHORS.length);
-		for (const profile of BODY_ANCHORS)
+		const poseProfiles = [
+			...BODY_ANCHORS,
+			...TRIGGER_PROFILES.filter((p) => p.needsPose),
+		];
+		expect(noBody.size).toBe(PORTRAIT_PROFILES.length - poseProfiles.length);
+		for (const profile of poseProfiles)
 			expect(noBody.has(profile.effectId)).toBe(false);
 		stubs.material.mockReturnValue(false);
 		expect((await availableVision()).size).toBe(0);
@@ -393,7 +402,7 @@ describe("independent visual effects", () => {
 		expect(close).toHaveBeenCalledOnce();
 	});
 	it.each(
-		PORTRAIT_PROFILES
+		PORTRAIT_PROFILES.filter((profile) => profile.requiresMatte)
 	)("uses the correct mask sampling for $name", async (profile) => {
 		const controller = new AbortController();
 		const dispose = vi.fn();
