@@ -51,7 +51,11 @@ class MeshTest(unittest.TestCase):
         mesh = ["--mesh-models", "mesh"]
         fill = ["--lumi-face-fill"]
         self.assertEqual(detail_layout(flags=flags + mesh + fill), ("mesh", False, None, "fill"))
-        for extra in (fill, mesh + fill * 2, mesh + fill + ["--eye-surface"], mesh + fill + ["--face-camera"]):
+        tracked = mesh + fill + ["--face-camera"]
+        for suffix in ([], ["--camera-library", "solver"]):
+            self.assertEqual(detail_layout(flags=flags + tracked + suffix), ("mesh", True, None, "fill"))
+        for extra in (fill, mesh + fill * 2, mesh + fill + ["--eye-surface"],
+                      tracked + ["--scene-camera", "sprite"], tracked + ["--camera-library"]):
             with self.assertRaises(ValueError):
                 detail_layout(flags=flags + extra)
         for options in ({}, {"mesh_root": "mesh"}, {"model_root": "face"},
@@ -102,6 +106,11 @@ class MeshTest(unittest.TestCase):
                 eye_packet([cases[0], {"vertices": value}])
 
     def test_single_pose_tracks_peers_and_resets_on_worker_reuse(self):
+        for encoder, length in ((mesh_packet, 497), (crowd_packet, 2481)):
+            with self.subTest(encoder=encoder):
+                self.check_primary_camera(encoder=encoder, length=length)
+
+    def check_primary_camera(self, *, encoder, length):
         from unittest.mock import Mock
 
         class Camera:
@@ -120,13 +129,17 @@ class MeshTest(unittest.TestCase):
         sink = io.BytesIO()
         detect = Mock(side_effect=[[face(1), face(2), face(3)], [face(3)], [face(3)], None])
         serve(source=source, sink=sink, width=1, height=1, detect=detect, camera=Camera(), managed=True,
-              multi_face=True, primary_camera=True, encode=mesh_packet)
+              multi_face=True, primary_camera=True, encode=encoder)
         sink.seek(0)
 
         def read():
-            return np.frombuffer(sink.read((497 + 228) * 4), "<f4")
+            return np.frombuffer(sink.read((length + 228) * 4), "<f4")
 
         first, promoted = read(), read()
+        if encoder is crowd_packet:
+            self.assertEqual(tuple(first[[0, 1, 497, 993]]), (3, 1, 2, 3))
+            self.assertEqual(promoted[0], 1)
+            self.assertFalse(promoted[497:length].any())
         self.assertEqual((first[1], first[-1]), (1, 1))
         self.assertEqual((promoted[1], promoted[-1]), (3, 2))
         self.assertEqual(sink.read(1), b"R")
