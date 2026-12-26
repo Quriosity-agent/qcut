@@ -98,13 +98,23 @@ class FocusDetectorTest(unittest.TestCase):
         self.assertEqual(reader.detector.detect.call_count, 2)
         self.assertEqual(sink.getvalue(), bytes(200) + b"R" + bytes(100))
 
+    def test_two_boxes_converging_on_one_face_keep_the_final_head_winner(self):
+        def item(x, score, name):
+            return (focus.BodyFaceSlot(active=True, box=np.array([x, 12, 30, 40], np.float32),
+                                       confidence=np.float32(score)), name)
+
+        candidates = [item(5, .97, "first"), item(6, .99, "refined"), item(180, .98, "other")]
+        self.assertEqual(focus.select_subjects(candidates=candidates), ["refined", "other"])
+        tied = [item(5, .95, "first"), item(6, .95, "second")]
+        self.assertEqual(focus.select_subjects(candidates=tied), ["first"])
+
     def test_multiple_candidates_keep_detector_order_and_stop_at_fifth_valid_face(self):
         reader = focus.FocusReader.__new__(focus.FocusReader)
         reader.size = (32, 32)
         reader.reset()
         reader.detector = Mock()
         reader.detector.detect.return_value = {"rects": list(range(9))}
-        reader._locate = Mock(side_effect=lambda frame, box: None if box in (1, 4) else box)
+        reader._locate = Mock(side_effect=lambda frame, box: None if box in (1, 4) else (focus.BodyFaceSlot(active=True), box))
         out = reader(rgba=np.zeros((32, 32, 4), np.uint8))
         self.assertEqual(out, [0, 2, 3, 5, 6])
         self.assertCountEqual([item.kwargs["box"] for item in reader._locate.call_args_list], range(7))
@@ -120,7 +130,7 @@ class FocusDetectorTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid head"):
             reader(rgba=frame)
         self.assertIsNone(reader.image)
-        reader._locate = lambda frame, box: box
+        reader._locate = lambda frame, box: (focus.BodyFaceSlot(active=True), box)
         self.assertEqual(reader(rgba=frame), [0, 1])
 
     def test_bounded_finite_focus_packets(self):
