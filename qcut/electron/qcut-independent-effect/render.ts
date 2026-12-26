@@ -61,8 +61,8 @@ async function assertDestination({
 	outputPath,
 	force,
 }: Pick<RenderRequest, "inputPath" | "effectInputs" | "outputPath" | "force">) {
-	if (path.extname(outputPath).toLowerCase() !== ".mp4")
-		throw new Error("Expected an MP4 output path.");
+	if (![".mp4", ".mkv"].includes(path.extname(outputPath).toLowerCase()))
+		throw new Error("Expected an MP4 or MKV output path.");
 	const sources = await Promise.all(
 		[...new Set([inputPath, ...effectInputs])].map((file) => stat(file))
 	);
@@ -225,7 +225,10 @@ export async function renderIndependentEffect(
 	const directory = path.dirname(request.outputPath);
 	await mkdir(directory, { recursive: true });
 	const scratch = await mkdtemp(path.join(directory, ".qcut-effect-"));
-	const stagedPath = path.join(scratch, "render.mp4");
+	const stagedPath = path.join(
+		scratch,
+		`render${path.extname(request.outputPath).toLowerCase()}`
+	);
 	try {
 		const counts = await streamEffect({ request, stagedPath, signal });
 		if (!(await stat(stagedPath)).size) throw new Error("Empty effect output.");
