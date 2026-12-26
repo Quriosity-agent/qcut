@@ -5,6 +5,7 @@ import { bodyTriggerGraph } from "./body-trigger.js";
 import { bodyAnchorGraph } from "./body-anchor.js";
 import type { BodyPose } from "./effect-pose.js";
 import { paperGraph } from "./portrait-paper.js";
+import { splitGraph } from "./portrait-split.js";
 import { sinkGraph } from "./portrait-sink.js";
 import { beamGraph } from "./portrait-beam.js";
 import { strokeGraph } from "./portrait-stroke.js";
@@ -188,6 +189,10 @@ export async function openPortrait({
 			: profile.kind === "portrait-lumi"
 				? portraitLumiGraph({ ...options, profile, frameRate })
 				: undefined;
+	const split =
+		profile.kind === "portrait-split"
+			? splitGraph({ ...options, frameRate, profile })
+			: undefined;
 	const pass =
 		profile.kind === "portrait-pass" && profile.layout !== "paper"
 			? (profile.layout === "sink" ? sinkGraph : beamGraph)({
@@ -196,6 +201,7 @@ export async function openPortrait({
 				})
 			: undefined;
 	const graph =
+		split ??
 		pass ??
 		stroke ??
 		body ??
