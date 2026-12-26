@@ -10,14 +10,20 @@ export function validVisionSize({ width, height }: Canvas) {
 	);
 }
 
+interface DetectorFrame extends Canvas {
+	lumi: boolean;
+	multiFace?: boolean;
+	portrait?: boolean;
+}
 export function landmarkSize({
 	width,
 	height,
 	lumi,
 	multiFace = false,
-}: Canvas & { lumi: boolean; multiFace?: boolean }) {
-	const short = lumi ? 360 : 128;
-	const long = lumi ? 640 : 224;
+	portrait = false,
+}: DetectorFrame) {
+	const short = portrait ? 240 : lumi ? 360 : 128;
+	const long = portrait ? 467 : lumi ? 640 : 224;
 	const landscape = multiFace && width > height;
 	const minWidth = landscape ? long : short;
 	const minHeight = landscape ? short : long;
@@ -85,13 +91,8 @@ function q11({
 	};
 }
 
-export function landmarkSampler({
-	width,
-	height,
-	lumi,
-	multiFace = false,
-}: Canvas & { lumi: boolean; multiFace?: boolean }) {
-	const size = landmarkSize({ width, height, lumi, multiFace });
+export function landmarkSampler({ width, height, ...options }: DetectorFrame) {
+	const size = landmarkSize({ width, height, ...options });
 	const dx = width / size.width;
 	const dy = height / size.height;
 	const centered = dx % 2 === 1 && dy % 2 === 1;
