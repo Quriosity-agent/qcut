@@ -46,6 +46,19 @@ class PortraitTests(unittest.TestCase):
         self.assertEqual(crop((0, 0, 223, 127)), crop(None))
         self.assertEqual(crop((0, 0, 30, 10)), (0, 0, 36, 20))
 
+    def test_padding_rounds_once_at_the_previous_contour_boundary(self):
+        for bounds, expected in [
+            ((21, 17, 79, 160), (13, 0, 109, 192)),
+            ((0, 13, 81, 110), (0, 1, 97, 169)),
+            ((23, 12, 70, 138), (16, 0, 94, 165)),
+        ]:
+            with self.subTest(bounds=bounds):
+                self.assertEqual(crop_region(bounds=bounds, width=128, height=224), expected)
+                x, y, w, h = bounds
+                left, top, cw, ch = expected
+                self.assertEqual(crop_region(bounds=(y, x, h, w), width=224, height=128),
+                                 (top, left, ch, cw))
+
     def test_roi_rounds_each_axis_before_the_next(self):
         data = np.repeat(np.array([[0, 1], [1, 2]], np.uint8)[..., None], 3, axis=2)
         rgb = resize_roi(bgr=data, size=(3, 3))
