@@ -142,14 +142,21 @@ function layout(bytes: Buffer) {
 	};
 }
 
-export { records as meshRecords, vector as meshVector, floats as meshFloats };
+export {
+	palette as meshPalette,
+	records as meshRecords,
+	vector as meshVector,
+	floats as meshFloats,
+};
 
 export function meshObjects({
 	bytes,
 	limit = 1,
+	sparseIds = false,
 }: {
 	bytes: Buffer;
 	limit?: number;
+	sparseIds?: boolean;
 }) {
 	check(
 		bytes.length <= 16 * 1024 * 1024 &&
@@ -161,17 +168,21 @@ export function meshObjects({
 	const count = reader.uint();
 	check(count > 0 && count <= limit && count <= 64);
 	reader.take(36);
+	let previous = 0;
 	const directory = Array.from({ length: count }, (_, index) => {
-		check(reader.uint() === index + 1);
+		const id = reader.uint();
+		check(sparseIds ? id > previous : id === index + 1);
+		previous = id;
 		const type = reader.uint();
 		const size = reader.uint();
 		check(size >= 12);
-		return { type, size };
+		return { id, type, size };
 	});
-	const items = directory.map(({ type, size }) => {
+	const items = directory.map(({ id, type, size }) => {
 		const body = new Reader(reader.take(size));
 		check(body.uint() === type);
 		return {
+			id,
 			type,
 			fields() {
 				const record = new Reader(body.bytes.subarray(4));
@@ -267,6 +278,25 @@ export function decodeSkinnedMesh({ bytes }: { bytes: Buffer }): SkinnedMesh {
 	return { positions, normals, uv, joints, weights, indices, bones };
 }
 
+export function multiplySkinTransforms({
+	left,
+	right,
+}: {
+	left: Float32Array;
+	right: Float32Array;
+}) {
+	check(left.length === 16 && right.length === 16);
+	const matrix = new Float32Array(16);
+	for (let column = 0; column < 16; column += 4) {
+		for (let row = 0; row < 4; row++) {
+			for (let k = 0; k < 4; k++)
+				matrix[column + row] += left[k * 4 + row] * right[column + k];
+		}
+	}
+	check(matrix.every(Number.isFinite));
+	return matrix;
+}
+
 /** Joint matrices and inverse binds share the same column-major model space. */
 export function skinVertices({
 	mesh,
@@ -278,15 +308,7 @@ export function skinVertices({
 	const palette = mesh.bones.map(({ name, inverseBind }) => {
 		const world = transforms.get(name);
 		check(world?.length === 16 && world.every(Number.isFinite));
-		const matrix = new Float32Array(16);
-		for (let column = 0; column < 16; column += 4) {
-			for (let row = 0; row < 4; row++) {
-				for (let k = 0; k < 4; k++) {
-					matrix[column + row] += world[k * 4 + row] * inverseBind[column + k];
-				}
-			}
-		}
-		return matrix;
+		return multiplySkinTransforms({ left: world, right: inverseBind });
 	});
 	const positions = new Float32Array(mesh.positions.length);
 	const normals = new Float32Array(mesh.normals.length);
