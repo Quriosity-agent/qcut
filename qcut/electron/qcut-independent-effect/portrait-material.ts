@@ -1,8 +1,10 @@
+import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { bodyTechGraph } from "./body-tech.js";
 import { bodyTriggerGraph } from "./body-trigger.js";
 import { bodyAnchorGraph } from "./body-anchor.js";
 import type { BodyPose } from "./effect-pose.js";
+import { strokeGraph } from "./portrait-stroke.js";
 import { portraitCloneGraph } from "./portrait-clone.js";
 import { portraitLumiGraph } from "./portrait-lumi.js";
 import { portraitVideoGraph } from "./portrait-video.js";
@@ -135,6 +137,10 @@ export async function openPortrait({
 						noiseHeight: assets.textures[0].height,
 					})
 				: undefined;
+	const stroke =
+		profile.kind === "portrait-stroke"
+			? strokeGraph({ ...options, profile })
+			: undefined;
 	const clone =
 		profile.kind === "portrait-clone"
 			? portraitCloneGraph({ ...options, profile })
@@ -178,6 +184,7 @@ export async function openPortrait({
 				? portraitLumiGraph({ ...options, profile, frameRate })
 				: undefined;
 	const graph =
+		stroke ??
 		body ??
 		video ??
 		clone ??
@@ -197,6 +204,8 @@ export async function openPortrait({
 			})
 		)
 	);
+	if (profile.kind === "portrait-stroke" && profile.layout === "ink")
+		premultiplyInk({ pixels });
 	const step = historyStep({ frameRate });
 	const plane = Buffer.alloc(maskWidth * maskHeight * 4);
 	const expanded = new Uint32Array(
@@ -220,6 +229,7 @@ export async function openPortrait({
 					...(first
 						? [{ width: maskWidth, height: maskHeight, stream: true }]
 						: []),
+					...(stroke ? [stroke.data.texture] : []),
 					...assets.textures,
 					...(streams?.textures ?? []),
 					...(clips?.textures ?? []),
@@ -241,7 +251,8 @@ export async function openPortrait({
 						throw new Error("Unexpected portrait matte layout.");
 					for (let i = 0; i < expanded.length; i++)
 						expanded[i] = mask.bytes[i] * 0x01010101;
-					clone?.update({ seconds, duration, bytes: mask.bytes });
+					const outline = { seconds, duration, bytes: mask.bytes };
+					(clone ?? stroke)?.update(outline);
 				}
 				const stamp = { seconds, duration };
 				body?.update(stamp);
@@ -250,6 +261,7 @@ export async function openPortrait({
 					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
 					: [graph.timing({ ...stamp, time: seconds })];
 				const chunks = first ? [...clock, Buffer.of(1), plane] : clock;
+				if (stroke) chunks.push(Buffer.of(1), stroke.data.bytes);
 				if (!streams && !clips) return chunks;
 				const frames = video?.indices(stamp);
 				const [updates, changeSet] = await Promise.all([
