@@ -1,3 +1,4 @@
+import { SCENE_STICKERS } from "./scene-sticker-presets.js";
 import { LIQUIFY_PROFILES } from "./liquify-presets.js";
 import { FACE_WARPS } from "./warp-presets.js";
 import type { SeekFaceProfile } from "./seek-face.js";
@@ -233,4 +234,5 @@ export const FACE_PROP_PROFILES = [
 	...FACE_ECHO_PROFILES,
 	...FACE_WARPS,
 	...LIQUIFY_PROFILES,
+	...SCENE_STICKERS,
 ] as const;
