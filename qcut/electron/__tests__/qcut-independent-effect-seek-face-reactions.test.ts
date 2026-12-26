@@ -24,6 +24,41 @@ const heart = reaction({ name: "心动" });
 const slap = reaction({ name: "打脸" });
 
 describe("tracked reaction layers", () => {
+	it("projects 迷茫 around its head pivot and cancels only the previous pitch and yaw", () => {
+		const profile = reaction({ name: "迷茫" });
+		const [acquired] = seekFaceLayout({
+			profile,
+			values: [],
+			rotation: rotate,
+		});
+		expect(acquired).toMatchObject({
+			offset: [-0.08, 3.31, -0.745],
+			scale: [4.2, 4.2],
+			size: 1,
+			clipY: 0,
+		});
+		expect(acquired.local?.[2][0]).toBeCloseTo(0.6070016, 6);
+		const [tracked] = seekFaceLayout({
+			profile,
+			values: [1, 0],
+			rotation: rotate,
+			// Previous camera axes from a 1080p turn, in column order.
+			previous: [
+				[0.9738395, -0.0094941, -0.2270388],
+				[-0.0885044, 0.9043837, -0.4174411],
+				[0.2092934, 0.4266145, 0.8798843],
+			],
+		});
+		expect(tracked.size).toBe(1.5);
+		expect(tracked.clipY).toBe(-6);
+		const orientation = [
+			[0.9728567, 0, 0.2314083],
+			[-0.098722, 0.9044338, 0.4150343],
+			[-0.2092935, -0.426614, 0.8798845],
+		];
+		for (const [i, value] of orientation.flat().entries())
+			expect(tracked.local?.flat()[i]).toBeCloseTo(value, 5);
+	});
 	it("uses separate mask passes for a hard background cut and soft foreground edges", () => {
 		const shader = ({ profile }: { profile: typeof burst }) =>
 			facePropShader({
