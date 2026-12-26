@@ -1,8 +1,10 @@
+import type { AvatarProfile } from "./avatar-material.js";
 import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import type { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
 import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import type { FollowProfile } from "./follow-presets.js";
 export type VisionProfile =
+	| AvatarProfile
 	| FollowProfile
 	| (typeof LUMI_FACE_PROFILES)[number]
 	| (typeof FACE_PROP_PROFILES)[number]
