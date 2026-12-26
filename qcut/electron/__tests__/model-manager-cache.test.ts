@@ -159,11 +159,29 @@ describe("model registry", () => {
 		});
 	});
 
+	it("pins the avatar ONNX driver outside the detector pack", () => {
+		const entries = packEntries({ feature: "effect-avatar" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-avatar-v1.onnx",
+		]);
+		const [entry] = entries;
+		expect(entry.bytes).toBe(3100555);
+		expect(packEntries({ feature: "effect-face" })).not.toContainEqual(entry);
+		expect(listModels().some((model) => model.id === entry.id)).toBe(true);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-avatar-v1.0.0",
+			sha256: entry.sha256,
+			bytes: entry.bytes,
+		});
+	});
+
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
-		expect(models).toHaveLength(154);
+		expect(models).toHaveLength(155);
 		expect(new Set(models.map(({ id }) => id)).size).toBe(models.length);
-		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(104);
+		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(105);
 		expect(models.filter(({ format }) => format === "pt")).toHaveLength(39);
 		expect(models.filter(({ format }) => format === "pt2")).toHaveLength(11);
 		for (const model of models) {
@@ -171,7 +189,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(18);
+		expect(assets.size).toBe(19);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
