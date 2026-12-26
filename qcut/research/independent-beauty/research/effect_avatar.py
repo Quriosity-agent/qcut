@@ -225,7 +225,7 @@ class AvatarDriver:
         model = path.read_bytes()
         if hashlib.sha256(model).hexdigest() != MODEL_SHA256:
             raise ValueError("unexpected avatar model")
-        self.session = cpu_session(data=model, optimize=True)
+        self.session = cpu_session(data=model, optimize=True, intra_threads=3)
         self.size = size
         self.reset()
 
@@ -237,7 +237,7 @@ class AvatarDriver:
     def step(self, *, rgba, landmarks, identifier):
         matrix, rate = self.crop.step(landmarks=landmarks, identifier=identifier)
         sample = cv2.warpAffine(rgba, matrix, (256, 256), flags=cv2.INTER_NEAREST)
-        tensor = np.ascontiguousarray(sample[None, :, :, 2::-1], np.int16)
+        tensor = cv2.cvtColor(sample, cv2.COLOR_RGBA2BGR).astype(np.int16)[None]
         tensor -= 128
         outputs = self.session.run(OUTPUTS, {"data": tensor})
         prediction = [a.ravel() for a in outputs]
