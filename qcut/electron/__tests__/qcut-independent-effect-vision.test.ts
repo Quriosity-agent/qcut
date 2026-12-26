@@ -1,3 +1,4 @@
+import { BODY_TECH } from "../qcut-independent-effect/body-tech-presets.js";
 import { TRIGGER_PROFILES } from "../qcut-independent-effect/body-trigger-presets.js";
 import { BODY_ANCHORS } from "../qcut-independent-effect/body-anchor-presets.js";
 import { LUMI_FACE_PROFILES } from "../qcut-independent-effect/lumi-face-presets.js";
@@ -189,6 +190,7 @@ describe("independent visual effects", () => {
 		const noBody = await availableVision();
 		const poseProfiles = [
 			...BODY_ANCHORS,
+			...BODY_TECH,
 			...TRIGGER_PROFILES.filter((p) => p.needsPose),
 		];
 		expect(noBody.size).toBe(PORTRAIT_PROFILES.length - poseProfiles.length);
