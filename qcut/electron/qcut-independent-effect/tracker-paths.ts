@@ -3,21 +3,21 @@ import { join, resolve } from "node:path";
 import { artifactName } from "../model-manager/cache.js";
 import { packEntries } from "../model-manager/manager.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
-export function trackerFiles({
-	feature,
-}: {
-	feature: "effect-face" | "effect-body" | "effect-focus" | "effect-detail";
-}) {
+interface TrackerOptions {
+	feature:
+		| "effect-face"
+		| "effect-body"
+		| "effect-focus"
+		| "effect-detail"
+		| "effect-liquify";
+}
+export function trackerFiles({ feature }: TrackerOptions) {
 	return packEntries({ feature }).map((entry) => ({
 		name: artifactName({ entry }),
 		bytes: entry.bytes,
 	}));
 }
-export function managedTrackerRoot({
-	feature,
-}: {
-	feature: "effect-face" | "effect-body" | "effect-focus" | "effect-detail";
-}) {
+export function managedTrackerRoot({ feature }: TrackerOptions) {
 	const root = managedFeaturePath({ feature });
 	const dir = lstatSync(root, { throwIfNoEntry: false });
 	if (!dir) return;
