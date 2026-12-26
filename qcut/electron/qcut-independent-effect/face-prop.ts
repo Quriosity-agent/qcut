@@ -1,4 +1,5 @@
 import { focusPaths } from "./focus-stream.js";
+import { openPanel, panelAssets } from "./face-panel.js";
 import { eyeAssets, openEyeMaterial } from "./eye-material.js";
 import { openTint, tintAssets } from "./face-tint.js";
 import { drawMagnifier } from "./face-magnifier.js";
@@ -74,6 +75,7 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			}
 			if (
 				profile.kind === "face-scene" ||
+				profile.kind === "face-panel" ||
 				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
 				(profile.kind === "face-tint" && profile.layout === "red") ||
 				(profile.kind === "face-liquify" && profile.overlay)
@@ -81,6 +83,11 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
 				if (!sceneReady) return;
 			}
+			if (
+				profile.kind === "face-panel" &&
+				!(await panelAssets({ profile, signal: selection.signal }))
+			)
+				return;
 			if (profile.kind === "face-liquify") {
 				if (!(await liquifyAssets({ profile }))) return;
 				if (!profile.overlay) return profile.effectId;
@@ -171,6 +178,18 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-panel")
+		return openPanel({
+			profile,
+			width,
+			height,
+			values,
+			signal,
+			readFace,
+			faceAbsent,
+			matteWidth,
+			matteHeight,
+		});
 	if (profile.kind === "face-eyes")
 		return openEyeMaterial({
 			profile,
