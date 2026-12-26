@@ -1,6 +1,11 @@
-import { requiresBodyCamera } from "./vision-capture.js";
+import { triggerFinished } from "./body-trigger-motion.js";
 import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
-import { matteOptions, type VisionProfile } from "./vision-capture.js";
+import {
+	requiresBodyCamera,
+	requiresBodyPose,
+	matteOptions,
+	type VisionProfile,
+} from "./vision-capture.js";
 import { claimPortraitWorker } from "./vision-warmup.js";
 import { multiFaceEnabled } from "./multi-face.js";
 import {
@@ -69,9 +74,9 @@ export async function availableVision() {
 		Promise.all(
 			PORTRAIT_PROFILES.map(
 				async (profile) =>
-					matte &&
-					(profile.kind !== "body-anchor" ||
-						(body && (!requiresBodyCamera({ profile }) || haveFace))) &&
+					(!profile.requiresMatte || matte) &&
+					(!requiresBodyPose({ profile }) || body) &&
+					(!requiresBodyCamera({ profile }) || haveFace) &&
 					(await portraitMaterial({ profile }))
 			)
 		),
@@ -86,6 +91,7 @@ export async function availableVision() {
 }
 
 export function openVisionSession({
+	forwardOnly = false,
 	cameraLibrary,
 	profile,
 	width,
@@ -96,6 +102,7 @@ export function openVisionSession({
 	initialFrame,
 }: {
 	profile: VisionProfile;
+	forwardOnly?: boolean;
 	width: number;
 	height: number;
 	frameRate: number;
@@ -114,6 +121,10 @@ export function openVisionSession({
 		profile.kind === "face-warp" ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
+	const finished =
+		forwardOnly && profile.kind === "body-trigger"
+			? triggerFinished({ profile, values })
+			: undefined;
 	const cameraOverlay = requiresBodyCamera({ profile });
 	const sameFrame =
 		cameraOverlay ||
@@ -144,15 +155,14 @@ export function openVisionSession({
 						signal: lifecycle.signal,
 					})
 				: undefined;
-		body =
-			profile.kind === "body-anchor"
-				? startPose({
-						width,
-						height,
-						signal: lifecycle.signal,
-						sharedInput: !!layout?.sample,
-					})
-				: undefined;
+		body = requiresBodyPose({ profile })
+			? startPose({
+					width,
+					height,
+					signal: lifecycle.signal,
+					sharedInput: !!layout?.sample,
+				})
+			: undefined;
 	} catch (error) {
 		lifecycle.abort();
 		throw error;
@@ -208,12 +218,12 @@ export function openVisionSession({
 				faceAbsent: () => !sample,
 				readFace: async () => sample,
 			});
-		if (!layout) throw new Error("Missing portrait layout.");
+
 		return openPortrait({
 			...options,
 			frameRate,
 			profile,
-			first: layout.mask,
+			first: layout?.mask,
 			readMask,
 			readPose: () => skeleton,
 			readFace: () => sample,
@@ -229,6 +239,8 @@ export function openVisionSession({
 				frame.input.length !== width * height * 4
 			)
 				throw new Error("Invalid vision frame.");
+			lifecycle.signal.throwIfAborted();
+			if (finished?.(frame)) return frame.input;
 			pending = true;
 			try {
 				if (profile.requiresMatte) {
