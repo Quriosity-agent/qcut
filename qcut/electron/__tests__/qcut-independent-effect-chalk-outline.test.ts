@@ -10,6 +10,28 @@ const upright = { maskWidth: 128, maskHeight: 224 };
 describe("crayon contour processing", () => {
 	it.each([
 		{
+			x: 4,
+			y: 0,
+			level: 1,
+			points: 32,
+			start: [8, 2],
+			minX: 7,
+			minY: 2,
+			maxX: 17,
+			maxY: 12,
+		},
+		{
+			x: 7,
+			y: 0,
+			level: 1,
+			points: 32,
+			start: [12, 2],
+			minX: 11,
+			minY: 2,
+			maxX: 21,
+			maxY: 12,
+		},
+		{
 			x: 64,
 			y: 64,
 			level: 1,
