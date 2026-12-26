@@ -35,6 +35,13 @@ describe("attribute timelines", () => {
 			}).time
 		).toBe(7.5);
 	});
+	it("decodes the implicit relative interpolation on typed scalars", () => {
+		const source = Buffer.from(
+			"local ae_attribute={x={{{0,1,1,1},{0,2},{{3},{3}},{6417}}}}"
+		);
+		const { channel } = attributeChannels({ animation: source });
+		expect(channel({ name: "x" })({ time: 1 })).toBeCloseTo(3.75, 4);
+	});
 	it("rejects invalid intervals and executable values", () => {
 		for (const content of [
 			"{}",
