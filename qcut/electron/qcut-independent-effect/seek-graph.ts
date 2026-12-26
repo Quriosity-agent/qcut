@@ -83,7 +83,7 @@ export function materialGlsl({
 	}
 	for (const [key, expr] of Object.entries(replace)) {
 		body = body.replace(
-			new RegExp("uniform\\s+(?:float|vec[234])\\s+" + key + "\\s*;"),
+			new RegExp("uniform\\s+(?:float|vec[234]|mat4)\\s+" + key + "\\s*;"),
 			"\n#define " + key + " (" + expr + ")\n"
 		);
 	}
