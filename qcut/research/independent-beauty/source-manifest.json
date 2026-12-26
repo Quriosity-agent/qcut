@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 22990,
-			"sha256": "03984fb27866064e561f0be75663a74f3107bb90065288df4ba444200e8db4c7"
+			"bytes": 23723,
+			"sha256": "6f3fd625a3e65320ec7cdddfbe9d068bac0440e8c6461e91dacd463ebf4247b1"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2924,8 +2924,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_mesh.py",
-			"bytes": 11220,
-			"sha256": "06319b3170a370472b35aca0a20648cc5bbfff00ff8ce8a5fe6d9414cf4a11d8"
+			"bytes": 12657,
+			"sha256": "044ef558df435cd6e2c518dfe651873ef4d8f579cb1f973df529042caad7ce92"
 		},
 		{
 			"path": "research/effect_avatar.py",
@@ -4095,6 +4095,13 @@
 				"research/tests/test_effect_mesh.py"
 			],
 			"reason": "Allow one base camera with all published Lumi mesh slots."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_mesh.py"
+			],
+			"reason": "Emit identified warp landmarks alongside all Lumi paint surfaces from a single capture."
 		}
 	],
 	"sourceWorkingTreeStatus": [
