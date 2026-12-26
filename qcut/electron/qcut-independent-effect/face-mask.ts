@@ -1,3 +1,4 @@
+import { lionLayers } from "./face-lion.js";
 import { fanLayers } from "./face-fan.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import { alternatingGlow } from "./face-fill-glow.js";
@@ -31,7 +32,7 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-mask";
 	lumiFill?: true;
 	projection?: "base";
-	layout: "glitter" | "blossom" | "shades" | "alternating" | "fan";
+	layout: "glitter" | "blossom" | "shades" | "alternating" | "fan" | "lion";
 	cubes?: readonly EffectAsset[];
 	mesh: EffectAsset;
 	scripts: readonly EffectAsset[];
@@ -221,13 +222,13 @@ export async function openFaceMask({
 			rounding: profile.projection ? "byte" : "nearest",
 		});
 	const blossom = profile.layout === "blossom";
-	const streams = blossom
+	const streams = profile.streams.length
 		? await openTextureSequences({
 				profile,
 				width,
 				height,
 				signal,
-				speed: 0.5 + 1.5 * controls[3],
+				speed: blossom ? 0.5 + 1.5 * controls[3] : 1,
 			})
 		: undefined;
 	let sample: FacePropSample | null = null;
@@ -240,7 +241,12 @@ export async function openFaceMask({
 		shaders: assets.shaders,
 		controls,
 	};
-	if (blossom) {
+	let indices: ReturnType<typeof lionLayers> | undefined;
+	if (profile.layout === "lion") {
+		if (streams?.textures.length !== 2 || textures.length !== 0)
+			throw new Error("Invalid lion texture sequence.");
+		indices = lionLayers({ ...surface, animation: assets.scripts[0] });
+	} else if (blossom) {
 		if (
 			!profile.requiresMatte ||
 			assets.cubes.length !== 2 ||
@@ -304,7 +310,12 @@ export async function openFaceMask({
 			const timing = graph.timing({ time: seconds, seconds, duration });
 			const packets = [timing, Buffer.from([1]), vertices];
 			if (!streams) return packets;
-			const [, ...layers] = await streams.prepare({ seconds, timing });
+			const [, ...layers] = await streams.prepare({
+				seconds,
+				timing,
+				indices: indices?.({ seconds }),
+			});
+			if (!profile.requiresMatte) return [...packets, ...layers];
 			return [
 				...packets,
 				...layers,
