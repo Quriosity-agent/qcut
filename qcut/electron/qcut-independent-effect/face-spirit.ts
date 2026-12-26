@@ -1,8 +1,8 @@
+import { rotateYXZ } from "./face-rotation.js";
 import { pairedPlanes } from "./eye-planes.js";
 import {
 	projectFacePlane,
 	storedFaceCamera,
-	rotate,
 	type Basis,
 	type FacePropSample,
 } from "./face-prop-transform.js";
@@ -19,12 +19,11 @@ const firstRotation: Basis = [
 
 export function counterRotation({ axes: [a, b, c] }: { axes: Basis }): Basis {
 	// The scene negates the previous Y-X-Z Euler components in place.
-	const r = rotate({
-		x: -Math.atan2(a[1], b[1]),
-		y: Math.asin(Math.max(-1, Math.min(1, c[1]))),
-		z: -Math.atan2(c[0], c[2]),
+	return rotateYXZ({
+		z: -Math.atan2(a[1], b[1]),
+		x: Math.asin(Math.max(-1, Math.min(1, c[1]))),
+		y: -Math.atan2(c[0], c[2]),
 	});
-	return [r[1], r[2], r[0]].map(([z, x, y]) => [x, y, z]) as Basis;
 }
 
 export function spiritClock({
