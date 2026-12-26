@@ -1,3 +1,4 @@
+import { BODY_EMITTERS } from "../qcut-independent-effect/body-emitter-presets.js";
 import { BODY_SCENES } from "../qcut-independent-effect/body-scene-presets.js";
 import { BODY_TECH } from "../qcut-independent-effect/body-tech-presets.js";
 import { TRIGGER_PROFILES } from "../qcut-independent-effect/body-trigger-presets.js";
@@ -194,6 +195,7 @@ describe("independent visual effects", () => {
 		const poseProfiles = [
 			...BODY_ANCHORS,
 			...BODY_TECH,
+			...BODY_EMITTERS.filter((p) => p.needsPose),
 			...BODY_SCENES.filter((p) => p.needsPose),
 			...TRIGGER_PROFILES.filter((p) => p.needsPose),
 		];
