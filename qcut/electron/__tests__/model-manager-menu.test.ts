@@ -109,6 +109,19 @@ describe("Local Models menu", () => {
 			expect(mock.notify).toHaveBeenCalledOnce();
 		}
 	);
+	it.skipIf(!mac)(
+		"installs the pose, matte and shared runtime for body effects",
+		async () => {
+			await menu().click("Install Body Tracking for Effects");
+			expect(mock.ensure.mock.calls).toEqual(
+				["filter-scenes", "effect-body"].map((feature) => [
+					{ feature, offline: false, checkOnly: false },
+				])
+			);
+			expect(mock.runtime).toHaveBeenCalledOnce();
+			expect(mock.notify).toHaveBeenCalledOnce();
+		}
+	);
 	it("does nothing at launch and only verifies locally when asked", async () => {
 		const { click } = menu();
 		expect(mock.ensure).not.toHaveBeenCalled();
@@ -119,11 +132,13 @@ describe("Local Models menu", () => {
 				"shot-split",
 				"body-photo",
 				"filter-v50",
-				...(mac ? ["filter-v51", "filter-scenes", "effect-face"] : []),
+				...(mac
+					? ["filter-v51", "filter-scenes", "effect-face", "effect-body"]
+					: []),
 			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "6 of 7" : "2 of 3");
+		expect(options.message).toContain(mac ? "7 of 8" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -240,7 +255,9 @@ describe("Local Models menu", () => {
 			"shot-split",
 			"body-photo",
 			"filter-v50",
-			...(mac ? ["filter-v51", "filter-scenes", "effect-face"] : []),
+			...(mac
+				? ["filter-v51", "filter-scenes", "effect-face", "effect-body"]
+				: []),
 		]);
 		expect(items.filter((i) => i.click).every((i) => i.enabled)).toBe(true);
 		expect(mock.progress.mock.calls).toEqual([[2], [-1]]);
@@ -248,7 +265,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "6 / 7" : "2 / 3");
+		expect(options.message).toContain(mac ? "7 / 8" : "2 / 3");
 	});
 
 	it.each([
