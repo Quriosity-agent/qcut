@@ -21,6 +21,7 @@ import { BODY_TECH } from "./body-tech-presets.js";
 import { TRIGGER_PROFILES } from "./body-trigger-presets.js";
 import { PORTRAIT_SPLITS } from "./portrait-split-presets.js";
 import { PORTRAIT_PASSES } from "./portrait-pass-presets.js";
+import { PORTRAIT_PENCILS } from "./portrait-pencil-presets.js";
 import { PORTRAIT_STROKES } from "./portrait-stroke-presets.js";
 import { BODY_ANCHORS } from "./body-anchor-presets.js";
 import { PORTRAIT_CLONES } from "./portrait-clone-presets.js";
@@ -194,6 +195,7 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_CLONES,
 	...BODY_ANCHORS,
 	...PORTRAIT_STROKES,
+	...PORTRAIT_PENCILS,
 	...PORTRAIT_PASSES,
 	...PORTRAIT_SPLITS,
 	...TRIGGER_PROFILES,
