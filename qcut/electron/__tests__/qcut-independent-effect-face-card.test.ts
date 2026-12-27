@@ -15,6 +15,22 @@ function detection({ x = 240, y = 160 } = {}) {
 
 const settings = { width: 480, height: 640, values: [] };
 describe("landmark-anchored animated cards", () => {
+	it("holds four previous bridge samples across loss while sizing from the current chin", () => {
+		const track = faceCardTracker({ ...settings, anchor: "bridge" });
+		const first = track({ sample: detection() });
+		expect(first.y).toBe(0.75);
+		expect(first.scale).toBeCloseTo(0.75 / 1.75);
+		expect(track({ sample: null })).toEqual({ scale: 0 });
+		const second = track({ sample: detection({ y: 64 }) });
+		expect(second.y).toBeCloseTo(0.75 * 0.76 + 0.9 * 0.24);
+		expect(second.scale).toBeCloseTo(1.2 / 1.75);
+		for (const y of [112, 120, 128]) track({ sample: detection({ y }) });
+		const next = track({ sample: detection({ y: 80 }) });
+		expect(next.y).toBeCloseTo(
+			1 - (80 * 0.24 + (64 + 112 + 120 + 128) * 0.19) / 640
+		);
+		expect(next.angle).toBeCloseTo(0);
+	});
 	it("sizes relative to nose and chin in normalized coordinates and flips the vertical slider", () => {
 		const track = faceCardTracker({
 			...settings,
