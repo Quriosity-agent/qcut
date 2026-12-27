@@ -1,3 +1,4 @@
+import { FACE_SPIN } from "./face-spin-presets.js";
 import { FACE_LEAK } from "./face-leak-presets.js";
 import { FACE_STRETCH } from "./face-stretch-presets.js";
 import { FACE_ZOOM_BURST } from "./face-zoom-burst-presets.js";
@@ -5,6 +6,7 @@ export const FACE_LENSES = [
 	...FACE_ZOOM_BURST,
 	...FACE_STRETCH,
 	...FACE_LEAK,
+	...FACE_SPIN,
 	{
 		"family": "portrait-effect",
 		"kind": "face-lens",
