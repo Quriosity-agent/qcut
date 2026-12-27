@@ -1,0 +1,110 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { expect } from "@playwright/test";
+import { isolatedElectronTest as test } from "./helpers/isolated-electron-fixture";
+
+test("AI Studio isolates the guest, preserves work and downloads a result", async ({
+	electronApp,
+	page,
+	stateHome,
+}) => {
+	const output = join(stateHome, "studio.txt");
+	// Use an isolated HTTPS fixture, never a real account or generation request.
+	await electronApp.evaluate(({ session }, path) => {
+		const studio = session.fromPartition("persist:qcut-ai-studio");
+		studio.protocol.handle(
+			"https",
+			() =>
+				new Response(
+					'<input id="draft"><a download="studio.txt" href="data:text/plain,local-result">Save</a>',
+					{ headers: { "content-type": "text/html" } }
+				)
+		);
+		studio.once("will-download", (_event, item) => item.setSavePath(path));
+	}, output);
+
+	const link = page.getByTestId("ai-studio-link");
+	await link.click();
+	const runInStudio = (code: string) =>
+		electronApp.evaluate(({ webContents, session }, script) => {
+			const studio = session.fromPartition("persist:qcut-ai-studio");
+			const guest = webContents
+				.getAllWebContents()
+				.find(
+					(item) =>
+						item.session === studio && item.getURL().startsWith("https:")
+				);
+			// Chromium skips history entries created without user activation.
+			return guest?.executeJavaScript(script, true);
+		}, code);
+
+	await expect
+		.poll(() => runInStudio('!!document.querySelector("input")'))
+		.toBe(true);
+	expect(
+		await runInStudio("[typeof window.electronAPI, typeof require]")
+	).toEqual(["undefined", "undefined"]);
+	expect(
+		await runInStudio('window.open("https://example.org/") === null')
+	).toBe(true);
+	await electronApp.evaluate(({ BrowserWindow }) => {
+		BrowserWindow.getAllWindows()[0].setContentSize(1000, 680);
+	});
+	const toolbar = await page.getByRole("navigation").boundingBox();
+	await expect
+		.poll(() => runInStudio("[window.innerWidth, window.innerHeight]"))
+		.toEqual([1000, 680 - (toolbar?.height ?? 0)]);
+	await runInStudio(`
+		document.querySelector("input").value = "draft";
+		history.pushState({}, "", "/projects/test/canvas");
+		document.querySelector("a").click();
+	`);
+	await expect
+		.poll(() => readFile(output, "utf8").catch(() => null))
+		.toBe("local-result");
+	await page.getByTestId("ai-studio-projects").click();
+	await expect(link).toBeVisible();
+	await link.click();
+	await page.getByTestId("ai-studio-projects").waitFor();
+	expect(await runInStudio('document.querySelector("input").value')).toBe(
+		"draft"
+	);
+	await page.getByRole("button", { name: /^(Back|后退)$/ }).click();
+	await expect.poll(() => runInStudio("location.pathname")).toBe("/home");
+	await page.getByRole("button", { name: /^(Forward|前进)$/ }).click();
+	await expect
+		.poll(() => runInStudio("location.pathname"))
+		.toBe("/projects/test/canvas");
+});
+
+test("AI Studio can recover from a failed load without restarting QCut", async ({
+	electronApp,
+	page,
+}) => {
+	await electronApp.evaluate(({ session }) => {
+		let offline = true;
+		session
+			.fromPartition("persist:qcut-ai-studio")
+			.protocol.handle("https", () => {
+				if (!offline) return new Response("ready");
+				offline = false;
+				return Response.error();
+			});
+	});
+	await page.getByTestId("ai-studio-link").click();
+	await expect(page.getByRole("alert")).toBeVisible();
+	await page.getByRole("button", { name: /^(Try again|重试)$/ }).click();
+	await expect(page.getByRole("alert")).toBeHidden();
+	await expect
+		.poll(() =>
+			electronApp.evaluate(({ webContents }) => {
+				const studio = webContents
+					.getAllWebContents()
+					.find((item) =>
+						item.getURL().startsWith("https://wzrdagentstudio-qcut.vercel.app/")
+					);
+				return studio?.executeJavaScript("document.body?.innerText");
+			})
+		)
+		.toBe("ready");
+});
