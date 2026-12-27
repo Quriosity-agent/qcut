@@ -7,6 +7,7 @@ import { openTint, tintAssets } from "./face-tint.js";
 import { drawMagnifier } from "./face-magnifier.js";
 import { checkProfiles, type EffectSelection } from "./availability.js";
 import { liquifyAssets } from "./liquify-assets.js";
+import { faceAlignment } from "./vision-capture.js";
 import { hasSceneCamera, landmarkPaths } from "./effect-landmarks.js";
 import { openSceneStickers, sceneColor } from "./scene-sticker.js";
 import { openLiquify } from "./face-liquify.js";
@@ -48,6 +49,7 @@ export type { FacePropSample };
 
 export async function availableFaceProps(selection: EffectSelection = {}) {
 	let sceneReady: boolean | undefined;
+	let alignmentReady: boolean | undefined;
 	return checkProfiles({
 		profiles: props,
 		selection,
@@ -66,11 +68,16 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				)
 					return;
 			}
+			const alignment = faceAlignment({ profile });
+			if (alignment) {
+				alignmentReady ??= !!landmarkPaths({ baseAlignment: true });
+				if (!alignmentReady) return;
+			}
 			if (
 				profile.kind === "face-scene" ||
 				(profile.kind === "face-mask" && profile.projection) ||
 				profile.kind === "face-rig" ||
-				profile.kind === "face-panel" ||
+				(profile.kind === "face-panel" && alignment !== "regions") ||
 				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
 				(profile.kind === "face-tint" && profile.layout === "red") ||
 				(profile.kind === "face-warp" &&
