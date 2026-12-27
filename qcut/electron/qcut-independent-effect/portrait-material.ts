@@ -1,3 +1,4 @@
+import { entranceGraph } from "./portrait-entrance.js";
 import type { FollowFace } from "./follow-crop.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import { premultiplyInk } from "./portrait-ink.js";
@@ -156,7 +157,12 @@ export async function openPortrait({
 		profile.kind === "portrait-rays"
 			? portraitRaysGraph({ ...options, profile, frameRate })
 			: undefined;
+	const entrance =
+		profile.kind === "portrait-entrance"
+			? entranceGraph({ ...options, profile, frameRate })
+			: undefined;
 	const stroke =
+		entrance ??
 		rays ??
 		(profile.kind === "portrait-pencil"
 			? pencilGraph(options)
@@ -278,7 +284,8 @@ export async function openPortrait({
 		}
 	})();
 	const video: PortraitFootage | undefined =
-		profile.kind === "portrait-billboard"
+		entrance ??
+		(profile.kind === "portrait-billboard"
 			? billboardGraph({ ...options, profile, readFace })
 			: profile.kind === "portrait-light"
 				? portraitLightGraph({ ...options, profile })
@@ -288,7 +295,7 @@ export async function openPortrait({
 						? portraitSurfaceGraph({ ...options, profile, frameRate })
 						: profile.kind === "portrait-lumi"
 							? portraitLumiGraph({ ...options, profile, frameRate, readFace })
-							: undefined;
+							: undefined);
 	const split =
 		profile.kind === "portrait-split"
 			? splitGraph({ ...options, frameRate, profile })
