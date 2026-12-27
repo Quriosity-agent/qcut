@@ -864,8 +864,8 @@
 		},
 		{
 			"path": "research/slimface_mesh.py",
-			"bytes": 10472,
-			"sha256": "c77d4f7689b12b1d2c3e0605c0468ddb82d71c132cc34e2998362cf87979691d",
+			"bytes": 10521,
+			"sha256": "c45c1c4e31c086e20ee1e2690d538bb4d33ab3ce630370d76145f355f98caa53",
 			"sourceSha256": "c77d4f7689b12b1d2c3e0605c0468ddb82d71c132cc34e2998362cf87979691d"
 		},
 		{
@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 26328,
-			"sha256": "dea6f91733769dc502926d79f2430231986cef18ce52b2591dbf62218bda5b8f"
+			"bytes": 26936,
+			"sha256": "8f57dc912f93edc04643b20f86bde9efe223aa7bd31a416c3c29e14a81dc3b44"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2961,6 +2961,16 @@
 			"path": "research/tests/test_effect_camera_alignment.py",
 			"bytes": 4864,
 			"sha256": "a0aca6f70e258fe1decbe7db525e92a41438495f098b59cd6050b6a0c11c1b2c"
+		},
+		{
+			"path": "research/effect_panel_mesh.py",
+			"bytes": 3978,
+			"sha256": "1c6247bb4348defae82986529ff22df11954c0b26d8f55845f913fc63c514e5b"
+		},
+		{
+			"path": "research/tests/test_effect_panel_mesh.py",
+			"bytes": 5334,
+			"sha256": "4d615e0ff93fd7c50a40887a4472523b9c8fcd2877b1fab7ba7a3ff9d49b15eb"
 		}
 	],
 	"importPatches": [
@@ -4165,6 +4175,15 @@
 				"research/tests/test_effect_camera_alignment.py"
 			],
 			"reason": "Expose five ordered face regions and calibrated camera projections only to the portrait panels that need them."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_panel_mesh.py",
+				"research/slimface_mesh.py",
+				"research/tests/test_effect_panel_mesh.py"
+			],
+			"reason": "Generate panel contours from pinned scene parameters with a symmetric jaw and preserve the default beauty deformation."
 		}
 	],
 	"sourceWorkingTreeStatus": [
