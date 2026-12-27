@@ -1,3 +1,4 @@
+import { portraitMatteGraph } from "./portrait-matte-graph.js";
 import { entranceGraph } from "./portrait-entrance.js";
 import type { FollowFace } from "./follow-crop.js";
 import { premultiplyRgba } from "./layer-alpha.js";
@@ -314,6 +315,13 @@ export async function openPortrait({
 				})
 			: undefined;
 	const graph =
+		portraitMatteGraph({
+			...options,
+			kind: profile.kind,
+			readMask,
+			frameRate,
+			controller: assets.controller,
+		}) ??
 		(profile.kind === "portrait-flash-camera"
 			? portraitFlashCamera({ ...options, profile })
 			: undefined) ??
