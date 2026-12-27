@@ -1,7 +1,8 @@
 import { premultiplyRgba } from "./layer-alpha.js";
 import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
-import { warpAssets } from "./warp-asset.js";
+import { portraitMaterial, type Portrait } from "./portrait-assets.js";
+export { portraitMaterial };
 import { faceWarpLayer } from "./face-warp.js";
 import { projectionGraph } from "./face-projection.js";
 import { faceCardGraph } from "./face-card.js";
@@ -38,7 +39,7 @@ import { billboardGraph } from "./portrait-billboard.js";
 import { portraitLightGraph } from "./portrait-light.js";
 import { portraitLumiGraph } from "./portrait-lumi.js";
 import { portraitVideoGraph } from "./portrait-video.js";
-import { hasLayerClips, openLayerClips } from "./layer-video.js";
+import { openLayerClips } from "./layer-video.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
 import { freezeGraph } from "./portrait-freeze.js";
 import { plumeGraph } from "./portrait-plume.js";
@@ -49,110 +50,20 @@ import { openFrameWorker } from "./lumi-session.js";
 import { portraitEdgeGraph } from "./portrait-edge.js";
 import { portraitLayerGraph } from "./portrait-layer.js";
 import { portraitOverlayGraph } from "./portrait-overlay.js";
-import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
+
 import { portraitSequenceGraph } from "./portrait-sequence.js";
 import { phantomGraph } from "./portrait-phantom.js";
 import { portraitThermalGraph } from "./portrait-thermal.js";
 import { historyStep } from "./seek-graph.js";
-import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
-import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
+import { openTextureSequences } from "./seek-stream.js";
+import { decodeEffectImage } from "./texture-asset.js";
 
-import { reversalImages } from "./portrait-reversal.js";
 import { portraitCameraGraph } from "./portrait-camera.js";
 
 import { ribbonGraph } from "./portrait-ribbon.js";
 
 import { collageGraph } from "./portrait-collage.js";
 import { portraitRaysGraph } from "./portrait-rays.js";
-type Portrait = (typeof PORTRAIT_PROFILES)[number];
-
-export async function portraitMaterial({
-	profile,
-	signal,
-	canvas,
-}: {
-	profile: Portrait;
-	canvas?: { width: number; height: number };
-	signal?: AbortSignal;
-}) {
-	const { effectId, packageHash } = profile;
-	const load = ({
-		segments,
-		size,
-		sha256,
-	}: {
-		segments: readonly string[];
-		size: number;
-		sha256: string;
-	}) =>
-		readEffectAsset({
-			effectId,
-			packageHash,
-			segments: [...segments],
-			size,
-			sha256,
-			signal,
-		});
-	const images =
-		profile.kind === "portrait-camera" &&
-		profile.layout === "reversal" &&
-		canvas
-			? reversalImages({ ...canvas, images: profile.images })
-			: profile.kind === "aura"
-				? [{ ...profile.noise, width: 125, height: 125 }]
-				: "images" in profile
-					? profile.images
-					: [];
-	const [
-		script,
-		shaders,
-		pixels,
-		sequences,
-		validClips,
-		timeline,
-		controller,
-		mesh,
-		warp,
-	] = await Promise.all([
-		load(profile.script),
-		Promise.all(profile.shaders.map(load)),
-		Promise.all(images.map(load)),
-		"streams" in profile ? hasTextureSequences({ profile }) : true,
-		"clips" in profile ? hasLayerClips({ profile }) : true,
-		"timeline" in profile && profile.kind === "body-trail"
-			? load(profile.timeline)
-			: true,
-		"controller" in profile ? load(profile.controller) : true,
-		profile.kind === "portrait-angel" ? load(profile.mesh) : undefined,
-		"warp" in profile
-			? warpAssets({
-					profile: { ...profile.warp, effectId, packageHash },
-					signal,
-				})
-			: undefined,
-	]);
-	if (
-		warp === null ||
-		mesh === null ||
-		!validClips ||
-		!timeline ||
-		!controller ||
-		!sequences ||
-		!script ||
-		!shaders.every((b) => b !== null) ||
-		!pixels.every((b) => b !== null)
-	)
-		return null;
-	return {
-		script,
-		mesh,
-		warp,
-		shaders,
-		pixels,
-		textures: images.map(({ width, height }) => ({ width, height })),
-	};
-}
-
 export async function openPortrait({
 	profile,
 	width,
