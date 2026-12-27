@@ -119,4 +119,204 @@ export const SEEK_ANALOG_PRESETS = [
 			},
 		],
 	},
+	{
+		"family": "seek",
+		"kind": "negative-trail",
+		"effectId": "7399493519930412340",
+		"name": "负片拖影",
+		"resourceId": "7106748217684922888",
+		"packageHash": "3ec3cd74c41f47a6e96720b8a96e17e3",
+		"category": "5913750",
+		"vip": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_filter",
+		"secondaryDefault": 0.95,
+		"extraControls": [
+			{
+				"key": "effects_adjust_intensity",
+				"defaultValue": 0.39,
+			},
+			{
+				"key": "effects_adjust_range",
+				"defaultValue": 0.95,
+			},
+		],
+		"fragment": {
+			"file": "AmazingFeature/prefabs/glitch_AmazingFeature/xshader/pass0.frag",
+			"size": 533,
+			"sha256":
+				"710d815fb55ef702dd226b769b1e2a71ecc1d3c7657f252f40d1666935f9c8a0",
+		},
+		"stages": [
+			{
+				"file":
+					"AmazingFeature/prefabs/glitch_AmazingFeature/xshader/pass1.frag",
+				"size": 1475,
+				"sha256":
+					"7e888c155571b62988b1b2044e160225c7468cb840c1d5cc2f8938afa69b93f7",
+			},
+			{
+				"file":
+					"AmazingFeature/prefabs/glitch_AmazingFeature/xshader/pass2.frag",
+				"size": 970,
+				"sha256":
+					"9265fe877848d53b7ab3dcdcab0bf6910959f3aa2e20d951dfd7f410d8f11205",
+			},
+			{
+				"file":
+					"AmazingFeature/prefabs/glitch_AmazingFeature/xshader/pass3.frag",
+				"size": 461,
+				"sha256":
+					"23e6581aacc636854b42becdde50d338e6f80467415e90eb22159206d43c22f7",
+			},
+			{
+				"file":
+					"AmazingFeature/prefabs/glitch_AmazingFeature/xshader/pass4.frag",
+				"size": 568,
+				"sha256":
+					"e378f6d65105651f190a09e7122f65a558741942bf0a023d4be2bc47a9ef8261",
+			},
+			{
+				"file":
+					"AmazingFeature/prefabs/tuoying_AmazingFeature/xshader/pass5.frag",
+				"size": 2282,
+				"sha256":
+					"9bff85f026f88da2591a2fca4da0c9a50c3ddfd32ca51ee7392d04bd77618c08",
+			},
+			{
+				"file":
+					"AmazingFeature/prefabs/tuoying_AmazingFeature/xshader/pass7.frag",
+				"size": 4541,
+				"sha256":
+					"d55869a0ea94605b2cf6112854c4aacb9dce066be3fd80c4e91ac8838083f01f",
+			},
+		],
+		"textures": [
+			{
+				"file": "AmazingFeature/image/color2.png",
+				"size": 1373,
+				"sha256":
+					"7f6234845317515768281ef426fac24af8849f384fc16ce16a466e1e71d2a9e9",
+				"width": 1024,
+				"height": 1,
+				"name": "_MainTex",
+			},
+		],
+	},
+	{
+		"family": "seek",
+		"kind": "dv-fields",
+		"effectId": "7399493469917433103",
+		"name": "隔行DV",
+		"resourceId": "7215598241558041125",
+		"packageHash": "3429986a54fc1d15cc29f7340103540d",
+		"category": "5913750",
+		"vip": true,
+		"slider": "effects_adjust_blur",
+		"defaultValue": 0.4,
+		"secondarySlider": "effects_adjust_filter",
+		"secondaryDefault": 0.8,
+		"extraControls": [
+			{
+				"key": "effects_adjust_sharpen",
+				"defaultValue": 0.2,
+			},
+			{
+				"key": "effects_adjust_horizontal_chromatic",
+				"defaultValue": 0.2,
+			},
+		],
+		"fragment": {
+			"file": "lowPix/xshader/pass0.frag",
+			"size": 2130,
+			"sha256":
+				"6170429520c0c44d30cc84812e5f185c45ed05abcb3a4a4ac11a9b8b4b63ac4d",
+		},
+		"stages": [
+			{
+				"file": "lowPix/xshader/pass1.frag",
+				"size": 1788,
+				"sha256":
+					"22791114a88096e04300ce9ff12802d4a1a6fe666489fa6783b290224577920b",
+			},
+			{
+				"file": "lowPix/xshader/pass3.frag",
+				"size": 1726,
+				"sha256":
+					"073ac9c246094cfd36f9f8c458ca409a18f04c52f9180d9360e8631720dd24e9",
+			},
+			{
+				"file": "lowPix/xshader/pass4.frag",
+				"size": 2216,
+				"sha256":
+					"762dc0703da1206dff1aa79317bcb5c0815cd7c4ca4fb60eb5c5bc0b06b6e498",
+			},
+			{
+				"file": "mini90/xshader/blur1.frag",
+				"size": 2130,
+				"sha256":
+					"aa472ab78f986bdd172eb14c8555a2292004d36591c7275a7fbc0b07625f5285",
+			},
+			{
+				"file": "mini90/xshader/blur2.frag",
+				"size": 1788,
+				"sha256":
+					"fc7b59834a27d6b84e4601b642bc784f6def85a7e192bb8bd7672b9a3cf1a7ab",
+			},
+			{
+				"file": "mini90/xshader/pass2.frag",
+				"size": 1709,
+				"sha256":
+					"67e981e82a76cf173c0907e7c21e1cf013aed2b33024b5c2ea4359d054e2d950",
+			},
+			{
+				"file": "mini90/xshader/pass6.frag",
+				"size": 1952,
+				"sha256":
+					"26c768877cb80a84f48ec70d64dbca578715b5240792cc7a904ec3d911532218",
+			},
+			{
+				"file": "glitch/xshader/pass12.frag",
+				"size": 872,
+				"sha256":
+					"215948f121b58337a37fcf5cf2d807736de9d5b2cacfc6578e8e234d40d39898",
+			},
+			{
+				"file": "AmazingFeature/xshader/pass2.frag",
+				"size": 906,
+				"sha256":
+					"dcc7d0099398c18b89f75a274652f354034796847f073e9e14b7f5b0d19abec2",
+			},
+		],
+		"textures": [
+			{
+				"file": "mini90/image/upsidedown.png",
+				"size": 66294,
+				"sha256":
+					"e16103c3a06e228e5c28de118bf21a03123396e9a52216a9b6338af6721e034c",
+				"width": 500,
+				"height": 500,
+				"name": "MaskImageTexture",
+			},
+			{
+				"file": "mini90/image/momofilter2.png",
+				"size": 237820,
+				"sha256":
+					"3a70f2642c183dc5da04560cedca35bd8b3d7f840487fdf87e87d714f87f093e",
+				"width": 512,
+				"height": 512,
+				"name": "wash",
+			},
+			{
+				"file": "mini90/image/momofilter.png",
+				"size": 165299,
+				"sha256":
+					"2383ec5930a72e3cfaed506b7aaf7a23c7ac3a490b191d49d7ffb03532040892",
+				"width": 512,
+				"height": 512,
+				"name": "grade",
+			},
+		],
+	},
 ] as const;
