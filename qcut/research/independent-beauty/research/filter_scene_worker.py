@@ -1,6 +1,7 @@
 """Consume top-down RGBA and return top-down single-channel scene masks."""
 
 import hashlib
+import struct
 import sys
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from filter_portrait import PortraitSequence
 from filter_portrait_head import expose_features, load_head
 from filter_skin_worker import HEADER, input_frames
 
+REGION = struct.Struct("<4H")
 MODELS = {
     "portrait": ("portrait-v15.onnx", 830131, "1aeb567d9d42a363fcc37ecb34c0f9f49aaf453c3f5d7e251bea9f87a3c017be"),
     "portrait-video": ("model.onnx", 8355515, "9ae521e617c72b2f28ffca88ae2a39ff411783971652ead7f3883507f79ff60d"),
@@ -54,7 +56,8 @@ def sky_mask(*, rgba, session):
 class SceneSegmenter:
     def __init__(self, *, kind, path, short):
         self.binary = kind == "portrait-binary"
-        if self.binary:
+        self.region = kind == "portrait-region"
+        if self.binary or self.region:
             if short != 128:
                 raise ValueError("expected 128 silhouette sampling")
             kind = "portrait"
@@ -88,13 +91,23 @@ class SceneSegmenter:
         return sky_mask(rgba=rgba, session=self.session)
 
 
-def serve(*, reader, writer, segmenter):
+def region_bytes(*, bounds):
+    if bounds is None:
+        return REGION.pack(0, 0, 0, 0)
+    # The portrait tracker stores inclusive spans. Send half-open edges before softening.
+    x, y, dx, dy = bounds
+    return REGION.pack(x, y, x + dx + 1, y + dy + 1)
+
+
+def serve(*, reader, writer, segmenter, include_region=False):
     for rgba in input_frames(reader=reader):
         mask = segmenter.frame(rgba)
-        writer.write(HEADER.pack(mask.shape[1], mask.shape[0]) + mask.tobytes())
+        suffix = region_bytes(bounds=segmenter.portrait.bounds) if include_region else b""
+        writer.write(HEADER.pack(mask.shape[1], mask.shape[0]) + mask.tobytes() + suffix)
         writer.flush()
 
 
 if __name__ == "__main__":
     worker = SceneSegmenter(kind=sys.argv[3], path=sys.argv[2], short=int(sys.argv[1]))
-    serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, segmenter=worker)
+    serve(reader=sys.stdin.buffer, writer=sys.stdout.buffer, segmenter=worker,
+          include_region=worker.region)
