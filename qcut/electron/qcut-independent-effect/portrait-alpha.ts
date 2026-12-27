@@ -1,3 +1,4 @@
+import { orientHairLut } from "./portrait-hair.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import type { Portrait } from "./portrait-assets.js";
 import { premultiplyInk } from "./portrait-ink.js";
@@ -10,9 +11,12 @@ export function applyPortraitAlpha({
 	pixels: readonly Buffer[];
 }) {
 	if (
+		profile.kind === "portrait-hair" ||
 		profile.kind === "portrait-digital" ||
 		(profile.kind === "portrait-camera" && profile.layout === "reversal")
 	) {
+		if (profile.kind === "portrait-hair")
+			orientHairLut({ image: profile.images[0], pixels: pixels[0] });
 		// Lookup textures use straight RGB. Only the final plate is composited.
 		premultiplyRgba({ pixels: pixels.slice(-1), rounding: "byte" });
 		return;
