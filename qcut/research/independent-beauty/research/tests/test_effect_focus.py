@@ -60,6 +60,13 @@ class FocusDetectorTest(unittest.TestCase):
                 focus.FocusDetector(model=path)
             build.assert_not_called()
 
+    def test_both_alignment_sizes_use_the_verified_integer_windows(self):
+        for size in (120, 160):
+            with self.subTest(size=size), patch.object(focus.Stage1, "__init__", return_value=None) as build:
+                path = Path(f"face-align-{size}.onnx")
+                focus.FocusStage(size=size, model=path, policy=Mock())
+                build.assert_called_once_with(size=size, model=path, probability_heads=True, fold_windows=True)
+
     def test_each_head_must_pass_the_120_table_before_landmark_decoding(self):
         for size in (160, 120):
             with self.subTest(size=size):
