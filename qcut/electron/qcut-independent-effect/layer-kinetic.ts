@@ -1,4 +1,7 @@
-import { inverseLensCoefficients } from "./lens-polynomial.js";
+import {
+	barrelCoefficients,
+	inverseLensCoefficients,
+} from "./lens-polynomial.js";
 import { kineticSmoothing } from "./layer-kinetic-track.js";
 import { prismBounce } from "./layer-kinetic-bounce.js";
 import { flarePulse } from "./layer-kinetic-pulse.js";
@@ -391,7 +394,7 @@ function punchPull(plan: KineticPlan) {
 				const t = (angle(f) * distortion) / 180;
 				return inverse
 					? inverseLensCoefficients({ turn: t })
-					: [0, 22.759 * t ** 3.167 + 0.431 * t];
+					: barrelCoefficients({ turn: t });
 			},
 		});
 		lens = graph.stage({
