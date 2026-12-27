@@ -1,3 +1,5 @@
+import { flowGraph } from "./portrait-flow.js";
+import { vortexGraph } from "./portrait-vortex.js";
 import type { Portrait } from "./portrait-assets.js";
 import { dashGraph } from "./portrait-dash.js";
 import { liquidGraph } from "./portrait-liquid.js";
@@ -15,6 +17,10 @@ export function portraitMatteGraph(
 		}
 ) {
 	switch (options.kind) {
+		case "portrait-flow":
+			return flowGraph(options);
+		case "portrait-vortex":
+			return vortexGraph(options);
 		case "portrait-shadow":
 			return shadowGraph(options);
 		case "portrait-dash":
