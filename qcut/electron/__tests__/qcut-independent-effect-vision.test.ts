@@ -171,6 +171,8 @@ describe("independent visual effects", () => {
 		{ layout: "stretch", forwardOnly: false, reads: 2 },
 		{ layout: "chromatic", forwardOnly: true, reads: 2 },
 		{ layout: "chromatic", forwardOnly: false, reads: 2 },
+		{ layout: "spin", forwardOnly: true, reads: 2 },
+		{ layout: "spin", forwardOnly: false, reads: 2 },
 	] as const)("keeps the $layout resolve and reads the face $reads times, forwardOnly=$forwardOnly", async ({
 		layout,
 		forwardOnly,
@@ -196,6 +198,7 @@ describe("independent visual effects", () => {
 		expect(stubs.landmarks).toHaveBeenCalledWith(
 			expect.objectContaining({
 				lumi: false,
+				baseAlignment: layout === "spin",
 				continuousDetection: true,
 				multiFace: true,
 				landmarksOnly: true,
