@@ -982,7 +982,9 @@ async function handleWindowRequest({
 		case "studio:current":
 			return findStudio({ windows: BrowserWindow.getAllWindows() }).current();
 		case "studio:open":
-			return findStudio({ windows: BrowserWindow.getAllWindows() }).open(data as { cloudProjectId?: string });
+			return findStudio({ windows: BrowserWindow.getAllWindows() }).open(
+				data as { cloudProjectId?: string }
+			);
 		case "get-projects": {
 			return requestProjectsFromRenderer(win);
 		}
