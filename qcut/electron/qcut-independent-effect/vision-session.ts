@@ -1,6 +1,7 @@
 import type { FollowFace } from "./follow-crop.js";
 import { portraitMaskEdge } from "../qcut-independent-filter/portrait-mask-layout.js";
 import { stretchTiming } from "./face-stretch.js";
+import { glassFinished } from "./portrait-glass.js";
 import { alignedBurstCanvas, burstElapsed } from "./face-zoom-burst.js";
 import { exposureMotion, panMoving } from "./face-camera-time.js";
 import { type AvatarFrame, avatarPaths, startAvatar } from "./avatar-stream.js";
@@ -23,6 +24,7 @@ import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
 import {
 	requiresBodyCamera,
 	usesPortraitLandmarks,
+	sceneProjection,
 	faceAlignment,
 	requiresBodyPose,
 	matteOptions,
@@ -229,7 +231,10 @@ export function openVisionSession({
 	signal.throwIfAborted();
 	if (!validVisionSize({ width, height }))
 		throw new Error("Vision effects require input up to 1080p.");
+	const heartShots =
+		profile.kind === "face-liquify" && profile.overlay === "heart-shots";
 	const compact =
+		heartShots ||
 		(profile.kind === "face-lens" &&
 			(profile.layout === "stretch" ||
 				profile.layout === "chromatic" ||
@@ -265,6 +270,9 @@ export function openVisionSession({
 	})();
 	const finished = (() => {
 		if (!forwardOnly) return;
+		if (profile.kind === "face-mask" && profile.layout === "glass")
+			return ({ seconds }: { seconds: number }) =>
+				glassFinished({ seconds, values });
 		if (profile.kind === "face-mask" && profile.layout === "zoom-exposure")
 			return ({ seconds }: { seconds: number }) =>
 				exposureMotion({ seconds, values }).finished;
@@ -382,17 +390,7 @@ export function openVisionSession({
 				...(profile.kind === "face-liquify" && profile.overlay === "wilt"
 					? { panelScene: contourScene({ profile }) }
 					: {}),
-				sceneCamera:
-					profile.kind === "face-rig" || profile.kind === "face-scene"
-						? profile.sceneCamera
-						: profile.kind === "face-liquify" && profile.overlay === "wilt"
-							? "portrait"
-							: (profile.kind === "face-panel" &&
-										profile.layout === "negative") ||
-									profile.kind === "portrait-billboard" ||
-									(profile.kind === "face-liquify" && profile.overlay)
-								? "sprite"
-								: undefined,
+				sceneCamera: sceneProjection({ profile }),
 				trackIds: tagged,
 				multiFace:
 					tagged ||
