@@ -138,7 +138,7 @@ interface Grid {
 	width: number;
 	height: number;
 }
-function dilation({ width, height, size }: { size: number } & Grid) {
+export function dilation({ width, height, size }: { size: number } & Grid) {
 	const r = Math.floor(size / 2);
 	const offsets: number[] = [];
 	for (let y = -r; y < size - r; y++) {
