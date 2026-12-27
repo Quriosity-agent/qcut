@@ -40,8 +40,10 @@ export function strokePairs({
 	pad,
 	slots,
 	offset,
+	strokeWidth = 8,
 }: {
 	path: Float32Array;
+	strokeWidth?: number;
 	progress: number;
 	grid: Grid;
 	pad: number;
@@ -63,7 +65,7 @@ export function strokePairs({
 	if (!total) return 0;
 	const limit = Math.min(1, progress) * total - 1e-10;
 	const { width, height } = grid;
-	const reach = (4 * width) / 1080;
+	const reach = (strokeWidth * width) / 2160;
 	const scaleX = (width + 2 * pad) / width,
 		scaleY = (height + 2 * pad) / height;
 	let count = 0;
@@ -117,7 +119,13 @@ export function strokePairs({
 	return Math.max(0, count - 1);
 }
 
-export function pencilReader({ width, height }: Grid) {
+export function pencilReader({
+	width,
+	height,
+	strokeWidth = 8,
+}: Grid & { strokeWidth?: number }) {
+	if (!Number.isFinite(strokeWidth) || strokeWidth <= 0)
+		throw new RangeError("Invalid contour width.");
 	const grid = { width, height };
 	const trace = createContourReader({ ...grid, portraitBorder: 0 });
 	// Only ten pixels per side can be reached by a 20 px kernel. Keep the full 30 px border in projection space.
@@ -148,6 +156,7 @@ export function pencilReader({ width, height }: Grid) {
 		const path = soften({ points: raw.points, offset: 0 });
 		const inner = strokePairs({
 			path,
+			strokeWidth,
 			progress,
 			grid,
 			pad: 0,
@@ -179,6 +188,7 @@ export function pencilReader({ width, height }: Grid) {
 		const outer = line
 			? strokePairs({
 					path: soften({ points: line.points, offset: 20 }),
+					strokeWidth,
 					progress,
 					grid,
 					pad: 30,
