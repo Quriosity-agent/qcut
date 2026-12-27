@@ -53,8 +53,9 @@ export function sceneProjection({
 }: {
 	profile: VisionProfile;
 }): "portrait" | "sprite" | "vertical" | undefined {
-	if (profile.kind === "face-rig" || profile.kind === "face-scene")
-		return profile.sceneCamera;
+	if (profile.kind === "face-rig")
+		return profile.sceneCamera === "base" ? undefined : profile.sceneCamera;
+	if (profile.kind === "face-scene") return profile.sceneCamera;
 	if (profile.kind === "face-liquify") {
 		if (profile.overlay === "heart-shots") return "vertical";
 		if (profile.overlay === "wilt") return "portrait";
@@ -83,6 +84,7 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "face-projection" ||
 		usesPortraitLandmarks({ profile }) ||
+		profile.kind === "portrait-hair" ||
 		profile.kind === "portrait-billboard" ||
 		profile.kind === "body-beam"
 	)
@@ -127,6 +129,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		(profile.kind === "portrait-pulse" && profile.short === 360) ||
 		profile.kind === "portrait-lumi" ||
 		profile.kind === "portrait-strobe" ||
+		profile.kind === "portrait-hair" ||
 		profile.kind === "portrait-disturbance" ||
 		profile.kind === "portrait-eraser" ||
 		profile.kind === "portrait-collage" ||
