@@ -1,3 +1,4 @@
+import { faceSharpFlash } from "./face-sharp-flash.js";
 import { faceElasticGraph } from "./face-elastic.js";
 import { faceExposureGraph } from "./face-exposure.js";
 import { lionLayers } from "./face-lion.js";
@@ -6,6 +7,7 @@ import { premultiplyRgba } from "./layer-alpha.js";
 import { alternatingGlow } from "./face-fill-glow.js";
 import { sunglasses } from "./face-fill.js";
 import { analogTapeGraph } from "./face-analog-tape.js";
+import { faceGradientGraph } from "./face-gradient.js";
 import { facePanGraph } from "./face-pan-camera.js";
 import { vfSamples } from "../native-pipeline/filters/filter-lab-vf.js";
 import { packedMatte } from "./face-sprite-stream.js";
@@ -39,6 +41,8 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	layout:
 		| "analog-tape"
 		| "zoom-exposure"
+		| "sharp-flash"
+		| "gradient-blur"
 		| "elastic-flash"
 		| "pan-camera"
 		| "glitter"
@@ -229,11 +233,17 @@ export async function openFaceMask({
 			})
 		)
 	);
-	if (profile.lumiFill || profile.layout === "pan-camera")
+	if (
+		profile.lumiFill ||
+		profile.layout === "pan-camera" ||
+		profile.layout === "gradient-blur"
+	)
 		premultiplyRgba({
 			pixels: images,
 			rounding: profile.projection ? "byte" : "nearest",
 		});
+	if (profile.layout === "sharp-flash")
+		premultiplyRgba({ pixels: images.slice(0, 1), rounding: "nearest" });
 	const blossom = profile.layout === "blossom";
 	const streams = profile.streams.length
 		? await openTextureSequences({
@@ -273,6 +283,20 @@ export async function openFaceMask({
 			scale: 0.3,
 		});
 		blossomMaterial({ ...surface, coverage });
+	} else if (
+		profile.layout === "gradient-blur" ||
+		profile.layout === "sharp-flash"
+	) {
+		const coverage = faceCoverage({
+			...surface,
+			mask: assets.shaders[0],
+			scale:
+				profile.layout === "sharp-flash" ? 0.3 : 180 / Math.min(width, height),
+		});
+		if (profile.layout === "gradient-blur")
+			faceGradientGraph({ ...surface, coverage, values });
+		else
+			faceSharpFlash({ ...surface, coverage, values, scripts: assets.scripts });
 	} else if (profile.layout === "fan")
 		fanLayers({ ...surface, animation: assets.scripts[0] });
 	else if (profile.layout === "alternating")
