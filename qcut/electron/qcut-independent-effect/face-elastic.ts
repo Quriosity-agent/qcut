@@ -1,3 +1,4 @@
+import { adjustCameraGlow } from "./camera-adjust-glow.js";
 import { cameraBlur } from "./camera-blur.js";
 import type { FlashControls } from "./camera-flash-motion.js";
 import { elasticMotion } from "./face-elastic-motion.js";
@@ -17,7 +18,7 @@ export function faceElasticGraph(
 	const { graph, shaders, coverage, width, height } = options;
 	if (shaders.length !== 10)
 		throw new Error("Incomplete elastic flash material.");
-	const [, mirror, blur, noise, stretch, mask, x, y, mix, exposure] = shaders;
+	const [, mirror, blur, noise, stretch, , , , , exposure] = shaders;
 	const motion = elasticMotion(options);
 	const move = fragment({ bytes: mirror }).replace(
 		"#define v_uv vUv",
@@ -78,37 +79,17 @@ export function faceElasticGraph(
 		uniforms: {},
 		clock: (f) => [motion(f).stretch],
 	});
-	// The controller multiplies by 1 - 0.9 before truncating the attachment size.
-	const factor = 1 - 0.9;
-	const small = {
-		width: Math.max(1, Math.trunc(width * factor)),
-		height: Math.max(1, Math.trunc(height * factor)),
-	};
-	let glow = graph.stage({
-		...small,
-		source: fragment({ bytes: mask, replace: { threshold: "qClock.x" } }),
-		inputs: { u_albedo: scaled },
-		uniforms: { flagGlowColor: 0 },
-		clock: (f) => [motion(f).threshold],
-	});
-	for (const [bytes, key] of [
-		[x, "horzR"],
-		[y, "vertR"],
-	] as const) {
-		glow = graph.stage({
-			...small,
-			source: fragment({ bytes }),
-			inputs: { inputTexture: glow },
-			uniforms: { [key]: 10, sigma: 4, u_ScreenParams: screenParams(small) },
-		});
-	}
-	const composite = graph.stage({
-		width: 720,
-		height: 1280,
-		source: fragment({ bytes: mix, replace: { intensity: "qClock.x" } }),
-		inputs: { u_albedo: scaled, inputTexture: glow },
-		uniforms: { ColorA: [1, 0, 1], ColorB: [1, 1, 0], flagGlowColor: 0 },
-		clock: (f) => [motion(f).brightness],
+	const composite = adjustCameraGlow({
+		graph,
+		width,
+		height,
+		layer: scaled,
+		materials: shaders.slice(5, 9),
+		radius: 100,
+		threshold: (f) => motion(f).threshold,
+		brightness: (f) => motion(f).brightness,
+		highlight: [1, 0, 1],
+		output: { width: 720, height: 1280 },
 	});
 	graph.stage({
 		source: fragment({ bytes: exposure, replace: { u_Intensity: "qClock.x" } }),
