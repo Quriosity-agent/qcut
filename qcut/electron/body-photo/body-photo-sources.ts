@@ -14,7 +14,7 @@ import path from "node:path";
 
 // Updated with the curated source manifest; source and manifest must change together.
 export const BODY_PHOTO_SOURCE_MANIFEST_SHA256 =
-	"b0efb6bb58253553b2b2f3d670be9df1f86fb3fd021ea586efe684d1a5a2aebc";
+	"89d3627eca24ebbbdb6c94d6b3b22f06d75a3f12ef8180d6b23543bf13adb276";
 
 interface FileIdentity {
 	bytes: number;
@@ -429,10 +429,10 @@ export function stageBodyPhotoSources({
 	}
 	const overrides = Object.keys(manifest.engineOverrides);
 	if (
-		overrides.length !== 11 ||
+		overrides.length !== 12 ||
 		overrides.some((file) => !Object.hasOwn(engine, "engine/research/" + file))
 	)
-		throw new Error("Expected eleven pinned body photo engine overrides");
+		throw new Error("Expected twelve pinned body photo engine overrides");
 	assertInventory({ root: source, expected: inputFiles });
 	mkdirSync(path.dirname(destination), { recursive: true });
 	const temporary = mkdtempSync(`${destination}.stage-`);
