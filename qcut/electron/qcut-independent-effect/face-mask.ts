@@ -1,9 +1,12 @@
+import { faceElasticGraph } from "./face-elastic.js";
+import { faceExposureGraph } from "./face-exposure.js";
 import { lionLayers } from "./face-lion.js";
 import { fanLayers } from "./face-fan.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import { alternatingGlow } from "./face-fill-glow.js";
 import { sunglasses } from "./face-fill.js";
 import { analogTapeGraph } from "./face-analog-tape.js";
+import { facePanGraph } from "./face-pan-camera.js";
 import { vfSamples } from "../native-pipeline/filters/filter-lab-vf.js";
 import { packedMatte } from "./face-sprite-stream.js";
 import { openTextureSequences } from "./seek-stream.js";
@@ -35,6 +38,9 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	projection?: "base";
 	layout:
 		| "analog-tape"
+		| "zoom-exposure"
+		| "elastic-flash"
+		| "pan-camera"
 		| "glitter"
 		| "blossom"
 		| "shades"
@@ -223,7 +229,7 @@ export async function openFaceMask({
 			})
 		)
 	);
-	if (profile.lumiFill)
+	if (profile.lumiFill || profile.layout === "pan-camera")
 		premultiplyRgba({
 			pixels: images,
 			rounding: profile.projection ? "byte" : "nearest",
@@ -272,11 +278,18 @@ export async function openFaceMask({
 	else if (profile.layout === "alternating")
 		alternatingGlow({ ...surface, animation: assets.scripts[0] });
 	else if (profile.layout === "shades") sunglasses(surface);
-	else if (profile.layout === "analog-tape") {
+	else if (profile.layout === "glitter") glitterMaterial(surface);
+	else {
 		const coverage = faceCoverage({ ...surface, mask: assets.shaders[0] });
-		// Without a slider event the tape material retains its initial pitch, grade and edge gain.
-		analogTapeGraph({ ...surface, values, coverage, frameRate });
-	} else glitterMaterial(surface);
+		const camera = { ...surface, values, coverage };
+		if (profile.layout === "analog-tape") {
+			// Without a slider event the tape material retains its initial pitch, grade and edge gain.
+			analogTapeGraph({ ...camera, frameRate });
+		} else if (profile.layout === "pan-camera")
+			facePanGraph({ ...camera, animation: assets.scripts[1] });
+		else if (profile.layout === "zoom-exposure") faceExposureGraph(camera);
+		else faceElasticGraph({ ...camera, animation: assets.scripts[0] });
+	}
 	const empty = Buffer.alloc(crowdSurface.width * 4);
 	return openFrameWorker({
 		file,
@@ -303,7 +316,15 @@ export async function openFaceMask({
 			],
 		},
 		pixels: [
-			Buffer.alloc(4, blossom || profile.layout === "analog-tape" ? 255 : 0),
+			Buffer.alloc(
+				4,
+				blossom ||
+					profile.layout === "analog-tape" ||
+					profile.layout === "elastic-flash" ||
+					profile.layout === "zoom-exposure"
+					? 255
+					: 0
+			),
 			...images,
 			...assets.cubes.map(({ rgb }) => rgb),
 			...graph.geometry,
