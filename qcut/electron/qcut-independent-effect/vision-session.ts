@@ -350,7 +350,12 @@ export function openVisionSession({
 					: startMesh({
 							...options,
 							eyes: true,
-							projection: profile.layout === "flash" ? "vertical" : undefined,
+							projection:
+								profile.layout === "flash"
+									? "vertical"
+									: profile.layout === "laser" || profile.layout === "electric"
+										? "sprite"
+										: undefined,
 							cameraLibrary,
 						});
 		else if (warpFill) face = startWarpFill(options);
