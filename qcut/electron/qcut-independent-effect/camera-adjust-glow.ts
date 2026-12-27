@@ -15,8 +15,12 @@ export function adjustCameraGlow({
 	destination,
 	output,
 	whiteRamp = false,
+	fullResolutionMask = whiteRamp,
+	shadow = [1, 1, Number(whiteRamp)],
 }: {
 	whiteRamp?: boolean;
+	fullResolutionMask?: boolean;
+	shadow?: number[];
 	graph: LayerGraph;
 	width: number;
 	height: number;
@@ -33,13 +37,13 @@ export function adjustCameraGlow({
 		throw new Error("Invalid adjustable glow.");
 	const [mask, x, y, mix] = materials;
 	// Truncation after scaling makes a radius of 100 slightly smaller than a tenth.
-	const factor = 1 - (radius / 100) * (whiteRamp ? 0.5 : 0.9);
+	const factor = 1 - (radius / 100) * (fullResolutionMask ? 0.5 : 0.9);
 	const small = {
 		width: Math.max(1, Math.trunc(width * factor)),
 		height: Math.max(1, Math.trunc(height * factor)),
 	};
 	let glow = graph.stage({
-		...(whiteRamp ? {} : small),
+		...(fullResolutionMask ? {} : small),
 		source: fragment({ bytes: mask, replace: { threshold: "qClock.x" } }),
 		inputs: { u_albedo: layer },
 		uniforms: { flagGlowColor: Number(whiteRamp) },
@@ -54,7 +58,7 @@ export function adjustCameraGlow({
 			source: fragment({ bytes }),
 			inputs: { inputTexture: glow },
 			uniforms: {
-				[key]: whiteRamp ? radius : radius * factor,
+				[key]: fullResolutionMask ? radius : radius * factor,
 				sigma: 4,
 				u_ScreenParams: screenParams(small),
 			},
@@ -80,7 +84,7 @@ export function adjustCameraGlow({
 		},
 		uniforms: {
 			ColorA: highlight,
-			ColorB: [1, 1, Number(whiteRamp)],
+			ColorB: shadow,
 			flagGlowColor: Number(whiteRamp),
 		},
 		clock: (f) => [brightness(f)],
