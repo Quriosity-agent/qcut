@@ -1,3 +1,5 @@
+import { shardsGraph } from "./portrait-shards.js";
+import { electricOutlineGraph } from "./portrait-electric-outline.js";
 import { digitalCameraGraph } from "./portrait-digital.js";
 import { portraitEchoTrailGraph } from "./portrait-echo-trail.js";
 import { portraitMatteGraph } from "./portrait-matte-graph.js";
@@ -72,6 +74,7 @@ import { portraitFlashCamera } from "./portrait-flash-camera.js";
 import { pulseGraph } from "./portrait-pulse.js";
 import { collageGraph } from "./portrait-collage.js";
 import { portraitRaysGraph } from "./portrait-rays.js";
+import { erasureGraph } from "./portrait-erasure.js";
 interface PortraitFootage extends LayerGraph {
 	activeClips?: readonly ClipPin[];
 	indices: (stamp: { seconds: number; duration: number }) => {
@@ -167,6 +170,17 @@ export async function openPortrait({
 			? entranceGraph({ ...options, profile, frameRate })
 			: undefined;
 	const stroke =
+		(profile.kind === "portrait-shards"
+			? shardsGraph({
+					...options,
+					mesh: assets.mesh,
+					poses: assets.poses,
+					controller: assets.controller,
+				})
+			: undefined) ??
+		(profile.kind === "portrait-electric-outline"
+			? electricOutlineGraph(options)
+			: undefined) ??
 		entrance ??
 		rays ??
 		(profile.kind === "portrait-pencil"
@@ -290,6 +304,9 @@ export async function openPortrait({
 	})();
 	const video: PortraitFootage | undefined =
 		entrance ??
+		(profile.kind === "portrait-eraser"
+			? erasureGraph({ ...options, profile, readFace, readMask, frameRate })
+			: undefined) ??
 		(profile.kind === "portrait-billboard"
 			? billboardGraph({ ...options, profile, readFace })
 			: profile.kind === "portrait-light"
