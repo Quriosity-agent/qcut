@@ -239,6 +239,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效三维头像" : "3D Avatars for Effects",
 			},
 			{
+				feature: "effect-matte",
+				name: zh ? "特效视频人像抠图" : "Video Portrait Masks for Effects",
+			},
+			{
 				feature: "beauty-runtime",
 				name: zh ? "美颜运行时与视频跟踪" : "Beauty Runtime and Tracking",
 			}
