@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 24524,
-			"sha256": "7553e7b6cea49053c03d1029f9bef3c1ffa8dc1a770d343eea06620cbc3ba516"
+			"bytes": 25232,
+			"sha256": "ae9969a1256a624acc8038a079cf572e81c6fbf4858616d3b3d30fb13baf709d"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2824,8 +2824,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 30195,
-			"sha256": "246e2776ca85e8bfbc98c1508b1222c252f228af2f2be3f92486026524d75f2b"
+			"bytes": 33021,
+			"sha256": "2e1e7fbdba4a54847fdbbadafb1f0ca20cc372f4bbd85f6ac07d947d37f890ee"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -4137,6 +4137,13 @@
 				"research/tests/test_filter_scene_worker.py"
 			],
 			"reason": "Allow single-pass portrait effects to retain aligned 128-pixel mattes up to the texture edge limit while preserving the classic filter shape bounds."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Use continuous full-face video alignment and the partial-face tracker for cameras that request the base detector."
 		}
 	],
 	"sourceWorkingTreeStatus": [
