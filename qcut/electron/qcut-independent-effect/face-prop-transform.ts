@@ -71,7 +71,7 @@ interface Canvas {
 
 const focalRatio = 16 / 9;
 
-function cameraProjection({
+export function cameraProjection({
 	width,
 	height,
 	cameraScaleY = 1,
