@@ -1,3 +1,5 @@
+import { openInterlace } from "./seek-interlace.js";
+import { openNegativeTrail } from "./seek-negative-trail.js";
 import { seekSeconds } from "./effect-clock.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { screenParams } from "./seek-edge-pass.js";
@@ -143,6 +145,8 @@ export function openAnalog({
 	kind,
 	...session
 }: LayerSession & { kind: AnalogKind }) {
+	if (kind === "dv-fields") return openInterlace(session);
+	if (kind === "negative-trail") return openNegativeTrail(session);
 	const { width, height, values, data } = session;
 	const graph = layerGraph({ width, height });
 	const shaders = materialStages({ data });
