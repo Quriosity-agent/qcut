@@ -1,3 +1,4 @@
+import { paperCutImages } from "./portrait-paper-cut.js";
 import { warpAssets } from "./warp-asset.js";
 import { hasLayerClips } from "./layer-video.js";
 import { hasTextureSequences } from "./seek-stream.js";
@@ -38,11 +39,15 @@ export async function portraitMaterial({
 		profile.layout === "reversal" &&
 		canvas
 			? reversalImages({ ...canvas, images: profile.images })
-			: profile.kind === "aura"
-				? [{ ...profile.noise, width: 125, height: 125 }]
-				: "images" in profile
-					? profile.images
-					: [];
+			: profile.kind === "portrait-lumi" &&
+					profile.layout === "paper-cut" &&
+					canvas
+				? paperCutImages({ ...canvas, images: profile.images })
+				: profile.kind === "aura"
+					? [{ ...profile.noise, width: 125, height: 125 }]
+					: "images" in profile
+						? profile.images
+						: [];
 	const [
 		script,
 		shaders,
