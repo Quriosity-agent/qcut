@@ -30,6 +30,40 @@ describe("scene mask availability and transport", () => {
 		expect(() => decodeMaskHeader({ header, sky: true })).toThrow();
 		expect(decodeMaskHeader({ header })).toEqual({ width: 128, height: 224 });
 	});
+	it("keeps elongated portrait mattes isolated from skin, sky and video responses", () => {
+		const header = Buffer.alloc(8);
+		for (const [width, height] of [
+			[304, 128],
+			[128, 512],
+			[832, 128],
+			[128, 3840],
+			[128, 4096],
+		]) {
+			header.writeUInt32LE(width);
+			header.writeUInt32LE(height, 4);
+			expect(decodeMaskHeader({ header, portraitEffect: true })).toEqual({
+				width,
+				height,
+			});
+			expect(() => decodeMaskHeader({ header })).toThrow();
+			expect(() => decodeMaskHeader({ header, sky: true })).toThrow();
+			expect(() => decodeMaskHeader({ header, video: true })).toThrow();
+		}
+		for (const [width, height] of [
+			[128, 4112],
+			[128, 305],
+			[288, 512],
+			[128, 0],
+			[256, 256],
+			[127, 4096],
+		]) {
+			header.writeUInt32LE(width);
+			header.writeUInt32LE(height, 4);
+			expect(() =>
+				decodeMaskHeader({ header, portraitEffect: true })
+			).toThrow();
+		}
+	});
 	it("accepts only bounded video shapes on the two-channel backend", () => {
 		const header = Buffer.alloc(8);
 		for (const [width, height] of [
