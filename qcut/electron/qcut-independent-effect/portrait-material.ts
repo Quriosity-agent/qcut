@@ -1,3 +1,4 @@
+import type { FollowFace } from "./follow-crop.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import { premultiplyInk } from "./portrait-ink.js";
 import type { FacePropSample } from "./face-prop-transform.js";
@@ -86,6 +87,7 @@ export async function openPortrait({
 	readMask,
 	readPose,
 	readFace,
+	readFocus,
 }: {
 	profile: Portrait;
 	width: number;
@@ -97,6 +99,7 @@ export async function openPortrait({
 	readMask: () => SkinMaskFrame;
 	readPose?: () => BodyPose | null;
 	readFace?: () => FacePropSample | null;
+	readFocus?: () => FollowFace | undefined;
 }) {
 	const [assets, file] = await Promise.all([
 		portraitMaterial({ profile, signal, canvas: { width, height } }),
@@ -193,7 +196,13 @@ export async function openPortrait({
 			case "face-card":
 				return faceCardGraph({ ...options, profile, readFace });
 			case "face-lens":
-				return faceLensGraph({ ...options, profile, frameRate, readFace });
+				return faceLensGraph({
+					...options,
+					profile,
+					frameRate,
+					readFace,
+					readFocus,
+				});
 			case "portrait-sweep":
 				return portraitSweepGraph({ ...options, profile, frameRate });
 			case "body-electric":
