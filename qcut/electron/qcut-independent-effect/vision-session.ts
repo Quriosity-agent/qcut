@@ -1,3 +1,4 @@
+import { exposureMotion, panMoving } from "./face-camera-time.js";
 import { type AvatarFrame, avatarPaths, startAvatar } from "./avatar-stream.js";
 import { openAvatar } from "./avatar-scene.js";
 import { avatarAssets } from "./avatar-material.js";
@@ -222,8 +223,15 @@ export function openVisionSession({
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
+	const pan =
+		forwardOnly &&
+		profile.kind === "face-mask" &&
+		profile.layout === "pan-camera";
 	const finished = (() => {
 		if (!forwardOnly) return;
+		if (profile.kind === "face-mask" && profile.layout === "zoom-exposure")
+			return ({ seconds }: { seconds: number }) =>
+				exposureMotion({ seconds, values }).finished;
 		if (profile.kind === "face-panel" && profile.layout === "spirit") {
 			const speed = values[0] ?? profile.defaultValue;
 			return ({ seconds }: { seconds: number }) =>
@@ -455,7 +463,9 @@ export function openVisionSession({
 				}
 				const pixels = layout?.sample?.(frame) ?? frame.input;
 				const [pose, result, scene, bodyPose] = await Promise.all([
-					face?.read(frame),
+					pan && !panMoving({ seconds: frame.seconds, values })
+						? undefined
+						: face?.read(frame),
 					layout &&
 						mask?.render({
 							...layout.input,
