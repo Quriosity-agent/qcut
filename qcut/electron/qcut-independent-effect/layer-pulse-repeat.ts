@@ -1,3 +1,4 @@
+import { cameraLens } from "./camera-lens.js";
 import { readCurveSet } from "./animation-curves.js";
 import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { type LayerSession, openLayerSession } from "./layer-session.js";
@@ -62,35 +63,19 @@ export function openRepeat({ values, ...session }: LayerSession) {
 	];
 	// The blur chain ping-pongs between the authored portrait target and the full-size output.
 	const intermediate = { width: 720, height: 1280 };
-	const replace = { u_SizeScale: "qClock.x" };
-	for (const u_Angle of [0, 60, -60])
-		layer = graph.stage({
-			...(u_Angle === 60 ? {} : intermediate),
-			source: fragment({ bytes: lens, replace }),
-			inputs: { u_Albedo: layer },
-			uniforms: {
-				u_Size: size * 1.2,
-				u_Bright: intensity * 5,
-				u_Angle,
-				u_ScreenSize: screen,
-			},
-			clock,
-		});
-	for (const [bytes, u_Angle] of [
-		[x, 0],
-		[y, 90],
-	] as const)
-		layer = graph.stage({
-			...(u_Angle === 90 ? intermediate : {}),
-			source: fragment({ bytes, replace }),
-			inputs: { u_InputTex: layer },
-			uniforms: {
-				u_Angle,
-				u_Strength: size * 0.4,
-				u_ScreenSize: [...screen, 0, 0],
-			},
-			clock,
-		});
+	layer = cameraLens({
+		graph,
+		input: layer,
+		lens,
+		horizontal: x,
+		vertical: y,
+		screen,
+		size: size * 1.2,
+		brightness: intensity * 5,
+		strength: size * 0.4,
+		intermediate,
+		clock,
+	});
 	layer = graph.stage({
 		source: fragment({ bytes: filter, replace: { u_intensity: "qClock.x" } }),
 		inputs: { u_src: layer, u_lut: -1 },
