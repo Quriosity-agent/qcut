@@ -1,3 +1,4 @@
+import { portraitHairGraph } from "./portrait-hair.js";
 import { disturbanceGraph } from "./portrait-disturbance.js";
 import { doorGraph } from "./portrait-door.js";
 import { createSkinPlane } from "./portrait-skin-plane.js";
@@ -224,6 +225,8 @@ export async function openPortrait({
 					frameRate,
 					readMask,
 				});
+			case "portrait-hair":
+				return portraitHairGraph({ ...options, readFace, profile });
 			case "face-card":
 				return faceCardGraph({ ...options, profile, readFace });
 			case "face-lens":
