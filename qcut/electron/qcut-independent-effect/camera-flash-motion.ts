@@ -31,8 +31,15 @@ export function cameraTracks({
 		vw: (width * 1080) / short,
 		vh: (height * 1080) / short,
 		sample: ({ name }: { name: string }) => sampledAnimation({ text, name }),
-		curves: ({ name, tracks }: { name: string; tracks: string[] }) =>
-			readCurveSet({ text, name, tracks, iterations: 17, lastProbe: true }),
+		curves: ({
+			name,
+			tracks,
+			iterations = 17,
+		}: {
+			name: string;
+			tracks: string[];
+			iterations?: 8 | 17;
+		}) => readCurveSet({ text, name, tracks, iterations, lastProbe: true }),
 	};
 }
 
