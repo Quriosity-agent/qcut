@@ -29,6 +29,7 @@ import {
 import type { AudioSettings } from "./ffmpeg/audio-settings";
 import {
 	STUDIO_COMMAND,
+	STUDIO_OPEN,
 	STUDIO_STATE,
 	STUDIO_TOOLBAR_HEIGHT,
 	type StudioState,
@@ -235,6 +236,11 @@ const electronAPI: ElectronAPI & Record<string, unknown> = {
 	platform: process.platform,
 	aiStudio: {
 		toolbarHeight: STUDIO_TOOLBAR_HEIGHT,
+		onOpen: (callback) => {
+			const listener = () => callback();
+			ipcRenderer.on(STUDIO_OPEN, listener);
+			return () => ipcRenderer.removeListener(STUDIO_OPEN, listener);
+		},
 		command: (action) => ipcRenderer.send(STUDIO_COMMAND, action),
 		onState: (callback) => {
 			const listener = (_event: IpcRendererEvent, state: StudioState) =>
