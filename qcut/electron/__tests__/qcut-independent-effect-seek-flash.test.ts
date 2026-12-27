@@ -211,7 +211,11 @@ describe("pinned animation data", () => {
 			],
 			"AmazingFeature/lua/seqConfig.lua": ["burst-contact"],
 			"AmazingFeature/lua/src/AE.lua": [
+				"camera-repeat-shake",
+				"camera-swing-shutter",
+				"camera-vertical-flash",
 				"center-flash",
+				"kinetic-lens-zoom",
 				"round-monitor",
 				"split-crop",
 				"swing-retime",
