@@ -179,6 +179,7 @@ import { SEEK_CAMERA_FLASH } from "./seek-camera-flash-presets.js";
 import type { CameraFlashKind } from "./seek-camera-flash.js";
 import { SEEK_ZOOM_CAMERA } from "./seek-zoom-camera-presets.js";
 import type { ZoomCameraKind } from "./seek-zoom-camera.js";
+import { SEEK_LOW_CCD_PRESETS } from "./seek-low-ccd-presets.js";
 import type { WipeKind } from "./layer-wipe.js";
 import {
 	SEEK_RECORDER_PRESETS,
@@ -308,6 +309,7 @@ export interface SeekPreset extends PresetControls {
 		| StarsKind
 		| TyndallKind
 		| RippleKind
+		| "low-ccd"
 		| DigitalKind
 		| DiscKind
 		| GrainKind
@@ -471,6 +473,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_STARS_PRESETS,
 	...LAYER_TYNDALL_PRESETS,
 	...SEEK_RIPPLE_PRESETS,
+	...SEEK_LOW_CCD_PRESETS,
 	...SEEK_DIGITAL_PRESETS,
 	...SEEK_DISC_PRESETS,
 	...SEEK_GRAIN_PRESETS,
