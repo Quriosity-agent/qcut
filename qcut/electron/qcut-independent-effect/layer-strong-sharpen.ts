@@ -18,7 +18,7 @@ export function strongSharpen({
 	width: number;
 	height: number;
 	range?: number;
-	taps?: 2 | 3;
+	taps?: number;
 	amount: (f: FrameTime) => number;
 	materials: readonly Buffer[];
 }) {
