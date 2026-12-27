@@ -3,6 +3,50 @@ export const LIQUIFY_PROFILES: readonly LiquifyProfile[] = [
 	{
 		"family": "face-prop",
 		"kind": "face-liquify",
+		"effectId": "7395460553700920616",
+		"name": "真的会谢",
+		"resourceId": "7179493200904589881",
+		"packageHash": "2ba8abc39b3ca799ddbf028de2907f87",
+		"category": "31759",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "",
+		"defaultValue": 0,
+		"overlay": "wilt",
+		"scene": {
+			"size": 232104,
+			"sha256":
+				"28241ba25bd9e9c48f0daa79704e3ecaa6be378823470bf13575c7799e23b7f3",
+			"directory": "AmazingFeature_reshape",
+			"firstProgram": 1,
+			"secondProgram": 0,
+		},
+		"streams": [
+			{
+				"fps": 24,
+				"paletteAlpha": true,
+				"strips": [
+					{
+						"directory":
+							"AmazingFeature/seq/clipname3_000_dczg_1670575565_wpdk",
+						"prefix": "clipname3_000_dczg_1670575565_wpdk_1671421637",
+						"digits": 1,
+						"width": 195,
+						"height": 329,
+						"frames": 1,
+						"size": 16949,
+						"sha256":
+							"e3d9475af01426e2a3b526b8ed909b046e7ce29d1e2470021dc48b77cd0945f7",
+						"singleFile": true,
+					},
+				],
+			},
+		],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-liquify",
 		"effectId": "7395461317001350452",
 		"name": "委屈丑丑脸",
 		"resourceId": "7130874026733343268",
