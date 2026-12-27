@@ -36,6 +36,7 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 		profile.kind === "face-projection" ||
 		profile.kind === "face-card" ||
 		profile.kind === "portrait-billboard" ||
+		(profile.kind === "portrait-lumi" && profile.layout === "hearts") ||
 		profile.kind === "body-beam"
 	)
 		return true;
