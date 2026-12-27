@@ -26,10 +26,14 @@ export function sampleShutter({
 	anchorY,
 	intensity,
 	center,
-}: Exposure) {
-	const result = new Float32Array(48);
-	for (let i = 0; i < 6; i++) {
-		const t = 1 + center + (intensity * i) / 5;
+	poses = 6,
+}: Exposure & { poses?: 6 | 11 }) {
+	const result = new Float32Array(poses * 8);
+	for (let i = 0; i < poses; i++) {
+		const t =
+			poses === 6
+				? 1 + center + (intensity * i) / 5
+				: intensity * (i / 10) + center + 1;
 		const start = 8 * i;
 		for (const [j, key] of (
 			["x", "y", "scaleX", "scaleY", "rotation"] as const
@@ -40,6 +44,12 @@ export function sampleShutter({
 				j === 4
 					? a * (1 - t) + b * t
 					: Math.fround(a * (1 - t)) + Math.fround(b * t);
+		}
+		if (poses === 11) {
+			// This material subtracts the shift before dividing by zoom. The native
+			// camera shifts in source space with a downward Y axis.
+			result[start] *= result[start + 2];
+			result[start + 1] *= -result[start + 3];
 		}
 		result[start + 5] = anchorX;
 		result[start + 6] = anchorY;
@@ -56,6 +66,7 @@ export function cameraShutter({
 	minSamples,
 	maxSamples,
 	input = 0,
+	poses = 6,
 }: {
 	graph: LayerGraph;
 	width: number;
@@ -65,42 +76,55 @@ export function cameraShutter({
 	minSamples: number;
 	maxSamples: number;
 	input?: number;
+	poses?: 6 | 11;
 }) {
 	let source = fragment({ bytes });
-	// Six exposure samples each carry translation, non-uniform scale, roll and pivot.
+	// Match literal reads only. The array declaration uses the pose count as its index.
+	const indices = poses === 11 ? "(10|[0-9])" : "([0-5])";
+	const count = poses * 2;
 	for (const [channel, offset, part] of [
 		["positionVec2", 0, "xy"],
 		["scaleVec2", 0, "zw"],
 		["rotationFloat", 1, "x"],
 		["pivotVec2", 1, "yz"],
 	] as const) {
-		const pattern = new RegExp("u_" + channel + "Vector\\[([0-5])\\]", "g");
+		const pattern = new RegExp(
+			"u_" + channel + "Vector\\[" + indices + "\\]",
+			"g"
+		);
 		source = source.replace(
 			pattern,
 			(_, i: string) => "qExposure[" + (Number(i) * 2 + offset) + "]." + part
 		);
-		if (!source.includes("qExposure[" + (10 + offset) + "]." + part))
+		if (!source.includes("qExposure[" + (count - 2 + offset) + "]." + part))
 			throw new Error("Incomplete camera shutter material.");
 	}
 	return graph.stage({
 		source: source.replace(
 			"in vec2 vUv;",
-			"in vec2 vUv;\nuniform vec4 qExposure[12];"
+			"in vec2 vUv;\nuniform vec4 qExposure[" + count + "];"
 		),
-		inputs: { u_inputImageTexture: input },
+		inputs:
+			poses === 11
+				? { inputImageTexture: input }
+				: { u_inputImageTexture: input },
 		uniforms: {
 			u_ScreenParams: screenParams({ width, height }),
-			u_minSamples: minSamples,
-			u_maxSamples: maxSamples,
-			u_dither: 1,
-			u_mirrorEdge: 1,
+			...(poses === 11
+				? { minSamples, maxSamples, mirrorEdge: 1 }
+				: {
+						u_minSamples: minSamples,
+						u_maxSamples: maxSamples,
+						u_dither: 1,
+						u_mirrorEdge: 1,
+					}),
 		},
 		samples: [
 			{
 				name: "qExposure",
 				width: 4,
-				count: 12,
-				sample: (f) => sampleShutter(read(f)),
+				count,
+				sample: (f) => sampleShutter({ ...read(f), poses }),
 			},
 		],
 	});
