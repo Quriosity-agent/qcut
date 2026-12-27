@@ -1,3 +1,4 @@
+import { FACE_CAMERA_PROFILES } from "../qcut-independent-effect/face-camera-presets.js";
 import { PORTRAIT_RIBBONS } from "../qcut-independent-effect/portrait-ribbon-presets.js";
 import { FACE_CARDS } from "../qcut-independent-effect/face-card-presets.js";
 import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
@@ -84,6 +85,7 @@ vi.mock("../qcut-independent-effect/avatar-scene.js", () => ({
 }));
 vi.mock("../qcut-independent-effect/focus-stream.js", () => ({
 	focusPaths: () => undefined,
+	startMesh: stubs.landmarks,
 }));
 const profiles = [
 	...AVATAR_PROFILES,
@@ -107,6 +109,42 @@ describe("independent visual effects", () => {
 		stubs.portrait.mockReturnValue(true);
 		stubs.host.mockReturnValue(true);
 		stubs.material.mockReturnValue(true);
+	});
+	it.each([
+		{ layout: "pan-camera", forwardOnly: true, reads: 1, draws: 2 },
+		{ layout: "pan-camera", forwardOnly: false, reads: 2, draws: 2 },
+		{ layout: "zoom-exposure", forwardOnly: true, reads: 1, draws: 1 },
+		{ layout: "zoom-exposure", forwardOnly: false, reads: 2, draws: 2 },
+		{ layout: "elastic-flash", forwardOnly: true, reads: 2, draws: 2 },
+	] as const)("retains only required tracking for $layout, forwardOnly=$forwardOnly", async ({
+		layout,
+		forwardOnly,
+		reads,
+		draws,
+	}) => {
+		const profile = FACE_CAMERA_PROFILES.find((p) => p.layout === layout);
+		if (!profile) throw new Error("Camera profile missing.");
+		const read = vi.fn().mockResolvedValue(null);
+		const close = vi.fn();
+		stubs.landmarks.mockReturnValue({ read, close });
+		const rendered = Buffer.alloc(frame.input.length, 127);
+		const draw = vi.fn().mockResolvedValue(rendered);
+		stubs.face.mockReturnValueOnce({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			profile,
+			forwardOnly,
+			signal: new AbortController().signal,
+		});
+		expect(await session.draw(frame)).toBe(rendered);
+		expect(await session.draw({ ...frame, seconds: 2.75 })).toBe(
+			draws === 1 ? frame.input : rendered
+		);
+		expect(read).toHaveBeenCalledTimes(reads);
+		expect(draw).toHaveBeenCalledTimes(draws);
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
+		await expect(session.draw(frame)).rejects.toThrow("closed");
 	});
 	it.each(
 		BODY_SHOULDERS
