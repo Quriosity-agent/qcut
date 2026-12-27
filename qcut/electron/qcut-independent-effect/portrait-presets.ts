@@ -1,3 +1,4 @@
+import { PORTRAIT_ENTRANCES } from "./portrait-entrance-presets.js";
 import { FACE_PROJECTIONS } from "./face-projection-presets.js";
 import { FACE_CARDS } from "./face-card-presets.js";
 import { FACE_LENSES } from "./face-lens-presets.js";
@@ -196,6 +197,7 @@ export const PORTRAIT_PROFILES = [
 	...BODY_ANCHORS,
 	...PORTRAIT_STROKES,
 	...PORTRAIT_PENCILS,
+	...PORTRAIT_ENTRANCES,
 	...PORTRAIT_PASSES,
 	...PORTRAIT_SPLITS,
 	...TRIGGER_PROFILES,
