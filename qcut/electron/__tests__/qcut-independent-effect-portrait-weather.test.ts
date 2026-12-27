@@ -53,6 +53,10 @@ describe("layered weather and spirit portraits", () => {
 			[24, 29],
 			[120, 30],
 			[240, 60],
+			[726, 67],
+			[822, 68],
+			[3194, 32],
+			[3290, 33],
 			[24, 29],
 		]) {
 			expect(graph.indices({ seconds: frame / 24 }).clips).toEqual([
