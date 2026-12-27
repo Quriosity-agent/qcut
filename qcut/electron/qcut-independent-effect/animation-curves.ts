@@ -109,15 +109,38 @@ function vectorSegment({
 	};
 }
 
-function positionAt({
+function lastProbedSpan({
 	distance,
 	target,
 }: {
 	distance: number[];
 	target: number;
 }) {
-	let lo = 0,
-		hi = distance.length - 1;
+	// The camera adapter retains the last inspected interval when the search
+	// collapses onto one candidate. Its interpolation then clamps to that span.
+	let first = 0,
+		last = distance.length - 2,
+		index = 0;
+	while (first < last) {
+		index = Math.floor((first + last) / 2);
+		if (target < distance[index]) last = index;
+		else if (target > distance[index + 1]) first = index + 1;
+		else break;
+	}
+	return index;
+}
+
+function positionAt({
+	distance,
+	target,
+	lastProbe = false,
+}: {
+	distance: number[];
+	target: number;
+	lastProbe?: boolean;
+}) {
+	let lo = lastProbe ? lastProbedSpan({ distance, target }) : 0,
+		hi = lastProbe ? lo + 1 : distance.length - 1;
 	while (hi - lo > 1) {
 		const mid = Math.floor((lo + hi) / 2);
 		if (distance[mid] < target) lo = mid;
@@ -137,6 +160,7 @@ function segment({
 	curve,
 	spatial,
 	compact,
+	lastProbe,
 	iterations,
 }: {
 	key: number[];
@@ -144,6 +168,7 @@ function segment({
 	curve: AnimationTable;
 	spatial: boolean;
 	compact: boolean;
+	lastProbe: boolean;
 	iterations: 8 | 17;
 }) {
 	if (curve.hold || curve.h === true) return () => key.slice(1);
@@ -184,17 +209,19 @@ function segment({
 			iterations,
 			seconds,
 		});
-		const { lo, hi, t } = positionAt({ distance, target });
+		const { lo, hi, t } = positionAt({ distance, target, lastProbe });
 		return position.map((axis) => axis[lo] + (axis[hi] - axis[lo]) * t);
 	};
 }
 
 export function animationCurve({
 	track,
+	lastProbe = false,
 	iterations = 8,
 }: {
 	track: AnimationTable;
 	iterations?: 8 | 17;
+	lastProbe?: boolean;
 }) {
 	const keys = list(track.k).map(numbers);
 	const curves = list(track.s);
@@ -216,6 +243,7 @@ export function animationCurve({
 			curve: table(curve),
 			spatial: track.spatial === true,
 			compact: track.v === true,
+			lastProbe,
 			iterations,
 		})
 	);
@@ -233,14 +261,16 @@ export function readCurveSet({
 	name,
 	tracks,
 	iterations,
+	lastProbe,
 }: {
 	text: string;
 	name: string;
 	tracks: string[];
 	iterations?: 8 | 17;
+	lastProbe?: boolean;
 }) {
 	const data = table(readAnimationLiteral({ text, name }));
 	return tracks.map((k) =>
-		animationCurve({ track: table(data[k]), iterations })
+		animationCurve({ track: table(data[k]), iterations, lastProbe })
 	);
 }
