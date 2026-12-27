@@ -1,3 +1,4 @@
+import { alignedBurstCanvas, burstElapsed } from "./face-zoom-burst.js";
 import { exposureMotion, panMoving } from "./face-camera-time.js";
 import { type AvatarFrame, avatarPaths, startAvatar } from "./avatar-stream.js";
 import { openAvatar } from "./avatar-scene.js";
@@ -43,6 +44,7 @@ import { openFollowCamera, hasFollowCamera } from "./follow-camera.js";
 import {
 	focusPaths,
 	startFocus,
+	startSingleLandmarks,
 	startMesh,
 	startWarpFill,
 	startDetailPose,
@@ -143,7 +145,10 @@ export async function availableVision(selection: EffectSelection = {}) {
 				(profile.requiresMatte &&
 					!(profile.kind === "portrait-rays" ? videoMatte : matte)) ||
 				(requiresBodyPose({ profile }) && !body) ||
-				(requiresBodyCamera({ profile }) && !haveFace)
+				(requiresBodyCamera({ profile }) && !haveFace) ||
+				(profile.kind === "face-lens" &&
+					profile.layout === "quick-zoom" &&
+					!focusPaths({ detail: true }))
 			)
 				return;
 			return (await portraitMaterial({ profile, signal: selection.signal }))
@@ -223,6 +228,11 @@ export function openVisionSession({
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
+	const zoomBurst =
+		forwardOnly &&
+		profile.kind === "face-lens" &&
+		profile.layout === "quick-zoom" &&
+		alignedBurstCanvas({ width, height });
 	const pan =
 		forwardOnly &&
 		profile.kind === "face-mask" &&
@@ -287,6 +297,8 @@ export function openVisionSession({
 	try {
 		if (profile.kind === "face-follow")
 			focus = startFocus({ ...options, detail: profile.layout === "push" });
+		else if (profile.kind === "face-lens" && profile.layout === "quick-zoom")
+			face = startSingleLandmarks(options);
 		else if (profile.kind === "face-scene" && profile.layout === "stars")
 			face = startDetailPose({
 				...options,
@@ -314,6 +326,10 @@ export function openVisionSession({
 			face = startMesh({
 				...options,
 				crowd: profile.kind === "face-mask",
+				singleFace:
+					profile.kind === "face-mask" &&
+					(profile.layout === "elastic-flash" ||
+						profile.layout === "zoom-exposure"),
 				lumiFill: profile.kind === "face-mask" && profile.lumiFill,
 				projection:
 					profile.kind === "face-mask"
@@ -455,6 +471,15 @@ export function openVisionSession({
 			if (finished?.(frame)) return frame.input;
 			pending = true;
 			try {
+				// At rest only the crop reads pixels. Preserve its two resampling passes.
+				if (
+					zoomBurst &&
+					matte &&
+					burstElapsed({ seconds: frame.seconds, values }) >= 1
+				) {
+					const scene = await rendererForFrame();
+					return await scene.draw(frame);
+				}
 				if (profile.requiresMatte) {
 					mask ??=
 						(sampling.backend === "portrait-effect"
