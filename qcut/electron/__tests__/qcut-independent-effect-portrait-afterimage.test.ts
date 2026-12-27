@@ -218,6 +218,39 @@ describe("shadow copies", () => {
 			shadowAnchor({ mask: { ...input, orientation: "bottom-left" } })
 		).toThrow();
 	});
+	it("uses the pre-quantization contour even when the outer alpha rounds away", () => {
+		const input = {
+			width: 128,
+			height: 224,
+			orientation: "top-left" as const,
+			bytes: new Uint8Array(128 * 224),
+		};
+		input.bytes[112 * 128 + 50] = 1;
+		input.bytes[181 * 128 + 87] = 1;
+		const mask = {
+			...input,
+			subjectBounds: { left: 51, top: 113, right: 88, bottom: 182 },
+		};
+		const { anchorX, anchorY } = shadowAnchor({ mask });
+		expect(anchorX).toBe(0.54296875);
+		expect(anchorY).toBeCloseTo(0.42075893, 6);
+		expect(silhouetteBounds({ ...mask, margin: 0 })).toEqual(
+			silhouetteBounds(mask)
+		);
+		expect(shadowAnchor({ mask: { ...input, subjectBounds: null } })).toEqual({
+			anchorX: 0.5,
+			anchorY: 0.5,
+		});
+	});
+	it("clips the coverage kernel on all four borders", () => {
+		const input = mask();
+		expect(
+			silhouetteBounds({
+				...input,
+				subjectBounds: { left: 0, top: 0, right: 8, bottom: 8 },
+			})
+		).toEqual({ x: 0, y: 1, width: 1, height: -1 });
+	});
 	it("shares the radial center while keeping the foreground independent of copy strength", () => {
 		const graph = shadowGraph(shadows({ values: [0.5, 0.25, 0.4] }));
 		const data = graph.timing(frame);
