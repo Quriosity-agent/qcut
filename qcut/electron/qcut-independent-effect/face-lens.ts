@@ -1,3 +1,4 @@
+import { stretchCamera } from "./face-stretch.js";
 import { zoomBurstGraph } from "./face-zoom-burst.js";
 import { featureGraph } from "./face-features.js";
 import { ease } from "./camera-path.js";
@@ -57,6 +58,8 @@ export function faceLensGraph({
 	script,
 	readFace,
 }: FaceLensOptions) {
+	if (profile.layout === "stretch")
+		return stretchCamera({ width, height, values, script, shaders, readFace });
 	if (profile.layout === "quick-zoom")
 		return zoomBurstGraph({ width, height, values, shaders, script, readFace });
 	if (profile.layout === "features")
