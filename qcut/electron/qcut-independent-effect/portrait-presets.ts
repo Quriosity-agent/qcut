@@ -1,3 +1,5 @@
+import { PORTRAIT_AFTERIMAGES } from "./portrait-afterimage-presets.js";
+import { PORTRAIT_FINISHES } from "./portrait-finish-presets.js";
 import { PORTRAIT_ENTRANCES } from "./portrait-entrance-presets.js";
 import { FACE_PROJECTIONS } from "./face-projection-presets.js";
 import { FACE_CARDS } from "./face-card-presets.js";
@@ -46,6 +48,8 @@ import { PORTRAIT_RAYS } from "./portrait-rays-presets.js";
 import { PORTRAIT_PULSES } from "./portrait-pulse-presets.js";
 import { PORTRAIT_FLASH_CAMERA } from "./portrait-flash-camera-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_AFTERIMAGES,
+	...PORTRAIT_FINISHES,
 	...PORTRAIT_FLASH_CAMERA,
 	...PORTRAIT_PULSES,
 	...PORTRAIT_RAYS,
