@@ -22,6 +22,7 @@ import { triggerFinished } from "./body-trigger-motion.js";
 import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
 import {
 	requiresBodyCamera,
+	usesBaseAlignment,
 	requiresBodyPose,
 	matteOptions,
 	type VisionProfile,
@@ -135,9 +136,15 @@ export async function availableVision(selection: EffectSelection = {}) {
 	const videoMatte =
 		portraits.some((profile) => profile.kind === "portrait-rays") &&
 		portraitModelAvailable({ video: true });
+	const baseFace =
+		portraits.some((profile) => usesBaseAlignment({ profile })) &&
+		!!landmarkPaths({ baseAlignment: true });
 	const haveFace =
 		(props.length > 0 ||
-			portraits.some((profile) => requiresBodyCamera({ profile }))) &&
+			portraits.some(
+				(profile) =>
+					!usesBaseAlignment({ profile }) && requiresBodyCamera({ profile })
+			)) &&
 		!!landmarkPaths();
 	const body =
 		portraits.some((profile) => requiresBodyPose({ profile })) && !!posePaths();
@@ -149,7 +156,9 @@ export async function availableVision(selection: EffectSelection = {}) {
 				(profile.requiresMatte &&
 					!(profile.kind === "portrait-rays" ? videoMatte : matte)) ||
 				(requiresBodyPose({ profile }) && !body) ||
-				(requiresBodyCamera({ profile }) && !haveFace) ||
+				(usesBaseAlignment({ profile })
+					? !baseFace
+					: requiresBodyCamera({ profile }) && !haveFace) ||
 				(profile.kind === "face-lens" &&
 					(profile.layout === "quick-zoom" || profile.layout === "leak") &&
 					!focusPaths({ detail: true }))
@@ -220,7 +229,9 @@ export function openVisionSession({
 		throw new Error("Vision effects require input up to 1080p.");
 	const compact =
 		(profile.kind === "face-lens" &&
-			(profile.layout === "stretch" || profile.layout === "chromatic")) ||
+			(profile.layout === "stretch" ||
+				profile.layout === "chromatic" ||
+				profile.layout === "spin")) ||
 		(profile.kind === "face-panel" && profile.layout === "spirit") ||
 		profile.kind === "face-projection" ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
@@ -361,6 +372,7 @@ export function openVisionSession({
 			});
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
+				baseAlignment: usesBaseAlignment({ profile }),
 				sceneCamera:
 					profile.kind === "face-rig" || profile.kind === "face-scene"
 						? profile.sceneCamera
