@@ -9,6 +9,7 @@ import { getAssetPath } from "@/lib/asset-path";
 import { useLicenseStore } from "@/stores/license-store";
 import { UserAvatar } from "./user-avatar";
 import { AppUpdateButton } from "./app-update-button";
+import { AiStudioLink } from "./ai-studio-link";
 
 interface HeaderProps {
 	variant?: "default" | "dark" | "landing";
@@ -58,6 +59,7 @@ export function Header({ variant = "default" }: HeaderProps) {
 					</Link>
 				)}
 			</div>
+			<AiStudioLink />
 			<Link to="/projects">
 				<Button
 					size="sm"
