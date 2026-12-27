@@ -3,8 +3,7 @@ import { portraitEchoTrailGraph } from "./portrait-echo-trail.js";
 import { portraitMatteGraph } from "./portrait-matte-graph.js";
 import { entranceGraph } from "./portrait-entrance.js";
 import type { FollowFace } from "./follow-crop.js";
-import { premultiplyRgba } from "./layer-alpha.js";
-import { premultiplyInk } from "./portrait-ink.js";
+import { applyPortraitAlpha } from "./portrait-alpha.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { portraitMaterial, type Portrait } from "./portrait-assets.js";
 export { portraitMaterial };
@@ -364,26 +363,7 @@ export async function openPortrait({
 			})
 		)
 	);
-	if (
-		profile.kind === "portrait-digital" ||
-		(profile.kind === "portrait-camera" && profile.layout === "reversal")
-	) {
-		// Only the final plate uses premultiplied color. Preserve straight RGB in the earlier textures.
-		premultiplyRgba({ pixels: pixels.slice(-1), rounding: "byte" });
-	}
-	if (
-		(profile.kind === "portrait-collage" && profile.layout === "torn") ||
-		(profile.kind === "portrait-lumi" && profile.layout === "paper-cut")
-	)
-		premultiplyRgba({ pixels, rounding: "byte" });
-	if (profile.kind === "portrait-stroke" && profile.layout === "ink")
-		premultiplyInk({ pixels });
-	if (
-		profile.kind === "body-beam" ||
-		profile.kind === "body-trail" ||
-		(profile.kind === "portrait-stroke" && profile.layout === "chant")
-	)
-		premultiplyRgba({ pixels });
+	applyPortraitAlpha({ profile, pixels });
 	const step = historyStep({ frameRate });
 	const plane = Buffer.alloc(uploadMatte ? maskWidth * maskHeight * 4 : 0);
 	const expanded = new Uint32Array(
