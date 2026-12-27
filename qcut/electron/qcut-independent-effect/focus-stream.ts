@@ -175,7 +175,7 @@ export function decodeMeshPose({
 	const face = decodeLandmarks({ bytes: bytes.subarray(size) });
 	if (!face && !mesh) return null;
 	if (!face || !mesh) throw new Error("Inconsistent mesh pose presence.");
-	return { ...face, ...mesh };
+	return { ...face, ...(eyes ? { landmarks: face.points } : {}), ...mesh };
 }
 
 interface Projection {
