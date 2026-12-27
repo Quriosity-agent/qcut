@@ -1,3 +1,5 @@
+import { fittedAssets, openFittedFace } from "./face-fit.js";
+import { fittingPaths } from "./fitting-stream.js";
 import { focusPaths } from "./focus-stream.js";
 import { headAssets, openHeadRig } from "./head-rig.js";
 import { maskAssets, openFaceMask } from "./face-mask.js";
@@ -55,6 +57,14 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (profile.kind === "face-fit") {
+				if (
+					!fittingPaths() ||
+					!(await fittedAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
 			if (
 				profile.kind === "face-scene" &&
 				profile.layout === "stars" &&
@@ -216,6 +226,8 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-fit")
+		return openFittedFace({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-rig")
 		return openHeadRig({
 			frameRate,
