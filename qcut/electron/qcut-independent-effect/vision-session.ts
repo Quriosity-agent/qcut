@@ -23,7 +23,7 @@ import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
 import {
 	requiresBodyCamera,
 	usesPortraitLandmarks,
-	usesBaseAlignment,
+	faceAlignment,
 	requiresBodyPose,
 	matteOptions,
 	type VisionProfile,
@@ -138,13 +138,13 @@ export async function availableVision(selection: EffectSelection = {}) {
 		portraits.some((profile) => profile.kind === "portrait-rays") &&
 		portraitModelAvailable({ video: true });
 	const baseFace =
-		portraits.some((profile) => usesBaseAlignment({ profile })) &&
+		portraits.some((profile) => faceAlignment({ profile })) &&
 		!!landmarkPaths({ baseAlignment: true });
 	const haveFace =
 		(props.length > 0 ||
 			portraits.some(
 				(profile) =>
-					!usesBaseAlignment({ profile }) && requiresBodyCamera({ profile })
+					!faceAlignment({ profile }) && requiresBodyCamera({ profile })
 			)) &&
 		!!landmarkPaths();
 	const body =
@@ -157,7 +157,7 @@ export async function availableVision(selection: EffectSelection = {}) {
 				(profile.requiresMatte &&
 					!(profile.kind === "portrait-rays" ? videoMatte : matte)) ||
 				(requiresBodyPose({ profile }) && !body) ||
-				(usesBaseAlignment({ profile })
+				(faceAlignment({ profile })
 					? !baseFace
 					: requiresBodyCamera({ profile }) && !haveFace) ||
 				(profile.kind === "face-lens" &&
@@ -239,6 +239,7 @@ export function openVisionSession({
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
 	const trackedPortrait = usesPortraitLandmarks({ profile });
 	const landmarksOnly =
+		(profile.kind === "face-panel" && profile.layout === "mosaic") ||
 		profile.kind === "body-beam" ||
 		profile.kind === "face-projection" ||
 		profile.kind === "face-lens" ||
@@ -376,7 +377,7 @@ export function openVisionSession({
 			});
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
-				baseAlignment: usesBaseAlignment({ profile }),
+				baseAlignment: faceAlignment({ profile }),
 				sceneCamera:
 					profile.kind === "face-rig" || profile.kind === "face-scene"
 						? profile.sceneCamera
