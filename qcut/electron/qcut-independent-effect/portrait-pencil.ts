@@ -1,6 +1,6 @@
 import { hostTimestamp } from "./effect-clock.js";
 import { topDownQuad } from "./source-composite.js";
-import { spriteStream, type StrokeOptions } from "./contour-sprites.js";
+import { contourLineStream, type StrokeOptions } from "./contour-sprites.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph, layerShader } from "./layer-composition.js";
 import { pencilReader } from "./matte-pencil.js";
@@ -33,17 +33,7 @@ export function pencilGraph({
 	const grow = track({ name: "LumiMatting_374-effect0#dilateWidth#number" });
 	const zoom = track({ name: "LumiLayer_369-trs-blend#scale#vector" });
 
-	const data = spriteStream({
-		capacity: 32768,
-		stride: 4,
-		vertexBody: `
- if(sprite<int(qClock.y))return;
- int i=(sprite+1)*4;
- vec4 nextPair=vec4(readValue(i),readValue(i+1),readValue(i+2),readValue(i+3));
- vec4 pair=mix(data,nextPair,coord.x);
- gl_Position=vec4(mix(pair.xy,pair.zw,coord.y),0.,1.);
- vUv=vec2(coord.y*2.-1.);`,
-	});
+	const data = contourLineStream();
 	let counts = { inner: 0, outer: 0 };
 	const source = fragment({ bytes: shaders[0] }).replace(
 		"varying float dist;",
