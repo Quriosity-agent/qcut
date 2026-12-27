@@ -1,3 +1,5 @@
+import { digitalCameraGraph } from "./portrait-digital.js";
+import { portraitEchoTrailGraph } from "./portrait-echo-trail.js";
 import { portraitMatteGraph } from "./portrait-matte-graph.js";
 import { entranceGraph } from "./portrait-entrance.js";
 import type { FollowFace } from "./follow-crop.js";
@@ -131,6 +133,9 @@ export async function openPortrait({
 			? ribbonGraph({ ...options, profile, frameRate })
 			: undefined;
 	const temporal =
+		(profile.kind === "portrait-echo-trail"
+			? portraitEchoTrailGraph({ ...options, layout: profile.layout, readFace })
+			: undefined) ??
 		ribbon ??
 		(profile.kind === "body-trail"
 			? bodyTrailGraph({ ...options, profile, readPose })
@@ -315,6 +320,9 @@ export async function openPortrait({
 				})
 			: undefined;
 	const graph =
+		(profile.kind === "portrait-digital"
+			? digitalCameraGraph(options)
+			: undefined) ??
 		portraitMatteGraph({
 			...options,
 			kind: profile.kind,
@@ -356,8 +364,11 @@ export async function openPortrait({
 			})
 		)
 	);
-	if (profile.kind === "portrait-camera" && profile.layout === "reversal") {
-		// Only the outer frame is a premultiplied plate. The film grain uses straight RGB.
+	if (
+		profile.kind === "portrait-digital" ||
+		(profile.kind === "portrait-camera" && profile.layout === "reversal")
+	) {
+		// Only the final plate uses premultiplied color. Preserve straight RGB in the earlier textures.
 		premultiplyRgba({ pixels: pixels.slice(-1), rounding: "byte" });
 	}
 	if (
