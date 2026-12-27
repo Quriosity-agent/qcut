@@ -1,3 +1,5 @@
+import { visorGraph } from "./visor.js";
+import { beatGlasses } from "./beat-glasses.js";
 import { openTextureSequences } from "./seek-stream.js";
 import type { PaintStyle } from "./rig-paint.js";
 import { openEnsemble } from "./rig-ensemble.js";
@@ -15,8 +17,16 @@ import type { FacePropSample } from "./face-prop-transform.js";
 
 export interface HeadProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-rig";
-	sceneCamera: "sprite" | "vertical";
-	layout: "antlers" | "cyber" | "hearts" | "laugh" | "temper" | "thumbs";
+	sceneCamera: "sprite" | "vertical" | "base";
+	layout:
+		| "visor"
+		| "hip-hop"
+		| "antlers"
+		| "cyber"
+		| "hearts"
+		| "laugh"
+		| "temper"
+		| "thumbs";
 
 	paint?: readonly (PaintStyle & { name: string })[];
 	scaleTargets?: readonly { from: number; to: number }[];
@@ -177,10 +187,8 @@ export async function openHeadRig({
 		anchor: profile.anchor,
 		ids: profile.nodes,
 	});
-	const mesh = avatarMesh({
-		parts: assets.meshes.map((bytes) => rigidPart({ bytes })),
-		rigid: true,
-	});
+	const parts = assets.meshes.map((bytes) => rigidPart({ bytes }));
+	const mesh = avatarMesh({ parts, rigid: true });
 	const graph = layerGraph({ width, height });
 	const empty = new Float32Array(12 * local.length);
 	let transforms = empty;
@@ -190,17 +198,40 @@ export async function openHeadRig({
 		vertical: profile.sceneCamera === "vertical",
 	});
 	const vertex = rigVertex({ parts: local.length });
-	if (profile.layout === "cyber") {
-		opticalFrames({
-			graph,
-			geometry: mesh.geometry,
-			vertex,
-			lens,
-			width,
-			height,
-			materials: assets.materials,
-			sample: () => transforms,
+	const surface = {
+		graph,
+		geometry: mesh.geometry,
+		vertex,
+		lens,
+		width,
+		height,
+		materials: assets.materials,
+		sample: () => transforms,
+	};
+	let update: ReturnType<typeof beatGlasses> | undefined;
+	if (profile.layout === "hip-hop") {
+		if (
+			streams?.textures.length !== 3 ||
+			images.length !== 2 ||
+			local.length !== 3
+		)
+			throw new Error("Missing beat glasses layers.");
+		update = beatGlasses({
+			...surface,
+			geometry: {
+				...mesh.geometry,
+				depthWriteIndices: parts[0].surface.indices.length,
+			},
+			nodes,
+			values,
+			frameRate,
 		});
+	} else if (profile.layout === "visor") {
+		if (streams || images.length !== 4 || local.length !== 1)
+			throw new Error("Missing visor layers.");
+		visorGraph({ ...surface, values });
+	} else if (profile.layout === "cyber") {
+		opticalFrames(surface);
 	} else {
 		const foreground = graph.stage({
 			geometry: mesh.geometry,
@@ -231,21 +262,29 @@ export async function openHeadRig({
 			passes: graph.passes,
 			extendedClock: true,
 			clockSlots: graph.clockSlots,
-			textures: [mesh.texture, ...images.map((image) => image.texture)],
+			textures: [
+				mesh.texture,
+				...images.map((image) => image.texture),
+				...(update && streams ? streams.textures : []),
+			],
 		},
 		pixels: [
 			mesh.pixels,
 			...images.map((image) => image.pixels),
 			...graph.geometry,
 		],
-		bypass: faceAbsent,
+		bypass: update ? undefined : faceAbsent,
 		prepare: async ({ input, seconds, duration }) => {
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
 			transforms = sample?.camera
 				? cameraTransforms({ camera: sample.camera, local })
 				: empty;
-			return [graph.timing({ time: seconds, seconds, duration })];
+			const indices = update?.({ sample, seconds });
+			const timing = graph.timing({ time: seconds, seconds, duration });
+			return streams && indices
+				? streams.prepare({ timing, seconds, indices })
+				: [timing];
 		},
 	});
 }
