@@ -62,6 +62,7 @@ async function importResult({
 		}
 		signal?.throwIfAborted();
 		await ensureEditorProjectReady({ client, projectId });
+		signal?.throwIfAborted();
 		// The editor copies the source into its project before responding.
 		const media = await client.post(
 			`/api/claude/media/${encodeURIComponent(projectId)}/import`,
