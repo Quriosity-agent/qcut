@@ -1,3 +1,4 @@
+import { PORTRAIT_WEATHER } from "./portrait-weather-presets.js";
 export const PORTRAIT_LUMI = [
 	{
 		"name": "祝福环绕",
@@ -857,4 +858,5 @@ export const PORTRAIT_LUMI = [
 		"images": [],
 		"streams": [],
 	},
+	...PORTRAIT_WEATHER,
 ] as const;
