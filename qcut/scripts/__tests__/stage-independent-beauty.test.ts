@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { stageIndependentBeauty } from "../stage-independent-beauty";
 
@@ -43,6 +44,23 @@ function fixture() {
 	return { sourceRoot, outputRoot, file, manifest };
 }
 describe("independent owned-source staging", () => {
+	it("stages the production worker together with its video matte adapter", () => {
+		const { outputRoot } = fixture();
+		const sourceRoot = path.resolve(
+			path.dirname(fileURLToPath(import.meta.url)),
+			"../../research/independent-beauty"
+		);
+		stageIndependentBeauty({ sourceRoot, outputRoot });
+		for (const file of ["filter_scene_worker.py", "filter_video_matte.py"]) {
+			const entry = path.join("research", file);
+			expect(
+				readFileSync(path.join(outputRoot, entry)).equals(
+					readFileSync(path.join(sourceRoot, entry))
+				)
+			).toBe(true);
+		}
+	});
+
 	it("copies only verified manifest files, ignoring local runtimes and caches", () => {
 		const value = fixture();
 		mkdirSync(path.join(value.sourceRoot, "runtime"));
