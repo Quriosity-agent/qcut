@@ -37,6 +37,7 @@ type Profile = Exclude<
 export interface FacePropSample {
 	trackId?: number;
 	secondary?: FacePropSample;
+	peers?: readonly FacePropSample[];
 	/** Landmarks, a dense face surface or concatenated eye surfaces in top-left pixels. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
 	landmarks?: FacePropSample["points"];
@@ -47,7 +48,6 @@ export interface FacePropSample {
 	/** One top-down byte per mask pixel, 255 for foreground. */
 	matte?: Uint8Array;
 }
-
 interface Camera {
 	axes: Basis;
 	origin: Vec;
