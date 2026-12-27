@@ -1,5 +1,6 @@
 import { detailTracks, detailStages, detailCamera } from "./detail-camera.js";
-import { readEffectAsset } from "./texture-asset.js";
+import { retimeStages } from "./follow-retime.js";
+import { readEffectAsset, readEffectAssets } from "./texture-asset.js";
 import { layerGraph, layerShader } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
@@ -14,6 +15,31 @@ async function choreography({
 	profile: FollowProfile;
 	signal?: AbortSignal;
 }) {
+	if (profile.layout === "retime") {
+		const files = await readEffectAssets({
+			profile,
+			signal,
+			assets: [
+				...profile.controllers,
+				profile.choreography,
+				profile.animation,
+				...profile.shaders,
+			],
+		});
+		if (!files) return;
+		const [controller, animation, ...shaders] = files.slice(
+			profile.controllers.length
+		);
+		return {
+			layout: profile.layout,
+			animation,
+			shaders,
+			tracks: followTracks({
+				text: controller.toString("utf8"),
+				layout: profile.layout,
+			}),
+		} as const;
+	}
 	const bytes = await readEffectAsset({
 		effectId: profile.effectId,
 		packageHash: profile.packageHash,
@@ -23,17 +49,13 @@ async function choreography({
 	});
 	if (!bytes) return;
 	if (profile.layout === "push") {
-		const [motion, exposure] = await Promise.all(
-			profile.shaders.map((asset) =>
-				readEffectAsset({
-					...asset,
-					effectId: profile.effectId,
-					packageHash: profile.packageHash,
-					signal,
-				})
-			)
-		);
-		if (!motion || !exposure) return;
+		const files = await readEffectAssets({
+			profile,
+			signal,
+			assets: profile.shaders,
+		});
+		if (!files) return;
+		const [motion, exposure] = files;
 		return {
 			layout: profile.layout,
 			tracks: detailTracks({ animation: bytes }),
@@ -113,6 +135,17 @@ void main(){
 		uniforms: {},
 		clock: () => [state.x, state.y, state.zoom, state.angle, aspect],
 	});
+	if (program.layout === "retime") {
+		retimeStages({
+			graph,
+			width,
+			height,
+			layer: crop,
+			values,
+			animation: program.animation,
+			shaders: program.shaders,
+		});
+	}
 	if (tracks.push)
 		graph.stage({
 			source: layerShader({
