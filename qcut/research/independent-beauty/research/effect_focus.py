@@ -98,7 +98,7 @@ class FocusDetector:
 
 class FocusStage(Stage1):
     def __init__(self, *, size, model, policy):
-        super().__init__(size=size, model=model, probability_heads=True, optimize=True)
+        super().__init__(size=size, model=model, probability_heads=True, fold_windows=True)
         self.policy = policy
 
     def infer(self, *, tensor):
