@@ -54,7 +54,7 @@ export function scenePlanes({
 	graph: LayerGraph;
 	count: number;
 	images: number;
-	original?: number;
+	original?: number | null;
 	start?: number;
 	after?: string;
 	opacity?: number;
@@ -72,7 +72,7 @@ export function scenePlanes({
 	let rows: number[] = [];
 	const output = graph.stage({
 		inputs: {
-			original,
+			...(original === null ? {} : { original }),
 			...Object.fromEntries(names.map((s, i) => [s, -1 - i - start])),
 		},
 		uniforms: {},
@@ -94,7 +94,7 @@ export function scenePlanes({
    pixel=roundEven(255.*(top+pixel*(1.-top.a)))/255.;
  }
  void main(){
-   pixel=texture(original,vUv);
+   pixel=${original === null ? "vec4(0.)" : "texture(original,vUv)"};
    ${draw.join("\n")}
    ${after}
  }`,
