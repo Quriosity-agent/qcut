@@ -60,6 +60,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (profile.kind === "face-projection" && profile.layout === "planet")
 		return { backend: "portrait-binary", short: 128 } as const;
 	if (
+		(profile.kind === "portrait-lumi" && profile.layout === "coins") ||
 		(profile.kind === "face-panel" && profile.layout === "spirit") ||
 		(profile.kind === "seek-face" && profile.rig.detector === "periodic")
 	)
