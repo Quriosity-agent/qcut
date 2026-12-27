@@ -48,6 +48,7 @@ export function blurPair({
 	input,
 	scale,
 	count,
+	step = 1,
 	screenOver,
 }: {
 	graph: LayerGraph;
@@ -57,6 +58,7 @@ export function blurPair({
 	input: number;
 	scale: number;
 	count: number;
+	step?: number;
 	screenOver?: number;
 }) {
 	let texture = input;
@@ -77,7 +79,7 @@ export function blurPair({
 			},
 			uniforms: {
 				u_Angle: angle,
-				u_Steps: 1,
+				u_Steps: step,
 				GLOWSAMPLE: count,
 				u_ScreenParams: screenParams(size),
 			},
