@@ -45,9 +45,19 @@ test("a slow canvas stops before the bridge timeout and can be retried", async (
 		session
 			.fromPartition("persist:qcut-ai-studio")
 			.protocol.handle("https", async (request) => {
-				if (slow && new URL(request.url).pathname.endsWith("/canvas")) {
+				const path = new URL(request.url).pathname;
+				if (slow && path.endsWith("/canvas")) {
 					slow = false;
+					// Commit the target URL but stall its bootstrap script.
+					return new Response('<script src="/slow.js"></script>', {
+						headers: { "Content-Type": "text/html" },
+					});
+				}
+				if (path === "/slow.js") {
 					await new Promise((resolve) => setTimeout(resolve, 28_000));
+					return new Response("", {
+						headers: { "Content-Type": "text/javascript" },
+					});
 				}
 				return new Response("fixture");
 			});
@@ -60,7 +70,7 @@ test("a slow canvas stops before the bridge timeout and can be retried", async (
 	expect(failure).toContain("AI Studio canvas load timed out");
 	await expect
 		.poll(() => studio("current"))
-		.toMatchObject({ cloudProjectId: null });
+		.toMatchObject({ cloudProjectId: null, status: "failed" });
 	await open();
 	await expect
 		.poll(() => studio("current"))
