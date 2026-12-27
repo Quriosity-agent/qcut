@@ -39,7 +39,8 @@ import { billboardGraph } from "./portrait-billboard.js";
 import { portraitLightGraph } from "./portrait-light.js";
 import { portraitLumiGraph } from "./portrait-lumi.js";
 import { portraitVideoGraph } from "./portrait-video.js";
-import { openLayerClips } from "./layer-video.js";
+import type { LayerGraph } from "./layer-composition.js";
+import { type ClipPin, openLayerClips } from "./layer-video.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
 import { freezeGraph } from "./portrait-freeze.js";
 import { plumeGraph } from "./portrait-plume.js";
@@ -66,6 +67,14 @@ import { portraitFlashCamera } from "./portrait-flash-camera.js";
 import { pulseGraph } from "./portrait-pulse.js";
 import { collageGraph } from "./portrait-collage.js";
 import { portraitRaysGraph } from "./portrait-rays.js";
+interface PortraitFootage extends LayerGraph {
+	activeClips?: readonly ClipPin[];
+	indices: (stamp: { seconds: number; duration: number }) => {
+		clips: number[];
+		streams: number[];
+	};
+}
+
 export async function openPortrait({
 	profile,
 	width,
@@ -255,7 +264,7 @@ export async function openPortrait({
 				return;
 		}
 	})();
-	const video =
+	const video: PortraitFootage | undefined =
 		profile.kind === "portrait-billboard"
 			? billboardGraph({ ...options, profile, readFace })
 			: profile.kind === "portrait-light"
@@ -337,7 +346,10 @@ export async function openPortrait({
 		plane.byteOffset,
 		plane.length / 4
 	);
-	const clipsToRead = rays?.clips ?? ("clips" in profile ? profile.clips : []);
+	const clipsToRead =
+		video?.activeClips ??
+		rays?.clips ??
+		("clips" in profile ? profile.clips : []);
 	const clips = clipsToRead.length
 		? await openLayerClips({ profile, clips: clipsToRead, signal })
 		: undefined;
