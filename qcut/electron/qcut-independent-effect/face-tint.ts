@@ -16,7 +16,7 @@ import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
 import type { SeekFaceProfile } from "./seek-face.js";
-import { fragment } from "./seek-graph.js";
+import { faceMaskFragment, fragment } from "./seek-graph.js";
 import type { EffectSession } from "./session.js";
 import {
 	decodeEffectImage,
@@ -90,10 +90,7 @@ export function buildTint({
 		...quarter,
 		geometry,
 		vertex: faceSurfaceVertex,
-		source: fragment({ bytes: shaders[red ? 0 : 2] }).replace(
-			"#define sucaiTexCoord vUv",
-			"#define sucaiTexCoord vec2(vUv.x,1.-vUv.y)"
-		),
+		source: faceMaskFragment({ bytes: shaders[red ? 0 : 2] }),
 		uniforms: { canvas: [width, height], size: 1.2 - 0.4 * size },
 		inputs: { surface: -1, sucaiImageTexture: -2 },
 		depthClear: "transparent-replace",
