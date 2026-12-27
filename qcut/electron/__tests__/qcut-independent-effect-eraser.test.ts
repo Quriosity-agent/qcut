@@ -4,7 +4,10 @@ import {
 	eraserResolution,
 	eraseForeground,
 } from "../qcut-independent-effect/portrait-eraser.js";
-import { liftAnchor } from "../qcut-independent-effect/portrait-lift.js";
+import {
+	liftAnchor,
+	paperVisibility,
+} from "../qcut-independent-effect/portrait-lift.js";
 import { PORTRAIT_ERASERS } from "../qcut-independent-effect/portrait-eraser-presets.js";
 import {
 	requiresBodyCamera,
@@ -19,6 +22,26 @@ const faceAt = ({ x, y }: { x: number; y: number }) => ({
 });
 
 describe("Portrait clean plate", () => {
+	it("uses the last background for exactly one frame of matte loss", () => {
+		const bytes = new Uint8Array(2);
+		const visibility = paperVisibility({
+			readMask: () => ({ width: 2, height: 1, orientation: "top-left", bytes }),
+		});
+		const actual = [];
+		for (const value of [0, 1, 255, 0, 0, 17, 0]) {
+			bytes[1] = value;
+			actual.push([visibility.foreground(), visibility.background()]);
+		}
+		expect(actual).toEqual([
+			[false, false],
+			[true, false],
+			[true, true],
+			[false, true],
+			[false, false],
+			[true, false],
+			[false, true],
+		]);
+	});
 	it("keeps the contour scans at canvas resolution and restores the final input", () => {
 		const size = { width: 1080, height: 1920 };
 		const graph = layerGraph(size);
