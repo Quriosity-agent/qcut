@@ -186,6 +186,48 @@ describe("managed effect face models", () => {
 		expect(regions.args).toContain("--panel-alignment");
 		expect(regions.args).not.toContain("--face-camera");
 	});
+	it("allows the compact vertical scene only with managed continuous paired tracking", () => {
+		install();
+		const config = {
+			width: 48,
+			height: 64,
+			signal: new AbortController().signal,
+			initialFrame: "timeline",
+			continuousDetection: true,
+			sceneCamera: "vertical",
+			multiFace: true,
+			lumi: false,
+		} as const;
+		for (const other of [
+			{ landmarksOnly: true },
+			{ multiFace: false },
+			{ continuousDetection: false },
+			{ trackIds: true },
+			{ sceneCamera: "sprite" },
+			{ sceneCamera: "portrait" },
+			{ initialFrame: "native" },
+		] as const) {
+			expect(() => startLandmarks({ ...config, ...other })).toThrow(
+				"calibrated timeline"
+			);
+		}
+		expect(pool.acquireLandmarks).not.toHaveBeenCalled();
+		startLandmarks(config);
+		const [call] = pool.acquireLandmarks.mock.calls[0];
+		expect(call.packetSize).toBe(1824);
+		expect(call.capture.layout[4]).toBe(0x8d);
+		expect(call.args).toEqual(
+			expect.arrayContaining([
+				"--scene-camera",
+				"vertical",
+				"--multi-face",
+				"--continuous-detection",
+				"--effect-models",
+				models,
+			])
+		);
+		expect(call.args).not.toContain("--lumi-face");
+	});
 	it("validates the fixed panel width, empty slots, gaps and pose payloads", () => {
 		const bytes = Buffer.alloc(5 * 864);
 		const decode = () => decodePanelFaces({ bytes, projected: false });
