@@ -50,6 +50,8 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 }
 
 export function matteOptions({ profile }: { profile: VisionProfile }) {
+	if (profile.kind === "portrait-rays")
+		return { backend: "portrait-video", short: 360 } as const;
 	if (profile.kind === "face-projection" && profile.layout === "planet")
 		return { backend: "portrait-binary", short: 128 } as const;
 	if (
@@ -64,6 +66,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		(profile.kind === "portrait-pass" && profile.short === 360) ||
 		(profile.kind === "portrait-split" && profile.short === 360) ||
 		profile.kind === "portrait-lumi" ||
+		profile.kind === "portrait-collage" ||
 		(profile.kind === "portrait-surface" && profile.layout === "halo") ||
 		profile.kind === "face-mask" ||
 		(profile.kind === "face-panel" && profile.layout === "stone") ||
