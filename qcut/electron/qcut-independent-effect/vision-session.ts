@@ -216,7 +216,8 @@ export function openVisionSession({
 	if (!validVisionSize({ width, height }))
 		throw new Error("Vision effects require input up to 1080p.");
 	const compact =
-		(profile.kind === "face-lens" && profile.layout === "stretch") ||
+		(profile.kind === "face-lens" &&
+			(profile.layout === "stretch" || profile.layout === "chromatic")) ||
 		(profile.kind === "face-panel" && profile.layout === "spirit") ||
 		profile.kind === "face-projection" ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
