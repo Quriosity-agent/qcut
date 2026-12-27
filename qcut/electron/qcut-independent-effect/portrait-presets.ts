@@ -60,7 +60,9 @@ import { PORTRAIT_LIQUID_GLITCH } from "./portrait-liquid-glitch-presets.js";
 import { PORTRAIT_RAINBOW } from "./portrait-rainbow-presets.js";
 import { PORTRAIT_DOOR } from "./portrait-door-presets.js";
 import { PORTRAIT_DISTURBANCE } from "./portrait-disturbance-presets.js";
+import { PORTRAIT_HAIR } from "./portrait-hair-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_HAIR,
 	...PORTRAIT_DISTURBANCE,
 	...PORTRAIT_DOOR,
 	...PORTRAIT_STROBE,
