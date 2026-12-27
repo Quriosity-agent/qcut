@@ -41,7 +41,9 @@ import { PORTRAIT_CAMERAS } from "./portrait-camera-presets.js";
 import { PORTRAIT_RIBBONS } from "./portrait-ribbon-presets.js";
 import { PORTRAIT_COLLAGES } from "./portrait-collage-presets.js";
 import { PORTRAIT_RAYS } from "./portrait-rays-presets.js";
+import { PORTRAIT_PULSES } from "./portrait-pulse-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_PULSES,
 	...PORTRAIT_RAYS,
 	...PORTRAIT_COLLAGES,
 	...PORTRAIT_RIBBONS,
