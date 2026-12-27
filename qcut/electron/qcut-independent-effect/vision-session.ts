@@ -1,3 +1,4 @@
+import { stretchTiming } from "./face-stretch.js";
 import { alignedBurstCanvas, burstElapsed } from "./face-zoom-burst.js";
 import { exposureMotion, panMoving } from "./face-camera-time.js";
 import { type AvatarFrame, avatarPaths, startAvatar } from "./avatar-stream.js";
@@ -215,6 +216,7 @@ export function openVisionSession({
 	if (!validVisionSize({ width, height }))
 		throw new Error("Vision effects require input up to 1080p.");
 	const compact =
+		(profile.kind === "face-lens" && profile.layout === "stretch") ||
 		(profile.kind === "face-panel" && profile.layout === "spirit") ||
 		profile.kind === "face-projection" ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
@@ -236,10 +238,15 @@ export function openVisionSession({
 		profile.kind === "face-lens" &&
 		profile.layout === "quick-zoom" &&
 		alignedBurstCanvas({ width, height });
-	const pan =
-		forwardOnly &&
-		profile.kind === "face-mask" &&
-		profile.layout === "pan-camera";
+	const track = (() => {
+		if (!forwardOnly) return;
+		if (profile.kind === "face-mask" && profile.layout === "pan-camera")
+			return ({ seconds }: { seconds: number }) =>
+				panMoving({ seconds, values });
+		if (profile.kind === "face-lens" && profile.layout === "stretch")
+			return ({ seconds }: { seconds: number }) =>
+				stretchTiming({ seconds, values }).tracking;
+	})();
 	const finished = (() => {
 		if (!forwardOnly) return;
 		if (profile.kind === "face-mask" && profile.layout === "zoom-exposure")
@@ -491,9 +498,7 @@ export function openVisionSession({
 				}
 				const pixels = layout?.sample?.(frame) ?? frame.input;
 				const [pose, result, scene, bodyPose] = await Promise.all([
-					pan && !panMoving({ seconds: frame.seconds, values })
-						? undefined
-						: face?.read(frame),
+					track && !track(frame) ? undefined : face?.read(frame),
 					layout &&
 						mask?.render({
 							...layout.input,
