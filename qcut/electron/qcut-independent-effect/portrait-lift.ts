@@ -35,6 +35,22 @@ export function liftAnchor({
 	};
 }
 
+export function paperVisibility({
+	readMask,
+}: Pick<ErasureOptions, "readMask">) {
+	let current = false,
+		previous = false;
+	return {
+		// The controller reads the previous detection. The cutout pass sees this frame.
+		foreground: () => {
+			previous = current;
+			current = readMask().bytes.some(Boolean);
+			return current;
+		},
+		background: () => previous,
+	};
+}
+
 export function paperLift({
 	width,
 	height,
@@ -67,14 +83,18 @@ export function paperLift({
 	const fade = channel({ name: "ADBE_IE_c87c1fe24f8b20e598ae0a3_0002_3_1" });
 	const tick = ({ seconds }: { seconds: number }) =>
 		seekSeconds({ seconds }) * (0.5 + 1.5 * speed) * 30;
-	const people = portraitCutout({
-		graph,
-		width,
-		height,
-		bytes: shaders[13],
-		maskAlpha: true,
+	const visibility = paperVisibility({ readMask });
+	const people = graph.during({
+		visible: visibility.foreground,
+		render: () =>
+			portraitCutout({
+				graph,
+				width,
+				height,
+				bytes: shaders[13],
+				maskAlpha: true,
+			}),
 	});
-	let hasSubject = false;
 	graph.stage({
 		source: fragment({
 			bytes: Buffer.from(
@@ -105,8 +125,7 @@ export function paperLift({
 			const x = offsetX(t) / 1080 - 0.5,
 				y = offsetY(t) / 1920 - 0.5;
 			const pos = pin({ face: readFace() });
-			const active = hasSubject;
-			hasSubject = readMask().bytes.some(Boolean);
+			const active = visibility.background();
 			return [
 				active ? x : 0,
 				active ? y : 0,
