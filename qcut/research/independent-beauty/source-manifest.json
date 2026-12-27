@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 25232,
-			"sha256": "ae9969a1256a624acc8038a079cf572e81c6fbf4858616d3b3d30fb13baf709d"
+			"bytes": 26328,
+			"sha256": "dea6f91733769dc502926d79f2430231986cef18ce52b2591dbf62218bda5b8f"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2956,6 +2956,11 @@
 			"path": "research/tests/test_filter_video_matte.py",
 			"bytes": 4990,
 			"sha256": "6776367b2547508d239c694fc523c46af4d9e71eea8cc6eac7bc180ce293a32d"
+		},
+		{
+			"path": "research/tests/test_effect_camera_alignment.py",
+			"bytes": 4864,
+			"sha256": "a0aca6f70e258fe1decbe7db525e92a41438495f098b59cd6050b6a0c11c1b2c"
 		}
 	],
 	"importPatches": [
@@ -4153,6 +4158,13 @@
 				"research/tests/test_detection_resize.py"
 			],
 			"reason": "Reuse exact integer windows for focus cameras and immutable sampling tables for the detector resize."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_camera_alignment.py"
+			],
+			"reason": "Expose five ordered face regions and calibrated camera projections only to the portrait panels that need them."
 		}
 	],
 	"sourceWorkingTreeStatus": [
