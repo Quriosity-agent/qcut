@@ -172,6 +172,7 @@ export function independentEffectLibrary({
 			categoryIds: ["5913770"],
 		},
 		{ id: "39264", name: "DV", panel: "effects2", categoryIds: ["39264"] },
+		{ id: "34203", name: "环绕", panel: "face-prop", categoryIds: ["34203"] },
 		{ id: "34204", name: "装饰", panel: "face-prop", categoryIds: ["34204"] },
 		{ id: "38501", name: "挡脸", panel: "face-prop", categoryIds: ["38501"] },
 		{ id: "34205", name: "头饰", panel: "face-prop", categoryIds: ["34205"] },
