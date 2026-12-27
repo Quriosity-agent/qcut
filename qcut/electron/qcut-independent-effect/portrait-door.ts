@@ -1,3 +1,4 @@
+import { copyNeon as copyWithSourceAlpha } from "./signal-shaders.js";
 import { compositeLastLayer } from "./source-composite.js";
 import { withFeedback } from "./portrait-feedback.js";
 import { doorLight, doorSurface } from "./portrait-door-light.js";
@@ -6,7 +7,7 @@ import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { orbitBindings, orbitLens, orbitSource } from "./layer-orbit.js";
 import { doorControls, doorMotion } from "./portrait-door-motion.js";
 import { doorStream, doorVertex } from "./portrait-door-mesh.js";
-import { eraseForeground } from "./portrait-eraser.js";
+import { eraseForeground, eraserResolution } from "./portrait-eraser.js";
 import { fragment } from "./seek-graph.js";
 
 export function doorGraph({
@@ -41,14 +42,22 @@ export function doorGraph({
 		mask,
 	});
 	const [masking, composite] = shaders.slice(13);
-	const fill = eraseForeground({
+	const stretch = 0.95;
+	const downsampled = eraserResolution({ width, height, ratio: stretch });
+	const erased = eraseForeground({
 		graph,
 		width,
 		height,
 		shaders,
 		quality: 0.42,
-		stretch: 0.95,
+		stretch,
 		singleFill: true,
+	});
+	// The eraser leaves coverage in alpha until the full-size background pass.
+	const fill = graph.stage({
+		source: copyWithSourceAlpha,
+		inputs: { source: 0, outsideImageTexture: erased },
+		uniforms: {},
 	});
 	const lens = orbitLens({ width, height });
 	const layerSource = orbitSource({
@@ -69,9 +78,21 @@ export function doorGraph({
 	}
 	let reset = true;
 	const maskSource = fragment({ bytes: masking });
+	// The interior cut-out and its backdrop freeze together while the distant layer stays live.
+	function snapshot({ rightSide }: { rightSide: boolean }) {
+		const until = rightSide ? 0.766667 : 0.08;
+		return (frame: FrameTime) => [
+			0,
+			0,
+			Number(reset || animate(frame).time < until),
+			1,
+		];
+	}
 	const background = graph.stage({
 		source: maskSource,
-		inputs: { u_inputTexture: fill, u_inputTexture2: 0 },
+		inputs: { u_inputTexture2: 0 },
+		history: { u_inputTexture: capture({ source: fill }) },
+		clock: snapshot({ rightSide: true }),
 		uniforms: { u_op: 1.2 },
 	});
 	function panel({
@@ -87,13 +108,7 @@ export function doorGraph({
 			depthClear: "transparent-replace" as const,
 			uniforms: { aspect: lens.aspect, thickness: controls.thickness },
 		};
-		// Each source and its matching cut-out stop advancing together, just before rotation begins.
-		const clock = (frame: FrameTime) => [
-			0,
-			0,
-			Number(reset || animate(frame).time < (rightSide ? 0.766667 : 0.08)),
-			1,
-		];
+		const clock = snapshot({ rightSide });
 		const photo = graph.stage({
 			source: maskSource,
 			inputs: { u_inputTexture2: 0 },
@@ -137,6 +152,7 @@ export function doorGraph({
 		edge = 0,
 		bg = 0,
 		open = false,
+		reduced = false,
 	}: {
 		source: number;
 		base: number;
@@ -148,6 +164,7 @@ export function doorGraph({
 		edge?: number;
 		bg?: number;
 		open?: boolean;
+		reduced?: boolean;
 	}) {
 		const bindings = orbitBindings({
 			lens,
@@ -157,6 +174,7 @@ export function doorGraph({
 		});
 		return graph.stage({
 			source: layerSource,
+			...(reduced ? downsampled : {}),
 			inputs: { ...bindings.inputs, u_baseTexure: base },
 			uniforms: {
 				...bindings.uniforms,
@@ -180,6 +198,7 @@ export function doorGraph({
 		});
 	}
 	const room = layer({
+		reduced: true,
 		source: background,
 		base: inner.opening,
 		scale: "interior",
@@ -188,7 +207,7 @@ export function doorGraph({
 		bg: 5.8,
 	});
 	const far = layer({
-		source: background,
+		source: fill,
 		base: 0,
 		scale: "background",
 		mirror: true,
@@ -196,6 +215,7 @@ export function doorGraph({
 		bg: 0.6,
 	});
 	const back = layer({
+		reduced: true,
 		source: room,
 		base: far,
 		mirror: true,
@@ -203,6 +223,7 @@ export function doorGraph({
 		edge: -0.6,
 	});
 	const middle = layer({
+		reduced: true,
 		source: inner.door,
 		base: back,
 		scale: "interior",
