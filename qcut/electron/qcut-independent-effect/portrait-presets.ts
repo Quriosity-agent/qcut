@@ -1,3 +1,4 @@
+import { PORTRAIT_STROBE } from "./portrait-strobe-presets.js";
 import { PORTRAIT_SHARDS } from "./portrait-shards-presets.js";
 import { PORTRAIT_ELECTRIC_OUTLINE } from "./portrait-electric-outline-presets.js";
 import { CAMERA_PORTRAITS } from "./camera-portrait-presets.js";
@@ -57,7 +58,12 @@ import { PORTRAIT_FLOW } from "./portrait-flow-presets.js";
 import { PORTRAIT_VORTEX } from "./portrait-vortex-presets.js";
 import { PORTRAIT_LIQUID_GLITCH } from "./portrait-liquid-glitch-presets.js";
 import { PORTRAIT_RAINBOW } from "./portrait-rainbow-presets.js";
+import { PORTRAIT_DOOR } from "./portrait-door-presets.js";
+import { PORTRAIT_DISTURBANCE } from "./portrait-disturbance-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_DISTURBANCE,
+	...PORTRAIT_DOOR,
+	...PORTRAIT_STROBE,
 	...PORTRAIT_RAINBOW,
 	...PORTRAIT_LIQUID_GLITCH,
 	...PORTRAIT_VORTEX,
