@@ -11,11 +11,52 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import { INDEPENDENT_GRAPH_PROFILES } from "../qcut-independent-filter/graph-profiles.js";
+import { decodePortraitRegion } from "../qcut-independent-filter/portrait-mask-layout.js";
 import { decodeMaskHeader } from "../qcut-independent-filter/independent-skin-mask.js";
 import { selectIndependentCatalog } from "../qcut-independent-filter/lut-catalog.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 
 describe("scene mask availability and transport", () => {
+	it("decodes empty and edge-aligned regions with little-endian, half-open coordinates", () => {
+		const bytes = Buffer.alloc(8);
+		const dims = { width: 128, height: 384 };
+		expect(decodePortraitRegion({ ...dims, bytes })).toBeNull();
+		bytes.writeUInt16LE(6, 0);
+		bytes.writeUInt16LE(257, 2);
+		bytes.writeUInt16LE(128, 4);
+		bytes.writeUInt16LE(384, 6);
+		expect(decodePortraitRegion({ ...dims, bytes })).toEqual({
+			left: 6,
+			top: 257,
+			right: 128,
+			bottom: 384,
+		});
+	});
+	it("rejects partial, inverted and out-of-range subject rectangles", () => {
+		const bytes = Buffer.alloc(8);
+		const decode = () =>
+			decodePortraitRegion({ bytes, width: 128, height: 224 });
+		for (const [left, top, right, bottom] of [
+			[1, 0, 0, 0],
+			[0, 1, 20, 1],
+			[4, 2, 3, 7],
+			[0, 0, 129, 224],
+			[0, 0, 128, 225],
+		]) {
+			bytes.writeUInt16LE(left, 0);
+			bytes.writeUInt16LE(top, 2);
+			bytes.writeUInt16LE(right, 4);
+			bytes.writeUInt16LE(bottom, 6);
+			expect(decode).toThrow(/Invalid portrait region/);
+		}
+		expect(() =>
+			decodePortraitRegion({
+				bytes: bytes.subarray(1),
+				width: 128,
+				height: 224,
+			})
+		).toThrow(/Incomplete/);
+	});
 	it("never accepts sky output for an upright person or skin request", () => {
 		const header = Buffer.alloc(8);
 		header.writeUInt32LE(320);
