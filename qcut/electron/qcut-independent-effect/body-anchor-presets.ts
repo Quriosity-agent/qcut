@@ -3,7 +3,7 @@ import { BODY_MATERIALS } from "./body-anchor-assets.js";
 const anchor = {
 	family: "portrait-effect",
 	kind: "body-anchor",
-	category: "34207",
+	category: "34204",
 	defaultDurationMs: 3000,
 	requiresMatte: true,
 } as const;
@@ -157,6 +157,7 @@ export const BODY_ANCHORS = [
 		...anchor,
 		...shiftAndSize,
 		...BODY_MATERIALS.halo,
+		category: "34203",
 		layout: "halo",
 		name: "光环 I",
 		effectId: "7399498147824667904",
