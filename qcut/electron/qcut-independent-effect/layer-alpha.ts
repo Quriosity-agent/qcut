@@ -3,14 +3,16 @@ export function alphaCut({
 	graph,
 	layer,
 	mask,
+	inverted = false,
 }: {
 	graph: LayerGraph;
 	layer: number;
 	mask: number;
+	inverted?: boolean;
 }) {
 	return graph.stage({
 		source: layerShader({
-			body: "uniform sampler2D frame,mask;void main(){pixel=texture(frame,vUv)*texture(mask,vUv).a;}",
+			body: `uniform sampler2D frame,mask;void main(){pixel=texture(frame,vUv)*(${inverted ? "1.-" : ""}texture(mask,vUv).a);}`,
 		}),
 		inputs: { frame: layer, mask },
 		uniforms: {},
