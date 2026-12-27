@@ -56,12 +56,12 @@ def sky_mask(*, rgba, session):
 class SceneSegmenter:
     def __init__(self, *, kind, path, short):
         self.binary = kind == "portrait-binary"
-        self.region = kind == "portrait-region"
-        if self.binary or self.region:
+        self.region = kind in ("portrait-region", "portrait-effect-region")
+        if self.binary or kind == "portrait-region":
             if short != 128:
                 raise ValueError("expected 128 silhouette sampling")
             kind = "portrait"
-        effect = kind == "portrait-effect"
+        effect = kind in ("portrait-effect", "portrait-effect-region")
         if effect:
             if short != 360:
                 raise ValueError("expected 360 portrait effect sampling")
