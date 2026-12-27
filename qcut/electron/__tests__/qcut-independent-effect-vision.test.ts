@@ -126,6 +126,43 @@ describe("independent visual effects", () => {
 		}
 	});
 	it.each([
+		{ forwardOnly: true, reads: 1 },
+		{ forwardOnly: false, reads: 2 },
+	])("keeps the stretch resolve and reads the face $reads times", async ({
+		forwardOnly,
+		reads,
+	}) => {
+		const profile = PORTRAIT_PROFILES.find(
+			(p) => p.kind === "face-lens" && p.layout === "stretch"
+		);
+		if (!profile) throw new Error("Missing stretch profile.");
+		const read = vi.fn().mockResolvedValue(null);
+		stubs.landmarks.mockReturnValue({ read, close: vi.fn() });
+		const draw = vi.fn().mockResolvedValue(Buffer.alloc(frame.input.length, 3));
+		stubs.renderer.mockReturnValueOnce({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			forwardOnly,
+			profile,
+			signal: new AbortController().signal,
+		});
+		await session.draw({ ...frame, seconds: 1 });
+		const tail = await session.draw({ ...frame, seconds: 4, duration: 5 });
+		await session.close();
+		expect(stubs.landmarks).toHaveBeenCalledWith(
+			expect.objectContaining({
+				lumi: false,
+				continuousDetection: true,
+				multiFace: true,
+				landmarksOnly: true,
+			})
+		);
+		expect(stubs.mask).not.toHaveBeenCalled();
+		expect(read).toHaveBeenCalledTimes(reads);
+		expect(tail[0]).toBe(3);
+		expect(draw).toHaveBeenCalledTimes(2);
+	});
+	it.each([
 		{ forwardOnly: true, width: 320, expected: 1 },
 		{ forwardOnly: true, width: 312, expected: 2 },
 		{ forwardOnly: false, width: 320, expected: 2 },
