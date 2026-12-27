@@ -18,6 +18,8 @@ export function applyPortraitAlpha({
 		return;
 	}
 	if (
+		profile.kind === "portrait-bokeh" ||
+		profile.kind === "portrait-vhs" ||
 		(profile.kind === "portrait-collage" && profile.layout === "torn") ||
 		(profile.kind === "portrait-lumi" && profile.layout === "paper-cut")
 	) {
