@@ -271,7 +271,7 @@ function layout({
 }
 
 // Inverse of the projected sprite plane. The sign of homogeneous depth rejects back projections.
-function inversePlane({
+export function inversePlane({
 	columns: [[a, d, g], [b, e, h], [c, f, i]],
 }: {
 	columns: Basis;
