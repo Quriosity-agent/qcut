@@ -2739,8 +2739,8 @@
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 4373,
-			"sha256": "713f0967b645dbabed159adc07409906b9a1aebf60d3564982092b29878f8538"
+			"bytes": 4904,
+			"sha256": "4300dd27d327cbd1edd006c8fa0ab9a85e72965641b4afbc921e6e085644fbc4"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 10619,
-			"sha256": "69874fa633b0b24873be146cf3e1bf4e84b26e01b61d47fa293c1bc14b080f26"
+			"bytes": 12099,
+			"sha256": "b202cd4a88f656a14b29eaddb2948937e03527e3251d993545f6259001a827e9"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
