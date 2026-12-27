@@ -219,11 +219,14 @@ export function openVisionSession({
 		profile.kind === "face-projection" ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
+	const faceCard =
+		profile.kind === "face-card" ||
+		(profile.kind === "portrait-lumi" && profile.layout === "hearts");
 	const landmarksOnly =
 		profile.kind === "body-beam" ||
 		profile.kind === "face-projection" ||
 		profile.kind === "face-lens" ||
-		profile.kind === "face-card" ||
+		faceCard ||
 		(profile.kind === "face-liquify" && !profile.overlay) ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		profile.kind === "face-echo" ||
@@ -358,7 +361,7 @@ export function openVisionSession({
 					profile.kind === "face-panel" ||
 					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
-					profile.kind === "face-card" ||
+					faceCard ||
 					profile.kind === "face-liquify" ||
 					multiFaceEnabled({ effectId: profile.effectId }),
 				landmarksOnly,
