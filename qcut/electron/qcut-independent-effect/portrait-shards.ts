@@ -154,7 +154,9 @@ export function shardsGraph(options: Shards) {
 			height: depthOnly ? Math.max(1, Math.floor(height / 2)) : height,
 			vertex: shardVertex,
 			geometry: surface.geometry,
-			depthClear: "transparent-replace",
+			depthClear: depthOnly
+				? "transparent-replace"
+				: "transparent-premultiplied",
 			source: fragment({ bytes: depthOnly ? depth : color })
 				.replace("varying vec4 o_col;", "")
 				.replace("varying float curz;", "in float curz;"),
