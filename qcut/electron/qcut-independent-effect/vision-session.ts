@@ -1,3 +1,4 @@
+import { startFittedFace } from "./fitting-stream.js";
 import type { FollowFace } from "./follow-crop.js";
 import {
 	cameraSkinBackend,
@@ -365,6 +366,7 @@ export function openVisionSession({
 				cameraLibrary,
 				compact: profile.compact,
 			});
+		else if (profile.kind === "face-fit") face = startFittedFace(options);
 		else if (profile.kind === "face-eyes")
 			face =
 				profile.layout === "hearts"
