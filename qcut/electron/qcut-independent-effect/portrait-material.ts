@@ -198,6 +198,7 @@ export async function openPortrait({
 			case "face-lens":
 				return faceLensGraph({
 					...options,
+					controller: assets.controller,
 					profile,
 					frameRate,
 					readFace,
