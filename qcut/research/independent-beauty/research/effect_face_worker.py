@@ -109,12 +109,14 @@ def defer_camera(*, heads):
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
            prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False,
-           lumi_fill=False):
+           lumi_fill=False, single_face=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
     from body_video_face_sequence import BodyVideoFaceSequence
 
+    if single_face and not (detail_root is not None and multi_face):
+        raise ValueError("single-face detail requires paired capture")
     if lumi_fill and (mesh_root is None or model_root is None or eyes or prepared is not None or portrait):
         raise ValueError("Lumi face fill requires an independent mesh with partial-face models")
     specialized = prepared is not None or model_root is not None or specialized_models(root=root)
@@ -170,6 +172,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
 
     class EffectSequence(BodyVideoFaceSequence):
         slot_class = EffectSlot
+        # The package limit applies to ranked SSD boxes before seed rejection.
+        face_capacity = 1 if single_face else BodyVideoFaceSequence.face_capacity
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
         continuous_detection = continuous_capture
@@ -399,6 +403,8 @@ def detail_layout(*, flags):
             or flags[3] != "--effect-models"):
         raise ValueError("paired detail and face model directories required")
     suffix = flags[5:]
+    if suffix == ["--single-landmarks"]:
+        return None, False, None, "single"
     mesh_root = None
     surface = None
     if len(suffix) >= 2 and suffix[0] == "--mesh-models":
@@ -407,6 +413,8 @@ def detail_layout(*, flags):
             surface, suffix = "fill", suffix[1:]
         elif suffix == ["--lumi-warp-fill"]:
             return mesh_root, False, None, "warp"
+        elif suffix == ["--single-surface"]:
+            return mesh_root, False, None, "single_surface"
         elif suffix == ["--face-surfaces"]:
             return mesh_root, False, None, "crowd"
         elif suffix[:1] == ["--eye-surface"]:
@@ -460,21 +468,26 @@ def main():
         from effect_detail import detail_packet
 
         mesh_root, primary_camera, scene, surface = detail_layout(flags=flags)
+        w, h = map(int, sys.argv[1:3])
+        validate_size(w, h)
         encode = None if primary_camera else detail_packet
+        if surface == "single":
+            def encode(subjects):
+                return packet(result=subjects[0] if subjects else None, width=w, height=h)
         if mesh_root is not None:
             from effect_mesh import crowd_packet, eye_packet, mesh_packet
             if surface == "warp":
                 from functools import partial
                 encode = partial(warp_fill_packet, width=int(sys.argv[1]), height=int(sys.argv[2]))
             else:
-                encode = {"crowd": crowd_packet, "fill": crowd_packet, "eyes": eye_packet, None: mesh_packet}[surface]
-        w, h = map(int, sys.argv[1:3])
-        validate_size(w, h)
+                encode = {"crowd": crowd_packet, "single_surface": crowd_packet, "fill": crowd_packet,
+                          "eyes": eye_packet, None: mesh_packet}[surface]
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
                         model_root=model_root, detail_root=flags[2], mesh_root=mesh_root,
-                        eyes=surface == "eyes", lumi_fill=surface in ("fill", "warp"))
+                        eyes=surface == "eyes", lumi_fill=surface in ("fill", "warp"),
+                        single_face=surface in ("single", "single_surface"))
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
                      camera=camera, primary_camera=primary_camera)
