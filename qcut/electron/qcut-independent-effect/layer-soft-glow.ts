@@ -16,6 +16,7 @@ interface GlowOptions {
 	exposure: number | ((f: FrameTime) => number);
 	quality: number;
 	amount: number;
+	color?: [number, number, number];
 }
 
 export function softGlow({
@@ -32,6 +33,7 @@ export function softGlow({
 	exposure,
 	quality,
 	amount,
+	color = [1, 1, 1],
 }: GlowOptions) {
 	const [key, x, y, blend] = materials;
 	const { scale, samples } = blurKernel({ amount, quality, direction: true });
@@ -96,6 +98,6 @@ export function softGlow({
 		source: fragment({ bytes: blend, replace }),
 		clock: light,
 		inputs: { u_inputTexture: layer, u_glowTexture: image },
-		uniforms: { ...gain, u_glowColor: [1, 1, 1], u_displayGlow: 0 },
+		uniforms: { ...gain, u_glowColor: color, u_displayGlow: 0 },
 	});
 }
