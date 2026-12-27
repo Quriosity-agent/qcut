@@ -2739,8 +2739,8 @@
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 4904,
-			"sha256": "4300dd27d327cbd1edd006c8fa0ab9a85e72965641b4afbc921e6e085644fbc4"
+			"bytes": 4974,
+			"sha256": "4caa66d396a1088223fde098d9a420973517418b05a109f483cb4c874ae66750"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 13172,
-			"sha256": "00885e81f46d28635a080b0b06028463762707a8be3e8f6eea183e2be5f60c64"
+			"bytes": 14111,
+			"sha256": "0489c051b5c8d763efa80668a5310c3a0137c345e0d9ed2955fc1224a1ac38d9"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -4191,6 +4191,13 @@
 				"research/tests/test_effect_camera_alignment.py"
 			],
 			"reason": "Align compact portrait captures to the vertical camera while preserving the existing panel layout."
+		},
+		{
+			"files": [
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Expose precoverage silhouette bounds to the 360-pixel particle path."
 		}
 	],
 	"sourceWorkingTreeStatus": [
