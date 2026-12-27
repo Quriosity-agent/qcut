@@ -1,3 +1,4 @@
+import { portraitMaskEdge } from "../qcut-independent-filter/portrait-mask-layout.js";
 import { stretchTiming } from "./face-stretch.js";
 import { alignedBurstCanvas, burstElapsed } from "./face-zoom-burst.js";
 import { exposureMotion, panMoving } from "./face-camera-time.js";
@@ -91,10 +92,11 @@ export function portraitLayout({
 	const size = fitted
 		? landmarkSize({ width: small, height: large, lumi })
 		: { width: edge, height: Math.floor((large * edge) / small) };
-	const long = Math.min(
-		256,
-		16 * Math.round(Math.floor((128 * size.height) / size.width) / 16)
-	);
+	const long = portraitMaskEdge({
+		small: size.width,
+		large: size.height,
+		portraitEffect: short !== 192,
+	});
 	const sample =
 		portrait && fitted ? landmarkSampler({ width, height, lumi }) : undefined;
 	return {
