@@ -37,6 +37,8 @@ export function faceAlignment({
 }: {
 	profile: VisionProfile;
 }): BaseAlignment {
+	if (profile.kind === "face-liquify" && profile.overlay === "wilt")
+		return "projected";
 	if (profile.kind === "face-panel") {
 		if (profile.layout === "mosaic") return "regions";
 		if (profile.layout === "blur-bar" || profile.layout === "laughter")
@@ -76,6 +78,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "portrait-shadow" ||
 		profile.kind === "portrait-liquid" ||
+		profile.kind === "portrait-liquid-glitch" ||
 		profile.kind === "portrait-flow" ||
 		profile.kind === "portrait-vortex"
 	)
