@@ -10,6 +10,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from filter_portrait import (classify, crop_region, foreground_probability, infer,
                              prepare, refine, resize_roi, restore_roi)
+from skin_mask_sequence import gray_from_bgr
 from filter_scene_worker import HEADER, SceneSegmenter, load_session, serve, sky_mask
 
 
@@ -27,6 +28,30 @@ class PortraitTests(unittest.TestCase):
         self.assertTrue(np.all(first[..., 0] == 200))
         self.assertFalse(np.array_equal(first, other))
         self.assertEqual(prepare(rgba=frame.transpose(1, 0, 2), short=192).shape, (224, 128, 3))
+
+    def test_elongated_effect_mattes_preserve_aspect_with_bounded_storage(self):
+        for long, expected in [(282, 304), (360, 384), (480, 512), (540, 576),
+                               (780, 832), (1200, 1280), (3600, 3840), (4050, 4096)]:
+            for vertical in (True, False):
+                shape = (long, 120) if vertical else (120, long)
+                frame = np.zeros((*shape, 4), dtype=np.uint8)
+                for short in (128, 360):
+                    with self.subTest(shape=shape, short=short):
+                        bgr = prepare(rgba=frame, short=short, portrait_effect=True)
+                        target = (expected, 128) if vertical else (128, expected)
+                        self.assertEqual(bgr.shape, (*target, 3))
+                        self.assertEqual(gray_from_bgr(bgr=bgr, portrait_effect=True).shape, target)
+                        with self.assertRaises(ValueError):
+                            gray_from_bgr(bgr=bgr)
+                for short in (192, 360):
+                    classic = prepare(rgba=frame, short=short)
+                    self.assertEqual(max(classic.shape[:2]), 256)
+                    self.assertEqual(gray_from_bgr(bgr=classic).shape, classic.shape[:2])
+
+    def test_effect_gray_rejects_oversized_unaligned_or_wrong_short_edges(self):
+        for shape in [(128, 4112), (305, 128), (127, 304), (192, 1280), (64, 128), (130, 128)]:
+            with self.subTest(shape=shape), self.assertRaises(ValueError):
+                gray_from_bgr(bgr=np.zeros((*shape, 3), np.uint8), portrait_effect=True)
 
     def test_effect_classifies_once_and_filter_keeps_both_passes(self):
         probability = np.ones((64, 64), np.float32)
