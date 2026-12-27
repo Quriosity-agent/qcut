@@ -126,16 +126,19 @@ describe("independent visual effects", () => {
 		}
 	});
 	it.each([
-		{ forwardOnly: true, reads: 1 },
-		{ forwardOnly: false, reads: 2 },
-	])("keeps the stretch resolve and reads the face $reads times", async ({
+		{ layout: "stretch", forwardOnly: true, reads: 1 },
+		{ layout: "stretch", forwardOnly: false, reads: 2 },
+		{ layout: "chromatic", forwardOnly: true, reads: 2 },
+		{ layout: "chromatic", forwardOnly: false, reads: 2 },
+	] as const)("keeps the $layout resolve and reads the face $reads times, forwardOnly=$forwardOnly", async ({
+		layout,
 		forwardOnly,
 		reads,
 	}) => {
 		const profile = PORTRAIT_PROFILES.find(
-			(p) => p.kind === "face-lens" && p.layout === "stretch"
+			(p) => p.kind === "face-lens" && p.layout === layout
 		);
-		if (!profile) throw new Error("Missing stretch profile.");
+		if (!profile) throw new Error("Missing tracked camera.");
 		const read = vi.fn().mockResolvedValue(null);
 		stubs.landmarks.mockReturnValue({ read, close: vi.fn() });
 		const draw = vi.fn().mockResolvedValue(Buffer.alloc(frame.input.length, 3));
