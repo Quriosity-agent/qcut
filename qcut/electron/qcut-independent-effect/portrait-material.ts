@@ -1,4 +1,4 @@
-import { portraitHairGraph } from "./portrait-hair.js";
+import { trackedPortraitGraph } from "./portrait-tracked.js";
 import { disturbanceGraph } from "./portrait-disturbance.js";
 import { doorGraph } from "./portrait-door.js";
 import { createSkinPlane } from "./portrait-skin-plane.js";
@@ -16,27 +16,6 @@ import type { FacePropSample } from "./face-prop-transform.js";
 import { portraitMaterial, type Portrait } from "./portrait-assets.js";
 export { portraitMaterial };
 import { faceWarpLayer } from "./face-warp.js";
-import { projectionGraph } from "./face-projection.js";
-import { faceCardGraph } from "./face-card.js";
-import { faceLensGraph } from "./face-lens.js";
-import { portraitSweepGraph } from "./portrait-sweep.js";
-import { bodyElectricGraph } from "./body-electric.js";
-import { portraitNeonGraph } from "./portrait-neon.js";
-import { bodyGeometryGraph } from "./body-geometry.js";
-import { portraitArcGraph } from "./portrait-arc.js";
-import { portraitScanGraph } from "./portrait-scan.js";
-import { portraitAngelGraph } from "./portrait-angel.js";
-import { bodyWaveGraph } from "./body-wave.js";
-import { bodyMountGraph } from "./body-mount.js";
-import { bodyShoulderGraph } from "./body-shoulder.js";
-import { bodyCloneGraph } from "./body-clone.js";
-import { bodyBeamGraph } from "./body-beam.js";
-import { bodyPairGraph } from "./body-pair.js";
-import { bodyEmitterGraph } from "./body-emitter.js";
-import { bodySceneGraph } from "./body-scene.js";
-import { bodyTechGraph } from "./body-tech.js";
-import { bodyTriggerGraph } from "./body-trigger.js";
-import { bodyAnchorGraph } from "./body-anchor.js";
 import type { BodyPose } from "./effect-pose.js";
 import { splitGraph } from "./portrait-split.js";
 import { sinkGraph } from "./portrait-sink.js";
@@ -214,100 +193,17 @@ export async function openPortrait({
 			: undefined;
 	if ("streams" in profile && profile.streams.length && !streams)
 		throw new Error("Missing portrait animation.");
-	const body = (() => {
-		switch (profile.kind) {
-			case "face-projection":
-				return projectionGraph({
-					deformation,
-					...options,
-					profile,
-					readFace,
-					frameRate,
-					readMask,
-				});
-			case "portrait-hair":
-				return portraitHairGraph({ ...options, readFace, profile });
-			case "face-card":
-				return faceCardGraph({ ...options, profile, readFace });
-			case "face-lens":
-				return faceLensGraph({
-					...options,
-					controller: assets.controller,
-					profile,
-					frameRate,
-					readFace,
-					readFocus,
-				});
-			case "portrait-sweep":
-				return portraitSweepGraph({ ...options, profile, frameRate });
-			case "body-electric":
-				return bodyElectricGraph({ ...options, profile, readPose });
-			case "portrait-neon":
-				return portraitNeonGraph({ ...options, profile, frameRate });
-			case "body-geometry":
-				return bodyGeometryGraph({
-					...options,
-					profile,
-					frameRate,
-					readPose,
-					readFace,
-				});
-			case "portrait-arc":
-				return portraitArcGraph({ ...options, profile, frameRate });
-			case "portrait-scan":
-				return portraitScanGraph({ ...options, profile, frameRate, readPose });
-			case "portrait-angel":
-				return portraitAngelGraph({
-					...options,
-					profile,
-					frameRate,
-					readFace,
-					mesh: assets.mesh,
-				});
-			case "body-wave":
-				return bodyWaveGraph({
-					...options,
-					profile,
-					frameRate,
-					readFace,
-					readPose,
-				});
-			case "body-mount":
-				return bodyMountGraph({
-					...options,
-					profile,
-					readPose,
-					readFace,
-					frameRate,
-				});
-			case "body-shoulder":
-				return bodyShoulderGraph({ ...options, profile, readPose });
-			case "body-clone":
-				return bodyCloneGraph({ ...options, readPose });
-			case "body-beam":
-				return bodyBeamGraph({ ...options, profile, readFace, readPose });
-			case "body-pair":
-				return bodyPairGraph({ ...options, profile, readPose });
-			case "body-emitter":
-				return bodyEmitterGraph({ ...options, profile, readPose, frameRate });
-			case "body-scene":
-				return bodySceneGraph({ ...options, profile, readPose, frameRate });
-			case "body-tech":
-				return bodyTechGraph({ ...options, profile, readPose });
-			case "body-trigger":
-				return bodyTriggerGraph({ ...options, profile, readPose });
-			case "body-anchor":
-				return bodyAnchorGraph({
-					...options,
-					profile,
-					readFace,
-					readPose,
-					frameRate,
-				});
-			default:
-				return;
-		}
-	})();
+	const body = trackedPortraitGraph({
+		profile,
+		frameRate,
+		readMask,
+		readFace,
+		readFocus,
+		readPose,
+		options,
+		assets,
+		deformation,
+	});
 	const video: PortraitFootage | undefined =
 		entrance ??
 		(profile.kind === "portrait-disturbance"
