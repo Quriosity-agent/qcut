@@ -51,6 +51,7 @@ export function portraitMaskStream({
 		height: first.height,
 		orientation: usesCameraSkin(profile) ? "bottom-left" : "top-left",
 		retainOnEmpty:
+			profile.kind === "portrait-disturbance" ||
 			profile.kind === "portrait-eraser" ||
 			(profile.kind === "portrait-lumi" &&
 				(profile.layout === "roses" || profile.layout === "clouds")) ||
