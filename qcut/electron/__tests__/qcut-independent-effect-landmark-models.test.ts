@@ -14,6 +14,7 @@ import { artifactName } from "../model-manager/cache.js";
 import { packEntries } from "../model-manager/manager.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import {
+	decodePanelFaces,
 	landmarkPaths,
 	prepareLandmarks,
 	startLandmarks,
@@ -132,6 +133,95 @@ describe("managed effect face models", () => {
 		expect(call.args).not.toContain("--face-camera");
 		expect(call.capture.layout[4]).toBe(29);
 		expect(call.packetSize).toBe(1728);
+	});
+
+	it("reserves an independent video-aligned camera without leaking it to regular face effects", () => {
+		expect(landmarkPaths({ baseAlignment: "projected" })).toBeUndefined();
+		install();
+		prepareLandmarks({});
+		prepareLandmarks({ baseAlignment: true });
+		prepareLandmarks({ baseAlignment: "projected" });
+		const [regular, baseOnly, projected] = pool.primeLandmarks.mock.calls.map(
+			([call]) => call
+		);
+		expect(new Set([regular.key, baseOnly.key, projected.key]).size).toBe(3);
+		expect(regular.args).not.toContain("--panel-alignment");
+		expect(projected.args).toEqual(
+			expect.arrayContaining([
+				"--await-layout",
+				"--panel-alignment",
+				"--effect-models",
+				models,
+				"--face-camera",
+			])
+		);
+		expect(projected.args).not.toContain("--base-alignment");
+		startLandmarks({
+			width: 48,
+			height: 64,
+			initialFrame: "timeline",
+			signal: new AbortController().signal,
+			lumi: true,
+			multiFace: true,
+			baseAlignment: "projected",
+		});
+		const [call] = pool.acquireLandmarks.mock.calls[0];
+		expect(call.capture.key).toBe(projected.key);
+		expect(call.args).toContain("--panel-alignment");
+		expect(call.capture.layout[4]).toBe(11);
+		expect(call.packetSize).toBe(4560);
+		startLandmarks({
+			width: 48,
+			height: 64,
+			initialFrame: "timeline",
+			signal: new AbortController().signal,
+			lumi: true,
+			multiFace: true,
+			baseAlignment: "regions",
+			landmarksOnly: true,
+		});
+		const [regions] = pool.acquireLandmarks.mock.calls[1];
+		expect(regions.packetSize).toBe(4320);
+		expect(regions.capture.key).not.toBe(projected.key);
+		expect(regions.args).toContain("--panel-alignment");
+		expect(regions.args).not.toContain("--face-camera");
+	});
+	it("validates the fixed panel width, empty slots, gaps and pose payloads", () => {
+		const bytes = Buffer.alloc(5 * 864);
+		const decode = () => decodePanelFaces({ bytes, projected: false });
+		expect(decode()).toBeNull();
+		expect(() => decodePanelFaces({ bytes, projected: true })).toThrow(
+			"packet size"
+		);
+		bytes.writeFloatLE(1, 864);
+		expect(decode).toThrow("order");
+		bytes.writeFloatLE(1);
+		expect(decode()?.peers).toHaveLength(1);
+		bytes.writeFloatLE(Number.NaN, 868);
+		expect(decode).toThrow("face pose");
+	});
+	it("rejects incompatible camera layouts before starting a worker", () => {
+		install();
+		const config = {
+			width: 48,
+			height: 64,
+			initialFrame: "timeline",
+			signal: new AbortController().signal,
+			lumi: true,
+			multiFace: true,
+			baseAlignment: "projected",
+		} as const;
+		for (const other of [
+			{ landmarksOnly: true },
+			{ lumi: false },
+			{ multiFace: false },
+			{ initialFrame: "native" },
+		] as const) {
+			expect(() => startLandmarks({ ...config, ...other })).toThrow(
+				"untagged timeline"
+			);
+		}
+		expect(pool.acquireLandmarks).not.toHaveBeenCalled();
 	});
 	it("rejects a partial or damaged pack even if that file exists in the old runtime", () => {
 		install();
