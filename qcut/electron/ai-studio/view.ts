@@ -30,6 +30,28 @@ function loadStudioPage({
 	void contents.loadURL(url).catch(() => {});
 }
 
+// The utility bridge allows 25s, including up to 8s to show the host view.
+async function openCanvas({
+	contents,
+	url,
+}: {
+	contents: Electron.WebContents;
+	url: string;
+}) {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => {
+			reject(new Error("AI Studio canvas load timed out"));
+			if (!contents.isDestroyed()) contents.stop();
+		}, 15_000);
+	});
+	try {
+		await Promise.race([contents.loadURL(url), timeout]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 function createStudioView() {
 	// This is a separate session without the editor preload or its protocol handlers.
 	const view = new WebContentsView({ webPreferences: preferences });
@@ -193,7 +215,7 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 					}
 					if (!visible || !view) throw new Error("AI Studio did not open");
 					if (url && current().cloudProjectId !== cloudProjectId) {
-						await view.webContents.loadURL(url);
+						await openCanvas({ contents: view.webContents, url });
 					}
 					return current();
 				} finally {
