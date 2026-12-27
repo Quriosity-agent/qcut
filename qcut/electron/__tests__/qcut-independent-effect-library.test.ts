@@ -54,6 +54,24 @@ describe("versioned effect discovery", () => {
 			}
 		}
 	});
+	it.each([
+		{ effectId: "7399496114153590050", category: "7730", panel: "effects2" },
+		{ effectId: "7399492311949774132", category: "7729", panel: "effects2" },
+		{ effectId: "7399498915533294863", category: "32026", panel: "face-prop" },
+		{ effectId: "7399498147824667904", category: "34203", panel: "face-prop" },
+		{ effectId: "7399498090287254784", category: "34204", panel: "face-prop" },
+	])("places $effectId in the catalog panel and category", ({
+		effectId,
+		category,
+		panel,
+	}) => {
+		expect(
+			effects.find((effect) => effect.effectId === effectId)
+		).toMatchObject({
+			panel,
+			categoryIds: [category],
+		});
+	});
 	it("uses the native focus duration and split-screen panel", () => {
 		expect(
 			effects.find(({ name }) => name === "变清晰")?.defaultDurationMs
