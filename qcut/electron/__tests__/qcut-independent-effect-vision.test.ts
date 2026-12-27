@@ -790,7 +790,12 @@ describe("independent visual effects", () => {
 		[1080, 1920, 128, 128, 224, 128, 227],
 		[1920, 1080, 360, 224, 128, 1920, 1080],
 		[480, 640, 192, 128, 176, 480, 640],
-		[4096, 16, 128, 256, 128, 4096, 16],
+		[282, 120, 360, 304, 128, 282, 120],
+		[282, 120, 192, 256, 128, 282, 120],
+		[120, 480, 128, 128, 512, 120, 480],
+		[120, 780, 360, 128, 832, 120, 780],
+		[3600, 120, 360, 3840, 128, 3600, 120],
+		[4096, 16, 128, 4096, 128, 4096, 16],
 	] as const)("matches the mask layout for %ix%i at %i", (width, height, short, mw, mh, w, h) => {
 		const layout = portraitLayout({ width, height, short });
 		expect(layout.mask).toEqual({ width: mw, height: mh });
