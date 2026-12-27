@@ -117,7 +117,17 @@ describe("portrait doors", () => {
 		sample({ time: 0 });
 		expect(left.clock({ angle: 0 })).toEqual(first);
 	});
-	it("freezes source and opening in pairs without losing the current output", () => {
+	it("starts a two-face capture from the fallback silhouette and clears it on rewind", () => {
+		const { left, right, update } = doorStream(stream);
+		update({ matte, time: 0, seconds: 0, multiple: true });
+		expect(right.clock({ angle: 0 })[2]).toBeCloseTo(0.5, 1);
+		expect(left.clock({ angle: 0 })[2]).toBeCloseTo(-0.5, 1);
+		update({ matte, time: 0.04, seconds: 0.04, multiple: false });
+		expect(right.clock({ angle: 0 })[2]).toBeCloseTo(0.5, 1);
+		update({ matte, time: 0, seconds: 0, multiple: false });
+		expect(right.clock({ angle: 0 })[2]).toBeCloseTo(1);
+	});
+	it("freezes the inner backdrop with its panel while the distant layer stays live", () => {
 		const graph = doorGraph({
 			...stream,
 			values,
@@ -127,8 +137,23 @@ describe("portrait doors", () => {
 			height: 640,
 		});
 		const snapshots = graph.passes.filter((p) => p.history);
-		expect(snapshots).toHaveLength(4);
+		expect(snapshots).toHaveLength(5);
+		const live = graph.history[0].source;
+		expect(graph.passes[live - 1].inputs.source).toBe(0);
+		expect(graph.passes[live - 1].inputs.outsideImageTexture).toBeGreaterThan(
+			0
+		);
+		const room = graph.passes.find(
+			({ uniforms }) => uniforms.u_bgtexop === 5.8
+		);
+		const far = graph.passes.find(({ uniforms }) => uniforms.u_bgtexop === 0.6);
+		expect(room?.inputs.u_sourceTexture).toBe(
+			graph.passes.indexOf(snapshots[0]) + 1
+		);
+		expect(room).toMatchObject({ width: 456, height: 608 });
+		expect(far?.inputs.u_sourceTexture).toBe(live);
 		expect(graph.history.map((h) => h.source === 0)).toEqual([
+			false,
 			true,
 			false,
 			true,
@@ -147,11 +172,13 @@ describe("portrait doors", () => {
 				data.readFloatLE(clockSlot * 32 + 8)
 			);
 		};
-		expect(writes({ seconds: 0, change: 0 })).toEqual([1, 1, 1, 1]);
-		expect(writes({ seconds: 0.25, change: 2 })).toEqual([1, 1, 0, 0]);
-		expect(writes({ seconds: 1, change: 2 })).toEqual([0, 0, 0, 0]);
-		expect(writes({ seconds: 1, change: 1 })).toEqual([0, 0, 0, 0]);
-		expect(writes({ seconds: 2, change: 0 })).toEqual([1, 1, 1, 1]);
+		expect(writes({ seconds: 0, change: 0 })).toEqual([1, 1, 1, 1, 1]);
+		expect(writes({ seconds: 0.25, change: 2 })).toEqual([1, 1, 1, 0, 0]);
+		expect(writes({ seconds: 18 / 24, change: 2 })).toEqual([1, 1, 1, 0, 0]);
+		expect(writes({ seconds: 19 / 24, change: 2 })).toEqual([0, 0, 0, 0, 0]);
+		expect(writes({ seconds: 1, change: 2 })).toEqual([0, 0, 0, 0, 0]);
+		expect(writes({ seconds: 1, change: 1 })).toEqual([0, 0, 0, 0, 0]);
+		expect(writes({ seconds: 2, change: 0 })).toEqual([1, 1, 1, 1, 1]);
 		expect(graph.geometry.length).toBeGreaterThan(0);
 	});
 	it("rejects malformed masks, shaders and incomplete bundles", () => {
