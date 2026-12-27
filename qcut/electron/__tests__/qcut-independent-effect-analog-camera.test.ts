@@ -10,9 +10,64 @@ import {
 } from "../qcut-independent-effect/seek-analog.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 
+import { effectControls } from "../qcut-independent-effect/profiles.js";
+import { resolveEffectSettings } from "../qcut-independent-effect/frame.js";
+import { FACE_FILM_PROFILES } from "../qcut-independent-effect/face-film-presets.js";
+import { SEEK_ANALOG_PRESETS } from "../qcut-independent-effect/seek-analog-presets.js";
+
 const hd = { width: 1080, height: 1920, frameRate: 24 };
 const buffers = Array.from({ length: 15 }, () => Buffer.from("void main(){}"));
+function variants({
+	definition,
+}: {
+	definition: (typeof FACE_FILM_PROFILES)[0] | (typeof SEEK_ANALOG_PRESETS)[0];
+}) {
+	const request = { ...hd, definition };
+	const adjustValues = effectControls({ profile: definition }).map(
+		({ key, defaultValue }) => ({ key, value: defaultValue })
+	);
+	return {
+		bare: resolveEffectSettings(request).values,
+		adjusted: resolveEffectSettings({ ...request, adjustValues }).values,
+	};
+}
 describe("analog camera materials", () => {
+	it("keeps the packaged color noise separate from a full set of UI adjustments", () => {
+		const { bare, adjusted } = variants({ definition: SEEK_ANALOG_PRESETS[0] });
+		expect(grainSettings({ values: bare })).toMatchObject({
+			intensity: 0.65,
+			edge: 360,
+			filter: 1,
+			strength: 1,
+			spread: [1.7, 1.6],
+			noise: 0.6,
+		});
+		expect(grainSettings({ values: adjusted })).toMatchObject({
+			intensity: 0.5,
+			edge: 211,
+			filter: 1,
+			strength: 3.5,
+			spread: [0.375, 0.3],
+			noise: 0.5,
+		});
+	});
+	it("changes tape grade and detail gain only when those controls are sent", () => {
+		const { bare, adjusted } = variants({ definition: FACE_FILM_PROFILES[0] });
+		function uniforms({ values }: { values: typeof bare }) {
+			const graph = layerGraph(hd);
+			analogTapeGraph({ ...hd, graph, values, coverage: 0, shaders: buffers });
+			const { passes } = graph;
+			return [
+				passes[0].uniforms.blurSize,
+				passes[3].uniforms.sharpness,
+				passes[7].uniforms.uniAlpha,
+				passes[15].uniforms.u_EdgeStrength,
+			];
+		}
+		expect(uniforms({ values: bare })).toEqual([0.6, 5.8, 0.7, 1.25]);
+		expect(uniforms({ values: adjusted })).toEqual([0.48, 3.6, 1, 0.375]);
+		expect(uniforms({ values: [undefined, 0] })).toEqual([0, 0, 0.7, 1.25]);
+	});
 	it("uses the packaged spread when the blur slider is absent", () => {
 		const implicit = grainSettings({ values: [] });
 		expect(implicit.spread).toEqual([1.7, 1.6]);
