@@ -1,3 +1,4 @@
+import { pinkBackground } from "./portrait-background.js";
 import { paperCutLayers } from "./portrait-paper-cut.js";
 import { heartLayers } from "./portrait-hearts.js";
 import type { FacePropSample } from "./face-prop-transform.js";
@@ -53,6 +54,18 @@ export function portraitLumiGraph({
 	const graph = layerGraph({ width, height });
 	const { layout } = profile;
 	const read = layerAnimation({ animation: script });
+	if (layout === "pink")
+		return pinkBackground({
+			graph,
+			width,
+			height,
+			frameRate,
+			values,
+			script,
+			shaders,
+			clips: profile.clips,
+			read,
+		});
 	if (layout === "paper-cut")
 		return paperCutLayers({
 			graph,
