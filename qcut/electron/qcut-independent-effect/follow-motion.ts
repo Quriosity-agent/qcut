@@ -12,6 +12,8 @@ import {
 } from "./follow-crop.js";
 import type { ImageFollowProfile as FollowProfile } from "./follow-presets.js";
 
+type FollowLayout = FollowProfile["layout"] | "retime";
+
 function channel({
 	text,
 	name,
@@ -44,7 +46,7 @@ export function followTracks({
 	layout,
 }: {
 	text: string;
-	layout: FollowProfile["layout"];
+	layout: FollowLayout;
 }) {
 	const size = channel({
 		text,
@@ -67,11 +69,24 @@ function settings({
 	layout,
 	values,
 }: {
-	layout: FollowProfile["layout"];
+	layout: FollowLayout;
 	values: readonly (number | undefined)[];
 }) {
 	const read = ({ index, initial }: { index: number; initial: number }) =>
 		values[index] ?? initial;
+	if (layout === "retime") {
+		const [size = 0.5, pace] = values;
+		return {
+			scale: 0.9 - 0.3 * size,
+			speed: pace === undefined ? 0.007 : 0.005 + 0.015 * pace,
+			inertia: 0.48,
+			velocity: 0.157,
+			rotation: 0,
+			margin: 0,
+			push: 0,
+			rate: 1,
+		};
+	}
 	const crowd = layout === "crowd";
 	const horizontal = read({ index: 1, initial: crowd ? 0.15 : 0.4 });
 	const velocity = read({ index: 2, initial: 0.3 });
@@ -103,7 +118,8 @@ function approach({
 	to: number;
 	step: number;
 }) {
-	return from + Math.max(-step, Math.min(step, to - from));
+	const delta = to - from;
+	return Math.abs(delta) > step ? from + Math.sign(delta) * step : to;
 }
 
 function createIdle() {
@@ -152,11 +168,12 @@ export function createFollowMotion({
 	tracks,
 }: {
 	aspect: number;
-	layout: FollowProfile["layout"];
+	layout: FollowLayout;
 	values: readonly (number | undefined)[];
 	tracks: ReturnType<typeof followTracks>;
 }) {
 	const rotate = layout === "tilt";
+	const keepCenter = rotate || layout === "retime";
 	const crop = createFollowCrop({ aspect, rotate });
 	const idle = createIdle();
 	const params = settings({ layout, values });
@@ -228,11 +245,15 @@ export function createFollowMotion({
 		} else if (playing) {
 			const offCenter =
 				Math.abs(frame.x - 0.5) > 0.05 || Math.abs(frame.y - 0.5) > 0.05;
+			// A final clamped step can round to the target. The controller tests the gap before moving.
+			paused =
+				offCenter ||
+				Math.abs(animation - zoom) > speed ||
+				Math.abs(rotation - angle) > turn;
 			if (!offCenter) {
 				zoom = approach({ from: zoom, to: animation, step: speed });
 				angle = approach({ from: angle, to: rotation, step: turn });
 			}
-			paused = offCenter || zoom !== animation || angle !== rotation;
 		} else {
 			zoom = approach({ from: zoom, to: scale, step: speed });
 			angle = approach({ from: angle, to: 0, step: turn });
@@ -266,8 +287,8 @@ export function createFollowMotion({
 					params.push
 			: 1;
 		return {
-			x: rotate ? frame.x : frame.x + (0.5 - frame.x) * release,
-			y: rotate ? frame.y : frame.y + (0.5 - frame.y) * release,
+			x: keepCenter ? frame.x : frame.x + (0.5 - frame.x) * release,
+			y: keepCenter ? frame.y : frame.y + (0.5 - frame.y) * release,
 			zoom: remaining <= 1 ? Math.min(1, zoom + (1 - zoom) * release) : zoom,
 			angle: remaining <= 1 ? Math.min(1, angle * (1 - release)) : angle,
 			pulse,
