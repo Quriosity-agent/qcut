@@ -38,7 +38,9 @@ import { PORTRAIT_BILLBOARDS } from "./portrait-billboard-presets.js";
 import { PORTRAIT_LIGHTS } from "./portrait-light-presets.js";
 import { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
 import { PORTRAIT_CAMERAS } from "./portrait-camera-presets.js";
+import { PORTRAIT_RIBBONS } from "./portrait-ribbon-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_RIBBONS,
 	...PORTRAIT_CAMERAS,
 	{
 		name: "瞬间模糊",
