@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { createRootRoute, Outlet } from "@tanstack/react-router";
+import { createRootRoute, Outlet, useNavigate } from "@tanstack/react-router";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -59,6 +59,12 @@ function LicenseInitializer() {
 
 function RootComponent() {
 	const isDesktop = useIsDesktop();
+	const navigate = useNavigate();
+	useEffect(() => {
+		return window.electronAPI?.aiStudio?.onOpen?.(() => {
+			void navigate({ to: "/ai-studio" });
+		});
+	}, [navigate]);
 
 	return (
 		<ThemeProvider attribute="class" defaultTheme="dark">
