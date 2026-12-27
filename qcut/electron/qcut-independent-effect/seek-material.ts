@@ -12,6 +12,7 @@ import { openStackedWindows } from "./layer-stacked-windows.js";
 import { openHeartSweep } from "./layer-heart-sweep.js";
 import { openCCD } from "./seek-ccd.js";
 import { isAnalog, openAnalog } from "./seek-analog.js";
+import { isCameraFlash, openCameraFlash } from "./seek-camera-flash.js";
 import { isSpin, openSpin } from "./seek-spin.js";
 import { openFilmShake } from "./seek-film-shake.js";
 import { openPixelShock } from "./seek-pixel-shock.js";
@@ -474,6 +475,8 @@ export async function openSeekSession({
 		return openRecorder({ ...session, kind: profile.kind });
 	if (isAnalog(profile.kind))
 		return openAnalog({ ...session, kind: profile.kind });
+	if (isCameraFlash(profile.kind))
+		return openCameraFlash({ ...session, kind: profile.kind });
 	if (isSpin(profile.kind)) return openSpin({ ...session, kind: profile.kind });
 	if (profile.kind === "film-shake") return openFilmShake(session);
 	if (profile.kind === "pixel-shock") return openPixelShock(session);
