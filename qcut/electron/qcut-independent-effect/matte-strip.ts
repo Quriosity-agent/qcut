@@ -1,4 +1,8 @@
-import { createContourReader, type MatteContour } from "./matte-contours.js";
+import {
+	contourCorners,
+	createContourReader,
+	type MatteContour,
+} from "./matte-contours.js";
 
 interface Point {
 	x: number;
@@ -13,7 +17,6 @@ const border = 10;
 const squared = ({ a, b }: { a: Point; b: Point }) =>
 	(a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
-// Keep only vertices where the 8-connected chain changes direction.
 function corners({
 	points,
 	width,
@@ -24,17 +27,10 @@ function corners({
 	height: number;
 }) {
 	const path: Point[] = [];
-	const n = points.length;
-	for (let i = n - 2; i >= 0; i -= 2) {
-		const x = points[i] - border,
-			y = points[i + 1] - border;
-		const left = (i + n - 2) % n,
-			right = (i + 2) % n;
-		if (
-			2 * points[i] === points[left] + points[right] &&
-			2 * points[i + 1] === points[left + 1] + points[right + 1]
-		)
-			continue;
+	const turns = contourCorners({ points });
+	for (let i = turns.length - 2; i >= 0; i -= 2) {
+		const x = turns[i] - border,
+			y = turns[i + 1] - border;
 		path.push({
 			x,
 			y,
