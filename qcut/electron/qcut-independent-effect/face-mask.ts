@@ -3,6 +3,7 @@ import { fanLayers } from "./face-fan.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import { alternatingGlow } from "./face-fill-glow.js";
 import { sunglasses } from "./face-fill.js";
+import { analogTapeGraph } from "./face-analog-tape.js";
 import { vfSamples } from "../native-pipeline/filters/filter-lab-vf.js";
 import { packedMatte } from "./face-sprite-stream.js";
 import { openTextureSequences } from "./seek-stream.js";
@@ -17,7 +18,7 @@ import {
 	faceSurfaceVertex,
 	surfacePacket,
 } from "./tint-surface.js";
-import { fragment } from "./seek-graph.js";
+import { faceMaskFragment, fragment } from "./seek-graph.js";
 import { pairedShaders } from "./layer-vertex.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
@@ -32,7 +33,14 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-mask";
 	lumiFill?: true;
 	projection?: "base";
-	layout: "glitter" | "blossom" | "shades" | "alternating" | "fan" | "lion";
+	layout:
+		| "analog-tape"
+		| "glitter"
+		| "blossom"
+		| "shades"
+		| "alternating"
+		| "fan"
+		| "lion";
 	cubes?: readonly EffectAsset[];
 	mesh: EffectAsset;
 	scripts: readonly EffectAsset[];
@@ -101,10 +109,7 @@ export function faceCoverage({
 		height: Math.max(1, Math.ceil(height * scale)),
 		geometry,
 		vertex: faceSurfaceVertex,
-		source: fragment({ bytes: mask }).replace(
-			"#define sucaiTexCoord vUv",
-			"#define sucaiTexCoord vec2(vUv.x,1.-vUv.y)"
-		),
+		source: faceMaskFragment({ bytes: mask }),
 		inputs: { surface: -1, u_FBOTexture: -2, sucaiImageTexture: -3 },
 		uniforms: { canvas: [width, height], opacity, intensity },
 		depthClear: "transparent-replace",
@@ -173,12 +178,14 @@ export async function openFaceMask({
 	profile,
 	width,
 	height,
+	frameRate,
 	values,
 	signal,
 	readFace,
 	matteWidth,
 	matteHeight,
 }: {
+	frameRate: number;
 	matteWidth: number;
 	matteHeight: number;
 	profile: MaskProfile;
@@ -265,7 +272,10 @@ export async function openFaceMask({
 	else if (profile.layout === "alternating")
 		alternatingGlow({ ...surface, animation: assets.scripts[0] });
 	else if (profile.layout === "shades") sunglasses(surface);
-	else glitterMaterial(surface);
+	else if (profile.layout === "analog-tape") {
+		const coverage = faceCoverage({ ...surface, mask: assets.shaders[0] });
+		analogTapeGraph({ ...surface, values, coverage, frameRate });
+	} else glitterMaterial(surface);
 	const empty = Buffer.alloc(crowdSurface.width * 4);
 	return openFrameWorker({
 		file,
@@ -292,7 +302,7 @@ export async function openFaceMask({
 			],
 		},
 		pixels: [
-			Buffer.alloc(4, blossom ? 255 : 0),
+			Buffer.alloc(4, blossom || profile.layout === "analog-tape" ? 255 : 0),
 			...images,
 			...assets.cubes.map(({ rgb }) => rgb),
 			...graph.geometry,
