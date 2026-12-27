@@ -11,6 +11,7 @@ interface TrackerOptions {
 		| "effect-detail"
 		| "effect-liquify"
 		| "effect-mesh"
+		| "effect-fitting"
 		| "effect-avatar";
 }
 export function trackerFiles({ feature }: TrackerOptions) {
