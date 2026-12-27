@@ -1,3 +1,4 @@
+import { camcorderEdge } from "./camcorder-detail.js";
 import { layerGraph } from "./layer-composition.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { pairedShaders } from "./layer-vertex.js";
@@ -39,29 +40,14 @@ export function openDisc(session: LayerSession & { kind: DiscKind }) {
 		step: 2 * intensity,
 		sharpness: 7 * intensity,
 	});
-	// The edge prepass keeps its portrait render target for landscape inputs too.
-	const size = { width: 429, height: 762 };
-	const dx = 0.00277778,
-		dy = 0.00138889;
-	let edgeLayer = graph.stage({
-		...size,
-		...pairedShaders({ fragment: stages[4], vertex: stages[18] }),
-		inputs: { inputImageTexture: layer },
-		uniforms: { edgeRange: 1.8, recScreenHight: dy, recScreenWidth: dx },
+	const edgeLayer = camcorderEdge({
+		graph,
+		layer,
+		edge: stages[4],
+		blur: stages[5],
+		edgeVertex: stages[18],
+		blurVertex: stages[19],
 	});
-	const blur = pairedShaders({ fragment: stages[5], vertex: stages[19] });
-	for (const [index, blurRange] of [2, 2, 1, 1].entries()) {
-		edgeLayer = graph.stage({
-			...size,
-			...blur,
-			inputs: { inputImageTexture: edgeLayer },
-			uniforms: {
-				recScreenWidth: index % 2 ? 0 : dx,
-				recScreenHight: index % 2 ? dy : 0,
-				blurRange,
-			},
-		});
-	}
 	layer = graph.stage({
 		source: fragment({ bytes: stages[6] }),
 		inputs: { baseTex: layer, edgeTex: edgeLayer },
