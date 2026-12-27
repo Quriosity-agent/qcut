@@ -38,6 +38,7 @@ import {
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
+import { contourScene } from "./liquify-assets.js";
 import { landmarkPaths, startLandmarks } from "./effect-landmarks.js";
 import {
 	availableFaceProps,
@@ -378,15 +379,20 @@ export function openVisionSession({
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
 				baseAlignment: faceAlignment({ profile }),
+				...(profile.kind === "face-liquify" && profile.overlay === "wilt"
+					? { panelScene: contourScene({ profile }) }
+					: {}),
 				sceneCamera:
 					profile.kind === "face-rig" || profile.kind === "face-scene"
 						? profile.sceneCamera
-						: (profile.kind === "face-panel" &&
-									profile.layout === "negative") ||
-								profile.kind === "portrait-billboard" ||
-								(profile.kind === "face-liquify" && profile.overlay)
-							? "sprite"
-							: undefined,
+						: profile.kind === "face-liquify" && profile.overlay === "wilt"
+							? "portrait"
+							: (profile.kind === "face-panel" &&
+										profile.layout === "negative") ||
+									profile.kind === "portrait-billboard" ||
+									(profile.kind === "face-liquify" && profile.overlay)
+								? "sprite"
+								: undefined,
 				trackIds: tagged,
 				multiFace:
 					tagged ||
