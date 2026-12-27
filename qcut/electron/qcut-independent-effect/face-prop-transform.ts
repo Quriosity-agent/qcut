@@ -38,6 +38,7 @@ export interface FacePropSample {
 	trackId?: number;
 	secondary?: FacePropSample;
 	peers?: readonly FacePropSample[];
+	contour?: Buffer;
 	/** Landmarks, a dense face surface or concatenated eye surfaces in top-left pixels. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
 	landmarks?: FacePropSample["points"];
@@ -63,7 +64,6 @@ export interface Layout {
 	shift?: [number, number];
 	opacity?: number;
 }
-
 interface Canvas {
 	width: number;
 	height: number;
