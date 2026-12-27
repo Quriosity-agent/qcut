@@ -732,7 +732,8 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	// ==========================================================================
 	registerStudioRoutes(router, {
 		current: () => requestFromMain("studio:current", {}),
-		open: (options) => requestFromMain("studio:open", options, { timeoutMs: 25_000 }),
+		open: (options) =>
+			requestFromMain("studio:open", options, { timeoutMs: 25_000 }),
 	});
 
 	router.get("/api/claude/navigator/projects", async () => {
