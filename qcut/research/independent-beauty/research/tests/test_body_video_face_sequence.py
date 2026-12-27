@@ -169,6 +169,27 @@ class VideoFaceSequence(unittest.TestCase):
         self.assertIsNot(new.engine, old.engine)
         self.assertIsNot(new.roll, old.roll)
 
+    def test_single_face_rejection_does_not_promote_a_lower_ranked_seed(self):
+        self.sequence.face_capacity = 1
+        self.sequence.warmup_seed = False
+        self.sequence.continuous_detection = True
+        self.sequence.reset()
+        lower = [75, 20, 20, 40]
+        self.sequence.detector.detect.return_value = {'rects': np.asarray([self.box, lower], np.float32)}
+        self.start.side_effect = [module.RejectedVideoFace('first candidate rejected'), self.seed(box=lower)]
+        data, receipt = self.sequence.update(algorithm=self.algorithm)
+        self.assertIsNone(data)
+        self.assertEqual(receipt['slots'], [])
+        self.assertEqual(self.start.call_count, 1)
+        np.testing.assert_array_equal(self.start.call_args.kwargs['box'], self.box)
+        self.sequence.detector.detect.return_value = {'rects': np.asarray([lower, self.box], np.float32)}
+        data, receipt = self.sequence.update(algorithm=self.algorithm)
+        self.assertIsNotNone(data)
+        self.assertEqual([s['index'] for s in receipt['slots']], [0])
+        self.assertEqual(self.start.call_count, 2)
+        self.sequence.reset()
+        self.assertEqual(len(self.sequence.slots), 1)
+
     def test_cold_detection_preserves_holes_from_rejected_160_candidates(self):
         self.ready(frame_counter=1)
         self.sequence.detector.detect.return_value = {'rects': np.asarray([self.box, [75, 20, 20, 40]], np.float32)}
