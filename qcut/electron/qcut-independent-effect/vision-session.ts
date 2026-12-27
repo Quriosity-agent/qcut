@@ -1,3 +1,4 @@
+import type { FollowFace } from "./follow-crop.js";
 import { portraitMaskEdge } from "../qcut-independent-filter/portrait-mask-layout.js";
 import { stretchTiming } from "./face-stretch.js";
 import { alignedBurstCanvas, burstElapsed } from "./face-zoom-burst.js";
@@ -150,7 +151,7 @@ export async function availableVision(selection: EffectSelection = {}) {
 				(requiresBodyPose({ profile }) && !body) ||
 				(requiresBodyCamera({ profile }) && !haveFace) ||
 				(profile.kind === "face-lens" &&
-					profile.layout === "quick-zoom" &&
+					(profile.layout === "quick-zoom" || profile.layout === "leak") &&
 					!focusPaths({ detail: true }))
 			)
 				return;
@@ -308,8 +309,14 @@ export function openVisionSession({
 		| undefined;
 	let body: ReturnType<typeof startPose> | undefined;
 	try {
-		if (profile.kind === "face-follow")
-			focus = startFocus({ ...options, detail: profile.layout === "push" });
+		if (
+			profile.kind === "face-follow" ||
+			(profile.kind === "face-lens" && profile.layout === "leak")
+		)
+			focus = startFocus({
+				...options,
+				detail: profile.layout === "push" || profile.layout === "leak",
+			});
 		else if (profile.kind === "face-lens" && profile.layout === "quick-zoom")
 			face = startSingleLandmarks(options);
 		else if (profile.kind === "face-scene" && profile.layout === "stars")
@@ -404,6 +411,7 @@ export function openVisionSession({
 	let renderer: Promise<EffectSession> | undefined;
 	let matte: SkinMaskFrame | undefined;
 	let avatar: AvatarFrame | null = null;
+	let trackedBox: FollowFace | undefined;
 	let sample: FacePropSample | null = null;
 	let pending = false;
 	let closing: Promise<void> | undefined;
@@ -467,6 +475,7 @@ export function openVisionSession({
 			first: layout?.mask,
 			readMask,
 			readPose: () => skeleton,
+			readFocus: () => trackedBox,
 			readFace: () => sample,
 		});
 	}
@@ -500,7 +509,7 @@ export function openVisionSession({
 							: undefined) ?? startSkinWorker(sampling);
 				}
 				const pixels = layout?.sample?.(frame) ?? frame.input;
-				const [pose, result, scene, bodyPose] = await Promise.all([
+				const [pose, result, scene, bodyPose, boxes] = await Promise.all([
 					track && !track(frame) ? undefined : face?.read(frame),
 					layout &&
 						mask?.render({
@@ -509,6 +518,7 @@ export function openVisionSession({
 						}),
 					rendererForFrame(),
 					body?.read({ input: pixels }),
+					profile.kind === "face-follow" ? undefined : focus?.read(frame),
 				]);
 				lifecycle.signal.throwIfAborted();
 				if (
@@ -519,6 +529,7 @@ export function openVisionSession({
 					throw new Error("Unexpected portrait mask dimensions.");
 				matte = result;
 				skeleton = bodyPose ?? null;
+				trackedBox = boxes?.[0];
 				if (pose && "expressions" in pose) avatar = pose;
 				else {
 					avatar = null;
