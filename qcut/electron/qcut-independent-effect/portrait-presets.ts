@@ -1,3 +1,5 @@
+import { PORTRAIT_SHARDS } from "./portrait-shards-presets.js";
+import { PORTRAIT_ELECTRIC_OUTLINE } from "./portrait-electric-outline-presets.js";
 import { PORTRAIT_DIGITAL } from "./portrait-digital-presets.js";
 import { PORTRAIT_ECHO_TRAILS } from "./portrait-echo-trail-presets.js";
 import { PORTRAIT_AFTERIMAGES } from "./portrait-afterimage-presets.js";
@@ -49,7 +51,11 @@ import { PORTRAIT_COLLAGES } from "./portrait-collage-presets.js";
 import { PORTRAIT_RAYS } from "./portrait-rays-presets.js";
 import { PORTRAIT_PULSES } from "./portrait-pulse-presets.js";
 import { PORTRAIT_FLASH_CAMERA } from "./portrait-flash-camera-presets.js";
+import { PORTRAIT_ERASERS } from "./portrait-eraser-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_ERASERS,
+	...PORTRAIT_SHARDS,
+	...PORTRAIT_ELECTRIC_OUTLINE,
 	...PORTRAIT_DIGITAL,
 	...PORTRAIT_ECHO_TRAILS,
 	...PORTRAIT_AFTERIMAGES,
