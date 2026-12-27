@@ -1,5 +1,7 @@
 import type { MaskProfile } from "./face-mask.js";
+import { FACE_FILM_PROFILES } from "./face-film-presets.js";
 export const MASK_PROFILES: readonly MaskProfile[] = [
+	...FACE_FILM_PROFILES,
 	{
 		"family": "face-prop",
 		"kind": "face-mask",
