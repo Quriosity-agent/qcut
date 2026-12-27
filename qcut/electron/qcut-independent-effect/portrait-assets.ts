@@ -1,3 +1,4 @@
+import { cameraCube } from "./camera-skin.js";
 import { paperCutImages } from "./portrait-paper-cut.js";
 import { warpAssets } from "./warp-asset.js";
 import { hasLayerClips } from "./layer-video.js";
@@ -58,6 +59,7 @@ export async function portraitMaterial({
 		controller,
 		mesh,
 		poses,
+		cubeFiles,
 		warp,
 	] = await Promise.all([
 		load(profile.script),
@@ -73,6 +75,9 @@ export async function portraitMaterial({
 		"poses" in profile
 			? readEffectAssets({ profile, assets: profile.poses, signal })
 			: undefined,
+		"cubes" in profile
+			? readEffectAssets({ profile, signal, assets: profile.cubes })
+			: [],
 		"warp" in profile
 			? warpAssets({
 					profile: { ...profile.warp, effectId, packageHash },
@@ -81,6 +86,7 @@ export async function portraitMaterial({
 			: undefined,
 	]);
 	if (
+		!cubeFiles ||
 		warp === null ||
 		mesh === null ||
 		("poses" in profile && !poses) ||
@@ -100,6 +106,7 @@ export async function portraitMaterial({
 		poses,
 		warp,
 		shaders,
+		cubes: cubeFiles.map((bytes) => cameraCube({ bytes })),
 		pixels,
 		textures: images.map(({ width, height }) => ({ width, height })),
 	};
