@@ -1,3 +1,4 @@
+import { portraitTunnel } from "./portrait-tunnel.js";
 import { glitchFlash } from "./portrait-glitch-flash.js";
 import { layerAnimation } from "./layer-animation.js";
 import { type FrameTime, layerGraph } from "./layer-composition.js";
@@ -8,6 +9,7 @@ import { fragment } from "./seek-graph.js";
 import type { PORTRAIT_PULSES } from "./portrait-pulse-presets.js";
 
 export interface PulseOptions {
+	readMask?: () => { bytes: Uint8Array; width: number; height: number };
 	width: number;
 	height: number;
 	values: readonly (number | undefined)[];
@@ -92,5 +94,6 @@ export function pulseGraph(options: PulseOptions) {
 		values.some((n) => n !== undefined && !(n >= 0 && n <= 1))
 	)
 		throw new RangeError("Invalid portrait pulse material.");
+	if (profile.layout === "tunnel") return portraitTunnel(options);
 	return profile.layout === "glitch" ? glitchFlash(options) : tremor(options);
 }
