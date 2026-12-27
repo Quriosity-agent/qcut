@@ -388,7 +388,8 @@ def read_layout(*, source):
     width, height, flags = struct.unpack("<HHB", data)
     validate_size(width, height)
     scene = _SCENES[flags >> 6]
-    if flags & 6 == 6 or (flags & 32 and not flags & 8) or (scene and (flags & 19) != 3):
+    compact_vertical = flags == 0x8d  # paired continuous timeline with the vertical camera
+    if flags & 6 == 6 or (flags & 32 and not flags & 8) or (scene and (flags & 19) != 3 and not compact_vertical):
         raise ValueError("invalid capture flags")
     return width, height, dict(**({"scene": scene} if scene else {}),
                                timeline=bool(flags & 1), lumi=bool(flags & 2),
@@ -545,7 +546,10 @@ def main():
     if panel and not (options["lumi"] and options["timeline"] and options["multi_face"]
                       and camera_enabled == ("--face-camera" in flags) and not options.get("track_ids")):
         raise ValueError("panel alignment requires untagged timeline capture")
-    if scene and not (camera_enabled and options["lumi"] and options["timeline"]):
+    compact_scene = (scene == "vertical" and model_root is not None and "--managed-frames" in flags
+                     and options["multi_face"] and options["continuous_detection"]
+                     and not options.get("track_ids") and "--track-ids" not in flags)
+    if scene and not (camera_enabled and (options["lumi"] or compact_scene) and options["timeline"]):
         raise ValueError("scene capture requires a timeline camera")
     portrait = scene == "portrait"
     panel_mesh = None
