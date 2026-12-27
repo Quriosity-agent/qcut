@@ -1,5 +1,7 @@
 import { FACE_CAPTURES } from "./face-capture-presets.js";
 import { MASK_PROFILES } from "./face-mask-presets.js";
+import { VISOR_PROFILES } from "./visor-preset.js";
+import { BEAT_GLASSES } from "./beat-glasses-preset.js";
 import { HEAD_RIGS } from "./head-rig-presets.js";
 import { PANEL_PROFILES } from "./face-panel-presets.js";
 import { EYE_PROFILES } from "./eye-presets.js";
@@ -246,5 +248,7 @@ export const FACE_PROP_PROFILES = [
 	...PANEL_PROFILES,
 	...FACE_CAPTURES,
 	...HEAD_RIGS,
+	...BEAT_GLASSES,
+	...VISOR_PROFILES,
 	...MASK_PROFILES,
 ] as const;
