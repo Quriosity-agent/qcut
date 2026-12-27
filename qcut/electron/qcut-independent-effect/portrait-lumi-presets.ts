@@ -1,3 +1,4 @@
+import { PORTRAIT_PAPER_CUT } from "./portrait-paper-cut-presets.js";
 import { PORTRAIT_MARKS } from "./portrait-mark-presets.js";
 import { PORTRAIT_WEATHER } from "./portrait-weather-presets.js";
 export const PORTRAIT_LUMI = [
@@ -861,4 +862,5 @@ export const PORTRAIT_LUMI = [
 	},
 	...PORTRAIT_WEATHER,
 	...PORTRAIT_MARKS,
+	...PORTRAIT_PAPER_CUT,
 ] as const;
