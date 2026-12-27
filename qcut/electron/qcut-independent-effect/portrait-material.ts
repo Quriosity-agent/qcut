@@ -279,7 +279,7 @@ export async function openPortrait({
 			: undefined;
 	const graph =
 		(profile.kind === "portrait-pulse"
-			? pulseGraph({ ...options, profile })
+			? pulseGraph({ ...options, profile, readMask })
 			: undefined) ??
 		(profile.kind === "portrait-collage"
 			? collageGraph({ ...options, profile })
