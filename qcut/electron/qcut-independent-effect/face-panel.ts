@@ -1,3 +1,6 @@
+import { blurBarMaterial } from "./face-blur-bar.js";
+import { mosaicMaterial } from "./face-mosaic.js";
+import { laughterMaterial } from "./face-laughter.js";
 import { stoneMaterial } from "./face-stone.js";
 import { shadowMaterial } from "./face-shadow.js";
 import { mouthMaterial } from "./landmark-sprite.js";
@@ -21,7 +24,16 @@ interface PanelImage extends EffectAsset {
 }
 export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 	kind: "face-panel";
-	layout: "negative" | "spirit" | "ripple" | "mouth" | "shadow" | "stone";
+	layout:
+		| "negative"
+		| "spirit"
+		| "ripple"
+		| "mouth"
+		| "shadow"
+		| "stone"
+		| "laughter"
+		| "blur-bar"
+		| "mosaic";
 	script: EffectAsset;
 	images: readonly PanelImage[];
 	shaders: readonly EffectAsset[];
@@ -45,6 +57,31 @@ export async function panelAssets({
 		shaders: files.slice(1, offset),
 		images: files.slice(offset),
 	};
+}
+export function panelSettings({
+	profile,
+	values,
+}: {
+	profile: PanelProfile;
+	values: readonly (number | undefined)[];
+}) {
+	const controls = [
+		profile.defaultValue,
+		profile.secondaryDefault,
+		...(profile.extraControls ?? []).map((v) => v.defaultValue),
+	].map((v, i) => values[i] ?? v ?? 0);
+	// Omitting an adjustment event leaves the authored material settings intact.
+	if (profile.layout === "laughter") {
+		controls[2] = values[2] ?? 0.5 + Math.fround(0.3) / 0.7;
+	}
+	if (profile.layout === "blur-bar") {
+		controls[1] = values[1] ?? 0.5;
+		controls[4] = values[4] ?? 0.9;
+	}
+	const active =
+		profile.layout !== "mosaic" ||
+		(values[0] !== undefined && values[1] !== undefined);
+	return { controls, active };
 }
 export async function openPanel({
 	profile,
@@ -80,16 +117,24 @@ export async function openPanel({
 			: undefined,
 	]);
 	if (!assets) throw new Error("Missing or invalid face panel assets.");
-	const controls = [
-		profile.defaultValue,
-		profile.secondaryDefault,
-		...(profile.extraControls ?? []).map((v) => v.defaultValue),
-	].map((v, i) => values[i] ?? v ?? 0);
+	const { controls, active } = panelSettings({ profile, values });
 	const graph = layerGraph({ width, height });
 	const spirit = profile.layout === "spirit";
 	const update = (() => {
 		const options = { graph, width, height, controls, shaders: assets.shaders };
 		switch (profile.layout) {
+			case "laughter":
+				if (
+					!profile.requiresMatte ||
+					streams?.textures.length !== 2 ||
+					assets.shaders.length !== 1
+				)
+					throw new Error("Expected a split laughter strip.");
+				return laughterMaterial({ ...options, speed: values[0] });
+			case "blur-bar":
+				return blurBarMaterial(options);
+			case "mosaic":
+				return mosaicMaterial(options);
 			case "stone":
 				if (
 					!profile.requiresMatte ||
@@ -135,8 +180,13 @@ export async function openPanel({
 		height,
 		signal,
 		pixels: [...pixels, ...graph.geometry],
-		bypass:
-			spirit || profile.layout === "stone" || profile.layout === "shadow"
+		bypass: !active
+			? () => true
+			: spirit ||
+					profile.layout === "stone" ||
+					profile.layout === "shadow" ||
+					profile.layout === "blur-bar" ||
+					profile.layout === "laughter"
 				? undefined
 				: faceAbsent,
 		material: {
