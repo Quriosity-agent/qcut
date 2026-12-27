@@ -26,6 +26,8 @@ export function retainedHistoryFrames({
 			profile.kind === "snapshot-stack" ||
 			profile.kind === "glitch-hold" ||
 			profile.kind === "color-grain" ||
+			profile.kind === "negative-trail" ||
+			profile.kind === "dv-fields" ||
 			profile.kind === "spectrum-phantom" ||
 			profile.kind === "analog-shutdown" ||
 			profile.kind === "light-flow" ||
