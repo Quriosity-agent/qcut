@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 26936,
-			"sha256": "8f57dc912f93edc04643b20f86bde9efe223aa7bd31a416c3c29e14a81dc3b44"
+			"bytes": 27341,
+			"sha256": "dd85d8b71fe0c83e80b272fa2ff35d96919f38a4a35b4695d2a02c35d7bf0905"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2959,8 +2959,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_camera_alignment.py",
-			"bytes": 4864,
-			"sha256": "a0aca6f70e258fe1decbe7db525e92a41438495f098b59cd6050b6a0c11c1b2c"
+			"bytes": 7213,
+			"sha256": "3752355922191427904684244f8fdaacd26b401180010d743de052c79d03c9a2"
 		},
 		{
 			"path": "research/effect_panel_mesh.py",
@@ -4184,6 +4184,13 @@
 				"research/tests/test_effect_panel_mesh.py"
 			],
 			"reason": "Generate panel contours from pinned scene parameters with a symmetric jaw and preserve the default beauty deformation."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_camera_alignment.py"
+			],
+			"reason": "Align compact portrait captures to the vertical camera while preserving the existing panel layout."
 		}
 	],
 	"sourceWorkingTreeStatus": [
