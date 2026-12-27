@@ -1,3 +1,6 @@
+import { flightExposure } from "./layer-flight-exposure.js";
+import { cloudLayers, lightningLayers } from "./portrait-weather.js";
+import { primedClipFrame } from "./clip-clock.js";
 import { portraitCutout } from "./portrait-cutout.js";
 import { layerLayout } from "./layer-layout.js";
 import { layerAnimation } from "./layer-animation.js";
@@ -51,13 +54,19 @@ export function portraitLumiGraph({
 		size = 0.5,
 		strength = 0.5,
 	] = values;
-	const speed =
+	const playback =
 		profile.slider === "effects_adjust_speed"
 			? layerSpeed({ speed: primary })
 			: 1;
+	const speed = layout === "clouds" ? Math.fround(playback) : playback;
 	const elapsed = ({ seconds }: { seconds: number }) =>
 		layerElapsed({ seconds, speed });
-	const cycle = layout === "grunge" || layout === "roses" ? trimmedCycle : 3;
+	const cycle =
+		layout === "clouds"
+			? 4
+			: layout === "grunge" || layout === "roses"
+				? trimmedCycle
+				: 3;
 	const time = ({ seconds }: { seconds: number }) =>
 		layout === "curtains" ? Math.min(3, seconds) : elapsed({ seconds }) % cycle;
 	function indices({ seconds }: { seconds: number }) {
@@ -65,6 +74,24 @@ export function portraitLumiGraph({
 			throw new RangeError("Invalid portrait time.");
 		const t = elapsed({ seconds });
 		const clips = profile.clips.map(({ frames, fps }) => {
+			if (layout === "lightning" || layout === "clouds") {
+				const span = layout === "clouds" ? 5 : 30;
+				return primedClipFrame({
+					frameRate,
+					seconds,
+					period: cycle / speed,
+					position: ({ time: stamp }) => {
+						const t = elapsed({ seconds: stamp });
+						return {
+							lap: Math.floor(t / cycle),
+							offset:
+								Math.round(
+									remap({ progress: (t % cycle) / span }) * span * fps
+								) % frames,
+						};
+					},
+				});
+			}
 			if (layout === "curtains") {
 				const frame = Math.round(
 					remap({ progress: Math.min(3, t) / 30 }) * 30 * fps
@@ -120,8 +147,13 @@ export function portraitLumiGraph({
 		height,
 		input,
 		bytes: shaders[layout === "curtains" ? 1 : 0],
-		threshold: layout === "fire" ? strength * 0.796 : 0.5,
-		feather: layout === "fire" ? 0 : 0.5,
+		threshold:
+			layout === "lightning"
+				? 0.177
+				: layout === "fire"
+					? strength * 0.796
+					: 0.5,
+		feather: layout === "lightning" ? 1 : layout === "fire" ? 0 : 0.5,
 		maskOnly: layout === "grunge",
 	});
 	const { placement } = layerLayout({
@@ -178,6 +210,23 @@ export function portraitLumiGraph({
 		});
 	};
 	switch (layout) {
+		case "clouds":
+			cloudLayers({ graph, input, subject, crop, shaders, values });
+			break;
+		case "lightning":
+			lightningLayers({
+				graph,
+				input,
+				subject,
+				crop,
+				shaders,
+				values,
+				read,
+				width,
+				height,
+				time,
+			});
+			break;
 		case "grunge": {
 			const paper = graph.blend({
 				background: 0,
@@ -283,27 +332,11 @@ export function portraitLumiGraph({
 			});
 			const people = graph.blend({ background: back, foreground: subject });
 			const exp = read({ name: "LumiExposure_127-effect0#exposure#number" });
-			const dark = graph.stage({
-				source: fragment({
-					bytes: shaders[0],
-					replace: {
-						u_redExposure: "qClock.x",
-						u_greenExposure: "qClock.x",
-						u_blueExposure: "qClock.x",
-					},
-				}),
-				inputs: { u_inputTexture: people },
-				uniforms: {
-					u_gamma: 2.2,
-					u_noUseLinearLight: 0,
-					u_redOffset: 0,
-					u_greenOffset: 0,
-					u_blueOffset: 0,
-					u_redGrayscaleCorrection: 1,
-					u_blueGrayscaleCorrection: 1,
-					u_greenGrayscaleCorrection: 1,
-				},
-				clock: (f) => [exp({ time: time(f) })],
+			const dark = flightExposure({
+				graph,
+				bytes: shaders[0],
+				layer: people,
+				exposure: (f) => exp({ time: time(f) }),
 			});
 			const exposure = graph.blend({
 				background: people,
