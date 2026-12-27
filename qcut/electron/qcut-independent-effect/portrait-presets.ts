@@ -39,7 +39,11 @@ import { PORTRAIT_LIGHTS } from "./portrait-light-presets.js";
 import { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
 import { PORTRAIT_CAMERAS } from "./portrait-camera-presets.js";
 import { PORTRAIT_RIBBONS } from "./portrait-ribbon-presets.js";
+import { PORTRAIT_COLLAGES } from "./portrait-collage-presets.js";
+import { PORTRAIT_RAYS } from "./portrait-rays-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_RAYS,
+	...PORTRAIT_COLLAGES,
 	...PORTRAIT_RIBBONS,
 	...PORTRAIT_CAMERAS,
 	{
