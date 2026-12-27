@@ -217,4 +217,178 @@ export const PORTRAIT_FLASH_CAMERA = [
 		],
 		"layout": "bloom",
 	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-flash-camera",
+		"effectId": "7399499416761126178",
+		"name": "移形回位",
+		"resourceId": "7270801008094089784",
+		"packageHash": "cfed33ce5c8a5ffae598fbd69cd3f2ab",
+		"category": "40521",
+		"vip": true,
+		"defaultDurationMs": 2400,
+		"requiresMatte": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.3333333333,
+		"secondarySlider": "effects_adjust_luminance",
+		"secondaryDefault": 0.3,
+		"extraControls": [
+			{
+				"key": "effects_adjust_intensity",
+				"defaultValue": 1,
+			},
+		],
+		"script": {
+			"segments": ["AmazingFeature", "lua", "src", "AE.lua"],
+			"size": 117084,
+			"sha256":
+				"ac5b617fafd69657ba2cf91d66fb21693defd3742bf22b21cbed5582fd8da423",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"a7e0da2a793af49aeff88c7dc86b8b13",
+					"shaderGLES",
+					"2042e008af98376c9361775ecda7f344.frag",
+				],
+				"size": 775,
+				"sha256":
+					"783e3f022f16ed09d30cc0021b4790f96525f6c9b0b55eb99e9180bc3266e056",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"e2515a69dc62633f2023d19f3398811c",
+					"shaderGLES",
+					"cd69cdc3d12b309261c33e489200b87f.frag",
+				],
+				"size": 1200,
+				"sha256":
+					"774fbaa1fd058310e9b453f64a6f1c281fe1e2427facad87027de206fa4418e7",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"dbc707291f9edbb1359bf7681722c814",
+					"shaderGLES",
+					"5f7679ddc656a8d28050688fc60babe4.frag",
+				],
+				"size": 2470,
+				"sha256":
+					"57c0d6a09d8bd5b6d542b8553770ffad722a5b7fe23a1dea384fa31e457b72fb",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"aa1edeb6cbf57c5e82fdff2642a2a9ee",
+					"shaderGLES",
+					"3dbc92fc2df6e7574b5396c3b0787695.frag",
+				],
+				"size": 2449,
+				"sha256":
+					"ca83241b80626d83f5f039e03a09e0dafd7e41dd7cbc1445c9258ea53fec55f8",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"29d9123aac69e5c456999ef110429b6b",
+					"shaderGLES",
+					"b1d00bbab7965e1177c254805c1b7fa8.frag",
+				],
+				"size": 2470,
+				"sha256":
+					"d3147382b69fcdcbe02b165b2e42988a37bc2793df82cfd26e1c015b1fb64cc8",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"193bdd3bffed5ba81fae04d4832756d8",
+					"shaderGLES",
+					"1b9fb2ca1baa06426bbb0b236ddf4eeb.frag",
+				],
+				"size": 2449,
+				"sha256":
+					"897e98b5d4709400a8fcdbc9178947d961fb57b3de69913d6b9f55fc33134fa3",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"12ad67beb528bece383983d342a28e7d",
+					"shaderGLES",
+					"8d3267bf7bb68232a5d1499f1130a110.frag",
+				],
+				"size": 3108,
+				"sha256":
+					"16632114409c6813eaf56cf7141a50b8611b6eefea26f93a1b4c8629d162f794",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"5d3478ea7c2d8dc033f63cde67a56265",
+					"shaderGLES",
+					"8cada76aafb11350f5e57ab1f4aefd45.frag",
+				],
+				"size": 1223,
+				"sha256":
+					"3b44e25a8e41e90f9759beac733baf4ef9b01b39f671b947c8bb90b5ae32004f",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"214bfff83c5f7f48858fe4fd11c6c1ec",
+					"shaderGLES",
+					"66ec01a7020808b6907ea0199a0c80fa.frag",
+				],
+				"size": 1231,
+				"sha256":
+					"7921c4221dc9d9065f1739c7b012a373b0deaac469cf1679588e563505365918",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"d3e007848e5cd24fdfbfd3dd678564cb",
+					"shaderGLES",
+					"b0822ed6535a29efebd3d089fa818310.frag",
+				],
+				"size": 1448,
+				"sha256":
+					"a2fe8961f8b68ad931d03af3c2d6dbcec2bdbb695b35a5f0b5dcea4932ee1abe",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"7d82d461d832eaa15c8e75f6b5c73c6b",
+					"shaderGLES",
+					"05e4cb1ef9983de2ccff7673b7b43858.frag",
+				],
+				"size": 3557,
+				"sha256":
+					"8d42ff56297f189f11b238431be4a28b06f5c8b5737628c753d5de6694303416",
+			},
+		],
+		"layout": "shift",
+	},
 ] as const;
