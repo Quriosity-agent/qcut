@@ -35,13 +35,20 @@ export function usesBaseAlignment({ profile }: { profile: VisionProfile }) {
 	return profile.kind === "face-lens" && profile.layout === "spin";
 }
 
+export function usesPortraitLandmarks({ profile }: { profile: VisionProfile }) {
+	return (
+		(profile.kind === "portrait-eraser" && profile.layout === "paper") ||
+		profile.kind === "portrait-echo-trail" ||
+		profile.kind === "face-card" ||
+		(profile.kind === "portrait-lumi" && profile.layout === "hearts")
+	);
+}
+
 export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "face-projection" ||
-		profile.kind === "face-card" ||
-		profile.kind === "portrait-echo-trail" ||
+		usesPortraitLandmarks({ profile }) ||
 		profile.kind === "portrait-billboard" ||
-		(profile.kind === "portrait-lumi" && profile.layout === "hearts") ||
 		profile.kind === "body-beam"
 	)
 		return true;
@@ -77,6 +84,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		(profile.kind === "portrait-split" && profile.short === 360) ||
 		(profile.kind === "portrait-pulse" && profile.short === 360) ||
 		profile.kind === "portrait-lumi" ||
+		profile.kind === "portrait-eraser" ||
 		profile.kind === "portrait-collage" ||
 		profile.kind === "portrait-echo-trail" ||
 		(profile.kind === "portrait-surface" && profile.layout === "halo") ||
