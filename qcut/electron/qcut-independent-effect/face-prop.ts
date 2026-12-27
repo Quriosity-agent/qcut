@@ -213,6 +213,7 @@ export async function openFaceProp({
 		});
 	if (profile.kind === "face-mask")
 		return openFaceMask({
+			frameRate,
 			profile,
 			width,
 			height,
