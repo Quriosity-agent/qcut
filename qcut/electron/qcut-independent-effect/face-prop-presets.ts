@@ -5,6 +5,7 @@ import { BEAT_GLASSES } from "./beat-glasses-preset.js";
 import { HEAD_RIGS } from "./head-rig-presets.js";
 import { PANEL_PROFILES } from "./face-panel-presets.js";
 import { EYE_PROFILES } from "./eye-presets.js";
+import { FITTED_FACES } from "./face-fit-presets.js";
 import { TINT_PROFILES } from "./face-tint-presets.js";
 import { SCENE_STICKERS } from "./scene-sticker-presets.js";
 import { LIQUIFY_PROFILES } from "./liquify-presets.js";
@@ -243,6 +244,7 @@ export const FACE_PROP_PROFILES = [
 	...FACE_WARPS,
 	...LIQUIFY_PROFILES,
 	...SCENE_STICKERS,
+	...FITTED_FACES,
 	...TINT_PROFILES,
 	...EYE_PROFILES,
 	...PANEL_PROFILES,
