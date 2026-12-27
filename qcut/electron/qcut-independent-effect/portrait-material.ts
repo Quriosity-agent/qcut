@@ -62,6 +62,7 @@ import { portraitCameraGraph } from "./portrait-camera.js";
 
 import { ribbonGraph } from "./portrait-ribbon.js";
 
+import { pulseGraph } from "./portrait-pulse.js";
 import { collageGraph } from "./portrait-collage.js";
 import { portraitRaysGraph } from "./portrait-rays.js";
 export async function openPortrait({
@@ -277,6 +278,9 @@ export async function openPortrait({
 				})
 			: undefined;
 	const graph =
+		(profile.kind === "portrait-pulse"
+			? pulseGraph({ ...options, profile })
+			: undefined) ??
 		(profile.kind === "portrait-collage"
 			? collageGraph({ ...options, profile })
 			: undefined) ??
