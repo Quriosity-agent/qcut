@@ -1,3 +1,5 @@
+import type { FollowFace } from "./follow-crop.js";
+import { leakCamera } from "./face-leak.js";
 import { chromaticCamera } from "./face-chromatic.js";
 import { stretchCamera } from "./face-stretch.js";
 import { zoomBurstGraph } from "./face-zoom-burst.js";
@@ -18,6 +20,7 @@ export interface FaceLensOptions {
 	shaders: readonly Buffer[];
 	script: Buffer;
 	readFace?: () => FacePropSample | null;
+	readFocus?: () => FollowFace | undefined;
 }
 
 export function headLensFrame({
@@ -58,7 +61,18 @@ export function faceLensGraph({
 	shaders,
 	script,
 	readFace,
+	readFocus,
 }: FaceLensOptions) {
+	if (profile.layout === "leak")
+		return leakCamera({
+			width,
+			height,
+			values,
+			profile,
+			script,
+			shaders,
+			readFocus,
+		});
 	if (profile.layout === "chromatic")
 		return chromaticCamera({
 			width,
