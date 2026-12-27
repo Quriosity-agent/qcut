@@ -110,6 +110,8 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		profile.kind === "portrait-vortex"
 	)
 		return { backend: "portrait-region", short: 128 } as const;
+	if (profile.kind === "portrait-dust")
+		return { backend: "portrait-effect-region", short: 360 } as const;
 	if (profile.kind === "portrait-rays")
 		return { backend: "portrait-video", short: 360 } as const;
 	if (profile.kind === "face-projection" && profile.layout === "planet")
