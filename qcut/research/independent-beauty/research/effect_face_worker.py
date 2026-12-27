@@ -109,7 +109,7 @@ def defer_camera(*, heads):
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
            prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False,
-           lumi_fill=False, single_face=False, base_alignment=False):
+           lumi_fill=False, single_face=False, base_alignment=False, panel=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -239,7 +239,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 primary["camera_peers"] = [subject(i) for i in range(1, len(published))]
             return primary
         indices = range(len(published))
-        if detail is None and len(published) > 2:
+        if detail is None and not panel and len(published) > 2:
             def area(i):
                 box = published[i].box
                 return box[2] * box[3]
@@ -297,7 +297,13 @@ def track_header(subjects):
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
-          encode=None, track_ids=False, portrait=False, primary_camera=False):
+          encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False):
+    count = 2 if multi_face and not primary_camera else 1
+    if panel:
+        from body_face_slots import FACE_SLOT_COUNT
+        if not (multi_face and managed and lumi) or track_ids or primary_camera or encode is not None:
+            raise ValueError("incompatible panel capture")
+        count = FACE_SLOT_COUNT
     if primary_camera and (not multi_face or camera is None or track_ids):
         raise ValueError("a primary pose requires paired camera capture")
     if track_ids and (not multi_face or encode is not None):
@@ -337,7 +343,7 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
                 subjects = [result, *result.get("camera_peers", ())]
             cameras, encoded = tracked_packets(subjects=subjects, cameras=cameras, camera=camera,
                                                 width=width, height=height,
-                                                count=2 if multi_face and not primary_camera else 1)
+                                                count=count)
             if encode is not None:
                 encoded = encode(result) + encoded
             sink.write(track_header(subjects) + encoded if track_ids else encoded)
@@ -445,6 +451,13 @@ def main():
     if base_alignment and ("--managed-frames" not in flags or "--effect-models" not in flags or any(
             key in flags for key in ("--detail-models", "--focus-models", "--face-camera", "--avatar-models"))):
         raise ValueError("base alignment requires managed landmarks only")
+    panel = "--panel-alignment" in flags
+    if panel:
+        required = ("--managed-frames", "--panel-alignment", "--effect-models")
+        if any(flags.count(key) != 1 for key in required) or flags.count("--face-camera") > 1 or any(
+                key in flags for key in ("--base-alignment", "--detail-models", "--focus-models", "--avatar-models", "--track-ids")):
+            raise ValueError("panel alignment requires managed face capture")
+        base_alignment = True
     if "--focus-models" in flags:
         from effect_focus import FocusReader, focus_packet
 
@@ -525,6 +538,9 @@ def main():
         options = dict(timeline="timeline" in flags, multi_face="--multi-face" in flags,
                        lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags)
         validate_size(w, h)
+    if panel and not (options["lumi"] and options["timeline"] and options["multi_face"]
+                      and camera_enabled == ("--face-camera" in flags) and not options.get("track_ids")):
+        raise ValueError("panel alignment requires untagged timeline capture")
     if scene and not (camera_enabled and options["lumi"] and options["timeline"]):
         raise ValueError("scene capture requires a timeline camera")
     portrait = scene == "portrait"
@@ -532,10 +548,10 @@ def main():
                             scene="sprite" if portrait else scene) if camera_enabled else None
     track_ids = options.pop("track_ids", "--track-ids" in flags)
     warm_camera = camera is not None and "--managed-frames" in flags and "--await-layout" not in flags
-    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
+    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera, panel=panel,
           multi_face=options["multi_face"], track_ids=track_ids, portrait=portrait, managed="--managed-frames" in flags, lumi=options["lumi"],
           detect=reader(root=root, width=w, height=h, prepared=prepared, portrait=portrait, **options,
-                        warm_camera=warm_camera, model_root=model_root, base_alignment=base_alignment))
+                        warm_camera=warm_camera, model_root=model_root, base_alignment=base_alignment, panel=panel))
 
 
 if __name__ == "__main__":
