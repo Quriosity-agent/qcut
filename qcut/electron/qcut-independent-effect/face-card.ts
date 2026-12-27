@@ -14,10 +14,13 @@ interface Options {
 }
 
 export function faceCardTracker({
+	anchor = "floating",
 	width,
 	height,
 	values,
-}: Pick<Options, "width" | "height" | "values">) {
+}: Pick<Options, "width" | "height" | "values"> & {
+	anchor?: "floating" | "bridge";
+}) {
 	if (
 		![width, height].every((n) => Number.isSafeInteger(n) && n > 0) ||
 		values.some(
@@ -25,8 +28,11 @@ export function faceCardTracker({
 		)
 	)
 		throw new RangeError("Invalid face card settings.");
-	const angles: number[] = [];
-	const size = 8 * (values[1] ?? 0.5);
+	const history: { angle: number; x: number; y: number }[] = [];
+	const bridgeMode = anchor === "bridge";
+	const historySize = bridgeMode ? 5 : 3;
+	const currentPosition = bridgeMode ? 0.24 : 1;
+	const size = bridgeMode ? 1.5 : 8 * (values[1] ?? 0.5);
 	const pivotX = values[2] ?? 0.5;
 	const pivotY = Math.fround(1 - (values[3] ?? 0.5));
 	const aspect = width / height;
@@ -41,21 +47,28 @@ export function faceCardTracker({
 		const dx = x - Math.fround(chin.x / width),
 			dy = y - Math.fround(1 - chin.y / height);
 		const angle = Math.atan2(dy, dx) - Math.PI / 2;
-		// Position follows the current detection. Tilt uses three directions, weighted by angular speed.
-		const speed = Math.abs(angle - (angles[0] ?? angle)) * 60;
+		// Native tilt averages directions. Position uses a separate, fixed weight.
+		const speed = Math.abs(angle - (history[0]?.angle ?? angle)) * 60;
 		const current = Math.max(0.1, 1 - speed / Math.PI);
-		angles.unshift(angle);
-		if (angles.length > 3) angles.pop();
+		history.unshift({ angle, x, y });
+		if (history.length > historySize) history.pop();
 		let sin = 0,
 			cos = 0;
-		for (const [i, a] of angles.entries()) {
-			const weight = i === 0 ? current : (1 - current) / (angles.length - 1);
-			sin += Math.sin(a) * weight;
-			cos += Math.cos(a) * weight;
+		let px = bridgeMode ? x : x + dx / 2,
+			py = bridgeMode ? y : y + dy / 2;
+		for (const [i, previous] of history.entries()) {
+			const weight = i === 0 ? current : (1 - current) / (history.length - 1);
+			sin += Math.sin(previous.angle) * weight;
+			cos += Math.cos(previous.angle) * weight;
+			if (i > 0 && bridgeMode) {
+				const share = (1 - currentPosition) / (history.length - 1);
+				px += (previous.x - x) * share;
+				py += (previous.y - y) * share;
+			}
 		}
 		return {
-			x: x + dx / 2,
-			y: y + dy / 2,
+			x: px,
+			y: py,
 			angle: (-Math.atan2(sin, cos) * 180) / Math.PI,
 			scale: (2 * size * Math.hypot(dx, dy)) / (aspect + 1),
 			pivotX,
