@@ -142,7 +142,7 @@ public:
 };
 
 static int run(NSDictionary *config, int width, int height) {
-    constexpr int maxPasses = 48;
+    constexpr int maxPasses = 72;
     NSArray *textures = config[@"textures"], *passes = config[@"passes"];
     if (![textures isKindOfClass:[NSArray class]] || textures.count > 16 ||
         ![passes isKindOfClass:[NSArray class]] || !passes.count || passes.count > maxPasses) return 15;
@@ -260,6 +260,16 @@ static int run(NSDictionary *config, int width, int height) {
         stage.sourceAlpha = [pass[@"sourceAlpha"] boolValue];
         if (pass[@"mesh"] && (!stage.custom ||
             !stage.mesh.prepare(pass[@"mesh"],vao,storage,maxStorage))) return 15;
+        if (stage.mesh.depthWriteIndices && ![pass[@"depthClear"] isEqual:@"transparent-replace"]) return 15;
+        if (id points = pass[@"pointCount"]) {
+            if (!stage.custom || stage.sourceAlpha || stage.clockSize || pass[@"mesh"] ||
+                pass[@"depthClear"] || ![points isKindOfClass:[NSNumber class]]) return 15;
+            const int n = [points intValue];
+            if (n < 1 || n > stage.width * stage.height || [points doubleValue] != n) return 15;
+            stage.mesh.pointCount = n;
+            glGenVertexArrays(1, &stage.mesh.vao);
+            if (!stage.mesh.vao) return 15;
+        }
         stage.program = loadProgram(source,vertex.UTF8String);
         if (!stage.program) return 3;
         setUniforms(stage.program, pass[@"uniforms"]);
