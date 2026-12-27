@@ -34,15 +34,20 @@ function loadStudioPage({
 async function openCanvas({
 	contents,
 	url,
+	onTimeout,
 }: {
 	contents: Electron.WebContents;
 	url: string;
+	onTimeout: () => void;
 }) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timeout = new Promise<never>((_, reject) => {
 		timer = setTimeout(() => {
 			reject(new Error("AI Studio canvas load timed out"));
-			if (!contents.isDestroyed()) contents.stop();
+			if (contents.isDestroyed()) return;
+			// stop() may emit did-stop-loading with a committed but unusable URL.
+			onTimeout();
+			contents.stop();
 		}, 15_000);
 	});
 	try {
@@ -215,7 +220,16 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 					}
 					if (!visible || !view) throw new Error("AI Studio did not open");
 					if (url && current().cloudProjectId !== cloudProjectId) {
-						await openCanvas({ contents: view.webContents, url });
+						const contents = view.webContents;
+						await openCanvas({
+							contents,
+							url,
+							onTimeout: () => {
+								if (view?.webContents !== contents) return;
+								status = "failed";
+								publish();
+							},
+						});
 					}
 					return current();
 				} finally {
