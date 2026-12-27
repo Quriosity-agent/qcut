@@ -1,3 +1,4 @@
+import { spinCamera } from "./face-spin.js";
 import type { FollowFace } from "./follow-crop.js";
 import { leakCamera } from "./face-leak.js";
 import { chromaticCamera } from "./face-chromatic.js";
@@ -19,6 +20,7 @@ export interface FaceLensOptions {
 	values: readonly (number | undefined)[];
 	shaders: readonly Buffer[];
 	script: Buffer;
+	controller?: Buffer;
 	readFace?: () => FacePropSample | null;
 	readFocus?: () => FollowFace | undefined;
 }
@@ -60,9 +62,20 @@ export function faceLensGraph({
 	values,
 	shaders,
 	script,
+	controller,
 	readFace,
 	readFocus,
 }: FaceLensOptions) {
+	if (profile.layout === "spin")
+		return spinCamera({
+			width,
+			height,
+			values,
+			shaders,
+			script,
+			controller,
+			readFace,
+		});
 	if (profile.layout === "leak")
 		return leakCamera({
 			width,
