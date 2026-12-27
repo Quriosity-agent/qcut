@@ -245,6 +245,7 @@ export function openVisionSession({
 	const heartShots =
 		profile.kind === "face-liquify" && profile.overlay === "heart-shots";
 	const compact =
+		profile.kind === "portrait-door" ||
 		heartShots ||
 		(profile.kind === "face-lens" &&
 			(profile.layout === "stretch" ||
