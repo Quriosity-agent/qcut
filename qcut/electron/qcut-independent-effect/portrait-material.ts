@@ -1,7 +1,7 @@
+import { portraitTemporalGraph } from "./portrait-temporal-graph.js";
 import { shardsGraph } from "./portrait-shards.js";
 import { electricOutlineGraph } from "./portrait-electric-outline.js";
 import { digitalCameraGraph } from "./portrait-digital.js";
-import { portraitEchoTrailGraph } from "./portrait-echo-trail.js";
 import { portraitMatteGraph } from "./portrait-matte-graph.js";
 import { entranceGraph } from "./portrait-entrance.js";
 import type { FollowFace } from "./follow-crop.js";
@@ -14,7 +14,6 @@ import { projectionGraph } from "./face-projection.js";
 import { faceCardGraph } from "./face-card.js";
 import { faceLensGraph } from "./face-lens.js";
 import { portraitSweepGraph } from "./portrait-sweep.js";
-import { bodyTrailGraph } from "./body-trail.js";
 import { bodyElectricGraph } from "./body-electric.js";
 import { portraitNeonGraph } from "./portrait-neon.js";
 import { bodyGeometryGraph } from "./body-geometry.js";
@@ -33,7 +32,6 @@ import { bodyTechGraph } from "./body-tech.js";
 import { bodyTriggerGraph } from "./body-trigger.js";
 import { bodyAnchorGraph } from "./body-anchor.js";
 import type { BodyPose } from "./effect-pose.js";
-import { paperGraph } from "./portrait-paper.js";
 import { splitGraph } from "./portrait-split.js";
 import { sinkGraph } from "./portrait-sink.js";
 import { beamGraph } from "./portrait-beam.js";
@@ -49,9 +47,6 @@ import { portraitVideoGraph } from "./portrait-video.js";
 import type { LayerGraph } from "./layer-composition.js";
 import { type ClipPin, openLayerClips } from "./layer-video.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
-import { freezeGraph } from "./portrait-freeze.js";
-import { plumeGraph } from "./portrait-plume.js";
-import { auraGraph } from "./aura-graph.js";
 import { instantBlurGraph } from "./instant-blur.js";
 import { lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
@@ -60,8 +55,6 @@ import { portraitLayerGraph } from "./portrait-layer.js";
 import { portraitOverlayGraph } from "./portrait-overlay.js";
 
 import { portraitSequenceGraph } from "./portrait-sequence.js";
-import { phantomGraph } from "./portrait-phantom.js";
-import { portraitThermalGraph } from "./portrait-thermal.js";
 import { historyStep } from "./seek-graph.js";
 import { openTextureSequences } from "./seek-stream.js";
 import { decodeEffectImage } from "./texture-asset.js";
@@ -135,32 +128,15 @@ export async function openPortrait({
 			? ribbonGraph({ ...options, profile, frameRate })
 			: undefined;
 	const temporal =
-		(profile.kind === "portrait-echo-trail"
-			? portraitEchoTrailGraph({ ...options, layout: profile.layout, readFace })
-			: undefined) ??
 		ribbon ??
-		(profile.kind === "body-trail"
-			? bodyTrailGraph({ ...options, profile, readPose })
-			: profile.kind === "portrait-freeze"
-				? freezeGraph({ ...options, profile })
-				: profile.kind === "portrait-plume"
-					? plumeGraph({ ...options, profile })
-					: profile.kind === "portrait-phantom"
-						? phantomGraph({ ...options, profile })
-						: profile.kind === "portrait-pass" && profile.layout === "paper"
-							? paperGraph({ ...options, frameRate })
-							: profile.kind === "portrait-thermal"
-								? portraitThermalGraph({
-										...options,
-										gradient: profile.images.length > 1,
-									})
-								: profile.kind === "aura"
-									? auraGraph({
-											...options,
-											noiseWidth: assets.textures[0].width,
-											noiseHeight: assets.textures[0].height,
-										})
-									: undefined);
+		portraitTemporalGraph({
+			...options,
+			profile,
+			frameRate,
+			readPose,
+			readFace,
+			textures: assets.textures,
+		});
 	const rays =
 		profile.kind === "portrait-rays"
 			? portraitRaysGraph({ ...options, profile, frameRate })
