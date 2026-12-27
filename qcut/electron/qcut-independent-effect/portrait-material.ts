@@ -1,6 +1,9 @@
+import { usesCameraSkin } from "./camera-skin.js";
 import { portraitTemporalGraph } from "./portrait-temporal-graph.js";
 import { shardsGraph } from "./portrait-shards.js";
 import { electricOutlineGraph } from "./portrait-electric-outline.js";
+import { betamaxGraph } from "./portrait-betamax.js";
+import { cameraPortrait } from "./camera-portrait.js";
 import { digitalCameraGraph } from "./portrait-digital.js";
 import { portraitMatteGraph } from "./portrait-matte-graph.js";
 import { entranceGraph } from "./portrait-entrance.js";
@@ -127,7 +130,12 @@ export async function openPortrait({
 		profile.kind === "portrait-ribbon"
 			? ribbonGraph({ ...options, profile, frameRate })
 			: undefined;
+	const betamax =
+		profile.kind === "portrait-betamax"
+			? betamaxGraph({ ...options, clip: profile.clips[0] })
+			: undefined;
 	const temporal =
+		betamax ??
 		ribbon ??
 		portraitTemporalGraph({
 			...options,
@@ -176,6 +184,7 @@ export async function openPortrait({
 		profile.kind === "portrait-sequence"
 			? portraitSequenceGraph({ ...options, profile })
 			: undefined;
+	const camera = cameraPortrait({ ...options, profile, readFace, frameRate });
 	const overlay =
 		profile.kind === "portrait-overlay" || profile.kind === "sound-wave"
 			? portraitOverlayGraph({ ...options, profile, frameRate })
@@ -343,6 +352,7 @@ export async function openPortrait({
 		temporal ??
 		layers ??
 		sequence ??
+		camera ??
 		overlay ??
 		(profile.kind === "rgb-outline" || profile.kind === "backdrop-trail"
 			? portraitEdgeGraph({ ...options, kind: profile.kind })
@@ -377,7 +387,11 @@ export async function openPortrait({
 			height,
 			signal,
 			file,
-			pixels: [...pixels, ...graph.geometry],
+			pixels: [
+				...pixels,
+				...assets.cubes.map(({ pixels }) => pixels),
+				...graph.geometry,
+			],
 			material: {
 				textures: [
 					...(deformation ? [deformation.texture] : []),
@@ -386,6 +400,7 @@ export async function openPortrait({
 						: []),
 					...(stroke ? [stroke.data.texture] : []),
 					...assets.textures,
+					...assets.cubes.map(({ texture }) => texture),
 					...(streams?.textures ?? []),
 					...(clips?.textures ?? []),
 				],
@@ -398,13 +413,16 @@ export async function openPortrait({
 				if (uploadMatte) {
 					const mask = readMask();
 					if (
-						mask.orientation !== "top-left" ||
+						mask.orientation !==
+							(usesCameraSkin(profile) ? "bottom-left" : "top-left") ||
 						mask.width !== maskWidth ||
 						mask.height !== maskHeight
 					)
 						throw new Error("Unexpected portrait matte layout.");
 					updatePortraitMask({
 						bytes: mask.bytes,
+						bottomUpStride:
+							mask.orientation === "bottom-left" ? mask.width : undefined,
 						expanded,
 						retainOnEmpty:
 							(profile.kind === "portrait-lumi" &&
@@ -442,13 +460,15 @@ export async function openPortrait({
 						timing: clock[0],
 						indices: overlay
 							? [overlay.at(stamp).index]
-							: (body?.indices() ??
+							: (camera?.indices?.(stamp) ??
+								body?.indices() ??
 								sequence?.indices(stamp) ??
 								layers?.indices(stamp) ??
 								frames?.streams),
 					}),
 					clips?.prepare({
 						indices:
+							betamax?.indices(stamp) ??
 							rays?.indices(stamp) ??
 							ribbon?.indices(stamp) ??
 							frames?.clips ??
