@@ -1,3 +1,5 @@
+import { electricMaterial } from "./eye-electric.js";
+import { laserMaterial } from "./eye-laser.js";
 import { flashMaterial } from "./eye-flash.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { heartMaterial } from "./eye-planes.js";
@@ -18,13 +20,18 @@ import {
 import { faceGeometry, eyeSurface, surfacePacket } from "./tint-surface.js";
 
 interface Image extends EffectAsset {
+	straightAlpha?: boolean;
 	width: number;
 	height: number;
 }
 export interface EyeProfile
 	extends Omit<SeekFaceProfile, "rig" | "kind" | "requiresMatte"> {
 	kind: "face-eyes";
-	layout: "glow" | "hearts" | "flash";
+	layout: "glow" | "hearts" | "flash" | "laser" | "electric";
+	surfaces?: readonly EffectAsset[];
+	dependencies?: readonly EffectAsset[];
+	sceneDefaults?: readonly number[];
+	laserStyle?: "hearts" | "streak";
 	requiresMatte: false;
 	script: EffectAsset;
 	mesh?: EffectAsset;
@@ -46,21 +53,25 @@ export async function eyeAssets({
 			profile.script,
 			...profile.shaders,
 			...profile.images,
+			...(profile.surfaces ?? []),
+			...(profile.dependencies ?? []),
 		],
 	});
 	if (!files) return;
 	const rest = files.slice(profile.mesh ? 2 : 1);
+	const imageEnd = profile.shaders.length + profile.images.length;
 	const geometry = profile.mesh
 		? faceGeometry({ bytes: files[0], eyes: true })
 		: undefined;
 	return {
 		geometry,
 		shaders: rest.slice(0, profile.shaders.length),
-		images: rest.slice(profile.shaders.length),
+		images: rest.slice(profile.shaders.length, imageEnd),
+		surfaces: rest.slice(imageEnd, imageEnd + (profile.surfaces?.length ?? 0)),
 	};
 }
 
-function eyeControls({
+export function eyeControls({
 	profile,
 	values,
 }: Pick<EyeScene, "profile" | "values">) {
@@ -70,7 +81,8 @@ function eyeControls({
 		...(profile.extraControls ?? []).map((entry) => entry.defaultValue),
 	];
 	return controls.map((v, i) => {
-		const value = values[i] ?? v;
+		// Unset adjustments keep the scene values, which can differ from the catalog sliders.
+		const value = values[i] ?? profile.sceneDefaults?.[i] ?? v;
 		if (
 			value === undefined ||
 			!Number.isFinite(value) ||
@@ -146,6 +158,14 @@ export function buildEyeMaterial({
 	});
 }
 
+const eyeTextures = {
+	glow: { images: 2, streams: 0, surfaces: 0 },
+	hearts: { images: 3, streams: 1, surfaces: 0 },
+	flash: { images: 3, streams: 4, surfaces: 0 },
+	laser: { images: 4, streams: 0, surfaces: 1 },
+	electric: { images: 3, streams: 3, surfaces: 3 },
+} as const;
+
 export async function openEyeMaterial({
 	profile,
 	width,
@@ -170,35 +190,36 @@ export async function openEyeMaterial({
 			: undefined,
 	]);
 	if (!assets) throw new Error("Missing or invalid eye material.");
+	const expected = eyeTextures[profile.layout];
+	if (
+		(streams?.textures.length ?? 0) !== expected.streams ||
+		profile.images.length !== expected.images ||
+		assets.surfaces.length !== expected.surfaces
+	)
+		throw new Error("Unexpected eye material textures.");
 	const graph = layerGraph({ width, height });
+	const drawing = {
+		graph,
+		width,
+		height,
+		...assets,
+		controls: eyeControls({ profile, values }),
+	};
 	const hearts =
-		profile.layout === "hearts"
-			? heartMaterial({
-					graph,
-					width,
-					height,
-					shaders: assets.shaders,
-					controls: eyeControls({ profile, values }),
+		profile.layout === "hearts" ? heartMaterial(drawing) : undefined;
+	const flash = profile.layout === "flash" ? flashMaterial(drawing) : undefined;
+	const laser =
+		profile.layout === "laser"
+			? laserMaterial({
+					...drawing,
+					style: profile.laserStyle,
+					cylinder: assets.surfaces[0],
 				})
 			: undefined;
-	const flash =
-		profile.layout === "flash"
-			? flashMaterial({
-					graph,
-					width,
-					height,
-					shaders: assets.shaders,
-					geometry: assets.geometry,
-					controls: eyeControls({ profile, values }),
-				})
-			: undefined;
-	if (flash) {
-		if (streams?.textures.length !== 4 || profile.images.length !== 3)
-			throw new Error("Expected paired flash animations.");
-	} else if (hearts) {
-		if (streams?.textures.length !== 1 || profile.images.length !== 3)
-			throw new Error("Expected a heart animation and palette.");
-	} else buildEyeMaterial({ profile, width, height, values, graph, ...assets });
+	const electric =
+		profile.layout === "electric" ? electricMaterial(drawing) : undefined;
+	if (profile.layout === "glow")
+		buildEyeMaterial({ profile, width, height, values, graph, ...assets });
 	const textures = profile.images.map(({ width, height }) => ({
 		width,
 		height,
@@ -207,7 +228,13 @@ export async function openEyeMaterial({
 		assets.images.map((bytes, i) => {
 			const { width, height } = textures[i];
 			if (bytes[25] === 6)
-				return decodeLayerPng({ png: bytes, width, height, signal });
+				return decodeLayerPng({
+					png: bytes,
+					width,
+					height,
+					signal,
+					premultiply: !profile.images[i].straightAlpha,
+				});
 			return decodeEffectImage({ bytes, pixels: width * height, signal });
 		})
 	);
@@ -227,7 +254,7 @@ export async function openEyeMaterial({
 			],
 		},
 		pixels: [...pixels, ...graph.geometry],
-		bypass: hearts || flash ? undefined : faceAbsent,
+		bypass: profile.layout === "glow" ? faceAbsent : undefined,
 		prepare: async ({ input, seconds, duration }) => {
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
@@ -242,10 +269,12 @@ export async function openEyeMaterial({
 			const vertices = sample
 				? surfacePacket({ sample, eyes: true })
 				: Buffer.alloc(eyeSurface.width * 4);
+			laser?.update({ sample, seconds });
+			electric?.update({ sample });
 			const indices = flash?.update({ sample, seconds });
 			const timing = graph.timing({ seconds, duration, time: seconds });
 			const packets = [timing, Buffer.from([1]), vertices];
-			if (!streams || !indices) return packets;
+			if (!streams) return packets;
 			const [, ...images] = await streams.prepare({ seconds, timing, indices });
 			return [...packets, ...images];
 		},
