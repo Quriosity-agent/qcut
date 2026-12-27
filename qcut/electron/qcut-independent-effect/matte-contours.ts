@@ -126,3 +126,20 @@ export function createContourReader({
 		return contours.reverse();
 	};
 }
+
+// CHAIN_APPROX_SIMPLE keeps each change of direction in an eight-connected chain.
+export function contourCorners({ points }: Pick<MatteContour, "points">) {
+	const n = points.length;
+	const result: number[] = [];
+	for (let i = 0; i < n; i += 2) {
+		const left = (i + n - 2) % n,
+			right = (i + 2) % n;
+		if (
+			2 * points[i] === points[left] + points[right] &&
+			2 * points[i + 1] === points[left + 1] + points[right + 1]
+		)
+			continue;
+		result.push(points[i], points[i + 1]);
+	}
+	return result;
+}
