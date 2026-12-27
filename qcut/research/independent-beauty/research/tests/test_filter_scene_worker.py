@@ -9,13 +9,30 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from filter_portrait import (classify, crop_region, foreground_probability, infer,
+from filter_portrait import (PortraitSequence, classify, crop_region, foreground_probability, infer,
                              prepare, refine, resize_roi, restore_roi)
 from skin_mask_sequence import gray_from_bgr
 from filter_scene_worker import HEADER, SceneSegmenter, load_session, serve, sky_mask
 
 
 class PortraitTests(unittest.TestCase):
+    def test_periodic_refresh_counts_model_calls_instead_of_output_frames(self):
+        rgba = np.zeros((128, 128, 4), np.uint8)
+        empty = np.zeros((128, 128), np.float32)
+        for short, single, expected in [(128, False, [14, 28]), (360, True, [14, 28]),
+                                        (192, False, [7, 14, 21, 28]),
+                                        (360, False, [7, 14, 21, 28])]:
+            with self.subTest(short=short, single=single), \
+                    patch("filter_portrait.infer", return_value=empty), \
+                    patch("filter_portrait.smooth", return_value=empty) as smooth:
+                sequence = PortraitSequence(session=None, short=short, single_pass=single)
+                for _ in range(29):
+                    sequence.frame(rgba=rgba)
+                self.assertEqual(smooth.call_count, 28)
+                refreshed = [i for i, call in enumerate(smooth.call_args_list, 1)
+                             if call.kwargs["force_refresh"]]
+                self.assertEqual(refreshed, expected)
+
     def test_blit_profiles_keep_the_same_network_shape(self):
         frame = np.zeros((480, 854, 4), dtype=np.uint8)
         frame[:, :, 2] = 200
