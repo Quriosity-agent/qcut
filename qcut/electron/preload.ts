@@ -28,6 +28,12 @@ import {
 } from "electron";
 import type { AudioSettings } from "./ffmpeg/audio-settings";
 import {
+	STUDIO_COMMAND,
+	STUDIO_STATE,
+	STUDIO_TOOLBAR_HEIGHT,
+	type StudioState,
+} from "./ai-studio/contract";
+import {
 	JIANYING_COVER_LIST_CHANNEL,
 	JIANYING_COVER_LAYOUT_CHANNEL,
 } from "./jianying-cover/jianying-cover-contract";
@@ -227,6 +233,16 @@ function resolveNativeFilePath({ file }: { file: File }): string {
 const electronAPI: ElectronAPI & Record<string, unknown> = {
 	// System info
 	platform: process.platform,
+	aiStudio: {
+		toolbarHeight: STUDIO_TOOLBAR_HEIGHT,
+		command: (action) => ipcRenderer.send(STUDIO_COMMAND, action),
+		onState: (callback) => {
+			const listener = (_event: IpcRendererEvent, state: StudioState) =>
+				callback(state);
+			ipcRenderer.on(STUDIO_STATE, listener);
+			return () => ipcRenderer.removeListener(STUDIO_STATE, listener);
+		},
+	},
 	planarTrackingStorage: {
 		write: (request) =>
 			ipcRenderer.invoke(PLANAR_TRACKING_STORAGE_WRITE_CHANNEL, request),
