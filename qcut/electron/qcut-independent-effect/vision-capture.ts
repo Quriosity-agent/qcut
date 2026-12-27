@@ -1,3 +1,4 @@
+import type { BaseAlignment } from "./effect-landmarks.js";
 import type { AvatarProfile } from "./avatar-material.js";
 import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import type { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
@@ -31,7 +32,16 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 	);
 }
 
-export function usesBaseAlignment({ profile }: { profile: VisionProfile }) {
+export function faceAlignment({
+	profile,
+}: {
+	profile: VisionProfile;
+}): BaseAlignment {
+	if (profile.kind === "face-panel") {
+		if (profile.layout === "mosaic") return "regions";
+		if (profile.layout === "blur-bar" || profile.layout === "laughter")
+			return "projected";
+	}
 	return profile.kind === "face-lens" && profile.layout === "spin";
 }
 
@@ -63,7 +73,12 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 }
 
 export function matteOptions({ profile }: { profile: VisionProfile }) {
-	if (profile.kind === "portrait-shadow" || profile.kind === "portrait-liquid")
+	if (
+		profile.kind === "portrait-shadow" ||
+		profile.kind === "portrait-liquid" ||
+		profile.kind === "portrait-flow" ||
+		profile.kind === "portrait-vortex"
+	)
 		return { backend: "portrait-region", short: 128 } as const;
 	if (profile.kind === "portrait-rays")
 		return { backend: "portrait-video", short: 360 } as const;
@@ -89,7 +104,8 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		profile.kind === "portrait-echo-trail" ||
 		(profile.kind === "portrait-surface" && profile.layout === "halo") ||
 		profile.kind === "face-mask" ||
-		(profile.kind === "face-panel" && profile.layout === "stone") ||
+		(profile.kind === "face-panel" &&
+			(profile.layout === "stone" || profile.layout === "laughter")) ||
 		profile.kind === "face-caption" ||
 		(profile.kind === "portrait-clone" && profile.short === 360) ||
 		profile.kind === "seek-face"
