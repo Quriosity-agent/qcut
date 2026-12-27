@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from effect_face_worker import main, serve
+from effect_face_worker import main, read_layout, serve
 
 
 class CameraAlignmentTest(unittest.TestCase):
@@ -53,6 +53,36 @@ class CameraAlignmentTest(unittest.TestCase):
             with patch.object(sys, "argv", ["worker", "48", "64", "/base", *flags]), \
                     self.assertRaisesRegex(ValueError, "panel alignment requires"):
                 main()
+
+    def test_compact_vertical_cold_and_deferred_capture_match(self):
+        common = ["--managed-frames", "--effect-models", "/models", "--face-camera"]
+        cold = ["timeline", "--continuous-detection", "--multi-face", "--scene-camera", "vertical"]
+        for flags in (cold, ["--await-layout"]):
+            argv = ["worker", "48", "64", "/base", *common, *flags]
+            source = io.BytesIO(struct.pack("<HHB", 48, 64, 0x8d))
+            with self.subTest(flags=flags), patch.object(sys, "argv", argv), \
+                    patch.object(sys, "stdin", buffer=source), patch.object(sys, "stdout", buffer=io.BytesIO()), \
+                    patch.dict(sys.modules, body_video_face_sequence=Mock()), patch("effect_face_worker.serve") as output, \
+                    patch("effect_face_worker.managed_face_root", return_value=Path("/models")), \
+                    patch("effect_face_worker.capture_models", return_value=(None, {})), \
+                    patch("effect_face_worker.prepare_camera"), patch("effect_face_worker.reader") as build, \
+                    patch("effect_face_worker.capture_camera", return_value="camera") as camera:
+                main()
+                self.assertEqual(camera.call_args.kwargs["scene"], "vertical")
+                settings = build.call_args.kwargs
+                self.assertTrue(all(settings[k] for k in ("multi_face", "timeline", "continuous_detection")))
+                self.assertFalse(any(settings[k] for k in ("lumi", "panel", "base_alignment", "portrait")))
+                self.assertEqual(output.call_args.kwargs["camera"], "camera")
+
+        for skip in ("--continuous-detection", "--multi-face", "timeline", "--managed-frames", "--face-camera"):
+            invalid = [key for key in common + cold if key != skip]
+            with self.subTest(skip=skip), patch.object(sys, "argv", ["worker", "48", "64", "/base", *invalid]), \
+                    patch("effect_face_worker.managed_face_root", return_value=Path("/models")), \
+                    self.assertRaisesRegex(ValueError, "timeline camera"):
+                main()
+        for flags in (0x4d, 0xcd, 0x85, 0x89, 0xad, 0x9d):
+            with self.subTest(flags=flags), self.assertRaisesRegex(ValueError, "capture flags"):
+                read_layout(source=io.BytesIO(struct.pack("<HHB", 48, 64, flags)))
 
     def test_only_the_panel_mode_transports_five_slots(self):
         import numpy as np
