@@ -56,6 +56,8 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 }
 
 export function matteOptions({ profile }: { profile: VisionProfile }) {
+	if (profile.kind === "portrait-shadow" || profile.kind === "portrait-liquid")
+		return { backend: "portrait-region", short: 128 } as const;
 	if (profile.kind === "portrait-rays")
 		return { backend: "portrait-video", short: 360 } as const;
 	if (profile.kind === "face-projection" && profile.layout === "planet")
