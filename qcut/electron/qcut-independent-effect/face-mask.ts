@@ -274,6 +274,7 @@ export async function openFaceMask({
 	else if (profile.layout === "shades") sunglasses(surface);
 	else if (profile.layout === "analog-tape") {
 		const coverage = faceCoverage({ ...surface, mask: assets.shaders[0] });
+		// Without a slider event the tape material retains its initial pitch, grade and edge gain.
 		analogTapeGraph({ ...surface, values, coverage, frameRate });
 	} else glitterMaterial(surface);
 	const empty = Buffer.alloc(crowdSurface.width * 4);
