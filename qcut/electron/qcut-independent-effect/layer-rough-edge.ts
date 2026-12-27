@@ -14,6 +14,8 @@ interface EdgePass {
 	contrast: number;
 	subImpact: number;
 	subScale: number;
+	cycle?: number;
+	noiseScale?: number;
 }
 
 export function roughEdge({
@@ -28,6 +30,8 @@ export function roughEdge({
 	contrast,
 	subImpact,
 	subScale,
+	cycle = 100,
+	noiseScale = 0.5,
 }: EdgePass) {
 	const size = {
 		width: Math.max(1, Math.floor(width / 10)),
@@ -47,9 +51,9 @@ export function roughEdge({
 		inputs: { inputImageTexture: input, blurImageTexture: blur },
 		uniforms: {
 			u_ScreenParams: screenParams({ width, height }),
-			u_Cycle: 100,
+			u_Cycle: cycle,
 			u_Offset: [0, 0],
-			u_Scale: [0.5, 0.5],
+			u_Scale: [noiseScale, noiseScale],
 			u_Rotate: 0,
 			u_Complexity: 3,
 			u_Evolution: 0,
