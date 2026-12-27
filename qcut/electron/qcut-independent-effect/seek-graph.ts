@@ -50,6 +50,7 @@ export interface Stage {
 	depthClear?:
 		| "black"
 		| "transparent"
+		| "transparent-premultiplied"
 		| "transparent-replace"
 		| "transparent-msaa2"
 		| "transparent-msaa4"
