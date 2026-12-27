@@ -65,7 +65,9 @@ export function faceGeometry({
 	bytes,
 	eyes = false,
 	crowd = false,
+	authored = false,
 }: MeshFlags & {
+	authored?: boolean;
 	bytes: Buffer;
 }) {
 	const { vertices: count, slots: copies } = meshLayout({ eyes, crowd });
@@ -94,6 +96,14 @@ export function faceGeometry({
 	const points = Buffer.alloc(count * copies * 16);
 	for (let j = 0; j < count * copies; j++) {
 		const offset = vertices + j * stride * 4;
+		if (authored) {
+			const x = bytes.readFloatLE(offset);
+			const y = bytes.readFloatLE(offset + 4);
+			if (!(Math.abs(x) <= 65536 && Math.abs(y) <= 65536))
+				throw new Error("Invalid authored face position.");
+			points.writeFloatLE(x, j * 16);
+			points.writeFloatLE(y, j * 16 + 4);
+		}
 		const u = bytes.readFloatLE(offset + 12);
 		const v = bytes.readFloatLE(offset + 16);
 		if (!(Math.abs(u) <= 4 && Math.abs(v) <= 4))
