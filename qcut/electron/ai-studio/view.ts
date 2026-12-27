@@ -116,7 +116,9 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 			publish();
 		};
 		contents.on("did-start-navigation", (event) => {
-			if (event.isMainFrame && !event.isSameDocument) update("loading");
+			// will-navigate cancels off-origin requests after this event.
+			if (event.isMainFrame && !event.isSameDocument && isStudioUrl(event))
+				update("loading");
 		});
 		contents.on("did-navigate-in-page", publish);
 		contents.on("did-finish-load", () => {
@@ -125,6 +127,16 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 		contents.on("did-fail-load", (_event, code, _description, _url, main) => {
 			// ERR_ABORTED is normal when navigation is superseded or starts a download.
 			if (main && code !== -3) update("failed");
+		});
+		contents.on("did-stop-loading", () => {
+			// An aborted redirect or download can leave the prior page in place.
+			if (
+				view !== next ||
+				status !== "loading" ||
+				contents.isLoadingMainFrame()
+			)
+				return;
+			update(isStudioUrl({ url: contents.getURL() }) ? "ready" : "failed");
 		});
 		contents.on("render-process-gone", () => update("failed"));
 		loadStudioPage({ contents });
