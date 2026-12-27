@@ -66,6 +66,8 @@ export function splitChannelGlow({
 	horizontalSpread,
 	outputSize,
 	maskMix,
+	maskColor = [0, 0, 0],
+	glowUnderSource = 0,
 	tint,
 	tone,
 	mirror = false,
@@ -90,6 +92,8 @@ export function splitChannelGlow({
 	faceMask?: number;
 	horizontalSpread?: (f: FrameTime) => number;
 	maskMix?: (f: FrameTime) => number;
+	maskColor?: [number, number, number];
+	glowUnderSource?: number;
 	tint?: { hChange: number; colIns: number; brightnessIns: number };
 	tone?: (f: FrameTime) => readonly [number, number, number, number];
 	mirror?: boolean;
@@ -122,7 +126,7 @@ export function splitChannelGlow({
 			: {}),
 		uniforms: {
 			...(typeof threshold === "number" ? { threshold } : {}),
-			color: [0, 0, 0],
+			color: maskColor,
 			...(sobel ? { u_ScreenParams: [w, h, 1 + 1 / w, 1 + 1 / h] } : {}),
 			...(maskMix ? {} : { glowFromAlpha: 0 }),
 		},
@@ -214,7 +218,7 @@ export function splitChannelGlow({
 					}
 				: { GlowColor: color }),
 			combine,
-			glowUnderSource: 0,
+			glowUnderSource,
 			sourceOpacity: 1,
 			hasBgTex: 0,
 			lightBackground: 0,
