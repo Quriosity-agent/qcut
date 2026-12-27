@@ -50,12 +50,21 @@ export function alignmentPaths({
 	}
 }
 
-export function landmarkPaths() {
+export function landmarkPaths({
+	baseAlignment = false,
+}: {
+	baseAlignment?: boolean;
+} = {}) {
 	const paths = alignmentPaths({ includeDetector: true });
 	if (!paths) return;
 	try {
 		const faceRoot = managedTrackerRoot({ feature: "effect-face" });
-		return { ...paths, ...(faceRoot ? { faceRoot } : {}) };
+		if (baseAlignment && !faceRoot) return;
+		return {
+			...paths,
+			...(baseAlignment ? { baseAlignment: true } : {}),
+			...(faceRoot ? { faceRoot } : {}),
+		};
 	} catch {
 		return;
 	}
@@ -131,10 +140,13 @@ export function decodeMultiFace({
 	return { ...first, secondary };
 }
 
-type Paths = NonNullable<ReturnType<typeof landmarkPaths>>;
+type Paths = NonNullable<ReturnType<typeof alignmentPaths>> & {
+	faceRoot?: string;
+	baseAlignment?: boolean;
+};
 
 export function hasSceneCamera({ paths }: { paths: Paths | undefined }) {
-	if (!paths) return false;
+	if (!paths || paths.baseAlignment) return false;
 	const file = lstatSync(
 		join(paths.faceRoot ?? paths.root, "effect-face-camera-v1.npz"),
 		{ throwIfNoEntry: false }
@@ -152,6 +164,7 @@ function runtime({
 	const camera = hasSceneCamera({ paths });
 	const captureFlags = [
 		"--managed-frames",
+		...(paths.baseAlignment ? ["--base-alignment"] : []),
 		...(paths.faceRoot ? ["--effect-models", paths.faceRoot] : []),
 	];
 	const flags = [
@@ -176,9 +189,11 @@ function runtime({
 
 export function prepareLandmarks({
 	cameraLibrary,
-	paths = landmarkPaths(),
+	baseAlignment = false,
+	paths = landmarkPaths({ baseAlignment }),
 }: {
 	cameraLibrary?: string;
+	baseAlignment?: boolean;
 	paths?: Paths;
 }) {
 	if (!paths) return;
@@ -206,7 +221,8 @@ export function startLandmarks({
 	width,
 	height,
 	signal,
-	paths = landmarkPaths(),
+	baseAlignment = false,
+	paths = landmarkPaths({ baseAlignment }),
 	initialFrame = "native",
 	lumi = false,
 	continuousDetection = false,
@@ -218,7 +234,8 @@ export function startLandmarks({
 	width: number;
 	height: number;
 	signal: AbortSignal;
-	paths?: ReturnType<typeof landmarkPaths>;
+	baseAlignment?: boolean;
+	paths?: Paths;
 	initialFrame?: "native" | "timeline";
 	lumi?: boolean;
 	continuousDetection?: boolean;
