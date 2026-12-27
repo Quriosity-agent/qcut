@@ -61,6 +61,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		return { backend: "portrait", short: 128 } as const;
 	if (
 		(profile.kind === "portrait-camera" && profile.layout !== "slide") ||
+		(profile.kind === "face-lens" && profile.layout === "quick-zoom") ||
 		profile.kind === "lumi-face" ||
 		(profile.kind === "portrait-stroke" && profile.short === 360) ||
 		(profile.kind === "portrait-pass" && profile.short === 360) ||
