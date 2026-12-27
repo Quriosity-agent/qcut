@@ -1,3 +1,4 @@
+import { portraitMaskLimit } from "./portrait-mask-layout.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import { spawn } from "node:child_process";
 import type { Socket } from "node:net";
@@ -28,7 +29,6 @@ import { FilterResponseBuffer } from "./response-buffer.js";
 
 const HEADER_BYTES = 8;
 const UNSUPPORTED_V50_FRAME = Buffer.alloc(HEADER_BYTES);
-const MAX_MASK_BYTES = 128 * 256;
 const STARTUP_TIMEOUT_MS = 120_000;
 const FRAME_TIMEOUT_MS = 30_000;
 
@@ -78,10 +78,12 @@ export function decodeMaskHeader({
 	header,
 	sky = false,
 	video = false,
+	portraitEffect = false,
 }: {
 	header: Buffer;
 	sky?: boolean;
 	video?: boolean;
+	portraitEffect?: boolean;
 }) {
 	const width = header.readUInt32LE(0);
 	const height = header.readUInt32LE(4);
@@ -91,9 +93,10 @@ export function decodeMaskHeader({
 		return { width, height };
 	}
 	const long = Math.max(width, height);
+	const limit = portraitMaskLimit({ portraitEffect });
 	if (
 		Math.min(width, height) !== (video ? 288 : 128) ||
-		long > (video ? 1536 : 256) ||
+		long > (video ? 1536 : limit) ||
 		long % 16 !== 0
 	)
 		throw new Error("Invalid independent skin mask dimensions.");
@@ -139,6 +142,10 @@ export function startSkinWorker({
 	if (backend === "portrait-binary" && short !== 128)
 		throw new RangeError("Expected a 128 silhouette blit.");
 	const video = backend === "portrait-video";
+	const portraitEffect =
+		backend === "portrait-effect" ||
+		backend === "portrait-binary" ||
+		(backend === "portrait" && short === 128);
 	if ((video || backend === "portrait-effect") && short !== 360)
 		throw new RangeError("Expected a 360 portrait effect blit.");
 	const scene =
@@ -171,10 +178,11 @@ export function startSkinWorker({
 					: managedFeaturePath({ feature: "filter-v51" }),
 		},
 	});
+	const maskEdge = portraitMaskLimit({ portraitEffect });
 	const buffer = new FilterResponseBuffer({
 		maximumBytes:
 			HEADER_BYTES +
-			(video ? 288 * 1536 : backend === "sky" ? 320 * 320 : MAX_MASK_BYTES),
+			(video ? 288 * 1536 : backend === "sky" ? 320 * 320 : 128 * maskEdge),
 	});
 	// The first response includes Python imports and cold model loading.
 	let ready = false;
@@ -235,6 +243,7 @@ export function startSkinWorker({
 					header,
 					sky: backend === "sky",
 					video,
+					portraitEffect,
 				});
 				const { width, height } = pending.dimensions;
 				if (backend === "v50" && Math.max(width, height) !== 224)
