@@ -47,6 +47,26 @@ export function faceAlignment({
 	return profile.kind === "face-lens" && profile.layout === "spin";
 }
 
+export function sceneProjection({
+	profile,
+}: {
+	profile: VisionProfile;
+}): "portrait" | "sprite" | "vertical" | undefined {
+	if (profile.kind === "face-rig" || profile.kind === "face-scene")
+		return profile.sceneCamera;
+	if (profile.kind === "face-liquify") {
+		if (profile.overlay === "heart-shots") return "vertical";
+		if (profile.overlay === "wilt") return "portrait";
+		if (profile.overlay === "drops") return "sprite";
+	}
+	if (
+		(profile.kind === "face-panel" && profile.layout === "negative") ||
+		profile.kind === "portrait-billboard"
+	)
+		return "sprite";
+	return undefined;
+}
+
 export function usesPortraitLandmarks({ profile }: { profile: VisionProfile }) {
 	return (
 		(profile.kind === "portrait-eraser" && profile.layout === "paper") ||
