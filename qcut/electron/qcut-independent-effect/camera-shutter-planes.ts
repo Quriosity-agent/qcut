@@ -1,3 +1,4 @@
+import { cameraDistance, inverseCameraPlane } from "./camera-projection.js";
 import {
 	cameraTracks,
 	cameraClock,
@@ -29,7 +30,7 @@ export function shutterPlane({
 	const [sx, sy, sz] = scale.map(
 		(percent) => 1 + (percent / 100 - 1) * intensity
 	);
-	const z = (width * 0.5) / Math.tan((19.8 * Math.PI) / 180);
+	const z = cameraDistance({ width });
 	const sinX = Math.sin(pitch),
 		cosX = Math.cos(pitch);
 	const sinY = Math.sin(yaw),
@@ -41,19 +42,7 @@ export function shutterPlane({
 	const e = sy * cosX;
 	const g = (sz * cosX * sinY * width) / z;
 	const h = (-sz * sinX * height) / z;
-	// Inverse project centered screen coordinates back to the mirrored plane.
-	// Its common determinant cancels in the homogeneous divide.
-	return [
-		e - y * h,
-		x * h,
-		-x * e,
-		y * g - d,
-		a - x * g,
-		x * d - a * y,
-		d * h - e * g,
-		-a * h,
-		a * e,
-	];
+	return inverseCameraPlane({ a, d, e, g, h, x, y });
 }
 
 export function shutterMotion(options: FlashControls) {
