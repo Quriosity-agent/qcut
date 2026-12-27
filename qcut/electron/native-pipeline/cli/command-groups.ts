@@ -21,6 +21,22 @@ export interface CommandGroup {
 
 export const COMMAND_GROUPS: CommandGroup[] = [
 	{
+		name: "studio",
+		label: "AI Studio",
+		description: "Control the cloud canvas visible in QCut Desktop via wzrd",
+		actions: {
+			open: "editor:studio:open",
+			current: "editor:studio:current",
+			"node list": "editor:studio:node-list",
+			"node get": "editor:studio:node-get",
+			"node create": "editor:studio:node-create",
+			"node update": "editor:studio:node-update",
+			"node connect": "editor:studio:node-connect",
+			run: "editor:studio:run",
+			import: "editor:studio:import",
+		},
+	},
+	{
 		name: "editor",
 		label: "QCut Editor",
 		description:
@@ -294,6 +310,10 @@ export function resolveCommandGroup(argv: string[]): {
 		return { command: `editor:${actionName}`, remainingArgs: rest };
 	}
 
+	if (groupName === "studio" && actionName === "node") {
+		const command = group.actions[`node ${rest[0]}`];
+		return command ? { command, remainingArgs: rest.slice(1) } : null;
+	}
 	const command = group.actions[actionName];
 	if (!command) return null;
 

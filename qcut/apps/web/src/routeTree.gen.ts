@@ -8,6 +8,8 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
+import { createFileRoute } from '@tanstack/react-router'
+
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WhyNotCapcutRouteImport } from './routes/why-not-capcut'
 import { Route as TermsRouteImport } from './routes/terms'
@@ -24,6 +26,13 @@ import { Route as ReviewTokenRouteImport } from './routes/review.$token'
 import { Route as EditorProject_idRouteImport } from './routes/editor.$project_id'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 
+const AiStudioLazyRouteImport = createFileRoute('/ai-studio')()
+
+const AiStudioLazyRoute = AiStudioLazyRouteImport.update({
+  id: '/ai-studio',
+  path: '/ai-studio',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() => import('./routes/ai-studio.lazy').then((d) => d.Route))
 const WhyNotCapcutRoute = WhyNotCapcutRouteImport.update({
   id: '/why-not-capcut',
   path: '/why-not-capcut',
@@ -109,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
   '/why-not-capcut': typeof WhyNotCapcutRoute
+  '/ai-studio': typeof AiStudioLazyRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/editor/$project_id': typeof EditorProject_idRoute
   '/review/$token': typeof ReviewTokenRoute
@@ -125,6 +135,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
   '/why-not-capcut': typeof WhyNotCapcutRoute
+  '/ai-studio': typeof AiStudioLazyRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/editor/$project_id': typeof EditorProject_idRoute
   '/review/$token': typeof ReviewTokenRoute
@@ -142,6 +153,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/terms': typeof TermsRoute
   '/why-not-capcut': typeof WhyNotCapcutRoute
+  '/ai-studio': typeof AiStudioLazyRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/editor/$project_id': typeof EditorProject_idRoute
   '/review/$token': typeof ReviewTokenRoute
@@ -160,6 +172,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/terms'
     | '/why-not-capcut'
+    | '/ai-studio'
     | '/blog/$slug'
     | '/editor/$project_id'
     | '/review/$token'
@@ -176,6 +189,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/terms'
     | '/why-not-capcut'
+    | '/ai-studio'
     | '/blog/$slug'
     | '/editor/$project_id'
     | '/review/$token'
@@ -192,6 +206,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/terms'
     | '/why-not-capcut'
+    | '/ai-studio'
     | '/blog/$slug'
     | '/editor/$project_id'
     | '/review/$token'
@@ -209,12 +224,20 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   TermsRoute: typeof TermsRoute
   WhyNotCapcutRoute: typeof WhyNotCapcutRoute
+  AiStudioLazyRoute: typeof AiStudioLazyRoute
   EditorProject_idRoute: typeof EditorProject_idRoute
   ReviewTokenRoute: typeof ReviewTokenRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/ai-studio': {
+      id: '/ai-studio'
+      path: '/ai-studio'
+      fullPath: '/ai-studio'
+      preLoaderRoute: typeof AiStudioLazyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/why-not-capcut': {
       id: '/why-not-capcut'
       path: '/why-not-capcut'
@@ -338,6 +361,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   TermsRoute: TermsRoute,
   WhyNotCapcutRoute: WhyNotCapcutRoute,
+  AiStudioLazyRoute: AiStudioLazyRoute,
   EditorProject_idRoute: EditorProject_idRoute,
   ReviewTokenRoute: ReviewTokenRoute,
 }

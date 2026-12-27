@@ -13,6 +13,7 @@ import { createAudioMixEditorCommands } from "./command-registry-editor-mix.js";
 import { JIANYING_TRANSITION_COMMANDS } from "./command-registry-editor-jianying.js";
 import { JIANYING_IMPORT_COMMANDS } from "./command-registry-editor-jianying-import.js";
 import { INTEROP_COMMANDS } from "./command-registry-editor-interop.js";
+import { STUDIO_COMMANDS } from "./command-registry-studio.js";
 import { CANVAS_PRESET_NAMES } from "../editor/canvas-presets.js";
 
 /** Shorthand flag builder. */
@@ -68,6 +69,7 @@ function ed(
 // ─── Editor Commands ─────────────────────────────────────────────────
 
 export const EDITOR_COMMANDS: Record<string, CommandDef> = {
+	...STUDIO_COMMANDS,
 	...INTEROP_COMMANDS,
 	...JIANYING_TRANSITION_COMMANDS,
 	...JIANYING_IMPORT_COMMANDS,

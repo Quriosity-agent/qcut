@@ -121,6 +121,7 @@ export interface ElectronAPI
 		ElectronJianyingProjectExportOps {
 	// System info
 	platform: string;
+	aiStudio?: import("../../../../../electron/ai-studio/contract").AiStudioAPI;
 	isElectron: boolean;
 	jianyingCover?: import("../../../../../electron/jianying-cover/jianying-cover-contract").JianyingCoverAPI;
 

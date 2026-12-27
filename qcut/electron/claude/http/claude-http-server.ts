@@ -10,6 +10,8 @@
  */
 
 import { getLastUpdate } from "../../update-history.js";
+import { findStudio } from "../../ai-studio/control.js";
+import { registerStudioRoutes } from "./claude-http-studio-routes.js";
 import {
 	formatLastUpdateHeader,
 	LAST_UPDATE_HEADER,
@@ -419,6 +421,13 @@ export function startClaudeHTTPServer(
 	// ==========================================================================
 	// Navigator routes (project listing + editor navigation)
 	// ==========================================================================
+	registerStudioRoutes(router, {
+		current: async () =>
+			findStudio({ windows: BrowserWindow.getAllWindows() }).current(),
+		open: (options) =>
+			findStudio({ windows: BrowserWindow.getAllWindows() }).open(options),
+	});
+
 	router.get("/api/claude/navigator/projects", async () => {
 		const win = getWindow();
 		return await Promise.race([

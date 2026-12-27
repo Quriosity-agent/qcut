@@ -1,0 +1,63 @@
+# Control AI Studio from QCut Desktop
+
+Use a matching desktop and QCut CLI build. Start the built desktop with
+`bun run electron` from the `qcut/` package. In a second terminal in the same
+directory, these examples use the built CLI without replacing an installed one:
+
+```sh
+studio() { node dist/electron/native-pipeline/cli/cli.js studio "$@"; }
+studio open
+studio current --json
+```
+
+Sign in to AI Studio and open the intended Web canvas. To navigate directly,
+use `studio open --cloud-project-id "$CLOUD_ID"` with a Web project UUID.
+Wait for `current` to report `visible: true`, `status: ready`, `page: canvas`
+and the expected `cloudProjectId`. Leaving Studio clears the active canvas
+for CLI operations. Opening Studio without an ID resumes the previous page.
+
+Node, run and import commands use the separate **wzrd** CLI from
+`~/.wzrd/bin` or PATH. Use `wzrd login` with the intended account. The CLI
+does not use Electron cookies. It must have access to the same cloud project.
+Requests target the visible canvas at command start, never the CLI working
+directory. For scripts, pass `--cloud-project-id` to reject a different canvas.
+
+## Inspect and edit
+
+```sh
+studio node list --json
+studio node get --node "$NODE_ID" --json
+```
+
+The following commands **write to the cloud graph** but do not start
+generation. Use IDs from the list or a unique node label. Check that the
+source and destination have compatible ports before connecting them.
+
+```sh
+studio node create --kind Image --label "Shot 1" --prompt "A quiet pier at dawn" --cloud-project-id "$CLOUD_ID"
+studio node update --node "Shot 1" --prompt "A quiet pier in morning fog" --cloud-project-id "$CLOUD_ID"
+studio node connect --from "Shot 1" --to "$VIDEO_NODE_ID" --cloud-project-id "$CLOUD_ID"
+```
+
+Use `--params` with a JSON object for additional settings. Explicit `--prompt`
+and `--model` take precedence. Confirm the saved graph with `studio node list`;
+these operations do not automate clicks or edit unsaved browser state.
+
+## Preview and import
+
+```sh
+studio run --node "$NODE_ID" --dry-run --json
+studio import --node "$NODE_ID" --index 1 --project-id "$LOCAL_ID" --cloud-project-id "$CLOUD_ID"
+```
+
+`run` defaults to a cost preview. Review upstream work, too: a single target
+can require generation of missing inputs. To **submit a potentially billable
+run**, omit `--dry-run` and supply all three flags: `--confirm`,
+`--cloud-project-id "$CLOUD_ID"`, and `--request-id "$REQUEST_ID"`. Use a
+unique request ID (8-128 letters, digits, periods, underscores, colons or
+hyphens); reuse it only to retry the same submission.
+
+`import` downloads one existing result (1-based index, default 1), opens
+the local QCut project and copies the file into its media library. It does
+not add a timeline clip. Reopen Studio before the next canvas operation.
+Use `--project-id` only for the local destination, not the cloud UUID.
