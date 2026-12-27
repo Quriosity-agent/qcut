@@ -63,6 +63,7 @@ export function splitChannelGlow({
 	pattern,
 	palette,
 	faceMask,
+	filterTexture,
 	horizontalSpread,
 	outputSize,
 	maskMix,
@@ -90,6 +91,7 @@ export function splitChannelGlow({
 	pattern?: number;
 	palette?: { texture: number; offset: number; intensity: number };
 	faceMask?: number;
+	filterTexture?: number;
 	horizontalSpread?: (f: FrameTime) => number;
 	maskMix?: (f: FrameTime) => number;
 	maskColor?: [number, number, number];
@@ -203,6 +205,7 @@ export function splitChannelGlow({
 			blurTexture1: rg,
 			blurTexture2: ba,
 			bgTexture: 0,
+			...(filterTexture === undefined ? {} : { filterTex: filterTexture }),
 			...(faceMask === undefined ? {} : { fcTexture: faceMask }),
 			...(pattern === undefined ? {} : { GlowColorPattern: pattern }),
 			...(palette ? { colLineTex: palette.texture } : {}),
