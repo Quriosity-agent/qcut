@@ -8,7 +8,10 @@ const runtime = vi.hoisted(() => ({
 	files: vi.fn(async () => true),
 	sequences: vi.fn(async () => true),
 }));
-vi.mock("../qcut-independent-effect/effect-landmarks.js", () => ({
+vi.mock("../qcut-independent-effect/effect-landmarks.js", async (original) => ({
+	...(await original<
+		typeof import("../qcut-independent-effect/effect-landmarks.js")
+	>()),
 	landmarkPaths: () => undefined,
 	hasSceneCamera: runtime.camera,
 }));
