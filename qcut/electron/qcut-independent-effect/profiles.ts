@@ -181,6 +181,7 @@ export function independentEffectLibrary({
 		{ id: "40521", name: "克隆", panel: "face-prop", categoryIds: ["40521"] },
 		{ id: "34206", name: "手部", panel: "face-prop", categoryIds: ["34206"] },
 		{ id: "34207", name: "身体", panel: "face-prop", categoryIds: ["34207"] },
+		{ id: "40042", name: "暗黑", panel: "face-prop", categoryIds: ["40042"] },
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
 		{ id: "39539", name: "扭曲", panel: "effects2", categoryIds: ["39539"] },
 		{ id: "7729", name: "氛围", panel: "effects2", categoryIds: ["7729"] },
