@@ -175,6 +175,7 @@ export function independentEffectLibrary({
 		{ id: "34203", name: "环绕", panel: "face-prop", categoryIds: ["34203"] },
 		{ id: "34204", name: "装饰", panel: "face-prop", categoryIds: ["34204"] },
 		{ id: "38501", name: "挡脸", panel: "face-prop", categoryIds: ["38501"] },
+		{ id: "32026", name: "形象", panel: "face-prop", categoryIds: ["32026"] },
 		{ id: "34205", name: "头饰", panel: "face-prop", categoryIds: ["34205"] },
 		{ id: "31759", name: "情绪", panel: "face-prop", categoryIds: ["31759"] },
 		{ id: "40521", name: "克隆", panel: "face-prop", categoryIds: ["40521"] },
