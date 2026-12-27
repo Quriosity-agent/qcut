@@ -1,3 +1,4 @@
+import { invisibleGlass } from "./portrait-glass.js";
 import { faceSharpFlash } from "./face-sharp-flash.js";
 import { faceElasticGraph } from "./face-elastic.js";
 import { faceExposureGraph } from "./face-exposure.js";
@@ -39,6 +40,7 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	lumiFill?: true;
 	projection?: "base";
 	layout:
+		| "glass"
 		| "analog-tape"
 		| "zoom-exposure"
 		| "sharp-flash"
@@ -265,7 +267,20 @@ export async function openFaceMask({
 		controls,
 	};
 	let indices: ReturnType<typeof lionLayers> | undefined;
-	if (profile.layout === "lion") {
+	if (profile.layout === "glass") {
+		if (
+			assets.shaders.length !== 24 ||
+			assets.images.length !== 6 ||
+			!assets.scripts[0]
+		)
+			throw new Error("Invalid glass material.");
+		invisibleGlass({
+			...surface,
+			values,
+			script: assets.scripts[0],
+			coverage: () => faceCoverage({ ...surface, mask: assets.shaders[21] }),
+		});
+	} else if (profile.layout === "lion") {
 		if (streams?.textures.length !== 2 || textures.length !== 0)
 			throw new Error("Invalid lion texture sequence.");
 		indices = lionLayers({ ...surface, animation: assets.scripts[0] });
@@ -365,12 +380,15 @@ export async function openFaceMask({
 				: empty;
 			const timing = graph.timing({ time: seconds, seconds, duration });
 			const packets = [timing, Buffer.from([1]), vertices];
-			if (!streams) return packets;
-			const [, ...layers] = await streams.prepare({
-				seconds,
-				timing,
-				indices: indices?.({ seconds }),
-			});
+			const layers = streams
+				? (
+						await streams.prepare({
+							seconds,
+							timing,
+							indices: indices?.({ seconds }),
+						})
+					).slice(1)
+				: [];
 			if (!profile.requiresMatte) return [...packets, ...layers];
 			return [
 				...packets,
