@@ -59,14 +59,28 @@ export function portraitLayout({
 	width,
 	height,
 	short,
+	video = false,
 }: {
 	width: number;
 	height: number;
 	short: 128 | 192 | 360;
+	video?: boolean;
 }) {
 	const portrait = width < height;
 	const small = Math.min(width, height),
 		large = Math.max(width, height);
+	if (video) {
+		const long = 16 * Math.round((18 * large) / small);
+		if (!(long >= 288 && long <= 1536))
+			throw new RangeError("Unsupported video matte aspect ratio.");
+		return {
+			mask: portrait
+				? { width: 288, height: long }
+				: { width: long, height: 288 },
+			input: { width, height },
+			sample: undefined,
+		};
+	}
 	const fitted = short === 360 || (short === 128 && portrait);
 	const edge = Math.min(small, portrait ? 192 : 224);
 	const lumi = short === 360;
@@ -108,8 +122,12 @@ export async function availableVision(selection: EffectSelection = {}) {
 	)
 		return new Set<string>();
 	const matte =
-		[...props, ...portraits].some((profile) => profile.requiresMatte) &&
-		portraitModelAvailable();
+		[...props, ...portraits].some(
+			(profile) => profile.requiresMatte && profile.kind !== "portrait-rays"
+		) && portraitModelAvailable();
+	const videoMatte =
+		portraits.some((profile) => profile.kind === "portrait-rays") &&
+		portraitModelAvailable({ video: true });
 	const haveFace =
 		(props.length > 0 ||
 			portraits.some((profile) => requiresBodyCamera({ profile }))) &&
@@ -121,7 +139,8 @@ export async function availableVision(selection: EffectSelection = {}) {
 		selection,
 		check: async ({ profile }) => {
 			if (
-				(profile.requiresMatte && !matte) ||
+				(profile.requiresMatte &&
+					!(profile.kind === "portrait-rays" ? videoMatte : matte)) ||
 				(requiresBodyPose({ profile }) && !body) ||
 				(requiresBodyCamera({ profile }) && !haveFace)
 			)
@@ -243,7 +262,12 @@ export function openVisionSession({
 	const options = { width, height, signal: lifecycle.signal, values };
 	const sampling = matteOptions({ profile });
 	const layout = profile.requiresMatte
-		? portraitLayout({ width, height, short: sampling.short })
+		? portraitLayout({
+				width,
+				height,
+				short: sampling.short,
+				video: sampling.backend === "portrait-video",
+			})
 		: undefined;
 	let focus: ReturnType<typeof startFocus> | undefined;
 	let face:
