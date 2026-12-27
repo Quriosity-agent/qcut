@@ -1,3 +1,4 @@
+import { coinLayers } from "./portrait-coins.js";
 import { pinkBackground } from "./portrait-background.js";
 import { paperCutLayers } from "./portrait-paper-cut.js";
 import { heartLayers } from "./portrait-hearts.js";
@@ -22,6 +23,7 @@ import { fragment } from "./seek-graph.js";
 import type { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
 
 interface Options {
+	mesh?: Buffer;
 	readFace?: () => FacePropSample | null;
 	profile: (typeof PORTRAIT_LUMI)[number];
 	width: number;
@@ -33,6 +35,7 @@ interface Options {
 }
 export function portraitLumiGraph({
 	profile,
+	mesh,
 	width,
 	height,
 	values,
@@ -54,6 +57,17 @@ export function portraitLumiGraph({
 	const graph = layerGraph({ width, height });
 	const { layout } = profile;
 	const read = layerAnimation({ animation: script });
+	if (layout === "coins")
+		return coinLayers({
+			mesh,
+			graph,
+			width,
+			height,
+			shaders,
+			streams: profile.streams,
+			values,
+			read,
+		});
 	if (layout === "pink")
 		return pinkBackground({
 			graph,
