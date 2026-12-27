@@ -14,6 +14,7 @@ from filter_skin_worker import HEADER, input_frames
 
 MODELS = {
     "portrait": ("portrait-v15.onnx", 830131, "1aeb567d9d42a363fcc37ecb34c0f9f49aaf453c3f5d7e251bea9f87a3c017be"),
+    "portrait-video": ("model.onnx", 8355515, "9ae521e617c72b2f28ffca88ae2a39ff411783971652ead7f3883507f79ff60d"),
     "sky": ("skyseg.onnx", 175997079, "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39"),
 }
 RGB_MEAN = np.array([.485, .456, .406], np.float32)
@@ -24,15 +25,20 @@ def load_session(*, kind, path, with_features=False):
     name, size, digest = MODELS[kind]
     model = Path(path) / name
     if model.is_symlink() or not model.is_file() or model.stat().st_size != size:
+        if kind == "portrait-video":
+            raise ValueError("Install Video Portrait Masks for Effects in Local Models")
         raise ValueError("Install Portrait and Sky Masks in Local Models")
     with model.open("rb") as handle:
         data = handle.read(size + 1)
     if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("scene model identity mismatch")
-    if with_features:
+    if kind == "portrait-video":
+        from filter_video_matte import dynamic_graph
+        data = dynamic_graph(data=data)
+    elif with_features:
         data = expose_features(model=data)
     options = ort.SessionOptions()
-    options.intra_op_num_threads = 4 if kind == "sky" else 2
+    options.intra_op_num_threads = {"sky": 4, "portrait-video": 3}.get(kind, 2)
     return ort.InferenceSession(data, options, providers=["CPUExecutionProvider"])
 
 
@@ -57,6 +63,9 @@ class SceneSegmenter:
             if short != 360:
                 raise ValueError("expected 360 portrait effect sampling")
             kind = "portrait"
+        video = kind == "portrait-video"
+        if video and short != 360:
+            raise ValueError("expected 360 video portrait sampling")
         if kind not in MODELS or short not in ((320,) if kind == "sky" else (128, 192, 360)):
             raise ValueError("unsupported scene sampling profile")
         if cv2.__version__ != "4.12.0":
@@ -64,6 +73,10 @@ class SceneSegmenter:
         cv2.setNumThreads(1)
         head = load_head(path=path) if kind == "portrait" and (effect or short == 128) else None
         self.session = load_session(kind=kind, path=path, with_features=head is not None)
+        if video:
+            from filter_video_matte import VideoMatte
+            self.portrait = VideoMatte(session=self.session)
+            return
         self.portrait = (PortraitSequence(session=self.session, short=short, head=head, single_pass=effect)
                          if kind == "portrait" else None)
 
