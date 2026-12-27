@@ -1,8 +1,4 @@
-import {
-	camcorderDetail,
-	camcorderDiffusion,
-	camcorderEdge,
-} from "./camcorder-detail.js";
+import { camcorderDetail, camcorderBloom } from "./camcorder-detail.js";
 import { ccdHighlights } from "./ccd-highlight.js";
 import {
 	layerShader,
@@ -179,35 +175,6 @@ function ccdSensor({
 	});
 }
 
-function ccdDiffusion({ graph, shaders, layer }: Plan & { layer: number }) {
-	const [edge, blur, merge, finish, edgeVertex, blurVertex] = shaders.slice(12);
-	const edgeTex = camcorderEdge({
-		graph,
-		layer,
-		edge,
-		blur,
-		edgeVertex,
-		blurVertex,
-	});
-	const edgedTex = graph.stage({
-		source: fragment({ bytes: merge }),
-		inputs: { baseTex: layer, edgeTex },
-		uniforms: { edgeInt: 1.5, cutoff: 0.8, bloomInt: 4 },
-	});
-	const bluredTex = camcorderDiffusion({
-		graph,
-		layer: edgedTex,
-		blur,
-		blurVertex,
-		radius: 3,
-	});
-	return graph.stage({
-		source: fragment({ bytes: finish }),
-		inputs: { baseTex: layer, edgedTex, bluredTex },
-		uniforms: { softenInt: 0.6, sharpenInt: 1, geInt: 1, u_alpha: 0.4 },
-	});
-}
-
 export function lowCcdGraph({
 	width,
 	height,
@@ -225,7 +192,11 @@ export function lowCcdGraph({
 		texture,
 		filter,
 	});
-	const layer = ccdDiffusion({ graph, shaders, layer: original });
+	const layer = camcorderBloom({
+		graph,
+		shaders: shaders.slice(12, 18),
+		layer: original,
+	});
 	const rays = ccdHighlights({
 		graph,
 		width,
