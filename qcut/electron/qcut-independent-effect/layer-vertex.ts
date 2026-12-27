@@ -76,15 +76,24 @@ function arrayStart({
 	return header + 12;
 }
 
-// Only pinned XY/UV planes with sixteen floats per vertex use this layout.
-export function planeGeometry({ bytes }: { bytes: Buffer }): Geometry {
+export function indexedMeshData({
+	bytes,
+	stride,
+	maxVertices = 65536,
+	maxIndices = 1048576,
+}: {
+	bytes: Buffer;
+	stride: 16 | 17 | 29;
+	maxVertices?: number;
+	maxIndices?: number;
+}) {
 	const start = arrayStart({ bytes, tag: "6e587acf18000000", offset: 0 });
-	const vertices = bytes.readUInt32LE(start - 4) / 16;
-	const end = start + vertices * 64;
+	const vertices = bytes.readUInt32LE(start - 4) / stride;
+	const end = start + vertices * stride * 4;
 	if (
 		!Number.isInteger(vertices) ||
 		vertices < 3 ||
-		vertices > 65536 ||
+		vertices > maxVertices ||
 		end > bytes.length
 	)
 		throw new RangeError("Invalid effect vertex buffer.");
@@ -97,7 +106,7 @@ export function planeGeometry({ bytes }: { bytes: Buffer }): Geometry {
 	if (
 		!count ||
 		count % 3 ||
-		count > 1048576 ||
+		count > maxIndices ||
 		indexStart + count * 2 > bytes.length
 	)
 		throw new RangeError("Invalid effect triangle count.");
@@ -106,6 +115,12 @@ export function planeGeometry({ bytes }: { bytes: Buffer }): Geometry {
 		if (indices.readUInt16LE(j) >= vertices)
 			throw new RangeError("Invalid effect vertex index.");
 	}
+	return { start, vertices, indices };
+}
+
+// Only pinned XY/UV planes with sixteen floats per vertex use this layout.
+export function planeGeometry({ bytes }: { bytes: Buffer }): Geometry {
+	const { start, vertices, indices } = indexedMeshData({ bytes, stride: 16 });
 	const points = Buffer.alloc(vertices * 16);
 	for (let j = 0; j < vertices; j++) {
 		const at = start + j * 64;
