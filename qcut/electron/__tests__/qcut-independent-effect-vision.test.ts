@@ -798,6 +798,7 @@ describe("independent visual effects", () => {
 			profile.kind === "portrait-ribbon" ||
 			profile.kind === "portrait-pencil" ||
 			profile.kind === "portrait-entrance" ||
+			(profile.kind === "portrait-lumi" && profile.layout === "coins") ||
 			(profile.kind === "portrait-camera" && profile.layout === "slide") ||
 			(profile.kind === "portrait-clone" && profile.short === 128) ||
 			((profile.kind === "portrait-pulse" ||
