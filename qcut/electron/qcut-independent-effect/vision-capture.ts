@@ -1,4 +1,5 @@
 import type { BaseAlignment } from "./effect-landmarks.js";
+import { cameraSkinOptions, usesCameraSkin } from "./camera-skin.js";
 import type { AvatarProfile } from "./avatar-material.js";
 import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 import type { LUMI_FACE_PROFILES } from "./lumi-face-presets.js";
@@ -70,6 +71,7 @@ export function sceneProjection({
 export function usesPortraitLandmarks({ profile }: { profile: VisionProfile }) {
 	return (
 		(profile.kind === "portrait-eraser" && profile.layout === "paper") ||
+		profile.kind === "portrait-bokeh" ||
 		profile.kind === "portrait-echo-trail" ||
 		profile.kind === "face-card" ||
 		(profile.kind === "portrait-lumi" && profile.layout === "hearts")
@@ -95,6 +97,7 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 }
 
 export function matteOptions({ profile }: { profile: VisionProfile }) {
+	if (usesCameraSkin(profile)) return cameraSkinOptions();
 	if (
 		profile.kind === "portrait-shadow" ||
 		profile.kind === "portrait-liquid" ||
