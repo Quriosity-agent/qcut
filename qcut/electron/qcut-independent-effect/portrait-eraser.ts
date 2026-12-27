@@ -1,7 +1,10 @@
-import type { LayerGraph } from "./layer-composition.js";
+import type { LayerGraph, FrameTime } from "./layer-composition.js";
 import { screenParams } from "./seek-edge-pass.js";
 import { fragment } from "./seek-graph.js";
 
+interface Removal {
+	opacity: (frame: FrameTime) => number;
+}
 interface Size {
 	width: number;
 	height: number;
@@ -28,6 +31,8 @@ export function eraseForeground({
 	quality,
 	stretch,
 	softness = 1,
+	singleFill = false,
+	removal,
 }: Size & {
 	graph: LayerGraph;
 	shaders: readonly Buffer[];
@@ -36,6 +41,12 @@ export function eraseForeground({
 	quality: number;
 	stretch: number;
 	softness?: number;
+	singleFill?: boolean;
+	removal?: Removal &
+		(
+			| { texture: number; hasMatte: () => boolean }
+			| { texture?: never; hasMatte?: never }
+		);
 }) {
 	const maskSize = eraserResolution({ width, height, ratio: quality });
 	const fillSize = eraserResolution({ width, height, ratio: stretch });
@@ -47,11 +58,15 @@ export function eraseForeground({
 		inputs: { u_mattingTex: matte },
 		uniforms: { u_ScreenParams },
 	});
+	const textureRemoval = removal?.texture === undefined ? undefined : removal;
 	const expanded = graph.stage({
 		...maskSize,
-		source: sources[2],
+		source: removal
+			? fragment({ bytes: shaders[2], replace: { u_opacity: "qClock.x" } })
+			: sources[2],
+		clock: removal ? (frame) => [removal.opacity(frame)] : undefined,
 		inputs: { _MainTex: horizontal },
-		uniforms: { u_ScreenParams, u_opacity: 1 },
+		uniforms: { u_ScreenParams, ...(removal ? {} : { u_opacity: 1 }) },
 	});
 	function erode({ layer }: { layer: number }) {
 		const row = graph.stage({
@@ -67,8 +82,8 @@ export function eraseForeground({
 			uniforms: {},
 		});
 	}
-	const middle = erode({ layer: expanded });
-	const inner = erode({ layer: middle });
+	const middle = singleFill ? expanded : erode({ layer: expanded });
+	const inner = singleFill ? expanded : erode({ layer: middle });
 	const weighted = graph.stage({
 		...maskSize,
 		source: sources[3],
@@ -142,11 +157,29 @@ export function eraseForeground({
 		});
 		return graph.stage({
 			...(final ? { width, height } : fillSize),
-			source: sources[4],
-			inputs: { _MainTex: h, u_inputRT: final ? source : layer },
-			uniforms: { u_step: y, flag: Number(final) },
+			source:
+				final && textureRemoval
+					? fragment({ bytes: shaders[4], replace: { hasMatting: "qClock.x" } })
+					: sources[4],
+			clock:
+				final && textureRemoval
+					? () => [Number(textureRemoval.hasMatte())]
+					: undefined,
+			inputs: {
+				_MainTex: h,
+				u_inputRT: final ? source : layer,
+				...(textureRemoval && final ? { oriInputTex: source } : {}),
+			},
+			uniforms: {
+				u_step: y,
+				flag: Number(final),
+				...(textureRemoval && final
+					? { effects_adjust_texture: textureRemoval.texture }
+					: {}),
+			},
 		});
 	}
+	if (singleFill) return filled;
 	const outer = diffuse({
 		layer: filled,
 		mask: expanded,
