@@ -173,6 +173,8 @@ import { SEEK_ANALOG_PRESETS } from "./seek-analog-presets.js";
 import type { AnalogKind } from "./seek-analog.js";
 import { SEEK_CAMERA_FLASH } from "./seek-camera-flash-presets.js";
 import type { CameraFlashKind } from "./seek-camera-flash.js";
+import { SEEK_ZOOM_CAMERA } from "./seek-zoom-camera-presets.js";
+import type { ZoomCameraKind } from "./seek-zoom-camera.js";
 import type { WipeKind } from "./layer-wipe.js";
 import {
 	SEEK_RECORDER_PRESETS,
@@ -368,6 +370,7 @@ export interface SeekPreset extends PresetControls {
 		| LumiLuaKind
 		| AnalogKind
 		| CameraFlashKind
+		| ZoomCameraKind
 		| SeekParticleKind
 		| SeekLightKind
 		| RetroKind
@@ -401,6 +404,7 @@ export interface SeekPreset extends PresetControls {
 	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
+	...SEEK_ZOOM_CAMERA,
 	...SEEK_CAMERA_FLASH,
 	...SEEK_ANALOG_PRESETS,
 	...LAYER_WIPE_PRESETS,
