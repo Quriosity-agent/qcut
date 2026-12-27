@@ -26,7 +26,10 @@ const request = ({ seconds }: { seconds: number }) => ({
 });
 
 const calibration = vi.hoisted(() => vi.fn(() => false));
-vi.mock("../qcut-independent-effect/effect-landmarks.js", () => ({
+vi.mock("../qcut-independent-effect/effect-landmarks.js", async (original) => ({
+	...(await original<
+		typeof import("../qcut-independent-effect/effect-landmarks.js")
+	>()),
 	landmarkPaths: () => undefined,
 	alignmentPaths: () => undefined,
 	hasSceneCamera: calibration,
