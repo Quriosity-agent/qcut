@@ -17,21 +17,9 @@ import { faceLayerKeyframes } from "./lumi-face-keyframes.js";
 import type { LumiFaceProfile } from "./lumi-face-profile.js";
 import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 
-type Profile = Exclude<
+type Profile = Extract<
 	(typeof FACE_PROP_PROFILES)[number],
-	{
-		kind:
-			| "face-echo"
-			| "face-caption"
-			| "face-warp"
-			| "face-liquify"
-			| "face-panel"
-			| "face-eyes"
-			| "face-rig"
-			| "face-mask"
-			| "face-tint"
-			| "face-scene";
-	}
+	{ kind: "seek-face" | "face-prop" }
 >;
 
 export interface FacePropSample {
@@ -39,6 +27,7 @@ export interface FacePropSample {
 	secondary?: FacePropSample;
 	peers?: readonly FacePropSample[];
 	contour?: Buffer;
+	fitted?: { positions: Buffer; mouth: Buffer };
 	/** Landmarks, a dense face surface or concatenated eye surfaces in top-left pixels. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
 	landmarks?: FacePropSample["points"];
