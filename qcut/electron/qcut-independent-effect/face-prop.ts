@@ -6,6 +6,7 @@ import { eyeAssets, openEyeMaterial } from "./eye-material.js";
 import { openTint, tintAssets } from "./face-tint.js";
 import { drawMagnifier } from "./face-magnifier.js";
 import { checkProfiles, type EffectSelection } from "./availability.js";
+import { panelResources } from "./panel-packet.js";
 import { liquifyAssets } from "./liquify-assets.js";
 import { faceAlignment } from "./vision-capture.js";
 import { hasSceneCamera, landmarkPaths } from "./effect-landmarks.js";
@@ -113,6 +114,11 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			)
 				return;
 			if (profile.kind === "face-liquify") {
+				if (
+					profile.overlay === "wilt" &&
+					!panelResources({ root: landmarkPaths()?.root })
+				)
+					return;
 				if (!(await liquifyAssets({ profile }))) return;
 				if (!profile.overlay) return profile.effectId;
 			}
