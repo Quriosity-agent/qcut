@@ -1,3 +1,5 @@
+import { heartLayers } from "./portrait-hearts.js";
+import type { FacePropSample } from "./face-prop-transform.js";
 import { flightExposure } from "./layer-flight-exposure.js";
 import { cloudLayers, lightningLayers } from "./portrait-weather.js";
 import { primedClipFrame } from "./clip-clock.js";
@@ -13,11 +15,12 @@ import {
 	trimmedCycle,
 } from "./layer-session.js";
 import { remap } from "./plate.js";
-import { screenParams } from "./seek-edge-pass.js";
+import { sequenceCrop } from "./layer-sequence-crop.js";
 import { fragment } from "./seek-graph.js";
 import type { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
 
 interface Options {
+	readFace?: () => FacePropSample | null;
 	profile: (typeof PORTRAIT_LUMI)[number];
 	width: number;
 	height: number;
@@ -34,6 +37,7 @@ export function portraitLumiGraph({
 	frameRate,
 	shaders,
 	script,
+	readFace,
 }: Options) {
 	if (
 		!Number.isFinite(frameRate) ||
@@ -57,18 +61,30 @@ export function portraitLumiGraph({
 	] = values;
 	const speed =
 		profile.slider === "effects_adjust_speed"
-			? layerSpeed({ speed: primary })
+			? layerSpeed({ speed: layout === "hearts" ? values[0] : primary })
 			: 1;
 	const elapsed = ({ seconds }: { seconds: number }) =>
 		layerElapsed({ seconds, speed });
 	const cycle =
 		layout === "clouds"
 			? 4 - loopTrim
-			: layout === "grunge" || layout === "roses"
+			: layout === "grunge" || layout === "roses" || layout === "hearts"
 				? trimmedCycle
 				: 3;
 	const time = ({ seconds }: { seconds: number }) =>
 		layout === "curtains" ? Math.min(3, seconds) : elapsed({ seconds }) % cycle;
+	if (layout === "hearts")
+		return heartLayers({
+			graph,
+			width,
+			height,
+			script,
+			shaders,
+			streams: profile.streams,
+			time,
+			read,
+			readFace,
+		});
 	function indices({ seconds }: { seconds: number }) {
 		if (!Number.isFinite(seconds) || seconds < 0)
 			throw new RangeError("Invalid portrait time.");
@@ -128,7 +144,6 @@ export function portraitLumiGraph({
 		);
 		return { clips, streams };
 	}
-	const u_ScreenParams = screenParams({ width, height });
 	// The source size is zero at startup. The original crop samples the last row.
 	const input =
 		layout === "fire"
@@ -188,25 +203,17 @@ export function portraitLumiGraph({
 		const scale = fire ? size * 2 : pose.scale * zoom;
 		const px = fire ? x : pose.x;
 		const py = fire ? y : pose.y;
-		return graph.stage({
-			source: fragment({ bytes: shaders[layout === "curtains" ? 4 : 3] }),
-			inputs: { u_seqTexture: -2 - index },
-			uniforms: {
-				u_yFlip: 1,
-				u_convertAlpha: 0,
-				u_ScreenParams,
-				u_scale: [scale, scale],
-				u_rotation: 0,
-				u_position: [Math.fround(px) - 0.5, Math.fround(py) - 0.5],
-				u_pivot: [
-					Math.fround(pose.pivotX) - 0.5,
-					Math.fround(pose.pivotY) - 0.5,
-				],
-				u_seqTexSize: [dimension, sourceHeight],
-				u_cropType: 1,
-				u_edgeType: edgeType,
-				u_opacity: opacity,
-			},
+		return sequenceCrop({
+			graph,
+			bytes: shaders[layout === "curtains" ? 4 : 3],
+			width,
+			height,
+			input: -2 - index,
+			dimension,
+			sourceHeight,
+			edgeType,
+			pose: { x: px, y: py, pivotX: pose.pivotX, pivotY: pose.pivotY, scale },
+			opacity,
 		});
 	};
 	switch (layout) {
