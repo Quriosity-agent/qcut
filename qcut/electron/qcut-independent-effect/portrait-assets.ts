@@ -68,7 +68,7 @@ export async function portraitMaterial({
 			? load(profile.timeline)
 			: true,
 		"controller" in profile ? load(profile.controller) : true,
-		profile.kind === "portrait-angel" ? load(profile.mesh) : undefined,
+		"mesh" in profile ? load(profile.mesh) : undefined,
 		"warp" in profile
 			? warpAssets({
 					profile: { ...profile.warp, effectId, packageHash },
