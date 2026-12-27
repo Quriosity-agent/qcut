@@ -1,4 +1,4 @@
-import { cameraCube } from "./camera-skin.js";
+import { cameraCube, cameraSkinBackend } from "./camera-skin.js";
 import { paperCutImages } from "./portrait-paper-cut.js";
 import { warpAssets } from "./warp-asset.js";
 import { hasLayerClips } from "./layer-video.js";
@@ -17,6 +17,8 @@ export async function portraitMaterial({
 	canvas?: { width: number; height: number };
 	signal?: AbortSignal;
 }) {
+	if ("requiresSkin" in profile && profile.requiresSkin && !cameraSkinBackend())
+		return null;
 	const { effectId, packageHash } = profile;
 	const load = ({
 		segments,
