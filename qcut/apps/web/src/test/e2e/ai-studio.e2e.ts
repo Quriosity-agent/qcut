@@ -1,7 +1,52 @@
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { expect } from "@playwright/test";
 import { isolatedElectronTest as test } from "./helpers/isolated-electron-fixture";
+
+test("the built CLI opens a cloud project and stops targeting it on exit", async ({
+	electronApp,
+	apiPort,
+	stateHome,
+}) => {
+	const cloudProjectId = "603df4c4-e13c-44f7-996a-26aa9d3f9c76";
+	const page = await electronApp.firstWindow();
+	await page.getByTestId("ai-studio-link").waitFor();
+	await electronApp.evaluate(({ session }) => {
+		session
+			.fromPartition("persist:qcut-ai-studio")
+			.protocol.handle("https", () => new Response("fixture"));
+	});
+	const studio = async (...args: string[]) => {
+		const { stdout } = await promisify(execFile)(
+			process.execPath,
+			[
+				"dist/electron/native-pipeline/cli/cli.js",
+				"studio",
+				...args,
+				"--port",
+				String(apiPort),
+				"--json",
+				"--flat",
+			],
+			{ env: { ...process.env, XDG_STATE_HOME: stateHome } }
+		);
+		return JSON.parse(stdout);
+	};
+	expect(await studio("current")).toMatchObject({
+		visible: false,
+		cloudProjectId: null,
+	});
+	await studio("open", "--cloud-project-id", cloudProjectId);
+	await expect
+		.poll(() => studio("current"))
+		.toMatchObject({ visible: true, page: "canvas", cloudProjectId });
+	await page.getByTestId("ai-studio-projects").click();
+	await expect
+		.poll(() => studio("current"))
+		.toMatchObject({ visible: false, cloudProjectId: null });
+});
 
 test("AI Studio isolates the guest, preserves work and downloads a result", async ({
 	electronApp,
