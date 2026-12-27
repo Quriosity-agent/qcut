@@ -57,13 +57,18 @@ import { historyStep } from "./seek-graph.js";
 import { hasTextureSequences, openTextureSequences } from "./seek-stream.js";
 import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
 
+import { reversalImages } from "./portrait-reversal.js";
+import { portraitCameraGraph } from "./portrait-camera.js";
+
 type Portrait = (typeof PORTRAIT_PROFILES)[number];
 
 export async function portraitMaterial({
 	profile,
 	signal,
+	canvas,
 }: {
 	profile: Portrait;
+	canvas?: { width: number; height: number };
 	signal?: AbortSignal;
 }) {
 	const { effectId, packageHash } = profile;
@@ -85,11 +90,15 @@ export async function portraitMaterial({
 			signal,
 		});
 	const images =
-		profile.kind === "aura"
-			? [{ ...profile.noise, width: 125, height: 125 }]
-			: "images" in profile
-				? profile.images
-				: [];
+		profile.kind === "portrait-camera" &&
+		profile.layout === "reversal" &&
+		canvas
+			? reversalImages({ ...canvas, images: profile.images })
+			: profile.kind === "aura"
+				? [{ ...profile.noise, width: 125, height: 125 }]
+				: "images" in profile
+					? profile.images
+					: [];
 	const [
 		script,
 		shaders,
@@ -164,7 +173,7 @@ export async function openPortrait({
 	readFace?: () => FacePropSample | null;
 }) {
 	const [assets, file] = await Promise.all([
-		portraitMaterial({ profile, signal }),
+		portraitMaterial({ profile, signal, canvas: { width, height } }),
 		lumiBinary(),
 	]);
 	if (!assets) throw new Error("Missing or invalid portrait effect material.");
@@ -343,6 +352,9 @@ export async function openPortrait({
 				})
 			: undefined;
 	const graph =
+		(profile.kind === "portrait-camera"
+			? portraitCameraGraph({ ...options, profile, frameRate })
+			: undefined) ??
 		split ??
 		pass ??
 		stroke ??
@@ -365,6 +377,10 @@ export async function openPortrait({
 			})
 		)
 	);
+	if (profile.kind === "portrait-camera" && profile.layout === "reversal") {
+		// Only the outer frame is a premultiplied plate. The film grain uses straight RGB.
+		premultiplyRgba({ pixels: pixels.slice(-1), rounding: "byte" });
+	}
 	if (profile.kind === "portrait-stroke" && profile.layout === "ink")
 		premultiplyInk({ pixels });
 	if (
