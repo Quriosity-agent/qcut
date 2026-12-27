@@ -1,4 +1,4 @@
-import { glowBlur } from "./layer-bloom.js";
+import { bloom } from "./layer-bloom.js";
 import { motionShutter } from "./layer-shutter.js";
 import { layerAnimation } from "./layer-animation.js";
 import { layerGraph, type FrameTime } from "./layer-composition.js";
@@ -10,47 +10,6 @@ import type { CardPlan } from "./layer-cards.js";
 export type CardGlowKind = (typeof LAYER_CARDS_GLOW_PRESETS)[number]["kind"];
 export function isCardGlow(kind: string): kind is CardGlowKind {
 	return LAYER_CARDS_GLOW_PRESETS.some((p) => p.kind === kind);
-}
-type Channel = (frame: FrameTime) => number;
-function bloom({
-	graph,
-	session,
-	stages: [, mask, x, y, blend],
-	input,
-	radius,
-	threshold,
-	intensity,
-}: CardPlan & {
-	input: number;
-	radius: number;
-	threshold: Channel;
-	intensity: Channel;
-}) {
-	const layer = glowBlur({
-		graph,
-		session,
-		mask,
-		x,
-		y,
-		input,
-		radius,
-		threshold,
-	});
-	return graph.stage({
-		source: fragment({
-			bytes: blend,
-			replace: { u_Threshold: "qClock.x", u_Intensity: "qClock.y" },
-		}),
-		inputs: { u_InputTexture: input, u_BlurTexture: layer },
-		uniforms: {
-			u_GlowChannels: 0,
-			u_ShowMode: 2,
-			u_ColorA: [0, 0, 0],
-			u_ColorB: [1, 1, 1],
-			u_Combine: 1,
-		},
-		clock: (f) => [threshold(f), intensity(f)],
-	});
 }
 function adjusted({
 	graph,
@@ -94,9 +53,8 @@ function animeHalo({ graph, screen, session, stages }: CardPlan) {
 	});
 	const output = bloom({
 		graph,
-		screen,
 		session,
-		stages,
+		stages: stages.slice(1),
 		input,
 		radius: 20,
 		threshold,
@@ -180,9 +138,8 @@ function springHalo({ graph, screen, session, stages }: CardPlan) {
 	});
 	const glow = bloom({
 		graph,
-		screen,
 		session,
-		stages,
+		stages: stages.slice(1),
 		input,
 		radius: 50,
 		threshold: () => 0.63,
