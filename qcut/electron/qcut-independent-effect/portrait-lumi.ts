@@ -1,3 +1,4 @@
+import { paperCutLayers } from "./portrait-paper-cut.js";
 import { heartLayers } from "./portrait-hearts.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { flightExposure } from "./layer-flight-exposure.js";
@@ -52,6 +53,16 @@ export function portraitLumiGraph({
 	const graph = layerGraph({ width, height });
 	const { layout } = profile;
 	const read = layerAnimation({ animation: script });
+	if (layout === "paper-cut")
+		return paperCutLayers({
+			graph,
+			width,
+			height,
+			shaders,
+			script,
+			values,
+			read,
+		});
 	const [
 		primary = profile.defaultValue,
 		x = 0.5,
