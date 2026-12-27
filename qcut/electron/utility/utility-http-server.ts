@@ -25,6 +25,7 @@ import {
 import { makeRestrictedMetadataChangesThrough } from "../claude/handlers/claude-media-restricted-metadata.js";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createRouter, HttpError } from "../claude/utils/http-router.js";
+import { registerStudioRoutes } from "../claude/http/claude-http-studio-routes.js";
 import { claudeLog } from "../claude/utils/logger.js";
 import {
 	registerSharedRoutes,
@@ -729,6 +730,12 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	// ==========================================================================
 	// Navigator routes (project listing + editor navigation)
 	// ==========================================================================
+	registerStudioRoutes(router, {
+		current: () => requestFromMain("studio:current", {}),
+		open: (options) =>
+			requestFromMain("studio:open", options, { timeoutMs: 25_000 }),
+	});
+
 	router.get("/api/claude/navigator/projects", async () => {
 		return await withTimeout(
 			requestFromMain("get-projects", {}),

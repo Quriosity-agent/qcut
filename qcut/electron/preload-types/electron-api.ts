@@ -143,6 +143,7 @@ export interface ElectronAPI
 		JianyingSameProfileWritebackPreloadAPI,
 		JianyingProjectExportPreloadAPI {
 	platform: NodeJS.Platform;
+	aiStudio: import("../ai-studio/contract").AiStudioAPI;
 	isElectron: boolean;
 	jianyingCover?: import("../jianying-cover/jianying-cover-contract").JianyingCoverAPI;
 

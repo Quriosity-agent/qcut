@@ -56,6 +56,7 @@ import {
 	registerMainWindowFactory,
 } from "./main-window-recovery.js";
 import { watchEditorRenderer } from "./editor-renderer-watch.js";
+import { attachAiStudio } from "./ai-studio/view.js";
 import {
 	reopenProjectAfterUpdate,
 	trackOpenProject,
@@ -781,6 +782,7 @@ function createWindow(): void {
 		},
 	});
 	attachConsoleCapture({ window: mainWindow });
+	attachAiStudio({ window: mainWindow });
 
 	// Size window to 80% of the screen and center it
 	try {

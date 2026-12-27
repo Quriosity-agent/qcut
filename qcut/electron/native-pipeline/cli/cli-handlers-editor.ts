@@ -60,6 +60,7 @@ import {
 import { resolveEditorInstance } from "./instance-selection.js";
 import { ensureEditorProjectReady } from "../editor/editor-project-readiness.js";
 import { runEditorDemo } from "./editor-demo-run.js";
+import { handleStudioCommand } from "../editor/editor-handlers-studio.js";
 import {
 	moveScreenshot,
 	resolveScreenshotOutputPath,
@@ -292,6 +293,9 @@ export async function handleEditorCommand(
 	const module = parts[1];
 
 	try {
+		if (module === "studio") {
+			return await handleStudioCommand({ client, options, signal });
+		}
 		if (module === "jianying-transition") {
 			return await handleJianyingTransitionCommand({ options, signal });
 		}
