@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from detection_resize import resize_bgr
+from detection_resize import _axis, resize_bgr
 
 
 class DetectorResizeTests(unittest.TestCase):
@@ -18,6 +18,22 @@ class DetectorResizeTests(unittest.TestCase):
         # Native table weights at these rows are 23, 53, 83, 113 of 128.
         np.testing.assert_array_equal(output[[1, 3, 5, 7], 0, 0], [209, 149, 89, 29])
         np.testing.assert_array_equal(output[:, :, 2], 127)
+
+    def test_cached_axes_preserve_two_rounding_steps_on_strided_frames(self):
+        rng = np.random.default_rng(7)
+        pixels = rng.integers(0, 256, (31, 53, 4), dtype=np.uint8)[::-1, :, 2::-1]
+        pixels[1::2, :, 0] = 255
+        for size in [(17, 43), (53, 31), (101, 17), (17, 43)]:
+            x, _, u = _axis(source_extent=53, target_extent=size[0])
+            y, _, v = _axis(source_extent=31, target_extent=size[1])
+            self.assertTrue(all(not table.flags.writeable for table in (x, y, u, v)))
+            source = pixels.astype(np.int64)
+            rows = ((source[:, x] * (128 - u)[None, :, None] + source[:, x + 1] * u[None, :, None]) >> 7)
+            expected = (rows[y] * (128 - v)[:, None, None] + rows[y + 1] * v[:, None, None]) >> 7
+            output = resize_bgr(pixels=pixels, size=size)
+            self.assertEqual(output.dtype, np.uint8)
+            np.testing.assert_array_equal(output, expected)
+            pixels[:] = 255 - pixels
 
     def test_edges_replicate_when_upscaling(self):
         pixels = np.array([[[0, 10, 20], [100, 110, 120]],
