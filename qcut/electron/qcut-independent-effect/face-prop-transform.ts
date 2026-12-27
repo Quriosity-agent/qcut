@@ -17,26 +17,17 @@ import { faceLayerKeyframes } from "./lumi-face-keyframes.js";
 import type { LumiFaceProfile } from "./lumi-face-profile.js";
 import type { FACE_PROP_PROFILES } from "./face-prop-presets.js";
 
-type Profile = Exclude<
+type Profile = Extract<
 	(typeof FACE_PROP_PROFILES)[number],
-	{
-		kind:
-			| "face-echo"
-			| "face-caption"
-			| "face-warp"
-			| "face-liquify"
-			| "face-panel"
-			| "face-eyes"
-			| "face-rig"
-			| "face-mask"
-			| "face-tint"
-			| "face-scene";
-	}
+	{ kind: "seek-face" | "face-prop" }
 >;
 
 export interface FacePropSample {
 	trackId?: number;
 	secondary?: FacePropSample;
+	peers?: readonly FacePropSample[];
+	contour?: Buffer;
+	fitted?: { positions: Buffer; mouth: Buffer };
 	/** Landmarks, a dense face surface or concatenated eye surfaces in top-left pixels. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
 	landmarks?: FacePropSample["points"];
@@ -47,7 +38,6 @@ export interface FacePropSample {
 	/** One top-down byte per mask pixel, 255 for foreground. */
 	matte?: Uint8Array;
 }
-
 interface Camera {
 	axes: Basis;
 	origin: Vec;
@@ -63,7 +53,6 @@ export interface Layout {
 	shift?: [number, number];
 	opacity?: number;
 }
-
 interface Canvas {
 	width: number;
 	height: number;
@@ -71,7 +60,7 @@ interface Canvas {
 
 const focalRatio = 16 / 9;
 
-function cameraProjection({
+export function cameraProjection({
 	width,
 	height,
 	cameraScaleY = 1,
@@ -271,7 +260,7 @@ function layout({
 }
 
 // Inverse of the projected sprite plane. The sign of homogeneous depth rejects back projections.
-function inversePlane({
+export function inversePlane({
 	columns: [[a, d, g], [b, e, h], [c, f, i]],
 }: {
 	columns: Basis;

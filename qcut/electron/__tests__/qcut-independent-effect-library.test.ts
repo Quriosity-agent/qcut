@@ -14,12 +14,12 @@ import { tmpdir } from "node:os";
 const { categories, effects } = independentEffectLibrary();
 describe("versioned effect discovery", () => {
 	it("keeps video assets and color ramps opt-in without affecting built-ins", () => {
-		expect(effects.length).toBe(859);
+		expect(effects.length).toBe(944);
 		expect(new Set(effects.map((item) => item.effectId)).size).toBe(
 			effects.length
 		);
 		expect(effects.filter((item) => item.supported)).toHaveLength(74);
-		expect(effects.filter((item) => item.access === "vip")).toHaveLength(513);
+		expect(effects.filter((item) => item.access === "vip")).toHaveLength(584);
 		for (const item of effects) {
 			expect(item.installed).toBe(item.supported);
 			expect(item.requiresAlgorithm).toBe(false);
@@ -34,6 +34,43 @@ describe("versioned effect discovery", () => {
 				independentEffectProfile({ ...item, packageHash: "mismatch" })
 			).toThrow(/Unsupported/);
 		}
+	});
+	it("resolves each catalog entry and keeps its controls usable by key", () => {
+		for (const effect of effects) {
+			const { effectId, resourceId, packageHash, name, adjustParameters } =
+				effect;
+			const profile = independentEffectProfile(effect);
+			expect(profile).toMatchObject({
+				effectId,
+				resourceId,
+				packageHash,
+				name,
+			});
+			const keys = new Set(adjustParameters.map(({ key }) => key));
+			expect(keys.size, name).toBe(adjustParameters.length);
+			for (const { key, minimum, maximum, defaultValue } of adjustParameters) {
+				expect(defaultValue, name + " " + key).toBeGreaterThanOrEqual(minimum);
+				expect(defaultValue, name + " " + key).toBeLessThanOrEqual(maximum);
+			}
+		}
+	});
+	it.each([
+		{ effectId: "7399496114153590050", category: "7730", panel: "effects2" },
+		{ effectId: "7399492311949774132", category: "7729", panel: "effects2" },
+		{ effectId: "7399498915533294863", category: "32026", panel: "face-prop" },
+		{ effectId: "7399498147824667904", category: "34203", panel: "face-prop" },
+		{ effectId: "7399498090287254784", category: "34204", panel: "face-prop" },
+	])("places $effectId in the catalog panel and category", ({
+		effectId,
+		category,
+		panel,
+	}) => {
+		expect(
+			effects.find((effect) => effect.effectId === effectId)
+		).toMatchObject({
+			panel,
+			categoryIds: [category],
+		});
 	});
 	it("uses the native focus duration and split-screen panel", () => {
 		expect(

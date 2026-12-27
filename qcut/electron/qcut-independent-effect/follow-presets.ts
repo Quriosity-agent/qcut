@@ -1,3 +1,5 @@
+import { RETIME_PROFILES } from "./follow-retime-presets.js";
+import type { EffectAsset } from "./texture-asset.js";
 import type { SeekFaceProfile } from "./seek-face.js";
 export interface ImageFollowProfile
 	extends Omit<SeekFaceProfile, "rig" | "kind" | "streams" | "requiresMatte"> {
@@ -7,16 +9,18 @@ export interface ImageFollowProfile
 	choreography: { size: number; sha256: string };
 }
 
-interface Material {
-	segments: string[];
-	size: number;
-	sha256: string;
-}
 export type FollowProfile =
 	| ImageFollowProfile
+	| (Omit<ImageFollowProfile, "layout" | "choreography"> & {
+			layout: "retime";
+			choreography: EffectAsset;
+			animation: EffectAsset;
+			controllers: readonly EffectAsset[];
+			shaders: readonly EffectAsset[];
+	  })
 	| (Omit<ImageFollowProfile, "layout"> & {
 			layout: "push";
-			shaders: [Material, Material];
+			shaders: [EffectAsset, EffectAsset];
 	  });
 export const FOLLOW_PROFILES: readonly FollowProfile[] = [
 	{
@@ -167,4 +171,5 @@ export const FOLLOW_PROFILES: readonly FollowProfile[] = [
 				"7414dd0343a107f3bd2a23c48a3776ecc7b4711f3be05a2bbd352a9261dc7f7f",
 		},
 	},
+	...RETIME_PROFILES,
 ];

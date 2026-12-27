@@ -159,6 +159,24 @@ describe("model registry", () => {
 		});
 	});
 
+	it("pins the classical face basis as a verified support archive range", () => {
+		const entries = packEntries({ feature: "effect-fitting" });
+		expect(entries).toEqual([
+			{
+				"id": "effect-fitting-basis",
+				"sha256":
+					"6292792dc7c4550efeaadc32125df25bd3b36281e74e5d95a9e147fa3457c4c3",
+				"bytes": 525692,
+				"asset": "qcut-support.zip",
+				"member": "beauty/research/classical-fitting-v1.npz",
+				"offset": 14742,
+				"compressedBytes": 514367,
+			},
+		]);
+		expect(
+			registry.assets.find(({ name }) => name === entries[0].asset)?.tag
+		).toBe("converted-models-2026.12.22");
+	});
 	it("pins the avatar ONNX driver outside the detector pack", () => {
 		const entries = packEntries({ feature: "effect-avatar" });
 		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
@@ -175,6 +193,17 @@ describe("model registry", () => {
 			sha256: entry.sha256,
 			bytes: entry.bytes,
 		});
+	});
+
+	it("reuses the two-channel video matte without changing the photo pack", () => {
+		const entries = packEntries({ feature: "effect-matte" });
+		expect(entries).toMatchObject([
+			{ id: "onnx-9ae521e617", bytes: 8355515, format: "onnx" },
+		]);
+		expect(artifactName({ entry: entries[0] })).toBe("model.onnx");
+		expect(packEntries({ feature: "filter-scenes" })).not.toContainEqual(
+			entries[0]
+		);
 	});
 
 	it("exposes unique public summaries and pins bounded archive ranges", () => {

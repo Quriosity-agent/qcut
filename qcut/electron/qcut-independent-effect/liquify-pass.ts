@@ -1,3 +1,4 @@
+import { panelSubjects } from "./face-capture.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { controlPoints, liquifyPoints } from "./liquify-grid.js";
 import { actionStride, maxSteps, faceVertices } from "./liquify-assets.js";
@@ -150,9 +151,11 @@ export function liquifyPass({
 	triples,
 	source = 0,
 	surface = -1,
+	slots = 2,
 }: Layout & {
 	source?: number;
 	surface?: number;
+	slots?: 2 | 3;
 	graph: ReturnType<typeof layerGraph>;
 	indices: Uint16Array;
 	triples: Uint16Array;
@@ -166,7 +169,7 @@ export function liquifyPass({
 	};
 	let present = 0;
 	let original = source;
-	for (const slot of [0, 1]) {
+	for (let slot = 0; slot < slots; slot++) {
 		original = graph.stage({
 			vertex,
 			geometry,
@@ -184,9 +187,13 @@ export function liquifyPass({
 		});
 	}
 	function encode({ sample }: { sample: FacePropSample | null }) {
-		const both = new Float32Array(rowLength * 2);
+		const both = new Float32Array(rowLength * slots);
 		present = 0;
-		for (const face of [sample, sample?.secondary]) {
+		const subjects =
+			slots === 3
+				? panelSubjects({ sample, width, height }).slice(0, slots)
+				: [sample, sample?.secondary];
+		for (const face of subjects) {
 			if (!face) break;
 			both.set(
 				packLiquify({ sample: face, width, height, actions, triples }),

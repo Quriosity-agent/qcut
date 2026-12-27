@@ -1,7 +1,7 @@
 const base = {
 	family: "portrait-effect",
 	kind: "body-trigger",
-	category: "34207",
+	category: "34204",
 	vip: false,
 	defaultDurationMs: 3000,
 	slider: "effects_adjust_speed",

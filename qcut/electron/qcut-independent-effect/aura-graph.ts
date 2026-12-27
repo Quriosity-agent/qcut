@@ -121,6 +121,9 @@ export function auraSimulation({
 	solverSize,
 	warmup = "black",
 	motionUniforms = {},
+	graph = layerGraph({ width, height }),
+	input = 0,
+	palette,
 }: {
 	width: number;
 	height: number;
@@ -129,8 +132,10 @@ export function auraSimulation({
 	solverSize: { width: number; height: number };
 	warmup?: "black" | "current" | "deferred";
 	motionUniforms?: Record<string, number>;
+	graph?: ReturnType<typeof layerGraph>;
+	input?: number;
+	palette?: number;
 }) {
-	const graph = layerGraph({ width, height });
 	const half = { width: Math.floor(width / 2), height: Math.floor(height / 2) };
 	const canvas = { width: 360, height: 640 };
 	// Deferred cameras read the input first, then the untouched half of the buffer pair.
@@ -147,7 +152,7 @@ export function auraSimulation({
 	const motion = graph.stage({
 		...canvas,
 		source: motionSource,
-		inputs: { inputImageTexture: 0, bgMask: -1 },
+		inputs: { inputImageTexture: input, bgMask: -1 },
 		history: { inputImageTextureLast: { cache: 0, age: 1 } },
 		uniforms: motionUniforms,
 		clock: ({ time }) => [0, Number(time !== emptyFrame)],
@@ -155,7 +160,10 @@ export function auraSimulation({
 	const solver = graph.stage({
 		...canvas,
 		source: simulation({ bytes: shaders[1], ...solverSize }),
-		inputs: { noiseTex: -2 },
+		inputs: {
+			noiseTex: -2,
+			...(palette === undefined ? {} : { colorTex: palette }),
+		},
 		history: {
 			sourceTex1: { cache: 1, age: 1 },
 			solverTex: { cache: 2, age: 1 },

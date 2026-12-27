@@ -1,4 +1,5 @@
 import io
+import struct
 import sys
 import tempfile
 import unittest
@@ -8,12 +9,30 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from filter_portrait import (classify, crop_region, foreground_probability, infer,
+from filter_portrait import (PortraitSequence, classify, crop_region, foreground_probability, infer,
                              prepare, refine, resize_roi, restore_roi)
+from skin_mask_sequence import gray_from_bgr
 from filter_scene_worker import HEADER, SceneSegmenter, load_session, serve, sky_mask
 
 
 class PortraitTests(unittest.TestCase):
+    def test_periodic_refresh_counts_model_calls_instead_of_output_frames(self):
+        rgba = np.zeros((128, 128, 4), np.uint8)
+        empty = np.zeros((128, 128), np.float32)
+        for short, single, expected in [(128, False, [14, 28]), (360, True, [14, 28]),
+                                        (192, False, [7, 14, 21, 28]),
+                                        (360, False, [7, 14, 21, 28])]:
+            with self.subTest(short=short, single=single), \
+                    patch("filter_portrait.infer", return_value=empty), \
+                    patch("filter_portrait.smooth", return_value=empty) as smooth:
+                sequence = PortraitSequence(session=None, short=short, single_pass=single)
+                for _ in range(29):
+                    sequence.frame(rgba=rgba)
+                self.assertEqual(smooth.call_count, 28)
+                refreshed = [i for i, call in enumerate(smooth.call_args_list, 1)
+                             if call.kwargs["force_refresh"]]
+                self.assertEqual(refreshed, expected)
+
     def test_blit_profiles_keep_the_same_network_shape(self):
         frame = np.zeros((480, 854, 4), dtype=np.uint8)
         frame[:, :, 2] = 200
@@ -27,6 +46,30 @@ class PortraitTests(unittest.TestCase):
         self.assertTrue(np.all(first[..., 0] == 200))
         self.assertFalse(np.array_equal(first, other))
         self.assertEqual(prepare(rgba=frame.transpose(1, 0, 2), short=192).shape, (224, 128, 3))
+
+    def test_elongated_effect_mattes_preserve_aspect_with_bounded_storage(self):
+        for long, expected in [(282, 304), (360, 384), (480, 512), (540, 576),
+                               (780, 832), (1200, 1280), (3600, 3840), (4050, 4096)]:
+            for vertical in (True, False):
+                shape = (long, 120) if vertical else (120, long)
+                frame = np.zeros((*shape, 4), dtype=np.uint8)
+                for short in (128, 360):
+                    with self.subTest(shape=shape, short=short):
+                        bgr = prepare(rgba=frame, short=short, portrait_effect=True)
+                        target = (expected, 128) if vertical else (128, expected)
+                        self.assertEqual(bgr.shape, (*target, 3))
+                        self.assertEqual(gray_from_bgr(bgr=bgr, portrait_effect=True).shape, target)
+                        with self.assertRaises(ValueError):
+                            gray_from_bgr(bgr=bgr)
+                for short in (192, 360):
+                    classic = prepare(rgba=frame, short=short)
+                    self.assertEqual(max(classic.shape[:2]), 256)
+                    self.assertEqual(gray_from_bgr(bgr=classic).shape, classic.shape[:2])
+
+    def test_effect_gray_rejects_oversized_unaligned_or_wrong_short_edges(self):
+        for shape in [(128, 4112), (305, 128), (127, 304), (192, 1280), (64, 128), (130, 128)]:
+            with self.subTest(shape=shape), self.assertRaises(ValueError):
+                gray_from_bgr(bgr=np.zeros((*shape, 3), np.uint8), portrait_effect=True)
 
     def test_effect_classifies_once_and_filter_keeps_both_passes(self):
         probability = np.ones((64, 64), np.float32)
@@ -146,6 +189,47 @@ class SceneWorkerTests(unittest.TestCase):
             model.binary = blank
             self.assertIs(hard.frame(None), blank)
             self.assertEqual(model.frame.call_count, 3)
+
+    def test_effect_region_combines_single_pass_sampling_and_tracking(self):
+        with patch("filter_scene_worker.load_session"), patch("filter_scene_worker.load_head") as head, \
+                patch("filter_scene_worker.PortraitSequence") as make:
+            worker = SceneSegmenter(kind="portrait-effect-region", path="pack", short=360)
+            self.assertTrue(worker.region)
+            self.assertFalse(worker.binary)
+            self.assertTrue(make.call_args.kwargs["single_pass"])
+            self.assertEqual(make.call_args.kwargs["short"], 360)
+            self.assertIs(make.call_args.kwargs["head"], head.return_value)
+            matte = np.full((128, 224), 97, np.uint8)
+            make.return_value.frame.return_value = matte
+            self.assertIs(worker.frame(None), matte)
+            with self.assertRaises(ValueError):
+                SceneSegmenter(kind="portrait-effect-region", path="pack", short=128)
+
+    def test_soft_matte_region_uses_tracker_spans_not_the_visible_alpha(self):
+        with patch("filter_scene_worker.load_session"), patch("filter_scene_worker.load_head"), \
+                patch("filter_scene_worker.PortraitSequence") as make:
+            worker = SceneSegmenter(kind="portrait-region", path="pack", short=128)
+            self.assertTrue(worker.region)
+            self.assertFalse(worker.binary)
+            with self.assertRaises(ValueError):
+                SceneSegmenter(kind="portrait-region", path="pack", short=360)
+            matte = np.zeros((128, 224), np.uint8)
+            matte[60, 70] = 128
+            seq = make.return_value
+            seq.frame.return_value = matte
+            for bounds, edges in [
+                    ((60, 40, 20, 30), (60, 40, 81, 71)),
+                    ((0, 0, 223, 127), (0, 0, 224, 128)),
+                    ((0, 0, 0, 0), (0, 0, 1, 1)),
+                    (None, (0, 0, 0, 0))]:
+                with self.subTest(bounds=bounds):
+                    seq.bounds = bounds
+                    writer = io.BytesIO()
+                    serve(reader=io.BytesIO(HEADER.pack(1, 1) + bytes(4)),
+                          writer=writer, segmenter=worker, include_region=worker.region)
+                    self.assertEqual(writer.getvalue(), HEADER.pack(224, 128) +
+                                     matte.tobytes() + struct.pack("<4H", *edges))
+            self.assertEqual(seq.frame.call_count, 4)
 
     def test_missing_short_or_corrupt_model_never_reaches_ort(self):
         with tempfile.TemporaryDirectory() as root, patch("filter_scene_worker.ort.InferenceSession") as ort:

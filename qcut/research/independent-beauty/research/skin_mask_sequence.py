@@ -13,9 +13,18 @@ ZERO_MOTION = 1e-6
 APPEARANCE_REFRESH = .01
 
 
-def gray_from_bgr(*, bgr):
+MAX_EFFECT_MATTE_EDGE = 4096
+
+
+def gray_from_bgr(*, bgr, portrait_effect=False):
     if (type(bgr) is not np.ndarray or bgr.dtype != np.uint8 or bgr.ndim != 3
-            or bgr.shape[-1] != 3 or not 16 <= min(bgr.shape[:2]) <= max(bgr.shape[:2]) <= 256):
+            or bgr.shape[-1] != 3 or min(bgr.shape[:2]) < 16):
+        raise ValueError("bounded uint8 BGR required")
+    short, long = sorted(bgr.shape[:2])
+    if portrait_effect:
+        if short != 128 or long > MAX_EFFECT_MATTE_EDGE or long % 16:
+            raise ValueError("expected an aligned portrait effect matte")
+    elif long > 256:
         raise ValueError("bounded uint8 BGR required")
     # The consumer uses an integer truncation rather than cvtColor's rounded weights.
     return ((bgr.astype(np.int32) @ [29, 150, 77]) >> 8).astype(np.uint8)

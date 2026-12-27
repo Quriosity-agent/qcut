@@ -6,6 +6,7 @@ import {
 	decodeLandmarks,
 	decodeTrackedFaces,
 	TRACKED_LANDMARK_BYTES,
+	LANDMARK_BYTES,
 	CAMERA_BYTES,
 } from "./effect-landmarks.js";
 import { createTrackerPool } from "./landmark-pool.js";
@@ -174,12 +175,24 @@ export function decodeMeshPose({
 	const face = decodeLandmarks({ bytes: bytes.subarray(size) });
 	if (!face && !mesh) return null;
 	if (!face || !mesh) throw new Error("Inconsistent mesh pose presence.");
-	return { ...face, ...mesh };
+	return { ...face, ...(eyes ? { landmarks: face.points } : {}), ...mesh };
 }
 
 interface Projection {
 	projection: "base" | "sprite" | "vertical";
 	cameraLibrary?: string;
+}
+
+export function startSingleLandmarks({ width, height, signal }: Capture) {
+	return startCapture({
+		width,
+		height,
+		signal,
+		detail: true,
+		singleFace: true,
+		packetSize: LANDMARK_BYTES,
+		decode: decodeLandmarks,
+	});
 }
 
 export function startDetailPose({
@@ -232,11 +245,13 @@ export function startMesh({
 	cameraLibrary,
 	eyes = false,
 	crowd = false,
+	singleFace = false,
 	lumiFill = false,
 }: Capture &
 	Partial<Projection> & {
 		eyes?: boolean;
 		crowd?: boolean;
+		singleFace?: boolean;
 		lumiFill?: boolean;
 	}) {
 	if (crowd && projection && !(lumiFill && projection === "base"))
@@ -249,6 +264,7 @@ export function startMesh({
 		mesh: true,
 		eyes,
 		crowd,
+		singleFace,
 		lumiFill,
 		projection,
 		cameraLibrary,
@@ -285,6 +301,7 @@ export function startCapture<T>({
 	mesh = false,
 	eyes = false,
 	crowd = false,
+	singleFace = false,
 	lumiFill = false,
 	warp = false,
 	width,
@@ -299,11 +316,17 @@ export function startCapture<T>({
 		mesh?: boolean;
 		eyes?: boolean;
 		crowd?: boolean;
+		singleFace?: boolean;
 		lumiFill?: boolean;
 		warp?: boolean;
 		packetSize: number;
 		decode: ({ bytes }: { bytes: Buffer }) => T;
 	}) {
+	if (
+		singleFace &&
+		(!detail || projection || eyes || lumiFill || warp || mesh !== crowd)
+	)
+		throw new Error("Invalid single-face detail capture.");
 	if (warp && (!lumiFill || projection))
 		throw new Error("Invalid warp fill capture.");
 	if (lumiFill && (!crowd || !mesh || eyes || resolved))
@@ -327,11 +350,13 @@ export function startCapture<T>({
 		root,
 		"--managed-frames",
 		...paths.flags,
-		...(warp
-			? ["--lumi-warp-fill"]
-			: crowd
-				? [lumiFill ? "--lumi-face-fill" : "--face-surfaces"]
-				: []),
+		...(singleFace
+			? [mesh ? "--single-surface" : "--single-landmarks"]
+			: warp
+				? ["--lumi-warp-fill"]
+				: crowd
+					? [lumiFill ? "--lumi-face-fill" : "--face-surfaces"]
+					: []),
 		...(projection ? ["--face-camera"] : []),
 		...(projection && projection !== "base"
 			? ["--scene-camera", projection]

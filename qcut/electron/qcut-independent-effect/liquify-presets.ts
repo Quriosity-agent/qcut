@@ -3,6 +3,91 @@ export const LIQUIFY_PROFILES: readonly LiquifyProfile[] = [
 	{
 		"family": "face-prop",
 		"kind": "face-liquify",
+		"effectId": "7395461240392371490",
+		"name": "心心眼",
+		"resourceId": "7196943722523660858",
+		"packageHash": "b2db418ecbbf3d97603e7016be4f51f9",
+		"category": "31759",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_distortion",
+		"defaultValue": 1,
+		"overlay": "heart-shots",
+		"scene": {
+			"size": 261462,
+			"sha256":
+				"0c5e682fd7831de61d56bbd37b48271770598303878703ff030ae32a36cf69a2",
+			"secondProgram": 2,
+		},
+		"streams": [
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/image",
+						"prefix": "bullet",
+						"digits": 1,
+						"width": 132,
+						"height": 110,
+						"frames": 1,
+						"size": 10083,
+						"sha256":
+							"8cfd186f0da6500a2625f7d54a9f791dde7e893bd9d1af705e041a2de8682832",
+						"singleFile": true,
+					},
+				],
+				"rgbaAlpha": true,
+			},
+		],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-liquify",
+		"effectId": "7395460553700920616",
+		"name": "真的会谢",
+		"resourceId": "7179493200904589881",
+		"packageHash": "2ba8abc39b3ca799ddbf028de2907f87",
+		"category": "31759",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "",
+		"defaultValue": 0,
+		"overlay": "wilt",
+		"scene": {
+			"size": 232104,
+			"sha256":
+				"28241ba25bd9e9c48f0daa79704e3ecaa6be378823470bf13575c7799e23b7f3",
+			"directory": "AmazingFeature_reshape",
+			"firstProgram": 1,
+			"secondProgram": 0,
+		},
+		"streams": [
+			{
+				"fps": 24,
+				"paletteAlpha": true,
+				"strips": [
+					{
+						"directory":
+							"AmazingFeature/seq/clipname3_000_dczg_1670575565_wpdk",
+						"prefix": "clipname3_000_dczg_1670575565_wpdk_1671421637",
+						"digits": 1,
+						"width": 195,
+						"height": 329,
+						"frames": 1,
+						"size": 16949,
+						"sha256":
+							"e3d9475af01426e2a3b526b8ed909b046e7ce29d1e2470021dc48b77cd0945f7",
+						"singleFile": true,
+					},
+				],
+			},
+		],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-liquify",
 		"effectId": "7395461317001350452",
 		"name": "委屈丑丑脸",
 		"resourceId": "7130874026733343268",

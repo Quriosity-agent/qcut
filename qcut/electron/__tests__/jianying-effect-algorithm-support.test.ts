@@ -13,6 +13,22 @@ import {
 
 const NEWLY_VERIFIED_PACKAGES = [
 	{
+		effectId: "7399497620072271144",
+		packageHash: "f68e4fdbf33992f62a7ebaa29a3daa68",
+	},
+	{
+		effectId: "7399498619201654051",
+		packageHash: "46e3858e6e30be3bee251d60e730eac4",
+	},
+	{
+		effectId: "7399499201958153472",
+		packageHash: "ccc412267a86e075ee5e7520a013e323",
+	},
+	{
+		effectId: "7533162049044516105",
+		packageHash: "c26002c5b62b3cb42f6eebe32cb89518",
+	},
+	{
 		effectId: "7395461399507455284",
 		packageHash: "a3abb5e0b6ecd54435798b1044a3cd74",
 	},
@@ -412,7 +428,7 @@ describe("effect package algorithm inspection", () => {
 
 describe("effect algorithm support gate", () => {
 	it("ships the complete isolated CV verification set", () => {
-		expect(VERIFIED_ALGORITHM_PACKAGE_COUNT).toBe(412);
+		expect(VERIFIED_ALGORITHM_PACKAGE_COUNT).toBe(416);
 	});
 
 	it.each(NEWLY_VERIFIED_PACKAGES)("ships newly isolated package $effectId", ({

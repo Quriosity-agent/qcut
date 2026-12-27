@@ -1,3 +1,5 @@
+import { fittedAssets, openFittedFace } from "./face-fit.js";
+import { fittingPaths } from "./fitting-stream.js";
 import { focusPaths } from "./focus-stream.js";
 import { headAssets, openHeadRig } from "./head-rig.js";
 import { maskAssets, openFaceMask } from "./face-mask.js";
@@ -6,7 +8,9 @@ import { eyeAssets, openEyeMaterial } from "./eye-material.js";
 import { openTint, tintAssets } from "./face-tint.js";
 import { drawMagnifier } from "./face-magnifier.js";
 import { checkProfiles, type EffectSelection } from "./availability.js";
+import { panelResources } from "./panel-packet.js";
 import { liquifyAssets } from "./liquify-assets.js";
+import { faceAlignment } from "./vision-capture.js";
 import { hasSceneCamera, landmarkPaths } from "./effect-landmarks.js";
 import { openSceneStickers, sceneColor } from "./scene-sticker.js";
 import { openLiquify } from "./face-liquify.js";
@@ -48,10 +52,19 @@ export type { FacePropSample };
 
 export async function availableFaceProps(selection: EffectSelection = {}) {
 	let sceneReady: boolean | undefined;
+	let alignmentReady: boolean | undefined;
 	return checkProfiles({
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (profile.kind === "face-fit") {
+				if (
+					!fittingPaths() ||
+					!(await fittedAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
 			if (
 				profile.kind === "face-scene" &&
 				profile.layout === "stars" &&
@@ -65,13 +78,17 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 					!(await eyeAssets({ profile, signal: selection.signal }))
 				)
 					return;
-				if (!profile.streams.length) return profile.effectId;
+			}
+			const alignment = faceAlignment({ profile });
+			if (alignment) {
+				alignmentReady ??= !!landmarkPaths({ baseAlignment: true });
+				if (!alignmentReady) return;
 			}
 			if (
 				profile.kind === "face-scene" ||
 				(profile.kind === "face-mask" && profile.projection) ||
 				profile.kind === "face-rig" ||
-				profile.kind === "face-panel" ||
+				(profile.kind === "face-panel" && alignment !== "regions") ||
 				(profile.kind === "face-eyes" && profile.layout !== "glow") ||
 				(profile.kind === "face-tint" && profile.layout === "red") ||
 				(profile.kind === "face-warp" &&
@@ -81,6 +98,8 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
 				if (!sceneReady) return;
 			}
+			if (profile.kind === "face-eyes" && !profile.streams.length)
+				return profile.effectId;
 			if (profile.kind === "face-tint" || profile.kind === "face-mask") {
 				if (
 					!focusPaths({
@@ -105,6 +124,13 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			)
 				return;
 			if (profile.kind === "face-liquify") {
+				if (profile.overlay === "heart-shots" && !landmarkPaths()?.faceRoot)
+					return;
+				if (
+					profile.overlay === "wilt" &&
+					!panelResources({ root: landmarkPaths()?.root })
+				)
+					return;
 				if (!(await liquifyAssets({ profile }))) return;
 				if (!profile.overlay) return profile.effectId;
 			}
@@ -200,6 +226,8 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-fit")
+		return openFittedFace({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-rig")
 		return openHeadRig({
 			frameRate,
@@ -213,6 +241,7 @@ export async function openFaceProp({
 		});
 	if (profile.kind === "face-mask")
 		return openFaceMask({
+			frameRate,
 			profile,
 			width,
 			height,
@@ -277,6 +306,10 @@ export async function openFaceProp({
 	if (profile.kind === "face-liquify")
 		return openLiquify({
 			profile,
+			strength:
+				profile.overlay === "heart-shots"
+					? (values[0] ?? profile.defaultValue)
+					: 1,
 			width,
 			height,
 			signal,

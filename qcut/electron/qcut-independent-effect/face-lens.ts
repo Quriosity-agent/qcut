@@ -1,3 +1,9 @@
+import { spinCamera } from "./face-spin.js";
+import type { FollowFace } from "./follow-crop.js";
+import { leakCamera } from "./face-leak.js";
+import { chromaticCamera } from "./face-chromatic.js";
+import { stretchCamera } from "./face-stretch.js";
+import { zoomBurstGraph } from "./face-zoom-burst.js";
 import { featureGraph } from "./face-features.js";
 import { ease } from "./camera-path.js";
 import { seekSeconds } from "./effect-clock.js";
@@ -13,7 +19,10 @@ export interface FaceLensOptions {
 	frameRate: number;
 	values: readonly (number | undefined)[];
 	shaders: readonly Buffer[];
+	script: Buffer;
+	controller?: Buffer;
 	readFace?: () => FacePropSample | null;
+	readFocus?: () => FollowFace | undefined;
 }
 
 export function headLensFrame({
@@ -52,8 +61,44 @@ export function faceLensGraph({
 	height,
 	values,
 	shaders,
+	script,
+	controller,
 	readFace,
+	readFocus,
 }: FaceLensOptions) {
+	if (profile.layout === "spin")
+		return spinCamera({
+			width,
+			height,
+			values,
+			shaders,
+			script,
+			controller,
+			readFace,
+		});
+	if (profile.layout === "leak")
+		return leakCamera({
+			width,
+			height,
+			values,
+			profile,
+			script,
+			shaders,
+			readFocus,
+		});
+	if (profile.layout === "chromatic")
+		return chromaticCamera({
+			width,
+			height,
+			values,
+			script,
+			shaders,
+			readFace,
+		});
+	if (profile.layout === "stretch")
+		return stretchCamera({ width, height, values, script, shaders, readFace });
+	if (profile.layout === "quick-zoom")
+		return zoomBurstGraph({ width, height, values, shaders, script, readFace });
 	if (profile.layout === "features")
 		return featureGraph({ width, height, shaders, readFace });
 	const speed = values[0] ?? profile.defaultValue;

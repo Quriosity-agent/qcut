@@ -1,7 +1,9 @@
+import type { BaseAlignment } from "./effect-landmarks.js";
 import { preparePose } from "./effect-pose.js";
 import { PORTRAIT_PROFILES } from "./portrait-presets.js";
 import {
 	requiresBodyCamera,
+	faceAlignment,
 	requiresBodyPose,
 	matteOptions,
 	type VisionProfile,
@@ -50,9 +52,11 @@ function primePortrait() {
 
 // Only an explicit editor catalog request should start workers without a frame.
 export async function prepareVision({
+	baseAlignment = false,
 	face,
 	portrait,
 }: {
+	baseAlignment?: BaseAlignment;
 	face: boolean;
 	portrait: boolean;
 }) {
@@ -64,8 +68,13 @@ export async function prepareVision({
 		}
 	}
 	if (face) {
+		if (baseAlignment === true || baseAlignment === "regions")
+			return prepareLandmarks({ baseAlignment });
 		const cameraLibrary = await faceCameraLibrary();
-		prepareLandmarks({ cameraLibrary });
+		prepareLandmarks({
+			cameraLibrary,
+			...(baseAlignment ? { baseAlignment } : {}),
+		});
 	}
 }
 
@@ -87,10 +96,18 @@ export function prepareCatalogVision({
 			matteOptions({ profile }).backend === options.backend
 		);
 	}
+	const detectors = portraits.filter((profile) =>
+		requiresBodyCamera({ profile })
+	);
+	const modes = [...faces, ...detectors].map((profile) =>
+		faceAlignment({ profile })
+	);
 	return prepareVision({
-		face:
-			faces.length > 0 ||
-			portraits.some((profile) => requiresBodyCamera({ profile })),
+		face: modes.length > 0,
+		baseAlignment:
+			modes.length && modes.every((mode) => mode === modes[0])
+				? modes[0]
+				: false,
 		portrait: faces.some(needsPortrait) || portraits.some(needsPortrait),
 	});
 }

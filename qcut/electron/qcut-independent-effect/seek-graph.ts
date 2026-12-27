@@ -50,6 +50,7 @@ export interface Stage {
 	depthClear?:
 		| "black"
 		| "transparent"
+		| "transparent-premultiplied"
 		| "transparent-replace"
 		| "transparent-msaa2"
 		| "transparent-msaa4"
@@ -131,6 +132,12 @@ ${nearest ? nearestSampler : "#define texture2D texture"}
 ${body}`;
 }
 
+export function faceMaskFragment({ bytes }: { bytes: Buffer }) {
+	return fragment({ bytes }).replace(
+		"#define sucaiTexCoord vUv",
+		"#define sucaiTexCoord vec2(vUv.x,1.-vUv.y)"
+	);
+}
 export interface GraphSession {
 	profile: SeekPreset;
 	width: number;

@@ -1,4 +1,7 @@
-import { inverseLensCoefficients } from "./lens-polynomial.js";
+import {
+	barrelCoefficients,
+	inverseLensCoefficients,
+} from "./lens-polynomial.js";
 import { kineticSmoothing } from "./layer-kinetic-track.js";
 import { prismBounce } from "./layer-kinetic-bounce.js";
 import { flarePulse } from "./layer-kinetic-pulse.js";
@@ -36,6 +39,7 @@ export interface KineticPlan {
 }
 export function kineticGlow({
 	whiteRamp = false,
+	highlightScale,
 	targetScale,
 	sourceAlpha,
 	quality,
@@ -50,6 +54,7 @@ export function kineticGlow({
 }: Pick<KineticPlan, "graph" | "width" | "height" | "stages"> & {
 	quality?: number;
 	whiteRamp?: boolean;
+	highlightScale?: number;
 	targetScale?: number;
 	sourceAlpha?: boolean;
 	layer: number;
@@ -60,10 +65,11 @@ export function kineticGlow({
 	const scale =
 		targetScale ??
 		(quality === undefined ? 1 - radius / 200 : 0.075 + 0.225 * quality);
-	const reduced = {
-		width: Math.max(1, Math.floor(width * scale)),
-		height: Math.max(1, Math.floor(height * scale)),
-	};
+	const scaled = ({ factor }: { factor: number }) => ({
+		width: Math.max(1, Math.floor(width * factor)),
+		height: Math.max(1, Math.floor(height * factor)),
+	});
+	const reduced = scaled({ factor: scale });
 	const screen = [
 		reduced.width,
 		reduced.height,
@@ -71,6 +77,7 @@ export function kineticGlow({
 		1 + 1 / reduced.height,
 	];
 	let blurred = graph.stage({
+		...(highlightScale === undefined ? {} : scaled({ factor: highlightScale })),
 		source: fragment({
 			bytes: highlight,
 			replace: { u_threshold: "qClock.x" },
@@ -391,7 +398,7 @@ function punchPull(plan: KineticPlan) {
 				const t = (angle(f) * distortion) / 180;
 				return inverse
 					? inverseLensCoefficients({ turn: t })
-					: [0, 22.759 * t ** 3.167 + 0.431 * t];
+					: barrelCoefficients({ turn: t });
 			},
 		});
 		lens = graph.stage({

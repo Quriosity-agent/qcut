@@ -23,14 +23,25 @@ export function createSceneMaskSource({
 
 export function portraitModelAvailable({
 	environment = process.env,
+	video = false,
 }: {
 	environment?: NodeJS.ProcessEnv;
+	video?: boolean;
 } = {}) {
 	try {
-		const root = managedFeaturePath({ feature: "filter-scenes", environment });
+		const root = managedFeaturePath({
+			feature: video ? "effect-matte" : "filter-scenes",
+			environment,
+		});
 		const { python } = filterExecutionPaths({ environment });
-		const model = lstatSync(join(root, "portrait-v15.onnx"));
-		if (!model.isFile() || model.size !== 830131 || !statSync(python).isFile())
+		const model = lstatSync(
+			join(root, video ? "model.onnx" : "portrait-v15.onnx")
+		);
+		if (
+			!model.isFile() ||
+			model.size !== (video ? 8355515 : 830131) ||
+			!statSync(python).isFile()
+		)
 			return false;
 		accessSync(python, constants.X_OK);
 		return true;

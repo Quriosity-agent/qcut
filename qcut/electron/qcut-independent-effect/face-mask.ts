@@ -1,8 +1,15 @@
+import { invisibleGlass } from "./portrait-glass.js";
+import { faceSharpFlash } from "./face-sharp-flash.js";
+import { faceElasticGraph } from "./face-elastic.js";
+import { faceExposureGraph } from "./face-exposure.js";
 import { lionLayers } from "./face-lion.js";
 import { fanLayers } from "./face-fan.js";
 import { premultiplyRgba } from "./layer-alpha.js";
 import { alternatingGlow } from "./face-fill-glow.js";
 import { sunglasses } from "./face-fill.js";
+import { analogTapeGraph } from "./face-analog-tape.js";
+import { faceGradientGraph } from "./face-gradient.js";
+import { facePanGraph } from "./face-pan-camera.js";
 import { vfSamples } from "../native-pipeline/filters/filter-lab-vf.js";
 import { packedMatte } from "./face-sprite-stream.js";
 import { openTextureSequences } from "./seek-stream.js";
@@ -17,7 +24,7 @@ import {
 	faceSurfaceVertex,
 	surfacePacket,
 } from "./tint-surface.js";
-import { fragment } from "./seek-graph.js";
+import { faceMaskFragment, fragment } from "./seek-graph.js";
 import { pairedShaders } from "./layer-vertex.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
@@ -32,7 +39,20 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-mask";
 	lumiFill?: true;
 	projection?: "base";
-	layout: "glitter" | "blossom" | "shades" | "alternating" | "fan" | "lion";
+	layout:
+		| "glass"
+		| "analog-tape"
+		| "zoom-exposure"
+		| "sharp-flash"
+		| "gradient-blur"
+		| "elastic-flash"
+		| "pan-camera"
+		| "glitter"
+		| "blossom"
+		| "shades"
+		| "alternating"
+		| "fan"
+		| "lion";
 	cubes?: readonly EffectAsset[];
 	mesh: EffectAsset;
 	scripts: readonly EffectAsset[];
@@ -101,10 +121,7 @@ export function faceCoverage({
 		height: Math.max(1, Math.ceil(height * scale)),
 		geometry,
 		vertex: faceSurfaceVertex,
-		source: fragment({ bytes: mask }).replace(
-			"#define sucaiTexCoord vUv",
-			"#define sucaiTexCoord vec2(vUv.x,1.-vUv.y)"
-		),
+		source: faceMaskFragment({ bytes: mask }),
 		inputs: { surface: -1, u_FBOTexture: -2, sucaiImageTexture: -3 },
 		uniforms: { canvas: [width, height], opacity, intensity },
 		depthClear: "transparent-replace",
@@ -173,12 +190,14 @@ export async function openFaceMask({
 	profile,
 	width,
 	height,
+	frameRate,
 	values,
 	signal,
 	readFace,
 	matteWidth,
 	matteHeight,
 }: {
+	frameRate: number;
 	matteWidth: number;
 	matteHeight: number;
 	profile: MaskProfile;
@@ -216,11 +235,17 @@ export async function openFaceMask({
 			})
 		)
 	);
-	if (profile.lumiFill)
+	if (
+		profile.lumiFill ||
+		profile.layout === "pan-camera" ||
+		profile.layout === "gradient-blur"
+	)
 		premultiplyRgba({
 			pixels: images,
 			rounding: profile.projection ? "byte" : "nearest",
 		});
+	if (profile.layout === "sharp-flash")
+		premultiplyRgba({ pixels: images.slice(0, 1), rounding: "nearest" });
 	const blossom = profile.layout === "blossom";
 	const streams = profile.streams.length
 		? await openTextureSequences({
@@ -242,7 +267,20 @@ export async function openFaceMask({
 		controls,
 	};
 	let indices: ReturnType<typeof lionLayers> | undefined;
-	if (profile.layout === "lion") {
+	if (profile.layout === "glass") {
+		if (
+			assets.shaders.length !== 24 ||
+			assets.images.length !== 6 ||
+			!assets.scripts[0]
+		)
+			throw new Error("Invalid glass material.");
+		invisibleGlass({
+			...surface,
+			values,
+			script: assets.scripts[0],
+			coverage: () => faceCoverage({ ...surface, mask: assets.shaders[21] }),
+		});
+	} else if (profile.layout === "lion") {
 		if (streams?.textures.length !== 2 || textures.length !== 0)
 			throw new Error("Invalid lion texture sequence.");
 		indices = lionLayers({ ...surface, animation: assets.scripts[0] });
@@ -260,12 +298,37 @@ export async function openFaceMask({
 			scale: 0.3,
 		});
 		blossomMaterial({ ...surface, coverage });
+	} else if (
+		profile.layout === "gradient-blur" ||
+		profile.layout === "sharp-flash"
+	) {
+		const coverage = faceCoverage({
+			...surface,
+			mask: assets.shaders[0],
+			scale:
+				profile.layout === "sharp-flash" ? 0.3 : 180 / Math.min(width, height),
+		});
+		if (profile.layout === "gradient-blur")
+			faceGradientGraph({ ...surface, coverage, values });
+		else
+			faceSharpFlash({ ...surface, coverage, values, scripts: assets.scripts });
 	} else if (profile.layout === "fan")
 		fanLayers({ ...surface, animation: assets.scripts[0] });
 	else if (profile.layout === "alternating")
 		alternatingGlow({ ...surface, animation: assets.scripts[0] });
 	else if (profile.layout === "shades") sunglasses(surface);
-	else glitterMaterial(surface);
+	else if (profile.layout === "glitter") glitterMaterial(surface);
+	else {
+		const coverage = faceCoverage({ ...surface, mask: assets.shaders[0] });
+		const camera = { ...surface, values, coverage };
+		if (profile.layout === "analog-tape") {
+			// Without a slider event the tape material retains its initial pitch, grade and edge gain.
+			analogTapeGraph({ ...camera, frameRate });
+		} else if (profile.layout === "pan-camera")
+			facePanGraph({ ...camera, animation: assets.scripts[1] });
+		else if (profile.layout === "zoom-exposure") faceExposureGraph(camera);
+		else faceElasticGraph({ ...camera, animation: assets.scripts[0] });
+	}
 	const empty = Buffer.alloc(crowdSurface.width * 4);
 	return openFrameWorker({
 		file,
@@ -292,7 +355,15 @@ export async function openFaceMask({
 			],
 		},
 		pixels: [
-			Buffer.alloc(4, blossom ? 255 : 0),
+			Buffer.alloc(
+				4,
+				blossom ||
+					profile.layout === "analog-tape" ||
+					profile.layout === "elastic-flash" ||
+					profile.layout === "zoom-exposure"
+					? 255
+					: 0
+			),
 			...images,
 			...assets.cubes.map(({ rgb }) => rgb),
 			...graph.geometry,
@@ -309,12 +380,15 @@ export async function openFaceMask({
 				: empty;
 			const timing = graph.timing({ time: seconds, seconds, duration });
 			const packets = [timing, Buffer.from([1]), vertices];
-			if (!streams) return packets;
-			const [, ...layers] = await streams.prepare({
-				seconds,
-				timing,
-				indices: indices?.({ seconds }),
-			});
+			const layers = streams
+				? (
+						await streams.prepare({
+							seconds,
+							timing,
+							indices: indices?.({ seconds }),
+						})
+					).slice(1)
+				: [];
 			if (!profile.requiresMatte) return [...packets, ...layers];
 			return [
 				...packets,

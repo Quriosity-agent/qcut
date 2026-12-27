@@ -126,6 +126,10 @@ const profiles = [
 	...PORTRAIT_PROFILES,
 ];
 
+const profilesById = new Map<string, (typeof profiles)[number]>(
+	profiles.map((profile) => [profile.effectId, profile])
+);
+
 export function effectControls({ profile }: { profile: PresetControls }) {
 	const { slider, defaultValue, secondarySlider, secondaryDefault } = profile;
 	if (!slider) return [];
@@ -168,13 +172,16 @@ export function independentEffectLibrary({
 			categoryIds: ["5913770"],
 		},
 		{ id: "39264", name: "DV", panel: "effects2", categoryIds: ["39264"] },
+		{ id: "34203", name: "环绕", panel: "face-prop", categoryIds: ["34203"] },
 		{ id: "34204", name: "装饰", panel: "face-prop", categoryIds: ["34204"] },
 		{ id: "38501", name: "挡脸", panel: "face-prop", categoryIds: ["38501"] },
+		{ id: "32026", name: "形象", panel: "face-prop", categoryIds: ["32026"] },
 		{ id: "34205", name: "头饰", panel: "face-prop", categoryIds: ["34205"] },
 		{ id: "31759", name: "情绪", panel: "face-prop", categoryIds: ["31759"] },
 		{ id: "40521", name: "克隆", panel: "face-prop", categoryIds: ["40521"] },
 		{ id: "34206", name: "手部", panel: "face-prop", categoryIds: ["34206"] },
 		{ id: "34207", name: "身体", panel: "face-prop", categoryIds: ["34207"] },
+		{ id: "40042", name: "暗黑", panel: "face-prop", categoryIds: ["40042"] },
 		{ id: "39654", name: "热门", panel: "effects2", categoryIds: ["39654"] },
 		{ id: "39539", name: "扭曲", panel: "effects2", categoryIds: ["39539"] },
 		{ id: "7729", name: "氛围", panel: "effects2", categoryIds: ["7729"] },
@@ -280,11 +287,8 @@ export function independentEffectProfile({
 	effectId,
 	packageHash,
 }: Pick<JianyingEffectDefinition, "effectId" | "packageHash">) {
-	const profile = profiles.find(
-		(candidate) =>
-			candidate.effectId === effectId && candidate.packageHash === packageHash
-	);
-	if (!profile)
+	const profile = profilesById.get(effectId);
+	if (!profile || profile.packageHash !== packageHash)
 		throw new Error(`Unsupported independent effect version: ${effectId}`);
 	return profile;
 }

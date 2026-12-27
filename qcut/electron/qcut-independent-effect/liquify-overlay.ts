@@ -5,6 +5,7 @@ import {
 	type Layout,
 } from "./face-prop-transform.js";
 import type { LiquifyProfile } from "./liquify-assets.js";
+import { facePlanes } from "./face-capture.js";
 import { streamIndex } from "./seek-stream.js";
 
 // The attachment point is expressed in sprite UVs and can fall outside the image.
@@ -26,6 +27,31 @@ export function liquifyOverlay({
 	width: number;
 	height: number;
 }) {
+	if (profile.overlay === "wilt") {
+		if (profile.streams.length !== 1)
+			throw new Error("Expected a single flower texture.");
+		return ({
+			sample,
+		}: {
+			sample: FacePropSample | null;
+			seconds: number;
+		}) => ({
+			planes: facePlanes({
+				sample,
+				width,
+				height,
+				slots: 3,
+				strip: profile.streams[0].strips[0],
+				layout: () => ({
+					offset: [4.7, 8.2, 0.3],
+					scale: [(158 * 0.015) / 2, (345 * 0.015) / 2],
+					stretch: true,
+					shift: [1 - 2 * 0.406006, 1 - 2 * 0.759784],
+				}),
+			}),
+			indices: [0],
+		});
+	}
 	if (profile.overlay !== "drops" || profile.streams.length !== drops.length)
 		throw new Error("Unexpected liquify overlay.");
 	const attachments = drops.map(([x, y, z, pitch, ax, ay], i) => {

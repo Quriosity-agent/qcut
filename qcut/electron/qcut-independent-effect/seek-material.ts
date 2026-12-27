@@ -11,6 +11,9 @@ import { openCollapse } from "./scene-collapse.js";
 import { openStackedWindows } from "./layer-stacked-windows.js";
 import { openHeartSweep } from "./layer-heart-sweep.js";
 import { openCCD } from "./seek-ccd.js";
+import { isAnalog, openAnalog } from "./seek-analog.js";
+import { isCameraFlash, openCameraFlash } from "./seek-camera-flash.js";
+import { isZoomCamera, openZoomCamera } from "./seek-zoom-camera.js";
 import { isSpin, openSpin } from "./seek-spin.js";
 import { openFilmShake } from "./seek-film-shake.js";
 import { openPixelShock } from "./seek-pixel-shock.js";
@@ -36,6 +39,9 @@ import { isSceneSolid, openSceneSolid } from "./scene-solid.js";
 import { isSceneLayers, openSceneLayers } from "./scene-layers.js";
 import { isSceneScreen, openSceneScreen } from "./scene-screen.js";
 import { isGrain, openGrain } from "./seek-grain.js";
+import { openLowCcd } from "./seek-low-ccd.js";
+import { openFlipCurtain } from "./seek-flip-curtain.js";
+import { openDigital } from "./seek-digital.js";
 import { isDisc, openDisc } from "./seek-disc.js";
 import { isRipple, openRipple } from "./seek-ripple.js";
 import { isTyndall, openTyndall } from "./layer-tyndall.js";
@@ -434,6 +440,10 @@ export async function openSeekSession({
 		return openTyndall({ ...session, kind: profile.kind });
 	if (isRipple(profile.kind))
 		return openRipple({ ...session, kind: profile.kind });
+	if (profile.kind === "low-ccd") return openLowCcd(session);
+	if (profile.kind === "flip-curtain") return openFlipCurtain(session);
+	if (profile.kind === "dcr-camcorder" || profile.kind === "focus-dv")
+		return openDigital({ ...session, kind: profile.kind });
 	if (isDisc(profile.kind)) return openDisc({ ...session, kind: profile.kind });
 	if (isGrain(profile.kind))
 		return openGrain({ ...session, kind: profile.kind });
@@ -471,6 +481,12 @@ export async function openSeekSession({
 		return openLayerPanels({ ...session, kind: profile.kind });
 	if (isRecorder(profile.kind))
 		return openRecorder({ ...session, kind: profile.kind });
+	if (isAnalog(profile.kind))
+		return openAnalog({ ...session, kind: profile.kind });
+	if (isCameraFlash(profile.kind))
+		return openCameraFlash({ ...session, kind: profile.kind });
+	if (isZoomCamera(profile.kind))
+		return openZoomCamera({ ...session, kind: profile.kind });
 	if (isSpin(profile.kind)) return openSpin({ ...session, kind: profile.kind });
 	if (profile.kind === "film-shake") return openFilmShake(session);
 	if (profile.kind === "pixel-shock") return openPixelShock(session);

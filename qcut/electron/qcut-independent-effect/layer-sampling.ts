@@ -2,17 +2,23 @@
 export function topDownSampler({
 	source,
 	sampler,
+	before = "void main()",
 }: {
+	before?: string;
 	source: string;
-	sampler: "u_blurMidTexture" | "u_inputTexture" | "u_mask_wb" | "u_albedo";
+	sampler:
+		| "u_seqTexture"
+		| "u_blurMidTexture"
+		| "u_inputTexture"
+		| "u_mask_wb"
+		| "u_albedo";
 }) {
-	const main = "void main()";
 	const lookup = new RegExp("texture2D\\(\\s*" + sampler + "\\s*,", "g");
-	if (!source.includes(main) || !lookup.test(source))
+	if (!source.includes(before) || !lookup.test(source))
 		throw new Error("Missing top-down sampler " + sampler);
 	return source.replaceAll(lookup, "sampleUpper(").replace(
-		main,
+		before,
 		`vec4 sampleUpper(vec2 p){return texture(${sampler},vec2(p.x,1.-p.y));}
-${main}`
+${before}`
 	);
 }

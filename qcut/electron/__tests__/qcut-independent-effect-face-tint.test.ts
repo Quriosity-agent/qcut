@@ -30,6 +30,18 @@ function subject() {
 }
 
 describe("animated face tint", () => {
+	it("uses authored XY only for fixed masks and rejects invalid positions", () => {
+		const bytes = surface();
+		bytes.writeFloatLE(334.25, 12);
+		bytes.writeFloatLE(900, 16);
+		const { points } = faceGeometry({ bytes, authored: true });
+		expect([0, 4, 8, 12].map((i) => points.readFloatLE(i))).toEqual([
+			334.25, 900, 0.25, -0.125,
+		]);
+		expect(faceGeometry({ bytes }).points.readDoubleLE(0)).toBe(0);
+		bytes.writeFloatLE(Number.NaN, 12);
+		expect(() => faceGeometry({ bytes, authored: true })).toThrow(/position/);
+	});
 	it("reserves independent index ranges for five faces without changing tint's first subject", () => {
 		const bytes = surface();
 		const single = faceGeometry({ bytes });

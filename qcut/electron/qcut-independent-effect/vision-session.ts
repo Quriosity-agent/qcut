@@ -1,3 +1,15 @@
+import { startFittedFace } from "./fitting-stream.js";
+import type { FollowFace } from "./follow-crop.js";
+import {
+	cameraSkinBackend,
+	cameraSkinLayout,
+	usesCameraSkin,
+} from "./camera-skin.js";
+import { portraitMaskEdge } from "../qcut-independent-filter/portrait-mask-layout.js";
+import { stretchTiming } from "./face-stretch.js";
+import { glassFinished } from "./portrait-glass.js";
+import { alignedBurstCanvas, burstElapsed } from "./face-zoom-burst.js";
+import { exposureMotion, panMoving } from "./face-camera-time.js";
 import { type AvatarFrame, avatarPaths, startAvatar } from "./avatar-stream.js";
 import { openAvatar } from "./avatar-scene.js";
 import { avatarAssets } from "./avatar-material.js";
@@ -17,6 +29,9 @@ import { triggerFinished } from "./body-trigger-motion.js";
 import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
 import {
 	requiresBodyCamera,
+	usesPortraitLandmarks,
+	sceneProjection,
+	faceAlignment,
 	requiresBodyPose,
 	matteOptions,
 	type VisionProfile,
@@ -31,6 +46,7 @@ import {
 import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
+import { contourScene } from "./liquify-assets.js";
 import { landmarkPaths, startLandmarks } from "./effect-landmarks.js";
 import {
 	availableFaceProps,
@@ -42,6 +58,7 @@ import { openFollowCamera, hasFollowCamera } from "./follow-camera.js";
 import {
 	focusPaths,
 	startFocus,
+	startSingleLandmarks,
 	startMesh,
 	startWarpFill,
 	startDetailPose,
@@ -59,24 +76,39 @@ export function portraitLayout({
 	width,
 	height,
 	short,
+	video = false,
 }: {
 	width: number;
 	height: number;
 	short: 128 | 192 | 360;
+	video?: boolean;
 }) {
 	const portrait = width < height;
 	const small = Math.min(width, height),
 		large = Math.max(width, height);
+	if (video) {
+		const long = 16 * Math.round((18 * large) / small);
+		if (!(long >= 288 && long <= 1536))
+			throw new RangeError("Unsupported video matte aspect ratio.");
+		return {
+			mask: portrait
+				? { width: 288, height: long }
+				: { width: long, height: 288 },
+			input: { width, height },
+			sample: undefined,
+		};
+	}
 	const fitted = short === 360 || (short === 128 && portrait);
 	const edge = Math.min(small, portrait ? 192 : 224);
 	const lumi = short === 360;
 	const size = fitted
 		? landmarkSize({ width: small, height: large, lumi })
 		: { width: edge, height: Math.floor((large * edge) / small) };
-	const long = Math.min(
-		256,
-		16 * Math.round(Math.floor((128 * size.height) / size.width) / 16)
-	);
+	const long = portraitMaskEdge({
+		small: size.width,
+		large: size.height,
+		portraitEffect: short !== 192,
+	});
 	const sample =
 		portrait && fitted ? landmarkSampler({ width, height, lumi }) : undefined;
 	return {
@@ -108,11 +140,25 @@ export async function availableVision(selection: EffectSelection = {}) {
 	)
 		return new Set<string>();
 	const matte =
-		[...props, ...portraits].some((profile) => profile.requiresMatte) &&
-		portraitModelAvailable();
+		[...props, ...portraits].some(
+			(profile) =>
+				profile.requiresMatte &&
+				profile.kind !== "portrait-rays" &&
+				!usesCameraSkin(profile)
+		) && portraitModelAvailable();
+	const cameraSkin = portraits.some(usesCameraSkin) && !!cameraSkinBackend();
+	const videoMatte =
+		portraits.some((profile) => profile.kind === "portrait-rays") &&
+		portraitModelAvailable({ video: true });
+	const baseFace =
+		portraits.some((profile) => faceAlignment({ profile })) &&
+		!!landmarkPaths({ baseAlignment: true });
 	const haveFace =
 		(props.length > 0 ||
-			portraits.some((profile) => requiresBodyCamera({ profile }))) &&
+			portraits.some(
+				(profile) =>
+					!faceAlignment({ profile }) && requiresBodyCamera({ profile })
+			)) &&
 		!!landmarkPaths();
 	const body =
 		portraits.some((profile) => requiresBodyPose({ profile })) && !!posePaths();
@@ -121,9 +167,17 @@ export async function availableVision(selection: EffectSelection = {}) {
 		selection,
 		check: async ({ profile }) => {
 			if (
-				(profile.requiresMatte && !matte) ||
+				(usesCameraSkin(profile) && !cameraSkin) ||
+				(profile.requiresMatte &&
+					!usesCameraSkin(profile) &&
+					!(profile.kind === "portrait-rays" ? videoMatte : matte)) ||
 				(requiresBodyPose({ profile }) && !body) ||
-				(requiresBodyCamera({ profile }) && !haveFace)
+				(faceAlignment({ profile })
+					? !baseFace
+					: requiresBodyCamera({ profile }) && !haveFace) ||
+				(profile.kind === "face-lens" &&
+					(profile.layout === "quick-zoom" || profile.layout === "leak") &&
+					!focusPaths({ detail: true }))
 			)
 				return;
 			return (await portraitMaterial({ profile, signal: selection.signal }))
@@ -189,22 +243,52 @@ export function openVisionSession({
 	signal.throwIfAborted();
 	if (!validVisionSize({ width, height }))
 		throw new Error("Vision effects require input up to 1080p.");
+	const heartShots =
+		profile.kind === "face-liquify" && profile.overlay === "heart-shots";
 	const compact =
+		profile.kind === "portrait-door" ||
+		heartShots ||
+		(profile.kind === "face-lens" &&
+			(profile.layout === "stretch" ||
+				profile.layout === "chromatic" ||
+				profile.layout === "spin")) ||
 		(profile.kind === "face-panel" && profile.layout === "spirit") ||
 		profile.kind === "face-projection" ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
+	const trackedPortrait = usesPortraitLandmarks({ profile });
 	const landmarksOnly =
+		(profile.kind === "face-panel" && profile.layout === "mosaic") ||
 		profile.kind === "body-beam" ||
 		profile.kind === "face-projection" ||
 		profile.kind === "face-lens" ||
-		profile.kind === "face-card" ||
+		trackedPortrait ||
 		(profile.kind === "face-liquify" && !profile.overlay) ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		profile.kind === "face-echo" ||
 		profile.kind === "face-caption";
+	const zoomBurst =
+		forwardOnly &&
+		profile.kind === "face-lens" &&
+		profile.layout === "quick-zoom" &&
+		alignedBurstCanvas({ width, height });
+	const track = (() => {
+		if (!forwardOnly) return;
+		if (profile.kind === "face-mask" && profile.layout === "pan-camera")
+			return ({ seconds }: { seconds: number }) =>
+				panMoving({ seconds, values });
+		if (profile.kind === "face-lens" && profile.layout === "stretch")
+			return ({ seconds }: { seconds: number }) =>
+				stretchTiming({ seconds, values }).tracking;
+	})();
 	const finished = (() => {
 		if (!forwardOnly) return;
+		if (profile.kind === "face-mask" && profile.layout === "glass")
+			return ({ seconds }: { seconds: number }) =>
+				glassFinished({ seconds, values });
+		if (profile.kind === "face-mask" && profile.layout === "zoom-exposure")
+			return ({ seconds }: { seconds: number }) =>
+				exposureMotion({ seconds, values }).finished;
 		if (profile.kind === "face-panel" && profile.layout === "spirit") {
 			const speed = values[0] ?? profile.defaultValue;
 			return ({ seconds }: { seconds: number }) =>
@@ -242,9 +326,16 @@ export function openVisionSession({
 	const lifecycle = new AbortController();
 	const options = { width, height, signal: lifecycle.signal, values };
 	const sampling = matteOptions({ profile });
-	const layout = profile.requiresMatte
-		? portraitLayout({ width, height, short: sampling.short })
-		: undefined;
+	const layout = usesCameraSkin(profile)
+		? cameraSkinLayout({ width, height })
+		: profile.requiresMatte
+			? portraitLayout({
+					width,
+					height,
+					short: sampling.short,
+					video: sampling.backend === "portrait-video",
+				})
+			: undefined;
 	let focus: ReturnType<typeof startFocus> | undefined;
 	let face:
 		| ReturnType<typeof startLandmarks>
@@ -253,8 +344,16 @@ export function openVisionSession({
 		| undefined;
 	let body: ReturnType<typeof startPose> | undefined;
 	try {
-		if (profile.kind === "face-follow")
-			focus = startFocus({ ...options, detail: profile.layout === "push" });
+		if (
+			profile.kind === "face-follow" ||
+			(profile.kind === "face-lens" && profile.layout === "leak")
+		)
+			focus = startFocus({
+				...options,
+				detail: profile.layout === "push" || profile.layout === "leak",
+			});
+		else if (profile.kind === "face-lens" && profile.layout === "quick-zoom")
+			face = startSingleLandmarks(options);
 		else if (profile.kind === "face-scene" && profile.layout === "stars")
 			face = startDetailPose({
 				...options,
@@ -267,6 +366,7 @@ export function openVisionSession({
 				cameraLibrary,
 				compact: profile.compact,
 			});
+		else if (profile.kind === "face-fit") face = startFittedFace(options);
 		else if (profile.kind === "face-eyes")
 			face =
 				profile.layout === "hearts"
@@ -274,7 +374,12 @@ export function openVisionSession({
 					: startMesh({
 							...options,
 							eyes: true,
-							projection: profile.layout === "flash" ? "vertical" : undefined,
+							projection:
+								profile.layout === "flash"
+									? "vertical"
+									: profile.layout === "laser" || profile.layout === "electric"
+										? "sprite"
+										: undefined,
 							cameraLibrary,
 						});
 		else if (warpFill) face = startWarpFill(options);
@@ -282,6 +387,10 @@ export function openVisionSession({
 			face = startMesh({
 				...options,
 				crowd: profile.kind === "face-mask",
+				singleFace:
+					profile.kind === "face-mask" &&
+					(profile.layout === "elastic-flash" ||
+						profile.layout === "zoom-exposure"),
 				lumiFill: profile.kind === "face-mask" && profile.lumiFill,
 				projection:
 					profile.kind === "face-mask"
@@ -293,15 +402,11 @@ export function openVisionSession({
 			});
 		else if (cameraOverlay || profile.family === "face-prop")
 			face = startLandmarks({
-				sceneCamera:
-					profile.kind === "face-rig" || profile.kind === "face-scene"
-						? profile.sceneCamera
-						: (profile.kind === "face-panel" &&
-									profile.layout === "negative") ||
-								profile.kind === "portrait-billboard" ||
-								(profile.kind === "face-liquify" && profile.overlay)
-							? "sprite"
-							: undefined,
+				baseAlignment: faceAlignment({ profile }),
+				...(profile.kind === "face-liquify" && profile.overlay === "wilt"
+					? { panelScene: contourScene({ profile }) }
+					: {}),
+				sceneCamera: sceneProjection({ profile }),
 				trackIds: tagged,
 				multiFace:
 					tagged ||
@@ -310,7 +415,7 @@ export function openVisionSession({
 					profile.kind === "face-panel" ||
 					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
-					profile.kind === "face-card" ||
+					trackedPortrait ||
 					profile.kind === "face-liquify" ||
 					multiFaceEnabled({ effectId: profile.effectId }),
 				landmarksOnly,
@@ -343,6 +448,7 @@ export function openVisionSession({
 	let renderer: Promise<EffectSession> | undefined;
 	let matte: SkinMaskFrame | undefined;
 	let avatar: AvatarFrame | null = null;
+	let trackedBox: FollowFace | undefined;
 	let sample: FacePropSample | null = null;
 	let pending = false;
 	let closing: Promise<void> | undefined;
@@ -406,6 +512,7 @@ export function openVisionSession({
 			first: layout?.mask,
 			readMask,
 			readPose: () => skeleton,
+			readFocus: () => trackedBox,
 			readFace: () => sample,
 		});
 	}
@@ -423,6 +530,15 @@ export function openVisionSession({
 			if (finished?.(frame)) return frame.input;
 			pending = true;
 			try {
+				// At rest only the crop reads pixels. Preserve its two resampling passes.
+				if (
+					zoomBurst &&
+					matte &&
+					burstElapsed({ seconds: frame.seconds, values }) >= 1
+				) {
+					const scene = await rendererForFrame();
+					return await scene.draw(frame);
+				}
 				if (profile.requiresMatte) {
 					mask ??=
 						(sampling.backend === "portrait-effect"
@@ -430,8 +546,8 @@ export function openVisionSession({
 							: undefined) ?? startSkinWorker(sampling);
 				}
 				const pixels = layout?.sample?.(frame) ?? frame.input;
-				const [pose, result, scene, bodyPose] = await Promise.all([
-					face?.read(frame),
+				const [pose, result, scene, bodyPose, boxes] = await Promise.all([
+					track && !track(frame) ? undefined : face?.read(frame),
 					layout &&
 						mask?.render({
 							...layout.input,
@@ -439,6 +555,7 @@ export function openVisionSession({
 						}),
 					rendererForFrame(),
 					body?.read({ input: pixels }),
+					profile.kind === "face-follow" ? undefined : focus?.read(frame),
 				]);
 				lifecycle.signal.throwIfAborted();
 				if (
@@ -449,6 +566,7 @@ export function openVisionSession({
 					throw new Error("Unexpected portrait mask dimensions.");
 				matte = result;
 				skeleton = bodyPose ?? null;
+				trackedBox = boxes?.[0];
 				if (pose && "expressions" in pose) avatar = pose;
 				else {
 					avatar = null;

@@ -1,3 +1,11 @@
+import { coinLayers } from "./portrait-coins.js";
+import { pinkBackground } from "./portrait-background.js";
+import { paperCutLayers } from "./portrait-paper-cut.js";
+import { heartLayers } from "./portrait-hearts.js";
+import type { FacePropSample } from "./face-prop-transform.js";
+import { flightExposure } from "./layer-flight-exposure.js";
+import { cloudLayers, lightningLayers } from "./portrait-weather.js";
+import { primedClipFrame } from "./clip-clock.js";
 import { portraitCutout } from "./portrait-cutout.js";
 import { layerLayout } from "./layer-layout.js";
 import { layerAnimation } from "./layer-animation.js";
@@ -5,15 +13,18 @@ import { layerGraph, layerShader } from "./layer-composition.js";
 import {
 	layerElapsed,
 	layerSpeed,
+	loopTrim,
 	imageIndex,
 	trimmedCycle,
 } from "./layer-session.js";
 import { remap } from "./plate.js";
-import { screenParams } from "./seek-edge-pass.js";
+import { sequenceCrop } from "./layer-sequence-crop.js";
 import { fragment } from "./seek-graph.js";
 import type { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
 
 interface Options {
+	mesh?: Buffer;
+	readFace?: () => FacePropSample | null;
 	profile: (typeof PORTRAIT_LUMI)[number];
 	width: number;
 	height: number;
@@ -24,12 +35,14 @@ interface Options {
 }
 export function portraitLumiGraph({
 	profile,
+	mesh,
 	width,
 	height,
 	values,
 	frameRate,
 	shaders,
 	script,
+	readFace,
 }: Options) {
 	if (
 		!Number.isFinite(frameRate) ||
@@ -44,6 +57,39 @@ export function portraitLumiGraph({
 	const graph = layerGraph({ width, height });
 	const { layout } = profile;
 	const read = layerAnimation({ animation: script });
+	if (layout === "coins")
+		return coinLayers({
+			mesh,
+			graph,
+			width,
+			height,
+			shaders,
+			streams: profile.streams,
+			values,
+			read,
+		});
+	if (layout === "pink")
+		return pinkBackground({
+			graph,
+			width,
+			height,
+			frameRate,
+			values,
+			script,
+			shaders,
+			clips: profile.clips,
+			read,
+		});
+	if (layout === "paper-cut")
+		return paperCutLayers({
+			graph,
+			width,
+			height,
+			shaders,
+			script,
+			values,
+			read,
+		});
 	const [
 		primary = profile.defaultValue,
 		x = 0.5,
@@ -53,18 +99,53 @@ export function portraitLumiGraph({
 	] = values;
 	const speed =
 		profile.slider === "effects_adjust_speed"
-			? layerSpeed({ speed: primary })
+			? layerSpeed({ speed: layout === "hearts" ? values[0] : primary })
 			: 1;
 	const elapsed = ({ seconds }: { seconds: number }) =>
 		layerElapsed({ seconds, speed });
-	const cycle = layout === "grunge" || layout === "roses" ? trimmedCycle : 3;
+	const cycle =
+		layout === "clouds"
+			? 4 - loopTrim
+			: layout === "grunge" || layout === "roses" || layout === "hearts"
+				? trimmedCycle
+				: 3;
 	const time = ({ seconds }: { seconds: number }) =>
 		layout === "curtains" ? Math.min(3, seconds) : elapsed({ seconds }) % cycle;
+	if (layout === "hearts")
+		return heartLayers({
+			graph,
+			width,
+			height,
+			script,
+			shaders,
+			streams: profile.streams,
+			time,
+			read,
+			readFace,
+		});
 	function indices({ seconds }: { seconds: number }) {
 		if (!Number.isFinite(seconds) || seconds < 0)
 			throw new RangeError("Invalid portrait time.");
 		const t = elapsed({ seconds });
 		const clips = profile.clips.map(({ frames, fps }) => {
+			if (layout === "lightning" || layout === "clouds") {
+				const span = layout === "clouds" ? 5 : 30;
+				return primedClipFrame({
+					frameRate,
+					seconds,
+					period: cycle / speed,
+					position: ({ time: stamp }) => {
+						const t = elapsed({ seconds: stamp });
+						return {
+							lap: Math.floor(t / cycle),
+							offset:
+								Math.round(
+									remap({ progress: (t % cycle) / span }) * span * fps
+								) % frames,
+						};
+					},
+				});
+			}
 			if (layout === "curtains") {
 				const frame = Math.round(
 					remap({ progress: Math.min(3, t) / 30 }) * 30 * fps
@@ -101,7 +182,6 @@ export function portraitLumiGraph({
 		);
 		return { clips, streams };
 	}
-	const u_ScreenParams = screenParams({ width, height });
 	// The source size is zero at startup. The original crop samples the last row.
 	const input =
 		layout === "fire"
@@ -120,8 +200,13 @@ export function portraitLumiGraph({
 		height,
 		input,
 		bytes: shaders[layout === "curtains" ? 1 : 0],
-		threshold: layout === "fire" ? strength * 0.796 : 0.5,
-		feather: layout === "fire" ? 0 : 0.5,
+		threshold:
+			layout === "lightning"
+				? 0.177
+				: layout === "fire"
+					? strength * 0.796
+					: 0.5,
+		feather: layout === "lightning" ? 1 : layout === "fire" ? 0 : 0.5,
 		maskOnly: layout === "grunge",
 	});
 	const { placement } = layerLayout({
@@ -156,28 +241,37 @@ export function portraitLumiGraph({
 		const scale = fire ? size * 2 : pose.scale * zoom;
 		const px = fire ? x : pose.x;
 		const py = fire ? y : pose.y;
-		return graph.stage({
-			source: fragment({ bytes: shaders[layout === "curtains" ? 4 : 3] }),
-			inputs: { u_seqTexture: -2 - index },
-			uniforms: {
-				u_yFlip: 1,
-				u_convertAlpha: 0,
-				u_ScreenParams,
-				u_scale: [scale, scale],
-				u_rotation: 0,
-				u_position: [Math.fround(px) - 0.5, Math.fround(py) - 0.5],
-				u_pivot: [
-					Math.fround(pose.pivotX) - 0.5,
-					Math.fround(pose.pivotY) - 0.5,
-				],
-				u_seqTexSize: [dimension, sourceHeight],
-				u_cropType: 1,
-				u_edgeType: edgeType,
-				u_opacity: opacity,
-			},
+		return sequenceCrop({
+			graph,
+			bytes: shaders[layout === "curtains" ? 4 : 3],
+			width,
+			height,
+			input: -2 - index,
+			dimension,
+			sourceHeight,
+			edgeType,
+			pose: { x: px, y: py, pivotX: pose.pivotX, pivotY: pose.pivotY, scale },
+			opacity,
 		});
 	};
 	switch (layout) {
+		case "clouds":
+			cloudLayers({ graph, input, subject, crop, shaders, values });
+			break;
+		case "lightning":
+			lightningLayers({
+				graph,
+				input,
+				subject,
+				crop,
+				shaders,
+				values,
+				read,
+				width,
+				height,
+				time,
+			});
+			break;
 		case "grunge": {
 			const paper = graph.blend({
 				background: 0,
@@ -283,27 +377,11 @@ export function portraitLumiGraph({
 			});
 			const people = graph.blend({ background: back, foreground: subject });
 			const exp = read({ name: "LumiExposure_127-effect0#exposure#number" });
-			const dark = graph.stage({
-				source: fragment({
-					bytes: shaders[0],
-					replace: {
-						u_redExposure: "qClock.x",
-						u_greenExposure: "qClock.x",
-						u_blueExposure: "qClock.x",
-					},
-				}),
-				inputs: { u_inputTexture: people },
-				uniforms: {
-					u_gamma: 2.2,
-					u_noUseLinearLight: 0,
-					u_redOffset: 0,
-					u_greenOffset: 0,
-					u_blueOffset: 0,
-					u_redGrayscaleCorrection: 1,
-					u_blueGrayscaleCorrection: 1,
-					u_greenGrayscaleCorrection: 1,
-				},
-				clock: (f) => [exp({ time: time(f) })],
+			const dark = flightExposure({
+				graph,
+				bytes: shaders[0],
+				layer: people,
+				exposure: (f) => exp({ time: time(f) }),
 			});
 			const exposure = graph.blend({
 				background: people,

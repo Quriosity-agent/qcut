@@ -1,3 +1,4 @@
+import { portraitMaskLimit } from "../qcut-independent-filter/portrait-mask-layout.js";
 interface Grid {
 	width: number;
 	height: number;
@@ -11,13 +12,25 @@ export interface MatteContour {
 	maxY: number;
 }
 
-export function createContourReader({ width, height }: Grid) {
+export function createContourReader({
+	width,
+	height,
+	portraitBorder,
+}: Grid & { portraitBorder?: 0 | 10 }) {
+	const invalidSize =
+		portraitBorder === undefined
+			? width * height > 65536
+			: (portraitBorder !== 0 && portraitBorder !== 10) ||
+				Math.min(width, height) !== 128 + 2 * portraitBorder ||
+				Math.max(width, height) >
+					portraitMaskLimit({ portraitEffect: true }) + 2 * portraitBorder;
+
 	if (
 		!Number.isSafeInteger(width) ||
 		!Number.isSafeInteger(height) ||
 		width < 1 ||
 		height < 1 ||
-		width * height > 65536
+		invalidSize
 	)
 		throw new RangeError("Invalid portrait contour dimensions.");
 	const pitch = width + 2;
@@ -112,4 +125,21 @@ export function createContourReader({ width, height }: Grid) {
 		// The native contour list prepends components in raster discovery order.
 		return contours.reverse();
 	};
+}
+
+// CHAIN_APPROX_SIMPLE keeps each change of direction in an eight-connected chain.
+export function contourCorners({ points }: Pick<MatteContour, "points">) {
+	const n = points.length;
+	const result: number[] = [];
+	for (let i = 0; i < n; i += 2) {
+		const left = (i + n - 2) % n,
+			right = (i + 2) % n;
+		if (
+			2 * points[i] === points[left] + points[right] &&
+			2 * points[i + 1] === points[left + 1] + points[right + 1]
+		)
+			continue;
+		result.push(points[i], points[i + 1]);
+	}
+	return result;
 }

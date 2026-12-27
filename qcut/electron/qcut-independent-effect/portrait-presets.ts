@@ -1,3 +1,12 @@
+import { PORTRAIT_STROBE } from "./portrait-strobe-presets.js";
+import { PORTRAIT_SHARDS } from "./portrait-shards-presets.js";
+import { PORTRAIT_ELECTRIC_OUTLINE } from "./portrait-electric-outline-presets.js";
+import { CAMERA_PORTRAITS } from "./camera-portrait-presets.js";
+import { PORTRAIT_DIGITAL } from "./portrait-digital-presets.js";
+import { PORTRAIT_ECHO_TRAILS } from "./portrait-echo-trail-presets.js";
+import { PORTRAIT_AFTERIMAGES } from "./portrait-afterimage-presets.js";
+import { PORTRAIT_FINISHES } from "./portrait-finish-presets.js";
+import { PORTRAIT_ENTRANCES } from "./portrait-entrance-presets.js";
 import { FACE_PROJECTIONS } from "./face-projection-presets.js";
 import { FACE_CARDS } from "./face-card-presets.js";
 import { FACE_LENSES } from "./face-lens-presets.js";
@@ -21,6 +30,7 @@ import { BODY_TECH } from "./body-tech-presets.js";
 import { TRIGGER_PROFILES } from "./body-trigger-presets.js";
 import { PORTRAIT_SPLITS } from "./portrait-split-presets.js";
 import { PORTRAIT_PASSES } from "./portrait-pass-presets.js";
+import { PORTRAIT_PENCILS } from "./portrait-pencil-presets.js";
 import { PORTRAIT_STROKES } from "./portrait-stroke-presets.js";
 import { BODY_ANCHORS } from "./body-anchor-presets.js";
 import { PORTRAIT_CLONES } from "./portrait-clone-presets.js";
@@ -37,7 +47,47 @@ import { PORTRAIT_SURFACES } from "./portrait-surface-presets.js";
 import { PORTRAIT_BILLBOARDS } from "./portrait-billboard-presets.js";
 import { PORTRAIT_LIGHTS } from "./portrait-light-presets.js";
 import { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
+import { PORTRAIT_CAMERAS } from "./portrait-camera-presets.js";
+import { PORTRAIT_RIBBONS } from "./portrait-ribbon-presets.js";
+import { PORTRAIT_COLLAGES } from "./portrait-collage-presets.js";
+import { PORTRAIT_RAYS } from "./portrait-rays-presets.js";
+import { PORTRAIT_PULSES } from "./portrait-pulse-presets.js";
+import { PORTRAIT_FLASH_CAMERA } from "./portrait-flash-camera-presets.js";
+import { PORTRAIT_ERASERS } from "./portrait-eraser-presets.js";
+import { PORTRAIT_FLOW } from "./portrait-flow-presets.js";
+import { PORTRAIT_VORTEX } from "./portrait-vortex-presets.js";
+import { PORTRAIT_LIQUID_GLITCH } from "./portrait-liquid-glitch-presets.js";
+import { PORTRAIT_RAINBOW } from "./portrait-rainbow-presets.js";
+import { PORTRAIT_DOOR } from "./portrait-door-presets.js";
+import { PORTRAIT_DISTURBANCE } from "./portrait-disturbance-presets.js";
+import { PORTRAIT_HAIR } from "./portrait-hair-presets.js";
+import { BODY_TITLES } from "./body-title-presets.js";
+import { PORTRAIT_DUST } from "./portrait-dust-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_DUST,
+	...BODY_TITLES,
+	...PORTRAIT_HAIR,
+	...PORTRAIT_DISTURBANCE,
+	...PORTRAIT_DOOR,
+	...PORTRAIT_STROBE,
+	...PORTRAIT_RAINBOW,
+	...PORTRAIT_LIQUID_GLITCH,
+	...PORTRAIT_VORTEX,
+	...PORTRAIT_FLOW,
+	...PORTRAIT_ERASERS,
+	...PORTRAIT_SHARDS,
+	...PORTRAIT_ELECTRIC_OUTLINE,
+	...CAMERA_PORTRAITS,
+	...PORTRAIT_DIGITAL,
+	...PORTRAIT_ECHO_TRAILS,
+	...PORTRAIT_AFTERIMAGES,
+	...PORTRAIT_FINISHES,
+	...PORTRAIT_FLASH_CAMERA,
+	...PORTRAIT_PULSES,
+	...PORTRAIT_RAYS,
+	...PORTRAIT_COLLAGES,
+	...PORTRAIT_RIBBONS,
+	...PORTRAIT_CAMERAS,
 	{
 		name: "瞬间模糊",
 		effectId: "7399492162745896226",
@@ -182,6 +232,8 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_CLONES,
 	...BODY_ANCHORS,
 	...PORTRAIT_STROKES,
+	...PORTRAIT_PENCILS,
+	...PORTRAIT_ENTRANCES,
 	...PORTRAIT_PASSES,
 	...PORTRAIT_SPLITS,
 	...TRIGGER_PROFILES,

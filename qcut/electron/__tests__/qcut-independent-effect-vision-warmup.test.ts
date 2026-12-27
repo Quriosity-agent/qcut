@@ -32,6 +32,30 @@ vi.mock("../qcut-independent-filter/independent-skin-mask.js", () => ({
 const request = { face: true, portrait: true };
 
 describe("editor vision preparation", () => {
+	it("warms the base detector only for an isolated spin camera", async () => {
+		const spin = "7399495847743851791";
+		await prepareCatalogVision({ available: new Set([spin]) });
+		expect(mocks.prepare).toHaveBeenCalledWith({ baseAlignment: true });
+		await prepareCatalogVision({
+			available: new Set([spin, "7399498793206418723"]),
+		});
+		expect(mocks.prepare).toHaveBeenLastCalledWith({ cameraLibrary: "camera" });
+	});
+
+	it("selects video alignment only for compatible face panels", async () => {
+		const blur = "7399499255695625507";
+		const laughter = "7395461337326947584";
+		const mosaic = "7399498619201654051";
+		await prepareCatalogVision({ available: new Set([mosaic]) });
+		expect(mocks.prepare).toHaveBeenCalledWith({ baseAlignment: "regions" });
+		await prepareCatalogVision({ available: new Set([blur, laughter]) });
+		expect(mocks.prepare).toHaveBeenLastCalledWith({
+			cameraLibrary: "camera",
+			baseAlignment: "projected",
+		});
+		await prepareCatalogVision({ available: new Set([mosaic, laughter]) });
+		expect(mocks.prepare).toHaveBeenLastCalledWith({ cameraLibrary: "camera" });
+	});
 	it("warms body and portrait for wings, including the camera only for dual trackers", async () => {
 		await prepareCatalogVision({ available: new Set(["7399498424015392052"]) });
 		expect(mocks.pose).toHaveBeenCalledOnce();

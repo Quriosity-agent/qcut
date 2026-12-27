@@ -43,8 +43,20 @@ export function stutterTime({
 }
 const interpolationPeriod = 1000;
 
-export function stutterNoiseSource({ bytes }: { bytes: Buffer }) {
-	let source = fragment({ bytes, replace: { u_evolution: "qClock.y" } });
+export function stutterNoiseSource({
+	bytes,
+	animatedBrightness = false,
+}: {
+	bytes: Buffer;
+	animatedBrightness?: boolean;
+}) {
+	let source = fragment({
+		bytes,
+		replace: {
+			u_evolution: "qClock.y",
+			...(animatedBrightness ? { u_brightness: "qClock.x" } : {}),
+		},
+	});
 	// Match Metal's operand order before the hash bias. A one-byte noise
 	// difference can move the displacement across a hard edge.
 	for (const [, yx, xy] of source.matchAll(

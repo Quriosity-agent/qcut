@@ -1,5 +1,13 @@
 import type { MaskProfile } from "./face-mask.js";
+import { FACE_FILM_PROFILES } from "./face-film-presets.js";
+import { FACE_CAMERA_PROFILES } from "./face-camera-presets.js";
+import { FACE_GRADIENT_PROFILES } from "./face-gradient-presets.js";
+import { PORTRAIT_GLASS } from "./portrait-glass-presets.js";
 export const MASK_PROFILES: readonly MaskProfile[] = [
+	...PORTRAIT_GLASS,
+	...FACE_GRADIENT_PROFILES,
+	...FACE_CAMERA_PROFILES,
+	...FACE_FILM_PROFILES,
 	{
 		"family": "face-prop",
 		"kind": "face-mask",
@@ -7,7 +15,7 @@ export const MASK_PROFILES: readonly MaskProfile[] = [
 		"name": "碎闪描边",
 		"resourceId": "7130585329609740814",
 		"packageHash": "8922adf551e9aa47c26f22aa6f59c561",
-		"category": "31759",
+		"category": "7730",
 		"vip": true,
 		"defaultDurationMs": 3000,
 		"requiresMatte": false,
@@ -151,7 +159,7 @@ export const MASK_PROFILES: readonly MaskProfile[] = [
 		"name": "樱花飘落",
 		"resourceId": "7207718227382637113",
 		"packageHash": "c93982049f6c8730775b0cac6b52da7f",
-		"category": "31759",
+		"category": "7729",
 		"vip": true,
 		"defaultDurationMs": 3000,
 		"requiresMatte": true,

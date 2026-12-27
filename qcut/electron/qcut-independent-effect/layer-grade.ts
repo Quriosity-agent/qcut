@@ -1,4 +1,4 @@
-import type { LayerGraph } from "./layer-composition.js";
+import type { LayerGraph, FrameTime } from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 
 export function gradeLayer({
@@ -10,7 +10,9 @@ export function gradeLayer({
 	lut,
 	curves: [pLut1, pLut2, nLut1, nLut2],
 	parameters,
+	adjustment,
 	strength,
+	lutSize,
 }: {
 	graph: LayerGraph;
 	width: number;
@@ -20,11 +22,20 @@ export function gradeLayer({
 	lut: number;
 	curves: readonly [number, number, number, number];
 	parameters: Record<string, number>;
+	adjustment?: (f: FrameTime) => readonly [number, number];
 	strength: number;
+	lutSize?: { width: number; height: number };
 }) {
-	// The 17-level lookup is rasterized at canvas size even below 289px.
+	// Older layer materials rasterize the lookup at canvas size even below 289px.
 	const grade = graph.stage({
-		source: fragment({ bytes: map }),
+		...lutSize,
+		source: fragment({
+			bytes: map,
+			replace: adjustment
+				? { intensityBrightness: "qClock.x", intensitySaturation: "qClock.y" }
+				: {},
+		}),
+		...(adjustment ? { clock: adjustment } : {}),
 		inputs: { combineLut: lut },
 		uniforms: parameters,
 	});

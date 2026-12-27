@@ -6,16 +6,27 @@ export function updatePortraitMask({
 	bytes,
 	expanded,
 	retainOnEmpty = false,
+	bottomUpStride,
 }: {
 	bytes: Uint8Array;
 	expanded: Uint32Array;
 	retainOnEmpty?: boolean;
+	bottomUpStride?: number;
 }) {
 	if (bytes.length !== expanded.length)
 		throw new Error("Unexpected portrait matte length.");
 	// Lightweight matte passes sample the last uploaded texture during tracker loss.
 	if (retainOnEmpty && !bytes.some(Boolean)) return;
-	for (let i = 0; i < expanded.length; i++) expanded[i] = bytes[i] * 0x01010101;
+	// Skin pipelines start with the bottom scanline. Fold the flip into RGBA expansion.
+	if (!bytes.length) return;
+	const stride = bottomUpStride ?? bytes.length;
+	if (!Number.isInteger(stride) || stride <= 0 || bytes.length % stride !== 0)
+		throw new Error("Invalid portrait mask stride.");
+	for (let row = 0; row < bytes.length; row += stride) {
+		const base = bytes.length - row - stride;
+		for (let i = 0; i < stride; i++)
+			expanded[row + i] = bytes[base + i] * 0x01010101;
+	}
 }
 
 export function portraitCutout({

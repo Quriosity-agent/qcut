@@ -156,3 +156,17 @@ export function spriteStream({
  }`;
 	return { bytes, slots, texture, geometry, vertex };
 }
+
+export function contourLineStream() {
+	return spriteStream({
+		capacity: 32768,
+		stride: 4,
+		vertexBody: `
+ if(sprite<int(qClock.y))return;
+ int i=(sprite+1)*4;
+ vec4 nextPair=vec4(readValue(i),readValue(i+1),readValue(i+2),readValue(i+3));
+ vec4 pair=mix(data,nextPair,coord.x);
+ gl_Position=vec4(mix(pair.xy,pair.zw,coord.y),0.,1.);
+ vUv=vec2(coord.y*2.-1.);`,
+	});
+}

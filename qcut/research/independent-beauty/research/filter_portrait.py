@@ -7,10 +7,10 @@ from algorithm_frame import axis, resize_rgba
 from filter_portrait_flow import smooth
 from filter_skin_worker import blit_size
 from skin_mask_frontend import segmentation_size
-from skin_mask_sequence import create_flow, gray_from_bgr
+from skin_mask_sequence import MAX_EFFECT_MATTE_EDGE, create_flow, gray_from_bgr
 
 
-def prepare(*, rgba, short):
+def prepare(*, rgba, short, portrait_effect=False):
     height, width = rgba.shape[:2]
     if short == 360 or (short == 128 and width < height):
         size = blit_size(width=width, height=height, short=short)
@@ -20,9 +20,14 @@ def prepare(*, rgba, short):
     else:
         raise ValueError("unknown portrait blit")
     blit = resize_rgba(frame=rgba, size=size) if size != (width, height) else rgba
-    long = min(256, 128 * max(size) // min(size))
-    target = (segmentation_size(width=long, height=128) if width >= height else
-              segmentation_size(width=128, height=long))
+    long = 128 * max(size) // min(size)
+    if portrait_effect:
+        aligned = min(MAX_EFFECT_MATTE_EDGE, (long + 8) // 16 * 16)
+        target = (aligned, 128) if width >= height else (128, aligned)
+    else:
+        long = min(256, long)
+        target = (segmentation_size(width=long, height=128) if width >= height else
+                  segmentation_size(width=128, height=long))
     return resize_rgba(frame=blit, size=target)[..., 2::-1]
 
 
@@ -146,18 +151,21 @@ class PortraitSequence:
         self.short = short
         self.flow = create_flow(cv=cv2)
         self.gray = self.binary = self.bounds = self.probability = None
+        # A video effect evaluates once per frame. The filter consumes two calls
+        # from the same fourteen-call refresh cycle on each frame.
+        self.refresh_period = 14 if self.single_pass else 7
         self.index = 0
 
     def frame(self, *, rgba):
-        bgr = prepare(rgba=rgba, short=self.short)
-        gray = gray_from_bgr(bgr=bgr)
+        bgr = prepare(rgba=rgba, short=self.short, portrait_effect=self.single_pass)
+        gray = gray_from_bgr(bgr=bgr, portrait_effect=self.single_pass)
         if self.gray is not None and gray.shape != self.gray.shape:
             raise ValueError("portrait dimensions changed within a sequence")
         raw = infer(bgr=bgr, session=self.session, bounds=self.bounds, head=self.head)
         if self.gray is not None:
-            # The filter evaluates twice per frame with a fourteen-call refresh cycle.
             raw = smooth(raw=raw, previous=self.probability, gray=gray,
-                         previous_gray=self.gray, flow=self.flow, force_refresh=self.index % 7 == 0)
+                         previous_gray=self.gray, flow=self.flow,
+                         force_refresh=self.index % self.refresh_period == 0)
         self.binary, self.bounds, matte = refine(
             probability=raw, previous=self.binary, single_pass=self.single_pass)
         self.gray, self.probability = gray, raw

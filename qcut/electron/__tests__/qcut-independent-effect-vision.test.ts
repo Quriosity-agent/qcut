@@ -1,5 +1,9 @@
+import { CAMERA_PORTRAITS } from "../qcut-independent-effect/camera-portrait-presets.js";
+import { FACE_CAMERA_PROFILES } from "../qcut-independent-effect/face-camera-presets.js";
+import { PORTRAIT_RIBBONS } from "../qcut-independent-effect/portrait-ribbon-presets.js";
 import { FACE_CARDS } from "../qcut-independent-effect/face-card-presets.js";
 import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
+import { BODY_TITLES } from "../qcut-independent-effect/body-title-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
 import { BODY_TRAILS } from "../qcut-independent-effect/body-trail-presets.js";
 import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets.js";
@@ -32,7 +36,12 @@ const stubs = vi.hoisted(() => ({
 	posePaths: vi.fn(() => true),
 	startPose: vi.fn(),
 	portrait: vi.fn(() => true),
+	skin: vi.fn<
+		typeof import("../qcut-independent-filter/skin-provider.js").filterSkinProvider
+	>(),
 	paths: vi.fn(() => true),
+	detail: vi.fn(() => true),
+	focus: vi.fn(),
 	material: vi.fn(() => true),
 	mask: vi.fn(),
 	landmarks: vi.fn(),
@@ -48,6 +57,12 @@ vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
 }));
 vi.mock("../qcut-independent-filter/scene-mask-source.js", () => ({
 	portraitModelAvailable: stubs.portrait,
+}));
+vi.mock("../qcut-independent-filter/skin-provider.js", async (original) => ({
+	...(await original<
+		typeof import("../qcut-independent-filter/skin-provider.js")
+	>()),
+	filterSkinProvider: stubs.skin,
 }));
 vi.mock("../qcut-independent-filter/independent-skin-mask.js", () => ({
 	startSkinWorker: stubs.mask,
@@ -82,8 +97,17 @@ vi.mock("../qcut-independent-effect/avatar-scene.js", () => ({
 	openAvatar: stubs.face,
 }));
 vi.mock("../qcut-independent-effect/focus-stream.js", () => ({
-	focusPaths: () => undefined,
+	focusPaths: stubs.detail,
+	startFocus: stubs.focus,
+	startSingleLandmarks: stubs.landmarks,
+	startMesh: stubs.landmarks,
 }));
+vi.mock("../qcut-independent-effect/follow-camera.js", () => ({
+	hasFollowCamera: () => false,
+}));
+const cameraIds = new Set<string>(
+	CAMERA_PORTRAITS.map(({ effectId }) => effectId)
+);
 const profiles = [
 	...AVATAR_PROFILES,
 	...FACE_PROP_PROFILES,
@@ -102,10 +126,185 @@ describe("independent visual effects", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		stubs.paths.mockReturnValue(true);
+		stubs.detail.mockReturnValue(true);
+		stubs.skin.mockReturnValue("qcut-onnx-skin-v1");
 		stubs.posePaths.mockReturnValue(true);
 		stubs.portrait.mockReturnValue(true);
 		stubs.host.mockReturnValue(true);
 		stubs.material.mockReturnValue(true);
+	});
+	it("hides zoom and light sweeps that need the detail model", async () => {
+		stubs.detail.mockReturnValue(false);
+		const ready = await availableVision();
+		for (const profile of PORTRAIT_PROFILES.filter(
+			(p) => p.kind === "face-lens"
+		)) {
+			expect(ready.has(profile.effectId)).toBe(
+				profile.layout !== "quick-zoom" && profile.layout !== "leak"
+			);
+		}
+	});
+	it("passes only the current primary detail rectangle to the light sweep, including loss", async () => {
+		const profile = PORTRAIT_PROFILES.find(
+			(p) => p.kind === "face-lens" && p.layout === "leak"
+		);
+		if (!profile) throw new Error("Missing light sweep.");
+		const box = { x: 0.1, y: 0.3, width: 0.3, height: 0.4, roll: 0 };
+		const read = vi
+			.fn()
+			.mockResolvedValueOnce([box, { ...box, x: 0.6 }])
+			.mockResolvedValueOnce([]);
+		const close = vi.fn();
+		stubs.focus.mockReturnValueOnce({ read, close });
+		const observed: unknown[] = [];
+		stubs.renderer.mockImplementationOnce(
+			({ readFocus }: { readFocus: () => unknown }) => ({
+				draw: () => {
+					observed.push(readFocus());
+					return frame.input;
+				},
+				close: vi.fn(),
+			})
+		);
+		const session = openVisionSession({
+			...options,
+			profile,
+			signal: new AbortController().signal,
+		});
+		await session.draw(frame);
+		await session.draw({ ...frame, seconds: 1 / 24 });
+		await session.close();
+		expect(observed).toEqual([box, undefined]);
+		expect(stubs.focus).toHaveBeenCalledWith(
+			expect.objectContaining({ detail: true })
+		);
+		expect(stubs.landmarks).not.toHaveBeenCalled();
+		expect(close).toHaveBeenCalledOnce();
+	});
+	it.each([
+		{ layout: "stretch", forwardOnly: true, reads: 1 },
+		{ layout: "stretch", forwardOnly: false, reads: 2 },
+		{ layout: "chromatic", forwardOnly: true, reads: 2 },
+		{ layout: "chromatic", forwardOnly: false, reads: 2 },
+		{ layout: "spin", forwardOnly: true, reads: 2 },
+		{ layout: "spin", forwardOnly: false, reads: 2 },
+	] as const)("keeps the $layout resolve and reads the face $reads times, forwardOnly=$forwardOnly", async ({
+		layout,
+		forwardOnly,
+		reads,
+	}) => {
+		const profile = PORTRAIT_PROFILES.find(
+			(p) => p.kind === "face-lens" && p.layout === layout
+		);
+		if (!profile) throw new Error("Missing tracked camera.");
+		const read = vi.fn().mockResolvedValue(null);
+		stubs.landmarks.mockReturnValue({ read, close: vi.fn() });
+		const draw = vi.fn().mockResolvedValue(Buffer.alloc(frame.input.length, 3));
+		stubs.renderer.mockReturnValueOnce({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			forwardOnly,
+			profile,
+			signal: new AbortController().signal,
+		});
+		await session.draw({ ...frame, seconds: 1 });
+		const tail = await session.draw({ ...frame, seconds: 4, duration: 5 });
+		await session.close();
+		expect(stubs.landmarks).toHaveBeenCalledWith(
+			expect.objectContaining({
+				lumi: false,
+				baseAlignment: layout === "spin",
+				continuousDetection: true,
+				multiFace: true,
+				landmarksOnly: true,
+			})
+		);
+		expect(stubs.mask).not.toHaveBeenCalled();
+		expect(read).toHaveBeenCalledTimes(reads);
+		expect(tail[0]).toBe(3);
+		expect(draw).toHaveBeenCalledTimes(2);
+	});
+	it.each([
+		{ forwardOnly: true, width: 320, expected: 1 },
+		{ forwardOnly: true, width: 312, expected: 2 },
+		{ forwardOnly: false, width: 320, expected: 2 },
+	])("preserves the final crop with $expected capture reads at width $width", async ({
+		forwardOnly,
+		width,
+		expected,
+	}) => {
+		const profile = PORTRAIT_PROFILES.find(
+			(p) => p.kind === "face-lens" && p.layout === "quick-zoom"
+		);
+		if (!profile) throw new Error("Missing tracked zoom.");
+		const height = 180;
+		const read = vi.fn().mockResolvedValue(null);
+		const close = vi.fn();
+		stubs.landmarks.mockReturnValue({ read, close });
+		const dispose = vi.fn();
+		const { mask } = portraitLayout({ width, height, short: 360 });
+		const render = vi.fn().mockResolvedValue({
+			...mask,
+			orientation: "top-left",
+			bytes: new Uint8Array(mask.width * mask.height),
+		});
+		stubs.mask.mockReturnValue({ render, dispose });
+		const draw = vi.fn().mockResolvedValue(Buffer.alloc(width * height * 4, 2));
+		stubs.renderer.mockReturnValueOnce({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			width,
+			height,
+			forwardOnly,
+			profile,
+			signal: new AbortController().signal,
+		});
+		const input = Buffer.alloc(width * height * 4);
+		await session.draw({ ...frame, input, seconds: 0.25 });
+		const tail = await session.draw({ ...frame, input, seconds: 2.5 });
+		expect(tail[0]).toBe(2);
+		expect(draw).toHaveBeenCalledTimes(2);
+		expect(read).toHaveBeenCalledTimes(expected);
+		expect(render).toHaveBeenCalledTimes(expected);
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
+		expect(dispose).toHaveBeenCalledOnce();
+	});
+	it.each([
+		{ layout: "pan-camera", forwardOnly: true, reads: 1, draws: 2 },
+		{ layout: "pan-camera", forwardOnly: false, reads: 2, draws: 2 },
+		{ layout: "zoom-exposure", forwardOnly: true, reads: 1, draws: 1 },
+		{ layout: "zoom-exposure", forwardOnly: false, reads: 2, draws: 2 },
+		{ layout: "elastic-flash", forwardOnly: true, reads: 2, draws: 2 },
+	] as const)("retains only required tracking for $layout, forwardOnly=$forwardOnly", async ({
+		layout,
+		forwardOnly,
+		reads,
+		draws,
+	}) => {
+		const profile = FACE_CAMERA_PROFILES.find((p) => p.layout === layout);
+		if (!profile) throw new Error("Camera profile missing.");
+		const read = vi.fn().mockResolvedValue(null);
+		const close = vi.fn();
+		stubs.landmarks.mockReturnValue({ read, close });
+		const rendered = Buffer.alloc(frame.input.length, 127);
+		const draw = vi.fn().mockResolvedValue(rendered);
+		stubs.face.mockReturnValueOnce({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			profile,
+			forwardOnly,
+			signal: new AbortController().signal,
+		});
+		expect(await session.draw(frame)).toBe(rendered);
+		expect(await session.draw({ ...frame, seconds: 2.75 })).toBe(
+			draws === 1 ? frame.input : rendered
+		);
+		expect(read).toHaveBeenCalledTimes(reads);
+		expect(draw).toHaveBeenCalledTimes(draws);
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
+		await expect(session.draw(frame)).rejects.toThrow("closed");
 	});
 	it.each(
 		BODY_SHOULDERS
@@ -291,6 +490,25 @@ describe("independent visual effects", () => {
 		expect(close).toHaveBeenCalledOnce();
 		expect(stubs.mask).not.toHaveBeenCalled();
 	});
+	it("gates camera portraits on skin inference independently of portrait mattes", async () => {
+		stubs.skin.mockReturnValue(undefined);
+		expect(await availableVision()).toEqual(
+			new Set(
+				profiles
+					.filter(({ effectId }) => !cameraIds.has(effectId))
+					.map(({ effectId }) => effectId)
+			)
+		);
+		stubs.skin.mockReturnValue("qcut-coreml-skin-v1");
+		stubs.portrait.mockReturnValue(false);
+		expect(await availableVision()).toEqual(
+			new Set(
+				profiles
+					.filter((p) => !p.requiresMatte || cameraIds.has(p.effectId))
+					.map(({ effectId }) => effectId)
+			)
+		);
+	});
 	it("exposes the intersection of verified assets, inference and GPU support", async () => {
 		const vision = await availableVision();
 		expect(vision.size).toBe(profiles.length);
@@ -302,6 +520,7 @@ describe("independent visual effects", () => {
 			).toBe(true);
 		}
 		stubs.portrait.mockReturnValue(false);
+		stubs.skin.mockReturnValue(undefined);
 		expect(await availableVision()).toEqual(
 			new Set(profiles.filter((p) => !p.requiresMatte).map((p) => p.effectId))
 		);
@@ -315,19 +534,27 @@ describe("independent visual effects", () => {
 					...BODY_PAIRS,
 					...BODY_SHOULDERS,
 					...BODY_TRAILS,
+					...BODY_TITLES,
 				]
 					.filter((p) => !p.requiresMatte)
 					.map((p) => p.effectId)
 			)
 		);
 		stubs.portrait.mockReturnValue(true);
+		stubs.skin.mockReturnValue("qcut-onnx-skin-v1");
 		const noFace = await availableVision();
 		for (const profile of PORTRAIT_PROFILES)
-			expect(noFace.has(profile.effectId)).toBe(
+			expect(noFace.has(profile.effectId), profile.name).toBe(
 				profile.kind !== "face-projection" &&
 					profile.kind !== "face-lens" &&
 					profile.kind !== "portrait-billboard" &&
+					profile.kind !== "portrait-hair" &&
+					profile.kind !== "portrait-bokeh" &&
+					profile.kind !== "portrait-door" &&
+					(profile.kind !== "portrait-eraser" || profile.layout !== "paper") &&
 					profile.kind !== "face-card" &&
+					profile.kind !== "portrait-echo-trail" &&
+					(profile.kind !== "portrait-lumi" || profile.layout !== "hearts") &&
 					profile.kind !== "portrait-angel" &&
 					profile.kind !== "body-geometry" &&
 					profile.kind !== "body-beam" &&
@@ -340,6 +567,7 @@ describe("independent visual effects", () => {
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
 		const poseProfiles = [
+			...BODY_TITLES,
 			...BODY_BEAMS,
 			...BODY_CLONES,
 			...BODY_SHOULDERS,
@@ -470,7 +698,7 @@ describe("independent visual effects", () => {
 		const session = openVisionSession({
 			...options,
 			signal: controller.signal,
-			profile: PORTRAIT_PROFILES[1],
+			profile: PORTRAIT_RIBBONS[1],
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		expect(stubs.mask).toHaveBeenCalledWith({
@@ -609,8 +837,15 @@ describe("independent visual effects", () => {
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		const compact =
+			profile.kind === "portrait-flash-camera" ||
+			profile.kind === "portrait-ribbon" ||
+			profile.kind === "portrait-pencil" ||
+			profile.kind === "portrait-entrance" ||
+			(profile.kind === "portrait-lumi" && profile.layout === "coins") ||
+			(profile.kind === "portrait-camera" && profile.layout === "slide") ||
 			(profile.kind === "portrait-clone" && profile.short === 128) ||
-			((profile.kind === "portrait-split" ||
+			((profile.kind === "portrait-pulse" ||
+				profile.kind === "portrait-split" ||
 				profile.kind === "portrait-pass" ||
 				profile.kind === "portrait-stroke") &&
 				profile.short === 128) ||
@@ -619,9 +854,17 @@ describe("independent visual effects", () => {
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
 			[
+				"portrait-door",
+				"portrait-rainbow",
+				"portrait-shards",
+				"portrait-electric-outline",
 				"instant-blur",
 				"aura",
 				"portrait-light",
+				"portrait-dash",
+				"portrait-oil",
+				"portrait-voltage",
+				"portrait-digital",
 				"portrait-thermal",
 				"portrait-video",
 				"portrait-phantom",
@@ -629,13 +872,28 @@ describe("independent visual effects", () => {
 				"portrait-plume",
 				"body-clone",
 			].includes(profile.kind);
-		expect(stubs.mask).toHaveBeenCalledWith(
-			profile.kind === "face-projection"
-				? { backend: "portrait-binary", short: 128 }
-				: compact
-					? { backend: "portrait", short: 128 }
-					: { backend: "portrait-effect", short: 360 }
-		);
+		const region = [
+			"portrait-shadow",
+			"portrait-liquid",
+			"portrait-liquid-glitch",
+			"portrait-flow",
+			"portrait-vortex",
+		].includes(profile.kind);
+		const expected = () => {
+			if (cameraIds.has(profile.effectId))
+				return { backend: "cpu", short: 360, swing: false };
+			if (region) return { backend: "portrait-region", short: 128 };
+			if (profile.kind === "portrait-dust")
+				return { backend: "portrait-effect-region", short: 360 };
+			if (profile.kind === "portrait-rays")
+				return { backend: "portrait-video", short: 360 };
+			if (profile.kind === "face-projection")
+				return { backend: "portrait-binary", short: 128 };
+			return compact
+				? { backend: "portrait", short: 128 }
+				: { backend: "portrait-effect", short: 360 };
+		};
+		expect(stubs.mask).toHaveBeenCalledWith(expected());
 		expect(dispose).toHaveBeenCalledOnce();
 	});
 	it.each([
@@ -643,7 +901,12 @@ describe("independent visual effects", () => {
 		[1080, 1920, 128, 128, 224, 128, 227],
 		[1920, 1080, 360, 224, 128, 1920, 1080],
 		[480, 640, 192, 128, 176, 480, 640],
-		[4096, 16, 128, 256, 128, 4096, 16],
+		[282, 120, 360, 304, 128, 282, 120],
+		[282, 120, 192, 256, 128, 282, 120],
+		[120, 480, 128, 128, 512, 120, 480],
+		[120, 780, 360, 128, 832, 120, 780],
+		[3600, 120, 360, 3840, 128, 3600, 120],
+		[4096, 16, 128, 4096, 128, 4096, 16],
 	] as const)("matches the mask layout for %ix%i at %i", (width, height, short, mw, mh, w, h) => {
 		const layout = portraitLayout({ width, height, short });
 		expect(layout.mask).toEqual({ width: mw, height: mh });
@@ -666,7 +929,7 @@ describe("independent visual effects", () => {
 		);
 		const session = openVisionSession({
 			...options,
-			profile: PORTRAIT_PROFILES[0],
+			profile: PORTRAIT_RIBBONS[0],
 			signal: new AbortController().signal,
 		});
 		const pending = session.draw(frame);

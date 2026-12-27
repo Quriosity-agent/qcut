@@ -13,7 +13,9 @@ const versions = {
 	"effect-detail": "v1.0.0",
 	"effect-liquify": "v1.0.0",
 	"effect-mesh": "v1.0.0",
+	"effect-fitting": "v1.0.0",
 	"effect-avatar": "v1.0.0",
+	"effect-matte": "v1.0.0",
 } as const;
 
 export type ModelFeature = keyof typeof versions;
@@ -28,7 +30,9 @@ export function needsBeautyRuntime({ feature }: { feature: string }) {
 		feature === "effect-detail" ||
 		feature === "effect-liquify" ||
 		feature === "effect-mesh" ||
+		feature === "effect-fitting" ||
 		feature === "effect-avatar" ||
+		feature === "effect-matte" ||
 		feature === "effect-body"
 	);
 }
@@ -43,8 +47,12 @@ export function includesModelPack({
 	if (feature === selected) return true;
 	if (feature === "beauty-runtime")
 		return needsBeautyRuntime({ feature: selected });
-	if (selected === "effect-mesh")
-		return feature === "effect-face" || feature === "effect-detail";
+	if (selected === "effect-mesh" || selected === "effect-fitting")
+		return (
+			feature === "effect-face" ||
+			feature === "effect-detail" ||
+			(selected === "effect-fitting" && feature === "effect-mesh")
+		);
 	if (
 		selected === "effect-avatar" ||
 		selected === "effect-detail" ||

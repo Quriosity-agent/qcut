@@ -31,7 +31,7 @@ interface LayerClip extends ClipPin {
 	playableFrames?: number;
 }
 
-const loopTrim = 0.00001;
+export const loopTrim = 0.00001;
 export const trimmedCycle = 3 - loopTrim;
 
 // These managers exclude the last 10 µs from each composition loop.

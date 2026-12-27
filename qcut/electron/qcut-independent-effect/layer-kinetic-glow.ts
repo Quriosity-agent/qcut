@@ -61,8 +61,14 @@ export function splitChannelGlow({
 	combine = 0,
 	color = [1, 1, 1],
 	pattern,
+	palette,
+	faceMask,
+	filterTexture,
 	horizontalSpread,
+	outputSize,
 	maskMix,
+	maskColor = [0, 0, 0],
+	glowUnderSource = 0,
 	tint,
 	tone,
 	mirror = false,
@@ -74,7 +80,8 @@ export function splitChannelGlow({
 	brightness: (f: FrameTime) => number;
 	size: { width: number; height: number };
 	threshold: number | ((frame: FrameTime) => number);
-	spread: number;
+	spread: number | ((frame: FrameTime) => number);
+	outputSize?: { width: number; height: number };
 	quality?: number;
 	channels?: readonly number[];
 	verticalChannels?: readonly number[];
@@ -82,8 +89,13 @@ export function splitChannelGlow({
 	combine?: number;
 	color?: number | number[];
 	pattern?: number;
+	palette?: { texture: number; offset: number; intensity: number };
+	faceMask?: number;
+	filterTexture?: number;
 	horizontalSpread?: (f: FrameTime) => number;
 	maskMix?: (f: FrameTime) => number;
+	maskColor?: [number, number, number];
+	glowUnderSource?: number;
 	tint?: { hChange: number; colIns: number; brightnessIns: number };
 	tone?: (f: FrameTime) => readonly [number, number, number, number];
 	mirror?: boolean;
@@ -91,9 +103,10 @@ export function splitChannelGlow({
 }) {
 	const { width, height, graph } = plan;
 	const { width: w, height: h } = size;
-	const horizontal = channelWeights({ radius: spread * w, channels });
+	const baseRadius = typeof spread === "number" ? spread * w : 0;
+	const horizontal = channelWeights({ radius: baseRadius, channels });
 	const vertical = verticalChannels
-		? channelWeights({ radius: spread * w, channels: verticalChannels })
+		? channelWeights({ radius: baseRadius, channels: verticalChannels })
 		: horizontal;
 	const selected = graph.stage({
 		...size,
@@ -115,7 +128,7 @@ export function splitChannelGlow({
 			: {}),
 		uniforms: {
 			...(typeof threshold === "number" ? { threshold } : {}),
-			color: [0, 0, 0],
+			color: maskColor,
 			...(sobel ? { u_ScreenParams: [w, h, 1 + 1 / w, 1 + 1 / h] } : {}),
 			...(maskMix ? {} : { glowFromAlpha: 0 }),
 		},
@@ -125,9 +138,14 @@ export function splitChannelGlow({
 		for (const [axis, bytes] of [x, y].entries()) {
 			const { radii, sigma } = axis === 0 ? horizontal : vertical;
 			const stretch = axis === 0 ? horizontalSpread : undefined;
+			const animated = typeof spread === "function" ? spread : undefined;
+			const dynamic = stretch || animated;
+			const swizzle = radii.length === 3 ? ".xyz" : "";
 			const base = fragment({
 				bytes,
-				replace: stretch ? { ColorRadius: "qClock", ColorSigma: "qExtra" } : {},
+				replace: dynamic
+					? { ColorRadius: "qClock" + swizzle, ColorSigma: "qExtra" + swizzle }
+					: {},
 			});
 			const source = mirror
 				? base.replace(
@@ -139,22 +157,30 @@ export function splitChannelGlow({
 				...size,
 				source,
 				inputs: { inputTexture: input },
-				...(stretch
+				...(dynamic
 					? {
 							clock: (f: FrameTime) => {
-								const mult = stretch(f);
-								// The mask coverage channel retains its base radius while RGB stretches.
+								const mult = stretch?.(f);
+								// Horizontal stretch leaves the coverage channel at its base radius.
+								const factors =
+									mult === undefined
+										? ((axis === 1 ? verticalChannels : undefined) ?? channels)
+										: [mult, mult * 1.2, mult * 1.4, 1];
 								const weights = channelWeights({
-									radius: spread * w,
-									channels: [mult, mult * 1.2, mult * 1.4, 1],
+									radius: animated ? animated(f) * w : baseRadius,
+									channels: factors,
 								});
-								return [...weights.radii, ...weights.sigma];
+								return [
+									...weights.radii,
+									...(weights.radii.length === 3 ? [0] : []),
+									...weights.sigma,
+								];
 							},
 						}
 					: {}),
 				uniforms: {
 					u_ScreenParams: [w, h, 1 / w, 1 / h],
-					...(stretch ? {} : { ColorRadius: radii, ColorSigma: sigma }),
+					...(dynamic ? {} : { ColorRadius: radii, ColorSigma: sigma }),
 					MaxRadius: max,
 					...(dither === undefined ? {} : { dither }),
 					edgeMode: 1,
@@ -166,6 +192,7 @@ export function splitChannelGlow({
 	const rg = pair({ x: xRG, y: yRG, max: Math.floor(quality) });
 	const ba = pair({ x: xBA, y: yBA, max: quality });
 	return graph.stage({
+		...outputSize,
 		source: fragment({
 			bytes: blend,
 			replace: {
@@ -178,7 +205,10 @@ export function splitChannelGlow({
 			blurTexture1: rg,
 			blurTexture2: ba,
 			bgTexture: 0,
+			...(filterTexture === undefined ? {} : { filterTex: filterTexture }),
+			...(faceMask === undefined ? {} : { fcTexture: faceMask }),
 			...(pattern === undefined ? {} : { GlowColorPattern: pattern }),
+			...(palette ? { colLineTex: palette.texture } : {}),
 		},
 		uniforms: {
 			u_ScreenParams: [width, height, 1 / width, 1 / height],
@@ -191,12 +221,15 @@ export function splitChannelGlow({
 					}
 				: { GlowColor: color }),
 			combine,
-			glowUnderSource: 0,
+			glowUnderSource,
 			sourceOpacity: 1,
 			hasBgTex: 0,
 			lightBackground: 0,
 			bgBrightness: 1,
 			bgTextureSize: [1, 1],
+			...(palette
+				? { colOffset: palette.offset, glowIns: palette.intensity }
+				: {}),
 			...tint,
 		},
 		clock: (f) => [brightness(f), ...(tone ? tone(f) : [])],

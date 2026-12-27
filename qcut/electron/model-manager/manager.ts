@@ -50,6 +50,8 @@ export function packEntries({
 			return models.filter(({ member }) =>
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
+		case "effect-fitting":
+			return registry.support.filter(({ id }) => id === "effect-fitting-basis");
 		case "effect-mesh":
 			return registry.support.filter(
 				({ id }) => id === "effect-mesh-calibration"
@@ -58,6 +60,8 @@ export function packEntries({
 			return registry.support.filter(
 				({ id }) => id === "effect-liquify-topology"
 			);
+		case "effect-matte":
+			return [lookup({ id: "onnx-9ae521e617" })];
 		case "effect-avatar":
 		case "effect-detail":
 		case "effect-focus":
@@ -140,7 +144,9 @@ export function ensureFeature({
 		"effect-detail": 1,
 		"effect-liquify": 1,
 		"effect-mesh": 1,
+		"effect-fitting": 1,
 		"effect-avatar": 1,
+		"effect-matte": 1,
 		"effect-body": 2,
 	};
 	if (entries.length !== counts[feature])

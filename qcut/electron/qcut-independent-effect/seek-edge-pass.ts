@@ -48,6 +48,7 @@ export function blurPair({
 	input,
 	scale,
 	count,
+	step = 1,
 	screenOver,
 }: {
 	graph: LayerGraph;
@@ -57,6 +58,7 @@ export function blurPair({
 	input: number;
 	scale: number;
 	count: number;
+	step?: number;
 	screenOver?: number;
 }) {
 	let texture = input;
@@ -77,7 +79,7 @@ export function blurPair({
 			},
 			uniforms: {
 				u_Angle: angle,
-				u_Steps: 1,
+				u_Steps: step,
 				GLOWSAMPLE: count,
 				u_ScreenParams: screenParams(size),
 			},
@@ -125,6 +127,8 @@ export function edgeSharpen({
 	materials,
 	layer,
 	samples,
+	edgeSamples = 30,
+	faceMask,
 	quantity,
 	corner,
 	fullSizeBlur,
@@ -135,6 +139,8 @@ export function edgeSharpen({
 	materials: readonly Buffer[];
 	layer: number;
 	samples: number;
+	edgeSamples?: number;
+	faceMask?: number;
 	quantity: number | ((frame: FrameTime) => number);
 	fullSizeBlur?: Buffer;
 	corner?: { image: number; amount: number };
@@ -160,7 +166,7 @@ export function edgeSharpen({
 		...pair,
 		input: edgeMap,
 		scale: fullSizeBlur ? 1 : corner ? 0.5 : 0.3,
-		count: 30,
+		count: edgeSamples,
 	});
 	const blurTex = blurPair({
 		...pair,
@@ -180,6 +186,7 @@ export function edgeSharpen({
 			edgeTex,
 			blurTex,
 			u_albedo: layer,
+			...(faceMask === undefined ? {} : { faceTex: faceMask }),
 			...(corner ? { darkCornerTex: corner.image } : {}),
 		},
 		uniforms: {

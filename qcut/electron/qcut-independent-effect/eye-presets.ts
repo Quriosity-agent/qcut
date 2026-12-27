@@ -1,5 +1,9 @@
+import { ELECTRIC_EYES } from "./eye-electric-presets.js";
+import { LASER_EYES } from "./eye-laser-presets.js";
 import type { EyeProfile } from "./eye-material.js";
 export const EYE_PROFILES: readonly EyeProfile[] = [
+	...LASER_EYES,
+	...ELECTRIC_EYES,
 	{
 		"family": "face-prop",
 		"kind": "face-eyes",

@@ -1,18 +1,6 @@
-function block({
-	bytes,
-	tag,
-	from = 0,
-}: {
-	bytes: Buffer;
-	tag: string;
-	from?: number;
-}) {
-	const at = bytes.indexOf(Buffer.from(tag, "hex"), from);
-	if (at < 0 || at + 12 > bytes.length)
-		throw new RangeError("Missing animated surface.");
-	return at + 12;
-}
-function half({ bytes, at }: { bytes: Buffer; at: number }) {
+import { indexedMeshData } from "./layer-vertex.js";
+
+export function vertexHalf({ bytes, at }: { bytes: Buffer; at: number }) {
 	const word = bytes.readUInt16LE(at),
 		exp = (word >> 10) & 31;
 	if (exp === 31) throw new RangeError("Invalid vertex offset.");
@@ -35,19 +23,16 @@ export function animatedDigit({
 	height: number;
 	frames: number;
 }) {
-	const start = block({ bytes: mesh, tag: "6e587acf18000000" }),
-		n = mesh.readUInt32LE(start - 4) / 17;
-	const end = start + n * 68;
-	if (!Number.isInteger(n) || n < 3 || n > 2048 || end > mesh.length)
-		throw new RangeError("Invalid digit vertices.");
-	const first = block({ bytes: mesh, tag: "5f2c286b16000000", from: end }),
-		len = mesh.readUInt32LE(first - 4);
-	if (!len || len % 3 || len > 12288 || first + len * 2 > mesh.length)
-		throw new RangeError("Invalid digit faces.");
-	const indices = mesh.subarray(first, first + len * 2);
-	for (let j = 0; j < len; j++)
-		if (indices.readUInt16LE(j * 2) >= n)
-			throw new RangeError("Invalid digit index.");
+	const {
+		start,
+		vertices: n,
+		indices,
+	} = indexedMeshData({
+		bytes: mesh,
+		stride: 17,
+		maxVertices: 2048,
+		maxIndices: 12288,
+	});
 	if (
 		!Number.isInteger(frames) ||
 		frames < 31 ||
@@ -84,7 +69,8 @@ export function animatedDigit({
 			const p = origin + (x + (y + (t * height) / frames) * width) * 6;
 			for (let k = 0; k < 3; k++) {
 				const value =
-					a[k] + (k === 0 ? -1 : 1) * half({ bytes: texture, at: p + 2 * k });
+					a[k] +
+					(k === 0 ? -1 : 1) * vertexHalf({ bytes: texture, at: p + 2 * k });
 				if (!Number.isFinite(Math.fround(value)))
 					throw new RangeError("Invalid digit point.");
 				pixels.writeFloatLE(value, 4 * ((t * 3 + k) * n + j));

@@ -1,3 +1,8 @@
+import {
+	decodePortraitRegion,
+	PORTRAIT_REGION_BYTES,
+	portraitMaskLimit,
+} from "./portrait-mask-layout.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import { spawn } from "node:child_process";
 import type { Socket } from "node:net";
@@ -28,7 +33,6 @@ import { FilterResponseBuffer } from "./response-buffer.js";
 
 const HEADER_BYTES = 8;
 const UNSUPPORTED_V50_FRAME = Buffer.alloc(HEADER_BYTES);
-const MAX_MASK_BYTES = 128 * 256;
 const STARTUP_TIMEOUT_MS = 120_000;
 const FRAME_TIMEOUT_MS = 30_000;
 
@@ -77,9 +81,13 @@ export function portraitWorkerFiles() {
 export function decodeMaskHeader({
 	header,
 	sky = false,
+	video = false,
+	portraitEffect = false,
 }: {
 	header: Buffer;
 	sky?: boolean;
+	video?: boolean;
+	portraitEffect?: boolean;
 }) {
 	const width = header.readUInt32LE(0);
 	const height = header.readUInt32LE(4);
@@ -89,7 +97,12 @@ export function decodeMaskHeader({
 		return { width, height };
 	}
 	const long = Math.max(width, height);
-	if (Math.min(width, height) !== 128 || long > 256 || long % 16 !== 0)
+	const limit = portraitMaskLimit({ portraitEffect });
+	if (
+		Math.min(width, height) !== (video ? 288 : 128) ||
+		long > (video ? 1536 : limit) ||
+		long % 16 !== 0
+	)
 		throw new Error("Invalid independent skin mask dimensions.");
 	return { width, height };
 }
@@ -111,7 +124,10 @@ export function startSkinWorker({
 		| "coreml"
 		| "v50"
 		| "portrait"
+		| "portrait-video"
 		| "portrait-binary"
+		| "portrait-region"
+		| "portrait-effect-region"
 		| "portrait-effect"
 		| "sky";
 	swing?: boolean;
@@ -129,18 +145,28 @@ export function startSkinWorker({
 		throw new Error(
 			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
 		);
-	if (backend === "portrait-binary" && short !== 128)
+	const region =
+		backend === "portrait-region" || backend === "portrait-effect-region";
+	const fullMatte =
+		backend === "portrait-effect" || backend === "portrait-effect-region";
+	const silhouette =
+		backend === "portrait-region" || backend === "portrait-binary";
+	if (silhouette && short !== 128)
 		throw new RangeError("Expected a 128 silhouette blit.");
-	if (backend === "portrait-effect" && short !== 360)
+	const video = backend === "portrait-video";
+	const portraitEffect =
+		fullMatte || silhouette || (backend === "portrait" && short === 128);
+	if ((video || fullMatte) && short !== 360)
 		throw new RangeError("Expected a 360 portrait effect blit.");
 	const scene =
-		backend === "portrait-binary" ||
+		video ||
+		silhouette ||
 		backend === "portrait" ||
-		backend === "portrait-effect" ||
+		fullMatte ||
 		backend === "sky";
 	const paths = overridePaths ?? workerPaths({ v50: backend === "v50", scene });
 	const modelRoot = scene
-		? managedFeaturePath({ feature: "filter-scenes" })
+		? managedFeaturePath({ feature: video ? "effect-matte" : "filter-scenes" })
 		: (v50Root ?? paths.runtime);
 	const args = ["-B", "-s", paths.script, String(short), modelRoot, backend];
 	if (warmSwing) args.push("--swing-warm");
@@ -162,9 +188,13 @@ export function startSkinWorker({
 					: managedFeaturePath({ feature: "filter-v51" }),
 		},
 	});
+	const maskEdge = portraitMaskLimit({ portraitEffect });
+	const regionBytes = region ? PORTRAIT_REGION_BYTES : 0;
 	const buffer = new FilterResponseBuffer({
 		maximumBytes:
-			HEADER_BYTES + (backend === "sky" ? 320 * 320 : MAX_MASK_BYTES),
+			HEADER_BYTES +
+			regionBytes +
+			(video ? 288 * 1536 : backend === "sky" ? 320 * 320 : 128 * maskEdge),
 	});
 	// The first response includes Python imports and cold model loading.
 	let ready = false;
@@ -224,23 +254,36 @@ export function startSkinWorker({
 				pending.dimensions = decodeMaskHeader({
 					header,
 					sky: backend === "sky",
+					video,
+					portraitEffect,
 				});
 				const { width, height } = pending.dimensions;
 				if (backend === "v50" && Math.max(width, height) !== 224)
 					throw new Error("Invalid v5.0 skin mask dimensions.");
 			}
 			const { width, height } = pending.dimensions;
-			const bytes = buffer.read({ size: width * height });
+			const area = width * height;
+			const bytes = buffer.read({ size: area + regionBytes });
 			if (!bytes) return;
 			if (buffer.read({ size: 1 }))
 				throw new Error("Excess independent mask bytes.");
+			const bounds = region
+				? {
+						subjectBounds: decodePortraitRegion({
+							bytes: bytes.subarray(area),
+							width,
+							height,
+						}),
+					}
+				: {};
 			clearTimeout(pending.timer);
 			ready = true;
 			pending.resolve({
 				width,
 				height,
 				orientation: scene ? "top-left" : "bottom-left",
-				bytes: new Uint8Array(bytes),
+				bytes: new Uint8Array(bytes.subarray(0, area)),
+				...bounds,
 			});
 			pending = undefined;
 		} catch (error) {

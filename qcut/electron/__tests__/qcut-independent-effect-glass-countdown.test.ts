@@ -89,7 +89,7 @@ describe("glass countdown", () => {
 			item = { mesh, texture, width: 1, height: 31, frames: 31 };
 		expect(() =>
 			animatedDigit({ ...item, mesh: mesh.subarray(0, -1) })
-		).toThrow(/faces/);
+		).toThrow("Invalid effect triangle count.");
 		mesh.writeUInt16LE(3, mesh.length - 2);
 		expect(() => animatedDigit(item)).toThrow(/index/);
 		texture.writeUInt16LE(0x7c00);

@@ -6,6 +6,9 @@ import {
 import type { Geometry } from "./layer-vertex.js";
 import type { Stage } from "./seek-graph.js";
 
+// The worker validates both draws and clock slots against the same limit in lumi-passes.h.
+const maxLayerSlots = 72;
+
 export interface FrameTime {
 	spectrum?: Float32Array;
 	seconds: number;
@@ -23,15 +26,19 @@ export interface Pose {
 	pivotY?: number;
 	opacity?: number;
 }
+interface MeshOptions {
+	instances?: number;
+	indexBytes?: 4;
+	depthWriteIndices?: number;
+}
 export interface LayerStage extends Stage {
+	pointCount?: number;
 	clockSlot: number;
 	vectorTracks?: VectorLayout[];
 	enabledSlot?: number;
-	mesh?: {
+	mesh?: MeshOptions & {
 		vertices: number;
 		indices: number;
-		instances?: number;
-		indexBytes?: 4;
 	};
 }
 type Clock = (frame: FrameTime) => readonly number[];
@@ -232,15 +239,17 @@ export function layerGraph({
 	function stage({
 		clock = () => [],
 		geometry: surface,
+		pointCount,
 		samples,
 		...pass
 	}: Stage & {
 		clock?: Clock;
-		geometry?: Geometry & { instances?: number; indexBytes?: 4 };
+		pointCount?: number;
+		geometry?: Geometry & MeshOptions;
 		samples?: readonly VectorTrack[];
 	}) {
 		const slot = clocks.length;
-		if (slot >= 48) throw new Error("Too many effect passes.");
+		if (slot >= maxLayerSlots) throw new Error("Too many effect passes.");
 		for (const ref of Object.values(pass.inputs)) {
 			if (!Number.isInteger(ref) || ref > passes.length || ref < -16)
 				throw new RangeError("Invalid layer reference.");
@@ -259,6 +268,21 @@ export function layerGraph({
 			}
 		}
 		const stage: LayerStage = { ...pass, clockSlot: slot };
+		if (pointCount !== undefined) {
+			const pixels = (pass.width ?? width) * (pass.height ?? height);
+			if (
+				surface ||
+				!pass.vertex ||
+				pass.sourceAlpha ||
+				pass.clockSize ||
+				!Number.isSafeInteger(pointCount) ||
+				pointCount < 1 ||
+				pointCount > pixels ||
+				pointCount > 4096 * 4096
+			)
+				throw new RangeError("Invalid procedural point count.");
+			stage.pointCount = pointCount;
+		}
 		if (
 			pass.depthClear !== undefined &&
 			(!surface ||
@@ -266,6 +290,7 @@ export function layerGraph({
 				pass.clockSize ||
 				(pass.depthClear !== "black" &&
 					pass.depthClear !== "transparent" &&
+					pass.depthClear !== "transparent-premultiplied" &&
 					pass.depthClear !== "transparent-replace" &&
 					pass.depthClear !== "transparent-msaa2" &&
 					pass.depthClear !== "transparent-msaa4" &&
@@ -287,7 +312,16 @@ export function layerGraph({
 				indices > 1048576
 			)
 				throw new RangeError("Invalid effect surface.");
-			const { instances } = surface;
+			const { instances, depthWriteIndices } = surface;
+			if (
+				depthWriteIndices !== undefined &&
+				(pass.depthClear !== "transparent-replace" ||
+					!Number.isSafeInteger(depthWriteIndices) ||
+					depthWriteIndices < 3 ||
+					depthWriteIndices >= indices ||
+					depthWriteIndices % 3 !== 0)
+			)
+				throw new RangeError("Invalid depth-writing index range.");
 			if (pass.depthClear === "particles" || instances !== undefined) {
 				if (
 					pass.depthClear !== "particles" ||
@@ -304,6 +338,8 @@ export function layerGraph({
 				stage.mesh = wide
 					? { vertices, indices, indexBytes: 4 }
 					: { vertices, indices };
+				if (depthWriteIndices !== undefined)
+					stage.mesh.depthWriteIndices = depthWriteIndices;
 			}
 		}
 		if (samples?.length) stage.vectorTracks = tracks.append({ samples });
@@ -417,7 +453,7 @@ void main(){
 		const start = passes.length;
 		const layer = render();
 		const slot = clocks.length;
-		if (slot >= 48 || layer !== passes.length || start >= layer)
+		if (slot >= maxLayerSlots || layer !== passes.length || start >= layer)
 			throw new RangeError("Invalid timed layer group.");
 		const group = passes.slice(start);
 		if (group.some((p) => p.enabledSlot !== undefined))

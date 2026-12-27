@@ -104,6 +104,29 @@ class EffectFaceTest(unittest.TestCase):
         self.assertTrue(build.call_args.kwargs["timeline"])
         self.assertNotIn("landmarks_only", build.call_args.kwargs)
 
+    def test_base_alignment_reservation_skips_the_specialized_ssd(self):
+        from unittest.mock import Mock, patch
+        from effect_face_worker import main
+
+        args = ["worker", "0", "0", "/unused", "--managed-frames", "--await-layout", "--base-alignment", "--effect-models", "models"]
+        source = io.BytesIO(struct.pack("<HHB", 1, 1, 29) + b"F" + bytes(4))
+        sink = io.BytesIO()
+        with patch.object(sys, "argv", args), patch.object(sys, "stdin", buffer=source), \
+                patch.object(sys, "stdout", buffer=sink), patch("effect_face_worker.prepare_camera"), \
+                patch("effect_face_worker.reader", return_value=Mock(return_value=None)) as build, \
+                patch("effect_face_worker.managed_face_root", return_value=Path("models")), \
+                patch("effect_face_worker.capture_models", side_effect=AssertionError):
+            main()
+        self.assertEqual(sink.getvalue(), bytes(216 * 8))
+        self.assertTrue(build.call_args.kwargs["base_alignment"])
+        self.assertTrue(build.call_args.kwargs["continuous_detection"])
+        self.assertIsNone(build.call_args.kwargs["prepared"])
+        with patch.object(sys, "argv", args[:-2]), self.assertRaisesRegex(ValueError, "managed landmarks"):
+            main()
+        for flag in ("--face-camera", "--detail-models", "--focus-models", "--avatar-models"):
+            with patch.object(sys, "argv", [*args, flag]), self.assertRaisesRegex(ValueError, "managed landmarks"):
+                main()
+
     def test_managed_files_never_mix_with_the_base_runtime(self):
         from tempfile import TemporaryDirectory
         from effect_face_alignment import MODEL_SHA256
@@ -167,6 +190,39 @@ class EffectFaceTest(unittest.TestCase):
             else:
                 capture.assert_not_called()
 
+    def test_single_subject_capture_negotiates_only_landmarks_or_crowd_surface(self):
+        from effect_face_worker import detail_layout, reader
+
+        flags = ["--managed-frames", "--detail-models", "detail", "--effect-models", "models"]
+        mesh = ["--mesh-models", "mesh"]
+        self.assertEqual(detail_layout(flags=flags + ["--single-landmarks"]), (None, False, None, "single"))
+        self.assertEqual(detail_layout(flags=flags + mesh + ["--single-surface"]),
+                         ("mesh", False, None, "single_surface"))
+        for invalid in (["--single-surface"], mesh + ["--single-landmarks"],
+                        ["--single-landmarks", "--face-camera"], mesh + ["--single-surface", "--face-surfaces"]):
+            with self.subTest(flags=invalid), self.assertRaises(ValueError):
+                detail_layout(flags=flags + invalid)
+        with self.assertRaisesRegex(ValueError, "paired capture"):
+            reader(root=Path("/unused"), width=480, height=640, single_face=True)
+
+    def test_single_detail_packet_uses_primary_points_without_a_pose_solver(self):
+        from unittest.mock import Mock, patch
+        from effect_face_worker import main
+
+        args = ["worker", "480", "640", "/runtime", "--managed-frames", "--detail-models", "detail",
+                "--effect-models", "/models", "--single-landmarks"]
+        with patch.object(sys, "argv", args), patch("effect_face_worker.serve") as serve_frames, \
+                patch("effect_face_worker.managed_face_root", return_value=Path("/models")), \
+                patch("effect_face_worker.reader", return_value=Mock()) as build, \
+                patch("effect_face_worker.capture_camera") as camera:
+            main()
+        camera.assert_not_called()
+        self.assertTrue(build.call_args.kwargs["single_face"])
+        encode = serve_frames.call_args.kwargs["encode"]
+        self.assertEqual(encode(None), bytes(216 * 4))
+        self.assertEqual(encode([]), bytes(216 * 4))
+        self.assertEqual(encode([self.face]), packet(result=self.face, width=480, height=640))
+
     def test_deferred_layout_rejects_bad_sizes_and_ambiguous_detector_modes(self):
         for layout in ((0, 1080, 0), (4097, 1, 0), (1920, 1081, 0), (1, 1, 6), (1, 1, 22), (1, 1, 32)):
             with self.subTest(layout=layout), self.assertRaises(ValueError):
@@ -225,6 +281,28 @@ class TrackedPropsTest(unittest.TestCase):
     def detector_for(self, *, timeline):
         from effect_face_worker import reader
         return reader(root=Path("/unused/research"), width=100, height=100, timeline=timeline)
+
+    def test_explicit_base_tracking_checks_each_frame_without_an_extra_seed(self):
+        from unittest.mock import patch
+        from effect_face_worker import reader
+
+        with patch("effect_face_worker.specialized_models", side_effect=AssertionError):
+            detect = reader(root=Path("/unused/research"), width=100, height=100, timeline=True,
+                            multi_face=True, continuous_detection=True, base_alignment=True, model_root=Path("/unused"))
+            for index in range(3):
+                self.assertIsNotNone(detect(rgba=self.rgba))
+                self.assertEqual(self.detector.detect.call_count, index + 1)
+            detect.reset()
+            self.assertIsNotNone(detect(rgba=self.rgba))
+            self.assertEqual(self.detector.detect.call_count, 4)
+
+    def test_base_alignment_requires_the_partial_model_and_rejects_detail(self):
+        from effect_face_worker import reader
+
+        for options in ({}, dict(model_root=Path("/unused"), prepared=object()),
+                        dict(model_root=Path("/unused"), detail_root=Path("/unused"))):
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, "managed partial-face"):
+                reader(root=Path("/unused"), width=100, height=100, base_alignment=True, **options)
 
     def test_first_empty_capture_prepares_once_across_resets_and_joins_before_pose(self):
         from unittest.mock import patch

@@ -10,8 +10,8 @@
       "origin": "QCut lifecycle/source integration"
     },
     "README.md": {
-      "bytes": 2907,
-      "sha256": "a64c55c0ea4506a00a6adb2faa38605a98e364f0fa968b96ad03c0b746fed421",
+      "bytes": 2978,
+      "sha256": "74bb505e8eb1c9de7eb3e69ec534482315d3c2ecadd6ebfc03717d2c692f8945",
       "origin": "QCut lifecycle/source integration"
     },
     "body/PHOTO-CONTROLS.md": {
@@ -605,6 +605,11 @@
       "sourcePath": "engine-overrides/body_skeleton_decode.py",
       "bytes": 16818,
       "sha256": "4936662e1c113f72398fc8dc65bc5fc3b0e955955d3a3d8983077be871a1d132"
+    },
+    "detection_resize.py": {
+      "sourcePath": "engine-overrides/detection_resize.py",
+      "bytes": 1978,
+      "sha256": "42b912b2d6ca3b5c7f2e41e258b27e69cf80fab19ce756dc12fea308e01f8fc6"
     },
     "face_detection.py": {
       "sourcePath": "engine-overrides/face_detection.py",

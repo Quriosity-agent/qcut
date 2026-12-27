@@ -7,10 +7,11 @@ the PP-HumanSeg license. It contains no model weights, fixture photographs,
 native Jianying libraries, installers, or portable ZIP payloads.
 
 `stageBodyPhotoSources` checks all 107 engine files against the original upstream
-manifest. It reuses 96 matching QCut sources and reads 11 pinned versions from
-`engine-overrides`. This keeps photo rendering independent of changes to video
-frame sampling, face detection, landmark alignment, session caching, face fitting
-and skeleton tracking.
+manifest. It reuses matching QCut sources and reads the pinned versions listed
+in [the source manifest](source-manifest.json) from `engine-overrides`. This
+keeps photo rendering independent of changes to video frame sampling, detector
+resizing, face detection, landmark alignment, session caching, face fitting and
+skeleton tracking.
 
 QCut hosts the full upstream web UI in its own window. The service uses the
 portable CPU path on macOS, Windows and Linux. This photo route does not claim

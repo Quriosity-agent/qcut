@@ -51,6 +51,10 @@ import { SCENE_SCREEN_PRESETS } from "./scene-screen-presets.js";
 import type { SceneScreenKind } from "./scene-screen.js";
 import { SEEK_GRAIN_PRESETS } from "./seek-grain-presets.js";
 import type { GrainKind } from "./seek-grain.js";
+import {
+	SEEK_DIGITAL_PRESETS,
+	type DigitalKind,
+} from "./seek-digital-presets.js";
 import { SEEK_DISC_PRESETS } from "./seek-disc-presets.js";
 import type { DiscKind } from "./seek-disc.js";
 import { SEEK_RIPPLE_PRESETS } from "./seek-ripple-presets.js";
@@ -169,6 +173,14 @@ import type { CardsKind } from "./layer-cards.js";
 import { SEEK_IMAGING_PRESETS } from "./seek-imaging-presets.js";
 import type { ImagingKind } from "./seek-imaging.js";
 import { LAYER_WIPE_PRESETS } from "./layer-wipe-presets.js";
+import { SEEK_ANALOG_PRESETS } from "./seek-analog-presets.js";
+import type { AnalogKind } from "./seek-analog.js";
+import { SEEK_CAMERA_FLASH } from "./seek-camera-flash-presets.js";
+import type { CameraFlashKind } from "./seek-camera-flash.js";
+import { SEEK_ZOOM_CAMERA } from "./seek-zoom-camera-presets.js";
+import type { ZoomCameraKind } from "./seek-zoom-camera.js";
+import { SEEK_LOW_CCD_PRESETS } from "./seek-low-ccd-presets.js";
+import { SEEK_FLIP_CURTAIN } from "./seek-flip-curtain-presets.js";
 import type { WipeKind } from "./layer-wipe.js";
 import {
 	SEEK_RECORDER_PRESETS,
@@ -298,6 +310,9 @@ export interface SeekPreset extends PresetControls {
 		| StarsKind
 		| TyndallKind
 		| RippleKind
+		| "low-ccd"
+		| "flip-curtain"
+		| DigitalKind
 		| DiscKind
 		| GrainKind
 		| SceneScreenKind
@@ -362,6 +377,9 @@ export interface SeekPreset extends PresetControls {
 		| RetimeKind
 		| TrailKind
 		| LumiLuaKind
+		| AnalogKind
+		| CameraFlashKind
+		| ZoomCameraKind
 		| SeekParticleKind
 		| SeekLightKind
 		| RetroKind
@@ -395,6 +413,9 @@ export interface SeekPreset extends PresetControls {
 	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
+	...SEEK_ZOOM_CAMERA,
+	...SEEK_CAMERA_FLASH,
+	...SEEK_ANALOG_PRESETS,
 	...LAYER_WIPE_PRESETS,
 	...SEEK_IMAGING_PRESETS,
 	...LAYER_CARDS_PRESETS,
@@ -454,6 +475,9 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_STARS_PRESETS,
 	...LAYER_TYNDALL_PRESETS,
 	...SEEK_RIPPLE_PRESETS,
+	...SEEK_LOW_CCD_PRESETS,
+	...SEEK_FLIP_CURTAIN,
+	...SEEK_DIGITAL_PRESETS,
 	...SEEK_DISC_PRESETS,
 	...SEEK_GRAIN_PRESETS,
 	...SCENE_SCREEN_PRESETS,

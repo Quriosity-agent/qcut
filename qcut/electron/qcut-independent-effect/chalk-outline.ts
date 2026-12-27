@@ -1,3 +1,4 @@
+import { matteSampler } from "./matte-resize.js";
 import { createContourReader, type MatteContour } from "./matte-contours.js";
 
 // Combined footprint of an even 8×8 ellipse and 4×4 cross. Both anchors
@@ -7,30 +8,6 @@ const right = [3, 5, 5, 6, 6, 6, 5, 5, 3, 3, 0];
 // Six pixels cover dilation. The material rounds coordinates on the original 28px border.
 const margin = 6;
 const inset = 28 - margin;
-
-function axis({
-	length,
-	vertical = false,
-}: {
-	length: number;
-	vertical?: boolean;
-}) {
-	const size = (length * 21) / 16;
-	const first = new Uint16Array(size);
-	const second = new Uint16Array(size);
-	const weight = new Uint16Array(size);
-	for (let i = 0; i < size; i++) {
-		// Vertical sampling clamps the row indices independently. At the top edge
-		// both taps select row zero, but each product still truncates separately.
-		const source = ((i + 0.5) * 16) / 21 - 0.5;
-		const src = vertical ? source : Math.max(0, source);
-		const index = Math.floor(src);
-		first[i] = Math.max(0, index);
-		second[i] = Math.min(length - 1, index + 1);
-		weight[i] = Math.round((src - index) * 2048);
-	}
-	return { size, first, second, weight };
-}
 
 export function createChalkReader({
 	maskWidth,
@@ -46,41 +23,29 @@ export function createChalkReader({
 		maskHeight % 16 !== 0
 	)
 		throw new RangeError("Invalid chalk mask dimensions.");
-	const x = axis({ length: maskWidth });
-	const y = axis({ length: maskHeight, vertical: true });
-	const width = x.size + 2 * margin;
-	const height = y.size + 2 * margin;
+	const inner = {
+		width: (maskWidth * 21) / 16,
+		height: (maskHeight * 21) / 16,
+	};
+	const sample = matteSampler({
+		input: { width: maskWidth, height: maskHeight },
+		output: inner,
+	});
+	const width = inner.width + 2 * margin;
+	const height = inner.height + 2 * margin;
 	const reader = createContourReader({ width, height });
 	const bytes = new Uint8Array(width * height);
-	const temp = new Uint16Array(x.size * maskHeight);
 	return {
 		width,
 		height,
 		read({ mask }: { mask: Uint8Array }) {
-			if (mask.length !== maskWidth * maskHeight)
-				throw new RangeError("Invalid chalk mask.");
+			const scaled = sample({ mask });
 			bytes.fill(0);
-			for (let j = 0; j < maskHeight; j++) {
-				const row = j * maskWidth;
-				for (let i = 0; i < x.size; i++) {
-					const a = mask[row + x.first[i]],
-						b = mask[row + x.second[i]];
-					temp[j * x.size + i] = (a * 2048 + (b - a) * x.weight[i]) >>> 4;
-				}
-			}
-			for (let j = 0; j < y.size; j++) {
-				const a = y.first[j] * x.size;
-				const b = y.second[j] * x.size;
+			for (let j = 0; j < inner.height; j++) {
 				const base = (j + margin - 4) * width + margin;
 				let start = -1;
-				for (let i = 0; i <= x.size; i++) {
-					// Each vertical contribution truncates separately before the last two-bit rounding.
-					if (
-						i < x.size &&
-						((temp[a + i] * (2048 - y.weight[j])) >>> 16) +
-							((temp[b + i] * y.weight[j]) >>> 16) >=
-							2
-					) {
+				for (let i = 0; i <= inner.width; i++) {
+					if (i < inner.width && scaled[j * inner.width + i]) {
 						if (start < 0) start = i;
 						continue;
 					}

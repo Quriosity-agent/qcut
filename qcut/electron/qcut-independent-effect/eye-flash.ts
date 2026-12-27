@@ -1,3 +1,4 @@
+import { eyeOpening } from "./eye-pose.js";
 import { seekFaceTime } from "./seek-face.js";
 import { streamIndex } from "./seek-stream.js";
 import { luaRandom } from "./lua-random.js";
@@ -14,32 +15,6 @@ import type { faceGeometry } from "./tint-surface.js";
 interface Canvas {
 	width: number;
 	height: number;
-}
-
-function opening({
-	sample,
-	width,
-	height,
-	right,
-}: Canvas & { sample: FacePropSample; right: boolean }) {
-	const offset = right ? 87 : 0;
-	function mean({ start, count }: { start: number; count: number }) {
-		let x = 0,
-			y = 0;
-		for (let i = start; i < start + count; i++) {
-			const point = sample.points[i + offset];
-			x += point.x;
-			y += point.y;
-		}
-		// Strip the eyelid bias applied when building the material's eye mesh.
-		return {
-			x: x / count / width,
-			y: y / count / height / (right ? 0.999 : 1.0015),
-		};
-	}
-	const a = mean({ start: 4, count: 4 }),
-		b = mean({ start: 16, count: 3 });
-	return 100 * Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 export function flashMotion({ width, height }: Canvas) {
@@ -84,8 +59,10 @@ export function flashMotion({ width, height }: Canvas) {
 		const threshold = 0.3 + 1.7 * Math.min(1, Math.max(0, (depth + 50) / 20));
 		// Face-local depth excludes the camera's ten-unit stand-off and survives detection gaps.
 		depth = camera.origin[2] + 10;
-		const left = opening({ sample, width, height, right: false }) < threshold;
-		const right = opening({ sample, width, height, right: true }) < threshold;
+		const left =
+			eyeOpening({ sample, width, height, right: false }) < threshold;
+		const right =
+			eyeOpening({ sample, width, height, right: true }) < threshold;
 		const planes = [false, true].flatMap(
 			(isRight) =>
 				projectFacePlane({

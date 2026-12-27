@@ -109,15 +109,20 @@ def defer_camera(*, heads):
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
            prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False,
-           lumi_fill=False):
+           lumi_fill=False, single_face=False, base_alignment=False, panel=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
     from body_video_face_sequence import BodyVideoFaceSequence
 
+    if single_face and not (detail_root is not None and multi_face):
+        raise ValueError("single-face detail requires paired capture")
     if lumi_fill and (mesh_root is None or model_root is None or eyes or prepared is not None or portrait):
         raise ValueError("Lumi face fill requires an independent mesh with partial-face models")
+    if base_alignment and (prepared is not None or model_root is None or detail_root is not None or lumi_fill):
+        raise ValueError("base alignment requires the managed partial-face model without extra geometry")
     specialized = prepared is not None or model_root is not None or specialized_models(root=root)
+    video_seed = lumi_fill or base_alignment
     # Some Seek effects detect on every frame with the smaller 128x224 blit.
     continuous_capture = specialized and (lumi or continuous_detection)
 
@@ -161,19 +166,21 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 from alignment_sequence import partial_effect_face
                 from effect_face_alignment import accept_effect
 
-                seed_key = 160 if lumi_fill else 'seed120'
+                seed_key = 160 if video_seed else 'seed120'
                 head = result['heads'][seed_key if self.new else 120]
-                if not lumi_fill:
+                if not video_seed:
                     self.confidence = accept_effect(probability=head['prob'], seed=self.new, partial=self.engine.partial)
                 yaw = head['fc_yaw'].item() if self.new else self.filter.current[0]
                 self.engine.partial = partial_effect_face(points=self.points, size=size, yaw=yaw, previous=self.engine.partial)
 
     class EffectSequence(BodyVideoFaceSequence):
         slot_class = EffectSlot
+        # The package limit applies to ranked SSD boxes before seed rejection.
+        face_capacity = 1 if single_face else BodyVideoFaceSequence.face_capacity
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
         continuous_detection = continuous_capture
-        parallel_detection = lumi_fill
+        parallel_detection = video_seed
         warmup_seed = timeline and not continuous_detection
         retry_on_loss = False
 
@@ -183,8 +190,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
             self.mesh_crops = {}
 
         def _load_models(self):
-            if lumi_fill:
-                # Lumi fill keeps the video 160 seed and visibility gates but switches to the effect head at frame edges.
+            if video_seed:
+                # Keep video visibility gates for full faces. Partial faces use the specialized 120 px tracker.
                 from effect_face_alignment import EffectFaceHead
                 super()._load_models(fold_windows=True)
                 self.models["partial120"] = EffectFaceHead(root=model_root, key="partial120")
@@ -232,7 +239,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 primary["camera_peers"] = [subject(i) for i in range(1, len(published))]
             return primary
         indices = range(len(published))
-        if detail is None and len(published) > 2:
+        if detail is None and not panel and len(published) > 2:
             def area(i):
                 box = published[i].box
                 return box[2] * box[3]
@@ -290,7 +297,13 @@ def track_header(subjects):
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
-          encode=None, track_ids=False, portrait=False, primary_camera=False):
+          encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False, panel_mesh=None):
+    count = 2 if multi_face and not primary_camera else 1
+    if panel:
+        from body_face_slots import FACE_SLOT_COUNT
+        if not (multi_face and managed and lumi) or track_ids or primary_camera or encode is not None:
+            raise ValueError("incompatible panel capture")
+        count = FACE_SLOT_COUNT
     if primary_camera and (not multi_face or camera is None or track_ids):
         raise ValueError("a primary pose requires paired camera capture")
     if track_ids and (not multi_face or encode is not None):
@@ -330,7 +343,9 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
                 subjects = [result, *result.get("camera_peers", ())]
             cameras, encoded = tracked_packets(subjects=subjects, cameras=cameras, camera=camera,
                                                 width=width, height=height,
-                                                count=2 if multi_face and not primary_camera else 1)
+                                                count=count)
+            if panel_mesh is not None:
+                encoded += panel_mesh(packed=encoded, width=width, height=height)
             if encode is not None:
                 encoded = encode(result) + encoded
             sink.write(track_header(subjects) + encoded if track_ids else encoded)
@@ -373,7 +388,8 @@ def read_layout(*, source):
     width, height, flags = struct.unpack("<HHB", data)
     validate_size(width, height)
     scene = _SCENES[flags >> 6]
-    if flags & 6 == 6 or (flags & 32 and not flags & 8) or (scene and (flags & 19) != 3):
+    compact_vertical = flags == 0x8d  # paired continuous timeline with the vertical camera
+    if flags & 6 == 6 or (flags & 32 and not flags & 8) or (scene and (flags & 19) != 3 and not compact_vertical):
         raise ValueError("invalid capture flags")
     return width, height, dict(**({"scene": scene} if scene else {}),
                                timeline=bool(flags & 1), lumi=bool(flags & 2),
@@ -399,6 +415,8 @@ def detail_layout(*, flags):
             or flags[3] != "--effect-models"):
         raise ValueError("paired detail and face model directories required")
     suffix = flags[5:]
+    if suffix == ["--single-landmarks"]:
+        return None, False, None, "single"
     mesh_root = None
     surface = None
     if len(suffix) >= 2 and suffix[0] == "--mesh-models":
@@ -407,6 +425,8 @@ def detail_layout(*, flags):
             surface, suffix = "fill", suffix[1:]
         elif suffix == ["--lumi-warp-fill"]:
             return mesh_root, False, None, "warp"
+        elif suffix == ["--single-surface"]:
+            return mesh_root, False, None, "single_surface"
         elif suffix == ["--face-surfaces"]:
             return mesh_root, False, None, "crowd"
         elif suffix[:1] == ["--eye-surface"]:
@@ -430,6 +450,19 @@ def detail_layout(*, flags):
 def main():
     root = Path(sys.argv[3])
     flags = sys.argv[4:]
+    base_alignment = "--base-alignment" in flags
+    if base_alignment and ("--managed-frames" not in flags or "--effect-models" not in flags or any(
+            key in flags for key in ("--detail-models", "--focus-models", "--face-camera", "--avatar-models"))):
+        raise ValueError("base alignment requires managed landmarks only")
+    panel = "--panel-alignment" in flags
+    if "--panel-mesh" in flags and (not panel or "--await-layout" in flags or "--face-camera" not in flags):
+        raise ValueError("panel mesh requires a projected scene")
+    if panel:
+        required = ("--managed-frames", "--panel-alignment", "--effect-models")
+        if any(flags.count(key) != 1 for key in required) or flags.count("--face-camera") > 1 or any(
+                key in flags for key in ("--base-alignment", "--detail-models", "--focus-models", "--avatar-models", "--track-ids")):
+            raise ValueError("panel alignment requires managed face capture")
+        base_alignment = True
     if "--focus-models" in flags:
         from effect_focus import FocusReader, focus_packet
 
@@ -460,21 +493,26 @@ def main():
         from effect_detail import detail_packet
 
         mesh_root, primary_camera, scene, surface = detail_layout(flags=flags)
+        w, h = map(int, sys.argv[1:3])
+        validate_size(w, h)
         encode = None if primary_camera else detail_packet
+        if surface == "single":
+            def encode(subjects):
+                return packet(result=subjects[0] if subjects else None, width=w, height=h)
         if mesh_root is not None:
             from effect_mesh import crowd_packet, eye_packet, mesh_packet
             if surface == "warp":
                 from functools import partial
                 encode = partial(warp_fill_packet, width=int(sys.argv[1]), height=int(sys.argv[2]))
             else:
-                encode = {"crowd": crowd_packet, "fill": crowd_packet, "eyes": eye_packet, None: mesh_packet}[surface]
-        w, h = map(int, sys.argv[1:3])
-        validate_size(w, h)
+                encode = {"crowd": crowd_packet, "single_surface": crowd_packet, "fill": crowd_packet,
+                          "eyes": eye_packet, None: mesh_packet}[surface]
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
                         model_root=model_root, detail_root=flags[2], mesh_root=mesh_root,
-                        eyes=surface == "eyes", lumi_fill=surface in ("fill", "warp"))
+                        eyes=surface == "eyes", lumi_fill=surface in ("fill", "warp"),
+                        single_face=surface in ("single", "single_surface"))
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
                      camera=camera, primary_camera=primary_camera)
@@ -488,9 +526,10 @@ def main():
 
         import_module("body_video_face_sequence")
 
-        if model_root is not None or specialized_models(root=root):
+        if not base_alignment and (model_root is not None or specialized_models(root=root)):
             prepared = capture_models(root=model_root or root)
-        prepare_camera(heads=prepared[1].values() if prepared is not None else ())
+        if not base_alignment:
+            prepare_camera(heads=prepared[1].values() if prepared is not None else ())
         layout = read_layout(source=sys.stdin.buffer)
         if layout is None:
             return
@@ -504,17 +543,29 @@ def main():
         options = dict(timeline="timeline" in flags, multi_face="--multi-face" in flags,
                        lumi="--lumi-face" in flags, continuous_detection="--continuous-detection" in flags)
         validate_size(w, h)
-    if scene and not (camera_enabled and options["lumi"] and options["timeline"]):
+    if panel and not (options["lumi"] and options["timeline"] and options["multi_face"]
+                      and camera_enabled == ("--face-camera" in flags) and not options.get("track_ids")):
+        raise ValueError("panel alignment requires untagged timeline capture")
+    compact_scene = (scene == "vertical" and model_root is not None and "--managed-frames" in flags
+                     and options["multi_face"] and options["continuous_detection"]
+                     and not options.get("track_ids") and "--track-ids" not in flags)
+    if scene and not (camera_enabled and (options["lumi"] or compact_scene) and options["timeline"]):
         raise ValueError("scene capture requires a timeline camera")
     portrait = scene == "portrait"
+    panel_mesh = None
+    if "--panel-mesh" in flags:
+        if not portrait:
+            raise ValueError("panel mesh requires portrait projection")
+        from effect_panel_mesh import prepare_panel_mesh
+        panel_mesh = prepare_panel_mesh(root=root, flags=flags)
     camera = capture_camera(flags=flags, root=model_root or root, width=w, height=h,
                             scene="sprite" if portrait else scene) if camera_enabled else None
     track_ids = options.pop("track_ids", "--track-ids" in flags)
     warm_camera = camera is not None and "--managed-frames" in flags and "--await-layout" not in flags
-    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
+    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera, panel=panel, panel_mesh=panel_mesh,
           multi_face=options["multi_face"], track_ids=track_ids, portrait=portrait, managed="--managed-frames" in flags, lumi=options["lumi"],
           detect=reader(root=root, width=w, height=h, prepared=prepared, portrait=portrait, **options,
-                        warm_camera=warm_camera, model_root=model_root))
+                        warm_camera=warm_camera, model_root=model_root, base_alignment=base_alignment, panel=panel))
 
 
 if __name__ == "__main__":

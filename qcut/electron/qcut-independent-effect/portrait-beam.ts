@@ -1,4 +1,8 @@
-import { layerGraph } from "./layer-composition.js";
+import {
+	layerGraph,
+	type LayerGraph,
+	type FrameTime,
+} from "./layer-composition.js";
 import { fragment } from "./seek-graph.js";
 import {
 	type PortraitPassOptions,
@@ -18,10 +22,16 @@ export function beamClock({
 	const phase = (t % duration) / duration;
 	return [phase, 3 * Math.max(0, 1 - Math.abs(phase - 0.58) / 0.34)];
 }
-function beamSource({ bytes }: { bytes: Buffer }) {
+function beamSource({ bytes, moving }: { bytes: Buffer; moving: boolean }) {
 	// Two identical ray draws share the highlight input. Round the first
 	// draw to RGBA8 before the second premultiplied source-over operation.
-	const source = fragment({ bytes, replace: { u_nowStrength: "qClock.y" } })
+	const source = fragment({
+		bytes,
+		replace: {
+			u_nowStrength: "qClock.y",
+			...(moving ? { u_CenterPoint: "qClock.zw", u_Strength: "qExtra.x" } : {}),
+		},
+	})
 		.replace("#define uv0 vUv", "#define uv0 (2.*vUv-1.)")
 		.replace("void main", "void drawRays");
 	return (
@@ -36,16 +46,31 @@ void main(){
 `
 	);
 }
-export function beamGraph({
+export function beamRays({
+	graph,
 	width,
 	height,
-	shaders,
-	values,
-}: PortraitPassOptions) {
-	const graph = layerGraph({ width, height });
-	const [intensity = 0.5806, range = 1, speed = 0.8, length = 0.3978] = values;
-	const clock = ({ seconds }: { seconds: number }) =>
-		beamClock({ seconds, speed });
+	highlight,
+	ray,
+	blur,
+	base,
+	matte,
+	range,
+	clock,
+	length,
+}: {
+	graph: LayerGraph;
+	width: number;
+	height: number;
+	highlight: Buffer;
+	ray: Buffer;
+	blur: Buffer;
+	base: number;
+	matte: number;
+	range: number;
+	clock: (frame: FrameTime) => readonly number[];
+	length?: number;
+}) {
 	const offsets: Record<string, number[]> = {};
 	for (let i = 0; i < 10; i++) {
 		const angle = (i * Math.PI) / 5;
@@ -58,10 +83,10 @@ export function beamGraph({
 		width: Math.max(1, Math.floor(width / 4)),
 		height: Math.max(1, Math.floor(height / 4)),
 		source: fragment({
-			bytes: shaders[3],
+			bytes: highlight,
 			replace: { u_nowStrength: "qClock.x" },
 		}),
-		inputs: { u_albedo: 0, u_mattingTexture: -1 },
+		inputs: { u_albedo: base, u_mattingTexture: matte },
 		uniforms: {
 			u_Threshold2: 0.86,
 			u_Range: range * 0.3,
@@ -70,14 +95,18 @@ export function beamGraph({
 		},
 		clock,
 	});
+	const moving = length === undefined;
 	const rays = graph.stage({
-		source: beamSource({ bytes: shaders[0] }),
+		width,
+		height,
+		source: beamSource({ bytes: ray, moving }),
 		inputs: { u_albedo: lights },
 		uniforms: {
-			u_CenterPoint: [0.5, 0.5],
-			u_Strength: 25 + 50 * length,
+			...(moving
+				? {}
+				: { u_CenterPoint: [0.5, 0.5], u_Strength: 25 + 50 * length }),
 			u_Partical: 0,
-			u_ColorChange: [0.25, 0.5, 12],
+			u_ColorChange: moving ? [1, 1, 1] : [0.25, 0.5, 12],
 			u_Delay: 1,
 		},
 		clock,
@@ -93,7 +122,7 @@ export function beamGraph({
 	]) {
 		output = graph.stage({
 			...blurSize,
-			source: fragment({ bytes: shaders[2] }),
+			source: fragment({ bytes: blur }),
 			inputs: { inputTex: output },
 			uniforms: {
 				sigma: 5,
@@ -104,6 +133,31 @@ export function beamGraph({
 			},
 		});
 	}
+	return output;
+}
+export function beamGraph({
+	width,
+	height,
+	shaders,
+	values,
+}: PortraitPassOptions) {
+	const graph = layerGraph({ width, height });
+	const [intensity = 0.5806, range = 1, speed = 0.8, length = 0.3978] = values;
+	const clock = ({ seconds }: { seconds: number }) =>
+		beamClock({ seconds, speed });
+	const output = beamRays({
+		graph,
+		width,
+		height,
+		highlight: shaders[3],
+		ray: shaders[0],
+		blur: shaders[2],
+		base: 0,
+		matte: -1,
+		range,
+		clock,
+		length,
+	});
 	const blend = graph.stage({
 		source: fragment({ bytes: shaders[4] }),
 		inputs: { u_inputTexure: 0, u_blur1Texture: output },

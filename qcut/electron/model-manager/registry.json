@@ -2108,6 +2108,15 @@
 	],
 	"support": [
 		{
+			"id": "effect-fitting-basis",
+			"sha256": "6292792dc7c4550efeaadc32125df25bd3b36281e74e5d95a9e147fa3457c4c3",
+			"bytes": 525692,
+			"asset": "qcut-support.zip",
+			"member": "beauty/research/classical-fitting-v1.npz",
+			"offset": 14742,
+			"compressedBytes": 514367
+		},
+		{
 			"id": "shot-contract",
 			"sha256": "c1e81f69828522787e2c00dca7c77e6fdb8fb7335bcf3af5d6453738c4ac0b44",
 			"bytes": 919,

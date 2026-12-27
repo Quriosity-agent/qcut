@@ -10,9 +10,17 @@ export { visionFileIdentity } from "./tracker-paths.js";
 import { landmarkSampler, validVisionSize } from "./landmark-frame.js";
 import { acquireLandmarks, primeLandmarks } from "./landmark-pool.js";
 import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
+import {
+	panelMeshBytes,
+	panelIdentity,
+	readPanelContour,
+	type PanelScene,
+} from "./panel-packet.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 
-const LANDMARK_BYTES = 216 * 4;
+export type BaseAlignment = boolean | "projected" | "regions";
+export const panelSlotCount = 5;
+export const LANDMARK_BYTES = 216 * 4;
 export const TRACKED_LANDMARK_BYTES = LANDMARK_BYTES * 2 + 8;
 export const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
 export const alignmentFiles = [
@@ -50,12 +58,21 @@ export function alignmentPaths({
 	}
 }
 
-export function landmarkPaths() {
+export function landmarkPaths({
+	baseAlignment = false,
+}: {
+	baseAlignment?: BaseAlignment;
+} = {}) {
 	const paths = alignmentPaths({ includeDetector: true });
 	if (!paths) return;
 	try {
 		const faceRoot = managedTrackerRoot({ feature: "effect-face" });
-		return { ...paths, ...(faceRoot ? { faceRoot } : {}) };
+		if (baseAlignment && !faceRoot) return;
+		return {
+			...paths,
+			...(baseAlignment ? { baseAlignment } : {}),
+			...(faceRoot ? { faceRoot } : {}),
+		};
 	} catch {
 		return;
 	}
@@ -131,10 +148,54 @@ export function decodeMultiFace({
 	return { ...first, secondary };
 }
 
-type Paths = NonNullable<ReturnType<typeof landmarkPaths>>;
+export function decodePanelFaces({
+	bytes,
+	projected,
+	mesh = false,
+}: {
+	bytes: Buffer;
+	projected: boolean;
+	mesh?: boolean;
+}): FacePropSample | null {
+	const size = projected ? CAMERA_BYTES : LANDMARK_BYTES;
+	if (
+		(mesh && !projected) ||
+		bytes.length !== panelSlotCount * (size + (mesh ? panelMeshBytes : 0))
+	)
+		throw new Error("Unexpected panel packet size.");
+	const faces: FacePropSample[] = [];
+	for (let i = 0; i < panelSlotCount; i++) {
+		const current = decodeLandmarks({
+			bytes: bytes.subarray(i * size, (i + 1) * size),
+		});
+		const contour = mesh
+			? readPanelContour({
+					bytes,
+					offset: panelSlotCount * size + i * panelMeshBytes,
+					present: !!current,
+				})
+			: undefined;
+		if (!current) continue;
+		if (contour) current.contour = contour;
+		if (faces.length !== i) throw new Error("Invalid panel face order.");
+		faces.push(current);
+	}
+	const [first, ...peers] = faces;
+	return first ? { ...first, peers } : null;
+}
+
+type Paths = NonNullable<ReturnType<typeof alignmentPaths>> & {
+	faceRoot?: string;
+	baseAlignment?: BaseAlignment;
+};
 
 export function hasSceneCamera({ paths }: { paths: Paths | undefined }) {
-	if (!paths) return false;
+	if (
+		!paths ||
+		paths.baseAlignment === true ||
+		paths.baseAlignment === "regions"
+	)
+		return false;
 	const file = lstatSync(
 		join(paths.faceRoot ?? paths.root, "effect-face-camera-v1.npz"),
 		{ throwIfNoEntry: false }
@@ -150,8 +211,21 @@ function runtime({
 }) {
 	const models = paths.faceRoot ?? paths.root;
 	const camera = hasSceneCamera({ paths });
+	const panel =
+		paths.baseAlignment === "projected" || paths.baseAlignment === "regions";
+	if (
+		panel &&
+		(!paths.faceRoot || (paths.baseAlignment === "projected" && !camera))
+	) {
+		throw new Error("Panel alignment requires the managed face pack.");
+	}
 	const captureFlags = [
 		"--managed-frames",
+		...(panel
+			? ["--panel-alignment"]
+			: paths.baseAlignment
+				? ["--base-alignment"]
+				: []),
 		...(paths.faceRoot ? ["--effect-models", paths.faceRoot] : []),
 	];
 	const flags = [
@@ -171,14 +245,16 @@ function runtime({
 		flags,
 		files.map((file) => visionFileIdentity({ file })),
 	]);
-	return { camera, key, flags, captureFlags };
+	return { camera, panel, key, flags, captureFlags };
 }
 
 export function prepareLandmarks({
 	cameraLibrary,
-	paths = landmarkPaths(),
+	baseAlignment = false,
+	paths = landmarkPaths({ baseAlignment }),
 }: {
 	cameraLibrary?: string;
+	baseAlignment?: BaseAlignment;
 	paths?: Paths;
 }) {
 	if (!paths) return;
@@ -202,11 +278,13 @@ export function prepareLandmarks({
 const sceneSlots = { sprite: 1, vertical: 2, portrait: 3 } as const;
 export function startLandmarks({
 	sceneCamera,
+	panelScene,
 	cameraLibrary,
 	width,
 	height,
 	signal,
-	paths = landmarkPaths(),
+	baseAlignment = false,
+	paths = landmarkPaths({ baseAlignment }),
 	initialFrame = "native",
 	lumi = false,
 	continuousDetection = false,
@@ -218,7 +296,8 @@ export function startLandmarks({
 	width: number;
 	height: number;
 	signal: AbortSignal;
-	paths?: ReturnType<typeof landmarkPaths>;
+	baseAlignment?: BaseAlignment;
+	paths?: Paths;
 	initialFrame?: "native" | "timeline";
 	lumi?: boolean;
 	continuousDetection?: boolean;
@@ -226,6 +305,7 @@ export function startLandmarks({
 	landmarksOnly?: boolean;
 	trackIds?: boolean;
 	sceneCamera?: keyof typeof sceneSlots;
+	panelScene?: PanelScene;
 	timeoutMs?: number;
 	cameraLibrary?: string;
 }) {
@@ -236,22 +316,46 @@ export function startLandmarks({
 		);
 	const {
 		camera,
+		panel,
 		key: runtimeKey,
 		flags,
 		captureFlags,
 	} = runtime({ paths, cameraLibrary });
+	if (
+		panel &&
+		(camera === landmarksOnly ||
+			trackIds ||
+			!lumi ||
+			!multiFace ||
+			initialFrame !== "timeline")
+	) {
+		throw new Error("Panel alignment requires untagged timeline capture.");
+	}
+	if (panelScene && (!panel || !camera || sceneCamera !== "portrait"))
+		throw new Error("Panel contour requires a portrait camera.");
 	if (trackIds && !multiFace)
 		throw new Error("Tracking IDs require two-face landmarks.");
+	const compactScene =
+		sceneCamera === "vertical" &&
+		!!paths.faceRoot &&
+		!panel &&
+		multiFace &&
+		continuousDetection &&
+		!trackIds;
 	if (
 		sceneCamera &&
-		(!camera || landmarksOnly || !lumi || initialFrame !== "timeline")
+		(!camera ||
+			landmarksOnly ||
+			(!lumi && !compactScene) ||
+			initialFrame !== "timeline")
 	)
 		throw new Error("Scene effects require calibrated timeline landmarks.");
 	const skipCamera = camera && landmarksOnly;
 	const packetSize =
 		(camera && !landmarksOnly ? CAMERA_BYTES : LANDMARK_BYTES) *
-			(multiFace ? 2 : 1) +
-		(trackIds ? 8 : 0);
+			(panel ? panelSlotCount : multiFace ? 2 : 1) +
+		(trackIds ? 8 : 0) +
+		(panelScene ? panelSlotCount * panelMeshBytes : 0);
 	if (!validVisionSize({ width, height }))
 		throw new Error("Invalid effect face dimensions.");
 	const args = [
@@ -268,8 +372,16 @@ export function startLandmarks({
 		...(multiFace ? ["--multi-face"] : []),
 		...(trackIds ? ["--track-ids"] : []),
 		...(continuousDetection && !lumi ? ["--continuous-detection"] : []),
+		...(panelScene ? ["--panel-mesh", panelScene.file, panelScene.sha256] : []),
 	];
-	const key = JSON.stringify([args, runtimeKey]);
+	const captureKey = panelScene
+		? JSON.stringify([
+				runtimeKey,
+				panelScene,
+				panelIdentity({ root: paths.root, scene: panelScene }),
+			])
+		: runtimeKey;
+	const key = JSON.stringify([args, captureKey]);
 	// The deferred worker reads two little-endian dimensions and the capture mode before its first frame.
 	const layout = Buffer.alloc(5);
 	layout.writeUInt16LE(width);
@@ -289,7 +401,7 @@ export function startLandmarks({
 		portrait: sceneCamera === "portrait",
 	});
 	const worker = acquireLandmarks({
-		capture: { key: runtimeKey, layout },
+		capture: { key: captureKey, layout },
 		python: paths.python,
 		args,
 		key,
@@ -311,6 +423,12 @@ export function startLandmarks({
 					input: sample ? sample({ input }) : input,
 				});
 				signal.throwIfAborted();
+				if (panel)
+					return decodePanelFaces({
+						bytes,
+						projected: camera,
+						mesh: !!panelScene,
+					});
 				if (trackIds) return decodeTrackedFaces({ bytes });
 				return multiFace
 					? decodeMultiFace({ bytes })

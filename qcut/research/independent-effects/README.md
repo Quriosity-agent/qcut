@@ -112,6 +112,10 @@ These effects use local effect materials, the QCut macOS GL helper and the indep
 | [Four split-video effects](../../electron/qcut-independent-effect/portrait-video-presets.ts) | Portrait model, videos, sequences and packaged shader assets | Composite behind and in front of a 128 px detector's subject, preserving each decoder's loop phase |
 | [Five animated portrait layers](../../electron/qcut-independent-effect/portrait-lumi-presets.ts) | Portrait model, local shaders, images and clips | Use the 360 px detector, track animation keys and freeze once-only sequences at the final decoded PTS |
 | [Tracked pairs](../../electron/qcut-independent-effect/body-pair-presets.ts) | Skeleton, two sequences and an optional portrait matte | 舞者 II uses five detections for scale. 机械环绕 I positions two independently timed rings around a subject. |
+| [高光时刻](../../electron/qcut-independent-effect/portrait-rays-presets.ts) | `effect-matte` and the matching animation | Preserve the input aspect ratio when drawing rays along the video silhouette |
+| [影分身, 瞬移, 电光灼烧](../../electron/qcut-independent-effect/portrait-afterimage-presets.ts) and [空气流体, 油画模糊](../../electron/qcut-independent-effect/portrait-finish-presets.ts) | `filter-scenes` and local materials | 影分身 and 空气流体 take the subject bounds and the soft mask from the same frame |
+| [闪影, 放射幻影](../../electron/qcut-independent-effect/portrait-echo-trail-presets.ts) | `effect-face` and `filter-scenes` | Update the face anchor and retain nine images, rotating the history every other frame |
+| [电光眼](../../electron/qcut-independent-effect/eye-electric-presets.ts), [镭射眼 I and II](../../electron/qcut-independent-effect/eye-laser-presets.ts) | `effect-face` and local materials | Track the eyes in capture order. 镭射眼 II uses a repeatable random sequence for the horizontal streak. |
 
 Use Model Manager from the QCut package directory with authorized private model access. Prepare the shared runtime and the groups needed for the selected effect. Face overlays can require the face pack, skeleton overlays use the body pack and occlusion uses the scene pack. Some packages combine them.
 
@@ -126,11 +130,23 @@ bun scripts/model-manager/cli.ts check effect-face --offline
 bun scripts/model-manager/cli.ts check effect-body --offline
 ```
 
+For 高光时刻, prepare `beauty-runtime` and the separate video mask pack. The [video adapter](../independent-beauty/research/filter_video_matte.py) adjusts four interpolation stages in memory. The cached model keeps its original checksum.
+
+```sh
+bun scripts/model-manager/cli.ts prepare effect-matte
+bun scripts/model-manager/cli.ts check effect-matte --offline
+qcut effect-lab list-independent --query '高光时刻' --supported-only --json
+```
+
+The offline check verifies the pack. The CLI availability check also needs the matching local effect package and host runtime. A catalog entry alone only identifies a registered renderer.
+
 The original scene pack provides the segmentation model. For closer matching of portrait clips, the portrait effects can also read an optional, authorized `portrait-v15-fc.f32` file next to `portrait-v15.onnx` in `packs/filter-scenes/v1.0.0`. It is separate from the original pack. The [presence adapter](../independent-beauty/research/filter_portrait_head.py) verifies its 1,032 bytes and SHA-256, then exposes an additional output in memory. A missing file uses segmentation alone. A damaged or linked file fails initialization. The old model stays intact. The filter paths at 192 and 360 retain their original two passes.
 
 For video, send an ordered sequence with a stable sequence ID and a layer index. Rebuild history from the clip start after a seek or a parameter change. In native comparison mode, 敲打, 憔悴 and 懵 wait for the first tracking update. Lumi accessories capture on the first frame. Timeline preview and export both seed on the first frame. 天使环 and 恶魔角 follow up to two subjects in capture order. Other face accessories follow the first published subject.
 
 ### Capture and playback details
+
+When checking [portrait tracking](../independent-beauty/research/filter_portrait.py), hold the scene still after the subject returns. The single-pass portrait worker forces a refresh every 14 frames. The two-pass filter consumes the same cycle in seven frames. Test at both 10 and 24 fps and compare the masks at frames 21 and 28, counting from zero. For 影分身 and 空气流体, compare the region as well. Rounding soft alpha to zero at the edge can shift the bounds if the client recomputes them from the mask.
 
 The material renderer projects textured planes through a tracked camera. The occlusion boundary follows the portrait matte. It does not reconstruct per-pixel mesh depth or animate an arbitrary skinned model. A 128 × 176 matte can come from a 360 px short-edge detector. Choose the detector by profile and use the returned matte dimensions for sampling.
 

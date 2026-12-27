@@ -7,11 +7,14 @@ struct Mesh {
     GLsizei count = 0;
     GLenum indexType = GL_UNSIGNED_SHORT;
     GLsizei instances = 0;
+    GLsizei pointCount = 0;
+    GLsizei depthWriteIndices = 0;
     GLuint particleBase = 0;
     GLuint depth = 0;
     GLuint multisample = 0;
     bool opaque = false;
     bool replaceColor = false;
+    bool premultiplied = false;
     bool doubleSided = false;
 
     bool prepare(NSDictionary *entry, GLuint quad, size_t& storage, size_t limit) {
@@ -35,6 +38,12 @@ struct Mesh {
                 !([n doubleValue] >= 1 && [n doubleValue] <= 262144) ||
                 [n doubleValue] != [n intValue]) return false;
             instances = [n intValue];
+        }
+        if (id prefix = entry[@"depthWriteIndices"]) {
+            if (instances || ![prefix isKindOfClass:[NSNumber class]]) return false;
+            const double length = [prefix doubleValue];
+            if (!(length >= 3 && length < count) || length != int(length) || int(length)%3) return false;
+            depthWriteIndices = int(length);
         }
         indexType = wide ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
         return wide ? upload<uint32_t>(vertices, quad, storage, limit)
@@ -76,9 +85,10 @@ struct Mesh {
         if (![clear isKindOfClass:[NSString class]] || !vao ||
             !([clear isEqual:@"black"] || [clear isEqual:@"transparent"] ||
               [clear isEqual:@"transparent-msaa2"] || [clear isEqual:@"transparent-msaa4"] ||
-              [clear isEqual:@"transparent-replace"])) return false;
+              [clear isEqual:@"transparent-premultiplied"] || [clear isEqual:@"transparent-replace"])) return false;
         opaque = [clear isEqual:@"black"];
         replaceColor = [clear isEqual:@"transparent-replace"];
+        premultiplied = [clear isEqual:@"transparent-premultiplied"];
         doubleSided = [clear isEqual:@"transparent-msaa4"];
         const GLsizei samples = doubleSided ? 4 : [clear isEqual:@"transparent-msaa2"] ? 2 : 0;
         // The single-sample color target is already charged by TargetPool.
@@ -132,7 +142,7 @@ struct Mesh {
                 glDisable(GL_BLEND);
             } else {
                 glEnable(GL_BLEND);
-                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glBlendFunc(premultiplied ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             }
         } else if (particleBase) {
             // Blend each sprite into the retained RGBA8 surface, including overlaps.
@@ -142,7 +152,16 @@ struct Mesh {
         } else {
             glClear(GL_COLOR_BUFFER_BIT);
         }
-        if (instances) {
+        if (pointCount) {
+            glBindVertexArray(vao);
+            glEnable(GL_PROGRAM_POINT_SIZE);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDrawArrays(GL_POINTS, 0, pointCount);
+            glDisable(GL_BLEND);
+            glDisable(GL_PROGRAM_POINT_SIZE);
+            glBindVertexArray(quad);
+        } else if (instances) {
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glBindVertexArray(vao);
@@ -158,7 +177,18 @@ struct Mesh {
                 glDrawElements(GL_TRIANGLES, count, indexType, nullptr);
                 glCullFace(GL_FRONT);
             }
-            glDrawElements(GL_TRIANGLES, count, indexType, nullptr);
+            if (depthWriteIndices) {
+                // Only the leading occluder writes depth. Later surfaces still test against it.
+                glDrawElements(GL_TRIANGLES, depthWriteIndices, indexType, nullptr);
+                const size_t offset = size_t(depthWriteIndices) *
+                    (indexType == GL_UNSIGNED_INT ? sizeof(uint32_t) : sizeof(uint16_t));
+                glDepthMask(GL_FALSE);
+                glDrawElements(GL_TRIANGLES, count - depthWriteIndices, indexType,
+                               reinterpret_cast<const void*>(offset));
+                glDepthMask(GL_TRUE);
+            } else {
+                glDrawElements(GL_TRIANGLES, count, indexType, nullptr);
+            }
             if (doubleSided) {
                 glCullFace(GL_BACK);
                 glDisable(GL_CULL_FACE);

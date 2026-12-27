@@ -95,6 +95,7 @@ describe("Local Models menu", () => {
 	);
 	it.skipIf(!mac).each([
 		["Install Portrait and Sky Masks", "filter-scenes"],
+		["Install Video Portrait Masks for Effects", "effect-matte"],
 		["Install Face Tracking for Effects", "effect-face"],
 		["Install Follow Camera for Effects", "effect-focus"],
 	])(
@@ -150,6 +151,19 @@ describe("Local Models menu", () => {
 		}
 	);
 	it.skipIf(!mac)(
+		"installs the face basis with its three tracking dependencies",
+		async () => {
+			await menu().click("Install 3D Face Fitting for Effects");
+			expect(mock.ensure.mock.calls).toEqual(
+				["effect-face", "effect-detail", "effect-mesh", "effect-fitting"].map(
+					(feature) => [{ feature, offline: false, checkOnly: false }]
+				)
+			);
+			expect(mock.runtime).toHaveBeenCalledOnce();
+			expect(mock.notify).toHaveBeenCalledOnce();
+		}
+	);
+	it.skipIf(!mac)(
 		"installs face mesh calibration with detection and detail refinement",
 		async () => {
 			await menu().click("Install Face Mesh for Effects");
@@ -195,13 +209,15 @@ describe("Local Models menu", () => {
 							"effect-detail",
 							"effect-liquify",
 							"effect-mesh",
+							"effect-fitting",
 							"effect-avatar",
+							"effect-matte",
 						]
 					: []),
 			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "12 of 13" : "2 of 3");
+		expect(options.message).toContain(mac ? "14 of 15" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -328,7 +344,9 @@ describe("Local Models menu", () => {
 						"effect-detail",
 						"effect-liquify",
 						"effect-mesh",
+						"effect-fitting",
 						"effect-avatar",
+						"effect-matte",
 					]
 				: []),
 		]);
@@ -338,7 +356,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "12 / 13" : "2 / 3");
+		expect(options.message).toContain(mac ? "14 / 15" : "2 / 3");
 	});
 
 	it.each([

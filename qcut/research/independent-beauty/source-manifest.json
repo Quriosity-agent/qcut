@@ -840,8 +840,8 @@
 		},
 		{
 			"path": "research/skin_mask_sequence.py",
-			"bytes": 6932,
-			"sha256": "494ceaa18244120c8e0e6f07b9f01f7a1203067027bd36c65087776c7ed8205a",
+			"bytes": 7236,
+			"sha256": "6a93d5a47b0d9537f53436de99d516d2d6a314f62daa0b0836fd4ac7c720584b",
 			"sourceSha256": "494ceaa18244120c8e0e6f07b9f01f7a1203067027bd36c65087776c7ed8205a"
 		},
 		{
@@ -864,8 +864,8 @@
 		},
 		{
 			"path": "research/slimface_mesh.py",
-			"bytes": 10472,
-			"sha256": "c77d4f7689b12b1d2c3e0605c0468ddb82d71c132cc34e2998362cf87979691d",
+			"bytes": 10521,
+			"sha256": "c45c1c4e31c086e20ee1e2690d538bb4d33ab3ce630370d76145f355f98caa53",
 			"sourceSha256": "c77d4f7689b12b1d2c3e0605c0468ddb82d71c132cc34e2998362cf87979691d"
 		},
 		{
@@ -2289,8 +2289,8 @@
 		},
 		{
 			"path": "research/body_video_face_sequence.py",
-			"bytes": 10308,
-			"sha256": "80e22cbe5881e13eb0da14d541759ca4e9ef45b1dc25a3f08d09a66c02ec286d"
+			"bytes": 10353,
+			"sha256": "cb3be86149528b61519659c546846de9c2741e6cb5dc44a0bd71900b072baa3f"
 		},
 		{
 			"path": "research/manual_body_zoom_geometry.py",
@@ -2359,8 +2359,8 @@
 		},
 		{
 			"path": "research/tests/test_body_video_face_sequence.py",
-			"bytes": 18762,
-			"sha256": "938fcbf7a06a875b4ffda9e8a18620890a28153d46e57f3e6d64037568c586ba"
+			"bytes": 19955,
+			"sha256": "c976dfb916ba277db10ad2d1ab16cea234a9ab0ec3b7bb2f6fbb90dca006e489"
 		},
 		{
 			"path": "research/tests/test_manual_body_zoom_geometry.py",
@@ -2559,8 +2559,8 @@
 		},
 		{
 			"path": "research/detection_resize.py",
-			"bytes": 1978,
-			"sha256": "42b912b2d6ca3b5c7f2e41e258b27e69cf80fab19ce756dc12fea308e01f8fc6"
+			"bytes": 2210,
+			"sha256": "c2ffc732e4ffd48c9874e87f395cee8ba932419a4e56e99c2da3db774775ed86"
 		},
 		{
 			"path": "research/tests/test_body_algorithm_raster.py",
@@ -2569,8 +2569,8 @@
 		},
 		{
 			"path": "research/tests/test_detection_resize.py",
-			"bytes": 2627,
-			"sha256": "d380ec85ca657297402bbe8aeee2a8b4fcc4585caaaa2e949c4c785d06a91474"
+			"bytes": 3612,
+			"sha256": "4d6f1df1d2c87ec3b6a43b06bceff2ff08d70573c23952ccef91697bfbb4e6bf"
 		},
 		{
 			"path": "research/detection_order.py",
@@ -2734,13 +2734,13 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 7641,
-			"sha256": "349e94a4be352ef1e6d42ad3baeb6a0900eb62be7b03bb8456bfbd4d538453b6"
+			"bytes": 8120,
+			"sha256": "2f8ff31636493cbbcc8b70e8b7e0e8b4b5dca2f4fb640c85a713fb271951b269"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 3688,
-			"sha256": "bdaab78f37ae4d81ea7471bd605fde5015477a1b15abcb3bc3c0e94fa050351c"
+			"bytes": 4974,
+			"sha256": "4caa66d396a1088223fde098d9a420973517418b05a109f483cb4c874ae66750"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 9004,
-			"sha256": "44868c5f7816e8a49027b780ace835027ceb4d0b6eb4241d848ce779a9fe0ce4"
+			"bytes": 14111,
+			"sha256": "0489c051b5c8d763efa80668a5310c3a0137c345e0d9ed2955fc1224a1ac38d9"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -2799,18 +2799,18 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 23723,
-			"sha256": "6f3fd625a3e65320ec7cdddfbe9d068bac0440e8c6461e91dacd463ebf4247b1"
+			"bytes": 27341,
+			"sha256": "dd85d8b71fe0c83e80b272fa2ff35d96919f38a4a35b4695d2a02c35d7bf0905"
 		},
 		{
 			"path": "research/effect_focus.py",
-			"bytes": 9178,
-			"sha256": "b3c683a5117e1635ba3f995d12c5a911e850965dceb75353f744d8ef6775b79e"
+			"bytes": 9182,
+			"sha256": "49b10fe3449ab41c481db810e1c3b24a48be0112d21914fb0991aec7394e27bc"
 		},
 		{
 			"path": "research/tests/test_effect_focus.py",
-			"bytes": 8451,
-			"sha256": "da5ed7215bc0b5a1031d160a214520c34699d60cd4d7a73a27547a2b16c21d1d"
+			"bytes": 8906,
+			"sha256": "9d09c7d2a0f164d3b684216ebc47336a5761b2e1ae703c98b9e165b7e791dd2d"
 		},
 		{
 			"path": "research/effect_detail.py",
@@ -2824,8 +2824,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 28113,
-			"sha256": "b1ea6d85b5a3460e03ed7eabaad58f3d6460975fd5e0adaa0dad662aae8152c5"
+			"bytes": 33021,
+			"sha256": "2e1e7fbdba4a54847fdbbadafb1f0ca20cc372f4bbd85f6ac07d947d37f890ee"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -2946,6 +2946,41 @@
 			"path": "research/tests/test_face_windows.py",
 			"bytes": 3597,
 			"sha256": "e1de489e7ea8313f5b4b63944bfa9d8e4c9b5bba68d172e1b4728303a91583be"
+		},
+		{
+			"path": "research/filter_video_matte.py",
+			"bytes": 3535,
+			"sha256": "3116b9d1ed814d4ad2c226eefb25cadf8d138b047758bee0052faa3c64d72fae"
+		},
+		{
+			"path": "research/tests/test_filter_video_matte.py",
+			"bytes": 4990,
+			"sha256": "6776367b2547508d239c694fc523c46af4d9e71eea8cc6eac7bc180ce293a32d"
+		},
+		{
+			"path": "research/tests/test_effect_camera_alignment.py",
+			"bytes": 7213,
+			"sha256": "3752355922191427904684244f8fdaacd26b401180010d743de052c79d03c9a2"
+		},
+		{
+			"path": "research/effect_panel_mesh.py",
+			"bytes": 3978,
+			"sha256": "1c6247bb4348defae82986529ff22df11954c0b26d8f55845f913fc63c514e5b"
+		},
+		{
+			"path": "research/tests/test_effect_panel_mesh.py",
+			"bytes": 5334,
+			"sha256": "4d615e0ff93fd7c50a40887a4472523b9c8fcd2877b1fab7ba7a3ff9d49b15eb"
+		},
+		{
+			"path": "research/effect_fitting.py",
+			"bytes": 6553,
+			"sha256": "d4b442280998244dd7a410cd7342cfc43a0c5c847c9846750861cc74f51e536b"
+		},
+		{
+			"path": "research/tests/test_effect_fitting.py",
+			"bytes": 6223,
+			"sha256": "5646db583719a449594d60bd424d654af1f8d0741f2726a7fa305d221b1b6a5e"
 		}
 	],
 	"importPatches": [
@@ -4102,6 +4137,84 @@
 				"research/tests/test_effect_mesh.py"
 			],
 			"reason": "Emit identified warp landmarks alongside all Lumi paint surfaces from a single capture."
+		},
+		{
+			"files": [
+				"research/filter_scene_worker.py",
+				"research/filter_video_matte.py",
+				"research/tests/test_filter_video_matte.py"
+			],
+			"reason": "Stage the video portrait matte adapter and its tests with the scene worker. The model is resolved separately by Model Manager."
+		},
+		{
+			"files": [
+				"research/body_video_face_sequence.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_body_video_face_sequence.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Limit SSD proposals and retained slots before detail refinement for single-face camera packages. Keep the default multi-subject sequence for body rendering."
+		},
+		{
+			"files": [
+				"research/skin_mask_sequence.py",
+				"research/filter_portrait.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Allow single-pass portrait effects to retain aligned 128-pixel mattes up to the texture edge limit while preserving the classic filter shape bounds."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Use continuous full-face video alignment and the partial-face tracker for cameras that request the base detector."
+		},
+		{
+			"files": [
+				"research/effect_focus.py",
+				"research/tests/test_effect_focus.py",
+				"research/detection_resize.py",
+				"research/tests/test_detection_resize.py"
+			],
+			"reason": "Reuse exact integer windows for focus cameras and immutable sampling tables for the detector resize."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_camera_alignment.py"
+			],
+			"reason": "Expose five ordered face regions and calibrated camera projections only to the portrait panels that need them."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_panel_mesh.py",
+				"research/slimface_mesh.py",
+				"research/tests/test_effect_panel_mesh.py"
+			],
+			"reason": "Generate panel contours from pinned scene parameters with a symmetric jaw and preserve the default beauty deformation."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_camera_alignment.py"
+			],
+			"reason": "Align compact portrait captures to the vertical camera while preserving the existing panel layout."
+		},
+		{
+			"files": [
+				"research/filter_scene_worker.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Expose precoverage silhouette bounds to the 360-pixel particle path."
+		},
+		{
+			"files": [
+				"research/effect_fitting.py",
+				"research/tests/test_effect_fitting.py"
+			],
+			"reason": "Project the managed type-2 fitting basis and synchronized lip landmarks for independent effect overlays."
 		}
 	],
 	"sourceWorkingTreeStatus": [
