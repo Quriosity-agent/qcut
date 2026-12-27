@@ -2559,8 +2559,8 @@
 		},
 		{
 			"path": "research/detection_resize.py",
-			"bytes": 1978,
-			"sha256": "42b912b2d6ca3b5c7f2e41e258b27e69cf80fab19ce756dc12fea308e01f8fc6"
+			"bytes": 2210,
+			"sha256": "c2ffc732e4ffd48c9874e87f395cee8ba932419a4e56e99c2da3db774775ed86"
 		},
 		{
 			"path": "research/tests/test_body_algorithm_raster.py",
@@ -2569,8 +2569,8 @@
 		},
 		{
 			"path": "research/tests/test_detection_resize.py",
-			"bytes": 2627,
-			"sha256": "d380ec85ca657297402bbe8aeee2a8b4fcc4585caaaa2e949c4c785d06a91474"
+			"bytes": 3612,
+			"sha256": "4d6f1df1d2c87ec3b6a43b06bceff2ff08d70573c23952ccef91697bfbb4e6bf"
 		},
 		{
 			"path": "research/detection_order.py",
@@ -2804,13 +2804,13 @@
 		},
 		{
 			"path": "research/effect_focus.py",
-			"bytes": 9178,
-			"sha256": "b3c683a5117e1635ba3f995d12c5a911e850965dceb75353f744d8ef6775b79e"
+			"bytes": 9182,
+			"sha256": "49b10fe3449ab41c481db810e1c3b24a48be0112d21914fb0991aec7394e27bc"
 		},
 		{
 			"path": "research/tests/test_effect_focus.py",
-			"bytes": 8451,
-			"sha256": "da5ed7215bc0b5a1031d160a214520c34699d60cd4d7a73a27547a2b16c21d1d"
+			"bytes": 8906,
+			"sha256": "9d09c7d2a0f164d3b684216ebc47336a5761b2e1ae703c98b9e165b7e791dd2d"
 		},
 		{
 			"path": "research/effect_detail.py",
@@ -4144,6 +4144,15 @@
 				"research/tests/test_effect_face_worker.py"
 			],
 			"reason": "Use continuous full-face video alignment and the partial-face tracker for cameras that request the base detector."
+		},
+		{
+			"files": [
+				"research/effect_focus.py",
+				"research/tests/test_effect_focus.py",
+				"research/detection_resize.py",
+				"research/tests/test_detection_resize.py"
+			],
+			"reason": "Reuse exact integer windows for focus cameras and immutable sampling tables for the detector resize."
 		}
 	],
 	"sourceWorkingTreeStatus": [
