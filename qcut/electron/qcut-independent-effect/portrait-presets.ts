@@ -55,7 +55,9 @@ import { PORTRAIT_ERASERS } from "./portrait-eraser-presets.js";
 import { PORTRAIT_FLOW } from "./portrait-flow-presets.js";
 import { PORTRAIT_VORTEX } from "./portrait-vortex-presets.js";
 import { PORTRAIT_LIQUID_GLITCH } from "./portrait-liquid-glitch-presets.js";
+import { PORTRAIT_RAINBOW } from "./portrait-rainbow-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_RAINBOW,
 	...PORTRAIT_LIQUID_GLITCH,
 	...PORTRAIT_VORTEX,
 	...PORTRAIT_FLOW,
