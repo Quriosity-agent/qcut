@@ -11,6 +11,7 @@ import { shadowGraph } from "./portrait-shadow.js";
 import type { ShadowOptions } from "./portrait-shadow-motion.js";
 import { voltageGraph } from "./portrait-voltage.js";
 
+import { portraitDust } from "./portrait-dust.js";
 export function portraitMatteGraph(
 	options: ShadowOptions &
 		LiquidSettings & {
@@ -19,6 +20,8 @@ export function portraitMatteGraph(
 		}
 ) {
 	switch (options.kind) {
+		case "portrait-dust":
+			return portraitDust(options);
 		case "portrait-strobe":
 			return strobeGraph(options);
 		case "portrait-liquid-glitch":
