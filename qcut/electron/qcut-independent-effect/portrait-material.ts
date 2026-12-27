@@ -294,7 +294,13 @@ export async function openPortrait({
 					: profile.kind === "portrait-surface"
 						? portraitSurfaceGraph({ ...options, profile, frameRate })
 						: profile.kind === "portrait-lumi"
-							? portraitLumiGraph({ ...options, profile, frameRate, readFace })
+							? portraitLumiGraph({
+									...options,
+									profile,
+									frameRate,
+									readFace,
+									mesh: assets.mesh,
+								})
 							: undefined);
 	const split =
 		profile.kind === "portrait-split"
