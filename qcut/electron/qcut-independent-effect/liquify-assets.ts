@@ -1,3 +1,5 @@
+import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
+import { contourIndices } from "./panel-contour.js";
 import { readStretchRig } from "./stretch-controls.js";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -13,12 +15,13 @@ export interface LiquifyProfile
 	kind: "face-liquify";
 	requiresMatte: false;
 	stretch?: boolean;
-	overlay?: "drops";
+	overlay?: "drops" | "wilt";
 	scene: {
 		size: number;
 		sha256: string;
 		directory?: "AmazingFeature_reshape";
-		secondProgram?: 1 | 2;
+		firstProgram?: 1;
+		secondProgram?: 0 | 1 | 2;
 	};
 }
 export const faceVertices = 2270;
@@ -138,8 +141,29 @@ export function liquifyActions({
 	}
 	return actions;
 }
-export function liquifyScene({ bytes }: { bytes: Buffer }) {
-	const actions = liquifyActions({ bytes });
+export function contourScene({ profile }: { profile: LiquifyProfile }) {
+	const root = qcutManagedEffectPackageRoot();
+	if (!root || profile.overlay !== "wilt" || !profile.scene.directory)
+		throw new Error("Missing contour scene.");
+	return {
+		file: join(
+			root,
+			profile.effectId,
+			profile.packageHash,
+			profile.scene.directory,
+			"main.scene"
+		),
+		sha256: profile.scene.sha256,
+	};
+}
+export function liquifyScene({
+	bytes,
+	occurrence,
+}: {
+	bytes: Buffer;
+	occurrence?: number;
+}) {
+	const actions = liquifyActions({ bytes, occurrence });
 	const layout = numericArray({ bytes, name: "FDV6_Indices", limit: 13416 });
 	if (
 		layout.length !== 13416 ||
@@ -176,13 +200,16 @@ export async function liquifyAssets({
 	)
 		return null;
 	return {
-		...liquifyScene({ bytes: scene }),
-		secondary: profile.scene.secondProgram
-			? liquifyActions({
-					bytes: scene,
-					occurrence: profile.scene.secondProgram,
-				})
-			: undefined,
+		...liquifyScene({ bytes: scene, occurrence: profile.scene.firstProgram }),
+		contour:
+			profile.overlay === "wilt" ? contourIndices({ bytes: scene }) : undefined,
+		secondary:
+			profile.scene.secondProgram !== undefined
+				? liquifyActions({
+						bytes: scene,
+						occurrence: profile.scene.secondProgram,
+					})
+				: undefined,
 		triples: subdivision({ bytes: table }),
 		stretch: profile.stretch ? readStretchRig({ bytes: scene }) : undefined,
 	};
