@@ -109,7 +109,7 @@ def defer_camera(*, heads):
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
            prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False,
-           lumi_fill=False, single_face=False):
+           lumi_fill=False, single_face=False, base_alignment=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -119,7 +119,10 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         raise ValueError("single-face detail requires paired capture")
     if lumi_fill and (mesh_root is None or model_root is None or eyes or prepared is not None or portrait):
         raise ValueError("Lumi face fill requires an independent mesh with partial-face models")
+    if base_alignment and (prepared is not None or model_root is None or detail_root is not None or lumi_fill):
+        raise ValueError("base alignment requires the managed partial-face model without extra geometry")
     specialized = prepared is not None or model_root is not None or specialized_models(root=root)
+    video_seed = lumi_fill or base_alignment
     # Some Seek effects detect on every frame with the smaller 128x224 blit.
     continuous_capture = specialized and (lumi or continuous_detection)
 
@@ -163,9 +166,9 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 from alignment_sequence import partial_effect_face
                 from effect_face_alignment import accept_effect
 
-                seed_key = 160 if lumi_fill else 'seed120'
+                seed_key = 160 if video_seed else 'seed120'
                 head = result['heads'][seed_key if self.new else 120]
-                if not lumi_fill:
+                if not video_seed:
                     self.confidence = accept_effect(probability=head['prob'], seed=self.new, partial=self.engine.partial)
                 yaw = head['fc_yaw'].item() if self.new else self.filter.current[0]
                 self.engine.partial = partial_effect_face(points=self.points, size=size, yaw=yaw, previous=self.engine.partial)
@@ -177,7 +180,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
         continuous_detection = continuous_capture
-        parallel_detection = lumi_fill
+        parallel_detection = video_seed
         warmup_seed = timeline and not continuous_detection
         retry_on_loss = False
 
@@ -187,8 +190,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
             self.mesh_crops = {}
 
         def _load_models(self):
-            if lumi_fill:
-                # Lumi fill keeps the video 160 seed and visibility gates but switches to the effect head at frame edges.
+            if video_seed:
+                # Keep video visibility gates for full faces. Partial faces use the specialized 120 px tracker.
                 from effect_face_alignment import EffectFaceHead
                 super()._load_models(fold_windows=True)
                 self.models["partial120"] = EffectFaceHead(root=model_root, key="partial120")
@@ -438,6 +441,10 @@ def detail_layout(*, flags):
 def main():
     root = Path(sys.argv[3])
     flags = sys.argv[4:]
+    base_alignment = "--base-alignment" in flags
+    if base_alignment and ("--managed-frames" not in flags or "--effect-models" not in flags or any(
+            key in flags for key in ("--detail-models", "--focus-models", "--face-camera", "--avatar-models"))):
+        raise ValueError("base alignment requires managed landmarks only")
     if "--focus-models" in flags:
         from effect_focus import FocusReader, focus_packet
 
@@ -501,9 +508,10 @@ def main():
 
         import_module("body_video_face_sequence")
 
-        if model_root is not None or specialized_models(root=root):
+        if not base_alignment and (model_root is not None or specialized_models(root=root)):
             prepared = capture_models(root=model_root or root)
-        prepare_camera(heads=prepared[1].values() if prepared is not None else ())
+        if not base_alignment:
+            prepare_camera(heads=prepared[1].values() if prepared is not None else ())
         layout = read_layout(source=sys.stdin.buffer)
         if layout is None:
             return
@@ -527,7 +535,7 @@ def main():
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera,
           multi_face=options["multi_face"], track_ids=track_ids, portrait=portrait, managed="--managed-frames" in flags, lumi=options["lumi"],
           detect=reader(root=root, width=w, height=h, prepared=prepared, portrait=portrait, **options,
-                        warm_camera=warm_camera, model_root=model_root))
+                        warm_camera=warm_camera, model_root=model_root, base_alignment=base_alignment))
 
 
 if __name__ == "__main__":
