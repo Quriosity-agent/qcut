@@ -39,6 +39,7 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "face-projection" ||
 		profile.kind === "face-card" ||
+		profile.kind === "portrait-echo-trail" ||
 		profile.kind === "portrait-billboard" ||
 		(profile.kind === "portrait-lumi" && profile.layout === "hearts") ||
 		profile.kind === "body-beam"
@@ -75,6 +76,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		(profile.kind === "portrait-pulse" && profile.short === 360) ||
 		profile.kind === "portrait-lumi" ||
 		profile.kind === "portrait-collage" ||
+		profile.kind === "portrait-echo-trail" ||
 		(profile.kind === "portrait-surface" && profile.layout === "halo") ||
 		profile.kind === "face-mask" ||
 		(profile.kind === "face-panel" && profile.layout === "stone") ||
