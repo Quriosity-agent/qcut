@@ -3,6 +3,47 @@ export const LIQUIFY_PROFILES: readonly LiquifyProfile[] = [
 	{
 		"family": "face-prop",
 		"kind": "face-liquify",
+		"effectId": "7395461240392371490",
+		"name": "心心眼",
+		"resourceId": "7196943722523660858",
+		"packageHash": "b2db418ecbbf3d97603e7016be4f51f9",
+		"category": "31759",
+		"vip": false,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_distortion",
+		"defaultValue": 1,
+		"overlay": "heart-shots",
+		"scene": {
+			"size": 261462,
+			"sha256":
+				"0c5e682fd7831de61d56bbd37b48271770598303878703ff030ae32a36cf69a2",
+			"secondProgram": 2,
+		},
+		"streams": [
+			{
+				"fps": 24,
+				"strips": [
+					{
+						"directory": "AmazingFeature/image",
+						"prefix": "bullet",
+						"digits": 1,
+						"width": 132,
+						"height": 110,
+						"frames": 1,
+						"size": 10083,
+						"sha256":
+							"8cfd186f0da6500a2625f7d54a9f791dde7e893bd9d1af705e041a2de8682832",
+						"singleFile": true,
+					},
+				],
+				"rgbaAlpha": true,
+			},
+		],
+	},
+	{
+		"family": "face-prop",
+		"kind": "face-liquify",
 		"effectId": "7395460553700920616",
 		"name": "真的会谢",
 		"resourceId": "7179493200904589881",
