@@ -1,3 +1,4 @@
+import { PORTRAIT_COINS } from "./portrait-coin-presets.js";
 import { PORTRAIT_BACKGROUNDS } from "./portrait-background-presets.js";
 import { PORTRAIT_PAPER_CUT } from "./portrait-paper-cut-presets.js";
 import { PORTRAIT_MARKS } from "./portrait-mark-presets.js";
@@ -865,4 +866,5 @@ export const PORTRAIT_LUMI = [
 	...PORTRAIT_MARKS,
 	...PORTRAIT_PAPER_CUT,
 	...PORTRAIT_BACKGROUNDS,
+	...PORTRAIT_COINS,
 ] as const;
