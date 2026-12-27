@@ -41,6 +41,21 @@ describe("editor vision preparation", () => {
 		});
 		expect(mocks.prepare).toHaveBeenLastCalledWith({ cameraLibrary: "camera" });
 	});
+
+	it("selects video alignment only for compatible face panels", async () => {
+		const blur = "7399499255695625507";
+		const laughter = "7395461337326947584";
+		const mosaic = "7399498619201654051";
+		await prepareCatalogVision({ available: new Set([mosaic]) });
+		expect(mocks.prepare).toHaveBeenCalledWith({ baseAlignment: "regions" });
+		await prepareCatalogVision({ available: new Set([blur, laughter]) });
+		expect(mocks.prepare).toHaveBeenLastCalledWith({
+			cameraLibrary: "camera",
+			baseAlignment: "projected",
+		});
+		await prepareCatalogVision({ available: new Set([mosaic, laughter]) });
+		expect(mocks.prepare).toHaveBeenLastCalledWith({ cameraLibrary: "camera" });
+	});
 	it("warms body and portrait for wings, including the camera only for dual trackers", async () => {
 		await prepareCatalogVision({ available: new Set(["7399498424015392052"]) });
 		expect(mocks.pose).toHaveBeenCalledOnce();
