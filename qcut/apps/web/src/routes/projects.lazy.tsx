@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { AppUpdateButton } from "@/components/app-update-button";
+import { AiStudioLink } from "@/components/ai-studio-link";
 import { DeleteProjectDialog } from "@/components/delete-project-dialog";
 import { JianyingDraftImportCard } from "@/components/import-dialog/jianying-draft-import-card";
 import { AiStatusIndicator } from "@/components/project/ai-status-indicator";
@@ -207,6 +208,7 @@ function ProjectsPage() {
 					</Link>
 					<div className="h-5 w-px bg-border/60" />
 					<ProjectsUserChip />
+					<AiStudioLink />
 				</div>
 				<div className="flex items-center gap-3">
 					<AppUpdateButton />
