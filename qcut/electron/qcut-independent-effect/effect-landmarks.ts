@@ -12,7 +12,7 @@ import { acquireLandmarks, primeLandmarks } from "./landmark-pool.js";
 import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 
-const LANDMARK_BYTES = 216 * 4;
+export const LANDMARK_BYTES = 216 * 4;
 export const TRACKED_LANDMARK_BYTES = LANDMARK_BYTES * 2 + 8;
 export const CAMERA_BYTES = LANDMARK_BYTES + 12 * 4;
 export const alignmentFiles = [
