@@ -32,6 +32,15 @@ vi.mock("../qcut-independent-filter/independent-skin-mask.js", () => ({
 const request = { face: true, portrait: true };
 
 describe("editor vision preparation", () => {
+	it("warms the base detector only for an isolated spin camera", async () => {
+		const spin = "7399495847743851791";
+		await prepareCatalogVision({ available: new Set([spin]) });
+		expect(mocks.prepare).toHaveBeenCalledWith({ baseAlignment: true });
+		await prepareCatalogVision({
+			available: new Set([spin, "7399498793206418723"]),
+		});
+		expect(mocks.prepare).toHaveBeenLastCalledWith({ cameraLibrary: "camera" });
+	});
 	it("warms body and portrait for wings, including the camera only for dual trackers", async () => {
 		await prepareCatalogVision({ available: new Set(["7399498424015392052"]) });
 		expect(mocks.pose).toHaveBeenCalledOnce();
