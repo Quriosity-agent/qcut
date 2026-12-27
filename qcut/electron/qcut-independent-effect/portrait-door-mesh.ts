@@ -179,7 +179,7 @@ export function doorStream({
 			if (previous === seconds) return;
 			const first = previous < 0 || previous > seconds;
 			previous = seconds;
-			const useMask = first || !faces;
+			const useMask = !(first ? multiple : faces);
 			faces = multiple;
 			if (first) {
 				left.reset();
