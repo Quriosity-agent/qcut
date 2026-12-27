@@ -42,6 +42,21 @@ test("the built CLI opens a cloud project and stops targeting it on exit", async
 	await expect
 		.poll(() => studio("current"))
 		.toMatchObject({ visible: true, page: "canvas", cloudProjectId });
+	const blocked = await electronApp.evaluate(async ({ webContents }, id) => {
+		const guest = webContents
+			.getAllWebContents()
+			.find((item) => item.getURL().endsWith(`/projects/${id}/canvas`));
+		if (!guest) throw new Error("Missing Studio canvas");
+		const canceled = new Promise<boolean>((resolve) => {
+			guest.once("will-navigate", (event) => resolve(event.defaultPrevented));
+		});
+		await guest.executeJavaScript('location.assign("https://example.org/")');
+		return canceled;
+	}, cloudProjectId);
+	expect(blocked).toBe(true);
+	await expect
+		.poll(() => studio("current"))
+		.toMatchObject({ status: "ready", page: "canvas", cloudProjectId });
 	await page.getByTestId("ai-studio-projects").click();
 	await expect
 		.poll(() => studio("current"))
