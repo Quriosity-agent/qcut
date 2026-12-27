@@ -1,3 +1,4 @@
+import { roughEdge } from "./layer-rough-edge.js";
 import { layerShader } from "./layer-composition.js";
 import { layerAnimation } from "./layer-animation.js";
 import { shadowPass } from "./layer-shadow.js";
@@ -5,59 +6,25 @@ import type { LayerSession } from "./layer-session.js";
 import type { FootagePlan } from "./layer-footage.js";
 import { fragment } from "./seek-graph.js";
 
-export function shutter({
-	graph,
-	layout,
-	session,
-	stages: [x, y, edge],
-}: FootagePlan) {
+export function shutter({ graph, layout, session, stages }: FootagePlan) {
 	const {
 		width,
 		height,
 		data,
 		values: [speed],
 	} = session;
-	const size = {
-		width: Math.max(1, Math.floor(width / 10)),
-		height: Math.max(1, Math.floor(height / 10)),
-	};
-	let blur = 0;
-	for (const bytes of [x, y]) {
-		blur = graph.stage({
-			...size,
-			source: fragment({ bytes }),
-			inputs: { inputImageTexture: blur },
-			uniforms: {
-				u_ScreenParams: [
-					size.width,
-					size.height,
-					1 + 1 / size.width,
-					1 + 1 / size.height,
-				],
-				blurSize: 86,
-			},
-		});
-	}
-	const card = graph.stage({
-		source: fragment({ bytes: edge }),
-		inputs: { inputImageTexture: 0, blurImageTexture: blur },
-		uniforms: {
-			u_Cycle: 100,
-			u_Offset: [0, 0],
-			u_Scale: [0.5, 0.5],
-			u_Rotate: 0,
-			u_Complexity: 3,
-			u_Evolution: 0,
-			u_SubImpact: 0.5,
-			u_SubScale: 50,
-			u_SubRotate: 0,
-			u_SubOffset: [0, 0],
-			u_Brightness: 0,
-			u_Contrast: -1,
-			blurSize: 86,
-			edgeOffset: 0.73,
-			edgeSmooth: 1,
-		},
+	const card = roughEdge({
+		graph,
+		width,
+		height,
+		input: 0,
+		shaders: stages,
+		blurSize: 86,
+		offset: 0.73,
+		smooth: 1,
+		contrast: -1,
+		subImpact: 0.5,
+		subScale: 50,
 	});
 	const channel = layerAnimation(data);
 	let background = 0;
