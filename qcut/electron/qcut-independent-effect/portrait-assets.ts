@@ -90,6 +90,7 @@ export async function portraitMaterial({
 		return null;
 	return {
 		script,
+		controller: controller === true ? undefined : controller,
 		mesh,
 		warp,
 		shaders,
