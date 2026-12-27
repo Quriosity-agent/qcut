@@ -1,3 +1,4 @@
+import { dvDetail } from "./dv-passes.js";
 import { hostTimestamp } from "./effect-clock.js";
 import type { LayerGraph } from "./layer-composition.js";
 import { luaRandom } from "./lua-random.js";
@@ -75,22 +76,17 @@ function tapeSignal({
 		inputs: { inputImageTexture: h },
 		uniforms: soft,
 	});
-	const radius = {
-		imageWidth: width,
-		imageHeight: height,
-		blurRadius: 2,
-		blurStep1: sharpen === undefined ? 1 : sharpen * 3,
-	};
-	const blurLayer = graph.stage({
-		source: fragment({ bytes: blurX }),
-		inputs: { inputImageTexture: v },
-		uniforms: radius,
+	const [horizontal, finish] = dvDetail({
+		width,
+		height,
+		x: blurX,
+		y: blurY,
+		input: v,
+		step: sharpen === undefined ? 1 : sharpen * 3,
+		sharpness: blur === undefined ? 5.8 : blur * 9,
 	});
-	const detail = graph.stage({
-		source: fragment({ bytes: blurY }),
-		inputs: { inputImageTexture: blurLayer, firstBlurTexture: v },
-		uniforms: { ...radius, sharpness: blur === undefined ? 5.8 : blur * 9 },
-	});
+	graph.stage(horizontal);
+	const detail = graph.stage(finish);
 	const red = graph.stage({
 		source: fragment({ bytes: shift }),
 		inputs: { inputImageTexture: detail },
