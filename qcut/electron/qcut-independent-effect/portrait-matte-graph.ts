@@ -1,3 +1,4 @@
+import { strobeGraph } from "./portrait-strobe.js";
 import { liquidGlitchGraph } from "./portrait-liquid-glitch.js";
 import { flowGraph } from "./portrait-flow.js";
 import { vortexGraph } from "./portrait-vortex.js";
@@ -18,6 +19,8 @@ export function portraitMatteGraph(
 		}
 ) {
 	switch (options.kind) {
+		case "portrait-strobe":
+			return strobeGraph(options);
 		case "portrait-liquid-glitch":
 			return liquidGlitchGraph(options);
 		case "portrait-flow":
