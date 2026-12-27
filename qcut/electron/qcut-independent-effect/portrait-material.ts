@@ -60,6 +60,8 @@ import { decodeEffectImage, readEffectAsset } from "./texture-asset.js";
 import { reversalImages } from "./portrait-reversal.js";
 import { portraitCameraGraph } from "./portrait-camera.js";
 
+import { ribbonGraph } from "./portrait-ribbon.js";
+
 type Portrait = (typeof PORTRAIT_PROFILES)[number];
 
 export async function portraitMaterial({
@@ -194,8 +196,13 @@ export async function openPortrait({
 		shaders: assets.shaders,
 		script: assets.script,
 	};
+	const ribbon =
+		profile.kind === "portrait-ribbon"
+			? ribbonGraph({ ...options, profile, frameRate })
+			: undefined;
 	const temporal =
-		profile.kind === "body-trail"
+		ribbon ??
+		(profile.kind === "body-trail"
 			? bodyTrailGraph({ ...options, profile, readPose })
 			: profile.kind === "portrait-freeze"
 				? freezeGraph({ ...options, profile })
@@ -216,7 +223,7 @@ export async function openPortrait({
 											noiseWidth: assets.textures[0].width,
 											noiseHeight: assets.textures[0].height,
 										})
-									: undefined;
+									: undefined);
 	const stroke =
 		profile.kind === "portrait-stroke"
 			? strokeGraph({ ...options, profile })
@@ -442,7 +449,7 @@ export async function openPortrait({
 								profile.layout === "halo"),
 					});
 					const outline = { seconds, duration, bytes: mask.bytes };
-					(clone ?? stroke)?.update(outline);
+					(clone ?? stroke ?? ribbon)?.update(outline);
 				}
 				const stamp = { seconds, duration };
 				body?.update(stamp);
@@ -476,7 +483,9 @@ export async function openPortrait({
 								layers?.indices(stamp) ??
 								frames?.streams),
 					}),
-					clips?.prepare({ indices: frames?.clips ?? [] }),
+					clips?.prepare({
+						indices: ribbon?.indices(stamp) ?? frames?.clips ?? [],
+					}),
 				]);
 				changeSet?.commit();
 				return [
