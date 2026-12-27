@@ -1,5 +1,6 @@
 import { PORTRAIT_SHARDS } from "./portrait-shards-presets.js";
 import { PORTRAIT_ELECTRIC_OUTLINE } from "./portrait-electric-outline-presets.js";
+import { CAMERA_PORTRAITS } from "./camera-portrait-presets.js";
 import { PORTRAIT_DIGITAL } from "./portrait-digital-presets.js";
 import { PORTRAIT_ECHO_TRAILS } from "./portrait-echo-trail-presets.js";
 import { PORTRAIT_AFTERIMAGES } from "./portrait-afterimage-presets.js";
@@ -64,6 +65,7 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_ERASERS,
 	...PORTRAIT_SHARDS,
 	...PORTRAIT_ELECTRIC_OUTLINE,
+	...CAMERA_PORTRAITS,
 	...PORTRAIT_DIGITAL,
 	...PORTRAIT_ECHO_TRAILS,
 	...PORTRAIT_AFTERIMAGES,
