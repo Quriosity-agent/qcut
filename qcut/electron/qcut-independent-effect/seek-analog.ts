@@ -8,6 +8,7 @@ import { faceGeometry } from "./tint-surface.js";
 import { openLayerSession, type LayerSession } from "./layer-session.js";
 import { SEEK_ANALOG_PRESETS } from "./seek-analog-presets.js";
 
+// A bare CLI render uses the packaged 360px target. Sending the UI defaults selects 211px.
 export function grainSettings({
 	values,
 }: {
