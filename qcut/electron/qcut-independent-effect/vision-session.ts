@@ -22,6 +22,7 @@ import { triggerFinished } from "./body-trigger-motion.js";
 import { startPose, posePaths, type BodyPose } from "./effect-pose.js";
 import {
 	requiresBodyCamera,
+	usesPortraitLandmarks,
 	usesBaseAlignment,
 	requiresBodyPose,
 	matteOptions,
@@ -236,10 +237,7 @@ export function openVisionSession({
 		profile.kind === "face-projection" ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
-	const trackedPortrait =
-		profile.kind === "portrait-echo-trail" ||
-		profile.kind === "face-card" ||
-		(profile.kind === "portrait-lumi" && profile.layout === "hearts");
+	const trackedPortrait = usesPortraitLandmarks({ profile });
 	const landmarksOnly =
 		profile.kind === "body-beam" ||
 		profile.kind === "face-projection" ||
