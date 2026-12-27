@@ -10,6 +10,12 @@ export { visionFileIdentity } from "./tracker-paths.js";
 import { landmarkSampler, validVisionSize } from "./landmark-frame.js";
 import { acquireLandmarks, primeLandmarks } from "./landmark-pool.js";
 import { filterExecutionPaths } from "../qcut-independent-filter/skin-provider.js";
+import {
+	panelMeshBytes,
+	panelIdentity,
+	readPanelContour,
+	type PanelScene,
+} from "./panel-packet.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 
 export type BaseAlignment = boolean | "projected" | "regions";
@@ -145,19 +151,32 @@ export function decodeMultiFace({
 export function decodePanelFaces({
 	bytes,
 	projected,
+	mesh = false,
 }: {
 	bytes: Buffer;
 	projected: boolean;
+	mesh?: boolean;
 }): FacePropSample | null {
 	const size = projected ? CAMERA_BYTES : LANDMARK_BYTES;
-	if (bytes.length !== panelSlotCount * size)
+	if (
+		(mesh && !projected) ||
+		bytes.length !== panelSlotCount * (size + (mesh ? panelMeshBytes : 0))
+	)
 		throw new Error("Unexpected panel packet size.");
 	const faces: FacePropSample[] = [];
 	for (let i = 0; i < panelSlotCount; i++) {
 		const current = decodeLandmarks({
 			bytes: bytes.subarray(i * size, (i + 1) * size),
 		});
+		const contour = mesh
+			? readPanelContour({
+					bytes,
+					offset: panelSlotCount * size + i * panelMeshBytes,
+					present: !!current,
+				})
+			: undefined;
 		if (!current) continue;
+		if (contour) current.contour = contour;
 		if (faces.length !== i) throw new Error("Invalid panel face order.");
 		faces.push(current);
 	}
@@ -259,6 +278,7 @@ export function prepareLandmarks({
 const sceneSlots = { sprite: 1, vertical: 2, portrait: 3 } as const;
 export function startLandmarks({
 	sceneCamera,
+	panelScene,
 	cameraLibrary,
 	width,
 	height,
@@ -285,6 +305,7 @@ export function startLandmarks({
 	landmarksOnly?: boolean;
 	trackIds?: boolean;
 	sceneCamera?: keyof typeof sceneSlots;
+	panelScene?: PanelScene;
 	timeoutMs?: number;
 	cameraLibrary?: string;
 }) {
@@ -310,6 +331,8 @@ export function startLandmarks({
 	) {
 		throw new Error("Panel alignment requires untagged timeline capture.");
 	}
+	if (panelScene && (!panel || !camera || sceneCamera !== "portrait"))
+		throw new Error("Panel contour requires a portrait camera.");
 	if (trackIds && !multiFace)
 		throw new Error("Tracking IDs require two-face landmarks.");
 	if (
@@ -321,7 +344,8 @@ export function startLandmarks({
 	const packetSize =
 		(camera && !landmarksOnly ? CAMERA_BYTES : LANDMARK_BYTES) *
 			(panel ? panelSlotCount : multiFace ? 2 : 1) +
-		(trackIds ? 8 : 0);
+		(trackIds ? 8 : 0) +
+		(panelScene ? panelSlotCount * panelMeshBytes : 0);
 	if (!validVisionSize({ width, height }))
 		throw new Error("Invalid effect face dimensions.");
 	const args = [
@@ -338,8 +362,16 @@ export function startLandmarks({
 		...(multiFace ? ["--multi-face"] : []),
 		...(trackIds ? ["--track-ids"] : []),
 		...(continuousDetection && !lumi ? ["--continuous-detection"] : []),
+		...(panelScene ? ["--panel-mesh", panelScene.file, panelScene.sha256] : []),
 	];
-	const key = JSON.stringify([args, runtimeKey]);
+	const captureKey = panelScene
+		? JSON.stringify([
+				runtimeKey,
+				panelScene,
+				panelIdentity({ root: paths.root, scene: panelScene }),
+			])
+		: runtimeKey;
+	const key = JSON.stringify([args, captureKey]);
 	// The deferred worker reads two little-endian dimensions and the capture mode before its first frame.
 	const layout = Buffer.alloc(5);
 	layout.writeUInt16LE(width);
@@ -359,7 +391,7 @@ export function startLandmarks({
 		portrait: sceneCamera === "portrait",
 	});
 	const worker = acquireLandmarks({
-		capture: { key: runtimeKey, layout },
+		capture: { key: captureKey, layout },
 		python: paths.python,
 		args,
 		key,
@@ -381,7 +413,12 @@ export function startLandmarks({
 					input: sample ? sample({ input }) : input,
 				});
 				signal.throwIfAborted();
-				if (panel) return decodePanelFaces({ bytes, projected: camera });
+				if (panel)
+					return decodePanelFaces({
+						bytes,
+						projected: camera,
+						mesh: !!panelScene,
+					});
 				if (trackIds) return decodeTrackedFaces({ bytes });
 				return multiFace
 					? decodeMultiFace({ bytes })
