@@ -40,6 +40,7 @@ import { isSceneLayers, openSceneLayers } from "./scene-layers.js";
 import { isSceneScreen, openSceneScreen } from "./scene-screen.js";
 import { isGrain, openGrain } from "./seek-grain.js";
 import { openLowCcd } from "./seek-low-ccd.js";
+import { openFlipCurtain } from "./seek-flip-curtain.js";
 import { openDigital } from "./seek-digital.js";
 import { isDisc, openDisc } from "./seek-disc.js";
 import { isRipple, openRipple } from "./seek-ripple.js";
@@ -440,6 +441,7 @@ export async function openSeekSession({
 	if (isRipple(profile.kind))
 		return openRipple({ ...session, kind: profile.kind });
 	if (profile.kind === "low-ccd") return openLowCcd(session);
+	if (profile.kind === "flip-curtain") return openFlipCurtain(session);
 	if (profile.kind === "dcr-camcorder" || profile.kind === "focus-dv")
 		return openDigital({ ...session, kind: profile.kind });
 	if (isDisc(profile.kind)) return openDisc({ ...session, kind: profile.kind });
