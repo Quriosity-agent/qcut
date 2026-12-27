@@ -114,6 +114,8 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			)
 				return;
 			if (profile.kind === "face-liquify") {
+				if (profile.overlay === "heart-shots" && !landmarkPaths()?.faceRoot)
+					return;
 				if (
 					profile.overlay === "wilt" &&
 					!panelResources({ root: landmarkPaths()?.root })
@@ -292,6 +294,10 @@ export async function openFaceProp({
 	if (profile.kind === "face-liquify")
 		return openLiquify({
 			profile,
+			strength:
+				profile.overlay === "heart-shots"
+					? (values[0] ?? profile.defaultValue)
+					: 1,
 			width,
 			height,
 			signal,
