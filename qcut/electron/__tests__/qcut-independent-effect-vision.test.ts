@@ -815,9 +815,7 @@ describe("independent visual effects", () => {
 				"instant-blur",
 				"aura",
 				"portrait-light",
-				"portrait-shadow",
 				"portrait-dash",
-				"portrait-liquid",
 				"portrait-oil",
 				"portrait-voltage",
 				"portrait-digital",
@@ -828,14 +826,18 @@ describe("independent visual effects", () => {
 				"portrait-plume",
 				"body-clone",
 			].includes(profile.kind);
+		const needsRegion =
+			profile.kind === "portrait-shadow" || profile.kind === "portrait-liquid";
 		expect(stubs.mask).toHaveBeenCalledWith(
-			profile.kind === "portrait-rays"
-				? { backend: "portrait-video", short: 360 }
-				: profile.kind === "face-projection"
-					? { backend: "portrait-binary", short: 128 }
-					: compact
-						? { backend: "portrait", short: 128 }
-						: { backend: "portrait-effect", short: 360 }
+			needsRegion
+				? { backend: "portrait-region", short: 128 }
+				: profile.kind === "portrait-rays"
+					? { backend: "portrait-video", short: 360 }
+					: profile.kind === "face-projection"
+						? { backend: "portrait-binary", short: 128 }
+						: compact
+							? { backend: "portrait", short: 128 }
+							: { backend: "portrait-effect", short: 360 }
 		);
 		expect(dispose).toHaveBeenCalledOnce();
 	});
