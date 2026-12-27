@@ -613,7 +613,8 @@ describe("independent visual effects", () => {
 			profile.kind === "portrait-ribbon" ||
 			(profile.kind === "portrait-camera" && profile.layout === "slide") ||
 			(profile.kind === "portrait-clone" && profile.short === 128) ||
-			((profile.kind === "portrait-split" ||
+			((profile.kind === "portrait-pulse" ||
+				profile.kind === "portrait-split" ||
 				profile.kind === "portrait-pass" ||
 				profile.kind === "portrait-stroke") &&
 				profile.short === 128) ||
