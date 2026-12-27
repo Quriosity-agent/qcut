@@ -127,6 +127,8 @@ export function edgeSharpen({
 	materials,
 	layer,
 	samples,
+	edgeSamples = 30,
+	faceMask,
 	quantity,
 	corner,
 	fullSizeBlur,
@@ -137,6 +139,8 @@ export function edgeSharpen({
 	materials: readonly Buffer[];
 	layer: number;
 	samples: number;
+	edgeSamples?: number;
+	faceMask?: number;
 	quantity: number | ((frame: FrameTime) => number);
 	fullSizeBlur?: Buffer;
 	corner?: { image: number; amount: number };
@@ -162,7 +166,7 @@ export function edgeSharpen({
 		...pair,
 		input: edgeMap,
 		scale: fullSizeBlur ? 1 : corner ? 0.5 : 0.3,
-		count: 30,
+		count: edgeSamples,
 	});
 	const blurTex = blurPair({
 		...pair,
@@ -182,6 +186,7 @@ export function edgeSharpen({
 			edgeTex,
 			blurTex,
 			u_albedo: layer,
+			...(faceMask === undefined ? {} : { faceTex: faceMask }),
 			...(corner ? { darkCornerTex: corner.image } : {}),
 		},
 		uniforms: {
