@@ -1,3 +1,4 @@
+import { portraitShiftGraph } from "./portrait-shift.js";
 import { cameraBlur } from "./camera-blur.js";
 import {
 	cameraClock,
@@ -101,6 +102,7 @@ interface PortraitFlash extends Omit<FlashControls, "animation"> {
 }
 
 export function portraitFlashCamera(options: PortraitFlash) {
+	if (options.profile.layout === "shift") return portraitShiftGraph(options);
 	const { width, height, shaders, script } = options;
 	if (shaders.length !== 13)
 		throw new Error("Invalid portrait bloom material.");
