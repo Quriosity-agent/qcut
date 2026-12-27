@@ -31,6 +31,10 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 	);
 }
 
+export function usesBaseAlignment({ profile }: { profile: VisionProfile }) {
+	return profile.kind === "face-lens" && profile.layout === "spin";
+}
+
 export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "face-projection" ||
