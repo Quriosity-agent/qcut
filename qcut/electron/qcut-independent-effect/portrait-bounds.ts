@@ -1,19 +1,6 @@
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
 
-export function silhouetteBounds({
-	width,
-	height,
-	bytes,
-	orientation,
-	margin = 1,
-}: SkinMaskFrame & { margin?: 0 | 1 }) {
-	if (
-		orientation !== "top-left" ||
-		width <= 0 ||
-		height <= 0 ||
-		bytes.length !== width * height
-	)
-		throw new Error("Invalid portrait silhouette.");
+function maskExtent({ width, height, bytes }: SkinMaskFrame) {
 	let left = width,
 		top = height,
 		right = -1,
@@ -30,12 +17,26 @@ export function silhouetteBounds({
 		while (last > x && !bytes[first + last]) last--;
 		right = Math.max(right, last);
 	}
-	if (right < 0) return null;
-	// The algorithm includes the support of the 3x3 coverage kernel before alpha quantization.
-	left = Math.max(0, left - margin);
-	top = Math.max(0, top - margin);
-	right = Math.min(width, right + 1 + margin);
-	bottom = Math.min(height, bottom + 1 + margin);
+	return right < 0 ? null : { left, top, right: right + 1, bottom: bottom + 1 };
+}
+
+export function silhouetteBounds(mask: SkinMaskFrame & { margin?: 0 | 1 }) {
+	const { width, height, bytes, orientation, subjectBounds } = mask;
+	if (
+		orientation !== "top-left" ||
+		width <= 0 ||
+		height <= 0 ||
+		bytes.length !== width * height
+	)
+		throw new Error("Invalid portrait silhouette.");
+	const extent = subjectBounds === undefined ? maskExtent(mask) : subjectBounds;
+	if (!extent) return null;
+	// The 3x3 coverage kernel reaches beyond the binary contour, even when edge alpha rounds to zero.
+	const margin = subjectBounds === undefined ? (mask.margin ?? 1) : 1;
+	const left = Math.max(0, extent.left - margin);
+	const top = Math.max(0, extent.top - margin);
+	const right = Math.min(width, extent.right + margin);
+	const bottom = Math.min(height, extent.bottom + margin);
 	return {
 		x: Math.fround(left / width),
 		y: Math.fround(bottom / height),
