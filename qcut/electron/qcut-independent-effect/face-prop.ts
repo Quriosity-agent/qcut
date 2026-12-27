@@ -65,7 +65,6 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 					!(await eyeAssets({ profile, signal: selection.signal }))
 				)
 					return;
-				if (!profile.streams.length) return profile.effectId;
 			}
 			if (
 				profile.kind === "face-scene" ||
@@ -81,6 +80,8 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				sceneReady ??= hasSceneCamera({ paths: landmarkPaths() });
 				if (!sceneReady) return;
 			}
+			if (profile.kind === "face-eyes" && !profile.streams.length)
+				return profile.effectId;
 			if (profile.kind === "face-tint" || profile.kind === "face-mask") {
 				if (
 					!focusPaths({
