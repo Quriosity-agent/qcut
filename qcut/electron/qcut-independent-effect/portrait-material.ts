@@ -62,6 +62,8 @@ import { portraitCameraGraph } from "./portrait-camera.js";
 
 import { ribbonGraph } from "./portrait-ribbon.js";
 
+import { collageGraph } from "./portrait-collage.js";
+import { portraitRaysGraph } from "./portrait-rays.js";
 type Portrait = (typeof PORTRAIT_PROFILES)[number];
 
 export async function portraitMaterial({
@@ -224,10 +226,15 @@ export async function openPortrait({
 											noiseHeight: assets.textures[0].height,
 										})
 									: undefined);
-	const stroke =
-		profile.kind === "portrait-stroke"
-			? strokeGraph({ ...options, profile })
+	const rays =
+		profile.kind === "portrait-rays"
+			? portraitRaysGraph({ ...options, profile, frameRate })
 			: undefined;
+	const stroke =
+		rays ??
+		(profile.kind === "portrait-stroke"
+			? strokeGraph({ ...options, profile })
+			: undefined);
 	const clone =
 		profile.kind === "portrait-clone"
 			? portraitCloneGraph({ ...options, profile })
@@ -359,6 +366,9 @@ export async function openPortrait({
 				})
 			: undefined;
 	const graph =
+		(profile.kind === "portrait-collage"
+			? collageGraph({ ...options, profile })
+			: undefined) ??
 		(profile.kind === "portrait-camera"
 			? portraitCameraGraph({ ...options, profile, frameRate })
 			: undefined) ??
@@ -388,6 +398,8 @@ export async function openPortrait({
 		// Only the outer frame is a premultiplied plate. The film grain uses straight RGB.
 		premultiplyRgba({ pixels: pixels.slice(-1), rounding: "byte" });
 	}
+	if (profile.kind === "portrait-collage" && profile.layout === "torn")
+		premultiplyRgba({ pixels, rounding: "byte" });
 	if (profile.kind === "portrait-stroke" && profile.layout === "ink")
 		premultiplyInk({ pixels });
 	if (
@@ -403,10 +415,10 @@ export async function openPortrait({
 		plane.byteOffset,
 		plane.length / 4
 	);
-	const clips =
-		"clips" in profile && profile.clips.length
-			? await openLayerClips({ profile, clips: profile.clips, signal })
-			: undefined;
+	const clipsToRead = rays?.clips ?? ("clips" in profile ? profile.clips : []);
+	const clips = clipsToRead.length
+		? await openLayerClips({ profile, clips: clipsToRead, signal })
+		: undefined;
 	try {
 		const worker = openFrameWorker({
 			width,
@@ -484,7 +496,11 @@ export async function openPortrait({
 								frames?.streams),
 					}),
 					clips?.prepare({
-						indices: ribbon?.indices(stamp) ?? frames?.clips ?? [],
+						indices:
+							rays?.indices(stamp) ??
+							ribbon?.indices(stamp) ??
+							frames?.clips ??
+							[],
 					}),
 				]);
 				changeSet?.commit();
