@@ -1,3 +1,4 @@
+import { FACE_CAPTURES } from "./face-capture-presets.js";
 import { MASK_PROFILES } from "./face-mask-presets.js";
 import { HEAD_RIGS } from "./head-rig-presets.js";
 import { PANEL_PROFILES } from "./face-panel-presets.js";
@@ -243,6 +244,7 @@ export const FACE_PROP_PROFILES = [
 	...TINT_PROFILES,
 	...EYE_PROFILES,
 	...PANEL_PROFILES,
+	...FACE_CAPTURES,
 	...HEAD_RIGS,
 	...MASK_PROFILES,
 ] as const;
