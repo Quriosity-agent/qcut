@@ -51,6 +51,10 @@ import { SCENE_SCREEN_PRESETS } from "./scene-screen-presets.js";
 import type { SceneScreenKind } from "./scene-screen.js";
 import { SEEK_GRAIN_PRESETS } from "./seek-grain-presets.js";
 import type { GrainKind } from "./seek-grain.js";
+import {
+	SEEK_DIGITAL_PRESETS,
+	type DigitalKind,
+} from "./seek-digital-presets.js";
 import { SEEK_DISC_PRESETS } from "./seek-disc-presets.js";
 import type { DiscKind } from "./seek-disc.js";
 import { SEEK_RIPPLE_PRESETS } from "./seek-ripple-presets.js";
@@ -304,6 +308,7 @@ export interface SeekPreset extends PresetControls {
 		| StarsKind
 		| TyndallKind
 		| RippleKind
+		| DigitalKind
 		| DiscKind
 		| GrainKind
 		| SceneScreenKind
@@ -466,6 +471,7 @@ export const SEEK_PRESETS: readonly SeekPreset[] = [
 	...LAYER_STARS_PRESETS,
 	...LAYER_TYNDALL_PRESETS,
 	...SEEK_RIPPLE_PRESETS,
+	...SEEK_DIGITAL_PRESETS,
 	...SEEK_DISC_PRESETS,
 	...SEEK_GRAIN_PRESETS,
 	...SCENE_SCREEN_PRESETS,
