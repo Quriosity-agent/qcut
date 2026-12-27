@@ -118,7 +118,7 @@ def generate_mesh(*, points, intensity, size, assets, yaw=0, pitch=0, controls=N
 
 
 def generate_degree_mesh(*, points, intensity, size, assets, degrees, yaw=0, pitch=0,
-                         shape_assets=None, organ_assets=None):
+                         shape_assets=None, organ_assets=None, jaw_asymmetry=True):
     intensity = validate_intensity(intensity=intensity)
     if (not isinstance(degrees, np.ndarray) or degrees.dtype != np.float32 or degrees.shape != (23,)
             or not np.isfinite(degrees).all() or np.abs(degrees).max() > 5 or degrees[20] != 2 or degrees[22] != 0):
@@ -134,7 +134,7 @@ def generate_degree_mesh(*, points, intensity, size, assets, degrees, yaw=0, pit
         raise ValueError("mesh supports yaw -50..50 and pitch 0..50 degrees")
     source = prepare(points=points, assets=assets)
     target = deform(source=source, intensity=intensity, yaw=yaw, assets=assets,
-                    degrees=degrees, shape_assets=shape_assets)
+                    degrees=degrees, shape_assets=shape_assets, jaw_asymmetry=jaw_asymmetry)
     prepared_source, deformed_landmarks = source.copy(), target.copy()
     uv_eyes = eyes(points=source, reference=source, assets=assets)
     position_eyes = (eyes(points=target, reference=source, assets=assets) if organ_assets is None
