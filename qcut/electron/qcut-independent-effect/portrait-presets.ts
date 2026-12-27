@@ -62,7 +62,9 @@ import { PORTRAIT_DOOR } from "./portrait-door-presets.js";
 import { PORTRAIT_DISTURBANCE } from "./portrait-disturbance-presets.js";
 import { PORTRAIT_HAIR } from "./portrait-hair-presets.js";
 import { BODY_TITLES } from "./body-title-presets.js";
+import { PORTRAIT_DUST } from "./portrait-dust-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_DUST,
 	...BODY_TITLES,
 	...PORTRAIT_HAIR,
 	...PORTRAIT_DISTURBANCE,
