@@ -796,6 +796,7 @@ describe("independent visual effects", () => {
 		const compact =
 			profile.kind === "portrait-flash-camera" ||
 			profile.kind === "portrait-ribbon" ||
+			profile.kind === "portrait-pencil" ||
 			(profile.kind === "portrait-camera" && profile.layout === "slide") ||
 			(profile.kind === "portrait-clone" && profile.short === 128) ||
 			((profile.kind === "portrait-pulse" ||
