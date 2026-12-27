@@ -10,6 +10,7 @@ export function strongSharpen({
 	height,
 	amount,
 	range = 1.5,
+	taps = 2,
 	materials,
 }: {
 	graph: LayerGraph;
@@ -17,10 +18,10 @@ export function strongSharpen({
 	width: number;
 	height: number;
 	range?: number;
+	taps?: 2 | 3;
 	amount: (f: FrameTime) => number;
 	materials: readonly Buffer[];
 }) {
-	// Both supported radii use two taps per axis.
 	const radius = (range * referenceSize({ width, height })) / 1000,
 		dx = radius / width,
 		dy = radius / height;
@@ -28,7 +29,12 @@ export function strongSharpen({
 		vertex: topDownQuad,
 		source: fragment({ bytes: materials[0] }),
 		inputs: { u_inputTexture: layer },
-		uniforms: { u_sampleX: 2, u_sigmaX: 0.8 * dx, u_dx: dx, u_borderType: 0 },
+		uniforms: {
+			u_sampleX: taps,
+			u_sigmaX: (taps / 2.5) * dx,
+			u_dx: dx,
+			u_borderType: 0,
+		},
 	});
 	return graph.stage({
 		source: topDownSampler({
@@ -39,7 +45,12 @@ export function strongSharpen({
 			}),
 		}),
 		inputs: { u_inputTexture: layer, u_blurMidTexture: x },
-		uniforms: { u_sampleY: 2, u_sigmaY: 0.8 * dy, u_dy: dy, u_borderType: 0 },
+		uniforms: {
+			u_sampleY: taps,
+			u_sigmaY: (taps / 2.5) * dy,
+			u_dy: dy,
+			u_borderType: 0,
+		},
 		clock: (f) => [10 * amount(f)],
 	});
 }
