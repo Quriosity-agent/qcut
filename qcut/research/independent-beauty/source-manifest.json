@@ -2739,8 +2739,8 @@
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 3688,
-			"sha256": "bdaab78f37ae4d81ea7471bd605fde5015477a1b15abcb3bc3c0e94fa050351c"
+			"bytes": 4373,
+			"sha256": "713f0967b645dbabed159adc07409906b9a1aebf60d3564982092b29878f8538"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2946,6 +2946,16 @@
 			"path": "research/tests/test_face_windows.py",
 			"bytes": 3597,
 			"sha256": "e1de489e7ea8313f5b4b63944bfa9d8e4c9b5bba68d172e1b4728303a91583be"
+		},
+		{
+			"path": "research/filter_video_matte.py",
+			"bytes": 3535,
+			"sha256": "3116b9d1ed814d4ad2c226eefb25cadf8d138b047758bee0052faa3c64d72fae"
+		},
+		{
+			"path": "research/tests/test_filter_video_matte.py",
+			"bytes": 4990,
+			"sha256": "6776367b2547508d239c694fc523c46af4d9e71eea8cc6eac7bc180ce293a32d"
 		}
 	],
 	"importPatches": [
@@ -4102,6 +4112,14 @@
 				"research/tests/test_effect_mesh.py"
 			],
 			"reason": "Emit identified warp landmarks alongside all Lumi paint surfaces from a single capture."
+		},
+		{
+			"files": [
+				"research/filter_scene_worker.py",
+				"research/filter_video_matte.py",
+				"research/tests/test_filter_video_matte.py"
+			],
+			"reason": "Stage the video portrait matte adapter and its tests with the scene worker. The model is resolved separately by Model Manager."
 		}
 	],
 	"sourceWorkingTreeStatus": [
