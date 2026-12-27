@@ -1,4 +1,6 @@
-import { usesCameraSkin } from "./camera-skin.js";
+import { disturbanceGraph } from "./portrait-disturbance.js";
+import { doorGraph } from "./portrait-door.js";
+import { createSkinPlane } from "./portrait-skin-plane.js";
 import { portraitTemporalGraph } from "./portrait-temporal-graph.js";
 import { shardsGraph } from "./portrait-shards.js";
 import { electricOutlineGraph } from "./portrait-electric-outline.js";
@@ -41,7 +43,7 @@ import { beamGraph } from "./portrait-beam.js";
 import { pencilGraph } from "./portrait-pencil.js";
 import { strokeGraph } from "./portrait-stroke.js";
 import { portraitCloneGraph } from "./portrait-clone.js";
-import { updatePortraitMask } from "./portrait-cutout.js";
+import { portraitMaskStream } from "./portrait-mask-stream.js";
 import { portraitSurfaceGraph } from "./portrait-surface.js";
 import { billboardGraph } from "./portrait-billboard.js";
 import { portraitLightGraph } from "./portrait-light.js";
@@ -116,7 +118,7 @@ export async function openPortrait({
 	const deformation = assets.warp
 		? faceWarpLayer({ width, height, template: assets.warp, tracked: true })
 		: undefined;
-	const uploadMatte = first && profile.kind !== "face-projection";
+
 	const options = {
 		width,
 		height,
@@ -130,11 +132,26 @@ export async function openPortrait({
 		profile.kind === "portrait-ribbon"
 			? ribbonGraph({ ...options, profile, frameRate })
 			: undefined;
+	const pixels = await Promise.all(
+		assets.textures.map(({ width, height }, i) =>
+			decodeEffectImage({
+				bytes: assets.pixels[i],
+				pixels: width * height,
+				signal,
+			})
+		)
+	);
+	applyPortraitAlpha({ profile, pixels });
+	const door =
+		profile.kind === "portrait-door"
+			? doorGraph({ ...options, mask: pixels[0], readFace })
+			: undefined;
 	const betamax =
 		profile.kind === "portrait-betamax"
 			? betamaxGraph({ ...options, clip: profile.clips[0] })
 			: undefined;
 	const temporal =
+		door ??
 		betamax ??
 		ribbon ??
 		portraitTemporalGraph({
@@ -154,6 +171,7 @@ export async function openPortrait({
 			? entranceGraph({ ...options, profile, frameRate })
 			: undefined;
 	const stroke =
+		door ??
 		(profile.kind === "portrait-shards"
 			? shardsGraph({
 					...options,
@@ -289,6 +307,9 @@ export async function openPortrait({
 	})();
 	const video: PortraitFootage | undefined =
 		entrance ??
+		(profile.kind === "portrait-disturbance"
+			? disturbanceGraph({ ...options, mesh: assets.mesh })
+			: undefined) ??
 		(profile.kind === "portrait-eraser"
 			? erasureGraph({ ...options, profile, readFace, readMask, frameRate })
 			: undefined) ??
@@ -357,23 +378,12 @@ export async function openPortrait({
 		(profile.kind === "rgb-outline" || profile.kind === "backdrop-trail"
 			? portraitEdgeGraph({ ...options, kind: profile.kind })
 			: instantBlurGraph(options));
-	const pixels = await Promise.all(
-		assets.textures.map(({ width, height }, i) =>
-			decodeEffectImage({
-				bytes: assets.pixels[i],
-				pixels: width * height,
-				signal,
-			})
-		)
-	);
-	applyPortraitAlpha({ profile, pixels });
 	const step = historyStep({ frameRate });
-	const plane = Buffer.alloc(uploadMatte ? maskWidth * maskHeight * 4 : 0);
-	const expanded = new Uint32Array(
-		plane.buffer,
-		plane.byteOffset,
-		plane.length / 4
-	);
+	const plane = portraitMaskStream({ first, profile });
+	const skin =
+		"requiresSkin" in profile && profile.requiresSkin
+			? createSkinPlane({ width, height })
+			: undefined;
 	const clipsToRead =
 		video?.activeClips ??
 		rays?.clips ??
@@ -395,9 +405,8 @@ export async function openPortrait({
 			material: {
 				textures: [
 					...(deformation ? [deformation.texture] : []),
-					...(uploadMatte
-						? [{ width: maskWidth, height: maskHeight, stream: true }]
-						: []),
+					...(plane ? [plane.texture] : []),
+					...(skin ? [skin.texture] : []),
 					...(stroke ? [stroke.data.texture] : []),
 					...assets.textures,
 					...assets.cubes.map(({ texture }) => texture),
@@ -409,27 +418,10 @@ export async function openPortrait({
 				extendedClock: true,
 				...(temporal ? { history: temporal.history } : {}),
 			},
-			prepare: async ({ seconds, duration }) => {
-				if (uploadMatte) {
+			prepare: async ({ input, seconds, duration }) => {
+				if (plane) {
 					const mask = readMask();
-					if (
-						mask.orientation !==
-							(usesCameraSkin(profile) ? "bottom-left" : "top-left") ||
-						mask.width !== maskWidth ||
-						mask.height !== maskHeight
-					)
-						throw new Error("Unexpected portrait matte layout.");
-					updatePortraitMask({
-						bytes: mask.bytes,
-						bottomUpStride:
-							mask.orientation === "bottom-left" ? mask.width : undefined,
-						expanded,
-						retainOnEmpty:
-							(profile.kind === "portrait-lumi" &&
-								(profile.layout === "roses" || profile.layout === "clouds")) ||
-							(profile.kind === "portrait-surface" &&
-								profile.layout === "halo"),
-					});
+					plane.update({ mask });
 					const outline = { seconds, duration, bytes: mask.bytes };
 					(clone ?? stroke ?? ribbon)?.update(outline);
 				}
@@ -448,9 +440,10 @@ export async function openPortrait({
 					: [graph.timing({ ...stamp, time: seconds })];
 				const chunks = warped
 					? [...clock, Buffer.of(1), warped]
-					: uploadMatte
-						? [...clock, Buffer.of(1), plane]
+					: plane
+						? [...clock, Buffer.of(1), plane.data]
 						: clock;
+				if (skin) chunks.push(Buffer.of(1), await skin.prepare({ input }));
 				if (stroke) chunks.push(Buffer.of(1), stroke.data.bytes);
 				if (!streams && !clips) return chunks;
 				const frames = video?.indices(stamp);
@@ -483,17 +476,21 @@ export async function openPortrait({
 				];
 			},
 		});
-		if (!clips) return worker;
+		if (!clips && !skin) return worker;
 		let closing: Promise<void> | undefined;
 		return {
 			...worker,
 			close() {
-				closing ??= Promise.all([worker.close(), clips.close()]).then(() => {});
+				closing ??= Promise.all([
+					worker.close(),
+					clips?.close(),
+					skin?.close(),
+				]).then(() => {});
 				return closing;
 			},
 		};
 	} catch (error) {
-		await clips?.close();
+		await Promise.all([clips?.close(), skin?.close()]);
 		throw error;
 	}
 }
