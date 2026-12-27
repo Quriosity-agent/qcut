@@ -2,7 +2,7 @@ import { paperCutImages } from "./portrait-paper-cut.js";
 import { warpAssets } from "./warp-asset.js";
 import { hasLayerClips } from "./layer-video.js";
 import { hasTextureSequences } from "./seek-stream.js";
-import { readEffectAsset } from "./texture-asset.js";
+import { readEffectAsset, readEffectAssets } from "./texture-asset.js";
 import { reversalImages } from "./portrait-reversal.js";
 import type { PORTRAIT_PROFILES } from "./portrait-presets.js";
 export type Portrait = (typeof PORTRAIT_PROFILES)[number];
@@ -57,6 +57,7 @@ export async function portraitMaterial({
 		timeline,
 		controller,
 		mesh,
+		poses,
 		warp,
 	] = await Promise.all([
 		load(profile.script),
@@ -69,6 +70,9 @@ export async function portraitMaterial({
 			: true,
 		"controller" in profile ? load(profile.controller) : true,
 		"mesh" in profile ? load(profile.mesh) : undefined,
+		"poses" in profile
+			? readEffectAssets({ profile, assets: profile.poses, signal })
+			: undefined,
 		"warp" in profile
 			? warpAssets({
 					profile: { ...profile.warp, effectId, packageHash },
@@ -79,6 +83,7 @@ export async function portraitMaterial({
 	if (
 		warp === null ||
 		mesh === null ||
+		("poses" in profile && !poses) ||
 		!validClips ||
 		!timeline ||
 		!controller ||
@@ -92,6 +97,7 @@ export async function portraitMaterial({
 		script,
 		controller: controller === true ? undefined : controller,
 		mesh,
+		poses,
 		warp,
 		shaders,
 		pixels,
