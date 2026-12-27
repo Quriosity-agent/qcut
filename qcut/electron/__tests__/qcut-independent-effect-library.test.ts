@@ -35,6 +35,25 @@ describe("versioned effect discovery", () => {
 			).toThrow(/Unsupported/);
 		}
 	});
+	it("resolves each catalog entry and keeps its controls usable by key", () => {
+		for (const effect of effects) {
+			const { effectId, resourceId, packageHash, name, adjustParameters } =
+				effect;
+			const profile = independentEffectProfile(effect);
+			expect(profile).toMatchObject({
+				effectId,
+				resourceId,
+				packageHash,
+				name,
+			});
+			const keys = new Set(adjustParameters.map(({ key }) => key));
+			expect(keys.size, name).toBe(adjustParameters.length);
+			for (const { key, minimum, maximum, defaultValue } of adjustParameters) {
+				expect(defaultValue, name + " " + key).toBeGreaterThanOrEqual(minimum);
+				expect(defaultValue, name + " " + key).toBeLessThanOrEqual(maximum);
+			}
+		}
+	});
 	it("uses the native focus duration and split-screen panel", () => {
 		expect(
 			effects.find(({ name }) => name === "变清晰")?.defaultDurationMs
