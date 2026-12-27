@@ -215,6 +215,8 @@ describe("pinned animation data", () => {
 				"camera-swing-shutter",
 				"camera-vertical-flash",
 				"center-flash",
+				"flip-curtain",
+				"focus-dv",
 				"kinetic-lens-zoom",
 				"round-monitor",
 				"split-crop",
