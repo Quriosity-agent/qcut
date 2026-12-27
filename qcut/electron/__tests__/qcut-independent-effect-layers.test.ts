@@ -74,21 +74,28 @@ describe("layer timing and placement", () => {
 	});
 });
 
+const maxPasses = 72;
+
 function deepComposition() {
 	const graph = layerGraph({ width: 1, height: 1 });
-	for (let index = 0; index < 48; index++) {
-		graph.place({ layer: index, pose: { opacity: index === 47 ? 0.5 : 1 } });
+	for (let index = 0; index < maxPasses; index++) {
+		graph.place({
+			layer: index,
+			pose: { opacity: index === maxPasses - 1 ? 0.5 : 1 },
+		});
 	}
 	return graph;
 }
 
 it("bounds the pass list and keeps the last glow clock distinct", () => {
 	const graph = deepComposition();
-	expect(() => graph.place({ layer: 48 })).toThrow("Too many effect passes.");
-	expect(graph.passes).toHaveLength(48);
+	expect(() => graph.place({ layer: maxPasses })).toThrow(
+		"Too many effect passes."
+	);
+	expect(graph.passes).toHaveLength(maxPasses);
 	const clocks = graph.timing(frame);
-	expect(clocks.length).toBe(48 * 32);
-	expect(clocks.readFloatLE(48 * 32 - 4)).toBe(0.5);
+	expect(clocks.length).toBe(maxPasses * 32);
+	expect(clocks.readFloatLE(maxPasses * 32 - 4)).toBe(0.5);
 });
 
 function particlePair({ graph, base }: { graph: LayerGraph; base: number }) {
