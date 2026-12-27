@@ -840,8 +840,8 @@
 		},
 		{
 			"path": "research/skin_mask_sequence.py",
-			"bytes": 6932,
-			"sha256": "494ceaa18244120c8e0e6f07b9f01f7a1203067027bd36c65087776c7ed8205a",
+			"bytes": 7236,
+			"sha256": "6a93d5a47b0d9537f53436de99d516d2d6a314f62daa0b0836fd4ac7c720584b",
 			"sourceSha256": "494ceaa18244120c8e0e6f07b9f01f7a1203067027bd36c65087776c7ed8205a"
 		},
 		{
@@ -2734,8 +2734,8 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 7641,
-			"sha256": "349e94a4be352ef1e6d42ad3baeb6a0900eb62be7b03bb8456bfbd4d538453b6"
+			"bytes": 7956,
+			"sha256": "f6b7b78aa1777f886ca1eef24dcf97eb0a30ead8cc0c83d272bdd9914a0d7df5"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 9004,
-			"sha256": "44868c5f7816e8a49027b780ace835027ceb4d0b6eb4241d848ce779a9fe0ce4"
+			"bytes": 10619,
+			"sha256": "69874fa633b0b24873be146cf3e1bf4e84b26e01b61d47fa293c1bc14b080f26"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -4129,6 +4129,14 @@
 				"research/tests/test_effect_face_worker.py"
 			],
 			"reason": "Limit SSD proposals and retained slots before detail refinement for single-face camera packages. Keep the default multi-subject sequence for body rendering."
+		},
+		{
+			"files": [
+				"research/skin_mask_sequence.py",
+				"research/filter_portrait.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Allow single-pass portrait effects to retain aligned 128-pixel mattes up to the texture edge limit while preserving the classic filter shape bounds."
 		}
 	],
 	"sourceWorkingTreeStatus": [
