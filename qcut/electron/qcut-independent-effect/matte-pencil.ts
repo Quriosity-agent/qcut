@@ -6,7 +6,7 @@ interface Grid {
 	height: number;
 }
 
-function soften({
+export function softenContour({
 	points,
 	offset,
 }: {
@@ -153,7 +153,7 @@ export function pencilReader({
 			throw new RangeError("Invalid pencil stroke data.");
 		const raw = trace({ bytes })[0];
 		if (!raw) return { inner: 0, outer: 0 };
-		const path = soften({ points: raw.points, offset: 0 });
+		const path = softenContour({ points: raw.points, offset: 0 });
 		const inner = strokePairs({
 			path,
 			strokeWidth,
@@ -187,7 +187,7 @@ export function pencilReader({
 		const line = expanded({ bytes: grown })[0];
 		const outer = line
 			? strokePairs({
-					path: soften({ points: line.points, offset: 20 }),
+					path: softenContour({ points: line.points, offset: 20 }),
 					strokeWidth,
 					progress,
 					grid,
