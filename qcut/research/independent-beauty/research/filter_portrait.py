@@ -151,6 +151,9 @@ class PortraitSequence:
         self.short = short
         self.flow = create_flow(cv=cv2)
         self.gray = self.binary = self.bounds = self.probability = None
+        # A video effect evaluates once per frame. The filter consumes two calls
+        # from the same fourteen-call refresh cycle on each frame.
+        self.refresh_period = 14 if self.single_pass else 7
         self.index = 0
 
     def frame(self, *, rgba):
@@ -160,9 +163,9 @@ class PortraitSequence:
             raise ValueError("portrait dimensions changed within a sequence")
         raw = infer(bgr=bgr, session=self.session, bounds=self.bounds, head=self.head)
         if self.gray is not None:
-            # The filter evaluates twice per frame with a fourteen-call refresh cycle.
             raw = smooth(raw=raw, previous=self.probability, gray=gray,
-                         previous_gray=self.gray, flow=self.flow, force_refresh=self.index % 7 == 0)
+                         previous_gray=self.gray, flow=self.flow,
+                         force_refresh=self.index % self.refresh_period == 0)
         self.binary, self.bounds, matte = refine(
             probability=raw, previous=self.binary, single_pass=self.single_pass)
         self.gray, self.probability = gray, raw
