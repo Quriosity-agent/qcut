@@ -1,4 +1,6 @@
+import { FACE_ZOOM_BURST } from "./face-zoom-burst-presets.js";
 export const FACE_LENSES = [
+	...FACE_ZOOM_BURST,
 	{
 		"family": "portrait-effect",
 		"kind": "face-lens",
