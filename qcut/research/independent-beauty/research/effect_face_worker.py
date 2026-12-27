@@ -297,7 +297,7 @@ def track_header(subjects):
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
-          encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False):
+          encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False, panel_mesh=None):
     count = 2 if multi_face and not primary_camera else 1
     if panel:
         from body_face_slots import FACE_SLOT_COUNT
@@ -344,6 +344,8 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
             cameras, encoded = tracked_packets(subjects=subjects, cameras=cameras, camera=camera,
                                                 width=width, height=height,
                                                 count=count)
+            if panel_mesh is not None:
+                encoded += panel_mesh(packed=encoded, width=width, height=height)
             if encode is not None:
                 encoded = encode(result) + encoded
             sink.write(track_header(subjects) + encoded if track_ids else encoded)
@@ -452,6 +454,8 @@ def main():
             key in flags for key in ("--detail-models", "--focus-models", "--face-camera", "--avatar-models"))):
         raise ValueError("base alignment requires managed landmarks only")
     panel = "--panel-alignment" in flags
+    if "--panel-mesh" in flags and (not panel or "--await-layout" in flags or "--face-camera" not in flags):
+        raise ValueError("panel mesh requires a projected scene")
     if panel:
         required = ("--managed-frames", "--panel-alignment", "--effect-models")
         if any(flags.count(key) != 1 for key in required) or flags.count("--face-camera") > 1 or any(
@@ -544,11 +548,17 @@ def main():
     if scene and not (camera_enabled and options["lumi"] and options["timeline"]):
         raise ValueError("scene capture requires a timeline camera")
     portrait = scene == "portrait"
+    panel_mesh = None
+    if "--panel-mesh" in flags:
+        if not portrait:
+            raise ValueError("panel mesh requires portrait projection")
+        from effect_panel_mesh import prepare_panel_mesh
+        panel_mesh = prepare_panel_mesh(root=root, flags=flags)
     camera = capture_camera(flags=flags, root=model_root or root, width=w, height=h,
                             scene="sprite" if portrait else scene) if camera_enabled else None
     track_ids = options.pop("track_ids", "--track-ids" in flags)
     warm_camera = camera is not None and "--managed-frames" in flags and "--await-layout" not in flags
-    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera, panel=panel,
+    serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, camera=camera, panel=panel, panel_mesh=panel_mesh,
           multi_face=options["multi_face"], track_ids=track_ids, portrait=portrait, managed="--managed-frames" in flags, lumi=options["lumi"],
           detect=reader(root=root, width=w, height=h, prepared=prepared, portrait=portrait, **options,
                         warm_camera=warm_camera, model_root=model_root, base_alignment=base_alignment, panel=panel))
