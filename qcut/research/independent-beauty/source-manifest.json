@@ -2971,6 +2971,16 @@
 			"path": "research/tests/test_effect_panel_mesh.py",
 			"bytes": 5334,
 			"sha256": "4d615e0ff93fd7c50a40887a4472523b9c8fcd2877b1fab7ba7a3ff9d49b15eb"
+		},
+		{
+			"path": "research/effect_fitting.py",
+			"bytes": 6553,
+			"sha256": "d4b442280998244dd7a410cd7342cfc43a0c5c847c9846750861cc74f51e536b"
+		},
+		{
+			"path": "research/tests/test_effect_fitting.py",
+			"bytes": 6223,
+			"sha256": "5646db583719a449594d60bd424d654af1f8d0741f2726a7fa305d221b1b6a5e"
 		}
 	],
 	"importPatches": [
@@ -4198,6 +4208,13 @@
 				"research/tests/test_filter_scene_worker.py"
 			],
 			"reason": "Expose precoverage silhouette bounds to the 360-pixel particle path."
+		},
+		{
+			"files": [
+				"research/effect_fitting.py",
+				"research/tests/test_effect_fitting.py"
+			],
+			"reason": "Project the managed type-2 fitting basis and synchronized lip landmarks for independent effect overlays."
 		}
 	],
 	"sourceWorkingTreeStatus": [
