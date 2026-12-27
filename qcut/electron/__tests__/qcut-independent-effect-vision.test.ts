@@ -633,11 +633,13 @@ describe("independent visual effects", () => {
 				"body-clone",
 			].includes(profile.kind);
 		expect(stubs.mask).toHaveBeenCalledWith(
-			profile.kind === "face-projection"
-				? { backend: "portrait-binary", short: 128 }
-				: compact
-					? { backend: "portrait", short: 128 }
-					: { backend: "portrait-effect", short: 360 }
+			profile.kind === "portrait-rays"
+				? { backend: "portrait-video", short: 360 }
+				: profile.kind === "face-projection"
+					? { backend: "portrait-binary", short: 128 }
+					: compact
+						? { backend: "portrait", short: 128 }
+						: { backend: "portrait-effect", short: 360 }
 		);
 		expect(dispose).toHaveBeenCalledOnce();
 	});
