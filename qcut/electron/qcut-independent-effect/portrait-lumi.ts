@@ -8,6 +8,7 @@ import { layerGraph, layerShader } from "./layer-composition.js";
 import {
 	layerElapsed,
 	layerSpeed,
+	loopTrim,
 	imageIndex,
 	trimmedCycle,
 } from "./layer-session.js";
@@ -54,16 +55,15 @@ export function portraitLumiGraph({
 		size = 0.5,
 		strength = 0.5,
 	] = values;
-	const playback =
+	const speed =
 		profile.slider === "effects_adjust_speed"
 			? layerSpeed({ speed: primary })
 			: 1;
-	const speed = layout === "clouds" ? Math.fround(playback) : playback;
 	const elapsed = ({ seconds }: { seconds: number }) =>
 		layerElapsed({ seconds, speed });
 	const cycle =
 		layout === "clouds"
-			? 4
+			? 4 - loopTrim
 			: layout === "grunge" || layout === "roses"
 				? trimmedCycle
 				: 3;
