@@ -1,6 +1,8 @@
 import { type BrowserWindow, WebContentsView, shell } from "electron";
+import { canvasUrl, describeStudio, registerStudio } from "./control.js";
 import {
 	STUDIO_COMMAND,
+	STUDIO_OPEN,
 	STUDIO_STATE,
 	STUDIO_TOOLBAR_HEIGHT,
 	type StudioCommand,
@@ -81,6 +83,8 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 	let view: WebContentsView | undefined;
 	let visible = false;
 	let status: StudioState["status"] = "loading";
+	let opening = false;
+	let studioShown: (() => void) | undefined;
 
 	function layout() {
 		if (!visible || !view || window.isDestroyed()) return;
@@ -132,6 +136,7 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 		view?.webContents.setAudioMuted(false);
 		layout();
 		publish();
+		studioShown?.();
 	}
 
 	function dispose() {
@@ -142,6 +147,50 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 		if (!window.isDestroyed()) window.contentView.removeChildView(previous);
 		if (!previous.webContents.isDestroyed()) previous.webContents.close();
 	}
+
+	function current() {
+		return describeStudio({
+			visible,
+			status: view ? status : "closed",
+			url: view?.webContents.getURL() ?? "",
+		});
+	}
+
+	registerStudio({
+		window,
+		controller: {
+			current,
+			async open({ cloudProjectId }) {
+				const url = cloudProjectId ? canvasUrl({ cloudProjectId }) : undefined;
+				if (opening)
+					throw new Error("Another Studio navigation is in progress");
+				opening = true;
+				try {
+					if (!visible) {
+						await new Promise<void>((resolve, reject) => {
+							const timeout = setTimeout(
+								() => reject(new Error("AI Studio did not open")),
+								8000
+							);
+							studioShown = () => {
+								clearTimeout(timeout);
+								resolve();
+							};
+							host.send(STUDIO_OPEN);
+						});
+					}
+					if (!visible || !view) throw new Error("AI Studio did not open");
+					if (url && current().cloudProjectId !== cloudProjectId) {
+						await view.webContents.loadURL(url);
+					}
+					return current();
+				} finally {
+					opening = false;
+					studioShown = undefined;
+				}
+			},
+		},
+	});
 
 	// Scope messages to this window's main frame. The guest never sees this IPC.
 	host.ipc.on(STUDIO_COMMAND, (event, action: StudioCommand) => {
