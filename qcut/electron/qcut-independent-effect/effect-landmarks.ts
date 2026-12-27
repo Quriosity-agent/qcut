@@ -335,9 +335,19 @@ export function startLandmarks({
 		throw new Error("Panel contour requires a portrait camera.");
 	if (trackIds && !multiFace)
 		throw new Error("Tracking IDs require two-face landmarks.");
+	const compactScene =
+		sceneCamera === "vertical" &&
+		!!paths.faceRoot &&
+		!panel &&
+		multiFace &&
+		continuousDetection &&
+		!trackIds;
 	if (
 		sceneCamera &&
-		(!camera || landmarksOnly || !lumi || initialFrame !== "timeline")
+		(!camera ||
+			landmarksOnly ||
+			(!lumi && !compactScene) ||
+			initialFrame !== "timeline")
 	)
 		throw new Error("Scene effects require calibrated timeline landmarks.");
 	const skipCamera = camera && landmarksOnly;
