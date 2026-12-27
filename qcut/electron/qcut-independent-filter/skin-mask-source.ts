@@ -10,6 +10,13 @@ export interface SkinMaskFrame {
 	height: number;
 	bytes: Uint8Array;
 	orientation: "bottom-left" | "top-left";
+	// Half-open foreground edges before the coverage kernel. Null means no subject.
+	subjectBounds?: {
+		left: number;
+		top: number;
+		right: number;
+		bottom: number;
+	} | null;
 }
 
 export interface SkinMaskSource {
