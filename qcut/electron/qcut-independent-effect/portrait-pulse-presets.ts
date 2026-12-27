@@ -2,6 +2,136 @@ export const PORTRAIT_PULSES = [
 	{
 		"family": "portrait-effect",
 		"kind": "portrait-pulse",
+		"effectId": "7399499312243166499",
+		"name": "无限穿越",
+		"resourceId": "7293870099738399269",
+		"packageHash": "1bf5f0524c1527e3f3aefe4d42dc5d13",
+		"category": "34207",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": true,
+		"slider": "effects_adjust_speed",
+		"defaultValue": 0.33,
+		"secondarySlider": "effects_adjust_number",
+		"secondaryDefault": 0,
+		"script": {
+			"segments": ["AmazingFeature", "lua", "LumiFamily", "SeekModeScript.lua"],
+			"size": 18729,
+			"sha256":
+				"941215b540bf275543361725f66c802c8b3996e29b23980850dee96d26ba12ff",
+		},
+		"shaders": [
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"61435f7aeb1667cf6710820d173fd84e",
+					"shaderGLES",
+					"a68b87ce6c6ab715e0c90da675c22f0f.frag",
+				],
+				"size": 842,
+				"sha256":
+					"1ffb37552c403b70f8fc247598f224d7f4459e64ec1fb15f34522c62e03ae3f7",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"98324922cf642bce4559659a4cc9b804",
+					"shaderGLES",
+					"909b9a201a04c10c163c8db17112f90a.frag",
+				],
+				"size": 1395,
+				"sha256":
+					"135e1d93e6f80b4861e8718cb848bfc530f9844e825ebdcbb1035a2a8eb969cd",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"e6aa3cd3e56045b106291bd3ce80f703",
+					"shaderGLES",
+					"9d7d100cb77b9d5148ab4d8d6a316ccc.frag",
+				],
+				"size": 1594,
+				"sha256":
+					"9fb48d3a92b0ec9e0b0358f6144ab8ab28bb442c2ca828c3d58ed77f1e6ba98b",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"3a729aa1df3560c63ae264e36ed108a5",
+					"shaderGLES",
+					"60a92740d86b4cfce3b20bd0034e6212.frag",
+				],
+				"size": 1599,
+				"sha256":
+					"b2b7616c2df224e084d26cd4871a191630d6793be3ed3da8d6f4598a8f517e10",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"303b3198b2893480f533933e2faa2565",
+					"shaderGLES",
+					"638547f250a9d6e6f866a312ae5c6f01.frag",
+				],
+				"size": 284,
+				"sha256":
+					"bd05e3c4157a0d82b81d1d7a17989ea498f1a144b8fdd33deaca580a6d55374c",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"34e6c8cf7dfa6e53322991f69f143977",
+					"shaderGLES",
+					"9f7763f289aead629a5e543a6fb81065.frag",
+				],
+				"size": 597,
+				"sha256":
+					"264e1d9802f482e8bec257bb7ea824936ea5f0387f0e00d17da062c8749e153f",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"15255bc353297d4e92af2590477dc113",
+					"shaderGLES",
+					"da979b7daf32ee06f74ef6481634ef0e.frag",
+				],
+				"size": 658,
+				"sha256":
+					"5bc584d3c607b79e9a230bdbf126c9d36e5b6f773ba2df06a43a518a709e46fb",
+			},
+			{
+				"segments": [
+					"AmazingFeature",
+					"Library",
+					"ShaderData",
+					"c01ff9aaed27ad4b675dfc2acad8f583",
+					"shaderGLES",
+					"e2170cdd419b22e0d0bb27f478c88893.frag",
+				],
+				"size": 10883,
+				"sha256":
+					"2b7db8615be78ae0a229e70fa30a92671a58f43aaa0524affa604916710ce78a",
+			},
+		],
+		"short": 128,
+		"layout": "tunnel",
+	},
+	{
+		"family": "portrait-effect",
+		"kind": "portrait-pulse",
 		"effectId": "7631454915998567742",
 		"name": "故障闪现",
 		"resourceId": "7631454915998567742",
