@@ -11,3 +11,12 @@ export function inverseLensCoefficients({
 	if (t > 150 / 180) return [218.48 * t ** 73.79 - 54.266 + 69.83 * t, k2];
 	return [14.77 * t ** 10 + 2.7 * t ** 3, k2];
 }
+
+// The horizontal barrel presets stay within the first calibration interval.
+export function barrelCoefficients({
+	turn,
+}: {
+	turn: number;
+}): [number, number] {
+	return [0, 22.759 * turn ** 3.167 + 0.431 * turn];
+}
