@@ -14,13 +14,13 @@ const current = describeStudio({ visible: true, status: "ready", url });
 const parse = (...args: string[]) =>
 	parseCliArgs(["studio", ...args, "--json"]);
 
-function fixture() {
+function fixture(signal?: AbortSignal) {
 	const get = vi.fn().mockResolvedValue(current);
 	const post = vi.fn().mockResolvedValue({});
 	const run = vi.fn<StudioRunner>().mockResolvedValue([]);
 	const client = { get, post } as unknown as EditorApiClient;
 	const execute = (...args: string[]) =>
-		handleStudioCommand({ options: parse(...args), client, run });
+		handleStudioCommand({ options: parse(...args), client, run, signal });
 	return { get, post, run, execute };
 }
 
@@ -197,6 +197,31 @@ describe("studio CLI bridge", () => {
 		expect(post.mock.calls.map(([route]) => route)).toEqual([
 			"/api/claude/navigator/open",
 			"/api/claude/media/local/import",
+		]);
+		expect(existsSync(path)).toBe(false);
+	});
+
+	it("cancels before copying if aborted while opening the local project", async () => {
+		const controller = new AbortController();
+		const { execute, run, post, get } = fixture(controller.signal);
+		let path = "";
+		run.mockImplementation(async ({ args }) => {
+			path = join(args[args.indexOf("--out") + 1], "result.png");
+			await writeFile(path, "fixture");
+			return [{ path, bytes: 7, index: 1, nodeId: "shot" }];
+		});
+		get
+			.mockResolvedValueOnce(current)
+			.mockResolvedValue({ activeProjectId: "local" });
+		post.mockImplementationOnce(async () => {
+			controller.abort();
+			return { navigated: true };
+		});
+		await expect(
+			execute("import", "--node", "shot", "--project-id", "local")
+		).rejects.toMatchObject({ name: "AbortError" });
+		expect(post.mock.calls.map(([route]) => route)).toEqual([
+			"/api/claude/navigator/open",
 		]);
 		expect(existsSync(path)).toBe(false);
 	});
