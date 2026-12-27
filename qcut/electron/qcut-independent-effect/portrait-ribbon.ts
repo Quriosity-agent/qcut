@@ -1,3 +1,4 @@
+import { primedClipFrame } from "./clip-clock.js";
 import { seekSeconds } from "./effect-clock.js";
 import {
 	layerGraph,
@@ -358,17 +359,18 @@ export function ribbonFrame({
 				: Math.floor(position)
 		);
 	};
-	const sample = target({ time: seconds });
-	const offset = sample % clip.frames;
-	if (offset === 0) return 0;
-	const start = sample - offset;
-	if (start === 0) return offset - 1;
-	// Priming follows the first presentation of each lap, even on a direct seek.
-	const boundary = Math.floor((start * frameRate) / fps);
-	const before = target({ time: boundary / frameRate });
-	const first =
-		before >= start ? before : target({ time: (boundary + 1) / frameRate });
-	return offset - Number(first !== start);
+	return primedClipFrame({
+		frameRate,
+		seconds,
+		period: clip.frames / fps,
+		position: ({ time }) => {
+			const sample = target({ time });
+			return {
+				lap: Math.floor(sample / clip.frames),
+				offset: sample % clip.frames,
+			};
+		},
+	});
 }
 export function ribbonGraph(options: Ribbon) {
 	const { width, height, profile } = options;
