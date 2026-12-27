@@ -1,3 +1,4 @@
+import { zoomBurstGraph } from "./face-zoom-burst.js";
 import { featureGraph } from "./face-features.js";
 import { ease } from "./camera-path.js";
 import { seekSeconds } from "./effect-clock.js";
@@ -13,6 +14,7 @@ export interface FaceLensOptions {
 	frameRate: number;
 	values: readonly (number | undefined)[];
 	shaders: readonly Buffer[];
+	script: Buffer;
 	readFace?: () => FacePropSample | null;
 }
 
@@ -52,8 +54,11 @@ export function faceLensGraph({
 	height,
 	values,
 	shaders,
+	script,
 	readFace,
 }: FaceLensOptions) {
+	if (profile.layout === "quick-zoom")
+		return zoomBurstGraph({ width, height, values, shaders, script, readFace });
 	if (profile.layout === "features")
 		return featureGraph({ width, height, shaders, readFace });
 	const speed = values[0] ?? profile.defaultValue;
