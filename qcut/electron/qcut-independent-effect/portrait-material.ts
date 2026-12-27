@@ -32,6 +32,7 @@ import { paperGraph } from "./portrait-paper.js";
 import { splitGraph } from "./portrait-split.js";
 import { sinkGraph } from "./portrait-sink.js";
 import { beamGraph } from "./portrait-beam.js";
+import { pencilGraph } from "./portrait-pencil.js";
 import { strokeGraph } from "./portrait-stroke.js";
 import { portraitCloneGraph } from "./portrait-clone.js";
 import { updatePortraitMask } from "./portrait-cutout.js";
@@ -157,9 +158,11 @@ export async function openPortrait({
 			: undefined;
 	const stroke =
 		rays ??
-		(profile.kind === "portrait-stroke"
-			? strokeGraph({ ...options, profile })
-			: undefined);
+		(profile.kind === "portrait-pencil"
+			? pencilGraph(options)
+			: profile.kind === "portrait-stroke"
+				? strokeGraph({ ...options, profile })
+				: undefined);
 	const clone =
 		profile.kind === "portrait-clone"
 			? portraitCloneGraph({ ...options, profile })
