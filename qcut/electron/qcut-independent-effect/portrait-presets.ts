@@ -37,7 +37,9 @@ import { PORTRAIT_SURFACES } from "./portrait-surface-presets.js";
 import { PORTRAIT_BILLBOARDS } from "./portrait-billboard-presets.js";
 import { PORTRAIT_LIGHTS } from "./portrait-light-presets.js";
 import { PORTRAIT_LUMI } from "./portrait-lumi-presets.js";
+import { PORTRAIT_CAMERAS } from "./portrait-camera-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_CAMERAS,
 	{
 		name: "瞬间模糊",
 		effectId: "7399492162745896226",
