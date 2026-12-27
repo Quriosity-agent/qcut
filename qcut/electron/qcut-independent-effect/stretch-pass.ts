@@ -76,7 +76,8 @@ export function stretchOrder({
 	height,
 }: { sample: FacePropSample | null } & Dimensions) {
 	if (!sample) return [];
-	if (!sample.secondary) return [sample];
+	const peers = sample.peers ?? (sample.secondary ? [sample.secondary] : []);
+	if (!peers.length) return [sample];
 	const size = landmarkSize({ width, height, lumi: true, multiFace: true });
 	function area({ points }: FacePropSample) {
 		let l = Infinity,
@@ -98,7 +99,7 @@ export function stretchOrder({
 		);
 		return w * h;
 	}
-	return [sample, sample.secondary].sort((a, b) => area(b) - area(a));
+	return [sample, ...peers].sort((a, b) => area(b) - area(a));
 }
 
 export function stretchPass({
