@@ -1,3 +1,4 @@
+import { spiritGraph } from "./portrait-spirit.js";
 import { alphaCut } from "./layer-alpha.js";
 import { layerAnimation } from "./layer-animation.js";
 import {
@@ -11,7 +12,8 @@ import type { PORTRAIT_COLLAGES } from "./portrait-collage-presets.js";
 import { portraitCutout } from "./portrait-cutout.js";
 import { sourceOverStage } from "./source-composite.js";
 
-interface CollageOptions {
+export interface CollageOptions {
+	values?: readonly (number | undefined)[];
 	width: number;
 	height: number;
 	shaders: readonly Buffer[];
@@ -87,5 +89,7 @@ export function collageGraph(options: CollageOptions) {
 		shaders.length !== profile.shaders.length
 	)
 		throw new RangeError("Invalid portrait collage material.");
-	return tornGraph(options);
+	return profile.layout === "spirit"
+		? spiritGraph(options)
+		: tornGraph(options);
 }
