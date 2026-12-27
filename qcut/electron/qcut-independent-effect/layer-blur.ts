@@ -54,7 +54,7 @@ export function blurKernel({
 const resampleSource = layerShader({
 	body: "uniform sampler2D original; void main(){pixel=texture(original,vUv);}",
 });
-function blurSize({ width, height, scale }: Size & { scale: number }) {
+export function blurSize({ width, height, scale }: Size & { scale: number }) {
 	return {
 		width: Math.max(1, Math.floor(width * scale)),
 		height: Math.max(1, Math.floor(height * scale)),
