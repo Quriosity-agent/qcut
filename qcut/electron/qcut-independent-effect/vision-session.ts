@@ -1,4 +1,9 @@
 import type { FollowFace } from "./follow-crop.js";
+import {
+	cameraSkinBackend,
+	cameraSkinLayout,
+	usesCameraSkin,
+} from "./camera-skin.js";
 import { portraitMaskEdge } from "../qcut-independent-filter/portrait-mask-layout.js";
 import { stretchTiming } from "./face-stretch.js";
 import { glassFinished } from "./portrait-glass.js";
@@ -135,8 +140,12 @@ export async function availableVision(selection: EffectSelection = {}) {
 		return new Set<string>();
 	const matte =
 		[...props, ...portraits].some(
-			(profile) => profile.requiresMatte && profile.kind !== "portrait-rays"
+			(profile) =>
+				profile.requiresMatte &&
+				profile.kind !== "portrait-rays" &&
+				!usesCameraSkin(profile)
 		) && portraitModelAvailable();
+	const cameraSkin = portraits.some(usesCameraSkin) && !!cameraSkinBackend();
 	const videoMatte =
 		portraits.some((profile) => profile.kind === "portrait-rays") &&
 		portraitModelAvailable({ video: true });
@@ -157,7 +166,9 @@ export async function availableVision(selection: EffectSelection = {}) {
 		selection,
 		check: async ({ profile }) => {
 			if (
+				(usesCameraSkin(profile) && !cameraSkin) ||
 				(profile.requiresMatte &&
+					!usesCameraSkin(profile) &&
 					!(profile.kind === "portrait-rays" ? videoMatte : matte)) ||
 				(requiresBodyPose({ profile }) && !body) ||
 				(faceAlignment({ profile })
@@ -313,14 +324,16 @@ export function openVisionSession({
 	const lifecycle = new AbortController();
 	const options = { width, height, signal: lifecycle.signal, values };
 	const sampling = matteOptions({ profile });
-	const layout = profile.requiresMatte
-		? portraitLayout({
-				width,
-				height,
-				short: sampling.short,
-				video: sampling.backend === "portrait-video",
-			})
-		: undefined;
+	const layout = usesCameraSkin(profile)
+		? cameraSkinLayout({ width, height })
+		: profile.requiresMatte
+			? portraitLayout({
+					width,
+					height,
+					short: sampling.short,
+					video: sampling.backend === "portrait-video",
+				})
+			: undefined;
 	let focus: ReturnType<typeof startFocus> | undefined;
 	let face:
 		| ReturnType<typeof startLandmarks>
