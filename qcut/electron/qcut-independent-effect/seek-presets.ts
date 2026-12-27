@@ -169,6 +169,8 @@ import type { CardsKind } from "./layer-cards.js";
 import { SEEK_IMAGING_PRESETS } from "./seek-imaging-presets.js";
 import type { ImagingKind } from "./seek-imaging.js";
 import { LAYER_WIPE_PRESETS } from "./layer-wipe-presets.js";
+import { SEEK_ANALOG_PRESETS } from "./seek-analog-presets.js";
+import type { AnalogKind } from "./seek-analog.js";
 import type { WipeKind } from "./layer-wipe.js";
 import {
 	SEEK_RECORDER_PRESETS,
@@ -362,6 +364,7 @@ export interface SeekPreset extends PresetControls {
 		| RetimeKind
 		| TrailKind
 		| LumiLuaKind
+		| AnalogKind
 		| SeekParticleKind
 		| SeekLightKind
 		| RetroKind
@@ -395,6 +398,7 @@ export interface SeekPreset extends PresetControls {
 	streams?: readonly TextureSequence[];
 }
 export const SEEK_PRESETS: readonly SeekPreset[] = [
+	...SEEK_ANALOG_PRESETS,
 	...LAYER_WIPE_PRESETS,
 	...SEEK_IMAGING_PRESETS,
 	...LAYER_CARDS_PRESETS,
