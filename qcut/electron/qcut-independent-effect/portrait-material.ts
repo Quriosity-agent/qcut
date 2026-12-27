@@ -456,7 +456,7 @@ export async function openPortrait({
 						expanded,
 						retainOnEmpty:
 							(profile.kind === "portrait-lumi" &&
-								profile.layout === "roses") ||
+								(profile.layout === "roses" || profile.layout === "clouds")) ||
 							(profile.kind === "portrait-surface" &&
 								profile.layout === "halo"),
 					});
