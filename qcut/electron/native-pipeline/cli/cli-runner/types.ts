@@ -282,6 +282,13 @@ export interface CLIRunOptions {
 	// vimax options
 	noReferences?: boolean;
 	projectId?: string;
+	cloudProjectId?: string;
+	node?: string;
+	kind?: string;
+	label?: string;
+	params?: string;
+	confirm?: boolean;
+	requestId?: string;
 	/** Cast-wide region (e.g. `east-asian`). Fills empty character ethnicity fields. */
 	region?: string;
 	/** Cast-quality preset (`natural` | `photogenic` | `model-grade`). */
