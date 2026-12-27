@@ -1,3 +1,4 @@
+import { chromaticCamera } from "./face-chromatic.js";
 import { stretchCamera } from "./face-stretch.js";
 import { zoomBurstGraph } from "./face-zoom-burst.js";
 import { featureGraph } from "./face-features.js";
@@ -58,6 +59,15 @@ export function faceLensGraph({
 	script,
 	readFace,
 }: FaceLensOptions) {
+	if (profile.layout === "chromatic")
+		return chromaticCamera({
+			width,
+			height,
+			values,
+			script,
+			shaders,
+			readFace,
+		});
 	if (profile.layout === "stretch")
 		return stretchCamera({ width, height, values, script, shaders, readFace });
 	if (profile.layout === "quick-zoom")
