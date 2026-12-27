@@ -54,7 +54,9 @@ import { PORTRAIT_FLASH_CAMERA } from "./portrait-flash-camera-presets.js";
 import { PORTRAIT_ERASERS } from "./portrait-eraser-presets.js";
 import { PORTRAIT_FLOW } from "./portrait-flow-presets.js";
 import { PORTRAIT_VORTEX } from "./portrait-vortex-presets.js";
+import { PORTRAIT_LIQUID_GLITCH } from "./portrait-liquid-glitch-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_LIQUID_GLITCH,
 	...PORTRAIT_VORTEX,
 	...PORTRAIT_FLOW,
 	...PORTRAIT_ERASERS,
