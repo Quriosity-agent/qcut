@@ -1,7 +1,7 @@
+import { sceneFaces } from "./scene-surface.js";
 import { panelSlotCount } from "./effect-landmarks.js";
 import {
 	facePlanes,
-	localFaceUV,
 	type CaptureFrame,
 	type CaptureOptions,
 } from "./face-capture.js";
@@ -26,6 +26,27 @@ export function blurBarPlanes({
 		}),
 	});
 }
+
+// Rasterize the projected edges on the device's subpixel grid.
+const barVertex = `#version 410 core
+uniform vec3 planes[${panelSlotCount * 3}];
+layout(location=0) in vec2 corner;
+layout(location=1) in vec2 slot;
+out vec2 vUv;
+flat out int covered;
+void main(){
+ covered=int(slot.x>0.);
+ vec2 p=2.*corner-1.;
+ if(covered!=0){
+  int row=(int(slot.x)-1)*3;
+  mat3 rows=mat3(planes[row],planes[row+1],planes[row+2]);
+  if(rows[2].z<=0.){gl_Position=vec4(2.,2.,0.,1.);vUv=vec2(0.);return;}
+  vec3 projected=vec3(p,1.)*inverse(rows);
+  p=projected.xy/projected.z;
+ }
+ gl_Position=vec4(p,0.,1.);
+ vUv=p*.5+.5;
+}`;
 
 export function blurBarMaterial({
 	graph,
@@ -81,6 +102,8 @@ export function blurBarMaterial({
 	);
 	graph.stage({
 		inputs: { orgTex: original, bgTex: blurred },
+		vertex: barVertex,
+		geometry: sceneFaces({ count: panelSlotCount + 1 }),
 		uniforms: { unialpha: blur },
 		samples: [
 			{
@@ -91,12 +114,9 @@ export function blurBarMaterial({
 			},
 		],
 		source: `${source}
-${localFaceUV({ slots: panelSlotCount })}
+flat in int covered;
 void main(){
- vec2 uv;
- for(int row=0;row<${panelSlotCount * 3};row+=3){
-  if(faceUV(row,uv)){drawBar();return;}
- }
+ if(covered!=0){drawBar();return;}
  pixel=texture(orgTex,vUv);
 }`,
 	});
