@@ -2289,8 +2289,8 @@
 		},
 		{
 			"path": "research/body_video_face_sequence.py",
-			"bytes": 10308,
-			"sha256": "80e22cbe5881e13eb0da14d541759ca4e9ef45b1dc25a3f08d09a66c02ec286d"
+			"bytes": 10353,
+			"sha256": "cb3be86149528b61519659c546846de9c2741e6cb5dc44a0bd71900b072baa3f"
 		},
 		{
 			"path": "research/manual_body_zoom_geometry.py",
@@ -2359,8 +2359,8 @@
 		},
 		{
 			"path": "research/tests/test_body_video_face_sequence.py",
-			"bytes": 18762,
-			"sha256": "938fcbf7a06a875b4ffda9e8a18620890a28153d46e57f3e6d64037568c586ba"
+			"bytes": 19955,
+			"sha256": "c976dfb916ba277db10ad2d1ab16cea234a9ab0ec3b7bb2f6fbb90dca006e489"
 		},
 		{
 			"path": "research/tests/test_manual_body_zoom_geometry.py",
@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 23723,
-			"sha256": "6f3fd625a3e65320ec7cdddfbe9d068bac0440e8c6461e91dacd463ebf4247b1"
+			"bytes": 24524,
+			"sha256": "7553e7b6cea49053c03d1029f9bef3c1ffa8dc1a770d343eea06620cbc3ba516"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2824,8 +2824,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 28113,
-			"sha256": "b1ea6d85b5a3460e03ed7eabaad58f3d6460975fd5e0adaa0dad662aae8152c5"
+			"bytes": 30195,
+			"sha256": "246e2776ca85e8bfbc98c1508b1222c252f228af2f2be3f92486026524d75f2b"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -4120,6 +4120,15 @@
 				"research/tests/test_filter_video_matte.py"
 			],
 			"reason": "Stage the video portrait matte adapter and its tests with the scene worker. The model is resolved separately by Model Manager."
+		},
+		{
+			"files": [
+				"research/body_video_face_sequence.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_body_video_face_sequence.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Limit SSD proposals and retained slots before detail refinement for single-face camera packages. Keep the default multi-subject sequence for body rendering."
 		}
 	],
 	"sourceWorkingTreeStatus": [
