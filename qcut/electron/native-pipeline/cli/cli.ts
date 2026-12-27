@@ -128,7 +128,11 @@ function parseIntegerCliNumber({
 
 /** Parse process argv into CLIRunOptions, exiting on --help/--version. */
 export function parseCliArgs(argv: string[]): CLIRunOptions {
-	if (argv[0] === "studio" && argv[1] === "node" && (!argv[2] || argv[2].startsWith("-"))) {
+	if (
+		argv[0] === "studio" &&
+		argv[1] === "node" &&
+		(!argv[2] || argv[2].startsWith("-"))
+	) {
 		argv = ["studio", ...argv.slice(2)];
 	}
 	let command = argv[0];
@@ -722,7 +726,8 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"ffmpeg-path": { type: "string" },
 		},
 		strict:
-			(command.startsWith("transition-") || command.startsWith("editor:studio:")) &&
+			(command.startsWith("transition-") ||
+				command.startsWith("editor:studio:")) &&
 			!commandArgs.includes("--help") &&
 			!commandArgs.includes("-h"),
 	});
@@ -1123,13 +1128,16 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		fromElementId: values["from-element-id"] as string | undefined,
 		toElementId: values["to-element-id"] as string | undefined,
 		trackType: values.type as string | undefined,
-		index: command === "editor:studio:import" && values.index !== undefined
-			? Number(values.index)
-			: command !== "analyze-inspect" && command !== "edit-plan" && values.index
-				? Number.isNaN(parseInt(values.index as string, 10))
-					? undefined
-					: parseInt(values.index as string, 10)
-				: undefined,
+		index:
+			command === "editor:studio:import" && values.index !== undefined
+				? Number(values.index)
+				: command !== "analyze-inspect" &&
+						command !== "edit-plan" &&
+						values.index
+					? Number.isNaN(parseInt(values.index as string, 10))
+						? undefined
+						: parseInt(values.index as string, 10)
+					: undefined,
 		toTrack: values["to-track"] as string | undefined,
 		splitTime: values["split-time"]
 			? Number.isNaN(parseFloat(values["split-time"] as string))
