@@ -1,3 +1,4 @@
+import { PORTRAIT_RIBBONS } from "../qcut-independent-effect/portrait-ribbon-presets.js";
 import { FACE_CARDS } from "../qcut-independent-effect/face-card-presets.js";
 import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
@@ -470,7 +471,7 @@ describe("independent visual effects", () => {
 		const session = openVisionSession({
 			...options,
 			signal: controller.signal,
-			profile: PORTRAIT_PROFILES[1],
+			profile: PORTRAIT_RIBBONS[1],
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		expect(stubs.mask).toHaveBeenCalledWith({
@@ -609,6 +610,8 @@ describe("independent visual effects", () => {
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		const compact =
+			profile.kind === "portrait-ribbon" ||
+			(profile.kind === "portrait-camera" && profile.layout === "slide") ||
 			(profile.kind === "portrait-clone" && profile.short === 128) ||
 			((profile.kind === "portrait-split" ||
 				profile.kind === "portrait-pass" ||
@@ -666,7 +669,7 @@ describe("independent visual effects", () => {
 		);
 		const session = openVisionSession({
 			...options,
-			profile: PORTRAIT_PROFILES[0],
+			profile: PORTRAIT_RIBBONS[0],
 			signal: new AbortController().signal,
 		});
 		const pending = session.draw(frame);
