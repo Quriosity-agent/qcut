@@ -5,7 +5,8 @@ export function silhouetteBounds({
 	height,
 	bytes,
 	orientation,
-}: SkinMaskFrame) {
+	margin = 1,
+}: SkinMaskFrame & { margin?: 0 | 1 }) {
 	if (
 		orientation !== "top-left" ||
 		width <= 0 ||
@@ -31,10 +32,10 @@ export function silhouetteBounds({
 	}
 	if (right < 0) return null;
 	// The algorithm includes the support of the 3x3 coverage kernel before alpha quantization.
-	left = Math.max(0, left - 1);
-	top = Math.max(0, top - 1);
-	right = Math.min(width, right + 2);
-	bottom = Math.min(height, bottom + 2);
+	left = Math.max(0, left - margin);
+	top = Math.max(0, top - margin);
+	right = Math.min(width, right + 1 + margin);
+	bottom = Math.min(height, bottom + 1 + margin);
 	return {
 		x: Math.fround(left / width),
 		y: Math.fround(bottom / height),
