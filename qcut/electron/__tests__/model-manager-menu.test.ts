@@ -95,6 +95,7 @@ describe("Local Models menu", () => {
 	);
 	it.skipIf(!mac).each([
 		["Install Portrait and Sky Masks", "filter-scenes"],
+		["Install Video Portrait Masks for Effects", "effect-matte"],
 		["Install Face Tracking for Effects", "effect-face"],
 		["Install Follow Camera for Effects", "effect-focus"],
 	])(
@@ -196,12 +197,13 @@ describe("Local Models menu", () => {
 							"effect-liquify",
 							"effect-mesh",
 							"effect-avatar",
+							"effect-matte",
 						]
 					: []),
 			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "12 of 13" : "2 of 3");
+		expect(options.message).toContain(mac ? "13 of 14" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -329,6 +331,7 @@ describe("Local Models menu", () => {
 						"effect-liquify",
 						"effect-mesh",
 						"effect-avatar",
+						"effect-matte",
 					]
 				: []),
 		]);
@@ -338,7 +341,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "12 / 13" : "2 / 3");
+		expect(options.message).toContain(mac ? "13 / 14" : "2 / 3");
 	});
 
 	it.each([
