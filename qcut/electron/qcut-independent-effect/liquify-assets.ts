@@ -1,4 +1,5 @@
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
+import { readHeartRig } from "./heart-scene.js";
 import { contourIndices } from "./panel-contour.js";
 import { readStretchRig } from "./stretch-controls.js";
 import { createHash } from "node:crypto";
@@ -15,7 +16,7 @@ export interface LiquifyProfile
 	kind: "face-liquify";
 	requiresMatte: false;
 	stretch?: boolean;
-	overlay?: "drops" | "wilt";
+	overlay?: "drops" | "wilt" | "heart-shots";
 	scene: {
 		size: number;
 		sha256: string;
@@ -201,6 +202,10 @@ export async function liquifyAssets({
 		return null;
 	return {
 		...liquifyScene({ bytes: scene, occurrence: profile.scene.firstProgram }),
+		heart:
+			profile.overlay === "heart-shots"
+				? readHeartRig({ bytes: scene })
+				: undefined,
 		contour:
 			profile.overlay === "wilt" ? contourIndices({ bytes: scene }) : undefined,
 		secondary:
