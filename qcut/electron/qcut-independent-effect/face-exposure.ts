@@ -1,3 +1,4 @@
+import { cameraEdgeGlow } from "./camera-edge-glow.js";
 import { cameraClock } from "./camera-flash-motion.js";
 import { exposureMotion } from "./face-camera-time.js";
 import type { LayerGraph } from "./layer-composition.js";
@@ -22,8 +23,8 @@ export function faceExposureGraph({
 }) {
 	if (shaders.length !== 10)
 		throw new Error("Incomplete zoom exposure material.");
-	const [, lens, lut, blurX, blurY, edge, lightX, lightY, dodge, soft] =
-		shaders;
+	const [, lens, lut] = shaders;
+	const soft = shaders[9];
 	const at = cameraClock({
 		evaluate: ({ seconds }) => exposureMotion({ values, seconds }),
 	});
@@ -45,55 +46,14 @@ export function faceExposureGraph({
 		width: Math.max(1, Math.trunc(width / 2)),
 		height: Math.max(1, Math.trunc(height / 2)),
 	};
-	function pair({
-		input,
-		materials,
-		step,
-		scale,
-	}: {
-		input: number;
-		materials: Buffer[];
-		step: number;
-		scale: number;
-	}) {
-		let layer = input;
-		for (const [axis, bytes] of materials.entries()) {
-			layer = graph.stage({
-				...down,
-				source: fragment({ bytes }),
-				inputs: { inputImageTexture: layer },
-				uniforms: {
-					imageWidth: Math.max(1, Math.trunc(width * scale)),
-					imageHeight: Math.max(1, Math.trunc(height * scale)),
-					blurStep: axis === 0 ? [step, 0] : [0, step],
-				},
-			});
-		}
-		return layer;
-	}
-	const blurred = pair({
+	const lit = cameraEdgeGlow({
+		graph,
 		input: graded,
-		materials: [blurX, blurY],
-		step: 2,
-		scale: 0.5,
-	});
-	const edges = graph.stage({
-		...down,
-		source: fragment({ bytes: edge, replace: { intensity: "qClock.x" } }),
-		inputs: { inputImageTexture: graded, blurTexture: blurred },
-		uniforms: {},
-		clock: (f) => [at(f).light],
-	});
-	const glow = pair({
-		input: edges,
-		materials: [lightX, lightY],
-		step: 1,
-		scale: 0.35,
-	});
-	const lit = graph.stage({
-		source: fragment({ bytes: dodge }),
-		inputs: { inputImageTexture: graded, maskTexture: glow },
-		uniforms: {},
+		shaders: shaders.slice(3, 9),
+		blurSize: down,
+		edgeSize: down,
+		design: { width, height },
+		intensity: (frame) => at(frame).light,
 	});
 	const design = 720 / Math.min(width, height);
 	graph.stage({
