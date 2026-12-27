@@ -52,7 +52,11 @@ import { PORTRAIT_RAYS } from "./portrait-rays-presets.js";
 import { PORTRAIT_PULSES } from "./portrait-pulse-presets.js";
 import { PORTRAIT_FLASH_CAMERA } from "./portrait-flash-camera-presets.js";
 import { PORTRAIT_ERASERS } from "./portrait-eraser-presets.js";
+import { PORTRAIT_FLOW } from "./portrait-flow-presets.js";
+import { PORTRAIT_VORTEX } from "./portrait-vortex-presets.js";
 export const PORTRAIT_PROFILES = [
+	...PORTRAIT_VORTEX,
+	...PORTRAIT_FLOW,
 	...PORTRAIT_ERASERS,
 	...PORTRAIT_SHARDS,
 	...PORTRAIT_ELECTRIC_OUTLINE,
