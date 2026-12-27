@@ -1,0 +1,212 @@
+import { existsSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { canvasUrl, describeStudio } from "../../../ai-studio/control";
+import type { EditorApiClient } from "../../editor/editor-api-client";
+import { handleStudioCommand } from "../../editor/editor-handlers-studio";
+import { studioArgs, type StudioRunner } from "../../editor/studio-wzrd";
+import { parseCliArgs } from "../cli";
+
+const cloudProjectId = "1cc11f6c-49e7-4726-a907-79b8cbc51db5";
+const url = canvasUrl({ cloudProjectId });
+const current = describeStudio({ visible: true, status: "ready", url });
+const parse = (...args: string[]) =>
+	parseCliArgs(["studio", ...args, "--json"]);
+
+function fixture() {
+	const get = vi.fn().mockResolvedValue(current);
+	const post = vi.fn().mockResolvedValue({});
+	const run = vi.fn<StudioRunner>().mockResolvedValue([]);
+	const client = { get, post } as unknown as EditorApiClient;
+	const execute = (...args: string[]) =>
+		handleStudioCommand({ options: parse(...args), client, run });
+	return { get, post, run, execute };
+}
+
+describe("studio CLI bridge", () => {
+	it("only reports the active canvas, never URL credentials", () => {
+		expect(
+			describeStudio({
+				visible: true,
+				status: "ready",
+				url: url + "?token=test#secret",
+			})
+		).toEqual({
+			visible: true,
+			status: "ready",
+			page: "canvas",
+			cloudProjectId,
+		});
+		for (const page of [
+			url + "/extra",
+			url.replace("/canvas", "/generate"),
+			url.replace("wzrdagentstudio-qcut", "elsewhere"),
+		]) {
+			expect(
+				describeStudio({ visible: true, status: "ready", url: page })
+					.cloudProjectId
+			).toBeNull();
+		}
+		expect(() => canvasUrl({ cloudProjectId: "../../home" })).toThrow();
+	});
+
+	it("opens or inspects the desktop without invoking wzrd", async () => {
+		const { post, execute, run } = fixture();
+		await execute("open", "--cloud-project-id", cloudProjectId);
+		expect(post).toHaveBeenCalledWith("/api/claude/studio/open", {
+			cloudProjectId,
+		});
+		expect((await execute("current")).data).toEqual(current);
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	it("does not fall back to a hidden, stale or different project", async () => {
+		const { execute, get, run } = fixture();
+		get
+			.mockResolvedValueOnce({ ...current, visible: false })
+			.mockResolvedValueOnce({ ...current, status: "loading" });
+		await expect(execute("node", "list")).rejects.toThrow("Open a canvas");
+		await expect(execute("node", "list")).rejects.toThrow("Open a canvas");
+		await expect(
+			execute(
+				"node",
+				"list",
+				"--cloud-project-id",
+				cloudProjectId.replace("1c", "aa")
+			)
+		).rejects.toThrow("does not match");
+		await expect(
+			execute("node", "list", "--project-id", "local")
+		).rejects.toThrow("local imports");
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	it("pins reads and edits to the selected canvas without executing nodes", async () => {
+		const { execute, run } = fixture();
+		await execute("node", "list");
+		await execute("node", "get", "--node", "Shot 1");
+		await execute(
+			"node",
+			"create",
+			"--kind",
+			"Image",
+			"--label",
+			"Shot 1",
+			"--prompt",
+			"Clouds"
+		);
+		await execute(
+			"node",
+			"update",
+			"--node",
+			"Shot 1",
+			"--params",
+			'{"seed":2}',
+			"--model",
+			"model-id"
+		);
+		await execute("node", "connect", "--from", "Shot 1", "--to", "video:input");
+		expect(run.mock.calls.map(([request]) => request.args)).toEqual([
+			["node", "list"],
+			["node", "get", "Shot 1"],
+			[
+				"node",
+				"create",
+				"--type=Image",
+				'--params={"prompt":"Clouds"}',
+				"--label=Shot 1",
+			],
+			["node", "update", "Shot 1", '--params={"seed":2,"model":"model-id"}'],
+			["node", "connect", "Shot 1", "video:input"],
+		]);
+		for (const [request] of run.mock.calls)
+			expect(request.cloudProjectId).toBe(cloudProjectId);
+	});
+
+	it("rejects pass-through flags, blank edits and unintended multi-node runs", () => {
+		expect(() =>
+			studioArgs({ options: parse("node", "get", "--node=--run") })
+		).toThrow();
+		expect(() =>
+			studioArgs({ options: parse("node", "update", "--node", "a") })
+		).toThrow();
+		expect(() =>
+			studioArgs({ options: parse("run", "--node", "a,b") })
+		).toThrow();
+	});
+
+	it("never silently turns a dry run into a cloud write or local import", async () => {
+		const { execute, get, post, run } = fixture();
+		await expect(
+			execute("node", "create", "--kind", "Image", "--dry-run")
+		).rejects.toThrow("only valid for studio run");
+		await expect(
+			execute("import", "--node", "one", "--project-id", "local", "--dry-run")
+		).rejects.toThrow("only valid for studio run");
+		expect(get).not.toHaveBeenCalled();
+		expect(post).not.toHaveBeenCalled();
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	it("runs only a preview unless the request is explicitly confirmed and pinned", async () => {
+		const { execute, run } = fixture();
+		const argv = ["run", "--node", "one"];
+		await execute(...argv);
+		await expect(execute(...argv, "--confirm")).rejects.toThrow(
+			"--cloud-project-id"
+		);
+		const confirmed = [
+			...argv,
+			"--confirm",
+			"--cloud-project-id",
+			cloudProjectId,
+			"--request-id",
+			"unique-request",
+		];
+		await expect(execute(...confirmed, "--dry-run")).rejects.toThrow(
+			"--dry-run"
+		);
+		await execute(...confirmed);
+		expect(run.mock.calls.map(([request]) => request.args)).toEqual([
+			["run", "--nodes=one", "--dry-run"],
+			["run", "--nodes=one", "--request-id=unique-request"],
+		]);
+	});
+
+	it("imports one verified file after opening the local project, then removes staging", async () => {
+		const { execute, run, post, get } = fixture();
+		let path = "";
+		run.mockImplementation(async ({ args }) => {
+			path = join(args[args.indexOf("--out") + 1], "result.png");
+			await writeFile(path, "fixture");
+			return [{ path, bytes: 7, index: 2, nodeId: "shot" }];
+		});
+		get
+			.mockResolvedValueOnce(current)
+			.mockResolvedValue({ activeProjectId: "local" });
+		await execute(
+			"import",
+			"--node",
+			"shot",
+			"--project-id",
+			"local",
+			"--index",
+			"2"
+		);
+		expect(post.mock.calls.map(([route]) => route)).toEqual([
+			"/api/claude/navigator/open",
+			"/api/claude/media/local/import",
+		]);
+		expect(existsSync(path)).toBe(false);
+	});
+
+	it("never imports an unrelated path returned by a child process", async () => {
+		const { execute, run, post } = fixture();
+		run.mockResolvedValue([{ path: __filename, bytes: 1, index: 1 }]);
+		await expect(
+			execute("import", "--node", "n", "--project-id", "local")
+		).rejects.toThrow("Invalid Studio output");
+		expect(post).not.toHaveBeenCalled();
+	});
+});
