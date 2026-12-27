@@ -30,6 +30,52 @@ describe("scene mask availability and transport", () => {
 		expect(() => decodeMaskHeader({ header, sky: true })).toThrow();
 		expect(decodeMaskHeader({ header })).toEqual({ width: 128, height: 224 });
 	});
+	it("accepts only bounded video shapes on the two-channel backend", () => {
+		const header = Buffer.alloc(8);
+		for (const [width, height] of [
+			[288, 288],
+			[512, 288],
+			[288, 1536],
+		]) {
+			header.writeUInt32LE(width);
+			header.writeUInt32LE(height, 4);
+			expect(decodeMaskHeader({ header, video: true })).toEqual({
+				width,
+				height,
+			});
+			expect(() => decodeMaskHeader({ header })).toThrow();
+		}
+		for (const [width, height] of [
+			[288, 513],
+			[288, 1552],
+			[272, 288],
+			[128, 224],
+			[320, 320],
+		]) {
+			header.writeUInt32LE(width);
+			header.writeUInt32LE(height, 4);
+			expect(() => decodeMaskHeader({ header, video: true })).toThrow();
+		}
+	});
+	it("keeps photo and video pack discovery independent", () => {
+		const cache = mkdtempSync(join(tmpdir(), "qcut-video-matte-"));
+		try {
+			const environment = {
+				QCUT_MODEL_CACHE: cache,
+				QCUT_INDEPENDENT_BEAUTY_PYTHON: process.execPath,
+			};
+			const root = managedFeaturePath({ feature: "effect-matte", environment });
+			mkdirSync(root, { recursive: true });
+			const file = join(root, "model.onnx");
+			writeFileSync(file, "incomplete");
+			expect(portraitModelAvailable({ environment, video: true })).toBe(false);
+			truncateSync(file, 8355515);
+			expect(portraitModelAvailable({ environment, video: true })).toBe(true);
+			expect(portraitModelAvailable({ environment })).toBe(false);
+		} finally {
+			rmSync(cache, { recursive: true, force: true });
+		}
+	});
 	it("selects both person effects only when the portrait worker is available", () => {
 		const cards = INDEPENDENT_GRAPH_PROFILES.filter(
 			({ kind }) => kind === "portrait-dual-lut" || kind === "polarizer"
