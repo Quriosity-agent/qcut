@@ -177,6 +177,17 @@ describe("model registry", () => {
 		});
 	});
 
+	it("reuses the two-channel video matte without changing the photo pack", () => {
+		const entries = packEntries({ feature: "effect-matte" });
+		expect(entries).toMatchObject([
+			{ id: "onnx-9ae521e617", bytes: 8355515, format: "onnx" },
+		]);
+		expect(artifactName({ entry: entries[0] })).toBe("model.onnx");
+		expect(packEntries({ feature: "filter-scenes" })).not.toContainEqual(
+			entries[0]
+		);
+	});
+
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
 		expect(models).toHaveLength(155);
