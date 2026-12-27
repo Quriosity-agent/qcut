@@ -36,6 +36,7 @@ const stubs = vi.hoisted(() => ({
 	portrait: vi.fn(() => true),
 	paths: vi.fn(() => true),
 	detail: vi.fn(() => true),
+	focus: vi.fn(),
 	material: vi.fn(() => true),
 	mask: vi.fn(),
 	landmarks: vi.fn(),
@@ -86,6 +87,7 @@ vi.mock("../qcut-independent-effect/avatar-scene.js", () => ({
 }));
 vi.mock("../qcut-independent-effect/focus-stream.js", () => ({
 	focusPaths: stubs.detail,
+	startFocus: stubs.focus,
 	startSingleLandmarks: stubs.landmarks,
 	startMesh: stubs.landmarks,
 }));
@@ -116,14 +118,53 @@ describe("independent visual effects", () => {
 		stubs.host.mockReturnValue(true);
 		stubs.material.mockReturnValue(true);
 	});
-	it("hides the tracked zoom when the detail model is missing", async () => {
+	it("hides zoom and light sweeps that need the detail model", async () => {
 		stubs.detail.mockReturnValue(false);
 		const ready = await availableVision();
 		for (const profile of PORTRAIT_PROFILES.filter(
 			(p) => p.kind === "face-lens"
 		)) {
-			expect(ready.has(profile.effectId)).toBe(profile.layout !== "quick-zoom");
+			expect(ready.has(profile.effectId)).toBe(
+				profile.layout !== "quick-zoom" && profile.layout !== "leak"
+			);
 		}
+	});
+	it("passes only the current primary detail rectangle to the light sweep, including loss", async () => {
+		const profile = PORTRAIT_PROFILES.find(
+			(p) => p.kind === "face-lens" && p.layout === "leak"
+		);
+		if (!profile) throw new Error("Missing light sweep.");
+		const box = { x: 0.1, y: 0.3, width: 0.3, height: 0.4, roll: 0 };
+		const read = vi
+			.fn()
+			.mockResolvedValueOnce([box, { ...box, x: 0.6 }])
+			.mockResolvedValueOnce([]);
+		const close = vi.fn();
+		stubs.focus.mockReturnValueOnce({ read, close });
+		const observed: unknown[] = [];
+		stubs.renderer.mockImplementationOnce(
+			({ readFocus }: { readFocus: () => unknown }) => ({
+				draw: () => {
+					observed.push(readFocus());
+					return frame.input;
+				},
+				close: vi.fn(),
+			})
+		);
+		const session = openVisionSession({
+			...options,
+			profile,
+			signal: new AbortController().signal,
+		});
+		await session.draw(frame);
+		await session.draw({ ...frame, seconds: 1 / 24 });
+		await session.close();
+		expect(observed).toEqual([box, undefined]);
+		expect(stubs.focus).toHaveBeenCalledWith(
+			expect.objectContaining({ detail: true })
+		);
+		expect(stubs.landmarks).not.toHaveBeenCalled();
+		expect(close).toHaveBeenCalledOnce();
 	});
 	it.each([
 		{ layout: "stretch", forwardOnly: true, reads: 1 },
