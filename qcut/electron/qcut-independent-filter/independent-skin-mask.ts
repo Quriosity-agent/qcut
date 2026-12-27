@@ -127,6 +127,7 @@ export function startSkinWorker({
 		| "portrait-video"
 		| "portrait-binary"
 		| "portrait-region"
+		| "portrait-effect-region"
 		| "portrait-effect"
 		| "sky";
 	swing?: boolean;
@@ -144,22 +145,24 @@ export function startSkinWorker({
 		throw new Error(
 			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
 		);
-	const region = backend === "portrait-region";
-	const silhouette = region || backend === "portrait-binary";
+	const region =
+		backend === "portrait-region" || backend === "portrait-effect-region";
+	const fullMatte =
+		backend === "portrait-effect" || backend === "portrait-effect-region";
+	const silhouette =
+		backend === "portrait-region" || backend === "portrait-binary";
 	if (silhouette && short !== 128)
 		throw new RangeError("Expected a 128 silhouette blit.");
 	const video = backend === "portrait-video";
 	const portraitEffect =
-		backend === "portrait-effect" ||
-		silhouette ||
-		(backend === "portrait" && short === 128);
-	if ((video || backend === "portrait-effect") && short !== 360)
+		fullMatte || silhouette || (backend === "portrait" && short === 128);
+	if ((video || fullMatte) && short !== 360)
 		throw new RangeError("Expected a 360 portrait effect blit.");
 	const scene =
 		video ||
 		silhouette ||
 		backend === "portrait" ||
-		backend === "portrait-effect" ||
+		fullMatte ||
 		backend === "sky";
 	const paths = overridePaths ?? workerPaths({ v50: backend === "v50", scene });
 	const modelRoot = scene
