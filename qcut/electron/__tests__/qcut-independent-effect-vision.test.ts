@@ -610,6 +610,7 @@ describe("independent visual effects", () => {
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		const compact =
+			profile.kind === "portrait-flash-camera" ||
 			profile.kind === "portrait-ribbon" ||
 			(profile.kind === "portrait-camera" && profile.layout === "slide") ||
 			(profile.kind === "portrait-clone" && profile.short === 128) ||
