@@ -512,6 +512,7 @@ describe("independent visual effects", () => {
 					profile.kind !== "face-lens" &&
 					profile.kind !== "portrait-billboard" &&
 					profile.kind !== "face-card" &&
+					profile.kind !== "portrait-echo-trail" &&
 					(profile.kind !== "portrait-lumi" || profile.layout !== "hearts") &&
 					profile.kind !== "portrait-angel" &&
 					profile.kind !== "body-geometry" &&
@@ -819,6 +820,7 @@ describe("independent visual effects", () => {
 				"portrait-liquid",
 				"portrait-oil",
 				"portrait-voltage",
+				"portrait-digital",
 				"portrait-thermal",
 				"portrait-video",
 				"portrait-phantom",
