@@ -162,6 +162,7 @@ describe("face capture profiles", () => {
 			shaders: Array<Buffer>(6).fill(shader),
 		});
 		expect(graph.passes).toHaveLength(6);
+		expect(graph.passes[5].mesh).toEqual({ vertices: 24, indices: 36 });
 		expect(graph.passes[1]).toMatchObject({
 			width: 432,
 			height: 576,
