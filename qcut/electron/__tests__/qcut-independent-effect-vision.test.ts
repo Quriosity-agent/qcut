@@ -1,7 +1,9 @@
+import { CAMERA_PORTRAITS } from "../qcut-independent-effect/camera-portrait-presets.js";
 import { FACE_CAMERA_PROFILES } from "../qcut-independent-effect/face-camera-presets.js";
 import { PORTRAIT_RIBBONS } from "../qcut-independent-effect/portrait-ribbon-presets.js";
 import { FACE_CARDS } from "../qcut-independent-effect/face-card-presets.js";
 import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
+import { BODY_TITLES } from "../qcut-independent-effect/body-title-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
 import { BODY_TRAILS } from "../qcut-independent-effect/body-trail-presets.js";
 import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets.js";
@@ -34,6 +36,9 @@ const stubs = vi.hoisted(() => ({
 	posePaths: vi.fn(() => true),
 	startPose: vi.fn(),
 	portrait: vi.fn(() => true),
+	skin: vi.fn<
+		typeof import("../qcut-independent-filter/skin-provider.js").filterSkinProvider
+	>(),
 	paths: vi.fn(() => true),
 	detail: vi.fn(() => true),
 	focus: vi.fn(),
@@ -52,6 +57,12 @@ vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
 }));
 vi.mock("../qcut-independent-filter/scene-mask-source.js", () => ({
 	portraitModelAvailable: stubs.portrait,
+}));
+vi.mock("../qcut-independent-filter/skin-provider.js", async (original) => ({
+	...(await original<
+		typeof import("../qcut-independent-filter/skin-provider.js")
+	>()),
+	filterSkinProvider: stubs.skin,
 }));
 vi.mock("../qcut-independent-filter/independent-skin-mask.js", () => ({
 	startSkinWorker: stubs.mask,
@@ -94,6 +105,9 @@ vi.mock("../qcut-independent-effect/focus-stream.js", () => ({
 vi.mock("../qcut-independent-effect/follow-camera.js", () => ({
 	hasFollowCamera: () => false,
 }));
+const cameraIds = new Set<string>(
+	CAMERA_PORTRAITS.map(({ effectId }) => effectId)
+);
 const profiles = [
 	...AVATAR_PROFILES,
 	...FACE_PROP_PROFILES,
@@ -113,6 +127,7 @@ describe("independent visual effects", () => {
 		vi.clearAllMocks();
 		stubs.paths.mockReturnValue(true);
 		stubs.detail.mockReturnValue(true);
+		stubs.skin.mockReturnValue("qcut-onnx-skin-v1");
 		stubs.posePaths.mockReturnValue(true);
 		stubs.portrait.mockReturnValue(true);
 		stubs.host.mockReturnValue(true);
@@ -475,6 +490,25 @@ describe("independent visual effects", () => {
 		expect(close).toHaveBeenCalledOnce();
 		expect(stubs.mask).not.toHaveBeenCalled();
 	});
+	it("gates camera portraits on skin inference independently of portrait mattes", async () => {
+		stubs.skin.mockReturnValue(undefined);
+		expect(await availableVision()).toEqual(
+			new Set(
+				profiles
+					.filter(({ effectId }) => !cameraIds.has(effectId))
+					.map(({ effectId }) => effectId)
+			)
+		);
+		stubs.skin.mockReturnValue("qcut-coreml-skin-v1");
+		stubs.portrait.mockReturnValue(false);
+		expect(await availableVision()).toEqual(
+			new Set(
+				profiles
+					.filter((p) => !p.requiresMatte || cameraIds.has(p.effectId))
+					.map(({ effectId }) => effectId)
+			)
+		);
+	});
 	it("exposes the intersection of verified assets, inference and GPU support", async () => {
 		const vision = await availableVision();
 		expect(vision.size).toBe(profiles.length);
@@ -486,6 +520,7 @@ describe("independent visual effects", () => {
 			).toBe(true);
 		}
 		stubs.portrait.mockReturnValue(false);
+		stubs.skin.mockReturnValue(undefined);
 		expect(await availableVision()).toEqual(
 			new Set(profiles.filter((p) => !p.requiresMatte).map((p) => p.effectId))
 		);
@@ -499,18 +534,24 @@ describe("independent visual effects", () => {
 					...BODY_PAIRS,
 					...BODY_SHOULDERS,
 					...BODY_TRAILS,
+					...BODY_TITLES,
 				]
 					.filter((p) => !p.requiresMatte)
 					.map((p) => p.effectId)
 			)
 		);
 		stubs.portrait.mockReturnValue(true);
+		stubs.skin.mockReturnValue("qcut-onnx-skin-v1");
 		const noFace = await availableVision();
 		for (const profile of PORTRAIT_PROFILES)
-			expect(noFace.has(profile.effectId)).toBe(
+			expect(noFace.has(profile.effectId), profile.name).toBe(
 				profile.kind !== "face-projection" &&
 					profile.kind !== "face-lens" &&
 					profile.kind !== "portrait-billboard" &&
+					profile.kind !== "portrait-hair" &&
+					profile.kind !== "portrait-bokeh" &&
+					profile.kind !== "portrait-door" &&
+					(profile.kind !== "portrait-eraser" || profile.layout !== "paper") &&
 					profile.kind !== "face-card" &&
 					profile.kind !== "portrait-echo-trail" &&
 					(profile.kind !== "portrait-lumi" || profile.layout !== "hearts") &&
@@ -526,6 +567,7 @@ describe("independent visual effects", () => {
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
 		const poseProfiles = [
+			...BODY_TITLES,
 			...BODY_BEAMS,
 			...BODY_CLONES,
 			...BODY_SHOULDERS,
@@ -812,6 +854,10 @@ describe("independent visual effects", () => {
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
 			[
+				"portrait-door",
+				"portrait-rainbow",
+				"portrait-shards",
+				"portrait-electric-outline",
 				"instant-blur",
 				"aura",
 				"portrait-light",
@@ -826,19 +872,28 @@ describe("independent visual effects", () => {
 				"portrait-plume",
 				"body-clone",
 			].includes(profile.kind);
-		const needsRegion =
-			profile.kind === "portrait-shadow" || profile.kind === "portrait-liquid";
-		expect(stubs.mask).toHaveBeenCalledWith(
-			needsRegion
-				? { backend: "portrait-region", short: 128 }
-				: profile.kind === "portrait-rays"
-					? { backend: "portrait-video", short: 360 }
-					: profile.kind === "face-projection"
-						? { backend: "portrait-binary", short: 128 }
-						: compact
-							? { backend: "portrait", short: 128 }
-							: { backend: "portrait-effect", short: 360 }
-		);
+		const region = [
+			"portrait-shadow",
+			"portrait-liquid",
+			"portrait-liquid-glitch",
+			"portrait-flow",
+			"portrait-vortex",
+		].includes(profile.kind);
+		const expected = () => {
+			if (cameraIds.has(profile.effectId))
+				return { backend: "cpu", short: 360, swing: false };
+			if (region) return { backend: "portrait-region", short: 128 };
+			if (profile.kind === "portrait-dust")
+				return { backend: "portrait-effect-region", short: 360 };
+			if (profile.kind === "portrait-rays")
+				return { backend: "portrait-video", short: 360 };
+			if (profile.kind === "face-projection")
+				return { backend: "portrait-binary", short: 128 };
+			return compact
+				? { backend: "portrait", short: 128 }
+				: { backend: "portrait-effect", short: 360 };
+		};
+		expect(stubs.mask).toHaveBeenCalledWith(expected());
 		expect(dispose).toHaveBeenCalledOnce();
 	});
 	it.each([
