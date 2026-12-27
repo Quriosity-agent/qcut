@@ -14,6 +14,7 @@ const versions = {
 	"effect-liquify": "v1.0.0",
 	"effect-mesh": "v1.0.0",
 	"effect-avatar": "v1.0.0",
+	"effect-matte": "v1.0.0",
 } as const;
 
 export type ModelFeature = keyof typeof versions;
@@ -29,6 +30,7 @@ export function needsBeautyRuntime({ feature }: { feature: string }) {
 		feature === "effect-liquify" ||
 		feature === "effect-mesh" ||
 		feature === "effect-avatar" ||
+		feature === "effect-matte" ||
 		feature === "effect-body"
 	);
 }
