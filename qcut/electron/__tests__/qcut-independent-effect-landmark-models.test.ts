@@ -104,6 +104,35 @@ describe("managed effect face models", () => {
 		expect(call.capture.layout[4]).toBe(landmarksOnly ? 16 : 0);
 	});
 
+	it("keeps the base detector in a separate worker when specialized models are installed", () => {
+		expect(landmarkPaths({ baseAlignment: true })).toBeUndefined();
+		install();
+		prepareLandmarks({});
+		prepareLandmarks({ baseAlignment: true });
+		const [regular, baseWorker] = pool.primeLandmarks.mock.calls.map(
+			([call]) => call
+		);
+		expect(baseWorker.key).not.toBe(regular.key);
+		expect(baseWorker.args).toContain("--base-alignment");
+		expect(baseWorker.args).toContain("--effect-models");
+		expect(baseWorker.args).toContain(models);
+		startLandmarks({
+			width: 320,
+			height: 426,
+			signal: new AbortController().signal,
+			initialFrame: "timeline",
+			baseAlignment: true,
+			landmarksOnly: true,
+			multiFace: true,
+			continuousDetection: true,
+		});
+		const [call] = pool.acquireLandmarks.mock.calls[0];
+		expect(call.capture.key).toBe(baseWorker.key);
+		expect(call.args).toContain("--base-alignment");
+		expect(call.args).not.toContain("--face-camera");
+		expect(call.capture.layout[4]).toBe(29);
+		expect(call.packetSize).toBe(1728);
+	});
 	it("rejects a partial or damaged pack even if that file exists in the old runtime", () => {
 		install();
 		const name = "effect-face-partial-120.onnx";
