@@ -72,6 +72,11 @@ describe("layered coin portrait", () => {
 		);
 		expect(fast.indices({ seconds: 1.5 - 1 / 48 }).streams).toEqual([71, 88]);
 	});
+	it("selects the foreground frame at float boundaries in a long clip", () => {
+		const motion = plan();
+		expect(motion.indices({ seconds: 20 }).streams).toEqual([45, 57]);
+		expect(motion.indices({ seconds: 140 }).streams).toEqual([31, 39]);
+	});
 	it("samples the shutter at a fixed three-quarter pose and leaves offsets independent of radial amount", () => {
 		const motion = plan();
 		const f = { seconds: 0.25, duration: 5, time: 0.25 };
