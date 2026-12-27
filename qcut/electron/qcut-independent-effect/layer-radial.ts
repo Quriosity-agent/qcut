@@ -26,16 +26,23 @@ export function radialPass({
 	weight?: number;
 	blurAlpha?: boolean;
 	border?: 0 | 1;
-	center?: number[];
+	center?: number[] | ((frame: FrameTime) => readonly [number, number]);
 }) {
+	const animatedCenter = typeof center === "function" ? center : undefined;
 	return graph.stage({
-		source: fragment({ bytes, replace: { u_intensity: "qClock.x" } }),
+		source: fragment({
+			bytes,
+			replace: {
+				u_intensity: "qClock.x",
+				...(animatedCenter ? { u_center: "qClock.yz" } : {}),
+			},
+		}),
 		inputs: { u_inputTexture: layer },
 		uniforms: {
 			u_ScreenParams: screenParams({ width, height }),
 			u_inverseGammaCorrection: 0,
 			u_gamma: 2.2,
-			u_center: center,
+			...(typeof center === "function" ? {} : { u_center: center }),
 			u_quality: quality * 100,
 			u_blurType: mode,
 			u_normalizationSample: 50,
@@ -46,6 +53,9 @@ export function radialPass({
 			u_borderType: border,
 			u_blurAlpha: Number(blurAlpha),
 		},
-		clock: (f) => [amount(f) / 200],
+		clock: (f) =>
+			animatedCenter
+				? [amount(f) / 200, ...animatedCenter(f)]
+				: [amount(f) / 200],
 	});
 }
