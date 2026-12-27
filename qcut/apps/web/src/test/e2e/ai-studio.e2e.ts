@@ -5,20 +5,14 @@ import { promisify } from "node:util";
 import { expect } from "@playwright/test";
 import { isolatedElectronTest as test } from "./helpers/isolated-electron-fixture";
 
-test("the built CLI opens a cloud project and stops targeting it on exit", async ({
-	electronApp,
+function studioCli({
 	apiPort,
 	stateHome,
-}) => {
-	const cloudProjectId = "603df4c4-e13c-44f7-996a-26aa9d3f9c76";
-	const page = await electronApp.firstWindow();
-	await page.getByTestId("ai-studio-link").waitFor();
-	await electronApp.evaluate(({ session }) => {
-		session
-			.fromPartition("persist:qcut-ai-studio")
-			.protocol.handle("https", () => new Response("fixture"));
-	});
-	const studio = async (...args: string[]) => {
+}: {
+	apiPort: number;
+	stateHome: string;
+}) {
+	return async (...args: string[]) => {
 		const { stdout } = await promisify(execFile)(
 			process.execPath,
 			[
@@ -34,6 +28,59 @@ test("the built CLI opens a cloud project and stops targeting it on exit", async
 		);
 		return JSON.parse(stdout);
 	};
+}
+
+test("a slow canvas stops before the bridge timeout and can be retried", async ({
+	electronApp,
+	apiPort,
+	stateHome,
+}) => {
+	test.setTimeout(45_000);
+	const cloudProjectId = "eb16ca08-6f4d-4249-bba7-703f52b1c12f";
+	const studio = studioCli({ apiPort, stateHome });
+	const page = await electronApp.firstWindow();
+	await page.getByTestId("ai-studio-link").waitFor();
+	await electronApp.evaluate(({ session }) => {
+		let slow = true;
+		session
+			.fromPartition("persist:qcut-ai-studio")
+			.protocol.handle("https", async (request) => {
+				if (slow && new URL(request.url).pathname.endsWith("/canvas")) {
+					slow = false;
+					await new Promise((resolve) => setTimeout(resolve, 28_000));
+				}
+				return new Response("fixture");
+			});
+	});
+	const open = () => studio("open", "--cloud-project-id", cloudProjectId);
+	const failure = await open().then(
+		() => "",
+		(error) => `${error.stdout} ${error.stderr}`
+	);
+	expect(failure).toContain("AI Studio canvas load timed out");
+	await expect
+		.poll(() => studio("current"))
+		.toMatchObject({ cloudProjectId: null });
+	await open();
+	await expect
+		.poll(() => studio("current"))
+		.toMatchObject({ cloudProjectId, status: "ready" });
+});
+
+test("the built CLI opens a cloud project and stops targeting it on exit", async ({
+	electronApp,
+	apiPort,
+	stateHome,
+}) => {
+	const cloudProjectId = "603df4c4-e13c-44f7-996a-26aa9d3f9c76";
+	const page = await electronApp.firstWindow();
+	await page.getByTestId("ai-studio-link").waitFor();
+	await electronApp.evaluate(({ session }) => {
+		session
+			.fromPartition("persist:qcut-ai-studio")
+			.protocol.handle("https", () => new Response("fixture"));
+	});
+	const studio = studioCli({ apiPort, stateHome });
 	expect(await studio("current")).toMatchObject({
 		visible: false,
 		cloudProjectId: null,
