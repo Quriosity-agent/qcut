@@ -37,11 +37,11 @@ export function coinMotion({
 		cameraFade({ seconds, duration, tail: 0.3 });
 	const phase = ({ seconds }: Pick<FrameTime, "seconds">) =>
 		layerElapsed({ seconds, speed: rate });
-	// The controller overrides both sequence tracks with the composition phase.
+	// Native also rounds the phase × fps product to float before truncating.
 	const frames = streams.map(
 		({ fps, strips: [strip] }) =>
 			({ time }: { time: number }) =>
-				Math.floor(Math.fround(time) * fps) % strip.frames
+				Math.floor(Math.fround(Math.fround(time) * fps)) % strip.frames
 	);
 	const position = ["ae_pre_", ""].map((prefix) => {
 		const key = "lumi_motion_blur_2d_925-effect0#" + prefix;
