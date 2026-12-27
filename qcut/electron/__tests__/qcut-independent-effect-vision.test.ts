@@ -35,6 +35,7 @@ const stubs = vi.hoisted(() => ({
 	startPose: vi.fn(),
 	portrait: vi.fn(() => true),
 	paths: vi.fn(() => true),
+	detail: vi.fn(() => true),
 	material: vi.fn(() => true),
 	mask: vi.fn(),
 	landmarks: vi.fn(),
@@ -84,8 +85,12 @@ vi.mock("../qcut-independent-effect/avatar-scene.js", () => ({
 	openAvatar: stubs.face,
 }));
 vi.mock("../qcut-independent-effect/focus-stream.js", () => ({
-	focusPaths: () => undefined,
+	focusPaths: stubs.detail,
+	startSingleLandmarks: stubs.landmarks,
 	startMesh: stubs.landmarks,
+}));
+vi.mock("../qcut-independent-effect/follow-camera.js", () => ({
+	hasFollowCamera: () => false,
 }));
 const profiles = [
 	...AVATAR_PROFILES,
@@ -105,10 +110,66 @@ describe("independent visual effects", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		stubs.paths.mockReturnValue(true);
+		stubs.detail.mockReturnValue(true);
 		stubs.posePaths.mockReturnValue(true);
 		stubs.portrait.mockReturnValue(true);
 		stubs.host.mockReturnValue(true);
 		stubs.material.mockReturnValue(true);
+	});
+	it("hides the tracked zoom when the detail model is missing", async () => {
+		stubs.detail.mockReturnValue(false);
+		const ready = await availableVision();
+		for (const profile of PORTRAIT_PROFILES.filter(
+			(p) => p.kind === "face-lens"
+		)) {
+			expect(ready.has(profile.effectId)).toBe(profile.layout !== "quick-zoom");
+		}
+	});
+	it.each([
+		{ forwardOnly: true, width: 320, expected: 1 },
+		{ forwardOnly: true, width: 312, expected: 2 },
+		{ forwardOnly: false, width: 320, expected: 2 },
+	])("preserves the final crop with $expected capture reads at width $width", async ({
+		forwardOnly,
+		width,
+		expected,
+	}) => {
+		const profile = PORTRAIT_PROFILES.find(
+			(p) => p.kind === "face-lens" && p.layout === "quick-zoom"
+		);
+		if (!profile) throw new Error("Missing tracked zoom.");
+		const height = 180;
+		const read = vi.fn().mockResolvedValue(null);
+		const close = vi.fn();
+		stubs.landmarks.mockReturnValue({ read, close });
+		const dispose = vi.fn();
+		const { mask } = portraitLayout({ width, height, short: 360 });
+		const render = vi.fn().mockResolvedValue({
+			...mask,
+			orientation: "top-left",
+			bytes: new Uint8Array(mask.width * mask.height),
+		});
+		stubs.mask.mockReturnValue({ render, dispose });
+		const draw = vi.fn().mockResolvedValue(Buffer.alloc(width * height * 4, 2));
+		stubs.renderer.mockReturnValueOnce({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			width,
+			height,
+			forwardOnly,
+			profile,
+			signal: new AbortController().signal,
+		});
+		const input = Buffer.alloc(width * height * 4);
+		await session.draw({ ...frame, input, seconds: 0.25 });
+		const tail = await session.draw({ ...frame, input, seconds: 2.5 });
+		expect(tail[0]).toBe(2);
+		expect(draw).toHaveBeenCalledTimes(2);
+		expect(read).toHaveBeenCalledTimes(expected);
+		expect(render).toHaveBeenCalledTimes(expected);
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
+		expect(dispose).toHaveBeenCalledOnce();
 	});
 	it.each([
 		{ layout: "pan-camera", forwardOnly: true, reads: 1, draws: 2 },
