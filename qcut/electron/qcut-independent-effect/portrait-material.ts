@@ -317,7 +317,10 @@ export async function openPortrait({
 		// Only the outer frame is a premultiplied plate. The film grain uses straight RGB.
 		premultiplyRgba({ pixels: pixels.slice(-1), rounding: "byte" });
 	}
-	if (profile.kind === "portrait-collage" && profile.layout === "torn")
+	if (
+		(profile.kind === "portrait-collage" && profile.layout === "torn") ||
+		(profile.kind === "portrait-lumi" && profile.layout === "paper-cut")
+	)
 		premultiplyRgba({ pixels, rounding: "byte" });
 	if (profile.kind === "portrait-stroke" && profile.layout === "ink")
 		premultiplyInk({ pixels });
