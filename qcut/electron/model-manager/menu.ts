@@ -235,6 +235,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效人脸网格" : "Face Mesh for Effects",
 			},
 			{
+				feature: "effect-fitting",
+				name: zh ? "特效三维人脸拟合" : "3D Face Fitting for Effects",
+			},
+			{
 				feature: "effect-avatar",
 				name: zh ? "特效三维头像" : "3D Avatars for Effects",
 			},
