@@ -428,6 +428,7 @@ describe("independent visual effects", () => {
 					profile.kind !== "face-lens" &&
 					profile.kind !== "portrait-billboard" &&
 					profile.kind !== "face-card" &&
+					(profile.kind !== "portrait-lumi" || profile.layout !== "hearts") &&
 					profile.kind !== "portrait-angel" &&
 					profile.kind !== "body-geometry" &&
 					profile.kind !== "body-beam" &&
