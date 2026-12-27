@@ -11,6 +11,7 @@ export function gradeLayer({
 	curves: [pLut1, pLut2, nLut1, nLut2],
 	parameters,
 	strength,
+	lutSize,
 }: {
 	graph: LayerGraph;
 	width: number;
@@ -21,9 +22,11 @@ export function gradeLayer({
 	curves: readonly [number, number, number, number];
 	parameters: Record<string, number>;
 	strength: number;
+	lutSize?: { width: number; height: number };
 }) {
-	// The 17-level lookup is rasterized at canvas size even below 289px.
+	// Older layer materials rasterize the lookup at canvas size even below 289px.
 	const grade = graph.stage({
+		...lutSize,
 		source: fragment({ bytes: map }),
 		inputs: { combineLut: lut },
 		uniforms: parameters,
