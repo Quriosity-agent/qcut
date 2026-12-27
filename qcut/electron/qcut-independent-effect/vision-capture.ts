@@ -72,6 +72,7 @@ export function usesPortraitLandmarks({ profile }: { profile: VisionProfile }) {
 	return (
 		(profile.kind === "portrait-eraser" && profile.layout === "paper") ||
 		profile.kind === "portrait-bokeh" ||
+		profile.kind === "portrait-door" ||
 		profile.kind === "portrait-echo-trail" ||
 		profile.kind === "face-card" ||
 		(profile.kind === "portrait-lumi" && profile.layout === "hearts")
@@ -125,6 +126,8 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		(profile.kind === "portrait-split" && profile.short === 360) ||
 		(profile.kind === "portrait-pulse" && profile.short === 360) ||
 		profile.kind === "portrait-lumi" ||
+		profile.kind === "portrait-strobe" ||
+		profile.kind === "portrait-disturbance" ||
 		profile.kind === "portrait-eraser" ||
 		profile.kind === "portrait-collage" ||
 		profile.kind === "portrait-echo-trail" ||
