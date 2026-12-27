@@ -1,3 +1,4 @@
+import { cameraBlur } from "./camera-blur.js";
 import { seekSeconds } from "./effect-clock.js";
 import { layerGraph, type FrameTime } from "./layer-composition.js";
 import { portraitReversalGraph } from "./portrait-reversal.js";
@@ -69,7 +70,7 @@ function slideGraph(options: CameraOptions) {
 	const motion = slideMotion(options);
 	const [wide, tall, blur, crop, radial, split, lens, blend] = shaders;
 	const graph = layerGraph({ width, height });
-	let layer = graph.stage({
+	const shiftedBase = graph.stage({
 		inputs: { u_tex: 0 },
 		uniforms: motion.horizontal
 			? { u_dy: motion.slope }
@@ -80,21 +81,15 @@ function slideGraph(options: CameraOptions) {
 		),
 		clock: motion.position,
 	});
-	// Four radii share a nine-tap kernel. The intermediate buffers extend past the crop.
-	const kernel = fragment({ bytes: blur })
-		.replace(/varying\s+vec2\s+v_uv\[8\];/, "")
-		.replace("v_uv[i * 2 + 0]", "vUv + qClock.xy * float(i+1)")
-		.replace("v_uv[i * 2 + 1]", "vUv - qClock.xy * float(i+1)");
-	for (const step of [1, 0.5, 0.25, 0.125]) {
-		layer = graph.stage({
-			width: Math.max(1, Math.floor(width * 1.25)),
-			height: Math.max(1, Math.floor(height * 1.25)),
-			inputs: { u_tex: layer },
-			uniforms: {},
-			source: kernel,
-			clock: (frame) => motion.blur(frame).map((v) => step * v),
-		});
-	}
+	const layer = cameraBlur({
+		graph,
+		bytes: blur,
+		input: shiftedBase,
+		width: Math.max(1, Math.floor(width * 1.25)),
+		height: Math.max(1, Math.floor(height * 1.25)),
+		steps: [1, 0.5, 0.25, 0.125],
+		offset: motion.blur,
+	});
 	const cropped = graph.stage({
 		inputs: { u_src: layer },
 		uniforms: { u_opacity: 1 },
