@@ -1,3 +1,4 @@
+import { contourPass, contourTexture } from "./panel-contour.js";
 import { sceneFxaa } from "./scene-fxaa.js";
 import { liquifyOverlay } from "./liquify-overlay.js";
 import { scenePlanes } from "./scene-sticker.js";
@@ -39,14 +40,29 @@ export async function openLiquify({
 	if (!assets || (profile.overlay && !streams))
 		throw new Error("Missing or invalid face liquify assets.");
 	const graph = layerGraph({ width, height });
+	const contour = assets.contour
+		? contourPass({
+				graph,
+				width,
+				height,
+				indices: assets.contour,
+				surface: -3,
+			})
+		: undefined;
+	const slots: 2 | 3 = contour ? 3 : 2;
 	const shared = {
+		slots,
 		graph,
 		width,
 		height,
 		indices: assets.indices,
 		triples: assets.triples,
 	};
-	const pass = liquifyPass({ ...shared, actions: assets.actions });
+	const pass = liquifyPass({
+		...shared,
+		actions: assets.actions,
+		source: contour?.output,
+	});
 	const dual = assets.secondary
 		? liquifyPass({
 				...shared,
@@ -63,13 +79,15 @@ export async function openLiquify({
 	const artwork = streams
 		? scenePlanes({
 				graph,
-				count: streams.textures.length,
+				count: contour ? 3 : streams.textures.length,
+				after: contour ? "paint(art0,3,1.);paint(art0,6,1.);" : "",
 				images: streams.textures.length,
-				start: stages.length,
+				start: stages.length + Number(!!contour),
 				original,
 			})
 		: undefined;
-	if (artwork) sceneFxaa({ graph, source: artwork.output, width, height });
+	if (artwork && !contour)
+		sceneFxaa({ graph, source: artwork.output, width, height });
 	let started = false;
 	const stretch = assets.stretch
 		? stretchPass({
@@ -90,7 +108,8 @@ export async function openLiquify({
 			extendedClock: true,
 			clockSlots: graph.clockSlots,
 			textures: [
-				...stages.map(() => liquifySurface),
+				...stages.map(() => ({ ...liquifySurface, height: slots * 2 })),
+				...(contour ? [contourTexture] : []),
 				...(stretch ? [stretch.texture] : []),
 				...(streams?.textures ?? []),
 			],
@@ -105,6 +124,7 @@ export async function openLiquify({
 				Buffer.from([1]),
 				stage.encode({ sample }),
 			]);
+			if (contour) packets.push(Buffer.from([1]), contour.encode({ sample }));
 			if (stretch) packets.push(Buffer.from([1]), stretch.encode({ sample }));
 			const frame = layout?.({ sample, seconds });
 			if (frame) artwork?.update(frame);
