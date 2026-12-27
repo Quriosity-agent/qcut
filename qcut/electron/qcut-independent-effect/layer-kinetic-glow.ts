@@ -61,6 +61,7 @@ export function splitChannelGlow({
 	combine = 0,
 	color = [1, 1, 1],
 	pattern,
+	palette,
 	faceMask,
 	horizontalSpread,
 	outputSize,
@@ -85,6 +86,7 @@ export function splitChannelGlow({
 	combine?: number;
 	color?: number | number[];
 	pattern?: number;
+	palette?: { texture: number; offset: number; intensity: number };
 	faceMask?: number;
 	horizontalSpread?: (f: FrameTime) => number;
 	maskMix?: (f: FrameTime) => number;
@@ -199,6 +201,7 @@ export function splitChannelGlow({
 			bgTexture: 0,
 			...(faceMask === undefined ? {} : { fcTexture: faceMask }),
 			...(pattern === undefined ? {} : { GlowColorPattern: pattern }),
+			...(palette ? { colLineTex: palette.texture } : {}),
 		},
 		uniforms: {
 			u_ScreenParams: [width, height, 1 / width, 1 / height],
@@ -217,6 +220,9 @@ export function splitChannelGlow({
 			lightBackground: 0,
 			bgBrightness: 1,
 			bgTextureSize: [1, 1],
+			...(palette
+				? { colOffset: palette.offset, glowIns: palette.intensity }
+				: {}),
 			...tint,
 		},
 		clock: (f) => [brightness(f), ...(tone ? tone(f) : [])],
