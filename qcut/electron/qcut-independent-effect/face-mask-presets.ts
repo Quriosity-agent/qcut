@@ -2,7 +2,9 @@ import type { MaskProfile } from "./face-mask.js";
 import { FACE_FILM_PROFILES } from "./face-film-presets.js";
 import { FACE_CAMERA_PROFILES } from "./face-camera-presets.js";
 import { FACE_GRADIENT_PROFILES } from "./face-gradient-presets.js";
+import { PORTRAIT_GLASS } from "./portrait-glass-presets.js";
 export const MASK_PROFILES: readonly MaskProfile[] = [
+	...PORTRAIT_GLASS,
 	...FACE_GRADIENT_PROFILES,
 	...FACE_CAMERA_PROFILES,
 	...FACE_FILM_PROFILES,
