@@ -35,6 +35,7 @@ class _AcceptedVideoModel:
 
 class BodyVideoFaceSequence:
     slot_class = BodyFaceSlot
+    face_capacity = FACE_SLOT_COUNT
     continuous_detection = False
     parallel_detection = False
     warmup_seed = True
@@ -55,7 +56,7 @@ class BodyVideoFaceSequence:
                        for size in (120, 160)}
 
     def reset(self):
-        self.slots = [BodyFaceSlot() for _ in range(FACE_SLOT_COUNT)]
+        self.slots = [BodyFaceSlot() for _ in range(self.face_capacity)]
         self.size = None
         self.relaxed = False
         self.recovery = VideoFaceRecovery()
@@ -96,10 +97,10 @@ class BodyVideoFaceSequence:
     def _detect(self, *, algorithm, keep, initialize_tracking, boxes=None):
         if boxes is None:
             boxes = self.detector.detect(rgba=algorithm, prepared_algorithm=True)['rects']
-        matches = {index: nearest_detection(retained=slot.box, detections=boxes, capacity=FACE_SLOT_COUNT)
+        matches = {index: nearest_detection(retained=slot.box, detections=boxes, capacity=self.face_capacity)
                    for index, slot in enumerate(self.slots) if keep and slot.active}
         reasons = []
-        for candidate_index, box in enumerate(boxes[:FACE_SLOT_COUNT]):
+        for candidate_index, box in enumerate(boxes[:self.face_capacity]):
             if candidate_index in matches.values() and not (self.relaxed and self.size_status == 2):
                 continue
             slot_index = (next((i for i, slot in enumerate(self.slots) if not slot.active), None)
