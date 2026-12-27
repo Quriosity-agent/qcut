@@ -126,6 +126,10 @@ const profiles = [
 	...PORTRAIT_PROFILES,
 ];
 
+const profilesById = new Map<string, (typeof profiles)[number]>(
+	profiles.map((profile) => [profile.effectId, profile])
+);
+
 export function effectControls({ profile }: { profile: PresetControls }) {
 	const { slider, defaultValue, secondarySlider, secondaryDefault } = profile;
 	if (!slider) return [];
@@ -280,11 +284,8 @@ export function independentEffectProfile({
 	effectId,
 	packageHash,
 }: Pick<JianyingEffectDefinition, "effectId" | "packageHash">) {
-	const profile = profiles.find(
-		(candidate) =>
-			candidate.effectId === effectId && candidate.packageHash === packageHash
-	);
-	if (!profile)
+	const profile = profilesById.get(effectId);
+	if (!profile || profile.packageHash !== packageHash)
 		throw new Error(`Unsupported independent effect version: ${effectId}`);
 	return profile;
 }
