@@ -190,6 +190,21 @@ class SceneWorkerTests(unittest.TestCase):
             self.assertIs(hard.frame(None), blank)
             self.assertEqual(model.frame.call_count, 3)
 
+    def test_effect_region_combines_single_pass_sampling_and_tracking(self):
+        with patch("filter_scene_worker.load_session"), patch("filter_scene_worker.load_head") as head, \
+                patch("filter_scene_worker.PortraitSequence") as make:
+            worker = SceneSegmenter(kind="portrait-effect-region", path="pack", short=360)
+            self.assertTrue(worker.region)
+            self.assertFalse(worker.binary)
+            self.assertTrue(make.call_args.kwargs["single_pass"])
+            self.assertEqual(make.call_args.kwargs["short"], 360)
+            self.assertIs(make.call_args.kwargs["head"], head.return_value)
+            matte = np.full((128, 224), 97, np.uint8)
+            make.return_value.frame.return_value = matte
+            self.assertIs(worker.frame(None), matte)
+            with self.assertRaises(ValueError):
+                SceneSegmenter(kind="portrait-effect-region", path="pack", short=128)
+
     def test_soft_matte_region_uses_tracker_spans_not_the_visible_alpha(self):
         with patch("filter_scene_worker.load_session"), patch("filter_scene_worker.load_head"), \
                 patch("filter_scene_worker.PortraitSequence") as make:
