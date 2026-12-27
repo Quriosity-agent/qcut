@@ -1,4 +1,4 @@
-import { dvDetail } from "./dv-passes.js";
+import { tapeLines } from "./tape-lines.js";
 import { hostTimestamp } from "./effect-clock.js";
 import type { LayerGraph } from "./layer-composition.js";
 import { luaRandom } from "./lua-random.js";
@@ -45,48 +45,18 @@ function tapeSignal({
 	frameRate,
 }: TapePlan) {
 	const [sharpen, blur, size, color, , filter = 0.7] = values;
-	const [, line, vertical, blurX, blurY, shift, glitch, combine, grade] =
-		shaders;
-	const clock = tapeClock({ width, height, size, frameRate });
+	const [shift, glitch, combine, grade] = shaders.slice(5);
 	const dimensions = { inputWidth: width, inputHeight: height };
-	const soft = {
-		...dimensions,
-		blurSize: blur === undefined ? 0.6 : blur * 1.2,
-	};
-	const h = graph.stage({
-		clockSize: true,
-		clock,
-		source: fragment({ bytes: line, replace: { myTime: "qClock.x" } }),
-		inputs: { inputImageTexture: 0 },
-		uniforms: {
-			...soft,
-			line0: 0.004,
-			line1: 0.003,
-			line2: 0.005,
-			line3: 0.003,
-			line4: 0.005,
-			u_AlbedoColor1: [0.70269388, 0.333337903, 0.7470783, 0.594453216],
-			u_AlbedoColor2: [0.446471006, 0.860457003, 0.346404105, 0.441828012],
-		},
-	});
-	const v = graph.stage({
-		clockSize: true,
-		clock,
-		source: fragment({ bytes: vertical }),
-		inputs: { inputImageTexture: h },
-		uniforms: soft,
-	});
-	const [horizontal, finish] = dvDetail({
+	const detail = tapeLines({
+		graph,
 		width,
 		height,
-		x: blurX,
-		y: blurY,
-		input: v,
+		shaders: shaders.slice(1, 5),
+		clock: tapeClock({ width, height, size, frameRate }),
 		step: sharpen === undefined ? 1 : sharpen * 3,
+		blur: blur === undefined ? 0.6 : blur * 1.2,
 		sharpness: blur === undefined ? 5.8 : blur * 9,
 	});
-	graph.stage(horizontal);
-	const detail = graph.stage(finish);
 	const red = graph.stage({
 		source: fragment({ bytes: shift }),
 		inputs: { inputImageTexture: detail },
