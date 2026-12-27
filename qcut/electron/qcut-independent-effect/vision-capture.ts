@@ -27,6 +27,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 		profile.kind === "body-clone" ||
 		profile.kind === "body-pair" ||
 		profile.kind === "body-beam" ||
+		profile.kind === "body-title" ||
 		profile.kind === "body-tech" ||
 		profile.kind === "body-anchor" ||
 		(profile.kind === "body-trigger" && profile.needsPose)
@@ -168,6 +169,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		case "body-pair":
 		case "body-emitter":
 		case "body-scene":
+		case "body-title":
 		case "body-tech":
 		case "body-trigger":
 		case "body-anchor":
