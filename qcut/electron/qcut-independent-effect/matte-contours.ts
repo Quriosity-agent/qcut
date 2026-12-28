@@ -16,10 +16,11 @@ export function createContourReader({
 	width,
 	height,
 	portraitBorder,
-}: Grid & { portraitBorder?: 0 | 10 }) {
+	kira = false,
+}: Grid & { portraitBorder?: 0 | 10; kira?: boolean }) {
 	const invalidSize =
 		portraitBorder === undefined
-			? width * height > 65536
+			? width * height > (kira ? 1920 * 1080 : 65536)
 			: (portraitBorder !== 0 && portraitBorder !== 10) ||
 				Math.min(width, height) !== 128 + 2 * portraitBorder ||
 				Math.max(width, height) >
