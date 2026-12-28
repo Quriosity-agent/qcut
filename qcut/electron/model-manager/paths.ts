@@ -20,6 +20,7 @@ const versions = {
 	"effect-head": "v1.0.0",
 	"effect-depth": "v1.0.0",
 	"effect-portrait": "v1.0.0",
+	"effect-makeup": "v1.0.0",
 	"effect-baoman": "v1.0.0",
 	"effect-cartoon": "v1.0.0",
 	"effect-aged": "v1.0.0",
@@ -44,6 +45,7 @@ export function needsBeautyRuntime({ feature }: { feature: string }) {
 		feature === "effect-avatar" ||
 		feature === "effect-head" ||
 		feature === "effect-depth" ||
+		feature === "effect-makeup" ||
 		feature === "effect-baoman" ||
 		feature === "effect-cartoon" ||
 		feature === "effect-aged" ||
@@ -84,12 +86,18 @@ export function includesModelPack({
 		selected === "effect-liquify"
 	)
 		return feature === "effect-face";
+	if (selected === "effect-makeup")
+		return (
+			feature === "effect-fitting" ||
+			includesModelPack({ selected: "effect-baoman", feature })
+		);
 	if (
 		selected === "effect-baoman" ||
 		selected === "effect-cartoon" ||
 		selected === "effect-aged"
 	)
 		return (
+			(selected === "effect-baoman" && feature === "effect-makeup") ||
 			feature === "effect-head" ||
 			feature === "effect-liquify" ||
 			includesModelPack({ selected: "effect-expression", feature })
