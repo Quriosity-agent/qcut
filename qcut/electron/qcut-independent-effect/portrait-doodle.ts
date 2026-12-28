@@ -41,6 +41,8 @@ export async function openDoodle({
 	const update = doodleLayers({
 		width,
 		height,
+		maskWidth,
+		maskHeight,
 		graph,
 		shaders,
 		slots: atlas.slots,
