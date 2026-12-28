@@ -3014,13 +3014,13 @@
 		},
 		{
 			"path": "research/effect_fitting_camera.py",
-			"bytes": 2707,
-			"sha256": "3db6e1be721244be8c08a6df9a5488788f5fa90406784494dff5fa6b7f9a85be"
+			"bytes": 3503,
+			"sha256": "6a135a8e961443353b6f299936ebc0098cfa904a12239d115361aea3c640ed74"
 		},
 		{
 			"path": "research/tests/test_effect_fitting_camera.py",
-			"bytes": 2892,
-			"sha256": "c5933fd82193beef967dcf859fdde1a01e50050675390748172f6d72c715a6e8"
+			"bytes": 4334,
+			"sha256": "1b312c972d27962bbda3b006e5ab361b3b234974ce2062798058741141ef92e6"
 		}
 	],
 	"importPatches": [
@@ -4281,7 +4281,7 @@
 				"research/effect_fitting_camera.py",
 				"research/tests/test_effect_fitting_camera.py"
 			],
-			"reason": "Expose a single synchronized camera and fitting result to the sprite and material passes."
+			"reason": "Carry identity-ordered camera and skin landmarks to the face print pass."
 		}
 	],
 	"sourceWorkingTreeStatus": [
