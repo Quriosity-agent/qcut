@@ -1,3 +1,4 @@
+import { portraitLightningGraph } from "./portrait-lightning.js";
 import { portraitBokehGraph } from "./portrait-depth-bokeh.js";
 import { openDepth } from "./depth-stream.js";
 import { portraitDepthGraph } from "./portrait-depth.js";
@@ -208,6 +209,9 @@ export async function openPortrait({
 		deformation,
 	});
 	const video: PortraitFootage | undefined =
+		(profile.kind === "portrait-lightning"
+			? portraitLightningGraph(options)
+			: undefined) ??
 		entrance ??
 		(profile.kind === "portrait-disturbance"
 			? disturbanceGraph({ ...options, mesh: assets.mesh })
