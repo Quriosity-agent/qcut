@@ -1,3 +1,7 @@
+import { fishGlitter } from "./face-kira-fish.js";
+import { loveGlitter } from "./face-kira-love.js";
+import { goldGlitter } from "./face-kira.js";
+import { openKiraPoints, kiraSurface } from "./face-kira-points.js";
 import { invisibleGlass } from "./portrait-glass.js";
 import { faceSharpFlash } from "./face-sharp-flash.js";
 import { faceElasticGraph } from "./face-elastic.js";
@@ -47,6 +51,9 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 		| "gradient-blur"
 		| "elastic-flash"
 		| "pan-camera"
+		| "kira-fish"
+		| "kira-love"
+		| "kira-gold"
 		| "glitter"
 		| "blossom"
 		| "shades"
@@ -107,11 +114,13 @@ export function faceCoverage({
 	height,
 	geometry,
 	mask,
+	image = -3,
 	opacity = 1,
 	intensity = 1,
 	scale = 1,
 }: Surface & {
 	mask: Buffer;
+	image?: number;
 	opacity?: number;
 	intensity?: number;
 	scale?: number;
@@ -122,7 +131,7 @@ export function faceCoverage({
 		geometry,
 		vertex: faceSurfaceVertex,
 		source: faceMaskFragment({ bytes: mask }),
-		inputs: { surface: -1, u_FBOTexture: -2, sucaiImageTexture: -3 },
+		inputs: { surface: -1, u_FBOTexture: -2, sucaiImageTexture: image },
 		uniforms: { canvas: [width, height], opacity, intensity },
 		depthClear: "transparent-replace",
 	});
@@ -236,6 +245,7 @@ export async function openFaceMask({
 		)
 	);
 	if (
+		profile.layout.startsWith("kira-") ||
 		profile.lumiFill ||
 		profile.layout === "pan-camera" ||
 		profile.layout === "gradient-blur"
@@ -267,7 +277,18 @@ export async function openFaceMask({
 		controls,
 	};
 	let indices: ReturnType<typeof lionLayers> | undefined;
-	if (profile.layout === "glass") {
+	const kira = profile.layout.startsWith("kira-");
+	const scan = kira
+		? openKiraPoints({ width, height, fish: profile.layout === "kira-fish" })
+		: undefined;
+	let count = 0;
+	if (profile.layout === "kira-fish")
+		fishGlitter({ ...surface, active: () => count });
+	else if (profile.layout === "kira-love")
+		loveGlitter({ ...surface, active: () => count });
+	else if (profile.layout === "kira-gold")
+		goldGlitter({ ...surface, active: () => count });
+	else if (profile.layout === "glass") {
 		if (
 			assets.shaders.length !== 24 ||
 			assets.images.length !== 6 ||
@@ -348,6 +369,7 @@ export async function openFaceMask({
 					height: size,
 					rgbCube: true,
 				})),
+				...(scan ? [kiraSurface] : []),
 				...(streams?.textures ?? []),
 				...(profile.requiresMatte
 					? [{ width: matteWidth, height: matteHeight, stream: true }]
@@ -357,7 +379,8 @@ export async function openFaceMask({
 		pixels: [
 			Buffer.alloc(
 				4,
-				blossom ||
+				kira ||
+					blossom ||
 					profile.layout === "analog-tape" ||
 					profile.layout === "elastic-flash" ||
 					profile.layout === "zoom-exposure"
@@ -378,8 +401,11 @@ export async function openFaceMask({
 						repeatFirst: assets.repeatFirst,
 					})
 				: empty;
+			const spots = scan?.({ input });
+			count = spots?.count ?? 0;
 			const timing = graph.timing({ time: seconds, seconds, duration });
 			const packets = [timing, Buffer.from([1]), vertices];
+			if (spots) packets.push(Buffer.from([1]), spots.bytes);
 			const layers = streams
 				? (
 						await streams.prepare({
