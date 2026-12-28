@@ -148,15 +148,26 @@ describe("independent visual effects", () => {
 			);
 		}
 	});
-	it("passes only the current primary detail rectangle to the light sweep, including loss", async () => {
-		const profile = PORTRAIT_PROFILES.find(
-			(p) => p.kind === "face-lens" && p.layout === "leak"
+	it.each([
+		"sweep",
+		"bokeh",
+		"empty",
+	] as const)("selects faces and releases detail tracking for %s", async (mode) => {
+		const sweep = mode === "sweep";
+		const profile = PORTRAIT_PROFILES.find((p) =>
+			sweep
+				? p.kind === "face-lens" && p.layout === "leak"
+				: p.kind === "portrait-depth" && p.layout === "bokeh"
 		);
-		if (!profile) throw new Error("Missing light sweep.");
+		if (!profile) throw new Error("Missing focus effect.");
+		stubs.detail.mockReturnValue(false);
+		expect((await availableVision()).has(profile.effectId)).toBe(false);
+		stubs.detail.mockReturnValue(true);
 		const box = { x: 0.1, y: 0.3, width: 0.3, height: 0.4, roll: 0 };
+		const largest = { ...box, width: 0.5 };
 		const read = vi
 			.fn()
-			.mockResolvedValueOnce([box, { ...box, x: 0.6 }])
+			.mockResolvedValueOnce(mode === "empty" ? [] : [box, largest])
 			.mockResolvedValueOnce([]);
 		const close = vi.fn();
 		stubs.focus.mockReturnValueOnce({ read, close });
@@ -178,7 +189,9 @@ describe("independent visual effects", () => {
 		await session.draw(frame);
 		await session.draw({ ...frame, seconds: 1 / 24 });
 		await session.close();
-		expect(observed).toEqual([box, undefined]);
+		const chosen = { sweep: box, bokeh: largest, empty: undefined };
+		expect(observed).toEqual([chosen[mode], undefined]);
+		expect(read).toHaveBeenCalledTimes(sweep ? 2 : 1);
 		expect(stubs.focus).toHaveBeenCalledWith(
 			expect.objectContaining({ detail: true })
 		);
