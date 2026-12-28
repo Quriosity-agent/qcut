@@ -7,7 +7,7 @@ import sys
 import cv2
 import numpy as np
 
-from body_espresso_fixed import run
+from body_espresso_fixed import prepare_network
 from effect_face_worker import effect_algorithm_size, serve, validate_size
 
 
@@ -41,10 +41,12 @@ def load_network(*, path, width, height):
         arena = pack["parameters"].tobytes()
     text = text.replace("DataV2 data 1 160 160 ", f"DataV2 data 1 {height} {width} ", 1)
 
+    network = prepare_network(text=text, arena=arena)
+
     def predict(*, rgb):
         values = rgb.astype(np.int16)[None] - 128
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-            disparity = run(text, arena, {"data": (values, [2, 7])})["disp"]["data"]
+            disparity = network(inputs={"data": (values, [2, 7])})["disp"]["data"]
         return disparity.reshape(height, width).astype(np.float32)
 
     return predict
