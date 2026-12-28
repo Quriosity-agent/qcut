@@ -35,7 +35,9 @@ import { faceMaskFragment, fragment } from "./seek-graph.js";
 import { pairedShaders } from "./layer-vertex.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
-import { openFrameWorker } from "./lumi-session.js";
+import { diamondBokeh } from "./face-diamond.js";
+import { openMaskWorker } from "./face-mask-worker.js";
+import { hasLayerClips, type ClipPin } from "./layer-video.js";
 import {
 	readEffectAssets,
 	decodeEffectImage,
@@ -54,6 +56,7 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 		| "gradient-blur"
 		| "elastic-flash"
 		| "pan-camera"
+		| "diamond-bokeh"
 		| "neon-signal"
 		| "bubble-grid"
 		| "kira-fish"
@@ -66,6 +69,7 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 		| "alternating"
 		| "fan"
 		| "lion";
+	clip?: ClipPin;
 	cubes?: readonly EffectAsset[];
 	mesh: EffectAsset;
 	scripts: readonly EffectAsset[];
@@ -79,6 +83,11 @@ export async function maskAssets({
 	profile: MaskProfile;
 	signal?: AbortSignal;
 }) {
+	if (
+		profile.clip &&
+		!(await hasLayerClips({ profile: { ...profile, clips: [profile.clip] } }))
+	)
+		return;
 	const files = await readEffectAssets({
 		profile,
 		signal,
@@ -251,6 +260,7 @@ export async function openFaceMask({
 		)
 	);
 	if (
+		profile.layout === "diamond-bokeh" ||
 		profile.layout === "neon-signal" ||
 		profile.layout === "bubble-grid" ||
 		profile.layout.startsWith("kira-") ||
@@ -291,7 +301,21 @@ export async function openFaceMask({
 		: undefined;
 	let count = 0;
 	let feedback: ReturnType<typeof bubbleGlitter> | undefined;
-	if (profile.layout === "neon-signal") {
+	if (profile.layout === "diamond-bokeh") {
+		if (
+			!profile.clip ||
+			!profile.requiresMatte ||
+			textures.length !== 9 ||
+			assets.shaders.length !== 12
+		)
+			throw new Error("Invalid diamond textures.");
+		const coverage = faceCoverage({
+			...surface,
+			mask: assets.shaders[0],
+			scale: 0.25,
+		});
+		diamondBokeh({ ...surface, coverage });
+	} else if (profile.layout === "neon-signal") {
 		if (
 			streams?.textures.length !== 2 ||
 			textures.length !== 5 ||
@@ -378,7 +402,8 @@ export async function openFaceMask({
 		else faceElasticGraph({ ...camera, animation: assets.scripts[0] });
 	}
 	const empty = Buffer.alloc(crowdSurface.width * 4);
-	return openFrameWorker({
+	return openMaskWorker({
+		profile,
 		file,
 		width,
 		height,
@@ -408,6 +433,7 @@ export async function openFaceMask({
 			Buffer.alloc(
 				4,
 				kira ||
+					profile.layout === "diamond-bokeh" ||
 					blossom ||
 					profile.layout === "analog-tape" ||
 					profile.layout === "elastic-flash" ||
