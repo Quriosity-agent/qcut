@@ -25,11 +25,14 @@ def contour_basis(*, basis, row):
 
 def landmark_basis(*, model, coefficients, pose):
     basis = model['basis']
-    vertices = F(coefficients@basis.reshape(70, -1)).reshape(1463, 3)
+    count = len(model["weights"])
+    if (basis.shape, count) not in (((70, 1463, 3), 68), ((59, 1427, 3), 66)):
+        raise ValueError("unsupported classical surface layout")
+    vertices = F(coefficients @ basis.reshape(len(basis), -1)).reshape(-1, 3)
     normals = mesh_normals(vertices=vertices, triangles=model['triangles'])
     rotation = rodrigues(vector=pose[:3]).astype(F)
     direction = F(pose[3:]/np.sqrt(1e-8+pose[3:]@pose[3:]))
-    result = basis[:, model['indices'][82:150]].copy()
+    result = basis[:, model['indices'][82:82+count]].copy()
     supports = []
     for index, candidates in enumerate(model['contours']):
         # Native tests every candidate with the first record's barycentric weights.
@@ -42,5 +45,5 @@ def landmark_basis(*, model, coefficients, pose):
                 chosen += 1
         supports.append(candidates[chosen])
     for index, row in enumerate(supports[::2]):
-        result[:, 57+index] = contour_basis(basis=basis, row=row)
+        result[:, count - 11 + index] = contour_basis(basis=basis, row=row)
     return result
