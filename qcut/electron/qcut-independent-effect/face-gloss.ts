@@ -1,3 +1,4 @@
+import { makeupMaterial } from "./makeup-material.js";
 import { sceneFxaa } from "./scene-fxaa.js";
 import { snowGraph, snowAtlas } from "./face-snow.js";
 import type { SeekFaceProfile } from "./seek-face.js";
@@ -259,6 +260,7 @@ export function glossGraph({
 		uniforms: { strength: filter },
 	});
 	const makeup = makeupAtlasLayer({
+		material: scar ? makeupMaterial({ layout: "scar" }) : undefined,
 		graph,
 		width,
 		height,
@@ -386,7 +388,7 @@ export async function openGloss({
 		async prepare({ input, seconds, duration }) {
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
-			update({ surface: sample?.maskSurface });
+			update({ surface: sample?.maskSurface, styles: sample?.makeupStyles });
 			const indices = select?.({ sample, seconds });
 			const timing = graph.timing({ seconds, duration, time: seconds });
 			const changes = await sequence?.prepare({ seconds, timing, indices });
