@@ -28,11 +28,17 @@ import {
 } from "electron";
 import type { AudioSettings } from "./ffmpeg/audio-settings";
 import {
+	STUDIO_CANVASES,
 	STUDIO_COMMAND,
 	STUDIO_OPEN,
 	STUDIO_STATE,
+	STUDIO_SYNC,
+	STUDIO_SYNC_FOLDER,
+	STUDIO_SYNC_PROJECT,
+	STUDIO_SYNC_STATE,
 	STUDIO_TOOLBAR_HEIGHT,
 	type StudioState,
+	type StudioSyncState,
 } from "./ai-studio/contract";
 import {
 	JIANYING_COVER_LIST_CHANNEL,
@@ -235,6 +241,16 @@ const electronAPI: ElectronAPI & Record<string, unknown> = {
 	// System info
 	platform: process.platform,
 	aiStudio: {
+		setSyncProject: (id) => ipcRenderer.send(STUDIO_SYNC_PROJECT, id),
+		listCanvases: () => ipcRenderer.invoke(STUDIO_CANVASES),
+		openSyncFolder: (id) => ipcRenderer.invoke(STUDIO_SYNC_FOLDER, id),
+		sync: (request) => ipcRenderer.invoke(STUDIO_SYNC, request),
+		onSyncState: (callback) => {
+			const listener = (_event: IpcRendererEvent, state: StudioSyncState) =>
+				callback(state);
+			ipcRenderer.on(STUDIO_SYNC_STATE, listener);
+			return () => ipcRenderer.removeListener(STUDIO_SYNC_STATE, listener);
+		},
 		toolbarHeight: STUDIO_TOOLBAR_HEIGHT,
 		onOpen: (callback) => {
 			const listener = () => callback();
