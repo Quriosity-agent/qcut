@@ -1,4 +1,4 @@
-"""One tracked portrait, with a locked style selection and the native expression vote."""
+"""Per-track portrait style selection and expression votes."""
 from collections import deque
 from pathlib import Path
 from typing import NamedTuple
@@ -62,27 +62,51 @@ class Attributes(NamedTuple):
         return struct.pack("<IiI", self.identifier, self.gender, self.expression)
 
 
+def attribute_predictor(*, folder, kind):
+    output, side = {"age": ("prob_gender", 224), "exp": ("prob_exp", 256)}[kind]
+    root = Path(folder)
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise ValueError("invalid portrait attribute pack")
+
+    name = f"effect-attribute-{kind}-v1.npz"
+    size, digest = NETWORKS[kind]
+    network = load_mask_network(path=root / name, name=name, size=size, digest=digest,
+                                width=side, height=side)
+
+    def predict(tensor):
+        results = network(inputs={"data": (tensor, (2, 7))})
+        return results[output]["data"]
+
+    return predict
+
+
+class StyleState(NamedTuple):
+    identifier: int
+    count: int
+    gender: int
+    samples: list
+
+
+def next_style(*, previous, age, frame, points, identifier, angles):
+    if type(identifier) is not int or not 0 <= identifier <= 0xffffffff:
+        raise ValueError("invalid attribute face identifier")
+    changed = previous is None or previous.identifier != identifier
+    count = 2 if changed else previous.count + 1
+    gender = -1 if changed else previous.gender
+    samples = [] if changed else previous.samples
+    # The detector first publishes at count two. A selected branch stays locked.
+    if gender == -1 and (changed or count % 12 == 0):
+        data = attribute_input(frame=frame, points=points, side=224)
+        probability = probabilities(scores=age(data), count=2)[1]
+        gender, samples = style_vote(history=samples, probability=probability, angles=angles)
+    return StyleState(identifier, count, gender, samples)
+
+
 class PortraitAttributes:
     @classmethod
     def load(cls, *, folder):
-        root = Path(folder)
-        if not root.is_absolute() or root.is_symlink() or not root.is_dir():
-            raise ValueError("invalid portrait attribute pack")
-
-        def predictor(*, kind, output, side):
-            name = f"effect-attribute-{kind}-v1.npz"
-            size, digest = NETWORKS[kind]
-            network = load_mask_network(path=root / name, name=name, size=size, digest=digest,
-                                        width=side, height=side)
-
-            def predict(tensor):
-                results = network(inputs={"data": (tensor, (2, 7))})
-                return results[output]["data"]
-
-            return predict
-
-        return cls(age=predictor(kind="age", output="prob_gender", side=224),
-                   expression=predictor(kind="exp", output="prob_exp", side=256))
+        return cls(age=attribute_predictor(folder=folder, kind="age"),
+                   expression=attribute_predictor(folder=folder, kind="exp"))
 
     def __init__(self, *, age, expression):
         self.age = age
@@ -91,33 +115,18 @@ class PortraitAttributes:
         self.reset()
 
     def reset(self):
-        self.identifier = None
-        self.gender = -1
-        self.count = 0
-        self.samples = []
+        self.style = None
         self.history.clear()
 
     def update(self, *, frame, points, identifier, angles):
-        if type(identifier) is not int or not 0 <= identifier <= 0xffffffff:
-            raise ValueError("invalid attribute face identifier")
-        changed = self.identifier != identifier
-        count = 2 if changed else self.count + 1
-        gender = -1 if changed else self.gender
-        samples = [] if changed else self.samples
-        # The detector first publishes at count two. Only a selected generator is locked.
-        if gender == -1 and (changed or count % 12 == 0):
-            data = attribute_input(frame=frame, points=points, side=224)
-            probability = probabilities(scores=self.age(data), count=2)[1]
-            gender, samples = style_vote(history=samples, probability=probability, angles=angles)
+        style = next_style(previous=self.style, age=self.age, frame=frame, points=points,
+                           identifier=identifier, angles=angles)
         data = attribute_input(frame=frame, points=points, side=256)
         label = int(probabilities(scores=self.expression(data), count=7).argmax())
-        if changed:
+        if self.style is None or self.style.identifier != identifier:
             self.history.clear()
-            self.identifier = identifier
-        self.count = count
-        self.gender = gender
-        self.samples = samples
+        self.style = style
         self.history.append(label)
         # Ordered native vote buckets break ties in favour of the lowest index.
         voted = int(np.bincount(self.history, minlength=7).argmax())
-        return Attributes(identifier, gender, voted)
+        return Attributes(identifier, style.gender, voted)
