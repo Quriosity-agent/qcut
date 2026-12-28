@@ -1,10 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
+	angelLook,
 	gothicFlash,
 	gothicGrid,
+	haloPlane,
 } from "../qcut-independent-effect/face-look-glitter.js";
 import { ANGEL_LOOK } from "../qcut-independent-effect/face-look-angel.js";
 import { GOTHIC_LOOK } from "../qcut-independent-effect/face-look-gothic.js";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { lookAssets } from "../qcut-independent-effect/face-look.js";
 
 describe("Portrait glints", () => {
@@ -30,6 +33,94 @@ describe("Portrait glints", () => {
 		expect(Math.max(...indices)).toBe(vertices - 1);
 		expect(indices.slice(0, 6)).toEqual([0, 1, 3, 1, 2, 3]);
 		expect(grid.points.equals(gothicGrid().points)).toBe(true);
+	});
+	it("projects the halo from the head transform and clears it on face loss", () => {
+		const model = Float32Array.of(
+			12,
+			0,
+			0,
+			0,
+			0,
+			12,
+			0,
+			0,
+			0,
+			0,
+			12,
+			0,
+			0,
+			20,
+			0,
+			1
+		);
+		const frame = { width: 1080, height: 1920, model };
+		expect(haloPlane(frame)).toEqual(Array(9).fill(0));
+		const camera = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -60];
+		const m = haloPlane({ ...frame, camera });
+		const uv = ({ x, y }: { x: number; y: number }) => {
+			const row = (i: number) => m[i] * x + m[i + 1] * y + m[i + 2];
+			return [0.5 + (0.5 * row(0)) / row(6), 0.5 - (0.5 * row(3)) / row(6)];
+		};
+		const center = uv({ x: 0, y: 2 / 3 });
+		expect(center[0]).toBeCloseTo(0.5);
+		expect(center[1]).toBeCloseTo(0.5);
+		const edge = uv({ x: 32 / 45, y: 4 / 15 });
+		expect(edge[0]).toBeCloseTo(1);
+		expect(edge[1]).toBeCloseTo(1);
+		expect(() => haloPlane({ ...frame, camera: [0] })).toThrow(/camera/);
+	});
+	it("grades the bloom before adding straight-alpha stars and the final texture", () => {
+		const size = { width: 480, height: 640 };
+		const graph = layerGraph(size);
+		const base = graph.stage({
+			source: "void main(){}",
+			inputs: {},
+			uniforms: {},
+		});
+		const geometry = {
+			points: Buffer.alloc(48),
+			indices: Buffer.from(Uint16Array.of(0, 1, 2).buffer),
+		};
+		const result = angelLook({
+			...size,
+			base,
+			graph,
+			profile: ANGEL_LOOK,
+			active: () => 12,
+			camera: () => undefined,
+			smoke: () => [],
+			values: [0.25, 0.4, 0.7, 0.6],
+			assets: {
+				mask: geometry,
+				eyes: geometry,
+				pupils: undefined,
+				fit: undefined,
+				files: ANGEL_LOOK.files.map(() => Buffer.from("void main(){}")),
+				images: [],
+			},
+		});
+		const [, peak, horizontal, bloom, grade, mask, stars, composite, final] =
+			graph.passes;
+		expect(peak.inputs.u_albedo).toBe(base);
+		expect(peak.uniforms.lowValue).toBe(0.75);
+		expect(horizontal.inputs.inputImageTexture).toBe(2);
+		expect(bloom.inputs).toEqual({
+			inputImageTexture: 3,
+			oriImageTexture: base,
+		});
+		expect(grade.inputs).toEqual({ base: 4, palette: -6 });
+		expect(grade.uniforms.strength).toBe(0.6);
+		expect(mask.depthClear).toBe("transparent-replace");
+		expect(stars.inputs.u_mask).toBe(6);
+		expect(stars.source).toContain("pixel.rgb*=pixel.a;");
+		expect(composite.inputs).toEqual({ image: 5, glints: 7 });
+		expect(final.inputs).toEqual({
+			inputImageTexture: 8,
+			alphaTexture: base,
+			sucaiTexture: -14,
+		});
+		expect(final.uniforms.sucaiAlpha).toBe(0.6);
+		expect(result).toBe(graph.passes.length);
 	});
 	it("checks material slots before allocating textures", async () => {
 		expect(ANGEL_LOOK.files).toHaveLength(13);
