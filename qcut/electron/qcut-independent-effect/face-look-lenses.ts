@@ -1,3 +1,4 @@
+import { makeupUv } from "./makeup-uv.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { faceSurfaceVertex } from "./tint-surface.js";
 import { fittedLayerVertex } from "./face-fit-layers.js";
@@ -59,7 +60,7 @@ export function heartIris({
  ${lensCoordinates.replace("sampler2D surface;", "sampler2D iris;").replace("texelFetch(surface,", "texelFetch(iris,")}
  void main(){
  vec4 src=texture(base,gl_FragCoord.xy/canvas);
- vec2 parts=(vUv-vec2(.275,.44))/vec2(.45,.23);
+ vec2 parts=${makeupUv.classic.eyelids};
  parts.y=1.-parts.y;
  vec4 powder=texture(shadow,parts);
  vec3 color=src.rgb*(1.+(powder.rgb-powder.a)*opacity);
@@ -67,7 +68,7 @@ export function heartIris({
  float spacing,radius;
  if(lens(p,spacing,radius)){
  vec2 uv=(p-vec2(0.,radius*.18))/(4.65*radius)+.5;
- vec2 eyeUv=vUv*vec2(2.,4.)-vec2(.5,1.75);
+ vec2 eyeUv=${makeupUv.classic.stencil};
  float gate=texture(cutout,vec2(eyeUv.x,1.-eyeUv.y)).a;
  vec4 pigment=texture(staticHeart,uv);
  color=mix(color,pigment.rgb,gate*opacity*pigment.a);
@@ -164,12 +165,17 @@ export function vampireLook({
  vec2 uv=(vUv-.5)*scale+.5;
  vec4 src=texture(base,vUv),bat=texture(flight,uv);
  vec2 maskUV=vec2(vUv.x,1.-vUv.y);
- vec2 smokeUV=(maskUV-qClock.xy)*qClock.zw+.5;
- vec4 haze=texture(smoke,smokeUV);
- vec3 color=src.rgb;
- if(qClock.z>0.&&all(lessThan(abs(smokeUV-.5),vec2(.5))))color+=(src.rgb*2.*haze.a*(1.-haze.a)*(1.-haze.a))*(1.-texture(matte,maskUV).r);
-
- pixel=vec4(color*(1.-bat.a)+bat.rgb*src.a,src.a);
+ // Invert the authored smoke plane's tilt before fitting the 9:16 texture.
+ vec2 extent=vec2(.5625,1.);
+ vec2 local=(maskUV-qClock.xy)*qClock.zw*extent;
+ vec2 smokeUV=mat2(1.00001887,.01081512,-.00873578,1.01626542)*local/extent+.5;
+ vec4 smoked=src;
+ if(qClock.z>0.&&all(lessThan(abs(smokeUV-.5),vec2(.5)))){
+ float haze=texture(smoke,smokeUV).a;
+ float a=haze*(1.-texture(matte,maskUV).r);
+ smoked=roundEven(mix(src,vec4(src.rgb*(1.-haze),src.a*a),a)*255.)/255.;
+ }
+ pixel=smoked*(1.-bat.a)+bat*src.a;
  }`,
 		}),
 	});
@@ -185,11 +191,10 @@ export function smokePlacement({
 	height: number;
 }) {
 	if (!sample || sample.points.length < 106) return [0, 0, 0, 0];
-	const { points, fitted } = sample;
+	const { points, yaw, pitch } = sample;
+	if (yaw === undefined || pitch === undefined)
+		throw new Error("Missing smoke camera pose.");
 	const chin = points[16];
-	const yaw =
-		sample.yaw ??
-		Math.asin(Math.max(-1, Math.min(1, -(fitted?.basis?.[3] ?? 0))));
 	const cheek = points[yaw < 0 ? 12 : 20],
 		weight = Math.abs(yaw) * 2;
 	const x = (chin.x + weight * (cheek.x - chin.x)) / width;
@@ -202,13 +207,9 @@ export function smokePlacement({
 	);
 	const size = (Math.max(vertical, horizontal) * 2) / (0.263 * height);
 	if (!(size > 0)) return [0, 0, 0, 0];
-	const pitch =
-		sample.pitch === undefined
-			? (fitted?.basis?.[7] ?? 0) * 0.5
-			: Math.sin(sample.pitch);
 	return [
 		x,
-		y - (0.2 + 0.7 * pitch) * size * 0.5,
+		y - (0.2 + 0.7 * Math.sin(pitch)) * size * 0.5,
 		width / (height * 0.5625 * size),
 		1 / size,
 	];
