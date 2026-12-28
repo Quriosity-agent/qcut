@@ -142,7 +142,7 @@ interface Size {
 	height: number;
 }
 
-const lut = layerShader({
+export const faceLut = layerShader({
 	body: `
 uniform sampler2D base,palette;
 uniform float strength;
@@ -254,7 +254,7 @@ export function glossGraph({
 	const amount = values[scar ? 1 : 0] ?? 0.8;
 	const filter = values[scar ? 0 : 1] ?? 0.8;
 	const input = graph.stage({
-		source: lut,
+		source: faceLut,
 		inputs: { base: 0, palette: -9 },
 		uniforms: { strength: filter },
 	});
