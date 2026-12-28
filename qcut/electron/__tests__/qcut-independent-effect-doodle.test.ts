@@ -63,6 +63,21 @@ describe("portrait doodle timing", () => {
 			0, 1, 3, 1, 3, 1, 3, 1, 3, 0, 2, 0, 2, 0, 2, 0, 1, 3, 1, 3, 1, 3,
 		]);
 	});
+
+	it.each([
+		[0.133333, 0, 1],
+		[2.399999, 1, 2],
+		[2.8, 0, 1],
+		[16, 3, 0],
+		[52.000002, 1, 2],
+		[104.000005, 3, 0],
+		[130.93334, 1, 2],
+	])("respects the microsecond boundary after %s seconds", (seconds, current, next) => {
+		const at = doodleClock({ values: [] });
+		expect(at({ seconds }).frame).toBe(current);
+		expect(at({ seconds: seconds + 1e-6 }).frame).toBe(next);
+	});
+
 	it("leaves the final quad of each nonempty mesh unindexed", () => {
 		const visible = (slot: number) =>
 			doodleVisible({ slot, count: 19, density: 1 });
