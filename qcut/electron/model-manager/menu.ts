@@ -267,6 +267,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 					: "Portrait Segmentation v16, Parsing and Relighting for Effects",
 			},
 			{
+				feature: "effect-makeup",
+				name: zh ? "特效跟踪妆容" : "Tracked Makeup for Effects",
+			},
+			{
 				feature: "effect-baoman",
 				name: zh ? "特效表情贴纸" : "Expression Stickers for Effects",
 			},
