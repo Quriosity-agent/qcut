@@ -3,7 +3,10 @@ import { layerShader } from "./layer-composition.js";
 import { pairedShaders } from "./layer-vertex.js";
 import { fittedLayerVertex } from "./face-fit-layers.js";
 import { faceSurfaceVertex } from "./tint-surface.js";
-import { surfaceCoordinates } from "./surface-coordinates.js";
+import { localFaceUV } from "./face-capture.js";
+import { projectFacePlane, storedFaceCamera } from "./face-prop-transform.js";
+import { sceneFxaa } from "./scene-fxaa.js";
+import { sceneRig, rigTransforms } from "./scene-rig.js";
 import { kiraParticles } from "./face-kira.js";
 import { faceLut } from "./face-gloss.js";
 import type { LookDraw } from "./face-look.js";
@@ -184,35 +187,73 @@ export function gothicLook(draw: LookDraw) {
 	return graph.blend({ background: sparkle, foreground: ink });
 }
 
+export function haloPlane({
+	width,
+	height,
+	camera,
+	model,
+}: {
+	width: number;
+	height: number;
+	camera?: readonly number[];
+	model: Float32Array;
+}) {
+	if (!camera) return Array<number>(9).fill(0);
+	return projectFacePlane({
+		width,
+		height,
+		camera: storedFaceCamera({ matrix: camera }),
+		strip: { width: 1, height: 1 },
+		placement: {
+			offset: [model[12], model[13], model[14]],
+			scale: [1, 1],
+			local: [
+				[model[0], model[1], model[2]],
+				[model[4], model[5], model[6]],
+				[model[8], model[9], model[10]],
+			],
+		},
+	}).rows;
+}
+
+export function angelHalo({ graph, width, height, assets, camera }: LookDraw) {
+	const [model] = rigTransforms({
+		nodes: sceneRig({ bytes: assets.files[5] }),
+		anchor: 7,
+		ids: [9],
+	});
+	const source = graph.stage({
+		inputs: { base: 0, halo: -11 },
+		uniforms: {},
+		samples: [
+			{
+				name: "planes",
+				width: 3,
+				count: 3,
+				sample: () => haloPlane({ width, height, camera: camera(), model }),
+			},
+		],
+		source: layerShader({
+			body: `
+${localFaceUV({ slots: 1 })}
+uniform sampler2D base,halo;
+void main(){
+ pixel=texture(base,vUv);
+ vec2 uv;
+ if(!faceUV(0,uv))return;
+ vec4 ring=texture(halo,uv);
+ pixel=ring+pixel*(1.-ring.a);
+}`,
+		}),
+	});
+	return sceneFxaa({ graph, width, height, source });
+}
+
 export function angelLook({ base, ...draw }: LookDraw & { base: number }) {
 	const { graph, width, height, values, assets, active } = draw;
 	const [texture = 0.5, size = 0.5, number = 0.5, grade = 0.5] = values;
-	const veil = graph.stage({
-		inputs: { base, halo: -11, surface: -3 },
-		uniforms: { canvas: [width, height] },
-		source: layerShader({
-			body: `
- ${surfaceCoordinates}
- uniform vec2 canvas;
- uniform sampler2D base,halo;
- vec2 eye(int id){return vec2(unpackCoord(ivec2(id,0)),canvas.y-unpackCoord(ivec2(id+1,0)));}
- void main(){
- pixel=texture(base,vUv);
- vec2 a=eye(0),b=eye(117),d=b-a;
- if(length(d)<1.)return;
- vec2 p=gl_FragCoord.xy-(a+b)*.5;
- vec2 uv=p*mat2(d,vec2(d.y,-d.x))/dot(d,d)/3.2+vec2(.5,1.31);
- if(all(lessThan(abs(uv-.5),vec2(.5))))pixel.rgb+=(pixel.a-pixel.rgb)*texture(halo,uv).rgb;
- }`,
-		}),
-	});
-	const graded = graph.stage({
-		source: faceLut,
-		inputs: { base: veil, palette: -6 },
-		uniforms: { strength: grade },
-	});
 	const peak = graph.stage({
-		inputs: { u_albedo: graded },
+		inputs: { u_albedo: base },
 		uniforms: { lowValue: 1 - texture, inputWidth: width, inputHeight: height },
 		source: fragment({ bytes: assets.files[9] }),
 	});
@@ -223,26 +264,22 @@ export function angelLook({ base, ...draw }: LookDraw & { base: number }) {
 		source: fragment({ bytes: assets.files[10] }),
 	});
 	const bloom = graph.stage({
-		inputs: { inputImageTexture: first, oriImageTexture: graded },
+		inputs: { inputImageTexture: first, oriImageTexture: base },
 		uniforms: { ...blur, y_indez: 1, alpha: 0.7, u_RightBlur2: 1 },
 		source: fragment({ bytes: assets.files[11] }),
 	});
-	const light = graph.stage({
-		inputs: { inputImageTexture: bloom, alphaTexture: base, sucaiTexture: -14 },
-		uniforms: {
-			flagFloat: 0,
-			sucaiAlpha: grade,
-			imageWidth: width,
-			imageHeight: height,
-		},
-		source: fragment({ bytes: assets.files[12] }),
+	const graded = graph.stage({
+		source: faceLut,
+		inputs: { base: bloom, palette: -6 },
+		uniforms: { strength: grade },
 	});
-	return kiraParticles({
+	const sparkle = kiraParticles({
 		graph,
 		width,
 		height,
 		active,
-		plate: light,
+		plate: graded,
+		straightAlpha: true,
 		vertex: assets.files[8],
 		shader: assets.files[7],
 		diameter: 200,
@@ -265,5 +302,19 @@ export function angelLook({ base, ...draw }: LookDraw & { base: number }) {
 			scaleSize: 2.3 * size,
 			strength: 0.8 * Math.sqrt(size),
 		},
+	});
+	return graph.stage({
+		inputs: {
+			inputImageTexture: sparkle,
+			alphaTexture: base,
+			sucaiTexture: -14,
+		},
+		uniforms: {
+			flagFloat: 1,
+			sucaiAlpha: grade,
+			imageWidth: width,
+			imageHeight: height,
+		},
+		source: fragment({ bytes: assets.files[12] }),
 	});
 }
