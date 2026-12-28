@@ -1,3 +1,4 @@
+import { viewfinderMaterial, decodeViewfinder } from "./face-viewfinder.js";
 import { blurBarMaterial } from "./face-blur-bar.js";
 import { mosaicMaterial } from "./face-mosaic.js";
 import { laughterMaterial } from "./face-laughter.js";
@@ -25,6 +26,7 @@ interface PanelImage extends EffectAsset {
 export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 	kind: "face-panel";
 	layout:
+		| "viewfinder"
 		| "negative"
 		| "spirit"
 		| "ripple"
@@ -35,6 +37,7 @@ export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 		| "blur-bar"
 		| "mosaic";
 	script: EffectAsset;
+	scripts?: readonly EffectAsset[];
 	images: readonly PanelImage[];
 	shaders: readonly EffectAsset[];
 }
@@ -48,14 +51,19 @@ export async function panelAssets({
 	const files = await readEffectAssets({
 		profile,
 		signal,
-		assets: [profile.script, ...profile.shaders, ...profile.images],
+		assets: [
+			profile.script,
+			...profile.shaders,
+			...profile.images,
+			...(profile.scripts ?? []),
+		],
 	});
 	if (!files) return;
 	const offset = profile.shaders.length + 1;
 	return {
 		animation: files[0],
 		shaders: files.slice(1, offset),
-		images: files.slice(offset),
+		images: files.slice(offset, offset + profile.images.length),
 	};
 }
 export function panelSettings({
@@ -123,6 +131,10 @@ export async function openPanel({
 	const update = (() => {
 		const options = { graph, width, height, controls, shaders: assets.shaders };
 		switch (profile.layout) {
+			case "viewfinder":
+				if (streams?.textures.length !== 2 || assets.images.length !== 9)
+					throw new Error("Missing viewfinder textures.");
+				return viewfinderMaterial(options);
 			case "laughter":
 				if (
 					!profile.requiresMatte ||
@@ -171,7 +183,9 @@ export async function openPanel({
 	}));
 	const pixels = await Promise.all(
 		assets.images.map((png, i) =>
-			decodeLayerPng({ png, ...textures[i], signal })
+			profile.layout === "viewfinder"
+				? decodeViewfinder({ png, ...textures[i], signal })
+				: decodeLayerPng({ png, ...textures[i], signal })
 		)
 	);
 	return openFrameWorker({
@@ -183,6 +197,7 @@ export async function openPanel({
 		bypass: !active
 			? () => true
 			: spirit ||
+					profile.layout === "viewfinder" ||
 					profile.layout === "stone" ||
 					profile.layout === "shadow" ||
 					profile.layout === "blur-bar" ||
