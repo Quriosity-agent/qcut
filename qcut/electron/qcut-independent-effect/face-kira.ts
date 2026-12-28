@@ -28,6 +28,7 @@ export function kiraParticles({
 	uniforms,
 	diameter,
 	points = false,
+	straightAlpha = false,
 }: Pick<KiraMaterial, "graph" | "width" | "height" | "active"> & {
 	plate: number;
 	vertex: Buffer;
@@ -36,6 +37,7 @@ export function kiraParticles({
 	uniforms: Record<string, number | number[]>;
 	diameter: number;
 	points?: boolean;
+	straightAlpha?: boolean;
 }) {
 	const common = pairedShaders({
 		vertex,
@@ -81,7 +83,8 @@ void main() {
 // Write additive RGB to a transparent sprite plate. Black texels must not obscure earlier stars.
 void main(){
 	sprite();
-	float peak=max(max(pixel.r,pixel.g),pixel.b);
+	${straightAlpha ? "pixel.rgb*=pixel.a;" : ""}
+ float peak=max(max(pixel.r,pixel.g),pixel.b);
 	if(peak<=0.)discard;
 	pixel=vec4(pixel.rgb/peak,peak);
 }`,
