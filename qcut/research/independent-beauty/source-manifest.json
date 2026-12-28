@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 29680,
-			"sha256": "54d438e8822b112eb473936776606be67aa046f4da3f855ef1ccb1816861b19f"
+			"bytes": 29814,
+			"sha256": "e5795a7e4026ea68226c6521a864cf5fa6c139dc8b7be1d113029d842e2ffadc"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -3034,8 +3034,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_eye_makeup.py",
-			"bytes": 2352,
-			"sha256": "c99be7e7a2e331e16a5f4fcc41cb8fb401fc8294d63b0c8142eaad512f335172"
+			"bytes": 3839,
+			"sha256": "cee03da4d10cdd3af06638a3938f75ee09aed90a2ecef8da35cb96e46016d704"
 		},
 		{
 			"path": "research/effect_expression.py",
@@ -4554,6 +4554,13 @@
 				"research/tests/test_effect_expression.py"
 			],
 			"reason": "Keep the projected pose of each visible face across expression-camera handoffs"
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_eye_makeup.py"
+			],
+			"reason": "Use the effect SSD acquisition path for booth makeup without changing camera or mesh transport."
 		}
 	],
 	"sourceWorkingTreeStatus": [
