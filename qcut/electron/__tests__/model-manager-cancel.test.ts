@@ -14,7 +14,7 @@ import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { install, sourceFile } from "../model-manager/cache";
-import { ensureFeature } from "../model-manager/manager";
+import { ensureFeature, packEntries } from "../model-manager/manager";
 import { authorizedAssetId, type ReleaseAsset } from "../model-manager/release";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -65,7 +65,7 @@ describe("cancelling managed filter setup", () => {
 		expect(query).toHaveBeenCalledOnce();
 	});
 
-	it("stops both scene streams and clears partial files before rejecting", async () => {
+	it("stops all scene streams and clears partial files before rejecting", async () => {
 		const controller = new AbortController();
 		const downloads: Array<{ signal?: AbortSignal; stream: PassThrough }> = [];
 		const fetchAsset = async ({
@@ -87,7 +87,9 @@ describe("cancelling managed filter setup", () => {
 		});
 		await vi.waitFor(
 			() => {
-				expect(downloads).toHaveLength(2);
+				expect(downloads).toHaveLength(
+					packEntries({ feature: "filter-scenes" }).length
+				);
 				for (const { stream } of downloads)
 					expect(stream.readableFlowing).toBe(true);
 			},
