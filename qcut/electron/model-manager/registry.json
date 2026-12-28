@@ -2217,6 +2217,24 @@
 			"tag": "portrait-v15-presence-v1.0.0",
 			"sha256": "e1bf9cc72ef2adfe3559625da8875e48ac8e1fae90b62485fb00562f3dca04ce",
 			"bytes": 1032
+		},
+		{
+			"name": "effect-cartoon-f-v1.onnx",
+			"tag": "effect-cartoon-f-v1.0.0",
+			"sha256": "b1cfb2bbe6df92afb937a93d6f14f1f946bb44ea09198c52aa45c6091995e549",
+			"bytes": 4664193
+		},
+		{
+			"name": "effect-attribute-age-v1.npz",
+			"tag": "effect-attribute-age-v1.0.0",
+			"sha256": "112913cf4b2561fa1c10ca3999801d0e6ced5ac051f7246b7c64c2f122a73afb",
+			"bytes": 191191
+		},
+		{
+			"name": "effect-attribute-exp-v1.npz",
+			"tag": "effect-attribute-exp-v1.0.0",
+			"sha256": "854a12a455333060ac707e917d58962ab294a3d431a6e81bac323c9ae68c8881",
+			"bytes": 220886
 		}
 	],
 	"support": [
@@ -2369,6 +2387,27 @@
 			"sha256": "e1bf9cc72ef2adfe3559625da8875e48ac8e1fae90b62485fb00562f3dca04ce",
 			"bytes": 1032,
 			"asset": "portrait-v15-fc.f32",
+			"member": ""
+		},
+		{
+			"id": "effect-cartoon-secondary",
+			"sha256": "b1cfb2bbe6df92afb937a93d6f14f1f946bb44ea09198c52aa45c6091995e549",
+			"bytes": 4664193,
+			"asset": "effect-cartoon-f-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-cartoon-style",
+			"sha256": "112913cf4b2561fa1c10ca3999801d0e6ced5ac051f7246b7c64c2f122a73afb",
+			"bytes": 191191,
+			"asset": "effect-attribute-age-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-cartoon-expression",
+			"sha256": "854a12a455333060ac707e917d58962ab294a3d431a6e81bac323c9ae68c8881",
+			"bytes": 220886,
+			"asset": "effect-attribute-exp-v1.npz",
 			"member": ""
 		}
 	]
