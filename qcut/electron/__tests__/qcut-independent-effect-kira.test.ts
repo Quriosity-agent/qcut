@@ -18,9 +18,17 @@ import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { MASK_PROFILES } from "../qcut-independent-effect/face-mask-presets.js";
 import { effectControls } from "../qcut-independent-effect/profiles.js";
 
-function canvas({ width = 48, height = 32, fish = false } = {}) {
+function canvas({
+	width = 48,
+	height = 32,
+	pattern,
+}: {
+	width?: number;
+	height?: number;
+	pattern?: Parameters<typeof openKiraPoints>[0]["pattern"];
+} = {}) {
 	const input = Buffer.alloc(width * height * 4);
-	const scan = openKiraPoints({ width, height, fish });
+	const scan = openKiraPoints({ width, height, pattern });
 	function square({
 		x,
 		y,
@@ -79,8 +87,23 @@ describe("Kira point atlas", () => {
 		}
 		expect(read().count).toBe(4096);
 	});
+	it("keeps half of each angel brightness band independently, including the shared endpoints", () => {
+		const { square, read } = canvas({ pattern: "angel" });
+		for (const [index, light] of [
+			100, 135, 150, 170, 200, 215, 255,
+		].entries()) {
+			square({ x: 2 + index * 6, y: 5, light, side: (index % 3) + 2 });
+		}
+		const { bytes, count } = read();
+		expect(count).toBe(3);
+		for (const index of [0, 1, 2]) {
+			expect(bytes[index * 8 + 6]).toBe(255);
+			expect(bytes[index * 8 + 7]).toBe(0);
+		}
+		expect(bytes.subarray(24).every((v) => v === 0)).toBe(true);
+	});
 	it("applies the fish-eye quota per band and rejects malformed input", () => {
-		const { square, read } = canvas({ fish: true });
+		const { square, read } = canvas({ pattern: "fish" });
 		for (let i = 0; i < 5; i++) square({ x: 3 + i * 6, y: 4, light: 150 });
 		expect(read().count).toBe(8);
 		expect(() => openKiraPoints({ width: 0, height: 1 })).toThrow(RangeError);
