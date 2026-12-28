@@ -41,6 +41,7 @@ export function lightingGlow({
 		brightness,
 		threshold,
 		size: { width: w, height: Math.max(1, Math.floor((height * w) / width)) },
+		mirror: true,
 		spread: rgba ? 0.1 : 0.15,
 		channels: rgba ? [1, 1.2, 1.4, 1] : [1, 1.2, 1.4],
 		color: rgba ? [199 / 255, 226 / 255, 1] : [1, 1, 1],
