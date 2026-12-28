@@ -18,28 +18,30 @@ def surface_extras(*, subjects, basis):
 
 
 class ExpressionCapture(FittedSurface):
-    def __init__(self, *, detect, model, camera=None, width=None, height=None):
+    def __init__(self, *, detect, model, camera=None, overlay=None, width=None, height=None):
         super().__init__(detect=detect, model=model)
         self.empty += surface_extras(subjects=None, basis=bytes(48))
 
-        self.camera = camera
+        self.cameras = tuple(cam for cam in (camera, overlay) if cam is not None)
         self.width = width
         self.height = height
         self.camera_key = None
-        if camera is not None:
+        for camera in self.cameras:
             self.empty += packet(result=None, width=width, height=height, camera=camera)
 
     def reset(self):
         super().reset()
+        self.reset_cameras()
+
+    def reset_cameras(self):
         self.camera_key = None
-        if self.camera is not None:
-            self.camera.reset()
+        for camera in self.cameras:
+            camera.reset()
 
     def __call__(self, *, rgba):
         result = super().__call__(rgba=rgba)
         if self.state is None and self.camera_key is not None:
-            self.camera_key = None
-            self.camera.reset()
+            self.reset_cameras()
         return result
 
     def encode_surface(self, *, subjects, encoded, surface):
@@ -50,12 +52,15 @@ class ExpressionCapture(FittedSurface):
         if len(surface) != VERTICES * 16:
             surface = pad_surface(surface=surface)
         result = encoded + surface + surface_extras(subjects=subjects, basis=basis)
-        if self.camera is None:
+        if not self.cameras:
             return result
         if self.camera_key != self.state[0]:
-            self.camera.reset()
+            self.reset_cameras()
             self.camera_key = self.state[0]
-        return result + packet(result=subjects[0], width=self.width, height=self.height, camera=self.camera)
+        return result + b"".join(
+            packet(result=subjects[0], width=self.width, height=self.height, camera=camera)
+            for camera in self.cameras
+        )
 
 
 def pad_surface(*, surface):
@@ -66,7 +71,7 @@ def pad_surface(*, surface):
     return surface + padding.tobytes()
 
 
-def run(*, arguments, source, sink):
+def run(*, arguments, source, sink, capture=ExpressionCapture):
     flags = arguments[3:]
     extra = flags[9:]
     flags = flags[:9]
@@ -79,19 +84,30 @@ def run(*, arguments, source, sink):
     root = Path(arguments[2])
     model = load_basis(folder=flags[8], expression=flags[7] == "--expression-models")
     model_root = managed_face_root(flags=flags)
-    camera = None
+    camera = overlay = None
+    overlay_mode = None
+    if extra[:1] == ["--overlay-camera"]:
+        if len(extra) < 3 or extra[1] not in ("base", "sprite"):
+            raise ValueError("invalid overlay camera")
+        overlay_mode, extra = extra[1], extra[2:]
     if extra:
         scene = scene_flag(flags=extra)
         tail = extra[3:] if scene else extra[1:]
         if (extra[0] != "--face-camera" or (scene and extra[1] != "--scene-camera")
                 or tail and (len(tail) != 2 or tail[0] != "--camera-library")):
             raise ValueError("invalid expression camera flags")
+        if overlay_mode is not None:
+            if overlay_mode == (scene or "base"):
+                raise ValueError("duplicate face camera")
+            overlay = capture_camera(flags=extra, root=model_root, width=width, height=height,
+                                     scene=None if overlay_mode == "base" else overlay_mode)
         camera = capture_camera(flags=extra, root=model_root, width=width, height=height, scene=scene)
     detect = reader(root=root, width=width, height=height, timeline=True, lumi=True, multi_face=True,
                     model_root=model_root, detail_root=flags[2], mesh_root=flags[6],
                     makeup=True, iris=EffectIris(root=root))
     return serve(source=source, sink=sink, width=width, height=height,
-                 detect=ExpressionCapture(detect=detect, model=model, camera=camera, width=width, height=height),
+                 detect=capture(detect=detect, model=model, camera=camera,
+                                overlay=overlay, width=width, height=height),
                  lumi=True, multi_face=True,
                  managed=True, encode=bytes)
 
