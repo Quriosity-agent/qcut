@@ -1,5 +1,7 @@
+import { VIEWFINDER } from "./face-viewfinder-preset.js";
 import type { PanelProfile } from "./face-panel.js";
 export const PANEL_PROFILES: readonly PanelProfile[] = [
+	VIEWFINDER,
 	{
 		"family": "face-prop",
 		"kind": "face-panel",
