@@ -146,6 +146,7 @@ describe("Portrait glints", () => {
 			height: 320,
 			inputs: { image: 3 },
 		});
+		expect(stars.depthClear).toBe("transparent-additive");
 		expect(stars.inputs).toMatchObject({
 			maskTexture: 4,
 			avgTexture: 5,
