@@ -19,6 +19,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 			profile.kind === "body-scene") &&
 			profile.needsPose) ||
 		profile.kind === "portrait-shake" ||
+		profile.kind === "portrait-zoom" ||
 		profile.kind === "portrait-scan" ||
 		profile.kind === "body-geometry" ||
 		profile.kind === "body-path" ||
@@ -77,6 +78,7 @@ export function usesPortraitLandmarks({ profile }: { profile: VisionProfile }) {
 		(profile.kind === "portrait-eraser" && profile.layout === "paper") ||
 		profile.kind === "portrait-bokeh" ||
 		profile.kind === "portrait-shake" ||
+		profile.kind === "portrait-zoom" ||
 		profile.kind === "portrait-door" ||
 		profile.kind === "portrait-echo-trail" ||
 		profile.kind === "face-card" ||
