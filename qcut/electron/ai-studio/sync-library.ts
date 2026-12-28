@@ -176,19 +176,17 @@ async function publish({
 	}
 }
 
+/** The part of a library filename that mediaSuffix gives its manifest entry. */
+export function librarySuffix({ name }: { name: string }) {
+	return /-[a-f0-9]{12}\.[a-z0-9]+$/.exec(name)?.[0];
+}
+
 // A repair can change the mirror basename. The suffix only finds a
 // candidate: callers check the full digest before adopting it.
-export async function indexMedia({
-	media,
-	accepts = () => true,
-}: {
-	media: string;
-	accepts?: (name: string) => boolean;
-}) {
+async function indexMedia({ media }: { media: string }) {
 	const known = new Map<string, string>();
 	for (const name of await readdir(media)) {
-		if (!accepts(name)) continue;
-		const suffix = /-[a-f0-9]{12}\.[a-z0-9]+$/.exec(name)?.[0];
+		const suffix = librarySuffix({ name });
 		if (suffix) known.set(suffix, name);
 	}
 	return known;
