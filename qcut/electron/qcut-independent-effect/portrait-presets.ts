@@ -3,6 +3,7 @@ import { PORTRAIT_STROBE } from "./portrait-strobe-presets.js";
 import { PORTRAIT_SHARDS } from "./portrait-shards-presets.js";
 import { PORTRAIT_ELECTRIC_OUTLINE } from "./portrait-electric-outline-presets.js";
 import { CAMERA_PORTRAITS } from "./camera-portrait-presets.js";
+import { PORTRAIT_ZOOM } from "./portrait-zoom-presets.js";
 import { PORTRAIT_SHAKE } from "./portrait-shake-presets.js";
 import { PORTRAIT_DIGITAL } from "./portrait-digital-presets.js";
 import { PORTRAIT_ECHO_TRAILS } from "./portrait-echo-trail-presets.js";
@@ -83,6 +84,7 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_ELECTRIC_OUTLINE,
 	...CAMERA_PORTRAITS,
 	...PORTRAIT_SHAKE,
+	PORTRAIT_ZOOM,
 	...PORTRAIT_DIGITAL,
 	...PORTRAIT_ECHO_TRAILS,
 	...PORTRAIT_AFTERIMAGES,
