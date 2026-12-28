@@ -1,13 +1,11 @@
 """Relative scene depth for effects. Keep the recurrent plane in float32 until upload."""
-import hashlib
-import io
 from pathlib import Path
 import sys
 
 import cv2
 import numpy as np
 
-from body_espresso_fixed import prepare_network
+from effect_mask_network import load_mask_network
 from effect_face_worker import effect_algorithm_size, serve, validate_size
 
 
@@ -30,18 +28,7 @@ def depth_layout(*, width, height):
 
 
 def load_network(*, path, width, height):
-    if path.name != MODEL or path.is_symlink() or not path.is_file() or path.stat().st_size != SIZE:
-        raise ValueError("missing scene depth network")
-    with path.open("rb") as stream:
-        data = stream.read(SIZE + 1)
-    if hashlib.sha256(data).hexdigest() != DIGEST:
-        raise ValueError("invalid scene depth weights")
-    with np.load(io.BytesIO(data), allow_pickle=False) as pack:
-        text = pack["structure"].tobytes().decode("utf8")
-        arena = pack["parameters"].tobytes()
-    text = text.replace("DataV2 data 1 160 160 ", f"DataV2 data 1 {height} {width} ", 1)
-
-    network = prepare_network(text=text, arena=arena)
+    network = load_mask_network(path=path, name=MODEL, size=SIZE, digest=DIGEST, width=width, height=height)
 
     def predict(*, rgb):
         values = rgb.astype(np.int16)[None] - 128
