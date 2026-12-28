@@ -29,12 +29,28 @@ def attribute_input(*, frame, points, side):
     return signed_input(frame=frame, forward=matrix, size=(side, side))
 
 
-def decision(*, scores, count):
+def probabilities(*, scores, count):
     values = np.asarray(scores)
     if (values.shape != (1, 1, 1, count) or not np.isfinite(values).all()
             or values.min() < 0 or values.max() > 1 or abs(float(values.sum()) - 1) > .001):
         raise ValueError("invalid portrait attribute probability")
-    return int(values.argmax())
+    return values.reshape(-1)
+
+
+def style_vote(*, history, probability, angles):
+    pose = np.asarray(angles, dtype=np.float32)
+    if pose.shape != (3,) or not np.isfinite(pose).all():
+        raise ValueError("invalid portrait orientation")
+    # Retain the ten most frontal observations, weighted in degrees.
+    distance = np.abs(np.rad2deg(pose)).sum()
+    recent = sorted([*history, (distance, probability)], key=lambda item: item[0])[:10]
+    weights = [1. / max(1., float(d)) for d, _ in recent]
+    score = np.float32(np.average([p for _, p in recent], weights=weights))
+    if score > np.float32(.6):
+        return 1, recent
+    if score < np.float32(.4):
+        return 2, recent
+    return -1, recent
 
 
 class Attributes(NamedTuple):
@@ -43,7 +59,7 @@ class Attributes(NamedTuple):
     expression: int
 
     def packet(self):
-        return struct.pack("<III", self.identifier, self.gender, self.expression)
+        return struct.pack("<IiI", self.identifier, self.gender, self.expression)
 
 
 class PortraitAttributes:
@@ -76,24 +92,31 @@ class PortraitAttributes:
 
     def reset(self):
         self.identifier = None
-        self.gender = None
+        self.gender = -1
+        self.count = 0
+        self.samples = []
         self.history.clear()
 
-    def update(self, *, frame, points, identifier):
+    def update(self, *, frame, points, identifier, angles):
         if type(identifier) is not int or not 0 <= identifier <= 0xffffffff:
             raise ValueError("invalid attribute face identifier")
         changed = self.identifier != identifier
-        gender = self.gender
-        if changed:
-            # The cartoon script keeps its selected network until the face ID changes.
+        count = 2 if changed else self.count + 1
+        gender = -1 if changed else self.gender
+        samples = [] if changed else self.samples
+        # The detector first publishes at count two. Only a selected generator is locked.
+        if gender == -1 and (changed or count % 12 == 0):
             data = attribute_input(frame=frame, points=points, side=224)
-            gender = 2 - decision(scores=self.age(data), count=2)
+            probability = probabilities(scores=self.age(data), count=2)[1]
+            gender, samples = style_vote(history=samples, probability=probability, angles=angles)
         data = attribute_input(frame=frame, points=points, side=256)
-        label = decision(scores=self.expression(data), count=7)
+        label = int(probabilities(scores=self.expression(data), count=7).argmax())
         if changed:
             self.history.clear()
             self.identifier = identifier
-            self.gender = gender
+        self.count = count
+        self.gender = gender
+        self.samples = samples
         self.history.append(label)
         # Ordered native vote buckets break ties in favour of the lowest index.
         voted = int(np.bincount(self.history, minlength=7).argmax())
