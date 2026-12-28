@@ -1,3 +1,5 @@
+import { makeupSubjects } from "./face-capture.js";
+import { panelSlotCount } from "./effect-landmarks.js";
 import { pupilGeometry } from "./face-pupil.js";
 import { layerShader, type LayerGraph } from "./layer-composition.js";
 import {
@@ -100,10 +102,11 @@ void main(){
 }
 `,
 });
+const decalRows = panelSlotCount * 6;
 const kitten = layerShader({
 	body: `
 uniform sampler2D base,whiskers,bow;
-uniform vec3 rows[6];
+uniform vec3 rows[${decalRows}];
 uniform float intensity;
 void decal(sampler2D image,int i){
  vec3 p=vec3(vUv*2.-1.,1.);
@@ -116,8 +119,10 @@ void decal(sampler2D image,int i){
 }
 void main(){
  pixel=texture(base,vUv);
- decal(whiskers,0);
- decal(bow,3);
+ for(int i=0;i<${decalRows};i+=6){
+  decal(whiskers,i);
+  decal(bow,i+3);
+ }
 }
 `,
 });
@@ -169,8 +174,7 @@ export function boothFinish({
 	let output = source;
 	const bottom = width <= height;
 	const trim = assets.layout === "hearts";
-	const blank = Array<number>(18).fill(0);
-	let rows: readonly number[] = blank;
+	const rows = new Float32Array(decalRows * 3);
 	if (trim) {
 		output = graph.stage({
 			source: hearts,
@@ -182,7 +186,9 @@ export function boothFinish({
 			source: kitten,
 			inputs: { base: output, whiskers: -5, bow: -6 },
 			uniforms: { intensity },
-			samples: [{ name: "rows", width: 3, count: 6, sample: () => rows }],
+			samples: [
+				{ name: "rows", width: 3, count: decalRows, sample: () => rows },
+			],
 		});
 	}
 	const scale = ({ top }: { top: boolean }) => {
@@ -207,20 +213,20 @@ export function boothFinish({
 	});
 	return ({ sample }: { sample: FacePropSample | null }) => {
 		if (trim) return;
-		if (!sample?.camera) {
-			rows = blank;
-			return;
-		}
-		const camera = storedFaceCamera({ matrix: sample.camera });
-		rows = assets.placements.flatMap(
-			(placement, i) =>
-				projectFacePlane({
+		rows.fill(0);
+		for (const [slot, subject] of makeupSubjects({ sample }).entries()) {
+			if (!subject.camera) continue;
+			const camera = storedFaceCamera({ matrix: subject.camera });
+			for (const [i, placement] of assets.placements.entries()) {
+				const plane = projectFacePlane({
 					camera,
 					width,
 					height,
 					placement,
 					strip: { width: 500, height: i ? 290 : 146 },
-				}).rows
-		);
+				});
+				rows.set(plane.rows, slot * 18 + i * 9);
+			}
+		}
 	};
 }
