@@ -69,6 +69,31 @@ class HeadTests(unittest.TestCase):
             segment.reset()
             self.assertEqual(step(1), 203)
 
+    def test_slow_motion_rounds_half_bytes_up(self):
+        segment = head.HeadSegment(mean=self.mean, session=None)
+        values = [np.full((128, 128), n, np.uint8) for n in (10, 12)]
+        with patch.object(head, "head_alpha", side_effect=values):
+            segment.update(frame=self.frame, points=self.points, identifier=1)
+            self.points[1, 0] += 1
+            _, mask = segment.update(frame=self.frame, points=self.points, identifier=1)
+        self.assertEqual(mask[0, 0], 11)
+
+    def test_shared_contour_keeps_separate_masks_on_promotion(self):
+        segment = head.HeadSegment(mean=self.mean, session=None)
+        other = self.points.copy()
+        other[1, 0] += 1
+        peer = dict(identifier=2, camera_points=other)
+        values = [np.full((128, 128), n, np.uint8) for n in (10, 210, 50, 170)]
+        with patch.object(head, "head_alpha", side_effect=values) as network:
+            def pair():
+                return segment.update(frame=self.frame, points=self.points, identifier=1, peers=[peer])
+            self.assertEqual(pair()[1][0, 0], 10)
+            self.assertEqual(pair()[1][0, 0], 20)
+            _, mask = segment.update(frame=self.frame, points=other, identifier=2)
+            self.assertEqual(mask[0, 0], 200)
+            self.assertEqual(set(segment.masks), {2})
+            self.assertEqual(network.call_count, 4)
+
     def test_reject_missing_truncated_tampered_and_symlinked_models(self):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)
@@ -121,6 +146,27 @@ class HeadTests(unittest.TestCase):
                                    [1 / 3, 0, 0, 0, 1 / 3, 0])
         tracker.reset()
         camera.assert_called_with(points=None)
+
+    def test_mesh_fill_encodes_both_faces_but_only_one_cutout(self):
+        detect, segment = Mock(), Mock()
+        subjects = [dict(identifier=tag, camera_points=self.points,
+                         vertices=np.full((248, 2), tag, np.float32),
+                         faces=np.zeros((1, 106, 2), np.float32),
+                         metadata=dict(yaw=[0], pitch=[0]), rolls=[0]) for tag in (5, 8)]
+        detect.side_effect = [subjects, None]
+        segment.update.return_value = (np.eye(2, 3, dtype=np.float32), np.full((128, 128), 99, np.uint8))
+        tracker = HeadReader(width=128, height=128, detect=detect, segment=segment, fill=True)
+        data = tracker(rgba=self.frame)
+        self.assertEqual(len(data), 27244)
+        packed = np.frombuffer(data, dtype="<f4", count=2481)
+        self.assertEqual(packed[0], 2)
+        self.assertTrue(np.all(packed[1:497] == 5))
+        self.assertTrue(np.all(packed[497:993] == 8))
+        self.assertTrue(np.all(packed[993:] == 0))
+        self.assertEqual(data[10860:], bytes([99]) * 16384)
+        self.assertEqual(segment.update.call_args.kwargs["identifier"], 5)
+        self.assertEqual(segment.update.call_args.kwargs["peers"], [])
+        self.assertEqual(tracker(rgba=self.frame), bytes(27244))
 
     def test_reject_truncated_stream(self):
         with self.assertRaises(EOFError):
