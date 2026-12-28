@@ -1,10 +1,16 @@
+import {
+	makeupMaterial,
+	indexedSurface,
+	slotGain,
+	type MakeupMaterial,
+} from "./makeup-material.js";
 import { pupilLayer, type pupilGeometry } from "./face-pupil.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { prepareIndexedPalette } from "./palette-texture.js";
 import { decodeLayerPng } from "./rgba-texture.js";
 import { layerShader, type LayerGraph } from "./layer-composition.js";
 import {
-	faceSurfaceVertex,
+	eyeVertices,
 	faceSlots,
 	vertexCount,
 	type faceGeometry,
@@ -115,28 +121,47 @@ void applyArt(vec4 art,float gain,int mode){
  pixel=round(pixel*255.)/255.;
 }
 `;
-function eyePaint({ layeredBlush }: { layeredBlush: boolean }) {
-	return `
+function atlasPaint({
+	eyes,
+	layeredBlush,
+	material,
+}: {
+	eyes: boolean;
+	layeredBlush: boolean;
+	material?: MakeupMaterial;
+}) {
+	function paint({
+		index,
+		uv,
+		mode = 0,
+	}: {
+		index: number;
+		uv: string;
+		mode?: number;
+	}) {
+		const gain = material?.gain({ index }) ?? "1.";
+		return `applyArt(art${index}(${uv}),${gain},${mode});`;
+	}
+	if (eyes)
+		return `
  vec2 eyelids=(vUv-vec2(.275,.44))/vec2(.45,.23);
  eyelids.y=1.-eyelids.y;
- applyArt(art2(eyelids),1.,0);
- applyArt(art3(eyelids),1.,${layeredBlush ? 2 : 0});
- applyArt(art4(eyelids),1.,0);
-`;
-}
-function facePaint({ layeredBlush }: { layeredBlush: boolean }) {
-	// The last slot holds either a second cheek layer or lip gloss.
-	const cheeks = layeredBlush
-		? "applyArt(art1(uv),1.,1);applyArt(art0(uv),1.,3);applyArt(art7(uv),1.,0);"
-		: "applyArt(art0(uv),1.,0);applyArt(art1(uv),1.,1);";
+ ${paint({ index: 2, uv: "eyelids" })}
+ ${paint({ index: 3, uv: "eyelids", mode: layeredBlush ? 2 : 0 })}
+ ${paint({ index: 4, uv: "eyelids" })}
+ `;
+	const contour = paint({ index: 1, uv: "uv", mode: 1 });
+	const cheek = paint({ index: 0, uv: "uv", mode: layeredBlush ? 3 : 0 });
+	const closed = material?.gain({ index: 5 }) ?? "1.";
+	const open = material?.gain({ index: 6 }) ?? "1.";
 	return `
  vec2 uv=vec2(vUv.x,1.-vUv.y);
- ${cheeks}
+ ${layeredBlush ? contour + cheek + paint({ index: 7, uv: "uv" }) : cheek + contour}
  vec2 lips=(vUv-vec2(.385,.255))/vec2(.23,.115);
  lips.y=1.-lips.y;
- applyArt(mix(art5(lips),art6(lips),opened),1.,0);
- ${layeredBlush ? "" : "applyArt(art7(lips),1.,2);"}
-`;
+ applyArt(mix(art5(lips),art6(lips),opened),${closed === open ? closed : `mix(${closed},${open},opened)`},0);
+ ${layeredBlush ? "" : paint({ index: 7, uv: "lips", mode: 2 })}
+ `;
 }
 // The 248-point mesh has separate upper and lower lip seams. Match the
 // hysteresis used by mouth_state.py, with one state per detected face.
@@ -170,9 +195,6 @@ export function mouthChoice({
 	if (!thick) return true;
 	return distance({ i: 209, j: 225 }) > thick * (previous ? 0.15 : 0.25);
 }
-const vertex = faceSurfaceVertex
-	.replace("out vec2 vUv;", "out vec2 vUv; flat out int faceIndex;")
-	.replace("vUv=uv;", `vUv=uv;faceIndex=gl_VertexID/${vertexCount};`);
 type Geometry = ReturnType<typeof faceGeometry>;
 export function boothPaint({
 	graph,
@@ -191,7 +213,9 @@ export function boothPaint({
 	mask: Geometry;
 	pupil: ReturnType<typeof pupilGeometry>;
 } & Dimensions) {
+	const material = makeupMaterial({ layout: "booth" });
 	const source = pupilLayer({
+		weights: material.iris,
 		graph,
 		width,
 		height,
@@ -204,6 +228,7 @@ export function boothPaint({
 		opacity,
 	});
 	return makeupAtlasLayer({
+		material,
 		graph,
 		width,
 		height,
@@ -227,6 +252,7 @@ export function makeupAtlasLayer({
 	source,
 	atlas,
 	layeredBlush = false,
+	material,
 }: {
 	graph: LayerGraph;
 	images: readonly Dimensions[];
@@ -236,6 +262,7 @@ export function makeupAtlasLayer({
 	source: number;
 	atlas: number;
 	layeredBlush?: boolean;
+	material?: MakeupMaterial;
 } & Dimensions) {
 	let base = source;
 	const { tiles } = makeupTiles({ images });
@@ -245,8 +272,8 @@ export function makeupAtlasLayer({
 	const opened = Array<boolean>(faceSlots).fill(true);
 	for (const eyes of [true, false]) {
 		const top = graph.stage({
-			vertex: eyes ? faceSurfaceVertex : vertex,
-			clock: eyes ? undefined : () => opened.map(Number),
+			vertex: indexedSurface({ vertices: eyes ? eyeVertices : vertexCount }),
+			clock: () => material?.clock({ opened }) ?? opened.map(Number),
 			geometry: eyes ? eye : mask,
 			depthClear: "transparent-replace",
 			inputs: { base, surface: eyes ? -1 : -2, atlas },
@@ -254,11 +281,13 @@ export function makeupAtlasLayer({
 			source: layerShader({
 				body: `${makeupBlendShader}
  ${functions}
- ${eyes ? "" : "flat in int faceIndex;"}
+ flat in int faceIndex;
  void main(){
  pixel=texture(base,gl_FragCoord.xy/canvas);
- ${eyes ? "" : "float opened=faceIndex<4?qClock[faceIndex]:qExtra.x;"}
- ${eyes ? eyePaint({ layeredBlush }) : facePaint({ layeredBlush })}
+ float selection=${slotGain};
+ float opened=mod(selection,2.);
+ int style=int(selection*.5);
+ ${atlasPaint({ eyes, layeredBlush, material })}
  }`,
 			}),
 		});
@@ -278,7 +307,14 @@ export function makeupAtlasLayer({
 	}
 	return {
 		base,
-		update({ surface }: { surface?: Buffer }) {
+		update({
+			surface,
+			styles,
+		}: {
+			surface?: Buffer;
+			styles?: readonly number[];
+		}) {
+			material?.update({ styles: surface ? styles : undefined });
 			if (!surface) {
 				opened.fill(true);
 				return;
