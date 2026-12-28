@@ -2169,6 +2169,12 @@
 			"tag": "effect-relight-v1.0.0",
 			"sha256": "547d37ffe855b5a9d1de4b01a769ae42116fafb0669260e6af0924e7af66f513",
 			"bytes": 556767
+		},
+		{
+			"name": "effect-baoman-v1.onnx",
+			"tag": "effect-baoman-v1.0.0",
+			"sha256": "c7381605f8c6d5e6cc571cddf9a46b98c1f7f67ab2682c5fb47d4a4b857cda1d",
+			"bytes": 1958585
 		}
 	],
 	"support": [
@@ -2265,6 +2271,13 @@
 			"sha256": "547d37ffe855b5a9d1de4b01a769ae42116fafb0669260e6af0924e7af66f513",
 			"bytes": 556767,
 			"asset": "effect-relight-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-baoman-network",
+			"sha256": "c7381605f8c6d5e6cc571cddf9a46b98c1f7f67ab2682c5fb47d4a4b857cda1d",
+			"bytes": 1958585,
+			"asset": "effect-baoman-v1.onnx",
 			"member": ""
 		}
 	]
