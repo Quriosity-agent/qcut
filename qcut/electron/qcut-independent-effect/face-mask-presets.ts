@@ -1,3 +1,4 @@
+import { HAIR_LIGHTNING } from "./face-hair-lightning-preset.js";
 import { CROSS_FLASH } from "./face-cross-flash-preset.js";
 import { KIRA_BUTTERFLY } from "./face-kira-butterfly-preset.js";
 import type { MaskProfile } from "./face-mask.js";
@@ -12,6 +13,7 @@ import { KIRA_FISH } from "./face-kira-fish-preset.js";
 import { KIRA_LOVE } from "./face-kira-love-preset.js";
 import { KIRA_GOLD } from "./face-kira-gold-preset.js";
 export const MASK_PROFILES: readonly MaskProfile[] = [
+	HAIR_LIGHTNING,
 	CROSS_FLASH,
 	KIRA_BUTTERFLY,
 	DIAMOND_BOKEH,
