@@ -1,3 +1,5 @@
+import { lookCoordinates } from "../qcut-independent-effect/face-look-profile.js";
+import { VAMPIRE_LOOK } from "../qcut-independent-effect/face-look-vampire.js";
 import { describe, it, expect } from "vitest";
 import {
 	angelLook,
@@ -15,7 +17,10 @@ import {
 	type LookDraw,
 } from "../qcut-independent-effect/face-look.js";
 
-function glintScene({ profile }: Pick<LookDraw, "profile">) {
+function glintScene({
+	profile,
+	iris = false,
+}: Pick<LookDraw, "profile"> & { iris?: boolean }) {
 	const size = { width: 480, height: 640 };
 	const graph = layerGraph(size);
 	const geometry = {
@@ -34,8 +39,11 @@ function glintScene({ profile }: Pick<LookDraw, "profile">) {
 			mask: geometry,
 			sparkleMask: geometry,
 			eyes: geometry,
-			pupils: undefined,
-			fit: profile.layout === "gothic" ? geometry : undefined,
+			pupils: iris ? { iris: geometry, mask: geometry } : undefined,
+			fit:
+				profile.layout === "gothic" || profile.layout === "vampire"
+					? geometry
+					: undefined,
 			files: profile.files.map(() => Buffer.from("void main(){}")),
 			images: [],
 		},
@@ -205,6 +213,51 @@ describe("Portrait glints", () => {
 		expect(draw.graph.passes.at(-1)?.inputs).toMatchObject({
 			u_albedo: 7,
 			kira2Texture: 10,
+		});
+	});
+	it("keeps the iris stencil independent of the eyelid and lip rectangles", () => {
+		expect(lookCoordinates(ANGEL_LOOK)).toEqual({
+			paint: "classic",
+			stencil: "compact",
+		});
+		for (const profile of [VAMPIRE_LOOK, GOTHIC_LOOK]) {
+			const draw = glintScene({ profile, iris: true });
+			lookGraph(draw);
+			const { passes } = draw.graph;
+			const paint = passes.map(({ source }) => source).join("\n");
+			const iris = passes.find(
+				({ inputs }) => "iris" in inputs && "mask" in inputs
+			);
+			if (profile.layout === "gothic") {
+				expect(paint).toContain("eyelids=(vUv-vec2(.275,.44))");
+				expect(paint).toContain("lips=(vUv-vec2(.385,.255))");
+			} else {
+				expect(paint).toContain("eyelids=vUv*vec2(2.,4.)-vec2(.5,1.75)");
+				expect(paint).toContain("lips=vUv*vec2(4.,8.)-vec2(1.5,1.8)");
+			}
+			expect(iris?.source).toContain(
+				profile.layout === "vampire"
+					? "uv=vUv*vec2(2.,4.)-vec2(.5,1.75)"
+					: "uv=(vUv-vec2(.271,.439))"
+			);
+		}
+	});
+	it("filters the tracked face before the eye overlay and composites smoke over the original", () => {
+		const draw = glintScene({ profile: VAMPIRE_LOOK, iris: true });
+		lookGraph(draw);
+		const { passes } = draw.graph;
+		const aa = passes.findIndex(({ inputs }) => "scene" in inputs);
+		expect(aa).toBeGreaterThan(0);
+		const eye = passes.find(({ inputs }) => "u_dst" in inputs);
+		expect(eye?.inputs.u_dst).toBe(aa + 1);
+		expect(passes.at(-2)?.inputs).toMatchObject({
+			smoke: -6,
+			matte: -5,
+			flight: -7,
+		});
+		expect(passes.at(-1)?.inputs).toMatchObject({
+			background: 0,
+			foreground: passes.length - 1,
 		});
 	});
 	it("checks material slots before allocating textures", async () => {
