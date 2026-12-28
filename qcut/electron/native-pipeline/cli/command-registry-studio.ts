@@ -37,6 +37,16 @@ const node: FlagDef = {
 	description: "Node ID, unique prefix or label",
 	required: true,
 };
+const localProject: FlagDef = {
+	name: "--project-id",
+	type: "string",
+	required: true,
+	description: "Open local QCut project ID",
+};
+const exactNode: FlagDef = {
+	...node,
+	description: "Exact node ID, not a label or prefix",
+};
 const edits: FlagDef[] = [
 	{ name: "--label", type: "string", description: "Node label" },
 	{ name: "--prompt", type: "string", description: "Prompt text" },
@@ -75,12 +85,7 @@ export const STUDIO_COMMANDS: Record<string, CommandDef> = Object.fromEntries(
 				action: `sync-${action}`,
 				description: syncHelp[action],
 				flags: [
-					{
-						name: "--project-id",
-						type: "string",
-						required: true,
-						description: "Open local QCut project ID",
-					},
+					localProject,
 					{
 						...cloud,
 						description: "Cloud canvas UUID to bind or require",
@@ -93,6 +98,39 @@ export const STUDIO_COMMANDS: Record<string, CommandDef> = Object.fromEntries(
 					(action === "bind" ? " --cloud-project-id <uuid>" : ""),
 			})
 		),
+		studio({
+			action: "assets-list",
+			description:
+				"List synced canvas results with their library media and subtitles. Offline; never edits the timeline or cloud",
+			flags: [
+				localProject,
+				{ ...cloud, description: "Require this UUID to match the binding" },
+				{ ...exactNode, required: false },
+			],
+			example: " --project-id <local-id>",
+		}),
+		studio({
+			action: "assets-select",
+			description:
+				"Save the preferred existing result of a node on this computer. Offline; never edits the timeline or cloud",
+			flags: [
+				localProject,
+				{
+					...cloud,
+					description: "Bound cloud canvas UUID",
+					required: true,
+				},
+				exactNode,
+				{
+					name: "--asset-id",
+					type: "string",
+					required: true,
+					description: "Asset UUID of the result, from studio assets list",
+				},
+			],
+			example:
+				" --project-id <local-id> --cloud-project-id <uuid> --node <node-id> --asset-id <uuid>",
+		}),
 		studio({
 			action: "open",
 			description: "Show AI Studio or open a cloud canvas",
