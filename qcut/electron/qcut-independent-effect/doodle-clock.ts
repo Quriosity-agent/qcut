@@ -37,6 +37,8 @@ export function doodleVisible({
 	count: number;
 	density: number;
 }) {
+	// Each 16-slot mesh indexes the previous quad, leaving its final slot undrawn.
+	if (slot % 16 === 15 || slot >= count - 1) return false;
 	return Math.floor((order[slot] * count) / 32) < density * count;
 }
 
