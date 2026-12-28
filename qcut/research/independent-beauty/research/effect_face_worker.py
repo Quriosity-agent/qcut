@@ -111,7 +111,8 @@ def defer_camera(*, heads):
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
            prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False,
-           lumi_fill=False, single_face=False, base_alignment=False, panel=False, head_segment=False, makeup=False):
+           lumi_fill=False, single_face=False, base_alignment=False, panel=False, head_segment=False, makeup=False,
+           iris=None):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -129,6 +130,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     continuous_capture = specialized and (lumi or continuous_detection)
 
     detail = None
+    if iris is not None and (not makeup or not callable(iris)):
+        raise ValueError("iris tracking requires combined face and eyelid surfaces")
     if makeup and (eyes or mesh_root is None):
         raise ValueError("combined makeup requires face and eyelid surfaces")
     if eyes and mesh_root is None:
@@ -145,7 +148,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         if mesh_root is not None:
             from effect_mesh import MeshModel, seed_mesh
             detail = MeshModel(root=root, folder=mesh_root, detail=detail,
-                               image_size=(width, height), eyes=eyes, makeup=makeup)
+                               image_size=(width, height), eyes=eyes, makeup=makeup, iris=iris)
 
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
@@ -238,6 +241,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                 value["vertices"] = slot.engine.state.vertices
                 if makeup:
                     value["eyelids"] = slot.engine.state.eyelids
+                if iris is not None:
+                    value["pupils"] = slot.engine.state.pupils
             return value
 
         if not multi_face:
@@ -503,14 +508,22 @@ def main():
     if "--detail-models" in flags:
         from effect_detail import detail_packet
 
+        iris = None
         makeup_mesh = None
-        if flags[7:8] == ["--makeup-surfaces"]:
+        booth = flags[7:8] == ["--booth-surfaces"]
+        if booth or flags[7:8] == ["--makeup-surfaces"]:
             if flags[10:11] != ["--face-camera"]:
                 raise ValueError("missing makeup scene and camera")
             from effect_panel_mesh import prepare_panel_mesh
             makeup_mesh = prepare_panel_mesh(root=root, flags=["--panel-mesh", *flags[8:10]], slots=1)
-            flags = flags[:8] + flags[10:]
+            flags = flags[:7] + ["--makeup-surfaces"] + flags[10:]
         mesh_root, primary_camera, scene, surface = detail_layout(flags=flags)
+        if booth:
+            if scene is not None or surface != "makeup":
+                raise ValueError("invalid booth camera configuration")
+            from effect_iris import EffectIris, pupil_packet
+            iris = EffectIris(root=root)
+            scene = "avatar-compact"
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
         encode = None if primary_camera else detail_packet
@@ -525,12 +538,15 @@ def main():
             else:
                 encode = {"crowd": crowd_packet, "single_surface": crowd_packet, "fill": crowd_packet,
                           "eyes": eye_packet, "makeup": makeup_packet, None: mesh_packet}[surface]
+        if booth:
+            def encode(subjects):
+                return makeup_packet(subjects) + pupil_packet(subjects)
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
                         model_root=model_root, detail_root=flags[2], mesh_root=mesh_root,
                         eyes=surface == "eyes", makeup=surface == "makeup", lumi_fill=surface in ("fill", "warp", "makeup"),
-                        single_face=surface in ("single", "single_surface"))
+                        single_face=surface in ("single", "single_surface"), iris=iris)
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
                      camera=camera, primary_camera=primary_camera, panel_mesh=makeup_mesh)
