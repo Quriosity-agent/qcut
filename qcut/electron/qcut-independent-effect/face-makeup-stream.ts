@@ -1,3 +1,4 @@
+import { decodePupils, pupilFiles, pupilSurface } from "./face-pupil.js";
 import { dirname, join } from "node:path";
 import { lstatSync } from "node:fs";
 import { CAMERA_BYTES, decodeLandmarks } from "./effect-landmarks.js";
@@ -27,6 +28,11 @@ export function eyeMakeupPaths({ profile }: { profile: EyeMakeupProfile }) {
 	const artifact = lstatSync(corners, { throwIfNoEntry: false });
 	if (!artifact?.isFile() || artifact.size !== 518) return;
 	files.push(corners);
+	if (profile.booth) {
+		const iris = pupilFiles(paths);
+		if (!iris) return;
+		files.push(...iris);
+	}
 	const scene = contourScene({ profile: { ...profile, kind: "face-liquify" } });
 	const modules = [
 		"effect_panel_mesh.py",
@@ -46,24 +52,44 @@ export function eyeMakeupPaths({ profile }: { profile: EyeMakeupProfile }) {
 	return {
 		...paths,
 		files: [...paths.files, ...modules, ...files, scene.file],
-		flags: [...paths.flags, "--makeup-surfaces", scene.file, scene.sha256],
+		flags: [
+			...paths.flags,
+			profile.booth ? "--booth-surfaces" : "--makeup-surfaces",
+			scene.file,
+			scene.sha256,
+		],
 	};
 }
 
 export function decodeEyeMakeup({
 	bytes,
+	booth = false,
 }: {
 	bytes: Buffer;
+	booth?: boolean;
 }): FacePropSample | null {
-	if (bytes.length !== packetSize)
+	const size = booth ? pupilSurface.width * 4 : 0;
+	if (bytes.length !== packetSize + size)
 		throw new Error("Unexpected makeup packet size.");
 	const mask = decodeMesh({ bytes: bytes.subarray(0, maskEnd), crowd: true });
 	const eyes = decodeMesh({
 		bytes: bytes.subarray(maskEnd, eyeEnd),
 		eyes: true,
 	});
-	const face = decodeLandmarks({ bytes: bytes.subarray(eyeEnd, poseEnd) });
-	const contour = readPanelContour({ bytes, offset: poseEnd, present: !!face });
+	const face = decodeLandmarks({
+		bytes: bytes.subarray(eyeEnd + size, poseEnd + size),
+	});
+	const contour = readPanelContour({
+		bytes,
+		offset: poseEnd + size,
+		present: !!face,
+	});
+	const pupilSurfaceData = booth
+		? decodePupils({
+				bytes: bytes.subarray(eyeEnd, eyeEnd + size),
+				count: mask ? mask.points.length / vertexCount : 0,
+			})
+		: undefined;
 	if (!mask && !eyes && !face) return null;
 	if (
 		!mask ||
@@ -75,6 +101,7 @@ export function decodeEyeMakeup({
 	return {
 		...face,
 		contour,
+		pupilSurface: pupilSurfaceData,
 		maskSurface: bytes.subarray(4, maskEnd),
 		eyeSurface: bytes.subarray(maskEnd + 4, eyeEnd),
 	};
@@ -104,10 +131,10 @@ export function startEyeMakeup({
 		height,
 		signal,
 		cameraLibrary,
-		projection: "sprite",
+		projection: profile.booth ? "base" : "sprite",
 		detail: true,
 		mesh: true,
-		packetSize,
-		decode: decodeEyeMakeup,
+		packetSize: packetSize + (profile.booth ? pupilSurface.width * 4 : 0),
+		decode: ({ bytes }) => decodeEyeMakeup({ bytes, booth: !!profile.booth }),
 	});
 }
