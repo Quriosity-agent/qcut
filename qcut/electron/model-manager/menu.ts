@@ -249,6 +249,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效三维头像" : "3D Avatars for Effects",
 			},
 			{
+				feature: "effect-head",
+				name: zh ? "特效头部分割" : "Head Segmentation for Effects",
+			},
+			{
 				feature: "effect-matte",
 				name: zh ? "特效视频人像抠图" : "Video Portrait Masks for Effects",
 			},
