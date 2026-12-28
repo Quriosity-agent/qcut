@@ -90,25 +90,35 @@ class HeadSegment:
         return cls(mean=mean, session=session)
 
     def reset(self):
-        self.identifier = None
         self.contour = None
-        self.mask = None
+        self.masks = {}
 
-    def update(self, *, frame, points, identifier):
-        import cv2
+    def update(self, *, frame, points, identifier, peers=()):
+        # Captures use one shared motion reference in publication order, but
+        # the old alpha belongs to a particular subject, even after promotion.
+        matrix, primary = self._sample(frame=frame, points=points, identifier=identifier)
+        active = {identifier: primary}
+        for peer in peers:
+            key = peer["identifier"]
+            _, active[key] = self._sample(frame=frame, points=peer["camera_points"], identifier=key)
+        self.masks = active
+        return matrix, primary
 
+    def _sample(self, *, frame, points, identifier):
         matrix = head_affine(points=points, mean=self.mean)
-        contour = cv2.transform(points[:32, None], matrix).reshape(32, 2)
+        homogeneous = np.column_stack((points[:32], np.ones(32)))
+        contour = (homogeneous @ matrix.T).astype(np.float32)
         motion = float("inf")
-        if self.mask is not None and identifier == self.identifier:
+        mask = self.masks.get(identifier)
+        if mask is not None:
             motion = float(np.cumsum((contour - self.contour) ** 2)[-1] * np.float32(10))
         if motion >= .15:
             mask = head_alpha(session=self.session, frame=frame, matrix=matrix)
             if motion < 850:
                 index = int(motion)
                 weight = np.float32(.25 + index * (.0017 - index * .000001))
-                mask = cv2.addWeighted(mask, float(weight), self.mask, float(np.float32(1) - weight), 0)
-            self.mask = mask
-        self.identifier = identifier
+                # Slow motion gives an exact 1:3 mix. The native byte cast rounds ties up.
+                mix = mask * weight + self.masks[identifier] * (np.float32(1) - weight)
+                mask = (mix + np.float32(.5)).astype(np.uint8)
         self.contour = contour
-        return matrix, self.mask
+        return matrix, mask
