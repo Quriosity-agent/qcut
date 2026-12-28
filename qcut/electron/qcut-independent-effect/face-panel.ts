@@ -6,6 +6,7 @@ import { openPhoto } from "./face-photo.js";
 import { blurBarMaterial } from "./face-blur-bar.js";
 import { mosaicMaterial } from "./face-mosaic.js";
 import { laughterMaterial } from "./face-laughter.js";
+import { focusPlateMaterial } from "./face-focus-plate.js";
 import { stoneMaterial } from "./face-stone.js";
 import { shadowMaterial } from "./face-shadow.js";
 import { mouthMaterial } from "./landmark-sprite.js";
@@ -40,6 +41,7 @@ export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 		| "ripple"
 		| "mouth"
 		| "shadow"
+		| "focus-plate"
 		| "stone"
 		| "laughter"
 		| "blur-bar"
@@ -206,6 +208,10 @@ export async function openPanel({
 				return blurBarMaterial(options);
 			case "mosaic":
 				return mosaicMaterial(options);
+			case "focus-plate":
+				if (assets.images.length !== 1)
+					throw new Error("Missing focus aperture.");
+				return focusPlateMaterial(options);
 			case "stone":
 				if (
 					!profile.requiresMatte ||
@@ -256,6 +262,7 @@ export async function openPanel({
 		bypass: active
 			? spirit ||
 				profile.layout === "viewfinder" ||
+				profile.layout === "focus-plate" ||
 				profile.layout === "stone" ||
 				profile.layout === "shadow" ||
 				profile.layout === "blur-bar" ||
