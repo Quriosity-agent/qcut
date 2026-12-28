@@ -344,7 +344,8 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(35);
+		expect(assets.size).toBe(36);
+		expect(assets.size).toBe(registry.assets.length);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
@@ -368,7 +369,14 @@ describe("model registry", () => {
 		expect(scenes.map((entry) => artifactName({ entry }))).toEqual([
 			"portrait-v15.onnx",
 			"skyseg.onnx",
+			"portrait-v15-fc.f32",
 		]);
+		expect(scenes[2]).toMatchObject({
+			id: "filter-scenes-presence",
+			bytes: 1032,
+			sha256:
+				"e1bf9cc72ef2adfe3559625da8875e48ac8e1fae90b62485fb00562f3dca04ce",
+		});
 		const shot = packEntries({ feature: "shot-split" });
 		expect(shot.map(({ id }) => id)).toEqual([
 			"onnx-6cb814bb30",
