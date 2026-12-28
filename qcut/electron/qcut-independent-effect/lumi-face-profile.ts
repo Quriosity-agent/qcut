@@ -1,3 +1,4 @@
+import type { HeadComposition } from "./head-layer.js";
 import type { Magnifier } from "./face-magnifier.js";
 import type { WarpProfile } from "./warp-asset.js";
 import type { FaceMaterial } from "./lumi-face-material.js";
@@ -17,6 +18,7 @@ interface FaceSprite {
 }
 
 interface SpriteTiming {
+	head?: HeadComposition;
 	magnifier?: Magnifier;
 	warp?: Pick<WarpProfile, "input" | "boundary" | "organ"> & {
 		strength: number;
@@ -46,6 +48,7 @@ export interface LumiFaceProfile extends PresetControls, SpriteTiming {
 }
 
 export function face({
+	head,
 	magnifier,
 	warp,
 	material,
@@ -102,6 +105,7 @@ export function face({
 		throw new Error("Expected one split-alpha face video.");
 	return {
 		family: "face-prop",
+		head,
 		magnifier,
 		warp,
 		animation,
