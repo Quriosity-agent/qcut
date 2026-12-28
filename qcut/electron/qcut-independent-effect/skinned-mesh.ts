@@ -137,6 +137,8 @@ function layout({
 		position: offset({ kind: 0, size: 3 }),
 		tangent:
 			attributes.get(2)?.size === 4 ? attributes.get(2)?.offset : undefined,
+		binormal:
+			attributes.get(18)?.size === 3 ? attributes.get(18)?.offset : undefined,
 		normal: offset({ kind: 1, size: 3 }),
 		uv:
 			allowUntextured && !attributes.has(6)
