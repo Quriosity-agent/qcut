@@ -1664,8 +1664,8 @@
 		},
 		{
 			"path": "research/body_espresso_fixed.py",
-			"bytes": 23028,
-			"sha256": "04384fd746d94de709ea061e7d2106deaed5cbe5f317bbb66d64a5d2f3258eb9"
+			"bytes": 23748,
+			"sha256": "f8a6030c9adaaaf30b94f9667ff98da3753111045519a56520b62098436fc654"
 		},
 		{
 			"path": "research/body_skeleton_model.py",
@@ -1939,8 +1939,8 @@
 		},
 		{
 			"path": "research/tests/test_body_skeleton.py",
-			"bytes": 6498,
-			"sha256": "77c4e240ae3d33a585fcc946decaeda7830652312c3e24d3e410c8e213548a58"
+			"bytes": 8029,
+			"sha256": "7a799d0adf86314b02e42d18b3efcb14db63ca293cc21fec40dc225d1966acea"
 		},
 		{
 			"path": "research/tests/test_body_smart.py",
@@ -3024,8 +3024,8 @@
 		},
 		{
 			"path": "research/effect_depth_worker.py",
-			"bytes": 3882,
-			"sha256": "294eaf411f1b63c83689ad96efd419d4e6ab926cfcea679845100cc2c1893bf5"
+			"bytes": 3947,
+			"sha256": "9662abad2b331653a7eed4c3878e7f90c27e49052e5572d928b75f02f0b303e0"
 		},
 		{
 			"path": "research/tests/test_effect_depth_worker.py",
@@ -4314,6 +4314,14 @@
 				"research/tests/test_effect_eye_makeup.py"
 			],
 			"reason": "Pair eyelid and face vertices with the authored distortion surface in one pass."
+		},
+		{
+			"files": [
+				"research/body_espresso_fixed.py",
+				"research/tests/test_body_skeleton.py",
+				"research/effect_depth_worker.py"
+			],
+			"reason": "Prepare convolution kernels once for fixed-size depth inference across frames."
 		}
 	],
 	"sourceWorkingTreeStatus": [
