@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
+import { panelSlotCount } from "../qcut-independent-effect/effect-landmarks.js";
 import { eyeMakeupGraph } from "../qcut-independent-effect/face-makeup.js";
 import { FACE_BOOTHS } from "../qcut-independent-effect/face-booth-presets.js";
 import {
 	boothAssets,
+	boothFinish,
 	boothStreams,
 } from "../qcut-independent-effect/face-booth.js";
 import {
@@ -66,20 +69,72 @@ describe("Independent portrait booth", () => {
 			base: grade + 1,
 			art: -12,
 		});
-		const contour = passes.length - 4;
-		expect(passes[contour].inputs).toEqual({ original: contour, surface: -4 });
-		expect(passes[contour + 1].inputs).toEqual({
-			original: contour + 1,
-			surface: -3,
-		});
-		expect(passes[contour + 2].inputs.base).toBe(contour + 2);
-		expect(passes[contour + 3].inputs).toEqual({
-			base: contour + 3,
+		const attachment = passes.length - 2;
+		const start = attachment - 2 * panelSlotCount;
+		for (let i = start; i < attachment; i++) {
+			expect(passes[i].inputs).toEqual({
+				original: i,
+				surface: i < start + panelSlotCount ? -4 : -3,
+			});
+		}
+		expect(passes[attachment].inputs.base).toBe(attachment);
+		if (layout === "kitten") {
+			expect(passes[attachment].vectorTracks).toMatchObject([
+				{ count: 6 * panelSlotCount, width: 3 },
+			]);
+		}
+		expect(passes[attachment + 1].inputs).toEqual({
+			base: attachment + 1,
 			bottomArt: -7,
 			topArt: -8,
 		});
 	});
 
+	it("attaches whiskers and bows to their own cameras and clears vacant slots", () => {
+		const width = 480,
+			height = 640;
+		const graph = layerGraph({ width, height });
+		const triangle = { points: Buffer.alloc(48), indices: Buffer.alloc(6) };
+		const update = boothFinish({
+			graph,
+			width,
+			height,
+			source: 0,
+			values: [],
+			assets: {
+				layout: "kitten",
+				shaders: [],
+				pupil: { iris: triangle, mask: triangle },
+				placements: [
+					{ space: "face", offset: [0, 0, 0], scale: [2, 2] },
+					{ space: "face", offset: [0, 1, 0], scale: [2, 2] },
+				],
+			},
+		});
+		const left = {
+			points: [],
+			camera: [1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -25],
+		};
+		const right = { ...left, camera: [1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -25] };
+		const stride = 2 * 9 * Float32Array.BYTES_PER_ELEMENT;
+		const read = () =>
+			graph
+				.timing({ time: 0, seconds: 0, duration: 1 })
+				.subarray(-panelSlotCount * stride);
+		update({ sample: { ...left, peers: [right] } });
+		const pair = read();
+		expect(
+			pair.subarray(0, stride).equals(pair.subarray(stride, 2 * stride))
+		).toBe(false);
+		update({ sample: right });
+		const one = read();
+		expect(
+			one.subarray(0, stride).equals(pair.subarray(stride, 2 * stride))
+		).toBe(true);
+		expect(one.subarray(stride).some(Boolean)).toBe(false);
+		update({ sample: null });
+		expect(read().some(Boolean)).toBe(false);
+	});
 	it.each(
 		FACE_BOOTHS
 	)("selects linked border sequences for $name without changing the center layers", ({
