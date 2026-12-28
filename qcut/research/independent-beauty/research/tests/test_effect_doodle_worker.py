@@ -51,6 +51,24 @@ class DoodleWorkerTests(unittest.TestCase):
         mask[:8, :] = 255
         self.assertEqual(doodle.free_rectangle(mask, wide=True), (0, 0, 20, 8))
 
+    def test_rotation_pivot_truncates_odd_texture_dimensions(self):
+        config = table()
+        config["groups"][0]["stickers"][0] = [0, 141, 101]
+        config["turns"][0] = [10]
+        empty = np.zeros((176, 128), np.uint8)
+        empty[:67] = 255
+        quad = doodle.arrange(empty, config, 0)[0]
+        self.assertAlmostEqual((quad[5] - quad[1]) * 128, 40)
+
+    def test_rotated_corners_round_before_grid_occupancy(self):
+        config = table()
+        config["turns"][0] = [2]
+        empty = np.zeros((176, 128), np.uint8)
+        empty[:67] = 255
+        empty[67:89, :30] = 255
+        slots = doodle.arrange(empty, config, 0)
+        self.assertEqual([row[0] for row in slots], [0, 11, 1])
+
     def test_connectivity_and_minimum_area(self):
         mask = np.zeros((30, 30), np.uint8)
         mask[1:11, 1:11] = 255
