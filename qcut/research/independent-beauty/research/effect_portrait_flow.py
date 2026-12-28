@@ -139,8 +139,12 @@ class PortraitFlow:
         attributes = None
         if self.attributes:
             face = subjects[0]
+            pose = face["metadata"]
             attributes = self.attributes.update(frame=frame, points=face["camera_points"],
-                                                identifier=face["identifier"])
+                                                identifier=face["identifier"],
+                                                angles=(pose["yaw"][0], pose["pitch"][0], pose["roll"]))
+            if attributes.gender == -1:
+                return self.header(subjects, attributes) + bytes(PLANE_BYTES)
         planes = [self.encode(frame=frame, points=face["camera_points"], attributes=attributes)
                   for face in subjects]
         return (self.header(subjects, attributes) + b"".join(planes)
