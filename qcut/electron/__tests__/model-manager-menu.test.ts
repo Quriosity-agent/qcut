@@ -206,11 +206,13 @@ describe("Local Models menu", () => {
 		}
 	);
 	it.skipIf(!mac)(
-		"installs v16 subject contours with body tracking independently of v15",
+		"installs the segmentation pack with face and body tracking independently of v15",
 		async () => {
-			await menu().click("Install Portrait Segmentation v16 for Effects");
+			await menu().click(
+				"Install Portrait Segmentation v16, Parsing and Relighting for Effects"
+			);
 			expect(mock.ensure.mock.calls).toEqual(
-				["effect-body", "effect-portrait"].map((feature) => [
+				["effect-face", "effect-body", "effect-portrait"].map((feature) => [
 					{ feature, offline: false, checkOnly: false },
 				])
 			);
