@@ -961,9 +961,7 @@ describe("independent visual effects", () => {
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
 			[
-				"portrait-dispersion",
 				"portrait-beam-shake",
-				"portrait-thunder",
 				"audio-particles",
 				"portrait-flash-zoom",
 				"portrait-door",
@@ -985,6 +983,7 @@ describe("independent visual effects", () => {
 				"body-clone",
 			].includes(profile.kind);
 		const region = [
+			"portrait-thunder",
 			"audio-curtain",
 			"portrait-petals",
 			"portrait-shadow",
