@@ -34,6 +34,9 @@ vi.mock("../qcut-independent-effect/effect-landmarks.js", async (original) => ({
 	alignmentPaths: () => undefined,
 	hasSceneCamera: calibration,
 }));
+vi.mock("../qcut-independent-effect/face-fit-camera.js", () => ({
+	fitCameraPaths: () => undefined,
+}));
 const video = vi.hoisted(() => ({
 	available: vi.fn(async () => true),
 	close: vi.fn(async () => {}),
@@ -204,7 +207,6 @@ describe("tracked face props", () => {
 				...FACE_PROP_PROFILES.filter(
 					(p) =>
 						(p.kind === "seek-face" && !p.requiresMatte) ||
-						p.kind === "face-fit-layers" ||
 						(p.kind === "face-echo" && p.motion === "orbit")
 				).map((p) => p.effectId),
 				...LUMI_FACE_PROFILES.filter(
