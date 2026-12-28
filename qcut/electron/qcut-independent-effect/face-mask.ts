@@ -1,3 +1,4 @@
+import { bubbleGlitter } from "./face-kira-bubble.js";
 import { fishGlitter } from "./face-kira-fish.js";
 import { loveGlitter } from "./face-kira-love.js";
 import { goldGlitter } from "./face-kira.js";
@@ -51,6 +52,7 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 		| "gradient-blur"
 		| "elastic-flash"
 		| "pan-camera"
+		| "bubble-grid"
 		| "kira-fish"
 		| "kira-love"
 		| "kira-gold"
@@ -245,6 +247,7 @@ export async function openFaceMask({
 		)
 	);
 	if (
+		profile.layout === "bubble-grid" ||
 		profile.layout.startsWith("kira-") ||
 		profile.lumiFill ||
 		profile.layout === "pan-camera" ||
@@ -282,7 +285,10 @@ export async function openFaceMask({
 		? openKiraPoints({ width, height, fish: profile.layout === "kira-fish" })
 		: undefined;
 	let count = 0;
-	if (profile.layout === "kira-fish")
+	let feedback: ReturnType<typeof bubbleGlitter> | undefined;
+	if (profile.layout === "bubble-grid")
+		feedback = bubbleGlitter({ ...surface, frameRate });
+	else if (profile.layout === "kira-fish")
 		fishGlitter({ ...surface, active: () => count });
 	else if (profile.layout === "kira-love")
 		loveGlitter({ ...surface, active: () => count });
@@ -357,6 +363,7 @@ export async function openFaceMask({
 		height,
 		signal,
 		material: {
+			history: feedback?.history,
 			passes: graph.passes,
 			extendedClock: true,
 			clockSlots: graph.clockSlots,
@@ -403,8 +410,14 @@ export async function openFaceMask({
 				: empty;
 			const spots = scan?.({ input });
 			count = spots?.count ?? 0;
+			const action = feedback?.advance({ seconds, duration });
 			const timing = graph.timing({ time: seconds, seconds, duration });
-			const packets = [timing, Buffer.from([1]), vertices];
+			const packets = [
+				timing,
+				...(action === undefined ? [] : [Buffer.from([action])]),
+				Buffer.from([1]),
+				vertices,
+			];
 			if (spots) packets.push(Buffer.from([1]), spots.bytes);
 			const layers = streams
 				? (
