@@ -27,7 +27,15 @@ export function needsMakeupStyles({
 }
 
 export function makeupStyleRoot() {
-	return managedTrackerRoot({ feature: "effect-cartoon" });
+	try {
+		return (
+			managedTrackerRoot({ feature: "effect-makeup" }) ??
+			managedTrackerRoot({ feature: "effect-cartoon" })
+		);
+	} catch {
+		// A partial pack must disable only the profiles that use its selector.
+		return;
+	}
 }
 
 interface Packet<T> {
@@ -76,7 +84,7 @@ export function styleCapture<T extends FacePropSample>({
 	const folder = makeupStyleRoot();
 	if (!folder)
 		throw new Error(
-			"Install effect-cartoon in Model Manager for tracked makeup."
+			"Install effect-makeup in Model Manager for tracked makeup."
 		);
 	const modules = [
 		"effect_makeup_styles.py",
