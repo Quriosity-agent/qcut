@@ -91,7 +91,7 @@ export function bodyTrailGraph({
 		clock: () => [Number(keep()), active() ? 0.3 : 0],
 	});
 
-	function lights() {
+	const lights = () => {
 		const base = sprites({ base: feedback });
 		const inner = blur({ input: base, radius: 1 });
 		const outer = blur({ input: inner, radius: stars ? 1.5 : 2 });
@@ -122,7 +122,7 @@ export function bodyTrailGraph({
 						}),
 			},
 		});
-	}
+	};
 	const glow =
 		profile.timed || profile.sheet === "fire"
 			? graph.during({
