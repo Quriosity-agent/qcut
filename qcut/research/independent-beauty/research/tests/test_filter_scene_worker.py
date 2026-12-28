@@ -213,7 +213,16 @@ class SceneWorkerTests(unittest.TestCase):
             self.assertTrue(worker.region)
             self.assertFalse(worker.binary)
             self.assertTrue(worker.portrait.single_pass)
-            self.assertEqual(worker.portrait.refresh_period, 14)
+            self.assertIsNone(worker.portrait.flow)
+            rgba = np.zeros((224, 128, 4), np.uint8)
+            mask = np.zeros((224, 128), np.float32)
+            mask[64:126, 21:74] = .9
+            with patch("filter_portrait.infer", side_effect=[mask, mask * .5]) as predict:
+                worker.frame(rgba)
+                self.assertEqual(worker.portrait.bounds, (21, 64, 52, 61))
+                worker.frame(rgba)
+                self.assertIsNone(worker.portrait.bounds)
+                self.assertEqual([call.kwargs["bounds"] for call in predict.call_args_list], [None, None])
             with self.assertRaises(ValueError):
                 SceneSegmenter(kind="portrait-v16", path="pack", short=360)
 
