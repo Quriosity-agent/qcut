@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from algorithm_frame import axis, resize_bgr_q7, resize_rgba, resize_via_blit
+from algorithm_frame import flow_luma, axis, resize_bgr_q7, resize_rgba, resize_via_blit
 
 
 class AlgorithmFrameTest(unittest.TestCase):
@@ -38,6 +38,14 @@ class AlgorithmFrameTest(unittest.TestCase):
                         actual = resize_rgba(frame=frame, size=size, **options)
                         self.assertEqual(actual.dtype, np.uint8)
                         np.testing.assert_array_equal(actual, expected)
+
+    def test_flow_luma_truncates_ignores_alpha_and_uses_the_same_rgb_order(self):
+        values = np.array([[[255, 0, 0, 0], [0, 255, 0, 128], [0, 0, 255, 255], [255, 255, 255, 254]]], np.uint8)
+        for image in (values, values[:, :, :3]):
+            np.testing.assert_array_equal(flow_luma(image=image), [[76, 149, 28, 255]])
+        for invalid in (values[..., 0], values[..., :2], values.astype(np.float32)):
+            with self.assertRaises(ValueError):
+                flow_luma(image=invalid)
 
     def test_fused_blit_preserves_byte_rounding_across_both_stages(self):
         rng = np.random.default_rng(9)
