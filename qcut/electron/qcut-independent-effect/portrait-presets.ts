@@ -1,3 +1,9 @@
+import { PORTRAIT_DISPERSION } from "./portrait-dispersion-preset.js";
+import { PORTRAIT_BEAM_SHAKE } from "./portrait-beam-shake-preset.js";
+import { PORTRAIT_GLITTER_FALL } from "./portrait-glitter-fall-preset.js";
+import { PORTRAIT_FLASH_ZOOM } from "./portrait-flash-zoom-preset.js";
+import { PORTRAIT_THUNDER } from "./portrait-thunder-preset.js";
+import { PORTRAIT_RELIGHT } from "./portrait-relight-preset.js";
 import { PORTRAIT_LIGHTNING } from "./portrait-lightning-preset.js";
 import { PORTRAIT_BOKEH } from "./portrait-bokeh-preset.js";
 import { PORTRAIT_DEPTH } from "./portrait-depth-presets.js";
@@ -16,6 +22,15 @@ import { FACE_PROJECTIONS } from "./face-projection-presets.js";
 import { FACE_CARDS } from "./face-card-presets.js";
 import { FACE_LENSES } from "./face-lens-presets.js";
 import { PORTRAIT_SWEEPS } from "./portrait-sweep-presets.js";
+import { BODY_BREAKOUT } from "./body-breakout-preset.js";
+import { DOODLE } from "./portrait-doodle-preset.js";
+import { IXUS } from "./portrait-ixus-preset.js";
+import { LIGHT_SCAN } from "./portrait-light-scan-preset.js";
+import { COLOR_CYCLE } from "./portrait-parsing-preset.js";
+import { MOTION_ECHO } from "./motion-echo-preset.js";
+import { AUDIO_CURTAIN } from "./audio-curtain-preset.js";
+import { PETALS } from "./portrait-petals-preset.js";
+import { AUDIO_PARTICLES } from "./audio-particles-preset.js";
 import { BODY_PATHS } from "./body-path-presets.js";
 import { BODY_NEON } from "./body-neon-presets.js";
 import { BODY_TRAILS } from "./body-trail-presets.js";
@@ -254,13 +269,28 @@ export const PORTRAIT_PROFILES = [
 	...BODY_WAVES,
 	...PORTRAIT_DEPTH,
 	...PORTRAIT_BOKEH,
+	...PORTRAIT_RELIGHT,
 	...PORTRAIT_LIGHTNING,
+	...PORTRAIT_THUNDER,
+	...PORTRAIT_FLASH_ZOOM,
+	...PORTRAIT_GLITTER_FALL,
+	...PORTRAIT_BEAM_SHAKE,
+	...PORTRAIT_DISPERSION,
 	...PORTRAIT_ANGELS,
 	...PORTRAIT_SCANS,
 	...PORTRAIT_ARCS,
 	...BODY_GEOMETRY,
 	...PORTRAIT_NEONS,
 	...BODY_ELECTRICS,
+	BODY_BREAKOUT,
+	MOTION_ECHO,
+	DOODLE,
+	IXUS,
+	COLOR_CYCLE,
+	LIGHT_SCAN,
+	AUDIO_CURTAIN,
+	PETALS,
+	AUDIO_PARTICLES,
 	...BODY_PATHS,
 	...BODY_NEON,
 	...BODY_TRAILS,
