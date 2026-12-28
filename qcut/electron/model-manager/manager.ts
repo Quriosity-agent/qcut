@@ -68,10 +68,15 @@ export function packEntries({
 		case "effect-focus":
 		case "effect-body":
 			return models.filter(({ group }) => group === feature);
+		case "effect-head":
 		case "effect-face":
 			return [
 				...models.filter(({ group }) => group === feature),
-				...registry.support.filter(({ id }) => id === "effect-camera"),
+				...registry.support.filter(
+					({ id }) =>
+						id ===
+						(feature === "effect-head" ? "effect-head-mean" : "effect-camera")
+				),
 			];
 		case "filter-scenes":
 			return [
@@ -148,6 +153,7 @@ export function ensureFeature({
 		"effect-fitting": 1,
 		"effect-dense-fitting": 1,
 		"effect-avatar": 1,
+		"effect-head": 2,
 		"effect-matte": 1,
 		"effect-body": 2,
 	};
