@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 29297,
-			"sha256": "ddc58e672f0081687103113c85c17a3af3cca0ae854932b9bcf4490b83f16d2d"
+			"bytes": 29680,
+			"sha256": "54d438e8822b112eb473936776606be67aa046f4da3f855ef1ccb1816861b19f"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -3039,8 +3039,8 @@
 		},
 		{
 			"path": "research/effect_expression.py",
-			"bytes": 5021,
-			"sha256": "2def0e5f674a073fdd039686d8f12332f6e49fec28352cf878dc21b9220e408a"
+			"bytes": 5242,
+			"sha256": "bc8d0bc5bec3de1789ec468dc1e3832a7bd172f2ba167643f8712fde0ee70cc3"
 		},
 		{
 			"path": "research/effect_iris.py",
@@ -3124,8 +3124,8 @@
 		},
 		{
 			"path": "research/effect_portrait_attributes.py",
-			"bytes": 4752,
-			"sha256": "5612350de0d16dabccf28d89851b7dd221d48aed2fad7f4a93a5c66982485616"
+			"bytes": 4959,
+			"sha256": "bebbce349fa3ce2d6c780b56082d17a0f8504df257bf9e4de7de31321eebe23e"
 		},
 		{
 			"path": "research/effect_portrait_flow.py",
@@ -3161,6 +3161,16 @@
 			"path": "research/tests/test_effect_doodle_worker.py",
 			"bytes": 4570,
 			"sha256": "cd839d2f9f33404feaeae34956a8388dbc5866294ad9e71697ca835c672889fd"
+		},
+		{
+			"path": "research/effect_makeup_styles.py",
+			"bytes": 2236,
+			"sha256": "ccf2e28694e91fd88174abb92183885ca7c0fca298008c0986516dce9355040f"
+		},
+		{
+			"path": "research/tests/test_effect_makeup_styles.py",
+			"bytes": 3973,
+			"sha256": "cfade43696b07713f01607a1ffe563aae778497964dd26194580475d10f89058"
 		}
 	],
 	"importPatches": [
@@ -4527,6 +4537,16 @@
 				"research/tests/test_effect_doodle_worker.py"
 			],
 			"reason": "Run doodle inference in the independent effect worker"
+		},
+		{
+			"files": [
+				"research/effect_makeup_styles.py",
+				"research/effect_portrait_attributes.py",
+				"research/effect_expression.py",
+				"research/effect_face_worker.py",
+				"research/tests/test_effect_makeup_styles.py"
+			],
+			"reason": "Keep makeup materials bound to tracked subjects across expression and booth captures"
 		}
 	],
 	"sourceWorkingTreeStatus": [
