@@ -6,6 +6,7 @@ import {
 	readdir,
 	rm,
 	symlink,
+	utimes,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -189,6 +190,41 @@ describe("AI Studio project sync", () => {
 		expect(await readFile(join(directory, "subtitles/test.srt"), "utf8")).toBe(
 			"subtitle"
 		);
+	});
+
+	it("serializes and coalesces a manual verification requested during a running pull", async () => {
+		const { send, wait, run, result } = await setup();
+		let finish = () => {};
+		run.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = () => resolve([result]);
+				})
+		);
+		const initial = send("bind");
+		await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+		const manual = send("now");
+		expect(manual.syncId).not.toBe(initial.syncId);
+		expect(send("now").syncId).toBe(manual.syncId);
+		expect(run.mock.calls[0][0].signal?.aborted).toBe(false);
+		expect(run).toHaveBeenCalledTimes(1);
+		finish();
+		expect((await wait("ready")).syncId).toBe(manual.syncId);
+		expect(run).toHaveBeenCalledTimes(2);
+		expect(run.mock.calls[1][0].args).toContain("--verify");
+	});
+
+	it("detects a same-size local change made while the editor acknowledges an import", async () => {
+		const { send, wait, acknowledge } = await setup();
+		acknowledge.mockImplementationOnce(async ({ path }) => {
+			await writeFile(path, "local");
+			await utimes(path, 1_000_000, 1_000_000);
+		});
+		send("bind");
+		await wait("ready");
+		send("now");
+		expect(await wait("partial")).toMatchObject({ issues: 1, imported: 0 });
+		expect(acknowledge).toHaveBeenCalledTimes(1);
 	});
 
 	it("recovers after a network failure, pauses across reload and only polls the selected project", async () => {
