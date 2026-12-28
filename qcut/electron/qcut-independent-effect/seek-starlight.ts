@@ -7,6 +7,7 @@ import {
 	type LayerSession,
 } from "./layer-session.js";
 import { fragment, materialStages } from "./seek-graph.js";
+import { lightingRayAxis } from "./lighting-rays.js";
 import { screenParams } from "./seek-edge-pass.js";
 import { readCurveSet } from "./animation-curves.js";
 import { apertureControls } from "./layer-flight-viewport.js";
@@ -292,31 +293,20 @@ export function zoomGraph(settings: Settings) {
 	}).replace("texture2D(u_skinMask, vec2(v_uv.x, 1.0 - v_uv.y)).w", "0.");
 	let result = layer;
 	for (const [i, bytes] of [softX, softY].entries()) {
-		const source = fragment({ bytes, replace: { u_blurAdjust: "qClock.x" } });
-		let slab = flare;
-		const inputs: Record<string, number> = {
+		const inputs = {
 			u_oriInputTex: result,
 			u_bgFilter: -2,
 			u_skinFilter: -2,
+			...lightingRayAxis({
+				graph,
+				width,
+				height,
+				bytes,
+				flare,
+				prefix: "u_",
+				spread: (f) => Math.fround(clock(f).size) * blurGain,
+			}),
 		};
-		for (const [k, scale] of [0.5, 0.4, 0.3, 0.25, 0.2, 0.2].entries()) {
-			const size = {
-				width: Math.max(1, Math.floor(width * scale)),
-				height: Math.max(1, Math.floor(height * scale)),
-			};
-			slab = graph.stage({
-				...size,
-				source,
-				inputs: { u_inputImageTexture: slab },
-				uniforms: {
-					u_blurIns: 1 + 0.5 * Math.floor(k / 2),
-					u_blurRadius: 2 ** (k + 1),
-					u_ScreenParams: screenParams(size),
-				},
-				clock: (f) => [Math.fround(clock(f).size) * blurGain],
-			});
-			inputs["u_inputTex" + k] = slab;
-		}
 		result = graph.stage({
 			...(i ? dim : {}),
 			source: combine,
