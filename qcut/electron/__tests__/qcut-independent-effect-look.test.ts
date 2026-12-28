@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { smokePlacement } from "../qcut-independent-effect/face-look-lenses.js";
-import { lookAtlas } from "../qcut-independent-effect/face-look-profile.js";
+import {
+	lookAtlas,
+	lookProjection,
+} from "../qcut-independent-effect/face-look-profile.js";
 import { lookAssets } from "../qcut-independent-effect/face-look.js";
 import { HEART_LOOK } from "../qcut-independent-effect/face-look-heart.js";
 import { VAMPIRE_LOOK } from "../qcut-independent-effect/face-look-vampire.js";
@@ -48,6 +51,31 @@ describe("Tracked portrait looks", () => {
 			smokePlacement({ ...canvas, sample: { points, yaw: -0.5, pitch: 0 } })[0]
 		).toBeCloseTo(0.39);
 		expect(smokePlacement({ ...canvas, sample: null })).toEqual([0, 0, 0, 0]);
+	});
+	it("only requests cameras for looks with projected layers", () => {
+		expect(lookProjection({ profile: VAMPIRE_LOOK })).toBe("base");
+		expect(lookProjection({ profile: { layout: "angel" } })).toBe("sprite");
+		expect(lookProjection({ profile: HEART_LOOK })).toBeUndefined();
+		expect(lookProjection({ profile: { layout: "gothic" } })).toBeUndefined();
+	});
+
+	it("uses measured pitch and keeps the smoke plane in pixel aspect", () => {
+		const points = Array.from({ length: 106 }, () => ({ x: 250, y: 500 }));
+		points[46].y = 360;
+		const canvas = { width: 540, height: 960 };
+		const [x, y, u, v] = smokePlacement({
+			...canvas,
+			sample: { points, yaw: 0, pitch: Math.PI / 6 },
+		});
+		expect(x).toBeCloseTo(250 / 540);
+		expect(y).toBeCloseTo((500 - (0.55 * 260) / 0.263) / 960, 8);
+		expect(u).toBeCloseTo(v, 8);
+		expect(() =>
+			smokePlacement({ ...canvas, sample: { points, yaw: 0 } })
+		).toThrow(/pose/);
+		expect(() =>
+			smokePlacement({ ...canvas, sample: { points, pitch: 0 } })
+		).toThrow(/pose/);
 	});
 	it("retains each extra image after allocating the common makeup slots", () => {
 		const data = VAMPIRE_LOOK.images.map((_, i) => i);
