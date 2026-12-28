@@ -1,3 +1,4 @@
+import { makeupMaterial } from "./makeup-material.js";
 import { kiraSurface, openKiraPoints } from "./face-kira-points.js";
 import { angelHalo, angelLook, gothicLook } from "./face-look-glitter.js";
 import { packedMatte } from "./face-sprite-stream.js";
@@ -25,7 +26,7 @@ import { type LookProfile, lookAtlas } from "./face-look-profile.js";
 const layoutSizes = {
 	heart: [5, 12, 1],
 	vampire: [9, 11, 2],
-	gothic: [9, 13, 0],
+	gothic: [10, 13, 0],
 	angel: [13, 14, 0],
 };
 export async function lookAssets({
@@ -85,18 +86,26 @@ export function lookGraph(draw: LookDraw) {
 	const vampire = layout === "vampire";
 	const angel = layout === "angel";
 	const gothic = layout === "gothic";
-	const opacity = angel ? (values[4] ?? 0.9) : heart ? (values[1] ?? 0.5) : 1;
+	const opacity = angel
+		? (values[4] ?? 0.9)
+		: heart
+			? (values[1] ?? 0.5)
+			: vampire
+				? 0.8
+				: 1;
 	const palette = vampire ? -8 : gothic ? -5 : -6;
 	const base = angel
 		? angelHalo(draw)
 		: gothic
-			? gothicLook(draw)
+			? 0
 			: graph.stage({
 					source: faceLut,
 					inputs: { base: 0, palette },
 					uniforms: { strength: values[2] ?? (heart ? 0.5 : 1) },
 				});
+	const material = gothic ? makeupMaterial({ layout }) : undefined;
 	const makeup = makeupAtlasLayer({
+		material,
 		graph,
 		width,
 		height,
@@ -116,6 +125,7 @@ export function lookGraph(draw: LookDraw) {
 				width,
 				height,
 				geometry: assets.pupils,
+				weights: material?.iris,
 				base: makeup.base,
 				eyes: -1,
 				pupils: -3,
@@ -132,11 +142,12 @@ export function lookGraph(draw: LookDraw) {
 				base: sceneFxaa({ graph, source: face, width, height }),
 			})
 		: gothic
-			? face
+			? gothicLook({ ...draw, base: face })
 			: heart
 				? heartIris({ ...draw, base: face })
 				: vampireLook({ ...draw, base: face });
-	if (!angel) sceneFxaa({ graph, source: last, width, height, underlay: 0 });
+	if (!angel && !gothic)
+		sceneFxaa({ graph, source: last, width, height, underlay: 0 });
 	return makeup.update;
 }
 
@@ -229,7 +240,7 @@ export async function openLook({
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
 			camera = sample?.camera;
-			update({ surface: sample?.maskSurface });
+			update({ surface: sample?.maskSurface, styles: sample?.makeupStyles });
 			if (profile.requiresMatte)
 				position = smokePlacement({ sample, width, height });
 			const spots = findStars?.({ input });
