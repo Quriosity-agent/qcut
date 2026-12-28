@@ -1,3 +1,4 @@
+import { CAMERA_BYTES, decodeLandmarks } from "./effect-landmarks.js";
 import { dirname, join } from "node:path";
 import { lstatSync } from "node:fs";
 import { decodeFitting, fittingBytes, fittingPaths } from "./fitting-stream.js";
@@ -10,13 +11,35 @@ const eyeEnd = fittingBytes + meshLayout({ eyes: true }).packetBytes;
 const pupilEnd = eyeEnd + pupilSurface.width * 4;
 export const expressionBytes = pupilEnd + 12 * 4;
 
-export function expressionPaths({ legacy = false }: { legacy?: boolean } = {}) {
+interface CaptureOptions {
+	legacy?: boolean;
+	projection?: "base" | "sprite" | "vertical";
+}
+export function expressionPaths({
+	legacy = false,
+	projection,
+}: CaptureOptions = {}) {
 	const paths = fittingPaths({ expression: !legacy });
 	if (!paths) return;
 	const iris = pupilFiles(paths);
 	const script = join(dirname(paths.script), "effect_expression.py");
 	if (!iris || !lstatSync(script, { throwIfNoEntry: false })?.isFile()) return;
-	return { ...paths, script, files: [...paths.files, paths.script, ...iris] };
+	const camera = projection
+		? ["effect_face_camera.py", "effect_face_epnp.py"].map((name) =>
+				join(dirname(script), name)
+			)
+		: [];
+	if (
+		!camera.every((file) =>
+			lstatSync(file, { throwIfNoEntry: false })?.isFile()
+		)
+	)
+		return;
+	return {
+		...paths,
+		script,
+		files: [...paths.files, paths.script, ...iris, ...camera],
+	};
 }
 
 export function decodeExpression({
@@ -57,18 +80,36 @@ export function decodeExpression({
 	};
 }
 
+export function decodeExpressionCamera({
+	bytes,
+}: {
+	bytes: Buffer;
+}): FacePropSample | null {
+	if (bytes.length !== expressionBytes + CAMERA_BYTES)
+		throw new Error("Unexpected expression camera size.");
+	const sample = decodeExpression({
+		bytes: bytes.subarray(0, expressionBytes),
+	});
+	const pose = decodeLandmarks({ bytes: bytes.subarray(expressionBytes) });
+	if (!sample && !pose) return null;
+	if (!sample || !pose) throw new Error("Inconsistent expression camera.");
+	const { points, ...camera } = pose;
+	return { ...sample, ...camera, landmarks: points };
+}
 export function startExpression({
 	width,
 	height,
 	signal,
 	legacy = false,
-}: {
+	projection,
+	cameraLibrary,
+}: CaptureOptions & {
 	width: number;
 	height: number;
 	signal: AbortSignal;
-	legacy?: boolean;
+	cameraLibrary?: string;
 }) {
-	const resolved = expressionPaths({ legacy });
+	const resolved = expressionPaths({ legacy, projection });
 	if (!resolved)
 		throw new Error(
 			"Install the matching face fitting pack and iris runtime in Model Manager."
@@ -80,7 +121,9 @@ export function startExpression({
 		signal,
 		detail: true,
 		mesh: true,
-		packetSize: expressionBytes,
-		decode: decodeExpression,
+		projection,
+		cameraLibrary,
+		packetSize: projection ? expressionBytes + CAMERA_BYTES : expressionBytes,
+		decode: projection ? decodeExpressionCamera : decodeExpression,
 	});
 }
