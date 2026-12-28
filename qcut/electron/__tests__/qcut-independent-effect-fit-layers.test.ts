@@ -2,7 +2,11 @@
 import { describe, it, expect } from "vitest";
 import { CAMERA_BYTES } from "../qcut-independent-effect/effect-landmarks.js";
 import { fitSurface } from "../qcut-independent-effect/fitting-stream.js";
-import { decodeFitCamera } from "../qcut-independent-effect/face-fit-camera.js";
+import { meshLayout } from "../qcut-independent-effect/tint-surface.js";
+import {
+	decodeFitCamera,
+	decodeFitCrowd,
+} from "../qcut-independent-effect/face-fit-camera.js";
 import {
 	fittedLayersGraph,
 	fittedPlacements,
@@ -35,6 +39,33 @@ function rig() {
 }
 
 describe("tracked face paint and animated planes", () => {
+	it("keeps three fitted subjects and allows up to five mask slots", () => {
+		const fitted = surface();
+		const mask = Buffer.alloc(meshLayout({ crowd: true }).packetBytes);
+		mask.writeFloatLE(4);
+		const pose = fitted.subarray(0, CAMERA_BYTES);
+		const vertices = fitted.subarray(CAMERA_BYTES);
+		const bytes = Buffer.concat([
+			pose,
+			pose,
+			pose,
+			vertices,
+			Buffer.alloc(vertices.length),
+			vertices,
+			mask,
+		]);
+		const frame = decodeFitCrowd({ bytes });
+		expect(frame?.peers).toHaveLength(2);
+		expect(frame?.peers?.[0].fitted).toBeUndefined();
+		expect(frame?.peers?.[1].fitted?.positions).toEqual(vertices);
+		expect(frame?.maskSurface?.length).toBe(mask.length - 4);
+		bytes.writeFloatLE(2, bytes.length - mask.length);
+		expect(() => decodeFitCrowd({ bytes })).toThrow(/masks/);
+		expect(() => decodeFitCrowd({ bytes: bytes.subarray(1) })).toThrow(
+			/packet/
+		);
+		expect(decodeFitCrowd({ bytes: bytes.fill(0) })).toBeNull();
+	});
 	it("preserves a valid pose during a missing fit and clears both on loss", () => {
 		const bytes = surface();
 		expect(decodeFitCamera({ bytes })?.fitted?.positions.readFloatLE(12)).toBe(
