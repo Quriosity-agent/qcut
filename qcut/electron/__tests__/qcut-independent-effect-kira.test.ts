@@ -1,3 +1,4 @@
+import { butterflyGlitter } from "../qcut-independent-effect/face-kira-butterfly.js";
 import {
 	bubbleGlitter,
 	bubbleGrid,
@@ -90,6 +91,7 @@ describe("Kira point atlas", () => {
 
 describe("Kira materials", () => {
 	for (const [layout, render] of [
+		["kira-butterfly", butterflyGlitter],
 		["kira-fish", fishGlitter],
 		["kira-gold", goldGlitter],
 		["kira-love", loveGlitter],
@@ -125,6 +127,21 @@ describe("Kira materials", () => {
 				timing({ seconds: 1 }).readFloatLE((particles?.clockSlot ?? 0) * 32)
 			).toBe(160);
 			const final = graph.passes.at(-1);
+			if (layout === "kira-butterfly") {
+				expect(final?.inputs._MainTex).toBe(-10);
+				expect(final?.uniforms.size).toEqual([0.75, 1]);
+				expect(particles?.source).toContain("weight_kira<=.0005");
+				expect(particles?.uniforms.numberIntensity).toBeCloseTo(0.7);
+				expect(profile.streams[0]).toMatchObject({
+					fps: 30,
+					strips: [{ frames: 21, digits: 3, startIndex: 0 }],
+				});
+				const grain = graph.passes.find((p) => p.inputs.grain_texture === -6);
+				expect(grain?.uniforms).toMatchObject({
+					random_x1: 0.17,
+					random_y1: 0.56,
+				});
+			}
 			if (layout === "kira-gold") {
 				expect(final?.inputs.u_src0).toBe(-10);
 				expect(final?.uniforms.u_angle).toBe(90);
