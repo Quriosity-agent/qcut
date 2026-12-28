@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { type AssetPreference, groupAssets } from "./asset-groups.js";
 import {
 	type AssetRow,
@@ -7,6 +8,7 @@ import {
 import {
 	createItemFinder,
 	createMediaResolver,
+	isUnchanged,
 	type LocalMedia,
 } from "./asset-media.js";
 import { readPreferences, writePreference } from "./asset-preferences.js";
@@ -212,6 +214,17 @@ export function createStudioAssets({
 				nodeId: request.nodeId,
 				assetId: request.assetId,
 			});
+			const chosen = media.get(preference.sha256);
+			if (
+				!chosen ||
+				!isUnchanged({
+					path: join(manifest.media, chosen.name),
+					stamp: chosen.stamp,
+				})
+			)
+				throw new Error(
+					"The media file changed during the request. Nothing was saved. Try again."
+				);
 			withoutDetails({
 				work: () =>
 					writePreference({ ...scope, nodeId: request.nodeId, preference }),
