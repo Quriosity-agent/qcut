@@ -2904,8 +2904,8 @@
 		},
 		{
 			"path": "research/effect_body_pose.py",
-			"bytes": 10066,
-			"sha256": "6aeb1d8a98ec567920ea3c60fa41c7cc59df8554b92b9d639dad74cd2bda3e90"
+			"bytes": 10162,
+			"sha256": "2b0432235c339f0bfe4084673c84ef38ff8debd8eda2b628b1617b3d7e303e66"
 		},
 		{
 			"path": "research/effect_body_worker.py",
@@ -2914,8 +2914,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_body_pose.py",
-			"bytes": 17117,
-			"sha256": "d15ccf257bef05e4c79021a4ec479e55ccd15094e0a9f20e0d937e9dc373140e"
+			"bytes": 18424,
+			"sha256": "6228f923667ca145320c1ceb89c7adff3080567395d2c6ff194cda73e3648248"
 		},
 		{
 			"path": "research/effect_mesh.py",
