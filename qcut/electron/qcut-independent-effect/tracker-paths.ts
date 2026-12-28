@@ -13,8 +13,10 @@ interface TrackerOptions {
 		| "effect-mesh"
 		| "effect-fitting"
 		| "effect-expression"
+		| "effect-baoman"
 		| "effect-dense-fitting"
 		| "effect-depth"
+		| "effect-portrait"
 		| "effect-head"
 		| "effect-avatar";
 }
@@ -62,6 +64,7 @@ export function trackerScript({
 		| "effect_face_worker"
 		| "effect_motion_worker"
 		| "effect_depth_worker"
+		| "effect_segment_worker"
 		| "effect_head_worker"
 		| "effect_orbit_worker";
 }) {
