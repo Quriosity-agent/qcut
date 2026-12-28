@@ -5,6 +5,7 @@ import sys
 import cv2
 import numpy as np
 
+from algorithm_frame import flow_luma
 from effect_mask_network import load_mask_network
 from effect_face_worker import effect_algorithm_size, serve, validate_size
 
@@ -59,7 +60,7 @@ class DepthTracker:
         if target != (width, height):
             source = cv2.resize(source, target, interpolation=cv2.INTER_LINEAR)
         rgb = cv2.resize(source, self.size, interpolation=cv2.INTER_NEAREST)
-        gray = ((rgb.astype(np.int32) @ [77, 150, 29]) >> 8).astype(np.uint8)
+        gray = flow_luma(image=rgb)
         raw = self.predict(rgb=rgb)
         if raw.shape != gray.shape or not np.isfinite(raw).all():
             raise ValueError("invalid disparity plane")
