@@ -262,7 +262,9 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 			},
 			{
 				feature: "effect-portrait",
-				name: zh ? "特效人像分割 v16" : "Portrait Segmentation v16 for Effects",
+				name: zh
+					? "特效人像分割 v16、人体分区和补光"
+					: "Portrait Segmentation v16, Parsing and Relighting for Effects",
 			},
 			{
 				feature: "effect-matte",
