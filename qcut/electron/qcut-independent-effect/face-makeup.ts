@@ -1,3 +1,17 @@
+import { pupilSurface } from "./face-pupil.js";
+import {
+	boothAssets,
+	boothFinish,
+	boothStreams,
+	type BoothSpec,
+} from "./face-booth.js";
+import {
+	boothContour,
+	boothDistortion,
+	boothPaint,
+	boothPixels,
+	decodeBoothArt,
+} from "./face-booth-paint.js";
 import { contourPass, contourTexture } from "./panel-contour.js";
 import {
 	layerGraph,
@@ -39,6 +53,7 @@ export interface EyeMakeupProfile
 	mask: EffectAsset;
 	eye: EffectAsset;
 	script: EffectAsset;
+	booth?: BoothSpec;
 	sticker?: EffectAsset;
 	controller?: EffectAsset;
 	images: readonly Art[];
@@ -51,6 +66,7 @@ export async function eyeMakeupAssets({
 	profile: EyeMakeupProfile;
 	signal?: AbortSignal;
 }) {
+	const extra = profile.booth;
 	const [files, warp] = await Promise.all([
 		readEffectAssets({
 			profile,
@@ -60,6 +76,14 @@ export async function eyeMakeupAssets({
 				profile.eye,
 				profile.script,
 				...profile.images,
+				...(extra
+					? [
+							extra.scene,
+							extra.controller,
+							...extra.shaders,
+							...extra.pupilMeshes,
+						]
+					: []),
 				...(profile.sticker && profile.controller
 					? [profile.sticker, profile.controller]
 					: []),
@@ -85,6 +109,10 @@ export async function eyeMakeupAssets({
 		warp,
 		placement,
 		images: files.slice(3, end),
+		booth: extra
+			? boothAssets({ spec: extra, files: files.slice(end) })
+			: undefined,
+		art: profile.images,
 		mask: faceGeometry({ bytes: files[0], crowd: true }),
 		eye: faceGeometry({ bytes: files[1], eyes: true }),
 	};
@@ -210,30 +238,47 @@ export function eyeMakeupGraph({
 }: Options & { assets: Assets }) {
 	const graph = layerGraph({ width, height });
 	const opacity = values[0] ?? 0.8;
-	const sticker = values[1] ?? 0.6;
-	if (![opacity, sticker].every((n) => n >= 0 && n <= 1))
+	const mix = values[1] ?? (assets.booth ? 0.8 : 0.6);
+	if (![opacity, mix].every((n) => n >= 0 && n <= 1))
 		throw new RangeError("Invalid makeup intensity.");
 	const start = assets.placement ? -6 : -5;
-	const iris = paint({
-		graph,
-		width,
-		height,
-		geometry: assets.eye,
-		eye: true,
-		source: 0,
-		opacity,
-		images: [start],
-	});
-	const makeup = paint({
-		graph,
-		width,
-		height,
-		geometry: assets.mask,
-		eye: false,
-		source: iris,
-		opacity,
-		images: assets.images.slice(1).map((_, i) => start - i - 1),
-	});
+	const iris = assets.booth
+		? 0
+		: paint({
+				graph,
+				width,
+				height,
+				geometry: assets.eye,
+				eye: true,
+				source: 0,
+				opacity,
+				images: [start],
+			});
+	const distortion = assets.booth ? (values[4] ?? 0.7) : 1;
+	const color = assets.booth
+		? boothPaint({
+				graph,
+				width,
+				height,
+				images: assets.art,
+				eye: assets.eye,
+				mask: assets.mask,
+				opacity: mix,
+				pupil: assets.booth.pupil,
+			})
+		: undefined;
+	const makeup =
+		color?.base ??
+		paint({
+			graph,
+			width,
+			height,
+			geometry: assets.mask,
+			eye: false,
+			source: iris,
+			opacity,
+			images: assets.images.slice(1).map((_, i) => start - i - 1),
+		});
 	if (!assets.warp.contour) throw new Error("Missing makeup contour.");
 	const contour = contourPass({
 		graph,
@@ -252,13 +297,26 @@ export function eyeMakeupGraph({
 		source: contour.output,
 		surface: -3,
 		...assets.warp,
+		actions: assets.booth
+			? boothDistortion({ actions: assets.warp.actions, distortion })
+			: assets.warp.actions,
 	});
+	const attach = assets.booth
+		? boothFinish({
+				graph,
+				source: warp.output,
+				width,
+				height,
+				assets: assets.booth,
+				values,
+			})
+		: undefined;
 	const blank = Array<number>(9).fill(0);
 	let plane: readonly number[] = blank;
 	if (assets.placement)
 		graph.stage({
 			inputs: { base: warp.output, art: -5 },
-			uniforms: { sticker },
+			uniforms: { sticker: mix },
 			samples: [{ name: "rows", width: 3, count: 3, sample: () => plane }],
 			source: layerShader({
 				body: `
@@ -284,6 +342,8 @@ void main(){
 		sample: FacePropSample | null;
 		seconds: number;
 	}) {
+		attach?.({ sample });
+		color?.update({ surface: sample?.maskSurface });
 		plane =
 			sample?.camera && assets.placement && seconds >= 2 / 30
 				? projectFacePlane({
@@ -296,7 +356,7 @@ void main(){
 				: blank;
 		return {
 			distortion: warp.encode({ sample }),
-			contour: contour.encode({ sample }),
+			contour: boothContour({ buffer: contour.encode({ sample }), distortion }),
 		};
 	}
 	return { graph, update };
@@ -320,16 +380,42 @@ export async function openEyeMakeup({
 	const [file, assets, streams] = await Promise.all([
 		lumiBinary(),
 		eyeMakeupAssets({ profile, signal }),
-		openTextureSequences({ profile, width, height, signal }),
+		openTextureSequences({
+			profile: profile.booth
+				? {
+						...profile,
+						streams: boothStreams({ streams: profile.streams, width, height }),
+					}
+				: profile,
+			width,
+			height,
+			signal,
+		}),
 	]);
-	if (!assets || !!profile.sticker !== !!streams)
+	if (!assets || !!(profile.sticker || profile.booth) !== !!streams)
 		throw new Error("Missing eye makeup assets.");
 	const { graph, update } = eyeMakeupGraph({ width, height, values, assets });
 	const pixels = await Promise.all(
 		profile.images.map((image, i) =>
-			decodeArt({ bytes: assets.images[i], image, signal })
+			(profile.booth ? decodeBoothArt : decodeArt)({
+				bytes: assets.images[i],
+				image,
+				signal,
+			})
 		)
 	);
+	const art = profile.booth
+		? boothPixels({ images: profile.images, pixels })
+		: {
+				textures: profile.images.map(({ width, height }) => ({
+					width,
+					height,
+				})),
+				pixels,
+			};
+	const blankPupil = profile.booth
+		? Buffer.alloc(pupilSurface.width * 4)
+		: undefined;
 	const emptyEyes = Buffer.alloc(eyeSurface.width * 4);
 	const emptyMask = Buffer.alloc(crowdSurface.width * 4);
 	return openFrameWorker({
@@ -344,13 +430,14 @@ export async function openEyeMakeup({
 				{ ...liquifySurface, height: 2 },
 				{ ...contourTexture, height: 1 },
 				...(streams?.textures ?? []),
-				...profile.images.map(({ width, height }) => ({ width, height })),
+				...(profile.booth ? [pupilSurface] : []),
+				...art.textures,
 			],
 			passes: graph.passes,
 			clockSlots: graph.clockSlots,
 			extendedClock: true,
 		},
-		pixels: [...pixels, ...graph.geometry],
+		pixels: [...art.pixels, ...graph.geometry],
 		prepare: async ({ input, seconds, duration }) => {
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
@@ -361,7 +448,7 @@ export async function openEyeMakeup({
 			const { distortion, contour } = update({ sample, seconds });
 			const timing = graph.timing({ seconds, duration, time: seconds });
 			const sticker = await streams?.prepare({
-				seconds: Math.max(seconds - 2 / 30, 0),
+				seconds: profile.booth ? seconds : Math.max(seconds - 2 / 30, 0),
 				timing,
 			});
 			return [
@@ -375,6 +462,9 @@ export async function openEyeMakeup({
 				Buffer.of(1),
 				contour,
 				...(sticker?.slice(1) ?? []),
+				...(blankPupil
+					? [Buffer.of(1), sample?.pupilSurface ?? blankPupil]
+					: []),
 			];
 		},
 	});
