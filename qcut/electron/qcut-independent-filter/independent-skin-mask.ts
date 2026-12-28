@@ -126,6 +126,7 @@ export function startSkinWorker({
 		| "v50"
 		| "portrait"
 		| "portrait-v16"
+		| "portrait-relight"
 		| "portrait-video"
 		| "portrait-binary"
 		| "portrait-region"
@@ -156,6 +157,7 @@ export function startSkinWorker({
 	const silhouette =
 		backend === "portrait-region" ||
 		backend === "portrait-v16" ||
+		backend === "portrait-relight" ||
 		backend === "portrait-binary";
 	if (silhouette && short !== 128)
 		throw new RangeError("Expected a 128 silhouette blit.");
