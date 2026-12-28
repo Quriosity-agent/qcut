@@ -1,3 +1,4 @@
+import { lookProjection } from "./face-look-profile.js";
 import { needsMakeupStyles, makeupStyleRoot } from "./makeup-style-stream.js";
 import { portraitAssets, openPortraitFlow } from "./portrait-transfer.js";
 import { portraitFlowPaths } from "./portrait-transfer-stream.js";
@@ -173,9 +174,7 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 			}
 			if (profile.kind === "face-look") {
 				if (
-					!expressionPaths(
-						profile.layout === "angel" ? { projection: "sprite" } : {}
-					) ||
+					!expressionPaths({ projection: lookProjection({ profile }) }) ||
 					!(await lookAssets({ profile, signal: selection.signal })) ||
 					!(await hasTextureSequences({ profile }))
 				)
