@@ -3,7 +3,9 @@ import { dirname, join } from "node:path";
 import { lstatSync } from "node:fs";
 import { CAMERA_BYTES, decodeLandmarks } from "./effect-landmarks.js";
 import { fittingPaths, fitSurface } from "./fitting-stream.js";
-import { startCapture } from "./focus-stream.js";
+import { decodeMesh, startCapture } from "./focus-stream.js";
+import type { FacePropSample } from "./face-prop-transform.js";
+import { meshLayout, vertexCount } from "./tint-surface.js";
 
 const packetSize = CAMERA_BYTES + fitSurface.width * fitSurface.height * 4;
 
@@ -45,16 +47,49 @@ export function decodeFitCamera({ bytes }: { bytes: Buffer }) {
 	return { ...sample, fitted: { positions, mouth: Buffer.alloc(0) } };
 }
 
+const slots = 3;
+const maskStart = slots * packetSize;
+const crowdBytes = maskStart + meshLayout({ crowd: true }).packetBytes;
+
+export function decodeFitCrowd({
+	bytes,
+}: {
+	bytes: Buffer;
+}): FacePropSample | null {
+	if (bytes.length !== crowdBytes)
+		throw new Error("Unexpected fitted crowd packet.");
+	const mesh = decodeMesh({ bytes: bytes.subarray(maskStart), crowd: true });
+	const count = mesh ? mesh.points.length / vertexCount : 0;
+	const subjects: FacePropSample[] = [];
+	for (let i = 0; i < slots; i++) {
+		const camera = bytes.subarray(i * CAMERA_BYTES, (i + 1) * CAMERA_BYTES);
+		const size = packetSize - CAMERA_BYTES;
+		const start = slots * CAMERA_BYTES + i * size;
+		const fitted = bytes.subarray(start, start + size);
+		const sample = decodeFitCamera({ bytes: Buffer.concat([camera, fitted]) });
+		if (!!sample !== i < count) throw new Error("Inconsistent fitted masks.");
+		if (sample) subjects.push(sample);
+	}
+	if (!subjects.length) return null;
+	return {
+		...subjects[0],
+		peers: subjects.slice(1),
+		maskSurface: bytes.subarray(maskStart + 4),
+	};
+}
+
 export function startFitCamera({
 	width,
 	height,
 	signal,
 	cameraLibrary,
+	crowd = false,
 }: {
 	width: number;
 	height: number;
 	signal: AbortSignal;
 	cameraLibrary?: string;
+	crowd?: boolean;
 }) {
 	const resolved = fitCameraPaths();
 	if (!resolved)
@@ -70,7 +105,8 @@ export function startFitCamera({
 		projection: "base",
 		detail: true,
 		mesh: true,
-		packetSize,
-		decode: decodeFitCamera,
+		crowd,
+		packetSize: crowd ? crowdBytes : packetSize,
+		decode: crowd ? decodeFitCrowd : decodeFitCamera,
 	});
 }
