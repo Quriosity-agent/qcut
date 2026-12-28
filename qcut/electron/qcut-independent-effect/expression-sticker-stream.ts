@@ -1,3 +1,4 @@
+import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
 import {
 	panelMeshBytes,
 	panelResources,
@@ -34,6 +35,8 @@ export function expressionStickerPaths({
 }: {
 	profile: ExpressionStickerProfile;
 }) {
+	const packageRoot = qcutManagedEffectPackageRoot();
+	if (!packageRoot) return;
 	const resolved = expressionPaths({ projection: "vertical" });
 	if (!resolved) return;
 	const root = managedTrackerRoot({ feature: "effect-head" });
@@ -62,7 +65,10 @@ export function expressionStickerPaths({
 	}
 	const contour = panelResources({ root: resolved.root });
 	if (!contour) return;
-	const scene = contourScene({ profile: { ...profile, kind: "face-liquify" } });
+	const scene = contourScene({
+		root: packageRoot,
+		profile: { ...profile, kind: "face-liquify" },
+	});
 	files.push(
 		...contour,
 		join(resolved.root, "features-corners-v1.npz"),
