@@ -45,6 +45,7 @@ export function expressionStickerPaths({
 		script,
 		join(base, "effect_head.py"),
 		join(base, "effect_baoman.py"),
+		join(base, "effect_style_session.py"),
 		...trackerFiles({ feature: "effect-head" }).map(({ name }) =>
 			join(root, name)
 		),
