@@ -13,6 +13,7 @@ interface TrackerOptions {
 		| "effect-mesh"
 		| "effect-fitting"
 		| "effect-dense-fitting"
+		| "effect-head"
 		| "effect-avatar";
 }
 export function trackerFiles({ feature }: TrackerOptions) {
@@ -54,7 +55,7 @@ export function visionFileIdentity({ file }: { file: string }) {
 export function trackerScript({
 	name,
 }: {
-	name: "effect_body_worker" | "effect_face_worker";
+	name: "effect_body_worker" | "effect_face_worker" | "effect_head_worker";
 }) {
 	const resources = (process as NodeJS.Process & { resourcesPath?: string })
 		.resourcesPath;
