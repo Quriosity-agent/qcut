@@ -65,8 +65,8 @@ export function packEntries({
 		case "effect-depth":
 			return registry.support.filter(({ id }) => id === "effect-depth-network");
 		case "effect-portrait":
-			return registry.support.filter(
-				({ id }) => id === "effect-portrait-network"
+			return registry.support.filter(({ id }) =>
+				id.startsWith("effect-portrait-")
 			);
 		case "effect-matte":
 			return [lookup({ id: "onnx-9ae521e617" })];
@@ -163,7 +163,7 @@ export function ensureFeature({
 		"effect-avatar": 1,
 		"effect-head": 2,
 		"effect-depth": 1,
-		"effect-portrait": 1,
+		"effect-portrait": 4,
 		"effect-matte": 1,
 		"effect-body": 2,
 	};
