@@ -390,8 +390,8 @@
 		},
 		{
 			"path": "research/features_geometry.py",
-			"bytes": 6451,
-			"sha256": "d978a7cd8effe8c452b150668ac1cf2f5c315243b77b804a333d7ea604dd68ac",
+			"bytes": 6522,
+			"sha256": "5290fab769483e7e5e58e4cd847daecd71cc02e11e75efeb9ecf1eb301d51a71",
 			"sourceSha256": "d978a7cd8effe8c452b150668ac1cf2f5c315243b77b804a333d7ea604dd68ac"
 		},
 		{
@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 27625,
-			"sha256": "45bb9808d5281a2a45563da23e76c7dd954bf2d0197df7cdc2b7d6d023b65052"
+			"bytes": 28491,
+			"sha256": "51f0c656078a8ceb87fe5e4360c76e0ef81ee6fe338917ba1d0a14b93c132222"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2919,8 +2919,8 @@
 		},
 		{
 			"path": "research/effect_mesh.py",
-			"bytes": 4749,
-			"sha256": "945cdeda1223fc03d809e0b7f607e8d5656d617d30a07ecb76546fdcce05e314"
+			"bytes": 5100,
+			"sha256": "605186d43339360b0133480babbfc790a581cfcaa8dacd55ba2380afcf1d3339"
 		},
 		{
 			"path": "research/tests/test_effect_mesh.py",
@@ -2964,8 +2964,8 @@
 		},
 		{
 			"path": "research/effect_panel_mesh.py",
-			"bytes": 3978,
-			"sha256": "1c6247bb4348defae82986529ff22df11954c0b26d8f55845f913fc63c514e5b"
+			"bytes": 4643,
+			"sha256": "742ca75d47e9b059324a91ca991f0da1da46ea27057adc890d062fbddd2a9b80"
 		},
 		{
 			"path": "research/tests/test_effect_panel_mesh.py",
@@ -3021,6 +3021,21 @@
 			"path": "research/tests/test_effect_fitting_camera.py",
 			"bytes": 4334,
 			"sha256": "1b312c972d27962bbda3b006e5ab361b3b234974ce2062798058741141ef92e6"
+		},
+		{
+			"path": "research/effect_depth_worker.py",
+			"bytes": 3882,
+			"sha256": "294eaf411f1b63c83689ad96efd419d4e6ab926cfcea679845100cc2c1893bf5"
+		},
+		{
+			"path": "research/tests/test_effect_depth_worker.py",
+			"bytes": 4329,
+			"sha256": "1f7430bbd29b7028aef8da6fe79682d31b6eb746668edd93bc72cb0024804de7"
+		},
+		{
+			"path": "research/tests/test_effect_eye_makeup.py",
+			"bytes": 2352,
+			"sha256": "c99be7e7a2e331e16a5f4fcc41cb8fb401fc8294d63b0c8142eaad512f335172"
 		}
 	],
 	"importPatches": [
@@ -4282,6 +4297,23 @@
 				"research/tests/test_effect_fitting_camera.py"
 			],
 			"reason": "Carry identity-ordered camera and skin landmarks to the face print pass."
+		},
+		{
+			"files": [
+				"research/effect_depth_worker.py",
+				"research/tests/test_effect_depth_worker.py"
+			],
+			"reason": "Run fixed-point scene depth and transport recurrent depth between frames."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_mesh.py",
+				"research/effect_panel_mesh.py",
+				"research/features_geometry.py",
+				"research/tests/test_effect_eye_makeup.py"
+			],
+			"reason": "Pair eyelid and face vertices with the authored distortion surface in one pass."
 		}
 	],
 	"sourceWorkingTreeStatus": [
