@@ -128,17 +128,20 @@ def render(*, rgba, short, runtime, sequence=None, swing=False):
     return mask[::-1] if swing else mask
 
 
-def input_frames(*, reader):
+def input_frames(*, reader, allow_reset=False):
     while header := reader.read(HEADER.size):
         if len(header) != HEADER.size:
             raise ValueError("truncated filter header")
         width, height = HEADER.unpack(header)
+        if allow_reset and width == height == 0:
+            yield None
+            continue
         validate_size(width=width, height=height)
         data = reader.read(width * height * 4)
         if len(data) != width * height * 4:
             raise ValueError("truncated filter RGBA input")
-        rgba = np.frombuffer(data, np.uint8).reshape(height, width, 4)
-        yield rgba
+        yield np.frombuffer(data, np.uint8).reshape(height, width, 4)
+        del data
 
 
 def serve(*, reader, writer, short, runtime, backend="cpu", executor=None, swing=False, warm_swing=False):
