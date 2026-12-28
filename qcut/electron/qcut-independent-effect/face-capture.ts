@@ -63,7 +63,7 @@ export function facePlanes({
 	return planes;
 }
 
-export function localFaceUV({ slots }: { slots: 3 | 5 }) {
+export function localFaceUV({ slots }: { slots: 1 | 3 | 5 }) {
 	return `
 uniform vec3 planes[${slots * 3}];
 bool faceUV(int row,out vec2 uv){
