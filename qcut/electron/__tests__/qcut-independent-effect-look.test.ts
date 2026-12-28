@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { smokePlacement } from "../qcut-independent-effect/face-look-lenses.js";
 import {
 	lookAtlas,
+	lookImages,
 	lookProjection,
 } from "../qcut-independent-effect/face-look-profile.js";
 import { lookAssets } from "../qcut-independent-effect/face-look.js";
@@ -76,6 +77,30 @@ describe("Tracked portrait looks", () => {
 		expect(() =>
 			smokePlacement({ ...canvas, sample: { points, pitch: 0 } })
 		).toThrow(/pose/);
+	});
+	it("reserves the unused contour slot without shifting the vampire iris and flight textures", () => {
+		const vampire = lookImages({ profile: VAMPIRE_LOOK });
+		expect(vampire[2]).toEqual({ width: 1, height: 1, index: null });
+		expect(vampire.map(({ index }) => index)).toEqual([
+			0,
+			1,
+			null,
+			3,
+			4,
+			null,
+			5,
+			6,
+			null,
+			7,
+			8,
+			9,
+			10,
+		]);
+		const heart = lookImages({ profile: HEART_LOOK });
+		expect(heart[2]).toMatchObject({
+			index: 2,
+			width: HEART_LOOK.images[2].width,
+		});
 	});
 	it("retains each extra image after allocating the common makeup slots", () => {
 		const data = VAMPIRE_LOOK.images.map((_, i) => i);
