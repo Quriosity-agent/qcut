@@ -271,6 +271,14 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效表情贴纸" : "Expression Stickers for Effects",
 			},
 			{
+				feature: "effect-cartoon",
+				name: zh ? "特效卡通脸" : "Cartoon Faces for Effects",
+			},
+			{
+				feature: "effect-aged",
+				name: zh ? "特效年龄变换" : "Age Effects",
+			},
+			{
 				feature: "effect-matte",
 				name: zh ? "特效视频人像抠图" : "Video Portrait Masks for Effects",
 			},
