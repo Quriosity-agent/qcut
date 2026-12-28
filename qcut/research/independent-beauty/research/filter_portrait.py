@@ -144,12 +144,12 @@ def refine(*, probability, previous, single_pass=False):
 
 
 class PortraitSequence:
-    def __init__(self, *, session, short, head=None, single_pass=False):
+    def __init__(self, *, session, short, head=None, single_pass=False, track=True):
         self.single_pass = single_pass or short == 128
         self.head = head
         self.session = session
         self.short = short
-        self.flow = create_flow(cv=cv2)
+        self.flow = create_flow(cv=cv2) if track else None
         self.gray = self.binary = self.bounds = self.probability = None
         # A video effect evaluates once per frame. The filter consumes two calls
         # from the same fourteen-call refresh cycle on each frame.
@@ -158,6 +158,12 @@ class PortraitSequence:
 
     def frame(self, *, rgba):
         bgr = prepare(rgba=rgba, short=self.short, portrait_effect=self.single_pass)
+        if self.flow is None:
+            # The fixed-frame graph only reports bounds. They never crop the next network input.
+            raw = infer(bgr=bgr, session=self.session, bounds=None, head=self.head)
+            self.binary, self.bounds, matte = refine(
+                probability=raw, previous=None, single_pass=self.single_pass)
+            return matte
         gray = gray_from_bgr(bgr=bgr, portrait_effect=self.single_pass)
         if self.gray is not None and gray.shape != self.gray.shape:
             raise ValueError("portrait dimensions changed within a sequence")
