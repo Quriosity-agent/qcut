@@ -10,8 +10,6 @@ export const eyeSurface = {
 	height: 1,
 	stream: true,
 };
-const meshSlots = 6;
-const stride = 5;
 export const faceSurface = { width: vertexCount * 2, height: 1, stream: true };
 
 export const crowdSurface = {
@@ -71,7 +69,41 @@ export function faceGeometry({
 	bytes: Buffer;
 }) {
 	const { vertices: count, slots: copies } = meshLayout({ eyes, crowd });
-	const indexCount = eyes ? 1002 : 1113;
+	return makeupGeometry({
+		bytes,
+		count,
+		copies,
+		indexCount: eyes ? 1002 : 1113,
+		meshSlots: 6,
+		stride: 5,
+		authored,
+	});
+}
+
+export function makeupGeometry({
+	bytes,
+	count,
+	copies,
+	indexCount,
+	meshSlots,
+	stride,
+	authored = false,
+}: {
+	bytes: Buffer;
+	count: number;
+	copies: number;
+	indexCount: number;
+	meshSlots: 5 | 6;
+	stride: 5 | 6;
+	authored?: boolean;
+}) {
+	if (
+		!Number.isInteger(copies) ||
+		copies < 1 ||
+		copies > faceSlots ||
+		count * copies > 65536
+	)
+		throw new RangeError("Unexpected makeup surface count.");
 	const vertices = payload({
 		bytes,
 		tag: "6e587acf18000000",
