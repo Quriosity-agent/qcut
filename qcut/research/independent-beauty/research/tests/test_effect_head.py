@@ -105,6 +105,23 @@ class HeadTests(unittest.TestCase):
         self.assertEqual(segment.reset.call_count, 3)
         self.assertEqual(detect.reset.call_count, 2)
 
+    def test_camera_header_and_alternate_detector_layout(self):
+        detect, segment, camera = Mock(), Mock(), Mock()
+        detect.return_value = dict(identifier=9, camera_points=self.points,
+                                   faces=np.zeros((1, 106, 2), np.float32),
+                                   metadata=dict(yaw=[0], pitch=[0]), rolls=[0])
+        segment.update.return_value = (np.eye(2, 3, dtype=np.float32), np.zeros((128, 128), np.uint8))
+        camera.return_value = np.arange(12)
+        tracker = HeadReader(width=1080, height=1920, detect=detect, segment=segment,
+                             camera=camera, size=(360, 640))
+        payload = tracker(rgba=np.zeros((640, 360, 4), np.uint8))
+        self.assertEqual(len(payload), 17320)
+        np.testing.assert_array_equal(np.frombuffer(payload, "<f4", count=12, offset=864), np.arange(12))
+        np.testing.assert_allclose(np.frombuffer(payload, "<f4", count=6, offset=912),
+                                   [1 / 3, 0, 0, 0, 1 / 3, 0])
+        tracker.reset()
+        camera.assert_called_with(points=None)
+
     def test_reject_truncated_stream(self):
         with self.assertRaises(EOFError):
             serve(source=io.BytesIO(b"F\x00"), sink=io.BytesIO(), width=8, height=8,
