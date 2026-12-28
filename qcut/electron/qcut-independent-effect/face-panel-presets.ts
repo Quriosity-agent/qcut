@@ -1,6 +1,10 @@
+import { MULTICAM } from "./face-multicam-preset.js";
+import { CAMERA_ZOOM } from "./face-zoom-preset.js";
 import { VIEWFINDER } from "./face-viewfinder-preset.js";
 import type { PanelProfile } from "./face-panel.js";
 export const PANEL_PROFILES: readonly PanelProfile[] = [
+	MULTICAM,
+	CAMERA_ZOOM,
 	VIEWFINDER,
 	{
 		"family": "face-prop",
