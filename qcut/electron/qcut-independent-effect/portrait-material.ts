@@ -210,7 +210,7 @@ export async function openPortrait({
 	});
 	const video: PortraitFootage | undefined =
 		(profile.kind === "portrait-lightning"
-			? portraitLightningGraph(options)
+			? portraitLightningGraph({ ...options, frameRate })
 			: undefined) ??
 		entrance ??
 		(profile.kind === "portrait-disturbance"
