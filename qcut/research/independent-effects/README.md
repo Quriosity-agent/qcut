@@ -164,6 +164,14 @@ The install resolves the beauty runtime and nine packs. It covers the two fittin
 | 卡通脸 | `effect-cartoon` | Check both generator variants, profile changes and a face leaving the frame. |
 | 变老-美颜 | `effect-aged` | Check the head boundary and the full generated crop. |
 
+For a multi-person check, use a 24 fps clip in which a second face enters, overlaps the first, then leaves the frame.
+
+```sh
+qcut effect-lab render-independent --effect 7399498424015473972 --input dance.mkv --fps 24 --duration 4 --output booth.mkv --json
+```
+
+日系大头贴 and 氛围大头贴 use the effect SSD detector and a 120 px initialization crop. 熬夜冠军 and 有事吗？ use the Lumi fill tracker. The two trackers can report different face counts for the same input. Compare each effect against its own reference. The five-slot packet preserves the detector's published order through makeup, contour and warping. On 日系大头贴 check that both decorations follow each face, including the second face. On both photo booths the eye contour group stays at the texture corner. Check the eyelids when a face turns and check for leftover decorations on the first frame after tracking loss.
+
 The generator backend defaults to `auto`. On Apple silicon it tries Core ML on the first visible crop and can use CPU inference if initialization fails. For a controlled comparison, set `QCUT_EFFECT_STYLE_BACKEND=cpu` or `QCUT_EFFECT_STYLE_BACKEND=coreml` before launching a new process. Explicit Core ML mode surfaces provider failures. Record cold start separately from later frames.
 
 For comparison, feed the same ordered RGBA frames, adjustment values, timestamps and duration to both renderers. Decode a lossless CLI export before comparing it with editor frames. Measure native agreement separately, including the largest per-frame RGB error and a visual inspection of the difference image. With a silent input, 虹幕穿梭 can be unchanged. Check it again with a nonzero spectrum.
