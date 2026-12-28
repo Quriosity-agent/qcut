@@ -206,6 +206,19 @@ describe("Local Models menu", () => {
 		}
 	);
 	it.skipIf(!mac)(
+		"installs v16 subject contours with body tracking independently of v15",
+		async () => {
+			await menu().click("Install Portrait Segmentation v16 for Effects");
+			expect(mock.ensure.mock.calls).toEqual(
+				["effect-body", "effect-portrait"].map((feature) => [
+					{ feature, offline: false, checkOnly: false },
+				])
+			);
+			expect(mock.runtime).toHaveBeenCalledOnce();
+			expect(mock.notify).toHaveBeenCalledOnce();
+		}
+	);
+	it.skipIf(!mac)(
 		"installs the scene matte and face autofocus dependencies with relative depth",
 		async () => {
 			await menu().click("Install Scene Depth for Effects");
@@ -270,13 +283,14 @@ describe("Local Models menu", () => {
 							"effect-avatar",
 							"effect-head",
 							"effect-depth",
+							"effect-portrait",
 							"effect-matte",
 						]
 					: []),
 			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "18 of 19" : "2 of 3");
+		expect(options.message).toContain(mac ? "19 of 20" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -409,6 +423,7 @@ describe("Local Models menu", () => {
 						"effect-avatar",
 						"effect-head",
 						"effect-depth",
+						"effect-portrait",
 						"effect-matte",
 					]
 				: []),
@@ -419,7 +434,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "18 / 19" : "2 / 3");
+		expect(options.message).toContain(mac ? "19 / 20" : "2 / 3");
 	});
 
 	it.each([
