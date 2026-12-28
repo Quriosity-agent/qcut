@@ -1,3 +1,4 @@
+import { makeupMaterial } from "./makeup-material.js";
 import type { FestiveAssets, FestiveOptions } from "./face-festive.js";
 import {
 	boothPixels,
@@ -38,14 +39,16 @@ export async function openHolidayTree({
 		inputs: { u_FBOTexture: 0, u_AlbedoTexture: -10 },
 		uniforms: { uniAlpha: 0.8 },
 	});
+	const material = makeupMaterial({ layout: "tree" });
 	const makeup = makeupAtlasLayer({
+		material,
 		graph,
 		width,
 		height,
 		images,
 		eye: assets.eyes,
 		mask: assets.mask,
-		opacity: 0.3,
+		opacity: 1,
 		source: grade,
 		atlas: -5,
 		layeredBlush: true,
@@ -60,12 +63,12 @@ export async function openHolidayTree({
 		art: -6,
 		mask: -7,
 		reflect: -8,
-		reflectOpacity: 0.3,
+		weights: material.iris,
 		geometry: pupilGeometry({
 			pupil: assets.files[3],
 			cutoff: assets.files[4],
 		}),
-		opacity: 0.3,
+		opacity: 1,
 	});
 	const clips = new Map(
 		profile.files
@@ -167,7 +170,10 @@ export async function openHolidayTree({
 		async prepare({ input, seconds, duration }) {
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
-			makeup.update({ surface: sample?.maskSurface });
+			makeup.update({
+				surface: sample?.maskSurface,
+				styles: sample?.makeupStyles,
+			});
 			hierarchy.advance({
 				seconds,
 				delta: 0,
