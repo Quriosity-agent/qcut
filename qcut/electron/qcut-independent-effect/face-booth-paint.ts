@@ -201,6 +201,7 @@ export function mouthChoice({
 type Geometry = ReturnType<typeof faceGeometry>;
 export function boothPaint({
 	graph,
+	base,
 	width,
 	height,
 	images,
@@ -210,6 +211,7 @@ export function boothPaint({
 	pupil,
 }: {
 	graph: LayerGraph;
+	base: number;
 	images: readonly Dimensions[];
 	opacity: number;
 	eye: Geometry;
@@ -223,7 +225,7 @@ export function boothPaint({
 		width,
 		height,
 		geometry: pupil,
-		base: 0,
+		base,
 		eyes: -1,
 		pupils: -9,
 		art: -12,
