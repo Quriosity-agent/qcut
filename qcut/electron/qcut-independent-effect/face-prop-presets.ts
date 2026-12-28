@@ -1,3 +1,4 @@
+import { BLUSH_FACE } from "./head-blush.js";
 import { FACE_CAPTURES } from "./face-capture-presets.js";
 import { MASK_PROFILES } from "./face-mask-presets.js";
 import { VISOR_PROFILES } from "./visor-preset.js";
@@ -5,6 +6,9 @@ import { BEAT_GLASSES } from "./beat-glasses-preset.js";
 import { HEAD_RIGS } from "./head-rig-presets.js";
 import { PANEL_PROFILES } from "./face-panel-presets.js";
 import { EYE_PROFILES } from "./eye-presets.js";
+import { ORBIT_FACE } from "./head-orbit.js";
+import { FITTED_LAYERS } from "./face-fit-layers-presets.js";
+import { DENSE_FACES } from "./face-dense-presets.js";
 import { FITTED_FACES } from "./face-fit-presets.js";
 import { TINT_PROFILES } from "./face-tint-presets.js";
 import { SCENE_STICKERS } from "./scene-sticker-presets.js";
@@ -244,6 +248,10 @@ export const FACE_PROP_PROFILES = [
 	...FACE_WARPS,
 	...LIQUIFY_PROFILES,
 	...SCENE_STICKERS,
+	BLUSH_FACE,
+	ORBIT_FACE,
+	...FITTED_LAYERS,
+	...DENSE_FACES,
 	...FITTED_FACES,
 	...TINT_PROFILES,
 	...EYE_PROFILES,
