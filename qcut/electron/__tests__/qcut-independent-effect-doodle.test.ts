@@ -5,6 +5,8 @@ import {
 	doodleVisible,
 } from "../qcut-independent-effect/doodle-clock.js";
 import { DRAWINGS } from "../qcut-independent-effect/doodle-drawings.js";
+import { doodleLayers } from "../qcut-independent-effect/doodle-layers.js";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { SEQUENCES } from "../qcut-independent-effect/doodle-sequences.js";
 import {
 	doodlePoints,
@@ -61,6 +63,13 @@ describe("portrait doodle timing", () => {
 			0, 1, 3, 1, 3, 1, 3, 1, 3, 0, 2, 0, 2, 0, 2, 0, 1, 3, 1, 3, 1, 3,
 		]);
 	});
+	it("leaves the final quad of each nonempty mesh unindexed", () => {
+		const visible = (slot: number) =>
+			doodleVisible({ slot, count: 19, density: 1 });
+		expect([14, 15, 16, 17, 18].filter(visible)).toEqual([14, 16, 17]);
+		expect(doodleVisible({ slot: 0, count: 1, density: 1 })).toBe(false);
+	});
+
 	it("samples only the package density order and chooses contrasting edge colors", () => {
 		const slots = Array.from({ length: 10 }, (_, i) => i);
 		expect(
@@ -138,5 +147,47 @@ describe("portrait doodle worker", () => {
 			expect(size).toBeGreaterThan(1);
 			expect(hash).toMatch(/^[a-f0-9]{64}$/);
 		}
+	});
+});
+
+describe("doodle brush projection", () => {
+	it.each([
+		{ width: 1080, height: 1920, maskWidth: 128, maskHeight: 224 },
+		{ width: 640, height: 480, maskWidth: 176, maskHeight: 128 },
+	])("restores seven-sample centers at $width × $height", (size) => {
+		const graph = layerGraph(size);
+		const update = doodleLayers({
+			...size,
+			graph,
+			shaders: Array.from({ length: 4 }, () => Buffer.from("void main(){}")),
+			slots: new Float32Array(32 * 12),
+		});
+		const { maskWidth, maskHeight } = size;
+		const grid = [7 * maskWidth, 7 * maskHeight];
+		expect(graph.passes[0].uniforms).toMatchObject({ contourGrid: grid });
+		for (const steps of grid) {
+			for (let i = 0; i <= steps; i++) {
+				const packed = Math.round((65535 * i) / steps);
+				if (Math.round((packed * steps) / 65535) !== i)
+					throw new Error("Doodle coordinate failed to round-trip");
+			}
+		}
+		const seconds = 3.5;
+		update({
+			time: doodleClock({ values: [] })({ seconds }),
+			layout: {
+				items: [],
+				first: 538,
+				second: 550,
+				brightness: 0,
+				top: 0.9,
+				bottom: -1,
+				points: Buffer.alloc(4 * doodlePoints),
+			},
+		});
+		const timing = graph.timing({ seconds, time: seconds, duration: 8 });
+		expect(timing.readFloatLE(0)).toBe(550);
+		expect(timing.readFloatLE(24)).toBe(538);
+		expect(timing.readFloatLE(28)).toBe(1088);
 	});
 });
