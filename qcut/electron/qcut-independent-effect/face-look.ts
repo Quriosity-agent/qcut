@@ -1,5 +1,5 @@
 import { kiraSurface, openKiraPoints } from "./face-kira-points.js";
-import { angelLook, gothicLook } from "./face-look-glitter.js";
+import { angelHalo, angelLook, gothicLook } from "./face-look-glitter.js";
 import { packedMatte } from "./face-sprite-stream.js";
 import { smokePlacement } from "./face-look-lenses.js";
 import { fitGeometry } from "./face-fit.js";
@@ -67,6 +67,7 @@ export async function lookAssets({
 }
 
 export interface LookDraw {
+	camera: () => FacePropSample["camera"];
 	active: () => number;
 	smoke: () => number[];
 	graph: LayerGraph;
@@ -87,7 +88,7 @@ export function lookGraph(draw: LookDraw) {
 	const opacity = angel ? (values[4] ?? 0.9) : heart ? (values[1] ?? 0.5) : 1;
 	const palette = vampire ? -8 : gothic ? -5 : -6;
 	const base = angel
-		? 0
+		? angelHalo(draw)
 		: gothic
 			? gothicLook(draw)
 			: graph.stage({
@@ -126,13 +127,16 @@ export function lookGraph(draw: LookDraw) {
 			})
 		: makeup.base;
 	const last = angel
-		? angelLook({ ...draw, base: face })
+		? angelLook({
+				...draw,
+				base: sceneFxaa({ graph, source: face, width, height }),
+			})
 		: gothic
 			? face
 			: heart
 				? heartIris({ ...draw, base: face })
 				: vampireLook({ ...draw, base: face });
-	sceneFxaa({ graph, source: last, width, height, underlay: 0 });
+	if (!angel) sceneFxaa({ graph, source: last, width, height, underlay: 0 });
 	return makeup.update;
 }
 
@@ -167,9 +171,12 @@ export async function openLook({
 		throw new Error("Missing face look assets.");
 	const graph = layerGraph({ width, height });
 	const findStars =
-		profile.layout === "angel" ? openKiraPoints({ width, height }) : undefined;
+		profile.layout === "angel"
+			? openKiraPoints({ width, height, pattern: "angel" })
+			: undefined;
 	let count = 0;
 	let position = [0, 0, 0, 0];
+	let camera: FacePropSample["camera"];
 	const update = lookGraph({
 		profile,
 		width,
@@ -178,6 +185,7 @@ export async function openLook({
 		values,
 		graph,
 		smoke: () => position,
+		camera: () => camera,
 		active: () => count,
 	});
 	const decoded = await Promise.all(
@@ -220,6 +228,7 @@ export async function openLook({
 		async prepare({ input, seconds, duration }) {
 			const sample = await readFace({ input, seconds });
 			signal.throwIfAborted();
+			camera = sample?.camera;
 			update({ surface: sample?.maskSurface });
 			if (profile.requiresMatte)
 				position = smokePlacement({ sample, width, height });
