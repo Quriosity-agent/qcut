@@ -26,8 +26,8 @@ import { type LookProfile, lookAtlas } from "./face-look-profile.js";
 const layoutSizes = {
 	heart: [5, 12, 1],
 	vampire: [9, 11, 2],
-	gothic: [10, 13, 0],
-	angel: [13, 14, 0],
+	gothic: [11, 14, 0],
+	angel: [14, 15, 0],
 };
 export async function lookAssets({
 	profile,
@@ -54,6 +54,10 @@ export async function lookAssets({
 	return {
 		eyes: faceGeometry({ bytes: files[0], eyes: true }),
 		mask: faceGeometry({ bytes: files[1], crowd: true }),
+		sparkleMask:
+			layout === "gothic" || layout === "angel"
+				? faceGeometry({ bytes: files[fileCount - 1], crowd: true })
+				: undefined,
 		pupils:
 			layout === "heart"
 				? undefined
