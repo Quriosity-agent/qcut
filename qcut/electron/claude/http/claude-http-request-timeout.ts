@@ -34,6 +34,9 @@ const LONG_RUNNING_REQUEST_TIMEOUT_MS =
 		JIANYING_PROJECT_IMPORT_ROUTE_TIMEOUT_MS,
 		JIANYING_PROJECT_EXPORT_ROUTE_TIMEOUT_MS
 	) + 60_000;
+// The first listing after a start checks the bytes of the whole media library.
+const STUDIO_ASSETS_ROUTE_PATH = "/api/claude/studio/assets";
+const STUDIO_ASSETS_HTTP_TIMEOUT_MS = 120_000;
 
 /**
  * The time a request for `path` has in a server whose usual time is
@@ -51,6 +54,9 @@ export function httpRequestTimeoutMs({
 	}
 	if (TIMELINE_BATCH_ROUTE_PATTERN.test(path)) {
 		return TIMELINE_BATCH_HTTP_TIMEOUT_MS;
+	}
+	if (path === STUDIO_ASSETS_ROUTE_PATH) {
+		return Math.max(usualMs, STUDIO_ASSETS_HTTP_TIMEOUT_MS);
 	}
 	// A media rename, a media refresh and an export start wait for the
 	// editor: never less than the server's usual time, more where they need it.
