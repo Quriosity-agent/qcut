@@ -3,6 +3,7 @@ import {
 	PORTRAIT_REGION_BYTES,
 	portraitMaskLimit,
 } from "./portrait-mask-layout.js";
+import { portraitModel } from "./portrait-model.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import { spawn } from "node:child_process";
 import type { Socket } from "node:net";
@@ -124,6 +125,7 @@ export function startSkinWorker({
 		| "coreml"
 		| "v50"
 		| "portrait"
+		| "portrait-v16"
 		| "portrait-video"
 		| "portrait-binary"
 		| "portrait-region"
@@ -146,11 +148,15 @@ export function startSkinWorker({
 			"Skin v5.0 requires an independent backend, a 360 blit and a complete QCUT_FILTER_V50_ROOT."
 		);
 	const region =
-		backend === "portrait-region" || backend === "portrait-effect-region";
+		backend === "portrait-region" ||
+		backend === "portrait-v16" ||
+		backend === "portrait-effect-region";
 	const fullMatte =
 		backend === "portrait-effect" || backend === "portrait-effect-region";
 	const silhouette =
-		backend === "portrait-region" || backend === "portrait-binary";
+		backend === "portrait-region" ||
+		backend === "portrait-v16" ||
+		backend === "portrait-binary";
 	if (silhouette && short !== 128)
 		throw new RangeError("Expected a 128 silhouette blit.");
 	const video = backend === "portrait-video";
@@ -166,7 +172,7 @@ export function startSkinWorker({
 		backend === "sky";
 	const paths = overridePaths ?? workerPaths({ v50: backend === "v50", scene });
 	const modelRoot = scene
-		? managedFeaturePath({ feature: video ? "effect-matte" : "filter-scenes" })
+		? managedFeaturePath({ feature: portraitModel({ backend }).feature })
 		: (v50Root ?? paths.runtime);
 	const args = ["-B", "-s", paths.script, String(short), modelRoot, backend];
 	if (warmSwing) args.push("--swing-warm");
