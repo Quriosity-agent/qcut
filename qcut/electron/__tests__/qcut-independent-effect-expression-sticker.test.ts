@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, onTestFinished } from "vitest";
+import * as catalog from "../jianying-effect/catalog.js";
+import * as expression from "../qcut-independent-effect/expression-stream.js";
 import { CAMERA_BYTES } from "../qcut-independent-effect/effect-landmarks.js";
 import {
+	expressionStickerPaths,
 	decodeHeadExpression,
 	decodeStyleExpression,
 } from "../qcut-independent-effect/expression-sticker-stream.js";
@@ -46,6 +49,22 @@ function packed({
 
 describe("Expression sticker surfaces", () => {
 	const canvas = { width: 480, height: 640 };
+	it("skips model discovery when no sticker package root is configured", () => {
+		const packages = vi
+			.spyOn(catalog, "qcutManagedEffectPackageRoot")
+			.mockReturnValue(null);
+		const models = vi
+			.spyOn(expression, "expressionPaths")
+			.mockReturnValue(undefined);
+		onTestFinished(() => {
+			packages.mockRestore();
+			models.mockRestore();
+		});
+		for (const profile of [CUTE_STICKER, PEARLS_STICKER]) {
+			expect(expressionStickerPaths({ profile })).toBeUndefined();
+		}
+		expect(models).not.toHaveBeenCalled();
+	});
 	const camera = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -40];
 	it("reads the earlier packed vectors and rejects truncated or non-finite steps", () => {
 		const values = [1, 1, 0, 0, 0, 0, 74, 1, 0.5];
