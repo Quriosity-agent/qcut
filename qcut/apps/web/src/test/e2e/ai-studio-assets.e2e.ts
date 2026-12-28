@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expect } from "@playwright/test";
@@ -187,6 +187,21 @@ function libraryName({ file, sha256 }: { file: string; sha256: string }) {
 	return `${stem.slice(0, 48)}-${sha256.slice(0, 12)}${extension}`;
 }
 
+/** Every path below a folder with the sha256 of each file's content. */
+async function contentDigests(folder: string) {
+	const names = await readdir(folder, { recursive: true });
+	return Object.fromEntries(
+		await Promise.all(
+			names.map(async (name) => {
+				const path = join(folder, name);
+				if (!(await lstat(path)).isFile()) return [name, "not a file"];
+				const content = await readFile(path);
+				return [name, createHash("sha256").update(content).digest("hex")];
+			})
+		)
+	);
+}
+
 /** Writes what a paused binding with one finished sync leaves on disk. */
 async function seedStudio({
 	projectId,
@@ -233,7 +248,11 @@ async function seedStudio({
 		JSON.stringify({ projectId, cloudProjectId: CLOUD, autoSync: false }),
 		{ flag: "wx", mode: 0o600 }
 	);
-	return { mirror, media, mediaCount: copied.size };
+	const digests = {
+		mirror: await contentDigests(mirror),
+		media: await contentDigests(media),
+	};
+	return { mirror, media, mediaCount: copied.size, digests };
 }
 
 /** Records and refuses every wzrd launch, so a regression cannot go online. */
@@ -480,11 +499,11 @@ test("canvas versions are chosen offline in the UI and CLI without touching medi
 	const before = await snapshot();
 	expect(before.clips.map(({ mediaId }) => mediaId)).toContain(clipMediaId);
 	const files = async () => ({
-		mirror: (await readdir(seeded.mirror, { recursive: true })).sort(),
-		media: (await readdir(seeded.media, { recursive: true })).sort(),
-		manifest: await readFile(join(seeded.mirror, "manifest.json"), "utf8"),
+		mirror: await contentDigests(seeded.mirror),
+		media: await contentDigests(seeded.media),
 	});
 	const filesBefore = await files();
+	expect(filesBefore).toMatchObject(seeded.digests);
 
 	await openAssets();
 	await expectSameInDialog(initial);
