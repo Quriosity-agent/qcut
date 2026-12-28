@@ -8,6 +8,12 @@ import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets
 import { BODY_TITLES } from "../qcut-independent-effect/body-title-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
 import { BODY_NEON } from "../qcut-independent-effect/body-neon-presets.js";
+import { BODY_BREAKOUT } from "../qcut-independent-effect/body-breakout-preset.js";
+import { LIGHT_SCAN } from "../qcut-independent-effect/portrait-light-scan-preset.js";
+import { PORTRAIT_RELIGHT } from "../qcut-independent-effect/portrait-relight-preset.js";
+import { COLOR_CYCLE } from "../qcut-independent-effect/portrait-parsing-preset.js";
+import { MOTION_ECHO } from "../qcut-independent-effect/motion-echo-preset.js";
+import { PORTRAIT_LIGHTNING } from "../qcut-independent-effect/portrait-lightning-preset.js";
 import { BODY_PATHS } from "../qcut-independent-effect/body-path-presets.js";
 import { BODY_TRAILS } from "../qcut-independent-effect/body-trail-presets.js";
 import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets.js";
@@ -39,7 +45,7 @@ const stubs = vi.hoisted(() => ({
 	host: vi.fn(() => true),
 	posePaths: vi.fn(() => true),
 	startPose: vi.fn(),
-	portrait: vi.fn(() => true),
+	portrait: vi.fn<({ backend }?: { backend?: string }) => boolean>(() => true),
 	skin: vi.fn<
 		typeof import("../qcut-independent-filter/skin-provider.js").filterSkinProvider
 	>(),
@@ -556,6 +562,40 @@ describe("independent visual effects", () => {
 			)
 		);
 	});
+	it("keeps the v16 silhouette independent of photo and video matte availability", async () => {
+		stubs.portrait.mockImplementation(
+			({ backend } = {}) => backend !== "portrait-v16"
+		);
+		const eligible = await availableVision();
+		expect(eligible).toEqual(
+			new Set(
+				profiles
+					.filter(({ effectId }) => effectId !== BODY_BREAKOUT.effectId)
+					.map(({ effectId }) => effectId)
+			)
+		);
+		expect(stubs.portrait).toHaveBeenCalledWith({ backend: "portrait-v16" });
+	});
+	it("checks relight and v16 independently even though both ship in one pack", async () => {
+		stubs.portrait.mockImplementation(
+			({ backend } = {}) => backend !== "portrait-relight"
+		);
+		const eligible = await availableVision();
+		expect(eligible).toEqual(
+			new Set(
+				profiles
+					.filter(
+						({ kind }) =>
+							kind !== "portrait-glitter-fall" && kind !== "portrait-ixus"
+					)
+					.map(({ effectId }) => effectId)
+			)
+		);
+		expect(stubs.portrait).toHaveBeenCalledWith({
+			backend: "portrait-relight",
+		});
+		expect(eligible.has(BODY_BREAKOUT.effectId)).toBe(true);
+	});
 	it("exposes the intersection of verified assets, inference and GPU support", async () => {
 		const vision = await availableVision();
 		expect(vision.size).toBe(profiles.length);
@@ -576,6 +616,11 @@ describe("independent visual effects", () => {
 		expect(await availableVision()).toEqual(
 			new Set(
 				[
+					...PORTRAIT_LIGHTNING,
+					MOTION_ECHO,
+					COLOR_CYCLE,
+					LIGHT_SCAN,
+					...PORTRAIT_RELIGHT,
 					...TRIGGER_PROFILES,
 					...BODY_ANCHORS,
 					...BODY_SCENES,
@@ -597,6 +642,8 @@ describe("independent visual effects", () => {
 			expect(noFace.has(profile.effectId), profile.name).toBe(
 				profile.kind !== "face-projection" &&
 					profile.kind !== "face-lens" &&
+					profile.kind !== "portrait-beam-shake" &&
+					profile.kind !== "portrait-dispersion" &&
 					profile.kind !== "portrait-billboard" &&
 					profile.kind !== "portrait-hair" &&
 					profile.kind !== "portrait-bokeh" &&
@@ -620,6 +667,7 @@ describe("independent visual effects", () => {
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
 		const poseProfiles = [
+			BODY_BREAKOUT,
 			...BODY_TITLES,
 			...BODY_BEAMS,
 			...BODY_CLONES,
@@ -913,6 +961,11 @@ describe("independent visual effects", () => {
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
 			[
+				"portrait-dispersion",
+				"portrait-beam-shake",
+				"portrait-thunder",
+				"audio-particles",
+				"portrait-flash-zoom",
 				"portrait-door",
 				"portrait-rainbow",
 				"portrait-shards",
@@ -932,6 +985,8 @@ describe("independent visual effects", () => {
 				"body-clone",
 			].includes(profile.kind);
 		const region = [
+			"audio-curtain",
+			"portrait-petals",
 			"portrait-shadow",
 			"portrait-liquid",
 			"portrait-liquid-glitch",
@@ -941,8 +996,18 @@ describe("independent visual effects", () => {
 		const expected = () => {
 			if (cameraIds.has(profile.effectId))
 				return { backend: "cpu", short: 360, swing: false };
+			if (profile.kind === "body-breakout")
+				return { backend: "portrait-v16", short: 128 };
+			if (
+				profile.kind === "portrait-ixus" ||
+				profile.kind === "portrait-glitter-fall"
+			)
+				return { backend: "portrait-relight", short: 128 };
 			if (region) return { backend: "portrait-region", short: 128 };
-			if (profile.kind === "portrait-dust")
+			if (
+				profile.kind === "portrait-doodle" ||
+				profile.kind === "portrait-dust"
+			)
 				return { backend: "portrait-effect-region", short: 360 };
 			if (profile.kind === "portrait-rays")
 				return { backend: "portrait-video", short: 360 };
