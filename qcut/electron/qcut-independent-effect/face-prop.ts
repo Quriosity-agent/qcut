@@ -1,3 +1,4 @@
+import { needsMakeupStyles, makeupStyleRoot } from "./makeup-style-stream.js";
 import { portraitAssets, openPortraitFlow } from "./portrait-transfer.js";
 import { portraitFlowPaths } from "./portrait-transfer-stream.js";
 import { blushPaths } from "./blush-stream.js";
@@ -83,6 +84,7 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (needsMakeupStyles({ profile }) && !makeupStyleRoot()) return;
 			if (profile.kind === "portrait-transfer") {
 				if (
 					!portraitFlowPaths(profile) ||
