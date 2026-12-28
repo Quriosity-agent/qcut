@@ -1,3 +1,4 @@
+import { faceCrossFlash } from "./face-cross-flash.js";
 import { butterflyGlitter } from "./face-kira-butterfly.js";
 import { neonSignal } from "./face-neon-signal.js";
 import { bubbleGlitter } from "./face-kira-bubble.js";
@@ -61,6 +62,7 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 		| "bubble-grid"
 		| "kira-fish"
 		| "kira-love"
+		| "cross-flash"
 		| "kira-butterfly"
 		| "kira-gold"
 		| "glitter"
@@ -301,7 +303,10 @@ export async function openFaceMask({
 		: undefined;
 	let count = 0;
 	let feedback: ReturnType<typeof bubbleGlitter> | undefined;
-	if (profile.layout === "diamond-bokeh") {
+	if (profile.layout === "cross-flash") {
+		const coverage = faceCoverage({ ...surface, mask: assets.shaders[0] });
+		faceCrossFlash({ ...surface, coverage, scripts: assets.scripts });
+	} else if (profile.layout === "diamond-bokeh") {
 		if (
 			!profile.clip ||
 			!profile.requiresMatte ||
