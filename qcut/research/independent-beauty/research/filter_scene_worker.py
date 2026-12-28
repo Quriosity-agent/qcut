@@ -85,7 +85,8 @@ class SceneSegmenter:
             from filter_video_matte import VideoMatte
             self.portrait = VideoMatte(session=self.session)
             return
-        self.portrait = (PortraitSequence(session=self.session, short=short, head=head, single_pass=effect)
+        self.portrait = (PortraitSequence(session=self.session, short=short, head=head,
+                                         single_pass=effect, track=kind != "portrait-v16")
                          if kind in ("portrait", "portrait-v16") else None)
 
     def frame(self, rgba):
