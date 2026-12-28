@@ -601,6 +601,11 @@
       "bytes": 5692,
       "sha256": "aa7fa4961ac66c3f05cea8fbec283e8701c948accce09e7c6c5ace1fd8c3a723"
     },
+    "body_espresso_fixed.py": {
+      "sourcePath": "engine-overrides/body_espresso_fixed.py",
+      "bytes": 23028,
+      "sha256": "04384fd746d94de709ea061e7d2106deaed5cbe5f317bbb66d64a5d2f3258eb9"
+    },
     "body_skeleton_decode.py": {
       "sourcePath": "engine-overrides/body_skeleton_decode.py",
       "bytes": 16818,
