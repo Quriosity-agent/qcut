@@ -2,9 +2,12 @@ import { CAMERA_PORTRAITS } from "../qcut-independent-effect/camera-portrait-pre
 import { FACE_CAMERA_PROFILES } from "../qcut-independent-effect/face-camera-presets.js";
 import { PORTRAIT_RIBBONS } from "../qcut-independent-effect/portrait-ribbon-presets.js";
 import { FACE_CARDS } from "../qcut-independent-effect/face-card-presets.js";
+import { PORTRAIT_SHAKE } from "../qcut-independent-effect/portrait-shake-presets.js";
 import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
 import { BODY_TITLES } from "../qcut-independent-effect/body-title-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
+import { BODY_NEON } from "../qcut-independent-effect/body-neon-presets.js";
+import { BODY_PATHS } from "../qcut-independent-effect/body-path-presets.js";
 import { BODY_TRAILS } from "../qcut-independent-effect/body-trail-presets.js";
 import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets.js";
 import { BODY_WAVES } from "../qcut-independent-effect/body-wave-presets.js";
@@ -306,6 +309,33 @@ describe("independent visual effects", () => {
 		expect(close).toHaveBeenCalledOnce();
 		await expect(session.draw(frame)).rejects.toThrow("closed");
 	});
+	it.each([
+		...BODY_NEON,
+		...BODY_PATHS,
+		...PORTRAIT_SHAKE,
+	])("uses the compact pose plane for $name independently of the matte worker", async (profile) => {
+		const close = vi.fn();
+		stubs.startPose.mockReturnValue({ read: vi.fn(), close });
+		stubs.landmarks.mockReturnValue({ read: vi.fn(), close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			signal: new AbortController().signal,
+			profile,
+		});
+		expect(stubs.startPose).toHaveBeenCalledWith(
+			expect.objectContaining({
+				compact: true,
+				paired: profile.kind === "portrait-shake",
+				sharedInput: false,
+			})
+		);
+		expect(stubs.landmarks).toHaveBeenCalledTimes(
+			profile.kind === "portrait-shake" ? 1 : 0
+		);
+		expect(stubs.mask).not.toHaveBeenCalled();
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
+	});
 	it.each(
 		BODY_SHOULDERS
 	)("tracks through shoulder loss and seeks $name by absolute time", async (profile) => {
@@ -533,6 +563,8 @@ describe("independent visual effects", () => {
 					...BODY_SCENES,
 					...BODY_PAIRS,
 					...BODY_SHOULDERS,
+					...BODY_NEON,
+					...BODY_PATHS,
 					...BODY_TRAILS,
 					...BODY_TITLES,
 				]
@@ -550,6 +582,7 @@ describe("independent visual effects", () => {
 					profile.kind !== "portrait-billboard" &&
 					profile.kind !== "portrait-hair" &&
 					profile.kind !== "portrait-bokeh" &&
+					profile.kind !== "portrait-shake" &&
 					profile.kind !== "portrait-door" &&
 					(profile.kind !== "portrait-eraser" || profile.layout !== "paper") &&
 					profile.kind !== "face-card" &&
@@ -576,8 +609,11 @@ describe("independent visual effects", () => {
 			...BODY_MOUNTS,
 			...BODY_WAVES,
 			...BODY_ELECTRICS,
+			...BODY_NEON,
+			...BODY_PATHS,
 			...BODY_TRAILS,
 			...BODY_GEOMETRY,
+			...PORTRAIT_SHAKE,
 			...PORTRAIT_SCANS,
 			...BODY_PAIRS,
 			...BODY_EMITTERS.filter((p) => p.needsPose),
