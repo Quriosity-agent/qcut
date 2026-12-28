@@ -211,6 +211,27 @@ describe("Local Models menu", () => {
 		}
 	);
 	it.skipIf(!mac)(
+		"prepares both fitting modes and the sticker head for tracked makeup",
+		async () => {
+			await menu().click("Install Tracked Makeup for Effects");
+			expect(mock.ensure.mock.calls).toEqual(
+				[
+					"effect-face",
+					"effect-detail",
+					"effect-liquify",
+					"effect-mesh",
+					"effect-fitting",
+					"effect-expression",
+					"effect-head",
+					"effect-makeup",
+					"effect-baoman",
+				].map((feature) => [{ feature, offline: false, checkOnly: false }])
+			);
+			expect(mock.runtime).toHaveBeenCalledOnce();
+			expect(mock.notify).toHaveBeenCalledOnce();
+		}
+	);
+	it.skipIf(!mac)(
 		"prepares the face, deformation and head packs for expression stickers",
 		async () => {
 			await menu().click("Install Expression Stickers for Effects");
@@ -222,6 +243,7 @@ describe("Local Models menu", () => {
 					"effect-mesh",
 					"effect-expression",
 					"effect-head",
+					"effect-makeup",
 					"effect-baoman",
 				].map((feature) => [{ feature, offline: false, checkOnly: false }])
 			);
@@ -326,6 +348,7 @@ describe("Local Models menu", () => {
 							"effect-head",
 							"effect-depth",
 							"effect-portrait",
+							"effect-makeup",
 							"effect-baoman",
 							"effect-cartoon",
 							"effect-aged",
@@ -335,7 +358,7 @@ describe("Local Models menu", () => {
 			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "22 of 23" : "2 of 3");
+		expect(options.message).toContain(mac ? "23 of 24" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -469,6 +492,7 @@ describe("Local Models menu", () => {
 						"effect-head",
 						"effect-depth",
 						"effect-portrait",
+						"effect-makeup",
 						"effect-baoman",
 						"effect-cartoon",
 						"effect-aged",
@@ -482,7 +506,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "22 / 23" : "2 / 3");
+		expect(options.message).toContain(mac ? "23 / 24" : "2 / 3");
 	});
 
 	it.each([
