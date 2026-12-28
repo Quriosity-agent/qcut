@@ -6,6 +6,7 @@ import { bodyElectricGraph } from "./body-electric.js";
 import { bodyEmitterGraph } from "./body-emitter.js";
 import { bodyGeometryGraph } from "./body-geometry.js";
 import { bodyMountGraph } from "./body-mount.js";
+import { bodyPathGraph } from "./body-path.js";
 import { bodyPairGraph } from "./body-pair.js";
 import { bodySceneGraph } from "./body-scene.js";
 import { bodyShoulderGraph } from "./body-shoulder.js";
@@ -19,6 +20,7 @@ import { portraitArcGraph } from "./portrait-arc.js";
 import { portraitHairGraph } from "./portrait-hair.js";
 import { portraitNeonGraph } from "./portrait-neon.js";
 import { portraitScanGraph } from "./portrait-scan.js";
+import { portraitShakeGraph } from "./portrait-shake.js";
 import { portraitSweepGraph } from "./portrait-sweep.js";
 import { projectionGraph } from "./face-projection.js";
 import type { FacePropSample } from "./face-prop-transform.js";
@@ -78,6 +80,8 @@ export function trackedPortraitGraph({
 				readFace,
 				readFocus,
 			});
+		case "portrait-shake":
+			return portraitShakeGraph({ ...options, readFace, readPose });
 		case "portrait-sweep":
 			return portraitSweepGraph({ ...options, profile, frameRate });
 		case "body-electric":
@@ -126,6 +130,8 @@ export function trackedPortraitGraph({
 			return bodyCloneGraph({ ...options, readPose });
 		case "body-beam":
 			return bodyBeamGraph({ ...options, profile, readFace, readPose });
+		case "body-path":
+			return bodyPathGraph({ ...options, readPose, profile });
 		case "body-pair":
 			return bodyPairGraph({ ...options, profile, readPose });
 		case "body-emitter":
