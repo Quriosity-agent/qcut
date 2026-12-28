@@ -424,6 +424,51 @@ describe("Studio assets response size", () => {
 		expect(listed).toBeLessThan(count);
 		expect(result.truncated).toBe(true);
 	});
+
+	it.each([
+		["after another node", { before: 1999, count: 3, nodeId: undefined }],
+		["within one node", { before: 0, count: 2002, nodeId: "node-b" }],
+	])("keeps the chosen version visible %s", (_, sizes) => {
+		const { before, count, nodeId } = sizes;
+		const rows = Array.from({ length: before + count }, (_unused, index) => ({
+			...source({ id: index + 1, file: `videos/${index}.mp4` }),
+			nodeId: index < before ? "node-a" : "node-b",
+			resultIndex: index + 1,
+			available: true,
+		})) as unknown as AssetRow[];
+		const chosen = rows[rows.length - 1];
+		const list = (media: Map<string, { mediaId: string; name: string }>) => {
+			const { nodes, truncated } = groupAssets({
+				rows,
+				media,
+				preferences: new Map([["node-b", chosen]]),
+				nodeId,
+			});
+			expect(truncated).toBe(true);
+			const versions = nodes.flatMap((node) => node.versions);
+			return {
+				state: nodes[nodes.length - 1].selection.state,
+				ids: versions.map(({ assetId }) => assetId),
+				checked: versions
+					.filter(({ selected }) => selected)
+					.map(({ assetId }) => assetId),
+			};
+		};
+		const ids = rows.map(({ assetId }) => assetId);
+		expect(
+			list(new Map([[chosen.sha256, { mediaId: "media-b", name: "b.mp4" }]]))
+		).toEqual({
+			state: "selected",
+			ids: [...ids.slice(0, 1999), chosen.assetId],
+			checked: [chosen.assetId],
+		});
+		// Without its library item the choice takes no slot.
+		expect(list(new Map())).toEqual({
+			state: "unavailable",
+			ids: ids.slice(0, 2000),
+			checked: [],
+		});
+	});
 });
 
 describe("Studio choice after the canvas changed", () => {
