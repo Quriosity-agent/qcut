@@ -96,7 +96,7 @@ function tileSampler({ tile, index }: { tile: Tile; index: number }) {
  return texture(atlas,p/vec2(textureSize(atlas,0)));
  }`;
 }
-const common = `
+export const makeupBlendShader = `
 uniform sampler2D base,atlas;
 uniform float opacity;
 uniform vec2 canvas;
@@ -252,7 +252,7 @@ export function makeupAtlasLayer({
 			inputs: { base, surface: eyes ? -1 : -2, atlas },
 			uniforms: { canvas: [width, height], opacity },
 			source: layerShader({
-				body: `${common}
+				body: `${makeupBlendShader}
  ${functions}
  ${eyes ? "" : "flat in int faceIndex;"}
  void main(){
