@@ -123,3 +123,46 @@ def resize_rgba(*, frame, size, bits=11, coordinate="half-pixel",
         result[rows] = value.astype(np.uint8)
     return result
 
+
+def resize_via_blit(*, frame, blit, size):
+    """Sample a second Q11 pass without allocating the full intermediate image."""
+    validate_frame(frame=frame, size=blit)
+    validate_frame(frame=frame, size=size)
+    source = frame.shape[1], frame.shape[0]
+    if blit == source or blit == size:
+        return resize_rgba(frame=frame, size=size)
+    if source[0] == size[0] * 2 or any(2 * length >= middle for length, middle in zip(size, blit)):
+        return resize_rgba(frame=resize_rgba(frame=frame, size=blit), size=size)
+
+    def subset(start, via, end):
+        kernel = dict(coordinate="half-pixel", bits=11, weight_rounding="even")
+        left, right, a, b = axis(source=via, target=end, **kernel)
+        selected = np.stack((left, right), axis=1).reshape(-1)
+        inner = tuple(v[selected] for v in axis(source=start, target=via, **kernel))
+        index = np.arange(end) * 2
+        return inner, (index, index + 1, a, b)
+
+    x, columns = subset(source[0], blit[0], size[0])
+    y, rows = subset(source[1], blit[1], size[1])
+    # Keep the intermediate byte roundoff, even when the composed coordinates coincide.
+    small = _staged_rgba(frame=frame, size=(size[0] * 2, size[1] * 2), columns=x, rows=y)
+    return _staged_rgba(frame=small, size=size, columns=columns, rows=rows)
+
+
+def resize_bgr_q7(*, bgr, size):
+    if (type(bgr) is not np.ndarray or bgr.ndim != 3 or bgr.shape[2] != 3 or bgr.dtype != np.uint8
+            or not all(1 <= d <= MAX_DIMENSION for d in bgr.shape[:2])
+            or type(size) is not tuple or len(size) != 2
+            or not all(type(d) is int and 1 <= d <= 256 for d in size)):
+        raise ValueError("expected a bounded BGR image and target")
+    width, height = size
+    options = dict(coordinate="half-pixel", bits=7, weight_rounding="even")
+    x0, x1, a0, a1 = axis(source=bgr.shape[1], target=width, **options)
+    y0, y1, b0, b1 = axis(source=bgr.shape[0], target=height, **options)
+    # Both passes truncate to bytes, including the horizontal intermediate.
+    if bgr.shape[0] > 2 * height:
+        # Only rows used by the second pass are needed from a tall image.
+        bgr = bgr[np.concatenate((y0, y1))]
+        y0, y1 = np.arange(height), np.arange(height, height * 2)
+    rows = (bgr[:, x0] * a0[:, None] + bgr[:, x1] * a1[:, None]) >> 7
+    return ((rows[y0] * b0[:, None, None] + rows[y1] * b1[:, None, None]) >> 7).astype(np.uint8)
