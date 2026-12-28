@@ -37,6 +37,7 @@ export interface FacePropSample {
 	points: readonly { x: number; y: number }[];
 	landmarks?: FacePropSample["points"];
 	camera?: readonly number[];
+	overlayCamera?: readonly number[];
 	yaw?: number;
 	pitch?: number;
 	roll?: number;
