@@ -50,6 +50,58 @@ class ExpressionTests(unittest.TestCase):
                 capture.reset()
                 detect.reset.assert_called_once_with()
 
+    def test_promotes_an_already_tracked_peer_in_both_camera_projections(self):
+        class Camera:
+            def __init__(self, offset):
+                self.offset = offset
+                self.reset()
+
+            def reset(self):
+                self.frames = 0
+
+            def __call__(self, *, points, algorithm_size=None):
+                if points is None:
+                    self.reset()
+                    return None
+                self.frames += 1
+                return np.full(12, self.offset + self.frames, np.float32)
+
+        def face(identifier, size=(360, 640)):
+            return {
+                **subject(), "identifier": identifier, "algorithm_size": size,
+                "faces": np.zeros((1, 106, 2), np.float32), "rolls": [0.],
+                "metadata": {"yaw": [0.], "pitch": [0.]},
+            }
+
+        primary, peer = face(9), face(18)
+        detect = Mock(side_effect=[
+            [primary], [primary, peer], [primary, peer], [peer], [peer, primary],
+            [primary], [face(9, (640, 360))], None, [primary], [primary],
+        ])
+        capture = ExpressionCapture(detect=detect, model=None, camera=Camera(0),
+                                    overlay=Camera(10), width=1080, height=1920)
+        pose = np.array([0., 0., 0., 0., 0., -30.])
+
+        def solve(*, subject):
+            capture.state = ((subject["identifier"], subject["algorithm_size"]), capture.neutral, pose)
+            return bytes(VERTICES * 16)
+
+        def read(frames):
+            payload = capture(rgba=None)
+            self.assertEqual(len(payload), len(capture.empty))
+            cameras = np.frombuffer(payload, "<f4")[-2 * 228:].reshape(2, 228)
+            np.testing.assert_array_equal(cameras[:, 0], 1)
+            np.testing.assert_array_equal(cameras[0, -12:], frames)
+            np.testing.assert_array_equal(cameras[1, -12:], frames + 10)
+
+        with patch.object(capture, "solve", side_effect=solve):
+            for frames in (1, 2, 3, 3, 4, 2, 1):
+                read(frames)
+            self.assertEqual(capture(rgba=None), capture.empty)
+            read(1)
+            capture.reset()
+            read(1)
+
     def test_rejects_partial_packets_before_drawing(self):
         for bad in (b"", bytes(1427 * 16 - 1), bytes(1463 * 16)):
             with self.assertRaises(ValueError):
