@@ -1,4 +1,5 @@
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
+import { premultiplyRgba } from "./layer-alpha.js";
 import { layerGraph, type Pose } from "./layer-composition.js";
 import { layerNumberTracks } from "./layer-number-tracks.js";
 import { sequenceCrop } from "./layer-sequence-crop.js";
@@ -138,6 +139,8 @@ export async function openPetals({
 			})
 		)
 	);
+	// Only the atlas carries color. The other two textures are lifetime curves.
+	premultiplyRgba({ pixels: [pixels[0]], rounding: "byte" });
 	const graph = layerGraph({ width, height });
 	let hasMatte = false;
 	let origins: Pose[] = [];
