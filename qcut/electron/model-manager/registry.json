@@ -2133,6 +2133,12 @@
 			"tag": "effect-head-v1.0.0",
 			"sha256": "3c68979e89af5a444cc3902a8f232b29e9285a024ad696a1dc4ee0268ef54f12",
 			"bytes": 848
+		},
+		{
+			"name": "effect-depth-v1.npz",
+			"tag": "effect-depth-v1.0.0",
+			"sha256": "78bee3412004ce4e3dc1db85f6e88c3c0e2a441d39f79128310e2a64d68124b0",
+			"bytes": 1106724
 		}
 	],
 	"support": [
@@ -2187,6 +2193,13 @@
 			"sha256": "3c68979e89af5a444cc3902a8f232b29e9285a024ad696a1dc4ee0268ef54f12",
 			"bytes": 848,
 			"asset": "effect-head-mean-v1.f32",
+			"member": ""
+		},
+		{
+			"id": "effect-depth-network",
+			"sha256": "78bee3412004ce4e3dc1db85f6e88c3c0e2a441d39f79128310e2a64d68124b0",
+			"bytes": 1106724,
+			"asset": "effect-depth-v1.npz",
 			"member": ""
 		}
 	]
