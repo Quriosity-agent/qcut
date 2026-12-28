@@ -66,12 +66,16 @@ void main(){
 export function doodleLayers({
 	width,
 	height,
+	maskWidth,
+	maskHeight,
 	graph,
 	shaders,
 	slots,
 }: {
 	width: number;
 	height: number;
+	maskWidth: number;
+	maskHeight: number;
 	graph: LayerGraph;
 	shaders: readonly Buffer[];
 	slots: Float32Array;
@@ -105,7 +109,7 @@ export function doodleLayers({
 			edge.vertex
 				.replace(
 					"#define position vec3(qPos,0.)",
-					"uniform sampler2D pathImage;\nuniform vec2 diameter, viewport;\nvec3 position;"
+					"uniform sampler2D pathImage;\nuniform vec2 diameter, viewport, contourGrid;\nvec3 position;"
 				)
 				.replace("void main()", "void dab()") +
 			`
@@ -115,7 +119,10 @@ export function doodleLayers({
   if(qPos.x>=qExtra.w || qClock.y==1.){gl_Position=vec4(2.,2.,0.,1.);return;}
   vec4 bytes=texelFetch(pathImage,ivec2(slot,0),0);
   vec2 center=(bytes.xz*65280.+bytes.yw*255.)/65535.;
-  vec2 point=((center-.5)*viewport+vec2(.5))*vec2(2.,-2.)/max(viewport-60.,vec2(1.));
+  // Recover the seven-point running mean before projecting noisy brush tips.
+  center=round(center*contourGrid)/contourGrid;
+  vec2 uv=(center*viewport+.5)/viewport;
+  vec2 point=(uv-.5)*vec2(2.,-2.)*(viewport/max(viewport-60.,vec2(1.)));
   position=vec3(point+diameter*(qUv-.5),qPos.x<qExtra.z?qPos.x:-qPos.x);
   dab();
  }`,
@@ -125,6 +132,7 @@ export function doodleLayers({
 		uniforms: {
 			diameter: [diameter, diameter * aspect],
 			viewport: [width, height],
+			contourGrid: [maskWidth * 7, maskHeight * 7],
 		},
 		samples: [
 			{
