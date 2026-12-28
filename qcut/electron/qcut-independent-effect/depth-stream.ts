@@ -51,7 +51,8 @@ export function openDepth({
 	width,
 	height,
 	signal,
-}: Canvas & { signal: AbortSignal }) {
+	normalize = false,
+}: Canvas & { signal: AbortSignal; normalize?: boolean }) {
 	const paths = depthPaths();
 	if (!paths) throw new Error("Install Scene Depth in Model Manager.");
 	const { python, model, script } = paths;
@@ -59,6 +60,7 @@ export function openDepth({
 	const orientation = "top-left";
 	const plane = maskStream({ ...size, orientation });
 	const args = [script, model, String(width), String(height)];
+	if (normalize) args.push("--normalize");
 	const sample = landmarkSampler({ width, height, lumi: false });
 	const identity = [python, model, script].map((file) =>
 		visionFileIdentity({ file })
