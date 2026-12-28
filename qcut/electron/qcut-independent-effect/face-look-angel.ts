@@ -116,6 +116,12 @@ export const ANGEL_LOOK: LookProfile = {
 			"sha256":
 				"15845c64fcab0ce052443e28e0c1262386a68ee1597f747f54bdb1c4a043bbab",
 		}),
+		source({
+			"file": "AmazingFeature_kira/mesh/mask_faceuv22994_mesh.mesh",
+			"size": 45481,
+			"sha256":
+				"14b0604b63f11c8ea9579d70400d20fd35dd2e6c75daeeb3d95ba763ba66e725",
+		}),
 	],
 	images: [
 		picture({
@@ -238,6 +244,14 @@ export const ANGEL_LOOK: LookProfile = {
 				"bfb88c2903c1b3f9c615298edfbf03b0e0169bf94b5018c0f8f254190c8fd7b5",
 			"width": 720,
 			"height": 720,
+		}),
+		picture({
+			"file": "AmazingFeature_kira/image/mask.png",
+			"size": 2944,
+			"sha256":
+				"d112f641576ee4f9860eabebe6d3aca9da4658e906e9c201bd351980ca733e68",
+			"width": 50,
+			"height": 50,
 		}),
 	],
 };
