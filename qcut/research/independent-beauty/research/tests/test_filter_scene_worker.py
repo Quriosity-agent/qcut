@@ -205,6 +205,27 @@ class SceneWorkerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 SceneSegmenter(kind="portrait-effect-region", path="pack", short=128)
 
+    def test_v16_uses_its_own_logits_and_region_without_a_v15_head(self):
+        with patch("filter_scene_worker.load_session") as load, patch("filter_scene_worker.load_head") as head:
+            worker = SceneSegmenter(kind="portrait-v16", path="pack", short=128)
+            load.assert_called_once_with(kind="portrait-v16", path="pack", with_features=False)
+            head.assert_not_called()
+            self.assertTrue(worker.region)
+            self.assertFalse(worker.binary)
+            self.assertTrue(worker.portrait.single_pass)
+            self.assertEqual(worker.portrait.refresh_period, 14)
+            with self.assertRaises(ValueError):
+                SceneSegmenter(kind="portrait-v16", path="pack", short=360)
+
+    def test_v16_rejects_an_incomplete_or_wrong_model(self):
+        with tempfile.TemporaryDirectory() as root, patch("filter_scene_worker.ort.InferenceSession") as session:
+            for size in (0, 516927, 516928, 516929):
+                with (Path(root) / "portrait-v16.onnx").open("wb") as f:
+                    f.truncate(size)
+                with self.assertRaises(ValueError):
+                    load_session(kind="portrait-v16", path=root)
+            session.assert_not_called()
+
     def test_soft_matte_region_uses_tracker_spans_not_the_visible_alpha(self):
         with patch("filter_scene_worker.load_session"), patch("filter_scene_worker.load_head"), \
                 patch("filter_scene_worker.PortraitSequence") as make:
