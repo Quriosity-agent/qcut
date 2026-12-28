@@ -1,3 +1,4 @@
+import { styleCapture } from "./makeup-style-stream.js";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
 import { decodePupils, pupilFiles, pupilSurface } from "./face-pupil.js";
 import { dirname, join } from "node:path";
@@ -132,7 +133,6 @@ export function startEyeMakeup({
 			"Install effect-face, effect-detail and effect-mesh in Model Manager."
 		);
 	return startCapture({
-		resolved,
 		width,
 		height,
 		signal,
@@ -140,7 +140,11 @@ export function startEyeMakeup({
 		projection: profile.booth ? "base" : "sprite",
 		detail: true,
 		mesh: true,
-		packetSize: packetSize + (profile.booth ? pupilSurface.width * 4 : 0),
-		decode: ({ bytes }) => decodeEyeMakeup({ bytes, booth: !!profile.booth }),
+		...styleCapture({
+			enabled: !!profile.booth,
+			resolved,
+			packetSize: packetSize + (profile.booth ? pupilSurface.width * 4 : 0),
+			decode: ({ bytes }) => decodeEyeMakeup({ bytes, booth: !!profile.booth }),
+		}),
 	});
 }
