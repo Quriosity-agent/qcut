@@ -56,12 +56,14 @@ export function includesModelPack({
 	if (
 		selected === "effect-mesh" ||
 		selected === "effect-fitting" ||
-		selected === "effect-dense-fitting"
+		selected === "effect-dense-fitting" ||
+		selected === "effect-depth"
 	)
 		return (
 			feature === "effect-face" ||
 			feature === "effect-detail" ||
-			(selected === "effect-fitting" && feature === "effect-mesh")
+			(selected === "effect-fitting" && feature === "effect-mesh") ||
+			(selected === "effect-depth" && feature === "filter-scenes")
 		);
 	if (
 		selected === "effect-avatar" ||
@@ -70,10 +72,7 @@ export function includesModelPack({
 		selected === "effect-liquify"
 	)
 		return feature === "effect-face";
-	return (
-		(selected === "effect-body" || selected === "effect-depth") &&
-		feature === "filter-scenes"
-	);
+	return selected === "effect-body" && feature === "filter-scenes";
 }
 
 export function modelCacheRoot({
