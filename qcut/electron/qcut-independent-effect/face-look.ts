@@ -24,7 +24,7 @@ import { heartIris, vampireLook } from "./face-look-lenses.js";
 import {
 	type LookProfile,
 	lookCoordinates,
-	lookAtlas,
+	lookImages,
 } from "./face-look-profile.js";
 
 const layoutSizes = {
@@ -119,10 +119,7 @@ export function lookGraph(draw: LookDraw) {
 		graph,
 		width,
 		height,
-		images: lookAtlas<{ width: number; height: number }>({
-			data: profile.images,
-			empty: { width: 1, height: 1 },
-		}),
+		images: lookImages({ profile }),
 		eye: assets.eyes,
 		mask: assets.mask,
 		opacity,
@@ -212,18 +209,19 @@ export async function openLook({
 		camera: () => camera,
 		active: () => count,
 	});
+	const images = lookImages({ profile });
 	const decoded = await Promise.all(
-		profile.images.map((image, i) =>
-			decodeBoothArt({ image, bytes: assets.images[i], signal })
+		images.map(({ index }) =>
+			index === null
+				? Buffer.alloc(4)
+				: decodeBoothArt({
+						image: profile.images[index],
+						bytes: assets.images[index],
+						signal,
+					})
 		)
 	);
-	const { textures, pixels } = boothPixels({
-		images: lookAtlas<{ width: number; height: number }>({
-			data: profile.images,
-			empty: { width: 1, height: 1 },
-		}),
-		pixels: lookAtlas({ data: decoded, empty: Buffer.alloc(4) }),
-	});
+	const { textures, pixels } = boothPixels({ images, pixels: decoded });
 	const surfaces = [
 		eyeSurface,
 		crowdSurface,
