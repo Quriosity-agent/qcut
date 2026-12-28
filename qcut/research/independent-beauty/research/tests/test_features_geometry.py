@@ -114,6 +114,24 @@ class FeaturesGeometryTests(unittest.TestCase):
             corner_eye_support(source=self.points().astype(np.float64), positions=positions,
                 uv_pixels=positions, degree=0, mesh_assets={})
 
+    def test_positive_corner_controls_require_authored_scene(self):
+        source = self.points()
+        positions = np.zeros((78, 2), np.float32)
+        positions[[0, 33]] = [[20, 10], [120, 10]]
+        eyes = dict(source=source, positions=positions, uv_pixels=positions,
+                    mesh_assets={'left_eye_spacing': np.array([5]), 'right_eye_spacing': np.array([34])})
+        mouth = dict(source=source, target=source, assets=self.mouth_coefficients())
+        _, uv = corner_eye_support(**eyes, degree=np.float32(.14), authored=True)
+        self.assertGreater(uv[5, 0], 0)
+        self.assertLess(uv[34, 0], 0)
+        moved = mouth_corner_landmarks(**mouth, degree=np.float32(.042), authored=True)
+        self.assertFalse(np.array_equal(source, moved))
+        for operation, params in ((corner_eye_support, eyes), (mouth_corner_landmarks, mouth)):
+            with self.assertRaises(ValueError):
+                operation(**params, degree=np.float32(.042))
+            with self.assertRaises(ValueError):
+                operation(**params, degree=np.float32(.201), authored=True)
+
 
 if __name__ == '__main__':
     unittest.main()
