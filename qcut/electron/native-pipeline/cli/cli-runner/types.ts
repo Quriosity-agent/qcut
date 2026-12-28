@@ -283,6 +283,7 @@ export interface CLIRunOptions {
 	noReferences?: boolean;
 	projectId?: string;
 	cloudProjectId?: string;
+	assetId?: string;
 	node?: string;
 	kind?: string;
 	label?: string;
