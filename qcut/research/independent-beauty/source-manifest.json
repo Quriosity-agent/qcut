@@ -3024,13 +3024,13 @@
 		},
 		{
 			"path": "research/effect_depth_worker.py",
-			"bytes": 3947,
-			"sha256": "9662abad2b331653a7eed4c3878e7f90c27e49052e5572d928b75f02f0b303e0"
+			"bytes": 4249,
+			"sha256": "da63525ce61ad98a3cc62c21c00d95776edbd2ae9874346caf953780c35aed6b"
 		},
 		{
 			"path": "research/tests/test_effect_depth_worker.py",
-			"bytes": 4329,
-			"sha256": "1f7430bbd29b7028aef8da6fe79682d31b6eb746668edd93bc72cb0024804de7"
+			"bytes": 5110,
+			"sha256": "70117a648b9a81ba22ee0b67344ee3d0382d3d61d26384a870ad3bb863846f2a"
 		},
 		{
 			"path": "research/tests/test_effect_eye_makeup.py",
@@ -4300,13 +4300,6 @@
 		},
 		{
 			"files": [
-				"research/effect_depth_worker.py",
-				"research/tests/test_effect_depth_worker.py"
-			],
-			"reason": "Run fixed-point scene depth and transport recurrent depth between frames."
-		},
-		{
-			"files": [
 				"research/effect_face_worker.py",
 				"research/effect_mesh.py",
 				"research/effect_panel_mesh.py",
@@ -4322,6 +4315,13 @@
 				"research/effect_depth_worker.py"
 			],
 			"reason": "Prepare convolution kernels once for fixed-size depth inference across frames."
+		},
+		{
+			"files": [
+				"research/effect_depth_worker.py",
+				"research/tests/test_effect_depth_worker.py"
+			],
+			"reason": "Re-normalize the recurrent plane for the autofocus pass without changing the portrait gradient input."
 		}
 	],
 	"sourceWorkingTreeStatus": [
