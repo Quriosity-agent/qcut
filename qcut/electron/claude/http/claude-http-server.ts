@@ -422,6 +422,8 @@ export function startClaudeHTTPServer(
 	// Navigator routes (project listing + editor navigation)
 	// ==========================================================================
 	registerStudioRoutes(router, {
+		sync: async (request) =>
+			findStudio({ windows: BrowserWindow.getAllWindows() }).sync(request),
 		current: async () =>
 			findStudio({ windows: BrowserWindow.getAllWindows() }).current(),
 		open: (options) =>

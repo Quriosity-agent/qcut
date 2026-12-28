@@ -25,6 +25,119 @@ function fixture(signal?: AbortSignal) {
 }
 
 describe("studio CLI bridge", () => {
+	it.each([
+		"bind",
+		"status",
+		"now",
+		"pause",
+		"resume",
+		"unbind",
+	])("targets the local project for sync %s without visible Web navigation", async (action) => {
+		const { execute, post, get, run } = fixture();
+		const args = [
+			"--project-id",
+			"local",
+			"--cloud-project-id",
+			cloudProjectId,
+		];
+		await execute("sync", action, ...args);
+		expect(post).toHaveBeenCalledWith("/api/claude/studio/sync", {
+			projectId: "local",
+			cloudProjectId,
+			action,
+		});
+		expect(get).not.toHaveBeenCalled();
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	it("validates targets and wait flags before starting any import", async () => {
+		const { execute, post } = fixture();
+		await expect(
+			execute("sync", "bind", "--project-id", "local")
+		).rejects.toThrow("--cloud-project-id");
+		await expect(
+			execute("sync", "now", "--project-id", "../outside")
+		).rejects.toThrow("--project-id");
+		await expect(
+			execute("sync", "unbind", "--project-id", "local", "--wait-ready")
+		).rejects.toThrow("wait-ready");
+		await expect(
+			execute(
+				"sync",
+				"now",
+				"--project-id",
+				"local",
+				"--wait-ready",
+				"--timeout=0"
+			)
+		).rejects.toThrow("timeout");
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"",
+		"foo",
+		"16s",
+		"1801",
+	])("rejects an invalid sync timeout %j before contacting the editor", async (timeout) => {
+		const { execute, post } = fixture();
+		await expect(
+			execute(
+				"sync",
+				"now",
+				"--project-id",
+				"local",
+				"--wait-ready",
+				`--timeout=${timeout}`
+			)
+		).rejects.toThrow("timeout");
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it("does not treat an incomplete or cancelled paused pass as ready", async () => {
+		const { execute, post } = fixture();
+		const args = ["sync", "status", "--project-id", "local", "--wait-ready"];
+		const paused = {
+			status: "paused",
+			lastSync: new Date().toISOString(),
+			issues: 0,
+		};
+		post
+			.mockResolvedValueOnce({ ...paused, syncId: "failed", issues: 1 })
+			.mockResolvedValueOnce(paused)
+			.mockResolvedValueOnce({ ...paused, syncId: "completed" });
+		expect((await execute(...args)).success).toBe(false);
+		expect((await execute(...args)).success).toBe(false);
+		expect((await execute(...args)).success).toBe(true);
+	});
+
+	it("waits for the same import and surfaces partial or interrupted passes", async () => {
+		const { execute, post } = fixture();
+		const args = ["sync", "now", "--project-id", "local", "--wait-ready"];
+		const active = { status: "syncing", syncId: "round1", cloudProjectId };
+		post
+			.mockResolvedValueOnce(active)
+			.mockResolvedValueOnce({ ...active, status: "ready" });
+		expect(await execute(...args)).toMatchObject({
+			success: true,
+			data: { status: "ready" },
+		});
+		expect(post).toHaveBeenLastCalledWith("/api/claude/studio/sync", {
+			action: "status",
+			projectId: "local",
+			cloudProjectId,
+		});
+		post.mockResolvedValueOnce({ ...active, status: "partial", issues: 1 });
+		expect(await execute(...args)).toMatchObject({
+			success: false,
+			data: { issues: 1 },
+		});
+		post
+			.mockResolvedValueOnce(active)
+			.mockResolvedValueOnce({ ...active, syncId: "round2" });
+		await expect(execute(...args)).rejects.toThrow("stopped or replaced");
+	});
+
 	it("only reports the active canvas, never URL credentials", () => {
 		expect(
 			describeStudio({

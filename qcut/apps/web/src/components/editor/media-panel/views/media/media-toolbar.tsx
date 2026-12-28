@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { StudioSyncButton } from "./studio-sync-button";
 import {
 	MEDIA_LIBRARY_SORT_KEYS,
 	type MediaLibrarySort,
@@ -127,6 +128,9 @@ export function MediaToolbar({
 			>
 				<RefreshCw className={cn("size-4", isSyncing && "animate-spin")} />
 			</button>
+			{window.electronAPI?.aiStudio?.sync && (
+				<StudioSyncButton studio={window.electronAPI.aiStudio} />
+			)}
 			{/* The search field takes the remaining width and wraps onto its own
 			    row when the panel is too narrow to hold every control. */}
 			<div className="relative min-w-[96px] flex-1">

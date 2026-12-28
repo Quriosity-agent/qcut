@@ -1,16 +1,14 @@
 ---
-version: "2026.12.28.2"
-date: "2026-12-27"
+version: "2026.12.28.3"
+date: "2026-12-28"
 channel: "stable"
 ---
 
-# QCut v2026.12.28.2
+# QCut v2026.12.28.3
 
 ### Added
 
-- The macOS editor and `qcut effect-lab` now support 85 more effects through the independent renderer, bringing the catalog to 944. New choices include 粒子消散, 循环开门, 对焦DV and VHS. Each effect requires matching local resources. (#562)
-- Authorized users can install Video Portrait Masks for Effects and 3D Face Fitting for Effects through Local Models. Once installed, these models work offline for effects such as 高光时刻 and 鼻血. (#562)
-
-### Improved
-
-- 空间扰动 now keeps the previous subject mask through brief gaps in detection, reducing flicker during movement. (#562)
+- In the Media panel, choose **Sync from AI Studio** to link a cloud canvas to the open local project. Sign in with a separate `wzrd` CLI that supports `wzrd project sync`. QCut checks for changes when you link or reopen the project and once a minute while it stays open. (#566)
+- Images, video and audio appear in the media library without adding clips to the timeline. Open the download folder to find original uploads, generated files, subtitles, documents and an offline canvas index. Sync is one-way and skips duplicate media. (#566)
+- Use **Sync now** to verify downloaded files and recover missing or damaged copies. Pausing sync or unlinking a canvas keeps the local files. (#566)
+- Control the same workflow from `qcut studio sync` with `bind`, `status`, `now`, `pause`, `resume` and `unbind`. Use `--wait-ready` with `bind`, `status`, `now` or `resume` to wait for imports and detect incomplete results. (#566)
