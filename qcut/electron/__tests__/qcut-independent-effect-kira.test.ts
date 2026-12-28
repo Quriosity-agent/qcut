@@ -173,7 +173,7 @@ describe("bubble grid", () => {
 		expect(grid.indices.byteLength).toBe(cells * 12);
 		expect(grid.points.equals(bubbleGrid().points)).toBe(true);
 	});
-	it("resets feedback on non-adjacent frames and preserves the live camera plane", () => {
+	function scene() {
 		const profile = MASK_PROFILES.find((p) => p.layout === "bubble-grid");
 		if (!profile) throw new Error("Missing bubble profile.");
 		const graph = layerGraph({ width: 480, height: 640 });
@@ -185,6 +185,36 @@ describe("bubble grid", () => {
 			geometry: { points: Buffer.alloc(48), indices: Buffer.alloc(6) },
 			shaders: profile.shaders.map(() => Buffer.from("void main(){}")),
 			controls: effectControls({ profile }).map((p) => p.defaultValue),
+		});
+		return { graph, feedback };
+	}
+	it("keeps the authored minimum span and fades at the end of an extended clip", () => {
+		const { graph } = scene();
+		const output = graph.passes.find(
+			(p) => p.inputs.kira2Texture !== undefined
+		);
+		if (!output) throw new Error("Missing bubble composite.");
+		const offset = output.clockSlot * 32;
+		for (const [duration, seconds, progress, total] of [
+			[2, 1.4, 0.5, 8],
+			[4, 3, 0.25, 8],
+			[4, 3.75, 0.0625, 8],
+			[12, 11, 1 / 12, 12],
+			[12, 13, 0, 12],
+		]) {
+			const data = graph.timing({ seconds, duration, time: seconds });
+			expect(data.readFloatLE(offset)).toBeCloseTo(progress);
+			expect(data.readFloatLE(offset + 4)).toBeCloseTo(total);
+		}
+	});
+	it("resets feedback on non-adjacent frames and preserves the live camera plane", () => {
+		const { graph, feedback } = scene();
+		expect(
+			graph.passes.find((p) => p.inputs.kiraTexture1)?.inputs
+		).toMatchObject({
+			kiraTexture1: -4,
+			kiraTexture2: -6,
+			kiraTexture3: -5,
 		});
 		const stage = graph.passes[feedback.history[0].source - 1];
 		expect(stage.uniforms.framemerge_rate).toBeCloseTo(0.8245);
