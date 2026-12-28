@@ -8,7 +8,30 @@ import { faceCoverage } from "./face-mask.js";
 import { fragment } from "./seek-graph.js";
 import { pairedShaders } from "./layer-vertex.js";
 
-export function fishGlitter(surface: KiraMaterial) {
+import { landmarkRectangle } from "./face-rectangle.js";
+import type { FacePropSample } from "./face-prop-transform.js";
+
+export function fishLensClock({ circleSize }: { circleSize: number }) {
+	const triggers: number[] = [];
+	return ({ seconds, area }: { seconds: number; area: number }) => {
+		if (
+			area > 0.07 &&
+			triggers.every((start) => Math.abs(seconds - start) > 3)
+		) {
+			triggers.push(seconds);
+		}
+		let start = -Infinity;
+		for (const stamp of triggers) {
+			if (stamp < seconds + 0.01 && stamp > start) start = stamp;
+		}
+		const elapsed = Math.max(0, Math.min(1, seconds - start));
+		return (-3 * Math.min(elapsed, 1 - elapsed)) / circleSize;
+	};
+}
+
+export function fishGlitter(
+	surface: KiraMaterial & { current: () => FacePropSample | null }
+) {
 	const { graph, width, height, controls, shaders } = surface;
 	if (shaders.length !== 23 || controls.length !== 6)
 		throw new Error("Incomplete fisheye sparkle material.");
@@ -133,15 +156,18 @@ export function fishGlitter(surface: KiraMaterial) {
 		centerX: (center - 0.5) * 0.2 + 0.5,
 	};
 	const u_ScreenParams = [width, height, 1 + 1 / width, 1 + 1 / height];
-	let first: number | undefined;
+	const lens = fishLensClock({ circleSize });
 	let input = graph.stage({
 		source: fragment({ bytes: grade, replace: { blurSize: "qClock.x" } }),
 		inputs: { inputImageTexture: sharp, inputImageTexture2: -8 },
 		uniforms: { ...dimensions, u_ScreenParams, rotAngle: 0, uniAlpha: filter },
 		clock: ({ seconds }) => {
-			first ??= seconds;
-			const t = Math.min(1, Math.max(0, seconds - first));
-			return [(-3 * Math.min(t, 1 - t)) / circleSize];
+			const face = surface.current();
+			if (!face?.points.length) return [lens({ seconds, area: 0 })];
+			// Working meshes start with the primary 106 landmarks. Radial support vertices extend outside the face.
+			const sample = { points: face.points.slice(0, 106) };
+			const rect = landmarkRectangle({ sample, width, height, compact: false });
+			return [lens({ seconds, area: rect.width * rect.height })];
 		},
 	});
 	input = graph.stage({
