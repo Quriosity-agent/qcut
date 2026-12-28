@@ -1,10 +1,12 @@
-from pathlib import Path
+import io
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 
-from effect_face_worker import detail_layout, main
+from body_face_slots import FACE_SLOT_COUNT
+from effect_face_worker import detail_layout, main, serve
 from effect_mesh import makeup_packet
 from effect_panel_mesh import prepare_panel_mesh
 from features_geometry import mouth_corner_landmarks
@@ -48,6 +50,34 @@ class MakeupPacketTests(unittest.TestCase):
                 self.assertIs(capture["lumi_fill"], mode == "--makeup-surfaces")
                 self.assertIs(capture["iris"], iris.return_value if mode == "--booth-surfaces" else None)
                 self.assertTrue(serve.call_args.kwargs["primary_camera"])
+
+    def test_makeup_projects_all_tracked_subjects_before_contour_and_clears_lost_faces(self):
+        def person(identifier):
+            return dict(identifier=identifier, faces=np.full((1, 106, 2), identifier / 10, np.float32),
+                        rolls=[0.0], metadata=dict(yaw=[0.0], pitch=[0.0]))
+
+        def camera(*, points):
+            return None if points is None else np.full(12, points[0, 0], np.float32)
+
+        packets = []
+
+        def mesh(*, packed, width, height):
+            poses = np.frombuffer(packed, "<f4").reshape(FACE_SLOT_COUNT, 228)
+            packets.append(poses[:, [0, 1, 216]].copy())
+            return b"contour"
+
+        faces = [person(i) for i in [3, 1, 4, 2, 5]]
+        frames = iter([faces, faces[3:4], None])
+        sink = io.BytesIO()
+        serve(source=io.BytesIO((b"F" + bytes(4 * 10 * 10)) * 3), sink=sink, width=10, height=10,
+              detect=lambda **_: next(frames), camera=camera, managed=True, lumi=True, multi_face=True,
+              primary_camera=True, panel_mesh=mesh, encode=lambda _: b"makeup")
+        np.testing.assert_allclose(packets[0], [[1, i, i] for i in [3, 1, 4, 2, 5]])
+        np.testing.assert_allclose(packets[1][0], [1, 2, 2])
+        self.assertFalse(np.any(packets[1][1:]))
+        self.assertFalse(np.any(packets[2]))
+        self.assertEqual(sink.getvalue().count(b"contour"), 3)
+        self.assertEqual(sink.getvalue().count(b"makeup"), 3)
 
     def test_combined_capture_requires_a_camera_and_a_bounded_panel(self):
         flags = ["--managed-frames", "--detail-models", "a", "--effect-models", "b",
