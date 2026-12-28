@@ -1,4 +1,5 @@
 import { prepareCatalogVision } from "./vision-warmup.js";
+import { hasReactiveSpectrum, FEATURE_BANDS } from "./reactive-spectrum.js";
 import { BASS_EFFECT_ID } from "./bass-spectrum.js";
 import {
 	recentHistoryFrame,
@@ -114,12 +115,14 @@ function validateFrame({
 					throw new Error("Template inputs exceed frame budget.");
 			}
 		}
+		const reactive = hasReactiveSpectrum(definition);
 		const bass = definition.effectId === BASS_EFFECT_ID;
 		if (
 			spectrum !== undefined &&
-			((!bass && definition.effectId !== PLAYER_EFFECT_ID) ||
+			((!reactive && !bass && definition.effectId !== PLAYER_EFFECT_ID) ||
 				!(spectrum instanceof Float32Array) ||
-				spectrum.length !== (bass ? 1 : PLAYER_BANDS) ||
+				spectrum.length !==
+					(reactive ? FEATURE_BANDS : bass ? 1 : PLAYER_BANDS) ||
 				spectrum.some(
 					(value) =>
 						!Number.isFinite(value) ||
