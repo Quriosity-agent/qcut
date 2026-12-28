@@ -1,3 +1,4 @@
+import { PORTRAIT_DEPTH } from "./portrait-depth-presets.js";
 import { PORTRAIT_STROBE } from "./portrait-strobe-presets.js";
 import { PORTRAIT_SHARDS } from "./portrait-shards-presets.js";
 import { PORTRAIT_ELECTRIC_OUTLINE } from "./portrait-electric-outline-presets.js";
@@ -247,6 +248,7 @@ export const PORTRAIT_PROFILES = [
 	...BODY_SHOULDERS,
 	...BODY_MOUNTS,
 	...BODY_WAVES,
+	...PORTRAIT_DEPTH,
 	...PORTRAIT_ANGELS,
 	...PORTRAIT_SCANS,
 	...PORTRAIT_ARCS,
