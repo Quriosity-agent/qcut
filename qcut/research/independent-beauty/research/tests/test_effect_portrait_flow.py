@@ -1,5 +1,6 @@
 import hashlib
 import io
+import os
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -132,12 +133,15 @@ class PortraitTransferTests(unittest.TestCase):
 
     def test_style_loads_verified_bytes_with_a_bounded_thread_pool(self):
         data = b"test model"
-        with TemporaryDirectory() as folder, patch("effect_baoman.cpu_session") as create:
+        with TemporaryDirectory() as folder, patch("effect_style_session.cpu_session") as create, \
+                patch.dict(os.environ, QCUT_EFFECT_STYLE_BACKEND="cpu"):
             path = Path(folder, "network.onnx")
             path.write_bytes(data)
             result = load_style(folder=folder, name=path.name, digest=hashlib.sha256(data).hexdigest(),
                                 size=len(data))
-            self.assertIs(result, create.return_value)
+            create.assert_not_called()
+            result.run(["image"], {"data": b"pixels"})
+            create.return_value.run.assert_called_once_with(["image"], {"data": b"pixels"})
             create.assert_called_once_with(data=data, optimize=True, intra_threads=3)
 
     def test_corrupt_model_and_flags_are_rejected_before_loading(self):
