@@ -4,7 +4,7 @@ import {
 	bubbleGrid,
 } from "../qcut-independent-effect/face-kira-bubble.js";
 import { describe, expect, it } from "vitest";
-import { goldGlitter } from "../qcut-independent-effect/face-kira.js";
+import { goldGlitter, kiraBlur } from "../qcut-independent-effect/face-kira.js";
 import { loveGlitter } from "../qcut-independent-effect/face-kira-love.js";
 import {
 	fishGlitter,
@@ -90,6 +90,32 @@ describe("Kira point atlas", () => {
 });
 
 describe("Kira materials", () => {
+	it.each([
+		"srcTex",
+		"inputImageTexture",
+	] as const)("threads a two-radius blur through %s with odd frame sizes", (sampler) => {
+		const graph = layerGraph({ width: 481, height: 641 });
+		const result = kiraBlur({
+			graph,
+			plate: 0,
+			range: 1.5,
+			grid: { width: 241, height: 321 },
+			step: { recScreenWidth: 2 / 481, recScreenHight: 2 / 641 },
+			sampler,
+			kernel: { source: "void main(){}", vertex: "void main(){}" },
+		});
+		expect(result).toBe(4);
+		expect(graph.passes).toHaveLength(4);
+		for (const [index, stage] of graph.passes.entries()) {
+			expect(stage.inputs).toEqual({ [sampler]: index });
+			expect([stage.width, stage.height]).toEqual([241, 321]);
+			expect(stage.uniforms).toMatchObject({
+				blurRange: index < 2 ? 3 : 1.5,
+				recScreenWidth: index % 2 === 0 ? 2 / 481 : 0,
+				recScreenHight: index % 2 === 0 ? 0 : 2 / 641,
+			});
+		}
+	});
 	for (const [layout, render] of [
 		["kira-butterfly", butterflyGlitter],
 		["kira-fish", fishGlitter],
