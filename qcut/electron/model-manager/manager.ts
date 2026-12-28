@@ -61,6 +61,8 @@ export function packEntries({
 			return registry.support.filter(
 				({ id }) => id === "effect-liquify-topology"
 			);
+		case "effect-depth":
+			return registry.support.filter(({ id }) => id === "effect-depth-network");
 		case "effect-matte":
 			return [lookup({ id: "onnx-9ae521e617" })];
 		case "effect-avatar":
@@ -154,6 +156,7 @@ export function ensureFeature({
 		"effect-dense-fitting": 1,
 		"effect-avatar": 1,
 		"effect-head": 2,
+		"effect-depth": 1,
 		"effect-matte": 1,
 		"effect-body": 2,
 	};
