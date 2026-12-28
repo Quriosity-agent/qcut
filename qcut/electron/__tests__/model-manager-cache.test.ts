@@ -159,6 +159,23 @@ describe("model registry", () => {
 		});
 	});
 
+	it("pins a separate direct release asset for dense fitting", () => {
+		const entries = packEntries({ feature: "effect-dense-fitting" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("dense-fitting-v1.npz");
+		expect(entry.member).toBe("");
+		expect(packEntries({ feature: "effect-fitting" })).not.toContainEqual(
+			entry
+		);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-dense-fitting-v1.0.0",
+			bytes: 2820413,
+			sha256: entry.sha256,
+		});
+	});
 	it("pins the classical face basis as a verified support archive range", () => {
 		const entries = packEntries({ feature: "effect-fitting" });
 		expect(entries).toEqual([
@@ -218,7 +235,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(19);
+		expect(assets.size).toBe(20);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
