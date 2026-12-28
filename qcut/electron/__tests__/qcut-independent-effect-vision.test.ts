@@ -572,6 +572,7 @@ describe("independent visual effects", () => {
 			new Set(profiles.filter((p) => !p.requiresMatte).map((p) => p.effectId))
 		);
 		stubs.paths.mockReturnValue(false);
+		stubs.detail.mockReturnValue(false);
 		expect(await availableVision()).toEqual(
 			new Set(
 				[
@@ -599,6 +600,7 @@ describe("independent visual effects", () => {
 					profile.kind !== "portrait-billboard" &&
 					profile.kind !== "portrait-hair" &&
 					profile.kind !== "portrait-bokeh" &&
+					(profile.kind !== "portrait-depth" || profile.requiresMatte) &&
 					profile.kind !== "portrait-shake" &&
 					profile.kind !== "portrait-zoom" &&
 					profile.kind !== "portrait-door" &&
