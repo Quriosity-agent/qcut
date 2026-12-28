@@ -64,7 +64,7 @@ def contour_vertices(*, points, size, yaw, pitch, mesh, shape, organs, degrees, 
     return vertices
 
 
-def prepare_panel_mesh(*, root, flags, slots=FACE_SLOT_COUNT):
+def prepare_panel_mesh(*, root, flags, slots=FACE_SLOT_COUNT, makeup=False):
     if slots not in (1, FACE_SLOT_COUNT):
         raise ValueError("invalid panel slot count")
     key = "--panel-mesh"
@@ -83,7 +83,7 @@ def prepare_panel_mesh(*, root, flags, slots=FACE_SLOT_COUNT):
     organs = load_organs(path=root / "youtai-v1.npz")
 
     corners = None
-    if slots == 1:
+    if slots == 1 or makeup:
         from features_assets import load_assets as load_corners
         corners = load_corners(path=root / "features-corners-v1.npz")
 
