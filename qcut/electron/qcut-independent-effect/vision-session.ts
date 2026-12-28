@@ -184,6 +184,9 @@ export async function availableVision(selection: EffectSelection = {}) {
 					: requiresBodyCamera({ profile }) && !haveFace) ||
 				(profile.kind === "face-lens" &&
 					(profile.layout === "quick-zoom" || profile.layout === "leak") &&
+					!focusPaths({ detail: true })) ||
+				(profile.kind === "portrait-depth" &&
+					!profile.requiresMatte &&
 					!focusPaths({ detail: true }))
 			)
 				return;
@@ -358,11 +361,15 @@ export function openVisionSession({
 	try {
 		if (
 			profile.kind === "face-follow" ||
+			(profile.kind === "portrait-depth" && !profile.requiresMatte) ||
 			(profile.kind === "face-lens" && profile.layout === "leak")
 		)
 			focus = startFocus({
 				...options,
-				detail: profile.layout === "push" || profile.layout === "leak",
+				detail:
+					profile.kind === "portrait-depth" ||
+					profile.layout === "push" ||
+					profile.layout === "leak",
 			});
 		else if (profile.kind === "face-lens" && profile.layout === "quick-zoom")
 			face = startSingleLandmarks(options);
@@ -480,6 +487,8 @@ export function openVisionSession({
 	let matte: SkinMaskFrame | undefined;
 	let avatar: AvatarFrame | null = null;
 	let trackedBox: FollowFace | undefined;
+	const autoFocus = profile.kind === "portrait-depth" && !profile.requiresMatte;
+	let focused = false;
 	let sample: FacePropSample | null = null;
 	let pending = false;
 	let denseActivated = false;
@@ -587,7 +596,9 @@ export function openVisionSession({
 						}),
 					rendererForFrame(),
 					body?.read({ input: pixels }),
-					profile.kind === "face-follow" ? undefined : focus?.read(frame),
+					profile.kind === "face-follow" || focused
+						? undefined
+						: focus?.read(frame),
 				]);
 				lifecycle.signal.throwIfAborted();
 				if (
@@ -599,6 +610,16 @@ export function openVisionSession({
 				matte = result;
 				skeleton = bodyPose ?? null;
 				trackedBox = boxes?.[0];
+				if (autoFocus && boxes) {
+					focused = true;
+					for (const box of boxes) {
+						if (
+							!trackedBox ||
+							box.width * box.height > trackedBox.width * trackedBox.height
+						)
+							trackedBox = box;
+					}
+				}
 				if (pose && "expressions" in pose) avatar = pose;
 				else {
 					avatar = null;
