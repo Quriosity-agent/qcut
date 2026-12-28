@@ -6,13 +6,15 @@ export function landmarkRectangle({
 	width,
 	height,
 	compact,
+	multiFace = true,
 }: {
 	sample: FacePropSample;
 	width: number;
 	height: number;
 	compact: boolean;
+	multiFace?: boolean;
 }) {
-	const size = landmarkSize({ width, height, lumi: !compact, multiFace: true });
+	const size = landmarkSize({ width, height, lumi: !compact, multiFace });
 	let l = Infinity,
 		r = -Infinity,
 		t = Infinity,
