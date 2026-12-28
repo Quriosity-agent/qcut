@@ -1,4 +1,8 @@
-import { CAMERA_BYTES, decodeLandmarks } from "./effect-landmarks.js";
+import {
+	CAMERA_BYTES,
+	LANDMARK_BYTES,
+	decodeLandmarks,
+} from "./effect-landmarks.js";
 import { dirname, join } from "node:path";
 import { lstatSync } from "node:fs";
 import { decodeFitting, fittingBytes, fittingPaths } from "./fitting-stream.js";
@@ -82,19 +86,41 @@ export function decodeExpression({
 
 export function decodeExpressionCamera({
 	bytes,
+	paired = false,
 }: {
 	bytes: Buffer;
+	paired?: boolean;
 }): FacePropSample | null {
-	if (bytes.length !== expressionBytes + CAMERA_BYTES)
+	if (bytes.length !== expressionBytes + CAMERA_BYTES * (paired ? 2 : 1))
 		throw new Error("Unexpected expression camera size.");
 	const sample = decodeExpression({
 		bytes: bytes.subarray(0, expressionBytes),
 	});
-	const pose = decodeLandmarks({ bytes: bytes.subarray(expressionBytes) });
+	const primary = bytes.subarray(
+		expressionBytes,
+		expressionBytes + CAMERA_BYTES
+	);
+	const pose = decodeLandmarks({ bytes: primary });
+	let overlayCamera: readonly number[] | undefined;
+	if (paired) {
+		const secondary = bytes.subarray(expressionBytes + CAMERA_BYTES);
+		if (
+			!primary
+				.subarray(0, LANDMARK_BYTES)
+				.equals(secondary.subarray(0, LANDMARK_BYTES))
+		)
+			throw new Error("Inconsistent overlay subject.");
+		overlayCamera = decodeLandmarks({ bytes: secondary })?.camera;
+	}
 	if (!sample && !pose) return null;
 	if (!sample || !pose) throw new Error("Inconsistent expression camera.");
 	const { points, ...camera } = pose;
-	return { ...sample, ...camera, landmarks: points };
+	return {
+		...sample,
+		...camera,
+		...(paired ? { overlayCamera } : {}),
+		landmarks: points,
+	};
 }
 export function startExpression({
 	width,
@@ -103,7 +129,9 @@ export function startExpression({
 	legacy = false,
 	projection,
 	cameraLibrary,
+	overlayProjection,
 }: CaptureOptions & {
+	overlayProjection?: "base" | "sprite";
 	width: number;
 	height: number;
 	signal: AbortSignal;
@@ -114,8 +142,16 @@ export function startExpression({
 		throw new Error(
 			"Install the matching face fitting pack and iris runtime in Model Manager."
 		);
+	const paired = overlayProjection !== undefined;
+	if (paired && (!projection || projection === overlayProjection))
+		throw new Error("Overlay requires a separate primary camera.");
 	return startCapture({
-		resolved,
+		resolved: paired
+			? {
+					...resolved,
+					flags: [...resolved.flags, "--overlay-camera", overlayProjection],
+				}
+			: resolved,
 		width,
 		height,
 		signal,
@@ -123,7 +159,11 @@ export function startExpression({
 		mesh: true,
 		projection,
 		cameraLibrary,
-		packetSize: projection ? expressionBytes + CAMERA_BYTES : expressionBytes,
-		decode: projection ? decodeExpressionCamera : decodeExpression,
+		packetSize: projection
+			? expressionBytes + CAMERA_BYTES * (paired ? 2 : 1)
+			: expressionBytes,
+		decode: projection
+			? ({ bytes }) => decodeExpressionCamera({ bytes, paired })
+			: decodeExpression,
 	});
 }
