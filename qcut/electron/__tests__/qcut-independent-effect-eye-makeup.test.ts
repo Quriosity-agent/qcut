@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { CAMERA_BYTES } from "../qcut-independent-effect/effect-landmarks.js";
+import {
+	CAMERA_BYTES,
+	panelSlotCount,
+} from "../qcut-independent-effect/effect-landmarks.js";
 import { decodeEyeMakeup } from "../qcut-independent-effect/face-makeup-stream.js";
 import { EYE_MAKEUP } from "../qcut-independent-effect/face-makeup-presets.js";
 import { meshLayout } from "../qcut-independent-effect/tint-surface.js";
@@ -8,10 +11,10 @@ import { contourIndices } from "../qcut-independent-effect/panel-contour.js";
 import { panelMeshBytes } from "../qcut-independent-effect/panel-packet.js";
 const maskEnd = meshLayout({ crowd: true }).packetBytes;
 const eyeEnd = maskEnd + meshLayout({ eyes: true }).packetBytes;
-const contourStart = eyeEnd + CAMERA_BYTES;
+const contourStart = eyeEnd + panelSlotCount * CAMERA_BYTES;
 
 function packet() {
-	const bytes = Buffer.alloc(contourStart + panelMeshBytes);
+	const bytes = Buffer.alloc(contourStart + panelSlotCount * panelMeshBytes);
 	for (const start of [0, maskEnd, eyeEnd]) bytes.writeFloatLE(1, start);
 	bytes.writeFloatLE(12, 4);
 	bytes.writeFloatLE(24, maskEnd + 4);
@@ -26,6 +29,45 @@ describe("face makeup and two-stage reshape", () => {
 		expect(frame?.eyeSurface?.readFloatLE(0)).toBe(24);
 		expect(frame?.contour?.readFloatLE(0)).toBe(0.75);
 		expect(decodeEyeMakeup({ bytes: bytes.fill(0) })).toBeNull();
+	});
+	it("reads each contour with its own projected pose in published order", () => {
+		const bytes = packet();
+		bytes.writeFloatLE(panelSlotCount, 0);
+		bytes.writeFloatLE(panelSlotCount, maskEnd);
+		for (let i = 0; i < panelSlotCount; i++) {
+			const pose = eyeEnd + CAMERA_BYTES * i;
+			bytes.writeFloatLE(1, pose);
+			bytes.writeFloatLE(i + 1, pose + 4);
+			bytes.writeFloatLE(10 + i, pose + CAMERA_BYTES - 4);
+			bytes.writeFloatLE(20 + i, contourStart + i * panelMeshBytes);
+		}
+		const frame = decodeEyeMakeup({ bytes });
+		if (!frame) throw new Error("Missing primary subject");
+		const subjects = [frame, ...(frame.peers ?? [])];
+		expect(
+			subjects.map(({ points, camera, contour }) => [
+				points[0].x,
+				camera?.at(-1),
+				contour?.readFloatLE(0),
+			])
+		).toEqual([
+			[1, 10, 20],
+			[2, 11, 21],
+			[3, 12, 22],
+			[4, 13, 23],
+			[5, 14, 24],
+		]);
+		bytes.writeFloatLE(0, contourStart + panelMeshBytes);
+		bytes.fill(0, eyeEnd + CAMERA_BYTES, eyeEnd + CAMERA_BYTES * 2);
+		expect(() => decodeEyeMakeup({ bytes })).toThrow(/order/);
+	});
+	it("rejects an unmatched pose even if the mask and eyelid counts agree", () => {
+		const bytes = packet();
+		bytes.writeFloatLE(1, eyeEnd + CAMERA_BYTES);
+		expect(() => decodeEyeMakeup({ bytes })).toThrow(/counts/);
+		bytes.writeFloatLE(0, eyeEnd + CAMERA_BYTES);
+		bytes.writeFloatLE(1, contourStart + panelMeshBytes);
+		expect(() => decodeEyeMakeup({ bytes })).toThrow(/contour/);
 	});
 	it("fails closed on missing, truncated, orphaned or invalid geometry", () => {
 		const bytes = packet();
