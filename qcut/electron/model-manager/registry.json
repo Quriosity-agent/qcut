@@ -2175,6 +2175,42 @@
 			"tag": "effect-baoman-v1.0.0",
 			"sha256": "c7381605f8c6d5e6cc571cddf9a46b98c1f7f67ab2682c5fb47d4a4b857cda1d",
 			"bytes": 1958585
+		},
+		{
+			"name": "effect-cartoon-v1.onnx",
+			"tag": "effect-cartoon-v1.0.0",
+			"sha256": "28ea2c21d5a2be7a63537d166e76ea9b22bc4f8cfb541a54ee82354cc5e57f74",
+			"bytes": 4664191
+		},
+		{
+			"name": "effect-aged-v1.onnx",
+			"tag": "effect-aged-v1.0.0",
+			"sha256": "c44cc26a813d1270cd4bfd5284a52d78c3063d7dbe86a0de531aac75c72cbf3d",
+			"bytes": 8013509
+		},
+		{
+			"name": "effect-scene-normal-v1.onnx",
+			"tag": "effect-scene-normal-v1.0.0",
+			"sha256": "c9f132b55a6c7056f99dc3d69b2bca1ebbd4b68f25bf7012d838c26252abb2bb",
+			"bytes": 306764
+		},
+		{
+			"name": "effect-normal-v1.onnx",
+			"tag": "effect-normal-v1.0.0",
+			"sha256": "72ed85f6296812fac47db5446acbc512f63662995e65e09dd3458f7404c4816e",
+			"bytes": 1528458
+		},
+		{
+			"name": "effect-light-depth-v1.onnx",
+			"tag": "effect-light-depth-v1.0.0",
+			"sha256": "d30936a6c79b5850d25dea0c4db4944a00609c582e0b9b9d64662582de94ea47",
+			"bytes": 3194665
+		},
+		{
+			"name": "effect-doodle-layout-v1.json",
+			"tag": "effect-doodle-layout-v1.0.0",
+			"sha256": "8da88f9d8b98fae8825a029bd604f1f2c75e20d60e7ac3a5365c49442b6aeb62",
+			"bytes": 20709
 		}
 	],
 	"support": [
@@ -2278,6 +2314,48 @@
 			"sha256": "c7381605f8c6d5e6cc571cddf9a46b98c1f7f67ab2682c5fb47d4a4b857cda1d",
 			"bytes": 1958585,
 			"asset": "effect-baoman-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-cartoon-network",
+			"sha256": "28ea2c21d5a2be7a63537d166e76ea9b22bc4f8cfb541a54ee82354cc5e57f74",
+			"bytes": 4664191,
+			"asset": "effect-cartoon-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-aged-network",
+			"sha256": "c44cc26a813d1270cd4bfd5284a52d78c3063d7dbe86a0de531aac75c72cbf3d",
+			"bytes": 8013509,
+			"asset": "effect-aged-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-scene-normal",
+			"sha256": "c9f132b55a6c7056f99dc3d69b2bca1ebbd4b68f25bf7012d838c26252abb2bb",
+			"bytes": 306764,
+			"asset": "effect-scene-normal-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-normal",
+			"sha256": "72ed85f6296812fac47db5446acbc512f63662995e65e09dd3458f7404c4816e",
+			"bytes": 1528458,
+			"asset": "effect-normal-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-light-depth",
+			"sha256": "d30936a6c79b5850d25dea0c4db4944a00609c582e0b9b9d64662582de94ea47",
+			"bytes": 3194665,
+			"asset": "effect-light-depth-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-doodle-layout",
+			"sha256": "8da88f9d8b98fae8825a029bd604f1f2c75e20d60e7ac3a5365c49442b6aeb62",
+			"bytes": 20709,
+			"asset": "effect-doodle-layout-v1.json",
 			"member": ""
 		}
 	]
