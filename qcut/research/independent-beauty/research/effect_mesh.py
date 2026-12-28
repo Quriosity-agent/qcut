@@ -35,6 +35,7 @@ class MeshState:
     features: FilterState
     vertices: np.ndarray | None = None
     seed: np.ndarray | None = None
+    eyelids: np.ndarray | None = None
 
 
 def seed_mesh(*, primary, size, seed=None):
@@ -64,7 +65,8 @@ def filter_arcs(*, state, points, size):
 
 
 class MeshModel:
-    def __init__(self, *, root, folder, detail, image_size, eyes=False):
+    def __init__(self, *, root, folder, detail, image_size, eyes=False, makeup=False):
+        self.makeup = makeup
         self.offsets = calibration(folder=folder)
         self.assets = None if eyes else load_assets(path=root / "lip-v1.npz")
         self.detail = detail
@@ -78,7 +80,8 @@ class MeshModel:
         pixels = original_pixels(points=display, algorithm_size=size, image_size=self.image_size)
         vertices = (eye_mesh(points=pixels) if self.assets is None else
                     working_mesh(points=pixels, assets=self.assets))
-        return history, published, MeshState(primary=base, features=features, vertices=vertices, seed=seed)
+        return history, published, MeshState(primary=base, features=features, vertices=vertices, seed=seed,
+                                              eyelids=eye_mesh(points=pixels) if self.makeup else None)
 
 
 def _vertices(*, subject, count):
@@ -110,6 +113,12 @@ def eye_packet(subjects):
 
 def crowd_packet(subjects):
     return _surface_packet(subjects=subjects, vertices=248)
+
+
+def makeup_packet(subjects):
+    masks = crowd_packet(subjects)
+    eyes = [{"vertices": s["eyelids"]} for s in subjects or []]
+    return masks + eye_packet(eyes)
 
 
 def mesh_packet(subjects):
