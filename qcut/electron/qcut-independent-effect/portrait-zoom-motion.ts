@@ -40,6 +40,19 @@ export function zoomAnchor({
 	return skeletonHead({ body: readPose?.() }) ?? { x: 0.5, y: 0.75 };
 }
 
+const lockFrame = 43;
+const pushEndFrame = 48;
+
+export function portraitZoomClock({
+	seconds,
+	values,
+}: Pick<ZoomInputs, "values"> & { seconds: number }) {
+	const speed = values[1] ?? 0.333333333;
+	const rate = 0.5 + speed * 1.5;
+	const time = Math.max(0, Math.min(60, seekSeconds({ seconds }) * rate * 30));
+	return { time, tracking: time < lockFrame };
+}
+
 export const zoomExpansion = 1.4;
 function project({
 	base,
@@ -65,9 +78,8 @@ function project({
 
 export function zoomMotion(options: ZoomInputs) {
 	const { width, height, script, values } = options;
-	const [intensity = 0.8, speed = 0.333333333] = values;
+	const [intensity = 0.8] = values;
 	const relative = intensity / 0.7;
-	const rate = 0.5 + speed * 1.5;
 	const factor = 1080 / Math.min(width, height);
 	const w = width * factor,
 		h = height * factor;
@@ -91,8 +103,11 @@ export function zoomMotion(options: ZoomInputs) {
 			radial = read({ name: "rBlur" + suffix });
 		return ({ time, anchor }: { time: number; anchor: Anchor }) => {
 			const frame = { time },
-				movement = { time: Math.min(time, 48) };
-			const weight = Math.min(1, Math.max(0, (time - 43) / 5));
+				movement = { time: Math.min(time, pushEndFrame) };
+			const weight = Math.min(
+				1,
+				Math.max(0, (time - lockFrame) / (pushEndFrame - lockFrame))
+			);
 			const s = scale(frame) / 100;
 			const px = project({
 				base: dx(movement) + x(movement) - 806,
@@ -123,12 +138,9 @@ export function zoomMotion(options: ZoomInputs) {
 		b = branch({ foreground: true });
 	let anchor: Anchor | undefined;
 	const frame = ({ seconds }: { seconds: number }) => {
-		const time = Math.max(
-			0,
-			Math.min(60, seekSeconds({ seconds }) * rate * 30)
-		);
+		const { time, tracking } = portraitZoomClock({ seconds, values });
 		// Lock before the five-frame push so tracking cannot move a held zoom.
-		if (!anchor || time < 43) anchor = zoomAnchor(options);
+		if (!anchor || tracking) anchor = zoomAnchor(options);
 		const params = { time, anchor };
 		return { layers: [a(params), b(params)], light: [light({ time }) * 0.01] };
 	};
