@@ -1,5 +1,10 @@
 import type { BrowserWindow } from "electron";
-import type { StudioContext } from "./contract.js";
+import {
+	SYNC_ACTIONS,
+	type StudioContext,
+	type StudioSyncRequest,
+	type StudioSyncState,
+} from "./contract.js";
 import { isStudioUrl, STUDIO_HOME } from "./navigation.js";
 
 export function isCloudProjectId(value: unknown): value is string {
@@ -7,6 +12,25 @@ export function isCloudProjectId(value: unknown): value is string {
 		typeof value === "string" &&
 		/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value)
 	);
+}
+
+export function isLocalProjectId(value: unknown): value is string {
+	return typeof value === "string" && /^[\w-]{1,128}$/.test(value);
+}
+
+export function parseSyncRequest(value: unknown): StudioSyncRequest {
+	const { action, projectId, cloudProjectId } = (value ??
+		{}) as StudioSyncRequest;
+	if (!SYNC_ACTIONS.includes(action))
+		throw new Error("Invalid Studio sync action");
+	if (!isLocalProjectId(projectId))
+		throw new Error("Expected a local --project-id");
+	if (
+		(action === "bind" || cloudProjectId !== undefined) &&
+		!isCloudProjectId(cloudProjectId)
+	)
+		throw new Error("Expected a --cloud-project-id UUID");
+	return { action, projectId, cloudProjectId: cloudProjectId?.toLowerCase() };
 }
 
 export function canvasUrl({ cloudProjectId }: { cloudProjectId: string }) {
@@ -38,6 +62,7 @@ export function describeStudio({
 interface StudioController {
 	current(): StudioContext;
 	open(options: { cloudProjectId?: string }): Promise<StudioContext>;
+	sync(request: StudioSyncRequest): StudioSyncState;
 }
 
 // BrowserWindow.getAllWindows()[0] may be a sign-in popup, not the editor.
