@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from alignment_sampling import signed_input
-from effect_portrait_attributes import TARGETS, PortraitAttributes, attribute_input, decision
+from effect_portrait_attributes import TARGETS, PortraitAttributes, attribute_input, probabilities, style_vote
 
 
 def points_for(side):
@@ -46,7 +46,7 @@ class PortraitAttributeTests(unittest.TestCase):
         age = MagicMock(side_effect=labels(2, 1, 0, 1))
         exp = MagicMock(side_effect=labels(7, 6, 3, 6, 3, 3, 1, 0))
         model = PortraitAttributes(age=age, expression=exp)
-        args = dict(frame=self.frame, points=points_for(224))
+        args = dict(frame=self.frame, points=points_for(224), angles=(0, 0, 0))
         track = [model.update(**args, identifier=0) for _ in range(5)]
         self.assertEqual(age.call_count, 1)
         self.assertEqual([row.expression for row in track], [6, 3, 6, 3, 3])
@@ -56,16 +56,40 @@ class PortraitAttributeTests(unittest.TestCase):
         self.assertEqual(model.update(**args, identifier=2), (2, 1, 0))
         self.assertEqual(age.call_count, 3)
 
+    def test_hold_style_inside_confidence_band_until_the_next_detection_interval(self):
+        age = MagicMock(side_effect=[np.array([.57, .43], np.float32).reshape(1, 1, 1, 2), labels(2, 0)[0]])
+        model = PortraitAttributes(age=age, expression=MagicMock(return_value=labels(7, 6)[0]))
+        args = dict(frame=self.frame, points=points_for(224), angles=(0, 0, .6), identifier=8)
+        for _ in range(10):
+            pending = model.update(**args)
+            self.assertEqual(pending.packet(), struct.pack("<IiI", 8, -1, 6))
+        self.assertEqual(age.call_count, 1)
+        self.assertEqual(model.update(**args).gender, 2)
+        self.assertEqual(age.call_count, 2)
+
+    def test_style_thresholds_and_weighted_head_rotation(self):
+        for p, expected in [(.3999, 2), (.4, -1), (.5, -1), (.6, -1), (.6001, 1)]:
+            choice, _ = style_vote(history=[], probability=p, angles=(0, 0, 0))
+            self.assertEqual(choice, expected)
+        votes = []
+        for _ in range(10):
+            _, votes = style_vote(history=votes, probability=1, angles=(0, 0, 1))
+        choice, votes = style_vote(history=votes, probability=0, angles=(0, 0, 0))
+        self.assertEqual(choice, 2)
+        self.assertEqual(len(votes), 10)
+        with self.assertRaisesRegex(ValueError, "orientation"):
+            style_vote(history=[], probability=.5, angles=(0, np.nan, 0))
+
     def test_invalid_attributes_do_not_publish_a_decision(self):
         for pair in [[np.nan, 1], [.1, .5], [2, -1]]:
             with self.assertRaises(ValueError):
-                decision(scores=np.array(pair).reshape(1, 1, 1, 2), count=2)
+                probabilities(scores=np.array(pair).reshape(1, 1, 1, 2), count=2)
         with self.assertRaises(ValueError):
-            decision(scores=np.array([0., 1.]), count=2)
+            probabilities(scores=np.array([0., 1.]), count=2)
         model = PortraitAttributes(age=MagicMock(), expression=MagicMock())
         for identifier in [-1, 2**32, True]:
             with self.assertRaises(ValueError):
-                model.update(frame=self.frame, points=points_for(224), identifier=identifier)
+                model.update(frame=self.frame, points=points_for(224), identifier=identifier, angles=(0, 0, 0))
 
 
 if __name__ == '__main__':
