@@ -67,7 +67,7 @@ describe("independent runtime payload", () => {
 				.digest("hex")
 		);
 		const files = [...source.default.files, ...source.default.generatedFiles];
-		expect(files).toHaveLength(543);
+		expect(files).toHaveLength(546);
 		expect(new Set(files.map(({ path }) => path)).size).toBe(files.length);
 		expect(source.default.generatedFiles.map(({ path: name }) => name)).toEqual(
 			expect.arrayContaining([
