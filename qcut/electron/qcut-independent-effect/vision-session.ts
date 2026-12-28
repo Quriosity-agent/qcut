@@ -1,6 +1,7 @@
 import { startHeadBlush } from "./blush-stream.js";
 import { startHeadOrbit } from "./orbit-stream.js";
 import { startHead } from "./effect-head.js";
+import { startEyeMakeup } from "./face-makeup-stream.js";
 import { startFitCamera } from "./face-fit-camera.js";
 import { startDenseFace } from "./face-dense-stream.js";
 import { startFittedFace } from "./fitting-stream.js";
@@ -251,9 +252,11 @@ export function openVisionSession({
 		throw new Error("Vision effects require input up to 1080p.");
 	const heartShots =
 		profile.kind === "face-liquify" && profile.overlay === "heart-shots";
+	const zoomCamera = profile.kind === "portrait-zoom";
 	const shakeCamera = profile.kind === "portrait-shake";
 	const compact =
 		shakeCamera ||
+		zoomCamera ||
 		profile.kind === "portrait-door" ||
 		heartShots ||
 		(profile.kind === "face-lens" &&
@@ -378,6 +381,8 @@ export function openVisionSession({
 		else if (profile.kind === "face-blush") face = startHeadBlush(options);
 		else if (profile.kind === "face-orbit")
 			face = startHeadOrbit({ ...options, cameraLibrary });
+		else if (profile.kind === "face-eye-makeup")
+			face = startEyeMakeup({ ...options, cameraLibrary, profile });
 		else if (profile.kind === "face-skin-print")
 			face = startFitCamera({ ...options, cameraLibrary, crowd: true });
 		else if (profile.kind === "face-fit-layers")
@@ -436,6 +441,7 @@ export function openVisionSession({
 					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
 					(trackedPortrait &&
+						!zoomCamera &&
 						(!shakeCamera || pairedShakeLandmarks({ width, height }))) ||
 					profile.kind === "face-liquify" ||
 					multiFaceEnabled({ effectId: profile.effectId }),
@@ -457,6 +463,7 @@ export function openVisionSession({
 					paired: shakeCamera || profile.kind === "body-beam",
 					compact:
 						shakeCamera ||
+						zoomCamera ||
 						profile.kind === "body-path" ||
 						(profile.kind === "body-trail" && profile.sheet === "neon") ||
 						profile.kind === "body-clone" ||
