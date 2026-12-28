@@ -59,6 +59,34 @@ class FittedCameraTests(unittest.TestCase):
         self.assertEqual(data[228 * 4:], bytes(VERTICES * 16))
         self.assertIsNone(camera.state)
 
+    def test_three_fits_keep_identity_and_mask_all_published_faces(self):
+        people = [dict(subject(i), vertices=np.full((248, 2), i + 1, np.float32)) for i in range(4)]
+        detect = Mock(side_effect=[people, [people[2], people[3]], [], [people[2]]])
+        camera = CameraFitting(detect=detect, model=None, width=480, height=640, camera=Camera(), crowd=True)
+        seen = []
+
+        def solve(*, subject):
+            identifier = subject["identifier"]
+            seen.append((identifier, camera.state))
+            camera.state = (identifier,)
+            if identifier == 1:
+                raise ValueError("invalid points")
+            return bytes([identifier + 1]) * (VERTICES * 16)
+
+        with patch.object(camera, "solve", side_effect=solve):
+            packet = camera(rgba=None)
+            start, stride = 3 * 228 * 4, VERTICES * 16
+            self.assertEqual(len(packet), start + 3 * stride + (5 * 248 * 2 + 1) * 4)
+            self.assertEqual([packet[start + i * stride] for i in range(3)], [1, 0, 3])
+            self.assertEqual(np.frombuffer(packet[start + 3 * stride:], "<f4")[0], 4)
+            camera(rgba=None)
+            self.assertEqual(seen[-2:], [(2, (2,)), (3, None)])
+            self.assertEqual(camera(rgba=None), bytes(len(packet)))
+            camera(rgba=None)
+            self.assertEqual(seen[-1], (2, None))
+            camera.reset()
+            self.assertEqual(camera.surfaces, {})
+
     def test_camera_flags_reject_other_scene_modes(self):
         base = ["480", "640", "/runtime", "--managed-frames", "--detail-models", "/a",
                 "--effect-models", "/b", "--mesh-models", "/c", "--fitting-models", "/d"]
