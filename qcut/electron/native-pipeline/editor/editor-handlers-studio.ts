@@ -9,6 +9,7 @@ import type {
 import { isCloudProjectId, parseSyncRequest } from "../../ai-studio/control.js";
 import type { CLIRunOptions, CLIResult } from "../cli/cli-runner/types.js";
 import type { EditorApiClient } from "./editor-api-client.js";
+import { handleStudioAssets } from "./editor-handlers-studio-assets.js";
 import { ensureEditorProjectReady } from "./editor-project-readiness.js";
 import {
 	nodeRef,
@@ -149,6 +150,8 @@ export async function handleStudioCommand({
 		}
 		return { success: true, data };
 	}
+	if (options.command.startsWith("editor:studio:assets-"))
+		return handleStudioAssets({ client, options });
 	if (options.projectId && options.command !== "editor:studio:import") {
 		throw new Error(
 			"--project-id is for local imports. Use --cloud-project-id for Studio"
