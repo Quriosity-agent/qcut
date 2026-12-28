@@ -57,6 +57,8 @@ describe("Tracked makeup materials", () => {
 	});
 	it("includes the age head and its worker dependencies in the tracker cache key", () => {
 		const script = resolve(
+			__dirname,
+			"../..",
 			"research/independent-beauty/research/effect_expression.py"
 		);
 		const resolved = {
