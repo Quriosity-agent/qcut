@@ -166,3 +166,10 @@ def resize_bgr_q7(*, bgr, size):
         y0, y1 = np.arange(height), np.arange(height, height * 2)
     rows = (bgr[:, x0] * a0[:, None] + bgr[:, x1] * a1[:, None]) >> 7
     return ((rows[y0] * b0[:, None, None] + rows[y1] * b1[:, None, None]) >> 7).astype(np.uint8)
+
+
+def flow_luma(*, image):
+    # The motion estimators drop the low byte, including half steps.
+    if image.ndim != 3 or image.shape[2] not in (3, 4) or image.dtype != np.uint8:
+        raise ValueError("expected RGB or RGBA bytes")
+    return ((image[..., :3].astype(np.uint16) @ np.array([77, 150, 29], np.uint16)) >> 8).astype(np.uint8)
