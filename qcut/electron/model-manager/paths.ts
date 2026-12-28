@@ -78,7 +78,8 @@ export function includesModelPack({
 		selected === "effect-liquify"
 	)
 		return feature === "effect-face";
-	if (selected === "effect-portrait") return feature === "effect-body";
+	if (selected === "effect-portrait")
+		return feature === "effect-body" || feature === "effect-face";
 	return selected === "effect-body" && feature === "filter-scenes";
 }
 
