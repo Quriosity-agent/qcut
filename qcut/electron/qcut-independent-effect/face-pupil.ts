@@ -1,3 +1,4 @@
+import { indexedSurface, slotGain } from "./makeup-material.js";
 import { lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { layerShader, type LayerGraph } from "./layer-composition.js";
@@ -115,6 +116,7 @@ interface PupilLayer {
 	pupils: number;
 	art: number;
 	mask: number;
+	weights?: () => number[];
 	reflect?: number;
 	intensity?: number;
 	opacity?: number;
@@ -135,6 +137,7 @@ export function pupilLayer({
 	art,
 	mask,
 	reflect,
+	weights,
 	intensity = 1,
 	opacity = 1,
 	reflectIntensity = 1,
@@ -152,7 +155,10 @@ export function pupilLayer({
 	}[blend];
 	const iris = graph.stage({
 		geometry: geometry.iris,
-		vertex,
+		vertex: weights
+			? indexedSurface({ vertex, vertices: pupilVertices })
+			: vertex,
+		clock: weights,
 		depthClear: "transparent-replace",
 		inputs: {
 			base,
@@ -174,6 +180,7 @@ uniform sampler2D base,art;
 uniform vec2 canvas;
 uniform float angle,strength;
 in float openness;
+${weights ? "flat in int faceIndex;" : ""}
 ${reflect === undefined ? "" : "uniform sampler2D shine;uniform float specular;"}
 void main(){
  vec4 image=texture(base,gl_FragCoord.xy/canvas);
@@ -181,12 +188,13 @@ void main(){
  float c=cos(angle),s=sin(angle)*.57735;
  vec3 axis=vec3(c,-s,s)+(1.-c)/3.;
  vec3 color=clamp(mat3(axis,axis.zxy,axis.yzx)*(pigment.rgb/max(.000001,pigment.a)),0.,1.);
- vec3 lit=mix(image.rgb,${mode},pigment.a*strength);
+ float gain=${weights ? slotGain : "1."};
+ vec3 lit=mix(image.rgb,${mode},pigment.a*strength*gain);
  ${
 		reflect === undefined
 			? ""
 			: `vec4 glint=texture(shine,vUv);
- lit=mix(lit,1.-(1.-lit)*(1.-glint.rgb),glint.a*specular);`
+ lit=mix(lit,1.-(1.-lit)*(1.-glint.rgb),glint.a*specular*gain);`
  }
  pixel=vec4(mix(image.rgb,lit,openness),image.a);
 }`,
