@@ -76,12 +76,12 @@ project open, an agent can use:
 
 ```sh
 wzrd project list --json
-qcut studio sync bind --project-id "$LOCAL_ID" --cloud-project-id "$CLOUD_ID" --wait-ready --json
-qcut studio sync status --project-id "$LOCAL_ID" --json
-qcut studio sync pause --project-id "$LOCAL_ID" --json
-qcut studio sync now --project-id "$LOCAL_ID" --wait-ready --json
-qcut studio sync resume --project-id "$LOCAL_ID" --json
-qcut studio sync unbind --project-id "$LOCAL_ID" --cloud-project-id "$CLOUD_ID" --json
+studio sync bind --project-id "$LOCAL_ID" --cloud-project-id "$CLOUD_ID" --wait-ready --json
+studio sync status --project-id "$LOCAL_ID" --json
+studio sync pause --project-id "$LOCAL_ID" --json
+studio sync now --project-id "$LOCAL_ID" --wait-ready --json
+studio sync resume --project-id "$LOCAL_ID" --json
+studio sync unbind --project-id "$LOCAL_ID" --cloud-project-id "$CLOUD_ID" --json
 ```
 
 - One cloud canvas per local project, stored in this QCut profile. A different
@@ -90,7 +90,9 @@ qcut studio sync unbind --project-id "$LOCAL_ID" --cloud-project-id "$CLOUD_ID" 
 - Binding starts a pull, then checks again 60 seconds after each pass while
   the project stays open. Leaving the project cancels work. Reopening resumes
   automatic sync unless paused. **Sync now** also verifies saved mirror files
-  and works while paused. It does not enable automatic sync.
+  and works while paused. It does not enable automatic sync. During a running
+  download, `now` queues one verification and returns its new `syncId`.
+  Subsequent `now` calls join that verification.
 - Commands normally return immediately. With `--wait-ready`, bind, resume,
   now and status wait for that pass (default 300 seconds, `--timeout` up to
   1800). A timeout stops waiting, not the download. Check status before
