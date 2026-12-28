@@ -1,3 +1,4 @@
+import { PORTRAIT_LIGHTNING } from "./portrait-lightning-preset.js";
 import { PORTRAIT_BOKEH } from "./portrait-bokeh-preset.js";
 import { PORTRAIT_DEPTH } from "./portrait-depth-presets.js";
 import { PORTRAIT_STROBE } from "./portrait-strobe-presets.js";
@@ -253,6 +254,7 @@ export const PORTRAIT_PROFILES = [
 	...BODY_WAVES,
 	...PORTRAIT_DEPTH,
 	...PORTRAIT_BOKEH,
+	...PORTRAIT_LIGHTNING,
 	...PORTRAIT_ANGELS,
 	...PORTRAIT_SCANS,
 	...PORTRAIT_ARCS,
