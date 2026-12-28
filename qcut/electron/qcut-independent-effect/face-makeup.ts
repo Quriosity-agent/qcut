@@ -2,6 +2,7 @@ import { pupilSurface } from "./face-pupil.js";
 import {
 	boothAssets,
 	boothFinish,
+	boothGrade,
 	boothStreams,
 	type BoothSpec,
 } from "./face-booth.js";
@@ -258,6 +259,13 @@ export function eyeMakeupGraph({
 	const color = assets.booth
 		? boothPaint({
 				graph,
+				base: boothGrade({
+					graph,
+					width,
+					height,
+					assets: assets.booth,
+					values,
+				}),
 				width,
 				height,
 				images: assets.art,
