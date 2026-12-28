@@ -28,6 +28,7 @@ export interface FacePropSample {
 	peers?: readonly FacePropSample[];
 	contour?: Buffer;
 	dense?: Buffer;
+	makeupStyles?: readonly number[];
 	maskSurface?: Buffer;
 	eyeSurface?: Buffer;
 	pupilSurface?: Buffer;
