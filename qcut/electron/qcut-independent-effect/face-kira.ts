@@ -245,7 +245,7 @@ export function kiraBloom({
 }) {
 	const grid = { width: 429, height: 762 };
 	const step = { recScreenWidth: 0.00277778, recScreenHight: 0.00138889 };
-	let input =
+	const input =
 		edge && edgeVertex
 			? graph.stage({
 					...pairedShaders({ vertex: edgeVertex, fragment: edge }),
@@ -254,13 +254,41 @@ export function kiraBloom({
 					uniforms: { ...step, edgeRange: 1.8 },
 				})
 			: plate;
-	const blurPass = pairedShaders({ vertex: blurVertex, fragment: blur });
+	return kiraBlur({
+		graph,
+		plate: input,
+		range,
+		grid,
+		step,
+		sampler: "inputImageTexture",
+		kernel: pairedShaders({ vertex: blurVertex, fragment: blur }),
+	});
+}
+
+export function kiraBlur({
+	graph,
+	plate,
+	range,
+	grid,
+	step,
+	sampler,
+	kernel,
+}: {
+	graph: LayerGraph;
+	plate: number;
+	range: number;
+	grid: { width: number; height: number };
+	step: { recScreenWidth: number; recScreenHight: number };
+	sampler: "srcTex" | "inputImageTexture";
+	kernel: ReturnType<typeof pairedShaders>;
+}) {
+	let input = plate;
 	for (const radius of [range * 2, range]) {
 		for (const horizontal of [true, false]) {
 			input = graph.stage({
-				...blurPass,
+				...kernel,
 				...grid,
-				inputs: { inputImageTexture: input },
+				inputs: { [sampler]: input },
 				uniforms: {
 					recScreenWidth: horizontal ? step.recScreenWidth : 0,
 					recScreenHight: horizontal ? 0 : step.recScreenHight,
