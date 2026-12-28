@@ -210,6 +210,14 @@ describe("model registry", () => {
 			entry
 		);
 	});
+	it("shares only the existing style classifier with tracked makeup", () => {
+		const entries = packEntries({ feature: "effect-makeup" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("effect-attribute-age-v1.npz");
+		expect(packEntries({ feature: "effect-cartoon" })).toContainEqual(entry);
+		expect(packEntries({ feature: "effect-baoman" })).not.toContainEqual(entry);
+	});
 	it("keeps both cartoon styles and decisions separate from the age generator", () => {
 		const cartoon = packEntries({ feature: "effect-cartoon" });
 		const aged = packEntries({ feature: "effect-aged" });
