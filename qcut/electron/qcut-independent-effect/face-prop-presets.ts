@@ -8,6 +8,7 @@ import { HEAD_RIGS } from "./head-rig-presets.js";
 import { PANEL_PROFILES } from "./face-panel-presets.js";
 import { EYE_PROFILES } from "./eye-presets.js";
 import { ORBIT_FACE } from "./head-orbit.js";
+import { EYE_MAKEUP } from "./face-makeup-presets.js";
 import { SKIN_PRINT } from "./face-skin-print-preset.js";
 import { FITTED_LAYERS } from "./face-fit-layers-presets.js";
 import { DENSE_FACES } from "./face-dense-presets.js";
@@ -252,6 +253,7 @@ export const FACE_PROP_PROFILES = [
 	...SCENE_STICKERS,
 	BLUSH_FACE,
 	ORBIT_FACE,
+	...EYE_MAKEUP,
 	SKIN_PRINT,
 	...FITTED_LAYERS,
 	...DENSE_FACES,
