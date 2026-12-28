@@ -1,3 +1,4 @@
+import { depthPaths } from "./depth-stream.js";
 import { cameraCube, cameraSkinBackend } from "./camera-skin.js";
 import { paperCutImages } from "./portrait-paper-cut.js";
 import { warpAssets } from "./warp-asset.js";
@@ -19,6 +20,7 @@ export async function portraitMaterial({
 }) {
 	if ("requiresSkin" in profile && profile.requiresSkin && !cameraSkinBackend())
 		return null;
+	if (profile.kind === "portrait-depth" && !depthPaths()) return null;
 	const { effectId, packageHash } = profile;
 	const load = ({
 		segments,
