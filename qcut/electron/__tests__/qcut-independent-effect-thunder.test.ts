@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { lightingCascade } from "../qcut-independent-effect/lighting-cascade.js";
+import { silhouetteBounds } from "../qcut-independent-effect/portrait-bounds.js";
+import { matteOptions } from "../qcut-independent-effect/vision-capture.js";
 import { PORTRAIT_THUNDER } from "../qcut-independent-effect/portrait-thunder-preset.js";
 import {
 	thunderClock,
@@ -9,6 +11,24 @@ import {
 
 const speed = PORTRAIT_THUNDER[0].secondaryDefault;
 describe("thunder animation and footage", () => {
+	it("uses the tracker rectangle at the right edge even when the soft outline spans half the frame", () => {
+		expect(matteOptions({ profile: PORTRAIT_THUNDER[0] })).toEqual({
+			backend: "portrait-region",
+			short: 128,
+		});
+		const width = 128;
+		const height = 224;
+		const bytes = Buffer.alloc(width * height);
+		bytes.fill(255, 120 * width + 65, 121 * width);
+		const mask = { width, height, bytes, orientation: "top-left" as const };
+		const soft = silhouetteBounds(mask);
+		expect(soft?.x).toBe(soft?.width);
+		const tracked = silhouetteBounds({
+			...mask,
+			subjectBounds: { left: 66, top: 121, right: 128, bottom: 224 },
+		});
+		expect(tracked).toMatchObject({ x: 65 / width, width: 63 / width });
+	});
 	it("opens the foreground window on the middle pulse and leaves half a second between cycles", () => {
 		const clock = thunderClock({ speed });
 		const at = (seconds: number) => clock({ seconds, duration: 7 });
