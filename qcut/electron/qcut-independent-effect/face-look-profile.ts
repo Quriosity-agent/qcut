@@ -46,17 +46,37 @@ export function lookProjection({
 export function lookAtlas<T>({
 	data,
 	empty,
+	layout,
 }: {
 	data: readonly T[];
 	empty: T;
+	layout?: LookProfile["layout"];
 }) {
 	if (data.length < 9) throw new Error("Missing eye or cheek layers.");
+	// Vampire binds a transparent contour even though the package has a contour PNG.
+	const contour = layout === "vampire" ? empty : data[2];
 	return [
-		...data.slice(0, 5),
+		data[0],
+		data[1],
+		contour,
+		data[3],
+		data[4],
 		empty,
 		data[5],
 		data[6],
 		empty,
 		...data.slice(7),
 	];
+}
+
+export function lookImages({ profile }: { profile: LookProfile }) {
+	return lookAtlas<{ width: number; height: number; index: number | null }>({
+		layout: profile.layout,
+		data: profile.images.map(({ width, height }, index) => ({
+			width,
+			height,
+			index,
+		})),
+		empty: { width: 1, height: 1, index: null },
+	});
 }
