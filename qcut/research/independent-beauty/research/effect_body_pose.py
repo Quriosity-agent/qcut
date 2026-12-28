@@ -214,11 +214,13 @@ class PairedPose:
             self.coarse_only = True
             return
         scale = max(self.size)
-        scores = [pose_similarity(current=p, previous=previous, scale=scale) for p in people]
-        index = scores.index(max(scores))
-        if scores[index] > 0:
+        # Detection order is outermost. The first match consumes the sole free track.
+        for index, person in enumerate(people):
+            if pose_similarity(current=person, previous=previous, scale=scale) <= 0:
+                continue
             joints = merge_joints(current=people.pop(index), previous=previous, scale=scale)
             self.targets[0] = (self.targets[0][0], joints)
+            break
         if people:
             self.targets.append((None, people[0]))
 
