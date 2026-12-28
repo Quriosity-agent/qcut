@@ -20,19 +20,29 @@ import { faceCameraLibrary } from "./lumi-host.js";
 const options = { backend: "portrait-effect", short: 360 } as const;
 const idleMs = 10_000;
 
-function portraitKey() {
-	return JSON.stringify(
-		portraitWorkerFiles().map((file) => visionFileIdentity({ file }))
-	);
+type Sampling = ReturnType<typeof matteOptions>;
+type Worker = ReturnType<typeof startSkinWorker>;
+
+function portraitKey(sampling: Sampling) {
+	try {
+		const files = portraitWorkerFiles(sampling);
+		return JSON.stringify([
+			sampling.backend,
+			sampling.short,
+			...files.map((file) => visionFileIdentity({ file })),
+		]);
+	} catch {
+		// A missing runtime must never match a previously loaded model.
+		return;
+	}
 }
 
-let spare:
-	| {
-			key: string;
-			worker: ReturnType<typeof startSkinWorker>;
-			timeout: ReturnType<typeof setTimeout>;
-	  }
-	| undefined;
+interface Reservation {
+	key: string;
+	worker: Worker;
+	timeout?: ReturnType<typeof setTimeout>;
+}
+let spare: Reservation | undefined;
 
 function discard() {
 	if (!spare) return;
@@ -41,13 +51,31 @@ function discard() {
 	spare = undefined;
 }
 
+function reserve({ worker, key }: Reservation) {
+	discard();
+	worker.setIdle({ idle: true });
+	const entry: Reservation = { key, worker };
+	spare = entry;
+	function expire() {
+		if (spare === entry) discard();
+	}
+	function startIdleTimer() {
+		if (spare === entry) entry.timeout = setTimeout(expire, idleMs).unref();
+	}
+	// The startup deadline already bounds unclaimed, still-loading workers.
+	if (worker.initialized) void worker.initialized.then(startIdleTimer, expire);
+	else startIdleTimer();
+}
+
 function primePortrait() {
-	const key = portraitKey();
+	const key = portraitKey(options);
+	if (!key) return discard();
 	if (spare?.key === key && !spare.worker.failed) return;
 	discard();
-	const worker = startSkinWorker(options);
-	worker.setIdle({ idle: true });
-	spare = { key, worker, timeout: setTimeout(discard, idleMs).unref() };
+	reserve({
+		key,
+		worker: startSkinWorker({ ...options, effectProtocol: true }),
+	});
 }
 
 // Only an explicit editor catalog request should start workers without a frame.
@@ -112,15 +140,8 @@ export function prepareCatalogVision({
 	});
 }
 
-export function claimPortraitWorker() {
+export function claimPortraitWorker(key = portraitKey(options)) {
 	if (!spare) return;
-	let key: string;
-	try {
-		key = portraitKey();
-	} catch {
-		discard();
-		return;
-	}
 	if (spare.worker.failed || spare.key !== key) {
 		discard();
 		return;
@@ -128,7 +149,30 @@ export function claimPortraitWorker() {
 	const { worker, timeout } = spare;
 	spare = undefined;
 	clearTimeout(timeout);
-	// A reserved process has never seen a frame. Never share or return used matte history.
 	worker.setIdle({ idle: false });
 	return worker;
+}
+
+export function acquireVisionMask(sampling: Sampling) {
+	const portrait = sampling.backend.startsWith("portrait");
+	const key = portrait ? portraitKey(sampling) : undefined;
+	const worker =
+		(key && claimPortraitWorker(key)) ||
+		startSkinWorker(
+			portrait ? { ...sampling, effectProtocol: true } : sampling
+		);
+
+	return {
+		render: worker.render,
+		async close({ reusable }: { reusable: boolean }) {
+			if (!reusable || !key || worker.failed) return worker.dispose();
+			try {
+				await worker.reset();
+			} catch {
+				return worker.dispose();
+			}
+			if (worker.failed) return worker.dispose();
+			reserve({ worker, key });
+		},
+	};
 }
