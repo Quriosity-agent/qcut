@@ -511,6 +511,11 @@ def main():
         iris = None
         makeup_mesh = None
         booth = flags[7:8] == ["--booth-surfaces"]
+        styles = None
+        if booth:
+            from effect_makeup_styles import MakeupDetector, style_options
+            styles, tail = style_options(flags=flags[10:])
+            flags = flags[:10] + tail
         if booth or flags[7:8] == ["--makeup-surfaces"]:
             if flags[10:11] != ["--face-camera"]:
                 raise ValueError("missing makeup scene and camera")
@@ -538,15 +543,19 @@ def main():
             else:
                 encode = {"crowd": crowd_packet, "single_surface": crowd_packet, "fill": crowd_packet,
                           "eyes": eye_packet, "makeup": makeup_packet, None: mesh_packet}[surface]
-        if booth:
-            def encode(subjects):
-                return makeup_packet(subjects) + pupil_packet(subjects)
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
                         model_root=model_root, detail_root=flags[2], mesh_root=mesh_root,
                         eyes=surface == "eyes", makeup=surface == "makeup", lumi_fill=surface in ("fill", "warp", "makeup"),
                         single_face=surface in ("single", "single_surface"), iris=iris)
+        if booth:
+            if styles:
+                detect = MakeupDetector.load(detect=detect, folder=styles)
+
+            def encode(subjects):
+                payload = makeup_packet(subjects) + pupil_packet(subjects)
+                return detect.encode(payload) if styles else payload
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
                      camera=camera, primary_camera=primary_camera, panel_mesh=makeup_mesh)
