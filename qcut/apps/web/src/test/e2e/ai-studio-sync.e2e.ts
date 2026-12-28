@@ -171,7 +171,18 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 	const damaged = Buffer.from(original);
 	damaged[0] ^= 1;
 	await writeFile(missing, damaged, { flag: "wx" });
+	const beforeRestore = (await status()).syncId;
 	await page.getByTestId("studio-sync-now").press("Space");
+	// A paused session can still report the previous successful pass.
+	await expect
+		.poll(
+			async () => {
+				const { syncId } = await status();
+				return Boolean(syncId && syncId !== beforeRestore);
+			},
+			{ timeout: 15_000 }
+		)
+		.toBe(true);
 	const restored = await sync({ action: "status", flags: ["--wait-ready"] });
 	expect(restored).toMatchObject({
 		status: "paused",
