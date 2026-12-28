@@ -380,7 +380,9 @@ describe("createMediaResolver", () => {
 		];
 		const resolved = await resolve({ media, rows });
 		const local = { mediaId: createMediaId({ fileName: name }), name };
-		expect([...resolved]).toEqual([[digest("image"), local]]);
+		expect([...resolved]).toEqual([
+			[digest("image"), { ...local, stamp: expect.any(String) }],
+		]);
 		expect(await readdir(media)).toEqual([name]);
 		const { nodes } = group({ rows, media: resolved });
 		expect(nodes.map(({ versions }) => versions[0].mediaId)).toEqual([
