@@ -213,7 +213,9 @@ describe("readAssetManifest", () => {
 				},
 			],
 		});
-		expect(JSON.stringify(manifest)).not.toContain("private");
+		// The internal media directory, checked above, may be under /private/tmp.
+		const { media: _directory, ...metadata } = manifest ?? {};
+		expect(JSON.stringify(metadata)).not.toContain("private");
 	});
 
 	it("reads a row without a category as generated", async () => {
