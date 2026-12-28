@@ -590,6 +590,9 @@ def main():
             prepared = capture_models(root=model_root or root)
         if not base_alignment:
             prepare_camera(heads=prepared[1].values() if prepared is not None else ())
+        if os.environ.get("QCUT_EFFECT_LANDMARK_PROTOCOL") == "1":
+            sys.stdout.buffer.write(b'L')
+            sys.stdout.buffer.flush()
         layout = read_layout(source=sys.stdin.buffer)
         if layout is None:
             return
