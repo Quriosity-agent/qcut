@@ -41,6 +41,7 @@ export async function openHolidayTree({
 	});
 	const material = makeupMaterial({ layout: "tree" });
 	const makeup = makeupAtlasLayer({
+		layout: "classic",
 		material,
 		graph,
 		width,
