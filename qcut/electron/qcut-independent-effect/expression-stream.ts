@@ -1,3 +1,4 @@
+import { styleCapture } from "./makeup-style-stream.js";
 import {
 	CAMERA_BYTES,
 	LANDMARK_BYTES,
@@ -130,7 +131,9 @@ export function startExpression({
 	projection,
 	cameraLibrary,
 	overlayProjection,
+	styles = false,
 }: CaptureOptions & {
+	styles?: boolean;
 	overlayProjection?: "base" | "sprite";
 	width: number;
 	height: number;
@@ -146,12 +149,21 @@ export function startExpression({
 	if (paired && (!projection || projection === overlayProjection))
 		throw new Error("Overlay requires a separate primary camera.");
 	return startCapture({
-		resolved: paired
-			? {
-					...resolved,
-					flags: [...resolved.flags, "--overlay-camera", overlayProjection],
-				}
-			: resolved,
+		...styleCapture({
+			enabled: styles,
+			resolved: paired
+				? {
+						...resolved,
+						flags: [...resolved.flags, "--overlay-camera", overlayProjection],
+					}
+				: resolved,
+			packetSize: projection
+				? expressionBytes + CAMERA_BYTES * (paired ? 2 : 1)
+				: expressionBytes,
+			decode: projection
+				? ({ bytes }) => decodeExpressionCamera({ bytes, paired })
+				: decodeExpression,
+		}),
 		width,
 		height,
 		signal,
@@ -159,11 +171,5 @@ export function startExpression({
 		mesh: true,
 		projection,
 		cameraLibrary,
-		packetSize: projection
-			? expressionBytes + CAMERA_BYTES * (paired ? 2 : 1)
-			: expressionBytes,
-		decode: projection
-			? ({ bytes }) => decodeExpressionCamera({ bytes, paired })
-			: decodeExpression,
 	});
 }
