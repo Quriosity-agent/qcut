@@ -260,7 +260,8 @@ export function openVisionSession({
 			(profile.layout === "stretch" ||
 				profile.layout === "chromatic" ||
 				profile.layout === "spin")) ||
-		(profile.kind === "face-panel" && profile.layout === "spirit") ||
+		(profile.kind === "face-panel" &&
+			(profile.layout === "spirit" || profile.layout === "photo")) ||
 		profile.kind === "face-projection" ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
@@ -377,6 +378,8 @@ export function openVisionSession({
 		else if (profile.kind === "face-blush") face = startHeadBlush(options);
 		else if (profile.kind === "face-orbit")
 			face = startHeadOrbit({ ...options, cameraLibrary });
+		else if (profile.kind === "face-skin-print")
+			face = startFitCamera({ ...options, cameraLibrary, crowd: true });
 		else if (profile.kind === "face-fit-layers")
 			face = startFitCamera({ ...options, cameraLibrary });
 		else if (profile.kind === "face-dense")
