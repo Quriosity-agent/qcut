@@ -5,23 +5,21 @@ export interface Magnifier {
 	scale: number;
 	shift: readonly [number, number];
 }
-export function drawMagnifier({
-	graph,
-	inputs,
-	planes,
-	lens,
-}: {
+export interface ProjectedSprites {
 	graph: LayerGraph;
 	inputs: Record<string, number>;
 	planes: () => ReturnType<typeof projectFaceProps>;
-	lens: Magnifier;
-}) {
+}
+export function billboard({
+	graph,
+	inputs,
+	planes,
+	index,
+}: ProjectedSprites & { index: number }) {
 	const identity = Array<number>(9).fill(0);
-	// The two camera-facing quads are rasterized before the lens resamples the canvas.
-	function billboard({ index }: { index: number }) {
-		return graph.stage({
-			source: layerShader({
-				body: `
+	return graph.stage({
+		source: layerShader({
+			body: `
 uniform sampler2D plate;
 uniform vec3 plane[3];
 void main(){
@@ -34,21 +32,29 @@ void main(){
  vec4 c=texture(plate,.5+vec2(.5,-.5)*uv);
  pixel=c*c.a;
 }`,
-			}),
-			inputs: { plate: inputs["tex" + index] },
-			uniforms: {},
-			samples: [
-				{
-					name: "plane",
-					width: 3,
-					count: 3,
-					sample: () => planes()[index]?.rows ?? identity,
-				},
-			],
-		});
-	}
-	const mask = billboard({ index: 0 }),
-		ring = billboard({ index: 1 });
+		}),
+		inputs: { plate: inputs["tex" + index] },
+		uniforms: {},
+		samples: [
+			{
+				name: "plane",
+				width: 3,
+				count: 3,
+				sample: () => planes()[index]?.rows ?? identity,
+			},
+		],
+	});
+}
+export function drawMagnifier({
+	graph,
+	inputs,
+	planes,
+	lens,
+}: ProjectedSprites & { lens: Magnifier }) {
+	const project = ({ index }: { index: number }) =>
+		billboard({ graph, inputs, planes, index });
+	const mask = project({ index: 0 }),
+		ring = project({ index: 1 });
 	return graph.stage({
 		source: layerShader({
 			body: `
