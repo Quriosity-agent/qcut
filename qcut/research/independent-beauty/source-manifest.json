@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 29814,
-			"sha256": "e5795a7e4026ea68226c6521a864cf5fa6c139dc8b7be1d113029d842e2ffadc"
+			"bytes": 29869,
+			"sha256": "2b9edb4c448f650b5075da7f0673b10e36226934a17d7d91dfeee99a06ff7fb2"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2964,8 +2964,8 @@
 		},
 		{
 			"path": "research/effect_panel_mesh.py",
-			"bytes": 4643,
-			"sha256": "742ca75d47e9b059324a91ca991f0da1da46ea27057adc890d062fbddd2a9b80"
+			"bytes": 4667,
+			"sha256": "bbc6a95e7109debf5bce6615df4cec9cc7291aa155c5e4d7a057a5680ad69543"
 		},
 		{
 			"path": "research/tests/test_effect_panel_mesh.py",
@@ -3034,8 +3034,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_eye_makeup.py",
-			"bytes": 3839,
-			"sha256": "cee03da4d10cdd3af06638a3938f75ee09aed90a2ecef8da35cb96e46016d704"
+			"bytes": 5335,
+			"sha256": "3157bc7167eb627f78c99d75040d00715a2db224d32d60221e157dd6ba67b8d4"
 		},
 		{
 			"path": "research/effect_expression.py",
@@ -4561,6 +4561,14 @@
 				"research/tests/test_effect_eye_makeup.py"
 			],
 			"reason": "Use the effect SSD acquisition path for booth makeup without changing camera or mesh transport."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_panel_mesh.py",
+				"research/tests/test_effect_eye_makeup.py"
+			],
+			"reason": "Transport ordered camera poses and per-face deformation meshes for the shared makeup renderer."
 		}
 	],
 	"sourceWorkingTreeStatus": [
