@@ -212,7 +212,7 @@ describe("effect-lab CLI", () => {
 			const result = await handleEffectLabList(options, dependencies());
 			expect(result.data).toMatchObject({
 				availabilityChecked: false,
-				matching: 3,
+				matching: 4,
 				returned: 1,
 				effects: [
 					{
@@ -280,7 +280,7 @@ describe("effect-lab CLI", () => {
 		const result = await handleEffectLabList(list, deps);
 		expect(result.data).toMatchObject({
 			availabilityChecked: true,
-			matching: 3,
+			matching: 4,
 			effects: expect.arrayContaining([
 				expect.objectContaining({ name: "马赛克", requiresAlgorithm: false }),
 				expect.objectContaining({
@@ -289,6 +289,11 @@ describe("effect-lab CLI", () => {
 				}),
 				expect.objectContaining({
 					name: "扭曲马赛克",
+					requiresAlgorithm: false,
+				}),
+				expect.objectContaining({
+					name: "局部马赛克",
+					effectId: "7399498619201654051",
 					requiresAlgorithm: false,
 				}),
 			]),
