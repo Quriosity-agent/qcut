@@ -3039,8 +3039,8 @@
 		},
 		{
 			"path": "research/effect_expression.py",
-			"bytes": 5242,
-			"sha256": "bc8d0bc5bec3de1789ec468dc1e3832a7bd172f2ba167643f8712fde0ee70cc3"
+			"bytes": 5582,
+			"sha256": "7d65150eca4f751186a263ff60fb9b45a9a5eb39e32bab241eb7dfa973490d41"
 		},
 		{
 			"path": "research/effect_iris.py",
@@ -3049,8 +3049,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_expression.py",
-			"bytes": 4803,
-			"sha256": "8fd874843bf6f21c62e76c0303db7be7decab075336756ba3cbbaa102ae2ea4e"
+			"bytes": 6963,
+			"sha256": "67503957a3bc33ca835bd2f80380f19a538db5263f3537e5570a1d9d0638e8f3"
 		},
 		{
 			"path": "research/effect_motion_worker.py",
@@ -4547,6 +4547,13 @@
 				"research/tests/test_effect_makeup_styles.py"
 			],
 			"reason": "Keep makeup materials bound to tracked subjects across expression and booth captures"
+		},
+		{
+			"files": [
+				"research/effect_expression.py",
+				"research/tests/test_effect_expression.py"
+			],
+			"reason": "Keep the projected pose of each visible face across expression-camera handoffs"
 		}
 	],
 	"sourceWorkingTreeStatus": [
