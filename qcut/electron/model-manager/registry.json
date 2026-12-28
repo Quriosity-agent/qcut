@@ -2211,6 +2211,12 @@
 			"tag": "effect-doodle-layout-v1.0.0",
 			"sha256": "8da88f9d8b98fae8825a029bd604f1f2c75e20d60e7ac3a5365c49442b6aeb62",
 			"bytes": 20709
+		},
+		{
+			"name": "portrait-v15-fc.f32",
+			"tag": "portrait-v15-presence-v1.0.0",
+			"sha256": "e1bf9cc72ef2adfe3559625da8875e48ac8e1fae90b62485fb00562f3dca04ce",
+			"bytes": 1032
 		}
 	],
 	"support": [
@@ -2356,6 +2362,13 @@
 			"sha256": "8da88f9d8b98fae8825a029bd604f1f2c75e20d60e7ac3a5365c49442b6aeb62",
 			"bytes": 20709,
 			"asset": "effect-doodle-layout-v1.json",
+			"member": ""
+		},
+		{
+			"id": "filter-scenes-presence",
+			"sha256": "e1bf9cc72ef2adfe3559625da8875e48ac8e1fae90b62485fb00562f3dca04ce",
+			"bytes": 1032,
+			"asset": "portrait-v15-fc.f32",
 			"member": ""
 		}
 	]
