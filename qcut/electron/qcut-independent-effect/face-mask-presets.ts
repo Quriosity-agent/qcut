@@ -1,13 +1,17 @@
+import { KIRA_BUTTERFLY } from "./face-kira-butterfly-preset.js";
 import type { MaskProfile } from "./face-mask.js";
 import { FACE_FILM_PROFILES } from "./face-film-presets.js";
 import { FACE_CAMERA_PROFILES } from "./face-camera-presets.js";
 import { FACE_GRADIENT_PROFILES } from "./face-gradient-presets.js";
 import { PORTRAIT_GLASS } from "./portrait-glass-presets.js";
+import { NEON_SIGNAL } from "./face-neon-signal-preset.js";
 import { KIRA_BUBBLE } from "./face-kira-bubble-preset.js";
 import { KIRA_FISH } from "./face-kira-fish-preset.js";
 import { KIRA_LOVE } from "./face-kira-love-preset.js";
 import { KIRA_GOLD } from "./face-kira-gold-preset.js";
 export const MASK_PROFILES: readonly MaskProfile[] = [
+	KIRA_BUTTERFLY,
+	NEON_SIGNAL,
 	KIRA_BUBBLE,
 	KIRA_GOLD,
 	KIRA_LOVE,
