@@ -1,3 +1,4 @@
+import { makeupMaterial } from "./makeup-material.js";
 import { contourPass, contourTexture } from "./panel-contour.js";
 import { fragment } from "./seek-graph.js";
 import { faceLut } from "./face-gloss.js";
@@ -128,10 +129,12 @@ function stickerGraph({
 		inputs: { base: fusion?.output ?? smooth, palette },
 		uniforms: { strength: cute ? 1 : 0.5 },
 	});
+	const material = makeupMaterial({ layout: profile.layout });
 	const makeup = makeupAtlasLayer({
+		material,
 		...canvas,
 		source: grade,
-		opacity: cute ? 1 : 0.8,
+		opacity: 1,
 		eye: assets.eye,
 		mask: assets.mask,
 		images: expressionAtlas<Size>({
@@ -150,8 +153,7 @@ function stickerGraph({
 				art: palette - 2,
 				mask: palette - 3,
 				reflect: palette - 4,
-				opacity: 0.8,
-				reflectOpacity: 0.5,
+				weights: material.iris,
 			})
 		: animatedContacts({ ...canvas, base: makeup.base, eye: assets.eye });
 	const { indices, triples, actions, secondary } = assets.liquid;
@@ -236,7 +238,10 @@ function stickerGraph({
 		const face = sample?.landmarks
 			? { ...sample, points: sample.landmarks }
 			: null;
-		makeup.update({ surface: sample?.maskSurface });
+		makeup.update({
+			surface: sample?.maskSurface,
+			styles: sample?.makeupStyles,
+		});
 		basis = sample?.fitted?.basis ?? empty;
 		state = motion({ sample, seconds, eyeBlink: sample?.eyeBlink });
 		sprites.update({
