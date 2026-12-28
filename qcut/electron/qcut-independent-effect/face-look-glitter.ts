@@ -137,7 +137,7 @@ export function gothicLook({ base, ...draw }: LookDraw & { base: number }) {
 			// Material events arrive after the first two draws of a fresh session.
 			return frames++ < 2 ? [1.7, 0] : [size * 2, rotation * Math.PI];
 		},
-		depthClear: "transparent-premultiplied",
+		depthClear: "transparent-additive",
 		inputs: {
 			u_NoiseTexture: -12,
 			maskTexture: mask,
