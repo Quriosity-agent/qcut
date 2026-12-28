@@ -119,6 +119,34 @@ class EffectFaceTest(unittest.TestCase):
         self.assertTrue(layout["multi_face"] and layout["track_ids"] and layout["lumi"])
         self.assertFalse(layout["landmarks_only"])
 
+    def test_managed_layout_marker_is_flushed_after_preparation_before_read(self):
+        from unittest.mock import Mock, patch
+        from effect_face_worker import main
+
+        for enabled, marker in (("1", b"L"), ("0", b"")):
+            args = ["worker", "0", "0", "/unused", "--managed-frames", "--await-layout"]
+            source = io.BytesIO(struct.pack("<HHB", 1, 1, 0) + b"F" + bytes(4))
+            sink = Mock(wraps=io.BytesIO())
+
+            def prepare_camera(**kwargs):
+                self.assertEqual(sink.getvalue(), b"")
+
+            def accept_layout(*, source):
+                prepare.assert_called_once()
+                self.assertEqual(sink.getvalue(), marker)
+                self.assertEqual(sink.flush.call_count, len(marker))
+                return read_layout(source=source)
+
+            with self.subTest(enabled=enabled), patch.dict(os.environ, QCUT_EFFECT_LANDMARK_PROTOCOL=enabled), \
+                    patch.object(sys, "argv", args), patch.object(sys, "stdin", buffer=source), \
+                    patch.object(sys, "stdout", buffer=sink), \
+                    patch("effect_face_worker.prepare_camera", side_effect=prepare_camera) as prepare, \
+                    patch("effect_face_worker.specialized_models", return_value=False), \
+                    patch("effect_face_worker.reader", return_value=Mock(return_value=None)), \
+                    patch("effect_face_worker.read_layout", side_effect=accept_layout):
+                main()
+            self.assertEqual(sink.getvalue(), (b"LBD" if marker else b"") + bytes(216 * 4))
+
     def test_landmarks_only_layout_does_not_load_camera_geometry(self):
         from unittest.mock import Mock, patch
         from effect_face_worker import main
