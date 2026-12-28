@@ -545,9 +545,11 @@ def main():
                           "eyes": eye_packet, "makeup": makeup_packet, None: mesh_packet}[surface]
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
+        # The booth camera shares the makeup packet but uses effect SSD and 120 px acquisition.
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
                         model_root=model_root, detail_root=flags[2], mesh_root=mesh_root,
-                        eyes=surface == "eyes", makeup=surface == "makeup", lumi_fill=surface in ("fill", "warp", "makeup"),
+                        eyes=surface == "eyes", makeup=surface == "makeup",
+                        lumi_fill=not booth and surface in ("fill", "warp", "makeup"),
                         single_face=surface in ("single", "single_surface"), iris=iris)
         if booth:
             if styles:
