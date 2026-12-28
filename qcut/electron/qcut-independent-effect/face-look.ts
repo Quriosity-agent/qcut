@@ -1,3 +1,5 @@
+import { kiraSurface, openKiraPoints } from "./face-kira-points.js";
+import { angelLook, gothicLook } from "./face-look-glitter.js";
 import { packedMatte } from "./face-sprite-stream.js";
 import { smokePlacement } from "./face-look-lenses.js";
 import { fitGeometry } from "./face-fit.js";
@@ -23,8 +25,8 @@ import { type LookProfile, lookAtlas } from "./face-look-profile.js";
 const layoutSizes = {
 	heart: [5, 12, 1],
 	vampire: [9, 11, 2],
-	gothic: [7, 13, 0],
-	angel: [7, 14, 0],
+	gothic: [9, 13, 0],
+	angel: [13, 14, 0],
 };
 export async function lookAssets({
 	profile,
@@ -65,6 +67,7 @@ export async function lookAssets({
 }
 
 export interface LookDraw {
+	active: () => number;
 	smoke: () => number[];
 	graph: LayerGraph;
 	width: number;
@@ -79,13 +82,19 @@ export function lookGraph(draw: LookDraw) {
 	const { layout } = profile;
 	const heart = layout === "heart";
 	const vampire = layout === "vampire";
-	const opacity = heart ? (values[1] ?? 0.5) : 1;
-	const palette = vampire ? -8 : -6;
-	const base = graph.stage({
-		source: faceLut,
-		inputs: { base: 0, palette },
-		uniforms: { strength: values[2] ?? (heart ? 0.5 : 1) },
-	});
+	const angel = layout === "angel";
+	const gothic = layout === "gothic";
+	const opacity = angel ? (values[4] ?? 0.9) : heart ? (values[1] ?? 0.5) : 1;
+	const palette = vampire ? -8 : gothic ? -5 : -6;
+	const base = angel
+		? 0
+		: gothic
+			? gothicLook(draw)
+			: graph.stage({
+					source: faceLut,
+					inputs: { base: 0, palette },
+					uniforms: { strength: values[2] ?? (heart ? 0.5 : 1) },
+				});
 	const makeup = makeupAtlasLayer({
 		graph,
 		width,
@@ -111,13 +120,18 @@ export function lookGraph(draw: LookDraw) {
 				pupils: -3,
 				art: palette - 2,
 				mask: palette - 3,
+				...(angel ? { reflect: -10, reflectOpacity: opacity } : {}),
 				color: vampire ? (values[0] ?? 0) : 0,
 				opacity,
 			})
 		: makeup.base;
-	const last = heart
-		? heartIris({ ...draw, base: face })
-		: vampireLook({ ...draw, base: face });
+	const last = angel
+		? angelLook({ ...draw, base: face })
+		: gothic
+			? face
+			: heart
+				? heartIris({ ...draw, base: face })
+				: vampireLook({ ...draw, base: face });
 	sceneFxaa({ graph, source: last, width, height, underlay: 0 });
 	return makeup.update;
 }
@@ -152,6 +166,9 @@ export async function openLook({
 	if (!assets || !!sequence !== !!profile.streams.length)
 		throw new Error("Missing face look assets.");
 	const graph = layerGraph({ width, height });
+	const findStars =
+		profile.layout === "angel" ? openKiraPoints({ width, height }) : undefined;
+	let count = 0;
 	let position = [0, 0, 0, 0];
 	const update = lookGraph({
 		profile,
@@ -161,6 +178,7 @@ export async function openLook({
 		values,
 		graph,
 		smoke: () => position,
+		active: () => count,
 	});
 	const decoded = await Promise.all(
 		profile.images.map((image, i) =>
@@ -179,6 +197,7 @@ export async function openLook({
 		crowdSurface,
 		pupilSurface,
 		fitSurface,
+		...(findStars ? [kiraSurface] : []),
 		...(profile.requiresMatte
 			? [{ width: matteWidth, height: matteHeight, stream: true }]
 			: []),
@@ -204,6 +223,8 @@ export async function openLook({
 			update({ surface: sample?.maskSurface });
 			if (profile.requiresMatte)
 				position = smokePlacement({ sample, width, height });
+			const spots = findStars?.({ input });
+			count = spots?.count ?? 0;
 			const timing = graph.timing({ seconds, duration, time: seconds });
 			const frames = await sequence?.prepare({ seconds, timing });
 			const streams = [
@@ -211,6 +232,7 @@ export async function openLook({
 				sample?.maskSurface,
 				sample?.pupilSurface,
 				sample?.fitted?.positions,
+				...(spots ? [spots.bytes] : []),
 				...(profile.requiresMatte
 					? [packedMatte({ sample, length: matteWidth * matteHeight })]
 					: []),
