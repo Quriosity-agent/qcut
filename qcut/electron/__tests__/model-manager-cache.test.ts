@@ -176,6 +176,20 @@ describe("model registry", () => {
 			sha256: entry.sha256,
 		});
 	});
+	it("keeps head mask inference and alignment together", () => {
+		const entries = packEntries({ feature: "effect-head" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-head-v1.onnx",
+			"effect-head-mean-v1.f32",
+		]);
+		expect(entries[1].bytes).toBe(106 * 2 * 4);
+		for (const entry of entries) {
+			expect(
+				registry.assets.find(({ name }) => name === entry.asset)?.tag
+			).toBe("effect-head-v1.0.0");
+			expect(packEntries({ feature: "effect-face" })).not.toContainEqual(entry);
+		}
+	});
 	it("pins the classical face basis as a verified support archive range", () => {
 		const entries = packEntries({ feature: "effect-fitting" });
 		expect(entries).toEqual([
@@ -225,9 +239,9 @@ describe("model registry", () => {
 
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
-		expect(models).toHaveLength(155);
+		expect(models).toHaveLength(156);
 		expect(new Set(models.map(({ id }) => id)).size).toBe(models.length);
-		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(105);
+		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(106);
 		expect(models.filter(({ format }) => format === "pt")).toHaveLength(39);
 		expect(models.filter(({ format }) => format === "pt2")).toHaveLength(11);
 		for (const model of models) {
@@ -235,7 +249,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(20);
+		expect(assets.size).toBe(22);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
