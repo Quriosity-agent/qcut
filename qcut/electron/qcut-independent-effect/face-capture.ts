@@ -23,6 +23,15 @@ export interface CaptureFrame {
 	seconds: number;
 }
 
+// Makeup, contour, and liquify draws share the detector's published order.
+export function makeupSubjects({ sample }: Pick<CaptureFrame, "sample">) {
+	if (!sample) return [];
+	const peers = sample.peers ?? [];
+	if (peers.length >= panelSlotCount)
+		throw new RangeError("Too many makeup subjects.");
+	return [sample, ...peers];
+}
+
 export function panelSubjects({
 	sample,
 	width,
