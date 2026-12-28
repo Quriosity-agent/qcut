@@ -1,3 +1,4 @@
+import { portraitBokehGraph } from "./portrait-depth-bokeh.js";
 import { openDepth } from "./depth-stream.js";
 import { portraitDepthGraph } from "./portrait-depth.js";
 import { trackedPortraitGraph } from "./portrait-tracked.js";
@@ -242,7 +243,12 @@ export async function openPortrait({
 					frameRate,
 				})
 			: undefined;
+	const bokeh =
+		profile.kind === "portrait-depth" && !profile.requiresMatte
+			? portraitBokehGraph(options)
+			: undefined;
 	const graph =
+		bokeh?.graph ??
 		(profile.kind === "portrait-depth"
 			? portraitDepthGraph({ ...options, readMask })
 			: undefined) ??
@@ -343,6 +349,13 @@ export async function openPortrait({
 							})
 						: undefined;
 				const change = step(stamp);
+				const depthPlane = await depth?.prepare({ input });
+				if (depthPlane && depth && bokeh)
+					bokeh.update({
+						bytes: depthPlane,
+						...depth.texture,
+						face: readFocus?.(),
+					});
 				const clock = temporal
 					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
 					: [graph.timing({ ...stamp, time: seconds })];
@@ -351,7 +364,7 @@ export async function openPortrait({
 					: plane
 						? [...clock, Buffer.of(1), plane.data]
 						: clock;
-				if (depth) chunks.push(Buffer.of(1), await depth.prepare({ input }));
+				if (depthPlane) chunks.push(Buffer.of(1), depthPlane);
 				if (skin) chunks.push(Buffer.of(1), await skin.prepare({ input }));
 				if (stroke) chunks.push(Buffer.of(1), stroke.data.bytes);
 				if (!streams && !clips) return chunks;
