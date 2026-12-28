@@ -1,3 +1,5 @@
+import { openHairLightning } from "./face-hair-lightning.js";
+import { segmentPaths } from "./segment-stream.js";
 import { faceCrossFlash } from "./face-cross-flash.js";
 import { butterflyGlitter } from "./face-kira-butterfly.js";
 import { neonSignal } from "./face-neon-signal.js";
@@ -48,8 +50,9 @@ import {
 export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-mask";
 	lumiFill?: true;
-	projection?: "base";
+	projection?: "base" | "sprite";
 	layout:
+		| "hair-lightning"
 		| "glass"
 		| "analog-tape"
 		| "zoom-exposure"
@@ -85,6 +88,8 @@ export async function maskAssets({
 	profile: MaskProfile;
 	signal?: AbortSignal;
 }) {
+	if (profile.layout === "hair-lightning" && !segmentPaths({ mode: "hair" }))
+		return;
 	if (
 		profile.clip &&
 		!(await hasLayerClips({ profile: { ...profile, clips: [profile.clip] } }))
@@ -248,6 +253,25 @@ export async function openFaceMask({
 	const controls = effectControls({ profile }).map(
 		({ defaultValue }, i) => values[i] ?? defaultValue
 	);
+	if (profile.layout === "hair-lightning")
+		return openHairLightning({
+			profile,
+			assets,
+			file,
+			graph,
+			face: faceCoverage({
+				graph,
+				width,
+				height,
+				geometry: assets.geometry,
+				mask: assets.shaders[0],
+			}),
+			controls,
+			width,
+			height,
+			signal,
+			readFace,
+		});
 	const textures = profile.images.map(({ width, height }) => ({
 		width,
 		height,
@@ -299,7 +323,11 @@ export async function openFaceMask({
 	let indices: ReturnType<typeof lionLayers> | undefined;
 	const kira = profile.layout.startsWith("kira-");
 	const scan = kira
-		? openKiraPoints({ width, height, fish: profile.layout === "kira-fish" })
+		? openKiraPoints({
+				width,
+				height,
+				pattern: profile.layout === "kira-fish" ? "fish" : "highlights",
+			})
 		: undefined;
 	let count = 0;
 	let feedback: ReturnType<typeof bubbleGlitter> | undefined;
