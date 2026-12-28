@@ -4,7 +4,8 @@ import { layerShader, type LayerGraph } from "./layer-composition.js";
 import { surfaceCoordinates } from "./surface-coordinates.js";
 import { panelVertexCount } from "./panel-packet.js";
 
-const triangleTag = Buffer.from("5f2c286b160000000b070000", "hex");
+const panelTag = Buffer.from("5f2c286b160000000b070000", "hex");
+const makeupTag = Buffer.from("5f2c286b16000000f9060000", "hex");
 const slots = 3;
 export const contourTexture = {
 	width: panelVertexCount * 4,
@@ -12,24 +13,32 @@ export const contourTexture = {
 	stream: true,
 };
 
-export function contourIndices({ bytes }: { bytes: Buffer }) {
+export function contourIndices({
+	bytes,
+	makeup = false,
+}: {
+	bytes: Buffer;
+	makeup?: boolean;
+}) {
+	const triangleTag = makeup ? makeupTag : panelTag;
 	const start = bytes.indexOf(triangleTag);
 	const offset = start + triangleTag.length;
-	const count = 1803;
+	const count = makeup ? 1785 : 1803;
+	const skip = makeup ? 0 : 6;
 	if (
 		start < 0 ||
 		bytes.indexOf(triangleTag, offset) >= 0 ||
 		offset + count * 2 > bytes.length
 	)
 		throw new Error("Incomplete panel contour topology.");
-	const order = new Uint16Array(count);
-	// The first two triangles in the scene address its own four canvas corners.
+	const order = new Uint16Array(count + 6 - skip);
+	// Only panels include the canvas corners in the serialized topology.
 	order.set([0, 1, 2, 2, 1, 3]);
-	for (let index = 6; index < count; index++) {
+	for (let index = skip; index < count; index++) {
 		const vertex = bytes.readUInt16LE(offset + index * 2);
 		if (vertex >= panelVertexCount)
 			throw new Error("Invalid panel contour index.");
-		order[index] = 4 + vertex;
+		order[index + 6 - skip] = 4 + vertex;
 	}
 	return Buffer.from(order.buffer);
 }
@@ -51,6 +60,8 @@ void main(){
 }`;
 
 export function contourPass({
+	source = 0,
+	count = slots,
 	graph,
 	width,
 	height,
@@ -62,14 +73,16 @@ export function contourPass({
 	height: number;
 	indices: Buffer;
 	surface: number;
+	source?: number;
+	count?: 1 | 3;
 }) {
 	const geometry = {
 		points: Buffer.alloc((4 + panelVertexCount) * 16),
 		indices,
 	};
 	let active = 0;
-	let output = 0;
-	for (let slot = 0; slot < slots; slot++) {
+	let output = source;
+	for (let slot = 0; slot < count; slot++) {
 		output = graph.stage({
 			vertex,
 			geometry,
@@ -82,8 +95,8 @@ export function contourPass({
 		});
 	}
 	function encode({ sample }: { sample: FacePropSample | null }) {
-		const data = Buffer.alloc(panelVertexCount * 16 * slots);
-		const people = panelSubjects({ sample, width, height }).slice(0, slots);
+		const data = Buffer.alloc(panelVertexCount * 16 * count);
+		const people = panelSubjects({ sample, width, height }).slice(0, count);
 		active = people.length;
 		for (const [slot, person] of people.entries()) {
 			if (person.contour?.length !== panelVertexCount * 16)
