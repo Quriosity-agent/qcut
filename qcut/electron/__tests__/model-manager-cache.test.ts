@@ -210,6 +210,23 @@ describe("model registry", () => {
 			entry
 		);
 	});
+	it.each([
+		"effect-cartoon",
+		"effect-aged",
+	] as const)("pins the selected private generator for %s", (feature) => {
+		const entries = packEntries({ feature });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe(`${feature}-v1.onnx`);
+		expect(entry.member).toBe("");
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: `${feature}-v1.0.0`,
+			bytes: entry.bytes,
+			sha256: entry.sha256,
+		});
+	});
 	it("pins a separate v16 portrait graph for full-frame subject tracking", () => {
 		const entries = packEntries({ feature: "effect-portrait" });
 		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
@@ -217,6 +234,10 @@ describe("model registry", () => {
 			"effect-human-parsing-v1.npz",
 			"effect-hair-skin-v1.npz",
 			"effect-relight-v1.onnx",
+			"effect-scene-normal-v1.onnx",
+			"effect-normal-v1.onnx",
+			"effect-light-depth-v1.onnx",
+			"effect-doodle-layout-v1.json",
 		]);
 		for (const model of entries) {
 			expect(
@@ -323,7 +344,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(29);
+		expect(assets.size).toBe(35);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
