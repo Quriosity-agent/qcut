@@ -1,3 +1,5 @@
+import { portraitAssets, openPortraitFlow } from "./portrait-transfer.js";
+import { portraitFlowPaths } from "./portrait-transfer-stream.js";
 import { blushPaths } from "./blush-stream.js";
 import { openHeadBlush, blushAssets } from "./head-blush.js";
 import { orbitPaths } from "./orbit-stream.js";
@@ -8,6 +10,16 @@ import { enlargedHead } from "./head-layer.js";
 import { eyeMakeupAssets, openEyeMakeup } from "./face-makeup.js";
 import { eyeMakeupPaths } from "./face-makeup-stream.js";
 import { skinPrintAssets, openSkinPrint } from "./face-skin-print.js";
+import { lookAssets, openLook } from "./face-look.js";
+import { festiveAssets, openFestive } from "./face-festive.js";
+import { glossAssets, openGloss } from "./face-gloss.js";
+import {
+	expressionStickerAssets,
+	openExpressionSticker,
+} from "./face-expression-sticker.js";
+import { expressionStickerPaths } from "./expression-sticker-stream.js";
+import { expressionPaths } from "./expression-stream.js";
+import { expressionAssets, openExpression } from "./face-expression.js";
 import { fitCameraPaths } from "./face-fit-camera.js";
 import { fittedLayersAssets, openFittedLayers } from "./face-fit-layers.js";
 import { denseAssets, openDenseFace } from "./face-dense.js";
@@ -71,6 +83,14 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (profile.kind === "portrait-transfer") {
+				if (
+					!portraitFlowPaths(profile) ||
+					!(await portraitAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
 			if (profile.kind === "face-blush") {
 				if (
 					!blushPaths() ||
@@ -112,6 +132,26 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 					return;
 				return profile.effectId;
 			}
+			if (profile.kind === "face-expression-sticker") {
+				if (
+					!expressionStickerPaths({ profile }) ||
+					!(await expressionStickerAssets({
+						profile,
+						signal: selection.signal,
+					})) ||
+					!(await hasTextureSequences({ profile }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-expression") {
+				if (
+					!expressionPaths() ||
+					!(await expressionAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
 			if (profile.kind === "face-fit-layers") {
 				if (
 					!fitCameraPaths() ||
@@ -125,6 +165,35 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 				if (
 					!densePaths({ eyes: profile.layout === "scan" }) ||
 					!(await denseAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-look") {
+				if (
+					!expressionPaths(
+						profile.layout === "angel" ? { projection: "sprite" } : {}
+					) ||
+					!(await lookAssets({ profile, signal: selection.signal })) ||
+					!(await hasTextureSequences({ profile }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-festive") {
+				if (
+					!expressionPaths({ legacy: true, projection: profile.projection }) ||
+					!(await festiveAssets({ profile, signal: selection.signal })) ||
+					!(await hasTextureSequences({ profile }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-gloss") {
+				if (
+					!expressionPaths() ||
+					!(await glossAssets({ profile, signal: selection.signal })) ||
+					!(await hasTextureSequences({ profile }))
 				)
 					return;
 				return profile.effectId;
@@ -302,6 +371,10 @@ export async function openFaceProp({
 		return openEyeMakeup({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-skin-print")
 		return openSkinPrint({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-expression-sticker")
+		return openExpressionSticker({ profile, width, height, signal, readFace });
+	if (profile.kind === "face-expression")
+		return openExpression({ profile, width, height, signal, readFace });
 	if (profile.kind === "face-fit-layers")
 		return openFittedLayers({
 			profile,
@@ -313,10 +386,27 @@ export async function openFaceProp({
 		});
 	if (profile.kind === "face-dense")
 		return openDenseFace({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "portrait-transfer")
+		return openPortraitFlow({ profile, width, height, signal, readFace });
 	if (profile.kind === "face-blush")
 		return openHeadBlush({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-orbit")
 		return openHeadOrbit({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-look")
+		return openLook({
+			profile,
+			width,
+			height,
+			matteWidth,
+			matteHeight,
+			signal,
+			values,
+			readFace,
+		});
+	if (profile.kind === "face-festive")
+		return openFestive({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-gloss")
+		return openGloss({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-fit")
 		return openFittedFace({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-rig")
