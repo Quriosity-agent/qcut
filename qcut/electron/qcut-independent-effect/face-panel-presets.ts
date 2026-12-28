@@ -1,9 +1,11 @@
 import { MULTICAM } from "./face-multicam-preset.js";
+import { TORN_PAPER } from "./face-torn-paper-preset.js";
 import { CAMERA_ZOOM } from "./face-zoom-preset.js";
 import { VIEWFINDER } from "./face-viewfinder-preset.js";
 import type { PanelProfile } from "./face-panel.js";
 export const PANEL_PROFILES: readonly PanelProfile[] = [
 	MULTICAM,
+	TORN_PAPER,
 	CAMERA_ZOOM,
 	VIEWFINDER,
 	{
