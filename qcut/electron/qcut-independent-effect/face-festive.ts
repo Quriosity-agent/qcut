@@ -146,6 +146,7 @@ export async function openFestive({
 				uniforms: { strength: first },
 			});
 	const makeup = makeupAtlasLayer({
+		layout: hat ? "classic" : "compact",
 		graph,
 		width,
 		height,
