@@ -1,4 +1,5 @@
 import io
+import os
 import struct
 import sys
 from pathlib import Path
@@ -14,6 +15,40 @@ class EffectFaceTest(unittest.TestCase):
     def setUp(self):
         self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
                          metadata=dict(yaw=[1], pitch=[2]), rolls=[3])
+
+    def test_managed_progress_marks_lazy_style_once_before_arbitrary_payloads(self):
+        from unittest.mock import Mock, patch
+        from effect_style_session import StyleSession
+
+        source = io.BytesIO((b"F" + bytes(4)) * 2 + b"RF" + bytes(4))
+        sink = io.BytesIO()
+        with patch.dict(os.environ, QCUT_EFFECT_LANDMARK_PROTOCOL="1", QCUT_EFFECT_STYLE_BACKEND="cpu"), \
+                patch.object(sys, "argv", ["worker", "--managed-frames", "--portrait-mode", "aged"]), \
+                patch.object(sys, "stdout", buffer=sink), patch("effect_style_session.cpu_session") as create, \
+                patch("importlib.import_module") as preload:
+            session = StyleSession(data=b"model", aged=True)
+            create.return_value.run.return_value = b"BCDR"
+            detect = Mock()
+            detect.side_effect = lambda **kwargs: (b"lead" if detect.call_count == 1 else session.run([], {}))
+            serve(source=source, sink=sink, width=1, height=1, managed=True, detect=detect, encode=bytes)
+        self.assertEqual(sink.getvalue(), b"BDleadCDBCDRRDBCDR")
+        detect.reset.assert_called_once_with()
+        preload.assert_called_once_with("cv2")
+        create.assert_called_once()
+
+    def test_progress_requires_managed_opt_in_and_a_frame_command(self):
+        from unittest.mock import patch
+
+        for enabled, managed, request, expected in (
+                ("1", True, b"", b""),
+                ("1", False, bytes(4), b"BCD"),
+                ("0", True, b"F" + bytes(4), b"BCD"),
+                ("1", True, b"F" + bytes(4), b"BDBCD")):
+            sink = io.BytesIO()
+            with patch.dict(os.environ, QCUT_EFFECT_LANDMARK_PROTOCOL=enabled):
+                serve(source=io.BytesIO(request), sink=sink, width=1, height=1, managed=managed,
+                      detect=lambda **kwargs: b"BCD", encode=bytes)
+            self.assertEqual(sink.getvalue(), expected)
 
     def test_camera_preload_overlaps_empty_frames_without_mutating_pose(self):
         from threading import Event
