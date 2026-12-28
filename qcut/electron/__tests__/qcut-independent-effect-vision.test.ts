@@ -1,3 +1,4 @@
+import { PORTRAIT_ZOOM } from "../qcut-independent-effect/portrait-zoom-presets.js";
 import { CAMERA_PORTRAITS } from "../qcut-independent-effect/camera-portrait-presets.js";
 import { FACE_CAMERA_PROFILES } from "../qcut-independent-effect/face-camera-presets.js";
 import { PORTRAIT_RIBBONS } from "../qcut-independent-effect/portrait-ribbon-presets.js";
@@ -313,6 +314,7 @@ describe("independent visual effects", () => {
 		...BODY_NEON,
 		...BODY_PATHS,
 		...PORTRAIT_SHAKE,
+		PORTRAIT_ZOOM,
 	])("uses the compact pose plane for $name independently of the matte worker", async (profile) => {
 		const close = vi.fn();
 		stubs.startPose.mockReturnValue({ read: vi.fn(), close });
@@ -330,7 +332,9 @@ describe("independent visual effects", () => {
 			})
 		);
 		expect(stubs.landmarks).toHaveBeenCalledTimes(
-			profile.kind === "portrait-shake" ? 1 : 0
+			profile.kind === "portrait-shake" || profile.kind === "portrait-zoom"
+				? 1
+				: 0
 		);
 		expect(stubs.mask).not.toHaveBeenCalled();
 		await session.close();
@@ -583,6 +587,7 @@ describe("independent visual effects", () => {
 					profile.kind !== "portrait-hair" &&
 					profile.kind !== "portrait-bokeh" &&
 					profile.kind !== "portrait-shake" &&
+					profile.kind !== "portrait-zoom" &&
 					profile.kind !== "portrait-door" &&
 					(profile.kind !== "portrait-eraser" || profile.layout !== "paper") &&
 					profile.kind !== "face-card" &&
@@ -614,6 +619,7 @@ describe("independent visual effects", () => {
 			...BODY_TRAILS,
 			...BODY_GEOMETRY,
 			...PORTRAIT_SHAKE,
+			PORTRAIT_ZOOM,
 			...PORTRAIT_SCANS,
 			...BODY_PAIRS,
 			...BODY_EMITTERS.filter((p) => p.needsPose),
@@ -873,6 +879,8 @@ describe("independent visual effects", () => {
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		const compact =
+			profile.kind === "portrait-depth" ||
+			profile.kind === "portrait-zoom" ||
 			profile.kind === "portrait-flash-camera" ||
 			profile.kind === "portrait-ribbon" ||
 			profile.kind === "portrait-pencil" ||
