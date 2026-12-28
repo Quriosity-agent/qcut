@@ -1988,6 +1988,17 @@
 			"bytes": 3100555,
 			"asset": "effect-avatar-v1.onnx",
 			"member": ""
+		},
+		{
+			"id": "onnx-318c297a64",
+			"format": "onnx",
+			"label": "特效头部分割",
+			"group": "effect-head",
+			"status": "validated",
+			"sha256": "318c297a64714dc04e6756b5ed95918e58e3a7a8bc3f0b5cb6fb87ff6c503ebc",
+			"bytes": 132003,
+			"asset": "effect-head-v1.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -2110,6 +2121,18 @@
 			"tag": "effect-dense-fitting-v1.0.0",
 			"sha256": "4d2dd9b83564386d166c77d85b31f98d078e03ae72090f00d882080885ff543a",
 			"bytes": 2820413
+		},
+		{
+			"name": "effect-head-v1.onnx",
+			"tag": "effect-head-v1.0.0",
+			"sha256": "318c297a64714dc04e6756b5ed95918e58e3a7a8bc3f0b5cb6fb87ff6c503ebc",
+			"bytes": 132003
+		},
+		{
+			"name": "effect-head-mean-v1.f32",
+			"tag": "effect-head-v1.0.0",
+			"sha256": "3c68979e89af5a444cc3902a8f232b29e9285a024ad696a1dc4ee0268ef54f12",
+			"bytes": 848
 		}
 	],
 	"support": [
@@ -2157,6 +2180,13 @@
 			"sha256": "4d2dd9b83564386d166c77d85b31f98d078e03ae72090f00d882080885ff543a",
 			"bytes": 2820413,
 			"asset": "dense-fitting-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-head-mean",
+			"sha256": "3c68979e89af5a444cc3902a8f232b29e9285a024ad696a1dc4ee0268ef54f12",
+			"bytes": 848,
+			"asset": "effect-head-mean-v1.f32",
 			"member": ""
 		}
 	]
