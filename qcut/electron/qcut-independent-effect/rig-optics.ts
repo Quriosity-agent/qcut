@@ -12,10 +12,12 @@ export function rigLighting({
 	const values: Record<string, number | number[]> = {};
 	for (const key of keys) {
 		const name = "u_" + key;
-		const at = material.indexOf(name);
+		// Match the serialized length as well. FurThickness and FurThickness_B are both prefixes of FurThickness_B2T.
+		const prefix = Buffer.alloc(2);
+		prefix.writeUInt16LE(Buffer.byteLength(name));
+		const at = material.indexOf(Buffer.concat([prefix, Buffer.from(name)])) + 2;
 		const end = at + name.length;
-		if (at < 2 || material.readUInt16LE(at - 2) !== name.length)
-			throw new RangeError("Missing accessory lighting property.");
+		if (at < 2) throw new RangeError("Missing accessory lighting property.");
 		const type = material.readUInt32LE(end + 4);
 		const value =
 			type === 5

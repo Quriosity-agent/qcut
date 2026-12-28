@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 
-from algorithm_frame import axis, resize_rgba
+from algorithm_frame import resize_bgr_q7, resize_rgba
 from filter_portrait_flow import smooth
 from filter_skin_worker import blit_size
 from skin_mask_frontend import segmentation_size
@@ -60,13 +60,7 @@ def resize_roi(*, bgr, size):
     if (bgr.ndim != 3 or bgr.shape[2] != 3 or bgr.dtype != np.uint8
             or not all(1 <= d <= 256 for d in (*bgr.shape[:2], *size))):
         raise ValueError("expected a bounded BGR crop and mask size")
-    width, height = size
-    options = dict(coordinate="half-pixel", bits=7, weight_rounding="even")
-    x0, x1, a0, a1 = axis(source=bgr.shape[1], target=width, **options)
-    y0, y1, b0, b1 = axis(source=bgr.shape[0], target=height, **options)
-    # Both passes truncate to bytes, including the horizontal intermediate.
-    rows = (bgr[:, x0] * a0[:, None] + bgr[:, x1] * a1[:, None]) >> 7
-    return ((rows[y0] * b0[:, None, None] + rows[y1] * b1[:, None, None]) >> 7).astype(np.uint8)
+    return resize_bgr_q7(bgr=bgr, size=size)
 
 
 def _coordinates(*, source, target):
@@ -144,12 +138,12 @@ def refine(*, probability, previous, single_pass=False):
 
 
 class PortraitSequence:
-    def __init__(self, *, session, short, head=None, single_pass=False):
+    def __init__(self, *, session, short, head=None, single_pass=False, track=True):
         self.single_pass = single_pass or short == 128
         self.head = head
         self.session = session
         self.short = short
-        self.flow = create_flow(cv=cv2)
+        self.flow = create_flow(cv=cv2) if track else None
         self.gray = self.binary = self.bounds = self.probability = None
         # A video effect evaluates once per frame. The filter consumes two calls
         # from the same fourteen-call refresh cycle on each frame.
@@ -158,6 +152,12 @@ class PortraitSequence:
 
     def frame(self, *, rgba):
         bgr = prepare(rgba=rgba, short=self.short, portrait_effect=self.single_pass)
+        if self.flow is None:
+            # The fixed-frame graph only reports bounds. They never crop the next network input.
+            raw = infer(bgr=bgr, session=self.session, bounds=None, head=self.head)
+            self.binary, self.bounds, matte = refine(
+                probability=raw, previous=None, single_pass=self.single_pass)
+            return matte
         gray = gray_from_bgr(bgr=bgr, portrait_effect=self.single_pass)
         if self.gray is not None and gray.shape != self.gray.shape:
             raise ValueError("portrait dimensions changed within a sequence")

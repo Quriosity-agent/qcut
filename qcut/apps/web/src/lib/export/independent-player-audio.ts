@@ -1,4 +1,8 @@
 import {
+	hasReactiveSpectrum,
+	reactiveSpectrum,
+} from "../../../../../electron/qcut-independent-effect/reactive-spectrum";
+import {
 	BASS_EFFECT_ID,
 	bassTimeline,
 } from "../../../../../electron/qcut-independent-effect/bass-spectrum";
@@ -28,8 +32,16 @@ interface Analysis {
 const cache = new WeakMap<Context["tracks"], Analysis>();
 const playerId = "jy-effect-" + PLAYER_EFFECT_ID;
 const bassId = "jy-effect-" + BASS_EFFECT_ID;
+function reactiveLayer({ effectId }: { effectId: string }) {
+	return (
+		effectId.startsWith("jy-effect-") &&
+		hasReactiveSpectrum({ effectId: effectId.slice("jy-effect-".length) })
+	);
+}
 function reactsToAudio({ effectId }: { effectId: string }) {
-	return effectId === playerId || effectId === bassId;
+	return (
+		effectId === playerId || effectId === bassId || reactiveLayer({ effectId })
+	);
 }
 
 async function prepare({
@@ -66,6 +78,8 @@ async function prepare({
 	if (!audio) return null;
 	const samples = audio.getChannelData(0);
 	return {
+		features: (seconds: number) =>
+			reactiveSpectrum({ samples, end: spectrumEnd({ seconds }) }),
 		bass: bassTimeline({ samples, fps }),
 		player: playerAnalyzer({
 			read: (stop) => spectrumBands({ samples, end: stop }),
@@ -134,6 +148,8 @@ export async function attachPlayerAudio({
 	return Promise.all(
 		effects.map(async (item) => {
 			if (!reactsToAudio(item)) return item;
+			if (reactiveLayer(item))
+				return { ...item, spectrum: analyze.features(index / fps) };
 			const { frame, adjustValues, layerIndex } = item;
 			const first = index - frame;
 			const spectrum =

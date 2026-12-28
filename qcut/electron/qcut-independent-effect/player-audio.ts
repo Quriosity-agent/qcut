@@ -1,3 +1,4 @@
+import { reactiveSpectrum } from "./reactive-spectrum.js";
 import { bassMeter } from "./bass-spectrum.js";
 import {
 	probeVideoSource,
@@ -18,6 +19,7 @@ export async function openPlayerAudio({
 	first,
 	end,
 	bass,
+	reactive = false,
 	signal,
 }: {
 	inputPath: string;
@@ -25,6 +27,7 @@ export async function openPlayerAudio({
 	first: number;
 	end: number;
 	bass?: Parameters<typeof bassMeter>[0];
+	reactive?: boolean;
 	signal: AbortSignal;
 }) {
 	if (!(await probeVideoSource({ filePath: inputPath, signal })).hasAudio)
@@ -66,6 +69,7 @@ export async function openPlayerAudio({
 	const read = (stop: number) => {
 		const floats = Math.floor(bytes.byteLength / 4);
 		const samples = new Float32Array(bytes.buffer, bytes.byteOffset, floats);
+		if (reactive) return reactiveSpectrum({ samples, end: stop - start });
 		return spectrumBands({ samples, end: stop - start, bass: Boolean(bass) });
 	};
 	const analyze = playerAnalyzer({ read });
@@ -99,6 +103,7 @@ export async function openPlayerAudio({
 			const stop = spectrumEnd({ seconds: (first + frame) / frameRate });
 			await readUntil(stop);
 			lastFrame = frame;
+			if (reactive) return read(stop);
 			return meter
 				? meter({ bins: read(stop) })
 				: analyze({ frame, frameRate, first });

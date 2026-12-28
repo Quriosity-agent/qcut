@@ -1,4 +1,5 @@
 import { accessSync, constants, lstatSync, statSync } from "node:fs";
+import { portraitModel } from "./portrait-model.js";
 import { join } from "node:path";
 import { managedFeaturePath } from "../model-manager/paths.js";
 import { filterExecutionPaths } from "./skin-provider.js";
@@ -24,22 +25,23 @@ export function createSceneMaskSource({
 export function portraitModelAvailable({
 	environment = process.env,
 	video = false,
+	backend = video ? "portrait-video" : "portrait",
 }: {
 	environment?: NodeJS.ProcessEnv;
 	video?: boolean;
+	backend?: string;
 } = {}) {
 	try {
+		const spec = portraitModel({ backend });
 		const root = managedFeaturePath({
-			feature: video ? "effect-matte" : "filter-scenes",
+			feature: spec.feature,
 			environment,
 		});
 		const { python } = filterExecutionPaths({ environment });
-		const model = lstatSync(
-			join(root, video ? "model.onnx" : "portrait-v15.onnx")
-		);
+		const model = lstatSync(join(root, spec.name));
 		if (
 			!model.isFile() ||
-			model.size !== (video ? 8355515 : 830131) ||
+			model.size !== spec.bytes ||
 			!statSync(python).isFile()
 		)
 			return false;

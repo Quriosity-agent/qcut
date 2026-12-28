@@ -15,6 +15,9 @@ import {
 	liquifySurface,
 	steps,
 } from "../qcut-independent-effect/liquify-pass.js";
+import { panelSlotCount } from "../qcut-independent-effect/effect-landmarks.js";
+import { contourPass } from "../qcut-independent-effect/panel-contour.js";
+import { panelMeshBytes } from "../qcut-independent-effect/panel-packet.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { liquifyOverlay } from "../qcut-independent-effect/liquify-overlay.js";
 import { sceneFxaa } from "../qcut-independent-effect/scene-fxaa.js";
@@ -64,6 +67,29 @@ function fixture({ values = commands, invalidIndex = false } = {}) {
 		numbers({ key: "FDV6_Indices", values: indices }),
 	]);
 }
+function packed({
+	indices = false,
+	values,
+}: {
+	indices?: boolean;
+	values: number[];
+}) {
+	const stride = indices ? 2 : 4;
+	const bytes = Buffer.alloc(12 + stride * values.length);
+	bytes.writeUInt32LE(indices ? 0x6b282c5f : 0xcf7a586e, 0);
+	bytes.writeUInt32LE(indices ? 22 : 24, 4);
+	bytes.writeUInt32LE(values.length, 8);
+	for (const [index, value] of values.entries()) {
+		const start = 12 + index * stride;
+		if (indices) bytes.writeUInt16LE(value, start);
+		else bytes.writeFloatLE(value, start);
+	}
+	return Buffer.concat([
+		Buffer.from(indices ? "FDV6_Indices" : "FS_V6Params_9"),
+		bytes,
+	]);
+}
+
 function actionsAt({ degrees }: { degrees: number }) {
 	const yaw = Math.fround((degrees * Math.PI) / 180);
 	const anchors = controlPoints({ sample: face({ yaw }), width, height });
@@ -95,6 +121,47 @@ describe("portable liquify materials", () => {
 		expect(() => subdivision({ bytes })).toThrow(/subdivision/);
 		bytes.writeUInt16LE(1, 4);
 		expect(() => subdivision({ bytes })).toThrow(/subdivision/);
+	});
+	it("reads packed action and index arrays and honors occurrence across encodings", () => {
+		const a = packed({ values: commands });
+		const indices = packed({
+			indices: true,
+			values: Array.from({ length: 13416 }, (_, i) => i % faceVertices),
+		});
+		const full = Buffer.concat([a, indices]);
+		expect(liquifyScene({ bytes: full })).toEqual(
+			liquifyScene({ bytes: fixture() })
+		);
+		const alt = commands.slice(9);
+		const legacy = numbers({ key: "FS_V6Params_2", values: alt });
+		expect([
+			...liquifyActions({ bytes: Buffer.concat([a, legacy]), occurrence: 1 }),
+		]).toEqual(alt);
+		expect([
+			...liquifyActions({ bytes: Buffer.concat([legacy, a]), occurrence: 1 }),
+		]).toEqual(commands);
+		expect(() => liquifyScene({ bytes: full.subarray(0, -1) })).toThrow(
+			/truncated/
+		);
+		for (const occurrence of [1, -1, 0.5, Infinity, Number.NaN]) {
+			expect(() => liquifyActions({ bytes: a, occurrence })).toThrow();
+		}
+	});
+	it("rejects mismatched, oversized and non-finite packed action data", () => {
+		for (const value of [Number.NaN, Infinity, 65536]) {
+			const values = [...commands];
+			values[1] = value;
+			expect(() => liquifyActions({ bytes: packed({ values }) })).toThrow(
+				/Invalid face scene value/
+			);
+		}
+		const bytes = packed({ values: commands });
+		const offset = Buffer.byteLength("FS_V6Params_9");
+		bytes.writeUInt32LE(22, offset + 4);
+		expect(() => liquifyActions({ bytes })).toThrow(/truncated/);
+		bytes.writeUInt32LE(24, offset + 4);
+		bytes.writeUInt32LE(0xffffffff, offset + 8);
+		expect(() => liquifyActions({ bytes })).toThrow(/truncated/);
 	});
 	it("parses bounded typed arrays and rejects a wrong vertex count or range", () => {
 		const bytes = fixture(),
@@ -210,6 +277,72 @@ describe("portable liquify materials", () => {
 				height,
 			})
 		).toThrow();
+	});
+	it("preserves published makeup order across both warps and clears every lost subject", () => {
+		const graph = layerGraph({ width, height });
+		const contour = contourPass({
+			graph,
+			width,
+			height,
+			count: panelSlotCount,
+			surface: -4,
+			indices: Buffer.alloc(6),
+		});
+		const warp = liquifyPass({
+			graph,
+			width,
+			height,
+			slots: panelSlotCount,
+			source: contour.output,
+			...liquifyScene({ bytes: fixture() }),
+			triples: subdivision({ bytes: topology() }),
+		});
+		const subjects = Array.from({ length: panelSlotCount }, (_, i) => {
+			const item = face({ dx: i * 4 });
+			item.points[0].x -= i * 10;
+			return { ...item, contour: Buffer.alloc(panelMeshBytes, i + 1) };
+		});
+		const sample = { ...subjects[0], peers: subjects.slice(1) };
+		for (const [encode, stride] of [
+			[contour.encode, panelMeshBytes],
+			[warp.encode, liquifySurface.width * 8],
+		] as const) {
+			const all = encode({ sample });
+			expect(all.length).toBe(stride * panelSlotCount);
+			for (const [i, subject] of subjects.entries()) {
+				const single = encode({ sample: subject });
+				expect(
+					all
+						.subarray(i * stride, (i + 1) * stride)
+						.equals(single.subarray(0, stride))
+				).toBe(true);
+				expect(single.subarray(stride).some(Boolean)).toBe(false);
+			}
+			expect(encode({ sample: null }).some(Boolean)).toBe(false);
+			expect(() => encode({ sample: { ...sample, peers: subjects } })).toThrow(
+				/Too many/
+			);
+		}
+	});
+	it("restricts a single distortion to the first published face", () => {
+		const graph = layerGraph({ width, height });
+		const { encode } = liquifyPass({
+			graph,
+			width,
+			height,
+			slots: 1,
+			...liquifyScene({ bytes: fixture() }),
+			triples: subdivision({ bytes: topology() }),
+		});
+		const first = face();
+		const second = face({ dx: 20 });
+		const one = encode({ sample: first });
+		const pair = encode({
+			sample: { ...first, secondary: second, peers: [second] },
+		});
+		expect(graph.passes).toHaveLength(1);
+		expect(pair.equals(one)).toBe(true);
+		expect(one.length).toBe(liquifySurface.width * 2 * 4);
 	});
 	it("clears the second person and the empty frame independently", () => {
 		const graph = layerGraph({ width, height });

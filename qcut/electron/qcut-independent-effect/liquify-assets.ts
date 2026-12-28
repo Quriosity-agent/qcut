@@ -20,7 +20,11 @@ export interface LiquifyProfile
 	scene: {
 		size: number;
 		sha256: string;
-		directory?: "AmazingFeature_reshape";
+		directory?:
+			| "AmazingFeature_reshape"
+			| "AmazingFeature_distortion"
+			| "AmazingFeature_reshape2d";
+		panelContour?: boolean;
 		firstProgram?: 1;
 		secondProgram?: 0 | 1 | 2;
 	};
@@ -56,6 +60,42 @@ export function subdivision({ bytes }: { bytes: Buffer }) {
 }
 
 // A scene contains both a reference to a named array and its typed payload.
+function elementStride({
+	bytes,
+	cursor,
+	name,
+}: {
+	bytes: Buffer;
+	cursor: number;
+	name: string;
+}) {
+	if (bytes.subarray(cursor, cursor + 8).equals(arrayHeader)) return 16;
+	// Some FDV6 scenes use a single element type for the entire array.
+	const key = bytes.readUInt32LE(cursor),
+		kind = bytes.readUInt32LE(cursor + 4);
+	if (name === "FDV6_Indices") return key === 0x6b282c5f && kind === 22 ? 2 : 0;
+	return key === 0xcf7a586e && kind === 24 ? 4 : 0;
+}
+
+function arrayNumber({
+	bytes,
+	offset,
+	stride,
+}: {
+	bytes: Buffer;
+	offset: number;
+	stride: number;
+}) {
+	if (stride === 2) return bytes.readUInt16LE(offset);
+	if (stride === 4) return bytes.readFloatLE(offset);
+	const type = bytes.readUInt32LE(offset + 4);
+	const key = bytes.readUInt32LE(offset);
+	if (type === 3 && key === 0xd66433a)
+		return Number(bytes.readBigInt64LE(offset + 8));
+	if (type === 5 && key === 0xae984700) return bytes.readDoubleLE(offset + 8);
+	throw new Error("Unexpected face scene element.");
+}
+
 function numericArray({
 	bytes,
 	name,
@@ -79,28 +119,24 @@ function numericArray({
 			)
 				cursor++;
 		}
-		if (!bytes.subarray(cursor, cursor + 8).equals(arrayHeader)) continue;
 		if (cursor + 12 > bytes.length) break;
+		const stride = elementStride({ bytes, cursor, name });
+		if (!stride) continue;
 		const count = bytes.readUInt32LE(cursor + 8);
 		let offset = cursor + 12;
-		if (count < 1 || count > limit || count * 16 > bytes.length - offset) break;
+		if (count < 1 || count > limit || count * stride > bytes.length - offset)
+			break;
 		if (occurrence > 0) {
 			occurrence--;
-			cursor = offset + count * 16;
+			cursor = offset + count * stride;
 			continue;
 		}
 		const data = new Float32Array(count);
 		for (let i = 0; i < count; i++) {
-			const type = bytes.readUInt32LE(offset + 4);
-			const key = bytes.readUInt32LE(offset);
-			if (type === 3 && key === 0xd66433a)
-				data[i] = Number(bytes.readBigInt64LE(offset + 8));
-			else if (type === 5 && key === 0xae984700)
-				data[i] = bytes.readDoubleLE(offset + 8);
-			else throw new Error("Unexpected face scene element.");
+			data[i] = arrayNumber({ bytes, offset, stride });
 			if (!Number.isFinite(data[i]) || Math.abs(data[i]) > 65535)
 				throw new Error("Invalid face scene value.");
-			offset += 16;
+			offset += stride;
 		}
 		return data;
 	}
@@ -114,6 +150,8 @@ export function liquifyActions({
 	occurrence?: number;
 }) {
 	if (bytes.length > sceneLimit) throw new Error("Oversized face scene.");
+	if (!Number.isSafeInteger(occurrence) || occurrence < 0)
+		throw new RangeError("Invalid action occurrence.");
 	const actions = numericArray({
 		bytes,
 		name: "FS_V6Params_",
@@ -142,9 +180,20 @@ export function liquifyActions({
 	}
 	return actions;
 }
-export function contourScene({ profile }: { profile: LiquifyProfile }) {
-	const root = qcutManagedEffectPackageRoot();
-	if (!root || profile.overlay !== "wilt" || !profile.scene.directory)
+export function contourScene({
+	profile,
+	root = qcutManagedEffectPackageRoot(),
+}: {
+	profile: LiquifyProfile;
+	root?: string | null;
+}) {
+	if (
+		!root ||
+		!profile.scene.directory ||
+		(!profile.scene.panelContour &&
+			profile.overlay !== "wilt" &&
+			profile.scene.directory !== "AmazingFeature_reshape2d")
+	)
 		throw new Error("Missing contour scene.");
 	return {
 		file: join(
@@ -207,7 +256,11 @@ export async function liquifyAssets({
 				? readHeartRig({ bytes: scene })
 				: undefined,
 		contour:
-			profile.overlay === "wilt" ? contourIndices({ bytes: scene }) : undefined,
+			profile.scene.directory === "AmazingFeature_reshape2d"
+				? contourIndices({ bytes: scene, makeup: true })
+				: profile.scene.panelContour || profile.overlay === "wilt"
+					? contourIndices({ bytes: scene })
+					: undefined,
 		secondary:
 			profile.scene.secondProgram !== undefined
 				? liquifyActions({

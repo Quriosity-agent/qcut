@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 
 export const LUMI_HOST = "qcut-independent-effect-gl";
 const cameraFile = "qcut-effect-camera.dylib";
+const flowFile = "qcut-effect-flow.dylib";
 const source = "electron/qcut-independent-effect/lumi-gl.mm";
 const execute = promisify(execFile);
 
@@ -37,23 +38,39 @@ export async function compileLumiHost({
 		],
 		{ timeout: 90000 }
 	);
-	await execute(
-		"/usr/bin/xcrun",
-		[
-			"clang",
-			"-O2",
-			"-std=c11",
-			"-ffp-contract=off",
-			"-fvisibility=hidden",
-			"-dynamiclib",
-			"-install_name",
-			"@rpath/" + cameraFile,
-			join(projectRoot, "electron/qcut-independent-effect/face-epnp.c"),
-			"-o",
-			join(dirname(outputPath), cameraFile),
-		],
-		{ timeout: 30000 }
-	);
+	const compileLibrary = ({
+		name,
+		filename,
+		flags,
+	}: {
+		name: string;
+		filename: string;
+		flags: string[];
+	}) =>
+		execute(
+			"/usr/bin/xcrun",
+			[
+				...flags,
+				"-fvisibility=hidden",
+				"-dynamiclib",
+				"-install_name",
+				"@rpath/" + name,
+				join(projectRoot, "electron/qcut-independent-effect", filename),
+				"-o",
+				join(dirname(outputPath), name),
+			],
+			{ timeout: 30000 }
+		);
+	await compileLibrary({
+		name: cameraFile,
+		filename: "face-epnp.c",
+		flags: ["clang", "-O2", "-std=c11", "-ffp-contract=off"],
+	});
+	await compileLibrary({
+		name: flowFile,
+		filename: "effect-flow.cpp",
+		flags: ["clang++", "-O3", "-std=c++17", "-ffp-contract=on"],
+	});
 	return outputPath;
 }
 
@@ -143,7 +160,14 @@ export function lumiBinary() {
 }
 
 // Resolve only alongside the application helper, never from a downloaded model pack.
-export async function faceCameraLibrary() {
-	const file = join(dirname(await lumiBinary()), cameraFile);
+async function appLibrary({ name }: { name: string }) {
+	const file = join(dirname(await lumiBinary()), name);
 	return existsSync(file) ? file : undefined;
+}
+
+export function faceCameraLibrary() {
+	return appLibrary({ name: cameraFile });
+}
+export function lightingFlowLibrary() {
+	return appLibrary({ name: flowFile });
 }

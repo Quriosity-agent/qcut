@@ -1,5 +1,15 @@
+import { MULTICAM } from "./face-multicam-preset.js";
+import { FOCUS_PLATE } from "./face-focus-plate-preset.js";
+import { TORN_PAPER } from "./face-torn-paper-preset.js";
+import { CAMERA_ZOOM } from "./face-zoom-preset.js";
+import { VIEWFINDER } from "./face-viewfinder-preset.js";
 import type { PanelProfile } from "./face-panel.js";
 export const PANEL_PROFILES: readonly PanelProfile[] = [
+	MULTICAM,
+	FOCUS_PLATE,
+	TORN_PAPER,
+	CAMERA_ZOOM,
+	VIEWFINDER,
 	{
 		"family": "face-prop",
 		"kind": "face-panel",

@@ -254,12 +254,15 @@ export function layerGraph({
 			if (!Number.isInteger(ref) || ref > passes.length || ref < -16)
 				throw new RangeError("Invalid layer reference.");
 		}
+		const particles =
+			pass.depthClear === "particles" ||
+			pass.depthClear === "particles-premultiplied";
 		const background = pass.inputs.qParticleBase;
 		if (background !== undefined) {
 			const base = passes[background - 1];
 			if (
 				!base ||
-				pass.depthClear !== "particles" ||
+				!particles ||
 				base.clockSize ||
 				(base.width ?? width) !== (pass.width ?? width) ||
 				(base.height ?? height) !== (pass.height ?? height)
@@ -291,10 +294,11 @@ export function layerGraph({
 				(pass.depthClear !== "black" &&
 					pass.depthClear !== "transparent" &&
 					pass.depthClear !== "transparent-premultiplied" &&
+					pass.depthClear !== "transparent-additive" &&
 					pass.depthClear !== "transparent-replace" &&
 					pass.depthClear !== "transparent-msaa2" &&
 					pass.depthClear !== "transparent-msaa4" &&
-					pass.depthClear !== "particles"))
+					!particles))
 		)
 			throw new RangeError("Invalid depth surface.");
 		if (surface) {
@@ -322,9 +326,9 @@ export function layerGraph({
 					depthWriteIndices % 3 !== 0)
 			)
 				throw new RangeError("Invalid depth-writing index range.");
-			if (pass.depthClear === "particles" || instances !== undefined) {
+			if (particles || instances !== undefined) {
 				if (
-					pass.depthClear !== "particles" ||
+					!particles ||
 					vertices !== 4 ||
 					indices !== 6 ||
 					instances === undefined ||

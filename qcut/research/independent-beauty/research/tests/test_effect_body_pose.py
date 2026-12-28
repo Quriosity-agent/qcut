@@ -283,7 +283,9 @@ class PairedPoseTests(unittest.TestCase):
     def test_refresh_publishes_old_slot_then_merges_before_next_refinement(self):
         a, b, c = joints(), joints(), joints()
         b[1][0] = 160
-        c[2][0] += 1
+        self.assertGreater(pose.pose_similarity(current=b, previous=a, scale=640), 0)
+        self.assertLess(pose.pose_similarity(current=b, previous=a, scale=640),
+                        pose.pose_similarity(current=c, previous=a, scale=640))
         prior = ([0, 0, 240, 640], a)
         self.tracker.targets = [prior]
         self.tracker.size = (360, 640)
@@ -294,8 +296,29 @@ class PairedPoseTests(unittest.TestCase):
             refine.assert_not_called()
             slots = self.tracker.update(algorithm=self.frame)
             self.assertEqual(len(slots), 2)
-            self.assertIs(slots[1][1], b)
+            self.assertIs(slots[1][1], c)
             self.assertEqual(self.tracker.age, 1)
+
+    def test_refresh_skips_candidates_without_six_shared_joints(self):
+        previous = joints(count=10)
+        unpaired = joints()
+        unpaired[:5] = [[-1, -1, 0., 0] for _ in range(5)]
+        tracked = joints()
+        self.tracker.targets = [([0, 0, 240, 640], previous)]
+        self.tracker.size = (360, 640)
+        with patch.object(pose, 'detect_people', return_value=[unpaired, tracked]):
+            self.tracker._refresh(rgb=self.frame[..., :3])
+        self.assertIs(self.tracker.targets[1][1], unpaired)
+        self.assertEqual(self.tracker.targets[0][1], tracked)
+
+    def test_unmatched_refresh_keeps_previous_track_and_first_new_person(self):
+        prior = ([0, 0, 240, 640], joints(count=8))
+        self.tracker.targets = [prior]
+        self.tracker.size = (360, 640)
+        first = list(reversed(joints(count=8)))
+        with patch.object(pose, 'detect_people', return_value=[first, list(reversed(joints(count=9)))]):
+            self.tracker._refresh(rgb=self.frame[..., :3])
+        self.assertEqual(self.tracker.targets, [prior, (None, first)])
 
     def test_lost_refresh_discards_one_coarse_only_frame(self):
         a = joints()

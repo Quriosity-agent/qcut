@@ -159,6 +159,146 @@ describe("model registry", () => {
 		});
 	});
 
+	it("pins a separate direct release asset for dense fitting", () => {
+		const entries = packEntries({ feature: "effect-dense-fitting" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("dense-fitting-v1.npz");
+		expect(entry.member).toBe("");
+		expect(packEntries({ feature: "effect-fitting" })).not.toContainEqual(
+			entry
+		);
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-dense-fitting-v1.0.0",
+			bytes: 2820413,
+			sha256: entry.sha256,
+		});
+	});
+	it("pins the 66-landmark basis separately from the 68-landmark pack", () => {
+		const entries = packEntries({ feature: "effect-expression" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("effect-expression-v1.npz");
+		expect(entry.member).toBe("");
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-expression-v1.0.0",
+			bytes: 467916,
+			sha256: entry.sha256,
+		});
+		expect(packEntries({ feature: "effect-fitting" })).not.toContainEqual(
+			entry
+		);
+	});
+	it("keeps the expression generator separate from the landmark basis", () => {
+		const entries = packEntries({ feature: "effect-baoman" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("effect-baoman-v1.onnx");
+		expect(entry.member).toBe("");
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-baoman-v1.0.0",
+			bytes: 1958585,
+			sha256: entry.sha256,
+		});
+		expect(packEntries({ feature: "effect-expression" })).not.toContainEqual(
+			entry
+		);
+	});
+	it("shares only the existing style classifier with tracked makeup", () => {
+		const entries = packEntries({ feature: "effect-makeup" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("effect-attribute-age-v1.npz");
+		expect(packEntries({ feature: "effect-cartoon" })).toContainEqual(entry);
+		expect(packEntries({ feature: "effect-baoman" })).not.toContainEqual(entry);
+	});
+	it("keeps both cartoon styles and decisions separate from the age generator", () => {
+		const cartoon = packEntries({ feature: "effect-cartoon" });
+		const aged = packEntries({ feature: "effect-aged" });
+		expect(cartoon.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-cartoon-v1.onnx",
+			"effect-cartoon-f-v1.onnx",
+			"effect-attribute-age-v1.npz",
+			"effect-attribute-exp-v1.npz",
+		]);
+		expect(aged.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-aged-v1.onnx",
+		]);
+		for (const entry of [...cartoon, ...aged]) {
+			expect(entry.member).toBe("");
+			expect(
+				registry.assets.find(({ name }) => name === entry.asset)
+			).toMatchObject({
+				tag: entry.asset.replace(/\.(onnx|npz)$/, ".0.0"),
+				bytes: entry.bytes,
+				sha256: entry.sha256,
+			});
+		}
+	});
+	it("pins a separate v16 portrait graph for full-frame subject tracking", () => {
+		const entries = packEntries({ feature: "effect-portrait" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"portrait-v16.onnx",
+			"effect-human-parsing-v1.npz",
+			"effect-hair-skin-v1.npz",
+			"effect-relight-v1.onnx",
+			"effect-scene-normal-v1.onnx",
+			"effect-normal-v1.onnx",
+			"effect-light-depth-v1.onnx",
+			"effect-doodle-layout-v1.json",
+		]);
+		for (const model of entries) {
+			expect(
+				registry.assets.find(({ name }) => name === model.asset)
+			).toMatchObject({ bytes: model.bytes, sha256: model.sha256 });
+		}
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("portrait-v16.onnx");
+		expect(entry.member).toBe("");
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-portrait-v1.0.0",
+			bytes: 516928,
+			sha256: entry.sha256,
+		});
+		expect(packEntries({ feature: "effect-matte" })).not.toContainEqual(entry);
+		expect(packEntries({ feature: "filter-scenes" })).not.toContainEqual(entry);
+	});
+	it("pins the relative depth package without including the source runtime", () => {
+		const entries = packEntries({ feature: "effect-depth" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("effect-depth-v1.npz");
+		expect(entry.member).toBe("");
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-depth-v1.0.0",
+			bytes: 1106724,
+			sha256: entry.sha256,
+		});
+	});
+	it("keeps head mask inference and alignment together", () => {
+		const entries = packEntries({ feature: "effect-head" });
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-head-v1.onnx",
+			"effect-head-mean-v1.f32",
+		]);
+		expect(entries[1].bytes).toBe(106 * 2 * 4);
+		for (const entry of entries) {
+			expect(
+				registry.assets.find(({ name }) => name === entry.asset)?.tag
+			).toBe("effect-head-v1.0.0");
+			expect(packEntries({ feature: "effect-face" })).not.toContainEqual(entry);
+		}
+	});
 	it("pins the classical face basis as a verified support archive range", () => {
 		const entries = packEntries({ feature: "effect-fitting" });
 		expect(entries).toEqual([
@@ -208,9 +348,9 @@ describe("model registry", () => {
 
 	it("exposes unique public summaries and pins bounded archive ranges", () => {
 		const models = listModels();
-		expect(models).toHaveLength(155);
+		expect(models).toHaveLength(156);
 		expect(new Set(models.map(({ id }) => id)).size).toBe(models.length);
-		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(105);
+		expect(models.filter(({ format }) => format === "onnx")).toHaveLength(106);
 		expect(models.filter(({ format }) => format === "pt")).toHaveLength(39);
 		expect(models.filter(({ format }) => format === "pt2")).toHaveLength(11);
 		for (const model of models) {
@@ -218,7 +358,8 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(19);
+		expect(assets.size).toBe(39);
+		expect(assets.size).toBe(registry.assets.length);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
@@ -242,7 +383,14 @@ describe("model registry", () => {
 		expect(scenes.map((entry) => artifactName({ entry }))).toEqual([
 			"portrait-v15.onnx",
 			"skyseg.onnx",
+			"portrait-v15-fc.f32",
 		]);
+		expect(scenes[2]).toMatchObject({
+			id: "filter-scenes-presence",
+			bytes: 1032,
+			sha256:
+				"e1bf9cc72ef2adfe3559625da8875e48ac8e1fae90b62485fb00562f3dca04ce",
+		});
 		const shot = packEntries({ feature: "shot-split" });
 		expect(shot.map(({ id }) => id)).toEqual([
 			"onnx-6cb814bb30",

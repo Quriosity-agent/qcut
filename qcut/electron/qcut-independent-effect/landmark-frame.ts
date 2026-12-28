@@ -91,14 +91,24 @@ function q11({
 	};
 }
 
-export function landmarkSampler({ width, height, ...options }: DetectorFrame) {
+export function landmarkSampler({
+	width,
+	height,
+	allowLarge = false,
+	...options
+}: DetectorFrame & { allowLarge?: boolean }) {
 	const size = landmarkSize({ width, height, ...options });
 	const dx = width / size.width;
 	const dy = height / size.height;
 	const centered = dx % 2 === 1 && dy % 2 === 1;
 	const pixels = size.width * size.height;
 	// Keep expensive large, nonintegral blits off the main thread.
-	if (dx === 1 || dy === 1 || pixels > (centered ? 262144 : 98304)) return;
+	if (
+		dx === 1 ||
+		dy === 1 ||
+		(!allowLarge && pixels > (centered ? 262144 : 98304))
+	)
+		return;
 	const output = new Uint8Array(pixels * 4);
 	if (!centered) return q11({ width, height, size, output });
 	const packed = new Uint32Array(output.buffer);

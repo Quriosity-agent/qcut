@@ -1,3 +1,22 @@
+import { portraitDispersion } from "./portrait-dispersion.js";
+import { portraitBeamShake } from "./portrait-beam-shake.js";
+import { portraitGlitterFall } from "./portrait-glitter-fall.js";
+import { portraitFlashZoom } from "./portrait-flash-zoom.js";
+import { portraitThunderGraph } from "./portrait-thunder.js";
+import { portraitLightningGraph } from "./portrait-lightning.js";
+import { portraitBokehGraph } from "./portrait-depth-bokeh.js";
+import { openSegmentStream } from "./segment-stream.js";
+import { portraitRelightGraph } from "./portrait-relight.js";
+import { openDepth } from "./depth-stream.js";
+import { portraitDepthGraph } from "./portrait-depth.js";
+import { openBreakout } from "./body-breakout.js";
+import { openDoodle } from "./portrait-doodle.js";
+import { openIxus } from "./portrait-ixus-session.js";
+import { openParsing } from "./portrait-parsing.js";
+import { openMotionEcho } from "./motion-echo.js";
+import { openCurtain } from "./audio-curtain.js";
+import { openPetals } from "./portrait-petals.js";
+import { openAudioParticles } from "./audio-particles.js";
 import { trackedPortraitGraph } from "./portrait-tracked.js";
 import { disturbanceGraph } from "./portrait-disturbance.js";
 import { doorGraph } from "./portrait-door.js";
@@ -33,7 +52,7 @@ import type { LayerGraph } from "./layer-composition.js";
 import { type ClipPin, openLayerClips } from "./layer-video.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
 import { instantBlurGraph } from "./instant-blur.js";
-import { lumiBinary } from "./lumi-host.js";
+import { lightingFlowLibrary, lumiBinary } from "./lumi-host.js";
 import { openFrameWorker } from "./lumi-session.js";
 import { portraitEdgeGraph } from "./portrait-edge.js";
 import { portraitLayerGraph } from "./portrait-layer.js";
@@ -108,6 +127,28 @@ export async function openPortrait({
 		shaders: assets.shaders,
 		script: assets.script,
 	};
+	if (profile.kind === "body-breakout")
+		return openBreakout({ ...options, file, signal, readMask, readPose });
+	if (profile.kind === "audio-curtain")
+		return openCurtain({ ...options, file, signal, readMask });
+	if (profile.kind === "audio-particles")
+		return openAudioParticles({
+			...options,
+			file,
+			signal,
+			readMask,
+			images: assets.pixels,
+		});
+	if (profile.kind === "portrait-petals")
+		return openPetals({
+			...options,
+			file,
+			signal,
+			readMask,
+			frameRate,
+			controller: assets.controller,
+			images: assets.pixels,
+		});
 	const ribbon =
 		profile.kind === "portrait-ribbon"
 			? ribbonGraph({ ...options, profile, frameRate })
@@ -121,6 +162,21 @@ export async function openPortrait({
 			})
 		)
 	);
+	if (profile.kind === "portrait-doodle")
+		return openDoodle({ ...options, file, signal, pixels, readMask });
+	if (profile.kind === "portrait-ixus")
+		return openIxus({
+			...options,
+			file,
+			signal,
+			pixels,
+			readMask,
+			controller: assets.controller,
+		});
+	if (profile.kind === "portrait-parsing")
+		return openParsing({ ...options, file, signal, pixels });
+	if (profile.kind === "motion-echo")
+		return openMotionEcho({ ...options, file, signal, pixels });
 	applyPortraitAlpha({ profile, pixels });
 	const door =
 		profile.kind === "portrait-door"
@@ -130,7 +186,12 @@ export async function openPortrait({
 		profile.kind === "portrait-betamax"
 			? betamaxGraph({ ...options, clip: profile.clips[0] })
 			: undefined;
+	const flashZoom =
+		profile.kind === "portrait-flash-zoom"
+			? portraitFlashZoom({ ...options, readMask })
+			: undefined;
 	const temporal =
+		flashZoom ??
 		door ??
 		betamax ??
 		ribbon ??
@@ -150,7 +211,13 @@ export async function openPortrait({
 		profile.kind === "portrait-entrance"
 			? entranceGraph({ ...options, profile, frameRate })
 			: undefined;
+	const dispersion =
+		profile.kind === "portrait-dispersion"
+			? portraitDispersion({ ...options, mesh: assets.mesh, readFace })
+			: undefined;
 	const stroke =
+		dispersion ??
+		flashZoom ??
 		door ??
 		(profile.kind === "portrait-shards"
 			? shardsGraph({
@@ -205,6 +272,16 @@ export async function openPortrait({
 		deformation,
 	});
 	const video: PortraitFootage | undefined =
+		dispersion ??
+		(profile.kind === "portrait-glitter-fall"
+			? portraitGlitterFall({ ...options, frameRate })
+			: undefined) ??
+		(profile.kind === "portrait-thunder"
+			? portraitThunderGraph({ ...options, readMask, frameRate })
+			: undefined) ??
+		(profile.kind === "portrait-lightning"
+			? portraitLightningGraph({ ...options, frameRate })
+			: undefined) ??
 		entrance ??
 		(profile.kind === "portrait-disturbance"
 			? disturbanceGraph({ ...options, mesh: assets.mesh })
@@ -240,7 +317,21 @@ export async function openPortrait({
 					frameRate,
 				})
 			: undefined;
+	const bokeh =
+		profile.kind === "portrait-depth" && !profile.requiresMatte
+			? portraitBokehGraph(options)
+			: undefined;
 	const graph =
+		bokeh?.graph ??
+		(profile.kind === "portrait-relight"
+			? portraitRelightGraph(options)
+			: undefined) ??
+		(profile.kind === "portrait-beam-shake"
+			? portraitBeamShake({ ...options, readMask, readFace })
+			: undefined) ??
+		(profile.kind === "portrait-depth"
+			? portraitDepthGraph({ ...options, readMask })
+			: undefined) ??
 		(profile.kind === "portrait-digital"
 			? digitalCameraGraph(options)
 			: undefined) ??
@@ -290,7 +381,27 @@ export async function openPortrait({
 	const clips = clipsToRead.length
 		? await openLayerClips({ profile, clips: clipsToRead, signal })
 		: undefined;
+	let depth:
+		| ReturnType<typeof openDepth | typeof openSegmentStream>
+		| undefined;
 	try {
+		if (profile.kind === "portrait-depth")
+			depth = openDepth({ width, height, signal, normalize: !!bokeh });
+		if (
+			profile.kind === "portrait-light-scan" ||
+			profile.kind === "portrait-relight"
+		) {
+			depth = openSegmentStream({
+				width,
+				height,
+				signal,
+				mode:
+					profile.kind === "portrait-light-scan"
+						? "light-depth"
+						: "light-normal",
+				flowLibrary: await lightingFlowLibrary(),
+			});
+		}
 		const worker = openFrameWorker({
 			width,
 			height,
@@ -305,6 +416,7 @@ export async function openPortrait({
 				textures: [
 					...(deformation ? [deformation.texture] : []),
 					...(plane ? [plane.texture] : []),
+					...(depth ? [depth.texture] : []),
 					...(skin ? [skin.texture] : []),
 					...(stroke ? [stroke.data.texture] : []),
 					...assets.textures,
@@ -334,6 +446,13 @@ export async function openPortrait({
 							})
 						: undefined;
 				const change = step(stamp);
+				const depthPlane = await depth?.prepare({ input });
+				if (depthPlane && depth && bokeh)
+					bokeh.update({
+						bytes: depthPlane,
+						...depth.texture,
+						face: readFocus?.(),
+					});
 				const clock = temporal
 					? [temporal.historyTiming({ ...stamp, change }), Buffer.of(change)]
 					: [graph.timing({ ...stamp, time: seconds })];
@@ -342,6 +461,7 @@ export async function openPortrait({
 					: plane
 						? [...clock, Buffer.of(1), plane.data]
 						: clock;
+				if (depthPlane) chunks.push(Buffer.of(1), depthPlane);
 				if (skin) chunks.push(Buffer.of(1), await skin.prepare({ input }));
 				if (stroke) chunks.push(Buffer.of(1), stroke.data.bytes);
 				if (!streams && !clips) return chunks;
@@ -375,13 +495,14 @@ export async function openPortrait({
 				];
 			},
 		});
-		if (!clips && !skin) return worker;
+		if (!clips && !skin && !depth) return worker;
 		let closing: Promise<void> | undefined;
 		return {
 			...worker,
 			close() {
 				closing ??= Promise.all([
 					worker.close(),
+					depth?.close(),
 					clips?.close(),
 					skin?.close(),
 				]).then(() => {});
@@ -389,7 +510,7 @@ export async function openPortrait({
 			},
 		};
 	} catch (error) {
-		await Promise.all([clips?.close(), skin?.close()]);
+		await Promise.all([clips?.close(), skin?.close(), depth?.close()]);
 		throw error;
 	}
 }

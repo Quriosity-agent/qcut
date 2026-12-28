@@ -5,6 +5,7 @@ import { packEntries } from "../model-manager/manager.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 interface TrackerOptions {
 	feature:
+		| "filter-scenes"
 		| "effect-face"
 		| "effect-body"
 		| "effect-focus"
@@ -12,6 +13,15 @@ interface TrackerOptions {
 		| "effect-liquify"
 		| "effect-mesh"
 		| "effect-fitting"
+		| "effect-expression"
+		| "effect-makeup"
+		| "effect-baoman"
+		| "effect-cartoon"
+		| "effect-aged"
+		| "effect-dense-fitting"
+		| "effect-depth"
+		| "effect-portrait"
+		| "effect-head"
 		| "effect-avatar";
 }
 export function trackerFiles({ feature }: TrackerOptions) {
@@ -53,7 +63,15 @@ export function visionFileIdentity({ file }: { file: string }) {
 export function trackerScript({
 	name,
 }: {
-	name: "effect_body_worker" | "effect_face_worker";
+	name:
+		| "effect_body_worker"
+		| "effect_face_worker"
+		| "effect_motion_worker"
+		| "effect_depth_worker"
+		| "effect_segment_worker"
+		| "effect_doodle_worker"
+		| "effect_head_worker"
+		| "effect_orbit_worker";
 }) {
 	const resources = (process as NodeJS.Process & { resourcesPath?: string })
 		.resourcesPath;

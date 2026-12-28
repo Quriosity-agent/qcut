@@ -10,6 +10,10 @@ export function applyPortraitAlpha({
 	profile: Portrait;
 	pixels: readonly Buffer[];
 }) {
+	if (profile.kind === "portrait-relight") {
+		premultiplyRgba({ pixels: pixels.slice(-3), rounding: "byte" });
+		return;
+	}
 	if (
 		profile.kind === "portrait-hair" ||
 		profile.kind === "portrait-digital" ||

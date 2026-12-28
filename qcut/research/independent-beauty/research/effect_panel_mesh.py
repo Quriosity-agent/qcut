@@ -8,7 +8,7 @@ import numpy as np
 
 from body_face_slots import FACE_SLOT_COUNT
 from face_shape_assets import load_assets as load_shape
-from slimface_mesh import generate_degree_mesh
+from slimface_mesh import GROUPS, generate_degree_mesh
 from slimface_mesh_assets import load_assets as load_mesh
 from youtai_assets import load_assets as load_organs
 
@@ -41,11 +41,16 @@ def scene_controls(*, data):
     return weights, degrees, brow
 
 
-def contour_vertices(*, points, size, yaw, pitch, mesh, shape, organs, degrees, brow):
+def contour_vertices(*, points, size, yaw, pitch, mesh, shape, organs, degrees, brow, corners=None):
     result = generate_degree_mesh(points=points, intensity=0, size=size, assets=mesh, degrees=degrees,
                                   shape_assets=shape, organ_assets=organs, jaw_asymmetry=False,
                                   yaw=float(np.clip(np.degrees(yaw), -50, 50)),
                                   pitch=float(np.clip(np.degrees(pitch), 0, 50)))
+    if corners is not None:
+        from features_geometry import apply_feature_geometry
+        apply_feature_geometry(mesh=result, points=points, degrees=degrees, size=size,
+                               mesh_assets=mesh, organ_assets=organs, corner_assets=corners,
+                               pitch=float(np.clip(np.degrees(pitch), 0, 50)), authored=True)
     vertices = np.empty((_VERTEX_COUNT, 4), dtype="<f4")
     vertices[:, :2] = result["clip_positions"][:_VERTEX_COUNT, :2]
     vertices[:, 2:] = result["texcoords"][:_VERTEX_COUNT]
@@ -59,7 +64,11 @@ def contour_vertices(*, points, size, yaw, pitch, mesh, shape, organs, degrees, 
     return vertices
 
 
-def prepare_panel_mesh(*, root, flags):
+def prepare_panel_mesh(*, root, flags, slots=FACE_SLOT_COUNT, layout="panel"):
+    if layout not in ("panel", "makeup", "booth"):
+        raise ValueError("invalid contour layout")
+    if slots not in (1, FACE_SLOT_COUNT):
+        raise ValueError("invalid panel slot count")
     key = "--panel-mesh"
     if flags.count(key) != 1 or flags.index(key) != len(flags) - 3:
         raise ValueError("expected one panel scene and digest")
@@ -75,15 +84,24 @@ def prepare_panel_mesh(*, root, flags):
     shape = load_shape(path=root / "face-shape-v1.npz")
     organs = load_organs(path=root / "youtai-v1.npz")
 
+    corners = None
+    if slots == 1 or layout != "panel":
+        from features_assets import load_assets as load_corners
+        corners = load_corners(path=root / "features-corners-v1.npz")
+
     def encode(*, packed, width, height):
-        faces = np.frombuffer(packed, "<f4").reshape(FACE_SLOT_COUNT, _CAMERA_FLOATS)
-        vertices = np.zeros((FACE_SLOT_COUNT, _VERTEX_COUNT, 4), "<f4")
+        faces = np.frombuffer(packed, "<f4").reshape(slots, _CAMERA_FLOATS)
+        vertices = np.zeros((slots, _VERTEX_COUNT, 4), "<f4")
         for slot, row in enumerate(faces):
             if not row[0]:
                 continue
             vertices[slot] = contour_vertices(
                 points=row[1:213].reshape(106, 2), size=(width, height), yaw=row[213], pitch=row[214],
-                mesh=mesh, shape=shape, organs=organs, degrees=degrees, brow=brow)
+                mesh=mesh, shape=shape, organs=organs, degrees=degrees, brow=brow, corners=corners)
+            if layout == "booth":
+                # Both photo booths bind the eye group to the top-left texel before liquify.
+                start, end = GROUPS["eyes"]
+                vertices[slot, start:end] = (-1, 1, 0, 1)
         return vertices.tobytes()
 
     return encode

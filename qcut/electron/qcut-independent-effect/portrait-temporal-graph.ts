@@ -1,3 +1,4 @@
+import { lightScanGraph } from "./portrait-light-scan.js";
 import { auraGraph } from "./aura-graph.js";
 import { bodyTrailGraph } from "./body-trail.js";
 import type { BodyPose } from "./effect-pose.js";
@@ -34,6 +35,8 @@ export function portraitTemporalGraph({
 	...options
 }: TemporalSettings) {
 	switch (profile.kind) {
+		case "portrait-light-scan":
+			return lightScanGraph(options);
 		case "portrait-echo-trail":
 			return portraitEchoTrailGraph({
 				...options,

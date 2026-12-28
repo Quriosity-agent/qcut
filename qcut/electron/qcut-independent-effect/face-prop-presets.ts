@@ -1,3 +1,6 @@
+import { PORTRAIT_FLOW } from "./portrait-transfer-presets.js";
+import { BLUSH_FACE } from "./head-blush.js";
+import { PHOTO_FACE } from "./face-photo-presets.js";
 import { FACE_CAPTURES } from "./face-capture-presets.js";
 import { MASK_PROFILES } from "./face-mask-presets.js";
 import { VISOR_PROFILES } from "./visor-preset.js";
@@ -5,6 +8,25 @@ import { BEAT_GLASSES } from "./beat-glasses-preset.js";
 import { HEAD_RIGS } from "./head-rig-presets.js";
 import { PANEL_PROFILES } from "./face-panel-presets.js";
 import { EYE_PROFILES } from "./eye-presets.js";
+import { ORBIT_FACE } from "./head-orbit.js";
+import { FACE_BOOTHS } from "./face-booth-presets.js";
+import { EYE_MAKEUP } from "./face-makeup-presets.js";
+import { SKIN_PRINT } from "./face-skin-print-preset.js";
+import { HEART_EYES } from "./face-expression-preset.js";
+import { FITTED_LAYERS } from "./face-fit-layers-presets.js";
+import { DENSE_FACES } from "./face-dense-presets.js";
+import { PEARLS_STICKER } from "./face-expression-pearls.js";
+import { CUTE_STICKER } from "./face-expression-cute.js";
+import { HEART_LOOK } from "./face-look-heart.js";
+import { ANGEL_LOOK } from "./face-look-angel.js";
+import { GOTHIC_LOOK } from "./face-look-gothic.js";
+import { VAMPIRE_LOOK } from "./face-look-vampire.js";
+import { WINTER_HAT } from "./face-festive-hat-preset.js";
+import { HOLIDAY_TREE } from "./face-festive-tree-preset.js";
+import { NEW_YEAR_LOOK } from "./face-festive-new-year.js";
+import { SNOW_PROFILE } from "./face-gloss-snow.js";
+import { SCAR_PROFILE } from "./face-gloss-scar.js";
+import { TEARS_PROFILE } from "./face-gloss-tears.js";
 import { FITTED_FACES } from "./face-fit-presets.js";
 import { TINT_PROFILES } from "./face-tint-presets.js";
 import { SCENE_STICKERS } from "./scene-sticker-presets.js";
@@ -244,11 +266,33 @@ export const FACE_PROP_PROFILES = [
 	...FACE_WARPS,
 	...LIQUIFY_PROFILES,
 	...SCENE_STICKERS,
+	...PORTRAIT_FLOW,
+	BLUSH_FACE,
+	ORBIT_FACE,
+	...EYE_MAKEUP,
+	...FACE_BOOTHS,
+	SKIN_PRINT,
+	HEART_EYES,
+	...FITTED_LAYERS,
+	...DENSE_FACES,
+	PEARLS_STICKER,
+	CUTE_STICKER,
+	HEART_LOOK,
+	ANGEL_LOOK,
+	GOTHIC_LOOK,
+	VAMPIRE_LOOK,
+	WINTER_HAT,
+	HOLIDAY_TREE,
+	NEW_YEAR_LOOK,
+	SNOW_PROFILE,
+	SCAR_PROFILE,
+	TEARS_PROFILE,
 	...FITTED_FACES,
 	...TINT_PROFILES,
 	...EYE_PROFILES,
 	...PANEL_PROFILES,
 	...FACE_CAPTURES,
+	PHOTO_FACE,
 	...HEAD_RIGS,
 	...BEAT_GLASSES,
 	...VISOR_PROFILES,

@@ -1,3 +1,31 @@
+import { lookProjection } from "./face-look-profile.js";
+import { needsMakeupStyles, makeupStyleRoot } from "./makeup-style-stream.js";
+import { portraitAssets, openPortraitFlow } from "./portrait-transfer.js";
+import { portraitFlowPaths } from "./portrait-transfer-stream.js";
+import { blushPaths } from "./blush-stream.js";
+import { openHeadBlush, blushAssets } from "./head-blush.js";
+import { orbitPaths } from "./orbit-stream.js";
+import { openHeadOrbit, orbitAssets } from "./head-orbit.js";
+import { flyingFrames, frameAnimation } from "./face-frames.js";
+import { headPaths } from "./effect-head.js";
+import { enlargedHead } from "./head-layer.js";
+import { eyeMakeupAssets, openEyeMakeup } from "./face-makeup.js";
+import { eyeMakeupPaths } from "./face-makeup-stream.js";
+import { skinPrintAssets, openSkinPrint } from "./face-skin-print.js";
+import { lookAssets, openLook } from "./face-look.js";
+import { festiveAssets, openFestive } from "./face-festive.js";
+import { glossAssets, openGloss } from "./face-gloss.js";
+import {
+	expressionStickerAssets,
+	openExpressionSticker,
+} from "./face-expression-sticker.js";
+import { expressionStickerPaths } from "./expression-sticker-stream.js";
+import { expressionPaths } from "./expression-stream.js";
+import { expressionAssets, openExpression } from "./face-expression.js";
+import { fitCameraPaths } from "./face-fit-camera.js";
+import { fittedLayersAssets, openFittedLayers } from "./face-fit-layers.js";
+import { denseAssets, openDenseFace } from "./face-dense.js";
+import { densePaths } from "./face-dense-stream.js";
 import { fittedAssets, openFittedFace } from "./face-fit.js";
 import { fittingPaths } from "./fitting-stream.js";
 import { focusPaths } from "./focus-stream.js";
@@ -57,6 +85,120 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 		profiles: props,
 		selection,
 		check: async ({ profile }) => {
+			if (needsMakeupStyles({ profile }) && !makeupStyleRoot()) return;
+			if (profile.kind === "portrait-transfer") {
+				if (
+					!portraitFlowPaths(profile) ||
+					!(await portraitAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-blush") {
+				if (
+					!blushPaths() ||
+					!(await blushAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-orbit") {
+				if (
+					!orbitPaths() ||
+					!(await orbitAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "lumi-face" && (profile.head || profile.frames)) {
+				if (!headPaths()) return;
+				if (
+					profile.frames &&
+					!(await frameAnimation({ profile, signal: selection.signal }))
+				)
+					return;
+			}
+			if (profile.kind === "face-eye-makeup") {
+				if (
+					!eyeMakeupPaths({ profile }) ||
+					!(await eyeMakeupAssets({ profile, signal: selection.signal })) ||
+					(profile.streams.length && !(await hasTextureSequences({ profile })))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-skin-print") {
+				if (
+					!fitCameraPaths() ||
+					!(await skinPrintAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-expression-sticker") {
+				if (
+					!expressionStickerPaths({ profile }) ||
+					!(await expressionStickerAssets({
+						profile,
+						signal: selection.signal,
+					})) ||
+					!(await hasTextureSequences({ profile }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-expression") {
+				if (
+					!expressionPaths() ||
+					!(await expressionAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-fit-layers") {
+				if (
+					!fitCameraPaths() ||
+					!(await fittedLayersAssets({ profile, signal: selection.signal })) ||
+					!(await hasTextureSequences({ profile }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-dense") {
+				if (
+					!densePaths({ eyes: profile.layout === "scan" }) ||
+					!(await denseAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-look") {
+				if (
+					!expressionPaths({ projection: lookProjection({ profile }) }) ||
+					!(await lookAssets({ profile, signal: selection.signal })) ||
+					!(await hasTextureSequences({ profile }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-festive") {
+				if (
+					!expressionPaths({ legacy: true, projection: profile.projection }) ||
+					!(await festiveAssets({ profile, signal: selection.signal })) ||
+					!(await hasTextureSequences({ profile }))
+				)
+					return;
+				return profile.effectId;
+			}
+			if (profile.kind === "face-gloss") {
+				if (
+					!expressionPaths() ||
+					!(await glossAssets({ profile, signal: selection.signal })) ||
+					!(await hasTextureSequences({ profile }))
+				)
+					return;
+				return profile.effectId;
+			}
 			if (profile.kind === "face-fit") {
 				if (
 					!fittingPaths() ||
@@ -226,6 +368,46 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-eye-makeup")
+		return openEyeMakeup({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-skin-print")
+		return openSkinPrint({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-expression-sticker")
+		return openExpressionSticker({ profile, width, height, signal, readFace });
+	if (profile.kind === "face-expression")
+		return openExpression({ profile, width, height, signal, readFace });
+	if (profile.kind === "face-fit-layers")
+		return openFittedLayers({
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+		});
+	if (profile.kind === "face-dense")
+		return openDenseFace({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "portrait-transfer")
+		return openPortraitFlow({ profile, width, height, signal, readFace });
+	if (profile.kind === "face-blush")
+		return openHeadBlush({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-orbit")
+		return openHeadOrbit({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-look")
+		return openLook({
+			profile,
+			width,
+			height,
+			matteWidth,
+			matteHeight,
+			signal,
+			values,
+			readFace,
+		});
+	if (profile.kind === "face-festive")
+		return openFestive({ profile, width, height, signal, values, readFace });
+	if (profile.kind === "face-gloss")
+		return openGloss({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-fit")
 		return openFittedFace({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-rig")
@@ -434,15 +616,33 @@ void main(){
 				uniforms: {},
 				clock: () => [values[1] ?? profile.secondaryDefault ?? 0.5],
 			});
+		const settings = profile.kind === "lumi-face" ? profile.head : undefined;
+		const head = settings
+			? enlargedHead({ graph, textures, width, height, settings })
+			: undefined;
+		if (head) inputs.baseImage = head.output;
 		let previous: ReturnType<typeof estimateFaceCamera> = null;
 		let previousSecondary: ReturnType<typeof estimateFaceCamera> = null;
 		let previousTime: number | undefined;
 		// A missed capture clears the heart scene's authored camera stretch until rewind.
 		let cameraScaleY = anchor === "heart" ? 1.1 : 1;
 		let warmup = initialFrame === "timeline" ? 0 : 2;
+		let pivot = [0.5, 0.5];
 		let planes: ReturnType<typeof projectFaceProps> = [];
 		const emptyRows = Array<number>(layers * 12).fill(0);
-		if (profile.kind === "lumi-face" && profile.magnifier)
+		if (profile.kind === "lumi-face" && profile.frames) {
+			const animation = await frameAnimation({ profile, signal });
+			if (!animation) throw new Error("Missing verified frame animation.");
+			flyingFrames({
+				graph,
+				inputs,
+				planes: () => planes,
+				animation,
+				profile,
+				speed: values[0],
+				pivot: () => pivot,
+			});
+		} else if (profile.kind === "lumi-face" && profile.magnifier)
 			drawMagnifier({
 				graph,
 				inputs,
@@ -452,6 +652,7 @@ void main(){
 		else
 			graph.stage({
 				source: facePropShader({
+					spriteScale: settings?.spriteScale,
 					anchor,
 					material,
 					sources,
@@ -468,6 +669,7 @@ void main(){
 					planes[1]?.opacity ?? 0,
 					planes[2]?.opacity ?? 0,
 					planes[3]?.opacity ?? Number(planes.length > 0),
+					...(head ? head.clock() : []),
 					...(colorControls ? [seconds, ...colorControls] : []),
 				],
 				samples: [
@@ -605,6 +807,11 @@ void main(){
 						})
 					: null;
 				const warped = deformation?.next({ sample, strength });
+				if (profile.kind === "lumi-face" && profile.frames && sample) {
+					const chin = sample.points[16];
+					pivot = [chin.x / width, 1 - chin.y / height];
+				}
+				const segmented = head?.prepare({ sample: active ? sample : null });
 				const timing = graph.timing({ seconds, duration, time: seconds });
 				const indices =
 					profile.kind === "lumi-face"
@@ -630,6 +837,7 @@ void main(){
 				previousTime = seconds;
 				if (matte) chunks.push(Buffer.from([1]), matte);
 				if (warped) chunks.push(Buffer.of(1), warped);
+				if (segmented) chunks.push(...segmented);
 				return chunks;
 			},
 		});

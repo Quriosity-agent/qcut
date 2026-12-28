@@ -91,6 +91,7 @@ describe("depth writes limited to the leading triangles", () => {
 			"black",
 			"transparent",
 			"transparent-premultiplied",
+			"transparent-additive",
 			"transparent-msaa2",
 			"transparent-msaa4",
 			"particles",
@@ -113,19 +114,27 @@ describe("depth writes limited to the leading triangles", () => {
 				...pass,
 				geometry: overlap({ depthWriteIndices: 3 }),
 			});
+			const glow = graph.stage({
+				...pass,
+				geometry: overlap(),
+				depthClear: "transparent-additive",
+			});
 			const nearest = graph.stage({ ...pass, geometry: overlap() });
 			const wide = graph.stage({
 				...pass,
 				geometry: overlap({ depthWriteIndices: 3, wide: true }),
 			});
 			graph.stage({
-				inputs: { ordered, nearest, wide },
+				inputs: { ordered, glow, nearest, wide },
 				uniforms: {},
 				source: layerShader({
 					body: `
- uniform sampler2D ordered,nearest,wide;
+ uniform sampler2D ordered,glow,nearest,wide;
  void main(){
-   pixel=vec4(texture(ordered,vUv).b,texture(nearest,vUv).g,texture(wide,vUv).b,1.);
+   vec4 sum=texture(glow,vUv);
+   vec4 opaque=texture(nearest,vUv);
+   bool isolated=all(equal(sum,vec4(1.,1.,0.,1.)))&&all(equal(opaque,vec4(0.,1.,0.,1.)));
+   pixel=vec4(texture(ordered,vUv).b,float(isolated),texture(wide,vUv).b,1.);
  }`,
 				}),
 			});
@@ -145,7 +154,8 @@ describe("depth writes limited to the leading triangles", () => {
 			});
 			try {
 				const frame = { input: Buffer.alloc(64), seconds: 0, duration: 1 };
-				// The ordered surface keeps blue behind green but in front of red.
+				// Red plus nearer green yields yellow. The occluded blue must
+				// contribute only on the ordered, depth-read-only surfaces.
 				const expected = Buffer.alloc(64, 255);
 				expect(Buffer.from(await worker.draw(frame))).toEqual(expected);
 				expect(

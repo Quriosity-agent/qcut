@@ -1,10 +1,20 @@
+import { PORTRAIT_ZOOM } from "../qcut-independent-effect/portrait-zoom-presets.js";
 import { CAMERA_PORTRAITS } from "../qcut-independent-effect/camera-portrait-presets.js";
 import { FACE_CAMERA_PROFILES } from "../qcut-independent-effect/face-camera-presets.js";
 import { PORTRAIT_RIBBONS } from "../qcut-independent-effect/portrait-ribbon-presets.js";
 import { FACE_CARDS } from "../qcut-independent-effect/face-card-presets.js";
+import { PORTRAIT_SHAKE } from "../qcut-independent-effect/portrait-shake-presets.js";
 import { PORTRAIT_SCANS } from "../qcut-independent-effect/portrait-scan-presets.js";
 import { BODY_TITLES } from "../qcut-independent-effect/body-title-presets.js";
 import { BODY_GEOMETRY } from "../qcut-independent-effect/body-geometry-presets.js";
+import { BODY_NEON } from "../qcut-independent-effect/body-neon-presets.js";
+import { BODY_BREAKOUT } from "../qcut-independent-effect/body-breakout-preset.js";
+import { LIGHT_SCAN } from "../qcut-independent-effect/portrait-light-scan-preset.js";
+import { PORTRAIT_RELIGHT } from "../qcut-independent-effect/portrait-relight-preset.js";
+import { COLOR_CYCLE } from "../qcut-independent-effect/portrait-parsing-preset.js";
+import { MOTION_ECHO } from "../qcut-independent-effect/motion-echo-preset.js";
+import { PORTRAIT_LIGHTNING } from "../qcut-independent-effect/portrait-lightning-preset.js";
+import { BODY_PATHS } from "../qcut-independent-effect/body-path-presets.js";
 import { BODY_TRAILS } from "../qcut-independent-effect/body-trail-presets.js";
 import { BODY_ELECTRICS } from "../qcut-independent-effect/body-electric-presets.js";
 import { BODY_WAVES } from "../qcut-independent-effect/body-wave-presets.js";
@@ -35,7 +45,7 @@ const stubs = vi.hoisted(() => ({
 	host: vi.fn(() => true),
 	posePaths: vi.fn(() => true),
 	startPose: vi.fn(),
-	portrait: vi.fn(() => true),
+	portrait: vi.fn<({ backend }?: { backend?: string }) => boolean>(() => true),
 	skin: vi.fn<
 		typeof import("../qcut-independent-filter/skin-provider.js").filterSkinProvider
 	>(),
@@ -144,15 +154,26 @@ describe("independent visual effects", () => {
 			);
 		}
 	});
-	it("passes only the current primary detail rectangle to the light sweep, including loss", async () => {
-		const profile = PORTRAIT_PROFILES.find(
-			(p) => p.kind === "face-lens" && p.layout === "leak"
+	it.each([
+		"sweep",
+		"bokeh",
+		"empty",
+	] as const)("selects faces and releases detail tracking for %s", async (mode) => {
+		const sweep = mode === "sweep";
+		const profile = PORTRAIT_PROFILES.find((p) =>
+			sweep
+				? p.kind === "face-lens" && p.layout === "leak"
+				: p.kind === "portrait-depth" && p.layout === "bokeh"
 		);
-		if (!profile) throw new Error("Missing light sweep.");
+		if (!profile) throw new Error("Missing focus effect.");
+		stubs.detail.mockReturnValue(false);
+		expect((await availableVision()).has(profile.effectId)).toBe(false);
+		stubs.detail.mockReturnValue(true);
 		const box = { x: 0.1, y: 0.3, width: 0.3, height: 0.4, roll: 0 };
+		const largest = { ...box, width: 0.5 };
 		const read = vi
 			.fn()
-			.mockResolvedValueOnce([box, { ...box, x: 0.6 }])
+			.mockResolvedValueOnce(mode === "empty" ? [] : [box, largest])
 			.mockResolvedValueOnce([]);
 		const close = vi.fn();
 		stubs.focus.mockReturnValueOnce({ read, close });
@@ -174,7 +195,9 @@ describe("independent visual effects", () => {
 		await session.draw(frame);
 		await session.draw({ ...frame, seconds: 1 / 24 });
 		await session.close();
-		expect(observed).toEqual([box, undefined]);
+		const chosen = { sweep: box, bokeh: largest, empty: undefined };
+		expect(observed).toEqual([chosen[mode], undefined]);
+		expect(read).toHaveBeenCalledTimes(sweep ? 2 : 1);
 		expect(stubs.focus).toHaveBeenCalledWith(
 			expect.objectContaining({ detail: true })
 		);
@@ -305,6 +328,36 @@ describe("independent visual effects", () => {
 		await session.close();
 		expect(close).toHaveBeenCalledOnce();
 		await expect(session.draw(frame)).rejects.toThrow("closed");
+	});
+	it.each([
+		...BODY_NEON,
+		...BODY_PATHS,
+		...PORTRAIT_SHAKE,
+		PORTRAIT_ZOOM,
+	])("uses the compact pose plane for $name independently of the matte worker", async (profile) => {
+		const close = vi.fn();
+		stubs.startPose.mockReturnValue({ read: vi.fn(), close });
+		stubs.landmarks.mockReturnValue({ read: vi.fn(), close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			signal: new AbortController().signal,
+			profile,
+		});
+		expect(stubs.startPose).toHaveBeenCalledWith(
+			expect.objectContaining({
+				compact: true,
+				paired: profile.kind === "portrait-shake",
+				sharedInput: false,
+			})
+		);
+		expect(stubs.landmarks).toHaveBeenCalledTimes(
+			profile.kind === "portrait-shake" || profile.kind === "portrait-zoom"
+				? 1
+				: 0
+		);
+		expect(stubs.mask).not.toHaveBeenCalled();
+		await session.close();
+		expect(close).toHaveBeenCalledOnce();
 	});
 	it.each(
 		BODY_SHOULDERS
@@ -509,6 +562,40 @@ describe("independent visual effects", () => {
 			)
 		);
 	});
+	it("keeps the v16 silhouette independent of photo and video matte availability", async () => {
+		stubs.portrait.mockImplementation(
+			({ backend } = {}) => backend !== "portrait-v16"
+		);
+		const eligible = await availableVision();
+		expect(eligible).toEqual(
+			new Set(
+				profiles
+					.filter(({ effectId }) => effectId !== BODY_BREAKOUT.effectId)
+					.map(({ effectId }) => effectId)
+			)
+		);
+		expect(stubs.portrait).toHaveBeenCalledWith({ backend: "portrait-v16" });
+	});
+	it("checks relight and v16 independently even though both ship in one pack", async () => {
+		stubs.portrait.mockImplementation(
+			({ backend } = {}) => backend !== "portrait-relight"
+		);
+		const eligible = await availableVision();
+		expect(eligible).toEqual(
+			new Set(
+				profiles
+					.filter(
+						({ kind }) =>
+							kind !== "portrait-glitter-fall" && kind !== "portrait-ixus"
+					)
+					.map(({ effectId }) => effectId)
+			)
+		);
+		expect(stubs.portrait).toHaveBeenCalledWith({
+			backend: "portrait-relight",
+		});
+		expect(eligible.has(BODY_BREAKOUT.effectId)).toBe(true);
+	});
 	it("exposes the intersection of verified assets, inference and GPU support", async () => {
 		const vision = await availableVision();
 		expect(vision.size).toBe(profiles.length);
@@ -525,14 +612,22 @@ describe("independent visual effects", () => {
 			new Set(profiles.filter((p) => !p.requiresMatte).map((p) => p.effectId))
 		);
 		stubs.paths.mockReturnValue(false);
+		stubs.detail.mockReturnValue(false);
 		expect(await availableVision()).toEqual(
 			new Set(
 				[
+					...PORTRAIT_LIGHTNING,
+					MOTION_ECHO,
+					COLOR_CYCLE,
+					LIGHT_SCAN,
+					...PORTRAIT_RELIGHT,
 					...TRIGGER_PROFILES,
 					...BODY_ANCHORS,
 					...BODY_SCENES,
 					...BODY_PAIRS,
 					...BODY_SHOULDERS,
+					...BODY_NEON,
+					...BODY_PATHS,
 					...BODY_TRAILS,
 					...BODY_TITLES,
 				]
@@ -547,9 +642,14 @@ describe("independent visual effects", () => {
 			expect(noFace.has(profile.effectId), profile.name).toBe(
 				profile.kind !== "face-projection" &&
 					profile.kind !== "face-lens" &&
+					profile.kind !== "portrait-beam-shake" &&
+					profile.kind !== "portrait-dispersion" &&
 					profile.kind !== "portrait-billboard" &&
 					profile.kind !== "portrait-hair" &&
 					profile.kind !== "portrait-bokeh" &&
+					(profile.kind !== "portrait-depth" || profile.requiresMatte) &&
+					profile.kind !== "portrait-shake" &&
+					profile.kind !== "portrait-zoom" &&
 					profile.kind !== "portrait-door" &&
 					(profile.kind !== "portrait-eraser" || profile.layout !== "paper") &&
 					profile.kind !== "face-card" &&
@@ -567,6 +667,7 @@ describe("independent visual effects", () => {
 		stubs.posePaths.mockReturnValue(false);
 		const noBody = await availableVision();
 		const poseProfiles = [
+			BODY_BREAKOUT,
 			...BODY_TITLES,
 			...BODY_BEAMS,
 			...BODY_CLONES,
@@ -576,8 +677,12 @@ describe("independent visual effects", () => {
 			...BODY_MOUNTS,
 			...BODY_WAVES,
 			...BODY_ELECTRICS,
+			...BODY_NEON,
+			...BODY_PATHS,
 			...BODY_TRAILS,
 			...BODY_GEOMETRY,
+			...PORTRAIT_SHAKE,
+			PORTRAIT_ZOOM,
 			...PORTRAIT_SCANS,
 			...BODY_PAIRS,
 			...BODY_EMITTERS.filter((p) => p.needsPose),
@@ -837,6 +942,8 @@ describe("independent visual effects", () => {
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		const compact =
+			profile.kind === "portrait-depth" ||
+			profile.kind === "portrait-zoom" ||
 			profile.kind === "portrait-flash-camera" ||
 			profile.kind === "portrait-ribbon" ||
 			profile.kind === "portrait-pencil" ||
@@ -854,6 +961,9 @@ describe("independent visual effects", () => {
 				["gold", "toon", "lateral"].includes(profile.layout)) ||
 			(profile.kind === "portrait-sequence" && profile.layout !== "confetti") ||
 			[
+				"portrait-beam-shake",
+				"audio-particles",
+				"portrait-flash-zoom",
 				"portrait-door",
 				"portrait-rainbow",
 				"portrait-shards",
@@ -873,6 +983,9 @@ describe("independent visual effects", () => {
 				"body-clone",
 			].includes(profile.kind);
 		const region = [
+			"portrait-thunder",
+			"audio-curtain",
+			"portrait-petals",
 			"portrait-shadow",
 			"portrait-liquid",
 			"portrait-liquid-glitch",
@@ -882,8 +995,18 @@ describe("independent visual effects", () => {
 		const expected = () => {
 			if (cameraIds.has(profile.effectId))
 				return { backend: "cpu", short: 360, swing: false };
+			if (profile.kind === "body-breakout")
+				return { backend: "portrait-v16", short: 128 };
+			if (
+				profile.kind === "portrait-ixus" ||
+				profile.kind === "portrait-glitter-fall"
+			)
+				return { backend: "portrait-relight", short: 128 };
 			if (region) return { backend: "portrait-region", short: 128 };
-			if (profile.kind === "portrait-dust")
+			if (
+				profile.kind === "portrait-doodle" ||
+				profile.kind === "portrait-dust"
+			)
 				return { backend: "portrait-effect-region", short: 360 };
 			if (profile.kind === "portrait-rays")
 				return { backend: "portrait-video", short: 360 };

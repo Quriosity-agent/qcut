@@ -1,6 +1,12 @@
+import { viewfinderMaterial, decodeViewfinder } from "./face-viewfinder.js";
+import { openMultiCamera } from "./face-multicam.js";
+import { openTornPaper } from "./face-torn-paper.js";
+import { openCameraZoom } from "./face-zoom.js";
+import { openPhoto } from "./face-photo.js";
 import { blurBarMaterial } from "./face-blur-bar.js";
 import { mosaicMaterial } from "./face-mosaic.js";
 import { laughterMaterial } from "./face-laughter.js";
+import { focusPlateMaterial } from "./face-focus-plate.js";
 import { stoneMaterial } from "./face-stone.js";
 import { shadowMaterial } from "./face-shadow.js";
 import { mouthMaterial } from "./landmark-sprite.js";
@@ -25,16 +31,24 @@ interface PanelImage extends EffectAsset {
 export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 	kind: "face-panel";
 	layout:
+		| "viewfinder"
+		| "multicam"
+		| "paper"
+		| "camera-zoom"
+		| "photo"
 		| "negative"
 		| "spirit"
 		| "ripple"
 		| "mouth"
 		| "shadow"
+		| "focus-plate"
 		| "stone"
 		| "laughter"
 		| "blur-bar"
 		| "mosaic";
 	script: EffectAsset;
+	scripts?: readonly EffectAsset[];
+	cube?: EffectAsset;
 	images: readonly PanelImage[];
 	shaders: readonly EffectAsset[];
 }
@@ -48,14 +62,21 @@ export async function panelAssets({
 	const files = await readEffectAssets({
 		profile,
 		signal,
-		assets: [profile.script, ...profile.shaders, ...profile.images],
+		assets: [
+			profile.script,
+			...profile.shaders,
+			...profile.images,
+			...(profile.scripts ?? []),
+			...(profile.cube ? [profile.cube] : []),
+		],
 	});
 	if (!files) return;
 	const offset = profile.shaders.length + 1;
 	return {
 		animation: files[0],
+		cube: profile.cube ? files.at(-1) : undefined,
 		shaders: files.slice(1, offset),
-		images: files.slice(offset),
+		images: files.slice(offset, offset + profile.images.length),
 	};
 }
 export function panelSettings({
@@ -117,12 +138,64 @@ export async function openPanel({
 			: undefined,
 	]);
 	if (!assets) throw new Error("Missing or invalid face panel assets.");
+	if (profile.layout === "multicam") {
+		if (!streams) throw new Error("Missing multi-camera streams.");
+		return openMultiCamera({
+			file,
+			assets,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+			streams,
+		});
+	}
+	if (profile.layout === "paper") {
+		if (!streams) throw new Error("Missing paper streams.");
+		return openTornPaper({
+			file,
+			assets,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+			streams,
+		});
+	}
+	if (profile.layout === "camera-zoom")
+		return openCameraZoom({
+			file,
+			assets,
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+		});
+	if (profile.layout === "photo")
+		return openPhoto({
+			file,
+			assets,
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+		});
 	const { controls, active } = panelSettings({ profile, values });
 	const graph = layerGraph({ width, height });
 	const spirit = profile.layout === "spirit";
 	const update = (() => {
 		const options = { graph, width, height, controls, shaders: assets.shaders };
 		switch (profile.layout) {
+			case "viewfinder":
+				if (streams?.textures.length !== 2 || assets.images.length !== 9)
+					throw new Error("Missing viewfinder textures.");
+				return viewfinderMaterial(options);
 			case "laughter":
 				if (
 					!profile.requiresMatte ||
@@ -135,6 +208,10 @@ export async function openPanel({
 				return blurBarMaterial(options);
 			case "mosaic":
 				return mosaicMaterial(options);
+			case "focus-plate":
+				if (assets.images.length !== 1)
+					throw new Error("Missing focus aperture.");
+				return focusPlateMaterial(options);
 			case "stone":
 				if (
 					!profile.requiresMatte ||
@@ -171,7 +248,9 @@ export async function openPanel({
 	}));
 	const pixels = await Promise.all(
 		assets.images.map((png, i) =>
-			decodeLayerPng({ png, ...textures[i], signal })
+			profile.layout === "viewfinder"
+				? decodeViewfinder({ png, ...textures[i], signal })
+				: decodeLayerPng({ png, ...textures[i], signal })
 		)
 	);
 	return openFrameWorker({
@@ -180,15 +259,17 @@ export async function openPanel({
 		height,
 		signal,
 		pixels: [...pixels, ...graph.geometry],
-		bypass: !active
-			? () => true
-			: spirit ||
-					profile.layout === "stone" ||
-					profile.layout === "shadow" ||
-					profile.layout === "blur-bar" ||
-					profile.layout === "laughter"
+		bypass: active
+			? spirit ||
+				profile.layout === "viewfinder" ||
+				profile.layout === "focus-plate" ||
+				profile.layout === "stone" ||
+				profile.layout === "shadow" ||
+				profile.layout === "blur-bar" ||
+				profile.layout === "laughter"
 				? undefined
-				: faceAbsent,
+				: faceAbsent
+			: () => true,
 		material: {
 			passes: graph.passes,
 			extendedClock: true,

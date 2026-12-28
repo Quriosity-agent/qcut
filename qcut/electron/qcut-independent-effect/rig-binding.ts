@@ -100,7 +100,8 @@ export function animatedHierarchy({
 		const group = groups.get(root);
 		check(clip !== undefined && !!group);
 		const targets = Array.from(decoded[clip].tracks.keys(), (name) => {
-			const id = group.get(name);
+			// Empty target names refer to the animator itself.
+			const id = name ? group.get(name) : root;
 			check(id !== undefined);
 			return [name, id] as const;
 		});

@@ -18,10 +18,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../qcut-independent-effect/effect-pose.js", () => ({
 	preparePose: mocks.pose,
 }));
-vi.mock("../qcut-independent-effect/effect-landmarks.js", () => ({
-	prepareLandmarks: mocks.prepare,
-	visionFileIdentity: ({ file }: { file: string }) => file,
-}));
+vi.mock(
+	import("../qcut-independent-effect/effect-landmarks.js"),
+	async (importOriginal) => ({
+		...(await importOriginal()),
+		prepareLandmarks: mocks.prepare,
+		visionFileIdentity: ({ file }: { file: string }) => file,
+	})
+);
 vi.mock("../qcut-independent-effect/lumi-host.js", () => ({
 	faceCameraLibrary: async () => "camera",
 }));

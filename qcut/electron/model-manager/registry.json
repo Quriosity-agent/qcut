@@ -1988,6 +1988,17 @@
 			"bytes": 3100555,
 			"asset": "effect-avatar-v1.onnx",
 			"member": ""
+		},
+		{
+			"id": "onnx-318c297a64",
+			"format": "onnx",
+			"label": "特效头部分割",
+			"group": "effect-head",
+			"status": "validated",
+			"sha256": "318c297a64714dc04e6756b5ed95918e58e3a7a8bc3f0b5cb6fb87ff6c503ebc",
+			"bytes": 132003,
+			"asset": "effect-head-v1.onnx",
+			"member": ""
 		}
 	],
 	"assets": [
@@ -2104,6 +2115,126 @@
 			"tag": "effect-avatar-v1.0.0",
 			"sha256": "5d3fc34a4e4106dc3702a7625a95735970ca5183c283dd09945ad373fe3332ed",
 			"bytes": 3100555
+		},
+		{
+			"name": "dense-fitting-v1.npz",
+			"tag": "effect-dense-fitting-v1.0.0",
+			"sha256": "4d2dd9b83564386d166c77d85b31f98d078e03ae72090f00d882080885ff543a",
+			"bytes": 2820413
+		},
+		{
+			"name": "effect-head-v1.onnx",
+			"tag": "effect-head-v1.0.0",
+			"sha256": "318c297a64714dc04e6756b5ed95918e58e3a7a8bc3f0b5cb6fb87ff6c503ebc",
+			"bytes": 132003
+		},
+		{
+			"name": "effect-head-mean-v1.f32",
+			"tag": "effect-head-v1.0.0",
+			"sha256": "3c68979e89af5a444cc3902a8f232b29e9285a024ad696a1dc4ee0268ef54f12",
+			"bytes": 848
+		},
+		{
+			"name": "effect-depth-v1.npz",
+			"tag": "effect-depth-v1.0.0",
+			"sha256": "78bee3412004ce4e3dc1db85f6e88c3c0e2a441d39f79128310e2a64d68124b0",
+			"bytes": 1106724
+		},
+		{
+			"name": "effect-expression-v1.npz",
+			"tag": "effect-expression-v1.0.0",
+			"sha256": "1679af10299c0aa6bc1785b0289d361e62679d4e5f001efe83098af5bf2bb2d1",
+			"bytes": 467916
+		},
+		{
+			"name": "portrait-v16.onnx",
+			"tag": "effect-portrait-v1.0.0",
+			"sha256": "3671fcd32eea4b58865432006f1b33a22d390e0d12022ce619c8be5874485e2f",
+			"bytes": 516928
+		},
+		{
+			"name": "effect-human-parsing-v1.npz",
+			"tag": "effect-human-parsing-v1.0.0",
+			"sha256": "2a8944cfd0f89331c77d8792fde349f5e668583595ce07cb1d8ff1028d943417",
+			"bytes": 478692
+		},
+		{
+			"name": "effect-hair-skin-v1.npz",
+			"tag": "effect-hair-skin-v1.0.0",
+			"sha256": "33fd8b6c93fec2ee5dd8d3c9f961603a41ddc1f87a1f447d9990c122193627de",
+			"bytes": 54577
+		},
+		{
+			"name": "effect-relight-v1.onnx",
+			"tag": "effect-relight-v1.0.0",
+			"sha256": "547d37ffe855b5a9d1de4b01a769ae42116fafb0669260e6af0924e7af66f513",
+			"bytes": 556767
+		},
+		{
+			"name": "effect-baoman-v1.onnx",
+			"tag": "effect-baoman-v1.0.0",
+			"sha256": "c7381605f8c6d5e6cc571cddf9a46b98c1f7f67ab2682c5fb47d4a4b857cda1d",
+			"bytes": 1958585
+		},
+		{
+			"name": "effect-cartoon-v1.onnx",
+			"tag": "effect-cartoon-v1.0.0",
+			"sha256": "28ea2c21d5a2be7a63537d166e76ea9b22bc4f8cfb541a54ee82354cc5e57f74",
+			"bytes": 4664191
+		},
+		{
+			"name": "effect-aged-v1.onnx",
+			"tag": "effect-aged-v1.0.0",
+			"sha256": "c44cc26a813d1270cd4bfd5284a52d78c3063d7dbe86a0de531aac75c72cbf3d",
+			"bytes": 8013509
+		},
+		{
+			"name": "effect-scene-normal-v1.onnx",
+			"tag": "effect-scene-normal-v1.0.0",
+			"sha256": "c9f132b55a6c7056f99dc3d69b2bca1ebbd4b68f25bf7012d838c26252abb2bb",
+			"bytes": 306764
+		},
+		{
+			"name": "effect-normal-v1.onnx",
+			"tag": "effect-normal-v1.0.0",
+			"sha256": "72ed85f6296812fac47db5446acbc512f63662995e65e09dd3458f7404c4816e",
+			"bytes": 1528458
+		},
+		{
+			"name": "effect-light-depth-v1.onnx",
+			"tag": "effect-light-depth-v1.0.0",
+			"sha256": "d30936a6c79b5850d25dea0c4db4944a00609c582e0b9b9d64662582de94ea47",
+			"bytes": 3194665
+		},
+		{
+			"name": "effect-doodle-layout-v1.json",
+			"tag": "effect-doodle-layout-v1.0.0",
+			"sha256": "8da88f9d8b98fae8825a029bd604f1f2c75e20d60e7ac3a5365c49442b6aeb62",
+			"bytes": 20709
+		},
+		{
+			"name": "portrait-v15-fc.f32",
+			"tag": "portrait-v15-presence-v1.0.0",
+			"sha256": "e1bf9cc72ef2adfe3559625da8875e48ac8e1fae90b62485fb00562f3dca04ce",
+			"bytes": 1032
+		},
+		{
+			"name": "effect-cartoon-f-v1.onnx",
+			"tag": "effect-cartoon-f-v1.0.0",
+			"sha256": "b1cfb2bbe6df92afb937a93d6f14f1f946bb44ea09198c52aa45c6091995e549",
+			"bytes": 4664193
+		},
+		{
+			"name": "effect-attribute-age-v1.npz",
+			"tag": "effect-attribute-age-v1.0.0",
+			"sha256": "112913cf4b2561fa1c10ca3999801d0e6ced5ac051f7246b7c64c2f122a73afb",
+			"bytes": 191191
+		},
+		{
+			"name": "effect-attribute-exp-v1.npz",
+			"tag": "effect-attribute-exp-v1.0.0",
+			"sha256": "854a12a455333060ac707e917d58962ab294a3d431a6e81bac323c9ae68c8881",
+			"bytes": 220886
 		}
 	],
 	"support": [
@@ -2144,6 +2275,139 @@
 			"sha256": "f9371c2ad9d8d9da3a411f398cba5ea6ea57f25bd366cec1ed3f95507d8e4adf",
 			"bytes": 1072,
 			"asset": "effect-mesh-v1.bin",
+			"member": ""
+		},
+		{
+			"id": "effect-dense-fitting-basis",
+			"sha256": "4d2dd9b83564386d166c77d85b31f98d078e03ae72090f00d882080885ff543a",
+			"bytes": 2820413,
+			"asset": "dense-fitting-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-head-mean",
+			"sha256": "3c68979e89af5a444cc3902a8f232b29e9285a024ad696a1dc4ee0268ef54f12",
+			"bytes": 848,
+			"asset": "effect-head-mean-v1.f32",
+			"member": ""
+		},
+		{
+			"id": "effect-depth-network",
+			"sha256": "78bee3412004ce4e3dc1db85f6e88c3c0e2a441d39f79128310e2a64d68124b0",
+			"bytes": 1106724,
+			"asset": "effect-depth-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-expression-basis",
+			"sha256": "1679af10299c0aa6bc1785b0289d361e62679d4e5f001efe83098af5bf2bb2d1",
+			"bytes": 467916,
+			"asset": "effect-expression-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-network",
+			"sha256": "3671fcd32eea4b58865432006f1b33a22d390e0d12022ce619c8be5874485e2f",
+			"bytes": 516928,
+			"asset": "portrait-v16.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-parsing",
+			"sha256": "2a8944cfd0f89331c77d8792fde349f5e668583595ce07cb1d8ff1028d943417",
+			"bytes": 478692,
+			"asset": "effect-human-parsing-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-hair",
+			"sha256": "33fd8b6c93fec2ee5dd8d3c9f961603a41ddc1f87a1f447d9990c122193627de",
+			"bytes": 54577,
+			"asset": "effect-hair-skin-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-relighting",
+			"sha256": "547d37ffe855b5a9d1de4b01a769ae42116fafb0669260e6af0924e7af66f513",
+			"bytes": 556767,
+			"asset": "effect-relight-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-baoman-network",
+			"sha256": "c7381605f8c6d5e6cc571cddf9a46b98c1f7f67ab2682c5fb47d4a4b857cda1d",
+			"bytes": 1958585,
+			"asset": "effect-baoman-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-cartoon-network",
+			"sha256": "28ea2c21d5a2be7a63537d166e76ea9b22bc4f8cfb541a54ee82354cc5e57f74",
+			"bytes": 4664191,
+			"asset": "effect-cartoon-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-aged-network",
+			"sha256": "c44cc26a813d1270cd4bfd5284a52d78c3063d7dbe86a0de531aac75c72cbf3d",
+			"bytes": 8013509,
+			"asset": "effect-aged-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-scene-normal",
+			"sha256": "c9f132b55a6c7056f99dc3d69b2bca1ebbd4b68f25bf7012d838c26252abb2bb",
+			"bytes": 306764,
+			"asset": "effect-scene-normal-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-normal",
+			"sha256": "72ed85f6296812fac47db5446acbc512f63662995e65e09dd3458f7404c4816e",
+			"bytes": 1528458,
+			"asset": "effect-normal-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-light-depth",
+			"sha256": "d30936a6c79b5850d25dea0c4db4944a00609c582e0b9b9d64662582de94ea47",
+			"bytes": 3194665,
+			"asset": "effect-light-depth-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-doodle-layout",
+			"sha256": "8da88f9d8b98fae8825a029bd604f1f2c75e20d60e7ac3a5365c49442b6aeb62",
+			"bytes": 20709,
+			"asset": "effect-doodle-layout-v1.json",
+			"member": ""
+		},
+		{
+			"id": "filter-scenes-presence",
+			"sha256": "e1bf9cc72ef2adfe3559625da8875e48ac8e1fae90b62485fb00562f3dca04ce",
+			"bytes": 1032,
+			"asset": "portrait-v15-fc.f32",
+			"member": ""
+		},
+		{
+			"id": "effect-cartoon-secondary",
+			"sha256": "b1cfb2bbe6df92afb937a93d6f14f1f946bb44ea09198c52aa45c6091995e549",
+			"bytes": 4664193,
+			"asset": "effect-cartoon-f-v1.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-cartoon-style",
+			"sha256": "112913cf4b2561fa1c10ca3999801d0e6ced5ac051f7246b7c64c2f122a73afb",
+			"bytes": 191191,
+			"asset": "effect-attribute-age-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-cartoon-expression",
+			"sha256": "854a12a455333060ac707e917d58962ab294a3d431a6e81bac323c9ae68c8881",
+			"bytes": 220886,
+			"asset": "effect-attribute-exp-v1.npz",
 			"member": ""
 		}
 	]

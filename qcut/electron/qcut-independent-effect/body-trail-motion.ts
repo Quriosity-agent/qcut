@@ -29,18 +29,22 @@ function expire({ nodes, delta }: { nodes: Control[]; delta: number }) {
 		}
 	}
 }
-function wrist({
+export function trailAnchor({
 	x,
 	y,
 	aspect,
-	left = false,
+	trackEverySample = false,
 	rolling = true,
+	minimumStep = 0.01,
+	lifetime = 1,
 }: {
 	x: number;
 	y: number;
 	aspect: number;
-	left?: boolean;
+	trackEverySample?: boolean;
 	rolling?: boolean;
+	minimumStep?: number;
+	lifetime?: number;
 }) {
 	const ring = Array.from({ length: 8 }, () => zero);
 	const nodes: Control[] = [];
@@ -87,7 +91,7 @@ function wrist({
 			x: f(sum.x / f(normalization)),
 			y: f(sum.y / f(normalization)),
 		};
-		if (left || moved) {
+		if (trackEverySample || moved) {
 			const a = Math.min(1, Math.max(0, (point.score - 0.2) / 0.8));
 			alpha = (a * a * (3 - 2 * a)) ** 0.1;
 			target = { ...position, z: f(sum.z / f(normalization)) };
@@ -106,9 +110,9 @@ function wrist({
 		if (point) move({ point, slot });
 		if (visible) {
 			expire({ nodes, delta });
-			if (trailDistance({ a: target, b: prior }) >= 0.01) {
+			if (trailDistance({ a: target, b: prior }) >= minimumStep) {
 				if (nodes.length >= TRAIL_NODES) nodes.shift();
-				nodes.push({ ...target, life: 1 });
+				nodes.push({ ...target, life: lifetime });
 				prior = target;
 			}
 		}
@@ -139,8 +143,8 @@ export function trailMotion({
 	function create() {
 		const [x, y, leftX, leftY] = profile.origin;
 		return {
-			right: wrist({ x, y, aspect, rolling: profile.rollingRight }),
-			left: wrist({ x: leftX, y: leftY, aspect, left: true }),
+			right: trailAnchor({ x, y, aspect, rolling: profile.rollingRight }),
+			left: trailAnchor({ x: leftX, y: leftY, aspect, trackEverySample: true }),
 			sprites: trailSprites(profile),
 		};
 	}

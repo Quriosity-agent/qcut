@@ -1,3 +1,15 @@
+import { lookProjection } from "./face-look-profile.js";
+import { needsMakeupStyles } from "./makeup-style-stream.js";
+import { portraitModel } from "../qcut-independent-filter/portrait-model.js";
+import { startPortraitFlow } from "./portrait-transfer-stream.js";
+import { startHeadBlush } from "./blush-stream.js";
+import { startHeadOrbit } from "./orbit-stream.js";
+import { startHead } from "./effect-head.js";
+import { startEyeMakeup } from "./face-makeup-stream.js";
+import { startExpressionSticker } from "./expression-sticker-stream.js";
+import { startExpression } from "./expression-stream.js";
+import { startFitCamera } from "./face-fit-camera.js";
+import { startDenseFace } from "./face-dense-stream.js";
 import { startFittedFace } from "./fitting-stream.js";
 import type { FollowFace } from "./follow-crop.js";
 import {
@@ -37,6 +49,7 @@ import {
 	type VisionProfile,
 } from "./vision-capture.js";
 import { claimPortraitWorker } from "./vision-warmup.js";
+import { pairedShakeLandmarks } from "./portrait-shake-subject.js";
 import { multiFaceEnabled } from "./multi-face.js";
 import {
 	landmarkSize,
@@ -139,17 +152,19 @@ export async function availableVision(selection: EffectSelection = {}) {
 		!(await hasLumiHost())
 	)
 		return new Set<string>();
-	const matte =
-		[...props, ...portraits].some(
-			(profile) =>
-				profile.requiresMatte &&
-				profile.kind !== "portrait-rays" &&
-				!usesCameraSkin(profile)
-		) && portraitModelAvailable();
 	const cameraSkin = portraits.some(usesCameraSkin) && !!cameraSkinBackend();
-	const videoMatte =
-		portraits.some((profile) => profile.kind === "portrait-rays") &&
-		portraitModelAvailable({ video: true });
+	const mattes = new Map<string, boolean>();
+	const hasMatte = ({ profile }: { profile: VisionProfile }) => {
+		if (usesCameraSkin(profile)) return cameraSkin;
+		if (!profile.requiresMatte) return true;
+		const { backend } = matteOptions({ profile });
+		const { name } = portraitModel({ backend });
+		const cached = mattes.get(name);
+		if (cached !== undefined) return cached;
+		const ready = portraitModelAvailable({ backend });
+		mattes.set(name, ready);
+		return ready;
+	};
 	const baseFace =
 		portraits.some((profile) => faceAlignment({ profile })) &&
 		!!landmarkPaths({ baseAlignment: true });
@@ -167,16 +182,16 @@ export async function availableVision(selection: EffectSelection = {}) {
 		selection,
 		check: async ({ profile }) => {
 			if (
-				(usesCameraSkin(profile) && !cameraSkin) ||
-				(profile.requiresMatte &&
-					!usesCameraSkin(profile) &&
-					!(profile.kind === "portrait-rays" ? videoMatte : matte)) ||
+				!hasMatte({ profile }) ||
 				(requiresBodyPose({ profile }) && !body) ||
 				(faceAlignment({ profile })
 					? !baseFace
 					: requiresBodyCamera({ profile }) && !haveFace) ||
 				(profile.kind === "face-lens" &&
 					(profile.layout === "quick-zoom" || profile.layout === "leak") &&
+					!focusPaths({ detail: true })) ||
+				(profile.kind === "portrait-depth" &&
+					!profile.requiresMatte &&
 					!focusPaths({ detail: true }))
 			)
 				return;
@@ -188,7 +203,7 @@ export async function availableVision(selection: EffectSelection = {}) {
 	if (props.length && haveFace) {
 		const face = await availableFaceProps(selection);
 		for (const profile of props) {
-			if (face.has(profile.effectId) && (!profile.requiresMatte || matte))
+			if (face.has(profile.effectId) && hasMatte({ profile }))
 				enabled.add(profile.effectId);
 		}
 	}
@@ -245,14 +260,23 @@ export function openVisionSession({
 		throw new Error("Vision effects require input up to 1080p.");
 	const heartShots =
 		profile.kind === "face-liquify" && profile.overlay === "heart-shots";
+	const zoomCamera = profile.kind === "portrait-zoom";
+	const shakeCamera = profile.kind === "portrait-shake";
 	const compact =
+		shakeCamera ||
+		zoomCamera ||
 		profile.kind === "portrait-door" ||
 		heartShots ||
 		(profile.kind === "face-lens" &&
 			(profile.layout === "stretch" ||
 				profile.layout === "chromatic" ||
 				profile.layout === "spin")) ||
-		(profile.kind === "face-panel" && profile.layout === "spirit") ||
+		(profile.kind === "face-panel" &&
+			(profile.layout === "multicam" ||
+				profile.layout === "paper" ||
+				profile.layout === "camera-zoom" ||
+				profile.layout === "spirit" ||
+				profile.layout === "photo")) ||
 		profile.kind === "face-projection" ||
 		(profile.kind === "face-warp" && !profile.overlay) ||
 		(profile.kind === "seek-face" && profile.rig.detector === "compact");
@@ -346,11 +370,15 @@ export function openVisionSession({
 	try {
 		if (
 			profile.kind === "face-follow" ||
+			(profile.kind === "portrait-depth" && !profile.requiresMatte) ||
 			(profile.kind === "face-lens" && profile.layout === "leak")
 		)
 			focus = startFocus({
 				...options,
-				detail: profile.layout === "push" || profile.layout === "leak",
+				detail:
+					profile.kind === "portrait-depth" ||
+					profile.layout === "push" ||
+					profile.layout === "leak",
 			});
 		else if (profile.kind === "face-lens" && profile.layout === "quick-zoom")
 			face = startSingleLandmarks(options);
@@ -366,6 +394,46 @@ export function openVisionSession({
 				cameraLibrary,
 				compact: profile.compact,
 			});
+		else if (profile.kind === "portrait-dispersion")
+			face = startMesh({ ...options, crowd: true, cameraLibrary });
+		else if (profile.kind === "portrait-transfer")
+			face = startPortraitFlow({ ...options, layout: profile.layout });
+		else if (profile.kind === "face-blush") face = startHeadBlush(options);
+		else if (profile.kind === "face-orbit")
+			face = startHeadOrbit({ ...options, cameraLibrary });
+		else if (profile.kind === "face-eye-makeup")
+			face = startEyeMakeup({ ...options, cameraLibrary, profile });
+		else if (profile.kind === "face-skin-print")
+			face = startFitCamera({ ...options, cameraLibrary, crowd: true });
+		else if (profile.kind === "face-festive")
+			face = startExpression({
+				...options,
+				legacy: true,
+				styles: needsMakeupStyles({ profile }),
+				projection: profile.projection,
+				overlayProjection: profile.overlayProjection,
+				cameraLibrary,
+			});
+		else if (profile.kind === "face-expression-sticker")
+			face = startExpressionSticker({ ...options, profile, cameraLibrary });
+		else if (profile.kind === "face-expression")
+			face = startExpression(options);
+		else if (profile.kind === "face-gloss" || profile.kind === "face-look")
+			face = startExpression({
+				...options,
+				projection:
+					profile.kind === "face-look"
+						? lookProjection({ profile })
+						: undefined,
+				cameraLibrary,
+				styles: needsMakeupStyles({ profile }),
+			});
+		else if (profile.kind === "face-fit-layers")
+			face = startFitCamera({ ...options, cameraLibrary });
+		else if (profile.kind === "face-dense")
+			face = startDenseFace({ ...options, eyes: profile.layout === "scan" });
+		else if (profile.kind === "lumi-face" && (profile.head || profile.frames))
+			face = startHead({ ...options, cameraLibrary });
 		else if (profile.kind === "face-fit") face = startFittedFace(options);
 		else if (profile.kind === "face-eyes")
 			face =
@@ -386,7 +454,7 @@ export function openVisionSession({
 		else if (profile.kind === "face-tint" || profile.kind === "face-mask")
 			face = startMesh({
 				...options,
-				crowd: profile.kind === "face-mask",
+				crowd: profile.kind === "face-mask" && profile.projection !== "sprite",
 				singleFace:
 					profile.kind === "face-mask" &&
 					(profile.layout === "elastic-flash" ||
@@ -415,7 +483,9 @@ export function openVisionSession({
 					profile.kind === "face-panel" ||
 					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
-					trackedPortrait ||
+					(trackedPortrait &&
+						!zoomCamera &&
+						(!shakeCamera || pairedShakeLandmarks({ width, height }))) ||
 					profile.kind === "face-liquify" ||
 					multiFaceEnabled({ effectId: profile.effectId }),
 				landmarksOnly,
@@ -433,8 +503,13 @@ export function openVisionSession({
 					height,
 					signal: lifecycle.signal,
 					sharedInput: !!layout?.sample,
-					paired: profile.kind === "body-beam",
+					paired: shakeCamera || profile.kind === "body-beam",
 					compact:
+						shakeCamera ||
+						zoomCamera ||
+						profile.kind === "body-breakout" ||
+						profile.kind === "body-path" ||
+						(profile.kind === "body-trail" && profile.sheet === "neon") ||
 						profile.kind === "body-clone" ||
 						(profile.kind === "body-shoulder" && profile.layout === "knives"),
 				})
@@ -449,8 +524,11 @@ export function openVisionSession({
 	let matte: SkinMaskFrame | undefined;
 	let avatar: AvatarFrame | null = null;
 	let trackedBox: FollowFace | undefined;
+	const autoFocus = profile.kind === "portrait-depth" && !profile.requiresMatte;
+	let focused = false;
 	let sample: FacePropSample | null = null;
 	let pending = false;
+	let denseActivated = false;
 	let closing: Promise<void> | undefined;
 	function readMask() {
 		if (!matte) throw new Error("A portrait matte is required.");
@@ -555,7 +633,9 @@ export function openVisionSession({
 						}),
 					rendererForFrame(),
 					body?.read({ input: pixels }),
-					profile.kind === "face-follow" ? undefined : focus?.read(frame),
+					profile.kind === "face-follow" || focused
+						? undefined
+						: focus?.read(frame),
 				]);
 				lifecycle.signal.throwIfAborted();
 				if (
@@ -567,10 +647,26 @@ export function openVisionSession({
 				matte = result;
 				skeleton = bodyPose ?? null;
 				trackedBox = boxes?.[0];
+				if (autoFocus && boxes) {
+					focused = true;
+					for (const box of boxes) {
+						if (
+							!trackedBox ||
+							box.width * box.height > trackedBox.width * trackedBox.height
+						)
+							trackedBox = box;
+					}
+				}
 				if (pose && "expressions" in pose) avatar = pose;
 				else {
 					avatar = null;
 					sample = pose ? { ...pose, matte: matte?.bytes } : null;
+				}
+				// Glitch background uniforms are first published on acquisition and persist through loss.
+				if (profile.kind === "face-dense") {
+					denseActivated ||= !!sample;
+					if (!sample && (profile.layout === "scan" || !denseActivated))
+						return frame.input;
 				}
 				// Cards seek by absolute time and only advance tilt on successful detections.
 				if (profile.kind === "face-card" && !sample) return frame.input;

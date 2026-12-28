@@ -38,9 +38,11 @@ def packet(*, result, width, height, camera=None):
     return values.tobytes() + transform.tobytes()
 
 
-def effect_algorithm_size(*, width, height, lumi=False, multi_face=False, portrait=False):
+def effect_algorithm_size(*, width, height, lumi=False, multi_face=False, portrait=False, head_segment=False):
     # Paired captures rotate the declared blit to match the canvas.
     min_width, min_height = (360, 640) if lumi else (128, 224)
+    if head_segment:
+        min_width = min_height = 720
     if portrait:
         min_width, min_height = 240, 467
     if multi_face and width > height:
@@ -109,7 +111,8 @@ def defer_camera(*, heads):
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
            prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False,
-           lumi_fill=False, single_face=False, base_alignment=False, panel=False):
+           lumi_fill=False, single_face=False, base_alignment=False, panel=False, head_segment=False, makeup=False,
+           iris=None):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -127,6 +130,10 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     continuous_capture = specialized and (lumi or continuous_detection)
 
     detail = None
+    if iris is not None and (not makeup or not callable(iris)):
+        raise ValueError("iris tracking requires combined face and eyelid surfaces")
+    if makeup and (eyes or mesh_root is None):
+        raise ValueError("combined makeup requires face and eyelid surfaces")
     if eyes and mesh_root is None:
         raise ValueError("eye surfaces require mesh calibration")
     if mesh_root is not None and detail_root is None:
@@ -141,7 +148,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
         if mesh_root is not None:
             from effect_mesh import MeshModel, seed_mesh
             detail = MeshModel(root=root, folder=mesh_root, detail=detail,
-                               image_size=(width, height), eyes=eyes)
+                               image_size=(width, height), eyes=eyes, makeup=makeup, iris=iris)
 
     class EffectSlot(BodyFaceSlot):
         def accept(self, *, result, size):
@@ -176,7 +183,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     class EffectSequence(BodyVideoFaceSequence):
         slot_class = EffectSlot
         # The package limit applies to ranked SSD boxes before seed rejection.
-        face_capacity = 1 if single_face else BodyVideoFaceSequence.face_capacity
+        face_capacity = 1 if single_face or (head_segment and not lumi_fill) else BodyVideoFaceSequence.face_capacity
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
         continuous_detection = continuous_capture
@@ -201,7 +208,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
             self.detector, self.models = prepared or capture_models(root=model_root or root)
 
     sequence = EffectSequence(runtime=root.parent)
-    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face, portrait=portrait)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face,
+                                 portrait=portrait, head_segment=head_segment)
 
     cold = warm_camera and prepared is None
     pending = None
@@ -231,6 +239,10 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
                      "algorithm_size": size}
             if mesh_root is not None:
                 value["vertices"] = slot.engine.state.vertices
+                if makeup:
+                    value["eyelids"] = slot.engine.state.eyelids
+                if iris is not None:
+                    value["pupils"] = slot.engine.state.pupils
             return value
 
         if not multi_face:
@@ -297,12 +309,13 @@ def track_header(subjects):
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
-          encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False, panel_mesh=None):
+          encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False, panel_mesh=None,
+          head_segment=False):
     count = 2 if multi_face and not primary_camera else 1
-    if panel:
+    if panel and (not (multi_face and managed and lumi) or track_ids or primary_camera or encode is not None):
+        raise ValueError("incompatible panel capture")
+    if panel or (primary_camera and panel_mesh is not None):
         from body_face_slots import FACE_SLOT_COUNT
-        if not (multi_face and managed and lumi) or track_ids or primary_camera or encode is not None:
-            raise ValueError("incompatible panel capture")
         count = FACE_SLOT_COUNT
     if primary_camera and (not multi_face or camera is None or track_ids):
         raise ValueError("a primary pose requires paired camera capture")
@@ -310,7 +323,8 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
         raise ValueError("tracked identifiers require the two-face landmark protocol")
     cameras = {}
     previous = None
-    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face, portrait=portrait)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face,
+                                 portrait=portrait, head_segment=head_segment)
     while True:
         command = source.read(1) if managed else b'F'
         if not command:
@@ -429,6 +443,8 @@ def detail_layout(*, flags):
             return mesh_root, False, None, "single_surface"
         elif suffix == ["--face-surfaces"]:
             return mesh_root, False, None, "crowd"
+        elif suffix[:2] == ["--makeup-surfaces", "--face-camera"]:
+            surface, suffix = "makeup", suffix[1:]
         elif suffix[:1] == ["--eye-surface"]:
             surface = "eyes"
             suffix = suffix[1:]
@@ -492,7 +508,28 @@ def main():
     if "--detail-models" in flags:
         from effect_detail import detail_packet
 
+        iris = None
+        makeup_mesh = None
+        booth = flags[7:8] == ["--booth-surfaces"]
+        styles = None
+        if booth:
+            from effect_makeup_styles import MakeupDetector, style_options
+            styles, tail = style_options(flags=flags[10:])
+            flags = flags[:10] + tail
+        if booth or flags[7:8] == ["--makeup-surfaces"]:
+            if flags[10:11] != ["--face-camera"]:
+                raise ValueError("missing makeup scene and camera")
+            from effect_panel_mesh import prepare_panel_mesh
+            makeup_mesh = prepare_panel_mesh(root=root, flags=["--panel-mesh", *flags[8:10]],
+                                              layout="booth" if booth else "makeup")
+            flags = flags[:7] + ["--makeup-surfaces"] + flags[10:]
         mesh_root, primary_camera, scene, surface = detail_layout(flags=flags)
+        if booth:
+            if scene is not None or surface != "makeup":
+                raise ValueError("invalid booth camera configuration")
+            from effect_iris import EffectIris, pupil_packet
+            iris = EffectIris(root=root)
+            scene = "avatar-compact"
         w, h = map(int, sys.argv[1:3])
         validate_size(w, h)
         encode = None if primary_camera else detail_packet
@@ -500,22 +537,31 @@ def main():
             def encode(subjects):
                 return packet(result=subjects[0] if subjects else None, width=w, height=h)
         if mesh_root is not None:
-            from effect_mesh import crowd_packet, eye_packet, mesh_packet
+            from effect_mesh import crowd_packet, eye_packet, makeup_packet, mesh_packet
             if surface == "warp":
                 from functools import partial
                 encode = partial(warp_fill_packet, width=int(sys.argv[1]), height=int(sys.argv[2]))
             else:
                 encode = {"crowd": crowd_packet, "single_surface": crowd_packet, "fill": crowd_packet,
-                          "eyes": eye_packet, None: mesh_packet}[surface]
+                          "eyes": eye_packet, "makeup": makeup_packet, None: mesh_packet}[surface]
         camera = capture_camera(flags=flags, root=model_root, width=w, height=h,
                                 scene=scene) if primary_camera else None
+        # The booth camera shares the makeup packet but uses effect SSD and 120 px acquisition.
         detect = reader(root=root, width=w, height=h, timeline=True, lumi=True, multi_face=True,
                         model_root=model_root, detail_root=flags[2], mesh_root=mesh_root,
-                        eyes=surface == "eyes", lumi_fill=surface in ("fill", "warp"),
-                        single_face=surface in ("single", "single_surface"))
+                        eyes=surface == "eyes", makeup=surface == "makeup",
+                        lumi_fill=not booth and surface in ("fill", "warp", "makeup"),
+                        single_face=surface in ("single", "single_surface"), iris=iris)
+        if booth:
+            if styles:
+                detect = MakeupDetector.load(detect=detect, folder=styles)
+
+            def encode(subjects):
+                payload = makeup_packet(subjects) + pupil_packet(subjects)
+                return detect.encode(payload) if styles else payload
         return serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=w, height=h, detect=detect,
                      lumi=True, multi_face=True, managed=True, encode=encode,
-                     camera=camera, primary_camera=primary_camera)
+                     camera=camera, primary_camera=primary_camera, panel_mesh=makeup_mesh)
     prepared = None
     camera_enabled = "--face-camera" in flags
     if "--await-layout" in flags:

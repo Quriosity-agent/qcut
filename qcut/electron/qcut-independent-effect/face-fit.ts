@@ -25,16 +25,23 @@ export interface FittedProfile
 	image: EffectAsset & { width: number; height: number };
 }
 
-export function fitGeometry({ bytes }: { bytes: Buffer }) {
+export function fitGeometry({
+	bytes,
+	sealed = false,
+}: {
+	bytes: Buffer;
+	sealed?: boolean;
+}) {
 	const [object] = meshObjects({ bytes });
-	if (object.type !== 0xabd93b38) throw new Error("Expected a fitted mesh.");
+	if (object.type !== 0xabd93b38 && object.type !== 0x7c890592)
+		throw new Error("Expected a fitted mesh.");
 	const { uv, indices, attr } = meshSurface({ field: object.fields() });
 	const n = uv.length / 2;
 	if (
 		attr.skin ||
 		n !== 1427 ||
 		n > fitVertices ||
-		indices.length !== 6912 ||
+		indices.length !== (sealed ? 7146 : 6912) ||
 		indices.some((i) => i >= 1220)
 	)
 		throw new Error("Unsupported fitted surface.");

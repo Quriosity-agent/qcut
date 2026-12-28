@@ -1,5 +1,6 @@
 """Body skeleton: exact network interpreter, float32 kernels and the still-frame pose geometry."""
 from fractions import Fraction
+from unittest.mock import patch
 import math
 import os
 from pathlib import Path
@@ -41,6 +42,29 @@ def naive_correlate(source, kernel, *, stride, pad, dilation, depthwise):
 
 
 class Interpreter(unittest.TestCase):
+    def test_prepared_network_reuses_weights_without_sharing_inputs_or_outputs(self):
+        text = ("B\n1 1\nDataV2 data 1 32 32 3 2 6 0\n"
+                "Convolution conv 2 1 1 1 1 0 0 1 0 1 2 4 8 2 6 data output")
+        arena = bytes([16, 0, 0, 0, 16, 0]) + bytes(8)
+        samples = [{"data": (np.full((1, 32, 32, 3), value, np.int16), [2, 6])} for value in [3, -7]]
+        expected = [fixed.run(text, arena, sample)["output"]["data"] for sample in samples]
+        self.assertFalse(np.array_equal(*expected))
+        with patch.object(fixed, "decode_kernel", wraps=fixed.decode_kernel) as decode_kernel:
+            predict = fixed.prepare_network(text=text, arena=arena)
+            results = [predict(inputs=sample)["output"]["data"] for sample in samples]
+            decode_kernel.assert_called_once()
+            for result, target in zip(results, expected):
+                np.testing.assert_array_equal(result, target)
+            with self.assertRaisesRegex(ValueError, "channel count"):
+                predict(inputs={"data": (np.zeros((1, 32, 32, 2)), [2, 6])})
+        other = fixed.prepare_network(text=text, arena=bytes(len(arena)))
+        self.assertFalse(other(inputs=samples[0])["output"]["data"].any())
+
+    def test_signed_wrap_uses_the_low_32_bits(self):
+        values = [-2**32 - 7, -2**31 - 1, -2**31, -1, 0, 2**31, 2**32 + 9]
+        expected = [(x + 2**31) % 2**32 - 2**31 for x in values]
+        np.testing.assert_array_equal(fixed.wrap32(values), expected)
+
     def test_float64_correlation_is_exact_for_integer_layers(self):
         rng = np.random.default_rng(7)
         source = rng.integers(-2047, 2048, (1, 9, 7, 5))

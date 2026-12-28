@@ -51,7 +51,9 @@ export function packEntries({
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
 		case "effect-fitting":
-			return registry.support.filter(({ id }) => id === "effect-fitting-basis");
+		case "effect-expression":
+		case "effect-dense-fitting":
+			return registry.support.filter(({ id }) => id === `${feature}-basis`);
 		case "effect-mesh":
 			return registry.support.filter(
 				({ id }) => id === "effect-mesh-calibration"
@@ -60,6 +62,15 @@ export function packEntries({
 			return registry.support.filter(
 				({ id }) => id === "effect-liquify-topology"
 			);
+		case "effect-depth":
+		case "effect-baoman":
+		case "effect-aged":
+			return registry.support.filter(({ id }) => id === `${feature}-network`);
+		case "effect-makeup":
+			return registry.support.filter(({ id }) => id === "effect-cartoon-style");
+		case "effect-cartoon":
+		case "effect-portrait":
+			return registry.support.filter(({ id }) => id.startsWith(`${feature}-`));
 		case "effect-matte":
 			return [lookup({ id: "onnx-9ae521e617" })];
 		case "effect-avatar":
@@ -67,15 +78,21 @@ export function packEntries({
 		case "effect-focus":
 		case "effect-body":
 			return models.filter(({ group }) => group === feature);
+		case "effect-head":
 		case "effect-face":
 			return [
 				...models.filter(({ group }) => group === feature),
-				...registry.support.filter(({ id }) => id === "effect-camera"),
+				...registry.support.filter(
+					({ id }) =>
+						id ===
+						(feature === "effect-head" ? "effect-head-mean" : "effect-camera")
+				),
 			];
 		case "filter-scenes":
 			return [
 				lookup({ id: "onnx-1aeb567d9d" }),
 				lookup({ id: "onnx-ab9c34c64c" }),
+				...registry.support.filter(({ id }) => id === "filter-scenes-presence"),
 			];
 		case "filter-v51":
 			// The other seven integer shapes and the float graph ship in the beauty runtime.
@@ -138,14 +155,23 @@ export function ensureFeature({
 		"body-photo": 26,
 		"filter-v50": 2,
 		"filter-v51": 10,
-		"filter-scenes": 2,
+		"filter-scenes": 3,
 		"effect-face": 5,
 		"effect-focus": 1,
 		"effect-detail": 1,
 		"effect-liquify": 1,
 		"effect-mesh": 1,
 		"effect-fitting": 1,
+		"effect-expression": 1,
+		"effect-dense-fitting": 1,
 		"effect-avatar": 1,
+		"effect-head": 2,
+		"effect-depth": 1,
+		"effect-makeup": 1,
+		"effect-baoman": 1,
+		"effect-cartoon": 4,
+		"effect-aged": 1,
+		"effect-portrait": 8,
 		"effect-matte": 1,
 		"effect-body": 2,
 	};

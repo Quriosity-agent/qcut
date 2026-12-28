@@ -25,17 +25,9 @@ const weights = Array.from({ length: BASS_COUNT }, (_, i) =>
 interface BassSettings {
 	adjustValues?: readonly { key: string; value: number }[];
 }
-export function bassMeter({ adjustValues = [] }: BassSettings) {
-	const threshold = adjustValues.find(
-		({ key }) => key === "effects_adjust_filter"
-	)?.value;
-	const color = adjustValues.find(
-		({ key }) => key === "effects_adjust_color"
-	)?.value;
-
+export function bassNormalizer() {
 	let peak = 0;
 	let frames = 0;
-	const history: number[] = [];
 	return ({ bins }: { bins: Float32Array }) => {
 		if (bins.length !== BASS_COUNT)
 			throw new RangeError("Invalid bass spectrum.");
@@ -49,7 +41,21 @@ export function bassMeter({ adjustValues = [] }: BassSettings) {
 		frames++;
 		const t = Math.min(1, frames / 5);
 		const start = Math.min(energy, 1);
-		history.push(start + (ratio - start) * t);
+		return start + (ratio - start) * t;
+	};
+}
+export function bassMeter({ adjustValues = [] }: BassSettings) {
+	const threshold = adjustValues.find(
+		({ key }) => key === "effects_adjust_filter"
+	)?.value;
+	const color = adjustValues.find(
+		({ key }) => key === "effects_adjust_color"
+	)?.value;
+
+	const normalize = bassNormalizer();
+	const history: number[] = [];
+	return ({ bins }: { bins: Float32Array }) => {
+		history.push(normalize({ bins }));
 		if (history.length > 3) history.shift();
 		// The flicker hash depends on rounding only after the three-frame average.
 		return Float32Array.of(

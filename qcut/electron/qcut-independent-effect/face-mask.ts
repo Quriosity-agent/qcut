@@ -1,3 +1,13 @@
+import { openHairLightning } from "./face-hair-lightning.js";
+import { segmentPaths } from "./segment-stream.js";
+import { faceCrossFlash } from "./face-cross-flash.js";
+import { butterflyGlitter } from "./face-kira-butterfly.js";
+import { neonSignal } from "./face-neon-signal.js";
+import { bubbleGlitter } from "./face-kira-bubble.js";
+import { fishGlitter } from "./face-kira-fish.js";
+import { loveGlitter } from "./face-kira-love.js";
+import { goldGlitter } from "./face-kira.js";
+import { openKiraPoints, kiraSurface } from "./face-kira-points.js";
 import { invisibleGlass } from "./portrait-glass.js";
 import { faceSharpFlash } from "./face-sharp-flash.js";
 import { faceElasticGraph } from "./face-elastic.js";
@@ -28,7 +38,9 @@ import { faceMaskFragment, fragment } from "./seek-graph.js";
 import { pairedShaders } from "./layer-vertex.js";
 import { layerGraph, type LayerGraph } from "./layer-composition.js";
 import { lumiBinary } from "./lumi-host.js";
-import { openFrameWorker } from "./lumi-session.js";
+import { diamondBokeh } from "./face-diamond.js";
+import { openMaskWorker } from "./face-mask-worker.js";
+import { hasLayerClips, type ClipPin } from "./layer-video.js";
 import {
 	readEffectAssets,
 	decodeEffectImage,
@@ -38,8 +50,9 @@ import {
 export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 	kind: "face-mask";
 	lumiFill?: true;
-	projection?: "base";
+	projection?: "base" | "sprite";
 	layout:
+		| "hair-lightning"
 		| "glass"
 		| "analog-tape"
 		| "zoom-exposure"
@@ -47,12 +60,21 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 		| "gradient-blur"
 		| "elastic-flash"
 		| "pan-camera"
+		| "diamond-bokeh"
+		| "neon-signal"
+		| "bubble-grid"
+		| "kira-fish"
+		| "kira-love"
+		| "cross-flash"
+		| "kira-butterfly"
+		| "kira-gold"
 		| "glitter"
 		| "blossom"
 		| "shades"
 		| "alternating"
 		| "fan"
 		| "lion";
+	clip?: ClipPin;
 	cubes?: readonly EffectAsset[];
 	mesh: EffectAsset;
 	scripts: readonly EffectAsset[];
@@ -66,6 +88,13 @@ export async function maskAssets({
 	profile: MaskProfile;
 	signal?: AbortSignal;
 }) {
+	if (profile.layout === "hair-lightning" && !segmentPaths({ mode: "hair" }))
+		return;
+	if (
+		profile.clip &&
+		!(await hasLayerClips({ profile: { ...profile, clips: [profile.clip] } }))
+	)
+		return;
 	const files = await readEffectAssets({
 		profile,
 		signal,
@@ -107,11 +136,13 @@ export function faceCoverage({
 	height,
 	geometry,
 	mask,
+	image = -3,
 	opacity = 1,
 	intensity = 1,
 	scale = 1,
 }: Surface & {
 	mask: Buffer;
+	image?: number;
 	opacity?: number;
 	intensity?: number;
 	scale?: number;
@@ -122,7 +153,7 @@ export function faceCoverage({
 		geometry,
 		vertex: faceSurfaceVertex,
 		source: faceMaskFragment({ bytes: mask }),
-		inputs: { surface: -1, u_FBOTexture: -2, sucaiImageTexture: -3 },
+		inputs: { surface: -1, u_FBOTexture: -2, sucaiImageTexture: image },
 		uniforms: { canvas: [width, height], opacity, intensity },
 		depthClear: "transparent-replace",
 	});
@@ -222,6 +253,25 @@ export async function openFaceMask({
 	const controls = effectControls({ profile }).map(
 		({ defaultValue }, i) => values[i] ?? defaultValue
 	);
+	if (profile.layout === "hair-lightning")
+		return openHairLightning({
+			profile,
+			assets,
+			file,
+			graph,
+			face: faceCoverage({
+				graph,
+				width,
+				height,
+				geometry: assets.geometry,
+				mask: assets.shaders[0],
+			}),
+			controls,
+			width,
+			height,
+			signal,
+			readFace,
+		});
 	const textures = profile.images.map(({ width, height }) => ({
 		width,
 		height,
@@ -236,6 +286,10 @@ export async function openFaceMask({
 		)
 	);
 	if (
+		profile.layout === "diamond-bokeh" ||
+		profile.layout === "neon-signal" ||
+		profile.layout === "bubble-grid" ||
+		profile.layout.startsWith("kira-") ||
 		profile.lumiFill ||
 		profile.layout === "pan-camera" ||
 		profile.layout === "gradient-blur"
@@ -267,7 +321,58 @@ export async function openFaceMask({
 		controls,
 	};
 	let indices: ReturnType<typeof lionLayers> | undefined;
-	if (profile.layout === "glass") {
+	const kira = profile.layout.startsWith("kira-");
+	const scan = kira
+		? openKiraPoints({
+				width,
+				height,
+				pattern: profile.layout === "kira-fish" ? "fish" : "highlights",
+			})
+		: undefined;
+	let count = 0;
+	let feedback: ReturnType<typeof bubbleGlitter> | undefined;
+	if (profile.layout === "cross-flash") {
+		const coverage = faceCoverage({ ...surface, mask: assets.shaders[0] });
+		faceCrossFlash({ ...surface, coverage, scripts: assets.scripts });
+	} else if (profile.layout === "diamond-bokeh") {
+		if (
+			!profile.clip ||
+			!profile.requiresMatte ||
+			textures.length !== 9 ||
+			assets.shaders.length !== 12
+		)
+			throw new Error("Invalid diamond textures.");
+		const coverage = faceCoverage({
+			...surface,
+			mask: assets.shaders[0],
+			scale: 0.25,
+		});
+		diamondBokeh({ ...surface, coverage });
+	} else if (profile.layout === "neon-signal") {
+		if (
+			streams?.textures.length !== 2 ||
+			textures.length !== 5 ||
+			!assets.scripts[0] ||
+			assets.shaders.length !== 26
+		)
+			throw new Error("Invalid neon signal textures.");
+		const coverage = faceCoverage({ ...surface, mask: assets.shaders[12] });
+		indices = neonSignal({
+			...surface,
+			coverage,
+			animation: assets.scripts[0],
+		});
+	} else if (profile.layout === "bubble-grid")
+		feedback = bubbleGlitter({ ...surface, frameRate });
+	else if (profile.layout === "kira-fish")
+		fishGlitter({ ...surface, active: () => count });
+	else if (profile.layout === "kira-love")
+		loveGlitter({ ...surface, active: () => count });
+	else if (profile.layout === "kira-butterfly")
+		butterflyGlitter({ ...surface, active: () => count });
+	else if (profile.layout === "kira-gold")
+		goldGlitter({ ...surface, active: () => count });
+	else if (profile.layout === "glass") {
 		if (
 			assets.shaders.length !== 24 ||
 			assets.images.length !== 6 ||
@@ -330,12 +435,14 @@ export async function openFaceMask({
 		else faceElasticGraph({ ...camera, animation: assets.scripts[0] });
 	}
 	const empty = Buffer.alloc(crowdSurface.width * 4);
-	return openFrameWorker({
+	return openMaskWorker({
+		profile,
 		file,
 		width,
 		height,
 		signal,
 		material: {
+			history: feedback?.history,
 			passes: graph.passes,
 			extendedClock: true,
 			clockSlots: graph.clockSlots,
@@ -348,6 +455,7 @@ export async function openFaceMask({
 					height: size,
 					rgbCube: true,
 				})),
+				...(scan ? [kiraSurface] : []),
 				...(streams?.textures ?? []),
 				...(profile.requiresMatte
 					? [{ width: matteWidth, height: matteHeight, stream: true }]
@@ -357,7 +465,9 @@ export async function openFaceMask({
 		pixels: [
 			Buffer.alloc(
 				4,
-				blossom ||
+				kira ||
+					profile.layout === "diamond-bokeh" ||
+					blossom ||
 					profile.layout === "analog-tape" ||
 					profile.layout === "elastic-flash" ||
 					profile.layout === "zoom-exposure"
@@ -378,8 +488,17 @@ export async function openFaceMask({
 						repeatFirst: assets.repeatFirst,
 					})
 				: empty;
+			const spots = scan?.({ input });
+			count = spots?.count ?? 0;
+			const action = feedback?.advance({ seconds, duration });
 			const timing = graph.timing({ time: seconds, seconds, duration });
-			const packets = [timing, Buffer.from([1]), vertices];
+			const packets = [
+				timing,
+				...(action === undefined ? [] : [Buffer.from([action])]),
+				Buffer.from([1]),
+				vertices,
+			];
+			if (spots) packets.push(Buffer.from([1]), spots.bytes);
 			const layers = streams
 				? (
 						await streams.prepare({

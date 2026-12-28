@@ -13,6 +13,7 @@ export interface WarpProfile
 	input: number;
 	gain: number;
 	compression?: boolean;
+	skin?: Resource & { name: string; gain: number };
 	overlay?: WarpOverlay;
 	boundary: Resource;
 	organ: Resource;

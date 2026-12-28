@@ -239,8 +239,48 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效三维人脸拟合" : "3D Face Fitting for Effects",
 			},
 			{
+				feature: "effect-expression",
+				name: zh ? "特效人脸表情形变" : "Facial Expressions for Effects",
+			},
+			{
+				feature: "effect-dense-fitting",
+				name: zh
+					? "特效高密度三维人脸拟合"
+					: "Dense 3D Face Fitting for Effects",
+			},
+			{
 				feature: "effect-avatar",
 				name: zh ? "特效三维头像" : "3D Avatars for Effects",
+			},
+			{
+				feature: "effect-head",
+				name: zh ? "特效头部分割" : "Head Segmentation for Effects",
+			},
+			{
+				feature: "effect-depth",
+				name: zh ? "特效场景深度" : "Scene Depth for Effects",
+			},
+			{
+				feature: "effect-portrait",
+				name: zh
+					? "特效人像分割 v16、人体分区和补光"
+					: "Portrait Segmentation v16, Parsing and Relighting for Effects",
+			},
+			{
+				feature: "effect-makeup",
+				name: zh ? "特效跟踪妆容" : "Tracked Makeup for Effects",
+			},
+			{
+				feature: "effect-baoman",
+				name: zh ? "特效表情贴纸" : "Expression Stickers for Effects",
+			},
+			{
+				feature: "effect-cartoon",
+				name: zh ? "特效卡通脸" : "Cartoon Faces for Effects",
+			},
+			{
+				feature: "effect-aged",
+				name: zh ? "特效年龄变换" : "Age Effects",
 			},
 			{
 				feature: "effect-matte",

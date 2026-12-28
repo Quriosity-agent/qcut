@@ -34,10 +34,12 @@ export function rigBatch({
 	parts,
 	hierarchy,
 	anchor,
+	rigidTangents = false,
 }: {
 	parts: DrawPart[];
 	hierarchy: AnimatedHierarchy;
 	anchor: number;
+	rigidTangents?: boolean;
 }) {
 	const sources = new Map<Buffer, ReturnType<typeof surface>>();
 	let count = 0,
@@ -85,6 +87,20 @@ export function rigBatch({
 			values[at + 3] = row;
 			values[at + 4] = plane.uv[j * 2];
 			values[at + 5] = plane.uv[j * 2 + 1];
+			if (rigidTangents && color >= 0) {
+				const { stride, tangent, binormal } = plane.attr;
+				check(!skin && tangent !== undefined && binormal !== undefined);
+				// Rigid props can use the joint slots for their authored tangent frame.
+				const start = j * stride;
+				values.set(
+					plane.vertices.subarray(start + tangent, start + tangent + 3),
+					at + 8
+				);
+				values.set(
+					plane.vertices.subarray(start + binormal, start + binormal + 3),
+					at + 11
+				);
+			}
 			if (!skin) continue;
 			values[at + 6] = 1;
 			values.set(skin.joints.subarray(j * 4, j * 4 + 4), at + 8);
@@ -135,6 +151,19 @@ export function rigBatch({
 	};
 }
 
+export function tangentVertex({ vertex }: { vertex: string }) {
+	return vertex
+		.replace(
+			"out vec3 varWorldPosition",
+			"out vec3 varWorldTangent,varWorldBinormal;\nout vec3 varWorldPosition"
+		)
+		.replace(
+			"varTexcoord0=vec2",
+			`varWorldTangent=normalize(mat3(model)*triple(i+8));
+ varWorldBinormal=normalize(mat3(model)*triple(i+11));
+ varTexcoord0=vec2`
+		);
+}
 export function animatedVertex({ rows }: { rows: number }) {
 	return `#version 410 core
 ${avatarAttributes}

@@ -1,5 +1,5 @@
 import type { BodyPose } from "./effect-pose.js";
-import type { LayerGraph } from "./layer-composition.js";
+import type { FrameTime, LayerGraph } from "./layer-composition.js";
 import type { BODY_TRAILS } from "./body-trail-presets.js";
 import { trailMotion } from "./body-trail-motion.js";
 import { TRAIL_NODES } from "./body-trail-strip.js";
@@ -65,6 +65,46 @@ out vec4 pixel;
 ${body}`;
 }
 
+export function trailPair({
+	graph,
+	bytes,
+	size,
+	base,
+	uniforms,
+	read,
+	aspect,
+}: {
+	graph: LayerGraph;
+	bytes: Buffer;
+	size?: { width: number; height: number };
+	base?: number;
+	uniforms: Record<string, number | number[]>;
+	read: (frame: FrameTime) => { right: number[]; left: number[] };
+	aspect: number;
+}) {
+	const right = new Float32Array(sides * 4);
+	const left = new Float32Array(sides * 4);
+	return graph.stage({
+		...size,
+		geometry: instances({ strip: true }),
+		depthClear: "particles",
+		vertex: stripVertex,
+		source: shade({ bytes, strip: true }),
+		inputs: base === undefined ? {} : { qParticleBase: base },
+		uniforms: { u_Range: [0.7, 0.9], ...uniforms },
+		clock: (frame) => {
+			const data = read(frame);
+			right.fill(0).set(data.right);
+			left.fill(0).set(data.left);
+			return [1 / aspect, data.right.length / 8, data.left.length / 8];
+		},
+		samples: [
+			{ name: "rightTrail", width: 4, count: sides, sample: () => right },
+			{ name: "leftTrail", width: 4, count: sides, sample: () => left },
+		],
+	});
+}
+
 export function trailMeshes({
 	graph,
 	aspect,
@@ -79,36 +119,25 @@ export function trailMeshes({
 	shaders: readonly Buffer[];
 }) {
 	const motion = trailMotion({ profile, aspect });
-	const right = new Float32Array(sides * 4);
-	const left = new Float32Array(sides * 4);
 	const particles = new Float32Array(capacity * 8);
 	let active = false,
 		keep = false;
-	const strip = graph.stage({
-		geometry: instances({ strip: true }),
-		depthClear: "particles",
-		vertex: stripVertex,
-		source: shade({ bytes: shaders[0], strip: true }),
-		inputs: {},
+	const strip = trailPair({
+		graph,
+		aspect,
+		bytes: shaders[0],
 		uniforms: {
 			u_ColorTrail: [...profile.tail],
 			u_ColorHead: [...profile.head],
-			u_Range: [0.7, 0.9],
 			u_Intensity: profile.power,
 		},
-		clock: (frame) => {
+		read: (frame) => {
 			const data = motion.update({ ...frame, pose: readPose?.() ?? null });
 			active = data.active;
 			keep = data.keep;
-			right.fill(0).set(data.right);
-			left.fill(0).set(data.left);
 			particles.fill(0).set(data.sprites);
-			return [1 / aspect, data.right.length / 8, data.left.length / 8];
+			return data;
 		},
-		samples: [
-			{ name: "rightTrail", width: 4, count: sides, sample: () => right },
-			{ name: "leftTrail", width: 4, count: sides, sample: () => left },
-		],
 	});
 	function sprites({ base }: { base: number }) {
 		// Fire writes particles to a different target after the final glow has been sampled.

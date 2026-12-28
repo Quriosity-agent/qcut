@@ -10,6 +10,7 @@ import { luaRandom } from "./lua-random.js";
 export interface TransformTrack {
 	times: Float32Array;
 	values: Float32Array;
+	eulerAxis?: 0 | 1 | 2;
 }
 interface RigClip {
 	duration: number;
@@ -36,12 +37,14 @@ export function rigClip({ bytes }: { bytes: Buffer }): RigClip {
 			bytes: sample(0x4f96440d, 0),
 			width: 1,
 		}).toString("utf8");
+		const property = meshVector({
+			bytes: sample(0x72232ceb, 0),
+			width: 1,
+		}).toString("utf8");
+		const euler = property === "Transform.localEulerAngle";
 		check(
-			name.length > 0 &&
-				!tracks.has(name) &&
-				meshVector({ bytes: sample(0x72232ceb, 0), width: 1 }).toString(
-					"utf8"
-				) === "Transform.localMatrix"
+			!tracks.has(name) &&
+				(euler || (name.length > 0 && property === "Transform.localMatrix"))
 		);
 		const times = meshFloats(
 			meshVector({ bytes: sample(0xba5ceb90, 24), width: 4 })
@@ -53,14 +56,21 @@ export function rigClip({ bytes }: { bytes: Buffer }): RigClip {
 			times.length > 0 &&
 				times.length <= 65536 &&
 				times.length === sample(0xb92cb877, 3).readUInt32LE() &&
-				times.length * 10 === values.length
+				times.length * (euler ? 3 : 10) === values.length
 		);
 		check(
 			times[0] >= 0 &&
 				times[times.length - 1] <= duration + 1e-4 &&
 				times.every((v, j) => j === 0 || v > times[j - 1])
 		);
-		tracks.set(name, { times, values });
+		if (euler) {
+			// A single-axis angle curve preserves whole turns. Mixed axes require the authored rotation order.
+			const axes = ([0, 1, 2] as const).filter((axis) =>
+				times.some((_, i) => values[3 * i + axis] !== 0)
+			);
+			check(axes.length <= 1);
+			tracks.set(name, { times, values, eulerAxis: axes[0] ?? 0 });
+		} else tracks.set(name, { times, values });
 	}
 	return { duration, tracks };
 }
@@ -89,6 +99,16 @@ export function sampleRig({
 					1,
 					Math.max(0, (seconds - times[low]) / (times[high] - times[low]))
 				);
+	if (track.eulerAxis !== undefined) {
+		const axis = track.eulerAxis;
+		const angle =
+			values[low * 3 + axis] * (1 - mix) + values[high * 3 + axis] * mix;
+		const half = (angle * Math.PI) / 360;
+		node.rotation.fill(0);
+		node.rotation[axis] = Math.sin(half);
+		node.rotation[3] = Math.cos(half);
+		return;
+	}
 	const start = low * 10,
 		end = high * 10;
 	for (let i = 0; i < 3; i++) {
@@ -145,11 +165,13 @@ export function rigMotion({
 		delta,
 		speed,
 		offsets,
+		seekOnly = false,
 	}: {
 		seconds: number;
 		delta: number;
 		speed: number;
 		offsets?: readonly number[];
+		seekOnly?: boolean;
 	}) => {
 		for (const [k, { bindings, duration, phase }] of bound.entries()) {
 			// The animator advances once after the absolute seek. The first draw still uses the bind frame.
@@ -157,8 +179,9 @@ export function rigMotion({
 			const time = offsets
 				? Math.max(0, seconds * speed - offsets[k])
 				: (seconds + phase) * speed;
-			const sample =
-				delta === 0
+			const sample = seekOnly
+				? Math.fround(time % duration)
+				: delta === 0
 					? 0
 					: Math.fround((Math.fround(time % duration) + delta) % duration);
 			for (const binding of bindings)

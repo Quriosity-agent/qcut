@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from algorithm_frame import axis, resize_rgba
+from algorithm_frame import flow_luma, axis, resize_bgr_q7, resize_rgba, resize_via_blit
 
 
 class AlgorithmFrameTest(unittest.TestCase):
@@ -38,6 +38,51 @@ class AlgorithmFrameTest(unittest.TestCase):
                         actual = resize_rgba(frame=frame, size=size, **options)
                         self.assertEqual(actual.dtype, np.uint8)
                         np.testing.assert_array_equal(actual, expected)
+
+    def test_flow_luma_truncates_ignores_alpha_and_uses_the_same_rgb_order(self):
+        values = np.array([[[255, 0, 0, 0], [0, 255, 0, 128], [0, 0, 255, 255], [255, 255, 255, 254]]], np.uint8)
+        for image in (values, values[:, :, :3]):
+            np.testing.assert_array_equal(flow_luma(image=image), [[76, 149, 28, 255]])
+        for invalid in (values[..., 0], values[..., :2], values.astype(np.float32)):
+            with self.assertRaises(ValueError):
+                flow_luma(image=invalid)
+
+    def test_fused_blit_preserves_byte_rounding_across_both_stages(self):
+        rng = np.random.default_rng(9)
+        for shape, blit, size in [
+            ((1920, 1080), (720, 1280), (128, 224)),
+            ((480, 640), (640, 480), (224, 160)),
+            ((320, 240), (192, 256), (192, 256)),
+            ((40, 32), (63, 61), (16, 15)),
+            ((75, 101), (51, 63), (26, 16)),
+            ((65, 79), (62, 63), (13, 15)),
+            ((1, 7), (9, 5), (2, 1)),
+        ]:
+            src = rng.integers(0, 256, (*shape, 4), np.uint8)
+            for frame in (src, src[::-1, ::-1]):
+                with self.subTest(shape=shape, blit=blit, size=size, strides=frame.strides):
+                    expected = resize_rgba(frame=resize_rgba(frame=frame, size=blit), size=size)
+                    result = resize_via_blit(frame=frame, blit=blit, size=size)
+                    np.testing.assert_array_equal(result, expected)
+                    self.assertFalse(np.shares_memory(result, frame))
+
+    def test_seven_bit_bgr_sampler_truncates_both_stages_and_gathers_tall_images(self):
+        rng = np.random.default_rng(37)
+        for h, w in ((1, 1), (23, 16), (480, 640), (900, 128), (128, 480)):
+            source = rng.integers(0, 256, (h, w, 4), np.uint8)[:, :, 2::-1]
+            args = dict(bits=7, weight_rounding="even", coordinate="half-pixel")
+            x0, x1, a, b = axis(source=w, target=17, **args)
+            y0, y1, c, d = axis(source=h, target=19, **args)
+            first = (source[:, x0] * a[:, None] + source[:, x1] * b[:, None]) // 128
+            expected = (first[y0] * c[:, None, None] + first[y1] * d[:, None, None]) // 128
+            actual = resize_bgr_q7(bgr=source, size=(17, 19))
+            np.testing.assert_array_equal(actual, expected)
+            self.assertEqual(actual.dtype, np.uint8)
+        for size in ((True, 3), (1, 257), (2,), (0, 2), [1, 2]):
+            with self.assertRaises(ValueError):
+                resize_bgr_q7(bgr=source, size=size)
+        with self.assertRaises(ValueError):
+            resize_bgr_q7(bgr=source.astype(float), size=(4, 2))
 
     def test_odd_stride_matches_staged_q11(self):
         rng = np.random.default_rng(181)

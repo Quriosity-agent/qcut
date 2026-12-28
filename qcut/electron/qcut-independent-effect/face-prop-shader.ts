@@ -32,6 +32,7 @@ function composite({
 }
 
 export function facePropShader({
+	spriteScale,
 	anchor,
 	material,
 	weighted,
@@ -39,6 +40,7 @@ export function facePropShader({
 	masked,
 	lumi,
 }: Placement & {
+	spriteScale?: number;
 	material?: FaceMaterial;
 	sources: number[];
 	masked: boolean;
@@ -75,7 +77,7 @@ ${masked ? "uniform sampler2D portrait;" : ""}
 uniform vec3 plane[${layers * 4}];
 vec4 base,accum;
 void drawSprite(sampler2D sprite,int row,float amount,bool masked){
- vec3 p=vec3(2.*vUv-1.,1.);
+ vec3 p=vec3(2.*${spriteScale && spriteScale !== 1 ? `(qExtra.xy+(vUv-qExtra.xy)/${spriteScale.toFixed(8)})` : "vUv"}-1.,1.);
  float depth=dot(plane[row+2],p);
  if(depth<=0.)return;
  vec2 local=vec2(dot(plane[row],p),dot(plane[row+1],p))/depth;

@@ -15,6 +15,7 @@ struct Mesh {
     bool opaque = false;
     bool replaceColor = false;
     bool premultiplied = false;
+    bool additive = false;
     bool doubleSided = false;
 
     bool prepare(NSDictionary *entry, GLuint quad, size_t& storage, size_t limit) {
@@ -80,15 +81,20 @@ struct Mesh {
 
     bool attachDepth(NSString *clear, GLuint framebuffer, int w, int h,
                      size_t& storage, size_t limit) {
-        if (instances) return [clear isKindOfClass:[NSString class]] && [clear isEqual:@"particles"];
+        if (instances) {
+            if (![clear isKindOfClass:[NSString class]]) return false;
+            premultiplied = [clear isEqual:@"particles-premultiplied"];
+            return premultiplied || [clear isEqual:@"particles"];
+        }
         if (!clear) return true;
         if (![clear isKindOfClass:[NSString class]] || !vao ||
-            !([clear isEqual:@"black"] || [clear isEqual:@"transparent"] ||
+            !([clear isEqual:@"transparent-additive"] || [clear isEqual:@"black"] || [clear isEqual:@"transparent"] ||
               [clear isEqual:@"transparent-msaa2"] || [clear isEqual:@"transparent-msaa4"] ||
               [clear isEqual:@"transparent-premultiplied"] || [clear isEqual:@"transparent-replace"])) return false;
         opaque = [clear isEqual:@"black"];
         replaceColor = [clear isEqual:@"transparent-replace"];
         premultiplied = [clear isEqual:@"transparent-premultiplied"];
+        additive = [clear isEqual:@"transparent-additive"];
         doubleSided = [clear isEqual:@"transparent-msaa4"];
         const GLsizei samples = doubleSided ? 4 : [clear isEqual:@"transparent-msaa2"] ? 2 : 0;
         // The single-sample color target is already charged by TargetPool.
@@ -142,7 +148,8 @@ struct Mesh {
                 glDisable(GL_BLEND);
             } else {
                 glEnable(GL_BLEND);
-                glBlendFunc(premultiplied ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glBlendFunc((premultiplied || additive) ? GL_ONE : GL_SRC_ALPHA,
+                            additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
             }
         } else if (particleBase) {
             // Blend each sprite into the retained RGBA8 surface, including overlaps.
@@ -163,7 +170,7 @@ struct Mesh {
             glBindVertexArray(quad);
         } else if (instances) {
             glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glBlendFunc(premultiplied ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glBindVertexArray(vao);
             glDrawElementsInstanced(GL_TRIANGLES, count, indexType, nullptr, instances);
             glBindVertexArray(quad);

@@ -17,13 +17,17 @@ export const mouthSurface = {
 const mouthEnd = meshBytes + faceSlots * 4;
 export const fitVertices = 1463;
 export const fitSurface = { width: 4, height: fitVertices, stream: true };
-const packetBytes = mouthEnd + fitSurface.width * fitSurface.height * 4;
+export const fittingBytes = mouthEnd + fitSurface.width * fitSurface.height * 4;
 
-export function fittingPaths() {
+export function fittingPaths({
+	expression = false,
+}: {
+	expression?: boolean;
+} = {}) {
 	const paths = focusPaths({ mesh: true });
 	if (!paths) return;
 	try {
-		const feature = "effect-fitting";
+		const feature = expression ? "effect-expression" : "effect-fitting";
 		const root = managedTrackerRoot({ feature });
 		if (!root) return;
 		const scripts = [
@@ -46,7 +50,11 @@ export function fittingPaths() {
 				...scripts.slice(1),
 				...trackerFiles({ feature }).map(({ name }) => join(root, name)),
 			],
-			flags: [...paths.flags, "--fitting-models", root],
+			flags: [
+				...paths.flags,
+				expression ? "--expression-models" : "--fitting-models",
+				root,
+			],
 		};
 	} catch {
 		return;
@@ -54,7 +62,7 @@ export function fittingPaths() {
 }
 
 export function decodeFitting({ bytes }: { bytes: Buffer }) {
-	if (bytes.length !== packetBytes)
+	if (bytes.length !== fittingBytes)
 		throw new Error("Unexpected fitted face packet size.");
 	const mesh = decodeMesh({ bytes: bytes.subarray(0, meshBytes), crowd: true });
 	if (!mesh) {
@@ -94,7 +102,7 @@ export function startFittedFace({
 		signal,
 		detail: true,
 		mesh: true,
-		packetSize: packetBytes,
+		packetSize: fittingBytes,
 		decode: decodeFitting,
 	});
 }
