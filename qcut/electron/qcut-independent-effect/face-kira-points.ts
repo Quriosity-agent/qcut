@@ -12,7 +12,7 @@ const highlights = [
 	[124, 141],
 	[137, 167],
 ];
-const fisheye = [
+const stepped = [
 	[100, 150],
 	[150, 200],
 	[200, 255],
@@ -60,12 +60,12 @@ function pair({
 export function openKiraPoints({
 	width,
 	height,
-	fish = false,
+	pattern = "highlights",
 }: {
 	width: number;
 	height: number;
 
-	fish?: boolean;
+	pattern?: "highlights" | "fish" | "angel";
 }) {
 	if (!validVisionSize({ width, height }))
 		throw new RangeError("Invalid sparkle detector dimensions.");
@@ -76,7 +76,8 @@ export function openKiraPoints({
 	const mask = new Uint8Array(gray.length);
 	const trace = createContourReader({ ...grid, kira: true });
 	const bytes = Buffer.alloc(capacity * 8);
-	const bands = fish ? fisheye : highlights;
+	const bands = pattern === "highlights" ? highlights : stepped;
+	const quota = { highlights: 1, fish: 0.8, angel: 0.5 }[pattern];
 	return ({ input }: { input: Uint8Array }) => {
 		if (input.length !== width * height * 4)
 			throw new RangeError("Invalid sparkle detector frame.");
@@ -99,7 +100,7 @@ export function openKiraPoints({
 			group.sort((a, b) => b.area - a.area);
 			const limit = Math.min(
 				capacity - count,
-				Math.floor(group.length * (fish ? 0.8 : 1))
+				Math.floor(group.length * quota)
 			);
 			for (let n = 0; n < limit; n++) {
 				const { x, y, area } = group[n];
@@ -108,7 +109,7 @@ export function openKiraPoints({
 				pair({ bytes, i: i + 2, value: 1 - y / grid.height });
 				pair({ bytes, i: i + 4, value: (area + 1) / 65025 });
 				bytes[i + 6] = 255;
-				bytes[i + 7] = 255;
+				bytes[i + 7] = pattern === "angel" ? 0 : 255;
 				count++;
 			}
 			if (count === capacity) break;
