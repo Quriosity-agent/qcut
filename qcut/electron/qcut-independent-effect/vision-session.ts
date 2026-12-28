@@ -1,3 +1,8 @@
+import { startHeadBlush } from "./blush-stream.js";
+import { startHeadOrbit } from "./orbit-stream.js";
+import { startHead } from "./effect-head.js";
+import { startFitCamera } from "./face-fit-camera.js";
+import { startDenseFace } from "./face-dense-stream.js";
 import { startFittedFace } from "./fitting-stream.js";
 import type { FollowFace } from "./follow-crop.js";
 import {
@@ -369,6 +374,15 @@ export function openVisionSession({
 				cameraLibrary,
 				compact: profile.compact,
 			});
+		else if (profile.kind === "face-blush") face = startHeadBlush(options);
+		else if (profile.kind === "face-orbit")
+			face = startHeadOrbit({ ...options, cameraLibrary });
+		else if (profile.kind === "face-fit-layers")
+			face = startFitCamera({ ...options, cameraLibrary });
+		else if (profile.kind === "face-dense")
+			face = startDenseFace({ ...options, eyes: profile.layout === "scan" });
+		else if (profile.kind === "lumi-face" && (profile.head || profile.frames))
+			face = startHead({ ...options, cameraLibrary });
 		else if (profile.kind === "face-fit") face = startFittedFace(options);
 		else if (profile.kind === "face-eyes")
 			face =
@@ -458,6 +472,7 @@ export function openVisionSession({
 	let trackedBox: FollowFace | undefined;
 	let sample: FacePropSample | null = null;
 	let pending = false;
+	let denseActivated = false;
 	let closing: Promise<void> | undefined;
 	function readMask() {
 		if (!matte) throw new Error("A portrait matte is required.");
@@ -578,6 +593,12 @@ export function openVisionSession({
 				else {
 					avatar = null;
 					sample = pose ? { ...pose, matte: matte?.bytes } : null;
+				}
+				// Glitch background uniforms are first published on acquisition and persist through loss.
+				if (profile.kind === "face-dense") {
+					denseActivated ||= !!sample;
+					if (!sample && (profile.layout === "scan" || !denseActivated))
+						return frame.input;
 				}
 				// Cards seek by absolute time and only advance tilt on successful detections.
 				if (profile.kind === "face-card" && !sample) return frame.input;
