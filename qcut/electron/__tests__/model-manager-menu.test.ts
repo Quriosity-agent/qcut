@@ -164,6 +164,19 @@ describe("Local Models menu", () => {
 		}
 	);
 	it.skipIf(!mac)(
+		"installs dense fitting with face and detail and keeps the classical mesh separate",
+		async () => {
+			await menu().click("Install Dense 3D Face Fitting for Effects");
+			expect(mock.ensure.mock.calls).toEqual(
+				["effect-face", "effect-detail", "effect-dense-fitting"].map(
+					(feature) => [{ feature, offline: false, checkOnly: false }]
+				)
+			);
+			expect(mock.runtime).toHaveBeenCalledOnce();
+			expect(mock.notify).toHaveBeenCalledOnce();
+		}
+	);
+	it.skipIf(!mac)(
 		"installs face mesh calibration with detection and detail refinement",
 		async () => {
 			await menu().click("Install Face Mesh for Effects");
@@ -210,6 +223,7 @@ describe("Local Models menu", () => {
 							"effect-liquify",
 							"effect-mesh",
 							"effect-fitting",
+							"effect-dense-fitting",
 							"effect-avatar",
 							"effect-matte",
 						]
@@ -217,7 +231,7 @@ describe("Local Models menu", () => {
 			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "14 of 15" : "2 of 3");
+		expect(options.message).toContain(mac ? "15 of 16" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -345,6 +359,7 @@ describe("Local Models menu", () => {
 						"effect-liquify",
 						"effect-mesh",
 						"effect-fitting",
+						"effect-dense-fitting",
 						"effect-avatar",
 						"effect-matte",
 					]
@@ -356,7 +371,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "14 / 15" : "2 / 3");
+		expect(options.message).toContain(mac ? "15 / 16" : "2 / 3");
 	});
 
 	it.each([
