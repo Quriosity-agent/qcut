@@ -3,12 +3,43 @@ import {
 	angelLook,
 	gothicFlash,
 	gothicGrid,
+	gothicLook,
 	haloPlane,
 } from "../qcut-independent-effect/face-look-glitter.js";
 import { ANGEL_LOOK } from "../qcut-independent-effect/face-look-angel.js";
 import { GOTHIC_LOOK } from "../qcut-independent-effect/face-look-gothic.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
-import { lookAssets } from "../qcut-independent-effect/face-look.js";
+import {
+	lookAssets,
+	lookGraph,
+	type LookDraw,
+} from "../qcut-independent-effect/face-look.js";
+
+function glintScene({ profile }: Pick<LookDraw, "profile">) {
+	const size = { width: 480, height: 640 };
+	const graph = layerGraph(size);
+	const geometry = {
+		points: Buffer.alloc(48),
+		indices: Buffer.from(Uint16Array.of(0, 1, 2).buffer),
+	};
+	return {
+		...size,
+		graph,
+		profile,
+		active: () => 12,
+		camera: () => undefined,
+		smoke: () => [],
+		values: [0.25, 0.4, 0.7, 0.6],
+		assets: {
+			mask: geometry,
+			eyes: geometry,
+			pupils: undefined,
+			fit: profile.layout === "gothic" ? geometry : undefined,
+			files: profile.files.map(() => Buffer.from("void main(){}")),
+			images: [],
+		},
+	};
+}
 
 describe("Portrait glints", () => {
 	it("retains the 1.5 s loop and the four subframe flashes", () => {
@@ -70,35 +101,14 @@ describe("Portrait glints", () => {
 		expect(() => haloPlane({ ...frame, camera: [0] })).toThrow(/camera/);
 	});
 	it("grades the bloom before adding straight-alpha stars and the final texture", () => {
-		const size = { width: 480, height: 640 };
-		const graph = layerGraph(size);
+		const draw = glintScene({ profile: ANGEL_LOOK });
+		const { graph } = draw;
 		const base = graph.stage({
 			source: "void main(){}",
 			inputs: {},
 			uniforms: {},
 		});
-		const geometry = {
-			points: Buffer.alloc(48),
-			indices: Buffer.from(Uint16Array.of(0, 1, 2).buffer),
-		};
-		const result = angelLook({
-			...size,
-			base,
-			graph,
-			profile: ANGEL_LOOK,
-			active: () => 12,
-			camera: () => undefined,
-			smoke: () => [],
-			values: [0.25, 0.4, 0.7, 0.6],
-			assets: {
-				mask: geometry,
-				eyes: geometry,
-				pupils: undefined,
-				fit: undefined,
-				files: ANGEL_LOOK.files.map(() => Buffer.from("void main(){}")),
-				images: [],
-			},
-		});
+		const result = angelLook({ ...draw, base });
 		const [, peak, horizontal, bloom, grade, mask, stars, composite, final] =
 			graph.passes;
 		expect(peak.inputs.u_albedo).toBe(base);
@@ -122,9 +132,74 @@ describe("Portrait glints", () => {
 		expect(final.uniforms.sucaiAlpha).toBe(0.6);
 		expect(result).toBe(graph.passes.length);
 	});
+	it("applies silver paint before the negative and primes glint controls on restart", () => {
+		const draw = glintScene({ profile: GOTHIC_LOOK });
+		const { graph } = draw;
+		gothicLook({ ...draw, base: 0 });
+		const [silver, composite, fxaa, mask, average, stars, final] = graph.passes;
+		expect(silver.inputs).toMatchObject({ base: 0, powder: -9, glitter: -10 });
+		expect(composite.inputs).toMatchObject({ background: 0, foreground: 1 });
+		expect(fxaa.inputs.scene).toBe(2);
+		expect(mask.depthClear).toBe("transparent-replace");
+		expect(average).toMatchObject({
+			width: 180,
+			height: 320,
+			inputs: { image: 3 },
+		});
+		expect(stars.inputs).toMatchObject({
+			maskTexture: 4,
+			avgTexture: 5,
+			kiraTexture: -11,
+		});
+		expect(final.inputs).toEqual({
+			u_albedo: 3,
+			kira2Texture: 6,
+			u_greyFilterTexture: -5,
+		});
+		const read = ({ seconds }: { seconds: number }) => {
+			const bytes = graph.timing({ seconds, time: seconds, duration: 2 });
+			const [size, rotation] = [0, 4].map((offset) =>
+				bytes.readFloatLE(5 * 32 + offset)
+			);
+			return [
+				size,
+				rotation,
+				bytes.readFloatLE(6 * 32),
+				bytes.readFloatLE(6 * 32 + 4),
+			];
+		};
+		expect(read({ seconds: 0 })).toEqual([Math.fround(1.7), 0, 1, 1]);
+		expect(read({ seconds: 0.25 })).toEqual([Math.fround(1.7), 0, 1, 1]);
+		expect(read({ seconds: 0.5 })).toEqual([
+			Math.fround(0.8),
+			Math.fround(0.6 * Math.PI),
+			0.25,
+			0,
+		]);
+		expect(read({ seconds: 0 })).toEqual([Math.fround(1.7), 0, 1, 1]);
+	});
+	it("feeds fitted silver from both the eyelid and face composites", () => {
+		const draw = glintScene({ profile: GOTHIC_LOOK });
+		expect(lookGraph(draw)).toBeTypeOf("function");
+		expect(draw.graph.passes[4].inputs).toMatchObject({
+			base: 4,
+			surface: -4,
+			powder: -9,
+			glitter: -10,
+		});
+		expect(draw.graph.passes[5].inputs).toMatchObject({
+			background: 4,
+			foreground: 5,
+		});
+		expect(draw.graph.passes.at(-1)?.inputs).toMatchObject({
+			u_albedo: 7,
+			kira2Texture: 10,
+		});
+	});
 	it("checks material slots before allocating textures", async () => {
 		expect(ANGEL_LOOK.files).toHaveLength(13);
-		expect(GOTHIC_LOOK.files).toHaveLength(9);
+		expect(GOTHIC_LOOK.files).toHaveLength(10);
+		expect(GOTHIC_LOOK.images).toHaveLength(13);
 		await expect(
 			lookAssets({ profile: { ...ANGEL_LOOK, files: [] } })
 		).resolves.toBeUndefined();
