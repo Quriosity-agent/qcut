@@ -83,6 +83,13 @@ export const GOTHIC_LOOK: LookProfile = {
 				"44b8855558a18aac9d9a2f8e4af637c24d87f6897b240732076ed951b11fd4bd",
 			"size": 1104,
 		}),
+		source({
+			"file":
+				"AmazingFeature/Library/ShaderData/887db2371ddb9eabccd8b54790c856eb/shaderGLES/e1576aed8fae6002fdfccc641bca4aff.frag",
+			"size": 13153,
+			"sha256":
+				"721b4502f3c54705db23d189a4a7925cec5b59674e2f04957c62db049ace9840",
+		}),
 	],
 	images: [
 		picture({
