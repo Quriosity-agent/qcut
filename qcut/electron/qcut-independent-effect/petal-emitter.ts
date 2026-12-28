@@ -177,7 +177,7 @@ void main(){pixel=encodeFloat(vUv.x);}`,
 			pLife: 12.42,
 			pLifeRandom: 1.1,
 			u_layerRGBUsage: 4,
-			gravity: 0.3,
+			turbulence: 0.3,
 		},
 	});
 	const sprite = particleSprite({
@@ -190,6 +190,7 @@ void main(){pixel=encodeFloat(vUv.x);}`,
 		...size,
 		enabledSlot,
 		...sprite,
+		depthClear: "particles-premultiplied",
 		vertex: sprite.vertex
 			.replace(/uniform\s+sampler2D attrRT\d_cache;/g, "")
 			.replace(
