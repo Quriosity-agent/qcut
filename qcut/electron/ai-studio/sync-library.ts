@@ -102,7 +102,8 @@ async function sourceFile({
 		throw new Error("Invalid Studio file");
 	}
 	const components = file.split("/");
-	const name = components.pop()!;
+	const name = components.pop();
+	if (!name) throw new Error("Invalid Studio filename");
 	let parent = directory;
 	for (const component of components) {
 		parent = join(parent, component);
@@ -133,6 +134,7 @@ async function verify({
 		hash.update(chunk);
 	if (hash.digest("hex") !== entry.sha256)
 		throw new Error("Studio checksum mismatch");
+	return stat.mtimeMs;
 }
 
 // Publish only a verified file. A competing import or a user's file must never be replaced.
@@ -151,15 +153,17 @@ async function publish({
 	const exclusive = constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE;
 	await copyFile(source, staging, exclusive);
 	try {
-		await verify({ path: staging, entry, signal });
+		const verifiedMtime = await verify({ path: staging, entry, signal });
 		signal.throwIfAborted();
 		try {
 			await link(staging, destination);
+			return verifiedMtime;
 		} catch (error) {
 			const code = (error as NodeJS.ErrnoException).code;
 			if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EOPNOTSUPP")
 				throw error;
 			await copyFile(staging, destination, exclusive);
+			return await verify({ path: destination, entry, signal });
 		}
 	} finally {
 		await unlink(staging);
@@ -207,11 +211,9 @@ async function registerFile({
 		cache.get(cacheKey) === current.mtimeMs
 	)
 		return false;
-	if (current) {
-		await verify({ path, entry, signal });
-	} else {
-		await publish({ source, destination: path, entry, signal });
-	}
+	const verifiedMtime = current
+		? await verify({ path, entry, signal })
+		: await publish({ source, destination: path, entry, signal });
 	signal.throwIfAborted();
 	await acknowledge({
 		id: createMediaId({ fileName: name }),
@@ -221,7 +223,7 @@ async function registerFile({
 		type,
 		size: entry.bytes,
 	});
-	cache.set(cacheKey, (await lstat(path)).mtimeMs);
+	cache.set(cacheKey, verifiedMtime);
 	return !current;
 }
 
