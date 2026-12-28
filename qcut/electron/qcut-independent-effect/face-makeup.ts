@@ -1,3 +1,4 @@
+import { panelSlotCount } from "./effect-landmarks.js";
 import { pupilSurface } from "./face-pupil.js";
 import {
 	boothAssets,
@@ -292,7 +293,7 @@ export function eyeMakeupGraph({
 		graph,
 		width,
 		height,
-		count: 1,
+		count: panelSlotCount,
 		source: makeup,
 		surface: -4,
 		indices: assets.warp.contour,
@@ -301,7 +302,7 @@ export function eyeMakeupGraph({
 		graph,
 		width,
 		height,
-		slots: 1,
+		slots: panelSlotCount,
 		source: contour.output,
 		surface: -3,
 		...assets.warp,
@@ -438,8 +439,8 @@ export async function openEyeMakeup({
 			textures: [
 				eyeSurface,
 				crowdSurface,
-				{ ...liquifySurface, height: 2 },
-				{ ...contourTexture, height: 1 },
+				{ ...liquifySurface, height: panelSlotCount * 2 },
+				{ ...contourTexture, height: panelSlotCount },
 				...(streams?.textures ?? []),
 				...(profile.booth ? [pupilSurface] : []),
 				...art.textures,
