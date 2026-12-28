@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { eyeMakeupGraph } from "../qcut-independent-effect/face-makeup.js";
 import { FACE_BOOTHS } from "../qcut-independent-effect/face-booth-presets.js";
 import {
 	boothAssets,
@@ -16,6 +17,69 @@ import {
 } from "../qcut-independent-effect/face-booth-paint.js";
 
 describe("Independent portrait booth", () => {
+	it.each([
+		"hearts",
+		"kitten",
+	] as const)("grades the input before makeup and attaches %s art after both warps", (layout) => {
+		const triangle = {
+			points: Buffer.alloc(48),
+			indices: Buffer.from([0, 0, 1, 0, 2, 0]),
+		};
+		const { graph } = eyeMakeupGraph({
+			width: 1080,
+			height: 1920,
+			values: [0.9, 0.6, 0.12, 0.75],
+			assets: {
+				art: FACE_BOOTHS[0].images,
+				images: [],
+				eye: triangle,
+				mask: triangle,
+				placement: undefined,
+				booth: {
+					layout,
+					placements: [],
+					pupil: { iris: triangle, mask: triangle },
+					shaders: Array.from({ length: 9 }, () =>
+						Buffer.from("void main(){gl_FragColor=vec4(1.);}")
+					),
+				},
+				warp: {
+					actions: new Float32Array(9),
+					indices: new Uint16Array([0, 1, 2]),
+					contour: triangle.indices,
+					triples: new Uint16Array(3),
+					heart: undefined,
+					stretch: undefined,
+					secondary: undefined,
+				},
+			},
+		});
+		const { passes } = graph;
+		expect(passes[0].inputs).toEqual({ u_inputTexture: 0 });
+		const grade = passes.findIndex(({ inputs }) => inputs.u_lut === -10);
+		expect(grade).toBeGreaterThan(0);
+		expect(passes[grade].uniforms).toMatchObject({
+			LutIntensity: 0.75,
+			SharpenIntensity: 0.6,
+		});
+		expect(passes[grade + 1].inputs).toMatchObject({
+			base: grade + 1,
+			art: -12,
+		});
+		const contour = passes.length - 4;
+		expect(passes[contour].inputs).toEqual({ original: contour, surface: -4 });
+		expect(passes[contour + 1].inputs).toEqual({
+			original: contour + 1,
+			surface: -3,
+		});
+		expect(passes[contour + 2].inputs.base).toBe(contour + 2);
+		expect(passes[contour + 3].inputs).toEqual({
+			base: contour + 3,
+			bottomArt: -7,
+			topArt: -8,
+		});
+	});
+
 	it.each(
 		FACE_BOOTHS
 	)("selects linked border sequences for $name without changing the center layers", ({
