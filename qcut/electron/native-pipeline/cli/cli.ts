@@ -130,7 +130,7 @@ function parseIntegerCliNumber({
 export function parseCliArgs(argv: string[]): CLIRunOptions {
 	if (
 		argv[0] === "studio" &&
-		argv[1] === "node" &&
+		(argv[1] === "node" || argv[1] === "sync") &&
 		(!argv[2] || argv[2].startsWith("-"))
 	) {
 		argv = ["studio", ...argv.slice(2)];
