@@ -135,10 +135,12 @@ export async function handleStudioCommand({
 			if (data.syncId !== syncId || data.cloudProjectId !== cloudProjectId)
 				throw new Error("Studio sync was stopped or replaced");
 		}
-		if (
-			data.status !== "ready" &&
-			!(data.status === "paused" && data.lastSync)
-		) {
+		const pausedAfterSuccess =
+			data.status === "paused" &&
+			data.syncId &&
+			data.lastSync &&
+			data.issues === 0;
+		if (data.status !== "ready" && !pausedAfterSuccess) {
 			return {
 				success: false,
 				data,
