@@ -239,6 +239,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效三维人脸拟合" : "3D Face Fitting for Effects",
 			},
 			{
+				feature: "effect-expression",
+				name: zh ? "特效人脸表情形变" : "Facial Expressions for Effects",
+			},
+			{
 				feature: "effect-dense-fitting",
 				name: zh
 					? "特效高密度三维人脸拟合"
