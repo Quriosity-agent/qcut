@@ -13,6 +13,7 @@ interface TrackerOptions {
 		| "effect-mesh"
 		| "effect-fitting"
 		| "effect-dense-fitting"
+		| "effect-depth"
 		| "effect-head"
 		| "effect-avatar";
 }
@@ -58,6 +59,7 @@ export function trackerScript({
 	name:
 		| "effect_body_worker"
 		| "effect_face_worker"
+		| "effect_depth_worker"
 		| "effect_head_worker"
 		| "effect_orbit_worker";
 }) {
