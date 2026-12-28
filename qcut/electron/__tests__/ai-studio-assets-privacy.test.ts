@@ -90,6 +90,7 @@ async function setup({ files, title }: { files: unknown[]; title?: string }) {
 		library: async () =>
 			(await readdir(media)).map((name) => ({
 				id: createMediaId({ fileName: name }),
+				path: join(media, name),
 			})),
 	});
 	return {
@@ -97,6 +98,23 @@ async function setup({ files, title }: { files: unknown[]; title?: string }) {
 		list: (nodeId?: string) => assets({ action: "list", projectId, nodeId }),
 	};
 }
+
+describe("locations in media filenames", () => {
+	it.each([
+		["a query", "clip&token=QA_SIGNED_FIELD", false],
+		["an encoded URL", "https%3A%2F%2Fexample.invalid%2Fa", false],
+		["plain text", "Shot 1", true],
+	])("handles %s without losing the media ID", async (_, stem, shown) => {
+		const row = source({ id: 1 });
+		const { list, media } = await setup({ files: [row] });
+		const name = `${stem}-${row.sha256.slice(0, 12)}.mp4`;
+		await writeFile(join(media, name), "body-1");
+		const { nodes, ungrouped } = await list();
+		const [version] = [...nodes.flatMap((node) => node.versions), ...ungrouped];
+		expect(version.mediaId).toBe(createMediaId({ fileName: name }));
+		expect(version.mediaName).toBe(shown ? name : undefined);
+	});
+});
 
 describe("locations in Studio metadata", () => {
 	it.each([
