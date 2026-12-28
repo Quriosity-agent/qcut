@@ -13,7 +13,7 @@
 
 import type { PointerBatchRequest } from "../types/claude-pointer-batch.js";
 import { getLastUpdate } from "../update-history.js";
-import { findStudio } from "../ai-studio/control.js";
+import { findStudio, parseSyncRequest } from "../ai-studio/control.js";
 import { handleUpdateControlRequest } from "../update-control.js";
 import {
 	utilityProcess,
@@ -979,6 +979,10 @@ async function handleWindowRequest({
 			return getHistorySummary({ win });
 		}
 
+		case "studio:sync":
+			return findStudio({ windows: BrowserWindow.getAllWindows() }).sync(
+				parseSyncRequest(data)
+			);
 		case "studio:current":
 			return findStudio({ windows: BrowserWindow.getAllWindows() }).current();
 		case "studio:open":
