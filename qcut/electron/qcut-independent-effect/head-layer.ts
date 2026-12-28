@@ -7,6 +7,7 @@ interface Surface {
 	height: number;
 }
 interface HeadInput {
+	base?: number;
 	graph: LayerGraph;
 	textures: (Surface & { stream: boolean })[];
 	width: number;
@@ -29,6 +30,7 @@ export function headTexture({
 	return { rgba, matrix };
 }
 export function headCutout({
+	base = 0,
 	graph,
 	textures,
 	width,
@@ -42,7 +44,7 @@ export function headCutout({
 	});
 	let matrix = [0, 0, 0, 0, 0, 0];
 	const output = graph.stage({
-		inputs: { original: 0, mask },
+		inputs: { original: base, mask },
 		uniforms: {},
 		samples: [{ name: "warp", count: 2, width: 3, sample: () => matrix }],
 		source: layerShader({
@@ -53,7 +55,8 @@ void main(){
  vec3 p=vec3(vUv.x,1.-vUv.y,1.);
  vec2 uv=vec2(dot(warp[0],p),dot(warp[1],p));
  if(any(greaterThan(abs(uv-.5),vec2(.5)))){pixel=vec4(0.);return;}
- float coverage=smoothstep(.24,.26,texture(mask,uv).r);
+ // The active material keeps its built-in smoothness when the export only sets maskSmooth.
+ float coverage=smoothstep(.15,.35,texture(mask,uv).r);
  const float feather=${feather.toFixed(8)};
  vec2 stepUV=feather/vec2(textureSize(original,0));
  float sum=0.;
@@ -78,6 +81,7 @@ export interface HeadComposition {
 	spriteScale: number;
 }
 export function enlargedHead({
+	base = 0,
 	graph,
 	textures,
 	width,
@@ -85,6 +89,7 @@ export function enlargedHead({
 	settings,
 }: Omit<HeadInput, "feather"> & { settings: HeadComposition }) {
 	const cutout = headCutout({
+		base,
 		graph,
 		textures,
 		width,
@@ -93,7 +98,7 @@ export function enlargedHead({
 	});
 	let pivot = [0.5, 0.5];
 	const output = graph.stage({
-		inputs: { original: 0, cutout: cutout.output },
+		inputs: { original: base, cutout: cutout.output },
 		uniforms: {},
 		clock: () => pivot,
 		source: layerShader({
