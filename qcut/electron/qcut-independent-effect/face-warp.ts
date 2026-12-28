@@ -1,3 +1,4 @@
+import { openWarpSkin, warpSkinTable } from "./warp-skin.js";
 import { overlayAssets, addWarpOverlay, warpControls } from "./warp-overlay.js";
 import { surfaceCoordinates } from "./surface-coordinates.js";
 import type { FacePropSample } from "./face-prop-transform.js";
@@ -24,11 +25,14 @@ export async function hasWarpAssets({
 	profile: WarpProfile;
 	signal?: AbortSignal;
 }) {
-	const [template, overlay] = await Promise.all([
+	const [template, overlay, skin] = await Promise.all([
 		warpAssets({ profile, signal }),
 		overlayAssets({ profile, signal }),
+		warpSkinTable({ profile, signal }),
 	]);
-	return Boolean(template && (!profile.overlay || overlay));
+	return Boolean(
+		template && (!profile.overlay || overlay) && (!profile.skin || skin)
+	);
 }
 
 const vertex = `#version 410 core
@@ -51,6 +55,7 @@ export function faceWarpLayer({
 	compact = false,
 	tracked = false,
 	surfaceIndex = -1,
+	skin,
 }: {
 	width: number;
 	height: number;
@@ -58,13 +63,14 @@ export function faceWarpLayer({
 	compact?: boolean;
 	tracked?: boolean;
 	surfaceIndex?: number;
+	skin?: Awaited<ReturnType<typeof openWarpSkin>>;
 }) {
 	const graph = layerGraph({ width, height });
 	const count = tracked ? 2 : 1;
 	const active = Array<boolean>(count).fill(false);
 	const blank = Buffer.alloc(MESH_WIDTH * MESH_WIDTH * 16);
 	const geometry = warpSurface();
-	let output = 0;
+	let output = skin?.apply({ graph }) ?? 0;
 	for (let slot = 0; slot < count; slot++) {
 		output = graph.stage({
 			vertex,
@@ -169,7 +175,15 @@ export async function openFaceWarp({
 			: 1;
 		return Math.min(1, gain * envelope);
 	}
+	const skin = await openWarpSkin({
+		profile,
+		width,
+		height,
+		signal,
+		opacity: controls.opacity,
+	});
 	const { graph, texture, output, next, fading } = faceWarpLayer({
+		skin,
 		width,
 		height,
 		template,
@@ -188,7 +202,7 @@ export async function openFaceWarp({
 				signal,
 			})
 		: undefined;
-	return openFrameWorker({
+	const worker = openFrameWorker({
 		file,
 		width,
 		height,
@@ -199,17 +213,25 @@ export async function openFaceWarp({
 			clockSlots: graph.clockSlots,
 			textures: overlay
 				? [...overlay.surfaces, texture, overlay.texture]
-				: [texture],
+				: [texture, ...(skin?.textures ?? [])],
 		},
-		pixels: overlay ? [overlay.image, ...graph.geometry] : graph.geometry,
+		pixels: overlay
+			? [overlay.image, ...graph.geometry]
+			: skin
+				? [skin.pixels, ...graph.geometry]
+				: graph.geometry,
 		bypass: ({ seconds }) => {
 			if (overlay) return false;
 			return (
-				intensity({ seconds }) === 0 || (Boolean(faceAbsent?.()) && !fading())
+				intensity({ seconds }) === 0 ||
+				(!skin && Boolean(faceAbsent?.()) && !fading())
 			);
 		},
 		prepare: async ({ input, seconds, duration }) => {
-			const sample = await readFace({ input, seconds });
+			const face = readFace({ input, seconds });
+			const [sample, mask] = skin
+				? await Promise.all([face, skin.prepare({ input })])
+				: [await face];
 			signal.throwIfAborted();
 			const strength = intensity({ seconds });
 			const extra = overlay?.next({ sample }) ?? [];
@@ -220,7 +242,22 @@ export async function openFaceWarp({
 				strength,
 			});
 			const timing = graph.timing({ seconds, duration, time: seconds });
-			return [timing, ...extra, Buffer.from([1]), packed];
+			return [
+				timing,
+				...extra,
+				Buffer.from([1]),
+				packed,
+				...(mask ? [Buffer.of(1), mask] : []),
+			];
 		},
 	});
+	if (!skin) return worker;
+	let closing: Promise<void> | undefined;
+	return {
+		...worker,
+		close() {
+			closing ??= Promise.all([worker.close(), skin.close()]).then(() => {});
+			return closing;
+		},
+	};
 }
