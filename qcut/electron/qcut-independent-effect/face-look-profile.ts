@@ -27,6 +27,22 @@ export interface LookProfile
 	files: readonly EffectAsset[];
 	images: readonly ReturnType<typeof picture>[];
 }
+export function lookCoordinates({ layout }: Pick<LookProfile, "layout">) {
+	return {
+		paint: layout === "gothic" ? "compact" : "classic",
+		stencil: layout === "angel" || layout === "gothic" ? "compact" : "classic",
+	} as const;
+}
+
+export function lookProjection({
+	profile,
+}: {
+	profile: Pick<LookProfile, "layout">;
+}) {
+	if (profile.layout === "angel") return "sprite";
+	if (profile.layout === "vampire") return "base";
+}
+
 export function lookAtlas<T>({
 	data,
 	empty,
