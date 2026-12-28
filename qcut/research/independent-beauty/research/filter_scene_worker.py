@@ -15,6 +15,7 @@ from filter_skin_worker import HEADER, input_frames
 
 REGION = struct.Struct("<4H")
 MODELS = {
+    "portrait-relight": ("effect-relight-v1.onnx", 556767, "547d37ffe855b5a9d1de4b01a769ae42116fafb0669260e6af0924e7af66f513"),
     "portrait-v16": ("portrait-v16.onnx", 516928, "3671fcd32eea4b58865432006f1b33a22d390e0d12022ce619c8be5874485e2f"),
     "portrait": ("portrait-v15.onnx", 830131, "1aeb567d9d42a363fcc37ecb34c0f9f49aaf453c3f5d7e251bea9f87a3c017be"),
     "portrait-video": ("model.onnx", 8355515, "9ae521e617c72b2f28ffca88ae2a39ff411783971652ead7f3883507f79ff60d"),
@@ -28,8 +29,8 @@ def load_session(*, kind, path, with_features=False):
     name, size, digest = MODELS[kind]
     model = Path(path) / name
     if model.is_symlink() or not model.is_file() or model.stat().st_size != size:
-        if kind == "portrait-v16":
-            raise ValueError("Install Portrait Segmentation v16 for Effects in Local Models")
+        if kind in ("portrait-v16", "portrait-relight"):
+            raise ValueError("Install Portrait Segmentation v16, Parsing and Relighting for Effects in Local Models")
         if kind == "portrait-video":
             raise ValueError("Install Video Portrait Masks for Effects in Local Models")
         raise ValueError("Install Portrait and Sky Masks in Local Models")
@@ -60,8 +61,8 @@ class SceneSegmenter:
     def __init__(self, *, kind, path, short):
         self.binary = kind == "portrait-binary"
         self.region = kind in ("portrait-region", "portrait-effect-region", "portrait-v16")
-        if kind == "portrait-v16" and short != 128:
-            raise ValueError("expected 128 v16 silhouette sampling")
+        if kind in ("portrait-v16", "portrait-relight") and short != 128:
+            raise ValueError("expected 128 silhouette sampling")
         if self.binary or kind == "portrait-region":
             if short != 128:
                 raise ValueError("expected 128 silhouette sampling")
@@ -87,7 +88,7 @@ class SceneSegmenter:
             return
         self.portrait = (PortraitSequence(session=self.session, short=short, head=head,
                                          single_pass=effect, track=kind != "portrait-v16")
-                         if kind in ("portrait", "portrait-v16") else None)
+                         if kind in ("portrait", "portrait-v16", "portrait-relight") else None)
 
     def frame(self, rgba):
         if self.portrait is not None:
