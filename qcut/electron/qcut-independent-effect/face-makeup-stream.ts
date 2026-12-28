@@ -1,3 +1,4 @@
+import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
 import { decodePupils, pupilFiles, pupilSurface } from "./face-pupil.js";
 import { dirname, join } from "node:path";
 import { lstatSync } from "node:fs";
@@ -20,6 +21,8 @@ const poseEnd = eyeEnd + CAMERA_BYTES;
 const packetSize = poseEnd + panelMeshBytes;
 
 export function eyeMakeupPaths({ profile }: { profile: EyeMakeupProfile }) {
+	const root = qcutManagedEffectPackageRoot();
+	if (!root) return;
 	const paths = focusPaths({ mesh: true, lumiFill: true });
 	if (!paths) return;
 	const files = panelResources({ root: paths.root });
@@ -33,7 +36,10 @@ export function eyeMakeupPaths({ profile }: { profile: EyeMakeupProfile }) {
 		if (!iris) return;
 		files.push(...iris);
 	}
-	const scene = contourScene({ profile: { ...profile, kind: "face-liquify" } });
+	const scene = contourScene({
+		root,
+		profile: { ...profile, kind: "face-liquify" },
+	});
 	const modules = [
 		"effect_panel_mesh.py",
 		"features_geometry.py",
