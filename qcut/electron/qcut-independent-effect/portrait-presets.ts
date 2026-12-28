@@ -2,6 +2,7 @@ import { PORTRAIT_STROBE } from "./portrait-strobe-presets.js";
 import { PORTRAIT_SHARDS } from "./portrait-shards-presets.js";
 import { PORTRAIT_ELECTRIC_OUTLINE } from "./portrait-electric-outline-presets.js";
 import { CAMERA_PORTRAITS } from "./camera-portrait-presets.js";
+import { PORTRAIT_SHAKE } from "./portrait-shake-presets.js";
 import { PORTRAIT_DIGITAL } from "./portrait-digital-presets.js";
 import { PORTRAIT_ECHO_TRAILS } from "./portrait-echo-trail-presets.js";
 import { PORTRAIT_AFTERIMAGES } from "./portrait-afterimage-presets.js";
@@ -11,6 +12,8 @@ import { FACE_PROJECTIONS } from "./face-projection-presets.js";
 import { FACE_CARDS } from "./face-card-presets.js";
 import { FACE_LENSES } from "./face-lens-presets.js";
 import { PORTRAIT_SWEEPS } from "./portrait-sweep-presets.js";
+import { BODY_PATHS } from "./body-path-presets.js";
+import { BODY_NEON } from "./body-neon-presets.js";
 import { BODY_TRAILS } from "./body-trail-presets.js";
 import { BODY_ELECTRICS } from "./body-electric-presets.js";
 import { PORTRAIT_NEONS } from "./portrait-neon-presets.js";
@@ -78,6 +81,7 @@ export const PORTRAIT_PROFILES = [
 	...PORTRAIT_SHARDS,
 	...PORTRAIT_ELECTRIC_OUTLINE,
 	...CAMERA_PORTRAITS,
+	...PORTRAIT_SHAKE,
 	...PORTRAIT_DIGITAL,
 	...PORTRAIT_ECHO_TRAILS,
 	...PORTRAIT_AFTERIMAGES,
@@ -249,6 +253,8 @@ export const PORTRAIT_PROFILES = [
 	...BODY_GEOMETRY,
 	...PORTRAIT_NEONS,
 	...BODY_ELECTRICS,
+	...BODY_PATHS,
+	...BODY_NEON,
 	...BODY_TRAILS,
 	...FACE_PROJECTIONS,
 	...FACE_LENSES,
