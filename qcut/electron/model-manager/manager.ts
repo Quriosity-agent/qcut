@@ -63,7 +63,8 @@ export function packEntries({
 				({ id }) => id === "effect-liquify-topology"
 			);
 		case "effect-depth":
-			return registry.support.filter(({ id }) => id === "effect-depth-network");
+		case "effect-baoman":
+			return registry.support.filter(({ id }) => id === `${feature}-network`);
 		case "effect-portrait":
 			return registry.support.filter(({ id }) =>
 				id.startsWith("effect-portrait-")
@@ -163,6 +164,7 @@ export function ensureFeature({
 		"effect-avatar": 1,
 		"effect-head": 2,
 		"effect-depth": 1,
+		"effect-baoman": 1,
 		"effect-portrait": 4,
 		"effect-matte": 1,
 		"effect-body": 2,
