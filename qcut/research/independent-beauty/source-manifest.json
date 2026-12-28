@@ -12,8 +12,8 @@
 		},
 		{
 			"path": "research/algorithm_frame.py",
-			"bytes": 5805,
-			"sha256": "c14b9736d3e8534cad2bffe5e426b535397b8ffdb27b40f21d977c310d5651bb",
+			"bytes": 8553,
+			"sha256": "fbb39b2f0073d3e663dda28cdf13900bc33c1ce5c7bb214bfc5cf086cbfa3def",
 			"sourceSha256": "2138aa24ffa7d8cafe588c38f1960e6c5ebf3dca23aec96a65cb956a394b5d14"
 		},
 		{
@@ -66,8 +66,8 @@
 		},
 		{
 			"path": "research/alignment_sampling.py",
-			"bytes": 3954,
-			"sha256": "734863b743ccdc13bb336df88bab6b80b3f982564e986eed278cf9ab69dc611b",
+			"bytes": 3972,
+			"sha256": "c3d33c5d8162145fe659e69aafd5c580f3c33bf4d52feda7f1de0826b8c1d24b",
 			"sourceSha256": "a7f56d772a293a9b6de414c1a097beaada8b6bff8c94a10bab69df48bba89d2e"
 		},
 		{
@@ -90,8 +90,8 @@
 		},
 		{
 			"path": "research/alignment_transform.py",
-			"bytes": 6676,
-			"sha256": "73bb339f2391d062a6a6ccba49972e8e78c0b22e2d31f50afd0950eafdb812f9",
+			"bytes": 6941,
+			"sha256": "7f7012639ff937fe765f63c4321bea2966200e4791146007bef0ff1b3be950f8",
 			"sourceSha256": "aa7fa4961ac66c3f05cea8fbec283e8701c948accce09e7c6c5ace1fd8c3a723"
 		},
 		{
@@ -300,8 +300,8 @@
 		},
 		{
 			"path": "research/facefitting1256_geometry.py",
-			"bytes": 2056,
-			"sha256": "7289df091ebb370c75d039d145a3603b94503e7a2b9d8e7fb7e2bd0ef9614ddf",
+			"bytes": 2257,
+			"sha256": "e796b099da177c6e50cf5c8c98a74db114752a34a2ce6d433e933c75623b6570",
 			"sourceSha256": "7289df091ebb370c75d039d145a3603b94503e7a2b9d8e7fb7e2bd0ef9614ddf"
 		},
 		{
@@ -318,8 +318,8 @@
 		},
 		{
 			"path": "research/facefitting1256_solver.py",
-			"bytes": 2961,
-			"sha256": "106f8e9bae544a93a975f75ef1b746ccde43efd6084fc96a1bc6708edef0470a",
+			"bytes": 3236,
+			"sha256": "1545402056b5b4d075d49b6ce03c80bd592e99b655abd51ebcf3d433594ce9ca",
 			"sourceSha256": "106f8e9bae544a93a975f75ef1b746ccde43efd6084fc96a1bc6708edef0470a"
 		},
 		{
@@ -390,8 +390,8 @@
 		},
 		{
 			"path": "research/features_geometry.py",
-			"bytes": 6522,
-			"sha256": "5290fab769483e7e5e58e4cd847daecd71cc02e11e75efeb9ecf1eb301d51a71",
+			"bytes": 6597,
+			"sha256": "5f029226c7f5255fd075a14e8f773df6209b0637dc5e343dac3480624f161d4e",
 			"sourceSha256": "d978a7cd8effe8c452b150668ac1cf2f5c315243b77b804a333d7ea604dd68ac"
 		},
 		{
@@ -1212,8 +1212,8 @@
 		},
 		{
 			"path": "research/tests/test_features_geometry.py",
-			"bytes": 6327,
-			"sha256": "de65d82375a9071fb31ae44359834466e20599a29722c0e73b678117a31fbfe3",
+			"bytes": 7429,
+			"sha256": "c35417cfe07b06b53f60580fb8d58ea293fcb67e3925d24d7b459ee642016d11",
 			"sourceSha256": "de65d82375a9071fb31ae44359834466e20599a29722c0e73b678117a31fbfe3"
 		},
 		{
@@ -2734,13 +2734,13 @@
 		},
 		{
 			"path": "research/filter_portrait.py",
-			"bytes": 8120,
-			"sha256": "2f8ff31636493cbbcc8b70e8b7e0e8b4b5dca2f4fb640c85a713fb271951b269"
+			"bytes": 8084,
+			"sha256": "2e8146fcb2ff27dd5573f741e80401c303a557684b08b018ace09a35c1203c1a"
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 4974,
-			"sha256": "4caa66d396a1088223fde098d9a420973517418b05a109f483cb4c874ae66750"
+			"bytes": 5660,
+			"sha256": "c8085cfd2f760ee7cdd9edc76cacf7fa677ae970e325635df71ebc8d14197235"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2749,8 +2749,8 @@
 		},
 		{
 			"path": "research/tests/test_filter_scene_worker.py",
-			"bytes": 14111,
-			"sha256": "0489c051b5c8d763efa80668a5310c3a0137c345e0d9ed2955fc1224a1ac38d9"
+			"bytes": 16688,
+			"sha256": "648910037a25c7ef3a43525bc70359b9af3222d40a933947c76e32d63e8dfcd0"
 		},
 		{
 			"path": "research/filter_skin_worker.py",
@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 28491,
-			"sha256": "51f0c656078a8ceb87fe5e4360c76e0ef81ee6fe338917ba1d0a14b93c132222"
+			"bytes": 29297,
+			"sha256": "ddc58e672f0081687103113c85c17a3af3cca0ae854932b9bcf4490b83f16d2d"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2839,8 +2839,8 @@
 		},
 		{
 			"path": "research/tests/test_algorithm_frame.py",
-			"bytes": 4430,
-			"sha256": "afaffa3ce8028f7eb20fbfb56f7396962f4c06d7d839be312eeb9a5bff4d614d"
+			"bytes": 7095,
+			"sha256": "ceb41a44d075aab8ce7b69b118f6b586b9fa6f254e2438472ff4a71d3750f3d9"
 		},
 		{
 			"path": "research/effect_face_camera.py",
@@ -2919,8 +2919,8 @@
 		},
 		{
 			"path": "research/effect_mesh.py",
-			"bytes": 5100,
-			"sha256": "605186d43339360b0133480babbfc790a581cfcaa8dacd55ba2380afcf1d3339"
+			"bytes": 5470,
+			"sha256": "eba7532c3de4b3da69d9978101c4dd2d2c0a0bc2af9c98d18a8db1ae6228f538"
 		},
 		{
 			"path": "research/tests/test_effect_mesh.py",
@@ -2974,8 +2974,8 @@
 		},
 		{
 			"path": "research/effect_fitting.py",
-			"bytes": 6553,
-			"sha256": "d4b442280998244dd7a410cd7342cfc43a0c5c847c9846750861cc74f51e536b"
+			"bytes": 7140,
+			"sha256": "d091bc62f79f21640c8dbd88a7c153c377dce3e18e94429dffc18247c97ee2c1"
 		},
 		{
 			"path": "research/tests/test_effect_fitting.py",
@@ -3024,8 +3024,8 @@
 		},
 		{
 			"path": "research/effect_depth_worker.py",
-			"bytes": 4249,
-			"sha256": "da63525ce61ad98a3cc62c21c00d95776edbd2ae9874346caf953780c35aed6b"
+			"bytes": 3683,
+			"sha256": "09300a96222bbe634adc1f542fb53bb50790e01354a57fc846b744c9da7ea232"
 		},
 		{
 			"path": "research/tests/test_effect_depth_worker.py",
@@ -3036,6 +3036,131 @@
 			"path": "research/tests/test_effect_eye_makeup.py",
 			"bytes": 2352,
 			"sha256": "c99be7e7a2e331e16a5f4fcc41cb8fb401fc8294d63b0c8142eaad512f335172"
+		},
+		{
+			"path": "research/effect_expression.py",
+			"bytes": 5021,
+			"sha256": "2def0e5f674a073fdd039686d8f12332f6e49fec28352cf878dc21b9220e408a"
+		},
+		{
+			"path": "research/effect_iris.py",
+			"bytes": 2447,
+			"sha256": "1ffb992782635e754e2b1d5dc6ec7d781bc3b610c91e6db3f7338a441a2b1ac8"
+		},
+		{
+			"path": "research/tests/test_effect_expression.py",
+			"bytes": 4803,
+			"sha256": "8fd874843bf6f21c62e76c0303db7be7decab075336756ba3cbbaa102ae2ea4e"
+		},
+		{
+			"path": "research/effect_motion_worker.py",
+			"bytes": 1719,
+			"sha256": "ac500e31b4c2ea14d29633453ea64dc4012acba12ce780e0103b751761f42953"
+		},
+		{
+			"path": "research/tests/test_effect_motion_worker.py",
+			"bytes": 2420,
+			"sha256": "39c67ce1a580f67c1f38c9a0d59dca773d351be522b4b299f04071a346108ba4"
+		},
+		{
+			"path": "research/effect_expression_head.py",
+			"bytes": 3021,
+			"sha256": "f05b25b5c66a70d82a877b78155e66669672885af3375b25fba0b4e4907c468d"
+		},
+		{
+			"path": "research/effect_mask_network.py",
+			"bytes": 1151,
+			"sha256": "d780c5abd024c5c58976427e612bba286a092fde9f186578db21ea4c057270b6"
+		},
+		{
+			"path": "research/effect_parsing_sequence.py",
+			"bytes": 1707,
+			"sha256": "6b8704288d17fdfd8e4e3db4e23e5ab3bb6cb5228152d6ef9344292ed436213c"
+		},
+		{
+			"path": "research/effect_segment_worker.py",
+			"bytes": 7192,
+			"sha256": "a8f2eab23a7d32eab3ea952b4b10692214d658d52d37a11a599a801453e79646"
+		},
+		{
+			"path": "research/tests/test_effect_parsing_sequence.py",
+			"bytes": 3567,
+			"sha256": "2e0ff87f912c5be2cbf0ac3d8617567faec717c175077c8dbb8fc257955a55c8"
+		},
+		{
+			"path": "research/tests/test_effect_segment_worker.py",
+			"bytes": 7272,
+			"sha256": "7c0e56fdff66dc64668af2d767256e69934763c8a89873206bb23ecbbdc10af8"
+		},
+		{
+			"path": "research/effect_light_flow.py",
+			"bytes": 5549,
+			"sha256": "d0791e88d0916fb1df004806fb7d382d9ac73c05f8f53b1584d86cf7be299a40"
+		},
+		{
+			"path": "research/effect_light_sequence.py",
+			"bytes": 3957,
+			"sha256": "7e53096b7b288e6d83d1ac4184b6a3da5ef6cbd5a72d813a25f99ee3590722a8"
+		},
+		{
+			"path": "research/tests/test_effect_light_flow.py",
+			"bytes": 3526,
+			"sha256": "15be21a221580ebd4c1b611ee99718dacdafa1d27155aa6bf7cde17d2d40dc0c"
+		},
+		{
+			"path": "research/tests/test_effect_light_sequence.py",
+			"bytes": 4407,
+			"sha256": "ec3c114f1d12dda604c2c0c2f3a8cad46a3b3e6a69c6fcdf7041f866d82d80eb"
+		},
+		{
+			"path": "research/tests/test_effect_lighting_kernel.py",
+			"bytes": 3361,
+			"sha256": "c49b9cafa3e29400eecf355b644df3ee5cce6a189b071c81e352bbcd4db83428"
+		},
+		{
+			"path": "research/effect_baoman.py",
+			"bytes": 2788,
+			"sha256": "a6ad6f2b3bb58dfc570d55242292abc2578e86d273645be3b94aaf2837371971"
+		},
+		{
+			"path": "research/effect_portrait_attributes.py",
+			"bytes": 4752,
+			"sha256": "5612350de0d16dabccf28d89851b7dd221d48aed2fad7f4a93a5c66982485616"
+		},
+		{
+			"path": "research/effect_portrait_flow.py",
+			"bytes": 8302,
+			"sha256": "ee5f18064184e8972a6dd3c406520d77dc4a74e8aeaa5db9bb624ea814ca31ad"
+		},
+		{
+			"path": "research/effect_style_session.py",
+			"bytes": 2871,
+			"sha256": "5c8a56ff02418167a624c560ac19b1ac4616a809b6159d2fe53a82c6d089b116"
+		},
+		{
+			"path": "research/tests/test_effect_portrait_attributes.py",
+			"bytes": 4582,
+			"sha256": "87a1f63f3769407ffa51964b7be91f59014461c4b52b4e7a2044e910be563633"
+		},
+		{
+			"path": "research/tests/test_effect_portrait_flow.py",
+			"bytes": 8486,
+			"sha256": "f0c3e25fd9444e46a495c8074f01251288f3f6a1c0a2c295c11c18d87aea08fb"
+		},
+		{
+			"path": "research/tests/test_effect_style_session.py",
+			"bytes": 6163,
+			"sha256": "14f487da3814f31d2c107c6e4beabcd21755396459a0e0577b687c8e56750bb6"
+		},
+		{
+			"path": "research/effect_doodle_worker.py",
+			"bytes": 9123,
+			"sha256": "0a873391b3dfc433c5e012fdfde835cee22b3535dde6dc6afb5fad987f59bba1"
+		},
+		{
+			"path": "research/tests/test_effect_doodle_worker.py",
+			"bytes": 4570,
+			"sha256": "cd839d2f9f33404feaeae34956a8388dbc5866294ad9e71697ca835c672889fd"
 		}
 	],
 	"importPatches": [
@@ -4322,6 +4447,86 @@
 				"research/tests/test_effect_depth_worker.py"
 			],
 			"reason": "Re-normalize the recurrent plane for the autofocus pass without changing the portrait gradient input."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_mesh.py",
+				"research/effect_fitting.py",
+				"research/facefitting1256_geometry.py",
+				"research/facefitting1256_solver.py",
+				"research/effect_expression.py",
+				"research/effect_iris.py",
+				"research/tests/test_effect_expression.py"
+			],
+			"reason": "Add synchronized expression and iris surfaces for tracked video effects"
+		},
+		{
+			"files": [
+				"research/effect_motion_worker.py",
+				"research/tests/test_effect_motion_worker.py"
+			],
+			"reason": "Estimate inter-frame motion and reset independent effect history at cuts"
+		},
+		{
+			"files": [
+				"research/alignment_sampling.py",
+				"research/alignment_transform.py",
+				"research/features_geometry.py",
+				"research/tests/test_features_geometry.py",
+				"research/effect_expression_head.py"
+			],
+			"reason": "Use acquisition landmarks on partial faces and share expression camera projections"
+		},
+		{
+			"files": [
+				"research/algorithm_frame.py",
+				"research/filter_portrait.py",
+				"research/filter_scene_worker.py",
+				"research/tests/test_algorithm_frame.py",
+				"research/tests/test_filter_scene_worker.py"
+			],
+			"reason": "Match byte rounding and downsampling for optical flow, portrait tracking and scene normals"
+		},
+		{
+			"files": [
+				"research/effect_depth_worker.py",
+				"research/effect_mask_network.py",
+				"research/effect_parsing_sequence.py",
+				"research/effect_segment_worker.py",
+				"research/tests/test_effect_parsing_sequence.py",
+				"research/tests/test_effect_segment_worker.py"
+			],
+			"reason": "Reuse segmentation, depth and human parsing across lighting, hair and particle effects"
+		},
+		{
+			"files": [
+				"research/effect_light_flow.py",
+				"research/effect_light_sequence.py",
+				"research/tests/test_effect_light_flow.py",
+				"research/tests/test_effect_light_sequence.py",
+				"research/tests/test_effect_lighting_kernel.py"
+			],
+			"reason": "Track light masks across frames and test the optional native flow kernel"
+		},
+		{
+			"files": [
+				"research/effect_baoman.py",
+				"research/effect_portrait_attributes.py",
+				"research/effect_portrait_flow.py",
+				"research/effect_style_session.py",
+				"research/tests/test_effect_portrait_attributes.py",
+				"research/tests/test_effect_portrait_flow.py",
+				"research/tests/test_effect_style_session.py"
+			],
+			"reason": "Drive portrait transfer with tracked style selection and Core ML or CPU sessions"
+		},
+		{
+			"files": [
+				"research/effect_doodle_worker.py",
+				"research/tests/test_effect_doodle_worker.py"
+			],
+			"reason": "Run doodle inference in the independent effect worker"
 		}
 	],
 	"sourceWorkingTreeStatus": [
