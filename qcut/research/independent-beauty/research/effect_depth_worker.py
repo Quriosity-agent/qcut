@@ -53,7 +53,8 @@ def load_network(*, path, width, height):
 
 
 class DepthTracker:
-    def __init__(self, *, size, predict):
+    def __init__(self, *, size, predict, normalize=False):
+        self.normalize = normalize
         self.size = size
         self.predict = predict
         self.grid = np.indices(size[::-1], np.float32)[::-1].transpose(1, 2, 0)
@@ -83,16 +84,20 @@ class DepthTracker:
                               borderMode=cv2.BORDER_REPLICATE)
             current = cv2.addWeighted(prior, .8, current, .2, 0)
         self.previous_gray, self.previous = gray, current
+        if self.normalize:
+            return cv2.normalize(current, None, 0, 255, cv2.NORM_MINMAX, cv2.CV_8U).tobytes()
         return (current.clip(0, 1) * 255).astype(np.uint8).tobytes()
 
 
 def main():
-    path, w, h = sys.argv[1:]
+    path, w, h, *flags = sys.argv[1:]
+    if flags and flags != ["--normalize"]:
+        raise ValueError("invalid scene depth option")
     width, height = int(w), int(h)
     cv2.setNumThreads(1)
     size = depth_layout(width=width, height=height)
     network = load_network(path=Path(path), width=size[0], height=size[1])
-    reader = DepthTracker(size=size, predict=network)
+    reader = DepthTracker(size=size, predict=network, normalize=bool(flags))
     serve(source=sys.stdin.buffer, sink=sys.stdout.buffer, width=width, height=height,
           detect=reader, managed=True, encode=lambda response: response)
 
