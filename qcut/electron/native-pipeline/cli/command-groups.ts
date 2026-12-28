@@ -23,7 +23,8 @@ export const COMMAND_GROUPS: CommandGroup[] = [
 	{
 		name: "studio",
 		label: "AI Studio",
-		description: "Control the cloud canvas visible in QCut Desktop via wzrd",
+		description:
+			"Control AI Studio and sync cloud media into the open QCut project",
 		actions: {
 			open: "editor:studio:open",
 			current: "editor:studio:current",
@@ -34,6 +35,12 @@ export const COMMAND_GROUPS: CommandGroup[] = [
 			"node connect": "editor:studio:node-connect",
 			run: "editor:studio:run",
 			import: "editor:studio:import",
+			"sync bind": "editor:studio:sync-bind",
+			"sync status": "editor:studio:sync-status",
+			"sync now": "editor:studio:sync-now",
+			"sync pause": "editor:studio:sync-pause",
+			"sync resume": "editor:studio:sync-resume",
+			"sync unbind": "editor:studio:sync-unbind",
 		},
 	},
 	{
@@ -310,8 +317,11 @@ export function resolveCommandGroup(argv: string[]): {
 		return { command: `editor:${actionName}`, remainingArgs: rest };
 	}
 
-	if (groupName === "studio" && actionName === "node") {
-		const command = group.actions[`node ${rest[0]}`];
+	if (
+		groupName === "studio" &&
+		(actionName === "node" || actionName === "sync")
+	) {
+		const command = group.actions[`${actionName} ${rest[0]}`];
 		return command ? { command, remainingArgs: rest.slice(1) } : null;
 	}
 	const command = group.actions[actionName];
