@@ -176,6 +176,23 @@ describe("model registry", () => {
 			sha256: entry.sha256,
 		});
 	});
+	it("pins the 66-landmark basis separately from the 68-landmark pack", () => {
+		const entries = packEntries({ feature: "effect-expression" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("effect-expression-v1.npz");
+		expect(entry.member).toBe("");
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-expression-v1.0.0",
+			bytes: 467916,
+			sha256: entry.sha256,
+		});
+		expect(packEntries({ feature: "effect-fitting" })).not.toContainEqual(
+			entry
+		);
+	});
 	it("pins the relative depth package without including the source runtime", () => {
 		const entries = packEntries({ feature: "effect-depth" });
 		expect(entries).toHaveLength(1);
@@ -263,7 +280,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(23);
+		expect(assets.size).toBe(24);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
