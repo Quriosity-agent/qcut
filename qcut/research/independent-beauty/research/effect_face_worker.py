@@ -312,10 +312,10 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
           encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False, panel_mesh=None,
           head_segment=False):
     count = 2 if multi_face and not primary_camera else 1
-    if panel:
+    if panel and (not (multi_face and managed and lumi) or track_ids or primary_camera or encode is not None):
+        raise ValueError("incompatible panel capture")
+    if panel or (primary_camera and panel_mesh is not None):
         from body_face_slots import FACE_SLOT_COUNT
-        if not (multi_face and managed and lumi) or track_ids or primary_camera or encode is not None:
-            raise ValueError("incompatible panel capture")
         count = FACE_SLOT_COUNT
     if primary_camera and (not multi_face or camera is None or track_ids):
         raise ValueError("a primary pose requires paired camera capture")
@@ -520,7 +520,7 @@ def main():
             if flags[10:11] != ["--face-camera"]:
                 raise ValueError("missing makeup scene and camera")
             from effect_panel_mesh import prepare_panel_mesh
-            makeup_mesh = prepare_panel_mesh(root=root, flags=["--panel-mesh", *flags[8:10]], slots=1)
+            makeup_mesh = prepare_panel_mesh(root=root, flags=["--panel-mesh", *flags[8:10]], makeup=True)
             flags = flags[:7] + ["--makeup-surfaces"] + flags[10:]
         mesh_root, primary_camera, scene, surface = detail_layout(flags=flags)
         if booth:
