@@ -155,7 +155,7 @@ export function liquifyPass({
 }: Layout & {
 	source?: number;
 	surface?: number;
-	slots?: 2 | 3;
+	slots?: 1 | 2 | 3;
 	graph: ReturnType<typeof layerGraph>;
 	indices: Uint16Array;
 	triples: Uint16Array;
@@ -192,7 +192,9 @@ export function liquifyPass({
 		const subjects =
 			slots === 3
 				? panelSubjects({ sample, width, height }).slice(0, slots)
-				: [sample, sample?.secondary];
+				: slots === 1
+					? [sample]
+					: [sample, sample?.secondary];
 		for (const face of subjects) {
 			if (!face) break;
 			both.set(
