@@ -110,7 +110,7 @@ def arrange(empty, table, seed):
         gx, gy, gw, gh = box
         collection = table['groups'][group]
         ident, sh, sw = collection['stickers'][choose(collection['order'])]
-        matrix = cv2.getRotationMatrix2D((sw/2, sh/2), choose(table['turns'][turn]), 1)
+        matrix = cv2.getRotationMatrix2D((sw//2, sh//2), choose(table['turns'][turn]), 1)
         co, si = abs(matrix[0, 0]), abs(matrix[0, 1])
         a, b = nearest(sw*co+sh*si), nearest(sh*co+sw*si)
         tw, th = nearest(gw*scale), nearest(gh*scale)
@@ -132,7 +132,8 @@ def arrange(empty, table, seed):
         if turn != 0 and not entries:
             empty[int(y):int(y)+th, int(x):int(x)+tw] = 0
         else:
-            cv2.fillPoly(empty, [quad.astype('int32')], 0)
+            # OpenCV rounds Point2f to Point before testing the next empty cell.
+            cv2.fillPoly(empty, [np.rint(quad).astype('int32')], 0)
         entries.append([ident, *(quad/[w, h]).ravel()])
 
     top = cv2.boundingRect(255-empty)[1]
