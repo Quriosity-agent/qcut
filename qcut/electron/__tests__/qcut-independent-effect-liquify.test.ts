@@ -211,6 +211,26 @@ describe("portable liquify materials", () => {
 			})
 		).toThrow();
 	});
+	it("restricts a single distortion to the first published face", () => {
+		const graph = layerGraph({ width, height });
+		const { encode } = liquifyPass({
+			graph,
+			width,
+			height,
+			slots: 1,
+			...liquifyScene({ bytes: fixture() }),
+			triples: subdivision({ bytes: topology() }),
+		});
+		const first = face();
+		const second = face({ dx: 20 });
+		const one = encode({ sample: first });
+		const pair = encode({
+			sample: { ...first, secondary: second, peers: [second] },
+		});
+		expect(graph.passes).toHaveLength(1);
+		expect(pair.equals(one)).toBe(true);
+		expect(one.length).toBe(liquifySurface.width * 2 * 4);
+	});
 	it("clears the second person and the empty frame independently", () => {
 		const graph = layerGraph({ width, height });
 		const { encode } = liquifyPass({
