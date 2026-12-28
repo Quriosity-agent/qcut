@@ -176,6 +176,20 @@ describe("model registry", () => {
 			sha256: entry.sha256,
 		});
 	});
+	it("pins the relative depth package without including the source runtime", () => {
+		const entries = packEntries({ feature: "effect-depth" });
+		expect(entries).toHaveLength(1);
+		const [entry] = entries;
+		expect(artifactName({ entry })).toBe("effect-depth-v1.npz");
+		expect(entry.member).toBe("");
+		expect(
+			registry.assets.find(({ name }) => name === entry.asset)
+		).toMatchObject({
+			tag: "effect-depth-v1.0.0",
+			bytes: 1106724,
+			sha256: entry.sha256,
+		});
+	});
 	it("keeps head mask inference and alignment together", () => {
 		const entries = packEntries({ feature: "effect-head" });
 		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
@@ -249,7 +263,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(22);
+		expect(assets.size).toBe(23);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
