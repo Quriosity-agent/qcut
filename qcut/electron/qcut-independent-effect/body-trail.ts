@@ -1,3 +1,5 @@
+import type { BODY_NEON } from "./body-neon-presets.js";
+import { neonGraph } from "./body-neon.js";
 import type { BodyPose } from "./effect-pose.js";
 import { layerGraph } from "./layer-composition.js";
 import { withFeedback } from "./portrait-feedback.js";
@@ -10,15 +12,64 @@ export function bodyTrailGraph({
 	height,
 	profile,
 	readPose,
+	values = [],
 	shaders,
 }: {
 	width: number;
 	height: number;
-	profile: (typeof BODY_TRAILS)[number];
+	profile: (typeof BODY_TRAILS)[number] | (typeof BODY_NEON)[number];
+	values?: readonly (number | undefined)[];
 	readPose?: () => BodyPose | null;
 	shaders: readonly Buffer[];
 }) {
 	const graph = layerGraph({ width, height });
+	const notes = profile.sheet === "notes",
+		stars = profile.sheet === "stars";
+	const w = notes ? Math.max(1, Math.floor(width / 4)) : 180;
+	const h = notes ? Math.max(1, Math.floor(height / 4)) : 320;
+	function blur({
+		input,
+		radius,
+		output,
+	}: {
+		input: number;
+		radius: number;
+		output?: { width: number; height: number };
+	}) {
+		const source = fragment({
+			bytes: shaders[profile.sheet === "neon" ? 2 : 3],
+		});
+		let layer = input;
+		for (const direction of [
+			[1, 0],
+			[0, 1],
+		]) {
+			layer = graph.stage({
+				...(direction[1] && output ? output : { width: w, height: h }),
+				source,
+				inputs: { u_InputTex: layer },
+				uniforms: {
+					u_ScreenParams: [w, h],
+					u_Direction: direction,
+					u_BlurSize: radius,
+					u_DelayFactor: 0.9,
+				},
+			});
+		}
+		return layer;
+	}
+	if (profile.sheet === "neon") {
+		const source = neonGraph({
+			graph,
+			width,
+			height,
+			values,
+			readPose,
+			shaders,
+			blur,
+		});
+		return withFeedback({ graph, history: [{ source, depth: 1, stride: 1 }] });
+	}
 	const { strip, sprites, active, keep } = trailMeshes({
 		graph,
 		aspect: width / height,
@@ -40,32 +91,6 @@ export function bodyTrailGraph({
 		clock: () => [Number(keep()), active() ? 0.3 : 0],
 	});
 
-	const notes = profile.sheet === "notes",
-		stars = profile.sheet === "stars";
-	const w = notes ? Math.max(1, Math.floor(width / 4)) : 180;
-	const h = notes ? Math.max(1, Math.floor(height / 4)) : 320;
-	function blur({ input, radius }: { input: number; radius: number }) {
-		const source = fragment({ bytes: shaders[3] });
-		let layer = input;
-		for (const direction of [
-			[1, 0],
-			[0, 1],
-		]) {
-			layer = graph.stage({
-				width: w,
-				height: h,
-				source,
-				inputs: { u_InputTex: layer },
-				uniforms: {
-					u_ScreenParams: [w, h],
-					u_Direction: direction,
-					u_BlurSize: radius,
-					u_DelayFactor: 0.9,
-				},
-			});
-		}
-		return layer;
-	}
 	function lights() {
 		const base = sprites({ base: feedback });
 		const inner = blur({ input: base, radius: 1 });
