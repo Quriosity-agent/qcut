@@ -1,3 +1,4 @@
+import { coatVertex } from "../qcut-independent-effect/face-festive-fur.js";
 import { describe, expect, it } from "vitest";
 import {
 	decodeExpressionCamera,
@@ -80,6 +81,17 @@ describe("festive capture", () => {
 			u_FurThickness: 0.41,
 		});
 		expect(() => rigLighting({ material, keys: ["FurThickness_B"] })).toThrow();
+	});
+	it("decodes the position-bound color on both hat shells and leaves the ears on normals", () => {
+		const hat = coatVertex({ rows: 174, viewZ: 41.9002, trim: true });
+		expect(hat).toContain("encoded=p.xyz*2.-1.");
+		expect(hat).toContain("dot(encoded,encoded)>0.");
+		expect(hat).toContain("normalize(normalMatrix*encoded)");
+		expect(hat).toContain("normalize(mix(n,axis,u_ColorDirFactor))");
+		expect(hat).not.toContain("coatIndex==0?u_ColorDirFactor");
+		const ears = coatVertex({ rows: 24 });
+		expect(ears).toContain("vec3 direction=n;");
+		expect(ears).not.toContain("normalMatrix*encoded");
 	});
 	it("switches the hat and its ornaments at the five authored color stops", () => {
 		expect(
