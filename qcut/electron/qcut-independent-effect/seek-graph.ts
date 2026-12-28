@@ -51,6 +51,7 @@ export interface Stage {
 		| "black"
 		| "transparent"
 		| "transparent-premultiplied"
+		| "transparent-additive"
 		| "transparent-replace"
 		| "transparent-msaa2"
 		| "transparent-msaa4"
