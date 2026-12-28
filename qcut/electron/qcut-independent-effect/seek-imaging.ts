@@ -93,7 +93,7 @@ function verticalFlash({
 		},
 	};
 }
-function guidedSharpen({ width, height, values, shaders }: GraphInputs) {
+export function guidedSharpen({ width, height, values, shaders }: GraphInputs) {
 	const [blur = 0, sharp = 0.3, size = 0.12, range = 1, filter = 0.7] = values;
 	const sources = shaders.map((bytes) => esFragment({ bytes }));
 	const passes: Stage[] = [];
