@@ -38,9 +38,11 @@ def packet(*, result, width, height, camera=None):
     return values.tobytes() + transform.tobytes()
 
 
-def effect_algorithm_size(*, width, height, lumi=False, multi_face=False, portrait=False):
+def effect_algorithm_size(*, width, height, lumi=False, multi_face=False, portrait=False, head_segment=False):
     # Paired captures rotate the declared blit to match the canvas.
     min_width, min_height = (360, 640) if lumi else (128, 224)
+    if head_segment:
+        min_width = min_height = 720
     if portrait:
         min_width, min_height = 240, 467
     if multi_face and width > height:
@@ -109,7 +111,7 @@ def defer_camera(*, heads):
 
 def reader(*, root, width, height, timeline=False, lumi=False, continuous_detection=False, multi_face=False,
            prepared=None, warm_camera=False, model_root=None, detail_root=None, portrait=False, mesh_root=None, eyes=False,
-           lumi_fill=False, single_face=False, base_alignment=False, panel=False):
+           lumi_fill=False, single_face=False, base_alignment=False, panel=False, head_segment=False):
     from algorithm_frame import resize_rgba
     from body_face_metadata import FaceMetadata
     from body_face_slots import BodyFaceSlot
@@ -176,7 +178,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     class EffectSequence(BodyVideoFaceSequence):
         slot_class = EffectSlot
         # The package limit applies to ranked SSD boxes before seed rejection.
-        face_capacity = 1 if single_face else BodyVideoFaceSequence.face_capacity
+        face_capacity = 1 if single_face or head_segment else BodyVideoFaceSequence.face_capacity
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
         continuous_detection = continuous_capture
@@ -201,7 +203,8 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
             self.detector, self.models = prepared or capture_models(root=model_root or root)
 
     sequence = EffectSequence(runtime=root.parent)
-    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face, portrait=portrait)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face,
+                                 portrait=portrait, head_segment=head_segment)
 
     cold = warm_camera and prepared is None
     pending = None
@@ -297,7 +300,8 @@ def track_header(subjects):
 
 
 def serve(*, source, sink, width, height, detect, camera=None, managed=False, lumi=False, multi_face=False,
-          encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False, panel_mesh=None):
+          encode=None, track_ids=False, portrait=False, primary_camera=False, panel=False, panel_mesh=None,
+          head_segment=False):
     count = 2 if multi_face and not primary_camera else 1
     if panel:
         from body_face_slots import FACE_SLOT_COUNT
@@ -310,7 +314,8 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
         raise ValueError("tracked identifiers require the two-face landmark protocol")
     cameras = {}
     previous = None
-    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face, portrait=portrait)
+    size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face,
+                                 portrait=portrait, head_segment=head_segment)
     while True:
         command = source.read(1) if managed else b'F'
         if not command:
