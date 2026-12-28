@@ -1,3 +1,4 @@
+import { needsMakeupStyles } from "./makeup-style-stream.js";
 import { portraitModel } from "../qcut-independent-filter/portrait-model.js";
 import { startPortraitFlow } from "./portrait-transfer-stream.js";
 import { startHeadBlush } from "./blush-stream.js";
@@ -407,6 +408,7 @@ export function openVisionSession({
 			face = startExpression({
 				...options,
 				legacy: true,
+				styles: needsMakeupStyles({ profile }),
 				projection: profile.projection,
 				overlayProjection: profile.overlayProjection,
 				cameraLibrary,
@@ -422,7 +424,10 @@ export function openVisionSession({
 				cameraLibrary,
 			});
 		else if (profile.kind === "face-gloss" || profile.kind === "face-look")
-			face = startExpression(options);
+			face = startExpression({
+				...options,
+				styles: needsMakeupStyles({ profile }),
+			});
 		else if (profile.kind === "face-fit-layers")
 			face = startFitCamera({ ...options, cameraLibrary });
 		else if (profile.kind === "face-dense")
