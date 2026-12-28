@@ -190,13 +190,13 @@ describe("Local Models menu", () => {
 		}
 	);
 	it.skipIf(!mac)(
-		"installs the scene matte alongside relative depth",
+		"installs the scene matte and face autofocus dependencies with relative depth",
 		async () => {
 			await menu().click("Install Scene Depth for Effects");
 			expect(mock.ensure.mock.calls).toEqual(
-				["filter-scenes", "effect-depth"].map((feature) => [
-					{ feature, offline: false, checkOnly: false },
-				])
+				["filter-scenes", "effect-face", "effect-detail", "effect-depth"].map(
+					(feature) => [{ feature, offline: false, checkOnly: false }]
+				)
 			);
 			expect(mock.runtime).toHaveBeenCalledOnce();
 			expect(mock.notify).toHaveBeenCalledOnce();
