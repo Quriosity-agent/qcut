@@ -1,3 +1,4 @@
+import { styleCapture } from "./makeup-style-stream.js";
 import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
 import {
 	panelMeshBytes,
@@ -156,11 +157,14 @@ export function startExpressionSticker({
 	}
 	return startCapture({
 		...options,
-		resolved,
 		detail: true,
 		mesh: true,
 		projection: "vertical",
-		packetSize: offset + panelMeshBytes,
-		decode,
+		...styleCapture({
+			enabled: true,
+			resolved,
+			packetSize: offset + panelMeshBytes,
+			decode,
+		}),
 	});
 }
