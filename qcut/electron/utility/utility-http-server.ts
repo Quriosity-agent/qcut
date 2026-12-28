@@ -732,6 +732,14 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	// ==========================================================================
 	registerStudioRoutes(router, {
 		sync: (request) => requestFromMain("studio:sync", { ...request }),
+		// A first listing hashes the local library. End before the socket's
+		// 408 so that the route's own error is the answer.
+		assets: (request) =>
+			requestFromMain(
+				"studio:assets",
+				{ ...request },
+				{ timeoutMs: REQUEST_TIMEOUT_MS - 5000 }
+			),
 		current: () => requestFromMain("studio:current", {}),
 		open: (options) =>
 			requestFromMain("studio:open", options, { timeoutMs: 25_000 }),

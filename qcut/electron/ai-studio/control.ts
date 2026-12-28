@@ -1,6 +1,8 @@
 import type { BrowserWindow } from "electron";
 import {
 	SYNC_ACTIONS,
+	type StudioAssetList,
+	type StudioAssetsRequest,
 	type StudioContext,
 	type StudioSyncRequest,
 	type StudioSyncState,
@@ -63,6 +65,7 @@ interface StudioController {
 	current(): StudioContext;
 	open(options: { cloudProjectId?: string }): Promise<StudioContext>;
 	sync(request: StudioSyncRequest): StudioSyncState;
+	assets(request: StudioAssetsRequest): Promise<StudioAssetList>;
 }
 
 // BrowserWindow.getAllWindows()[0] may be a sign-in popup, not the editor.

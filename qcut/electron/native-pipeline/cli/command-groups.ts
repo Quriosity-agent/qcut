@@ -41,6 +41,8 @@ export const COMMAND_GROUPS: CommandGroup[] = [
 			"sync pause": "editor:studio:sync-pause",
 			"sync resume": "editor:studio:sync-resume",
 			"sync unbind": "editor:studio:sync-unbind",
+			"assets list": "editor:studio:assets-list",
+			"assets select": "editor:studio:assets-select",
 		},
 	},
 	{
@@ -277,6 +279,18 @@ export const COMMAND_GROUPS: CommandGroup[] = [
 /** Set of group names for fast lookup. */
 const GROUP_NAMES = new Set(COMMAND_GROUPS.map((g) => g.name));
 
+/** True for the first word of a two-word action, e.g. `studio sync <action>`. */
+export function hasNestedActions({
+	groupName,
+	actionName,
+}: {
+	groupName: string;
+	actionName: string | undefined;
+}): boolean {
+	const actions = getCommandGroup(groupName)?.actions ?? {};
+	return Object.keys(actions).some((key) => key.startsWith(`${actionName} `));
+}
+
 /**
  * Resolve a group+action pair to an internal command name.
  *
@@ -317,10 +331,7 @@ export function resolveCommandGroup(argv: string[]): {
 		return { command: `editor:${actionName}`, remainingArgs: rest };
 	}
 
-	if (
-		groupName === "studio" &&
-		(actionName === "node" || actionName === "sync")
-	) {
+	if (hasNestedActions({ groupName, actionName })) {
 		const command = group.actions[`${actionName} ${rest[0]}`];
 		return command ? { command, remainingArgs: rest.slice(1) } : null;
 	}

@@ -55,6 +55,7 @@ import {
 	resolveCommandGroup,
 	isCommandGroup,
 	getCommandGroup,
+	hasNestedActions,
 } from "./command-groups.js";
 import { warnIfDeprecated } from "./aliases.js";
 import {
@@ -130,7 +131,7 @@ function parseIntegerCliNumber({
 export function parseCliArgs(argv: string[]): CLIRunOptions {
 	if (
 		argv[0] === "studio" &&
-		(argv[1] === "node" || argv[1] === "sync") &&
+		hasNestedActions({ groupName: argv[0], actionName: argv[1] }) &&
 		(!argv[2] || argv[2].startsWith("-"))
 	) {
 		argv = ["studio", ...argv.slice(2)];
@@ -422,6 +423,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"no-references": { type: "boolean", default: false },
 			"project-id": { type: "string" },
 			"cloud-project-id": { type: "string" },
+			"asset-id": { type: "string" },
 			node: { type: "string" },
 			kind: { type: "string" },
 			label: { type: "string" },
@@ -1061,6 +1063,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			(values["project-id"] as string | undefined) ??
 			(values.project as string | undefined),
 		cloudProjectId: values["cloud-project-id"] as string | undefined,
+		assetId: values["asset-id"] as string | undefined,
 		node: values.node as string | undefined,
 		kind: values.kind as string | undefined,
 		label: values.label as string | undefined,

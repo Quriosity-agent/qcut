@@ -31,6 +31,7 @@ import { Switch } from "@/components/ui/switch";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useProjectStore } from "@/stores/project-store";
+import { StudioAssets } from "./studio-assets";
 
 // Keep the editor's playback shortcuts out of the dialog. Native buttons
 // still synthesize exactly one click for keyboard activation.
@@ -212,6 +213,17 @@ function SyncDialog({
 	}
 
 	const working = state?.status === "syncing";
+	// Hold the previous key while a pass runs, so the asset list reloads once
+	// when it settles. A failed pass keeps lastSync but has a new syncId.
+	const settled = `${state?.lastSync ?? ""}:${state?.syncId ?? ""}`;
+	const [refreshKey, setRefreshKey] = useState(settled);
+	if (!working && refreshKey !== settled) setRefreshKey(settled);
+	// The sync state only has a title after a sync in this session.
+	const [listed, setListed] =
+		useState<Pick<StudioSyncState, "cloudProjectId" | "title">>();
+	const canvasTitle =
+		(listed?.cloudProjectId === state?.cloudProjectId && listed?.title) ||
+		state?.title;
 	const problem = state?.status === "error" || state?.status === "partial";
 	const Icon = working
 		? Loader2
@@ -264,15 +276,15 @@ function SyncDialog({
 						event.target.querySelector<HTMLElement>("input, button")?.focus();
 				}}
 			>
-				<div className="grid gap-4 min-w-0 p-5 max-h-[85vh] overflow-y-auto">
+				<div className="grid grid-cols-1 gap-4 min-w-0 p-5 max-h-[85vh] overflow-y-auto">
 					<DialogHeader>
 						<DialogTitle className="flex gap-2 items-center text-base pr-5">
 							<CloudDownload className="size-4" aria-hidden />
 							{t("studioSync.title")}
 						</DialogTitle>
-						<DialogDescription className="truncate" title={state?.title}>
+						<DialogDescription className="truncate" title={canvasTitle}>
 							{state?.cloudProjectId
-								? state.title || state.cloudProjectId
+								? canvasTitle || state.cloudProjectId
 								: t("studioSync.pick")}
 						</DialogDescription>
 					</DialogHeader>
@@ -285,6 +297,7 @@ function SyncDialog({
 									disabled={busy}
 									aria-label={t("studioSync.auto")}
 									data-testid="studio-sync-auto"
+									onKeyDown={keepActivationLocal}
 									onCheckedChange={(value) =>
 										command({ action: value ? "resume" : "pause" })
 									}
@@ -374,6 +387,18 @@ function SyncDialog({
 						<p role="alert" className="text-sm text-destructive">
 							{error || message}
 						</p>
+					)}
+					{state?.cloudProjectId && (
+						<StudioAssets
+							key={state.cloudProjectId}
+							studio={studio}
+							projectId={projectId}
+							cloudProjectId={state.cloudProjectId}
+							refreshKey={refreshKey}
+							onTitle={(title) =>
+								setListed({ cloudProjectId: state.cloudProjectId, title })
+							}
+						/>
 					)}
 				</div>
 			</DialogContent>

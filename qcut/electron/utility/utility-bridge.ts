@@ -13,6 +13,7 @@
 
 import type { PointerBatchRequest } from "../types/claude-pointer-batch.js";
 import { getLastUpdate } from "../update-history.js";
+import { parseAssetsRequest } from "../ai-studio/asset-request.js";
 import { findStudio, parseSyncRequest } from "../ai-studio/control.js";
 import { handleUpdateControlRequest } from "../update-control.js";
 import {
@@ -982,6 +983,10 @@ async function handleWindowRequest({
 		case "studio:sync":
 			return findStudio({ windows: BrowserWindow.getAllWindows() }).sync(
 				parseSyncRequest(data)
+			);
+		case "studio:assets":
+			return findStudio({ windows: BrowserWindow.getAllWindows() }).assets(
+				parseAssetsRequest(data)
 			);
 		case "studio:current":
 			return findStudio({ windows: BrowserWindow.getAllWindows() }).current();

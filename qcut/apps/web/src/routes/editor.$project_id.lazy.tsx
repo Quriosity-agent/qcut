@@ -6,6 +6,7 @@ import { usePanelStore } from "@/stores/editor/panel-store";
 import { EditorProvider } from "@/components/editor-provider";
 import { AgentPointerOverlay } from "@/components/editor/agent-pointer-overlay";
 import { useProjectStore, NotFoundError } from "@/stores/project-store";
+import { readStudioLibrary } from "@/lib/project/studio-library";
 import { usePlaybackControls } from "@/hooks/timeline/use-playback-controls";
 import { useSaveOnVisibilityChange } from "@/hooks/use-save-on-visibility-change";
 import { useRefreshChangedMedia } from "@/hooks/media/use-refresh-changed-media";
@@ -71,8 +72,12 @@ function EditorPage() {
 			loadedProjectId !== project_id
 		)
 			return;
+		const stopAnswering = studio.onLibraryRequest?.(readStudioLibrary);
 		studio.setSyncProject(project_id);
-		return () => studio.setSyncProject(null);
+		return () => {
+			studio.setSyncProject(null);
+			stopAnswering?.();
+		};
 	}, [activeProject?.id, loadedProjectId, project_id]);
 
 	// Save timeline when page becomes hidden (tab switch, close, etc.)

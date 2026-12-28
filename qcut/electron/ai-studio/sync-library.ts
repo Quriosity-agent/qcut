@@ -22,19 +22,20 @@ export interface Mirror {
 }
 export type Acknowledge = (item: ClaudeMediaImportedEvent) => Promise<void>;
 
-export async function prepareMirror({
-	root,
-	projectId,
-	cloudProjectId,
-}: Mirror) {
+export function mirrorPaths({ root, projectId, cloudProjectId }: Mirror) {
 	if (!isLocalProjectId(projectId) || !isCloudProjectId(cloudProjectId))
 		throw new Error("Invalid Studio binding");
-	await mkdir(root, { recursive: true });
 	const project = join(root, projectId);
 	const parent = join(project, "ai-studio");
 	const directory = join(parent, cloudProjectId);
 	const media = join(project, "media");
-	for (const path of [project, parent, directory, media]) {
+	return { directory, media, chain: [project, parent, directory, media] };
+}
+
+export async function prepareMirror(mirror: Mirror) {
+	const { directory, media, chain } = mirrorPaths(mirror);
+	await mkdir(mirror.root, { recursive: true });
+	for (const path of chain) {
 		try {
 			await mkdir(path, { mode: 0o700 });
 		} catch (error) {
@@ -46,7 +47,7 @@ export async function prepareMirror({
 	return { directory, media };
 }
 
-interface Entry {
+export interface Entry {
 	file: string;
 	type: ClaudeMediaImportedEvent["type"] | "subtitle" | "document";
 	bytes: number;
@@ -54,7 +55,7 @@ interface Entry {
 	assetId: string;
 }
 
-async function manifest({
+export async function readManifest({
 	directory,
 	cloudProjectId,
 }: {
@@ -76,31 +77,36 @@ async function manifest({
 	}
 	return {
 		title: typeof data.title === "string" ? data.title : undefined,
+		revision: Number.isSafeInteger(data.revision)
+			? (data.revision as number)
+			: undefined,
 		entries: data.files as Entry[],
 	};
 }
 
-async function sourceFile({
+export function hasValidSource({ file, bytes, sha256, assetId }: Entry) {
+	return (
+		typeof file === "string" &&
+		Number.isSafeInteger(bytes) &&
+		bytes > 0 &&
+		isCloudProjectId(assetId) &&
+		typeof sha256 === "string" &&
+		/^[a-f0-9]{64}$/.test(sha256) &&
+		/^(?:media\/)?(?:originals|images|videos|audio|subtitles)\/[^./\\:*?"<>|\x00-\x1f][^/\\:*?"<>|\x00-\x1f]*\.[a-z0-9]+$/.test(
+			file
+		)
+	);
+}
+
+export async function sourceFile({
 	directory,
 	entry,
 }: {
 	directory: string;
 	entry: Entry;
 }) {
-	const { file, bytes, sha256 } = entry;
-	if (
-		typeof file !== "string" ||
-		!Number.isSafeInteger(bytes) ||
-		bytes <= 0 ||
-		!isCloudProjectId(entry.assetId) ||
-		typeof sha256 !== "string" ||
-		!/^[a-f0-9]{64}$/.test(sha256) ||
-		!/^(?:media\/)?(?:originals|images|videos|audio|subtitles)\/[^./\\:*?"<>|\x00-\x1f][^/\\:*?"<>|\x00-\x1f]*\.[a-z0-9]+$/.test(
-			file
-		)
-	) {
-		throw new Error("Invalid Studio file");
-	}
+	if (!hasValidSource(entry)) throw new Error("Invalid Studio file");
+	const { file, bytes } = entry;
 	const components = file.split("/");
 	const name = components.pop();
 	if (!name) throw new Error("Invalid Studio filename");
@@ -117,7 +123,7 @@ async function sourceFile({
 	return path;
 }
 
-async function verify({
+export async function verify({
 	path,
 	entry,
 	signal,
@@ -170,6 +176,33 @@ async function publish({
 	}
 }
 
+/** The part of a library filename that mediaSuffix gives its manifest entry. */
+export function librarySuffix({ name }: { name: string }) {
+	return /-[a-f0-9]{12}\.[a-z0-9]+$/.exec(name)?.[0];
+}
+
+// A repair can change the mirror basename. The suffix only finds a
+// candidate: callers check the full digest before adopting it.
+async function indexMedia({ media }: { media: string }) {
+	const known = new Map<string, string>();
+	for (const name of await readdir(media)) {
+		const suffix = librarySuffix({ name });
+		if (suffix) known.set(suffix, name);
+	}
+	return known;
+}
+
+export function mediaSuffix({ file, sha256 }: Pick<Entry, "file" | "sha256">) {
+	return "-" + sha256.slice(0, 12) + extname(file);
+}
+
+export function libraryType({ file, type }: Pick<Entry, "file" | "type">) {
+	const ext = extname(file);
+	const actual =
+		ext === ".webm" && type === "audio" ? "audio" : getMediaType(ext);
+	return actual && actual === type ? actual : undefined;
+}
+
 async function registerFile({
 	source,
 	media,
@@ -189,15 +222,13 @@ async function registerFile({
 	acknowledge: Acknowledge;
 	signal: AbortSignal;
 }) {
-	const ext = extname(source);
-	const type =
-		ext === ".webm" && entry.type === "audio" ? "audio" : getMediaType(ext);
-	if (!type || type !== entry.type) throw new Error("Unsupported Studio media");
-	const base = basename(source, ext);
+	const type = libraryType(entry);
+	if (!type) throw new Error("Unsupported Studio media");
+	const base = basename(source, extname(source));
 	const shortId = "-" + entry.assetId.slice(0, 8);
 	const label = base.endsWith(shortId) ? base.slice(0, -shortId.length) : base;
 	const stem = Array.from(label).slice(0, 48).join("");
-	const suffix = "-" + entry.sha256.slice(0, 12) + ext;
+	const suffix = mediaSuffix(entry);
 	const name = known.get(suffix) ?? stem + suffix;
 	const path = join(media, name);
 	const cacheKey = entry.sha256 + ":" + path;
@@ -239,18 +270,12 @@ export async function importMirror({
 	signal: AbortSignal;
 }) {
 	const { directory, media } = await prepareMirror(mirror);
-	const { title, entries } = await manifest({
+	const { title, entries } = await readManifest({
 		directory,
 		cloudProjectId: mirror.cloudProjectId,
 	});
 	const seen = new Set<string>();
-	// A repair can change the mirror basename. The suffix only finds a
-	// candidate: registerFile checks the full digest before adopting it.
-	const known = new Map<string, string>();
-	for (const name of await readdir(media)) {
-		const suffix = /-[a-f0-9]{12}\.[a-z0-9]+$/.exec(name)?.[0];
-		if (suffix) known.set(suffix, name);
-	}
+	const known = await indexMedia({ media });
 	let imported = 0;
 	let sidecars = 0;
 	let issues = 0;

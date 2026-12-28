@@ -424,6 +424,8 @@ export function startClaudeHTTPServer(
 	registerStudioRoutes(router, {
 		sync: async (request) =>
 			findStudio({ windows: BrowserWindow.getAllWindows() }).sync(request),
+		assets: async (request) =>
+			findStudio({ windows: BrowserWindow.getAllWindows() }).assets(request),
 		current: async () =>
 			findStudio({ windows: BrowserWindow.getAllWindows() }).current(),
 		open: (options) =>

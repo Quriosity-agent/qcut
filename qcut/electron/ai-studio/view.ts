@@ -200,7 +200,7 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 		window,
 		controller: {
 			current,
-			sync: attachStudioSync({ window }),
+			...attachStudioSync({ window }),
 			async open({ cloudProjectId }) {
 				const url = cloudProjectId ? canvasUrl({ cloudProjectId }) : undefined;
 				if (opening)

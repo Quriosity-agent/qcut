@@ -28,8 +28,12 @@ import {
 } from "electron";
 import type { AudioSettings } from "./ffmpeg/audio-settings";
 import {
+	STUDIO_ASSETS,
+	STUDIO_ASSETS_CHANGED,
 	STUDIO_CANVASES,
 	STUDIO_COMMAND,
+	STUDIO_LIBRARY,
+	STUDIO_LIBRARY_RESPONSE,
 	STUDIO_OPEN,
 	STUDIO_STATE,
 	STUDIO_SYNC,
@@ -37,6 +41,7 @@ import {
 	STUDIO_SYNC_PROJECT,
 	STUDIO_SYNC_STATE,
 	STUDIO_TOOLBAR_HEIGHT,
+	type StudioAssetsScope,
 	type StudioState,
 	type StudioSyncState,
 } from "./ai-studio/contract";
@@ -245,6 +250,31 @@ const electronAPI: ElectronAPI & Record<string, unknown> = {
 		listCanvases: () => ipcRenderer.invoke(STUDIO_CANVASES),
 		openSyncFolder: (id) => ipcRenderer.invoke(STUDIO_SYNC_FOLDER, id),
 		sync: (request) => ipcRenderer.invoke(STUDIO_SYNC, request),
+		assets: (request) => ipcRenderer.invoke(STUDIO_ASSETS, request),
+		onAssetsChanged: (callback) => {
+			const listener = (_event: IpcRendererEvent, scope: StudioAssetsScope) =>
+				callback(scope);
+			ipcRenderer.on(STUDIO_ASSETS_CHANGED, listener);
+			return () => ipcRenderer.removeListener(STUDIO_ASSETS_CHANGED, listener);
+		},
+		onLibraryRequest: (callback) => {
+			const listener = (
+				_event: IpcRendererEvent,
+				{ requestId, projectId }: { requestId: string; projectId: string }
+			) => {
+				try {
+					const result = callback({ projectId });
+					ipcRenderer.send(STUDIO_LIBRARY_RESPONSE, { requestId, result });
+				} catch {
+					ipcRenderer.send(STUDIO_LIBRARY_RESPONSE, {
+						requestId,
+						error: "The media library is not ready",
+					});
+				}
+			};
+			ipcRenderer.on(STUDIO_LIBRARY, listener);
+			return () => ipcRenderer.removeListener(STUDIO_LIBRARY, listener);
+		},
 		onSyncState: (callback) => {
 			const listener = (_event: IpcRendererEvent, state: StudioSyncState) =>
 				callback(state);
