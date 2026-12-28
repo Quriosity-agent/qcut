@@ -226,6 +226,19 @@ class SceneWorkerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 SceneSegmenter(kind="portrait-v16", path="pack", short=360)
 
+    def test_relight_tracks_its_own_silhouette_without_an_external_head_or_region(self):
+        with patch("filter_scene_worker.load_session") as load, patch("filter_scene_worker.load_head") as head:
+            worker = SceneSegmenter(kind="portrait-relight", path="pack", short=128)
+            load.assert_called_once_with(kind="portrait-relight", path="pack", with_features=False)
+            head.assert_not_called()
+            self.assertFalse(worker.region)
+            self.assertFalse(worker.binary)
+            self.assertTrue(worker.portrait.single_pass)
+            self.assertEqual(worker.portrait.refresh_period, 14)
+            self.assertIsNotNone(worker.portrait.flow)
+            with self.assertRaises(ValueError):
+                SceneSegmenter(kind="portrait-relight", path="pack", short=360)
+
     def test_v16_rejects_an_incomplete_or_wrong_model(self):
         with tempfile.TemporaryDirectory() as root, patch("filter_scene_worker.ort.InferenceSession") as session:
             for size in (0, 516927, 516928, 516929):
