@@ -64,13 +64,11 @@ export function packEntries({
 			);
 		case "effect-depth":
 		case "effect-baoman":
-		case "effect-cartoon":
 		case "effect-aged":
 			return registry.support.filter(({ id }) => id === `${feature}-network`);
+		case "effect-cartoon":
 		case "effect-portrait":
-			return registry.support.filter(({ id }) =>
-				id.startsWith("effect-portrait-")
-			);
+			return registry.support.filter(({ id }) => id.startsWith(`${feature}-`));
 		case "effect-matte":
 			return [lookup({ id: "onnx-9ae521e617" })];
 		case "effect-avatar":
@@ -168,7 +166,7 @@ export function ensureFeature({
 		"effect-head": 2,
 		"effect-depth": 1,
 		"effect-baoman": 1,
-		"effect-cartoon": 1,
+		"effect-cartoon": 4,
 		"effect-aged": 1,
 		"effect-portrait": 8,
 		"effect-matte": 1,
