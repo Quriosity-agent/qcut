@@ -1,4 +1,30 @@
 import type { CommandDef, FlagDef } from "./command-registry-types.js";
+import {
+	SYNC_ACTIONS,
+	type StudioSyncRequest,
+} from "../../ai-studio/contract.js";
+
+const syncHelp: Record<StudioSyncRequest["action"], string> = {
+	bind: "Bind a cloud canvas to the open local project and start automatic imports",
+	status: "Read the binding, last sync, media and issue counts",
+	now: "Start one incremental sync, even while auto-sync is paused",
+	pause: "Stop automatic imports without removing files",
+	resume: "Restart automatic imports while this project is open",
+	unbind: "Forget the binding without removing media or the local mirror",
+};
+
+const waitForSync: FlagDef[] = [
+	{
+		name: "--wait-ready",
+		type: "boolean",
+		description: "Wait for media import; incomplete passes fail",
+	},
+	{
+		name: "--timeout",
+		type: "number",
+		description: "Maximum wait in seconds (default 300, maximum 1800)",
+	},
+];
 
 const cloud: FlagDef = {
 	name: "--cloud-project-id",
@@ -38,14 +64,35 @@ function studio({
 		category: "editor",
 		description,
 		flags,
-		examples: [
-			`qcut studio ${action.replace("node-", "node ")}${example} --json`,
-		],
+		examples: [`qcut studio ${action.replace("-", " ")}${example} --json`],
 	};
 }
 
 export const STUDIO_COMMANDS: Record<string, CommandDef> = Object.fromEntries(
 	[
+		...SYNC_ACTIONS.map((action) =>
+			studio({
+				action: `sync-${action}`,
+				description: syncHelp[action],
+				flags: [
+					{
+						name: "--project-id",
+						type: "string",
+						required: true,
+						description: "Open local QCut project ID",
+					},
+					{
+						...cloud,
+						description: "Cloud canvas UUID to bind or require",
+						required: action === "bind",
+					},
+					...(action === "pause" || action === "unbind" ? [] : waitForSync),
+				],
+				example:
+					" --project-id <local-id>" +
+					(action === "bind" ? " --cloud-project-id <uuid>" : ""),
+			})
+		),
 		studio({
 			action: "open",
 			description: "Show AI Studio or open a cloud canvas",
