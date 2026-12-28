@@ -21,7 +21,11 @@ import { openFrameWorker } from "./lumi-session.js";
 import { sceneFxaa } from "./scene-fxaa.js";
 import { faceLut } from "./face-gloss.js";
 import { heartIris, vampireLook } from "./face-look-lenses.js";
-import { type LookProfile, lookAtlas } from "./face-look-profile.js";
+import {
+	type LookProfile,
+	lookCoordinates,
+	lookAtlas,
+} from "./face-look-profile.js";
 
 const layoutSizes = {
 	heart: [5, 12, 1],
@@ -108,7 +112,9 @@ export function lookGraph(draw: LookDraw) {
 					uniforms: { strength: values[2] ?? (heart ? 0.5 : 1) },
 				});
 	const material = gothic ? makeupMaterial({ layout }) : undefined;
+	const coordinates = lookCoordinates({ layout });
 	const makeup = makeupAtlasLayer({
+		layout: coordinates.paint,
 		material,
 		graph,
 		width,
@@ -130,6 +136,7 @@ export function lookGraph(draw: LookDraw) {
 				height,
 				geometry: assets.pupils,
 				weights: material?.iris,
+				stencil: coordinates.stencil,
 				base: makeup.base,
 				eyes: -1,
 				pupils: -3,
@@ -140,18 +147,20 @@ export function lookGraph(draw: LookDraw) {
 				opacity,
 			})
 		: makeup.base;
-	const last = angel
-		? angelLook({
-				...draw,
-				base: sceneFxaa({ graph, source: face, width, height }),
-			})
-		: gothic
-			? gothicLook({ ...draw, base: face })
-			: heart
-				? heartIris({ ...draw, base: face })
-				: vampireLook({ ...draw, base: face });
-	if (!angel && !gothic)
-		sceneFxaa({ graph, source: last, width, height, underlay: 0 });
+	if (heart) {
+		const source = heartIris({ ...draw, base: face });
+		sceneFxaa({ graph, source, width, height, underlay: 0 });
+	} else if (gothic) {
+		gothicLook({ ...draw, base: face });
+	} else {
+		const base = sceneFxaa({ graph, source: face, width, height });
+		if (angel) angelLook({ ...draw, base });
+		else
+			graph.blend({
+				background: 0,
+				foreground: vampireLook({ ...draw, base }),
+			});
+	}
 	return makeup.update;
 }
 
