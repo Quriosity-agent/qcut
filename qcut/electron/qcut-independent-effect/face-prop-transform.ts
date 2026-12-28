@@ -27,6 +27,8 @@ export interface FacePropSample {
 	secondary?: FacePropSample;
 	peers?: readonly FacePropSample[];
 	contour?: Buffer;
+	dense?: Buffer;
+	head?: { affine: number[]; alpha: Buffer };
 	fitted?: { positions: Buffer; mouth: Buffer };
 	/** Landmarks, a dense face surface or concatenated eye surfaces in top-left pixels. Pose angles are radians. */
 	points: readonly { x: number; y: number }[];
