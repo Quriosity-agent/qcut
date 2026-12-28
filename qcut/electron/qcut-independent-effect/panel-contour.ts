@@ -1,4 +1,5 @@
-import { panelSubjects } from "./face-capture.js";
+import { panelSlotCount } from "./effect-landmarks.js";
+import { makeupSubjects, panelSubjects } from "./face-capture.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { layerShader, type LayerGraph } from "./layer-composition.js";
 import { surfaceCoordinates } from "./surface-coordinates.js";
@@ -74,7 +75,7 @@ export function contourPass({
 	indices: Buffer;
 	surface: number;
 	source?: number;
-	count?: 1 | 3;
+	count?: 1 | 3 | typeof panelSlotCount;
 }) {
 	const geometry = {
 		points: Buffer.alloc((4 + panelVertexCount) * 16),
@@ -96,7 +97,10 @@ export function contourPass({
 	}
 	function encode({ sample }: { sample: FacePropSample | null }) {
 		const data = Buffer.alloc(panelVertexCount * 16 * count);
-		const people = panelSubjects({ sample, width, height }).slice(0, count);
+		const people =
+			count === panelSlotCount
+				? makeupSubjects({ sample })
+				: panelSubjects({ sample, width, height }).slice(0, count);
 		active = people.length;
 		for (const [slot, person] of people.entries()) {
 			if (person.contour?.length !== panelVertexCount * 16)
