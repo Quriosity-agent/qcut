@@ -1,4 +1,4 @@
-import { kiraParticles, type KiraMaterial } from "./face-kira.js";
+import { kiraBlur, kiraParticles, type KiraMaterial } from "./face-kira.js";
 import { faceCoverage } from "./face-mask.js";
 import { pairedShaders } from "./layer-vertex.js";
 import { fragment } from "./seek-graph.js";
@@ -42,25 +42,16 @@ export function butterflyGlitter(surface: KiraMaterial) {
 		},
 	});
 	const kernel = pairedShaders({ vertex: blurVertex, fragment: blur });
-	const soften = ({ source, range }: { source: number; range: number }) => {
-		let stage = source;
-		for (const radius of [range * 2, range]) {
-			for (const horizontal of [true, false]) {
-				stage = graph.stage({
-					...kernel,
-					width: Math.ceil(width / 2),
-					height: Math.ceil(height / 2),
-					inputs: { srcTex: stage },
-					uniforms: {
-						recScreenWidth: horizontal ? 2 / width : 0,
-						recScreenHight: horizontal ? 0 : 2 / height,
-						blurRange: radius,
-					},
-				});
-			}
-		}
-		return stage;
-	};
+	const soften = ({ source, range }: { source: number; range: number }) =>
+		kiraBlur({
+			graph,
+			kernel,
+			plate: source,
+			range,
+			grid: { width: Math.ceil(width / 2), height: Math.ceil(height / 2) },
+			step: { recScreenWidth: 2 / width, recScreenHight: 2 / height },
+			sampler: "srcTex",
+		});
 	const glow = graph.stage({
 		source: fragment({ bytes: merge }),
 		inputs: { baseTex: base, edgeTex: soften({ source: edges, range: 1 }) },
