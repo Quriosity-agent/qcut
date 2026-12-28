@@ -12,6 +12,7 @@ interface TrackerOptions {
 		| "effect-liquify"
 		| "effect-mesh"
 		| "effect-fitting"
+		| "effect-expression"
 		| "effect-dense-fitting"
 		| "effect-depth"
 		| "effect-head"
