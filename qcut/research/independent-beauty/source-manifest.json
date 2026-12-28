@@ -2739,8 +2739,8 @@
 		},
 		{
 			"path": "research/filter_scene_worker.py",
-			"bytes": 5660,
-			"sha256": "c8085cfd2f760ee7cdd9edc76cacf7fa677ae970e325635df71ebc8d14197235"
+			"bytes": 6313,
+			"sha256": "a32a78853b8c3a70b48371f5be1105f7abe84a3f963ef5d490827d7b6b89d930"
 		},
 		{
 			"path": "research/tests/test_filter_portrait_flow.py",
@@ -2754,8 +2754,8 @@
 		},
 		{
 			"path": "research/filter_skin_worker.py",
-			"bytes": 8506,
-			"sha256": "95ac256d89b677ef096e9c80f98de724bdb6f9c8c71902c6555a3e2a64a82a03"
+			"bytes": 8615,
+			"sha256": "e52148345e6fd6f4d6e6317f21420f555f23fd7fd219a9436a9093f9c9f9fc28"
 		},
 		{
 			"path": "research/filter_skin_sequence.py",
@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 29941,
-			"sha256": "72b51b011d1c7e954ebee761e3a2268b2951687a11205a0ced5a529945f6042d"
+			"bytes": 30578,
+			"sha256": "285e6ee600bc8f644213959cb2e049fe044bc4a155184c17aad0ca5db035cbf4"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2824,8 +2824,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 33021,
-			"sha256": "2e1e7fbdba4a54847fdbbadafb1f0ca20cc372f4bbd85f6ac07d947d37f890ee"
+			"bytes": 34960,
+			"sha256": "e542c6da8efbd30b21c88b18c66847fbbf7ebc5d0c0180ccb5e71b9d5a85b63a"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
@@ -3134,8 +3134,8 @@
 		},
 		{
 			"path": "research/effect_style_session.py",
-			"bytes": 2871,
-			"sha256": "5c8a56ff02418167a624c560ac19b1ac4616a809b6159d2fe53a82c6d089b116"
+			"bytes": 3053,
+			"sha256": "7c4f791129453e80a3c2e08b4c9a3e21155558a5b6d99c5ef7e47b5af90db044"
 		},
 		{
 			"path": "research/tests/test_effect_portrait_attributes.py",
@@ -3171,6 +3171,11 @@
 			"path": "research/tests/test_effect_makeup_styles.py",
 			"bytes": 3973,
 			"sha256": "cfade43696b07713f01607a1ffe563aae778497964dd26194580475d10f89058"
+		},
+		{
+			"path": "research/tests/test_filter_scene_worker_protocol.py",
+			"bytes": 7347,
+			"sha256": "93ca12a9bb37cf8c8b3ec6b8a71b07982035c7c957a390f4a9a802f789be0d2e"
 		}
 	],
 	"importPatches": [
@@ -4577,6 +4582,22 @@
 				"research/tests/test_effect_panel_mesh.py"
 			],
 			"reason": "Keep the inactive photo booth eye group at the original clip and texture corner."
+		},
+		{
+			"files": [
+				"research/filter_scene_worker.py",
+				"research/filter_skin_worker.py",
+				"research/tests/test_filter_scene_worker_protocol.py"
+			],
+			"reason": "Reset portrait sequence state before sharing verified mask models between clips."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_style_session.py",
+				"research/tests/test_effect_face_worker.py"
+			],
+			"reason": "Separate landmark worker startup and lazy style loading from steady frame inference."
 		}
 	],
 	"sourceWorkingTreeStatus": [
