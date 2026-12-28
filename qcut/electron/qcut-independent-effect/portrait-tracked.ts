@@ -20,6 +20,7 @@ import { portraitArcGraph } from "./portrait-arc.js";
 import { portraitHairGraph } from "./portrait-hair.js";
 import { portraitNeonGraph } from "./portrait-neon.js";
 import { portraitScanGraph } from "./portrait-scan.js";
+import { portraitZoomGraph } from "./portrait-zoom.js";
 import { portraitShakeGraph } from "./portrait-shake.js";
 import { portraitSweepGraph } from "./portrait-sweep.js";
 import { projectionGraph } from "./face-projection.js";
@@ -80,6 +81,8 @@ export function trackedPortraitGraph({
 				readFace,
 				readFocus,
 			});
+		case "portrait-zoom":
+			return portraitZoomGraph({ ...options, readFace, readPose });
 		case "portrait-shake":
 			return portraitShakeGraph({ ...options, readFace, readPose });
 		case "portrait-sweep":
