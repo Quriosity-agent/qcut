@@ -38,12 +38,12 @@ def apply_eye_support(*, mesh, points, degrees, size):
     return mesh
 
 
-def mouth_corner_landmarks(*, source, target, degree, assets):
+def mouth_corner_landmarks(*, source, target, degree, assets, authored=False):
     if any(not isinstance(value, np.ndarray) or value.dtype != np.float32
            or value.shape != (106, 2) or not np.isfinite(value).all() for value in (source, target)):
         raise ValueError('finite float32 mouth-corner landmarks required')
     if (isinstance(degree, (bool, np.bool_)) or not isinstance(degree, Real)
-            or not np.isfinite(degree) or not -float(F(.12)) <= degree <= 0):
+            or not np.isfinite(degree) or not -float(F(.2 if authored else .12)) <= degree <= 0):
         raise ValueError('bounded nonpositive mouth-corner degree required')
     result = target.copy()
     if abs(float(degree)) <= .001:
@@ -96,7 +96,7 @@ def update_mesh_coordinates(*, mesh, size, start, positions, uv_pixels):
 
 
 def apply_feature_geometry(*, mesh, points, degrees, size, mesh_assets, organ_assets,
-                           corner_assets=None, pitch=0):
+                           corner_assets=None, pitch=0, authored=False):
     if abs(float(degrees[16])) > .001:
         positions, uv_pixels = corner_eye_support(source=mesh['prepared_source'],
             positions=mesh['positions'][120:198], uv_pixels=mesh['uv_pixels'][120:198],
@@ -110,7 +110,7 @@ def apply_feature_geometry(*, mesh, points, degrees, size, mesh_assets, organ_as
         transform_eyes(source=mesh['prepared_source'], target=target, degrees=degrees,
                        pitch=pitch, mesh_assets=mesh_assets, assets=organ_assets)
         target = mouth_corner_landmarks(source=mesh['prepared_source'], target=target,
-                                        degree=degrees[15], assets=corner_assets)
+                                        degree=degrees[15], assets=corner_assets, authored=authored)
         positions = transform_mouth(target=target, degrees=degrees, assets=organ_assets)
         update_mesh_coordinates(mesh=mesh, size=size, start=226,
                                 positions=positions, uv_pixels=mesh['uv_pixels'][226:287])
