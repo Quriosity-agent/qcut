@@ -132,6 +132,40 @@ describe("scene mask availability and transport", () => {
 			expect(() => decodeMaskHeader({ header, video: true })).toThrow();
 		}
 	});
+	it("requires the dedicated v16 pack even if the default photo model is installed", () => {
+		const cache = mkdtempSync(join(tmpdir(), "qcut-portrait-v16-"));
+		try {
+			const environment = {
+				QCUT_MODEL_CACHE: cache,
+				QCUT_INDEPENDENT_BEAUTY_PYTHON: process.execPath,
+			};
+			const root = managedFeaturePath({
+				feature: "effect-portrait",
+				environment,
+			});
+			const photo = managedFeaturePath({
+				feature: "filter-scenes",
+				environment,
+			});
+			mkdirSync(root, { recursive: true });
+			mkdirSync(photo, { recursive: true });
+			const file = join(root, "portrait-v16.onnx");
+			const old = join(photo, "portrait-v15.onnx");
+			writeFileSync(old, "");
+			truncateSync(old, 830131);
+			const probe = () =>
+				portraitModelAvailable({ environment, backend: "portrait-v16" });
+			expect(portraitModelAvailable({ environment })).toBe(true);
+			expect(probe()).toBe(false);
+			writeFileSync(file, "incomplete");
+			expect(probe()).toBe(false);
+			truncateSync(file, 516928);
+			expect(probe()).toBe(true);
+			expect(portraitModelAvailable({ environment, video: true })).toBe(false);
+		} finally {
+			rmSync(cache, { force: true, recursive: true });
+		}
+	});
 	it("keeps photo and video pack discovery independent", () => {
 		const cache = mkdtempSync(join(tmpdir(), "qcut-video-matte-"));
 		try {
