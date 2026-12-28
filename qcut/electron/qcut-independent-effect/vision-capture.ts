@@ -22,6 +22,7 @@ export function requiresBodyPose({ profile }: { profile: VisionProfile }) {
 		profile.kind === "portrait-zoom" ||
 		profile.kind === "portrait-scan" ||
 		profile.kind === "body-geometry" ||
+		profile.kind === "body-breakout" ||
 		profile.kind === "body-path" ||
 		profile.kind === "body-trail" ||
 		profile.kind === "body-electric" ||
@@ -80,6 +81,7 @@ export function usesPortraitLandmarks({ profile }: { profile: VisionProfile }) {
 		profile.kind === "portrait-shake" ||
 		profile.kind === "portrait-zoom" ||
 		profile.kind === "portrait-door" ||
+		profile.kind === "portrait-beam-shake" ||
 		profile.kind === "portrait-echo-trail" ||
 		profile.kind === "face-card" ||
 		(profile.kind === "portrait-lumi" && profile.layout === "hearts")
@@ -90,6 +92,7 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 	if (
 		profile.kind === "face-projection" ||
 		usesPortraitLandmarks({ profile }) ||
+		profile.kind === "portrait-dispersion" ||
 		profile.kind === "portrait-hair" ||
 		profile.kind === "portrait-billboard" ||
 		profile.kind === "body-beam"
@@ -108,6 +111,15 @@ export function requiresBodyCamera({ profile }: { profile: VisionProfile }) {
 export function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (usesCameraSkin(profile)) return cameraSkinOptions();
 	if (
+		profile.kind === "portrait-ixus" ||
+		profile.kind === "portrait-glitter-fall"
+	)
+		return { backend: "portrait-relight", short: 128 } as const;
+	if (profile.kind === "body-breakout")
+		return { backend: "portrait-v16", short: 128 } as const;
+	if (
+		profile.kind === "audio-curtain" ||
+		profile.kind === "portrait-petals" ||
 		profile.kind === "portrait-shadow" ||
 		profile.kind === "portrait-liquid" ||
 		profile.kind === "portrait-liquid-glitch" ||
@@ -115,7 +127,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		profile.kind === "portrait-vortex"
 	)
 		return { backend: "portrait-region", short: 128 } as const;
-	if (profile.kind === "portrait-dust")
+	if (profile.kind === "portrait-doodle" || profile.kind === "portrait-dust")
 		return { backend: "portrait-effect-region", short: 360 } as const;
 	if (profile.kind === "portrait-rays")
 		return { backend: "portrait-video", short: 360 } as const;
@@ -145,7 +157,9 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		(profile.kind === "portrait-surface" && profile.layout === "halo") ||
 		profile.kind === "face-mask" ||
 		(profile.kind === "face-panel" &&
-			(profile.layout === "stone" || profile.layout === "laughter")) ||
+			(profile.layout === "focus-plate" ||
+				profile.layout === "stone" ||
+				profile.layout === "laughter")) ||
 		profile.kind === "face-caption" ||
 		(profile.kind === "portrait-clone" && profile.short === 360) ||
 		profile.kind === "seek-face"
