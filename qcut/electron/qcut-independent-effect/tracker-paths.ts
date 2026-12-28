@@ -5,6 +5,7 @@ import { packEntries } from "../model-manager/manager.js";
 import { managedFeaturePath } from "../model-manager/paths.js";
 interface TrackerOptions {
 	feature:
+		| "filter-scenes"
 		| "effect-face"
 		| "effect-body"
 		| "effect-focus"
