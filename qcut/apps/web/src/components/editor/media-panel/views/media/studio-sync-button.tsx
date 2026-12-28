@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useState } from "react";
 import {
 	Check,
 	CloudDownload,
@@ -31,6 +31,12 @@ import { Switch } from "@/components/ui/switch";
 import { useTranslation } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useProjectStore } from "@/stores/project-store";
+
+// Keep the editor's playback shortcuts out of the dialog. Native buttons
+// still synthesize exactly one click for keyboard activation.
+function keepActivationLocal(event: KeyboardEvent<HTMLButtonElement>) {
+	if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+}
 
 function CanvasPicker({
 	studio,
@@ -91,6 +97,7 @@ function CanvasPicker({
 							type="button"
 							size="sm"
 							variant="outline"
+							onKeyDown={keepActivationLocal}
 							onClick={() => setFailed(false)}
 						>
 							{t("aiStudio.retry")}
@@ -112,6 +119,7 @@ function CanvasPicker({
 							key={item.id}
 							type="button"
 							aria-pressed={item.id === id}
+							onKeyDown={keepActivationLocal}
 							onClick={() => setSelected(item.id)}
 							className="flex w-full gap-3 items-center text-left px-3 py-2 hover:bg-accent aria-pressed:bg-primary/10"
 						>
@@ -136,6 +144,7 @@ function CanvasPicker({
 				<Button
 					type="button"
 					disabled={!id || busy}
+					onKeyDown={keepActivationLocal}
 					onClick={() => bind(id)}
 					data-testid="studio-sync-bind"
 				>
@@ -187,10 +196,10 @@ function SyncDialog({
 		};
 	}, [open, projectId, studio, t]);
 
-	async function command(
-		action: StudioSyncRequest["action"],
-		cloudProjectId = state?.cloudProjectId
-	) {
+	async function command({
+		action,
+		cloudProjectId = state?.cloudProjectId,
+	}: Omit<StudioSyncRequest, "projectId">) {
 		setBusy(true);
 		setError("");
 		try {
@@ -277,7 +286,7 @@ function SyncDialog({
 									aria-label={t("studioSync.auto")}
 									data-testid="studio-sync-auto"
 									onCheckedChange={(value) =>
-										command(value ? "resume" : "pause")
+										command({ action: value ? "resume" : "pause" })
 									}
 								/>
 							</div>
@@ -318,7 +327,8 @@ function SyncDialog({
 									size="sm"
 									disabled={busy}
 									className="mr-auto px-0 text-muted-foreground"
-									onClick={() => command("unbind")}
+									onKeyDown={keepActivationLocal}
+									onClick={() => command({ action: "unbind" })}
 									data-testid="studio-sync-unbind"
 								>
 									<Unlink2 aria-hidden />
@@ -331,6 +341,7 @@ function SyncDialog({
 									type="button"
 									aria-label={t("studioSync.folder")}
 									title={t("studioSync.folder")}
+									onKeyDown={keepActivationLocal}
 									onClick={() =>
 										studio
 											.openSyncFolder(projectId)
@@ -342,7 +353,8 @@ function SyncDialog({
 								<Button
 									type="button"
 									size="sm"
-									onClick={() => command("now")}
+									onKeyDown={keepActivationLocal}
+									onClick={() => command({ action: "now" })}
 									disabled={working || busy}
 									data-testid="studio-sync-now"
 								>
@@ -354,7 +366,7 @@ function SyncDialog({
 					) : (
 						<CanvasPicker
 							studio={studio}
-							bind={(id) => command("bind", id)}
+							bind={(id) => command({ action: "bind", cloudProjectId: id })}
 							busy={busy}
 						/>
 					)}
