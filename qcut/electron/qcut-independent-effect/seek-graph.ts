@@ -55,7 +55,8 @@ export interface Stage {
 		| "transparent-replace"
 		| "transparent-msaa2"
 		| "transparent-msaa4"
-		| "particles";
+		| "particles"
+		| "particles-premultiplied";
 	vertex?: string;
 	history?: Record<string, { cache: number; age: number }>;
 	source: string;
