@@ -25,7 +25,14 @@ function fixture(signal?: AbortSignal) {
 }
 
 describe("studio CLI bridge", () => {
-	it("binds sync to the editor project, independent of visible Web navigation", async () => {
+	it.each([
+		"bind",
+		"status",
+		"now",
+		"pause",
+		"resume",
+		"unbind",
+	])("targets the local project for sync %s without visible Web navigation", async (action) => {
 		const { execute, post, get, run } = fixture();
 		const args = [
 			"--project-id",
@@ -33,21 +40,12 @@ describe("studio CLI bridge", () => {
 			"--cloud-project-id",
 			cloudProjectId,
 		];
-		for (const action of [
-			"bind",
-			"status",
-			"now",
-			"pause",
-			"resume",
-			"unbind",
-		]) {
-			await execute("sync", action, ...args);
-			expect(post).toHaveBeenLastCalledWith("/api/claude/studio/sync", {
-				projectId: "local",
-				cloudProjectId,
-				action,
-			});
-		}
+		await execute("sync", action, ...args);
+		expect(post).toHaveBeenCalledWith("/api/claude/studio/sync", {
+			projectId: "local",
+			cloudProjectId,
+			action,
+		});
 		expect(get).not.toHaveBeenCalled();
 		expect(run).not.toHaveBeenCalled();
 	});
@@ -74,6 +72,43 @@ describe("studio CLI bridge", () => {
 			)
 		).rejects.toThrow("timeout");
 		expect(post).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		"",
+		"foo",
+		"16s",
+		"1801",
+	])("rejects an invalid sync timeout %j before contacting the editor", async (timeout) => {
+		const { execute, post } = fixture();
+		await expect(
+			execute(
+				"sync",
+				"now",
+				"--project-id",
+				"local",
+				"--wait-ready",
+				`--timeout=${timeout}`
+			)
+		).rejects.toThrow("timeout");
+		expect(post).not.toHaveBeenCalled();
+	});
+
+	it("does not treat an incomplete or cancelled paused pass as ready", async () => {
+		const { execute, post } = fixture();
+		const args = ["sync", "status", "--project-id", "local", "--wait-ready"];
+		const paused = {
+			status: "paused",
+			lastSync: new Date().toISOString(),
+			issues: 0,
+		};
+		post
+			.mockResolvedValueOnce({ ...paused, syncId: "failed", issues: 1 })
+			.mockResolvedValueOnce(paused)
+			.mockResolvedValueOnce({ ...paused, syncId: "completed" });
+		expect((await execute(...args)).success).toBe(false);
+		expect((await execute(...args)).success).toBe(false);
+		expect((await execute(...args)).success).toBe(true);
 	});
 
 	it("waits for the same import and surfaces partial or interrupted passes", async () => {
