@@ -2,6 +2,8 @@ import { seekSeconds } from "./effect-clock.js";
 import { ease } from "./seek-keyframes.js";
 import { DOODLE } from "./portrait-doodle-preset.js";
 
+// The animation component holds each drawing for four 30 Hz ticks in float32.
+const drawingDuration = Math.fround(4 / 30);
 const lineStyle = [1, 0, 2, 1, 2, 0, 2, 1, 0, 2, 0, 1, 1, 2, 1];
 const lineEntry = [1, 0, 2, 1, 0, 2, 1, 0];
 const order = [
@@ -131,7 +133,7 @@ export function doodleClock({
 			lineScale,
 			sweep: stroke * 2 - 1,
 			stamp: [lead(126.333333333), lead(136.282051282), fade, rotation, zoom],
-			frame: Math.floor(Math.max(0, Math.fround(t + 0.2) - 0.2) * 7.5) % 4,
+			frame: Math.floor(Math.max(0, t) / drawingDuration + 1e-6) % 4,
 		};
 	};
 }
