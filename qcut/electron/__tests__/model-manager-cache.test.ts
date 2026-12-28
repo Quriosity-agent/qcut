@@ -195,7 +195,17 @@ describe("model registry", () => {
 	});
 	it("pins a separate v16 portrait graph for full-frame subject tracking", () => {
 		const entries = packEntries({ feature: "effect-portrait" });
-		expect(entries).toHaveLength(1);
+		expect(entries.map((entry) => artifactName({ entry }))).toEqual([
+			"portrait-v16.onnx",
+			"effect-human-parsing-v1.npz",
+			"effect-hair-skin-v1.npz",
+			"effect-relight-v1.onnx",
+		]);
+		for (const model of entries) {
+			expect(
+				registry.assets.find(({ name }) => name === model.asset)
+			).toMatchObject({ bytes: model.bytes, sha256: model.sha256 });
+		}
 		const [entry] = entries;
 		expect(artifactName({ entry })).toBe("portrait-v16.onnx");
 		expect(entry.member).toBe("");
@@ -296,7 +306,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(25);
+		expect(assets.size).toBe(28);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
 			expect(asset).toBeDefined();
