@@ -20,7 +20,7 @@ export interface LiquifyProfile
 	scene: {
 		size: number;
 		sha256: string;
-		directory?: "AmazingFeature_reshape";
+		directory?: "AmazingFeature_reshape" | "AmazingFeature_distortion";
 		firstProgram?: 1;
 		secondProgram?: 0 | 1 | 2;
 	};
