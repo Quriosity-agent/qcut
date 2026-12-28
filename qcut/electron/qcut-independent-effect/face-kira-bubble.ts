@@ -89,8 +89,9 @@ export function bubbleGlitter(
 			avgTexture: 0,
 			maskTexture: shield,
 			kiraTexture1: -4,
-			kiraTexture2: -5,
-			kiraTexture3: -6,
+			// noface1.material maps slots two and three to the opposite PNGs.
+			kiraTexture2: -6,
+			kiraTexture3: -5,
 		},
 		uniforms: {
 			u_ScreenParams: [width, height, 1 + 1 / width, 1 + 1 / height],
@@ -115,7 +116,10 @@ export function bubbleGlitter(
 		clock: () => [Number(active)],
 	});
 	const output = graph.stage({
-		source: fragment({ bytes: mix, replace: { progressIns: "qClock.x" } }),
+		source: fragment({
+			bytes: mix,
+			replace: { progressIns: "qClock.x", totaltime: "qClock.y" },
+		}),
 		inputs: {
 			u_albedo: 0,
 			kira2Texture: source,
@@ -126,9 +130,12 @@ export function bubbleGlitter(
 			u_Intensity: filter,
 			kira_brightness: intensity,
 			blendTye: 1,
-			totaltime: 8,
 		},
-		clock: ({ seconds }) => [Math.max(0, 1 - seconds / 2.8)],
+		clock: ({ seconds, duration }) => {
+			// The authored [0.2, 3.0] timeline expands to fit longer clips.
+			const span = Math.max(2.8, duration);
+			return [1 - Math.min(1, Math.max(0, seconds / span)), Math.max(8, span)];
+		},
 	});
 	const scale = 720 / Math.min(width, height);
 	let input = output;
