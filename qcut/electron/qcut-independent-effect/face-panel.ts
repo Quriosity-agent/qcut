@@ -1,4 +1,6 @@
 import { viewfinderMaterial, decodeViewfinder } from "./face-viewfinder.js";
+import { openMultiCamera } from "./face-multicam.js";
+import { openCameraZoom } from "./face-zoom.js";
 import { openPhoto } from "./face-photo.js";
 import { blurBarMaterial } from "./face-blur-bar.js";
 import { mosaicMaterial } from "./face-mosaic.js";
@@ -28,6 +30,8 @@ export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 	kind: "face-panel";
 	layout:
 		| "viewfinder"
+		| "multicam"
+		| "camera-zoom"
 		| "photo"
 		| "negative"
 		| "spirit"
@@ -127,6 +131,30 @@ export async function openPanel({
 			: undefined,
 	]);
 	if (!assets) throw new Error("Missing or invalid face panel assets.");
+	if (profile.layout === "multicam") {
+		if (!streams) throw new Error("Missing multi-camera streams.");
+		return openMultiCamera({
+			file,
+			assets,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+			streams,
+		});
+	}
+	if (profile.layout === "camera-zoom")
+		return openCameraZoom({
+			file,
+			assets,
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+		});
 	if (profile.layout === "photo")
 		return openPhoto({
 			file,
