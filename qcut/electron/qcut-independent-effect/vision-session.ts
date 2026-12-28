@@ -37,6 +37,7 @@ import {
 	type VisionProfile,
 } from "./vision-capture.js";
 import { claimPortraitWorker } from "./vision-warmup.js";
+import { pairedShakeLandmarks } from "./portrait-shake-subject.js";
 import { multiFaceEnabled } from "./multi-face.js";
 import {
 	landmarkSize,
@@ -245,7 +246,9 @@ export function openVisionSession({
 		throw new Error("Vision effects require input up to 1080p.");
 	const heartShots =
 		profile.kind === "face-liquify" && profile.overlay === "heart-shots";
+	const shakeCamera = profile.kind === "portrait-shake";
 	const compact =
+		shakeCamera ||
 		profile.kind === "portrait-door" ||
 		heartShots ||
 		(profile.kind === "face-lens" &&
@@ -415,7 +418,8 @@ export function openVisionSession({
 					profile.kind === "face-panel" ||
 					profile.kind === "face-projection" ||
 					profile.kind === "face-lens" ||
-					trackedPortrait ||
+					(trackedPortrait &&
+						(!shakeCamera || pairedShakeLandmarks({ width, height }))) ||
 					profile.kind === "face-liquify" ||
 					multiFaceEnabled({ effectId: profile.effectId }),
 				landmarksOnly,
@@ -433,8 +437,11 @@ export function openVisionSession({
 					height,
 					signal: lifecycle.signal,
 					sharedInput: !!layout?.sample,
-					paired: profile.kind === "body-beam",
+					paired: shakeCamera || profile.kind === "body-beam",
 					compact:
+						shakeCamera ||
+						profile.kind === "body-path" ||
+						(profile.kind === "body-trail" && profile.sheet === "neon") ||
 						profile.kind === "body-clone" ||
 						(profile.kind === "body-shoulder" && profile.layout === "knives"),
 				})
