@@ -67,14 +67,21 @@ export function gothicGrid() {
 	};
 }
 
-function particleMask({ graph, width, height, assets }: LookDraw) {
+const glintTarget = { width: 180, height: 320 };
+function particleMask({ graph, width, height, assets, profile }: LookDraw) {
+	if (!assets.sparkleMask) throw new Error("Missing sparkle mask mesh.");
 	return graph.stage({
+		...glintTarget,
 		vertex: faceSurfaceVertex,
-		geometry: assets.mask,
+		geometry: assets.sparkleMask,
 		depthClear: "transparent-replace",
-		inputs: { surface: -2 },
+		inputs: { surface: -2, falloff: profile.layout === "gothic" ? -13 : -15 },
 		uniforms: { canvas: [width, height] },
-		source: layerShader({ body: "void main(){pixel=vec4(0.,0.,0.,1.);}" }),
+		source: layerShader({
+			body: `
+ uniform sampler2D falloff;
+ void main(){pixel=texture(falloff,vec2(vUv.x,1.-vUv.y));}`,
+		}),
 	});
 }
 
@@ -111,8 +118,7 @@ export function gothicLook({ base, ...draw }: LookDraw & { base: number }) {
 		replace: { kiraScale: "qClock.x", u_RotateRadian: "qClock.y" },
 	});
 	const avg = graph.stage({
-		width: 180,
-		height: 320,
+		...glintTarget,
 		inputs: { image: face },
 		uniforms: {},
 		source: layerShader({
@@ -123,14 +129,16 @@ export function gothicLook({ base, ...draw }: LookDraw & { base: number }) {
 		vertex: program.vertex
 			.replace(
 				"maskColor = texture2D(maskTexture,centerUv);",
-				"maskColor = vec4(1.-texture(maskTexture,centerUv).a);"
+				"maskColor = texture(maskTexture,centerUv);maskColor.g+=1.-maskColor.a;"
 			)
 			.replace(
 				"#define position vec3(qPos,0.)",
 				"#define position vec3(qPos,abs(qUv.x))"
 			)
 			.replace("#define texcoord0 qUv", "#define texcoord0 sign(qUv)"),
-		source: program.source,
+		// The reference keeps glints on dark edges. Fractional powers
+		// of negative contrast are undefined in GLSL.
+		source: program.source.replace("pow(gray,", "pow(abs(gray),"),
 		geometry: gothicGrid(),
 		clock: ({ seconds }) => {
 			if (seconds === 0) frames = 0;
