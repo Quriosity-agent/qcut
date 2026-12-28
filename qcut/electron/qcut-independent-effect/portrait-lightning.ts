@@ -3,13 +3,27 @@ import { lightingGlow, lightingKeys } from "./lighting-glow.js";
 import { screenParams } from "./seek-edge-pass.js";
 import { fragment } from "./seek-graph.js";
 
-export function lightningClock({ speed }: { speed: number }) {
+export function lightningClock({
+	speed,
+	frameRate,
+}: {
+	speed: number;
+	frameRate: number;
+}) {
+	if (!Number.isFinite(frameRate) || frameRate <= 0)
+		throw new RangeError("Invalid lightning frame rate.");
 	const rate = 0.5 + 1.5 * Math.fround(speed);
 	const start = 14 / 30 / rate;
 	return ({ seconds, duration }: Pick<FrameTime, "seconds" | "duration">) => {
 		if (!Number.isFinite(seconds) || seconds < 0)
 			throw new RangeError("Invalid lightning time.");
-		const secondsInCycle = (Math.round(seconds * 1e6) / 1e6) % (3 / rate);
+		const time = Math.round(seconds * 1e6) / 1e6;
+		const period = 3 / rate;
+		const secondsInCycle = time % period;
+		// Negative seeks do not prime the video decoder. Reconstruct the first visible tick of this cycle.
+		const reveal = Math.floor(time / period) * period + start;
+		const first = Math.ceil(reveal * frameRate) / frameRate;
+		const skippedStart = first - reveal >= 1 / 30;
 		const fade = Math.max(
 			0,
 			Math.min(1, 2 * (Math.max(3, duration) - seconds))
@@ -20,7 +34,7 @@ export function lightningClock({ speed }: { speed: number }) {
 			start,
 			fade,
 			time: (secondsInCycle * rate * 89) / 3,
-			index: Math.max(0, Math.floor(sourceTime * 30)),
+			index: Math.max(0, Math.floor(sourceTime * 30) - Number(skippedStart)),
 		};
 	};
 }
@@ -28,12 +42,14 @@ export function lightningClock({ speed }: { speed: number }) {
 export function portraitLightningGraph({
 	width,
 	height,
+	frameRate,
 	script,
 	shaders,
 	values,
 }: {
 	width: number;
 	height: number;
+	frameRate: number;
 	script: Buffer;
 	shaders: readonly Buffer[];
 	values: readonly (number | undefined)[];
@@ -50,7 +66,7 @@ export function portraitLightningGraph({
 	] = values;
 	const graph = layerGraph({ width, height });
 	const screen = screenParams({ width, height });
-	const at = lightningClock({ speed });
+	const at = lightningClock({ speed, frameRate });
 	const key = lightingKeys({ script });
 	const x = key({ name: "ADBE_Position_0_0" });
 	const y = key({ name: "ADBE_Position_0_0", axis: 1 });
