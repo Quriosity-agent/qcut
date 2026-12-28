@@ -520,7 +520,8 @@ def main():
             if flags[10:11] != ["--face-camera"]:
                 raise ValueError("missing makeup scene and camera")
             from effect_panel_mesh import prepare_panel_mesh
-            makeup_mesh = prepare_panel_mesh(root=root, flags=["--panel-mesh", *flags[8:10]], makeup=True)
+            makeup_mesh = prepare_panel_mesh(root=root, flags=["--panel-mesh", *flags[8:10]],
+                                              layout="booth" if booth else "makeup")
             flags = flags[:7] + ["--makeup-surfaces"] + flags[10:]
         mesh_root, primary_camera, scene, surface = detail_layout(flags=flags)
         if booth:
