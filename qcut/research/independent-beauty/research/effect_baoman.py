@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 from effect_head import EDGE, _read_model, head_affine
-from independent_session_cache import cpu_session
+from effect_style_session import StyleSession
 
 
 SIDE = 512
@@ -30,10 +30,11 @@ def load_style(*, folder, name, size, digest):
     if (not root.is_absolute() or root.is_symlink() or not root.is_dir() or path.is_symlink()
             or not path.is_file() or path.stat().st_size != size):
         raise ValueError("invalid managed portrait model")
-    data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != digest:
+    with path.open("rb") as stream:
+        data = stream.read(size + 1)
+    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("portrait model integrity mismatch")
-    return cpu_session(data=data, optimize=True, intra_threads=3)
+    return StyleSession(data=data, aged=name == "effect-aged-v1.onnx")
 
 
 def portrait_texture(*, result, channels=4, gain=1):
