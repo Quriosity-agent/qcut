@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 
-from algorithm_frame import axis, resize_rgba
+from algorithm_frame import resize_bgr_q7, resize_rgba
 from filter_portrait_flow import smooth
 from filter_skin_worker import blit_size
 from skin_mask_frontend import segmentation_size
@@ -60,13 +60,7 @@ def resize_roi(*, bgr, size):
     if (bgr.ndim != 3 or bgr.shape[2] != 3 or bgr.dtype != np.uint8
             or not all(1 <= d <= 256 for d in (*bgr.shape[:2], *size))):
         raise ValueError("expected a bounded BGR crop and mask size")
-    width, height = size
-    options = dict(coordinate="half-pixel", bits=7, weight_rounding="even")
-    x0, x1, a0, a1 = axis(source=bgr.shape[1], target=width, **options)
-    y0, y1, b0, b1 = axis(source=bgr.shape[0], target=height, **options)
-    # Both passes truncate to bytes, including the horizontal intermediate.
-    rows = (bgr[:, x0] * a0[:, None] + bgr[:, x1] * a1[:, None]) >> 7
-    return ((rows[y0] * b0[:, None, None] + rows[y1] * b1[:, None, None]) >> 7).astype(np.uint8)
+    return resize_bgr_q7(bgr=bgr, size=size)
 
 
 def _coordinates(*, source, target):
