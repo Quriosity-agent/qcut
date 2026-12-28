@@ -27,7 +27,7 @@ export interface FittedProfile
 
 export function fitGeometry({ bytes }: { bytes: Buffer }) {
 	const [object] = meshObjects({ bytes });
-	if (object.type !== 0xabd93b38) throw new Error("Expected a fitted mesh.");
+	if (object.type !== 0xabd93b38 && object.type !== 0x7c890592) throw new Error("Expected a fitted mesh.");
 	const { uv, indices, attr } = meshSurface({ field: object.fields() });
 	const n = uv.length / 2;
 	if (
