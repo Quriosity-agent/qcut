@@ -56,11 +56,24 @@ function EditorPage() {
 
 	const {
 		activeProject,
+		loadedProjectId,
 		loadProject,
 		createNewProject,
 		isInvalidProjectId,
 		markProjectIdAsInvalid,
 	} = useProjectStore();
+
+	useEffect(() => {
+		const studio = window.electronAPI?.aiStudio;
+		if (
+			!studio?.setSyncProject ||
+			activeProject?.id !== project_id ||
+			loadedProjectId !== project_id
+		)
+			return;
+		studio.setSyncProject(project_id);
+		return () => studio.setSyncProject(null);
+	}, [activeProject?.id, loadedProjectId, project_id]);
 
 	// Save timeline when page becomes hidden (tab switch, close, etc.)
 	useSaveOnVisibilityChange();
