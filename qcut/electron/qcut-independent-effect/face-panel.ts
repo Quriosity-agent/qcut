@@ -1,5 +1,6 @@
 import { viewfinderMaterial, decodeViewfinder } from "./face-viewfinder.js";
 import { openMultiCamera } from "./face-multicam.js";
+import { openTornPaper } from "./face-torn-paper.js";
 import { openCameraZoom } from "./face-zoom.js";
 import { openPhoto } from "./face-photo.js";
 import { blurBarMaterial } from "./face-blur-bar.js";
@@ -31,6 +32,7 @@ export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 	layout:
 		| "viewfinder"
 		| "multicam"
+		| "paper"
 		| "camera-zoom"
 		| "photo"
 		| "negative"
@@ -44,6 +46,7 @@ export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 		| "mosaic";
 	script: EffectAsset;
 	scripts?: readonly EffectAsset[];
+	cube?: EffectAsset;
 	images: readonly PanelImage[];
 	shaders: readonly EffectAsset[];
 }
@@ -62,12 +65,14 @@ export async function panelAssets({
 			...profile.shaders,
 			...profile.images,
 			...(profile.scripts ?? []),
+			...(profile.cube ? [profile.cube] : []),
 		],
 	});
 	if (!files) return;
 	const offset = profile.shaders.length + 1;
 	return {
 		animation: files[0],
+		cube: profile.cube ? files.at(-1) : undefined,
 		shaders: files.slice(1, offset),
 		images: files.slice(offset, offset + profile.images.length),
 	};
@@ -134,6 +139,19 @@ export async function openPanel({
 	if (profile.layout === "multicam") {
 		if (!streams) throw new Error("Missing multi-camera streams.");
 		return openMultiCamera({
+			file,
+			assets,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+			streams,
+		});
+	}
+	if (profile.layout === "paper") {
+		if (!streams) throw new Error("Missing paper streams.");
+		return openTornPaper({
 			file,
 			assets,
 			width,
