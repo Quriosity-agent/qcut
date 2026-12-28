@@ -168,6 +168,12 @@ export function groupAssets({
 		const taken = from.slice(0, remaining);
 		remaining -= taken.length;
 		if (taken.length < from.length) truncated = true;
+		// A chosen version past the limit takes the last slot. It sorts after
+		// every row before it, so the order stays the same.
+		const hidden = from
+			.slice(taken.length)
+			.find(({ assetId }) => assetId === selectedId);
+		if (hidden && taken.length) taken[taken.length - 1] = hidden;
 		return taken.map((row): StudioAssetVersion => {
 			const local = media.get(row.sha256);
 			return {
