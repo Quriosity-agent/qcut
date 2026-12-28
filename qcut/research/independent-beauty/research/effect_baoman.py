@@ -33,7 +33,7 @@ def load_style(*, folder, name, size, digest):
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("portrait model integrity mismatch")
-    return cpu_session(data=data, optimize=True)
+    return cpu_session(data=data, optimize=True, intra_threads=3)
 
 
 def portrait_texture(*, result, channels=4, gain=1):
