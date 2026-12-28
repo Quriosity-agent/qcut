@@ -121,23 +121,23 @@ void main(){
 }
 `,
 });
-export function boothFinish({
-	graph,
-	source,
-	width,
-	height,
-	assets,
-	values,
-}: {
+interface BoothStage {
 	graph: LayerGraph;
-	source: number;
 	width: number;
 	height: number;
 	assets: ReturnType<typeof boothAssets>;
 	values: readonly (number | undefined)[];
-}) {
-	const [strength = 1, , blur = 0.1, filter = 0.8, , enabled = 1] = values;
-	const intensity = enabled > 0.5 ? strength : 0;
+}
+
+// The booth grades the incoming frame before either face mesh samples it.
+export function boothGrade({
+	graph,
+	width,
+	height,
+	assets,
+	values,
+}: BoothStage) {
+	const [, , blur = 0.1, filter = 0.8] = values;
 	const { passes } = guidedSharpen({
 		width,
 		height,
@@ -145,14 +145,28 @@ export function boothFinish({
 		shaders: assets.shaders,
 	});
 	const base = graph.passes.length;
-	let output = source;
+	let output = 0;
 	for (const pass of passes) {
 		const inputs: Record<string, number> = {};
 		for (const [name, ref] of Object.entries(pass.inputs)) {
-			inputs[name] = ref === 0 ? source : ref === -1 ? -10 : base + ref;
+			inputs[name] = ref === -1 ? -10 : ref === 0 ? 0 : base + ref;
 		}
 		output = graph.stage({ ...pass, inputs });
 	}
+	return output;
+}
+
+export function boothFinish({
+	graph,
+	source,
+	width,
+	height,
+	assets,
+	values,
+}: BoothStage & { source: number }) {
+	const [strength = 1, , , , , enabled = 1] = values;
+	const intensity = enabled > 0.5 ? strength : 0;
+	let output = source;
 	const bottom = width <= height;
 	const trim = assets.layout === "hearts";
 	const blank = Array<number>(18).fill(0);
