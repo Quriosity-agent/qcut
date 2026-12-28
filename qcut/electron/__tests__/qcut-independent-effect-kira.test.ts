@@ -1,7 +1,14 @@
+import {
+	bubbleGlitter,
+	bubbleGrid,
+} from "../qcut-independent-effect/face-kira-bubble.js";
 import { describe, expect, it } from "vitest";
 import { goldGlitter } from "../qcut-independent-effect/face-kira.js";
 import { loveGlitter } from "../qcut-independent-effect/face-kira-love.js";
-import { fishGlitter } from "../qcut-independent-effect/face-kira-fish.js";
+import {
+	fishGlitter,
+	fishLensClock,
+} from "../qcut-independent-effect/face-kira-fish.js";
 import {
 	kiraSurface,
 	openKiraPoints,
@@ -99,6 +106,12 @@ describe("Kira materials", () => {
 				controls,
 				geometry: { points: Buffer.alloc(48), indices: Buffer.alloc(6) },
 				active: () => 160,
+				current: () => ({
+					points: [
+						{ x: 0, y: 0 },
+						{ x: 200, y: 220 },
+					],
+				}),
 				shaders: profile.shaders.map(() => Buffer.from("void main(){}")),
 			};
 			expect(() => render({ ...scene, shaders: [] })).toThrow(/Incomplete/);
@@ -136,4 +149,60 @@ describe("Kira materials", () => {
 			}
 		});
 	}
+});
+
+describe("face-triggered fisheye", () => {
+	it("captures the first face above seven percent, holds through loss and retriggers only after three seconds", () => {
+		const lens = fishLensClock({ circleSize: 0.8 });
+		expect(lens({ seconds: 0, area: 0.07 })).toBeCloseTo(0);
+		expect(lens({ seconds: 0.25, area: 0.070004339 })).toBeCloseTo(0);
+		expect(lens({ seconds: 0.75, area: 0 })).toBeCloseTo(-1.5 / 0.8);
+		expect(lens({ seconds: 3.25, area: 0.3 })).toBeCloseTo(0);
+		expect(lens({ seconds: 3.5, area: 0.4 })).toBeCloseTo(0);
+		expect(lens({ seconds: 4, area: 0 })).toBeCloseTo(-1.5 / 0.8);
+		expect(lens({ seconds: 0.5, area: 0.3 })).toBeCloseTo(-0.75 / 0.8);
+		expect(lens({ seconds: 1.5, area: 0.5 })).toBeCloseTo(0);
+	});
+});
+describe("bubble grid", () => {
+	it("uses a deterministic jittered grid with four corners per visible cell", () => {
+		const grid = bubbleGrid();
+		const cells = grid.points.byteLength / 64;
+		expect(cells).toBeGreaterThan(2900);
+		expect(cells).toBeLessThan(55 * 55);
+		expect(grid.indices.byteLength).toBe(cells * 12);
+		expect(grid.points.equals(bubbleGrid().points)).toBe(true);
+	});
+	it("resets feedback on non-adjacent frames and preserves the live camera plane", () => {
+		const profile = MASK_PROFILES.find((p) => p.layout === "bubble-grid");
+		if (!profile) throw new Error("Missing bubble profile.");
+		const graph = layerGraph({ width: 480, height: 640 });
+		const feedback = bubbleGlitter({
+			width: 480,
+			height: 640,
+			graph,
+			frameRate: 4,
+			geometry: { points: Buffer.alloc(48), indices: Buffer.alloc(6) },
+			shaders: profile.shaders.map(() => Buffer.from("void main(){}")),
+			controls: effectControls({ profile }).map((p) => p.defaultValue),
+		});
+		const stage = graph.passes[feedback.history[0].source - 1];
+		expect(stage.uniforms.framemerge_rate).toBeCloseTo(0.8245);
+		expect(stage.history?.lastKiraTex).toEqual({ cache: 0, age: 1 });
+		const timeline = [0, 0.25, 0.25, 1.75].map((seconds) => {
+			const frame = { seconds, duration: 2 };
+			return [
+				feedback.advance(frame),
+				graph
+					.timing({ ...frame, time: seconds })
+					.readFloatLE(stage.clockSlot * 32),
+			];
+		});
+		expect(timeline).toEqual([
+			[0, 0],
+			[2, 1],
+			[1, 1],
+			[0, 0],
+		]);
+	});
 });
