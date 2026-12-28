@@ -21,14 +21,16 @@ VERTICES = 1463
 F = np.float32
 
 
-def load_basis(*, folder):
+def load_basis(*, folder, expression=False):
     root = Path(folder)
-    asset = root / ASSET
+    asset = root / ("effect-expression-v1.npz" if expression else ASSET)
+    expected = "1679af10299c0aa6bc1785b0289d361e62679d4e5f001efe83098af5bf2bb2d1" if expression else SHA256
+    size = 467916 if expression else 525692
     if (not root.is_absolute() or root.is_symlink() or not root.is_dir()
-            or asset.is_symlink() or not asset.is_file() or asset.stat().st_size != 525692):
+            or asset.is_symlink() or not asset.is_file() or asset.stat().st_size != size):
         raise ValueError("invalid effect fitting asset")
     data = asset.read_bytes()
-    if sha256(data).hexdigest() != SHA256:
+    if sha256(data).hexdigest() != expected:
         raise ValueError("effect fitting asset integrity mismatch")
     with np.load(BytesIO(data), allow_pickle=False) as archive:
         model = {name: archive[name] for name in ("basis", "indices", "priors", "weights", "triangles")}
@@ -39,7 +41,7 @@ def load_basis(*, folder):
 def initial_state(*, model, neutral, points, size):
     seed = np.array([0., 0., 0., 0., 0., 1.])
     basis = landmark_basis(model=model, coefficients=neutral, pose=seed)
-    target = points[model["indices"][1:69]].astype(np.float64)
+    target = points[model["indices"][1:1+len(model["weights"])]].astype(np.float64)
     target[:, 1] = size[1] - target[:, 1]
     rotation, translation = _initial_pose(vertices=basis[0].astype(np.float64), target=target,
                                           camera=classical_camera(size=size).astype(np.float64))
@@ -47,7 +49,7 @@ def initial_state(*, model, neutral, points, size):
     return neutral.copy(), pose
 
 
-def project_surface(*, vertices, pose, size):
+def fitted_projection(*, pose, size):
     transform = np.eye(4, dtype=F)
     transform[:3, :3] = rodrigues(vector=pose[:3]).astype(F)
     transform[:3, 3] = pose[3:]
@@ -55,9 +57,13 @@ def project_surface(*, vertices, pose, size):
     focal = 1.9988246 * max(size)
     projection = np.array([[focal / size[0], 0, 0, 0], [0, focal / size[1], 0, 0],
                            [0, 0, -1.00020002, -.200020002], [0, 0, -1, 0]], dtype=F)
-    mvp = projection @ transform
+    return projection @ transform
+
+
+def project_surface(*, vertices, pose, size):
+    mvp = fitted_projection(pose=pose, size=size)
     clip = vertices @ mvp[:, :3].T + mvp[:, 3]
-    if (clip.shape != (VERTICES, 4) or not np.isfinite(clip).all()
+    if (clip.shape not in ((VERTICES, 4), (1427, 4)) or not np.isfinite(clip).all()
             or np.max(np.abs(clip)) > 65536 or np.any(clip[:, 3] <= 0)):
         raise ValueError("invalid fitted face projection")
     return clip
@@ -67,7 +73,8 @@ class FittedSurface:
     def __init__(self, *, detect, model):
         self.detect = detect
         self.model = model
-        self.neutral = np.r_[F(1), np.zeros(69, F)]
+        modes = len(model["basis"]) if model and "basis" in model else 70
+        self.neutral = np.r_[F(1), np.zeros(modes - 1, F)]
         self.state = None
         self.opened = {}
         self.empty = crowd_packet(None) + bytes((FACE_SLOT_COUNT + VERTICES * 4) * 4)
@@ -92,7 +99,7 @@ class FittedSurface:
         support = landmark_basis(model=self.model, coefficients=self.neutral, pose=pose)
         coefficients, pose, _ = fit_frame(model=self.model, basis=support, points=points,
                                           coefficients=coefficients, pose=pose, size=size)
-        vertices = (coefficients @ self.model["basis"].reshape(70, -1)).reshape(VERTICES, 3)
+        vertices = (coefficients @ self.model["basis"].reshape(len(coefficients), -1)).reshape(-1, 3)
         clip = project_surface(vertices=vertices, pose=pose, size=size)
         self.state = key, coefficients, pose
         return clip.astype("<f4", copy=False).tobytes()
@@ -125,6 +132,9 @@ class FittedSurface:
         except (ValueError, np.linalg.LinAlgError):
             self.state = None
             return self.empty
+        return self.encode_surface(subjects=subjects, encoded=encoded, surface=surface)
+
+    def encode_surface(self, *, subjects, encoded, surface):
         return encoded + surface
 
 
