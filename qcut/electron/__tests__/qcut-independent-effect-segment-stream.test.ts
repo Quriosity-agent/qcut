@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	segmentLayout,
@@ -17,7 +18,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock("../model-manager/paths.js", () => ({
 	managedFeaturePath: ({ feature }: { feature: string }) =>
-		"/managed/" + feature,
+		join("/managed", feature),
 }));
 vi.mock("../qcut-independent-filter/skin-provider.js", () => ({
 	filterExecutionPaths: () => ({ python: "/bin/python" }),
@@ -104,13 +105,22 @@ describe("feature texture streams", () => {
 	});
 	it("requires both silhouette artifacts only when surface normals consume them", () => {
 		const mode = "light-normal";
-		expect(segmentPaths({ mode })?.silhouette?.files).toHaveLength(2);
-		for (const file of ["portrait-v15.onnx", "portrait-v15-fc.f32"]) {
-			mock.wrongSize = "/managed/filter-scenes/" + file;
+		const files = ["portrait-v15.onnx", "portrait-v15-fc.f32"].map((file) =>
+			join("/managed", "filter-scenes", file)
+		);
+		expect(segmentPaths({ mode })?.silhouette?.files).toEqual(files);
+		for (const file of files) {
+			mock.wrongSize = file;
 			expect(segmentPaths({ mode })).toBeUndefined();
 			expect(segmentPaths({ mode: "light-depth" })).toBeDefined();
 		}
-		mock.missing = "/managed/effect-portrait/effect-hair-skin-v1.npz";
+		mock.wrongSize = "";
+		expect(segmentPaths({ mode: "hair-compact" })).toBeDefined();
+		mock.missing = join(
+			"/managed",
+			"effect-portrait",
+			"effect-hair-skin-v1.npz"
+		);
 		expect(segmentPaths({ mode: "hair-compact" })).toBeUndefined();
 		mock.noPython = true;
 		expect(() =>
@@ -141,10 +151,10 @@ describe("feature texture streams", () => {
 				"-B",
 				"/app/worker.py",
 				"light-normal",
-				"/managed/effect-portrait",
+				join("/managed", "effect-portrait"),
 				"1080",
 				"1920",
-				"/managed/filter-scenes",
+				join("/managed", "filter-scenes"),
 				"--lighting-flow",
 				flowLibrary,
 			],
