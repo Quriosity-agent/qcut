@@ -10,10 +10,13 @@ floored after a fixed-point 1/16 blend; dense, softmax and sigmoid layers run in
 on dequantized inputs. Each rule was measured with one-layer probe graphs, and the two
 body networks reproduce real render outputs bit for bit.
 """
+from math import prod
+
 import numpy as np
 
 from body_espresso_graph import analyze
 
+CONVOLUTIONS = ("Convolution", "DepthwiseSeparableConvolution", "DilationSeparableConvolution")
 RANGE = {1: (-128, 127), 2: (-2047, 2047)}
 
 
@@ -30,7 +33,7 @@ def reciprocal_estimate(value):
 
 def wrap32(value):
     """Reduce an int64 array to the int32 wraparound the runtime's accumulators exhibit (probe W32)."""
-    return ((np.asarray(value, dtype=np.int64) + (1 << 31)) % (1 << 32)) - (1 << 31)
+    return np.asarray(value, dtype=np.int64).astype(np.int32).astype(np.int64)
 
 
 def requantize(value, shift):
@@ -90,7 +93,7 @@ def correlate(source, kernel, *, stride, pad, dilation, depthwise):
     dh, dw = dilation
     n, h, w, ci = source.shape
     kh, kw = kernel.shape[:2] if depthwise else kernel.shape[1:3]
-    padded = np.pad(source, ((0, 0), (ph, ph), (pw, pw), (0, 0)))
+    padded = np.pad(source, ((0, 0), (ph, ph), (pw, pw), (0, 0))) if ph or pw else source
     oh = (h + 2 * ph - dh * (kh - 1) - 1) // sh + 1
     ow = (w + 2 * pw - dw * (kw - 1) - 1) // sw + 1
 
@@ -103,33 +106,32 @@ def correlate(source, kernel, *, stride, pad, dilation, depthwise):
             for j in range(kw):
                 result += tap(i, j) * kernel[i, j]
         return result
-    columns = np.concatenate([tap(i, j) for i in range(kh) for j in range(kw)], axis=3)
+    columns = tap(0, 0) if kh == kw == 1 else np.concatenate([tap(i, j) for i in range(kh) for j in range(kw)], axis=3)
     weights = kernel.transpose(1, 2, 3, 0).reshape(kh * kw * ci, -1)
     return (columns.reshape(-1, kh * kw * ci) @ weights).reshape(n, oh, ow, -1)
 
 
-def convolution(layer, blob, arena):
+def convolution_weights(*, layer, ci, arena):
     kh, kw = layer["kernel"]
-    sh, sw = layer["stride"]
-    ph, pw = layer["pad"]
-    n, h, w, ci = blob["data"].shape
     co = layer["shape"][3]
     depthwise = layer["op"] in ("DepthwiseSeparableConvolution", "DilationSeparableConvolution")
-    dilation = layer.get("dilation", (1, 1))
-    count_ci = 1 if depthwise else ci
-    kernel, cursor = decode_kernel(arena, layer["arena_offset"], co * count_ci * kh * kw, layer["weight"], layer["packed"])
+    if depthwise and co != ci:
+        raise ValueError("only one-filter-per-channel depthwise convolution is verified")
+    shape = (kh, kw, co) if depthwise else (co, kh, kw, ci)
+    kernel, cursor = decode_kernel(arena, layer["arena_offset"], prod(shape), layer["weight"], layer["packed"])
     float_layer = layer["weight"]["type"] == 4
     bias = decode_bias(arena, cursor, co, float_layer) if layer["bias"] else None
-    # Dense kernels are stored (co, kh, kw, ci), depthwise ones (kh, kw, c).
-    source = blob["data"].astype(np.float64)
-    if depthwise:
-        if co != ci:
-            raise ValueError("only one-filter-per-channel depthwise convolution is verified")
-        accumulated = correlate(source, kernel.reshape(kh, kw, co).astype(np.float64), stride=(sh, sw),
-                                pad=(ph, pw), dilation=dilation, depthwise=True)
-    else:
-        accumulated = correlate(source, kernel.reshape(co, kh, kw, ci).astype(np.float64), stride=(sh, sw),
-                                pad=(ph, pw), dilation=dilation, depthwise=False)
+    return kernel.reshape(shape).astype(np.float64, copy=False), bias, depthwise
+
+
+def convolution(layer, blob, arena, *, weights=None):
+    ci = blob["data"].shape[3]
+    kernel, bias, depthwise = weights or convolution_weights(layer=layer, ci=ci, arena=arena)
+    if kernel.shape[-1] != ci:
+        raise ValueError("unexpected channel count for prepared kernel")
+    float_layer = layer["weight"]["type"] == 4
+    accumulated = correlate(blob["data"].astype(np.float64), kernel, stride=layer["stride"],
+                            pad=layer["pad"], dilation=layer.get("dilation", (1, 1)), depthwise=depthwise)
     if float_layer:
         value = accumulated.astype(np.float32)
         if bias is not None:
@@ -298,7 +300,24 @@ def shuffle_lanes(data, groups, lanes=4):
 
 def run(text, arena, inputs, *, capture=None):
     """inputs: {name: (int/float NHWC array, [type, fraction])}. Returns {blob: {"data", "type", "frac"}}."""
+    return _execute(graph=analyze(text), arena=arena, inputs=inputs, capture=capture)
+
+
+def prepare_network(*, text, arena):
+    """Reuse decoded kernels within one fixed-shape session, never across model versions."""
     graph = analyze(text)
+    for layer in graph["layers"]:
+        if layer["op"] in CONVOLUTIONS:
+            channels = graph["shapes"][layer["inputs"][0]][3]
+            layer["weights"] = convolution_weights(layer=layer, ci=channels, arena=arena)
+
+    def predict(*, inputs):
+        return _execute(graph=graph, arena=arena, inputs=inputs)
+
+    return predict
+
+
+def _execute(*, graph, arena, inputs, capture=None):
     blobs = {}
     for layer in graph["layers"]:
         op, name = layer["op"], layer["name"]
@@ -307,8 +326,8 @@ def run(text, arena, inputs, *, capture=None):
             blobs[name] = {"data": np.asarray(array, dtype=np.float32 if raw[0] == 4 else np.int64), "type": int(raw[0]), "frac": int(raw[1])}
             continue
         source = [blobs[k] for k in layer["inputs"]]
-        if op in ("Convolution", "DepthwiseSeparableConvolution", "DilationSeparableConvolution"):
-            result = {layer["outputs"][0]: convolution(layer, source[0], arena)}
+        if op in CONVOLUTIONS:
+            result = {layer["outputs"][0]: convolution(layer, source[0], arena, weights=layer.get("weights"))}
         elif op == "InnerProduct":
             result = {layer["outputs"][0]: dense(layer, source[0], arena)}
         elif op == "Eltwise" and all(b["type"] == 4 for b in source):
