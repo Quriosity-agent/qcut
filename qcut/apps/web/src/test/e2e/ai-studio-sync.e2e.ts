@@ -3,7 +3,10 @@ import { readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect } from "@playwright/test";
-import type { StudioSyncState } from "../../../../../electron/ai-studio/contract";
+import type {
+	StudioSyncRequest,
+	StudioSyncState,
+} from "../../../../../electron/ai-studio/contract";
 import type { useMediaStore } from "../../stores/media/media-store";
 import type { useTimelineStore } from "../../stores/timeline/timeline-store";
 import {
@@ -18,7 +21,7 @@ interface Editor extends Window {
 }
 
 // Opt in only with an existing, nonempty canvas. No cloud writes or generation.
-const cloud = process.env.QCUT_STUDIO_SYNC_TEST_CANVAS;
+const cloud = process.env.QCUT_STUDIO_SYNC_TEST_CANVAS?.trim().toLowerCase();
 test.skip(!cloud, "Set QCUT_STUDIO_SYNC_TEST_CANVAS to a readable test canvas");
 
 test("a real canvas syncs to a local project via UI and CLI without duplicating media", async ({
@@ -37,10 +40,13 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 	await ensureMediaTabActive(page);
 	const projectId = page.url().match(/\/editor\/([\w-]+)/)?.[1];
 	if (!projectId) throw new Error("No local editor project");
-	const sync = async (
-		action: string,
-		...flags: string[]
-	): Promise<StudioSyncState> => {
+	const sync = async ({
+		action,
+		flags = [],
+	}: {
+		action: StudioSyncRequest["action"];
+		flags?: string[];
+	}): Promise<StudioSyncState> => {
 		const { stdout } = await promisify(execFile)(
 			process.execPath,
 			[
@@ -62,6 +68,7 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 		);
 		return JSON.parse(stdout);
 	};
+	const status = () => sync({ action: "status" });
 	const snapshot = () =>
 		page.evaluate(() => {
 			const editor = window as unknown as Editor;
@@ -83,12 +90,12 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 	await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("picker.png") });
 	const start = Date.now();
-	await page.getByTestId("studio-sync-bind").click();
+	await page.getByTestId("studio-sync-bind").press("Enter");
 	await expect(page.getByTestId("studio-sync-auto")).toBeChecked();
 	await expect
-		.poll(async () => (await sync("status")).status, { timeout: 100_000 })
+		.poll(async () => (await status()).status, { timeout: 100_000 })
 		.toBe("ready");
-	const first = await sync("status");
+	const first = await status();
 	const media = first.media ?? 0;
 	console.log("Initial sync", {
 		ms: Date.now() - start,
@@ -104,10 +111,15 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 		imported: media,
 	});
 	expect(media).toBeGreaterThan(0);
-	expect(first.directory).toBe(
-		join(stateHome, "QCut", "Projects", projectId, "ai-studio", cloud)
+	const mirror = join(
+		stateHome,
+		"QCut",
+		"Projects",
+		projectId,
+		"ai-studio",
+		cloud
 	);
-	const mirror = first.directory!;
+	expect(first.directory).toBe(mirror);
 	const index = JSON.parse(
 		await readFile(join(mirror, "manifest.json"), "utf8")
 	);
@@ -132,13 +144,13 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 	await expect
 		.poll(
 			async () => {
-				const next = await sync("status");
+				const next = await status();
 				return next.syncId !== first.syncId && next.status === "ready";
 			},
 			{ timeout: 100_000, intervals: [5000, 10000, 15000, 10000] }
 		)
 		.toBe(true);
-	const repair = await sync("status");
+	const repair = await status();
 	expect(repair).toMatchObject({
 		downloaded: 1,
 		imported: 0,
@@ -153,14 +165,14 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 	});
 	expect(await snapshot()).toEqual(expected);
 	await page.getByTestId("studio-sync-auto").click();
-	await expect.poll(async () => (await sync("status")).status).toBe("paused");
+	await expect.poll(async () => (await status()).status).toBe("paused");
 	const original = await readFile(backup);
 	await rename(missing, join(stateHome, "recovered-copy"));
 	const damaged = Buffer.from(original);
 	damaged[0] ^= 1;
 	await writeFile(missing, damaged, { flag: "wx" });
-	await page.getByTestId("studio-sync-now").click();
-	const restored = await sync("status", "--wait-ready");
+	await page.getByTestId("studio-sync-now").press("Space");
+	const restored = await sync({ action: "status", flags: ["--wait-ready"] });
 	expect(restored).toMatchObject({
 		status: "paused",
 		autoSync: false,
@@ -191,12 +203,12 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 	await page.screenshot({ path: info.outputPath("media.png") });
 	await page.reload();
 	await button.waitFor();
-	expect(await sync("status")).toMatchObject({
+	expect(await status()).toMatchObject({
 		autoSync: false,
 		status: "paused",
 	});
 	const again = Date.now();
-	const second = await sync("resume", "--wait-ready");
+	const second = await sync({ action: "resume", flags: ["--wait-ready"] });
 	console.log("Reopened", {
 		ms: Date.now() - again,
 		media: second.media,
@@ -210,15 +222,17 @@ test("a real canvas syncs to a local project via UI and CLI without duplicating 
 		issues: 0,
 	});
 	expect(await snapshot()).toEqual(expected);
-	await sync("unbind");
-	expect(await sync("status")).toMatchObject({ status: "unbound" });
-	expect(await sync("bind", "--wait-ready")).toMatchObject({
-		status: "ready",
-		media,
-		downloaded: 0,
-		imported: 0,
-	});
-	await sync("unbind");
+	await sync({ action: "unbind" });
+	expect(await status()).toMatchObject({ status: "unbound" });
+	expect(await sync({ action: "bind", flags: ["--wait-ready"] })).toMatchObject(
+		{
+			status: "ready",
+			media,
+			downloaded: 0,
+			imported: 0,
+		}
+	);
+	await sync({ action: "unbind" });
 	expect(await snapshot()).toEqual(expected);
 	expect(await readdir(mirror)).toContain("manifest.json");
 });
