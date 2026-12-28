@@ -78,6 +78,16 @@ export type StudioRunner = (request: {
 }) => Promise<Record<string, unknown>[]>;
 
 export const runWzrd: StudioRunner = ({ cloudProjectId, args, signal }) => {
+	return runWzrdJson({ args: [...args, "--project", cloudProjectId], signal });
+};
+
+export function runWzrdJson({
+	args,
+	signal,
+}: {
+	args: string[];
+	signal?: AbortSignal;
+}): Promise<Record<string, unknown>[]> {
 	const installed = join(
 		homedir(),
 		".wzrd",
@@ -85,14 +95,13 @@ export const runWzrd: StudioRunner = ({ cloudProjectId, args, signal }) => {
 		process.platform === "win32" ? "wzrd.exe" : "wzrd"
 	);
 	const command = existsSync(installed) ? installed : "wzrd";
-	const env = { ...process.env };
-	delete env.QCUT_API_TOKEN;
+	const { QCUT_API_TOKEN: _token, ...env } = process.env;
 	return new Promise((resolve, reject) => {
 		// No shell, arbitrary flags or .wzrd/project.json fallback. Authentication
 		// belongs to the signed-in CLI, not the Electron browser session.
 		const child = execFile(
 			command,
-			[...args, "--project", cloudProjectId, "--json"],
+			[...args, "--json"],
 			{
 				env,
 				signal,
@@ -101,13 +110,19 @@ export const runWzrd: StudioRunner = ({ cloudProjectId, args, signal }) => {
 				windowsHide: true,
 			},
 			(error, stdout, stderr) => {
-				if (error) {
+				// A partial project sync exits 1 but still publishes a usable manifest.
+				const partial =
+					error?.code === 1 &&
+					args[0] === "project" &&
+					args[1] === "sync" &&
+					stdout.trim().length > 0;
+				if (error && !partial) {
 					const message =
 						error.code === "ENOENT"
 							? "Install wzrd and sign in with wzrd login before using Studio nodes"
 							: stderr.trim().slice(-1000) ||
 								`wzrd failed (${error.code ?? error.signal})`;
-					reject(new Error(message));
+					reject(Object.assign(new Error(message), { code: error.code }));
 					return;
 				}
 				try {
@@ -115,6 +130,13 @@ export const runWzrd: StudioRunner = ({ cloudProjectId, args, signal }) => {
 						.split(/\r?\n/)
 						.filter((line) => line.trim())
 						.map((line) => JSON.parse(line));
+					if (
+						partial &&
+						(records.length !== 1 || !records[0]?.issues?.length)
+					) {
+						reject(new Error("Studio sync did not finish"));
+						return;
+					}
 					resolve(records);
 				} catch {
 					reject(
@@ -128,4 +150,4 @@ export const runWzrd: StudioRunner = ({ cloudProjectId, args, signal }) => {
 		// wzrd node create also accepts piped node references.
 		child.stdin?.end();
 	});
-};
+}
