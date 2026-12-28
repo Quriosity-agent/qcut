@@ -78,6 +78,37 @@ class PanelContourTest(unittest.TestCase):
             with self.subTest(index=index, value=value), self.assertRaises(ValueError):
                 scene_controls(data=bytes(invalid))
 
+    def test_booth_omits_the_eye_group_without_moving_other_supports_or_empty_slots(self):
+        points, mesh = fixture()
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch("effect_panel_mesh.load_mesh", return_value=mesh),
+              patch("effect_panel_mesh.load_shape", return_value=None),
+              patch("effect_panel_mesh.load_organs", return_value=None),
+              patch("features_assets.load_assets", return_value=None)):
+            data = scene_fixture()
+            scene = Path(tmp) / "main.scene"
+            scene.write_bytes(data)
+            flags = ["--panel-mesh", str(scene), hashlib.sha256(data).hexdigest()]
+            row = np.zeros((5, 228), "<f4")
+            row[:2, 0] = 1
+            row[0, 1:213] = points.ravel()
+            row[1, 1:213] = (points + [10, 0]).ravel()
+
+            def draw(layout):
+                encode = prepare_panel_mesh(root=Path(tmp), flags=flags, layout=layout)
+                raw = encode(packed=row.tobytes(), width=640, height=480)
+                return np.frombuffer(raw, "<f4").reshape(5, 311, 4)
+
+            eyes = draw("makeup")
+            booth = draw("booth")
+            self.assertTrue(np.all(booth[:2, 120:198] == [-1, 1, 0, 1]))
+            self.assertFalse(np.array_equal(booth, eyes))
+            np.testing.assert_array_equal(booth[:, :120], eyes[:, :120])
+            np.testing.assert_array_equal(booth[:, 198:], eyes[:, 198:])
+            self.assertFalse(booth[2:].any())
+            with self.assertRaisesRegex(ValueError, "layout"):
+                draw("unknown")
+
     def test_mesh_transport_requires_a_pinned_scene_and_keeps_empty_slots_zero(self):
         points, mesh = fixture()
         with tempfile.TemporaryDirectory() as tmp, patch("effect_panel_mesh.load_mesh", return_value=mesh), \
