@@ -195,10 +195,13 @@ async function setup() {
 	await importMedia();
 
 	/** Every file on disk still has its library item. */
-	const library = async (input: { projectId: string }) =>
-		(await readdir(join(root, input.projectId, "media"))).map((name) => ({
+	const library = async (input: { projectId: string }) => {
+		const media = join(root, input.projectId, "media");
+		return (await readdir(media)).map((name) => ({
 			id: createMediaId({ fileName: name }),
+			path: join(media, name),
 		}));
+	};
 	const restart = () =>
 		createStudioAssets({ root: () => root, settings, binding, library });
 	const preferenceFile = ({
