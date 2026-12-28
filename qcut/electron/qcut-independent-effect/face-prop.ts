@@ -5,6 +5,7 @@ import { openHeadOrbit, orbitAssets } from "./head-orbit.js";
 import { flyingFrames, frameAnimation } from "./face-frames.js";
 import { headPaths } from "./effect-head.js";
 import { enlargedHead } from "./head-layer.js";
+import { skinPrintAssets, openSkinPrint } from "./face-skin-print.js";
 import { fitCameraPaths } from "./face-fit-camera.js";
 import { fittedLayersAssets, openFittedLayers } from "./face-fit-layers.js";
 import { denseAssets, openDenseFace } from "./face-dense.js";
@@ -91,6 +92,14 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 					!(await frameAnimation({ profile, signal: selection.signal }))
 				)
 					return;
+			}
+			if (profile.kind === "face-skin-print") {
+				if (
+					!fitCameraPaths() ||
+					!(await skinPrintAssets({ profile, signal: selection.signal }))
+				)
+					return;
+				return profile.effectId;
 			}
 			if (profile.kind === "face-fit-layers") {
 				if (
@@ -278,6 +287,8 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-skin-print")
+		return openSkinPrint({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-fit-layers")
 		return openFittedLayers({
 			profile,
