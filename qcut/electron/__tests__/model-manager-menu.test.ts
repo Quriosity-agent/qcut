@@ -189,6 +189,27 @@ describe("Local Models menu", () => {
 			expect(mock.notify).toHaveBeenCalledOnce();
 		}
 	);
+	it.skipIf(!mac).each([
+		["Cartoon Faces for Effects", "effect-cartoon"],
+		["Age Effects", "effect-aged"],
+	] as const)(
+		"prepares only the selected generator for %s",
+		async (name, feature) => {
+			await menu().click(`Install ${name}`);
+			expect(mock.ensure.mock.calls).toEqual(
+				[
+					"effect-face",
+					"effect-detail",
+					"effect-liquify",
+					"effect-mesh",
+					"effect-expression",
+					"effect-head",
+					feature,
+				].map((item) => [{ feature: item, offline: false, checkOnly: false }])
+			);
+			expect(mock.runtime).toHaveBeenCalledOnce();
+		}
+	);
 	it.skipIf(!mac)(
 		"prepares the face, deformation and head packs for expression stickers",
 		async () => {
@@ -225,15 +246,15 @@ describe("Local Models menu", () => {
 		}
 	);
 	it.skipIf(!mac)(
-		"installs the segmentation pack with face and body tracking independently of v15",
+		"installs the segmentation and lighting pack alongside the legacy silhouette",
 		async () => {
 			await menu().click(
 				"Install Portrait Segmentation v16, Parsing and Relighting for Effects"
 			);
 			expect(mock.ensure.mock.calls).toEqual(
-				["effect-face", "effect-body", "effect-portrait"].map((feature) => [
-					{ feature, offline: false, checkOnly: false },
-				])
+				["filter-scenes", "effect-face", "effect-body", "effect-portrait"].map(
+					(feature) => [{ feature, offline: false, checkOnly: false }]
+				)
 			);
 			expect(mock.runtime).toHaveBeenCalledOnce();
 			expect(mock.notify).toHaveBeenCalledOnce();
@@ -306,13 +327,15 @@ describe("Local Models menu", () => {
 							"effect-depth",
 							"effect-portrait",
 							"effect-baoman",
+							"effect-cartoon",
+							"effect-aged",
 							"effect-matte",
 						]
 					: []),
 			].map((feature) => [{ feature, offline: true, checkOnly: true }])
 		);
 		const options = mock.show.mock.calls[0][1];
-		expect(options.message).toContain(mac ? "20 of 21" : "2 of 3");
+		expect(options.message).toContain(mac ? "22 of 23" : "2 of 3");
 		expect(mock.runtime).toHaveBeenCalledTimes(mac ? 1 : 0);
 		if (mac)
 			expect(mock.runtime).toHaveBeenCalledWith(
@@ -447,6 +470,8 @@ describe("Local Models menu", () => {
 						"effect-depth",
 						"effect-portrait",
 						"effect-baoman",
+						"effect-cartoon",
+						"effect-aged",
 						"effect-matte",
 					]
 				: []),
@@ -457,7 +482,7 @@ describe("Local Models menu", () => {
 		expect(options.detail).toContain("智能分镜 — 本地已验证");
 		expect(options.detail).toContain("照片与视频美体 — Access denied");
 		expect(options.detail).toContain("GitHub CLI");
-		expect(options.message).toContain(mac ? "20 / 21" : "2 / 3");
+		expect(options.message).toContain(mac ? "22 / 23" : "2 / 3");
 	});
 
 	it.each([
