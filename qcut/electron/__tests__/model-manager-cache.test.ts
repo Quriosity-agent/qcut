@@ -210,22 +210,28 @@ describe("model registry", () => {
 			entry
 		);
 	});
-	it.each([
-		"effect-cartoon",
-		"effect-aged",
-	] as const)("pins the selected private generator for %s", (feature) => {
-		const entries = packEntries({ feature });
-		expect(entries).toHaveLength(1);
-		const [entry] = entries;
-		expect(artifactName({ entry })).toBe(`${feature}-v1.onnx`);
-		expect(entry.member).toBe("");
-		expect(
-			registry.assets.find(({ name }) => name === entry.asset)
-		).toMatchObject({
-			tag: `${feature}-v1.0.0`,
-			bytes: entry.bytes,
-			sha256: entry.sha256,
-		});
+	it("keeps both cartoon styles and decisions separate from the age generator", () => {
+		const cartoon = packEntries({ feature: "effect-cartoon" });
+		const aged = packEntries({ feature: "effect-aged" });
+		expect(cartoon.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-cartoon-v1.onnx",
+			"effect-cartoon-f-v1.onnx",
+			"effect-attribute-age-v1.npz",
+			"effect-attribute-exp-v1.npz",
+		]);
+		expect(aged.map((entry) => artifactName({ entry }))).toEqual([
+			"effect-aged-v1.onnx",
+		]);
+		for (const entry of [...cartoon, ...aged]) {
+			expect(entry.member).toBe("");
+			expect(
+				registry.assets.find(({ name }) => name === entry.asset)
+			).toMatchObject({
+				tag: entry.asset.replace(/\.(onnx|npz)$/, ".0.0"),
+				bytes: entry.bytes,
+				sha256: entry.sha256,
+			});
+		}
 	});
 	it("pins a separate v16 portrait graph for full-frame subject tracking", () => {
 		const entries = packEntries({ feature: "effect-portrait" });
@@ -344,7 +350,7 @@ describe("model registry", () => {
 			expect(model.sha256).toMatch(/^[a-f0-9]{64}$/);
 		}
 		const assets = new Map(registry.assets.map((item) => [item.name, item]));
-		expect(assets.size).toBe(36);
+		expect(assets.size).toBe(39);
 		expect(assets.size).toBe(registry.assets.length);
 		for (const entry of [...registry.models, ...registry.support]) {
 			const asset = assets.get(entry.asset);
