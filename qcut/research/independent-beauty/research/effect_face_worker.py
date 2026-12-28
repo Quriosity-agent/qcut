@@ -1,4 +1,5 @@
 """Tracked effect landmarks in top-left input pixels, pose in radians."""
+import os
 import sys
 from copy import copy
 from pathlib import Path
@@ -325,6 +326,12 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
     previous = None
     size = effect_algorithm_size(width=width, height=height, lumi=lumi, multi_face=multi_face,
                                  portrait=portrait, head_segment=head_segment)
+    protocol = managed and os.environ.get("QCUT_EFFECT_LANDMARK_PROTOCOL") == "1"
+    if protocol and (camera is not None or "--portrait-mode" in sys.argv or "--baoman-models" in sys.argv):
+        # A blank lead-in must not push OpenCV import into a later frame deadline.
+        from importlib import import_module
+        import_module("cv2")
+    bootstrap = protocol
     while True:
         command = source.read(1) if managed else b'F'
         if not command:
@@ -340,6 +347,11 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
             continue
         if command not in (b'S', b'F'):
             raise ValueError("invalid effect frame command")
+        if bootstrap:
+            # Wait for the first request so deferred and idle workers never emit unsolicited bytes.
+            sink.write(b'B')
+            sink.flush()
+            bootstrap = False
         w, h = size if command == b'S' else (width, height)
         length = w * h * 4
         data = source.read(length)
@@ -349,6 +361,8 @@ def serve(*, source, sink, width, height, detect, camera=None, managed=False, lu
             raise EOFError("truncated effect frame")
         rgba = np.frombuffer(data, np.uint8).reshape(h, w, 4)
         result = detect(rgba=rgba)
+        if protocol:
+            sink.write(b'D')
         if encode is not None and not primary_camera:
             sink.write(encode(result))
         elif multi_face or (lumi and camera is not None):
