@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 30578,
-			"sha256": "285e6ee600bc8f644213959cb2e049fe044bc4a155184c17aad0ca5db035cbf4"
+			"bytes": 30725,
+			"sha256": "0eba543cb2b5b5af98ab9c4a85af9d2d0e3ca0a80de36bae2fca437ea88d85c1"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2824,8 +2824,8 @@
 		},
 		{
 			"path": "research/tests/test_effect_face_worker.py",
-			"bytes": 34960,
-			"sha256": "e542c6da8efbd30b21c88b18c66847fbbf7ebc5d0c0180ccb5e71b9d5a85b63a"
+			"bytes": 36539,
+			"sha256": "b7c409d2872c269f3224649da72fbf432a2cf32474c3708c2a2ccb41b00e6a49"
 		},
 		{
 			"path": "research/filter_portrait_head.py",
