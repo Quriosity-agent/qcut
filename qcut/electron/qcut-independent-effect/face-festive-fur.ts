@@ -73,16 +73,24 @@ float strandNoise(vec3 v){
  vec4(strandHash(h.x+1.),strandHash(h.y+1.),strandHash(h.z+1.),strandHash(h.w+1.)),t.x);
  return mix(mix(q.x,q.y,t.y),mix(q.z,q.w,t.y),t.z);
 }
-vec3 strandOffset(vec3 n,vec3 p,vec4 shape,float t,vec3 direction,float directionWeight){
+vec3 strandOffset(vec3 n,vec3 p,vec4 shape,float t,vec3 direction){
  vec3 side=vec3(-n.z,0.,n.x);
  side=length(side)>.0001?normalize(side):vec3(1.,0.,0.);
  vec3 up=cross(side,n);
  float bend=length(n.xz)*shape.z*pow(t,shape.w)*(1.5-t);
- vec3 dir=normalize(mix(n,direction,directionWeight)*t*shape.x+up*bend);
+ vec3 dir=normalize(direction*t*shape.x+up*bend);
  float angle=3.14159265/max(strandNoise(p),.000001)+t;
  return normalize(dir+shape.y*(side*sin(angle)+up*cos(angle)))*t*shape.x;
 }
 `;
+
+// Both hat meshes bind the color attribute at byte zero of the position stream.
+const hatDirection = `
+ vec3 encoded=p.xyz*2.-1.;
+ if(dot(p.xyz,p.xyz)>0. && dot(encoded,encoded)>0.){
+   vec3 axis=normalize(normalMatrix*encoded);
+   direction=normalize(mix(n,axis,u_ColorDirFactor));
+ }`;
 
 export function coatVertex({
 	rows,
@@ -103,8 +111,9 @@ export function coatVertex({
  if(level>0.){
  mat3 normalMatrix=transpose(inverse(mat3(model)));
  vec3 n=normalize(normalMatrix*triple(i));
- vec3 up=normalize(normalMatrix*vec3(0.,1.,0.));
- world+=strandOffset(n,p.xyz,coat[coatIndex],level,up,${trim ? "coatIndex==0?u_ColorDirFactor:0." : "0."});
+ vec3 direction=n;
+ ${trim ? hatDirection : ""}
+ world+=strandOffset(n,p.xyz,coat[coatIndex],level,direction);
  }
  float w=-world.z;`
 		)
