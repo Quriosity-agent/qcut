@@ -1,8 +1,10 @@
+from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
-from effect_face_worker import detail_layout
+from effect_face_worker import detail_layout, main
 from effect_mesh import makeup_packet
 from effect_panel_mesh import prepare_panel_mesh
 from features_geometry import mouth_corner_landmarks
@@ -25,6 +27,27 @@ class MakeupPacketTests(unittest.TestCase):
         subjects[0]["eyelids"] = subjects[0]["vertices"]
         with self.assertRaisesRegex(ValueError, "coordinates"):
             makeup_packet(subjects)
+
+    def test_booths_keep_iris_and_mesh_outputs_with_the_specialized_detector(self):
+        common = ["worker", "1080", "1920", "runtime", "--managed-frames", "--detail-models", "detail",
+                  "--effect-models", "face", "--mesh-models", "mesh"]
+        for mode in ("--booth-surfaces", "--makeup-surfaces"):
+            with (self.subTest(mode=mode),
+                  patch("sys.argv", common + [mode, "scene", "digest", "--face-camera"]),
+                  patch("effect_face_worker.managed_face_root", return_value=Path("face")),
+                  patch("effect_panel_mesh.prepare_panel_mesh"),
+                  patch("effect_iris.EffectIris") as iris,
+                  patch("effect_face_worker.capture_camera"),
+                  patch("effect_face_worker.reader") as reader,
+                  patch("effect_face_worker.serve") as serve):
+                main()
+                capture = reader.call_args.kwargs
+                self.assertTrue(capture["makeup"] and capture["lumi"] and capture["multi_face"])
+                self.assertEqual(capture["mesh_root"], "mesh")
+                self.assertEqual(capture["model_root"], Path("face"))
+                self.assertIs(capture["lumi_fill"], mode == "--makeup-surfaces")
+                self.assertIs(capture["iris"], iris.return_value if mode == "--booth-surfaces" else None)
+                self.assertTrue(serve.call_args.kwargs["primary_camera"])
 
     def test_combined_capture_requires_a_camera_and_a_bounded_panel(self):
         flags = ["--managed-frames", "--detail-models", "a", "--effect-models", "b",
