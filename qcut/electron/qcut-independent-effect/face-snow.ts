@@ -1,3 +1,4 @@
+import { indexedSurface, slotGain, makeupMaterial } from "./makeup-material.js";
 import { makeupAtlasLayer } from "./face-booth-paint.js";
 import type { GlossProfile, GlossMaterials } from "./face-gloss.js";
 import { glossLayer } from "./face-gloss-material.js";
@@ -6,7 +7,7 @@ import { sceneFxaa } from "./scene-fxaa.js";
 import { sceneRig, type RigNode } from "./scene-rig.js";
 import { fragment } from "./seek-graph.js";
 import { layerGraph, layerShader } from "./layer-composition.js";
-import { faceSurfaceVertex } from "./tint-surface.js";
+import { vertexCount } from "./tint-surface.js";
 import { surfaceCoordinates } from "./surface-coordinates.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 
@@ -122,7 +123,9 @@ export function snowGraph({
 		inputs: { inputImageTexture1: 0, inputImageTexture2: low },
 		uniforms: { strength: (values[3] ?? 0.25) * 10, inputScale: 1 },
 	});
+	const material = makeupMaterial({ layout: "snow" });
 	const makeup = makeupAtlasLayer({
+		material,
 		graph,
 		width,
 		height,
@@ -138,7 +141,8 @@ export function snowGraph({
 	});
 	const shadow = graph.stage({
 		geometry: assets.mask,
-		vertex: faceSurfaceVertex,
+		vertex: indexedSurface({ vertices: vertexCount }),
+		clock: material.overlay,
 		depthClear: "transparent-replace",
 		inputs: { base: makeup.base, paint: -11, surface: -2 },
 		uniforms: { canvas: [width, height], opacity: amount },
@@ -147,10 +151,12 @@ export function snowGraph({
   uniform vec2 canvas;
   uniform float opacity;
   uniform sampler2D base,paint;
+ flat in int faceIndex;
   void main(){
   vec4 src=texture(base,gl_FragCoord.xy/canvas);
   vec4 art=texture(paint,vec2(vUv.x,1.-vUv.y));
-  pixel=vec4(src.rgb*(1.-opacity*art.a)+opacity*art.rgb,src.a);
+  float gain=opacity*${slotGain};
+ pixel=vec4(src.rgb*(1.-gain*art.a)+gain*art.rgb,src.a);
   }`,
 		}),
 	});
@@ -165,7 +171,8 @@ export function snowGraph({
 		pupils: -3,
 		art: -13,
 		mask: -14,
-		opacity: amount * 0.8,
+		opacity: amount,
+		weights: material.iris,
 	});
 	const painted = glossLayer({
 		graph,
