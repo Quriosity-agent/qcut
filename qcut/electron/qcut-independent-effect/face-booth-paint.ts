@@ -1,3 +1,4 @@
+import { makeupUv } from "./makeup-uv.js";
 import {
 	makeupMaterial,
 	indexedSurface,
@@ -122,10 +123,12 @@ void applyArt(vec4 art,float gain,int mode){
 }
 `;
 function atlasPaint({
+	layout,
 	eyes,
 	layeredBlush,
 	material,
 }: {
+	layout: keyof typeof makeupUv;
 	eyes: boolean;
 	layeredBlush: boolean;
 	material?: MakeupMaterial;
@@ -144,7 +147,7 @@ function atlasPaint({
 	}
 	if (eyes)
 		return `
- vec2 eyelids=(vUv-vec2(.275,.44))/vec2(.45,.23);
+ vec2 eyelids=${makeupUv[layout].eyelids};
  eyelids.y=1.-eyelids.y;
  ${paint({ index: 2, uv: "eyelids" })}
  ${paint({ index: 3, uv: "eyelids", mode: layeredBlush ? 2 : 0 })}
@@ -157,7 +160,7 @@ function atlasPaint({
 	return `
  vec2 uv=vec2(vUv.x,1.-vUv.y);
  ${layeredBlush ? contour + cheek + paint({ index: 7, uv: "uv" }) : cheek + contour}
- vec2 lips=(vUv-vec2(.385,.255))/vec2(.23,.115);
+ vec2 lips=${makeupUv[layout].lips};
  lips.y=1.-lips.y;
  applyArt(mix(art5(lips),art6(lips),opened),${closed === open ? closed : `mix(${closed},${open},opened)`},0);
  ${layeredBlush ? "" : paint({ index: 7, uv: "lips", mode: 2 })}
@@ -251,6 +254,7 @@ export function makeupAtlasLayer({
 	mask,
 	source,
 	atlas,
+	layout = "compact",
 	layeredBlush = false,
 	material,
 }: {
@@ -261,6 +265,7 @@ export function makeupAtlasLayer({
 	mask: Geometry;
 	source: number;
 	atlas: number;
+	layout?: keyof typeof makeupUv;
 	layeredBlush?: boolean;
 	material?: MakeupMaterial;
 } & Dimensions) {
@@ -287,7 +292,7 @@ export function makeupAtlasLayer({
  float selection=${slotGain};
  float opened=mod(selection,2.);
  int style=int(selection*.5);
- ${atlasPaint({ eyes, layeredBlush, material })}
+ ${atlasPaint({ eyes, layout, layeredBlush, material })}
  }`,
 			}),
 		});
