@@ -92,6 +92,7 @@ export function packEntries({
 			return [
 				lookup({ id: "onnx-1aeb567d9d" }),
 				lookup({ id: "onnx-ab9c34c64c" }),
+				...registry.support.filter(({ id }) => id === "filter-scenes-presence"),
 			];
 		case "filter-v51":
 			// The other seven integer shapes and the float graph ship in the beauty runtime.
@@ -154,7 +155,7 @@ export function ensureFeature({
 		"body-photo": 26,
 		"filter-v50": 2,
 		"filter-v51": 10,
-		"filter-scenes": 2,
+		"filter-scenes": 3,
 		"effect-face": 5,
 		"effect-focus": 1,
 		"effect-detail": 1,
