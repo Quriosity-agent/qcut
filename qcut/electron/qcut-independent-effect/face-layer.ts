@@ -4,7 +4,7 @@ import {
 	storedFaceCamera,
 	type FacePropSample,
 } from "./face-prop-transform.js";
-import { type Vec, rotate } from "./face-rotation.js";
+import { type Vec, rotate, rollBasis } from "./face-rotation.js";
 import { pairedShaders } from "./layer-vertex.js";
 import type { FrameTime, LayerGraph } from "./layer-composition.js";
 
@@ -47,7 +47,7 @@ export function faceLayer({
 	scale: number;
 	offset: Vec;
 	pivot?: [number, number];
-	rotateWithFace?: boolean;
+	rotateWithFace?: boolean | "roll";
 	angle?: (frame: FrameTime) => number;
 	opacity?: number;
 	sequence?: boolean;
@@ -90,6 +90,7 @@ export function faceLayer({
 					const matrix = current()?.camera;
 					if (!matrix) return hidden;
 					const camera = storedFaceCamera({ matrix });
+					if (rotateWithFace === "roll") camera.axes = rollBasis(camera);
 					if (!rotateWithFace) camera.axes = rotate({});
 					return projectFaceMesh({
 						camera,
