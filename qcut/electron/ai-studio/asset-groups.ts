@@ -1,6 +1,7 @@
 import { type AssetRow, versionKey } from "./asset-manifest.js";
 import type { LocalMedia } from "./asset-media.js";
 import { matchSubtitles } from "./asset-subtitles.js";
+import { cleanText } from "./asset-text.js";
 import type {
 	StudioAssetList,
 	StudioAssetNode,
@@ -181,7 +182,7 @@ export function groupAssets({
 				type: row.type,
 				category: row.category,
 				mediaId: local?.mediaId ?? null,
-				mediaName: local?.name,
+				mediaName: cleanText(local?.name),
 				resultIndex: row.resultIndex,
 				runId: row.runId,
 				taskId: row.taskId,
