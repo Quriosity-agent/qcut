@@ -51,7 +51,8 @@ export function packEntries({
 				member.startsWith("body-v1-v3/runtime/body-portable/")
 			);
 		case "effect-fitting":
-			return registry.support.filter(({ id }) => id === "effect-fitting-basis");
+		case "effect-dense-fitting":
+			return registry.support.filter(({ id }) => id === `${feature}-basis`);
 		case "effect-mesh":
 			return registry.support.filter(
 				({ id }) => id === "effect-mesh-calibration"
@@ -145,6 +146,7 @@ export function ensureFeature({
 		"effect-liquify": 1,
 		"effect-mesh": 1,
 		"effect-fitting": 1,
+		"effect-dense-fitting": 1,
 		"effect-avatar": 1,
 		"effect-matte": 1,
 		"effect-body": 2,
