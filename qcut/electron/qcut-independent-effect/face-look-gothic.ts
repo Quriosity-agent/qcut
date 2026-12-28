@@ -90,6 +90,12 @@ export const GOTHIC_LOOK: LookProfile = {
 			"sha256":
 				"721b4502f3c54705db23d189a4a7925cec5b59674e2f04957c62db049ace9840",
 		}),
+		source({
+			"file": "AmazingFeature/mesh/mask_faceuv22994_mesh.mesh",
+			"size": 45481,
+			"sha256":
+				"b69e1338826e6d5e02a8e7305899a5a3d5229ac6c37e353cebe5e640fcb6dde8",
+		}),
 	],
 	images: [
 		picture({
@@ -196,6 +202,14 @@ export const GOTHIC_LOOK: LookProfile = {
 				"0a897c986c063a2f47dc9cd73c5528a5017dada2f4026ac4dcd7ad2a71baae9c",
 			"width": 128,
 			"height": 64,
+		}),
+		picture({
+			"file": "AmazingFeature/image/mask.png",
+			"size": 14236,
+			"sha256":
+				"f18948a5a2513b9ff786153cfadd2a6adfe27237ce90a2d8677ab79da50121c7",
+			"width": 300,
+			"height": 300,
 		}),
 	],
 };
