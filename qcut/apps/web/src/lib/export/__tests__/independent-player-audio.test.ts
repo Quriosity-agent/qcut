@@ -46,6 +46,32 @@ describe("independent timeline spectrum", () => {
 	beforeEach(() => {
 		render.mockReset();
 	});
+	it("samples the same transient for curtain and particle layers across seeks", async () => {
+		const { draw, requests } = fixture();
+		requests[0].effectId = "jy-effect-7533162049044516105";
+		requests.push({
+			...requests[0],
+			effectId: "jy-effect-7626290519424978186",
+		});
+		const samples = new Float32Array(88200);
+		samples.fill(0.9, 512, 768);
+		render.mockResolvedValue({ getChannelData: () => samples });
+		const readPackets = async ({ frame }: { frame: number }) =>
+			(await draw({ frame })).map((item) => {
+				if (!("spectrum" in item) || !(item.spectrum instanceof Float32Array))
+					throw new Error("No audio packet");
+				return item.spectrum;
+			});
+		const first = await readPackets({ frame: 0 });
+		expect(first).toHaveLength(2);
+		expect(first[0]).toHaveLength(75);
+		expect(first[0][74]).toBe(1);
+		expect(first[0]).toEqual(first[1]);
+		const quiet = await readPackets({ frame: 18 });
+		expect(quiet[0]?.every((v) => v === 0)).toBe(true);
+		expect(await readPackets({ frame: 0 })).toEqual(first);
+		expect(render).toHaveBeenCalledTimes(1);
+	});
 	it("draws from the project mix and reuses a decode after seeking", async () => {
 		const { draw } = fixture();
 		const data = new Float32Array(88200);
