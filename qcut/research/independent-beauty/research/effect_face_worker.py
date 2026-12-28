@@ -178,7 +178,7 @@ def reader(*, root, width, height, timeline=False, lumi=False, continuous_detect
     class EffectSequence(BodyVideoFaceSequence):
         slot_class = EffectSlot
         # The package limit applies to ranked SSD boxes before seed rejection.
-        face_capacity = 1 if single_face or head_segment else BodyVideoFaceSequence.face_capacity
+        face_capacity = 1 if single_face or (head_segment and not lumi_fill) else BodyVideoFaceSequence.face_capacity
         # A timeline seek must show its first image. Normal video publishes
         # the seed on the following frame and rechecks loss at detector ticks.
         continuous_detection = continuous_capture
