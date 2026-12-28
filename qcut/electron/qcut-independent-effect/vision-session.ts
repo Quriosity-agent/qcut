@@ -1,3 +1,4 @@
+import { lookProjection } from "./face-look-profile.js";
 import { needsMakeupStyles } from "./makeup-style-stream.js";
 import { portraitModel } from "../qcut-independent-filter/portrait-model.js";
 import { startPortraitFlow } from "./portrait-transfer-stream.js";
@@ -417,15 +418,14 @@ export function openVisionSession({
 			face = startExpressionSticker({ ...options, profile, cameraLibrary });
 		else if (profile.kind === "face-expression")
 			face = startExpression(options);
-		else if (profile.kind === "face-look" && profile.layout === "angel")
-			face = startExpression({
-				...options,
-				projection: "sprite",
-				cameraLibrary,
-			});
 		else if (profile.kind === "face-gloss" || profile.kind === "face-look")
 			face = startExpression({
 				...options,
+				projection:
+					profile.kind === "face-look"
+						? lookProjection({ profile })
+						: undefined,
+				cameraLibrary,
 				styles: needsMakeupStyles({ profile }),
 			});
 		else if (profile.kind === "face-fit-layers")
