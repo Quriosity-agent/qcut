@@ -1,6 +1,7 @@
 """Consume top-down RGBA and return top-down single-channel scene masks."""
 
 import hashlib
+import os
 import struct
 import sys
 from pathlib import Path
@@ -80,15 +81,25 @@ class SceneSegmenter:
         if cv2.__version__ != "4.12.0":
             raise ValueError("expected OpenCV 4.12.0")
         cv2.setNumThreads(1)
-        head = load_head(path=path) if kind == "portrait" and (effect or short == 128) else None
-        self.session = load_session(kind=kind, path=path, with_features=head is not None)
-        if video:
+        self._kind = kind
+        self._short = short
+        self._effect = effect
+        self._head = load_head(path=path) if kind == "portrait" and (effect or short == 128) else None
+        self.session = load_session(kind=kind, path=path, with_features=self._head is not None)
+        self.reset()
+
+    def reset(self):
+        if self._kind == "portrait-video":
             from filter_video_matte import VideoMatte
             self.portrait = VideoMatte(session=self.session)
-            return
-        self.portrait = (PortraitSequence(session=self.session, short=short, head=head,
-                                         single_pass=effect, track=kind != "portrait-v16")
-                         if kind in ("portrait", "portrait-v16", "portrait-relight") else None)
+        elif self._kind == "sky":
+            self.portrait = None
+        else:
+            if self._head is not None:
+                # Presence uses a lower threshold while tracking than it does on acquisition.
+                self._head.active = False
+            self.portrait = PortraitSequence(session=self.session, short=self._short, head=self._head,
+                                             single_pass=self._effect, track=self._kind != "portrait-v16")
 
     def frame(self, rgba):
         if self.portrait is not None:
@@ -107,10 +118,19 @@ def region_bytes(*, bounds):
 
 
 def serve(*, reader, writer, segmenter, include_region=False):
-    for rgba in input_frames(reader=reader):
-        mask = segmenter.frame(rgba)
-        suffix = region_bytes(bounds=segmenter.portrait.bounds) if include_region else b""
-        writer.write(HEADER.pack(mask.shape[1], mask.shape[0]) + mask.tobytes() + suffix)
+    managed = os.environ.get("QCUT_EFFECT_MASK_PROTOCOL") == "1"
+    if managed:
+        writer.write(b"QMASKRDY")
+        writer.flush()
+    for rgba in input_frames(reader=reader, allow_reset=managed):
+        if rgba is None:
+            segmenter.reset()
+            writer.write(b"QMASKRST")
+        else:
+            mask = segmenter.frame(rgba)
+            suffix = region_bytes(bounds=segmenter.portrait.bounds) if include_region else b""
+            writer.write(HEADER.pack(mask.shape[1], mask.shape[0]) + mask.tobytes() + suffix)
+            del mask, suffix
         writer.flush()
 
 
