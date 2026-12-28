@@ -1,6 +1,7 @@
 import { dvDetail } from "./dv-passes.js";
 import type { LayerGraph } from "./layer-composition.js";
-import { pairedShaders, type Geometry } from "./layer-vertex.js";
+import type { faceGeometry } from "./tint-surface.js";
+import { pairedShaders } from "./layer-vertex.js";
 import { fragment } from "./seek-graph.js";
 import { faceCoverage } from "./face-mask.js";
 import { kiraSurface } from "./face-kira-points.js";
@@ -9,7 +10,7 @@ export interface KiraMaterial {
 	graph: LayerGraph;
 	width: number;
 	height: number;
-	geometry: Geometry;
+	geometry: ReturnType<typeof faceGeometry>;
 	shaders: Buffer[];
 	controls: number[];
 	active: () => number;
