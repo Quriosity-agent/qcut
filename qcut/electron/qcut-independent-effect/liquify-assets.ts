@@ -20,7 +20,10 @@ export interface LiquifyProfile
 	scene: {
 		size: number;
 		sha256: string;
-		directory?: "AmazingFeature_reshape" | "AmazingFeature_distortion";
+		directory?:
+			| "AmazingFeature_reshape"
+			| "AmazingFeature_distortion"
+			| "AmazingFeature_reshape2d";
 		firstProgram?: 1;
 		secondProgram?: 0 | 1 | 2;
 	};
@@ -144,7 +147,12 @@ export function liquifyActions({
 }
 export function contourScene({ profile }: { profile: LiquifyProfile }) {
 	const root = qcutManagedEffectPackageRoot();
-	if (!root || profile.overlay !== "wilt" || !profile.scene.directory)
+	if (
+		!root ||
+		!profile.scene.directory ||
+		(profile.overlay !== "wilt" &&
+			profile.scene.directory !== "AmazingFeature_reshape2d")
+	)
 		throw new Error("Missing contour scene.");
 	return {
 		file: join(
@@ -207,7 +215,11 @@ export async function liquifyAssets({
 				? readHeartRig({ bytes: scene })
 				: undefined,
 		contour:
-			profile.overlay === "wilt" ? contourIndices({ bytes: scene }) : undefined,
+			profile.scene.directory === "AmazingFeature_reshape2d"
+				? contourIndices({ bytes: scene, makeup: true })
+				: profile.overlay === "wilt"
+					? contourIndices({ bytes: scene })
+					: undefined,
 		secondary:
 			profile.scene.secondProgram !== undefined
 				? liquifyActions({
