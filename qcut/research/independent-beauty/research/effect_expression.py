@@ -5,7 +5,7 @@ import sys
 import numpy as np
 
 from effect_face_worker import (
-    capture_camera, managed_face_root, packet, reader, scene_flag, serve, validate_size,
+    capture_camera, managed_face_root, packet, reader, scene_flag, serve, tracked_packets, validate_size,
 )
 from effect_fitting import FittedSurface, VERTICES, fitted_projection, load_basis
 from effect_iris import EffectIris, pupil_packet
@@ -26,7 +26,8 @@ class ExpressionCapture(FittedSurface):
         self.cameras = tuple(cam for cam in (camera, overlay) if cam is not None)
         self.width = width
         self.height = height
-        self.camera_key = None
+        self.camera_size = None
+        self.histories = [{} for _ in self.cameras]
         for camera in self.cameras:
             self.empty += packet(result=None, width=width, height=height, camera=camera)
 
@@ -35,13 +36,13 @@ class ExpressionCapture(FittedSurface):
         self.reset_cameras()
 
     def reset_cameras(self):
-        self.camera_key = None
-        for camera in self.cameras:
-            camera.reset()
+        self.camera_size = None
+        for history in self.histories:
+            history.clear()
 
     def __call__(self, *, rgba):
         result = super().__call__(rgba=rgba)
-        if self.state is None and self.camera_key is not None:
+        if self.state is None and self.camera_size is not None:
             self.reset_cameras()
         return result
 
@@ -55,13 +56,18 @@ class ExpressionCapture(FittedSurface):
         result = encoded + surface + surface_extras(subjects=subjects, basis=basis)
         if not self.cameras:
             return result
-        if self.camera_key != self.state[0]:
+        size = subjects[0]["algorithm_size"]
+        if self.camera_size != size:
             self.reset_cameras()
-            self.camera_key = self.state[0]
-        return result + b"".join(
-            packet(result=subjects[0], width=self.width, height=self.height, camera=camera)
-            for camera in self.cameras
-        )
+            self.camera_size = size
+        # Only one pose is drawn, but the next primary face may already be visible.
+        for index, camera in enumerate(self.cameras):
+            self.histories[index], primary = tracked_packets(
+                subjects=subjects, cameras=self.histories[index], camera=camera,
+                width=self.width, height=self.height, count=1,
+            )
+            result += primary
+        return result
 
 
 def pad_surface(*, surface):
