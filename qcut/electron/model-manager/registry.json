@@ -2151,6 +2151,24 @@
 			"tag": "effect-portrait-v1.0.0",
 			"sha256": "3671fcd32eea4b58865432006f1b33a22d390e0d12022ce619c8be5874485e2f",
 			"bytes": 516928
+		},
+		{
+			"name": "effect-human-parsing-v1.npz",
+			"tag": "effect-human-parsing-v1.0.0",
+			"sha256": "2a8944cfd0f89331c77d8792fde349f5e668583595ce07cb1d8ff1028d943417",
+			"bytes": 478692
+		},
+		{
+			"name": "effect-hair-skin-v1.npz",
+			"tag": "effect-hair-skin-v1.0.0",
+			"sha256": "33fd8b6c93fec2ee5dd8d3c9f961603a41ddc1f87a1f447d9990c122193627de",
+			"bytes": 54577
+		},
+		{
+			"name": "effect-relight-v1.onnx",
+			"tag": "effect-relight-v1.0.0",
+			"sha256": "547d37ffe855b5a9d1de4b01a769ae42116fafb0669260e6af0924e7af66f513",
+			"bytes": 556767
 		}
 	],
 	"support": [
@@ -2226,6 +2244,27 @@
 			"sha256": "3671fcd32eea4b58865432006f1b33a22d390e0d12022ce619c8be5874485e2f",
 			"bytes": 516928,
 			"asset": "portrait-v16.onnx",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-parsing",
+			"sha256": "2a8944cfd0f89331c77d8792fde349f5e668583595ce07cb1d8ff1028d943417",
+			"bytes": 478692,
+			"asset": "effect-human-parsing-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-hair",
+			"sha256": "33fd8b6c93fec2ee5dd8d3c9f961603a41ddc1f87a1f447d9990c122193627de",
+			"bytes": 54577,
+			"asset": "effect-hair-skin-v1.npz",
+			"member": ""
+		},
+		{
+			"id": "effect-portrait-relighting",
+			"sha256": "547d37ffe855b5a9d1de4b01a769ae42116fafb0669260e6af0924e7af66f513",
+			"bytes": 556767,
+			"asset": "effect-relight-v1.onnx",
 			"member": ""
 		}
 	]
