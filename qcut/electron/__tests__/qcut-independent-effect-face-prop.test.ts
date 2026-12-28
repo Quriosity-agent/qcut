@@ -204,10 +204,11 @@ describe("tracked face props", () => {
 				...FACE_PROP_PROFILES.filter(
 					(p) =>
 						(p.kind === "seek-face" && !p.requiresMatte) ||
+						p.kind === "face-fit-layers" ||
 						(p.kind === "face-echo" && p.motion === "orbit")
 				).map((p) => p.effectId),
 				...LUMI_FACE_PROFILES.filter(
-					(p) => !p.warp && (!p.requiresMatte || p.clip)
+					(p) => !p.warp && !p.head && !p.frames && (!p.requiresMatte || p.clip)
 				).map((p) => p.effectId),
 			])
 		);
