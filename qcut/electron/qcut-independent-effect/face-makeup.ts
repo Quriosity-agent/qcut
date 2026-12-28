@@ -343,7 +343,10 @@ void main(){
 		seconds: number;
 	}) {
 		attach?.({ sample });
-		color?.update({ surface: sample?.maskSurface });
+		color?.update({
+			surface: sample?.maskSurface,
+			styles: sample?.makeupStyles,
+		});
 		plane =
 			sample?.camera && assets.placement && seconds >= 2 / 30
 				? projectFacePlane({
