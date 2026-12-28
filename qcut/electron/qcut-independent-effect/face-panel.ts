@@ -1,4 +1,5 @@
 import { viewfinderMaterial, decodeViewfinder } from "./face-viewfinder.js";
+import { openPhoto } from "./face-photo.js";
 import { blurBarMaterial } from "./face-blur-bar.js";
 import { mosaicMaterial } from "./face-mosaic.js";
 import { laughterMaterial } from "./face-laughter.js";
@@ -27,6 +28,7 @@ export interface PanelProfile extends Omit<SeekFaceProfile, "rig" | "kind"> {
 	kind: "face-panel";
 	layout:
 		| "viewfinder"
+		| "photo"
 		| "negative"
 		| "spirit"
 		| "ripple"
@@ -125,6 +127,17 @@ export async function openPanel({
 			: undefined,
 	]);
 	if (!assets) throw new Error("Missing or invalid face panel assets.");
+	if (profile.layout === "photo")
+		return openPhoto({
+			file,
+			assets,
+			profile,
+			width,
+			height,
+			signal,
+			values,
+			readFace,
+		});
 	const { controls, active } = panelSettings({ profile, values });
 	const graph = layerGraph({ width, height });
 	const spirit = profile.layout === "spirit";
@@ -194,16 +207,16 @@ export async function openPanel({
 		height,
 		signal,
 		pixels: [...pixels, ...graph.geometry],
-		bypass: !active
-			? () => true
-			: spirit ||
-					profile.layout === "viewfinder" ||
-					profile.layout === "stone" ||
-					profile.layout === "shadow" ||
-					profile.layout === "blur-bar" ||
-					profile.layout === "laughter"
+		bypass: active
+			? spirit ||
+				profile.layout === "viewfinder" ||
+				profile.layout === "stone" ||
+				profile.layout === "shadow" ||
+				profile.layout === "blur-bar" ||
+				profile.layout === "laughter"
 				? undefined
-				: faceAbsent,
+				: faceAbsent
+			: () => true,
 		material: {
 			passes: graph.passes,
 			extendedClock: true,
