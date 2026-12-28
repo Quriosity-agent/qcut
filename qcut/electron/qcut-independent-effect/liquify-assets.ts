@@ -146,8 +146,13 @@ export function liquifyActions({
 	}
 	return actions;
 }
-export function contourScene({ profile }: { profile: LiquifyProfile }) {
-	const root = qcutManagedEffectPackageRoot();
+export function contourScene({
+	profile,
+	root = qcutManagedEffectPackageRoot(),
+}: {
+	profile: LiquifyProfile;
+	root?: string | null;
+}) {
 	if (
 		!root ||
 		!profile.scene.directory ||
