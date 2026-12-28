@@ -14,6 +14,8 @@ interface TrackerOptions {
 		| "effect-fitting"
 		| "effect-expression"
 		| "effect-baoman"
+		| "effect-cartoon"
+		| "effect-aged"
 		| "effect-dense-fitting"
 		| "effect-depth"
 		| "effect-portrait"
@@ -65,6 +67,7 @@ export function trackerScript({
 		| "effect_motion_worker"
 		| "effect_depth_worker"
 		| "effect_segment_worker"
+		| "effect_doodle_worker"
 		| "effect_head_worker"
 		| "effect_orbit_worker";
 }) {
