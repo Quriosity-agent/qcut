@@ -14,6 +14,7 @@ interface TrackerOptions {
 		| "effect-mesh"
 		| "effect-fitting"
 		| "effect-expression"
+		| "effect-makeup"
 		| "effect-baoman"
 		| "effect-cartoon"
 		| "effect-aged"
