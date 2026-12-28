@@ -109,27 +109,35 @@ void applyArt(vec4 art,float gain,int mode){
  vec3 w=2.*b-1.;
  blend=a+w*mix(a-a*a,sqrt(a)-a,step(vec3(0.),w));
  }else if(mode==2)blend=a+(1.-a)*b;
+ else if(mode==3)blend=b;
  pixel.a+=weight*(1.-pixel.a);
  pixel.rgb=pixel.a*mix(a,blend,weight);
  pixel=round(pixel*255.)/255.;
 }
 `;
-const eyePaint = `
+function eyePaint({ layeredBlush }: { layeredBlush: boolean }) {
+	return `
  vec2 eyelids=(vUv-vec2(.275,.44))/vec2(.45,.23);
  eyelids.y=1.-eyelids.y;
  applyArt(art2(eyelids),1.,0);
- applyArt(art3(eyelids),1.,0);
+ applyArt(art3(eyelids),1.,${layeredBlush ? 2 : 0});
  applyArt(art4(eyelids),1.,0);
 `;
-const facePaint = `
+}
+function facePaint({ layeredBlush }: { layeredBlush: boolean }) {
+	// The last slot holds either a second cheek layer or lip gloss.
+	const cheeks = layeredBlush
+		? "applyArt(art1(uv),1.,1);applyArt(art0(uv),1.,3);applyArt(art7(uv),1.,0);"
+		: "applyArt(art0(uv),1.,0);applyArt(art1(uv),1.,1);";
+	return `
  vec2 uv=vec2(vUv.x,1.-vUv.y);
- applyArt(art0(uv),1.,0);
- applyArt(art1(uv),1.,1);
+ ${cheeks}
  vec2 lips=(vUv-vec2(.385,.255))/vec2(.23,.115);
  lips.y=1.-lips.y;
  applyArt(mix(art5(lips),art6(lips),opened),1.,0);
- applyArt(art7(lips),1.,2);
+ ${layeredBlush ? "" : "applyArt(art7(lips),1.,2);"}
 `;
+}
 // The 248-point mesh has separate upper and lower lip seams. Match the
 // hysteresis used by mouth_state.py, with one state per detected face.
 export function mouthChoice({
@@ -218,6 +226,7 @@ export function makeupAtlasLayer({
 	mask,
 	source,
 	atlas,
+	layeredBlush = false,
 }: {
 	graph: LayerGraph;
 	images: readonly Dimensions[];
@@ -226,6 +235,7 @@ export function makeupAtlasLayer({
 	mask: Geometry;
 	source: number;
 	atlas: number;
+	layeredBlush?: boolean;
 } & Dimensions) {
 	let base = source;
 	const { tiles } = makeupTiles({ images });
@@ -248,7 +258,7 @@ export function makeupAtlasLayer({
  void main(){
  pixel=texture(base,gl_FragCoord.xy/canvas);
  ${eyes ? "" : "float opened=faceIndex<4?qClock[faceIndex]:qExtra.x;"}
- ${eyes ? eyePaint : facePaint}
+ ${eyes ? eyePaint({ layeredBlush }) : facePaint({ layeredBlush })}
  }`,
 			}),
 		});
