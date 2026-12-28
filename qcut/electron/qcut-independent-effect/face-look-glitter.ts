@@ -78,20 +78,42 @@ function particleMask({ graph, width, height, assets }: LookDraw) {
 	});
 }
 
-export function gothicLook(draw: LookDraw) {
+export function gothicLook({ base, ...draw }: LookDraw & { base: number }) {
 	const { graph, width, height, assets, values } = draw;
 	if (!assets.fit) throw new Error("Missing silver face paint.");
 	const [grade = 0.6, size = 1, intensity = 1, rotation = 1] = values;
+	const ink = graph.stage({
+		vertex: fittedLayerVertex,
+		geometry: assets.fit,
+		depthClear: "transparent-replace",
+		inputs: { surface: -4, base, powder: -9, glitter: -10 },
+		uniforms: { intensity },
+		source: layerShader({
+			body: `
+ in vec2 screenUV;
+ uniform sampler2D base,powder,glitter;
+ uniform float intensity;
+ void main(){
+ vec4 src=texture(base,screenUV),paint=texture(powder,vUv);
+ vec3 rgb=src.rgb*(1.+paint.rgb-paint.a);
+ pixel=vec4(rgb+(src.a-rgb)*texture(glitter,vUv).r*intensity,src.a);
+ }`,
+		}),
+	});
+	const painted = graph.blend({ background: base, foreground: ink });
+	const face = sceneFxaa({ graph, source: painted, width, height });
 	const mask = particleMask(draw);
+	let frames = 0;
 	const program = pairedShaders({
 		vertex: assets.files[8],
 		fragment: assets.files[7],
 		mesh: true,
+		replace: { kiraScale: "qClock.x", u_RotateRadian: "qClock.y" },
 	});
 	const avg = graph.stage({
-		width: Math.max(1, Math.floor(width / 4)),
-		height: Math.max(1, Math.floor(height / 4)),
-		inputs: { image: 0 },
+		width: 180,
+		height: 320,
+		inputs: { image: face },
 		uniforms: {},
 		source: layerShader({
 			body: "uniform sampler2D image;void main(){pixel=texture(image,vUv);}",
@@ -110,6 +132,11 @@ export function gothicLook(draw: LookDraw) {
 			.replace("#define texcoord0 qUv", "#define texcoord0 sign(qUv)"),
 		source: program.source,
 		geometry: gothicGrid(),
+		clock: ({ seconds }) => {
+			if (seconds === 0) frames = 0;
+			// Material events arrive after the first two draws of a fresh session.
+			return frames++ < 2 ? [1.7, 0] : [size * 2, rotation * Math.PI];
+		},
 		depthClear: "transparent-premultiplied",
 		inputs: {
 			u_NoiseTexture: -12,
@@ -119,72 +146,23 @@ export function gothicLook(draw: LookDraw) {
 		},
 		uniforms: {
 			u_ScreenParams: [width, height, 1 + 1 / width, 1 + 1 / height],
-			kiraScale: size * 2,
-			u_RotateRadian: rotation * Math.PI,
 			u_Freq: 1,
 			kiraNum: 30,
 			u_KiraEnableRandomHue: 1,
 		},
 	});
-	let frames = 0;
-	const gray = graph.stage({
-		inputs: { image: 0 },
+	return graph.stage({
+		inputs: { u_albedo: face, kira2Texture: stars, u_greyFilterTexture: -5 },
 		uniforms: {},
-		clock: ({ seconds }) => {
-			if (seconds === 0) frames = 0;
-			const amount = frames++ < 2 ? 1 : grade;
-			return [amount, Number(gothicFlash({ seconds }))];
-		},
-		source: layerShader({
-			body: `
- uniform sampler2D image;
- void main(){
- vec4 src=texture(image,vUv);
- vec3 rgb=mix(src.rgb,vec3(dot(src.rgb,vec3(.2989,.587,.114))),qClock.x);
- pixel=vec4(mix(rgb,src.a-rgb,qClock.y),src.a);
- }`,
-		}),
+		clock: ({ seconds }) => [
+			frames <= 2 ? 1 : grade,
+			Number(gothicFlash({ seconds })),
+		],
+		source: fragment({
+			bytes: assets.files[9],
+			replace: { u_Intensity: "qClock.x", u_negativeAlpha: "qClock.y" },
+		}).replace("uniform int blendTye;", "const int blendTye = 13;"),
 	});
-	const palette = graph.stage({
-		source: faceLut.replace(
-			"uniform float strength;",
-			"#define strength qClock.x"
-		),
-		inputs: { base: gray, palette: -5 },
-		uniforms: {},
-		clock: () => [frames <= 2 ? 1 : grade],
-	});
-	const sparkle = graph.stage({
-		inputs: { image: palette, stars },
-		uniforms: {},
-		source: layerShader({
-			body: `
- uniform sampler2D image,stars;
- void main(){
- vec4 src=texture(image,vUv);
- pixel=vec4(min(src.rgb+texture(stars,vUv).rgb,src.a),src.a);
- }`,
-		}),
-	});
-	const ink = graph.stage({
-		vertex: fittedLayerVertex,
-		geometry: assets.fit,
-		depthClear: "transparent-replace",
-		inputs: { surface: -4, base: sparkle, powder: -9, glitter: -10 },
-		uniforms: { intensity },
-		source: layerShader({
-			body: `
- in vec2 screenUV;
- uniform sampler2D base,powder,glitter;
- uniform float intensity;
- void main(){
- vec4 src=texture(base,screenUV),paint=texture(powder,vUv);
- vec3 rgb=src.rgb*(1.+paint.rgb-paint.a);
- pixel=vec4(rgb+(src.a-rgb)*texture(glitter,vUv).r*intensity,src.a);
- }`,
-		}),
-	});
-	return graph.blend({ background: sparkle, foreground: ink });
 }
 
 export function haloPlane({
