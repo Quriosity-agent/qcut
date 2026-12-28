@@ -1,3 +1,4 @@
+import { makeupUv } from "./makeup-uv.js";
 import { indexedSurface, slotGain } from "./makeup-material.js";
 import { lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -116,6 +117,7 @@ interface PupilLayer {
 	pupils: number;
 	art: number;
 	mask: number;
+	stencil?: keyof typeof makeupUv;
 	weights?: () => number[];
 	reflect?: number;
 	intensity?: number;
@@ -136,6 +138,7 @@ export function pupilLayer({
 	pupils,
 	art,
 	mask,
+	stencil = "classic",
 	reflect,
 	weights,
 	intensity = 1,
@@ -211,7 +214,7 @@ void main(){
 uniform sampler2D iris,mask;
 uniform vec2 canvas;
 void main(){
- vec2 uv=vUv*vec2(2.,4.)-vec2(.5,1.75);
+ vec2 uv=${makeupUv[stencil].stencil};
  pixel=texture(iris,gl_FragCoord.xy/canvas)*texture(mask,vec2(uv.x,1.-uv.y)).r;
 }`,
 		}),
