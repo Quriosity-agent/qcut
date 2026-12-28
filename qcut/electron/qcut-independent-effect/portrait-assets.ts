@@ -1,3 +1,5 @@
+import { segmentPaths } from "./segment-stream.js";
+import { doodlePaths } from "./doodle-stream.js";
 import { motionPaths } from "./motion-stream.js";
 import { depthPaths } from "./depth-stream.js";
 import { cameraCube, cameraSkinBackend } from "./camera-skin.js";
@@ -20,6 +22,25 @@ export async function portraitMaterial({
 	signal?: AbortSignal;
 }) {
 	if ("requiresSkin" in profile && profile.requiresSkin && !cameraSkinBackend())
+		return null;
+	if (
+		profile.kind === "portrait-light-scan" &&
+		!segmentPaths({ mode: "light-depth" })
+	)
+		return null;
+	if (
+		profile.kind === "portrait-relight" &&
+		!segmentPaths({ mode: "light-normal" })
+	)
+		return null;
+	if (profile.kind === "portrait-parsing" && !segmentPaths({ mode: "parsing" }))
+		return null;
+	if (profile.kind === "portrait-doodle" && !doodlePaths()) return null;
+	if (
+		profile.kind === "portrait-ixus" &&
+		(!segmentPaths({ mode: "scene-normal" }) ||
+			!segmentPaths({ mode: "hair-compact" }))
+	)
 		return null;
 	if (profile.kind === "motion-echo" && !motionPaths()) return null;
 	if (profile.kind === "portrait-depth" && !depthPaths()) return null;
