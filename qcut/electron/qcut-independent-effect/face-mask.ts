@@ -1,3 +1,5 @@
+import { butterflyGlitter } from "./face-kira-butterfly.js";
+import { neonSignal } from "./face-neon-signal.js";
 import { bubbleGlitter } from "./face-kira-bubble.js";
 import { fishGlitter } from "./face-kira-fish.js";
 import { loveGlitter } from "./face-kira-love.js";
@@ -52,9 +54,11 @@ export interface MaskProfile extends Omit<SeekFaceProfile, "kind" | "rig"> {
 		| "gradient-blur"
 		| "elastic-flash"
 		| "pan-camera"
+		| "neon-signal"
 		| "bubble-grid"
 		| "kira-fish"
 		| "kira-love"
+		| "kira-butterfly"
 		| "kira-gold"
 		| "glitter"
 		| "blossom"
@@ -247,6 +251,7 @@ export async function openFaceMask({
 		)
 	);
 	if (
+		profile.layout === "neon-signal" ||
 		profile.layout === "bubble-grid" ||
 		profile.layout.startsWith("kira-") ||
 		profile.lumiFill ||
@@ -286,12 +291,28 @@ export async function openFaceMask({
 		: undefined;
 	let count = 0;
 	let feedback: ReturnType<typeof bubbleGlitter> | undefined;
-	if (profile.layout === "bubble-grid")
+	if (profile.layout === "neon-signal") {
+		if (
+			streams?.textures.length !== 2 ||
+			textures.length !== 5 ||
+			!assets.scripts[0] ||
+			assets.shaders.length !== 26
+		)
+			throw new Error("Invalid neon signal textures.");
+		const coverage = faceCoverage({ ...surface, mask: assets.shaders[12] });
+		indices = neonSignal({
+			...surface,
+			coverage,
+			animation: assets.scripts[0],
+		});
+	} else if (profile.layout === "bubble-grid")
 		feedback = bubbleGlitter({ ...surface, frameRate });
 	else if (profile.layout === "kira-fish")
 		fishGlitter({ ...surface, active: () => count });
 	else if (profile.layout === "kira-love")
 		loveGlitter({ ...surface, active: () => count });
+	else if (profile.layout === "kira-butterfly")
+		butterflyGlitter({ ...surface, active: () => count });
 	else if (profile.layout === "kira-gold")
 		goldGlitter({ ...surface, active: () => count });
 	else if (profile.layout === "glass") {
