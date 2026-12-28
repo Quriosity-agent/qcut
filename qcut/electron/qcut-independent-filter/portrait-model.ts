@@ -9,6 +9,11 @@ const models = {
 		name: "model.onnx",
 		bytes: 8355515,
 	},
+	"portrait-relight": {
+		feature: "effect-portrait",
+		name: "effect-relight-v1.onnx",
+		bytes: 556767,
+	},
 	"portrait-v16": {
 		feature: "effect-portrait",
 		name: "portrait-v16.onnx",
@@ -17,7 +22,11 @@ const models = {
 } as const;
 
 export function portraitModel({ backend }: { backend: string }) {
-	if (backend === "portrait-video" || backend === "portrait-v16")
+	if (
+		backend === "portrait-video" ||
+		backend === "portrait-v16" ||
+		backend === "portrait-relight"
+	)
 		return models[backend];
 	return models.portrait;
 }
