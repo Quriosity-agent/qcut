@@ -211,6 +211,50 @@ describe("Studio version removed from the media library", () => {
 		});
 	});
 
+	it.each([
+		["was relinked to another file", "/elsewhere/other.mp4"],
+		["has no path", undefined],
+	])("is refused when its item %s", async (_, path) => {
+		const { assets, library, preferenceFile } = await setup();
+		await assets(choose({ assetId: FIRST }));
+		const saved = await readFile(preferenceFile, "utf8");
+		// Relinking keeps the ID that sync gave the item.
+		library.mockResolvedValue([{ id: mediaIdOf(mediaName("first")), path }]);
+		const list = await assets(listAll);
+		expect(mediaIds(list)[FIRST]).toBeNull();
+		expect(selections(list)[0]).toEqual({
+			state: "unavailable",
+			assetId: FIRST,
+		});
+		await expect(assets(choose({ assetId: FIRST }))).rejects.toThrow(
+			/not in the media library/i
+		);
+		expect(await readFile(preferenceFile, "utf8")).toBe(saved);
+	});
+
+	it("is found in any registered copy that still has its bytes", async () => {
+		const { assets, media } = await setup();
+		const names = [mediaName("first"), mediaName("first", "a-copy")];
+		// Folder order differs between systems, so each copy is the bad one once.
+		for (const [bad, good] of [names, [...names].reverse()]) {
+			await writeFile(join(media, good), "first");
+			await writeFile(join(media, bad), "wrong");
+			const list = await assets(choose({ assetId: FIRST }));
+			expect(mediaIds(list)[FIRST]).toBe(mediaIdOf(good));
+		}
+	});
+
+	it("is refused when its file changes during the last check", async () => {
+		const { assets, holdNext, media, expectNothingSaved } = await setup();
+		const { reached, release } = holdNext();
+		const choice = assets(choose({ assetId: FIRST }));
+		await reached;
+		await writeFile(join(media, mediaName("first")), "wrong");
+		release();
+		await expect(choice).rejects.toThrow(/file changed/i);
+		await expectNothingSaved();
+	});
+
 	it("is refused when it is removed while the files are checked", async () => {
 		const { assets, removed, holdNext, expectNothingSaved } = await setup();
 		const { reached, release } = holdNext();
