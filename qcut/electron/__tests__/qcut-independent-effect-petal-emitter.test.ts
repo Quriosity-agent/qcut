@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { petalWindow } from "../qcut-independent-effect/petal-emitter.js";
+import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
+import {
+	petalEmitter,
+	petalWindow,
+} from "../qcut-independent-effect/petal-emitter.js";
 import {
 	petalOrigins,
 	petalClock,
@@ -25,6 +29,25 @@ const script = Buffer.from(
 );
 
 describe("portrait petal burst", () => {
+	it("turns the velocity without gravity and blends the premultiplied atlas once", () => {
+		const size = { width: 1080, height: 1920 };
+		const graph = layerGraph(size);
+		const { history } = petalEmitter({
+			graph,
+			...size,
+			number: 1,
+			frameRate: 24,
+			background: 0,
+			shaders: Array.from({ length: 19 }, () => Buffer.from("void main(){}")),
+		});
+		const update = graph.passes[history[0].source - 1];
+		expect(update.uniforms.turbulence).toBe(0.3);
+		expect(update.uniforms.gravity ?? 0).toBe(0);
+		const sprites = graph.passes.find((pass) => pass.mesh?.instances);
+		expect(sprites?.depthClear).toBe("particles-premultiplied");
+		expect(sprites?.inputs.qState).toBe(history[0].source);
+		expect(sprites?.inputs.kiraTex).toBe(-2);
+	});
 	it("emits only the second update and preserves state on repeated draws", () => {
 		const { advance, rows } = petalWindow({ number: 1, frameRate: 24 });
 		expect(advance({ seconds: 0, change: 0 })[0]).toBe(0);
