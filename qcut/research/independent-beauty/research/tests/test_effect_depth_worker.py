@@ -79,6 +79,20 @@ class DepthWorkerTests(unittest.TestCase):
                 depth.serve(source=io.BytesIO(message), sink=output, width=480, height=640,
                             detect=reader, managed=True, encode=bytes)
 
+    def test_bokeh_stretches_only_the_uploaded_plane_after_temporal_blending(self):
+        frame = np.zeros((32, 32, 4), np.uint8)
+        ramp = np.tile(np.arange(32, dtype=np.float32), (32, 1))
+        reader = depth.DepthTracker(size=(32, 32), normalize=True,
+                                    predict=Mock(side_effect=[ramp, 31 - ramp, ramp * 0]))
+        reader.flow = Mock()
+        reader.flow.calc.return_value = np.zeros((32, 32, 2), np.float32)
+        initial = reader(rgba=frame)
+        self.assertEqual(reader(rgba=frame), initial)
+        self.assertAlmostEqual(float(reader.previous.min()), .2, places=5)
+        self.assertAlmostEqual(float(reader.previous.max()), .8, places=5)
+        reader.reset()
+        self.assertEqual(reader(rgba=frame), bytes(1024))
+
     def test_invalid_output_is_not_carried_into_history(self):
         for raw in [np.zeros((16, 32)), np.full((32, 32), np.nan)]:
             reader = depth.DepthTracker(size=(32, 32), predict=Mock(return_value=raw))
