@@ -1,3 +1,5 @@
+import { openDepth } from "./depth-stream.js";
+import { portraitDepthGraph } from "./portrait-depth.js";
 import { trackedPortraitGraph } from "./portrait-tracked.js";
 import { disturbanceGraph } from "./portrait-disturbance.js";
 import { doorGraph } from "./portrait-door.js";
@@ -241,6 +243,9 @@ export async function openPortrait({
 				})
 			: undefined;
 	const graph =
+		(profile.kind === "portrait-depth"
+			? portraitDepthGraph({ ...options, readMask })
+			: undefined) ??
 		(profile.kind === "portrait-digital"
 			? digitalCameraGraph(options)
 			: undefined) ??
@@ -290,7 +295,10 @@ export async function openPortrait({
 	const clips = clipsToRead.length
 		? await openLayerClips({ profile, clips: clipsToRead, signal })
 		: undefined;
+	let depth: ReturnType<typeof openDepth> | undefined;
 	try {
+		if (profile.kind === "portrait-depth")
+			depth = openDepth({ width, height, signal });
 		const worker = openFrameWorker({
 			width,
 			height,
@@ -305,6 +313,7 @@ export async function openPortrait({
 				textures: [
 					...(deformation ? [deformation.texture] : []),
 					...(plane ? [plane.texture] : []),
+					...(depth ? [depth.texture] : []),
 					...(skin ? [skin.texture] : []),
 					...(stroke ? [stroke.data.texture] : []),
 					...assets.textures,
@@ -342,6 +351,7 @@ export async function openPortrait({
 					: plane
 						? [...clock, Buffer.of(1), plane.data]
 						: clock;
+				if (depth) chunks.push(Buffer.of(1), await depth.prepare({ input }));
 				if (skin) chunks.push(Buffer.of(1), await skin.prepare({ input }));
 				if (stroke) chunks.push(Buffer.of(1), stroke.data.bytes);
 				if (!streams && !clips) return chunks;
@@ -375,13 +385,14 @@ export async function openPortrait({
 				];
 			},
 		});
-		if (!clips && !skin) return worker;
+		if (!clips && !skin && !depth) return worker;
 		let closing: Promise<void> | undefined;
 		return {
 			...worker,
 			close() {
 				closing ??= Promise.all([
 					worker.close(),
+					depth?.close(),
 					clips?.close(),
 					skin?.close(),
 				]).then(() => {});
@@ -389,7 +400,7 @@ export async function openPortrait({
 			},
 		};
 	} catch (error) {
-		await Promise.all([clips?.close(), skin?.close()]);
+		await Promise.all([clips?.close(), skin?.close(), depth?.close()]);
 		throw error;
 	}
 }
