@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 27605,
-			"sha256": "b019ff1959507ec3ecf9b6de14d66189d393719136d320b87f4fe377f1b23701"
+			"bytes": 27625,
+			"sha256": "45bb9808d5281a2a45563da23e76c7dd954bf2d0197df7cdc2b7d6d023b65052"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2984,18 +2984,43 @@
 		},
 		{
 			"path": "research/effect_head.py",
-			"bytes": 4635,
-			"sha256": "293a0a6c13875a31f4ecbcffc42193e72414ad3299b5a43c7fd2b790154edd85"
+			"bytes": 5279,
+			"sha256": "12c0e8513108f30b795a7672e8339ab6d27350cb37d23e7120d913b1034d695a"
 		},
 		{
 			"path": "research/effect_head_worker.py",
-			"bytes": 2830,
-			"sha256": "40ee94e774cffe410e23f1d9dce8ff608e23fa100b3c43103a7977e839a22009"
+			"bytes": 4226,
+			"sha256": "300768d08352157a3f693e3004c03a585ef37823203bf19d22c5ee139e4b861c"
 		},
 		{
 			"path": "research/tests/test_effect_head.py",
-			"bytes": 6593,
-			"sha256": "692f0256a38fb336c2307440ecb2a8a5cf59f5ee446c54f922d49382e33e2e56"
+			"bytes": 9228,
+			"sha256": "3acc366392f4cd954d95ae94cd2f435b57b21aad3933f12782cfe39b6cba4eb0"
+		},
+		{
+			"path": "research/effect_orbit_worker.py",
+			"bytes": 1748,
+			"sha256": "f3d49465e93e1aa4c24d2c803416f2abe5ae89f1130cd6a3aefd4779de686da0"
+		},
+		{
+			"path": "research/effect_dense_fitting.py",
+			"bytes": 6272,
+			"sha256": "7a17249b426318af6f8b24e261be437f9999d64a97fcd9ff30c5a7fb9e8c4c86"
+		},
+		{
+			"path": "research/tests/test_effect_dense_fitting.py",
+			"bytes": 5829,
+			"sha256": "c454325d9f2f8c2898ecc09a53c7c8f534719a83bd909d7ed2369f99b0dda98e"
+		},
+		{
+			"path": "research/effect_fitting_camera.py",
+			"bytes": 2707,
+			"sha256": "3db6e1be721244be8c08a6df9a5488788f5fa90406784494dff5fa6b7f9a85be"
+		},
+		{
+			"path": "research/tests/test_effect_fitting_camera.py",
+			"bytes": 2892,
+			"sha256": "c5933fd82193beef967dcf859fdde1a01e50050675390748172f6d72c715a6e8"
 		}
 	],
 	"importPatches": [
@@ -4233,12 +4258,30 @@
 		},
 		{
 			"files": [
+				"research/effect_head.py",
+				"research/effect_head_worker.py",
+				"research/tests/test_effect_head.py",
+				"research/effect_orbit_worker.py",
+				"research/effect_dense_fitting.py",
+				"research/tests/test_effect_dense_fitting.py"
+			],
+			"reason": "Share head coverage between orbit scenes and the tracked face compositor, and publish high-density fitting packets for overlays."
+		},
+		{
+			"files": [
 				"research/effect_face_worker.py",
 				"research/effect_head.py",
 				"research/effect_head_worker.py",
 				"research/tests/test_effect_head.py"
 			],
-			"reason": "Capture single-face head segmentation, temporal filtering and source-space mask transforms for managed effects."
+			"reason": "Keep the primary head matte aligned when capturing multiple faces."
+		},
+		{
+			"files": [
+				"research/effect_fitting_camera.py",
+				"research/tests/test_effect_fitting_camera.py"
+			],
+			"reason": "Expose a single synchronized camera and fitting result to the sprite and material passes."
 		}
 	],
 	"sourceWorkingTreeStatus": [
