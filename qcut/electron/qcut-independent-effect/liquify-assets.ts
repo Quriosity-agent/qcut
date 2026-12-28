@@ -24,6 +24,7 @@ export interface LiquifyProfile
 			| "AmazingFeature_reshape"
 			| "AmazingFeature_distortion"
 			| "AmazingFeature_reshape2d";
+		panelContour?: boolean;
 		firstProgram?: 1;
 		secondProgram?: 0 | 1 | 2;
 	};
@@ -150,7 +151,8 @@ export function contourScene({ profile }: { profile: LiquifyProfile }) {
 	if (
 		!root ||
 		!profile.scene.directory ||
-		(profile.overlay !== "wilt" &&
+		(!profile.scene.panelContour &&
+			profile.overlay !== "wilt" &&
 			profile.scene.directory !== "AmazingFeature_reshape2d")
 	)
 		throw new Error("Missing contour scene.");
@@ -217,7 +219,7 @@ export async function liquifyAssets({
 		contour:
 			profile.scene.directory === "AmazingFeature_reshape2d"
 				? contourIndices({ bytes: scene, makeup: true })
-				: profile.overlay === "wilt"
+				: profile.scene.panelContour || profile.overlay === "wilt"
 					? contourIndices({ bytes: scene })
 					: undefined,
 		secondary:
