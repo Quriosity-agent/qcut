@@ -102,13 +102,13 @@ export function createStudioSync({
 }: SyncOptions) {
 	let current: StudioSyncState | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	let pending: AbortController | undefined;
+	let pending: { controller: AbortController; verify: boolean } | undefined;
 	let tail = Promise.resolve();
 	let cache = new Map<string, number>();
 
 	function stop() {
 		clearTimeout(timer);
-		pending?.abort();
+		pending?.controller.abort();
 		pending = undefined;
 	}
 
@@ -125,13 +125,18 @@ export function createStudioSync({
 		state: StudioSyncState;
 		verify?: boolean;
 	}) {
-		if (pending) return state;
+		if (pending && (!verify || pending.verify)) return state;
 		const { projectId, cloudProjectId } = state;
 		if (!cloudProjectId) throw new Error("Bind a cloud canvas first");
 		clearTimeout(timer);
-		const controller = new AbortController();
-		const { signal } = controller;
-		pending = controller;
+		// Queue one verification behind an active pull. Both must stop together
+		// on project changes, but only the newest pass can publish results.
+		const pass = {
+			controller: pending?.controller ?? new AbortController(),
+			verify,
+		};
+		const { signal } = pass.controller;
+		pending = pass;
 		const mirror = { root: root(), projectId, cloudProjectId };
 		const active = update({
 			...state,
@@ -141,12 +146,12 @@ export function createStudioSync({
 		});
 		// Wait for an interrupted import to settle before running another pass.
 		tail = tail.then(async () => {
-			if (signal.aborted) return;
+			if (signal.aborted || pending !== pass) return;
 			let next: StudioSyncState;
 			let local = true;
 			try {
 				const { directory } = await prepareMirror(mirror);
-				signal.throwIfAborted();
+				if (signal.aborted || pending !== pass) return;
 				local = false;
 				const [result, extra] = await run({
 					args: [
@@ -160,7 +165,7 @@ export function createStudioSync({
 					],
 					signal,
 				});
-				signal.throwIfAborted();
+				if (signal.aborted || pending !== pass) return;
 				if (
 					extra ||
 					result?.event !== "sync" ||
@@ -196,7 +201,7 @@ export function createStudioSync({
 					error: local ? "storage" : errorCode(error),
 				};
 			}
-			if (signal.aborted) return;
+			if (signal.aborted || pending !== pass) return;
 			pending = undefined;
 			update(next);
 			if (next.autoSync) {
@@ -270,7 +275,7 @@ export function createStudioSync({
 			? start({ state })
 			: update({
 					...state,
-					syncId: undefined,
+					syncId: state.status === "ready" ? state.syncId : undefined,
 					status: "paused",
 					error: undefined,
 				});
