@@ -731,6 +731,7 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	// Navigator routes (project listing + editor navigation)
 	// ==========================================================================
 	registerStudioRoutes(router, {
+		sync: (request) => requestFromMain("studio:sync", { ...request }),
 		current: () => requestFromMain("studio:current", {}),
 		open: (options) =>
 			requestFromMain("studio:open", options, { timeoutMs: 25_000 }),

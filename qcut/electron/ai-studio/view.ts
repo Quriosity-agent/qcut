@@ -9,6 +9,7 @@ import {
 	type StudioState,
 } from "./contract.js";
 import { STUDIO_HOME, isLoginUrl, isStudioUrl } from "./navigation.js";
+import { attachStudioSync } from "./sync-host.js";
 
 const preferences = {
 	partition: "persist:qcut-ai-studio",
@@ -199,6 +200,7 @@ export function attachAiStudio({ window }: { window: BrowserWindow }) {
 		window,
 		controller: {
 			current,
+			sync: attachStudioSync({ window }),
 			async open({ cloudProjectId }) {
 				const url = cloudProjectId ? canvasUrl({ cloudProjectId }) : undefined;
 				if (opening)

@@ -1,8 +1,12 @@
 import { lstat, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { StudioContext } from "../../ai-studio/contract.js";
-import { isCloudProjectId } from "../../ai-studio/control.js";
+import { setTimeout as delay } from "node:timers/promises";
+import type {
+	StudioContext,
+	StudioSyncState,
+} from "../../ai-studio/contract.js";
+import { isCloudProjectId, parseSyncRequest } from "../../ai-studio/control.js";
 import type { CLIRunOptions, CLIResult } from "../cli/cli-runner/types.js";
 import type { EditorApiClient } from "./editor-api-client.js";
 import { ensureEditorProjectReady } from "./editor-project-readiness.js";
@@ -94,6 +98,57 @@ export async function handleStudioCommand({
 	}
 	if (expected !== undefined && !isCloudProjectId(expected))
 		throw new Error("Invalid --cloud-project-id");
+	if (options.command.startsWith("editor:studio:sync-")) {
+		const request = parseSyncRequest({
+			action: options.command.slice("editor:studio:sync-".length),
+			projectId: options.projectId,
+			cloudProjectId: expected,
+		});
+		const path = "/api/claude/studio/sync";
+		const timeout = options.timeout ?? 300;
+		if (
+			options.waitReady &&
+			(request.action === "pause" ||
+				request.action === "unbind" ||
+				!Number.isFinite(timeout) ||
+				timeout < 1 ||
+				timeout > 1800)
+		)
+			throw new Error(
+				"Use --wait-ready with bind, now, resume or status and a timeout of 1-1800 seconds"
+			);
+		const deadline = Date.now() + timeout * 1000;
+		let data = await client.post<StudioSyncState>(path, request);
+		if (!options.waitReady) return { success: true, data };
+		const { syncId, cloudProjectId } = data;
+		while (data.status === "syncing") {
+			if (Date.now() >= deadline)
+				throw new Error(
+					"Still syncing. Check studio sync status; the import was not cancelled."
+				);
+			await delay(500, undefined, { signal });
+			data = await client.post<StudioSyncState>(path, {
+				...request,
+				action: "status",
+				cloudProjectId,
+			});
+			if (data.syncId !== syncId || data.cloudProjectId !== cloudProjectId)
+				throw new Error("Studio sync was stopped or replaced");
+		}
+		const pausedAfterSuccess =
+			data.status === "paused" &&
+			data.syncId &&
+			data.lastSync &&
+			data.issues === 0;
+		if (data.status !== "ready" && !pausedAfterSuccess) {
+			return {
+				success: false,
+				data,
+				error: `Studio sync: ${data.error ?? data.status}. Check studio sync status.`,
+			};
+		}
+		return { success: true, data };
+	}
 	if (options.projectId && options.command !== "editor:studio:import") {
 		throw new Error(
 			"--project-id is for local imports. Use --cloud-project-id for Studio"
