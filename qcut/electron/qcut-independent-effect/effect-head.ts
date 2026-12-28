@@ -76,43 +76,60 @@ export function decodeHead({ bytes }: { bytes: Buffer }) {
 
 export function startHead({
 	cameraLibrary,
-	width,
-	height,
-	signal,
+	...options
 }: {
 	width: number;
 	height: number;
 	signal: AbortSignal;
 	cameraLibrary?: string;
 }) {
+	const paths = headPaths();
+	if (!paths) throw new Error("Install effect-head in Model Manager.");
+	return startHeadCapture({
+		...options,
+		paths: {
+			...paths,
+			flags: [
+				...paths.flags,
+				"--face-camera",
+				...(cameraLibrary ? ["--camera-library", cameraLibrary] : []),
+			],
+			key: [
+				...paths.key,
+				...(cameraLibrary ? [visionFileIdentity({ file: cameraLibrary })] : []),
+			],
+		},
+		packetSize: headPacketBytes,
+		decode: decodeHead,
+	});
+}
+
+export function startHeadCapture<T>({
+	width,
+	height,
+	signal,
+	paths,
+	packetSize,
+	decode,
+}: {
+	width: number;
+	height: number;
+	signal: AbortSignal;
+	paths: NonNullable<ReturnType<typeof headPaths>>;
+	packetSize: number;
+	decode: ({ bytes }: { bytes: Buffer }) => T;
+}) {
 	signal.throwIfAborted();
 	if (!validVisionSize({ width, height }))
 		throw new Error("Invalid head capture dimensions.");
-	const paths = headPaths();
-	if (!paths) throw new Error("Install effect-head in Model Manager.");
 	const { python, script, root, flags, key } = paths;
 	// Head capture uses a 720px short side. The face-only sampler targets 360px.
 	const worker = acquireLandmarks({
 		python,
-		args: [
-			"-B",
-			"-s",
-			script,
-			root,
-			String(width),
-			String(height),
-			...flags,
-			"--face-camera",
-			...(cameraLibrary ? ["--camera-library", cameraLibrary] : []),
-		],
+		args: ["-B", "-s", script, root, String(width), String(height), ...flags],
 		signal,
-		key: JSON.stringify([
-			width,
-			height,
-			key,
-			cameraLibrary && visionFileIdentity({ file: cameraLibrary }),
-		]),
-		packetSize: headPacketBytes,
+		key: JSON.stringify([width, height, key, flags]),
+		packetSize,
 		compact: false,
 	});
 	return {
@@ -121,7 +138,7 @@ export function startHead({
 			try {
 				if (input.byteLength !== width * height * 4)
 					throw new Error("Invalid head capture frame.");
-				return decodeHead({ bytes: await worker.read({ input }) });
+				return decode({ bytes: await worker.read({ input }) });
 			} catch (error) {
 				worker.abort();
 				throw error;
