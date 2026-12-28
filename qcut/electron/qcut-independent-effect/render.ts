@@ -1,3 +1,4 @@
+import { hasReactiveSpectrum } from "./reactive-spectrum.js";
 import { BASS_EFFECT_ID } from "./bass-spectrum.js";
 import {
 	type EffectSession,
@@ -143,14 +144,16 @@ async function streamEffect({
 			signal: active,
 			forwardOnly: true,
 		});
+		const reactive = hasReactiveSpectrum(request.definition);
 		const bass = request.definition.effectId === BASS_EFFECT_ID;
 		audio =
-			bass || request.definition.effectId === PLAYER_EFFECT_ID
+			reactive || bass || request.definition.effectId === PLAYER_EFFECT_ID
 				? await openPlayerAudio({
 						inputPath,
 						frameRate,
 						first,
 						end,
+						reactive,
 						bass: bass ? { adjustValues: request.adjustValues } : undefined,
 						signal: active,
 					})
