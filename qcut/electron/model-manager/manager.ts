@@ -66,6 +66,8 @@ export function packEntries({
 		case "effect-baoman":
 		case "effect-aged":
 			return registry.support.filter(({ id }) => id === `${feature}-network`);
+		case "effect-makeup":
+			return registry.support.filter(({ id }) => id === "effect-cartoon-style");
 		case "effect-cartoon":
 		case "effect-portrait":
 			return registry.support.filter(({ id }) => id.startsWith(`${feature}-`));
@@ -165,6 +167,7 @@ export function ensureFeature({
 		"effect-avatar": 1,
 		"effect-head": 2,
 		"effect-depth": 1,
+		"effect-makeup": 1,
 		"effect-baoman": 1,
 		"effect-cartoon": 4,
 		"effect-aged": 1,
