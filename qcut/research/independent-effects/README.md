@@ -144,6 +144,32 @@ The original scene pack provides the segmentation model. For closer matching of 
 
 For video, send an ordered sequence with a stable sequence ID and a layer index. Rebuild history from the clip start after a seek or a parameter change. In native comparison mode, 敲打, 憔悴 and 懵 wait for the first tracking update. Lumi accessories capture on the first frame. Timeline preview and export both seed on the first frame. 天使环 and 恶魔角 follow up to two subjects in capture order. Other face accessories follow the first published subject.
 
+### Tracked makeup and portrait generators
+
+On macOS, choose **Local Models → Install Tracked Makeup for Effects**. The same installation is available from the QCut package directory with access to the private model releases.
+
+```sh
+bun scripts/model-manager/cli.ts prepare effect-makeup
+bun scripts/model-manager/cli.ts check effect-makeup --offline
+qcut effect-lab list-independent --query '哥特' --supported-only --json
+qcut effect-lab render-independent --effect 7399498939415760180 --input dance.mkv --fps 24 --duration 4 --output gothic.mkv --json
+```
+
+The install resolves the beauty runtime and nine packs. It covers the two fitting modes, expression tracking, head segmentation and the sticker model used by 掉小珍珠啦. The makeup pack adds one 191,191-byte style classifier. A complete existing `effect-cartoon` installation can also provide that classifier. The worker checks the model before inference. If a dedicated makeup installation is damaged, prepare it again. Use `prepare effect-makeup --offline` when all the required archives are already cached.
+
+| Material or generator | Prepare | What to check |
+| --- | --- | --- |
+| 哥特, 圣诞树, 雪花眼泪, 狼人, 我太可爱了, 掉小珍珠啦, 氛围大头贴, 日系大头贴 | `effect-makeup` | Observe entry, a second face and a return after tracking loss. Each visible face has its own material selection. |
+| Expression stickers | `effect-baoman` | Includes the shared selector and the expression stack. |
+| 卡通脸 | `effect-cartoon` | Check both generator variants, profile changes and a face leaving the frame. |
+| 变老-美颜 | `effect-aged` | Check the head boundary and the full generated crop. |
+
+The generator backend defaults to `auto`. On Apple silicon it tries Core ML on the first visible crop and can use CPU inference if initialization fails. For a controlled comparison, set `QCUT_EFFECT_STYLE_BACKEND=cpu` or `QCUT_EFFECT_STYLE_BACKEND=coreml` before launching a new process. Explicit Core ML mode surfaces provider failures. Record cold start separately from later frames.
+
+For comparison, feed the same ordered RGBA frames, adjustment values, timestamps and duration to both renderers. Decode a lossless CLI export before comparing it with editor frames. Measure native agreement separately, including the largest per-frame RGB error and a visual inspection of the difference image. With a silent input, 虹幕穿梭 can be unchanged. Check it again with a nonzero spectrum.
+
+The audited 1,026-entry catalog includes 1,010 independent profiles and 16 remote AI portrait requests. Those requests supply remote parameters and no local render graph. They remain excluded from the independent set. Registered profiles still require matching effect materials and the relevant runtime and model packs.
+
 ### Capture and playback details
 
 When checking [portrait tracking](../independent-beauty/research/filter_portrait.py), hold the scene still after the subject returns. The single-pass portrait worker forces a refresh every 14 frames. The two-pass filter consumes the same cycle in seven frames. Test at both 10 and 24 fps and compare the masks at frames 21 and 28, counting from zero. For 影分身 and 空气流体, compare the region as well. Rounding soft alpha to zero at the edge can shift the bounds if the client recomputes them from the mask.
