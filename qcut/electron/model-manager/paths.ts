@@ -17,6 +17,7 @@ const versions = {
 	"effect-dense-fitting": "v1.0.0",
 	"effect-avatar": "v1.0.0",
 	"effect-head": "v1.0.0",
+	"effect-depth": "v1.0.0",
 	"effect-matte": "v1.0.0",
 } as const;
 
@@ -36,6 +37,7 @@ export function needsBeautyRuntime({ feature }: { feature: string }) {
 		feature === "effect-dense-fitting" ||
 		feature === "effect-avatar" ||
 		feature === "effect-head" ||
+		feature === "effect-depth" ||
 		feature === "effect-matte" ||
 		feature === "effect-body"
 	);
@@ -68,7 +70,10 @@ export function includesModelPack({
 		selected === "effect-liquify"
 	)
 		return feature === "effect-face";
-	return selected === "effect-body" && feature === "filter-scenes";
+	return (
+		(selected === "effect-body" || selected === "effect-depth") &&
+		feature === "filter-scenes"
+	);
 }
 
 export function modelCacheRoot({
