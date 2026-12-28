@@ -107,7 +107,7 @@ export function fittedPlacements({
 	});
 }
 
-const vertex = `#version 410 core
+export const fittedLayerVertex = `#version 410 core
 layout(location=1) in vec2 uv;
 ${surfaceCoordinates}
 out vec2 vUv,screenUV;
@@ -128,7 +128,7 @@ function paintedSurface({
 	intensity: number;
 }) {
 	return graph.stage({
-		vertex,
+		vertex: fittedLayerVertex,
 		geometry,
 		depthClear: "transparent-replace",
 		inputs: { base: 0, surface: -3, dye: -4, detail: -5 },
