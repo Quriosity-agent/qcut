@@ -304,7 +304,7 @@ export async function openPortrait({
 	let depth: ReturnType<typeof openDepth> | undefined;
 	try {
 		if (profile.kind === "portrait-depth")
-			depth = openDepth({ width, height, signal });
+			depth = openDepth({ width, height, signal, normalize: !!bokeh });
 		const worker = openFrameWorker({
 			width,
 			height,
