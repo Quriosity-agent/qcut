@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 
-from algorithm_frame import resize_via_blit
+from algorithm_frame import flow_luma, resize_via_blit
 
 
 class ParsingSequence:
@@ -24,7 +24,7 @@ class ParsingSequence:
             raise ValueError("invalid parsing probabilities")
         # The motion plane is sampled from the canvas blit, not from the larger model tensor.
         image = resize_via_blit(frame=rgba, blit=blit, size=self.size)
-        gray = ((image[..., :3].astype(np.uint16) @ np.array([77, 150, 29], np.uint16)) >> 8).astype(np.uint8)
+        gray = flow_luma(image=image)
         current = np.rint(probabilities.clip(0, 1) * 255).astype(np.uint8)
         if self.previous is not None:
             flow = self.flow.calc(gray, self.gray, None)
