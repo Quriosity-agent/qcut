@@ -64,6 +64,29 @@ function fixture({ values = commands, invalidIndex = false } = {}) {
 		numbers({ key: "FDV6_Indices", values: indices }),
 	]);
 }
+function packed({
+	indices = false,
+	values,
+}: {
+	indices?: boolean;
+	values: number[];
+}) {
+	const stride = indices ? 2 : 4;
+	const bytes = Buffer.alloc(12 + stride * values.length);
+	bytes.writeUInt32LE(indices ? 0x6b282c5f : 0xcf7a586e, 0);
+	bytes.writeUInt32LE(indices ? 22 : 24, 4);
+	bytes.writeUInt32LE(values.length, 8);
+	for (const [index, value] of values.entries()) {
+		const start = 12 + index * stride;
+		if (indices) bytes.writeUInt16LE(value, start);
+		else bytes.writeFloatLE(value, start);
+	}
+	return Buffer.concat([
+		Buffer.from(indices ? "FDV6_Indices" : "FS_V6Params_9"),
+		bytes,
+	]);
+}
+
 function actionsAt({ degrees }: { degrees: number }) {
 	const yaw = Math.fround((degrees * Math.PI) / 180);
 	const anchors = controlPoints({ sample: face({ yaw }), width, height });
@@ -95,6 +118,47 @@ describe("portable liquify materials", () => {
 		expect(() => subdivision({ bytes })).toThrow(/subdivision/);
 		bytes.writeUInt16LE(1, 4);
 		expect(() => subdivision({ bytes })).toThrow(/subdivision/);
+	});
+	it("reads packed action and index arrays and honors occurrence across encodings", () => {
+		const a = packed({ values: commands });
+		const indices = packed({
+			indices: true,
+			values: Array.from({ length: 13416 }, (_, i) => i % faceVertices),
+		});
+		const full = Buffer.concat([a, indices]);
+		expect(liquifyScene({ bytes: full })).toEqual(
+			liquifyScene({ bytes: fixture() })
+		);
+		const alt = commands.slice(9);
+		const legacy = numbers({ key: "FS_V6Params_2", values: alt });
+		expect([
+			...liquifyActions({ bytes: Buffer.concat([a, legacy]), occurrence: 1 }),
+		]).toEqual(alt);
+		expect([
+			...liquifyActions({ bytes: Buffer.concat([legacy, a]), occurrence: 1 }),
+		]).toEqual(commands);
+		expect(() => liquifyScene({ bytes: full.subarray(0, -1) })).toThrow(
+			/truncated/
+		);
+		for (const occurrence of [1, -1, 0.5, Infinity, Number.NaN]) {
+			expect(() => liquifyActions({ bytes: a, occurrence })).toThrow();
+		}
+	});
+	it("rejects mismatched, oversized and non-finite packed action data", () => {
+		for (const value of [Number.NaN, Infinity, 65536]) {
+			const values = [...commands];
+			values[1] = value;
+			expect(() => liquifyActions({ bytes: packed({ values }) })).toThrow(
+				/Invalid face scene value/
+			);
+		}
+		const bytes = packed({ values: commands });
+		const offset = Buffer.byteLength("FS_V6Params_9");
+		bytes.writeUInt32LE(22, offset + 4);
+		expect(() => liquifyActions({ bytes })).toThrow(/truncated/);
+		bytes.writeUInt32LE(24, offset + 4);
+		bytes.writeUInt32LE(0xffffffff, offset + 8);
+		expect(() => liquifyActions({ bytes })).toThrow(/truncated/);
 	});
 	it("parses bounded typed arrays and rejects a wrong vertex count or range", () => {
 		const bytes = fixture(),
