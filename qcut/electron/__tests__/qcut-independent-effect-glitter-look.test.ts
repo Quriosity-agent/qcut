@@ -32,6 +32,7 @@ function glintScene({ profile }: Pick<LookDraw, "profile">) {
 		values: [0.25, 0.4, 0.7, 0.6],
 		assets: {
 			mask: geometry,
+			sparkleMask: geometry,
 			eyes: geometry,
 			pupils: undefined,
 			fit: profile.layout === "gothic" ? geometry : undefined,
@@ -120,6 +121,8 @@ describe("Portrait glints", () => {
 		});
 		expect(grade.inputs).toEqual({ base: 4, palette: -6 });
 		expect(grade.uniforms.strength).toBe(0.6);
+		expect(mask.inputs).toEqual({ surface: -2, falloff: -15 });
+		expect(mask).toMatchObject({ width: 180, height: 320 });
 		expect(mask.depthClear).toBe("transparent-replace");
 		expect(stars.inputs.u_mask).toBe(6);
 		expect(stars.source).toContain("pixel.rgb*=pixel.a;");
@@ -134,12 +137,17 @@ describe("Portrait glints", () => {
 	});
 	it("applies silver paint before the negative and primes glint controls on restart", () => {
 		const draw = glintScene({ profile: GOTHIC_LOOK });
+		draw.assets.files[7] = Buffer.from(
+			"void main(){float gray=-0.4;float strength=pow(gray,1./2.2);}"
+		);
 		const { graph } = draw;
 		gothicLook({ ...draw, base: 0 });
 		const [silver, composite, fxaa, mask, average, stars, final] = graph.passes;
 		expect(silver.inputs).toMatchObject({ base: 0, powder: -9, glitter: -10 });
 		expect(composite.inputs).toMatchObject({ background: 0, foreground: 1 });
 		expect(fxaa.inputs.scene).toBe(2);
+		expect(mask.inputs).toEqual({ surface: -2, falloff: -13 });
+		expect(mask).toMatchObject({ width: 180, height: 320 });
 		expect(mask.depthClear).toBe("transparent-replace");
 		expect(average).toMatchObject({
 			width: 180,
@@ -147,6 +155,8 @@ describe("Portrait glints", () => {
 			inputs: { image: 3 },
 		});
 		expect(stars.depthClear).toBe("transparent-additive");
+		expect(stars.source).toContain("pow(abs(gray),");
+		expect(stars.source).not.toContain("pow(gray,");
 		expect(stars.inputs).toMatchObject({
 			maskTexture: 4,
 			avgTexture: 5,
@@ -198,9 +208,16 @@ describe("Portrait glints", () => {
 		});
 	});
 	it("checks material slots before allocating textures", async () => {
-		expect(ANGEL_LOOK.files).toHaveLength(13);
-		expect(GOTHIC_LOOK.files).toHaveLength(10);
-		expect(GOTHIC_LOOK.images).toHaveLength(13);
+		expect(ANGEL_LOOK.files).toHaveLength(14);
+		expect(ANGEL_LOOK.images).toHaveLength(15);
+		for (const profile of [GOTHIC_LOOK, ANGEL_LOOK]) {
+			expect(profile.files.at(-1)?.segments.at(-1)).toBe(
+				"mask_faceuv22994_mesh.mesh"
+			);
+			expect(profile.images.at(-1)?.segments.at(-1)).toBe("mask.png");
+		}
+		expect(GOTHIC_LOOK.files).toHaveLength(11);
+		expect(GOTHIC_LOOK.images).toHaveLength(14);
 		await expect(
 			lookAssets({ profile: { ...ANGEL_LOOK, files: [] } })
 		).resolves.toBeUndefined();
