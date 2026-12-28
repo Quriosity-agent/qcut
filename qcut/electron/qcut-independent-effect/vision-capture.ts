@@ -118,6 +118,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 	if (profile.kind === "body-breakout")
 		return { backend: "portrait-v16", short: 128 } as const;
 	if (
+		profile.kind === "portrait-thunder" ||
 		profile.kind === "audio-curtain" ||
 		profile.kind === "portrait-petals" ||
 		profile.kind === "portrait-shadow" ||
@@ -150,6 +151,7 @@ export function matteOptions({ profile }: { profile: VisionProfile }) {
 		profile.kind === "portrait-lumi" ||
 		profile.kind === "portrait-strobe" ||
 		profile.kind === "portrait-hair" ||
+		profile.kind === "portrait-dispersion" ||
 		profile.kind === "portrait-disturbance" ||
 		profile.kind === "portrait-eraser" ||
 		profile.kind === "portrait-collage" ||
