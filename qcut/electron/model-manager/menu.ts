@@ -261,6 +261,10 @@ export function localModelsMenu(): Electron.MenuItemConstructorOptions {
 				name: zh ? "特效场景深度" : "Scene Depth for Effects",
 			},
 			{
+				feature: "effect-portrait",
+				name: zh ? "特效人像分割 v16" : "Portrait Segmentation v16 for Effects",
+			},
+			{
 				feature: "effect-matte",
 				name: zh ? "特效视频人像抠图" : "Video Portrait Masks for Effects",
 			},
