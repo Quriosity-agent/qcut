@@ -82,12 +82,11 @@ def inverse_mapping(*, forward):
     return result
 
 
-def effect_acquisition_transform(*, points):
-    # Acquisition and partial faces use two midpoints. Caching this
-    # transform would skip the next full mean-face fit.
+def anchor_transform(*, points, target):
     (x, y), (u, v) = anchors(points=points)
     matrix = np.array([[x, -y, 1, 0], [y, x, 0, 1], [u, -v, 1, 0], [v, u, 0, 1]], np.float32)
-    target = np.array([60, 60 - 120 / 7, 60, 60 + 120 / 7], np.float32)
+    if target.shape != (4,) or target.dtype != np.float32 or not np.isfinite(target).all():
+        raise ValueError("four canonical float32 coordinates required")
     scale, turn, tx, ty = _solve_endpoints(matrix=matrix, target=target)
     forward = np.array([[scale, -turn, tx], [turn, scale, ty]], np.float32)
     # The legacy two-anchor path divides in float32 before the translation.
@@ -98,6 +97,13 @@ def effect_acquisition_transform(*, points):
     inverse = np.array([[a, b, -(tx * a + ty * b)],
                         [-b, a, tx * b - ty * a]], np.float32)
     return forward, inverse
+
+
+def effect_acquisition_transform(*, points):
+    # Acquisition and partial faces use two midpoints. Caching this
+    # transform would skip the next full mean-face fit.
+    target = np.array([60, 60 - 120 / 7, 60, 60 + 120 / 7], np.float32)
+    return anchor_transform(points=points, target=target)
 
 
 def fit(*, source, target):
