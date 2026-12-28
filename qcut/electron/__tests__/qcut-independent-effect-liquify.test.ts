@@ -15,6 +15,9 @@ import {
 	liquifySurface,
 	steps,
 } from "../qcut-independent-effect/liquify-pass.js";
+import { panelSlotCount } from "../qcut-independent-effect/effect-landmarks.js";
+import { contourPass } from "../qcut-independent-effect/panel-contour.js";
+import { panelMeshBytes } from "../qcut-independent-effect/panel-packet.js";
 import { layerGraph } from "../qcut-independent-effect/layer-composition.js";
 import { liquifyOverlay } from "../qcut-independent-effect/liquify-overlay.js";
 import { sceneFxaa } from "../qcut-independent-effect/scene-fxaa.js";
@@ -274,6 +277,52 @@ describe("portable liquify materials", () => {
 				height,
 			})
 		).toThrow();
+	});
+	it("preserves published makeup order across both warps and clears every lost subject", () => {
+		const graph = layerGraph({ width, height });
+		const contour = contourPass({
+			graph,
+			width,
+			height,
+			count: panelSlotCount,
+			surface: -4,
+			indices: Buffer.alloc(6),
+		});
+		const warp = liquifyPass({
+			graph,
+			width,
+			height,
+			slots: panelSlotCount,
+			source: contour.output,
+			...liquifyScene({ bytes: fixture() }),
+			triples: subdivision({ bytes: topology() }),
+		});
+		const subjects = Array.from({ length: panelSlotCount }, (_, i) => {
+			const item = face({ dx: i * 4 });
+			item.points[0].x -= i * 10;
+			return { ...item, contour: Buffer.alloc(panelMeshBytes, i + 1) };
+		});
+		const sample = { ...subjects[0], peers: subjects.slice(1) };
+		for (const [encode, stride] of [
+			[contour.encode, panelMeshBytes],
+			[warp.encode, liquifySurface.width * 8],
+		] as const) {
+			const all = encode({ sample });
+			expect(all.length).toBe(stride * panelSlotCount);
+			for (const [i, subject] of subjects.entries()) {
+				const single = encode({ sample: subject });
+				expect(
+					all
+						.subarray(i * stride, (i + 1) * stride)
+						.equals(single.subarray(0, stride))
+				).toBe(true);
+				expect(single.subarray(stride).some(Boolean)).toBe(false);
+			}
+			expect(encode({ sample: null }).some(Boolean)).toBe(false);
+			expect(() => encode({ sample: { ...sample, peers: subjects } })).toThrow(
+				/Too many/
+			);
+		}
 	});
 	it("restricts a single distortion to the first published face", () => {
 		const graph = layerGraph({ width, height });
