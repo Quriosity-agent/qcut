@@ -5,6 +5,8 @@ import { openHeadOrbit, orbitAssets } from "./head-orbit.js";
 import { flyingFrames, frameAnimation } from "./face-frames.js";
 import { headPaths } from "./effect-head.js";
 import { enlargedHead } from "./head-layer.js";
+import { eyeMakeupAssets, openEyeMakeup } from "./face-makeup.js";
+import { eyeMakeupPaths } from "./face-makeup-stream.js";
 import { skinPrintAssets, openSkinPrint } from "./face-skin-print.js";
 import { fitCameraPaths } from "./face-fit-camera.js";
 import { fittedLayersAssets, openFittedLayers } from "./face-fit-layers.js";
@@ -92,6 +94,15 @@ export async function availableFaceProps(selection: EffectSelection = {}) {
 					!(await frameAnimation({ profile, signal: selection.signal }))
 				)
 					return;
+			}
+			if (profile.kind === "face-eye-makeup") {
+				if (
+					!eyeMakeupPaths({ profile }) ||
+					!(await eyeMakeupAssets({ profile, signal: selection.signal })) ||
+					(profile.streams.length && !(await hasTextureSequences({ profile })))
+				)
+					return;
+				return profile.effectId;
 			}
 			if (profile.kind === "face-skin-print") {
 				if (
@@ -287,6 +298,8 @@ export async function openFaceProp({
 		)
 	)
 		throw new RangeError("Invalid face prop adjustment.");
+	if (profile.kind === "face-eye-makeup")
+		return openEyeMakeup({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-skin-print")
 		return openSkinPrint({ profile, width, height, signal, values, readFace });
 	if (profile.kind === "face-fit-layers")
