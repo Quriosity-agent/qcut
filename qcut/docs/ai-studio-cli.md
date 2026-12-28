@@ -119,3 +119,85 @@ completed media and run `bunx playwright test ai-studio-sync.e2e.ts`.
 The opt-in test uses an isolated profile and temporary Documents folder.
 It checks the UI, CLI, a timer-driven repair of one missing local copy,
 reload, rebind, deduplication and the untouched timeline.
+
+## Inspect and choose versions
+
+After a sync, the same cloud dialog in **Media** lists the results of each
+canvas node with their subtitles. Choose one version per node to record which
+result you prefer. An agent can do the same while the local project is open:
+
+```sh
+studio assets list --project-id "$LOCAL_ID" --json
+studio assets list --project-id "$LOCAL_ID" --cloud-project-id "$CLOUD_ID" --node "$NODE_ID" --json
+studio assets select --project-id "$LOCAL_ID" --cloud-project-id "$CLOUD_ID" --node "$NODE_ID" --asset-id "$ASSET_ID" --json
+```
+
+Both commands work offline from the last sync, without the `wzrd` CLI or an
+open AI Studio tab. `--node` takes the exact `nodeId` from the list, not a
+label or prefix. `select` returns the updated node. Add `--flat` to print the
+result without its envelope, as in this shortened example with placeholders:
+
+```json
+{
+  "synced": true,
+  "nodes": [
+    {
+      "nodeId": "node-translate",
+      "label": "Translate shot 1",
+      "selection": { "state": "selected", "assetId": "<asset-uuid>" },
+      "versions": [
+        {
+          "assetId": "<asset-uuid>",
+          "type": "video",
+          "mediaId": "media_<id>",
+          "resultIndex": 1,
+          "selected": true,
+          "subtitles": [
+            { "role": "source", "file": "subtitles/subtitles-source.srt", "available": true },
+            { "role": "translation", "language": "en", "file": "subtitles/subtitles-en.srt", "available": true }
+          ]
+        }
+      ]
+    }
+  ],
+  "ungrouped": [],
+  "unmatchedSubtitles": [],
+  "skipped": 0,
+  "truncated": false
+}
+```
+
+- The first list after QCut starts checks the bytes of the synced media, so a
+  large library takes longer. `--node` limits that to one node. A `select`
+  that takes over 110 seconds is refused, and one that finishes late never
+  replaces a newer choice for the same node. With a shorter `--timeout`, run
+  `list` before retrying: the choice may still have been saved.
+- Names, labels and IDs that contain a URL or a file system path are left
+  out. A subtitle whose node, run or task ID was unusable stays unmatched.
+- `mediaId` is the item in the open project's media library with exactly the
+  same bytes. Results with identical bytes share one `mediaId`. `null` means that
+  there is no such item, even if its file is still on disk. If you removed the
+  item, use "Sync project folder" in the Media panel. Otherwise run
+  `studio sync now`. Only a version with a `mediaId` can be selected.
+- `selection.state` is `none` before a choice, `selected` while the chosen
+  item is still there, or `unavailable` when it was removed or its content
+  changed. QCut never replaces an unavailable choice with another version.
+- `subtitles` are the sidecars from the same node and run as that video.
+  `role` is `source`, `translation` (with a `language`) or `unknown`. `file`
+  is relative to the mirror `directory` from `studio sync status`, and
+  `available: false` means that it is missing there. A subtitle that could
+  belong to no video, or to several, is in `unmatchedSubtitles` instead.
+- `synced: false` means that this canvas has no local sync yet. `skipped`
+  counts entries with malformed details. `truncated: true` means that the
+  list reached its size limit: use `--node` to read one node.
+- `ungrouped` holds media without a node, such as some original uploads.
+  It cannot be chosen.
+- Choices are stored in this QCut profile, separately for each pair of local
+  and cloud projects, and survive a restart. They are not part of the project
+  folder or the mirror, so they do not travel with a shared project.
+- Choosing a version changes nothing in the timeline, the cloud canvas or
+  the mirror. It does not import or copy media, or apply subtitles.
+
+`ai-studio-assets.e2e.ts` covers this workflow offline with artificial files.
+Build Electron and the desktop renderer, then run
+`bunx playwright test ai-studio-assets.e2e.ts`.
