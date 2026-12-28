@@ -291,6 +291,7 @@ export function layerGraph({
 				(pass.depthClear !== "black" &&
 					pass.depthClear !== "transparent" &&
 					pass.depthClear !== "transparent-premultiplied" &&
+					pass.depthClear !== "transparent-additive" &&
 					pass.depthClear !== "transparent-replace" &&
 					pass.depthClear !== "transparent-msaa2" &&
 					pass.depthClear !== "transparent-msaa4" &&
