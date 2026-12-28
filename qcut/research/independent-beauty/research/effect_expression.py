@@ -10,6 +10,7 @@ from effect_face_worker import (
 from effect_fitting import FittedSurface, VERTICES, fitted_projection, load_basis
 from effect_iris import EffectIris, pupil_packet
 from effect_mesh import eye_packet
+from effect_makeup_styles import MakeupDetector, style_options
 
 
 def surface_extras(*, subjects, basis):
@@ -90,6 +91,7 @@ def run(*, arguments, source, sink, capture=ExpressionCapture):
         if len(extra) < 3 or extra[1] not in ("base", "sprite"):
             raise ValueError("invalid overlay camera")
         overlay_mode, extra = extra[1], extra[2:]
+    styles, extra = style_options(flags=extra)
     if extra:
         scene = scene_flag(flags=extra)
         tail = extra[3:] if scene else extra[1:]
@@ -105,11 +107,13 @@ def run(*, arguments, source, sink, capture=ExpressionCapture):
     detect = reader(root=root, width=width, height=height, timeline=True, lumi=True, multi_face=True,
                     model_root=model_root, detail_root=flags[2], mesh_root=flags[6],
                     makeup=True, iris=EffectIris(root=root))
+    if styles:
+        detect = MakeupDetector.load(detect=detect, folder=styles)
     return serve(source=source, sink=sink, width=width, height=height,
                  detect=capture(detect=detect, model=model, camera=camera,
                                 overlay=overlay, width=width, height=height),
                  lumi=True, multi_face=True,
-                 managed=True, encode=bytes)
+                 managed=True, encode=detect.encode if styles else bytes)
 
 
 if __name__ == "__main__":
