@@ -3,23 +3,22 @@ import { qcutManagedEffectPackageRoot } from "../jianying-effect/catalog.js";
 import { decodePupils, pupilFiles, pupilSurface } from "./face-pupil.js";
 import { dirname, join } from "node:path";
 import { lstatSync } from "node:fs";
-import { CAMERA_BYTES, decodeLandmarks } from "./effect-landmarks.js";
+import {
+	CAMERA_BYTES,
+	decodePanelFaces,
+	panelSlotCount,
+} from "./effect-landmarks.js";
 import { decodeMesh, focusPaths, startCapture } from "./focus-stream.js";
 import { meshLayout, vertexCount, eyeVertices } from "./tint-surface.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 
-import {
-	panelResources,
-	panelMeshBytes,
-	readPanelContour,
-} from "./panel-packet.js";
+import { panelResources, panelMeshBytes } from "./panel-packet.js";
 import { contourScene } from "./liquify-assets.js";
 import type { EyeMakeupProfile } from "./face-makeup.js";
 
 const maskEnd = meshLayout({ crowd: true }).packetBytes;
 const eyeEnd = maskEnd + meshLayout({ eyes: true }).packetBytes;
-const poseEnd = eyeEnd + CAMERA_BYTES;
-const packetSize = poseEnd + panelMeshBytes;
+const packetSize = eyeEnd + panelSlotCount * (CAMERA_BYTES + panelMeshBytes);
 
 export function eyeMakeupPaths({ profile }: { profile: EyeMakeupProfile }) {
 	const root = qcutManagedEffectPackageRoot();
@@ -83,18 +82,16 @@ export function decodeEyeMakeup({
 		bytes: bytes.subarray(maskEnd, eyeEnd),
 		eyes: true,
 	});
-	const face = decodeLandmarks({
-		bytes: bytes.subarray(eyeEnd + size, poseEnd + size),
+	const face = decodePanelFaces({
+		bytes: bytes.subarray(eyeEnd + size),
+		projected: true,
+		mesh: true,
 	});
-	const contour = readPanelContour({
-		bytes,
-		offset: poseEnd + size,
-		present: !!face,
-	});
+	const count = mask ? mask.points.length / vertexCount : 0;
 	const pupilSurfaceData = booth
 		? decodePupils({
 				bytes: bytes.subarray(eyeEnd, eyeEnd + size),
-				count: mask ? mask.points.length / vertexCount : 0,
+				count,
 			})
 		: undefined;
 	if (!mask && !eyes && !face) return null;
@@ -102,12 +99,12 @@ export function decodeEyeMakeup({
 		!mask ||
 		!eyes ||
 		!face ||
-		mask.points.length / vertexCount !== eyes.points.length / eyeVertices
+		count !== eyes.points.length / eyeVertices ||
+		count !== 1 + (face.peers?.length ?? 0)
 	)
 		throw new Error("Inconsistent face and eyelid counts.");
 	return {
 		...face,
-		contour,
 		pupilSurface: pupilSurfaceData,
 		maskSurface: bytes.subarray(4, maskEnd),
 		eyeSurface: bytes.subarray(maskEnd + 4, eyeEnd),
