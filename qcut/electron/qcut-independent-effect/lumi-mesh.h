@@ -81,7 +81,11 @@ struct Mesh {
 
     bool attachDepth(NSString *clear, GLuint framebuffer, int w, int h,
                      size_t& storage, size_t limit) {
-        if (instances) return [clear isKindOfClass:[NSString class]] && [clear isEqual:@"particles"];
+        if (instances) {
+            if (![clear isKindOfClass:[NSString class]]) return false;
+            premultiplied = [clear isEqual:@"particles-premultiplied"];
+            return premultiplied || [clear isEqual:@"particles"];
+        }
         if (!clear) return true;
         if (![clear isKindOfClass:[NSString class]] || !vao ||
             !([clear isEqual:@"transparent-additive"] || [clear isEqual:@"black"] || [clear isEqual:@"transparent"] ||
@@ -166,7 +170,7 @@ struct Mesh {
             glBindVertexArray(quad);
         } else if (instances) {
             glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glBlendFunc(premultiplied ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glBindVertexArray(vao);
             glDrawElementsInstanced(GL_TRIANGLES, count, indexType, nullptr, instances);
             glBindVertexArray(quad);
