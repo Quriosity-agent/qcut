@@ -55,7 +55,11 @@ export function visionFileIdentity({ file }: { file: string }) {
 export function trackerScript({
 	name,
 }: {
-	name: "effect_body_worker" | "effect_face_worker" | "effect_head_worker";
+	name:
+		| "effect_body_worker"
+		| "effect_face_worker"
+		| "effect_head_worker"
+		| "effect_orbit_worker";
 }) {
 	const resources = (process as NodeJS.Process & { resourcesPath?: string })
 		.resourcesPath;
