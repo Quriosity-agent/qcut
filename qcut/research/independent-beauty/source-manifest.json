@@ -2799,8 +2799,8 @@
 		},
 		{
 			"path": "research/effect_face_worker.py",
-			"bytes": 27341,
-			"sha256": "dd85d8b71fe0c83e80b272fa2ff35d96919f38a4a35b4695d2a02c35d7bf0905"
+			"bytes": 27605,
+			"sha256": "b019ff1959507ec3ecf9b6de14d66189d393719136d320b87f4fe377f1b23701"
 		},
 		{
 			"path": "research/effect_focus.py",
@@ -2981,6 +2981,21 @@
 			"path": "research/tests/test_effect_fitting.py",
 			"bytes": 6223,
 			"sha256": "5646db583719a449594d60bd424d654af1f8d0741f2726a7fa305d221b1b6a5e"
+		},
+		{
+			"path": "research/effect_head.py",
+			"bytes": 4635,
+			"sha256": "293a0a6c13875a31f4ecbcffc42193e72414ad3299b5a43c7fd2b790154edd85"
+		},
+		{
+			"path": "research/effect_head_worker.py",
+			"bytes": 2830,
+			"sha256": "40ee94e774cffe410e23f1d9dce8ff608e23fa100b3c43103a7977e839a22009"
+		},
+		{
+			"path": "research/tests/test_effect_head.py",
+			"bytes": 6593,
+			"sha256": "692f0256a38fb336c2307440ecb2a8a5cf59f5ee446c54f922d49382e33e2e56"
 		}
 	],
 	"importPatches": [
@@ -4215,6 +4230,15 @@
 				"research/tests/test_effect_fitting.py"
 			],
 			"reason": "Project the managed type-2 fitting basis and synchronized lip landmarks for independent effect overlays."
+		},
+		{
+			"files": [
+				"research/effect_face_worker.py",
+				"research/effect_head.py",
+				"research/effect_head_worker.py",
+				"research/tests/test_effect_head.py"
+			],
+			"reason": "Capture single-face head segmentation, temporal filtering and source-space mask transforms for managed effects."
 		}
 	],
 	"sourceWorkingTreeStatus": [
