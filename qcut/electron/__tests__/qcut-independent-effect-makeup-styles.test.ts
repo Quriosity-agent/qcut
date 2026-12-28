@@ -5,6 +5,7 @@ import {
 	indexedSurface,
 } from "../qcut-independent-effect/makeup-material.js";
 import {
+	makeupStyleRoot,
 	needsMakeupStyles,
 	styledPacket,
 	styleCapture,
@@ -70,13 +71,13 @@ describe("Tracked makeup materials", () => {
 		expect(plain.resolved).toBe(resolved);
 		expect(managedTrackerRoot).not.toHaveBeenCalled();
 		expect(() => styleCapture({ ...mesh, resolved, enabled: true })).toThrow(
-			/effect-cartoon/
+			/effect-makeup/
 		);
 		const pack = resolve("test-attributes");
 		vi.mocked(managedTrackerRoot).mockReturnValueOnce(pack);
 		const styled = styleCapture({ ...mesh, resolved, enabled: true });
-		expect(managedTrackerRoot).toHaveBeenCalledWith({
-			feature: "effect-cartoon",
+		expect(managedTrackerRoot).toHaveBeenLastCalledWith({
+			feature: "effect-makeup",
 		});
 		expect(styled.resolved.flags).toEqual([
 			...resolved.flags,
@@ -92,6 +93,24 @@ describe("Tracked makeup materials", () => {
 			)
 		).toBe(true);
 		expect(styled.packetSize).toBe(9);
+	});
+	it("reuses the classifier from an existing cartoon installation", () => {
+		const root = vi.mocked(managedTrackerRoot).mockClear();
+		const legacy = resolve("cartoon");
+		root.mockReturnValueOnce(undefined).mockReturnValueOnce(legacy);
+		expect(makeupStyleRoot()).toBe(legacy);
+		expect(root.mock.calls).toEqual([
+			[{ feature: "effect-makeup" }],
+			[{ feature: "effect-cartoon" }],
+		]);
+	});
+	it("never combines a damaged dedicated pack with a legacy pack", () => {
+		const root = vi.mocked(managedTrackerRoot).mockClear();
+		root.mockImplementationOnce(() => {
+			throw new Error("Incomplete effect model pack.");
+		});
+		expect(makeupStyleRoot()).toBeUndefined();
+		expect(root).toHaveBeenCalledExactlyOnceWith({ feature: "effect-makeup" });
 	});
 	it("decodes the crowd count independently of the primary camera landmarks", () => {
 		const { decode } = styledPacket(mesh);
