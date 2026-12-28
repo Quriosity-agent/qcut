@@ -1,4 +1,5 @@
-import { panelSubjects } from "./face-capture.js";
+import { panelSlotCount } from "./effect-landmarks.js";
+import { makeupSubjects, panelSubjects } from "./face-capture.js";
 import type { FacePropSample } from "./face-prop-transform.js";
 import { controlPoints, liquifyPoints } from "./liquify-grid.js";
 import { actionStride, maxSteps, faceVertices } from "./liquify-assets.js";
@@ -142,6 +143,23 @@ void main(){
  vUv=p/size;
 }`;
 
+function subjectsForWarp({
+	sample,
+	width,
+	height,
+	slots,
+}: {
+	sample: FacePropSample | null;
+	width: number;
+	height: number;
+	slots: 1 | 2 | 3 | typeof panelSlotCount;
+}) {
+	if (slots === panelSlotCount) return makeupSubjects({ sample });
+	if (slots === 3)
+		return panelSubjects({ sample, width, height }).slice(0, slots);
+	return slots === 1 ? [sample] : [sample, sample?.secondary];
+}
+
 export function liquifyPass({
 	graph,
 	width,
@@ -155,7 +173,7 @@ export function liquifyPass({
 }: Layout & {
 	source?: number;
 	surface?: number;
-	slots?: 1 | 2 | 3;
+	slots?: 1 | 2 | 3 | typeof panelSlotCount;
 	graph: ReturnType<typeof layerGraph>;
 	indices: Uint16Array;
 	triples: Uint16Array;
@@ -189,12 +207,7 @@ export function liquifyPass({
 	function encode({ sample }: { sample: FacePropSample | null }) {
 		const both = new Float32Array(rowLength * slots);
 		present = 0;
-		const subjects =
-			slots === 3
-				? panelSubjects({ sample, width, height }).slice(0, slots)
-				: slots === 1
-					? [sample]
-					: [sample, sample?.secondary];
+		const subjects = subjectsForWarp({ sample, width, height, slots });
 		for (const face of subjects) {
 			if (!face) break;
 			both.set(
