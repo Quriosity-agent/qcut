@@ -110,5 +110,39 @@ export const FACE_WARPS: readonly WarpProfile[] = [
 		"compression": true,
 		"streams": [],
 	},
+	{
+		"family": "face-prop",
+		"kind": "face-warp",
+		"effectId": "7554354777866505497",
+		"name": "虚弱",
+		"resourceId": "7554354777866505497",
+		"packageHash": "81e6d3d4821f071a21a7560e939a455c",
+		"category": "31759",
+		"vip": true,
+		"defaultDurationMs": 3000,
+		"requiresMatte": false,
+		"slider": "effects_adjust_intensity",
+		"defaultValue": 0.44,
+		"input": 127,
+		"boundary": {
+			"size": 59126,
+			"sha256":
+				"a28d0a02a57f720545ba12a0ce159e802098c82c51f8e45435a126903d27b40f",
+		},
+		"organ": {
+			"size": 33227,
+			"sha256":
+				"cf34cdd4cfc3769cee6504e266a715c656feb3810b520b9b9f34666a33c51bd3",
+		},
+		"gain": 1.92,
+		"skin": {
+			"name": "hese.jpg",
+			"gain": 1.4,
+			"sha256":
+				"ba99417ce9ce066875daf76c7bd933023541a02fbe9f8bc83dd765bc53574dd2",
+			"size": 116027,
+		},
+		"streams": [],
+	},
 	...WARP_OVERLAYS,
 ];
