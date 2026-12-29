@@ -338,8 +338,8 @@ const electronAPI: ElectronAPI & Record<string, unknown> = {
 			ipcRenderer.invoke(JIANYING_EFFECT_COVER_CHANNEL, request),
 	},
 	jianyingTransitions: {
-		listIndependentIds: () =>
-			ipcRenderer.invoke(JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL),
+		listIndependentIds: (mode?: "verify-standard") =>
+			ipcRenderer.invoke(JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL, mode),
 		inspect: () => ipcRenderer.invoke(JIANYING_TRANSITION_INSPECT_CHANNEL),
 		preview: (request) =>
 			ipcRenderer.invoke(JIANYING_TRANSITION_PREVIEW_CHANNEL, request),
