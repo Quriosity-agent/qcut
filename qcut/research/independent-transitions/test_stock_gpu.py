@@ -15,6 +15,7 @@ PROBE = r"""
 #include "axis-motion.hpp"
 #include "geometry.hpp"
 #include "move-left.hpp"
+#include "motion-trail.hpp"
 #include "page-turn.hpp"
 #include <cassert>
 #include <cstdio>
@@ -23,6 +24,21 @@ using namespace qcut::transitions;
 using Frame = std::vector<std::uint8_t>;
 
 #ifdef FAIL_GPU
+static int motionRequests = 0;
+bool dirtyPass(Output out) {
+  ++motionRequests;
+  std::fill(out.begin(), out.end(), 17);
+  return false;
+}
+bool qcut::transitions::renderVerticalMetal(const Sampler&, Pixels, Pixels, Output out, float, int) {
+  return dirtyPass(out);
+}
+bool qcut::transitions::renderSweepMetal(const Sampler&, Pixels, Output out, float, int, int) {
+  return dirtyPass(out);
+}
+bool qcut::transitions::renderTrailMetal(const Sampler&, Pixels, Output out, float, int, int) {
+  return dirtyPass(out);
+}
 static int pageRequests = 0;
 bool qcut::transitions::metalPageTurn(const Sampler&, Pixels, Pixels, Output out, float, float) {
   ++pageRequests;
@@ -61,6 +77,79 @@ bool qcut::transitions::metalTextureRows(std::span<float> values, std::size_t) {
 #elif defined(QCUT_METAL_RADIAL)
 #include "ae-metal.hpp"
 #endif
+
+void motionBacking() {
+  constexpr int w = 47, h = 29;
+  Frame a(w * h * 4), b(a), out(a);
+  for (int i = 0; i < w * h; ++i) {
+    storeColor(a, 4 * i, {10, 12, 30, 128});
+    storeColor(b, 4 * i, {40, 20, 15, 64});
+  }
+  const auto verify = [&](auto& effect, bool keepAlpha) {
+    effect.render(a, b, out, 0);
+    assert(out == a);
+    effect.render(a, b, out, 1);
+    assert(out == b);
+    for (double t : {.25, .75, .25}) {
+      effect.render(a, b, out, t);
+      auto color = t < .5 ? Color{35, 28, 54, 232} : Color{78, 45, 52, 220};
+      if (!keepAlpha) color[3] = 255;
+      assert(readColor(out, 4 * (w * h / 2)) == color);
+      std::fwrite(out.data(), 1, out.size(), stdout);
+    }
+  };
+  for (const std::string_view id : {"move-up", "move-down", "sweep-left", "sweep-right",
+                                    "sweep-up", "sweep-down"}) {
+    AxisMotion effect(w, h, id);
+    verify(effect, id.starts_with("move-") || id == "sweep-right");
+  }
+  for (const auto id : {"sweep-up-left", "sweep-up-right", "sweep-down-left",
+                        "sweep-down-right", "spin-ccw", "spin-cw", "zoom-forward"}) {
+    MotionTrail trail(w, h, id);
+    verify(trail, false);
+  }
+#ifdef FAIL_GPU
+  assert(motionRequests == 39);
+#endif
+}
+
+void motionEdges() {
+  constexpr int w = 256, h = 144;
+  Frame a(w * h * 4, 255), b(a), out(a);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      a[(y * w + x) * 4] = 0;
+      b[(y * w + x) * 4] = y * 255 / (h - 1);
+    }
+  }
+  MotionTrail effect(w, h, "sweep-up-left");
+  effect.render(a, b, out, .5);
+  // The trail crosses the second mirror seam in the lower-left plate coordinates.
+  assert(std::abs(int(out.front()) - 140) <= 1);
+  assert(std::abs(int(out[out.size() - 4]) - 25) <= 1);
+  std::fwrite(out.data(), 1, out.size(), stdout);
+#if defined(QCUT_METAL_MOTION_SWEEP) && !defined(FAIL_GPU)
+  const Sampler grid(w, h);
+  Frame direct(out.size());
+  assert(renderTrailMetal(grid, b, direct, .5f * 1.01f, 1, 1));
+  assert(out == direct);
+  AxisMotion(w, h, "sweep-right").render(a, b, out, .75);
+  assert(renderSweepMetal(grid, b, direct, .75f, -1, 0));
+  assert(out == direct);
+  // A texel center touches the cut at the top of the incoming image.
+  constexpr int sw = 90, sh = 160;
+  a.assign(sw * sh * 4, 255);
+  b.assign(a.size(), 0);
+  for (std::size_t i = 3; i < b.size(); i += 4) b[i] = 255;
+  out.resize(a.size());
+  direct.resize(a.size());
+  AxisMotion(sw, sh, "move-up").render(a, b, out, .75);
+  assert(renderVerticalMetal(Sampler(sw, sh), a, b, direct, .75f, 1));
+  assert(out == direct);
+  assert(out[4 * (sw + 41)] == 255);
+  assert(out[4 * (2 * sw + 41)] == 0);
+#endif
+}
 
 void slides() {
   for (const auto& [w, h] : {std::pair{480, 270}, {480, 31}, {352, 31}}) {
@@ -236,6 +325,8 @@ int main() {
 #if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
   if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
 #endif
+  motionBacking();
+  motionEdges();
   slides();
   horizontalSampling();
   stageEdges();
@@ -300,12 +391,14 @@ class StockShaderTests(unittest.TestCase):
             binary = Path(work) / "edge"
             args = [*compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-I", ROOT]
             if metal or fail:
-                args.extend(["-DQCUT_METAL_SINE", "-DQCUT_METAL_RADIAL", "-DQCUT_METAL_PAGE"])
+                args.extend(["-DQCUT_METAL_SINE", "-DQCUT_METAL_RADIAL", "-DQCUT_METAL_PAGE",
+                             "-DQCUT_METAL_MOTION_SWEEP"])
             if fail:
                 args.append("-DFAIL_GPU")
             if metal:
                 args.extend(["-fobjc-arc", "-framework", "Foundation", "-framework", "Metal",
-                             ROOT / "noise-sine.mm", ROOT / "radial-metal.mm", ROOT / "page-turn-metal.mm"])
+                             ROOT / "noise-sine.mm", ROOT / "radial-metal.mm", ROOT / "page-turn-metal.mm",
+                             ROOT / "motion-sweep-metal.mm"])
             args.extend(["-x", "objective-c++" if metal else "c++", "-", "-o", binary])
             subprocess.run(args, input=PROBE, text=True, check=True, timeout=90)
             run = subprocess.run([binary], stdout=subprocess.PIPE, timeout=30)
