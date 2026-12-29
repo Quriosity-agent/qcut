@@ -660,9 +660,11 @@ function resolveTimelinePassPreset({
 export function collectVideoTransitions({
 	timeline,
 	segments,
+	exportFps,
 }: {
 	timeline: ClaudeTimeline;
 	segments: ExportSegment[];
+	exportFps?: number;
 }): VideoTransition[] {
 	const segmentByElementId = new Map(
 		segments.map((segment) => [segment.elementId, segment])
@@ -729,13 +731,14 @@ export function collectVideoTransitions({
 				);
 			}
 
-			const frames = Math.max(1, Math.round(transition.duration * frameRate));
+			const duration =
+				Math.max(1, Math.round(transition.duration * frameRate)) / frameRate;
 			const needsPortableTiming =
 				isStandardTransitionAlias(transition) &&
 				!supportsTransitionProxyWindow({
 					fromElement: sourceById.get(transition.fromElementId) ?? {},
 					toElement: sourceById.get(transition.toElementId) ?? {},
-					frames,
+					frames: Math.round(duration * (exportFps ?? frameRate)),
 				});
 			const normalized: VideoTransition = {
 				...(needsPortableTiming ? { portableTimingOnly: true } : {}),
@@ -751,7 +754,7 @@ export function collectVideoTransitions({
 				type: transition.type as VideoTransition["type"],
 				direction: transition.direction,
 				easing: transition.easing ?? "easeInOut",
-				duration: frames / frameRate,
+				duration,
 				tuning: normalizeTransitionTuning({ tuning: transition.tuning }),
 				tuningKeyframes: transition.tuningKeyframes,
 				maskShape: normalizeTransitionMaskShape({
