@@ -3,7 +3,7 @@ import {
 	inspectIndependentRuntime,
 	verifyStandardTransitionIds,
 } from "../native-pipeline/transitions/independent-runtime.js";
-import { ipcMain } from "electron";
+import { app, ipcMain } from "electron";
 import {
 	JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL,
 	JIANYING_TRANSITION_INSPECT_CHANNEL,
@@ -46,10 +46,10 @@ function sharePending<T>({ run }: { run: () => Promise<T> }) {
 	};
 }
 
-async function inspectCatalog() {
+async function inspectCatalog({ signal }: { signal: AbortSignal }) {
 	const [inspection, independentIds] = await Promise.all([
 		inspectJianyingTransitionRuntime(),
-		inspectIndependentRuntime()
+		inspectIndependentRuntime({ signal })
 			.then(listIndependentIds)
 			.catch(() => []),
 	]);
@@ -57,7 +57,11 @@ async function inspectCatalog() {
 }
 
 export function setupJianyingTransitionIPC(): void {
-	const verifyStandard = sharePending({ run: verifyStandardTransitionIds });
+	const shutdown = new AbortController();
+	app.once("will-quit", () => shutdown.abort());
+	const verifyStandard = sharePending({
+		run: () => verifyStandardTransitionIds({ signal: shutdown.signal }),
+	});
 	ipcMain.handle(
 		JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL,
 		(_event, mode: unknown) =>
@@ -76,7 +80,7 @@ export function setupJianyingTransitionIPC(): void {
 	);
 	ipcMain.handle(
 		JIANYING_TRANSITION_INSPECT_CHANNEL,
-		sharePending({ run: inspectCatalog })
+		sharePending({ run: () => inspectCatalog({ signal: shutdown.signal }) })
 	);
 	ipcMain.handle(
 		JIANYING_TRANSITION_PREVIEW_CHANNEL,
