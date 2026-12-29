@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-inputs.hpp"
+#include "ae-transform.hpp"
 #if defined(__APPLE__)
 #include <dispatch/dispatch.h>
 #endif
@@ -20,6 +21,26 @@ class LayerStack {
 
   std::span<const Layer> visible() const { return {layers_.data(), count_}; }
 };
+
+inline Color samplePlate(const Sampler& size, Pixels data, UV uv, bool split = false) {
+  // Keep snapped texel coordinates exact across non-power-of-two dimensions.
+  const auto align = [](float coord, float extent) {
+    return std::nearbyint(coord * extent * 256) / 256;
+  };
+  if (split) uv.u *= .5f;
+  const float y = align(uv.v, size.height);
+  auto pixel = size.sampleXY(data, align(uv.u, size.width), y);
+  if (split) {
+    // Split plates store straight RGB on the right. Premultiplication follows filtering.
+    auto rgb = size.sampleXY(data, align(uv.u + .5f, size.width), y);
+    for (int c = 0; c < 3; ++c) rgb[c] *= pixel[0] / 255;
+    rgb[3] = pixel[0];
+    pixel = rgb;
+  }
+  // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
+  for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
+  return pixel;
+}
 
 // Endpoint frames bypass input premultiplication and the composition clock.
 inline bool copyEndpoint(const Sampler& image, Pixels a, Pixels b, Output out, double progress) {
