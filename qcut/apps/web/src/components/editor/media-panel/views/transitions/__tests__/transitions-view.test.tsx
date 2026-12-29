@@ -415,11 +415,11 @@ describe("TransitionsView", () => {
 				screen.queryByTestId("transition-card-jianying-local-3d-space")
 			).not.toBeInTheDocument();
 
-			fireEvent.click(
-				within(
-					screen.getByTestId("transition-card-jianying-local-heart")
-				).getByRole("button", { name: "应用爱心" })
-			);
+			const apply = within(
+				screen.getByTestId("transition-card-jianying-local-heart")
+			).getByRole("button", { name: "应用爱心" });
+			await waitFor(() => expect(apply).toBeEnabled());
+			fireEvent.click(apply);
 			const transition = useTimelineStore
 				.getState()
 				.tracks.find((track) => track.id === "track-1")
