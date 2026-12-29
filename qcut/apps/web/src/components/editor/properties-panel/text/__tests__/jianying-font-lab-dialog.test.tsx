@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+	JianyingFontLabAPI,
 	JianyingFontLabFontSummary,
 	JianyingFontLabListResult,
 } from "@/types/electron";
@@ -26,6 +27,7 @@ vi.mock("@/lib/fonts/local-font-runtime", async (importOriginal) => {
 });
 
 import { JianyingFontLabDialog } from "../jianying-font-lab-dialog";
+import { PrivateFontPackControl } from "../private-font-pack-control";
 
 function createFont({ index }: { index: number }): JianyingFontLabFontSummary {
 	const hash = index.toString(16).padStart(64, "0");
@@ -59,6 +61,8 @@ function createListResult(): JianyingFontLabListResult {
 function installFontLabAPI({ covered }: { covered: boolean }) {
 	const result = createListResult();
 	const list = vi.fn(async () => result);
+	const install =
+		vi.fn<NonNullable<JianyingFontLabAPI["installPrivatePack"]>>();
 	const inspect = vi.fn(async ({ fontId }: { fontId: string }) => ({
 		fontId,
 		covered,
@@ -72,10 +76,32 @@ function installFontLabAPI({ covered }: { covered: boolean }) {
 			list,
 			inspect,
 			load: vi.fn(),
+			installPrivatePack: install,
 		},
 	} as never;
-	return { inspect, list, result };
+	return { inspect, list, result, install };
 }
+
+describe("PrivateFontPackControl", () => {
+	it("releases focus on Escape without starting a download", () => {
+		const install = vi.fn();
+		render(
+			<PrivateFontPackControl
+				pack={{ count: 2, bytes: 2_300_000, cached: false }}
+				disabled={false}
+				install={install}
+				onInstalled={vi.fn()}
+			/>
+		);
+		const button = screen.getByRole("button", { name: "安装私有字体" });
+		button.focus();
+		fireEvent.keyDown(button, { key: "ArrowRight" });
+		expect(button).toHaveFocus();
+		fireEvent.keyDown(button, { key: "Escape" });
+		expect(button).not.toHaveFocus();
+		expect(install).not.toHaveBeenCalled();
+	});
+});
 
 describe("JianyingFontLabDialog", () => {
 	beforeEach(() => {
@@ -94,14 +120,11 @@ describe("JianyingFontLabDialog", () => {
 			fileCount: 0,
 			privatePack: pack,
 		});
-		const install = vi.fn(async () => ({
-			ok: true as const,
+		const install = api.install.mockResolvedValue({
+			ok: true,
 			count: 1,
 			downloaded: true,
 			tag: "test",
-		}));
-		Object.assign(window.electronAPI?.jianyingFontLab ?? {}, {
-			installPrivatePack: install,
 		});
 		api.list.mockResolvedValueOnce({
 			...api.result,
@@ -130,21 +153,16 @@ describe("JianyingFontLabDialog", () => {
 
 	it.each([
 		{ reason: "access", hint: "gh auth login" },
+		{ reason: "verification", hint: "字体包未通过校验" },
 		{ reason: "storage", hint: "目录权限" },
 		{ reason: "offline", hint: "QCUT_FONT_OFFLINE" },
-	])("keeps fonts usable and offers a retry for $reason failures", async ({
+	] as const)("keeps fonts usable and offers a retry for $reason failures", async ({
 		reason,
 		hint,
 	}) => {
 		const api = installFontLabAPI({ covered: true });
 		api.result.privatePack = { count: 2, bytes: 2_300_000, cached: false };
-		const install = vi.fn(async () => ({
-			ok: false as const,
-			reason,
-		}));
-		Object.assign(window.electronAPI?.jianyingFontLab ?? {}, {
-			installPrivatePack: install,
-		});
+		const install = api.install.mockResolvedValue({ ok: false, reason });
 		render(<JianyingFontLabDialog initialSample="文字" onApply={vi.fn()} />);
 		fireEvent.click(screen.getByLabelText("打开本机字体实验室"));
 		const button = await screen.findByRole("button", { name: "安装私有字体" });
@@ -156,17 +174,57 @@ describe("JianyingFontLabDialog", () => {
 		expect(api.list).toHaveBeenCalledTimes(1);
 	});
 
+	it("keeps IPC errors private and asks for a rescan when a retry leaves the catalog incomplete", async () => {
+		const api = installFontLabAPI({ covered: true });
+		api.result.privatePack = { count: 2, bytes: 2_300_000, cached: false };
+		const install = api.install
+			.mockRejectedValueOnce(new Error("private cache path"))
+			.mockResolvedValueOnce({
+				ok: true,
+				count: 2,
+				downloaded: true,
+				tag: "test",
+			});
+		render(<JianyingFontLabDialog initialSample="文字" onApply={vi.fn()} />);
+		fireEvent.click(screen.getByLabelText("打开本机字体实验室"));
+		const button = await screen.findByRole("button", { name: "安装私有字体" });
+		fireEvent.click(button);
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"安装未完成，请稍后重试。"
+		);
+		expect(api.list).toHaveBeenCalledTimes(1);
+		fireEvent.click(button);
+		expect(await screen.findByText(/请重新扫描/)).toBeVisible();
+		expect(api.list).toHaveBeenLastCalledWith({ refresh: true });
+		expect(screen.queryByText(/可离线使用/)).toBeNull();
+		expect(install).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([
+		{ failure: new Error("字体读取失败"), hint: "字体读取失败" },
+		{ failure: "unexpected rejection", hint: "无法加载本机字体" },
+	])("leaves the title unchanged and displays $hint on font load failure", async ({
+		failure,
+		hint,
+	}) => {
+		installFontLabAPI({ covered: true });
+		runtimeMocks.ensureLocalFontLoaded.mockRejectedValueOnce(failure);
+		const onApply = vi.fn();
+		render(<JianyingFontLabDialog initialSample="文字" onApply={onApply} />);
+		fireEvent.click(screen.getByLabelText("打开本机字体实验室"));
+		fireEvent.click((await screen.findAllByTestId("jianying-font-card"))[0]);
+		expect(await screen.findByText(hint)).toBeVisible();
+		expect(onApply).not.toHaveBeenCalled();
+	});
+
 	it("withdraws the offline-ready status on failed verification until a successful retry", async () => {
 		const api = installFontLabAPI({ covered: true });
 		api.result.privatePack = { count: 2, bytes: 2_300_000, cached: true };
-		const install = vi.fn().mockResolvedValue({
+		const install = api.install.mockResolvedValue({
 			ok: true,
 			count: 2,
 			downloaded: false,
 			tag: "test",
-		});
-		Object.assign(window.electronAPI?.jianyingFontLab ?? {}, {
-			installPrivatePack: install,
 		});
 		render(<JianyingFontLabDialog initialSample="文字" onApply={vi.fn()} />);
 		fireEvent.click(screen.getByLabelText("打开本机字体实验室"));
