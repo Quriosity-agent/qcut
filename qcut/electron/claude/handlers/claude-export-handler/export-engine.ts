@@ -51,7 +51,10 @@ import {
 	resolveJianyingTransition,
 	type JianyingTimelineTransitionSpec,
 } from "../../../jianying-transition/jianying-transition-contract.js";
-import { resolveIndependentTimelinePreset } from "../../../native-pipeline/transitions/independent-presets.js";
+import {
+	isStandardTransitionAlias,
+	resolveIndependentTimelinePreset,
+} from "../../../native-pipeline/transitions/independent-presets.js";
 import type {
 	AudioFile,
 	AudioMixConfig,
@@ -1267,9 +1270,13 @@ export function buildTransitionAudioAlignmentFilter({
 function planTransitionPasses({
 	segments,
 	videoTransitions,
+	keepsOwnColor,
+	fps,
 }: {
 	segments: ExportSegment[];
 	videoTransitions: VideoTransition[];
+	keepsOwnColor: boolean;
+	fps: number;
 }) {
 	const starts = new Map(
 		segments.map((segment) => [segment.elementId, segment.startTime])
@@ -1278,7 +1285,11 @@ function planTransitionPasses({
 	const timeline: JianyingTimelineTransitionSpec[] = [];
 	for (const transition of videoTransitions) {
 		const preset = resolveTimelinePassPreset({ transition });
-		if (!preset) {
+		// An explicit lab cut must still report an unsupported timeline. Standard cuts have an xfade recipe.
+		const needsPortableRecipe =
+			isStandardTransitionAlias(transition) &&
+			(keepsOwnColor || Math.round(transition.duration * fps) < 2);
+		if (!preset || needsPortableRecipe) {
 			xfade.push(transition);
 			continue;
 		}
@@ -1321,6 +1332,8 @@ async function renderTransitionedVideo({
 	const { xfade, timeline } = planTransitionPasses({
 		segments,
 		videoTransitions,
+		keepsOwnColor,
+		fps: settings.fps,
 	});
 	if (keepsOwnColor && timeline.length > 0) {
 		throw new Error(
