@@ -5,7 +5,7 @@ namespace qcut::transitions {
 namespace {
 
 struct RadialGPU final : ae::Compute {
-  id<MTLRenderPipelineState> pipeline;
+  id<MTLRenderPipelineState> zoom, iris;
 
   RadialGPU()
       : Compute(@R"(
@@ -17,6 +17,21 @@ struct Vertex {
 vertex Vertex corner(uint i [[vertex_id]]) {
   float2 uv = float2(i & 1, i >> 1);
   return {float4(2 * uv.x - 1, 1 - 2 * uv.y, .5f, 1), uv};
+}
+
+vertex Vertex irisCorner(uint i [[vertex_id]]) {
+  float2 uv = float2(i & 1, i >> 1);
+  // Flipping after interpolation can move the hard boundary by one texel.
+  return {float4(2 * uv.x - 1, 1 - 2 * uv.y, .5f, 1), float2(uv.x, 1 - uv.y)};
+}
+
+fragment float4 closeIris(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
+                          texture2d<float> b [[texture(1)]], constant float& t [[buffer(0)]]) {
+  float2 size = float2(a.get_width(), a.get_height());
+  float2 delta = fma(v.uv, size, -.5f * size);
+  float radius = (1 - t) * length(size) * .5f;
+  uint2 pixel = uint2(v.position.xy);
+  return length(delta) < radius ? a.read(pixel) : b.read(pixel);
 }
 
 fragment float4 radial(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
@@ -41,15 +56,14 @@ fragment float4 radial(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
   return float4(sum / total, 1);
 }
 )"),
-        pipeline(raster(@"corner", @"radial")) {}
+        zoom(raster(@"corner", @"radial")), iris(raster(@"irisCorner", @"closeIris")) {}
 };
 
-}  // namespace
-
-bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
+bool renderPass(const Sampler& grid, Pixels a, Pixels b, Output out, float t, bool iris) {
   @autoreleasepool {
     static const RadialGPU gpu;
-    if (!gpu.pipeline) return false;
+    const auto pipeline = iris ? gpu.iris : gpu.zoom;
+    if (!pipeline) return false;
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                  width:grid.width
                                                                 height:grid.height
@@ -73,7 +87,7 @@ bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, floa
     auto command = [gpu.queue commandBuffer];
     auto encoder = [command renderCommandEncoderWithDescriptor:pass];
     if (!encoder) return false;
-    [encoder setRenderPipelineState:gpu.pipeline];
+    [encoder setRenderPipelineState:pipeline];
     [encoder setFragmentBytes:&t length:sizeof(t) atIndex:0];
     [encoder setFragmentTexture:left atIndex:0];
     [encoder setFragmentTexture:right atIndex:1];
@@ -83,6 +97,16 @@ bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, floa
     [target getBytes:out.data() bytesPerRow:pitch fromRegion:region mipmapLevel:0];
     return true;
   }
+}
+
+}  // namespace
+
+bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
+  return renderPass(grid, a, b, out, t, false);
+}
+
+bool renderIrisMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
+  return renderPass(grid, a, b, out, t, true);
 }
 
 }  // namespace qcut::transitions
