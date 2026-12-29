@@ -1,6 +1,10 @@
 #pragma once
 
 #include "camera-optics.hpp"
+#ifdef QCUT_METAL_BOX
+#include "box-raster.hpp"
+#include "orbit-camera.hpp"
+#endif
 
 namespace qcut::transitions::camera {
 using depth::quintic;
@@ -89,6 +93,33 @@ inline void expose(const Scene& scene, const Sampler& image, std::vector<std::ui
   });
 }
 
+inline constexpr float glassExposure = 1.12690114f;
+
+#ifdef QCUT_METAL_BOX
+inline double glassPhase(double ms, double delay, double duration) {
+  return .5 - .5 * std::cos(std::numbers::pi * phaseAt(ms, delay, duration));
+}
+
+inline depth::BoxView glassView(depth::OrbitCamera& camera, double p) {
+  const double ms = std::round(p * 1e6) * .002;
+  const double angle = 2 * std::numbers::pi * glassPhase(ms, 50, 1900);
+  const Vec eye{float(10 * std::sin(angle)), 0, float(10 * std::cos(angle))};
+  return camera.aim(eye, depth::RotationPath::KeyedYaw);
+}
+
+using GlassTrack = depth::OrbitTrack<glassView>;
+
+inline depth::BoxInstance glassCard(const depth::BoxView& view, double ms) {
+  auto card = view.project({}, {});
+  card.amount = phaseAt(ms, 200, 1600);
+  card.dispersion = .8 * (glassPhase(ms, 200, 300) - glassPhase(ms, 1500, 300));
+  card.grain = .6 * (glassPhase(ms, 200, 400) - glassPhase(ms, 1400, 400));
+  return card;
+}
+
+inline constexpr depth::BoxLens glassLens{.05f, .05f, 0, glassExposure};
+#endif
+
 inline void glassFlip(const Sampler& image, Pixels a, Pixels b, Output out,
                       std::vector<std::uint8_t>& buf, std::vector<std::uint8_t>& post, double ms) {
   const float angle = 2 * pi * sine(phaseAt(ms, 50, 1900));
@@ -130,7 +161,7 @@ inline void glassFlip(const Sampler& image, Pixels a, Pixels b, Output out,
     return c;
   });
   // The post passes keep their initial uniforms, including flicker time .1.
-  splitChannels(buf, post, .05f, -.05f, 1.12690114f);
+  splitChannels(buf, post, .05f, -.05f, glassExposure);
   projectSquare(image, post, out);
 }
 }  // namespace qcut::transitions::camera
