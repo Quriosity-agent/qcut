@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <initializer_list>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -147,6 +148,8 @@ class Track {
       }
     }
   }
+
+  std::span<const Segment<N>> segments() const { return keys_; }
 
   // Half-open segments, no extrapolation across gaps. Seeking does not
   // depend on which frame was evaluated last.
