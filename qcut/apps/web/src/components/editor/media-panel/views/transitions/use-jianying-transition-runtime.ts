@@ -8,9 +8,13 @@ interface JianyingTransitionRuntimeViewState {
 	error: string;
 }
 
-export function useJianyingTransitionRuntime() {
+export function useJianyingTransitionRuntime({
+	enabled = true,
+}: {
+	enabled?: boolean;
+} = {}) {
 	const [state, setState] = useState<JianyingTransitionRuntimeViewState>({
-		checking: true,
+		checking: enabled,
 		status: null,
 		error: "",
 	});
@@ -50,8 +54,8 @@ export function useJianyingTransitionRuntime() {
 	}, []);
 
 	useEffect(() => {
-		void refresh();
-	}, [refresh]);
+		if (enabled) void refresh();
+	}, [enabled, refresh]);
 
 	const availableIds = useMemo(() => {
 		const ids = new Set(state.status?.independentIds ?? []);
