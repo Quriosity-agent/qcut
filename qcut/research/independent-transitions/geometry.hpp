@@ -7,6 +7,10 @@
 
 namespace qcut::transitions {
 
+#ifdef QCUT_METAL_RADIAL
+bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
+#endif
+
 class Geometry {
   enum class Kind {
     Memory,
@@ -314,6 +318,9 @@ class Geometry {
       return;
     }
     if (kind == Kind::Space) return RingSpace(grid).render(a, b, out, t);
+#ifdef QCUT_METAL_RADIAL
+    if (kind == Kind::Zoom && renderRadialMetal(grid, a, b, out, t)) return;
+#endif
     for (std::size_t y = 0; y < grid.height; ++y) {
       const float v = (y + 0.5f) / grid.height;
       for (std::size_t x = 0; x < grid.width; ++x) {
