@@ -6,7 +6,7 @@ import {
 	syncRendererMediaPresets,
 } from "../native-pipeline/transitions/independent-presets.js";
 
-const { handle, probe, verify } = vi.hoisted(() => ({
+const { handle, probe, verify, once } = vi.hoisted(() => ({
 	handle:
 		vi.fn<
 			(
@@ -15,10 +15,14 @@ const { handle, probe, verify } = vi.hoisted(() => ({
 			) => void
 		>(),
 	probe: vi.fn(),
-	verify: vi.fn<() => Promise<string[]>>(),
+	verify: vi.fn<({ signal }: { signal: AbortSignal }) => Promise<string[]>>(),
+	once: vi.fn<(name: string, listener: () => void) => void>(),
 }));
 
-vi.mock("electron", () => ({ ipcMain: { handle, on: vi.fn() } }));
+vi.mock("electron", () => ({
+	app: { once },
+	ipcMain: { handle, on: vi.fn() },
+}));
 vi.mock("../jianying-transition/render.js", () => ({}));
 vi.mock("../jianying-transition/preview-cache.js", () => ({}));
 vi.mock("../jianying-transition/timeline-preview-cache.js", () => ({}));
@@ -82,5 +86,11 @@ it("coalesces only pending standard checks and permits a retry after failure", a
 	expect(verify).toHaveBeenCalledTimes(1);
 	await expect(standard()).resolves.toEqual(["jianying-local-blinds"]);
 	expect(verify).toHaveBeenCalledTimes(2);
+	const { signal } = verify.mock.calls[1][0];
+	expect(signal.aborted).toBe(false);
+	const quit = once.mock.calls.at(-1);
+	expect(quit?.[0]).toBe("will-quit");
+	quit?.[1]();
+	expect(signal.aborted).toBe(true);
 	expect(probe).not.toHaveBeenCalled();
 });
