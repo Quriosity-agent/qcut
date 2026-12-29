@@ -6,6 +6,10 @@
 
 namespace qcut::transitions {
 
+#ifdef QCUT_METAL_RADIAL
+bool renderMoveRightMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
+#endif
+
 inline float quinticProgress(float t) {
   const float s = std::min(t, 1.f - t);
   const float tail = 16.f * s * s * s * s * s;
@@ -44,6 +48,9 @@ class AxisMotion {
   void slide(Pixels a, Pixels b, Output output, float progress) {
     const bool horizontal = recipe_->horizontal;
     const bool wipe = recipe_->style == Style::wipe;
+#ifdef QCUT_METAL_RADIAL
+    if (horizontal && !wipe && renderMoveRightMetal(frame_, a, b, output, progress)) return;
+#endif
     const float p = wipe ? progress : quinticProgress(progress);
     const float seam = recipe_->offset > 0 ? 1.f - p : p;
     for (std::size_t y = 0; y < frame_.height; ++y) {
