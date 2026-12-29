@@ -138,6 +138,66 @@ describe("export start and clip settings the native export does not draw", () =>
 		vi.mocked(startRendererExportJob).mockClear();
 	});
 
+	const fontAsset = {
+		kind: "local-font",
+		source: "jianying-cache",
+		assetId: "sha256:" + "a".repeat(64),
+		cssFamily: "QCutLocal_" + "a".repeat(20),
+		familyName: "Test",
+		fullName: "Test Regular",
+		postscriptName: "Test-Regular",
+	};
+	const label = clip({ type: "text", content: "QCut", fontAsset });
+
+	it.each([
+		{ fontAsset },
+		{ style: { fontAsset } },
+	])("renders visible private text from either timeline representation", async (settings) => {
+		const text = clip({ type: "text", content: "QCut", ...settings });
+		await expect(
+			startExport([{ ...mainTrack(text), type: "text" }])
+		).resolves.toMatchObject({ jobId: "renderer-job" });
+		expect(startExportJob).not.toHaveBeenCalled();
+		expect(
+			vi.mocked(startRendererExportJob).mock.calls[0][0].preferFontCanvas
+		).toBe(true);
+		expect(rendererReasons()).toEqual([
+			"Font Lab text using private local fonts",
+		]);
+	});
+
+	it("keeps renderer engine selection for a private title over a masked clip", async () => {
+		await startExport([
+			{ ...mainTrack(label), id: "title", type: "text" },
+			mainTrack(clip({ rendererOnlyVisuals: ["mask"] })),
+		]);
+		expect(rendererReasons()).toContain(
+			"Font Lab text using private local fonts"
+		);
+		expect(rendererReasons().some((reason) => reason.includes("mask"))).toBe(
+			true
+		);
+		expect(
+			vi.mocked(startRendererExportJob).mock.calls[0][0].preferFontCanvas
+		).toBeFalsy();
+	});
+
+	it.each([
+		{ ...mainTrack(label), hidden: true },
+		mainTrack({ ...label, hidden: true }),
+		mainTrack({ ...label, endTime: 0 }),
+		mainTrack({ ...label, content: "  " }),
+		mainTrack({ ...label, fontAsset: undefined }),
+		mainTrack({ ...label, fontAsset: { kind: "system" } }),
+		mainTrack({ ...label, jianyingTextStyle: { id: "native" } }),
+		mainTrack({ ...label, type: "media" }),
+	])("keeps native routing when no visible private font needs it", async (track) => {
+		await expect(
+			startExport([mainTrack(clip({})), track])
+		).resolves.toMatchObject({ jobId: "native-job" });
+		expect(startRendererExportJob).not.toHaveBeenCalled();
+	});
+
 	it("exports a clip it can draw in full natively", async () => {
 		await expect(
 			startExport([
