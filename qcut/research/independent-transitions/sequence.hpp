@@ -170,6 +170,7 @@ class Sequence {
   void render(Pixels a, Pixels b, Output out, double progress) {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
+    if (convergence_) return convergence_->render(image_, archive_, plate_, a, b, out, progress);
     const double p = std::round(progress * 1e6) / 1e6;
     if (camera_) return camera_->render(image_, archive_, plate_, a, b, out, p);
     if (thermal_) return thermal_->render(image_, archive_, plate_, a, b, out, p);
@@ -187,7 +188,6 @@ class Sequence {
     if (cyanSweep_) return cyanSweep_->render(image_, archive_, plate_, a, b, out, p);
     if (filmHold_) return filmHold_->render(image_, archive_, plate_, a, b, out, p);
     if (springFlare_) return springFlare_->render(image_, archive_, plate_, a, b, out, p);
-    if (convergence_) return convergence_->render(image_, archive_, plate_, a, b, out, p);
     if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
