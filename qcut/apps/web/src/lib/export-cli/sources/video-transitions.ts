@@ -57,6 +57,7 @@ export function extractVideoTransitions({
 				easing: transition.easing,
 				duration: resolved.transition.duration,
 				tuning: transition.tuning,
+				tuningKeyframes: transition.tuningKeyframes,
 				maskShape: transition.maskShape,
 			});
 		}
