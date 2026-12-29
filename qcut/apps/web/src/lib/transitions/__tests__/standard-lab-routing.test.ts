@@ -48,7 +48,9 @@ function plan({
 	incoming,
 	fps = 30,
 	reconcile = false,
+	missingPath,
 }: {
+	missingPath?: string;
 	transition: ClipTransition;
 	incoming?: Partial<MediaElement>;
 	fps?: number;
@@ -59,6 +61,8 @@ function plan({
 		name: id,
 		type: "video",
 		file: new File(["fixture"], id),
+		url: `blob:${id}`,
+		localPath: missingPath === id ? undefined : `/fixtures/${id}.mp4`,
 	}));
 	const tracks: TimelineTrack[] = [
 		{
@@ -85,7 +89,6 @@ function plan({
 		...context,
 		currentTime: 2,
 		canvasSize: { width: 540, height: 960 },
-		resolveMediaPath: ({ mediaItem }) => `/fixtures/${mediaItem.id}.mp4`,
 	});
 	return {
 		preview: candidate?.request,
@@ -329,6 +332,29 @@ describe.each(pairs)("$presetId desktop routing", ({ presetId, local }) => {
 		expectPortable({ transition });
 		expectPortable({ transition: { ...transition, engine: undefined } });
 	});
+});
+
+it.each([
+	"a",
+	"b",
+])("keeps the standard cut in the base preview when %s is a pathless blob", (missingPath) => {
+	const transition = clip({ presetId: "move-left" });
+	const routes = plan({ transition, missingPath });
+	expect(routes.preview).toBeUndefined();
+	expect(routes.base).toEqual([transition]);
+});
+
+it("uses the desktop file path when a blob has no saved local path", () => {
+	vi.stubGlobal("electronAPI", {
+		...window.electronAPI,
+		getPathForFile: (file: File) => `/native/${file.name}.mp4`,
+	});
+	const routes = plan({
+		transition: clip({ presetId: "move-left" }),
+		missingPath: "a",
+	});
+	expect(routes.preview?.inputA.inputPath).toBe("/native/a.mp4");
+	expect(routes.base).toEqual([]);
 });
 
 it.each(
