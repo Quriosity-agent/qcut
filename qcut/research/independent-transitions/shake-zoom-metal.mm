@@ -11,7 +11,7 @@ struct Shot {
 };
 
 double phase(double u, double x1 = .33333333, double x2 = .66666667) {
-  if (u <= 0 || u >= 1) return std::clamp(u, 0., 1.);
+  if (u < 0 || u >= 1) return std::clamp(u, 0., 1.);
   double lo = 0, hi = 1;
   for (int i = 0; i < 17; ++i) {
     double mid = (lo + hi) / 2;
@@ -95,13 +95,13 @@ kernel void filterPass(texture2d<float> tex [[texture(0)]],
   }
   float2 step = float2(params[0], params[1]) * .25f;
   constexpr float bell[] = {.153170328f, .144892922f, .122649210f, .092902500f, .062970204f};
-  float4 color = tex.read(ij) * (params[2] ? bell[0] : 1.f / 9);
+  float4 color = tex.read(ij) * (params[2] ? bell[0] : 1.f);
   for (int i = 1; i <= 4; ++i) {
     float2 d = float(i) * step;
     color += (tex.sample(linear, uv - d) + tex.sample(linear, uv + d))
-              * (params[2] ? bell[i] : 1.f / 9);
+              * (params[2] ? bell[i] : 1.f);
   }
-  dst.write(color, ij);
+  dst.write(params[2] ? color : color / 9, ij);
 }
 )";
 
@@ -144,7 +144,7 @@ void ShakeZoom::render(Pixels a, Pixels b, Output out, double progress) {
     const auto width = image_.width, height = image_.height;
     const auto region = MTLRegionMake2D(0, 0, width, height);
 
-    const double frame = timeProgress(progress) * 50.;
+    const double frame = std::round(progress * 1'000'000) / 20'000;
     Shot shot{};
     shot.opacity = smooth((frame - 21) / 3);
     shot.opaque = opaque;
@@ -173,7 +173,7 @@ void ShakeZoom::render(Pixels a, Pixels b, Output out, double progress) {
       [filter setComputePipelineState:gpu.blur];
       [filter setTexture:src atIndex:0];
       [filter setTexture:dst atIndex:1];
-      const float step[]{x * unit / width, y * unit / height, mode};
+      const float step[]{x * (unit / width), y * (unit / height), mode};
       [filter setBytes:step length:sizeof(step) atIndex:0];
       ae::Compute::dispatch(filter, dst.width, dst.height);
       std::swap(src, dst);
@@ -184,14 +184,23 @@ void ShakeZoom::render(Pixels a, Pixels b, Output out, double progress) {
     if (gaussian > 0) {
       for (int i = 1; i <= 8; i *= 2) pass(0, gaussian / i, 1);
     }
-    auto peak = [&](int center) { return std::max(0., 1 - std::abs(frame - center)); };
-    const double vertical = (peak(21) + peak(23)) * 100 / 3;
-    const double horizontal = (peak(20) + peak(24)) * 50 / 3 + peak(22) * 50;
-    if (vertical > 0) {
-      for (int i = 0; i < 3; ++i) pass(0, vertical, 0);
-    }
-    if (horizontal > 0) {
-      for (int i = 0; i < 3; ++i) pass(horizontal, 0, 0);
+    if (frame >= 19 && frame < 25) {
+      // Pulse keys are linear, but their inverse Bezier clock still rounds to 17 bits.
+      constexpr double x[]{0, 50, 0, 150, 0, 50, 0};
+      constexpr double y[]{0, 0, 100, 0, 100, 0, 0};
+      const int index = int(frame) - 19;
+      const double fraction = frame - int(frame);
+      const double u = phase(fraction, 1. / 6, 5. / 6);
+      const double t = ae::cubic(0, 1. / 6, 5. / 6, 1, u);
+      const float horizontal = std::lerp(x[index], x[index + 1], t) / 3;
+      const float vertical = std::lerp(y[index], y[index + 1], t) / 3;
+      // Intermediate RGBA8 rounding makes the order visible at overlapping pulses.
+      if (horizontal > 0) {
+        for (int i = 0; i < 3; ++i) pass(horizontal, 0, 0);
+      }
+      if (vertical > 0) {
+        for (int i = 0; i < 3; ++i) pass(0, vertical, 0);
+      }
     }
     dst = f.left;
     pass(0, 0, -1);
