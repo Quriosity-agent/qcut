@@ -31,6 +31,19 @@ const BUILTIN_TRANSITIONS = [
 ] as const;
 export type IndependentPreset = (typeof BUILTIN_TRANSITIONS)[number];
 
+export const STANDARD_LAB_PRESETS = [
+	MOVE_LEFT,
+	PAGE_TURN,
+	...INDEPENDENT_CATALOG.filter(({ id }) => id === "move-right"),
+] as const;
+
+const standardById = new Map<string, IndependentPreset>(
+	STANDARD_LAB_PRESETS.map((preset) => [
+		preset.id === PAGE_TURN.id ? "page-flip" : preset.id,
+		preset,
+	])
+);
+
 export function withAvailableMedia({
 	nativeIds,
 }: {
@@ -65,7 +78,8 @@ export function syncRendererMediaPresets({
 
 export function resolveIndependentPreset({ value }: { value: string }) {
 	if (value === "lab-quint-move-left") return MOVE_LEFT;
-	if (value === "page-flip") return PAGE_TURN;
+	const standard = standardById.get(value);
+	if (standard) return standard;
 	return INDEPENDENT_TRANSITIONS.find(
 		(preset) =>
 			value === preset.id ||
@@ -75,7 +89,7 @@ export function resolveIndependentPreset({ value }: { value: string }) {
 }
 
 export function isStandardTransitionAlias({ presetId }: { presetId: string }) {
-	return presetId === MOVE_LEFT.id || presetId === "page-flip";
+	return standardById.has(presetId);
 }
 
 export function resolveIndependentTimelinePreset({
@@ -104,7 +118,8 @@ export function resolveIndependentTimelinePreset({
 	maskShape?: string;
 }): IndependentPreset | undefined {
 	const labSlide = presetId === "lab-quint-move-left";
-	if (labSlide || isStandardTransitionAlias({ presetId })) {
+	const standard = labSlide ? MOVE_LEFT : standardById.get(presetId);
+	if (standard) {
 		// The packaged C++ host is macOS-only. Keep the lab slide available to source builds.
 		const sourceLabSlide = labSlide && platform === undefined;
 		if (platform !== "darwin" && !sourceLabSlide) return undefined;
@@ -120,7 +135,7 @@ export function resolveIndependentTimelinePreset({
 			return undefined;
 		}
 
-		if (presetId === "page-flip") {
+		if (standard.id === PAGE_TURN.id) {
 			return type === "page-flip" &&
 				direction === "left" &&
 				easing === "linear" &&
@@ -128,11 +143,13 @@ export function resolveIndependentTimelinePreset({
 				? PAGE_TURN
 				: undefined;
 		}
+		// Direction names the incoming edge, opposite to the travel of the picture.
+		const incomingEdge = standard.id === MOVE_LEFT.id ? "right" : "left";
 		return type === "push" &&
-			direction === "right" &&
+			direction === incomingEdge &&
 			easing === "easeInOutQuint" &&
 			tuning?.intensity === undefined
-			? MOVE_LEFT
+			? standard
 			: undefined;
 	}
 	if (engine && engine !== "jianying-local") return undefined;
