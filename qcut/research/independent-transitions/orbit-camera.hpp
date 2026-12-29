@@ -4,6 +4,8 @@
 
 namespace qcut::transitions::depth {
 
+enum class RotationPath { Direct, KeyedYaw };
+
 class OrbitCamera {
   Vec scale_{1, 1, 1};
 
@@ -16,8 +18,24 @@ class OrbitCamera {
 
   static Vec unit(Vec v, float s) { return {v.x / s, v.y / s, v.z / s}; }
 
+  static void roundTripYaw(float& y, float& w) {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+    // A keyed yaw is read back in radians, then assigned through the degree setter.
+    float angle = std::atan2(2 * y * w, 1 - 2 * y * y);
+    if (angle < -.0001f) angle += 2 * pi;
+    const float degrees = float(angle / std::numbers::pi * 180);
+    const float half = degrees * (pi * (1.f / 360));
+    y = std::sin(half);
+    w = std::cos(half);
+    const float length = std::sqrt(y * y + w * w);
+    y /= length;
+    w /= length;
+  }
+
   // On the orbit the largest component is either w (forward) or y (reverse).
-  static Axes rotation(Vec x, Vec y, Vec z) {
+  static Axes rotation(Vec x, Vec y, Vec z, RotationPath path) {
 #ifdef __clang__
 #pragma clang fp contract(off)
 #endif
@@ -33,13 +51,14 @@ class OrbitCamera {
     qy /= norm;
     qz /= norm;
     w /= norm;
+    if (path == RotationPath::KeyedYaw) roundTripYaw(qy, w);
     return {{1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qz * w), 2 * (qx * qz - qy * w)},
             {2 * (qx * qy - qz * w), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qx * w)},
             {2 * (qx * qz + qy * w), 2 * (qy * qz - qx * w), 1 - 2 * (qx * qx + qy * qy)}};
   }
 
  public:
-  BoxView aim(Vec eye) {
+  BoxView aim(Vec eye, RotationPath path = RotationPath::Direct) {
 #ifdef __clang__
 #pragma clang fp contract(off)
 #endif
@@ -60,9 +79,39 @@ class OrbitCamera {
     z = z - y * BoxView::dot(y, z);
     z = z - x * BoxView::dot(x, z);
     const float sz = length(z);
-    const auto axes = rotation(x, y, unit(z, sz));
+    const auto axes = rotation(x, y, unit(z, sz), path);
     scale_ = {length(axes.x * sx), length(axes.y * sy), length(axes.z * sz)};
     return {eye, axes};
+  }
+};
+
+template <BoxView (*sample)(OrbitCamera&, double)>
+class OrbitTrack {
+  OrbitCamera camera_;
+  std::size_t intervals_, next_ = 1;
+
+ public:
+  explicit OrbitTrack(std::size_t intervals) : intervals_(intervals) {}
+
+  BoxView at(double p) {
+    const double frame = std::round(p * intervals_);
+    if (!intervals_ || std::abs(p * intervals_ - frame) > 1e-8 || frame < 1) {
+      OrbitCamera fresh;
+      return sample(fresh, p);
+    }
+
+    // Seek by replaying only the camera updates. Frame zero bypasses the transition.
+    const auto target = std::size_t(frame);
+    if (target < next_) {
+      camera_ = {};
+      next_ = 1;
+    }
+    while (next_ < target) {
+      sample(camera_, double(next_) / intervals_);
+      ++next_;
+    }
+    next_ = target + 1;
+    return sample(camera_, p);
   }
 };
 
