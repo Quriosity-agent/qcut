@@ -10,7 +10,7 @@ const messages = {
 	access:
 		"请确认网络连接，运行 gh auth login 登录有权读取 qcut-fonts 的 GitHub 账号，然后重试。",
 	offline: "离线模式下无法补齐字体。请关闭 QCUT_FONT_OFFLINE 后重试。",
-	storage: "无法写入字体缓存。请检查磁盘空间和目录权限。",
+	storage: "无法读写字体缓存。请检查磁盘空间和目录权限。",
 	verification: "字体包未通过校验。请检查下载和本机缓存后重试。",
 };
 
