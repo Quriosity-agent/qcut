@@ -35,6 +35,7 @@ import { FilterResponseBuffer } from "./response-buffer.js";
 
 const HEADER_BYTES = 8;
 const UNSUPPORTED_V50_FRAME = Buffer.alloc(HEADER_BYTES);
+const FLOAT_LOAD = Buffer.from("QSKINFLT");
 const STARTUP_TIMEOUT_MS = 120_000;
 const FRAME_TIMEOUT_MS = 30_000;
 
@@ -183,8 +184,15 @@ export function startSkinWorker({
 		backend === "portrait" ||
 		fullMatte ||
 		backend === "sky";
-	if (effectProtocol && (!scene || backend === "sky"))
-		throw new Error("Portrait protocol requires a portrait model.");
+	const camera =
+		effectProtocol &&
+		(backend === "cpu" || backend === "coreml") &&
+		short === 360 &&
+		!warmSwing;
+	if (effectProtocol && !camera && (!scene || backend === "sky"))
+		throw new Error(
+			"Effect protocol requires a portrait or 360 camera skin model."
+		);
 	const paths = overridePaths ?? workerPaths({ v50: backend === "v50", scene });
 	const modelRoot = scene
 		? managedFeaturePath({ feature: portraitModel({ backend }).feature })
@@ -193,12 +201,12 @@ export function startSkinWorker({
 	if (warmSwing) args.push("--swing-warm");
 	else if (swing) args.push("--swing");
 	// Offline renders keep a repeatable handoff. Live probes can race initialization against inference.
-	if (
+	const live =
 		!warmSwing &&
 		backend === "coreml" &&
-		process.env.QCUT_FILTER_COREML_STARTUP === "live"
-	)
-		args.push("--async-init");
+		process.env.QCUT_FILTER_COREML_STARTUP === "live";
+	if (live) args.push("--async-init");
+	const deferredSkin = camera && !live;
 	const child = spawn(paths.python, args, {
 		stdio: ["pipe", "pipe", "pipe"],
 		env: {
@@ -214,6 +222,7 @@ export function startSkinWorker({
 	const regionBytes = region ? PORTRAIT_REGION_BYTES : 0;
 	const buffer = new FilterResponseBuffer({
 		maximumBytes:
+			(deferredSkin ? FLOAT_LOAD.length : 0) +
 			HEADER_BYTES +
 			regionBytes +
 			(video ? 288 * 1536 : backend === "sky" ? 320 * 320 : 128 * maskEdge),
@@ -227,6 +236,7 @@ export function startSkinWorker({
 				resolve: (frame: SkinMaskFrame) => void;
 				reject: (error: Error) => void;
 				dimensions?: { width: number; height: number };
+				loadingFloat?: boolean;
 				timer: NodeJS.Timeout;
 		  }
 		| undefined;
@@ -234,6 +244,18 @@ export function startSkinWorker({
 	const control = effectProtocol
 		? portraitWorkerControl({ stop, timeoutMs })
 		: undefined;
+	function frameTimer({
+		phase,
+		deadline,
+	}: {
+		phase: string;
+		deadline: number;
+	}) {
+		return setTimeout(
+			() => stop(new Error(`Independent skin ${phase} timed out.`)),
+			deadline
+		);
+	}
 	function stop(error: Error) {
 		failed ??= error;
 		control?.fail({ error: failed });
@@ -264,8 +286,23 @@ export function startSkinWorker({
 			if (!pending) throw new Error("Unexpected independent mask output.");
 			buffer.append({ chunk });
 			if (!pending.dimensions) {
-				const header = buffer.read({ size: HEADER_BYTES });
+				let header = buffer.read({ size: HEADER_BYTES });
 				if (!header) return;
+				// The first motion refresh loads a second model after the integer mask.
+				if (header.equals(FLOAT_LOAD)) {
+					if (!deferredSkin || !ready || pending.loadingFloat)
+						throw new Error("Unexpected skin model load.");
+					pending.loadingFloat = true;
+					if (timeoutMs === undefined) {
+						clearTimeout(pending.timer);
+						pending.timer = frameTimer({
+							phase: "float startup",
+							deadline: STARTUP_TIMEOUT_MS,
+						});
+					}
+					header = buffer.read({ size: HEADER_BYTES });
+					if (!header) return;
+				}
 				if (backend === "v50" && header.equals(UNSUPPORTED_V50_FRAME)) {
 					if (buffer.read({ size: 1 }))
 						throw new Error("Excess independent mask bytes.");
@@ -321,7 +358,14 @@ export function startSkinWorker({
 		initialized: control?.ready,
 		async reset() {
 			if (failed) throw failed;
-			if (!control || !ready || pending || waitingForReady || control.busy)
+			if (
+				!control ||
+				camera ||
+				!ready ||
+				pending ||
+				waitingForReady ||
+				control.busy
+			)
 				throw new Error("Cannot reset an inactive portrait worker.");
 			const response = control.reset();
 			child.stdin.write(Buffer.alloc(HEADER_BYTES));
@@ -384,10 +428,7 @@ export function startSkinWorker({
 				pending = {
 					resolve: resolveFrame,
 					reject,
-					timer: setTimeout(
-						() => stop(new Error(`Independent skin ${phase} timed out.`)),
-						deadline
-					),
+					timer: frameTimer({ phase, deadline }),
 				};
 				child.stdin.write(header);
 				child.stdin.write(rgba);
