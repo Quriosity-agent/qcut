@@ -410,13 +410,35 @@ describe.skipIf(!existsSync(ffmpeg) || !existsSync(path.join(bin, "ffprobe")))(
 					});
 				});
 
-				it("decodes to the same frames as an explicit pair of lab cuts", async () => {
-					const standard = await renderCuts({ cuts: [slide, page] });
+				it.each([
+					{
+						...slide,
+						resource: MOVE_LEFT.nativeId,
+						hash: MOVE_LEFT.packageHash,
+					},
+					{
+						...slide,
+						presetId: "move-right",
+						direction: "left" as const,
+						resource: "jianying-local-6726711296063967748",
+						hash: "2e46c4b5b3e23b5e1ea5561646a08f31",
+					},
+				])("decodes $presetId and Page Flip to the same frames as their lab cuts", async ({
+					resource,
+					hash,
+					...push
+				}) => {
+					const standard = await renderCuts({ cuts: [push, page] });
 					expect(standard.job?.status, standard.job?.error).toBe("completed");
 					expect(renderJianyingTimelineTransitions).toHaveBeenCalledTimes(1);
 					const reference = await renderCuts({
 						cuts: [
-							{ ...local, duration: slide.duration },
+							{
+								...local,
+								presetId: resource,
+								packageHash: hash,
+								duration: push.duration,
+							},
 							{
 								...local,
 								presetId: PAGE_TURN.nativeId,
