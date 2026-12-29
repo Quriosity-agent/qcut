@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Download, Loader2 } from "lucide-react";
+import { Check, Download, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type {
 	JianyingFontLabAPI,
@@ -48,9 +48,10 @@ export function PrivateFontPackControl({
 			setBusy(false);
 		}
 	};
-	const detail = pack.cached
+	const description = pack.cached
 		? `${verified ? "校验通过" : "已安装"} · ${pack.count} 份字体可离线使用`
 		: `${pack.count} 份字体 · ${Math.ceil(pack.bytes / 1_000_000)} MB · 需 GitHub 读取权限`;
+	const detail = issue && pack.cached ? "字体缓存校验未通过" : description;
 	return (
 		<div className="space-y-1.5 rounded-md bg-white/[0.04] px-2.5 py-1.5">
 			<div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
@@ -70,6 +71,8 @@ export function PrivateFontPackControl({
 				>
 					{busy ? (
 						<Loader2 className="size-3 animate-spin" aria-hidden="true" />
+					) : issue ? (
+						<RefreshCw className="size-3" aria-hidden="true" />
 					) : pack.cached ? (
 						<Check className="size-3 text-emerald-400" aria-hidden="true" />
 					) : (
