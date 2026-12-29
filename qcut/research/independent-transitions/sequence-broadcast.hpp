@@ -13,8 +13,10 @@ class SequenceBroadcast {
   std::optional<Texture> tall_;
   std::vector<std::uint8_t> sprite_;
 
+  static float noiseProduct(float sine) { return sine * 43758.5453f; }
+
   static float hash(float sine) {
-    const float value = sine * 43758.5453f;
+    const float value = noiseProduct(sine);
     return value - std::floor(value);
   }
 
@@ -47,9 +49,10 @@ class SequenceBroadcast {
     std::array<float, 8> clock;
     for (unsigned i = 0; i < clock.size(); ++i) clock[i] = angle(i / 8.f + 100 * bin(p, 2.5f));
     noiseSine(clock);
-    std::vector<float> rows(image.height * 2);
+    std::vector<float> shifts(image.height), rows(image.height * 2);
+    textureRows(shifts, image.width);
     for (std::size_t j = 0; j < image.height; ++j) {
-      float v = (j + .5f) / image.height;
+      float v = shifts[j];
       const float speed = 22 * hash(clock[std::min(7, int(v * 8))]);
       // The zero-frequency band shares one phase across all of its rows.
       v = speed == 0 ? 0 : v + 6 * bin(p, speed);
@@ -57,21 +60,29 @@ class SequenceBroadcast {
       rows[j * 2 + 1] = angle(std::floor(v * 7) * (1.f / 7));
     }
     noiseSine(rows);
+    for (std::size_t j = 0; j < image.height; ++j) {
+      // Add the second fraction before cancelling the first integer. Its exponent
+      // sets the rounding grid for the whole scanline.
+      const float first = noiseProduct(rows[j * 2]);
+      const float r = (first + hash(rows[j * 2 + 1])) - std::floor(first) - 1;
+      shifts[j] = std::copysign(.65f * std::clamp((std::abs(r) - .4f) / .4f, 0.f, 1.f), r);
+    }
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
-      const auto row = std::size_t(y) * 2;
-      const float r = hash(rows[row]) + hash(rows[row + 1]) - 1;
-      const float d = std::copysign(.65f * std::clamp((std::abs(r) - .4f) / .4f, 0.f, 1.f), r);
+      const float d = shifts[std::size_t(y)];
       const auto c = sequence::sampleXY(image, src, x + image.width * .1f * d, y);
-      const float l = .299f * c[0] + .587f * c[1] + .114f * c[2];
-      const float u = (-.14713f * c[0] - .28886f * c[1] + .436f * c[2]) /
-                      (2 - 3 * std::abs(d) * std::clamp(.5f - d, 0.f, 1.f));
-      const float v =
-          .615f * c[0] - .51499f * c[1] - .10001f * c[2] + 255 * 3.25f * d * std::max(0.f, d - .5f);
-      auto result =
-          mixColor(readColor(src, i),
-                   {l + v * 1.13983f, l - .39465f * u - .5806f * v, l + 2.03211f * u, 255}, alpha);
-      result[3] = 255;
-      return result;
+      const auto dot = [&](float red, float green, float blue) {
+        return std::fma(blue, c[2] / 255, std::fma(green, c[1] / 255, red * (c[0] / 255)));
+      };
+      const float l = dot(.299f, .587f, .114f);
+      const float gain = 1.f / (2 - 3 * std::abs(d) * std::clamp(.5f - d, 0.f, 1.f));
+      const float u = dot(-.14713f, -.28886f, .436f) * gain;
+      const float v = dot(.615f, -.51499f, -.10001f) + 3.25f * d * std::max(0.f, d - .5f);
+      const auto mix = [&](int k, float value) {
+        return sequence::toByte(sequence::mix(src[i + k] / 255.f, value, alpha));
+      };
+      return Color{mix(0, std::fma(v, 1.13983f, l)),
+                   mix(1, l - std::fma(.5806f, v, .39465f * u)),
+                   mix(2, std::fma(2.03211f, u, l)), 255};
     });
   }
 
