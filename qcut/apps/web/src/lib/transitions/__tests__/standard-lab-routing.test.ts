@@ -88,6 +88,7 @@ function plan({
 
 describe.each([
 	{ presetId: "move-left", local: "jianying-local-6726711499676455435" },
+	{ presetId: "move-right", local: "jianying-local-6726711296063967748" },
 	{ presetId: "page-flip", local: "jianying-local-6747979085894390279" },
 ])("$presetId desktop routing", ({ presetId, local }) => {
 	beforeEach(() => {
@@ -186,6 +187,7 @@ describe.each([
 		const overrides: Partial<ClipTransition>[] = [
 			{ type: "slide" },
 			{ direction: "up" },
+			{ direction: original.direction === "left" ? "right" : "left" },
 			{ easing: "easeInOut" },
 			{ maskShape: "circle" },
 			{ tuning: { intensity: 1.1 } },
