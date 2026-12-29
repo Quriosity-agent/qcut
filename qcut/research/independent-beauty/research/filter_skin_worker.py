@@ -158,7 +158,20 @@ def serve(*, reader, writer, short, runtime, backend="cpu", executor=None, swing
         # Keep Python library import latency out of the backend handoff race.
         from importlib import import_module
         import_module("filter_skin_coreml")
-    sequence = FilterSkinSequence(backend=backend, executor=executor, ready=(lambda: True) if warm_swing else None)
+
+    managed = os.environ.get("QCUT_EFFECT_MASK_PROTOCOL") == "1"
+    if managed and (backend not in ("cpu", "coreml") or short != 360 or warm_swing):
+        raise ValueError("expected a 360 camera skin worker")
+
+    def loading_float():
+        writer.write(b"QSKINFLT")
+        writer.flush()
+
+    sequence = FilterSkinSequence(backend=backend, executor=executor, ready=(lambda: True) if warm_swing else None,
+                                  on_float_load=loading_float if managed else None)
+    if managed:
+        writer.write(b"QMASKRDY")
+        writer.flush()
     for rgba in input_frames(reader=reader):
         try:
             mask = render(rgba=rgba, short=short, runtime=runtime, sequence=sequence, swing=swing)
