@@ -1,5 +1,5 @@
 #include "ae-inputs.hpp"
-#include "ae-metal.hpp"
+#include "metal-surfaces.hpp"
 #include "axis-motion.hpp"
 #include "geometry.hpp"
 #include "move-left.hpp"
@@ -113,42 +113,9 @@ bool renderPass(const Sampler& grid, Pixels a, Pixels b, Output out, float t,
   @autoreleasepool {
     static const RadialGPU gpu;
     const auto pipeline = gpu.*shader;
-    if (!pipeline || !ae::supportsSharedTextures(gpu.device)) return false;
-    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
-                                                                 width:grid.width
-                                                                height:grid.height
-                                                             mipmapped:NO];
-    desc.storageMode = MTLStorageModeShared;
-    desc.usage = MTLTextureUsageShaderRead;
-    auto left = [gpu.device newTextureWithDescriptor:desc];
-    auto right = [gpu.device newTextureWithDescriptor:desc];
-    desc.usage = MTLTextureUsageRenderTarget;
-    auto target = [gpu.device newTextureWithDescriptor:desc];
-    if (!left || !right || !target) return false;
-    // Composite into temporary spans so a failed command can replay the original CPU inputs.
     AEInputs inputs;
     if (pipeline == gpu.slide) inputs.prepare(a, b);
-    const auto region = MTLRegionMake2D(0, 0, grid.width, grid.height);
-    const auto pitch = grid.width * 4;
-    [left replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:pitch];
-    [right replaceRegion:region mipmapLevel:0 withBytes:b.data() bytesPerRow:pitch];
-
-    auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
-    pass.colorAttachments[0].texture = target;
-    pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
-    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
-    auto command = [gpu.queue commandBuffer];
-    auto encoder = [command renderCommandEncoderWithDescriptor:pass];
-    if (!encoder) return false;
-    [encoder setRenderPipelineState:pipeline];
-    [encoder setFragmentBytes:&t length:sizeof(t) atIndex:0];
-    [encoder setFragmentTexture:left atIndex:0];
-    [encoder setFragmentTexture:right atIndex:1];
-    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
-    [encoder endEncoding];
-    if (!ae::Compute::complete(command)) return false;
-    [target getBytes:out.data() bytesPerRow:pitch fromRegion:region mipmapLevel:0];
-    return true;
+    return ae::drawPair(gpu, pipeline, grid, a, b, out, t);
   }
 }
 
