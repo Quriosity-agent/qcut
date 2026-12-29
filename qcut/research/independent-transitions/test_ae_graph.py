@@ -55,6 +55,35 @@ class GraphTests(MediaFixture):
                     frames = self.render(name, n=5, width=width, height=height)
                     self.assertTrue(any(f != A for f in frames[1:-1]))
 
+    def test_rectangle_spread_remaps_both_mask_and_image_sequences(self):
+        from import_ae_media import CATALOG
+
+        self.recipe = next(r for r in json.loads(CATALOG.read_text())
+                           if r["id"] == "ae-rectangle-spread")
+        layers = self.recipe["graph"][0]["layers"]
+        self.assertEqual([layer["span"] for layer in layers], [202 / 30] * 4)
+        for legacy in (False, True):
+            if legacy:
+                for layer in layers:
+                    layer.pop("span")
+            with self.subTest(legacy=legacy):
+                self.check_rectangle_clock()
+
+    def check_rectangle_clock(self):
+        # A black plate reveals the matte index. Opaque blue reveals the image index.
+        for mask in (True, False):
+            plates = [np.full((9, 16, 4), (0, 0, 0, i) if mask else (i, 0, 255, 255), np.uint8)
+                      for i in range(40)]
+            with patch("import_ae_media.media_frames", return_value=plates):
+                self.build(replace=True)
+            for h, w in ((9, 16), (16, 9)):
+                left = np.full((h, w, 4), (0, 0, 0, 255), np.uint8)
+                right = np.full_like(left, (255, 0, 0, 255))
+                for n, indices, expected in ((42, [31], [30]), (80, [7, 19, 53], [3, 10, 27])):
+                    with self.subTest(mask=mask, size=(w, h), frames=n):
+                        frames = self.render_frames(left, right, preset=self.recipe["id"], n=n)
+                        np.testing.assert_array_equal(frames[indices, h // 2, w // 2, 0], expected)
+
     def test_shared_matte_and_out_of_order_groups(self):
         self.recipe.update(output="final", graph=[
             dict(id="final", op="blend", inputs=["cut", "B", "white"], matte="inverse-alpha"),
