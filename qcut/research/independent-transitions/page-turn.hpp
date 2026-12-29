@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-inputs.hpp"
 #include "noise-sine.hpp"
 
 #include <algorithm>
@@ -7,12 +8,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <span>
 #include <stdexcept>
 #include <vector>
 
 namespace qcut::transitions {
+
+#ifdef QCUT_METAL_PAGE
+bool metalPageTurn(const Sampler& image, Pixels a, Pixels b, Output out,
+                   float travel, float frontBoundary);
+#endif
 
 class PageTurn {
   using Pixels = std::span<const std::uint8_t>;
@@ -155,6 +162,8 @@ class PageTurn {
       std::copy(image.begin(), image.end(), output.begin());
       return;
     }
+    AEInputs inputs;
+    inputs.prepare(a, b);
     // Swing maps each normalized sample onto a one-second microsecond clock.
     const double tick = std::round(progress * 1'000'000) / 1'000'000;
     const float travel = std::fma(1.66f, float(tick), -0.16f);
@@ -163,6 +172,13 @@ class PageTurn {
     const double phase = 1.66 * tick - 0.16;
     constexpr double tau = 2.0 * std::numbers::pi;
     const double arcOffset = std::cos(tau * phase) / tau;
+#ifdef QCUT_METAL_PAGE
+    // Preserve the strict comparison against the double boundary on a float raster.
+    float threshold = static_cast<float>(phase - arcOffset);
+    if (threshold > phase - arcOffset)
+      threshold = std::nextafter(threshold, -std::numeric_limits<float>::infinity());
+    if (metalPageTurn({width_, height_}, a, b, output, travel, threshold)) return;
+#endif
     const double boundary = 0.89 - phase + arcOffset;
     const bool raster = !columns_.empty();
     const float sx = 1.f / width_, sy = 1.f / height_;
