@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-inputs.hpp"
 #include "sampling.hpp"
 #include <algorithm>
 #include <array>
@@ -28,6 +29,11 @@ class Blend {
       return;
     }
     const float t = timeProgress(progress);
+    if (kind_ == Kind::dissolve) {
+      AEInputs inputs;
+      inputs.prepare(a, b);
+      return dissolve(a, b, out, t);
+    }
     const float pulse = 2 * std::min(t, 1 - t);
     const float bend = pulse * pulse * pulse;
     const float twist = (t < 0.5f ? -2.5f : 2.5f) * std::numbers::pi_v<float> * bend;
@@ -53,9 +59,6 @@ class Blend {
         switch (kind_) {
           case Kind::overlay:
             result = overlay(src, dst, t);
-            break;
-          case Kind::dissolve:
-            result = opaqueMix(src, dst, t);
             break;
           case Kind::luma:
             result = luma(src) <= 255 * t ? dst : src;
@@ -135,6 +138,19 @@ class Blend {
     Color result = mixColor(a, b, t);
     result[3] = 255;
     return result;
+  }
+
+  static void dissolve(Pixels a, Pixels b, Output out, float t) {
+    for (std::size_t i = 0; i < out.size(); i += 4) {
+      for (std::size_t k = i; k < i + 3; ++k) {
+        const float src = a[k] / 255.f;
+        const float dst = b[k] / 255.f;
+        // The normalized FMAs and final double scale decide which side of a byte tie wins.
+        const float mixed = std::fma(t, dst, std::fma(-t, src, src));
+        out[k] = static_cast<std::uint8_t>(std::nearbyint(255.0 * mixed));
+      }
+      out[i + 3] = 255;
+    }
   }
 
   static Color overlay(Color a, Color b, float t) {
