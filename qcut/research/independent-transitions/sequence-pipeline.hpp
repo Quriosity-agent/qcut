@@ -5,9 +5,33 @@
 
 namespace qcut::transitions {
 
-inline float sequencePixel(float center, float extent, float length, float scale) {
-  return std::nearbyint(((center - extent / 2) * scale + length / 2) * 256) / 256;
+template<class T>
+inline T sequencePosition(T center, T extent, T length, T scale) {
+  return ((center - extent / 2) * scale + length / 2) * 256;
 }
+
+inline float sequencePixel(float center, float extent, float length, float scale) {
+  return std::nearbyint(sequencePosition(center, extent, length, scale)) / 256;
+}
+
+namespace sequence {
+
+// Round once at 1/256 texel precision. Float arithmetic can create false ties on cropped plates.
+inline float platePixel(double center, double extent, double length, double scale) {
+  return std::round(sequencePosition(center, extent, length, scale)) / 256;
+}
+
+// Filtered RGBA8 texels have four fractional bits, with half steps rounded up.
+inline float filtered(float byte) { return std::floor(byte * 16 + .5f) / (16 * 255); }
+
+inline float mix(float a, float b, float amount) {
+  return std::fma(b, amount, std::fma(-a, amount, a));
+}
+
+// A float multiply can turn a value just below a half-byte into a tie.
+inline float toByte(float unit) { return std::nearbyint(255.0 * unit); }
+
+}  // namespace sequence
 
 class SequencePipeline {
   using Archive = ae::MediaArchive;
