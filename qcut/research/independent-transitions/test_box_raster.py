@@ -29,7 +29,7 @@ bool BoxRaster::render(const Sampler&, Pixels, Pixels, Output,
 }
 }
 #elif defined(QCUT_METAL_BOX)
-#import <Metal/Metal.h>
+#include "ae-metal.hpp"
 #endif
 
 using namespace qcut::transitions;
@@ -135,7 +135,7 @@ int main() {
 #if defined(QCUT_METAL_BOX)
   transforms();
 #if !defined(FAKE_GPU)
-  if (!MTLCreateSystemDefaultDevice()) return 77;
+  if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
   verifyGPU();
 #endif
 #endif
@@ -168,7 +168,7 @@ class BoxRasterTests(unittest.TestCase):
             subprocess.run([*compiler, *flags], input=PROBE, text=True, check=True, timeout=90)
             run = subprocess.run([binary], stdout=subprocess.PIPE, timeout=45)
             if metal and run.returncode == 77:
-                self.skipTest("No Metal device")
+                self.skipTest("Shared Metal textures unavailable")
             run.check_returncode()
             self.assertEqual(len(run.stdout), 4 * 129 * 73 * 4)
             return run.stdout
