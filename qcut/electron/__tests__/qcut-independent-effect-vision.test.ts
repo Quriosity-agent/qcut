@@ -1090,12 +1090,10 @@ describe("independent visual effects", () => {
 				? { backend: "portrait", short: 128 }
 				: { backend: "portrait-effect", short: 360 };
 		};
-		const request = expected();
-		expect(stubs.mask).toHaveBeenCalledWith(
-			request.backend.startsWith("portrait")
-				? { ...request, effectProtocol: true }
-				: request
-		);
+		expect(stubs.mask).toHaveBeenCalledWith({
+			...expected(),
+			effectProtocol: true,
+		});
 		expect(dispose).toHaveBeenCalledOnce();
 	});
 	it.each([
