@@ -151,6 +151,8 @@ import {
 } from "../cli-handlers-filter-lab-batch.js";
 import {
 	handleTextLabAnimations,
+	handleTextLabFonts,
+	handleTextLabInstallFonts,
 	handleTextLabList,
 	handleTextLabRender,
 } from "../cli-handlers-text-lab.js";
@@ -317,6 +319,8 @@ export const HANDLER_MAP: Record<string, CommandHandler> = {
 			candidateVideo: options.candidateVideo,
 		})
 	),
+	"text-lab-fonts": wrap(handleTextLabFonts),
+	"text-lab-install-fonts": wrapOPS(handleTextLabInstallFonts),
 	"text-lab-list": wrap(handleTextLabList),
 	"text-lab-animations": wrap(handleTextLabAnimations),
 	"text-lab-render": wrapOP(handleTextLabRender),
