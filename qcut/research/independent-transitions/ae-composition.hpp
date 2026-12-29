@@ -204,6 +204,12 @@ class Composition {
     inputs_.prepare(a, b);
     const auto at = [&](double p) { return std::round(p * 1e6) / 1e6 * (duration_ - trim_); };
     const double time = at(progress);
+#ifdef QCUT_METAL_SLIDE_CHAIN
+    const auto plate = [&](const MediaLayer& layer, double local) {
+      return SlideChain::Plate{textures_[layer.texture].size, fetch(layer, local)};
+    };
+    if (graph_ && graph_->renderSlide(image_, a, b, out, time, plate)) return;
+#endif
     const auto compose = [&](const MediaGroup& group, Pixels left, Pixels right, Output target, double t) {
       group.initialize(left, right, target);
       for (const auto& layer : group.layers) draw(layer, left, right, target, t);
