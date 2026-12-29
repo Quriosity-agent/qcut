@@ -41,13 +41,13 @@ class SequenceFilmMotion {
             u = edge(u, image.width);
             v = edge(v, image.height);
           }
-          return image.sampleXY(input, u, v);
+          return sequence::texel(image.sampleXY(input, u, v));
         };
         const auto a = sample(x + ox[j], y + oy[j]);
         const auto b = sample(x - ox[j], y - oy[j]);
         for (int i = 0; i < 4; ++i) sum[i] += (a[i] + b[i]) * weights[j + 1];
       }
-      return sum;
+      return sequence::toBytes(sum);
     });
   }
 
@@ -93,8 +93,9 @@ class SequenceFilmMotion {
     scratch_.resize(a.size());
     ae::parallelPass(im, work_, [&](float x, float y, std::size_t) {
       const float u = x - ox * w, v = y - oy * h;
-      if (u < 0) return im.sampleXY(b, snap(u + w), snap(edge(v + slope * h, h)));
-      return im.sampleXY(a, snap(u), snap(edge(v, h)));
+      const auto color = u < 0 ? im.sampleXY(b, snap(u + w), snap(edge(v + slope * h, h)))
+                               : im.sampleXY(a, snap(u), snap(edge(v, h)));
+      return sequence::toBytes(sequence::texel(color));
     });
     const float strength = std::min((frame - 9) / 7, (26 - frame) / 10);
     const float scale = strength * strength * std::min(w, h) / (1080 * std::hypot(w, h * slope));
