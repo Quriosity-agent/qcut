@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sampling.hpp"
 #include "axis-raster.hpp"
 #include <algorithm>
 #include <cmath>
@@ -10,6 +11,10 @@
 #include <vector>
 
 namespace qcut::transitions {
+
+#ifdef QCUT_METAL_RADIAL
+bool renderMoveLeftMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
+#endif
 
 using PixelBytes = std::span<const std::uint8_t>;
 
@@ -31,6 +36,15 @@ class MoveLeft {
         !std::isfinite(progress) || progress < 0 || progress > 1) {
       throw std::invalid_argument("Invalid RGBA frame or progress");
     }
+    if (progress == 0 || progress == 1) {
+      const auto source = progress == 0 ? a : b;
+      std::copy(source.begin(), source.end(), output.begin());
+      return;
+    }
+#ifdef QCUT_METAL_RADIAL
+    if (renderMoveLeftMetal(Sampler(width_, height_), a, b, output, timeProgress(progress)))
+      return;
+#endif
     const double t = std::min(progress, 1 - progress);
     const double eased = 16 * t * t * t * t * t;
     const double shift = width_ * (progress < 0.5 ? eased : 1 - eased);
