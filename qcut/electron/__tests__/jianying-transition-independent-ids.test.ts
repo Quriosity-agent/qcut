@@ -6,9 +6,16 @@ import {
 	syncRendererMediaPresets,
 } from "../native-pipeline/transitions/independent-presets.js";
 
-const { handle, probe } = vi.hoisted(() => ({
-	handle: vi.fn<(channel: string, query: () => unknown) => void>(),
+const { handle, probe, verify } = vi.hoisted(() => ({
+	handle:
+		vi.fn<
+			(
+				channel: string,
+				query: (event?: unknown, scope?: string) => unknown
+			) => void
+		>(),
 	probe: vi.fn(),
+	verify: vi.fn<() => Promise<string[]>>(),
 }));
 
 vi.mock("electron", () => ({ ipcMain: { handle, on: vi.fn() } }));
@@ -21,6 +28,7 @@ vi.mock("../jianying-transition/runtime-discovery.js", () => ({
 }));
 vi.mock("../native-pipeline/transitions/independent-runtime.js", () => ({
 	inspectIndependentRuntime: probe,
+	verifyStandardTransitionIds: verify,
 }));
 vi.mock(
 	import("../native-pipeline/transitions/ae-media-catalog.js"),
@@ -53,5 +61,26 @@ it("returns current independent Lab IDs without probing either runtime", async (
 	expect(await query()).toEqual([...builtins, optional]);
 	syncRendererMediaPresets({ nativeIds: [] });
 	expect(await query()).toEqual(builtins);
+	expect(probe).not.toHaveBeenCalled();
+	expect(verify).not.toHaveBeenCalled();
+});
+
+it("coalesces only pending standard checks and permits a retry after failure", async () => {
+	handle.mockClear();
+	setupJianyingTransitionIPC();
+	const query = handle.mock.calls.find(
+		([channel]) => channel === JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL
+	)?.[1];
+	if (!query) throw new Error("Missing independent ID handler");
+	const standard = () => query(undefined, "verify-standard");
+	verify
+		.mockRejectedValueOnce(new Error("host unavailable"))
+		.mockResolvedValue(["jianying-local-blinds"]);
+	const first = standard();
+	expect(standard()).toBe(first);
+	await expect(first).rejects.toThrow("host unavailable");
+	expect(verify).toHaveBeenCalledTimes(1);
+	await expect(standard()).resolves.toEqual(["jianying-local-blinds"]);
+	expect(verify).toHaveBeenCalledTimes(2);
 	expect(probe).not.toHaveBeenCalled();
 });
