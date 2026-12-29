@@ -1,5 +1,8 @@
 import { INDEPENDENT_TRANSITIONS } from "../native-pipeline/transitions/independent-presets.js";
-import { inspectIndependentRuntime } from "../native-pipeline/transitions/independent-runtime.js";
+import {
+	inspectIndependentRuntime,
+	verifyStandardTransitionIds,
+} from "../native-pipeline/transitions/independent-runtime.js";
 import { ipcMain } from "electron";
 import {
 	JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL,
@@ -32,10 +35,33 @@ function listIndependentIds() {
 	return INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
 }
 
+// Strict Mode and multiple windows can request the same multi-gigabyte scan.
+function sharePending<T>({ run }: { run: () => Promise<T> }) {
+	let pending: Promise<T> | undefined;
+	return () => {
+		pending ??= run().finally(() => {
+			pending = undefined;
+		});
+		return pending;
+	};
+}
+
+async function inspectCatalog() {
+	const [inspection, independentIds] = await Promise.all([
+		inspectJianyingTransitionRuntime(),
+		inspectIndependentRuntime()
+			.then(listIndependentIds)
+			.catch(() => []),
+	]);
+	return { ...inspection.status, independentIds };
+}
+
 export function setupJianyingTransitionIPC(): void {
+	const verifyStandard = sharePending({ run: verifyStandardTransitionIds });
 	ipcMain.handle(
 		JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL,
-		listIndependentIds
+		(_event, mode: unknown) =>
+			mode === "verify-standard" ? verifyStandard() : listIndependentIds()
 	);
 	ipcMain.on(
 		JIANYING_TRANSITION_REGISTER_PREVIEW_SOURCE_CHANNEL,
@@ -48,15 +74,10 @@ export function setupJianyingTransitionIPC(): void {
 			}
 		}
 	);
-	ipcMain.handle(JIANYING_TRANSITION_INSPECT_CHANNEL, async () => {
-		const [inspection, independentIds] = await Promise.all([
-			inspectJianyingTransitionRuntime(),
-			inspectIndependentRuntime()
-				.then(listIndependentIds)
-				.catch(() => []),
-		]);
-		return { ...inspection.status, independentIds };
-	});
+	ipcMain.handle(
+		JIANYING_TRANSITION_INSPECT_CHANNEL,
+		sharePending({ run: inspectCatalog })
+	);
 	ipcMain.handle(
 		JIANYING_TRANSITION_PREVIEW_CHANNEL,
 		async (_event, request: JianyingTransitionPreviewRequest) => {
