@@ -1,5 +1,5 @@
 import { hasIndependentEffects } from "../export/independent-canvas-effects";
-import { desktopPreviewIdentity } from "../transitions/jianying-timeline-preview";
+import { desktopOwnsTransitionPreview } from "../transitions/jianying-timeline-preview";
 import { hasMediaPortraitAdjustments } from "@qcut/editor-core";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type {
@@ -115,7 +115,7 @@ export function createCanvasCompositionPreviewPlan({
 			track.transitions?.some(
 				(transition) =>
 					transition.engine === "jianying-local" ||
-					desktopPreviewIdentity(transition) !== null
+					desktopOwnsTransitionPreview({ track, transition, fps })
 			)
 		)
 			return null;
