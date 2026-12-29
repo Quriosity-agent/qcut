@@ -1,6 +1,7 @@
 // @vitest-environment node
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PrivateFontOfflineError } from "../jianying-font/private-font-pack.js";
 import { ModelAccessError } from "../model-manager/release.js";
 import {
 	JIANYING_FONT_LAB_INSPECT_CHANNEL,
@@ -249,6 +250,46 @@ describe("Jianying font lab IPC", () => {
 			ok: true,
 			downloaded: false,
 		});
+	});
+
+	it.each([
+		...["EACCES", "EPERM", "ENOSPC", "EROFS"].map((code) => ({
+			issue: code,
+			error: Object.assign(new Error("private path"), { code }),
+			reason: "storage",
+		})),
+		{
+			issue: "missing pack",
+			error: new PrivateFontOfflineError(),
+			reason: "offline",
+		},
+		{
+			issue: "invalid cache",
+			error: new Error("invalid cache"),
+			reason: "verification",
+		},
+	])("reports $issue as $reason when downloads are disabled", async ({
+		error,
+		reason,
+	}) => {
+		vi.stubEnv("QCUT_FONT_OFFLINE", "1");
+		const context = createWindowContext();
+		const controller = setupJianyingFontLabIPC({
+			getMainWindow: () => context.mainWindow,
+			installFonts: vi.fn().mockRejectedValue(error),
+		});
+		try {
+			const install = getHandler({
+				channel: JIANYING_FONT_LAB_INSTALL_CHANNEL,
+			});
+			await expect(install(context.event)).resolves.toEqual({
+				ok: false,
+				reason,
+			});
+		} finally {
+			controller.dispose();
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("rebuilds the catalog only when refresh is requested", async () => {
