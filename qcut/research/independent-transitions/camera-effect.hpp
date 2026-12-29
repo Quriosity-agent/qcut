@@ -63,6 +63,10 @@ class CameraEffect {
   Sampler image_;
   Mode mode_;
   AEInputs inputs_;
+#ifdef QCUT_METAL_BOX
+  camera::RebuildTrack rebuild_;
+  depth::BoxRaster raster_;
+#endif
   std::vector<std::uint8_t> surface_, post_;
   static Mode lookup(std::string_view id) {
     if (id == "camera-spring") return Spring;
@@ -157,8 +161,13 @@ class CameraEffect {
   }
 
  public:
-  CameraEffect(std::size_t w, std::size_t h, std::string_view id)
-      : image_(w, h), mode_(lookup(id)) {
+  CameraEffect(std::size_t w, std::size_t h, std::string_view id,
+               [[maybe_unused]] std::size_t intervals = 0)
+      : image_(w, h), mode_(lookup(id))
+#ifdef QCUT_METAL_BOX
+        , rebuild_(intervals)
+#endif
+  {
     if (mode_ == Invalid) throw std::invalid_argument("Unsupported camera effect");
   }
   static bool supports(std::string_view id) { return lookup(id) != Invalid; }
@@ -168,6 +177,15 @@ class CameraEffect {
     const bool opaque = inputs_.prepare(a, b);
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
+#ifdef QCUT_METAL_BOX
+    if (mode_ == Rebuild && opaque) {
+      const double time = camera::rebuildTime(p);
+      const auto tiles = camera::rebuildBoxes(rebuild_.at(p), time);
+      if (raster_.render(image_, a, b, out, tiles, depth::BoxRaster::Material::Tiles,
+                         camera::rebuildLens(time)))
+        return;
+    }
+#endif
     if (mode_ == Flame)
       return camera::blueFlame(image_, a, b, out, surface_, post_, ms);
     if (mode_ == SawGlitch) return camera::Glitch::at(ms).render(image_, a, b, out, surface_);
