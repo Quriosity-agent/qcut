@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "ae-keyframes.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions {
 
@@ -21,15 +22,25 @@ inline float platePixel(double center, double extent, double length, double scal
   return std::round(sequencePosition(center, extent, length, scale)) / 256;
 }
 
-// Filtered RGBA8 texels have four fractional bits, with half steps rounded up.
-inline float filtered(float byte) { return std::floor(byte * 16 + .5f) / (16 * 255); }
+using rgba8::filtered;
+using rgba8::mix;
+using rgba8::texel;
+using rgba8::toByte;
 
-inline float mix(float a, float b, float amount) {
-  return std::fma(b, amount, std::fma(-a, amount, a));
+// Sprite UVs round half-texels up. AE layer transforms round ties to even.
+inline Color sampleXY(const Sampler& image, Pixels data, float x, float y) {
+  const auto align = [](float value) { return std::floor(value * 256 + .5f) / 256; };
+  return texel(image.sampleXY(data, align(x), align(y)));
 }
 
-// A float multiply can turn a value just below a half-byte into a tie.
-inline float toByte(float unit) { return std::nearbyint(255.0 * unit); }
+inline Color sample(const Sampler& image, Pixels data, float u, float v) {
+  return sampleXY(image, data, u * image.width, v * image.height);
+}
+
+inline Color toBytes(Color color) {
+  for (auto& channel : color) channel = toByte(channel / 255);
+  return color;
+}
 
 }  // namespace sequence
 
@@ -47,20 +58,24 @@ class SequencePipeline {
         : tex(t.size), pixels(archive.fetch(t, frame)), sx(tex.width / w), sy(tex.height / h) {}
 
     Color operator()(float x, float y) const {
-      return tex.sampleXY(pixels, sequencePixel(x, 0, tex.width, sx),
-                          sequencePixel(y, 0, tex.height, sy));
+      return sequence::texel(tex.sampleXY(pixels, sequencePixel(x, 0, tex.width, sx),
+                                         sequencePixel(y, 0, tex.height, sy)));
     }
   };
 
   static Color zoom(const Sampler& image, Pixels pixels, float x, float y, float invScale) {
-    return image.sampleXY(pixels, sequencePixel(x, 0, image.width, invScale),
-                          sequencePixel(y, 0, image.height, invScale));
+    return sequence::texel(image.sampleXY(pixels, sequencePixel(x, 0, image.width, invScale),
+                                         sequencePixel(y, 0, image.height, invScale)));
   }
 
   static Color addLight(Color rgb, Color light) {
-    const float gain = rgb[3] / (rgb[3] + .0255f);
-    for (int k = 0; k < 3; ++k)
-      rgb[k] = std::min(rgb[3], rgb[k] * gain + light[k] * (rgb[3] / 255));
+    const float alpha = rgb[3] / 255;
+    const float gain = alpha / (alpha + .0001f);
+    for (int k = 0; k < 3; ++k) {
+      const float value = std::fma(rgb[k] / 255, gain, light[k] / 255 * alpha);
+      rgb[k] = sequence::toByte(std::min(alpha, value));
+    }
+    rgb[3] = sequence::toByte(alpha);
     return rgb;
   }
 
@@ -120,9 +135,11 @@ class SequencePipeline {
       const auto bg = readColor(a, offset);
       const auto fg = zoom(s, b, x, y, invScale);
       Color color;
-      for (unsigned k = 0; k < 4; ++k)
-        color[k] =
-            ink[k] + (1 - ink[3] / 255) * (fg[k] * opacity + bg[k] * (1 - opacity * fg[3] / 255));
+      for (unsigned k = 0; k < 4; ++k) {
+        const float base =
+            std::fma(fg[k] / 255, opacity, bg[k] / 255 * (1 - opacity * fg[3] / 255));
+        color[k] = sequence::toByte(std::fma(1 - ink[3] / 255, base, ink[k] / 255));
+      }
       return color;
     });
   }
@@ -147,7 +164,7 @@ class SequencePipeline {
       auto sample = [&](Pixels src, float offset) {
         const float u = x + (tall ? 0 : offset), v = y + (tall ? offset : 0);
         if (src.empty() || u <= 0 || v < 0 || u > s.width || v > s.height) return Color{};
-        return s.sampleXY(src, sequencePixel(u, 0, 0, 1), sequencePixel(v, 0, 0, 1));
+        return sequence::sampleXY(s, src, u, v);
       };
       const float u = (tall ? y : x) - .5f * w, v = (tall ? s.width - x : y) - .5f * h;
       const auto ink = paper(u, v);
