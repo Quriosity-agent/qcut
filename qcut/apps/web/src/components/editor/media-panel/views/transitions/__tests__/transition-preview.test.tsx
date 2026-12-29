@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransitionPreview } from "../transition-preview";
 import { getTransitionPresetById } from "../transition-presets";
@@ -72,6 +72,68 @@ describe("TransitionPreview", () => {
 
 	afterEach(() => {
 		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		{ standard: "move-left", local: "jianying-local-6726711499676455435" },
+		{ standard: "page-flip", local: "jianying-local-6747979085894390279" },
+	])("reuses the lab preview for the $standard card on Mac", async ({
+		standard,
+		local,
+	}) => {
+		const lab = requirePreset({ presetId: local });
+		const previewUrl = `app://jianying-transition-preview/${standard}.mp4`;
+		const preview = vi.fn(async () => ({
+			presetId: local,
+			packageHash: lab.packageHash,
+			previewUrl,
+			posterTime: 1,
+			duration: 2,
+			cached: false,
+		}));
+		vi.stubGlobal("IntersectionObserver", undefined);
+		vi.stubGlobal("electronAPI", {
+			platform: "darwin",
+			jianyingTransitions: { preview },
+		});
+		vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+		const { container } = render(
+			<>
+				<TransitionPreview
+					preset={requirePreset({ presetId: standard })}
+					isPlaying={false}
+				/>
+				<TransitionPreview preset={lab} isPlaying={false} />
+			</>
+		);
+		await waitFor(() =>
+			expect(container.querySelectorAll("video")).toHaveLength(2)
+		);
+		expect(preview).toHaveBeenCalledTimes(1);
+		expect(preview).toHaveBeenCalledWith({ presetId: local });
+		expect(
+			Array.from(container.querySelectorAll("video"), (video) =>
+				video.getAttribute("src")
+			)
+		).toEqual([previewUrl, previewUrl]);
+	});
+
+	it("keeps ordinary thumbnails on the web and on desktops without a packaged host", () => {
+		const preset = requirePreset({ presetId: "page-flip" });
+		const preview = vi.fn();
+		vi.stubGlobal("electronAPI", {
+			platform: "win32",
+			jianyingTransitions: { preview },
+		});
+		const { container, rerender } = render(
+			<TransitionPreview preset={preset} isPlaying={false} />
+		);
+		expect(container.querySelectorAll("img")).toHaveLength(2);
+		vi.stubGlobal("electronAPI", undefined);
+		rerender(<TransitionPreview preset={preset} isPlaying={false} />);
+		expect(preview).not.toHaveBeenCalled();
+		expect(container.querySelectorAll("img")).toHaveLength(2);
 	});
 
 	it("renders fallback preview art when no sources are provided", () => {
