@@ -15,7 +15,13 @@ const mask = Buffer.concat([
 	Buffer.of(128, 0, 0, 0, 128, 0, 0, 0),
 	Buffer.alloc(128 * 128, 123),
 ]);
-function launch({ timeoutMs }: { timeoutMs?: number } = {}) {
+function launch({
+	timeoutMs,
+	backend = "portrait",
+}: {
+	timeoutMs?: number;
+	backend?: "portrait" | "cpu" | "coreml";
+} = {}) {
 	const child = Object.assign(new EventEmitter(), {
 		stdin: new PassThrough(),
 		stdout: new PassThrough(),
@@ -33,12 +39,29 @@ function launch({ timeoutMs }: { timeoutMs?: number } = {}) {
 	);
 	const worker = startSkinWorker({
 		paths: { python: "py", script: "seg", runtime: "root" },
-		short: 128,
-		backend: "portrait",
+		short: backend === "portrait" ? 128 : 360,
+		backend,
+		swing: backend === "coreml",
 		effectProtocol: true,
 		timeoutMs,
 	});
 	return { child, worker };
+}
+
+async function startCamera({
+	backend,
+	timeoutMs,
+}: {
+	backend: "cpu" | "coreml";
+	timeoutMs?: number;
+}) {
+	const { worker, child } = launch({ backend, timeoutMs });
+	const output = worker.render(frame);
+	child.stdout.write("QMASKRDY");
+	await worker.initialized;
+	child.stdout.write(mask);
+	await output;
+	return { worker, child };
 }
 
 describe("managed portrait protocol", () => {
@@ -47,6 +70,7 @@ describe("managed portrait protocol", () => {
 	});
 	afterEach(() => {
 		vi.clearAllMocks();
+		vi.unstubAllEnvs();
 		vi.useRealTimers();
 	});
 	it("separates cold imports from inference and waits for a full reset acknowledgement", async () => {
@@ -81,6 +105,92 @@ describe("managed portrait protocol", () => {
 		await timeout;
 		await worker.dispose();
 		expect(child.kill).toHaveBeenCalledOnce();
+	});
+	it.each([
+		"cpu",
+		"coreml",
+	] as const)("separates a deferred %s skin load from inference without pooling the camera", async (backend) => {
+		vi.stubEnv("QCUT_FILTER_COREML_STARTUP", "offline");
+		const { worker, child } = await startCamera({ backend });
+		const still = worker.render(frame);
+		child.stdout.write(mask);
+		await still;
+		const motion = worker.render(frame);
+		vi.advanceTimersByTime(29_999);
+		child.stdout.write("QSK");
+		child.stdout.write("INFLT");
+		vi.advanceTimersByTime(119_999);
+		child.stdout.write(mask.subarray(0, 3));
+		child.stdout.write(mask.subarray(3));
+		await expect(motion).resolves.toMatchObject({
+			width: 128,
+			orientation: "bottom-left",
+		});
+		await expect(worker.reset()).rejects.toThrow(/reset/);
+		const late = expect(worker.render(frame)).rejects.toThrow(
+			/inference timed out/
+		);
+		vi.advanceTimersByTime(30_000);
+		await late;
+		await worker.dispose();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("accepts a combined loading marker and a complete skin response", async () => {
+		const { worker, child } = await startCamera({ backend: "cpu" });
+		const response = worker.render(frame);
+		child.stdout.write(Buffer.concat([Buffer.from("QSKINFLT"), mask]));
+		expect((await response).bytes[0]).toBe(123);
+		await worker.dispose();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it.each([
+		"explicit",
+		"stalled",
+		"cancel",
+		"repeat",
+		"live",
+	] as const)("bounds a pending skin load on %s", async (mode) => {
+		vi.stubEnv(
+			"QCUT_FILTER_COREML_STARTUP",
+			mode === "live" ? "live" : "offline"
+		);
+		const { worker, child } = await startCamera({
+			backend: "coreml",
+			timeoutMs: mode === "explicit" ? 50 : undefined,
+		});
+		const pending = expect(worker.render(frame)).rejects.toThrow(
+			{
+				explicit: /inference timed out/,
+				stalled: /float startup timed out/,
+				cancel: /disposed/,
+				repeat: /Unexpected skin model load/,
+				live: /Unexpected skin model load/,
+			}[mode]
+		);
+		vi.advanceTimersByTime(40);
+		child.stdout.write("QSKINFLT");
+		if (mode === "explicit") vi.advanceTimersByTime(10);
+		if (mode === "stalled") vi.advanceTimersByTime(120_000);
+		if (mode === "cancel") await worker.dispose();
+		if (mode === "repeat") child.stdout.write("QSKINFLT");
+		await pending;
+		await worker.dispose();
+		expect(child.kill).toHaveBeenCalledOnce();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it.each([
+		"portrait",
+		"cpu",
+	] as const)("refuses a float marker on the first %s response", async (backend) => {
+		const { worker, child } = launch({ backend });
+		const pending = expect(worker.render(frame)).rejects.toThrow(
+			/Unexpected skin model load/
+		);
+		child.stdout.write("QMASKRDY");
+		await worker.initialized;
+		child.stdout.write("QSKINFLT");
+		await pending;
+		await worker.dispose();
 	});
 	it("honors a shorter explicit timeout across both phases", async () => {
 		const { worker, child } = launch({ timeoutMs: 200 });
