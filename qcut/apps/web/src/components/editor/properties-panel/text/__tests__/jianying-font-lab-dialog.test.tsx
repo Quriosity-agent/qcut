@@ -128,12 +128,19 @@ describe("JianyingFontLabDialog", () => {
 		expect(screen.queryByLabelText("应用字体 测试字体 2")).toBeNull();
 	});
 
-	it("keeps current fonts usable on access failure and offers a retry", async () => {
+	it.each([
+		{ reason: "access", hint: "gh auth login" },
+		{ reason: "storage", hint: "目录权限" },
+		{ reason: "offline", hint: "QCUT_FONT_OFFLINE" },
+	])("keeps fonts usable and offers a retry for $reason failures", async ({
+		reason,
+		hint,
+	}) => {
 		const api = installFontLabAPI({ covered: true });
 		api.result.privatePack = { count: 2, bytes: 2_300_000, cached: false };
 		const install = vi.fn(async () => ({
 			ok: false as const,
-			reason: "access" as const,
+			reason,
 		}));
 		Object.assign(window.electronAPI?.jianyingFontLab ?? {}, {
 			installPrivatePack: install,
@@ -142,9 +149,7 @@ describe("JianyingFontLabDialog", () => {
 		fireEvent.click(screen.getByLabelText("打开本机字体实验室"));
 		const button = await screen.findByRole("button", { name: "安装私有字体" });
 		fireEvent.click(button);
-		expect((await screen.findByRole("alert")).textContent).toContain(
-			"gh auth login"
-		);
+		expect((await screen.findByRole("alert")).textContent).toContain(hint);
 		expect(screen.getAllByTestId("jianying-font-card")).toHaveLength(5);
 		fireEvent.click(button);
 		await waitFor(() => expect(install).toHaveBeenCalledTimes(2));
