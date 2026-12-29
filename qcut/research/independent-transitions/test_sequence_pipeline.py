@@ -103,6 +103,25 @@ class SequencePipelineTests(MediaFixture):
         # The authored 16:9 aperture gives 115216.495 steps at this column.
         self.assertEqual(tuple(frames[1, 1, 151]), (80, 80, 80, 255))
 
+    def test_additive_plates_filter_sub_byte_taps_before_blending(self):
+        from PIL import Image
+
+        black = (0, 0, 0, 255)
+        ramp = np.full((2, 3, 4), (1, 1, 1, 255), dtype=np.uint8)
+        ramp[:, -1] = (2, 2, 2, 255)
+        for mode, mask, light, count, index, width, height, x in (
+            ("flow-light", "mask1", "light1", 38, 18, 8, 16, 6),
+            ("matte-add", "_", "Untitled", 44, 21, 16, 8, 10),
+        ):
+            with self.subTest(mode=mode):
+                self.create(mode, {mask: [black] * count, light: [black] * count})
+                path = self.resource.parent / "seq" / light / f"{light}_{index}.png"
+                Image.fromarray(ramp).save(path)
+                self.build(replace=True)
+                image = np.full((height, width, 4), black, dtype=np.uint8)
+                frame = self.render_frames(image, image, preset="seq-unit", n=3)[1]
+                self.assertEqual(tuple(frame[0, x]), (2, 2, 2, 255))
+
     def test_flow_uses_red_not_alpha_and_seeks_against_37_intervals(self):
         self.create("flow-light", {
             "mask1": [WHITE] * 18 + [(0, 255, 0, 255)] * 20,
