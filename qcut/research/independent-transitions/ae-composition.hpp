@@ -2,7 +2,7 @@
 
 #include "ae-blend.hpp"
 #include "ae-prism.hpp"
-#include "ae-transform.hpp"
+#include "ae-layers.hpp"
 #include "ae-sharpen.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-composition-graph.hpp"
@@ -20,26 +20,6 @@ class Composition {
   std::vector<std::uint8_t> scratch_;
   double duration_, trim_;
   std::vector<MediaArchive::Texture> textures_;
-
-  static Color samplePlate(const Sampler& size, Pixels data, UV uv, bool split = false) {
-    // Keep snapped texel coordinates exact across non-power-of-two dimensions.
-    const auto align = [](float coord, float extent) {
-      return std::nearbyint(coord * extent * 256) / 256;
-    };
-    if (split) uv.u *= .5f;
-    const float y = align(uv.v, size.height);
-    auto pixel = size.sampleXY(data, align(uv.u, size.width), y);
-    if (split) {
-      // Split plates store straight RGB on the right. Premultiplication follows filtering.
-      auto rgb = size.sampleXY(data, align(uv.u + .5f, size.width), y);
-      for (int c = 0; c < 3; ++c) rgb[c] *= pixel[0] / 255;
-      rgb[3] = pixel[0];
-      pixel = rgb;
-    }
-    // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
-    for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
-    return pixel;
-  }
 
   Pixels fetch(const MediaLayer& layer, double time) {
     auto& tex = textures_[layer.texture];
