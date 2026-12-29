@@ -118,6 +118,24 @@ const hostPreviewVersions = new Map([
 	["camera-rebuild", "orbit-depth-v1"],
 ]);
 
+for (const id of [
+	"sweep-left",
+	"sweep-right",
+	"sweep-up",
+	"sweep-down",
+	"sweep-up-left",
+	"sweep-up-right",
+	"sweep-down-left",
+	"sweep-down-right",
+	"move-up",
+	"move-down",
+	"spin-ccw",
+	"spin-cw",
+	"zoom-forward",
+]) {
+	hostPreviewVersions.set(id, "motion-pass-v1");
+}
+
 const filteredSequenceModes = new Set([
 	"overlay",
 	"alpha",
@@ -130,6 +148,24 @@ const filteredSequenceModes = new Set([
 	"flare",
 	"add",
 	"sweep",
+	"black-tiles",
+	"compare",
+	"doodle-zoom",
+	"entry",
+	"film-hold",
+	"fire-center",
+	"fire-side",
+	"fire-up",
+	"flow-light",
+	"fog",
+	"matte-add",
+	"matte-over",
+	"paper-pull",
+	"snow-glitch",
+	"snow-slide",
+	"tv-blocks",
+	"tv-lines",
+	"convergence",
 ]);
 
 const mediaPreviewVersions = new Map<string, string>();
@@ -138,12 +174,40 @@ for (const { id, mode } of sequences) {
 		mediaPreviewVersions.set(id, "filtered-plate-v1");
 }
 
-for (const { id, graph } of recipes) {
+const filteredGraphOps = new Set([
+	"fixed-radial-prism",
+	"radial-prism",
+	"comic-sheet",
+	"analog-signal",
+	"signal-filter",
+	"hue-signal",
+	"wave",
+	"displace",
+]);
+
+for (const { id, graph, layers } of recipes) {
 	if (graph?.some(({ op }) => op === "gaussian-blur"))
 		mediaPreviewVersions.set(id, "gaussian-grid-v1");
 	if (graph?.some(({ op }) => op === "split-slide"))
 		mediaPreviewVersions.set(id, "slide-chain-v1");
+	if (
+		layers?.some(
+			(layer) => "filter" in layer && layer.filter?.kind === "sharpen"
+		) ||
+		graph?.some(({ op }) => filteredGraphOps.has(op))
+	)
+		mediaPreviewVersions.set(id, "filtered-composite-v1");
 }
+
+for (const id of [
+	"ae-instant-camera",
+	"ae-flipping-flash",
+	"ae-trending-stickers",
+]) {
+	mediaPreviewVersions.set(id, "window-path-v1");
+}
+
+mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
 
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	if (!id) return id;
