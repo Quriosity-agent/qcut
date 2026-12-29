@@ -46,6 +46,7 @@ import {
 	isExportCancelled,
 	throwIfCancelled,
 } from "./export-cancel.js";
+import { supportsTransitionProxyWindow } from "../../../native-pipeline/transitions/transition-proxy-timing.js";
 import { buildXfadeTransitionFilter } from "../../../ffmpeg/transition-filter.js";
 import {
 	resolveJianyingTransition,
@@ -676,6 +677,9 @@ export function collectVideoTransitions({
 	for (const track of timeline.tracks) {
 		if (track.hidden || track.type !== "media") continue;
 		const trackId = track.id ?? `track-${track.index}`;
+		const sourceById = new Map(
+			track.elements.map((element) => [element.id, element])
+		);
 		const orderedElementIds = segments
 			.filter((segment) => segment.trackId === trackId)
 			.sort((left, right) => {
@@ -725,7 +729,16 @@ export function collectVideoTransitions({
 				);
 			}
 
+			const frames = Math.max(1, Math.round(transition.duration * frameRate));
+			const needsPortableTiming =
+				isStandardTransitionAlias(transition) &&
+				!supportsTransitionProxyWindow({
+					fromElement: sourceById.get(transition.fromElementId) ?? {},
+					toElement: sourceById.get(transition.toElementId) ?? {},
+					frames,
+				});
 			const normalized: VideoTransition = {
+				...(needsPortableTiming ? { portableTimingOnly: true } : {}),
 				id:
 					transition.id ??
 					`transition-${transition.fromElementId}-${transition.toElementId}`,
@@ -738,8 +751,7 @@ export function collectVideoTransitions({
 				type: transition.type as VideoTransition["type"],
 				direction: transition.direction,
 				easing: transition.easing ?? "easeInOut",
-				duration:
-					Math.max(1, Math.round(transition.duration * frameRate)) / frameRate,
+				duration: frames / frameRate,
 				tuning: normalizeTransitionTuning({ tuning: transition.tuning }),
 				tuningKeyframes: transition.tuningKeyframes,
 				maskShape: normalizeTransitionMaskShape({
