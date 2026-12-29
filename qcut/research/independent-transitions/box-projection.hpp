@@ -11,7 +11,7 @@ struct BoxInstance {
   std::array<std::array<float, 4>, 4> clip{};
   std::array<float, 4> uv{0, 0, 1, 1};
   float amount = 1;
-  float padding[3]{};
+  float dispersion = 0, grain = 0, padding = 0;
 };
 static_assert(sizeof(BoxInstance) == 96);
 
