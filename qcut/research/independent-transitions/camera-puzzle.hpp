@@ -1,6 +1,10 @@
 #pragma once
 
 #include "camera-optics.hpp"
+#ifdef QCUT_METAL_BOX
+#include "box-raster.hpp"
+#include "orbit-camera.hpp"
+#endif
 
 namespace qcut::transitions::camera {
 // Keep the reverse faces of individual tiles visible from inside the tunnel.
@@ -74,48 +78,133 @@ inline Scene panelSlice(Pixels a, double ms) {
   return scene;
 }
 
-inline Scene rebuild(Pixels a, double ms) {
+inline std::array<Vec, 3> rebuildEyes(double ms) {
+  const auto lift = [](double h) {
+    return Vec{float(h), float(h), float(12 + h)};
+  };
+  const Vec rise = lift(5 * (1 - std::cos(std::numbers::pi * ranked(ms, 50, 350, 78))));
+  const double angle = std::atan2(22., 10.) + std::numbers::pi *
+                         (1 - std::cos(std::numbers::pi * ranked(ms, 400, 1100, 67)));
+  const double radius = std::sqrt(584.);
+  const Vec orbit{float(radius * std::cos(angle)), 10, float(radius * std::sin(angle))};
+  const double descent = std::numbers::pi * .5 * ranked(ms, 1500, 400, 0);
+  const Vec settle = lift(ms >= 1900 ? 0 : 10 * std::cos(descent));
+  // Pending tracks run in reverse start order, then completed and active tracks.
+  if (ms <= 410) return {settle, orbit, rise};
+  if (ms <= 1510) return {settle, rise, orbit};
+  return {rise, orbit, settle};
+}
+
+template <typename Place>
+inline void rebuildTiles(double ms, Place place) {
   struct Key {
     int delay;
-    float depth;
+    double depth;
   };
   constexpr Key motion[] = {
-    {725, -6.1f}, {350, 10.0f}, {850, 7.9f}, {550, 9.8f},
-    {1075, -9.5f}, {225, -7.8f}, {375, -6.8f}, {800, 6.4f},
-    {500, 8.2f}, {1025, -7.7f}, {275, -9.4f}, {650, 7.1f},
-    {875, -8.8f}, {425, -10.0f}, {775, -7.6f}, {200, 9.6f},
-    {1000, 9.0f}, {625, -8.4f}, {525, -6.5f}, {675, -9.7f},
-    {325, -8.9f}, {950, 8.1f}, {450, 6.9f}, {900, 6.6f},
-    {700, 8.5f}, {250, 8.7f}, {975, -6.2f}, {575, -7.2f},
-    {825, -9.9f}, {400, 7.5f}, {300, 6.3f}, {1050, 6.8f},
-    {750, 9.3f}, {475, -9.1f}, {925, -7.4f}, {600, 6.7f},
+    {725, -6.1}, {350, 10.0}, {850, 7.9}, {550, 9.8},
+    {1075, -9.5}, {225, -7.8}, {375, -6.8}, {800, 6.4},
+    {500, 8.2}, {1025, -7.7}, {275, -9.4}, {650, 7.1},
+    {875, -8.8}, {425, -10.0}, {775, -7.6}, {200, 9.6},
+    {1000, 9.0}, {625, -8.4}, {525, -6.5}, {675, -9.7},
+    {325, -8.9}, {950, 8.1}, {450, 6.9}, {900, 6.6},
+    {700, 8.5}, {250, 8.7}, {975, -6.2}, {575, -7.2},
+    {825, -9.9}, {400, 7.5}, {300, 6.3}, {1050, 6.8},
+    {750, 9.3}, {475, -9.1}, {925, -7.4}, {600, 6.7},
   };
-  const float rise = sine(ranked(ms, 50, 350, 78)) * std::cos(phaseAt(ms, 1500, 400) * pi * .5);
-  const float angle = sine(phaseAt(ms, 400, 1100)) * 2 * pi;
-  const Vec eye = Vec{10 * rise, 10 * rise, 12 + 10 * rise}.yaw(-angle);
-  Scene scene(eye, Composite::Premultiplied, 255, false, 216);
-  const float settle = std::cos(phaseAt(ms, 1400, 400) * pi * .5);
+  const double settle = ms >= 1800 ? 0 : std::cos(phaseAt(ms, 1400, 400) * std::numbers::pi * .5);
   for (int i = 0; i < 36; ++i) {
     const int row = i / 6, col = i % 6;
-    // The camera turn at 400 ms sits between the two sets of staggered tiles.
-    const int rank = 74 - (motion[i].delay - 200) / 25 + (motion[i].delay <= 400);
-    const float fade = sine(ranked(ms, motion[i].delay, 320, rank));
-    const Vec center{2.f * col - 5, 5 - 2.f * row, fade * settle * motion[i].depth};
-    tileBox(scene, a, center, X, Y, Z * .025f, 1.f / 6, col, row, fade);
+    const auto [delay, depth] = motion[i];
+    // At the 400 ms tie the tile is scheduled before the camera.
+    const int rank = 74 - (delay - 200) / 25 + (delay < 400);
+    const double fade = .5 - .5 * std::cos(std::numbers::pi * ranked(ms, delay, 320, rank));
+    const Vec center{2.f * col - 5, 5 - 2.f * row, float(fade * settle * depth)};
+    place(row, col, center, float(fade));
   }
+}
+
+inline Scene rebuild(Pixels a, double ms) {
+  Scene scene(rebuildEyes(ms).back(), Composite::Premultiplied, 255, false, 216);
+  rebuildTiles(ms, [&](int row, int col, Vec center, float fade) {
+    tileBox(scene, a, center, X, Y, Z * .025f, 1.f / 6, col, row, fade);
+  });
   return scene;
 }
+
+template <typename T>
+inline T circularPulse(T t) {
+  const T x = 2 * std::min(t, 1 - t);
+  const T initial = T(.5) * (1 - std::sqrt(1 - x * x));
+  return t < T(.5) ? initial : 1 - initial;
+}
+
+#ifdef QCUT_METAL_BOX
+inline double rebuildTime(double p) { return std::round(p * 1e6) / 1e6 * 2000; }
+
+class RebuildTrack {
+  depth::OrbitCamera camera_;
+  std::size_t intervals_, next_ = 1;
+
+  static depth::BoxView sample(depth::OrbitCamera& camera, double ms) {
+    const auto eyes = rebuildEyes(ms);
+    camera.aim(eyes[0]);
+    camera.aim(eyes[1]);
+    return camera.aim(eyes[2]);
+  }
+
+ public:
+  explicit RebuildTrack(std::size_t intervals) : intervals_(intervals) {}
+
+  depth::BoxView at(double p) {
+    const double frame = std::round(p * intervals_);
+    if (!intervals_ || std::abs(p * intervals_ - frame) > 1e-8 || frame < 1) {
+      depth::OrbitCamera fresh;
+      return sample(fresh, rebuildTime(p));
+    }
+
+    // Seek by replaying only the camera updates. Frame zero bypasses the transition.
+    const auto target = std::size_t(frame);
+    if (target < next_) {
+      camera_ = {};
+      next_ = 1;
+    }
+    while (next_ < target) {
+      sample(camera_, rebuildTime(double(next_) / intervals_));
+      ++next_;
+    }
+    next_ = target + 1;
+    return sample(camera_, rebuildTime(p));
+  }
+};
+
+inline auto rebuildBoxes(const depth::BoxView& view, double ms) {
+  std::array<depth::BoxInstance, 36> boxes;
+  rebuildTiles(ms, [&](int row, int col, Vec center, float fade) {
+    auto& box = boxes[row * 6 + col];
+    box = view.project(center, {X * 2, Y * 2, Z * .05f});
+    box.uv = {col / 6.f, (5 - row) / 6.f, 1.f / 6, 1.f / 6};
+    box.amount = fade;
+  });
+  std::stable_sort(boxes.begin(), boxes.end(), [](const auto& a, const auto& b) {
+    return a.clip[3][3] > b.clip[3][3];
+  });
+  return boxes;
+}
+
+inline depth::BoxLens rebuildLens(double ms) {
+  const double c = ms > 1510 ? 0 : circularPulse(ranked(ms, 100, 400, 76));
+  const double b = ms > 1410 ? 0 : circularPulse(ranked(ms, 100, 500, 77));
+  return {float(.0036 * c * c) * .1f, float(-.003 * c * c) * .1f,
+          float(6 * b), float(.8 * b)};
+}
+#endif
 
 struct Lens {
   float redX, redY, blur, amount, light;
   int taps;
 };
 inline Lens puzzleLens(bool panels, double ms) {
-  const auto circ = [](float t) {
-    const float x = 2 * std::min(t, 1 - t);
-    const float v = .5f * (1 - std::sqrt(1 - x * x));
-    return t < .5f ? v : 1 - v;
-  };
   if (panels) {
     const float t = phaseAt(ms, 1400, 400);
     const float ab = sine(ranked(ms, 200, 700, 5)) * std::sqrt(1 - t * t);
@@ -123,8 +212,8 @@ inline Lens puzzleLens(bool panels, double ms) {
     return {.05f * ab, -.05f * ab, 5, pulse, .8f, 14};
   }
   // The late tracks restart from zero on their first active sample.
-  const float c = ms > 1510 ? 0 : circ(phaseAt(ms, 100, 400));
-  const float b = ms > 1410 ? 0 : circ(phaseAt(ms, 100, 500));
+  const float c = ms > 1510 ? 0 : circularPulse(float(phaseAt(ms, 100, 400)));
+  const float b = ms > 1410 ? 0 : circularPulse(float(phaseAt(ms, 100, 500)));
   return {.00036f * c * c, .0003f * c * c, 6 * b, .8f * b, 1, 10};
 }
 
