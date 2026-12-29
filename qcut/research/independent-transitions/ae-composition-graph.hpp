@@ -661,7 +661,8 @@ class CompositionGraph {
         const Sampler fieldSize(720, 720);
         scratch_.resize(fieldSize.width * fieldSize.height * 4);
         drawField(node.group.layers.front(), local, fieldSize, scratch_);
-        Shimmer::refract(image, back, scratch_, front, target, node.amount.at(local), fieldSize);
+        Shimmer::refract<Shimmer::Height::Sequence>(
+            image, back, scratch_, front, target, node.amount.at(local), fieldSize);
       } else if (node.curve) {
         node.curve->draw(image, back, target, local, crop_, scratch_);
       } else if (node.orbit) {
