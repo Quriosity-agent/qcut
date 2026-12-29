@@ -13,6 +13,8 @@ export {
 	type JianyingTransitionId,
 } from "./jianying-transition-catalog.js";
 
+export const JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL =
+	"jianying-transition:independent-ids";
 export const JIANYING_TRANSITION_INSPECT_CHANNEL =
 	"jianying-transition:inspect";
 export const JIANYING_TRANSITION_RENDER_CHANNEL = "jianying-transition:render";
@@ -138,6 +140,7 @@ export interface JianyingTimelineRenderResult {
 }
 
 export interface JianyingTransitionAPI {
+	listIndependentIds?: () => Promise<string[]>;
 	inspect: () => Promise<JianyingTransitionRuntimeStatus>;
 	preview: (
 		request: JianyingTransitionPreviewRequest
