@@ -29,6 +29,21 @@ bool qcut::transitions::renderRadialMetal(const Sampler&, Pixels, Pixels, Output
   std::fill(out.begin(), out.end(), 17);
   return false;
 }
+static int slideRequests = 0;
+bool qcut::transitions::renderMoveRightMetal(const Sampler&, Pixels, Pixels, Output out, float) {
+  ++slideRequests;
+  std::fill(out.begin(), out.end(), 17);
+  return false;
+}
+bool qcut::transitions::renderMoveLeftMetal(const Sampler&, Pixels, Pixels, Output out, float) {
+  ++slideRequests;
+  std::fill(out.begin(), out.end(), 17);
+  return false;
+}
+bool qcut::transitions::renderStageMetal(const Sampler&, Pixels, Pixels, Output out, float) {
+  std::fill(out.begin(), out.end(), 17);
+  return false;
+}
 bool qcut::transitions::renderIrisMetal(const Sampler&, Pixels, Pixels, Output out, float) {
   std::fill(out.begin(), out.end(), 17);
   return false;
@@ -71,6 +86,68 @@ void slides() {
   }
 }
 
+void horizontalSampling() {
+#ifdef FAIL_GPU
+  const int before = slideRequests;
+#endif
+  constexpr int w = 1080, h = 36;
+  Frame a(w * h * 4, 255), b(a), out(a.size());
+  for (int i = 0; i < w * h; ++i) {
+    a[i * 4] = b[i * 4] = 255 * (i % 2);
+    b[i * 4 + 1] = 0;
+  }
+  AxisMotion slide(w, h, "move-right");
+  slide.render(a, b, out, .4);
+#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
+  Frame direct(out.size());
+  assert(renderMoveRightMetal(Sampler(w, h), a, b, direct, .4f));
+  assert(direct == out);
+  assert(out[4 * 176] == 255 && out[4 * 176 + 1] == 0 && out[4 * 177 + 1] == 255);
+  assert(out[4 * 294] == 242 && out[4 * 295] == 13);
+#endif
+  std::fwrite(out.data(), 1, out.size(), stdout);
+  MoveLeft reverse(w, h);
+  const auto replay = out;
+  slide.render(a, b, out, .9);
+  slide.render(a, b, out, .4);
+  assert(out == replay);
+
+  reverse.render(a, b, out, .4);
+#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
+  assert(renderMoveLeftMetal(Sampler(w, h), a, b, direct, .4f));
+  assert(direct == out);
+#endif
+  std::fwrite(out.data(), 1, out.size(), stdout);
+
+  Frame x{10, 12, 30, 128, 10, 12, 30, 128}, y{40, 20, 15, 64, 40, 20, 15, 64};
+  Frame pair(x.size());
+  AxisMotion transparent(2, 1, "move-right");
+  transparent.render(x, y, pair, .5);
+#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
+  assert(pair == Frame({78, 45, 52, 255, 35, 28, 54, 255}));
+#else
+  assert(pair == Frame({40, 20, 15, 255, 10, 12, 30, 255}));
+#endif
+  transparent.render(x, y, pair, 0);
+  assert(pair == x);
+  transparent.render(x, y, pair, 1);
+  assert(pair == y);
+  MoveLeft left(2, 1);
+  left.render(x, y, pair, .5);
+#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
+  assert(pair == Frame({35, 28, 54, 255, 78, 45, 52, 255}));
+#else
+  assert(pair == Frame({10, 12, 30, 128, 40, 20, 15, 64}));
+#endif
+  left.render(x, y, pair, 0);
+  assert(pair == x);
+  left.render(x, y, pair, 1);
+  assert(pair == y);
+#ifdef FAIL_GPU
+  assert(slideRequests == before + 6);
+#endif
+}
+
 void irisEdge(int w, int h, double progress, int x, int y) {
   Frame a(w * h * 4, 47), b(a.size(), 221), out(a.size());
   Geometry iris(w, h, "circle-mask-in");
@@ -82,6 +159,35 @@ void irisEdge(int w, int h, double progress, int x, int y) {
   (void)x; (void)y;
 #endif
   std::fwrite(out.data(), 1, out.size(), stdout);
+}
+
+void stageEdges() {
+  constexpr int w = 354, h = 198;
+  Frame a(w * h * 4), b(a), out(a);
+  for (int i = 0; i < w * h; ++i) {
+    storeColor(a, 4 * i, {10, 20, 30, 128});
+    storeColor(b, 4 * i, {40, 80, 100, 255});
+  }
+  Geometry stage(w, h, "stage-open");
+  stage.render(a, b, out, 0);
+  assert(out == a);
+  stage.render(a, b, out, 1);
+  assert(out == b);
+  stage.render(a, b, out, .5);
+  assert(readColor(out, 0) == Color({30, 60, 80, 255}));
+  const auto middle = out;
+  for (int k : {12, 15, 27}) {
+    stage.render(a, b, out, k / 30.);
+#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
+    // One row switches between black, the incoming screen and its reflection.
+    if (k == 12) assert(readColor(out, 4 * (145 * w + 106)) == Color({0, 0, 0, 255}));
+    if (k == 15) assert(readColor(out, 4 * (148 * w + 89)) == readColor(b, 0));
+    if (k == 27) assert(readColor(out, 4 * (181 * w + 30)) == readColor(b, 0));
+#endif
+    std::fwrite(out.data(), 1, out.size(), stdout);
+  }
+  stage.render(a, b, out, .5);
+  assert(out == middle);
 }
 
 void pageRim() {
@@ -102,6 +208,8 @@ int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
 #endif
   slides();
+  horizontalSampling();
+  stageEdges();
   pageRim();
   irisEdge(1920, 1080, 17. / 24, 1034, 227);
   irisEdge(720, 1280, 1. / 24, 670, 8);
