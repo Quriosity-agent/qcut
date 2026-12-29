@@ -1,5 +1,7 @@
 #pragma once
 
+#include "noise-sine.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,6 +10,7 @@
 #include <numbers>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 namespace qcut::transitions {
 
@@ -47,6 +50,7 @@ class PageTurn {
 
   std::size_t width_;
   std::size_t height_;
+  std::vector<float> columns_, rows_;
 
   static Color read(Pixels image, std::size_t i) {
     return {float(image[i]), float(image[i + 1]), float(image[i + 2]), float(image[i + 3])};
@@ -129,6 +133,15 @@ class PageTurn {
     if (!width || !height || width > 16384 || height > 16384) {
       throw std::invalid_argument("Invalid frame size");
     }
+#ifdef QCUT_METAL_SINE
+    // A one-ULP change in a projected UV can replace the feathered rim with the background.
+    columns_.resize(width);
+    rows_.resize(height);
+    if (!metalTextureRows(columns_, height) || !metalTextureRows(rows_, width)) {
+      columns_.clear();
+      rows_.clear();
+    }
+#endif
   }
 
   void render(Pixels a, Pixels b, std::span<std::uint8_t> output, double progress) const {
@@ -149,17 +162,21 @@ class PageTurn {
     // inverse projection. The subtraction of nearly equal arcs can flip the side.
     const double phase = 1.66 * tick - 0.16;
     constexpr double tau = 2.0 * std::numbers::pi;
-    const double boundary = 0.89 - phase + std::cos(tau * phase) / tau;
+    const double arcOffset = std::cos(tau * phase) / tau;
+    const double boundary = 0.89 - phase + arcOffset;
+    const bool raster = !columns_.empty();
     const float sx = 1.f / width_, sy = 1.f / height_;
     for (std::size_t y = 0; y < height_; ++y) {
       const float row = y * sy;
-      const float v = row + sy * 0.5f;
+      const float v = raster ? rows_[y] : row + sy * 0.5f;
       const double cutoff = (boundary - kSin * ((y + 0.5) / height_)) * width_ / kCos;
       for (std::size_t x = 0; x < width_; ++x) {
         const float column = x * sx;
-        const float u = column + sx * 0.5f;
+        const float u = raster ? columns_[x] : column + sx * 0.5f;
         const auto i = (y * width_ + x) * 4;
-        const float rotated = static_cast<float>(0.89 - double(kCos)*u - double(kSin)*v);
+        const float rotated = raster
+            ? std::fma(-kCos, u, std::fma(-kSin, v, 0.89f))
+            : static_cast<float>(0.89 - double(kCos) * u - double(kSin) * v);
         const float depth = (rotated - travel) / kRadius;
         if (depth > 1 || depth <= -2) {
           const auto image = depth > 1 ? a : b;
@@ -167,8 +184,12 @@ class PageTurn {
           if (depth <= -2) output[i + 3] = 255;
           continue;
         }
-        const bool front = phase < 0 || (phase < 0.5 && x + 0.5 < cutoff);
-        const Cylinder fold{kCos * v - kSin * u - 0.801f, depth, travel, front};
+        const bool beforeFold = raster ? rotated > phase - arcOffset : x + 0.5 < cutoff;
+        const bool front = phase < 0 || (phase < 0.5 && beforeFold);
+        const float axial = raster
+            ? std::fma(kCos, v, std::fma(-kSin, u, -0.801f))
+            : kCos * v - kSin * u - 0.801f;
+        const Cylinder fold{axial, depth, travel, front};
         const Color color = depth < -1
             ? revealed(fold, read(b, i))
             : folded(fold, a, read(a, i), read(b, i));
