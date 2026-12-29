@@ -221,7 +221,7 @@ describe("Jianying font lab IPC", () => {
 		);
 	});
 
-	it("does not expose private access diagnostics and allows retry without flushing the catalog on failure", async () => {
+	it("hides access diagnostics and invalidates the catalog after both denial and retry", async () => {
 		const context = createWindowContext();
 		const buildCatalog = vi.fn(async () => createCatalog());
 		const installFonts = vi
@@ -245,11 +245,13 @@ describe("Jianying font lab IPC", () => {
 			reason: "access",
 		});
 		await list(context.event);
-		expect(buildCatalog).toHaveBeenCalledTimes(1);
+		expect(buildCatalog).toHaveBeenCalledTimes(2);
 		expect(await install(context.event)).toMatchObject({
 			ok: true,
 			downloaded: false,
 		});
+		await list(context.event);
+		expect(buildCatalog).toHaveBeenCalledTimes(3);
 	});
 
 	it.each([
@@ -268,24 +270,41 @@ describe("Jianying font lab IPC", () => {
 			error: new Error("invalid cache"),
 			reason: "verification",
 		},
-	])("reports $issue as $reason when downloads are disabled", async ({
+	])("reports $issue as $reason and rescans on reopen when offline", async ({
 		error,
 		reason,
 	}) => {
 		vi.stubEnv("QCUT_FONT_OFFLINE", "1");
 		const context = createWindowContext();
+		const buildCatalog = vi
+			.fn<() => Promise<JianyingFontCatalog>>()
+			.mockResolvedValueOnce(createCatalog())
+			.mockResolvedValue({
+				...createCatalog(),
+				entries: [],
+				invalidFileCount: 1,
+			});
 		const controller = setupJianyingFontLabIPC({
 			getMainWindow: () => context.mainWindow,
+			buildCatalog,
 			installFonts: vi.fn().mockRejectedValue(error),
 		});
 		try {
 			const install = getHandler({
 				channel: JIANYING_FONT_LAB_INSTALL_CHANNEL,
 			});
+			const list = getHandler({ channel: JIANYING_FONT_LAB_LIST_CHANNEL });
+			await expect(list(context.event)).resolves.toMatchObject({ count: 1 });
 			await expect(install(context.event)).resolves.toEqual({
 				ok: false,
 				reason,
 			});
+			await expect(list(context.event)).resolves.toMatchObject({
+				count: 0,
+				invalidFileCount: 1,
+			});
+			await list(context.event);
+			expect(buildCatalog).toHaveBeenCalledTimes(2);
 		} finally {
 			controller.dispose();
 			vi.unstubAllEnvs();
