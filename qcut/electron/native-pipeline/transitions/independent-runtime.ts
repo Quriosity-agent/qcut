@@ -62,6 +62,7 @@ const sources = [
 				"page-turn-metal.mm",
 				"spin-blur-metal.mm",
 				"radial-metal.mm",
+				"motion-sweep-metal.mm",
 				"particle-metal.mm",
 			]
 		: []),
@@ -98,6 +99,7 @@ const flags = [
 				"-DQCUT_METAL_PAGE",
 				"-DQCUT_METAL_SPIN_BLUR",
 				"-DQCUT_METAL_RADIAL",
+				"-DQCUT_METAL_MOTION_SWEEP",
 				"-DQCUT_METAL_PARTICLES",
 				"-DQCUT_AE_MEDIA",
 				"-lz",
