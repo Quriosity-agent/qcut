@@ -2,6 +2,7 @@
 
 #include <numbers>
 
+#include "ae-inputs.hpp"
 #include "ring-space.hpp"
 #include "sampling.hpp"
 
@@ -9,6 +10,7 @@ namespace qcut::transitions {
 
 #ifdef QCUT_METAL_RADIAL
 bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
+bool renderStageMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
 bool renderIrisMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
 #endif
 
@@ -319,7 +321,10 @@ class Geometry {
       return;
     }
     if (kind == Kind::Space) return RingSpace(grid).render(a, b, out, t);
+    AEInputs inputs;
+    if (kind == Kind::Doors) inputs.prepare(a, b);
 #ifdef QCUT_METAL_RADIAL
+    if (kind == Kind::Doors && renderStageMetal(grid, a, b, out, t)) return;
     if (kind == Kind::Zoom && renderRadialMetal(grid, a, b, out, t)) return;
     if (kind == Kind::Iris && renderIrisMetal(grid, a, b, out, t)) return;
 #endif
