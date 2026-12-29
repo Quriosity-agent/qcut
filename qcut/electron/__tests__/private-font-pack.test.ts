@@ -16,8 +16,14 @@ import JSZip from "jszip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	installPrivateFonts,
+	PrivateFontOfflineError,
 	privateFontPackSummary,
 } from "../jianying-font/private-font-pack";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:fs/promises")>();
+	return { ...actual, readFile: vi.fn(actual.readFile) };
+});
 
 const digest = ({ value }: { value: Buffer | string }) =>
 	createHash("sha256").update(value).digest("hex");
@@ -116,13 +122,31 @@ describe("Private font installation", () => {
 		expect(request.fetchAsset).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		{ offline: true },
+		{ offline: false },
+	])("propagates denied font reads without attempting a download (offline=$offline)", async ({
+		offline,
+	}) => {
+		const request = await fixture();
+		await mkdir(root, { recursive: true });
+		await writeFile(join(root, first), ttf);
+		await writeFile(join(root, second), otf);
+		const denied = Object.assign(new Error("denied"), { code: "EACCES" });
+		vi.mocked(readFile).mockRejectedValueOnce(denied);
+		await expect(
+			installPrivateFonts({ root, ...request, offline })
+		).rejects.toBe(denied);
+		expect(request.fetchAsset).not.toHaveBeenCalled();
+	});
+
 	it("checks content even with a valid receipt and repairs corruption after an explicit retry", async () => {
 		const request = await fixture();
 		await installPrivateFonts({ root, ...request, offline: false });
 		await writeFile(join(root, first), Buffer.alloc(ttf.length));
 		await expect(
 			installPrivateFonts({ root, ...request, offline: true })
-		).rejects.toThrow("Offline");
+		).rejects.toBeInstanceOf(PrivateFontOfflineError);
 		expect(request.fetchAsset).toHaveBeenCalledTimes(1);
 		await installPrivateFonts({ root, ...request, offline: false });
 		expect(await readFile(join(root, first))).toEqual(ttf);
@@ -164,7 +188,7 @@ describe("Private font installation", () => {
 		const request = await fixture();
 		await expect(
 			installPrivateFonts({ root, ...request, offline: true })
-		).rejects.toThrow("Offline");
+		).rejects.toBeInstanceOf(PrivateFontOfflineError);
 		await expect(
 			installPrivateFonts({ root, ...request, signal: AbortSignal.abort() })
 		).rejects.toThrow();
