@@ -155,6 +155,12 @@ it.each([
 		hostId: "move-left",
 	},
 	{
+		presetId: "move-right",
+		localized: "右移",
+		nativeId: "jianying-local-6726711296063967748",
+		hostId: "move-right",
+	},
+	{
 		presetId: "page-flip",
 		localized: "翻页",
 		nativeId: "jianying-local-6747979085894390279",
