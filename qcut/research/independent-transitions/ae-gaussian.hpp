@@ -192,7 +192,9 @@ class GaussianBlur {
     const float ratio = vertical ? float(size.height) / full.height : float(size.width) / full.width;
     samples_ = (directional_ ? directionalSamples(amount) : samples(amount)) * strength *
         (quality < .5f ? std::pow(10.f, 2 * quality - 1) : 4 * quality - 1);
+    const bool snapPlate = both && !directional_;
     parallelPass(size, reduced, [&](float x, float y, std::size_t) {
+      if (snapPlate) return samplePlate(full, src, {x / size.width, y / size.height});
       return full.sampleXY(src, x * full.width / size.width, y * full.height / size.height);
     });
     const float uvScale = radiusFor(full, 1000) / (vertical ? full.height : full.width);
@@ -211,6 +213,7 @@ class GaussianBlur {
       std::swap(filtered, reduced);
     }
     parallelPass(full, dst, [&](float x, float y, std::size_t) {
+      if (snapPlate) return samplePlate(size, filtered, {x / full.width, y / full.height});
       return size.sampleXY(filtered, x * size.width / full.width, y * size.height / full.height);
     });
   }
