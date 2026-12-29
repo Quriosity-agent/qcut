@@ -46,6 +46,63 @@ class SequencePipelineTests(MediaFixture):
         np.testing.assert_array_equal(result[2], right)
         self.assertEqual(tuple(result[3, 0, 0]), (7, 100, 255, 255))
 
+    def test_alpha_plate_rounds_half_texel_steps_up_in_both_axes(self):
+        from PIL import Image
+
+        self.recipe = dict(id="seq-unit", resourceId="123", packageHash="a" * 32,
+                           mode="alpha", frames=1)
+        folder = self.resource.parent / "xshader" / "resource" / "texture"
+        folder.mkdir(parents=True)
+        plate = np.zeros((3, 3, 4), dtype=np.uint8)
+        plate[1, 1, 3] = 255
+        Image.fromarray(plate).save(folder / "mask_0.png")
+        self.build()
+        for w, h in ((256, 144), (144, 256), (256, 256)):
+            with self.subTest(w=w, h=h):
+                left = np.full((h, w, 4), (0, 0, 0, 255), dtype=np.uint8)
+                right = np.full_like(left, 255)
+                frames = self.render_frames(left, right, preset="seq-unit", n=3)
+                x, y = (43, h // 2 - 1) if w == 256 else (w // 2 - 1, 43)
+                # The mask crosses a 1/256-texel tie at 130.5/256.
+                self.assertEqual(tuple(frames[1, y, x]), (3, 3, 3, 255))
+                self.assertEqual(tuple(frames[1, 0, 0]), (0, 0, 0, 255))
+                np.testing.assert_array_equal(frames[0], left)
+                np.testing.assert_array_equal(frames[2], right)
+
+    def test_straight_plate_rounds_the_intermediate_before_blending(self):
+        from PIL import Image
+
+        self.recipe = dict(id="seq-unit", resourceId="123", packageHash="a" * 32,
+                           mode="straight", frames=1)
+        folder = self.resource.parent / "xshader" / "resource1" / "texture"
+        folder.mkdir(parents=True)
+        plate = np.full((2, 3, 4), 255, dtype=np.uint8)
+        plate[:, 0] = 0
+        Image.fromarray(plate).save(folder / "image_0.png")
+        self.build()
+        left = np.full((8, 16, 4), (0, 0, 0, 255), dtype=np.uint8)
+        right = np.full_like(left, 255)
+        frames = self.render_frames(left, right, preset="seq-unit", n=3)
+        np.testing.assert_array_equal(frames[1, 0, 4:8, 0], [30, 71, 131, 209])
+        self.assertEqual(tuple(frames[1, 0, 0]), (0, 0, 0, 255))
+        self.assertEqual(tuple(frames[1, 0, -1]), WHITE)
+
+    def test_wide_plate_preserves_the_sample_below_a_fractional_texel_tie(self):
+        from PIL import Image
+
+        self.recipe = dict(id="seq-unit", resourceId="123", packageHash="a" * 32,
+                           mode="straight-wide", frames=1)
+        folder = self.resource.parent / "xshader" / "resource1" / "texture"
+        folder.mkdir(parents=True)
+        plate = np.zeros((281, 500, 4), dtype=np.uint8)
+        plate[:, 450:] = 255
+        Image.fromarray(plate).save(folder / "edge_0.png")
+        self.build()
+        left = np.full((97, 165, 4), (0, 0, 0, 255), dtype=np.uint8)
+        frames = self.render_frames(left, left, preset="seq-unit", n=3)
+        # The authored 16:9 aperture gives 115216.495 steps at this column.
+        self.assertEqual(tuple(frames[1, 1, 151]), (80, 80, 80, 255))
+
     def test_flow_uses_red_not_alpha_and_seeks_against_37_intervals(self):
         self.create("flow-light", {
             "mask1": [WHITE] * 18 + [(0, 255, 0, 255)] * 20,
