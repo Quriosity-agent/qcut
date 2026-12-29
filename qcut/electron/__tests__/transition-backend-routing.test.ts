@@ -30,6 +30,7 @@ const segments = JIANYING_TRANSITIONS.filter(
 );
 const convergenceId = "jianying-local-7308666709932511753";
 const originalIds = INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform");
 
 // Only the native path checks for readable inputs before asking for the runtime.
 const inputs = { inputA: __filename, inputB: __filename };
@@ -60,10 +61,13 @@ function desktop({ presetId }: { presetId: string }) {
 }
 
 beforeEach(() => {
+	Object.defineProperty(process, "platform", { value: "darwin" });
 	syncRendererMediaPresets({ nativeIds: segments.map(({ id }) => id) });
 });
 
 afterEach(() => {
+	if (originalPlatform)
+		Object.defineProperty(process, "platform", originalPlatform);
 	syncRendererMediaPresets({ nativeIds: originalIds });
 	vi.clearAllMocks();
 });
@@ -110,25 +114,20 @@ it("covers every segment by version and identifies the desktop exception with al
 	});
 });
 
-it("distinguishes CLI aliases from catalog IDs and desktop auto-selection", async () => {
-	const nativeId = "jianying-local-6724845717472416269";
+it("keeps unmapped Lab names on the native CLI route by default", async () => {
+	const nativeId = "jianying-local-7569159574792457498";
 	await expect(desktop({ presetId: nativeId })).resolves.toMatchObject({
 		presetId: nativeId,
 		backend: "independent",
 	});
-	await expect(cli({ preset: "dissolve" })).resolves.toMatchObject({
-		data: { presetId: "dissolve" },
+	await expect(cli({ preset: "diagonal-scan" })).resolves.toMatchObject({
+		data: { presetId: "diagonal-scan" },
 	});
 	await expect(
-		cli({ preset: "叠化", engine: "independent" })
-	).resolves.toMatchObject({ data: { presetId: "dissolve" } });
+		cli({ preset: "故障斜扫", engine: "independent" })
+	).resolves.toMatchObject({ data: { presetId: "diagonal-scan" } });
 	expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
-	await expect(cli({ preset: "叠化" })).rejects.toThrow(
-		"Native runtime requested"
-	);
-	await expect(cli({ preset: nativeId })).rejects.toThrow(
-		"Native runtime requested"
-	);
+	await expectNative({ selectors: ["故障斜扫", nativeId] });
 });
 
 it("fails closed for a missing independent pack while desktop checks the native route", async () => {
@@ -147,50 +146,143 @@ it("fails closed for a missing independent pack while desktop checks the native 
 	expect(renderIndependentTransition).not.toHaveBeenCalled();
 });
 
-it.each([
-	{
-		presetId: "move-left",
-		localized: "左移",
-		nativeId: "jianying-local-6726711499676455435",
-		hostId: "move-left",
-	},
-	{
-		presetId: "move-right",
-		localized: "右移",
-		nativeId: "jianying-local-6726711296063967748",
-		hostId: "move-right",
-	},
-	{
-		presetId: "page-flip",
-		localized: "翻页",
-		nativeId: "jianying-local-6747979085894390279",
-		hostId: "page-turn",
-	},
-])("routes $presetId and its pinned lab selectors without overriding a native request", async ({
-	presetId,
-	localized,
-	nativeId,
-	hostId,
-}) => {
-	const ids = [localized, nativeId, nativeId.slice("jianying-local-".length)];
-	const expected = { data: { backend: "independent", presetId: hostId } };
-	await expect(cli({ preset: presetId })).resolves.toMatchObject(expected);
-	await Promise.all(
-		ids.map((preset) =>
-			expect(cli({ preset, engine: "independent" })).resolves.toMatchObject(
-				expected
+const stockRoutes = [
+	["dissolve", "dissolve", "jianying-local-6724845717472416269"],
+	["zoom-blur", "lens-rush", "jianying-local-7631878526341319979"],
+	["page-flip", "page-turn", "jianying-local-6747979085894390279"],
+	["move-left", "move-left", "jianying-local-6726711499676455435"],
+	["move-right", "move-right", "jianying-local-6726711296063967748"],
+	["dissolve-zoom-in", "dolly-fade", "jianying-local-7602154462643375402"],
+	["additive-overlay", "overlay", "jianying-local-overlay"],
+	["radial-burst", "radial-zoom", "jianying-local-radial"],
+	["shake-zoom", "shake-zoom", "jianying-local-7260415521852494397"],
+	[
+		"memory-slide-down",
+		"ae-memory-slide",
+		"jianying-local-7309840407406318117",
+	],
+	["light-sweep", "seq-light-sweep", "jianying-local-7106765945305043463"],
+	["mosaic-shuffle", "camera-rebuild", "jianying-local-7571680911138262298"],
+	["circle-expand", "circle-mask-in", "jianying-local-6724850215364334083"],
+	["blinds-sweep", "seq-blind-wipe", "jianying-local-blinds"],
+	["curtain-open", "stage-open", "jianying-local-6750893890712113677"],
+	["fold-unfold", "book-unfold", "jianying-local-7545797328058338586"],
+].map(([presetId, hostId, nativeId]) => {
+	const segment = segments.find(({ id }) => id === nativeId);
+	if (!segment) throw new Error(`Missing Lab fixture for ${presetId}`);
+	const labSelectors = [segment.localizedName, nativeId, segment.resourceId];
+	const requests = [presetId, ...labSelectors].flatMap((preset) => [
+		{ preset },
+		{ preset, engine: "independent" },
+	]);
+	return { presetId, hostId, segment, labSelectors, requests };
+});
+
+function expectNative({
+	selectors,
+	engine,
+}: {
+	selectors: string[];
+	engine?: string;
+}) {
+	return Promise.all(
+		selectors.map((preset) =>
+			expect(cli({ preset, engine }), preset).rejects.toThrow(
+				"Native runtime requested"
 			)
 		)
 	);
-	if (process.platform === "darwin") {
-		await Promise.all(
-			ids.map((preset) =>
-				expect(cli({ preset })).resolves.toMatchObject(expected)
-			)
-		);
-	}
+}
+
+it.each(
+	stockRoutes
+)("routes $presetId and its Lab selectors to $hostId on macOS", async ({
+	presetId,
+	hostId,
+	segment,
+	labSelectors,
+	requests,
+}) => {
+	const matches = INDEPENDENT_TRANSITIONS.filter(
+		({ id, localizedName }) =>
+			id === presetId || localizedName.trim() === segment.localizedName
+	);
+	expect(matches).toMatchObject([
+		{ id: hostId, nativeId: segment.id, packageHash: segment.metadataMd5 },
+	]);
+	const expected = { data: { backend: "independent", presetId: hostId } };
+	await Promise.all(
+		requests.map((request) =>
+			expect(cli(request), request.preset).resolves.toMatchObject(expected)
+		)
+	);
 	expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
-	await expect(
-		cli({ preset: nativeId, engine: "jianying-local" })
-	).rejects.toThrow("Native runtime requested");
+	await expectNative({ selectors: labSelectors, engine: "jianying-local" });
+	expect(renderIndependentTransition).toHaveBeenCalledTimes(requests.length);
+});
+
+const optionalRoutes = stockRoutes.filter(({ presetId }) =>
+	["memory-slide-down", "light-sweep", "blinds-sweep"].includes(presetId)
+);
+
+it.each(
+	optionalRoutes
+)("reports missing media for $presetId without requesting a native runtime", async ({
+	requests,
+	labSelectors,
+}) => {
+	syncRendererMediaPresets({ nativeIds: [] });
+	await Promise.all(
+		requests.map((request) =>
+			expect(cli(request), request.preset).rejects.toThrow(
+				/Missing or incompatible local QCut media/
+			)
+		)
+	);
+	expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+	expect(renderIndependentTransition).not.toHaveBeenCalled();
+	await expectNative({ selectors: labSelectors, engine: "jianying-local" });
+});
+
+it("does not redirect the AI resource also named 叠化 to the stock dissolve", async () => {
+	const ids = ["jianying-local-7546450297770528050", "7546450297770528050"];
+	await Promise.all(
+		ids.map((preset) =>
+			expect(cli({ preset })).rejects.toThrow(/requires QCut AI/)
+		)
+	);
+	expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+	expect(renderIndependentTransition).not.toHaveBeenCalled();
+});
+
+it.each([
+	{ platform: "linux" },
+	{ platform: "win32" },
+])("keeps Lab selectors native by default on $platform", async ({
+	platform,
+}) => {
+	Object.defineProperty(process, "platform", { value: platform });
+	const selectors = stockRoutes.flatMap(({ labSelectors }) => labSelectors);
+	await expectNative({ selectors });
+	expect(renderIndependentTransition).not.toHaveBeenCalled();
+	await Promise.all(
+		stockRoutes.map(({ presetId, hostId }) =>
+			expect(
+				cli({ preset: presetId, engine: "independent" })
+			).resolves.toMatchObject({
+				data: { backend: "independent", presetId: hostId },
+			})
+		)
+	);
+	syncRendererMediaPresets({ nativeIds: [] });
+	await Promise.all(
+		optionalRoutes.map(({ presetId }) =>
+			expect(cli({ preset: presetId, engine: "independent" })).rejects.toThrow(
+				/Missing or incompatible local QCut media/
+			)
+		)
+	);
+	expect(inspectJianyingTransitionRuntime).toHaveBeenCalledTimes(
+		selectors.length
+	);
 });
