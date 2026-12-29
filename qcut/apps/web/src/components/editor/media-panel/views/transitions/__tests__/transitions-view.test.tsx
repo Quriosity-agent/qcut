@@ -337,6 +337,7 @@ describe("TransitionsView", () => {
 
 	it.each([
 		{ id: "move-left", title: "左移" },
+		{ id: "move-right", title: "右移" },
 		{ id: "page-flip", title: "翻页" },
 	])("applies $title without probing the native catalog", async ({
 		id,
