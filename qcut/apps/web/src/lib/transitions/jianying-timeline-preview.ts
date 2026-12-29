@@ -1,9 +1,12 @@
 import {
 	INDEPENDENT_TRANSITIONS,
+	isStandardTransitionAlias,
 	resolveIndependentTimelinePreset,
 } from "../../../../../electron/native-pipeline/transitions/independent-presets";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import {
+	CLIP_TRANSITION_MIN_DURATION_SECONDS,
+	CLIP_TRANSITION_MAX_DURATION_SECONDS,
 	resolveClipTransition,
 	type ClipTransition,
 	type MediaElement,
@@ -17,6 +20,11 @@ import {
 	getMediaSourcePlaybackTime,
 	getMediaTimelineDuration,
 } from "@/lib/video/video-timing";
+
+import {
+	supportsProxySourceTiming,
+	supportsTransitionProxyWindow,
+} from "./video-transition-eligibility";
 
 const LOCAL_PACKAGE_HASH_PATTERN = /^[a-f0-9]{32,64}$/;
 /** Seconds before a jianying-local transition window in which the preview
@@ -97,11 +105,7 @@ function buildTimelinePreviewSource({
 			reverse: false,
 		};
 	}
-	if (
-		mediaItem.type !== "video" ||
-		(element.speedKeyframes?.length ?? 0) > 0 ||
-		(element.freezeFrameDuration ?? 0) > 0
-	) {
+	if (mediaItem.type !== "video" || !supportsProxySourceTiming({ element })) {
 		return null;
 	}
 	const sourceAtStart = getMediaSourcePlaybackTime({
@@ -115,7 +119,7 @@ function buildTimelinePreviewSource({
 		fps,
 	});
 	const sourceDuration = Math.abs(sourceAtEnd - sourceAtStart);
-	if (sourceDuration < 1 / Math.max(1, fps)) return null;
+	if (sourceDuration * Math.max(1, fps) < 1 - 1e-8) return null;
 	return {
 		inputPath,
 		kind: "video",
@@ -249,6 +253,15 @@ export function resolveDesktopTransitionWindow({
 	if (!resolved) return null;
 	const frames = Math.round(resolved.transition.duration * previewFps);
 	if (frames < 2) return null;
+	if (
+		isStandardTransitionAlias(transition) &&
+		!supportsTransitionProxyWindow({
+			fromElement: resolved.fromElement,
+			toElement: resolved.toElement,
+			frames,
+		})
+	)
+		return null;
 	const windowStart = resolved.cutTime - Math.floor(frames / 2) / previewFps;
 	const windowEnd = resolved.cutTime + Math.ceil(frames / 2) / previewFps;
 	return {
@@ -260,6 +273,20 @@ export function resolveDesktopTransitionWindow({
 		windowStart,
 		windowEnd,
 	};
+}
+
+export function desktopOwnsTransitionPreview({
+	track,
+	transition,
+	fps,
+}: {
+	track: TimelineTrack;
+	transition: ClipTransition;
+	fps: number;
+}): boolean {
+	if (!isStandardTransitionAlias(transition))
+		return desktopPreviewIdentity(transition) !== null;
+	return resolveDesktopTransitionWindow({ track, transition, fps }) !== null;
 }
 
 export function resolveJianyingTimelinePreviewCandidate({
@@ -337,7 +364,13 @@ export function resolveJianyingTimelinePreviewCandidate({
 				...identity,
 				inputA,
 				inputB,
-				duration: roundPreviewValue({ value: frames / previewFps }),
+				// At 24 fps the minimum 0.1 s cut rounds to two frames, below the IPC duration floor.
+				duration: roundPreviewValue({
+					value: Math.min(
+						CLIP_TRANSITION_MAX_DURATION_SECONDS,
+						Math.max(CLIP_TRANSITION_MIN_DURATION_SECONDS, frames / previewFps)
+					),
+				}),
 				fps: previewFps,
 				...dimensions,
 			};
