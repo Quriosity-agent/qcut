@@ -42,6 +42,15 @@ class PrismGraphTests(MediaFixture):
         self.assertEqual(tuple(result[0, 0]), (134, 153, 177, 255))
         self.assertFalse(result[1:].any())
 
+    def test_prism_resolves_filtered_half_steps_in_normalized_space(self):
+        for base, stripe, expected in ((0, 19, 2), (255, 236, 253)):
+            with self.subTest(base=base):
+                plate = np.full((64, 64, 4), (0, 0, base, 255), np.uint8)
+                plate[:, 46, 2] = stripe
+                result = self.sample(plate, "radial-prism", amount=.25)
+                # A 20/256 texel shift produces a 1.484375-byte difference before Q4 filtering.
+                self.assertEqual(tuple(result[31, 47]), (0, 0, expected, 255))
+
     def test_prisms_retain_flat_color_on_small_targets(self):
         plate = np.full((3, 5, 4), A, np.uint8)
         for op, amount in (("spin-prism", .25), ("radial-prism", 4)):
