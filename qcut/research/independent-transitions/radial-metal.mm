@@ -63,7 +63,7 @@ bool renderPass(const Sampler& grid, Pixels a, Pixels b, Output out, float t, bo
   @autoreleasepool {
     static const RadialGPU gpu;
     const auto pipeline = iris ? gpu.iris : gpu.zoom;
-    if (!pipeline) return false;
+    if (!pipeline || !ae::supportsSharedTextures(gpu.device)) return false;
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                  width:grid.width
                                                                 height:grid.height
