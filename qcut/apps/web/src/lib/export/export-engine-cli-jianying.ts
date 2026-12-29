@@ -1,4 +1,7 @@
-import { resolveIndependentTimelinePreset } from "../../../../../electron/native-pipeline/transitions/independent-presets";
+import {
+	isStandardTransitionAlias,
+	resolveIndependentTimelinePreset,
+} from "../../../../../electron/native-pipeline/transitions/independent-presets";
 import { resolveJianyingTransition } from "../../../../../electron/jianying-transition/jianying-transition-catalog";
 import type { TimelineTrack } from "@/types/timeline";
 import type { VideoTransitionInput } from "../export-cli/types";
@@ -46,7 +49,13 @@ export function partitionJianyingTransitions({
 					? window.electronAPI?.platform
 					: undefined,
 		});
-		if (preset && isJianyingTimelineRendererAvailable()) {
+		const needsPortableTiming =
+			transition.portableTimingOnly && isStandardTransitionAlias(transition);
+		if (
+			preset &&
+			!needsPortableTiming &&
+			isJianyingTimelineRendererAvailable()
+		) {
 			jianyingTransitions.push({
 				...transition,
 				presetId: preset.nativeId,
