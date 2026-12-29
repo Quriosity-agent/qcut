@@ -1,5 +1,6 @@
 #pragma once
 
+#include "axis-raster.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -46,6 +47,7 @@ class MoveLeft {
         }
       }
     }
+    raster_.left(a, b, output, shift);
   }
 
  private:
@@ -73,6 +75,7 @@ class MoveLeft {
   std::size_t width_;
   std::size_t height_;
   std::vector<Column> columns_;
+  HorizontalRaster raster_{width_, height_};
 };
 
 }  // namespace qcut::transitions
