@@ -14,7 +14,10 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import JSZip from "jszip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installPrivateFonts } from "../jianying-font/private-font-pack";
+import {
+	installPrivateFonts,
+	privateFontPackSummary,
+} from "../jianying-font/private-font-pack";
 
 const digest = ({ value }: { value: Buffer | string }) =>
 	createHash("sha256").update(value).digest("hex");
@@ -78,6 +81,21 @@ describe("Private font installation", () => {
 		expect(await readFile(join(root, first))).toEqual(ttf);
 		expect(await readFile(join(root, second))).toEqual(otf);
 		expect(await readFile(extra, "utf8")).toEqual("mine");
+		const entries = [first, second].map((file) => ({
+			sha256: file.slice(0, 64),
+			filePaths: [join(root, file)],
+		}));
+		expect(
+			await privateFontPackSummary({ root, pack: request.pack, entries })
+		).toEqual({
+			cached: true,
+			count: 2,
+			bytes: request.pack.bytes,
+		});
+		entries[1].filePaths = [join(folder, second)];
+		expect(
+			await privateFontPackSummary({ root, pack: request.pack, entries })
+		).toMatchObject({ cached: false });
 		expect(await readdir(join(folder, "PrivateAssets"))).toEqual([
 			"JianyingFonts",
 		]);
