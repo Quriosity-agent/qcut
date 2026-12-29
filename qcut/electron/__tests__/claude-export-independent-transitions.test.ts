@@ -5,6 +5,7 @@ import path from "node:path";
 import {
 	afterEach,
 	beforeAll,
+	beforeEach,
 	describe,
 	expect,
 	it,
@@ -21,6 +22,7 @@ import { renderJianyingTimelineTransitions } from "../jianying-transition/render
 import { inspectJianyingTransitionRuntime } from "../jianying-transition/runtime-discovery";
 import {
 	MOVE_LEFT,
+	PAGE_TURN,
 	INDEPENDENT_TRANSITIONS,
 	syncRendererMediaPresets,
 } from "../native-pipeline/transitions/independent-presets";
@@ -372,6 +374,96 @@ describe.skipIf(!existsSync(ffmpeg) || !existsSync(path.join(bin, "ffprobe")))(
 			]);
 			expect(existsSync(outputPath)).toBe(false);
 		}, 60000);
+		describe.runIf(process.platform === "darwin")(
+			"standard Mac presets",
+			() => {
+				const slide = { ...lab, presetId: "move-left", duration: 1 };
+				const page = {
+					engine: "qcut",
+					presetId: "page-flip",
+					type: "page-flip",
+					easing: "linear",
+					direction: "left",
+					tuning: { intensity: 0.7 },
+					duration: 0.5,
+				} as const;
+				beforeEach(() => {
+					vi.stubGlobal(
+						"process",
+						Object.create(process, {
+							resourcesPath: { value: path.resolve(__dirname, "../resources") },
+						})
+					);
+					onTestFinished(() => {
+						vi.unstubAllGlobals();
+					});
+				});
+
+				it("decodes to the same frames as an explicit pair of lab cuts", async () => {
+					const standard = await renderCuts({ cuts: [slide, page] });
+					expect(standard.job?.status, standard.job?.error).toBe("completed");
+					expect(renderJianyingTimelineTransitions).toHaveBeenCalledTimes(1);
+					const reference = await renderCuts({
+						cuts: [
+							{ ...local, duration: slide.duration },
+							{
+								...local,
+								presetId: PAGE_TURN.nativeId,
+								packageHash: PAGE_TURN.packageHash,
+							},
+						],
+					});
+					expect(reference.job?.status, reference.job?.error).toBe("completed");
+					const [first, second] = vi.mocked(renderJianyingTimelineTransitions)
+						.mock.calls;
+					expect(first[0].request.transitions).toEqual(
+						second[0].request.transitions
+					);
+					const rgb = ({ outputPath }: { outputPath: string }) =>
+						run({
+							args: [
+								"-i",
+								outputPath,
+								"-an",
+								"-pix_fmt",
+								"rgb24",
+								"-f",
+								"rawvideo",
+								"-",
+							],
+						});
+					const frames = rgb(standard);
+					expect(frames).toHaveLength(width * height * 3 * fps * 3);
+					expect(frames.equals(rgb(reference))).toBe(true);
+					expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+				}, 60000);
+
+				it("leaves edited, keyframed and single-frame cuts in FFmpeg", async () => {
+					const { job } = await renderCuts({
+						cuts: [
+							{ ...slide, direction: "left" },
+							{
+								...page,
+								tuningKeyframes: {
+									intensity: [
+										{ id: "i", position: 0.5, value: 1, easing: "linear" },
+									],
+								},
+							},
+							{ ...page, duration: 1 / fps },
+						],
+					});
+					expect(job?.status, job?.error).toBe("completed");
+					expect(renderJianyingTimelineTransitions).not.toHaveBeenCalled();
+				}, 60000);
+
+				it("keeps standard HDR cuts on the existing export path", async () => {
+					const { job } = await renderCuts({ cuts: [slide, page], hdr: true });
+					expect(job?.status, job?.error).toBe("completed");
+					expect(renderJianyingTimelineTransitions).not.toHaveBeenCalled();
+				}, 60000);
+			}
+		);
 		it("rejects HDR before the SDR-only timeline pass", async () => {
 			const { job, outputPath } = await renderCuts({ cuts: [lab], hdr: true });
 			expect(job).toMatchObject({
