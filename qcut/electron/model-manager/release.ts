@@ -3,11 +3,20 @@ import { existsSync } from "node:fs";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
 
-const repository = "Quriosity-agent/qcut-models";
-const repoId = 1506587152;
-const apiRoot = "repos/" + repository;
-const accessMessage =
-	"Private model access unavailable. Check your connection and run gh auth login with an account that can read qcut-models.";
+const repositories = {
+	models: {
+		name: "Quriosity-agent/qcut-models",
+		id: 1506587152,
+		label: "Model",
+	},
+	fonts: { name: "Quriosity-agent/qcut-fonts", id: 1515978208, label: "Font" },
+} as const;
+
+type ReleaseSource = keyof typeof repositories;
+
+function accessMessage({ source }: { source: ReleaseSource }) {
+	return `Private asset access unavailable. Check your connection and run gh auth login with an account that can read ${repositories[source].name}.`;
+}
 const runFile = promisify(execFile);
 
 export class ModelAccessError extends Error {}
@@ -41,8 +50,10 @@ const options = () => ({
 async function metadata({
 	endpoint,
 	signal,
+	source,
 }: {
 	endpoint: string;
+	source: ReleaseSource;
 	signal?: AbortSignal;
 }): Promise<unknown> {
 	try {
@@ -55,7 +66,7 @@ async function metadata({
 	} catch {
 		signal?.throwIfAborted();
 		// gh error output can contain temporary asset URLs and authentication details.
-		throw new ModelAccessError(accessMessage);
+		throw new ModelAccessError(accessMessage({ source }));
 	}
 }
 
@@ -65,20 +76,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export async function authorizedAssetId({
 	asset,
-	query = metadata,
+	source = "models",
+	query,
 	signal,
 }: {
 	asset: ReleaseAsset;
-	query?: typeof metadata;
+	source?: ReleaseSource;
+	query?: (request: {
+		endpoint: string;
+		signal?: AbortSignal;
+	}) => Promise<unknown>;
 	signal?: AbortSignal;
 }) {
 	signal?.throwIfAborted();
-	const repo = await query({ endpoint: apiRoot, signal });
+	const { name, id, label } = repositories[source];
+	const apiRoot = "repos/" + name;
+	const lookup = query ?? ((request) => metadata({ ...request, source }));
+	const repo = await lookup({ endpoint: apiRoot, signal });
 	signal?.throwIfAborted();
 	if (
 		!isRecord(repo) ||
-		repo.id !== repoId ||
-		repo.full_name !== repository ||
+		repo.id !== id ||
+		repo.full_name !== name ||
 		repo.visibility !== "private" ||
 		repo.private !== true ||
 		repo.fork !== false ||
@@ -86,10 +105,10 @@ export async function authorizedAssetId({
 		repo.permissions.pull !== true
 	) {
 		throw new ModelAccessError(
-			"Model repository identity, private visibility or read permission check failed."
+			`${label} repository identity, private visibility or read permission check failed.`
 		);
 	}
-	const release = await query({
+	const release = await lookup({
 		signal,
 		endpoint: apiRoot + "/releases/tags/" + encodeURIComponent(asset.tag),
 	});
@@ -100,7 +119,7 @@ export async function authorizedAssetId({
 		release.tag_name !== asset.tag ||
 		!Array.isArray(release.assets)
 	)
-		throw new Error("Model release is unavailable.");
+		throw new Error(`${label} release is unavailable.`);
 	const matches: unknown[] = release.assets.filter(
 		(row: unknown) => isRecord(row) && row.name === asset.name
 	);
@@ -115,7 +134,7 @@ export async function authorizedAssetId({
 		row.size !== asset.bytes ||
 		row.digest !== "sha256:" + asset.sha256
 	) {
-		throw new Error("Model release asset does not match the registry.");
+		throw new Error(`${label} release asset does not match the registry.`);
 	}
 	return row.id;
 }
@@ -123,11 +142,13 @@ export async function authorizedAssetId({
 export async function downloadAsset({
 	asset,
 	signal,
+	source = "models",
 }: {
 	asset: ReleaseAsset;
+	source?: ReleaseSource;
 	signal?: AbortSignal;
 }) {
-	const id = await authorizedAssetId({ asset, signal });
+	const id = await authorizedAssetId({ asset, signal, source });
 	signal?.throwIfAborted();
 	const child = spawn(
 		githubCLI(),
@@ -137,7 +158,7 @@ export async function downloadAsset({
 			"github.com",
 			"-H",
 			"Accept: application/octet-stream",
-			apiRoot + "/releases/assets/" + id,
+			`repos/${repositories[source].name}/releases/assets/${id}`,
 		],
 		{
 			...options(),
@@ -153,7 +174,8 @@ export async function downloadAsset({
 	async function* bytes() {
 		try {
 			for await (const chunk of child.stdout) yield chunk;
-			if (!(await completed)) throw new ModelAccessError(accessMessage);
+			if (!(await completed))
+				throw new ModelAccessError(accessMessage({ source }));
 		} finally {
 			if (child.exitCode === null && !child.killed) child.kill();
 		}
