@@ -19,6 +19,8 @@ import {
 	filterTransitionPresets,
 	getClipTransitionPresetConfig,
 	transitionPresets,
+	getTransitionPresetById,
+	withDesktopDefaults,
 	type ClipTransitionPresetConfig,
 	type TransitionCategory,
 	type TransitionPreset,
@@ -243,16 +245,18 @@ export function TransitionsView() {
 				mediaItem: fromMedia,
 			}),
 			maxDuration: applyState.maxDuration,
-			presets: transitionPresets.filter((preset) => {
-				if (!getClipTransitionPresetConfig({ preset })) return false;
-				return resolvePresetResource({
-					preset,
-					runtimeByAssetKey,
-					online,
-					localRuntimeChecking: jianyingRuntime.checking,
-					localAvailableIds: jianyingRuntime.availableIds,
-				}).state.available;
-			}),
+			presets: transitionPresets
+				.filter((preset) => {
+					if (!getClipTransitionPresetConfig({ preset })) return false;
+					return resolvePresetResource({
+						preset,
+						runtimeByAssetKey,
+						online,
+						localRuntimeChecking: jianyingRuntime.checking,
+						localAvailableIds: jianyingRuntime.availableIds,
+					}).state.available;
+				})
+				.map((preset) => withDesktopDefaults({ preset })),
 			toDuration: getTimelineElementDuration({ element: toElement, fps }),
 			toName: buildTransitionContentText({
 				fallbackName: toElement.name,
@@ -498,9 +502,9 @@ export function TransitionsView() {
 							</div>
 							<div className="flex gap-1.5 overflow-x-auto pb-0.5">
 								{recommendations.map((recommendation) => {
-									const preset = transitionPresets.find(
-										(candidate) => candidate.id === recommendation.presetId
-									);
+									const preset = getTransitionPresetById({
+										presetId: recommendation.presetId,
+									});
 									if (!preset) return null;
 									const applyRecommendation = () => {
 										handleApply({
