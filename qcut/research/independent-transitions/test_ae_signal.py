@@ -114,6 +114,19 @@ class SignalFilterTests(MediaFixture):
                 result = self.render(width=size[0], height=size[1], n=5)
                 self.assertEqual(result, [A, B, (72, 44, 128, 255), (72, 44, 128, 255), B])
 
+    def test_fringe_compares_rgb_differences_on_equal_slopes(self):
+        from PIL import Image
+
+        Image.new("RGB", (512, 512)).save(self.lut)
+        self.recipe["graph"] = [dict(id="edge", op="analog-signal", strength=0)]
+        self.build()
+        frame = np.full((180, 180, 4), 255, np.uint8)
+        frame[:, :, :3] = np.where(np.arange(180)[:, None] // 8 % 2, 210, 40)
+        output = self.render_frames(frame, frame, n=3)
+        np.testing.assert_array_equal(
+            output[1, 90, 7:10, :3], [[89, 69, 97], [162, 137, 172], [200, 174, 209]]
+        )
+
     def test_analog_edges_respond_to_signal_strength(self):
         from PIL import Image
 
