@@ -158,9 +158,7 @@ export function acquireVisionMask(sampling: Sampling) {
 	const key = portrait ? portraitKey(sampling) : undefined;
 	const worker =
 		(key && claimPortraitWorker(key)) ||
-		startSkinWorker(
-			portrait ? { ...sampling, effectProtocol: true } : sampling
-		);
+		startSkinWorker({ ...sampling, effectProtocol: true });
 
 	return {
 		render: worker.render,
