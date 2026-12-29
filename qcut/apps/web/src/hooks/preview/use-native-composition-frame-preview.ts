@@ -366,6 +366,7 @@ export function useNativeCompositionFramePreview({
 			try {
 				const frameTracks = selectNativePreviewTracks({
 					tracks,
+					mediaItems,
 					timelineTime,
 					fps,
 				});
