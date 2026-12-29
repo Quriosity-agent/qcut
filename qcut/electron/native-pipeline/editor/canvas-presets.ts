@@ -27,6 +27,13 @@ export const DEFAULT_CANVAS_PRESETS: readonly CanvasPresetMirror[] = [
 		width: 1920,
 	},
 	{ group: "landscape", height: 1080, name: "4:3", width: 1440 },
+	{
+		aliases: ["7:3"],
+		group: "landscape",
+		height: 1080,
+		name: "21:9",
+		width: 2520,
+	},
 	{ group: "landscape", height: 816, name: "2.35:1", width: 1920 },
 	{ group: "landscape", height: 960, name: "2:1", width: 1920 },
 	{ group: "landscape", height: 1038, name: "1.85:1", width: 1920 },
