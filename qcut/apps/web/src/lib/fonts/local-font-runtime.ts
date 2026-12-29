@@ -74,7 +74,14 @@ async function readLocalFontBytes({
 }) {
 	const api = privateFontAPI();
 	if (!api) throw new Error("字体实验室仅在 QCut 桌面版中可用");
-	const loaded = await api.load({ fontId: asset.assetId });
+	const loaded = await api
+		.load({ fontId: asset.assetId })
+		.catch((cause: unknown) => {
+			throw new Error(
+				`无法加载字体「${asset.fullName}」。请在字体实验室安装私有字体或恢复项目原字体后重试。`,
+				{ cause }
+			);
+		});
 	if (
 		loaded.font.fontId !== asset.assetId ||
 		loaded.font.cssFamily !== asset.cssFamily
@@ -166,17 +173,28 @@ export async function ensureTextElementLocalFontLoaded({
 
 export async function ensureTimelineLocalFontsLoaded({
 	tracks,
+	visibleOnly = false,
 }: {
 	tracks: TimelineTrack[];
+	visibleOnly?: boolean;
 }) {
 	const assets = new Map<string, TextFontAssetReference>();
 	for (const track of tracks) {
+		if (visibleOnly && track.hidden) continue;
 		for (const element of track.elements) {
 			if (element.type !== "text") continue;
+			if (
+				visibleOnly &&
+				(element.hidden ||
+					element.jianyingTextStyle ||
+					!element.content?.trim() ||
+					element.duration <= (element.trimStart ?? 0) + (element.trimEnd ?? 0))
+			)
+				continue;
 			const asset = resolveLocalFontAssetReference({
 				value: element.fontAsset,
 			});
-			if (asset) assets.set(asset.assetId, asset);
+			if (asset) assets.set(getFontCacheKey({ asset }), asset);
 		}
 	}
 	return Promise.all(
