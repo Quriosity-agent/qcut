@@ -88,6 +88,7 @@ export function resolveIndependentTimelinePreset({
 	easing,
 	tuning,
 	tuningKeyframes,
+	portableTimingOnly,
 	maskShape,
 }: {
 	platform?: string;
@@ -99,6 +100,7 @@ export function resolveIndependentTimelinePreset({
 	easing?: string;
 	tuning?: { intensity?: number; frequency?: number; tint?: string };
 	tuningKeyframes?: unknown;
+	portableTimingOnly?: boolean;
 	maskShape?: string;
 }): IndependentPreset | undefined {
 	const labSlide = presetId === "lab-quint-move-left";
@@ -107,6 +109,7 @@ export function resolveIndependentTimelinePreset({
 		const sourceLabSlide = labSlide && platform === undefined;
 		if (platform !== "darwin" && !sourceLabSlide) return undefined;
 		if (
+			(!labSlide && portableTimingOnly) ||
 			(engine !== undefined && engine !== "qcut") ||
 			packageHash !== undefined ||
 			maskShape !== undefined ||
