@@ -15,33 +15,40 @@ function detectElectron(): boolean {
 	return typeof window !== "undefined" && !!window.electronAPI?.isElectron;
 }
 
-async function loadTransitionIds({
-	listIds,
-}: {
-	listIds: () => Promise<string[]>;
-}) {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	try {
-		const timeout = new Promise<string[]>((resolve) => {
-			timer = setTimeout(() => resolve([]), 1000);
-		});
-		const ids = await Promise.race([listIds(), timeout]);
-		return Array.isArray(ids) ? ids : [];
-	} catch {
-		return [];
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
 async function syncDesktopTransitions() {
 	if (window.electronAPI?.platform !== "darwin") return;
 	const listIds = window.electronAPI.jianyingTransitions?.listIndependentIds;
-	const [{ syncRendererMediaPresets }, nativeIds] = await Promise.all([
-		import("../../../electron/native-pipeline/transitions/independent-presets"),
-		listIds ? loadTransitionIds({ listIds }) : [],
-	]);
-	syncRendererMediaPresets({ nativeIds });
+	const presets = await import(
+		"../../../electron/native-pipeline/transitions/independent-presets"
+	);
+	presets.syncRendererMediaPresets({ nativeIds: [] });
+	if (!listIds) return;
+	const initial = presets.INDEPENDENT_TRANSITIONS;
+
+	const verify = async () => {
+		try {
+			const nativeIds = await listIds("verify-standard");
+			// A late startup response must not replace a newer full Lab inspection.
+			if (
+				presets.INDEPENDENT_TRANSITIONS === initial &&
+				Array.isArray(nativeIds)
+			) {
+				presets.syncRendererMediaPresets({ nativeIds });
+			}
+		} catch {
+			// The portable catalog stays usable if the host is unavailable.
+		}
+	};
+
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		const deadline = new Promise<void>((resolve) => {
+			timer = setTimeout(resolve, 1000);
+		});
+		await Promise.race([verify(), deadline]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**
