@@ -17,6 +17,23 @@ class GraphTests(MediaFixture):
         self.recipe.pop("base")
         self.recipe["graph"] = [dict(id="result", op="blend")]
 
+    def test_gaussian_resize_resolves_half_steps_toward_midgray(self):
+        self.recipe["graph"] = [dict(id="blur", op="gaussian-blur", inputs=["A"], amount=.02)]
+        self.build()
+        # A sub-texel radius isolates both RGBA8 camera passes.
+        pixels = np.full((2, 2, 4), (0, 130, 254, 255), np.uint8)
+        pixels[:, 1, :3] += 1
+        result = self.render_frames(pixels, pixels, n=3)[1]
+        self.assertTrue((result == (1, 130, 254, 255)).all())
+
+        ramp = np.full((2, 8, 4), 255, np.uint8)
+        ramp[:, :, :3] = np.repeat([0, 2, 128, 130], 2)[None, :, None]
+        for image in (ramp, ramp.transpose(1, 0, 2)):
+            result = self.render_frames(image, image, n=3)[1]
+            line = result[0, :, 0] if image.shape[0] == 2 else result[:, 0, 0]
+            np.testing.assert_array_equal(line, [0, 1, 2, 34, 97, 128, 129, 130])
+            self.assertTrue((result[:, :, 3] == 255).all())
+
     def test_catalog_graphs_render_with_generated_media(self):
         from ae_video_clock import VideoClock
         from import_ae_media import CATALOG
