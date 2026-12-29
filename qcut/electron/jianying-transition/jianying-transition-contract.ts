@@ -140,7 +140,7 @@ export interface JianyingTimelineRenderResult {
 }
 
 export interface JianyingTransitionAPI {
-	listIndependentIds?: () => Promise<string[]>;
+	listIndependentIds?: (mode?: "verify-standard") => Promise<string[]>;
 	inspect: () => Promise<JianyingTransitionRuntimeStatus>;
 	preview: (
 		request: JianyingTransitionPreviewRequest
