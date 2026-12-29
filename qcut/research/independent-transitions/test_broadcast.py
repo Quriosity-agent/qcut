@@ -31,6 +31,21 @@ class BroadcastTests(MediaFixture):
         self.assertNotEqual(frames[28][1], 91)
         self.assertNotEqual(frames[1], A)
 
+    def test_lines_uses_scanline_phase_and_normalized_yuv(self):
+        self.configure("tv-lines", 15)
+        for number in (0, *range(2, 16)):
+            self.plate(f"AmazingFeature/seq/11/11_{number:05d}.png", A)
+        self.build()
+        source = np.full((32, 320, 4), (0, 0, 0, 255), dtype=np.uint8)
+        source[:, 1::2, :3] = 255
+        source[0, 0, :3] = 35
+        frames = self.render_frames(source, source, preset="seq-unit", n=40)
+        # The first row samples the clamped border. Red lands just above 10.5.
+        self.assertEqual(tuple(frames[1, 0, 2]), (11, 10, 11, 255))
+        # Row 23 resolves the two scanline phases onto adjacent vertical stripes.
+        self.assertEqual(tuple(frames[1, 23, 34]), (40, 40, 40, 255))
+        self.assertEqual(tuple(frames[1, 23, 35]), (215, 215, 215, 255))
+
     def test_lines_half_alpha_plate_uses_left_backing_after_cut(self):
         self.configure("tv-lines", 15)
         for number in (0, *range(2, 16)):
