@@ -108,24 +108,54 @@ bun --silent run qcut transition render --engine independent --preset ae-bounce-
 
 ## 普通面板与转场实验室的对照
 
-在 macOS 桌面版，普通面板的下列默认预设复用对应实验室条目的 QCut C++ 实现。工程保留原预设 ID。面板卡片、时间线预览和导出按同一对目录 ID 与版本哈希选择渲染器。主进程沿用实验室的 IPC 通道，实际渲染由 `qcut-transition-host` 完成。
+在 macOS 桌面版，以下普通预设的默认效果使用转场实验室对应的 QCut C++ 实现。普通面板保留工程中的预设 ID，卡片预览、时间线预览与导出按实验室资源 ID 和版本哈希选择渲染器。渲染由 `qcut-transition-host` 完成。IPC 和目录中的 `jianying-local` 前缀沿用原来的命名。
 
-| 普通预设 | 实验室资源 ID | 独立 CLI | 匹配条件 |
-| --- | --- | --- | --- |
-| 左移 `move-left` | `6726711499676455435` | `move-left` | `push`、`right`、`easeInOutQuint` |
-| 右移 `move-right` | `6726711296063967748` | `move-right` | `push`、`left`、`easeInOutQuint` |
-| 翻页 `page-flip` | `6747979085894390279` | `page-turn` | `page-flip`、`left`、`linear`、强度 0.7 |
+| 效果 | 普通预设 | 实验室资源 ID | 独立 CLI 预设 | 默认秒数 | 条件 |
+| --- | --- | --- | --- | ---: | --- |
+| 叠化 | `dissolve` | `6724845717472416269` | `dissolve` | 0.5 | 内置 |
+| 变焦模糊 | `zoom-blur` | `7631878526341319979` | `lens-rush` | 2 | 需 Metal |
+| 翻页 | `page-flip` | `6747979085894390279` | `page-turn` | 0.5 | 内置 |
+| 左移 | `move-left` | `6726711499676455435` | `move-left` | 1 | 内置 |
+| 右移 | `move-right` | `6726711296063967748` | `move-right` | 1 | 内置 |
+| 叠化拉近 | `dissolve-zoom-in` | `7602154462643375402` | `dolly-fade` | 2 | 需 Metal |
+| 叠加 | `additive-overlay` | `6914112332205396488` | `overlay` | 1 | 内置 |
+| 放射 | `radial-burst` | `6724239584663704071` | `radial-zoom` | 1 | 内置 |
+| 抖动放大 | `shake-zoom` | `7260415521852494397` | `shake-zoom` | 0.8 | 需 Metal |
+| 回忆下滑 | `memory-slide-down` | `7309840407406318117` | `ae-memory-slide` | 1 | 本地素材 |
+| 扫光 | `light-sweep` | `7106765945305043463` | `seq-light-sweep` | 0.5 | 本地素材 |
+| 方块重组 | `mosaic-shuffle` | `7571680911138262298` | `camera-rebuild` | 2 | 内置 |
+| 圆形遮罩 II | `circle-expand` | `6724850215364334083` | `circle-mask-in` | 1 | 内置 |
+| 百叶窗 | `blinds-sweep` | `6789847331060584974` | `seq-blind-wipe` | 0.5 | 本地素材 |
+| 开幕 | `curtain-open` | `6750893890712113677` | `stage-open` | 0.5 | 内置 |
+| 对折展开 | `fold-unfold` | `7545797328058338586` | `book-unfold` | 2 | 内置 |
 
-左右移动的方向字段记录新画面从哪一侧进入。例如，右移时新画面从左侧进入。可以调整时长。改变方向、缓动、强度、色调、频率，或加上蒙版和参数关键帧后，普通预设保留原有渲染路径。变速曲线、定格和每侧不足一帧的输入也保留原路径。独立渲染只处理一次切点，避免和 FFmpeg 的 `xfade` 重叠。其他平台保留原行为。显式指定实验室资源时仍校验版本。
+### 如何选择渲染路径
 
-在 macOS 上可用以下命令核对翻页。第一条只需 QCut，第二条需要本机已授权的原生参考环境。两条命令都只生成静音视频。参考端使用原生包完整 ID，避免同名预设混淆。
+- 启动时先请宿主检查这组预设。首屏最多等待一秒，超时后继续加载。迟到的检查结果可以启用可选项，但不能覆盖更新的实验室完整检查。只有三款需要另行安装已授权的本地素材，路径规则见[打包与本地素材](#打包与本地素材)。素材和私有渲染库均不随这组代码提交。
+- 普通预设仅在配置与 `standard-transition-bindings.ts` 的默认值相符、对应实现可用时复用实验室效果。新建转场采用表中时长。已有工程的时长与用户修改的时长保留。左右移动的方向字段表示新画面从哪一侧进入，例如右移时新画面从左侧进入。
+- 自定义方向、缓动、强度、色调、频率、蒙版和参数关键帧继续走原路径。变速曲线、定格和任意一侧不足一帧的源窗口也走原路径。桌面导出先按项目帧率规范化时长，再按实际导出帧率判断源窗口。奇数窗口把多出的一帧分给后段。
+- 时间线桌面代理需要两侧都能建立有效输入。缺少本地路径的普通转场仍由基础预览处理。已交给代理的切点从基础预览中移除，避免重复叠加。显式选择的实验室条目仍校验包版本。
+- 非 macOS 编辑器保留原有路径。以上匹配只覆盖表内普通预设，不会自动替换其他同名效果。
+
+### 命令行验证
+
+在 `qcut/` 下运行。显式指定 `independent` 可以避免请求剪映私有引擎。最后一条仅用于有本机原生参考环境的对照测试。命令输出为静音视频。
 
 ```bash
-qcut transition render --engine independent --preset 翻页 --input-a a.mp4 --input-b b.mp4 --output qcut-page.mp4 --json
-qcut transition render --engine jianying-local --preset jianying-local-6747979085894390279 --input-a a.mp4 --input-b b.mp4 --output native-page.mp4 --json
+bun --silent run qcut transition doctor --engine independent --json
+bun --silent run qcut transition render --engine independent --preset page-turn --input-a a.mp4 --input-b b.mp4 --output qcut-page.mp4 --json
+bun --silent run qcut transition render --engine jianying-local --preset jianying-local-6747979085894390279 --input-a a.mp4 --input-b b.mp4 --output native-page.mp4 --json
 ```
 
-本次在 Apple 芯片 Mac 上用照片与实拍片段、两段连续运动视频分别测试，含 1920×1080 和 1080×1920 输出。对照 14 个四秒样本，普通面板与实验室的 282 帧转场预览相同，14 对完整 MP4 逐字节相同。右移用横竖屏各一组 24 fps 实拍视频，默认时长均为 1 秒。右移对齐前，转场窗口的 RGB 平均绝对误差分别为 2.98 和 2.50 级，对齐后均为 0。对照实验室时两条路径都跑 QCut。另用原生桥接程序处理完全相同的 RGBA 输入，RGB 平均绝对误差小于 0.03 级（满量程 255）。高清翻页卷边有个别像素的透明度明显不同。编码后的结果还受预合成、色彩转换和压缩影响。该对照只覆盖表内三款的默认参数。
+macOS 自动模式可用普通预设 ID、中文目录名、数字资源 ID 或完整实验室 ID 调用表内效果。命令行指定本地素材但文件缺失、格式错误或版本不兼容时会报错。自检通过表示宿主能够渲染小尺寸探测帧，不代表整条视频已逐帧对齐。
+
+### 对照结果与范围
+
+在 Apple 芯片 Mac 上对 16 款默认预设分别测试。每个四秒样本由两段实拍视频组成。对照 QCut 两个面板时，测试环境禁用了剪映桥接和私有运行时。
+
+- 在 480 × 270、24 fps 样本中，上一轮已对齐左移、右移、翻页，其余 13 款有差异。本轮 16 对完整 MP4 的 SHA-256 均相同，逐帧解码比较 1,536 帧，其中 415 帧位于转场区间。
+- 在 1920 × 1080 与 1080 × 1920、30 fps 的桌面测试中，32 对导出逐字节相同。在转场的四分之一、中点、四分之三、回跳中点各截一帧，共 128 对预览画面区域一致。预览代理长边为 1280 像素，导出使用项目分辨率。
+- 另用本机原生桥接程序和独立宿主读取相同的 RGBA 输入。横竖屏样本中，圆形遮罩 II 逐像素相同，翻页的 RGB 和 Alpha 通道最大误差均为 1（满量程 255）。方块重组、对折展开等仍有局部轮廓误差。这组测量独立于 QCut 两个面板之间的对照，不能将面板一致性推广为与原生完全相同。
 
 ## 在桌面工程中运行
 
