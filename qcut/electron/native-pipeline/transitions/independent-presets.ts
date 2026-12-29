@@ -65,6 +65,7 @@ export function syncRendererMediaPresets({
 
 export function resolveIndependentPreset({ value }: { value: string }) {
 	if (value === "lab-quint-move-left") return MOVE_LEFT;
+	if (value === "page-flip") return PAGE_TURN;
 	return INDEPENDENT_TRANSITIONS.find(
 		(preset) =>
 			value === preset.id ||
@@ -81,6 +82,9 @@ export function resolveIndependentTimelinePreset({
 	type,
 	direction,
 	easing,
+	tuning,
+	tuningKeyframes,
+	maskShape,
 }: {
 	platform?: string;
 	presetId: string;
@@ -89,17 +93,41 @@ export function resolveIndependentTimelinePreset({
 	type?: string;
 	direction?: string;
 	easing?: string;
+	tuning?: { intensity?: number; frequency?: number; tint?: string };
+	tuningKeyframes?: unknown;
+	maskShape?: string;
 }): IndependentPreset | undefined {
-	if (
-		presetId === "lab-quint-move-left" &&
-		// Only macOS packages currently ship the C++ host. Preserve portable QCut jobs elsewhere.
-		(!platform || platform === "darwin") &&
-		(!engine || engine === "qcut") &&
-		type === "push" &&
-		direction === "right" &&
-		easing === "easeInOutQuint"
-	)
-		return MOVE_LEFT;
+	const labSlide = presetId === "lab-quint-move-left";
+	if (labSlide || presetId === MOVE_LEFT.id || presetId === "page-flip") {
+		// The packaged C++ host is macOS-only. Keep the lab slide available to source builds.
+		const sourceLabSlide = labSlide && platform === undefined;
+		if (platform !== "darwin" && !sourceLabSlide) return undefined;
+		if (
+			(engine !== undefined && engine !== "qcut") ||
+			packageHash !== undefined ||
+			maskShape !== undefined ||
+			tuningKeyframes !== undefined ||
+			tuning?.tint !== undefined ||
+			tuning?.frequency !== undefined
+		) {
+			return undefined;
+		}
+
+		if (presetId === "page-flip") {
+			return type === "page-flip" &&
+				direction === "left" &&
+				easing === "linear" &&
+				tuning?.intensity === 0.7
+				? PAGE_TURN
+				: undefined;
+		}
+		return type === "push" &&
+			direction === "right" &&
+			easing === "easeInOutQuint" &&
+			tuning?.intensity === undefined
+			? MOVE_LEFT
+			: undefined;
+	}
 	if (engine && engine !== "jianying-local") return undefined;
 	const preset = INDEPENDENT_TRANSITIONS.find(
 		(item) => item.nativeId === presetId
