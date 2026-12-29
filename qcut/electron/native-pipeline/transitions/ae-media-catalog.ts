@@ -138,6 +138,13 @@ for (const { id, mode } of sequences) {
 		mediaPreviewVersions.set(id, "filtered-plate-v1");
 }
 
+for (const { id, graph } of recipes) {
+	if (graph?.some(({ op }) => op === "gaussian-blur"))
+		mediaPreviewVersions.set(id, "gaussian-grid-v1");
+	if (graph?.some(({ op }) => op === "split-slide"))
+		mediaPreviewVersions.set(id, "slide-chain-v1");
+}
+
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	if (!id) return id;
 	const version = hostPreviewVersions.get(id);
