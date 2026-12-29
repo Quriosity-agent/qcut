@@ -22,6 +22,30 @@ class SequencePipelineTests(MediaFixture):
             for i, color in enumerate(colors):
                 Image.new("RGBA", (3, 2), color).save(folder / f"{name}_{i}.png")
 
+    def test_sweep_filters_three_plates_before_compositing_and_holds_endpoints(self):
+        from PIL import Image
+
+        black = (0, 0, 0, 255)
+        self.create("sweep", {
+            "mask": [black] * 14 + [(255, 0, 0, 255)] * 15,
+            "new1": [WHITE] * 21 + [(0, 255, 255, 255)] * 8,
+            "new2": [black] * 21 + [(7, 20, 100, 255)] * 8,
+        })
+        ramp = np.full((2, 3, 4), black, dtype=np.uint8)
+        ramp[:, -1] = (1, 3, 5, 255)
+        Image.fromarray(ramp).save(self.resource.parent / "seq" / "new2" / "new2_7.png")
+        self.build()
+        left = np.full((8, 16, 4), black, dtype=np.uint8)
+        right = np.full_like(left, (60, 80, 200, 255))
+        result = self.render_frames(left, right, preset="seq-unit", n=5)
+        np.testing.assert_array_equal(result[0], left)
+        np.testing.assert_array_equal(result[-1], right)
+        # The red tap is 15/32 of a byte. Filtering rounds it to 1/2 before normalization.
+        self.assertEqual(tuple(result[1, 0, 10]), (1, 1, 2, 255))
+        self.assertEqual(tuple(result[1, 0, 0]), black)
+        np.testing.assert_array_equal(result[2], right)
+        self.assertEqual(tuple(result[3, 0, 0]), (7, 100, 255, 255))
+
     def test_flow_uses_red_not_alpha_and_seeks_against_37_intervals(self):
         self.create("flow-light", {
             "mask1": [WHITE] * 18 + [(0, 255, 0, 255)] * 20,
