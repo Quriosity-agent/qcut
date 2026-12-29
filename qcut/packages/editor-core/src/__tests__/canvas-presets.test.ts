@@ -19,7 +19,8 @@ describe("findBestCanvasPreset", () => {
 		["2:1 univisium", 2000 / 1000, { width: 1920, height: 960 }],
 		["1.85:1 flat", 1998 / 1080, { width: 1920, height: 1038 }],
 		["iPhone 9:19.5 panel", 1170 / 2532, { width: 1080, height: 2340 }],
-		["21:9 ultrawide", 21 / 9, { width: 1920, height: 816 }],
+		["21:9 ultrawide", 1470 / 630, { width: 2520, height: 1080 }],
+		["2.35:1 scope", 2.35, { width: 1920, height: 816 }],
 	])("snaps %s to the catalog", (_label, ratio, expected) => {
 		expect(findBestCanvasPreset({ aspectRatio: ratio })).toEqual(expected);
 	});
@@ -71,6 +72,7 @@ describe("findCanvasPresetByName", () => {
 	});
 
 	it("accepts aliases, fullwidth colons and stray whitespace", () => {
+		expect(findCanvasPresetByName({ name: "7:3" })?.name).toBe("21:9");
 		const phone = findCanvasPresetByName({ name: "9:19.5" });
 		expect(findCanvasPresetByName({ name: "5.8寸" })).toBe(phone);
 		expect(findCanvasPresetByName({ name: "5.8-inch" })).toBe(phone);
