@@ -335,6 +335,35 @@ describe("TransitionsView", () => {
 		}
 	});
 
+	it.each([
+		{ id: "move-left", title: "左移" },
+		{ id: "page-flip", title: "翻页" },
+	])("applies $title without probing the native catalog", async ({
+		id,
+		title,
+	}) => {
+		const restoreRuntime = installReadyJianyingRuntime();
+		previewFixtures.visiblePresetIds.add(id);
+		selectAdjacentClips();
+		try {
+			const inspect = window.electronAPI?.jianyingTransitions?.inspect;
+			render(<TransitionsView />);
+			const card = within(screen.getByTestId(`transition-card-${id}`));
+			fireEvent.click(card.getByRole("button", { name: `应用${title}` }));
+			const track = useTimelineStore
+				.getState()
+				.tracks.find((entry) => entry.id === "track-1");
+			expect(track?.transitions).toMatchObject([
+				{ presetId: id, engine: "qcut" },
+			]);
+			expect(inspect).not.toHaveBeenCalled();
+			selectCategory({ name: "转场实验室" });
+			await waitFor(() => expect(inspect).toHaveBeenCalledTimes(1));
+		} finally {
+			restoreRuntime();
+		}
+	});
+
 	it("keeps local Jianying transitions in the lab with accurate source counts", async () => {
 		const restoreRuntime = installReadyJianyingRuntime();
 		// Model a finite viewport; the source counts still use the full catalog.
