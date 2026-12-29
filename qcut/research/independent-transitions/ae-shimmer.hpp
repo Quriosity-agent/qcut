@@ -2,6 +2,7 @@
 
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -11,14 +12,17 @@ struct Shimmer {
     const float center = 1 / std::pow(std::max(1e-5f, bend), .57f) - 1;
     const float radius = std::sqrt(center * center + .25f);
     const float aspect = float(image.width) / image.height;
+    // The bow's input quad is slightly inset before the nonlinear warp.
+    constexpr float span = .99979f;
     parallelPass(image, out, [&](float x, float y, std::size_t) {
-      const float t = y / image.height - .5f;
+      const float s = (x / image.width - .5f) * span;
+      const float t = (y / image.height - .5f) * span;
       const float arc = std::sqrt(radius * radius - t * t) - center;
       const float width = std::max(1e-5f, 1 + std::copysign(aspect, amount) * arc);
-      const float u = (reversed ? 1 - x / image.width : x / image.width) / width;
+      const float u = (.5f + (reversed ? -s : s)) / width;
       const float v = std::abs(2 * std::abs(t) - .5f);
       const float pull = bend * u * (.25f - 2 * v * v * v);
-      return texture(image, source, {reversed ? 1 - u : u, .5f + t * (1 - pull)});
+      return samplePlate(image, source, {reversed ? 1 - u : u, .5f + t * (1 - pull)});
     });
   }
 
@@ -67,9 +71,80 @@ struct Shimmer {
   }
 
  private:
-  static Field smooth(const Sampler& image, const Sampler& size, Pixels height, float blur) {
+  // Glint samples round to 1/16 byte before Gaussian accumulation. Merging taps
+  // loses this phase and overstates the gradient on bright, fast-moving water.
+  static Field glintHeight(const Sampler& size, Pixels height,
+                           const Sampler& small, float blur) {
+    constexpr int radius = 50;
+    constexpr float sigma = 25;
+    constexpr int count = radius * 2 + 1;
+    std::array<float, count> taps;
+    float norm = 0;
+    for (int k = 0; k < count; ++k) {
+      const int i = k - radius;
+      taps[k] = std::exp(-.5f * i * i / (sigma * sigma));
+      norm += taps[k];
+    }
+    const int w = int(small.width), h = int(small.height);
+    Field horizontal(w, h), vertical(w, h);
+    std::vector<std::array<float, count>> columns(w);
+    // Both passes use the reduced viewport, including its integer aspect ratio.
+    const float dy = blur * std::min(w, h) / 720;
+    const float dx = dy * size.width / w;
+    for (int i = 0; i < w; ++i) {
+      const float x = (i + .5f) * size.width / w;
+      for (int k = 0; k < count; ++k)
+        columns[i][k] = texel(x + (k - radius) * dx, int(size.width));
+    }
+    parallelRows<8192>(small, [&](int start, int end) {
+      std::vector<float> row(size.width + 1);
+      for (int j = start; j < end; ++j) {
+        const float y = texel((j + .5f) * size.height / h, int(size.height));
+        const auto top = std::size_t(y) * size.width;
+        const auto bottom = std::min(top + size.width, size.width * (size.height - 1));
+        for (std::size_t i = 0; i < size.width; ++i) {
+          const float a = height[(top + i) * 4], b = height[(bottom + i) * 4];
+          row[i] = a + (b - a) * (y - int(y));
+        }
+        row.back() = row[size.width - 1];
+        for (int i = 0; i < w; ++i) {
+          float sum = 0;
+          for (int k = 0; k < count; ++k) {
+            const float x = columns[i][k];
+            const int left = int(x);
+            const float value = row[left] + (row[left + 1] - row[left]) * (x - left);
+            sum += taps[k] * rgba8::filteredByte(value);
+          }
+          horizontal.values[j * w + i] = sum / norm;
+        }
+      }
+    });
+    parallelRows<8192>(small, [&](int start, int end) {
+      for (int j = start; j < end; ++j) {
+        auto* out = vertical.values.data() + j * w;
+        for (int k = 0; k < count; ++k) {
+          const float y = texel(j + .5f + (k - radius) * dy, h);
+          const int top = int(y) * w, bottom = std::min(top + w, (h - 1) * w);
+          const float t = y - int(y);
+          for (int i = 0; i < w; ++i) {
+            const float a = horizontal.values[top + i], b = horizontal.values[bottom + i];
+            const float high = std::floor(a) + (std::floor(b) - std::floor(a)) * t;
+            const float filtered = a + (b - a) * t + (rgba8::filteredByte(high) - high);
+            out[i] += taps[k] * filtered;
+          }
+        }
+        for (int i = 0; i < w; ++i) out[i] /= norm;
+      }
+    });
+    return vertical;
+  }
+
+  static Field smooth(const Sampler& image, const Sampler& size, Pixels height,
+                      float blur, bool sequence) {
     const int w = std::max(1, int(image.width / 4)), h = std::max(1, int(image.height / 4));
     const Sampler small(w, h);
+    if (sequence) return glintHeight(size, height, small, blur);
+    blur = blur * std::min(image.width, image.height) / 720;
     Field xPass(w, h), yPass(w, h);
     struct Kernel {
       int origin;
@@ -113,13 +188,15 @@ struct Shimmer {
   }
 
  public:
+  enum class Height { Direct, Sequence };
+
+  template<Height input = Height::Direct>
   static void refract(const Sampler& image, Pixels source, Pixels height, Pixels light,
                       Output out, float intensity, const Sampler& fieldSize,
                       float blur = .7f, float gradient = 2) {
     const float span = std::max(image.width, image.height);
-    const float shortSide = std::min(image.width, image.height);
     const float reach = span * gradient / 720;
-    const auto yPass = smooth(image, fieldSize, height, blur * shortSide / 720);
+    const auto yPass = smooth(image, fieldSize, height, blur, input == Height::Sequence);
     parallelPass(image, out, [&](float x, float y, std::size_t i) {
       const float u = x / image.width, v = y / image.height;
       const float gain = 10 * intensity * yPass.sample(u, v);
@@ -127,6 +204,7 @@ struct Shimmer {
       const float dy = yPass.sample(u, v - reach / image.height) - yPass.sample(u, v + reach / image.height);
       auto p = texture(image, source, {mirror(u + dx * gain), mirror(v + dy * gain)});
       if (light.empty()) return p;
+      if constexpr (input == Height::Sequence) p = rgba8::texel(p);
       const float mask = light[i];
       for (int c = 0; c < 3; ++c)
         p[c] += .7f * mask / 255 * std::clamp(255 - 2 * mask, -p[c], 255 - p[c]);
