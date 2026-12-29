@@ -213,6 +213,23 @@ class MoveLeftTests(unittest.TestCase):
         self.b.write_bytes(b + row)
         self.assertEqual(self.invoke(width=3, height=2), a + row + mid + row)
 
+    def test_push_seam_samples_wrapped_edge_with_underlay(self):
+        width, height = 32, 3
+        alphas = (255, 128, 0)
+        a = b"".join(bytes((10, x, y, alpha)) for y, alpha in enumerate(alphas)
+                     for x in range(width))
+        b = b"".join(bytes((190, x, 20, 255)) for _ in alphas for x in range(width))
+        self.a.write_bytes(a * 4)
+        self.b.write_bytes(b * 4)
+        for preset, seam in (("move-left", 31), ("move-right", 0)):
+            with self.subTest(preset=preset):
+                actual = self.invoke(preset=preset, frames=8, width=width, height=height)
+                # At t=1/4 the quintic shift lands exactly half a pixel from the edge.
+                for y, expected in enumerate(((10, 0, 0, 255), (105, 0, 11, 255), (200, 0, 22, 255))):
+                    start = 2 * len(a) + 4 * (width * y + seam)
+                    self.assertEqual(actual[start:start + 4], bytes(expected))
+                self.out.unlink()
+
     def test_fractional_motion_on_both_sides_of_cut(self):
         a = b"".join(bytes((16 * x, 0, 0, 255)) for x in range(16))
         b = b"".join(bytes((0, 0, 16 * x, 255)) for x in range(16))
