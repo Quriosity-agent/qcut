@@ -2,6 +2,7 @@ import { INDEPENDENT_TRANSITIONS } from "../native-pipeline/transitions/independ
 import { inspectIndependentRuntime } from "../native-pipeline/transitions/independent-runtime.js";
 import { ipcMain } from "electron";
 import {
+	JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL,
 	JIANYING_TRANSITION_INSPECT_CHANNEL,
 	JIANYING_TRANSITION_PREVIEW_CHANNEL,
 	JIANYING_TRANSITION_REGISTER_PREVIEW_SOURCE_CHANNEL,
@@ -27,7 +28,15 @@ import {
 
 const PREVIEW_ERROR_MESSAGE = "转场预览生成失败，请检查本机渲染器和输入素材。";
 
+function listIndependentIds() {
+	return INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+}
+
 export function setupJianyingTransitionIPC(): void {
+	ipcMain.handle(
+		JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL,
+		listIndependentIds
+	);
 	ipcMain.on(
 		JIANYING_TRANSITION_REGISTER_PREVIEW_SOURCE_CHANNEL,
 		(_event, inputPath: unknown) => {
@@ -43,7 +52,7 @@ export function setupJianyingTransitionIPC(): void {
 		const [inspection, independentIds] = await Promise.all([
 			inspectJianyingTransitionRuntime(),
 			inspectIndependentRuntime()
-				.then(() => INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId))
+				.then(listIndependentIds)
 				.catch(() => []),
 		]);
 		return { ...inspection.status, independentIds };
