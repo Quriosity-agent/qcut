@@ -101,11 +101,13 @@ struct AnalogSignal {
     if (gain < 1) {
       RasterGrid grid(image);
       parallelPass(image, edge, [&](float x, float y, std::size_t) {
-        float previous = luma(sample(image, src, x + 11 * step, y));
+        auto previous = rgba8::sampleXY(image, src, x + 11 * step, y);
         float peak = 0, shift = 0;
         for (int i = -10; i <= 30; i += 2) {
-          float next = luma(sample(image, src, x - (i + 1) * step, y));
-          float delta = std::abs(next - previous) / 255;
+          const auto next = rgba8::sampleXY(image, src, x - (i + 1) * step, y);
+          // Taking the RGB difference before luma preserves the winning edge on near-ties.
+          const float rg = std::fma(next[0] - previous[0], .299f, (next[1] - previous[1]) * .587f);
+          const float delta = std::abs(std::fma(next[2] - previous[2], .114f, rg));
           if (delta >= peak) {
             peak = delta;
             shift = i;
