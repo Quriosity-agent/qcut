@@ -1,5 +1,6 @@
 #pragma once
 
+#include "axis-raster.hpp"
 #include "sampling.hpp"
 #include <vector>
 
@@ -38,8 +39,9 @@ class AxisMotion {
   const Sampler half_;
   std::vector<std::uint8_t> intermediate_;
   std::vector<std::uint8_t> blurred_;
+  HorizontalRaster raster_{frame_.width, frame_.height};
 
-  void slide(Pixels a, Pixels b, Output output, float progress) const {
+  void slide(Pixels a, Pixels b, Output output, float progress) {
     const bool horizontal = recipe_->horizontal;
     const bool wipe = recipe_->style == Style::wipe;
     const float p = wipe ? progress : quinticProgress(progress);
@@ -66,6 +68,7 @@ class AxisMotion {
         storeColor(output, offset, c);
       }
     }
+    if (horizontal && !wipe) raster_.right(a, b, output, seam);
   }
 
   template <typename Fn>
