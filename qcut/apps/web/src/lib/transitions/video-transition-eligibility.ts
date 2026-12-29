@@ -1,5 +1,36 @@
+import { clampPlaybackRate } from "@/lib/video/video-timing";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type { MediaElement, TimelineTrack } from "@/types/timeline";
+
+export function supportsProxySourceTiming({
+	element,
+}: {
+	element: MediaElement;
+}): boolean {
+	return (
+		(element.speedKeyframes?.length ?? 0) === 0 &&
+		(element.freezeFrameDuration ?? 0) <= 0
+	);
+}
+
+export function supportsTransitionProxyWindow({
+	fromElement,
+	toElement,
+	frames,
+}: {
+	fromElement: MediaElement;
+	toElement: MediaElement;
+	frames: number;
+}): boolean {
+	// The incoming clip owns the odd frame. Each half needs a full source frame.
+	return (
+		frames >= 2 &&
+		supportsProxySourceTiming({ element: fromElement }) &&
+		supportsProxySourceTiming({ element: toElement }) &&
+		Math.floor(frames / 2) * clampPlaybackRate(fromElement.playbackRate) >= 1 &&
+		Math.ceil(frames / 2) * clampPlaybackRate(toElement.playbackRate) >= 1
+	);
+}
 
 export function getVideoMediaIds({
 	mediaItems,
