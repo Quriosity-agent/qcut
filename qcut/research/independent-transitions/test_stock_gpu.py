@@ -29,6 +29,10 @@ bool qcut::transitions::renderRadialMetal(const Sampler&, Pixels, Pixels, Output
   std::fill(out.begin(), out.end(), 17);
   return false;
 }
+bool qcut::transitions::renderIrisMetal(const Sampler&, Pixels, Pixels, Output out, float) {
+  std::fill(out.begin(), out.end(), 17);
+  return false;
+}
 bool qcut::transitions::metalTextureRows(std::span<float> values, std::size_t) {
   std::fill(values.begin(), values.end(), -1.f);
   return false;
@@ -67,6 +71,19 @@ void slides() {
   }
 }
 
+void irisEdge(int w, int h, double progress, int x, int y) {
+  Frame a(w * h * 4, 47), b(a.size(), 221), out(a.size());
+  Geometry iris(w, h, "circle-mask-in");
+  iris.render(a, b, out, progress);
+  assert(out.front() == 221 && out[4 * ((h / 2) * w + w / 2)] == 47);
+#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
+  for (int c = 0; c < 4; ++c) assert(out[4 * (y * w + x) + c] == 47);
+#else
+  (void)x; (void)y;
+#endif
+  std::fwrite(out.data(), 1, out.size(), stdout);
+}
+
 void pageRim() {
   constexpr int w = 1920, h = 1080;
   Frame a(w * h * 4, 255), b(a), out(a);
@@ -86,6 +103,10 @@ int main() {
 #endif
   slides();
   pageRim();
+  irisEdge(1920, 1080, 17. / 24, 1034, 227);
+  irisEdge(720, 1280, 1. / 24, 670, 8);
+  irisEdge(640, 480, 11. / 24, 311, 23);
+  irisEdge(640, 360, 7. / 30, 81, 329);
   constexpr int w = 320, h = 180;
   Frame a(w * h * 4, 255), b(a), out(a);
   for (int k : {0, 1}) {
@@ -160,7 +181,7 @@ class StockShaderTests(unittest.TestCase):
         self.assertEqual(self.probe(fail=True), self.probe())
 
     @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
-    def test_native_seam_ownership_page_rim_radial_phase_and_seek(self):
+    def test_native_seams_page_iris_radial_phase_and_seek(self):
         self.probe(metal=True)
 
 
