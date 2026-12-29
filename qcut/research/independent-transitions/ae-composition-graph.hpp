@@ -44,6 +44,9 @@
 #include "ae-row-turbulence.hpp"
 #include "ae-pan-shutter.hpp"
 #include "ae-split-slide.hpp"
+#ifdef QCUT_METAL_SLIDE_CHAIN
+#include "ae-slide-chain.hpp"
+#endif
 #include "ae-ring-optics.hpp"
 #include "ae-time-prism.hpp"
 #include "ae-stretch-shutter.hpp"
@@ -543,6 +546,13 @@ class CompositionGraph {
     plan_ = graph.compile(output);
     checkMedia(plan_->steps().size() == nodes_.size());
   }
+
+#ifdef QCUT_METAL_SLIDE_CHAIN
+  template<class Fetch>
+  bool renderSlide(const Sampler& image, Pixels a, Pixels b, Output out, double time, Fetch fetch) const {
+    return SlideChain::tryRender(nodes_, plan_->steps(), image, a, b, out, time, fetch);
+  }
+#endif
 
   template<class Draw, class DrawField>
   void render(const Sampler& image, Pixels a, Pixels b, Output out, double time, Draw draw, DrawField drawField,
