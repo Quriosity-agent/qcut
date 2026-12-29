@@ -146,3 +146,45 @@ it("fails closed for a missing independent pack while desktop checks the native 
 	);
 	expect(renderIndependentTransition).not.toHaveBeenCalled();
 });
+
+it.each([
+	{
+		presetId: "move-left",
+		localized: "左移",
+		nativeId: "jianying-local-6726711499676455435",
+		hostId: "move-left",
+	},
+	{
+		presetId: "page-flip",
+		localized: "翻页",
+		nativeId: "jianying-local-6747979085894390279",
+		hostId: "page-turn",
+	},
+])("routes $presetId and its pinned lab selectors without overriding a native request", async ({
+	presetId,
+	localized,
+	nativeId,
+	hostId,
+}) => {
+	const ids = [localized, nativeId, nativeId.slice("jianying-local-".length)];
+	const expected = { data: { backend: "independent", presetId: hostId } };
+	await expect(cli({ preset: presetId })).resolves.toMatchObject(expected);
+	await Promise.all(
+		ids.map((preset) =>
+			expect(cli({ preset, engine: "independent" })).resolves.toMatchObject(
+				expected
+			)
+		)
+	);
+	if (process.platform === "darwin") {
+		await Promise.all(
+			ids.map((preset) =>
+				expect(cli({ preset })).resolves.toMatchObject(expected)
+			)
+		);
+	}
+	expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+	await expect(
+		cli({ preset: nativeId, engine: "jianying-local" })
+	).rejects.toThrow("Native runtime requested");
+});
