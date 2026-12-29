@@ -243,6 +243,7 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"page-turn",
 		"circle-mask-in",
 		"book-unfold",
+		"camera-rebuild",
 	]) {
 		const key = mediaPreviewKey({ id });
 		expect(key).not.toEqual(id);
@@ -250,7 +251,11 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	}
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
-	expect(mediaPreviewKey({ id: "camera-rebuild" })).toBe("camera-rebuild");
+	expect(mediaPreviewKey({ id: "camera-tunnel" })).toBe("camera-tunnel");
+	expect(mediaPreviewKey({ id: "book-unfold" })).not.toEqual([
+		"book-unfold",
+		"hinge-sampling-v1",
+	]);
 	expect(mediaPreviewKey({ id: undefined })).toBeUndefined();
 });
 
