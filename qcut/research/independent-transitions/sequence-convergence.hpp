@@ -6,6 +6,7 @@
 #include "ae-transform.hpp"
 #include "sequence-color-cube.hpp"
 #include "sequence-light-blur.hpp"
+#include "sequence-pipeline.hpp"
 #include <array>
 
 namespace qcut::transitions {
@@ -51,7 +52,7 @@ class Convergence {
     const bool cached = grainSeed_ == seed && grainWidth_ == image.width &&
                         offsets_.size() == image.width * image.height;
     offsets_.resize(image.width * image.height);
-    ae::parallelPass(image, noise_, [&](float x, float y, std::size_t i) {
+    sequenceLightPass<4096>(image, noise_, [&](float x, float y, std::size_t i) {
       const float u = x / image.height, v = 1 - y / image.height;
       auto offset = [&](float s) {
         const float g = std::lerp(noiseAt(u, v, s, 512), noiseAt(u, v, s, 1024), 1.f / 11);
@@ -112,7 +113,7 @@ class Convergence {
       return Color{luma(c) >= low ? 255.f : 0.f, 0, 0, 0};
     });
     gaussian<1>(small, lower_, 33);
-    ae::parallelPass(image, key_, [&](float x, float y, std::size_t i) {
+    sequenceLightPass<4096>(image, key_, [&](float x, float y, std::size_t i) {
       const auto amount = ae::texture(small, lower_, {x / image.width, y / image.height})[0] / 255.f;
       auto c = readColor(src, i);
       for (auto& ch : c) ch *= amount;
@@ -140,7 +141,7 @@ class Convergence {
         27.5f * (incoming ? ConvergenceMotion::ease(t, 58, 39) : ConvergenceMotion::ease(t, 0, 19.6f));
     const auto plane = scaled(image, layer ? 1.f : 1 - radius * .02f);
     allocate(plane, base_);
-    ae::parallelPass(plane, base_, [&](float x, float y, std::size_t) {
+    sequenceLightPass<4096>(plane, base_, [&](float x, float y, std::size_t) {
       const float zoom = layer ? 1.f : 1.2f;
       const float u = .5f + zoom * (x / plane.width - .5f), v = .5f + zoom * (y / plane.height - .5f);
       if (u < 0 || u > 1 || v < 0 || v > 1) return Color{};
@@ -153,7 +154,8 @@ class Convergence {
     return plane;
   }
   static Color screen(Color a, Color b) {
-    for (int k = 0; k < 4; ++k) a[k] += b[k] * (1 - a[k] / 255);
+    for (int k = 0; k < 3; ++k)
+      a[k] = sequence::toByte(1 - (1 - a[k] / 255) * (1 - b[k] / 255));
     return a;
   }
   static ae::UV cover(const Sampler& image, float u, float v) {
@@ -223,35 +225,36 @@ class Convergence {
         return c;
       });
     }
-    void build(const Sampler& image, const Sampler& small, Pixels src, float intensity) {
-      constexpr int samples[]{0, 1, 3, 4, 4, 4, 4, 4};
-      constexpr float scale[]{1, 1, 1, 1.5625f, 3.125f, 6.25f, 12.5f, 25};
+    void build(const Sampler& image, const Sampler& small, Pixels src, float radius) {
       allocate(small, scratch);
       for (unsigned k = 0; k < chain.size(); ++k) {
         allocate(small, chain[k]);
         if (k == 0) {
           sequenceLightPass<2048>(small, chain[k], [&](float x, float y, std::size_t) {
-            return ae::texture(image, src, {x / small.width, y / small.height});
+            return sequence::toBytes(sequence::sample(image, src, x / small.width, y / small.height));
           });
           continue;
         }
-        filter(small, chain[k - 1], scratch, samples[k], scale[k] * .9912279f, false);
-        filter(small, scratch, chain[k], samples[k], scale[k] * .1321637f, true);
+        const float support = std::ldexp(radius, int(k) + 1 - int(chain.size()));
+        const int taps = std::clamp(int(support), 1, 4);
+        const float spacing = std::max(1.f, support / 4);
+        filter(small, chain[k - 1], scratch, taps, spacing * .9912279f, false);
+        filter(small, scratch, chain[k], taps, spacing * .1321637f, true);
       }
-      sequenceLightPass<2048>(small, scratch, [&](float, float, std::size_t i) {
-        Color transmission{1, 1, 1, 1};
-        for (unsigned k = 0; k < chain.size(); ++k) {
-          const float weight = (k + 1) * intensity / (4 * 255);
-          for (int j = 0; j < 4; ++j) transmission[j] *= std::max(0.f, 1 - chain[k][i + j] * weight);
-        }
-        for (float& a : transmission)
-          a = 255 * std::min(1.f, (1 - a * (1 - intensity + intensity * a)) * intensity / .65f);
-        return transmission;
-      });
     }
     Color apply(const Sampler& small, ae::UV uv, Color c, float intensity) const {
-      const auto halo = ae::texture(small, scratch, uv);
-      for (int j = 0; j < 4; ++j) c[j] += (255 - c[j]) * (halo[j] / 255);
+      // Screen is nonlinear. Each level must be interpolated at the output pixel first.
+      Color transmission{1, 1, 1, 1};
+      for (unsigned k = 0; k < chain.size(); ++k) {
+        const auto layer = sequence::sample(small, chain[k], uv.u, uv.v);
+        const float weight = (k + 1) * intensity / (4 * 255);
+        for (int j = 0; j < 4; ++j) transmission[j] *= std::max(0.f, 1 - layer[j] * weight);
+      }
+      for (int j = 0; j < 4; ++j) {
+        const float a = transmission[j];
+        const float halo = std::min(1.f, (1 - a * (1 - intensity + intensity * a)) * intensity / .65f);
+        c[j] += (255 - c[j]) * halo;
+      }
       const float value = std::max({c[0], c[1], c[2]});
       for (int j = 0; j < 3; ++j) c[j] = std::clamp(c[j] + (c[j] - value) * intensity * .2f, 0.f, c[3]);
       return c;
@@ -265,7 +268,8 @@ class Convergence {
     }
     const auto bands = ConvergenceMotion::motion(incoming, t);
     // Only the outgoing script graph runs one update behind the renderer.
-    const float controls = incoming ? t : t <= 60 * step_ + .0001 ? 56.5743f : t - 60 * step_;
+    const bool initial = !incoming && t <= 60 * step_ + .0001;
+    const float controls = incoming ? t : initial ? 56.5743f : t - 60 * step_;
     const auto delayed = ConvergenceMotion::motion(incoming, controls);
 
     const float base =
@@ -273,19 +277,21 @@ class Convergence {
     const float grade =
         incoming ? ConvergenceMotion::ease(t, 60, 30) : ConvergenceMotion::ease(t, 0, 20);
     thresholds(image, src, incoming, controls);
-    ae::parallelPass(image, dst, [&](float, float, std::size_t i) {
+    sequenceLightPass<4096>(image, dst, [&](float, float, std::size_t i) {
       auto c = readColor(src, i);
       for (auto& ch : c) ch *= base;
       return c;
     });
     for (int k = 0; k < 4; ++k) {
       auto band = bands[k];
+      // The saved controls predate the first update and lie outside the 42-tick fit.
       constexpr float initialWarp[] = {.49869569f, .39648114f, .29869527f, .29869527f};
-      band.warp = (!incoming && t <= step_ * 60 + .0001) ? initialWarp[k] : delayed[k == 3 ? 2 : k].warp;
-      band.bloom = delayed[k].bloom;
+      constexpr float initialBloom[] = {0, .4f, 1.7f, 1.2f};
+      band.warp = initial ? initialWarp[k] : delayed[k == 3 ? 2 : k].warp;
+      band.bloom = initial ? initialBloom[k] : delayed[k].bloom;
       if (band.alpha <= 0) continue;
       const auto dark = prepareBand(image, src, incoming, controls, k);
-      ae::parallelPass(image, input_, [&](float x, float y, std::size_t i) {
+      sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
         const float u = x / image.width, v = y / image.height;
         auto direction = [&](int ch) { return 1 - 2 * noise_[i + ch] / 255.f; };
         const float dx = direction(0), dy = direction(1);
@@ -298,9 +304,10 @@ class Convergence {
         if (a < 0 || b < 0 || a > 1 || b > 1) return Color{};
         return ae::texture(image, base_, {a, b});
       });
-      ae::parallelPass(image, field_, [&](float x, float y, std::size_t) {
+      sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t) {
         const float u = x / image.width, v = y / image.height;
-        const auto d = ae::texture(flow_[k].size, flow_[k].pixels, cover(image, u, v));
+        const auto uv = cover(image, u, v);
+        const auto d = sequence::sample(flow_[k].size, flow_[k].pixels, uv.u, uv.v);
         const float amount = band.warp * 3;
         const auto c = ae::texture(
             image, input_,
@@ -311,14 +318,15 @@ class Convergence {
       const float exposure = std::max(0.f, band.bloom) * (k == 3 ? .6f : .25f);
       const float glow = std::pow(exposure * .5f, 1.f / 2.4f);
       const auto small = scaled(image, .3f);
-      if (glow > 0) halo_.build(image, small, field_, glow);
-      ae::parallelPass(image, dst, [&](float x, float y, std::size_t i) {
+      const float radius = initial && k == 2 ? 550.f : 100.f;
+      if (glow > 0) halo_.build(image, small, field_, radius);
+      sequenceLightPass<4096>(image, dst, [&](float x, float y, std::size_t i) {
         auto c = readColor(field_, i);
         if (glow > 0) c = halo_.apply(small, {x / image.width, y / image.height}, c, glow);
         // Glow is written to a cleared target with source-alpha blending, including coverage.
         if (k > 0) {
           const float alpha = c[3] / 255;
-          for (auto& channel : c) channel *= alpha;
+          for (auto& channel : c) channel = sequence::toByte(channel / 255 * alpha);
         }
         auto result = readColor(dst, i);
         for (int j = 0; j < 4; ++j)
@@ -326,7 +334,7 @@ class Convergence {
         return result;
       });
     }
-    ae::parallelPass(image, dst, [&](float, float, std::size_t i) {
+    sequenceLightPass<4096>(image, dst, [&](float, float, std::size_t i) {
       return sequenceColorCube(grade_.pixels, readColor(dst, i), grade, false);
     });
   }
@@ -385,7 +393,7 @@ class Convergence {
         1 + (1 - ae::Easing{1. / 6, 1. / 6, 5. / 6, 5. / 6}.sample(phase)) * (28.f / 115);
     // The backdrop samples the incoming grain before applying the separate animated zoom.
     if (fill > 0) {
-      ae::parallelPass(image, input_, [&](float x, float y, std::size_t i) {
+      sequenceLightPass<4096>(image, input_, [&](float x, float y, std::size_t i) {
         auto coordinate = [&](float center, int channel) {
           const float delta = (2 * noise_[i + channel] / 255.f - 1) * (8.f / 75);
           return .5f + (center - .5f + delta) / 1.2f;
@@ -395,7 +403,7 @@ class Convergence {
         return ae::texture(image, b, {u, v});
       });
     }
-    ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
+    sequenceLightPass<4096>(image, out, [&](float x, float y, std::size_t i) {
       const float u = x / image.width, v = y / image.height;
       auto c = readColor(next_, i);
       if (fill > 0 && c[3] < 255) {
@@ -404,7 +412,8 @@ class Convergence {
             fill * ae::texture(matte_.size, matte_.pixels, {u, v})[0] / 255 * (1 - c[3] / 255);
         for (int j = 0; j < 3; ++j) c[j] += q * bg[j];
       }
-      const auto dust = ae::texture(sparks.size, flecks, cover(image, u, v));
+      const auto uv = cover(image, u, v);
+      const auto dust = sequence::sample(sparks.size, flecks, uv.u, uv.v);
       c = screen(screen(readColor(previous_, i), dust), screen(c, dust));
       c[3] = 255;
       return c;
