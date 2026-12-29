@@ -141,7 +141,7 @@ class Composition {
       }
       if (!data.empty()) {
         const float u = x / image_.width, v = y / image_.height;
-        const auto pixel = resample
+        auto pixel = resample
             ? samplePlate(image_, plate_, {.5f + (u - .5f) / layer.postScale,
                                            .5f + (v - .5f) / layer.postScale})
             : textureAt(u, v);
@@ -154,14 +154,15 @@ class Composition {
                   front[c] + mapping.saturation * (front[c] - grey), 0.f, 255.f));
           }
         } else {
-          const float luma = pixel[0] * .299f + pixel[1] * .587f + pixel[2] * .114f;
-          float coverage = (alpha ? pixel[3] : luma) / 255;
           if (sharpen && filter.count) {
-            // A black solid fades out over the matte, then a white solid fades in.
-            coverage = amount <= .5f ? coverage * (2 * amount)
-                                     : std::lerp(coverage, 1.f, 2 * amount - 1);
-            coverage = std::nearbyint(255 * coverage) / 255;
+            // Black and white fades are stored in RGB before the luma key.
+            for (int c = 0; c < 3; ++c) {
+              pixel[c] = std::nearbyint(amount <= .5f ? pixel[c] * (2 * amount)
+                                                       : std::lerp(pixel[c], 255.f, 2 * amount - 1));
+            }
           }
+          const float luma = pixel[0] * .299f + pixel[1] * .587f + pixel[2] * .114f;
+          const float coverage = (alpha ? pixel[3] : luma) / 255;
           weight *= invert ? 1 - coverage : coverage;
         }
       }
