@@ -1,6 +1,10 @@
 #pragma once
 
 #include "perspective.hpp"
+#ifdef QCUT_METAL_BOX
+#include "box-raster.hpp"
+#include "page-motion.hpp"
+#endif
 
 namespace qcut::transitions::depth {
 // A seek within the initial 10 ms evaluates the tween at its 2 ms startup sample.
@@ -126,6 +130,9 @@ class DepthEffect {
   using Builder = depth::Scene (*)(Pixels, Pixels, float);
   Builder build_;
   AEInputs inputs_;
+#ifdef QCUT_METAL_BOX
+  depth::BoxRaster raster_;
+#endif
   std::vector<std::uint8_t> surface_;
 
   static Builder lookup(std::string_view id) {
@@ -146,6 +153,13 @@ class DepthEffect {
   void render(Pixels a, Pixels b, Output out, double p) {
     if (ae::copyEndpoint(image_, a, b, out, p)) return;
     const bool opaque = inputs_.prepare(a, b);
+#ifdef QCUT_METAL_BOX
+    if (build_ == depth::unfold && opaque) {
+      const double time = std::round(p * 1e6) / 1e6 * 2000;
+      const auto pages = depth::unfoldBoxes(time);
+      if (raster_.render(image_, a, b, out, pages, depth::BoxRaster::Material::Pages)) return;
+    }
+#endif
     // The two-second scenes match a one-microsecond offset, visible at the card's circular
     // midpoint.
     const float ms = build_ == depth::tumble ? 1500 * timeProgress(p)
