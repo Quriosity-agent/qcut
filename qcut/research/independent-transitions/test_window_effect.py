@@ -9,6 +9,7 @@ import unittest
 
 
 PROBE = r"""
+#include "ae-animated-window.hpp"
 #include "window-effect.hpp"
 #include <cassert>
 
@@ -63,6 +64,48 @@ void checkGeometry() {
   assert(out == previous);
 }
 
+void checkRotatedEdge() {
+  const Sampler size(256, 144);
+  Frame white(256 * 144 * 4, 255), out(white.size()), scratch;
+  // The bottom edge lies just above a pixel center. Rounding UV to float admits that pixel.
+  ae::WindowPlacement<double> pose{.39975837325, 483. / 1080, .6, .6, -7.9500675201};
+  pose.expanded = true;
+  ae::renderWindow(size, white, out, pose, scratch);
+  const auto alpha = [&](int x, int y) { return out[4 * (y * 256 + x) + 3]; };
+  assert(alpha(170, 97) == 255 && alpha(170, 98) == 0);
+  pose.cy += 1.e-6;
+  ae::renderWindow(size, white, out, pose, scratch);
+  assert(alpha(170, 98) == 255 && alpha(170, 99) == 0);
+}
+
+void checkPairedPosition() {
+  constexpr ae::Easing curve{.71, 0, .29, 1};
+  using Key = ae::Segment<1>;
+  std::array<Key, 2> x{Key{0, .6, {.4}, {.4}, curve}, Key{.6, 1, {.4}, {-.5}, curve}};
+  std::array<Key, 2> y{Key{0, .6, {.2}, {.2}, curve}, Key{.6, 1, {.2}, {.3}, curve}};
+  const auto track = ae::pairedWindowCenter(x, y);
+  assert(track && !track->segments()[0].path && track->segments()[1].path);
+  assert(std::abs(track->at(.4).value()[0] - .4) < 1e-12);
+  const auto moving = track->at(.7).value();
+  const auto progress = curve.sample((.7 - .6) / .4);
+  const ae::Point<2> a{432, 216}, b{-540, 324};
+  const auto expected = ae::MotionPath<2>(a, a, b, b).sample(progress);
+  for (int i = 0; i < 2; ++i) assert(std::abs(moving[i] * 1080 - expected[i]) < 1e-8);
+  assert(std::abs(moving[0] - (.4 - .9 * progress)) > 1e-7);
+  y[1].end = 1.1;
+  assert(!ae::pairedWindowCenter(x, y));
+  y[1].end = 1;
+  y[1].easing.y1 = .1;
+  assert(!ae::pairedWindowCenter(x, y));
+  y[1].easing = curve;
+  y[1].hold = true;
+  assert(!ae::pairedWindowCenter(x, y));
+  x[1].hold = true;
+  assert(!ae::pairedWindowCenter(x, y));
+  assert(!ae::pairedWindowCenter(x, {}));
+  assert(track->at(.7).value() == moving);
+}
+
 void checkAspect(int width, int height, float expectedX, float expectedY) {
   Frame red(width * height * 4), blue(red.size()), out(red.size());
   for (std::size_t j = 0; j < red.size(); j += 4) {
@@ -93,6 +136,8 @@ int main() {
   checkTimeline("window-flash", {217, 137, 127, 255}, {16.578f, 20, 181.582f, 255},
                 {15.982f, 20.001f, 182.244f, 255});
   checkGeometry();
+  checkRotatedEdge();
+  checkPairedPosition();
   checkAspect(320, 180, .17578f, .80556f);
   checkAspect(240, 180, .17969f, .80938f);
   checkAspect(256, 256, .18359f, .81641f);
