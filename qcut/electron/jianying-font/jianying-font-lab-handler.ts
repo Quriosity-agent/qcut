@@ -3,6 +3,7 @@ import { ipcMain } from "electron";
 import { ModelAccessError } from "../model-manager/release.js";
 import {
 	installPrivateFonts,
+	PrivateFontOfflineError,
 	privateFontPackSummary,
 } from "./private-font-pack.js";
 import {
@@ -138,8 +139,6 @@ export function setupJianyingFontLabIPC({
 		} catch (error) {
 			if (error instanceof ModelAccessError)
 				return { ok: false, reason: "access" };
-			if (process.env.QCUT_FONT_OFFLINE === "1")
-				return { ok: false, reason: "offline" };
 			const code = (error as NodeJS.ErrnoException | null)?.code;
 			if (
 				code === "ENOSPC" ||
@@ -148,6 +147,8 @@ export function setupJianyingFontLabIPC({
 				code === "EPERM"
 			)
 				return { ok: false, reason: "storage" };
+			if (error instanceof PrivateFontOfflineError)
+				return { ok: false, reason: "offline" };
 			return { ok: false, reason: "verification" };
 		}
 	};
