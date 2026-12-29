@@ -29,10 +29,10 @@ class Blend {
       return;
     }
     const float t = timeProgress(progress);
-    if (kind_ == Kind::dissolve) {
+    if (kind_ == Kind::dissolve || kind_ == Kind::overlay) {
       AEInputs inputs;
       inputs.prepare(a, b);
-      return dissolve(a, b, out, t);
+      return blend(a, b, out, t, kind_);
     }
     const float pulse = 2 * std::min(t, 1 - t);
     const float bend = pulse * pulse * pulse;
@@ -57,9 +57,6 @@ class Blend {
         const Color dst = readColor(b, offset);
         Color result{};
         switch (kind_) {
-          case Kind::overlay:
-            result = overlay(src, dst, t);
-            break;
           case Kind::luma:
             result = luma(src) <= 255 * t ? dst : src;
             break;
@@ -140,28 +137,37 @@ class Blend {
     return result;
   }
 
-  static void dissolve(Pixels a, Pixels b, Output out, float t) {
+  static float normalizedMix(float src, float dst, float t) {
+    return std::fma(t, dst, std::fma(-t, src, src));
+  }
+
+  static std::uint8_t toByte(float value) {
+    // Preserve the normalized FMAs and the final double scale at half-byte ties.
+    return static_cast<std::uint8_t>(std::nearbyint(255.0 * value));
+  }
+
+  static float overlay(float src, float dst, float t) {
+    const float sum = std::min(1.f, src + dst);
+    if (t <= .5f) return std::fma(1 - 2 * t, src, 2 * t * sum);
+    const float amount = 2 * t - 1;
+    const float contrast = sum < .5f ? 2 * sum * dst
+                                     : std::fma(-2 * (1 - sum), 1 - dst, 1.f);
+    return normalizedMix(normalizedMix(sum, contrast, amount), dst, amount);
+  }
+
+  static void blend(Pixels a, Pixels b, Output out, float t, Kind kind) {
+    const float alpha = std::max(0.f, 2 * t - 1);
     for (std::size_t i = 0; i < out.size(); i += 4) {
       for (std::size_t k = i; k < i + 3; ++k) {
         const float src = a[k] / 255.f;
         const float dst = b[k] / 255.f;
-        // The normalized FMAs and final double scale decide which side of a byte tie wins.
-        const float mixed = std::fma(t, dst, std::fma(-t, src, src));
-        out[k] = static_cast<std::uint8_t>(std::nearbyint(255.0 * mixed));
+        out[k] = toByte(kind == Kind::overlay ? overlay(src, dst, t)
+                                              : normalizedMix(src, dst, t));
       }
-      out[i + 3] = 255;
+      out[i + 3] = kind == Kind::overlay
+          ? toByte(normalizedMix(a[i + 3] / 255.f, b[i + 3] / 255.f, alpha))
+          : 255;
     }
-  }
-
-  static Color overlay(Color a, Color b, float t) {
-    const float first = std::min(2 * t, 1.f);
-    const float second = std::max(2 * t - 1, 0.f);
-    for (int k = 0; k < 3; ++k) {
-      const float base = a[k] + first * std::min(255 - a[k], b[k]);
-      const float contrast = (2 * b[k] / 255 - 1) * std::min(base, 255 - base);
-      a[k] = base + second * contrast;
-    }
-    return mixColor(a, b, second);
   }
 
   Sampler image_;
