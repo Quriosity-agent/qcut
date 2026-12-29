@@ -1,4 +1,4 @@
-"""Independent regression probes for the two square, depth-tested box scenes."""
+"""Independent regression probes for the square, depth-tested box and card scenes."""
 
 import os
 from pathlib import Path
@@ -82,10 +82,14 @@ void transforms() {
 
   for (int frames : {48, 60, 120}) {
     RebuildTrack linear(frames), seek(frames);
+    GlassTrack spin(frames), jump(frames);
     for (int k = 1; k < frames; ++k) {
       const double p = double(k) / frames;
       const auto view = linear.at(p);
+      const auto card = glassCard(spin.at(p), std::round(p * 1e6) * .002);
       if (k % 5 && k != frames - 1) continue;
+      assert(card.clip == jump.at(p).project({}, {}).clip);
+      assert(card.clip == jump.at(p).project({}, {}).clip);
       const auto boxes = rebuildBoxes(view, rebuildTime(p));
       const auto jumped = rebuildBoxes(seek.at(p), rebuildTime(p));
       const auto repeated = rebuildBoxes(seek.at(p), rebuildTime(p));
@@ -95,6 +99,18 @@ void transforms() {
       }
     }
   }
+  GlassTrack spin(48), isolated(0);
+  for (double p : {.001, .505, .053, .822, .995}) {
+    assert(spin.at(p).project({}, {}).clip == isolated.at(p).project({}, {}).clip);
+  }
+  const auto first = glassCard(spin.at(.02), 40);
+  assert(first.amount == 0 && first.dispersion == 0 && first.grain == 0);
+  const auto middle = glassCard(spin.at(.5), 1000);
+  assert(middle.amount == .5f && middle.grain == .6f && middle.dispersion == .8f);
+  assert(middle.clip[0][0] < -2);
+  const auto last = glassCard(spin.at(47. / 48), 1958.334);
+  assert(last.amount == 1 && last.dispersion == 0 && last.grain == 0);
+  assert(std::abs(last.clip[3][0]) < 1e-9f);
   float fade = 0;
   rebuildTiles(200, [&](int row, int col, depth::Vec, float mix) {
     if (row == 4 && col == 5) fade = mix;
@@ -116,7 +132,10 @@ void verifyGPU() {
 
   CameraEffect mosaic(129, 73, "camera-rebuild", 48);
   DepthEffect pages(129, 73, "book-unfold");
+  CameraEffect glass(129, 73, "camera-glass-flip", 48);
+  camera::GlassTrack spin(48);
   camera::RebuildTrack track(48);
+  assert(!raster.render(image, a, b, direct, unfoldBoxes(1000), BoxRaster::Material::Glass));
   for (double p : {35. / 48, 5. / 48, .5}) {
     const double ms = camera::rebuildTime(p);
     const auto boxes = camera::rebuildBoxes(track.at(p), ms);
@@ -127,6 +146,13 @@ void verifyGPU() {
     assert(raster.render(image, a, b, direct, unfoldBoxes(ms), BoxRaster::Material::Pages));
     pages.render(a, b, actual, p);
     assert(actual == direct);
+    const auto card = camera::glassCard(spin.at(p), std::round(p * 1e6) * .002);
+    assert(raster.render(image, a, b, direct, {&card, 1}, BoxRaster::Material::Glass,
+                         camera::glassLens));
+    glass.render(a, b, actual, p);
+    assert(actual == direct);
+    if (p < .25) assert(actual[3] == 0);
+    if (p == .5) assert(actual[3] == 255);
   }
 }
 #endif
@@ -143,9 +169,11 @@ int main() {
   DepthEffect unfold(129, 73, "book-unfold");
   frames(mosaic);
   frames(unfold);
+  CameraEffect glass(129, 73, "camera-glass-flip", 48);
+  frames(glass);
 #if defined(FAKE_GPU)
   // Endpoints and frames with translucent input never reach the opaque pipeline.
-  assert(depth::attempts == 6);
+  assert(depth::attempts == 9);
 #endif
 }
 """
@@ -170,7 +198,7 @@ class BoxRasterTests(unittest.TestCase):
             if metal and run.returncode == 77:
                 self.skipTest("Shared Metal textures unavailable")
             run.check_returncode()
-            self.assertEqual(len(run.stdout), 4 * 129 * 73 * 4)
+            self.assertEqual(len(run.stdout), 6 * 129 * 73 * 4)
             return run.stdout
 
     def test_clocks_seek_and_failed_gpu(self):
@@ -181,7 +209,7 @@ class BoxRasterTests(unittest.TestCase):
         result = self.probe(metal=True)
         cpu = self.probe()
         size = 129 * 73 * 4
-        for start in (size, 3 * size):
+        for start in (size, 3 * size, 5 * size):
             self.assertEqual(result[start:start + size], cpu[start:start + size])
 
 
