@@ -10,8 +10,7 @@ import { inspectJianyingTransitionRuntime } from "../../jianying-transition/runt
 import { renderIndependentTransition } from "../transitions/independent-render.js";
 import {
 	INDEPENDENT_TRANSITIONS,
-	MOVE_LEFT,
-	PAGE_TURN,
+	STANDARD_LAB_PRESETS,
 	resolveIndependentPreset,
 } from "../transitions/independent-presets.js";
 import { inspectIndependentRuntime } from "../transitions/independent-runtime.js";
@@ -139,7 +138,7 @@ function resolveRenderSelector({
 	// Resolve names through the catalog before checking both parts of the lab identity.
 	const definition = resolveJianyingTransition({ value });
 	if (!definition) return value;
-	const match = [MOVE_LEFT, PAGE_TURN].find(
+	const match = STANDARD_LAB_PRESETS.find(
 		({ nativeId, packageHash }) =>
 			nativeId === definition.id && packageHash === definition.metadataMd5
 	);
