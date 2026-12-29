@@ -16,9 +16,13 @@ export function selectNativePreviewTracks({
 	return tracks.map((track) => {
 		// Desktop overlays own their cut. Feeding it to xfade would render a
 		// second effect, even when seeking to a frame far outside the cut.
-		const transitions = track.transitions?.filter(
+		const baseTransitions = track.transitions?.filter(
 			(transition) => !desktopOwnsTransitionPreview({ track, transition, fps })
 		);
+		const transitions =
+			baseTransitions?.length === track.transitions?.length
+				? track.transitions
+				: baseTransitions;
 		const keepTransitionChain = (transitions?.length ?? 0) > 0;
 		return {
 			...track,
