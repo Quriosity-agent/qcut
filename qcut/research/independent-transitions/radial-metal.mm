@@ -1,11 +1,14 @@
+#include "ae-inputs.hpp"
 #include "ae-metal.hpp"
+#include "axis-motion.hpp"
 #include "geometry.hpp"
+#include "move-left.hpp"
 
 namespace qcut::transitions {
 namespace {
 
 struct RadialGPU final : ae::Compute {
-  id<MTLRenderPipelineState> zoom, iris;
+  id<MTLRenderPipelineState> zoom, iris, doors, slide;
 
   RadialGPU()
       : Compute(@R"(
@@ -25,6 +28,28 @@ vertex Vertex irisCorner(uint i [[vertex_id]]) {
   return {float4(2 * uv.x - 1, 1 - 2 * uv.y, .5f, 1), float2(uv.x, 1 - uv.y)};
 }
 
+vertex Vertex slideCorner(uint i [[vertex_id]]) {
+  // Start at the lower left so both triangles agree on the half-pixel seam.
+  float2 uv = float2(i & 1, 1 - (i >> 1));
+  return {float4(2 * uv.x - 1, 1 - 2 * uv.y, .5f, 1), uv};
+}
+
+fragment float4 slideHorizontal(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
+                                texture2d<float> b [[texture(1)]], constant float& progress [[buffer(0)]]) {
+  float t = abs(progress);
+  // Moving the quintic to the CPU changes the sampler's subpixel rounding.
+  float s = min(t, 1 - t);
+  float square = s * s;
+  float quartic = 16 * square * square;
+  float edge = t < .5f ? quartic * s : fma(-quartic, s, 1.f);
+  bool left = progress < 0;
+  float u = v.uv.x + (left ? edge : -edge);
+  // The outgoing image still covers an exact seam, with the UV wrapped to zero.
+  bool incoming = left ? u > 1 : u < 0;
+  float2 uv = float2(fract(u), v.uv.y);
+  return float4((incoming ? b.sample(linear, uv) : a.sample(linear, uv)).rgb, 1);
+}
+
 fragment float4 closeIris(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
                           texture2d<float> b [[texture(1)]], constant float& t [[buffer(0)]]) {
   float2 size = float2(a.get_width(), a.get_height());
@@ -32,6 +57,28 @@ fragment float4 closeIris(Vertex v [[stage_in]], texture2d<float> a [[texture(0)
   float radius = (1 - t) * length(size) * .5f;
   uint2 pixel = uint2(v.position.xy);
   return length(delta) < radius ? a.read(pixel) : b.read(pixel);
+}
+
+bool insideStage(float2 uv) { return all(uv > 0) && all(uv < 1); }
+
+fragment float4 openStage(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
+                          texture2d<float> b [[texture(1)]], constant float& t [[buffer(0)]]) {
+  float2 uv = float2(v.uv.x, 1 - v.uv.y);
+  float edge = 2 * abs(uv.x - .5f);
+  if (edge > t) {
+    float scale = 1 / (1 + .4f * t * ((1 + t) - edge));
+    float x = uv.x + (uv.x < .5f ? t : -t) * .5f;
+    float y = fma(uv.y - .5f * scale, scale, .5f * scale);
+    return a.sample(linear, float2(x, 1 - y));
+  }
+  float2 screen = (uv - .5f) * (1 + 2 * (1 - t)) + .5f;
+  if (insideStage(screen)) return b.sample(linear, float2(screen.x, 1 - screen.y));
+
+  // The reflection mask and the flipped texture coordinate round independently.
+  float reflected = fma(-1.2f, screen.y, -.02f);
+  if (!insideStage(float2(screen.x, reflected))) return float4(0, 0, 0, 1);
+  float sampleY = fma(1.2f, screen.y, 1.02f);
+  return float4(b.sample(linear, float2(screen.x, sampleY)).rgb * (.4f * (1 - reflected)), 1);
 }
 
 fragment float4 radial(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
@@ -56,13 +103,16 @@ fragment float4 radial(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
   return float4(sum / total, 1);
 }
 )"),
-        zoom(raster(@"corner", @"radial")), iris(raster(@"irisCorner", @"closeIris")) {}
+        zoom(raster(@"corner", @"radial")), iris(raster(@"irisCorner", @"closeIris")),
+        doors(raster(@"corner", @"openStage")),
+        slide(raster(@"slideCorner", @"slideHorizontal")) {}
 };
 
-bool renderPass(const Sampler& grid, Pixels a, Pixels b, Output out, float t, bool iris) {
+bool renderPass(const Sampler& grid, Pixels a, Pixels b, Output out, float t,
+                id<MTLRenderPipelineState> RadialGPU::*shader) {
   @autoreleasepool {
     static const RadialGPU gpu;
-    const auto pipeline = iris ? gpu.iris : gpu.zoom;
+    const auto pipeline = gpu.*shader;
     if (!pipeline || !ae::supportsSharedTextures(gpu.device)) return false;
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                                  width:grid.width
@@ -75,6 +125,9 @@ bool renderPass(const Sampler& grid, Pixels a, Pixels b, Output out, float t, bo
     desc.usage = MTLTextureUsageRenderTarget;
     auto target = [gpu.device newTextureWithDescriptor:desc];
     if (!left || !right || !target) return false;
+    // Composite into temporary spans so a failed command can replay the original CPU inputs.
+    AEInputs inputs;
+    if (pipeline == gpu.slide) inputs.prepare(a, b);
     const auto region = MTLRegionMake2D(0, 0, grid.width, grid.height);
     const auto pitch = grid.width * 4;
     [left replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:pitch];
@@ -102,11 +155,23 @@ bool renderPass(const Sampler& grid, Pixels a, Pixels b, Output out, float t, bo
 }  // namespace
 
 bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
-  return renderPass(grid, a, b, out, t, false);
+  return renderPass(grid, a, b, out, t, &RadialGPU::zoom);
+}
+
+bool renderStageMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
+  return renderPass(grid, a, b, out, t, &RadialGPU::doors);
 }
 
 bool renderIrisMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
-  return renderPass(grid, a, b, out, t, true);
+  return renderPass(grid, a, b, out, t, &RadialGPU::iris);
+}
+
+bool renderMoveRightMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
+  return renderPass(grid, a, b, out, t, &RadialGPU::slide);
+}
+
+bool renderMoveLeftMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
+  return renderPass(grid, a, b, out, -t, &RadialGPU::slide);
 }
 
 }  // namespace qcut::transitions
