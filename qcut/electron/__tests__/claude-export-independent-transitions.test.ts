@@ -27,7 +27,11 @@ import {
 	syncRendererMediaPresets,
 } from "../native-pipeline/transitions/independent-presets";
 import { prepareIndependentRuntime } from "../native-pipeline/transitions/independent-runtime";
-import type { ClaudeTimeline, ClaudeTransition } from "../types/claude-api";
+import type {
+	ClaudeTimeline,
+	ClaudeTransition,
+	ClaudeMediaTimingProperties,
+} from "../types/claude-api";
 
 vi.mock("electron", () => ({
 	app: { getPath: () => tmpdir(), isPackaged: false },
@@ -202,11 +206,18 @@ describe("Native editor export transition routing", () => {
 
 async function renderCuts({
 	cuts,
+	timings = [],
 	hdr = false,
-}: Parameters<typeof project>[0] & { hdr?: boolean }) {
+}: Parameters<typeof project>[0] & {
+	hdr?: boolean;
+	timings?: ClaudeMediaTimingProperties[];
+}) {
 	const directory = mkdtempSync(path.join(tmpdir(), "qcut-editor-cuts-"));
 	onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
 	const { timeline, segments } = project({ cuts });
+	for (const [index, timing] of timings.entries()) {
+		Object.assign(timeline.tracks[0].elements[index], timing);
+	}
 	const colors = ["red", "blue", "lime", "yellow"];
 	const mediaFiles = segments.map((segment, index) => {
 		const file = path.join(directory, segment.sourcePath);
@@ -435,6 +446,25 @@ describe.skipIf(!existsSync(ffmpeg) || !existsSync(path.join(bin, "ffprobe")))(
 					const frames = rgb(standard);
 					expect(frames).toHaveLength(width * height * 3 * fps * 3);
 					expect(frames.equals(rgb(reference))).toBe(true);
+					expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+				}, 60000);
+
+				it("keeps a freeze on the outgoing side and a ramp on the incoming side portable", async () => {
+					const { job } = await renderCuts({
+						cuts: [slide, page],
+						timings: [
+							{ freezeFrameDuration: 0.5 },
+							{},
+							{
+								speedKeyframes: [
+									{ id: "slow", frame: 0, value: 0.5, easing: "linear" },
+									{ id: "fast", frame: 12, value: 2, easing: "linear" },
+								],
+							},
+						],
+					});
+					expect(job?.status, job?.error).toBe("completed");
+					expect(renderJianyingTimelineTransitions).not.toHaveBeenCalled();
 					expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
 				}, 60000);
 
