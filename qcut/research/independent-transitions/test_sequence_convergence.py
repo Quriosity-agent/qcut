@@ -154,6 +154,31 @@ class ConvergenceTests(MediaFixture):
         self.assertLess(middle[190], .4)
         self.assertGreater(middle[230], .45)
 
+    def test_glow_is_filtered_before_screen(self):
+        self.plates()
+        # At this height both procedural noise grids land on exact cell boundaries.
+        black = np.full((64, 114, 4), (0, 0, 0, 255), dtype=np.uint8)
+        bright = np.full_like(black, (245, 245, 245, 255))
+        frames = self.render_frames(black, bright, preset="seq-unit", n=24)
+        edge = frames[2, 32, :, 1].astype(np.int16)
+        # The highlight stays saturated up to the first subpixel rolloff.
+        self.assertEqual(edge[6], edge[0])
+        self.assertGreater(edge[9], .6 * edge[0])
+        self.assertLess(edge[14], .05 * edge[0])
+        self.assertTrue(np.all(np.diff(edge) <= 0))
+
+    def test_saved_glow_spreads_beyond_the_light_band(self):
+        self.plates()
+        black = np.full((64, 114, 4), (0, 0, 0, 255), dtype=np.uint8)
+        bars = black.copy()
+        bars[:, :57, :3] = 245
+        frames = self.render_frames(bars, black, preset="seq-unit", n=12)
+        np.testing.assert_array_equal(frames[0], bars)
+        strip = frames[1, 32, :, 1]
+        self.assertGreater(strip[72], 50)
+        self.assertLess(strip[100], 10)
+        self.assertTrue(np.all(frames[..., 3] == 255))
+
     def test_truncated_motion_field(self):
         with self.assertRaisesRegex(ValueError, "Incomplete convergence plate"):
             self.plates(count=59)
