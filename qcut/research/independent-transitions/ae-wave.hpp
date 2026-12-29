@@ -4,6 +4,7 @@
 #include "ae-brightness.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-layers.hpp"
 #include "ae-prism.hpp"
 #include "ae-wave-tracks.hpp"
 
@@ -36,7 +37,7 @@ inline Color displace(const Sampler& image, Pixels source, const Color& map,
   const float du = (map[0] / 127.5f - 1) * image.width * dx;
   const float dv = (map[1] / 127.5f - 1) * image.width * dy;
   const UV uv{mirror((x - du) / image.width), mirror((y - dv) / image.height)};
-  return quantize(texture(image, source, uv));
+  return samplePlate(image, source, uv);
 }
 
 class WaveEffect {
