@@ -77,6 +77,7 @@ describe("TransitionPreview", () => {
 
 	it.each([
 		{ standard: "move-left", local: "jianying-local-6726711499676455435" },
+		{ standard: "move-right", local: "jianying-local-6726711296063967748" },
 		{ standard: "page-flip", local: "jianying-local-6747979085894390279" },
 	])("reuses the lab preview for the $standard card on Mac", async ({
 		standard,
