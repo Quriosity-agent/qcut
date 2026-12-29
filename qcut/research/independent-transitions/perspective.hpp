@@ -66,6 +66,8 @@ class Scene {
   Vec eye_, right_, up_, forward_;
 
  public:
+  static constexpr float halfFov = 53.1f * pi / 360;
+
   explicit Scene(Vec eye, bool straight = false, bool multi = false)
       : Scene(eye, straight ? Composite::Straight : Composite::Premultiplied, 255, multi) {}
   Scene(Vec eye, Composite composite, float clearAlpha = 255, bool multi = false,
@@ -73,11 +75,10 @@ class Scene {
       : limit_(limit), composite_(composite), multi_(multi), test_(test),
         clearAlpha_(clearAlpha), eye_(eye) {
     faces_.reserve(limit_);
-    constexpr float half = 53.1f * pi / 360;
     forward_ = eye.unit() * -1;
     right_ = forward_.cross(Y).unit();
-    up_ = right_.cross(forward_) * std::tan(half);
-    right_ = right_ * std::tan(half);
+    up_ = right_.cross(forward_) * std::tan(halfFov);
+    right_ = right_ * std::tan(halfFov);
   }
   void add(Pixels pixels, Vec center, Vec horizontal, Vec vertical, float width = 1,
            float offset = 0, float gain = 1, bool doubleSided = false, float height = 1,
@@ -177,8 +178,12 @@ class Scene {
       for (auto i = start; i < faces_.size(); ++i) faces_[i].closed = true;
   }
 
+  static Color sampleLinear(const Sampler& size, Pixels src, float x, float y) {
+    return size.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
+  }
+
   static Color sample(const Sampler& size, Pixels src, float x, float y) {
-    auto color = size.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
+    auto color = sampleLinear(size, src, x, y);
     for (auto& k : color) k = std::floor(k + (k < 128 ? 17.f : 15.f) / 32);
     return color;
   }
