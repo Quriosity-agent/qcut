@@ -15,6 +15,7 @@ PROBE = r"""
 #include "axis-motion.hpp"
 #include "geometry.hpp"
 #include "move-left.hpp"
+#include "page-turn.hpp"
 #include <cassert>
 #include <cstdio>
 
@@ -66,11 +67,25 @@ void slides() {
   }
 }
 
+void pageRim() {
+  constexpr int w = 1920, h = 1080;
+  Frame a(w * h * 4, 255), b(a), out(a);
+  PageTurn page(w, h);
+  page.render(a, b, out, 1. / 12.);
+#if defined(QCUT_METAL_SINE) && !defined(FAIL_GPU)
+  // One UV rounding step beyond the curl exposes the opaque second page.
+  const auto i = 4 * (1075 * w + 1718);
+  for (int c = 0; c < 4; ++c) assert(out[i + c] == 0);
+#endif
+  std::fwrite(out.data(), 1, out.size(), stdout);
+}
+
 int main() {
 #if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
   if (!MTLCreateSystemDefaultDevice()) return 77;
 #endif
   slides();
+  pageRim();
   constexpr int w = 320, h = 180;
   Frame a(w * h * 4, 255), b(a), out(a);
   for (int k : {0, 1}) {
@@ -145,7 +160,7 @@ class StockShaderTests(unittest.TestCase):
         self.assertEqual(self.probe(fail=True), self.probe())
 
     @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
-    def test_native_seam_ownership_radial_phase_and_seek(self):
+    def test_native_seam_ownership_page_rim_radial_phase_and_seek(self):
         self.probe(metal=True)
 
 
