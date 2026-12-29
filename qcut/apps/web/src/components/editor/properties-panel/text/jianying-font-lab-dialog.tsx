@@ -30,12 +30,13 @@ import {
 } from "@/lib/fonts/local-font-runtime";
 import type { JianyingFontLabFontSummary } from "@/types/electron";
 import type { TextFontAssetReference } from "@/types/timeline";
+import { PrivateFontPackControl } from "./private-font-pack-control";
 import { useJianyingFontLab } from "./use-jianying-font-lab";
 
 const ALL_SOURCES = "all";
 const TRIAL_FONT_COUNT = 5;
 const SOURCE_OPTIONS = [
-	{ id: ALL_SOURCES, label: "本机剪映缓存" },
+	{ id: ALL_SOURCES, label: "全部本机字体" },
 	{ id: "qcut-cache", label: "QCut 自有缓存" },
 	{ id: "effect", label: "字体与效果" },
 	{ id: "artist-effect", label: "花字资源" },
@@ -218,6 +219,7 @@ function JianyingFontLabBody({
 	onApply: ({ asset }: { asset: TextFontAssetReference }) => void;
 }) {
 	const { checking, result, error, refresh } = useJianyingFontLab();
+	const installPack = window.electronAPI?.jianyingFontLab?.installPrivatePack;
 	const [query, setQuery] = useState("");
 	const [source, setSource] = useState<FontSourceFilter>(ALL_SOURCES);
 	const [view, setView] = useState<FontView>("trial");
@@ -307,7 +309,7 @@ function JianyingFontLabBody({
 		} catch (cause) {
 			if (generation !== selectionGeneration.current) return;
 			setCoverageMessage(
-				cause instanceof Error ? cause.message : "无法加载本机剪映字体"
+				cause instanceof Error ? cause.message : "无法加载本机字体"
 			);
 		} finally {
 			if (generation === selectionGeneration.current) setApplyingFontId("");
@@ -346,6 +348,23 @@ function JianyingFontLabBody({
 					<RefreshCw className={cn("size-3.5", checking && "animate-spin")} />
 				</Button>
 			</div>
+
+			{result.privatePack && installPack ? (
+				<PrivateFontPackControl
+					pack={result.privatePack}
+					install={installPack}
+					disabled={checking}
+					onInstalled={async () => {
+						const catalog = await refresh({ force: true });
+						if (catalog?.privatePack?.cached) {
+							setSource("qcut-cache");
+							setView("all");
+							return true;
+						}
+						return false;
+					}}
+				/>
+			) : null}
 
 			<div className="flex items-center gap-1">
 				<Button
@@ -422,7 +441,7 @@ function JianyingFontLabBody({
 			{!error && checking && result.fonts.length === 0 ? (
 				<div className="flex h-[220px] items-center justify-center gap-2 text-xs text-muted-foreground">
 					<Loader2 className="size-4 animate-spin" />
-					正在读取本机剪映字体
+					正在读取本机字体
 				</div>
 			) : null}
 			{!error && !checking && filteredFonts.length === 0 ? (

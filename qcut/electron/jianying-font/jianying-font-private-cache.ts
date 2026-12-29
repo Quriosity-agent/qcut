@@ -27,10 +27,12 @@ export async function readPrivateJianyingFont({
 	sha256,
 	format,
 	root = jianyingPrivateFontRoot(),
+	propagateReadErrors = false,
 }: {
 	sha256: string;
 	format: JianyingFontFormat;
 	root?: string;
+	propagateReadErrors?: boolean;
 }): Promise<Buffer | null> {
 	const path = fontPath({ sha256, format, root });
 	try {
@@ -45,7 +47,13 @@ export async function readPrivateJianyingFont({
 		return createHash("sha256").update(bytes).digest("hex") === sha256
 			? bytes
 			: null;
-	} catch {
+	} catch (error) {
+		// Playback can try another font source. Installation needs to report an unreadable cache.
+		if (
+			propagateReadErrors &&
+			(error as NodeJS.ErrnoException).code !== "ENOENT"
+		)
+			throw error;
 		return null;
 	}
 }

@@ -1,8 +1,11 @@
 // @vitest-environment node
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PrivateFontOfflineError } from "../jianying-font/private-font-pack.js";
+import { ModelAccessError } from "../model-manager/release.js";
 import {
 	JIANYING_FONT_LAB_INSPECT_CHANNEL,
+	JIANYING_FONT_LAB_INSTALL_CHANNEL,
 	JIANYING_FONT_LAB_LIST_CHANNEL,
 	JIANYING_FONT_LAB_LOAD_CHANNEL,
 	type JianyingFontLabInspectResult,
@@ -175,6 +178,137 @@ describe("Jianying font lab IPC", () => {
 		await expect(
 			inspect(context.event, { fontId: FONT_ID, text: "" })
 		).rejects.toThrow("长度无效");
+	});
+
+	it("only the main frame can start the fixed pack installation and concurrent requests share it", async () => {
+		const context = createWindowContext();
+		const buildCatalog = vi.fn(async () => createCatalog());
+		const result = { tag: "fonts-test", count: 2, downloaded: true };
+		const installFonts = vi.fn(
+			async ({ signal }: { signal?: AbortSignal } = {}) => {
+				signal?.throwIfAborted();
+				return result;
+			}
+		);
+		const controller = setupJianyingFontLabIPC({
+			getMainWindow: () => context.mainWindow,
+			buildCatalog,
+			installFonts,
+		});
+		const list = getHandler({ channel: JIANYING_FONT_LAB_LIST_CHANNEL });
+		const install = getHandler({ channel: JIANYING_FONT_LAB_INSTALL_CHANNEL });
+		await list(context.event);
+		await expect(install(context.iframeEvent)).rejects.toThrow("非主窗口");
+		await expect(
+			install(context.event, { path: "/tmp", repository: "other" })
+		).rejects.toThrow("外部参数");
+		expect(installFonts).not.toHaveBeenCalled();
+		const installs = await Promise.all([
+			install(context.event),
+			install(context.event),
+		]);
+		expect(installs).toEqual([
+			{ ok: true, ...result },
+			{ ok: true, ...result },
+		]);
+		expect(installFonts).toHaveBeenCalledTimes(1);
+		await list(context.event);
+		expect(buildCatalog).toHaveBeenCalledTimes(2);
+		controller.dispose();
+		expect(installFonts.mock.calls[0][0]?.signal?.aborted).toBe(true);
+		expect(mockRemoveHandler).toHaveBeenCalledWith(
+			JIANYING_FONT_LAB_INSTALL_CHANNEL
+		);
+	});
+
+	it("hides access diagnostics and invalidates the catalog after both denial and retry", async () => {
+		const context = createWindowContext();
+		const buildCatalog = vi.fn(async () => createCatalog());
+		const installFonts = vi
+			.fn()
+			.mockRejectedValueOnce(new ModelAccessError("private URL"))
+			.mockResolvedValueOnce({
+				count: 1,
+				tag: "test",
+				downloaded: false,
+			});
+		setupJianyingFontLabIPC({
+			getMainWindow: () => context.mainWindow,
+			buildCatalog,
+			installFonts,
+		});
+		const list = getHandler({ channel: JIANYING_FONT_LAB_LIST_CHANNEL });
+		const install = getHandler({ channel: JIANYING_FONT_LAB_INSTALL_CHANNEL });
+		await list(context.event);
+		expect(await install(context.event)).toEqual({
+			ok: false,
+			reason: "access",
+		});
+		await list(context.event);
+		expect(buildCatalog).toHaveBeenCalledTimes(2);
+		expect(await install(context.event)).toMatchObject({
+			ok: true,
+			downloaded: false,
+		});
+		await list(context.event);
+		expect(buildCatalog).toHaveBeenCalledTimes(3);
+	});
+
+	it.each([
+		...["EACCES", "EPERM", "ENOSPC", "EROFS"].map((code) => ({
+			issue: code,
+			error: Object.assign(new Error("private path"), { code }),
+			reason: "storage",
+		})),
+		{
+			issue: "missing pack",
+			error: new PrivateFontOfflineError(),
+			reason: "offline",
+		},
+		{
+			issue: "invalid cache",
+			error: new Error("invalid cache"),
+			reason: "verification",
+		},
+	])("reports $issue as $reason and rescans on reopen when offline", async ({
+		error,
+		reason,
+	}) => {
+		vi.stubEnv("QCUT_FONT_OFFLINE", "1");
+		const context = createWindowContext();
+		const buildCatalog = vi
+			.fn<() => Promise<JianyingFontCatalog>>()
+			.mockResolvedValueOnce(createCatalog())
+			.mockResolvedValue({
+				...createCatalog(),
+				entries: [],
+				invalidFileCount: 1,
+			});
+		const controller = setupJianyingFontLabIPC({
+			getMainWindow: () => context.mainWindow,
+			buildCatalog,
+			installFonts: vi.fn().mockRejectedValue(error),
+		});
+		try {
+			const install = getHandler({
+				channel: JIANYING_FONT_LAB_INSTALL_CHANNEL,
+			});
+			const list = getHandler({ channel: JIANYING_FONT_LAB_LIST_CHANNEL });
+			await expect(list(context.event)).resolves.toMatchObject({ count: 1 });
+			await expect(install(context.event)).resolves.toEqual({
+				ok: false,
+				reason,
+			});
+			await expect(list(context.event)).resolves.toMatchObject({
+				count: 0,
+				invalidFileCount: 1,
+			});
+			await list(context.event);
+			expect(buildCatalog).toHaveBeenCalledTimes(2);
+		} finally {
+			controller.dispose();
+			vi.unstubAllEnvs();
+		}
 	});
 
 	it("rebuilds the catalog only when refresh is requested", async () => {

@@ -175,6 +175,7 @@ import {
 } from "./jianying-basic-video-runtime/jianying-basic-video-contract.js";
 import {
 	JIANYING_FONT_LAB_INSPECT_CHANNEL,
+	JIANYING_FONT_LAB_INSTALL_CHANNEL,
 	JIANYING_FONT_LAB_LIST_CHANNEL,
 	JIANYING_FONT_LAB_LOAD_CHANNEL,
 } from "./jianying-font/jianying-font-lab-contract.js";
@@ -493,6 +494,8 @@ const electronAPI: ElectronAPI & Record<string, unknown> = {
 			ipcRenderer.invoke(JIANYING_COVER_LAYOUT_CHANNEL, request),
 	},
 	jianyingFontLab: {
+		installPrivatePack: () =>
+			ipcRenderer.invoke(JIANYING_FONT_LAB_INSTALL_CHANNEL),
 		list: (request) =>
 			ipcRenderer.invoke(JIANYING_FONT_LAB_LIST_CHANNEL, request),
 		load: (request) =>

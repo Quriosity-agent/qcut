@@ -70,3 +70,54 @@ describe("Private model release authorization", () => {
 		);
 	});
 });
+
+describe("Private font release authorization", () => {
+	const fonts = {
+		...repo,
+		id: 1515978208,
+		full_name: "Quriosity-agent/qcut-fonts",
+	};
+
+	it("looks up the pinned font repository, independently of model access", async () => {
+		const query = vi
+			.fn()
+			.mockResolvedValueOnce(fonts)
+			.mockResolvedValueOnce(release);
+		expect(await authorizedAssetId({ asset, query, source: "fonts" })).toBe(
+			row.id
+		);
+		expect(query.mock.calls.map(([request]) => request.endpoint)).toEqual([
+			"repos/Quriosity-agent/qcut-fonts",
+			"repos/Quriosity-agent/qcut-fonts/releases/tags/test",
+		]);
+	});
+
+	it.each([
+		repo,
+		{ ...fonts, id: repo.id },
+		{ ...fonts, full_name: repo.full_name },
+		{ ...fonts, visibility: "public" },
+		{ ...fonts, private: false },
+		{ ...fonts, fork: true },
+		{ ...fonts, permissions: { pull: false } },
+	])("refuses a different or inaccessible source before release lookup", async (metadata) => {
+		const query = vi.fn().mockResolvedValueOnce(metadata);
+		await expect(
+			authorizedAssetId({ asset, query, source: "fonts" })
+		).rejects.toThrow("Font repository");
+		expect(query).toHaveBeenCalledTimes(1);
+	});
+
+	it("rejects metadata that would substitute another font pack", async () => {
+		const query = vi
+			.fn()
+			.mockResolvedValueOnce(fonts)
+			.mockResolvedValueOnce({
+				...release,
+				assets: [{ ...row, digest: null }],
+			});
+		await expect(
+			authorizedAssetId({ asset, query, source: "fonts" })
+		).rejects.toThrow("Font release asset");
+	});
+});
