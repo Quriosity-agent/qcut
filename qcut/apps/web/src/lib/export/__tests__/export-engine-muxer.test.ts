@@ -323,6 +323,34 @@ describe("ExportEngineMuxer", () => {
 		}
 	});
 
+	it("checks visible fonts before encoding and fails on a missing local asset", async () => {
+		const runtime = await import("@/lib/fonts/local-font-runtime");
+		const prepare = vi
+			.spyOn(runtime, "ensureTimelineLocalFontsLoaded")
+			.mockRejectedValueOnce(new Error("missing test font"));
+		const { canvas } = createMockCanvas();
+		const engine = new ExportEngineMuxer(
+			canvas,
+			{
+				format: "mp4",
+				quality: "720p",
+				filename: "test.mp4",
+				width: 1280,
+				height: 720,
+			},
+			[],
+			[],
+			1
+		);
+		try {
+			await expect(engine.export()).rejects.toThrow("missing test font");
+			expect(prepare).toHaveBeenCalledWith({ tracks: [], visibleOnly: true });
+			expect(mockStart).not.toHaveBeenCalled();
+		} finally {
+			prepare.mockRestore();
+		}
+	});
+
 	it("exports a Blob using mediabunny pipeline", async () => {
 		const { canvas } = createMockCanvas();
 		const engine = new ExportEngineMuxer(
