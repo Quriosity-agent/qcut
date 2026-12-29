@@ -167,6 +167,26 @@ afterEach(() => {
 });
 
 describe("Native editor export transition routing", () => {
+	it.each([
+		{ timelineFps: 60, exportFps: 30, portable: true },
+		{ timelineFps: 30, exportFps: 60, portable: false },
+		{ timelineFps: 30, exportFps: undefined, portable: true },
+		{ timelineFps: 60, exportFps: undefined, portable: false },
+	])("checks slow sources at export FPS ($timelineFps to $exportFps)", ({
+		timelineFps,
+		exportFps,
+		portable,
+	}) => {
+		const { timeline, segments } = project({
+			cuts: [{ ...lab, presetId: "move-left", duration: 1 / 15 }],
+		});
+		timeline.fps = timelineFps;
+		for (const item of timeline.tracks[0].elements) item.playbackRate = 0.5;
+		const [cut] = collectVideoTransitions({ timeline, segments, exportFps });
+		expect(cut.duration).toBeCloseTo(1 / 15);
+		expect(Boolean(cut.portableTimingOnly)).toBe(portable);
+	});
+
 	it("keeps the engine and package version of local cuts", () => {
 		const cuts = collectVideoTransitions(project({ cuts: [local, traverse] }));
 		expect(cuts).toMatchObject([local, traverse]);
