@@ -84,6 +84,73 @@ describe("JianyingFontLabDialog", () => {
 		window.electronAPI = undefined;
 	});
 
+	it("installs on demand from an empty cache, rescans and selects the private source", async () => {
+		const api = installFontLabAPI({ covered: true });
+		const pack = { count: 1, bytes: 2_300_000, cached: false };
+		api.list.mockResolvedValueOnce({
+			...api.result,
+			fonts: [],
+			count: 0,
+			fileCount: 0,
+			privatePack: pack,
+		});
+		const install = vi.fn(async () => ({
+			ok: true as const,
+			count: 1,
+			downloaded: true,
+			tag: "test",
+		}));
+		Object.assign(window.electronAPI?.jianyingFontLab ?? {}, {
+			installPrivatePack: install,
+		});
+		api.list.mockResolvedValueOnce({
+			...api.result,
+			privatePack: { ...pack, cached: true },
+			fonts: [
+				{ ...createFont({ index: 1 }), sourceKinds: ["qcut-cache"] },
+				createFont({ index: 2 }),
+			],
+			count: 2,
+		});
+		render(
+			<JianyingFontLabDialog initialSample="字体实验室" onApply={vi.fn()} />
+		);
+		fireEvent.click(screen.getByLabelText("打开本机字体实验室"));
+		const button = await screen.findByRole("button", { name: "安装私有字体" });
+		expect(install).not.toHaveBeenCalled();
+		fireEvent.click(button);
+		expect(
+			await screen.findByRole("button", { name: "校验私有字体" })
+		).toBeTruthy();
+		expect(install.mock.calls).toEqual([[]]);
+		expect(api.list).toHaveBeenLastCalledWith({ refresh: true });
+		expect(screen.getByLabelText("应用字体 测试字体 1")).toBeTruthy();
+		expect(screen.queryByLabelText("应用字体 测试字体 2")).toBeNull();
+	});
+
+	it("keeps current fonts usable on access failure and offers a retry", async () => {
+		const api = installFontLabAPI({ covered: true });
+		api.result.privatePack = { count: 2, bytes: 2_300_000, cached: false };
+		const install = vi.fn(async () => ({
+			ok: false as const,
+			reason: "access" as const,
+		}));
+		Object.assign(window.electronAPI?.jianyingFontLab ?? {}, {
+			installPrivatePack: install,
+		});
+		render(<JianyingFontLabDialog initialSample="文字" onApply={vi.fn()} />);
+		fireEvent.click(screen.getByLabelText("打开本机字体实验室"));
+		const button = await screen.findByRole("button", { name: "安装私有字体" });
+		fireEvent.click(button);
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"gh auth login"
+		);
+		expect(screen.getAllByTestId("jianying-font-card")).toHaveLength(5);
+		fireEvent.click(button);
+		await waitFor(() => expect(install).toHaveBeenCalledTimes(2));
+		expect(api.list).toHaveBeenCalledTimes(1);
+	});
+
 	it("opens as a five-font picker and applies a covered font immediately", async () => {
 		const api = installFontLabAPI({ covered: true });
 		const onApply = vi.fn();
