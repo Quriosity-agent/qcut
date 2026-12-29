@@ -87,7 +87,7 @@ describe("platform-init", () => {
 		}: {
 			isElectron?: boolean;
 			platform?: string;
-			listIndependentIds?: () => Promise<string[]>;
+			listIndependentIds?: (mode?: "verify-standard") => Promise<string[]>;
 		}) {
 			vi.stubGlobal("electronAPI", {
 				isElectron,
@@ -107,8 +107,18 @@ describe("platform-init", () => {
 			});
 			await setupPlatform();
 			expect(listIndependentIds).toHaveBeenCalledTimes(1);
+			expect(listIndependentIds).toHaveBeenCalledWith("verify-standard");
 			expect(getPlatform().platform).toBe("desktop");
 			expect(blinds()?.nativeId).toBe(nativeId);
+		});
+
+		it("ignores installed transitions rejected by the host", async () => {
+			const { setupPlatform } = await prepareStartup({
+				listIndependentIds: async (mode) =>
+					mode === "verify-standard" ? [] : [nativeId],
+			});
+			await setupPlatform();
+			expect(blinds()).toBeUndefined();
 		});
 
 		it.each([
@@ -134,7 +144,14 @@ describe("platform-init", () => {
 			expect(blinds()).toBeUndefined();
 		});
 
-		it("continues startup after one second if the macOS request never settles", async () => {
+		it.each([
+			false,
+			true,
+		])("limits startup to one second and respects newer Lab results (refreshed %s)", async (refreshed) => {
+			let complete!: (ids: string[]) => void;
+			const verified = new Promise<string[]>((resolve) => {
+				complete = resolve;
+			});
 			let signalRequest!: () => void;
 			const requested = new Promise<void>((resolve) => {
 				signalRequest = resolve;
@@ -142,7 +159,7 @@ describe("platform-init", () => {
 			const { setupPlatform, getPlatform } = await prepareStartup({
 				listIndependentIds: () => {
 					signalRequest();
-					return new Promise<string[]>(() => {});
+					return verified;
 				},
 			});
 			await import("@qcut/platform-desktop");
@@ -157,6 +174,10 @@ describe("platform-init", () => {
 				await startup;
 				expect(getPlatform().platform).toBe("desktop");
 				expect(blinds()).toBeUndefined();
+				if (refreshed) presets.syncRendererMediaPresets({ nativeIds: [] });
+				complete([nativeId]);
+				await vi.advanceTimersByTimeAsync(0);
+				expect(blinds()?.nativeId).toBe(refreshed ? undefined : nativeId);
 			} finally {
 				vi.useRealTimers();
 			}
