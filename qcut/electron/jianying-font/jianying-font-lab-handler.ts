@@ -134,7 +134,6 @@ export function setupJianyingFontLabIPC({
 	const install = async (): Promise<JianyingFontLabInstallResult> => {
 		try {
 			const result = await installFonts({ signal: lifetime.signal });
-			catalogPromise = null;
 			return { ok: true, ...result };
 		} catch (error) {
 			if (error instanceof ModelAccessError)
@@ -164,6 +163,8 @@ export function setupJianyingFontLabIPC({
 			assertTrustedMainFrame({ event, mainWindow: getMainWindow() });
 			if (args.length) throw new Error("字体安装不接受外部参数");
 			installing ??= install().finally(() => {
+				// A failed verification can invalidate a previously readable font.
+				catalogPromise = null;
 				installing = null;
 			});
 			return installing;
