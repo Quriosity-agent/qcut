@@ -137,7 +137,6 @@ export function TransitionsView() {
 	);
 	const toggleFavorite = useAssetLibraryStore((state) => state.toggleFavorite);
 	const online = useOnlineStatus();
-	const jianyingRuntime = useJianyingTransitionRuntime();
 	const favoriteIds = useMemo(
 		() =>
 			new Set(
@@ -157,6 +156,22 @@ export function TransitionsView() {
 			group: jianyingGroup,
 		});
 	}, [category, favoriteIds, jianyingGroup, labSource, query]);
+	const needsLocalCatalog = useMemo(
+		() =>
+			category === "lab" ||
+			visiblePresets.some(({ backend }) => backend === "jianying-local") ||
+			tracks.some((track) =>
+				track.transitions?.some(
+					({ engine, presetId }) =>
+						engine === "jianying-local" ||
+						(!engine && presetId.startsWith("jianying-local-"))
+				)
+			),
+		[category, visiblePresets, tracks]
+	);
+	const jianyingRuntime = useJianyingTransitionRuntime({
+		enabled: needsLocalCatalog,
+	});
 	const selectedPreset =
 		visiblePresets.find((preset) => preset.id === selectedPresetId) ??
 		visiblePresets[0];
