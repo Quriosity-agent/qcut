@@ -115,7 +115,7 @@ export function createCanvasCompositionPreviewPlan({
 			track.transitions?.some(
 				(transition) =>
 					transition.engine === "jianying-local" ||
-					desktopOwnsTransitionPreview({ track, transition, fps })
+					desktopOwnsTransitionPreview({ track, transition, fps, mediaById })
 			)
 		)
 			return null;
@@ -171,6 +171,7 @@ export function createCanvasCompositionPreviewPlan({
 	const snapshotTracks = structuredClone(tracks);
 	const snapshotMedia = mediaItems.map((item) => ({ ...item }));
 	const renderIndex = buildExportRenderIndex({
+		basePreview: true,
 		tracks: snapshotTracks,
 		mediaItems: snapshotMedia,
 		fps,
