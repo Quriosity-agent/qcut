@@ -156,6 +156,34 @@ describe("JianyingFontLabDialog", () => {
 		expect(api.list).toHaveBeenCalledTimes(1);
 	});
 
+	it("withdraws the offline-ready status on failed verification until a successful retry", async () => {
+		const api = installFontLabAPI({ covered: true });
+		api.result.privatePack = { count: 2, bytes: 2_300_000, cached: true };
+		const install = vi.fn().mockResolvedValue({
+			ok: true,
+			count: 2,
+			downloaded: false,
+			tag: "test",
+		});
+		Object.assign(window.electronAPI?.jianyingFontLab ?? {}, {
+			installPrivatePack: install,
+		});
+		render(<JianyingFontLabDialog initialSample="文字" onApply={vi.fn()} />);
+		fireEvent.click(screen.getByLabelText("打开本机字体实验室"));
+		const button = await screen.findByRole("button", { name: "校验私有字体" });
+		fireEvent.click(button);
+		expect(await screen.findByText(/校验通过.*可离线使用/)).toBeTruthy();
+		install.mockResolvedValueOnce({ ok: false, reason: "storage" });
+		fireEvent.click(button);
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"目录权限"
+		);
+		expect(screen.queryByText(/可离线使用/)).toBeNull();
+		fireEvent.click(button);
+		expect(await screen.findByText(/校验通过.*可离线使用/)).toBeTruthy();
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
 	it("opens as a five-font picker and applies a covered font immediately", async () => {
 		const api = installFontLabAPI({ covered: true });
 		const onApply = vi.fn();
