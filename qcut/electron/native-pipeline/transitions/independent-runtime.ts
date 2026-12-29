@@ -215,9 +215,11 @@ export function renderIndependentFrames({
 
 async function probeCatalog({
 	binary,
+	signal,
 	standardOnly = false,
 }: {
 	binary: string;
+	signal?: AbortSignal;
 	standardOnly?: boolean;
 }) {
 	const select = ({ nativeIds }: { nativeIds: readonly string[] }) => {
@@ -232,12 +234,14 @@ async function probeCatalog({
 	const check = ({ presets }: { presets: readonly IndependentPreset[] }) =>
 		runProcess({
 			command: binary,
+			signal,
 			args: ["--check-presets", ...presets.map(({ id }) => id)],
 		});
 	try {
 		await check({ presets: candidates });
 		return { valid: candidates, unavailablePresets: [] };
 	} catch (error) {
+		signal?.throwIfAborted();
 		// Isolate missing GPU support or corrupt packs without spawning one host per installed preset.
 		const required = select({ nativeIds: [] });
 		const optional = candidates.slice(required.length);
@@ -252,6 +256,7 @@ async function probeCatalog({
 				await check({ presets });
 				return [];
 			} catch {
+				signal?.throwIfAborted();
 				if (presets.length === 1) return [presets[0].id];
 				const middle = Math.floor(presets.length / 2);
 				const first = await inspectGroup({ presets: presets.slice(0, middle) });
@@ -269,14 +274,22 @@ async function probeCatalog({
 }
 
 // Full validation may read gigabytes of local textures before a single card is enabled.
-export async function verifyStandardTransitionIds() {
-	const { binary } = await prepareIndependentRuntime();
-	const { valid } = await probeCatalog({ binary, standardOnly: true });
+export async function verifyStandardTransitionIds({
+	signal,
+}: {
+	signal?: AbortSignal;
+} = {}) {
+	const { binary } = await prepareIndependentRuntime({ signal });
+	const { valid } = await probeCatalog({ binary, signal, standardOnly: true });
 	return valid.map(({ nativeId }) => nativeId);
 }
 
-export async function inspectIndependentRuntime() {
-	const { binary, compiled } = await prepareIndependentRuntime();
+export async function inspectIndependentRuntime({
+	signal,
+}: {
+	signal?: AbortSignal;
+} = {}) {
+	const { binary, compiled } = await prepareIndependentRuntime({ signal });
 	const dir = await mkdtemp(path.join(os.tmpdir(), "qcut-left-check-"));
 	try {
 		const inputA = path.join(dir, "a.rgba");
@@ -287,12 +300,25 @@ export async function inspectIndependentRuntime() {
 		const b = Buffer.from([7, 8, 9, 255, 10, 11, 12, 255]);
 		const tools = [getFFmpegPath(), await getFFprobePath()];
 		await Promise.all(
-			tools.map((command) => runProcess({ command, args: ["-version"] }))
+			tools.map((command) =>
+				runProcess({ command, signal, args: ["-version"] })
+			)
 		);
 		await writeFile(inputA, a);
 		await writeFile(inputB, Buffer.concat([b, b]));
-		const { valid, unavailablePresets } = await probeCatalog({ binary });
-		const settings = { binary, inputA, inputB, width: 2, height: 1, frames: 3 };
+		const { valid, unavailablePresets } = await probeCatalog({
+			binary,
+			signal,
+		});
+		const settings = {
+			binary,
+			signal,
+			inputA,
+			inputB,
+			width: 2,
+			height: 1,
+			frames: 3,
+		};
 		await renderIndependentFrames({ ...settings, preset: MOVE_LEFT, output });
 		const expected = Buffer.concat([a, a.subarray(4), b.subarray(0, 4), b]);
 		if (!(await readFile(output)).equals(expected)) {
