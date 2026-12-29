@@ -10,6 +10,8 @@ import { inspectJianyingTransitionRuntime } from "../../jianying-transition/runt
 import { renderIndependentTransition } from "../transitions/independent-render.js";
 import {
 	INDEPENDENT_TRANSITIONS,
+	MOVE_LEFT,
+	PAGE_TURN,
 	resolveIndependentPreset,
 } from "../transitions/independent-presets.js";
 import { inspectIndependentRuntime } from "../transitions/independent-runtime.js";
@@ -123,12 +125,33 @@ function resolveRenderPreset({
 	return transition;
 }
 
+function resolveRenderSelector({
+	preset,
+	engine,
+}: Pick<CLIRunOptions, "preset" | "engine">) {
+	const value = requireOption({ value: preset, flag: "--preset" });
+	if (
+		engine === "jianying-local" ||
+		(!engine && process.platform !== "darwin")
+	) {
+		return value;
+	}
+	// Resolve names through the catalog before checking both parts of the lab identity.
+	const definition = resolveJianyingTransition({ value });
+	if (!definition) return value;
+	const match = [MOVE_LEFT, PAGE_TURN].find(
+		({ nativeId, packageHash }) =>
+			nativeId === definition.id && packageHash === definition.metadataMd5
+	);
+	return match?.id ?? value;
+}
+
 export async function handleTransitionRender(
 	options: CLIRunOptions,
 	onProgress: ProgressFn,
 	signal?: AbortSignal
 ): Promise<CLIResult> {
-	const value = requireOption({ value: options.preset, flag: "--preset" });
+	const value = resolveRenderSelector(options);
 	const preset = resolveIndependentPreset({ value });
 	const independent =
 		transitionEngine(options) === "independent" ||
