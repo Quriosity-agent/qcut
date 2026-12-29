@@ -89,7 +89,7 @@ def filter_flow(*, flow, gray, previous):
 
 
 class FilterSkinSequence:
-    def __init__(self, *, backend="cpu", ready=None, executor=None):
+    def __init__(self, *, backend="cpu", ready=None, executor=None, on_float_load=None):
         if backend not in ("cpu", "coreml", "v50"):
             raise ValueError("unknown skin backend")
         if backend == "v50" and (executor is not None or ready is not None):
@@ -99,6 +99,7 @@ class FilterSkinSequence:
             raise ValueError("supply a loader or a replay event source, not both")
         self.ready = ready
         self.executor = executor
+        self.on_float_load = on_float_load
         self.loading = None
         self.flow = create_flow(cv=cv2)
         self.gray = None
@@ -133,6 +134,8 @@ class FilterSkinSequence:
         else:
             loaded = self.ready() if self.ready is not None else not initial
             if loaded:
+                if self.on_float_load is not None:
+                    self.on_float_load()
                 self.session = float_session(**options)
         return fresh
 
