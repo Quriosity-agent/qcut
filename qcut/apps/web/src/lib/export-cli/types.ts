@@ -38,6 +38,8 @@ export interface AudioMixConfigInput {
 
 export interface VideoTransitionInput extends ClipTransition {
 	trackId: string;
+	// Derived from both source clips, never persisted on the project.
+	portableTimingOnly?: true;
 }
 
 /**
