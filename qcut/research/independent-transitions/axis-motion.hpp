@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-inputs.hpp"
 #include "axis-raster.hpp"
 #include "sampling.hpp"
 #include <vector>
@@ -8,6 +9,11 @@ namespace qcut::transitions {
 
 #ifdef QCUT_METAL_RADIAL
 bool renderMoveRightMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
+#endif
+
+#ifdef QCUT_METAL_MOTION_SWEEP
+bool renderVerticalMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t, int dy);
+bool renderSweepMetal(const Sampler& grid, Pixels src, Output out, float t, int dx, int dy);
 #endif
 
 inline float quinticProgress(float t) {
@@ -119,10 +125,10 @@ class AxisMotion {
         const float delta = (k - 15) * interval;
         const auto sample = half_.sample(intermediate_, horizontal ? u + delta : u,
                                         horizontal ? v : v + delta);
-        for (unsigned ch = 0; ch < 3; ++ch) c[ch] += weights[k] * sample[ch];
+        for (unsigned ch = 0; ch < 4; ++ch) c[ch] += weights[k] * sample[ch];
       }
-      for (unsigned ch = 0; ch < 3; ++ch) c[ch] /= total;
-      c[3] = 255;
+      for (unsigned ch = 0; ch < 4; ++ch) c[ch] /= total;
+      if (!horizontal || recipe_->offset > 0) c[3] = 255;
       return c;
     });
     raster(frame_, out, [&](float u, float v) { return half_.sample(blurred_, u, v); });
@@ -149,7 +155,19 @@ class AxisMotion {
       return;
     }
     const float t = timeProgress(progress);
-    if (recipe_->style == Style::sweep) {
+    const bool sweepStyle = recipe_->style == Style::sweep;
+    const bool verticalSlide = recipe_->style == Style::push && !recipe_->horizontal;
+    AEInputs inputs;
+    if (sweepStyle || verticalSlide) inputs.prepare(a, b);
+#ifdef QCUT_METAL_MOTION_SWEEP
+    if (verticalSlide && renderVerticalMetal(frame_, a, b, out, t, recipe_->offset)) return;
+    if (sweepStyle) {
+      const int dx = recipe_->horizontal ? recipe_->offset : 0;
+      const int dy = recipe_->horizontal ? 0 : recipe_->offset;
+      if (renderSweepMetal(frame_, t > .5f ? b : a, out, t, dx, dy)) return;
+    }
+#endif
+    if (sweepStyle) {
       sweep(a, b, out, quinticProgress(t));
     } else {
       slide(a, b, out, t);
