@@ -934,8 +934,9 @@ class CompositionGraph {
         rippleMap(image, back, front, target, node.strength);
       } else if (node.op == "displace") {
         const auto dx = node.amount.at(local), dy = node.vertical.at(local);
+        const RasterGrid grid(image);
         parallelPass(image, target, [&](float x, float y, std::size_t offset) {
-          return displace(image, back, readColor(front, offset), x, y, dx, dy);
+          return displace(image, back, readColor(front, offset), x, y, dx, dy, &grid);
         });
       } else if (node.op == "wave") {
         wave_.render(image, back, front, mask, target, local, node.mode);
