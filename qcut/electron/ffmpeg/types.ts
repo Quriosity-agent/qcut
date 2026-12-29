@@ -247,6 +247,7 @@ export interface EffectDistortionSource {
 
 export interface VideoTransition extends ClipTransition {
 	trackId: string;
+	portableTimingOnly?: true;
 	type: Exclude<ClipTransition["type"], "shader">;
 }
 
