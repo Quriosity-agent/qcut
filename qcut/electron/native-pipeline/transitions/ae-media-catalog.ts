@@ -99,13 +99,25 @@ export function installedMediaIds() {
 	);
 }
 
+// Both preview caches also store built-in effects with unchanged package hashes.
+const hostPreviewVersions = new Map([
+	["window-surround", "projected-panels-v1"],
+	["camera-crane", "folded-panels-v1"],
+	["camera-orbit", "coplanar-depth-v1"],
+	["spiral-push", "precise-angle-v1"],
+	["move-left", "raster-seam-v1"],
+	["move-right", "raster-seam-v1"],
+	["radial-zoom", "radial-phase-v1"],
+	["page-turn", "raster-curl-v1"],
+	["circle-mask-in", "iris-coverage-v1"],
+	["book-unfold", "hinge-sampling-v1"],
+]);
+
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
-	// Both preview caches also store built-in effects with unchanged package hashes.
-	if (id === "window-surround") return [id, "projected-panels-v1"];
-	if (id === "camera-crane") return [id, "folded-panels-v1"];
-	if (id === "camera-orbit") return [id, "coplanar-depth-v1"];
-	if (id === "spiral-push") return [id, "precise-angle-v1"];
-	if (!id || !MEDIA_VERSIONS.some(([preset]) => preset === id)) return id;
+	if (!id) return id;
+	const version = hostPreviewVersions.get(id);
+	if (version) return [id, version];
+	if (!MEDIA_VERSIONS.some(([preset]) => preset === id)) return id;
 	const directory = mediaDirectory();
 	if (!directory) return id;
 	const { fs, mediaPath } = directory;
