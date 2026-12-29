@@ -74,7 +74,10 @@ class MoveLeftTests(unittest.TestCase):
                 self.out.unlink()
 
     def test_axis_motion_moves_both_sources_but_wipes_keep_coordinates(self):
-        a, b = self.a.read_bytes(), self.b.read_bytes()
+        a = b"".join(bytes((level, 10, 20, 255)) for level in (10, 20, 30, 40))
+        b = b"".join(bytes((level, 50, 60, 255)) for level in (50, 60, 70, 80))
+        self.a.write_bytes(a)
+        self.b.write_bytes(b)
         for preset, expected in {
             "move-down": b[8:] + a[:8],
             "move-up": a[8:] + b[:8],
