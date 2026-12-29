@@ -417,6 +417,16 @@ class HostTests(MediaFixture):
             self.build()
 
     @unittest.skipIf(np is None, "Packed video import requires NumPy")
+    def test_full_width_alpha_uses_left_red_channel(self):
+        from ae_video import _decoder
+        decode = _decoder(8, 2, "full-width")
+        for y, u, v, alpha in ((16, 128, 128, 1), (116, 148, 108, 85),
+                               (116, 108, 108, 85), (116, 148, 128, 117)):
+            with self.subTest(y=y, u=u, v=v):
+                data = bytes([y] * 16 + [u, u, 128, 128] + [v, v, 128, 128])
+                self.assertTrue((decode(data)[:, :, 3] == alpha).all())
+
+    @unittest.skipIf(np is None, "Packed video import requires NumPy")
     def test_alpha_uses_the_color_of_the_packed_left_half(self):
         from ae_video import _decoder
         data = bytes([116] * 16 + [148, 148, 128, 128] + [108, 108, 128, 128])
