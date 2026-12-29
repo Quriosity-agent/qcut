@@ -47,6 +47,21 @@ class SequenceSprites {
     }
   };
 
+  static Color sweep(Color left, Color right, float mask, Color gain, Color light) {
+    // RGBA8 filtering rounds to 1/16 of a byte with ties upward before normalization.
+    const auto sample = [](float v) { return std::floor(v * 16 + .5f) / (16 * 255); };
+    const float amount = sample(mask);
+    Color result{0, 0, 0, 255};
+    for (unsigned k = 0; k < 3; ++k) {
+      const float a = left[k] / 255.f, b = right[k] / 255.f;
+      const float base = std::fma(b, amount, std::fma(-a, amount, a));
+      const float value = std::fma(base, sample(gain[k]), sample(light[k]));
+      // A float multiply can turn a value just below a half-byte into a tie.
+      result[k] = std::nearbyint(255.0 * value);
+    }
+    return result;
+  }
+
   struct Aperture {
     float scale, shift;
     bool narrow;
@@ -209,7 +224,12 @@ class SequenceSprites {
       });
     }
     const auto fg = layer(extra_[0]);
-    const auto light = extra_.size() > 1 ? layer(extra_[1]) : fg;
+    if (mode_ == Mode::Sweep) {
+      const auto light = layer(extra_[1]);
+      return ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
+        return sweep(readColor(a, i), readColor(b, i), mask(x, y)[0], fg(x, y), light(x, y));
+      });
+    }
     if (mode_ == Mode::Compare) std::swap(a, b);
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
       if (mode_ == Mode::Compare) y = image.height - y;
@@ -219,14 +239,9 @@ class SequenceSprites {
         for (unsigned k = 0; k < 3; ++k) color[k] = std::nearbyint(color[k]);
       }
       const auto src = fg(x, y);
-      if (mode_ == Mode::Sweep) {
-        const auto add = light(x, y);
-        for (unsigned k = 0; k < 3; ++k) color[k] = color[k] * src[k] / 255 + add[k];
-      } else {
-        for (unsigned k = 0; k < 3; ++k) {
-          if (mode_ == Mode::MatteAdd) color[k] += src[k];
-          else color[k] = std::min(src[k], src[3]) + color[k] * (1 - src[3] / 255);
-        }
+      for (unsigned k = 0; k < 3; ++k) {
+        if (mode_ == Mode::MatteAdd) color[k] += src[k];
+        else color[k] = std::min(src[k], src[3]) + color[k] * (1 - src[3] / 255);
       }
       color[3] = 255;
       return color;
