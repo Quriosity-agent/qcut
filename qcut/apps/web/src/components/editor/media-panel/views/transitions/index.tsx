@@ -330,6 +330,7 @@ export function TransitionsView() {
 			return;
 		}
 
+		setSelectedPresetId(preset.id);
 		toast.success(`已应用${preset.localizedName}。`);
 	};
 
@@ -502,7 +503,6 @@ export function TransitionsView() {
 									);
 									if (!preset) return null;
 									const applyRecommendation = () => {
-										setSelectedPresetId(preset.id);
 										handleApply({
 											duration: recommendation.duration,
 											preset,
