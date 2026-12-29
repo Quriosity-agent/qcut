@@ -56,6 +56,7 @@
 #include "ae-curtain.hpp"
 #include "ae-prism.hpp"
 #include "ae-spin-prism.hpp"
+#include "sampling-rgba8.hpp"
 #include "ae-sharpen.hpp"
 #include "ae-caustics.hpp"
 #include "ae-plate-key.hpp"
@@ -165,6 +166,20 @@ class CompositionGraph {
   DeepGlow glow_;
   ChannelGlow channelGlow_;
   SpectralGlow spectral_;
+
+  static void expose(const Sampler& image, const Sampler& size, Pixels back, Output target,
+                     float amount, bool clip) {
+    const float gain = std::exp2(amount / 2.2f);
+    const bool resized = image.width != size.width || image.height != size.height;
+    parallelPass(image, target, [&](float x, float y, std::size_t i) {
+      auto pixel = resized ? rgba8::sampleBytesXY(size, back, x * size.width / image.width,
+                                                y * size.height / image.height)
+                           : readColor(back, i);
+      const float limit = clip ? pixel[3] : 255.f;
+      for (int c = 0; c < 3; ++c) pixel[c] = std::min(limit, pixel[c] * gain);
+      return pixel;
+    });
+  }
 
   static void blend(const Sampler& image, const Node& node, Pixels back, Pixels front,
                     Pixels mask, Output out, double time) {
@@ -710,7 +725,17 @@ class CompositionGraph {
           return normal(readColor(back, index), texture(image, front, uv));
         });
       } else if (node.op == "spin-prism") {
-        SpinPrism(node.amount.value(local)).draw(image, back, target, scratch_);
+        const SpinPrism prism(node.amount.value(local));
+        const auto& last = nodes_[steps.back().op.index];
+        // A terminal exposure samples the reduced plate before RGBA8 rounding.
+        if (&step + 1 == &steps.back() && steps.back().input == step.output &&
+            last.op == "exposure" && time >= last.start && time < last.stop) {
+          const auto plate = prism.render(image, back, scratch_);
+          const double tick = (time - last.origin) * last.rate;
+          expose(image, plate.size, plate.pixels, out, last.amount.at(tick), false);
+          break;
+        }
+        prism.draw(image, back, target, scratch_);
       } else if (node.op == "radial-prism" || node.op == "fixed-radial-prism") {
         RadialPrism prism(node.amount.at(local), 1, node.op == "fixed-radial-prism");
         parallelPass(image, target, [&](float x, float y, std::size_t) {
@@ -780,13 +805,7 @@ class CompositionGraph {
       } else if (node.wipe) {
         node.wipe->apply(image, back, front, target, local);
       } else if (node.op == "exposure" || node.op == "adjustment-exposure" || node.op == "clip-exposure") {
-        const float gain = std::exp2(node.amount.at(local) / 2.2f);
-        parallelPass(image, target, [&](float, float, std::size_t i) {
-          auto pixel = readColor(back, i);
-          const float limit = node.op == "clip-exposure" ? pixel[3] : 255.f;
-          for (int c = 0; c < 3; ++c) pixel[c] = std::min(limit, pixel[c] * gain);
-          return pixel;
-        });
+        expose(image, image, back, target, node.amount.at(local), node.op == "clip-exposure");
       } else if (node.window) {
         std::copy(back.begin(), back.end(), target.begin());
         node.window->draw(image, front, target, local, crop_, scratch_);
