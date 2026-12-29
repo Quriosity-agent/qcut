@@ -74,6 +74,10 @@ export function resolveIndependentPreset({ value }: { value: string }) {
 	);
 }
 
+export function isStandardTransitionAlias({ presetId }: { presetId: string }) {
+	return presetId === MOVE_LEFT.id || presetId === "page-flip";
+}
+
 export function resolveIndependentTimelinePreset({
 	platform,
 	presetId,
@@ -98,7 +102,7 @@ export function resolveIndependentTimelinePreset({
 	maskShape?: string;
 }): IndependentPreset | undefined {
 	const labSlide = presetId === "lab-quint-move-left";
-	if (labSlide || presetId === MOVE_LEFT.id || presetId === "page-flip") {
+	if (labSlide || isStandardTransitionAlias({ presetId })) {
 		// The packaged C++ host is macOS-only. Keep the lab slide available to source builds.
 		const sourceLabSlide = labSlide && platform === undefined;
 		if (platform !== "darwin" && !sourceLabSlide) return undefined;
