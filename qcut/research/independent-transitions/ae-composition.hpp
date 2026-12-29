@@ -6,6 +6,7 @@
 #include "ae-sharpen.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-composition-graph.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -26,7 +27,7 @@ class Composition {
     return archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
   }
 
-  void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time) {
+  void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time, bool isolated) {
     const float opacity = layer.opacity(time);
     if (opacity == 0 || (layer.motion && layer.motion->scale.at(time) < .0001f)) return;
     const auto& filter = layer.filter;
@@ -96,6 +97,19 @@ class Composition {
     }
     const LayerMapping mapping(layer, image_, *size, time);
     const bool clip = layer.crop == "fit" || layer.crop == "fit-adaptive" || layer.crop == "cover-clip" || layer.motion.has_value();
+    // A single faded plate reaches RGBA8 only after opacity is applied.
+    if (isolated && paint && opacity < 1 && layer.blend == BlendMode::Normal &&
+        filter.kind == LayerFilter::Kind::None && !layer.motion && !mapping.split &&
+        layer.postScale == 1 && layer.unmultUpper == 0) {
+      parallelPass(image_, out, [&](float x, float y, std::size_t) {
+        const auto uv = mapping.map(x / image_.width, y / image_.height);
+        if (clip && !uv.inside()) return Color{};
+        auto pixel = rgba8::sampleXY(*size, data, uv.u * size->width, uv.v * size->height);
+        for (auto& c : pixel) c = rgba8::toByte(c * opacity);
+        return pixel;
+      });
+      return;
+    }
     const auto textureAt = [&](float u, float v) {
       const auto uv = mapping.map(u, v);
       return clip && !uv.inside() ? Color{} : samplePlate(*size, data, uv, mapping.split);
@@ -213,7 +227,8 @@ class Composition {
 #endif
     const auto compose = [&](const MediaGroup& group, Pixels left, Pixels right, Output target, double t) {
       group.initialize(left, right, target);
-      for (const auto& layer : group.layers) draw(layer, left, right, target, t);
+      const bool isolated = group.base == "clear" && group.layers.size() == 1;
+      for (const auto& layer : group.layers) draw(layer, left, right, target, t, isolated);
     };
     const double previous = at(std::max(0., progress - step_));
     const auto field = [&](const MediaLayer& layer, double t, const Sampler& size, Output dst) {
