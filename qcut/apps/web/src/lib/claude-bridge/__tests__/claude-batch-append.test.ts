@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TimelineTrack } from "@/types/timeline";
+import { useMediaStore } from "@/stores/media/media-store";
 import { useProjectStore } from "@/stores/project-store";
 import { clearAutoSaveTimer } from "@/stores/timeline/timeline-store-autosave";
 import { useTimelineStore } from "@/stores/timeline/timeline-store";
@@ -75,7 +76,44 @@ describe("batch-add laid end to end", () => {
 
 	afterEach(() => {
 		clearAutoSaveTimer();
+		useMediaStore.setState({ mediaItems: [] });
 		useProjectStore.setState({ activeProject: null });
+	});
+
+	it("uses the resolved library name unless a batch clip has its own label", async () => {
+		useMediaStore.setState({
+			mediaItems: ["Opening.mp4", "Close-up.mp4"].map((name, index) => ({
+				id: `media-${index + 1}`,
+				name,
+				type: "video" as const,
+				file: new File([], name),
+			})),
+		});
+		const { batchHandler, sendResponse } = setupHandler();
+		await batchHandler({
+			requestId: "names",
+			projectId: "project-1",
+			elements: [
+				{ sourceId: "media-2" },
+				{ sourceId: "media-1", name: " " },
+				{ sourceId: "media-1", sourceName: "Source" },
+				{ sourceId: "media-1", sourceName: "Source", name: "Cut" },
+			].map((clip) => ({
+				...clip,
+				type: "media",
+				trackId: "main",
+				startTime: "end",
+				durationFrames: 24,
+			})),
+		});
+		expect(sendResponse.mock.calls[0]?.[1].failedCount).toBe(0);
+		const clips = useTimelineStore.getState().tracks[0]?.elements ?? [];
+		expect(clips.map((clip) => clip.name)).toEqual([
+			"Close-up.mp4",
+			"Opening.mp4",
+			"Source",
+			"Cut",
+		]);
 	});
 
 	it.each([
