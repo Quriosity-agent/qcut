@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { resolveIndependentTimelinePreset } from "../../../../../../../../electron/native-pipeline/transitions/independent-presets";
 import {
 	buildClipTransitionContentStyle,
 	buildClipTransitionCssFilter,
@@ -142,6 +143,28 @@ function CssTransitionPreview({
 	);
 }
 
+function getDesktopCardIdentity({ preset }: { preset: TransitionPreset }) {
+	if (preset.backend === "jianying-local" && preset.packageHash) {
+		return { presetId: preset.id, packageHash: preset.packageHash };
+	}
+	if (
+		preset.category === "lab" ||
+		typeof window === "undefined" ||
+		typeof window.electronAPI?.jianyingTransitions?.preview !== "function"
+	) {
+		return null;
+	}
+	const match = resolveIndependentTimelinePreset({
+		...previewTransition({ preset }),
+		engine: preset.backend,
+		packageHash: preset.packageHash,
+		platform: window.electronAPI.platform,
+	});
+	return match
+		? { presetId: match.nativeId, packageHash: match.packageHash }
+		: null;
+}
+
 export function TransitionPreview({
 	preset,
 	isPlaying,
@@ -160,11 +183,12 @@ export function TransitionPreview({
 			sources={sources}
 		/>
 	);
-	if (preset.backend === "jianying-local" && preset.packageHash) {
+	const desktop = getDesktopCardIdentity({ preset });
+	if (desktop) {
 		return (
 			<JianyingLocalTransitionPreview
-				presetId={preset.id}
-				packageHash={preset.packageHash}
+				presetId={desktop.presetId}
+				packageHash={desktop.packageHash}
 				localizedName={preset.localizedName}
 				available={available}
 				isPlaying={isPlaying}
