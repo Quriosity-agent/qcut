@@ -6,6 +6,7 @@
  * This replaces FFmpeg on platforms where native binaries are unavailable.
  */
 
+import { ensureTimelineLocalFontsLoaded } from "@/lib/fonts/local-font-runtime";
 import { ExportEngine } from "./export-engine";
 import type { ExportSettings } from "@/types/export";
 import type { TimelineTrack } from "@/types/timeline";
@@ -105,6 +106,10 @@ export class ExportEngineMuxer extends ExportEngine {
 				);
 			}
 
+			await ensureTimelineLocalFontsLoaded({
+				tracks: this.tracks,
+				visibleOnly: true,
+			});
 			const independentPortrait = await prepareIndependentPortraitExport({
 				tracks: this.tracks,
 				width: this.canvas.width,
