@@ -244,6 +244,7 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"move-right",
 		"radial-zoom",
 		"page-turn",
+		"shake-zoom",
 		"circle-mask-in",
 		"book-unfold",
 		"camera-rebuild",
@@ -255,6 +256,10 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	for (const id of ["move-left", "move-right"]) {
 		expect(mediaPreviewKey({ id })).not.toEqual([id, "raster-seam-v1"]);
 	}
+	expect(mediaPreviewKey({ id: "page-turn" })).not.toEqual([
+		"page-turn",
+		"raster-curl-v1",
+	]);
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
 	expect(mediaPreviewKey({ id: "camera-tunnel" })).toBe("camera-tunnel");
@@ -373,6 +378,37 @@ function writeFixture({
 		Buffer.concat([header, text, meta, frame], length - Number(truncate))
 	);
 }
+
+it.runIf(process.platform === "darwin")(
+	"expires revised plate previews and still observes archive replacement",
+	() => {
+		const root = mkdtempSync(path.join(tmpdir(), "qcut-plate-"));
+		try {
+			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", root);
+			for (const [id, revision] of [
+				["seq-alarm", "filtered-plate-v1"],
+				["seq-ice-crystal", "filtered-plate-v1"],
+				["seq-light-sweep", "filtered-plate-v1"],
+				["seq-paper-drop", "rgba8-q4-texel"],
+			]) {
+				const preset = MEDIA_CATALOG.find((entry) => entry.id === id);
+				if (!preset) throw new Error(`Missing test plate ${id}`);
+				writeFixture({ root, preset });
+				const key = mediaPreviewKey({ id });
+				expect(key?.slice(0, 2)).toEqual([id, revision]);
+				renameSync(
+					path.join(root, `${id}.qcae`),
+					path.join(root, `${id}.previous`)
+				);
+				writeFixture({ root, preset });
+				expect(mediaPreviewKey({ id })).not.toEqual(key);
+			}
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(root, { recursive: true, force: true });
+		}
+	}
+);
 
 it.runIf(process.platform === "darwin")(
 	"resolves bundled graphs, user plates and an exclusive override in preview and discovery",
