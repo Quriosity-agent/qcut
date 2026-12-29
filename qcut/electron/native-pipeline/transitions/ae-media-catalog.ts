@@ -111,11 +111,32 @@ const hostPreviewVersions = new Map([
 	["move-left", "quintic-sampler-v2"],
 	["move-right", "quintic-sampler-v2"],
 	["radial-zoom", "radial-phase-v1"],
-	["page-turn", "raster-curl-v1"],
+	["page-turn", "raster-curl-v2"],
+	["shake-zoom", "shutter-order-v1"],
 	["circle-mask-in", "iris-coverage-v1"],
 	["book-unfold", "hinge-depth-v2"],
 	["camera-rebuild", "orbit-depth-v1"],
 ]);
+
+const filteredSequenceModes = new Set([
+	"overlay",
+	"alpha",
+	"straight",
+	"straight-wide",
+	"matte",
+	"flipped",
+	"screen",
+	"film",
+	"flare",
+	"add",
+	"sweep",
+]);
+
+const mediaPreviewVersions = new Map<string, string>();
+for (const { id, mode } of sequences) {
+	if (filteredSequenceModes.has(mode ?? "overlay"))
+		mediaPreviewVersions.set(id, "filtered-plate-v1");
+}
 
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	if (!id) return id;
@@ -130,7 +151,7 @@ export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	const stats = fs.lstatSync(file, { bigint: true });
 	return [
 		id,
-		"rgba8-q4-texel",
+		mediaPreviewVersions.get(id) ?? "rgba8-q4-texel",
 		String(stats.dev),
 		String(stats.ino),
 		String(stats.size),
