@@ -78,10 +78,10 @@ function resolvePresetResource({
 			state: {
 				available,
 				progress: available ? 1 : 0,
-				status: localRuntimeChecking
-					? ("checking-local" as const)
-					: available
-						? ("ready" as const)
+				status: available
+					? ("ready" as const)
+					: localRuntimeChecking
+						? ("checking-local" as const)
 						: ("local-unavailable" as const),
 			},
 		};
@@ -341,6 +341,10 @@ export function TransitionsView() {
 	const handleDownload = async ({ preset }: { preset: TransitionPreset }) => {
 		if (preset.backend === "jianying-local") {
 			const status = await jianyingRuntime.refresh();
+			if (status?.independentIds?.includes(preset.id)) {
+				toast.success(`${preset.localizedName} 已可通过 QCut 独立渲染。`);
+				return;
+			}
 			if (
 				status?.transitions.some(
 					(item) => item.id === preset.id && item.available
