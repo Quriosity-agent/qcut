@@ -1,0 +1,189 @@
+"""Independent regression probes for the two square, depth-tested box scenes."""
+
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parent
+
+PROBE = r"""
+#include "camera-effect.hpp"
+#include <cassert>
+#include <cstdio>
+
+#if defined(FAKE_GPU)
+namespace qcut::transitions::depth {
+struct BoxRaster::Frames {};
+BoxRaster::BoxRaster() = default;
+BoxRaster::~BoxRaster() = default;
+static int attempts;
+bool BoxRaster::render(const Sampler&, Pixels, Pixels, Output,
+                       std::span<const BoxInstance>, Material, BoxLens) {
+  ++attempts;
+  return false;
+}
+}
+#elif defined(QCUT_METAL_BOX)
+#import <Metal/Metal.h>
+#endif
+
+using namespace qcut::transitions;
+using Bytes = std::vector<std::uint8_t>;
+
+Bytes ramp(std::size_t w, std::size_t h, bool incoming) {
+  Bytes data(w * h * 4);
+  for (std::size_t y = 0; y < h; ++y) {
+    for (std::size_t x = 0; x < w; ++x) {
+      const auto i = (y * w + x) * 4;
+      data[i] = (x * 255) / w;
+      data[i + 1] = (y * 255) / h;
+      data[i + 2] = incoming ? 220 : 35;
+      data[i + 3] = 255;
+    }
+  }
+  return data;
+}
+
+template <class Effect>
+void frames(Effect& effect) {
+  auto a = ramp(129, 73, false), b = ramp(129, 73, true);
+  Bytes out(a.size());
+  effect.render(a, b, out, 0);
+  assert(out == a);
+  effect.render(a, b, out, 1);
+  assert(out == b);
+  effect.render(a, b, out, .5);
+  Bytes middle = out;
+  effect.render(a, b, out, .25);
+  assert(out != middle);
+  effect.render(a, b, out, .5);
+  assert(out == middle);
+  std::fwrite(out.data(), 1, out.size(), stdout);
+  a[3] = 0;
+  b[3] = 64;
+  effect.render(a, b, out, .375);
+  std::fwrite(out.data(), 1, out.size(), stdout);
+}
+
+#ifdef QCUT_METAL_BOX
+void transforms() {
+  using namespace qcut::transitions::camera;
+  assert(depth::pagePhase(310, 0, 1400) < depth::pagePhase(310, 1, 1400));
+  assert(depth::pagePhase(311, 0, 1400) > depth::pagePhase(311, 1, 1400));
+  const auto pages = depth::unfoldBoxes(750);
+  assert(pages[0].amount < pages[1].amount);
+  assert(std::abs(pages[0].clip[2][0] + .86179596f) < 2e-6f);
+  assert(std::abs(pages[1].clip[2][0] - .8617866f) < 2e-6f);
+
+  for (int frames : {48, 60, 120}) {
+    RebuildTrack linear(frames), seek(frames);
+    for (int k = 1; k < frames; ++k) {
+      const double p = double(k) / frames;
+      const auto view = linear.at(p);
+      if (k % 5 && k != frames - 1) continue;
+      const auto boxes = rebuildBoxes(view, rebuildTime(p));
+      const auto jumped = rebuildBoxes(seek.at(p), rebuildTime(p));
+      const auto repeated = rebuildBoxes(seek.at(p), rebuildTime(p));
+      for (std::size_t i = 0; i < boxes.size(); ++i) {
+        assert(boxes[i].clip == jumped[i].clip && boxes[i].clip == repeated[i].clip);
+        if (i) assert(boxes[i - 1].clip[3][3] >= boxes[i].clip[3][3]);
+      }
+    }
+  }
+  float fade = 0;
+  rebuildTiles(200, [&](int row, int col, depth::Vec, float mix) {
+    if (row == 4 && col == 5) fade = mix;
+  });
+  assert(std::abs(fade - .00051868137f) < 1e-8f);
+}
+#endif
+
+#if defined(QCUT_METAL_BOX) && !defined(FAKE_GPU)
+void verifyGPU() {
+  using namespace qcut::transitions::depth;
+  BoxRaster raster;
+  const Sampler image(129, 73);
+  auto a = ramp(129, 73, false), b = ramp(129, 73, true);
+  Bytes direct(a.size()), actual(a.size());
+  assert(!raster.render(image, a, b, direct, {}, BoxRaster::Material::Tiles));
+  std::array<BoxInstance, 43> tooMany;
+  assert(!raster.render(image, a, b, direct, tooMany, BoxRaster::Material::Tiles));
+
+  CameraEffect mosaic(129, 73, "camera-rebuild", 48);
+  DepthEffect pages(129, 73, "book-unfold");
+  camera::RebuildTrack track(48);
+  for (double p : {35. / 48, 5. / 48, .5}) {
+    const double ms = camera::rebuildTime(p);
+    const auto boxes = camera::rebuildBoxes(track.at(p), ms);
+    assert(raster.render(image, a, b, direct, boxes, BoxRaster::Material::Tiles,
+                         camera::rebuildLens(ms)));
+    mosaic.render(a, b, actual, p);
+    assert(actual == direct);
+    assert(raster.render(image, a, b, direct, unfoldBoxes(ms), BoxRaster::Material::Pages));
+    pages.render(a, b, actual, p);
+    assert(actual == direct);
+  }
+}
+#endif
+
+int main() {
+#if defined(QCUT_METAL_BOX)
+  transforms();
+#if !defined(FAKE_GPU)
+  if (!MTLCreateSystemDefaultDevice()) return 77;
+  verifyGPU();
+#endif
+#endif
+  CameraEffect mosaic(129, 73, "camera-rebuild", 48);
+  DepthEffect unfold(129, 73, "book-unfold");
+  frames(mosaic);
+  frames(unfold);
+#if defined(FAKE_GPU)
+  // Endpoints and frames with translucent input never reach the opaque pipeline.
+  assert(depth::attempts == 6);
+#endif
+}
+"""
+
+
+class BoxRasterTests(unittest.TestCase):
+    def probe(self, *, metal=False, failed=False):
+        compiler = shlex.split(os.environ.get("CXX") or "c++")
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "boxes"
+            flags = ["-std=c++20", "-O3", "-Wall", "-Wextra", "-Werror", "-I", ROOT]
+            if metal or failed:
+                flags.append("-DQCUT_METAL_BOX")
+            if failed:
+                flags.append("-DFAKE_GPU")
+            if metal:
+                flags.extend(["-fobjc-arc", "-framework", "Metal", "-framework", "Foundation",
+                              ROOT / "box-raster.mm"])
+            flags.extend(["-x", "objective-c++" if metal else "c++", "-", "-o", binary])
+            subprocess.run([*compiler, *flags], input=PROBE, text=True, check=True, timeout=90)
+            run = subprocess.run([binary], stdout=subprocess.PIPE, timeout=45)
+            if metal and run.returncode == 77:
+                self.skipTest("No Metal device")
+            run.check_returncode()
+            self.assertEqual(len(run.stdout), 4 * 129 * 73 * 4)
+            return run.stdout
+
+    def test_clocks_seek_and_failed_gpu(self):
+        self.assertEqual(self.probe(failed=True), self.probe())
+
+    @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
+    def test_metal_raster_and_translucent_fallback(self):
+        result = self.probe(metal=True)
+        cpu = self.probe()
+        size = 129 * 73 * 4
+        for start in (size, 3 * size):
+            self.assertEqual(result[start:start + size], cpu[start:start + size])
+
+
+if __name__ == "__main__":
+    unittest.main()
