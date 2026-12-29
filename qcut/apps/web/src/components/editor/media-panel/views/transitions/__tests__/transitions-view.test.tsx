@@ -348,8 +348,11 @@ describe("TransitionsView", () => {
 		try {
 			const inspect = window.electronAPI?.jianyingTransitions?.inspect;
 			render(<TransitionsView />);
-			const card = within(screen.getByTestId(`transition-card-${id}`));
-			fireEvent.click(card.getByRole("button", { name: `应用${title}` }));
+			const card = screen.getByTestId(`transition-card-${id}`);
+			fireEvent.click(
+				within(card).getByRole("button", { name: `应用${title}` })
+			);
+			expect(card).toHaveAttribute("aria-pressed", "true");
 			const track = useTimelineStore
 				.getState()
 				.tracks.find((entry) => entry.id === "track-1");
