@@ -9,6 +9,8 @@ import type {
 } from "../../../jianying-text/jianying-text-style-lab-contract";
 import {
 	handleTextLabAnimations,
+	handleTextLabFonts,
+	handleTextLabInstallFonts,
 	handleTextLabList,
 	handleTextLabRender,
 	type TextLabHandlerDependencies,
@@ -131,6 +133,58 @@ function baseOptions({
 }
 
 describe("text-lab CLI", () => {
+	test("separates a read-only private font search from the explicit installer", async () => {
+		const list = parseCliArgs([
+			"text-lab",
+			"fonts",
+			"--query",
+			"楷体",
+			"--limit",
+			"3",
+			"--json",
+		]);
+		const install = parseCliArgs(["text-lab", "install-fonts", "--json"]);
+		expect(list).toMatchObject({
+			command: "text-lab-fonts",
+			query: "楷体",
+			limit: 3,
+		});
+		expect(install).toMatchObject({ command: "text-lab-install-fonts" });
+		const directory = await mkdtemp(path.join(tmpdir(), "qcut-offline-fonts-"));
+		vi.stubEnv("QCUT_USER_DATA_DIR", directory);
+		vi.stubEnv("QCUT_FONT_OFFLINE", "1");
+		try {
+			const options = baseOptions({
+				command: "text-lab-fonts",
+				outputDir: directory,
+			});
+			const result = await handleTextLabFonts(options);
+			expect(result).toMatchObject({
+				success: true,
+				data: {
+					total: 0,
+					matching: 0,
+					fonts: [],
+					privatePack: { cached: false },
+				},
+			});
+			expect(JSON.stringify(result)).not.toContain(directory);
+			await expect(
+				handleTextLabFonts({ ...options, limit: -1 })
+			).rejects.toThrow("--limit");
+			await expect(
+				handleTextLabInstallFonts(
+					{ ...options, command: "text-lab-install-fonts" },
+					vi.fn(),
+					new AbortController().signal
+				)
+			).rejects.toThrow("Offline");
+		} finally {
+			vi.unstubAllEnvs();
+			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
 	test("parses grouped list, animation, and render commands", () => {
 		const list = parseCliArgs([
 			"text-lab",
