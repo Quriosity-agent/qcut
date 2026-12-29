@@ -17,6 +17,7 @@ import { runProcess } from "./transition-media.js";
 
 import {
 	withAvailableMedia,
+	STANDARD_LAB_PRESETS,
 	localOptionalIds,
 	syncRendererMediaPresets,
 	MOVE_LEFT,
@@ -212,9 +213,22 @@ export function renderIndependentFrames({
 	});
 }
 
-async function probeCatalog({ binary }: { binary: string }) {
-	const nativeIds = localOptionalIds();
-	const candidates = withAvailableMedia({ nativeIds });
+async function probeCatalog({
+	binary,
+	standardOnly = false,
+}: {
+	binary: string;
+	standardOnly?: boolean;
+}) {
+	const select = ({ nativeIds }: { nativeIds: readonly string[] }) => {
+		const installed = withAvailableMedia({ nativeIds });
+		if (!standardOnly) return installed;
+		const standardIds = new Set(
+			STANDARD_LAB_PRESETS.map(({ nativeId }) => nativeId)
+		);
+		return installed.filter(({ nativeId }) => standardIds.has(nativeId));
+	};
+	const candidates = select({ nativeIds: localOptionalIds() });
 	const check = ({ presets }: { presets: readonly IndependentPreset[] }) =>
 		runProcess({
 			command: binary,
@@ -225,7 +239,7 @@ async function probeCatalog({ binary }: { binary: string }) {
 		return { valid: candidates, unavailablePresets: [] };
 	} catch (error) {
 		// Isolate missing GPU support or corrupt packs without spawning one host per installed preset.
-		const required = withAvailableMedia({ nativeIds: [] });
+		const required = select({ nativeIds: [] });
 		const optional = candidates.slice(required.length);
 		if (!optional.length) throw error;
 		await check({ presets: required });
@@ -252,6 +266,13 @@ async function probeCatalog({ binary }: { binary: string }) {
 			unavailablePresets,
 		};
 	}
+}
+
+// Full validation may read gigabytes of local textures before a single card is enabled.
+export async function verifyStandardTransitionIds() {
+	const { binary } = await prepareIndependentRuntime();
+	const { valid } = await probeCatalog({ binary, standardOnly: true });
+	return valid.map(({ nativeId }) => nativeId);
 }
 
 export async function inspectIndependentRuntime() {
