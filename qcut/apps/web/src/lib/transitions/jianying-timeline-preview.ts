@@ -78,6 +78,20 @@ export function resolveJianyingTimelinePreviewDimensions({
 	};
 }
 
+function resolveDesktopMediaPath({
+	mediaItem,
+}: {
+	mediaItem: MediaItem;
+}): string | null {
+	try {
+		const nativePath = window.electronAPI?.getPathForFile?.(mediaItem.file);
+		if (nativePath) return nativePath;
+	} catch {
+		return mediaItem.localPath ?? null;
+	}
+	return mediaItem.localPath ?? null;
+}
+
 function buildTimelinePreviewSource({
 	element,
 	mediaItem,
@@ -275,7 +289,44 @@ export function resolveDesktopTransitionWindow({
 	};
 }
 
+function resolveDesktopInputs({
+	timing,
+	mediaById,
+	resolveMediaPath = resolveDesktopMediaPath,
+}: {
+	timing: NonNullable<ReturnType<typeof resolveDesktopTransitionWindow>>;
+	mediaById: ReadonlyMap<string, MediaItem>;
+	resolveMediaPath?: typeof resolveDesktopMediaPath;
+}) {
+	const { resolved, previewFps, windowStart, windowEnd } = timing;
+	const fromMediaItem = mediaById.get(resolved.fromElement.mediaId);
+	const toMediaItem = mediaById.get(resolved.toElement.mediaId);
+	if (!fromMediaItem || !toMediaItem) return null;
+	const inputAPath = resolveMediaPath({ mediaItem: fromMediaItem });
+	const inputBPath = resolveMediaPath({ mediaItem: toMediaItem });
+	if (!inputAPath || !inputBPath) return null;
+	const inputA = buildTimelinePreviewSource({
+		element: resolved.fromElement,
+		mediaItem: fromMediaItem,
+		inputPath: inputAPath,
+		timelineStart: windowStart - resolved.fromElement.startTime,
+		timelineEnd: resolved.cutTime - resolved.fromElement.startTime,
+		fps: previewFps,
+	});
+	const inputB = buildTimelinePreviewSource({
+		element: resolved.toElement,
+		mediaItem: toMediaItem,
+		inputPath: inputBPath,
+		timelineStart: resolved.cutTime - resolved.toElement.startTime,
+		timelineEnd: windowEnd - resolved.toElement.startTime,
+		fps: previewFps,
+	});
+	if (!inputA || !inputB) return null;
+	return { inputA, inputB, fromMediaItem, toMediaItem };
+}
+
 export function desktopOwnsTransitionPreview({
+	mediaById,
 	track,
 	transition,
 	fps,
@@ -283,10 +334,14 @@ export function desktopOwnsTransitionPreview({
 	track: TimelineTrack;
 	transition: ClipTransition;
 	fps: number;
+	mediaById: ReadonlyMap<string, MediaItem>;
 }): boolean {
 	if (!isStandardTransitionAlias(transition))
 		return desktopPreviewIdentity(transition) !== null;
-	return resolveDesktopTransitionWindow({ track, transition, fps }) !== null;
+	const timing = resolveDesktopTransitionWindow({ track, transition, fps });
+	return (
+		timing !== null && resolveDesktopInputs({ timing, mediaById }) !== null
+	);
 }
 
 export function resolveJianyingTimelinePreviewCandidate({
@@ -295,7 +350,7 @@ export function resolveJianyingTimelinePreviewCandidate({
 	currentTime,
 	fps,
 	canvasSize,
-	resolveMediaPath,
+	resolveMediaPath = resolveDesktopMediaPath,
 	prefetchSeconds = DEFAULT_PREFETCH_SECONDS,
 }: {
 	tracks: TimelineTrack[];
@@ -303,7 +358,7 @@ export function resolveJianyingTimelinePreviewCandidate({
 	currentTime: number;
 	fps: number;
 	canvasSize: { width: number; height: number };
-	resolveMediaPath: ({ mediaItem }: { mediaItem: MediaItem }) => string | null;
+	resolveMediaPath?: typeof resolveDesktopMediaPath;
 	prefetchSeconds?: number;
 }): JianyingTimelinePreviewCandidate | null {
 	const mediaById = new Map(
@@ -333,29 +388,13 @@ export function resolveJianyingTimelinePreviewCandidate({
 				windowEnd,
 			});
 			if (distance > prefetchSeconds || distance >= bestDistance) continue;
-			const fromMediaItem = mediaById.get(resolved.fromElement.mediaId);
-			const toMediaItem = mediaById.get(resolved.toElement.mediaId);
-			if (!fromMediaItem || !toMediaItem) continue;
-			const inputAPath = resolveMediaPath({ mediaItem: fromMediaItem });
-			const inputBPath = resolveMediaPath({ mediaItem: toMediaItem });
-			if (!inputAPath || !inputBPath) continue;
-			const inputA = buildTimelinePreviewSource({
-				element: resolved.fromElement,
-				mediaItem: fromMediaItem,
-				inputPath: inputAPath,
-				timelineStart: windowStart - resolved.fromElement.startTime,
-				timelineEnd: resolved.cutTime - resolved.fromElement.startTime,
-				fps: previewFps,
+			const inputs = resolveDesktopInputs({
+				timing,
+				mediaById,
+				resolveMediaPath,
 			});
-			const inputB = buildTimelinePreviewSource({
-				element: resolved.toElement,
-				mediaItem: toMediaItem,
-				inputPath: inputBPath,
-				timelineStart: resolved.cutTime - resolved.toElement.startTime,
-				timelineEnd: windowEnd - resolved.toElement.startTime,
-				fps: previewFps,
-			});
-			if (!inputA || !inputB) continue;
+			if (!inputs) continue;
+			const { inputA, inputB, fromMediaItem, toMediaItem } = inputs;
 			const dimensions = resolveJianyingTimelinePreviewDimensions({
 				...canvasSize,
 				maxDimension: independent ? 1280 : MAX_PROXY_DIMENSION,
