@@ -17,7 +17,7 @@ class BoxRaster {
  public:
   BoxRaster();
   ~BoxRaster();
-  enum class Material : unsigned { Tiles, Pages };
+  enum class Material : unsigned { Tiles, Pages, Glass };
   bool render(const Sampler& image, Pixels a, Pixels b, Output out,
               std::span<const BoxInstance> boxes, Material mode, BoxLens lens = {});
 };
