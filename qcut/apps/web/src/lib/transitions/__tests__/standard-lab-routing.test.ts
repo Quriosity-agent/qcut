@@ -123,7 +123,9 @@ describe.each([
 			{ tuning: { ...original.tuning, frequency: 2 } },
 			{
 				tuningKeyframes: {
-					intensity: [{ id: "kf", position: 0.4, value: 1.5 }],
+					intensity: [
+						{ id: "kf", position: 0.4, value: 1.5, easing: "linear" },
+					],
 				},
 			},
 			{ packageHash: "unexpected" },
