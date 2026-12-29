@@ -45,7 +45,7 @@ class MoveLeftTests(unittest.TestCase):
                 self.assertFalse(self.out.exists())
             return
         self.assertEqual(result.returncode, 0, result.stderr)
-        return self.out.read_bytes()
+        return (output or self.out).read_bytes()
 
     def test_centered_window_advances_only_one_input_at_a_time(self):
         # At width 2048 the eight quintic intervals land on exact pixel boundaries.
@@ -242,23 +242,33 @@ class MoveLeftTests(unittest.TestCase):
         self.assertEqual(result[192:196], b[:4])
         self.assertEqual(result[196:200], bytes([0, 0, 12, 255]))
 
-    def test_dissolve_normalized_rounding_and_translucent_backing(self):
+    def test_normalized_blends_and_translucent_backing(self):
         a = bytes((33, 46, 17, 255, 12, 240, 242, 255, 64, 20, 12, 128, 0, 0, 0, 0))
         b = bytes((39, 52, 14, 255, 13, 241, 241, 255, 12, 26, 32, 63, 27, 11, 55, 128))
         self.a.write_bytes(a * 6)
         self.b.write_bytes(b * 7)
-        frames = self.invoke(preset="dissolve", frames=13)
-        # Four-pixel native probe at 1/12, 1/2 and 11/12. Only the endpoints keep source alpha.
+        # Native four-pixel probes cover rounding ties, additive saturation and a translucent pair.
         expected = {
-            0: a,
-            1: bytes((34, 47, 17, 255, 12, 240, 242, 255, 103, 46, 38, 255, 28, 11, 57, 255)),
-            6: bytes((36, 49, 16, 255, 13, 241, 241, 255, 91, 54, 51, 255, 34, 14, 69, 255)),
-            11: bytes((39, 52, 14, 255, 13, 241, 241, 255, 78, 61, 64, 255, 39, 16, 80, 255)),
-            12: b,
+            "dissolve": {
+                1: (34, 47, 17, 255, 12, 240, 242, 255, 103, 46, 38, 255, 28, 11, 57, 255),
+                6: (36, 49, 16, 255, 13, 241, 241, 255, 91, 54, 51, 255, 34, 14, 69, 255),
+                11: (39, 52, 14, 255, 13, 241, 241, 255, 78, 61, 64, 255, 39, 16, 80, 255),
+            },
+            "overlay": {
+                1: (39, 55, 19, 255, 14, 242, 244, 255, 118, 54, 46, 232, 34, 14, 69, 128),
+                3: (53, 72, 24, 255, 19, 247, 249, 255, 143, 76, 69, 232, 47, 19, 96, 128),
+                6: (72, 98, 31, 255, 25, 255, 255, 255, 181, 107, 102, 232, 67, 27, 137, 128),
+                9: (43, 60, 16, 255, 13, 248, 248, 255, 120, 71, 72, 226, 42, 16, 99, 160),
+                11: (38, 52, 13, 255, 12, 243, 243, 255, 88, 63, 66, 222, 38, 15, 85, 181),
+            },
         }
-        for k, frame in expected.items():
-            with self.subTest(frame=k):
-                self.assertEqual(frames[k * len(a):(k + 1) * len(a)], frame)
+        for preset, samples in expected.items():
+            with self.subTest(preset=preset):
+                frames = self.invoke(preset=preset, frames=13, output=self.out.with_name(preset))
+                self.assertEqual(frames[:len(a)], a)
+                self.assertEqual(frames[-len(b):], b)
+                for k, frame in samples.items():
+                    self.assertEqual(frames[k * len(a):(k + 1) * len(a)], bytes(frame), f"frame {k}")
 
     def test_rejects_invalid_options(self):
         for key, values in (
