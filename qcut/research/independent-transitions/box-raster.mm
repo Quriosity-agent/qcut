@@ -197,7 +197,7 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
       return false;
     if (!frames_) frames_ = std::make_unique<Frames>();
     auto& f = *frames_;
-    if (!f.prepare(gpu.device, image, post)) return false;
+    if (!ae::supportsSharedTextures(gpu.device) || !f.prepare(gpu.device, image, post)) return false;
     const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
     const auto pitch = image.width * 4;
     [f.left replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:pitch];
