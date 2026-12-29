@@ -48,16 +48,12 @@ class SequenceSprites {
   };
 
   static Color sweep(Color left, Color right, float mask, Color gain, Color light) {
-    // RGBA8 filtering rounds to 1/16 of a byte with ties upward before normalization.
-    const auto sample = [](float v) { return std::floor(v * 16 + .5f) / (16 * 255); };
-    const float amount = sample(mask);
+    const float amount = sequence::filtered(mask);
     Color result{0, 0, 0, 255};
     for (unsigned k = 0; k < 3; ++k) {
-      const float a = left[k] / 255.f, b = right[k] / 255.f;
-      const float base = std::fma(b, amount, std::fma(-a, amount, a));
-      const float value = std::fma(base, sample(gain[k]), sample(light[k]));
-      // A float multiply can turn a value just below a half-byte into a tie.
-      result[k] = std::nearbyint(255.0 * value);
+      const float base = sequence::mix(left[k] / 255.f, right[k] / 255.f, amount);
+      const float value = std::fma(base, sequence::filtered(gain[k]), sequence::filtered(light[k]));
+      result[k] = sequence::toByte(value);
     }
     return result;
   }
