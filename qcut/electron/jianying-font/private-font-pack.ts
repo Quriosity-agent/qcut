@@ -81,6 +81,37 @@ async function localMembers({
 	return matchesPack({ files, pack }) ? files : [];
 }
 
+export async function privateFontPackSummary({
+	entries,
+	root = jianyingPrivateFontRoot(),
+	pack = privateFontPack,
+}: {
+	entries: ReadonlyArray<{ sha256: string; filePaths: string[] }>;
+	root?: string;
+	pack?: FontPack;
+}) {
+	const { count, bytes } = pack;
+	if (entries.length < count) return { count, bytes, cached: false };
+	const members = await localMembers({
+		root,
+		receipt: receiptName({ pack }),
+		pack,
+	}).catch(() => []);
+	const catalog = new Map(
+		entries.map(({ sha256, filePaths }) => [sha256, filePaths])
+	);
+	const cached =
+		members.length === count &&
+		members.every((file) =>
+			catalog.get(file.slice(0, 64))?.includes(join(root, file))
+		);
+	return { count, bytes, cached };
+}
+
+function receiptName({ pack }: { pack: FontPack }) {
+	return ".qcut-" + pack.fileListSha256;
+}
+
 function readMember({ root, file }: { root: string; file: string }) {
 	return readPrivateJianyingFont({
 		root,
@@ -181,7 +212,7 @@ export async function installPrivateFonts({
 	signal?.throwIfAborted();
 	const parent = dirname(root);
 	await checkCachePath({ cache: dirname(parent), root });
-	const receipt = ".qcut-" + pack.fileListSha256;
+	const receipt = receiptName({ pack });
 	const result = { tag: pack.tag, count: pack.count };
 	const members = await localMembers({ root, receipt, pack }).catch(
 		(error: unknown) => {
