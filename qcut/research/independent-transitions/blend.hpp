@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-inputs.hpp"
+#include "sampling-rgba8.hpp"
 #include "sampling.hpp"
 #include <algorithm>
 #include <array>
@@ -137,22 +138,13 @@ class Blend {
     return result;
   }
 
-  static float normalizedMix(float src, float dst, float t) {
-    return std::fma(t, dst, std::fma(-t, src, src));
-  }
-
-  static std::uint8_t toByte(float value) {
-    // Preserve the normalized FMAs and the final double scale at half-byte ties.
-    return static_cast<std::uint8_t>(std::nearbyint(255.0 * value));
-  }
-
   static float overlay(float src, float dst, float t) {
     const float sum = std::min(1.f, src + dst);
     if (t <= .5f) return std::fma(1 - 2 * t, src, 2 * t * sum);
     const float amount = 2 * t - 1;
     const float contrast = sum < .5f ? 2 * sum * dst
                                      : std::fma(-2 * (1 - sum), 1 - dst, 1.f);
-    return normalizedMix(normalizedMix(sum, contrast, amount), dst, amount);
+    return rgba8::mix(rgba8::mix(sum, contrast, amount), dst, amount);
   }
 
   static void blend(Pixels a, Pixels b, Output out, float t, Kind kind) {
@@ -161,11 +153,11 @@ class Blend {
       for (std::size_t k = i; k < i + 3; ++k) {
         const float src = a[k] / 255.f;
         const float dst = b[k] / 255.f;
-        out[k] = toByte(kind == Kind::overlay ? overlay(src, dst, t)
-                                              : normalizedMix(src, dst, t));
+        const auto value = kind == Kind::overlay ? overlay(src, dst, t) : rgba8::mix(src, dst, t);
+        out[k] = rgba8::toByte(value);
       }
       out[i + 3] = kind == Kind::overlay
-          ? toByte(normalizedMix(a[i + 3] / 255.f, b[i + 3] / 255.f, alpha))
+          ? rgba8::toByte(rgba8::mix(a[i + 3] / 255.f, b[i + 3] / 255.f, alpha))
           : 255;
     }
   }
