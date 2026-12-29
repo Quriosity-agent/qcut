@@ -42,7 +42,7 @@ export function portraitWorkerControl({
 		limit: timeoutMs ?? BOOTSTRAP_MS,
 	});
 	// A catalog warmup may be disposed before it ever receives a render request.
-	void ready.catch(() => {});
+	ready.catch(() => {});
 
 	return {
 		ready,
