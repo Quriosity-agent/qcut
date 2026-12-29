@@ -33,6 +33,25 @@ class ComicSheetTests(MediaFixture):
         self.assertTrue(np.array_equal(frames[-2, 80, 48], B))
         self.assertFalse(np.array_equal(frames[9], frames[16]))
 
+    def test_native_rim_and_camera_on_solid_inputs(self):
+        self.build(replace=True)
+        black = (0, 0, 0, 255)
+        for width, height, count, samples in (
+            # Exact half-pixel borders on both sides of the sheet.
+            (256, 144, 6, [(1, 40, 1, 250), (1, 40, 142, 245),
+                           (1, 200, 1, 250), (1, 200, 142, 0)]),
+            # Decimal-second keys affect the moving gutters at 24 fps.
+            (128, 72, 48, [(15, 80, 58, 68), (24, 79, 5, 148), (39, 125, 0, 5)]),
+        ):
+            with self.subTest(width=width, height=height):
+                self.render(n=count, width=width, height=height, colors=(black, black))
+                frames = np.fromfile(self.root / "ae-unit.rgba", np.uint8)
+                frames = frames.reshape(count, height, width, 4)
+                for frame, x, y, red in samples:
+                    self.assertLessEqual(abs(int(frames[frame, y, x, 0]) - red), 2,
+                                         (frame, x, y))
+                self.assertTrue(np.all(frames[..., 3] == 255))
+
     def test_invalid_sheet(self):
         for options in (dict(inputs=["B"]), dict(frequency=1)):
             with self.subTest(options=options), self.assertRaises(ValueError):
