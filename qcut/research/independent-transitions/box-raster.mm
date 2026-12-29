@@ -52,6 +52,44 @@ fragment float4 boxColor(Surface in [[stage_in]], texture2d<float> a [[texture(0
   return float4(0, 0, 0, 1);
 }
 
+struct CardSurface {
+  float4 position [[position]];
+  float2 uv;
+};
+
+vertex CardSurface glassVertex(uint index [[vertex_id]], constant Box& card [[buffer(0)]]) {
+  constexpr uint corners[] = {0, 1, 3, 0, 3, 2};
+  const uint c = corners[index];
+  float2 uv = float2(c & 1, 1 - (c >> 1));
+  float2 pt = (uv - .5f) * 10;
+  float4 clip = fma(card.clip[0], pt.x, card.clip[3]) + card.clip[1] * pt.y;
+  clip.z = (clip.z + clip.w) * .5f;
+  return {clip, uv};
+}
+
+fragment float4 glassColor(CardSurface in [[stage_in]], texture2d<float> a [[texture(0)]],
+                           texture2d<float> b [[texture(1)]], constant Box& card [[buffer(0)]]) {
+  float amount = card.material.x;
+  float2 uv = float2(in.uv.x, 1 - in.uv.y);
+  float2 grid = in.uv * 100 + amount * 10;
+  float noise = fract(sin(dot(grid, float2(12.9898f, 78.233f))) * 43758.5453f);
+  float3 rgb;
+  for (uint i = 0; i < 3; ++i) {
+    float shift = card.material.y * .02f * (1.f - i);
+    float2 q = uv + (uv - .5f) * shift;
+    rgb[i] = mix(a.sample(linear, q)[i], b.sample(linear, q)[i], amount);
+  }
+  return float4(fma(float3(card.material.z * .3f), float3(noise), rgb), 1);
+}
+
+kernel void exposeGlass(texture2d<float, access::read> src [[texture(0)]],
+                        texture2d<float, access::write> dst [[texture(1)]],
+                        constant float4& lens [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {
+  if (xy.x >= dst.get_width() || xy.y >= dst.get_height()) return;
+  float4 c = src.read(xy);
+  dst.write(float4(c.rgb * lens.w, c.a), xy);
+}
+
 kernel void separateColors(texture2d<float> src [[texture(0)]],
                            texture2d<float, access::write> dst [[texture(1)]],
                            constant float4& lens [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {
@@ -59,8 +97,10 @@ kernel void separateColors(texture2d<float> src [[texture(0)]],
   float2 uv = (float2(xy) + .5f) / float(dst.get_width());
   float2 d = lens.xy * length(uv - .5f);
   float4 c = src.sample(linear, uv);
-  c.r = src.sample(linear, uv + d).r;
-  c.b = src.sample(linear, uv - d).b;
+  if (c.a > 0) {
+    c.r = src.sample(linear, uv + d).r;
+    c.b = src.sample(linear, uv - d).b;
+  }
   dst.write(c, xy);
 }
 
@@ -97,17 +137,19 @@ kernel void resolveBoxes(texture2d<float> src [[texture(0)]],
 )";
 
 struct Pipelines : ae::Compute {
-  id<MTLRenderPipelineState> boxes;
+  id<MTLRenderPipelineState> boxes, glass;
   id<MTLDepthStencilState> depth;
-  id<MTLComputePipelineState> split, blur, resolve;
+  id<MTLComputePipelineState> split, blur, exposure, resolve;
 
   Pipelines() : Compute(source) {
     boxes = raster(@"boxVertex", @"boxColor", nil, MTLPixelFormatDepth32Float);
+    glass = raster(@"glassVertex", @"glassColor", nil, MTLPixelFormatDepth32Float);
     auto test = [MTLDepthStencilDescriptor new];
     test.depthCompareFunction = MTLCompareFunctionLess;
     test.depthWriteEnabled = YES;
     depth = [device newDepthStencilStateWithDescriptor:test];
     split = compile(@"separateColors");
+    exposure = compile(@"exposeGlass");
     blur = compile(@"softenHighlights");
     resolve = compile(@"resolveBoxes");
   }
@@ -158,10 +200,11 @@ struct BoxRaster::Frames {
 
   bool draw(id<MTLCommandBuffer> cmd, const Pipelines& gpu, std::span<const BoxInstance> boxes,
             Material material) {
+    const bool card = material == Material::Glass;
     auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = surface;
     pass.colorAttachments[0].loadAction = MTLLoadActionClear;
-    pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 1);
+    pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, card ? 0 : 1);
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     pass.depthAttachment.texture = depth;
     pass.depthAttachment.loadAction = MTLLoadActionClear;
@@ -169,15 +212,21 @@ struct BoxRaster::Frames {
     pass.depthAttachment.clearDepth = 1;
     auto encoder = [cmd renderCommandEncoderWithDescriptor:pass];
     if (!encoder) return false;
-    [encoder setRenderPipelineState:gpu.boxes];
+    [encoder setRenderPipelineState:card ? gpu.glass : gpu.boxes];
+    if (card) {
+      // The grain is evaluated on interpolated UVs. Negating clip Y changes
+      // the perspective interpolation along the two clipped triangles.
+      constexpr double side = Scene::extent;
+      [encoder setViewport:MTLViewport{0, side, side, -side, 0, 1}];
+    }
     [encoder setDepthStencilState:gpu.depth];
     [encoder setCullMode:MTLCullModeNone];
     [encoder setVertexBytes:boxes.data() length:boxes.size_bytes() atIndex:0];
     [encoder setFragmentBytes:boxes.data() length:boxes.size_bytes() atIndex:0];
-    [encoder setFragmentBytes:&material length:sizeof(material) atIndex:1];
+    if (!card) [encoder setFragmentBytes:&material length:sizeof(material) atIndex:1];
     [encoder setFragmentTexture:left atIndex:0];
     [encoder setFragmentTexture:right atIndex:1];
-    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:36
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:card ? 6 : 36
               instanceCount:boxes.size()];
     [encoder endEncoding];
     return true;
@@ -189,11 +238,15 @@ BoxRaster::~BoxRaster() = default;
 
 bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
                        std::span<const BoxInstance> boxes, Material mode, BoxLens lens) {
+  if (mode == Material::Glass && boxes.size() != 1) return false;
   if (boxes.empty() || boxes.size_bytes() > 4096) return false;
   @autoreleasepool {
     static Pipelines gpu;
     const bool post = lens.redX || lens.redY || lens.strength;
-    if (!gpu.boxes || !gpu.depth || !gpu.resolve || (post && (!gpu.split || !gpu.blur)))
+    const bool card = mode == Material::Glass;
+    auto finish = card ? gpu.exposure : gpu.blur;
+    if ((card ? !gpu.glass : !gpu.boxes) || !gpu.depth || !gpu.resolve ||
+        (post && (!gpu.split || !finish)))
       return false;
     if (!frames_) frames_ = std::make_unique<Frames>();
     auto& f = *frames_;
@@ -205,7 +258,7 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
     auto cmd = [gpu.queue commandBuffer];
     if (!f.draw(cmd, gpu, boxes, mode)) return false;
     if (post && (!filter(cmd, gpu.split, f.surface, f.channels, &lens) ||
-                 !filter(cmd, gpu.blur, f.channels, f.surface, &lens)))
+                 !filter(cmd, finish, f.channels, f.surface, &lens)))
       return false;
     if (!filter(cmd, gpu.resolve, f.surface, f.result) || !ae::Compute::complete(cmd)) return false;
     [f.result getBytes:out.data() bytesPerRow:pitch fromRegion:region mipmapLevel:0];
