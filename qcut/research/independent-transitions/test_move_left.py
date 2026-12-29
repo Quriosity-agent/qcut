@@ -242,6 +242,24 @@ class MoveLeftTests(unittest.TestCase):
         self.assertEqual(result[192:196], b[:4])
         self.assertEqual(result[196:200], bytes([0, 0, 12, 255]))
 
+    def test_dissolve_normalized_rounding_and_translucent_backing(self):
+        a = bytes((33, 46, 17, 255, 12, 240, 242, 255, 64, 20, 12, 128, 0, 0, 0, 0))
+        b = bytes((39, 52, 14, 255, 13, 241, 241, 255, 12, 26, 32, 63, 27, 11, 55, 128))
+        self.a.write_bytes(a * 6)
+        self.b.write_bytes(b * 7)
+        frames = self.invoke(preset="dissolve", frames=13)
+        # Four-pixel native probe at 1/12, 1/2 and 11/12. Only the endpoints keep source alpha.
+        expected = {
+            0: a,
+            1: bytes((34, 47, 17, 255, 12, 240, 242, 255, 103, 46, 38, 255, 28, 11, 57, 255)),
+            6: bytes((36, 49, 16, 255, 13, 241, 241, 255, 91, 54, 51, 255, 34, 14, 69, 255)),
+            11: bytes((39, 52, 14, 255, 13, 241, 241, 255, 78, 61, 64, 255, 39, 16, 80, 255)),
+            12: b,
+        }
+        for k, frame in expected.items():
+            with self.subTest(frame=k):
+                self.assertEqual(frames[k * len(a):(k + 1) * len(a)], frame)
+
     def test_rejects_invalid_options(self):
         for key, values in (
             ("frames", (0, -1, 1201, "2.0", "2x")),
