@@ -738,6 +738,7 @@ export function collectVideoTransitions({
 				duration:
 					Math.max(1, Math.round(transition.duration * frameRate)) / frameRate,
 				tuning: normalizeTransitionTuning({ tuning: transition.tuning }),
+				tuningKeyframes: transition.tuningKeyframes,
 				maskShape: normalizeTransitionMaskShape({
 					maskShape: transition.maskShape,
 				}),
