@@ -237,6 +237,9 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"camera-crane",
 		"camera-orbit",
 		"spiral-push",
+		"dissolve",
+		"overlay",
+		"stage-open",
 		"move-left",
 		"move-right",
 		"radial-zoom",
@@ -248,6 +251,9 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		const key = mediaPreviewKey({ id });
 		expect(key).not.toEqual(id);
 		expect(key).toEqual(mediaPreviewKey({ id }));
+	}
+	for (const id of ["move-left", "move-right"]) {
+		expect(mediaPreviewKey({ id })).not.toEqual([id, "raster-seam-v1"]);
 	}
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
