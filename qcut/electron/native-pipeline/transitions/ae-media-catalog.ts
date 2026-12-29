@@ -110,7 +110,8 @@ const hostPreviewVersions = new Map([
 	["radial-zoom", "radial-phase-v1"],
 	["page-turn", "raster-curl-v1"],
 	["circle-mask-in", "iris-coverage-v1"],
-	["book-unfold", "hinge-sampling-v1"],
+	["book-unfold", "hinge-depth-v2"],
+	["camera-rebuild", "orbit-depth-v1"],
 ]);
 
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
