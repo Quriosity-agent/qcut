@@ -50,7 +50,29 @@ void check(std::string_view id, Color quarter, Color middle, Color late, bool st
   assert(result == first);
 }
 
+void checkFoldSamples() {
+  constexpr int n = 1024;
+  Frame a(n * n * 4), b(a.size()), out(a.size());
+  for (int y = 0; y < n; ++y) {
+    for (int x = 0; x < n; ++x) {
+      const auto i = 4 * (y * n + x);
+      a[i] = a[i + 3] = b[i + 2] = b[i + 3] = 255;
+      a[i + 1] = b[i + 1] = (61 * x + 17 * y) % 256;
+      a[i + 2] = y / 4;
+    }
+  }
+  DepthEffect fold(n, n, "book-unfold");
+  fold.render(a, b, out, 12. / 48);
+  // The two sides of the hinge exercise different filtering and gain order.
+  const auto incoming = 4 * (218 * n + 512);
+  assert(out[incoming + 2] == 255 && std::abs(out[incoming + 1] - 84) <= 1);
+  assert(out[4 * 5] == 254 && out[4 * 5 + 1] == 111);
+  fold.render(a, b, out, 14. / 48);
+  assert(std::abs(out[4 * (42 * n + 515) + 1] - 70) <= 1);
+}
+
 int main() {
+  checkFoldSamples();
   // Native mean RGBA at frames 10, 20 and 30 of the 41-frame solid-color probe.
   check("book-unfold", {179, 20, 0, 255}, {1.464f, 14.963f, 147.542f, 255},
         {0, 20, 200, 255}, false);
