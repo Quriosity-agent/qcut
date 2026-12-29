@@ -74,6 +74,21 @@ class PrismGraphTests(MediaFixture):
         result = self.sample(plate, "spin-prism", amount=.125)
         np.testing.assert_allclose(result[13, 223], (78, 41, 10, 255), atol=1)
 
+    def test_exposure_samples_the_reduced_prism_before_rounding(self):
+        # The 2x1 prism spans two flat colors. At the center the gain doubles half steps.
+        plate = np.full((2, 5, 4), (4, 51, 92, 255), np.uint8)
+        plate[:, 3:, :3] += 1
+        self.recipe["graph"] = [
+            dict(id="prism", op="spin-prism", amount=.125),
+            dict(id="gain", op="exposure", inputs=["prism"], amount=2.2, start=.25, stop=.75),
+        ]
+        self.build()
+        frames = self.render_frames(plate, plate, n=9)
+        for i, color in ((1, (4, 52, 92, 255)), (2, (9, 103, 185, 255)),
+                         (5, (9, 103, 185, 255)), (6, (4, 52, 92, 255))):
+            with self.subTest(frame=i):
+                self.assertEqual(tuple(frames[i, 0, 2]), color)
+
     def test_trim_keeps_green_above_cut_until_after_midpoint(self):
         plate = np.full((4, 4, 4), (0, 255, 0, 255), np.uint8)
         black = [[.466667, 100], [.5, 150], [.666667, 150]]
