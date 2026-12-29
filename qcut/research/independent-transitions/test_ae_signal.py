@@ -15,6 +15,50 @@ class SignalFilterTests(MediaFixture):
         self.lut = self.resource.parent / "effects/LumiGlitchSignal/image/filter.png"
         self.lut.parent.mkdir(parents=True)
 
+    def test_isolated_plate_fades_before_byte_conversion(self):
+        from PIL import Image
+
+        plate = Image.new("RGB", (2, 1), (0, 6, 10))
+        plate.putpixel((1, 0), (1, 6, 11))
+        plate.save(self.seq / "frame.png")
+        layer = dict(source="image", asset="test", crop="stretch", fade=[0, 0, .75, .75])
+        self.recipe["graph"] = [dict(id="map", op="layers", layers=[layer])]
+        self.build()
+        self.assertEqual(self.render(n=3, width=1, height=1), [A, (0, 5, 8, 191), B])
+        self.recipe["graph"][0]["base"] = "A"
+        self.build(replace=True)
+        self.assertEqual(self.render(n=3, width=1, height=1)[1], (46, 10, 8, 255))
+
+    def test_signal_lut_keeps_four_fractional_bits(self):
+        from PIL import Image
+
+        table = Image.new("RGB", (512, 512), (1, 0, 0))
+        table.putpixel((1, 0), (2, 0, 0))
+        table.save(self.lut)
+        self.recipe["graph"][0]["amount"] = 1
+        self.build()
+        # The first slice interpolates to 1 + 126/256, rounded to 1.5 before output.
+        result = self.render(n=3, colors=(A, (2, 0, 0, 255)))
+        self.assertEqual(result[1], (2, 0, 0, 255))
+
+    def test_analog_box_preserves_texture_order_before_dispersion(self):
+        from PIL import Image
+
+        Image.new("RGB", (512, 512)).save(self.lut)
+        self.recipe["graph"] = [dict(id="signal", op="analog-signal", dispersion=1.5)]
+        self.build()
+        # An odd long axis isolates the center texel. The seven-tap mean lands at
+        # 81.5 and resolves to 81 in X, 82 in Y before dispersion amplifies it.
+        stripe = np.full((180, 183, 4), 255, np.uint8)
+        stripe[:, :91, :3] = 83
+        stripe[:, 91, :3] = 80
+        stripe[:, 92:, :3] = 91
+        horizontal = self.render_frames(stripe, stripe, n=3)
+        self.assertEqual(tuple(horizontal[1, 90, 91]), (92, 88, 86, 255))
+        upright = stripe.transpose(1, 0, 2)
+        vertical = self.render_frames(upright, upright, n=3)
+        self.assertEqual(tuple(vertical[1, 91, 90]), (50, 50, 50, 255))
+
     def test_blue_slices_and_gain(self):
         from PIL import Image
 
