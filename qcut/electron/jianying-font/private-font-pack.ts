@@ -19,6 +19,8 @@ import {
 	readPrivateJianyingFont,
 } from "./jianying-font-private-cache.js";
 
+export class PrivateFontOfflineError extends Error {}
+
 interface FontPack extends ReleaseAsset {
 	count: number;
 	unpackedBytes: number;
@@ -115,6 +117,7 @@ function receiptName({ pack }: { pack: FontPack }) {
 function readMember({ root, file }: { root: string; file: string }) {
 	return readPrivateJianyingFont({
 		root,
+		propagateReadErrors: true,
 		sha256: file.slice(0, 64),
 		format: file.endsWith(".ttf") ? "ttf" : "otf",
 	});
@@ -223,7 +226,9 @@ export async function installPrivateFonts({
 	if (await verifyMembers({ root, files: members, pack, signal }))
 		return { ...result, downloaded: false };
 	if (offline)
-		throw new Error("Offline: the private font pack is missing or damaged.");
+		throw new PrivateFontOfflineError(
+			"Offline: the private font pack is missing or damaged."
+		);
 	await mkdir(parent, { recursive: true, mode: 0o700 });
 	const stage = await mkdtemp(join(await realpath(parent), ".font-install-"));
 	try {
