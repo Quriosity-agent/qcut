@@ -349,19 +349,19 @@ class Convergence {
     for (const auto& tex : flow_) valid(tex, 500, 60);
   }
   void render(const Sampler& image, ae::MediaArchive& archive, Texture& sparks, Pixels a, Pixels b,
-              Output out, double p) {
+              Output out, double progress) {
+    const double p = std::round(progress * 1e6) / 1e6;
     const float t = 60 * p;
     const int frame = std::clamp(int(t), 0, 59);
     const auto flecks = archive.fetch(sparks, frame);
     for (auto* tex : {&grade_, &matte_, &vignette_}) archive.fetch(*tex, 0);
-    // Offset videos expose the preceding sample on the plate clock.
-    const int flowFrame = p <= step_ + .000001 ? 0 : std::clamp(int(t) - 1, 0, 59);
+    // Offset videos lag by one plate tick, including the first visible sample.
+    const int flowFrame = std::clamp(int(t) - 1, 0, 59);
     for (auto& tex : flow_) archive.fetch(tex, flowFrame);
     for (auto* pixels : {&input_, &previous_, &next_, &field_, &noise_, &key_})
       pixels->resize(out.size());
-    // Native update order lags on the outgoing clip. Derive both seeds from time
-    // so a seek never inherits state from a different edit.
-    const double prev = std::max(0., p - step_);
+    // Round the two timestamps independently. One microsecond changes the outgoing noise field.
+    const double prev = std::max(0., progress - step_);
     const float u = p;
     const float noiseA =
         .49986311f +
