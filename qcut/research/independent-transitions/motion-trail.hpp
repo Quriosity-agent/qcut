@@ -5,6 +5,10 @@
 
 namespace qcut::transitions {
 
+#ifdef QCUT_METAL_MOTION_SWEEP
+bool renderTrailMetal(const Sampler& grid, Pixels src, Output out, float t, int dx, int dy);
+#endif
+
 class MotionTrail {
   struct Recipe {
     std::string_view id;
@@ -43,7 +47,8 @@ class MotionTrail {
         Color sum{};
         for (const auto& m : taps) {
           const float s = mirror(m.xx * u + m.xy * v + m.tx);
-          const float t = mirror(m.yx * u + m.yy * v + m.ty);
+          const float yCoord = m.yx * u + m.yy * v + m.ty;
+          const float t = recipe_->dy ? 1 - mirror(1 - yCoord) : mirror(yCoord);
           const Color color = frame_.sample(src, s, t);
           for (unsigned c = 0; c < 3; ++c) sum[c] += color[c];
         }
@@ -106,7 +111,12 @@ class MotionTrail {
       std::copy(src.begin(), src.end(), out.begin());
       return;
     }
+    AEInputs inputs;
+    inputs.prepare(a, b);
     const Pixels src = t <= 0.5f ? a : b;
+#ifdef QCUT_METAL_MOTION_SWEEP
+    if (renderTrailMetal(frame_, src, out, t, recipe_->dx, recipe_->dy)) return;
+#endif
     if (zooming) return zoom(src, out, quinticProgress(t));
     const float s = std::min(t, 1.f - t);
     const float tail = 4.f * s * s * s;
