@@ -1,8 +1,10 @@
 // @vitest-environment node
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ModelAccessError } from "../model-manager/release.js";
 import {
 	JIANYING_FONT_LAB_INSPECT_CHANNEL,
+	JIANYING_FONT_LAB_INSTALL_CHANNEL,
 	JIANYING_FONT_LAB_LIST_CHANNEL,
 	JIANYING_FONT_LAB_LOAD_CHANNEL,
 	type JianyingFontLabInspectResult,
@@ -175,6 +177,78 @@ describe("Jianying font lab IPC", () => {
 		await expect(
 			inspect(context.event, { fontId: FONT_ID, text: "" })
 		).rejects.toThrow("长度无效");
+	});
+
+	it("only the main frame can start the fixed pack installation and concurrent requests share it", async () => {
+		const context = createWindowContext();
+		const buildCatalog = vi.fn(async () => createCatalog());
+		const result = { tag: "fonts-test", count: 2, downloaded: true };
+		const installFonts = vi.fn(
+			async ({ signal }: { signal?: AbortSignal } = {}) => {
+				signal?.throwIfAborted();
+				return result;
+			}
+		);
+		const controller = setupJianyingFontLabIPC({
+			getMainWindow: () => context.mainWindow,
+			buildCatalog,
+			installFonts,
+		});
+		const list = getHandler({ channel: JIANYING_FONT_LAB_LIST_CHANNEL });
+		const install = getHandler({ channel: JIANYING_FONT_LAB_INSTALL_CHANNEL });
+		await list(context.event);
+		await expect(install(context.iframeEvent)).rejects.toThrow("非主窗口");
+		await expect(
+			install(context.event, { path: "/tmp", repository: "other" })
+		).rejects.toThrow("外部参数");
+		expect(installFonts).not.toHaveBeenCalled();
+		const installs = await Promise.all([
+			install(context.event),
+			install(context.event),
+		]);
+		expect(installs).toEqual([
+			{ ok: true, ...result },
+			{ ok: true, ...result },
+		]);
+		expect(installFonts).toHaveBeenCalledTimes(1);
+		await list(context.event);
+		expect(buildCatalog).toHaveBeenCalledTimes(2);
+		controller.dispose();
+		expect(installFonts.mock.calls[0][0]?.signal?.aborted).toBe(true);
+		expect(mockRemoveHandler).toHaveBeenCalledWith(
+			JIANYING_FONT_LAB_INSTALL_CHANNEL
+		);
+	});
+
+	it("does not expose private access diagnostics and allows retry without flushing the catalog on failure", async () => {
+		const context = createWindowContext();
+		const buildCatalog = vi.fn(async () => createCatalog());
+		const installFonts = vi
+			.fn()
+			.mockRejectedValueOnce(new ModelAccessError("private URL"))
+			.mockResolvedValueOnce({
+				count: 1,
+				tag: "test",
+				downloaded: false,
+			});
+		setupJianyingFontLabIPC({
+			getMainWindow: () => context.mainWindow,
+			buildCatalog,
+			installFonts,
+		});
+		const list = getHandler({ channel: JIANYING_FONT_LAB_LIST_CHANNEL });
+		const install = getHandler({ channel: JIANYING_FONT_LAB_INSTALL_CHANNEL });
+		await list(context.event);
+		expect(await install(context.event)).toEqual({
+			ok: false,
+			reason: "access",
+		});
+		await list(context.event);
+		expect(buildCatalog).toHaveBeenCalledTimes(1);
+		expect(await install(context.event)).toMatchObject({
+			ok: true,
+			downloaded: false,
+		});
 	});
 
 	it("rebuilds the catalog only when refresh is requested", async () => {
