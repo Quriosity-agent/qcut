@@ -39,6 +39,12 @@ float jitter(float2 seed) {
 )" stringByAppendingString:kernels];
 }
 
+inline bool supportsSharedTextures(id<MTLDevice> device) {
+  // Intel integrated GPUs can share buffers, but only Apple GPUs support shared textures.
+  if (@available(macOS 10.15, *)) return [device supportsFamily:MTLGPUFamilyApple1];
+  return false;
+}
+
 class Compute {
   id<MTLLibrary> library_;
 
