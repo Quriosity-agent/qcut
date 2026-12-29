@@ -23,6 +23,12 @@ using namespace qcut::transitions;
 using Frame = std::vector<std::uint8_t>;
 
 #ifdef FAIL_GPU
+static int pageRequests = 0;
+bool qcut::transitions::metalPageTurn(const Sampler&, Pixels, Pixels, Output out, float, float) {
+  ++pageRequests;
+  std::fill(out.begin(), out.end(), 17);
+  return false;
+}
 static int requests = 0;
 bool qcut::transitions::renderRadialMetal(const Sampler&, Pixels, Pixels, Output out, float) {
   ++requests;
@@ -53,7 +59,7 @@ bool qcut::transitions::metalTextureRows(std::span<float> values, std::size_t) {
   return false;
 }
 #elif defined(QCUT_METAL_RADIAL)
-#import <Metal/Metal.h>
+#include "ae-metal.hpp"
 #endif
 
 void slides() {
@@ -190,6 +196,29 @@ void stageEdges() {
   assert(out == middle);
 }
 
+void pageBacking() {
+  Frame a{10, 12, 30, 128}, b{40, 20, 15, 64}, out(4);
+  PageTurn page(1, 1);
+  page.render(a, b, out, 0);
+  assert(out == a);
+  page.render(a, b, out, 1);
+  assert(out == b);
+#ifdef FAIL_GPU
+  assert(!pageRequests);
+#endif
+  page.render(a, b, out, .01);
+  assert(out == Frame({35, 28, 54, 232}));
+  const auto replay = out;
+  page.render(a, b, out, .99);
+  assert(out == Frame({78, 45, 52, 255}));
+  page.render(a, b, out, .01);
+  assert(out == replay);
+#ifdef FAIL_GPU
+  assert(pageRequests == 3);
+#endif
+  std::fwrite(out.data(), 1, out.size(), stdout);
+}
+
 void pageRim() {
   constexpr int w = 1920, h = 1080;
   Frame a(w * h * 4, 255), b(a), out(a);
@@ -205,11 +234,12 @@ void pageRim() {
 
 int main() {
 #if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
-  if (!MTLCreateSystemDefaultDevice()) return 77;
+  if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
 #endif
   slides();
   horizontalSampling();
   stageEdges();
+  pageBacking();
   pageRim();
   irisEdge(1920, 1080, 17. / 24, 1034, 227);
   irisEdge(720, 1280, 1. / 24, 670, 8);
@@ -270,12 +300,12 @@ class StockShaderTests(unittest.TestCase):
             binary = Path(work) / "edge"
             args = [*compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-I", ROOT]
             if metal or fail:
-                args.extend(["-DQCUT_METAL_SINE", "-DQCUT_METAL_RADIAL"])
+                args.extend(["-DQCUT_METAL_SINE", "-DQCUT_METAL_RADIAL", "-DQCUT_METAL_PAGE"])
             if fail:
                 args.append("-DFAIL_GPU")
             if metal:
                 args.extend(["-fobjc-arc", "-framework", "Foundation", "-framework", "Metal",
-                             ROOT / "noise-sine.mm", ROOT / "radial-metal.mm"])
+                             ROOT / "noise-sine.mm", ROOT / "radial-metal.mm", ROOT / "page-turn-metal.mm"])
             args.extend(["-x", "objective-c++" if metal else "c++", "-", "-o", binary])
             subprocess.run(args, input=PROBE, text=True, check=True, timeout=90)
             run = subprocess.run([binary], stdout=subprocess.PIPE, timeout=30)
