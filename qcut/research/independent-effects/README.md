@@ -235,6 +235,35 @@ The solver scales points to a 720 px camera width, initializes with five-point h
 
 Compare the independent tracker and the solver separately. Replaying captured points exercises only the camera. For an end-to-end comparison, feed identical input frames in timestamp order and check activation intervals, RGB error on active frames, peak differences and cold and warm timings. Check first detection, reacquisition and fast turns explicitly. Very similar full-frame means can conceal an offset around one eye or an accessory edge. A sparse timeline and a full-rate sequence can follow different capture histories.
 
+## Vision worker lifecycle
+
+The editor and CLI use the same [vision session](../../electron/qcut-independent-effect/vision-session.ts). The Python scripts ship with QCut. Install the corresponding private model packs separately in Local Models. An explicit editor catalog request can preload a face tracker and a portrait worker before the first frame.
+
+- [Face capture](../../electron/qcut-independent-effect/landmark-pool.ts) enables progress messages for managed entry points that use the same Python frame loop. A preloaded tracker sends `L` after loading its models and before reading its layout. The first image starts with `B`. A style generator can send `C` on the first frame that actually contains a usable crop, which can be much later. Only the cartoon mode may load two generators. `D` precedes the fixed-size binary response, whose bytes are opaque. Reset still uses a single `R` in each direction.
+- [Portrait capture](../../electron/qcut-independent-effect/vision-warmup.ts) waits for `QMASKRDY` before sending pixels. After a completed sequence an eight-byte zero header requests a reset. The worker clears tracking, flow history, region bounds and presence hysteresis while retaining the model. Only `QMASKRST` within two seconds permits reuse. Cancellations, incomplete renders and malformed replies discard the worker. Filter and camera skin jobs keep their existing protocols.
+- A single idle portrait process can be reused for the same backend, sampling size, runtime and model identities. Active sessions never share it. The ten-second idle window starts at readiness or successful reset. Bootstrap is bounded at 480 seconds. First inference and supported lazy generator starts each have 120 seconds. Steady inference has 30 seconds. Explicit request timeouts still apply.
+- For forward playback of 变焦推镜, [the animation clock](../../electron/qcut-independent-effect/portrait-zoom-motion.ts) locks the anchor at authored frame 43. Face and body inference stop after the lock. Segmentation continues on every frame. A new sequence that starts after the lock still captures an anchor.
+
+### Checking worker reuse
+
+1. Render a fixed input sequence with a fresh worker. Record mask bytes, dimensions, orientation and subject bounds.
+2. Feed an unrelated portrait and a blank image to a second worker. Close the sequence normally and immediately submit the original input through the same backend and sampling size. Compare every output field with the fresh run. Measure startup separately from subsequent frames.
+3. Repeat with a cancelled read and with a different model identity. Both require a fresh worker. For the editor and CLI comparison, hash decoded RGBA frames at matching timestamps and controls. Validate the native reference separately using matching source hashes.
+
+Run the worker protocol tests from the QCut package root.
+
+```sh
+bunx vitest run --maxWorkers=1 \
+  electron/__tests__/qcut-independent-effect-{landmark-progress,landmark-pool,mask-protocol,vision-warmup,vision}.test.ts
+(
+  cd research/independent-beauty/research
+  "$QCUT_INDEPENDENT_BEAUTY_PYTHON" -B -s -m unittest discover -s tests -p 'test_effect_*.py'
+  "$QCUT_INDEPENDENT_BEAUTY_PYTHON" -B -s -m unittest discover -s tests -p 'test_filter_*.py'
+)
+```
+
+Set `QCUT_TEST_VIDEO_MATTE_PACK` and `QCUT_FILTER_V50_ROOT` to the installed pack directories to include both local model checks.
+
 ## Measuring playback
 
 Use the same source, timestamps, controls and slot order for each renderer. Record the first draw separately. Compare the raw RGB channels before encoding, keep alpha errors separate, and inspect high-error frames. Report the full frame rate separately from subsampled runs. Subsampling can change both tracking and temporal effects.
