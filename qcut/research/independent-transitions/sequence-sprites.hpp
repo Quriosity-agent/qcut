@@ -81,13 +81,14 @@ class SequenceSprites {
     const int second = std::clamp(int((time - 34) * 30 / 22), 0, 21);
     const auto fetch = [&](Texture& tex, int frame) {
       const auto pixels = archive.fetch(tex, frame);
-      const float ratio = float(tex.size.width) / image.height / scale;
-      return Layer{tex.size, pixels, ratio, ratio, image};
+      return [&size = tex.size, pixels](float u, float v) {
+        return sequence::sample(size, pixels, u, v);
+      };
     };
     const auto line = fetch(narrow ? extra_[0] : plate, first);
     const auto outline = fetch(extra_[narrow ? 3 : 1], time < 34 ? 21 : second);
     const auto matte = fetch(extra_[narrow ? 4 : 2], second);
-    const float offset = (float(image.width) - image.height) / 2 - shift * image.height * scale;
+    const float side = image.height;
     const auto screen = [](Color bg, Color src) {
       for (unsigned k = 0; k < 3; ++k) {
         bg[k] += (bg[3] - bg[k]) * src[k] * src[3] / (255 * 255);
@@ -95,12 +96,13 @@ class SequenceSprites {
       return bg;
     };
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
-      x += offset;
-      auto color = screen(readColor(a, i), line(x, y));
-      color = mixColor(color, readColor(b, i), matte(x, y)[0] / 255);
-      color = screen(color, outline(x, y));
+      const float u = .5f - shift + (x - side / 2) / side / scale;
+      const float v = .5f + (y - side / 2) / side / scale;
+      auto color = screen(readColor(a, i), line(u, v));
+      color = mixColor(color, readColor(b, i), matte(u, v)[0] / 255);
+      color = screen(color, outline(u, v));
       const float alpha = color[3] / 255;
-      for (auto& channel : color) channel *= alpha;
+      for (auto& channel : color) channel = sequence::toByte(channel * alpha / 255);
       return color;
     });
   }
@@ -229,17 +231,19 @@ class SequenceSprites {
     if (mode_ == Mode::Compare) std::swap(a, b);
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
       if (mode_ == Mode::Compare) y = image.height - y;
-      const auto amount = mask(x, y)[0] / 255;
-      auto color = mixColor(readColor(a, i), readColor(b, i), amount);
-      if (mode_ == Mode::Compare) {
-        for (unsigned k = 0; k < 3; ++k) color[k] = std::nearbyint(color[k]);
-      }
+      const float amount = sequence::filtered(mask(x, y)[0]);
       const auto src = fg(x, y);
+      const float alpha = sequence::filtered(src[3]);
+      Color color{0, 0, 0, 255};
       for (unsigned k = 0; k < 3; ++k) {
-        if (mode_ == Mode::MatteAdd) color[k] += src[k];
-        else color[k] = std::min(src[k], src[3]) + color[k] * (1 - src[3] / 255);
+        float base = sequence::mix(a[i + k] / 255.f, b[i + k] / 255.f, amount);
+        if (mode_ == Mode::Compare) base = sequence::toByte(base) / 255;
+        const float ink = sequence::filtered(src[k]);
+        const float value = mode_ == Mode::MatteAdd
+                                ? base + ink
+                                : std::fma(base, 1 - alpha, std::min(ink, alpha));
+        color[k] = sequence::toByte(value);
       }
-      color[3] = 255;
       return color;
     });
   }
