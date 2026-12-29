@@ -2,6 +2,7 @@
 
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -24,31 +25,38 @@ inline void convergingLens(const Sampler& image, Pixels src, Output dst, float c
 }
 
 inline void edgeFilter(const Sampler& image, Pixels src, Output dst) {
-  auto luma = [](Color c) { return .2989f * c[0] + .587f * c[1] + .114f * c[2]; };
+  auto luma = [](Color c) { return .299f * c[0] + .587f * c[1] + .114f * c[2]; };
   parallelPass(image, dst, [&](float x, float y, std::size_t offset) {
     const float left = std::max(x - 1, .5f), top = std::max(y - 1, .5f);
     const float right = std::min(x + 1, image.width - .5f), bottom = std::min(y + 1, image.height - .5f);
     auto value = [&](float col, float row) {
-      return luma(readColor(src, 4 * (std::size_t(row) * image.width + std::size_t(col))));
+      auto color = readColor(src, 4 * (std::size_t(row) * image.width + std::size_t(col)));
+      for (auto& v : color) v /= 255;
+      return luma(color);
     };
     const float a = value(left, top), b = value(right, top);
     const float c = value(left, bottom), d = value(right, bottom);
     float dx = c + d - (a + b), dy = a + c - (b + d);
     if (dx == 0 && dy == 0) return readColor(src, offset);
     const float norm = std::min(std::abs(dx), std::abs(dy)) +
-                       std::max((a + b + c + d) * .0312f, .0078f * 255);
+                       std::max((a + b + c + d) / 32, 1.f / 128);
     dx = std::clamp(dx / norm, -8.f, 8.f);
     dy = std::clamp(dy / norm, -8.f, 8.f);
-    auto pair = [&](float t) {
-      return mixColor(image.sampleXY(src, x - dx * t, y - dy * t),
-                      image.sampleXY(src, x + dx * t, y + dy * t), .5f);
+    const auto tap = [&](float t) {
+      return rgba8::sampleXY(image, src, x + dx * t, y + dy * t);
     };
-    const auto inner = pair(.1666f);
+    auto inner = tap(-1.f / 6);
+    const auto second = tap(1.f / 6);
+    for (int i = 0; i < 4; ++i) inner[i] = (inner[i] + second[i]) * .5f;
     const float mid = luma(inner);
     // The additional range sample lies within one texel of the image origin.
-    const float bound = luma(image.sampleXY(src, x / image.width, image.height - 1 + y / image.height));
-    if (mid < std::min({a, b, c, d, bound}) || mid > std::max({a, b, c, d, bound})) return inner;
-    return mixColor(inner, pair(.5f), .5f);
+    const float bound = luma(rgba8::sampleXY(image, src, x / image.width, image.height - 1 + y / image.height));
+    if (mid >= std::min({a, b, c, d, bound}) && mid <= std::max({a, b, c, d, bound})) {
+      const auto forward = tap(.5f), backward = tap(-.5f);
+      for (int i = 0; i < 4; ++i) inner[i] = (inner[i] * 2 + forward[i] + backward[i]) * .25f;
+    }
+    for (auto& v : inner) v = rgba8::toByte(v);
+    return inner;
   });
 }
 
@@ -73,7 +81,7 @@ inline void radialLens(const Sampler& image, Pixels src, Output dst, float fov, 
     const float scale = inverse ? 1 + linear * std::sqrt(r2) + curve * r2 : 1 - curve * r2;
     if (scale <= 0) return Color{};
     const UV uv{center.u + u / scale, center.v + v / scale};
-    return uv.inside() ? texture(image, src, uv) : Color{};
+    return uv.inside() ? samplePlate(image, src, uv) : Color{};
   });
   edgeFilter(image, scratch, dst);
 }
