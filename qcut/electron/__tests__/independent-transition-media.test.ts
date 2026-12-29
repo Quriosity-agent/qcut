@@ -390,6 +390,8 @@ it.runIf(process.platform === "darwin")(
 				["seq-ice-crystal", "filtered-plate-v1"],
 				["seq-light-sweep", "filtered-plate-v1"],
 				["seq-paper-drop", "rgba8-q4-texel"],
+				["ae-click", "gaussian-grid-v1"],
+				["ae-memory-slide", "slide-chain-v1"],
 			]) {
 				const preset = MEDIA_CATALOG.find((entry) => entry.id === id);
 				if (!preset) throw new Error(`Missing test plate ${id}`);
