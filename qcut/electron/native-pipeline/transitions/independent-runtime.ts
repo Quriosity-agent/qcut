@@ -58,6 +58,7 @@ const sources = [
 				"bokeh-metal.mm",
 				"projected-metal.mm",
 				"spin-blur-metal.mm",
+				"radial-metal.mm",
 				"particle-metal.mm",
 			]
 		: []),
@@ -90,6 +91,7 @@ const flags = [
 				"-DQCUT_METAL_BOKEH",
 				"-DQCUT_METAL_PROJECTED",
 				"-DQCUT_METAL_SPIN_BLUR",
+				"-DQCUT_METAL_RADIAL",
 				"-DQCUT_METAL_PARTICLES",
 				"-DQCUT_AE_MEDIA",
 				"-lz",
