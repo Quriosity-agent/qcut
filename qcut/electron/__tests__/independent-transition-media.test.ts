@@ -231,18 +231,26 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	}
 });
 
-it("expires revised camera and spiral previews without flushing unrelated presets", () => {
+it("expires revised host previews without flushing unrelated presets", () => {
 	for (const id of [
 		"window-surround",
 		"camera-crane",
 		"camera-orbit",
 		"spiral-push",
+		"move-left",
+		"move-right",
+		"radial-zoom",
+		"page-turn",
+		"circle-mask-in",
+		"book-unfold",
 	]) {
 		const key = mediaPreviewKey({ id });
 		expect(key).not.toEqual(id);
 		expect(key).toEqual(mediaPreviewKey({ id }));
 	}
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
+	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
+	expect(mediaPreviewKey({ id: "camera-rebuild" })).toBe("camera-rebuild");
 	expect(mediaPreviewKey({ id: undefined })).toBeUndefined();
 });
 
