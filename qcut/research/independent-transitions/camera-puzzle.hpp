@@ -142,41 +142,14 @@ inline T circularPulse(T t) {
 #ifdef QCUT_METAL_BOX
 inline double rebuildTime(double p) { return std::round(p * 1e6) / 1e6 * 2000; }
 
-class RebuildTrack {
-  depth::OrbitCamera camera_;
-  std::size_t intervals_, next_ = 1;
+inline depth::BoxView rebuildView(depth::OrbitCamera& camera, double p) {
+  const auto eyes = rebuildEyes(rebuildTime(p));
+  camera.aim(eyes[0]);
+  camera.aim(eyes[1]);
+  return camera.aim(eyes[2]);
+}
 
-  static depth::BoxView sample(depth::OrbitCamera& camera, double ms) {
-    const auto eyes = rebuildEyes(ms);
-    camera.aim(eyes[0]);
-    camera.aim(eyes[1]);
-    return camera.aim(eyes[2]);
-  }
-
- public:
-  explicit RebuildTrack(std::size_t intervals) : intervals_(intervals) {}
-
-  depth::BoxView at(double p) {
-    const double frame = std::round(p * intervals_);
-    if (!intervals_ || std::abs(p * intervals_ - frame) > 1e-8 || frame < 1) {
-      depth::OrbitCamera fresh;
-      return sample(fresh, rebuildTime(p));
-    }
-
-    // Seek by replaying only the camera updates. Frame zero bypasses the transition.
-    const auto target = std::size_t(frame);
-    if (target < next_) {
-      camera_ = {};
-      next_ = 1;
-    }
-    while (next_ < target) {
-      sample(camera_, rebuildTime(double(next_) / intervals_));
-      ++next_;
-    }
-    next_ = target + 1;
-    return sample(camera_, rebuildTime(p));
-  }
-};
+using RebuildTrack = depth::OrbitTrack<rebuildView>;
 
 inline auto rebuildBoxes(const depth::BoxView& view, double ms) {
   std::array<depth::BoxInstance, 36> boxes;
