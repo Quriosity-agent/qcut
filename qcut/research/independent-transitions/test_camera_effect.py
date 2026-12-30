@@ -107,6 +107,33 @@ void cubeEdges() {
   }
 }
 
+void fractionalCameraSamples() {
+  constexpr int w = 192, h = 108;
+  Frame a(w * h * 4), b(a.size()), out(a.size());
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const float red = 16 + x * 219 / (w - 1), green = 12 + y * 224 / (h - 1);
+      const float blue = 28 + (x / 13 + y / 11) % 2 * 40 + (x * 41 + y * 79) % 31;
+      const int offset = 4 * (y * w + x);
+      storeColor(a, offset, {red, green, blue, 255});
+      storeColor(b, offset, {252 - green, red, blue + 126, 255});
+    }
+  }
+
+  // Native channel sums on the moving plates catch rounding before the mix and lens taps.
+  auto checkSums = [&](std::string_view id, int index, std::array<int, 3> expected, int tolerance) {
+    CameraEffect effect(w, h, id, 48);
+    effect.render(a, b, out, index / 48.);
+    for (std::size_t c = 0; c < expected.size(); ++c) {
+      int sum = 0;
+      for (std::size_t i = c; i < out.size(); i += 4) sum += out[i];
+      assert(std::abs(sum - expected[c]) <= tolerance);
+    }
+  };
+  checkSums("camera-panel-slice", 22, {450188, 563884, 398633}, 60);
+  checkSums("camera-poly-cube", 37, {1500155, 1492548, 2144831}, 160);
+}
+
 void tileMask() {
   using namespace qcut::transitions::depth;
   Scene scene({0, 0, 10}, Composite::Replace, 0);
@@ -314,6 +341,7 @@ int main() {
   tunnelCoordinates();
   cubeEdges();
   prismHighlights();
+  fractionalCameraSamples();
   check("camera-saw-glitch", {162.195f, 19.119f, 9, 251.19f},
         {62.411f, 16.284f, 93.45f, 242.413f}, {2, 19.115f, 187.101f, 251.183f}, .45);
   check("camera-tunnel", {180, 20, 0, 255}, {180, 20, 0, 255}, {0, 20, 200, 255});
