@@ -462,7 +462,7 @@ it.runIf(process.platform === "darwin")(
 				["ae-instant-camera", "window-path-v1"],
 				["ae-flipping-flash", "window-path-v1"],
 				["ae-trending-stickers", "window-path-v1"],
-				["ae-carousel-click", "window-silhouette-v1"],
+				["ae-carousel-click", "window-silhouette-v2"],
 				["ae-instant-photo", "photo-shutter-v1"],
 				["ae-dust-dissolve", "particle-raster-v1"],
 				["ae-graffiti-curtain", "split-plate-v1"],
