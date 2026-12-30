@@ -72,6 +72,18 @@ void tunnelCoordinates() {
     assert(std::abs(out[4 * (124 * side + 36 * i)] - sample[i]) <= 1);
 }
 
+void prismHighlights() {
+  const Sampler size(9, 9);
+  Frame frame(4 * 9 * 9, 210), scratch(frame.size());
+  for (std::size_t i = 3; i < frame.size(); i += 4) frame[i] = 255;
+  camera::prismGlow(size, frame, scratch, .72f);
+  // At this exposure the entire flat plate clears the extraction threshold.
+  for (std::size_t i = 0; i < frame.size(); i += 4) {
+    assert(scratch[i] == 210);
+    assert(frame[i] > 210 && frame[i + 3] == 255);
+  }
+}
+
 void cubeEdges() {
   constexpr int w = 192, h = 108;
   Frame white(4 * w * h, 255), out(white.size());
@@ -301,6 +313,7 @@ int main() {
         {90, 20, 100, 255}, {5, 20, 194.444f, 255});
   tunnelCoordinates();
   cubeEdges();
+  prismHighlights();
   check("camera-saw-glitch", {162.195f, 19.119f, 9, 251.19f},
         {62.411f, 16.284f, 93.45f, 242.413f}, {2, 19.115f, 187.101f, 251.183f}, .45);
   check("camera-tunnel", {180, 20, 0, 255}, {180, 20, 0, 255}, {0, 20, 200, 255});
