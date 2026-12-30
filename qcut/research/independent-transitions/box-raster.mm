@@ -18,7 +18,7 @@ struct Surface {
 };
 
 vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                         constant Box* boxes [[buffer(0)]]) {
+                         constant Box* boxes [[buffer(0)]], constant uint& grid [[buffer(1)]]) {
   // Keep the face diagonals stable. Depth ties on a shared edge go to the first triangle.
   constexpr uint corner[] = {0, 2, 1, 2, 3, 1};
   uint c = corner[index % 6], face = index / 6;
@@ -34,7 +34,7 @@ vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     default: p = float3(y, x, -.5f); tex = float2(-y, x);
   }
   float4 clip = boxes[instance].clip * float4(p, 1);
-  clip.y = -clip.y;
+  if (!grid) clip.y = -clip.y;
   clip.z = (clip.z + clip.w) * .5f;
   return {clip, tex + .5f, instance, face};
 }
@@ -50,6 +50,33 @@ fragment float4 boxColor(Surface in [[stage_in]], texture2d<float> a [[texture(0
   if (in.face == 4) return float4(left.rgb * box.material.x, left.a);
   if (in.face == in.instance) return right;
   return float4(0, 0, 0, 1);
+}
+
+fragment float4 gridColor(Surface in [[stage_in]], texture2d<float> a [[texture(0)]],
+                          texture2d<float> b [[texture(1)]], constant Box* boxes [[buffer(0)]],
+                          constant uint& wipe [[buffer(1)]]) {
+  Box box = boxes[in.instance];
+  float3 p = box.uv.xyz;
+  float2 tile;
+  float d = box.uv.w;
+  float last = wipe ? 1 : 2;
+  switch (in.face) {
+    case 0: tile = float2(last - p.z, p.y); break;
+    case 1: tile = p.zy; break;
+    case 2: tile = float2(p.x, last - p.z); break;
+    case 3: tile = p.xz; break;
+    case 4: tile = p.xy; break;
+    default: tile = float2(last - p.x, p.y);
+  }
+  float2 logical = fma(in.uv, float2(d), tile * d);
+  float2 uv = float2(logical.x, 1 - logical.y);
+  float amount = box.material.x;
+  if (wipe) {
+    float edge = dot(in.uv, float2(.707f)) - 1.914f * amount;
+    amount = smoothstep(-.5f, 0.f, edge);
+  }
+  float4 c = mix(a.sample(linear, uv), b.sample(linear, uv), amount);
+  return float4(c.rgb * box.material.y, c.a);
 }
 
 struct CardSurface {
@@ -137,12 +164,13 @@ kernel void resolveBoxes(texture2d<float> src [[texture(0)]],
 )";
 
 struct Pipelines : ae::Compute {
-  id<MTLRenderPipelineState> boxes, glass;
+  id<MTLRenderPipelineState> boxes, glass, grid;
   id<MTLDepthStencilState> depth;
   id<MTLComputePipelineState> split, blur, exposure, resolve;
 
   Pipelines() : Compute(source) {
     boxes = raster(@"boxVertex", @"boxColor", nil, MTLPixelFormatDepth32Float);
+    grid = raster(@"boxVertex", @"gridColor", nil, MTLPixelFormatDepth32Float);
     glass = raster(@"glassVertex", @"glassColor", nil, MTLPixelFormatDepth32Float);
     auto test = [MTLDepthStencilDescriptor new];
     test.depthCompareFunction = MTLCompareFunctionLess;
@@ -199,12 +227,15 @@ struct BoxRaster::Frames {
   }
 
   bool draw(id<MTLCommandBuffer> cmd, const Pipelines& gpu, std::span<const BoxInstance> boxes,
-            Material material) {
+            Material material, id<MTLRenderPipelineState> pipeline) {
     const bool card = material == Material::Glass;
+    const unsigned grid = material == Material::Collapse || material == Material::Voxel;
+    const unsigned wipe = material == Material::Pages || material == Material::Voxel;
+    const bool transparent = card || material == Material::Collapse;
     auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = surface;
     pass.colorAttachments[0].loadAction = MTLLoadActionClear;
-    pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, card ? 0 : 1);
+    pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, transparent ? 0 : 1);
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     pass.depthAttachment.texture = depth;
     pass.depthAttachment.loadAction = MTLLoadActionClear;
@@ -212,10 +243,9 @@ struct BoxRaster::Frames {
     pass.depthAttachment.clearDepth = 1;
     auto encoder = [cmd renderCommandEncoderWithDescriptor:pass];
     if (!encoder) return false;
-    [encoder setRenderPipelineState:card ? gpu.glass : gpu.boxes];
-    if (card) {
-      // The grain is evaluated on interpolated UVs. Negating clip Y changes
-      // the perspective interpolation along the two clipped triangles.
+    [encoder setRenderPipelineState:pipeline];
+    if (card || grid) {
+      // Negating clip Y instead changes perspective interpolation on clipped triangles.
       constexpr double side = Scene::extent;
       [encoder setViewport:MTLViewport{0, side, side, -side, 0, 1}];
     }
@@ -223,7 +253,10 @@ struct BoxRaster::Frames {
     [encoder setCullMode:MTLCullModeNone];
     [encoder setVertexBytes:boxes.data() length:boxes.size_bytes() atIndex:0];
     [encoder setFragmentBytes:boxes.data() length:boxes.size_bytes() atIndex:0];
-    if (!card) [encoder setFragmentBytes:&material length:sizeof(material) atIndex:1];
+    if (!card) {
+      [encoder setVertexBytes:&grid length:sizeof(grid) atIndex:1];
+      [encoder setFragmentBytes:&wipe length:sizeof(wipe) atIndex:1];
+    }
     [encoder setFragmentTexture:left atIndex:0];
     [encoder setFragmentTexture:right atIndex:1];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:card ? 6 : 36
@@ -245,7 +278,9 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
     const bool post = lens.redX || lens.redY || lens.strength;
     const bool card = mode == Material::Glass;
     auto finish = card ? gpu.exposure : gpu.blur;
-    if ((card ? !gpu.glass : !gpu.boxes) || !gpu.depth || !gpu.resolve ||
+    auto pipeline = card ? gpu.glass : gpu.boxes;
+    if (mode == Material::Collapse || mode == Material::Voxel) pipeline = gpu.grid;
+    if (!pipeline || !gpu.depth || !gpu.resolve ||
         (post && (!gpu.split || !finish)))
       return false;
     if (!frames_) frames_ = std::make_unique<Frames>();
@@ -256,7 +291,7 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
     [f.left replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:pitch];
     [f.right replaceRegion:region mipmapLevel:0 withBytes:b.data() bytesPerRow:pitch];
     auto cmd = [gpu.queue commandBuffer];
-    if (!f.draw(cmd, gpu, boxes, mode)) return false;
+    if (!f.draw(cmd, gpu, boxes, mode, pipeline)) return false;
     if (post && (!filter(cmd, gpu.split, f.surface, f.channels, &lens) ||
                  !filter(cmd, finish, f.channels, f.surface, &lens)))
       return false;
