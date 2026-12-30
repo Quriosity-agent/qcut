@@ -1,11 +1,52 @@
 #pragma once
 
 #include "noise-sine.hpp"
+#include "sampling.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <vector>
 
 namespace qcut::transitions {
+
+// AEInputs for the two horizontal pushes. It gives the same bytes, but its loops vectorize.
+class PushInputs {
+  std::vector<std::uint8_t> a_, b_;
+
+  static bool opaque(Pixels image) {
+    std::uint8_t alpha = 255;
+    for (std::size_t i = 3; i < image.size(); i += 4) alpha &= image[i];
+    return alpha == 255;
+  }
+
+  // AEInputs::over without the division. The shifts give the same quotient for every pair of bytes.
+  static int over(int front, int back, int alpha) {
+    const int n = back * (255 - alpha) + 128;
+    return std::min(255, front + ((n + (n >> 8)) >> 8));
+  }
+
+  static void composite(const std::uint8_t* a, const std::uint8_t* b, std::uint8_t* overA,
+                        std::uint8_t* overB, std::size_t size) {
+    for (std::size_t i = 0; i < size; i += 4) {
+      const int alphaA = a[i + 3], alphaB = b[i + 3];
+      for (unsigned k = 0; k < 4; ++k) {
+        const int x = a[i + k], y = b[i + k];
+        const int backing = over(y, over(x, x, alphaA), alphaB);
+        overA[i + k] = over(x, backing, alphaA);
+        overB[i + k] = over(y, backing, alphaB);
+      }
+    }
+  }
+
+ public:
+  void prepare(Pixels& a, Pixels& b) {
+    if (opaque(a) && opaque(b)) return;
+    a_.resize(a.size());
+    b_.resize(b.size());
+    composite(a.data(), b.data(), a_.data(), b_.data(), a.size());
+    a = a_;
+    b = b_;
+  }
+};
 
 class HorizontalRaster {
   using Input = std::span<const std::uint8_t>;
