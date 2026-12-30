@@ -16,13 +16,9 @@ class WaveSlide {
     return ae::samplePlate(size, data, {u, v});
   }
 
-  // Horizontal blur in one draw: every output pixel taps the reduced texture directly.
-  // Convolving at the reduced size and enlarging that would round to RGBA8 once too often.
   void blur(Pixels src, Output dst, float amount) {
     const Sampler size = ae::GaussianBlur(image_, amount, true).size;
-    ae::parallelPass(size, reduced_, [&](float x, float y, std::size_t) {
-      return fetch(image_, src, x / size.width, y / size.height);
-    });
+    ae::streakSource(image_, src, size, reduced_);
     ae::streakFilter(image_, size, reduced_, image_, dst, amount, false);
   }
 
