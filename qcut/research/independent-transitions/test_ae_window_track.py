@@ -15,6 +15,7 @@ PROBE = r"""
 using namespace qcut::transitions;
 using namespace qcut::transitions::ae;
 using Spot = std::array<double, 2>;
+using Paint = std::array<std::uint8_t, 4>;
 
 // Fractions of the picture and seconds, all exact in binary.
 constexpr double from = -2.5, to = 3.5, still = .75, start = .5, stop = 2;
@@ -31,6 +32,8 @@ struct Card {
   double degrees = 0, radius = 24, feather = 0;
   Easing curve{.375, .125, .625, .875};
   double lead = .125;  // The parent starts this much earlier and stops this much later.
+  double width = cardWidth, height = cardHeight;
+  Spot parentStop = parentTo;
 };
 
 void line(std::ostream& out, std::initializer_list<double> numbers) {
@@ -46,7 +49,7 @@ void keys(std::ostream& out, double begin, double end, double first, double last
 
 AnimatedWindow load(const Card& card) {
   const double begin = start - card.lead, end = stop + card.lead;
-  const Spot a = parentFrom, b = parentTo;
+  const Spot a = parentFrom, b = card.parentStop;
   std::ostringstream body;
   body.precision(17);
   line(body, {double(card.flags)});
@@ -58,7 +61,7 @@ AnimatedWindow load(const Card& card) {
     else line(body, {0, still});
   }
   // The last five are the opacity and a crop that keeps everything.
-  for (double value : {cardWidth, cardHeight, card.degrees, card.radius, card.feather,
+  for (double value : {card.width, card.height, card.degrees, card.radius, card.feather,
                        1., 0., 0., 1., 1.}) line(body, {0, value});
   const std::string text = body.str();
   std::ostringstream head;
@@ -124,6 +127,55 @@ void childPath(const Card& card) {
     assert(follows(window, card, t, spatial(eased(card, t))));
 }
 
+// An inset mask pads the same way, but its card keeps plain interpolation.
+void inset(Card card) {
+  card.flags |= 1;
+  const auto window = load(card);
+  for (int step : telling) {
+    const double t = start + step / 128.;
+    assert(follows(window, card, t, plain(eased(card, t))));
+  }
+  for (double t : {1., 0., 3.}) assert(pose(window, t).localPadding);
+}
+
+std::vector<std::uint8_t> filled(const Sampler& size, const Paint& paint) {
+  std::vector<std::uint8_t> pixels(size.width * size.height * 4);
+  for (std::size_t i = 0; i < pixels.size(); ++i) pixels[i] = paint[i % 4];
+  return pixels;
+}
+
+// The card rests in the center, its edges 2^-12 px beyond the centers of pixels 95 and 160.
+// Padding relative to the card takes about half of that, relative to the picture over twice that.
+void boundary(Card card) {
+  constexpr Paint ink{200, 120, 40, 255}, paper{16, 32, 64, 255};
+  const Sampler size{256, 256};
+  card.flags |= 1;
+  card.width = card.height = (65 + 1. / 2048) / 256 / scaleTo;
+  card.parentStop = card.across ? Spot{1 - to, 1 - still} : Spot{1 - still, 1 - to};
+  Card maskless = card;
+  maskless.radius = 0;
+  const auto masked = load(card), bare = load(maskless);
+  const auto rest = masked.placement(size, 3, 0.f, 1, false);
+  assert(rest.cx == .5 && rest.cy == .5);
+  assert(rest.width * 256 == 65 + 1. / 2048 && rest.height == rest.width);
+  // Halfway along the row, far from the rounded corners.
+  const auto middle = [&](const AnimatedWindow& window, std::size_t row) {
+    const auto front = filled(size, ink);
+    auto out = filled(size, paper);
+    std::vector<std::uint8_t> crop, scratch;
+    window.draw(size, front, out, 3, crop, scratch);
+    Paint seen{};
+    std::copy_n(out.begin() + (row * size.width + size.width / 2) * 4, 4, seen.begin());
+    return seen;
+  };
+  for (const auto* window : {&masked, &bare}) {
+    assert(middle(*window, 159) == ink);
+    assert(middle(*window, 161) == paper);
+  }
+  assert(middle(bare, 160) == paper);
+  assert(middle(masked, 160) == ink);
+}
+
 void endpoints(Card card) {
   // The time solver never returns 0. This curve keeps its first progress below a float step.
   card.curve = {.5, 0, .75, 0};
@@ -142,7 +194,7 @@ void endpoints(Card card) {
 void controls(const Card& family) {
   Card inner = family, maskless = family, mirrored = family, turned = family;
   inner.flags |= 1;
-  maskless.radius = 0;
+  inner.radius = maskless.radius = 0;
   mirrored.flags |= 2;
   turned.degrees = 30;
   for (const Card& card : {inner, maskless, mirrored, turned}) {
@@ -173,6 +225,8 @@ int main(int argc, char** argv) {
   const Card card{axis == "cx"};
   if (name == "padding") padding(card);
   else if (name == "child path") childPath(card);
+  else if (name == "inset") inset(card);
+  else if (name == "boundary") boundary(card);
   else if (name == "endpoints") endpoints(card);
   else if (name == "controls") controls(card);
   else if (name == "seeking") seeking(card);
@@ -193,7 +247,8 @@ class WindowTrackTests(unittest.TestCase):
                 input=PROBE, text=True, check=True, timeout=90, cwd=directory,
             )
             media = {**os.environ, "QCUT_TRANSITION_MEDIA_ROOT": directory}
-            for name in ("padding", "child path", "endpoints", "controls", "seeking"):
+            for name in ("padding", "child path", "inset", "boundary", "endpoints", "controls",
+                         "seeking"):
                 for axis in ("cx", "cy"):
                     with self.subTest(name, axis=axis):
                         run = subprocess.run([binary, name, axis], cwd=directory, env=media,
