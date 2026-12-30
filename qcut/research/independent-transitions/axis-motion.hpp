@@ -81,6 +81,9 @@ class AxisMotion {
 #ifdef QCUT_METAL_RADIAL
     if (horizontal && !wipe && renderMoveRightMetal(frame_, a, b, output, progress)) return;
 #endif
+    // The Metal pass composites its own copy, so this has to wait until it has declined the frame.
+    AEInputs inputs;
+    if (horizontal && !wipe) inputs.prepare(a, b);
     const float p = wipe ? progress : quinticProgress(progress);
     float seam = recipe_->offset > 0 ? 1.f - p : p;
     if (!horizontal && !wipe) seam = verticalSeam(progress, seam);
