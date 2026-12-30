@@ -209,7 +209,7 @@ export function createRelease() {
 					],
 				},
 			},
-		],
+		] satisfies [unknown, ...unknown[]],
 	};
 	return { files, index, packs };
 }
