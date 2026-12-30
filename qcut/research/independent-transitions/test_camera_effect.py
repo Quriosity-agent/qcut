@@ -132,6 +132,24 @@ void fractionalCameraSamples() {
   };
   checkSums("camera-panel-slice", 22, {450188, 563884, 398633}, 60);
   checkSums("camera-poly-cube", 37, {1500155, 1492548, 2144831}, 160);
+  // The displacement noise leaves a larger remainder without the GPU's sine.
+  checkSums("camera-ripple", 24, {3511193, 3264586, 3992921}, 500);
+}
+
+void rippleNoise() {
+  // The displacement shader takes c - a and d - b before the hash loses its integer part.
+  // Only the lower corners of a cell are rounded, by up to 1/512, and neighbours agree.
+  float jump = 0;
+  for (int j = 0; j < 21; ++j)
+    for (int i = 0; i < 21; ++i) {
+      const float right = std::nextafter(i + 1.f, 0.f), bottom = std::nextafter(j + 1.f, 0.f);
+      assert(camera::displacementNoise(i, j) == camera::latticeNoise(i, j));
+      assert(std::abs(camera::displacementNoise(right, bottom) -
+                      camera::displacementNoise(i + 1, bottom)) < 1e-6f);
+      jump = std::max(jump, std::abs(camera::displacementNoise(i, bottom) -
+                                     camera::latticeNoise(i, j + 1)));
+    }
+  assert(jump > 1.f / 1024 && jump < 1.01f / 512);
 }
 
 void tileMask() {
@@ -342,6 +360,7 @@ int main() {
   cubeEdges();
   prismHighlights();
   fractionalCameraSamples();
+  rippleNoise();
   check("camera-saw-glitch", {162.195f, 19.119f, 9, 251.19f},
         {62.411f, 16.284f, 93.45f, 242.413f}, {2, 19.115f, 187.101f, 251.183f}, .45);
   check("camera-tunnel", {180, 20, 0, 255}, {180, 20, 0, 255}, {0, 20, 200, 255});
