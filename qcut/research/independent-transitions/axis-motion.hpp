@@ -110,7 +110,7 @@ class AxisMotion {
     if (horizontal && !wipe && renderMoveRightMetal(frame_, a, b, output, progress)) return;
 #endif
     // The Metal pass composites its own copy, so this has to wait until it has declined the frame.
-    PushInputs inputs;
+    AEInputs inputs;
     if (horizontal && !wipe) inputs.prepare(a, b);
     const float p = wipe ? progress : quinticProgress(progress);
     float seam = recipe_->offset > 0 ? 1.f - p : p;
