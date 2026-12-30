@@ -29,6 +29,7 @@ export type AccessFailure =
 	| "cli-missing"
 	| "signed-out"
 	| "denied"
+	| "release-missing"
 	| "offline"
 	| "unknown";
 
@@ -36,11 +37,11 @@ export class ModelAccessError extends Error {
 	readonly failure: AccessFailure;
 
 	constructor(
-		message?: string,
-		options?: ErrorOptions & { failure?: AccessFailure }
+		message: string,
+		{ failure = "unknown" }: { failure?: AccessFailure } = {}
 	) {
-		super(message, options);
-		this.failure = options?.failure ?? "unknown";
+		super(message);
+		this.failure = failure;
 	}
 }
 
@@ -94,9 +95,12 @@ async function metadata({
 		return JSON.parse(stdout);
 	} catch (error) {
 		signal?.throwIfAborted();
+		const failure = accessFailure({ error });
+		// The release is only looked up in a repository this account can read.
+		const isRelease = endpoint.includes("/releases/");
 		// gh error output can contain temporary asset URLs and authentication details.
 		throw new ModelAccessError(accessMessage({ source }), {
-			failure: accessFailure({ error }),
+			failure: failure === "denied" && isRelease ? "release-missing" : failure,
 		});
 	}
 }
