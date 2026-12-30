@@ -59,7 +59,47 @@ void check(unsigned w, unsigned h) {
   assert(ae::GaussianBlur(image, 501, true).size.width == w / 8);
 }
 
+// Scalar texture fetches independently check the packed address math and partial strips.
+void checkStreak(unsigned w, unsigned h, float amount, bool vertical, bool glow) {
+  const Sampler full(w, h), small = ae::GaussianBlur(full, amount, true).size;
+  const auto& target = glow ? small : full;
+  Frame input(small.width * small.height * 4), output(target.width * target.height * 4);
+  for (std::size_t i = 0; i < input.size(); ++i) input[i] = (i * 47 + i / 5) % 256;
+  ae::streakFilter(full, small, input, target, output, amount, vertical, glow);
+  const float count = ae::GaussianBlur::directionalSamples(amount);
+  const float extent = vertical ? small.height : small.width;
+  const float scale = std::max(float(std::min(w, h)), .5f * std::max(w, h)) / (vertical ? h : w);
+  const float radius = scale * amount / 1000 * extent;
+  const float falloff = glow ? 3.125f : 4.5f * scale * scale;
+  for (unsigned row = 0; row < target.height; ++row) {
+    const float y = (row + .5f) / target.height * small.height;
+    for (unsigned col = 0; col < target.width; ++col) {
+      const float x = (col + .5f) / target.width * small.width;
+      Color sum{};
+      float total = 0;
+      for (int i = -int(count); i <= int(count); ++i) {
+        const float t = count ? i / count : 0;
+        const float u = x + (vertical ? 0 : t * radius);
+        const float v = y + (vertical ? t * radius : 0);
+        if (u < 0 || u > small.width || v < 0 || v > small.height) continue;
+        const float weight = std::exp(-falloff * t * t);
+        const auto tap = rgba8::sampleBytesXY(small, input, u, v);
+        total += weight;
+        for (int k = 0; k < 4; ++k) sum[k] += tap[k] * weight;
+      }
+      const auto result = readColor(output, (row * target.width + col) * 4);
+      for (int k = 0; k < 4; ++k) assert(std::abs(sum[k] / total - result[k]) < .501f);
+    }
+  }
+}
+
 int main() {
+  for (bool vertical : {false, true}) {
+    checkStreak(1, 1, 0, vertical, false);
+    checkStreak(17, 29, 10, vertical, false);
+    checkStreak(35, 37, 50, vertical, true);
+    checkStreak(39, 17, 500, vertical, false);
+  }
   check(160, 90);
   check(90, 160);
 }
