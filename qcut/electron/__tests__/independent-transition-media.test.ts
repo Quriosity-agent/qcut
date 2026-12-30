@@ -296,7 +296,9 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		expect(key).toEqual(mediaPreviewKey({ id }));
 	}
 	for (const id of ["move-left", "move-right"]) {
-		expect(mediaPreviewKey({ id })).not.toEqual([id, "raster-seam-v1"]);
+		for (const previous of ["raster-seam-v1", "quintic-sampler-v2"]) {
+			expect(mediaPreviewKey({ id })).not.toEqual([id, previous]);
+		}
 	}
 	for (const [id, previous] of [
 		["camera-rebuild", "orbit-depth-v1"],
