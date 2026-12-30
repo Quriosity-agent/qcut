@@ -92,16 +92,21 @@ describe("Private sticker release index", () => {
 		],
 		[
 			"items.1.batchId",
-			({ items }) => void Reflect.deleteProperty(items[1], "batchId"),
+			({ items }) => {
+				Object.assign(items[1], { batchId: undefined });
+			},
 		],
 		[
 			"items.0.batchId",
-			({ items }) =>
-				void Object.assign(items[0], { batchId: "jianying-2026-01-02" }),
+			({ items }) => {
+				Object.assign(items[0], { batchId: "jianying-2026-01-02" });
+			},
 		],
 		[
 			"items.1.batchId (",
-			({ items }) => void Object.assign(items[1], { batchId: "unknown" }),
+			({ items }) => {
+				Object.assign(items[1], { batchId: "unknown" });
+			},
 		],
 		[
 			"items.2.categoryLabel",
@@ -118,7 +123,7 @@ describe("Private sticker release index", () => {
 		[
 			"items.1.playback",
 			({ items }) => {
-				items[1].playback = { kind: "static" };
+				Object.assign(items[1], { playback: items[0].playback });
 			},
 		],
 		[
@@ -135,20 +140,21 @@ describe("Private sticker release index", () => {
 		],
 		[
 			"items.1.asset",
-			({ items }) => {
-				items[1].asset.offset = 10_000;
+			({ items, packs }) => {
+				items[1].asset.offset = packs[0].bytes;
 			},
 		],
 		[
 			"items.1.asset",
-			({ items }) => {
-				items[1].asset.pack = 2;
+			({ items, packs }) => {
+				items[1].asset.pack = packs.length;
 			},
 		],
 		[
 			"items.3.asset",
-			({ items }) => {
-				items[3].runtimePackage!.resources[0].asset.pack = 9;
+			({ items, packs }) => {
+				for (const { asset } of items[3].runtimePackage?.resources ?? [])
+					asset.pack = packs.length;
 			},
 		],
 		[
@@ -171,7 +177,9 @@ describe("Private sticker release index", () => {
 		],
 		[
 			"items.2.runtimePackage.",
-			({ items }) => void items[2].runtimePackage!.resources.pop(),
+			({ items }) => {
+				items[2].runtimePackage?.resources.pop();
+			},
 		],
 		[
 			"items.2.runtimePackage.",
@@ -181,7 +189,9 @@ describe("Private sticker release index", () => {
 		],
 		[
 			"items.0 (",
-			({ items }) => void Object.assign(items[0], { url: "secret" }),
+			({ items }) => {
+				Object.assign(items[0], { url: "secret" });
+			},
 		],
 		[
 			"version (",
@@ -204,7 +214,8 @@ describe("Private sticker release index", () => {
 			"secret-key": "secret-value",
 			batchId: "secret-batch",
 		});
-		index.items[2].runtimePackage!.resources[0].resourceName = "secret.png";
+		const [resource] = index.items[2].runtimePackage?.resources ?? [];
+		resource.resourceName = "secret.png";
 		const error = await parseError({ index });
 		expect(`${error.message} ${error.detail} ${error.cause}`).not.toMatch(
 			/secret|xxx|示例/
@@ -229,8 +240,14 @@ describe("Private sticker release index", () => {
 		["not JSON", gzipSync(Buffer.from("not json"))],
 		["not UTF-8", gzipSync(Buffer.from([0x22, 0xff, 0xfe, 0x22]))],
 		[
+			// Valid in every other way, so only the size can be the reason.
 			"larger than the limit once unpacked",
-			gzipSync(Buffer.alloc(RELEASE_LIMITS.indexJsonBytes + 1, 0x20)),
+			gzipSync(
+				Buffer.concat([
+					Buffer.from(JSON.stringify(createRelease().index)),
+					Buffer.alloc(RELEASE_LIMITS.indexJsonBytes, " "),
+				])
+			),
 		],
 	])("refuses an index that is %s", async (_label, bytes) => {
 		const pin = {
