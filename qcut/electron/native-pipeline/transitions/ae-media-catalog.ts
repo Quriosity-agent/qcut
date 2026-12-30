@@ -124,6 +124,7 @@ const hostPreviewVersions = new Map([
 	["camera-poly-cube", "prism-light-v2"],
 	["camera-panel-slice", "filtered-mix-v1"],
 	["camera-space-collage", "filtered-mix-v1"],
+	["camera-ripple", "displacement-noise-v1"],
 	["soft-memory", "streak-sampling-v1"],
 	["wave-slide-right", "streak-sampling-v2"],
 	["pearl-blur", "aperture-sampling-v1"],
