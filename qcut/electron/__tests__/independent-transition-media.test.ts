@@ -461,6 +461,7 @@ it.runIf(process.platform === "darwin")(
 				["ae-comic-sheet", "filtered-composite-v1"],
 				["ae-instant-camera", "window-path-v1"],
 				["ae-instant-photo", "photo-shutter-v1"],
+				["ae-dust-dissolve", "particle-raster-v1"],
 				["ae-graffiti-curtain", "split-plate-v1"],
 				["ae-paper-unfold", "split-plate-v1"],
 				["ae-paper-curl", "split-plate-v1"],
