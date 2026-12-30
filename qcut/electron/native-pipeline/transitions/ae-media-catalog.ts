@@ -249,6 +249,7 @@ for (const id of [
 
 mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
 mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v1");
+mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v1");
 
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	if (!id) return id;
