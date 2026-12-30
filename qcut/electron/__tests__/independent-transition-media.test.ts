@@ -269,6 +269,7 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"camera-poly-cube",
 		"camera-panel-slice",
 		"camera-space-collage",
+		"camera-ripple",
 		"soft-memory",
 		"wave-slide-right",
 		"pearl-blur",
