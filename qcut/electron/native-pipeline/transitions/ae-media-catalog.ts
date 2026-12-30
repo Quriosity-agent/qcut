@@ -150,6 +150,7 @@ const hostPreviewVersions = new Map([
 	["diagonal-scan", "dot-rounding-v1"],
 	["flash-strips", "strip-coverage-v1"],
 	["forward-cards", "retained-fxaa-v1"],
+	["card-trail", "tilted-extent-v1"],
 ]);
 
 for (const id of [
