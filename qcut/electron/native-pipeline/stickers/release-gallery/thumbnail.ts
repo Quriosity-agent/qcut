@@ -12,8 +12,8 @@ function webpSize({
 }): { height: number; width: number } | undefined {
 	const text = ({ start, end }: { start: number; end: number }) =>
 		bytes.toString("latin1", start, end);
-	if (text({ start: 0, end: 4 }) !== "RIFF") return;
-	if (text({ start: 8, end: 12 }) !== "WEBP") return;
+	if (text({ start: 0, end: 4 }) !== "RIFF") return undefined;
+	if (text({ start: 8, end: 12 }) !== "WEBP") return undefined;
 	const format = text({ start: 12, end: 16 });
 	if (format === "VP8L" && bytes.length >= 25) {
 		const packed = bytes.readUInt32LE(21);
@@ -22,7 +22,7 @@ function webpSize({
 			height: ((packed >>> 14) & 0x3fff) + 1,
 		};
 	}
-	if (bytes.length < 30) return;
+	if (bytes.length < 30) return undefined;
 	if (format === "VP8 ") {
 		return {
 			width: bytes.readUInt16LE(26) & 0x3fff,
@@ -35,6 +35,7 @@ function webpSize({
 			height: bytes.readUIntLE(27, 3) + 1,
 		};
 	}
+	return undefined;
 }
 
 /** Accepts only a small WebP data URL, so full artwork cannot pass as a preview. */
