@@ -267,6 +267,8 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"camera-tunnel",
 		"camera-flash-fall",
 		"camera-poly-cube",
+		"camera-panel-slice",
+		"camera-space-collage",
 		"soft-memory",
 		"wave-slide-right",
 		"pearl-blur",
@@ -279,15 +281,18 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	for (const id of ["move-left", "move-right"]) {
 		expect(mediaPreviewKey({ id })).not.toEqual([id, "raster-seam-v1"]);
 	}
+	for (const [id, previous] of [
+		["camera-rebuild", "orbit-depth-v1"],
+		["camera-poly-cube", "prism-light-v1"],
+	]) {
+		expect(mediaPreviewKey({ id })).not.toEqual([id, previous]);
+	}
 	expect(mediaPreviewKey({ id: "page-turn" })).not.toEqual([
 		"page-turn",
 		"raster-curl-v1",
 	]);
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
-	expect(mediaPreviewKey({ id: "camera-panel-slice" })).toBe(
-		"camera-panel-slice"
-	);
 	expect(mediaPreviewKey({ id: "book-unfold" })).not.toEqual([
 		"book-unfold",
 		"hinge-sampling-v1",
