@@ -149,7 +149,7 @@ const hostPreviewVersions = new Map([
 	["wave-light", "shake-offset-v1"],
 	["diagonal-scan", "dot-rounding-v1"],
 	["flash-strips", "strip-coverage-v1"],
-	["forward-cards", "retained-fxaa-v1"],
+	["forward-cards", "straight-fxaa-v2"],
 	["card-trail", "tilted-extent-v1"],
 ]);
 
