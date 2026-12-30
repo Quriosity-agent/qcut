@@ -8,6 +8,9 @@
 #include "camera-flame.hpp"
 #include "camera-collapse.hpp"
 #include "camera-blocks.hpp"
+#ifdef QCUT_METAL_BOX
+#include "camera-grid.hpp"
+#endif
 
 namespace qcut::transitions::camera {
 inline Color lightning(Color a, Color b, float u, float v, float radius, float time,
@@ -66,6 +69,8 @@ class CameraEffect {
 #ifdef QCUT_METAL_BOX
   camera::RebuildTrack rebuild_;
   camera::GlassTrack glass_;
+  camera::CollapseTrack collapse_;
+  camera::VoxelTrack voxel_;
   depth::BoxRaster raster_;
 #endif
   std::vector<std::uint8_t> surface_, post_;
@@ -166,7 +171,7 @@ class CameraEffect {
                [[maybe_unused]] std::size_t intervals = 0)
       : image_(w, h), mode_(lookup(id))
 #ifdef QCUT_METAL_BOX
-        , rebuild_(intervals), glass_(intervals)
+        , rebuild_(intervals), glass_(intervals), collapse_(intervals), voxel_(intervals)
 #endif
   {
     if (mode_ == Invalid) throw std::invalid_argument("Unsupported camera effect");
@@ -179,6 +184,14 @@ class CameraEffect {
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
 #ifdef QCUT_METAL_BOX
+    if (mode_ == Collapse && opaque) {
+      const auto boxes = camera::collapseBoxes(collapse_.at(p), tick * .0018);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Collapse)) return;
+    }
+    if (mode_ == Voxel && opaque) {
+      const auto boxes = camera::voxelBoxes(voxel_.at(p), tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Voxel)) return;
+    }
     if (mode_ == GlassFlip && opaque) {
       const auto card = camera::glassCard(glass_.at(p), tick * .002);
       if (raster_.render(image_, a, b, out, {&card, 1}, depth::BoxRaster::Material::Glass,
