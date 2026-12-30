@@ -321,7 +321,7 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	]);
 	expect(mediaPreviewKey({ id: "forward-cards" })).toEqual([
 		"forward-cards",
-		"retained-fxaa-v1",
+		"straight-fxaa-v2",
 	]);
 	expect(mediaPreviewKey({ id: "card-trail" })).toEqual([
 		"card-trail",
