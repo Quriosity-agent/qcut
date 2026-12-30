@@ -176,6 +176,8 @@ inline Scene slices(Pixels a, Pixels b, float ms) {
 
 inline Scene shutters(Pixels a, float ms) {
   Scene scene({0, 0, 10});
+  scene.useSnappedFilteredMix();
+  scene.useRasterDepth();
   for (int i = 0; i < 10; i++) {
     const float k = sine(ranked(ms, 50 + 120 * i, 800, 9 - i));
     const float angle = k * 2 * pi;
