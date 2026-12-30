@@ -1,0 +1,133 @@
+import { createHash } from "node:crypto";
+import type {
+	AssetRange,
+	downloadAsset,
+	ReleaseAsset,
+} from "../../../model-manager/release.js";
+import { ReleaseGalleryError, withErrorCode } from "./errors.js";
+import type { ReleaseSlice } from "./release-index.js";
+
+export type DownloadAsset = typeof downloadAsset;
+
+/** Tells a refused download from one that broke off half way. */
+export async function openReleaseStream({
+	asset,
+	download,
+	range,
+}: {
+	asset: ReleaseAsset;
+	download: DownloadAsset;
+	range?: AssetRange;
+}): Promise<AsyncGenerator<Buffer>> {
+	const stream = await withErrorCode({
+		fallback: "release-mismatch",
+		run: () => download({ asset, range, source: "stickers" }),
+	});
+	async function* chunks(): AsyncGenerator<Buffer> {
+		try {
+			for await (const chunk of stream) yield chunk as Buffer;
+		} catch {
+			throw new ReleaseGalleryError({ code: "interrupted" });
+		}
+	}
+	return chunks();
+}
+
+/** Returns nothing when the server sent more or less than was asked for. */
+async function readRange({
+	asset,
+	download,
+	onFraction,
+	range,
+}: {
+	asset: ReleaseAsset;
+	download: DownloadAsset;
+	onFraction: (fraction: number) => void;
+	range: AssetRange;
+}): Promise<Buffer | undefined> {
+	const isWhole = range.bytes === asset.bytes;
+	const stream = await openReleaseStream({
+		asset,
+		download,
+		range: isWhole ? undefined : range,
+	});
+	const bytes = Buffer.alloc(range.bytes);
+	let received = 0;
+	for await (const chunk of stream) {
+		// Leaving the loop also stops the download.
+		if (received + chunk.length > bytes.length) return;
+		received += chunk.copy(bytes, received);
+		onFraction(received / bytes.length);
+	}
+	return received === bytes.length ? bytes : undefined;
+}
+
+function matches({
+	bytes,
+	sha256,
+}: {
+	bytes: Buffer;
+	sha256: string;
+}): boolean {
+	return createHash("sha256").update(bytes).digest("hex") === sha256;
+}
+
+/** Returns nothing unless every file has its own expected digest. */
+function cutFiles({
+	bytes,
+	slices,
+	start,
+}: {
+	bytes: Buffer;
+	slices: ReleaseSlice[];
+	start: number;
+}): Buffer[] | undefined {
+	const files = slices.map((slice) =>
+		bytes.subarray(slice.offset - start, slice.offset - start + slice.bytes)
+	);
+	const isVerified = slices.every(({ sha256 }, position) =>
+		matches({ bytes: files[position], sha256 })
+	);
+	return isVerified ? files : undefined;
+}
+
+/**
+ * Reads files from one pack in a single request. Memory use never exceeds the
+ * pack, and only bytes that match their digest are returned.
+ */
+export async function readPackFiles({
+	download,
+	onFraction,
+	pack,
+	slices,
+}: {
+	download: DownloadAsset;
+	onFraction: (fraction: number) => void;
+	pack: ReleaseAsset;
+	slices: ReleaseSlice[];
+}): Promise<Buffer[]> {
+	const start = Math.min(...slices.map(({ offset }) => offset));
+	const end = Math.max(...slices.map(({ offset, bytes }) => offset + bytes));
+	const part = await readRange({
+		asset: pack,
+		download,
+		onFraction,
+		range: { start, bytes: end - start },
+	});
+	const files = part && cutFiles({ bytes: part, slices, start });
+	if (files) return files;
+
+	// The range may have been ignored on the way. The whole pack can still be checked.
+	const whole = await readRange({
+		asset: pack,
+		download,
+		onFraction,
+		range: { start: 0, bytes: pack.bytes },
+	});
+	const wholeFiles =
+		whole && matches({ bytes: whole, sha256: pack.sha256 })
+			? cutFiles({ bytes: whole, slices, start: 0 })
+			: undefined;
+	if (!wholeFiles) throw new ReleaseGalleryError({ code: "integrity" });
+	return wholeFiles;
+}
