@@ -319,6 +319,10 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"page-turn",
 		"raster-curl-v1",
 	]);
+	expect(mediaPreviewKey({ id: "forward-cards" })).toEqual([
+		"forward-cards",
+		"retained-fxaa-v1",
+	]);
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
 	expect(mediaPreviewKey({ id: "static-flash" })).toBe("static-flash");
