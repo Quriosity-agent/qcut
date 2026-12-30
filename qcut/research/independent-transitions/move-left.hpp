@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-inputs.hpp"
 #include "sampling.hpp"
 #include "axis-raster.hpp"
 #include <algorithm>
@@ -46,7 +47,7 @@ class MoveLeft {
       return;
 #endif
     // The Metal pass composites its own copy, so this has to wait until it has declined the frame.
-    PushInputs inputs;
+    AEInputs inputs;
     inputs.prepare(a, b);
     const double t = std::min(progress, 1 - progress);
     const double eased = 16 * t * t * t * t * t;
