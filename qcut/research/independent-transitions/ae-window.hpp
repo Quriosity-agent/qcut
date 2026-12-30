@@ -24,6 +24,30 @@ struct WindowPlacement {
 
 using WindowPose = WindowPlacement<float>;
 
+class WindowMask {
+  float w, h, radius, softness;
+  bool inner;
+
+ public:
+  WindowMask(const Sampler& size, float corner, float feather = 0, bool inset = false)
+      : w(size.width), h(size.height), inner(inset) {
+    const float unit = std::min(w, h) / 512;
+    radius = corner * unit;
+    softness = feather * unit + .1f;
+  }
+
+  Color apply(float x, float y, Color color) const {
+    const float dx = radius - std::min(x, w - x), dy = radius - std::min(y, h - y);
+    if ((dx <= 0 || dy <= 0) && !inner) return color;
+    const float inside =
+        radius - (dx <= 0 || dy <= 0 ? std::max(dx, dy) : std::sqrt(dx * dx + dy * dy));
+    const float weight =
+        inner ? smoothStep(0, softness, inside) : smoothStep(-softness, 0, inside);
+    for (float& v : color) v *= weight;
+    return color;
+  }
+};
+
 template <typename Real = float>
 inline void renderWindow(const Sampler& size, Pixels src, Output dst,
                          const WindowPlacement<Real>& pose, std::vector<std::uint8_t>& scratch) {
@@ -47,20 +71,10 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     return;
   if (pose.radius || pose.feather) {
     // The corner mask is rasterized before the layer transform.
-    const float unit = std::min(w, h) / 512;
-    const float radius = pose.radius * unit;
-    const float softness = pose.feather * unit + .1f;
+    const WindowMask mask(size, pose.radius, pose.feather, pose.inner);
     scratch.resize(src.size());
     parallelPass(size, scratch, [&](float x, float y, std::size_t index) {
-      auto color = readColor(src, index);
-      const float dx = radius - std::min(x, w - x), dy = radius - std::min(y, h - y);
-      if ((dx <= 0 || dy <= 0) && !pose.inner) return color;
-      const float inside =
-          radius - (dx <= 0 || dy <= 0 ? std::max(dx, dy) : std::sqrt(dx * dx + dy * dy));
-      const float weight =
-          pose.inner ? smoothStep(0, softness, inside) : smoothStep(-softness, 0, inside);
-      for (float& v : color) v *= weight;
-      return color;
+      return mask.apply(x, y, readColor(src, index));
     });
     src = scratch;
   }
