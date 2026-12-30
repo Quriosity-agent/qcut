@@ -49,6 +49,23 @@ class FisheyeTests(MediaFixture):
             self.assertEqual(tuple(card[6, 4]), A if half_open else B)
             self.assertEqual(tuple(card[4, 6]), A if half_open else B)
 
+    def test_masked_card_covers_exact_pixel_centers(self):
+        # The stored .45 is slightly smaller, so the edge lies just past pixel center 148.5.
+        for width, height, center, size, axis, first, last in [
+                (540, 40, .5, .45, "x", 149, 390), (40, 540, .5, .45, "y", 149, 390),
+                (8, 8, .5625, .5, "x", 2, 5), (8, 8, .5625, .5, "y", 2, 5)]:
+            with self.subTest(size=(width, height), axis=axis):
+                self.recipe["graph"] = [dict(id="card", op="window", inputs=["A", "B"],
+                                             halfOpen=True,
+                                             pose=dict(cx=center, cy=center, width=size,
+                                                       height=size, radius=128))]
+                self.build(replace=True)
+                card = self.frames(width, height)[2]
+                line = card[height // 2] if axis == "x" else card[:, width // 2]
+                expected = np.full_like(line, A)
+                expected[first:last + 1] = B
+                np.testing.assert_array_equal(line, expected)
+
     def test_invalid_parameters(self):
         for node in [dict(op="fisheye", inputs=["B"], amount=1.1),
                      dict(op="fisheye", inputs=["A", "B"]),
