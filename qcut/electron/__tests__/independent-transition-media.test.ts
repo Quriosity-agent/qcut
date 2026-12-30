@@ -285,7 +285,9 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	]);
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
-	expect(mediaPreviewKey({ id: "camera-tunnel" })).toBe("camera-tunnel");
+	expect(mediaPreviewKey({ id: "camera-panel-slice" })).toBe(
+		"camera-panel-slice"
+	);
 	expect(mediaPreviewKey({ id: "book-unfold" })).not.toEqual([
 		"book-unfold",
 		"hinge-sampling-v1",
