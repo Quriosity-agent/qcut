@@ -55,7 +55,7 @@ const selection: StickerLabReleaseSelection = {
 	},
 };
 
-/** Every channel that answers with a result, and the gallery method behind it. */
+/** Every channel that answers with a result, and its gallery method. */
 const resultChannels = [
 	{ channel: "sticker-lab:release-open", method: "open", payload: undefined },
 	{
@@ -80,7 +80,7 @@ function createFakeGallery(overrides: Partial<ReleaseGallery> = {}) {
 	};
 }
 
-function createSender({ isDestroyed = () => false } = {}) {
+function createSender({ isDestroyed = (): boolean => false } = {}) {
 	return { isDestroyed: vi.fn(isDestroyed), send: vi.fn() };
 }
 
@@ -170,98 +170,83 @@ describe("Sticker Lab release IPC handlers", () => {
 		expect(await call({ channel: "sticker-lab:release-status" })).toBe(true);
 	});
 
-	it.each(
-		resultChannels
-	)("answers $channel with the code of a gallery error", async ({
-		channel,
-		method,
-		payload,
-	}) => {
-		const fail = vi
-			.fn()
-			.mockRejectedValueOnce(new ReleaseGalleryError({ code: "locked" }))
-			.mockRejectedValueOnce(
-				new ReleaseGalleryError({
-					code: "invalid-index",
-					detail: "items.3.thumbnail",
-				})
-			)
-			.mockRejectedValueOnce(
-				new ModelAccessError("not shown", { failure: "signed-out" })
-			);
-		registerStickerLabReleaseHandlers({
-			createGallery: () => createFakeGallery({ [method]: fail }),
+	describe.each(resultChannels)("$channel", ({ channel, method, payload }) => {
+		it("answers with the code of a gallery error", async () => {
+			const fail = vi
+				.fn()
+				.mockRejectedValueOnce(new ReleaseGalleryError({ code: "locked" }))
+				.mockRejectedValueOnce(
+					new ReleaseGalleryError({
+						code: "invalid-index",
+						detail: "items.3.thumbnail",
+					})
+				)
+				.mockRejectedValueOnce(
+					new ModelAccessError("not shown", { failure: "signed-out" })
+				);
+			registerStickerLabReleaseHandlers({
+				createGallery: () => createFakeGallery({ [method]: fail }),
+			});
+
+			expect(await call({ channel, payload })).toStrictEqual({
+				ok: false,
+				code: "locked",
+			});
+			expect(await call({ channel, payload })).toStrictEqual({
+				ok: false,
+				code: "invalid-index",
+				detail: "items.3.thumbnail",
+			});
+			expect(await call({ channel, payload })).toStrictEqual({
+				ok: false,
+				code: "signed-out",
+			});
 		});
 
-		expect(await call({ channel, payload })).toStrictEqual({
-			ok: false,
-			code: "locked",
-		});
-		expect(await call({ channel, payload })).toStrictEqual({
-			ok: false,
-			code: "invalid-index",
-			detail: "items.3.thumbnail",
-		});
-		expect(await call({ channel, payload })).toStrictEqual({
-			ok: false,
-			code: "signed-out",
-		});
-	});
+		it("keeps paths and addresses out of the answer", async () => {
+			const location = "/mock/user-data/private-stickers";
+			const fail = vi
+				.fn()
+				.mockRejectedValueOnce(
+					new Error(`${location} from https://example.invalid/asset?sig=fake`)
+				)
+				.mockRejectedValueOnce(
+					Object.assign(new Error(`EACCES: permission denied, ${location}`), {
+						code: "EACCES",
+						path: location,
+						syscall: "open",
+					})
+				)
+				.mockRejectedValueOnce(location);
+			registerStickerLabReleaseHandlers({
+				createGallery: () => createFakeGallery({ [method]: fail }),
+			});
 
-	it.each(
-		resultChannels
-	)("keeps paths and addresses out of the $channel answer", async ({
-		channel,
-		method,
-		payload,
-	}) => {
-		const location = "/mock/user-data/private-stickers";
-		const fail = vi
-			.fn()
-			.mockRejectedValueOnce(
-				new Error(`${location} from https://example.invalid/asset?sig=fake`)
-			)
-			.mockRejectedValueOnce(
-				Object.assign(new Error(`EACCES: permission denied, ${location}`), {
-					code: "EACCES",
-					path: location,
-					syscall: "open",
-				})
-			)
-			.mockRejectedValueOnce(location);
-		registerStickerLabReleaseHandlers({
-			createGallery: () => createFakeGallery({ [method]: fail }),
+			expect(await call({ channel, payload })).toStrictEqual({
+				ok: false,
+				code: "unavailable",
+			});
+			expect(await call({ channel, payload })).toStrictEqual({
+				ok: false,
+				code: "storage",
+			});
+			expect(await call({ channel, payload })).toStrictEqual({
+				ok: false,
+				code: "unavailable",
+			});
 		});
 
-		expect(await call({ channel, payload })).toStrictEqual({
-			ok: false,
-			code: "unavailable",
-		});
-		expect(await call({ channel, payload })).toStrictEqual({
-			ok: false,
-			code: "storage",
-		});
-		expect(await call({ channel, payload })).toStrictEqual({
-			ok: false,
-			code: "unavailable",
-		});
-	});
+		it("answers even when the gallery cannot be created", async () => {
+			registerStickerLabReleaseHandlers({
+				createGallery: () => {
+					throw new Error("no folder at /mock/user-data");
+				},
+			});
 
-	it.each(
-		resultChannels
-	)("answers $channel when the gallery cannot be created", async ({
-		channel,
-		payload,
-	}) => {
-		registerStickerLabReleaseHandlers({
-			createGallery: () => {
-				throw new Error("no folder at /mock/user-data");
-			},
-		});
-
-		expect(await call({ channel, payload })).toStrictEqual({
-			ok: false,
-			code: "unavailable",
+			expect(await call({ channel, payload })).toStrictEqual({
+				ok: false,
+				code: "unavailable",
+			});
 		});
 	});
 
@@ -323,13 +308,13 @@ describe("Sticker Lab release IPC handlers", () => {
 		});
 
 		expect(createGallery.mock.calls).toEqual([[]]);
-		expect(gallery.open.mock.calls).toEqual([
+		expect(vi.mocked(gallery.open).mock.calls).toEqual([
 			[{ onProgress: expect.any(Function) }],
 		]);
-		expect(gallery.listItems.mock.calls).toEqual([
+		expect(vi.mocked(gallery.listItems).mock.calls).toEqual([
 			[{ categoryId: "test-shapes" }],
 		]);
-		expect(gallery.download.mock.calls).toEqual([
+		expect(vi.mocked(gallery.download).mock.calls).toEqual([
 			[{ itemId: "123", onProgress: expect.any(Function) }],
 		]);
 	});
