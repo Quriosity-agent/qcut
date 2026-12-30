@@ -136,18 +136,26 @@ class GraphTests(MediaFixture):
         data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(3, 4, 4, 4)
         np.testing.assert_array_equal(data[1], np.roll(texture, (1, -1), axis=(0, 1)))
 
-
-    def test_split_uses_red_mask_after_filtering(self):
-        plate = np.array([[
-            [0, 255, 255, 255], [254, 255, 255, 255],
-            [240, 20, 120, 255], [0, 20, 80, 255],
-        ]], np.uint8)
+    def split_pixel(self, texels):
+        plate = np.array([texels], np.uint8)
         self.recipe["graph"] = [dict(id="sheet", op="layers", layers=[
             dict(source="image", asset="sheet", crop="split"),
         ])]
         with patch("import_ae_media.media_frames", return_value=[plate]):
             self.build()
-        self.assertEqual(self.render(width=1, height=1, n=3)[1], (60, 10, 50, 127))
+        return self.render(width=1, height=1, n=3)[1]
+
+    def test_split_uses_red_mask_after_filtering(self):
+        pixel = self.split_pixel([
+            [0, 255, 255, 255], [254, 255, 255, 255],
+            [240, 20, 120, 255], [0, 20, 80, 255],
+        ])
+        self.assertEqual(pixel, (60, 10, 50, 127))
+
+    def test_split_rounds_premultiplied_rgb_at_output(self):
+        # Values just below half a byte must not inherit the texture rounding bias.
+        pixel = self.split_pixel([[127, 0, 0, 255], [1, 3, 255, 255]])
+        self.assertEqual(pixel, (0, 1, 127, 127))
 
     def test_pin_left_projects_both_axes(self):
         gradient = np.zeros((8, 8, 4), np.uint8)
