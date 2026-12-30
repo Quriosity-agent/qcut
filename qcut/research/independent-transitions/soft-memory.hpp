@@ -40,12 +40,6 @@ class SoftMemory {
     return rgba8::sampleBytesXY(from, src, x / to.width * from.width, y / to.height * from.height);
   }
 
-  static void shrink(const Sampler& full, Pixels src, const Sampler& size, Output dst) {
-    ae::parallelPass(size, dst, [&](float x, float y, std::size_t) {
-      return store(resample(full, src, size, x, y));
-    });
-  }
-
  public:
   SoftMemory(std::size_t width, std::size_t height) : image_(width, height),
       reduced_(width * height * 4), filtered_(reduced_.size()), mask_(reduced_.size()) {}
@@ -59,7 +53,7 @@ class SoftMemory {
       if (t < s.start || t >= s.end) continue;
       const float amount = t >= s.last ? s.to : std::lerp(s.from, s.to, s.ease.sample((t - s.start) / (s.last - s.start)));
       const auto size = ae::GaussianBlur(image_, amount, true).size;
-      shrink(image_, source, size, reduced_);
+      ae::streakSource(image_, source, size, reduced_);
       ae::streakFilter(image_, size, reduced_, image_, out, amount, s.vertical);
       source = out;
       break;
@@ -80,7 +74,7 @@ class SoftMemory {
     });
     const float glow = 50 + 50 * pulse(t, 1.16, 1.28, 1.44, 1.56);
     const auto size = ae::GaussianBlur(image_, glow, true).size;
-    shrink(image_, mask_, size, reduced_);
+    ae::streakSource(image_, mask_, size, reduced_);
     ae::streakFilter(image_, size, reduced_, size, filtered_, glow, false, true);
     ae::streakFilter(image_, size, filtered_, size, reduced_, glow, true, true);
     // The composite samples the reduced bloom itself; it has no full-size target.
