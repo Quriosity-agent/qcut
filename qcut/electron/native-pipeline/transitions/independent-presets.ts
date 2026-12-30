@@ -75,13 +75,40 @@ export let INDEPENDENT_TRANSITIONS = withAvailableMedia({
 
 let activeById = activePresetsById();
 
+// A standard check is numbered when it starts, a complete list when it arrives.
+// So a check that finishes late cannot overwrite a newer result.
+let lastCheck = 0;
+let activeCheck = 0;
+
 export function syncRendererMediaPresets({
 	nativeIds,
 }: {
 	nativeIds: readonly string[];
 }) {
+	activeCheck = ++lastCheck;
 	INDEPENDENT_TRANSITIONS = withAvailableMedia({ nativeIds });
 	activeById = activePresetsById();
+}
+
+// The check covers only the hosts of the standard cards. Other optional IDs
+// keep their state, including a rejection that only a full inspection can lift.
+export function beginStandardCheck() {
+	const check = ++lastCheck;
+	return ({ nativeIds }: { nativeIds: readonly string[] }) => {
+		if (check > activeCheck) {
+			const others = INDEPENDENT_TRANSITIONS.filter(
+				({ id }) => !standardHostIds.has(id)
+			);
+			syncRendererMediaPresets({
+				nativeIds: [...others.map(({ nativeId }) => nativeId), ...nativeIds],
+			});
+			// The result is only as new as the start of its check.
+			activeCheck = check;
+		}
+		// Report what the resolvers use, also when a newer result was kept.
+		const active = STANDARD_LAB_PRESETS.filter(({ id }) => activeById.has(id));
+		return active.map(({ nativeId }) => nativeId);
+	};
 }
 
 export function resolveIndependentPreset({ value }: { value: string }) {
