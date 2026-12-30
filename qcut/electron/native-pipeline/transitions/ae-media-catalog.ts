@@ -185,6 +185,10 @@ const filteredGraphOps = new Set([
 	"displace",
 ]);
 
+function isSplitPlate(layer: object) {
+	return "crop" in layer && layer.crop === "split";
+}
+
 for (const { id, graph, layers } of recipes) {
 	if (graph?.some(({ op }) => op === "gaussian-blur"))
 		mediaPreviewVersions.set(id, "gaussian-grid-v1");
@@ -197,6 +201,11 @@ for (const { id, graph, layers } of recipes) {
 		graph?.some(({ op }) => filteredGraphOps.has(op))
 	)
 		mediaPreviewVersions.set(id, "filtered-composite-v1");
+	if (
+		layers?.some(isSplitPlate) ||
+		graph?.some((node) => "layers" in node && node.layers?.some(isSplitPlate))
+	)
+		mediaPreviewVersions.set(id, "split-plate-v1");
 }
 
 for (const id of [
