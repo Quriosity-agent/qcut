@@ -220,7 +220,7 @@ export async function readOpenedFileWithinLimit({
 	return bytes;
 }
 
-async function readStableFile({
+export async function readStableFile({
 	canonicalRoot,
 	filePath,
 	label,
@@ -464,7 +464,7 @@ function isCanonicalWebmHeader({ bytes }: { bytes: Uint8Array }): boolean {
 	return offset === payloadEnd && docTypeFound;
 }
 
-function hasExpectedMagic({
+export function hasExpectedMagic({
 	bytes,
 	mimeType,
 }: {
