@@ -274,6 +274,16 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"wave-slide-right",
 		"pearl-blur",
 		"sticky-note",
+		"horizontal-lines",
+		"vertical-lines",
+		"glitch",
+		"light-rays",
+		"lua-grand-disc",
+		"exposure-white",
+		"flash-white",
+		"flash-black",
+		"wave-light",
+		"flash-strips",
 	]) {
 		const key = mediaPreviewKey({ id });
 		expect(key).not.toEqual(id);
@@ -296,6 +306,8 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	]);
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
+	expect(mediaPreviewKey({ id: "static-flash" })).toBe("static-flash");
+	expect(mediaPreviewKey({ id: "lua-rgb-flash" })).toBe("lua-rgb-flash");
 	expect(mediaPreviewKey({ id: "book-unfold" })).not.toEqual([
 		"book-unfold",
 		"hinge-sampling-v1",
