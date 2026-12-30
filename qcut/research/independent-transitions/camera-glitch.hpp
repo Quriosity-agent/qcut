@@ -25,18 +25,21 @@ struct Glitch {
         values[i] = std::fma(y, 311.7f, x * 127.1f);
       }
       noiseSine(values);
-      for (auto& value : values) {
-        float n = value * 43758.5453123f;
-        value = n - std::floor(n);
-      }
+      for (auto& value : values) value *= 43758.5453123f;
       return values;
     }();
     const float x = u * frequency * 6 + 12.37f + .8f * time;
     const float y = v * frequency * 6 + 45.19f + .8f * time;
     const int i = int(x) - 12 + 24 * (int(y) - 45);
     const float s = smoothStep(0, 1, x - int(x)), t = smoothStep(0, 1, y - int(y));
-    return std::lerp(std::lerp(lattice[i], lattice[i + 1], s),
-                     std::lerp(lattice[i + 24], lattice[i + 25], s), t);
+    // With h the unwrapped hashes, the shader's noise is mix(a, b, s) + (c - a) * t * (1 - s)
+    // + (d - b) * s * t. Fast math factors out t and takes both differences from h before
+    // the integer part is gone. Their rounding, up to 1/256, moves a corner visibly.
+    const float* h = &lattice[i];
+    const float a = h[0] - std::floor(h[0]), b = h[1] - std::floor(h[1]);
+    const float ca = h[24] - (std::floor(h[24]) + a);
+    const float twist = h[25] - (std::floor(h[25]) + ca + b);
+    return std::fma(t, std::fma(s, twist, ca), std::fma(s, b - a, a));
   }
 
   struct Vertex {
