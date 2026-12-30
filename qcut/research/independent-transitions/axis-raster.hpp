@@ -23,6 +23,15 @@ class HorizontalRaster {
     if (u <= 1.f) composite(a, b, out, x, u < 1.f ? width_ - 1 : 0, false);
   }
 
+  void left(Input a, Output out, double shift) {
+    const double edge = width_ - shift - .5;
+    if (edge < 0 || edge != std::floor(edge)) return;
+    const auto x = static_cast<std::size_t>(edge);
+    const float u = center(x) + float(shift / width_);
+    // A still covers u == 1. Its fractional UV wraps to the first texel.
+    if (u <= 1.f) copy(a, out, x, u < 1.f ? width_ - 1 : 0);
+  }
+
   void right(Input a, Input b, Output out, float seam) {
     const auto x = static_cast<std::size_t>(seam * width_);
     if (x >= width_ || (x + .5f) / width_ != seam) return;
@@ -55,6 +64,12 @@ class HorizontalRaster {
       }
       if (opaque) out[dst + 3] = 255;
     }
+  }
+
+  // The shader samples one composited image here too. The push has already written the alpha.
+  void copy(Input image, Output out, std::size_t x, std::size_t texel) const {
+    for (std::size_t row = 0; row < out.size(); row += 4 * width_)
+      std::copy_n(image.data() + row + 4 * texel, 3, out.data() + row + 4 * x);
   }
 
   std::size_t width_, height_;
