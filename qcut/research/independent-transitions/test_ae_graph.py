@@ -123,6 +123,23 @@ class GraphTests(MediaFixture):
             (243, 48, 0, 255), (249, 55, 0, 255), (249, 55, 0, 255),
         ])
 
+    def test_upright_plate_ignores_hidden_rgb_and_respects_layer_opacity(self):
+        plate = np.array([[[111, 77, 55, 0], [0, 50, 0, 128], [200, 0, 0, 255]]], np.uint8)
+        cases = [
+            (1, [[90, 20, 100, 255], [45, 60, 50, 255], [200, 0, 0, 255]]),
+            (.5, [[90, 20, 100, 255], [67, 40, 75, 255], [145, 10, 50, 255]]),
+        ]
+        for opacity, expected in cases:
+            self.recipe["graph"] = [dict(id="card", op="layers", base="A", layers=[
+                dict(source="B", fade=[0, 0, .5, .5]),
+                dict(source="image", asset="plate", crop="stretch", fade=[0, 0, opacity, opacity]),
+            ])]
+            with self.subTest(opacity=opacity), patch("import_ae_media.media_frames", return_value=[plate]):
+                self.build(replace=True)
+                a = np.full_like(plate, A)
+                b = np.full_like(plate, B)
+                np.testing.assert_array_equal(self.render_frames(a, b, n=3)[1, 0], expected)
+
     def test_cover_repeats_after_both_positive_and_negative_shifts(self):
         texture = np.zeros((4, 4, 4), np.uint8)
         texture[..., 3] = 255
