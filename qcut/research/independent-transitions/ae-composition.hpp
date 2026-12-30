@@ -2,10 +2,12 @@
 
 #include "ae-blend.hpp"
 #include "ae-prism.hpp"
-#include "ae-transform.hpp"
+#include "ae-layers.hpp"
 #include "ae-sharpen.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-composition-graph.hpp"
+#include "sampling-rgba8.hpp"
+#include <cstring>
 
 namespace qcut::transitions::ae {
 
@@ -21,32 +23,86 @@ class Composition {
   double duration_, trim_;
   std::vector<MediaArchive::Texture> textures_;
 
-  static Color samplePlate(const Sampler& size, Pixels data, UV uv, bool split = false) {
-    // Keep snapped texel coordinates exact across non-power-of-two dimensions.
-    const auto align = [](float coord, float extent) {
-      return std::nearbyint(coord * extent * 256) / 256;
-    };
-    if (split) uv.u *= .5f;
-    const float y = align(uv.v, size.height);
-    auto pixel = size.sampleXY(data, align(uv.u, size.width), y);
-    if (split) {
-      // Split plates store straight RGB on the right. Premultiplication follows filtering.
-      auto rgb = size.sampleXY(data, align(uv.u + .5f, size.width), y);
-      for (int c = 0; c < 3; ++c) rgb[c] *= pixel[0] / 255;
-      rgb[3] = pixel[0];
-      pixel = rgb;
-    }
-    // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
-    for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
-    return pixel;
-  }
-
   Pixels fetch(const MediaLayer& layer, double time) {
     auto& tex = textures_[layer.texture];
     return archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
   }
 
-  void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time) {
+  // One output column or row of an upright plate and the texels its filter touches.
+  struct AxisTap {
+    float uv;
+    std::size_t first, last;
+  };
+
+  // Uses samplePlate's coordinate snapping, so a texel-centred tap has first == last.
+  template<class Map>
+  static std::vector<AxisTap> axisTaps(std::size_t count, std::size_t extent, Map map) {
+    std::vector<AxisTap> taps(count);
+    for (std::size_t i = 0; i < count; ++i) {
+      const float uv = map((i + .5f) / count);
+      const float at = std::nearbyint(uv * extent * 256) / 256 - .5f;
+      const float texel = std::min(float(extent - 1), std::max(0.f, at));
+      taps[i] = {uv, std::size_t(texel), std::size_t(std::ceil(texel))};
+    }
+    return taps;
+  }
+
+  // Composites one unfiltered RGBA8 texel. The two shortcuts are exact cases of normal().
+  static void placeTexel(Output out, std::size_t offset, const std::uint8_t* texel,
+                         float opacity, BlendMode blend) {
+    auto* target = out.data() + offset;
+    if (blend == BlendMode::Normal) {
+      if (texel[3] == 0) {
+        // Hidden layer RGB is dropped, and so is RGB below a transparent backing.
+        if (target[3] == 0) std::fill_n(target, 3, 0);
+        return;
+      }
+      if (texel[3] == 255 && opacity == 1) {
+        std::copy_n(texel, 4, target);
+        return;
+      }
+    }
+    storeColor(out, offset, composite(readColor(out, offset), readColor({texel, 4}, 0), opacity, blend));
+  }
+
+  void drawInput(Pixels source, Output out, float opacity, BlendMode blend) const {
+    parallelRows<16384>(image_, [&](std::size_t begin, std::size_t end) {
+      for (std::size_t i = begin * image_.width * 4; i < end * image_.width * 4; i += 4)
+        placeTexel(out, i, source.data() + i, opacity, blend);
+    });
+  }
+
+  // Without rotation u depends only on x and v only on y. Identical texels under the
+  // bilinear footprint filter to themselves; everything else still uses samplePlate.
+  void drawUpright(const Sampler& size, Pixels data, const LayerMapping& mapping, bool clip,
+                   Output out, float opacity, BlendMode blend) const {
+    const auto columns = axisTaps(image_.width, size.width, [&](float u) { return mapping.map(u, .5f).u; });
+    const auto rows = axisTaps(image_.height, size.height, [&](float v) { return mapping.map(.5f, v).v; });
+    parallelRows<16384>(image_, [&](std::size_t begin, std::size_t end) {
+      constexpr std::array<std::uint8_t, 4> clear{};
+      for (std::size_t y = begin; y < end; ++y) {
+        const auto* top = data.data() + rows[y].first * size.width * 4;
+        const auto* bottom = data.data() + rows[y].last * size.width * 4;
+        for (std::size_t x = 0; x < image_.width; ++x) {
+          const auto offset = (y * image_.width + x) * 4;
+          const UV uv{columns[x].uv, rows[y].uv};
+          if (clip && !uv.inside()) {
+            placeTexel(out, offset, clear.data(), opacity, blend);
+            continue;
+          }
+          const auto left = columns[x].first * 4, right = columns[x].last * 4;
+          const auto same = [&](const std::uint8_t* texel) { return std::memcmp(top + left, texel, 4) == 0; };
+          if (same(top + right) && same(bottom + left) && same(bottom + right)) {
+            placeTexel(out, offset, top + left, opacity, blend);
+          } else {
+            storeColor(out, offset, composite(readColor(out, offset), samplePlate(size, data, uv), opacity, blend));
+          }
+        }
+      }
+    });
+  }
+
+  void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time, bool isolated) {
     const float opacity = layer.opacity(time);
     if (opacity == 0 || (layer.motion && layer.motion->scale.at(time) < .0001f)) return;
     const auto& filter = layer.filter;
@@ -93,6 +149,10 @@ class Composition {
     const bool paint = layer.source == "image", alpha = layer.matte.ends_with("alpha");
     const bool invert = layer.matte.starts_with("inverse-");
     const auto source = layer.source == "A" ? a : b;
+    if (!paint && layer.texture < 0 && filter.kind == LayerFilter::Kind::None) {
+      drawInput(source, out, opacity, layer.blend);
+      return;
+    }
     const auto circle = [&](float x, float y, std::size_t offset) {
       auto pixel = readColor(source, offset);
       const float d = std::hypot(x - cx, y - cy);
@@ -116,6 +176,24 @@ class Composition {
     }
     const LayerMapping mapping(layer, image_, *size, time);
     const bool clip = layer.crop == "fit" || layer.crop == "fit-adaptive" || layer.crop == "cover-clip" || layer.motion.has_value();
+    // A single faded plate reaches RGBA8 only after opacity is applied.
+    if (isolated && paint && opacity < 1 && layer.blend == BlendMode::Normal &&
+        filter.kind == LayerFilter::Kind::None && !layer.motion && !mapping.split &&
+        layer.postScale == 1 && layer.unmultUpper == 0) {
+      parallelPass(image_, out, [&](float x, float y, std::size_t) {
+        const auto uv = mapping.map(x / image_.width, y / image_.height);
+        if (clip && !uv.inside()) return Color{};
+        auto pixel = rgba8::sampleXY(*size, data, uv.u * size->width, uv.v * size->height);
+        for (auto& c : pixel) c = rgba8::toByte(c * opacity);
+        return pixel;
+      });
+      return;
+    }
+    if (paint && filter.kind == LayerFilter::Kind::None && !layer.motion && !mapping.split &&
+        mapping.rotation % 180 == 0 && layer.postScale == 1 && layer.unmultUpper == 0) {
+      drawUpright(*size, data, mapping, clip, out, opacity, layer.blend);
+      return;
+    }
     const auto textureAt = [&](float u, float v) {
       const auto uv = mapping.map(u, v);
       return clip && !uv.inside() ? Color{} : samplePlate(*size, data, uv, mapping.split);
@@ -161,7 +239,7 @@ class Composition {
       }
       if (!data.empty()) {
         const float u = x / image_.width, v = y / image_.height;
-        const auto pixel = resample
+        auto pixel = resample
             ? samplePlate(image_, plate_, {.5f + (u - .5f) / layer.postScale,
                                            .5f + (v - .5f) / layer.postScale})
             : textureAt(u, v);
@@ -174,14 +252,15 @@ class Composition {
                   front[c] + mapping.saturation * (front[c] - grey), 0.f, 255.f));
           }
         } else {
-          const float luma = pixel[0] * .299f + pixel[1] * .587f + pixel[2] * .114f;
-          float coverage = (alpha ? pixel[3] : luma) / 255;
           if (sharpen && filter.count) {
-            // A black solid fades out over the matte, then a white solid fades in.
-            coverage = amount <= .5f ? coverage * (2 * amount)
-                                     : std::lerp(coverage, 1.f, 2 * amount - 1);
-            coverage = std::nearbyint(255 * coverage) / 255;
+            // Black and white fades are stored in RGB before the luma key.
+            for (int c = 0; c < 3; ++c) {
+              pixel[c] = std::nearbyint(amount <= .5f ? pixel[c] * (2 * amount)
+                                                       : std::lerp(pixel[c], 255.f, 2 * amount - 1));
+            }
           }
+          const float luma = pixel[0] * .299f + pixel[1] * .587f + pixel[2] * .114f;
+          const float coverage = (alpha ? pixel[3] : luma) / 255;
           weight *= invert ? 1 - coverage : coverage;
         }
       }
@@ -224,9 +303,16 @@ class Composition {
     inputs_.prepare(a, b);
     const auto at = [&](double p) { return std::round(p * 1e6) / 1e6 * (duration_ - trim_); };
     const double time = at(progress);
+#ifdef QCUT_METAL_SLIDE_CHAIN
+    const auto plate = [&](const MediaLayer& layer, double local) {
+      return SlideChain::Plate{textures_[layer.texture].size, fetch(layer, local)};
+    };
+    if (graph_ && graph_->renderSlide(image_, a, b, out, time, plate)) return;
+#endif
     const auto compose = [&](const MediaGroup& group, Pixels left, Pixels right, Output target, double t) {
       group.initialize(left, right, target);
-      for (const auto& layer : group.layers) draw(layer, left, right, target, t);
+      const bool isolated = group.base == "clear" && group.layers.size() == 1;
+      for (const auto& layer : group.layers) draw(layer, left, right, target, t, isolated);
     };
     const double previous = at(std::max(0., progress - step_));
     const auto field = [&](const MediaLayer& layer, double t, const Sampler& size, Output dst) {

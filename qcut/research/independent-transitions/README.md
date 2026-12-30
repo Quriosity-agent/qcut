@@ -95,8 +95,8 @@ bun --silent run qcut transition render --engine independent --preset ae-bounce-
 
 | 效果 | CLI 预设 | 默认时长 | 说明 |
 | --- | --- | ---: | --- |
-| 左移 | `move-left` | 1 秒 | 保持原方向和五次缓动的 `lab-quint-move-left` 也会走此路径 |
-| 翻页 | `page-turn` | 0.5 秒 | 模拟卷曲和纸张背面的阴影 |
+| 左移 | `move-left` | 1 秒 | 默认的 `move-left` 和 `lab-quint-move-left` 共用五次缓动与亚像素采样 |
+| 翻页 | `page-turn` | 0.5 秒 | 普通面板 `page-flip` 复用卷曲、纸张背面和阴影 |
 | 烟雾转场 | `smoke` | 1.5 秒 | 六条 AE 轨道控制放大、上移、模糊、波形、淡出和曝光 |
 | 圆形分割 II | `circle-split` | 0.8 秒 | 镜像平移的背景与圆形遮罩内的旋转前景，分别计算动态模糊 |
 | 横向滑动 | `band-slide` | 1.53 秒 | 七层合成，三段反向滑动，带擦除遮罩、父级变换与快门模糊 |
@@ -106,11 +106,62 @@ bun --silent run qcut transition render --engine independent --preset ae-bounce-
 
 用 `transition list --engine independent --json` 可以查看全部 ID、中文名、时长和版本。[独立预设入口](../../electron/native-pipeline/transitions/independent-presets.ts)与[版本表](../../electron/native-pipeline/transitions/independent-catalog.ts)按 ID 和包哈希精确选择。修改过的推移、实验卷页和同名的其他资源保留自己的效果。
 
+## 普通面板与转场实验室的对照
+
+在 macOS 桌面版，以下普通预设的默认效果使用转场实验室对应的 QCut C++ 实现。普通面板保留工程中的预设 ID，卡片预览、时间线预览与导出按实验室资源 ID 和版本哈希选择渲染器。渲染由 `qcut-transition-host` 完成。IPC 和目录中的 `jianying-local` 前缀沿用原来的命名。
+
+| 效果 | 普通预设 | 实验室资源 ID | 独立 CLI 预设 | 默认秒数 | 条件 |
+| --- | --- | --- | --- | ---: | --- |
+| 叠化 | `dissolve` | `6724845717472416269` | `dissolve` | 0.5 | 内置 |
+| 变焦模糊 | `zoom-blur` | `7631878526341319979` | `lens-rush` | 2 | 需 Metal |
+| 翻页 | `page-flip` | `6747979085894390279` | `page-turn` | 0.5 | 内置 |
+| 左移 | `move-left` | `6726711499676455435` | `move-left` | 1 | 内置 |
+| 右移 | `move-right` | `6726711296063967748` | `move-right` | 1 | 内置 |
+| 叠化拉近 | `dissolve-zoom-in` | `7602154462643375402` | `dolly-fade` | 2 | 需 Metal |
+| 叠加 | `additive-overlay` | `6914112332205396488` | `overlay` | 1 | 内置 |
+| 放射 | `radial-burst` | `6724239584663704071` | `radial-zoom` | 1 | 内置 |
+| 抖动放大 | `shake-zoom` | `7260415521852494397` | `shake-zoom` | 0.8 | 需 Metal |
+| 回忆下滑 | `memory-slide-down` | `7309840407406318117` | `ae-memory-slide` | 1 | 本地素材 |
+| 扫光 | `light-sweep` | `7106765945305043463` | `seq-light-sweep` | 0.5 | 本地素材 |
+| 方块重组 | `mosaic-shuffle` | `7571680911138262298` | `camera-rebuild` | 2 | 内置 |
+| 圆形遮罩 II | `circle-expand` | `6724850215364334083` | `circle-mask-in` | 1 | 内置 |
+| 百叶窗 | `blinds-sweep` | `6789847331060584974` | `seq-blind-wipe` | 0.5 | 本地素材 |
+| 开幕 | `curtain-open` | `6750893890712113677` | `stage-open` | 0.5 | 内置 |
+| 对折展开 | `fold-unfold` | `7545797328058338586` | `book-unfold` | 2 | 内置 |
+
+### 如何选择渲染路径
+
+- 启动时先请宿主检查这组预设。首屏最多等待一秒，超时后继续加载。迟到的检查结果可以启用可选项，但不能覆盖更新的实验室完整检查。只有三款需要另行安装已授权的本地素材，路径规则见[打包与本地素材](#打包与本地素材)。素材和私有渲染库均不随这组代码提交。
+- 普通预设仅在配置与 `standard-transition-bindings.ts` 的默认值相符、对应实现可用时复用实验室效果。新建转场采用表中时长。已有工程的时长与用户修改的时长保留。左右移动的方向字段表示新画面从哪一侧进入，例如右移时新画面从左侧进入。
+- 自定义方向、缓动、强度、色调、频率、蒙版和参数关键帧继续走原路径。变速曲线、定格和任意一侧不足一帧的源窗口也走原路径。桌面导出先按项目帧率规范化时长，再按实际导出帧率判断源窗口。奇数窗口把多出的一帧分给后段。
+- 时间线桌面代理需要两侧都能建立有效输入。缺少本地路径的普通转场仍由基础预览处理。已交给代理的切点从基础预览中移除，避免重复叠加。显式选择的实验室条目仍校验包版本。
+- 非 macOS 编辑器保留原有路径。以上匹配只覆盖表内普通预设，不会自动替换其他同名效果。
+
+### 命令行验证
+
+在 `qcut/` 下运行。显式指定 `independent` 可以避免请求剪映私有引擎。最后一条仅用于有本机原生参考环境的对照测试。命令输出为静音视频。
+
+```bash
+bun --silent run qcut transition doctor --engine independent --json
+bun --silent run qcut transition render --engine independent --preset page-turn --input-a a.mp4 --input-b b.mp4 --output qcut-page.mp4 --json
+bun --silent run qcut transition render --engine jianying-local --preset jianying-local-6747979085894390279 --input-a a.mp4 --input-b b.mp4 --output native-page.mp4 --json
+```
+
+macOS 自动模式可用普通预设 ID、中文目录名、数字资源 ID 或完整实验室 ID 调用表内效果。命令行指定本地素材但文件缺失、格式错误或版本不兼容时会报错。自检通过表示宿主能够渲染小尺寸探测帧，不代表整条视频已逐帧对齐。
+
+### 对照结果与范围
+
+在 Apple 芯片 Mac 上对 16 款默认预设分别测试。每个四秒样本由两段实拍视频组成。对照 QCut 两个面板时，测试环境禁用了剪映桥接和私有运行时。
+
+- 在 480 × 270、24 fps 样本中，上一轮已对齐左移、右移、翻页，其余 13 款有差异。本轮 16 对完整 MP4 的 SHA-256 均相同，逐帧解码比较 1,536 帧，其中 415 帧位于转场区间。
+- 在 1920 × 1080 与 1080 × 1920、30 fps 的桌面测试中，32 对导出逐字节相同。在转场的四分之一、中点、四分之三、回跳中点各截一帧，共 128 对预览画面区域一致。预览代理长边为 1280 像素，导出使用项目分辨率。
+- 另用本机原生桥接程序和独立宿主读取相同的 RGBA 输入。横竖屏样本中，圆形遮罩 II 逐像素相同，翻页的 RGB 和 Alpha 通道最大误差均为 1（满量程 255）。方块重组、对折展开等仍有局部轮廓误差。这组测量独立于 QCut 两个面板之间的对照，不能将面板一致性推广为与原生完全相同。
+
 ## 在桌面工程中运行
 
-- 从源码构建可执行 `bun run stage-jianying-transition-bridge`。macOS 打包流程把独立的 `qcut-transition-host` 放进 `Contents/Resources/bin`，用户端无需编译器。独立程序只链接 macOS 系统库和框架。故障、横线和竖线用系统 Metal 求一小批正弦值，降低浮点误差被噪声函数放大的风险。烟雾转场使用三次 Metal 计算，圆形分割 II 按可见图层依次计算模糊和合成。横向滑动在 Metal 光栅管线内计算快门采样。以上效果和复杂散景支持 CPU 路径。包括程序化粒子、投影材质和泡泡模糊在内的 109 项效果需要 Metal。自检失败时停用不可用项。多通道和旋转模糊提供 CPU 实现。运行独立效果时无需剪映 App、原始转场包、模型或剪映动态库。234 个转场在运行时读取本地生成的 `.qcae` 文件，其中 14 个仅含图层和参数，220 个需要事先导入本地素材。
+- 从源码构建可执行 `bun run stage-jianying-transition-bridge`。macOS 打包流程把独立的 `qcut-transition-host` 放进 `Contents/Resources/bin`，用户端无需编译器。独立程序只链接 macOS 系统库和框架。故障、横线和竖线用系统 Metal 求一小批正弦值，降低浮点误差被噪声函数放大的风险。烟雾转场使用三次 Metal 计算，圆形分割 II 按可见图层依次计算模糊和合成。横向滑动在 Metal 光栅管线内计算快门采样。以上效果和复杂散景支持 CPU 路径。包括程序化粒子、投影材质和泡泡模糊在内的 109 项效果需要 Metal。自检失败时停用不可用项。多通道和旋转模糊提供 CPU 实现。运行独立效果时无需剪映 App、原始转场包、模型或剪映动态库。17 个纯配方随安装包提供，另有 247 个转场需要导入本地素材。
 - 时间线预览用两路管道按切点截取 RGBA 帧，流式合成后编码播放器代理。独立预览长边最多 1280 像素、最高 60 fps。暂停时定位到帧中心。源文件、参数、渲染引擎或预览版本变化会重算缓存。变速关键帧和定格片段暂不支持这种代理。
-- 编辑器导出将匹配的切点从通用 FFmpeg 转场中分离。独立转场在已经合成的工作视频上通过一次解码、一个 C++ 进程和一次编码完成，时间线音频直接复制。压缩过的工作视频、预览缓存和待发布的 MP4 仍需磁盘空间。混用私有转场时保持原有的文件处理方式，仍需私有运行时和整段 RGBA 工作副本。CLI 编辑器导出遇到无法保留原色彩的 HDR 转场会报错。
+- 编辑器导出将匹配的切点从通用 FFmpeg 转场中分离。独立转场在已经合成的工作视频上通过一次解码、一个 C++ 进程和一次编码完成，时间线音频直接复制。压缩过的工作视频、预览缓存和待发布的 MP4 仍需磁盘空间。混用私有转场时保持原有的文件处理方式，仍需私有运行时和整段 RGBA 工作副本。CLI 编辑器导出遇到 HDR 源时，表中普通预设保留原渲染路径。显式选择无法保留原色彩的实验室转场仍会报错。
 - 这份代码随分支提供。下载的旧版客户端需更新到包含这些改动的构建才能调用。下列命令以源码为例，含此版本的桌面 CLI 可以直接使用 `qcut` 替换 `bun --silent run qcut`。
 
 ## 从两段视频开始
@@ -128,7 +179,7 @@ bun --silent run qcut transition render --preset page-turn --input-a a.mp4 --inp
 ```
 
 - `doctor --engine independent` 检查 FFmpeg 与 FFprobe，通常在一个进程内检查所有独立预设的三个中间位置，失败时单独诊断可选素材包，另用三帧任务核对左移接缝和翻页背面。开发缓存位于 `node_modules/.cache/qcut-transitions/`，按源码、平台、架构和编译参数区分。
-- 文件渲染时，列表里的英文 ID 和 `lab-quint-move-left` 自动选择独立引擎。用中文名时请显式传入 `--engine independent`。独立引擎不接受其他预设。要调用参考端做对照，请明确指定 `--engine jianying-local` 和完整的剪映目录 ID。
+- 文件渲染时，列表里的英文 ID 和 `lab-quint-move-left` 自动选择独立引擎。macOS 上的左移、右移和翻页还接受中文名、数字资源 ID 和完整实验室 ID，翻页也可以写作 `page-flip`。其他中文名请显式传入 `--engine independent`。独立引擎不接受其他预设。要调用参考端做对照，请明确指定 `--engine jianying-local` 和完整的剪映目录 ID。
 - 输出为**静音 H.264 MP4**，BT.709、yuv420p、CRF 18。默认以第一段的显示尺寸为准，支持手机旋转元数据。也可指定 `--width 1080 --height 1920`。奇数尺寸向上取偶，画面按比例缩放并补黑边。
 - 目标已存在会失败。确认替换时用单独的 `--force`。两路输入及其硬链接和符号链接受到保护。编码结束后在目标卷发布，默认发布需要文件系统支持硬链接。
 - `--json` 成功时在 `data.data` 查看 `backend`、`presetId`、`frameCount`、`transitionFrames`、`compiled`、`streaming`、`spillBytes` 和 `timingsMs`。流式模式下 `decode`、`render`、`encode` 分别表示从启动管道到各阶段结束的毫秒数，三者并行，不能相加。整体计时用 `total`。`duration` 是转场时长，成片时长为 `frameCount / fps`。

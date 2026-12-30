@@ -34,27 +34,31 @@ class Dust {
     return c;
   }
 
-  static int coverage(float coordinate, int limit) {
-    return std::clamp(int(std::ceil(std::nearbyint(coordinate * 256) / 256 - .5f)), 0, limit);
+  // Quad corners snap to 1/256 pixel.
+  static float snap(float coordinate) { return std::nearbyint(coordinate * 256) / 256; }
+  static int coverage(float edge, int limit) {
+    return std::clamp(int(std::ceil(edge - .5f)), 0, limit);
   }
   struct Sprite {
     UV center;
     float x, y, width, height, opacity;
     void draw(const Sampler& image, Pixels source, Output out, int cols, int rows) const {
-      const int left = coverage(x - width * .5f, image.width);
-      const int right = coverage(x + width * .5f, image.width);
-      const int top = coverage(y - height * .5f, image.height);
-      const int bottom = coverage(y + height * .5f, image.height);
+      const float x0 = snap(x - width * .5f), x1 = snap(x + width * .5f);
+      const float y0 = snap(y - height * .5f), y1 = snap(y + height * .5f);
+      const int left = coverage(x0, image.width), right = coverage(x1, image.width);
+      const int top = coverage(y0, image.height), bottom = coverage(y1, image.height);
       for (int j = top; j < bottom; ++j)
         for (int i = left; i < right; ++i) {
-          const float u = (i + .5f - x) / width, v = (j + .5f - y) / height;
+          // The rasterizer interpolates between the snapped corners, not the exact ones.
+          const float u = (i + .5f - x0) / (x1 - x0) - .5f, v = (j + .5f - y0) / (y1 - y0) - .5f;
           const float edge = smoothStep(.45f, .5f, std::sqrt(u * u + v * v));
           const float weight = opacity * (1 - edge * std::clamp(20 * (1 - opacity), 0.f, 1.f));
           auto color = sample(image, source, {center.u + u / cols, center.v + v / rows});
           color[3] *= weight;
           const auto offset = 4 * (j * image.width + i);
           // Particle targets use source-alpha blending for all four channels.
-          storeColor(out, offset, mixColor(readColor(out, offset), color, color[3] / 255));
+          const auto mixed = mixColor(readColor(out, offset), color, color[3] / 255);
+          for (unsigned k = 0; k < 4; ++k) out[offset + k] = rgba8::toByte(mixed[k] / 255);
         }
     }
   };

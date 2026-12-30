@@ -1,21 +1,31 @@
 #pragma once
 
 #include "ae-blend.hpp"
-#include "ae-gaussian.hpp"
 #include "ae-keyframes.hpp"
+#include "ae-streak-filter.hpp"
 
 namespace qcut::transitions {
 
 class WaveSlide {
   Sampler image_;
   AEInputs inputs_;
-  std::vector<std::uint8_t> layer_, base_, warp_, filtered_, reduced_, blurred_;
+  std::vector<std::uint8_t> layer_, base_, warp_, reduced_, blurred_;
+
+  // RGBA8 fetch: the texture unit snaps the coordinate, then the store rounds.
+  static Color fetch(const Sampler& size, Pixels data, float u, float v) {
+    return ae::samplePlate(size, data, {u, v});
+  }
+
+  void blur(Pixels src, Output dst, float amount) {
+    const Sampler size = ae::GaussianBlur(image_, amount, true).size;
+    ae::streakSource(image_, src, size, reduced_);
+    ae::streakFilter(image_, size, reduced_, image_, dst, amount, false);
+  }
 
  public:
   WaveSlide(std::size_t width, std::size_t height) : image_(width, height),
       layer_(4 * width * height), base_(layer_.size()), warp_(layer_.size()),
-      filtered_(layer_.size()), reduced_(layer_.size()),
-      blurred_(layer_.size()) {}
+      reduced_(layer_.size()), blurred_(layer_.size()) {}
 
   void render(Pixels a, Pixels b, Output out, double progress) {
     if (ae::copyEndpoint(image_, a, b, out, progress)) {
@@ -48,13 +58,13 @@ class WaveSlide {
       const auto [arc, sy] = rows[std::size_t(y)];
       const float pos = x / image_.width - arc;
       if (pos < 0 || pos > 1) return Color{};
-      return image_.sample(src, pos, sy);
+      return fetch(image_, src, pos, sy);
     });
     ae::parallelPass(image_, layer_, [&](float x, float y, std::size_t offset) {
       const float u = x / image_.width - shift, v = y / image_.height;
       Color backdrop = readColor(base_, offset), top = readColor(warp_, offset);
-      Color flat = image_.sample(src, 1 - std::abs(1 - std::abs(u)), v);
-      Color warped = u >= 0 && u <= 1 ? image_.sample(blurred_, u, v) : Color{};
+      Color flat = fetch(image_, src, 1 - std::abs(1 - std::abs(u)), v);
+      Color warped = u >= 0 && u <= 1 ? fetch(image_, blurred_, u, v) : Color{};
       if (!second) {
         storeColor(base_, offset, flat);
         storeColor(warp_, offset, warped);
@@ -71,15 +81,17 @@ class WaveSlide {
     });
     const float amount = 200 * (second ? 1 - ae::Easing{.189394011, 0, .512557016, 1}.sample(z)
                                        : ae::Easing{.637608932, 0, .79825653, 1}.sample(z));
-    ae::GaussianBlur blur(image_, amount, true);
-    blur.filter(image_, layer_, blurred_, reduced_, filtered_, amount, 1, .5f, 0, false);
-    const float f = second ? 1 : ae::Easing{1./3, 0, 2./3, 1}.sample(t);
+    blur(layer_, blurred_, amount);
+    // Handles are exported with nine decimals; exact thirds flip the bisection when t is dyadic.
+    const float f = second ? 1 : ae::Easing{.333333333, 0, .666666667, 1}.sample(t);
     const float center = .986111111f - 1.02962963f * f;
     const float stretch = 34 * (1 - f) * image_.width / std::hypot(image_.width, image_.height);
     ae::parallelPass(image_, out, [&](float x, float y, std::size_t) {
       const float d = x / image_.width - center;
       const float u = center + d / (1 + stretch * std::max(0.f, d));
-      return image_.sample(blurred_, u, y / image_.height);
+      // As in the bend, nothing lies outside the layer: its edge column is not repeated.
+      if (u < 0 || u > 1) return Color{};
+      return fetch(image_, blurred_, u, y / image_.height);
     });
   }
 };

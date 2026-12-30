@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "ae-keyframes.hpp"
+#include <span>
 
 namespace qcut::transitions::ae {
 
@@ -48,6 +49,10 @@ class AnimatedValue {
       hold = step;
     }
     curve_.emplace(std::move(segments));
+  }
+
+  std::span<const Segment<1>> segments() const {
+    return curve_ ? curve_->segments() : std::span<const Segment<1>>{};
   }
 
   bool animated() const { return curve_.has_value(); }

@@ -124,6 +124,10 @@ struct MediaLayer {
                p.fps > 0 && p.fps <= 240 && p.offset >= 0 && p.offset <= 60 &&
                p.span > 0 && p.span <= 60 && p.scale >= .01f && p.scale <= 100 &&
                (p.loop == 0 || p.loop == 1));
+    // Early rectangle matte packs used the default two-second track for both planes.
+    if (archive.preset() == "ae-rectangle-spread" && textures == 1 && p.texture == 0 &&
+        p.clock == "round" && p.fps == 24 && p.span == 2 && p.offset == 0 && !p.loop)
+      p.span = 202. / 30;
     return p;
   }
 

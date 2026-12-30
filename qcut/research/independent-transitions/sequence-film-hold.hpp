@@ -5,7 +5,7 @@
 #include "ae-blend.hpp"
 #include "sequence-curve.hpp"
 #include "sequence-light-blur.hpp"
-#include "sequence-color-cube.hpp"
+#include "sequence-films.hpp"
 
 namespace qcut::transitions {
 
@@ -29,7 +29,7 @@ class FilmHold {
       for (int j = -1; j <= 1; j++)
         for (int k = -1; k <= 1; k++) {
           if (!k && !j) continue;
-          auto c = im.sampleXY(mono_, x + k * h, y + j * h);
+          auto c = sequence::sampleXY(im, mono_, x + k * h, y + j * h);
           for (int l = 0; l < 3; l++) {
             dx[l] += c[l] * k * (j ? 1 : 2);
             dy[l] += c[l] * j * (k ? 1 : 2);
@@ -71,10 +71,12 @@ class FilmHold {
   void render(const Sampler& im, ae::MediaArchive& archive, Texture& film, Pixels a, Pixels b,
               Output out, double p) {
     const double f = p * 29;
-    // The capture pass closes after frame two. Only the incoming side stays live.
-    if (f < 2 || held_.empty()) {
+    // Short cuts can miss the capture interval. The film then exposes a black plate.
+    if (f < 2) {
       held_.assign(a.begin(), a.end());
       edges_.clear();
+    } else if (held_.empty() && f < 21) {
+      held_.resize(a.size());
     }
     Pixels src = f < 21 ? Pixels(held_) : b;
     const bool exposed = f < 1.8 || (f >= 2.7 && f < 4.5) || (f >= 26 && f < 28);
@@ -96,7 +98,7 @@ class FilmHold {
       archive.fetch(cube, 0);
       dest.resize(out.size());
       ae::parallelPass(im, dest, [&](float, float, std::size_t i) {
-        return sequenceColorCube(cube.pixels, readColor(src, i), 1);
+        return SequenceFilms::tint(cube.size, cube.pixels, readColor(src, i), 1, true);
       });
       src = dest;
     };
@@ -118,9 +120,10 @@ class FilmHold {
         for (int j = 0; j < 3; j++) c[j] += std::max(0.f, edges_[i + j] - c[j]) * edges_[i + 3] / 255;
         c = ae::quantize(c);
       }
-      auto mark = ae::texture(film.size, film.pixels, {x / side, 1 - (im.height - y) / side});
-      for (int k = 0; k < 3; k++) c[k] += (255 - c[k]) * mark[k] / 255;
-      c = ae::quantize(c);
+      auto mark = sequence::sample(film.size, film.pixels, x / side, 1 - (im.height - y) / side);
+      for (int k = 0; k < 3; ++k)
+        c[k] = sequence::toByte(1 - (1 - c[k] / 255) * (1 - mark[k] / 255));
+      c[3] = 255;
       if (noisy) {
         const float value = (smoothStep(0, 1, noise_[i / 4] / 255.f) - .5f) * 38.25f;
         for (float& k : c) k += value;

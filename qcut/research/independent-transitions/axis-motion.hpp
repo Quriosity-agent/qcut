@@ -1,9 +1,22 @@
 #pragma once
 
+#include "ae-inputs.hpp"
+#include "axis-raster.hpp"
 #include "sampling.hpp"
 #include <vector>
 
 namespace qcut::transitions {
+
+#ifdef QCUT_METAL_RADIAL
+bool renderMoveRightMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
+#endif
+
+#ifdef QCUT_METAL_MOTION_SWEEP
+bool renderVerticalMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t, int dy);
+bool renderSweepMetal(const Sampler& grid, Pixels src, Output out, float t, int dx, int dy);
+// Bottom-up coordinate of every row, exactly as renderVerticalMetal interpolates it.
+bool metalPushRows(std::span<float> rows, std::size_t width);
+#endif
 
 inline float quinticProgress(float t) {
   const float s = std::min(t, 1.f - t);
@@ -38,12 +51,70 @@ class AxisMotion {
   const Sampler half_;
   std::vector<std::uint8_t> intermediate_;
   std::vector<std::uint8_t> blurred_;
+  HorizontalRaster raster_{frame_.width, frame_.height};
+  std::vector<float> rows_, lowest_, highest_;
 
-  void slide(Pixels a, Pixels b, Output output, float progress) const {
+  // The GPU interpolates the bottom-up coordinate of a row from the reciprocal of the viewport's area
+  // and starts again every 32 rows. The bit counts are the precision of its reciprocal, products and
+  // sums. Which way it rounds each of them is unknown, so every step goes to the neighbour that makes
+  // the coordinate lowest or highest. The GPU's own value lies between the two.
+  std::vector<float> rowBound(bool lowest) const {
+    const auto toward = [](double value, int bits, bool up) {
+      int exponent;
+      const double digits = std::ldexp(std::frexp(value, &exponent), bits);
+      return std::ldexp(up ? std::ceil(digits) : std::floor(digits), exponent - bits);
+    };
+    const double slope = toward(1. / (frame_.width * frame_.height), 25, lowest) * frame_.width;
+    const float step = toward(slope, 27, lowest);
+    std::vector<float> rows(frame_.height);
+    for (std::size_t y = 0; y < rows.size(); ++y) {
+      const std::size_t start = y / 32 * 32;
+      const float origin = toward(1 - toward(start * slope, 27, lowest), 28, !lowest);
+      rows[y] = toward(origin - (y - start + .5) * step, 24, false);  // cut off to a float
+    }
+    return rows;
+  }
+
+  // A row centered on the seam of a vertical push goes to either image, because interpolation rounds
+  // it differently in every viewport. When Metal declines a frame, decide it like the motion shader,
+  // from measured coordinates. Without them both bounds have to agree on the row. If they do not, the
+  // seam stays where the CPU path puts it.
+  float verticalSeam(float t, float seam) {
+#ifdef QCUT_METAL_MOTION_SWEEP
+    if (rows_.empty()) {
+      rows_.resize(frame_.height);
+      if (!metalPushRows(rows_, frame_.width)) rows_.clear();
+    }
+#endif
+    if (rows_.empty() && lowest_.empty()) {
+      lowest_ = rowBound(true);
+      highest_ = rowBound(false);
+    }
+    const float s = std::min(t, 1.f - t), square = s * s;
+    const float quartic = 16.f * square * square;
+    const float eased = t < 0.5f ? quartic * s : std::fma(-quartic, s, 1.f);
+    const float cut = recipe_->offset > 0 ? eased : 1.f - eased;
+    const auto rowsAbove = [&](const std::vector<float>& rows) {
+      const auto below = std::find_if(rows.begin(), rows.end(), [&](float v) { return v < cut; });
+      return below - rows.begin();
+    };
+    const auto above = rowsAbove(rows_.empty() ? lowest_ : rows_);
+    if (above != rowsAbove(rows_.empty() ? highest_ : rows_)) return seam;
+    return float(above) / frame_.height;
+  }
+
+  void slide(Pixels a, Pixels b, Output output, float progress) {
     const bool horizontal = recipe_->horizontal;
     const bool wipe = recipe_->style == Style::wipe;
+#ifdef QCUT_METAL_RADIAL
+    if (horizontal && !wipe && renderMoveRightMetal(frame_, a, b, output, progress)) return;
+#endif
+    // The Metal pass composites its own copy, so this has to wait until it has declined the frame.
+    AEInputs inputs;
+    if (horizontal && !wipe) inputs.prepare(a, b);
     const float p = wipe ? progress : quinticProgress(progress);
-    const float seam = recipe_->offset > 0 ? 1.f - p : p;
+    float seam = recipe_->offset > 0 ? 1.f - p : p;
+    if (!horizontal && !wipe) seam = verticalSeam(progress, seam);
     for (std::size_t y = 0; y < frame_.height; ++y) {
       const float v = (y + 0.5f) / frame_.height;
       for (std::size_t x = 0; x < frame_.width; ++x) {
@@ -66,6 +137,7 @@ class AxisMotion {
         storeColor(output, offset, c);
       }
     }
+    if (horizontal && !wipe) raster_.right(a, b, output, seam);
   }
 
   template <typename Fn>
@@ -109,10 +181,10 @@ class AxisMotion {
         const float delta = (k - 15) * interval;
         const auto sample = half_.sample(intermediate_, horizontal ? u + delta : u,
                                         horizontal ? v : v + delta);
-        for (unsigned ch = 0; ch < 3; ++ch) c[ch] += weights[k] * sample[ch];
+        for (unsigned ch = 0; ch < 4; ++ch) c[ch] += weights[k] * sample[ch];
       }
-      for (unsigned ch = 0; ch < 3; ++ch) c[ch] /= total;
-      c[3] = 255;
+      for (unsigned ch = 0; ch < 4; ++ch) c[ch] /= total;
+      if (!horizontal || recipe_->offset > 0) c[3] = 255;
       return c;
     });
     raster(frame_, out, [&](float u, float v) { return half_.sample(blurred_, u, v); });
@@ -139,7 +211,19 @@ class AxisMotion {
       return;
     }
     const float t = timeProgress(progress);
-    if (recipe_->style == Style::sweep) {
+    const bool sweepStyle = recipe_->style == Style::sweep;
+    const bool verticalSlide = recipe_->style == Style::push && !recipe_->horizontal;
+    AEInputs inputs;
+    if (sweepStyle || verticalSlide) inputs.prepare(a, b);
+#ifdef QCUT_METAL_MOTION_SWEEP
+    if (verticalSlide && renderVerticalMetal(frame_, a, b, out, t, recipe_->offset)) return;
+    if (sweepStyle) {
+      const int dx = recipe_->horizontal ? recipe_->offset : 0;
+      const int dy = recipe_->horizontal ? 0 : recipe_->offset;
+      if (renderSweepMetal(frame_, t > .5f ? b : a, out, t, dx, dy)) return;
+    }
+#endif
+    if (sweepStyle) {
       sweep(a, b, out, quinticProgress(t));
     } else {
       slide(a, b, out, t);

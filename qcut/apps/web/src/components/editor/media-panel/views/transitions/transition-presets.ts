@@ -1,3 +1,7 @@
+import {
+	isStandardTransitionAlias,
+	resolveIndependentTimelinePreset,
+} from "../../../../../../../../electron/native-pipeline/transitions/independent-presets";
 import type { ClipTransitionType } from "@/types/timeline";
 import { ADDITIONAL_TRANSITION_PRESETS } from "./transition-additional-presets";
 import { TRANSITION_CATEGORY_EXPANSIONS } from "./transition-category-expansions";
@@ -305,6 +309,28 @@ export const transitionPresets: TransitionPreset[] = [
 	...buildTransitionCatalogDensity({ presets: BASE_TRANSITION_PRESETS }),
 ];
 
+export function withDesktopDefaults({
+	preset,
+}: {
+	preset: TransitionPreset;
+}): TransitionPreset {
+	if (
+		typeof window === "undefined" ||
+		window.electronAPI?.platform !== "darwin" ||
+		!isStandardTransitionAlias({ presetId: preset.id })
+	)
+		return preset;
+	const match = resolveIndependentTimelinePreset({
+		...getClipTransitionPresetConfig({ preset }),
+		presetId: preset.id,
+		engine: preset.backend,
+		packageHash: preset.packageHash,
+		platform: window.electronAPI.platform,
+	});
+	if (!match || match.defaultDuration === preset.defaultDuration) return preset;
+	return { ...preset, defaultDuration: match.defaultDuration };
+}
+
 export function filterTransitionPresets({
 	category,
 	query,
@@ -316,32 +342,34 @@ export function filterTransitionPresets({
 }): TransitionPreset[] {
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 
-	return transitionPresets.filter((preset) => {
-		const matchesCategory =
-			(category === "all" && preset.category !== "lab") ||
-			preset.category === category ||
-			(category === "favorites" && favoriteIds.has(preset.id)) ||
-			(category === "popular" && preset.popular) ||
-			(category === "latest" && preset.latest);
+	return transitionPresets
+		.filter((preset) => {
+			const matchesCategory =
+				(category === "all" && preset.category !== "lab") ||
+				preset.category === category ||
+				(category === "favorites" && favoriteIds.has(preset.id)) ||
+				(category === "popular" && preset.popular) ||
+				(category === "latest" && preset.latest);
 
-		if (!matchesCategory) return false;
-		if (!normalizedQuery) return true;
+			if (!matchesCategory) return false;
+			if (!normalizedQuery) return true;
 
-		return [
-			preset.name,
-			preset.localizedName,
-			preset.category,
-			preset.type,
-			preset.description,
-			preset.jianyingGroup ?? "",
-			preset.jianyingGroupLabel ?? "",
-			preset.packageHash ?? "",
-			...preset.tags,
-		]
-			.join(" ")
-			.toLocaleLowerCase()
-			.includes(normalizedQuery);
-	});
+			return [
+				preset.name,
+				preset.localizedName,
+				preset.category,
+				preset.type,
+				preset.description,
+				preset.jianyingGroup ?? "",
+				preset.jianyingGroupLabel ?? "",
+				preset.packageHash ?? "",
+				...preset.tags,
+			]
+				.join(" ")
+				.toLocaleLowerCase()
+				.includes(normalizedQuery);
+		})
+		.map((preset) => withDesktopDefaults({ preset }));
 }
 
 export function getClipTransitionPresetConfig({
@@ -363,5 +391,8 @@ export function getTransitionPresetById({
 }: {
 	presetId: string;
 }): TransitionPreset | undefined {
-	return transitionPresets.find((preset) => preset.id === presetId);
+	const preset = transitionPresets.find(
+		(candidate) => candidate.id === presetId
+	);
+	return preset && withDesktopDefaults({ preset });
 }

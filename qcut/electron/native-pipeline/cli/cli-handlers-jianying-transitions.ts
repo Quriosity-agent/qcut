@@ -10,8 +10,10 @@ import { inspectJianyingTransitionRuntime } from "../../jianying-transition/runt
 import { renderIndependentTransition } from "../transitions/independent-render.js";
 import {
 	INDEPENDENT_TRANSITIONS,
+	STANDARD_LAB_PRESETS,
 	resolveIndependentPreset,
 } from "../transitions/independent-presets.js";
+import { STANDARD_TRANSITION_BINDINGS } from "../transitions/standard-transition-bindings.js";
 import { inspectIndependentRuntime } from "../transitions/independent-runtime.js";
 import type {
 	CLIRunOptions,
@@ -123,18 +125,42 @@ function resolveRenderPreset({
 	return transition;
 }
 
+function resolveRenderSelector({
+	preset,
+	engine,
+}: Pick<CLIRunOptions, "preset" | "engine">) {
+	const value = requireOption({ value: preset, flag: "--preset" });
+	if (
+		engine === "jianying-local" ||
+		(!engine && process.platform !== "darwin")
+	) {
+		return value;
+	}
+	const binding = STANDARD_TRANSITION_BINDINGS.get(value);
+	if (binding) return binding.hostId;
+	// Resolve names through the catalog before checking both parts of the lab identity.
+	const definition = resolveJianyingTransition({ value });
+	if (!definition) return value;
+	const match = STANDARD_LAB_PRESETS.find(
+		({ nativeId, packageHash }) =>
+			nativeId === definition.id && packageHash === definition.metadataMd5
+	);
+	return match?.id ?? value;
+}
+
 export async function handleTransitionRender(
 	options: CLIRunOptions,
 	onProgress: ProgressFn,
 	signal?: AbortSignal
 ): Promise<CLIResult> {
-	const value = requireOption({ value: options.preset, flag: "--preset" });
+	const value = resolveRenderSelector(options);
 	const preset = resolveIndependentPreset({ value });
 	const independent =
 		transitionEngine(options) === "independent" ||
 		(options.engine === undefined &&
-			preset !== undefined &&
-			value !== preset.localizedName.trim());
+			((preset !== undefined && value !== preset.localizedName.trim()) ||
+				(process.platform === "darwin" &&
+					STANDARD_LAB_PRESETS.some(({ id }) => id === value))));
 	const transition = resolveRenderPreset({ independent, value });
 	const inputA = path.resolve(
 		requireOption({ value: options.inputA, flag: "--input-a" })

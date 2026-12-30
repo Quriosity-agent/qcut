@@ -1,5 +1,8 @@
 #pragma once
 
+#include "ae-inputs.hpp"
+#include "sampling.hpp"
+#include "axis-raster.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -9,6 +12,10 @@
 #include <vector>
 
 namespace qcut::transitions {
+
+#ifdef QCUT_METAL_RADIAL
+bool renderMoveLeftMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
+#endif
 
 using PixelBytes = std::span<const std::uint8_t>;
 
@@ -30,6 +37,18 @@ class MoveLeft {
         !std::isfinite(progress) || progress < 0 || progress > 1) {
       throw std::invalid_argument("Invalid RGBA frame or progress");
     }
+    if (progress == 0 || progress == 1) {
+      const auto source = progress == 0 ? a : b;
+      std::copy(source.begin(), source.end(), output.begin());
+      return;
+    }
+#ifdef QCUT_METAL_RADIAL
+    if (renderMoveLeftMetal(Sampler(width_, height_), a, b, output, timeProgress(progress)))
+      return;
+#endif
+    // The Metal pass composites its own copy, so this has to wait until it has declined the frame.
+    AEInputs inputs;
+    inputs.prepare(a, b);
     const double t = std::min(progress, 1 - progress);
     const double eased = 16 * t * t * t * t * t;
     const double shift = width_ * (progress < 0.5 ? eased : 1 - eased);
@@ -39,13 +58,15 @@ class MoveLeft {
       for (const auto& column : columns_) {
         const auto* left = column.left + row;
         const auto* right = column.right + row;
-        for (unsigned channel = 0; channel < 4; ++channel) {
+        for (unsigned channel = 0; channel < 3; ++channel) {
           const auto value = left[channel] * (kUnit - column.weight) +
                              right[channel] * column.weight;
           *dst++ = static_cast<std::uint8_t>((value + kUnit / 2) / kUnit);
         }
+        *dst++ = 255;
       }
     }
+    raster_.left(a, output, shift);
   }
 
  private:
@@ -73,6 +94,7 @@ class MoveLeft {
   std::size_t width_;
   std::size_t height_;
   std::vector<Column> columns_;
+  HorizontalRaster raster_{width_, height_};
 };
 
 }  // namespace qcut::transitions

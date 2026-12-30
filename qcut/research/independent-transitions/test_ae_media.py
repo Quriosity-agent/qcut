@@ -417,11 +417,45 @@ class HostTests(MediaFixture):
             self.build()
 
     @unittest.skipIf(np is None, "Packed video import requires NumPy")
+    def test_full_width_alpha_uses_left_red_channel(self):
+        from ae_video import _decoder
+        decode = _decoder(8, 2, "full-width")
+        for y, u, v, alpha in ((16, 128, 128, 1), (116, 148, 108, 85),
+                               (116, 108, 108, 85), (116, 148, 128, 117)):
+            with self.subTest(y=y, u=u, v=v):
+                data = bytes([y] * 16 + [u, u, 128, 128] + [v, v, 128, 128])
+                self.assertTrue((decode(data)[:, :, 3] == alpha).all())
+
+    @unittest.skipIf(np is None, "Packed video import requires NumPy")
     def test_alpha_uses_the_color_of_the_packed_left_half(self):
         from ae_video import _decoder
         data = bytes([116] * 16 + [148, 148, 128, 128] + [108, 108, 128, 128])
         pixels = _decoder(8, 2, True)(data)
         self.assertEqual(int(pixels[0, 0, 3]), 122)
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_sharpen_keeps_fractional_texture_taps(self):
+        mask = Image.new("RGBA", (32, 32), (80, 80, 80, 255))
+        mask.paste((119, 119, 119, 255), (16, 0, 32, 32))
+        mask.save(self.seq / "00.png")
+        self.recipe["layers"][0].update(
+            matte="luma", filter=dict(kind="sharpen", radius=.1, strength=.1))
+        self.build()
+        black = np.full((32, 32, 4), (0, 0, 0, 255), np.uint8)
+        result = self.render_frames(black, np.full_like(black, 255), n=3)[1]
+        # Fractional filtering keeps this low-contrast edge below half a code.
+        np.testing.assert_array_equal(result[14, 14:18, 0], [80, 80, 119, 119])
+
+    @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
+    def test_keyed_matte_bakes_rgb_before_luma(self):
+        Image.new("RGBA", (4, 4), (5, 6, 14, 255)).save(self.seq / "00.png")
+        keys = [[0, .19], [.49, .19], [.51, .81], [1, .81]]
+        self.recipe["layers"][0].update(
+            matte="luma", filter=dict(kind="sharpen", radius=.1, strength=.1, keys=keys))
+        self.build()
+        frames = self.render(n=5, width=4, height=4, colors=((0, 0, 0, 255), (255, 255, 255, 255)))
+        self.assertEqual(frames[1], (2, 2, 2, 255))
+        self.assertEqual(frames[3], (160, 160, 160, 255))
 
     @unittest.skipIf(np is None, "PNG import requires NumPy and Pillow")
     def test_keyed_matte_and_prism_read_the_composite(self):

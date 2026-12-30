@@ -3,6 +3,7 @@
 #include "ae-blend.hpp"
 #include "ae-layers.hpp"
 #include "rgba-sample.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions {
 
@@ -19,6 +20,21 @@ class PearlBlur {
   AEInputs inputs_;
   std::vector<Axis> columns_, rows_;
 
+  // Approximate raster interpolation from the 32-pixel tile origin. One ULP
+  // determines whether the two taps on the aperture boundary are included.
+  static float varying(int i, int size) {
+    const int tile = i / 32 * 32;
+    const double exact = double(float(tile) / size) + (i - tile + .5) * double(1.f / size);
+    const float uv = float(exact);
+    return uv > exact ? std::nextafter(uv, 0.f) : uv;
+  }
+
+  // length() via reciprocal square root can differ from abs(d) by one ULP.
+  static float length(float d) {
+    const float square = d * d;
+    return square > 0 ? square * float(1 / std::sqrt(double(square))) : 0;
+  }
+
   static void plan(std::span<Axis> axis, int stride, float step) {
     const int size = int(axis.size());
     const float radius = step * 4;
@@ -26,11 +42,11 @@ class PearlBlur {
       auto& dst = axis[i];
       // Keep the normalized sample and fused operations. Rounding the UV to
       // pixel coordinates first changes which axial taps lie on the aperture.
-      const float uv = (i + .5f) / size;
+      const float uv = varying(i, size);
       const auto include = [&](float move) {
         const float limit = std::fma(uv, float(size), move);
         const float diff = std::fma(uv, float(size), -limit);
-        return std::abs(diff) <= radius;
+        return length(diff) <= radius;
       };
       dst.negative = include(-radius);
       dst.positive = include(radius);
@@ -48,9 +64,14 @@ class PearlBlur {
     const auto add = [&](int x, int y) {
       const auto& u = cols.taps[x + 4];
       const auto& v = rows.taps[y + 4];
-      const auto sample = rgba::bilinear(src, u.first, u.second, v.first, v.second,
-                                         u.fraction, v.fraction);
-      const float gain = sample[0] + sample[1] + sample[2] > 765 * threshold ? 1 + threshold : 1;
+      auto sample = rgba::bilinear(src, u.first, u.second, v.first, v.second,
+                                   u.fraction, v.fraction);
+#if defined(__clang__) && __clang_major__ >= 16
+      sample = __builtin_elementwise_floor(sample * 16.f + .5f) / (16.f * 255);
+#else
+      for (int c = 0; c < 3; ++c) sample[c] = rgba8::filtered(sample[c]);
+#endif
+      const float gain = (sample[0] + sample[1] + sample[2]) / 3 > threshold ? 1 + threshold : 1;
       rgba::add(rgb, sample, gain);
     };
     // The 45 interior taps always survive the circular clip.
@@ -63,7 +84,8 @@ class PearlBlur {
     if (rows.negative) add(0, -4);
     if (rows.positive) add(0, 4);
     const int count = 45 + cols.negative + cols.positive + rows.negative + rows.positive;
-    return ae::quantize({rgb[0] / count, rgb[1] / count, rgb[2] / count, float(src[offset + 3])});
+    const auto store = [&](float sum) { return rgba8::toByte(std::min(1.f, sum / count)); };
+    return {store(rgb[0]), store(rgb[1]), store(rgb[2]), float(src[offset + 3])};
   }
 
  public:
@@ -85,7 +107,13 @@ class PearlBlur {
         return defocus(image, columns_[int(x)], rows_[int(y)], threshold, offset);
       };
       if (blend == 0 || blend == 1) return apply(blend == 0 ? a : b);
-      return mixColor(apply(a), apply(b), blend);
+      // Both sides are RGBA8 targets, and the mix is stored with the same rounding.
+      const auto from = apply(a), to = apply(b);
+      Color mixed;
+      for (int c = 0; c < 4; ++c) {
+        mixed[c] = rgba8::toByte(rgba8::mix(from[c] / 255, to[c] / 255, blend));
+      }
+      return mixed;
     });
   }
 };

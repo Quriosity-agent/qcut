@@ -2,6 +2,7 @@ import { getTimelineElementDuration } from "@/lib/timeline";
 import {
 	getVideoMediaIds,
 	isVideoTransitionPair,
+	supportsTransitionProxyWindow,
 } from "@/lib/transitions/video-transition-eligibility";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import { resolveClipTransition, type TimelineTrack } from "@/types/timeline";
@@ -44,7 +45,13 @@ export function extractVideoTransitions({
 				);
 			}
 
+			const supportsProxy = supportsTransitionProxyWindow({
+				fromElement: resolved.fromElement,
+				toElement: resolved.toElement,
+				frames: Math.round(resolved.transition.duration * frameRate),
+			});
 			transitions.push({
+				...(supportsProxy ? {} : { portableTimingOnly: true }),
 				id: transition.id,
 				trackId: track.id,
 				fromElementId: transition.fromElementId,
@@ -57,6 +64,7 @@ export function extractVideoTransitions({
 				easing: transition.easing,
 				duration: resolved.transition.duration,
 				tuning: transition.tuning,
+				tuningKeyframes: transition.tuningKeyframes,
 				maskShape: transition.maskShape,
 			});
 		}

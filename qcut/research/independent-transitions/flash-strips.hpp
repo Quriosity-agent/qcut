@@ -2,18 +2,33 @@
 
 #include "ae-blend.hpp"
 #include "ae-layers.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions {
 
 class FlashStrips {
   using Centers = std::array<float, 5>;
+
+  // Keyframes ease along the Bezier curve (1/3, 0, 2/3, 1). The native values are those of a solver
+  // that takes ten bisection steps and returns the middle of the last interval.
+  static float ease(float low, float high, float time) {
+    if (time <= low) return 0;
+    if (time >= high) return 1;
+    const float t = (std::floor((time - low) / (high - low) * 1024) + .5f) / 1024;
+    return t * t * (3 - 2 * t);
+  }
+
   struct Pulse {
     float start, white, reveal, peak, dip, settle;
 
+    float exposure(float time) const { return ease(start, white, time); }
+
+    // The reveal is mixed with a whole byte of opacity, as an RGBA8 matte stores it.
     float opacity(float time) const {
-      if (time <= peak) return smoothStep(reveal, peak, time);
-      if (time < dip) return 1 - .66f * smoothStep(peak, dip, time);
-      return .34f + .66f * smoothStep(dip, settle, time);
+      float value = ease(reveal, peak, time);
+      if (time > peak) value = std::fma(-.66f, ease(peak, dip, time), 1.f);
+      if (time >= dip) value = std::fma(.66f, ease(dip, settle, time), .34f);
+      return rgba8::toByte(value) / 255;
     }
   };
   static constexpr Pulse pulses[] = {
@@ -39,6 +54,13 @@ class FlashStrips {
   Sampler image_;
   AEInputs inputs_;
 
+  // First column right of a strip edge. Strips are quads: the rasterizer snaps an edge to the nearest
+  // 1/256 pixel, ties to the right, and a pixel center on the edge belongs to the quad on its right.
+  std::size_t column(double edge) const {
+    const double snapped = std::floor(edge * image_.width * 256 + .5) / 256;
+    return std::clamp(std::ceil(snapped - .5), 0., double(image_.width));
+  }
+
  public:
   FlashStrips(std::size_t width, std::size_t height) : image_(width, height) {}
 
@@ -50,20 +72,23 @@ class FlashStrips {
     const bool square = aspect >= .875f && aspect < 1.16667f;
     const Centers white = centers(aspect);
     const Centers reveal = square ? Centers{.11666667, .31731481, .5175, .71712963, .91592593} : white;
-    const float pivot = square ? .58465608f : .5f;
-    const float width = .19f + .06f * std::max(0.f, time - 1.76f);
+    const double pivot = square ? .58465608 : .5;
+    const double width = .19 + .06 * std::max(0., progress * 1.96 - 1.76);
     // The next strip's white base covers the previous reveal at overlapping edges.
     std::vector<std::array<float, 2>> gain(image_.width);
+    const auto strip = [&](double center, double extent) {
+      const double left = center - pivot * extent;
+      const auto begin = column(left), end = column(left + extent);
+      return std::span(gain).subspan(begin, end - begin);
+    };
     for (unsigned i = 0; i < white.size(); ++i) {
       const auto pulse = pulses[i];
-      const float exposure = smoothStep(pulse.start, pulse.white, time);
-      for (std::size_t x = 0; x < image_.width; ++x) {
-        const float u = (x + .5f) / image_.width;
-        if (std::abs(u - white[i] + (pivot - .5f) * .202f) < .101f)
-          gain[x] = {exposure + (1 - exposure) * gain[x][0], (1 - exposure) * gain[x][1]};
-        if (std::abs(u - reveal[i] + (pivot - .5f) * width) < width * .5f)
-          gain[x][1] = std::max(gain[x][1], pulse.opacity(time));
+      const float exposure = pulse.exposure(time), opacity = pulse.opacity(time);
+      for (auto& [flash, mask] : strip(white[i], .202)) {
+        flash = exposure + (1 - exposure) * flash;
+        mask *= 1 - exposure;
       }
+      for (auto& [flash, mask] : strip(reveal[i], width)) mask = std::max(mask, opacity);
     }
     ae::parallelPass(image_, out, [&](float x, float, std::size_t offset) {
       const auto [flash, mask] = gain[std::size_t(x)];

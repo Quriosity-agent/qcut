@@ -25,10 +25,9 @@ inline Color straightMix(Color back, Color front) {
 inline Color normal(Color base, Color layer, float opacity = 1) {
   // The normal blend unpremultiplies with an alpha floor of 1e-5.
   const float alpha = layer[3] * opacity;
-  for (unsigned c = 0; c < 3; ++c) {
-    if (alpha < 0.00255f) layer[c] *= alpha / 0.00255f;
-    if (base[3] == 0) base[c] = 0;
-  }
+  const float cover = alpha < 0.00255f ? alpha / 0.00255f : 1;
+  for (unsigned c = 0; c < 3; ++c) layer[c] *= cover;
+  if (base[3] == 0) base = {0, 0, 0, base[3]};
   const float remaining = 1 - alpha / 255;
   for (unsigned c = 0; c < 4; ++c) layer[c] = layer[c] * opacity + base[c] * remaining;
   return layer;
@@ -65,7 +64,7 @@ inline Color composite(Color base, Color layer, float weight, BlendMode mode) {
     return base;
   }
   if (layer[3] == 0) return base;
-  if (base[3] == 0) base = {};
+  if (base[3] == 0) base = {0, 0, 0, base[3]};
   const float af = layer[3] * weight / 255, ab = base[3] / 255;
   // Darker Color selects a whole RGB triple in straight space.
   const auto luminance = [](Color p) { return .2989f * p[0] + .587f * p[1] + .114f * p[2]; };

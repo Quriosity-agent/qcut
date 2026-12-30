@@ -17,6 +17,8 @@ import { runProcess } from "./transition-media.js";
 
 import {
 	withAvailableMedia,
+	STANDARD_LAB_PRESETS,
+	beginStandardCheck,
 	localOptionalIds,
 	syncRendererMediaPresets,
 	MOVE_LEFT,
@@ -49,6 +51,7 @@ const sources = [
 				"shake-zoom-metal.mm",
 				"ae-window-metal.mm",
 				"ae-motion-metal.mm",
+				"ae-slide-chain-metal.mm",
 				"sequence-star-metal.mm",
 				"ae-aperture-metal.mm",
 				"ae-twist-metal.mm",
@@ -56,7 +59,11 @@ const sources = [
 				"ae-electric-metal.mm",
 				"bokeh-metal.mm",
 				"projected-metal.mm",
+				"box-raster.mm",
+				"page-turn-metal.mm",
 				"spin-blur-metal.mm",
+				"radial-metal.mm",
+				"motion-sweep-metal.mm",
 				"particle-metal.mm",
 			]
 		: []),
@@ -81,6 +88,7 @@ const flags = [
 				"-DQCUT_METAL_SHAKE_ZOOM",
 				"-DQCUT_METAL_AE_WINDOW",
 				"-DQCUT_METAL_AE_MOTION",
+				"-DQCUT_METAL_SLIDE_CHAIN",
 				"-DQCUT_METAL_SEQUENCE_STAR",
 				"-DQCUT_METAL_AE_APERTURE",
 				"-DQCUT_METAL_AE_TWIST",
@@ -88,7 +96,11 @@ const flags = [
 				"-DQCUT_METAL_AE_ELECTRIC",
 				"-DQCUT_METAL_BOKEH",
 				"-DQCUT_METAL_PROJECTED",
+				"-DQCUT_METAL_BOX",
+				"-DQCUT_METAL_PAGE",
 				"-DQCUT_METAL_SPIN_BLUR",
+				"-DQCUT_METAL_RADIAL",
+				"-DQCUT_METAL_MOTION_SWEEP",
 				"-DQCUT_METAL_PARTICLES",
 				"-DQCUT_AE_MEDIA",
 				"-lz",
@@ -212,20 +224,37 @@ export function renderIndependentFrames({
 	});
 }
 
-async function probeCatalog({ binary }: { binary: string }) {
-	const nativeIds = localOptionalIds();
-	const candidates = withAvailableMedia({ nativeIds });
+async function probeCatalog({
+	binary,
+	signal,
+	standardOnly = false,
+}: {
+	binary: string;
+	signal?: AbortSignal;
+	standardOnly?: boolean;
+}) {
+	const select = ({ nativeIds }: { nativeIds: readonly string[] }) => {
+		const installed = withAvailableMedia({ nativeIds });
+		if (!standardOnly) return installed;
+		const standardIds = new Set(
+			STANDARD_LAB_PRESETS.map(({ nativeId }) => nativeId)
+		);
+		return installed.filter(({ nativeId }) => standardIds.has(nativeId));
+	};
+	const candidates = select({ nativeIds: localOptionalIds() });
 	const check = ({ presets }: { presets: readonly IndependentPreset[] }) =>
 		runProcess({
 			command: binary,
+			signal,
 			args: ["--check-presets", ...presets.map(({ id }) => id)],
 		});
 	try {
 		await check({ presets: candidates });
 		return { valid: candidates, unavailablePresets: [] };
 	} catch (error) {
+		signal?.throwIfAborted();
 		// Isolate missing GPU support or corrupt packs without spawning one host per installed preset.
-		const required = withAvailableMedia({ nativeIds: [] });
+		const required = select({ nativeIds: [] });
 		const optional = candidates.slice(required.length);
 		if (!optional.length) throw error;
 		await check({ presets: required });
@@ -238,6 +267,7 @@ async function probeCatalog({ binary }: { binary: string }) {
 				await check({ presets });
 				return [];
 			} catch {
+				signal?.throwIfAborted();
 				if (presets.length === 1) return [presets[0].id];
 				const middle = Math.floor(presets.length / 2);
 				const first = await inspectGroup({ presets: presets.slice(0, middle) });
@@ -254,8 +284,26 @@ async function probeCatalog({ binary }: { binary: string }) {
 	}
 }
 
-export async function inspectIndependentRuntime() {
-	const { binary, compiled } = await prepareIndependentRuntime();
+// Full validation may read gigabytes of local textures before a single card is enabled.
+// Preview and export in this process follow the result as soon as it is known.
+export async function verifyStandardTransitionIds({
+	signal,
+}: {
+	signal?: AbortSignal;
+} = {}) {
+	const finishCheck = beginStandardCheck();
+	const { binary } = await prepareIndependentRuntime({ signal });
+	const { valid } = await probeCatalog({ binary, signal, standardOnly: true });
+	signal?.throwIfAborted();
+	return finishCheck({ nativeIds: valid.map(({ nativeId }) => nativeId) });
+}
+
+export async function inspectIndependentRuntime({
+	signal,
+}: {
+	signal?: AbortSignal;
+} = {}) {
+	const { binary, compiled } = await prepareIndependentRuntime({ signal });
 	const dir = await mkdtemp(path.join(os.tmpdir(), "qcut-left-check-"));
 	try {
 		const inputA = path.join(dir, "a.rgba");
@@ -266,12 +314,25 @@ export async function inspectIndependentRuntime() {
 		const b = Buffer.from([7, 8, 9, 255, 10, 11, 12, 255]);
 		const tools = [getFFmpegPath(), await getFFprobePath()];
 		await Promise.all(
-			tools.map((command) => runProcess({ command, args: ["-version"] }))
+			tools.map((command) =>
+				runProcess({ command, signal, args: ["-version"] })
+			)
 		);
 		await writeFile(inputA, a);
 		await writeFile(inputB, Buffer.concat([b, b]));
-		const { valid, unavailablePresets } = await probeCatalog({ binary });
-		const settings = { binary, inputA, inputB, width: 2, height: 1, frames: 3 };
+		const { valid, unavailablePresets } = await probeCatalog({
+			binary,
+			signal,
+		});
+		const settings = {
+			binary,
+			signal,
+			inputA,
+			inputB,
+			width: 2,
+			height: 1,
+			frames: 3,
+		};
 		await renderIndependentFrames({ ...settings, preset: MOVE_LEFT, output });
 		const expected = Buffer.concat([a, a.subarray(4), b.subarray(0, 4), b]);
 		if (!(await readFile(output)).equals(expected)) {

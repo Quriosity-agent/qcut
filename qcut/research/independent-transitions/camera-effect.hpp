@@ -1,5 +1,6 @@
 #pragma once
 #include "camera-prism.hpp"
+#include "sampling-rgba8.hpp"
 #include "camera-scatter.hpp"
 #include "camera-poly.hpp"
 #include "camera-glitch.hpp"
@@ -8,6 +9,9 @@
 #include "camera-flame.hpp"
 #include "camera-collapse.hpp"
 #include "camera-blocks.hpp"
+#ifdef QCUT_METAL_BOX
+#include "camera-grid.hpp"
+#endif
 
 namespace qcut::transitions::camera {
 inline Color lightning(Color a, Color b, float u, float v, float radius, float time,
@@ -63,6 +67,13 @@ class CameraEffect {
   Sampler image_;
   Mode mode_;
   AEInputs inputs_;
+#ifdef QCUT_METAL_BOX
+  camera::RebuildTrack rebuild_;
+  camera::GlassTrack glass_;
+  camera::CollapseTrack collapse_;
+  camera::VoxelTrack voxel_;
+  depth::BoxRaster raster_;
+#endif
   std::vector<std::uint8_t> surface_, post_;
   static Mode lookup(std::string_view id) {
     if (id == "camera-spring") return Spring;
@@ -157,8 +168,13 @@ class CameraEffect {
   }
 
  public:
-  CameraEffect(std::size_t w, std::size_t h, std::string_view id)
-      : image_(w, h), mode_(lookup(id)) {
+  CameraEffect(std::size_t w, std::size_t h, std::string_view id,
+               [[maybe_unused]] std::size_t intervals = 0)
+      : image_(w, h), mode_(lookup(id))
+#ifdef QCUT_METAL_BOX
+        , rebuild_(intervals), glass_(intervals), collapse_(intervals), voxel_(intervals)
+#endif
+  {
     if (mode_ == Invalid) throw std::invalid_argument("Unsupported camera effect");
   }
   static bool supports(std::string_view id) { return lookup(id) != Invalid; }
@@ -168,6 +184,29 @@ class CameraEffect {
     const bool opaque = inputs_.prepare(a, b);
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
+#ifdef QCUT_METAL_BOX
+    if (mode_ == Collapse && opaque) {
+      const auto boxes = camera::collapseBoxes(collapse_.at(p), tick * .0018);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Collapse)) return;
+    }
+    if (mode_ == Voxel && opaque) {
+      const auto boxes = camera::voxelBoxes(voxel_.at(p), tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Voxel)) return;
+    }
+    if (mode_ == GlassFlip && opaque) {
+      const auto card = camera::glassCard(glass_.at(p), tick * .002);
+      if (raster_.render(image_, a, b, out, {&card, 1}, depth::BoxRaster::Material::Glass,
+                         camera::glassLens))
+        return;
+    }
+    if (mode_ == Rebuild && opaque) {
+      const double time = camera::rebuildTime(p);
+      const auto tiles = camera::rebuildBoxes(rebuild_.at(p), time);
+      if (raster_.render(image_, a, b, out, tiles, depth::BoxRaster::Material::Tiles,
+                         camera::rebuildLens(time)))
+        return;
+    }
+#endif
     if (mode_ == Flame)
       return camera::blueFlame(image_, a, b, out, surface_, post_, ms);
     if (mode_ == SawGlitch) return camera::Glitch::at(ms).render(image_, a, b, out, surface_);
@@ -185,7 +224,7 @@ class CameraEffect {
     const float time = ms * .005f;
     const float amplitude = std::sin(time * 20) * 255;
     auto sample = [&](Pixels src, float u, float v) {
-      return depth::Scene::sample(image_, src, u * image_.width, v * image_.height);
+      return scene.texture(image_, src, u * image_.width, v * image_.height);
     };
     const float flash = ms <= 310 ? camera::quintic(camera::ranked(ms, 200, 100, 2))
                                   : 1 - camera::quintic(depth::progress(ms, 300, 100));
@@ -194,7 +233,12 @@ class CameraEffect {
     const float glint = camera::quad(camera::phaseAt(tick / 1e6 * 1500, 1300, 200));
     if (mode_ == PolyCube || mode_ == Panels || mode_ == Rebuild || mode_ == SpaceCollage) {
       scene.drawSquare(surface_, opaque, [&](const depth::Face& f, float u, float v) {
-        return mixColor(sample(a, u, v), sample(b, u, v), f.gain);
+        if (f.gain == 0) return sample(a, u, v);
+        if (f.gain == 1) return sample(b, u, v);
+        // The square target rounds once, after the two filtered texels are mixed.
+        const float x = u * image_.width, y = v * image_.height;
+        return mixColor(rgba8::sampleBytesXY(image_, a, x, y),
+                        rgba8::sampleBytesXY(image_, b, x, y), f.gain);
       });
       if (mode_ == PolyCube) return camera::prism(image_, surface_, out, post_, ms);
       const auto lens =

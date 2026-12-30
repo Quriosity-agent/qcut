@@ -2482,6 +2482,7 @@
 						"source": "B",
 						"asset": "mgg24",
 						"fps": 24,
+						"span": 6.733333333333333,
 						"matte": "alpha",
 						"variants": [
 							{
@@ -2502,6 +2503,7 @@
 						"source": "B",
 						"asset": "mgg24",
 						"fps": 24,
+						"span": 6.733333333333333,
 						"matte": "alpha",
 						"variants": [
 							{
@@ -2519,6 +2521,7 @@
 						"source": "image",
 						"asset": "mgg24",
 						"fps": 24,
+						"span": 6.733333333333333,
 						"unmultUpper": 1,
 						"variants": [
 							{
@@ -2544,6 +2547,7 @@
 						"source": "image",
 						"asset": "mgg24",
 						"fps": 24,
+						"span": 6.733333333333333,
 						"unmultUpper": 1,
 						"variants": [
 							{

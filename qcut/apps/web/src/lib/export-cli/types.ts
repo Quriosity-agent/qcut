@@ -12,12 +12,7 @@ import type {
 import type {
 	AudioCrossfade,
 	AudioMixBusSettings,
-	ClipTransitionDirection,
-	ClipTransitionEngine,
-	ClipTransitionEasing,
-	ClipTransitionType,
-	ClipTransitionMaskShape,
-	ClipTransitionTuning,
+	ClipTransition,
 	MediaAudioSettings,
 	MediaColorSettings,
 	MediaMask,
@@ -41,20 +36,10 @@ export interface AudioMixConfigInput {
 	tracks: AudioTrackMixInput[];
 }
 
-export interface VideoTransitionInput {
-	id: string;
+export interface VideoTransitionInput extends ClipTransition {
 	trackId: string;
-	fromElementId: string;
-	toElementId: string;
-	presetId: string;
-	engine?: ClipTransitionEngine;
-	packageHash?: string;
-	type: ClipTransitionType;
-	direction?: ClipTransitionDirection;
-	easing: ClipTransitionEasing;
-	duration: number;
-	tuning?: ClipTransitionTuning;
-	maskShape?: ClipTransitionMaskShape;
+	// Derived from both source clips, never persisted on the project.
+	portableTimingOnly?: true;
 }
 
 /**

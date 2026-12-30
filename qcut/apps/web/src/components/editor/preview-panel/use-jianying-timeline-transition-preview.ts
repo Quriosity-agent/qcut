@@ -23,20 +23,6 @@ const pendingPreviews = new Map<
 	Promise<JianyingTransitionPreviewResult>
 >();
 
-function resolveMediaPath({
-	mediaItem,
-}: {
-	mediaItem: MediaItem;
-}): string | null {
-	try {
-		const nativePath = window.electronAPI?.getPathForFile?.(mediaItem.file);
-		if (nativePath) return nativePath;
-	} catch {
-		return mediaItem.localPath ?? null;
-	}
-	return mediaItem.localPath ?? null;
-}
-
 function requestTimelinePreview({
 	candidate,
 }: {
@@ -87,7 +73,6 @@ export function useJianyingTimelineTransitionPreview({
 						currentTime,
 						fps,
 						canvasSize,
-						resolveMediaPath,
 					})
 				: null,
 		[canvasSize, currentTime, enabled, fps, mediaItems, tracks]
