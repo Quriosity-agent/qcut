@@ -1,6 +1,7 @@
 #pragma once
 
 #include "camera-optics.hpp"
+#include "sampling-rgba8.hpp"
 #ifdef QCUT_METAL_BOX
 #include "box-raster.hpp"
 #include "orbit-camera.hpp"
@@ -85,8 +86,10 @@ inline void expose(const Scene& scene, const Sampler& image, std::vector<std::ui
     return (n ^ (n >> 16)) * 0x1p-32f;
   };
   scene.draw(image, out, surface, opaque, [&](const depth::Face& f, float u, float v) {
-    auto c = Scene::sample(image, f.pixels, u * image.width, v * image.height);
-    if (f.gain == 0) return c;
+    const float x = u * image.width, y = v * image.height;
+    if (f.gain == 0) return Scene::sample(image, f.pixels, x, y);
+    // Grain lands on the filtered value; the store rounds their sum once.
+    auto c = rgba8::texel(Scene::sampleLinear(image, f.pixels, x, y));
     const float add = film * (30.6f * random(u, v) + (random(u, 0) >= .998f ? 45.9f : 0));
     for (int i = 0; i < 3; ++i) c[i] = std::min(255.f, c[i] * gain + add);
     return c;
