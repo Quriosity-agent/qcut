@@ -1,6 +1,7 @@
 #pragma once
 
 #include "camera-optics.hpp"
+#include "sampling-rgba8.hpp"
 #include <limits>
 #ifdef QCUT_METAL_BOX
 #include "box-raster.hpp"
@@ -227,7 +228,7 @@ inline void applyLens(const Sampler& image, Output src, Output dst,
     float total = 0;
     for (int i = 0; i < l.taps; ++i) {
       const auto& d = offsets[i];
-      const auto value = Scene::sample(surface, post, x + d[0], y + d[1]);
+      const auto value = rgba8::sampleBytesXY(surface, post, x + d[0], y + d[1]);
       const float y0 = (.299f * value[0] + .587f * value[1] + .114f * value[2]) / 255;
       const float cube = y0 * y0 * y0;
       const float gain = .4f + 539.45f * cube * cube * cube;
