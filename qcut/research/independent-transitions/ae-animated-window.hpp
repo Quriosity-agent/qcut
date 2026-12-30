@@ -92,9 +92,9 @@ struct AnimatedWindow {
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false;
 
-  // An upright card on a path below a scaled parent. Callers still check for its outer mask.
+  // An upright card on a path below a scaled parent. Callers still check for its mask.
   bool uprightScaledCard() const {
-    return path && parentScale && !parentPath && !tilt && !mirror && !inner && !localPadding &&
+    return path && parentScale && !parentPath && !tilt && !mirror && !localPadding &&
            !halfOpen && anchorX == .5f && anchorY == .5f && !degrees.animated() &&
            degrees.value(0) == 0;
   }
@@ -133,7 +133,8 @@ struct AnimatedWindow {
     if (inner && anchorX == .5f && anchorY == .5f && !path && !parentPath && !parentScale &&
         !mirror && !tilt && !localPadding && !halfOpen)
       center = pairedWindowCenter(cx.segments(), cy.segments());
-    // The child keeps its spatial path in frames where an animated mask is zero.
+    // An outer-masked child keeps its spatial path in frames where an animated mask is zero.
+    // No such path is proven for an inset mask, so that child keeps its scalar position.
     const auto masks = [](const AnimatedValue& channel) {
       if (!channel.animated()) return channel.value(0) != 0;
       for (const auto& key : channel.segments()) {
@@ -141,7 +142,7 @@ struct AnimatedWindow {
       }
       return false;
     };
-    if (uprightScaledCard() && (masks(radius) || masks(feather)))
+    if (!inner && uprightScaledCard() && (masks(radius) || masks(feather)))
       center = straightWindowCenter(cx, cy);
   }
 
@@ -164,7 +165,7 @@ struct AnimatedWindow {
     if (backing) pose.radius = pose.feather = 0;
     // Inner-masked photo cards widen their diagonal in layer space before placement.
     if (center && angle != 0 && (pose.radius || pose.feather)) pose.localPadding = true;
-    // Upright outer-masked cards below a scaled parent do the same, whether or not they move.
+    // Upright masked cards below a scaled parent do the same, whether or not they move.
     if (uprightScaledCard() && (pose.radius || pose.feather)) pose.localPadding = true;
     // A nested layer rotates and scales about its own pivot before the parent's transform.
     if (parentPath) {
