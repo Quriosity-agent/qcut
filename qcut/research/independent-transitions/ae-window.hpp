@@ -78,6 +78,13 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     });
     src = scratch;
   }
+  // Rounding w * size to float can put an edge on pixel centers just outside the card.
+  // Products in double keep every bit, so those centers stay outside these half-open cards.
+  const bool exactExtent = pose.halfOpen && !pose.inner && pose.radius > 0 && pose.feather == 0 &&
+                           pose.degrees == 0 && !projected && !pose.mirror && !pose.expanded &&
+                           !pose.localPadding;
+  const double midX = double(w) * pose.cx, midY = double(h) * pose.cy;
+  const double halfX = double(w) * pose.width / 2, halfY = double(h) * pose.height / 2;
   // A 50 mm camera on a 36 mm gate.
   const CardProjection plane(c, s, pose.yaw * radians, pose.pitch * radians, w / .72f);
   parallelPass(size, dst, [&](float x, float y, std::size_t index) {
@@ -109,7 +116,8 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     }
     // Decide edge ownership before converting subpixel coordinates to sampler floats.
     if (!(u >= 0 && v >= 0 && u <= 1 && v <= 1) ||
-        (pose.halfOpen && (u >= 1 || v >= 1))) return back;
+        (pose.halfOpen && (u >= 1 || v >= 1)) ||
+        (exactExtent && (std::abs(x - midX) > halfX || std::abs(y - midY) > halfY))) return back;
     const UV uv{float(u), float(v)};
     auto front = texture(size, src, uv);
     // Approximate the texture unit's central rounding bias before the blend.
