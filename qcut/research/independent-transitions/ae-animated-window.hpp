@@ -8,6 +8,22 @@
 
 namespace qcut::transitions::ae {
 
+// Eased progress beyond [0, 1] moves a scalar track past its keys. The path solver clamps it.
+// Handles outside that range are often harmless, so look at the progress where it turns.
+inline bool overshoots(const Easing& curve) {
+  // One third of the slope is a(1-t)^2 + 2b(1-t)t + ct^2.
+  const double a = curve.y1, b = curve.y2 - a, c = 1 - curve.y2, d = b * b - a * c;
+  if (d <= 0) return false;
+  const double root = -b - std::copysign(std::sqrt(d), b);
+  for (double t : {a / (a + root), root / (root + c)}) {
+    if (!(t > 0 && t < 1)) continue;
+    const double progress = cubic(0, curve.y1, curve.y2, 1, t);
+    // Noise in exported handles stays below the solver's own epsilon.
+    if (progress < -1e-6 || progress > 1 + 1e-6) return true;
+  }
+  return false;
+}
+
 inline std::optional<Track<2>> pairedWindowCenter(std::span<const Segment<1>> xs,
                                                    std::span<const Segment<1>> ys) {
   if (xs.empty() || xs.size() != ys.size()) return std::nullopt;
@@ -23,10 +39,11 @@ inline std::optional<Track<2>> pairedWindowCenter(std::span<const Segment<1>> xs
         p.x1 != q.x1 || p.y1 != q.y1 || p.x2 != q.x2 || p.y2 != q.y2)
       return std::nullopt;
     Segment<2> step{a.start, a.end, {a.from[0], b.from[0]}, {a.to[0], b.to[0]}, p, a.hold};
-    // The path solver's distance epsilon is measured in design pixels.
     if (!step.hold && step.from != step.to) {
-      step.path.emplace(step.from, step.from, step.to, step.to, 1080);
+      // An overshooting step gets no path but still counts. The card's edges need the pair.
       moving = true;
+      // The path solver's distance epsilon is measured in design pixels.
+      if (!overshoots(p)) step.path.emplace(step.from, step.from, step.to, step.to, 1080);
     }
     points.push_back(std::move(step));
   }
