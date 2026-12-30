@@ -138,6 +138,7 @@ const hostPreviewVersions = new Map([
 	["flash-white", "normalized-flash-v1"],
 	["flash-black", "normalized-flash-v1"],
 	["wave-light", "shake-offset-v1"],
+	["diagonal-scan", "dot-rounding-v1"],
 	["flash-strips", "strip-coverage-v1"],
 ]);
 
