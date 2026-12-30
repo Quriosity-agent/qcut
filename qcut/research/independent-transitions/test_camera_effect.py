@@ -250,6 +250,25 @@ void coplanarDepth() {
   assert(resolve(DepthTest::LessEqual, .01f) == blue);
 }
 
+void shuttersRasterDepth() {
+  // Two sides meet within one step of depth here, and the GPU's rounding picks the one that
+  // shows: at frame 34 of 48 the rear of box 8, not the front of box 5, in a whole column, and
+  // at frame 30 the lid of box 9, not its front, in one pixel. Red is the box, green the lid.
+  constexpr int size = camera::Scene::extent;
+  const Frame photo(4, 255);
+  auto draw = [&](int frame) {
+    Frame square;
+    camera::shutters(photo, std::round(frame / 48. * 1e6) * .002)
+        .drawSquare(square, true, [](const depth::Face& side, float, float) {
+          return Color{std::round(side.offset * 10), side.inverseDepth.y != 0 ? 255.f : 0, 0, 255};
+        });
+    return square;
+  };
+  const auto column = draw(34), lid = draw(30);
+  for (int y = 0; y < size; ++y) assert(column[4 * (y * size + 571)] == 8);
+  assert((readColor(lid, 4 * (3 * size + 975)) == Color{9, 255, 0, 255}));
+}
+
 void sharedEdge() {
   using namespace qcut::transitions::depth;
   const Frame red{255, 0, 0, 255}, blue{0, 0, 255, 255};
@@ -411,6 +430,7 @@ int main() {
   verifyDepth();
   craneReturnEdge();
   coplanarDepth();
+  shuttersRasterDepth();
   sharedEdge();
   snappedCoordinates();
   degenerateQuads();
