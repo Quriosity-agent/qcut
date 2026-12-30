@@ -2,6 +2,7 @@
 
 #include "camera-optics.hpp"
 #include "noise-sine.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::camera {
 struct Glitch {
@@ -49,7 +50,18 @@ struct Glitch {
     const float z = 1 / (10 - p.z * k * .01f);
     const float scale = Scene::extent * .5f;
     const float factor = 10 * k * z / std::tan(53.1f * pi / 360);
-    return {scale * (1 + p.x * factor), scale * (1 - p.y * factor), z, u, v, n};
+    // Rasterization starts from vertices on the 1/256 pixel grid.
+    const auto snap = [](float value) { return std::nearbyint(value * 256) / 256; };
+    return {snap(scale * (1 + p.x * factor)), snap(scale * (1 - p.y * factor)), z, u, v, n};
+  }
+
+  // Exact signed area on the vertex grid. A shared edge belongs to one triangle
+  // only (top-left rule), so a face diagonal leaves neither holes nor overlaps.
+  static float edge(const Vertex& a, const Vertex& b, float x, float y, float winding) {
+    const double sign = winding < 0 ? -1 : 1;
+    const double ex = sign * (double(b.x) - a.x), ey = sign * (double(b.y) - a.y);
+    const double area = ex * (double(y) - a.y) - ey * (double(x) - a.x);
+    return area == 0 && !(ey < 0 || (ey == 0 && ex > 0)) ? -1 : area;
   }
 
  public:
@@ -63,7 +75,7 @@ struct Glitch {
     int count = 0;
     auto add = [&](Vertex a, Vertex b, Vertex c) {
       const float d = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-      if (std::abs(d) > 1e-6f) tris[count++] = {a, b, c, 1 / d};
+      if (d != 0) tris[count++] = {a, b, c, 1 / d};
     };
     auto face = [&](Vec n, Vec h, Vec v) {
       const auto tl = vertex((n - h + v) * .5f, 0, 1);
@@ -93,11 +105,11 @@ struct Glitch {
       float z = 0;
       for (int i = 0; i < count; ++i) {
         const auto& [p, q, r, inv] = tris[i];
-        const float dx = x - p.x, dy = y - p.y;
-        const float b1 = (dx * (r.y - p.y) - dy * (r.x - p.x)) * inv;
-        const float b2 = (dy * (q.x - p.x) - dx * (q.y - p.y)) * inv;
+        const float side0 = edge(q, r, x, y, inv), side1 = edge(r, p, x, y, inv);
+        const float side2 = edge(p, q, x, y, inv);
+        if (side0 < 0 || side1 < 0 || side2 < 0) continue;
+        const float b1 = side1 * std::abs(inv), b2 = side2 * std::abs(inv);
         const float b0 = 1 - b1 - b2;
-        if (b0 < 0 || b1 < 0 || b2 < 0) continue;
         const float w0 = b0 * p.z, w1 = b1 * q.z, w2 = b2 * r.z;
         if (w0 + w1 + w2 <= z) continue;
         z = w0 + w1 + w2;
@@ -110,14 +122,18 @@ struct Glitch {
         const float yy = (1 - v - dx0 * .03f) * image.height;
         const float gain = 1 + scan * (.4f * s - .4f);
         const float alpha = 1 - .15f * smoothStep(-1, 1, s) * scan;
-        const auto ca = Scene::sample(image, a, xx, yy);
-        const auto cb = Scene::sample(image, b, xx, yy);
-        color = mixColor(ca, cb, mix);
-        // The transparent pass quantizes before the blend over opaque black.
-        for (int k = 0; k < 3; ++k)
-          color[k] = std::nearbyint(color[k] * gain * alpha) * alpha;
-        color[3] = 255 * (alpha * alpha * alpha + 1 - alpha);
+        const auto ca = rgba8::sampleBytesXY(image, a, xx, yy);
+        const auto cb = rgba8::sampleBytesXY(image, b, xx, yy);
+        auto src = mixColor(ca, cb, mix);
+        for (int k = 0; k < 3; ++k) src[k] *= gain;
+        src[3] = 255 * alpha;
+        // Every fragment that passes the depth test blends over the faces before it.
+        color = mixColor(color, src, alpha);
+        for (auto& channel : color) channel = rgba8::toByte(channel / 255);
       }
+      // The finished layer is multiplied by its stored alpha once more.
+      const float cover = color[3] / 255;
+      for (auto& channel : color) channel *= cover;
       return color;
     });
     projectSquare(image, buf, out);
