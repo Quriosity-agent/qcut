@@ -283,6 +283,7 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"flash-white",
 		"flash-black",
 		"wave-light",
+		"diagonal-scan",
 		"flash-strips",
 	]) {
 		const key = mediaPreviewKey({ id });
