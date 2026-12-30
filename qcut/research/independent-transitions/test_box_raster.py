@@ -71,6 +71,22 @@ void frames(Effect& effect) {
 }
 
 #ifdef QCUT_METAL_BOX
+template <class Track, class Layout>
+void verifyGridTrack(int frames, double duration, Layout layout) {
+  Track linear(frames), seek(frames);
+  for (int k = 1; k < frames; ++k) {
+    const double p = double(k) / frames;
+    const double ms = std::round(p * 1e6) * duration;
+    const auto boxes = layout(linear.at(p), ms);
+    if (k % 5 && k != frames - 1) continue;
+    const auto jumped = layout(seek.at(p), ms);
+    for (std::size_t i = 0; i < boxes.size(); ++i) {
+      assert(boxes[i].clip == jumped[i].clip);
+      if (i) assert(boxes[i - 1].clip[3][3] >= boxes[i].clip[3][3]);
+    }
+  }
+}
+
 void transforms() {
   using namespace qcut::transitions::camera;
   assert(depth::pagePhase(310, 0, 1400) < depth::pagePhase(310, 1, 1400));
@@ -81,6 +97,8 @@ void transforms() {
   assert(std::abs(pages[1].clip[2][0] - .8617866f) < 2e-6f);
 
   for (int frames : {48, 60, 120}) {
+    verifyGridTrack<CollapseTrack>(frames, .0018, collapseBoxes);
+    verifyGridTrack<VoxelTrack>(frames, .002, voxelBoxes);
     RebuildTrack linear(frames), seek(frames);
     GlassTrack spin(frames), jump(frames);
     for (int k = 1; k < frames; ++k) {
@@ -99,6 +117,14 @@ void transforms() {
       }
     }
   }
+  CollapseTrack collapse(0);
+  const auto peak = collapseBoxes(collapse.at(835. / 1800), 835);
+  assert(peak.size() == 27 && peak[0].uv[3] == 1.f / 3);
+  assert(peak[0].dispersion == 1.8f);
+  VoxelTrack voxel(0);
+  const auto half = voxelBoxes(voxel.at(.5), 1000);
+  assert(half.size() == 8 && half[0].uv[3] == .5f);
+  assert(half[0].amount == .5f && half[0].dispersion == 1);
   GlassTrack spin(48), isolated(0);
   for (double p : {.001, .505, .053, .822, .995}) {
     assert(spin.at(p).project({}, {}).clip == isolated.at(p).project({}, {}).clip);
@@ -133,6 +159,9 @@ void verifyGPU() {
   CameraEffect mosaic(129, 73, "camera-rebuild", 48);
   DepthEffect pages(129, 73, "book-unfold");
   CameraEffect glass(129, 73, "camera-glass-flip", 48);
+  CameraEffect collapse(129, 73, "camera-collapse", 48), voxel(129, 73, "camera-voxel", 48);
+  camera::CollapseTrack fall(48);
+  camera::VoxelTrack orbit(48);
   camera::GlassTrack spin(48);
   camera::RebuildTrack track(48);
   assert(!raster.render(image, a, b, direct, unfoldBoxes(1000), BoxRaster::Material::Glass));
@@ -153,6 +182,17 @@ void verifyGPU() {
     assert(actual == direct);
     if (p < .25) assert(actual[3] == 0);
     if (p == .5) assert(actual[3] == 255);
+
+    const auto tick = std::round(p * 1e6);
+    const auto pile = camera::collapseBoxes(fall.at(p), tick * .0018);
+    assert(raster.render(image, a, b, direct, pile, BoxRaster::Material::Collapse));
+    collapse.render(a, b, actual, p);
+    assert(actual == direct);
+    if (p == .5) assert(actual[3] == 0);
+    const auto cubes = camera::voxelBoxes(orbit.at(p), tick * .002);
+    assert(raster.render(image, a, b, direct, cubes, BoxRaster::Material::Voxel));
+    voxel.render(a, b, actual, p);
+    assert(actual == direct && actual[3] == 255);
   }
 }
 #endif
@@ -171,9 +211,12 @@ int main() {
   frames(unfold);
   CameraEffect glass(129, 73, "camera-glass-flip", 48);
   frames(glass);
+  CameraEffect collapse(129, 73, "camera-collapse", 48), voxel(129, 73, "camera-voxel", 48);
+  frames(collapse);
+  frames(voxel);
 #if defined(FAKE_GPU)
   // Endpoints and frames with translucent input never reach the opaque pipeline.
-  assert(depth::attempts == 9);
+  assert(depth::attempts == 15);
 #endif
 }
 """
@@ -198,7 +241,7 @@ class BoxRasterTests(unittest.TestCase):
             if metal and run.returncode == 77:
                 self.skipTest("Shared Metal textures unavailable")
             run.check_returncode()
-            self.assertEqual(len(run.stdout), 6 * 129 * 73 * 4)
+            self.assertEqual(len(run.stdout), 10 * 129 * 73 * 4)
             return run.stdout
 
     def test_clocks_seek_and_failed_gpu(self):
@@ -209,7 +252,7 @@ class BoxRasterTests(unittest.TestCase):
         result = self.probe(metal=True)
         cpu = self.probe()
         size = 129 * 73 * 4
-        for start in (size, 3 * size, 5 * size):
+        for start in range(size, len(result), 2 * size):
             self.assertEqual(result[start:start + size], cpu[start:start + size])
 
 
