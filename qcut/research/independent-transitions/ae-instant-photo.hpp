@@ -8,7 +8,10 @@
 #include "ae-gaussian.hpp"
 #include "ae-keyframes.hpp"
 #include "ae-light-grade.hpp"
+#include "ae-motion.hpp"
 #include "ae-vignette.hpp"
+#include "ae-window.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 class InstantPhoto {
@@ -97,30 +100,27 @@ class InstantPhoto {
       return p;
     });
     Vignette{{}, .6f, 0, .72f}.apply(s, image_, work_, .66f * tone);
+    const WindowMask border(s, 9);
     parallelPass(s, paper_, [&](float x, float y, size_t i) {
-      if (!rounded(s, {x / s.width, y / s.height}, 9)) return Color{};
       const float dx = std::abs(x / s.width - .5f), dy = std::abs(y / s.height - .5f + inset * 76 / 1440);
-      if (dx > .5f - .03f * inset || dy > .5f - .09f * inset) return Color{233, 233, 233, 255};
-      return readColor(work_, i);
+      const bool margin = dx > .5f - .03f * inset || dy > .5f - .09f * inset;
+      return border.apply(x, y, margin ? Color{233, 233, 233, 255} : readColor(work_, i));
     });
-  }
-
-  static bool rounded(const Sampler& s, UV point, float radius) {
-    const float r = std::min(s.width, s.height) * radius / 1080;
-    const float dx = std::max(0.f, r - s.width * std::min(point.u, 1 - point.u));
-    const float dy = std::max(0.f, r - s.height * std::min(point.v, 1 - point.v));
-    return dx * dx + dy * dy <= r * r;
   }
 
   void background(const Sampler& s, Pixels b, double t) {
     const float fade = 1 - ramp(t, 14, 29, {.73, 0, .66, 1});
     const float turn = 1 - ramp(t, 7, 29, {.81, 0, .66, 1});
     const float shift = 1 - ramp(t, 14, 29, {.63, 0, .66, 1});
-    adjustBrightness(s, b, image_, -.66f * fade);
+    const WindowMask border(s, 22 * fade);
+    parallelPass(s, back_, [&](float x, float y, size_t i) {
+      return border.apply(x, y, readColor(b, i));
+    });
+    adjustBrightness(s, back_, image_, -.66f * fade);
     Plane plane(s, {0, 68 * shift / 1440, 400 * shift / 1440, 28 * turn, 15 * turn, 6 * turn});
     parallelPass(s, back_, [&](float x, float y, size_t) {
       auto uv = plane.at(x - s.width * .5f, y - s.height * .5f);
-      return rounded(s, uv, 22 * fade) ? texture(s, image_, uv) : Color{};
+      return uv.inside() ? samplePlate(s, image_, uv) : Color{};
     });
     const float amount = std::clamp(29. - t, 0., 15.);
     if (amount > 0) {
@@ -142,22 +142,25 @@ class InstantPhoto {
     for (auto* buf : {&paper_, &image_, &back_, &work_, &spare_}) buf->resize(a.size());
     background(s, b, t);
     photograph(s, a, t, previous * 30);
+    const RasterGrid grid(s);
+    Shutter shutter;
+    shutter.taps = 10;
     auto now = shot(t), past = shot(t - 1);
     const auto at = [&](int i) { return Plane(s, now.advance(past, .66f * i / 5)); };
     std::array<Plane, 6> planes{at(0), at(1), at(2), at(3), at(4), at(5)};
     parallelPass(s, image_, [&](float x, float y, size_t i) {
-      const float u = x / s.width, v = y / s.height;
+      const auto seed = grid.seed(std::size_t(x), std::size_t(y), true);
       std::array<UV, 6> path;
       for (int j = 0; j < 6; ++j) path[j] = planes[j].at(x - .5f * s.width, y - .5f * s.height);
       Color sum{};
-      for (int j = 0; j < 10; ++j) {
-        const float a = 5 * (j / 9.f + jitter(j + u, j * (1 - v)) * .1f);
+      for (unsigned j = 0; j < shutter.taps; ++j) {
+        const float a = shutter.phase(seed, j);
         const int k = std::clamp(int(a), 0, 4);
         UV uv{std::lerp(path[k].u, path[k + 1].u, a - k), std::lerp(path[k].v, path[k + 1].v, a - k)};
-        if (uv.inside()) accumulate(sum, texture(s, paper_, uv));
+        if (uv.inside()) accumulate(sum, rgba8::texel(texture(s, paper_, uv)));
       }
-      for (auto& c : sum) c *= .1f;
-      return normal(readColor(back_, i), sum);
+      for (auto& c : sum) c *= 1.f / shutter.taps;
+      return normal(readColor(back_, i), quantize(sum));
     });
     const float exposure = 1.3f * (ramp(t, 7, 8, {.001, 0, .8, .21}) - ramp(t, 8, 15, {.001, 0, .34, .65}));
     glow_.apply(s, image_, out, exposure, .4431579f, 0, 500);
