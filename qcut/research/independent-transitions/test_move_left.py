@@ -8,6 +8,10 @@ import tempfile
 import unittest
 
 
+def opaque(rgba):
+    return bytes(255 if i % 4 == 3 else value for i, value in enumerate(rgba))
+
+
 class MoveLeftTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -201,6 +205,19 @@ class MoveLeftTests(unittest.TestCase):
 
     def test_shortest_windows_and_input_order(self):
         a, b = self.a.read_bytes(), self.b.read_bytes()
+        # Native lab bytes. Translucent inputs are composited, and the middle frame is opaque.
+        middle = bytes([66, 69, 73, 255, 78, 82, 85, 255, 73, 77, 79, 255, 86, 88, 92, 255])
+        self.assertEqual(self.invoke(), a + middle)
+        self.out.unlink()
+        self.a.write_bytes(b)
+        self.b.write_bytes(a + b)
+        middle = bytes([120, 123, 127, 255, 130, 133, 136, 255, 71, 75, 79, 255, 84, 88, 92, 255])
+        self.assertEqual(self.invoke(frames=3), b + middle + b)
+
+    def test_shortest_windows_move_opaque_pixels_unchanged(self):
+        a, b = opaque(self.a.read_bytes()), opaque(self.b.read_bytes())
+        self.a.write_bytes(a)
+        self.b.write_bytes(b)
         self.assertEqual(self.invoke(), a + a[8:] + b[:8])
         self.out.unlink()
         self.a.write_bytes(b)
@@ -210,8 +227,19 @@ class MoveLeftTests(unittest.TestCase):
     def test_half_texels_clamp_at_seam_and_interpolate_straight_alpha(self):
         a = bytes([0, 0, 0, 0, 10, 20, 30, 1, 110, 90, 120, 120])
         b = bytes([250, 20, 0, 0, 0, 10, 20, 255, 1, 2, 3, 4])
-        mid = bytes([60, 55, 75, 61, 250, 20, 0, 0, 125, 15, 10, 128])
+        # Native lab bytes, except the third: the CPU rounds 133.5 up to 134, native has 133.
+        mid = bytes([104, 97, 134, 255, 250, 20, 0, 255, 128, 25, 10, 255])
         row = bytes([2, 3, 4, 5]) * 3
+        self.a.write_bytes(a + row)
+        self.b.write_bytes(b + row)
+        self.assertEqual(self.invoke(width=3, height=2), a + row + mid + bytes([8, 12, 16, 255]) * 3)
+
+    def test_half_texels_of_opaque_inputs_clamp_at_seam_and_interpolate(self):
+        a = opaque([0, 0, 0, 0, 10, 20, 30, 0, 110, 90, 120, 0])
+        b = opaque([250, 20, 0, 0, 0, 10, 20, 0, 1, 2, 3, 0])
+        # A keeps the pixel centered on the seam and wraps it to its first column.
+        mid = opaque([60, 55, 75, 0, 0, 0, 0, 0, 125, 15, 10, 0])
+        row = opaque([2, 3, 4, 0]) * 3
         self.a.write_bytes(a + row)
         self.b.write_bytes(b + row)
         self.assertEqual(self.invoke(width=3, height=2), a + row + mid + row)
