@@ -146,7 +146,10 @@ function summarize({
 		});
 	}
 	return {
-		categories: [...categories.values()],
+		// The public library already offers the originals, so references lead.
+		categories: [...categories.values()].sort(
+			(left, right) => Number(right.restricted) - Number(left.restricted)
+		),
 		itemCount: index.items.length,
 	};
 }
@@ -267,6 +270,20 @@ export function createReleaseGallery({
 		throw new ReleaseGalleryError({ code: "locked" });
 	}
 
+	/** A failure from before the latest opening says nothing about it. */
+	function lockIfAccessIsLost({
+		error,
+		source,
+	}: {
+		error: unknown;
+		source: LoadedGallery;
+	}): void {
+		if (!(error instanceof ReleaseGalleryError) || loaded !== source) return;
+		if (error.code !== "signed-out" && error.code !== "denied") return;
+		isLocked = true;
+		loaded = undefined;
+	}
+
 	async function confirmAndLoad({
 		onProgress,
 	}: {
@@ -348,7 +365,12 @@ export function createReleaseGallery({
 			const job = withErrorCode({
 				fallback: "storage",
 				run: () => readItem({ item, onProgress, source }),
-			}).finally(() => running.delete(itemId));
+			})
+				.catch((error: unknown) => {
+					lockIfAccessIsLost({ error, source });
+					throw error;
+				})
+				.finally(() => running.delete(itemId));
 			running.set(itemId, job);
 			return job;
 		},
