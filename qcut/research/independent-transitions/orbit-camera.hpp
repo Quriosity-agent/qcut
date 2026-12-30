@@ -4,7 +4,7 @@
 
 namespace qcut::transitions::depth {
 
-enum class RotationPath { Direct, KeyedYaw };
+enum class RotationPath { Direct, KeyedYaw, KeyedPitch };
 
 class OrbitCamera {
   Vec scale_{1, 1, 1};
@@ -18,19 +18,19 @@ class OrbitCamera {
 
   static Vec unit(Vec v, float s) { return {v.x / s, v.y / s, v.z / s}; }
 
-  static void roundTripYaw(float& y, float& w) {
+  static void roundTripAngle(float& axis, float& w) {
 #ifdef __clang__
 #pragma clang fp contract(off)
 #endif
-    // A keyed yaw is read back in radians, then assigned through the degree setter.
-    float angle = std::atan2(2 * y * w, 1 - 2 * y * y);
+    // A keyed angle is read back in radians, then assigned through the degree setter.
+    float angle = std::atan2(2 * axis * w, 1 - 2 * axis * axis);
     if (angle < -.0001f) angle += 2 * pi;
     const float degrees = float(angle / std::numbers::pi * 180);
     const float half = degrees * (pi * (1.f / 360));
-    y = std::sin(half);
+    axis = std::sin(half);
     w = std::cos(half);
-    const float length = std::sqrt(y * y + w * w);
-    y /= length;
+    const float length = std::sqrt(axis * axis + w * w);
+    axis /= length;
     w /= length;
   }
 
@@ -51,7 +51,8 @@ class OrbitCamera {
     qy /= norm;
     qz /= norm;
     w /= norm;
-    if (path == RotationPath::KeyedYaw) roundTripYaw(qy, w);
+    if (path == RotationPath::KeyedYaw) roundTripAngle(qy, w);
+    if (path == RotationPath::KeyedPitch) roundTripAngle(qx, w);
     return {{1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qz * w), 2 * (qx * qz - qy * w)},
             {2 * (qx * qy - qz * w), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qx * w)},
             {2 * (qx * qz + qy * w), 2 * (qy * qz - qx * w), 1 - 2 * (qx * qx + qy * qy)}};
