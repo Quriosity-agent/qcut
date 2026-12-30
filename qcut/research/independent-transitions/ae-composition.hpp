@@ -7,6 +7,7 @@
 #include "ae-gaussian.hpp"
 #include "ae-composition-graph.hpp"
 #include "sampling-rgba8.hpp"
+#include <cstring>
 
 namespace qcut::transitions::ae {
 
@@ -25,6 +26,80 @@ class Composition {
   Pixels fetch(const MediaLayer& layer, double time) {
     auto& tex = textures_[layer.texture];
     return archive_.fetch(tex, layer.frame(time, int(tex.frames.size())));
+  }
+
+  // One output column or row of an upright plate and the texels its filter touches.
+  struct AxisTap {
+    float uv;
+    std::size_t first, last;
+  };
+
+  // Uses samplePlate's coordinate snapping, so a texel-centred tap has first == last.
+  template<class Map>
+  static std::vector<AxisTap> axisTaps(std::size_t count, std::size_t extent, Map map) {
+    std::vector<AxisTap> taps(count);
+    for (std::size_t i = 0; i < count; ++i) {
+      const float uv = map((i + .5f) / count);
+      const float at = std::nearbyint(uv * extent * 256) / 256 - .5f;
+      const float texel = std::min(float(extent - 1), std::max(0.f, at));
+      taps[i] = {uv, std::size_t(texel), std::size_t(std::ceil(texel))};
+    }
+    return taps;
+  }
+
+  // Composites one unfiltered RGBA8 texel. The two shortcuts are exact cases of normal().
+  static void placeTexel(Output out, std::size_t offset, const std::uint8_t* texel,
+                         float opacity, BlendMode blend) {
+    auto* target = out.data() + offset;
+    if (blend == BlendMode::Normal) {
+      if (texel[3] == 0) {
+        // Hidden layer RGB is dropped, and so is RGB below a transparent backing.
+        if (target[3] == 0) std::fill_n(target, 3, 0);
+        return;
+      }
+      if (texel[3] == 255 && opacity == 1) {
+        std::copy_n(texel, 4, target);
+        return;
+      }
+    }
+    storeColor(out, offset, composite(readColor(out, offset), readColor({texel, 4}, 0), opacity, blend));
+  }
+
+  void drawInput(Pixels source, Output out, float opacity, BlendMode blend) const {
+    parallelRows<16384>(image_, [&](std::size_t begin, std::size_t end) {
+      for (std::size_t i = begin * image_.width * 4; i < end * image_.width * 4; i += 4)
+        placeTexel(out, i, source.data() + i, opacity, blend);
+    });
+  }
+
+  // Without rotation u depends only on x and v only on y. Identical texels under the
+  // bilinear footprint filter to themselves; everything else still uses samplePlate.
+  void drawUpright(const Sampler& size, Pixels data, const LayerMapping& mapping, bool clip,
+                   Output out, float opacity, BlendMode blend) const {
+    const auto columns = axisTaps(image_.width, size.width, [&](float u) { return mapping.map(u, .5f).u; });
+    const auto rows = axisTaps(image_.height, size.height, [&](float v) { return mapping.map(.5f, v).v; });
+    parallelRows<16384>(image_, [&](std::size_t begin, std::size_t end) {
+      constexpr std::array<std::uint8_t, 4> clear{};
+      for (std::size_t y = begin; y < end; ++y) {
+        const auto* top = data.data() + rows[y].first * size.width * 4;
+        const auto* bottom = data.data() + rows[y].last * size.width * 4;
+        for (std::size_t x = 0; x < image_.width; ++x) {
+          const auto offset = (y * image_.width + x) * 4;
+          const UV uv{columns[x].uv, rows[y].uv};
+          if (clip && !uv.inside()) {
+            placeTexel(out, offset, clear.data(), opacity, blend);
+            continue;
+          }
+          const auto left = columns[x].first * 4, right = columns[x].last * 4;
+          const auto same = [&](const std::uint8_t* texel) { return std::memcmp(top + left, texel, 4) == 0; };
+          if (same(top + right) && same(bottom + left) && same(bottom + right)) {
+            placeTexel(out, offset, top + left, opacity, blend);
+          } else {
+            storeColor(out, offset, composite(readColor(out, offset), samplePlate(size, data, uv), opacity, blend));
+          }
+        }
+      }
+    });
   }
 
   void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time, bool isolated) {
@@ -74,6 +149,10 @@ class Composition {
     const bool paint = layer.source == "image", alpha = layer.matte.ends_with("alpha");
     const bool invert = layer.matte.starts_with("inverse-");
     const auto source = layer.source == "A" ? a : b;
+    if (!paint && layer.texture < 0 && filter.kind == LayerFilter::Kind::None) {
+      drawInput(source, out, opacity, layer.blend);
+      return;
+    }
     const auto circle = [&](float x, float y, std::size_t offset) {
       auto pixel = readColor(source, offset);
       const float d = std::hypot(x - cx, y - cy);
@@ -108,6 +187,11 @@ class Composition {
         for (auto& c : pixel) c = rgba8::toByte(c * opacity);
         return pixel;
       });
+      return;
+    }
+    if (paint && filter.kind == LayerFilter::Kind::None && !layer.motion && !mapping.split &&
+        mapping.rotation % 180 == 0 && layer.postScale == 1 && layer.unmultUpper == 0) {
+      drawUpright(*size, data, mapping, clip, out, opacity, layer.blend);
       return;
     }
     const auto textureAt = [&](float u, float v) {
