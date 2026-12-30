@@ -19,6 +19,7 @@ class GaussianBlur {
   float samples_;
   bool mirrorEncoded_, directional_, glow_ = false;
 
+ public:
   static float directionalSamples(float amount) {
     if (amount <= 10) return amount < 2.5f ? std::round(.8f * amount) : .8f * amount;
     if (amount <= 50) return (.7f * amount + 2) * .78f;
@@ -32,6 +33,7 @@ class GaussianBlur {
     return std::max(float(small), large * .5f) * amount / 1000;
   }
 
+ private:
   static float samples(float amount) {
     if (amount <= 30) return std::max(2.f, (.5f * amount + 2) * .78f);
     if (amount <= 100) return (.5f * amount + 10) * .66f;
