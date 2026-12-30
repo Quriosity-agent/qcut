@@ -106,6 +106,45 @@ void checkPairedPosition() {
   assert(track->at(.7).value() == moving);
 }
 
+void checkPairedOvershoot() {
+  constexpr ae::Easing ease{.71, 0, .29, 1};
+  constexpr ae::Easing low{1. / 3, -1, 2. / 3, -1}, high{1. / 3, 2, 2. / 3, 2};
+  using Key = ae::Segment<1>;
+  const std::array<Key, 4> x{Key{0, 1, {.25}, {.75}, low}, Key{1, 2, {.75}, {.25}, high, true},
+                             Key{2, 3, {.25}, {.75}, ease}, Key{3, 4, {.75}, {-.5}, high}};
+  const std::array<Key, 4> y{Key{0, 1, {.6}, {.2}, low}, Key{1, 2, {.2}, {.5}, high, true},
+                             Key{2, 3, {.5}, {.3}, ease}, Key{3, 4, {.3}, {.4}, high}};
+  const auto track = ae::pairedWindowCenter(x, y);
+  assert(track && std::abs(track->at(.25).value()[0] + .0234375) < 5e-4);
+  const auto steps = track->segments();
+  assert(!steps[0].path && !steps[1].path && steps[2].path && !steps[3].path);
+  const ae::Track<1> left(std::vector<Key>(x.begin(), x.end()));
+  const ae::Track<1> top(std::vector<Key>(y.begin(), y.end()));
+  for (int i = 0; i < 400; ++i) {
+    const auto point = track->at(i / 100.).value();
+    // Only the path departs from the scalar tracks, by less than 2e-5 of the travel.
+    const double slack = i / 100 == 2 ? 1e-5 : 1e-12;
+    assert(std::abs(point[0] - left.at(i / 100.).value()[0]) < slack &&
+           std::abs(point[1] - top.at(i / 100.).value()[0]) < slack);
+  }
+  // The path belongs to every curve whose sampled progress stays in range, whatever its
+  // handles: exact ones, ones with float noise and ones with a small but real overshoot.
+  for (int j = 0; j < 625; ++j) {
+    const double shift = std::array{0., 3e-7, 2e-3}[j % 3];
+    const double y1 = j / 25 * .125 - 1 - shift, y2 = j % 25 * .125 - 1 + shift;
+    const ae::Easing curve{1. / 3, y1, 2. / 3, y2};
+    double outside = 0;
+    for (int i = 0; i < 1024; ++i) {
+      const double progress = curve.sample((i + .5) / 1024);
+      outside = std::max({outside, -progress, progress - 1});
+    }
+    const std::array<Key, 1> across{Key{0, 1, {.25}, {.75}, curve}};
+    const std::array<Key, 1> down{Key{0, 1, {.6}, {.2}, curve}};
+    const auto pair = ae::pairedWindowCenter(across, down);
+    assert(pair && pair->segments()[0].path.has_value() == (outside < 1e-6));
+  }
+}
+
 void checkAspect(int width, int height, float expectedX, float expectedY) {
   Frame red(width * height * 4), blue(red.size()), out(red.size());
   for (std::size_t j = 0; j < red.size(); j += 4) {
@@ -138,6 +177,7 @@ int main() {
   checkGeometry();
   checkRotatedEdge();
   checkPairedPosition();
+  checkPairedOvershoot();
   checkAspect(320, 180, .17578f, .80556f);
   checkAspect(240, 180, .17969f, .80938f);
   checkAspect(256, 256, .18359f, .81641f);
