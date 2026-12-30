@@ -54,6 +54,7 @@ inline Scene spring(Pixels a, Pixels b, float ms) {
 
 inline Scene steps(Pixels a, Pixels b, float ms) {
   Scene scene({0, 0, 10}, Composite::Straight, 0);
+  scene.useSnappedFilteredMix();
   scene.add(b, {0, 0, -.1f}, X * 5, Y * 5);
   constexpr int delays[] = {200, 400, 400, 600};
   for (int r = 0; r < 4; r++)
@@ -70,6 +71,7 @@ inline Scene steps(Pixels a, Pixels b, float ms) {
 inline Scene pivot(Pixels a, float ms) {
   const float d = ms <= 400 ? quad(phaseAt(ms, 50, 350)) : 1 - quad(phaseAt(ms, 400, 350));
   Scene scene({0, 0, 15 + 4 * d}, Composite::Replace, 0);
+  scene.useSnappedFilteredMix();
   // The original quaternion to Euler conversion locks pitch near a quarter turn.
   const float pitch = quad(phaseAt(ms, 50, 266.7)) * pi * .5f;
   const float yaw = quad(phaseAt(ms, 316.7, 266.7)) * pi * .5f;
@@ -129,6 +131,7 @@ inline Scene orbit(Pixels a, double ms) {
 
 inline Scene fly(Pixels a, double ms) {
   Scene scene({0, 0, 8}, Composite::Straight, 0);
+  scene.useSnappedFilteredMix();
   constexpr int order[16] = {12, 4, 10, 13, 5, 0, 1, 6, 7, 2, 3, 8, 14, 9, 11, 15};
   struct Patch {
     Vec pos;
@@ -162,6 +165,7 @@ inline Scene fly(Pixels a, double ms) {
 
 inline Scene slices(Pixels a, Pixels b, float ms) {
   Scene scene({0, 0, 10}, Composite::Replace);
+  scene.useSnappedFilteredMix();
   for (int i = 0; i < 10; i++) {
     const float y = quad(progress(ms, i % 2 ? 2000 : 1000, 3000)) * 10;
     scene.add(a, {i - 4.5f, y, 0}, X * .5f, Y * 5, .1f, i * .1f);
@@ -189,6 +193,7 @@ inline float circular(float t) {
 inline Scene blinds(Pixels a, float ms) {
   const float d = ms <= 1000 ? sine(ranked(ms, 50, 950, 7)) : 1 - sine(progress(ms, 1000, 950));
   Scene scene({0, d * 1.2f, 10 - d * 1.2f}, Composite::Replace);
+  scene.useSnappedFilteredMix();
   for (int i = 0; i < 5; ++i) {
     const float angle = 2 * pi * circular(ranked(ms, 50 + 120 * i, 600, 5 - i + (i < 2)));
     scene.add(a, {0, 4 - 2.f * i, 0}, X * 5, Y.pitch(angle), 1, 0, sine(ranked(ms, 200, 1200, 4)),
@@ -236,10 +241,12 @@ inline Vec foldedAxis(Vec axis, float pitch, float roll, float t) {
 
 inline Scene crane(Pixels a, float ms) {
   const float lift = ms <= 600 ? sine(phaseAt(ms, 200, 400)) : 1 - sine(phaseAt(ms, 1400, 400));
-  Vec eye{0, 6 * lift, 10 + 6 * lift};
+  // Fuse explicitly, in the order of clang's default contraction on ARM. One
+  // rounding step in the eye can move an entire panel edge to the next row.
+  Vec eye{0, 6 * lift, std::fma(6.f, lift, 10.f)};
   // Recover the vertical offset from the camera half-angle. Subpixel
   // differences at shallow pitches can change an entire snapped panel edge.
-  const float distance = std::sqrt(eye.dot(eye));
+  const float distance = std::sqrt(std::fma(eye.z, eye.z, eye.y * eye.y));
   const float halfPitch = std::acos(std::sqrt(.5f * (1 + eye.z / distance)));
   eye.y = distance * std::sin(2 * halfPitch);
   Scene scene(eye, Composite::Straight, 0);
