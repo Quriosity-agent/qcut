@@ -224,7 +224,7 @@ class CameraEffect {
     const float time = ms * .005f;
     const float amplitude = std::sin(time * 20) * 255;
     auto sample = [&](Pixels src, float u, float v) {
-      return depth::Scene::sample(image_, src, u * image_.width, v * image_.height);
+      return scene.texture(image_, src, u * image_.width, v * image_.height);
     };
     const float flash = ms <= 310 ? camera::quintic(camera::ranked(ms, 200, 100, 2))
                                   : 1 - camera::quintic(depth::progress(ms, 300, 100));
