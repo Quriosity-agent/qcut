@@ -14,6 +14,8 @@ bool renderMoveRightMetal(const Sampler& grid, Pixels a, Pixels b, Output out, f
 #ifdef QCUT_METAL_MOTION_SWEEP
 bool renderVerticalMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t, int dy);
 bool renderSweepMetal(const Sampler& grid, Pixels src, Output out, float t, int dx, int dy);
+// Bottom-up coordinate of every row, exactly as renderVerticalMetal interpolates it.
+bool metalPushRows(std::span<float> rows, std::size_t width);
 #endif
 
 inline float quinticProgress(float t) {
@@ -50,6 +52,28 @@ class AxisMotion {
   std::vector<std::uint8_t> intermediate_;
   std::vector<std::uint8_t> blurred_;
   HorizontalRaster raster_{frame_.width, frame_.height};
+  std::vector<float> rows_;
+
+  // A row centered on the seam of a vertical push goes to either image, because interpolation rounds
+  // it differently in every viewport. When Metal declines a frame, decide it like the motion shader,
+  // from measured coordinates. Without them the seam stays where the CPU path puts it.
+  float verticalSeam([[maybe_unused]] float t, float seam) {
+#ifdef QCUT_METAL_MOTION_SWEEP
+    if (rows_.empty()) {
+      rows_.resize(frame_.height);
+      if (!metalPushRows(rows_, frame_.width)) rows_.clear();
+    }
+    if (!rows_.empty()) {
+      const float s = std::min(t, 1.f - t), square = s * s;
+      const float quartic = 16.f * square * square;
+      const float eased = t < 0.5f ? quartic * s : std::fma(-quartic, s, 1.f);
+      const float cut = recipe_->offset > 0 ? eased : 1.f - eased;
+      const auto below = std::find_if(rows_.begin(), rows_.end(), [&](float v) { return v < cut; });
+      return float(below - rows_.begin()) / frame_.height;
+    }
+#endif
+    return seam;
+  }
 
   void slide(Pixels a, Pixels b, Output output, float progress) {
     const bool horizontal = recipe_->horizontal;
@@ -58,7 +82,8 @@ class AxisMotion {
     if (horizontal && !wipe && renderMoveRightMetal(frame_, a, b, output, progress)) return;
 #endif
     const float p = wipe ? progress : quinticProgress(progress);
-    const float seam = recipe_->offset > 0 ? 1.f - p : p;
+    float seam = recipe_->offset > 0 ? 1.f - p : p;
+    if (!horizontal && !wipe) seam = verticalSeam(progress, seam);
     for (std::size_t y = 0; y < frame_.height; ++y) {
       const float v = (y + 0.5f) / frame_.height;
       for (std::size_t x = 0; x < frame_.width; ++x) {
