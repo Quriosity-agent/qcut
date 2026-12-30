@@ -284,6 +284,8 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	for (const [id, previous] of [
 		["camera-rebuild", "orbit-depth-v1"],
 		["camera-poly-cube", "prism-light-v1"],
+		["camera-saw-glitch", "face-coverage-v1"],
+		["wave-slide-right", "streak-sampling-v1"],
 	]) {
 		expect(mediaPreviewKey({ id })).not.toEqual([id, previous]);
 	}
