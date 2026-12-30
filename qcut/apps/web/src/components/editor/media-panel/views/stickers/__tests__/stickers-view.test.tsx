@@ -5,12 +5,15 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import type { StickerLabReleaseAPI } from "@qcut/platform-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createReleaseBridge } from "@/lib/stickers/__tests__/fixtures/sticker-lab-release";
 import {
 	STICKER_CATEGORIES,
 	STICKER_CATEGORY_MINIMUM_SIZE,
 } from "@/lib/stickers/sticker-catalog";
 import { useAssetLibraryStore } from "@/stores/asset-library-store";
+import { useStickerLabReleaseStore } from "@/stores/sticker-lab-release-store";
 import { useStickerPackStore } from "@/stores/sticker-pack-store";
 import { useStickersStore } from "@/stores/stickers-store";
 import { StickersView } from "../stickers-view";
@@ -92,6 +95,27 @@ const stickerSelectMocks = vi.hoisted(() => ({
 	upload: vi.fn(),
 }));
 
+const releaseMock = vi.hoisted(() => ({
+	current: null as StickerLabReleaseAPI | null,
+}));
+
+vi.mock("@/lib/stickers/sticker-lab-release", async (importOriginal) => {
+	const actual =
+		await importOriginal<typeof import("@/lib/stickers/sticker-lab-release")>();
+	return { ...actual, getStickerLabRelease: () => releaseMock.current };
+});
+
+vi.mock("@/stores/project-store", () => {
+	const projectState = { activeProject: { id: "project-stickers" } };
+	return {
+		useProjectStore: Object.assign(
+			(selector: (state: typeof projectState) => unknown) =>
+				selector(projectState),
+			{ getState: () => projectState }
+		),
+	};
+});
+
 vi.mock("../hooks/use-local-sticker-catalog", () => ({
 	useLocalStickerCatalog: () => localCatalogMock.current,
 }));
@@ -151,6 +175,8 @@ describe("StickersView", () => {
 		stickerSelectMocks.select.mockReset();
 		stickerSelectMocks.upload.mockReset();
 		stickerSelectMocks.upload.mockResolvedValue("local-media-id");
+		releaseMock.current = null;
+		useStickerLabReleaseStore.setState({ isConfigured: false, jobs: {} });
 		useAssetLibraryStore.getState().resetLibrary();
 		useStickerPackStore.getState().resetPacks();
 		useStickersStore.setState({
@@ -378,6 +404,78 @@ describe("StickersView", () => {
 		} finally {
 			localCatalogMock.current.privateCatalogs = privateCatalogs;
 		}
+	});
+
+	it("hides the internal gallery unless this desktop version has one", async () => {
+		const { release } = createReleaseBridge();
+		release.isConfigured.mockResolvedValue(false);
+		releaseMock.current = release;
+		render(<StickersView />);
+
+		await waitFor(() => expect(release.isConfigured).toHaveBeenCalled());
+		expect(screen.queryByRole("button", { name: "内部贴纸库" })).toBeNull();
+	});
+
+	it("keeps the internal gallery in view above the library", async () => {
+		const { release } = createReleaseBridge();
+		releaseMock.current = release;
+		render(<StickersView />);
+		const sidebar = within(screen.getByTestId("sticker-sidebar"));
+		const entry = await sidebar.findByRole("button", { name: "内部贴纸库" });
+
+		const names = sidebar
+			.getAllByRole("button")
+			.slice(0, 4)
+			.map((button) => button.textContent);
+		expect(names).toEqual(["收藏", "最近", "内部贴纸库", "贴纸库"]);
+		expect(release.open).not.toHaveBeenCalled();
+
+		// The first category opens, and a second click only folds the list.
+		fireEvent.click(entry);
+		const first = await sidebar.findByRole("button", {
+			name: "测试箭头，2 个贴纸",
+		});
+		expect(first).toHaveAttribute("aria-pressed", "true");
+		fireEvent.click(entry);
+		expect(entry).toHaveAttribute("aria-expanded", "false");
+		expect(sidebar.queryByRole("region", { name: "内部参考" })).toBeNull();
+		expect(screen.getByTestId("sticker-release-grid")).toBeInTheDocument();
+
+		// Leaving closes it, so coming back confirms access again.
+		fireEvent.click(sidebar.getByRole("button", { name: "贴纸库" }));
+		expect(screen.queryByTestId("sticker-release-gallery")).toBeNull();
+		fireEvent.click(entry);
+		expect(
+			await screen.findByTestId("sticker-release-grid")
+		).toBeInTheDocument();
+		expect(release.open).toHaveBeenCalledTimes(2);
+	});
+
+	it("adds an internal reference through the existing upload", async () => {
+		releaseMock.current = createReleaseBridge().release;
+		render(<StickersView />);
+		fireEvent.click(await screen.findByRole("button", { name: "内部贴纸库" }));
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "添加测试贴纸 101到时间线" })
+		);
+
+		await waitFor(() => expect(stickerSelectMocks.upload).toHaveBeenCalled());
+		expect(stickerSelectMocks.upload.mock.calls).toEqual([
+			[
+				{
+					file: expect.any(File),
+					metadata: {
+						referenceOnly: true,
+						usage: "internal-reference-only",
+						redistribution: "prohibited",
+						batchId: "test-batch-7",
+						itemId: "101",
+						checksumSha256: "a".repeat(64),
+					},
+				},
+			],
+		]);
 	});
 
 	it("surfaces a failed local reference upload as a retryable card error", async () => {
