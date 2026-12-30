@@ -119,21 +119,23 @@ export const useStickerLabReleaseStore = create<StickerLabReleaseState>()(
 		let listing = 0;
 
 		/** Ends the visit. Only stickers still on their way are remembered. */
-		const leave = (next: { status: "closed" | "locked" }) => {
+		const leave = ({
+			failure,
+			status,
+		}: Pick<StickerLabReleaseState, "failure" | "status">) => {
 			visit += 1;
 			const running = Object.entries(get().jobs).filter(([, job]) =>
 				isRunning({ job })
 			);
 			set({
 				...EMPTY_GALLERY,
-				...next,
+				failure,
+				status,
 				jobs: Object.fromEntries(running),
 			});
 		};
-		const lock = ({ code, detail }: StickerLabReleaseFailure) => {
-			leave({ status: "locked" });
-			set({ failure: { code, detail } });
-		};
+		const lock = ({ code, detail }: StickerLabReleaseFailure) =>
+			leave({ status: "locked", failure: { code, detail } });
 		const setJob = ({
 			itemId,
 			job,
@@ -192,7 +194,7 @@ export const useStickerLabReleaseStore = create<StickerLabReleaseState>()(
 				if (first) await get().selectCategory({ categoryId: first.id });
 			},
 
-			close: () => leave({ status: "closed" }),
+			close: () => leave({ status: "closed", failure: null }),
 
 			selectCategory: async ({ categoryId }) => {
 				if (get().status !== "open") return;
