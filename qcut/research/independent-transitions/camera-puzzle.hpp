@@ -1,6 +1,7 @@
 #pragma once
 
 #include "camera-optics.hpp"
+#include <limits>
 #ifdef QCUT_METAL_BOX
 #include "box-raster.hpp"
 #include "orbit-camera.hpp"
@@ -9,10 +10,26 @@
 namespace qcut::transitions::camera {
 // Keep the reverse faces of individual tiles visible from inside the tunnel.
 inline void tileBox(Scene& scene, Pixels a, Vec pos, Vec dx, Vec dy, Vec dz, float uvSize,
-                    int col, int row, float fade) {
+                    int col, int row, float fade,
+                    float nearZ = std::numeric_limits<float>::infinity()) {
   auto add = [&](Vec d, Vec u, Vec v) {
     scene.add(a, pos + d, u, v, uvSize, col * uvSize, fade, true, uvSize, row * uvSize);
   };
+  if (pos.z + dz.z > nearZ) {
+    // The GPU clips at the near plane before it snaps corners to the raster.
+    // An unclipped wall loses that snap and leaves holes along shared corners.
+    const float kept = (nearZ - pos.z + dz.z) / (2 * dz.z);
+    if (kept <= 0) return;
+    const Vec half = dz * kept, center = pos - dz + half;
+    const float cut = uvSize * kept, rest = uvSize - cut;
+    const float u = col * uvSize, v = row * uvSize;
+    scene.add(a, center + dx, half * -1, dy, cut, u + rest, fade, true, uvSize, v);
+    scene.add(a, center - dx, half, dy, cut, u, fade, true, uvSize, v);
+    scene.add(a, center - dy, dx, half, uvSize, u, fade, true, cut, v + rest);
+    scene.add(a, center + dy, dx, half * -1, uvSize, u, fade, true, cut, v);
+    add(dz * -1, dx * -1, dy);
+    return;
+  }
   add(dx, dz * -1, dy);
   add(dx * -1, dz, dy);
   add(dy * -1, dx, dz);
@@ -29,6 +46,7 @@ inline float tunnelPath(double t) {
 
 inline Scene tunnel(Pixels a, Pixels b, double ms) {
   Scene scene({0, 0, 10}, Composite::Premultiplied, 255, false, 1200);
+  constexpr float nearZ = 10 - .1f;
   struct Tile {
     int x, y;
     double delay;
@@ -54,7 +72,7 @@ inline Scene tunnel(Pixels a, Pixels b, double ms) {
     for (const auto& [x, y, delay, z] : order) {
       const Vec pos{x - 4.5f, y - 4.5f, z};
       const Vec sx = X * .5f, sy = Y * .5f, sz = Z * (layer ? 25 : 5);
-      tileBox(scene, layer ? b : a, pos, sx, sy, sz, .1f, x, 9 - y, 1);
+      tileBox(scene, layer ? b : a, pos, sx, sy, sz, .1f, x, 9 - y, 1, nearZ);
     }
   }
   return scene;
