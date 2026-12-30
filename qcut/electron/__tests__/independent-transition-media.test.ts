@@ -275,6 +275,7 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"camera-slices",
 		"camera-fly",
 		"camera-steps",
+		"camera-shutters",
 		"soft-memory",
 		"wave-slide-right",
 		"pearl-blur",
@@ -283,6 +284,7 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"vertical-lines",
 		"glitch",
 		"light-rays",
+		"strong-rays",
 		"lua-grand-disc",
 		"exposure-white",
 		"flash-white",
@@ -305,6 +307,8 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		["camera-poly-cube", "prism-light-v1"],
 		["camera-saw-glitch", "face-coverage-v1"],
 		["wave-slide-right", "streak-sampling-v1"],
+		["move-up", "motion-pass-v1"],
+		["move-down", "motion-pass-v1"],
 	]) {
 		expect(mediaPreviewKey({ id })).not.toEqual([id, previous]);
 	}
