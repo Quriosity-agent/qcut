@@ -18,10 +18,10 @@ import { StickerReleaseCard } from "./sticker-release-card";
 function OpeningNotice({ percent }: { percent: number | null }) {
 	return (
 		<div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-xs text-muted-foreground">
-			<p className="flex items-center gap-2" role="status">
+			<output className="flex items-center gap-2">
 				<Loader2 className="size-4 animate-spin" aria-hidden="true" />
 				{percent === null ? "正在确认访问权限" : "正在载入贴纸目录"}
-			</p>
+			</output>
 			{percent !== null && (
 				<div className="flex w-full max-w-40 items-center gap-2">
 					<Progress value={percent} className="h-1" aria-label="目录载入进度" />
@@ -124,13 +124,10 @@ function CategoryGrid({
 						))}
 					</div>
 				) : (
-					<div
-						className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground"
-						role="status"
-					>
+					<output className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
 						<Loader2 className="size-4 animate-spin" aria-hidden="true" />
 						正在载入分类
-					</div>
+					</output>
 				)}
 			</div>
 		</>
