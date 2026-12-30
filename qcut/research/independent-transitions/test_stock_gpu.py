@@ -423,10 +423,29 @@ void pushSeeks() {
   }
 }
 
+// At these times a double puts the seam of move-left exactly on a column center. The native clock
+// counts whole microseconds, and there the seam lies just left of that center, so B owns the column.
+// Worked out with exact fractions. The Metal build puts the same question to the real pass.
+void seamColumns() {
+  struct Seam {
+    int width, column;
+    double time;
+  };
+  for (const auto& [w, column, t] : {Seam{33, 6, .58499255591617705},
+                                     Seam{221, 114, .49632650742935408},
+                                     Seam{355, 168, .5051765033301101}}) {
+    Frame a(w * 4, 255), b(a), out(a);
+    for (int x = 0; x < w; ++x) b[4 * x] = 0;
+    MoveLeft(w, 1).render(a, b, out, t);
+    for (int x = 0; x < w; ++x) assert(out[4 * x] == (x < column ? 255 : 0));
+  }
+}
+
 void horizontalPushes() {
   nativePushes();
   alphaPairs();
   pushSeeks();
+  seamColumns();
 }
 
 void irisEdge(int w, int h, double progress, int x, int y) {
