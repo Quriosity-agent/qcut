@@ -132,6 +132,12 @@ void fractionalCameraSamples() {
   };
   checkSums("camera-panel-slice", 22, {450188, 563884, 398633}, 60);
   checkSums("camera-poly-cube", 37, {1500155, 1492548, 2144831}, 160);
+  // Both plates are visible here. Rounding each picture to a whole byte before the material
+  // mixes them moves at least one of these sums by more than a thousand.
+  checkSums("camera-pivot", 36, {2024114, 1971922, 2800878}, 200);
+  checkSums("camera-blinds", 31, {2626893, 2592220, 3865434}, 200);
+  checkSums("camera-fly", 13, {1900341, 2117128, 1203318}, 200);
+  checkSums("camera-steps", 21, {2876893, 2237466, 2224217}, 200);
   // The displacement noise leaves a larger remainder without the GPU's sine.
   checkSums("camera-ripple", 24, {3511193, 3264586, 3992921}, 500);
 }
@@ -262,6 +268,102 @@ void sharedEdge() {
   assert(draw(1) == draw(-1));
 }
 
+// A corner of a plate as seen from z = 10: window position in 1/256 pixel steps, and depth.
+struct Corner {
+  static constexpr double half = 128 * camera::Scene::extent;
+  static inline const double focal = half / std::tan(53.1 * std::numbers::pi / 360);
+  double x, y, depth;
+  camera::Vec world() const {
+    const double scale = depth / focal;
+    return {float((x - half) * scale), float((half - y) * scale), float(10 - depth)};
+  }
+};
+
+// Pixels drawn on a clear square, and how many of them the material marked red.
+std::array<int, 2> tally(const Frame& square) {
+  std::array<int, 2> count{};
+  for (std::size_t i = 0; i < square.size(); i += 4) {
+    count[0] += square[i + 3] != 0;
+    count[1] += square[i] != 0;
+  }
+  return count;
+}
+
+// Draws a plate and leads the picture coordinates of each pixel back to the window, the way
+// a GPU interpolates them: between corners rounded to whole steps, in two triangles that meet
+// on the diagonal from the top right to the bottom left. Counts the pixels drawn, and those
+// that arrive at their own center.
+std::array<int, 2> retrace(Corner tl, Corner tr, Corner bl, bool snapped = true) {
+  using namespace qcut::transitions::depth;
+  const double depth = tr.depth + bl.depth - tl.depth;
+  auto fourth = [&](double Corner::*k) {
+    auto offset = [&](const Corner& c) { return (c.*k - Corner::half) * c.depth; };
+    return Corner::half + (offset(tr) + offset(bl) - offset(tl)) / depth;
+  };
+  const Corner corners[] = {tl, tr, {fourth(&Corner::x), fourth(&Corner::y), depth}, bl};
+  const auto p = tl.world(), q = tr.world(), r = bl.world();
+  const Frame photo(4);
+  Scene scene({0, 0, 10}, Composite::Replace, 0);
+  if (snapped) scene.useSnappedFilteredMix();
+  scene.add(photo, (q + r) * .5f, (q - p) * .5f, (p - r) * .5f, 1, 0, 1, true);
+  Frame square;
+  scene.drawSquare(square, true, [&](const Face&, double u, double v) {
+    const double share[] = {std::max(0., 1 - u - v), std::min(u, 1 - v), std::max(0., u + v - 1),
+                            std::min(v, 1 - u)};
+    double x = 0, y = 0, sum = 0;
+    for (int i = 0; i < 4; ++i) {
+      const double k = share[i] * corners[i].depth;
+      x += k * std::round(corners[i].x), y += k * std::round(corners[i].y), sum += k;
+    }
+    auto centered = [&](double s) { return std::abs(std::remainder(s / sum - 128, 256)) < .2; };
+    return Color{centered(x) && centered(y) ? 255.f : 0.f, 0, 0, 255};
+  });
+  return tally(square);
+}
+
+void snappedCoordinates() {
+  // Plates turned about either axis. The near and the far edge lie .4 of a step past the
+  // grid, so on the exact ray, as without the opt-in, every pixel misses its center by .4.
+  const Corner turned[][3] = {
+      {{20011.4, 47072, 8}, {230023.4, 83072, 14}, {20011.4, 215072, 8}},
+      {{47072, 20011.4, 8}, {215072, 20011.4, 8}, {83072, 230023.4, 14}},
+  };
+  for (const auto& [tl, tr, bl] : turned) {
+    const auto [drawn, centered] = retrace(tl, tr, bl);
+    assert(drawn > 300000 && centered == drawn);
+    assert((retrace(tl, tr, bl, false) == std::array{drawn, 0}));
+  }
+  // A rolled square. Its corners round so that the middles of the two diagonals end up half
+  // a step apart, which tells them from each other.
+  const auto [drawn, centered] =
+      retrace({90000.3, 30000.3, 8}, {190000.7, 90000.9, 8}, {29999.7, 130000.7, 8});
+  assert(drawn > 200000 && centered == drawn);
+}
+
+void degenerateQuads() {
+  using namespace qcut::transitions::depth;
+  // Squares seen nearly edge-on, along a row of pixel centers. Rounding pushes the far corner
+  // across the line between the left and the right one, so only the near triangle keeps its
+  // winding. It alone must supply the coordinates, whichever half of the picture it shows.
+  constexpr double middle = Corner::half, row = middle + 128;
+  const double reach = 6.5 / 8 * Corner::focal;
+  const Corner left{middle - reach, row + .6, 8}, right{middle + reach, row + 1.6, 8};
+  for (const Corner& tip : {Corner{middle, row - 1.8, 1.5}, Corner{middle, row + 1.4, 14.5}}) {
+    for (bool mirrored : {false, true}) {
+      const auto [drawn, centered] = retrace(tip, mirrored ? left : right, mirrored ? right : left);
+      assert(drawn > 500 && centered == drawn);
+    }
+  }
+
+  // A plate that rounds to a single point covers nothing, not its whole tile.
+  const Frame photo(4);
+  Scene point({0, 0, 10}, Composite::Replace, 0);
+  point.add(photo, {0, 0, -990}, X * 1e-4f, Y * 1e-4f);
+  Frame square;
+  point.drawSquare(square, true, [](const Face&, float, float) { return Color{255, 0, 0, 255}; });
+  assert((tally(square) == std::array{0, 0}));
+}
+
 void mixedBlending() {
   using namespace qcut::transitions::depth;
   for (bool multi : {false, true}) {
@@ -310,6 +412,8 @@ int main() {
   craneReturnEdge();
   coplanarDepth();
   sharedEdge();
+  snappedCoordinates();
+  degenerateQuads();
   assert(camera::phaseAt(210, 200, 400) == 0);
   assert(camera::phaseAt(211, 200, 400) == 11. / 400);
   assert(camera::ranked(210, 200, 400, 25) == 3. / 400);
