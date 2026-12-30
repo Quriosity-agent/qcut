@@ -1,4 +1,4 @@
-"""The horizontal pushes keep the bytes they had when they composited their inputs with AEInputs."""
+"""The horizontal pushes and AEInputs give the bytes of a scalar composite written out here."""
 
 import os
 from pathlib import Path
@@ -36,12 +36,56 @@ bool qcut::transitions::renderMoveRightMetal(const Sampler&, Pixels, Pixels, Out
 }
 #endif
 
-// Both pushes as they were with AEInputs. This pins the CPU's bytes. It does not claim that the
-// native pass gives a column centered on the seam to the same image.
+// One byte over another, rounded and clamped. Like the rest of the reference, this shares no code
+// with AEInputs. Otherwise a mistake there would change both sides of a comparison.
+int byteOver(int front, int back, int alpha) {
+  return std::min(255, front + (back * (255 - alpha) + 127) / 255);
+}
+
+struct Expected {
+  Frame a, b, backing;
+  bool opaque = true;
+};
+
+// The bridge draws A over A, then B over that. Each input is drawn over the resulting backing.
+Expected expectedInputs(Pixels a, Pixels b) {
+  Expected e{Frame(a.size()), Frame(a.size()), Frame(a.size())};
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    const int x = a[i], y = b[i], alphaA = a[i | 3], alphaB = b[i | 3];
+    const int backing = byteOver(y, byteOver(x, x, alphaA), alphaB);
+    e.a[i] = byteOver(x, backing, alphaA);
+    e.b[i] = byteOver(y, backing, alphaB);
+    e.backing[i] = backing;
+    e.opaque &= alphaA == 255 && alphaB == 255;
+  }
+  return e;
+}
+
+void checkInputs(AEInputs& inputs, const Frame& a, const Frame& b) {
+  const Expected expected = expectedInputs(a, b);
+  assert((AEInputs::opaque(a) && AEInputs::opaque(b)) == expected.opaque);
+  Pixels overA = a, overB = b;
+  const bool kept = inputs.prepare(overA, overB);
+  assert(kept == expected.opaque);
+  assert(!kept || (overA.data() == a.data() && overB.data() == b.data()));
+  assert(std::equal(overA.begin(), overA.end(), expected.a.begin(), expected.a.end()));
+  assert(std::equal(overB.begin(), overB.end(), expected.b.begin(), expected.b.end()));
+  Frame apart(a.size(), 17), inA = a, inB = b;
+  AEInputs::drawBacking(a, b, apart);
+  assert(apart == expected.backing);
+  AEInputs::drawBacking(inA, b, inA);
+  assert(inA == expected.backing);
+  AEInputs::drawBacking(a, inB, inB);
+  assert(inB == expected.backing);
+}
+
+// Both pushes, drawn from the scalar composite. This pins the CPU's bytes. It does not claim that
+// the native pass gives a column centered on the seam to the same image.
 Frame before(Pixels a, Pixels b, int w, int h, double t, bool left) {
   if (t == 0 || t == 1) return t == 0 ? Frame(a.begin(), a.end()) : Frame(b.begin(), b.end());
-  AEInputs inputs;
-  inputs.prepare(a, b);
+  const Expected composite = expectedInputs(a, b);
+  a = composite.a;
+  b = composite.b;
   Frame out(a.size(), 255);
   const auto copy = [&](Pixels image, int x, int texel) {
     for (int y = 0; y < h; ++y)
@@ -97,12 +141,14 @@ int main() {
     return f;
   };
   // Sizes grow and shrink again. One object draws every kind of input, in any order of times.
+  AEInputs inputs;
   for (const auto& [w, h] : {std::pair{1, 1}, {3, 2}, {17, 9}, {33, 6}, {1, 40}, {256, 144},
                              {641, 1}, {31, 31}, {16, 3}, {2, 1}}) {
     MoveLeft left(w, h);
     AxisMotion right(w, h, "move-right");
     for (int frame = 0; frame < 150; ++frame) {
       const Frame a = image(w, h, noise() % 5), b = image(w, h, noise() % 5);
+      checkInputs(inputs, a, b);
       for (const bool leftward : {true, false}) {
         double t = noise() % 25 / 24.;
         if (frame % 2) {  // The seam runs through the center of a column.
@@ -133,11 +179,37 @@ int main() {
   assert(out == before(a, b, 256, 256, 1e-6, true));
   AxisMotion(256, 256, "move-right").render(a, b, out, 1e-6);
   assert(out == before(a, b, 256, 256, 1e-6, false));
+  // The same for AEInputs, then black over an opaque A: every color of A times every alpha of B.
+  checkInputs(inputs, a, b);
+  for (int i = 0; i < 256 * 256; ++i) b[4 * i + 3] = 255;
+  checkInputs(inputs, b, a);
+  // Every pair of alphas, with colors of any brightness and with nearly white ones that saturate.
+  for (const int kindA : {1, 4}) {
+    for (const int kindB : {1, 4}) {
+      a = image(256, 256, kindA);
+      b = image(256, 256, kindB);
+      for (int i = 0; i < 256 * 256; ++i) {
+        a[4 * i + 3] = i % 256;
+        b[4 * i + 3] = i / 256;
+      }
+      checkInputs(inputs, a, b);
+    }
+  }
+  // Opaque and empty inputs stay where they are. A single translucent pixel ends that for both.
+  const Frame solid = image(67, 1, 0), other = image(67, 1, 0);
+  checkInputs(inputs, solid, other);
+  checkInputs(inputs, {}, {});
+  for (std::size_t i = 3; i < solid.size(); i += 4) {
+    Frame glass = solid;
+    glass[i] = 254;
+    checkInputs(inputs, glass, other);
+    checkInputs(inputs, other, glass);
+  }
 }
 """
 
 
-class PushInputsTests(unittest.TestCase):
+class CompositedInputTests(unittest.TestCase):
     def probe(self, *flags):
         compiler = shlex.split(os.environ.get("CXX") or "c++")
         with tempfile.TemporaryDirectory() as work:
