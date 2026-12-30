@@ -9,23 +9,34 @@ import type { ReleaseSlice } from "./release-index.js";
 
 export type DownloadAsset = typeof downloadAsset;
 
-/** Tells a refused download from one that broke off half way. */
+/**
+ * Starts a download and reports how much of it has arrived, from 0 to 1. A
+ * refused download and one that broke off half way get different codes.
+ */
 export async function openReleaseStream({
 	asset,
 	download,
+	onFraction,
 	range,
 }: {
 	asset: ReleaseAsset;
 	download: DownloadAsset;
+	onFraction: (fraction: number) => void;
 	range?: AssetRange;
 }): Promise<AsyncGenerator<Buffer>> {
 	const stream = await withErrorCode({
 		fallback: "release-mismatch",
 		run: () => download({ asset, range, source: "stickers" }),
 	});
+	const total = range?.bytes ?? asset.bytes;
 	async function* chunks(): AsyncGenerator<Buffer> {
+		let received = 0;
 		try {
-			for await (const chunk of stream) yield chunk as Buffer;
+			for await (const chunk of stream) {
+				received += chunk.length;
+				onFraction(Math.min(received / total, 1));
+				yield chunk as Buffer;
+			}
 		} catch {
 			throw new ReleaseGalleryError({ code: "interrupted" });
 		}
@@ -45,11 +56,11 @@ async function readRange({
 	onFraction: (fraction: number) => void;
 	range: AssetRange;
 }): Promise<Buffer | undefined> {
-	const isWhole = range.bytes === asset.bytes;
 	const stream = await openReleaseStream({
 		asset,
 		download,
-		range: isWhole ? undefined : range,
+		onFraction,
+		range: range.bytes === asset.bytes ? undefined : range,
 	});
 	const bytes = Buffer.alloc(range.bytes);
 	let received = 0;
@@ -57,7 +68,6 @@ async function readRange({
 		// Leaving the loop also stops the download.
 		if (received + chunk.length > bytes.length) return;
 		received += chunk.copy(bytes, received);
-		onFraction(received / bytes.length);
 	}
 	return received === bytes.length ? bytes : undefined;
 }
