@@ -2,6 +2,7 @@
 
 #include "ae-layers.hpp"
 #include <optional>
+#include <type_traits>
 #include <vector>
 
 namespace qcut::transitions::ae {
@@ -67,48 +68,73 @@ class GaussianBlur {
       for (std::size_t i = 0; i < table.size(); ++i) table[i] = std::pow(i / (255.f * 16), 2.2f);
       return table;
     }();
-    parallelPass(size, dst, [&](float x, float y, std::size_t index) {
-      const int at = int(vertical ? y : x);
-      Color result{};
-      float sum = 0;
-      // Only paired taps move. The center sample is taken before spatial dithering.
-      const float shift = dither == 0 || taps_.empty() ? 0
-          : dither * noise(x, size.height - y) * radius / samples_;
-      const auto add = [&](int pos, int sign, Tap tap, float jitter) {
-        if (jitter != 0) {
-          const float delta = std::nearbyint((tap.fraction + sign * jitter) * 256) / 256;
-          pos += sign * int(std::floor(delta));
-          tap.fraction = delta - std::floor(delta);
+    // Without dither a tap moves a whole run of pixels equally, so runs are added at once.
+    // A dithered or lone pixel is a run of its own. Every pixel adds its taps in tap order.
+    const int width = int(size.width);
+    const auto draw = [&](auto pixels) {
+      constexpr int longest = decltype(pixels)::value;
+      parallelRows<16384>(size, [&](std::size_t begin, std::size_t end) {
+        std::array<Color, longest> result;
+        std::array<float, longest> sum;
+        for (int y = int(begin); y < int(end); ++y) for (int x = 0; x < width; x += longest) {
+          const int count = longest == 1 ? 1 : std::min(longest, width - x);
+          std::fill_n(result.begin(), count, Color{});
+          std::fill_n(sum.begin(), count, 0.f);
+          // Only paired taps move. The center sample is taken before spatial dithering.
+          const float shift = dither == 0 || taps_.empty() ? 0
+              : dither * noise(x + .5f, size.height - (y + .5f)) * radius / samples_;
+          const auto add = [&](int move, int sign, Tap tap, float jitter) {
+            if (jitter != 0) {
+              const float delta = std::nearbyint((tap.fraction + sign * jitter) * 256) / 256;
+              move += sign * int(std::floor(delta));
+              tap.fraction = delta - std::floor(delta);
+            }
+            const auto address = [&](int v) {
+              if (!mirrorEncoded_) return std::clamp(v, 0, extent - 1);
+              if (v >= 0 && v < extent) return v;
+              v %= 2 * extent;
+              if (v < 0) v += 2 * extent;
+              return std::min(v, 2 * extent - 1 - v);
+            };
+            const auto line = std::ptrdiff_t(vertical ? x : y * width) * 4;
+            for (int i = 0, run; i < count; i += run) {
+              // Next to the edge a horizontal run is one pixel long, so its address can turn.
+              const int pos = (vertical ? y : x + i) + move;
+              run = longest == 1 ? 1 : vertical ? count
+                  : pos > 0 && pos < extent - 1 ? std::min(count - i, extent - 1 - pos) : 1;
+              const float d = pos + sign * tap.fraction;
+              if (!mirrorEncoded_ && (d < -.5f || d > extent - .5f)) continue;
+              const auto first = line + address(pos) * std::ptrdiff_t(stride);
+              const auto next = line + address(pos + sign) * std::ptrdiff_t(stride);
+              for (int k = 0; k < run; ++k) {
+                for (int c = 0; c < 4; ++c) {
+                  const float a = src[first + 4 * k + c], b = src[next + 4 * k + c];
+                  const float sample = a + tap.fraction * (b - a);
+                  result[i + k][c] += tap.weight *
+                      (c == 3 || encoded ? sample : linear[int(sample * 16 + .5f)]);
+                }
+                sum[i + k] += tap.weight;
+              }
+            }
+          };
+          add(0, 1, {0, 1, 0}, 0);
+          for (const auto tap : taps_) {
+            add(-tap.offset, -1, tap, shift);
+            add(tap.offset, 1, tap, shift);
+          }
+          for (int i = 0; i < count; ++i) {
+            auto& color = result[i];
+            for (int c = 0; c < 3; ++c) {
+              color[c] = encoded ? color[c] / sum[i] : 255 * std::pow(color[c] / sum[i], 1 / 2.2f);
+            }
+            color[3] /= sum[i];
+            storeColor(dst, (y * size.width + x + i) * 4, color);
+          }
         }
-        const float d = pos + sign * tap.fraction;
-        if (!mirrorEncoded_ && (d < -.5f || d > extent - .5f)) return;
-        const auto address = [&](int v) {
-          if (!mirrorEncoded_) return std::clamp(v, 0, extent - 1);
-          if (v >= 0 && v < extent) return v;
-          v %= 2 * extent;
-          if (v < 0) v += 2 * extent;
-          return std::min(v, 2 * extent - 1 - v);
-        };
-        const auto first = std::ptrdiff_t(index) + (address(pos) - at) * stride;
-        const auto next = std::ptrdiff_t(index) + (address(pos + sign) - at) * stride;
-        for (int c = 0; c < 4; ++c) {
-          const float a = src[first + c], b = src[next + c];
-          const float sample = a + tap.fraction * (b - a);
-          result[c] += tap.weight * (c == 3 || encoded ? sample : linear[int(sample * 16 + .5f)]);
-        }
-        sum += tap.weight;
-      };
-      add(at, 1, {0, 1, 0}, 0);
-      for (const auto tap : taps_) {
-        add(at - tap.offset, -1, tap, shift);
-        add(at + tap.offset, 1, tap, shift);
-      }
-      for (int c = 0; c < 3; ++c) {
-        result[c] = encoded ? result[c] / sum : 255 * std::pow(result[c] / sum, 1 / 2.2f);
-      }
-      result[3] /= sum;
-      return result;
-    });
+      });
+    };
+    if (dither == 0 && width > 1) draw(std::integral_constant<int, 64>{});
+    else draw(std::integral_constant<int, 1>{});
   }
 
   void oblique(Pixels src, Output dst, float ux, float uy, float radius, const Sampler& target) {
