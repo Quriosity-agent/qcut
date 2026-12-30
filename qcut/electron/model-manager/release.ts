@@ -10,6 +10,11 @@ const repositories = {
 		label: "Model",
 	},
 	fonts: { name: "Quriosity-agent/qcut-fonts", id: 1515978208, label: "Font" },
+	stickers: {
+		name: "Quriosity-agent/qcut-stickers",
+		id: 1517622628,
+		label: "Sticker",
+	},
 } as const;
 
 type ReleaseSource = keyof typeof repositories;
@@ -19,13 +24,37 @@ function accessMessage({ source }: { source: ReleaseSource }) {
 }
 const runFile = promisify(execFile);
 
-export class ModelAccessError extends Error {}
+/** Why access failed. Always one of these words, never text from gh. */
+export type AccessFailure =
+	| "cli-missing"
+	| "signed-out"
+	| "denied"
+	| "offline"
+	| "unknown";
+
+export class ModelAccessError extends Error {
+	readonly failure: AccessFailure;
+
+	constructor(
+		message?: string,
+		options?: ErrorOptions & { failure?: AccessFailure }
+	) {
+		super(message, options);
+		this.failure = options?.failure ?? "unknown";
+	}
+}
 
 export interface ReleaseAsset {
 	name: string;
 	tag: string;
 	bytes: number;
 	sha256: string;
+}
+
+export interface AssetRange {
+	/** First byte, counted from zero. */
+	start: number;
+	bytes: number;
 }
 
 function githubCLI() {
@@ -63,15 +92,37 @@ async function metadata({
 			{ ...options(), signal, maxBuffer: 2 * 1024 * 1024, timeout: 30_000 }
 		);
 		return JSON.parse(stdout);
-	} catch {
+	} catch (error) {
 		signal?.throwIfAborted();
 		// gh error output can contain temporary asset URLs and authentication details.
-		throw new ModelAccessError(accessMessage({ source }));
+		throw new ModelAccessError(accessMessage({ source }), {
+			failure: accessFailure({ error }),
+		});
 	}
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object";
+}
+
+/** Reduces a failed gh run to one fixed word, so its output goes no further. */
+export function accessFailure({ error }: { error: unknown }): AccessFailure {
+	if (!isRecord(error)) return "unknown";
+	if (error.code === "ENOENT") return "cli-missing";
+	// gh exits with 4 when no account is signed in.
+	if (error.code === 4) return "signed-out";
+	// Our own time limit stopped gh.
+	if (error.killed === true) return "offline";
+	const output = typeof error.stderr === "string" ? error.stderr : "";
+	if (/rate limit/i.test(output)) return "unknown";
+	if (/\bHTTP 401\b/.test(output)) return "signed-out";
+	// GitHub answers 404, not 403, for a private repository you cannot read.
+	if (/\bHTTP 40[34]\b/.test(output)) return "denied";
+	return /error connecting to|dial tcp|no such host|timeout|network is unreachable|connection (?:refused|reset)/i.test(
+		output
+	)
+		? "offline"
+		: "unknown";
 }
 
 export async function authorizedAssetId({
@@ -139,12 +190,51 @@ export async function authorizedAssetId({
 	return row.id;
 }
 
+export function downloadArguments({
+	asset,
+	id,
+	range,
+	source,
+}: {
+	asset: ReleaseAsset;
+	id: number;
+	range?: AssetRange;
+	source: ReleaseSource;
+}): string[] {
+	const headers = ["-H", "Accept: application/octet-stream"];
+	if (range) {
+		const { start, bytes } = range;
+		if (
+			!Number.isSafeInteger(start) ||
+			!Number.isSafeInteger(bytes) ||
+			start < 0 ||
+			bytes < 1 ||
+			start + bytes > asset.bytes
+		)
+			throw new Error("Invalid release asset range.");
+		headers.push("-H", `Range: bytes=${start}-${start + bytes - 1}`);
+	}
+	return [
+		"api",
+		"--hostname",
+		"github.com",
+		...headers,
+		`repos/${repositories[source].name}/releases/assets/${id}`,
+	];
+}
+
+/**
+ * Streams a pinned asset, or part of it. A server may ignore the range and send
+ * everything, so callers must check the length and digest they receive.
+ */
 export async function downloadAsset({
 	asset,
+	range,
 	signal,
 	source = "models",
 }: {
 	asset: ReleaseAsset;
+	range?: AssetRange;
 	source?: ReleaseSource;
 	signal?: AbortSignal;
 }) {
@@ -152,14 +242,7 @@ export async function downloadAsset({
 	signal?.throwIfAborted();
 	const child = spawn(
 		githubCLI(),
-		[
-			"api",
-			"--hostname",
-			"github.com",
-			"-H",
-			"Accept: application/octet-stream",
-			`repos/${repositories[source].name}/releases/assets/${id}`,
-		],
+		downloadArguments({ asset, id, range, source }),
 		{
 			...options(),
 			signal,
