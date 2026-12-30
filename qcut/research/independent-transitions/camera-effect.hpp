@@ -1,5 +1,6 @@
 #pragma once
 #include "camera-prism.hpp"
+#include "sampling-rgba8.hpp"
 #include "camera-scatter.hpp"
 #include "camera-poly.hpp"
 #include "camera-glitch.hpp"
@@ -232,7 +233,12 @@ class CameraEffect {
     const float glint = camera::quad(camera::phaseAt(tick / 1e6 * 1500, 1300, 200));
     if (mode_ == PolyCube || mode_ == Panels || mode_ == Rebuild || mode_ == SpaceCollage) {
       scene.drawSquare(surface_, opaque, [&](const depth::Face& f, float u, float v) {
-        return mixColor(sample(a, u, v), sample(b, u, v), f.gain);
+        if (f.gain == 0) return sample(a, u, v);
+        if (f.gain == 1) return sample(b, u, v);
+        // The square target rounds once, after the two filtered texels are mixed.
+        const float x = u * image_.width, y = v * image_.height;
+        return mixColor(rgba8::sampleBytesXY(image_, a, x, y),
+                        rgba8::sampleBytesXY(image_, b, x, y), f.gain);
       });
       if (mode_ == PolyCube) return camera::prism(image_, surface_, out, post_, ms);
       const auto lens =
