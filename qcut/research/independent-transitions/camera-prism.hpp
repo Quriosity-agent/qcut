@@ -1,6 +1,7 @@
 #pragma once
 
 #include "camera-optics.hpp"
+#include "sampling-rgba8.hpp"
 namespace qcut::transitions::camera {
 // Only the first horizontal/vertical pair can become active in the soft preset.
 inline void prismGlow(const Sampler& surface, Output frame, Output temp, float glow) {
@@ -11,8 +12,8 @@ inline void prismGlow(const Sampler& surface, Output frame, Output temp, float g
   for (int i = 0; i < 256; ++i) {
     const float f = i / 255.f;
     linear[i] = std::pow(f, 2.2f);
-    highlights[i] =
-        std::nearbyint(255 * std::pow(f < threshold ? .1f * f * f / threshold : f, 2.2f));
+    // The extraction target stores display values. The blend linearizes them on read.
+    highlights[i] = std::nearbyint(255 * (f < threshold ? .1f * f * f / threshold : f));
   }
   const auto blend = [&](float base, float light, float opacity) {
     const float amount = linear[int(base)];
@@ -109,8 +110,9 @@ inline void prism(const Sampler& image, Output input, Output out, std::vector<st
   ae::parallelPass(square, post, [&](float x, float y, std::size_t) {
     Color result{};
     for (const auto& t : taps) {
-      const auto c = Scene::sample(square, input, uv(.5f + (x / square.width - .5f) * t.scale),
-                                   uv(.5f + (y / square.height - .5f) * t.scale));
+      const auto c =
+          rgba8::sampleBytesXY(square, input, uv(.5f + (x / square.width - .5f) * t.scale),
+                               uv(.5f + (y / square.height - .5f) * t.scale));
       for (int j = 0; j < 4; ++j) result[j] += c[j] * t.w[j];
     }
 
