@@ -94,7 +94,7 @@ describe("Private sticker release gallery", () => {
 		]);
 	});
 
-	it("opens with categories only and downloads no sticker", async () => {
+	it("opens with categories only, references first, and downloads no sticker", async () => {
 		const { gallery, pin, requests } = setup();
 		const percents: number[] = [];
 		const opened = await gallery.open({
@@ -103,14 +103,14 @@ describe("Private sticker release gallery", () => {
 		expect(opened).toEqual({
 			itemCount: 4,
 			categories: [
+				{ id: "201", label: "示例参考", itemCount: 2, restricted: true },
+				{ id: "202", label: "示例视频", itemCount: 1, restricted: true },
 				{
 					id: "sample-shapes",
 					label: "示例图形",
 					itemCount: 1,
 					restricted: false,
 				},
-				{ id: "201", label: "示例参考", itemCount: 2, restricted: true },
-				{ id: "202", label: "示例视频", itemCount: 1, restricted: true },
 			],
 		});
 		expect(requests).toEqual([{ name: pin.name }]);
@@ -283,6 +283,51 @@ describe("Private sticker release gallery", () => {
 		).rejects.toMatchObject({ code: "locked" });
 
 		await gallery.open(ignoreProgress);
+		await expect(
+			gallery.listItems({ categoryId: "201" })
+		).resolves.toHaveLength(2);
+	});
+
+	it("locks when a download finds that access is gone", async () => {
+		const online = setup();
+		let refusal: Error | undefined;
+		const gallery = createReleaseGallery({
+			authorize: online.authorize,
+			cacheRoot,
+			download: (request) =>
+				refusal ? Promise.reject(refusal) : online.download(request),
+			pin: online.pin,
+		});
+		await gallery.open(ignoreProgress);
+		refusal = signedOut;
+		await expect(
+			gallery.download({ itemId: "9001", ...ignoreProgress })
+		).rejects.toMatchObject({ code: "signed-out" });
+		await expect(
+			gallery.listItems({ categoryId: "201" })
+		).rejects.toMatchObject({ code: "locked" });
+	});
+
+	it("does not let an old refusal lock a gallery that was opened again", async () => {
+		const online = setup();
+		let refuse: (error: Error) => void = () => undefined;
+		const refusal = new Promise<never>((_resolve, reject) => {
+			refuse = reject;
+		});
+		const gallery = createReleaseGallery({
+			authorize: online.authorize,
+			cacheRoot,
+			download: (request) =>
+				request.asset.name === online.pin.name
+					? online.download(request)
+					: refusal,
+			pin: online.pin,
+		});
+		await gallery.open(ignoreProgress);
+		const oldDownload = gallery.download({ itemId: "9001", ...ignoreProgress });
+		await gallery.open(ignoreProgress);
+		refuse(signedOut);
+		await expect(oldDownload).rejects.toMatchObject({ code: "signed-out" });
 		await expect(
 			gallery.listItems({ categoryId: "201" })
 		).resolves.toHaveLength(2);
