@@ -261,6 +261,16 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"circle-mask-in",
 		"book-unfold",
 		"camera-rebuild",
+		"camera-collapse",
+		"camera-voxel",
+		"camera-saw-glitch",
+		"camera-tunnel",
+		"camera-flash-fall",
+		"camera-poly-cube",
+		"soft-memory",
+		"wave-slide-right",
+		"pearl-blur",
+		"sticky-note",
 	]) {
 		const key = mediaPreviewKey({ id });
 		expect(key).not.toEqual(id);
