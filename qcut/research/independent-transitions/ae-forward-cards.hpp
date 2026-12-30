@@ -105,9 +105,11 @@ class ForwardCards {
       return;
     }
     fxaa(image_, composite_, out);
+    // FXAA is an adjustment layer, so its opacity interpolates straight RGB, not premultiplied.
     if (opacity < 1) {
       parallelPass(image_, out, [&](float, float, std::size_t index) {
-        return mixColor(readColor(composite_, index), readColor(out, index), opacity);
+        return composite(readColor(composite_, index), readColor(out, index), opacity,
+                         BlendMode::Interpolate);
       });
     }
   }
