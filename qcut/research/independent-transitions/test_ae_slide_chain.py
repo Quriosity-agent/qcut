@@ -111,13 +111,14 @@ class SlideChainTests(MediaFixture):
         self.pack("ae-unit")
         binary = self.root / "slide"
         args = [*shlex.split(os.environ.get("CXX") or "c++"), "-std=c++20", "-O2",
-                "-DQCUT_AE_MEDIA", "-DQCUT_METAL_SLIDE_CHAIN", "-I", ROOT, "-lz"]
+                "-DQCUT_AE_MEDIA", "-DQCUT_METAL_SLIDE_CHAIN", "-I", ROOT]
         if metal:
             args += ["-fobjc-arc", "-framework", "Metal", "-framework", "Foundation",
                      ROOT / "ae-slide-chain-metal.mm"]
         else:
             args.append("-DFAIL_GPU")
-        args += ["-x", "objective-c++" if metal else "c++", "-", "-o", binary]
+        # GNU ld --as-needed drops a library that precedes the objects using it.
+        args += ["-x", "objective-c++" if metal else "c++", "-", "-lz", "-o", binary]
         subprocess.run(args, input=PROBE, text=True, check=True, timeout=150)
         run = subprocess.run([binary], env=self.env, timeout=30)
         if metal and run.returncode == 77:
