@@ -18,6 +18,7 @@ import { runProcess } from "./transition-media.js";
 import {
 	withAvailableMedia,
 	STANDARD_LAB_PRESETS,
+	beginStandardCheck,
 	localOptionalIds,
 	syncRendererMediaPresets,
 	MOVE_LEFT,
@@ -284,14 +285,17 @@ async function probeCatalog({
 }
 
 // Full validation may read gigabytes of local textures before a single card is enabled.
+// Preview and export in this process follow the result as soon as it is known.
 export async function verifyStandardTransitionIds({
 	signal,
 }: {
 	signal?: AbortSignal;
 } = {}) {
+	const finishCheck = beginStandardCheck();
 	const { binary } = await prepareIndependentRuntime({ signal });
 	const { valid } = await probeCatalog({ binary, signal, standardOnly: true });
-	return valid.map(({ nativeId }) => nativeId);
+	signal?.throwIfAborted();
+	return finishCheck({ nativeIds: valid.map(({ nativeId }) => nativeId) });
 }
 
 export async function inspectIndependentRuntime({
