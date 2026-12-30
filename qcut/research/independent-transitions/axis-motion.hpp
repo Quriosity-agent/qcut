@@ -52,27 +52,55 @@ class AxisMotion {
   std::vector<std::uint8_t> intermediate_;
   std::vector<std::uint8_t> blurred_;
   HorizontalRaster raster_{frame_.width, frame_.height};
-  std::vector<float> rows_;
+  std::vector<float> rows_, lowest_, highest_;
+
+  // The GPU interpolates the bottom-up coordinate of a row from the reciprocal of the viewport's area
+  // and starts again every 32 rows. The bit counts are the precision of its reciprocal, products and
+  // sums. Which way it rounds each of them is unknown, so every step goes to the neighbour that makes
+  // the coordinate lowest or highest. The GPU's own value lies between the two.
+  std::vector<float> rowBound(bool lowest) const {
+    const auto toward = [](double value, int bits, bool up) {
+      int exponent;
+      const double digits = std::ldexp(std::frexp(value, &exponent), bits);
+      return std::ldexp(up ? std::ceil(digits) : std::floor(digits), exponent - bits);
+    };
+    const double slope = toward(1. / (frame_.width * frame_.height), 25, lowest) * frame_.width;
+    const float step = toward(slope, 27, lowest);
+    std::vector<float> rows(frame_.height);
+    for (std::size_t y = 0; y < rows.size(); ++y) {
+      const std::size_t start = y / 32 * 32;
+      const float origin = toward(1 - toward(start * slope, 27, lowest), 28, !lowest);
+      rows[y] = toward(origin - (y - start + .5) * step, 24, false);  // cut off to a float
+    }
+    return rows;
+  }
 
   // A row centered on the seam of a vertical push goes to either image, because interpolation rounds
   // it differently in every viewport. When Metal declines a frame, decide it like the motion shader,
-  // from measured coordinates. Without them the seam stays where the CPU path puts it.
-  float verticalSeam([[maybe_unused]] float t, float seam) {
+  // from measured coordinates. Without them both bounds have to agree on the row. If they do not, the
+  // seam stays where the CPU path puts it.
+  float verticalSeam(float t, float seam) {
 #ifdef QCUT_METAL_MOTION_SWEEP
     if (rows_.empty()) {
       rows_.resize(frame_.height);
       if (!metalPushRows(rows_, frame_.width)) rows_.clear();
     }
-    if (!rows_.empty()) {
-      const float s = std::min(t, 1.f - t), square = s * s;
-      const float quartic = 16.f * square * square;
-      const float eased = t < 0.5f ? quartic * s : std::fma(-quartic, s, 1.f);
-      const float cut = recipe_->offset > 0 ? eased : 1.f - eased;
-      const auto below = std::find_if(rows_.begin(), rows_.end(), [&](float v) { return v < cut; });
-      return float(below - rows_.begin()) / frame_.height;
-    }
 #endif
-    return seam;
+    if (rows_.empty() && lowest_.empty()) {
+      lowest_ = rowBound(true);
+      highest_ = rowBound(false);
+    }
+    const float s = std::min(t, 1.f - t), square = s * s;
+    const float quartic = 16.f * square * square;
+    const float eased = t < 0.5f ? quartic * s : std::fma(-quartic, s, 1.f);
+    const float cut = recipe_->offset > 0 ? eased : 1.f - eased;
+    const auto rowsAbove = [&](const std::vector<float>& rows) {
+      const auto below = std::find_if(rows.begin(), rows.end(), [&](float v) { return v < cut; });
+      return below - rows.begin();
+    };
+    const auto above = rowsAbove(rows_.empty() ? lowest_ : rows_);
+    if (above != rowsAbove(rows_.empty() ? highest_ : rows_)) return seam;
+    return float(above) / frame_.height;
   }
 
   void slide(Pixels a, Pixels b, Output output, float progress) {
