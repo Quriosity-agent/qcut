@@ -89,6 +89,8 @@ class WaveSlide {
     ae::parallelPass(image_, out, [&](float x, float y, std::size_t) {
       const float d = x / image_.width - center;
       const float u = center + d / (1 + stretch * std::max(0.f, d));
+      // As in the bend, nothing lies outside the layer: its edge column is not repeated.
+      if (u < 0 || u > 1) return Color{};
       return fetch(image_, blurred_, u, y / image_.height);
     });
   }
