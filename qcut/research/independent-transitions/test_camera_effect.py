@@ -72,6 +72,29 @@ void tunnelCoordinates() {
     assert(std::abs(out[4 * (124 * side + 36 * i)] - sample[i]) <= 1);
 }
 
+void cubeEdges() {
+  constexpr int w = 192, h = 108;
+  Frame white(4 * w * h, 255), out(white.size());
+  CameraEffect tunnel(w, h, "camera-tunnel");
+  for (int frame : {20, 21, 22, 23}) {
+    tunnel.render(white, white, out, frame / 48.);
+    assert(out == white);
+  }
+
+  CameraEffect saw(w, h, "camera-saw-glitch");
+  // A white plate isolates face coverage from the animated source UVs.
+  for (auto [frame, alpha, peak] : {std::array{8, 253, 254}, {18, 233, 244}, {22, 230, 241}}) {
+    saw.render(white, white, out, frame / 48.);
+    int minAlpha = 255, maxLight = 0;
+    for (std::size_t i = 0; i < out.size(); i += 4) {
+      minAlpha = std::min(minAlpha, int(out[i + 3]));
+      maxLight = std::max(maxLight, int(out[i]));
+    }
+    assert(std::abs(minAlpha - alpha) <= 1);
+    assert(std::abs(maxLight - peak) <= 1);
+  }
+}
+
 void tileMask() {
   using namespace qcut::transitions::depth;
   Scene scene({0, 0, 10}, Composite::Replace, 0);
@@ -277,6 +300,7 @@ int main() {
   check("camera-slices", {175, 20, 5.556f, 255},
         {90, 20, 100, 255}, {5, 20, 194.444f, 255});
   tunnelCoordinates();
+  cubeEdges();
   check("camera-saw-glitch", {162.195f, 19.119f, 9, 251.19f},
         {62.411f, 16.284f, 93.45f, 242.413f}, {2, 19.115f, 187.101f, 251.183f}, .45);
   check("camera-tunnel", {180, 20, 0, 255}, {180, 20, 0, 255}, {0, 20, 200, 255});
