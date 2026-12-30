@@ -28,8 +28,7 @@ function CategoryGroup({
 	if (members.length === 0) return null;
 	const headingId = `sticker-release-group-${restricted ? "reference" : "original"}`;
 	return (
-		<div
-			role="group"
+		<section
 			className="mt-1 space-y-0.5"
 			aria-labelledby={headingId}
 			data-testid={headingId}
@@ -62,7 +61,7 @@ function CategoryGroup({
 					</button>
 				);
 			})}
-		</div>
+		</section>
 	);
 }
 
