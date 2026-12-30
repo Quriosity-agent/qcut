@@ -10,9 +10,10 @@ import unittest
 HERE = pathlib.Path(__file__).resolve().parent
 
 # Expected values are computed here in integers or double precision, never with the header's own functions.
-# layers() leaves out pixels too close to a decision for float shader arithmetic; edges() and ink() look only at those.
+# layers() leaves out pixels too close to a decision for float shader arithmetic. edges() and ink() are about exactly those.
 SOURCE = r"""
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include "ae-diagonal-scan.hpp"
@@ -171,7 +172,7 @@ void layers() {
 // rounded step and cuts the sum to 24 bits. The checksum stands for the values read back from an Apple GPU.
 struct Plate {
   int w, h;
-  std::vector<float> u, v;  // v points up and rises with the rows of the target, which is upside down
+  std::vector<float> u, v;  // v points up. The target is taken to be upside down, so v rises with its rows.
 
   Plate(int width, int height, std::uint32_t measured) : w(width), h(height), u(axis(w, h)), v(axis(h, w)) {
     std::reverse(v.begin(), v.end());
@@ -181,7 +182,9 @@ struct Plate {
       std::memcpy(&bits, &value, 4);
       sum = (sum ^ bits) * 16777619u;
     }
-    if (sum != measured) std::exit(2);
+    if (sum == measured) return;
+    std::puts("this formula no longer gives the measured coordinates");
+    std::exit(2);
   }
 
   static double keep(double value, int bits, double (*round)(double)) {
@@ -219,7 +222,7 @@ void edges(int w, int h, std::uint32_t measured, Count (&count)[3]) {
   for (int step = 1; step < 1920; ++step) {
     const Bands bands(step / 1920.);
     const double limits[] = {bands.finish, bands.rainbow, bands.border, bands.start};
-    std::vector<std::array<int, 4>> calls;
+    std::vector<std::array<int, 3>> calls;
     for (int k = 0; k < 4; ++k) {
       // The completion p of a wipe is a float. It removes what lies before 2p - 1 and keeps an exact hit.
       const float limit = 2 * float((limits[k] + .5) / 2) - 1;
@@ -239,14 +242,17 @@ void edges(int w, int h, std::uint32_t measured, Count (&count)[3]) {
           const bool limitDecides = (d <= limit) != in || (d < percent) != in ||
                                     (float(d + .5) <= float(limits[k])) != in;
           const bool projectionDecides = (dot(plain, flat, c, s) < limit) != in || (dot(v, u, s, c) < limit) != in;
-          if (limitDecides != projectionDecides) calls.push_back({side, y, limitDecides ? 1 : 2, k});
-          else if (y % 16 == 0) calls.push_back({side, y, 0, k});
+          const int kind = limitDecides == projectionDecides ? 0 : limitDecides ? 1 : 2;
+          if (!kind && y % 16) continue;
+          calls.push_back({side, y, kind});
+          // The contour never shows its own pixel's mask, only its neighbours'.
+          if (k == 2 && side) calls.push_back({side - 1, y, kind});
         }
       }
     }
     if (std::all_of(calls.begin(), calls.end(), [](const auto& call) { return call[2] == 0; })) continue;
     effect.render(from, to, out, step / 1920.);
-    for (const auto& [x, y, kind, k] : calls) {
+    for (const auto& [x, y, kind] : calls) {
       const std::uint8_t* p = &out[4 * (y * w + x)];
       const auto shows = [&](const int* color) { return p[0] == color[0] && p[1] == color[1] && p[2] == color[2]; };
       bool right = false;
@@ -308,7 +314,7 @@ int main() {
   edges(333, 777, 0x2a85715fu, edge);
   edges(1100, 330, 0xd2991484u, edge);
   edges(330, 1100, 0x0053440eu, edge);
-  report("clear edges", edge[0], 10000);
+  report("other edges", edge[0], 10000);
   report("edges decided by the limit", edge[1], 20);
   report("edges decided by the projection", edge[2], 20);
   ink(1100, 330, 0xd2991484u, dots);
@@ -344,13 +350,16 @@ class DiagonalScanTest(unittest.TestCase):
                 self.assertEqual(wrong, 0, f"{wrong} of {seen} wrong")
 
     def test_layers_follow_the_native_rules(self):
-        self.check("ink dots", "dot alphas", "palette bytes", "contour bytes", "clear edges")
+        self.check("ink dots", "dot alphas", "palette bytes", "contour bytes")
 
     def test_band_limit(self):
         self.check("edges decided by the limit")
 
     def test_band_projection(self):
         self.check("edges decided by the projection")
+
+    def test_other_band_edges(self):
+        self.check("other edges")
 
     def test_ink_dot_product(self):
         self.check("ink decided by the dot product")
