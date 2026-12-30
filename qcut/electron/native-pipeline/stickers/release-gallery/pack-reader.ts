@@ -66,7 +66,7 @@ async function readRange({
 	let received = 0;
 	for await (const chunk of stream) {
 		// Leaving the loop also stops the download.
-		if (received + chunk.length > bytes.length) return;
+		if (received + chunk.length > bytes.length) return undefined;
 		received += chunk.copy(bytes, received);
 	}
 	return received === bytes.length ? bytes : undefined;
@@ -76,13 +76,17 @@ function matches({
 	bytes,
 	sha256,
 }: {
-	bytes: Buffer;
+	bytes: Uint8Array;
 	sha256: string;
 }): boolean {
 	return createHash("sha256").update(bytes).digest("hex") === sha256;
 }
 
-/** Returns nothing unless every file has its own expected digest. */
+/**
+ * Returns nothing unless every file has its own expected digest. Each file is
+ * copied: IPC sends the whole buffer behind a view, which would hand the
+ * renderer everything else in the pack.
+ */
 function cutFiles({
 	bytes,
 	slices,
@@ -91,10 +95,11 @@ function cutFiles({
 	bytes: Buffer;
 	slices: ReleaseSlice[];
 	start: number;
-}): Buffer[] | undefined {
-	const files = slices.map((slice) =>
-		bytes.subarray(slice.offset - start, slice.offset - start + slice.bytes)
-	);
+}): Uint8Array[] | undefined {
+	const files = slices.map(({ bytes: length, offset }) => {
+		const position = offset - start;
+		return new Uint8Array(bytes.subarray(position, position + length));
+	});
 	const isVerified = slices.every(({ sha256 }, position) =>
 		matches({ bytes: files[position], sha256 })
 	);
@@ -115,7 +120,7 @@ export async function readPackFiles({
 	onFraction: (fraction: number) => void;
 	pack: ReleaseAsset;
 	slices: ReleaseSlice[];
-}): Promise<Buffer[]> {
+}): Promise<Uint8Array[]> {
 	const start = Math.min(...slices.map(({ offset }) => offset));
 	const end = Math.max(...slices.map(({ offset, bytes }) => offset + bytes));
 	const part = await readRange({
