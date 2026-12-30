@@ -19,6 +19,7 @@ PROBE = r"""
 #include "page-turn.hpp"
 #include <cassert>
 #include <cstdio>
+#include <random>
 
 using namespace qcut::transitions;
 using Frame = std::vector<std::uint8_t>;
@@ -80,6 +81,25 @@ bool qcut::transitions::metalTextureRows(std::span<float> values, std::size_t) {
 }
 #elif defined(QCUT_METAL_RADIAL)
 #include "ae-metal.hpp"
+// The real shaders, but a horizontal push can be declined over a dirty surface.
+#define renderMoveRightMetal rightPass
+#define renderMoveLeftMetal leftPass
+#include "radial-metal.mm"
+#undef renderMoveRightMetal
+#undef renderMoveLeftMetal
+static bool declined = false;
+bool decline(Output out) {
+  if (declined) std::fill(out.begin(), out.end(), 17);
+  return declined;
+}
+bool qcut::transitions::renderMoveRightMetal(const Sampler& grid, Pixels a, Pixels b, Output out,
+                                             float t) {
+  return !decline(out) && rightPass(grid, a, b, out, t);
+}
+bool qcut::transitions::renderMoveLeftMetal(const Sampler& grid, Pixels a, Pixels b, Output out,
+                                            float t) {
+  return !decline(out) && leftPass(grid, a, b, out, t);
+}
 #endif
 
 #ifdef REFUSE_PUSH
@@ -268,22 +288,14 @@ void horizontalSampling() {
   Frame pair(x.size());
   AxisMotion transparent(2, 1, "move-right");
   transparent.render(x, y, pair, .5);
-#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
   assert(pair == Frame({78, 45, 52, 255, 35, 28, 54, 255}));
-#else
-  assert(pair == Frame({40, 20, 15, 255, 10, 12, 30, 255}));
-#endif
   transparent.render(x, y, pair, 0);
   assert(pair == x);
   transparent.render(x, y, pair, 1);
   assert(pair == y);
   MoveLeft left(2, 1);
   left.render(x, y, pair, .5);
-#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
   assert(pair == Frame({35, 28, 54, 255, 78, 45, 52, 255}));
-#else
-  assert(pair == Frame({10, 12, 30, 128, 40, 20, 15, 64}));
-#endif
   left.render(x, y, pair, 0);
   assert(pair == x);
   left.render(x, y, pair, 1);
@@ -291,6 +303,130 @@ void horizontalSampling() {
 #ifdef FAIL_GPU
   assert(slideRequests == before + 6);
 #endif
+}
+
+// Measured in the native lab, 256x144 and 24 frames: alpha 255 at every interior pixel, and the
+// midpoint colors of the first two pairs. The colors of the other two are calculated.
+void nativePushes() {
+  constexpr int w = 256, h = 144;
+  struct Pair {
+    float alphaA, alphaB;
+    Color a, b;
+  };
+  for (const auto& pair : {Pair{128, 64, {35, 28, 54, 255}, {78, 45, 52, 255}},
+                           Pair{64, 128, {46, 34, 61, 255}, {64, 35, 35, 255}},
+                           Pair{128, 128, {33, 26, 48, 255}, {63, 34, 33, 255}},
+                           Pair{255, 255, {10, 12, 30, 255}, {40, 20, 15, 255}}}) {
+    Frame a(w * h * 4), b(a), out(a);
+    for (int i = 0; i < w * h; ++i) {
+      storeColor(a, 4 * i, {10, 12, 30, pair.alphaA});
+      storeColor(b, 4 * i, {40, 20, 15, pair.alphaB});
+    }
+    const auto check = [&](auto push, const Color& left, const Color& right) {
+      for (int k = 1; k < 24; ++k) {
+        push.render(a, b, out, k / 24.);
+        for (int i = 0; i < w * h; ++i) {
+          const auto color = readColor(out, 4 * i);
+          assert(color[3] == 255);
+          assert(color == left || color == right);
+          if (k == 12) assert(color == (i % w < w / 2 ? left : right));
+        }
+      }
+    };
+    check(MoveLeft(w, h), pair.a, pair.b);
+    check(AxisMotion(w, h, "move-right"), pair.b, pair.a);
+  }
+}
+
+int over(int front, int back, int alpha) {
+  return std::min(255L, front + std::lround(back * (255 - alpha) / 255.));
+}
+
+// Calculates a push without the product code. A drawn over itself and then B leave a backing, and
+// each pixel samples one input drawn over it. Rows of one color and the seam column are exact.
+// Elsewhere a filter may round by less than one, so a declined frame is at most one off Metal's.
+void checkPush(const Frame& a, const Frame& b, const Frame& out, int w, double t, bool left) {
+  const double eased = std::pow(2 * std::min(t, 1 - t), 5) / 2;
+  const float moved = t < .5 ? eased : 1 - eased;
+  // The rounding of a pixel center decides which image keeps a seam that runs through it.
+  std::vector<float> centers(w);
+  textureRows(centers, out.size() / 4 / w);
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    if (i % 4 == 3) {
+      assert(out[i] == 255);
+      continue;
+    }
+    const std::size_t x = i / 4 % w;
+    const float u = centers[x] + (left ? moved : -moved);
+    const bool incoming = left ? u > 1 : u < 0;
+    const double column = std::clamp((u - std::floor(u)) * double(w) - .5, 0., w - 1.);
+    const auto texel = [&](std::size_t at) -> double {
+      const auto k = i - 4 * x + 4 * at;
+      const int alphaA = a[k | 3], alphaB = b[k | 3];
+      const int backing = over(b[k], over(a[k], a[k], alphaA), alphaB);
+      return incoming ? over(b[k], backing, alphaB) : over(a[k], backing, alphaA);
+    };
+    const double first = std::floor(column);
+    const double expected = std::lerp(texel(first), texel(std::ceil(column)), column - first);
+    assert(std::abs(out[i] - expected) < 1);
+  }
+}
+
+// All 65536 pairs of alphas: A's counts the rows, B's the frames. The seam halves the middle column.
+void alphaPairs() {
+  constexpr int w = 3, h = 256;
+  Frame a(w * h * 4), b(a), out(a);
+  MoveLeft left(w, h);
+  AxisMotion right(w, h, "move-right");
+  for (int alpha = 0; alpha < 256; ++alpha) {
+    for (int i = 0; i < w * h; ++i) {
+      const int y = i / w;
+      storeColor(a, 4 * i, {float((y * 37 + alpha) % 256), float(255 - y), 30, float(y)});
+      storeColor(b, 4 * i, {float((y + alpha * 43) % 256), 20, float(alpha), float(alpha)});
+    }
+    left.render(a, b, out, .5);
+    checkPush(a, b, out, w, .5, true);
+    right.render(a, b, out, .5);
+    checkPush(a, b, out, w, .5, false);
+  }
+}
+
+// Noise in every channel, on widths whose seam runs through a pixel center at .5 or .25. A frame may
+// depend neither on the one before it nor on what the buffer held.
+void pushSeeks() {
+  constexpr int h = 36;
+  for (const int w : {1, 3, 31, 47, 257, 352}) {
+    for (const bool opaque : {true, false}) {
+      std::mt19937 noise(w);
+      Frame a(w * h * 4), b(a), out(a), fresh(a);
+      for (auto* image : {&a, &b}) {
+        for (std::size_t i = 0; i < image->size(); ++i) {
+          const int value = noise() % 256, extremes[] = {0, 1, 254, 255, value};
+          (*image)[i] = i % 4 < 3 ? value : opaque ? 255 : extremes[noise() % 5];
+        }
+      }
+      const auto seek = [&](auto make, bool left) {
+        auto push = make();
+        for (const double t : {.9, .5, .5, .25, 0., .25, 1., .5, .1}) {
+          push.render(a, b, out, t);
+          std::fill(fresh.begin(), fresh.end(), 17);
+          make().render(a, b, fresh, t);
+          assert(out == fresh);
+          if (t == 0 || t == 1) assert(out == (t == 0 ? a : b));
+          else checkPush(a, b, out, w, t, left);
+          std::fwrite(out.data(), 1, out.size(), stdout);
+        }
+      };
+      seek([&] { return MoveLeft(w, h); }, true);
+      seek([&] { return AxisMotion(w, h, "move-right"); }, false);
+    }
+  }
+}
+
+void horizontalPushes() {
+  nativePushes();
+  alphaPairs();
+  pushSeeks();
 }
 
 void irisEdge(int w, int h, double progress, int x, int y) {
@@ -383,6 +519,13 @@ int main() {
   motionEdges();
   slides();
   horizontalSampling();
+  horizontalPushes();
+#if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
+  // A declined frame has to meet the same expectations as the Metal frames around it.
+  declined = true;
+  horizontalPushes();
+  declined = false;
+#endif
   stageEdges();
   pageBacking();
   pageRim();
@@ -451,7 +594,7 @@ class StockShaderTests(unittest.TestCase):
                 args.append("-DFAIL_GPU")
             if metal:
                 args.extend(["-fobjc-arc", "-framework", "Foundation", "-framework", "Metal",
-                             ROOT / "noise-sine.mm", ROOT / "radial-metal.mm", ROOT / "page-turn-metal.mm"])
+                             ROOT / "noise-sine.mm", ROOT / "page-turn-metal.mm"])
                 args.append("-DREFUSE_PUSH" if refuse else ROOT / "motion-sweep-metal.mm")
             args.extend(["-x", "objective-c++" if metal else "c++", "-", "-o", binary])
             subprocess.run(args, input=PROBE, text=True, check=True, timeout=90)
