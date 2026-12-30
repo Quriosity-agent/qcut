@@ -309,6 +309,8 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		["wave-slide-right", "streak-sampling-v1"],
 		["move-up", "motion-pass-v1"],
 		["move-down", "motion-pass-v1"],
+		["move-up", "measured-seam-v1"],
+		["move-down", "measured-seam-v1"],
 	]) {
 		expect(mediaPreviewKey({ id })).not.toEqual([id, previous]);
 	}
