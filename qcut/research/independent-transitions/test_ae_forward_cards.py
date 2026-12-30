@@ -56,6 +56,31 @@ static void checkCut() {
   assert(at(100, 72) == gray(101) && at(128, 72) == gray(100));
 }
 
+// Below full opacity the FXAA adjustment layer interpolates alpha and straight RGB separately.
+static void checkRim() {
+  constexpr int width = 256, height = 144;
+  Frame a(width * height * 4), b(a.size()), out(a.size());
+  for (std::size_t i = 0; i < a.size(); i += 4) {
+    storeColor(a, i, {180, 20, 0, 255});
+    storeColor(b, i, {0, 20, 200, 255});
+  }
+  ae::ForwardCards cards(width, height, 1. / 36);
+  cards.render(a, b, out, 8 / 36.);
+  const auto at = [&](int x, int y) { return readColor(out, (y * width + x) * 4); };
+  const auto white = [](float rgb, float alpha) { return Color{rgb, rgb, rgb, alpha}; };
+
+  // Either mix gives these: a clear pixel, the opaque white rim, and an opaque picture edge.
+  const Color picture{184, 31, 12, 255};
+  assert(at(87, 78) == white(0, 0));
+  assert(at(89, 78) == white(251, 251));
+  assert(at(92, 78) == picture);
+
+  // On clear pixels outside the rim, FXAA leaves white at alpha 116 and 91. Opacity 8/9 scales
+  // alpha once and RGB twice: 116 becomes 103.1 and 91.7. A premultiplied mix keeps RGB at 103.
+  assert(at(88, 78) == white(92, 103));
+  assert(at(87, 77) == white(72, 81));
+}
+
 int main() {
   constexpr int width = 320, height = 180, pixels = width * height;
   ae::ForwardCards cards(width, height, 1. / 40);
@@ -96,6 +121,7 @@ int main() {
   cards.render(a, b, out, .4);
   assert(out == a);
   checkCut();
+  checkRim();
 }
 """
 
