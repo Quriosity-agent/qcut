@@ -51,6 +51,35 @@ inline std::optional<Track<2>> pairedWindowCenter(std::span<const Segment<1>> xs
   return Track<2>(std::move(points));
 }
 
+// A child that moves along one axis follows a straight spatial path, not a scalar ease.
+// Its handles sit a sixth of the way in from both keys.
+inline std::optional<Track<2>> straightWindowCenter(const AnimatedValue& x,
+                                                     const AnimatedValue& y) {
+  const bool alongX = x.animated();
+  if (alongX == y.animated()) return std::nullopt;
+  const double fixed = (alongX ? y : x).value(0);
+  const auto place = [&](double moving) {
+    return alongX ? Point<2>{moving, fixed} : Point<2>{fixed, moving};
+  };
+  const auto keys = (alongX ? x : y).segments();
+  std::vector<Segment<2>> points;
+  points.reserve(keys.size());
+  bool curved = false;
+  for (const auto& key : keys) {
+    const double from = key.from[0], to = key.to[0], handle = (to - from) / 6;
+    Segment<2> step{key.start, key.end, place(from), place(to), key.easing, key.hold};
+    // The path solver would clamp an overshooting step, so that one keeps its scalar ease.
+    if (!key.hold && from != to && !overshoots(key.easing)) {
+      step.path.emplace(step.from, place(from + handle), place(to - handle), step.to, 1080);
+      curved = true;
+    }
+    points.push_back(std::move(step));
+  }
+  // Without a path the scalar channels already hold the exact position.
+  if (!curved) return std::nullopt;
+  return Track<2>(std::move(points));
+}
+
 struct AnimatedWindow {
   AnimatedValue cx, cy, width, height, degrees, radius, feather, opacity;
   AnimatedValue left, top, right, bottom;
@@ -62,6 +91,13 @@ struct AnimatedWindow {
   bool bridgeAtStop = false, localPadding = false, halfOpen = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false;
+
+  // An upright card on a path below a scaled parent. Callers still check for its outer mask.
+  bool uprightScaledCard() const {
+    return path && parentScale && !parentPath && !tilt && !mirror && !inner && !localPadding &&
+           !halfOpen && anchorX == .5f && anchorY == .5f && !degrees.animated() &&
+           degrees.value(0) == 0;
+  }
 
   void read(MediaArchive& archive) {
     int flags;
@@ -97,6 +133,16 @@ struct AnimatedWindow {
     if (inner && anchorX == .5f && anchorY == .5f && !path && !parentPath && !parentScale &&
         !mirror && !tilt && !localPadding && !halfOpen)
       center = pairedWindowCenter(cx.segments(), cy.segments());
+    // The child keeps its spatial path in frames where an animated mask is zero.
+    const auto masks = [](const AnimatedValue& channel) {
+      if (!channel.animated()) return channel.value(0) != 0;
+      for (const auto& key : channel.segments()) {
+        if (key.from[0] != 0 || key.to[0] != 0) return true;
+      }
+      return false;
+    };
+    if (uprightScaledCard() && (masks(radius) || masks(feather)))
+      center = straightWindowCenter(cx, cy);
   }
 
   template <typename Real>
@@ -118,6 +164,8 @@ struct AnimatedWindow {
     if (backing) pose.radius = pose.feather = 0;
     // Inner-masked photo cards widen their diagonal in layer space before placement.
     if (center && angle != 0 && (pose.radius || pose.feather)) pose.localPadding = true;
+    // Upright outer-masked cards below a scaled parent do the same, whether or not they move.
+    if (uprightScaledCard() && (pose.radius || pose.feather)) pose.localPadding = true;
     // A nested layer rotates and scales about its own pivot before the parent's transform.
     if (parentPath) {
       const auto position = parentPath->at(t).value();
