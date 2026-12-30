@@ -9,7 +9,7 @@ struct Motion {
 };
 
 struct MotionGPU final : ae::Compute {
-  id<MTLRenderPipelineState> slide, diagonal, spin, zoom;
+  id<MTLRenderPipelineState> slide, rows, diagonal, spin, zoom;
   id<MTLRenderPipelineState> resize, reflect, shift, blurX, blurY;
 
   MotionGPU()
@@ -49,6 +49,11 @@ fragment float4 vertical(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]
   bool incoming = up ? y < 0 : y >= 0;
   float2 uv = float2(v.uv.x, 1 - fract(y));
   return incoming ? b.sample(linear, uv) : a.sample(linear, uv);
+}
+
+// The coordinate that the pass above compares, bit for bit, in the four bytes of an RGBA8 pixel.
+fragment float4 rowBits(Vertex v [[stage_in]]) {
+  return unpack_unorm4x8_to_float(as_type<uint>(v.uv.y));
 }
 
 fragment float4 resizePlate(Vertex v [[stage_in]], texture2d<float> src [[texture(0)]]) {
@@ -135,6 +140,7 @@ fragment float4 forwardZoom(Vertex v [[stage_in]], texture2d<float> src [[textur
 }
 )"),
         slide(raster(@"reflected", @"vertical")),
+        rows(raster(@"reflected", @"rowBits")),
         diagonal(raster(@"corner", @"diagonal")),
         spin(raster(@"corner", @"spin")),
         zoom(raster(@"corner", @"forwardZoom")),
@@ -196,6 +202,27 @@ bool renderVerticalMetal(const Sampler& grid, Pixels a, Pixels b, Output out, fl
   @autoreleasepool {
     const auto& gpu = motionGPU();
     return ae::drawPair(gpu, gpu.slide, grid, a, b, out, Motion{t, 0, float(dy)});
+  }
+}
+
+bool metalPushRows(std::span<float> rows, std::size_t width) {
+  @autoreleasepool {
+    const auto& gpu = motionGPU();
+    if (!gpu.rows || !ae::supportsSharedTextures(gpu.device)) return false;
+    const auto column = ae::rgbaSurface(gpu.device, Sampler(1, rows.size()), MTLTextureUsageRenderTarget);
+    if (!column) return false;
+    auto command = [gpu.queue commandBuffer];
+    auto encoder = ae::targetEncoder(command, column);
+    if (!encoder) return false;
+    // Interpolation depends on the viewport. One column of the full-width pass is enough.
+    [encoder setViewport:MTLViewport{0, 0, double(width), double(rows.size()), 0, 1}];
+    [encoder setRenderPipelineState:gpu.rows];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+    [encoder endEncoding];
+    if (!MotionGPU::complete(command)) return false;
+    [column getBytes:rows.data() bytesPerRow:sizeof(float)
+          fromRegion:MTLRegionMake2D(0, 0, 1, rows.size()) mipmapLevel:0];
+    return true;
   }
 }
 
