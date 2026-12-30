@@ -1,7 +1,7 @@
 #pragma once
 
-#include "ae-gaussian.hpp"
 #include "ae-keyframes.hpp"
+#include "ae-streak-filter.hpp"
 
 namespace qcut::transitions {
 
@@ -28,12 +28,27 @@ class SoftMemory {
 
   Sampler image_;
   AEInputs inputs_;
-  std::vector<std::uint8_t> reduced_, filtered_, mask_, bloom_;
+  std::vector<std::uint8_t> reduced_, filtered_, mask_;
+
+  // Every pass is an RGBA8 target, so each one rounds like the GPU store.
+  static Color store(Color bytes) {
+    for (auto& v : bytes) v = rgba8::toByte(v / 255);
+    return bytes;
+  }
+
+  static Color resample(const Sampler& from, Pixels src, const Sampler& to, float x, float y) {
+    return rgba8::sampleBytesXY(from, src, x / to.width * from.width, y / to.height * from.height);
+  }
+
+  static void shrink(const Sampler& full, Pixels src, const Sampler& size, Output dst) {
+    ae::parallelPass(size, dst, [&](float x, float y, std::size_t) {
+      return store(resample(full, src, size, x, y));
+    });
+  }
 
  public:
   SoftMemory(std::size_t width, std::size_t height) : image_(width, height),
-      reduced_(width * height * 4), filtered_(reduced_.size()), mask_(reduced_.size()),
-      bloom_(reduced_.size()) {}
+      reduced_(width * height * 4), filtered_(reduced_.size()), mask_(reduced_.size()) {}
 
   void render(Pixels a, Pixels b, Output out, double progress) {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
@@ -43,8 +58,9 @@ class SoftMemory {
     for (const auto& s : streaks) {
       if (t < s.start || t >= s.end) continue;
       const float amount = t >= s.last ? s.to : std::lerp(s.from, s.to, s.ease.sample((t - s.start) / (s.last - s.start)));
-      ae::GaussianBlur blur(image_, amount, true);
-      blur.filter(image_, source, out, reduced_, filtered_, amount, 1, .5f, 0, s.vertical);
+      const auto size = ae::GaussianBlur(image_, amount, true).size;
+      shrink(image_, source, size, reduced_);
+      ae::streakFilter(image_, size, reduced_, image_, out, amount, s.vertical);
       source = out;
       break;
     }
@@ -60,15 +76,19 @@ class SoftMemory {
       for (int i = 0; i < 3; ++i) if (c[i] > 51 && c[i] <= high) sum += (c[i] - 51) * 1.25f;
       const float factor = sum / std::max(1.f, c[0] + c[1] + c[2]);
       for (int i = 0; i < 3; ++i) c[i] *= factor;
-      return c;
+      return store(c);
     });
     const float glow = 50 + 50 * pulse(t, 1.16, 1.28, 1.44, 1.56);
-    auto blur = ae::GaussianBlur::glow(image_, glow);
-    blur.filter(image_, mask_, bloom_, reduced_, filtered_, glow, 1, .5f, 0, false, true);
-    ae::parallelPass(image_, out, [&](float, float, std::size_t offset) {
+    const auto size = ae::GaussianBlur(image_, glow, true).size;
+    shrink(image_, mask_, size, reduced_);
+    ae::streakFilter(image_, size, reduced_, size, filtered_, glow, false, true);
+    ae::streakFilter(image_, size, filtered_, size, reduced_, glow, true, true);
+    // The composite samples the reduced bloom itself; it has no full-size target.
+    ae::parallelPass(image_, out, [&](float x, float y, std::size_t offset) {
       Color c = readColor(source, offset);
-      for (int i = 0; i < 4; ++i) c[i] += bloom_[offset + i] * (1 - c[i] / 255);
-      return c;
+      const auto bloom = resample(size, reduced_, image_, x, y);
+      for (int i = 0; i < 4; ++i) c[i] += bloom[i] * (1 - c[i] / 255);
+      return store(c);
     });
   }
 };
