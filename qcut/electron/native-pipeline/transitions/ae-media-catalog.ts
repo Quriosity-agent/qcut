@@ -116,6 +116,16 @@ const hostPreviewVersions = new Map([
 	["circle-mask-in", "iris-coverage-v1"],
 	["book-unfold", "hinge-depth-v2"],
 	["camera-rebuild", "orbit-depth-v1"],
+	["camera-collapse", "grid-depth-v1"],
+	["camera-voxel", "grid-depth-v1"],
+	["camera-saw-glitch", "face-coverage-v1"],
+	["camera-tunnel", "clipped-tiles-v1"],
+	["camera-flash-fall", "filtered-grain-v1"],
+	["camera-poly-cube", "prism-light-v1"],
+	["soft-memory", "streak-sampling-v1"],
+	["wave-slide-right", "streak-sampling-v1"],
+	["pearl-blur", "aperture-sampling-v1"],
+	["sticky-note", "paper-sampling-v1"],
 ]);
 
 for (const id of [
