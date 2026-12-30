@@ -59,6 +59,19 @@ void check(unsigned w, unsigned h) {
   assert(ae::GaussianBlur(image, 501, true).size.width == w / 8);
 }
 
+// The last remap reads left of the layer here, at the first pixel center only. That takes a wide
+// frame: 1280x720 never gets there. Outside the layer nothing is drawn, not its edge again.
+void checkRemapEdge() {
+  constexpr unsigned w = 1920, h = 1080;
+  const Frame white(4 * w * h, 255);
+  Frame out(white.size());
+  WaveSlide(w, h).render(white, white, out, 22. / 48);
+  for (std::size_t row = 0; row < out.size(); row += 4 * w) {
+    assert(out[row + 3] == 0);
+    assert(out[row + 7] == 255);
+  }
+}
+
 // Scalar texture fetches independently check the packed address math and partial strips.
 void checkStreak(unsigned w, unsigned h, float amount, bool vertical, bool glow) {
   const Sampler full(w, h), small = ae::GaussianBlur(full, amount, true).size;
@@ -102,6 +115,7 @@ int main() {
   }
   check(160, 90);
   check(90, 160);
+  checkRemapEdge();
 }
 """
 
