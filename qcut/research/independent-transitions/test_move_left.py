@@ -261,6 +261,24 @@ class MoveLeftTests(unittest.TestCase):
                     self.assertEqual(actual[start:start + 4], bytes(expected))
                 self.out.unlink()
 
+    def test_vertical_push_gives_a_row_on_the_seam_to_the_same_image_as_the_gpu(self):
+        a, b = bytes((10, 120, 30, 255)), bytes((190, 50, 210, 255))
+        # 13 frames count progress in twelfths. The seam halves frame 6, so it runs through the center
+        # of the middle row of an odd height. Depending on the size, the GPU rounds that row to the
+        # image above or below. The even heights have no such row.
+        for width, height, above in (
+            (1, 1, 1), (90, 159, 80), (3, 3, 1), (5, 5, 2), (90, 158, 79), (90, 160, 80),
+        ):
+            self.a.write_bytes(a * (width * height * 6))
+            self.b.write_bytes(b * (width * height * 7))
+            for preset, upper, lower in (("move-up", a, b), ("move-down", b, a)):
+                with self.subTest(preset=preset, width=width, height=height):
+                    frames = self.invoke(preset=preset, frames=13, width=width, height=height)
+                    self.out.unlink()
+                    expected = upper * (width * above) + lower * (width * (height - above))
+                    self.assertEqual(len(frames), 13 * len(expected))
+                    self.assertEqual(frames[6 * len(expected):7 * len(expected)], expected)
+
     def test_fractional_motion_on_both_sides_of_cut(self):
         a = b"".join(bytes((16 * x, 0, 0, 255)) for x in range(16))
         b = b"".join(bytes((0, 0, 16 * x, 255)) for x in range(16))
