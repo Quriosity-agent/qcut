@@ -159,23 +159,26 @@ function invalidField({ index }: { index: ReleaseIndex }): string | undefined {
 	const labels = new Map<string, string>();
 	for (const [position, item] of items.entries()) {
 		const { categoryId, categoryLabel, id } = item;
-		const label = labels.get(categoryId) ?? categoryLabel;
-		const field = ids.has(id)
-			? "id"
-			: label !== categoryLabel
-				? "categoryLabel"
-				: invalidItemField({ item, packs });
-		if (field) return `items.${position}.${field}`;
+		if (ids.has(id)) return `items.${position}.id`;
 		ids.add(id);
-		labels.set(categoryId, label);
+		if ((labels.get(categoryId) ?? categoryLabel) !== categoryLabel)
+			return `items.${position}.categoryLabel`;
+		labels.set(categoryId, categoryLabel);
+		const field = invalidItemField({ item, packs });
+		if (field) return `items.${position}.${field}`;
 	}
+	return undefined;
 }
 
 function invalidIndex({ detail }: { detail: string }): ReleaseGalleryError {
 	return new ReleaseGalleryError({ code: "invalid-index", detail });
 }
 
-async function readIndexJson({ bytes }: { bytes: Buffer }): Promise<unknown> {
+async function readIndexJson({
+	bytes,
+}: {
+	bytes: Uint8Array;
+}): Promise<unknown> {
 	try {
 		const json = await unzip(bytes, {
 			maxOutputLength: RELEASE_LIMITS.indexJsonBytes,
@@ -191,7 +194,7 @@ export async function parseReleaseIndex({
 	bytes,
 	pin,
 }: {
-	bytes: Buffer;
+	bytes: Uint8Array;
 	pin: ReleaseAsset;
 }): Promise<ReleaseIndex> {
 	if (
