@@ -36,6 +36,10 @@ bool qcut::transitions::renderVerticalMetal(const Sampler&, Pixels, Pixels, Outp
 bool qcut::transitions::renderSweepMetal(const Sampler&, Pixels, Output out, float, int, int) {
   return dirtyPass(out);
 }
+bool qcut::transitions::metalPushRows(std::span<float> rows, std::size_t) {
+  std::fill(rows.begin(), rows.end(), -1.f);
+  return false;
+}
 bool qcut::transitions::renderTrailMetal(const Sampler&, Pixels, Output out, float, int, int) {
   return dirtyPass(out);
 }
@@ -76,6 +80,52 @@ bool qcut::transitions::metalTextureRows(std::span<float> values, std::size_t) {
 }
 #elif defined(QCUT_METAL_RADIAL)
 #include "ae-metal.hpp"
+#endif
+
+#ifdef REFUSE_PUSH
+// The real motion shaders, but single vertical pushes can be refused over a dirty surface.
+#define renderVerticalMetal verticalPass
+#include "motion-sweep-metal.mm"
+#undef renderVerticalMetal
+static bool refused = false;
+bool qcut::transitions::renderVerticalMetal(const Sampler& grid, Pixels a, Pixels b, Output out,
+                                            float t, int dy) {
+  if (!refused) return verticalPass(grid, a, b, out, t, dy);
+  std::fill(out.begin(), out.end(), 17);
+  return false;
+}
+
+// Flat images differ only by the rows that the seam gives away. Interpolation rounds a row center
+// on the seam to either side, depending on the size; these sizes cover both.
+void refusedPushes() {
+  for (const auto& [w, h] : {std::pair{1, 1}, {1, 3}, {5, 5}, {64, 96}, {90, 160}, {96, 64},
+                             {128, 96}, {160, 160}, {320, 160}, {640, 480}, {852, 480}}) {
+    Frame a(w * h * 4, 255), b(a), metal(a), out(a);
+    for (int i = 0; i < w * h; ++i) {
+      a[4 * i] = 10;
+      b[4 * i] = 190;
+    }
+    for (const bool up : {true, false}) {
+      AxisMotion push(w, h, up ? "move-up" : "move-down");
+      const auto check = [&](double t) {
+        refused = false;
+        push.render(a, b, metal, t);
+        refused = true;
+        push.render(a, b, out, t);
+        assert(out == metal);
+      };
+      for (int k = 1; k < 8; ++k) check(k / 8.);
+      for (int y = 0; 2 * y < h; y += std::max(1, h / 16)) {
+        const double t = std::pow((y + .5) / (16. * h), .2);
+        for (const double center : {t, 1 - t})
+          for (const int tick : {-1, 0, 1}) check(center + tick * 1e-6);
+      }
+      check(.5);
+      if (h == 1) assert(out[0] == (up ? 10 : 190));
+      std::fwrite(out.data(), 1, 4, stdout);
+    }
+  }
+}
 #endif
 
 void motionBacking() {
@@ -325,6 +375,10 @@ int main() {
 #if defined(QCUT_METAL_RADIAL) && !defined(FAIL_GPU)
   if (!ae::supportsSharedTextures(MTLCreateSystemDefaultDevice())) return 77;
 #endif
+#ifdef REFUSE_PUSH
+  refusedPushes();
+  return 0;
+#endif
   motionBacking();
   motionEdges();
   slides();
@@ -385,7 +439,7 @@ int main() {
 
 
 class StockShaderTests(unittest.TestCase):
-    def probe(self, *, metal=False, fail=False):
+    def probe(self, *, metal=False, fail=False, refuse=False):
         compiler = shlex.split(os.environ.get("CXX") or "c++")
         with tempfile.TemporaryDirectory() as work:
             binary = Path(work) / "edge"
@@ -397,8 +451,8 @@ class StockShaderTests(unittest.TestCase):
                 args.append("-DFAIL_GPU")
             if metal:
                 args.extend(["-fobjc-arc", "-framework", "Foundation", "-framework", "Metal",
-                             ROOT / "noise-sine.mm", ROOT / "radial-metal.mm", ROOT / "page-turn-metal.mm",
-                             ROOT / "motion-sweep-metal.mm"])
+                             ROOT / "noise-sine.mm", ROOT / "radial-metal.mm", ROOT / "page-turn-metal.mm"])
+                args.append("-DREFUSE_PUSH" if refuse else ROOT / "motion-sweep-metal.mm")
             args.extend(["-x", "objective-c++" if metal else "c++", "-", "-o", binary])
             subprocess.run(args, input=PROBE, text=True, check=True, timeout=90)
             run = subprocess.run([binary], stdout=subprocess.PIPE, timeout=30)
@@ -414,6 +468,10 @@ class StockShaderTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
     def test_native_seams_page_iris_radial_phase_and_seek(self):
         self.probe(metal=True)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
+    def test_refused_vertical_push_keeps_the_metal_seam(self):
+        self.probe(metal=True, refuse=True)
 
 
 if __name__ == "__main__":
