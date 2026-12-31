@@ -52,6 +52,20 @@ class RingOpticsTests(MediaFixture):
         np.testing.assert_allclose(frame[[4, 20], [4, 36], :3],
                                    [[51, 52, 28], [189, 188, 212]], atol=2)
 
+    @unittest.skipIf(np is None, "Requires NumPy")
+    def test_prism_red_boundary_matches_gpu_at_one_third(self):
+        # At (56, 8), these scales select 30, 33, 36, 63, 66 and 69 intervals.
+        for scale, edge, red in ((1.39, 51, 54), (1.43, 51, 37), (1.47, 50, 78),
+                                 (1.83, 48, 35), (1.87, 48, 32), (1.91, 48, 13)):
+            with self.subTest(scale=scale):
+                step = np.zeros((17, 61, 4), np.uint8)
+                step[..., 3] = 255
+                step[:, edge:, 0] = 255
+                self.recipe["graph"] = [dict(id="ring", op="ring-prism", scale=scale, amount=1)]
+                self.build(replace=True)
+                frames = self.render_frames(step, step, n=3)
+                self.assertAlmostEqual(int(frames[1, 8, 56, 0]), red, delta=1)
+
     @unittest.skipIf(np is None, "Requires Pillow and NumPy")
     def test_rotated_wave_displaces_only_near_the_field_edge(self):
         from PIL import Image
