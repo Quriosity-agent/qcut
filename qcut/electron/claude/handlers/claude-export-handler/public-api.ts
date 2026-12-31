@@ -486,6 +486,10 @@ export async function startRendererExportJob({
 					...(request.disableSequentialDecode === true
 						? { disableSequentialDecode: true }
 						: {}),
+					...(request.reuseRender === true &&
+					request.disableSequentialDecode !== true
+						? { reuseRender: true }
+						: {}),
 					projectId,
 					quality: rendererExportQuality({
 						height: settings.height,
