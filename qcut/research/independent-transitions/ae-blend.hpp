@@ -67,7 +67,7 @@ inline Color composite(Color base, Color layer, float weight, BlendMode mode) {
   if (base[3] == 0) base = {0, 0, 0, base[3]};
   const float af = layer[3] * weight / 255, ab = base[3] / 255;
   // Darker Color selects a whole RGB triple in straight space.
-  const auto luminance = [](Color p) { return .2989f * p[0] + .587f * p[1] + .114f * p[2]; };
+  const auto luminance = [](Color p) { return .299f * p[0] + .587f * p[1] + .114f * p[2]; };
   const bool preferLayer = mode == BlendMode::DarkerColor &&
                            luminance(layer) * base[3] <= luminance(base) * layer[3];
   for (unsigned c = 0; c < 3; ++c) {
