@@ -309,8 +309,9 @@ inline Scene crane(Pixels a, float ms) {
   return scene;
 }
 
-inline Scene mosaic(Pixels a, Pixels b, double ms) {
-  // Four cells enter per wave. The reveal order stays fixed across seeks.
+// Four cells enter per wave. The reveal order stays fixed across seeks.
+template <class Ease, class Place>
+inline void mosaicTiles(double ms, Ease ease, Place place) {
   constexpr int group[] = {
       6, 12, 1, 10, 2, 8, 14, 4,
       10, 4, 14, 8, 0, 6, 12, 2,
@@ -321,8 +322,38 @@ inline Scene mosaic(Pixels a, Pixels b, double ms) {
       11, 5, 15, 3, 9, 0, 13, 7,
       1, 9, 5, 11, 7, 3, 13, 15,
   };
+  for (int i = 0; i < 64; ++i) {
+    const auto phase = ease(ranked(ms, 50, 1750, i + 64));
+    place(i, -6 * phase, 1, 1 - phase, false);
+  }
+  for (int i = 0; i < 64; ++i) {
+    const auto phase = ease(ranked(ms, 200 + 40 * group[i], 900, 4 * (15 - group[i])));
+    place(i, 0, phase, phase, true);
+  }
+}
+
+#ifdef QCUT_METAL_BOX
+inline auto mosaicBoxes(double ms) {
+  const depth::BoxView view{{0, 0, 10}};
+  std::array<depth::BoxInstance, 128> boxes;
+  const auto add = [&](int i, float z, float scale, float gain, bool incoming) {
+    const int x = i % 8, y = i / 8;
+    const Vec center{(x - 3.5f) * 1.25f, (3.5f - y) * 1.25f, z};
+    auto& box = boxes[i + (incoming ? 64 : 0)];
+    box = view.project(center, {X * (1.25f * scale), Y * (1.25f * scale), Z * (.01f * scale)});
+    box.uv = {x * .125f, (7 - y) * .125f, .125f, .125f};
+    box.amount = incoming;
+    box.dispersion = gain;
+  };
+  mosaicTiles(ms, easedSine, add);
+  return boxes;
+}
+#endif
+
+inline Scene mosaic(Pixels a, Pixels b, double ms) {
   Scene scene({0, 0, 10}, Composite::Premultiplied, 255, false, 768);
-  auto add = [&](Pixels src, int i, float z, float scale, float gain) {
+  auto add = [&](int i, float z, float scale, float gain, bool incoming) {
+    const auto src = incoming ? b : a;
     if (gain <= .0001f) return;
     const int x = i % 8, y = i / 8;
     const Vec origin{(x - 3.5f) * 1.25f, (3.5f - y) * 1.25f, z};
@@ -338,14 +369,7 @@ inline Scene mosaic(Pixels a, Pixels b, double ms) {
     face(dz, dx, dy);
     face(dz * -1, dx * -1, dy);
   };
-  for (int i = 0; i < 64; ++i) {
-    const float phase = sine(ranked(ms, 50, 1750, i + 64));
-    add(a, i, -6 * phase, 1, 1 - phase);
-  }
-  for (int i = 0; i < 64; ++i) {
-    const float phase = sine(ranked(ms, 200 + 40 * group[i], 900, 4 * (15 - group[i])));
-    add(b, i, 0, phase, phase);
-  }
+  mosaicTiles(ms, sine, add);
   return scene;
 }
 }  // namespace qcut::transitions::camera
