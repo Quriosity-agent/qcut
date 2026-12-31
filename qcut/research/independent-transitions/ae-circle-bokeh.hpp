@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-aperture-shadows.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
 #include <vector>
@@ -7,6 +8,7 @@
 namespace qcut::transitions::ae {
 
 class CircleBokeh {
+  const ApertureShadows* shadows_;
   struct Tap { float x, y, region; };
   std::vector<Tap> taps_;
   float radius_, exposure_;
@@ -74,9 +76,10 @@ class CircleBokeh {
         for (unsigned c = 0; c < 4; ++c) color[c] += (left[c] + right[c]) * weights[i];
       }
       for (float& c : color) c /= total;
-      if (!vertical) {
+      if (!vertical && dark > 0) {
         const float luma = .299f * color[0] + .587f * color[1] + .114f * color[2];
         const float weight = dark * exposure_;
+        if (shadows_) return shadows_->shade(image, x, y, color, luma, weight);
         for (int c = 0; c < 3; ++c) {
           color[c] += 127.5f * weight * shadowDelta(color[c] / 255);
           color[c] *= 1 - .08966f * weight * luma / 255;
@@ -114,6 +117,8 @@ class CircleBokeh {
 #endif
 
  public:
+  explicit CircleBokeh(const ApertureShadows* shadows = nullptr) : shadows_(shadows) {}
+
   void adaptive(const Sampler& image, Pixels src, Output dst, float amount, float quality,
                 float region, float light, float dark, std::vector<std::uint8_t>& scratch,
                 std::vector<std::uint8_t>& reduced) {
@@ -133,7 +138,13 @@ class CircleBokeh {
     resampleViewport(image, src, small, scratch);
     prefilter(small, scratch, reduced, true, dark);
     prefilter(small, reduced, scratch, false, dark);
-    addAperture(amount * scale * ratio, amount, region);
+    // Tiny discs bypass only the highlight pass. The prefilter still runs.
+    const float radius = amount * scale * ratio;
+    if (radius < .1f) {
+      resampleViewport(small, scratch, image, dst);
+      return;
+    }
+    addAperture(radius, amount, region);
 #ifdef QCUT_METAL_AE_APERTURE
     if (metal(small, scratch, reduced, light)) {
       resampleViewport(small, reduced, image, dst);
