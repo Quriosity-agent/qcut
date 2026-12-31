@@ -25,6 +25,7 @@ inline Scene blocks(Pixels a, Pixels b, float ms) {
   const float aim = target * z / blockFocus(ms);
   Scene scene({0, -aim, z}, Composite::Straight, 0, false, 97);
   scene.useSnappedFilteredMix();
+  scene.useRasterDepth();
   scene.add(a, {0, -aim, -2.6f * (1 - fall(0, 200))}, X * 10, Y * 10);
   scene.setBlend(Composite::Replace);
   auto batch = [&](int gx, int gy, Vec move, float pitch, float roll, float scale, float gain) {
@@ -34,16 +35,8 @@ inline Scene blocks(Pixels a, Pixels b, float ms) {
     for (int i = 0; i < 4; ++i) {
       const int x = i % 2, y = i / 2;
       const Vec p = center + dx * (2 * x - 1) + dy * (1 - 2 * y);
-      auto face = [&](Vec d, Vec u, Vec v) {
-        scene.add(b, p + d, u, v, .25f, (2 * gx + x) * .25f, gain, true, .25f,
-                  (2 * gy + y) * .25f);
-      };
-      face(dx, dz * -1, dy);
-      face(dx * -1, dz, dy);
-      face(dy, dx, dz * -1);
-      face(dy * -1, dx, dz);
-      face(dz, dx, dy);
-      face(dz * -1, dx * -1, dy);
+      scene.box(b, p, dx, dy, dz, .25f, (2 * gx + x) * .25f, gain, .25f,
+                (2 * gy + y) * .25f);
     }
   };
   const float land = 1 - ease(1500, 500);
