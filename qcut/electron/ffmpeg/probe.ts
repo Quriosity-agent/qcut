@@ -9,7 +9,13 @@ import type { VideoProbeResult, FFmpegProgress } from "./types";
 import { getFFmpegPath, getFFprobePath } from "./paths";
 import { debugWarn } from "./constants";
 import { parseProgress } from "./progress";
+import { buildVideoFitFilter } from "./video-fit-filter";
 import { STEREO_SOURCE_CHAIN } from "./stereo-source";
+import {
+	displayRotation,
+	primaryVideoStream,
+	type VideoStreamOrientation,
+} from "./video-orientation";
 
 /**
  * Probes a video file to extract codec information using ffprobe.
@@ -59,19 +65,27 @@ export async function probeVideoFile(
 			}
 
 			try {
-				const probeData = JSON.parse(stdout);
-				const videoStream = probeData.streams?.find(
-					(s: any) => s.codec_type === "video"
-				);
+				const { streams = [] } = JSON.parse(stdout) as {
+					streams?: Array<
+						VideoStreamOrientation & {
+							codec_name: string;
+							width: number;
+							height: number;
+							pix_fmt: string;
+							r_frame_rate: string;
+							avg_frame_rate?: string;
+							time_base?: string;
+						}
+					>;
+				};
+				const videoStream = primaryVideoStream({ streams });
 
 				if (!videoStream) {
 					reject(new Error(`No video stream found in: ${videoPath}`));
 					return;
 				}
 
-				const hasAudio = probeData.streams?.some(
-					(s: any) => s.codec_type === "audio"
-				);
+				const hasAudio = streams.some((s) => s.codec_type === "audio");
 
 				resolve({
 					path: videoPath,
@@ -80,6 +94,9 @@ export async function probeVideoFile(
 					height: videoStream.height,
 					pix_fmt: videoStream.pix_fmt,
 					fps: videoStream.r_frame_rate,
+					averageFps: videoStream.avg_frame_rate,
+					timeBase: videoStream.time_base,
+					rotation: displayRotation({ stream: videoStream }),
 					hasAudio: !!hasAudio,
 				});
 			} catch (parseErr: any) {
@@ -265,7 +282,8 @@ export async function normalizeVideo(
 	duration: number,
 	trimStart = 0,
 	trimEnd = 0,
-	onProgress?: (progress: FFmpegProgress) => void
+	onProgress?: (progress: FFmpegProgress) => void,
+	picture?: { frameCount: number; fitMode: "cover" | "contain" | "fill" }
 ): Promise<void> {
 	return new Promise<void>((resolve, reject) => {
 		console.log(
@@ -299,7 +317,15 @@ export async function normalizeVideo(
 			return;
 		}
 
-		const filterChain = `scale=${targetWidth}:${targetHeight}:force_original_aspect_ratio=decrease,pad=${targetWidth}:${targetHeight}:(ow-iw)/2:(oh-ih)/2:black`;
+		const filterChain = [
+			buildVideoFitFilter({
+				fitMode: picture?.fitMode ?? "contain",
+				width: targetWidth,
+				height: targetHeight,
+			}),
+			"setsar=1",
+			...(picture ? [`fps=${targetFps}`, "tpad=stop_mode=clone:stop=-1"] : []),
+		].join(",");
 		console.log(`⚡ [MODE 1.5 NORMALIZE] Filter chain: ${filterChain}`);
 
 		const args: string[] = ["-y"];
@@ -313,7 +339,9 @@ export async function normalizeVideo(
 
 		args.push("-i", inputPath);
 
-		if (effectiveDuration > 0) {
+		if (picture) {
+			args.push("-map", "0:V:0", "-frames:v", String(picture.frameCount));
+		} else if (effectiveDuration > 0) {
 			args.push("-t", effectiveDuration.toString());
 			console.log(
 				`⚡ [MODE 1.5 NORMALIZE] Setting output duration: -t ${effectiveDuration}s`
@@ -337,13 +365,13 @@ export async function normalizeVideo(
 			"yuv420p"
 		);
 
-		console.log(
-			"🎧 [MODE 1.5 NORMALIZE] Transcoding audio to AAC 48kHz stereo for compatibility..."
-		);
-		args.push("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2");
-		// Stereo as the preview plays it: a mono file at full level in both
-		// channels, not at FFmpeg's 1/√2.
-		args.push("-af", `${STEREO_SOURCE_CHAIN},aresample=async=1`);
+		if (picture) {
+			// An AAC encoder delay on every part changes both concat timing and the final mix.
+			args.push("-an");
+		} else {
+			args.push("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2");
+			args.push("-af", `${STEREO_SOURCE_CHAIN},aresample=async=1`);
+		}
 		args.push(outputPath);
 
 		console.log(
