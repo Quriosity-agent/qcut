@@ -123,15 +123,15 @@ inline auto tunnelBoxes(double ms, const TunnelClock& clock = {}) {
 #endif
 
 struct PanelLayout {
-  Vec eye, target;
-  double pitch, wave;
+  Vec eye;
+  double targetZ, pitch, wave;
 };
 
 inline PanelLayout panelLayout(double ms) {
   const auto ease = [](double t) { return .5 - .5 * std::cos(std::numbers::pi * t); };
   const double tilt = ease(ranked(ms, 200, 400, 4)) - ease(phaseAt(ms, 1400, 400));
   return {{float(5 * tilt), float(5 * tilt), float(10 + 3 * tilt)},
-          {0, 0, float(2.5 * tilt)}, -std::numbers::pi * .5 * tilt,
+          2.5 * tilt, -std::numbers::pi * .5 * tilt,
           ease(ranked(ms, 600, 800, 3))};
 }
 
@@ -149,9 +149,10 @@ inline void panelTiles(const PanelLayout& layout, Place place) {
 
 inline Scene panelSlice(Pixels a, double ms) {
   const auto layout = panelLayout(ms);
-  Scene scene(layout.eye - layout.target, Composite::Premultiplied, 255, false, 384);
+  const Vec target{0, 0, float(layout.targetZ)};
+  Scene scene(layout.eye - target, Composite::Premultiplied, 255, false, 384);
   panelTiles(layout, [&](int col, int row, Vec center) {
-    tileBox(scene, a, center.pitch(layout.pitch) - layout.target, X * .625f,
+    tileBox(scene, a, center.pitch(layout.pitch) - target, X * .625f,
             Y.pitch(layout.pitch) * .625f, Z.pitch(layout.pitch) * .01f, .125f, col, row, layout.wave);
   });
   return scene;
@@ -161,15 +162,15 @@ inline Scene panelSlice(Pixels a, double ms) {
 inline depth::BoxView panelView(depth::OrbitCamera& camera, double p) {
   const double ms = std::round(p * 1e6) * .002;
   const double pending = ms <= 1410 ? 1 - easedSine(ranked(ms, 1400, 400, 0)) : 1;
-  const auto aim = [&](Vec eye, float target) {
+  // The eye is already stored in floats when lookAt reflects the double-precision target.
+  const auto aim = [&](Vec eye, double target) {
     const float z = 2 * eye.z - target;
-    auto view = camera.aim({eye.x, eye.y, z - eye.z});
-    view.eye = eye;
-    return view;
+    camera.aim({eye.x, eye.y, z - eye.z});
+    return camera.move(eye);
   };
   aim({float(5 * pending), float(5 * pending), float(10 + 3 * pending)}, 2.5 * pending);
   const auto pose = panelLayout(ms);
-  return aim(pose.eye, pose.target.z);
+  return aim(pose.eye, pose.targetZ);
 }
 
 inline auto panelBoxes(const depth::BoxView& view, double ms) {
