@@ -11,6 +11,7 @@ import unittest
 PROBE = r"""
 #include "ae-fxaa.hpp"
 #include <cassert>
+#include <random>
 
 using namespace qcut::transitions;
 using Frame = std::vector<std::uint8_t>;
@@ -39,7 +40,30 @@ static void checkImpulse(int width, int height, int center, int side, int vertic
   check(i + width * 4, 1);
 }
 
+// A 20-step search plus one neighboring texel fits inside this halo.
+// Rendering overlapping strips forces different tile boundaries on the same pixels.
+static void checkStrips(std::size_t w, std::size_t h) {
+  Frame src(4 * w * h), full(src.size()), joined(src.size());
+  std::mt19937 rng(792);
+  for (auto& byte : src) byte = static_cast<std::uint8_t>(rng());
+  ae::fxaa(Sampler(w, h), src, full);
+  constexpr std::size_t rows = 23, halo = 21;
+  for (std::size_t top = 0; top < h; top += rows) {
+    const auto bottom = std::min(h, top + rows);
+    const auto begin = top > halo ? top - halo : 0;
+    const auto end = std::min(h, bottom + halo);
+    Frame out((end - begin) * w * 4);
+    ae::fxaa(Sampler(w, end - begin), Pixels(src).subspan(begin * w * 4, out.size()), out);
+    std::copy_n(out.begin() + (top - begin) * w * 4, (bottom - top) * w * 4,
+                joined.begin() + top * w * 4);
+  }
+  assert(full == joined);
+}
+
 int main() {
+  checkStrips(1, 73);
+  checkStrips(257, 147);
+  checkStrips(373, 723);
   checkImpulse(256, 144, 195, 4, 1);
   checkImpulse(180, 320, 207, 3, 3);
   checkImpulse(1920, 1080, 0, 0, 1);
