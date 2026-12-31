@@ -213,14 +213,16 @@ class GoldDust {
       for (float& channel : c) channel *= alpha * mask;
       return c;
     });
-    const float shift = bright ? -t / 2 : value(darkShift, t);
+    // The displacement and turbulence share a quantized inverse Bezier clock.
+    const float phase = ae::Easing{.166666667, .166666667, .833333333, .833333333}.sample(t / 2);
+    const float shift = bright ? -phase : value(darkShift, t);
     ae::parallelPass(image, work_, [&](float x, float y, std::size_t i) {
       const float dy = (map_[i] * (2.f / 255) - 1) * shift * image.width;
       const float sample = y - dy;
       return sample < 0 || sample > image.height ? Color{} : sequence::sampleXY(image, layer_, x, sample);
     });
     const float size = value(bright ? brightSize : darkSize, t);
-    ae::Turbulence turbulence{size, float(t * 2), 3.5f, .25f, true, 10, false, bright ? .02f : 0};
+    ae::Turbulence turbulence{size, phase * 4, 3.5f, .25f, true, 10, false, bright ? .02f : 0};
     turbulence.draw(image, work_, layer_, reduced_);
     glow_.apply(image, layer_, work_, value(bright ? brightGlow : darkGlow, t), .1f, .22f, 360, true);
     const Warmth warm(value(shadows, t));
@@ -236,7 +238,8 @@ class GoldDust {
               Output out, double p) {
     ae::checkMedia(atlas.size.width == 400 && atlas.size.height == 400 && atlas.frames.size() == 1);
     archive.fetch(atlas, 0);
-    const double t = 2 * p;
+    // The duration excludes the terminal 10 microseconds before inverse easing.
+    const double t = (2 - 1e-5) * p;
     work_.resize(out.size());
     layer_.resize(out.size());
     background(image, a, b, out, t);
