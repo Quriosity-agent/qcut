@@ -12,6 +12,11 @@ import { parseProgress } from "./progress";
 import { buildVideoFitFilter } from "./video-fit-filter";
 import { STEREO_SOURCE_CHAIN } from "./stereo-source";
 import {
+	createSourceColorReader,
+	EXPORT_PICTURE_COLOR_ARGS,
+	EXPORT_PICTURE_COLOR_FILTERS,
+} from "../claude/handlers/claude-export-handler/source-color";
+import {
 	displayRotation,
 	primaryVideoStream,
 	type VideoStreamOrientation,
@@ -85,6 +90,10 @@ export async function probeVideoFile(
 							width: number;
 							height: number;
 							pix_fmt: string;
+							color_space?: string;
+							color_range?: string;
+							color_primaries?: string;
+							color_transfer?: string;
 							r_frame_rate: string;
 							avg_frame_rate?: string;
 							time_base?: string;
@@ -109,6 +118,14 @@ export async function probeVideoFile(
 					width: videoStream.width,
 					height: videoStream.height,
 					pix_fmt: videoStream.pix_fmt,
+					sourceColor: {
+						pixelFormat: videoStream.pix_fmt,
+						height: videoStream.height,
+						space: videoStream.color_space,
+						range: videoStream.color_range,
+						primaries: videoStream.color_primaries,
+						transfer: videoStream.color_transfer,
+					},
 					fps: videoStream.r_frame_rate,
 					averageFps: videoStream.avg_frame_rate,
 					timeBase: videoStream.time_base,
@@ -308,8 +325,18 @@ export async function normalizeVideo(
 	trimStart = 0,
 	trimEnd = 0,
 	onProgress?: (progress: FFmpegProgress) => void,
-	picture?: { frameCount: number; fitMode: "cover" | "contain" | "fill" }
+	picture?: {
+		frameCount: number;
+		fitMode: "cover" | "contain" | "fill";
+		readColor?: ReturnType<typeof createSourceColorReader>;
+	}
 ): Promise<void> {
+	const source = picture
+		? await (picture.readColor ?? createSourceColorReader())({
+				mediaPath: inputPath,
+			})
+		: undefined;
+	const normalizeColor = source && !source.hdr;
 	return new Promise<void>((resolve, reject) => {
 		console.log(
 			"⚡ [MODE 1.5 NORMALIZE] ============================================"
@@ -343,12 +370,14 @@ export async function normalizeVideo(
 		}
 
 		const filterChain = [
+			...(source?.declare ? [source.declare] : []),
 			buildVideoFitFilter({
 				fitMode: picture?.fitMode ?? "contain",
 				width: targetWidth,
 				height: targetHeight,
 			}),
 			"setsar=1",
+			...(normalizeColor ? EXPORT_PICTURE_COLOR_FILTERS : []),
 			...(picture ? [`fps=${targetFps}`, "tpad=stop_mode=clone:stop=-1"] : []),
 		].join(",");
 		console.log(`⚡ [MODE 1.5 NORMALIZE] Filter chain: ${filterChain}`);
@@ -390,6 +419,7 @@ export async function normalizeVideo(
 			"yuv420p"
 		);
 
+		if (normalizeColor) args.push(...EXPORT_PICTURE_COLOR_ARGS);
 		if (picture) {
 			// An AAC encoder delay on every part changes both concat timing and the final mix.
 			args.push("-an");
