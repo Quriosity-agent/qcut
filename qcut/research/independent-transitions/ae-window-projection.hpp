@@ -57,6 +57,8 @@ struct alignas(16) ScreenPanel {
 };
 static_assert(sizeof(ScreenPanel) == 192);
 
+bool projectedFilmEdge(const Sampler& size, float width, float height, Output coverage);
+
 class PanelRenderer {
   struct Textures;
   std::shared_ptr<Textures> textures_;
