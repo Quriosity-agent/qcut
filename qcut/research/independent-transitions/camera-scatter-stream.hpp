@@ -56,6 +56,18 @@ class ScatterStream {
       throw std::invalid_argument("Wrong number of camera layout draws");
   }
 
+  // Jump directly to a seek's grain phase by squaring the affine LCG step.
+  double at(std::size_t index) const {
+    if (draws_) return draws_->at(position_ + index);
+    std::uint32_t a = 1664525U, b = 1013904223U, state = state_;
+    for (; index; index >>= 1) {
+      if (index & 1) state = a * state + b;
+      b *= a + 1;
+      a *= a;
+    }
+    return unit(1664525U * state + 1013904223U);
+  }
+
   double next() {
     if (draws_) {
       if (position_ >= count()) throw std::invalid_argument("Missing camera layout draw");
