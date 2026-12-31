@@ -18,7 +18,7 @@ struct Surface {
 };
 
 vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                         constant Box* boxes [[buffer(0)]], constant uint& grid [[buffer(1)]],
+                         constant Box* boxes [[buffer(0)]], constant uint& invertViewport [[buffer(1)]],
                          constant uint& planes [[buffer(2)]]) {
   // Keep the face diagonals stable. Depth ties on a shared edge go to the first triangle.
   constexpr uint corner[] = {0, 2, 1, 2, 3, 1};
@@ -35,7 +35,7 @@ vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     default: p = float3(y, x, -.5f); tex = float2(-y, x);
   }
   float4 clip = boxes[instance].clip * float4(p, 1);
-  if (!grid) clip.y = -clip.y;
+  if (!invertViewport) clip.y = -clip.y;
   clip.z = (clip.z + clip.w) * .5f;
   float2 uv = tex + .5f;
   // Plane meshes carry the crop on the vertices, before perspective interpolation.
@@ -45,10 +45,15 @@ vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]]
 
 fragment float4 boxColor(Surface in [[stage_in]], texture2d<float> a [[texture(0)]],
                          texture2d<float> b [[texture(1)]], constant Box* boxes [[buffer(0)]],
-                         constant uint& pages [[buffer(1)]], constant uint& planes [[buffer(2)]]) {
+                         constant uint& pages [[buffer(1)]], constant uint& planes [[buffer(2)]],
+                         constant uint& tileGrid [[buffer(3)]]) {
   Box box = boxes[in.instance];
   float2 uv = planes ? float2(in.uv.x, 1 - in.uv.y)
                      : fma(in.uv * float2(1, -1), box.uv.zw, float2(box.uv.x, 1 - box.uv.y));
+  if (tileGrid) {
+    float2 logical = fma(in.uv, box.uv.zw, box.uv.xy);
+    uv = float2(logical.x, 1 - logical.y);
+  }
   float4 left = a.sample(linear, uv);
   float4 right = b.sample(linear, uv);
   if (!pages) return mix(left, right, box.material.x);
@@ -240,7 +245,9 @@ struct BoxRaster::Frames {
             Material material, id<MTLRenderPipelineState> pipeline) {
     const bool card = material == Material::Glass;
     const unsigned planes = material == Material::Planes;
+    const unsigned tileGrid = material == Material::TileGrid;
     const unsigned grid = material == Material::Collapse || material == Material::Voxel;
+    const unsigned invertViewport = grid || tileGrid;
     const unsigned wipe = material == Material::Pages || material == Material::Voxel;
     const bool transparent = card || material == Material::Collapse;
     auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -255,27 +262,36 @@ struct BoxRaster::Frames {
     auto encoder = [cmd renderCommandEncoderWithDescriptor:pass];
     if (!encoder) return false;
     [encoder setRenderPipelineState:pipeline];
-    if (card || grid) {
+    if (card || invertViewport) {
       // Negating clip Y instead changes perspective interpolation on clipped triangles.
       constexpr double side = Scene::extent;
       [encoder setViewport:MTLViewport{0, side, side, -side, 0, 1}];
     }
     [encoder setDepthStencilState:gpu.depth];
     [encoder setCullMode:MTLCullModeNone];
-    [encoder setVertexBytes:boxes.data() length:boxes.size_bytes() atIndex:0];
-    [encoder setFragmentBytes:boxes.data() length:boxes.size_bytes() atIndex:0];
     if (!card) {
-      [encoder setVertexBytes:&grid length:sizeof(grid) atIndex:1];
+      [encoder setVertexBytes:&invertViewport length:sizeof(invertViewport) atIndex:1];
       [encoder setFragmentBytes:&wipe length:sizeof(wipe) atIndex:1];
       [encoder setVertexBytes:&planes length:sizeof(planes) atIndex:2];
-      if (!grid) [encoder setFragmentBytes:&planes length:sizeof(planes) atIndex:2];
+      if (!grid) {
+        [encoder setFragmentBytes:&planes length:sizeof(planes) atIndex:2];
+        [encoder setFragmentBytes:&tileGrid length:sizeof(tileGrid) atIndex:3];
+      }
     }
     [encoder setFragmentTexture:left atIndex:0];
     [encoder setFragmentTexture:right atIndex:1];
-    // The double-sided plane is face four. A second coplanar face can win rounded depth ties.
-    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:planes ? 24 : 0
-                vertexCount:(card || planes) ? 6 : 36
-              instanceCount:boxes.size()];
+    // Split inline instance data at Metal's 4 KiB limit without clearing the shared depth target.
+    constexpr std::size_t batch = 4096 / sizeof(BoxInstance);
+    while (!boxes.empty()) {
+      const auto part = boxes.first(std::min(boxes.size(), batch));
+      [encoder setVertexBytes:part.data() length:part.size_bytes() atIndex:0];
+      [encoder setFragmentBytes:part.data() length:part.size_bytes() atIndex:0];
+      // The double-sided plane is face four. A second coplanar face can win rounded depth ties.
+      [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:planes ? 24 : 0
+                  vertexCount:(card || planes) ? 6 : 36
+                instanceCount:part.size()];
+      boxes = boxes.subspan(part.size());
+    }
     [encoder endEncoding];
     return true;
   }
@@ -289,7 +305,7 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
   if (mode == Material::Glass && boxes.size() != 1) return false;
   static_assert(sizeof(BoxLens) == 24);
   if (lens.taps == 0 || lens.taps > 64) return false;
-  if (boxes.empty() || boxes.size_bytes() > 4096) return false;
+  if (boxes.empty() || (mode != Material::TileGrid && boxes.size_bytes() > 4096)) return false;
   @autoreleasepool {
     static Pipelines gpu;
     const bool post = lens.redX || lens.redY || lens.strength;
