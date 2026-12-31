@@ -34,7 +34,6 @@ import { applyJianyingTransitionsToRenderedVideo } from "./export-muxer-jianying
 import { destroyExportCompositor } from "./export-engine-renderer";
 import { prepareIndependentPortraitExport } from "./export-independent-portrait";
 import { captureExportFrameEvidence } from "./export-frame-evidence";
-import { measureAacEncoderPriming } from "./aac-encoder-priming";
 
 // Progress callback type
 type ProgressCallback = (progress: number, status: string) => void;
@@ -127,7 +126,6 @@ export class ExportEngineMuxer extends ExportEngine {
 				BufferTarget,
 				VideoSample,
 				VideoSampleSource,
-				AudioBufferSource,
 			} = await import("mediabunny");
 
 			const fps = this.getFrameRate();
@@ -250,35 +248,14 @@ export class ExportEngineMuxer extends ExportEngine {
 						})
 					)
 				: null;
-			let audioSource: InstanceType<typeof AudioBufferSource> | null = null;
-
-			if (audioData) {
-				// A failed measurement must not fail the export: without it the
-				// audio starts as late as it did before priming was handled.
-				const primingFrames = await exportProfiler
-					.time("audio-priming", () =>
-						measureAacEncoderPriming({
-							sampleRate: audioData.sampleRate,
-							numberOfChannels: audioData.numberOfChannels,
-							bitrate: audioBitrate,
-						})
-					)
-					.catch((error: unknown) => {
-						console.warn(
-							"[ExportEngineMuxer] AAC encoder priming not measured; audio may start late:",
-							error
-						);
-						return 0;
-					});
-				// Starting the timeline before zero by the encoder's priming
-				// puts the first real sample at zero; mediabunny records the
-				// negative section as an edit list that players skip.
-				audioSource = new AudioBufferSource(
-					{ codec: "aac", bitrate: audioBitrate },
-					{ startTimestamp: -primingFrames / audioData.sampleRate }
-				);
-				output.addAudioTrack(audioSource);
-			}
+			const audioTrack = audioData
+				? await (await import("./export-aac-track")).prepareAacTrack({
+						audio: audioData,
+						bitrate: audioBitrate,
+						signal: this.abortController.signal,
+					})
+				: null;
+			if (audioTrack) output.addAudioTrack(audioTrack.source);
 
 			this.activeOutput = output;
 			await output.start();
@@ -409,9 +386,9 @@ export class ExportEngineMuxer extends ExportEngine {
 			}
 
 			// Add audio data if present
-			if (audioSource && audioData) {
+			if (audioTrack) {
 				progressCallback?.(93, "Encoding audio...");
-				await audioSource.add(audioData);
+				await audioTrack.encode();
 			}
 
 			progressCallback?.(96, "Finalizing MP4...");
