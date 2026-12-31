@@ -345,6 +345,46 @@ describe("internal gallery downloads", () => {
 		expect(gallery().status).toBe("open");
 	});
 
+	it.each(
+		LOST_ACCESS
+	)("discards late progress and imports after %s", async (code) => {
+		const answer = createPendingAnswer<DownloadAnswer>();
+		bridge.release.download
+			.mockReturnValueOnce(answer.promise)
+			.mockResolvedValueOnce({ ok: false, code });
+		const first = gallery().addSticker({ itemId: "101", onImport });
+		await gallery().addSticker({ itemId: "102", onImport });
+		bridge.reportProgress({ itemId: "101", percent: 90 });
+		expect(gallery().jobs).toEqual({});
+		answer.resolve({ ok: true, value: createReleaseSelection({ id: "101" }) });
+		await first;
+		expect(onImport).not.toHaveBeenCalled();
+		expect(gallery()).toMatchObject({ status: "locked", failure: { code } });
+		expect(bridge.countListeners()).toBe(0);
+	});
+
+	it("keeps a new click independent of a late success from before a lock", async () => {
+		const old = createPendingAnswer<DownloadAnswer>();
+		const fresh = createPendingAnswer<DownloadAnswer>();
+		bridge.release.download
+			.mockReturnValueOnce(old.promise)
+			.mockResolvedValueOnce({ ok: false, code: "denied" })
+			.mockReturnValueOnce(fresh.promise);
+		const first = gallery().addSticker({ itemId: "101", onImport });
+		await gallery().addSticker({ itemId: "102", onImport });
+		await gallery().open();
+		const second = gallery().addSticker({ itemId: "101", onImport });
+		old.resolve({ ok: true, value: createReleaseSelection({ id: "101" }) });
+		await first;
+		expect(onImport).not.toHaveBeenCalled();
+		expect(gallery().items?.[0]?.cached).toBe(false);
+		expect(gallery().jobs["101"]?.status).toBe("downloading");
+		fresh.resolve({ ok: true, value: createReleaseSelection({ id: "101" }) });
+		await second;
+		expect(onImport).toHaveBeenCalledTimes(1);
+		expect(gallery().jobs).toEqual({});
+	});
+
 	it("does not lock a newer visit with a late answer", async () => {
 		const answer = createPendingAnswer<DownloadAnswer>();
 		bridge.release.download.mockReturnValueOnce(answer.promise);
