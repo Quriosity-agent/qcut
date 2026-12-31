@@ -58,7 +58,11 @@ export interface MediaFile {
 	size: number;
 	/** Seconds; for video, the length of the video stream. */
 	duration?: number;
+	/** Encoded raster before the display matrix, retained for existing clients. */
 	dimensions?: { width: number; height: number };
+	/** CCW degrees, matching ffprobe display-matrix side data. */
+	rotation?: number;
+	displayDimensions?: { width: number; height: number };
 	/** Frames per second, for video. */
 	fps?: number;
 	/** Video codec and pixel format, as ffprobe names them. */
@@ -501,7 +505,10 @@ export interface ProjectSettings {
 
 export interface ProjectStats {
 	totalDuration: number;
+	/** Placements on the timeline, including repeated uses of the same source. */
 	mediaCount: { video: number; audio: number; image: number };
+	libraryMediaCount?: ProjectStats["mediaCount"];
+	subtitleCount?: number;
 	trackCount: number;
 	elementCount: number;
 	lastModified: number;
@@ -559,6 +566,7 @@ export interface ExportJobRequest {
 	profilePath?: string;
 	/** Debug: force the renderer's per-frame seek path (baseline profiling). */
 	disableSequentialDecode?: boolean;
+	reuseRender?: boolean;
 	/**
 	 * Native exports with the master limiter on: how encoding pushing the true
 	 * peak over the ceiling is handled ("local" by default).
@@ -625,6 +633,25 @@ export interface ExportJobRequest {
 	};
 }
 
+/** Values from the final file. All timestamps and signed audio offsets are in seconds. */
+export interface ExportArtifact {
+	width: number;
+	height: number;
+	rotation: number;
+	fps?: number;
+	/** Includes any shortened final display interval at the end of a cut. */
+	averageFps?: number;
+	frameCount?: number;
+	containerDuration?: number;
+	videoStart?: number;
+	videoDuration?: number;
+	audioStreamCount: number;
+	audioStart?: number;
+	audioDuration?: number;
+	audioStartOffset?: number;
+	audioEndOffset?: number;
+}
+
 export interface ExportJobStatus {
 	jobId: string;
 	projectId: string;
@@ -638,6 +665,8 @@ export interface ExportJobStatus {
 	totalFrames?: number;
 	fps?: number;
 	estimatedTimeRemaining?: number;
+	plannedDuration?: number;
+	artifact?: ExportArtifact;
 	duration?: number;
 	fileSize?: number;
 	presetId?: string;

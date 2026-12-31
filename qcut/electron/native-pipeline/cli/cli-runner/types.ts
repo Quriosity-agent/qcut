@@ -136,6 +136,7 @@ export interface CLIRunOptions {
 	voiceId?: string;
 	directory?: string;
 	dryRun?: boolean;
+	ifRevision?: string;
 	/** Shot split: cuts that would leave a shorter shot are set aside. */
 	minShot?: number;
 	/** Scene detection: describe each scene with the AI model too. */
@@ -338,6 +339,9 @@ export interface CLIRunOptions {
 	splitTime?: number;
 	/** Seconds from --time; the raw text when it is not a number, so the command can refuse it. */
 	seekTime?: number | string;
+	seekFrame?: number;
+	timelineSummary?: boolean;
+	timelineFields?: string;
 	startTime?: number;
 	endTime?: number;
 	/** `editor timeline replace-media --trim-start`: the new in-point, in seconds. */
@@ -578,6 +582,9 @@ export interface CLIRunOptions {
 	engine?: string;
 	/** Comma-separated timestamps to extract and inspect after export. */
 	verifyFrames?: string;
+	exportAudit?: boolean;
+	audioReference?: string;
+	comparePreview?: boolean;
 	/** Track name used by editor:track:create/update. */
 	trackName?: string;
 	/** Declarative editor timeline manifest (inline JSON, @file, or stdin). */

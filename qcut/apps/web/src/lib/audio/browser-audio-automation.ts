@@ -1,3 +1,4 @@
+import { clipFilterCuts } from "./clip-filter-cuts";
 import type {
 	MediaAudioSettings,
 	MediaElement,
@@ -194,9 +195,7 @@ function pointFromState({
 		forceMuted: false,
 	});
 	const { settings } = state;
-	const denoiseAmount = settings.denoise.enabled
-		? settings.denoise.amount / 100
-		: 0;
+	const cuts = clipFilterCuts({ settings, nyquist: DENOISE_LOWPASS_OFF_HZ });
 	const telephoneMix = settings.telephone.enabled
 		? settings.telephone.mix / 100
 		: 0;
@@ -217,11 +216,8 @@ function pointFromState({
 		time,
 		outputGain: state.outputGain,
 		pan: state.pan,
-		denoiseHighpass: denoiseAmount > 0 ? 20 + denoiseAmount * 120 : 0,
-		denoiseLowpass:
-			denoiseAmount > 0
-				? 22_000 - denoiseAmount * 12_000
-				: DENOISE_LOWPASS_OFF_HZ,
+		denoiseHighpass: cuts.highpass,
+		denoiseLowpass: cuts.lowpass,
 		eqLow: settings.equalizer.enabled ? settings.equalizer.lowGainDb : 0,
 		eqMid: settings.equalizer.enabled ? settings.equalizer.midGainDb : 0,
 		eqHigh: settings.equalizer.enabled ? settings.equalizer.highGainDb : 0,

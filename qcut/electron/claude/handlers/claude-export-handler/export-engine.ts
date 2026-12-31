@@ -63,6 +63,8 @@ import type {
 	VideoSource,
 	VideoTransition,
 } from "../../../ffmpeg/types.js";
+import { videoFitBox } from "../../../ffmpeg/video-fit-box.js";
+import { inspectExport } from "../../../ffmpeg/export-inspection.js";
 import { buildVideoFitFilter } from "../../../ffmpeg/video-fit-filter.js";
 import { buildDurationPreservingFrameInterpolationFilter } from "../../../ffmpeg/frame-interpolation-filter.js";
 import { resolveNeuralInterpolationSegment } from "./export-neural-segment.js";
@@ -944,7 +946,7 @@ async function ensureDirectory({
 }
 
 /** Spawn an FFmpeg process and stream progress updates. */
-async function runFFmpegCommand({
+export async function runFFmpegCommand({
 	args,
 	estimatedDuration,
 	onProgress,
@@ -1167,10 +1169,16 @@ export function buildExportSegmentScaleFilter({
 	segment: ExportSegment;
 	settings: Pick<ResolvedExportSettings, "width" | "height" | "fps">;
 }): string {
-	const fit = `${buildVideoFitFilter({
+	const fitBox = videoFitBox({
 		fitMode: segment.fitMode,
+		rotation: segment.transform?.rotationDegrees,
 		width: settings.width,
 		height: settings.height,
+	});
+	const fit = `${buildVideoFitFilter({
+		fitMode: segment.fitMode,
+		width: fitBox.width,
+		height: fitBox.height,
 	})},setsar=1`;
 	const frameInterpolationFilter =
 		buildDurationPreservingFrameInterpolationFilter({
@@ -1196,6 +1204,7 @@ export function buildExportSegmentScaleFilter({
 		segment.transform === undefined
 			? ""
 			: buildSegmentTransformFilter({
+					fitBox,
 					transform: segment.transform,
 					width: settings.width,
 					height: settings.height,
@@ -2465,6 +2474,12 @@ export async function executeExportJob({
 						limiter: audioMixConfig?.master.effects.limiter,
 						signal: abort.signal,
 					});
+		const inspection = await inspectExport({
+			outputPath,
+			target: settings,
+			plannedDuration: exportSeconds,
+		});
+		pictureWarnings.push(...inspection.warnings);
 		// A transition export's picture is laid out by the transition pass,
 		// whose frame count is its own; the others have a planned length.
 		const expectedFrames = rangeCut
@@ -2480,6 +2495,9 @@ export async function executeExportJob({
 				...(await checkExportedPicture({
 					outputPath,
 					expectedFrames,
+					count: inspection.artifact
+						? async () => inspection.artifact?.frameCount
+						: undefined,
 					fps: settings.fps,
 				}))
 			);
@@ -2495,7 +2513,6 @@ export async function executeExportJob({
 			);
 		}
 		const outputStats = await fsPromises.stat(outputPath);
-		const duration = exportSeconds;
 
 		const finishedJob = exportJobs.get(jobId);
 		if (!finishedJob) {
@@ -2513,12 +2530,12 @@ export async function executeExportJob({
 			return;
 		}
 
-		finishedJob.status = EXPORT_JOB_STATUS.completed;
-		finishedJob.progress = 1;
 		finishedJob.outputPath = outputPath;
+		finishedJob.plannedDuration = exportSeconds;
+		const { duration } = inspection;
 		finishedJob.duration = duration;
+		finishedJob.artifact = inspection.artifact;
 		finishedJob.fileSize = outputStats.size;
-		finishedJob.completedAt = Date.now();
 		if (rangeCut) {
 			finishedJob.range = {
 				startTime: rangeCut.range.start,
@@ -2549,6 +2566,7 @@ export async function executeExportJob({
 		for (const warning of finishedJob.warnings ?? []) {
 			claudeLog.warn(HANDLER_NAME, warning);
 		}
+		updateJobProgress({ jobId, progress: 1 });
 
 		logOperation({
 			stage: 5,

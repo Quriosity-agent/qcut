@@ -1283,7 +1283,7 @@ describe("editor pointer CLI handlers", () => {
 
 		expect(result.success).toBe(true);
 		expect(get).toHaveBeenCalledWith("/api/claude/state", {
-			include: "timeline,playhead,media,editor,project",
+			include: "playhead,editor,project",
 		});
 	});
 

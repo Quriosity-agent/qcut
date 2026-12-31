@@ -28,7 +28,10 @@ import { timelineRequiresRendererColorKeyframeExport } from "../../types/color-k
 import { clipSettingsRendererReasons } from "../../types/clip-settings-export-policy.js";
 import { mediaOverlayRendererReason } from "../../types/media-overlay-export-policy.js";
 import { assertProjectIsOpen } from "./claude-http-project-scope.js";
-import { answerBatchImport } from "./claude-http-batch-import-editor.js";
+import {
+	answerBatchImport,
+	remainingImportWaitMs,
+} from "./claude-http-batch-import-editor.js";
 import {
 	captionStyleWarnings,
 	normalizeCaptionStyleInput,
@@ -143,6 +146,7 @@ import {
 	clearOperationLog,
 } from "../claude-operation-log.js";
 import { generatePersonaPlex } from "../handlers/claude-personaplex-handler.js";
+import { timelineSummary } from "./timeline-summary.js";
 import { findTimelineOverlaps } from "./timeline-overlap-diagnostic.js";
 import { describeRefusedMove } from "./timeline-move-refusal.js";
 import { readColorLabelField } from "./timeline-color-request.js";
@@ -1254,18 +1258,14 @@ export function registerSharedRoutes(
 		await assertProjectIsOpen({ accessor, projectId: req.params.projectId });
 		if (!Array.isArray(req.body?.items))
 			throw new HttpError(400, "Missing 'items' array in request body");
-		const startedAt = Date.now();
+		const copyStartedAt = Date.now();
 		const copied = await batchImportMedia(req.params.projectId, req.body.items);
-		// The editor loads what was copied before this answers, so an
-		// add-element right after finds the media, and each file comes back
-		// with its length, size and rate; the copy's time counts against the
-		// same wait.
 		const result = await answerBatchImport({
 			accessor,
 			projectId: req.params.projectId,
 			results: copied,
 			probe: withImportedMediaProbes,
-			startedAt,
+			waitMs: remainingImportWaitMs({ copyStartedAt }),
 		});
 		logOperation({
 			stage: 1,
@@ -1312,6 +1312,8 @@ export function registerSharedRoutes(
 		});
 		const format = req.query.format || "json";
 		if (format === "md") return timelineToMarkdown(timeline);
+		if (format === "summary")
+			return timelineSummary({ timeline, fields: req.query.fields });
 
 		// The alpha report is extra: a listing that fails leaves it out.
 		const reported = await withMediaElementAlpha({

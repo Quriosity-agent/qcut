@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	type MeasureNativeLoudness,
+	type MutateAudioMix,
 	registerAudioMixRoutes,
 } from "../claude/http/claude-http-audio-mix-routes";
 import type { Router } from "../claude/utils/http-router";
@@ -13,7 +14,10 @@ type RouteHandler = (req: {
 	body?: unknown;
 }) => Promise<unknown>;
 
-function loudnessRoute(measureNativeLoudness: MeasureNativeLoudness) {
+function loudnessRoute(
+	measureNativeLoudness: MeasureNativeLoudness,
+	mutateAudioMix?: MutateAudioMix
+) {
 	const handlers = new Map<string, RouteHandler>();
 	const record = (method: string) => (path: string, handler: RouteHandler) => {
 		handlers.set(`${method} ${path}`, handler);
@@ -25,7 +29,12 @@ function loudnessRoute(measureNativeLoudness: MeasureNativeLoudness) {
 		delete: record("DELETE"),
 		handle: () => {},
 	} as unknown as Router;
-	registerAudioMixRoutes({ router, measureNativeLoudness });
+	registerAudioMixRoutes({
+		router,
+		measureNativeLoudness,
+		mutateAudioMix,
+		onChanged: vi.fn(),
+	});
 	const handler = handlers.get("POST /api/claude/mix/:projectId/loudness");
 	if (!handler) throw new Error("loudness route not registered");
 	return (body: unknown) =>
@@ -69,12 +78,42 @@ describe("mix loudness route: a stretch", () => {
 		);
 	});
 
-	it("refuses a stretch of the browser rendering and a bad number", async () => {
+	it("passes the selected range to the browser graph and refuses malformed requests", async () => {
 		const measure = vi.fn<MeasureNativeLoudness>();
-		const post = loudnessRoute(measure);
-		await expect(post({ engine: "browser", startTime: 1 })).rejects.toThrow(
-			"measured on the native rendering"
+		const render = vi.fn<MutateAudioMix>(async () => ({
+			success: true,
+			loudness: {
+				durationSeconds: 2,
+				integratedLufs: -17,
+				maxShortTermLufs: -12,
+				maxMomentaryLufs: -9,
+				truePeakDbtp: -2,
+				samplePeakDb: -2,
+				range: { startTime: 1, endTime: 3 },
+			},
+		}));
+		const post = loudnessRoute(measure, render);
+		await post({
+			engine: "browser",
+			startTime: 1,
+			endTime: 3,
+			reuseRender: true,
+		});
+		expect(render.mock.calls[0][0]).toEqual({
+			action: "measure-loudness",
+			projectId: "p1",
+			range: { startTime: 1, endTime: 3 },
+			reuseRender: true,
+		});
+		await expect(
+			post({ engine: "browser", outputPath: "bad.wav" })
+		).rejects.toThrow("absolute");
+		await expect(post({ engine: "native", reuseRender: true })).rejects.toThrow(
+			"browser"
 		);
+		await expect(
+			post({ engine: "browser", reuseRender: "true" })
+		).rejects.toThrow("boolean");
 		await expect(post({ startTime: "soon" })).rejects.toThrow(
 			"startTime must be a number of seconds"
 		);

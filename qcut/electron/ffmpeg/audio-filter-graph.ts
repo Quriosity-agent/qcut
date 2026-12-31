@@ -591,11 +591,16 @@ export function buildTimelineAudioFilters({
 				buildTransitionEnvelopeFilter({ envelope })
 			)
 		);
-		const delayMs = Math.max(0, Math.round((audioFile.startTime ?? 0) * 1000));
+		const delaySamples = Math.max(
+			0,
+			Math.round((audioFile.startTime ?? 0) * 48_000)
+		);
 		if ((audioFile.sourceGain ?? 1) !== 1) {
 			transforms.push(`volume=${Math.max(0, audioFile.sourceGain ?? 1)}`);
 		}
-		if (delayMs > 0) transforms.push(`adelay=${delayMs}:all=1`);
+		if (delaySamples > 0) {
+			transforms.push("aresample=48000", `adelay=${delaySamples}S:all=1`);
+		}
 
 		const outputLabel = `a_${index}`;
 		filterSteps.push(

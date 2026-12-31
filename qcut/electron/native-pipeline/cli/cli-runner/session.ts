@@ -347,6 +347,9 @@ function parseSessionArgs({
 			limit: { type: "string" },
 			elements: { type: "string" },
 			time: { type: "string" },
+			frame: { type: "string" },
+			summary: { type: "boolean" },
+			fields: { type: "string" },
 			"new-name": { type: "string" },
 			name: { type: "string" },
 			open: { type: "boolean", default: false },
@@ -601,6 +604,12 @@ function parseSessionArgs({
 		if (values.poll) result.poll = true;
 		if (values.json) result.json = true;
 		if (values.flat) result.flat = true;
+		if (values.frame !== undefined)
+			result.seekFrame =
+				parseFiniteSessionNumber({ value: values.frame }) ?? Number.NaN;
+		if (values.summary) result.timelineSummary = true;
+		if (values.fields !== undefined)
+			result.timelineFields = values.fields as string;
 		if (values.time) {
 			// Text that is not a number passes through for the command to refuse.
 			result.seekTime =

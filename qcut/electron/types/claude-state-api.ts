@@ -70,7 +70,10 @@ export interface TimelineSelectionSnapshotItem {
 export interface PlayheadStateSnapshot {
 	currentTime: number;
 	isPlaying: boolean;
+	/** Legacy seekable edit range. Use contentDuration for the cut length. */
 	duration: number;
+	contentDuration?: number;
+	editRangeDuration?: number;
 	speed: number;
 }
 
@@ -171,7 +174,10 @@ export interface PreviewStateSnapshot {
 	loading: boolean;
 	activeVideoMediaIds: string[];
 	nativeCompositionStatus: "idle" | "rendering" | "ready" | "error";
+	composition?: "native" | "canvas" | "dom";
 	lastPresentedAt: number | null;
+	paintedTime?: number | null;
+	captureBounds?: { x: number; y: number; width: number; height: number };
 	videos: PreviewVideoStateSnapshot[];
 }
 
@@ -184,6 +190,8 @@ export interface PreviewVideoStateSnapshot {
 	currentTime: number;
 	presentedFrames: number;
 	presentedAt: number | null;
+	presentedTimelineTime?: number | null;
+	seeking?: boolean;
 	error: string | null;
 }
 

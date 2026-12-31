@@ -7,6 +7,7 @@
 
 import { ipcMain, BrowserWindow, IpcMainEvent } from "electron";
 import { generateId } from "../utils/helpers.js";
+import { audioMixTimeouts } from "../utils/audio-mix-timeout.js";
 import {
 	TIMELINE_ADD_ELEMENT_TIMEOUT_MS,
 	withTimelineBatchTimeoutContext,
@@ -50,12 +51,7 @@ import type {
 
 const MAX_TIMELINE_BATCH_ITEMS = 50;
 const TIMELINE_REQUEST_TIMEOUT_MS = 5000;
-/**
- * Measuring loudness and writing stems render the whole mix first; a long
- * programme takes minutes per bus. The HTTP side answers with a job id, so
- * only this renderer wait bounds the render.
- */
-export const AUDIO_MIX_RENDER_TIMEOUT_MS = 3_600_000;
+export { AUDIO_MIX_RENDER_TIMEOUT_MS } from "../utils/audio-mix-timeout.js";
 
 interface RendererResultResponse<T> {
 	requestId: string;
@@ -483,7 +479,8 @@ function isTrackCompatibleWithElementType({
  * on a long programme takes well over the single-request 5 s.
  */
 function batchRequestTimeoutMs({ count }: { count: number }): number {
-	return TIMELINE_REQUEST_TIMEOUT_MS + 1_000 * Math.max(0, count);
+	// Even a small patch can queue behind the initial media decode.
+	return TIMELINE_ADD_ELEMENT_TIMEOUT_MS + 1_000 * Math.max(0, count);
 }
 
 type RendererOutcome<T> =
@@ -686,17 +683,15 @@ export async function requestAudioMixOperationFromRenderer(
 	request: ClaudeAudioMixRequest,
 	correlationId?: string
 ): Promise<ClaudeAudioMixResponse> {
+	const budget = audioMixTimeouts(request);
 	return requestRendererResult<ClaudeAudioMixResponse>({
 		win,
 		requestChannel: "claude:timeline:audioMixOperation",
 		responseChannel: "claude:timeline:audioMixOperation:response",
 		payload: { request },
-		timeoutErrorMessage: "Timeout waiting for mixer result",
+		timeoutErrorMessage: budget.message,
 		correlationId,
-		timeoutMs:
-			request.action === "measure-loudness" || request.action === "render-stems"
-				? AUDIO_MIX_RENDER_TIMEOUT_MS
-				: TIMELINE_REQUEST_TIMEOUT_MS,
+		timeoutMs: budget.renderer,
 	});
 }
 

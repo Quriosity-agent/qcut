@@ -417,7 +417,11 @@ export class EditorApiClient {
 		);
 	}
 
-	async delete<T = unknown>(path: string, body?: unknown): Promise<T> {
+	async delete<T = unknown>(
+		path: string,
+		body?: unknown,
+		options?: { timeout?: number }
+	): Promise<T> {
 		await this.warnIfCapabilityLikelyUnsupported({
 			method: "DELETE",
 			path,
@@ -425,7 +429,8 @@ export class EditorApiClient {
 		return await this.request<T>(
 			"DELETE",
 			`${this.config.baseUrl}${path}`,
-			body
+			body,
+			options?.timeout
 		);
 	}
 

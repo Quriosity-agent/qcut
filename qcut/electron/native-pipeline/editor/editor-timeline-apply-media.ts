@@ -9,13 +9,10 @@ import { basename } from "node:path";
 import type { EditorApiClient } from "./editor-api-client.js";
 import { aliasFor, type ManifestMedia } from "./editor-timeline-manifest.js";
 
-/** Files per import request: the editor takes at most this many at once. */
-const MEDIA_IMPORT_BATCH = 20;
-
-/** Each file may wait for the editor to load it (up to 20 s of its own). */
-function mediaImportTimeoutMs({ count }: { count: number }): number {
-	return 60_000 + 20_000 * count;
-}
+import {
+	MEDIA_IMPORT_BATCH,
+	MEDIA_IMPORT_CLIENT_TIMEOUT_MS,
+} from "../../claude/handlers/claude-media-deadlines.js";
 
 interface MediaFileSummary {
 	id: string;
@@ -106,7 +103,7 @@ export async function importManifestMedia({
 		const results = await client.post<ImportResult[]>(
 			`/api/claude/media/${encodeURIComponent(projectId)}/batch-import`,
 			{ items: batch },
-			{ timeout: mediaImportTimeoutMs({ count: batch.length }) }
+			{ timeout: MEDIA_IMPORT_CLIENT_TIMEOUT_MS }
 		);
 		let failure: string | undefined;
 		for (const [index, result] of results.entries()) {

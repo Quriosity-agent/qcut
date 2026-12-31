@@ -28,7 +28,12 @@ import {
 	ensureEditorProjectReady,
 	resolveActiveProjectId,
 } from "./editor-project-readiness.js";
-import { MEDIA_RENAME_CLIENT_TIMEOUT_MS } from "../../claude/handlers/claude-media-deadlines.js";
+import { navigationTimeouts } from "../../claude/utils/navigation-timeout.js";
+import {
+	MEDIA_RENAME_CLIENT_TIMEOUT_MS,
+	MEDIA_IMPORT_BATCH,
+	MEDIA_IMPORT_CLIENT_TIMEOUT_MS,
+} from "../../claude/handlers/claude-media-deadlines.js";
 import { mediaRefresh } from "./editor-handlers-media-refresh.js";
 import { mediaReplace } from "./editor-handlers-media-replace.js";
 import { appendImportedMedia } from "./editor-media-append.js";
@@ -297,10 +302,10 @@ async function mediaBatchImport(
 				error: "--sources must contain at least one file path",
 			};
 		}
-		if (paths.length > 20) {
+		if (paths.length > MEDIA_IMPORT_BATCH) {
 			return {
 				success: false,
-				error: `Batch limit exceeded: ${paths.length} items (max 20)`,
+				error: `Batch limit exceeded: ${paths.length} items (max ${MEDIA_IMPORT_BATCH})`,
 			};
 		}
 		const missing = paths.filter((p) => !fs.existsSync(p));
@@ -313,7 +318,8 @@ async function mediaBatchImport(
 		const items = paths.map((p) => ({ path: p }));
 		const data = await client.post(
 			`/api/claude/media/${opts.projectId}/batch-import`,
-			{ items }
+			{ items },
+			{ timeout: opts.timeoutMs ?? MEDIA_IMPORT_CLIENT_TIMEOUT_MS }
 		);
 		return withAppendedMedia({ client, projectId, opts, imported: data });
 	}
@@ -332,10 +338,10 @@ async function mediaBatchImport(
 	if (!Array.isArray(items)) {
 		return { success: false, error: "--items must be a JSON array" };
 	}
-	if (items.length > 20) {
+	if (items.length > MEDIA_IMPORT_BATCH) {
 		return {
 			success: false,
-			error: `Batch limit exceeded: ${items.length} items (max 20)`,
+			error: `Batch limit exceeded: ${items.length} items (max ${MEDIA_IMPORT_BATCH})`,
 		};
 	}
 
@@ -350,7 +356,8 @@ async function mediaBatchImport(
 
 	const data = await client.post(
 		`/api/claude/media/${opts.projectId}/batch-import`,
-		{ items: normalizedItems }
+		{ items: normalizedItems },
+		{ timeout: opts.timeoutMs ?? MEDIA_IMPORT_CLIENT_TIMEOUT_MS }
 	);
 	return withAppendedMedia({ client, projectId, opts, imported: data });
 }
@@ -586,11 +593,26 @@ async function projectCreate(
 			error: error instanceof Error ? error.message : String(error),
 		};
 	}
-	const created = await client.post<{
+	const budgets = navigationTimeouts({ timeoutMs: opts.timeoutMs });
+	let created: {
 		projectId?: string;
 		id?: string;
 		[key: string]: unknown;
-	}>("/api/claude/project/create", { name });
+	};
+	try {
+		created = await client.post<typeof created>(
+			"/api/claude/project/create",
+			{ name, timeoutMs: budgets.renderer },
+			{ timeout: budgets.client }
+		);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		if (!/timed?\s*out|timeout/i.test(message)) throw error;
+		return {
+			success: false,
+			error: `Project creation was not confirmed. Check editor:navigator:projects before retrying. ${message}`,
+		};
+	}
 	const projectId = created.projectId ?? created.id;
 	const wantsSettings = Object.keys(settings).length > 0;
 	if ((opts.open || opts.waitReady || wantsSettings) && !projectId) {
@@ -604,7 +626,8 @@ async function projectCreate(
 		try {
 			await client.patch(
 				`/api/claude/project/${encodeURIComponent(projectId)}/settings`,
-				settings
+				{ ...settings, name },
+				{ timeout: budgets.client }
 			);
 		} catch (error) {
 			// The project exists by now, so hand back its id with the failure.
@@ -618,12 +641,20 @@ async function projectCreate(
 	const data = wantsSettings ? { ...created, settings } : created;
 	let readiness;
 	if (projectId && (opts.open || opts.waitReady)) {
-		readiness = await ensureEditorProjectReady({
-			client,
-			projectId,
-			open: true,
-			timeoutMs: opts.timeoutMs,
-		});
+		try {
+			readiness = await ensureEditorProjectReady({
+				client,
+				projectId,
+				open: true,
+				timeoutMs: budgets.renderer,
+			});
+		} catch (error) {
+			return {
+				success: false,
+				error: `Project ${projectId} was created, but opening it was not confirmed: ${error instanceof Error ? error.message : String(error)}`,
+				data,
+			};
+		}
 		opts.projectId = projectId;
 	}
 	return {

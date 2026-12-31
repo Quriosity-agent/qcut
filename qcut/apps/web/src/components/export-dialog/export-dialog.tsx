@@ -205,6 +205,10 @@ export function ExportDialog() {
 					resolution,
 					frameRate:
 						command.kind === "local-video" ? command.request.frameRate : 30,
+					range:
+						command.kind === "local-video" ? command.request.range : undefined,
+					reuseRender:
+						command.kind === "local-video" && command.request.reuseRender,
 					outputPath:
 						command.kind === "local-video"
 							? command.request.outputPath
@@ -228,32 +232,9 @@ export function ExportDialog() {
 						request: { filename, format, quality },
 					},
 				}),
-			exportLocalVideo: async ({
-				engine,
-				filename,
-				format,
-				frameRate,
-				height,
-				outputPath,
-				projectId,
-				quality,
-				width,
-			}: ClaudeLocalVideoExportRequest) =>
+			exportLocalVideo: async (request: ClaudeLocalVideoExportRequest) =>
 				runAutomatedExport({
-					command: {
-						kind: "local-video",
-						request: {
-							engine,
-							filename,
-							format,
-							frameRate,
-							height,
-							outputPath,
-							projectId,
-							quality,
-							width,
-						},
-					},
+					command: { kind: "local-video", request },
 				}),
 		};
 		const automationWindow = window as Window & {
@@ -668,6 +649,7 @@ export function ExportDialog() {
 				)}
 
 				<DetailsCard
+					engineType={exportSettings.engineType}
 					resolution={{
 						...effectiveResolution,
 						label: `${effectiveResolution.width}×${effectiveResolution.height}`,

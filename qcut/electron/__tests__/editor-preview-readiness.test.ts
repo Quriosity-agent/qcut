@@ -74,7 +74,7 @@ describe("editor preview readiness", () => {
 
 		expect(result.preview.ready).toBe(true);
 		expect(get).toHaveBeenCalledWith("/api/claude/state", {
-			include: "timeline,playhead,media,editor,project",
+			include: "playhead,editor,project",
 		});
 	});
 

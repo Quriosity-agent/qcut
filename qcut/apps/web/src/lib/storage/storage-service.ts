@@ -265,6 +265,12 @@ class StorageService {
 	}
 
 	// Project operations
+	async getProjectFilePath({ projectId }: { projectId: string }) {
+		await this.initializeStorage();
+		if (!(this.projectsAdapter instanceof ElectronStorageAdapter)) return null;
+		return this.projectsAdapter.filePath({ key: projectId });
+	}
+
 	async saveProject({ project }: { project: TProject }): Promise<void> {
 		// Ensure storage is initialized
 		await this.initializeStorage();

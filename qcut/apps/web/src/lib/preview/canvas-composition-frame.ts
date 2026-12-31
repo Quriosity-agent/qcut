@@ -32,6 +32,8 @@ import {
 } from "@/lib/portrait/independent-body-video";
 
 export interface CanvasCompositionPreviewPlan {
+	/** Text and still overlays use the muxer compositor only while paused. */
+	pausedOnly?: boolean;
 	tracks: TimelineTrack[];
 	mediaItems: MediaItem[];
 	renderIndex: ExportRenderIndex;
@@ -108,6 +110,8 @@ export function createCanvasCompositionPreviewPlan({
 	const independent = hasIndependentEffects({ tracks });
 	if (hasOverlayStickers && !independent) return null;
 	let hasVisual = false;
+	let hasVideo = false;
+	let pausedOnly = false;
 	let hasEdits = independent;
 	for (const track of tracks) {
 		if (track.hidden || track.type === "audio") continue;
@@ -127,14 +131,27 @@ export function createCanvasCompositionPreviewPlan({
 			)
 				continue;
 			if (independent && isCanvasOverlay({ element })) continue;
+			if (
+				element.type === "captions" ||
+				(element.type === "text" && !element.jianyingTextStyle)
+			) {
+				pausedOnly = true;
+				continue;
+			}
 			if (element.type !== "media") return null;
 			const media = mediaById.get(element.mediaId);
 			if (media?.type === "audio") continue;
-			if (
-				!media?.url ||
-				!(media.type === "video" || (independent && media.type === "image"))
-			)
+			if (!media?.url || (media.type !== "video" && media.type !== "image"))
 				return null;
+			if (media.type === "image" && !independent) {
+				if (
+					media.metadata?.animatedSticker ||
+					!/\.(png|jpe?g)$/i.test(media.name)
+				)
+					return null;
+				pausedOnly = true;
+			}
+			hasVideo ||= media.type === "video";
 			if (hasUnsupportedCanvasVisuals({ element })) return null;
 			const adjustments =
 				resolveMediaVisualProperties(element).portraitAdjustments;
@@ -167,7 +184,7 @@ export function createCanvasCompositionPreviewPlan({
 				});
 		}
 	}
-	if (!hasVisual) return null;
+	if (!hasVisual || (pausedOnly && !hasVideo)) return null;
 	const snapshotTracks = structuredClone(tracks);
 	const snapshotMedia = mediaItems.map((item) => ({ ...item }));
 	const renderIndex = buildExportRenderIndex({
@@ -181,8 +198,10 @@ export function createCanvasCompositionPreviewPlan({
 	const transitions = renderIndex.clipTransitions;
 	if (transitions.jianyingTransitions.length || transitions.unsupported.length)
 		return null;
-	if (!hasEdits && transitions.canvasTransitions.length === 0) return null;
+	if (!pausedOnly && !hasEdits && transitions.canvasTransitions.length === 0)
+		return null;
 	return {
+		...(pausedOnly ? { pausedOnly: true } : {}),
 		tracks: snapshotTracks,
 		mediaItems: snapshotMedia,
 		renderIndex,

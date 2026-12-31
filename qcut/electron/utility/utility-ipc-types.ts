@@ -7,6 +7,8 @@ import type { UpdateRecord } from "../update-notice.js";
 
 import type {
 	ClaudeBeatsMarkRequest,
+	ClaudeBatchUpdateItemRequest,
+	ClaudeBatchDeleteItemRequest,
 	ClaudeShotSplitRequest,
 	ClaudeSnapToBeatsRequest,
 	ClaudeTimeEditRequest,
@@ -218,11 +220,13 @@ export interface BatchAddElementsRequest {
 }
 
 export interface BatchUpdateElementsRequest {
-	updates: unknown[];
+	correlationId?: string;
+	updates: ClaudeBatchUpdateItemRequest[];
 }
 
 export interface BatchDeleteElementsRequest {
-	elements: unknown[];
+	correlationId?: string;
+	elements: ClaudeBatchDeleteItemRequest[];
 	ripple?: boolean;
 }
 

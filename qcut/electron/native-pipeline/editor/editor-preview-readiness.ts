@@ -1,3 +1,7 @@
+import {
+	previewFrameMismatch,
+	type PreviewFrameTarget,
+} from "../../types/preview-frame-target.js";
 import type {
 	EditorStateSnapshot,
 	PreviewStateSnapshot,
@@ -17,10 +21,12 @@ function previewReadinessFailure({
 	snapshot,
 	projectId,
 	afterTimestamp,
+	target,
 }: {
 	snapshot: EditorStateSnapshot;
 	projectId?: string;
 	afterTimestamp?: number;
+	target?: PreviewFrameTarget;
 }): string | null {
 	const activeProjectId = snapshot.state.project?.activeProject?.id;
 	if (projectId && activeProjectId !== projectId) {
@@ -43,19 +49,21 @@ function previewReadinessFailure({
 	) {
 		return "preview-frame-predates-request";
 	}
-	return null;
+	return target ? previewFrameMismatch({ snapshot, target }) : null;
 }
 
 export async function ensureEditorPreviewReady({
 	client,
 	projectId,
 	afterTimestamp,
+	target,
 	timeoutMs = 15_000,
 	intervalMs = 100,
 }: {
 	client: EditorApiClient;
 	projectId?: string;
 	afterTimestamp?: number;
+	target?: PreviewFrameTarget;
 	timeoutMs?: number;
 	intervalMs?: number;
 }): Promise<PreviewReadyResult> {
@@ -67,12 +75,13 @@ export async function ensureEditorPreviewReady({
 		try {
 			const snapshot = await client.get<EditorStateSnapshot>(
 				"/api/claude/state",
-				{ include: "timeline,playhead,media,editor,project" }
+				{ include: "playhead,editor,project" }
 			);
 			const failure = previewReadinessFailure({
 				snapshot,
 				projectId,
 				afterTimestamp,
+				target,
 			});
 			const preview = snapshot.state.editor?.preview;
 			if (!failure && preview) {

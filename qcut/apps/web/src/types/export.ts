@@ -43,6 +43,9 @@ export interface ExportSettings {
 	height: number;
 	aspectRatio?: number;
 	frameRate?: ExportFrameRate;
+	/** Evaluate effects at project time while the muxed file begins at zero. */
+	range?: { startTime: number; endTime: number };
+	reuseRender?: boolean;
 	backgroundColor?: string;
 	outputPath?: string;
 	purpose?: ExportPurpose; // Optional, defaults to FINAL

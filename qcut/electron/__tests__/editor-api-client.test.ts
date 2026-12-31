@@ -864,6 +864,30 @@ describe("Media handlers", () => {
 		expect(result.error).toContain("File not found");
 	});
 
+	it.each([
+		undefined,
+		90_000,
+	])("waits for batch copies and honors explicit timeout %s", async (timeoutMs) => {
+		const post = vi.spyOn(client, "post").mockResolvedValue([]);
+		try {
+			const result = await handleMediaProjectCommand(
+				client,
+				makeOpts({
+					command: "editor:media:batch-import",
+					projectId: "p1",
+					items: JSON.stringify([{ path: "clip.mp4" }]),
+					timeoutMs,
+				}),
+				noopProgress
+			);
+			expect(result.success).toBe(true);
+			const wait = post.mock.calls[0][2]?.timeout;
+			if (timeoutMs) expect(wait).toBe(timeoutMs);
+			else expect(wait).toBeGreaterThan(120_000);
+		} finally {
+			post.mockRestore();
+		}
+	});
 	it("editor:media:batch-import rejects >20 items", async () => {
 		const items = Array.from({ length: 21 }, (_, i) => ({
 			path: `/tmp/file${i}.mp4`,

@@ -30,6 +30,9 @@ import {
 	elementFilter,
 } from "./editor-handlers-element-grade.js";
 import { jsonPending } from "../cli/json-output.js";
+import { seekPresentedFrame } from "./editor-frame-seek.js";
+import { isRecord } from "./editor-timeline-manifest.js";
+import { normalizeEditBatch } from "./editor-timeline-edit-plan.js";
 import { timelineApplyManifest } from "./editor-timeline-apply.js";
 import {
 	readColorOption,
@@ -90,6 +93,23 @@ export async function handleTimelineEditingCommand(
 
 	try {
 		if (module === "timeline") {
+			const guarded = ["apply", "update-element", "batch-update"].includes(
+				action
+			);
+			if (!guarded && options.ifRevision !== undefined)
+				return {
+					success: false,
+					error: "This timeline command does not support --if-revision",
+				};
+			if (
+				!guarded &&
+				options.dryRun &&
+				!["snap", "shot-split"].includes(action)
+			)
+				return {
+					success: false,
+					error: "This timeline command does not support --dry-run",
+				};
 			return await dispatchTimeline(client, action, options);
 		}
 		if (module === "editing") {
@@ -370,6 +390,31 @@ async function timelineExport(
 
 	const query: Record<string, string> = {};
 	const fmt = opts.outputFormat ?? opts.mode;
+	if (
+		opts.timelineSummary ||
+		opts.timelineFields !== undefined ||
+		fmt === "summary"
+	) {
+		if (fmt && fmt !== "json" && fmt !== "summary") {
+			return { success: false, error: "Timeline summaries require JSON" };
+		}
+		const summary = await client.get<{ format?: string }>(
+			`/api/claude/timeline/${encodeURIComponent(projectId)}`,
+			{
+				format: "summary",
+				...(opts.timelineFields !== undefined
+					? { fields: opts.timelineFields }
+					: {}),
+			}
+		);
+		if (summary.format !== "qcut-timeline-summary") {
+			return {
+				success: false,
+				error: "This editor does not support timeline summaries",
+			};
+		}
+		return { success: true, data: summary };
+	}
 	if (fmt) query.format = fmt;
 
 	const data = await client.get(
@@ -510,10 +555,24 @@ async function timelineBatchAdd(
 		}
 	}
 
+	return sendBatch({ client, opts, body: { elements }, method: "post" });
+}
+
+async function sendBatch({
+	client,
+	opts,
+	body,
+	method,
+}: {
+	client: EditorApiClient;
+	opts: CLIRunOptions;
+	body: Record<string, unknown>;
+	method: "post" | "patch" | "delete";
+}): Promise<CLIResult> {
 	try {
-		const data = await client.post(
-			`/api/claude/timeline/${opts.projectId}/elements/batch`,
-			{ elements },
+		const data = await client[method](
+			`/api/claude/timeline/${encodeURIComponent(opts.projectId ?? "")}/elements/batch`,
+			body,
 			{
 				timeout:
 					opts.timeout === undefined
@@ -543,11 +602,41 @@ async function timelineUpdateElement(
 		};
 
 	const changes = await resolveJsonInput(raw);
+	if (opts.dryRun || opts.ifRevision !== undefined) {
+		if (!isRecord(changes) || Object.hasOwn(changes, "elementId"))
+			return {
+				success: false,
+				error: "Provide changes as an object without elementId",
+			};
+		return guardedEditBatch({
+			client,
+			opts,
+			updates: [{ elementId: opts.elementId, ...changes }],
+		});
+	}
 	const data = await client.patch(
 		`/api/claude/timeline/${opts.projectId}/elements/${opts.elementId}`,
 		changes
 	);
 	return { success: true, data };
+}
+
+function guardedEditBatch({
+	client,
+	opts,
+	updates,
+}: {
+	client: EditorApiClient;
+	opts: CLIRunOptions;
+	updates: unknown[];
+}) {
+	return timelineApplyManifest(client, {
+		...opts,
+		manifest: JSON.stringify({
+			tracks: [],
+			updates: normalizeEditBatch({ updates }),
+		}),
+	});
 }
 
 /** Handle timeline batch update. */
@@ -567,7 +656,9 @@ async function timelineBatchUpdate(
 	const parsed = await resolveJsonInput(raw);
 	const updates = Array.isArray(parsed)
 		? parsed
-		: (parsed as { updates?: unknown[] }).updates;
+		: isRecord(parsed)
+			? parsed.updates
+			: undefined;
 	if (!Array.isArray(updates))
 		return { success: false, error: "--updates must be a JSON array" };
 	if (updates.length > BATCH_LIMIT)
@@ -576,11 +667,10 @@ async function timelineBatchUpdate(
 			error: `Batch limit: ${BATCH_LIMIT} updates (got ${updates.length})`,
 		};
 
-	const data = await client.patch(
-		`/api/claude/timeline/${opts.projectId}/elements/batch`,
-		{ updates }
-	);
-	return { success: true, data };
+	if (opts.dryRun || opts.ifRevision !== undefined)
+		return guardedEditBatch({ client, opts, updates });
+
+	return sendBatch({ client, opts, body: { updates }, method: "patch" });
 }
 
 /** Handle timeline delete element. */
@@ -644,11 +734,7 @@ async function timelineBatchDelete(
 	const body: Record<string, unknown> = { elements };
 	if (opts.ripple) body.ripple = true;
 
-	const data = await client.delete(
-		`/api/claude/timeline/${opts.projectId}/elements/batch`,
-		body
-	);
-	return { success: true, data };
+	return sendBatch({ client, opts, body: body, method: "delete" });
 }
 
 // ---------------------------------------------------------------------------
@@ -865,6 +951,14 @@ async function timelineSeek(
 		opts.seekTime ?? opts.startTime
 	);
 	if (timeError) return { success: false, error: timeError };
+	if (opts.seekFrame !== undefined || opts.waitReady || opts.output) {
+		return seekPresentedFrame({
+			client,
+			projectId: opts.projectId,
+			opts,
+			seconds: seekTime,
+		});
+	}
 	if (seekTime === undefined) {
 		return { success: false, error: "Missing --time" };
 	}

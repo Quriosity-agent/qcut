@@ -119,6 +119,11 @@ function videoSnapshot({
 		currentTime: video.currentTime,
 		presentedFrames: Math.max(qualityFrames, trackedFrames),
 		presentedAt,
+		presentedTimelineTime: numberAttribute({
+			element: video,
+			name: "data-qcut-presented-timeline-time",
+		}),
+		seeking: video.seeking,
 		error: video.error
 			? video.error.message || `MediaError ${video.error.code}`
 			: null,
@@ -207,15 +212,27 @@ export function buildPreviewStateSnapshot({
 	const canvas = panel?.querySelector<HTMLElement>(
 		'[data-testid="preview-canvas"]'
 	);
-	const loading = Boolean(
-		canvas?.querySelector('[data-testid="native-composition-preview-loading"]')
+	const composition = canvas?.querySelector<HTMLImageElement>(
+		'img[data-native-composition-preview="ready"],img[data-canvas-composition-preview="ready"]'
 	);
+	const loading =
+		Boolean(
+			canvas?.querySelector(
+				'[data-testid="native-composition-preview-loading"],[data-testid="canvas-composition-preview-loading"]'
+			)
+		) ||
+		Boolean(
+			composition &&
+				(!composition.complete ||
+					!composition.naturalWidth ||
+					composition.dataset.paintedSource !== composition.src)
+		);
 	const hasNativeError = Boolean(
-		canvas?.querySelector('[data-testid="native-composition-preview-error"]')
+		canvas?.querySelector(
+			'[data-testid="native-composition-preview-error"],[data-testid="canvas-composition-preview-error"]'
+		)
 	);
-	const hasNativeReady = Boolean(
-		canvas?.querySelector('[data-native-composition-preview="ready"]')
-	);
+	const hasNativeReady = Boolean(composition);
 	const nativeCompositionStatus = loading
 		? "rendering"
 		: hasNativeReady
@@ -239,6 +256,10 @@ export function buildPreviewStateSnapshot({
 		activeIds,
 		videos,
 	});
+	const surface = canvas?.querySelector<HTMLElement>(
+		'[data-testid="preview-capture-surface"]'
+	);
+	const bounds = surface?.getBoundingClientRect();
 	const presentedTimes = videos
 		.map((video) => video.presentedAt)
 		.filter((value): value is number => value !== null);
@@ -246,6 +267,25 @@ export function buildPreviewStateSnapshot({
 	return {
 		panelMounted: Boolean(panel),
 		canvasMounted: Boolean(canvas),
+		composition: composition
+			? composition.dataset.canvasCompositionPreview
+				? "canvas"
+				: "native"
+			: "dom",
+		paintedTime: composition
+			? numberAttribute({ element: composition, name: "data-time-seconds" })
+			: surface
+				? numberAttribute({ element: surface, name: "data-qcut-painted-time" })
+				: null,
+		captureBounds:
+			bounds && bounds.width > 0 && bounds.height > 0
+				? {
+						x: bounds.x,
+						y: bounds.y,
+						width: bounds.width,
+						height: bounds.height,
+					}
+				: undefined,
 		ready: reason === null,
 		reason,
 		loading,
