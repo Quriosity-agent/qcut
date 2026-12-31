@@ -82,29 +82,41 @@ kernel void cropScreen(texture2d<float> src [[texture(0)]],
   dst.write(src.sample(mirror, float2(crop.x, 1 - crop.y)), xy);
 }
 
+// A rejected winding must not contribute UVs to the other half of the card.
+float2 screenHit(float3 a, float3 b, float3 c, float3 ray) {
+  const float3 ab = b - a;
+  const float3 projected = cross(ray, c - a);
+  const float area = dot(ab, projected);
+  if (area <= 1e-7f) return -1;
+  const float u = dot(projected, -a) / area;
+  if (u < 0 || u > 1) return -1;
+  const float v = dot(ray, cross(-a, ab)) / area;
+  if (v < 0 || u + v > 1) return -1;
+  return float2(u, v);
+}
+
 float2 panelUV(float2 uv, constant Screen& p) {
   const float4 camera = p.projection * float4(uv * 2 - 1, 0, 1);
   const float3 ray = fast::normalize(camera.xyz / camera.w);
-  const float3 dx = p.view[0].xyz, dy = p.view[1].xyz;
-  const float3 low = (p.view * float4(-10,-10,0,1)).xyz;
-  const float3 high = (p.view * float4(10,10,0,1)).xyz;
-  const float3 left = (p.view * float4(-10,10,0,1)).xyz;
-  const float3 right = (p.view * float4(10,-10,0,1)).xyz;
+  // Padding is in camera space for these panels. The two sides of a
+  // tilted panel can leave an uncovered sliver along the shared diagonal.
+  const float3 low = (p.view * float4(-10, -10, 0, 1)).xyz;
+  const float3 high = (p.view * float4(10, 10, 0, 1)).xyz;
+  const float3 left = (p.view * float4(-10, 10, 0, 1)).xyz;
+  const float3 right = (p.view * float4(10, -10, 0, 1)).xyz;
   const float3 xPad(1e-5f, 0, 0), yPad(0, 1e-5f, 0);
-  // Padding is in camera space for these panels, unlike the local-space
-  // expansion in project(). Test the front winding of each two-sided card.
-  const float orientation = dot(cross(dx, dy), ray);
-  if (abs(orientation) * 400 <= 1e-7f) return -1;
-  const bool flip = orientation > 0;
-  const float2 a = flip ? hit(low, left + yPad, right + xPad, ray).yx
-                        : hit(low, right + xPad, left + yPad, ray);
-  const float2 b = flip ? hit(left - xPad, high, right - yPad, ray).yx
-                        : hit(left - xPad, right - yPad, high, ray);
-  if (a.x + a.y <= 1)
-    return float2(-4.5f) * (1 - a.x - a.y) + float2(5.5f, -4.5f) * a.x + float2(-4.5f, 5.5f) * a.y;
-  if (b.y < 0) return -1;
-  return float2(-4.5f, 5.5f) * (1 - b.x - b.y) + float2(5.5f, -4.5f) * b.x + float2(5.5f) * b.y;
+  const float2 ll(-4.5f, -4.5f), lr(5.5f, -4.5f), ul(-4.5f, 5.5f), ur(5.5f, 5.5f);
+  const float2 a = screenHit(low, right + xPad, left + yPad, ray);
+  if (a.x >= 0) return ll * (1 - a.x - a.y) + lr * a.x + ul * a.y;
+  const float2 b = screenHit(left - xPad, right - yPad, high, ray);
+  if (b.x >= 0) return ul * (1 - b.x - b.y) + lr * b.x + ur * b.y;
+  const float2 c = screenHit(low, left + yPad, right + xPad, ray);
+  if (c.x >= 0) return ll * (1 - c.x - c.y) + ul * c.x + lr * c.y;
+  const float2 d = screenHit(left - xPad, high, right - yPad, ray);
+  if (d.x >= 0) return ul * (1 - d.x - d.y) + ur * d.x + lr * d.y;
+  return -1;
 }
+
 
 fragment float4 screenFragment(Vertex in [[stage_in]],constant Screen& p [[buffer(0)]],
                                 texture2d<float> src [[texture(0)]],
