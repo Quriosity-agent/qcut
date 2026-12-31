@@ -490,6 +490,11 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 			f("--input-b", "string", "Video after the cut", { required: true }),
 			f("--output", "string", "Output MP4 path"),
 			f("--duration", "number", "Transition duration in seconds"),
+			f(
+				"--seed",
+				"number",
+				"Replay a 32-bit layout seed for independent camera-screen-spin, camera-tile-rise or camera-space-collage"
+			),
 			f("--fps", "number", "Output frame rate"),
 			f("--width", "number", "Output width"),
 			f("--height", "number", "Output height"),
