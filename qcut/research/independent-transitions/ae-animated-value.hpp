@@ -14,7 +14,7 @@ class AnimatedValue {
   enum class Spatial { None, Depth, UniformScale };
 
   void read(MediaArchive& archive, double low, double high, bool angle = false,
-            Spatial spatial = Spatial::None) {
+            Spatial spatial = Spatial::None, bool equalKeyOffsets = false) {
     // Uniform scale is a three-axis track in percent. Depth only moves Z.
     const bool scale = spatial == Spatial::UniformScale;
     units_ = scale ? 100. : 1.;
@@ -38,6 +38,10 @@ class AnimatedValue {
         checkMedia(angle ? (c >= -1 && c <= 2) : (c >= 0 && c <= 1));
       if (i) {
         Segment<1> segment{previousTime, time, {previousValue * units_}, {value * units_}, previousCurve, hold};
+        // Some scalar properties store a displacement curve when both keys
+        // have the same value. Diagonal (linear) controls still denote a flat track.
+        const bool shaped = previousCurve.x1 != previousCurve.y1 || previousCurve.x2 != previousCurve.y2;
+        segment.additive = equalKeyOffsets && shaped && !hold && previousValue == value;
         if (!hold && (scale || (spatial == Spatial::Depth && previousValue != value))) {
           segment.path.emplace(segment.from, segment.from, segment.to, segment.to, scale ? std::sqrt(3.) : 1.);
         }
