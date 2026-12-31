@@ -29,6 +29,7 @@ interface Shot {
 	track: string;
 	start: number;
 	count: number;
+	/** Absolute timeline frame with a visible leg for independent strength checks. */
 	sample: number;
 	duration: number;
 	trimStart: number;
@@ -56,7 +57,13 @@ function sampleFrames({ shots }: { shots: Shot[] }) {
 
 interface PreviewFrame {
 	frame: number;
-	weak?: boolean;
+	variant?: "weak" | "slim" | "lengthen";
+}
+
+interface ShotElement {
+	id: string;
+	sourceName: string;
+	startTime: number;
 }
 
 const fixture = process.env.QCUT_LEG_SHOTS;
@@ -103,7 +110,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		"editor:media:batch-import",
 		...pid,
 		"--sources",
-		shots.map((s) => s.source).join(",")
+		[...new Set(shots.map((s) => s.source))].join(",")
 	);
 	const elements = shots.map((s) => ({
 		alias: "shot" + s.start,
@@ -143,13 +150,13 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 	);
 	const snapshot = async () =>
 		run<{
-			tracks: { id: string; elements: { id: string; sourceName: string }[] }[];
+			tracks: { id: string; elements: ShotElement[] }[];
 		}>("editor:timeline:export", ...pid);
 	const timeline = await snapshot();
 	const panel = page.getByTestId("jianying-portrait-adjustments");
-	const previewFile = ({ frame, weak }: PreviewFrame) =>
-		path.join(output, `${weak ? "weak" : "preview"}-${frame}.png`);
-	const preview = async ({ frame, weak }: PreviewFrame) => {
+	const previewFile = ({ frame, variant }: PreviewFrame) =>
+		path.join(output, `${variant ?? "preview"}-${frame}.png`);
+	const preview = async ({ frame, variant }: PreviewFrame) => {
 		await seek({ page, frame, fps });
 		await waitForPausedFrame({ page, frame, timeout: 15000 });
 		await expect(
@@ -171,20 +178,23 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 			throw new Error("No matching paused frame");
 		}, frame);
 		writeFileSync(
-			previewFile({ frame, weak }),
+			previewFile({ frame, variant }),
 			Buffer.from(result.png.split(",")[1], "base64")
 		);
-		console.log("preview", frame, result.type);
+		console.log(variant ?? "preview", frame, result.type);
 	};
 	const prepare = async (shot: Shot) => {
-		const track = timeline.tracks.find((t) =>
-			t.elements.some((e) => e.sourceName === path.basename(shot.source))
+		const name = path.basename(shot.source);
+		const matches = timeline.tracks.flatMap((track) =>
+			track.elements
+				.filter(
+					({ sourceName, startTime }) =>
+						sourceName === name && Math.round(startTime * fps) === shot.start
+				)
+				.map(({ id }) => ({ trackId: track.id, elementId: id }))
 		);
-		const element = track?.elements.find(
-			(e) => e.sourceName === path.basename(shot.source)
-		);
-		if (!track || !element) throw new Error("Missing source clip");
-		const elementId = element.id;
+		expect(matches, `${name} at frame ${shot.start}`).toHaveLength(1);
+		const { trackId, elementId } = matches[0];
 		console.log("adjust", shot.start);
 		await seek({ page, frame: shot.sample, fps });
 		if (shot.stabilization) {
@@ -204,7 +214,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 						},
 					});
 				},
-				{ trackId: track.id, elementId, stabilization: shot.stabilization }
+				{ trackId, elementId, stabilization: shot.stabilization }
 			);
 			await expect(page.getByTestId("stabilized-video-canvas")).toHaveAttribute(
 				"data-source-time",
@@ -216,7 +226,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 			"editor:timeline:select",
 			...pid,
 			"--elements",
-			JSON.stringify([{ trackId: track.id, elementId }])
+			JSON.stringify([{ trackId, elementId }])
 		);
 		await page
 			.getByTestId("media-properties")
@@ -262,13 +272,16 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 			});
 			await page.getByTestId("tracked-legs-start").click();
 			await expect(canvas).toHaveCount(0, { timeout: 60000 });
-		} else
+		} else {
 			await panel.getByTestId("tracked-legs-import").setInputFiles(shot.track);
+		}
+		// Imported tracks can span a longer source than this timeline trim.
 		await expect
 			.poll(async () => (await saved())?.frames.length)
-			.toBe(shot.count);
+			.toBe(shot.seed ? shot.count : reference.frames.length);
 		const original = await saved();
 		if (!original) throw new Error("Missing leg settings");
+		if (!shot.seed) expect(original.frames).toEqual(reference.frames);
 		const set = async (key: "slim" | "lengthen", value: number) => {
 			const input = panel
 				.getByTestId("tracked-legs-" + key)
@@ -292,25 +305,30 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 				.poll(async () => (await saved())?.slim)
 				.toBeGreaterThan(original.slim);
 		}
-		const captureStrength = async ({ weak }: { weak: boolean }) => {
+		const captureStrength = async ({
+			slim,
+			lengthen,
+			variant,
+		}: Pick<TrackedLegs, "slim" | "lengthen"> &
+			Pick<PreviewFrame, "variant">) => {
+			await set("slim", slim);
+			await set("lengthen", lengthen);
+			expect(await saved()).toEqual({ ...original, slim, lengthen });
 			const frame = shot.sample === 0 ? 1 : shot.sample - 1;
 			if (frame < totalFrames) {
 				await seek({ page, frame, fps });
 				await waitForPausedFrame({ page, frame, timeout: 15000 });
 			}
-			await preview({ frame: shot.sample, weak });
+			await preview({ frame: shot.sample, variant });
 		};
-		await set("slim", 14);
-		await set("lengthen", 12);
-		if (shot.seed) await captureStrength({ weak: true });
-		await set("slim", reference.slim);
-		await set("lengthen", reference.lengthen);
-		expect(await saved()).toEqual({
-			...original,
+		// A 0/0 baseline bypasses composition. Hold one slider fixed for each comparison.
+		await captureStrength({ variant: "weak", slim: 1, lengthen: 1 });
+		await captureStrength({ variant: "slim", slim: 90, lengthen: 1 });
+		await captureStrength({ variant: "lengthen", slim: 1, lengthen: 90 });
+		await captureStrength({
 			slim: reference.slim,
 			lengthen: reference.lengthen,
 		});
-		await captureStrength({ weak: false });
 		await page.screenshot({
 			path: path.join(output, "panel-" + shot.start + ".png"),
 		});
@@ -406,16 +424,15 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		path.join(output, "metrics.json"),
 		JSON.stringify(stats, null, 2)
 	);
-	for (const { seed, sample: frame } of shots) {
-		if (!seed) continue;
-		const diff = difference({
-			left: rgba({ file: previewFile({ frame, weak: true }) }),
-			right: rgba({ file: previewFile({ frame }) }),
-		});
-		expect(
-			diff.changedPixels,
-			`Strength change at frame ${frame}`
-		).toBeGreaterThan(100);
+	for (const { sample: frame } of shots) {
+		const left = rgba({ file: previewFile({ frame, variant: "weak" }) });
+		for (const variant of ["slim", "lengthen"] as const) {
+			const right = rgba({ file: previewFile({ frame, variant }) });
+			const { changedPixels } = difference({ left, right });
+			expect(changedPixels, `${variant} at frame ${frame}`).toBeGreaterThan(
+				100
+			);
+		}
 	}
 	for (const stat of stats) expect(stat.maxRgb).toBeLessThanOrEqual(1);
 });
