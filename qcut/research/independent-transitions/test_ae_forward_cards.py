@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -154,16 +155,26 @@ int main() {
 
 
 class ForwardCardTests(unittest.TestCase):
-    def test_projection_depth_order_and_seek_at_cut(self):
+    def run_probe(self, *flags):
         compiler = shlex.split(os.environ.get("CXX") or "c++")
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "cards-probe"
             subprocess.run(
                 [*compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
-                 "-I", Path(__file__).resolve().parent, "-x", "c++", "-", "-o", binary],
+                 *flags, "-I", Path(__file__).resolve().parent, "-x", "c++", "-", "-o", binary],
                 input=PROBE, text=True, check=True, timeout=90,
             )
             subprocess.run([binary], check=True, timeout=30)
+
+    def test_projection_depth_order_and_seek_at_cut(self):
+        self.run_probe()
+
+    @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
+    def test_metal_cards_and_cut_fxaa(self):
+        root = Path(__file__).resolve().parent
+        self.run_probe("-DQCUT_METAL_AE_WINDOW", "-DQCUT_METAL_FXAA", "-fobjc-arc",
+                       "-framework", "Metal", "-framework", "Foundation",
+                       root / "ae-window-metal.mm", root / "ae-fxaa-metal.mm")
 
 
 if __name__ == "__main__":
