@@ -66,7 +66,7 @@ class CameraEffect {
   };
   Sampler image_;
   Mode mode_;
-  std::uint32_t layoutSeed_;
+  camera::ScatterStream layout_;
   camera::TunnelClock tunnelClock_;
   AEInputs inputs_;
   camera::CollageTrack collage_;
@@ -116,11 +116,11 @@ class CameraEffect {
     const float ms = tick * .002;
     switch (mode_) {
       case TileRise:
-        return camera::tileRise(a, tick * .002, layoutSeed_);
+        return camera::tileRise(a, tick * .002, layout_);
       case SpaceCollage:
-        return camera::spaceCollage(a, tick * .002, layoutSeed_, view);
+        return camera::spaceCollage(a, tick * .002, layout_, view);
       case ScreenSpin:
-        return camera::screenSpin(a, b, tick * .0025, layoutSeed_, view);
+        return camera::screenSpin(a, b, tick * .0025, layout_, view);
       case PolyCube:
         return camera::polyCube(a, b, ms);
       case FlashFall:
@@ -174,9 +174,9 @@ class CameraEffect {
  public:
   CameraEffect(std::size_t w, std::size_t h, std::string_view id,
                std::size_t intervals = 0,
-               std::uint32_t layoutSeed = camera::ScatterStream::defaultSeed,
+               const camera::ScatterStream& layout = {},
                const camera::TunnelClock& clock = {})
-      : image_(w, h), mode_(lookup(id)), layoutSeed_(layoutSeed), tunnelClock_(clock),
+      : image_(w, h), mode_(lookup(id)), layout_(layout), tunnelClock_(clock),
         collage_(intervals), spin_(intervals)
 #ifdef QCUT_METAL_BOX
         , rebuild_(intervals), glass_(intervals),
@@ -184,6 +184,14 @@ class CameraEffect {
 #endif
   {
     if (mode_ == Invalid) throw std::invalid_argument("Unsupported camera effect");
+    if (layout_.count()) {
+      if (mode_ == ScreenSpin) layout_.requireRemaining(96);
+      else if (mode_ == TileRise) layout_.requireRemaining(102);
+      else if (mode_ == SpaceCollage) {
+        auto stream = layout_;
+        camera::collageRanks(stream);
+      } else throw std::invalid_argument("Unsupported camera layout replay");
+    }
   }
   static bool usesLayout(std::string_view id) {
     const auto mode = lookup(id);
@@ -217,18 +225,18 @@ class CameraEffect {
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
     }
     if (mode_ == ScreenSpin && opaque) {
-      const auto planes = camera::screenSpinPlanes(view, tick * .0025, layoutSeed_);
+      const auto planes = camera::screenSpinPlanes(view, tick * .0025, layout_);
       if (raster_.render(image_, a, b, out, planes, depth::BoxRaster::Material::Planes)) return;
     }
     if (mode_ == SpaceCollage && opaque) {
       const double time = tick * .002;
-      const auto boxes = camera::collageBoxes(view, time, layoutSeed_);
+      const auto boxes = camera::collageBoxes(view, time, layout_);
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Tiles,
                          camera::collageBoxLens(time)))
         return;
     }
     if (mode_ == TileRise && opaque) {
-      const auto boxes = camera::tileRiseBoxes(tick * .002, layoutSeed_);
+      const auto boxes = camera::tileRiseBoxes(tick * .002, layout_);
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Tiles)) return;
     }
     if (mode_ == Collapse && opaque) {
