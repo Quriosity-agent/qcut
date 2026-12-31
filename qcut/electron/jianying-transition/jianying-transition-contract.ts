@@ -103,6 +103,7 @@ export interface JianyingTimelinePreviewSource {
 }
 
 export interface JianyingTimelinePreviewRequest {
+	layoutSeed?: number;
 	presetId: string;
 	packageHash: string;
 	inputA: JianyingTimelinePreviewSource;
@@ -114,6 +115,7 @@ export interface JianyingTimelinePreviewRequest {
 }
 
 export interface JianyingTimelineTransitionSpec {
+	layoutSeed?: number;
 	presetId: string;
 	packageHash?: string;
 	cutTime: number;
