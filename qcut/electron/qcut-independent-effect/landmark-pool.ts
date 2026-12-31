@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import type { Socket } from "node:net";
+import { basename } from "node:path";
 import { independentBeautyEnvironment } from "../beauty-lab/beauty-lab-runtime-environment.js";
 
 interface Launch {
@@ -7,13 +8,50 @@ interface Launch {
 	args: string[];
 }
 
-const IDLE_MS = 10_000;
 const RESET = Buffer.from("R");
+const LAYOUT_READY = "L".charCodeAt(0);
+const IDLE_MS = 10_000;
+const BOOTSTRAP_MS = 480_000;
+const FIRST_FRAME_MS = 120_000;
+const FRAME_MS = 30_000;
+
+function landmarkProtocol({ args }: Pick<Launch, "args">) {
+	if (args[0] !== "-B" || args[1] !== "-s") return;
+	const script = basename(args[2] ?? "");
+	// Head capture uses a positional root and always serves managed frames.
+	if (script === "effect_head_worker.py") {
+		if (args[6] === "--effect-models" && args[8] === "--head-models")
+			return { generators: 0 };
+		return;
+	}
+	if (!args.includes("--managed-frames")) return;
+	if (
+		script === "effect_expression.py" ||
+		script === "effect_fitting.py" ||
+		script === "effect_dense_fitting.py" ||
+		script === "effect_fitting_camera.py" ||
+		script === "effect_orbit_worker.py"
+	)
+		return { generators: 0 };
+	if (script === "effect_face_worker.py")
+		return { generators: 0, deferred: args.includes("--await-layout") };
+	if (script === "effect_expression_head.py")
+		return { generators: Number(args.includes("--baoman-models")) };
+	if (script === "effect_portrait_flow.py") {
+		const mode = args.indexOf("--portrait-mode");
+		return { generators: mode >= 0 && args[mode + 1] === "cartoon" ? 2 : 1 };
+	}
+}
 
 function launch({ python, args }: Launch) {
+	const protocol = landmarkProtocol({ args });
+	let booting = !!protocol;
 	const child = spawn(python, args, {
 		stdio: ["pipe", "pipe", "ignore"],
-		env: independentBeautyEnvironment({ environment: process.env }),
+		env: {
+			...independentBeautyEnvironment({ environment: process.env }),
+			QCUT_EFFECT_LANDMARK_PROTOCOL: protocol ? "1" : "0",
+		},
 	});
 	const closed = new Promise<void>((resolve) =>
 		child.once("close", () => resolve())
@@ -26,11 +64,26 @@ function launch({ python, args }: Launch) {
 				timer: ReturnType<typeof setTimeout>;
 				response: Buffer;
 				offset: number;
+				framed: boolean;
+				compiling: boolean;
+				fixedDeadline: boolean;
 		  }
 		| undefined;
+	let layoutTimer = protocol?.deferred
+		? deadline({ phase: "layout warmup", ms: BOOTSTRAP_MS }).unref()
+		: undefined;
+	let onWarmup: (() => void) | undefined;
+	function finishWarmup() {
+		if (!layoutTimer) return;
+		clearTimeout(layoutTimer);
+		layoutTimer = undefined;
+		onWarmup?.();
+		onWarmup = undefined;
+	}
 	function stop(error: Error) {
 		if (failure) return;
 		failure = error;
+		finishWarmup();
 		if (request) {
 			clearTimeout(request.timer);
 			request.reject(error);
@@ -38,14 +91,67 @@ function launch({ python, args }: Launch) {
 		}
 		child.kill("SIGKILL");
 	}
+	function deadline({ phase, ms }: { phase: string; ms: number }) {
+		return setTimeout(
+			() => stop(new Error(`Effect landmark ${phase} timeout.`)),
+			ms
+		);
+	}
+
+	// Only read progress tags before D. The fixed-size binary payload may start
+	// with any byte, including a progress tag. R still has a one-byte reply.
+	function progress({ tag }: { tag: string }) {
+		if (!request || !protocol) return false;
+		if (booting && tag === "B") {
+			booting = false;
+		} else if (!booting && tag === "D") {
+			request.framed = false;
+			return true;
+		} else if (
+			!booting &&
+			tag === "C" &&
+			!request.compiling &&
+			protocol.generators > 0
+		) {
+			// A second cartoon generator can first become visible mid-clip.
+			protocol.generators--;
+			request.compiling = true;
+		} else {
+			return false;
+		}
+		if (!request.fixedDeadline) {
+			clearTimeout(request.timer);
+			request.timer = deadline({
+				phase: request.compiling ? "style initialization" : "first frame",
+				ms: FIRST_FRAME_MS,
+			});
+		}
+		return true;
+	}
 	child.once("error", stop);
 	child.stdin.on("error", stop);
 	child.stdout.on("error", stop);
 	child.once("close", () => stop(new Error("Effect landmark worker exited.")));
 	child.stdout.on("data", (chunk: Buffer) => {
-		if (!request || request.offset + chunk.length > request.response.length)
+		let offset = 0;
+		// An early claimant can receive L and the first B/D reply in one read.
+		if (layoutTimer) {
+			if (chunk[0] !== LAYOUT_READY)
+				return stop(new Error("Invalid effect landmark layout progress."));
+			finishWarmup();
+			offset++;
+			if (offset === chunk.length) return;
+		}
+		if (!request) return stop(new Error("Excess effect landmark bytes."));
+		while (request.framed && offset < chunk.length) {
+			if (!progress({ tag: String.fromCharCode(chunk[offset]) }))
+				return stop(new Error("Invalid effect landmark progress."));
+			offset++;
+		}
+		if (offset === chunk.length) return;
+		if (request.offset + chunk.length - offset > request.response.length)
 			return stop(new Error("Excess effect landmark bytes."));
-		request.offset += chunk.copy(request.response, request.offset);
+		request.offset += chunk.copy(request.response, request.offset, offset);
 		if (request.offset !== request.response.length) return;
 		clearTimeout(request.timer);
 		request.resolve(request.response);
@@ -55,6 +161,10 @@ function launch({ python, args }: Launch) {
 		closed,
 		stop,
 		available: () => !failure && !request && child.exitCode === null,
+		whenWarm({ settled }: { settled: () => void }) {
+			if (layoutTimer) onWarmup = settled;
+			else settled();
+		},
 		configure({ layout }: { layout: Buffer }) {
 			child.stdin.write(layout);
 		},
@@ -69,24 +179,37 @@ function launch({ python, args }: Launch) {
 			command,
 			data,
 			length,
+			first = false,
 			timeoutMs,
 		}: {
 			command: Buffer;
 			data?: Uint8Array;
 			length: number;
-			timeoutMs: number;
+			first?: boolean;
+			timeoutMs?: number;
 		}) {
 			if (failure) throw failure;
 			if (request) throw new Error("Effect landmark worker is busy.");
 			return new Promise<Buffer>((resolve, reject) => {
-				const timer = setTimeout(
-					() => stop(new Error("Effect landmark timeout.")),
-					timeoutMs
-				);
+				const framed = !!protocol && command !== RESET;
+				const phase = booting
+					? "bootstrap"
+					: first
+						? "first frame"
+						: "inference";
+				const timer = deadline({
+					phase,
+					ms:
+						timeoutMs ??
+						(booting ? BOOTSTRAP_MS : first ? FIRST_FRAME_MS : FRAME_MS),
+				});
 				request = {
 					resolve,
 					reject,
 					timer,
+					framed,
+					compiling: false,
+					fixedDeadline: timeoutMs !== undefined,
 					response: Buffer.alloc(length),
 					offset: 0,
 				};
@@ -99,16 +222,16 @@ function launch({ python, args }: Launch) {
 
 type Connection = ReturnType<typeof launch>;
 
+interface Reservation {
+	key: string;
+	runtimeKey: string;
+	deferred: boolean;
+	worker: Connection;
+	timer?: ReturnType<typeof setTimeout>;
+}
+
 export function createTrackerPool() {
-	let spare:
-		| {
-				key: string;
-				runtimeKey: string;
-				deferred: boolean;
-				worker: Connection;
-				timer: ReturnType<typeof setTimeout>;
-		  }
-		| undefined;
+	let spare: Reservation | undefined;
 
 	function discard() {
 		if (!spare) return;
@@ -117,26 +240,21 @@ export function createTrackerPool() {
 		spare = undefined;
 	}
 
-	function reserve({
-		worker,
-		key,
-		runtimeKey,
-		deferred,
-	}: {
-		worker: Connection;
-		key: string;
-		runtimeKey: string;
-		deferred: boolean;
-	}) {
+	function reserve({ worker, key, runtimeKey, deferred }: Reservation) {
 		discard();
 		worker.reference({ idle: true });
-		spare = {
-			key,
-			runtimeKey,
-			worker,
-			deferred,
-			timer: setTimeout(discard, IDLE_MS).unref(),
-		};
+		const entry: Reservation = { key, runtimeKey, worker, deferred };
+		spare = entry;
+		worker.whenWarm({
+			settled() {
+				if (spare !== entry) return;
+				if (!worker.available()) {
+					spare = undefined;
+					return;
+				}
+				spare.timer = setTimeout(discard, IDLE_MS).unref();
+			},
+		});
 	}
 
 	function primeLandmarks({ python, args, key }: Launch & { key: string }) {
@@ -235,7 +353,8 @@ export function createTrackerPool() {
 					command,
 					data: input,
 					length: packetSize,
-					timeoutMs: timeoutMs ?? (ready ? 30000 : 120000),
+					first: !ready,
+					timeoutMs,
 				});
 				ready = true;
 				return response;

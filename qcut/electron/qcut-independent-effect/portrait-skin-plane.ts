@@ -10,7 +10,8 @@ type SkinWorker = Pick<
 export function createSkinPlane({
 	width,
 	height,
-	start = () => startSkinWorker(cameraSkinOptions()),
+	start = () =>
+		startSkinWorker({ ...cameraSkinOptions(), effectProtocol: true }),
 }: {
 	width: number;
 	height: number;

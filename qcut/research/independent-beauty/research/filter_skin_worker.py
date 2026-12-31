@@ -128,17 +128,20 @@ def render(*, rgba, short, runtime, sequence=None, swing=False):
     return mask[::-1] if swing else mask
 
 
-def input_frames(*, reader):
+def input_frames(*, reader, allow_reset=False):
     while header := reader.read(HEADER.size):
         if len(header) != HEADER.size:
             raise ValueError("truncated filter header")
         width, height = HEADER.unpack(header)
+        if allow_reset and width == height == 0:
+            yield None
+            continue
         validate_size(width=width, height=height)
         data = reader.read(width * height * 4)
         if len(data) != width * height * 4:
             raise ValueError("truncated filter RGBA input")
-        rgba = np.frombuffer(data, np.uint8).reshape(height, width, 4)
-        yield rgba
+        yield np.frombuffer(data, np.uint8).reshape(height, width, 4)
+        del data
 
 
 def serve(*, reader, writer, short, runtime, backend="cpu", executor=None, swing=False, warm_swing=False):
@@ -155,7 +158,20 @@ def serve(*, reader, writer, short, runtime, backend="cpu", executor=None, swing
         # Keep Python library import latency out of the backend handoff race.
         from importlib import import_module
         import_module("filter_skin_coreml")
-    sequence = FilterSkinSequence(backend=backend, executor=executor, ready=(lambda: True) if warm_swing else None)
+
+    managed = os.environ.get("QCUT_EFFECT_MASK_PROTOCOL") == "1"
+    if managed and (backend not in ("cpu", "coreml") or short != 360 or warm_swing):
+        raise ValueError("expected a 360 camera skin worker")
+
+    def loading_float():
+        writer.write(b"QSKINFLT")
+        writer.flush()
+
+    sequence = FilterSkinSequence(backend=backend, executor=executor, ready=(lambda: True) if warm_swing else None,
+                                  on_float_load=loading_float if managed else None)
+    if managed:
+        writer.write(b"QMASKRDY")
+        writer.flush()
     for rgba in input_frames(reader=reader):
         try:
             mask = render(rgba=rgba, short=short, runtime=runtime, sequence=sequence, swing=swing)

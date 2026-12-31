@@ -207,6 +207,49 @@ class FilterSkinWorkerTests(unittest.TestCase):
         self.assertEqual(writer.getvalue(), a + b + a)
         self.assertEqual(self.images.call_count, 3)
 
+    def test_camera_loading_signal_precedes_only_the_first_motion_load(self):
+        still = np.zeros((128, 128, 4), np.uint8)
+        motion = np.full_like(still, 65)
+        payload = b"".join(wire_frame(pixels=p) for p in (still, still, motion, motion))
+        mask = np.full((128, 128), 29, np.uint8)
+        result = struct.pack("<II", 128, 128) + mask.tobytes()
+        for backend in ("cpu", "coreml"):
+            for managed in (False, True):
+                writer = BytesIO()
+                prelude = b"QMASKRDY" if managed else b""
+                loading = b"QSKINFLT" if managed else b""
+
+                def load(**options):
+                    self.assertEqual(options["backend"], backend)
+                    self.assertEqual(writer.getvalue(), prelude + result * 2 + loading)
+                    return object()
+
+                with self.subTest(backend=backend, managed=managed), \
+                        patch.dict(os.environ, QCUT_EFFECT_MASK_PROTOCOL="1" if managed else "0"), \
+                        patch("filter_skin_sequence.filter_flow", return_value=np.zeros((128, 128, 2), np.float32)), \
+                        patch("filter_skin_sequence.float_session", side_effect=load) as session, \
+                        patch.object(worker, "session_for", return_value=object()), \
+                        patch.object(worker, "infer_skin_texture", return_value=np.repeat(mask[..., None], 4, axis=2)), \
+                        patch.object(writer, "flush", wraps=writer.flush) as flush:
+                    worker.serve(reader=BytesIO(payload), writer=writer, short=360, runtime=self.runtime,
+                                 backend=backend, swing=backend == "coreml")
+                    session.assert_called_once()
+                    self.assertEqual(flush.call_count, 6 if managed else 4)
+                    self.assertEqual(writer.getvalue(), prelude + result * 2 + loading + result * 2)
+
+    def test_managed_skin_cannot_reset_or_accept_an_incompatible_backend(self):
+        with patch.dict(os.environ, QCUT_EFFECT_MASK_PROTOCOL="1"):
+            for options in ({"short": 128}, {"short": 360, "backend": "v50"},
+                            {"short": 360, "backend": "coreml", "swing": True, "warm_swing": True}):
+                writer = BytesIO()
+                with self.subTest(**options), self.assertRaisesRegex(ValueError, "camera skin"):
+                    worker.serve(reader=BytesIO(), writer=writer, runtime=self.runtime, **options)
+                self.assertEqual(writer.getvalue(), b"")
+            writer = BytesIO()
+            with self.assertRaisesRegex(ValueError, "dimensions"):
+                worker.serve(reader=BytesIO(bytes(8)), writer=writer, short=360, runtime=self.runtime)
+            self.assertEqual(writer.getvalue(), b"QMASKRDY")
+
     def test_malformed_streams_never_reach_inference(self):
         with patch.object(worker, "render") as render:
             self.serve(payload=b"", writer=BytesIO())

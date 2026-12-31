@@ -48,7 +48,8 @@ import {
 	matteOptions,
 	type VisionProfile,
 } from "./vision-capture.js";
-import { claimPortraitWorker } from "./vision-warmup.js";
+import { acquireVisionMask } from "./vision-warmup.js";
+import { portraitZoomClock } from "./portrait-zoom-motion.js";
 import { pairedShakeLandmarks } from "./portrait-shake-subject.js";
 import { multiFaceEnabled } from "./multi-face.js";
 import {
@@ -56,7 +57,6 @@ import {
 	landmarkSampler,
 	validVisionSize,
 } from "./landmark-frame.js";
-import { startSkinWorker } from "../qcut-independent-filter/independent-skin-mask.js";
 import { portraitModelAvailable } from "../qcut-independent-filter/scene-mask-source.js";
 import type { SkinMaskFrame } from "../qcut-independent-filter/skin-mask-source.js";
 import { contourScene } from "./liquify-assets.js";
@@ -519,7 +519,7 @@ export function openVisionSession({
 		throw error;
 	}
 	let skeleton: BodyPose | null = null;
-	let mask: ReturnType<typeof startSkinWorker> | undefined;
+	let mask: ReturnType<typeof acquireVisionMask> | undefined;
 	let renderer: Promise<EffectSession> | undefined;
 	let matte: SkinMaskFrame | undefined;
 	let avatar: AvatarFrame | null = null;
@@ -537,6 +537,7 @@ export function openVisionSession({
 	function close() {
 		if (!closing) {
 			signal.removeEventListener("abort", abort);
+			const reusable = !pending && !lifecycle.signal.aborted && !signal.aborted;
 			const finishedFace = face?.close();
 			const finishedFocus = focus?.close();
 			const finishedBody = body?.close();
@@ -549,7 +550,7 @@ export function openVisionSession({
 				finishedFocus,
 				finishedFace,
 				finishedBody,
-				mask?.dispose(),
+				mask?.close({ reusable }),
 			]).then(() => {});
 		}
 		return closing;
@@ -618,21 +619,25 @@ export function openVisionSession({
 					return await scene.draw(frame);
 				}
 				if (profile.requiresMatte) {
-					mask ??=
-						(sampling.backend === "portrait-effect"
-							? claimPortraitWorker()
-							: undefined) ?? startSkinWorker(sampling);
+					mask ??= acquireVisionMask(sampling);
 				}
 				const pixels = layout?.sample?.(frame) ?? frame.input;
+				// A cold seek still needs one anchor. The foreground matte stays live.
+				const heldZoom =
+					forwardOnly &&
+					zoomCamera &&
+					matte !== undefined &&
+					!portraitZoomClock({ seconds: frame.seconds, values }).tracking;
+				const captureFace = !heldZoom && (!track || track(frame));
 				const [pose, result, scene, bodyPose, boxes] = await Promise.all([
-					track && !track(frame) ? undefined : face?.read(frame),
+					captureFace ? face?.read(frame) : undefined,
 					layout &&
 						mask?.render({
 							...layout.input,
 							rgba: pixels,
 						}),
 					rendererForFrame(),
-					body?.read({ input: pixels }),
+					heldZoom ? undefined : body?.read({ input: pixels }),
 					profile.kind === "face-follow" || focused
 						? undefined
 						: focus?.read(frame),

@@ -1,4 +1,5 @@
 import io
+import os
 import struct
 import sys
 from pathlib import Path
@@ -14,6 +15,40 @@ class EffectFaceTest(unittest.TestCase):
     def setUp(self):
         self.face = dict(faces=np.tile([.25, .75], (1, 106, 1)),
                          metadata=dict(yaw=[1], pitch=[2]), rolls=[3])
+
+    def test_managed_progress_marks_lazy_style_once_before_arbitrary_payloads(self):
+        from unittest.mock import Mock, patch
+        from effect_style_session import StyleSession
+
+        source = io.BytesIO((b"F" + bytes(4)) * 2 + b"RF" + bytes(4))
+        sink = io.BytesIO()
+        with patch.dict(os.environ, QCUT_EFFECT_LANDMARK_PROTOCOL="1", QCUT_EFFECT_STYLE_BACKEND="cpu"), \
+                patch.object(sys, "argv", ["worker", "--managed-frames", "--portrait-mode", "aged"]), \
+                patch.object(sys, "stdout", buffer=sink), patch("effect_style_session.cpu_session") as create, \
+                patch("importlib.import_module") as preload:
+            session = StyleSession(data=b"model", aged=True)
+            create.return_value.run.return_value = b"BCDR"
+            detect = Mock()
+            detect.side_effect = lambda **kwargs: (b"lead" if detect.call_count == 1 else session.run([], {}))
+            serve(source=source, sink=sink, width=1, height=1, managed=True, detect=detect, encode=bytes)
+        self.assertEqual(sink.getvalue(), b"BDleadCDBCDRRDBCDR")
+        detect.reset.assert_called_once_with()
+        preload.assert_called_once_with("cv2")
+        create.assert_called_once()
+
+    def test_progress_requires_managed_opt_in_and_a_frame_command(self):
+        from unittest.mock import patch
+
+        for enabled, managed, request, expected in (
+                ("1", True, b"", b""),
+                ("1", False, bytes(4), b"BCD"),
+                ("0", True, b"F" + bytes(4), b"BCD"),
+                ("1", True, b"F" + bytes(4), b"BDBCD")):
+            sink = io.BytesIO()
+            with patch.dict(os.environ, QCUT_EFFECT_LANDMARK_PROTOCOL=enabled):
+                serve(source=io.BytesIO(request), sink=sink, width=1, height=1, managed=managed,
+                      detect=lambda **kwargs: b"BCD", encode=bytes)
+            self.assertEqual(sink.getvalue(), expected)
 
     def test_camera_preload_overlaps_empty_frames_without_mutating_pose(self):
         from threading import Event
@@ -83,6 +118,34 @@ class EffectFaceTest(unittest.TestCase):
         _, _, layout = read_layout(source=io.BytesIO(struct.pack("<HHB", 16, 24, 43)))
         self.assertTrue(layout["multi_face"] and layout["track_ids"] and layout["lumi"])
         self.assertFalse(layout["landmarks_only"])
+
+    def test_managed_layout_marker_is_flushed_after_preparation_before_read(self):
+        from unittest.mock import Mock, patch
+        from effect_face_worker import main
+
+        for enabled, marker in (("1", b"L"), ("0", b"")):
+            args = ["worker", "0", "0", "/unused", "--managed-frames", "--await-layout"]
+            source = io.BytesIO(struct.pack("<HHB", 1, 1, 0) + b"F" + bytes(4))
+            sink = Mock(wraps=io.BytesIO())
+
+            def prepare_camera(**kwargs):
+                self.assertEqual(sink.getvalue(), b"")
+
+            def accept_layout(*, source):
+                prepare.assert_called_once()
+                self.assertEqual(sink.getvalue(), marker)
+                self.assertEqual(sink.flush.call_count, len(marker))
+                return read_layout(source=source)
+
+            with self.subTest(enabled=enabled), patch.dict(os.environ, QCUT_EFFECT_LANDMARK_PROTOCOL=enabled), \
+                    patch.object(sys, "argv", args), patch.object(sys, "stdin", buffer=source), \
+                    patch.object(sys, "stdout", buffer=sink), \
+                    patch("effect_face_worker.prepare_camera", side_effect=prepare_camera) as prepare, \
+                    patch("effect_face_worker.specialized_models", return_value=False), \
+                    patch("effect_face_worker.reader", return_value=Mock(return_value=None)), \
+                    patch("effect_face_worker.read_layout", side_effect=accept_layout):
+                main()
+            self.assertEqual(sink.getvalue(), (b"LBD" if marker else b"") + bytes(216 * 4))
 
     def test_landmarks_only_layout_does_not_load_camera_geometry(self):
         from unittest.mock import Mock, patch

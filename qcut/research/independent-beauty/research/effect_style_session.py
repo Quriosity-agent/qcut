@@ -57,6 +57,9 @@ class StyleSession:
         if self.session is not None:
             return self.session.run(outputs, inputs)
         # A cartoon may use only its second generator. Compile on the first visible crop.
+        if os.environ.get("QCUT_EFFECT_LANDMARK_PROTOCOL") == "1" and "--managed-frames" in sys.argv:
+            sys.stdout.buffer.write(b'C')
+            sys.stdout.buffer.flush()
         if self.backend == "coreml" or (self.backend == "auto" and _apple_silicon()):
             try:
                 session = _coreml(data=self.data, aged=self.aged)

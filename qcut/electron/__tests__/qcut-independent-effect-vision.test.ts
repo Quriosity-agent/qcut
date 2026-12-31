@@ -76,6 +76,9 @@ vi.mock("../qcut-independent-filter/skin-provider.js", async (original) => ({
 }));
 vi.mock("../qcut-independent-filter/independent-skin-mask.js", () => ({
 	startSkinWorker: stubs.mask,
+	portraitWorkerFiles: () => {
+		throw new Error("no installed test models");
+	},
 }));
 vi.mock("../qcut-independent-effect/portrait-material.js", () => ({
 	portraitMaterial: stubs.material,
@@ -246,6 +249,74 @@ describe("independent visual effects", () => {
 		expect(read).toHaveBeenCalledTimes(reads);
 		expect(tail[0]).toBe(3);
 		expect(draw).toHaveBeenCalledTimes(2);
+	});
+	it.each([
+		{
+			forwardOnly: true,
+			speed: undefined,
+			start: 0,
+			edge: 34 / 24,
+			tail: 35 / 24,
+			reads: 2,
+		},
+		{
+			forwardOnly: true,
+			speed: 1,
+			start: 0,
+			edge: 0.7166664,
+			tail: 0.7166666,
+			reads: 2,
+		},
+		{ forwardOnly: true, speed: 0, start: 0, edge: 1, tail: 2, reads: 3 },
+		{ forwardOnly: true, speed: 1, start: 1, edge: 1.5, tail: 2, reads: 1 },
+		{ forwardOnly: false, speed: 1, start: 1, edge: 2, tail: 0, reads: 3 },
+	])("keeps the portrait zoom matte live with $reads captures at speed $speed and start $start", async ({
+		forwardOnly,
+		speed,
+		start,
+		edge,
+		tail,
+		reads,
+	}) => {
+		const face = { read: vi.fn().mockResolvedValue(null), close: vi.fn() };
+		const body = { read: vi.fn().mockResolvedValue(null), close: vi.fn() };
+		stubs.landmarks.mockReturnValueOnce(face);
+		stubs.startPose.mockReturnValueOnce(body);
+		const { mask } = portraitLayout({ width: 2, height: 2, short: 128 });
+		const render = vi.fn().mockResolvedValue({
+			...mask,
+			orientation: "top-left",
+			bytes: new Uint8Array(mask.width * mask.height),
+		});
+		const dispose = vi.fn();
+		stubs.mask.mockReturnValueOnce({ render, dispose });
+		const draw = vi.fn().mockResolvedValue(frame.input);
+		stubs.renderer.mockReturnValueOnce({ draw, close: vi.fn() });
+		const session = openVisionSession({
+			...options,
+			profile: PORTRAIT_ZOOM,
+			values: [0.8, speed],
+			forwardOnly,
+			signal: new AbortController().signal,
+		});
+		try {
+			await session.draw({ ...frame, seconds: start });
+			expect(face.read).toHaveBeenCalledOnce();
+			expect(body.read).toHaveBeenCalledOnce();
+			await session.draw({ ...frame, seconds: edge });
+			expect(face.read).toHaveBeenCalledTimes(Math.min(2, reads));
+			expect(body.read).toHaveBeenCalledTimes(Math.min(2, reads));
+			await session.draw({ ...frame, seconds: tail });
+			expect(face.read).toHaveBeenCalledTimes(reads);
+			expect(body.read).toHaveBeenCalledTimes(reads);
+			expect(render).toHaveBeenCalledTimes(3);
+			expect(draw).toHaveBeenCalledTimes(3);
+		} finally {
+			await session.close();
+		}
+		expect(face.close).toHaveBeenCalledOnce();
+		expect(body.close).toHaveBeenCalledOnce();
+		expect(dispose).toHaveBeenCalledOnce();
 	});
 	it.each([
 		{ forwardOnly: true, width: 320, expected: 1 },
@@ -782,6 +853,7 @@ describe("independent visual effects", () => {
 		expect(samples).toEqual([{ points: [], matte: bytes }, null]);
 		expect(stubs.face).toHaveBeenCalledTimes(1);
 		expect(stubs.mask).toHaveBeenCalledWith({
+			effectProtocol: true,
 			backend,
 			short,
 		});
@@ -807,6 +879,7 @@ describe("independent visual effects", () => {
 		});
 		await expect(session.draw(frame)).rejects.toThrow();
 		expect(stubs.mask).toHaveBeenCalledWith({
+			effectProtocol: true,
 			backend: "portrait",
 			short: 128,
 		});
@@ -880,6 +953,7 @@ describe("independent visual effects", () => {
 		});
 		await session.draw(frame);
 		expect(stubs.mask).toHaveBeenCalledWith({
+			effectProtocol: true,
 			backend: "portrait-effect",
 			short: 360,
 		});
@@ -1016,7 +1090,10 @@ describe("independent visual effects", () => {
 				? { backend: "portrait", short: 128 }
 				: { backend: "portrait-effect", short: 360 };
 		};
-		expect(stubs.mask).toHaveBeenCalledWith(expected());
+		expect(stubs.mask).toHaveBeenCalledWith({
+			...expected(),
+			effectProtocol: true,
+		});
 		expect(dispose).toHaveBeenCalledOnce();
 	});
 	it.each([

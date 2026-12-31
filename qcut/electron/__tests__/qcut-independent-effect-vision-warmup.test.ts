@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	claimPortraitWorker,
+	acquireVisionMask,
 	prepareCatalogVision,
 	prepareVision,
 } from "../qcut-independent-effect/vision-warmup.js";
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 	pose: vi.fn(),
 	start: vi.fn(() => ({
 		failed: false,
+		reset: vi.fn(async () => {}),
 		dispose: vi.fn(async () => {}),
 		setIdle: vi.fn(),
 	})),
@@ -109,6 +111,7 @@ describe("editor vision preparation", () => {
 		expect(mocks.start).toHaveBeenCalledWith({
 			backend: "portrait-effect",
 			short: 360,
+			effectProtocol: true,
 		});
 		const claimed = claimPortraitWorker();
 		expect(claimed).toBeDefined();
@@ -118,7 +121,7 @@ describe("editor vision preparation", () => {
 		vi.advanceTimersByTime(10_001);
 		expect(claimed?.dispose).not.toHaveBeenCalled();
 	});
-	it("releases unused workers, rejects stale or failed ones and never reuses a consumed mask", async () => {
+	it("releases unused workers, rejects stale or failed ones and never reuses a claimed mask before reset", async () => {
 		await prepareVision(request);
 		vi.advanceTimersByTime(10_001);
 		expect(claimPortraitWorker()).toBeUndefined();
@@ -138,5 +141,94 @@ describe("editor vision preparation", () => {
 		await prepareVision(request);
 		expect(mocks.prepare).toHaveBeenCalledOnce();
 		expect(claimPortraitWorker()).toBeUndefined();
+	});
+});
+
+describe("portrait session reuse", () => {
+	const compact = { backend: "portrait-region", short: 128 } as const;
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.clearAllMocks();
+	});
+	afterEach(() => {
+		vi.runOnlyPendingTimers();
+		vi.useRealTimers();
+	});
+	it("does not share active sessions and only leases an acknowledged reset", async () => {
+		const a = acquireVisionMask(compact);
+		const b = acquireVisionMask(compact);
+		expect(mocks.start).toHaveBeenCalledTimes(2);
+		const original = mocks.start.mock.results[0].value;
+		let acknowledge = () => {};
+		original.reset.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					acknowledge = resolve;
+				})
+		);
+		const closing = a.close({ reusable: true });
+		expect(claimPortraitWorker()).toBeUndefined();
+		acknowledge();
+		await closing;
+		const c = acquireVisionMask(compact);
+		expect(mocks.start).toHaveBeenCalledTimes(2);
+		expect(original.reset).toHaveBeenCalledOnce();
+		await b.close({ reusable: false });
+		await c.close({ reusable: false });
+		expect(original.dispose).toHaveBeenCalledOnce();
+	});
+	it("keeps at most one idle matte and distinguishes region flags and model revisions", async () => {
+		const a = acquireVisionMask(compact);
+		const b = acquireVisionMask(compact);
+		await a.close({ reusable: true });
+		await b.close({ reusable: true });
+		expect(mocks.start.mock.results[0].value.dispose).toHaveBeenCalledOnce();
+		const c = acquireVisionMask({ backend: "portrait", short: 128 });
+		expect(mocks.start.mock.results[1].value.dispose).toHaveBeenCalledOnce();
+		await c.close({ reusable: true });
+		mocks.files.mockReturnValueOnce(["replaced"]);
+		const d = acquireVisionMask({ backend: "portrait", short: 128 });
+		expect(mocks.start.mock.results[2].value.dispose).toHaveBeenCalledOnce();
+		await d.close({ reusable: true });
+		vi.advanceTimersByTime(10001);
+		expect(mocks.start.mock.results[3].value.dispose).toHaveBeenCalledOnce();
+	});
+	it("discards the process on cancellation or a failed reset and excludes camera skin", async () => {
+		const a = acquireVisionMask(compact);
+		mocks.start.mock.results[0].value.reset.mockRejectedValueOnce(
+			new Error("failed reset")
+		);
+		await a.close({ reusable: true });
+		await acquireVisionMask(compact).close({ reusable: false });
+		await acquireVisionMask({ backend: "cpu", short: 360, swing: false }).close(
+			{ reusable: true }
+		);
+		expect(mocks.start).toHaveBeenCalledTimes(3);
+		for (const [index, worker] of mocks.start.mock.results.entries()) {
+			expect(worker.value.reset).toHaveBeenCalledTimes(index === 0 ? 1 : 0);
+			expect(worker.value.dispose).toHaveBeenCalledOnce();
+		}
+	});
+	it("times idle expiry from readiness without letting a stale promise evict a new spare", async () => {
+		let ready = () => {};
+		const initialized = new Promise<void>((resolve) => {
+			ready = resolve;
+		});
+		const mock = {
+			failed: false,
+			reset: vi.fn(async () => {}),
+			dispose: vi.fn(async () => {}),
+			setIdle: vi.fn(),
+			initialized,
+		};
+		mocks.start.mockReturnValueOnce(mock);
+		await prepareVision({ face: false, portrait: true });
+		vi.advanceTimersByTime(20_000);
+		expect(mock.dispose).not.toHaveBeenCalled();
+		expect(claimPortraitWorker()).toBe(mock);
+		ready();
+		await initialized;
+		vi.advanceTimersByTime(20_000);
+		expect(mock.dispose).not.toHaveBeenCalled();
 	});
 });
