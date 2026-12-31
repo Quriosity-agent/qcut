@@ -19,7 +19,23 @@ export class ElectronStorageAdapter<T> implements StorageAdapter<T> {
 	}
 
 	private getElectronAPI() {
-		return (window as any)?.electronAPI;
+		return typeof window === "undefined" ? undefined : window.electronAPI;
+	}
+
+	private storageKey({ key }: { key: string }) {
+		return `${this.prefix}${key}`;
+	}
+
+	async filePath({ key }: { key: string }): Promise<string | null> {
+		const api = this.getElectronAPI();
+		if (!api?.storage?.projectFilePath || !api.getFileInfo) return null;
+		const filePath = await api.storage.projectFilePath(
+			this.storageKey({ key })
+		);
+		if (!filePath) return null;
+		const file = await api.getFileInfo(filePath);
+		if (!file || ("isFile" in file && !file.isFile)) return null;
+		return filePath;
 	}
 
 	/**
@@ -29,7 +45,7 @@ export class ElectronStorageAdapter<T> implements StorageAdapter<T> {
 	 */
 	async get(key: string): Promise<T | null> {
 		try {
-			const fullKey = `${this.prefix}${key}`;
+			const fullKey = this.storageKey({ key });
 			const api = this.getElectronAPI();
 			if (!api?.storage?.load) {
 				handleStorageError(
@@ -39,7 +55,7 @@ export class ElectronStorageAdapter<T> implements StorageAdapter<T> {
 				);
 				return null;
 			}
-			const value = await api.storage.load(fullKey);
+			const value = await api.storage.load<T>(fullKey);
 			return value ?? null;
 		} catch (error) {
 			handleStorageError(error, "Get data from Electron storage", {
@@ -59,7 +75,7 @@ export class ElectronStorageAdapter<T> implements StorageAdapter<T> {
 	 */
 	async set(key: string, value: T): Promise<void> {
 		try {
-			const fullKey = `${this.prefix}${key}`;
+			const fullKey = this.storageKey({ key });
 			const api = this.getElectronAPI();
 			if (!api?.storage?.save) {
 				handleStorageError(
@@ -87,7 +103,7 @@ export class ElectronStorageAdapter<T> implements StorageAdapter<T> {
 	 */
 	async remove(key: string): Promise<void> {
 		try {
-			const fullKey = `${this.prefix}${key}`;
+			const fullKey = this.storageKey({ key });
 			const api = this.getElectronAPI();
 			if (!api?.storage?.remove) {
 				handleStorageError(
@@ -134,7 +150,7 @@ export class ElectronStorageAdapter<T> implements StorageAdapter<T> {
 			}
 			return allKeys
 				.filter((key: string) => key.startsWith(this.prefix))
-				.map((key: string) => key.substring(this.prefix.length));
+				.map((key: string) => key.slice(this.prefix.length));
 		} catch (error) {
 			handleStorageError(error, "List Electron storage keys", {
 				operation: "list",
