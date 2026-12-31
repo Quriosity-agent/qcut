@@ -12,6 +12,10 @@ import { spawn, type ChildProcess } from "child_process";
 import path from "path";
 import fs from "fs";
 import { moveFileSync } from "./claude/handlers/claude-export-handler/move-file.js";
+import {
+	createSourceColorReader,
+	probeSourceColor,
+} from "./claude/handlers/claude-export-handler/source-color.js";
 
 import type {
 	ExportOptions,
@@ -21,6 +25,7 @@ import type {
 	AudioCrossfade,
 	FFmpegProgress,
 	StickerSource,
+	VideoProbeResult,
 } from "./ffmpeg/types";
 
 import { parseProgress, normalizeVideo } from "./ffmpeg/utils";
@@ -50,7 +55,8 @@ export async function handleMode1_5(
 	audioFiles: AudioFile[],
 	event: IpcMainInvokeEvent,
 	resolve: (value: ExportResult) => void,
-	reject: (reason: Error) => void
+	reject: (reason: Error) => void,
+	{ probes = [] }: { probes?: VideoProbeResult[] } = {}
 ): Promise<void> {
 	console.log(
 		"⚡ [MODE 1.5 EXPORT] ============================================"
@@ -97,6 +103,13 @@ export async function handleMode1_5(
 			`⚡ [MODE 1.5 EXPORT] Step 1/3: Normalizing ${options.videoSources.length} videos...`
 		);
 		const normalizedPaths: string[] = [];
+		const colors = new Map(
+			probes.map((probe) => [probe.path, probe.sourceColor])
+		);
+		const readColor = createSourceColorReader({
+			probe: async ({ mediaPath }) =>
+				colors.get(mediaPath) ?? probeSourceColor({ mediaPath }),
+		});
 		let endSeconds = 0;
 		let framesWritten = 0;
 
@@ -137,7 +150,7 @@ export async function handleMode1_5(
 				source.trimStart || 0,
 				source.trimEnd || 0,
 				undefined,
-				{ frameCount, fitMode: source.visual?.fitMode ?? "cover" }
+				{ frameCount, fitMode: source.visual?.fitMode ?? "cover", readColor }
 			);
 
 			normalizedPaths.push(normalizedPath);
