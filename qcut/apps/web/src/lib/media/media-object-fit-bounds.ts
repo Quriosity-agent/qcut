@@ -1,3 +1,5 @@
+export { videoFitBox } from "../../../../../electron/ffmpeg/video-fit-box";
+
 export function mediaObjectFitBounds({
 	sourceWidth,
 	sourceHeight,
