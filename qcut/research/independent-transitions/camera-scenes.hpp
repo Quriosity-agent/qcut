@@ -27,6 +27,14 @@ inline double ranked(double ms, double delay, double duration, int rank) {
   return ms <= delay + 10 ? (2 + .04 * rank) / duration : phaseAt(ms, delay, duration);
 }
 
+// During setup the script clock advances at least one microsecond per start.
+// Seek updates keep that offset until a tween has completed and is restarted.
+inline double scriptTween(double ms, double delay, double duration, int rank, int index) {
+  if (ms >= delay + duration) return 1;
+  const double elapsed = ms <= delay + 10 ? 2 + .04 * rank : ms - delay;
+  return std::max(0., elapsed - (index + 1) * .001) / duration;
+}
+
 inline float quad(float t) {
   const float a = std::min(t, 1 - t);
   return t < .5f ? 2 * a * a : 1 - 2 * a * a;
@@ -36,20 +44,31 @@ inline float cubic(float t) {
   return t < .5f ? 4 * a * a * a : 1 - 4 * a * a * a;
 }
 
-inline Scene spring(Pixels a, Pixels b, float ms) {
-  const float k =
-      ms <= 1400 ? sine(ranked(ms, 200, 200, 4)) : std::cos(pi * .5f * progress(ms, 1400, 400));
-  Scene scene({5 * k, 0, 10 + 5 * k});
+struct SpringLayout {
+  Vec eye;
+  std::array<float, 5> heights;
+};
+
+inline SpringLayout springLayout(double ms) {
+  constexpr double pi = std::numbers::pi;
+  const double k = ms <= 1400 ? .5 - .5 * std::cos(pi * ranked(ms, 200, 200, 4))
+                              : std::cos(pi * .5 * phaseAt(ms, 1400, 400));
+  SpringLayout layout{{float(5 * k), 0, float(10 + 5 * k)}, {}};
+  for (int i = 0; i < 5; ++i) {
+    const double t = .7 * ranked(ms, 100 + 60 * i, 700, 5 - i + (i < 2));
+    layout.heights[i] = 10.f + float(-10.78 + 13.78 * std::exp(-4 * t) * std::cos(9.5 * t));
+  }
+  return layout;
+}
+
+inline Scene spring(Pixels a, Pixels b, double ms) {
+  const auto layout = springLayout(ms);
+  Scene scene(layout.eye);
   scene.useSnappedFilteredMix();
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 5; ++i)
     scene.box(a, {6.f * i - 12, 0, -20}, X * 3, Y * 15, Z * .01f, .2f, .2f * i);
-  }
-  for (int i = 0; i < 5; i++) {
-    const float t = .7f * ranked(ms, 100 + 60 * i, 700, 5 - i + (i < 2));
-    const float y = -.78f + 13.78f * std::exp(-4 * t) * std::cos(9.5f * t);
-    const float x = 2.f * i - 4;
-    scene.box(b, {x, y, 0}, X, Y * 5, Z * .01f, .2f, .2f * i);
-  }
+  for (int i = 0; i < 5; ++i)
+    scene.box(b, {2.f * i - 4, layout.heights[i], 0}, X, Y * 5, Z * .01f, .2f, .2f * i);
   return scene;
 }
 
@@ -87,10 +106,11 @@ inline Scene pivot(Pixels a, float ms) {
   return scene;
 }
 
-inline Scene roll(Pixels a, float ms) {
-  const float d = ms <= 1000 ? quad(ranked(ms, 50, 950, 3)) : 1 - quad(progress(ms, 1000, 950));
+inline Scene roll(Pixels a, double ms) {
+  const float d = ms <= 1000 ? quad(scriptTween(ms, 50, 950, 3, 1))
+                             : 1 - quad(scriptTween(ms, 1000, 950, 0, 2));
   Scene scene({5 * d, 5 * d, 15 + 10 * d}, Composite::Replace);
-  const float angle = quad(ranked(ms, 50, 1900, 2)) * 2 * std::numbers::pi;
+  const float angle = quad(scriptTween(ms, 50, 1900, 2, 0)) * 2 * std::numbers::pi;
   auto spin = [&](Vec axis) { return axis.roll(angle).yaw(angle) * 5; };
   scene.box(a, {}, spin(X), spin(Y), spin(Z));
   return scene;
