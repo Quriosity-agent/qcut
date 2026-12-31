@@ -3,6 +3,7 @@
  * Provides media file management capabilities for Claude Code integration
  */
 
+import { MEDIA_IMPORT_BATCH } from "./claude-media-deadlines.js";
 import { ipcMain } from "electron";
 import * as fs from "fs/promises";
 import * as path from "path";
@@ -536,8 +537,6 @@ export async function importMediaFromUrl(
 // Batch Import
 // ============================================================================
 
-const MAX_BATCH_SIZE = 20;
-
 /**
  * Import multiple media files from local paths and/or URLs in one call.
  * Items are processed sequentially to avoid I/O contention.
@@ -549,9 +548,9 @@ export async function batchImportMedia(
 	if (!Array.isArray(items) || items.length === 0) {
 		throw new Error("Items array is required and must not be empty");
 	}
-	if (items.length > MAX_BATCH_SIZE) {
+	if (items.length > MEDIA_IMPORT_BATCH) {
 		throw new Error(
-			`Batch size ${items.length} exceeds maximum of ${MAX_BATCH_SIZE}`
+			`Batch size ${items.length} exceeds maximum of ${MEDIA_IMPORT_BATCH}`
 		);
 	}
 
