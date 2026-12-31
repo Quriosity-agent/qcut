@@ -72,10 +72,13 @@ void pass(const Sampler& image, Output out, Pixel pixel) {
 }
 
 // Each worker owns its output rows and must not read other workers' output.
-template<std::size_t tilePixels, class Draw>
+template<std::size_t tilePixels, std::size_t minimum = tilePixels, class Draw>
 void parallelRows(const Sampler& image, Draw draw) {
 #if defined(__APPLE__)
-  const auto rows = std::max<std::size_t>(1, tilePixels / image.width);
+  static_assert(minimum > 0 && minimum <= tilePixels);
+  // Small previews need several jobs; large frames keep the full tile to amortize dispatch.
+  const auto pixels = std::clamp(image.width * image.height / 16, minimum, tilePixels);
+  const auto rows = std::max<std::size_t>(1, pixels / image.width);
   if (image.height >= 2 * rows) {
     auto tile = [&](std::size_t i) {
       draw(i * rows, std::min(image.height, (i + 1) * rows));
@@ -90,7 +93,7 @@ void parallelRows(const Sampler& image, Draw draw) {
 
 template<class Pixel>
 void parallelPass(const Sampler& image, Output out, Pixel pixel) {
-  parallelRows<16384>(image, [&](std::size_t begin, std::size_t end) {
+  parallelRows<16384, 4096>(image, [&](std::size_t begin, std::size_t end) {
     passRows(image, out, pixel, begin, end);
   });
 }
