@@ -7408,6 +7408,7 @@
 		"resourceId": "7437386424032170547",
 		"packageHash": "078e7d146770d27b34055c56ae547eea",
 		"seconds": 2.0,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "clear",
