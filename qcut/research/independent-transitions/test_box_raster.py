@@ -104,6 +104,15 @@ void solidTransforms() {
       }
     }
   }
+  OrbitCamera pose;
+  const auto orientation = pose.aim({0, 3, 8}).axes;
+  const auto translated = pose.move({0, 0, 20});
+  assert(translated.axes.y.z == orientation.y.z && pose.eye().z == 20);
+  assert(blockStartDistance(1125, 20) == 19);
+  assert(blockStartDistance(1160, 19) == 20.33f && blockFocus(1160) == 19);
+  assert(blockStartDistance(1250, 20) == 19.96f);
+  assert(blockStartDistance(1260, 19.99f) == 19.99f);
+  assert(blockStartDistance(1260, 0) == 20);
   const auto tiles = mosaicBoxes(1000);
   assert(tiles.size() == 128);
   for (int i = 0; i < 64; ++i) {
