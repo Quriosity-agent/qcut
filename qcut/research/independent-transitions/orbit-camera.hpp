@@ -5,7 +5,7 @@
 
 namespace qcut::transitions::depth {
 
-enum class RotationPath { Direct, KeyedYaw, KeyedPitch, ScriptYaw };
+enum class RotationPath { Direct, KeyedYaw, KeyedPitch, ScriptYaw, KeyedEuler };
 
 inline Axes quaternionAxes(float qx, float qy, float qz, float w) {
 #ifdef __clang__
@@ -14,6 +14,40 @@ inline Axes quaternionAxes(float qx, float qy, float qz, float w) {
   return {{1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qz * w), 2 * (qx * qz - qy * w)},
           {2 * (qx * qy - qz * w), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qx * w)},
           {2 * (qx * qz + qy * w), 2 * (qy * qz - qx * w), 1 - 2 * (qx * qx + qy * qy)}};
+}
+
+// The script degree setter and a quaternion assignment are distinct paths.
+// Only the latter first resolves the pitch singularity and wraps negative angles.
+inline Axes degreeAxes(float pitch, float yaw, float roll) {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+  constexpr float halfRadians = pi * (1.f / 360);
+  const float a = pitch * halfRadians, b = yaw * halfRadians, c = roll * halfRadians;
+  const float sx = std::sin(a), sy = std::sin(b), sz = std::sin(c);
+  const float cx = std::cos(a), cy = std::cos(b), cz = std::cos(c);
+  const float qx = sx * cy * cz + cx * sy * sz, qy = cx * sy * cz - sx * cy * sz;
+  const float qz = cx * cy * sz - sx * sy * cz, qw = cx * cy * cz + sx * sy * sz;
+  const float norm = std::sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+  return quaternionAxes(qx / norm, qy / norm, qz / norm, qw / norm);
+}
+
+inline Axes keyedAxes(float x, float y, float z, float w) {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+  const auto degrees = [](float angle) {
+    if (angle < -.0001f) angle += 2 * pi;
+    return float(angle / std::numbers::pi * 180);
+  };
+  const float pitch = 2 * (x * w - y * z);
+  if (std::abs(pitch) >= .999f) {
+    const float yaw = std::atan2(2 * (y * w - x * z), 1 - 2 * (y * y + z * z));
+    return degreeAxes(degrees(std::copysign(pi * .5f, pitch)), degrees(yaw), 0);
+  }
+  const float yaw = std::atan2(2 * (x * z + y * w), 1 - 2 * (x * x + y * y));
+  const float roll = std::atan2(2 * (x * y + z * w), 1 - 2 * (x * x + z * z));
+  return degreeAxes(degrees(std::asin(pitch)), degrees(yaw), degrees(roll));
 }
 
 class OrbitCamera {
@@ -61,6 +95,7 @@ class OrbitCamera {
     qy /= norm;
     qz /= norm;
     w /= norm;
+    if (path == RotationPath::KeyedEuler) return keyedAxes(qx, qy, qz, w);
     if (path == RotationPath::KeyedYaw) roundTripAngle(qy, w);
     if (path == RotationPath::KeyedPitch) roundTripAngle(qx, w);
     if (path == RotationPath::ScriptYaw) {
@@ -101,15 +136,15 @@ class OrbitCamera {
   }
 };
 
-template <BoxView (*sample)(OrbitCamera&, double)>
-class OrbitTrack {
+class OrbitHistory {
   OrbitCamera camera_;
   std::size_t intervals_, next_ = 1;
 
  public:
-  explicit OrbitTrack(std::size_t intervals) : intervals_(intervals) {}
+  explicit OrbitHistory(std::size_t intervals) : intervals_(intervals) {}
 
-  BoxView at(double p) {
+  template <class Sample>
+  BoxView at(double p, Sample sample) {
     const double frame = std::round(p * intervals_);
     if (!intervals_ || std::abs(p * intervals_ - frame) > 1e-8 || frame < 1) {
       OrbitCamera fresh;
@@ -129,6 +164,15 @@ class OrbitTrack {
     next_ = target + 1;
     return sample(camera_, p);
   }
+};
+
+template <BoxView (*sample)(OrbitCamera&, double)>
+class OrbitTrack {
+  OrbitHistory history_;
+
+ public:
+  explicit OrbitTrack(std::size_t intervals) : history_(intervals) {}
+  BoxView at(double p) { return history_.at(p, sample); }
 };
 
 }  // namespace qcut::transitions::depth
