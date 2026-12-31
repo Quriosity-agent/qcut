@@ -10,6 +10,7 @@ import unittest
 PROBE = r"""
 #import <Metal/Metal.h>
 #include "window-effect.hpp"
+#include "ae-comic-sheet.hpp"
 #include <cassert>
 
 using namespace qcut::transitions;
@@ -100,10 +101,39 @@ void filmEdges() {
   assert(!ae::projectedFilmEdge(size, 1280, 421, {}));
 }
 
+void comicPanels() {
+  constexpr int w = 256, h = 144;
+  const Sampler size(w, h);
+  std::vector<std::uint8_t> black(w * h * 4), out(black.size()), white(black.size(), 255);
+  for (size_t i = 3; i < black.size(); i += 4) black[i] = 255;
+  ae::ComicSheet sheet;
+  sheet.draw(size, black, black, out, 1. / 3);
+  const auto reference = out;
+  // Only three sample centers touch the upper-right matte after projection.
+  for (int x = 138; x < 253; ++x) {
+    const bool covered = out[4 * (w + x)] < 128;
+    assert(covered == (x == 140 || x == 146 || x == 170));
+  }
+  sheet.draw(size, white, black, out, 1.9);
+  assert(out != reference);
+  sheet.draw(size, black, black, out, 1. / 3);
+  assert(out == reference);
+  sheet.draw(Sampler(h, w), black, white, out, .8);
+  sheet.draw(size, black, black, out, 1. / 3);
+  assert(out == reference);
+
+  const ae::CornerPin square({0, 1}, {1, 1}, {1, 0}, {0, 0});
+  assert(square.contains({.5f, .5f}) && !square.contains({-.01f, .5f}));
+  assert(!ae::projectedPanelLabels(size, {}, black));
+  assert(!ae::projectedPanelLabels(size, {&square, 1}, {}));
+  assert(!ae::projectedDotRadius(size, 100, 30, false, {}));
+}
+
 int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
   // Opaque native reference at 90%. Allow isolated rounding differences, not missing scanlines.
   filmEdges();
+  comicPanels();
   screens();
   check(640, 360, 133307, 8);
   check(1080, 1920, 1195987, 20);
