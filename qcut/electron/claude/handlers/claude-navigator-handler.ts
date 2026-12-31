@@ -10,7 +10,10 @@
 import { ipcMain, BrowserWindow, IpcMainEvent } from "electron";
 import { generateId } from "../utils/helpers.js";
 import { claudeLog } from "../utils/logger.js";
-import { NAVIGATION_TIMEOUT_MS } from "../utils/navigation-timeout.js";
+import {
+	NAVIGATION_TIMEOUT_MS,
+	navigationTimeouts,
+} from "../utils/navigation-timeout.js";
 
 const HANDLER_NAME = "Navigator";
 const REQUEST_TIMEOUT_MS = 5000;
@@ -75,8 +78,10 @@ export async function requestProjectsFromRenderer(
  */
 export async function requestNavigateToProject(
 	win: BrowserWindow,
-	projectId: string
+	projectId: string,
+	timeoutMs?: number
 ): Promise<NavigateToProjectResult> {
+	const budgets = navigationTimeouts({ timeoutMs });
 	return new Promise((resolve, reject) => {
 		let resolved = false;
 		const requestId = generateId("req");
@@ -87,7 +92,7 @@ export async function requestNavigateToProject(
 			resolved = true;
 			ipcMain.removeListener("claude:navigator:open:response", handler);
 			reject(new Error("Timeout waiting for navigation confirmation"));
-		}, NAVIGATION_TIMEOUT_MS + 1000);
+		}, budgets.main);
 
 		const handler = (
 			_event: IpcMainEvent,
@@ -107,6 +112,7 @@ export async function requestNavigateToProject(
 		win.webContents.send("claude:navigator:open:request", {
 			requestId,
 			projectId,
+			timeoutMs: budgets.renderer,
 		});
 	});
 }
