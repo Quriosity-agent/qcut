@@ -1,4 +1,5 @@
 import type { TrackedLeg, TrackedLegFrame } from "@qcut/editor-core";
+import type { StabilizedSourceTransform } from "@/lib/stabilization/stabilization-plan";
 import { describe, expect, it } from "vitest";
 import { warpTrackedLegs } from "../tracked-leg-warp";
 
@@ -17,11 +18,13 @@ function draw({
 	slim = 80,
 	lengthen = 80,
 	scale = 1,
+	transform,
 }: {
 	frame?: TrackedLegFrame;
 	slim?: number;
 	lengthen?: number;
 	scale?: number;
+	transform?: StabilizedSourceTransform;
 } = {}) {
 	const width = 200 * scale;
 	const height = 240 * scale;
@@ -36,7 +39,7 @@ function draw({
 		}
 	}
 	const pixels = { width, height, data } as ImageData;
-	warpTrackedLegs({ pixels, frame, slim, lengthen });
+	warpTrackedLegs({ pixels, frame, slim, lengthen, transform });
 	return {
 		data,
 		sample: ({ x, y }: { x: number; y: number }) => {
@@ -47,6 +50,30 @@ function draw({
 }
 
 describe("warpTrackedLegs", () => {
+	it("rotates the displacement vectors and samples earlier rows without feedback", () => {
+		const normal = draw();
+		const rotated = draw({
+			transform: {
+				width: 400,
+				height: 480,
+				matrix: [0, 1, -1, 0, 440, 40],
+			},
+		});
+		for (const [x, y] of [
+			[70, 96],
+			[71, 144],
+			[89, 144],
+			[80, 175],
+		]) {
+			const [sx, sy] = normal.sample({ x, y });
+			expect(rotated.sample({ x: 219 - y, y: x + 20 })).toEqual([
+				219 - sy,
+				sx + 20,
+				140,
+				255,
+			]);
+		}
+	});
 	it("blends coverage without bleeding hidden colors into translucent edges", () => {
 		const width = 200;
 		const height = 240;
