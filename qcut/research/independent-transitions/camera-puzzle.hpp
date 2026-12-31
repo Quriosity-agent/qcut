@@ -112,6 +112,7 @@ inline auto tunnelBoxes(double ms, const TunnelClock& clock = {}) {
     box = view.project(pos, {X, Y, Z * (layer ? 50 : 10)});
     box.uv = {x / 10.f, y / 10.f, .1f, .1f};
     box.amount = layer;
+    box.rotateFloorTriangle = 1;
   }, clock);
   return boxes;
 }
