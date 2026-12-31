@@ -283,10 +283,39 @@ function resample({ pixels, grid }: { pixels: ImageData; grid: Grid }) {
 				const a = ((y0 === y ? 0 : y0 * width) + x0) * 4;
 				const b = (Math.min(height - 1, y0 + 1) * width + x0) * 4;
 				const right = x0 === width - 1 ? 0 : 4;
-				for (let c = 0; c < 4; c++) {
-					const upper = top[a + c] + (top[a + right + c] - top[a + c]) * fx;
-					const lower = data[b + c] + (data[b + right + c] - data[b + c]) * fx;
-					data[offset + x * 4 + c] = upper + (lower - upper) * fy;
+				const dst = offset + x * 4;
+				const alphaTL = top[a + 3];
+				const alphaTR = top[a + right + 3];
+				const alphaBL = data[b + 3];
+				const alphaBR = data[b + right + 3];
+				if (alphaTL + alphaTR + alphaBL + alphaBR === 4 * 255) {
+					for (let c = 0; c < 3; c++) {
+						const upper = top[a + c] + (top[a + right + c] - top[a + c]) * fx;
+						const lower =
+							data[b + c] + (data[b + right + c] - data[b + c]) * fx;
+						data[dst + c] = upper + (lower - upper) * fy;
+					}
+					data[dst + 3] = 255;
+					continue;
+				}
+				// ImageData stores straight RGB. Weight colors by coverage before blending.
+				const tl = alphaTL * (1 - fx) * (1 - fy);
+				const tr = alphaTR * fx * (1 - fy);
+				const bl = alphaBL * (1 - fx) * fy;
+				const br = alphaBR * fx * fy;
+				const alpha = tl + tr + bl + br;
+				data[dst + 3] = alpha;
+				if (data[dst + 3] === 0) {
+					data.fill(0, dst, dst + 3);
+					continue;
+				}
+				for (let c = 0; c < 3; c++) {
+					data[dst + c] =
+						(top[a + c] * tl +
+							top[a + right + c] * tr +
+							data[b + c] * bl +
+							data[b + right + c] * br) /
+						alpha;
 				}
 			}
 		}
