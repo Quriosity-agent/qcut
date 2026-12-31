@@ -29,7 +29,6 @@ const file: ReleaseFile = {
 	fileName: "示例.png",
 	mimeType: "image/png",
 };
-const prefix = file.asset.sha256.slice(0, 2);
 
 describe("Private sticker file cache", () => {
 	let folder: Awaited<ReturnType<typeof createTemporaryFolder>>;
@@ -41,7 +40,7 @@ describe("Private sticker file cache", () => {
 		folder = await createTemporaryFolder();
 		outside = join(folder.path, "outside");
 		root = join(folder.path, "cache");
-		path = join(root, "files", prefix, file.asset.sha256);
+		path = join(root, file.asset.sha256);
 		await Promise.all([mkdir(outside), mkdir(root)]);
 	});
 	afterEach(() => folder.remove());
@@ -55,13 +54,6 @@ describe("Private sticker file cache", () => {
 
 		expect(await cache.has({ file })).toBe(true);
 		expect(await cache.read({ file })).toEqual(bytes);
-		expect(await readdir(root, { recursive: true })).toEqual(
-			expect.arrayContaining([
-				"files",
-				join("files", prefix),
-				join("files", prefix, file.asset.sha256),
-			])
-		);
 		expect(await readdir(dirname(path))).toEqual([file.asset.sha256]);
 	});
 
@@ -77,33 +69,33 @@ describe("Private sticker file cache", () => {
 		expect(await readdir(root)).toEqual([]);
 	});
 
-	it.each([
-		"root",
-		"files folder",
-		"digest folder",
-	])("never writes, renames or removes through a linked %s", async (level) => {
-		const linked = {
-			root,
-			"files folder": join(root, "files"),
-			"digest folder": join(root, "files", prefix),
-		}[level] as string;
-		// The target already holds the paths a write or a removal would hit.
-		const target = join(outside, "target");
-		const inside = path.slice(linked.length + 1);
-		const existing = join(target, inside);
-		await mkdir(dirname(existing), { recursive: true });
+	it("refuses a linked cache root", async () => {
+		const existing = join(outside, file.asset.sha256);
 		await writeFile(existing, "keep");
-		await mkdir(dirname(linked), { recursive: true });
-		if (linked === root) await rename(root, join(folder.path, "moved"));
-		await symlink(target, linked);
+		await rename(root, join(folder.path, "moved"));
+		await symlink(outside, root);
 
 		const cache = createFileCache({ root });
 		await expect(cache.store({ bytes, file })).rejects.toThrow();
-
 		expect(await readFile(existing, "utf8")).toBe("keep");
-		expect(await readdir(dirname(existing))).toEqual([file.asset.sha256]);
-		expect((await lstat(linked)).isSymbolicLink()).toBe(true);
+		expect(await readdir(outside)).toEqual([file.asset.sha256]);
 		expect(await cache.read({ file })).toBeUndefined();
+	});
+
+	it.each([
+		"files",
+		join("files", file.asset.sha256.slice(0, 2)),
+	])("never traverses a replaceable %s directory inside the cache", async (shard) => {
+		const linked = join(root, shard);
+		await mkdir(dirname(linked), { recursive: true });
+		await symlink(outside, linked);
+		const cache = createFileCache({ root });
+
+		await cache.store({ bytes, file });
+		expect(await readFile(path)).toEqual(Buffer.from(bytes));
+		expect(await cache.read({ file })).toEqual(bytes);
+		expect(await readdir(outside)).toEqual([]);
+		expect((await lstat(linked)).isSymbolicLink()).toBe(true);
 	});
 
 	it("refuses a root that sits behind a link", async () => {
@@ -148,7 +140,7 @@ describe("Private sticker file cache", () => {
 		expect(await readdir(dirname(path))).toEqual([file.asset.sha256]);
 	});
 
-	it("lets several files share folders at the same time", async () => {
+	it("allows concurrent writes to the same digest", async () => {
 		const cache = createFileCache({ root });
 		await Promise.all(
 			Array.from({ length: 8 }, () => cache.store({ bytes, file }))
