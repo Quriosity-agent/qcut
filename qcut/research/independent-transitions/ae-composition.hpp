@@ -306,6 +306,7 @@ class Composition {
     }
     // Graphs can split a plate across additional masks within the same decoded budget.
     checkMedia(pixels <= 4u * 4096 * 4096);
+    if (graph_) graph_->readShadows(archive_);
     archive_.finishIndex();
   }
 
