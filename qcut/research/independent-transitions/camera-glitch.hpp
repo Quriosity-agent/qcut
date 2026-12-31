@@ -9,10 +9,13 @@ struct Glitch {
   float warp, frequency, time, scan, shift, mix;
 
   static Glitch at(double ms) {
-    const float shape = quad(phaseAt(ms, 50, 950)) - quad(phaseAt(ms, 1000, 950));
-    const float stripes = quad(phaseAt(ms, 200, 800)) - quad(phaseAt(ms, 1000, 800));
-    return {.9f * shape, .8f + 1.6f * shape, 6 * quad(phaseAt(ms, 50, 1900)),
-            .35f * stripes, .12f * stripes, quad(phaseAt(ms, 300, 1300))};
+    const auto ease = [&](double delay, double span, int rank, int index) {
+      return easedQuad(scriptTween(ms, delay, span, rank, index));
+    };
+    const double shape = ms <= 1010 ? ease(50, 950, 5, 0) : 1 - ease(1000, 950, 0, 1);
+    const double stripes = ms <= 1010 ? ease(200, 800, 4, 2) : 1 - ease(1000, 800, 1, 3);
+    return {float(.9 * shape), float(.8 + 1.6 * shape), float(6 * ease(50, 1900, 6, 5)),
+            float(.35 * stripes), float(.12 * stripes), float(ease(300, 1300, 3, 4))};
   }
 
  private:
@@ -68,6 +71,17 @@ struct Glitch {
   }
 
  public:
+#ifdef QCUT_METAL_BOX
+  depth::BoxInstance box() const {
+    const depth::BoxView view{{0, 0, 10}};
+    const auto tile = view.project({}, {X * 10, Y * 10, Z * .01f});
+    // All six faces reuse the same four noise samples. Pass the corner lattice
+    // alongside the fragment uniforms to keep the CPU and GPU warps in sync.
+    return {tile.clip, {corner(0, 0), corner(1, 0), corner(0, 1), corner(1, 1)},
+            mix, warp, scan, time};
+  }
+#endif
+
   void render(const Sampler& image, Pixels a, Pixels b, Output out,
               std::vector<std::uint8_t>& buf) const {
     struct Triangle {
