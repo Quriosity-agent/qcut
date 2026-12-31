@@ -72,6 +72,21 @@ int main() {
   PrintGrain::draw(size, source, repeated, .2f);
   if (!metalPaperGrain(size, source, repeated, {.9f, 512, .09f, .66f}) || output != repeated)
     return 16;
+  constexpr float power = 2 / .21f;
+  if (metalParticleGrain(size, {}, power)) return 37;
+  for (const Sampler grid : {Sampler{65, 37}, Sampler{37, 65}, Sampler{1, 1}}) {
+    std::vector<float> noise(grid.width * grid.height), replay(noise.size());
+    if (!metalParticleGrain(grid, noise, power) ||
+        !metalParticleGrain(grid, replay, power) || noise != replay) return 35;
+    for (std::size_t y = 0; y < grid.height; ++y) {
+      for (std::size_t x = 0; x < grid.width; ++x) {
+        const float u = (x + .5f) / grid.height, v = 1 - (y + .5f) / grid.height;
+        const float expected = PrintGrain::particle(u, v, power);
+        const float actual = noise[y * grid.width + x];
+        if (!std::isfinite(actual) || std::abs(actual - expected) * 127 > 1) return 36;
+      }
+    }
+  }
   std::array<StretchShutter::Pose, 6> stretch;
   stretch.fill({{.5f, .5f}, {1, 1}});
   if (!StretchShutter::metal(size, source, output, stretch, 2, 64) || output != source) return 17;
