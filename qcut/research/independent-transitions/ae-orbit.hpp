@@ -148,7 +148,8 @@ class Orbit {
   static constexpr int maxPanels = 32;
   std::vector<Panel> panels_;
   AnimatedValue depth_, pitch_, yaw_, ring_;
-  float tilt_, distance_, fov_;
+  float tilt_, fov_;
+  double distance_;
 #ifdef QCUT_METAL_AE_WINDOW
   mutable PanelRenderer renderer_;
 #endif
@@ -171,10 +172,15 @@ class Orbit {
     // the camera first changes coverage when a panel fills the viewport.
     const auto camera = Rotation3D::euler(pitch_.at(t), yaw_.at(t), 0);
     using Q = Rotation3D::Quaternion;
-    const auto ring = Q::axis({0, 0, 1}, tilt_) * Q::axis({0, 1, 0}, ring_.at(t));
+    const auto tilt = Q::axis({0, 0, 1}, tilt_);
+    const auto ring = Q::axis(tilt.rotation().y, ring_.at(t)) * tilt;
     const auto parent = camera.append(ring.rotation());
     const float depth = float((double(depth_.at(t)) + distance_) / halfCanvas);
-    const auto origin = parent.apply({1, 1, 0}) + Vector{0, 0, depth};
+    // Each transform writes a float translation, even when the camera and
+    // ring anchors cancel. Rounding at both nodes determines edge ownership.
+    const auto cameraPivot = camera.apply({1, 1, 0}) + Vector{0, 0, depth};
+    const auto ringCenter = camera.apply({-1, -1, 0}) + cameraPivot;
+    const auto origin = parent.apply({1, 1, 0}) + ringCenter;
     const float focal = 1 / std::tan(fov_ / 360 * std::numbers::pi_v<float>);
     std::vector<Plane> planes;
     planes.reserve(panels_.size());
