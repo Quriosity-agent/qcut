@@ -6,6 +6,7 @@ import { usePlaybackStore } from "@/stores/editor/playback-store";
 
 import { useMediaStore } from "@/stores/media/media-store";
 import { useProjectStore } from "@/stores/project-store";
+import { getTimelineDuration } from "@/lib/timeline";
 import { useTimelineStore } from "@/stores/timeline/timeline-store";
 import { buildPreviewStateSnapshot } from "@/lib/claude-bridge/claude-preview-state";
 import type {
@@ -378,6 +379,11 @@ function buildEditorStateSnapshot({
 				currentTime: playbackStore.currentTime,
 				isPlaying: playbackStore.isPlaying,
 				duration: playbackStore.duration,
+				editRangeDuration: playbackStore.duration,
+				contentDuration: getTimelineDuration({
+					tracks: timelineStore.tracks,
+					fps: useProjectStore.getState().activeProject?.fps ?? 30,
+				}),
 				speed: playbackStore.speed,
 			};
 		}
