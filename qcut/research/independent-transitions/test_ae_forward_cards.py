@@ -97,7 +97,17 @@ static void checkDarkEdge() {
   assert(out == input);
 }
 
+static void checkDiagonalPadding() {
+  float x = 1.f - 1.e-6f, y = .8f;
+  ae::undoLocalPadding(x, y);
+  assert(x > 1 && y < .8f);
+  double u = 1.e-6, v = .2;
+  ae::undoLocalPadding(u, v);
+  assert(u < 0 && v > .2);
+}
+
 int main() {
+  checkDiagonalPadding();
   constexpr int width = 320, height = 180, pixels = width * height;
   ae::ForwardCards cards(width, height, 1. / 40);
   Frame a(pixels * 4), b(a.size()), out(a.size());
