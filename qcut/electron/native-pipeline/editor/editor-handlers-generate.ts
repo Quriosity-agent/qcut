@@ -318,6 +318,14 @@ async function exportStart(
 
 	const body: Record<string, unknown> = {};
 	if (opts.preset) body.preset = opts.preset;
+	if (
+		opts.pollInterval !== undefined &&
+		(!Number.isFinite(opts.pollInterval) || opts.pollInterval <= 0)
+	)
+		return {
+			success: false,
+			error: "--poll-interval must be a positive number of seconds",
+		};
 	if (opts.engine) body.engine = opts.engine;
 
 	// --format or --export-format sets the export format (mp4, gif, webm, etc.)
@@ -347,6 +355,19 @@ async function exportStart(
 	// GIF config from CLI flags
 	const raw = opts as unknown as Record<string, unknown>;
 	const profilePath = raw["profile-path"] ?? raw.profilePath;
+	if (raw["reuse-render"] === true) {
+		if (
+			(opts.engine && !["auto", "muxer"].includes(opts.engine)) ||
+			raw["no-sequential-decode"] === true
+		)
+			return {
+				success: false,
+				error:
+					"--reuse-render uses the muxer with sequential decoding. Remove conflicting engine or debug flags.",
+			};
+		body.engine = "muxer";
+		body.reuseRender = true;
+	}
 	if (typeof profilePath === "string" && profilePath.trim()) {
 		body.profilePath = profilePath.trim();
 	}
@@ -503,7 +524,8 @@ async function exportStart(
 	const result = await client.pollJob(
 		`/api/claude/export/${opts.projectId}/jobs/${startResult.jobId}`,
 		{
-			interval: (opts.pollInterval ?? 3) * 1000,
+			interval:
+				opts.pollInterval === undefined ? undefined : opts.pollInterval * 1000,
 			timeout: (opts.timeout ?? 600) * 1000,
 			onProgress: (job) => {
 				onProgress({
