@@ -207,6 +207,8 @@ export function ExportDialog() {
 						command.kind === "local-video" ? command.request.frameRate : 30,
 					range:
 						command.kind === "local-video" ? command.request.range : undefined,
+					reuseRender:
+						command.kind === "local-video" && command.request.reuseRender,
 					outputPath:
 						command.kind === "local-video"
 							? command.request.outputPath
