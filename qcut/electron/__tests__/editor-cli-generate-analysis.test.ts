@@ -121,6 +121,34 @@ describe("Generate handlers — uncovered actions", () => {
 	});
 
 	describe("export:start video frame rate", () => {
+		it("selects the muxer for explicit incremental export and refuses conflicting flags", async () => {
+			mockRoute("POST", "/api/claude/export/p1/start", {
+				success: true,
+				data: { jobId: "cached" },
+			});
+			const options = {
+				...makeOpts({ command: "editor:export:start", projectId: "p1" }),
+				"reuse-render": true,
+			};
+			const result = await handleGenerateExportCommand(
+				client,
+				options,
+				noopProgress
+			);
+			expect(result.success).toBe(true);
+			expect(JSON.parse(lastCapturedBody ?? "{}")).toMatchObject({
+				engine: "muxer",
+				reuseRender: true,
+			});
+			const conflict = await handleGenerateExportCommand(
+				client,
+				{ ...options, engine: "native" },
+				noopProgress
+			);
+			expect(conflict.success).toBe(false);
+			expect(conflict.error).toContain("--reuse-render");
+		});
+
 		it("forwards a supported --fps value", async () => {
 			mockRoute("POST", "/api/claude/export/p1/start", {
 				success: true,
