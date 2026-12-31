@@ -453,6 +453,9 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"to-track": { type: "string" },
 			"split-time": { type: "string" },
 			time: { type: "string" },
+			frame: { type: "string" },
+			summary: { type: "boolean" },
+			fields: { type: "string" },
 			at: { type: "string" },
 			"snap-frames": { type: "boolean", default: false },
 			"start-time": { type: "string" },
@@ -1149,6 +1152,9 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			: undefined,
 		// Text that is not a number passes through for the command to refuse;
 		// parseFloat would read "15oops" as 15.
+		seekFrame: parseStrictCliNumber({ value: values.frame }),
+		timelineSummary: values.summary === true,
+		timelineFields: values.fields as string | undefined,
 		seekTime: values.time
 			? (parseFiniteCliNumber({ value: values.time }) ??
 				(values.time as string))
