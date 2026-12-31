@@ -71,33 +71,6 @@ inline Scene flashFall(Pixels a, Pixels b, double ms) {
   return scene;
 }
 
-inline void expose(const Scene& scene, const Sampler& image, std::vector<std::uint8_t>& surface,
-                   Output out, bool opaque, double ms) {
-  const float pulse = ms <= 310 ? ranked(ms, 200, 100, 3) : 1 - phaseAt(ms, 300, 100);
-  const float gain = 1 + 2 * pulse * pulse * pulse * pulse * pulse;
-  const float film = ranked(ms, 200, 200, 4);
-  // A seek must reproduce the same grain even when frames arrive out of order.
-  const auto seed = std::uint32_t(ms * 500);
-  auto random = [&](float u, float v) {
-    auto n = seed ^ (std::uint32_t(std::abs(u) * 65536) * 0x9e3779b1u) ^
-             std::uint32_t(std::abs(v) * 65536);
-    n ^= n >> 16;
-    n *= 0x7feb352du;
-    n ^= n >> 15;
-    n *= 0x846ca68bu;
-    return (n ^ (n >> 16)) * 0x1p-32f;
-  };
-  scene.draw(image, out, surface, opaque, [&](const depth::Face& f, float u, float v) {
-    const float x = u * image.width, y = v * image.height;
-    if (f.gain == 0) return Scene::sample(image, f.pixels, x, y);
-    // Grain lands on the filtered value; the store rounds their sum once.
-    auto c = rgba8::texel(Scene::sampleLinear(image, f.pixels, x, y));
-    const float add = film * (30.6f * random(u, v) + (random(u, 0) >= .998f ? 45.9f : 0));
-    for (int i = 0; i < 3; ++i) c[i] = std::min(255.f, c[i] * gain + add);
-    return c;
-  });
-}
-
 inline constexpr float glassExposure = 1.12690114f;
 
 #ifdef QCUT_METAL_BOX
