@@ -42,3 +42,32 @@ class VideoPhaseTests(unittest.TestCase):
         for asset, mode in (("photo.png", "full-width"), ("movie.mp4", "bad"), ("movie.mp4", 1)):
             with self.subTest(asset=asset, mode=mode), self.assertRaises(ValueError):
                 collect_textures([dict(asset=asset, packed=mode)])
+
+    def test_wave_displacement_preserves_both_sides_of_a_green_half_step(self):
+        from ae_video import _decoder
+
+        cases = [(118, 116, 132, 124, 118, 119), (112, 106, 122, 133, 106, 105)]
+        for left, right, u, v, normal, displaced in cases:
+            with self.subTest(u=u, v=v):
+                data = bytes([16, 16, left, right, 16, 16, 16, 16] * 2 + [u] * 4 + [v] * 4)
+                plain = _decoder(8, 2, False)(data)
+                wave = _decoder(8, 2, False, wave_map=True)(data)
+                self.assertEqual(plain[0, 3, 1], normal)
+                self.assertEqual(wave[0, 3, 1], displaced)
+                np.testing.assert_array_equal(wave[:, :, [0, 2, 3]], plain[:, :, [0, 2, 3]])
+                for mode in (True, "full-width"):
+                    np.testing.assert_array_equal(
+                        _decoder(8, 2, mode, wave_map=True)(data), _decoder(8, 2, mode)(data)
+                    )
+
+    def test_only_the_third_wave_input_supplies_displacement_video(self):
+        from import_ae_media import wave_maps
+
+        graph = [
+            dict(id="base", op="layers", layers=[dict(asset="background.mp4")]),
+            dict(id="plate", op="layers", layers=[dict(asset="water.mp4"), dict(source="A")]),
+            dict(id="warp", op="wave", inputs=["base", "B", "plate"]),
+        ]
+        self.assertEqual(wave_maps(dict(graph=graph)), {"water.mp4"})
+        self.assertEqual(wave_maps(dict(graph=graph[:2])), set())
+        self.assertEqual(wave_maps({}), set())
