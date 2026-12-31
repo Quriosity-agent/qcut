@@ -33,7 +33,7 @@ inline depth::Axes spinAxes(double pitch, double yaw, double roll) {
 }
 
 template <typename Place>
-inline void spinPanels(double ms, std::uint32_t seed, Place place) {
+inline void spinPanels(double ms, ScatterStream stream, Place place) {
   // The three tweens start one microsecond apart. Round only at the scene graph boundary.
   const double s = spinEase(phaseAt(ms - .002, 0, 1250)) - spinEase(phaseAt(ms - .003, 1250, 1250));
   constexpr double pi = std::numbers::pi;
@@ -41,7 +41,6 @@ inline void spinPanels(double ms, std::uint32_t seed, Place place) {
   const depth::Axes groups[] = {{}, spinAxes(0, -pi * .5, 0), spinAxes(0, pi, 0),
                                 spinAxes(0, pi * .5, 0), spinAxes(pi * .5, 0, 0),
                                 spinAxes(-pi * .5, 0, 0)};
-  ScatterStream stream(seed);
   for (int face = 0; face < 6; ++face) {
     const bool mirror = face == 1 || face == 2 || face == 5;
     const auto& group = groups[face];
@@ -70,7 +69,7 @@ inline depth::BoxView screenSpinView(depth::OrbitCamera& camera, double p) {
 using ScreenSpinTrack = depth::OrbitTrack<screenSpinView>;
 
 inline Scene screenSpin(Pixels a, Pixels b, double ms,
-                         std::uint32_t seed = ScatterStream::defaultSeed,
+                         const ScatterStream& layout = ScatterStream::defaultSeed,
                          std::optional<depth::BoxView> view = std::nullopt) {
   if (!view) {
     depth::OrbitCamera camera;
@@ -81,7 +80,7 @@ inline Scene screenSpin(Pixels a, Pixels b, double ms,
   Scene scene(eye - target, Composite::Replace, 255);
   scene.useSnappedFilteredMix();
   scene.useRasterDepth();
-  spinPanels(ms, seed, [&](Vec point, Vec dx, Vec dy, int col, int row, bool mirror) {
+  spinPanels(ms, layout, [&](Vec point, Vec dx, Vec dy, int col, int row, bool mirror) {
     const auto plane = view->project(point, {dx * 5, dy * 5, {}});
     scene.add(mirror ? b : a, point - target, dx * 2.5f, dy * 2.5f, mirror ? -.5f : .5f,
               mirror ? 1 - col * .5f : col * .5f, 1, true, .5f, row * .5f, {&plane.clip});
@@ -90,10 +89,10 @@ inline Scene screenSpin(Pixels a, Pixels b, double ms,
 }
 
 #ifdef QCUT_METAL_BOX
-inline auto screenSpinPlanes(const depth::BoxView& view, double ms, std::uint32_t seed) {
+inline auto screenSpinPlanes(const depth::BoxView& view, double ms, const ScatterStream& layout) {
   std::array<depth::BoxInstance, 24> planes;
   int index = 0;
-  spinPanels(ms, seed, [&](Vec point, Vec dx, Vec dy, int col, int row, bool mirror) {
+  spinPanels(ms, layout, [&](Vec point, Vec dx, Vec dy, int col, int row, bool mirror) {
     auto& plane = planes[index++];
     plane = view.project(point, {dx * 5, dy * 5, {}});
     plane.uv = {mirror ? 1 - col * .5f : col * .5f, (1 - row) * .5f, mirror ? -.5f : .5f, .5f};
