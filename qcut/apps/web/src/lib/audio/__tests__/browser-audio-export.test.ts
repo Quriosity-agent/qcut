@@ -259,6 +259,34 @@ describe("browser audio export", () => {
 		expect(toDb(point.limiterMakeup)).toBeCloseTo(-0.57, 2);
 	});
 
+	it("uses the stronger cut for plosives and broadband noise, with neutral treble when denoise is off", () => {
+		const sample = (amount: number, denoise = false) =>
+			buildBrowserAudioAutomation({
+				element: mediaElement({
+					audio: {
+						...DEFAULT_MEDIA_AUDIO_SETTINGS,
+						repair: {
+							...DEFAULT_MEDIA_AUDIO_SETTINGS.repair,
+							dePlosive: { enabled: true, amount },
+						},
+						denoise: {
+							...DEFAULT_MEDIA_AUDIO_SETTINGS.denoise,
+							enabled: denoise,
+							amount: 50,
+						},
+					},
+				}),
+				fps: 30,
+				duration: 2,
+			})[0];
+		expect(sample(85)).toMatchObject({
+			denoiseHighpass: 156,
+			denoiseLowpass: DENOISE_LOWPASS_OFF_HZ,
+		});
+		expect(sample(0).denoiseHighpass).toBe(0);
+		expect(sample(20, true).denoiseHighpass).toBe(80);
+		expect(sample(85, true).denoiseHighpass).toBe(156);
+	});
 	it("parks the denoise cuts at identity until denoise is on", () => {
 		const off = buildBrowserAudioAutomation({
 			element: mediaElement(),
