@@ -139,7 +139,8 @@ class Convergence {
   Sampler prepareBand(const Sampler& image, Pixels src, bool incoming, float t, int layer) {
     const auto small = scaled(image, .34f);
     const float radius =
-        27.5f * (incoming ? ConvergenceMotion::ease(t, 58, 39) : ConvergenceMotion::ease(t, 0, 19.6f));
+        27.5f * (incoming ? ConvergenceMotion::ramp(t, 39, 58, ConvergenceMotion::smooth, 1, 0)
+                          : ConvergenceMotion::ramp(t * (58. / 60), 0, 19, ConvergenceMotion::smooth));
     const auto plane = scaled(image, layer ? 1.f : 1 - radius * .02f);
     allocate(plane, base_);
     sequenceLightPass<4096>(plane, base_, [&](float x, float y, std::size_t) {
@@ -274,9 +275,11 @@ class Convergence {
     const auto delayed = ConvergenceMotion::motion(incoming, controls);
 
     const float base =
-        incoming ? ConvergenceMotion::ease(t, 49, 57) : ConvergenceMotion::ease(t, 7.5f, 2);
+        incoming ? ConvergenceMotion::ramp(t, 49, 57, ConvergenceMotion::smooth)
+                 : ConvergenceMotion::ramp(t * (89. / 60), 3, 11, ConvergenceMotion::smooth, 1, 0);
     const float grade =
-        incoming ? ConvergenceMotion::ease(t, 60, 30) : ConvergenceMotion::ease(t, 0, 20);
+        incoming ? ConvergenceMotion::ramp(t, 30, 60, ConvergenceMotion::smooth, 1, 0)
+                 : ConvergenceMotion::ramp(t * (89. / 60), 0, 30, ConvergenceMotion::smooth);
     thresholds(image, src, incoming, controls);
     sequenceLightPass<4096>(image, dst, [&](float, float, std::size_t i) {
       auto c = readColor(src, i);
@@ -285,7 +288,7 @@ class Convergence {
     });
     for (int k = 0; k < 4; ++k) {
       auto band = bands[k];
-      // The saved controls predate the first update and lie outside the 42-tick fit.
+      // The first frame still uses the saved warp and bloom controls.
       constexpr float initialWarp[] = {.49869569f, .39648114f, .29869527f, .29869527f};
       constexpr float initialBloom[] = {0, .4f, 1.7f, 1.2f};
       band.warp = initial ? initialWarp[k] : delayed[k == 3 ? 2 : k].warp;
@@ -371,17 +374,8 @@ class Convergence {
       pixels->resize(out.size());
     // Round the two timestamps independently. One microsecond changes the outgoing noise field.
     const double prev = std::max(0., progress - step_);
-    const float u = p;
-    const float noiseA =
-        .49986311f +
-        u * (.0072857f +
-             u * (1.58688083f +
-                  u * (-2.26604188f + u * (1.94009765f + u * (-1.15452025f + u * .26645339f)))));
-    const float noiseB =
-        .87906458f +
-        u * (.03721123f +
-             u * (-1.75208962f +
-                  u * (3.13025036f + u * (-4.40453515f + u * (3.81783588f - u * 1.20358281f)))));
+    const float noiseA = ConvergenceMotion::ramp(p * 55, 0, 54, {.278159959, 0, .66666667, 1}, .5, .88);
+    const float noiseB = ConvergenceMotion::ramp(p * 59, 0, 54, {.33333333, 0, .721836398, 1}, .88, .5);
     auto seed = [](double u) { return float(std::fmod(std::round(u * 1e6) * .001, 100.)); };
     if (t < 40) grainField(image, a, prev > 1e-6 ? seed(prev) : 42.905f, noiseA);
     composite(image, a, previous_, false, t);
