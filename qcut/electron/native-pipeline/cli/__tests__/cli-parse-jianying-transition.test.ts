@@ -16,6 +16,33 @@ describe("Transition Lab CLI registration", () => {
 		);
 	});
 
+	it("keeps startup timing in regular and session renders", () => {
+		const clock = "0:1,50:3,199:60000";
+		const line = `transition render --engine independent --preset camera-tunnel --tunnel-clock ${clock}`;
+		expect(parseCliArgs(line.split(" ")).tunnelClock).toBe(clock);
+		expect(parseSessionLine(line, {})?.tunnelClock).toBe(clock);
+		expect(getCommandFlag("transition-render", "--tunnel-clock")).toBeDefined();
+	});
+
+	it.each([
+		"0:0",
+		"1",
+		"1.5:2",
+		"1:2,2:2",
+		"3:2,1:4",
+		"2:1,2:2",
+		"200:1",
+		"1:60001",
+		"1:1,",
+		"01:2",
+		"0:1@3",
+		"-1:1",
+	])("rejects invalid camera startup %s", (clock) => {
+		const line = `transition render --tunnel-clock=${clock}`;
+		expect(() => parseCliArgs(line.split(" "))).toThrow();
+		expect(() => parseSessionLine(line, {})).toThrow();
+	});
+
 	it.each([
 		"0",
 		"27",
