@@ -99,7 +99,7 @@ import type {
 	ClaudeHistorySummary,
 	ClaudeUndoRedoResponse,
 } from "../claude/handlers/claude-transaction-handler.js";
-import { NAVIGATION_TIMEOUT_MS } from "../claude/utils/navigation-timeout.js";
+import { navigationTimeouts } from "../claude/utils/navigation-timeout.js";
 import type { ClaudeConsoleEntry } from "../claude/handlers/claude-console-handler.js";
 import type {
 	AgentPointerResult,
@@ -766,15 +766,13 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 		if (!req.body?.projectId || typeof req.body.projectId !== "string") {
 			throw new HttpError(400, "Missing 'projectId' in request body");
 		}
-		// The editor answers once the project has loaded (it gives up after
-		// 20 s, main after 26 s). A shorter wait here answered "timed out"
-		// while a large project was still loading, and the next commands then
-		// met a busy editor ("Timeout waiting for transaction begin").
-		const wait = NAVIGATION_TIMEOUT_MS + 2000;
+		const { renderer, utility: wait } = navigationTimeouts({
+			timeoutMs: req.body.timeoutMs,
+		});
 		return await withTimeout(
 			requestFromMain(
 				"navigate-to-project",
-				{ projectId: req.body.projectId },
+				{ projectId: req.body.projectId, timeoutMs: renderer },
 				{ timeoutMs: wait }
 			),
 			wait,
