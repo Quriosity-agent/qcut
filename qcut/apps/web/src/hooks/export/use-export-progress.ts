@@ -90,6 +90,7 @@ export function useExportProgress() {
 			resolution: { width: number; height: number };
 			frameRate: ExportFrameRate;
 			range?: ExportSettingsWithAudio["range"];
+			reuseRender?: boolean;
 			outputPath?: string;
 			includeAudio?: boolean;
 			audioCodec?: AudioCodec;
@@ -229,6 +230,7 @@ export function useExportProgress() {
 					frameRate: exportSettings.frameRate,
 					outputPath: exportSettings.outputPath,
 					...(exportSettings.range ? { range: exportSettings.range } : {}),
+					...(exportSettings.reuseRender ? { reuseRender: true } : {}),
 					backgroundColor,
 					includeAudio: exportSettings.includeAudio,
 					audioCodec: exportSettings.audioCodec,
