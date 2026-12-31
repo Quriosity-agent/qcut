@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "ae-keyframes.hpp"
+#include "ae-transform.hpp"
 #include "sampling-rgba8.hpp"
 
 namespace qcut::transitions {
@@ -35,6 +36,10 @@ inline Color sampleXY(const Sampler& image, Pixels data, float x, float y) {
 
 inline Color sample(const Sampler& image, Pixels data, float u, float v) {
   return sampleXY(image, data, u * image.width, v * image.height);
+}
+
+inline Color sample(const Sampler& image, Pixels data, ae::UV uv) {
+  return sample(image, data, uv.u, uv.v);
 }
 
 inline Color toBytes(Color color) {
