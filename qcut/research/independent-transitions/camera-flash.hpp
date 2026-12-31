@@ -1,19 +1,43 @@
 #pragma once
 
+#include "camera-clock.hpp"
 #include "camera-scatter-stream.hpp"
 #include "camera-plate-axes.hpp"
 #include "camera-scenes.hpp"
 #include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::camera {
+// Brightness and motion both update grain time. A stalled registration can
+// suppress one or both callbacks until the sampled time reaches its start.
+class GrainTrack {
+  std::vector<std::size_t> prefix_;
+
+ public:
+  void prepare(std::size_t frames, const TweenClock& clock) {
+    prefix_.clear();
+    if (clock.startMs(3) <= 2) return;
+    prefix_.resize(frames);
+    for (std::size_t i = 1; i < frames; ++i) {
+      const double t = std::round(double(i) / frames * 1e6) * .002;
+      const bool flash = clock.elapsed(t, 200, 100, 3, 0) >= 0;
+      const bool motion = clock.elapsed(t, 400, 1600, 0, 3) >= 0;
+      prefix_[i] = prefix_[i - 1] + flash + motion;
+    }
+  }
+
+  std::size_t countThrough(std::size_t frame) const {
+    return prefix_.empty() ? 2 * frame : prefix_.at(frame);
+  }
+};
+
 struct FlashExposure {
   float gain, time, grain, scratches;
 };
 
-inline FlashExposure flashExposure(double ms, float time) {
-  const double pulse = ms <= 310 ? scriptTween(ms, 200, 100, 3, 0)
-                                : 1 - scriptTween(ms, 300, 100, 2, 1);
-  const double film = scriptTween(ms, 200, 200, 4, 2);
+inline FlashExposure flashExposure(double ms, float time, const TweenClock& clock = {}) {
+  const double pulse = ms <= 310 ? clock.phase(ms, 200, 100, 3, 0)
+                                : 1 - clock.phase(ms, 300, 100, 2, 1);
+  const double film = clock.phase(ms, 200, 200, 4, 2);
   return {float(1 + 2 * std::pow(pulse, 5)), time, float(.8 * film), float(.6 * film)};
 }
 
@@ -22,9 +46,9 @@ inline double flashEase(double t) {
   return 1 - 16 * std::pow(1 - t, 5);
 }
 
-inline auto flashBoxes(double ms, FlashExposure exposure) {
-  const double fall = flashEase(scriptTween(ms, 400, 1600, 0, 3));
-  const double roll = flashEase(scriptTween(ms, 400, 1600, 1, 4)) * std::numbers::pi / 4;
+inline auto flashBoxes(double ms, FlashExposure exposure, const TweenClock& clock = {}) {
+  const double fall = flashEase(clock.phase(ms, 400, 1600, 0, 3));
+  const double roll = flashEase(clock.phase(ms, 400, 1600, 1, 4)) * std::numbers::pi / 4;
   const auto axes = keyedPlateAxes(2 * roll, 0, roll);
   const depth::BoxView view{{0, 0, 10}};
   const auto back = view.project({0, 0, -20}, {X * 30, Y * 30, Z * .001f});
