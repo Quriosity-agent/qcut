@@ -5,12 +5,14 @@
 #include "camera-poly.hpp"
 #include "camera-glitch.hpp"
 #include "camera-cards.hpp"
+#include "camera-flash.hpp"
 #include "camera-puzzle.hpp"
 #include "camera-flame.hpp"
 #include "camera-collapse.hpp"
 #include "camera-blocks.hpp"
 #ifdef QCUT_METAL_BOX
 #include "camera-grid.hpp"
+#include "camera-poly-boxes.hpp"
 #endif
 
 namespace qcut::transitions::camera {
@@ -67,6 +69,7 @@ class CameraEffect {
   Sampler image_;
   Mode mode_;
   camera::ScatterStream layout_;
+  std::size_t flashFrames_;
   camera::TunnelClock tunnelClock_;
   AEInputs inputs_;
   camera::CollageTrack collage_;
@@ -123,8 +126,6 @@ class CameraEffect {
         return camera::screenSpin(a, b, tick * .0025, layout_, view);
       case PolyCube:
         return camera::polyCube(a, b, ms);
-      case FlashFall:
-        return camera::flashFall(a, b, ms);
       case Tunnel:
         return camera::tunnel(a, b, tick * .002, tunnelClock_);
       case Panels:
@@ -176,7 +177,8 @@ class CameraEffect {
                std::size_t intervals = 0,
                const camera::ScatterStream& layout = {},
                const camera::TunnelClock& clock = {})
-      : image_(w, h), mode_(lookup(id)), layout_(layout), tunnelClock_(clock),
+      : image_(w, h), mode_(lookup(id)), layout_(layout),
+        flashFrames_(intervals >= 2 ? intervals : 48), tunnelClock_(clock),
         collage_(intervals), spin_(intervals)
 #ifdef QCUT_METAL_BOX
         , rebuild_(intervals), glass_(intervals),
@@ -187,6 +189,7 @@ class CameraEffect {
     if (layout_.count()) {
       if (mode_ == ScreenSpin) layout_.requireRemaining(96);
       else if (mode_ == TileRise) layout_.requireRemaining(102);
+      else if (mode_ == FlashFall) layout_.requireRemaining(2 * (flashFrames_ - 1));
       else if (mode_ == SpaceCollage) {
         auto stream = layout_;
         camera::collageRanks(stream);
@@ -195,7 +198,7 @@ class CameraEffect {
   }
   static bool usesLayout(std::string_view id) {
     const auto mode = lookup(id);
-    return mode == TileRise || mode == SpaceCollage || mode == ScreenSpin;
+    return mode == FlashFall || mode == TileRise || mode == SpaceCollage || mode == ScreenSpin;
   }
   static bool supports(std::string_view id) { return lookup(id) != Invalid; }
 
@@ -208,6 +211,16 @@ class CameraEffect {
     if (mode_ == ScreenSpin) view = spin_.at(p);
     if (mode_ == SpaceCollage) view = collage_.at(p);
 #ifdef QCUT_METAL_BOX
+    if (mode_ == PolyCube && opaque) {
+      const auto boxes = camera::polyBoxes(tick * .002);
+      surface_.resize(depth::Scene::extent * depth::Scene::extent * 4);
+      depth::BoxLens lens;
+      lens.prism = camera::prismStrength(ms);
+      if (raster_.render(image_, a, b, surface_, boxes, depth::BoxRaster::Material::ThinPanels, lens)) {
+        post_.resize(surface_.size());
+        return camera::finishPrism(image_, surface_, out, post_, ms);
+      }
+    }
     if (mode_ == Panels && opaque) {
       const double time = tick * .002;
       const auto boxes = camera::panelBoxes(time);
@@ -261,6 +274,21 @@ class CameraEffect {
         return;
     }
 #endif
+    if (mode_ == FlashFall) {
+      const auto frame = std::clamp<std::size_t>(std::llround(p * flashFrames_), 1, flashFrames_ - 1);
+      // Brightness and motion both assign grain time on every seek. The second draw wins.
+      const auto phase = layout_.at(2 * frame - 1);
+      const auto flash = camera::flashExposure(tick * .002, phase);
+#ifdef QCUT_METAL_BOX
+      if (opaque) {
+        const auto boxes = camera::flashBoxes(tick * .002, flash);
+        if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Flash)) return;
+      }
+#endif
+      auto scene = camera::flashFall(a, b, tick * .002);
+      scene.useProjectedOutput();
+      return camera::expose(scene, image_, surface_, out, opaque, flash);
+    }
     if (mode_ == Flame)
       return camera::blueFlame(image_, a, b, out, surface_, post_, ms);
     if (mode_ == SawGlitch) return camera::Glitch::at(ms).render(image_, a, b, out, surface_);
@@ -271,7 +299,6 @@ class CameraEffect {
     scene.useProjectedOutput();
     if (mode_ == Blocks || mode_ == Tunnel || mode_ == Spring || mode_ == Slices)
       return scene.draw(image_, out, surface_, opaque);
-    if (mode_ == FlashFall) return camera::expose(scene, image_, surface_, out, opaque, ms);
     // Five columns of ten cubes precede the wipe at the 500 ms delay.
     const float wipe = depth::sine(camera::ranked(ms, 500, 1000, 50));
     const float threshold = (1 - depth::sine(depth::progress(ms, 600, 800))) * 1.914f;
