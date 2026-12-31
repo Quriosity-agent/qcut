@@ -121,10 +121,11 @@ const hostPreviewVersions = new Map([
 	["camera-collapse", "grid-depth-v1"],
 	["camera-voxel", "grid-depth-v1"],
 	["camera-saw-glitch", "face-coverage-v2"],
-	["camera-tunnel", "clipped-tiles-v1"],
+	["camera-roll", "script-clock-v2"],
+	["camera-tunnel", "projected-tiles-v2"],
 	["camera-flash-fall", "filtered-grain-v1"],
 	["camera-poly-cube", "prism-light-v3"],
-	["camera-panel-slice", "filtered-mix-v1"],
+	["camera-panel-slice", "projected-tiles-v2"],
 	["camera-space-collage", "scatter-layout-v1"],
 	["camera-screen-spin", "scatter-layout-v1"],
 	["camera-tile-rise", "scatter-layout-v1"],
@@ -135,9 +136,9 @@ const hostPreviewVersions = new Map([
 	["camera-fly", "snapped-mix-v1"],
 	["camera-steps", "snapped-mix-v1"],
 	["camera-blocks", "snapped-mix-v1"],
-	["camera-spring", "snapped-mix-v1"],
-	["camera-photo-flip", "snapped-mix-v1"],
-	["camera-film-drop", "snapped-mix-v1"],
+	["camera-spring", "projected-tiles-v2"],
+	["camera-photo-flip", "script-clock-v2"],
+	["camera-film-drop", "script-clock-v2"],
 	["camera-shutters", "raster-depth-v1"],
 	["soft-memory", "streak-sampling-v1"],
 	["wave-slide-right", "streak-sampling-v2"],
@@ -155,7 +156,7 @@ const hostPreviewVersions = new Map([
 	["wave-light", "shake-offset-v1"],
 	["diagonal-scan", "dot-rounding-v1"],
 	["flash-strips", "strip-coverage-v1"],
-	["forward-cards", "straight-fxaa-v2"],
+	["forward-cards", "straight-fxaa-v3"],
 	["card-trail", "tilted-extent-v1"],
 ]);
 
@@ -257,10 +258,27 @@ for (const id of [
 	mediaPreviewVersions.set(id, "window-path-v1");
 }
 
+for (const id of [
+	"seq-box-zoom",
+	"seq-convergence",
+	"seq-freeze-panels",
+	"seq-gold-dust",
+	"seq-hologram",
+	"seq-peel",
+	"seq-spring-flare",
+	"seq-thermal",
+]) {
+	mediaPreviewVersions.set(id, "filtered-sequence-v2");
+}
+
+for (const id of ["ae-window-drift", "ae-window-stack", "ae-curtain-grid"]) {
+	mediaPreviewVersions.set(id, "filtered-fxaa-v2");
+}
+
 mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v1");
 mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
 mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v1");
-mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v1");
+mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v2");
 mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v2");
 mediaPreviewVersions.set("ae-swipe-open", "window-extent-v1");
 
