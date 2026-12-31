@@ -22,51 +22,85 @@ kernel void rounded(texture2d<float,access::read> src [[texture(0)]],
   float2 center = float2(size) * .5f;
   float2 d = abs(float2(pos) + .5f - center) - (center - p.radius);
   float inset = p.radius - length(max(d, 0.f)) - min(max(d.x, d.y), 0.f);
-  float weight = smoothstep(min(p.feather,0.f),max(p.feather,0.f),inset);
-  dst.write(src.read(pos)*weight,pos);
+  float weight = smoothstep(min(p.feather, 0.f), max(p.feather, 0.f), inset);
+  dst.write(src.read(pos) * weight, pos);
 }
 
-// Barycentric coordinates relative to the first vertex.
-float2 hit(float3 start, float3 b, float3 c, float3 ray) {
- const float3 u=b-start, v=c-start, d=cross(ray,v);
- const float det=dot(u,d);
- const float3 side=cross(-start,u);
- return float2(dot(-start,d),dot(ray,side))/det;
+struct PanelCorners {
+  float3 lowerLeft, upperRight;
+  float3 leftY, rightX, leftX, rightY;
+};
+
+// The two triangles expand toward one another along different axes.
+// Local padding is ten float steps. Padding after projection can expose
+// a narrow gap along a tilted panel's diagonal.
+template <bool local>
+PanelCorners panelCorners(constant float4x4& view) {
+  PanelCorners corners;
+  corners.lowerLeft = (view * float4(-10, -10, 0, 1)).xyz;
+  corners.upperRight = (view * float4(10, 10, 0, 1)).xyz;
+  if constexpr (local) {
+    constexpr float extent = 10.00001f;
+    corners.leftY = (view * float4(-10, extent, 0, 1)).xyz;
+    corners.rightX = (view * float4(extent, -10, 0, 1)).xyz;
+    corners.leftX = (view * float4(-extent, 10, 0, 1)).xyz;
+    corners.rightY = (view * float4(10, -extent, 0, 1)).xyz;
+  } else {
+    const float3 left = (view * float4(-10, 10, 0, 1)).xyz;
+    const float3 right = (view * float4(10, -10, 0, 1)).xyz;
+    const float3 xPad(1e-5f, 0, 0), yPad(0, 1e-5f, 0);
+    corners.leftY = left + yPad;
+    corners.rightX = right + xPad;
+    corners.leftX = left - xPad;
+    corners.rightY = right - yPad;
+  }
+  return corners;
 }
-float2 project(float2 uv,constant Camera& p) {
- // Folding the transforms into a single scale changes edge ownership.
- const float4 unprojected=p.projection*float4(2*uv-1,0,1);
- const float3 ray=fast::normalize(unprojected.xyz/unprojected.w);
- // The triangles overlap by ten float steps along the diagonal.
- const float extent = 10, overlap = 10.0000095367431640625;
- const float3 A=(p.view*float4(-extent,-extent,0,1)).xyz;
- const float3 B=(p.view*float4(overlap,-extent,0,1)).xyz;
- const float3 C=(p.view*float4(-extent,overlap,0,1)).xyz;
- const float3 D=(p.view*float4(extent,extent,0,1)).xyz;
- const float3 E=(p.view*float4(-overlap,extent,0,1)).xyz;
- const float3 F=(p.view*float4(extent,-overlap,0,1)).xyz;
- const float2 a=hit(A,B,C,ray);
- const float2 b=hit(E,F,D,ray);
- const float2 u=float2(-4.5)*(1-a.x-a.y)+float2(5.5,-4.5)*a.x+float2(-4.5,5.5)*a.y;
- const float2 v=float2(-4.5,5.5)*(1-b.x-b.y)+float2(5.5,-4.5)*b.x+float2(5.5)*b.y;
- return a.x+a.y<=1 ? u : v;
+
+float3 panelRay(float2 uv, constant float4x4& projection) {
+  const float4 camera = projection * float4(uv * 2 - 1, 0, 1);
+  return fast::normalize(camera.xyz / camera.w);
 }
-fragment float4 panelFragment(Vertex in [[stage_in]],constant Camera& p [[buffer(0)]],
-                             texture2d<float> src [[texture(0)]],
-                             texture2d<float,access::read> back [[texture(1)]],
-                             constant uint& first [[buffer(1)]]) {
-  float2 uv = project(in.uv,p);
-  float4 layer=src.sample(linear,float2(uv.x,1-uv.y));
-  float4 base=first ? float4(0) : back.read(uint2(in.position.xy));
-  if(any(uv<0)||any(uv>1))return base;
-  return normal(base,layer);
+
+float2 interpolateUV(float2 origin, float2 first, float2 second, float2 weights) {
+  return origin * (1 - weights.x - weights.y) + first * weights.x + second * weights.y;
+}
+
+float2 planeHit(float3 start, float3 first, float3 second, float3 ray) {
+  const float3 edge = first - start;
+  const float3 projected = cross(ray, second - start);
+  const float area = dot(edge, projected);
+  return float2(dot(-start, projected), dot(ray, cross(-start, edge))) / area;
+}
+
+// Rounded windows always face the camera. Only the diagonal decides
+// which half owns a point inside the card.
+float2 project(float2 uv, constant Camera& p) {
+  const float3 ray = panelRay(uv, p.projection);
+  const auto corners = panelCorners<true>(p.view);
+  const float2 lower = planeHit(corners.lowerLeft, corners.rightX, corners.leftY, ray);
+  const float2 upper = planeHit(corners.leftX, corners.rightY, corners.upperRight, ray);
+  const float2 lowerUV = interpolateUV(float2(-4.5), float2(5.5, -4.5), float2(-4.5, 5.5), lower);
+  const float2 upperUV = interpolateUV(float2(-4.5, 5.5), float2(5.5, -4.5), float2(5.5), upper);
+  return lower.x + lower.y <= 1 ? lowerUV : upperUV;
+}
+
+fragment float4 panelFragment(Vertex in [[stage_in]], constant Camera& p [[buffer(0)]],
+                              texture2d<float> src [[texture(0)]],
+                              texture2d<float, access::read> back [[texture(1)]],
+                              constant uint& first [[buffer(1)]]) {
+  const float2 uv = project(in.uv, p);
+  const float4 layer = src.sample(linear, float2(uv.x, 1 - uv.y));
+  const float4 base = first ? float4(0) : back.read(uint2(in.position.xy));
+  if (any(uv < 0) || any(uv > 1)) return base;
+  return normal(base, layer);
 }
 
 struct Screen {
   float4x4 view, projection;
   float4 crop, transform;
   float opacity, reveal;
-  uint full, second, overlay;
+  uint full, second, overlay, localPadding, white;
 };
 
 kernel void cropScreen(texture2d<float> src [[texture(0)]],
@@ -83,51 +117,45 @@ kernel void cropScreen(texture2d<float> src [[texture(0)]],
 }
 
 // A rejected winding must not contribute UVs to the other half of the card.
-float2 screenHit(float3 a, float3 b, float3 c, float3 ray) {
-  const float3 ab = b - a;
-  const float3 projected = cross(ray, c - a);
-  const float area = dot(ab, projected);
+float2 screenHit(float3 start, float3 first, float3 second, float3 ray) {
+  const float3 edge = first - start;
+  const float3 projected = cross(ray, second - start);
+  const float area = dot(edge, projected);
   if (area <= 1e-7f) return -1;
-  const float u = dot(projected, -a) / area;
+  const float u = dot(projected, -start) / area;
   if (u < 0 || u > 1) return -1;
-  const float v = dot(ray, cross(-a, ab)) / area;
+  const float v = dot(ray, cross(-start, edge)) / area;
   if (v < 0 || u + v > 1) return -1;
   return float2(u, v);
 }
 
+template <bool local>
 float2 panelUV(float2 uv, constant Screen& p) {
-  const float4 camera = p.projection * float4(uv * 2 - 1, 0, 1);
-  const float3 ray = fast::normalize(camera.xyz / camera.w);
-  // Padding is in camera space for these panels. The two sides of a
-  // tilted panel can leave an uncovered sliver along the shared diagonal.
-  const float3 low = (p.view * float4(-10, -10, 0, 1)).xyz;
-  const float3 high = (p.view * float4(10, 10, 0, 1)).xyz;
-  const float3 left = (p.view * float4(-10, 10, 0, 1)).xyz;
-  const float3 right = (p.view * float4(10, -10, 0, 1)).xyz;
-  const float3 xPad(1e-5f, 0, 0), yPad(0, 1e-5f, 0);
+  const float3 ray = panelRay(uv, p.projection);
+  const auto corners = panelCorners<local>(p.view);
   const float2 ll(-4.5f, -4.5f), lr(5.5f, -4.5f), ul(-4.5f, 5.5f), ur(5.5f, 5.5f);
-  const float2 a = screenHit(low, right + xPad, left + yPad, ray);
-  if (a.x >= 0) return ll * (1 - a.x - a.y) + lr * a.x + ul * a.y;
-  const float2 b = screenHit(left - xPad, right - yPad, high, ray);
-  if (b.x >= 0) return ul * (1 - b.x - b.y) + lr * b.x + ur * b.y;
-  const float2 c = screenHit(low, left + yPad, right + xPad, ray);
-  if (c.x >= 0) return ll * (1 - c.x - c.y) + ul * c.x + lr * c.y;
-  const float2 d = screenHit(left - xPad, high, right - yPad, ray);
-  if (d.x >= 0) return ul * (1 - d.x - d.y) + ur * d.x + lr * d.y;
+  const float2 frontLower = screenHit(corners.lowerLeft, corners.rightX, corners.leftY, ray);
+  if (frontLower.x >= 0) return interpolateUV(ll, lr, ul, frontLower);
+  const float2 frontUpper = screenHit(corners.leftX, corners.rightY, corners.upperRight, ray);
+  if (frontUpper.x >= 0) return interpolateUV(ul, lr, ur, frontUpper);
+  const float2 backLower = screenHit(corners.lowerLeft, corners.leftY, corners.rightX, ray);
+  if (backLower.x >= 0) return interpolateUV(ll, ul, lr, backLower);
+  const float2 backUpper = screenHit(corners.leftX, corners.upperRight, corners.rightY, ray);
+  if (backUpper.x >= 0) return interpolateUV(ul, ur, lr, backUpper);
   return -1;
 }
 
-
-fragment float4 screenFragment(Vertex in [[stage_in]],constant Screen& p [[buffer(0)]],
-                                texture2d<float> src [[texture(0)]],
-                                texture2d<float, access::read> prev [[texture(1)]],
-                                constant uint& first [[buffer(1)]]) {
-  const float4 back = first ? float4(0,0,0,p.overlay ? 0.f : 1.f) : prev.read(uint2(in.position.xy));
-  const float2 uv = panelUV(in.uv,p);
+fragment float4 screenFragment(Vertex in [[stage_in]], constant Screen& p [[buffer(0)]],
+                               texture2d<float> src [[texture(0)]],
+                               texture2d<float, access::read> prev [[texture(1)]],
+                               constant uint& first [[buffer(1)]]) {
+  const float4 back = first ? float4(0, 0, 0, p.overlay ? 0.f : 1.f) : prev.read(uint2(in.position.xy));
+  const float2 uv = p.localPadding ? panelUV<true>(in.uv, p) : panelUV<false>(in.uv, p);
   if (!all(uv >= 0 && uv <= 1)) return back;
-  const float depth = p.view[3].z + dot(2*uv-1, float2(p.view[0].z,p.view[1].z));
+  const float depth = p.view[3].z + dot(2 * uv - 1, float2(p.view[0].z, p.view[1].z));
   if (depth >= 0) return back;
-  const float4 layer = src.sample(linear,float2(uv.x,1-uv.y)) * p.opacity;
+  const float4 layer = src.sample(linear, float2(uv.x, 1 - uv.y)) * p.opacity;
+  if (p.white) return normal(back, layer.aaaa);
   return p.full ? mix(layer, back, p.reveal) : normal(back, layer);
 }
 
