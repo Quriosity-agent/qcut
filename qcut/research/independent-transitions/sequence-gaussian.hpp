@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "sequence-pipeline.hpp"
 
 namespace qcut::transitions {
 
@@ -11,6 +12,30 @@ class SequenceGaussian {
   };
  public:
   enum class Mode { MirrorOver, ClampReplace };
+
+  // The shader accumulates paired taps before adding the center in normalized color.
+  static void spread(const Sampler& input, Pixels pixels, const Sampler& output, Output dst,
+                     float radius, bool horizontal) {
+    constexpr float weights[] = {.20f, .19f, .17f, .15f, .13f, .11f, .08f, .05f, .02f};
+    const float dx = horizontal ? radius / output.width : 0;
+    const float dy = horizontal ? 0 : radius / output.height;
+    ae::parallelPass(output, dst, [&](float x, float y, std::size_t) {
+      const float u = x / output.width, v = y / output.height;
+      const auto center = sequence::sample(input, pixels, u, v);
+      Color sum{};
+      float weight = weights[0];
+      for (int i = 1; i <= 8; ++i) {
+        for (int offset : {i, -i}) {
+          const auto tap = sequence::sample(input, pixels, u + offset * dx, v + offset * dy);
+          for (int k = 0; k < 4; ++k) sum[k] = std::fma(weights[i], tap[k] / 255, sum[k]);
+        }
+        weight += weights[i] * 2;
+      }
+      for (int k = 0; k < 4; ++k)
+        sum[k] = sequence::toByte(std::fma(weights[0], center[k] / 255, sum[k]) / weight);
+      return sum;
+    });
+  }
 
   static void pass(const Sampler& image, Pixels src, Output dst, float radius, bool horizontal,
                    Mode mode = Mode::MirrorOver) {
