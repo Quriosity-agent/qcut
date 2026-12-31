@@ -22,7 +22,11 @@ vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]]
                          constant uint& planes [[buffer(2)]]) {
   // Keep the face diagonals stable. Depth ties on a shared edge go to the first triangle.
   constexpr uint corner[] = {0, 2, 1, 2, 3, 1};
-  uint c = corner[index % 6], face = index / 6;
+  uint face = index / 6;
+  // On the alternate box mesh the second floor triangle begins at the shared corner.
+  // A cyclic permutation changes clipped depth ties even though winding stays the same.
+  constexpr uint floorCorner[] = {0, 2, 1, 1, 2, 3};
+  uint c = face == 2 && boxes[instance].material.w > 0 ? floorCorner[index % 6] : corner[index % 6];
   float x = (c & 2) ? .5f : -.5f, y = (c & 1) ? .5f : -.5f;
   float3 p;
   float2 tex;
