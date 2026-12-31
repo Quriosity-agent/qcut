@@ -240,6 +240,27 @@ export function stabilizedFrameMatrix({
 	];
 }
 
+export interface StabilizedSourceTransform {
+	readonly matrix: ReturnType<typeof stabilizedFrameMatrix>;
+	readonly width: number;
+	readonly height: number;
+}
+
+// Preview and export reuse canvases. Pair each draw with its own transform
+// so downstream effects can snapshot it before an asynchronous render.
+const sourceTransforms = new WeakMap<
+	CanvasImageSource,
+	StabilizedSourceTransform
+>();
+
+export function stabilizedSourceTransform({
+	source,
+}: {
+	source: CanvasImageSource;
+}) {
+	return sourceTransforms.get(source);
+}
+
 /** Draws `source` stabilized into a same-size context (cleared first). */
 export function drawStabilizedFrame({
 	context,
@@ -256,7 +277,7 @@ export function drawStabilizedFrame({
 	width: number;
 	height: number;
 }): void {
-	const [a, b, c, d, e, f] = stabilizedFrameMatrix({
+	const matrix = stabilizedFrameMatrix({
 		frame,
 		cropScale,
 		width,
@@ -265,7 +286,8 @@ export function drawStabilizedFrame({
 	context.save();
 	context.setTransform(1, 0, 0, 1, 0, 0);
 	context.clearRect(0, 0, width, height);
-	context.setTransform(a, b, c, d, e, f);
+	context.setTransform(...matrix);
 	context.drawImage(source, 0, 0, width, height);
 	context.restore();
+	sourceTransforms.set(context.canvas, { matrix, width, height });
 }

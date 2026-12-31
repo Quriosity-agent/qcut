@@ -220,6 +220,8 @@ export async function independentBodyVideoClipIdentity({
 	adjustments?: BeautyLabIndependentFrameRequest["adjustments"];
 }) {
 	const { element, mediaItem, fps } = clip;
+	// Changing the post-warp must not evict the smart body's temporal history.
+	const { trackedLegs: _legs, ...upstream } = element.portraitAdjustments ?? {};
 	const descriptor = {
 		schemaVersion: 5,
 		elementId: element.id,
@@ -236,7 +238,7 @@ export async function independentBodyVideoClipIdentity({
 		freezeFrameTime: element.freezeFrameTime ?? null,
 		freezeFrameDuration: element.freezeFrameDuration ?? 0,
 		portraitAdjustments: normalizeMediaPortraitAdjustments({
-			adjustments: element.portraitAdjustments,
+			adjustments: upstream,
 		}),
 		...(adjustments
 			? {

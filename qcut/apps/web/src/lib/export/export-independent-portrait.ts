@@ -1,3 +1,4 @@
+import { localLegsOnly } from "@/lib/portrait/tracked-leg-render";
 import { hasMediaPortraitAdjustments } from "@qcut/editor-core";
 import { IndependentFaceSelectionError } from "@/lib/portrait/independent-face-selection-error";
 import { NativePortraitSourceWindowError } from "@/lib/portrait/portrait-temporal-policy";
@@ -106,12 +107,19 @@ export async function prepareIndependentPortraitExport({
 		![width, height].every((value) => Number.isSafeInteger(value) && value > 0)
 	)
 		throw new Error("自研美颜导出需要有效的画面尺寸");
+	const desktopEffects = elements.filter(
+		(element) =>
+			!localLegsOnly({
+				adjustments: resolveMediaVisualProperties(element).portraitAdjustments,
+			})
+	);
+	if (!desktopEffects.length) return { clips: elements.length };
 	const inspect = window.electronAPI?.beautyLab?.inspectIndependent;
 	if (!inspect) throw new Error("自研美颜需要 QCut 桌面版");
 	const status = await inspect();
 	if (!status.available)
 		throw new Error(`自研美颜引擎不可用：${status.message}`);
-	for (const element of elements) {
+	for (const element of desktopEffects) {
 		const adjustments =
 			resolveMediaVisualProperties(element).portraitAdjustments;
 		const requiresCoreMLBody =

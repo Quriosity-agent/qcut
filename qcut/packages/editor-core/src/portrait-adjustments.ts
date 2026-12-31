@@ -1,3 +1,5 @@
+import { normalizeTrackedLegs, type TrackedLegs } from "./tracked-legs.js";
+
 export const MEDIA_PORTRAIT_ADJUSTMENT_KEYS = [
 	"face_adjust_TotalFace",
 	"face_adjust_EyeSpacing",
@@ -226,6 +228,7 @@ export interface MediaPortraitAdjustments {
 	faces?: MediaPortraitFaceAdjustments[];
 	manualRetouch?: MediaPortraitManualRetouch;
 	manualBody?: MediaPortraitManualBody;
+	trackedLegs?: TrackedLegs;
 }
 
 export const DEFAULT_MEDIA_PORTRAIT_ADJUSTMENTS: MediaPortraitAdjustments = {
@@ -277,6 +280,9 @@ export function normalizeMediaPortraitAdjustments({
 	const manualRetouch = normalizeManualRetouch({
 		manualRetouch: adjustments?.manualRetouch,
 	});
+	const trackedLegs = normalizeTrackedLegs({
+		trackedLegs: adjustments?.trackedLegs,
+	});
 	const manualBody = normalizeManualBody({
 		manualBody: adjustments?.manualBody,
 	});
@@ -293,6 +299,7 @@ export function normalizeMediaPortraitAdjustments({
 		...(faces.length > 0 ? { faces } : {}),
 		...(manualRetouch ? { manualRetouch } : {}),
 		...(manualBody ? { manualBody } : {}),
+		...(trackedLegs ? { trackedLegs } : {}),
 	};
 }
 
@@ -660,6 +667,13 @@ export function hasMediaPortraitAdjustments({
 	adjustments?: Partial<MediaPortraitAdjustments>;
 }) {
 	if (!adjustments?.enabled) return false;
+	const legs = adjustments.trackedLegs;
+	if (
+		adjustments.engine === "independent" &&
+		legs?.frames.length &&
+		(legs.slim > 0 || legs.lengthen > 0)
+	)
+		return true;
 	if (
 		MEDIA_PORTRAIT_ADJUSTMENT_KEYS.some(
 			(key) =>

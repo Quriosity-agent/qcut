@@ -2,6 +2,7 @@
 
 import { videoFitBox } from "@/lib/media/media-object-fit-bounds";
 import { useEffect, useId, useMemo } from "react";
+import { localLegsOnly } from "@/lib/portrait/tracked-leg-render";
 import { AudioPlayer } from "@/components/ui/audio-player";
 import { VideoPlayer } from "@/components/ui/video-player";
 import { TEST_MEDIA_ID } from "@/constants/timeline-constants";
@@ -340,9 +341,12 @@ export function PreviewElementRenderer({
 					fps: activeProject?.fps ?? 30,
 				})
 			: undefined;
-	const previewPortraitAdjustments = suppressDomPortraitPreview
-		? undefined
-		: previewMediaVisual?.portraitAdjustments;
+	const portrait = previewMediaVisual?.portraitAdjustments;
+	const previewPortraitAdjustments =
+		suppressDomPortraitPreview &&
+		!(portrait && localLegsOnly({ adjustments: portrait }))
+			? undefined
+			: portrait;
 	const isCurrentMediaElement =
 		elementData.element.id === currentMediaElement?.element.id;
 	const generatedPreviewMask = previewMediaVisual?.masks.find(
@@ -1248,6 +1252,7 @@ export function PreviewElementRenderer({
 							{usesPixelColor || isColorPickerTarget ? (
 								<ColorPreviewCanvas
 									sourceSelector={colorPreviewSourceSelector}
+									sourceTimeOffset={previewSource.sourceTimeOffset}
 									portraitRenderSize={fitBox}
 									settings={visual.color}
 									masks={geometricMasks}

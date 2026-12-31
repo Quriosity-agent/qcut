@@ -190,3 +190,40 @@ describe("portrait body profile draft validation", () => {
 		}
 	});
 });
+
+describe("tracked leg draft compatibility", () => {
+	const left = {
+		hip: { x: 0.4, y: 0.5, radius: 0.04 },
+		knee: { x: 0.4, y: 0.65, radius: 0.03 },
+		ankle: { x: 0.4, y: 0.8, radius: 0.02 },
+		confidence: 1,
+	};
+	const trackedLegs = { slim: 60, lengthen: 40, frames: [{ time: 0, left }] };
+	it("reports active tracked edits instead of silently dropping them", () => {
+		expect(() =>
+			validateSnapshot({
+				path: "$.snapshot",
+				value: createSnapshot({ adjustments: { trackedLegs } }),
+			})
+		).toThrow(
+			"portraitAdjustments.trackedLegs: JianYing drafts cannot represent tracked legs"
+		);
+	});
+	it("accepts a stored track with both intensities reset", () => {
+		const value = createSnapshot({
+			adjustments: { trackedLegs: { ...trackedLegs, slim: 0, lengthen: 0 } },
+		});
+		expect(validateSnapshot({ path: "$.snapshot", value })).toEqual(value);
+	});
+	it("rejects malformed trajectories even on a disabled clip", () => {
+		const value = createSnapshot({
+			adjustments: {
+				enabled: false,
+				trackedLegs: { ...trackedLegs, frames: [] },
+			},
+		});
+		expect(() => validateSnapshot({ path: "$.snapshot", value })).toThrow(
+			"Invalid tracked leg settings"
+		);
+	});
+});

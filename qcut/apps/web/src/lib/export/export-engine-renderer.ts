@@ -1310,6 +1310,8 @@ async function renderVideoAttempt(
 									),
 									sourceKey: `video:${element.id}:${mediaItem.id}`,
 									timestampSeconds: sourceTimestamp,
+									// Tracks are sampled on the clip clock. Decoded PTS can precede a fractional trim.
+									legTimeSeconds: seekTime,
 								}),
 						}),
 				})

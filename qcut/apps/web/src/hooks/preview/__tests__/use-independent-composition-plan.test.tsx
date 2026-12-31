@@ -1,4 +1,10 @@
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { useStabilizationStore } from "@/stores/stabilization-store";
+import { DEFAULT_MEDIA_ENHANCEMENTS } from "@/lib/video/video-properties";
+import {
+	identityFrameMotion,
+	STABILIZATION_ANALYSIS_VERSION,
+} from "@/lib/stabilization/stabilization-protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type {
@@ -129,6 +135,73 @@ function scene({ elements }: { elements: TimelineElement[] }) {
 
 afterEach(cleanup);
 describe("independent composition preview eligibility", () => {
+	it("uses export sampling for tracked legs once motion analysis is ready", () => {
+		const enhancements = { ...DEFAULT_MEDIA_ENHANCEMENTS, stabilization: 50 };
+		const element: MediaElement = {
+			...media,
+			enhancements,
+			portraitAdjustments: {
+				engine: "independent",
+				enabled: true,
+				values: {},
+				trackedLegs: {
+					slim: 80,
+					lengthen: 50,
+					frames: [
+						{
+							time: 0,
+							left: {
+								hip: { x: 0.4, y: 0.4, radius: 0.1 },
+								knee: { x: 0.4, y: 0.6, radius: 0.07 },
+								ankle: { x: 0.4, y: 0.8, radius: 0.05 },
+								confidence: 1,
+							},
+						},
+					],
+				},
+			},
+		};
+		const { result, rerender } = renderHook(useCanvasCompositionPlan, {
+			initialProps: scene({ elements: [element] }),
+		});
+		expect(result.current).toBeNull();
+		const previous = useStabilizationStore.getState().entries;
+		try {
+			act(() =>
+				useStabilizationStore.setState({
+					entries: {
+						source: {
+							status: "ready",
+							progress: 1,
+							error: null,
+							analysis: {
+								version: STABILIZATION_ANALYSIS_VERSION,
+								contentSha256: "a".repeat(64),
+								sourceWidth: 1920,
+								sourceHeight: 1080,
+								analysisWidth: 640,
+								analysisHeight: 360,
+								frames: [identityFrameMotion({ ptsUs: 0 })],
+							},
+						},
+					},
+				})
+			);
+			expect(result.current?.tracks[0].elements[0]).toEqual(element);
+			rerender(
+				scene({
+					elements: [
+						{ ...element, enhancements: { ...enhancements, denoise: 20 } },
+					],
+				})
+			);
+			expect(result.current).toBeNull();
+			rerender(scene({ elements: [{ ...media, enhancements }] }));
+			expect(result.current).toBeNull();
+		} finally {
+			act(() => useStabilizationStore.setState({ entries: previous }));
+		}
+	});
 	it("retains canvas layers in order with a single indexed timeline sticker", () => {
 		const elements = [effect, ...overlays, media];
 		const props = scene({ elements });

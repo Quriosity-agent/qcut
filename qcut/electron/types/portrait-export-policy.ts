@@ -65,6 +65,18 @@ export function portraitAdjustmentsAreActive({
 	candidate: unknown;
 }): boolean {
 	if (!isRecord(candidate) || candidate.enabled !== true) return false;
+	const legs = candidate.trackedLegs;
+	if (
+		candidate.engine === "independent" &&
+		isRecord(legs) &&
+		Array.isArray(legs.frames) &&
+		legs.frames.length > 0 &&
+		[legs.slim, legs.lengthen].some(
+			(value) =>
+				typeof value === "number" && Number.isFinite(value) && value > 0
+		)
+	)
+		return true;
 	const skinToneOff = candidate.skinToneResourceId === null;
 	if (controlsMoved({ values: candidate.values, skinToneOff })) return true;
 	const retouch = isRecord(candidate.manualRetouch)

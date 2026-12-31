@@ -21,7 +21,23 @@ const stroke = {
 		{ x: 0.6, y: 0.5 },
 	],
 };
+const left = {
+	hip: { x: 0.4, y: 0.45, radius: 0.04 },
+	knee: { x: 0.4, y: 0.65, radius: 0.03 },
+	ankle: { x: 0.4, y: 0.85, radius: 0.02 },
+	confidence: 1,
+};
 const cases: unknown[] = [
+	...[
+		[0, 0],
+		[50, 0],
+		[0, 80],
+	].map(([slim, lengthen]) => ({
+		enabled: true,
+		engine: "independent",
+		values: {},
+		trackedLegs: { frames: [{ time: 0, left }], slim, lengthen },
+	})),
 	{ enabled: true, values: {} },
 	{ enabled: false, values: { face_adjust_Whiten: 30 } },
 	{ enabled: true, values: { face_adjust_Whiten: 30 } },

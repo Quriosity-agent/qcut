@@ -151,6 +151,32 @@ describe("DOM portrait work under exact composition", () => {
 		expect(rendered?.portraitAdjustments).toBeUndefined();
 	});
 
+	it("keeps leg-only feedback under the exact composition while the slider moves", () => {
+		const props = fixture();
+		const element = props.elementData.element;
+		if (element.type !== "media") throw new Error("Expected video");
+		const trackedLegs = {
+			slim: 45,
+			lengthen: 35,
+			frames: [
+				{
+					time: 0,
+					left: {
+						hip: { x: 0.3, y: 0.4, radius: 0.05 },
+						knee: { x: 0.35, y: 0.6, radius: 0.04 },
+						ankle: { x: 0.3, y: 0.8, radius: 0.03 },
+						confidence: 1,
+					},
+				},
+			],
+		};
+		element.portraitAdjustments = { ...portrait, values: {}, trackedLegs };
+		render(<PreviewElementRenderer {...props} suppressDomPortraitPreview />);
+		expect(
+			vi.mocked(ColorPreviewCanvas).mock.calls.at(-1)?.[0].portraitAdjustments
+				?.trackedLegs
+		).toEqual(trackedLegs);
+	});
 	it("preserves adjustment-layer color work without a portrait request", () => {
 		const props = fixture();
 		const layer = {

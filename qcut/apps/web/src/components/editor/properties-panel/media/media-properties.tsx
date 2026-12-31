@@ -1415,6 +1415,16 @@ export function MediaProperties({
 					<MediaPortraitProperties
 						elementId={element.id}
 						mediaType={mediaItem?.type}
+						legSource={
+							mediaItem?.type === "video"
+								? {
+										media: mediaItem,
+										startTime: element.trimStart,
+										endTime: element.duration - element.trimEnd,
+										fps: mediaItem.fps || fps,
+									}
+								: undefined
+						}
 						currentFrame={currentFrame}
 						enhancements={visual.enhancements}
 						adjustments={visual.portraitAdjustments}

@@ -1,6 +1,7 @@
 import { hasIndependentEffects } from "../export/independent-canvas-effects";
 import { desktopOwnsTransitionPreview } from "../transitions/jianying-timeline-preview";
 import { hasMediaPortraitAdjustments } from "@qcut/editor-core";
+import { localLegsOnly } from "@/lib/portrait/tracked-leg-render";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type {
 	MediaElement,
@@ -44,10 +45,23 @@ export interface CanvasCompositionPreviewPlan {
 
 function hasUnsupportedCanvasVisuals({
 	element,
+	stabilizationReady,
 }: {
 	element: MediaElement;
+	stabilizationReady: boolean;
 }): boolean {
 	const visual = resolveMediaVisualProperties(element);
+	const adjustments = visual.portraitAdjustments;
+	// The compositor applies the export matrix before the local leg warp.
+	// Other enhancements and body engines still use their own preview paths.
+	const stabilizedLegs =
+		stabilizationReady &&
+		adjustments &&
+		hasMediaPortraitAdjustments({ adjustments }) &&
+		localLegsOnly({ adjustments });
+	const enhancements = stabilizedLegs
+		? { ...visual.enhancements, stabilization: 0 }
+		: visual.enhancements;
 	const hasPerspective = Object.entries(DEFAULT_MEDIA_PERSPECTIVE).some(
 		([key, neutral]) =>
 			visual.perspective[key as keyof typeof DEFAULT_MEDIA_PERSPECTIVE] !==
@@ -67,7 +81,7 @@ function hasUnsupportedCanvasVisuals({
 		visual.animationInType !== "none" ||
 		visual.animationOutType !== "none" ||
 		visual.comboAnimationType !== "none" ||
-		hasMediaEnhancements({ enhancements: visual.enhancements }) ||
+		hasMediaEnhancements({ enhancements }) ||
 		(element.frameInterpolation !== undefined &&
 			element.frameInterpolation !== "none")
 	);
@@ -90,8 +104,10 @@ export function createCanvasCompositionPreviewPlan({
 	height,
 	fps,
 	hasOverlayStickers = false,
+	stabilizedMediaIds,
 }: Omit<CanvasCompositionPreviewPlan, "renderIndex"> & {
 	hasOverlayStickers?: boolean;
+	stabilizedMediaIds?: ReadonlySet<string>;
 }): CanvasCompositionPreviewPlan | null {
 	if (
 		!Number.isInteger(width) ||
@@ -152,7 +168,15 @@ export function createCanvasCompositionPreviewPlan({
 				pausedOnly = true;
 			}
 			hasVideo ||= media.type === "video";
-			if (hasUnsupportedCanvasVisuals({ element })) return null;
+			if (
+				hasUnsupportedCanvasVisuals({
+					element,
+					stabilizationReady:
+						media.type === "video" &&
+						Boolean(stabilizedMediaIds?.has(media.id)),
+				})
+			)
+				return null;
 			const adjustments =
 				resolveMediaVisualProperties(element).portraitAdjustments;
 			if (

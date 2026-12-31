@@ -1,3 +1,4 @@
+import { playbackLegAdjustments } from "@/lib/portrait/tracked-leg-render";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type {
@@ -21,6 +22,7 @@ import {
 	independentBodyVideoApplies,
 	independentBodyVideoCapability,
 	independentBodyVideoFrameIndex,
+	independentBodyVideoSourceTime,
 } from "@/lib/portrait/independent-body-video";
 import { portraitPreviewSourceKey } from "@/lib/portrait/portrait-preview-source-key";
 import { createPortraitSourcePreRollReader } from "@/lib/portrait/portrait-source-preroll";
@@ -54,6 +56,7 @@ function mayUseSceneMask({ settings }: BrowserColorGradeLayer) {
 
 export function ColorPreviewCanvas({
 	sourceSelector,
+	sourceTimeOffset = 0,
 	settings,
 	masks,
 	fitMode,
@@ -65,6 +68,7 @@ export function ColorPreviewCanvas({
 	bodyVideoClip,
 }: {
 	sourceSelector: string;
+	sourceTimeOffset?: number;
 	settings: MediaColorSettings;
 	masks: MediaMask[];
 	fitMode: "cover" | "contain" | "fill";
@@ -226,14 +230,14 @@ export function ColorPreviewCanvas({
 			});
 		let cancelled = false;
 		const abortController = new AbortController();
-		// The independent engine needs seconds per frame, so moving
-		// sources show the original while the timeline plays and process the
-		// frame once paused. A seek or play abandons the frame in progress.
+		// Tracked legs run locally during playback. Other independent edits still need the paused IPC path.
 		const independent = portraitAdjustments?.engine === "independent";
 		const sceneFilter = renderedLayers.some(mayUseSceneMask);
+		const waitForSeek =
+			sceneFilter || Boolean(independent && portraitAdjustments?.trackedLegs);
 		// Switching stabilization can bind mid-seek, before the first canvas frame.
 		if (
-			sceneFilter &&
+			waitForSeek &&
 			((source instanceof HTMLVideoElement && source.seeking) ||
 				(source instanceof HTMLCanvasElement &&
 					source.dataset.stabilizedSourceId !== undefined &&
@@ -270,9 +274,9 @@ export function ColorPreviewCanvas({
 			if (canvas.height !== height) canvas.height = height;
 		};
 		const readyToDraw = () => {
-			if (sceneFilter && pendingSeek.current === source) return false;
+			if (waitForSeek && pendingSeek.current === source) return false;
 			if (source instanceof HTMLVideoElement) {
-				return source.readyState >= 2 && !(sceneFilter && source.seeking);
+				return source.readyState >= 2 && !(waitForSeek && source.seeking);
 			}
 			return !(source instanceof HTMLImageElement) || source.complete;
 		};
@@ -294,7 +298,7 @@ export function ColorPreviewCanvas({
 					if (frameSignal.aborted || !readyToDraw()) return;
 					const framePortrait =
 						independent && movingSource && usePlaybackStore.getState().isPlaying
-							? undefined
+							? playbackLegAdjustments({ adjustments: portraitAdjustments })
 							: portraitAdjustments;
 					const sourceKey = getSourceKey();
 					if (source instanceof HTMLVideoElement)
@@ -330,6 +334,21 @@ export function ColorPreviewCanvas({
 								})
 							: undefined;
 					const clip = bodyVideoClipRef.current;
+					// During playback React can intentionally hold the same timeline frame while the video advances.
+					const legTimeSeconds = framePortrait?.trackedLegs
+						? source instanceof HTMLVideoElement &&
+							usePlaybackStore.getState().isPlaying
+							? timestampSeconds + sourceTimeOffset
+							: source instanceof HTMLCanvasElement || !clip
+								? timestampSeconds
+								: independentBodyVideoSourceTime({
+										clip,
+										frame: independentBodyVideoFrameIndex({
+											clip,
+											timelineTime: clip.timelineTime,
+										}),
+									})
+						: undefined;
 					const independentBodyVideo =
 						clip &&
 						source instanceof HTMLVideoElement &&
@@ -374,6 +393,7 @@ export function ColorPreviewCanvas({
 							sourceKey,
 							timestampSeconds,
 							portraitAdjustments: adjustments,
+							legTimeSeconds,
 							readPortraitSourcePreRoll,
 							independentBodyVideo: adjustments
 								? independentBodyVideo
@@ -415,6 +435,8 @@ export function ColorPreviewCanvas({
 					outputContext.drawImage(rendered, 0, 0);
 					canvas.dataset.renderedSourceTimestampSeconds =
 						String(timestampSeconds);
+					canvas.dataset.renderedLegTime =
+						legTimeSeconds === undefined ? "" : String(legTimeSeconds);
 					canvas.dataset.renderedFrameSeed = String(frameSeed);
 					canvas.dataset.renderedPortraitStatus = portraitStatus;
 					canvas.dataset.renderedPortraitEngine =
@@ -477,7 +499,7 @@ export function ColorPreviewCanvas({
 		observer.observe(parent);
 		const redraw = () => void draw();
 		const onSeeking = () => {
-			if (!sceneFilter) return;
+			if (!waitForSeek) return;
 			pendingSeek.current = source;
 			abandonFrame();
 		};
@@ -545,6 +567,7 @@ export function ColorPreviewCanvas({
 		portraitHeight,
 		renderedLayers,
 		sourceSelector,
+		sourceTimeOffset,
 	]);
 	return (
 		<>

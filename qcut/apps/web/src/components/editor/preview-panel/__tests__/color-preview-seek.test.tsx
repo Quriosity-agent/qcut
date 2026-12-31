@@ -102,20 +102,25 @@ beforeEach(() => {
 	vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(2);
 	vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(16);
 	vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(9);
-	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-		clearRect: vi.fn(),
-		drawImage: vi.fn(),
-		putImageData: vi.fn(),
-		getImageData: () => ({
-			data: new Uint8ClampedArray(4),
-			width: 1,
-			height: 1,
-		}),
-		setTransform: vi.fn(),
-		save: vi.fn(),
-		restore: vi.fn(),
-		scale: vi.fn(),
-	} as unknown as ReturnType<HTMLCanvasElement["getContext"]>);
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+		function (this: HTMLCanvasElement) {
+			return {
+				canvas: this,
+				clearRect: vi.fn(),
+				drawImage: vi.fn(),
+				putImageData: vi.fn(),
+				getImageData: () => ({
+					data: new Uint8ClampedArray(4),
+					width: 1,
+					height: 1,
+				}),
+				setTransform: vi.fn(),
+				save: vi.fn(),
+				restore: vi.fn(),
+				scale: vi.fn(),
+			} as unknown as ReturnType<HTMLCanvasElement["getContext"]>;
+		}
+	);
 });
 
 afterEach(() => {

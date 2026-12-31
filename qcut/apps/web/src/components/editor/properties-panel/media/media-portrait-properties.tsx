@@ -51,6 +51,8 @@ import { PortraitManualBodyControls } from "../portrait/portrait-manual-body-con
 import { PortraitManualRetouchControls } from "../portrait/portrait-manual-retouch-controls";
 import { PortraitPresetControls } from "../portrait/portrait-preset-controls";
 import { PortraitRuntimeStatus } from "../portrait/portrait-runtime-status";
+import { TrackedLegControls } from "../portrait/tracked-leg-controls";
+import type { TrackedLegSource } from "../portrait/tracked-leg-picker";
 import { BeautyLabDialog } from "../beauty-lab/beauty-lab-dialog";
 import { NumberControl } from "../visual-property-controls";
 
@@ -87,6 +89,7 @@ function runtimePackageForControl({
 export function MediaPortraitProperties({
 	elementId,
 	mediaType,
+	legSource,
 	currentFrame,
 	enhancements,
 	adjustments,
@@ -97,6 +100,7 @@ export function MediaPortraitProperties({
 }: {
 	elementId: string;
 	mediaType?: string;
+	legSource?: TrackedLegSource;
 	currentFrame: number;
 	enhancements: MediaEnhancements;
 	adjustments: MediaPortraitAdjustments;
@@ -107,6 +111,7 @@ export function MediaPortraitProperties({
 }) {
 	const { locale, t } = useTranslation();
 	const independentEngine = adjustments.engine === "independent";
+	const canTrackLegs = independentEngine && mediaType === "video";
 	const independentRuntime = useIndependentPortraitStatus({
 		enabled: independentEngine,
 	});
@@ -493,7 +498,9 @@ export function MediaPortraitProperties({
 					</PropertyItemLabel>
 					<Switch
 						checked={adjustments.enabled}
-						disabled={!adjustments.enabled && valueControlsDisabled}
+						disabled={
+							!adjustments.enabled && valueControlsDisabled && !canTrackLegs
+						}
 						aria-label={
 							independentEngine
 								? locale === "zh"
@@ -667,6 +674,17 @@ export function MediaPortraitProperties({
 						</div>
 					</TabsContent>
 					<TabsContent value="body" className="mt-4 space-y-3">
+						{canTrackLegs && (
+							<TrackedLegControls
+								key={`${elementId}:${legSource?.media.id}:${legSource?.startTime}:${legSource?.endTime}`}
+								source={legSource}
+								adjustments={adjustments}
+								locale={locale}
+								onChange={onAdjustmentsChange}
+								onInteractionStart={onInteractionStart}
+								onInteractionEnd={onInteractionEnd}
+							/>
+						)}
 						<div
 							className="flex items-center justify-between rounded-sm border border-border/70 bg-muted/30 px-2.5 py-2 text-[11px]"
 							data-testid="portrait-body-scope"

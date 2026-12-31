@@ -5,6 +5,7 @@ import {
 	type CanvasCompositionPreviewPlan,
 } from "@/lib/preview/canvas-composition-frame";
 import { expandCompoundMediaTracks } from "@/lib/timeline/compound-media";
+import { useStabilizationStore } from "@/stores/stabilization-store";
 import type { TimelineTrack } from "@/types/timeline";
 
 export function useCanvasCompositionPlan({
@@ -22,10 +23,33 @@ export function useCanvasCompositionPlan({
 		items.filter((track) => track.type !== "audio")
 	);
 	const visualTracks = selectVisualTracks(tracks);
+	const expanded = useMemo(
+		() => expandCompoundMediaTracks({ tracks: visualTracks }),
+		[visualTracks]
+	);
+	const stabilizationTargets = useMemo(
+		() =>
+			expanded.flatMap((track) =>
+				track.elements.flatMap((element) =>
+					element.type === "media" &&
+					(element.enhancements?.stabilization ?? 0) > 0
+						? [element.mediaId]
+						: []
+				)
+			),
+		[expanded]
+	);
+	const stabilizedMediaIds = useStabilizationStore(
+		useShallow(
+			({ entries }) =>
+				new Set(stabilizationTargets.filter((id) => entries[id]?.analysis))
+		)
+	);
 	return useMemo(
 		() =>
 			createCanvasCompositionPreviewPlan({
-				tracks: expandCompoundMediaTracks({ tracks: visualTracks }),
+				tracks: expanded,
+				stabilizedMediaIds,
 				mediaItems,
 				width,
 				height,
@@ -33,6 +57,14 @@ export function useCanvasCompositionPlan({
 				// The renderer reads overlay geometry from the live store. Same-size edits also invalidate a paused frame.
 				hasOverlayStickers: Boolean(overlayStickers?.size),
 			}),
-		[visualTracks, mediaItems, width, height, fps, overlayStickers]
+		[
+			expanded,
+			stabilizedMediaIds,
+			mediaItems,
+			width,
+			height,
+			fps,
+			overlayStickers,
+		]
 	);
 }

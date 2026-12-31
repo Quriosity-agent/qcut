@@ -1,3 +1,5 @@
+import { applyTrackedLegs, localLegsOnly } from "./tracked-leg-render";
+import type { StabilizedSourceTransform } from "@/lib/stabilization/stabilization-plan";
 import { IndependentFaceSelectionError } from "./independent-face-selection-error";
 import type { MediaPortraitAdjustments } from "@/types/timeline";
 import {
@@ -60,6 +62,8 @@ export async function renderIndependentPortraitFrame({
 	source,
 	adjustments,
 	timestampSeconds,
+	legTimeSeconds = timestampSeconds,
+	legTransform,
 	readSourceEvidence,
 	bodyVideo,
 	signal,
@@ -67,11 +71,21 @@ export async function renderIndependentPortraitFrame({
 	source: ImageData;
 	adjustments: MediaPortraitAdjustments;
 	timestampSeconds?: number;
+	legTimeSeconds?: number;
+	legTransform?: StabilizedSourceTransform;
 	readSourceEvidence?: IndependentPortraitSourceEvidenceReader;
 	bodyVideo?: IndependentBodyVideoFrame;
 	signal?: AbortSignal;
 }): Promise<ImageData> {
 	signal?.throwIfAborted();
+	const finish = ({ pixels }: { pixels: ImageData }) =>
+		applyTrackedLegs({
+			source: pixels,
+			adjustments,
+			timestampSeconds: legTimeSeconds,
+			transform: legTransform,
+		});
+	if (localLegsOnly({ adjustments })) return finish({ pixels: source });
 	const converted = independentPortraitRequest({ adjustments });
 	if ("issue" in converted)
 		throw new Error(
@@ -123,7 +137,7 @@ export async function renderIndependentPortraitFrame({
 	const output = Uint8ClampedArray.from(rendered);
 	for (let index = 3; index < output.length; index += 4)
 		output[index] = source.data[index];
-	return new ImageData(output, width, height);
+	return finish({ pixels: new ImageData(output, width, height) });
 }
 
 async function renderIndependentStillFrame({

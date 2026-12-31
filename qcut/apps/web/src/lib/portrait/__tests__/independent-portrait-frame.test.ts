@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TrackedLegFrame } from "@qcut/editor-core";
+import {
+	stabilizedFrameMatrix,
+	type StabilizedSourceTransform,
+} from "@/lib/stabilization/stabilization-plan";
 import type { BeautyLabIndependentFrameRequest } from "@/types/electron";
 import type { MediaPortraitAdjustments } from "@/types/timeline";
 import { IndependentFaceSelectionError } from "../independent-face-selection-error";
@@ -63,7 +68,146 @@ afterEach(() => {
 	Reflect.deleteProperty(window, "electronAPI");
 });
 
+const normalLeg = {
+	hip: { x: 0.45, y: 0.3, radius: 0.11 },
+	knee: { x: 0.48, y: 0.56, radius: 0.09 },
+	ankle: { x: 0.51, y: 0.85, radius: 0.05 },
+	confidence: 1,
+};
+
+function legFixture() {
+	const source = new ImageData(144, 256);
+	// Separate X and Y ramps expose even a small rotation of the warp vector.
+	for (let i = 0; i < source.data.length; i += 4) {
+		source.data[i] = (((i / 4) % source.width) * 48) % 256;
+		source.data[i + 1] = (Math.floor(i / 4 / source.width) * 48) % 256;
+		source.data[i + 3] = 255;
+	}
+	const render = ({
+		sample,
+		legTransform,
+		slim = 80,
+		lengthen = 65,
+	}: {
+		sample: TrackedLegFrame;
+		legTransform?: StabilizedSourceTransform;
+		slim?: number;
+		lengthen?: number;
+	}) =>
+		renderIndependentPortraitFrame({
+			source,
+			timestampSeconds: sample.time,
+			adjustments: {
+				...adjustments,
+				values: {},
+				trackedLegs: { slim, lengthen, frames: [sample] },
+			},
+			legTransform,
+		});
+	return { source, render };
+}
+
 describe("independent portrait frame", () => {
+	it("warps both legs at their translated positions after portrait downscaling", async () => {
+		const { source, render } = legFixture();
+		const leg = ({ x, y = 0.375 }: { x: number; y?: number }) => ({
+			hip: { x, y, radius: 0.055 },
+			knee: { x, y: y + 0.25, radius: 0.055 },
+			ankle: { x, y: y + 0.5, radius: 0.055 },
+			confidence: 1,
+		});
+		const sample = {
+			time: 1,
+			left: leg({ x: 0.25 }),
+			right: leg({ x: 0.625 }),
+		};
+		const projected = await render({
+			sample,
+			legTransform: {
+				width: 1080,
+				height: 1920,
+				matrix: [1, 0, 0, 1, 135, -120],
+			},
+		});
+		const expected = await render({
+			sample: {
+				time: 1,
+				left: leg({ x: 0.375, y: 0.3125 }),
+				right: leg({ x: 0.75, y: 0.3125 }),
+			},
+		});
+		const original = await render({ sample });
+		expect(projected.data.every((v, i) => v === expected.data[i])).toBe(true);
+		expect(projected.data.some((v, i) => v !== original.data[i])).toBe(true);
+		const middleRow = (source.height / 2) * source.width;
+		for (const center of [0.375, 0.75]) {
+			const start = (middleRow + center * source.width) * 4;
+			const changed = projected.data.subarray(start, start + 16);
+			expect(changed.some((v, i) => v !== source.data[start + i])).toBe(true);
+		}
+	});
+	it.each([
+		{
+			pose: "nearly horizontal thigh",
+			knee: { ...normalLeg.knee, x: 0.6, y: 0.301 },
+			slim: 80,
+			lengthen: 65,
+		},
+		{ pose: "slim only", knee: normalLeg.knee, slim: 80, lengthen: 0 },
+		{ pose: "lengthen only", knee: normalLeg.knee, slim: 0, lengthen: 65 },
+	])("rotates the leg displacement after downscaling ($pose)", async ({
+		knee,
+		slim,
+		lengthen,
+	}) => {
+		const { source, render } = legFixture();
+		const size = { width: 1080, height: 1920 };
+		const matrix = stabilizedFrameMatrix({
+			...size,
+			cropScale: 1,
+			frame: { translationX: 0, translationY: 0, rotation: -0.02, scale: 1 },
+		});
+		const result = await render({
+			slim,
+			lengthen,
+			legTransform: { ...size, matrix },
+			sample: { time: 1, left: { ...normalLeg, knee } },
+		});
+		for (const axis of [0, 1]) {
+			expect(
+				result.data.some((v, i) => i % 4 === axis && v !== source.data[i])
+			).toBe(true);
+		}
+	});
+	it("uses the fractional trim clock for legs without an engine call or a mutation of the decoded frame", async () => {
+		const { source } = legFixture();
+		const original = source.data.slice();
+		const local = {
+			...adjustments,
+			values: {},
+			trackedLegs: {
+				slim: 80,
+				lengthen: 65,
+				frames: [{ time: 0.01, left: normalLeg }],
+			},
+		};
+		const result = await renderIndependentPortraitFrame({
+			source,
+			adjustments: local,
+			timestampSeconds: 0,
+			legTimeSeconds: 0.026,
+		});
+		expect(result.data.some((value, i) => value !== original[i])).toBe(true);
+		expect(source.data.every((value, i) => value === original[i])).toBe(true);
+		expect(
+			await renderIndependentPortraitFrame({
+				source,
+				adjustments: local,
+				timestampSeconds: 0,
+			})
+		).toBe(source);
+		expect(renderIndependentFrame).not.toHaveBeenCalled();
+	});
 	it("rejects selected CoreML body edits when video sequence processing is unavailable", async () => {
 		await expect(
 			renderIndependentPortraitFrame({
