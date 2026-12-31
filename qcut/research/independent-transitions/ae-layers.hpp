@@ -98,4 +98,14 @@ void parallelPass(const Sampler& image, Output out, Pixel pixel) {
   });
 }
 
+inline void resampleViewport(const Sampler& source, Pixels src, const Sampler& target, Output dst) {
+  if (source.width == target.width && source.height == target.height) {
+    std::copy(src.begin(), src.end(), dst.begin());
+    return;
+  }
+  parallelPass(target, dst, [&](float x, float y, std::size_t) {
+    return texture(source, src, {x / target.width, y / target.height});
+  });
+}
+
 }  // namespace qcut::transitions::ae
