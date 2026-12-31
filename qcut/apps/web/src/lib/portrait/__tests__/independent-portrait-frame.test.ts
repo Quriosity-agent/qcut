@@ -64,6 +64,50 @@ afterEach(() => {
 });
 
 describe("independent portrait frame", () => {
+	it("uses the fractional trim clock for legs without an engine call or a mutation of the decoded frame", async () => {
+		const source = new ImageData(96, 160);
+		for (let i = 0; i < source.data.length; i += 4) {
+			source.data[i] = ((i / 4) % 96) * 2;
+			source.data[i + 1] = Math.floor(i / 4 / 96);
+			source.data[i + 3] = 255;
+		}
+		const original = source.data.slice();
+		const local = {
+			...adjustments,
+			values: {},
+			trackedLegs: {
+				slim: 80,
+				lengthen: 65,
+				frames: [
+					{
+						time: 0.01,
+						left: {
+							hip: { x: 0.45, y: 0.3, radius: 0.11 },
+							knee: { x: 0.48, y: 0.56, radius: 0.09 },
+							ankle: { x: 0.51, y: 0.85, radius: 0.05 },
+							confidence: 1,
+						},
+					},
+				],
+			},
+		};
+		const result = await renderIndependentPortraitFrame({
+			source,
+			adjustments: local,
+			timestampSeconds: 0,
+			legTimeSeconds: 0.026,
+		});
+		expect(result.data.some((value, i) => value !== original[i])).toBe(true);
+		expect(source.data.every((value, i) => value === original[i])).toBe(true);
+		expect(
+			await renderIndependentPortraitFrame({
+				source,
+				adjustments: local,
+				timestampSeconds: 0,
+			})
+		).toBe(source);
+		expect(renderIndependentFrame).not.toHaveBeenCalled();
+	});
 	it("rejects selected CoreML body edits when video sequence processing is unavailable", async () => {
 		await expect(
 			renderIndependentPortraitFrame({
