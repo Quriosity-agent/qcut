@@ -1,3 +1,5 @@
+#include "ae-corner-pin.hpp"
+#include "ae-halftone.hpp"
 #include "ae-window-projection.hpp"
 #include "ae-metal.hpp"
 #include <type_traits>
@@ -327,5 +329,120 @@ bool projectedFilmEdge(const Sampler& size, float width, float height, Output co
           fromRegion:MTLRegionMake2D(0, y, size.width, 1) mipmapLevel:0];
     return true;
   }
+}
+
+namespace {
+class DotGridGPU : public Compute {
+ public:
+  id<MTLRenderPipelineState> dots, labels;
+  DotGridGPU()
+      : Compute(@R"(
+struct Paper { float2 size; float frequency, angle; uint invert; float width; };
+struct SamplePoint { float4 position [[position]]; float2 uv; };
+
+vertex SamplePoint paperVertex(uint id [[vertex_id]], constant Paper& p [[buffer(0)]]) {
+  const uint i = id ^ 1;
+  const float2 uv = float2(i & 1, i / 2);
+  float2 clip = uv * 2 - 1;
+  if (p.invert) clip.y = -clip.y;
+  return {float4(clip, 0, 1), uv};
+}
+
+struct Pin { packed_float3 u, v, w; };
+
+fragment uint panelIndex(SamplePoint in [[stage_in]], constant Pin* panels [[buffer(1)]],
+                         constant uint& count [[buffer(2)]]) {
+  const float3 point(in.uv, 1);
+  for (uint i = 0; i < count; ++i) {
+    const float3x3 m = transpose(float3x3(float3(panels[i].u), float3(panels[i].v),
+                                         float3(panels[i].w)));
+    const float3 projected = m * point;
+    const float2 uv = projected.xy / projected.z;
+    if (all(uv >= 0) && all(uv <= 1)) return i;
+  }
+  return count;
+}
+
+fragment float paperRadius(SamplePoint in [[stage_in]], constant Paper& p [[buffer(0)]]) {
+  const float angle = p.angle * .01745329252f;
+  const float c = cos(angle), s = sin(angle);
+  const float2 local = (in.uv - .5f) * float2(p.size.x / p.size.y, 1);
+  const float2 screen = float2x2(float2(c, s), float2(-s, c)) * local;
+  const float2 tiled = (1 + screen * float2(p.width, 1)) * p.frequency;
+  return length(fract(tiled) - .5f);
+}
+)"),
+        dots(raster(@"paperVertex", @"paperRadius", nil, MTLPixelFormatInvalid, 1,
+                    MetalBlend::Replace, MTLPixelFormatR32Float)),
+        labels(raster(@"paperVertex", @"panelIndex", nil, MTLPixelFormatInvalid, 1,
+                      MetalBlend::Replace, MTLPixelFormatR8Uint)) {}
+};
+
+struct Paper {
+  float size[2], frequency, angle;
+  unsigned invert;
+  float width;
+};
+
+template <class Element>
+bool renderPaper(const Sampler& size, const Paper& paper, std::span<const CornerPin> panels,
+                 std::span<Element> output) {
+  if (output.size() != size.width * size.height) return false;
+  @autoreleasepool {
+    static const DotGridGPU gpu;
+    const auto pipeline = panels.empty() ? gpu.dots : gpu.labels;
+    if (!pipeline) return false;
+    auto format = panels.empty() ? MTLPixelFormatR32Float : MTLPixelFormatR8Uint;
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+                                                                   width:size.width
+                                                                  height:size.height
+                                                               mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget;
+    auto texture = [gpu.device newTextureWithDescriptor:desc];
+    auto command = [gpu.queue commandBuffer];
+    if (!texture || !command) return false;
+    auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = texture;
+    pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    auto encoder = [command renderCommandEncoderWithDescriptor:pass];
+    if (!encoder) return false;
+    [encoder setRenderPipelineState:pipeline];
+    [encoder setVertexBytes:&paper length:sizeof(paper) atIndex:0];
+    if (panels.empty()) {
+      [encoder setFragmentBytes:&paper length:sizeof(paper) atIndex:0];
+    } else {
+      static_assert(sizeof(CornerPin) == 9 * sizeof(float));
+      const unsigned count = panels.size();
+      [encoder setFragmentBytes:panels.data() length:panels.size_bytes() atIndex:1];
+      [encoder setFragmentBytes:&count length:sizeof(count) atIndex:2];
+    }
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+    [encoder endEncoding];
+    if (!Compute::complete(command)) return false;
+    [texture getBytes:output.data() bytesPerRow:size.width * sizeof(Element)
+           fromRegion:MTLRegionMake2D(0, 0, size.width, size.height) mipmapLevel:0];
+    if (paper.invert) {
+      for (size_t y = 0; y < size.height / 2; ++y) {
+        auto row = output.begin() + y * size.width;
+        std::swap_ranges(row, row + size.width, output.begin() + (size.height - 1 - y) * size.width);
+      }
+    }
+    return true;
+  }
+}
+}  // namespace
+
+bool projectedDotRadius(const Sampler& size, float frequency, float angle, bool invert,
+                           std::span<float> output) {
+  const Paper paper{{float(size.width), float(size.height)}, frequency, angle, invert, 1};
+  return renderPaper(size, paper, {}, output);
+}
+
+bool projectedPanelLabels(const Sampler& size, std::span<const CornerPin> panels, Output output) {
+  // setFragmentBytes accepts a single inline packet of at most 4 KiB.
+  if (panels.empty() || panels.size_bytes() > 4096) return false;
+  const Paper paper{{float(size.width), float(size.height)}, 0, 0, 1, 1};
+  return renderPaper(size, paper, panels, output);
 }
 }  // namespace qcut::transitions::ae
