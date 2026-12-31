@@ -55,7 +55,8 @@ class Compute {
 
   id<MTLRenderPipelineState> raster(NSString* vertex, NSString* fragment,
                                   MTLFunctionConstantValues* values = nil,
-                                  MTLPixelFormat depth = MTLPixelFormatInvalid) const {
+                                  MTLPixelFormat depth = MTLPixelFormatInvalid,
+                                  unsigned samples = 1) const {
     if (!library_) return nil;
     auto desc = [MTLRenderPipelineDescriptor new];
     desc.vertexFunction = [library_ newFunctionWithName:vertex];
@@ -64,6 +65,7 @@ class Compute {
         : [library_ newFunctionWithName:fragment];
     desc.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
     desc.depthAttachmentPixelFormat = depth;
+    desc.rasterSampleCount = samples;
     if (!desc.vertexFunction || !desc.fragmentFunction) return nil;
     return [device newRenderPipelineStateWithDescriptor:desc error:nullptr];
   }
