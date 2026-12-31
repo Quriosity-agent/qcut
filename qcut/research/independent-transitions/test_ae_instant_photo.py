@@ -39,6 +39,17 @@ class InstantPhotoTests(MediaFixture):
                 self.assertGreater(frames[count // 2, :, :, 0].max(), 225)
                 self.assertLessEqual(frames[-2, 45, 80, 0], 1)
 
+    def test_shutter_edge_and_projected_paper_corners(self):
+        frames = self.exposure(25, 256, 144)
+        # Native samples on this ramp isolate the moving edge, paper corner and blurred backdrop.
+        for index, y, x, rgba in [
+            (7, 7, 209, [55, 55, 55, 106]),
+            (12, 70, 183, [65, 65, 65, 255]),
+            (15, 143, 220, [0, 0, 0, 197]),
+        ]:
+            with self.subTest(frame=index, x=x, y=y):
+                np.testing.assert_allclose(frames[index, y, x], rgba, rtol=0, atol=2)
+
     def test_vertical_clock_and_flash(self):
         frames = self.exposure(41, 90, 160)
         np.testing.assert_array_equal(frames[:8, 80, 45, 0], [25, 30, 30, 40, 40, 50, 50, 60])

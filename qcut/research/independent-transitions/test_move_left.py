@@ -8,6 +8,10 @@ import tempfile
 import unittest
 
 
+def opaque(rgba):
+    return bytes(255 if i % 4 == 3 else value for i, value in enumerate(rgba))
+
+
 class MoveLeftTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -45,7 +49,7 @@ class MoveLeftTests(unittest.TestCase):
                 self.assertFalse(self.out.exists())
             return
         self.assertEqual(result.returncode, 0, result.stderr)
-        return self.out.read_bytes()
+        return (output or self.out).read_bytes()
 
     def test_centered_window_advances_only_one_input_at_a_time(self):
         # At width 2048 the eight quintic intervals land on exact pixel boundaries.
@@ -74,7 +78,10 @@ class MoveLeftTests(unittest.TestCase):
                 self.out.unlink()
 
     def test_axis_motion_moves_both_sources_but_wipes_keep_coordinates(self):
-        a, b = self.a.read_bytes(), self.b.read_bytes()
+        a = b"".join(bytes((level, 10, 20, 255)) for level in (10, 20, 30, 40))
+        b = b"".join(bytes((level, 50, 60, 255)) for level in (50, 60, 70, 80))
+        self.a.write_bytes(a)
+        self.b.write_bytes(b)
         for preset, expected in {
             "move-down": b[8:] + a[:8],
             "move-up": a[8:] + b[:8],
@@ -198,6 +205,19 @@ class MoveLeftTests(unittest.TestCase):
 
     def test_shortest_windows_and_input_order(self):
         a, b = self.a.read_bytes(), self.b.read_bytes()
+        # Native lab bytes. Translucent inputs are composited, and the middle frame is opaque.
+        middle = bytes([66, 69, 73, 255, 78, 82, 85, 255, 73, 77, 79, 255, 86, 88, 92, 255])
+        self.assertEqual(self.invoke(), a + middle)
+        self.out.unlink()
+        self.a.write_bytes(b)
+        self.b.write_bytes(a + b)
+        middle = bytes([120, 123, 127, 255, 130, 133, 136, 255, 71, 75, 79, 255, 84, 88, 92, 255])
+        self.assertEqual(self.invoke(frames=3), b + middle + b)
+
+    def test_shortest_windows_move_opaque_pixels_unchanged(self):
+        a, b = opaque(self.a.read_bytes()), opaque(self.b.read_bytes())
+        self.a.write_bytes(a)
+        self.b.write_bytes(b)
         self.assertEqual(self.invoke(), a + a[8:] + b[:8])
         self.out.unlink()
         self.a.write_bytes(b)
@@ -207,11 +227,57 @@ class MoveLeftTests(unittest.TestCase):
     def test_half_texels_clamp_at_seam_and_interpolate_straight_alpha(self):
         a = bytes([0, 0, 0, 0, 10, 20, 30, 1, 110, 90, 120, 120])
         b = bytes([250, 20, 0, 0, 0, 10, 20, 255, 1, 2, 3, 4])
-        mid = bytes([60, 55, 75, 61, 250, 20, 0, 0, 125, 15, 10, 128])
+        # Native lab bytes, except the third: the CPU rounds 133.5 up to 134, native has 133.
+        mid = bytes([104, 97, 134, 255, 250, 20, 0, 255, 128, 25, 10, 255])
         row = bytes([2, 3, 4, 5]) * 3
         self.a.write_bytes(a + row)
         self.b.write_bytes(b + row)
+        self.assertEqual(self.invoke(width=3, height=2), a + row + mid + bytes([8, 12, 16, 255]) * 3)
+
+    def test_half_texels_of_opaque_inputs_clamp_at_seam_and_interpolate(self):
+        a = opaque([0, 0, 0, 0, 10, 20, 30, 0, 110, 90, 120, 0])
+        b = opaque([250, 20, 0, 0, 0, 10, 20, 0, 1, 2, 3, 0])
+        # A keeps the pixel centered on the seam and wraps it to its first column.
+        mid = opaque([60, 55, 75, 0, 0, 0, 0, 0, 125, 15, 10, 0])
+        row = opaque([2, 3, 4, 0]) * 3
+        self.a.write_bytes(a + row)
+        self.b.write_bytes(b + row)
         self.assertEqual(self.invoke(width=3, height=2), a + row + mid + row)
+
+    def test_push_seam_samples_wrapped_edge_with_underlay(self):
+        width, height = 32, 3
+        alphas = (255, 128, 0)
+        a = b"".join(bytes((10, x, y, alpha)) for y, alpha in enumerate(alphas)
+                     for x in range(width))
+        b = b"".join(bytes((190, x, 20, 255)) for _ in alphas for x in range(width))
+        self.a.write_bytes(a * 4)
+        self.b.write_bytes(b * 4)
+        for preset, seam in (("move-left", 31), ("move-right", 0)):
+            with self.subTest(preset=preset):
+                actual = self.invoke(preset=preset, frames=8, width=width, height=height)
+                # At t=1/4 the quintic shift lands exactly half a pixel from the edge.
+                for y, expected in enumerate(((10, 0, 0, 255), (105, 0, 11, 255), (200, 0, 22, 255))):
+                    start = 2 * len(a) + 4 * (width * y + seam)
+                    self.assertEqual(actual[start:start + 4], bytes(expected))
+                self.out.unlink()
+
+    def test_vertical_push_gives_a_row_on_the_seam_to_the_same_image_as_the_gpu(self):
+        a, b = bytes((10, 120, 30, 255)), bytes((190, 50, 210, 255))
+        # 13 frames count progress in twelfths. The seam halves frame 6, so it runs through the center
+        # of the middle row of an odd height. Depending on the size, the GPU rounds that row to the
+        # image above or below. The even heights have no such row.
+        for width, height, above in (
+            (1, 1, 1), (90, 159, 80), (3, 3, 1), (5, 5, 2), (90, 158, 79), (90, 160, 80),
+        ):
+            self.a.write_bytes(a * (width * height * 6))
+            self.b.write_bytes(b * (width * height * 7))
+            for preset, upper, lower in (("move-up", a, b), ("move-down", b, a)):
+                with self.subTest(preset=preset, width=width, height=height):
+                    frames = self.invoke(preset=preset, frames=13, width=width, height=height)
+                    self.out.unlink()
+                    expected = upper * (width * above) + lower * (width * (height - above))
+                    self.assertEqual(len(frames), 13 * len(expected))
+                    self.assertEqual(frames[6 * len(expected):7 * len(expected)], expected)
 
     def test_fractional_motion_on_both_sides_of_cut(self):
         a = b"".join(bytes((16 * x, 0, 0, 255)) for x in range(16))
@@ -224,6 +290,34 @@ class MoveLeftTests(unittest.TestCase):
         self.assertEqual(result[124:128], a[-4:])
         self.assertEqual(result[192:196], b[:4])
         self.assertEqual(result[196:200], bytes([0, 0, 12, 255]))
+
+    def test_normalized_blends_and_translucent_backing(self):
+        a = bytes((33, 46, 17, 255, 12, 240, 242, 255, 64, 20, 12, 128, 0, 0, 0, 0))
+        b = bytes((39, 52, 14, 255, 13, 241, 241, 255, 12, 26, 32, 63, 27, 11, 55, 128))
+        self.a.write_bytes(a * 6)
+        self.b.write_bytes(b * 7)
+        # Native four-pixel probes cover rounding ties, additive saturation and a translucent pair.
+        expected = {
+            "dissolve": {
+                1: (34, 47, 17, 255, 12, 240, 242, 255, 103, 46, 38, 255, 28, 11, 57, 255),
+                6: (36, 49, 16, 255, 13, 241, 241, 255, 91, 54, 51, 255, 34, 14, 69, 255),
+                11: (39, 52, 14, 255, 13, 241, 241, 255, 78, 61, 64, 255, 39, 16, 80, 255),
+            },
+            "overlay": {
+                1: (39, 55, 19, 255, 14, 242, 244, 255, 118, 54, 46, 232, 34, 14, 69, 128),
+                3: (53, 72, 24, 255, 19, 247, 249, 255, 143, 76, 69, 232, 47, 19, 96, 128),
+                6: (72, 98, 31, 255, 25, 255, 255, 255, 181, 107, 102, 232, 67, 27, 137, 128),
+                9: (43, 60, 16, 255, 13, 248, 248, 255, 120, 71, 72, 226, 42, 16, 99, 160),
+                11: (38, 52, 13, 255, 12, 243, 243, 255, 88, 63, 66, 222, 38, 15, 85, 181),
+            },
+        }
+        for preset, samples in expected.items():
+            with self.subTest(preset=preset):
+                frames = self.invoke(preset=preset, frames=13, output=self.out.with_name(preset))
+                self.assertEqual(frames[:len(a)], a)
+                self.assertEqual(frames[-len(b):], b)
+                for k, frame in samples.items():
+                    self.assertEqual(frames[k * len(a):(k + 1) * len(a)], bytes(frame), f"frame {k}")
 
     def test_rejects_invalid_options(self):
         for key, values in (

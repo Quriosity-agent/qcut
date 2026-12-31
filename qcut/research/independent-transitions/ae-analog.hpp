@@ -4,6 +4,7 @@
 #include "ae-layers.hpp"
 #include "ae-raster.hpp"
 #include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -21,9 +22,7 @@ struct AnalogSignal {
 
   // The fringe and dispersion passes amplify subpixel precision differences.
   static Color sample(const Sampler& image, Pixels src, float x, float y) {
-    auto pixel = image.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
-    for (auto& c : pixel) c = std::nearbyint(c * 16) / 16;
-    return pixel;
+    return rgba8::sampleBytesXY(image, src, x, y);
   }
 
   static float luma(const Color& c) { return .299f * c[0] + .587f * c[1] + .114f * c[2]; }
@@ -102,11 +101,13 @@ struct AnalogSignal {
     if (gain < 1) {
       RasterGrid grid(image);
       parallelPass(image, edge, [&](float x, float y, std::size_t) {
-        float previous = luma(sample(image, src, x + 11 * step, y));
+        auto previous = rgba8::sampleXY(image, src, x + 11 * step, y);
         float peak = 0, shift = 0;
         for (int i = -10; i <= 30; i += 2) {
-          float next = luma(sample(image, src, x - (i + 1) * step, y));
-          float delta = std::abs(next - previous) / 255;
+          const auto next = rgba8::sampleXY(image, src, x - (i + 1) * step, y);
+          // Taking the RGB difference before luma preserves the winning edge on near-ties.
+          const float rg = std::fma(next[0] - previous[0], .299f, (next[1] - previous[1]) * .587f);
+          const float delta = std::abs(std::fma(next[2] - previous[2], .114f, rg));
           if (delta >= peak) {
             peak = delta;
             shift = i;
@@ -159,16 +160,18 @@ struct AnalogSignal {
   }
 
   static void box(const Sampler& image, Pixels src, Output dst, bool vertical) {
-    const float step = pitch(image);
+    // Accumulate in normalized units and texture order. Increasing V points up.
+    const float step = vertical ? -pitch(image) : pitch(image);
     parallelPass(image, dst, [&](float x, float y, std::size_t i) {
       auto total = readColor(src, i);
+      for (auto& v : total) v /= 255;
       for (int k = 1; k <= 3; k++)
-        for (int dir : {-1, 1}) {
-          float d = k * dir * step;
-          auto v = sample(image, src, x + (vertical ? 0 : d), y + (vertical ? d : 0));
-          for (int c = 0; c < 4; c++) total[c] += v[c];
+        for (int dir : {1, -1}) {
+          const float d = k * dir * step;
+          const auto tap = rgba8::sampleXY(image, src, x + (vertical ? 0 : d), y + (vertical ? d : 0));
+          for (int c = 0; c < 4; c++) total[c] += tap[c];
         }
-      for (auto& v : total) v /= 7;
+      for (auto& v : total) v = rgba8::toByte(v * (1.f / 7));
       return total;
     });
   }

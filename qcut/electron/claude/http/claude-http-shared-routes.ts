@@ -21,6 +21,7 @@ import * as path from "node:path";
 import type { Router } from "../utils/http-router.js";
 import { timelineRequiresRendererFilterStackExport } from "../../types/filter-stack-export-policy.js";
 import { timelineRequiresRendererPortraitExport } from "../../types/portrait-export-policy.js";
+import { timelineRequiresPrivateFontRenderer } from "../../types/private-font-export-policy.js";
 import { timelineRequiresRendererShaderTransitionExport } from "../../types/shader-transition-export-policy.js";
 import { timelineRequiresRendererAdjustmentLayerExport } from "../../types/adjustment-layer-export-policy.js";
 import { timelineRequiresRendererColorKeyframeExport } from "../../types/color-keyframe-export-policy.js";
@@ -2268,6 +2269,14 @@ export function registerSharedRoutes(
 				),
 				...clipSettingsRendererReasons({ timeline: drawnTimeline }),
 			];
+			const usesPrivateFonts = timelineRequiresPrivateFontRenderer({
+				timeline: drawnTimeline,
+			});
+			// A mixed timeline still needs the renderer's engine selection for masks, retiming and effects.
+			const preferFontCanvas =
+				usesPrivateFonts && rendererExportReasons.length === 0;
+			if (usesPrivateFonts)
+				rendererExportReasons.push("Font Lab text using private local fonts");
 			if (rendererExportReasons.length > 0) {
 				// The renderer draws from the editor's copies: with a stale one
 				// the file would hold an old picture or sound.
@@ -2294,6 +2303,7 @@ export function registerSharedRoutes(
 					request: req.body || {},
 					timeline,
 					reasons: rendererExportReasons,
+					...(preferFontCanvas ? { preferFontCanvas } : {}),
 				});
 			}
 			return await startExportJob({

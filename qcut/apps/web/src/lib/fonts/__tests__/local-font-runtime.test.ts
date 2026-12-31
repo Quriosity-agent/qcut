@@ -155,6 +155,49 @@ describe("local font runtime", () => {
 		expect(environment.remove).toHaveBeenCalledTimes(2);
 	});
 
+	it("ignores undrawn text during export and lets a missing font be retried after installation", async () => {
+		const font = createFontSummary();
+		const asset = createLocalFontAssetReference({ font });
+		const load = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("private path"))
+			.mockResolvedValueOnce({
+				font,
+				bytes: new Uint8Array([0, 1, 2]),
+			});
+		installFontEnvironment({ load });
+		const label = {
+			type: "text",
+			fontAsset: asset,
+			content: "例",
+			duration: 2,
+		};
+		const visible = {
+			visibleOnly: true,
+			tracks: [{ elements: [label] }] as never,
+		};
+		await ensureTimelineLocalFontsLoaded({
+			visibleOnly: true,
+			tracks: [
+				{ hidden: true, elements: [label] },
+				{
+					elements: [
+						{ ...label, hidden: true },
+						{ ...label, content: " " },
+						{ ...label, trimStart: 1, trimEnd: 1 },
+						{ ...label, jianyingTextStyle: { id: "style" } },
+					],
+				},
+			] as never,
+		});
+		expect(load).not.toHaveBeenCalled();
+		await expect(ensureTimelineLocalFontsLoaded(visible)).rejects.toThrow(
+			"字体实验室安装私有字体"
+		);
+		expect(await ensureTimelineLocalFontsLoaded(visible)).toHaveLength(1);
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
 	it("releases transient preview faces and deduplicates timeline assets", async () => {
 		const font = createFontSummary();
 		const load = vi.fn(async () => ({

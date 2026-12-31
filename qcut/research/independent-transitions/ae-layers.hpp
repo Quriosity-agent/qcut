@@ -1,6 +1,8 @@
 #pragma once
 
 #include "ae-inputs.hpp"
+#include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 #if defined(__APPLE__)
 #include <dispatch/dispatch.h>
 #endif
@@ -20,6 +22,29 @@ class LayerStack {
 
   std::span<const Layer> visible() const { return {layers_.data(), count_}; }
 };
+
+inline Color samplePlate(const Sampler& size, Pixels data, UV uv, bool split = false) {
+  // Keep snapped texel coordinates exact across non-power-of-two dimensions.
+  const auto align = [](float coord, float extent) {
+    return std::nearbyint(coord * extent * 256) / 256;
+  };
+  if (split) uv.u *= .5f;
+  const float y = align(uv.v, size.height);
+  auto pixel = size.sampleXY(data, align(uv.u, size.width), y);
+  if (split) {
+    // Split plates store straight RGB on the right. Both fetches are quantized by the
+    // texture unit before multiplying; the product then follows RGBA8 store rounding.
+    auto rgb = rgba8::sampleXY(size, data, (uv.u + .5f) * size.width, y);
+    const float alpha = rgba8::filtered(pixel[0]);
+    for (int c = 0; c < 3; ++c) rgb[c] = rgba8::toByte(rgb[c] * alpha);
+    rgb[3] = pixel[0];
+    pixel = rgb;
+  }
+  // The texture unit keeps four fractional bits and resolves half steps toward mid-gray.
+  // Premultiplied RGB is already integral here, so this leaves it unchanged.
+  for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
+  return pixel;
+}
 
 // Endpoint frames bypass input premultiplication and the composition clock.
 inline bool copyEndpoint(const Sampler& image, Pixels a, Pixels b, Output out, double progress) {

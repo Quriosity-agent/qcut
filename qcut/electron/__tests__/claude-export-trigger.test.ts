@@ -1105,6 +1105,26 @@ describe("Claude export trigger", () => {
 		});
 	});
 
+	it("uses the preview canvas when private text is the only reason for a renderer export", async () => {
+		const dispatch = vi.fn(async () => {});
+		const result = await startRendererExportJob({
+			dispatch,
+			mediaFiles: testMediaFiles,
+			projectId: "project_private_font",
+			preferFontCanvas: true,
+			request: { outputPath: "/tmp/private-title.mp4", engine: "auto" },
+			timeline: testTimeline,
+		});
+		await vi.waitFor(() => {
+			expect(dispatch).toHaveBeenCalledWith(
+				expect.objectContaining({ engine: "muxer" })
+			);
+			expect(getExportJobStatus(result.jobId)).toMatchObject({
+				status: "completed",
+			});
+		});
+	});
+
 	it("leaves the engine to the renderer for clip settings and effect layers the native export cannot draw", async () => {
 		const [track] = testTimeline.tracks;
 		const timelines = [

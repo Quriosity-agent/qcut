@@ -46,12 +46,16 @@ import {
 	isExportCancelled,
 	throwIfCancelled,
 } from "./export-cancel.js";
+import { supportsTransitionProxyWindow } from "../../../native-pipeline/transitions/transition-proxy-timing.js";
 import { buildXfadeTransitionFilter } from "../../../ffmpeg/transition-filter.js";
 import {
 	resolveJianyingTransition,
 	type JianyingTimelineTransitionSpec,
 } from "../../../jianying-transition/jianying-transition-contract.js";
-import { resolveIndependentTimelinePreset } from "../../../native-pipeline/transitions/independent-presets.js";
+import {
+	isStandardTransitionAlias,
+	resolveIndependentTimelinePreset,
+} from "../../../native-pipeline/transitions/independent-presets.js";
 import type {
 	AudioFile,
 	AudioMixConfig,
@@ -656,9 +660,11 @@ function resolveTimelinePassPreset({
 export function collectVideoTransitions({
 	timeline,
 	segments,
+	exportFps,
 }: {
 	timeline: ClaudeTimeline;
 	segments: ExportSegment[];
+	exportFps?: number;
 }): VideoTransition[] {
 	const segmentByElementId = new Map(
 		segments.map((segment) => [segment.elementId, segment])
@@ -673,6 +679,9 @@ export function collectVideoTransitions({
 	for (const track of timeline.tracks) {
 		if (track.hidden || track.type !== "media") continue;
 		const trackId = track.id ?? `track-${track.index}`;
+		const sourceById = new Map(
+			track.elements.map((element) => [element.id, element])
+		);
 		const orderedElementIds = segments
 			.filter((segment) => segment.trackId === trackId)
 			.sort((left, right) => {
@@ -722,7 +731,17 @@ export function collectVideoTransitions({
 				);
 			}
 
+			const duration =
+				Math.max(1, Math.round(transition.duration * frameRate)) / frameRate;
+			const needsPortableTiming =
+				isStandardTransitionAlias(transition) &&
+				!supportsTransitionProxyWindow({
+					fromElement: sourceById.get(transition.fromElementId) ?? {},
+					toElement: sourceById.get(transition.toElementId) ?? {},
+					frames: Math.round(duration * (exportFps ?? frameRate)),
+				});
 			const normalized: VideoTransition = {
+				...(needsPortableTiming ? { portableTimingOnly: true } : {}),
 				id:
 					transition.id ??
 					`transition-${transition.fromElementId}-${transition.toElementId}`,
@@ -735,9 +754,9 @@ export function collectVideoTransitions({
 				type: transition.type as VideoTransition["type"],
 				direction: transition.direction,
 				easing: transition.easing ?? "easeInOut",
-				duration:
-					Math.max(1, Math.round(transition.duration * frameRate)) / frameRate,
+				duration,
 				tuning: normalizeTransitionTuning({ tuning: transition.tuning }),
+				tuningKeyframes: transition.tuningKeyframes,
 				maskShape: normalizeTransitionMaskShape({
 					maskShape: transition.maskShape,
 				}),
@@ -1266,9 +1285,13 @@ export function buildTransitionAudioAlignmentFilter({
 function planTransitionPasses({
 	segments,
 	videoTransitions,
+	keepsOwnColor,
+	fps,
 }: {
 	segments: ExportSegment[];
 	videoTransitions: VideoTransition[];
+	keepsOwnColor: boolean;
+	fps: number;
 }) {
 	const starts = new Map(
 		segments.map((segment) => [segment.elementId, segment.startTime])
@@ -1277,7 +1300,11 @@ function planTransitionPasses({
 	const timeline: JianyingTimelineTransitionSpec[] = [];
 	for (const transition of videoTransitions) {
 		const preset = resolveTimelinePassPreset({ transition });
-		if (!preset) {
+		// An explicit lab cut must still report an unsupported timeline. Standard cuts have an xfade recipe.
+		const needsPortableRecipe =
+			isStandardTransitionAlias(transition) &&
+			(keepsOwnColor || Math.round(transition.duration * fps) < 2);
+		if (!preset || needsPortableRecipe) {
 			xfade.push(transition);
 			continue;
 		}
@@ -1320,6 +1347,8 @@ async function renderTransitionedVideo({
 	const { xfade, timeline } = planTransitionPasses({
 		segments,
 		videoTransitions,
+		keepsOwnColor,
+		fps: settings.fps,
 	});
 	if (keepsOwnColor && timeline.length > 0) {
 		throw new Error(

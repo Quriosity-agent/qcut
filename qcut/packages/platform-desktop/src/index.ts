@@ -282,6 +282,15 @@ const stickerLabAdapter: PlatformStickerLabAPI = {
 			stickerId,
 			...(resourceName === undefined ? {} : { resourceName }),
 		}),
+	release: {
+		isConfigured: async () =>
+			(await api().stickerLab.release?.isConfigured()) ?? false,
+		open: () => api().stickerLab.release.open(),
+		listItems: ({ categoryId }) =>
+			api().stickerLab.release.listItems({ categoryId }),
+		download: ({ itemId }) => api().stickerLab.release.download({ itemId }),
+		onProgress: (callback) => api().stickerLab.release.onProgress(callback),
+	},
 };
 
 // These adapters use pass-through delegation with type casts because the

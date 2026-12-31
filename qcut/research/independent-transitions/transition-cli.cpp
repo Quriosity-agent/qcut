@@ -140,7 +140,8 @@ std::uintmax_t frameCount(const fs::path& path, std::size_t bytes) {
 
 template <class Action>
 void withEffect(std::string_view id, std::size_t width, std::size_t height, Action action,
-                [[maybe_unused]] double step = 0) {
+                std::size_t intervals = 0) {
+  [[maybe_unused]] const double step = intervals ? 1. / intervals : 0;
   using namespace qcut::transitions;
   if (id == "move-left") return action(MoveLeft(width, height));
   if (ae::FocusPush::supports(id)) return action(ae::FocusPush(width, height, id));
@@ -153,7 +154,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (ComplexBlur::supports(id)) return action(ComplexBlur(width, height, id));
   if (ChannelBlur::supports(id)) return action(ChannelBlur(width, height, id));
   if (WindowEffect::supports(id)) return action(WindowEffect(width, height, id));
-  if (CameraEffect::supports(id)) return action(CameraEffect(width, height, id));
+  if (CameraEffect::supports(id)) return action(CameraEffect(width, height, id, intervals));
 #ifdef QCUT_METAL_BLOOM_TILES
   if (id == "bloom-tiles") return action(BloomTiles(width, height));
 #endif
@@ -258,7 +259,7 @@ void renderCut(Cut cut, std::size_t width, std::size_t height,
         write(index, output);
       }
     }
-  }, 1. / (2 * half));
+  }, 2 * half);
 }
 
 std::vector<Cut> readCuts(int argc, char** argv, bool pair) {

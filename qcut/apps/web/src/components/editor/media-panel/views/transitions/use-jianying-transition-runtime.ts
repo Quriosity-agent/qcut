@@ -4,13 +4,18 @@ import type { JianyingTransitionRuntimeStatus } from "@/types/electron";
 
 interface JianyingTransitionRuntimeViewState {
 	checking: boolean;
+	verifiedIds?: string[];
 	status: JianyingTransitionRuntimeStatus | null;
 	error: string;
 }
 
-export function useJianyingTransitionRuntime() {
+export function useJianyingTransitionRuntime({
+	enabled = true,
+}: {
+	enabled?: boolean;
+} = {}) {
 	const [state, setState] = useState<JianyingTransitionRuntimeViewState>({
-		checking: true,
+		checking: enabled,
 		status: null,
 		error: "",
 	});
@@ -26,9 +31,20 @@ export function useJianyingTransitionRuntime() {
 			return null;
 		}
 		setState((current) => ({ ...current, checking: true, error: "" }));
+		let verifiedIds: string[] = [];
+		if (window.electronAPI?.platform === "darwin" && api.listIndependentIds) {
+			try {
+				verifiedIds = await api.listIndependentIds("verify-standard");
+				setState((current) => ({ ...current, verifiedIds }));
+			} catch {
+				// The full check can still isolate an unavailable recipe.
+			}
+		}
 		try {
 			const status = await api.inspect();
-			syncRendererMediaPresets({ nativeIds: status.independentIds ?? [] });
+			if (status.independentIds) {
+				syncRendererMediaPresets({ nativeIds: status.independentIds });
+			}
 			const count = status.independentIds?.length ?? 0;
 			const summary = count
 				? {
@@ -39,8 +55,9 @@ export function useJianyingTransitionRuntime() {
 			setState({ checking: false, status: summary, error: "" });
 			return summary;
 		} catch (cause) {
-			syncRendererMediaPresets({ nativeIds: [] });
+			// A failed Lab inspection tells us nothing about the local QCut catalog.
 			setState({
+				verifiedIds,
 				checking: false,
 				status: null,
 				error: cause instanceof Error ? cause.message : String(cause),
@@ -50,18 +67,19 @@ export function useJianyingTransitionRuntime() {
 	}, []);
 
 	useEffect(() => {
-		void refresh();
-	}, [refresh]);
+		if (enabled) void refresh();
+	}, [enabled, refresh]);
 
 	const availableIds = useMemo(() => {
 		const ids = new Set(state.status?.independentIds ?? []);
+		for (const id of state.verifiedIds ?? []) ids.add(id);
 		if (state.status?.appInstalled && state.status.bridgeReady) {
 			for (const transition of state.status.transitions) {
 				if (transition.available) ids.add(transition.id);
 			}
 		}
 		return ids;
-	}, [state.status]);
+	}, [state.status, state.verifiedIds]);
 
 	return { ...state, availableIds, refresh };
 }

@@ -33,6 +33,22 @@ const BROWSE_FLAGS = [
 ];
 
 export const TEXT_LAB_COMMANDS: Record<string, CommandDef> = {
+	"text-lab-fonts": command({
+		name: "text-lab-fonts",
+		description: "List QCut private fonts and timeline asset IDs offline",
+		flags: BROWSE_FLAGS,
+		examples: [
+			"qcut text-lab fonts --json",
+			'qcut text-lab fonts --query "黑体" --limit 10 --json',
+		],
+	}),
+	"text-lab-install-fonts": command({
+		name: "text-lab-install-fonts",
+		description:
+			"Verify the local font pack or install it with authorized GitHub CLI access",
+		flags: [],
+		examples: ["qcut text-lab install-fonts --json"],
+	}),
 	"text-lab-list": command({
 		name: "text-lab-list",
 		description: "List renderable flower-text styles in QCut's private cache",

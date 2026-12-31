@@ -65,13 +65,16 @@ float4 waveStreaks(Field f, texture2d<float> a, texture2d<float> b, constant Sta
   if (t <= 0 || t >= 1) return t <= 0 ? f.a : f.b;
   float w = saturate((t - .5f) / .3f);
   float power = t < .1f ? t / .1f : t < .45f ? mix(.7f, 1.f, sin(t * 30) * .3f + .7f)
-                  : t < .5f ? 1 + 4 * (t - .45f) : 1.2f * (1 - w * w);
+                  : t < .5f ? 1 + 4 * (t - .45f) : fma(-1.2f, w * w, 1.2f);
   float reach = power * .05f;
   float2 shake = float2(sin(t * 100), cos(t * 150));
-  float distortion = .05f * stage.gain;
-  float2 p = fma(shake * power, .2f * distortion, f.uv);
+  // Keep the uniform gain. Folding .05f into .2f changes the last bit of the product.
+  float push = power * (.05f * stage.gain);
+  // The shake has one value per frame and is rounded before it moves the UV. Fusing it with the
+  // addition can shift a whole octave of rows or columns by one float step and change random seeds.
+  float2 p = f.uv + fma(shake, push * .2f, float2(0));
   float drift = sin(p.x * 10 + t * 50);
-  p.y = fma(drift * power * distortion, .5f, p.y);
+  p.y = fma(drift * push, .5f, p.y);
   float3 offsets = reach * float3(seed(float2(t * 10, p.y)), seed(float2(t * 20, p.y)),
                                   seed(float2(t * 30, p.y)));
   float4 c = mix(float4(splitNoise(a, p, offsets), f.a.a), float4(splitNoise(b, p, offsets), f.b.a), t);
@@ -80,7 +83,7 @@ float4 waveStreaks(Field f, texture2d<float> a, texture2d<float> b, constant Sta
   // Fuse each tile offset independently. Reusing the rounded UV changes the random seeds.
   float2 tile = fma(cell, 1.f / grid, float2(0));
   if (seed(fma(cell, 1.f / grid, float2(t * 5))) < power * .2f) {
-    float2 xy = tile + float2(seed(tile), seed(fma(cell, 1.f / grid, float2(.5f)))) * reach;
+    float2 xy = fma(cell, 1.f / grid, float2(seed(tile), seed(fma(cell, 1.f / grid, float2(.5f)))) * reach);
     c = mix(c, mix(lookup(a, xy), lookup(b, xy), t), .8f);
   }
   c.rgb *= scanFade(p.y * 200, power);

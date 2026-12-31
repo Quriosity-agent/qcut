@@ -188,8 +188,11 @@ export const COMMAND_GROUPS: CommandGroup[] = [
 	{
 		name: "text-lab",
 		label: "Text Lab",
-		description: "Browse and render cached Jianying flower text and animations",
+		description:
+			"Manage private fonts and browse or render cached flower text and animations",
 		actions: {
+			fonts: "text-lab-fonts",
+			"install-fonts": "text-lab-install-fonts",
 			list: "text-lab-list",
 			animations: "text-lab-animations",
 			render: "text-lab-render",

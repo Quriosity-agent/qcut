@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -54,10 +55,11 @@ class RadialPrism {
     for (int i = 0; i <= count; ++i) {
       const auto& tap = kernel.taps[i];
       const UV uv{mirror(.5f + u * tap.scale), mirror(.5f + v * tap.scale)};
-      const auto pixel = texture(size, input, uv);
+      const auto pixel = rgba8::sampleXY(size, input, uv.u * size.width, uv.v * size.height);
       for (int c = 0; c < 4; ++c) sum[c] += pixel[c] * tap.weight[c];
     }
-    for (int c = 0; c < 4; ++c) sum[c] /= kernel.total[c];
+    // Preserve normalized half steps until the RGBA8 store.
+    for (int c = 0; c < 4; ++c) sum[c] = rgba8::toByte(sum[c] / kernel.total[c]);
     return sum;
   }
 };

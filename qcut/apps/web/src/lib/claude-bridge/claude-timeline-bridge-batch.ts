@@ -1,4 +1,5 @@
 import { useTimelineStore } from "@/stores/timeline/timeline-store";
+import { useMediaStore } from "@/stores/media/media-store";
 import { useProjectStore } from "@/stores/project-store";
 import {
 	type SubtitleStyle,
@@ -183,6 +184,11 @@ export function setupBatchHandlers({
 				const tracksById = new Map(
 					timelineStore.tracks.map((track) => [track.id, track])
 				);
+				const mediaNames = new Map(
+					useMediaStore
+						.getState()
+						.mediaItems.map((item) => [item.id, item.name])
+				);
 
 				assertTimelineProjectActive({ projectId });
 				// As in an update batch: the request's cubes are stored first.
@@ -304,6 +310,7 @@ export function setupBatchHandlers({
 									name:
 										(typeof element.name === "string" && element.name.trim()) ||
 										element.sourceName ||
+										mediaNames.get(mediaId) ||
 										"Media",
 									mediaId,
 									startTime: element.startTime,

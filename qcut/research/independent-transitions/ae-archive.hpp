@@ -49,6 +49,7 @@ inline std::filesystem::path mediaPath(std::string_view id) {
 class MediaArchive {
   std::ifstream file_;
   std::uint64_t length_;
+  std::string preset_;
 
   std::uint32_t readUint() {
     std::array<unsigned char, 4> bytes;
@@ -92,11 +93,13 @@ class MediaArchive {
     checkMedia(length_ >= 128 && length_ <= (1ull << 31));
     file_.seekg(0);
     std::uint64_t bytes;
-    std::string magic, name, version;
-    record(magic, name, version, bytes);
-    checkMedia(magic == "QCUTAE1" && name == id && bytes == length_ && file_.tellg() == 128 &&
+    std::string magic, version;
+    record(magic, preset_, version, bytes);
+    checkMedia(magic == "QCUTAE1" && preset_ == id && bytes == length_ && file_.tellg() == 128 &&
                version.size() == 32 && version.find_first_not_of("0123456789abcdef") == version.npos);
   }
+
+  std::string_view preset() const { return preset_; }
 
   Texture readTexture() {
     const auto width = readUint(), height = readUint(), count = readUint();

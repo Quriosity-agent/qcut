@@ -1,3 +1,5 @@
+export const JIANYING_FONT_LAB_INSTALL_CHANNEL =
+	"jianying-font-lab:install-private-pack";
 export const JIANYING_FONT_LAB_LIST_CHANNEL = "jianying-font-lab:list";
 export const JIANYING_FONT_LAB_LOAD_CHANNEL = "jianying-font-lab:load";
 export const JIANYING_FONT_LAB_INSPECT_CHANNEL = "jianying-font-lab:inspect";
@@ -27,7 +29,12 @@ export interface JianyingFontLabListRequest {
 	refresh?: boolean;
 }
 
+export type JianyingFontLabInstallResult =
+	| { ok: true; tag: string; count: number; downloaded: boolean }
+	| { ok: false; reason: "access" | "offline" | "storage" | "verification" };
+
 export interface JianyingFontLabListResult {
+	privatePack?: { count: number; bytes: number; cached: boolean };
 	count: number;
 	fonts: JianyingFontLabFontSummary[];
 	rootCount: number;
@@ -65,6 +72,7 @@ export interface JianyingFontLabInspectResult {
 }
 
 export interface JianyingFontLabAPI {
+	installPrivatePack?: () => Promise<JianyingFontLabInstallResult>;
 	list: (
 		request?: JianyingFontLabListRequest
 	) => Promise<JianyingFontLabListResult>;

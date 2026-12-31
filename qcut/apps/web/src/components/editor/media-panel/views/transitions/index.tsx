@@ -19,6 +19,8 @@ import {
 	filterTransitionPresets,
 	getClipTransitionPresetConfig,
 	transitionPresets,
+	getTransitionPresetById,
+	withDesktopDefaults,
 	type ClipTransitionPresetConfig,
 	type TransitionCategory,
 	type TransitionPreset,
@@ -76,10 +78,10 @@ function resolvePresetResource({
 			state: {
 				available,
 				progress: available ? 1 : 0,
-				status: localRuntimeChecking
-					? ("checking-local" as const)
-					: available
-						? ("ready" as const)
+				status: available
+					? ("ready" as const)
+					: localRuntimeChecking
+						? ("checking-local" as const)
 						: ("local-unavailable" as const),
 			},
 		};
@@ -137,7 +139,6 @@ export function TransitionsView() {
 	);
 	const toggleFavorite = useAssetLibraryStore((state) => state.toggleFavorite);
 	const online = useOnlineStatus();
-	const jianyingRuntime = useJianyingTransitionRuntime();
 	const favoriteIds = useMemo(
 		() =>
 			new Set(
@@ -157,6 +158,22 @@ export function TransitionsView() {
 			group: jianyingGroup,
 		});
 	}, [category, favoriteIds, jianyingGroup, labSource, query]);
+	const needsLocalCatalog = useMemo(
+		() =>
+			category === "lab" ||
+			visiblePresets.some(({ backend }) => backend === "jianying-local") ||
+			tracks.some((track) =>
+				track.transitions?.some(
+					({ engine, presetId }) =>
+						engine === "jianying-local" ||
+						(!engine && presetId.startsWith("jianying-local-"))
+				)
+			),
+		[category, visiblePresets, tracks]
+	);
+	const jianyingRuntime = useJianyingTransitionRuntime({
+		enabled: needsLocalCatalog,
+	});
 	const selectedPreset =
 		visiblePresets.find((preset) => preset.id === selectedPresetId) ??
 		visiblePresets[0];
@@ -228,16 +245,18 @@ export function TransitionsView() {
 				mediaItem: fromMedia,
 			}),
 			maxDuration: applyState.maxDuration,
-			presets: transitionPresets.filter((preset) => {
-				if (!getClipTransitionPresetConfig({ preset })) return false;
-				return resolvePresetResource({
-					preset,
-					runtimeByAssetKey,
-					online,
-					localRuntimeChecking: jianyingRuntime.checking,
-					localAvailableIds: jianyingRuntime.availableIds,
-				}).state.available;
-			}),
+			presets: transitionPresets
+				.filter((preset) => {
+					if (!getClipTransitionPresetConfig({ preset })) return false;
+					return resolvePresetResource({
+						preset,
+						runtimeByAssetKey,
+						online,
+						localRuntimeChecking: jianyingRuntime.checking,
+						localAvailableIds: jianyingRuntime.availableIds,
+					}).state.available;
+				})
+				.map((preset) => withDesktopDefaults({ preset })),
 			toDuration: getTimelineElementDuration({ element: toElement, fps }),
 			toName: buildTransitionContentText({
 				fallbackName: toElement.name,
@@ -315,12 +334,17 @@ export function TransitionsView() {
 			return;
 		}
 
+		setSelectedPresetId(preset.id);
 		toast.success(`已应用${preset.localizedName}。`);
 	};
 
 	const handleDownload = async ({ preset }: { preset: TransitionPreset }) => {
 		if (preset.backend === "jianying-local") {
 			const status = await jianyingRuntime.refresh();
+			if (status?.independentIds?.includes(preset.id)) {
+				toast.success(`${preset.localizedName} 已可通过 QCut 独立渲染。`);
+				return;
+			}
 			if (
 				status?.transitions.some(
 					(item) => item.id === preset.id && item.available
@@ -482,12 +506,11 @@ export function TransitionsView() {
 							</div>
 							<div className="flex gap-1.5 overflow-x-auto pb-0.5">
 								{recommendations.map((recommendation) => {
-									const preset = transitionPresets.find(
-										(candidate) => candidate.id === recommendation.presetId
-									);
+									const preset = getTransitionPresetById({
+										presetId: recommendation.presetId,
+									});
 									if (!preset) return null;
 									const applyRecommendation = () => {
-										setSelectedPresetId(preset.id);
 										handleApply({
 											duration: recommendation.duration,
 											preset,

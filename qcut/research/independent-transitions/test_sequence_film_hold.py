@@ -40,6 +40,21 @@ class FilmHoldTests(MediaFixture):
         self.assertEqual(frames[36][2] - frames[36][0], 190)
         self.assertEqual(frames[39], B)
 
+    def test_short_cut_skips_capture_while_longer_cut_latches_a(self):
+        self.pack()
+        for count in (12, 15):
+            with self.subTest(count=count):
+                frame = self.render("seq-unit", n=count)[1]
+                self.assertEqual(frame, (0, 0, 0, 255))
+        self.assertEqual(self.render("seq-unit", n=16)[1], A)
+
+    def test_film_is_opaque_before_grain_even_over_translucent_inputs(self):
+        self.pack()
+        frames = self.render("seq-unit", n=41, colors=((5, 15, 30, 64), (85, 75, 40, 128)))
+        self.assertEqual(frames[3][3], 255)
+        self.assertGreaterEqual(frames[32][3], 236)
+        self.assertEqual(frames[39][3], 255)
+
     def test_capture_closes_after_third_frame_on_41_frame_clock(self):
         self.pack()
         left, right, out = (self.root / n for n in ("left", "right", "result"))

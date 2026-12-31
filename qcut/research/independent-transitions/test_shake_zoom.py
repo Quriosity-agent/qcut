@@ -49,6 +49,24 @@ PROBE = r"""
   assert(output == a);
   effect.render(a, b, output, .45);
   assert(output == blend);
+
+  // At the opacity midpoint, a float timeline picks the neighboring inverse-curve bucket.
+  for (unsigned i = 0; i < width * height; ++i) {
+    a[4 * i] = b[4 * i] = (i % 2) * 255;
+    a[4 * i + 1] = 255;
+    b[4 * i + 1] = 0;
+    a[4 * i + 3] = b[4 * i + 3] = 255;
+  }
+  effect.render(a, b, output, 54. / 120.);
+  for (unsigned i = 0; i < width * height; ++i) {
+    assert(output[4 * i + 1] == 127);
+    assert(output[4 * i + 3] == 255);
+  }
+  assert(std::abs(int(output[4 * 7]) - 122) <= 1);
+  const Frame pulse = output;
+  effect.render(a, b, output, 19. / 50.);
+  effect.render(a, b, output, 45. / 100.);
+  assert(output == pulse);
 """
 
 

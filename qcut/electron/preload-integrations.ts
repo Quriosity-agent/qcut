@@ -14,6 +14,7 @@ import type {
 	MediaImportOptions,
 	MediaImportResult,
 } from "./preload-types.js";
+import type { StickerLabReleaseProgress } from "./preload-types/api-types/sticker-lab-api.js";
 import type {
 	MediaFile,
 	ClaudeTimeline,
@@ -208,6 +209,24 @@ export function createStickerLabAPI(): NonNullable<ElectronAPI["stickerLab"]> {
 				stickerId,
 				...(resourceName === undefined ? {} : { resourceName }),
 			}),
+		release: {
+			isConfigured: () => ipcRenderer.invoke("sticker-lab:release-status"),
+			open: () => ipcRenderer.invoke("sticker-lab:release-open"),
+			listItems: ({ categoryId }) =>
+				ipcRenderer.invoke("sticker-lab:release-items", { categoryId }),
+			download: ({ itemId }) =>
+				ipcRenderer.invoke("sticker-lab:release-download", { itemId }),
+			onProgress: (callback) => {
+				const handler = (
+					_event: IpcRendererEvent,
+					progress: StickerLabReleaseProgress
+				) => callback(progress);
+				ipcRenderer.on("sticker-lab:release-progress", handler);
+				return () => {
+					ipcRenderer.removeListener("sticker-lab:release-progress", handler);
+				};
+			},
+		},
 	};
 }
 

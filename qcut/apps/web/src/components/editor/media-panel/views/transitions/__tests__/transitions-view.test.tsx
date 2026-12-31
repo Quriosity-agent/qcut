@@ -15,9 +15,16 @@ import { useAssetLibraryStore } from "@/stores/asset-library-store";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type { MediaElement, TimelineTrack } from "@/types/timeline";
 import { JIANYING_TRANSITIONS } from "../../../../../../../../../electron/jianying-transition/jianying-transition-catalog";
+import {
+	INDEPENDENT_TRANSITIONS,
+	syncRendererMediaPresets,
+} from "../../../../../../../../../electron/native-pipeline/transitions/independent-presets";
 import { TransitionsView } from "../index";
 import { getTransitionPresetById } from "../transition-presets";
 
+const originalNativeIds = INDEPENDENT_TRANSITIONS.map(
+	({ nativeId }) => nativeId
+);
 const previewFixtures = vi.hoisted(() => ({
 	realPresetIds: new Set<string>(),
 	visiblePresetIds: new Set<string>(),
@@ -202,6 +209,7 @@ function installReadyJianyingRuntime() {
 		writable: true,
 		value: {
 			...window.electronAPI,
+			platform: "darwin",
 			jianyingTransitions,
 		} as NonNullable<typeof window.electronAPI>,
 	});
@@ -231,6 +239,7 @@ describe("TransitionsView", () => {
 	});
 
 	afterEach(() => {
+		syncRendererMediaPresets({ nativeIds: originalNativeIds });
 		clearAutoSaveTimer();
 		vi.unstubAllGlobals();
 		vi.clearAllMocks();
@@ -335,6 +344,59 @@ describe("TransitionsView", () => {
 		}
 	});
 
+	it.each([
+		{ id: "move-left", title: "左移", duration: 1 },
+		{ id: "move-right", title: "右移", duration: 1 },
+		{ id: "page-flip", title: "翻页", duration: 0.5 },
+		{ id: "fold-unfold", title: "对折展开", duration: 2 },
+		{ id: "circle-expand", title: "圆形遮罩 II", duration: 1 },
+		{
+			id: "zoom-blur",
+			title: "变焦模糊",
+			nativeId: "jianying-local-7631878526341319979",
+			duration: 2,
+		},
+		{ id: "zoom-blur", title: "变焦模糊", duration: 0.55 },
+		{
+			id: "blinds-sweep",
+			title: "百叶窗",
+			nativeId: "jianying-local-blinds",
+			duration: 0.5,
+		},
+		{ id: "blinds-sweep", title: "百叶窗", duration: 0.6 },
+	])("applies $title at $duration seconds without probing the native catalog", async ({
+		id,
+		title,
+		duration,
+		nativeId,
+	}) => {
+		syncRendererMediaPresets({ nativeIds: nativeId ? [nativeId] : [] });
+		const restoreRuntime = installReadyJianyingRuntime();
+		previewFixtures.visiblePresetIds.add(id);
+		selectAdjacentClips();
+		try {
+			const inspect = window.electronAPI?.jianyingTransitions?.inspect;
+			render(<TransitionsView />);
+			const card = screen.getByTestId(`transition-card-${id}`);
+			fireEvent.click(
+				within(card).getByRole("button", { name: `应用${title}` })
+			);
+			expect(card).toHaveAttribute("aria-pressed", "true");
+			const track = useTimelineStore
+				.getState()
+				.tracks.find((entry) => entry.id === "track-1");
+			expect(track?.transitions).toMatchObject([
+				{ presetId: id, engine: "qcut", duration },
+			]);
+			expect(track?.transitions?.[0]?.packageHash).toBeUndefined();
+			expect(inspect).not.toHaveBeenCalled();
+			selectCategory({ name: "转场实验室" });
+			await waitFor(() => expect(inspect).toHaveBeenCalledTimes(1));
+		} finally {
+			restoreRuntime();
+		}
+	});
+
 	it("keeps local Jianying transitions in the lab with accurate source counts", async () => {
 		const restoreRuntime = installReadyJianyingRuntime();
 		// Model a finite viewport; the source counts still use the full catalog.
@@ -415,11 +477,11 @@ describe("TransitionsView", () => {
 				screen.queryByTestId("transition-card-jianying-local-3d-space")
 			).not.toBeInTheDocument();
 
-			fireEvent.click(
-				within(
-					screen.getByTestId("transition-card-jianying-local-heart")
-				).getByRole("button", { name: "应用爱心" })
-			);
+			const apply = within(
+				screen.getByTestId("transition-card-jianying-local-heart")
+			).getByRole("button", { name: "应用爱心" });
+			await waitFor(() => expect(apply).toBeEnabled());
+			fireEvent.click(apply);
 			const transition = useTimelineStore
 				.getState()
 				.tracks.find((track) => track.id === "track-1")

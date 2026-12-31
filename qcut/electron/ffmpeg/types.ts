@@ -5,6 +5,7 @@
  * Extracted for reuse across modules and renderer process typings.
  */
 
+import type { ClipTransition } from "@qcut/editor-core";
 import type { AudioSettings } from "./audio-settings";
 import type { VideoColorSettings } from "./color-settings";
 
@@ -244,63 +245,10 @@ export interface EffectDistortionSource {
 	ymapInputIndex?: number;
 }
 
-export interface VideoTransition {
-	id: string;
+export interface VideoTransition extends ClipTransition {
 	trackId: string;
-	fromElementId: string;
-	toElementId: string;
-	presetId: string;
-	engine?: "qcut" | "jianying-local";
-	packageHash?: string;
-	type:
-		| "dissolve"
-		| "fade-black"
-		| "fade-white"
-		| "slide"
-		| "wipe"
-		| "push"
-		| "zoom-blur"
-		| "zoom-in-blur"
-		| "whip-pan"
-		| "flash"
-		| "light-leak"
-		| "rgb-glitch"
-		| "shake"
-		| "motion-blur"
-		| "pixelate"
-		| "water-ripple"
-		| "particle-dissolve"
-		| "glass-refraction"
-		| "page-flip"
-		| "texture-mask"
-		| "lens-flare"
-		| "vortex"
-		| "shockwave"
-		| "cube"
-		| "color-swipe";
-	direction?: "left" | "right" | "up" | "down";
-	easing: "linear" | "easeInOut" | "easeInOutQuint";
-	duration: number;
-	tuning?: {
-		tint?: string;
-		intensity?: number;
-		frequency?: number;
-	};
-	maskShape?:
-		| "circle"
-		| "clock"
-		| "blinds"
-		| "cross"
-		| "triptych"
-		| "arrow"
-		| "heart"
-		| "star"
-		| "ink"
-		| "cloud"
-		| "fog"
-		| "drip"
-		| "curtain"
-		| "diagonal";
+	portableTimingOnly?: true;
+	type: Exclude<ClipTransition["type"], "shader">;
 }
 
 export interface VideoMask {

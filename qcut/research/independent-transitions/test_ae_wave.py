@@ -38,6 +38,14 @@ void checkDisplacement() {
   assert(center[0] == 2 && center[1] == 2);
   const auto corner = displace(portrait, pixels, map, 3.5f, .5f, .5f, .5f);
   assert(corner[0] == 2 && corner[1] == 1);
+
+  // Both axes land halfway between texels, with ties toward mid-gray.
+  const Sampler square(2, 2);
+  const Frame checker{0, 129, 254, 255, 1, 130, 255, 255,
+                      1, 130, 255, 255, 0, 129, 254, 255};
+  const Color expected{1, 129, 254, 255};
+  assert(displace(square, checker, map, .5f, .5f, .25f, 0) == expected);
+  assert(displace(square, checker, map, .5f, .5f, 0, -.25f) == expected);
 }
 
 void checkCompositing() {

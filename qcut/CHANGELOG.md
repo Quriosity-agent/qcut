@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.31.1] - 2026-12-30
+
+### Fixed
+
+- On Mac, 16 standard transitions now use the matching Transition Lab renderer at their default settings. Preview and export keep custom settings when you edit a preset. Three presets need Metal support and three need locally installed media. (#577)
+- Page turns, dissolves and animated masks now follow the reference timing more closely. Improved antialiasing reduces bright edges on translucent cards. QCut refreshes affected cached previews automatically. (#577)
+
+## [2026.12.29.3] - 2026-12-29
+
+### Added
+
+- Install and verify 147 private font files from Font Lab or with `qcut text-lab install-fonts`. The first download requires access to the private font repository. The editor and CLI share the same local cache, so you can use installed fonts offline. Search them with `qcut text-lab fonts --query "黑体"`. (#575)
+
+### Fixed
+
+- Automatic exports now load private fonts used by visible text before rendering. When the preview canvas can render the whole edit, exported titles keep the same glyphs as the preview. Missing fonts are reported before encoding. (#575)
+- Font Lab distinguishes a permissions error from a missing offline font pack. Reopening the panel after a failed check refreshes the list of readable fonts. (#575)
+
+## [2026.12.29.2] - 2026-12-29
+
+### Added
+
+- Choose **21:9** in the preview ratio menu or use `qcut editor project update-settings --ratio 21:9` (also accepts `7:3`). The new 2520 x 1080 preset keeps ultrawide footage such as 1470 x 630 at its exact ratio. The 2.35:1 preset remains available separately. (#573)
+
+### Fixed
+
+- Timeline batches that identify clips by media ID now use the file name from the media library instead of labeling each clip "Media". Explicit clip names and source names still take precedence. (#573)
+
 ## [2026.12.29.1] - 2026-12-28
 
 ### Added

@@ -37,13 +37,15 @@ class SequenceFilms {
   }
 
  public:
-  static Color tint(const Sampler& cube, Pixels data, Color c, float blend) {
+  static Color tint(const Sampler& cube, Pixels data, Color c, float blend, bool rgba8 = false) {
     const float blue = c[2] * (63.f / 255);
     const auto slice = [&](int level) {
       const auto offset = [](int tile, float value) {
         return tile * 64 + .5f + std::nearbyint(value * (63.f * 256 / 255)) / 256;
       };
-      return cube.sampleXY(data, offset(level % 8, c[0]), offset(level / 8, c[1]));
+      const auto color = cube.sampleXY(data, offset(level % 8, c[0]), offset(level / 8, c[1]));
+      // RGBA8 lookup textures round each slice before interpolation along blue.
+      return rgba8 ? sequence::texel(color) : color;
     };
     const auto color = mixColor(slice(int(blue)), slice(int(std::ceil(blue))), blue - int(blue));
     return mixColor(c, color, blend);
@@ -72,11 +74,14 @@ class SequenceFilms {
       }
       const auto base = readColor(b, k);
       if (tx < 0 || tx > size.width || ty < 0 || ty > size.height) return base;
-      const float amount = size.sampleXY(mask, tx, ty)[3] / 255;
-      auto result = mixColor(tint(lut_->size, lookup, base, strength),
-                             tint(lut_->size, lookup, readColor(a, k), strength), amount);
-      const auto fg = size.sampleXY(color, tx, ty);
-      for (int j = 0; j < 3; ++j) result[j] += (1 - result[j] / 255) * fg[j] * fg[3] / 255;
+      const float amount = sequence::filtered(size.sampleXY(mask, tx, ty)[3]);
+      const auto grade = [&](Color c) { return tint(lut_->size, lookup, c, strength, true); };
+      auto result = mixColor(grade(base), grade(readColor(a, k)), amount);
+      const auto fg = sequence::texel(size.sampleXY(color, tx, ty));
+      for (int j = 0; j < 3; ++j) {
+        const float light = (fg[j] / 255) * (fg[3] / 255);
+        result[j] = sequence::toByte(1 - (1 - result[j] / 255) * (1 - light));
+      }
       result[3] = 255;
       return result;
     });
@@ -129,8 +134,12 @@ class SequenceFilms {
       const auto ty = sequencePixel(y, h, size.height, sy);
       auto fg = size.sampleXY(data, tx, ty);
       const auto base = readColor(backing, k);
-      if (mode_ == Mode::Fog) return composite(base, mixColor(base, readColor(b, k), fg[0] / 255));
-      if (mode_ == Mode::Snow) return composite(base, ae::normal(base, fg));
+      if (mode_ == Mode::Fog || mode_ == Mode::Snow) {
+        fg = sequence::texel(fg);
+        const auto effect = mode_ == Mode::Fog ? mixColor(base, readColor(b, k), fg[0] / 255)
+                                               : ae::normal(base, fg);
+        return composite(base, sequence::toBytes(effect));
+      }
       if (mode_ == Mode::Camera) {
         auto result = lens.sample(image, x, y);
         // The lens's startup draw still uses the plate's premultiplied color.

@@ -99,13 +99,167 @@ export function installedMediaIds() {
 	);
 }
 
+// Both preview caches also store built-in effects with unchanged package hashes.
+const hostPreviewVersions = new Map([
+	["window-surround", "projected-panels-v1"],
+	["camera-crane", "folded-panels-v1"],
+	["camera-orbit", "coplanar-depth-v1"],
+	["spiral-push", "precise-angle-v1"],
+	["dissolve", "normalized-dissolve-v1"],
+	["overlay", "additive-contrast-v1"],
+	["stage-open", "stage-projection-v1"],
+	["move-left", "backed-push-v3"],
+	["move-right", "backed-push-v3"],
+	["move-up", "measured-seam-v2"],
+	["move-down", "measured-seam-v2"],
+	["radial-zoom", "radial-phase-v1"],
+	["page-turn", "raster-curl-v2"],
+	["shake-zoom", "shutter-order-v1"],
+	["circle-mask-in", "iris-coverage-v1"],
+	["book-unfold", "hinge-depth-v2"],
+	["camera-rebuild", "orbit-depth-v2"],
+	["camera-collapse", "grid-depth-v1"],
+	["camera-voxel", "grid-depth-v1"],
+	["camera-saw-glitch", "face-coverage-v2"],
+	["camera-tunnel", "clipped-tiles-v1"],
+	["camera-flash-fall", "filtered-grain-v1"],
+	["camera-poly-cube", "prism-light-v3"],
+	["camera-panel-slice", "filtered-mix-v1"],
+	["camera-space-collage", "filtered-mix-v1"],
+	["camera-ripple", "displacement-noise-v1"],
+	["camera-pivot", "snapped-mix-v1"],
+	["camera-blinds", "snapped-mix-v1"],
+	["camera-slices", "snapped-mix-v1"],
+	["camera-fly", "snapped-mix-v1"],
+	["camera-steps", "snapped-mix-v1"],
+	["camera-shutters", "raster-depth-v1"],
+	["soft-memory", "streak-sampling-v1"],
+	["wave-slide-right", "streak-sampling-v2"],
+	["pearl-blur", "aperture-sampling-v1"],
+	["sticky-note", "paper-sampling-v1"],
+	["horizontal-lines", "scan-rounding-v1"],
+	["vertical-lines", "scan-rounding-v1"],
+	["glitch", "scan-rounding-v1"],
+	["light-rays", "filtered-light-v1"],
+	["strong-rays", "displaced-edge-v1"],
+	["lua-grand-disc", "spin-sampling-v1"],
+	["exposure-white", "normalized-flash-v1"],
+	["flash-white", "normalized-flash-v1"],
+	["flash-black", "normalized-flash-v1"],
+	["wave-light", "shake-offset-v1"],
+	["diagonal-scan", "dot-rounding-v1"],
+	["flash-strips", "strip-coverage-v1"],
+	["forward-cards", "straight-fxaa-v2"],
+	["card-trail", "tilted-extent-v1"],
+]);
+
+for (const id of [
+	"sweep-left",
+	"sweep-right",
+	"sweep-up",
+	"sweep-down",
+	"sweep-up-left",
+	"sweep-up-right",
+	"sweep-down-left",
+	"sweep-down-right",
+	"spin-ccw",
+	"spin-cw",
+	"zoom-forward",
+]) {
+	hostPreviewVersions.set(id, "motion-pass-v1");
+}
+
+const filteredSequenceModes = new Set([
+	"overlay",
+	"alpha",
+	"straight",
+	"straight-wide",
+	"matte",
+	"flipped",
+	"screen",
+	"film",
+	"flare",
+	"add",
+	"sweep",
+	"black-tiles",
+	"compare",
+	"doodle-zoom",
+	"entry",
+	"film-hold",
+	"fire-center",
+	"fire-side",
+	"fire-up",
+	"flow-light",
+	"fog",
+	"matte-add",
+	"matte-over",
+	"paper-pull",
+	"snow-glitch",
+	"snow-slide",
+	"tv-blocks",
+	"tv-lines",
+	"convergence",
+]);
+
+const mediaPreviewVersions = new Map<string, string>();
+for (const { id, mode } of sequences) {
+	if (filteredSequenceModes.has(mode ?? "overlay"))
+		mediaPreviewVersions.set(id, "filtered-plate-v1");
+}
+
+const filteredGraphOps = new Set([
+	"fixed-radial-prism",
+	"radial-prism",
+	"comic-sheet",
+	"analog-signal",
+	"signal-filter",
+	"hue-signal",
+	"wave",
+	"displace",
+]);
+
+function isSplitPlate(layer: object) {
+	return "crop" in layer && layer.crop === "split";
+}
+
+for (const { id, graph, layers } of recipes) {
+	if (graph?.some(({ op }) => op === "gaussian-blur"))
+		mediaPreviewVersions.set(id, "gaussian-grid-v1");
+	if (graph?.some(({ op }) => op === "split-slide"))
+		mediaPreviewVersions.set(id, "slide-chain-v1");
+	if (
+		layers?.some(
+			(layer) => "filter" in layer && layer.filter?.kind === "sharpen"
+		) ||
+		graph?.some(({ op }) => filteredGraphOps.has(op))
+	)
+		mediaPreviewVersions.set(id, "filtered-composite-v1");
+	if (
+		layers?.some(isSplitPlate) ||
+		graph?.some((node) => "layers" in node && node.layers?.some(isSplitPlate))
+	)
+		mediaPreviewVersions.set(id, "split-plate-v1");
+}
+
+for (const id of [
+	"ae-instant-camera",
+	"ae-flipping-flash",
+	"ae-trending-stickers",
+]) {
+	mediaPreviewVersions.set(id, "window-path-v1");
+}
+
+mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
+mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v1");
+mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v1");
+mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v2");
+mediaPreviewVersions.set("ae-swipe-open", "window-extent-v1");
+
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
-	// Both preview caches also store built-in effects with unchanged package hashes.
-	if (id === "window-surround") return [id, "projected-panels-v1"];
-	if (id === "camera-crane") return [id, "folded-panels-v1"];
-	if (id === "camera-orbit") return [id, "coplanar-depth-v1"];
-	if (id === "spiral-push") return [id, "precise-angle-v1"];
-	if (!id || !MEDIA_VERSIONS.some(([preset]) => preset === id)) return id;
+	if (!id) return id;
+	const version = hostPreviewVersions.get(id);
+	if (version) return [id, version];
+	if (!MEDIA_VERSIONS.some(([preset]) => preset === id)) return id;
 	const directory = mediaDirectory();
 	if (!directory) return id;
 	const { fs, mediaPath } = directory;
@@ -114,7 +268,7 @@ export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	const stats = fs.lstatSync(file, { bigint: true });
 	return [
 		id,
-		"rgba8-q4-texel",
+		mediaPreviewVersions.get(id) ?? "rgba8-q4-texel",
 		String(stats.dev),
 		String(stats.ino),
 		String(stats.size),

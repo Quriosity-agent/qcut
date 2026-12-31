@@ -31,6 +31,45 @@ class BroadcastTests(MediaFixture):
         self.assertNotEqual(frames[28][1], 91)
         self.assertNotEqual(frames[1], A)
 
+    def test_lines_uses_scanline_phase_and_normalized_yuv(self):
+        self.configure("tv-lines", 15)
+        for number in (0, *range(2, 16)):
+            self.plate(f"AmazingFeature/seq/11/11_{number:05d}.png", A)
+        self.build()
+        source = np.full((32, 320, 4), (0, 0, 0, 255), dtype=np.uint8)
+        source[:, 1::2, :3] = 255
+        source[0, 0, :3] = 35
+        frames = self.render_frames(source, source, preset="seq-unit", n=40)
+        # The first row samples the clamped border. Red lands just above 10.5.
+        self.assertEqual(tuple(frames[1, 0, 2]), (11, 10, 11, 255))
+        # Row 23 resolves the two scanline phases onto adjacent vertical stripes.
+        self.assertEqual(tuple(frames[1, 23, 34]), (40, 40, 40, 255))
+        self.assertEqual(tuple(frames[1, 23, 35]), (215, 215, 215, 255))
+
+    def test_lines_half_alpha_plate_uses_left_backing_after_cut(self):
+        self.configure("tv-lines", 15)
+        for number in (0, *range(2, 16)):
+            self.plate(f"AmazingFeature/seq/11/11_{number:05d}.png", (0, 0, 255, 128))
+        self.build()
+        frames = self.render("seq-unit", n=11)
+        self.assertEqual(frames[4], (90, 10, 64, 255))
+        self.assertEqual(frames[6], frames[4])
+
+    def test_blocks_crop_rounds_before_second_sample(self):
+        from PIL import Image
+
+        self.configure("tv-blocks", 1)
+        rows = np.empty((300, 480, 4), dtype=np.uint8)
+        rows[::2] = (0, 1, 247, 255)
+        rows[1::2] = (1, 2, 248, 255)
+        wide = self.plate("AmazingFeature/seq/12/11_00005.png", A)
+        Image.fromarray(rows).save(wide)
+        self.plate("AmazingFeature/seq/12/22_00004.png", B, (295, 480))
+        self.build()
+        # The 295-row crop samples halfway between source rows.
+        frame = self.render("seq-unit", n=3, width=16, height=9)[1]
+        self.assertEqual(frame, (1, 2, 247, 255))
+
     def test_blocks_crop_and_restore_original_source(self):
         self.configure("tv-blocks", 1)
         wide, tall = (54, 161, 45, 255), (87, 40, 135, 255)

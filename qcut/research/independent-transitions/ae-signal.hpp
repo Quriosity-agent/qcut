@@ -6,6 +6,7 @@
 #include "ae-animated-value.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -28,7 +29,7 @@ class SignalFilter {
     const auto slice = [&](int index) {
       const float x = 64 * (index % 8) + .5f + color[0] * (63.f / 255);
       const float y = 64 * (index / 8) + .5f + color[1] * (63.f / 255);
-      return texture(Sampler(512, 512), table_, {x / 512, y / 512});
+      return rgba8::sampleBytesXY(Sampler(512, 512), table_, x, y);
     };
     const auto mapped = mixColor(slice(low), slice(std::min(63, low + 1)), z - low);
     // The analog path clamps RGB to alpha only after its final dispersion pass.

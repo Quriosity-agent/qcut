@@ -1,4 +1,5 @@
 /** Shared type definitions for Claude Code Integration API. */
+import type { ClipTransitionTuningKeyframes } from "@qcut/editor-core";
 import type { JianyingTextRuntimeReference } from "../jianying-text-runtime/jianying-text-runtime-contract.js";
 import type { StickerLabRestrictedMediaMetadata } from "./sticker-lab-media-metadata.js";
 import type {
@@ -158,6 +159,7 @@ export interface ClaudeTransition {
 	direction?: "left" | "right" | "up" | "down";
 	easing?: "linear" | "easeInOut" | "easeInOutQuint";
 	tuning?: Record<string, unknown>;
+	tuningKeyframes?: ClipTransitionTuningKeyframes;
 	maskShape?: string;
 }
 

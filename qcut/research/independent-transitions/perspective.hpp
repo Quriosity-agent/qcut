@@ -1,11 +1,14 @@
 #pragma once
 
+#include <bit>
 #include <cstdint>
 #include <numbers>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "ae-layers.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::depth {
 
@@ -16,8 +19,10 @@ struct Vec {
   Vec operator-(Vec p) const { return {x - p.x, y - p.y, z - p.z}; }
   Vec operator*(float m) const { return {x * m, y * m, z * m}; }
   float dot(Vec p) const { return x * p.x + y * p.y + z * p.z; }
+  // Rounds like clang's default contraction of dot() on ARM, whatever the compiler flags.
+  float fusedDot(Vec p) const { return std::fma(z, p.z, std::fma(x, p.x, y * p.y)); }
   Vec cross(Vec p) const { return {y * p.z - z * p.y, z * p.x - x * p.z, x * p.y - y * p.x}; }
-  Vec unit() const { return *this * (1 / std::sqrt(dot(*this))); }
+  Vec unit() const { return *this * (1 / std::sqrt(fusedDot(*this))); }
   Vec yaw(float a) const {
     const float c = std::cos(a), s = std::sin(a);
     return {x * c + z * s, y, z * c - x * s};
@@ -51,6 +56,10 @@ struct Face {
   std::array<Vec, 2> gradient{};
   Vec diagonal{};
   std::array<Vec, 2> origin{};
+  // For each triangle: 1/w, u/w, v/w and depth, linear in the snapped screen position.
+  using Plane = std::array<double, 3>;
+  std::array<std::array<Plane, 4>, 2> planes{};
+  Plane seam{};
 };
 
 enum class DepthTest { Less, LessEqual };
@@ -64,8 +73,14 @@ class Scene {
   DepthTest test_;
   float clearAlpha_;
   Vec eye_, right_, up_, forward_;
+  bool snappedFilteredMix_ = false, rasterDepth_ = false;
+  // Half axes and center, as seen from the eye.
+  using Model = std::array<Vec, 4>;
+  std::optional<Model> box_;
 
  public:
+  static constexpr float halfFov = 53.1f * pi / 360;
+
   explicit Scene(Vec eye, bool straight = false, bool multi = false)
       : Scene(eye, straight ? Composite::Straight : Composite::Premultiplied, 255, multi) {}
   Scene(Vec eye, Composite composite, float clearAlpha = 255, bool multi = false,
@@ -73,11 +88,10 @@ class Scene {
       : limit_(limit), composite_(composite), multi_(multi), test_(test),
         clearAlpha_(clearAlpha), eye_(eye) {
     faces_.reserve(limit_);
-    constexpr float half = 53.1f * pi / 360;
     forward_ = eye.unit() * -1;
     right_ = forward_.cross(Y).unit();
-    up_ = right_.cross(forward_) * std::tan(half);
-    right_ = right_ * std::tan(half);
+    up_ = right_.cross(forward_) * std::tan(halfFov);
+    right_ = right_ * std::tan(halfFov);
   }
   void add(Pixels pixels, Vec center, Vec horizontal, Vec vertical, float width = 1,
            float offset = 0, float gain = 1, bool doubleSided = false, float height = 1,
@@ -106,20 +120,78 @@ class Scene {
   }
 
  private:
+  struct Projected {
+    std::int64_t x, y;
+    bool operator==(const Projected&) const = default;
+  };
+  // The rasteriser interpolates between the snapped vertices, not the exact ones.
+  // The quad splits along its diagonal from the top right to the bottom left.
+  static void interpolate(Face& face, const std::array<Projected, 4>& verts,
+                          const std::array<double, 4>& weight, const std::array<float, 4>& depth) {
+    std::array<bool, 2> kept{};
+    for (int t = 0; t < 2; ++t) {
+      const int k[] = {2 * t + 1, (2 * t + 2) & 3, 3 - 2 * t};
+      const auto o = verts[k[0]], p = verts[k[1]], q = verts[k[2]];
+      const auto px = p.x - o.x, py = p.y - o.y, qx = q.x - o.x, qy = q.y - o.y;
+      const auto area = px * qy - qx * py;
+      kept[t] = face.back ? area < 0 : area > 0;
+      if (!kept[t]) continue;
+      for (int m = 0; m < 4; ++m) {
+        auto value = [&](int i) {
+          if (m == 3) return double(depth[i]);
+          return (m == 0 || (m == 1 ? i == 1 || i == 2 : i >= 2)) * weight[i];
+        };
+        const double base = value(k[0]), dp = value(k[1]) - base, dq = value(k[2]) - base;
+        const double x = (dp * qy - dq * py) / area, y = (dq * px - dp * qx) / area;
+        face.planes[t][m] = {x, y, base - x * o.x - y * o.y};
+      }
+    }
+    // Snapping can fold or flatten one triangle of a nearly edge-on quad. Every covered
+    // pixel then lies in the other, so 1/w always stays between the vertex values.
+    if (!kept[0] && !kept[1]) return;
+    if (!kept[0]) face.planes[0] = face.planes[1];
+    if (!kept[1]) face.planes[1] = face.planes[0];
+    const double dx = verts[3].x - verts[1].x, dy = verts[3].y - verts[1].y;
+    const double side = (verts[2].x - verts[1].x) * dy > (verts[2].y - verts[1].y) * dx ? 1 : -1;
+    face.seam = {side * dy, -side * dx, side * (verts[1].y * dx - verts[1].x * dy)};
+  }
+
+  // Depth of a corner after the vertex stage: one combined matrix takes it from the model to
+  // OpenGL clip space, the shader moves z to Metal's range, and a rounded 1/w scales it. Every
+  // step rounds to float. All sides of a box get the same depth at a corner they share.
+  float cornerDepth(const Model& model, Vec ray) const {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+    constexpr float nearPlane = .1f, farPlane = 10000;
+    constexpr float scale = (farPlane + nearPlane) / (farPlane - nearPlane);
+    constexpr float offset = -2 * nearPlane * farPlane / (farPlane - nearPlane);
+    float w = forward_.fusedDot(model[3]), z = scale * w + offset;
+    for (int i = 0; i < 3; ++i) {
+      const float side = (ray - model[3]).dot(model[i]) < 0 ? -1 : 1;
+      const float step = side * forward_.fusedDot(model[i]);
+      w += step;
+      z += scale * step;
+    }
+    return (z + w) * .5f * (1 / w);
+  }
+
   // Quantize both endpoints before testing the edge. A bias on the horizontal
   // or vertical axis alone leaves cracks along shared, sloped silhouettes.
   void projectEdges(Face& face, Vec horizontal, Vec vertical, Vec rel) const {
-    struct Projected {
-      std::int64_t x, y;
-    };
     std::array<Projected, 4> verts{};
     std::array<Vec, 4> screen{};
+    std::array<double, 4> weight{};  // 1/w
+    std::array<float, 4> corner{};
     for (int i = 0; i < 4; ++i) {
       auto ray = horizontal * (i == 1 || i == 2 ? 1 : -1) + vertical * (i >= 2 ? -1 : 1) - rel;
-      const float distance = forward_.dot(ray);
+      const float distance = forward_.fusedDot(ray);
       if (distance < .1f) return;
-      const float x = ray.dot(right_) / (distance * right_.dot(right_));
-      const float y = ray.dot(up_) / (distance * up_.dot(up_));
+      weight[i] = 1. / distance;
+      if (rasterDepth_)
+        corner[i] = cornerDepth(box_.value_or(Model{horizontal, vertical, {}, rel * -1}), ray);
+      const float x = ray.fusedDot(right_) / (distance * right_.fusedDot(right_));
+      const float y = ray.fusedDot(up_) / (distance * up_.fusedDot(up_));
       // Near-clipped and extreme projections retain the ray test. This limit
       // keeps products of 8-bit subpixel coordinates within signed 64 bits.
       if (!(std::abs(x) <= 1024 && std::abs(y) <= 1024)) return;
@@ -127,6 +199,8 @@ class Scene {
       if (test_ == DepthTest::LessEqual)
         screen[i] = {float(verts[i].x), float(verts[i].y), depthValue(1 / distance)};
     }
+    // A quad that snaps to a single point has no edge to reject pixels. It keeps the ray test.
+    if (std::count(verts.begin(), verts.end(), verts[0]) == 4) return;
 
     // Parallel cube faces can differ by one depth bin across a single quad.
     // Fit depth in screen space after snapping, separately for each triangle.
@@ -148,6 +222,7 @@ class Scene {
       }
     }
 
+    if (snappedFilteredMix_) interpolate(face, verts, weight, corner);
     for (int i = 0; i < 4; ++i) {
       auto a = verts[i], b = verts[(i + 1) & 3];
       if (face.back) std::swap(a, b);
@@ -163,12 +238,14 @@ class Scene {
   void box(Pixels src, Vec origin, Vec dx, Vec dy, Vec dz, float width = 1, float offset = 0,
            float gain = 1) {
     const auto start = faces_.size();
+    box_ = {dx, dy, dz, origin - eye_};
     add(src, origin + dx, dz * -1, dy, width, offset, gain, true);
     add(src, origin - dx, dz, dy, width, offset, gain, true);
     add(src, origin - dy, dx, dz, width, offset, gain, true);
     add(src, origin + dy, dx, dz * -1, width, offset, gain, true);
     add(src, origin + dz, dx, dy, width, offset, gain, true);
     add(src, origin - dz, dx * -1, dy, width, offset, gain, true);
+    box_.reset();
     // At grazing incidence both surfaces of a thin solid may quantize to
     // identical depth. An exterior viewer only sees its front-facing surface.
     const auto relative = eye_ - origin;
@@ -177,10 +254,26 @@ class Scene {
       for (auto i = start; i < faces_.size(); ++i) faces_[i].closed = true;
   }
 
+  static Color sampleLinear(const Sampler& size, Pixels src, float x, float y) {
+    return size.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
+  }
+
   static Color sample(const Sampler& size, Pixels src, float x, float y) {
-    auto color = size.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
+    auto color = sampleLinear(size, src, x, y);
     for (auto& k : color) k = std::floor(k + (k < 128 ? 17.f : 15.f) / 32);
     return color;
+  }
+
+  // Opt in before adding the first face, to shade like the GPU. Faces then interpolate
+  // picture coordinates between their snapped vertices, and the material mixes filtered
+  // texels, which keep 1/16 byte. Only the store to the RGBA8 surface rounds.
+  void useSnappedFilteredMix() { snappedFilteredMix_ = true; }
+  // Opt in as well, to hide surfaces like the GPU: with its rounding of depth, and with the
+  // rear sides of closed boxes in the depth test. Where two sides meet or cross within one
+  // step of depth, the rounding decides which one shows, sometimes for a whole pixel column.
+  void useRasterDepth() { rasterDepth_ = true; }
+  Color texture(const Sampler& size, Pixels src, float x, float y) const {
+    return snappedFilteredMix_ ? rgba8::sampleBytesXY(size, src, x, y) : sample(size, src, x, y);
   }
 
   // Each scene uses a fixed square target and only then scales to the project.
@@ -190,6 +283,7 @@ class Scene {
   struct Point {
     float z = 0;
     Color color{0, 0, 0, 255};
+    float depth = 1;
   };
   template <class Material>
   Color shade(const Material& shader, const Face& f, Vec ray) const {
@@ -198,16 +292,19 @@ class Scene {
     const float v = (.5f - f.v.dot(ray) * inv) * f.height + f.row;
     return shader(f, u, v);
   }
-  static void blend(Point& point, const Color& src, float z, Composite mode) {
+  float store(float byte) const {
+    return snappedFilteredMix_ ? rgba8::toByte(byte / 255) : std::nearbyint(byte);
+  }
+  void blend(Point& point, const Color& src, float z, Composite mode) const {
     point.z = z;
     if (mode == Composite::Replace) {
-      for (unsigned k = 0; k < 4; k++) point.color[k] = std::nearbyint(src[k]);
+      for (unsigned k = 0; k < 4; k++) point.color[k] = store(src[k]);
       return;
     }
     const float a = src[3] / 255;
     for (unsigned k = 0; k < 4; k++) {
       const float value = src[k] * (mode == Composite::Straight ? a : 1);
-      point.color[k] = std::min(255.f, std::nearbyint(value + (1 - a) * point.color[k]));
+      point.color[k] = std::min(255.f, store(value + (1 - a) * point.color[k]));
     }
   }
   static bool includes(const Face& f, Vec ray, float z) {
@@ -227,10 +324,29 @@ class Scene {
     return z > previous && depthValue(z) < depthValue(previous);
   }
   template <class Material>
+  Color shadeSnapped(const Material& shader, const Face& f, double x, double y) const {
+    auto at = [&](const Face::Plane& p) { return p[0] * x + p[1] * y + p[2]; };
+    const auto& [w, u, v, depth] = f.planes[at(f.seam) < 0];
+    const double inv = 1 / at(w);
+    return shader(f, float(at(u) * inv * f.width + f.offset), float(at(v) * inv * f.height + f.row));
+  }
+  // The rasteriser holds one float depth for the corner of each block of 32 pixels, rounded
+  // to nearest. It adds the slope from there and rounds down.
+  static float blockDepth(const Face& f, std::int64_t x, std::int64_t y) {
+    constexpr std::int64_t span = 32 * 256;
+    const auto& plane = f.planes[f.seam[0] * x + f.seam[1] * y + f.seam[2] < 0][3];
+    const std::int64_t left = x / span * span, top = y / span * span;
+    const float corner = plane[0] * left + plane[1] * top + plane[2];
+    const double exact = corner + plane[0] * (x - left) + plane[1] * (y - top);
+    const float depth = exact;
+    // Depth is positive here, so one bit pattern less is one step down.
+    return depth > exact ? std::bit_cast<float>(std::bit_cast<std::uint32_t>(depth) - 1) : depth;
+  }
+  template <class Material>
   Color raster(const Material& shader, Vec ray, const Mask& mask, std::int64_t sx,
-               std::int64_t sy) const {
+               std::int64_t sy, bool opaque) const {
     Point p;
-    const Face* previous = nullptr;
+    const Face *previous = nullptr, *nearest = nullptr;
     const Vec screen{float(sx), float(sy), 1};
     auto depth = [&](const Face& face) {
       const auto i = face.diagonal.dot(screen) < 0;
@@ -240,11 +356,15 @@ class Scene {
       const Vec center{float(sx / span * span + span / 2), float(sy / span * span + span / 2), 1};
       return face.gradient[i].dot(center - face.origin[i]);
     };
+    auto paint = [&](const Face& f, float z) {
+      const bool snapped = f.seam != Face::Plane{};
+      blend(p, snapped ? shadeSnapped(shader, f, sx, sy) : shade(shader, f, ray), z, f.blend);
+    };
     p.color[3] = clearAlpha_;
     for (auto idx : mask) {
       const auto& f = faces_[idx];
       const float z = f.inverseDepth.dot(ray);
-      if (test_ == DepthTest::Less && !visible(z, p.z)) continue;
+      if (test_ == DepthTest::Less && !rasterDepth_ && !visible(z, p.z)) continue;
       if (f.snapped) {
         if (!f.edges[0].covers(sx, sy) || !f.edges[1].covers(sx, sy) ||
             !f.edges[2].covers(sx, sy) || !f.edges[3].covers(sx, sy))
@@ -261,9 +381,17 @@ class Scene {
           if (a > b || (a == b && depthValue(z) == depthValue(p.z) && z < p.z)) continue;
         } else if (!visible(z, p.z)) continue;
         previous = &f;
+      } else if (rasterDepth_) {
+        const float rounded = f.seam != Face::Plane{} ? blockDepth(f, sx, sy) : depthValue(z);
+        if (!(z > 0 && z <= 10 && rounded < p.depth)) continue;
+        p.depth = rounded;
+        nearest = &f;
+        if (opaque) continue;
       }
-      blend(p, shade(shader, f, ray), z, f.blend);
+      paint(f, z);
     }
+    // Opaque input shows only the nearest side.
+    if (opaque && nearest) paint(*nearest, p.z);
     return p.color;
   }
   template <class Material>
@@ -325,7 +453,7 @@ class Scene {
  public:
   void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque) const {
     draw(image, out, buf, opaque, [&](const Face& f, float u, float v) {
-      auto c = sample(image, f.pixels, u * image.width, v * image.height);
+      auto c = texture(image, f.pixels, u * image.width, v * image.height);
       for (unsigned k = 0; k < 3; ++k) c[k] *= f.gain;
       return c;
     });
@@ -345,11 +473,12 @@ class Scene {
     const Sampler working(extent, extent);
     buf.resize(extent * extent * 4);
     // Closed boxes hide their rear faces only when every input pixel is opaque.
-    const auto masks = tiles(opaque);
+    const auto masks = tiles(opaque && !rasterDepth_);
     ae::parallelPass(working, buf, [&](float x, float y, std::size_t) {
       Vec ray = forward_ + right_ * (2 * x / extent - 1) + up_ * (1 - 2 * y / extent);
       const auto& mask = masks[int(y) / (extent / grid) * grid + int(x) / (extent / grid)];
-      return multi_ ? antialias(shader, ray, mask) : raster(shader, ray, mask, x * 256, y * 256);
+      if (multi_) return antialias(shader, ray, mask);
+      return raster(shader, ray, mask, x * 256, y * 256, opaque);
     });
   }
 };

@@ -42,6 +42,57 @@ function matchesQuery({ query, values }: { query: string; values: string[] }) {
 	return values.join(" ").toLocaleLowerCase().includes(query);
 }
 
+export async function handleTextLabInstallFonts(
+	_options: CLIRunOptions,
+	_onProgress: ProgressFn,
+	signal: AbortSignal
+): Promise<CLIResult> {
+	const { installPrivateFonts } = await import(
+		"../../jianying-font/private-font-pack.js"
+	);
+	return { success: true, data: await installPrivateFonts({ signal }) };
+}
+
+export async function handleTextLabFonts(
+	options: CLIRunOptions
+): Promise<CLIResult> {
+	const query = (options.query ?? "").trim().toLocaleLowerCase();
+	const limit = parseLimit({ value: options.limit });
+	const { buildJianyingFontCatalog, summarizeJianyingFontCatalog } =
+		await import("../../jianying-font/jianying-font-lab-catalog.js");
+	const { jianyingPrivateFontRoot } = await import(
+		"../../jianying-font/jianying-font-private-cache.js"
+	);
+	const { privateFontPackSummary } = await import(
+		"../../jianying-font/private-font-pack.js"
+	);
+	const catalog = await buildJianyingFontCatalog({
+		roots: [{ path: jianyingPrivateFontRoot(), sourceKind: "qcut-cache" }],
+	});
+	const { fonts, count } = summarizeJianyingFontCatalog({ catalog });
+	const matching = fonts.filter((font) =>
+		matchesQuery({
+			query,
+			values: [
+				font.fontId,
+				font.familyName,
+				font.fullName,
+				font.postscriptName,
+				font.format,
+			],
+		})
+	);
+	return {
+		success: true,
+		data: {
+			total: count,
+			matching: matching.length,
+			privatePack: await privateFontPackSummary({ entries: catalog.entries }),
+			fonts: limit === undefined ? matching : matching.slice(0, limit),
+		},
+	};
+}
+
 export async function handleTextLabList(
 	options: CLIRunOptions,
 	dependencies: Partial<TextLabHandlerDependencies> = {}

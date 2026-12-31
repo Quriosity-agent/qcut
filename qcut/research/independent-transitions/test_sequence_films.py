@@ -36,6 +36,22 @@ class SequenceFilmTests(MediaFixture):
                     self.assertEqual(frames[1], (54, 6, 0, 255))
                     self.assertEqual(frames[3], (0, 6, 60, 255))
 
+    def test_fire_uses_filtered_color_before_screen_blend(self):
+        from PIL import Image
+        from import_sequence_films import FILMS
+
+        self.create("fire-up")
+        color, count = FILMS["fire-up"][0]
+        ramp = np.full((8, 16, 4), (1, 1, 1, 255), dtype=np.uint8)
+        ramp[:, 8:] = (2, 2, 2, 255)
+        index = count // 2 + 1
+        path = self.resource.parent / "xshader" / color / f"{index}.png"
+        Image.fromarray(ramp).save(path)
+        self.build()
+        image = np.full((128, 16, 4), (0, 0, 0, 255), dtype=np.uint8)
+        frame = self.render_frames(image, image, preset="seq-unit", n=3)[1]
+        self.assertEqual(tuple(frame[0, 7]), (2, 2, 2, 255))
+
     def test_invalid_cube_or_timing_rejected(self):
         self.create("fire-center", cube_size=511)
         with self.assertRaisesRegex(ValueError, "color cube"):

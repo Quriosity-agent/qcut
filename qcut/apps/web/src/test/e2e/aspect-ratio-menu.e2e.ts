@@ -120,11 +120,12 @@ test.describe("aspect ratio menu", () => {
 
 		// --- structure ---------------------------------------------------------
 		await openMenu();
-		// Fit (original) + Custom + 5 landscape + 5 portrait.
-		await expect(items).toHaveCount(12);
+		// Fit (original) + Custom + 6 landscape + 5 portrait.
+		await expect(items).toHaveCount(13);
 		const labels = await items.allInnerTexts();
 		console.log(`[ratio-menu] ITEMS=${JSON.stringify(labels)}`);
 		expect(labels.some((label) => label.includes("16:9"))).toBe(true);
+		expect(labels.some((label) => label.includes("21:9"))).toBe(true);
 		expect(labels.some((label) => label.includes("2.35:1"))).toBe(true);
 		expect(labels.some((label) => label.includes("9:16"))).toBe(true);
 		expect(labels.some((label) => label.includes("1:2"))).toBe(true);
@@ -132,24 +133,33 @@ test.describe("aspect ratio menu", () => {
 		const shot = await page.screenshot({ animations: "disabled" });
 		await writeFile(path.join(EVIDENCE_DIR, "menu-open.png"), shot);
 
-		// --- selecting a portrait preset --------------------------------------
+		// --- selecting landscape and portrait presets -------------------------
 		// The screenshot can dismiss the portal, so reopen before clicking.
 		await page.keyboard.press("Escape");
 		await openMenu();
-		await items.filter({ hasText: "9:16" }).first().click();
-		const afterPortrait = await page.evaluate(() => {
-			const store = (
-				window as unknown as {
-					__editorStore: {
-						getState: () => {
-							canvasSize: { width: number; height: number };
-							canvasMode: string;
+		await items.filter({ hasText: "21:9" }).first().click();
+		const readCanvas = () =>
+			page.evaluate(() => {
+				const store = (
+					window as unknown as {
+						__editorStore: {
+							getState: () => {
+								canvasSize: { width: number; height: number };
+								canvasMode: string;
+							};
 						};
-					};
-				}
-			).__editorStore.getState();
-			return { mode: store.canvasMode, size: store.canvasSize };
+					}
+				).__editorStore.getState();
+				return { mode: store.canvasMode, size: store.canvasSize };
+			});
+		expect(await readCanvas()).toEqual({
+			mode: "preset",
+			size: { width: 2520, height: 1080 },
 		});
+
+		await openMenu();
+		await items.filter({ hasText: "9:16" }).first().click();
+		const afterPortrait = await readCanvas();
 		expect(afterPortrait.size).toEqual({ height: 1920, width: 1080 });
 		expect(afterPortrait.mode).toBe("preset");
 
@@ -163,19 +173,7 @@ test.describe("aspect ratio menu", () => {
 		await page.getByTestId("custom-canvas-width").fill("1000");
 		await page.getByTestId("custom-canvas-height").fill("700");
 		await page.getByTestId("custom-canvas-apply").click();
-		const afterCustom = await page.evaluate(() => {
-			const store = (
-				window as unknown as {
-					__editorStore: {
-						getState: () => {
-							canvasSize: { width: number; height: number };
-							canvasMode: string;
-						};
-					};
-				}
-			).__editorStore.getState();
-			return { mode: store.canvasMode, size: store.canvasSize };
-		});
+		const afterCustom = await readCanvas();
 		expect(afterCustom.size).toEqual({ height: 700, width: 1000 });
 		expect(afterCustom.mode).toBe("custom");
 	});

@@ -1166,6 +1166,8 @@ if (!isCliKeyCommand && !isHeadlessRecorder) {
 
 		// Register all IPC handlers with try/catch to prevent cascade failures
 		const handlers: [string, () => void | Promise<void>][] = [
+			// The renderer reads installed QCut transition IDs before mounting its first project.
+			["JianyingTransitionIPC", setupJianyingTransitionIPC],
 			["FFmpegIPC", setupFFmpegIPC],
 			["SoundIPC", setupSoundIPC],
 			["ThemeIPC", setupThemeIPC],
@@ -1210,7 +1212,6 @@ if (!isCliKeyCommand && !isHeadlessRecorder) {
 					});
 				},
 			],
-			["JianyingTransitionIPC", setupJianyingTransitionIPC],
 			["JianyingEffectIPC", setupJianyingEffectIPC],
 			[
 				"IndependentFilterIPC",

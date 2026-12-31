@@ -121,6 +121,108 @@ export interface LocalStickerLabReadResult {
 	resourceName?: string;
 }
 
+export type StickerLabReleaseErrorCode =
+	/** GitHub CLI is not installed. */
+	| "cli-missing"
+	/** No GitHub account is signed in. */
+	| "signed-out"
+	/** The account cannot read the private repository. */
+	| "denied"
+	| "offline"
+	/** Access could not be checked for another reason. */
+	| "unavailable"
+	/** The published files are not the ones this version of QCut expects. */
+	| "release-mismatch"
+	| "invalid-index"
+	/** Downloaded bytes failed their size, digest or file type check. */
+	| "integrity"
+	| "interrupted"
+	/** The local cache cannot be read or written. */
+	| "storage"
+	/** Access has not been confirmed since the gallery was last opened. */
+	| "locked"
+	| "not-found";
+
+export type StickerLabReleaseResult<TValue> =
+	| { ok: true; value: TValue }
+	| {
+			ok: false;
+			code: StickerLabReleaseErrorCode;
+			/** Field positions only, never catalog content. */
+			detail?: string;
+	  };
+
+export interface StickerLabReleaseCategory {
+	id: string;
+	label: string;
+	itemCount: number;
+	/** True when the category holds internal-only reference stickers. */
+	restricted: boolean;
+}
+
+export interface StickerLabReleaseGallery {
+	categories: StickerLabReleaseCategory[];
+	itemCount: number;
+}
+
+export interface StickerLabReleaseItem {
+	id: string;
+	displayName: string;
+	origin: "qcut" | "reference";
+	playback: LocalStickerLabPlayback;
+	/** WebP data URL, at most 96 by 96 pixels. */
+	thumbnail: string;
+	/** Everything one click has to fetch. */
+	byteSize: number;
+	cached: boolean;
+}
+
+export interface StickerLabReleaseFile {
+	bytes: Uint8Array;
+	checksumSha256: string;
+	fileName: string;
+	mimeType: LocalStickerLabReadableMimeType;
+}
+
+export interface StickerLabReleaseSelection {
+	id: string;
+	origin: "qcut" | "reference";
+	/** Original local batch. Present on every reference, never on originals. */
+	batchId?: string;
+	primary: StickerLabReleaseFile;
+	runtimePackage?: {
+		/** The renderer validates this untrusted IPC value before using it. */
+		descriptor: unknown;
+		resources: Array<StickerLabReleaseFile & { resourceName: string }>;
+	};
+}
+
+export interface StickerLabReleaseProgress {
+	/** Absent while the gallery itself is opening. */
+	itemId?: string;
+	percent: number;
+}
+
+/**
+ * Internal gallery backed by a private release. The main process owns access,
+ * verification and storage; callers can only name a category or a sticker.
+ */
+export interface StickerLabReleaseAPI {
+	isConfigured(): Promise<boolean>;
+	/** Confirms access every time it is called, and locks the gallery if it cannot. */
+	open(): Promise<StickerLabReleaseResult<StickerLabReleaseGallery>>;
+	listItems(options: {
+		categoryId: string;
+	}): Promise<StickerLabReleaseResult<StickerLabReleaseItem[]>>;
+	download(options: {
+		itemId: string;
+	}): Promise<StickerLabReleaseResult<StickerLabReleaseSelection>>;
+	/** Returns a function that stops the updates. */
+	onProgress(
+		callback: (progress: StickerLabReleaseProgress) => void
+	): () => void;
+}
+
 export interface PlatformStickerLabAPI {
 	discoverLocalReferences(options: {
 		rootPath?: string;
@@ -131,4 +233,6 @@ export interface PlatformStickerLabAPI {
 		stickerId: string;
 		resourceName?: string;
 	}): Promise<LocalStickerLabReadResult>;
+	/** Absent when the running QCut has no internal gallery support. */
+	release?: StickerLabReleaseAPI;
 }

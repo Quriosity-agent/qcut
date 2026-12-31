@@ -9,25 +9,29 @@ namespace qcut::transitions::ae {
 class ComicSheet {
   struct Quad {
     UV a, b, c, d;
+    bool includeBoundary;
     bool contains(UV p) const {
       const auto side = [&](UV first, UV next) {
-        return (p.u - first.u) * (next.v - first.v) >= (p.v - first.v) * (next.u - first.u);
+        const float u = (p.u - first.u) * (next.v - first.v);
+        const float v = (p.v - first.v) * (next.u - first.u);
+        return includeBoundary ? u >= v : u > v;
       };
       return side(a, b) && side(b, c) && side(c, d) && side(d, a);
     }
   };
   static constexpr float rim = 1.f / 96, edge = 1 - rim;
-  // Matte coordinates have their origin at the lower left of the sheet.
+  // Coordinates start at the lower left. The lower-right matte includes its rim
+  // when the border falls exactly on a pixel center.
   static constexpr std::array<Quad, 6> panels{
-      {{{.519380355f, .393866022f}, {edge, .337432615f}, {edge, rim}, {.478280115f, rim}},
-       {{rim, .463799699f}, {.504901663f, .396425152f}, {.462780945f, rim}, {rim, rim}},
-       {{rim, edge}, {.522118783f, edge}, {.462480442f, .414571651f}, {rim, .475264827f}},
-       {{.537824392f, edge}, {edge, edge}, {edge, .715284467f}, {.500458233f, .645734334f}},
-       {{.766683666f, .668969099f}, {edge, .699848262f}, {edge, .349381502f}, {.748979433f, .378832881f}},
+      {{{.519380355f, .393866022f}, {edge, .337432615f}, {edge, rim}, {.478280115f, rim}, true},
+       {{rim, .463799699f}, {.504901663f, .396425152f}, {.462780945f, rim}, {rim, rim}, false},
+       {{rim, edge}, {.522118783f, edge}, {.462480442f, .414571651f}, {rim, .475264827f}, false},
+       {{.537824392f, edge}, {edge, edge}, {edge, .715284467f}, {.500458233f, .645734334f}, false},
+       {{.766683666f, .668969099f}, {edge, .699848262f}, {edge, .349381502f}, {.748979433f, .378832881f}, false},
        {{.499686186f, .631759302f},
         {.752360042f, .667062108f},
         {.734742435f, .379779196f},
-        {.47595427f, .412016042f}}}};
+        {.47595427f, .412016042f}, false}}};
   static constexpr std::array<Color, 6> ink{{{255, 198, 44, 255},
                                              {255, 56, 75, 255},
                                              {27, 124, 255, 255},
@@ -39,12 +43,20 @@ class ComicSheet {
   size_t width_ = 0, height_ = 0;
   bool closing_ = false;
 
+  static double phase(double frame, double start, double end) {
+    // The 30 fps keys are stored as decimal seconds. Rounding them after
+    // interpolation can select the other side of a Bezier bisection.
+    const auto seconds = [](double key) { return std::round(key / 30 * 1e8) / 1e8; };
+    const double first = seconds(start);
+    return (frame / 30 - first) / (seconds(end) - first);
+  }
+
   static float curve(double time, double start, double end, float from, float to, double v1 = 0,
                      double v2 = 1) {
     if (time <= start) return from;
     if (time >= end) return to;
     return std::lerp(from, to,
-                     float(Easing{1. / 3, v1, 2. / 3, v2}.sample((time - start) / (end - start))));
+                     float(Easing{1. / 3, v1, 2. / 3, v2}.sample(phase(time, start, end))));
   }
 
   static float openMask(double t) {
@@ -85,8 +97,10 @@ class ComicSheet {
   }
   static Point<3> rotation(double t) {
     const float a = curve(t, 10, 20, 0, 1);
-    const float b = t <= 20 ? 0 : t >= 40 ? 1 : Easing{1. / 3, 0, .833333, .999816}.sample((t - 20) / 20);
-    const float c = t <= 40 ? 0 : t >= 50 ? 1 : Easing{.166667, .000076, 2. / 3, 1}.sample((t - 40) / 10);
+    const float b = t <= 20 ? 0 : t >= 40 ? 1 :
+        Easing{1. / 3, 0, .833333, .999816}.sample(phase(t, 20, 40));
+    const float c = t <= 40 ? 0 : t >= 50 ? 1 :
+        Easing{.166667, .000076, 2. / 3, 1}.sample(phase(t, 40, 50));
     return {-2 * (a - b) - 31.588030227 * (b - c), 26 * (a - b) - 8.954749735 * (b - c),
             a - b - 25.668666939 * (b - c)};
   }
@@ -100,7 +114,8 @@ class ComicSheet {
     shadows_.resize(area);
     work_.resize(area * 4);
     parallelPass(s, sheet_, [&](float x, float y, size_t i) {
-      const UV p{x / s.width, 1 - y / s.height};
+      // Subtract in pixel space so opposite edges agree at half-pixel ties.
+      const UV p{x / s.width, (s.height - y) / s.height};
       size_t j = 0;
       while (j < panels.size() && !panels[j].contains(p)) ++j;
       labels_[i / 4] = static_cast<uint8_t>(j);

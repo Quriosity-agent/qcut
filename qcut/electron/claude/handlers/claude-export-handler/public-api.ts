@@ -371,12 +371,14 @@ export async function startRendererExportJob({
 	request,
 	timeline,
 	reasons = [],
+	preferFontCanvas = false,
 }: {
 	dispatch: (request: ClaudeLocalVideoExportRequest) => Promise<void>;
 	mediaFiles: MediaFile[];
 	projectId: string;
 	request: ExportJobRequest;
 	timeline: ClaudeTimeline;
+	preferFontCanvas?: boolean;
 	/** What in the timeline (or request) made this a renderer export. */
 	reasons?: string[];
 }): Promise<{ jobId: string; status: ExportJobStatus["status"] }> {
@@ -430,6 +432,7 @@ export async function startRendererExportJob({
 			: { ...settings, fps: frameRate, presetId: "custom" };
 	const pinMuxerEngine =
 		request.engine === "muxer" ||
+		preferFontCanvas ||
 		rendererExportRequiresMuxer({ mediaFiles, timeline });
 	const jobId = `export_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 	const now = Date.now();
@@ -601,7 +604,11 @@ export async function startExportJob({
 				`Found ${mediaOverlays.length} media overlay(s) to draw over the joined picture`
 			);
 		}
-		const videoTransitions = collectVideoTransitions({ timeline, segments });
+		const videoTransitions = collectVideoTransitions({
+			timeline,
+			segments,
+			exportFps: settings.fps,
+		});
 		if (videoTransitions.length > 0) {
 			claudeLog.info(
 				HANDLER_NAME,

@@ -140,9 +140,19 @@ class TransitionCliTests(unittest.TestCase):
                         self.assertGreater(r - b if color == "R" else b - r, 180)
                 self.output.unlink()
 
+    def test_version_matched_lab_ids_share_the_independent_move_left(self):
+        self.render()
+        expected = self.output.read_bytes()
+        for alias in ("6726711499676455435", "jianying-local-6726711499676455435"):
+            with self.subTest(alias=alias):
+                metadata = self.render("--force", preset=alias)
+                self.assertEqual(metadata["backend"], "independent")
+                self.assertEqual(metadata["presetId"], "move-left")
+                self.assertEqual(self.output.read_bytes(), expected)
+
     def test_invalid_requests_do_not_fall_back(self):
         self.cli("list", "--engine", "typo", error="--engine")
-        self.render(preset="jianying-local-6726711499676455435", error="move-left")
+        self.render(preset="jianying-local-0000000000000000000", error="Unknown independent")
         self.render("--duration", "0.01", error="at least two frames")
         self.render("--width", "16385", error="16384")
         self.assertFalse(self.output.exists())
