@@ -2,6 +2,7 @@
 #include "ae-graph-motion.hpp"
 #include "ae-tilt-shutter.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-print-grain.hpp"
 #include "ae-split-slide.hpp"
 #include "ae-fading-zoom.hpp"
 #include "ae-stretch-shutter.hpp"
@@ -54,6 +55,19 @@ float particleOctave(float2 uv, float count, float seed) {
   float a = paperNoise(uv * 500.f / (500.f / count), 500.f / count, seed);
   float b = paperNoise(uv * 300.f / (300.f / count), 300.f / count, seed);
   return mix(a, b, .4f);
+}
+
+fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4& p [[buffer(0)]]) {
+  float2 a500 = pixel.uv * float2(p.x, 1.f) * 512.f;
+  float2 b300 = pixel.uv * float2(p.y, 1.f) * 512.f;
+  float2 dye;
+  for (int k = 0; k < 2; ++k) {
+    float seed = p.z + float(k * 2);
+    float a = mix(paperNoise(a500, 500.f / 512, seed), paperNoise(b300, 300.f / 512, seed), .4f);
+    float b = mix(paperNoise(a500 * 2, 500.f / 1024, seed), paperNoise(b300 * 2, 300.f / 1024, seed), .4f);
+    dye[k] = mix(a, b, 1.f / 11);
+  }
+  return dye * (255.f * .88f);
 }
 
 fragment float particleNoise(Varying pixel [[stage_in]], constant float2& params [[buffer(0)]]) {
@@ -307,7 +321,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> gamma;
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
-  id<MTLRenderPipelineState> particleGrain;
+  id<MTLRenderPipelineState> particleGrain, convergenceGrain;
   MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")),
                 slide(raster(@"fullFrame", @"splitSlideFrame")),
@@ -320,7 +334,9 @@ struct MotionGPU : Compute {
                 gaussian(raster(@"fullFrame", @"gaussianFrame")),
                 grain(raster(@"fullFrame", @"paperFrame")),
                 particleGrain(raster(@"grainFrame", @"particleNoise", nil, MTLPixelFormatInvalid,
-                                     1, MetalBlend::Replace, MTLPixelFormatR32Float)) {}
+                                     1, MetalBlend::Replace, MTLPixelFormatR32Float)),
+                convergenceGrain(raster(@"grainFrame", @"convergenceNoise", nil, MTLPixelFormatInvalid,
+                                        1, MetalBlend::Replace, MTLPixelFormatRG32Float)) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -335,17 +351,19 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
     const auto& gpu = motionGPU();
     auto pipeline = gpu.*passType;
     if (!pipeline) return false;
-    constexpr bool scalar = std::is_same_v<T, float>;
-    static_assert(scalar || std::is_same_v<T, std::uint8_t>);
-    if constexpr (scalar) {
+    constexpr bool color = std::is_same_v<T, std::uint8_t>;
+    constexpr bool pair = std::is_same_v<T, std::array<float, 2>>;
+    static_assert(color || pair || std::is_same_v<T, float>);
+    if constexpr (!color) {
       if (second || !src.empty() || out.size() != image.width * image.height) return false;
     }
-    constexpr auto format = scalar ? MTLPixelFormatR32Float : MTLPixelFormatRGBA8Unorm;
+    constexpr auto field = pair ? MTLPixelFormatRG32Float : MTLPixelFormatR32Float;
+    constexpr auto format = color ? MTLPixelFormatRGBA8Unorm : field;
     const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
                                                                   width:image.width height:image.height mipmapped:NO];
     id<MTLTexture> input = nil;
-    if constexpr (!scalar) {
+    if constexpr (color) {
       desc.usage = MTLTextureUsageShaderRead;
       if (second) desc.usage |= MTLTextureUsageRenderTarget;
       input = [gpu.device newTextureWithDescriptor:desc];
@@ -373,7 +391,14 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
     if (second && !encode(result, input, *second)) return false;
     if (!Compute::complete(command)) return false;
     auto finalTexture = second ? input : result;
-    [finalTexture getBytes:out.data() bytesPerRow:image.width * 4 fromRegion:region mipmapLevel:0];
+    const auto stride = image.width * (color ? 4 : sizeof(T));
+    [finalTexture getBytes:out.data() bytesPerRow:stride fromRegion:region mipmapLevel:0];
+    if constexpr (!color) {
+      // The lattice is rasterized from the bottom edge, so invert only after interpolation.
+      const auto row = [&](std::size_t y) { return out.begin() + y * image.width; };
+      for (std::size_t y = 0; y < image.height / 2; ++y)
+        std::swap_ranges(row(y), row(y + 1), row(image.height - y - 1));
+    }
     return true;
   }
 }
@@ -381,13 +406,12 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
 
 bool metalParticleGrain(const Sampler& image, std::span<float> noise, float power) {
   const std::array params{float(image.width) / image.height, power};
-  if (!motionPass(image, {}, noise, params, &MotionGPU::particleGrain)) return false;
-  // The lattice is rasterized from the bottom edge, so invert only after interpolation.
-  const auto row = [&](std::size_t y) { return noise.begin() + y * image.width; };
-  for (std::size_t y = 0; y < image.height / 2; ++y) {
-    std::swap_ranges(row(y), row(y + 1), row(image.height - y - 1));
-  }
-  return true;
+  return motionPass(image, {}, noise, params, &MotionGPU::particleGrain);
+}
+
+bool metalConvergenceGrain(const Sampler& image, std::span<std::array<float, 2>> noise, float seed) {
+  const auto [x, y] = PrintGrain::displacementScale(image);
+  return motionPass(image, {}, noise, std::array{x, y, seed, 0.f}, &MotionGPU::convergenceGrain);
 }
 
 bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::array<float, 4>& params) {
