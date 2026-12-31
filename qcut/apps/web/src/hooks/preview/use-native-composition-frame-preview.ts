@@ -1,3 +1,4 @@
+import { presentationFrame } from "../../../../../electron/types/presentation-frame";
 import { platform } from "@qcut/platform-core";
 import { hasMediaPortraitAdjustments } from "@qcut/editor-core";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
@@ -334,7 +335,12 @@ export function useNativeCompositionFramePreview({
 	const pendingStickerExtractionsRef = useRef(
 		new Set<Promise<StickerSourceForFilter[]>>()
 	);
-	const timelineFrame = Math.round(currentTime * fps);
+	const timelineFrame = presentationFrame({
+		seconds: currentTime,
+		fps,
+		duration: totalDuration,
+	});
+	const timelineTime = timelineFrame / fps;
 
 	useEffect(() => {
 		if (
@@ -355,10 +361,6 @@ export function useNativeCompositionFramePreview({
 		const requestId = `video-composition-${timelineFrame}-${++compositionPreviewRequestSequence}`;
 		const frameDuration = 1 / fps;
 		const duration = Math.max(frameDuration, totalDuration);
-		const timelineTime = Math.min(
-			timelineFrame / fps,
-			duration - frameDuration
-		);
 		const render = async () => {
 			revokeObjectUrlAfterCommit({ url: previewUrlRef.current });
 			previewUrlRef.current = undefined;
@@ -525,6 +527,7 @@ export function useNativeCompositionFramePreview({
 		height,
 		mediaItems,
 		timelineFrame,
+		timelineTime,
 		totalDuration,
 		tracks,
 		width,
@@ -547,5 +550,18 @@ export function useNativeCompositionFramePreview({
 		[]
 	);
 
-	return enabled ? state : { status: "idle" };
+	if (
+		!enabled ||
+		!platform().isElectron ||
+		width < 2 ||
+		height < 2 ||
+		fps < 1 ||
+		totalDuration <= 0
+	)
+		return { status: "idle" };
+	// Retire the previous frame immediately, including the debounce before work starts.
+	return state.timelineTime !== undefined &&
+		Math.abs(state.timelineTime - timelineTime) < 1e-5
+		? state
+		: { status: "rendering", timelineTime };
 }
