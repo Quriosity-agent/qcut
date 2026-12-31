@@ -1,5 +1,6 @@
 #pragma once
 #include "ae-archive.hpp"
+#include "sequence-pipeline.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
 #include "sequence-curve.hpp"
@@ -24,7 +25,7 @@ class BoxZoom {
     ae::parallelPass(im, dst, [&](float x, float y, std::size_t i) {
       const float u = .5f + (wide ? (h * .5f - y) : x - w * .5f) / xSize;
       const float v = .5f + (wide ? (x - w * .5f) : y - h * .5f) / ySize;
-      const auto dot = tex.size.sample(tex.pixels, u, v);
+      const auto dot = sequence::sample(tex.size, tex.pixels, u, v);
       auto c = readColor(bg, i);
       for (int k = 0; k < 3; ++k) c[k] += dot[k] * opacity * (c[3] - c[k]) / 255;
       return c;
@@ -48,8 +49,8 @@ class BoxZoom {
       x -= .5f * w;
       y -= .5f * h;
       for (auto pose : poses) {
-        const auto c = im.sample(src, ae::mirror(.5f + (x * pose.a + y * pose.b) / w),
-                                 ae::mirror(.5f + (y * pose.a - x * pose.b) / h));
+        const auto c = sequence::sample(im, src, ae::mirror(.5f + (x * pose.a + y * pose.b) / w),
+                                        ae::mirror(.5f + (y * pose.a - x * pose.b) / h));
         for (int k = 0; k < 4; ++k) sum[k] += c[k];
       }
       for (float& c : sum) c /= poses.size();
@@ -71,10 +72,10 @@ class BoxZoom {
     canvas_.resize(soft_.size());
     ae::parallelPass(canvas, soft_, [&](float x, float y, std::size_t) {
       const float u = x / canvas.width;
-      Color sum = image.sample(pixels, u, y / canvas.height);
+      Color sum = sequence::sample(image, pixels, u, y / canvas.height);
       for (int j = 1; j <= radius; ++j) {
-        auto left = image.sample(pixels, u, (y - j) / canvas.height);
-        auto right = image.sample(pixels, u, (y + j) / canvas.height);
+        auto left = sequence::sample(image, pixels, u, (y - j) / canvas.height);
+        auto right = sequence::sample(image, pixels, u, (y + j) / canvas.height);
         for (int c = 0; c < 4; ++c) sum[c] += weights[j] * (left[c] + right[c]);
       }
       for (float& c : sum) c /= norm;
@@ -129,7 +130,8 @@ class BoxZoom {
       float lum = -1;
       for (auto tap : taps) {
         auto c =
-            canvas.sampleXY(canvas_, reflect(x + tap.u, canvas.width), reflect(y + tap.v, canvas.height));
+            sequence::sampleXY(canvas, canvas_, reflect(x + tap.u, canvas.width),
+                               reflect(y + tap.v, canvas.height));
         float v = .299f * c[0] + .587f * c[1] + .114f * c[2];
         if (v >= lum) {
           lum = v;
@@ -148,10 +150,10 @@ class BoxZoom {
       return sum;
     });
     ae::parallelPass(canvas, canvas_, [&](float x, float y, std::size_t) {
-      return target.sample(small_, x / canvas.width, y / canvas.height);
+      return sequence::sample(target, small_, x / canvas.width, y / canvas.height);
     });
     ae::parallelPass(size, pixels, [&](float x, float y, std::size_t) {
-      auto c = canvas.sample(canvas_, x / size.width, y / size.height);
+      auto c = sequence::sample(canvas, canvas_, x / size.width, y / size.height);
       for (int k = 0; k < 3; ++k) c[k] *= gain;
       return c;
     });
