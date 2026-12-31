@@ -104,6 +104,17 @@ void solidTransforms() {
       }
     }
   }
+  const auto tiles = mosaicBoxes(1000);
+  assert(tiles.size() == 128);
+  for (int i = 0; i < 64; ++i) {
+    assert(tiles[i].uv == tiles[i + 64].uv);
+    assert(tiles[i].amount == 0 && tiles[i + 64].amount == 1);
+    assert(tiles[i].clip[3][3] > tiles[i + 64].clip[3][3]);
+  }
+  const auto saw = Glitch::at(50);
+  assert(saw.warp > 0 && saw.time > 0 && saw.mix > 0);
+  assert(saw.warp == float(.9 * easedQuad(2.199 / 950)));
+  assert(Glitch::at(2000).warp == 0 && Glitch::at(2000).mix == 1);
   const auto columns = columnBoxes({{0, 0, 12}}, 2000);
   assert(columns.size() == 100 && columns.size() * sizeof(BoxInstance) > 4096);
   for (std::size_t i = 0; i < columns.size(); ++i) {
@@ -273,6 +284,14 @@ void verifyGPU() {
     using Mode = BoxRaster::Material;
     const auto columns = camera::columnBoxes({{0, 0, 12}}, 0);
     assert(raster.render(image, a, b, direct, columns, Mode::Columns));
+    const auto tiles = camera::mosaicBoxes(1000);
+    assert(raster.render(image, a, b, actual, tiles, Mode::Mosaic));
+    assert(actual[3] == 255);
+    const auto saw = camera::Glitch::at(1000).box();
+    assert(raster.render(image, a, b, actual, {&saw, 1}, Mode::Saw));
+    bool blended = false;
+    for (std::size_t i = 3; i < actual.size(); i += 4) blended |= actual[i] < 255;
+    assert(blended);
     const auto planes = tumblePlanes(525);
     assert(raster.render(image, a, b, actual, planes, Mode::Tumble));
     const auto resolved = actual;
@@ -382,13 +401,13 @@ int main() {
   }
   for (const auto id : {"camera-spring", "camera-panel-slice", "camera-tunnel", "camera-flash-fall",
                         "camera-pivot", "camera-orbit", "camera-crane", "camera-page-glint",
-                        "camera-blocks", "camera-roll"}) {
+                        "camera-blocks", "camera-roll", "dissolving-cubes", "camera-saw-glitch"}) {
     CameraEffect grid(129, 73, id, 48);
     frames(grid);
   }
 #if defined(FAKE_GPU)
   // Endpoints and frames with translucent input never reach the opaque pipeline.
-  assert(depth::attempts == 3 * 21);
+  assert(depth::attempts == 3 * 23);
 #endif
 }
 """
@@ -413,7 +432,7 @@ class BoxRasterTests(unittest.TestCase):
             if metal and run.returncode == 77:
                 self.skipTest("Shared Metal textures unavailable")
             run.check_returncode()
-            self.assertEqual(len(run.stdout), 2 * 21 * 129 * 73 * 4)
+            self.assertEqual(len(run.stdout), 2 * 23 * 129 * 73 * 4)
             return run.stdout
 
     def test_clocks_seek_and_failed_gpu(self):
