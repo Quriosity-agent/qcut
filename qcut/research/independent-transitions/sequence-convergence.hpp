@@ -200,11 +200,6 @@ class Convergence {
         int index = std::floor(pos);
         kernel[j + taps] = {index, pos - index, weights[std::abs(j)]};
       }
-      static const auto gamma = []() {
-        std::array<float, 32769> values;
-        for (int i = 0; i <= 32768; ++i) values[i] = 255 * std::pow(i / 32768.f, 1.f / 2.4f);
-        return values;
-      }();
       sequenceLightPass<2048>(small, dst, [&](float x, float y, std::size_t i) {
         const int center = vertical ? int(y) : int(x);
         const auto* ptr = src.data() + i - center * stride;
@@ -221,12 +216,7 @@ class Convergence {
             c[k] += ConvergenceBlur::linearGlow(v) * weight;
           }
         }
-        for (auto& k : c) {
-          const float y = k / sum;
-          k = y == 0      ? 0
-              : y < .001f ? 255 * std::pow(y, 1.f / 2.4f)
-                          : gamma[std::min(32768, int(y * 32768 + .5f))];
-        }
+        for (auto& value : c) value = ConvergenceBlur::encodedGlow(value / sum);
         return c;
       });
     }
