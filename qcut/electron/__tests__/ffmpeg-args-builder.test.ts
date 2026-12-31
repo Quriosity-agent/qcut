@@ -855,6 +855,19 @@ describe("buildFFmpegArgs", () => {
 			expect(args).toContain("/output.mp4");
 		});
 
+		it("maps the main picture without an attached cover or excluded audio", () => {
+			const args = buildFFmpegArgs(
+				createBaseOptions({
+					useDirectCopy: true,
+					includeEmbeddedAudio: false,
+					videoSources: [{ path: "/video.mp4", startTime: 0, duration: 10 }],
+				})
+			);
+			expect(args).toContain("0:V:0");
+			expect(args).toContain("-an");
+			expect(args).not.toContain("0:a:0?");
+		});
+
 		it("applies duration after all inputs when direct copy includes audio", () => {
 			const args = buildFFmpegArgs(
 				createBaseOptions({
