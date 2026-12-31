@@ -338,6 +338,9 @@ export interface CLIRunOptions {
 	splitTime?: number;
 	/** Seconds from --time; the raw text when it is not a number, so the command can refuse it. */
 	seekTime?: number | string;
+	seekFrame?: number;
+	timelineSummary?: boolean;
+	timelineFields?: string;
 	startTime?: number;
 	endTime?: number;
 	/** `editor timeline replace-media --trim-start`: the new in-point, in seconds. */
