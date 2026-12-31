@@ -2530,15 +2530,12 @@ export async function executeExportJob({
 			return;
 		}
 
-		finishedJob.status = EXPORT_JOB_STATUS.completed;
-		finishedJob.progress = 1;
 		finishedJob.outputPath = outputPath;
 		finishedJob.plannedDuration = exportSeconds;
 		const { duration } = inspection;
 		finishedJob.duration = duration;
 		finishedJob.artifact = inspection.artifact;
 		finishedJob.fileSize = outputStats.size;
-		finishedJob.completedAt = Date.now();
 		if (rangeCut) {
 			finishedJob.range = {
 				startTime: rangeCut.range.start,
@@ -2569,6 +2566,7 @@ export async function executeExportJob({
 		for (const warning of finishedJob.warnings ?? []) {
 			claudeLog.warn(HANDLER_NAME, warning);
 		}
+		updateJobProgress({ jobId, progress: 1 });
 
 		logOperation({
 			stage: 5,
