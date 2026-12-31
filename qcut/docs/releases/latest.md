@@ -1,17 +1,17 @@
 ---
-version: "2026.12.31.4"
+version: "2026.12.31.5"
 date: "2026-12-31"
 channel: "stable"
 ---
 
-# QCut v2026.12.31.4
+# QCut v2026.12.31.5
 
-### Fixed
+### Added
 
-- Multi-screen spins, rising tiles and space collages keep the same layout when you revisit a cut or export the timeline. Each cut retains its own arrangement. (#582)
-- Reduced stray pixels along overlapping panels, rotating cards and animated masks. Lightning flashes and particle dissolves now follow the source footage more closely. (#582)
+- Adjust leg slimming and length directly on a video clip in the independent portrait editor. Mark both hips, knees and ankles on the first visible frame, or import a reviewed track. Change either slider without rendering a replacement clip.
+- Save left and right leg motion with the project. Tracking follows the source time through trims and seeks, and stops applying the adjustment when a leg is lost.
 
 ### Improved
 
-- Reproduce a camera layout with a seed or recorded random values in `qcut transition render --engine independent`. Supported presets can also replay animation start times. (#582)
-- Reduced CPU rendering time for several projection, lighting and mask effects. (#582)
+- Keep leg adjustments aligned with stabilized footage and preserve transparent edges. For clips using only tracked legs and stabilization, paused previews use the export renderer once motion analysis is ready.
+- Keep the clip’s leg track when applying a face preset.
