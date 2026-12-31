@@ -150,6 +150,23 @@ class TransitionCliTests(unittest.TestCase):
                 self.assertEqual(metadata["presetId"], "move-left")
                 self.assertEqual(self.output.read_bytes(), expected)
 
+    def test_seeded_camera_layout_replays_in_video(self):
+        preset = "camera-screen-spin"
+        def decoded(seed):
+            result = self.render("--seed", str(seed), "--duration", "1", "--force", preset=preset)
+            self.assertEqual(result["presetId"], preset)
+            self.assertEqual(result["layoutSeed"], seed)
+            return subprocess.check_output([
+                "ffmpeg", "-nostdin", "-v", "error", "-i", self.output,
+                "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+            ], timeout=30)
+
+        first = decoded(0)
+        self.assertEqual(len(first), WIDTH * HEIGHT * FPS * 2 * 3)
+        self.assertNotEqual(first, decoded(4294967295))
+        self.assertEqual(first, decoded(0))
+        self.render("--seed", "1", error="does not support a camera layout seed")
+
     def test_invalid_requests_do_not_fall_back(self):
         self.cli("list", "--engine", "typo", error="--engine")
         self.render(preset="jianying-local-0000000000000000000", error="Unknown independent")
