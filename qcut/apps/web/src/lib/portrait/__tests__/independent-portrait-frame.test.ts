@@ -64,6 +64,66 @@ afterEach(() => {
 });
 
 describe("independent portrait frame", () => {
+	it("warps both legs at their stabilized positions after portrait downscaling", async () => {
+		const source = new ImageData(100, 200);
+		for (let i = 0; i < source.data.length; i += 4) {
+			source.data[i] = (i / 4) % 100;
+			source.data[i + 1] = Math.floor(i / 400);
+			source.data[i + 3] = 255;
+		}
+		const leg = ({
+			x,
+			y = 0.3,
+			dx = 0,
+			radius = 0.075,
+		}: {
+			x: number;
+			y?: number;
+			dx?: number;
+			radius?: number;
+		}) => ({
+			hip: { x, y, radius },
+			knee: { x: x + dx, y: y + 0.25, radius },
+			ankle: { x: x + 2 * dx, y: y + 0.5, radius },
+			confidence: 1,
+		});
+		const frame = { time: 1, left: leg({ x: 0.3 }), right: leg({ x: 0.7 }) };
+		const render = ({
+			sample,
+			stabilized,
+		}: {
+			sample: typeof frame;
+			stabilized?: boolean;
+		}) =>
+			renderIndependentPortraitFrame({
+				source,
+				timestampSeconds: 1,
+				adjustments: {
+					...adjustments,
+					values: {},
+					trackedLegs: { slim: 80, lengthen: 65, frames: [sample] },
+				},
+				legTransform: stabilized
+					? {
+							width: 200,
+							height: 400,
+							matrix: [1, 0.25, -0.25, 1, 56, -16],
+						}
+					: undefined,
+			});
+		const projected = await render({ sample: frame, stabilized: true });
+		const radius = (0.075 * Math.sqrt(17)) / 4;
+		const expected = await render({
+			sample: {
+				time: 1,
+				left: leg({ x: 0.43, y: 0.2975, dx: -0.125, radius }),
+				right: leg({ x: 0.83, y: 0.3475, dx: -0.125, radius }),
+			},
+		});
+		const original = await render({ sample: frame });
+		expect(projected.data.every((v, i) => v === expected.data[i])).toBe(true);
+		expect(projected.data.some((v, i) => v !== original.data[i])).toBe(true);
+	});
 	it("uses the fractional trim clock for legs without an engine call or a mutation of the decoded frame", async () => {
 		const source = new ImageData(96, 160);
 		for (let i = 0; i < source.data.length; i += 4) {
