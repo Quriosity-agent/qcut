@@ -1,6 +1,7 @@
 import type { ExportArtifact } from "../types/claude-api.js";
 import type { VideoProbeResult } from "./types.js";
 import { probeMediaDurationMs, probeVideoFile } from "./probe.js";
+import { positiveRate, shortFinalFrameRate } from "./short-final-frame.js";
 
 type PictureTarget = { width: number; height: number; fps: number };
 interface Inspection {
@@ -9,22 +10,26 @@ interface Inspection {
 	warnings: string[];
 }
 
-function positiveRate({ rate }: { rate?: string }): number | undefined {
-	if (!rate) return;
-	const [numerator, denominator = "1"] = rate.split("/");
-	const fps = Number(numerator) / Number(denominator);
-	return Number.isFinite(fps) && fps > 0 ? fps : undefined;
+interface StreamInspection {
+	probe: VideoProbeResult;
+	target: Partial<PictureTarget>;
+	plannedDuration?: number;
+}
+
+export async function inspectFileStreams({
+	probe,
+	...options
+}: StreamInspection): Promise<Inspection> {
+	const presentationFps = await shortFinalFrameRate({ probe });
+	return inspectStreams({ probe, ...options, presentationFps });
 }
 
 export function inspectStreams({
 	probe,
 	target,
 	plannedDuration,
-}: {
-	probe: VideoProbeResult;
-	target: Partial<PictureTarget>;
-	plannedDuration?: number;
-}): Inspection {
+	presentationFps,
+}: StreamInspection & { presentationFps?: number }): Inspection {
 	const {
 		width,
 		height,
@@ -36,9 +41,9 @@ export function inspectStreams({
 		audioStart,
 		audioDuration,
 	} = probe;
+	const averageFps = positiveRate({ rate: probe.averageFps });
 	const fps =
-		positiveRate({ rate: probe.averageFps }) ??
-		positiveRate({ rate: probe.fps });
+		presentationFps ?? averageFps ?? positiveRate({ rate: probe.fps });
 	const audioStartOffset =
 		audioStart !== undefined && videoStart !== undefined
 			? audioStart - videoStart
@@ -55,6 +60,7 @@ export function inspectStreams({
 		height,
 		rotation,
 		fps,
+		averageFps,
 		frameCount,
 		containerDuration,
 		videoStart,
@@ -129,7 +135,7 @@ export async function inspectExport({
 				throw new Error("No positive MP3 duration");
 			return { duration, warnings: [] };
 		}
-		return inspectStreams({
+		return await inspectFileStreams({
 			probe: await probeVideoFile(outputPath),
 			target,
 			plannedDuration,
