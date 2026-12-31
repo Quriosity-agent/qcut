@@ -306,7 +306,7 @@ describe("bus and master commands", () => {
 			engine: "native",
 		});
 		expect(pollJob).toHaveBeenCalledWith("/api/claude/mix/p1/jobs/job-1", {
-			interval: 3_000,
+			interval: undefined,
 			timeout: 60_000,
 		});
 		expect(result).toEqual({
@@ -358,18 +358,25 @@ describe("bus and master commands", () => {
 		});
 	});
 
+	it("requests the browser mix at a selected range with optional reuse", async () => {
+		const { client, post } = fakeClient();
+		post.mockResolvedValue({ jobId: "job-1", status: "running" } as never);
+		const result = await run(client, "editor:mix:loudness", {
+			engine: "browser",
+			startTime: 10,
+			noWait: true,
+			"reuse-render": true,
+		} as Partial<CLIRunOptions>);
+		expect(result.success).toBe(true);
+		expect(post).toHaveBeenCalledWith("/api/claude/mix/p1/loudness", {
+			engine: "browser",
+			startTime: 10,
+			reuseRender: true,
+		});
+	});
+
 	it("refuses a stretch it cannot measure", async () => {
 		const { client, post } = fakeClient();
-		expect(
-			await run(client, "editor:mix:loudness", {
-				engine: "browser",
-				startTime: 10,
-			})
-		).toEqual({
-			success: false,
-			error:
-				"--start-time/--end-time measure the native rendering; drop --engine browser",
-		});
 		expect(
 			await run(client, "editor:mix:loudness", { startTime: 20, endTime: 10 })
 		).toEqual({
