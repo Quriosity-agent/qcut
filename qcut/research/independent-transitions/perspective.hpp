@@ -9,6 +9,7 @@
 
 #include "ae-layers.hpp"
 #include "clip-face.hpp"
+#include "projected-pass.hpp"
 #include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::depth {
@@ -75,7 +76,7 @@ class Scene {
   DepthTest test_;
   float clearAlpha_;
   Vec eye_, right_, up_, forward_;
-  bool snappedFilteredMix_ = false, rasterDepth_ = false;
+  bool snappedFilteredMix_ = false, rasterDepth_ = false, projectedOutput_ = false;
   // Half axes and center, as seen from the eye.
   using Model = std::array<Vec, 4>;
   std::optional<Model> box_;
@@ -261,12 +262,12 @@ class Scene {
   }
 
   static Color sampleLinear(const Sampler& size, Pixels src, float x, float y) {
-    return size.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
+    return size.sampleXY(src, projection::snap(x), projection::snap(y));
   }
 
   static Color sample(const Sampler& size, Pixels src, float x, float y) {
     auto color = sampleLinear(size, src, x, y);
-    for (auto& k : color) k = std::floor(k + (k < 128 ? 17.f : 15.f) / 32);
+    for (auto& k : color) k = std::floor(projection::biased(k));
     return color;
   }
 
@@ -278,6 +279,8 @@ class Scene {
   // rear sides of closed boxes in the depth test. Where two sides meet or cross within one
   // step of depth, the rounding decides which one shows, sometimes for a whole pixel column.
   void useRasterDepth() { rasterDepth_ = true; }
+  // draw() may leave unused texels in its intermediate buffer untouched.
+  void useProjectedOutput() { projectedOutput_ = true; }
   Color texture(const Sampler& size, Pixels src, float x, float y) const {
     return snappedFilteredMix_ ? rgba8::sampleBytesXY(size, src, x, y) : sample(size, src, x, y);
   }
@@ -468,20 +471,17 @@ class Scene {
   template <class Material>
   void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque,
             const Material& shader) const {
-    drawSquare(buf, opaque, shader);
-    const Sampler working(extent, extent);
-    ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
-      return sample(working, buf, x * extent / image.width, y * extent / image.height);
-    });
+    drawSquare(buf, opaque, shader, projectedOutput_ ? image : Sampler(extent, extent));
+    projectSquare<extent>(image, buf, out);
   }
 
   template <class Material>
-  void drawSquare(std::vector<std::uint8_t>& buf, bool opaque, const Material& shader) const {
-    const Sampler working(extent, extent);
+  void drawSquare(std::vector<std::uint8_t>& buf, bool opaque, const Material& shader,
+                  const Sampler& target = Sampler(extent, extent)) const {
     buf.resize(extent * extent * 4);
     // Closed boxes hide their rear faces only when every input pixel is opaque.
     const auto masks = tiles(opaque && !rasterDepth_);
-    ae::parallelPass(working, buf, [&](float x, float y, std::size_t) {
+    projectedPass<extent>(target, buf, [&](float x, float y, std::size_t) {
       Vec ray = forward_ + right_ * (2 * x / extent - 1) + up_ * (1 - 2 * y / extent);
       const auto& mask = masks[int(y) / (extent / grid) * grid + int(x) / (extent / grid)];
       if (multi_) return antialias(shader, ray, mask);
