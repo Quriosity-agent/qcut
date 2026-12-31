@@ -11,9 +11,12 @@ import { BrowserWindow, clipboard, desktopCapturer, screen } from "electron";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { getRecordingsDir } from "../../screen-recording-handler/path-utils.js";
+import type { PreviewFrameTarget } from "../../types/preview-frame-target.js";
+import { readyPreviewBounds } from "./preview-capture.js";
 import { claudeLog } from "../utils/logger.js";
 
 export interface ScreenshotResult {
+	preview?: PreviewFrameTarget;
 	filePath: string;
 	width: number;
 	height: number;
@@ -50,13 +53,19 @@ function resolveScreenshotPath(fileName?: string): string {
  */
 export async function captureScreenshot(
 	win: BrowserWindow,
-	options?: { fileName?: string }
+	options?: { fileName?: string; preview?: PreviewFrameTarget }
 ): Promise<ScreenshotResult> {
 	const filePath = resolveScreenshotPath(options?.fileName);
 
 	claudeLog.info("Screenshot", `Capturing to ${filePath}`);
 
-	const image = await win.webContents.capturePage();
+	const target = options?.preview;
+	const image = target
+		? await win.webContents.capturePage(
+				await readyPreviewBounds({ win, target })
+			)
+		: await win.webContents.capturePage();
+	if (target) await readyPreviewBounds({ win, target });
 	const pngBuffer = image.toPNG();
 	const size = image.getSize();
 
@@ -69,6 +78,7 @@ export async function captureScreenshot(
 	);
 
 	return {
+		...(target ? { preview: target } : {}),
 		filePath,
 		width: size.width,
 		height: size.height,
