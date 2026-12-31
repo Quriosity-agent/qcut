@@ -101,9 +101,17 @@ export function installedMediaIds() {
 
 // Both preview caches also store built-in effects with unchanged package hashes.
 const hostPreviewVersions = new Map([
+	["camera-page-glint", "panel-visibility-v1"],
+	["box-open", "panel-visibility-v1"],
+	["card-push", "panel-visibility-v1"],
+	["square-tumble", "panel-visibility-v1"],
+	["dissolving-cubes", "panel-visibility-v1"],
+	["ring-pulse", "ring-clock-v1"],
+	["stagger-pan", "stagger-clock-v1"],
+	["radial-scan", "radial-coverage-v1"],
 	["window-surround", "projected-panels-v1"],
-	["camera-crane", "projected-sampling-v3"],
-	["camera-orbit", "snapped-mix-v1"],
+	["camera-crane", "projected-sampling-v4"],
+	["camera-orbit", "snapped-mix-v2"],
 	["spiral-push", "precise-angle-v1"],
 	["dissolve", "normalized-dissolve-v1"],
 	["overlay", "additive-contrast-v1"],
@@ -120,23 +128,23 @@ const hostPreviewVersions = new Map([
 	["camera-rebuild", "orbit-depth-v2"],
 	["camera-collapse", "grid-depth-v1"],
 	["camera-voxel", "grid-depth-v1"],
-	["camera-saw-glitch", "face-coverage-v2"],
-	["camera-roll", "projected-sampling-v3"],
-	["camera-tunnel", "tunnel-clock-v3"],
-	["camera-flash-fall", "film-grain-v3"],
+	["camera-saw-glitch", "face-coverage-v3"],
+	["camera-roll", "projected-sampling-v4"],
+	["camera-tunnel", "tunnel-clock-v4"],
+	["camera-flash-fall", "film-grain-v4"],
 	["camera-poly-cube", "thin-panels-v4"],
-	["camera-panel-slice", "projected-tiles-v2"],
-	["camera-space-collage", "scatter-layout-v2"],
-	["camera-screen-spin", "scatter-layout-v2"],
-	["camera-tile-rise", "scatter-layout-v2"],
+	["camera-panel-slice", "projected-tiles-v3"],
+	["camera-space-collage", "scatter-layout-v3"],
+	["camera-screen-spin", "scatter-layout-v3"],
+	["camera-tile-rise", "scatter-layout-v3"],
 	["camera-ripple", "displacement-noise-v1"],
-	["camera-pivot", "projected-sampling-v3"],
+	["camera-pivot", "projected-sampling-v4"],
 	["camera-blinds", "snapped-mix-v1"],
 	["camera-slices", "snapped-mix-v1"],
 	["camera-fly", "snapped-mix-v1"],
 	["camera-steps", "snapped-mix-v1"],
-	["camera-blocks", "projected-sampling-v3"],
-	["camera-spring", "projected-tiles-v2"],
+	["camera-blocks", "projected-sampling-v4"],
+	["camera-spring", "projected-tiles-v3"],
 	["camera-photo-flip", "script-clock-v2"],
 	["camera-film-drop", "script-clock-v2"],
 	["camera-shutters", "raster-depth-v1"],
@@ -156,8 +164,8 @@ const hostPreviewVersions = new Map([
 	["wave-light", "shake-offset-v1"],
 	["diagonal-scan", "dot-rounding-v1"],
 	["flash-strips", "strip-coverage-v1"],
-	["forward-cards", "straight-fxaa-v3"],
-	["card-trail", "tilted-extent-v1"],
+	["forward-cards", "straight-fxaa-v4"],
+	["card-trail", "tilted-extent-v2"],
 ]);
 
 for (const id of [
@@ -262,27 +270,40 @@ for (const id of [
 	"seq-box-zoom",
 	"seq-freeze-panels",
 	"seq-hologram",
-	"seq-peel",
 	"seq-spring-flare",
-	"seq-thermal",
 ]) {
+	mediaPreviewVersions.set(id, "filtered-sequence-v3");
+}
+
+for (const id of ["seq-peel", "seq-thermal"]) {
 	mediaPreviewVersions.set(id, "filtered-sequence-v2");
 }
 
 for (const id of ["seq-convergence", "seq-gold-dust"]) {
-	mediaPreviewVersions.set(id, "sequence-clock-v3");
+	mediaPreviewVersions.set(id, "sequence-clock-v4");
 }
 
 for (const id of ["ae-window-drift", "ae-window-stack", "ae-curtain-grid"]) {
-	mediaPreviewVersions.set(id, "filtered-fxaa-v2");
+	mediaPreviewVersions.set(id, "filtered-fxaa-v3");
 }
 
-mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v1");
+mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v2");
 mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
 mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v1");
-mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v2");
-mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v2");
-mediaPreviewVersions.set("ae-swipe-open", "window-extent-v1");
+mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v3");
+mediaPreviewVersions.set("ae-carousel-click", "window-silhouette-v3");
+mediaPreviewVersions.set("ae-swipe-open", "window-extent-v2");
+mediaPreviewVersions.set("seq-lightning", "lightning-gate-v1");
+mediaPreviewVersions.set("ae-horizontal-flip", "projected-shutter-v1");
+mediaPreviewVersions.set("ae-fusion-iris", "aperture-sampling-v2");
+mediaPreviewVersions.set("ae-glitter-points", "aperture-sampling-v2");
+mediaPreviewVersions.set("ae-comic-sheet", "comic-visibility-v1");
+mediaPreviewVersions.set("ae-screen-orbit", "orbit-projection-v1");
+mediaPreviewVersions.set("ae-liquid", "liquid-clock-v1");
+mediaPreviewVersions.set("ae-sliding-film", "sliding-clock-v1");
+mediaPreviewVersions.set("ae-ripple-prism", "prism-coverage-v1");
+mediaPreviewVersions.set("ae-tech-screen", "screen-sampling-v1");
+mediaPreviewVersions.set("ae-ring-dispersion", "dispersion-sampling-v1");
 
 export function mediaPreviewKey({ id }: { id: string | undefined }) {
 	if (!id) return id;
