@@ -15,6 +15,12 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getFFprobePath } from "../../ffmpeg/utils.js";
 import { videoAlphaFromStream } from "../../ffmpeg/video-alpha.js";
+import {
+	displayDimensions,
+	displayRotation,
+	primaryVideoStream,
+	type VideoStreamOrientation,
+} from "../../ffmpeg/video-orientation.js";
 import type { MediaFile } from "../../types/claude-api";
 
 const PROBE_TIMEOUT_MS = 15_000;
@@ -22,6 +28,7 @@ const MAX_CONCURRENT_PROBES = 4;
 const MAX_CACHED_PROBES = 1000;
 
 export interface MediaProbeFields {
+	rotation?: number;
 	duration?: number;
 	width?: number;
 	height?: number;
@@ -33,7 +40,7 @@ export interface MediaProbeFields {
 	hasAlpha?: boolean;
 }
 
-interface ProbeStream {
+interface ProbeStream extends VideoStreamOrientation {
 	codec_type?: string;
 	codec_name?: string;
 	pix_fmt?: string;
@@ -47,7 +54,12 @@ interface ProbeStream {
 	 * Matroska/WebM keep stream lengths here, as "HH:MM:SS.nnnnnnnnn", and a
 	 * VP8/VP9 stream's alpha flag.
 	 */
-	tags?: { DURATION?: string; alpha_mode?: string; ALPHA_MODE?: string };
+	tags?: {
+		DURATION?: string;
+		alpha_mode?: string;
+		ALPHA_MODE?: string;
+		rotate?: string;
+	};
 }
 
 const probeCache = new Map<string, Promise<MediaProbeFields | null>>();
@@ -104,7 +116,7 @@ export function parseMediaProbe({
 		streams?: ProbeStream[];
 	};
 	const streams = parsed.streams ?? [];
-	const video = streams.find((stream) => stream.codec_type === "video");
+	const video = primaryVideoStream({ streams });
 	const audio = streams.find((stream) => stream.codec_type === "audio");
 	const containerDuration = positiveNumber(parsed.format?.duration);
 
@@ -121,6 +133,7 @@ export function parseMediaProbe({
 		fields.height = height;
 	}
 	if (type === "video") {
+		if (video) fields.rotation = displayRotation({ stream: video });
 		const fps =
 			parseFrameRate(video?.avg_frame_rate) ??
 			parseFrameRate(video?.r_frame_rate);
@@ -158,7 +171,7 @@ async function runProbe({
 				"-v",
 				"error",
 				"-show_entries",
-				"format=duration:stream=codec_type,codec_name,pix_fmt,width,height,avg_frame_rate,r_frame_rate,duration,nb_frames:stream_tags=DURATION,alpha_mode,ALPHA_MODE",
+				"format=duration:stream=codec_type,codec_name,pix_fmt,width,height,avg_frame_rate,r_frame_rate,duration,nb_frames:stream_tags=DURATION,alpha_mode,ALPHA_MODE,rotate:stream_disposition=attached_pic:stream_side_data=rotation",
 				"-of",
 				"json",
 				path,
@@ -183,7 +196,7 @@ export function probeMediaFile({
 	size: number;
 	modifiedAt: number;
 }): Promise<MediaProbeFields | null> {
-	const key = `${path}\u0000${size}\u0000${modifiedAt}`;
+	const key = `${type}\u0000${path}\u0000${size}\u0000${modifiedAt}`;
 	const cached = probeCache.get(key);
 	if (cached) return cached;
 	if (probeCache.size >= MAX_CACHED_PROBES) {
@@ -207,6 +220,8 @@ function needsProbe(file: MediaFile): boolean {
 	return (
 		file.duration === undefined ||
 		file.dimensions === undefined ||
+		file.rotation === undefined ||
+		file.displayDimensions === undefined ||
 		file.fps === undefined ||
 		file.hasAlpha === undefined
 	);
@@ -215,8 +230,22 @@ function needsProbe(file: MediaFile): boolean {
 /** Fill only what the listing does not already know; never overwrite it. */
 function withProbe(file: MediaFile, probe: MediaProbeFields | null): MediaFile {
 	if (!probe) return file;
+	const rotation = file.rotation ?? probe.rotation;
 	return {
 		...file,
+		...(rotation !== undefined ? { rotation } : {}),
+		...(file.displayDimensions === undefined &&
+		rotation !== undefined &&
+		probe.width &&
+		probe.height
+			? {
+					displayDimensions: displayDimensions({
+						width: probe.width,
+						height: probe.height,
+						rotation,
+					}),
+				}
+			: {}),
 		...(file.duration === undefined && probe.duration !== undefined
 			? { duration: probe.duration }
 			: {}),
