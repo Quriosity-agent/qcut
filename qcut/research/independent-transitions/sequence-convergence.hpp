@@ -62,8 +62,9 @@ class Convergence {
       if (!cached) pair = {offset(seed), offset(seed + 2)};
       // The radial mask modifies the displacement field before warping.
       const auto radial =
-          ae::texture(vignette_.size, vignette_.pixels, {x / image.width, y / image.height});
-      const float d = std::nearbyint(radial[0]) / 255;
+          sequence::sample(vignette_.size, vignette_.pixels, {x / image.width, y / image.height});
+      // Preserve the filtered vignette through the four overlay passes.
+      const float d = radial[0] / 255;
       auto channel = [&](int k) {
         float a = src[i + k] / 255.f;
         for (int n = 0; n < 4; ++n) a = a < .5f ? 2 * a * d : 1 - 2 * (1 - a) * (1 - d);
@@ -109,20 +110,20 @@ class Convergence {
     allocate(small, lower_);
     allocate(small, upper_);
     sequenceLightPass<2048>(small, lower_, [&](float x, float y, std::size_t) {
-      const auto c = ae::texture(image, src, {x / small.width, y / small.height});
+      const auto c = sequence::sample(image, src, {x / small.width, y / small.height});
       return Color{luma(c) >= low ? 255.f : 0.f, 0, 0, 0};
     });
     gaussian<1>(small, lower_, 33);
     sequenceLightPass<4096>(image, key_, [&](float x, float y, std::size_t i) {
-      const auto amount = ae::texture(small, lower_, {x / image.width, y / image.height})[0] / 255.f;
+      const auto amount = sequence::sample(small, lower_, x / image.width, y / image.height)[0] / 255.f;
       auto c = readColor(src, i);
       for (auto& ch : c) ch *= amount;
       return c;
     });
     sequenceLightPass<2048>(small, mask_, [&](float x, float y, std::size_t) {
       const ae::UV uv{x / small.width, y / small.height};
-      const auto c = ae::texture(image, src, uv);
-      const auto lower = ae::texture(image, key_, uv);
+      const auto c = sequence::sample(image, src, uv);
+      const auto lower = sequence::sample(image, key_, uv);
       const float l = luma(c);
       return Color{0, luma(lower) < high ? 255.f : 0.f, l >= light ? 255.f : 0.f,
                    l >= highlight ? 255.f : 0.f};
@@ -130,7 +131,7 @@ class Convergence {
     gaussian(small, mask_, 33);
     sequenceLightPass<2048>(small, upper_, [&](float x, float y, std::size_t) {
       const ae::UV uv{x / small.width, y / small.height};
-      const auto c = ae::texture(image, src, uv);
+      const auto c = sequence::sample(image, src, uv);
       return Color{luma(c) < 90 ? 255.f : 0.f, 0, 0, 0};
     });
     gaussian<1>(small, upper_, 16);
@@ -145,8 +146,8 @@ class Convergence {
       const float zoom = layer ? 1.f : 1.2f;
       const float u = .5f + zoom * (x / plane.width - .5f), v = .5f + zoom * (y / plane.height - .5f);
       if (u < 0 || u > 1 || v < 0 || v > 1) return Color{};
-      auto c = ae::texture(image, layer == 1 ? Pixels(key_) : src, {u, v});
-      const float mask = ae::texture(small, layer ? mask_ : upper_, {u, v})[layer] / 255.f;
+      auto c = sequence::sample(image, layer == 1 ? Pixels(key_) : src, {u, v});
+      const float mask = sequence::sample(small, layer ? mask_ : upper_, {u, v})[layer] / 255.f;
       for (auto& ch : c) ch *= mask;
       return c;
     });
@@ -299,17 +300,17 @@ class Convergence {
         const float b = .5f + (v - .5f + dy * band.y - (k == 3 ? 251.f / 1080 : 0)) / band.scale;
         if (k == 0) {
           if (a < -.1f || a > 1.1f || b < -.1f || b > 1.1f) return Color{};
-          return ae::texture(dark, base_, {.5f + (a - .5f) / 1.2f, .5f + (b - .5f) / 1.2f});
+          return sequence::sample(dark, base_, {.5f + (a - .5f) / 1.2f, .5f + (b - .5f) / 1.2f});
         }
         if (a < 0 || b < 0 || a > 1 || b > 1) return Color{};
-        return ae::texture(image, base_, {a, b});
+        return sequence::sample(image, base_, {a, b});
       });
       sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t) {
         const float u = x / image.width, v = y / image.height;
         const auto uv = cover(image, u, v);
         const auto d = sequence::sample(flow_[k].size, flow_[k].pixels, uv.u, uv.v);
         const float amount = band.warp * 3;
-        const auto c = ae::texture(
+        const auto c = sequence::sample(
             image, input_,
             {ae::mirror(u + (d[0] / 255 - .5f) * amount), ae::mirror(v - (d[1] / 255 - .5f) * amount)});
         return c;
@@ -400,16 +401,17 @@ class Convergence {
         };
         const float u = coordinate(x / image.width, 0), v = coordinate(y / image.height, 1);
         if (u < 0 || v < 0 || u > 1 || v > 1) return Color{};
-        return ae::texture(image, b, {u, v});
+        return sequence::sample(image, b, {u, v});
       });
     }
     sequenceLightPass<4096>(image, out, [&](float x, float y, std::size_t i) {
       const float u = x / image.width, v = y / image.height;
       auto c = readColor(next_, i);
       if (fill > 0 && c[3] < 255) {
-        const auto bg = ae::texture(image, input_, {.5f + (u - .5f) / scale, .5f + (v - .5f) / scale});
+        const auto bg =
+            sequence::sample(image, input_, .5f + (u - .5f) / scale, .5f + (v - .5f) / scale);
         const float q =
-            fill * ae::texture(matte_.size, matte_.pixels, {u, v})[0] / 255 * (1 - c[3] / 255);
+            fill * sequence::sample(matte_.size, matte_.pixels, {u, v})[0] / 255 * (1 - c[3] / 255);
         for (int j = 0; j < 3; ++j) c[j] += q * bg[j];
       }
       const auto uv = cover(image, u, v);
