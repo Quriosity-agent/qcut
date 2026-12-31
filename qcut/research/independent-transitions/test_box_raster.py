@@ -87,7 +87,48 @@ void verifyGridTrack(int frames, double duration, Layout layout) {
   }
 }
 
+void solidTransforms() {
+  using namespace qcut::transitions::camera;
+  using namespace qcut::transitions::depth;
+  for (const auto sample : {columnView, foldedView, glintView, rollView, cardView, blockView, panelView}) {
+    for (int frames : {48, 50, 61}) {
+      OrbitHistory linear(frames), seek(frames);
+      for (int i = 1; i < frames; ++i) {
+        const double p = double(i) / frames;
+        const auto clip = linear.at(p, sample).project({}, {}).clip;
+        if (i % 7 && i != frames - 1) continue;
+        assert(seek.at(p, sample).project({}, {}).clip == clip);
+        seek.at(.001, sample);
+        seek.at(p / 2, sample);
+        assert(seek.at(p, sample).project({}, {}).clip == clip);
+      }
+    }
+  }
+  const auto columns = columnBoxes({{0, 0, 12}}, 2000);
+  assert(columns.size() == 100 && columns.size() * sizeof(BoxInstance) > 4096);
+  for (std::size_t i = 0; i < columns.size(); ++i) {
+    if (i) assert(columns[i - 1].clip[3][3] >= columns[i].clip[3][3]);
+    assert(columns[i].amount == 1);
+  }
+  std::array<BoxInstance, 100> ties;
+  for (int i = 0; i < 100; ++i) {
+    ties[i].clip[3][3] = i % 2;
+    ties[i].amount = i;
+  }
+  sortBackToFront(ties);
+  for (int i = 0; i < 50; ++i) {
+    assert(ties[i].amount == 2 * i + 1);
+    assert(ties[i + 50].amount == 2 * i);
+  }
+  const auto locked = pivotBox(450);
+  assert(std::abs(locked.clip[1][1]) < 1e-6f);
+  assert(std::isfinite(locked.clip[2][1]));
+  assert(openBoxes(0).front().amount == 1);
+  assert(tumblePlanes(600).front().clip[3][3] == 45);
+}
+
 void transforms() {
+  solidTransforms();
   using namespace qcut::transitions::camera;
   for (const auto seed : {0U, 27U, 2026U, 0xffffffffU}) {
     const auto middle = tileRiseBoxes(1000, seed);
@@ -200,11 +241,12 @@ void verifyGPU() {
     }
   }
 
-  {
+  for (const auto& clock : {camera::TweenClock{}, camera::TweenClock::parse("0:4,2:6", 3)}) {
     camera::ScreenSpinTrack poses(48);
-    CameraEffect spin(129, 73, "camera-screen-spin", 48, 0);
+    CameraEffect spin(129, 73, "camera-screen-spin", 48, 0, clock);
     for (double p : {.5, .125, .75, .5}) {
-      const auto panels = camera::screenSpinPlanes(poses.at(p), std::round(p * 1e6) * .0025, 0);
+      const double ms = std::round(p * 1e6) * .0025;
+      const auto panels = camera::screenSpinPlanes(poses.at(p, clock), ms, 0, clock);
       assert(raster.render(image, a, b, direct, panels, BoxRaster::Material::Planes));
       spin.render(a, b, actual, p);
       assert(actual == direct);
@@ -227,6 +269,19 @@ void verifyGPU() {
   assert(!raster.render(image, a, b, direct, {}, BoxRaster::Material::Tiles));
   std::array<BoxInstance, 43> tooMany;
   assert(!raster.render(image, a, b, direct, tooMany, BoxRaster::Material::Tiles));
+  {
+    using Mode = BoxRaster::Material;
+    const auto columns = camera::columnBoxes({{0, 0, 12}}, 0);
+    assert(raster.render(image, a, b, direct, columns, Mode::Columns));
+    const auto planes = tumblePlanes(525);
+    assert(raster.render(image, a, b, actual, planes, Mode::Tumble));
+    const auto resolved = actual;
+    assert(resolved != direct);
+    assert(raster.render(image, a, b, actual, columns, Mode::Columns));
+    assert(actual == direct);
+    assert(raster.render(image, a, b, actual, planes, Mode::Tumble));
+    assert(actual == resolved);
+  }
   CameraEffect tunnel(129, 73, "camera-tunnel", 48);
   const auto tunnelGrid = camera::tunnelBoxes(875);
   assert(tunnelGrid.size() == 200);
@@ -321,13 +376,19 @@ int main() {
   CameraEffect collapse(129, 73, "camera-collapse", 48), voxel(129, 73, "camera-voxel", 48);
   frames(collapse);
   frames(voxel);
-  for (const auto id : {"camera-spring", "camera-panel-slice", "camera-tunnel", "camera-flash-fall"}) {
+  for (const auto id : {"box-open", "card-push", "square-tumble"}) {
+    DepthEffect hinged(129, 73, id, 48);
+    frames(hinged);
+  }
+  for (const auto id : {"camera-spring", "camera-panel-slice", "camera-tunnel", "camera-flash-fall",
+                        "camera-pivot", "camera-orbit", "camera-crane", "camera-page-glint",
+                        "camera-blocks", "camera-roll"}) {
     CameraEffect grid(129, 73, id, 48);
     frames(grid);
   }
 #if defined(FAKE_GPU)
   // Endpoints and frames with translucent input never reach the opaque pipeline.
-  assert(depth::attempts == 36);
+  assert(depth::attempts == 3 * 21);
 #endif
 }
 """
@@ -352,7 +413,7 @@ class BoxRasterTests(unittest.TestCase):
             if metal and run.returncode == 77:
                 self.skipTest("Shared Metal textures unavailable")
             run.check_returncode()
-            self.assertEqual(len(run.stdout), 24 * 129 * 73 * 4)
+            self.assertEqual(len(run.stdout), 2 * 21 * 129 * 73 * 4)
             return run.stdout
 
     def test_clocks_seek_and_failed_gpu(self):
