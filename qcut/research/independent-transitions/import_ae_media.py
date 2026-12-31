@@ -553,6 +553,9 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                 if "graph" in recipe and len(textures) > 4:
                     layers = [item for node in recipe["graph"] for item in node.get("layers", [])]
                     collect_textures(layers, graph=True, pixel_counts=pixel_counts)
+                if "graph" in recipe:
+                    from ae_aperture import write_aperture_shadows
+                    write_aperture_shadows(f, package, recipe["graph"], write_texture=write_texture)
             length = f.tell()
             header = f"QCUTAE1 {name} {version} {length}".encode("ascii")
             if len(header) >= HEADER_SIZE or length > 2**31:
