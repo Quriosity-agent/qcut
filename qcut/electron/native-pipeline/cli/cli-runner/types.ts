@@ -136,6 +136,7 @@ export interface CLIRunOptions {
 	voiceId?: string;
 	directory?: string;
 	dryRun?: boolean;
+	ifRevision?: string;
 	/** Shot split: cuts that would leave a shorter shot are set aside. */
 	minShot?: number;
 	/** Scene detection: describe each scene with the AI model too. */
