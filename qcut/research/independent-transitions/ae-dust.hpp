@@ -36,8 +36,13 @@ class Dust {
 
   // Quad corners snap to 1/256 pixel.
   static float snap(float coordinate) { return std::nearbyint(coordinate * 256) / 256; }
-  static int coverage(float edge, int limit) {
+  static int column(float edge, int limit) {
     return std::clamp(int(std::ceil(edge - .5f)), 0, limit);
+  }
+  // Output rows are flipped relative to the rasterizer. Pixel-center ties
+  // belong to the left and bottom edges of a sprite in the output image.
+  static int row(float edge, int limit) {
+    return std::clamp(int(std::floor(edge + .5f)), 0, limit);
   }
   struct Sprite {
     UV center;
@@ -45,8 +50,8 @@ class Dust {
     void draw(const Sampler& image, Pixels source, Output out, int cols, int rows) const {
       const float x0 = snap(x - width * .5f), x1 = snap(x + width * .5f);
       const float y0 = snap(y - height * .5f), y1 = snap(y + height * .5f);
-      const int left = coverage(x0, image.width), right = coverage(x1, image.width);
-      const int top = coverage(y0, image.height), bottom = coverage(y1, image.height);
+      const int left = column(x0, image.width), right = column(x1, image.width);
+      const int top = row(y0, image.height), bottom = row(y1, image.height);
       for (int j = top; j < bottom; ++j)
         for (int i = left; i < right; ++i) {
           // The rasterizer interpolates between the snapped corners, not the exact ones.
