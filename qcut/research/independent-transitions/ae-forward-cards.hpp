@@ -22,7 +22,9 @@ class ForwardCards {
 
     Color paint(const Sampler& image, Pixels src, Color base, float x, float y) const {
       const auto uv = [&](float factor) {
-        return UV{.5f + x / (width * factor), .5f + y / (height * factor)};
+        UV point{.5f + x / (width * factor), .5f + y / (height * factor)};
+        undoLocalPadding(point.u, point.v);
+        return point;
       };
       if (border != 0 && uv(border).inside()) {
         const float alpha = texture(image, src, uv(border))[3];
