@@ -426,6 +426,40 @@ describe("ExportEngineMuxer", () => {
 		]);
 	});
 
+	it("renders a review window on absolute project frames while presenting the first encoded sample at zero", async () => {
+		const { canvas } = createMockCanvas();
+		const range = { startTime: 2551 / 30, endTime: 2554 / 30 };
+		const engine = new ExportEngineMuxer(
+			canvas,
+			{
+				format: "mp4",
+				quality: "720p",
+				filename: "range.mp4",
+				width: 1280,
+				height: 720,
+				frameRate: 30,
+				range,
+			},
+			[],
+			[],
+			97
+		);
+		const render = vi.fn(async (_time: number) => {});
+		engine.renderFrame = render;
+		await engine.export();
+		expect(render.mock.calls.map(([time]) => time)).toEqual([
+			2551 / 30,
+			2552 / 30,
+			2553 / 30,
+		]);
+		expect(
+			mockVideoSampleCtor.mock.calls.map(([, init]) => init.timestamp)
+		).toEqual([0, 1 / 30, 2 / 30]);
+		expect(mockRenderTimelineAudio).toHaveBeenCalledWith(
+			expect.objectContaining({ range, totalDuration: 97 })
+		);
+	});
+
 	it("ends the last frame where the timeline ends instead of a frame later", async () => {
 		const { canvas } = createMockCanvas();
 		// 0.11 s at 30 fps is 3.3 frames: four frames, the last one 0.01 s long.
