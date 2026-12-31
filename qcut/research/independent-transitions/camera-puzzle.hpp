@@ -2,6 +2,7 @@
 
 #include "camera-clock.hpp"
 #include "camera-optics.hpp"
+#include "projected-pass.hpp"
 #include "sampling-rgba8.hpp"
 #include <limits>
 #ifdef QCUT_METAL_BOX
@@ -302,37 +303,50 @@ inline Lens puzzleLens(bool panels, double ms) {
 inline void applyLens(const Sampler& image, Output src, Output dst,
                       std::vector<std::uint8_t>& post, Lens l) {
   constexpr int side = Scene::extent;
-  const Sampler surface(side, side);
+  using Axis = std::array<depth::projection::Tap, 14>;
+  if (l.taps < 1 || l.taps > int(Axis{}.size())) throw std::invalid_argument("Invalid tap count");
+  if (l.redX == 0 && l.redY == 0 && l.amount < .001f)
+    return projectSquare(image, src, dst);
   splitChannels(src, post, l.redX, l.redY);
-  std::array<std::array<float, 2>, 14> offsets{};
-  if (l.taps < 1 || l.taps > int(offsets.size())) throw std::invalid_argument("Invalid tap count");
+  if (l.amount < .001f) return projectSquare(image, post, dst);
+  std::vector<Axis> cols(side), rows(side);
   for (int i = 0; i < l.taps; ++i) {
     const float f = float(i) / l.taps;
     const float d = std::sqrt(f) * l.blur * 2;
-    offsets[i] = {std::cos(f * 6.28318f) * d, -std::sin(f * 6.28318f) * d};
+    const float dx = std::cos(f * 6.28318f) * d, dy = -std::sin(f * 6.28318f) * d;
+    for (int j = 0; j < side; ++j) {
+      cols[j][i] = depth::projection::tap<side>(j + .5f + dx, 4);
+      rows[j][i] = depth::projection::tap<side>(j + .5f + dy, side * 4);
+    }
   }
-  ae::parallelPass(surface, src, [&](float x, float y, std::size_t) {
-    const Color center = Scene::sample(surface, post, x, y);
-    if (l.amount < .001f) return center;
-    Color mx{}, c{};
+  depth::projectedPass<side>(image, src, [&](float x, float y, std::size_t id) {
+    const Color center = readColor(post, id);
+    const auto& col = cols[int(x)];
+    const auto& row = rows[int(y)];
+    rgba::Sample mx{}, c{};
     float total = 0;
     for (int i = 0; i < l.taps; ++i) {
-      const auto& d = offsets[i];
-      const auto value = rgba8::sampleBytesXY(surface, post, x + d[0], y + d[1]);
+      const auto& u = col[i];
+      const auto& v = row[i];
+      auto value = rgba::bilinear(post, u.low, u.high, v.low, v.high, u.weight, v.weight);
+#if defined(__clang__) && __clang_major__ >= 16
+      value = __builtin_elementwise_floor(value * 16.f + .5f) / 16.f;
+#else
+      for (int k = 0; k < 4; ++k) value[k] = rgba8::filteredByte(value[k]);
+#endif
       const float y0 = (.299f * value[0] + .587f * value[1] + .114f * value[2]) / 255;
       const float cube = y0 * y0 * y0;
       const float gain = .4f + 539.45f * cube * cube * cube;
       total += gain;
-      for (int k = 0; k < 4; ++k) {
-        mx[k] = std::max(mx[k], value[k]);
-        c[k] += gain * value[k];
-      }
+      rgba::add(c, value, gain);
+      for (int k = 0; k < 4; ++k) mx[k] = std::max(mx[k], value[k]);
     }
+    Color blurred{};
     for (int k = 0; k < 4; ++k) {
       const float mean = c[k] / total;
-      c[k] = std::lerp(mean, mx[k], mean * l.light / 255);
+      blurred[k] = std::lerp(mean, mx[k], mean * l.light / 255);
     }
-    return mixColor(center, c, l.amount);
+    return mixColor(center, blurred, l.amount);
   });
   projectSquare(image, src, dst);
 }
