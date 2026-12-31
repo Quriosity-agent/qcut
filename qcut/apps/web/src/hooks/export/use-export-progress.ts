@@ -89,6 +89,7 @@ export function useExportProgress() {
 			engineType: ExportEngineSelection;
 			resolution: { width: number; height: number };
 			frameRate: ExportFrameRate;
+			range?: ExportSettingsWithAudio["range"];
 			outputPath?: string;
 			includeAudio?: boolean;
 			audioCodec?: AudioCodec;
@@ -227,6 +228,7 @@ export function useExportProgress() {
 					filename: exportSettings.filename,
 					frameRate: exportSettings.frameRate,
 					outputPath: exportSettings.outputPath,
+					...(exportSettings.range ? { range: exportSettings.range } : {}),
 					backgroundColor,
 					includeAudio: exportSettings.includeAudio,
 					audioCodec: exportSettings.audioCodec,
