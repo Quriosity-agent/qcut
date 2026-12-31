@@ -1,4 +1,5 @@
 import { parseTunnelClock } from "./tunnel-clock.js";
+import { encodeLayoutDraws } from "./layout-draws.js";
 import { requireLayoutSeed } from "./camera-seed.js";
 import {
 	INDEPENDENT_TRANSITIONS,
@@ -34,11 +35,23 @@ export function bindCameraLayout({
 	preset,
 	layoutSeed,
 	tunnelClock,
+	layoutDraws,
 }: {
 	preset: IndependentPreset;
 	layoutSeed?: number;
 	tunnelClock?: string;
+	layoutDraws?: readonly number[];
 }): IndependentPreset {
+	if (layoutDraws !== undefined) {
+		if (layoutSeed !== undefined || tunnelClock !== undefined)
+			throw new Error(
+				"--layout-draws cannot be combined with --seed or --tunnel-clock."
+			);
+		if (!scatterPresets.has(preset.id))
+			throw new Error("This transition does not support --layout-draws.");
+		const token = encodeLayoutDraws({ draws: layoutDraws });
+		return { ...preset, id: `${preset.id}@d${token}` };
+	}
 	if (tunnelClock !== undefined) {
 		if (preset.id !== "camera-tunnel" || layoutSeed !== undefined)
 			throw new Error("--tunnel-clock requires camera-tunnel without --seed.");
