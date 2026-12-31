@@ -1,5 +1,6 @@
 #pragma once
 #include "ae-archive.hpp"
+#include "sequence-pipeline.hpp"
 #include "ae-blend.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
@@ -131,12 +132,12 @@ class FreezePanels {
       if (x < 0 || y < 0 || x > w || y > h) return Color{};
       const float u = ax + (x - ax * w) / (zoom * image.width);
       const float v = ay + (y - ay * h) / (zoom * image.height);
-      return image.sample(a, u, v);
+      return sequence::sample(image, a, u, v);
     });
   }
   static bool inside(float u, float v) { return u >= 0 && u <= 1 && v >= 0 && v <= 1; }
   static Color sample(const Sampler& size, Pixels pixels, float u, float v) {
-    return inside(u, v) ? size.sample(pixels, u, v) : Color{};
+    return inside(u, v) ? sequence::sample(size, pixels, u, v) : Color{};
   }
   static Color overlay(Color base, Color layer, int id, int index) {
     if (index == 0 || index == 3 || (id == 2 && index == 2)) return ae::normal(base, layer);
@@ -164,7 +165,7 @@ class FreezePanels {
       float u = (x / size.width - .5f) * 1.25f + .5f;
       float v = (10 * y - size.height) / (8 * size.height);
       if (!inside(u, v)) return Color{};
-      auto color = f.photo.empty() ? Color{} : plane.raw.sample(f.photo, u, v);
+      auto color = f.photo.empty() ? Color{} : sequence::sample(plane.raw, f.photo, u, v);
       // Rotated film borders use a half-open interval on their leading edge.
       if (lay.wide && v == 0) return color;
       if (lay.wide) std::swap(u, v);
@@ -172,7 +173,7 @@ class FreezePanels {
       if (lay.wide != (id == 2)) v = 1 - v;
       for (int j = 0; j < count; ++j) {
         auto& tex = layers[offset + j];
-        color = overlay(color, tex.size.sample(tex.pixels, u, v), id, j);
+        color = overlay(color, sequence::sample(tex.size, tex.pixels, u, v), id, j);
       }
       return color;
     });
@@ -259,7 +260,8 @@ class FreezePanels {
     ae::parallelPass(image, out, [&](float x, float y, std::size_t k) {
       auto c = readColor(frame < 22 ? a : b, k);
       if (cover > 0)
-        c = ae::normal(c, vignette.size.sample(vignette.pixels, x / image.width, y / image.height), cover);
+        c = ae::normal(c, sequence::sample(vignette.size, vignette.pixels, x / image.width,
+                                           y / image.height), cover);
       x = (x - image.width * .5f) / layout.res;
       y = (y - image.height * .5f) / layout.res;
       for (int i = 0; i < 3; ++i) {
