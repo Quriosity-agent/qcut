@@ -21,6 +21,23 @@ class PanShutterTests(MediaFixture):
         self.build()
         self.assertEqual(self.render(), [A, A, B, B, B, B, A, A, B])
 
+    def test_pan_exposure_uses_fractional_minimum_before_rounding(self):
+        # A one-eighth pan covers 16 source pixels and exposes 55 uniform taps.
+        preset = "ae-shake-dolly"
+        self.recipe.update(id=preset, graph=[
+            dict(id="pan", op="pan-shutter", inputs=["A"], lag=1, center=-1,
+                 x=[[0, .5], [.125, .625]], aperture=1, samples=64),
+        ])
+        self.build()
+        source = np.full((7, 128, 4), 255, np.uint8)
+        source[:, 1::2, :3] = 0
+        frame = self.render_frames(source, source, preset=preset)[4]
+        positions = np.linspace(0, 16, 55)
+        even = round(255 * np.abs(positions % 2 - 1).mean())
+        self.assertTrue(np.all(frame[:, 16::2, :3] == even))
+        self.assertTrue(np.all(frame[:, 17::2, :3] == 255 - even))
+        self.assertTrue(np.all(frame[:, :, 3] == 255))
+
     def test_reject_invalid_exposure_parameters(self):
         for fields in (dict(samples=7), dict(samples=65), dict(samples=10.5),
                        dict(center=-2), dict(lag=-1), dict(aperture=2),
