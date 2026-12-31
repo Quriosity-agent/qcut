@@ -6,6 +6,37 @@ import {
 } from "../claude/utils/timeline-batch-deadline";
 
 describe("utility timeline mutation accessor", () => {
+	it("keeps edit and delete requests alive for the same deadline as additions", async () => {
+		const requestFromMain = vi.fn(async () => ({
+			failedCount: 0,
+			results: [],
+		}));
+		const accessor = createUtilityTimelineMutationAccessor({ requestFromMain });
+		const updates = [{ elementId: "a", startTime: 1 }];
+		const elements = [{ trackId: "t", elementId: "b" }];
+		await accessor.batchUpdateElements(updates, "edit");
+		await accessor.batchDeleteElements(elements, true, "remove");
+		const timing = { timeoutMs: TIMELINE_BATCH_MAIN_TIMEOUT_MS };
+		expect(requestFromMain.mock.calls).toEqual([
+			["batch-update-elements", { updates, correlationId: "edit" }, timing],
+			[
+				"batch-delete-elements",
+				{ elements, ripple: true, correlationId: "remove" },
+				timing,
+			],
+		]);
+	});
+	it("warns that a timed-out batch edit could still have applied", async () => {
+		const requestFromMain = vi.fn(async () => {
+			throw new Error("Main process request timed out: batch-update-elements");
+		});
+		const accessor = createUtilityTimelineMutationAccessor({ requestFromMain });
+		await expect(
+			accessor.batchUpdateElements([{ elementId: "a", duration: 2 }])
+		).rejects.toThrow(/outcome is unknown/);
+		expect(requestFromMain).toHaveBeenCalledOnce();
+	});
+
 	it("forwards project identity for single placement", async () => {
 		const requestFromMain = vi.fn(async () => undefined);
 		const accessor = createUtilityTimelineMutationAccessor({ requestFromMain });
