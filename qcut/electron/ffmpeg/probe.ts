@@ -17,6 +17,17 @@ import {
 	type VideoStreamOrientation,
 } from "./video-orientation";
 
+function streamNumber({
+	value,
+}: {
+	value?: string | number;
+}): number | undefined {
+	if (value === undefined || value === null || String(value).trim() === "")
+		return;
+	const parsed = Number(value);
+	return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 /**
  * Probes a video file to extract codec information using ffprobe.
  */
@@ -32,6 +43,7 @@ export async function probeVideoFile(
 			"-print_format",
 			"json",
 			"-show_streams",
+			"-show_format",
 			videoPath,
 		];
 
@@ -65,7 +77,8 @@ export async function probeVideoFile(
 			}
 
 			try {
-				const { streams = [] } = JSON.parse(stdout) as {
+				const { streams = [], format } = JSON.parse(stdout) as {
+					format?: { duration?: string };
 					streams?: Array<
 						VideoStreamOrientation & {
 							codec_name: string;
@@ -75,6 +88,9 @@ export async function probeVideoFile(
 							r_frame_rate: string;
 							avg_frame_rate?: string;
 							time_base?: string;
+							start_time?: string;
+							duration?: string;
+							nb_frames?: string;
 						}
 					>;
 				};
@@ -85,7 +101,7 @@ export async function probeVideoFile(
 					return;
 				}
 
-				const hasAudio = streams.some((s) => s.codec_type === "audio");
+				const audio = streams.filter((stream) => stream.codec_type === "audio");
 
 				resolve({
 					path: videoPath,
@@ -97,11 +113,20 @@ export async function probeVideoFile(
 					averageFps: videoStream.avg_frame_rate,
 					timeBase: videoStream.time_base,
 					rotation: displayRotation({ stream: videoStream }),
-					hasAudio: !!hasAudio,
+					hasAudio: audio.length > 0,
+					frameCount: streamNumber({ value: videoStream.nb_frames }),
+					containerDuration: streamNumber({ value: format?.duration }),
+					videoStart: streamNumber({ value: videoStream.start_time }),
+					videoDuration: streamNumber({ value: videoStream.duration }),
+					audioStreamCount: audio.length,
+					audioStart: streamNumber({ value: audio[0]?.start_time }),
+					audioDuration: streamNumber({ value: audio[0]?.duration }),
 				});
-			} catch (parseErr: any) {
+			} catch (parseErr) {
 				reject(
-					new Error(`Failed to parse ffprobe output: ${parseErr.message}`)
+					new Error(
+						`Failed to parse ffprobe output: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`
+					)
 				);
 			}
 		});
