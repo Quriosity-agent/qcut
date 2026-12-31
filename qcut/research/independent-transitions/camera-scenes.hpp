@@ -2,6 +2,7 @@
 
 #include "box-projection.hpp"
 #include "depth-effect.hpp"
+#include "camera-tween.hpp"
 
 namespace qcut::transitions::camera {
 using depth::Composite;
@@ -17,23 +18,6 @@ using depth::Z;
 // Quaternion to Euler conversion locks pitch near the vertical singularity.
 inline bool locksPitch(float pitch) {
   return std::abs(std::sin(pitch)) >= .999f;
-}
-
-// At seek, one family holds the initial pose for 10 ms. The other samples
-// pending tweens in descending delay order, with stable ties in creation order.
-inline double phaseAt(double ms, double delay, double duration) {
-  return ms <= delay + 10 ? 0 : std::min(1., (ms - delay) / duration);
-}
-inline double ranked(double ms, double delay, double duration, int rank) {
-  return ms <= delay + 10 ? (2 + .04 * rank) / duration : phaseAt(ms, delay, duration);
-}
-
-// During setup the script clock advances at least one microsecond per start.
-// Seek updates keep that offset until a tween has completed and is restarted.
-inline double scriptTween(double ms, double delay, double duration, int rank, int index) {
-  if (ms >= delay + duration) return 1;
-  const double elapsed = ms <= delay + 10 ? 2 + .04 * rank : ms - delay;
-  return std::max(0., elapsed - (index + 1) * .001) / duration;
 }
 
 inline float quad(float t) {
@@ -269,6 +253,12 @@ inline Vec foldedAxis(Vec axis, float pitch, float roll, float t) {
   return axis + v.cross(v.cross(axis) + axis * q) * (2 / (v.dot(v) + q * q));
 }
 
+inline constexpr int craneOpen[] = {5, 1, 6, 3, 0, 4, 7, 2, 8};
+inline constexpr int craneClose[] = {0, 6, 1, 4, 8, 5, 2, 7, 3};
+inline constexpr Vec craneDestination[] = {{-3, 2, 3}, {0, 4, 0},    {3, 2, 3},  {-3, -2, 3}, {0, 0, 4},
+                         {3, -2, 3}, {-3, -2, -3}, {0, -4, 0}, {3, -2, -3}};
+inline constexpr int cranePitch[] = {1, 1, 1, -1, 0, -1, 1, -1, 1};
+
 inline Scene crane(Pixels a, float ms) {
   const float lift = ms <= 600 ? sine(phaseAt(ms, 200, 400)) : 1 - sine(phaseAt(ms, 1400, 400));
   // Fuse explicitly, in the order of clang's default contraction on ARM. One
@@ -289,17 +279,12 @@ inline Scene crane(Pixels a, float ms) {
   scene.useSnappedFilteredMix();
   const float angle = phase == 1 ? 0 : phase * 2 * pi;
   constexpr float half = 5.f / 3;
-  constexpr int open[] = {5, 1, 6, 3, 0, 4, 7, 2, 8};
-  constexpr int close[] = {0, 6, 1, 4, 8, 5, 2, 7, 3};
-  constexpr Vec end[] = {{-3, 2, 3}, {0, 4, 0},    {3, 2, 3},  {-3, -2, 3}, {0, 0, 4},
-                         {3, -2, 3}, {-3, -2, -3}, {0, -4, 0}, {3, -2, -3}};
   for (int i = 0; i < 9; i++) {
     const float x = i % 3 - 1, y = 1 - i / 3;
-    const float t = ms < 1000 ? sine(phaseAt(ms, 200 + 40 * close[i], 400))
-                              : 1 - sine(phaseAt(ms, 1000 + 40 * open[i], 400));
-    const Vec pos = Vec{x, y, 0} * (2 * half * (1 - t)) + end[i] * t;
-    constexpr int pitchSign[] = {1, 1, 1, -1, 0, -1, 1, -1, 1};
-    const float pitch = pitchSign[i] * pi * .25f;
+    const float t = ms < 1000 ? sine(phaseAt(ms, 200 + 40 * craneClose[i], 400))
+                              : 1 - sine(phaseAt(ms, 1000 + 40 * craneOpen[i], 400));
+    const Vec pos = Vec{x, y, 0} * (2 * half * (1 - t)) + craneDestination[i] * t;
+    const float pitch = cranePitch[i] * pi * .25f;
     const float roll = (y < 0 ? x : -x) * pi * .125f;
     auto turn = [&](Vec axis) { return foldedAxis(axis, pitch, roll, t); };
     auto rotate = [&](Vec axis) {
