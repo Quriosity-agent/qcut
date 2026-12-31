@@ -632,6 +632,23 @@ export interface ExportJobRequest {
 	};
 }
 
+/** Values from the final file. All timestamps and signed audio offsets are in seconds. */
+export interface ExportArtifact {
+	width: number;
+	height: number;
+	rotation: number;
+	fps?: number;
+	frameCount?: number;
+	containerDuration?: number;
+	videoStart?: number;
+	videoDuration?: number;
+	audioStreamCount: number;
+	audioStart?: number;
+	audioDuration?: number;
+	audioStartOffset?: number;
+	audioEndOffset?: number;
+}
+
 export interface ExportJobStatus {
 	jobId: string;
 	projectId: string;
@@ -645,6 +662,8 @@ export interface ExportJobStatus {
 	totalFrames?: number;
 	fps?: number;
 	estimatedTimeRemaining?: number;
+	plannedDuration?: number;
+	artifact?: ExportArtifact;
 	duration?: number;
 	fileSize?: number;
 	presetId?: string;
