@@ -164,7 +164,8 @@ class DepthEffect {
     // midpoint.
     const float ms = build_ == depth::tumble ? 1500 * timeProgress(p)
                                              : std::max(0., std::round(p * 1e6) - 1) * .002;
-    const auto scene = build_(a, b, ms);
+    auto scene = build_(a, b, ms);
+    scene.useProjectedOutput();
     if (build_ == depth::unfold)
       return scene.draw(image_, out, surface_, opaque, depth::UnfoldMaterial(image_, ms));
     scene.draw(image_, out, surface_, opaque);
