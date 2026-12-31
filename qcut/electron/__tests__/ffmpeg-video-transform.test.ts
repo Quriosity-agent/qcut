@@ -43,6 +43,32 @@ const visual: VideoVisual = {
 };
 
 describe("FFmpeg video transform filters", () => {
+	it.each([
+		[90, "clock"],
+		[-90, "cclock"],
+	] as const)("fits a covered quarter turn at %i degrees", (rotation, transpose) => {
+		const { filterSteps } = buildVideoTimelineFilters({
+			videoSources: [
+				{
+					path: "/landscape.mp4",
+					startTime: 0,
+					duration: 2,
+					visual: { ...visual, fitMode: "cover", rotation },
+				},
+			],
+			width: 1080,
+			height: 1920,
+			fps: 30,
+			totalDuration: 2,
+		});
+		const graph = filterSteps.join(";");
+		expect(graph).toContain(
+			"scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080"
+		);
+		expect(graph).toContain(`transpose=${transpose}[`);
+		expect(graph).not.toContain("rotate=angle=");
+	});
+
 	it("builds animated chroma refinement filters", () => {
 		const result = buildChromaKeyFilterGraph({
 			inputLabel: "source",
