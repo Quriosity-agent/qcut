@@ -1000,8 +1000,8 @@ async function handleWindowRequest({
 		}
 
 		case "navigate-to-project": {
-			const req = data as { projectId: string };
-			return requestNavigateToProject(win, req.projectId);
+			const req = data as { projectId: string; timeoutMs?: number };
+			return requestNavigateToProject(win, req.projectId, req.timeoutMs);
 		}
 
 		case "screen-recording:sources": {
