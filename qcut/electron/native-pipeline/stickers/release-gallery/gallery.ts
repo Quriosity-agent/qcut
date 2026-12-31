@@ -57,6 +57,7 @@ export interface ReleaseGallery {
 interface LoadedGallery {
 	cache: FileCache;
 	index: ReleaseIndex;
+	running: Map<string, Promise<StickerLabReleaseSelection>>;
 }
 
 /** Returns the canonical cache folder, and refuses links below it. */
@@ -263,7 +264,13 @@ export function createReleaseGallery({
 	let loaded: LoadedGallery | undefined;
 	let isLocked = true;
 	let opening: Promise<StickerLabReleaseGallery> | undefined;
-	const running = new Map<string, Promise<StickerLabReleaseSelection>>();
+	let accessGeneration = 0;
+
+	function revokeAccess(): void {
+		accessGeneration += 1;
+		isLocked = true;
+		loaded = undefined;
+	}
 
 	function requireOpen(): LoadedGallery {
 		if (loaded && !isLocked) return loaded;
@@ -280,8 +287,7 @@ export function createReleaseGallery({
 	}): void {
 		if (!(error instanceof ReleaseGalleryError) || loaded !== source) return;
 		if (error.code !== "signed-out" && error.code !== "denied") return;
-		isLocked = true;
-		loaded = undefined;
+		revokeAccess();
 	}
 
 	async function confirmAndLoad({
@@ -298,12 +304,11 @@ export function createReleaseGallery({
 			const root = await prepareRoot({ cacheRoot, pin });
 			const index =
 				loaded?.index ?? (await loadIndex({ download, onProgress, pin, root }));
-			loaded = { cache: createFileCache({ root }), index };
+			loaded = { cache: createFileCache({ root }), index, running: new Map() };
 			isLocked = false;
 			return summarize({ index });
 		} catch (error) {
-			// What was read under earlier access must not outlive it.
-			loaded = undefined;
+			revokeAccess();
 			throw error;
 		}
 	}
@@ -317,6 +322,8 @@ export function createReleaseGallery({
 		onProgress: ReportPercent;
 		source: LoadedGallery;
 	}): Promise<StickerLabReleaseSelection> {
+		// A successful reopen preserves access. A lock invalidates pending reads permanently.
+		const generation = accessGeneration;
 		const files = itemFiles({ item });
 		const contents = new Map<ReleaseFile, Uint8Array>();
 		await mapWithConcurrency({
@@ -332,9 +339,14 @@ export function createReleaseGallery({
 			download,
 			files: files.filter((file) => !contents.has(file)),
 			index,
-			onProgress,
+			onProgress: (percent) => {
+				if (generation === accessGeneration) onProgress(percent);
+			},
 			tag: pin.tag,
 		});
+		if (opening) await opening;
+		if (generation !== accessGeneration || isLocked)
+			throw new ReleaseGalleryError({ code: "locked" });
 		return toSelection({ contents: new Map([...contents, ...fetched]), item });
 	}
 
@@ -358,7 +370,7 @@ export function createReleaseGallery({
 		},
 		download: async ({ itemId, onProgress }) => {
 			const source = requireOpen();
-			const active = running.get(itemId);
+			const active = source.running.get(itemId);
 			if (active) return active;
 			const item = source.index.items.find(({ id }) => id === itemId);
 			if (!item) throw new ReleaseGalleryError({ code: "not-found" });
@@ -370,8 +382,8 @@ export function createReleaseGallery({
 					lockIfAccessIsLost({ error, source });
 					throw error;
 				})
-				.finally(() => running.delete(itemId));
-			running.set(itemId, job);
+				.finally(() => source.running.delete(itemId));
+			source.running.set(itemId, job);
 			return job;
 		},
 	};
