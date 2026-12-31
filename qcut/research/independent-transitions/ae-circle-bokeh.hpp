@@ -184,6 +184,12 @@ class CircleBokeh {
       t.x *= radius;
       t.y *= radius;
     }
+#ifdef QCUT_METAL_AE_APERTURE
+    if (viewport && metalDisk(image, target, scratch, reduced, light, centerWeight)) {
+      resampleViewport(target, reduced, image, dst);
+      return;
+    }
+#endif
     parallelPass(target, reduced, [&](float x, float y, std::size_t) {
       return highlight(image, scratch, x * image.width / target.width, y * image.height / target.height,
                        light, centerWeight);
