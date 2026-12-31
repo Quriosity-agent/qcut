@@ -333,7 +333,19 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"card-trail",
 		"tilted-extent-v1",
 	]);
-	for (const id of ["camera-roll", "camera-photo-flip", "camera-film-drop"]) {
+	for (const id of [
+		"camera-screen-spin",
+		"camera-tile-rise",
+		"camera-space-collage",
+	]) {
+		expect(mediaPreviewKey({ id })).toEqual([id, "scatter-layout-v2"]);
+	}
+	for (const id of [
+		"camera-roll",
+		"camera-photo-flip",
+		"camera-film-drop",
+		"camera-flash-fall",
+	]) {
 		expect(mediaPreviewKey({ id })).toEqual([id, "script-clock-v2"]);
 	}
 	for (const id of ["camera-tunnel", "camera-panel-slice", "camera-spring"]) {
