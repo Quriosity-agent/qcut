@@ -21,6 +21,16 @@ const source: VideoProbeResult = {
 };
 
 describe("export receipts", () => {
+	it("uses the measured rate for partial picture targets", () => {
+		const result = inspectStreams({
+			probe: { ...source, averageFps: "60/1", audioDuration: 2.52 },
+			target: { height: 1920 },
+		});
+		expect(result.artifact?.fps).toBe(60);
+		expect(result.warnings).toEqual([
+			"Audio end differs from video by 20.00 ms.",
+		]);
+	});
 	it("reports the decoded picture clock separately from a padded AAC container", () => {
 		const result = inspectStreams({
 			probe: source,
