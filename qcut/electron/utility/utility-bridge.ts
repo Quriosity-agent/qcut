@@ -162,6 +162,7 @@ import {
 	requestMoyinStatus,
 	requestMoyinExport,
 } from "../claude/handlers/claude-moyin-handler.js";
+import type { PreviewFrameTarget } from "../types/preview-frame-target.js";
 import { captureScreenshot } from "../claude/handlers/claude-screenshot-handler.js";
 import {
 	requestCreateProject,
@@ -918,12 +919,17 @@ async function handleWindowRequest({
 
 		case "batch-update-elements": {
 			const req = data as unknown as BatchUpdateElementsRequest;
-			return batchUpdateElements(win, req.updates as any);
+			return batchUpdateElements(win, req.updates, req.correlationId);
 		}
 
 		case "batch-delete-elements": {
 			const req = data as unknown as BatchDeleteElementsRequest;
-			return batchDeleteElements(win, req.elements as any, req.ripple);
+			return batchDeleteElements(
+				win,
+				req.elements,
+				req.ripple,
+				req.correlationId
+			);
 		}
 
 		case "arrange-timeline": {
@@ -999,8 +1005,8 @@ async function handleWindowRequest({
 		}
 
 		case "navigate-to-project": {
-			const req = data as { projectId: string };
-			return requestNavigateToProject(win, req.projectId);
+			const req = data as { projectId: string; timeoutMs?: number };
+			return requestNavigateToProject(win, req.projectId, req.timeoutMs);
 		}
 
 		case "screen-recording:sources": {
@@ -1060,8 +1066,15 @@ async function handleWindowRequest({
 		}
 
 		case "screenshot:capture": {
-			const req = data as { fileName?: string; windowId?: number };
-			return captureScreenshot(windowFor(req), { fileName: req.fileName });
+			const req = data as {
+				fileName?: string;
+				windowId?: number;
+				preview?: PreviewFrameTarget;
+			};
+			return captureScreenshot(windowFor(req), {
+				fileName: req.fileName,
+				preview: req.preview,
+			});
 		}
 
 		case "switch-panel": {
@@ -1130,8 +1143,12 @@ async function handleWindowRequest({
 		}
 
 		case "project:create": {
-			const req = data as { name: string };
-			return requestCreateProject(win, req.name);
+			const req = data as { name: string; timeoutMs?: number };
+			return requestCreateProject({
+				win,
+				name: req.name,
+				timeoutMs: req.timeoutMs,
+			});
 		}
 
 		case "project:delete": {
@@ -1300,7 +1317,9 @@ export function startUtilityProcess(): void {
 	const utilityPath = path.join(__dirname, "utility-process.js");
 	logger.info(`[UtilityBridge] Forking utility process: ${utilityPath}`);
 
-	const child = utilityProcess.fork(utilityPath);
+	const child = utilityProcess.fork(utilityPath, [], {
+		env: { ...process.env, QCUT_EDITOR_DOCUMENTS: app.getPath("documents") },
+	});
 	utilityChild = child;
 
 	// Handle messages from utility process

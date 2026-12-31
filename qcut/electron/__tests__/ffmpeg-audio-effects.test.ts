@@ -46,6 +46,24 @@ function audio({
 }
 
 describe("FFmpeg audio effects", () => {
+	it("runs plosive filtering only once on enabled clips", () => {
+		const cut = audio({
+			overrides: { repair: { dePlosive: { enabled: true, amount: 85 } } },
+		});
+		expect(
+			buildAudioEffectTransforms({ audio: cut, stage: "pre-pitch" })
+		).toEqual(["highpass=f=156:p=2:t=q:w=0.70710678"]);
+		for (const stage of ["dynamics", "output"] as const)
+			expect(buildAudioEffectTransforms({ audio: cut, stage })).toEqual([]);
+		for (const amount of [0, -2, Number.NaN, Number.POSITIVE_INFINITY])
+			expect(
+				buildAudioEffectTransforms({
+					audio: audio({
+						overrides: { repair: { dePlosive: { enabled: true, amount } } },
+					}),
+				})
+			).toEqual([]);
+	});
 	it("maps saved channel modes to concrete stereo routing filters", () => {
 		expect(buildAudioChannelModeTransforms({ channelMode: "stereo" })).toEqual(
 			[]

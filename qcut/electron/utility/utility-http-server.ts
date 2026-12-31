@@ -68,8 +68,6 @@ import type {
 	ClaudeSelectionItem,
 	ClaudeSplitResponse,
 	ProjectStats,
-	ClaudeBatchUpdateResponse,
-	ClaudeBatchDeleteResponse,
 	ClaudeArrangeResponse,
 	ClaudeTrackOperationResponse,
 	BatchCutResponse,
@@ -99,7 +97,8 @@ import type {
 	ClaudeHistorySummary,
 	ClaudeUndoRedoResponse,
 } from "../claude/handlers/claude-transaction-handler.js";
-import { NAVIGATION_TIMEOUT_MS } from "../claude/utils/navigation-timeout.js";
+import { navigationTimeouts } from "../claude/utils/navigation-timeout.js";
+import { audioMixTimeouts } from "../claude/utils/audio-mix-timeout.js";
 import type { ClaudeConsoleEntry } from "../claude/handlers/claude-console-handler.js";
 import type {
 	AgentPointerResult,
@@ -372,17 +371,6 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 		/** Returns recent notification bridge history entries. */
 		getNotificationsHistory: (limit) =>
 			requestFromMain("notifications:history", { limit }) as Promise<string[]>,
-		/** Applies a batch of element updates through the bridge. */
-		batchUpdateElements: (updates) =>
-			requestFromMain("batch-update-elements", {
-				updates,
-			}) as Promise<ClaudeBatchUpdateResponse>,
-		/** Deletes multiple elements through the bridge. */
-		batchDeleteElements: (elements, ripple) =>
-			requestFromMain("batch-delete-elements", {
-				elements,
-				ripple,
-			}) as Promise<ClaudeBatchDeleteResponse>,
 		/** Applies automatic arrangement to the timeline. */
 		arrangeTimeline: (data) =>
 			requestFromMain("arrange-timeline", {
@@ -402,11 +390,7 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 			requestFromMain(
 				"audio-mix-operation",
 				{ request },
-				// Main waits up to an hour for a mix render (a job, not a request).
-				request.action === "measure-loudness" ||
-					request.action === "render-stems"
-					? { timeoutMs: 3_605_000 }
-					: {}
+				{ timeoutMs: audioMixTimeouts(request).utility }
 			) as Promise<ClaudeAudioMixResponse>,
 		/** Starts a transactional timeline mutation. */
 		beginTransaction: (request) =>
@@ -766,15 +750,13 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 		if (!req.body?.projectId || typeof req.body.projectId !== "string") {
 			throw new HttpError(400, "Missing 'projectId' in request body");
 		}
-		// The editor answers once the project has loaded (it gives up after
-		// 20 s, main after 26 s). A shorter wait here answered "timed out"
-		// while a large project was still loading, and the next commands then
-		// met a busy editor ("Timeout waiting for transaction begin").
-		const wait = NAVIGATION_TIMEOUT_MS + 2000;
+		const { renderer, utility: wait } = navigationTimeouts({
+			timeoutMs: req.body.timeoutMs,
+		});
 		return await withTimeout(
 			requestFromMain(
 				"navigate-to-project",
-				{ projectId: req.body.projectId },
+				{ projectId: req.body.projectId, timeoutMs: renderer },
 				{ timeoutMs: wait }
 			),
 			wait,
@@ -804,9 +786,26 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	router.post("/api/claude/screenshot/capture", async (req) => {
 		const fileName =
 			typeof req.body?.fileName === "string" ? req.body.fileName : undefined;
+		const preview = req.body?.preview;
+		if (
+			preview !== undefined &&
+			(!preview ||
+				typeof preview.projectId !== "string" ||
+				!preview.projectId.trim() ||
+				!Number.isFinite(preview.time) ||
+				preview.time < 0)
+		) {
+			throw new HttpError(
+				400,
+				"A preview capture requires a project id and a non-negative target time"
+			);
+		}
 		return await withTimeout(
 			requestFromMain("screenshot:capture", {
 				fileName,
+				...(preview
+					? { preview: { projectId: preview.projectId, time: preview.time } }
+					: {}),
 				...captureWindowScope({ windowId: req.body?.windowId }),
 			}),
 			10_000,
@@ -892,9 +891,14 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	// ==========================================================================
 	router.post("/api/claude/project/create", async (req) => {
 		const name = req.body?.name as string | undefined;
+		const budgets = navigationTimeouts({ timeoutMs: req.body?.timeoutMs });
 		return await withTimeout(
-			requestFromMain("project:create", { name: name || "New Project" }),
-			10_000,
+			requestFromMain(
+				"project:create",
+				{ name: name || "New Project", timeoutMs: budgets.renderer },
+				{ timeoutMs: budgets.utility }
+			),
+			budgets.utility,
 			"Create project timed out"
 		);
 	});

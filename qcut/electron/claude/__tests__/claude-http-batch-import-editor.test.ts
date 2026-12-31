@@ -5,11 +5,13 @@
  * for the editor to load what it copied.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MEDIA_IMPORT_HTTP_TIMEOUT_MS } from "../handlers/claude-media-deadlines.js";
 import type { BatchImportResult } from "../../types/claude-api.js";
 import {
 	answerBatchImport,
 	BATCH_IMPORT_EDITOR_WAIT_MS,
 	loadBatchImportInEditor,
+	remainingImportWaitMs,
 } from "../http/claude-http-batch-import-editor.js";
 
 function copied(index: number, name: string): BatchImportResult {
@@ -29,6 +31,13 @@ function copied(index: number, name: string): BatchImportResult {
 }
 
 describe("batch import loads the copied files in the editor", () => {
+	it("keeps time for metadata after a slow copy without overrunning the HTTP deadline", () => {
+		const afterCopy = (now: number) =>
+			remainingImportWaitMs({ copyStartedAt: 0, now });
+		expect(afterCopy(35_000)).toBe(BATCH_IMPORT_EDITOR_WAIT_MS);
+		expect(afterCopy(MEDIA_IMPORT_HTTP_TIMEOUT_MS - 8_000)).toBe(3000);
+		expect(afterCopy(MEDIA_IMPORT_HTTP_TIMEOUT_MS + 1)).toBe(0);
+	});
 	afterEach(() => vi.useRealTimers());
 
 	it("waits for each file in order and marks it ready", async () => {

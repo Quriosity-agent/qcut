@@ -187,6 +187,29 @@ describe("media audio preview pitch graph", () => {
 		expect(applied(denoiseLowpass.frequency)).toBe(24_000);
 	});
 
+	it("updates the live plosive filter without switching on broadband denoise", () => {
+		const context = audioContext();
+		audioMixMocks.getContext.mockReturnValue(context);
+		const mediaElement = document.createElement("audio");
+		const graph = acquireGraph({ mediaElement });
+		const state = previewState();
+		state.settings.repair.dePlosive = { enabled: true, amount: 85 };
+		graph.update({ state });
+		const filter = vi.mocked(context.createBiquadFilter).mock.results[0].value;
+		expect(filter.frequency.setTargetAtTime).toHaveBeenCalledWith(
+			156,
+			expect.any(Number),
+			expect.any(Number)
+		);
+		expect(mediaElement.dataset.audioPreviewEffects).toBe("dePlosive");
+		state.settings.repair.dePlosive.enabled = false;
+		graph.update({ state });
+		expect(filter.frequency.setTargetAtTime).toHaveBeenLastCalledWith(
+			0,
+			expect.any(Number),
+			expect.any(Number)
+		);
+	});
 	it("moves the denoise cuts in from the band edges once denoise is on", () => {
 		const context = audioContext();
 		audioMixMocks.getContext.mockReturnValue(context);

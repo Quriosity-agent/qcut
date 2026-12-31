@@ -160,7 +160,7 @@ describe("independent composition preview eligibility", () => {
 		expect(result.current).not.toBeNull();
 	});
 
-	it("leaves native text, unavailable motion interpolation and non-independent overlays on the existing path", () => {
+	it("keeps native text, neural interpolation and ordinary markdown on their own renderers", () => {
 		const native: TextElement = {
 			...title,
 			jianyingTextStyle: {
@@ -185,7 +185,22 @@ describe("independent composition preview eligibility", () => {
 			})
 		);
 		expect(result.current).toBeNull();
-		rerender(scene({ elements: [title, { ...media, opacity: 0.5 }] }));
+		rerender(scene({ elements: [overlays[2], { ...media, opacity: 0.5 }] }));
 		expect(result.current).toBeNull();
+	});
+
+	it("limits editable titles to the paused canvas and releases it after the title is removed", () => {
+		const video = { ...media, opacity: 0.5 };
+		const { result, rerender } = renderHook(useCanvasCompositionPlan, {
+			initialProps: scene({ elements: [title, video] }),
+		});
+		expect(result.current?.pausedOnly).toBe(true);
+		expect(result.current?.tracks.flatMap((t) => t.elements)).toEqual([
+			title,
+			video,
+		]);
+		rerender(scene({ elements: [video] }));
+		expect(result.current).not.toBeNull();
+		expect(result.current?.pausedOnly).toBeUndefined();
 	});
 });

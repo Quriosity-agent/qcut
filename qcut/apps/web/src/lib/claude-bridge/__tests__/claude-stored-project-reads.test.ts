@@ -170,6 +170,33 @@ describe("project stats of a project that is not open", () => {
 		);
 	});
 
+	it("counts unplaced sources separately from repeated placements", async () => {
+		storage.loadAllMediaSummaries.mockResolvedValueOnce([
+			{ id: "media-1", name: "scene.mp4", type: "video" },
+			{ id: "audio-1", name: "dialogue.wav", type: "audio" },
+		]);
+		const track = storedTracks[0];
+		storage.loadProjectTimeline.mockResolvedValueOnce([
+			{
+				...track,
+				elements: [
+					...track.elements,
+					{ ...track.elements[0], id: "repeat", startTime: 6 },
+				],
+			},
+		]);
+		setupClaudeProjectBridge();
+		const [onStats] = project.onStatsRequest.mock.calls[0];
+		await onStats("v19", "repeat");
+		expect(project.sendStatsResponse).toHaveBeenCalledWith(
+			expect.objectContaining({
+				mediaCount: { video: 2, audio: 0, image: 0 },
+				libraryMediaCount: { video: 1, audio: 1, image: 0 },
+			}),
+			"repeat"
+		);
+	});
+
 	it("counts the open project from the editor", async () => {
 		setupClaudeProjectBridge();
 		const [onStats] = project.onStatsRequest.mock.calls[0];

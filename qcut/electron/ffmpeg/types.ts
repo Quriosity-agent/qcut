@@ -8,6 +8,7 @@
 import type { ClipTransition } from "@qcut/editor-core";
 import type { AudioSettings } from "./audio-settings";
 import type { VideoColorSettings } from "./color-settings";
+import type { SourceColorProbe } from "../claude/handlers/claude-export-handler/source-color";
 
 /**
  * Audio file configuration for FFmpeg video export
@@ -601,6 +602,8 @@ export interface TextRasterLayer {
  * Contains all parameters needed for FFmpeg video generation
  */
 export interface ExportOptions {
+	/** False when the renderer has supplied the entire mix or the user excluded audio. */
+	includeEmbeddedAudio?: boolean;
 	/** Unique identifier for the export session */
 	sessionId: string;
 	/** Output video width in pixels */
@@ -878,6 +881,17 @@ export interface ExtractAudioResult {
  * Video stream properties extracted from ffprobe
  */
 export interface VideoProbeResult {
+	sourceColor?: SourceColorProbe;
+	rotation?: number;
+	frameCount?: number;
+	containerDuration?: number;
+	videoStart?: number;
+	videoDuration?: number;
+	audioStreamCount?: number;
+	audioStart?: number;
+	audioDuration?: number;
+	averageFps?: string;
+	timeBase?: string;
 	path: string;
 	codec: string;
 	width: number;

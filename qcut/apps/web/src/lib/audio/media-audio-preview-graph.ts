@@ -1,3 +1,4 @@
+import { clipFilterCuts } from "./clip-filter-cuts";
 import type { AudioPreviewState } from "./audio-preview-state";
 import { dbToGain, FLAT_CUTOFF_Q_DB } from "./audio-properties";
 import {
@@ -241,23 +242,19 @@ function createGraph({
 		update: ({ state }) => {
 			latestState = state;
 			const { settings } = state;
-			const denoiseAmount = settings.denoise.enabled
-				? settings.denoise.amount / 100
-				: 0;
-			// Off: a highpass at 0 Hz and a lowpass at Nyquist pass everything
-			// exactly; parked at 20 Hz / 22 kHz they would still shape the band.
+			const cuts = clipFilterCuts({
+				settings,
+				nyquist: context.sampleRate / 2,
+			});
 			smooth({
 				parameter: denoiseHighpass.frequency,
-				value: denoiseAmount > 0 ? 20 + denoiseAmount * 120 : 0,
+				value: cuts.highpass,
 				context,
 			});
 			applyPitch({ state });
 			smooth({
 				parameter: denoiseLowpass.frequency,
-				value:
-					denoiseAmount > 0
-						? 22_000 - denoiseAmount * 12_000
-						: context.sampleRate / 2,
+				value: cuts.lowpass,
 				context,
 			});
 			smooth({
@@ -412,6 +409,7 @@ function createGraph({
 			mediaElement.dataset.audioPreviewPan = state.pan.toFixed(4);
 			mediaElement.dataset.audioPreviewEffects = [
 				settings.denoise.enabled ? "denoise" : null,
+				cuts.plosiveHz ? "dePlosive" : null,
 				settings.voiceEnhance.enabled ? "voice" : null,
 				settings.equalizer.enabled ? "equalizer" : null,
 				settings.compressor.enabled ? "compressor" : null,

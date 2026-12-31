@@ -43,6 +43,41 @@ function fixture(name: string, type: MediaFile["type"]): MediaFile {
 }
 
 describe("parseMediaProbe", () => {
+	it.each([
+		90, -90, -180, 0,
+	])("honors the display matrix (%i°) ahead of a cover and rotate tag", (rotation) => {
+		const fields = parseMediaProbe({
+			type: "video",
+			stdout: probeJson({
+				streams: [
+					{
+						codec_type: "video",
+						width: 100,
+						height: 100,
+						disposition: { attached_pic: 1 },
+					},
+					{
+						codec_type: "video",
+						width: 1728,
+						height: 3072,
+						tags: { rotate: "270" },
+						side_data_list: [{}, { rotation }],
+					},
+				],
+			}),
+		});
+		expect(fields).toMatchObject({ width: 1728, height: 3072, rotation });
+	});
+	it("uses the FFprobe matrix sign for legacy clockwise tags", () => {
+		const result = parseMediaProbe({
+			type: "video",
+			stdout: probeJson({
+				streams: [{ codec_type: "video", tags: { rotate: "90" } }],
+			}),
+		});
+		expect(result.rotation).toBe(-90);
+	});
+
 	it("reports a video's codec, pixel format and alpha", () => {
 		const parse = (stream: Record<string, unknown>) =>
 			parseMediaProbe({
@@ -103,7 +138,13 @@ describe("parseMediaProbe", () => {
 				}),
 				type: "video",
 			})
-		).toEqual({ duration: 17.041667, width: 1280, height: 720, fps: 24 });
+		).toEqual({
+			duration: 17.041667,
+			width: 1280,
+			height: 720,
+			fps: 24,
+			rotation: 0,
+		});
 	});
 
 	it("falls back to the container length and the nominal frame rate", () => {
@@ -123,7 +164,13 @@ describe("parseMediaProbe", () => {
 				}),
 				type: "video",
 			})
-		).toEqual({ duration: 4.5, width: 1920, height: 1080, fps: 29.97 });
+		).toEqual({
+			duration: 4.5,
+			width: 1920,
+			height: 1080,
+			fps: 29.97,
+			rotation: 0,
+		});
 	});
 
 	it("reads a WebM picture length from its DURATION tag, not the audio tail", () => {
@@ -147,7 +194,13 @@ describe("parseMediaProbe", () => {
 				}),
 				type: "video",
 			})
-		).toEqual({ duration: 1.709, width: 320, height: 240, fps: 24 });
+		).toEqual({
+			duration: 1.709,
+			width: 320,
+			height: 240,
+			fps: 24,
+			rotation: 0,
+		});
 	});
 
 	it("counts frames when the video stream states no length", () => {
@@ -188,7 +241,7 @@ describe("parseMediaProbe", () => {
 				}),
 				type: "video",
 			})
-		).toEqual({ width: 1280, height: 720, fps: 24 });
+		).toEqual({ width: 1280, height: 720, fps: 24, rotation: 0 });
 	});
 
 	it("reads audio length and image size", () => {
@@ -223,6 +276,8 @@ describe("withMediaProbes", () => {
 		expect(video).toMatchObject({
 			duration: 5,
 			dimensions: { width: 1280, height: 720 },
+			displayDimensions: { width: 1280, height: 720 },
+			rotation: 0,
 			fps: 30,
 		});
 		expect(audio.duration).toBeGreaterThan(0);

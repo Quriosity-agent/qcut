@@ -11,7 +11,7 @@ import {
 	normalizeTrackAudioSettings,
 } from "@/lib/audio/audio-mix-settings";
 import { resolveAudioMixRouting } from "@/lib/audio/audio-mix-routing";
-import { measureProjectMixLoudness } from "@/lib/audio/project-mix-loudness";
+import { reviewProjectMix } from "@/lib/audio/project-mix-loudness";
 import { renderProjectMixStems } from "@/lib/audio/project-mix-stems";
 import {
 	AudioMixActionError,
@@ -192,9 +192,9 @@ async function applyAudioMixOperation(
 				}),
 			};
 		case "measure-loudness": {
-			const loudness = await measureProjectMixLoudness();
-			if (!loudness) refuse("invalid", "The timeline has no audio to measure");
-			return { success: true, loudness };
+			const review = await reviewProjectMix(request);
+			if (!review) refuse("invalid", "The timeline has no audio to measure");
+			return { success: true, ...review };
 		}
 	}
 }

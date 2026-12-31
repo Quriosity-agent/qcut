@@ -149,7 +149,7 @@ describe("TimelineToolbar", () => {
 
 	const playbackState: MockPlaybackState = {
 		currentTime: 5,
-		duration: 20,
+		duration: 7200,
 		isPlaying: false,
 		toggle: vi.fn(),
 	};
@@ -212,6 +212,16 @@ describe("TimelineToolbar", () => {
 		resizeObservers.clear();
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
+	});
+
+	it("shows the cut length on initial render and during playback", () => {
+		render(<TimelineToolbar zoomLevel={1} setZoomLevel={setZoomLevel} />);
+		const time = screen.getByTestId("current-time-display");
+		expect(time).toHaveTextContent("5.0s / 10.0s");
+		window.dispatchEvent(
+			new CustomEvent("playback-update", { detail: { time: 7.5 } })
+		);
+		expect(time).toHaveTextContent("7.5s / 10.0s");
 	});
 
 	it("keeps primary actions visible and opens secondary tools in a narrow panel", () => {

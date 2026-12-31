@@ -1,3 +1,5 @@
+import type { videoFitBox } from "./video-fit-box";
+
 /**
  * Media element transform → ffmpeg filter chain for the segment export
  * pipeline. Mirrors the preview's application order (crop and flip in the
@@ -192,30 +194,43 @@ export function buildSegmentTransformFilter({
 	width,
 	height,
 	playbackRate = 1,
+	fitBox,
 }: {
 	transform: SegmentTransform;
 	width: number;
 	height: number;
 	playbackRate?: number;
+	fitBox?: ReturnType<typeof videoFitBox>;
 }): string {
 	if (isIdentitySegmentTransform({ transform })) return "";
+	const localWidth = fitBox?.width ?? width;
+	const localHeight = fitBox?.height ?? height;
 	const stages: string[] = [
-		...buildCropStages({ crop: transform.crop, width, height }),
+		...buildCropStages({
+			crop: transform.crop,
+			width: localWidth,
+			height: localHeight,
+		}),
 		...(transform.flipHorizontal ? ["hflip"] : []),
 		...(transform.flipVertical ? ["vflip"] : []),
 	];
-	let currentWidth = width;
-	let currentHeight = height;
+	let currentWidth = localWidth;
+	let currentHeight = localHeight;
 
 	if (transform.scaleX !== 1 || transform.scaleY !== 1) {
-		currentWidth = chromaAlignedDimension({ value: width * transform.scaleX });
+		currentWidth = chromaAlignedDimension({
+			value: localWidth * transform.scaleX,
+		});
 		currentHeight = chromaAlignedDimension({
-			value: height * transform.scaleY,
+			value: localHeight * transform.scaleY,
 		});
 		stages.push(`scale=${currentWidth}:${currentHeight}`);
 	}
 
-	if (transform.rotationDegrees !== 0) {
+	if (fitBox?.transpose) {
+		stages.push(`transpose=${fitBox.transpose}`);
+		[currentWidth, currentHeight] = [currentHeight, currentWidth];
+	} else if (transform.rotationDegrees !== 0) {
 		// A square diagonal canvas holds the rotated content at any angle.
 		const diagonal = Math.ceil(Math.hypot(currentWidth, currentHeight));
 		const radians = (transform.rotationDegrees * Math.PI) / 180;

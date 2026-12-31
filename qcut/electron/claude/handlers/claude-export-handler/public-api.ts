@@ -7,6 +7,7 @@ import { claudeLog } from "../../utils/logger.js";
 import * as path from "node:path";
 import * as fsPromises from "node:fs/promises";
 import { logOperation } from "../../claude-operation-log.js";
+import { inspectExport } from "../../../ffmpeg/export-inspection.js";
 import { emitClaudeEvent } from "../claude-events-handler.js";
 import type {
 	ClaudeTimeline,
@@ -43,6 +44,7 @@ import {
 	executeExportJob,
 } from "./export-engine.js";
 import { audioMixConfigFromTimeline } from "./export-audio-mix.js";
+import { dispatchRendererExport } from "./renderer-range.js";
 import { resolveTimelineRange } from "./export-range.js";
 import { collectJianyingTextOverlays } from "./jianying-text-overlay.js";
 import { collectTextOverlays } from "./text-overlay.js";
@@ -241,9 +243,6 @@ function assertRendererExportRequestCompatible({
 	if (request.settings?.codec !== undefined || topLevel.codec !== undefined) {
 		unsupportedOptions.push("codec");
 	}
-	if (request.range !== undefined) {
-		unsupportedOptions.push("range (--start-time/--end-time)");
-	}
 	if (request.excludeTracks !== undefined) {
 		unsupportedOptions.push("excludeTracks (--exclude-tracks)");
 	}
@@ -263,7 +262,7 @@ function assertRendererExportRequestCompatible({
 /**
  * What to do about overrides the renderer engine refused. "Pass --engine
  * muxer" used to end every such refusal, and helps in one case only: muxer
- * is the renderer engine, so a range, a bitrate or --keep-temp is refused
+ * is the renderer engine, so a bitrate or --keep-temp is refused
  * again with it.
  */
 function rendererOverrideAdvice({
@@ -425,6 +424,16 @@ export async function startRendererExportJob({
 	await fsPromises.mkdir(path.dirname(outputPath), { recursive: true });
 
 	const frameRate = rendererFrameRateFor({ request, settings });
+	const window = request.range
+		? resolveTimelineRange({
+				range: request.range,
+				duration: timeline.duration,
+				fps: frameRate,
+			})
+		: undefined;
+	const range = window
+		? { startTime: window.start, endTime: window.end }
+		: undefined;
 	// A snapped rate is no longer the project's own picture.
 	const rendererSettings =
 		frameRate === settings.fps
@@ -438,6 +447,10 @@ export async function startRendererExportJob({
 	const now = Date.now();
 	const newJob: ExportJobInternal = {
 		engine: "renderer-muxer",
+		plannedDuration: range
+			? range.endTime - range.startTime
+			: timeline.duration,
+		...(range ? { range } : {}),
 		jobId,
 		outputPath,
 		presetId: rendererSettings.presetId,
@@ -454,27 +467,36 @@ export async function startRendererExportJob({
 	void (async () => {
 		try {
 			updateJobProgress({ jobId, progress: 0.01 });
-			await dispatch({
-				...(pinMuxerEngine ? { engine: "muxer" as const } : {}),
-				filename: path.basename(outputPath),
-				format: "mp4",
-				frameRate,
-				height: settings.height,
-				// The renderer streams real frame progress back against this id.
-				jobId,
-				outputPath,
-				...(request.profilePath?.trim()
-					? { profilePath: path.resolve(request.profilePath.trim()) }
-					: {}),
-				...(request.disableSequentialDecode === true
-					? { disableSequentialDecode: true }
-					: {}),
-				projectId,
-				quality: rendererExportQuality({
+			await dispatchRendererExport({
+				timeline,
+				dispatch,
+				request: {
+					...(range ? { range } : {}),
+					...(pinMuxerEngine || range ? { engine: "muxer" as const } : {}),
+					filename: path.basename(outputPath),
+					format: "mp4",
+					frameRate,
 					height: settings.height,
+					// The renderer streams real frame progress back against this id.
+					jobId,
+					outputPath,
+					...(request.profilePath?.trim()
+						? { profilePath: path.resolve(request.profilePath.trim()) }
+						: {}),
+					...(request.disableSequentialDecode === true
+						? { disableSequentialDecode: true }
+						: {}),
+					...(request.reuseRender === true &&
+					request.disableSequentialDecode !== true
+						? { reuseRender: true }
+						: {}),
+					projectId,
+					quality: rendererExportQuality({
+						height: settings.height,
+						width: settings.width,
+					}),
 					width: settings.width,
-				}),
-				width: settings.width,
+				},
 			});
 			const outputStats = await fsPromises.stat(outputPath);
 			if (!outputStats.isFile() || outputStats.size <= 0) {
@@ -482,7 +504,15 @@ export async function startRendererExportJob({
 					"Renderer MP4 export did not produce a non-empty file."
 				);
 			}
+			const inspection = await inspectExport({
+				outputPath,
+				target: rendererSettings,
+				plannedDuration: newJob.plannedDuration,
+			});
 			newJob.fileSize = outputStats.size;
+			newJob.duration = inspection.duration;
+			newJob.artifact = inspection.artifact;
+			if (inspection.warnings.length > 0) newJob.warnings = inspection.warnings;
 			updateJobProgress({ jobId, progress: 1 });
 		} catch (error) {
 			newJob.completedAt = Date.now();
@@ -782,7 +812,8 @@ export function applyProgressEvent(payload: ProgressEventPayload): void {
 
 		updateJobProgress({
 			jobId: payload.jobId,
-			progress: payload.progress,
+			// An encoder can reach 100% before the container is closed and inspected.
+			progress: Math.min(payload.progress, 0.999),
 			currentFrame: payload.currentFrame,
 			totalFrames: payload.totalFrames,
 			fps: payload.fps,

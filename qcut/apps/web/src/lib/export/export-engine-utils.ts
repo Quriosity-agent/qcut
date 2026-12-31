@@ -219,7 +219,7 @@ export async function drawWithMediaTransform({
 	ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 	visual: MediaTransformVisual;
 	bounds: { x: number; y: number; width: number; height: number };
-	canvasSize: { width: number; height: number };
+	canvasSize: { width: number; height: number; x?: number; y?: number };
 	draw: () => Promise<void> | void;
 }): Promise<void> {
 	if (isIdentityMediaTransform({ visual })) {
@@ -240,8 +240,8 @@ export async function drawWithMediaTransform({
 		const crop = visual.crop ?? { top: 0, right: 0, bottom: 0, left: 0 };
 		ctx.beginPath();
 		ctx.rect(
-			canvasSize.width * crop.left,
-			canvasSize.height * crop.top,
+			(canvasSize.x ?? 0) + canvasSize.width * crop.left,
+			(canvasSize.y ?? 0) + canvasSize.height * crop.top,
 			canvasSize.width * (1 - crop.left - crop.right),
 			canvasSize.height * (1 - crop.top - crop.bottom)
 		);

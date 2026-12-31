@@ -3,9 +3,8 @@
  * @module electron/claude/handlers/claude-export-handler/utils
  */
 
-import { app } from "electron";
+import { getDocumentsPath } from "../../utils/helpers.js";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { claudeLog } from "../../utils/logger.js";
 import { defaultExportFileStem, freeExportPath } from "./export-file-name.js";
@@ -108,12 +107,7 @@ export function getDefaultOutputPath({
 	projectName?: string;
 	format: string;
 }): string {
-	let documentsPath: string;
-	try {
-		documentsPath = app.getPath("documents");
-	} catch {
-		documentsPath = path.join(os.homedir(), "Documents");
-	}
+	const documentsPath = getDocumentsPath();
 	try {
 		return freeExportPath({
 			directory: path.join(documentsPath, "QCut", "Exports"),

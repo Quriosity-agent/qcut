@@ -95,6 +95,7 @@ export interface BuildExportOptionsParams {
 	quality: string;
 	totalDuration: number;
 	fps: number;
+	includeEmbeddedAudio?: boolean;
 	audioFiles: AudioFileInput[];
 	audioCrossfades: AudioCrossfadeInput[];
 	audioMixConfig: AudioMixConfigInput;
@@ -169,6 +170,7 @@ export function buildExportOptions(params: BuildExportOptionsParams) {
 		fps,
 		quality: quality || "medium",
 		duration: totalDuration,
+		includeEmbeddedAudio: params.includeEmbeddedAudio,
 		audioFiles,
 		audioCrossfades: audioCrossfades.length > 0 ? audioCrossfades : undefined,
 		audioMixConfig,
@@ -183,8 +185,7 @@ export function buildExportOptions(params: BuildExportOptionsParams) {
 		imageSources,
 		useDirectCopy: !!(
 			exportAnalysis?.canUseDirectCopy &&
-			fps === 30 &&
-			exportAnalysis?.optimizationStrategy !== "video-normalization" &&
+			exportAnalysis.optimizationStrategy === "direct-copy" &&
 			!hasTextFilters &&
 			!hasStickerFilters &&
 			!hasImageFilters &&

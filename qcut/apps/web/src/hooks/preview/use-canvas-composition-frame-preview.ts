@@ -1,3 +1,4 @@
+import { presentationFrame } from "../../../../../electron/types/presentation-frame";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	renderCanvasCompositionFrame,
@@ -42,13 +43,11 @@ export function useCanvasCompositionFramePreview({
 		Number.isFinite(currentTime) &&
 		Number.isFinite(totalDuration) &&
 		totalDuration > 0
-			? Math.max(
-					0,
-					Math.min(
-						Math.round(currentTime * plan.fps),
-						Math.ceil(totalDuration * plan.fps) - 1
-					)
-				)
+			? presentationFrame({
+					seconds: currentTime,
+					fps: plan.fps,
+					duration: totalDuration,
+				})
 			: null;
 	const request = useMemo<CanvasCompositionPreviewRequest | null>(
 		() =>

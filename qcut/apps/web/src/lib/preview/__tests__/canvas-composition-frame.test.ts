@@ -362,6 +362,51 @@ describe("canvas composition preview", () => {
 		expect(createCanvasCompositionPreviewPlan(input)).toBeNull();
 	});
 
+	it("renders text and static overlays with the export canvas only when paused", () => {
+		const input = fixture();
+		const first = input.tracks[0].elements[0];
+		input.mediaItems.push({
+			...input.mediaItems[0],
+			id: "title",
+			type: "image",
+			name: "title.png",
+		});
+		input.tracks.push(
+			{
+				id: "overlay",
+				name: "Title",
+				type: "media",
+				elements: [
+					{
+						...first,
+						id: "title",
+						type: "media",
+						mediaId: "title",
+					} as MediaElement,
+				],
+			},
+			{
+				id: "captions",
+				name: "Caption",
+				type: "text",
+				elements: [
+					{
+						id: "text",
+						type: "text",
+						content: "First",
+						startTime: 0,
+						duration: 1,
+						trimStart: 0,
+						trimEnd: 0,
+					} as TimelineTrack["elements"][number],
+				],
+			}
+		);
+		expect(createCanvasCompositionPreviewPlan(input)?.pausedOnly).toBe(true);
+		input.mediaItems[input.mediaItems.length - 1].name = "animated.gif";
+		expect(createCanvasCompositionPreviewPlan(input)).toBeNull();
+	});
+
 	it("declines images and visible unsupported layers while ignoring audio", () => {
 		const input = fixture();
 		input.mediaItems.push({

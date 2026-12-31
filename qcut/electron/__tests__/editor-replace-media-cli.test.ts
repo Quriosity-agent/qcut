@@ -132,9 +132,13 @@ describe("editor timeline replace-media", () => {
 		const { client, post, get, patch } = fakeClient();
 		const result = await timelineReplaceMedia(client, options({ source }));
 
-		expect(post).toHaveBeenCalledWith("/api/claude/media/p1/batch-import", {
-			items: [{ path: source }],
-		});
+		expect(post).toHaveBeenCalledWith(
+			"/api/claude/media/p1/batch-import",
+			{
+				items: [{ path: source }],
+			},
+			{ timeout: expect.any(Number) }
+		);
 		expect(get).toHaveBeenCalledWith("/api/claude/media/p1/v2");
 		expect(patch).toHaveBeenCalledWith(
 			"/api/claude/timeline/p1/elements/shot",

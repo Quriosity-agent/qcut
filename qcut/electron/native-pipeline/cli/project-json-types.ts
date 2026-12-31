@@ -168,7 +168,10 @@ export interface ProjectJSONMinimal {
 
 	/** Counts only — no item details */
 	counts: {
+		/** Compatibility alias for timelineMedia. */
 		media: { video: number; audio: number; image: number };
+		timelineMedia?: ProjectJSONMinimal["counts"]["media"];
+		libraryMedia?: ProjectJSONMinimal["counts"]["media"];
 		subtitles: number;
 		generated: number;
 		tracks: number;

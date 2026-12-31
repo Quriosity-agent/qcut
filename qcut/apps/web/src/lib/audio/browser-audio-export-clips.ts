@@ -2,6 +2,7 @@ import { decodeBrowserAudioSource } from "./browser-audio-source-decoder";
 import { exportProfiler } from "@/lib/export/export-profiler";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type { MediaElement, TimelineTrack } from "@/types/timeline";
+import { dbToGain } from "./audio-properties";
 import {
 	createDerivedAudioElement,
 	selectMediaAudioSources,
@@ -53,15 +54,20 @@ export function collectBrowserAudioExportClips({
 			for (const [index, selectedSource] of selectedSources.entries()) {
 				const mediaItem = mediaById.get(selectedSource.mediaId);
 				if (!mediaItem || !isPlayableAudioItem({ mediaItem })) continue;
-				clips.push({
-					element: createDerivedAudioElement({
-						element: timelineElement,
-						selectedSource,
-						index,
-					}),
-					mediaItem,
-					trackId: track.id,
+				const element = createDerivedAudioElement({
+					element: timelineElement,
+					selectedSource,
+					index,
 				});
+				const { audio } = element;
+				if (
+					audio &&
+					(!audio.enabled ||
+						(dbToGain({ db: audio.volumeDb }) === 0 &&
+							!audio.keyframes?.volumeDb?.length))
+				)
+					continue;
+				clips.push({ element, mediaItem, trackId: track.id });
 			}
 		}
 	}

@@ -1255,11 +1255,11 @@ describe("setupClaudeTimelineBridge - batch add elements", () => {
 			projectId: "proj-1",
 			elements: [
 				{
-					type: "text",
-					trackId: "track-2",
+					type: "media",
+					sourceId: "missing-until-sync",
+					trackId: "track-1",
 					startTime: 0,
 					duration: 2,
-					content: "Changed scope",
 				},
 			],
 		});

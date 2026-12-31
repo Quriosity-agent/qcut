@@ -2,12 +2,15 @@ import { execFile } from "child_process";
 import { promises as fs } from "fs";
 import * as path from "path";
 import { promisify } from "util";
+import { presentationFrame } from "../../types/presentation-frame.js";
 import { getFFmpegPath } from "../../ffmpeg/utils.js";
 
 const execFileAsync = promisify(execFile);
 
 export interface ExportFrameVerification {
 	timestamp: number;
+	frame?: number;
+	presentedTime?: number;
 	framePath: string;
 	bytes: number;
 	yMin: number | null;
@@ -31,7 +34,8 @@ function parseSignalStat(output: string, key: string): number | null {
  */
 export async function verifyExportFrames(
 	outputPath: string,
-	timestamps: number[]
+	timestamps: number[],
+	timing?: { fps: number; duration?: number }
 ): Promise<{
 	verificationDir: string;
 	frames: ExportFrameVerification[];
@@ -45,13 +49,21 @@ export async function verifyExportFrames(
 
 	await fs.access(outputPath);
 	const parsed = path.parse(outputPath);
-	const verificationDir = path.join(parsed.dir, `${parsed.name}-verification`);
-	await fs.mkdir(verificationDir, { recursive: true });
+	const verificationDir = await fs.mkdtemp(
+		path.join(parsed.dir, `${parsed.name}-verification-`)
+	);
 
 	const ffmpegPath = getFFmpegPath();
 	const frames: ExportFrameVerification[] = [];
 	for (let index = 0; index < normalized.length; index += 1) {
 		const timestamp = normalized[index];
+		if (timing?.duration !== undefined && timestamp >= timing.duration)
+			throw new Error(`Requested frame ${timestamp}s is outside the export`);
+		const frame = timing
+			? presentationFrame({ seconds: timestamp, fps: timing.fps })
+			: undefined;
+		const presentedTime =
+			frame !== undefined && timing ? frame / timing.fps : timestamp;
 		const framePath = path.join(
 			verificationDir,
 			`frame-${String(index + 1).padStart(2, "0")}-${timestamp.toFixed(3)}s.png`
@@ -63,9 +75,11 @@ export async function verifyExportFrames(
 				"-loglevel",
 				"error",
 				"-ss",
-				String(timestamp),
+				String(presentedTime),
 				"-i",
 				outputPath,
+				"-map",
+				"0:V:0",
 				"-frames:v",
 				"1",
 				"-y",
@@ -105,6 +119,7 @@ export async function verifyExportFrames(
 		const yAverage = parseSignalStat(diagnosticOutput, "YAVG");
 		frames.push({
 			timestamp,
+			...(frame !== undefined ? { frame, presentedTime } : {}),
 			framePath,
 			bytes: stats.size,
 			yMin,

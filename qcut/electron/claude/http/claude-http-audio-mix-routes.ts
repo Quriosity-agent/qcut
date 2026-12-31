@@ -18,6 +18,7 @@
  */
 
 import * as fs from "node:fs";
+import { checkMixDestination, renderMixWav } from "./audio-mix-wav.js";
 import * as path from "node:path";
 import type { ClaudeTimeRange } from "../../types/claude-api.js";
 import type {
@@ -196,12 +197,21 @@ export function registerAudioMixRoutes({
 		const projectId = req.params.projectId;
 		const engine = readLoudnessEngine(req.body);
 		const range = readLoudnessRange(req.body);
-		if (range && engine === "browser") {
-			throw new HttpError(
-				400,
-				"A stretch of the mix is measured on the native rendering; leave engine at native"
-			);
-		}
+		if (
+			req.body?.reuseRender !== undefined &&
+			typeof req.body.reuseRender !== "boolean"
+		)
+			throw new HttpError(400, "reuseRender must be a boolean");
+		const reuseRender = req.body?.reuseRender === true;
+		if (
+			engine !== "browser" &&
+			(req.body?.outputPath !== undefined || reuseRender)
+		)
+			throw new HttpError(400, "A WAV mix and reuseRender need engine=browser");
+		const outputPath =
+			req.body?.outputPath !== undefined
+				? await checkMixDestination({ outputPath: req.body.outputPath })
+				: undefined;
 		if (engine === "native" && !measureNativeLoudness) {
 			throw new HttpError(
 				503,
@@ -221,10 +231,18 @@ export function registerAudioMixRoutes({
 						loudness: await measureNativeLoudness({ projectId, range }),
 					};
 				}
-				const { loudness } = await run(req, {
-					action: "measure-loudness",
-					projectId,
-				});
+				const render = (wavPath?: string) =>
+					run(req, {
+						action: "measure-loudness",
+						projectId,
+						...(range ? { range } : {}),
+						...(reuseRender ? { reuseRender } : {}),
+						...(wavPath ? { wavPath } : {}),
+					});
+				if (outputPath) return renderMixWav({ outputPath, render });
+				const { loudness } = await render();
+				if (range && !loudness?.range)
+					throw new Error("The editor did not measure the requested range");
 				return {
 					loudness: loudness ? { ...loudness, engine: "browser" } : loudness,
 				};

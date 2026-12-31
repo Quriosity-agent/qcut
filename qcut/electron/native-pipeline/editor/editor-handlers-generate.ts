@@ -19,6 +19,13 @@ import {
 	writeTimelineCaptions,
 	type EditorCaptionFormat,
 } from "./editor-caption-export.js";
+import {
+	auditExport,
+	wantsAudit,
+	validateAuditRequest,
+	verificationTimes,
+} from "./export-audit/report.js";
+import { isRecord } from "./editor-timeline-manifest.js";
 import { verifyExportFrames } from "./editor-export-verification.js";
 import {
 	EXPORT_PEAK_CORRECTIONS,
@@ -27,7 +34,8 @@ import {
 import {
 	stemsBesideExport,
 	writeMixStems,
-} from "./editor-handlers-audio-mix.js";
+	measureEditorMix,
+} from "./editor-mix-render.js";
 import {
 	defaultExportFileStem,
 	freeExportPath,
@@ -239,6 +247,10 @@ async function dispatchExport(
 	onProgress: ProgressFn
 ): Promise<CLIResult> {
 	switch (action) {
+		case "check":
+			if (!opts.input) return { success: false, error: "Missing --input" };
+			await validateAuditRequest({ opts });
+			return auditExport({ client, opts, outputPath: opts.input });
 		case "presets":
 			return exportPresets(client);
 		case "recommend":
@@ -288,7 +300,11 @@ async function exportRecommend(
 	return { success: true, data };
 }
 
-/** Start a video export job with the given settings and cursor/zoom config. */
+const expandHome = (value: string) =>
+	value === "~" || value.startsWith(`~${path.sep}`)
+		? path.join(os.homedir(), value.slice(2))
+		: value;
+
 /** The project's name as the editor lists it; undefined when it cannot say. */
 async function projectNameFor({
 	client,
@@ -316,8 +332,25 @@ async function exportStart(
 ): Promise<CLIResult> {
 	if (!opts.projectId) return { success: false, error: "Missing --project-id" };
 
+	const check = wantsAudit({ opts });
+	if (check || opts.verifyFrames !== undefined) {
+		if ((opts.exportFormat ?? opts.format) === "mp3")
+			return {
+				success: false,
+				error: "Picture verification needs a video export",
+			};
+		await validateAuditRequest({ opts });
+	}
 	const body: Record<string, unknown> = {};
 	if (opts.preset) body.preset = opts.preset;
+	if (
+		opts.pollInterval !== undefined &&
+		(!Number.isFinite(opts.pollInterval) || opts.pollInterval <= 0)
+	)
+		return {
+			success: false,
+			error: "--poll-interval must be a positive number of seconds",
+		};
 	if (opts.engine) body.engine = opts.engine;
 
 	// --format or --export-format sets the export format (mp4, gif, webm, etc.)
@@ -347,6 +380,19 @@ async function exportStart(
 	// GIF config from CLI flags
 	const raw = opts as unknown as Record<string, unknown>;
 	const profilePath = raw["profile-path"] ?? raw.profilePath;
+	if (raw["reuse-render"] === true) {
+		if (
+			(opts.engine && !["auto", "muxer"].includes(opts.engine)) ||
+			raw["no-sequential-decode"] === true
+		)
+			return {
+				success: false,
+				error:
+					"--reuse-render uses the muxer with sequential decoding. Remove conflicting engine or debug flags.",
+			};
+		body.engine = "muxer";
+		body.reuseRender = true;
+	}
 	if (typeof profilePath === "string" && profilePath.trim()) {
 		body.profilePath = profilePath.trim();
 	}
@@ -435,10 +481,6 @@ async function exportStart(
 	}
 
 	const ext = opts.exportFormat || opts.format || "mp4";
-	const expandHome = (value: string) =>
-		value === "~" || value.startsWith(`~${path.sep}`)
-			? path.join(os.homedir(), value.slice(2))
-			: value;
 	const ensureExtension = (value: string) =>
 		path.extname(value).length > 1 ? value : `${value}.${ext}`;
 	if (opts.output) {
@@ -488,7 +530,7 @@ async function exportStart(
 	);
 
 	const shouldPoll =
-		opts.poll || Boolean(opts.verifyFrames) || Boolean(stemsTarget);
+		opts.poll || check || Boolean(opts.verifyFrames) || Boolean(stemsTarget);
 	if (!shouldPoll) {
 		return { success: true, data: startResult };
 	}
@@ -503,7 +545,8 @@ async function exportStart(
 	const result = await client.pollJob(
 		`/api/claude/export/${opts.projectId}/jobs/${startResult.jobId}`,
 		{
-			interval: (opts.pollInterval ?? 3) * 1000,
+			interval:
+				opts.pollInterval === undefined ? undefined : opts.pollInterval * 1000,
 			timeout: (opts.timeout ?? 600) * 1000,
 			onProgress: (job) => {
 				onProgress({
@@ -523,7 +566,7 @@ async function exportStart(
 				opts,
 			})
 		: undefined;
-	if (!opts.verifyFrames) {
+	if (!opts.verifyFrames && !check) {
 		return {
 			success: true,
 			data: stems ? { ...(result as object), stems } : result,
@@ -548,21 +591,35 @@ async function exportStart(
 			data: result,
 		};
 	}
-	const frameEntries = opts.verifyFrames
-		.split(",")
-		.map((value) => value.trim());
-	const invalidEntries = frameEntries.filter(
-		(value) => value === "" || !Number.isFinite(Number(value))
-	);
-	if (invalidEntries.length > 0) {
-		return {
-			success: false,
-			error: `Invalid --verify-frames values: ${invalidEntries.join(", ")}`,
-			data: result,
-		};
+	if (check) {
+		try {
+			return await auditExport({
+				client,
+				opts,
+				outputPath,
+				receipt: completed,
+			});
+		} catch (error) {
+			return {
+				success: false,
+				error: `Export completed but verification failed: ${error instanceof Error ? error.message : String(error)}`,
+				outputPath,
+				data: completed,
+			};
+		}
 	}
-	const timestamps = frameEntries.map(Number);
-	const verification = await verifyExportFrames(outputPath, timestamps);
+	const timestamps = verificationTimes({ value: opts.verifyFrames });
+	const artifact = isRecord(completed.artifact)
+		? completed.artifact
+		: undefined;
+	const fps = typeof artifact?.fps === "number" ? artifact.fps : opts.fps;
+	const duration =
+		typeof completed.duration === "number" ? completed.duration : undefined;
+	const verification = await verifyExportFrames(
+		outputPath,
+		timestamps,
+		fps ? { fps, duration } : undefined
+	);
 	return {
 		success: true,
 		outputPath,
@@ -570,12 +627,53 @@ async function exportStart(
 	};
 }
 
-/** Export the project mix as a standalone MP3 file. */
+/** Export a native MP3 or review the post-master browser mix as lossless WAV. */
 async function exportAudio(
 	client: EditorApiClient,
 	opts: CLIRunOptions,
 	onProgress: ProgressFn
 ): Promise<CLIResult> {
+	const destination = opts.output || opts.filename;
+	const format =
+		opts.exportFormat ??
+		opts.format ??
+		(destination?.toLowerCase().endsWith(".wav") ? "wav" : "mp3");
+	if (format === "wav") {
+		if (!opts.projectId)
+			return { success: false, error: "Missing --project-id" };
+		if (!destination)
+			return {
+				success: false,
+				error: "Pass --output <mix.wav> for WAV export",
+			};
+		if (
+			opts.bitrate !== undefined ||
+			(opts.sampleRate !== undefined && opts.sampleRate !== 48_000)
+		)
+			return {
+				success: false,
+				error:
+					"WAV uses the 48 kHz float master. Remove --bitrate or a different --sample-rate.",
+			};
+		const target = path.resolve(
+			opts.output ? "." : expandHome(opts.outputDir || "./output"),
+			expandHome(destination)
+		);
+		if (path.extname(target) && !target.toLowerCase().endsWith(".wav"))
+			return { success: false, error: "WAV output needs a .wav filename" };
+		const outputPath = path.extname(target) ? target : target + ".wav";
+		return measureEditorMix({
+			client,
+			projectId: opts.projectId,
+			opts,
+			outputPath,
+		});
+	}
+	if (format !== "mp3" || destination?.toLowerCase().endsWith(".wav"))
+		return {
+			success: false,
+			error: "Choose mp3 or wav and a matching file extension",
+		};
 	return exportStart(
 		client,
 		{ ...opts, format: "mp3", exportFormat: "mp3" },

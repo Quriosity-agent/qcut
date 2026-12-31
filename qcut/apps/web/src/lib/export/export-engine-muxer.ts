@@ -17,7 +17,10 @@ import { useProjectStore } from "@/stores/project-store";
 import {
 	calculateFrameSampleDuration,
 	calculateFrameTime,
+	calculateTotalFrames,
 } from "./export-engine-utils";
+import { projectRenderCache } from "./export-reuse-cache";
+import type { createSectionWriter } from "./export-reuse-picture";
 import { exportProfiler } from "./export-profiler";
 import { reportExportFrameProgress } from "./export-progress-reporter";
 import { assertCanvasClipTransitionsRenderable } from "./export-clip-transitions";
@@ -31,7 +34,6 @@ import { applyJianyingTransitionsToRenderedVideo } from "./export-muxer-jianying
 import { destroyExportCompositor } from "./export-engine-renderer";
 import { prepareIndependentPortraitExport } from "./export-independent-portrait";
 import { captureExportFrameEvidence } from "./export-frame-evidence";
-import { measureAacEncoderPriming } from "./aac-encoder-priming";
 
 // Progress callback type
 type ProgressCallback = (progress: number, status: string) => void;
@@ -84,6 +86,7 @@ export class ExportEngineMuxer extends ExportEngine {
 		this.isExporting = true;
 		this.abortController = new AbortController();
 		let yuvConverter: CanvasYuvConverter | null = null;
+		let writer: ReturnType<typeof createSectionWriter> | undefined;
 
 		try {
 			progressCallback?.(0, "Initializing WebCodecs encoder...");
@@ -123,11 +126,32 @@ export class ExportEngineMuxer extends ExportEngine {
 				BufferTarget,
 				VideoSample,
 				VideoSampleSource,
-				AudioBufferSource,
 			} = await import("mediabunny");
 
 			const fps = this.getFrameRate();
-			const totalFrames = this.calculateTotalFrames();
+			const { range } = this.settings;
+			const firstFrame = range ? Math.round(range.startTime * fps) : 0;
+			const duration = range
+				? range.endTime - range.startTime
+				: this.totalDuration;
+			if (
+				range &&
+				(firstFrame < 0 ||
+					!Number.isFinite(firstFrame) ||
+					!Number.isFinite(duration) ||
+					duration <= 0 ||
+					range.endTime > this.totalDuration + 0.001)
+			) {
+				throw new Error("The export range is outside the active timeline.");
+			}
+			if (range && clipTransitions.jianyingTransitions.length > 0) {
+				throw new Error(
+					"Post-render transitions require the full picture before range selection."
+				);
+			}
+			const totalFrames = range
+				? calculateTotalFrames(duration, fps)
+				: this.calculateTotalFrames();
 			const quality = this.settings.quality || "720p";
 			const videoBitrate = VIDEO_BITRATE[quality] ?? 5_000_000;
 			const audioBitrate = AUDIO_BITRATE[quality] ?? 128_000;
@@ -146,17 +170,63 @@ export class ExportEngineMuxer extends ExportEngine {
 			// canvas frames can mix BT.601- and BT.709-coded frames under one
 			// tag; pre-converted I420 keeps the tags truthful for the whole
 			// stream. "no-preference" works on real hardware and simulators.
-			const videoSource = new VideoSampleSource({
-				codec: "avc",
-				bitrate: videoBitrate,
-				hardwareAcceleration: "no-preference",
-			});
+			const project = useProjectStore.getState().activeProject;
+			const cache =
+				this.settings.reuseRender && project?.id
+					? projectRenderCache({ projectId: project.id })
+					: undefined;
+			const keys =
+				cache && project
+					? await exportProfiler.time("reuse-inputs", async () => {
+							const { buildReuseRevisions } = await import(
+								"./export-reuse-revisions"
+							);
+							return buildReuseRevisions({
+								projectId: project.id,
+								tracks: this.tracks,
+								mediaItems: this.mediaItems,
+								settings: this.settings,
+								projectCanvas: this.projectCanvas,
+								audioMix: project.audioMix,
+								totalDuration: this.totalDuration,
+								fps,
+							});
+						})
+					: undefined;
+			if (
+				cache &&
+				keys?.pictureKey &&
+				independentPortrait.clips === 0 &&
+				clipTransitions.jianyingTransitions.length === 0 &&
+				clipTransitions.canvasTransitions.length === 0
+			) {
+				const { createSectionWriter } = await import("./export-reuse-picture");
+				writer = createSectionWriter({
+					cache,
+					pictureKey: keys.pictureKey,
+					bitrate: videoBitrate,
+					fps,
+					firstFrame,
+					duration,
+					totalFrames,
+					signal: this.abortController.signal,
+				});
+			}
+			const videoSource = writer
+				? undefined
+				: new VideoSampleSource({
+						codec: "avc",
+						bitrate: videoBitrate,
+						hardwareAcceleration: "no-preference",
+					});
 			// No `frameRate` here: mediabunny would snap every sample's duration
 			// to 1/fps and make the track's timescale the frame rate, so the
 			// last frame could not stop at the timeline's end. Our timestamps
 			// already sit on the frame grid, and the default 57600 timescale
 			// holds both a frame and that remainder exactly.
-			output.addVideoTrack(videoSource);
+			const track = writer?.target ?? videoSource;
+			if (!track) throw new Error("No output video track");
+			output.addVideoTrack(track);
 			yuvConverter = createCanvasYuvConverter({
 				width: this.canvas.width,
 				height: this.canvas.height,
@@ -169,40 +239,23 @@ export class ExportEngineMuxer extends ExportEngine {
 							tracks: this.tracks,
 							mediaItems: this.mediaItems,
 							totalDuration: this.totalDuration,
+							...(range ? { range } : {}),
 							fps,
-							audioMix: useProjectStore.getState().activeProject?.audioMix,
+							audioMix: project?.audioMix,
+							...(cache && keys
+								? { reuse: { cache, audioKey: keys.audioKey } }
+								: {}),
 						})
 					)
 				: null;
-			let audioSource: InstanceType<typeof AudioBufferSource> | null = null;
-
-			if (audioData) {
-				// A failed measurement must not fail the export: without it the
-				// audio starts as late as it did before priming was handled.
-				const primingFrames = await exportProfiler
-					.time("audio-priming", () =>
-						measureAacEncoderPriming({
-							sampleRate: audioData.sampleRate,
-							numberOfChannels: audioData.numberOfChannels,
-							bitrate: audioBitrate,
-						})
-					)
-					.catch((error: unknown) => {
-						console.warn(
-							"[ExportEngineMuxer] AAC encoder priming not measured; audio may start late:",
-							error
-						);
-						return 0;
-					});
-				// Starting the timeline before zero by the encoder's priming
-				// puts the first real sample at zero; mediabunny records the
-				// negative section as an edit list that players skip.
-				audioSource = new AudioBufferSource(
-					{ codec: "aac", bitrate: audioBitrate },
-					{ startTimestamp: -primingFrames / audioData.sampleRate }
-				);
-				output.addAudioTrack(audioSource);
-			}
+			const audioTrack = audioData
+				? await (await import("./export-aac-track")).prepareAacTrack({
+						audio: audioData,
+						bitrate: audioBitrate,
+						signal: this.abortController.signal,
+					})
+				: null;
+			if (audioTrack) output.addAudioTrack(audioTrack.source);
 
 			this.activeOutput = output;
 			await output.start();
@@ -214,22 +267,40 @@ export class ExportEngineMuxer extends ExportEngine {
 			// encoder chews on frame N while frame N+1 renders — a bounded
 			// one-frame pipeline that respects WebCodecs backpressure.
 			let pendingEncode: Promise<void> | null = null;
-			for (let frame = 0; frame < totalFrames; frame++) {
+			// Tracking state must see the same history as the full portrait export.
+			const preRoll = independentPortrait.clips > 0 ? firstFrame : 0;
+			for (let frame = preRoll ? -preRoll : 0; frame < totalFrames; frame++) {
 				if (this.isExportCancelled()) {
 					throw new Error("Export cancelled by user");
 				}
 
+				if (writer && writer.atBoundary({ frame })) {
+					if (pendingEncode) {
+						await pendingEncode;
+						pendingEncode = null;
+					}
+					const reused = await writer.begin({ frame });
+					if (reused > 0) {
+						frame += reused - 1;
+						progressCallback?.(
+							2 + ((frame + 1) / totalFrames) * 90,
+							`Reused frames through ${frame + 1}/${totalFrames}`
+						);
+						continue;
+					}
+				}
 				const currentTime = calculateFrameTime({
-					frameIndex: frame,
+					frameIndex: firstFrame + frame,
 					frameRate: fps,
 				});
 
-				exportProfiler.frameStart(frame);
+				if (frame >= 0) exportProfiler.frameStart(frame);
 
 				// Render frame to canvas using existing renderer
 				await exportProfiler.time("render-frame", () =>
 					this.renderFrame(currentTime)
 				);
+				if (frame < 0) continue;
 				await captureExportFrameEvidence({
 					canvas: this.canvas,
 					frameIndex: frame,
@@ -263,19 +334,22 @@ export class ExportEngineMuxer extends ExportEngine {
 					format: "I420",
 					codedWidth: yuvFrame.codedWidth,
 					codedHeight: yuvFrame.codedHeight,
-					timestamp: currentTime,
+					timestamp: calculateFrameTime({ frameIndex: frame, frameRate: fps }),
 					// The last frame ends where the timeline ends, so the file is
 					// as long as the timeline and the native export, not a frame more.
 					duration: calculateFrameSampleDuration({
 						frameIndex: frame,
 						totalFrames,
 						fps,
-						totalDuration: this.totalDuration,
+						totalDuration: duration,
 					}),
 					colorSpace: EXPORT_VIDEO_COLOR_SPACE,
 				});
 				const encodePromise = withTimeout(
-					videoSource.add(sample).then(() => sample.close()),
+					(writer
+						? writer.add({ sample, frame })
+						: videoSource!.add(sample)
+					).finally(() => sample.close()),
 					10_000,
 					`Encoder stalled at frame ${frame + 1}/${totalFrames}`
 				);
@@ -312,9 +386,9 @@ export class ExportEngineMuxer extends ExportEngine {
 			}
 
 			// Add audio data if present
-			if (audioSource && audioData) {
+			if (audioTrack) {
 				progressCallback?.(93, "Encoding audio...");
-				await audioSource.add(audioData);
+				await audioTrack.encode();
 			}
 
 			progressCallback?.(96, "Finalizing MP4...");
@@ -363,6 +437,7 @@ export class ExportEngineMuxer extends ExportEngine {
 			console.error("[ExportEngineMuxer] Export failed:", error);
 			throw error;
 		} finally {
+			await writer?.dispose();
 			yuvConverter?.dispose();
 			yuvConverter = null;
 			this.activeOutput = null;

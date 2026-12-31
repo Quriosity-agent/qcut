@@ -9,7 +9,29 @@ import type { VideoProbeResult, FFmpegProgress } from "./types";
 import { getFFmpegPath, getFFprobePath } from "./paths";
 import { debugWarn } from "./constants";
 import { parseProgress } from "./progress";
+import { buildVideoFitFilter } from "./video-fit-filter";
 import { STEREO_SOURCE_CHAIN } from "./stereo-source";
+import {
+	createSourceColorReader,
+	EXPORT_PICTURE_COLOR_ARGS,
+	EXPORT_PICTURE_COLOR_FILTERS,
+} from "../claude/handlers/claude-export-handler/source-color";
+import {
+	displayRotation,
+	primaryVideoStream,
+	type VideoStreamOrientation,
+} from "./video-orientation";
+
+function streamNumber({
+	value,
+}: {
+	value?: string | number;
+}): number | undefined {
+	if (value === undefined || value === null || String(value).trim() === "")
+		return;
+	const parsed = Number(value);
+	return Number.isFinite(parsed) ? parsed : undefined;
+}
 
 /**
  * Probes a video file to extract codec information using ffprobe.
@@ -26,6 +48,7 @@ export async function probeVideoFile(
 			"-print_format",
 			"json",
 			"-show_streams",
+			"-show_format",
 			videoPath,
 		];
 
@@ -59,19 +82,35 @@ export async function probeVideoFile(
 			}
 
 			try {
-				const probeData = JSON.parse(stdout);
-				const videoStream = probeData.streams?.find(
-					(s: any) => s.codec_type === "video"
-				);
+				const { streams = [], format } = JSON.parse(stdout) as {
+					format?: { duration?: string };
+					streams?: Array<
+						VideoStreamOrientation & {
+							codec_name: string;
+							width: number;
+							height: number;
+							pix_fmt: string;
+							color_space?: string;
+							color_range?: string;
+							color_primaries?: string;
+							color_transfer?: string;
+							r_frame_rate: string;
+							avg_frame_rate?: string;
+							time_base?: string;
+							start_time?: string;
+							duration?: string;
+							nb_frames?: string;
+						}
+					>;
+				};
+				const videoStream = primaryVideoStream({ streams });
 
 				if (!videoStream) {
 					reject(new Error(`No video stream found in: ${videoPath}`));
 					return;
 				}
 
-				const hasAudio = probeData.streams?.some(
-					(s: any) => s.codec_type === "audio"
-				);
+				const audio = streams.filter((stream) => stream.codec_type === "audio");
 
 				resolve({
 					path: videoPath,
@@ -79,12 +118,32 @@ export async function probeVideoFile(
 					width: videoStream.width,
 					height: videoStream.height,
 					pix_fmt: videoStream.pix_fmt,
+					sourceColor: {
+						pixelFormat: videoStream.pix_fmt,
+						height: videoStream.height,
+						space: videoStream.color_space,
+						range: videoStream.color_range,
+						primaries: videoStream.color_primaries,
+						transfer: videoStream.color_transfer,
+					},
 					fps: videoStream.r_frame_rate,
-					hasAudio: !!hasAudio,
+					averageFps: videoStream.avg_frame_rate,
+					timeBase: videoStream.time_base,
+					rotation: displayRotation({ stream: videoStream }),
+					hasAudio: audio.length > 0,
+					frameCount: streamNumber({ value: videoStream.nb_frames }),
+					containerDuration: streamNumber({ value: format?.duration }),
+					videoStart: streamNumber({ value: videoStream.start_time }),
+					videoDuration: streamNumber({ value: videoStream.duration }),
+					audioStreamCount: audio.length,
+					audioStart: streamNumber({ value: audio[0]?.start_time }),
+					audioDuration: streamNumber({ value: audio[0]?.duration }),
 				});
-			} catch (parseErr: any) {
+			} catch (parseErr) {
 				reject(
-					new Error(`Failed to parse ffprobe output: ${parseErr.message}`)
+					new Error(
+						`Failed to parse ffprobe output: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`
+					)
 				);
 			}
 		});
@@ -265,8 +324,19 @@ export async function normalizeVideo(
 	duration: number,
 	trimStart = 0,
 	trimEnd = 0,
-	onProgress?: (progress: FFmpegProgress) => void
+	onProgress?: (progress: FFmpegProgress) => void,
+	picture?: {
+		frameCount: number;
+		fitMode: "cover" | "contain" | "fill";
+		readColor?: ReturnType<typeof createSourceColorReader>;
+	}
 ): Promise<void> {
+	const source = picture
+		? await (picture.readColor ?? createSourceColorReader())({
+				mediaPath: inputPath,
+			})
+		: undefined;
+	const normalizeColor = source && !source.hdr;
 	return new Promise<void>((resolve, reject) => {
 		console.log(
 			"⚡ [MODE 1.5 NORMALIZE] ============================================"
@@ -299,7 +369,17 @@ export async function normalizeVideo(
 			return;
 		}
 
-		const filterChain = `scale=${targetWidth}:${targetHeight}:force_original_aspect_ratio=decrease,pad=${targetWidth}:${targetHeight}:(ow-iw)/2:(oh-ih)/2:black`;
+		const filterChain = [
+			...(source?.declare ? [source.declare] : []),
+			buildVideoFitFilter({
+				fitMode: picture?.fitMode ?? "contain",
+				width: targetWidth,
+				height: targetHeight,
+			}),
+			"setsar=1",
+			...(normalizeColor ? EXPORT_PICTURE_COLOR_FILTERS : []),
+			...(picture ? [`fps=${targetFps}`, "tpad=stop_mode=clone:stop=-1"] : []),
+		].join(",");
 		console.log(`⚡ [MODE 1.5 NORMALIZE] Filter chain: ${filterChain}`);
 
 		const args: string[] = ["-y"];
@@ -313,7 +393,9 @@ export async function normalizeVideo(
 
 		args.push("-i", inputPath);
 
-		if (effectiveDuration > 0) {
+		if (picture) {
+			args.push("-map", "0:V:0", "-frames:v", String(picture.frameCount));
+		} else if (effectiveDuration > 0) {
 			args.push("-t", effectiveDuration.toString());
 			console.log(
 				`⚡ [MODE 1.5 NORMALIZE] Setting output duration: -t ${effectiveDuration}s`
@@ -337,13 +419,14 @@ export async function normalizeVideo(
 			"yuv420p"
 		);
 
-		console.log(
-			"🎧 [MODE 1.5 NORMALIZE] Transcoding audio to AAC 48kHz stereo for compatibility..."
-		);
-		args.push("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2");
-		// Stereo as the preview plays it: a mono file at full level in both
-		// channels, not at FFmpeg's 1/√2.
-		args.push("-af", `${STEREO_SOURCE_CHAIN},aresample=async=1`);
+		if (normalizeColor) args.push(...EXPORT_PICTURE_COLOR_ARGS);
+		if (picture) {
+			// An AAC encoder delay on every part changes both concat timing and the final mix.
+			args.push("-an");
+		} else {
+			args.push("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2");
+			args.push("-af", `${STEREO_SOURCE_CHAIN},aresample=async=1`);
+		}
 		args.push(outputPath);
 
 		console.log(
