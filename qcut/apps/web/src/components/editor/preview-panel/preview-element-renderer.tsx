@@ -1234,6 +1234,7 @@ export function PreviewElementRenderer({
 							{usesPixelColor || isColorPickerTarget ? (
 								<ColorPreviewCanvas
 									sourceSelector={colorPreviewSourceSelector}
+									sourceTimeOffset={previewSource.sourceTimeOffset}
 									portraitRenderSize={canvasSize}
 									settings={visual.color}
 									masks={geometricMasks}
