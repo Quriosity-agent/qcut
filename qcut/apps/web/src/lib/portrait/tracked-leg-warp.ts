@@ -1,3 +1,5 @@
+import type { StabilizedSourceTransform } from "@/lib/stabilization/stabilization-plan";
+import { legWarpTransform } from "./tracked-leg-transform";
 import type { TrackedLegFrame } from "@qcut/editor-core";
 import slimField from "../../../../../research/independent-beauty/research/manual_body_slim_field.json";
 
@@ -143,34 +145,33 @@ interface Grid {
 }
 
 function createGrid({
+	projection,
 	legs,
 	width,
 	height,
 }: {
+	projection?: ReturnType<typeof legWarpTransform>;
 	legs: Leg[];
 	width: number;
 	height: number;
 }): Grid | undefined {
 	const step = Math.max(1, Math.round(Math.min(width, height) / 216));
 	const points = legs.flatMap(({ hip, knee, ankle }) => [hip, knee, ankle]);
-	const margin =
-		3.3 * Math.max(...points.map(({ radius }) => radius)) + step * 2;
-	const originX = Math.max(
-		0,
-		Math.floor(Math.min(...points.map(({ x }) => x)) - margin)
-	);
-	const originY = Math.max(
-		0,
-		Math.floor(Math.min(...legs.map(({ hip }) => hip.y - 4.7 * hip.radius))) -
-			step * 2
-	);
-	const endX = Math.min(
-		width - 1,
-		Math.ceil(Math.max(...points.map(({ x }) => x)) + margin)
-	);
+	const margin = 3.3 * Math.max(...points.map(({ radius }) => radius));
+	const sourceBounds = {
+		left: Math.min(...points.map(({ x }) => x)) - margin,
+		right: Math.max(...points.map(({ x }) => x)) + margin,
+		top: Math.min(...legs.map(({ hip }) => hip.y - 4.7 * hip.radius)),
+		bottom: Math.max(...legs.map(({ ankle }) => ankle.y)),
+	};
+	const bounds = projection?.outputBounds(sourceBounds) ?? sourceBounds;
+	const padding = step * 2;
+	const originX = Math.max(0, Math.floor(bounds.left) - padding);
+	const originY = Math.max(0, Math.floor(bounds.top) - padding);
+	const endX = Math.min(width - 1, Math.ceil(bounds.right) + padding);
 	const endY = Math.min(
 		height - 1,
-		Math.ceil(Math.max(...legs.map(({ ankle }) => ankle.y)))
+		Math.ceil(bounds.bottom) + (projection ? padding : 0)
 	);
 	if (endX <= originX || endY <= originY) return;
 	const cols = Math.ceil((endX - originX) / step) + 1;
@@ -249,19 +250,26 @@ function limitFolds({ grid }: { grid: Grid }) {
 	}
 }
 
-function resample({ pixels, grid }: { pixels: ImageData; grid: Grid }) {
-	const { data, width, height } = pixels;
+function resample({
+	pixels,
+	grid,
+	source,
+}: {
+	pixels: ImageData;
+	grid: Grid;
+	source?: Uint8ClampedArray;
+}) {
+	const { data: output, width, height } = pixels;
+	// Rotation can send a sample to an earlier row that was already written.
+	const data =
+		source && source.buffer !== output.buffer ? source : output.slice();
 	const { originX, originY, step, cols, rows, dx, dy } = grid;
-	// The vertical displacement is nonnegative. A single saved row suffices
-	// because rows below it have not been modified yet.
-	const saved = new Uint8ClampedArray(width * 4);
 	const limitY = Math.min(height, originY + step * (rows - 1));
 	const limitX = Math.min(width, originX + step * (cols - 1));
 	for (let y = originY; y < limitY; y++) {
 		const row = Math.floor((y - originY) / step);
 		const v = (y - originY) / step - row;
 		const offset = y * width * 4;
-		saved.set(data.subarray(offset, offset + width * 4));
 		for (let col = 0; col < cols - 1; col++) {
 			const i = row * cols + col;
 			const ax = dx[i] + (dx[i + cols] - dx[i]) * v;
@@ -274,28 +282,28 @@ function resample({ pixels, grid }: { pixels: ImageData; grid: Grid }) {
 			for (let x = start; x < stop; x++) {
 				const t = (x - start) / step;
 				const sx = Math.max(0, Math.min(width - 1, x + ax + (bx - ax) * t));
-				const sy = Math.min(height - 1, y + ay + (by - ay) * t);
+				const sy = Math.max(0, Math.min(height - 1, y + ay + (by - ay) * t));
 				const x0 = Math.floor(sx);
 				const y0 = Math.floor(sy);
 				const fx = sx - x0;
 				const fy = sy - y0;
-				const top = y0 === y ? saved : data;
-				const a = ((y0 === y ? 0 : y0 * width) + x0) * 4;
+				const a = (y0 * width + x0) * 4;
 				const b = (Math.min(height - 1, y0 + 1) * width + x0) * 4;
 				const right = x0 === width - 1 ? 0 : 4;
 				const dst = offset + x * 4;
-				const alphaTL = top[a + 3];
-				const alphaTR = top[a + right + 3];
+				const alphaTL = data[a + 3];
+				const alphaTR = data[a + right + 3];
 				const alphaBL = data[b + 3];
 				const alphaBR = data[b + right + 3];
 				if (alphaTL + alphaTR + alphaBL + alphaBR === 4 * 255) {
 					for (let c = 0; c < 3; c++) {
-						const upper = top[a + c] + (top[a + right + c] - top[a + c]) * fx;
+						const upper =
+							data[a + c] + (data[a + right + c] - data[a + c]) * fx;
 						const lower =
 							data[b + c] + (data[b + right + c] - data[b + c]) * fx;
-						data[dst + c] = upper + (lower - upper) * fy;
+						output[dst + c] = upper + (lower - upper) * fy;
 					}
-					data[dst + 3] = 255;
+					output[dst + 3] = 255;
 					continue;
 				}
 				// ImageData stores straight RGB. Weight colors by coverage before blending.
@@ -304,15 +312,15 @@ function resample({ pixels, grid }: { pixels: ImageData; grid: Grid }) {
 				const bl = alphaBL * (1 - fx) * fy;
 				const br = alphaBR * fx * fy;
 				const alpha = tl + tr + bl + br;
-				data[dst + 3] = alpha;
-				if (data[dst + 3] === 0) {
-					data.fill(0, dst, dst + 3);
+				output[dst + 3] = alpha;
+				if (output[dst + 3] === 0) {
+					output.fill(0, dst, dst + 3);
 					continue;
 				}
 				for (let c = 0; c < 3; c++) {
-					data[dst + c] =
-						(top[a + c] * tl +
-							top[a + right + c] * tr +
+					output[dst + c] =
+						(data[a + c] * tl +
+							data[a + right + c] * tr +
 							data[b + c] * bl +
 							data[b + right + c] * br) /
 						alpha;
@@ -324,11 +332,15 @@ function resample({ pixels, grid }: { pixels: ImageData; grid: Grid }) {
 
 export function warpTrackedLegs({
 	pixels,
+	source,
+	transform,
 	frame,
 	slim,
 	lengthen,
 }: {
 	pixels: ImageData;
+	source?: Uint8ClampedArray;
+	transform?: StabilizedSourceTransform;
 	frame: TrackedLegFrame;
 	slim: number;
 	lengthen: number;
@@ -344,25 +356,31 @@ export function warpTrackedLegs({
 		.map((leg) => project({ leg, width, height }))
 		.filter((leg): leg is Leg => Boolean(leg));
 	if (!legs.length) return;
-	const grid = createGrid({ legs, width, height });
+	const projection = transform
+		? legWarpTransform({ transform, width, height })
+		: undefined;
+	const grid = createGrid({ legs, width, height, projection });
 	if (!grid) return;
 	const { originX, originY, step, cols, rows, dx, dy } = grid;
 	const pull = unit({ value: slim / 100 }) * 0.5225;
 	const lift = unit({ value: lengthen / 100 }) * 1.25;
 	for (let row = 1; row < rows - 1; row++) {
-		const y = originY + step * row + 0.5;
+		const gridY = originY + step * row + 0.5;
 		for (let col = 1; col < cols - 1; col++) {
-			const x = originX + step * col + 0.5;
+			const gridX = originX + step * col + 0.5;
+			const point = projection?.sourcePoint({ x: gridX, y: gridY });
+			const x = point?.x ?? gridX;
+			const y = point?.y ?? gridY;
 			const index = row * cols + col;
 			const edge = ease({ value: Math.min(x, width - x) / (width * 0.06) });
 			let shift = 0;
+			let horizontal = 0;
 			if (lift) {
 				for (const leg of legs) {
 					shift = Math.max(shift, rise({ leg, x, y, lengthen: lift, height }));
 				}
 				shift *=
 					edge * ease({ value: (height - y) / (shift * 2.25 + 3 * step) });
-				dy[index] = shift;
 			}
 			// Coincident legs must not double the pull. Opposing sides cancel.
 			if (pull) {
@@ -373,11 +391,14 @@ export function warpTrackedLegs({
 					positive = Math.max(positive, delta);
 					negative = Math.min(negative, delta);
 				}
-				dx[index] = (positive + negative) * edge;
+				horizontal = (positive + negative) * edge;
 			}
+			const vector = projection?.outputVector({ x: horizontal, y: shift });
+			dx[index] = vector?.x ?? horizontal;
+			dy[index] = vector?.y ?? shift;
 		}
 	}
 	smoothGrid({ grid });
 	limitFolds({ grid });
-	resample({ pixels, grid });
+	resample({ pixels, grid, source });
 }
