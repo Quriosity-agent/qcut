@@ -22,6 +22,7 @@
 #include "ae-comic-sheet.hpp"
 #include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-streak-filter.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-shadow-highlights.hpp"
 #include "ae-spectral-glow.hpp"
@@ -153,6 +154,7 @@ class CompositionGraph {
     bool alpha = false, invert = false;
   };
   std::vector<Node> nodes_;
+  std::optional<ApertureShadows> shadows_;
   std::optional<Graph::Plan> plan_;
   std::array<std::vector<std::uint8_t>, Graph::surfaces> frames_;
   std::vector<std::uint8_t> crop_, scratch_;
@@ -196,6 +198,16 @@ class CompositionGraph {
   }
 
  public:
+  void readShadows(MediaArchive& archive) {
+    if (!archive.hasNextTexture()) return;
+    for (const auto& node : nodes_) {
+      if ((node.op == "circle-bokeh" || node.op == "adaptive-bokeh") && node.dark > 0) {
+        shadows_.emplace(archive);
+        return;
+      }
+    }
+  }
+
   void read(MediaArchive& archive, int count, int textures, float aspect,
             std::span<bool> used) {
     checkMedia(count > 0 && count <= 24);
@@ -771,7 +783,7 @@ class CompositionGraph {
       } else if (node.radiance) {
         node.radiance->draw(image, back, target, local, scratch_, crop_);
       } else if (node.op == "circle-bokeh" || node.op == "adaptive-bokeh") {
-        CircleBokeh bokeh;
+        CircleBokeh bokeh(shadows_ ? &*shadows_ : nullptr);
         const auto drawDisk = node.op == "adaptive-bokeh" ? &CircleBokeh::adaptive : &CircleBokeh::draw;
         (bokeh.*drawDisk)(image, back, target, node.amount.at(local), node.quality,
                           node.region, node.light, node.dark, scratch_, crop_);
@@ -795,9 +807,16 @@ class CompositionGraph {
         } else {
           GaussianBlur blur(image, amount, node.op == "directional-blur");
           crop_.resize(blur.size.width * blur.size.height * 4);
-          scratch_.resize(crop_.size());
-          blur.filter(image, back, target, crop_, scratch_, amount, node.strength,
-                      node.quality, node.dither, node.verticalAxis, node.op == "gaussian-blur");
+          // A single direction samples the reduced plate directly into the output camera.
+          if (node.op == "directional-blur" && node.strength == 1 &&
+              node.quality == .5f && node.dither == 0) {
+            streakSource(image, back, blur.size, crop_);
+            streakFilter(image, blur.size, crop_, image, target, amount, node.verticalAxis);
+          } else {
+            scratch_.resize(crop_.size());
+            blur.filter(image, back, target, crop_, scratch_, amount, node.strength,
+                        node.quality, node.dither, node.verticalAxis, node.op == "gaussian-blur");
+          }
         }
       } else if (node.flicker) {
         node.flicker->apply(image, back, target, local);

@@ -22,9 +22,34 @@ PROBE = r"""
 #include "ae-blur.hpp"
 #include "ae-print-grain.hpp"
 #import <Metal/Metal.h>
+#include <tuple>
 
 using namespace qcut::transitions;
 using namespace qcut::transitions::ae;
+
+bool checkDisplacement(const Sampler& grid) {
+  using Offset = std::array<float, 2>;
+  const auto scale = PrintGrain::displacementScale(grid);
+  std::vector<Offset> field(grid.width * grid.height), next(field.size()), replay(field.size());
+  if (metalConvergenceGrain(grid, std::span(field).first(field.size() - 1), 0)) return false;
+  for (float seed : {0.f, 16.667f, 75.f}) {
+    if (!metalConvergenceGrain(grid, field, seed) ||
+        !metalConvergenceGrain(grid, next, seed + 2) ||
+        !metalConvergenceGrain(grid, replay, seed) || field != replay) return false;
+    for (std::size_t y = 0; y < grid.height; ++y) {
+      for (std::size_t x = 0; x < grid.width; ++x) {
+        const std::size_t i = y * grid.width + x;
+        if (field[i][1] != next[i][0]) return false;
+        const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
+        for (int k = 0; k < 2; ++k) {
+          const float expected = PrintGrain::displacement(scale, u, v, seed + 2 * k);
+          if (!std::isfinite(field[i][k]) || std::abs(field[i][k] - expected) > .5f) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
 
 int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
@@ -33,10 +58,10 @@ int main() {
   for (std::size_t i = 0; i < source.size(); ++i) source[i] = (17 * i + 29) % 251;
   PanShutter::Trajectory poses;
   poses.fill({.5f, .5f, 1});
-  if (!PanShutter::metal(size, source, output, poses, 8)) return 1;
+  if (!PanShutter::metal(size, source, output, poses, 8, 8, true)) return 1;
   if (output != source) return 2;
   poses.fill({1.5f, .5f, 1});
-  if (!PanShutter::metal(size, source, output, poses, 64)) return 3;
+  if (!PanShutter::metal(size, source, output, poses, 64, 64, true)) return 3;
   for (std::size_t y = 0; y < size.height; ++y) {
     for (std::size_t x = 0; x < size.width; ++x) {
       const auto row = y * size.width;
@@ -45,10 +70,19 @@ int main() {
     }
   }
   for (unsigned i = 0; i < poses.size(); ++i) poses[i] = {.5f + .02f * i, .5f, 1};
-  if (!PanShutter::metal(size, source, output, poses, 64)) return 5;
+  if (!PanShutter::metal(size, source, output, poses, 64, 64, true)) return 5;
   if (output == source) return 6;
   std::vector<uint8_t> repeated(source.size());
-  if (!PanShutter::metal(size, source, repeated, poses, 64) || repeated != output) return 7;
+  if (!PanShutter::metal(size, source, repeated, poses, 64, 64, true) || repeated != output) return 7;
+  for (unsigned i = 0; i < poses.size(); ++i) poses[i] = {.5f + .0125f * i, .5f, 1};
+  if (!PanShutter::metal(size, source, output, poses, 64, 35.949f, false)) return 60;
+  if (!PanShutter::metal(size, source, repeated, poses, 55, 55, false) || output != repeated)
+    return 61;
+  if (!PanShutter::metal(size, source, output, poses, 24, 12, true)) return 62;
+  if (!PanShutter::metal(size, source, repeated, poses, 20, 20, true) || output != repeated)
+    return 63;
+  if (!PanShutter::metal(size, source, repeated, poses, 20, 20, false) || output == repeated)
+    return 64;
   if (!metalCenteredZoom(size, source, output, 0, .5f) || output != source) return 8;
 
   const float pivot = 1 - 8.5f / size.height;
@@ -63,6 +97,22 @@ int main() {
   PrintGrain::draw(size, source, repeated, .2f);
   if (!metalPaperGrain(size, source, repeated, {.9f, 512, .09f, .66f}) || output != repeated)
     return 16;
+  constexpr float power = 2 / .21f;
+  if (metalParticleGrain(size, {}, power)) return 37;
+  for (const Sampler grid : {Sampler{65, 37}, Sampler{37, 65}, Sampler{1, 1}}) {
+    if (!checkDisplacement(grid)) return 46;
+    std::vector<float> noise(grid.width * grid.height), replay(noise.size());
+    if (!metalParticleGrain(grid, noise, power) ||
+        !metalParticleGrain(grid, replay, power) || noise != replay) return 35;
+    for (std::size_t y = 0; y < grid.height; ++y) {
+      for (std::size_t x = 0; x < grid.width; ++x) {
+        const float u = (x + .5f) / grid.height, v = 1 - (y + .5f) / grid.height;
+        const float expected = PrintGrain::particle(u, v, power);
+        const float actual = noise[y * grid.width + x];
+        if (!std::isfinite(actual) || std::abs(actual - expected) * 127 > 1) return 36;
+      }
+    }
+  }
   std::array<StretchShutter::Pose, 6> stretch;
   stretch.fill({{.5f, .5f}, {1, 1}});
   if (!StretchShutter::metal(size, source, output, stretch, 2, 64) || output != source) return 17;
@@ -87,6 +137,18 @@ int main() {
   if (!metalMovingZoom(size, source, repeated, {.25f, .75f}, .5f) || repeated != output) return 37;
   if (!metalRingPrism(size, source, output, 1.6f, .8f) || output == source) return 38;
   if (!metalRingPrism(size, source, repeated, 1.6f, .8f) || repeated != output) return 39;
+
+  // The red band includes the one-third sample for these two interval counts.
+  const Sampler edge{61, 17};
+  std::vector<uint8_t> step(4 * edge.width * edge.height), filtered(step.size());
+  for (const auto& [scale, cut, red] : {std::tuple{1.43f, 51u, 37}, std::tuple{1.87f, 48u, 32}}) {
+    for (std::size_t i = 0; i < step.size(); i += 4) {
+      step[i] = i / 4 % edge.width >= cut ? 255 : 0;
+      step[i + 3] = 255;
+    }
+    if (!metalRingPrism(edge, step, filtered, scale, 1)) return 40;
+    if (std::abs(filtered[4 * (8 * edge.width + 56)] - red) > 1) return 41;
+  }
 
   SplitSlide::Trajectory taps;
   taps.fill({1, 0});

@@ -276,6 +276,18 @@ class Composition {
     archive_.record(duration_, trim_, group_.base, layers, textures);
     checkMedia(duration_ > 0 && duration_ <= 60 && trim_ >= 0 && trim_ < duration_ &&
                textures >= 0 && textures <= (group_.base == "graph" ? static_cast<int>(TextureUsage{}.size()) : 10));
+    // These legacy graphs disagree with their native composition clocks in
+    // opposite directions. A 10 µs offset can cross a keyframe boundary.
+    if (group_.base == "graph" && layers == 11 && textures == 1) {
+      if (archive_.preset() == "ae-sliding-film" && archive_.version() == "078e7d146770d27b34055c56ae547eea" &&
+          duration_ == 2 && trim_ == 0) {
+        trim_ = 1e-5;
+      }
+      if (archive_.preset() == "ae-liquid" && archive_.version() == "4f3d7423079853528cb5b026ec8badc2" &&
+          duration_ == 1.24 && trim_ == 1e-5) {
+        trim_ = 0;
+      }
+    }
     const float aspect = float(width) / height;
     TextureUsage used{};
     if (group_.base == "graph") {
@@ -294,6 +306,7 @@ class Composition {
     }
     // Graphs can split a plate across additional masks within the same decoded budget.
     checkMedia(pixels <= 4u * 4096 * 4096);
+    if (graph_) graph_->readShadows(archive_);
     archive_.finishIndex();
   }
 

@@ -1,5 +1,8 @@
+#include "ae-corner-pin.hpp"
+#include "ae-halftone.hpp"
 #include "ae-window-projection.hpp"
 #include "ae-metal.hpp"
+#include <type_traits>
 
 namespace qcut::transitions::ae {
 namespace {
@@ -21,55 +24,158 @@ kernel void rounded(texture2d<float,access::read> src [[texture(0)]],
   float2 center = float2(size) * .5f;
   float2 d = abs(float2(pos) + .5f - center) - (center - p.radius);
   float inset = p.radius - length(max(d, 0.f)) - min(max(d.x, d.y), 0.f);
-  float weight = smoothstep(min(p.feather,0.f),max(p.feather,0.f),inset);
-  dst.write(src.read(pos)*weight,pos);
+  float weight = smoothstep(min(p.feather, 0.f), max(p.feather, 0.f), inset);
+  dst.write(src.read(pos) * weight, pos);
 }
 
-// Barycentric ray/triangle intersection. The panels stay parallel to the image plane.
-float2 hit(float3 start, float3 b, float3 c, float3 ray) {
- const float3 u=b-start, v=c-start, d=cross(ray,v);
- const float det=dot(u,d);
- const float3 side=cross(-start,u);
- return float2(dot(-start,d),dot(ray,side))/det;
+struct PanelCorners {
+  float3 lowerLeft, upperRight;
+  float3 leftY, rightX, leftX, rightY;
+};
+
+// The two triangles expand toward one another along different axes.
+// Local padding is ten float steps. Padding after projection can expose
+// a narrow gap along a tilted panel's diagonal.
+template <bool local>
+PanelCorners panelCorners(constant float4x4& view) {
+  PanelCorners corners;
+  corners.lowerLeft = (view * float4(-10, -10, 0, 1)).xyz;
+  corners.upperRight = (view * float4(10, 10, 0, 1)).xyz;
+  if constexpr (local) {
+    constexpr float extent = 10.00001f;
+    corners.leftY = (view * float4(-10, extent, 0, 1)).xyz;
+    corners.rightX = (view * float4(extent, -10, 0, 1)).xyz;
+    corners.leftX = (view * float4(-extent, 10, 0, 1)).xyz;
+    corners.rightY = (view * float4(10, -extent, 0, 1)).xyz;
+  } else {
+    const float3 left = (view * float4(-10, 10, 0, 1)).xyz;
+    const float3 right = (view * float4(10, -10, 0, 1)).xyz;
+    const float3 xPad(1e-5f, 0, 0), yPad(0, 1e-5f, 0);
+    corners.leftY = left + yPad;
+    corners.rightX = right + xPad;
+    corners.leftX = left - xPad;
+    corners.rightY = right - yPad;
+  }
+  return corners;
 }
-float2 project(float2 uv,constant Camera& p) {
- // Folding the transforms into a single scale changes edge ownership.
- const float4 unprojected=p.projection*float4(2*uv-1,0,1);
- const float3 ray=fast::normalize(unprojected.xyz/unprojected.w);
- // The triangles overlap by ten float steps along the diagonal.
- const float extent = 10, overlap = 10.0000095367431640625;
- const float3 A=(p.view*float4(-extent,-extent,0,1)).xyz;
- const float3 B=(p.view*float4(overlap,-extent,0,1)).xyz;
- const float3 C=(p.view*float4(-extent,overlap,0,1)).xyz;
- const float3 D=(p.view*float4(extent,extent,0,1)).xyz;
- const float3 E=(p.view*float4(-overlap,extent,0,1)).xyz;
- const float3 F=(p.view*float4(extent,-overlap,0,1)).xyz;
- const float2 a=hit(A,B,C,ray);
- const float2 b=hit(E,F,D,ray);
- const float2 u=float2(-4.5)*(1-a.x-a.y)+float2(5.5,-4.5)*a.x+float2(-4.5,5.5)*a.y;
- const float2 v=float2(-4.5,5.5)*(1-b.x-b.y)+float2(5.5,-4.5)*b.x+float2(5.5)*b.y;
- return a.x+a.y<=1 ? u : v;
+
+float3 panelRay(float2 uv, constant float4x4& projection) {
+  const float4 camera = projection * float4(uv * 2 - 1, 0, 1);
+  return fast::normalize(camera.xyz / camera.w);
 }
-fragment float4 panelFragment(Vertex in [[stage_in]],constant Camera& p [[buffer(0)]],
-                             texture2d<float> src [[texture(0)]],
-                             texture2d<float,access::read> back [[texture(1)]],
-                             constant uint& first [[buffer(1)]]) {
-  float2 uv = project(in.uv,p);
-  float4 layer=src.sample(linear,float2(uv.x,1-uv.y));
-  float4 base=first ? float4(0) : back.read(uint2(in.position.xy));
-  if(any(uv<0)||any(uv>1))return base;
-  return normal(base,layer);
+
+float2 interpolateUV(float2 origin, float2 first, float2 second, float2 weights) {
+  return origin * (1 - weights.x - weights.y) + first * weights.x + second * weights.y;
 }
+
+float2 planeHit(float3 start, float3 first, float3 second, float3 ray) {
+  const float3 edge = first - start;
+  const float3 projected = cross(ray, second - start);
+  const float area = dot(edge, projected);
+  return float2(dot(-start, projected), dot(ray, cross(-start, edge))) / area;
+}
+
+// Rounded windows always face the camera. Only the diagonal decides
+// which half owns a point inside the card.
+float2 project(float2 uv, constant Camera& p) {
+  const float3 ray = panelRay(uv, p.projection);
+  const auto corners = panelCorners<true>(p.view);
+  const float2 lower = planeHit(corners.lowerLeft, corners.rightX, corners.leftY, ray);
+  const float2 upper = planeHit(corners.leftX, corners.rightY, corners.upperRight, ray);
+  const float2 lowerUV = interpolateUV(float2(-4.5), float2(5.5, -4.5), float2(-4.5, 5.5), lower);
+  const float2 upperUV = interpolateUV(float2(-4.5, 5.5), float2(5.5, -4.5), float2(5.5), upper);
+  return lower.x + lower.y <= 1 ? lowerUV : upperUV;
+}
+
+fragment float4 panelFragment(Vertex in [[stage_in]], constant Camera& p [[buffer(0)]],
+                              texture2d<float> src [[texture(0)]],
+                              texture2d<float, access::read> back [[texture(1)]],
+                              constant uint& first [[buffer(1)]]) {
+  const float2 uv = project(in.uv, p);
+  const float4 layer = src.sample(linear, float2(uv.x, 1 - uv.y));
+  const float4 base = first ? float4(0) : back.read(uint2(in.position.xy));
+  if (any(uv < 0) || any(uv > 1)) return base;
+  return normal(base, layer);
+}
+
+struct Screen {
+  float4x4 view, projection;
+  float4 crop, transform;
+  float opacity, reveal;
+  uint full, second, overlay, localPadding, white;
+};
+
+kernel void cropScreen(texture2d<float> src [[texture(0)]],
+                       texture2d<float, access::write> dst [[texture(1)]],
+                       constant Screen& p [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {
+  const uint2 size(dst.get_width(), dst.get_height());
+  if (any(xy >= size)) return;
+  constexpr sampler mirror(coord::normalized, address::mirrored_repeat, filter::linear);
+  const float2 uv = (float2(xy) + .5f) / float2(size);
+  const float2 d = float2(uv.x, 1 - uv.y) - p.crop.xy;
+  const float c = p.transform.x, s = p.transform.y, ratio = p.transform.w;
+  const float2 crop = p.crop.zw + float2(c*d.x - s*d.y/ratio, c*d.y + s*d.x*ratio) / p.transform.z;
+  dst.write(src.sample(mirror, float2(crop.x, 1 - crop.y)), xy);
+}
+
+// A rejected winding must not contribute UVs to the other half of the card.
+float2 screenHit(float3 start, float3 first, float3 second, float3 ray) {
+  const float3 edge = first - start;
+  const float3 projected = cross(ray, second - start);
+  const float area = dot(edge, projected);
+  if (area <= 1e-7f) return -1;
+  const float u = dot(projected, -start) / area;
+  if (u < 0 || u > 1) return -1;
+  const float v = dot(ray, cross(-start, edge)) / area;
+  if (v < 0 || u + v > 1) return -1;
+  return float2(u, v);
+}
+
+template <bool local>
+float2 panelUV(float2 uv, constant Screen& p) {
+  const float3 ray = panelRay(uv, p.projection);
+  const auto corners = panelCorners<local>(p.view);
+  const float2 ll(-4.5f, -4.5f), lr(5.5f, -4.5f), ul(-4.5f, 5.5f), ur(5.5f, 5.5f);
+  const float2 frontLower = screenHit(corners.lowerLeft, corners.rightX, corners.leftY, ray);
+  if (frontLower.x >= 0) return interpolateUV(ll, lr, ul, frontLower);
+  const float2 frontUpper = screenHit(corners.leftX, corners.rightY, corners.upperRight, ray);
+  if (frontUpper.x >= 0) return interpolateUV(ul, lr, ur, frontUpper);
+  const float2 backLower = screenHit(corners.lowerLeft, corners.leftY, corners.rightX, ray);
+  if (backLower.x >= 0) return interpolateUV(ll, ul, lr, backLower);
+  const float2 backUpper = screenHit(corners.leftX, corners.upperRight, corners.rightY, ray);
+  if (backUpper.x >= 0) return interpolateUV(ul, ur, lr, backUpper);
+  return -1;
+}
+
+fragment float4 screenFragment(Vertex in [[stage_in]], constant Screen& p [[buffer(0)]],
+                               texture2d<float> src [[texture(0)]],
+                               texture2d<float, access::read> prev [[texture(1)]],
+                               constant uint& first [[buffer(1)]]) {
+  const float4 back = first ? float4(0, 0, 0, p.overlay ? 0.f : 1.f) : prev.read(uint2(in.position.xy));
+  const float2 uv = p.localPadding ? panelUV<true>(in.uv, p) : panelUV<false>(in.uv, p);
+  if (!all(uv >= 0 && uv <= 1)) return back;
+  const float depth = p.view[3].z + dot(2 * uv - 1, float2(p.view[0].z, p.view[1].z));
+  if (depth >= 0) return back;
+  const float4 layer = src.sample(linear, float2(uv.x, 1 - uv.y)) * p.opacity;
+  if (p.white) return normal(back, layer.aaaa);
+  return p.full ? mix(layer, back, p.reveal) : normal(back, layer);
+}
+
 )";
 
 struct PanelGPU : Compute {
-  id<MTLComputePipelineState> mask;
-  id<MTLRenderPipelineState> card;
+  id<MTLComputePipelineState> mask, crop;
+  id<MTLRenderPipelineState> card, screen;
   PanelGPU()
       : Compute(windowShaders),
-        mask(compile(@"rounded")),
-        card(raster(@"panelVertex", @"panelFragment")) {}
+        mask(compile(@"rounded")), crop(compile(@"cropScreen")),
+        card(raster(@"panelVertex", @"panelFragment")),
+        screen(raster(@"panelVertex", @"screenFragment")) {}
 };
+const PanelGPU& panelPipelines() {
+  static const PanelGPU gpu;
+  return gpu;
+}
 }  // namespace
 
 struct PanelRenderer::Textures {
@@ -94,10 +200,24 @@ struct PanelRenderer::Textures {
 
 bool PanelRenderer::render(const Sampler& size, Pixels a, Pixels b, Output out,
                            std::span<const OrbitPanel> panels) {
+  return compose(size, a, b, out, panels);
+}
+
+bool PanelRenderer::renderScreens(const Sampler& size, Pixels a, Pixels b, Output out,
+                                   std::span<const ScreenPanel> panels) {
+  return compose(size, a, b, out, panels);
+}
+
+template <class Layer>
+bool PanelRenderer::compose(const Sampler& size, Pixels a, Pixels b, Output out,
+                            std::span<const Layer> panels) {
+  constexpr bool screen = std::is_same_v<Layer, ScreenPanel>;
   size.validate(a, b, out, 0);
   @autoreleasepool {
-    static const PanelGPU gpu;
-    if (!gpu.mask || !gpu.card || panels.empty()) return false;
+    const auto& gpu = panelPipelines();
+    auto preparePipeline = screen ? gpu.crop : gpu.mask;
+    auto compositePipeline = screen ? gpu.screen : gpu.card;
+    if (!preparePipeline || !compositePipeline || panels.empty()) return false;
     if (textures_.use_count() != 1 || textures_->a.width != size.width ||
         textures_->a.height != size.height)
       textures_ = std::make_shared<Textures>(gpu.device, size);
@@ -108,25 +228,33 @@ bool PanelRenderer::render(const Sampler& size, Pixels a, Pixels b, Output out,
     auto command = [gpu.queue commandBuffer];
     unsigned first = 1;
     for (const auto& panel : panels) {
-      const PanelCamera camera(size, panel);
+      const auto camera = [&] {
+        if constexpr (screen) return panel;
+        else return PanelCamera(size, panel);
+      }();
       auto src = panel.second ? f.b : f.a;
-      auto mask = [command computeCommandEncoder];
-      if (!mask) throw std::runtime_error("Cannot encode panel mask");
-      [mask setComputePipelineState:gpu.mask];
-      [mask setTexture:src atIndex:0];
-      [mask setTexture:f.rounded atIndex:1];
-      [mask setBytes:&camera length:sizeof(camera) atIndex:0];
-      Compute::dispatch(mask, size.width, size.height);
+      bool prepare = true;
+      if constexpr (screen) prepare = !panel.full && !panel.overlay;
+      if (prepare) {
+        auto mask = [command computeCommandEncoder];
+        if (!mask) throw std::runtime_error("Cannot prepare panel");
+        [mask setComputePipelineState:preparePipeline];
+        [mask setTexture:src atIndex:0];
+        [mask setTexture:f.rounded atIndex:1];
+        [mask setBytes:&camera length:sizeof(camera) atIndex:0];
+        Compute::dispatch(mask, size.width, size.height);
+        src = f.rounded;
+      }
       auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
       pass.colorAttachments[0].texture = f.next;
       pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
       pass.colorAttachments[0].storeAction = MTLStoreActionStore;
       auto enc = [command renderCommandEncoderWithDescriptor:pass];
       if (!enc) throw std::runtime_error("Cannot encode projected panel");
-      [enc setRenderPipelineState:gpu.card];
+      [enc setRenderPipelineState:compositePipeline];
       [enc setFragmentBytes:&camera length:sizeof(camera) atIndex:0];
       [enc setFragmentBytes:&first length:sizeof(first) atIndex:1];
-      [enc setFragmentTexture:f.rounded atIndex:0];
+      [enc setFragmentTexture:src atIndex:0];
       [enc setFragmentTexture:f.prev atIndex:1];
       [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
       [enc endEncoding];
@@ -137,5 +265,184 @@ bool PanelRenderer::render(const Sampler& size, Pixels a, Pixels b, Output out,
     [f.prev getBytes:out.data() bytesPerRow:size.width * 4 fromRegion:region mipmapLevel:0];
     return true;
   }
+}
+
+// Restrict the draw to one row. On a quarter turn the two triangles can
+// disagree on the sign of a varying that lands exactly on a texel center.
+namespace {
+struct FilmEdgeGPU : Compute {
+  id<MTLRenderPipelineState> pipeline;
+
+  FilmEdgeGPU()
+      : Compute(@R"(
+struct Boundary {
+  float4 position [[position]];
+  float edge;
+};
+
+vertex Boundary filmVertex(uint index [[vertex_id]], constant float4& extent [[buffer(0)]]) {
+  const uint i = index ^ 1;
+  const float2 uv(i & 1, i / 2);
+  const float2 point = (uv - .5f) * extent.xy * 1.25f;
+  const float angle = extent.z * (M_PI_F / 180.f);
+  const float edge = dot(float2(cos(angle), sin(angle)), point) / extent.y + .5f;
+  return {float4(2 * uv.x - 1, 1 - 2 * uv.y, 0, 1), edge};
+}
+
+fragment float filmFragment(Boundary in [[stage_in]]) {
+  return in.edge >= 0 && in.edge <= 1 ? 1.f : 0.f;
+}
+)"),
+        pipeline(raster(@"filmVertex", @"filmFragment", nil, MTLPixelFormatInvalid, 1,
+                        MetalBlend::Replace, MTLPixelFormatR8Unorm)) {}
+};
+}  // namespace
+
+bool projectedFilmEdge(const Sampler& size, float width, float height, Output coverage) {
+  if (size.height % 10 != 5 || coverage.size() != size.width) return false;
+  @autoreleasepool {
+    static const FilmEdgeGPU gpu;
+    if (!gpu.pipeline) return false;
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
+                                                                   width:size.width
+                                                                  height:size.height
+                                                               mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget;
+    auto target = [gpu.device newTextureWithDescriptor:desc];
+    auto command = [gpu.queue commandBuffer];
+    if (!target || !command) return false;
+    auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = target;
+    pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    auto encoder = [command renderCommandEncoderWithDescriptor:pass];
+    if (!encoder) return false;
+    const std::array<float, 4> extent{width, height, -90.f, 0};
+    const auto y = size.height - 1 - size.height / 10;
+    [encoder setRenderPipelineState:gpu.pipeline];
+    [encoder setVertexBytes:extent.data() length:sizeof(extent) atIndex:0];
+    [encoder setScissorRect:MTLScissorRect{0, y, size.width, 1}];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+    [encoder endEncoding];
+    if (!Compute::complete(command)) return false;
+    [target getBytes:coverage.data() bytesPerRow:size.width
+          fromRegion:MTLRegionMake2D(0, y, size.width, 1) mipmapLevel:0];
+    return true;
+  }
+}
+
+namespace {
+class DotGridGPU : public Compute {
+ public:
+  id<MTLRenderPipelineState> dots, labels;
+  DotGridGPU()
+      : Compute(@R"(
+struct Paper { float2 size; float frequency, angle; uint invert; float width; };
+struct SamplePoint { float4 position [[position]]; float2 uv; };
+
+vertex SamplePoint paperVertex(uint id [[vertex_id]], constant Paper& p [[buffer(0)]]) {
+  const uint i = id ^ 1;
+  const float2 uv = float2(i & 1, i / 2);
+  float2 clip = uv * 2 - 1;
+  if (p.invert) clip.y = -clip.y;
+  return {float4(clip, 0, 1), uv};
+}
+
+struct Pin { packed_float3 u, v, w; };
+
+fragment uint panelIndex(SamplePoint in [[stage_in]], constant Pin* panels [[buffer(1)]],
+                         constant uint& count [[buffer(2)]]) {
+  const float3 point(in.uv, 1);
+  for (uint i = 0; i < count; ++i) {
+    const float3x3 m = transpose(float3x3(float3(panels[i].u), float3(panels[i].v),
+                                         float3(panels[i].w)));
+    const float3 projected = m * point;
+    const float2 uv = projected.xy / projected.z;
+    if (all(uv >= 0) && all(uv <= 1)) return i;
+  }
+  return count;
+}
+
+fragment float paperRadius(SamplePoint in [[stage_in]], constant Paper& p [[buffer(0)]]) {
+  const float angle = p.angle * .01745329252f;
+  const float c = cos(angle), s = sin(angle);
+  const float2 local = (in.uv - .5f) * float2(p.size.x / p.size.y, 1);
+  const float2 screen = float2x2(float2(c, s), float2(-s, c)) * local;
+  const float2 tiled = (1 + screen * float2(p.width, 1)) * p.frequency;
+  return length(fract(tiled) - .5f);
+}
+)"),
+        dots(raster(@"paperVertex", @"paperRadius", nil, MTLPixelFormatInvalid, 1,
+                    MetalBlend::Replace, MTLPixelFormatR32Float)),
+        labels(raster(@"paperVertex", @"panelIndex", nil, MTLPixelFormatInvalid, 1,
+                      MetalBlend::Replace, MTLPixelFormatR8Uint)) {}
+};
+
+struct Paper {
+  float size[2], frequency, angle;
+  unsigned invert;
+  float width;
+};
+
+template <class Element>
+bool renderPaper(const Sampler& size, const Paper& paper, std::span<const CornerPin> panels,
+                 std::span<Element> output) {
+  if (output.size() != size.width * size.height) return false;
+  @autoreleasepool {
+    static const DotGridGPU gpu;
+    const auto pipeline = panels.empty() ? gpu.dots : gpu.labels;
+    if (!pipeline) return false;
+    auto format = panels.empty() ? MTLPixelFormatR32Float : MTLPixelFormatR8Uint;
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+                                                                   width:size.width
+                                                                  height:size.height
+                                                               mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget;
+    auto texture = [gpu.device newTextureWithDescriptor:desc];
+    auto command = [gpu.queue commandBuffer];
+    if (!texture || !command) return false;
+    auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = texture;
+    pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    auto encoder = [command renderCommandEncoderWithDescriptor:pass];
+    if (!encoder) return false;
+    [encoder setRenderPipelineState:pipeline];
+    [encoder setVertexBytes:&paper length:sizeof(paper) atIndex:0];
+    if (panels.empty()) {
+      [encoder setFragmentBytes:&paper length:sizeof(paper) atIndex:0];
+    } else {
+      static_assert(sizeof(CornerPin) == 9 * sizeof(float));
+      const unsigned count = panels.size();
+      [encoder setFragmentBytes:panels.data() length:panels.size_bytes() atIndex:1];
+      [encoder setFragmentBytes:&count length:sizeof(count) atIndex:2];
+    }
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+    [encoder endEncoding];
+    if (!Compute::complete(command)) return false;
+    [texture getBytes:output.data() bytesPerRow:size.width * sizeof(Element)
+           fromRegion:MTLRegionMake2D(0, 0, size.width, size.height) mipmapLevel:0];
+    if (paper.invert) {
+      for (size_t y = 0; y < size.height / 2; ++y) {
+        auto row = output.begin() + y * size.width;
+        std::swap_ranges(row, row + size.width, output.begin() + (size.height - 1 - y) * size.width);
+      }
+    }
+    return true;
+  }
+}
+}  // namespace
+
+bool projectedDotRadius(const Sampler& size, float frequency, float angle, bool invert,
+                           std::span<float> output) {
+  const Paper paper{{float(size.width), float(size.height)}, frequency, angle, invert, 1};
+  return renderPaper(size, paper, {}, output);
+}
+
+bool projectedPanelLabels(const Sampler& size, std::span<const CornerPin> panels, Output output) {
+  // setFragmentBytes accepts a single inline packet of at most 4 KiB.
+  if (panels.empty() || panels.size_bytes() > 4096) return false;
+  const Paper paper{{float(size.width), float(size.height)}, 0, 0, 1, 1};
+  return renderPaper(size, paper, panels, output);
 }
 }  // namespace qcut::transitions::ae

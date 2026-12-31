@@ -1,6 +1,8 @@
 #pragma once
 
+#include "camera-clock.hpp"
 #include "camera-optics.hpp"
+#include "projected-pass.hpp"
 #include "sampling-rgba8.hpp"
 #include <limits>
 #ifdef QCUT_METAL_BOX
@@ -39,15 +41,14 @@ inline void tileBox(Scene& scene, Pixels a, Vec pos, Vec dx, Vec dy, Vec dz, flo
   add(dz * -1, dx * -1, dy);
 }
 
-inline float tunnelPath(double t) {
+inline double tunnelPath(double t) {
   if (t < .45) return t * t * t / (.45 * .45);
   const double d = (1 - t) / .55;
   return 1 - .55 * d * d * d * d;
 }
 
-inline Scene tunnel(Pixels a, Pixels b, double ms) {
-  Scene scene({0, 0, 10}, Composite::Premultiplied, 255, false, 1200);
-  constexpr float nearZ = 10 - .1f;
+template <typename Place>
+inline void tunnelTiles(double ms, Place place, const TunnelClock& clock = {}) {
   struct Tile {
     int x, y;
     double delay;
@@ -57,45 +58,158 @@ inline Scene tunnel(Pixels a, Pixels b, double ms) {
   for (int i = 0; i < 100; ++i) {
     const int x = i / 10, y = i % 10;
     const double dx = x - 4.5, dy = y - 4.5;
-    tiles[i] = {x, y, 400 * (1 - std::sqrt((dx * dx + dy * dy) / 40.5)), 0};
+    tiles[i] = {x, y, 400 * (1 - std::sqrt(dx * dx + dy * dy) / std::sqrt(40.5)), 0};
   }
   std::stable_sort(tiles.begin(), tiles.end(),
                    [](const Tile& p, const Tile& q) { return p.delay > q.delay; });
   for (int layer = 1; layer >= 0; --layer) {
     for (int i = 0; i < 100; ++i) {
       auto& tile = tiles[i];
-      tile.z = layer == 0 ? -5 + 21 * tunnelPath(ranked(ms, tile.delay, 1000, i + 100))
-                          : -200 + 175 * tunnelPath(ranked(ms, tile.delay + 600, 500, i));
+      // Each cell registers the outgoing tween first, then the incoming one.
+      const int index = 2 * (tile.x * 10 + tile.y) + layer;
+      const double delay = tile.delay + 600 * layer;
+      const double duration = layer ? 500 : 1000;
+      // Seek samples pending tweens by rank and completed tweens at end + 2 ms.
+      const int rank = layer ? i : i + 100;
+      const double elapsed = ms <= delay + 10 ? 2 + .04 * rank
+                           : ms >= delay + duration ? duration + 2 : ms - delay;
+      const double age = elapsed - clock.startMs(index);
+      if (age < 0) {
+        // The incoming mesh starts at -26 before the first tween update.
+        tile.z = layer ? -26 : -5;
+        continue;
+      }
+      const double t = std::min(1., age / duration);
+      tile.z = layer ? -200 + 175 * tunnelPath(t) : -5 + 21 * tunnelPath(t);
     }
     auto order = tiles;
-    std::stable_sort(order.begin(), order.end(),
-                     [](const Tile& p, const Tile& q) { return p.z < q.z; });
+    // Delay order governs tween sampling only. Coplanar faces are submitted
+    // in the grid's original creation order, including at the end of a seek.
+    std::sort(order.begin(), order.end(), [](const Tile& p, const Tile& q) {
+      if (p.z != q.z) return p.z < q.z;
+      return p.x != q.x ? p.x < q.x : p.y < q.y;
+    });
     for (const auto& [x, y, delay, z] : order) {
-      const Vec pos{x - 4.5f, y - 4.5f, z};
-      const Vec sx = X * .5f, sy = Y * .5f, sz = Z * (layer ? 25 : 5);
-      tileBox(scene, layer ? b : a, pos, sx, sy, sz, .1f, x, 9 - y, 1, nearZ);
+      place(x, y, Vec{x - 4.5f, y - 4.5f, z}, layer);
     }
   }
+}
+
+inline Scene tunnel(Pixels a, Pixels b, double ms, const TunnelClock& clock = {}) {
+  Scene scene({0, 0, 10}, Composite::Premultiplied, 255, false, 1200);
+  // Keep both reconstructed endpoints inside the near plane after float rounding.
+  const float nearZ = std::nextafter(10 - .1f, 0.f);
+  tunnelTiles(ms, [&](int x, int y, Vec pos, int layer) {
+    tileBox(scene, layer ? b : a, pos, X * .5f, Y * .5f, Z * (layer ? 25 : 5), .1f, x, 9 - y,
+            1, nearZ);
+  }, clock);
   return scene;
 }
 
-inline Scene panelSlice(Pixels a, double ms) {
-  const float tilt = sine(ranked(ms, 200, 400, 4)) - sine(phaseAt(ms, 1400, 400));
-  const float pitch = -pi * .5f * tilt;
-  const float wave = sine(ranked(ms, 600, 800, 3));
-  const Vec target{0, 0, 2.5f * tilt};
-  Scene scene({5 * tilt, 5 * tilt, 10 + .5f * tilt}, Composite::Premultiplied, 255, false, 384);
+#ifdef QCUT_METAL_BOX
+inline auto tunnelBoxes(double ms, const TunnelClock& clock = {}) {
+  const depth::BoxView view{{0, 0, 10}};
+  std::array<depth::BoxInstance, 200> boxes;
+  int index = 0;
+  tunnelTiles(ms, [&](int x, int y, Vec pos, int layer) {
+    auto& box = boxes[index++];
+    box = view.project(pos, {X, Y, Z * (layer ? 50 : 10)});
+    box.uv = {x / 10.f, y / 10.f, .1f, .1f};
+    box.amount = layer;
+    box.rotateFloorTriangle = 1;
+  }, clock);
+  return boxes;
+}
+#endif
+
+struct PanelLayout {
+  Vec eye;
+  double targetZ, pitch, wave;
+};
+
+inline PanelLayout panelLayout(double ms) {
+  const auto ease = [](double t) { return .5 - .5 * std::cos(std::numbers::pi * t); };
+  const double tilt = ease(ranked(ms, 200, 400, 4)) - ease(phaseAt(ms, 1400, 400));
+  return {{float(5 * tilt), float(5 * tilt), float(10 + 3 * tilt)},
+          2.5 * tilt, -std::numbers::pi * .5 * tilt,
+          ease(ranked(ms, 600, 800, 3))};
+}
+
+template <typename Place>
+inline void panelTiles(const PanelLayout& layout, Place place) {
   for (int col = 0; col < 8; ++col) {
-    const float t = std::clamp((wave - .08f * col) / .44f, 0.f, 1.f);
-    const float z = 5 * std::sin(2 * pi * t);
+    const double t = std::clamp((layout.wave - .08 * col) / .44, 0., 1.);
+    const float z = t == 1 ? 0 : 5 * std::sin(2 * std::numbers::pi * t);
     for (int row = 0; row < 8; ++row) {
       const Vec center{1.25f * (col - 3.5f), 1.25f * (3.5f - row), z};
-      tileBox(scene, a, center.pitch(pitch) - target, X * .625f, Y.pitch(pitch) * .625f,
-              Z.pitch(pitch) * .01f, .125f, col, row, wave);
+      place(col, row, center);
     }
   }
+}
+
+inline Scene panelSlice(Pixels a, double ms) {
+  const auto layout = panelLayout(ms);
+  const Vec target{0, 0, float(layout.targetZ)};
+  Scene scene(layout.eye - target, Composite::Premultiplied, 255, false, 384);
+  panelTiles(layout, [&](int col, int row, Vec center) {
+    tileBox(scene, a, center.pitch(layout.pitch) - target, X * .625f,
+            Y.pitch(layout.pitch) * .625f, Z.pitch(layout.pitch) * .01f, .125f, col, row, layout.wave);
+  });
   return scene;
 }
+
+#ifdef QCUT_METAL_BOX
+inline depth::BoxView panelView(depth::OrbitCamera& camera, double p) {
+  const double ms = std::round(p * 1e6) * .002;
+  const double pending = ms <= 1410 ? 1 - easedSine(ranked(ms, 1400, 400, 0)) : 1;
+  // The eye is already stored in floats when lookAt reflects the double-precision target.
+  const auto aim = [&](Vec eye, double target) {
+    const float z = 2 * eye.z - target;
+    camera.aim({eye.x, eye.y, z - eye.z});
+    return camera.move(eye);
+  };
+  aim({float(5 * pending), float(5 * pending), float(10 + 3 * pending)}, 2.5 * pending);
+  const auto pose = panelLayout(ms);
+  return aim(pose.eye, pose.targetZ);
+}
+
+inline auto panelBoxes(const depth::BoxView& view, double ms) {
+  const auto layout = panelLayout(ms);
+  std::array<depth::BoxInstance, 64> boxes;
+  const auto axes = depth::pitchAxes(layout.pitch);
+  const depth::Axes size{X * 1.25f, axes.y * 1.25f, axes.z * .02f};
+  panelTiles(layout, [&](int col, int row, Vec center) {
+    auto& box = boxes[8 * row + col];
+    box = view.project(axes.x * center.x + axes.y * center.y + axes.z * center.z, size);
+    box.uv = {col * .125f, (7 - row) * .125f, .125f, .125f};
+    box.amount = layout.wave;
+  });
+  depth::sortBackToFront(boxes);
+  return boxes;
+}
+
+inline auto panelBoxes(double ms) {
+  depth::OrbitCamera camera;
+  return panelBoxes(panelView(camera, ms / 2000), ms);
+}
+
+inline auto springBoxes(double ms) {
+  const auto layout = springLayout(ms);
+  const auto view = depth::OrbitCamera{}.aim(layout.eye);
+  std::array<depth::BoxInstance, 10> boxes;
+  for (int i = 0; i < 5; ++i) {
+    auto& back = boxes[i];
+    back = view.project({6.f * i - 12, 0, -20}, {X * 6, Y * 30, Z * .02f});
+    back.uv = {i / 5.f, 0, .2f, 1};
+    back.amount = 0;
+    auto& front = boxes[i + 5];
+    front = view.project({2.f * i - 4, layout.heights[i], 0}, {X * 2, Y * 10, Z * .02f});
+    front.uv = back.uv;
+    front.amount = 1;
+  }
+  return boxes;
+}
+#endif
 
 inline std::array<Vec, 3> rebuildEyes(double ms) {
   const auto lift = [](double h) {
@@ -212,37 +326,50 @@ inline Lens puzzleLens(bool panels, double ms) {
 inline void applyLens(const Sampler& image, Output src, Output dst,
                       std::vector<std::uint8_t>& post, Lens l) {
   constexpr int side = Scene::extent;
-  const Sampler surface(side, side);
+  using Axis = std::array<depth::projection::Tap, 14>;
+  if (l.taps < 1 || l.taps > int(Axis{}.size())) throw std::invalid_argument("Invalid tap count");
+  if (l.redX == 0 && l.redY == 0 && l.amount < .001f)
+    return projectSquare(image, src, dst);
   splitChannels(src, post, l.redX, l.redY);
-  std::array<std::array<float, 2>, 14> offsets{};
-  if (l.taps < 1 || l.taps > int(offsets.size())) throw std::invalid_argument("Invalid tap count");
+  if (l.amount < .001f) return projectSquare(image, post, dst);
+  std::vector<Axis> cols(side), rows(side);
   for (int i = 0; i < l.taps; ++i) {
     const float f = float(i) / l.taps;
     const float d = std::sqrt(f) * l.blur * 2;
-    offsets[i] = {std::cos(f * 6.28318f) * d, -std::sin(f * 6.28318f) * d};
+    const float dx = std::cos(f * 6.28318f) * d, dy = -std::sin(f * 6.28318f) * d;
+    for (int j = 0; j < side; ++j) {
+      cols[j][i] = depth::projection::tap<side>(j + .5f + dx, 4);
+      rows[j][i] = depth::projection::tap<side>(j + .5f + dy, side * 4);
+    }
   }
-  ae::parallelPass(surface, src, [&](float x, float y, std::size_t) {
-    const Color center = Scene::sample(surface, post, x, y);
-    if (l.amount < .001f) return center;
-    Color mx{}, c{};
+  depth::projectedPass<side>(image, src, [&](float x, float y, std::size_t id) {
+    const Color center = readColor(post, id);
+    const auto& col = cols[int(x)];
+    const auto& row = rows[int(y)];
+    rgba::Sample mx{}, c{};
     float total = 0;
     for (int i = 0; i < l.taps; ++i) {
-      const auto& d = offsets[i];
-      const auto value = rgba8::sampleBytesXY(surface, post, x + d[0], y + d[1]);
+      const auto& u = col[i];
+      const auto& v = row[i];
+      auto value = rgba::bilinear(post, u.low, u.high, v.low, v.high, u.weight, v.weight);
+#if defined(__clang__) && __clang_major__ >= 16
+      value = __builtin_elementwise_floor(value * 16.f + .5f) / 16.f;
+#else
+      for (int k = 0; k < 4; ++k) value[k] = rgba8::filteredByte(value[k]);
+#endif
       const float y0 = (.299f * value[0] + .587f * value[1] + .114f * value[2]) / 255;
       const float cube = y0 * y0 * y0;
       const float gain = .4f + 539.45f * cube * cube * cube;
       total += gain;
-      for (int k = 0; k < 4; ++k) {
-        mx[k] = std::max(mx[k], value[k]);
-        c[k] += gain * value[k];
-      }
+      rgba::add(c, value, gain);
+      for (int k = 0; k < 4; ++k) mx[k] = std::max(mx[k], value[k]);
     }
+    Color blurred{};
     for (int k = 0; k < 4; ++k) {
       const float mean = c[k] / total;
-      c[k] = std::lerp(mean, mx[k], mean * l.light / 255);
+      blurred[k] = std::lerp(mean, mx[k], mean * l.light / 255);
     }
-    return mixColor(center, c, l.amount);
+    return mixColor(center, blurred, l.amount);
   });
   projectSquare(image, src, dst);
 }

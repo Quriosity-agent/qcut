@@ -3,7 +3,59 @@
 import unittest
 from unittest.mock import patch
 
+from cpp_probe import run_cpp_probe
 from test_ae_media import A, B, MediaFixture, np
+
+
+class TurbulenceGridTests(unittest.TestCase):
+    def test_octave_centers_and_displacement_rounding(self):
+        run_cpp_probe(r"""
+#include "ae-turbulence.hpp"
+#include <cassert>
+using namespace qcut::transitions;
+using Axis = ae::Turbulence::Axis;
+
+float position(const Axis& axis, int index) {
+  const auto sample = axis.cells.at(index);
+  return axis.coordinates.at(sample.index) + sample.fraction;
+}
+
+void test_texel_tie() {
+  const Sampler frame(76, 16), field(19, 4);
+  std::vector<std::uint8_t> source(frame.width * frame.height * 4);
+  std::vector<std::uint8_t> output(source.size());
+  std::vector<std::uint8_t> grid(field.width * field.height * 4);
+  for (std::size_t y = 0; y < frame.height; ++y)
+    source[4 * (y * frame.width + 31)] = 255;
+  for (std::size_t y = 0; y < field.height; ++y) {
+    for (std::size_t x = 0; x < field.width; ++x) {
+      const auto i = 4 * (y * field.width + x);
+      grid[i] = x % 2 ? 220 + 2 * (y % 2) : 36;
+      grid[i + 2] = 127;
+      grid[i + 3] = 128;
+    }
+  }
+  ae::Turbulence{1, 0, 1, .25f, false}.warp(frame, source, output, field, grid, 255, frame);
+  // At (7.5, 2.5) the high byte is 151.15625, a half-step. Rounding up
+  // gives a source x of 31.1875, so the stripe contributes 11/16 of 255.
+  assert(output[4 * (2 * frame.width + 7)] == 175);
+}
+
+int main() {
+  test_texel_tie();
+  // Both axes use the same centered transform on an exact square grid.
+  const Axis x(256, 720, 3.5f, 9, false, 1);
+  const Axis y(256, 720, 3.5f, 9, true, 1);
+  for (int i = 0; i < 256; ++i) assert(position(x, i) == position(y, i));
+
+  // Lattice coordinates before hashing. Dividing an already rounded aspect
+  // produces the wrong high-octave phase on both wide and tall targets.
+  const Axis wide(270, 720, 3.5f, 9, true, 270.f / 480);
+  const Axis tall(80, 1600, 3.5f, 9, true, 80.f / 36);
+  assert(position(wide, 33) == -13246.40625f);
+  assert(position(tall, 40) == -29113.9296875f);
+}
+""")
 
 
 @unittest.skipIf(np is None, "Requires NumPy")

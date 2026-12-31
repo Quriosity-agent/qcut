@@ -66,6 +66,16 @@ class CardTrailTests(MediaFixture):
                 self.assertEqual(card[i], 255)
                 self.assertEqual(card[o], trail[o])
 
+    def test_back_facing_card_exposes_diagonal(self):
+        w, h = 180, 320
+        self.render(PRESET, n=50, width=w, height=h)
+        alpha = (self.root / f"{PRESET}.rgba").read_bytes()[3::4]
+        for frame, x, y in [(21, 90, 147), (35, 91, 154)]:
+            with self.subTest(frame=frame):
+                at = (frame * h + y) * w + x
+                self.assertEqual(tuple(alpha[at - 1:at + 2]), (255, 0, 255))
+                self.assertEqual((alpha[at - w], alpha[at + w]), (255, 255))
+
     def test_tiny_buffers_and_deterministic_replay(self):
         for w, h in [(1, 1), (3, 19), (19, 3)]:
             with self.subTest(size=(w, h)):

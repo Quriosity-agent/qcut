@@ -3,6 +3,7 @@
 #include "perspective.hpp"
 #ifdef QCUT_METAL_BOX
 #include "box-raster.hpp"
+#include "depth-hinges.hpp"
 #include "page-motion.hpp"
 #endif
 
@@ -132,6 +133,7 @@ class DepthEffect {
   AEInputs inputs_;
 #ifdef QCUT_METAL_BOX
   depth::BoxRaster raster_;
+  depth::OrbitTrack<depth::cardView> card_;
 #endif
   std::vector<std::uint8_t> surface_;
 
@@ -144,8 +146,13 @@ class DepthEffect {
   }
 
  public:
-  DepthEffect(std::size_t w, std::size_t h, std::string_view id)
-      : image_(w, h), build_(lookup(id)) {
+  DepthEffect(std::size_t w, std::size_t h, std::string_view id,
+              [[maybe_unused]] std::size_t intervals = 0)
+      : image_(w, h), build_(lookup(id))
+#ifdef QCUT_METAL_BOX
+      , card_(intervals)
+#endif
+  {
     if (!build_) throw std::invalid_argument("Unsupported depth effect");
   }
   static bool supports(std::string_view id) { return lookup(id) != nullptr; }
@@ -154,6 +161,19 @@ class DepthEffect {
     if (ae::copyEndpoint(image_, a, b, out, p)) return;
     const bool opaque = inputs_.prepare(a, b);
 #ifdef QCUT_METAL_BOX
+    const auto tick = std::round(p * 1e6);
+    if (build_ == depth::open && opaque) {
+      const auto panels = depth::openBoxes(tick * .002);
+      if (raster_.render(image_, a, b, out, panels, depth::BoxRaster::Material::TileGrid)) return;
+    }
+    if (build_ == depth::card && opaque) {
+      const auto cards = depth::cardBoxes(card_.at(p), tick * .002);
+      if (raster_.render(image_, a, b, out, cards, depth::BoxRaster::Material::Cards)) return;
+    }
+    if (build_ == depth::tumble && opaque) {
+      const auto planes = depth::tumblePlanes(tick * .0015);
+      if (raster_.render(image_, a, b, out, planes, depth::BoxRaster::Material::Tumble)) return;
+    }
     if (build_ == depth::unfold && opaque) {
       const double time = std::round(p * 1e6) / 1e6 * 2000;
       const auto pages = depth::unfoldBoxes(time);
@@ -164,7 +184,8 @@ class DepthEffect {
     // midpoint.
     const float ms = build_ == depth::tumble ? 1500 * timeProgress(p)
                                              : std::max(0., std::round(p * 1e6) - 1) * .002;
-    const auto scene = build_(a, b, ms);
+    auto scene = build_(a, b, ms);
+    scene.useProjectedOutput();
     if (build_ == depth::unfold)
       return scene.draw(image_, out, surface_, opaque, depth::UnfoldMaterial(image_, ms));
     scene.draw(image_, out, surface_, opaque);

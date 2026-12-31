@@ -52,6 +52,15 @@ class ComicSheetTests(MediaFixture):
                                          (frame, x, y))
                 self.assertTrue(np.all(frames[..., 3] == 255))
 
+    def test_mask_scale_key_midpoint(self):
+        self.build(replace=True)
+        white = (255, 255, 255, 255)
+        self.render(n=10, width=180, height=320, colors=(white, white))
+        frames = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(10, 320, 180, 4)
+        # The first 5 fps sample bisects the matte's scale curve.
+        for x, y, expected in ((135, 98, [248, 195, 200]), (143, 101, [239, 187, 192])):
+            np.testing.assert_allclose(frames[1, y, x, :3], expected, atol=2, rtol=0)
+
     def test_invalid_sheet(self):
         for options in (dict(inputs=["B"]), dict(frequency=1)):
             with self.subTest(options=options), self.assertRaises(ValueError):

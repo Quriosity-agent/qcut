@@ -33,6 +33,15 @@ class GoldDustTests(MediaFixture):
                 actual = frames[i, ..., :3].mean((0, 1))
                 np.testing.assert_allclose(actual, expected, atol=3)
 
+    def test_warp_and_noise_use_the_same_inverse_clock(self):
+        self.plate(128)
+        frames = self.pixels()
+        # At the cut, the shortened composition falls in the lower easing bin.
+        # Neighbouring frames distinguish that shift from a constant delay.
+        sites = [(19, 50, 107), (20, 49, 151), (21, 53, 16)]
+        red = [int(frames[i, y, x, 0]) for i, y, x in sites]
+        np.testing.assert_allclose(red, [175, 159, 212], atol=2)
+
     def test_plate_displaces_wipe(self):
         self.plate(0)
         dark = self.pixels()

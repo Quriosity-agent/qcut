@@ -143,6 +143,41 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
                 std::size_t intervals = 0) {
   [[maybe_unused]] const double step = intervals ? 1. / intervals : 0;
   using namespace qcut::transitions;
+  // Each cut carries its own layout seed or startup timing in the host protocol.
+  if (const auto split = id.find('@'); split != std::string_view::npos) {
+    const auto preset = id.substr(0, split);
+    auto token = id.substr(split + 1);
+    if (preset == "camera-tunnel") {
+      const auto clock = camera::TunnelClock::parse(token);
+      return action(CameraEffect(width, height, preset, intervals,
+                                 camera::ScatterStream::defaultSeed, clock));
+    }
+    camera::TweenClock clock;
+    if (token.starts_with("t")) {
+      token.remove_prefix(1);
+#ifdef QCUT_METAL_PROJECTED
+      if (ProjectedEffect::supports(preset))
+        return action(ProjectedEffect(width, height, preset, token));
+#endif
+      const auto tracks = preset == "camera-screen-spin" ? 3 : preset == "camera-flash-fall" ? 5 : 0;
+      if (!tracks) throw std::invalid_argument("Unsupported tween clock");
+      const auto at = token.find('@');
+      clock = camera::TweenClock::parse(token.substr(0, at), tracks);
+      if (at == token.npos)
+        return action(CameraEffect(width, height, preset, intervals, {}, clock));
+      token.remove_prefix(at + 1);
+    }
+    if (!CameraEffect::usesLayout(preset)) throw std::invalid_argument("Invalid camera layout");
+    if (token.starts_with("d"))
+      return action(CameraEffect(width, height, preset, intervals,
+                                 camera::ScatterStream::replay(token.substr(1)), clock));
+    std::uint32_t seed = 0;
+    const auto end = token.data() + token.size();
+    const auto result = std::from_chars(token.data(), end, seed);
+    if (result.ec != std::errc{} || result.ptr != end)
+      throw std::invalid_argument("Invalid camera layout seed");
+    return action(CameraEffect(width, height, preset, intervals, seed, clock));
+  }
   if (id == "move-left") return action(MoveLeft(width, height));
   if (ae::FocusPush::supports(id)) return action(ae::FocusPush(width, height, id));
   if (id == "twister") return action(ae::Twist(width, height));
@@ -178,7 +213,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (SpinBlur::supports(id)) return action(SpinBlur(width, height, id));
   if (FlashGate::supports(id)) return action(FlashGate(width, height, id));
   if (SplitMotion::supports(id)) return action(SplitMotion(width, height, id));
-  if (DepthEffect::supports(id)) return action(DepthEffect(width, height, id));
+  if (DepthEffect::supports(id)) return action(DepthEffect(width, height, id, intervals));
 #ifdef QCUT_METAL_PARTICLES
   if (id == "particle-field") return action(ParticleField(width, height));
 #endif

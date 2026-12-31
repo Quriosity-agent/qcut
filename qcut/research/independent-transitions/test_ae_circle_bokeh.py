@@ -29,6 +29,21 @@ class CircleBokehTests(MediaFixture):
         self.assertFalse(output[:, :, 1:3].any())
         self.assertFalse(output[0, 0].any())
 
+    def test_adaptive_spiral_reaches_center_and_outer_radius(self):
+        plate = np.zeros((101, 101, 4), np.uint8)
+        plate[..., 3] = 255
+        plate[50, 50, 1] = 255
+        self.recipe["graph"] = [
+            dict(id="disk", op="adaptive-bokeh", amount=12, quality=.7,
+                 region=1, light=4, dark=0),
+        ]
+        self.build()
+        image = self.render_frames(plate, plate, n=3)[1]
+        np.testing.assert_allclose(image[50, 47:54, 1], (2, 34, 22, 140, 25, 22, 2), atol=2)
+        np.testing.assert_allclose(image[47:54, 50, 1], (1, 13, 23, 140, 57, 17, 1), atol=2)
+        self.assertFalse(image[..., (0, 2)].any())
+        self.assertTrue((image[..., 3] == 255).all())
+
     def test_disabled_and_one_pixel_input(self):
         for amount in (0, 79):
             self.recipe["graph"] = [dict(id="halo", op="circle-bokeh", amount=amount)]

@@ -16,7 +16,7 @@ class ThermalTests(MediaFixture):
         self.recipe = dict(id="seq-unit", resourceId="123", packageHash="a" * 32,
                            mode="thermal", frames=1)
 
-    def build_plates(self, palette_width=2000, scale=(0, 0, 0, 0)):
+    def build_plates(self, palette_width=2000, scale=(0, 0, 0, 0), strip=(0, 0, 0, 0)):
         def decode(path, w, h):
             if path.name == "color.pkm":
                 lut = np.zeros((1, palette_width, 4), np.uint8)
@@ -25,7 +25,7 @@ class ThermalTests(MediaFixture):
                 return lut
             if path.name == "colorsucai.pkm":
                 return np.full((h, w, 4), scale, np.uint8)
-            return np.zeros((h, w, 4), np.uint8)
+            return np.full((h, w, 4), strip, np.uint8)
 
         folder = self.resource.parent / "image"
         for stem in ("color", "colorsucai", *[f"back/{r}/{r}{side}" for r in
@@ -54,6 +54,17 @@ class ThermalTests(MediaFixture):
         np.testing.assert_array_equal(pixels[1, 49, 104], (255, 0, 0, 255))
         np.testing.assert_array_equal(pixels[2, 49, 104], (64, 0, 0, 191))
         np.testing.assert_array_equal(pixels[2, 49, 80], black)
+
+    def test_strip_edge_uses_the_fused_inverse_scale(self):
+        red, black = (255, 0, 0, 255), (0, 0, 0, 255)
+        self.build_plates(strip=red)
+        image = np.full((320, 180, 4), black, np.uint8)
+        frames = self.render_frames(image, image, preset="seq-unit", n=5)
+        # At 2.5% the inverse UV rounds just below zero, outside the plate.
+        np.testing.assert_array_equal(frames[1, 313, 4], black)
+        np.testing.assert_array_equal(frames[1, 313, 5], red)
+        np.testing.assert_array_equal(frames[1, 313, 175], red)
+        np.testing.assert_array_equal(frames[1, 313, 176], black)
 
     def test_narrow_and_transparent(self):
         self.build_plates()

@@ -5,12 +5,15 @@
 #include "camera-poly.hpp"
 #include "camera-glitch.hpp"
 #include "camera-cards.hpp"
+#include "camera-flash.hpp"
 #include "camera-puzzle.hpp"
 #include "camera-flame.hpp"
 #include "camera-collapse.hpp"
 #include "camera-blocks.hpp"
 #ifdef QCUT_METAL_BOX
 #include "camera-grid.hpp"
+#include "camera-solids.hpp"
+#include "camera-poly-boxes.hpp"
 #endif
 
 namespace qcut::transitions::camera {
@@ -66,8 +69,15 @@ class CameraEffect {
   };
   Sampler image_;
   Mode mode_;
+  camera::ScatterStream layout_;
+  std::size_t flashFrames_;
+  camera::GrainTrack grain_;
+  camera::TweenClock clock_;
   AEInputs inputs_;
+  camera::CollageTrack collage_;
+  camera::ScreenSpinTrack spin_;
 #ifdef QCUT_METAL_BOX
+  depth::OrbitHistory motion_;
   camera::RebuildTrack rebuild_;
   camera::GlassTrack glass_;
   camera::CollapseTrack collapse_;
@@ -108,33 +118,31 @@ class CameraEffect {
     return Invalid;
   }
 
-  depth::Scene build(Pixels a, Pixels b, double tick) const {
+  depth::Scene build(Pixels a, Pixels b, double tick, const depth::BoxView& view) const {
     const float ms = tick * .002;
     switch (mode_) {
       case TileRise:
-        return camera::tileRise(a, ms);
+        return camera::tileRise(a, tick * .002, layout_);
       case SpaceCollage:
-        return camera::spaceCollage(a, ms);
+        return camera::spaceCollage(a, tick * .002, layout_, view);
       case ScreenSpin:
-        return camera::screenSpin(a, b, tick * .0025);
+        return camera::screenSpin(a, b, tick * .0025, layout_, view, clock_);
       case PolyCube:
         return camera::polyCube(a, b, ms);
-      case FlashFall:
-        return camera::flashFall(a, b, ms);
       case Tunnel:
-        return camera::tunnel(a, b, ms);
+        return camera::tunnel(a, b, tick * .002, clock_);
       case Panels:
         return camera::panelSlice(a, tick / 1e6 * 2000);
       case Rebuild:
         return camera::rebuild(a, tick / 1e6 * 2000);
       case Spring:
-        return camera::spring(a, b, ms);
+        return camera::spring(a, b, tick * .002);
       case Steps:
         return camera::steps(a, b, ms);
       case Pivot:
         return camera::pivot(a, tick * .0008);
       case Roll:
-        return camera::roll(a, ms);
+        return camera::roll(a, tick * .002);
       case Orbit:
         return camera::orbit(a, tick / 1e6 * 2000);
       case Fly:
@@ -157,9 +165,9 @@ class CameraEffect {
       case Collapse:
         return camera::collapse(a, tick * .0018);
       case FilmDrop:
-        return camera::filmDrop(a, b, ms);
+        return camera::filmDrop(a, b, tick * .002);
       case PhotoFlip:
-        return camera::photoFlip(a, b, ms);
+        return camera::photoFlip(a, b, tick * .002);
       case PageGlint:
         return camera::pageGlint(a, b, tick / 1e6 * 1500);
       default:
@@ -169,13 +177,32 @@ class CameraEffect {
 
  public:
   CameraEffect(std::size_t w, std::size_t h, std::string_view id,
-               [[maybe_unused]] std::size_t intervals = 0)
-      : image_(w, h), mode_(lookup(id))
+               std::size_t intervals = 0,
+               const camera::ScatterStream& layout = {},
+               const camera::TweenClock& clock = {})
+      : image_(w, h), mode_(lookup(id)), layout_(layout),
+        flashFrames_(intervals >= 2 ? intervals : 48), clock_(clock),
+        collage_(intervals), spin_(intervals)
 #ifdef QCUT_METAL_BOX
-        , rebuild_(intervals), glass_(intervals), collapse_(intervals), voxel_(intervals)
+        , motion_(intervals), rebuild_(intervals), glass_(intervals),
+          collapse_(intervals), voxel_(intervals)
 #endif
   {
     if (mode_ == Invalid) throw std::invalid_argument("Unsupported camera effect");
+    if (mode_ == FlashFall) grain_.prepare(flashFrames_, clock_);
+    if (layout_.count()) {
+      if (mode_ == ScreenSpin) layout_.requireRemaining(96);
+      else if (mode_ == TileRise) layout_.requireRemaining(102);
+      else if (mode_ == FlashFall) layout_.requireRemaining(grain_.countThrough(flashFrames_ - 1));
+      else if (mode_ == SpaceCollage) {
+        auto stream = layout_;
+        camera::collageRanks(stream);
+      } else throw std::invalid_argument("Unsupported camera layout replay");
+    }
+  }
+  static bool usesLayout(std::string_view id) {
+    const auto mode = lookup(id);
+    return mode == FlashFall || mode == TileRise || mode == SpaceCollage || mode == ScreenSpin;
   }
   static bool supports(std::string_view id) { return lookup(id) != Invalid; }
 
@@ -184,7 +211,85 @@ class CameraEffect {
     const bool opaque = inputs_.prepare(a, b);
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
+    depth::BoxView view{};
+    if (mode_ == ScreenSpin) view = spin_.at(p, clock_);
+    if (mode_ == SpaceCollage) view = collage_.at(p);
 #ifdef QCUT_METAL_BOX
+    if (mode_ == SawGlitch && opaque) {
+      const auto box = camera::Glitch::at(tick / 1e6 * 2000).box();
+      if (raster_.render(image_, a, b, out, {&box, 1}, depth::BoxRaster::Material::Saw)) return;
+    }
+    if (mode_ == Mosaic && opaque) {
+      const auto boxes = camera::mosaicBoxes(tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Mosaic)) return;
+    }
+    if (mode_ == Orbit && opaque) {
+      const auto pose = motion_.at(p, camera::columnView);
+      const auto boxes = camera::columnBoxes(pose, tick / 1e6 * 2000);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Columns)) return;
+    }
+    if (mode_ == Pivot && opaque) {
+      const auto box = camera::pivotBox(tick * .0008);
+      if (raster_.render(image_, a, b, out, {&box, 1}, depth::BoxRaster::Material::Pivot)) return;
+    }
+    if (mode_ == Roll && opaque) {
+      const auto box = camera::rollingBox(motion_.at(p, camera::rollView), tick * .002);
+      if (raster_.render(image_, a, b, out, {&box, 1}, depth::BoxRaster::Material::Rolling)) return;
+    }
+    if (mode_ == Blocks && opaque) {
+      const auto boxes = camera::blockBoxes(motion_.at(p, camera::blockView), tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Blocks)) return;
+    }
+    if (mode_ == Crane && opaque) {
+      const auto planes = camera::foldedPlanes(motion_.at(p, camera::foldedView), tick * .0018);
+      if (raster_.render(image_, a, b, out, planes, depth::BoxRaster::Material::Folded)) return;
+    }
+    if (mode_ == PageGlint && opaque) {
+      const auto pose = motion_.at(p, camera::glintView);
+      const auto boxes = camera::glintBoxes(pose, tick / 1e6 * 1500);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Glint)) return;
+    }
+    if (mode_ == PolyCube && opaque) {
+      const auto boxes = camera::polyBoxes(tick * .002);
+      surface_.resize(depth::Scene::extent * depth::Scene::extent * 4);
+      depth::BoxLens lens;
+      lens.prism = camera::prismStrength(ms);
+      if (raster_.render(image_, a, b, surface_, boxes, depth::BoxRaster::Material::ThinPanels, lens)) {
+        post_.resize(surface_.size());
+        return camera::finishPrism(image_, surface_, out, post_, ms);
+      }
+    }
+    if (mode_ == Panels && opaque) {
+      const double time = tick * .002;
+      const auto boxes = camera::panelBoxes(motion_.at(p, camera::panelView), time);
+      const auto settings = camera::puzzleLens(true, time);
+      const depth::BoxLens lens{settings.redX, -settings.redY, settings.blur, settings.amount,
+                                settings.light, unsigned(settings.taps)};
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid, lens)) return;
+    }
+    if (mode_ == Spring && opaque) {
+      const auto boxes = camera::springBoxes(tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
+    }
+    if (mode_ == Tunnel && opaque) {
+      const auto boxes = camera::tunnelBoxes(tick * .002, clock_);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
+    }
+    if (mode_ == ScreenSpin && opaque) {
+      const auto planes = camera::screenSpinPlanes(view, tick * .0025, layout_, clock_);
+      if (raster_.render(image_, a, b, out, planes, depth::BoxRaster::Material::Planes)) return;
+    }
+    if (mode_ == SpaceCollage && opaque) {
+      const double time = tick * .002;
+      const auto boxes = camera::collageBoxes(view, time, layout_);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Tiles,
+                         camera::collageBoxLens(time)))
+        return;
+    }
+    if (mode_ == TileRise && opaque) {
+      const auto boxes = camera::tileRiseBoxes(tick * .002, layout_);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Tiles)) return;
+    }
     if (mode_ == Collapse && opaque) {
       const auto boxes = camera::collapseBoxes(collapse_.at(p), tick * .0018);
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Collapse)) return;
@@ -207,28 +312,43 @@ class CameraEffect {
         return;
     }
 #endif
+    if (mode_ == FlashFall) {
+      const auto frame = std::clamp<std::size_t>(std::llround(p * flashFrames_), 1, flashFrames_ - 1);
+      const auto draws = grain_.countThrough(frame);
+      const auto phase = draws ? layout_.at(draws - 1) : 0.;
+      const auto flash = camera::flashExposure(tick * .002, phase, clock_);
+#ifdef QCUT_METAL_BOX
+      if (opaque) {
+        const auto boxes = camera::flashBoxes(tick * .002, flash, clock_);
+        if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Flash)) return;
+      }
+#endif
+      auto scene = camera::flashFall(a, b, tick * .002, clock_);
+      scene.useProjectedOutput();
+      return camera::expose(scene, image_, surface_, out, opaque, flash);
+    }
     if (mode_ == Flame)
       return camera::blueFlame(image_, a, b, out, surface_, post_, ms);
-    if (mode_ == SawGlitch) return camera::Glitch::at(ms).render(image_, a, b, out, surface_);
+    if (mode_ == SawGlitch) return camera::Glitch::at(tick / 1e6 * 2000).render(image_, a, b, out, surface_);
     if (mode_ == GlassFlip) return camera::glassFlip(image_, a, b, out, surface_, post_, ms);
     if (mode_ == Ripple)
       return camera::ripple(image_, a, b, out, surface_, post_, ms);
-    auto scene = build(a, b, tick);
+    auto scene = build(a, b, tick, view);
+    scene.useProjectedOutput();
     if (mode_ == Blocks || mode_ == Tunnel || mode_ == Spring || mode_ == Slices)
       return scene.draw(image_, out, surface_, opaque);
-    if (mode_ == FlashFall) return camera::expose(scene, image_, surface_, out, opaque, ms);
     // Five columns of ten cubes precede the wipe at the 500 ms delay.
     const float wipe = depth::sine(camera::ranked(ms, 500, 1000, 50));
     const float threshold = (1 - depth::sine(depth::progress(ms, 600, 800))) * 1.914f;
-    const float radius = 1.5f * camera::quad(depth::progress(ms, 200, 1600));
-    const float time = ms * .005f;
+    const float radius = 1.5f * camera::quad(camera::scriptTween(tick * .002, 200, 1600, 1, 3));
+    const float time = 10 * camera::scriptTween(tick * .002, 0, 2000, 4, 4);
     const float amplitude = std::sin(time * 20) * 255;
     auto sample = [&](Pixels src, float u, float v) {
       return scene.texture(image_, src, u * image_.width, v * image_.height);
     };
-    const float flash = ms <= 310 ? camera::quintic(camera::ranked(ms, 200, 100, 2))
-                                  : 1 - camera::quintic(depth::progress(ms, 300, 100));
-    const float film = camera::quintic(camera::ranked(ms, 200, 200, 3));
+    const float flash = ms <= 310 ? camera::quintic(camera::scriptTween(tick * .002, 200, 100, 2, 0))
+                                  : 1 - camera::quintic(camera::scriptTween(tick * .002, 300, 100, 1, 1));
+    const float film = camera::quintic(camera::scriptTween(tick * .002, 200, 200, 3, 2));
     const float gain = mode_ == Collapse ? camera::collapseGain(tick * .0018) : 1;
     const float glint = camera::quad(camera::phaseAt(tick / 1e6 * 1500, 1300, 200));
     if (mode_ == PolyCube || mode_ == Panels || mode_ == Rebuild || mode_ == SpaceCollage) {
@@ -242,7 +362,7 @@ class CameraEffect {
       });
       if (mode_ == PolyCube) return camera::prism(image_, surface_, out, post_, ms);
       const auto lens =
-          mode_ == SpaceCollage ? camera::collageLens(ms) : camera::puzzleLens(mode_ == Panels, ms);
+          mode_ == SpaceCollage ? camera::collageLens(tick * .002) : camera::puzzleLens(mode_ == Panels, ms);
       return camera::applyLens(image_, surface_, out, post_, lens);
     }
     // The folded panels are open on both sides, even with opaque input.

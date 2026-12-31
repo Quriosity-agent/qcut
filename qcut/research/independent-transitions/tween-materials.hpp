@@ -5,17 +5,10 @@
 namespace qcut::transitions::projected {
 
 inline NSString* const tweenMaterials = @R"(
-float4 staggerPan(Field f, texture2d<float> a, texture2d<float> b) {
-  float t = f.t * 2;
-  float phase = t <= .31f ? 2.08f / 1200 : saturate((t - .3f) / 1.2f);
-  float reach = phase <= .5f ? 1 - exp2(-20 * phase) : exp2(10 - 20 * phase);
-  if (t <= .31f) reach = 1 - exp2(-10 * 2.12f / 600);
-  if (t >= .9f && t <= .91f) reach = 1;
-  if (phase == 1) reach = 0;
-  float flicker = t <= .31f ? 1 - exp2(-10 * 2.16f / 600) : reach;
-  float2 pos = f.uv + float2(.15f * reach * sin(t * 20), 0);
-  float4 c = mix(lookup(a, pos), lookup(b, pos), .5f - .5f * cos(M_PI_F * phase));
-  c.rgb *= 1 + flicker * .3f * sin(t * 30);
+float4 staggerPan(Field f, texture2d<float> a, texture2d<float> b, Stage stage) {
+  float2 pos = f.uv + float2(stage.scale * sin(stage.clock * 20), 0);
+  float4 c = mix(lookup(a, pos), lookup(b, pos), stage.phase);
+  c.rgb *= 1 + stage.gain * .3f * sin(stage.clock * 30);
   return c;
 }
 
@@ -34,23 +27,19 @@ float4 warmBloom(Field f) {
   return float4(rgb, 1);
 }
 
-float4 ringPulse(Field f, texture2d<float> a, texture2d<float> b) {
-  float t = f.t;
+float4 ringPulse(Field f, texture2d<float> a, texture2d<float> b, Stage stage) {
   float2 p = f.uv - .5f;
-  float ratio = float(a.get_width()) / a.get_height();
+  float ratio = stage.useAspect ? float(a.get_width()) / a.get_height() : 1.f;
   p *= float2(min(ratio, 1.f), min(1 / ratio, 1.f));
   float dist = length(p);
-  float limit = t < .5f ? 3 * t * t : 1.5f - 3 * (1 - t) * (1 - t);
-  float x = dist - limit;
-  float y = t <= .03f ? 2.08f / 800 : saturate((t - .025f) / .4f);
-  float v = t <= .43f ? 0 : saturate((t - .425f) / .6f);
-  float strength = .08f * (sin(M_PI_2_F * y) - (v > 0 ? exp2(10 * v - 10) : 0));
-  float wave = sin(dist * 40 - t * 30) * smoothstep(-.4f, -.2f, x) * (1 - smoothstep(0.f, .1f, x));
-  float2 loc = f.uv + p * (wave * strength / max(dist, .00001f));
-  float4 c = mix(lookup(b, loc), lookup(a, loc), smoothstep(-.1f, .1f, x));
-  float k = 1 - t / .3f;
-  float glow = t < .3f ? sqrt(1 - k * k) : cos(M_PI_2_F * (t - .3f) / .7f);
-  c.rgb *= 1 + wave * .5f * glow;
+  float radius = stage.phase * 1.5f;
+  float wave = sin(dist * 40 - stage.clock * .015f);
+  float mask = (1 - smoothstep(radius, radius + .1f, dist)) *
+               smoothstep(radius - .4f, radius - .2f, dist);
+  float2 direction = dist == 0 ? float2(0) : normalize(p);
+  float2 loc = saturate(f.uv + direction * wave * stage.scale * mask);
+  float4 c = mix(lookup(b, loc), lookup(a, loc), smoothstep(radius - .1f, radius + .1f, dist));
+  c.rgb *= 1 + wave * (stage.gain - 1) * mask;
   return c;
 }
 )";

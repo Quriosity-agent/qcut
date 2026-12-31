@@ -37,14 +37,14 @@ struct Easing {
 template<std::size_t N>
 using Point = std::array<double, N>;
 
-template<std::size_t N>
+template<std::size_t N, bool PreserveOrder = (N == 1)>
 class MotionPath {
   static constexpr std::size_t steps = 200;
   static constexpr double epsilon = 1e-6;
   std::array<Point<N>, 4> points_;
   std::array<double, steps + 1> distance_{};
 
-  // For a constant spatial scale the native distance table can extrapolate far
+  // For stationary spatial keys the native distance table can extrapolate far
   // past the last knot. Keep the exporter's order of operations in that case.
   static double spatialCubic(double a, double b, double c, double d, double t) {
 #if defined(__clang__)
@@ -55,12 +55,10 @@ class MotionPath {
   }
 
   Point<N> point(double parameter) const {
-    if constexpr (N == 1) {
-      return {spatialCubic(points_[0][0], points_[1][0], points_[2][0], points_[3][0], parameter)};
-    }
     Point<N> result;
+    constexpr auto interpolate = PreserveOrder ? spatialCubic : cubic;
     for (std::size_t i = 0; i < N; ++i) {
-      result[i] = cubic(points_[0][i], points_[1][i], points_[2][i], points_[3][i], parameter);
+      result[i] = interpolate(points_[0][i], points_[1][i], points_[2][i], points_[3][i], parameter);
     }
     return result;
   }
@@ -90,7 +88,7 @@ class MotionPath {
     if (progress >= 1) return points_.back();
     const auto right = std::lower_bound(distance_.begin() + 1, distance_.end() - 1, progress);
     const double left = *(right - 1);
-    if constexpr (N == 1) {
+    if constexpr (PreserveOrder) {
       const auto step = right - distance_.begin() - 1;
       return point(double(step) / steps + (1. / steps) * (progress - left) / (*right - left + epsilon));
     }

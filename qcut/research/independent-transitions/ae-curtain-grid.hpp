@@ -42,9 +42,11 @@ struct CurtainGrid {
   }
   void raster(const Sampler& s, double time, std::vector<Sample>& samples) const {
     constexpr int side = 52;
-    // Exact midpoint ties use the earlier pose. Horizontal travel is in screen heights.
-    const int index = std::clamp(int(std::ceil(std::clamp(time, 0., 2.1) * 60 / 2.1 - .5)), 0, 59);
-    const float shift = .7f * Easing{1. / 6, 1. / 6, 5. / 6, 5. / 6}.sample(std::clamp(time / 2, 0., 1.));
+    // The clock includes frame 60. The atlas spans texel centers 0 through 59.
+    const int index =
+        std::clamp(int(std::round(std::clamp(time, 0., 2.1) * 61 / 2.1 * 59 / 60)), 0, 59);
+    const float shift =
+        .7f * Easing{1. / 6, 1. / 6, 5. / 6, 5. / 6}.sample(std::clamp(time / 2, 0., 1.));
     struct Point {
       float x, y;
       Sample value;
@@ -52,14 +54,28 @@ struct CurtainGrid {
     std::array<Point, side * side> pts;
     for (int i = 0; i < side * side; ++i) {
       auto p = data_[side * side * index + i];
-      pts[i] = {.5f * ((1 + p.x) * s.width + shift * s.height),
-                .5f * (1 - p.z) * s.height,
-                {float(i % side) / 51, 1 - float(i / side) / 51, p.nx, p.nz, -p.ny, -p.y}};
+      // The rasterizer rounds subpixel ties upward, including half-float atlas poses.
+      const auto snap = [](float v) { return std::floor(v * 256 + .5f) / 256; };
+      const float x = .5f * ((1 + p.x) * s.width + shift * s.height);
+      // A float quaternion quarter turn retains a 2^-24 cosine. Project in
+      // the bottom-up viewport before flipping, or shared edges shift by a subpixel.
+      constexpr float cosine = 0x1p-24f;
+      const float vertical = p.z * (1 - cosine) + p.y * cosine;
+      const float y = s.height - .5f * (s.height + vertical * s.height);
+      // Only X uses the signed normal range. The other deltas retain the position
+      // atlas ranges, then the inverse transpose scales X before interpolation.
+      const float nx = -p.nx * s.height / s.width;
+      const float ny = .1f + .2f * p.nz, nz = 1 - .2f * p.ny;
+      const float scale = 1 / std::sqrt(nx * nx + ny * ny + nz * nz);
+      pts[i] = {snap(x),
+                snap(y),
+                {float(i % side) / 51, 1 - float(i / side) / 51, nx * scale, ny * scale, nz * scale,
+                 -p.y}};
     }
     samples.assign(s.width * s.height, Sample{0, 0, 0, 0, 0, -5});
     const auto triangle = [&](const Point& a, const Point& b, const Point& c) {
-      float bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
-      float det = bx * cy - by * cx;
+      const double bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
+      const double det = bx * cy - by * cx;
       if (std::abs(det) < 1e-7f) return;
       int x0 = std::max(0, int(std::min({a.x, b.x, c.x})));
       int x1 = std::min(int(s.width), int(std::max({a.x, b.x, c.x})) + 1);
@@ -68,8 +84,11 @@ struct CurtainGrid {
       for (int y = y0; y < y1; ++y)
         for (int x = x0; x < x1; ++x) {
           float dx = x + .5f - a.x, dy = y + .5f - a.y;
-          float u = (cy * dx - cx * dy) / det, v = (-by * dx + bx * dy) / det;
-          if (u < 0 || v < 0 || u + v > 1) continue;
+          // Compare exact subpixel edge functions before division to avoid
+          // cracks between opposite windings on the same fold.
+          const double f = cy * dx - cx * dy, g = bx * dy - by * dx;
+          if (det > 0 ? (f < 0 || g < 0 || f + g > det) : (f > 0 || g > 0 || f + g < det)) continue;
+          const float u = f / det, v = g / det;
           auto& pt = samples[y * s.width + x];
           auto interp = [&](float Sample::* p) {
             return a.value.*p + (b.value.*p - a.value.*p) * u + (c.value.*p - a.value.*p) * v;

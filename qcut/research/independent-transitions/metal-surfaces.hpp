@@ -28,19 +28,20 @@ inline id<MTLRenderCommandEncoder> targetEncoder(id<MTLCommandBuffer> cmd, id<MT
 }
 
 template<class Uniforms>
-bool drawPair(const Compute& gpu, id<MTLRenderPipelineState> pipeline, const Sampler& grid,
-              Pixels a, Pixels b, Output out, const Uniforms& uniforms) {
+bool drawSurface(const Compute& gpu, id<MTLRenderPipelineState> pipeline, const Sampler& grid,
+                 Pixels a, Output out, const Uniforms& uniforms, Pixels b = {}) {
   if (!pipeline || !supportsSharedTextures(gpu.device)) return false;
   auto left = rgbaSurface(gpu.device, grid, MTLTextureUsageShaderRead, a);
-  auto right = rgbaSurface(gpu.device, grid, MTLTextureUsageShaderRead, b);
+  id<MTLTexture> right = nil;
+  if (!b.empty()) right = rgbaSurface(gpu.device, grid, MTLTextureUsageShaderRead, b);
   auto result = rgbaSurface(gpu.device, grid, MTLTextureUsageRenderTarget);
-  if (!left || !right || !result) return false;
+  if (!left || (!b.empty() && !right) || !result) return false;
   auto command = [gpu.queue commandBuffer];
   auto encoder = targetEncoder(command, result);
   if (!encoder) return false;
   [encoder setRenderPipelineState:pipeline];
   [encoder setFragmentTexture:left atIndex:0];
-  [encoder setFragmentTexture:right atIndex:1];
+  if (right) [encoder setFragmentTexture:right atIndex:1];
   [encoder setFragmentBytes:&uniforms length:sizeof(uniforms) atIndex:0];
   [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
   [encoder endEncoding];
@@ -48,6 +49,12 @@ bool drawPair(const Compute& gpu, id<MTLRenderPipelineState> pipeline, const Sam
   [result getBytes:out.data() bytesPerRow:grid.width * 4
        fromRegion:MTLRegionMake2D(0, 0, grid.width, grid.height) mipmapLevel:0];
   return true;
+}
+
+template<class Uniforms>
+bool drawPair(const Compute& gpu, id<MTLRenderPipelineState> pipeline, const Sampler& grid,
+              Pixels a, Pixels b, Output out, const Uniforms& uniforms) {
+  return drawSurface(gpu, pipeline, grid, a, out, uniforms, b);
 }
 
 }  // namespace qcut::transitions::ae

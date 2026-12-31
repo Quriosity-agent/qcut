@@ -3,6 +3,8 @@
 #include "ae-archive.hpp"
 #include "ae-transform.hpp"
 #include "sequence-spark-field.hpp"
+#include "sequence-pipeline.hpp"
+#include "sequence-light-blur.hpp"
 #include <optional>
 
 namespace qcut::transitions {
@@ -52,7 +54,7 @@ class BoxGlow {
       const float u = x / half.width, v = y / half.height;
       float f = scatter(u, 1 - v, half, p);
       if (f <= 0) return Color{};
-      auto sample = [&](float x, float y) { return im.sample(src, x, y); };
+      auto sample = [&](float x, float y) { return sequence::sample(im, src, x, y); };
       auto c = sample(u, v);
       f *= SparkField::isolate(c, threshold);
       if (f <= 0) return Color{};
@@ -69,8 +71,8 @@ class BoxGlow {
         total += 4 * w;
       }
       f *= smoothStep(.1f, .3f, SparkField::gray(c) - mean / total);
-      const auto dot =
-          palette_->size.sample(palette_->pixels, ae::mirror(u + time), ae::mirror(1 - v + time));
+      const auto dot = sequence::sample(palette_->size, palette_->pixels, ae::mirror(u + time),
+                                        ae::mirror(1 - v + time));
       for (int j = 0; j < 3; ++j) c[j] = f * (1.5f * (dot[j] + .05f * 255) - .5f * c[j]);
       return c;
     });
@@ -102,19 +104,25 @@ class BoxGlow {
     ae::parallelPass(dst, out, [&](float x, float y, std::size_t) {
       if (!active_.contains(x, y)) return Color{};
       auto sample = [&](int k) {
-        auto c = src.sample(pixels, (x + dx * k) / dst.width, (y + dy * k) / dst.height);
-        if (!soft)
-          for (int j = 0; j < 3; ++j) c[j] = SparkField::linear(c[j]);
-        return c;
+        return sequence::sample(src, pixels, (x + dx * k) / dst.width, (y + dy * k) / dst.height);
       };
-      auto sum = sample(0);
+      auto convert = [soft](float v) { return soft ? v : sequence::linearGlow(v); };
+      const auto center = sample(0);
+      auto sum = center;
+      for (int j = 0; j < 3; ++j) sum[j] = convert(center[j]);
+      // Accumulating differences keeps a flat or symmetric half-byte centered.
+      // Early rounding in a dark beam is amplified by the next five levels.
+      Color delta{};
       for (int k = 1; k < count; ++k) {
         const auto a = sample(-k), b = sample(k);
-        for (int j = 0; j < 3; ++j) sum[j] += (a[j] + b[j]) * weights[k];
+        for (int j = 0; j < 3; ++j)
+          delta[j] += (convert(a[j]) + convert(b[j]) - 2 * sum[j]) * weights[k];
       }
       for (int j = 0; j < 3; ++j) {
-        sum[j] /= norm;
-        if (!soft) sum[j] = 255 * std::pow(sum[j], 1 / 2.4f);
+        const float value = sum[j] + delta[j] / norm;
+        if (delta[j] == 0) sum[j] = sequence::toByte(center[j] / 255);
+        else if (soft) sum[j] = sequence::toByte(value / 255);
+        else sum[j] = sequence::encodedGlow(value);
       }
       return sum;
     });
@@ -129,7 +137,7 @@ class BoxGlow {
       if (!active_.contains(x, y)) return c;
       Color shade{1, 1, 1, 1};
       for (int j = 0; j < 6; ++j) {
-        const auto d = levels[j].sample(beams_[j], x / im.width, y / im.height);
+        const auto d = sequence::sample(levels[j], beams_[j], x / im.width, y / im.height);
         const float s = (2 - adjust) * boost[j] / 255;
         for (int k = 0; k < 3; ++k) shade[k] *= std::max(0.f, 1 - s * d[k]);
       }

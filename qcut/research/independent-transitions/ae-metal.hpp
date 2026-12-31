@@ -45,6 +45,8 @@ inline bool supportsSharedTextures(id<MTLDevice> device) {
   return false;
 }
 
+enum class MetalBlend { Replace, Premultiplied, Straight };
+
 class Compute {
   id<MTLLibrary> library_;
 
@@ -55,15 +57,28 @@ class Compute {
 
   id<MTLRenderPipelineState> raster(NSString* vertex, NSString* fragment,
                                   MTLFunctionConstantValues* values = nil,
-                                  MTLPixelFormat depth = MTLPixelFormatInvalid) const {
+                                  MTLPixelFormat depth = MTLPixelFormatInvalid,
+                                  unsigned samples = 1,
+                                  MetalBlend blend = MetalBlend::Replace,
+                                  MTLPixelFormat color = MTLPixelFormatRGBA8Unorm) const {
     if (!library_) return nil;
     auto desc = [MTLRenderPipelineDescriptor new];
     desc.vertexFunction = [library_ newFunctionWithName:vertex];
     desc.fragmentFunction = values
         ? [library_ newFunctionWithName:fragment constantValues:values error:nullptr]
         : [library_ newFunctionWithName:fragment];
-    desc.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
+    desc.colorAttachments[0].pixelFormat = color;
     desc.depthAttachmentPixelFormat = depth;
+    desc.rasterSampleCount = samples;
+    if (blend != MetalBlend::Replace) {
+      auto target = desc.colorAttachments[0];
+      target.blendingEnabled = YES;
+      const auto source = blend == MetalBlend::Straight ? MTLBlendFactorSourceAlpha : MTLBlendFactorOne;
+      target.sourceRGBBlendFactor = source;
+      target.sourceAlphaBlendFactor = source;
+      target.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+      target.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    }
     if (!desc.vertexFunction || !desc.fragmentFunction) return nil;
     return [device newRenderPipelineStateWithDescriptor:desc error:nullptr];
   }

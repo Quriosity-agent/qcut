@@ -4,6 +4,16 @@
 
 namespace qcut::transitions::ae {
 
+// These meshes expand before the model transform. Each triangle keeps
+// the vertex opposite its shared diagonal fixed over a span of ten tiles.
+template <class Real>
+inline void undoLocalPadding(Real& u, Real& v) {
+  constexpr float pad = (10.000009f - 10.f) / 20.f;
+  const Real anchor = u <= v ? -4.5 : 5.5;
+  u -= pad * (u - anchor);
+  v -= pad * (v + anchor - 1);
+}
+
 // The local axes rotate in spin, yaw, pitch order. The camera sees both faces.
 class CardProjection {
   float rightX_, rightY_, rightZ_, downX_, downY_, downZ_;

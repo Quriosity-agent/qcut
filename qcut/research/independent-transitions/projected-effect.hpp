@@ -15,6 +15,8 @@ class ProjectedEffect {
   static bool supports(std::string_view id);
   ProjectedEffect(std::size_t width, std::size_t height, std::string_view id);
   ~ProjectedEffect();
+  ProjectedEffect(std::size_t width, std::size_t height, std::string_view id,
+                  std::string_view schedule);
   void render(Pixels a, Pixels b, Output out, double progress);
 };
 

@@ -2,6 +2,7 @@
 
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -54,19 +55,17 @@ struct Turbulence {
     std::vector<Cell> cells;
 
     Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect, float offset = 0) {
+      // Recover the integer plane width before folding the two reciprocals.
+      // Multiplying by inverse aspect instead moves the high octaves at HD sizes.
+      const float width = std::round(length / aspect);
+      constexpr float rate = 1.f / 56;
+      const float scale = vertical ? width * (100 * ((1.f / length) * rate)) : 100 * rate;
       for (int i = 0; i < length; ++i) {
         const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
         float p = std::fma(uv - offset, 1 / pitch, -10);
-        // The inverse aspect and octave scale are folded into one uniform.
-        // Rounding each product separately moves the fine displacement contours.
-        constexpr float scale = 100.f * (1.f / 56);
         for (int k = 0; k < octave; ++k) {
-          if (vertical) {
-            const float centered = std::fma(p, aspect, -.5f);
-            p = (centered + .5f) * ((1 / aspect) * scale);
-          } else {
-            p *= scale;
-          }
+          const float centered = std::fma(p, aspect, -.5f);
+          p = (centered + .5f) * scale;
         }
         p *= extent * .01f;
         const int left = int(std::floor(p));
@@ -175,8 +174,10 @@ struct Turbulence {
   void warp(const Sampler& image, Pixels src, Output out, const Sampler& plane,
             Pixels scratch, float scale, const Sampler& source) const {
     parallelPass(image, out, [&](float x, float y, std::size_t) {
-      auto n = texture(plane, scratch, {x / image.width, y / image.height});
-      for (auto& value : n) value = std::floor(value * 16 + .5f) / 16;
+      // Keep snapped coordinates in texels. Normalising a second time can
+      // flip a four-bit tie in the high byte and displace a sharp edge.
+      const auto n = rgba8::sampleBytesXY(plane, scratch, x * plane.width / image.width,
+                                          y * plane.height / image.height);
       UV uv{(x + scale * ((n[0] + n[1] / 255) / 255 - .5f)) / image.width,
             (y - scale * ((n[2] + n[3] / 255) / 255 - .5f)) / image.height};
       if (pinEdges) {
@@ -186,8 +187,8 @@ struct Turbulence {
       }
       if (reflect) uv = {mirror(uv.u), mirror(uv.v)};
       if (!uv.inside()) return Color{};
-      auto pixel = texture(source, src, uv);
-      for (auto& value : pixel) value = std::floor(value + (value < 128 ? 17.f : 15.f) / 32);
+      auto pixel = rgba8::sampleXY(source, src, uv.u * source.width, uv.v * source.height);
+      for (auto& value : pixel) value = rgba8::toByte(value);
       return pixel;
     });
   }

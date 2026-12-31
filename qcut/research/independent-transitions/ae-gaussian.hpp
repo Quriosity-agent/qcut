@@ -71,9 +71,10 @@ class GaussianBlur {
     // Without dither a tap moves a whole run of pixels equally, so runs are added at once.
     // A dithered or lone pixel is a run of its own. Every pixel adds its taps in tap order.
     const int width = int(size.width);
-    const auto draw = [&](auto pixels) {
+    const auto draw = [&](auto pixels, auto coding) {
       constexpr int longest = decltype(pixels)::value;
-      parallelRows<16384>(size, [&](std::size_t begin, std::size_t end) {
+      constexpr bool encodedSamples = decltype(coding)::value;
+      parallelRows<16384, 4096>(size, [&](std::size_t begin, std::size_t end) {
         std::array<Color, longest> result;
         std::array<float, longest> sum;
         for (int y = int(begin); y < int(end); ++y) for (int x = 0; x < width; x += longest) {
@@ -111,7 +112,7 @@ class GaussianBlur {
                   const float a = src[first + 4 * k + c], b = src[next + 4 * k + c];
                   const float sample = a + tap.fraction * (b - a);
                   result[i + k][c] += tap.weight *
-                      (c == 3 || encoded ? sample : linear[int(sample * 16 + .5f)]);
+                      (c == 3 || encodedSamples ? sample : linear[int(sample * 16 + .5f)]);
                 }
                 sum[i + k] += tap.weight;
               }
@@ -125,7 +126,7 @@ class GaussianBlur {
           for (int i = 0; i < count; ++i) {
             auto& color = result[i];
             for (int c = 0; c < 3; ++c) {
-              color[c] = encoded ? color[c] / sum[i] : 255 * std::pow(color[c] / sum[i], 1 / 2.2f);
+              color[c] = encodedSamples ? color[c] / sum[i] : 255 * std::pow(color[c] / sum[i], 1 / 2.2f);
             }
             color[3] /= sum[i];
             storeColor(dst, (y * size.width + x + i) * 4, color);
@@ -133,8 +134,14 @@ class GaussianBlur {
         }
       });
     };
-    if (dither == 0 && width > 1) draw(std::integral_constant<int, 64>{});
-    else draw(std::integral_constant<int, 1>{});
+    // Specialize the convolution once per pass. Encoded samples can accumulate
+    // four channels together, without a per-channel gamma lookup branch.
+    const auto run = [&](auto coding) {
+      if (dither == 0 && width > 1) draw(std::integral_constant<int, 64>{}, coding);
+      else draw(std::integral_constant<int, 1>{}, coding);
+    };
+    if (encoded) run(std::true_type{});
+    else run(std::false_type{});
   }
 
   void oblique(Pixels src, Output dst, float ux, float uy, float radius, const Sampler& target) {

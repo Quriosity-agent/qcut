@@ -12,6 +12,12 @@
  */
 
 import { parseArgs } from "node:util";
+import { parseLayoutSeed } from "../transitions/camera-seed.js";
+import {
+	parseTunnelClock,
+	parseTweenClock,
+} from "../transitions/tunnel-clock.js";
+import { parseLayoutDraws } from "../transitions/layout-draws.js";
 import os from "node:os";
 import path from "node:path";
 import { initRegistry } from "../init.js";
@@ -472,6 +478,9 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			cuts: { type: "string" },
 			items: { type: "string" },
 			preset: { type: "string" },
+			"tunnel-clock": { type: "string" },
+			"tween-clock": { type: "string" },
+			"layout-draws": { type: "string" },
 			threshold: { type: "string" },
 			timestamps: { type: "string" },
 			host: { type: "string" },
@@ -984,7 +993,12 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 				: parseInt(values["max-tokens"] as string, 10)
 			: undefined,
 		cfg: values.cfg ? parseFloat(values.cfg as string) : undefined,
-		seed: values.seed ? parseInt(values.seed as string, 10) : undefined,
+		seed:
+			command === "transition-render" && values.seed !== undefined
+				? parseLayoutSeed({ value: values.seed })
+				: values.seed
+					? parseInt(values.seed as string, 10)
+					: undefined,
 		voice: values.voice as string | undefined,
 		stability: values.stability
 			? parseFloat(values.stability as string)
@@ -1183,6 +1197,15 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		cuts: values.cuts as string | undefined,
 		items: values.items as string | undefined,
 		preset: values.preset as string | undefined,
+		...(command === "transition-render" && values["layout-draws"] !== undefined
+			? { layoutDraws: parseLayoutDraws({ value: values["layout-draws"] }) }
+			: {}),
+		...(command === "transition-render" && values["tween-clock"] !== undefined
+			? { tweenClock: parseTweenClock({ value: values["tween-clock"] }) }
+			: {}),
+		...(command === "transition-render" && values["tunnel-clock"] !== undefined
+			? { tunnelClock: parseTunnelClock({ value: values["tunnel-clock"] }) }
+			: {}),
 		threshold:
 			(values["scene-threshold"] ?? values.threshold)
 				? Number.isNaN(

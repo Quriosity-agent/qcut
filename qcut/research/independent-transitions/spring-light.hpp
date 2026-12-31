@@ -1,6 +1,7 @@
 #pragma once
 #include "ae-turbulence.hpp"
 #include "ae-blend.hpp"
+#include "sequence-pipeline.hpp"
 namespace qcut::transitions {
 class SpringLight {
   using Buffer = std::vector<std::uint8_t>;
@@ -47,7 +48,7 @@ class SpringLight {
     mask.resize(4 * small.width * small.height);
     ae::parallelPass(small, mask, [&](float x, float y, std::size_t) {
       float u = x / small.width, v = y / small.height;
-      auto c = big.sample(scratch, u, v);
+      auto c = sequence::sample(big, scratch, u, v);
       auto cutoff = [](Color c, float threshold) {
         return std::clamp(
             5 * ((c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) * (.333f / (255 * 255)) - threshold),
@@ -57,7 +58,7 @@ class SpringLight {
       if (gain == 0) return Color{};
       for (float i : {-.021f, .021f})
         for (float j : {-.0087f, .0087f})
-          gain *= 1 - cutoff(big.sample(scratch, u + i, v + j), .8f);
+          gain *= 1 - cutoff(sequence::sample(big, scratch, u + i, v + j), .8f);
       if (gain == 0) return Color{};
       auto gray = [](Color c) {
         return smoothStep(.5f, 1.f, (c[0] * .299f + c[1] * .587f + c[2] * .114f) / 255);
@@ -68,8 +69,8 @@ class SpringLight {
         float r = j * dx, weight = std::exp(-float(j * j) / 32);
         float px = u * big.width, py = v * big.height;
         for (float d : {r, -r})
-          mean += weight * (gray(big.sampleXY(scratch, px + d, py)) +
-                            gray(big.sampleXY(scratch, px, py + d)));
+          mean += weight * (gray(sequence::sampleXY(big, scratch, px + d, py)) +
+                            gray(sequence::sampleXY(big, scratch, px, py + d)));
         norm += 4 * weight;
       }
       gain *= smoothStep(.1f, .2f, center - mean / norm);
@@ -78,7 +79,7 @@ class SpringLight {
       c[3] *= gain * .5f;
       // Earlier packs only carry the two animations. Use a neutral tint for their highlights.
       auto col =
-          palette.empty() ? Color{120, 120, 140} : Sampler(564, 564).sample(palette, u, 1 - v);
+          palette.empty() ? Color{120, 120, 140} : sequence::sample(Sampler(564, 564), palette, u, 1 - v);
       for (int k = 0; k < 3; ++k)
         c[k] = gain * (4.65f * col[k] - (k == 2 ? 1.08f : 1.26f) * 255 - .25f * c[k]);
       return c;
@@ -114,13 +115,13 @@ class SpringLight {
         }
       ae::parallelPass(lo, dst, [&](float x, float y, std::size_t) {
         float u = x / lo.width, v = y / lo.height;
-        auto c = sampler.sample(source, u, v);
+        auto c = sequence::sample(sampler, source, u, v);
         if (bright) {
           for (int i = 0; i < 3; i++) c[i] = linear[int(c[i] * 16 + .5f)];
           for (int z = 1; z < radius; z++) {
             float w = weights[z];
-            auto plus = sampler.sample(source, u + z * du, v + z * dv);
-            auto minus = sampler.sample(source, u - z * du, v - z * dv);
+            auto plus = sequence::sample(sampler, source, u + z * du, v + z * dv);
+            auto minus = sequence::sample(sampler, source, u - z * du, v - z * dv);
             for (int i = 0; i < 3; i++)
               c[i] += w * (linear[int(plus[i] * 16 + .5f)] + linear[int(minus[i] * 16 + .5f)]);
           }
@@ -130,9 +131,11 @@ class SpringLight {
             float sum = c[i] * 20;
             for (int z = 1; z <= 8; z++) {
               const float d = z * (1.7f - .7f * i);
-              sum +=
-                  kernel[z] * (sampler.sample(source, u + shiftX + d * du, v + shiftY + d * dv)[i] +
-                               sampler.sample(source, u + shiftX - d * du, v + shiftY - d * dv)[i]);
+              auto tap = [&](float delta) {
+                return sequence::sample(sampler, source, u + shiftX + delta * du,
+                                        v + shiftY + delta * dv)[i];
+              };
+              sum += kernel[z] * (tap(d) + tap(-d));
             }
             c[i] = sum / 200;
           }
@@ -155,7 +158,7 @@ class SpringLight {
     ae::parallelPass(im, base, [&](float x, float y, std::size_t i) {
       float u = x / im.width, v = y / im.height;
       auto c = readColor(base, i);
-      auto h = half.sample(mask, u, v);
+      auto h = sequence::sample(half, mask, u, v);
       for (int k = 0; k < 4; k++) c[k] += .5f * h[k] * amount;
       auto blend = [&](Color beam, float gain) {
         for (int k = 0; k < 3; k++)
@@ -163,10 +166,10 @@ class SpringLight {
       };
       for (int j = 1; j < 6; j += 2) {
         float d = j == 5 ? .0001f : 0;
-        blend(lo.sample(xbeam[j], u + d, v - d), 5.25f);
+        blend(sequence::sample(lo, xbeam[j], u + d, v - d), 5.25f);
       }
       c = ae::quantize(c);
-      for (int j = 0; j < 6; j++) blend(lo.sample(ybeam[j], u, v), j < 4 ? .06f : .09f);
+      for (int j = 0; j < 6; j++) blend(sequence::sample(lo, ybeam[j], u, v), j < 4 ? .06f : .09f);
       return c;
     });
   }

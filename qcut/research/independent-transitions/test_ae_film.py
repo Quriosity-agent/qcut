@@ -74,6 +74,67 @@ class FilmTests(MediaFixture):
         self.assertGreater(self.frames(clear, bar, blur, width=32, height=64)[4, 23, 16, 3], 0)
         self.frames(clear, bar, blur, width=1, height=1)
 
+    def test_single_direction_filters_at_output_pixel_centers(self):
+        # The 32-pixel input becomes a 16-texel plate with one red texel at 6.5.
+        plate = np.zeros((32, 32, 4), np.uint8)
+        plate[:, :, 3] = 255
+        plate[:, 12:14, 0] = 255
+        count = 39.6
+        offsets = np.arange(-39, 40) / count
+        weights = np.exp(-4.5 * offsets ** 2)
+        centers = (np.arange(8, 18) + .5) / 2
+        taps = np.rint((centers[:, None] + offsets * 1.6) * 256) / 256
+        red = np.maximum(0, 1 - np.abs(taps - 6.5)) * 255
+        expected = np.rint(red @ weights / weights.sum())
+
+        for vertical in (False, True):
+            blur = dict(id="smear", op="directional-blur", amount=100, vertical=vertical)
+            self.recipe["graph"] = [blur]
+            self.build(replace=True)
+            source = plate.transpose(1, 0, 2) if vertical else plate
+            frame = self.render_frames(source, source, n=3)[1]
+            line = frame[:, 16, 0] if vertical else frame[16, :, 0]
+            np.testing.assert_allclose(line[8:18], expected, atol=1)
+
+    def test_legacy_composition_trim_is_versioned(self):
+        from PIL import Image
+
+        # The last node switches on at 1.25 s. The ten microsecond trim places
+        # tick 10/16 just to its left. A custom pack keeps its own clock.
+        graph = [dict(id="p0", op="layers", layers=[dict(source="image", asset="test")])]
+        graph.extend(dict(id=f"p{i}", op="negative", inputs=[f"p{i-1}"])
+                     for i in range(1, 11))
+        graph[-1]["start"] = 1.25
+        version = "078e7d146770d27b34055c56ae547eea"
+
+        def sample(name, digest, trim, seconds=2, tick=10):
+            folder = self.root / "123" / digest / "AmazingFeature" / "resource" / "seq" / "test"
+            folder.mkdir(parents=True, exist_ok=True)
+            Image.new("RGBA", (2, 2), (255, 0, 0, 255)).save(folder / "00.png")
+            self.recipe.update(id=name, packageHash=digest, graph=graph, seconds=seconds, trim=trim)
+            self.build(replace=True)
+            return self.render(preset=name, n=16)[tick]
+
+        film = "ae-sliding-film"
+        trimmed = sample(film, version, 1e-5)
+        untrimmed = sample("ae-unit", version, 0)
+        self.assertNotEqual(trimmed, untrimmed)
+        self.assertEqual(sample(film, version, 0), trimmed)
+        self.assertEqual(sample(film, "a" * 32, 0), untrimmed)
+        self.assertEqual(sample(film, version, .01), trimmed)
+
+        # Liquid instead reaches its exact midpoint at tick 8/16.
+        graph[-1]["start"] = .62
+        liquid = "ae-liquid"
+        version = "4f3d7423079853528cb5b026ec8badc2"
+        exact = sample("ae-unit", version, 0, 1.24, 8)
+        early = sample("ae-unit", version, 1e-5, 1.24, 8)
+        self.assertNotEqual(exact, early)
+        self.assertEqual(sample(liquid, version, 1e-5, 1.24, 8), exact)
+        self.assertEqual(sample(liquid, version, 0, 1.24, 8), exact)
+        self.assertEqual(sample(liquid, "a" * 32, 1e-5, 1.24, 8), early)
+        self.assertEqual(sample(liquid, version, .01, 1.24, 8), early)
+
     def test_invalid_film_options(self):
         for node in (dict(op="window", parentScale=-1), dict(op="window", bridgeAtStop=1),
                      dict(op="directional-blur", amount=201), dict(op="negative", inputs=["A", "B"])):
@@ -114,6 +175,41 @@ class FilmTests(MediaFixture):
         self.assertGreater(lens[16, 58, 3], 0)
         with self.assertRaises(ValueError):
             self.frames(clear, card, projected | dict(fov=151))
+
+    def test_adaptive_return_uses_one_time_inverse(self):
+        from PIL import Image
+
+        digest = "10dba108ec7358e5da62b4983cbb6ead"
+        # A single stationary excursion, split at its peak in earlier archives.
+        plain = [[0, 0, [1 / 6, 0, 5 / 6, -.4]], [1, 0]]
+        split = [[0, 0, [3 / 19, 0, 12 / 19, 1]],
+                 [19 / 27, -.4 * 4 / 9, [7 / 16, 0, 13 / 16, .25]], [1, 0]]
+
+        def render(motion, *, name="ae-unit", version=digest, crop="fit-adaptive"):
+            directory = self.root / "123" / version / "AmazingFeature" / "resource" / "seq" / "test"
+            directory.mkdir(parents=True, exist_ok=True)
+            grid = np.zeros((48, 48, 4), np.uint8)
+            grid[:, ::2] = A
+            Image.fromarray(grid).save(directory / "00.png")
+            plate = dict(source="image", asset="test", crop=crop, scale=.56, motion=motion)
+            self.recipe.update(id=name, packageHash=version, graph=[dict(id="cursor", op="layers", layers=[plate])])
+            self.build(replace=True)
+            self.render(preset=name, n=17, width=128, height=96)
+            return (self.root / (name + ".rgba")).read_bytes()
+
+        corrected = render(dict(panX=plain, panOffsets=True))
+        legacy = dict(panX=split)
+        self.assertEqual(render(legacy, name="ae-swipe-open"), corrected)
+        self.assertNotEqual(render(legacy), corrected)
+        self.assertNotEqual(render(legacy, name="ae-swipe-open", version="b" * 32), corrected)
+        altered = [split[0], [19 / 27, -.4 * 4 / 9, [7 / 16, 0, 13 / 16, .5]], split[2]]
+        self.assertNotEqual(render(dict(panX=altered), name="ae-swipe-open"), corrected)
+        for motion, crop in ((dict(panX=plain), "fit-adaptive"),
+                             (dict(panX=plain, panOffsets=True), "fit"),
+                             (dict(panX=plain, panOffsets=1), "fit-adaptive"),
+                             (dict(panOffsets=True), "fit-adaptive")):
+            with self.subTest(motion=motion, crop=crop), self.assertRaises(ValueError):
+                render(motion, crop=crop)
 
     def test_adaptive_plate_uses_mean_dimension(self):
         from PIL import Image

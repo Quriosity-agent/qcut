@@ -96,13 +96,18 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
       if (!plane.intersect(x - .5f * w, y - .5f * h, dx, dy, px, py)) return readColor(dst, index);
       u = pose.anchorX + px * sx;
       v = pose.anchorY + py * sy;
-    } else if (pose.localPadding) {
-      // These quads expand before the model transform, relative to their own diagonal.
-      constexpr float pad = (10.000009f - 10.f) / 20.f;
-      const Real anchor = u <= v ? -4.5 : 5.5;
-      u -= pad * (u - anchor);
-      v -= pad * (v + anchor - 1);
-    } else if ((pose.degrees != 0 || pose.expanded) && det != 0) {
+    }
+    // Half-open cards expand their diagonal in local space, including the
+    // reverse side of a tilted card.
+    if (pose.halfOpen || (!projected && pose.localPadding)) {
+      undoLocalPadding(u, v);
+      // A half-open axis-aligned extent owns a pixel centre lying exactly
+      // on its left or top edge. A rounded float product is not sufficient.
+      if (pose.halfOpen && !projected && pose.degrees == 0) {
+        if (x == midX - halfX) u = 0;
+        if (y == midY - halfY) v = 0;
+      }
+    } else if (!projected && (pose.degrees != 0 || pose.expanded) && det != 0) {
       // Invert the expanded plane around the fixed vertex opposite the diagonal.
       const Real anchor = u <= v ? -4.5 : 5.5;
       const Real du = u - anchor, dv = v + anchor - 1;

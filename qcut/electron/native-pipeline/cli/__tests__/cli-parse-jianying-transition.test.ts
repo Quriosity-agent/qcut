@@ -16,6 +16,92 @@ describe("Transition Lab CLI registration", () => {
 		);
 	});
 
+	it("preserves camera draws from CLI and session input", () => {
+		const line =
+			"transition render --engine independent --layout-draws 0,0.3333333333333333,9.9e-9";
+		const draws = [0, 1 / 3, 9.9e-9];
+		expect(parseCliArgs(line.split(" ")).layoutDraws).toEqual(draws);
+		expect(parseSessionLine(line, {})?.layoutDraws).toEqual(draws);
+		expect(getCommandFlag("transition-render", "--layout-draws")).toBeDefined();
+	});
+
+	it.each([
+		"0,",
+		",0",
+		"1",
+		"-0.01",
+		"3e-0",
+		"NaN",
+		"Infinity",
+		"0.5@1",
+		"0x0",
+		"0,,0",
+		"0.99999999999999999999",
+	])("rejects invalid layout draw %s", (draw) => {
+		const line = `transition render --layout-draws=${draw}`;
+		expect(() => parseCliArgs(line.split(" "))).toThrow();
+		expect(() => parseSessionLine(line, {})).toThrow();
+	});
+
+	it("keeps clock jumps separate from the seeded film grain", () => {
+		const line =
+			"transition render --engine independent --preset camera-flash-fall --seed 43 --tween-clock 1:1,4:2";
+		const expected = { tweenClock: "1:1,4:2", seed: 43 };
+		expect(parseCliArgs(line.split(" "))).toMatchObject(expected);
+		expect(parseSessionLine(line, {})).toMatchObject(expected);
+		expect(getCommandFlag("transition-render", "--tween-clock")).toBeDefined();
+	});
+
+	it("keeps startup timing in regular and session renders", () => {
+		const clock = "0:1,50:3,199:60000";
+		const line = `transition render --engine independent --preset camera-tunnel --tunnel-clock ${clock}`;
+		expect(parseCliArgs(line.split(" ")).tunnelClock).toBe(clock);
+		expect(parseSessionLine(line, {})?.tunnelClock).toBe(clock);
+		expect(getCommandFlag("transition-render", "--tunnel-clock")).toBeDefined();
+	});
+
+	it.each([
+		"0:0",
+		"1",
+		"1.5:2",
+		"1:2,2:2",
+		"3:2,1:4",
+		"2:1,2:2",
+		"200:1",
+		"1:60001",
+		"1:1,",
+		"01:2",
+		"0:1@3",
+		"-1:1",
+	])("rejects invalid camera startup %s", (clock) => {
+		for (const flag of ["--tunnel-clock", "--tween-clock"]) {
+			const line = `transition render ${flag}=${clock}`;
+			expect(() => parseCliArgs(line.split(" "))).toThrow();
+			expect(() => parseSessionLine(line, {})).toThrow();
+		}
+	});
+
+	it.each([
+		"0",
+		"27",
+		"4294967295",
+	])("preserves camera seed %s in CLI and session mode", (seed) => {
+		const line = `transition render --engine independent --preset camera-screen-spin --seed ${seed}`;
+		expect(parseCliArgs(line.split(" ")).seed).toBe(Number(seed));
+		expect(parseSessionLine(line, {})?.seed).toBe(Number(seed));
+		expect(getCommandFlag("transition-render", "--seed")).toBeDefined();
+	});
+	it.each([
+		"-1",
+		"1.5",
+		"1suffix",
+		"4294967296",
+	])("rejects invalid camera seed %s", (seed) => {
+		const line = `transition render --seed=${seed}`;
+		expect(() => parseCliArgs(line.split(" "))).toThrow();
+		expect(() => parseSessionLine(line, {})).toThrow();
+	});
+
 	it("parses the grouped render command", () => {
 		const options = parseCliArgs([
 			"transition",

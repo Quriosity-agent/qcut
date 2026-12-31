@@ -21,23 +21,40 @@ class Dust {
 
   // The displacement field is shared by all frames, including out-of-order seeks.
   struct Noise {
-    Sampler plane{256, 256};
+    static constexpr int side = 256;
+    static_assert((side & (side - 1)) == 0);
+    Sampler plane{side, side};
     std::vector<std::uint8_t> data;
     Noise() : data(plane.width * plane.height * 4) {
       Turbulence{1, 0, 1, 1, false, 8}.displacement(plane, data, gradient);
     }
+
+    // The flow map tiles across the seam, even when the input and matte clamp.
+    Color lookup(UV uv) const {
+      const auto coord = [](float t) { return std::nearbyint(t * (side * 256)) / 256 - .5f; };
+      const float x = coord(uv.u), y = coord(uv.v);
+      const int col = int(std::floor(x)), row = int(std::floor(y));
+      const auto texel = [&](int i, int j) {
+        return readColor(data, 4 * ((j & (side - 1)) * side + (i & (side - 1))));
+      };
+      const auto scan = [&](int j) { return mixColor(texel(col, j), texel(col + 1, j), x - col); };
+      return rgba8::texel(mixColor(scan(row), scan(row + 1), y - row));
+    }
   };
 
   static Color sample(const Sampler& image, Pixels pixels, UV uv) {
-    auto c = texture(image, pixels, uv);
-    for (auto& value : c) value = std::floor(value * 16 + .5f) / 16;
-    return c;
+    return rgba8::texel(texture(image, pixels, uv));
   }
 
   // Quad corners snap to 1/256 pixel.
   static float snap(float coordinate) { return std::nearbyint(coordinate * 256) / 256; }
-  static int coverage(float edge, int limit) {
+  static int column(float edge, int limit) {
     return std::clamp(int(std::ceil(edge - .5f)), 0, limit);
+  }
+  // Output rows are flipped relative to the rasterizer. Pixel-center ties
+  // belong to the left and bottom edges of a sprite in the output image.
+  static int row(float edge, int limit) {
+    return std::clamp(int(std::floor(edge + .5f)), 0, limit);
   }
   struct Sprite {
     UV center;
@@ -45,8 +62,8 @@ class Dust {
     void draw(const Sampler& image, Pixels source, Output out, int cols, int rows) const {
       const float x0 = snap(x - width * .5f), x1 = snap(x + width * .5f);
       const float y0 = snap(y - height * .5f), y1 = snap(y + height * .5f);
-      const int left = coverage(x0, image.width), right = coverage(x1, image.width);
-      const int top = coverage(y0, image.height), bottom = coverage(y1, image.height);
+      const int left = column(x0, image.width), right = column(x1, image.width);
+      const int top = row(y0, image.height), bottom = row(y1, image.height);
       for (int j = top; j < bottom; ++j)
         for (int i = left; i < right; ++i) {
           // The rasterizer interpolates between the snapped corners, not the exact ones.
@@ -86,7 +103,7 @@ class Dust {
         float dx = 0, dy = 0;
         if (remaining < 1) {
           const auto field =
-              sample(noise.plane, noise.data, {u * w / longSide, 1 - (1 - v) * h / longSide});
+              noise.lookup({u * w / longSide, 1 - (1 - v) * h / longSide});
           dx = shortSide * ((field[0] + field[1] / 255) / 255 - .5f) * std::pow(1 - remaining, .9f);
           dy = -shortSide * ((field[2] + field[3] / 255) / 255 - .5f) *
                std::pow(1 - remaining, 1.1f);

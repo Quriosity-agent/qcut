@@ -4,11 +4,18 @@
 
 namespace qcut::transitions::ae {
 
-inline void comicDots(const Sampler& image, Pixels src, Output out, std::vector<uint8_t>& work,
-                      float frequency, float degrees, float softness, bool inverse, float quality,
-                      bool centerRounding = false) {
-  const Sampler reduced(std::max<size_t>(1, image.width * quality),
-                        std::max<size_t>(1, image.height * quality));
+#ifdef QCUT_METAL_AE_WINDOW
+bool projectedDotRadius(const Sampler&, float frequency, float angle, bool invert,
+                           std::span<float>);
+#endif
+
+inline Sampler dotReduction(const Sampler& image, float quality) {
+  return Sampler(std::max<size_t>(1, image.width * quality),
+                 std::max<size_t>(1, image.height * quality));
+}
+
+inline void reduceForDots(const Sampler& image, Pixels src, const Sampler& reduced,
+                          std::vector<std::uint8_t>& work, bool centerRounding) {
   work.resize(4 * reduced.width * reduced.height);
   parallelPass(reduced, work, [&](float x, float y, size_t) {
     if (!centerRounding) return image.sample(src, x / reduced.width, y / reduced.height);
@@ -17,17 +24,39 @@ inline void comicDots(const Sampler& image, Pixels src, Output out, std::vector<
     for (float& v : sample) v = std::floor(v + (v < 128 ? 17.f : 15.f) / 32);
     return sample;
   });
-  float a = degrees * 0.01745329252f;
-  float c = std::cos(a), s = std::sin(a);
-  parallelPass(image, out, [&](float x, float y, size_t) {
-    auto t = reduced.sample(work, x / image.width, y / image.height);
-    float l = (t[0] * .299f + t[1] * .587f + t[2] * .114f) / std::max(t[3], .255f);
+}
+
+inline float dotLuma(const Color& t) {
+  const float alpha = std::max(t[3], .255f);
+  return (t[0] / alpha) * .299f + (t[1] / alpha) * .587f + (t[2] / alpha) * .114f;
+}
+
+struct DotScreen {
+  float frequency, c, s;
+
+  DotScreen(float frequency, float degrees)
+      : frequency(frequency), c(std::cos(degrees * .01745329252f)), s(std::sin(degrees * .01745329252f)) {}
+
+  float radius(const Sampler& image, float x, float y) const {
     float u = (x - image.width * .5f) / image.height, v = .5f - y / image.height;
     auto wave = [&](float z) {
       float p = z * frequency;
       return p - std::floor(p) - .5f;
     };
-    auto r = std::hypot(wave(c * u - s * v), wave(s * u + c * v));
+    return std::hypot(wave(c * u - s * v), wave(s * u + c * v));
+  }
+};
+
+inline void comicDots(const Sampler& image, Pixels src, Output out, std::vector<uint8_t>& work,
+                      float frequency, float degrees, float softness, bool inverse, float quality,
+                      bool centerRounding = false) {
+  const auto reduced = dotReduction(image, quality);
+  reduceForDots(image, src, reduced, work, centerRounding);
+  const DotScreen dots(frequency, degrees);
+  parallelPass(image, out, [&](float x, float y, size_t) {
+    auto t = reduced.sample(work, x / image.width, y / image.height);
+    const float l = dotLuma(t);
+    const float r = dots.radius(image, x, y);
     auto value = inverse ? l + r - .9f : l - r - .1f;
     float v1 = t[3] * (softness > 0 ? smoothStep(-softness, softness, value) : float(value >= 0));
     return Color{v1, v1, v1, t[3]};

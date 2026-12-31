@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "ae-layers.hpp"
+#include "clip-face.hpp"
+#include "projected-pass.hpp"
 #include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::depth {
@@ -52,6 +54,7 @@ struct Face {
   std::array<ScreenEdge, 4> edges{};
   bool snapped = false;
   bool closed = false;
+  bool invertedViewport = false;
   Composite blend = Composite::Premultiplied;
   std::array<Vec, 2> gradient{};
   Vec diagonal{};
@@ -73,7 +76,7 @@ class Scene {
   DepthTest test_;
   float clearAlpha_;
   Vec eye_, right_, up_, forward_;
-  bool snappedFilteredMix_ = false, rasterDepth_ = false;
+  bool snappedFilteredMix_ = false, rasterDepth_ = false, projectedOutput_ = false;
   // Half axes and center, as seen from the eye.
   using Model = std::array<Vec, 4>;
   std::optional<Model> box_;
@@ -95,7 +98,7 @@ class Scene {
   }
   void add(Pixels pixels, Vec center, Vec horizontal, Vec vertical, float width = 1,
            float offset = 0, float gain = 1, bool doubleSided = false, float height = 1,
-           float row = 0) {
+           float row = 0, ClipFace clip = {}) {
     const auto n = horizontal.cross(vertical);
     const auto rel = eye_ - center;
     const float plane = n.dot(rel);
@@ -116,17 +119,13 @@ class Scene {
     faces_.push_back({d, u, v, pixels, offset, gain, width, height, row, plane < 0,
                       edge(d * .5f + u), edge(d * .5f - u), edge(d * .5f - v), edge(d * .5f + v)});
     faces_.back().blend = composite_;
-    if (!multi_) projectEdges(faces_.back(), horizontal, vertical, rel);
+    if (!multi_) projectEdges(faces_.back(), horizontal, vertical, rel, clip);
   }
 
  private:
-  struct Projected {
-    std::int64_t x, y;
-    bool operator==(const Projected&) const = default;
-  };
   // The rasteriser interpolates between the snapped vertices, not the exact ones.
   // The quad splits along its diagonal from the top right to the bottom left.
-  static void interpolate(Face& face, const std::array<Projected, 4>& verts,
+  static void interpolate(Face& face, const std::array<ScreenPoint, 4>& verts,
                           const std::array<double, 4>& weight, const std::array<float, 4>& depth) {
     std::array<bool, 2> kept{};
     for (int t = 0; t < 2; ++t) {
@@ -178,12 +177,17 @@ class Scene {
 
   // Quantize both endpoints before testing the edge. A bias on the horizontal
   // or vertical axis alone leaves cracks along shared, sloped silhouettes.
-  void projectEdges(Face& face, Vec horizontal, Vec vertical, Vec rel) const {
-    std::array<Projected, 4> verts{};
+  void projectEdges(Face& face, Vec horizontal, Vec vertical, Vec rel, ClipFace clip) const {
+    std::array<ScreenPoint, 4> verts{};
     std::array<Vec, 4> screen{};
     std::array<double, 4> weight{};  // 1/w
     std::array<float, 4> corner{};
+    face.invertedViewport = clip.matrix != nullptr;
     for (int i = 0; i < 4; ++i) {
+      if (clip.matrix) {
+        if (!clip.project(i, extent, verts[i], weight[i], corner[i])) return;
+        continue;
+      }
       auto ray = horizontal * (i == 1 || i == 2 ? 1 : -1) + vertical * (i >= 2 ? -1 : 1) - rel;
       const float distance = forward_.fusedDot(ray);
       if (distance < .1f) return;
@@ -236,15 +240,18 @@ class Scene {
   void setBlend(Composite mode) { composite_ = mode; }
 
   void box(Pixels src, Vec origin, Vec dx, Vec dy, Vec dz, float width = 1, float offset = 0,
-           float gain = 1) {
+           float gain = 1, float height = 1, float row = 0, const ClipMatrix* clip = nullptr) {
     const auto start = faces_.size();
     box_ = {dx, dy, dz, origin - eye_};
-    add(src, origin + dx, dz * -1, dy, width, offset, gain, true);
-    add(src, origin - dx, dz, dy, width, offset, gain, true);
-    add(src, origin - dy, dx, dz, width, offset, gain, true);
-    add(src, origin + dy, dx, dz * -1, width, offset, gain, true);
-    add(src, origin + dz, dx, dy, width, offset, gain, true);
-    add(src, origin - dz, dx * -1, dy, width, offset, gain, true);
+    auto side = [&](unsigned index, Vec offset3d, Vec u, Vec v) {
+      add(src, origin + offset3d, u, v, width, offset, gain, true, height, row, {clip, index});
+    };
+    side(0, dx, dz * -1, dy);
+    side(1, dx * -1, dz, dy);
+    side(2, dy * -1, dx, dz);
+    side(3, dy, dx, dz * -1);
+    side(4, dz, dx, dy);
+    side(5, dz * -1, dx * -1, dy);
     box_.reset();
     // At grazing incidence both surfaces of a thin solid may quantize to
     // identical depth. An exterior viewer only sees its front-facing surface.
@@ -255,12 +262,12 @@ class Scene {
   }
 
   static Color sampleLinear(const Sampler& size, Pixels src, float x, float y) {
-    return size.sampleXY(src, std::nearbyint(x * 256) / 256, std::nearbyint(y * 256) / 256);
+    return size.sampleXY(src, projection::snap(x), projection::snap(y));
   }
 
   static Color sample(const Sampler& size, Pixels src, float x, float y) {
     auto color = sampleLinear(size, src, x, y);
-    for (auto& k : color) k = std::floor(k + (k < 128 ? 17.f : 15.f) / 32);
+    for (auto& k : color) k = std::floor(projection::biased(k));
     return color;
   }
 
@@ -272,6 +279,8 @@ class Scene {
   // rear sides of closed boxes in the depth test. Where two sides meet or cross within one
   // step of depth, the rounding decides which one shows, sometimes for a whole pixel column.
   void useRasterDepth() { rasterDepth_ = true; }
+  // draw() may leave unused texels in its intermediate buffer untouched.
+  void useProjectedOutput() { projectedOutput_ = true; }
   Color texture(const Sampler& size, Pixels src, float x, float y) const {
     return snappedFilteredMix_ ? rgba8::sampleBytesXY(size, src, x, y) : sample(size, src, x, y);
   }
@@ -335,7 +344,8 @@ class Scene {
   static float blockDepth(const Face& f, std::int64_t x, std::int64_t y) {
     constexpr std::int64_t span = 32 * 256;
     const auto& plane = f.planes[f.seam[0] * x + f.seam[1] * y + f.seam[2] < 0][3];
-    const std::int64_t left = x / span * span, top = y / span * span;
+    // Box materials flip Y after rasterization. Their depth tile starts at the lower edge.
+    const std::int64_t left = x / span * span, top = (y / span + f.invertedViewport) * span;
     const float corner = plane[0] * left + plane[1] * top + plane[2];
     const double exact = corner + plane[0] * (x - left) + plane[1] * (y - top);
     const float depth = exact;
@@ -461,20 +471,17 @@ class Scene {
   template <class Material>
   void draw(const Sampler& image, Output out, std::vector<std::uint8_t>& buf, bool opaque,
             const Material& shader) const {
-    drawSquare(buf, opaque, shader);
-    const Sampler working(extent, extent);
-    ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
-      return sample(working, buf, x * extent / image.width, y * extent / image.height);
-    });
+    drawSquare(buf, opaque, shader, projectedOutput_ ? image : Sampler(extent, extent));
+    projectSquare<extent>(image, buf, out);
   }
 
   template <class Material>
-  void drawSquare(std::vector<std::uint8_t>& buf, bool opaque, const Material& shader) const {
-    const Sampler working(extent, extent);
+  void drawSquare(std::vector<std::uint8_t>& buf, bool opaque, const Material& shader,
+                  const Sampler& target = Sampler(extent, extent)) const {
     buf.resize(extent * extent * 4);
     // Closed boxes hide their rear faces only when every input pixel is opaque.
     const auto masks = tiles(opaque && !rasterDepth_);
-    ae::parallelPass(working, buf, [&](float x, float y, std::size_t) {
+    projectedPass<extent>(target, buf, [&](float x, float y, std::size_t) {
       Vec ray = forward_ + right_ * (2 * x / extent - 1) + up_ * (1 - 2 * y / extent);
       const auto& mask = masks[int(y) / (extent / grid) * grid + int(x) / (extent / grid)];
       if (multi_) return antialias(shader, ray, mask);

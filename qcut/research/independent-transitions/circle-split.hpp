@@ -34,26 +34,47 @@ class CircleSplit {
   AEInputs inputs_;
   std::vector<std::uint8_t> matte_, scratch_;
 
+  float blurRadius_ = 0;
+
+  // Rotation preserves distance in pixels. Include two extra pixels for
+  // quantized UVs and the full bilinear footprint of the rotated sample.
+  float blurRadius() {
+    if (blurRadius_ > 0) return blurRadius_;
+    float squared = 0;
+    for (std::size_t y = 0; y < image_.height; ++y) {
+      const float dy = y + 0.5f - image_.height * 0.5f;
+      for (std::size_t x = 0; x < image_.width; ++x) {
+        if (!matte_[y * image_.width + x]) continue;
+        const float dx = x + 0.5f - image_.width * 0.5f;
+        squared = std::max(squared, dx * dx + dy * dy);
+      }
+    }
+    blurRadius_ = std::sqrt(squared) + 2;
+    return blurRadius_;
+  }
+
   void draw(Output out, CircleLayer layer, float degrees, bool first) const {
     const float w = image_.width, h = image_.height;
     const ae::Rotation rotation(degrees);
-    for (std::size_t y = 0; y < image_.height; ++y) {
-      for (std::size_t x = 0; x < image_.width; ++x) {
-        const auto i = y * image_.width + x;
-        const float px = x + 0.5f, py = y + 0.5f;
-        Color color{};
-        if (layer.masked) {
-          if (!matte_[i]) continue;
-          const auto uv = rotation.inverse(image_, px, py);
-          if (!uv.inside()) continue;
-          color = ae::applyMatte(ae::quantize(ae::texture(image_, scratch_, uv)), matte_[i]);
-        } else {
-          color = ae::texture(image_, scratch_, {ae::mirror(px / w - layer.offset), py / h});
+    ae::parallelRows<16384, 4096>(image_, [&](std::size_t begin, std::size_t end) {
+      for (std::size_t y = begin; y < end; ++y) {
+        for (std::size_t x = 0; x < image_.width; ++x) {
+          const auto i = y * image_.width + x;
+          const float px = x + 0.5f, py = y + 0.5f;
+          Color color{};
+          if (layer.masked) {
+            if (!matte_[i]) continue;
+            const auto uv = rotation.inverse(image_, px, py);
+            if (!uv.inside()) continue;
+            color = ae::applyMatte(ae::quantize(ae::texture(image_, scratch_, uv)), matte_[i]);
+          } else {
+            color = ae::texture(image_, scratch_, {ae::mirror(px / w - layer.offset), py / h});
+          }
+          if (!first) color = ae::straightMix(readColor(out, 4 * i), ae::quantize(color));
+          storeColor(out, 4 * i, color);
         }
-        if (!first) color = ae::straightMix(readColor(out, 4 * i), ae::quantize(color));
-        storeColor(out, 4 * i, color);
       }
-    }
+    });
   }
 
  public:
@@ -76,7 +97,7 @@ class CircleSplit {
     bool first = true;
     for (const auto& layer : stack.visible()) {
       const auto source = layer.inputB ? b : a;
-      if (layer.masked) ae::angular(image_, source, scratch_, p.radial);
+      if (layer.masked) ae::angular(image_, source, scratch_, p.radial, blurRadius());
       else ae::horizontal(image_, source, scratch_, int(p.gaussian));
       draw(out, layer, p.spin, first);
       first = false;
