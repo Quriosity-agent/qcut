@@ -445,6 +445,17 @@ describe.skipIf(!existsSync(ffmpeg))(
 			});
 			expect(getExportJobStatus("export_limited-range")).toMatchObject({
 				duration: RANGE.end - RANGE.start,
+				plannedDuration: RANGE.end - RANGE.start,
+				artifact: {
+					width: WIDTH,
+					height: HEIGHT,
+					fps: FPS,
+					rotation: 0,
+					frameCount: (RANGE.end - RANGE.start) * FPS,
+					videoStart: 0,
+					videoDuration: RANGE.end - RANGE.start,
+					audioStreamCount: 1,
+				},
 				range: { startTime: RANGE.start, endTime: RANGE.end },
 				audioValidation: { status: "passed" },
 			});
