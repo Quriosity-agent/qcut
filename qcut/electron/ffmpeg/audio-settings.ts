@@ -1,3 +1,4 @@
+import type { ClipLowCutSettings } from "../types/clip-low-cut.js";
 export type AudioKeyframeProperty =
 	| "volumeDb"
 	| "fadeIn"
@@ -31,6 +32,7 @@ export interface AudioSettings {
 	fadeIn: number;
 	fadeOut: number;
 	channelMode?: AudioChannelMode;
+	repair?: ClipLowCutSettings;
 	panEnabled: boolean;
 	pan: number;
 	loudness: {
