@@ -59,14 +59,15 @@ class Compute {
                                   MTLFunctionConstantValues* values = nil,
                                   MTLPixelFormat depth = MTLPixelFormatInvalid,
                                   unsigned samples = 1,
-                                  MetalBlend blend = MetalBlend::Replace) const {
+                                  MetalBlend blend = MetalBlend::Replace,
+                                  MTLPixelFormat color = MTLPixelFormatRGBA8Unorm) const {
     if (!library_) return nil;
     auto desc = [MTLRenderPipelineDescriptor new];
     desc.vertexFunction = [library_ newFunctionWithName:vertex];
     desc.fragmentFunction = values
         ? [library_ newFunctionWithName:fragment constantValues:values error:nullptr]
         : [library_ newFunctionWithName:fragment];
-    desc.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
+    desc.colorAttachments[0].pixelFormat = color;
     desc.depthAttachmentPixelFormat = depth;
     desc.rasterSampleCount = samples;
     if (blend != MetalBlend::Replace) {
