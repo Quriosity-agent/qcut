@@ -3,6 +3,7 @@
 #include "ae-drop-shadow.hpp"
 #include "ae-peel-mesh.hpp"
 #include "ae-triangle.hpp"
+#include "sequence-pipeline.hpp"
 
 namespace qcut::transitions {
 
@@ -138,7 +139,7 @@ class Peel {
       const float v = .5f + (interpolate(&Vertex::v) - .5f) * extent / image.height;
       // The bottom edge stays clamped unless the horizontal tile also wraps.
       const bool wrap = u < .01f || u > .99f || v < .01f;
-      const auto color = ae::texture(image, src, {u - std::floor(u), wrap ? v - std::floor(v) : v});
+      const auto color = sequence::sample(image, src, {u - std::floor(u), wrap ? v - std::floor(v) : v});
       const Vector position{interpolate(&Vertex::x), interpolate(&Vertex::y), interpolate(&Vertex::z)};
       const Vector normal{interpolate(&Vertex::nx), interpolate(&Vertex::ny), interpolate(&Vertex::nz)};
       const auto lit = Lighting(position, normal).apply(color, std::min(1.f, float(2 * progress)));
@@ -175,7 +176,7 @@ class Peel {
       auto color = readColor(out, offset);
       if (sheet_[offset + 3] < 255) {
         const float u = x / image.width + delta, v = y / image.height - delta;
-        const float mask = ae::texture(shadowMask_.size, shadowMask_.pixels, {u, v})[0] / 255;
+        const float mask = sequence::sample(shadowMask_.size, shadowMask_.pixels, {u, v})[0] / 255;
         color[3] = std::lerp(float(sheet_[offset + 3]), color[3], mask);
       }
       return ae::normal(readColor(b, offset), ae::quantize(color));
