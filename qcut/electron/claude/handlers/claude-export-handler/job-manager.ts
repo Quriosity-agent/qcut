@@ -76,6 +76,10 @@ export function updateJobProgress({
 		job.estimatedTimeRemaining = estimatedTimeRemaining;
 
 		if (normalized >= 1) {
+			const count = job.artifact?.frameCount ?? job.totalFrames;
+			job.totalFrames = count;
+			job.currentFrame = count;
+			job.estimatedTimeRemaining = 0;
 			job.status = EXPORT_JOB_STATUS.completed;
 			job.completedAt = Date.now();
 		} else {
