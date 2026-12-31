@@ -494,6 +494,21 @@ describe("native composition frame preview", () => {
 		expect(result.current.url).toBe("blob:composition-preview");
 	});
 
+	it("retires the old picture before debounce and selects the containing frame", async () => {
+		const props = hookProps();
+		const { result, rerender } = renderHook(
+			({ currentTime }) =>
+				useNativeCompositionFramePreview({ ...props, currentTime }),
+			{ initialProps: { currentTime: 0.4 } }
+		);
+		await waitFor(() => expect(result.current.status).toBe("ready"));
+		rerender({ currentTime: 1.05 });
+		expect(result.current.status).toBe("rendering");
+		expect(result.current.url).toBeUndefined();
+		await waitFor(() => expect(result.current.status).toBe("ready"));
+		expect(result.current.timelineTime).toBeCloseTo(31 / 30, 8);
+	});
+
 	it("omits distant clips before extraction while preserving layer order", async () => {
 		const props = hookProps();
 		props.tracks[0].elements = Array.from({ length: 600 }, (_, index) =>
