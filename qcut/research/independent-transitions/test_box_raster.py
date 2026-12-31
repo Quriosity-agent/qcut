@@ -210,6 +210,20 @@ void verifyGPU() {
       assert(actual == direct);
     }
   }
+  {
+    camera::ScatterStream stream(27);
+    CameraEffect fall(129, 73, "camera-flash-fall", 48, 27);
+    for (int frame : {18, 6, 18}) {
+      const double p = frame / 48.;
+      const auto exposure = camera::flashExposure(std::round(p * 1e6) * .002,
+                                                   stream.at(2 * frame - 1));
+      const auto boxes = camera::flashBoxes(std::round(p * 1e6) * .002, exposure);
+      assert(!raster.render(image, a, b, direct, {boxes.data(), 1}, BoxRaster::Material::Flash));
+      assert(raster.render(image, a, b, direct, boxes, BoxRaster::Material::Flash));
+      fall.render(a, b, actual, p);
+      assert(actual == direct);
+    }
+  }
   assert(!raster.render(image, a, b, direct, {}, BoxRaster::Material::Tiles));
   std::array<BoxInstance, 43> tooMany;
   assert(!raster.render(image, a, b, direct, tooMany, BoxRaster::Material::Tiles));
@@ -276,6 +290,12 @@ void verifyGPU() {
 #endif
 
 int main() {
+  const auto early = camera::flashExposure(250, .5f);
+  const auto late = camera::flashExposure(500, .75f);
+  assert(std::abs(early.gain - 1.06249375f) < 1e-6f);
+  assert(std::abs(early.grain - .199988f) < 1e-6f);
+  assert(late.gain == 1 && late.grain == .8f && late.scratches == .6f);
+  assert(early.time == .5f && late.time == .75f);
   assert(std::abs(camera::scriptTween(0, 200, 100, 2, 0) - .02079) < 1e-9);
   assert(std::abs(camera::scriptTween(500, 200, 1000, 0, 199) - .2998) < 1e-9);
   assert(camera::scriptTween(1200, 200, 1000, 0, 199) == 1);
@@ -301,13 +321,13 @@ int main() {
   CameraEffect collapse(129, 73, "camera-collapse", 48), voxel(129, 73, "camera-voxel", 48);
   frames(collapse);
   frames(voxel);
-  for (const auto id : {"camera-spring", "camera-panel-slice", "camera-tunnel"}) {
+  for (const auto id : {"camera-spring", "camera-panel-slice", "camera-tunnel", "camera-flash-fall"}) {
     CameraEffect grid(129, 73, id, 48);
     frames(grid);
   }
 #if defined(FAKE_GPU)
   // Endpoints and frames with translucent input never reach the opaque pipeline.
-  assert(depth::attempts == 33);
+  assert(depth::attempts == 36);
 #endif
 }
 """
@@ -332,7 +352,7 @@ class BoxRasterTests(unittest.TestCase):
             if metal and run.returncode == 77:
                 self.skipTest("Shared Metal textures unavailable")
             run.check_returncode()
-            self.assertEqual(len(run.stdout), 22 * 129 * 73 * 4)
+            self.assertEqual(len(run.stdout), 24 * 129 * 73 * 4)
             return run.stdout
 
     def test_clocks_seek_and_failed_gpu(self):
