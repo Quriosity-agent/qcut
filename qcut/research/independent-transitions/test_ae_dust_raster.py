@@ -27,7 +27,8 @@ struct Axis {
 
   float middle() const { return float((low + high + 2 * beside) / 512); }
   float size() const { return float((high - low) / 256.); }
-  bool covers(int pixel) const { return low <= center(pixel) && center(pixel) < high; }
+  bool coversColumn(int x) const { return low <= center(x) && center(x) < high; }
+  bool coversRow(int y) const { return low < center(y) && center(y) <= high; }
   // From 0 at the low corner to 1 at the high one.
   double place(int pixel) const { return double(center(pixel) - low) / (high - low); }
   void check() const {
@@ -68,7 +69,7 @@ bool matches(const Sampler& image, const Paint& paint, Axis x, Axis y, float opa
       image, source, out, cell.columns, cell.rows);
   for (int j = 0; j < h; ++j)
     for (int i = 0; i < w; ++i) {
-      if (!x.covers(i) || !y.covers(j)) {
+      if (!x.coversColumn(i) || !y.coversRow(j)) {
         expected.insert(expected.end(), 4, 0);
         continue;
       }
@@ -86,8 +87,17 @@ bool matches(const Sampler& image, const Paint& paint, Axis x, Axis y, float opa
   return out == expected;
 }
 
-// Controls. A pixel centered on the left or top edge belongs to the sprite, one centered on the
-// right or bottom edge does not. Many of these sprites are narrower than a pixel.
+// Pixel-center ties on horizontal and vertical seams have opposite ownership.
+void sharedEdges() {
+  const Axis first{center(1), center(3)}, second{center(3), center(5)};
+  assert(!first.coversColumn(3) && second.coversColumn(3));
+  assert(first.coversRow(3) && !second.coversRow(3));
+  const Sampler image{7, 7};
+  const Paint flat{231, 135};
+  for (Axis x : {first, second})
+    for (Axis y : {first, second}) assert(matches(image, flat, x, y));
+}
+
 void coveredPixels(const Sampler& image) {
   const Paint flat{231, 135};
   const int right = 256 * image.width, bottom = 256 * image.height;
@@ -142,6 +152,7 @@ void softEdges(const Sampler& image) {
 }
 
 int main() {
+  sharedEdges();
   for (const Sampler& image : {Sampler{24, 14}, Sampler{14, 24}}) {
     coveredPixels(image);
     sourceCoordinates(image);
