@@ -36,9 +36,10 @@ class CircleBokeh {
     const float step = 2.5f - 1.5f * amount / 80;
     const int core = std::ceil(3.14159265f * radius * radius * .8f / step);
     const int edge = std::ceil(6.28318531f * radius / step);
-    for (int j = 0; j < core; ++j) {
+    // The spiral includes the center and one sample on the outer radius.
+    for (int j = 0; j <= core; ++j) {
       const float angle = 2.39996323f * j;
-      const float t = radius * std::sqrt((j + .5f) / core);
+      const float t = j == 0 ? 0 : radius * std::sqrt(float(j) / core);
       taps_.push_back({t * std::cos(angle), t * std::sin(angle), region});
     }
     for (int j = 0; j < edge; ++j) {
