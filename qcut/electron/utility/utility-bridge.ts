@@ -919,12 +919,17 @@ async function handleWindowRequest({
 
 		case "batch-update-elements": {
 			const req = data as unknown as BatchUpdateElementsRequest;
-			return batchUpdateElements(win, req.updates as any);
+			return batchUpdateElements(win, req.updates, req.correlationId);
 		}
 
 		case "batch-delete-elements": {
 			const req = data as unknown as BatchDeleteElementsRequest;
-			return batchDeleteElements(win, req.elements as any, req.ripple);
+			return batchDeleteElements(
+				win,
+				req.elements,
+				req.ripple,
+				req.correlationId
+			);
 		}
 
 		case "arrange-timeline": {
