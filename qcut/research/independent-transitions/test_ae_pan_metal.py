@@ -27,6 +27,30 @@ PROBE = r"""
 using namespace qcut::transitions;
 using namespace qcut::transitions::ae;
 
+bool checkDisplacement(const Sampler& grid) {
+  using Offset = std::array<float, 2>;
+  const auto scale = PrintGrain::displacementScale(grid);
+  std::vector<Offset> field(grid.width * grid.height), next(field.size()), replay(field.size());
+  if (metalConvergenceGrain(grid, std::span(field).first(field.size() - 1), 0)) return false;
+  for (float seed : {0.f, 16.667f, 75.f}) {
+    if (!metalConvergenceGrain(grid, field, seed) ||
+        !metalConvergenceGrain(grid, next, seed + 2) ||
+        !metalConvergenceGrain(grid, replay, seed) || field != replay) return false;
+    for (std::size_t y = 0; y < grid.height; ++y) {
+      for (std::size_t x = 0; x < grid.width; ++x) {
+        const std::size_t i = y * grid.width + x;
+        if (field[i][1] != next[i][0]) return false;
+        const float u = (x + .5f) / grid.width, v = (grid.height - y - .5f) / grid.height;
+        for (int k = 0; k < 2; ++k) {
+          const float expected = PrintGrain::displacement(scale, u, v, seed + 2 * k);
+          if (!std::isfinite(field[i][k]) || std::abs(field[i][k] - expected) > .5f) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
   const Sampler size{65, 37};
@@ -76,6 +100,7 @@ int main() {
   constexpr float power = 2 / .21f;
   if (metalParticleGrain(size, {}, power)) return 37;
   for (const Sampler grid : {Sampler{65, 37}, Sampler{37, 65}, Sampler{1, 1}}) {
+    if (!checkDisplacement(grid)) return 46;
     std::vector<float> noise(grid.width * grid.height), replay(noise.size());
     if (!metalParticleGrain(grid, noise, power) ||
         !metalParticleGrain(grid, replay, power) || noise != replay) return 35;
