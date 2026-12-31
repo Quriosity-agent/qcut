@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { MediaElement, TimelineTrack } from "@/types/timeline";
 import { useStabilizationStore } from "@/stores/stabilization-store";
+import { stabilizedSourceTransform } from "@/lib/stabilization/stabilization-plan";
 import {
 	STABILIZATION_ANALYSIS_VERSION,
 	identityFrameMotion,
@@ -123,8 +124,10 @@ describe("stabilizeExportFrame", () => {
 			drawImage() {},
 		};
 		const getContext = HTMLCanvasElement.prototype.getContext;
-		HTMLCanvasElement.prototype.getContext = function patched() {
-			return fakeContext as never;
+		HTMLCanvasElement.prototype.getContext = function patched(
+			this: HTMLCanvasElement
+		) {
+			return { ...fakeContext, canvas: this } as never;
 		} as never;
 		try {
 			const output = stabilizeExportFrame({
@@ -139,6 +142,12 @@ describe("stabilizeExportFrame", () => {
 			expect(output.height).toBe(36);
 			// Identity motion at the recommended level: only the crop zoom (1/0.9).
 			const zoom = calls.at(-1);
+			expect(stabilizedSourceTransform({ source: output })).toEqual({
+				matrix: zoom,
+				width: 64,
+				height: 36,
+			});
+			expect(stabilizedSourceTransform({ source })).toBeUndefined();
 			expect(zoom?.[0]).toBeCloseTo(1 / 0.9, 5);
 			expect(zoom?.[1]).toBeCloseTo(0, 9);
 		} finally {
