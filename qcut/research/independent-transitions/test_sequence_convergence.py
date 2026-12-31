@@ -1,4 +1,4 @@
-"""Convergence uses all four motion fields on the same 60-frame clock."""
+"""Check each luminance band and the independent composition clock."""
 
 import unittest
 from unittest.mock import patch
@@ -130,6 +130,17 @@ class ConvergenceTests(MediaFixture):
         full = render(41)
         np.testing.assert_array_equal(full[:-1], render(40))
         self.assertFalse(np.array_equal(full[6], render(21)[3]))
+
+    def test_displaced_edges_follow_the_individual_band_clocks(self):
+        self.plates()
+        y, x = np.indices((40, 64))
+        source = np.stack((4 * x, 5 * y, 2 * x + y, np.full_like(x, 255)), axis=-1).astype(np.uint8)
+        frames = self.render_frames(source, source[:, ::-1], preset="seq-unit", n=25)
+
+        # Opposing ramps distinguish which side owns each moving edge.
+        self.assertLess(int(frames[8, 33, 60, 1]), 60)
+        self.assertLess(int(frames[12, 24, 26, 1]), 110)
+        self.assertGreater(int(frames[14, 21, 0, 0]), 200)
 
     def test_luminance_band_spread(self):
         self.plates()
