@@ -2,7 +2,38 @@
 
 import unittest
 
+from cpp_probe import run_cpp_probe
 from test_ae_media import A, B, MediaFixture, np
+
+
+class HologramSpectrumTests(unittest.TestCase):
+    def test_centered_scan_phase_resolution_and_seek(self):
+        run_cpp_probe(r"""
+#include "hologram-spectrum.hpp"
+#include <cassert>
+using namespace qcut::transitions;
+
+int main() {
+  std::vector<std::uint8_t> scan;
+  constexpr float phase = float(25 * (1.5 + 1.03 / 30));
+  const Sampler wide(256, 144), tall(180, 320);
+  hologram::spectrum(wide, phase, scan);
+  assert(scan.size() == 256 * 144);
+  // These scalar samples straddle the center-rotation and hash rounding boundaries.
+  assert(scan[127 * 256 + 166] == 121 && scan[127 * 256 + 169] == 122);
+  assert(scan[102 * 256 + 41] == 115);
+  const auto before = scan;
+  hologram::spectrum(wide, phase + 1, scan);
+  assert(scan != before);
+  hologram::spectrum(tall, float(25 * (1.5 + 2.03 / 30)), scan);
+  assert(scan.size() == 180 * 320);
+  assert(scan[18 * 180 + 54] == 123 && scan[8 * 180 + 176] == 142);
+  hologram::spectrum(Sampler(1, 1), 0, scan);
+  assert(scan.size() == 1);
+  hologram::spectrum(wide, phase, scan);
+  assert(scan == before);
+}
+""")
 
 
 @unittest.skipIf(np is None, "Requires NumPy and Pillow")
