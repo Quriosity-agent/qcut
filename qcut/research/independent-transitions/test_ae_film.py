@@ -96,7 +96,7 @@ class FilmTests(MediaFixture):
             line = frame[:, 16, 0] if vertical else frame[16, :, 0]
             np.testing.assert_allclose(line[8:18], expected, atol=1)
 
-    def test_legacy_film_composition_trim_is_versioned(self):
+    def test_legacy_composition_trim_is_versioned(self):
         from PIL import Image
 
         # The last node switches on at 1.25 s. The ten microsecond trim places
@@ -107,13 +107,13 @@ class FilmTests(MediaFixture):
         graph[-1]["start"] = 1.25
         version = "078e7d146770d27b34055c56ae547eea"
 
-        def sample(name, digest, trim):
+        def sample(name, digest, trim, seconds=2, tick=10):
             folder = self.root / "123" / digest / "AmazingFeature" / "resource" / "seq" / "test"
             folder.mkdir(parents=True, exist_ok=True)
             Image.new("RGBA", (2, 2), (255, 0, 0, 255)).save(folder / "00.png")
-            self.recipe.update(id=name, packageHash=digest, graph=graph, seconds=2, trim=trim)
+            self.recipe.update(id=name, packageHash=digest, graph=graph, seconds=seconds, trim=trim)
             self.build(replace=True)
-            return self.render(preset=name, n=16)[10]
+            return self.render(preset=name, n=16)[tick]
 
         film = "ae-sliding-film"
         trimmed = sample(film, version, 1e-5)
@@ -122,6 +122,18 @@ class FilmTests(MediaFixture):
         self.assertEqual(sample(film, version, 0), trimmed)
         self.assertEqual(sample(film, "a" * 32, 0), untrimmed)
         self.assertEqual(sample(film, version, .01), trimmed)
+
+        # Liquid instead reaches its exact midpoint at tick 8/16.
+        graph[-1]["start"] = .62
+        liquid = "ae-liquid"
+        version = "4f3d7423079853528cb5b026ec8badc2"
+        exact = sample("ae-unit", version, 0, 1.24, 8)
+        early = sample("ae-unit", version, 1e-5, 1.24, 8)
+        self.assertNotEqual(exact, early)
+        self.assertEqual(sample(liquid, version, 1e-5, 1.24, 8), exact)
+        self.assertEqual(sample(liquid, version, 0, 1.24, 8), exact)
+        self.assertEqual(sample(liquid, "a" * 32, 1e-5, 1.24, 8), early)
+        self.assertEqual(sample(liquid, version, .01, 1.24, 8), early)
 
     def test_invalid_film_options(self):
         for node in (dict(op="window", parentScale=-1), dict(op="window", bridgeAtStop=1),
