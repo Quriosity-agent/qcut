@@ -1,12 +1,16 @@
 ---
-version: "2026.12.31.1"
-date: "2026-12-30"
+version: "2026.12.31.2"
+date: "2026-12-31"
 channel: "stable"
 ---
 
-# QCut v2026.12.31.1
+# QCut v2026.12.31.2
 
-### Fixed
+### Added
 
-- On Mac, 16 standard transitions now use the matching Transition Lab renderer at their default settings. Preview and export keep custom settings when you edit a preset. Three presets need Metal support and three need locally installed media. (#577)
-- Page turns, dissolves and animated masks now follow the reference timing more closely. Improved antialiasing reduces bright edges on translucent cards. QCut refreshes affected cached previews automatically. (#577)
+- Browse sticker thumbnails in Sticker Lab with authorized access. Select a sticker to download its files, verify them and reuse the cached copy on later visits.
+
+### Improved
+
+- The editor and CLI can reuse a portrait worker between compatible effects after resetting its tracking state. Face tracking now reports startup and frame processing separately.
+- Sticker Lab discards pending imports when access is lost and announces download progress to screen readers.
