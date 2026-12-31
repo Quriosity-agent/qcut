@@ -604,7 +604,11 @@ export async function startExportJob({
 				`Found ${mediaOverlays.length} media overlay(s) to draw over the joined picture`
 			);
 		}
-		const videoTransitions = collectVideoTransitions({ timeline, segments });
+		const videoTransitions = collectVideoTransitions({
+			timeline,
+			segments,
+			exportFps: settings.fps,
+		});
 		if (videoTransitions.length > 0) {
 			claudeLog.info(
 				HANDLER_NAME,

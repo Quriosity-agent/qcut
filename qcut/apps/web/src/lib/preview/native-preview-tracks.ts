@@ -1,28 +1,33 @@
 import { getTimelineElementEndTime } from "@/lib/timeline";
-import { desktopPreviewIdentity } from "@/lib/transitions/jianying-timeline-preview";
+import { desktopOwnsTransitionPreview } from "@/lib/transitions/jianying-timeline-preview";
+import type { MediaItem } from "@/stores/media/media-store-types";
 import type { TimelineTrack } from "@/types/timeline";
 
 export function selectNativePreviewTracks({
 	tracks,
+	mediaItems = [],
 	timelineTime,
 	fps,
 }: {
 	tracks: TimelineTrack[];
+	mediaItems?: readonly MediaItem[];
 	timelineTime: number;
 	fps: number;
 }): TimelineTrack[] {
 	if (!Number.isFinite(timelineTime) || !Number.isFinite(fps) || fps <= 0)
 		return tracks;
+	const mediaById = new Map(mediaItems.map((item) => [item.id, item]));
 	return tracks.map((track) => {
 		// Desktop overlays own their cut. Feeding it to xfade would render a
 		// second effect, even when seeking to a frame far outside the cut.
-		const transitions = track.transitions?.some((transition) =>
-			desktopPreviewIdentity(transition)
-		)
-			? track.transitions.filter(
-					(transition) => !desktopPreviewIdentity(transition)
-				)
-			: track.transitions;
+		const baseTransitions = track.transitions?.filter(
+			(transition) =>
+				!desktopOwnsTransitionPreview({ track, transition, fps, mediaById })
+		);
+		const transitions =
+			baseTransitions?.length === track.transitions?.length
+				? track.transitions
+				: baseTransitions;
 		const keepTransitionChain = (transitions?.length ?? 0) > 0;
 		return {
 			...track,

@@ -1,7 +1,12 @@
-import { act, render } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	INDEPENDENT_TRANSITIONS,
+	syncRendererMediaPresets,
+} from "../../../../../../../../../electron/native-pipeline/transitions/independent-presets";
 import { TransitionPreview } from "../transition-preview";
 import { getTransitionPresetById } from "../transition-presets";
+import { clearJianyingTransitionPreviewMemoryCacheForTest } from "../use-jianying-transition-preview";
 
 function requirePreset({ presetId }: { presetId: string }) {
 	const preset = getTransitionPresetById({ presetId });
@@ -17,6 +22,9 @@ const zoomBlur = requirePreset({ presetId: "zoom-blur" });
 const pixelCollapse = requirePreset({ presetId: "pixel-collapse" });
 const pageFlipLeft = requirePreset({ presetId: "page-flip-left" });
 const inkBleed = requirePreset({ presetId: "ink-bleed" });
+const originalNativeIds = INDEPENDENT_TRANSITIONS.map(
+	({ nativeId }) => nativeId
+);
 
 let nextRafId: number;
 let rafCallbacks: Map<number, FrameRequestCallback>;
@@ -71,7 +79,104 @@ describe("TransitionPreview", () => {
 	});
 
 	afterEach(() => {
+		syncRendererMediaPresets({ nativeIds: originalNativeIds });
+		clearJianyingTransitionPreviewMemoryCacheForTest();
 		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		{ standard: "move-left", local: "jianying-local-6726711499676455435" },
+		{ standard: "move-right", local: "jianying-local-6726711296063967748" },
+		{ standard: "page-flip", local: "jianying-local-6747979085894390279" },
+		{ standard: "fold-unfold", local: "jianying-local-7545797328058338586" },
+		{ standard: "circle-expand", local: "jianying-local-6724850215364334083" },
+		{ standard: "zoom-blur", local: "jianying-local-7631878526341319979" },
+		{ standard: "radial-burst", local: "jianying-local-radial" },
+		{ standard: "blinds-sweep", local: "jianying-local-blinds" },
+	])("reuses the lab preview for the $standard card on Mac", async ({
+		standard,
+		local,
+	}) => {
+		syncRendererMediaPresets({ nativeIds: [local] });
+		const lab = requirePreset({ presetId: local });
+		const preset = requirePreset({ presetId: standard });
+		expect(preset.localizedName).toBe(lab.localizedName);
+		const previewUrl = `app://jianying-transition-preview/${standard}.mp4`;
+		const preview = vi.fn(async () => ({
+			presetId: local,
+			packageHash: lab.packageHash,
+			previewUrl,
+			posterTime: 1,
+			duration: 2,
+			cached: false,
+		}));
+		vi.stubGlobal("IntersectionObserver", undefined);
+		vi.stubGlobal("electronAPI", {
+			platform: "darwin",
+			jianyingTransitions: { preview },
+		});
+		vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+		const { container } = render(
+			<>
+				<TransitionPreview preset={preset} isPlaying={false} />
+				<TransitionPreview preset={lab} isPlaying={false} />
+			</>
+		);
+		await waitFor(() =>
+			expect(container.querySelectorAll("video")).toHaveLength(2)
+		);
+		expect(preview).toHaveBeenCalledTimes(1);
+		expect(preview).toHaveBeenCalledWith({ presetId: local });
+		expect(
+			Array.from(container.querySelectorAll("video"), (video) =>
+				video.getAttribute("src")
+			)
+		).toEqual([previewUrl, previewUrl]);
+	});
+
+	it.each([
+		{
+			reason: "missing media",
+			preset: requirePreset({ presetId: "blinds-sweep" }),
+		},
+		{
+			reason: "custom tuning",
+			preset: {
+				...requirePreset({ presetId: "fold-unfold" }),
+				tuning: { intensity: 0.7 },
+			},
+		},
+	])("keeps the CSS preview on Mac for $reason", ({ preset }) => {
+		syncRendererMediaPresets({ nativeIds: [] });
+		const preview = vi.fn();
+		vi.stubGlobal("IntersectionObserver", undefined);
+		vi.stubGlobal("electronAPI", {
+			platform: "darwin",
+			jianyingTransitions: { preview },
+		});
+		const { container } = render(
+			<TransitionPreview preset={preset} isPlaying={false} />
+		);
+		expect(preview).not.toHaveBeenCalled();
+		expect(container.querySelectorAll("img")).toHaveLength(2);
+	});
+
+	it("keeps ordinary thumbnails on the web and on desktops without a packaged host", () => {
+		const preset = requirePreset({ presetId: "page-flip" });
+		const preview = vi.fn();
+		vi.stubGlobal("electronAPI", {
+			platform: "win32",
+			jianyingTransitions: { preview },
+		});
+		const { container, rerender } = render(
+			<TransitionPreview preset={preset} isPlaying={false} />
+		);
+		expect(container.querySelectorAll("img")).toHaveLength(2);
+		vi.stubGlobal("electronAPI", undefined);
+		rerender(<TransitionPreview preset={preset} isPlaying={false} />);
+		expect(preview).not.toHaveBeenCalled();
+		expect(container.querySelectorAll("img")).toHaveLength(2);
 	});
 
 	it("renders fallback preview art when no sources are provided", () => {

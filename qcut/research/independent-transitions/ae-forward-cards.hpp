@@ -12,7 +12,7 @@ class ForwardCards {
   AEInputs inputs_;
   double step_;
   const MotionPath<2> retreat_{{0, -2667}, {0, -2667}, {0, 540}, {0, 540}};
-  std::vector<std::uint8_t> composite_;
+  std::vector<std::uint8_t> composite_, retained_;
   const MotionPath<2> orbit_{{540, 1000}, {-5.596985, 994.71079},
                              {-6.090637, 277.04213}, {540, 273}};
   static constexpr float focal = 5333.33333f;
@@ -29,7 +29,7 @@ class ForwardCards {
         base = quantize(normal(base, {alpha, alpha, alpha, alpha}));
       }
       if (scale == 0 || !uv(scale).inside()) return base;
-      return quantize(normal(base, quantize(texture(image, src, uv(scale)))));
+      return quantize(normal(base, samplePlate(image, src, uv(scale))));
     }
   };
 
@@ -55,8 +55,10 @@ class ForwardCards {
     const float z = 1 + 273 * (1 - push) / focal;
     const Card last{w, h, (.35f + .65f * push) / z, (.38f + .67f * push) / z};
 
-    // At the cut, the outgoing pass remains under the new card for one frame.
-    const double movingTime = t == 1 ? t - 2 * step_ : t;
+    // At the cut, the target still holds the finished previous frame. The new card is drawn on
+    // top of it, so the outgoing edges go through FXAA a second time.
+    const bool cut = t == 1;
+    const double movingTime = cut ? t - 2 * step_ : t;
     const float turn = ease.sample(std::clamp((movingTime - .266667) / .733333, 0., 1.));
     const auto [center, depth] = orbit_.sample(turn);
     const float offset = (center - 540) * w / 1080;
@@ -67,11 +69,9 @@ class ForwardCards {
                                0, focal * w / 1080);
     const Card moving{w, h, .15f - .50f * turn, .18f - .56f * turn};
 
-    parallelPass(image_, composite_, [&](float x, float y, std::size_t) {
-      x -= w * .5f;
-      y -= h * .5f;
+    const bool foreground = t < 23./30;
+    const auto outgoing = [&](float x, float y) {
       Color color{};
-      const bool foreground = t < 23./30;
       if (t <= 1 && !foreground) color = first.paint(image_, a, color, x, y);
       if (movingTime >= 8./30 && movingTime < 1) {
         // The parent faces away from the camera. Undo its roll and Y reflection
@@ -82,6 +82,19 @@ class ForwardCards {
                             v * depthScale - s * offset, px, py))
           color = moving.paint(image_, b, color, px, py);
       }
+      return color;
+    };
+    if (cut) {
+      parallelPass(image_, composite_, [&](float x, float y, std::size_t) {
+        return outgoing(x - w * .5f, y - h * .5f);
+      });
+      retained_.resize(composite_.size());
+      fxaa(image_, composite_, retained_);
+    }
+    parallelPass(image_, composite_, [&](float x, float y, std::size_t index) {
+      x -= w * .5f;
+      y -= h * .5f;
+      Color color = cut ? readColor(retained_, index) : outgoing(x, y);
       if (t >= 1) color = last.paint(image_, b, color, x, y);
       if (foreground) color = first.paint(image_, a, color, x, y);
       return color;
@@ -92,9 +105,11 @@ class ForwardCards {
       return;
     }
     fxaa(image_, composite_, out);
+    // FXAA is an adjustment layer, so its opacity interpolates straight RGB, not premultiplied.
     if (opacity < 1) {
       parallelPass(image_, out, [&](float, float, std::size_t index) {
-        return mixColor(readColor(composite_, index), readColor(out, index), opacity);
+        return composite(readColor(composite_, index), readColor(out, index), opacity,
+                         BlendMode::Interpolate);
       });
     }
   }

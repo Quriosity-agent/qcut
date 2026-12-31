@@ -15,6 +15,72 @@ PROBE = r"""
 using namespace qcut::transitions;
 using Frame = std::vector<std::uint8_t>;
 
+// At the cut the new card lands on the finished previous frame, so the old rim is smoothed twice.
+static void checkCut() {
+  constexpr int width = 256, height = 144;
+  Frame a(width * height * 4), b(a.size()), out(a.size());
+  for (std::size_t i = 0; i < a.size(); i += 4) {
+    storeColor(a, i, {180, 20, 0, 255});
+    storeColor(b, i, {0, 20, 200, 255});
+  }
+  ae::ForwardCards cards(width, height, 1. / 36);
+  const auto render = [&](int tick) { cards.render(a, b, out, tick / 36.); };
+  const auto at = [&](int x, int y) { return readColor(out, (y * width + x) * 4); };
+
+  render(18);
+  const Frame cut = out;
+  constexpr float rim[] = {113, 127, 169, 170, 237};
+  for (int i = 0; i < 5; ++i) {
+    const Color expected{rim[i], rim[i], rim[i], rim[i]};
+    assert(at(78 + i, 96) == expected);
+  }
+
+  // The previous frame is redrawn from the current inputs, never kept from an earlier call.
+  const Frame clear(a.size());
+  cards.render(clear, clear, out, .5);
+  assert(out == clear);
+  for (const int tick : {18, 17, 18, 21, 18}) {
+    render(tick);
+    assert(tick != 18 || out == cut);
+  }
+
+  // B alternates 100 and 101. The first four columns blend to between 100.46875 and 100.5:
+  // the texture unit stores 101, plain rounding stores 100. The last two agree either way.
+  for (std::size_t i = 0; i < b.size(); i += 4) {
+    const float value = i / 4 % 2 ? 101 : 100;
+    storeColor(b, i, {value, value, value, 255});
+  }
+  render(21);
+  const auto gray = [](float value) { return Color{value, value, value, 255}; };
+  for (const int x : {76, 82, 139, 196}) assert(at(x, 72) == gray(101));
+  assert(at(100, 72) == gray(101) && at(128, 72) == gray(100));
+}
+
+// Below full opacity the FXAA adjustment layer interpolates alpha and straight RGB separately.
+static void checkRim() {
+  constexpr int width = 256, height = 144;
+  Frame a(width * height * 4), b(a.size()), out(a.size());
+  for (std::size_t i = 0; i < a.size(); i += 4) {
+    storeColor(a, i, {180, 20, 0, 255});
+    storeColor(b, i, {0, 20, 200, 255});
+  }
+  ae::ForwardCards cards(width, height, 1. / 36);
+  cards.render(a, b, out, 8 / 36.);
+  const auto at = [&](int x, int y) { return readColor(out, (y * width + x) * 4); };
+  const auto white = [](float rgb, float alpha) { return Color{rgb, rgb, rgb, alpha}; };
+
+  // Either mix gives these: a clear pixel, the opaque white rim, and an opaque picture edge.
+  const Color picture{184, 31, 12, 255};
+  assert(at(87, 78) == white(0, 0));
+  assert(at(89, 78) == white(251, 251));
+  assert(at(92, 78) == picture);
+
+  // On clear pixels outside the rim, FXAA leaves white at alpha 116 and 91. Opacity 8/9 scales
+  // alpha once and RGB twice: 116 becomes 103.1 and 91.7. A premultiplied mix keeps RGB at 103.
+  assert(at(88, 78) == white(92, 103));
+  assert(at(87, 77) == white(72, 81));
+}
+
 int main() {
   constexpr int width = 320, height = 180, pixels = width * height;
   ae::ForwardCards cards(width, height, 1. / 40);
@@ -54,6 +120,8 @@ int main() {
   std::fill(b.begin(), b.end(), 0);
   cards.render(a, b, out, .4);
   assert(out == a);
+  checkCut();
+  checkRim();
 }
 """
 

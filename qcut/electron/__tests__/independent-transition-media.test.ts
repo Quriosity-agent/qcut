@@ -231,18 +231,110 @@ it("keeps the built-ins and activates only requested, pinned compositions", () =
 	}
 });
 
-it("expires revised camera and spiral previews without flushing unrelated presets", () => {
+it("expires revised host previews without flushing unrelated presets", () => {
 	for (const id of [
 		"window-surround",
 		"camera-crane",
 		"camera-orbit",
 		"spiral-push",
+		"dissolve",
+		"overlay",
+		"stage-open",
+		"move-left",
+		"move-right",
+		"sweep-left",
+		"sweep-right",
+		"sweep-up",
+		"sweep-down",
+		"sweep-up-left",
+		"sweep-up-right",
+		"sweep-down-left",
+		"sweep-down-right",
+		"move-up",
+		"move-down",
+		"spin-ccw",
+		"spin-cw",
+		"zoom-forward",
+		"radial-zoom",
+		"page-turn",
+		"shake-zoom",
+		"circle-mask-in",
+		"book-unfold",
+		"camera-rebuild",
+		"camera-collapse",
+		"camera-voxel",
+		"camera-saw-glitch",
+		"camera-tunnel",
+		"camera-flash-fall",
+		"camera-poly-cube",
+		"camera-panel-slice",
+		"camera-space-collage",
+		"camera-ripple",
+		"camera-pivot",
+		"camera-blinds",
+		"camera-slices",
+		"camera-fly",
+		"camera-steps",
+		"camera-shutters",
+		"soft-memory",
+		"wave-slide-right",
+		"pearl-blur",
+		"sticky-note",
+		"horizontal-lines",
+		"vertical-lines",
+		"glitch",
+		"light-rays",
+		"strong-rays",
+		"lua-grand-disc",
+		"exposure-white",
+		"flash-white",
+		"flash-black",
+		"wave-light",
+		"diagonal-scan",
+		"flash-strips",
 	]) {
 		const key = mediaPreviewKey({ id });
 		expect(key).not.toEqual(id);
 		expect(key).toEqual(mediaPreviewKey({ id }));
 	}
+	for (const id of ["move-left", "move-right"]) {
+		for (const previous of ["raster-seam-v1", "quintic-sampler-v2"]) {
+			expect(mediaPreviewKey({ id })).not.toEqual([id, previous]);
+		}
+	}
+	for (const [id, previous] of [
+		["camera-rebuild", "orbit-depth-v1"],
+		["camera-poly-cube", "prism-light-v1"],
+		["camera-poly-cube", "prism-light-v2"],
+		["camera-saw-glitch", "face-coverage-v1"],
+		["wave-slide-right", "streak-sampling-v1"],
+		["move-up", "motion-pass-v1"],
+		["move-down", "motion-pass-v1"],
+		["move-up", "measured-seam-v1"],
+		["move-down", "measured-seam-v1"],
+	]) {
+		expect(mediaPreviewKey({ id })).not.toEqual([id, previous]);
+	}
+	expect(mediaPreviewKey({ id: "page-turn" })).not.toEqual([
+		"page-turn",
+		"raster-curl-v1",
+	]);
+	expect(mediaPreviewKey({ id: "forward-cards" })).toEqual([
+		"forward-cards",
+		"straight-fxaa-v2",
+	]);
+	expect(mediaPreviewKey({ id: "card-trail" })).toEqual([
+		"card-trail",
+		"tilted-extent-v1",
+	]);
 	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
+	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
+	expect(mediaPreviewKey({ id: "static-flash" })).toBe("static-flash");
+	expect(mediaPreviewKey({ id: "lua-rgb-flash" })).toBe("lua-rgb-flash");
+	expect(mediaPreviewKey({ id: "book-unfold" })).not.toEqual([
+		"book-unfold",
+		"hinge-sampling-v1",
+	]);
 	expect(mediaPreviewKey({ id: undefined })).toBeUndefined();
 });
 
@@ -354,6 +446,56 @@ function writeFixture({
 		Buffer.concat([header, text, meta, frame], length - Number(truncate))
 	);
 }
+
+it.runIf(process.platform === "darwin")(
+	"expires revised plate previews and still observes archive replacement",
+	() => {
+		const root = mkdtempSync(path.join(tmpdir(), "qcut-plate-"));
+		try {
+			vi.stubEnv("QCUT_TRANSITION_MEDIA_ROOT", root);
+			for (const [id, revision] of [
+				["seq-alarm", "filtered-plate-v1"],
+				["seq-ice-crystal", "filtered-plate-v1"],
+				["seq-light-sweep", "filtered-plate-v1"],
+				["seq-paper-drop", "rgba8-q4-texel"],
+				["ae-click", "gaussian-grid-v1"],
+				["ae-memory-slide", "slide-chain-v1"],
+				["seq-snow-glitch", "filtered-plate-v1"],
+				["seq-tv-lines", "filtered-plate-v1"],
+				["seq-film-hold", "filtered-plate-v1"],
+				["ae-rectangle-spread", "rectangle-clock-v1"],
+				["ae-gear-fade", "filtered-composite-v1"],
+				["ae-glitch-scan", "filtered-composite-v1"],
+				["ae-comic-sheet", "filtered-composite-v1"],
+				["ae-instant-camera", "window-path-v1"],
+				["ae-flipping-flash", "window-path-v1"],
+				["ae-trending-stickers", "window-path-v1"],
+				["ae-carousel-click", "window-silhouette-v2"],
+				["ae-swipe-open", "window-extent-v1"],
+				["ae-instant-photo", "photo-shutter-v1"],
+				["ae-dust-dissolve", "particle-raster-v1"],
+				["ae-graffiti-curtain", "split-plate-v1"],
+				["ae-paper-unfold", "split-plate-v1"],
+				["ae-paper-curl", "split-plate-v1"],
+			]) {
+				const preset = MEDIA_CATALOG.find((entry) => entry.id === id);
+				if (!preset) throw new Error(`Missing test plate ${id}`);
+				writeFixture({ root, preset });
+				const key = mediaPreviewKey({ id });
+				expect(key?.slice(0, 2)).toEqual([id, revision]);
+				renameSync(
+					path.join(root, `${id}.qcae`),
+					path.join(root, `${id}.previous`)
+				);
+				writeFixture({ root, preset });
+				expect(mediaPreviewKey({ id })).not.toEqual(key);
+			}
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(root, { recursive: true, force: true });
+		}
+	}
+);
 
 it.runIf(process.platform === "darwin")(
 	"resolves bundled graphs, user plates and an exclusive override in preview and discovery",

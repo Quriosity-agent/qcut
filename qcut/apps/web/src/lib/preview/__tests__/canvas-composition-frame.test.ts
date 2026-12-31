@@ -393,6 +393,34 @@ describe("canvas composition preview", () => {
 		expect(createCanvasCompositionPreviewPlan(input)).toBeNull();
 	});
 
+	it("renders pathless standard cuts on canvas until both desktop inputs are available", () => {
+		const input = fixture();
+		const cut = input.tracks[0].transitions?.[0];
+		if (!cut) throw new Error("Missing cut");
+		cut.presetId = "dissolve";
+		vi.stubGlobal("electronAPI", {
+			platform: "darwin",
+			jianyingTransitions: {
+				timelinePreview: vi.fn(),
+				renderTimeline: vi.fn(),
+			},
+			getPathForFile: () => {
+				throw new Error("No file handle");
+			},
+		});
+		try {
+			input.mediaItems[0].localPath = "/a.mp4";
+			const plan = createCanvasCompositionPreviewPlan(input);
+			expect(plan?.renderIndex.clipTransitions.canvasTransitions).toMatchObject(
+				[{ id: cut.id }]
+			);
+			input.mediaItems[1].localPath = "/b.mp4";
+			expect(createCanvasCompositionPreviewPlan(input)).toBeNull();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("declines native post-processing transitions and excessive canvas sizes", () => {
 		const input = fixture();
 		const transition = input.tracks[0].transitions?.[0];

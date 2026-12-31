@@ -29,12 +29,14 @@ export function buildExportRenderIndex({
 	fps,
 	canvasWidth,
 	canvasHeight,
+	basePreview,
 }: {
 	tracks: readonly TimelineTrack[];
 	mediaItems: readonly MediaItem[];
 	fps: number;
 	canvasWidth: number;
 	canvasHeight: number;
+	basePreview?: boolean;
 }): ExportRenderIndex {
 	const timelineStickerIds = new Set<string>();
 	for (const track of tracks) {
@@ -54,6 +56,7 @@ export function buildExportRenderIndex({
 		fps,
 		canvasWidth,
 		canvasHeight,
+		basePreview,
 	});
 	return { timelineStickerIds, mediaItemsById, clipTransitions };
 }

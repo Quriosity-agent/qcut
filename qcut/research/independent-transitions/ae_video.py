@@ -85,10 +85,14 @@ def _decoder(width: int, height: int, packed: bool | Literal["full-width"]):
         out[:, :, 1] = np.rint(y - 0.392 * u - 0.813 * v).clip(0, 255)
         out[:, :, 2] = np.rint(y + 2.017 * u).clip(0, 255)
         if packed:
-            # The alpha half is decoded as mean RGB. Even nominal grayscale can carry chroma.
-            au, av = (chroma(plane, alpha_uv_x) for plane in planes)
             alpha = (filtered(_sample(luma, alpha_axis)) - 16) * 1.164
-            alpha += ((2.017 - 0.392) * au + (1.596 - 0.813) * av) / 3
+            av = chroma(planes[1], alpha_uv_x)
+            if packed == "full-width":
+                # This layout reads the red channel of the decoded left half.
+                alpha += 1.596 * av
+            else:
+                au = chroma(planes[0], alpha_uv_x)
+                alpha += ((2.017 - 0.392) * au + (1.596 - 0.813) * av) / 3
             out[:, :, 3] = np.rint(alpha).clip(0, 255)
         else:
             out[:, :, 3] = 255

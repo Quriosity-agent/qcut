@@ -17,6 +17,23 @@ class GraphTests(MediaFixture):
         self.recipe.pop("base")
         self.recipe["graph"] = [dict(id="result", op="blend")]
 
+    def test_gaussian_resize_resolves_half_steps_toward_midgray(self):
+        self.recipe["graph"] = [dict(id="blur", op="gaussian-blur", inputs=["A"], amount=.02)]
+        self.build()
+        # A sub-texel radius isolates both RGBA8 camera passes.
+        pixels = np.full((2, 2, 4), (0, 130, 254, 255), np.uint8)
+        pixels[:, 1, :3] += 1
+        result = self.render_frames(pixels, pixels, n=3)[1]
+        self.assertTrue((result == (1, 130, 254, 255)).all())
+
+        ramp = np.full((2, 8, 4), 255, np.uint8)
+        ramp[:, :, :3] = np.repeat([0, 2, 128, 130], 2)[None, :, None]
+        for image in (ramp, ramp.transpose(1, 0, 2)):
+            result = self.render_frames(image, image, n=3)[1]
+            line = result[0, :, 0] if image.shape[0] == 2 else result[:, 0, 0]
+            np.testing.assert_array_equal(line, [0, 1, 2, 34, 97, 128, 129, 130])
+            self.assertTrue((result[:, :, 3] == 255).all())
+
     def test_catalog_graphs_render_with_generated_media(self):
         from ae_video_clock import VideoClock
         from import_ae_media import CATALOG
@@ -37,6 +54,35 @@ class GraphTests(MediaFixture):
                 for width, height in [(16, 9), (9, 16), (4, 3), (5, 2)]:
                     frames = self.render(name, n=5, width=width, height=height)
                     self.assertTrue(any(f != A for f in frames[1:-1]))
+
+    def test_rectangle_spread_remaps_both_mask_and_image_sequences(self):
+        from import_ae_media import CATALOG
+
+        self.recipe = next(r for r in json.loads(CATALOG.read_text())
+                           if r["id"] == "ae-rectangle-spread")
+        layers = self.recipe["graph"][0]["layers"]
+        self.assertEqual([layer["span"] for layer in layers], [202 / 30] * 4)
+        for legacy in (False, True):
+            if legacy:
+                for layer in layers:
+                    layer.pop("span")
+            with self.subTest(legacy=legacy):
+                self.check_rectangle_clock()
+
+    def check_rectangle_clock(self):
+        # A black plate reveals the matte index. Opaque blue reveals the image index.
+        for mask in (True, False):
+            plates = [np.full((9, 16, 4), (0, 0, 0, i) if mask else (i, 0, 255, 255), np.uint8)
+                      for i in range(40)]
+            with patch("import_ae_media.media_frames", return_value=plates):
+                self.build(replace=True)
+            for h, w in ((9, 16), (16, 9)):
+                left = np.full((h, w, 4), (0, 0, 0, 255), np.uint8)
+                right = np.full_like(left, (255, 0, 0, 255))
+                for n, indices, expected in ((42, [31], [30]), (80, [7, 19, 53], [3, 10, 27])):
+                    with self.subTest(mask=mask, size=(w, h), frames=n):
+                        frames = self.render_frames(left, right, preset=self.recipe["id"], n=n)
+                        np.testing.assert_array_equal(frames[indices, h // 2, w // 2, 0], expected)
 
     def test_shared_matte_and_out_of_order_groups(self):
         self.recipe.update(output="final", graph=[
@@ -77,6 +123,23 @@ class GraphTests(MediaFixture):
             (243, 48, 0, 255), (249, 55, 0, 255), (249, 55, 0, 255),
         ])
 
+    def test_upright_plate_ignores_hidden_rgb_and_respects_layer_opacity(self):
+        plate = np.array([[[111, 77, 55, 0], [0, 50, 0, 128], [200, 0, 0, 255]]], np.uint8)
+        cases = [
+            (1, [[90, 20, 100, 255], [45, 60, 50, 255], [200, 0, 0, 255]]),
+            (.5, [[90, 20, 100, 255], [67, 40, 75, 255], [145, 10, 50, 255]]),
+        ]
+        for opacity, expected in cases:
+            self.recipe["graph"] = [dict(id="card", op="layers", base="A", layers=[
+                dict(source="B", fade=[0, 0, .5, .5]),
+                dict(source="image", asset="plate", crop="stretch", fade=[0, 0, opacity, opacity]),
+            ])]
+            with self.subTest(opacity=opacity), patch("import_ae_media.media_frames", return_value=[plate]):
+                self.build(replace=True)
+                a = np.full_like(plate, A)
+                b = np.full_like(plate, B)
+                np.testing.assert_array_equal(self.render_frames(a, b, n=3)[1, 0], expected)
+
     def test_cover_repeats_after_both_positive_and_negative_shifts(self):
         texture = np.zeros((4, 4, 4), np.uint8)
         texture[..., 3] = 255
@@ -90,18 +153,26 @@ class GraphTests(MediaFixture):
         data = np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(3, 4, 4, 4)
         np.testing.assert_array_equal(data[1], np.roll(texture, (1, -1), axis=(0, 1)))
 
-
-    def test_split_uses_red_mask_after_filtering(self):
-        plate = np.array([[
-            [0, 255, 255, 255], [254, 255, 255, 255],
-            [240, 20, 120, 255], [0, 20, 80, 255],
-        ]], np.uint8)
+    def split_pixel(self, texels):
+        plate = np.array([texels], np.uint8)
         self.recipe["graph"] = [dict(id="sheet", op="layers", layers=[
             dict(source="image", asset="sheet", crop="split"),
         ])]
         with patch("import_ae_media.media_frames", return_value=[plate]):
             self.build()
-        self.assertEqual(self.render(width=1, height=1, n=3)[1], (60, 10, 50, 127))
+        return self.render(width=1, height=1, n=3)[1]
+
+    def test_split_uses_red_mask_after_filtering(self):
+        pixel = self.split_pixel([
+            [0, 255, 255, 255], [254, 255, 255, 255],
+            [240, 20, 120, 255], [0, 20, 80, 255],
+        ])
+        self.assertEqual(pixel, (60, 10, 50, 127))
+
+    def test_split_rounds_premultiplied_rgb_at_output(self):
+        # Values just below half a byte must not inherit the texture rounding bias.
+        pixel = self.split_pixel([[127, 0, 0, 255], [1, 3, 255, 255]])
+        self.assertEqual(pixel, (0, 1, 127, 127))
 
     def test_pin_left_projects_both_axes(self):
         gradient = np.zeros((8, 8, 4), np.uint8)

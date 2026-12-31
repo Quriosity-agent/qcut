@@ -1,9 +1,12 @@
 import {
 	INDEPENDENT_TRANSITIONS,
+	isStandardTransitionAlias,
 	resolveIndependentTimelinePreset,
 } from "../../../../../electron/native-pipeline/transitions/independent-presets";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import {
+	CLIP_TRANSITION_MIN_DURATION_SECONDS,
+	CLIP_TRANSITION_MAX_DURATION_SECONDS,
 	resolveClipTransition,
 	type ClipTransition,
 	type MediaElement,
@@ -17,6 +20,11 @@ import {
 	getMediaSourcePlaybackTime,
 	getMediaTimelineDuration,
 } from "@/lib/video/video-timing";
+
+import {
+	supportsProxySourceTiming,
+	supportsTransitionProxyWindow,
+} from "./video-transition-eligibility";
 
 const LOCAL_PACKAGE_HASH_PATTERN = /^[a-f0-9]{32,64}$/;
 /** Seconds before a jianying-local transition window in which the preview
@@ -70,6 +78,20 @@ export function resolveJianyingTimelinePreviewDimensions({
 	};
 }
 
+function resolveDesktopMediaPath({
+	mediaItem,
+}: {
+	mediaItem: MediaItem;
+}): string | null {
+	try {
+		const nativePath = window.electronAPI?.getPathForFile?.(mediaItem.file);
+		if (nativePath) return nativePath;
+	} catch {
+		return mediaItem.localPath ?? null;
+	}
+	return mediaItem.localPath ?? null;
+}
+
 function buildTimelinePreviewSource({
 	element,
 	mediaItem,
@@ -97,11 +119,7 @@ function buildTimelinePreviewSource({
 			reverse: false,
 		};
 	}
-	if (
-		mediaItem.type !== "video" ||
-		(element.speedKeyframes?.length ?? 0) > 0 ||
-		(element.freezeFrameDuration ?? 0) > 0
-	) {
+	if (mediaItem.type !== "video" || !supportsProxySourceTiming({ element })) {
 		return null;
 	}
 	const sourceAtStart = getMediaSourcePlaybackTime({
@@ -115,7 +133,7 @@ function buildTimelinePreviewSource({
 		fps,
 	});
 	const sourceDuration = Math.abs(sourceAtEnd - sourceAtStart);
-	if (sourceDuration < 1 / Math.max(1, fps)) return null;
+	if (sourceDuration * Math.max(1, fps) < 1 - 1e-8) return null;
 	return {
 		inputPath,
 		kind: "video",
@@ -249,6 +267,15 @@ export function resolveDesktopTransitionWindow({
 	if (!resolved) return null;
 	const frames = Math.round(resolved.transition.duration * previewFps);
 	if (frames < 2) return null;
+	if (
+		isStandardTransitionAlias(transition) &&
+		!supportsTransitionProxyWindow({
+			fromElement: resolved.fromElement,
+			toElement: resolved.toElement,
+			frames,
+		})
+	)
+		return null;
 	const windowStart = resolved.cutTime - Math.floor(frames / 2) / previewFps;
 	const windowEnd = resolved.cutTime + Math.ceil(frames / 2) / previewFps;
 	return {
@@ -262,13 +289,68 @@ export function resolveDesktopTransitionWindow({
 	};
 }
 
+function resolveDesktopInputs({
+	timing,
+	mediaById,
+	resolveMediaPath = resolveDesktopMediaPath,
+}: {
+	timing: NonNullable<ReturnType<typeof resolveDesktopTransitionWindow>>;
+	mediaById: ReadonlyMap<string, MediaItem>;
+	resolveMediaPath?: typeof resolveDesktopMediaPath;
+}) {
+	const { resolved, previewFps, windowStart, windowEnd } = timing;
+	const fromMediaItem = mediaById.get(resolved.fromElement.mediaId);
+	const toMediaItem = mediaById.get(resolved.toElement.mediaId);
+	if (!fromMediaItem || !toMediaItem) return null;
+	const inputAPath = resolveMediaPath({ mediaItem: fromMediaItem });
+	const inputBPath = resolveMediaPath({ mediaItem: toMediaItem });
+	if (!inputAPath || !inputBPath) return null;
+	const inputA = buildTimelinePreviewSource({
+		element: resolved.fromElement,
+		mediaItem: fromMediaItem,
+		inputPath: inputAPath,
+		timelineStart: windowStart - resolved.fromElement.startTime,
+		timelineEnd: resolved.cutTime - resolved.fromElement.startTime,
+		fps: previewFps,
+	});
+	const inputB = buildTimelinePreviewSource({
+		element: resolved.toElement,
+		mediaItem: toMediaItem,
+		inputPath: inputBPath,
+		timelineStart: resolved.cutTime - resolved.toElement.startTime,
+		timelineEnd: windowEnd - resolved.toElement.startTime,
+		fps: previewFps,
+	});
+	if (!inputA || !inputB) return null;
+	return { inputA, inputB, fromMediaItem, toMediaItem };
+}
+
+export function desktopOwnsTransitionPreview({
+	mediaById,
+	track,
+	transition,
+	fps,
+}: {
+	track: TimelineTrack;
+	transition: ClipTransition;
+	fps: number;
+	mediaById: ReadonlyMap<string, MediaItem>;
+}): boolean {
+	if (!isStandardTransitionAlias(transition))
+		return desktopPreviewIdentity(transition) !== null;
+	const timing = resolveDesktopTransitionWindow({ track, transition, fps });
+	return (
+		timing !== null && resolveDesktopInputs({ timing, mediaById }) !== null
+	);
+}
+
 export function resolveJianyingTimelinePreviewCandidate({
 	tracks,
 	mediaItems,
 	currentTime,
 	fps,
 	canvasSize,
-	resolveMediaPath,
+	resolveMediaPath = resolveDesktopMediaPath,
 	prefetchSeconds = DEFAULT_PREFETCH_SECONDS,
 }: {
 	tracks: TimelineTrack[];
@@ -276,7 +358,7 @@ export function resolveJianyingTimelinePreviewCandidate({
 	currentTime: number;
 	fps: number;
 	canvasSize: { width: number; height: number };
-	resolveMediaPath: ({ mediaItem }: { mediaItem: MediaItem }) => string | null;
+	resolveMediaPath?: typeof resolveDesktopMediaPath;
 	prefetchSeconds?: number;
 }): JianyingTimelinePreviewCandidate | null {
 	const mediaById = new Map(
@@ -306,29 +388,13 @@ export function resolveJianyingTimelinePreviewCandidate({
 				windowEnd,
 			});
 			if (distance > prefetchSeconds || distance >= bestDistance) continue;
-			const fromMediaItem = mediaById.get(resolved.fromElement.mediaId);
-			const toMediaItem = mediaById.get(resolved.toElement.mediaId);
-			if (!fromMediaItem || !toMediaItem) continue;
-			const inputAPath = resolveMediaPath({ mediaItem: fromMediaItem });
-			const inputBPath = resolveMediaPath({ mediaItem: toMediaItem });
-			if (!inputAPath || !inputBPath) continue;
-			const inputA = buildTimelinePreviewSource({
-				element: resolved.fromElement,
-				mediaItem: fromMediaItem,
-				inputPath: inputAPath,
-				timelineStart: windowStart - resolved.fromElement.startTime,
-				timelineEnd: resolved.cutTime - resolved.fromElement.startTime,
-				fps: previewFps,
+			const inputs = resolveDesktopInputs({
+				timing,
+				mediaById,
+				resolveMediaPath,
 			});
-			const inputB = buildTimelinePreviewSource({
-				element: resolved.toElement,
-				mediaItem: toMediaItem,
-				inputPath: inputBPath,
-				timelineStart: resolved.cutTime - resolved.toElement.startTime,
-				timelineEnd: windowEnd - resolved.toElement.startTime,
-				fps: previewFps,
-			});
-			if (!inputA || !inputB) continue;
+			if (!inputs) continue;
+			const { inputA, inputB, fromMediaItem, toMediaItem } = inputs;
 			const dimensions = resolveJianyingTimelinePreviewDimensions({
 				...canvasSize,
 				maxDimension: independent ? 1280 : MAX_PROXY_DIMENSION,
@@ -337,7 +403,13 @@ export function resolveJianyingTimelinePreviewCandidate({
 				...identity,
 				inputA,
 				inputB,
-				duration: roundPreviewValue({ value: frames / previewFps }),
+				// At 24 fps the minimum 0.1 s cut rounds to two frames, below the IPC duration floor.
+				duration: roundPreviewValue({
+					value: Math.min(
+						CLIP_TRANSITION_MAX_DURATION_SECONDS,
+						Math.max(CLIP_TRANSITION_MIN_DURATION_SECONDS, frames / previewFps)
+					),
+				}),
 				fps: previewFps,
 				...dimensions,
 			};

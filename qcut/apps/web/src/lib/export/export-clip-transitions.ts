@@ -206,6 +206,7 @@ export function buildExportClipTransitionPlan({
 	canvasWidth,
 	canvasHeight,
 	canvasFilterSupported = detectCanvasFilterSupport(),
+	basePreview = false,
 }: {
 	tracks: readonly TimelineTrack[];
 	mediaItems: readonly MediaItem[];
@@ -213,6 +214,7 @@ export function buildExportClipTransitionPlan({
 	canvasWidth: number;
 	canvasHeight: number;
 	canvasFilterSupported?: boolean;
+	basePreview?: boolean;
 }): ExportClipTransitionPlan {
 	const hasTransitions = tracks.some(
 		(track) => (track.transitions?.length ?? 0) > 0
@@ -230,8 +232,16 @@ export function buildExportClipTransitionPlan({
 		mediaItems: [...mediaItems],
 		fps,
 	});
+	// The preview caller has already excluded cuts that can build a desktop proxy.
 	const { qcutTransitions, jianyingTransitions } = partitionJianyingTransitions(
-		{ transitions: inputs }
+		{
+			transitions: basePreview
+				? inputs.map((input) => ({
+						...input,
+						portableTimingOnly: true as const,
+					}))
+				: inputs,
+		}
 	);
 	const transitionsById = new Map<string, ClipTransition>();
 	for (const track of tracks) {

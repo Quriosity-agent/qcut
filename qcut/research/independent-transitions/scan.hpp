@@ -16,7 +16,19 @@ class Scan {
   Scan(std::size_t width, std::size_t height, std::string_view preset)
       : image_(width, height), glitch_(preset == "glitch"), vertical_(preset == "vertical-lines") {
     if (!supports(preset)) throw std::invalid_argument("Unknown scan preset");
-    if (!glitch_) rates_ = lineRates();
+    if (glitch_) {
+      // The slices are drawn into an upside-down target, where v rises with the rows.
+      rows_.resize(height);
+      textureRows(rows_, width);
+      std::reverse(rows_.begin(), rows_.end());
+    } else if (vertical_) {
+      // One rate per column and triangle of the quad; the second starts at the right edge.
+      rates_ = lineRates(varying(width, height, 1));
+      const auto second = lineRates(varying(width, height, 1, 1, width));
+      rates_.insert(rates_.end(), second.begin(), second.end());
+    } else {
+      rates_ = lineRates(varying(height, width, -1, 1));
+    }
   }
 
   static bool supports(std::string_view preset) {
@@ -33,13 +45,15 @@ class Scan {
     const float t = timeProgress(progress);
     std::vector<std::uint8_t> temp;
     Pixels input = t < 0.5f ? a : b;
-    std::vector<float> offsets(vertical_ ? image_.width : image_.height);
+    std::vector<float> offsets(glitch_ ? image_.height : rates_.size());
     if (glitch_) {
       slices(t, offsets);
     } else {
+      // The mix is stored in eight bits before the lines sample it.
       temp.resize(out.size());
-      for (std::size_t i = 0; i < out.size(); i += 4) {
-        storeColor(temp, i, mixColor(readColor(a, i), readColor(b, i), t));
+      for (std::size_t i = 0; i < out.size(); ++i) {
+        const float from = a[i] / 255.f, to = b[i] / 255.f;
+        temp[i] = toByte(std::fma(t, to, std::fma(-t, from, from)));
       }
       input = temp;
       for (std::size_t i = 0; i < offsets.size(); ++i) {
@@ -47,15 +61,21 @@ class Scan {
         offsets[i] = shift < 1 ? -shift : 0;
       }
     }
-    for (std::size_t y = 0; y < image_.height; ++y) {
-      const float v = (y + 0.5f) / image_.height;
-      for (std::size_t x = 0; x < image_.width; ++x) {
-        const float u = (x + 0.5f) / image_.width;
-        auto pixel = vertical_
-            ? image_.sample(input, u, wrap(v + offsets[x]))
-            : image_.sample(input, wrap(u + offsets[y]), v);
+    const std::size_t w = image_.width, h = image_.height;
+    const std::size_t length = vertical_ ? h : w, stride = vertical_ ? w : 1;
+    const auto along = varying(length, vertical_ ? w : h, 1);
+    for (std::size_t y = 0; y < h; ++y) {
+      for (std::size_t x = 0; x < w; ++x) {
+        // The quad is split from its top right to its bottom left corner.
+        const bool second = vertical_ && (2 * x + 1) * h + (2 * y + 1) * w >= 2 * w * h;
+        const float offset = offsets[vertical_ ? x + second * w : y];
+        const auto [from, to, weight] = taps(wrap(along[vertical_ ? y : x] + offset), length);
+        const std::size_t first = vertical_ ? x : y * w;
+        const auto* p = &input[(first + from * stride) * 4];
+        const auto* q = &input[(first + to * stride) * 4];
+        auto* pixel = &out[(y * w + x) * 4];
+        for (int k = 0; k < 4; ++k) pixel[k] = filtered(p[k], q[k], weight);
         if (glitch_) pixel[3] = 255;
-        storeColor(out, (y * image_.width + x) * 4, pixel);
       }
     }
   }
@@ -63,13 +83,59 @@ class Scan {
  private:
   static float wrap(float x) { return x - std::floor(x); }
 
-  // The fractional part amplifies one-ULP sine differences into visible jumps.
-  static void randomize(std::span<float> inputs) {
-    noiseSine(inputs);
-    for (float& x : inputs) x = wrap(x * 43758.546875f);
+  static std::uint8_t toByte(float unit) {
+    return static_cast<std::uint8_t>(std::nearbyint(255.0 * unit));
   }
 
-  static void slices(float t, std::span<float> offsets) {
+  struct Taps {
+    std::size_t from, to;
+    int weight;
+  };
+
+  // The texture unit rounds positions to 1/256 texel, halves upwards.
+  static Taps taps(float coord, std::size_t length) {
+    const float texels = coord * length;
+    const int position = int(std::floor(texels * 256 + .5f)) - 128;
+    const int last = int(length) - 1, texel = position >> 8;
+    return {std::size_t(std::clamp(texel, 0, last)), std::size_t(std::clamp(texel + 1, 0, last)),
+            position & 255};
+  }
+
+  // It returns sixteenths of a byte, again with halves rounded upwards.
+  static std::uint8_t filtered(int from, int to, int weight) {
+    const int sixteenths = (from * 256 + (to - from) * weight + 8) >> 4;
+    return toByte(float(sixteenths) / 16 / 255);
+  }
+
+  // Round x to its leading bits.
+  static double leading(double x, int bits, double (*round)(double)) {
+    int exponent;
+    const double fraction = std::frexp(x, &exponent);
+    return std::ldexp(round(std::ldexp(fraction, bits)), exponent - bits);
+  }
+
+  // Interpolated coordinate at the pixel centers of one axis, with a known value at its origin.
+  // The rasterizer starts anew every 32 pixels and truncates in between, so a falling coordinate
+  // is neither 1 - rising nor its reverse. Precisions are measured on UV ramps of many sizes.
+  static std::vector<float> varying(std::size_t length, std::size_t across, int sign,
+                                    int value = 0, double origin = 0) {
+    const double slope = across * leading(1.0 / (double(length) * across), 25, std::nearbyint);
+    const float step = leading(slope, 27, std::trunc);
+    std::vector<float> values(length);
+    for (std::size_t i = 0; i < length; ++i) {
+      const double tile = slope * (i - i % 32 - origin);
+      const float base = value + sign * leading(tile, 27, std::nearbyint);
+      values[i] = leading(base + sign * step * (i % 32 + .5), 24, std::trunc);
+    }
+    return values;
+  }
+
+  static void randomize(std::span<float> inputs) {
+    noiseSine(inputs);
+    for (float& x : inputs) x *= 43758.546875f;
+  }
+
+  void slices(float t, std::span<float> offsets) const {
     const float phase = std::min(t, 1 - t);
     const float tick = std::floor(t * (0.2f * phase) * 144);
     const float seed = std::fma(phase, 0.8f, tick);
@@ -82,27 +148,25 @@ class Scan {
       }
     }
     randomize(std::span(seeds).first(count * 3));
+    for (float& x : seeds) x = wrap(x);
     for (std::size_t i = 0; i < count; ++i) {
       const float start = seeds[3 * i];
       const float end = wrap(start + 0.25f * seeds[3 * i + 1]);
       const float delta = 0.8f * phase * (seeds[3 * i + 2] - 0.5f);
       for (std::size_t row = 0; row < offsets.size(); ++row) {
-        const float v = 1 - (row + 0.5f) / offsets.size();
-        if (v >= start && v < end) offsets[row] = delta;
+        if (rows_[row] >= start && rows_[row] < end) offsets[row] = delta;
       }
     }
   }
 
-  std::vector<float> lineRates() const {
-    const auto count = vertical_ ? image_.width : image_.height;
-    std::vector<float> grid(count * 4);
-    std::vector<float> rates(count);
+  std::vector<float> lineRates(const std::vector<float>& coords) const {
+    std::vector<float> grid(coords.size() * 4);
+    std::vector<float> rates(coords.size());
     const auto point = [&](std::size_t i) {
-      const float coord = (i + 0.5f) / count;
-      return std::array{(vertical_ ? coord : 0.005f) * 2222,
-                        (vertical_ ? 0.005f : 1 - coord) * 2222};
+      return std::array{(vertical_ ? coords[i] : 0.005f) * 2222,
+                        (vertical_ ? 0.005f : coords[i]) * 2222};
     };
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < coords.size(); ++i) {
       const auto [x, y] = point(i);
       for (int k = 0; k < 4; ++k) {
         const float a = std::floor(x) + k % 2;
@@ -111,14 +175,17 @@ class Scan {
       }
     }
     randomize(grid);
-    for (std::size_t i = 0; i < count; ++i) {
+    // Hashes near 40000 only keep 1/256, so it matters that the shader takes the near corner off
+    // before it drops the whole part.
+    const auto minus = [](float hash, float near) { return hash - (std::floor(hash) + near); };
+    for (std::size_t i = 0; i < coords.size(); ++i) {
       const auto [x, y] = point(i);
       const float u = smoothStep(0, 1, wrap(x));
       const float v = smoothStep(0, 1, wrap(y));
-      const auto* c = grid.data() + 4 * i;
-      const float top = c[0] + (c[1] - c[0]) * u;
-      const float bottom = c[2] + (c[3] - c[2]) * u;
-      rates[i] = 2.6f + (top + (bottom - top) * v);
+      const auto* h = grid.data() + 4 * i;
+      const float a = wrap(h[0]), b = wrap(h[1]);
+      rates[i] = 2.6f + std::fma(v, std::fma(1 - u, minus(h[2], a), u * minus(h[3], b)),
+                                 std::fma(u, b - a, a));
     }
     return rates;
   }
@@ -126,7 +193,7 @@ class Scan {
   Sampler image_;
   bool glitch_;
   bool vertical_;
-  std::vector<float> rates_;
+  std::vector<float> rates_, rows_;
 };
 
 }  // namespace qcut::transitions

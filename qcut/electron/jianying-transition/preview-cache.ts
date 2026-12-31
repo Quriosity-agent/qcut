@@ -69,40 +69,51 @@ async function createPreviewSource({
 	imagePath: string;
 	outputPath: string;
 }): Promise<void> {
-	const partialPath = `${outputPath}.partial.mp4`;
-	await fs.promises.rm(partialPath, { force: true });
-	await runPreviewProcess({
-		command: getFFmpegPath(),
-		args: [
-			"-hide_banner",
-			"-loglevel",
-			"error",
-			"-y",
-			"-loop",
-			"1",
-			"-i",
-			imagePath,
-			"-t",
-			String(PREVIEW_SOURCE_DURATION),
-			"-vf",
-			`scale=${PREVIEW_WIDTH}:${PREVIEW_HEIGHT}:force_original_aspect_ratio=increase,crop=${PREVIEW_WIDTH}:${PREVIEW_HEIGHT},fps=${PREVIEW_FPS},format=yuv420p`,
-			"-an",
-			"-c:v",
-			"libx264",
-			"-preset",
-			"ultrafast",
-			"-crf",
-			"24",
-			"-movflags",
-			"+faststart",
-			partialPath,
-		],
-	});
-	if (!isValidPreviewFile({ filePath: partialPath })) {
-		await fs.promises.rm(partialPath, { force: true });
-		throw new Error("Encoded transition preview source is invalid.");
+	const work = await fs.promises.mkdtemp(
+		path.join(path.dirname(outputPath), "preview-source-")
+	);
+	try {
+		// Electron can read bundled images inside app.asar. The FFmpeg child needs a real path.
+		const stagedImage = path.join(work, "input.webp");
+		await fs.promises.writeFile(
+			stagedImage,
+			await fs.promises.readFile(imagePath)
+		);
+		const partialPath = path.join(work, "source.mp4");
+		await runPreviewProcess({
+			command: getFFmpegPath(),
+			args: [
+				"-hide_banner",
+				"-loglevel",
+				"error",
+				"-y",
+				"-loop",
+				"1",
+				"-i",
+				stagedImage,
+				"-t",
+				String(PREVIEW_SOURCE_DURATION),
+				"-vf",
+				`scale=${PREVIEW_WIDTH}:${PREVIEW_HEIGHT}:force_original_aspect_ratio=increase,crop=${PREVIEW_WIDTH}:${PREVIEW_HEIGHT},fps=${PREVIEW_FPS},format=yuv420p`,
+				"-an",
+				"-c:v",
+				"libx264",
+				"-preset",
+				"ultrafast",
+				"-crf",
+				"24",
+				"-movflags",
+				"+faststart",
+				partialPath,
+			],
+		});
+		if (!isValidPreviewFile({ filePath: partialPath })) {
+			throw new Error("Encoded transition preview source is invalid.");
+		}
+		await fs.promises.rename(partialPath, outputPath);
+	} finally {
+		await fs.promises.rm(work, { recursive: true, force: true });
 	}
-	await fs.promises.rename(partialPath, outputPath);
 }
 
 async function preparePreviewSources(): Promise<[string, string]> {

@@ -11,6 +11,7 @@ inline Scene polyCube(Pixels a, Pixels b, double ms) {
   const auto rotate = [&](Vec p) { return p.roll(tilt).yaw(angle).pitch(tilt); };
   const float z = 15 + 20 * (tween(200, 750) - tween(950, 750));
   Scene scene({0, 0, z}, Composite::Replace, 0);
+  scene.useSnappedFilteredMix();
   const Vec x = rotate(X), y = rotate(Y), f = rotate(Z);
   const auto face = [&](Pixels src, Vec normal, Vec right, Vec up, double delay, float blend) {
     const float distance = 5 + (delay ? 17 * tween(delay, 850) : 0);

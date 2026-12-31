@@ -44,6 +44,28 @@ class CardTrailTests(MediaFixture):
                     self.assertAlmostEqual(sum(frame[channel::4]) / (160 * 90), expected,
                                            delta=.09)
 
+    def test_tilted_card_edge_coverage(self):
+        w, h, n = 256, 144, 48
+        alphas = []
+        # With empty inputs the card adds nothing, so the second render holds the trail alone.
+        for colors in [(A, B), ((0, 0, 0, 0),) * 2]:
+            self.render(PRESET, n, w, h, colors=colors)
+            alphas.append((self.root / f"{PRESET}.rgba").read_bytes()[3::4])
+        card, trail = alphas
+        # Each row crosses a tilted edge: a card pixel, its neighbour outside, and the alpha the
+        # trail may have there. It shows below the card in frame 6, not above it in the others.
+        # Native leaves (105, 94) of frame 6 uncovered. The last two card pixels sit just inside
+        # their edge and must stay covered.
+        for frame, y, inside, outside, behind in [
+            (6, 94, 106, 105, range(1, 255)), (13, 47, 118, 119, [0]), (31, 47, 147, 148, [0]),
+        ]:
+            with self.subTest(frame=frame):
+                i, o = ((frame * h + y) * w + x for x in (inside, outside))
+                self.assertIn(trail[i], behind)
+                self.assertIn(trail[o], behind)
+                self.assertEqual(card[i], 255)
+                self.assertEqual(card[o], trail[o])
+
     def test_tiny_buffers_and_deterministic_replay(self):
         for w, h in [(1, 1), (3, 19), (19, 3)]:
             with self.subTest(size=(w, h)):

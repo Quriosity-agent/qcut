@@ -29,6 +29,32 @@ class OpticsTests(MediaFixture):
         self.assertEqual(self.apply("converging-lens", radius=143), (A, A))
         self.assertEqual(self.apply("barrel-lens", fov=0), (A, A))
 
+    def test_pincushion_snaps_texels_before_filtering_edges(self):
+        y, x = np.indices((29, 17))
+        frame = np.full((29, 17, 4), 255, np.uint8)
+        frame[:, :, :3] = np.stack([17 * x + 3 * y, 15 * y + 4 * x, 13 * x + 9 * y], -1) % 256
+        self.recipe["graph"] = [dict(id="lens", op="pincushion-lens", fov=70)]
+        self.build()
+        output = self.render_frames(frame, frame, n=3)
+        np.testing.assert_array_equal(output[0], frame)
+        np.testing.assert_array_equal(output[2], frame)
+        self.assertEqual(tuple(output[1, 17, 13]), (90, 60, 54, 255))
+        self.assertEqual(tuple(output[1, 0, 3]), (97, 96, 108, 255))
+
+    def test_displacement_snaps_after_the_horizontal_uv_offset(self):
+        self.recipe["graph"] = [
+            dict(id="field", op="layers", layers=[dict(source="image", asset="map")]),
+            dict(id="shift", op="displace", inputs=["A", "field"], dx=-.015550934),
+        ]
+        field = np.full((1, 1, 4), (221, 221, 221, 255), np.uint8)
+        with patch("import_ae_media.media_frames", return_value=[field]):
+            self.build()
+        frame = np.full((320, 180, 4), (0, 0, 0, 255), np.uint8)
+        frame[:, 153, :3] = 255
+        result = self.render_frames(frame, frame, n=3)
+        # At column 150 the normalized offset lands exactly on the 13.5/256 tie.
+        self.assertTrue((result[1, :, 150] == (14, 14, 14, 255)).all())
+
     def test_channel_shake_mirrors_each_sample(self):
         self.assertEqual(self.apply("channel-shake", amplitude=8, redScale=4), (A, A))
         delta = np.zeros((17, 17, 4), dtype=np.uint8)

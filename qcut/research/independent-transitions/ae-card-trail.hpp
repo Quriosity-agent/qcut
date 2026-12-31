@@ -73,6 +73,8 @@ class CardTrail {
     });
     noise_.draw(image_, tail_, t);
     const ae::CardProjection camera(1, 0, pose.yaw, 0, w / .72f);
+    // Rotated quads widen as in renderWindow: after the model transform, before the camera.
+    const float padding = h * 1e-5f / 20;
     ae::parallelPass(image_, out, [&](float x, float y, std::size_t) {
       auto bg = Color{};
       const float u = x / w - .5f + pose.shift.u, v = y / h - .5f + pose.shift.v;
@@ -81,8 +83,19 @@ class CardTrail {
       float px, py;
       x -= w * .5f;
       y -= h * .5f;
-      if (!camera.intersect(x, y, x + pose.shift.u * w, y + pose.shift.v * h, px, py)) return bg;
-      auto uv = ae::UV{.5f + px / (w * pose.scale), .5f + py / (h * pose.scale)};
+      const float dx = x + pose.shift.u * w, dy = y + pose.shift.v * h;
+      if (!camera.intersect(x, y, dx, dy, px, py)) return bg;
+      const auto card = [&] {
+        return ae::UV{.5f + px / (w * pose.scale), .5f + py / (h * pose.scale)};
+      };
+      auto uv = card();
+      if (pose.yaw != 0) {
+        // The offset grows from the fixed vertex opposite the diagonal. Move the plane by it.
+        const float anchor = uv.u <= uv.v ? -4.5f : 5.5f;
+        camera.intersect(x, y, dx - padding * (uv.u - anchor), dy - padding * (uv.v + anchor - 1),
+                         px, py);
+        uv = card();
+      }
       return uv.inside() ? ae::normal(bg, ae::texture(image_, plate_, uv)) : bg;
     });
   }

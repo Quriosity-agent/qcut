@@ -1,6 +1,11 @@
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type { MediaElement, TimelineTrack } from "@/types/timeline";
 
+export {
+	supportsProxySourceTiming,
+	supportsTransitionProxyWindow,
+} from "../../../../../electron/native-pipeline/transitions/transition-proxy-timing";
+
 export function getVideoMediaIds({
 	mediaItems,
 }: {

@@ -1,7 +1,11 @@
 import { INDEPENDENT_TRANSITIONS } from "../native-pipeline/transitions/independent-presets.js";
-import { inspectIndependentRuntime } from "../native-pipeline/transitions/independent-runtime.js";
-import { ipcMain } from "electron";
 import {
+	inspectIndependentRuntime,
+	verifyStandardTransitionIds,
+} from "../native-pipeline/transitions/independent-runtime.js";
+import { app, ipcMain } from "electron";
+import {
+	JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL,
 	JIANYING_TRANSITION_INSPECT_CHANNEL,
 	JIANYING_TRANSITION_PREVIEW_CHANNEL,
 	JIANYING_TRANSITION_REGISTER_PREVIEW_SOURCE_CHANNEL,
@@ -27,7 +31,42 @@ import {
 
 const PREVIEW_ERROR_MESSAGE = "转场预览生成失败，请检查本机渲染器和输入素材。";
 
+function listIndependentIds() {
+	return INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId);
+}
+
+// Strict Mode and multiple windows can request the same multi-gigabyte scan.
+function sharePending<T>({ run }: { run: () => Promise<T> }) {
+	let pending: Promise<T> | undefined;
+	return () => {
+		pending ??= run().finally(() => {
+			pending = undefined;
+		});
+		return pending;
+	};
+}
+
+async function inspectCatalog({ signal }: { signal: AbortSignal }) {
+	const [inspection, independentIds] = await Promise.all([
+		inspectJianyingTransitionRuntime(),
+		inspectIndependentRuntime({ signal })
+			.then(listIndependentIds)
+			.catch(() => []),
+	]);
+	return { ...inspection.status, independentIds };
+}
+
 export function setupJianyingTransitionIPC(): void {
+	const shutdown = new AbortController();
+	app.once("will-quit", () => shutdown.abort());
+	const verifyStandard = sharePending({
+		run: () => verifyStandardTransitionIds({ signal: shutdown.signal }),
+	});
+	ipcMain.handle(
+		JIANYING_TRANSITION_INDEPENDENT_IDS_CHANNEL,
+		(_event, mode: unknown) =>
+			mode === "verify-standard" ? verifyStandard() : listIndependentIds()
+	);
 	ipcMain.on(
 		JIANYING_TRANSITION_REGISTER_PREVIEW_SOURCE_CHANNEL,
 		(_event, inputPath: unknown) => {
@@ -39,15 +78,10 @@ export function setupJianyingTransitionIPC(): void {
 			}
 		}
 	);
-	ipcMain.handle(JIANYING_TRANSITION_INSPECT_CHANNEL, async () => {
-		const [inspection, independentIds] = await Promise.all([
-			inspectJianyingTransitionRuntime(),
-			inspectIndependentRuntime()
-				.then(() => INDEPENDENT_TRANSITIONS.map(({ nativeId }) => nativeId))
-				.catch(() => []),
-		]);
-		return { ...inspection.status, independentIds };
-	});
+	ipcMain.handle(
+		JIANYING_TRANSITION_INSPECT_CHANNEL,
+		sharePending({ run: () => inspectCatalog({ signal: shutdown.signal }) })
+	);
 	ipcMain.handle(
 		JIANYING_TRANSITION_PREVIEW_CHANNEL,
 		async (_event, request: JianyingTransitionPreviewRequest) => {

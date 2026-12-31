@@ -4,7 +4,9 @@
 #include "ae-brightness.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-layers.hpp"
 #include "ae-prism.hpp"
+#include "ae-raster.hpp"
 #include "ae-wave-tracks.hpp"
 
 namespace qcut::transitions::ae {
@@ -32,11 +34,15 @@ inline Color blendPlate(Color base, Color plate, WaveBlend mode, float opacity) 
 
 // Both displacement channels are normalized to the canvas width, even in portrait.
 inline Color displace(const Sampler& image, Pixels source, const Color& map,
-                      float x, float y, float dx, float dy) {
-  const float du = (map[0] / 127.5f - 1) * image.width * dx;
+                      float x, float y, float dx, float dy,
+                      const RasterGrid* grid = nullptr) {
+  // Horizontal UV rounding matters before snapping the displaced sample to 1/256 texel.
+  const float depth = map[0] / 127.5f - 1;
   const float dv = (map[1] / 127.5f - 1) * image.width * dy;
-  const UV uv{mirror((x - du) / image.width), mirror((y - dv) / image.height)};
-  return quantize(texture(image, source, uv));
+  const float u = grid ? grid->columns[std::size_t(x)][0] - depth * dx
+                       : (x - depth * image.width * dx) / image.width;
+  const UV uv{mirror(u), mirror((y - dv) / image.height)};
+  return samplePlate(image, source, uv);
 }
 
 class WaveEffect {

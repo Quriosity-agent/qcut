@@ -5,6 +5,7 @@ import path from "node:path";
 import {
 	afterEach,
 	beforeAll,
+	beforeEach,
 	describe,
 	expect,
 	it,
@@ -21,11 +22,16 @@ import { renderJianyingTimelineTransitions } from "../jianying-transition/render
 import { inspectJianyingTransitionRuntime } from "../jianying-transition/runtime-discovery";
 import {
 	MOVE_LEFT,
+	PAGE_TURN,
 	INDEPENDENT_TRANSITIONS,
 	syncRendererMediaPresets,
 } from "../native-pipeline/transitions/independent-presets";
 import { prepareIndependentRuntime } from "../native-pipeline/transitions/independent-runtime";
-import type { ClaudeTimeline, ClaudeTransition } from "../types/claude-api";
+import type {
+	ClaudeTimeline,
+	ClaudeTransition,
+	ClaudeMediaTimingProperties,
+} from "../types/claude-api";
 
 vi.mock("electron", () => ({
 	app: { getPath: () => tmpdir(), isPackaged: false },
@@ -161,6 +167,26 @@ afterEach(() => {
 });
 
 describe("Native editor export transition routing", () => {
+	it.each([
+		{ timelineFps: 60, exportFps: 30, portable: true },
+		{ timelineFps: 30, exportFps: 60, portable: false },
+		{ timelineFps: 30, exportFps: undefined, portable: true },
+		{ timelineFps: 60, exportFps: undefined, portable: false },
+	])("checks slow sources at export FPS ($timelineFps to $exportFps)", ({
+		timelineFps,
+		exportFps,
+		portable,
+	}) => {
+		const { timeline, segments } = project({
+			cuts: [{ ...lab, presetId: "move-left", duration: 1 / 15 }],
+		});
+		timeline.fps = timelineFps;
+		for (const item of timeline.tracks[0].elements) item.playbackRate = 0.5;
+		const [cut] = collectVideoTransitions({ timeline, segments, exportFps });
+		expect(cut.duration).toBeCloseTo(1 / 15);
+		expect(Boolean(cut.portableTimingOnly)).toBe(portable);
+	});
+
 	it("keeps the engine and package version of local cuts", () => {
 		const cuts = collectVideoTransitions(project({ cuts: [local, traverse] }));
 		expect(cuts).toMatchObject([local, traverse]);
@@ -200,11 +226,18 @@ describe("Native editor export transition routing", () => {
 
 async function renderCuts({
 	cuts,
+	timings = [],
 	hdr = false,
-}: Parameters<typeof project>[0] & { hdr?: boolean }) {
+}: Parameters<typeof project>[0] & {
+	hdr?: boolean;
+	timings?: ClaudeMediaTimingProperties[];
+}) {
 	const directory = mkdtempSync(path.join(tmpdir(), "qcut-editor-cuts-"));
 	onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
 	const { timeline, segments } = project({ cuts });
+	for (const [index, timing] of timings.entries()) {
+		Object.assign(timeline.tracks[0].elements[index], timing);
+	}
 	const colors = ["red", "blue", "lime", "yellow"];
 	const mediaFiles = segments.map((segment, index) => {
 		const file = path.join(directory, segment.sourcePath);
@@ -372,6 +405,137 @@ describe.skipIf(!existsSync(ffmpeg) || !existsSync(path.join(bin, "ffprobe")))(
 			]);
 			expect(existsSync(outputPath)).toBe(false);
 		}, 60000);
+		describe.runIf(process.platform === "darwin")(
+			"standard Mac presets",
+			() => {
+				const slide = { ...lab, presetId: "move-left", duration: 1 };
+				const page = {
+					engine: "qcut",
+					presetId: "page-flip",
+					type: "page-flip",
+					easing: "linear",
+					direction: "left",
+					tuning: { intensity: 0.7 },
+					duration: 0.5,
+				} as const;
+				beforeEach(() => {
+					vi.stubGlobal(
+						"process",
+						Object.create(process, {
+							resourcesPath: { value: path.resolve(__dirname, "../resources") },
+						})
+					);
+					onTestFinished(() => {
+						vi.unstubAllGlobals();
+					});
+				});
+
+				it.each([
+					{
+						...slide,
+						resource: MOVE_LEFT.nativeId,
+						hash: MOVE_LEFT.packageHash,
+					},
+					{
+						...slide,
+						presetId: "move-right",
+						direction: "left" as const,
+						resource: "jianying-local-6726711296063967748",
+						hash: "2e46c4b5b3e23b5e1ea5561646a08f31",
+					},
+				])("decodes $presetId and Page Flip to the same frames as their lab cuts", async ({
+					resource,
+					hash,
+					...push
+				}) => {
+					const standard = await renderCuts({ cuts: [push, page] });
+					expect(standard.job?.status, standard.job?.error).toBe("completed");
+					expect(renderJianyingTimelineTransitions).toHaveBeenCalledTimes(1);
+					const reference = await renderCuts({
+						cuts: [
+							{
+								...local,
+								presetId: resource,
+								packageHash: hash,
+								duration: push.duration,
+							},
+							{
+								...local,
+								presetId: PAGE_TURN.nativeId,
+								packageHash: PAGE_TURN.packageHash,
+							},
+						],
+					});
+					expect(reference.job?.status, reference.job?.error).toBe("completed");
+					const [first, second] = vi.mocked(renderJianyingTimelineTransitions)
+						.mock.calls;
+					expect(first[0].request.transitions).toEqual(
+						second[0].request.transitions
+					);
+					const rgb = ({ outputPath }: { outputPath: string }) =>
+						run({
+							args: [
+								"-i",
+								outputPath,
+								"-an",
+								"-pix_fmt",
+								"rgb24",
+								"-f",
+								"rawvideo",
+								"-",
+							],
+						});
+					const frames = rgb(standard);
+					expect(frames).toHaveLength(width * height * 3 * fps * 3);
+					expect(frames.equals(rgb(reference))).toBe(true);
+					expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+				}, 60000);
+
+				it("keeps a freeze on the outgoing side and a ramp on the incoming side portable", async () => {
+					const { job } = await renderCuts({
+						cuts: [slide, page],
+						timings: [
+							{ freezeFrameDuration: 0.5 },
+							{},
+							{
+								speedKeyframes: [
+									{ id: "slow", frame: 0, value: 0.5, easing: "linear" },
+									{ id: "fast", frame: 12, value: 2, easing: "linear" },
+								],
+							},
+						],
+					});
+					expect(job?.status, job?.error).toBe("completed");
+					expect(renderJianyingTimelineTransitions).not.toHaveBeenCalled();
+					expect(inspectJianyingTransitionRuntime).not.toHaveBeenCalled();
+				}, 60000);
+
+				it("leaves edited, keyframed and single-frame cuts in FFmpeg", async () => {
+					const { job } = await renderCuts({
+						cuts: [
+							{ ...slide, direction: "left" },
+							{
+								...page,
+								tuningKeyframes: {
+									intensity: [
+										{ id: "i", position: 0.5, value: 1, easing: "linear" },
+									],
+								},
+							},
+							{ ...page, duration: 1 / fps },
+						],
+					});
+					expect(job?.status, job?.error).toBe("completed");
+					expect(renderJianyingTimelineTransitions).not.toHaveBeenCalled();
+				}, 60000);
+
+				it("keeps standard HDR cuts on the existing export path", async () => {
+					const { job } = await renderCuts({ cuts: [slide, page], hdr: true });
+					expect(job?.status, job?.error).toBe("completed");
+					expect(renderJianyingTimelineTransitions).not.toHaveBeenCalled();
+				}, 60000);
+			}
+		);
 		it("rejects HDR before the SDR-only timeline pass", async () => {
 			const { job, outputPath } = await renderCuts({ cuts: [lab], hdr: true });
 			expect(job).toMatchObject({

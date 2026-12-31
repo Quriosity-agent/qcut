@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "noise-sine.hpp"
+#include "sequence-pipeline.hpp"
 #include <optional>
 
 namespace qcut::transitions {
@@ -12,8 +13,10 @@ class SequenceBroadcast {
   std::optional<Texture> tall_;
   std::vector<std::uint8_t> sprite_;
 
+  static float noiseProduct(float sine) { return sine * 43758.5453f; }
+
   static float hash(float sine) {
-    const float value = sine * 43758.5453f;
+    const float value = noiseProduct(sine);
     return value - std::floor(value);
   }
 
@@ -23,18 +26,18 @@ class SequenceBroadcast {
     const float step = time < .1f ? 20 : 10;
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
       const float d = std::min(x, image.width - x);
-      Color c = image.sampleXY(src, x + step * smoothStep(0, step, d), y);
+      Color c = sequence::sampleXY(image, src, x + step * smoothStep(0, step, d), y);
       c[0] = src[i];
       c[3] = 255;
-      if (time <= 0) return c;
-      const Color top = atlas.sample(plate, x / image.width, y / image.height);
+      if (time <= 0) return sequence::toBytes(c);
+      const Color top = sequence::sample(atlas, plate, x / image.width, y / image.height);
       const float luminance = c[0] * .2125f + c[1] * .7154f + c[2] * .0721f;
       for (int k = 0; k < 3; ++k) {
         if (time >= .1f)
           c[k] = 127.5f * time + (1 - time) * (1 + time * 5) * (.7f * luminance + .3f * c[k]);
         c[k] = c[k] * (1 - top[3] / 255) + top[k];
       }
-      return c;
+      return sequence::toBytes(c);
     });
   }
 
@@ -46,9 +49,10 @@ class SequenceBroadcast {
     std::array<float, 8> clock;
     for (unsigned i = 0; i < clock.size(); ++i) clock[i] = angle(i / 8.f + 100 * bin(p, 2.5f));
     noiseSine(clock);
-    std::vector<float> rows(image.height * 2);
+    std::vector<float> shifts(image.height), rows(image.height * 2);
+    textureRows(shifts, image.width);
     for (std::size_t j = 0; j < image.height; ++j) {
-      float v = (j + .5f) / image.height;
+      float v = shifts[j];
       const float speed = 22 * hash(clock[std::min(7, int(v * 8))]);
       // The zero-frequency band shares one phase across all of its rows.
       v = speed == 0 ? 0 : v + 6 * bin(p, speed);
@@ -56,25 +60,40 @@ class SequenceBroadcast {
       rows[j * 2 + 1] = angle(std::floor(v * 7) * (1.f / 7));
     }
     noiseSine(rows);
+    for (std::size_t j = 0; j < image.height; ++j) {
+      // Add the second fraction before cancelling the first integer. Its exponent
+      // sets the rounding grid for the whole scanline.
+      const float first = noiseProduct(rows[j * 2]);
+      const float r = (first + hash(rows[j * 2 + 1])) - std::floor(first) - 1;
+      shifts[j] = std::copysign(.65f * std::clamp((std::abs(r) - .4f) / .4f, 0.f, 1.f), r);
+    }
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
-      const auto row = std::size_t(y) * 2;
-      const float r = hash(rows[row]) + hash(rows[row + 1]) - 1;
-      const float d = std::copysign(.65f * std::clamp((std::abs(r) - .4f) / .4f, 0.f, 1.f), r);
-      const auto c = image.sampleXY(src, x + image.width * .1f * d, y);
-      const float l = .299f * c[0] + .587f * c[1] + .114f * c[2];
-      const float u = (-.14713f * c[0] - .28886f * c[1] + .436f * c[2]) /
-                      (2 - 3 * std::abs(d) * std::clamp(.5f - d, 0.f, 1.f));
-      const float v =
-          .615f * c[0] - .51499f * c[1] - .10001f * c[2] + 255 * 3.25f * d * std::max(0.f, d - .5f);
-      auto result =
-          mixColor(readColor(src, i),
-                   {l + v * 1.13983f, l - .39465f * u - .5806f * v, l + 2.03211f * u, 255}, alpha);
-      result[3] = 255;
-      return result;
+      const float d = shifts[std::size_t(y)];
+      const auto c = sequence::sampleXY(image, src, x + image.width * .1f * d, y);
+      const auto dot = [&](float red, float green, float blue) {
+        return std::fma(blue, c[2] / 255, std::fma(green, c[1] / 255, red * (c[0] / 255)));
+      };
+      const float l = dot(.299f, .587f, .114f);
+      const float gain = 1.f / (2 - 3 * std::abs(d) * std::clamp(.5f - d, 0.f, 1.f));
+      const float u = dot(-.14713f, -.28886f, .436f) * gain;
+      const float v = dot(.615f, -.51499f, -.10001f) + 3.25f * d * std::max(0.f, d - .5f);
+      const auto mix = [&](int k, float value) {
+        return sequence::toByte(sequence::mix(src[i + k] / 255.f, value, alpha));
+      };
+      return Color{mix(0, std::fma(v, 1.13983f, l)),
+                   mix(1, l - std::fma(.5806f, v, .39465f * u)),
+                   mix(2, std::fma(2.03211f, u, l)), 255};
     });
   }
 
   static float wrap(float x) { return x - std::floor(x); }
+
+  // Both broadcast sprites land in an RGBA8 target before being mixed over A.
+  static Color composite(Pixels backing, std::size_t i, Color sprite) {
+    if (sprite[3] < 255) sprite = mixColor(readColor(backing, i), sprite, sprite[3] / 255);
+    sprite[3] = 255;
+    return sprite;
+  }
 
   void blocks(const Sampler& image, Pixels backing, const Sampler& atlas, Pixels src, Output out,
               float p) {
@@ -89,14 +108,9 @@ class SequenceBroadcast {
     const float phase = (p - (early ? .2f : .6f)) * 5;
     const float amplitude =
         early || late ? 5 * (1 + std::sin(phase * std::numbers::pi_v<float>)) : 0;
-    const auto composite = [&](Color c, std::size_t i) {
-      if (c[3] < 255) c = mixColor(readColor(backing, i), c, c[3] / 255);
-      c[3] = 255;
-      return c;
-    };
     if (!overlay && amplitude == 0) {
       for (std::size_t i = 0; i < out.size(); i += 4)
-        storeColor(out, i, composite(readColor(src, i), i));
+        storeColor(out, i, composite(backing, i, readColor(src, i)));
       return;
     }
     // The sprite camera renders at its own size, with a half-pixel crop or inset.
@@ -110,7 +124,7 @@ class SequenceBroadcast {
       ae::parallelPass(plate, sprite_, [&](float x, float y, std::size_t) {
         const float u = x + ox, v = y + oy;
         if (u <= 0 || u >= atlas.width || v < 0 || v >= atlas.height) return Color{};
-        return atlas.sampleXY(src, u, v);
+        return ae::samplePlate(atlas, src, {u / atlas.width, v / atlas.height});
       });
     }
     if (overlay) src = sprite_;
@@ -142,22 +156,22 @@ class SequenceBroadcast {
       const float u =
           wrap((overlay ? std::fma(x / image.width - .5f, sx, .5f) : x / image.width) + delta);
       const float v = overlay ? wrap(std::fma(y / image.height - .5f, sy, .5f)) : y / image.height;
-      Color c = plate.sample(src, u, v);
+      Color c = sequence::sample(plate, src, u, v);
       if (split) {
         const float r = hash(random[std::min(3, int(u * 4)) + 4 * std::min(3, int(v * 4))]);
         const float shift = r * r - bias;
-        c[1] = plate.sample(src, u + dx * shift, v + dy * shift)[1];
-        c[2] = plate.sample(src, u - dx * shift, v - dy * shift)[2];
+        c[1] = sequence::sample(plate, src, u + dx * shift, v + dy * shift)[1];
+        c[2] = sequence::sample(plate, src, u - dx * shift, v - dy * shift)[2];
       }
-      return composite(c, i);
+      return composite(backing, i, sequence::toBytes(c));
     });
   }
 
   static Color chroma(const Sampler& image, Pixels src, float u, float v, float p) {
     if (p > .3f && p < .4f && v > .95f) v = .05f;
     if (u <= 0 || u >= 1 || v <= 0 || v >= 1) return {25.5f, 25.5f, 25.5f, 255};
-    const auto light = image.sample(src, u, v);
-    const auto offset = image.sample(src, u - 3.f / 2560, v);
+    const auto light = sequence::sample(image, src, u, v);
+    const auto offset = sequence::sample(image, src, u - 3.f / 2560, v);
     const float y = .299f * light[0] + .587f * light[1] + .114f * light[2];
     const float i = .596f * offset[0] - .274f * offset[1] - .322f * offset[2];
     const float q = .211f * offset[0] - .523f * offset[1] + .312f * offset[2];
@@ -167,7 +181,7 @@ class SequenceBroadcast {
   static void snow(const Sampler& image, Pixels src, Output out, const Sampler& atlas, Pixels noise,
                    float p) {
     const auto sample = [&](float u, float v) {
-      return atlas.sample(noise, wrap(u), wrap(v))[0] / 255;
+      return sequence::sample(atlas, noise, wrap(u), wrap(v))[0] / 255;
     };
     const float phase = (-.5f * p + .14f * sample(-p * .67f, -p * .59f)) * 3.7699112f;
     const float strength = 20 + 200 * std::min(p, 1 - p);
@@ -188,7 +202,7 @@ class SequenceBroadcast {
           c = mixColor(c, {510, 510, 510, 255}, n * n * n * n * n);
       }
       const float gain = 1 + .1f * smoothStep(.4f, .6f, sample(0, .01f * (row - p * .2f)));
-      const auto speckle = atlas.sample(noise, wrap(u - p * 5.97f), wrap(v - p * 4.45f));
+      const auto speckle = sequence::sample(atlas, noise, wrap(u - p * 5.97f), wrap(v - p * 4.45f));
       c = mixColor(c, {c[1], c[2], c[0], 255}, edge * .4f);
       for (int k = 0; k < 3; ++k) c[k] *= gain * (.9f + speckle[k] / 2550);
       c[3] = 255;
@@ -228,8 +242,9 @@ class SequenceBroadcast {
     }
     const int index = std::clamp(int((p - .3) * 35), 0, 14);
     const Pixels layer = archive.fetch(tex, index);
-    ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
-      return tex.size.sample(layer, x / image.width, y / image.height);
+    ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
+      const auto sprite = ae::samplePlate(tex.size, layer, {x / image.width, y / image.height});
+      return composite(a, i, sprite);
     });
   }
 };

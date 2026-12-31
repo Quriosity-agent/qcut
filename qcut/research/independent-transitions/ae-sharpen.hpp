@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ae-layers.hpp"
-#include "ae-transform.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -26,8 +26,7 @@ inline void sharpenMatte(const Sampler& size, Output plate, Output work,
         const float offset = side * spacing * j;
         const float u = x + (vertical ? 0 : offset), v = y + (vertical ? offset : 0);
         if (u < 0 || u > size.width || v < 0 || v > size.height) continue;
-        const auto value = size.sampleXY(src, std::nearbyint(u * 256) / 256,
-                                        std::nearbyint(v * 256) / 256);
+        const auto value = rgba8::sampleBytesXY(size, src, u, v);
         for (int k = 0; k < 3; ++k) sum[k] += value[k] * weight[j];
         total += weight[j];
       }

@@ -17,7 +17,8 @@ class VideoPhaseTests(unittest.TestCase):
         legacy = _decoder(8, 2, True)(data)
         full = _decoder(8, 2, "full-width")(data)
         self.assertEqual(legacy[0, :, 3].tolist(), [0, 35, 84, 146])
-        self.assertEqual(full[0, :, 3].tolist(), [0, 46, 107, 201])
+        # Full-width opacity uses red. V=128 adds 0.798 after chroma centering.
+        self.assertEqual(full[0, :, 3].tolist(), [1, 46, 108, 201])
         self.assertEqual(full[0, :, 0].tolist(), [144, 18, 71, 139])
 
     def test_chroma_shares_luma_phase_in_its_own_texels(self):
@@ -26,7 +27,12 @@ class VideoPhaseTests(unittest.TestCase):
         data = bytes([128] * 16 + [20, 62, 149, 173, 184, 151, 112, 82])
         pixels = _decoder(8, 2, "full-width")(data)
         self.assertEqual(pixels[0, :, 2].tolist(), [31, 97, 163, 189])
-        self.assertEqual(pixels[1, :, 3].tolist(), [87, 88, 93, 98])
+        # Left-plane V taps fall at 0, 1/16, 7/16 and 13/16 between 184 and 151.
+        self.assertEqual(pixels[1, :, 3].tolist(), [221, 217, 197, 178])
+        neutral_u = bytes([128] * 20) + data[20:]
+        neutral = _decoder(8, 2, "full-width")(neutral_u)
+        np.testing.assert_array_equal(neutral[:, :, 3], pixels[:, :, 3])
+        self.assertFalse(np.array_equal(neutral[:, :, 2], pixels[:, :, 2]))
 
     def test_texture_index_distinguishes_phase_and_rejects_invalid_modes(self):
         from import_ae_media import collect_textures

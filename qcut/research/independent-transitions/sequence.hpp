@@ -170,6 +170,7 @@ class Sequence {
   void render(Pixels a, Pixels b, Output out, double progress) {
     if (ae::copyEndpoint(image_, a, b, out, progress)) return;
     inputs_.prepare(a, b);
+    if (convergence_) return convergence_->render(image_, archive_, plate_, a, b, out, progress);
     const double p = std::round(progress * 1e6) / 1e6;
     if (camera_) return camera_->render(image_, archive_, plate_, a, b, out, p);
     if (thermal_) return thermal_->render(image_, archive_, plate_, a, b, out, p);
@@ -187,7 +188,6 @@ class Sequence {
     if (cyanSweep_) return cyanSweep_->render(image_, archive_, plate_, a, b, out, p);
     if (filmHold_) return filmHold_->render(image_, archive_, plate_, a, b, out, p);
     if (springFlare_) return springFlare_->render(image_, archive_, plate_, a, b, out, p);
-    if (convergence_) return convergence_->render(image_, archive_, plate_, a, b, out, p);
     if (peel_) return peel_->render(image_, archive_, plate_, a, b, out, p);
     if (flip_) return flip_->render(archive_, plate_, a, b, out, p);
     if (glitch_) return glitch_->render(image_, archive_, plate_, a, b, out, p);
@@ -211,52 +211,59 @@ class Sequence {
     const bool flipBacking = mode_ == "flipped";
     const bool straight = mode_ == "straight" || wide;
     const bool alpha = mode_ == "alpha";
+    const bool matte = mode_ == "matte";
     const auto background = (mode_ == "flare" ? p >= cut_ : p > cut_) ? b : a;
     ae::parallelPass(image_, out, [&](float x, float y, std::size_t i) {
-      const float tx = sequencePixel(rotate ? y : x, crop.width, size.width, crop.x);
-      const float ty = sequencePixel(rotate ? image_.width - x : y, crop.height, size.height, crop.y);
-      auto fg = size.sampleXY(color, tx, ty);
-      auto rgb = readColor(background, i);
-      // The backing texture flips only under coverage. Its first nonzero Q4 step starts at 1/32.
-      if (flipBacking && fg[3] >= 1.f / 32) {
+      const float tx = sequence::platePixel(rotate ? y : x, crop.width, size.width, crop.x);
+      const float ty = sequence::platePixel(rotate ? image_.width - x : y, crop.height, size.height, crop.y);
+      const auto fg = size.sampleXY(color, tx, ty);
+      const float opacity = sequence::filtered(fg[3]);
+      const float inverse = opacity > 0 ? 1 / opacity : 0;
+      auto back = readColor(background, i);
+      if (flipBacking && opacity > 0) {
         const auto row = image_.height - 1 - std::size_t(y);
-        rgb = readColor(background, (row * image_.width + std::size_t(x)) * 4);
+        back = readColor(background, (row * image_.width + std::size_t(x)) * 4);
       }
-      if (screen || add || film) {
-        if (maskedScreen) {
-          const float t = size.sampleXY(mask, tx, ty)[3] / 255;
-          rgb = mixColor(readColor(a, i), readColor(b, i), t);
-        }
-        if (film) {
-          for (unsigned k = 0; k < 4; ++k) rgb[k] = fg[k] + rgb[k] * (1 - fg[3] / 255);
-          const auto& layer = auxiliary_->size;
-          fg = layer.sampleXY(mask, sequencePixel(x, layerCrop.width, layer.width, layerCrop.x),
-                              sequencePixel(y, layerCrop.height, layer.height, layerCrop.y));
-        }
-        for (unsigned k = 0; k < 3; ++k) {
-          const float space = ((film ? rgb[3] : 255) - rgb[k]) / 255;
-          rgb[k] += add ? std::min(fg[k], space * fg[3]) : space * fg[k];
-        }
-        if (film) rgb = mixColor(readColor(background, i), rgb, rgb[3] / 255);
-      } else if (alpha) {
-        rgb = mixColor(readColor(a, i), readColor(b, i), fg[3] / 255);
-      } else {
-        if (!mask.empty()) {
-          const float weight = size.sampleXY(mask, tx, ty)[0] / 255;
-          rgb = mixColor(readColor(b, i), readColor(a, i), weight);
-        }
-        const float opacity = fg[3] / 255;
-        for (unsigned k = 0; k < 3; ++k) {
-          float value = fg[k];
-          if (straight)
-            value *= opacity;
-          else if (mask.empty())
-            value = std::min(value, fg[3]);
-          rgb[k] = rgb[k] * (1 - opacity) + value;
-        }
+      float weight = opacity;
+      if (maskedScreen || matte) {
+        const auto coverage = size.sampleXY(mask, tx, ty);
+        weight = sequence::filtered(coverage[maskedScreen ? 3 : 0]);
       }
-      rgb[3] = 255;
-      return rgb;
+      Color light{};
+      if (film) {
+        const auto& layer = auxiliary_->size;
+        light = layer.sampleXY(mask, sequence::platePixel(x, layerCrop.width, layer.width, layerCrop.x),
+                               sequence::platePixel(y, layerCrop.height, layer.height, layerCrop.y));
+      }
+      Color result{0, 0, 0, 255};
+      for (unsigned k = 0; k < 3; ++k) {
+        const float source = sequence::filtered(fg[k]);
+        float value = back[k] / 255.f;
+        if (alpha || maskedScreen) {
+          value = sequence::mix(a[i + k] / 255.f, b[i + k] / 255.f, weight);
+        }
+        if (matte) {
+          value = sequence::mix(b[i + k] / 255.f, a[i + k] / 255.f, weight);
+          value = std::fma(value, 1 - opacity, source);
+        } else if (film) {
+          const float base = std::fma(value, 1 - opacity, source);
+          const float coverage = std::fma(back[3] / 255.f, 1 - opacity, opacity);
+          const float combined = coverage - (coverage - base) * (1 - sequence::filtered(light[k]));
+          value = sequence::mix(value, combined, coverage);
+        } else if (screen) {
+          value = 1 - (1 - value) * (1 - source);
+        } else if (straight) {
+          // Straight-alpha plates pass through an RGBA8 target before blending.
+          value = sequence::mix(value, sequence::toByte(source) / 255.f,
+                                sequence::toByte(opacity) / 255.f);
+        } else if (!alpha) {
+          const float straightColor = source * inverse;
+          const float top = std::min(1.f, (add ? value : 0.f) + straightColor);
+          value = std::fma(top, opacity, value * (1 - opacity));
+        }
+        result[k] = sequence::toByte(value);
+      }
+      return result;
     });
   }
 };

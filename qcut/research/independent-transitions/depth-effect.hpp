@@ -1,6 +1,10 @@
 #pragma once
 
 #include "perspective.hpp"
+#ifdef QCUT_METAL_BOX
+#include "box-raster.hpp"
+#include "page-motion.hpp"
+#endif
 
 namespace qcut::transitions::depth {
 // A seek within the initial 10 ms evaluates the tween at its 2 ms startup sample.
@@ -17,8 +21,10 @@ inline float sine(float t) {
   return .5f - .5f * std::cos(pi * t);
 }
 
+inline float unfoldProgress(float ms) { return quintic(progress(ms, 300, 1400)); }
+
 inline Scene unfold(Pixels a, Pixels b, float ms) {
-  const float t = quintic(progress(ms, 300, 1400));
+  const float t = unfoldProgress(ms);
   const float gain = 1 - quintic(progress(ms, 300, 1000));
   Scene scene({0, 0, 10 - 5 * t});
   for (float side : {-1.f, 1.f}) {
@@ -31,6 +37,47 @@ inline Scene unfold(Pixels a, Pixels b, float ms) {
   }
   return scene;
 }
+
+// The hinge is at x = 0. Fit the incoming page UVs to the same subpixel grid
+// as its projected edges without perturbing coverage or depth.
+struct UnfoldMaterial {
+  const Sampler& image;
+  float scale = 1;
+  float perspective = 0;
+
+  UnfoldMaterial(const Sampler& sampler, float ms) : image(sampler) {
+    const float t = unfoldProgress(ms);
+    const float yaw = t * pi * .5f;
+    const float hingeDepth = 15 - 5 * t;
+    const float dz = 5 * std::cos(yaw);
+    constexpr float halfGrid = Scene::extent * .5f * 256;
+    const float step = (hingeDepth - dz) * std::tan(Scene::halfFov) / halfGrid;
+    const float x = 5 * std::sin(yaw);
+    const float snapped = std::round(x / step) * step;
+    if (snapped == 0) return;
+    const float projectedScale = x / snapped;
+    // A correction smaller than one step on the half-page raster only adds rounding noise.
+    if (std::abs(projectedScale - 1) * halfGrid < 1) return;
+    scale = projectedScale;
+    perspective = (scale - 1) * dz / hingeDepth;
+  }
+
+  Color operator()(const Face& f, float u, float v) const {
+    // Only the incoming page has unit gain once the hinge opens.
+    if (f.gain == 1) {
+      if (scale != 1) {
+        const float factor = 1 / (1 + std::abs(2 * u - 1) * perspective);
+        u = .5f + (u - .5f) * scale * factor;
+        v = .5f + (v - .5f) * factor;
+      }
+      return Scene::sample(image, f.pixels, u * image.width, v * image.height);
+    }
+    // Filter the outgoing page before dimming, with a single final color rounding.
+    auto color = Scene::sampleLinear(image, f.pixels, u * image.width, v * image.height);
+    for (unsigned k = 0; k < 3; ++k) color[k] *= f.gain;
+    return color;
+  }
+};
 
 inline Scene card(Pixels a, Pixels b, float ms) {
   const float t = progress(ms, 0, 2000);
@@ -83,6 +130,9 @@ class DepthEffect {
   using Builder = depth::Scene (*)(Pixels, Pixels, float);
   Builder build_;
   AEInputs inputs_;
+#ifdef QCUT_METAL_BOX
+  depth::BoxRaster raster_;
+#endif
   std::vector<std::uint8_t> surface_;
 
   static Builder lookup(std::string_view id) {
@@ -103,11 +153,21 @@ class DepthEffect {
   void render(Pixels a, Pixels b, Output out, double p) {
     if (ae::copyEndpoint(image_, a, b, out, p)) return;
     const bool opaque = inputs_.prepare(a, b);
+#ifdef QCUT_METAL_BOX
+    if (build_ == depth::unfold && opaque) {
+      const double time = std::round(p * 1e6) / 1e6 * 2000;
+      const auto pages = depth::unfoldBoxes(time);
+      if (raster_.render(image_, a, b, out, pages, depth::BoxRaster::Material::Pages)) return;
+    }
+#endif
     // The two-second scenes match a one-microsecond offset, visible at the card's circular
     // midpoint.
     const float ms = build_ == depth::tumble ? 1500 * timeProgress(p)
                                              : std::max(0., std::round(p * 1e6) - 1) * .002;
-    build_(a, b, ms).draw(image_, out, surface_, opaque);
+    const auto scene = build_(a, b, ms);
+    if (build_ == depth::unfold)
+      return scene.draw(image_, out, surface_, opaque, depth::UnfoldMaterial(image_, ms));
+    scene.draw(image_, out, surface_, opaque);
   }
 };
 }  // namespace qcut::transitions

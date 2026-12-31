@@ -42,6 +42,15 @@ class PrismGraphTests(MediaFixture):
         self.assertEqual(tuple(result[0, 0]), (134, 153, 177, 255))
         self.assertFalse(result[1:].any())
 
+    def test_prism_resolves_filtered_half_steps_in_normalized_space(self):
+        for base, stripe, expected in ((0, 19, 2), (255, 236, 253)):
+            with self.subTest(base=base):
+                plate = np.full((64, 64, 4), (0, 0, base, 255), np.uint8)
+                plate[:, 46, 2] = stripe
+                result = self.sample(plate, "radial-prism", amount=.25)
+                # A 20/256 texel shift produces a 1.484375-byte difference before Q4 filtering.
+                self.assertEqual(tuple(result[31, 47]), (0, 0, expected, 255))
+
     def test_prisms_retain_flat_color_on_small_targets(self):
         plate = np.full((3, 5, 4), A, np.uint8)
         for op, amount in (("spin-prism", .25), ("radial-prism", 4)):
@@ -64,6 +73,21 @@ class PrismGraphTests(MediaFixture):
         plate[:, 224:, :3] = 255
         result = self.sample(plate, "spin-prism", amount=.125)
         np.testing.assert_allclose(result[13, 223], (78, 41, 10, 255), atol=1)
+
+    def test_exposure_samples_the_reduced_prism_before_rounding(self):
+        # The 2x1 prism spans two flat colors. At the center the gain doubles half steps.
+        plate = np.full((2, 5, 4), (4, 51, 92, 255), np.uint8)
+        plate[:, 3:, :3] += 1
+        self.recipe["graph"] = [
+            dict(id="prism", op="spin-prism", amount=.125),
+            dict(id="gain", op="exposure", inputs=["prism"], amount=2.2, start=.25, stop=.75),
+        ]
+        self.build()
+        frames = self.render_frames(plate, plate, n=9)
+        for i, color in ((1, (4, 52, 92, 255)), (2, (9, 103, 185, 255)),
+                         (5, (9, 103, 185, 255)), (6, (4, 52, 92, 255))):
+            with self.subTest(frame=i):
+                self.assertEqual(tuple(frames[i, 0, 2]), color)
 
     def test_trim_keeps_green_above_cut_until_after_midpoint(self):
         plate = np.full((4, 4, 4), (0, 255, 0, 255), np.uint8)

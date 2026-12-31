@@ -120,10 +120,10 @@ kernel void noteOptics(texture2d<float, access::write> dst [[texture(0)]],
     c = src.sample(linear, .5f + noteWarp(pos, p[1]));
   } else {
     float d = dot(pos, pos);
-    // Procedural fit to the low-opacity radial falloff.
+    // Procedural fit to the low-opacity radial falloff of a pure black layer.
     float mask = p[1] * max(1.f, round(.39f + d * (81.45f + d * (77.45f - 222.07f * d)))) / 255;
     c = src.sample(linear, uv);
-    c.rgb = mix(c.rgb, float3(11, 6, 0) / 255, mask) + p[2] * float3(1, 0, 0) + p[3];
+    c.rgb = c.rgb * (1 - mask) + p[2] * float3(1, 0, 0) + p[3];
     c.a += p[2] + p[3];
   }
   dst.write(c, pix);
@@ -199,7 +199,8 @@ void StickyNote::render(Pixels a, Pixels b, Output out, double progress) {
     const float warmth =
         .035 * (key(14, 21, .83084577, .66666667) - key(21, 31, .131694489, .24670773));
     const double blink = std::fmod(58 * p, 3.);
-    const float white = .014 * (blink < 2 ? smoothStep(0, 1, std::abs(blink - 1)) : 1) *
+    // Each cycle dips from 1.4% to zero and back, then holds a brighter flash until it restarts.
+    const float white = (blink <= 2 ? .014 * smoothStep(0, 1, std::abs(blink - 1)) : .0166) *
                         (key(14, 31, .681592064, .66666667) - key(31, 36, .041173328, .345039591));
     frame.run(gpu.filter, tmp, {base}, {3, shade, warmth, white});
     frame.finish(tmp, out);
