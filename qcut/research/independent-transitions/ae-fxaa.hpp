@@ -1,12 +1,16 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "sampling-rgba8.hpp"
 
 namespace qcut::transitions::ae {
 
 inline void fxaa(const Sampler& image, Pixels input, Output out) {
   const auto luma = [](const Color& c) {
-    return std::sqrt((.299f*c[0] + .587f*c[1] + .114f*c[2]) / 255);
+    const float level = .299f * (c[0] / 255) + .587f * (c[1] / 255) + .114f * (c[2] / 255);
+    // The shader multiplies by the reciprocal root. One ULP can move a trace
+    // across the quarter-gradient threshold on a dark transparent edge.
+    return level > 0 ? level * (1.f / std::sqrt(level)) : 0.f;
   };
   parallelPass(image, out, [&](float x, float y, std::size_t i) {
     const auto original = readColor(input, i);
@@ -22,7 +26,7 @@ inline void fxaa(const Sampler& image, Pixels input, Output out) {
 
     const float nw = at(-1,-1), ne = at(1,-1), sw = at(-1,1), se = at(1,1);
     const float horizontal = std::abs(nw+sw-2*w) + 2*std::abs(n+s-2*c) + std::abs(ne+se-2*e);
-    const float vertical = std::abs(sw+se-2*s) + 2*std::abs(w+e-2*c) + std::abs(nw+ne-2*n);
+    const float vertical = std::abs(nw+ne-2*n) + 2*std::abs(w+e-2*c) + std::abs(sw+se-2*s);
     const bool alongX = horizontal >= vertical;
     const float first = alongX ? s : w, second = alongX ? n : e;
     const bool negative = std::abs(first-c) >= std::abs(second-c);
@@ -47,11 +51,13 @@ inline void fxaa(const Sampler& image, Pixels input, Output out) {
     const auto near = a.distance < b.distance ? a : b;
     const float offset = (near.delta < 0) != (c < mid)
         ? .5f - near.distance / (a.distance + b.distance) : 0;
-    const float local = (2*(n+s+e+w)+ne+nw+se+sw) / 12;
+    const float local = (2 * ((n + s) + (e + w)) + (nw + sw) + (ne + se)) * (1.f / 12);
     const float sub = smoothStep(0, contrast, std::abs(local-c));
-    const float shift = std::nearbyint(256 * std::max(offset, .75f * sub * sub)) / 256;
-    return mixColor(original, readColor(input, (std::clamp(int(y+ny), 0, int(image.height)-1)
+    const float shift = std::nearbyint(256 * std::max(offset, .75f * (sub * sub))) / 256;
+    auto result = mixColor(original, readColor(input, (std::clamp(int(y+ny), 0, int(image.height)-1)
         * image.width + std::clamp(int(x+nx), 0, int(image.width)-1)) * 4), shift);
+    for (auto& value : result) value = rgba8::toByte(rgba8::filtered(value));
+    return result;
   });
 }
 
