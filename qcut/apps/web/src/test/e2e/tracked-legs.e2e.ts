@@ -76,7 +76,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 	const shots = JSON.parse(readFileSync(String(fixture), "utf8")) as Shot[];
 	const output = process.env.QCUT_LEG_OUTPUT ?? testInfo.outputPath("legs");
 	mkdirSync(output, { recursive: true });
-	const run = <T>(...args: string[]) =>
+	const run = <T>({ args }: { args: string[] }) =>
 		runBodyEditorCommand<T>({ apiPort, args, timeout: 480000 });
 	const fps = 30;
 	const totalFrames = shots.reduce((sum, s) => sum + s.count, 0);
@@ -91,27 +91,31 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		fit: "contain",
 		samples,
 	};
-	const { projectId } = await run<{ projectId: string }>(
-		"editor:project:create",
-		"--name",
-		"Dynamic leg tracking · timeline QA",
-		"--width",
-		"1080",
-		"--height",
-		"1920",
-		"--fps",
-		"30",
-		"--open",
-		"--wait-ready"
-	);
+	const { projectId } = await run<{ projectId: string }>({
+		args: [
+			"editor:project:create",
+			"--name",
+			"Dynamic leg tracking · timeline QA",
+			"--width",
+			"1080",
+			"--height",
+			"1920",
+			"--fps",
+			"30",
+			"--open",
+			"--wait-ready",
+		],
+	});
 	const pid = ["--project-id", projectId];
 	console.log("project ready", projectId);
-	await run(
-		"editor:media:batch-import",
-		...pid,
-		"--sources",
-		[...new Set(shots.map((s) => s.source))].join(",")
-	);
+	await run({
+		args: [
+			"editor:media:batch-import",
+			...pid,
+			"--sources",
+			[...new Set(shots.map((s) => s.source))].join(","),
+		],
+	});
 	const elements = shots.map((s) => ({
 		alias: "shot" + s.start,
 		type: "media",
@@ -139,19 +143,21 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 			],
 		})
 	);
-	await run(
-		"editor:timeline:apply",
-		...pid,
-		"--manifest",
-		"@" + manifest,
-		"--replace",
-		"--atomic",
-		"--verify"
-	);
+	await run({
+		args: [
+			"editor:timeline:apply",
+			...pid,
+			"--manifest",
+			"@" + manifest,
+			"--replace",
+			"--atomic",
+			"--verify",
+		],
+	});
 	const snapshot = async () =>
 		run<{
 			tracks: { id: string; elements: ShotElement[] }[];
-		}>("editor:timeline:export", ...pid);
+		}>({ args: ["editor:timeline:export", ...pid] });
 	const timeline = await snapshot();
 	const panel = page.getByTestId("jianying-portrait-adjustments");
 	const previewFile = ({ frame, variant }: PreviewFrame) =>
@@ -183,7 +189,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		);
 		console.log(variant ?? "preview", frame, result.type);
 	};
-	const prepare = async (shot: Shot) => {
+	const prepare = async ({ shot }: { shot: Shot }) => {
 		const name = path.basename(shot.source);
 		const matches = timeline.tracks.flatMap((track) =>
 			track.elements
@@ -222,12 +228,14 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 				{ timeout: 180000 }
 			);
 		}
-		await run(
-			"editor:timeline:select",
-			...pid,
-			"--elements",
-			JSON.stringify([{ trackId, elementId }])
-		);
+		await run({
+			args: [
+				"editor:timeline:select",
+				...pid,
+				"--elements",
+				JSON.stringify([{ trackId, elementId }]),
+			],
+		});
 		await page
 			.getByTestId("media-properties")
 			.getByRole("tab", { name: "美颜美体", exact: true })
@@ -282,7 +290,13 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		const original = await saved();
 		if (!original) throw new Error("Missing leg settings");
 		if (!shot.seed) expect(original.frames).toEqual(reference.frames);
-		const set = async (key: "slim" | "lengthen", value: number) => {
+		const set = async ({
+			key,
+			value,
+		}: {
+			key: "slim" | "lengthen";
+			value: number;
+		}) => {
 			const input = panel
 				.getByTestId("tracked-legs-" + key)
 				.locator('input[type="number"]');
@@ -311,8 +325,8 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 			variant,
 		}: Pick<TrackedLegs, "slim" | "lengthen"> &
 			Pick<PreviewFrame, "variant">) => {
-			await set("slim", slim);
-			await set("lengthen", lengthen);
+			await set({ key: "slim", value: slim });
+			await set({ key: "lengthen", value: lengthen });
 			expect(await saved()).toEqual({ ...original, slim, lengthen });
 			const frame = shot.sample === 0 ? 1 : shot.sample - 1;
 			if (frame < totalFrames) {
@@ -334,7 +348,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		});
 	};
 	await shots.reduce(
-		(p, shot) => p.then(() => prepare(shot)),
+		(p, shot) => p.then(() => prepare({ shot })),
 		Promise.resolve()
 	);
 	writeFileSync(
@@ -387,19 +401,21 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		allowedPasses: ["combined"],
 	});
 	await armCompositeCapture({ page, pass: "combined", settings });
-	const job = await run<{ engine?: string }>(
-		"editor:export:start",
-		...pid,
-		"--preset",
-		"tiktok",
-		"--fps",
-		"30",
-		"--format",
-		"mp4",
-		"--output",
-		path.join(output, "timeline.mp4"),
-		"--poll"
-	);
+	const job = await run<{ engine?: string }>({
+		args: [
+			"editor:export:start",
+			...pid,
+			"--preset",
+			"tiktok",
+			"--fps",
+			"30",
+			"--format",
+			"mp4",
+			"--output",
+			path.join(output, "timeline.mp4"),
+			"--poll",
+		],
+	});
 	writeFileSync(
 		path.join(output, "export.json"),
 		JSON.stringify({ job, frames })
