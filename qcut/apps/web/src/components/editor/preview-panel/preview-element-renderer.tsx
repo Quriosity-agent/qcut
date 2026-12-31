@@ -1,5 +1,6 @@
 "use client";
 
+import { videoFitBox } from "@/lib/media/media-object-fit-bounds";
 import { useEffect, useId, useMemo } from "react";
 import { AudioPlayer } from "@/components/ui/audio-player";
 import { VideoPlayer } from "@/components/ui/video-player";
@@ -432,6 +433,18 @@ export function PreviewElementRenderer({
 		maxDimension: previewQualityOption.maxDimension ?? 960,
 		prefetchWindow: proxyWindow.prefetch,
 	});
+	const videoFit = {
+		fitMode: previewMediaVisual?.fitMode,
+		rotation: previewMediaVisual?.rotation,
+		animatedRotation:
+			elementData.element.type === "media" &&
+			Boolean(elementData.element.keyframes?.rotation?.length),
+	};
+	const enhancementBox = videoFitBox({
+		...videoFit,
+		width: previewDimensions.width || canvasSize.width,
+		height: previewDimensions.height || canvasSize.height,
+	});
 	const nativeEnhancementPreview = useNativeVideoEnhancementPreview({
 		enabled:
 			!isPlaying &&
@@ -448,8 +461,8 @@ export function PreviewElementRenderer({
 				? enhancementProxy.sourceTimeOffset
 				: 0,
 		currentTime,
-		width: previewDimensions.width || canvasSize.width,
-		height: previewDimensions.height || canvasSize.height,
+		width: enhancementBox.width,
+		height: enhancementBox.height,
 		fps: activeProject?.fps ?? 30,
 		fitMode: previewMediaVisual?.fitMode ?? "cover",
 		enhancements: previewEnhancements,
@@ -948,6 +961,11 @@ export function PreviewElementRenderer({
 					dragState.isDragging && dragState.elementId === element.id;
 				const visual = previewMediaVisual;
 				if (!visual) return null;
+				const fitBox = videoFitBox({
+					...videoFit,
+					width: canvasSize.width,
+					height: canvasSize.height,
+				});
 				// A url during "generating" is the previous chunk kept alive
 				// through its overlap — keep playing it instead of flapping
 				// back to the original source at every boundary.
@@ -1097,8 +1115,8 @@ export function PreviewElementRenderer({
 						style={{
 							left: `${50 + ((displayX + mediaAnimation.offsetX + effectMotion.offsetX + transitionPresentation.offsetX) / canvasSize.width) * 100}%`,
 							top: `${50 + ((displayY + mediaAnimation.offsetY + effectMotion.offsetY + transitionPresentation.offsetY) / canvasSize.height) * 100}%`,
-							width: "100%",
-							height: "100%",
+							width: `${(fitBox.width / canvasSize.width) * 100}%`,
+							height: `${(fitBox.height / canvasSize.height) * 100}%`,
 							transform: buildClipTransitionAnchoredTransform({
 								presentation: transitionPresentation,
 								rotation: visual.rotation + effectMotion.rotation,
@@ -1230,7 +1248,7 @@ export function PreviewElementRenderer({
 							{usesPixelColor || isColorPickerTarget ? (
 								<ColorPreviewCanvas
 									sourceSelector={colorPreviewSourceSelector}
-									portraitRenderSize={canvasSize}
+									portraitRenderSize={fitBox}
 									settings={visual.color}
 									masks={geometricMasks}
 									fitMode={visual.fitMode}
