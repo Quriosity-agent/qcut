@@ -8,6 +8,7 @@
 
 import type {
 	ClaudeMixLoudness,
+	ClaudeRenderedMixAudio,
 	ClaudeMixStem,
 } from "../../types/claude-audio-mix-api.js";
 
@@ -15,6 +16,7 @@ export type AudioMixJobKind = "loudness" | "stems";
 
 export interface AudioMixJobResult {
 	loudness?: ClaudeMixLoudness;
+	audio?: ClaudeRenderedMixAudio & { outputPath: string; fileSize: number };
 	stems?: ClaudeMixStem[];
 	outputDir?: string;
 }
