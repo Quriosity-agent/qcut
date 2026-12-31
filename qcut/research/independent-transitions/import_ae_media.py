@@ -76,14 +76,24 @@ def media_path(root, asset):
     return path
 
 
-def media_frames(root, asset, packed):
+def wave_maps(recipe):
+    graph = recipe.get("graph", ())
+    plates = {node["inputs"][2] for node in graph if node["op"] == "wave"}
+    return {
+        layer["asset"]
+        for node in graph if node["id"] in plates
+        for layer in node.get("layers", ()) if layer.get("asset")
+    }
+
+
+def media_frames(root, asset, packed, *, wave_map=False):
     if asset == "time-prism-curves":
         from import_time_prism import curves
         return curves(root)
     path = media_path(root, asset)
     if asset.endswith(".mp4"):
         from ae_video import decode_video
-        return decode_video(path, packed)
+        return decode_video(path, packed, wave_map=wave_map)
     return sequence_frames(path)
 
 
@@ -526,8 +536,13 @@ def compile_pack(recipe, packages, destination, *, replace=False):
                     for layer in layers:
                         emit_layer(f, layer, textures)
                 pixel_counts = {}
+                maps = wave_maps(recipe)
                 for asset, packed in textures:
-                    pixel_counts[asset, packed] = write_texture(f, media_frames(root, asset, packed))
+                    if asset in maps:
+                        frames = media_frames(root, asset, packed, wave_map=True)
+                    else:
+                        frames = media_frames(root, asset, packed)
+                    pixel_counts[asset, packed] = write_texture(f, frames)
                 if "graph" in recipe and len(textures) > 4:
                     layers = [item for node in recipe["graph"] for item in node.get("layers", [])]
                     collect_textures(layers, graph=True, pixel_counts=pixel_counts)
