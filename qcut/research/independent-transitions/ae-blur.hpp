@@ -9,11 +9,15 @@ namespace qcut::transitions::ae {
 
 inline float fraction(float x) { return x - std::floor(x); }
 
-inline float jitter(float u, float v) {
-  const float x = fraction(13.517f * u);
-  const float y = fraction(13.517f * v);
+inline float jitterFromSeed(float u, float v) {
+  const float x = fraction(u);
+  const float y = fraction(v);
   const float bias = x * (y + 22.541f) + y * (x + 22.541f);
   return fraction(((x + bias) + (y + bias)) * (y + bias)) - 0.5f;
+}
+
+inline float jitter(float u, float v) {
+  return jitterFromSeed(13.517f * u, 13.517f * v);
 }
 
 inline void accumulate(Color& sum, Color sample) {
