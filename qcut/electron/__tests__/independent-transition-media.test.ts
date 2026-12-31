@@ -327,13 +327,18 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	]);
 	expect(mediaPreviewKey({ id: "forward-cards" })).toEqual([
 		"forward-cards",
-		"straight-fxaa-v2",
+		"straight-fxaa-v3",
 	]);
 	expect(mediaPreviewKey({ id: "card-trail" })).toEqual([
 		"card-trail",
 		"tilted-extent-v1",
 	]);
-	expect(mediaPreviewKey({ id: "camera-roll" })).toBe("camera-roll");
+	for (const id of ["camera-roll", "camera-photo-flip", "camera-film-drop"]) {
+		expect(mediaPreviewKey({ id })).toEqual([id, "script-clock-v2"]);
+	}
+	for (const id of ["camera-tunnel", "camera-panel-slice", "camera-spring"]) {
+		expect(mediaPreviewKey({ id })).toEqual([id, "projected-tiles-v2"]);
+	}
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
 	expect(mediaPreviewKey({ id: "static-flash" })).toBe("static-flash");
 	expect(mediaPreviewKey({ id: "lua-rgb-flash" })).toBe("lua-rgb-flash");
@@ -467,6 +472,13 @@ it.runIf(process.platform === "darwin")(
 				["ae-shake-dolly", "travel-shutter-v1"],
 				["ae-pop-flash", "travel-shutter-v1"],
 				["seq-flip-rush", "viewport-grade-v1"],
+				["seq-thermal", "filtered-sequence-v2"],
+				["seq-convergence", "filtered-sequence-v2"],
+				["seq-gold-dust", "filtered-sequence-v2"],
+				["seq-spring-flare", "filtered-sequence-v2"],
+				["ae-window-stack", "filtered-fxaa-v2"],
+				["ae-window-drift", "filtered-fxaa-v2"],
+				["ae-curtain-grid", "filtered-fxaa-v2"],
 				["ae-click", "gaussian-grid-v1"],
 				["ae-memory-slide", "slide-chain-v1"],
 				["seq-snow-glitch", "filtered-plate-v1"],
@@ -482,7 +494,7 @@ it.runIf(process.platform === "darwin")(
 				["ae-carousel-click", "window-silhouette-v2"],
 				["ae-swipe-open", "window-extent-v1"],
 				["ae-instant-photo", "photo-shutter-v1"],
-				["ae-dust-dissolve", "particle-raster-v1"],
+				["ae-dust-dissolve", "particle-raster-v2"],
 				["ae-graffiti-curtain", "split-plate-v1"],
 				["ae-paper-unfold", "split-plate-v1"],
 				["ae-paper-curl", "split-plate-v1"],
