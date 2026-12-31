@@ -33,6 +33,31 @@ interface Shot {
 	trimStart: number;
 	trimEnd: number;
 }
+
+function sampleFrames({ shots }: { shots: Shot[] }) {
+	const samples = new Set<number>();
+	for (const { start, count, sample } of shots) {
+		const last = start + count - 1;
+		if (
+			!Number.isInteger(count) ||
+			count < 1 ||
+			!Number.isInteger(sample) ||
+			sample < start ||
+			sample > last
+		)
+			throw new Error(`Invalid sample ${sample} for frames ${start}–${last}`);
+		samples.add(Math.min(start + 2, last));
+		samples.add(sample);
+		samples.add(Math.max(start, last - 1));
+	}
+	return [...samples].sort((a, b) => a - b);
+}
+
+interface PreviewFrame {
+	frame: number;
+	weak?: boolean;
+}
+
 const fixture = process.env.QCUT_LEG_SHOTS;
 test.setTimeout(720000);
 test.skip(!fixture, "Local video and timed leg tracks required");
@@ -47,11 +72,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		runBodyEditorCommand<T>({ apiPort, args, timeout: 480000 });
 	const fps = 30;
 	const totalFrames = shots.reduce((sum, s) => sum + s.count, 0);
-	const samples = shots.flatMap((shot) => [
-		shot.start + 2,
-		shot.sample,
-		shot.start + shot.count - 2,
-	]);
+	const samples = sampleFrames({ shots });
 	const settings: CompositeSettings = {
 		width: 1080,
 		height: 1920,
@@ -125,7 +146,9 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		}>("editor:timeline:export", ...pid);
 	const timeline = await snapshot();
 	const panel = page.getByTestId("jianying-portrait-adjustments");
-	const preview = async (frame: number) => {
+	const previewFile = ({ frame, weak }: PreviewFrame) =>
+		path.join(output, `${weak ? "weak" : "preview"}-${frame}.png`);
+	const preview = async ({ frame, weak }: PreviewFrame) => {
 		await seek({ page, frame, fps });
 		await waitForPausedFrame({ page, frame, timeout: 15000 });
 		await expect(
@@ -147,7 +170,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 			throw new Error("No matching paused frame");
 		}, frame);
 		writeFileSync(
-			path.join(output, "preview-" + frame + ".png"),
+			previewFile({ frame, weak }),
 			Buffer.from(result.png.split(",")[1], "base64")
 		);
 		console.log("preview", frame, result.type);
@@ -243,21 +266,17 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 				.poll(async () => (await saved())?.slim)
 				.toBeGreaterThan(original.slim);
 		}
+		const captureStrength = async ({ weak }: { weak: boolean }) => {
+			const frame = shot.sample === 0 ? 1 : shot.sample - 1;
+			if (frame < totalFrames) {
+				await seek({ page, frame, fps });
+				await waitForPausedFrame({ page, frame, timeout: 15000 });
+			}
+			await preview({ frame: shot.sample, weak });
+		};
 		await set("slim", 14);
 		await set("lengthen", 12);
-		if (shot.seed) {
-			await seek({ page, frame: shot.sample - 1, fps });
-			await waitForPausedFrame({
-				page,
-				frame: shot.sample - 1,
-				timeout: 15000,
-			});
-			await preview(shot.sample);
-			writeFileSync(
-				path.join(output, "weak.png"),
-				readFileSync(path.join(output, "preview-" + shot.sample + ".png"))
-			);
-		}
+		if (shot.seed) await captureStrength({ weak: true });
 		await set("slim", reference.slim);
 		await set("lengthen", reference.lengthen);
 		expect(await saved()).toEqual({
@@ -265,9 +284,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 			slim: reference.slim,
 			lengthen: reference.lengthen,
 		});
-		await seek({ page, frame: shot.sample - 1, fps });
-		await waitForPausedFrame({ page, frame: shot.sample - 1, timeout: 15000 });
-		await preview(shot.sample);
+		await captureStrength({ weak: false });
 		await page.screenshot({
 			path: path.join(output, "panel-" + shot.start + ".png"),
 		});
@@ -282,7 +299,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 	);
 	await [...samples]
 		.reverse()
-		.reduce((p, index) => p.then(() => preview(index)), Promise.resolve());
+		.reduce((p, frame) => p.then(() => preview({ frame })), Promise.resolve());
 	await page.evaluate(() =>
 		(window as unknown as CompositeEvidenceWindow).__playbackStore
 			.getState()
@@ -355,9 +372,7 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 	const stats = frames.map((f) => ({
 		frame: f.frameIndex,
 		...difference({
-			left: rgba({
-				file: path.join(output, "preview-" + f.frameIndex + ".png"),
-			}),
+			left: rgba({ file: previewFile({ frame: f.frameIndex }) }),
 			right: rgba({ file: path.join(output, f.file) }),
 		}),
 	}));
@@ -365,15 +380,16 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		path.join(output, "metrics.json"),
 		JSON.stringify(stats, null, 2)
 	);
-	const seeded = shots.find((shot) => shot.seed);
-	if (seeded) {
+	for (const { seed, sample: frame } of shots) {
+		if (!seed) continue;
 		const diff = difference({
-			left: rgba({ file: path.join(output, "weak.png") }),
-			right: rgba({
-				file: path.join(output, "preview-" + seeded.sample + ".png"),
-			}),
+			left: rgba({ file: previewFile({ frame, weak: true }) }),
+			right: rgba({ file: previewFile({ frame }) }),
 		});
-		expect(diff.changedPixels).toBeGreaterThan(100);
+		expect(
+			diff.changedPixels,
+			`Strength change at frame ${frame}`
+		).toBeGreaterThan(100);
 	}
 	for (const stat of stats) expect(stat.maxRgb).toBeLessThanOrEqual(1);
 });
