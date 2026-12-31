@@ -132,6 +132,20 @@ function getPreviewElementDuration(element: TimelineElement): number {
 		: element.duration - element.trimStart - element.trimEnd;
 }
 
+function markCompositionPainted({
+	currentTarget: image,
+}: {
+	currentTarget: HTMLImageElement;
+}) {
+	const url = image.src;
+	requestAnimationFrame(() =>
+		requestAnimationFrame(() => {
+			if (image.isConnected && image.src === url)
+				image.dataset.paintedSource = url;
+		})
+	);
+}
+
 /** Main preview panel component for video playback, MCP apps, and element overlays. */
 export function PreviewPanel() {
 	recordPreviewPanelRender();
@@ -802,7 +816,10 @@ export function PreviewPanel() {
 		!cursorOverlayPreviewActive &&
 		recordingBackground.type === "none";
 	const effectPlayback = useCanvasPlaybackPreview({
-		enabled: canvasCompositionEligible && !isExpanded,
+		enabled:
+			canvasCompositionEligible &&
+			!isExpanded &&
+			!canvasCompositionPlan?.pausedOnly,
 		plan: canvasCompositionPlan,
 		projectId: activeProject?.id,
 		totalDuration,
@@ -813,6 +830,7 @@ export function PreviewPanel() {
 		effectPlayback.status === "preparing" || effectPlayback.status === "ready";
 	const canvasCompositionEnabled =
 		canvasCompositionEligible &&
+		(!canvasCompositionPlan?.pausedOnly || selectedElements.length === 0) &&
 		!isPlaying &&
 		!isExporting &&
 		!preparedPlaybackActive;
@@ -1369,6 +1387,7 @@ export function PreviewPanel() {
 											nativeCompositionPreview.url ? (
 												<img
 													src={nativeCompositionPreview.url}
+													onLoad={markCompositionPainted}
 													alt=""
 													className="pointer-events-none absolute inset-0 z-30 size-full object-fill"
 													data-native-composition-preview="ready"
@@ -1383,6 +1402,7 @@ export function PreviewPanel() {
 											canvasCompositionPreview.url ? (
 												<img
 													src={canvasCompositionPreview.url}
+													onLoad={markCompositionPainted}
 													alt=""
 													className="pointer-events-none absolute inset-0 z-40 size-full object-fill"
 													data-canvas-composition-preview="ready"
