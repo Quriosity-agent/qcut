@@ -17,6 +17,7 @@ import { useProjectStore } from "@/stores/project-store";
 import {
 	calculateFrameSampleDuration,
 	calculateFrameTime,
+	calculateTotalFrames,
 } from "./export-engine-utils";
 import { exportProfiler } from "./export-profiler";
 import { reportExportFrameProgress } from "./export-progress-reporter";
@@ -127,7 +128,29 @@ export class ExportEngineMuxer extends ExportEngine {
 			} = await import("mediabunny");
 
 			const fps = this.getFrameRate();
-			const totalFrames = this.calculateTotalFrames();
+			const { range } = this.settings;
+			const firstFrame = range ? Math.round(range.startTime * fps) : 0;
+			const duration = range
+				? range.endTime - range.startTime
+				: this.totalDuration;
+			if (
+				range &&
+				(firstFrame < 0 ||
+					!Number.isFinite(firstFrame) ||
+					!Number.isFinite(duration) ||
+					duration <= 0 ||
+					range.endTime > this.totalDuration + 0.001)
+			) {
+				throw new Error("The export range is outside the active timeline.");
+			}
+			if (range && clipTransitions.jianyingTransitions.length > 0) {
+				throw new Error(
+					"Post-render transitions require the full picture before range selection."
+				);
+			}
+			const totalFrames = range
+				? calculateTotalFrames(duration, fps)
+				: this.calculateTotalFrames();
 			const quality = this.settings.quality || "720p";
 			const videoBitrate = VIDEO_BITRATE[quality] ?? 5_000_000;
 			const audioBitrate = AUDIO_BITRATE[quality] ?? 128_000;
@@ -169,6 +192,7 @@ export class ExportEngineMuxer extends ExportEngine {
 							tracks: this.tracks,
 							mediaItems: this.mediaItems,
 							totalDuration: this.totalDuration,
+							...(range ? { range } : {}),
 							fps,
 							audioMix: useProjectStore.getState().activeProject?.audioMix,
 						})
@@ -214,22 +238,25 @@ export class ExportEngineMuxer extends ExportEngine {
 			// encoder chews on frame N while frame N+1 renders — a bounded
 			// one-frame pipeline that respects WebCodecs backpressure.
 			let pendingEncode: Promise<void> | null = null;
-			for (let frame = 0; frame < totalFrames; frame++) {
+			// Tracking state must see the same history as the full portrait export.
+			const preRoll = independentPortrait.clips > 0 ? firstFrame : 0;
+			for (let frame = preRoll ? -preRoll : 0; frame < totalFrames; frame++) {
 				if (this.isExportCancelled()) {
 					throw new Error("Export cancelled by user");
 				}
 
 				const currentTime = calculateFrameTime({
-					frameIndex: frame,
+					frameIndex: firstFrame + frame,
 					frameRate: fps,
 				});
 
-				exportProfiler.frameStart(frame);
+				if (frame >= 0) exportProfiler.frameStart(frame);
 
 				// Render frame to canvas using existing renderer
 				await exportProfiler.time("render-frame", () =>
 					this.renderFrame(currentTime)
 				);
+				if (frame < 0) continue;
 				await captureExportFrameEvidence({
 					canvas: this.canvas,
 					frameIndex: frame,
@@ -263,14 +290,14 @@ export class ExportEngineMuxer extends ExportEngine {
 					format: "I420",
 					codedWidth: yuvFrame.codedWidth,
 					codedHeight: yuvFrame.codedHeight,
-					timestamp: currentTime,
+					timestamp: calculateFrameTime({ frameIndex: frame, frameRate: fps }),
 					// The last frame ends where the timeline ends, so the file is
 					// as long as the timeline and the native export, not a frame more.
 					duration: calculateFrameSampleDuration({
 						frameIndex: frame,
 						totalFrames,
 						fps,
-						totalDuration: this.totalDuration,
+						totalDuration: duration,
 					}),
 					colorSpace: EXPORT_VIDEO_COLOR_SPACE,
 				});
