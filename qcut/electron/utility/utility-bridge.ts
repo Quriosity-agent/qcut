@@ -1143,8 +1143,12 @@ async function handleWindowRequest({
 		}
 
 		case "project:create": {
-			const req = data as { name: string };
-			return requestCreateProject(win, req.name);
+			const req = data as { name: string; timeoutMs?: number };
+			return requestCreateProject({
+				win,
+				name: req.name,
+				timeoutMs: req.timeoutMs,
+			});
 		}
 
 		case "project:delete": {
