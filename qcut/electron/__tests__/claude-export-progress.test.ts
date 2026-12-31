@@ -180,6 +180,9 @@ describe("Claude export progress", () => {
 		expect(job?.status).toBe("exporting");
 		expect(job?.progress).toBeCloseTo(0.65, 2);
 		expect(job?.currentFrame).toBe(1950);
+		applyProgressEvent({ jobId, progress: 1 });
+		expect(getExportJobStatus(jobId)?.status).toBe("exporting");
+		expect(getExportJobStatus(jobId)?.progress).toBeLessThan(1);
 	});
 
 	it("returns completed status with output path", async () => {
@@ -196,6 +199,8 @@ describe("Claude export progress", () => {
 		});
 
 		const job = getExportJobStatus(jobId);
+		applyProgressEvent({ jobId, progress: 0.5 });
+		expect(getExportJobStatus(jobId)?.status).toBe("completed");
 		expect(job?.progress).toBe(1);
 		// The handler path.resolve()s outputPath, so match that on Windows too
 		expect(job?.outputPath).toBe(path.resolve("/tmp/progress-2.mp4"));
