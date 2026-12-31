@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useLayoutEffect, useState } from "react";
+import { useMemo, useRef, useEffect, useLayoutEffect, useState } from "react";
 import { ToolbarOverflow } from "../toolbar-overflow";
 import {
 	Scissors,
@@ -60,7 +60,7 @@ import {
 } from "@/constants/timeline-constants";
 import { toast } from "sonner";
 import { debugLog, debugError } from "@/lib/debug/debug-config";
-import { getTimelineElementEndTime } from "@/lib/timeline";
+import { getTimelineDuration, getTimelineElementEndTime } from "@/lib/timeline";
 import { addAdjustmentLayer } from "@/lib/timeline/adjustment-layer";
 import { freezeSelectedElementAtPlayhead } from "@/lib/timeline/freeze-frame";
 import { invokeAction } from "@/constants/actions";
@@ -157,12 +157,15 @@ export function TimelineToolbar({
 	const showEffectsTrack = useTimelineStore((s) => s.showEffectsTrack);
 	const toggleEffectsTrack = useTimelineStore((s) => s.toggleEffectsTrack);
 	const currentTime = usePlaybackStore((s) => s.currentTime);
-	const duration = usePlaybackStore((s) => s.duration);
 	const isPlaying = usePlaybackStore((s) => s.isPlaying);
 	const toggle = usePlaybackStore((s) => s.toggle);
 	const toggleBookmark = useProjectStore((s) => s.toggleBookmark);
 	const isBookmarked = useProjectStore((s) => s.isBookmarked);
 	const projectFps = useProjectStore((s) => s.activeProject?.fps ?? 30);
+	const duration = useMemo(
+		() => getTimelineDuration({ tracks, fps: projectFps }),
+		[tracks, projectFps]
+	);
 	const { scenes, currentScene } = useSceneStore();
 	const { withShortcut } = useActionShortcutLabels();
 	const currentSceneName = localizeSceneName({

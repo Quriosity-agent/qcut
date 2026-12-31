@@ -9,6 +9,7 @@ import type { AudioFile } from "../../../ffmpeg/types.js";
 import {
 	buildAudioEffectTransforms,
 	buildAudioEnvelopeFilter,
+	plosiveFilter,
 } from "../../../ffmpeg-audio-effects.js";
 import type { ClaudeElement } from "../../../types/claude-api.js";
 
@@ -118,9 +119,14 @@ export function segmentAudioFields({
 					fallback: optionalNumber(record.volume),
 				})
 			);
+	const lowCut = plosiveFilter({ audio });
+	const audioEnvelope = [lowCut, envelope].filter(Boolean).join(",");
 	return {
-		...(envelope ? { audioEnvelope: envelope } : {}),
-		...(audio && buildAudioEffectTransforms({ audio, fps }).length > 0
+		...(audioEnvelope ? { audioEnvelope } : {}),
+		...(audio &&
+		buildAudioEffectTransforms({ audio, fps }).some(
+			(transform) => transform !== lowCut
+		)
 			? { audioEffectsNotApplied: true }
 			: {}),
 	};

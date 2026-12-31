@@ -141,7 +141,11 @@ export function setupClaudeNavigatorBridge(): void {
 
 	// Handle navigate-to-project request
 	navAPI.onOpenRequest(
-		async (data: { requestId: string; projectId: string }) => {
+		async (data: {
+			requestId: string;
+			projectId: string;
+			timeoutMs?: number;
+		}) => {
 			try {
 				debugLog("Received navigate request:", data.projectId);
 
@@ -164,7 +168,10 @@ export function setupClaudeNavigatorBridge(): void {
 					return;
 				}
 
-				const opened = waitForProjectOpen({ projectId: data.projectId });
+				const opened = waitForProjectOpen({
+					projectId: data.projectId,
+					timeoutMs: data.timeoutMs,
+				});
 				// Navigate using hash routing (TanStack Router uses createHashHistory)
 				window.location.hash = `#/editor/${data.projectId}`;
 				const result = await opened;

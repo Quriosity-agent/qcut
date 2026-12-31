@@ -1,6 +1,10 @@
 import type {
 	ClaudeBatchAddElementRequest,
 	ClaudeBatchAddResponse,
+	ClaudeBatchDeleteItemRequest,
+	ClaudeBatchDeleteResponse,
+	ClaudeBatchUpdateItemRequest,
+	ClaudeBatchUpdateResponse,
 	ClaudeElement,
 } from "../types/claude-api.js";
 import {
@@ -30,7 +34,31 @@ export function createUtilityTimelineMutationAccessor({
 		elements: ClaudeBatchAddElementRequest[],
 		correlationId?: string
 	) => Promise<ClaudeBatchAddResponse>;
+	batchUpdateElements: (
+		updates: ClaudeBatchUpdateItemRequest[],
+		correlationId?: string
+	) => Promise<ClaudeBatchUpdateResponse>;
+	batchDeleteElements: (
+		elements: ClaudeBatchDeleteItemRequest[],
+		ripple: boolean,
+		correlationId?: string
+	) => Promise<ClaudeBatchDeleteResponse>;
 } {
+	async function batch<T>({
+		channel,
+		data,
+	}: {
+		channel: string;
+		data: Record<string, unknown>;
+	}): Promise<T> {
+		try {
+			return (await requestFromMain(channel, data, {
+				timeoutMs: TIMELINE_BATCH_MAIN_TIMEOUT_MS,
+			})) as T;
+		} catch (error) {
+			throw withTimelineBatchTimeoutContext({ error });
+		}
+	}
 	return {
 		requestAddElement: async (projectId, element, correlationId) => {
 			// Main waits up to 25 s for the editor; the default 10 s here
@@ -41,16 +69,20 @@ export function createUtilityTimelineMutationAccessor({
 				{ timeoutMs: TIMELINE_ADD_ELEMENT_TIMEOUT_MS + 2000 }
 			);
 		},
-		batchAddElements: async (projectId, elements, correlationId) => {
-			try {
-				return (await requestFromMain(
-					"batch-add-elements",
-					{ correlationId, elements, projectId },
-					{ timeoutMs: TIMELINE_BATCH_MAIN_TIMEOUT_MS }
-				)) as ClaudeBatchAddResponse;
-			} catch (error) {
-				throw withTimelineBatchTimeoutContext({ error });
-			}
-		},
+		batchAddElements: (projectId, elements, correlationId) =>
+			batch({
+				channel: "batch-add-elements",
+				data: { correlationId, elements, projectId },
+			}),
+		batchUpdateElements: (updates, correlationId) =>
+			batch({
+				channel: "batch-update-elements",
+				data: { correlationId, updates },
+			}),
+		batchDeleteElements: (elements, ripple, correlationId) =>
+			batch({
+				channel: "batch-delete-elements",
+				data: { correlationId, elements, ripple },
+			}),
 	};
 }

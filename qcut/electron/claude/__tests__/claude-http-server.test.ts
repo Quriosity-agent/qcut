@@ -305,6 +305,10 @@ import {
 	startClaudeHTTPServer,
 	stopClaudeHTTPServer,
 } from "../http/claude-http-server";
+import {
+	MEDIA_IMPORT_HTTP_TIMEOUT_MS,
+	UTILITY_BRIDGE_MARGIN_MS,
+} from "../handlers/claude-media-deadlines.js";
 import { BrowserWindow } from "electron";
 import * as timelineHandler from "../handlers/claude-timeline-handler.js";
 import * as transactionHandler from "../handlers/claude-transaction-handler.js";
@@ -863,8 +867,10 @@ describe("Claude HTTP Server", () => {
 		).toEqual([true, true]);
 	});
 
-	// Review of PR #526: the editor wait began only after the copy.
-	it("POST /api/claude/media/:projectId/batch-import counts the copy against the editor wait", async () => {
+	it.each([
+		[35_000, true],
+		[MEDIA_IMPORT_HTTP_TIMEOUT_MS - UTILITY_BRIDGE_MARGIN_MS, false],
+	] as const)("batch import after a %i ms copy returns editorReady=%s within the HTTP budget", async (copyMs, editorReady) => {
 		vi.mocked(BrowserWindow.getAllWindows).mockReturnValue([
 			createMockWindow(),
 		]);
@@ -872,8 +878,7 @@ describe("Claude HTTP Server", () => {
 		const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
 		vi.mocked(mediaHandler.batchImportMedia).mockImplementationOnce(
 			async () => {
-				// The copy takes the whole budget.
-				now += 20_000;
+				now += copyMs;
 				return [
 					{
 						index: 0,
@@ -893,7 +898,9 @@ describe("Claude HTTP Server", () => {
 		);
 		vi.mocked(
 			mediaRendererHandler.requestMediaImportFromRenderer
-		).mockImplementationOnce(() => new Promise(() => {}));
+		).mockImplementationOnce(() =>
+			editorReady ? Promise.resolve() : new Promise(() => {})
+		);
 		try {
 			const res = await fetch("/api/claude/media/proj_123/batch-import", {
 				method: "POST",
@@ -904,7 +911,7 @@ describe("Claude HTTP Server", () => {
 			expect(
 				mediaRendererHandler.requestMediaImportFromRenderer
 			).toHaveBeenCalledTimes(1);
-			expect(res.body.data[0]).toMatchObject({ editorReady: false });
+			expect(res.body.data[0]).toMatchObject({ editorReady });
 		} finally {
 			clock.mockRestore();
 		}

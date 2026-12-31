@@ -17,6 +17,7 @@ import {
 	sanitizeProjectId,
 } from "../utils/helpers.js";
 import { claudeLog } from "../utils/logger.js";
+import { navigationTimeouts } from "../utils/navigation-timeout.js";
 import {
 	getStringValue,
 	isErrnoNoEntry,
@@ -235,15 +236,21 @@ function requestFromRenderer<T>(
 }
 
 /** Create a project through the renderer and backfill its disk scaffold. */
-export function requestCreateProject(
-	win: BrowserWindow,
-	name: string
-): Promise<CreateProjectResponse> {
+export function requestCreateProject({
+	win,
+	name,
+	timeoutMs,
+}: {
+	win: BrowserWindow;
+	name: string;
+	timeoutMs?: number;
+}): Promise<CreateProjectResponse> {
 	return (async () => {
 		const result = await requestFromRenderer<CreateProjectResponse>(
 			win,
 			"claude:project:create",
-			{ name }
+			{ name },
+			navigationTimeouts({ timeoutMs }).renderer
 		);
 
 		try {

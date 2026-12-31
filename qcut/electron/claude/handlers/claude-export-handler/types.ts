@@ -4,6 +4,7 @@
  */
 
 import type { JianyingTextRuntimeReference } from "../../../jianying-text-runtime/jianying-text-runtime-contract.js";
+import type { ExportArtifact } from "../../../types/claude-api.js";
 import type {
 	ExportAudioValidation,
 	ExportPeakCorrection,
@@ -122,6 +123,8 @@ export interface ExportJobInternal {
 	engine: "native-cli" | "renderer-muxer";
 	settings: ResolvedExportSettings;
 	outputPath?: string;
+	plannedDuration?: number;
+	artifact?: ExportArtifact;
 	duration?: number;
 	fileSize?: number;
 	completedAt?: number;

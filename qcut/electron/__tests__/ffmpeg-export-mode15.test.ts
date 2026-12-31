@@ -336,6 +336,26 @@ describe("Mode 1.5 pass recovery", () => {
 		);
 	});
 
+	it("budgets frames at cumulative cut points so fractional parts never drift", async () => {
+		const resolve = vi.fn();
+		const reject = vi.fn();
+		const base = options({ includeSticker: false });
+		const videoSources = Array.from({ length: 4 }, (_, index) => ({
+			path: sourceFile,
+			startTime: index * 0.251,
+			duration: 0.251,
+		}));
+		await runExport({
+			resolve,
+			reject,
+			exportOptions: { ...base, duration: 1.004, videoSources },
+		});
+		expect(reject).not.toHaveBeenCalled();
+		expect(
+			mocks.normalizeVideo.mock.calls.map((args) => args.at(-1).frameCount)
+		).toEqual([8, 8, 7, 8]);
+	});
+
 	it("rejects empty output streams in the Mode 1.5 audio pass", async () => {
 		const resolve = vi.fn();
 		const reject = vi.fn();
@@ -352,6 +372,11 @@ describe("Mode 1.5 pass recovery", () => {
 			],
 		});
 
+		expect(audioSpawnArgs).not.toContain("-shortest");
+		const filter =
+			audioSpawnArgs[audioSpawnArgs.indexOf("-filter_complex") + 1];
+		expect(filter).toContain("apad,atrim=duration=1");
+		expect(filter).not.toContain("[0:a]");
 		expect(audioSpawnArgs).toEqual(
 			expect.arrayContaining(["-abort_on", "empty_output_stream"])
 		);

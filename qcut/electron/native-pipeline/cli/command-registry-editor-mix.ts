@@ -180,12 +180,17 @@ export function createAudioMixEditorCommands({
 				f(
 					"--start-time",
 					"number",
-					"Measure from here, in timeline seconds (native only; the whole mix is still rendered)"
+					"Measure from this time in seconds, preserving effects from earlier audio"
 				),
 				f(
 					"--end-time",
 					"number",
 					"Measure up to here, in timeline seconds (default: the end)"
+				),
+				f(
+					"--reuse-render",
+					"boolean",
+					"Reuse verified browser mix audio across requests"
 				),
 				waitTimeout,
 				pollInterval,

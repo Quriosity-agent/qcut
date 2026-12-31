@@ -11,15 +11,28 @@
  * @module electron/claude/http/claude-http-batch-import-editor
  */
 
+import {
+	MEDIA_IMPORT_HTTP_TIMEOUT_MS,
+	UTILITY_BRIDGE_MARGIN_MS,
+} from "../handlers/claude-media-deadlines.js";
 import type { BatchImportResult } from "../../types/claude-api.js";
 import type { WindowAccessor } from "./claude-http-shared-routes.js";
 
-/**
- * How long one batch import takes at most before it answers, copying the
- * files included. It keeps the answer inside the CLI's default 30 s request
- * wait; files the editor has not confirmed by then keep loading there.
- */
 export const BATCH_IMPORT_EDITOR_WAIT_MS = 20_000;
+
+export function remainingImportWaitMs({
+	copyStartedAt,
+	now = Date.now(),
+}: {
+	copyStartedAt: number;
+	now?: number;
+}): number {
+	const available =
+		MEDIA_IMPORT_HTTP_TIMEOUT_MS -
+		UTILITY_BRIDGE_MARGIN_MS -
+		(now - copyStartedAt);
+	return Math.min(BATCH_IMPORT_EDITOR_WAIT_MS, Math.max(0, available));
+}
 
 type Outcome = { loaded: true } | { loaded: false; reason?: string };
 
@@ -52,8 +65,7 @@ async function settleWithin({
 
 /**
  * Asks the editor to load each copied file, one at a time, and waits for it
- * until `waitMs` after `startedAt` (when the import began, so the copy counts
- * too). Files left when the time is up are still sent, so the editor keeps
+ * until `waitMs` after `startedAt`. Files left when the time is up are still sent, so the editor keeps
  * loading them; their entries say so.
  */
 export async function loadBatchImportInEditor({

@@ -28,7 +28,7 @@ export interface StandaloneAudioExportOptions {
 	audioMix?: ProjectAudioMixSettings;
 }
 
-function buildStandaloneAudioPolicyTracks({
+export function buildStandaloneAudioPolicyTracks({
 	mediaItems,
 	tracks,
 }: {

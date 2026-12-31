@@ -106,10 +106,66 @@ describe("editor:project:create with settings", () => {
 				settings: { width: 1280, height: 720, fps: 24 },
 			},
 		});
-		expect(patch).toHaveBeenCalledWith("/api/claude/project/p-new/settings", {
-			width: 1280,
-			height: 720,
-			fps: 24,
+		expect(patch).toHaveBeenCalledWith(
+			"/api/claude/project/p-new/settings",
+			{ name: "Door", width: 1280, height: 720, fps: 24 },
+			{ timeout: 30_000 }
+		);
+	});
+
+	it("retains the created ID and canvas if opening a slow project fails", async () => {
+		const post = vi
+			.fn()
+			.mockResolvedValueOnce({ projectId: "new-id", name: "Slow" })
+			.mockResolvedValueOnce({ navigated: false, error: "Load timed out" });
+		const patch = vi.fn().mockResolvedValue({ updated: true });
+		const result = await handleMediaProjectCommand(
+			{ post, patch } as unknown as EditorApiClient,
+			makeOptions({ name: "Slow", fps: 30, open: true, timeoutMs: 180_000 }),
+			vi.fn()
+		);
+
+		expect(post.mock.calls).toEqual([
+			[
+				"/api/claude/project/create",
+				{ name: "Slow", timeoutMs: 180_000 },
+				{ timeout: 190_000 },
+			],
+			[
+				"/api/claude/navigator/open",
+				{ projectId: "new-id", timeoutMs: 180_000 },
+				{ timeout: 190_000 },
+			],
+		]);
+		expect(patch).toHaveBeenCalledWith(
+			"/api/claude/project/new-id/settings",
+			{ name: "Slow", fps: 30 },
+			{ timeout: 190_000 }
+		);
+		expect(result).toMatchObject({
+			success: false,
+			error: expect.stringContaining("Load timed out"),
+			data: { projectId: "new-id", name: "Slow", settings: { fps: 30 } },
+		});
+	});
+
+	it("does not resubmit creation on an uncertain timeout", async () => {
+		const post = vi
+			.fn()
+			.mockRejectedValue(
+				new Error("Main process request timed out: project:create")
+			);
+		const patch = vi.fn();
+		const result = await handleMediaProjectCommand(
+			{ post, patch } as unknown as EditorApiClient,
+			makeOptions({ name: "Slow", fps: 30, open: true }),
+			vi.fn()
+		);
+		expect(post).toHaveBeenCalledOnce();
+		expect(patch).not.toHaveBeenCalled();
+		expect(result).toMatchObject({
+			success: false,
+			error: expect.stringContaining("editor:navigator:projects"),
 		});
 	});
 

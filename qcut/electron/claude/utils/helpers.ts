@@ -15,12 +15,15 @@ export function sanitizeProjectId(projectId: string): string {
 	return projectId.replace(/[/\\]/g, "").replace(/\.\./g, "");
 }
 
-function getDocumentsPath(): string {
+export function getDocumentsPath(): string {
 	try {
 		return app.getPath("documents");
 	} catch {
-		// Utility process does not expose Electron app path helpers.
-		return path.join(os.homedir(), "Documents");
+		// The utility process has no app.getPath and Documents may be relocated.
+		const documents = process.env.QCUT_EDITOR_DOCUMENTS;
+		return documents && path.isAbsolute(documents)
+			? documents
+			: path.join(os.homedir(), "Documents");
 	}
 }
 

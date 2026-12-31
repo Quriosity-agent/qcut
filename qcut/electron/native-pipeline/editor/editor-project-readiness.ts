@@ -1,4 +1,5 @@
 import type { EditorApiClient } from "./editor-api-client.js";
+import { navigationTimeouts } from "../../claude/utils/navigation-timeout.js";
 
 interface NavigatorProjects {
 	activeProjectId?: string | null;
@@ -29,11 +30,32 @@ export async function resolveActiveProjectId({
 const sleep = (durationMs: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, durationMs));
 
+export function openEditorProject({
+	client,
+	projectId,
+	timeoutMs,
+}: {
+	client: EditorApiClient;
+	projectId: string;
+	timeoutMs?: number;
+}) {
+	const budgets = navigationTimeouts({ timeoutMs });
+	return client.post<{
+		navigated?: boolean;
+		projectId?: string;
+		error?: string;
+	}>(
+		"/api/claude/navigator/open",
+		{ projectId, timeoutMs: budgets.renderer },
+		{ timeout: budgets.client }
+	);
+}
+
 export async function ensureEditorProjectReady({
 	client,
 	projectId,
 	open = true,
-	timeoutMs = 15_000,
+	timeoutMs,
 	intervalMs = 150,
 }: {
 	client: EditorApiClient;
@@ -43,13 +65,14 @@ export async function ensureEditorProjectReady({
 	intervalMs?: number;
 }): Promise<ProjectReadyResult> {
 	const startedAt = Date.now();
+	const waitMs = timeoutMs ?? 15_000;
 	let opened = false;
 	if (open) {
-		const navigation = await client.post<{
-			navigated?: boolean;
-			projectId?: string;
-			error?: string;
-		}>("/api/claude/navigator/open", { projectId });
+		const navigation = await openEditorProject({
+			client,
+			projectId,
+			timeoutMs,
+		});
 		if (navigation.navigated === false) {
 			throw new Error(
 				navigation.error ?? `QCut could not open project '${projectId}'`
@@ -59,7 +82,7 @@ export async function ensureEditorProjectReady({
 	}
 
 	let lastError: unknown;
-	while (Date.now() - startedAt <= Math.max(1, timeoutMs)) {
+	while (Date.now() - startedAt <= Math.max(1, waitMs)) {
 		try {
 			const navigator = await client.get<NavigatorProjects>(
 				"/api/claude/navigator/projects"
@@ -83,7 +106,7 @@ export async function ensureEditorProjectReady({
 	}
 
 	throw new Error(
-		`Project '${projectId}' did not become editor-ready within ${timeoutMs}ms${
+		`Project '${projectId}' did not become editor-ready within ${waitMs}ms${
 			lastError instanceof Error ? `: ${lastError.message}` : ""
 		}${open ? "" : " Open it first or enable automatic project opening."}`
 	);

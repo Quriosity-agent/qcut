@@ -1,5 +1,7 @@
 "use client";
 
+import { presentationFrame } from "../../../../../electron/types/presentation-frame";
+
 import { platform } from "@qcut/platform-core";
 import { useTimelineStore } from "@/stores/timeline/timeline-store";
 import {
@@ -99,6 +101,10 @@ import {
 import { useCanvasCompositionPlan } from "@/hooks/preview/use-canvas-composition-plan";
 import { usePlaybackHealthPreviewQuality } from "@/hooks/preview/use-playback-health-preview-quality";
 import { useCachedPreviewFrame } from "@/hooks/preview/use-cached-preview-frame";
+import {
+	markCompositionPainted,
+	usePreviewCaptureSurface,
+} from "@/hooks/preview/use-preview-capture-surface";
 import { buildPreviewFrameCacheIdentity } from "@/lib/preview/preview-quality";
 import { hasCurrentVideoFrames } from "@/lib/preview/preview-frame-cache-readiness";
 import { useMaskEditorStore } from "@/stores/editor/mask-editor-store";
@@ -162,9 +168,14 @@ export function PreviewPanel() {
 	// Paused scene time: the timeline hover axis publishes a transient scrub
 	// time so the preview quick-previews the hovered frame without moving the
 	// playhead. While playing this is always currentTime.
-	const displayTime =
-		!isPlaying && previewScrubTime !== null ? previewScrubTime : currentTime;
 	const { activeProject } = useProjectStore();
+	const previewFps = activeProject?.fps || 30;
+	const displayTime = isPlaying
+		? currentTime
+		: presentationFrame({
+				seconds: previewScrubTime ?? currentTime,
+				fps: previewFps,
+			}) / previewFps;
 	const isExporting = useExportStore((state) => state.progress.isExporting);
 	const overlayStickers = useStickersOverlayStore(
 		(state) => state.overlayStickers
@@ -180,7 +191,10 @@ export function PreviewPanel() {
 			state.isRotating
 	);
 	const previewRef = useRef<HTMLDivElement>(null);
-	const previewCaptureRef = useRef<HTMLDivElement>(null);
+	const { previewCaptureRef, bindCaptureSurface } = usePreviewCaptureSurface({
+		projectId: activeProject?.id,
+		pausedTime: isPlaying ? null : displayTime,
+	});
 	const containerRef = useRef<HTMLDivElement>(null);
 	const lastSeekEventTimeRef = useRef<number | null>(null);
 
@@ -781,7 +795,10 @@ export function PreviewPanel() {
 		!cursorOverlayPreviewActive &&
 		recordingBackground.type === "none";
 	const effectPlayback = useCanvasPlaybackPreview({
-		enabled: canvasCompositionEligible && !isExpanded,
+		enabled:
+			canvasCompositionEligible &&
+			!isExpanded &&
+			!canvasCompositionPlan?.pausedOnly,
 		plan: canvasCompositionPlan,
 		projectId: activeProject?.id,
 		totalDuration,
@@ -792,6 +809,7 @@ export function PreviewPanel() {
 		effectPlayback.status === "preparing" || effectPlayback.status === "ready";
 	const canvasCompositionEnabled =
 		canvasCompositionEligible &&
+		(!canvasCompositionPlan?.pausedOnly || selectedElements.length === 0) &&
 		!isPlaying &&
 		!isExporting &&
 		!preparedPlaybackActive;
@@ -1290,7 +1308,7 @@ export function PreviewPanel() {
 							onDrop={stickerDropHandlers.onDrop}
 						>
 							<div
-								ref={previewCaptureRef}
+								ref={bindCaptureSurface}
 								className="absolute inset-0 overflow-hidden"
 								data-testid="preview-capture-surface"
 								data-smooth-time-reason={smoothTimeNeed.reason ?? "none"}
@@ -1348,9 +1366,13 @@ export function PreviewPanel() {
 											nativeCompositionPreview.url ? (
 												<img
 													src={nativeCompositionPreview.url}
+													onLoad={markCompositionPainted}
 													alt=""
 													className="pointer-events-none absolute inset-0 z-30 size-full object-fill"
 													data-native-composition-preview="ready"
+													data-time-seconds={
+														nativeCompositionPreview.timelineTime
+													}
 												/>
 											) : null}
 											{renderJianyingTimelineOverlay()}
@@ -1359,6 +1381,7 @@ export function PreviewPanel() {
 											canvasCompositionPreview.url ? (
 												<img
 													src={canvasCompositionPreview.url}
+													onLoad={markCompositionPainted}
 													alt=""
 													className="pointer-events-none absolute inset-0 z-40 size-full object-fill"
 													data-canvas-composition-preview="ready"

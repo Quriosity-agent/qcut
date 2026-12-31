@@ -12,17 +12,23 @@ import { spawn, type ChildProcess } from "child_process";
 import path from "path";
 import fs from "fs";
 import { moveFileSync } from "./claude/handlers/claude-export-handler/move-file.js";
+import {
+	createSourceColorReader,
+	probeSourceColor,
+} from "./claude/handlers/claude-export-handler/source-color.js";
 
 import type {
 	ExportOptions,
 	ExportResult,
 	AudioFile,
 	AudioMixConfig,
+	AudioCrossfade,
 	FFmpegProgress,
 	StickerSource,
+	VideoProbeResult,
 } from "./ffmpeg/types";
 
-import { parseProgress, getFFprobePath, normalizeVideo } from "./ffmpeg/utils";
+import { parseProgress, normalizeVideo } from "./ffmpeg/utils";
 import { buildTimelineAudioFilters } from "./ffmpeg/audio-filter-graph";
 import { appendStickerInputArgs } from "./ffmpeg-sticker-input";
 import { prepareFFmpegFilterComplexScripts } from "./ffmpeg/filter-complex-script";
@@ -49,7 +55,8 @@ export async function handleMode1_5(
 	audioFiles: AudioFile[],
 	event: IpcMainInvokeEvent,
 	resolve: (value: ExportResult) => void,
-	reject: (reason: Error) => void
+	reject: (reason: Error) => void,
+	{ probes = [] }: { probes?: VideoProbeResult[] } = {}
 ): Promise<void> {
 	console.log(
 		"⚡ [MODE 1.5 EXPORT] ============================================"
@@ -96,6 +103,15 @@ export async function handleMode1_5(
 			`⚡ [MODE 1.5 EXPORT] Step 1/3: Normalizing ${options.videoSources.length} videos...`
 		);
 		const normalizedPaths: string[] = [];
+		const colors = new Map(
+			probes.map((probe) => [probe.path, probe.sourceColor])
+		);
+		const readColor = createSourceColorReader({
+			probe: async ({ mediaPath }) =>
+				colors.get(mediaPath) ?? probeSourceColor({ mediaPath }),
+		});
+		let endSeconds = 0;
+		let framesWritten = 0;
 
 		for (let i = 0; i < options.videoSources.length; i++) {
 			const source = options.videoSources[i];
@@ -114,7 +130,16 @@ export async function handleMode1_5(
 				`⚡ [MODE 1.5 EXPORT]   Trim: start=${source.trimStart || 0}s, end=${source.trimEnd || 0}s`
 			);
 
-			// Call normalizeVideo function from utils
+			// Round accumulated cuts once. Rounding every clip independently drifts on long edits.
+			const length =
+				source.duration - (source.trimStart ?? 0) - (source.trimEnd ?? 0);
+			if (!Number.isFinite(length) || length <= 0)
+				throw new Error("Invalid normalized segment duration");
+			endSeconds += length;
+			const endFrame = Math.ceil((endSeconds - 0.001) * fps);
+			const frameCount = endFrame - framesWritten;
+			if (frameCount === 0) continue;
+			framesWritten = endFrame;
 			await normalizeVideo(
 				source.path,
 				normalizedPath,
@@ -123,7 +148,9 @@ export async function handleMode1_5(
 				fps,
 				source.duration,
 				source.trimStart || 0,
-				source.trimEnd || 0
+				source.trimEnd || 0,
+				undefined,
+				{ frameCount, fitMode: source.visual?.fitMode ?? "cover", readColor }
 			);
 
 			normalizedPaths.push(normalizedPath);
@@ -229,7 +256,9 @@ export async function handleMode1_5(
 				outputFile,
 				audioFiles,
 				fps,
-				options.audioMixConfig
+				options.audioMixConfig,
+				options.audioCrossfades,
+				framesWritten / fps
 			);
 		}
 
@@ -308,7 +337,9 @@ async function mixOverlayAudio(
 	outputFile: string,
 	audioFiles: AudioFile[],
 	fps: number,
-	audioMixConfig?: AudioMixConfig
+	audioMixConfig: AudioMixConfig | undefined,
+	audioCrossfades: AudioCrossfade[] | undefined,
+	duration: number
 ): Promise<void> {
 	console.log(
 		`🎧 [MODE 1.5 EXPORT] Mixing ${audioFiles.length} overlay audio file(s) into output...`
@@ -331,70 +362,33 @@ async function mixOverlayAudio(
 			mixArgs.push("-i", af.path);
 		}
 
-		// Check if the concat output has an audio stream
-		const probePath = await getFFprobePath();
-		const hasBaseAudio = await new Promise<boolean>((resolve) => {
-			const probe = spawn(
-				probePath,
-				[
-					"-v",
-					"quiet",
-					"-select_streams",
-					"a",
-					"-show_entries",
-					"stream=codec_type",
-					"-of",
-					"csv=p=0",
-					concatOutputTemp,
-				],
-				{ windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }
-			);
-			let stdout = "";
-			probe.stdout?.on("data", (d: Buffer) => {
-				stdout += d.toString();
-			});
-			probe.on("close", () => resolve(stdout.trim().length > 0));
-			probe.on("error", () => resolve(false));
-		});
-
 		const audioGraph = buildTimelineAudioFilters({
 			audioFiles,
 			audioStartIndex: 1,
+			audioCrossfades,
 			fps,
 			audioMixConfig,
 		});
 		const filterParts = [...audioGraph.filterSteps];
-		let audioMap = audioGraph.mapAudio ?? "1:a";
-
-		if (hasBaseAudio) {
-			const overlayInput = audioMap.startsWith("[")
-				? audioMap
-				: `[${audioMap}]`;
-			filterParts.push(
-				`[0:a]${overlayInput}amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]`
-			);
-			audioMap = "[aout]";
-		} else {
-			console.log(
-				"[MODE 1.5 EXPORT] No base audio stream - mixing overlays only"
-			);
-		}
+		const audioMap = audioGraph.mapAudio;
+		if (!audioMap) throw new Error("Missing normalized audio mix");
+		const label = audioMap.startsWith("[") ? audioMap : `[${audioMap}]`;
+		filterParts.push(`${label}apad,atrim=duration=${duration}[timeline_out]`);
 
 		mixArgs.push(
 			...(filterParts.length > 0
 				? ["-filter_complex", filterParts.join(";")]
 				: []),
 			"-map",
-			"0:v",
+			"0:v:0",
 			"-map",
-			audioMap,
+			"[timeline_out]",
 			"-c:v",
 			"copy",
 			"-c:a",
 			"aac",
 			"-b:a",
 			"192k",
-			"-shortest",
 			"-movflags",
 			"+faststart",
 			outputFile
@@ -470,9 +464,7 @@ async function mixOverlayAudio(
 			passName: "Mode 1.5 audio mix",
 			failure: error,
 		});
-		console.warn(
-			"⚠️ [MODE 1.5 EXPORT] Falling back to output without overlay audio"
-		);
+		throw error;
 	}
 }
 

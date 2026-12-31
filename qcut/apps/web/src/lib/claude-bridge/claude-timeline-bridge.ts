@@ -911,22 +911,22 @@ export function setupClaudeProjectBridge(): void {
 			? (stored?.media ?? [])
 			: useMediaStore.getState().mediaItems;
 
-		// Count media by type
 		const mediaCount = { video: 0, audio: 0, image: 0 };
+		const libraryMediaCount = { ...mediaCount };
+		const library = new Map(mediaItems.map((item) => [item.id, item.type]));
+		for (const type of library.values()) {
+			if (type === "video" || type === "audio" || type === "image")
+				libraryMediaCount[type]++;
+		}
 		let elementCount = 0;
-
+		let subtitleCount = 0;
 		for (const track of tracks) {
 			elementCount += track.elements.length;
 			for (const element of track.elements) {
-				if (element.type === "media") {
-					const mediaItem = mediaItems.find((m) => m.id === element.mediaId);
-					if (mediaItem && mediaItem.type in mediaCount) {
-						mediaCount[mediaItem.type]++;
-					} else {
-						// Fallback to video if media not found
-						mediaCount.video++;
-					}
-				}
+				if (element.type === "captions") subtitleCount++;
+				if (element.type !== "media") continue;
+				const type = library.get(element.mediaId);
+				mediaCount[type === "audio" || type === "image" ? type : "video"]++;
 			}
 		}
 
@@ -936,6 +936,8 @@ export function setupClaudeProjectBridge(): void {
 				fps: project?.fps ?? 30,
 			}),
 			mediaCount,
+			libraryMediaCount,
+			subtitleCount,
 			trackCount: tracks.length,
 			elementCount,
 			lastModified: project?.updatedAt

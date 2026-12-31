@@ -10,6 +10,7 @@
  * @module electron/claude/http/claude-http-request-timeout
  */
 import { mediaRouteHttpTimeoutMs } from "../handlers/claude-media-deadlines.js";
+import { PROJECT_REQUEST_TIMEOUT_MS } from "../utils/navigation-timeout.js";
 import {
 	TIMELINE_BATCH_HTTP_TIMEOUT_MS,
 	TIMELINE_BATCH_ROUTE_PATTERN,
@@ -49,6 +50,13 @@ export function httpRequestTimeoutMs({
 	path: string;
 	usualMs: number;
 }): number {
+	if (
+		path === "/api/claude/project/create" ||
+		path === "/api/claude/navigator/open" ||
+		/^\/api\/claude\/project\/[^/]+\/settings$/.test(path)
+	) {
+		return Math.max(usualMs, PROJECT_REQUEST_TIMEOUT_MS);
+	}
 	if (LONG_RUNNING_ROUTE_PATHS.has(path)) {
 		return LONG_RUNNING_REQUEST_TIMEOUT_MS;
 	}

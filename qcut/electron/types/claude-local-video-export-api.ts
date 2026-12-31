@@ -9,6 +9,8 @@ export interface ClaudeLocalVideoExportRequest {
 	filename: string;
 	format: "mp4";
 	frameRate: 24 | 25 | 30 | 50 | 60;
+	/** Absolute project time, with an exclusive end. */
+	range?: { startTime: number; endTime: number };
 	height: number;
 	/** Export job id, so the renderer can stream real progress back. */
 	jobId?: string;
@@ -17,6 +19,7 @@ export interface ClaudeLocalVideoExportRequest {
 	profilePath?: string;
 	/** Debug: force the per-frame seek path (for baseline profiling). */
 	disableSequentialDecode?: boolean;
+	reuseRender?: boolean;
 	projectId: string;
 	quality: "1080p" | "720p" | "480p";
 	width: number;

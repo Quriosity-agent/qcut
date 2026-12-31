@@ -19,122 +19,21 @@
  */
 
 import * as path from "node:path";
+import type { AudioMixJob as MixJob } from "../../claude/http/claude-http-audio-mix-jobs.js";
 import type {
 	ClaudeAudioMixBus,
 	ClaudeAudioMixSnapshot,
-	ClaudeMixStem,
 	ClaudeTrackAudioMix,
 } from "../../types/claude-audio-mix-api.js";
 import type { CLIResult, CLIRunOptions } from "../cli/cli-runner/types.js";
 import type { EditorApiClient } from "./editor-api-client.js";
 import { resolveJsonInput } from "./editor-api-types.js";
-import { readTimeRangeFlags } from "./editor-time-range-flags.js";
-
-/** Stem rendering runs the whole mix once per bus. */
-const DEFAULT_RENDER_WAIT_SECONDS = 1800;
-
-interface MixJob {
-	jobId: string;
-	status: "running" | "completed" | "failed";
-	message?: string;
-	error?: string;
-	result?: {
-		loudness?: Record<string, number>;
-		stems?: ClaudeMixStem[];
-		outputDir?: string;
-	};
-}
-
-/**
- * Waits for a mix render job. A poll that runs out of time names the job
- * and the command that keeps following it; the render goes on in the app.
- */
-async function waitForMixJob({
-	client,
-	projectId,
-	jobId,
-	opts,
-	timeoutMs,
-}: {
-	client: EditorApiClient;
-	projectId: string;
-	jobId: string;
-	opts: Pick<CLIRunOptions, "timeout" | "pollInterval">;
-	timeoutMs?: number;
-}): Promise<MixJob> {
-	const budgetMs =
-		timeoutMs ?? (opts.timeout ?? DEFAULT_RENDER_WAIT_SECONDS) * 1000;
-	const pollIntervalSeconds = opts.pollInterval ?? 3;
-	if (!Number.isFinite(pollIntervalSeconds) || pollIntervalSeconds <= 0) {
-		throw new FlagError("--poll-interval must be a positive number of seconds");
-	}
-	try {
-		return await client.pollJob<MixJob>(
-			`${mixPath(projectId)}/jobs/${encodeURIComponent(jobId)}`,
-			{ interval: pollIntervalSeconds * 1000, timeout: budgetMs }
-		);
-	} catch (error) {
-		if (
-			error instanceof Error &&
-			error.message.startsWith("Polling timed out")
-		) {
-			throw new FlagError(
-				`Waited ${Math.round(budgetMs / 1000)} s; the render is still running in QCut (jobId=${jobId}). ` +
-					`Follow it with: qcut editor mix job-status --project-id ${projectId} --job-id ${jobId}`
-			);
-		}
-		throw error;
-	}
-}
-
-/**
- * Writes one WAV per bus (and one for tracks feeding the master) into
- * `outputDir`, waiting for the render.
- */
-export async function writeMixStems({
-	client,
-	projectId,
-	outputDir,
-	fileNamePrefix,
-	opts = {},
-	timeoutMs,
-}: {
-	client: EditorApiClient;
-	projectId: string;
-	outputDir: string;
-	fileNamePrefix?: string;
-	opts?: Pick<CLIRunOptions, "timeout" | "pollInterval">;
-	timeoutMs?: number;
-}): Promise<{ jobId: string; outputDir: string; stems: ClaudeMixStem[] }> {
-	const started = await client.post<{ jobId: string }>(
-		`${mixPath(projectId)}/stems`,
-		{
-			outputDir: path.resolve(outputDir),
-			...(fileNamePrefix ? { fileNamePrefix } : {}),
-		}
-	);
-	const job = await waitForMixJob({
-		client,
-		projectId,
-		jobId: started.jobId,
-		opts,
-		timeoutMs,
-	});
-	return {
-		jobId: job.jobId,
-		outputDir: job.result?.outputDir ?? path.resolve(outputDir),
-		stems: job.result?.stems ?? [],
-	};
-}
-
-/** `editor:export:start --stems` puts them beside the export: `<name>-<bus>.wav`. */
-export function stemsBesideExport(outputPath: string): {
-	outputDir: string;
-	fileNamePrefix: string;
-} {
-	const parsed = path.parse(outputPath);
-	return { outputDir: parsed.dir, fileNamePrefix: `${parsed.name}-` };
-}
+import {
+	MixFlagError as FlagError,
+	mixPath,
+	measureEditorMix,
+	writeMixStems,
+} from "./editor-mix-render.js";
 
 export const TRACK_AUDIO_ACTIONS = new Set([
 	"audio-get",
@@ -143,8 +42,6 @@ export const TRACK_AUDIO_ACTIONS = new Set([
 	"mute",
 	"solo",
 ]);
-
-class FlagError extends Error {}
 
 function readNumberFlag(
 	value: number | undefined,
@@ -174,10 +71,6 @@ function given(fields: Record<string, unknown>): Record<string, unknown> {
 	return Object.fromEntries(
 		Object.entries(fields).filter(([, value]) => value !== undefined)
 	);
-}
-
-function mixPath(projectId: string): string {
-	return `/api/claude/mix/${encodeURIComponent(projectId)}`;
 }
 
 async function readTrack({
@@ -445,43 +338,15 @@ export async function handleAudioMixCommand({
 					},
 				};
 			}
-			case "loudness": {
-				const engine = opts.engine ?? "native";
-				if (engine !== "native" && engine !== "browser") {
-					throw new FlagError("--engine must be native or browser");
-				}
-				const { range, error } = readTimeRangeFlags(opts);
-				if (error) throw new FlagError(error);
-				if (range && engine === "browser") {
-					throw new FlagError(
-						"--start-time/--end-time measure the native rendering; drop --engine browser"
-					);
-				}
-				const started = await client.post<{ jobId: string }>(
-					`${base}/loudness`,
-					{ engine, ...range }
-				);
-				if (opts.noWait) {
-					return { success: true, data: { projectId, ...started } };
-				}
-				const job = await waitForMixJob({
-					client,
-					projectId,
-					jobId: started.jobId,
-					opts,
-				});
-				return {
-					success: true,
-					data: { projectId, jobId: job.jobId, ...job.result?.loudness },
-				};
-			}
+			case "loudness":
+				return await measureEditorMix({ client, projectId, opts });
 			case "job-status": {
 				const jobId = opts.jobId?.trim();
 				if (!jobId) return { success: false, error: "Missing --job-id" };
 				const job = await client.get<MixJob>(
 					`${base}/jobs/${encodeURIComponent(jobId)}`
 				);
-				return { success: true, data: { projectId, ...job } };
+				return { success: true, data: { ...job, projectId } };
 			}
 			case "bus-remove": {
 				const busId = opts.busId?.trim();

@@ -4,6 +4,7 @@
  * Extracted from claude-timeline-bridge.ts to keep files under 800 lines.
  */
 
+import { getTimelineElementDuration } from "@/lib/timeline";
 import { useTimelineStore } from "@/stores/timeline/timeline-store";
 import { resolveClaudeTextTemplate } from "./claude-text-template";
 import { isLocalFontAssetReference } from "@/lib/fonts/local-font-runtime";
@@ -50,7 +51,6 @@ import {
 	MAX_PLAYBACK_RATE,
 	MIN_PLAYBACK_RATE,
 } from "@/lib/video/video-speed-constants";
-import { getMediaTimelineDuration } from "@/lib/video/video-timing";
 import { normalizeTrackAudioSettings } from "@/lib/audio/audio-mix-settings";
 import { normalizeMediaAudioSettings } from "@/lib/audio/audio-properties";
 import {
@@ -687,41 +687,10 @@ export function getEffectiveDuration(element: TimelineElement): number {
 	return Math.max(0, effectiveDuration);
 }
 
-export function getTimelineElementDuration({
-	element,
-	fps,
-}: {
-	element: TimelineElement;
-	fps: number;
-}): number {
-	if (element.type === "media") {
-		return getMediaTimelineDuration(element, fps);
-	}
-	return getEffectiveDuration(element);
-}
-
-/**
- * Calculate total duration from tracks
- */
-export function calculateTimelineDuration({
-	tracks,
-	fps,
-}: {
-	tracks: TimelineTrack[];
-	fps: number;
-}): number {
-	let maxEndTime = 0;
-	for (const track of tracks) {
-		for (const element of track.elements) {
-			const timelineDuration = getTimelineElementDuration({ element, fps });
-			const endTime = element.startTime + timelineDuration;
-			if (endTime > maxEndTime) {
-				maxEndTime = endTime;
-			}
-		}
-	}
-	return maxEndTime;
-}
+export {
+	getTimelineElementDuration,
+	getTimelineDuration as calculateTimelineDuration,
+} from "@/lib/timeline";
 
 /**
  * Find track containing an element

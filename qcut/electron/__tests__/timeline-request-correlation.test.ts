@@ -36,15 +36,19 @@ const ipc = vi.hoisted(() => {
 				listeners.get(channel)?.delete(fn);
 			},
 		},
-		reply: (channel: string, data: unknown) => {
-			for (const fn of [...(ipc.listeners.get(channel) ?? [])]) fn({}, data);
+		reply: (channel: string, data: unknown, event: unknown = {}) => {
+			for (const fn of [...(ipc.listeners.get(channel) ?? [])]) fn(event, data);
 		},
 	};
 });
 
 vi.mock("electron", () => ({ ipcMain: ipc.ipcMain, BrowserWindow: {} }));
 
-import { requestTimelineFromRenderer } from "../claude/handlers/claude-timeline-operations.js";
+import {
+	requestAudioMixOperationFromRenderer,
+	requestTimelineFromRenderer,
+} from "../claude/handlers/claude-timeline-operations.js";
+import { audioMixTimeouts } from "../claude/utils/audio-mix-timeout.js";
 
 /** An editor that answers in order once it is free, from its state then. */
 function busyEditor() {
@@ -79,6 +83,56 @@ function busyEditor() {
 describe("timeline reads are matched to their own request", () => {
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
+
+	it("accepts a confirmed track save that takes longer than a timeline read", async () => {
+		const editor = busyEditor();
+		const change = requestAudioMixOperationFromRenderer(
+			editor.window as never,
+			{
+				projectId: "project",
+				action: "set-track",
+				trackId: "score",
+				patch: { muted: false },
+			}
+		);
+		await vi.advanceTimersByTimeAsync(8_000);
+		ipc.reply(
+			"claude:timeline:audioMixOperation:response",
+			{
+				requestId: editor.queue[0].requestId,
+				result: { success: true },
+			},
+			{ sender: editor.window.webContents }
+		);
+		await expect(change).resolves.toEqual({ success: true });
+		expect(editor.queue).toHaveLength(1);
+	});
+
+	it("reports an unconfirmed mixer save without repeating it or shortening render jobs", async () => {
+		const editor = busyEditor();
+		const change = requestAudioMixOperationFromRenderer(
+			editor.window as never,
+			{
+				projectId: "project",
+				action: "set-track",
+				trackId: "score",
+				patch: { muted: true },
+			}
+		);
+		const failed = expect(change).rejects.toThrow("Check editor:mix:export");
+		await vi.advanceTimersByTimeAsync(20_000);
+		await failed;
+		expect(editor.queue).toHaveLength(1);
+		expect(
+			ipc.listeners.get("claude:timeline:audioMixOperation:response")?.size
+		).toBe(0);
+		for (const action of ["render-stems", "measure-loudness"] as const) {
+			expect(audioMixTimeouts({ action })).toMatchObject({
+				renderer: 3_600_000,
+				utility: 3_605_000,
+			});
+		}
+	});
 
 	it("a late answer to a timed-out read does not satisfy a newer one", async () => {
 		const editor = busyEditor();

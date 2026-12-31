@@ -38,6 +38,11 @@ import {
 } from "./editor-timeline-apply-transaction.js";
 import { verifyManifest } from "./editor-timeline-apply-verify.js";
 import {
+	editRevision,
+	isEditBatch,
+	planTimelineEdits,
+} from "./editor-timeline-edit-plan.js";
+import {
 	aliasFor,
 	collectElements,
 	collectTransitions,
@@ -570,6 +575,30 @@ export async function timelineApplyManifest(
 	}
 	const mix = manifestMix(manifest);
 	const touchesMix = mix !== undefined || manifestHasTrackAudio(manifest);
+	const guarded = opts.ifRevision !== undefined;
+	const editsOnly = isEditBatch({ manifest, replace });
+	if (guarded && (!editsOnly || !atomic || !shouldVerify || !opts.ifRevision)) {
+		return {
+			success: false,
+			error:
+				"--if-revision requires a nonempty revision and verified atomic element updates only",
+		};
+	}
+	if (opts.dryRun && !editsOnly) {
+		return {
+			success: true,
+			data: {
+				projectId,
+				dryRun: true,
+				changed: false,
+				validation: "manifest-only",
+				replace,
+				trackCount: manifest.tracks?.length ?? 0,
+				mediaCount: manifest.media?.length ?? 0,
+				updateCount: manifest.updates?.length ?? 0,
+			},
+		};
+	}
 	let previousMix: MixSnapshot | undefined;
 	const mediaIds = new Map<string, string>();
 	const trackIds = new Map<string, string>();
@@ -584,19 +613,55 @@ export async function timelineApplyManifest(
 	let timelineMutationStarted = false;
 
 	try {
-		const readiness = await ensureEditorProjectReady({
-			client,
-			projectId,
-			open: true,
-			timeoutMs: opts.timeoutMs,
-		});
-		await importManifestMedia({
-			client,
-			projectId,
-			media: Array.isArray(manifest.media) ? manifest.media : [],
-			mediaIds,
-			newMediaIds,
-		});
+		if (opts.dryRun || guarded) {
+			if ((await resolveActiveProjectId(client)) !== projectId) {
+				throw new Error(
+					"Open the requested project first. Guarded edits require the active timeline."
+				);
+			}
+			const timeline = await client.get<TimelineSnapshot>(
+				`/api/claude/timeline/${encodeURIComponent(projectId)}`
+			);
+			const revision = editRevision({ projectId, timeline });
+			if (guarded && revision !== opts.ifRevision) {
+				throw new Error(
+					"Timeline revision changed. Run --dry-run again before applying these edits."
+				);
+			}
+			const edits = planTimelineEdits({
+				timeline,
+				updates: manifest.updates ?? [],
+			});
+			if (opts.dryRun) {
+				return {
+					success: true,
+					data: {
+						projectId,
+						dryRun: true,
+						changed: false,
+						validation: "element-fields",
+						revision,
+						edits,
+					},
+				};
+			}
+		}
+		const readiness = guarded
+			? undefined
+			: await ensureEditorProjectReady({
+					client,
+					projectId,
+					open: true,
+					timeoutMs: opts.timeoutMs,
+				});
+		if (manifest.media?.length)
+			await importManifestMedia({
+				client,
+				projectId,
+				media: Array.isArray(manifest.media) ? manifest.media : [],
+				mediaIds,
+				newMediaIds,
+			});
 
 		if (atomic) {
 			const started = await client.post<{ transactionId: string }>(
@@ -619,11 +684,17 @@ export async function timelineApplyManifest(
 			settingsChanged = true;
 		}
 
-		timelineMutationStarted = true;
 		const before = await client.get<TimelineSnapshot>(
 			`/api/claude/timeline/${encodeURIComponent(projectId)}`
 		);
 		fingerprintBefore = timelineFingerprint({ timeline: before });
+		const revisionBefore = editRevision({ projectId, timeline: before });
+		if (guarded && revisionBefore !== opts.ifRevision) {
+			throw new Error(
+				"Timeline revision changed before the transaction. Run --dry-run again."
+			);
+		}
+		timelineMutationStarted = true;
 		const { positional } = await createManifestTracks({
 			client,
 			projectId,
@@ -723,6 +794,8 @@ export async function timelineApplyManifest(
 				readiness,
 				atomic,
 				replaced: replace,
+				revisionBefore,
+				revisionAfter: editRevision({ projectId, timeline }),
 				verified: shouldVerify,
 				/** Array order set the track order (whole-timeline manifest). */
 				positionalTracks: positional,

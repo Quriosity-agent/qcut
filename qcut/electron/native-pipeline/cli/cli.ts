@@ -453,6 +453,10 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"to-track": { type: "string" },
 			"split-time": { type: "string" },
 			time: { type: "string" },
+			frame: { type: "string" },
+			summary: { type: "boolean" },
+			"if-revision": { type: "string" },
+			fields: { type: "string" },
 			at: { type: "string" },
 			"snap-frames": { type: "boolean", default: false },
 			"start-time": { type: "string" },
@@ -634,6 +638,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"gif-quality": { type: "string" },
 			"profile-path": { type: "string" },
 			"no-sequential-decode": { type: "boolean", default: false },
+			"reuse-render": { type: "boolean", default: false },
 			"peak-correction": { type: "string" },
 			"exclude-tracks": { type: "string" },
 			"keep-temp": { type: "boolean", default: false },
@@ -662,6 +667,9 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			output: { type: "string" },
 			engine: { type: "string" },
 			"verify-frames": { type: "string" },
+			qa: { type: "boolean" },
+			"audio-reference": { type: "string" },
+			"compare-preview": { type: "boolean" },
 			manifest: { type: "string" },
 			snapshot: { type: "string" },
 			patch: { type: "string" },
@@ -1149,6 +1157,10 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			: undefined,
 		// Text that is not a number passes through for the command to refuse;
 		// parseFloat would read "15oops" as 15.
+		seekFrame: parseStrictCliNumber({ value: values.frame }),
+		timelineSummary: values.summary === true,
+		ifRevision: values["if-revision"] as string | undefined,
+		timelineFields: values.fields as string | undefined,
 		seekTime: values.time
 			? (parseFiniteCliNumber({ value: values.time }) ??
 				(values.time as string))
@@ -1440,6 +1452,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			? { "profile-path": values["profile-path"] as string }
 			: {}),
 		...(values["no-sequential-decode"] ? { "no-sequential-decode": true } : {}),
+		...(values["reuse-render"] ? { "reuse-render": true } : {}),
 		...(values["peak-correction"]
 			? { "peak-correction": values["peak-correction"] as string }
 			: {}),
@@ -1473,6 +1486,9 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		output: values.output as string | undefined,
 		engine: values.engine as string | undefined,
 		verifyFrames: values["verify-frames"] as string | undefined,
+		exportAudit: values.qa === true,
+		audioReference: values["audio-reference"] as string | undefined,
+		comparePreview: values["compare-preview"] === true,
 		trackName: values.name as string | undefined,
 		manifest: values.manifest as string | undefined,
 		snapshot: values.snapshot as string | undefined,

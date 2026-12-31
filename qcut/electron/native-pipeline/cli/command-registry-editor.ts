@@ -44,6 +44,35 @@ const DATA = f("--data", "string", "JSON input (@file/inline/-)");
 const DATA_REQ = f("--data", "string", "JSON input (@file/inline/-)", {
 	required: true,
 });
+const EDIT_GUARDS = [
+	f(
+		"--dry-run",
+		"boolean",
+		"Validate without writing. For element edits, return the requested fields and the active timeline revision."
+	),
+	f(
+		"--if-revision",
+		"string",
+		"Apply only element updates against the revision from --dry-run. Verify and group edits into one undo step."
+	),
+];
+const EXPORT_CHECK_FLAGS = [
+	f(
+		"--verify-frames",
+		"string",
+		"Extract PNGs at comma-separated times in the output file"
+	),
+	f(
+		"--audio-reference",
+		"string",
+		"Check timing and delayed copies against an aligned local mix starting at file time zero"
+	),
+	f(
+		"--compare-preview",
+		"boolean",
+		"Compare --verify-frames with the active project preview and restore the playhead"
+	),
+];
 const POLL = f("--poll", "boolean", "Auto-poll async jobs", { default: false });
 
 /** Helper to build an editor command def. */
@@ -159,6 +188,11 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 			PID,
 			f("--items", "string", "JSON array of items"),
 			f("--sources", "string", "Comma-separated file paths"),
+			f(
+				"--timeout-ms",
+				"number",
+				"Override the client wait for copying and loading the batch"
+			),
 			f(
 				"--append-to-track",
 				"string",
@@ -419,6 +453,7 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 		"editor:element:patch",
 		"Patch timeline element fields. A clip takes: name, startTime, duration, trimStart, trimEnd, colorLabel, fitMode, x, y, rotation, scaleX, scaleY, opacity, blendMode (normal|multiply|screen|overlay|darken|lighten), blendEnabled, flipHorizontal, flipVertical, crop ({top,right,bottom,left} as fractions of the canvas), playbackRate, color, adjustments, filterStack, audio, keyframes; a refusal lists the fields the element's type takes",
 		[
+			...EDIT_GUARDS,
 			PID_ACTIVE,
 			f("--element-id", "string", "Element ID", { required: true }),
 			f("--set", "string", "JSON object or @file", { required: true }),
@@ -517,6 +552,16 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 				{ short: "-f" }
 			),
 			f("--mode", "string", "Export mode (alias of --output-format)"),
+			f(
+				"--summary",
+				"boolean",
+				"Read-only trackSummaries with clip timing, sources and text. Omits grades, mix and assets."
+			),
+			f(
+				"--fields",
+				"string",
+				"Comma-separated clip fields, e.g. id,startTime,endTime,content. Implies --summary."
+			),
 		],
 		[
 			"qcut editor timeline export --json | jq '.data.data.tracks | length'",
@@ -539,6 +584,7 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 		"editor:timeline:apply",
 		"Apply a complete timeline manifest atomically",
 		[
+			...EDIT_GUARDS,
 			PID_ACTIVE,
 			f("--manifest", "string", "Manifest JSON, @file, or -", {
 				required: true,
@@ -573,6 +619,7 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 		"editor:timeline:update-element",
 		"Update timeline element (incl. media volume over time)",
 		[
+			...EDIT_GUARDS,
 			PID,
 			EID,
 			f(
@@ -620,7 +667,11 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 	"editor:timeline:batch-update": ed(
 		"editor:timeline:batch-update",
 		"Batch update elements",
-		[PID, f("--updates", "string", "JSON array of updates", { required: true })]
+		[
+			...EDIT_GUARDS,
+			PID,
+			f("--updates", "string", "JSON array of updates", { required: true }),
+		]
 	),
 	"editor:timeline:delete-element": ed(
 		"editor:timeline:delete-element",
@@ -860,7 +911,31 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 	),
 	"editor:timeline:seek": ed("editor:timeline:seek", "Seek to time", [
 		PID,
-		f("--time", "number", "Seek time in seconds", { required: true }),
+		f(
+			"--time",
+			"number",
+			"Seek time in seconds. With --wait-ready, select the containing frame."
+		),
+		f(
+			"--frame",
+			"number",
+			"Zero-based project frame. Pauses and waits for the preview."
+		),
+		f(
+			"--wait-ready",
+			"boolean",
+			"Pause and wait until the requested frame is visible."
+		),
+		f(
+			"--timeout-ms",
+			"number",
+			"Preview readiness deadline in milliseconds (default 15000)"
+		),
+		f(
+			"--output",
+			"string",
+			"Capture only the visible preview to this PNG. Implies --wait-ready."
+		),
 	]),
 	"editor:timeline:info": ed("editor:timeline:info", "Get timeline state", [
 		PID_ACTIVE,
@@ -1193,6 +1268,31 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 		"Recommend export settings",
 		[PID, f("--target", "string", "Target platform")]
 	),
+	"editor:export:check": ed(
+		"editor:export:check",
+		"Decode and inspect a local video. A project adds text layout checks.",
+		[
+			f("--input", "string", "Local video file", { required: true }),
+			f(
+				"--project-id",
+				"string",
+				"Optional active project for layout or preview comparison"
+			),
+			f("--width", "number", "Expected video width"),
+			f("--height", "number", "Expected video height"),
+			f("--fps", "number", "Expected frame rate"),
+			f("--duration", "number", "Expected length in seconds"),
+			f(
+				"--start-time",
+				"number",
+				"Where this file begins on the timeline in seconds"
+			),
+			...EXPORT_CHECK_FLAGS,
+		],
+		[
+			"qcut editor export check --input cut.mp4 --width 1080 --height 1920 --fps 30 --json",
+		]
+	),
 	"editor:export:start": ed("editor:export:start", "Start export", [
 		PID,
 		f(
@@ -1206,11 +1306,21 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 		f("--engine", "string", "Export engine (auto|native|cli|muxer)", {
 			enum: ["auto", "native", "cli", "muxer"],
 		}),
-		f("--verify-frames", "string", "Extract frames at comma-separated seconds"),
+		...EXPORT_CHECK_FLAGS,
+		f(
+			"--qa",
+			"boolean",
+			"Wait, decode every output frame, check borders, still runs, loudness, stream timing and text layout"
+		),
+		f(
+			"--reuse-render",
+			"boolean",
+			"Reuse unchanged muxer picture sections and mixed audio in memory for repeated exports of this project. Use --profile-path to see reuse counts."
+		),
 		f(
 			"--start-time",
 			"number",
-			"Export from here, in timeline seconds, as it plays in the full export (native MP4/MOV exports; default 0)"
+			"Export from here, in timeline seconds, snapped to frames (native MP4/MOV and muxer MP4, default 0)"
 		),
 		f(
 			"--end-time",
@@ -1271,11 +1381,21 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 	]),
 	"editor:export:audio": ed(
 		"editor:export:audio",
-		"Export the timeline audio mix as MP3",
+		"Export the native mix as MP3 or review the browser master as 48 kHz float WAV",
 		[
 			PID,
 			POLL,
 			f("--filename", "string", "Output filename"),
+			f("--format", "string", "mp3 (default) or wav"),
+			f("--output", "string", "Destination path for a new file"),
+			f("--start-time", "number", "WAV range start in timeline seconds"),
+			f("--end-time", "number", "WAV range end in timeline seconds"),
+			f(
+				"--reuse-render",
+				"boolean",
+				"Reuse verified browser mix audio for WAV"
+			),
+			f("--no-wait", "boolean", "Return the WAV mixer job ID immediately"),
 			f("--bitrate", "number", "MP3 bitrate (128|192|256|320)"),
 			f("--sample-rate", "number", "Sample rate (44100|48000)"),
 		]
