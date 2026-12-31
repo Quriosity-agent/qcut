@@ -521,6 +521,7 @@ export async function renderBrowserTimelineAudio({
 	sampleRate = 48_000,
 	audioMix,
 	stemBusId,
+	range,
 }: {
 	tracks: TimelineTrack[];
 	mediaItems: MediaItem[];
@@ -529,6 +530,7 @@ export async function renderBrowserTimelineAudio({
 	sampleRate?: number;
 	audioMix?: ProjectAudioMixSettings;
 	stemBusId?: string;
+	range?: { startTime: number; endTime: number };
 }): Promise<AudioBuffer | null> {
 	const clips = exportProfiler.timeSync("audio-collect", () =>
 		collectBrowserAudioExportClips({ tracks, mediaItems })
@@ -600,10 +602,17 @@ export async function renderBrowserTimelineAudio({
 	const rendered = await exportProfiler.time("audio-offline-render", () =>
 		context.startRendering()
 	);
+	// Cut after the full bus graph so sidechains, reverb tails and lookahead at the in-point survive.
+	const start = range ? Math.round(range.startTime * sampleRate) : 0;
+	const end = range
+		? Math.min(frames, Math.round(range.endTime * sampleRate))
+		: frames;
+	if (start < 0 || end <= start)
+		throw new Error("The audio range lies outside the timeline.");
 	return dropLeadingFrames({
 		context,
 		buffer: rendered,
-		frames: latencyFrames,
-		length: frames,
+		frames: latencyFrames + start,
+		length: end - start,
 	});
 }
