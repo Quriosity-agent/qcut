@@ -18,6 +18,7 @@ import { useProjectStore } from "@/stores/project-store";
 import { useEditorStore } from "@/stores/editor/editor-store";
 import { useAspectRatio } from "@/hooks/media/use-aspect-ratio";
 import { useTranslation } from "@/lib/i18n";
+import { storageService } from "@/lib/storage/storage-service";
 
 /** QCut previews and exports through an 8-bit BT.709 SDR pipeline. */
 const PROJECT_COLOR_SPACE = "Rec.709 SDR";
@@ -66,15 +67,15 @@ export function ProjectInfoView() {
 	const projectId = activeProject?.id;
 	useEffect(() => {
 		let cancelled = false;
-		const storage = window.electronAPI?.storage;
-		if (!projectId || !storage?.projectFilePath) {
+		if (!projectId || !window.electronAPI?.storage?.projectFilePath) {
 			setProjectFile(null);
 			return;
 		}
-		storage
-			.projectFilePath(projectId)
+		storageService
+			.getProjectFilePath({ projectId })
 			.then((filePath) => {
-				if (!cancelled) setProjectFile({ projectId, filePath });
+				if (!cancelled)
+					setProjectFile(filePath ? { projectId, filePath } : null);
 			})
 			.catch(() => {
 				if (!cancelled) setProjectFile(null);
