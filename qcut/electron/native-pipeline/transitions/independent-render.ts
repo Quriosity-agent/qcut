@@ -19,6 +19,7 @@ import {
 interface IndependentRenderRequest {
 	layoutSeed?: number;
 	tunnelClock?: string;
+	tweenClock?: string;
 	layoutDraws?: readonly number[];
 	presetId?: string;
 	inputA: string;
@@ -63,6 +64,7 @@ export async function renderIndependentTransition({
 		preset,
 		layoutSeed: request.layoutSeed,
 		tunnelClock: request.tunnelClock,
+		tweenClock: request.tweenClock,
 		layoutDraws: request.layoutDraws,
 	});
 	if (path.extname(outputPath).toLowerCase() !== ".mp4") {
@@ -164,6 +166,9 @@ export async function renderIndependentTransition({
 		...(request.layoutSeed === undefined
 			? {}
 			: { layoutSeed: request.layoutSeed }),
+		...(request.tweenClock === undefined
+			? {}
+			: { tweenClock: request.tweenClock }),
 		...(request.tunnelClock === undefined
 			? {}
 			: { tunnelClock: request.tunnelClock }),
