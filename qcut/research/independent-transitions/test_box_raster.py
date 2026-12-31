@@ -219,6 +219,15 @@ void verifyGPU() {
   assert(raster.render(image, a, b, direct, tunnelGrid, BoxRaster::Material::TileGrid));
   tunnel.render(a, b, actual, 21. / 48);
   assert(actual == direct);
+  for (const auto& tile : tunnelGrid) assert(tile.rotateFloorTriangle == 1);
+  for (const auto& tile : camera::panelBoxes(875)) assert(tile.rotateFloorTriangle == 0);
+  const auto clock = camera::TunnelClock::parse("20:1,160:2");
+  CameraEffect replay(129, 73, "camera-tunnel", 48, 27, clock);
+  const auto delayed = camera::tunnelBoxes(875, clock);
+  assert(raster.render(image, a, b, direct, delayed, BoxRaster::Material::TileGrid));
+  assert(direct != actual);
+  replay.render(a, b, actual, 21. / 48);
+  assert(direct == actual);
 
   CameraEffect mosaic(129, 73, "camera-rebuild", 48);
   CameraEffect rising(129, 73, "camera-tile-rise", 48, 2026);
