@@ -174,6 +174,7 @@ async function portraitAdjustedSource({
 	frameNumber,
 	sourceKey,
 	timestampSeconds,
+	legTimeSeconds,
 	readPortraitSourcePreRoll,
 	readIndependentSourceEvidence,
 	independentBodyVideo,
@@ -187,6 +188,7 @@ async function portraitAdjustedSource({
 	frameNumber?: number;
 	sourceKey?: string;
 	timestampSeconds?: number;
+	legTimeSeconds?: number;
 	readPortraitSourcePreRoll?: PortraitSourcePreRollReader;
 	readIndependentSourceEvidence?: IndependentPortraitSourceEvidenceReader;
 	/** The clip frame this source shows, when its body edit follows the clip's history. */
@@ -235,6 +237,7 @@ async function portraitAdjustedSource({
 					source: sourceData,
 					adjustments,
 					timestampSeconds,
+					legTimeSeconds,
 					readSourceEvidence: readIndependentSourceEvidence,
 					bodyVideo: independentBodyVideo,
 					signal,
@@ -653,6 +656,7 @@ export async function drawColorGradedSourceStack({
 	frameSeed = 0,
 	sourceKey,
 	timestampSeconds,
+	legTimeSeconds,
 	portraitAdjustments,
 	readPortraitSourcePreRoll,
 	readIndependentSourceEvidence,
@@ -670,6 +674,7 @@ export async function drawColorGradedSourceStack({
 	frameSeed?: number;
 	sourceKey?: string;
 	timestampSeconds?: number;
+	legTimeSeconds?: number;
 	portraitAdjustments?: MediaPortraitAdjustments;
 	readPortraitSourcePreRoll?: PortraitSourcePreRollReader;
 	readIndependentSourceEvidence?: IndependentPortraitSourceEvidenceReader;
@@ -686,6 +691,7 @@ export async function drawColorGradedSourceStack({
 		frameNumber: frameSeed,
 		sourceKey,
 		timestampSeconds,
+		legTimeSeconds,
 		readPortraitSourcePreRoll,
 		readIndependentSourceEvidence,
 		independentBodyVideo,
