@@ -1,5 +1,7 @@
 "use client";
 
+import { presentationFrame } from "../../../../../electron/types/presentation-frame";
+
 import { platform } from "@qcut/platform-core";
 import { useTimelineStore } from "@/stores/timeline/timeline-store";
 import {
@@ -162,9 +164,14 @@ export function PreviewPanel() {
 	// Paused scene time: the timeline hover axis publishes a transient scrub
 	// time so the preview quick-previews the hovered frame without moving the
 	// playhead. While playing this is always currentTime.
-	const displayTime =
-		!isPlaying && previewScrubTime !== null ? previewScrubTime : currentTime;
 	const { activeProject } = useProjectStore();
+	const previewFps = activeProject?.fps || 30;
+	const displayTime = isPlaying
+		? currentTime
+		: presentationFrame({
+				seconds: previewScrubTime ?? currentTime,
+				fps: previewFps,
+			}) / previewFps;
 	const isExporting = useExportStore((state) => state.progress.isExporting);
 	const overlayStickers = useStickersOverlayStore(
 		(state) => state.overlayStickers
@@ -181,6 +188,20 @@ export function PreviewPanel() {
 	);
 	const previewRef = useRef<HTMLDivElement>(null);
 	const previewCaptureRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const surface = previewCaptureRef.current;
+		if (!surface || isPlaying || !activeProject?.id) return;
+		// The first animation callback precedes paint, including text-only changes.
+		let callback = requestAnimationFrame(() => {
+			callback = requestAnimationFrame(() => {
+				surface.dataset.qcutPaintedTime = String(displayTime);
+			});
+		});
+		return () => {
+			cancelAnimationFrame(callback);
+			surface.removeAttribute("data-qcut-painted-time");
+		};
+	}, [displayTime, isPlaying, activeProject?.id]);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const lastSeekEventTimeRef = useRef<number | null>(null);
 
@@ -1351,6 +1372,9 @@ export function PreviewPanel() {
 													alt=""
 													className="pointer-events-none absolute inset-0 z-30 size-full object-fill"
 													data-native-composition-preview="ready"
+													data-time-seconds={
+														nativeCompositionPreview.timelineTime
+													}
 												/>
 											) : null}
 											{renderJianyingTimelineOverlay()}
