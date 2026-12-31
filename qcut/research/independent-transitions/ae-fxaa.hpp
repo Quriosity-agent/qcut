@@ -5,7 +5,13 @@
 
 namespace qcut::transitions::ae {
 
+// Some materials keep the authored FXAA texel size even when the input is resized.
+template<unsigned referenceWidth = 0, unsigned referenceHeight = 0>
 inline void fxaa(const Sampler& image, Pixels input, Output out) {
+  static_assert((referenceWidth == 0) == (referenceHeight == 0));
+  constexpr bool fixedViewport = referenceWidth != 0;
+  const float dxScale = fixedViewport ? float(image.width) / referenceWidth : 1.f;
+  const float dyScale = fixedViewport ? float(image.height) / referenceHeight : 1.f;
   const auto luma = [](const Color& c) {
     const float level = .299f * (c[0] / 255) + .587f * (c[1] / 255) + .114f * (c[2] / 255);
     // The shader multiplies by the reciprocal root. One ULP can move a trace
@@ -15,6 +21,8 @@ inline void fxaa(const Sampler& image, Pixels input, Output out) {
   parallelPass(image, out, [&](float x, float y, std::size_t i) {
     const auto original = readColor(input, i);
     const auto at = [&](int dx, int dy) {
+      if constexpr (fixedViewport)
+        return luma(rgba8::sampleBytesXY(image, input, x + dx * dxScale, y + dy * dyScale));
       const auto col = std::clamp(int(x) + dx, 0, int(image.width) - 1);
       const auto row = std::clamp(int(y) + dy, 0, int(image.height) - 1);
       return luma(readColor(input, (row * image.width + col) * 4));
@@ -40,9 +48,12 @@ inline void fxaa(const Sampler& image, Pixels input, Output out) {
       End hit{};
       for (float step : {1.f, 1.f, 2.f, 2.f, 2.f, 4.f, 8.f}) {
         hit.distance += step;
-        const float u = x + nx/2 + (alongX ? direction * hit.distance : 0);
-        const float v = y + ny/2 + (alongX ? 0 : direction * hit.distance);
-        hit.delta = luma(image.sampleXY(input, u, v)) - mid;
+        const float u = x + (nx/2 + (alongX ? direction * hit.distance : 0)) * dxScale;
+        const float v = y + (ny/2 + (alongX ? 0 : direction * hit.distance)) * dyScale;
+        if constexpr (fixedViewport)
+          hit.delta = luma(rgba8::sampleBytesXY(image, input, u, v)) - mid;
+        else
+          hit.delta = luma(image.sampleXY(input, u, v)) - mid;
         if (std::abs(hit.delta) >= threshold) break;
       }
       return hit;
@@ -53,7 +64,13 @@ inline void fxaa(const Sampler& image, Pixels input, Output out) {
         ? .5f - near.distance / (a.distance + b.distance) : 0;
     const float local = (2 * ((n + s) + (e + w)) + (nw + sw) + (ne + se)) * (1.f / 12);
     const float sub = smoothStep(0, contrast, std::abs(local-c));
-    const float shift = std::nearbyint(256 * std::max(offset, .75f * (sub * sub))) / 256;
+    const float amount = std::max(offset, .75f * (sub * sub));
+    if constexpr (fixedViewport) {
+      auto pixel = rgba8::sampleBytesXY(image, input, x + nx * amount * dxScale, y + ny * amount * dyScale);
+      for (auto& channel : pixel) channel = rgba8::toByte(channel / 255);
+      return pixel;
+    }
+    const float shift = std::nearbyint(256 * amount) / 256;
     auto result = mixColor(original, readColor(input, (std::clamp(int(y+ny), 0, int(image.height)-1)
         * image.width + std::clamp(int(x+nx), 0, int(image.width)-1)) * 4), shift);
     for (auto& value : result) value = rgba8::toByte(rgba8::filtered(value));
