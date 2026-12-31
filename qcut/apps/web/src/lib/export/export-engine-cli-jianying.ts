@@ -1,3 +1,4 @@
+import { cameraLayoutForCut } from "../../../../../electron/native-pipeline/transitions/camera-layout";
 import { resolveIndependentTimelinePreset } from "../../../../../electron/native-pipeline/transitions/independent-presets";
 import { resolveJianyingTransition } from "../../../../../electron/jianying-transition/jianying-transition-catalog";
 import type { TimelineTrack } from "@/types/timeline";
@@ -154,6 +155,7 @@ export async function applyJianyingTimelineTransitions({
 				);
 			}
 			return {
+				...cameraLayoutForCut(transition),
 				presetId: definition.id,
 				packageHash: requireJianyingPackageHash({
 					transition,
