@@ -1,3 +1,4 @@
+import { bindCameraLayout } from "../native-pipeline/transitions/camera-layout.js";
 import { mediaPreviewKey } from "../native-pipeline/transitions/ae-media-catalog.js";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
@@ -249,6 +250,7 @@ async function buildCacheKey({
 				version: TIMELINE_PREVIEW_CACHE_VERSION,
 				presetId: request.presetId,
 				packageHash: request.packageHash,
+				layoutSeed: request.layoutSeed,
 				independentPreset: mediaPreviewKey({
 					id: resolveIndependentTimelinePreset(request)?.id,
 				}),
@@ -314,7 +316,7 @@ async function renderTimelinePreviewArtifact({
 				outputPath: partialPath,
 				source: {
 					kind: "pair",
-					preset,
+					preset: bindCameraLayout({ preset, layoutSeed: request.layoutSeed }),
 					frames,
 					exactWindow: true,
 					inputA: (pipe) =>
