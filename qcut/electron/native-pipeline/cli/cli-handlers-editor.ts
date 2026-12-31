@@ -58,7 +58,10 @@ import {
 	handleWindowsCommand,
 } from "./cli-handlers-pointer.js";
 import { resolveEditorInstance } from "./instance-selection.js";
-import { ensureEditorProjectReady } from "../editor/editor-project-readiness.js";
+import {
+	ensureEditorProjectReady,
+	openEditorProject,
+} from "../editor/editor-project-readiness.js";
 import { runEditorDemo } from "./editor-demo-run.js";
 import { handleStudioCommand } from "../editor/editor-handlers-studio.js";
 import {
@@ -518,11 +521,10 @@ async function handleNavigatorCommand(
 				};
 			}
 			const startedAt = Date.now();
-			const data = await client.post<{
-				navigated?: boolean;
-				error?: string;
-			}>("/api/claude/navigator/open", {
+			const data = await openEditorProject({
+				client,
 				projectId: options.projectId,
+				timeoutMs: options.timeoutMs,
 			});
 			// The editor answers only after the project has loaded, so false
 			// means the window is not showing it.
@@ -539,7 +541,10 @@ async function handleNavigatorCommand(
 				client,
 				projectId: options.projectId,
 				open: false,
-				timeoutMs: options.timeoutMs,
+				timeoutMs:
+					options.timeoutMs === undefined
+						? undefined
+						: Math.max(1, options.timeoutMs - (Date.now() - startedAt)),
 			});
 			// The readiness check ran after this command's own navigation, so
 			// the project was opened here and the time covers both steps.
