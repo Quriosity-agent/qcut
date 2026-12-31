@@ -32,9 +32,54 @@ void check(int w, int h, int expected, int tolerance) {
   assert(out == saved);
 }
 
+void screens() {
+  constexpr int w = 65, h = 65;
+  const Sampler image(w, h);
+  std::vector<std::uint8_t> red(4 * w * h), blue(red.size()), out(red.size());
+  for (std::size_t i = 0; i < red.size(); i += 4) {
+    red[i] = blue[i + 2] = red[i + 3] = blue[i + 3] = 255;
+  }
+  ae::PanelRenderer renderer;
+  ae::ScreenPanel back;
+  back.full = 1;
+  back.view[0] = back.view[5] = back.view[10] = back.view[15] = 1;
+  back.view[14] = -1;
+  back.projection = ae::inversePanelProjection(1, 1);
+  auto card = back;
+  card.full = 0;
+  card.second = 1;
+  card.crop = {.5f, .5f, .5f, .5f};
+  card.transform = {1, 0, 1, 1};
+  card.view[0] = -.5f;
+  card.view[5] = .5f;
+  card.view[2] = .25f;
+  const auto draw = [&] {
+    std::array panels{back, card};
+    assert(renderer.renderScreens(image, red, blue, out, panels));
+  };
+  const auto at = [&](int x, int y) { return out[4 * (x + w * y) + 2]; };
+  draw();
+  const auto saved = out;
+  assert(at(32, 32) == 255 && at(2, 32) == 0);
+  // The back face narrows on the right under perspective.
+  assert(at(16, 32) == 255 && at(48, 32) == 0);
+  card.view[14] = 1;
+  draw();
+  assert(out == red);
+  card.view[14] = -1;
+  draw();
+  assert(out == saved);
+  card.full = 1;
+  card.reveal = .75f;
+  draw();
+  assert(at(32, 32) == 64 && at(2, 32) == 0);
+  assert(!renderer.renderScreens(image, red, blue, out, {}));
+}
+
 int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
   // Opaque native reference at 90%. Allow isolated rounding differences, not missing scanlines.
+  screens();
   check(640, 360, 133307, 8);
   check(1080, 1920, 1195987, 20);
 }
