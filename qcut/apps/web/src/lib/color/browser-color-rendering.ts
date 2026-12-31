@@ -21,6 +21,7 @@ import {
 } from "./jianying-local-effect-preview";
 import { renderJianyingPortraitAdjustmentPreview } from "@/lib/portrait/jianying-portrait-adjustment-preview";
 import { renderIndependentPortraitFrame } from "@/lib/portrait/independent-portrait-frame";
+import { stabilizedSourceTransform } from "@/lib/stabilization/stabilization-plan";
 import type { IndependentBodyVideoFrame } from "@/lib/portrait/independent-body-video";
 import type { PortraitSourcePreRollReader } from "@/lib/portrait/portrait-source-preroll";
 import type { IndependentPortraitSourceEvidenceReader } from "@/lib/portrait/independent-source-evidence";
@@ -238,6 +239,7 @@ async function portraitAdjustedSource({
 					adjustments,
 					timestampSeconds,
 					legTimeSeconds,
+					legTransform: stabilizedSourceTransform({ source }),
 					readSourceEvidence: readIndependentSourceEvidence,
 					bodyVideo: independentBodyVideo,
 					signal,
