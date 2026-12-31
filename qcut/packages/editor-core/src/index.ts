@@ -14,6 +14,13 @@
  */
 
 // Types
+export { normalizeTrackedLegs, trackedLegFrameAt } from "./tracked-legs.js";
+export type {
+	LegPoint,
+	TrackedLeg,
+	TrackedLegFrame,
+	TrackedLegs,
+} from "./tracked-legs.js";
 export {
 	FILTER_SKIN_PROVIDERS,
 	INDEPENDENT_FILTER_PROVIDERS,
