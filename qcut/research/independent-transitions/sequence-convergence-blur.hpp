@@ -51,31 +51,8 @@ struct ConvergenceBlur {
     return {std::min(int(support), 4), std::max(1.f, support / 4)};
   }
 
-  static float linearGlow(float channel) {
-    static const auto transfer = [] {
-      std::array<float, 4081> values;
-      for (unsigned i = 0; i < values.size(); ++i) values[i] = std::pow(i / 4080.f, 2.4f);
-      return values;
-    }();
-    return transfer[int(channel * 16 + .5f)];
-  }
-
-  static float encodedGlow(float linear) {
-    if (linear <= 0) return 0;
-    if (linear >= 1) return 255;
-    constexpr unsigned bins = 32768;
-    static const auto endpoints = [] {
-      std::array<std::uint8_t, bins + 1> values;
-      for (unsigned i = 0; i <= bins; ++i)
-        values[i] = std::nearbyint(255 * std::pow(float(i) / bins, 1.f / 2.4f));
-      return values;
-    }();
-    // The pyramid stores an integer at every level. Only use a lookup
-    // when the entire interval rounds to the same byte.
-    const unsigned i = unsigned(linear * bins);
-    if (endpoints[i] == endpoints[i + 1]) return endpoints[i];
-    return 255 * std::pow(linear, 1.f / 2.4f);
-  }
+  static float linearGlow(float channel) { return sequence::linearGlow(channel); }
+  static float encodedGlow(float linear) { return sequence::encodedGlow(linear); }
 
  private:
   struct Axis {
