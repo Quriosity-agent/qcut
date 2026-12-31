@@ -10,6 +10,7 @@ import unittest
 
 PROBE = r"""
 #include "camera-effect.hpp"
+#include "camera-poly-boxes.hpp"
 #include <cassert>
 
 using namespace qcut::transitions;
@@ -82,6 +83,23 @@ void prismHighlights() {
     assert(scratch[i] == 210);
     assert(frame[i] > 210 && frame[i + 3] == 255);
   }
+}
+
+void plateTransforms() {
+  const auto initial = camera::polyBoxes(0);
+  assert(initial[0].amount == 0 && initial[0].clip[3][3] == 10);
+  assert(initial[1].amount == 1 && initial[1].clip[3][3] == 20);
+  // The side meshes are unit transforms. Scaling the thin axis before projection
+  // can make the wrong side win a depth comparison.
+  assert(std::abs(initial[2].clip[0][3] - 1) < .00001f);
+  assert(std::abs(initial[5].clip[1][3] + 1) < .00001f);
+  const auto plates = camera::polyBoxes(1250);
+  constexpr float depths[] = {26.55434f, 37.16771f, 8.53328f, 45.98401f, 28.04589f, 29.01112f};
+  for (std::size_t i = 0; i < plates.size(); ++i)
+    assert(std::abs(plates[i].clip[3][3] - depths[i]) < .00005f);
+  assert(std::abs(plates[0].amount - .55709344f) < .000001f);
+  const auto last = camera::polyBoxes(2000);
+  assert(last[0].amount == 1 && std::abs(last[0].clip[3][3] - 10) < .00001f);
 }
 
 void cubeEdges() {
@@ -492,6 +510,7 @@ int main() {
         {90, 20, 100, 255}, {5, 20, 194.444f, 255});
   tunnelCoordinates();
   cubeEdges();
+  plateTransforms();
   prismHighlights();
   fractionalCameraSamples();
   rippleNoise();
