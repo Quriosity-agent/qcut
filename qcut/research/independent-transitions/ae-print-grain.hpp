@@ -5,6 +5,7 @@
 namespace qcut::transitions::ae {
 
 #ifdef QCUT_METAL_AE_MOTION
+bool metalParticleGrain(const Sampler&, std::span<float>, float power);
 bool metalPaperGrain(const Sampler&, Pixels, Output, const std::array<float, 4>&);
 #endif
 
@@ -49,6 +50,17 @@ class PrintGrain {
            .4f * noise<foldSpacing>(u * cells, v * cells, 300 / cells, seed);
   }
 
+  static float particle(float u, float v, float power) {
+    const float cells = std::exp2(std::floor(power));
+    const auto grain = [&](float seed) {
+      return std::lerp(octave<true>(u, v, cells, seed),
+                       octave<true>(u, v, 2 * cells, seed), frac(power));
+    };
+    const float red = grain(0);
+    const float gray = (.42f * red + 1.414f * grain(2) + .18f * grain(4)) / 2.014f;
+    return 4 * std::lerp(gray, red, .6f);
+  }
+
   static void draw(const Sampler& im, Pixels src, Output dst, float strength) {
     constexpr float scale = .22f, saturation = .66f;
     if (strength <= 0) {
@@ -57,6 +69,7 @@ class PrintGrain {
     }
     const float power = 2 / scale, cells = std::exp2(std::floor(power));
 #ifdef QCUT_METAL_AE_MOTION
+bool metalParticleGrain(const Sampler&, std::span<float>, float power);
     if (metalPaperGrain(im, src, dst, {strength, cells, frac(power), saturation})) return;
 #endif
     parallelPass(im, dst, [&](float x, float y, std::size_t i) {
