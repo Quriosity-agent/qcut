@@ -56,6 +56,7 @@ function mayUseSceneMask({ settings }: BrowserColorGradeLayer) {
 
 export function ColorPreviewCanvas({
 	sourceSelector,
+	sourceTimeOffset = 0,
 	settings,
 	masks,
 	fitMode,
@@ -67,6 +68,7 @@ export function ColorPreviewCanvas({
 	bodyVideoClip,
 }: {
 	sourceSelector: string;
+	sourceTimeOffset?: number;
 	settings: MediaColorSettings;
 	masks: MediaMask[];
 	fitMode: "cover" | "contain" | "fill";
@@ -332,17 +334,21 @@ export function ColorPreviewCanvas({
 								})
 							: undefined;
 					const clip = bodyVideoClipRef.current;
-					// A proxy starts at its own zero and a paused enhancement can be an image.
-					const legTimeSeconds =
-						clip && framePortrait?.trackedLegs
-							? independentBodyVideoSourceTime({
-									clip,
-									frame: independentBodyVideoFrameIndex({
+					// During playback React can intentionally hold the same timeline frame while the video advances.
+					const legTimeSeconds = framePortrait?.trackedLegs
+						? source instanceof HTMLVideoElement &&
+							usePlaybackStore.getState().isPlaying
+							? timestampSeconds + sourceTimeOffset
+							: source instanceof HTMLCanvasElement || !clip
+								? timestampSeconds
+								: independentBodyVideoSourceTime({
 										clip,
-										timelineTime: clip.timelineTime,
-									}),
-								})
-							: undefined;
+										frame: independentBodyVideoFrameIndex({
+											clip,
+											timelineTime: clip.timelineTime,
+										}),
+									})
+						: undefined;
 					const independentBodyVideo =
 						clip &&
 						source instanceof HTMLVideoElement &&
@@ -429,6 +435,8 @@ export function ColorPreviewCanvas({
 					outputContext.drawImage(rendered, 0, 0);
 					canvas.dataset.renderedSourceTimestampSeconds =
 						String(timestampSeconds);
+					canvas.dataset.renderedLegTime =
+						legTimeSeconds === undefined ? "" : String(legTimeSeconds);
 					canvas.dataset.renderedFrameSeed = String(frameSeed);
 					canvas.dataset.renderedPortraitStatus = portraitStatus;
 					canvas.dataset.renderedPortraitEngine =
@@ -559,6 +567,7 @@ export function ColorPreviewCanvas({
 		portraitHeight,
 		renderedLayers,
 		sourceSelector,
+		sourceTimeOffset,
 	]);
 	return (
 		<>
