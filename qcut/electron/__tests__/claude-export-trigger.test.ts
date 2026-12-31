@@ -340,20 +340,47 @@ describe("Claude export trigger", () => {
 			expect(mockSpawn).not.toHaveBeenCalled();
 		});
 
-		it("is not something the renderer engine can write", async () => {
+		it("pins the muxer to the snapped window and measures only that file", async () => {
+			const dispatch = vi.fn(async () => {});
+			const result = await startRendererExportJob({
+				dispatch,
+				mediaFiles: testMediaFiles,
+				projectId: "project_renderer_range",
+				request: {
+					outputPath: "/tmp/renderer-export-range.mp4",
+					range: { startTime: 2.004, endTime: 3.997 },
+				},
+				timeline: twoClips,
+			});
+			await vi.waitFor(() => {
+				expect(dispatch).toHaveBeenCalledWith(
+					expect.objectContaining({
+						engine: "muxer",
+						range: { startTime: 2, endTime: 4 },
+					})
+				);
+				expect(getExportJobStatus(result.jobId)).toMatchObject({
+					status: "completed",
+					plannedDuration: 2,
+					duration: 2,
+					range: { startTime: 2, endTime: 4 },
+				});
+			});
+		});
+		it("rejects a range that snaps to zero frames before dispatch", async () => {
 			const dispatch = vi.fn(async () => {});
 			await expect(
 				startRendererExportJob({
 					dispatch,
 					mediaFiles: testMediaFiles,
-					projectId: "project_renderer_range",
+					projectId: "project_renderer_empty",
 					request: {
-						outputPath: "/tmp/renderer-range.mp4",
-						range: { startTime: 2, endTime: 4 },
+						outputPath: "/tmp/empty.mp4",
+						range: { startTime: 1, endTime: 1.001 },
 					},
 					timeline: twoClips,
 				})
-			).rejects.toThrow("range (--start-time/--end-time)");
+			).rejects.toThrow("is empty");
 			expect(dispatch).not.toHaveBeenCalled();
 		});
 	});
@@ -1236,7 +1263,7 @@ describe("Claude export trigger", () => {
 
 	/**
 	 * Every refusal used to end "Drop them, or pass --engine muxer". Muxer is
-	 * the renderer engine: with it a range was refused again, in the same
+	 * the renderer engine: with it a bitrate was refused again, in the same
 	 * words.
 	 */
 	it("gives advice that can be followed for each kind of refused override", async () => {
@@ -1260,25 +1287,25 @@ describe("Claude export trigger", () => {
 			);
 
 		// What the timeline holds makes it a renderer export: only dropping helps.
-		const range = { range: { startTime: 1, endTime: 2 } };
+		const bitrate = { bitrate: "8Mbps" };
 		const masked = ["masked or multi-pass adjustment layers"];
 		for (const engine of [undefined, "muxer"]) {
 			expect(
 				await refusal({
-					request: { ...range, ...(engine ? { engine } : {}) },
+					request: { ...bitrate, ...(engine ? { engine } : {}) },
 					reasons: engine
 						? ["--engine muxer was asked for", ...masked]
 						: masked,
 				})
 			).toMatch(
-				/does not take these CLI overrides: range \(--start-time\/--end-time\)\. Drop them\. They belong to the native export, which cannot draw this timeline while it has what is named in the brackets; --engine muxer is the renderer engine too and takes none of them\.$/
+				/does not take these CLI overrides: bitrate\. Drop them\. They belong to the native export, which cannot draw this timeline while it has what is named in the brackets; --engine muxer is the renderer engine too and takes none of them\.$/
 			);
 		}
 
 		// The request alone chose the renderer: the native export would take them.
 		expect(
 			await refusal({
-				request: { ...range, engine: "muxer", keepTemp: true },
+				request: { engine: "muxer", keepTemp: true },
 				reasons: ["--engine muxer was asked for"],
 			})
 		).toMatch(
