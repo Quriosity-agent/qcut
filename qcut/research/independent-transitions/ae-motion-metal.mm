@@ -8,6 +8,7 @@
 #include "ae-gaussian.hpp"
 #include "ae-ring-optics.hpp"
 #include "ae-metal-blur.hpp"
+#include <type_traits>
 
 namespace qcut::transitions::ae {
 namespace {
@@ -15,11 +16,14 @@ NSString* const motionSource = @R"(
 struct Varying { float4 point [[position]]; float2 uv; };
 struct Settings { float offsets[6]; uint taps; float zoomAmount; };
 
-vertex Varying fullFrame(uint id [[vertex_id]]) {
+Varying planeVertex(uint id, float vertical) {
   uint n = id ^ 1;
   float2 uv(float(n & 1), float(n / 2));
-  return {float4(uv * 2 - 1, 0, 1), uv};
+  return {float4((uv * 2 - 1) * float2(1, vertical), 0, 1), uv};
 }
+
+vertex Varying fullFrame(uint id [[vertex_id]]) { return planeVertex(id, 1); }
+vertex Varying grainFrame(uint id [[vertex_id]]) { return planeVertex(id, -1); }
 
 float2 grainGradient(float2 cell, float seed) {
   float3 p = fract(cell.xyx * float3(.1031f, .103f, .0973f));
@@ -42,6 +46,28 @@ float paperOctave(float2 uv, float count, float seed) {
   float a = paperNoise(uv * count, 500.f / count, seed);
   float b = paperNoise(uv * count, 300.f / count, seed);
   return mix(a,b,.4f);
+}
+
+// Keep the two lattice scales separate. Rounding the coordinate before the
+// noise lookup can move the displaced particles by several pixels.
+float particleOctave(float2 uv, float count, float seed) {
+  float a = paperNoise(uv * 500.f / (500.f / count), 500.f / count, seed);
+  float b = paperNoise(uv * 300.f / (300.f / count), 300.f / count, seed);
+  return mix(a, b, .4f);
+}
+
+fragment float particleNoise(Varying pixel [[stage_in]], constant float2& params [[buffer(0)]]) {
+  float2 uv = pixel.uv * float2(params.x, 1);
+  float count = exp2(floor(params.y));
+  float3 dye;
+  for (int k = 0; k < 3; ++k) {
+    float seed = float(k * 2);
+    float low = particleOctave(uv, count, seed);
+    float high = particleOctave(uv, 2 * count, seed);
+    dye[k] = mix(low, high, fract(params.y));
+  }
+  float grey = dot(dye, float3(.42f, 1.414f, .18f) / 2.014f);
+  return 4 * mix(grey, dye.r, .6f);
 }
 
 fragment float4 paperFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
@@ -281,6 +307,7 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> gamma;
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
+  id<MTLRenderPipelineState> particleGrain;
   MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")),
                 slide(raster(@"fullFrame", @"splitSlideFrame")),
@@ -291,7 +318,9 @@ struct MotionGPU : Compute {
                 ringPrism(raster(@"fullFrame", @"ringPrismFrame")),
                 gamma(raster(@"fullFrame", @"gammaFrame")),
                 gaussian(raster(@"fullFrame", @"gaussianFrame")),
-                grain(raster(@"fullFrame", @"paperFrame")) {}
+                grain(raster(@"fullFrame", @"paperFrame")),
+                particleGrain(raster(@"grainFrame", @"particleNoise", nil, MTLPixelFormatInvalid,
+                                     1, MetalBlend::Replace, MTLPixelFormatR32Float)) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -299,23 +328,33 @@ const MotionGPU& motionGPU() {
   return gpu;
 }
 
-template<class Parameters>
-bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& params,
+template<class Parameters, class T>
+bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parameters& params,
                 id<MTLRenderPipelineState> MotionGPU::*passType, const Parameters* second = nullptr) {
   @autoreleasepool {
     const auto& gpu = motionGPU();
     auto pipeline = gpu.*passType;
     if (!pipeline) return false;
-    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+    constexpr bool scalar = std::is_same_v<T, float>;
+    static_assert(scalar || std::is_same_v<T, std::uint8_t>);
+    if constexpr (scalar) {
+      if (second || !src.empty() || out.size() != image.width * image.height) return false;
+    }
+    constexpr auto format = scalar ? MTLPixelFormatR32Float : MTLPixelFormatRGBA8Unorm;
+    const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
                                                                   width:image.width height:image.height mipmapped:NO];
-    desc.usage = MTLTextureUsageShaderRead;
-    if (second) desc.usage |= MTLTextureUsageRenderTarget;
-    auto input = [gpu.device newTextureWithDescriptor:desc];
+    id<MTLTexture> input = nil;
+    if constexpr (!scalar) {
+      desc.usage = MTLTextureUsageShaderRead;
+      if (second) desc.usage |= MTLTextureUsageRenderTarget;
+      input = [gpu.device newTextureWithDescriptor:desc];
+      if (!input) return false;
+      [input replaceRegion:region mipmapLevel:0 withBytes:src.data() bytesPerRow:image.width * 4];
+    }
     if (!second) desc.usage = MTLTextureUsageRenderTarget;
     auto result = [gpu.device newTextureWithDescriptor:desc];
-    if (!input || !result) return false;
-    const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
-    [input replaceRegion:region mipmapLevel:0 withBytes:src.data() bytesPerRow:image.width * 4];
+    if (!result) return false;
     auto command = [gpu.queue commandBuffer];
     const auto encode = [&](id<MTLTexture> from, id<MTLTexture> to, const Parameters& settings) {
       auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -324,7 +363,7 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
       auto enc = [command renderCommandEncoderWithDescriptor:pass];
       if (!enc) return false;
       [enc setRenderPipelineState:pipeline];
-      [enc setFragmentTexture:from atIndex:0];
+      if (from) [enc setFragmentTexture:from atIndex:0];
       [enc setFragmentBytes:&settings length:sizeof(settings) atIndex:0];
       [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
       [enc endEncoding];
@@ -339,6 +378,17 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
   }
 }
 }  // namespace
+
+bool metalParticleGrain(const Sampler& image, std::span<float> noise, float power) {
+  const std::array params{float(image.width) / image.height, power};
+  if (!motionPass(image, {}, noise, params, &MotionGPU::particleGrain)) return false;
+  // The lattice is rasterized from the bottom edge, so invert only after interpolation.
+  const auto row = [&](std::size_t y) { return noise.begin() + y * image.width; };
+  for (std::size_t y = 0; y < image.height / 2; ++y) {
+    std::swap_ranges(row(y), row(y + 1), row(image.height - y - 1));
+  }
+  return true;
+}
 
 bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::array<float, 4>& params) {
   return motionPass(image, src, dst, params, &MotionGPU::grain);
