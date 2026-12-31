@@ -1,6 +1,7 @@
 #pragma once
 
 #include <numbers>
+#include <vector>
 
 #include "ae-inputs.hpp"
 #include "ring-space.hpp"
@@ -9,6 +10,7 @@
 namespace qcut::transitions {
 
 #ifdef QCUT_METAL_RADIAL
+bool renderScanMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
 bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
 bool renderStageMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
 bool renderIrisMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t);
@@ -195,6 +197,59 @@ class Geometry {
     return value > uv ? std::nextafter(value, 0.f) : value;
   }
 
+  void renderScan(Pixels a, Pixels b, Output out, float progress) const {
+#ifdef QCUT_METAL_RADIAL
+    if (renderScanMetal(grid, a, b, out, progress)) return;
+#endif
+    const auto center = grid.width / 2;
+    const float w = grid.width, h = grid.height;
+    const float degrees = 360.f * progress;
+    std::vector<float> columns(grid.width);
+    for (std::size_t x = 0; x < grid.width; ++x)
+      columns[x] = std::fma(maskCoordinate(x, grid.width), w, -.5f * w);
+
+    for (std::size_t y = 0; y < grid.height; ++y) {
+      const float dy = std::fma(maskCoordinate(y, grid.height), h, -.5f * h);
+      const auto reveal = [&](std::size_t x) {
+        const float dx = columns[x], norm = dx * dx + dy * dy;
+        if (norm == 0) return false;
+        const float invLength = static_cast<float>(1. / std::sqrt(double(norm)));
+        const float cosine = (-dy * (h * .5f)) * ((2.f / h) * invLength);
+        const float angle =
+            static_cast<float>(std::acos(std::clamp(double(cosine), -1., 1.)) *
+                               (180 / std::numbers::pi));
+        return (dx > 0 ? 360.f - angle : angle) < degrees;
+      };
+      const auto copy = [&](bool incoming, std::size_t start, std::size_t end) {
+        const auto input = incoming ? b : a;
+        if (start == end || input.data() == out.data()) return;
+        const auto index = 4 * (y * grid.width + start);
+        std::copy_n(input.data() + index, 4 * (end - start), out.data() + index);
+      };
+      // On either side of the vertical axis, a scanline crosses the
+      // rotating ray at most once. The origin itself has no angle.
+      const auto span = [&](std::size_t start, std::size_t end) {
+        if (start == end) return;
+        const bool first = reveal(start);
+        if (first == reveal(end - 1)) return copy(first, start, end);
+        std::size_t lo = start + 1, hi = end - 1;
+        while (lo < hi) {
+          const auto mid = (lo + hi) / 2;
+          if (reveal(mid) == first)
+            lo = mid + 1;
+          else
+            hi = mid;
+        }
+        copy(first, start, lo);
+        copy(!first, lo, end);
+      };
+      span(0, center);
+      copy(reveal(center), center, center + 1);
+      span(center + 1, grid.width);
+    }
+  }
+
+
   Color pixel(Pixels a, Pixels b, float u, float v, std::size_t offset,
               float t) const {
     const float x = u - 0.5f, y = v - 0.5f, r = 1 - t;
@@ -270,22 +325,6 @@ class Geometry {
         const float rays = std::cos(5 * (std::atan2(-y, x) - pi * 0.5f));
         return mask(x * x + y * y <= square(t * (1 + 0.25f * rays)));
       }
-      case Kind::Scan: {
-        const float w = grid.width, h = grid.height;
-        const float dx = std::fma(
-            maskCoordinate(offset / 4 % grid.width, grid.width), w, -.5f * w);
-        const float dy = std::fma(
-            maskCoordinate(offset / 4 / grid.width, grid.height), h, -.5f * h);
-        const float norm = dx * dx + dy * dy;
-        if (norm == 0) return mask(false);
-        const float invLength =
-            static_cast<float>(1. / std::sqrt(double(norm)));
-        const float cosine = (-dy * (h * .5f)) * ((2.f / h) * invLength);
-        const float angle =
-            static_cast<float>(std::acos(std::clamp(double(cosine), -1., 1.)) *
-                               (180 / std::numbers::pi));
-        return mask((dx > 0 ? 360.f - angle : angle) < 360.f * t);
-      }
       case Kind::Circle:
       case Kind::Iris: {
         const float dx = x * grid.width, dy = y * grid.height;
@@ -296,6 +335,7 @@ class Geometry {
       }
       case Kind::Zoom:
         return zoom(a, b, u, v, t);
+      case Kind::Scan:
       case Kind::Space:
       case Kind::Unknown:
         throw std::logic_error("Unknown geometry transition");
@@ -320,6 +360,7 @@ class Geometry {
       std::copy(src.begin(), src.end(), out.begin());
       return;
     }
+    if (kind == Kind::Scan) return renderScan(a, b, out, t);
     if (kind == Kind::Space) return RingSpace(grid).render(a, b, out, t);
     AEInputs inputs;
     if (kind == Kind::Doors) inputs.prepare(a, b);
