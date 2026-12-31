@@ -1,10 +1,14 @@
 #pragma once
+#include <numbers>
 #include "ae-archive.hpp"
 #include "sequence-pipeline.hpp"
 #include "ae-blend.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
 #include "sequence-curve.hpp"
+#ifdef QCUT_METAL_AE_WINDOW
+#include "ae-window-projection.hpp"
+#endif
 
 namespace qcut::transitions {
 class FreezePanels {
@@ -40,8 +44,41 @@ class FreezePanels {
       return wide ? Plane(h, w, res) : Plane(w, h, res);
     }
   };
+  // For a quarter turn, a pixel center exactly on the first row can
+  // project onto either side of the film. The rasterizer restarts its
+  // interpolants at each 32-pixel tile.
+  struct LeadingEdge {
+    float left, stepX, stepY;
+    int row;
+
+    explicit LeadingEdge(const Plane& plane) {
+      const float cosine = std::cos(-std::numbers::pi_v<float> * .5f);
+      const auto corner = [&](float u, float v) {
+        return std::fma(std::fma(u * plane.w, cosine, v * plane.h), 1 / plane.h, .5f);
+      };
+      const auto& size = plane.border;
+      const float width = size.width, height = size.height;
+      const auto weight = [&](float value) {
+        int exponent;
+        // Match the 25-bit area products used to set up the slope.
+        const double m = std::frexp(double(value) * height, &exponent);
+        return std::ldexp(std::nearbyint(std::ldexp(m, 25)), exponent - 25);
+      };
+      left = corner(-.625f, .625f);
+      stepX = (weight(corner(.625f, .625f)) - weight(left)) / (width * height);
+      stepY = (corner(-.625f, -.625f) - left) / height;
+      row = int(size.height) - 1 - int(size.height / 10);
+    }
+
+    bool covers(float x) const {
+      const int tileX = int(x) / 32 * 32, tileY = row / 32 * 32;
+      const float base = left + float(double(tileX) * stepX + double(tileY) * stepY);
+      return base + double(x - tileX) * stepX + (row - tileY + .5) * stepY >= 0;
+    }
+  };
+
   struct Film {
-    Buffer photo, lit;
+    Buffer photo, lit, leading;
     bool active = false;
     Pose pose{};
   };
@@ -90,7 +127,7 @@ class FreezePanels {
       zoom = 1 + .07f * canvas.fit * (1 - interp(t, {.022222118, .000063006582, .088890238, .99882103}));
     }
     constexpr float angles[]{2, -4, 3};
-    float a = angles[id] * .017453f;
+    const float a = angles[id] * ae::radians;
     return {canvas.wide ? -y : x, canvas.wide ? x : y, zoom, std::cos(a), std::sin(a)};
   }
   // No face or body detection metadata is available in the two-texture host.
@@ -160,14 +197,23 @@ class FreezePanels {
 
     const auto& size = plane.border;
 
+    if (lay.wide && size.height % 10 == 5 && f.leading.empty()) {
+      f.leading.resize(size.width);
+#ifdef QCUT_METAL_AE_WINDOW
+      if (!ae::projectedFilmEdge(size, plane.w, plane.h, f.leading))
+#endif
+      {
+        const LeadingEdge edge(plane);
+        for (std::size_t x = 0; x < size.width; ++x) f.leading[x] = edge.covers(x + .5f);
+      }
+    }
     f.lit.resize(size.width * size.height * 4);
     ae::parallelPass(size, f.lit, [&](float x, float y, std::size_t) {
       float u = (x / size.width - .5f) * 1.25f + .5f;
       float v = (10 * y - size.height) / (8 * size.height);
       if (!inside(u, v)) return Color{};
       auto color = f.photo.empty() ? Color{} : sequence::sample(plane.raw, f.photo, u, v);
-      // Rotated film borders use a half-open interval on their leading edge.
-      if (lay.wide && v == 0) return color;
+      if (v == 0 && !f.leading.empty() && !f.leading[std::size_t(x)]) return color;
       if (lay.wide) std::swap(u, v);
 
       if (lay.wide != (id == 2)) v = 1 - v;
@@ -210,7 +256,8 @@ class FreezePanels {
         u = 1 - u;
       }
 
-      auto shadow = sample(tex.size, tex.pixels, u, v);
+      // The shadow is an uploaded image, so invert its Y after the panel rotation.
+      auto shadow = sample(tex.size, tex.pixels, u, 1 - v);
       shadow[3] *= .7f;
       return ae::normal(shadow, c);
     });
@@ -232,7 +279,8 @@ class FreezePanels {
       float radius = 11.8f * (1 - smoothStep(0, 1, age));
       scratch.resize(f.lit.size());
       blur(layout, plane, f.lit, scratch, radius);
-      blur(layout, plane, scratch, f.lit, radius / 3);
+      // The shadow samples the first motion pass directly.
+      f.lit.swap(scratch);
     }
 
     arch.fetch(layers[id], 0);
