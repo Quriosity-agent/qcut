@@ -39,7 +39,7 @@ vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     default: p = float3(y, x, -.5f); tex = float2(-y, x);
   }
   // Folding this scale into the matrix changes front/back depth ties.
-  if (mesh == 2) p *= float3(10, 10, .001f);
+  if (mesh == 2 || (mesh == 3 && instance == 1)) p *= float3(10, 10, .001f);
   float4 clip = boxes[instance].clip * float4(p, 1);
   if (!invertViewport) clip.y = -clip.y;
   clip.z = (clip.z + clip.w) * .5f;
@@ -166,6 +166,7 @@ kernel void separateColors(texture2d<float> src [[texture(0)]],
 struct BlurSettings {
   float redX, redY, radius, strength, highlight;
   uint taps;
+  float prism;
 };
 
 kernel void softenHighlights(texture2d<float> src [[texture(0)]],
@@ -190,6 +191,38 @@ kernel void softenHighlights(texture2d<float> src [[texture(0)]],
   dst.write(mix(src.sample(linear, uv), mix(mean, peak, mean * lens.highlight), lens.strength), xy);
 }
 
+kernel void dispersePanels(texture2d<float> src [[texture(0)]],
+                           texture2d<float, access::write> dst [[texture(1)]],
+                           constant BlurSettings& lens [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {
+  if (xy.x >= dst.get_width() || xy.y >= dst.get_height()) return;
+  float2 uv = (float2(xy) + .5f) / float2(dst.get_width(), dst.get_height());
+  uv.y = 1 - uv.y;
+  float m = lens.prism;
+  float zoom = 2 * m * m;
+  float start = max(.01f, 1.2f * m), end = max(.01f, .8f * m);
+  float2 a = (uv - .5f) / mix(1.f, start, zoom) + .5f;
+  float2 b = (uv - .5f) / mix(1.f, end, zoom) + .5f;
+  float smooth = .4f * m;
+  float hue = sqrt(.7f * m);
+  int taps = int(mix(2.f, max(2.f, 80 * (start - end) * zoom), smooth * smooth));
+  float4 neutral = 0, tint = 0, weights = 0;
+  float total = 0;
+  for (int i = 0; i <= taps; ++i) {
+    float t = float(i) / taps;
+    float2 pos = mix(a, b, t);
+    float2 coord = abs(fract((pos + 1) * .5f) * 2 - 1);
+    float4 c = src.sample(linear, coord);
+    float weight = pow(max(.001f, 1 - t), 1 + 2 * (start - end));
+    float3 band = saturate(1 - abs((1 - t) * 2 - float3(0, 1, 2)));
+    float4 channels = float4(mix(float3(.01f), band, hue) * weight, 1);
+    neutral += c * weight;
+    total += weight;
+    tint += c * channels;
+    weights += channels;
+  }
+  dst.write(mix(neutral / total, tint / weights, hue), xy);
+}
+
 kernel void resolveBoxes(texture2d<float> src [[texture(0)]],
                          texture2d<float, access::write> dst [[texture(1)]],
                          uint2 xy [[thread_position_in_grid]]) {
@@ -203,7 +236,7 @@ kernel void resolveBoxes(texture2d<float> src [[texture(0)]],
 struct Pipelines : ae::Compute {
   id<MTLRenderPipelineState> boxes, glass, grid, flash;
   id<MTLDepthStencilState> depth;
-  id<MTLComputePipelineState> split, blur, exposure, resolve;
+  id<MTLComputePipelineState> split, blur, exposure, resolve, prism;
 
   Pipelines() : Compute(source) {
     boxes = raster(@"boxVertex", @"boxColor", nil, MTLPixelFormatDepth32Float);
@@ -218,6 +251,7 @@ struct Pipelines : ae::Compute {
     exposure = compile(@"exposeGlass");
     blur = compile(@"softenHighlights");
     resolve = compile(@"resolveBoxes");
+    prism = compile(@"dispersePanels");
   }
 };
 
@@ -301,7 +335,9 @@ struct BoxRaster::Frames {
     if (!card) {
       [encoder setVertexBytes:&invertViewport length:sizeof(invertViewport) atIndex:1];
       [encoder setFragmentBytes:&wipe length:sizeof(wipe) atIndex:1];
-      const unsigned mesh = panels ? 2 : planes;
+      unsigned mesh = planes;
+      if (panels) mesh = 2;
+      if (material == Material::Flash) mesh = 3;
       [encoder setVertexBytes:&mesh length:sizeof(mesh) atIndex:2];
       if (!grid) {
         [encoder setFragmentBytes:&planes length:sizeof(planes) atIndex:2];
@@ -334,8 +370,8 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
                        std::span<const BoxInstance> boxes, Material mode, BoxLens lens) {
   if (mode == Material::Flash && boxes.size() != 2) return false;
   if (mode == Material::Glass && boxes.size() != 1) return false;
-  static_assert(sizeof(BoxLens) == 24);
-  if (lens.taps == 0 || lens.taps > 64) return false;
+  static_assert(sizeof(BoxLens) == 28);
+  if (lens.taps == 0 || lens.taps > 64 || !(lens.prism >= 0 && lens.prism <= 1)) return false;
   if (boxes.empty() || (mode != Material::TileGrid && boxes.size_bytes() > 4096)) return false;
   @autoreleasepool {
     static Pipelines gpu;
@@ -363,7 +399,10 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
     if (post && (!filter(cmd, gpu.split, f.surface, f.channels, &lens) ||
                  !filter(cmd, finish, f.channels, f.surface, &lens)))
       return false;
-    if (!filter(cmd, gpu.resolve, f.surface, f.result) || !ae::Compute::complete(cmd)) return false;
+    const bool disperse = square && lens.prism > 0;
+    auto resolve = disperse ? gpu.prism : gpu.resolve;
+    if (!resolve || !filter(cmd, resolve, f.surface, f.result, disperse ? &lens : nullptr) ||
+        !ae::Compute::complete(cmd)) return false;
     [f.result getBytes:out.data() bytesPerRow:f.result.width * 4
             fromRegion:MTLRegionMake2D(0, 0, f.result.width, f.result.height) mipmapLevel:0];
     return true;
