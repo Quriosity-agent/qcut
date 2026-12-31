@@ -216,6 +216,13 @@ export function applyPortraitPreset({
 	if (preset.scope === "face") {
 		const applied: MediaPortraitAdjustments = {
 			enabled: true,
+			...(adjustments.engine ? { engine: adjustments.engine } : {}),
+			...(adjustments.bodyVideoProfile
+				? { bodyVideoProfile: adjustments.bodyVideoProfile }
+				: {}),
+			...(adjustments.trackedLegs
+				? { trackedLegs: adjustments.trackedLegs }
+				: {}),
 			values: mergedValues,
 			...(preset.skinToneResourceId !== undefined
 				? { skinToneResourceId: preset.skinToneResourceId }
