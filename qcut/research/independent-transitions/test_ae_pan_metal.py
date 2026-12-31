@@ -22,6 +22,7 @@ PROBE = r"""
 #include "ae-blur.hpp"
 #include "ae-print-grain.hpp"
 #import <Metal/Metal.h>
+#include <tuple>
 
 using namespace qcut::transitions;
 using namespace qcut::transitions::ae;
@@ -111,6 +112,18 @@ int main() {
   if (!metalMovingZoom(size, source, repeated, {.25f, .75f}, .5f) || repeated != output) return 37;
   if (!metalRingPrism(size, source, output, 1.6f, .8f) || output == source) return 38;
   if (!metalRingPrism(size, source, repeated, 1.6f, .8f) || repeated != output) return 39;
+
+  // The red band includes the one-third sample for these two interval counts.
+  const Sampler edge{61, 17};
+  std::vector<uint8_t> step(4 * edge.width * edge.height), filtered(step.size());
+  for (const auto& [scale, cut, red] : {std::tuple{1.43f, 51u, 37}, std::tuple{1.87f, 48u, 32}}) {
+    for (std::size_t i = 0; i < step.size(); i += 4) {
+      step[i] = i / 4 % edge.width >= cut ? 255 : 0;
+      step[i + 3] = 255;
+    }
+    if (!metalRingPrism(edge, step, filtered, scale, 1)) return 40;
+    if (std::abs(filtered[4 * (8 * edge.width + 56)] - red) > 1) return 41;
+  }
 
   SplitSlide::Trajectory taps;
   taps.fill({1, 0});
