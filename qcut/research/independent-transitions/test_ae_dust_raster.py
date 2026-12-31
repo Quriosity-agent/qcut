@@ -151,7 +151,30 @@ void softEdges(const Sampler& image) {
     }
 }
 
+void tileSeams() {
+  Dust::Noise noise;
+  std::fill(noise.data.begin(), noise.data.end(), 0);
+  const int end = Dust::Noise::side - 1;
+  const auto set = [&](int x, int y, int red) {
+    noise.data[4 * (y * Dust::Noise::side + x)] = red;
+  };
+  set(0, 0, 20);
+  set(end, 0, 100);
+  set(0, end, 140);
+  set(end, end, 180);
+  const float half = .5f / Dust::Noise::side;
+  for (float edge : {0.f, 1.f}) {
+    assert(noise.lookup({edge, half})[0] == 60);
+    assert(noise.lookup({half, edge})[0] == 80);
+    assert(noise.lookup({edge, edge})[0] == 110);
+  }
+  assert(noise.lookup({half / 2, half})[0] == 40);
+  assert(noise.lookup({half, half})[0] == 20);
+  assert(Dust::sample(noise.plane, noise.data, {0, 0})[0] == 20);
+}
+
 int main() {
+  tileSeams();
   sharedEdges();
   for (const Sampler& image : {Sampler{24, 14}, Sampler{14, 24}}) {
     coveredPixels(image);
