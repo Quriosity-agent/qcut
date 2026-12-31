@@ -101,6 +101,12 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     // reverse side of a tilted card.
     if (pose.halfOpen || (!projected && pose.localPadding)) {
       undoLocalPadding(u, v);
+      // A half-open axis-aligned extent owns a pixel centre lying exactly
+      // on its left or top edge. A rounded float product is not sufficient.
+      if (pose.halfOpen && !projected && pose.degrees == 0) {
+        if (x == midX - halfX) u = 0;
+        if (y == midY - halfY) v = 0;
+      }
     } else if (!projected && (pose.degrees != 0 || pose.expanded) && det != 0) {
       // Invert the expanded plane around the fixed vertex opposite the diagonal.
       const Real anchor = u <= v ? -4.5 : 5.5;
