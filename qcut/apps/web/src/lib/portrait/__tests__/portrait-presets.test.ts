@@ -149,6 +149,37 @@ describe("portrait presets", () => {
 		expect(loadPortraitPresets()).toEqual([]);
 	});
 
+	it("preserves clip-only leg motion and engine settings across face presets", () => {
+		const preset = createPortraitPreset({
+			adjustments: { enabled: true, values: { face_adjust_Whiten: 20 } },
+			name: "Face",
+			scope: "face",
+		});
+		const clip = {
+			enabled: true,
+			values: {},
+			engine: "independent" as const,
+			bodyVideoProfile: "swing-coreml-v1" as const,
+			trackedLegs: {
+				slim: 80,
+				lengthen: 65,
+				frames: [
+					{
+						time: 0.01,
+						left: {
+							hip: { x: 0.45, y: 0.3, radius: 0.11 },
+							knee: { x: 0.48, y: 0.56, radius: 0.09 },
+							ankle: { x: 0.51, y: 0.85, radius: 0.05 },
+							confidence: 1,
+						},
+					},
+				],
+			},
+		};
+		expect(applyPortraitPreset({ adjustments: clip, preset })).toMatchObject(
+			clip
+		);
+	});
 	it("applies a face preset with its makeup without erasing body values", () => {
 		const preset = createPortraitPreset({
 			adjustments: {
