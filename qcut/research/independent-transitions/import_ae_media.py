@@ -240,7 +240,12 @@ def write_layer(stream, layer, textures, *, clock=None):
     head = "filtered" if effect is not None else token
     motion = layer.get("motion")
     pan = isinstance(motion, dict) and (bool({"panX", "panY", "clamp"} & motion.keys()))
+    offsets = pan and motion.get("panOffsets", False)
+    if type(offsets) is not bool or (offsets and crop != "fit-adaptive"):
+        raise ValueError("Offset tracks require an adaptive pan")
     transform = "pan" if pan else "motion"
+    if offsets:
+        transform = "offset-pan"
     line(stream, transform if motion is not None else head, matte,
          textures.index((media, layer.get("packed", False))) if media else -1,
          crop, layer.get("scale", 1),
@@ -260,6 +265,8 @@ def write_layer(stream, layer, textures, *, clock=None):
     if motion is not None:
         from ae_graph import number, write_track
         fields = {"scale", "angle", "saturation", "x", "y", "offsetX", "panX", "panY", "clamp"}
+        if pan:
+            fields.add("panOffsets")
         if crop in ("canvas", "frame"):
             fields.update(("width", "height"))
         if not media or not isinstance(motion, dict) or set(motion) - fields:
@@ -279,7 +286,7 @@ def write_layer(stream, layer, textures, *, clock=None):
                 raise ValueError("Invalid pan border")
             line(stream, int(clamp))
             for axis in ("panX", "panY"):
-                write_track(stream, line, motion.get(axis, 0), (0, -16, 16))
+                write_track(stream, line, motion.get(axis, 0), (0, -16, 16), angle=offsets)
     if effect is not None:
         if not isinstance(effect, dict):
             raise ValueError("Invalid media filter")
