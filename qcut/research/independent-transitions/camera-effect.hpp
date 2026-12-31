@@ -70,7 +70,8 @@ class CameraEffect {
   Mode mode_;
   camera::ScatterStream layout_;
   std::size_t flashFrames_;
-  camera::TunnelClock tunnelClock_;
+  camera::GrainTrack grain_;
+  camera::TweenClock clock_;
   AEInputs inputs_;
   camera::CollageTrack collage_;
   camera::ScreenSpinTrack spin_;
@@ -127,7 +128,7 @@ class CameraEffect {
       case PolyCube:
         return camera::polyCube(a, b, ms);
       case Tunnel:
-        return camera::tunnel(a, b, tick * .002, tunnelClock_);
+        return camera::tunnel(a, b, tick * .002, clock_);
       case Panels:
         return camera::panelSlice(a, tick / 1e6 * 2000);
       case Rebuild:
@@ -176,9 +177,9 @@ class CameraEffect {
   CameraEffect(std::size_t w, std::size_t h, std::string_view id,
                std::size_t intervals = 0,
                const camera::ScatterStream& layout = {},
-               const camera::TunnelClock& clock = {})
+               const camera::TweenClock& clock = {})
       : image_(w, h), mode_(lookup(id)), layout_(layout),
-        flashFrames_(intervals >= 2 ? intervals : 48), tunnelClock_(clock),
+        flashFrames_(intervals >= 2 ? intervals : 48), clock_(clock),
         collage_(intervals), spin_(intervals)
 #ifdef QCUT_METAL_BOX
         , rebuild_(intervals), glass_(intervals),
@@ -186,10 +187,11 @@ class CameraEffect {
 #endif
   {
     if (mode_ == Invalid) throw std::invalid_argument("Unsupported camera effect");
+    if (mode_ == FlashFall) grain_.prepare(flashFrames_, clock_);
     if (layout_.count()) {
       if (mode_ == ScreenSpin) layout_.requireRemaining(96);
       else if (mode_ == TileRise) layout_.requireRemaining(102);
-      else if (mode_ == FlashFall) layout_.requireRemaining(2 * (flashFrames_ - 1));
+      else if (mode_ == FlashFall) layout_.requireRemaining(grain_.countThrough(flashFrames_ - 1));
       else if (mode_ == SpaceCollage) {
         auto stream = layout_;
         camera::collageRanks(stream);
@@ -234,7 +236,7 @@ class CameraEffect {
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
     }
     if (mode_ == Tunnel && opaque) {
-      const auto boxes = camera::tunnelBoxes(tick * .002, tunnelClock_);
+      const auto boxes = camera::tunnelBoxes(tick * .002, clock_);
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
     }
     if (mode_ == ScreenSpin && opaque) {
@@ -276,16 +278,16 @@ class CameraEffect {
 #endif
     if (mode_ == FlashFall) {
       const auto frame = std::clamp<std::size_t>(std::llround(p * flashFrames_), 1, flashFrames_ - 1);
-      // Brightness and motion both assign grain time on every seek. The second draw wins.
-      const auto phase = layout_.at(2 * frame - 1);
-      const auto flash = camera::flashExposure(tick * .002, phase);
+      const auto draws = grain_.countThrough(frame);
+      const auto phase = draws ? layout_.at(draws - 1) : 0.;
+      const auto flash = camera::flashExposure(tick * .002, phase, clock_);
 #ifdef QCUT_METAL_BOX
       if (opaque) {
-        const auto boxes = camera::flashBoxes(tick * .002, flash);
+        const auto boxes = camera::flashBoxes(tick * .002, flash, clock_);
         if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Flash)) return;
       }
 #endif
-      auto scene = camera::flashFall(a, b, tick * .002);
+      auto scene = camera::flashFall(a, b, tick * .002, clock_);
       scene.useProjectedOutput();
       return camera::expose(scene, image_, surface_, out, opaque, flash);
     }
