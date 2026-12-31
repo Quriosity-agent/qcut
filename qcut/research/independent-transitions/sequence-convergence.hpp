@@ -4,6 +4,7 @@
 #include "sequence-convergence-blur.hpp"
 #include "ae-layers.hpp"
 #include "ae-fxaa.hpp"
+#include "ae-print-grain.hpp"
 #include "ae-transform.hpp"
 #include "sequence-color-cube.hpp"
 #include "sequence-light-blur.hpp"
@@ -20,47 +21,25 @@ class Convergence {
   std::vector<std::uint8_t> field_, next_, previous_, input_, noise_, base_, blur_, mask_, key_, lower_,
       upper_;
 
-  static float fraction(float x) { return x - std::floor(x); }
-  static float noiseAt(float x, float y, float seed, float cells) {
-    const float sx = x * cells, sy = y * cells;
-    const float ix = std::floor(sx), iy = std::floor(sy);
-    const float dx = sx - ix, dy = sy - iy;
-    const auto fade = [](float r) { return r * r * (10 + r * (6 * r - 15)); };
-    const auto at = [&](float u, float v, float step) {
-      float a = fraction((ix + u) * (step * .1031f));
-      float b = fraction((iy + v) * (step * .1030f));
-      float c = fraction((ix + u) * (step * .0973f));
-      const float bias = 33.33f + seed;
-      const float salt = std::fma(c, a + bias, std::fma(b, c + bias, a * (b + bias)));
-      a += salt;
-      b += salt;
-      c += salt;
-      return (dx - u) * (2 * fraction((a + b) * c) - 1) + (dy - v) * (2 * fraction((a + c) * b) - 1);
-    };
-    const auto octave = [&](float frequency) {
-      const float step = frequency / cells;
-      const float h = fade(dx);
-      return std::lerp(std::lerp(at(0, 0, step), at(1, 0, step), h),
-                       std::lerp(at(0, 1, step), at(1, 1, step), h), fade(dy));
-    };
-    return .6f * octave(500) + .4f * octave(300);
-  }
   // The incoming seed is reused by the outgoing layer on the next step.
   std::vector<std::array<float, 2>> offsets_;
   std::size_t grainWidth_ = 0;
   float grainSeed_ = -1;
   void grainField(const Sampler& image, Pixels src, float seed, float grain) {
-    const bool cached = grainSeed_ == seed && grainWidth_ == image.width &&
-                        offsets_.size() == image.width * image.height;
+    bool ready = grainSeed_ == seed && grainWidth_ == image.width &&
+                 offsets_.size() == image.width * image.height;
     offsets_.resize(image.width * image.height);
+#ifdef QCUT_METAL_AE_MOTION
+    if (!ready) ready = ae::metalConvergenceGrain(image, offsets_, seed);
+#endif
+    const auto scale = ae::PrintGrain::displacementScale(image);
     sequenceLightPass<4096>(image, noise_, [&](float x, float y, std::size_t i) {
-      const float u = x / image.height, v = 1 - y / image.height;
-      auto offset = [&](float s) {
-        const float g = std::lerp(noiseAt(u, v, s, 512), noiseAt(u, v, s, 1024), 1.f / 11);
-        return (255 * .88f) * g;
-      };
       auto& pair = offsets_[i / 4];
-      if (!cached) pair = {offset(seed), offset(seed + 2)};
+      if (!ready) {
+        const float u = x / image.width, v = (image.height - y) / image.height;
+        pair = {ae::PrintGrain::displacement(scale, u, v, seed),
+                ae::PrintGrain::displacement(scale, u, v, seed + 2)};
+      }
       // The radial mask modifies the displacement field before warping.
       const auto radial =
           sequence::sample(vignette_.size, vignette_.pixels, {x / image.width, y / image.height});
