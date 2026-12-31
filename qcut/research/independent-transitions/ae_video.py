@@ -49,7 +49,20 @@ def _sample(plane, axis):
     return left + (plane[:, hi] - left) * weight
 
 
-def _decoder(width: int, height: int, packed: bool | Literal["full-width"]):
+def _wave_green(luma, u, v):
+    # A one-level green change can move the wave lookup by several pixels.
+    # Apply the matrix in normalized float32, then keep the side of the
+    # half-step when scaling back to UNORM8.
+    green = (luma / 255 - 16 / 255) * 1.164
+    green -= 0.392 * ((u + 127.5) / 255 - 0.5)
+    green -= 0.813 * ((v + 127.5) / 255 - 0.5)
+    levels = green.astype(np.float64)
+    levels *= 255
+    np.rint(levels, out=levels)
+    return levels.clip(0, 255, out=levels)
+
+
+def _decoder(width: int, height: int, packed: bool | Literal["full-width"], *, wave_map=False):
     if type(packed) is not bool and packed != "full-width":
         raise ValueError("Unknown packed video sampling mode")
     w = width // 2 if packed else width
@@ -78,11 +91,15 @@ def _decoder(width: int, height: int, packed: bool | Literal["full-width"]):
         pixels = width * height
         luma = np.frombuffer(data, np.uint8, pixels).reshape(height, width)
         planes = np.frombuffer(data, np.uint8, offset=pixels).reshape(2, height // 2, width // 2)
-        y = (filtered(_sample(luma, y_axis)) - 16) * 1.164
+        sample = filtered(_sample(luma, y_axis))
+        y = (sample - 16) * 1.164
         u, v = (chroma(plane, uv_x) for plane in planes)
         out = np.empty((height, w, 4), dtype=np.uint8)
         out[:, :, 0] = np.rint(y + 1.596 * v).clip(0, 255)
-        out[:, :, 1] = np.rint(y - 0.392 * u - 0.813 * v).clip(0, 255)
+        if wave_map and not packed:
+            out[:, :, 1] = _wave_green(sample, u, v)
+        else:
+            out[:, :, 1] = np.rint(y - 0.392 * u - 0.813 * v).clip(0, 255)
         out[:, :, 2] = np.rint(y + 2.017 * u).clip(0, 255)
         if packed:
             alpha = (filtered(_sample(luma, alpha_axis)) - 16) * 1.164
@@ -101,10 +118,12 @@ def _decoder(width: int, height: int, packed: bool | Literal["full-width"]):
     return decode
 
 
-def decode_video(path: Path, packed: bool | Literal["full-width"]) -> Iterator[np.ndarray]:
+def decode_video(
+    path: Path, packed: bool | Literal["full-width"], *, wave_map=False,
+) -> Iterator[np.ndarray]:
     path = path.resolve(strict=True)
     width, height = _dimensions(path)
-    decode = _decoder(width, height, packed)
+    decode = _decoder(width, height, packed, wave_map=wave_map)
     stride = width * height * 3 // 2
     cmd = [
         "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
