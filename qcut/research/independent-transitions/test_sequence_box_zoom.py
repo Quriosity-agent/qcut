@@ -48,6 +48,15 @@ int main() {
       assert(std::nearbyint(sequence::encodedGlow(linear)) == std::nearbyint(encoded));
     }
   }
+  // Nearest-even iris coordinates and half-up sprite coordinates differ at ties.
+  for (int i = 0; i < 256; ++i) {
+    const float half = 1 + (i + .5f) / 256;
+    const float snapped = 1 + (i + i % 2) / 256.f;
+    assert(sequence::boxIrisPixel(half / 4, 4) == snapped);
+    assert(sequence::boxIrisPixel(-half / 4, 4) == snapped);
+    assert(sequence::boxIrisPixel(2 - half / 4, 4) == snapped);
+    assert(sequence::boxPlatePixel(half) == 1 + (i + 1) / 256.f);
+  }
   using sequence::screenBoxPlate;
   constexpr Color clear{}, base{17, 194, 28, 255}, dot{3.75f, 2.125f, .5625f, 255};
   assert((screenBoxPlate(base, dot, 1) == Color{20, 194, 28, 255}));
