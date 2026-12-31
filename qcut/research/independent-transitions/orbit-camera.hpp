@@ -1,10 +1,20 @@
 #pragma once
 
 #include "box-projection.hpp"
+#include <numbers>
 
 namespace qcut::transitions::depth {
 
-enum class RotationPath { Direct, KeyedYaw, KeyedPitch };
+enum class RotationPath { Direct, KeyedYaw, KeyedPitch, ScriptYaw };
+
+inline Axes quaternionAxes(float qx, float qy, float qz, float w) {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+  return {{1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qz * w), 2 * (qx * qz - qy * w)},
+          {2 * (qx * qy - qz * w), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qx * w)},
+          {2 * (qx * qz + qy * w), 2 * (qy * qz - qx * w), 1 - 2 * (qx * qx + qy * qy)}};
+}
 
 class OrbitCamera {
   Vec scale_{1, 1, 1};
@@ -53,9 +63,14 @@ class OrbitCamera {
     w /= norm;
     if (path == RotationPath::KeyedYaw) roundTripAngle(qy, w);
     if (path == RotationPath::KeyedPitch) roundTripAngle(qx, w);
-    return {{1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qz * w), 2 * (qx * qz - qy * w)},
-            {2 * (qx * qy - qz * w), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qx * w)},
-            {2 * (qx * qz + qy * w), 2 * (qy * qz - qx * w), 1 - 2 * (qx * qx + qy * qy)}};
+    if (path == RotationPath::ScriptYaw) {
+      // The script reads float degrees, then writes a double-precision yaw as a quaternion.
+      const float degrees = std::atan2(2 * qy * w, 1 - 2 * qy * qy) * (180.f / pi);
+      const double half = degrees * (std::numbers::pi / 360);
+      qy = std::sin(half);
+      w = std::cos(half);
+    }
+    return quaternionAxes(qx, qy, qz, w);
   }
 
  public:
