@@ -357,6 +357,7 @@ export interface CLIRunOptions {
 	cuts?: string;
 	items?: string;
 	preset?: string;
+	tunnelClock?: string;
 	threshold?: number;
 	timestamps?: string;
 	/** Return compact health payload for editor:health */
