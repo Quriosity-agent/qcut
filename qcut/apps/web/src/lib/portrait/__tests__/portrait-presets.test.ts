@@ -176,9 +176,10 @@ describe("portrait presets", () => {
 				],
 			},
 		};
-		expect(applyPortraitPreset({ adjustments: clip, preset })).toMatchObject(
-			clip
-		);
+		expect(applyPortraitPreset({ adjustments: clip, preset })).toMatchObject({
+			...clip,
+			values: { face_adjust_Whiten: 20 },
+		});
 	});
 	it("applies a face preset with its makeup without erasing body values", () => {
 		const preset = createPortraitPreset({
