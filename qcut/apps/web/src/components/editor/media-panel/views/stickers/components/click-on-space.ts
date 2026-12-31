@@ -7,5 +7,6 @@ import type { KeyboardEvent } from "react";
 export function clickOnSpace(event: KeyboardEvent<HTMLButtonElement>): void {
 	if (event.key !== " ") return;
 	event.preventDefault();
+	if (event.repeat) return;
 	event.currentTarget.click();
 }
