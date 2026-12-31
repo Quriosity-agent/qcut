@@ -668,6 +668,7 @@ export function ExportDialog() {
 				)}
 
 				<DetailsCard
+					engineType={exportSettings.engineType}
 					resolution={{
 						...effectiveResolution,
 						label: `${effectiveResolution.width}×${effectiveResolution.height}`,
