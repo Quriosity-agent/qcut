@@ -60,25 +60,25 @@ export function updateJobProgress({
 }): void {
 	try {
 		const job = exportJobs.get(jobId);
-		if (!job) {
+		if (
+			!job ||
+			(job.status !== EXPORT_JOB_STATUS.queued &&
+				job.status !== EXPORT_JOB_STATUS.exporting)
+		) {
 			return;
 		}
 
 		const normalized = clampProgress({ value: progress });
 		job.progress = normalized;
-		job.currentFrame = currentFrame;
-		job.totalFrames = totalFrames;
-		job.fps = fps;
+		job.currentFrame = currentFrame ?? job.currentFrame;
+		job.totalFrames = totalFrames ?? job.totalFrames;
+		job.fps = fps ?? job.fps;
 		job.estimatedTimeRemaining = estimatedTimeRemaining;
 
-		if (job.status === EXPORT_JOB_STATUS.cancelled) {
-			// A late progress report from a step that was being killed.
-			return;
-		}
 		if (normalized >= 1) {
 			job.status = EXPORT_JOB_STATUS.completed;
 			job.completedAt = Date.now();
-		} else if (job.status !== EXPORT_JOB_STATUS.failed) {
+		} else {
 			job.status = EXPORT_JOB_STATUS.exporting;
 		}
 
