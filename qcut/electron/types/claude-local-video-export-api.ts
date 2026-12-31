@@ -19,6 +19,7 @@ export interface ClaudeLocalVideoExportRequest {
 	profilePath?: string;
 	/** Debug: force the per-frame seek path (for baseline profiling). */
 	disableSequentialDecode?: boolean;
+	reuseRender?: boolean;
 	projectId: string;
 	quality: "1080p" | "720p" | "480p";
 	width: number;
