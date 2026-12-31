@@ -1,3 +1,4 @@
+import { parseTunnelClock } from "./tunnel-clock.js";
 import { requireLayoutSeed } from "./camera-seed.js";
 import {
 	INDEPENDENT_TRANSITIONS,
@@ -32,10 +33,18 @@ export function cameraLayoutForCut({
 export function bindCameraLayout({
 	preset,
 	layoutSeed,
+	tunnelClock,
 }: {
 	preset: IndependentPreset;
 	layoutSeed?: number;
+	tunnelClock?: string;
 }): IndependentPreset {
+	if (tunnelClock !== undefined) {
+		if (preset.id !== "camera-tunnel" || layoutSeed !== undefined)
+			throw new Error("--tunnel-clock requires camera-tunnel without --seed.");
+		const clock = parseTunnelClock({ value: tunnelClock });
+		return { ...preset, id: `${preset.id}@${clock}` };
+	}
 	if (layoutSeed === undefined) return preset;
 	if (!scatterPresets.has(preset.id))
 		throw new Error("This transition does not support a camera layout seed.");
