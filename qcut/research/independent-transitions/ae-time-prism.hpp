@@ -22,7 +22,7 @@ struct TimePrism {
   }
 
   using Buffer = std::vector<std::uint8_t>;
-  const Sampler atlas{512, 14}, plate{600, 600}, square{720, 720};
+  const Sampler atlas{512, 14}, plate{600, 600}, square{720, 720}, portrait{720, 1280};
   Buffer curves = Buffer(512 * 14 * 4);
   float progress = 0, wipe = 0;
 
@@ -95,9 +95,9 @@ struct TimePrism {
   }
 
   void plane(const Sampler& frame, Pixels source, Output out, Output work, bool incoming) const {
-    // The two planes alternate between the viewport and a 720-square target in
-    // opposite order. A single resize changes both the wipe and edge sharpness.
-    const auto& image = incoming ? square : frame;
+    // Both shutters read the original frame. Only the incoming shutter renders
+    // into the fixed portrait target before the dispersion pass.
+    const auto& image = incoming ? portrait : frame;
     const auto& target = incoming ? frame : square;
     std::vector<Shutter> shutters;
     std::vector<Column> columns;
@@ -115,7 +115,7 @@ struct TimePrism {
       Color sum{};
       for (unsigned k = 0; k < shutter.taps; ++k) {
         const float u = mirror(shutter.coordinate(seed, k));
-        accumulate(sum, texture(target, source, {u, y / image.height}));
+        accumulate(sum, texture(frame, source, {u, y / image.height}));
       }
       for (auto& channel : sum) channel /= shutter.taps;
       return sum;
@@ -194,14 +194,19 @@ struct TimePrism {
     effect.warp(image, source, out, noise, scratch, effect.amount * 3 * image.width, square);
   }
 
-  void separate(const Sampler& image, Pixels source, Output out, double time) const {
+  void separate(const Sampler& image, Output plane, Output viewport, double time) const {
+    // The square dispersion pass resolves to RGBA8 at output size before
+    // shifting red and blue. Filtering the square directly adds false edges.
+    parallelPass(image, viewport, [&](float x, float y, std::size_t) {
+      return samplePlate(square, plane, {x / image.width, y / image.height});
+    });
     const float dx = key(time, .2, .866667, 0, .064f, {1. / 6, 1. / 6, 5. / 6, 5. / 6});
-    parallelPass(square, out, [&](float x, float y, std::size_t) {
-      const float u = x / square.width, v = y / square.height;
-      auto c = texture(image, source, {u, v});
+    parallelPass(image, plane, [&](float x, float y, std::size_t i) {
+      const float u = x / image.width, v = y / image.height;
       const float shift = dx * u * (1 - u);
-      c[0] = texture(image, source, {u + shift, v})[0];
-      c[2] = texture(image, source, {u - shift, v})[2];
+      auto c = readColor(viewport, i);
+      c[0] = texture(image, viewport, {u + shift, v})[0];
+      c[2] = texture(image, viewport, {u - shift, v})[2];
       return c;
     });
   }
@@ -222,15 +227,19 @@ struct TimePrism {
   static void draw(const Sampler& image, Pixels a, Pixels b, Output out, double time,
                    const Layers& layers, DrawField drawField) {
     TimePrism prism;
+    // The 1.35 s clip plays three quarters of a trimmed 1.8 s composition.
+    constexpr double duration = 1.8;
+    time *= (duration - 1e-5) / duration;
     if (time > .828) time += .024;
-    prism.progress = time / 1.8;
+    prism.progress = time / duration;
     prism.wipe = wipeAt(time);
     drawField(layers[0], time, prism.atlas, prism.curves);
     const auto& square = prism.square;
     const std::size_t bytes = square.width * square.height * 4;
-    Buffer left(bytes), right(std::max(bytes, out.size())), work(bytes);
-    prism.separate(image, a, right, time);
-    prism.plane(image, right, left, out, false);
+    Buffer left(std::max(bytes, out.size())), right(out.size());
+    Buffer work(prism.portrait.width * prism.portrait.height * 4);
+    prism.plane(image, a, left, out, false);
+    prism.separate(image, left, out, time);
     prism.plane(image, b, right, work, true);
 
     std::array<Buffer, 4> plates;
@@ -245,7 +254,7 @@ struct TimePrism {
       const float local = prism.progress + (1 - alpha) * (24.f / 54) + .037037f;
       const float scale = std::max(.01f, 2 * prism.curve(1, local));
       const UV uv{.5f + (u - .5f) / scale, .5f + (v - .5f) / scale};
-      const auto base = mixColor(texture(square, left, uv), texture(image, right, uv),
+      const auto base = mixColor(texture(image, left, uv), texture(image, right, uv),
                                  smoothStep(.549019f, .607843f, local));
       const UV mask{u, v};
       return prism.overlay(base, texture(prism.plate, plates[1], mask),
