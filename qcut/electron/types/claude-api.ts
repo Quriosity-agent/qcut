@@ -639,6 +639,8 @@ export interface ExportArtifact {
 	height: number;
 	rotation: number;
 	fps?: number;
+	/** Includes any shortened final display interval at the end of a cut. */
+	averageFps?: number;
 	frameCount?: number;
 	containerDuration?: number;
 	videoStart?: number;
