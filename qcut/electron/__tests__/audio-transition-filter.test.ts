@@ -39,6 +39,17 @@ function crossfade(): AudioCrossfade {
 }
 
 describe("audio transition filter graph", () => {
+	it("aligns a fractional start to one sample even for a non-48 kHz source", () => {
+		const result = buildTimelineAudioFilters({
+			audioFiles: [{ path: "/clip.mp4", startTime: 10.977633, duration: 1 }],
+			audioStartIndex: 0,
+			fps: 30,
+		});
+		expect(result.filterSteps.join(";")).toContain(
+			"aresample=48000,adelay=526926S:all=1"
+		);
+	});
+
 	it("builds equal-power envelopes from real source handles", () => {
 		const result = buildTimelineAudioFilters({
 			audioFiles: audioFiles({ withHandles: true }),
@@ -49,7 +60,7 @@ describe("audio transition filter graph", () => {
 		const filter = result.filterSteps.join(";");
 
 		expect(filter).toContain("atrim=start=0:duration=2.5");
-		expect(filter).toContain("adelay=1500:all=1");
+		expect(filter).toContain("adelay=72000S:all=1");
 		expect(filter).toContain("cos(");
 		expect(filter).toContain("sin(");
 		expect(filter).toContain("amix=inputs=2:duration=longest");
@@ -65,7 +76,7 @@ describe("audio transition filter graph", () => {
 
 		expect(filter).not.toContain("cos(");
 		expect(filter).not.toContain("sin(");
-		expect(filter).toContain("adelay=2000:all=1");
+		expect(filter).toContain("adelay=96000S:all=1");
 	});
 
 	it.each([
