@@ -19,7 +19,7 @@ struct Surface {
 
 vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]],
                          constant Box* boxes [[buffer(0)]], constant uint& invertViewport [[buffer(1)]],
-                         constant uint& planes [[buffer(2)]]) {
+                         constant uint& mesh [[buffer(2)]]) {
   // Keep the face diagonals stable. Depth ties on a shared edge go to the first triangle.
   constexpr uint corner[] = {0, 2, 1, 2, 3, 1};
   uint face = index / 6;
@@ -38,12 +38,14 @@ vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]]
     case 4: p = float3(y, -x, .5f); tex = float2(y, -x); break;
     default: p = float3(y, x, -.5f); tex = float2(-y, x);
   }
+  // Folding this scale into the matrix changes front/back depth ties.
+  if (mesh == 2) p *= float3(10, 10, .001f);
   float4 clip = boxes[instance].clip * float4(p, 1);
   if (!invertViewport) clip.y = -clip.y;
   clip.z = (clip.z + clip.w) * .5f;
   float2 uv = tex + .5f;
   // Plane meshes carry the crop on the vertices, before perspective interpolation.
-  if (planes) uv = fma(uv, boxes[instance].uv.zw, boxes[instance].uv.xy);
+  if (mesh == 1) uv = fma(uv, boxes[instance].uv.zw, boxes[instance].uv.xy);
   return {clip, uv, instance, face};
 }
 
@@ -64,6 +66,22 @@ fragment float4 boxColor(Surface in [[stage_in]], texture2d<float> a [[texture(0
   if (in.face == 4) return float4(left.rgb * box.material.x, left.a);
   if (in.face == in.instance) return right;
   return float4(0, 0, 0, 1);
+}
+
+float flashNoise(float2 point) {
+  return fract(sin(dot(point, float2(12.9898f, 78.233f))) * 43758.5453f);
+}
+
+fragment float4 flashColor(Surface in [[stage_in]], texture2d<float> a [[texture(0)]],
+                           texture2d<float> b [[texture(1)]], constant Box* boxes [[buffer(0)]]) {
+  float2 uv = float2(in.uv.x, 1 - in.uv.y);
+  if (in.instance == 0) return b.sample(linear, uv);
+  float4 settings = boxes[in.instance].uv;
+  float4 src = a.sample(linear, uv);
+  float noise = flashNoise(in.uv * settings.y) * settings.z;
+  float scratch = step(.998f, flashNoise(float2(in.uv.x * 20, settings.y * .1f)));
+  float3 lit = src.rgb * settings.x + noise * .15f;
+  return float4(mix(lit, lit + .3f, scratch * settings.w), src.a);
 }
 
 fragment float4 gridColor(Surface in [[stage_in]], texture2d<float> a [[texture(0)]],
@@ -183,12 +201,13 @@ kernel void resolveBoxes(texture2d<float> src [[texture(0)]],
 )";
 
 struct Pipelines : ae::Compute {
-  id<MTLRenderPipelineState> boxes, glass, grid;
+  id<MTLRenderPipelineState> boxes, glass, grid, flash;
   id<MTLDepthStencilState> depth;
   id<MTLComputePipelineState> split, blur, exposure, resolve;
 
   Pipelines() : Compute(source) {
     boxes = raster(@"boxVertex", @"boxColor", nil, MTLPixelFormatDepth32Float);
+    flash = raster(@"boxVertex", @"flashColor", nil, MTLPixelFormatDepth32Float);
     grid = raster(@"boxVertex", @"gridColor", nil, MTLPixelFormatDepth32Float);
     glass = raster(@"glassVertex", @"glassColor", nil, MTLPixelFormatDepth32Float);
     auto test = [MTLDepthStencilDescriptor new];
@@ -219,8 +238,11 @@ bool filter(id<MTLCommandBuffer> command, id<MTLComputePipelineState> pipeline,
 struct BoxRaster::Frames {
   id<MTLTexture> left, right, result, surface, depth, channels;
 
-  bool prepare(id<MTLDevice> device, const Sampler& image, bool post) {
-    if (!left || !right || !result || left.width != image.width || left.height != image.height) {
+  bool prepare(id<MTLDevice> device, const Sampler& image, bool post, bool square) {
+    const auto width = square ? Scene::extent : image.width;
+    const auto height = square ? Scene::extent : image.height;
+    if (!left || !right || !result || left.width != image.width || left.height != image.height ||
+        result.width != width || result.height != height) {
       auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                  width:image.width height:image.height mipmapped:NO];
       desc.storageMode = MTLStorageModeShared;
@@ -228,6 +250,8 @@ struct BoxRaster::Frames {
       left = [device newTextureWithDescriptor:desc];
       right = [device newTextureWithDescriptor:desc];
       desc.usage = MTLTextureUsageShaderWrite;
+      desc.width = width;
+      desc.height = height;
       result = [device newTextureWithDescriptor:desc];
     }
     if (!surface || !depth || (post && !channels)) {
@@ -251,9 +275,10 @@ struct BoxRaster::Frames {
     const unsigned planes = material == Material::Planes;
     const unsigned tileGrid = material == Material::TileGrid;
     const unsigned grid = material == Material::Collapse || material == Material::Voxel;
-    const unsigned invertViewport = grid || tileGrid;
+    const unsigned invertViewport = grid || tileGrid || material == Material::Flash;
     const unsigned wipe = material == Material::Pages || material == Material::Voxel;
-    const bool transparent = card || material == Material::Collapse;
+    const bool panels = material == Material::ThinPanels;
+    const bool transparent = card || material == Material::Collapse || panels;
     auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = surface;
     pass.colorAttachments[0].loadAction = MTLLoadActionClear;
@@ -276,7 +301,8 @@ struct BoxRaster::Frames {
     if (!card) {
       [encoder setVertexBytes:&invertViewport length:sizeof(invertViewport) atIndex:1];
       [encoder setFragmentBytes:&wipe length:sizeof(wipe) atIndex:1];
-      [encoder setVertexBytes:&planes length:sizeof(planes) atIndex:2];
+      const unsigned mesh = panels ? 2 : planes;
+      [encoder setVertexBytes:&mesh length:sizeof(mesh) atIndex:2];
       if (!grid) {
         [encoder setFragmentBytes:&planes length:sizeof(planes) atIndex:2];
         [encoder setFragmentBytes:&tileGrid length:sizeof(tileGrid) atIndex:3];
@@ -306,6 +332,7 @@ BoxRaster::~BoxRaster() = default;
 
 bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
                        std::span<const BoxInstance> boxes, Material mode, BoxLens lens) {
+  if (mode == Material::Flash && boxes.size() != 2) return false;
   if (mode == Material::Glass && boxes.size() != 1) return false;
   static_assert(sizeof(BoxLens) == 24);
   if (lens.taps == 0 || lens.taps > 64) return false;
@@ -317,12 +344,16 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
     auto finish = card ? gpu.exposure : gpu.blur;
     auto pipeline = card ? gpu.glass : gpu.boxes;
     if (mode == Material::Collapse || mode == Material::Voxel) pipeline = gpu.grid;
+    if (mode == Material::Flash) pipeline = gpu.flash;
     if (!pipeline || !gpu.depth || !gpu.resolve ||
         (post && (!gpu.split || !finish)))
       return false;
     if (!frames_) frames_ = std::make_unique<Frames>();
     auto& f = *frames_;
-    if (!ae::supportsSharedTextures(gpu.device) || !f.prepare(gpu.device, image, post)) return false;
+    const bool square = mode == Material::ThinPanels;
+    if (square && out.size() != Scene::extent * Scene::extent * 4) return false;
+    if (!ae::supportsSharedTextures(gpu.device) || !f.prepare(gpu.device, image, post, square))
+      return false;
     const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
     const auto pitch = image.width * 4;
     [f.left replaceRegion:region mipmapLevel:0 withBytes:a.data() bytesPerRow:pitch];
@@ -333,7 +364,8 @@ bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
                  !filter(cmd, finish, f.channels, f.surface, &lens)))
       return false;
     if (!filter(cmd, gpu.resolve, f.surface, f.result) || !ae::Compute::complete(cmd)) return false;
-    [f.result getBytes:out.data() bytesPerRow:pitch fromRegion:region mipmapLevel:0];
+    [f.result getBytes:out.data() bytesPerRow:f.result.width * 4
+            fromRegion:MTLRegionMake2D(0, 0, f.result.width, f.result.height) mipmapLevel:0];
     return true;
   }
 }
