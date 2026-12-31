@@ -9,6 +9,8 @@
 #include "ae-gaussian.hpp"
 #include "ae-ring-optics.hpp"
 #include "ae-metal-blur.hpp"
+#include "ae-metal-shutter.hpp"
+#include "ae-shutter-projection.hpp"
 #include <type_traits>
 
 namespace qcut::transitions::ae {
@@ -310,7 +312,7 @@ fragment float4 panFrame(Varying pixel [[stage_in]], texture2d<float> image [[te
 
 struct MotionGPU : Compute {
   id<MTLRenderPipelineState> pipeline;
-  id<MTLRenderPipelineState> tilt;
+  id<MTLRenderPipelineState> tilt, projected;
   id<MTLRenderPipelineState> pan;
   id<MTLRenderPipelineState> slide;
   id<MTLRenderPipelineState> zoom;
@@ -322,8 +324,9 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
   id<MTLRenderPipelineState> particleGrain, convergenceGrain;
-  MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
-                tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")),
+  MotionGPU() : Compute(withBlur(withProjectedShutter(motionSource))), pipeline(raster(@"fullFrame", @"blurFrame")),
+                tilt(raster(@"fullFrame", @"tiltFrame")),
+                projected(raster(@"grainFrame", @"shutterFrame")), pan(raster(@"fullFrame", @"panFrame")),
                 slide(raster(@"fullFrame", @"splitSlideFrame")),
                 zoom(raster(@"fullFrame", @"centeredZoomFrame")),
                 stretch(raster(@"fullFrame", @"stretchFrame")),
@@ -344,9 +347,19 @@ const MotionGPU& motionGPU() {
   return gpu;
 }
 
+// The lattice and projected shutter interpolate UV from the bottom edge.
+// Flipping the varying before jitter changes the sample phase.
+template<class T>
+void invertRows(std::span<T> out, std::size_t stride, std::size_t height) {
+  const auto row = [&](std::size_t y) { return out.begin() + y * stride; };
+  for (std::size_t y = 0; y < height / 2; ++y)
+    std::swap_ranges(row(y), row(y + 1), row(height - y - 1));
+}
+
 template<class Parameters, class T>
 bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parameters& params,
-                id<MTLRenderPipelineState> MotionGPU::*passType, const Parameters* second = nullptr) {
+                id<MTLRenderPipelineState> MotionGPU::*passType, const Parameters* second = nullptr,
+                const Sampler* inputSize = nullptr, Pixels background = {}) {
   @autoreleasepool {
     const auto& gpu = motionGPU();
     auto pipeline = gpu.*passType;
@@ -362,13 +375,24 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
     const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
     auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
                                                                   width:image.width height:image.height mipmapped:NO];
-    id<MTLTexture> input = nil;
+    id<MTLTexture> input = nil, base = nil;
     if constexpr (color) {
       desc.usage = MTLTextureUsageShaderRead;
+      if (!background.empty()) {
+        base = [gpu.device newTextureWithDescriptor:desc];
+        if (!base) return false;
+        [base replaceRegion:region mipmapLevel:0 withBytes:background.data() bytesPerRow:image.width * 4];
+      }
+      const auto& source = inputSize ? *inputSize : image;
+      desc.width = source.width;
+      desc.height = source.height;
       if (second) desc.usage |= MTLTextureUsageRenderTarget;
       input = [gpu.device newTextureWithDescriptor:desc];
       if (!input) return false;
-      [input replaceRegion:region mipmapLevel:0 withBytes:src.data() bytesPerRow:image.width * 4];
+      [input replaceRegion:MTLRegionMake2D(0, 0, source.width, source.height)
+               mipmapLevel:0 withBytes:src.data() bytesPerRow:source.width * 4];
+      desc.width = image.width;
+      desc.height = image.height;
     }
     if (!second) desc.usage = MTLTextureUsageRenderTarget;
     auto result = [gpu.device newTextureWithDescriptor:desc];
@@ -382,6 +406,8 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
       if (!enc) return false;
       [enc setRenderPipelineState:pipeline];
       if (from) [enc setFragmentTexture:from atIndex:0];
+      if constexpr (std::is_same_v<Parameters, ShutterProjection>)
+        [enc setFragmentTexture:(base ? base : from) atIndex:1];
       [enc setFragmentBytes:&settings length:sizeof(settings) atIndex:0];
       [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
       [enc endEncoding];
@@ -393,12 +419,7 @@ bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parame
     auto finalTexture = second ? input : result;
     const auto stride = image.width * (color ? 4 : sizeof(T));
     [finalTexture getBytes:out.data() bytesPerRow:stride fromRegion:region mipmapLevel:0];
-    if constexpr (!color) {
-      // The lattice is rasterized from the bottom edge, so invert only after interpolation.
-      const auto row = [&](std::size_t y) { return out.begin() + y * image.width; };
-      for (std::size_t y = 0; y < image.height / 2; ++y)
-        std::swap_ranges(row(y), row(y + 1), row(image.height - y - 1));
-    }
+    if constexpr (!color) invertRows(out, image.width, image.height);
     return true;
   }
 }
@@ -460,6 +481,25 @@ bool StretchShutter::metal(const Sampler& image, Pixels source, Output output,
 bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
   static_assert(sizeof(MotionBlur) == 32);
   return motionPass(image, src, out, *this, &MotionGPU::pipeline);
+}
+
+bool ShutterProjection::metal(const Sampler& image, Pixels src, const Sampler& reduced, Output out,
+                              Pixels background) const {
+  if (!metalBottomUp(image, src, reduced, out, background)) return false;
+  invertRows(out, reduced.width * 4, reduced.height);
+  return true;
+}
+
+bool ShutterProjection::metalBottomUp(const Sampler& image, Pixels src, const Sampler& reduced,
+                                      Output out, Pixels background) const {
+  static_assert(sizeof(ShutterProjection) == 368);
+  if (src.size() != image.width * image.height * 4 || out.size() != reduced.width * reduced.height * 4 ||
+      (!background.empty() && background.size() != out.size()) || taps < 1 || taps > 64)
+    return false;
+  auto params = *this;
+  params.composite = !background.empty();
+  return motionPass<ShutterProjection>(reduced, src, out, params, &MotionGPU::projected, nullptr,
+                                       &image, background);
 }
 
 bool TiltShutter::metal(const Sampler& image, Pixels src, Output out,
