@@ -106,6 +106,13 @@ export function normalizeTrackedLegs({
 	return found ? { slim, lengthen, frames: normalized } : undefined;
 }
 
+const MAX_HOLD_SECONDS = 0.1;
+
+function sampleTolerance({ interval }: { interval: number }): number {
+	// Allow microsecond timestamp rounding without skipping a neighboring sample.
+	return Math.min(0.000001, interval / 2);
+}
+
 /** Hold a sample only for its own frame. Never warp through an occlusion or long gap. */
 export function trackedLegFrameAt({
 	frames,
@@ -119,13 +126,21 @@ export function trackedLegFrameAt({
 	let hi = frames.length;
 	while (lo < hi) {
 		const mid = lo + Math.floor((hi - lo) / 2);
-		if (frames[mid].time <= time + 0.000001) lo = mid + 1;
+		if (frames[mid].time <= time) lo = mid + 1;
 		else hi = mid;
+	}
+	const next = frames[lo];
+	if (next) {
+		const interval =
+			lo > 0 ? next.time - frames[lo - 1].time : MAX_HOLD_SECONDS;
+		if (next.time - time <= sampleTolerance({ interval })) lo++;
 	}
 	const frame = frames[lo - 1];
 	if (!frame || !(frame.left || frame.right)) return;
 	const interval =
-		lo === frames.length && lo > 1 ? frame.time - frames[lo - 2].time : 0.1;
-	if (time - frame.time >= Math.min(interval, 0.1) - 0.000001) return;
+		lo === frames.length && lo > 1
+			? Math.min(frame.time - frames[lo - 2].time, MAX_HOLD_SECONDS)
+			: MAX_HOLD_SECONDS;
+	if (time - frame.time >= interval - sampleTolerance({ interval })) return;
 	return frame;
 }
