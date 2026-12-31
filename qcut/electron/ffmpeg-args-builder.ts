@@ -1093,8 +1093,12 @@ export function buildFFmpegArgs(options: BuildFFmpegArgsOptions): string[] {
 			if (audioGraph.filterSteps.length > 0) {
 				args.push("-filter_complex", audioGraph.filterSteps.join(";"));
 			}
-			args.push("-map", "0:v", "-map", audioGraph.mapAudio ?? "1:a");
+			args.push("-map", "0:V:0", "-map", audioGraph.mapAudio ?? "1:a");
 			args.push("-c:a", "aac", "-b:a", "128k");
+		} else if (options.includeEmbeddedAudio === false) {
+			args.push("-map", "0:V:0", "-an");
+		} else {
+			args.push("-map", "0:V:0", "-map", "0:a:0?");
 		}
 
 		args.push("-c:v", "copy");
