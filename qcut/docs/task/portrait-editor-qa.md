@@ -143,6 +143,11 @@ the source, and test in a region where both tracks are audible.
 - `plannedDuration` comes from the export request. `duration` and the stream
   fields in `artifact` are measurements. Small AAC padding can extend the
   container past the last picture.
+- A cut can shorten the last frame. In that case `artifact.averageFps`
+  includes the short interval. The inspector uses the regular frame rate
+  for `artifact.fps` and frame selection only after checking every packet
+  timestamp against the expected grid. Missing, repeated or off-grid
+  timestamps leave the average in effect.
 - A failed decode or a violated explicit output target fails the command.
   `audit.status: review` asks for human inspection. Fades, photographs and
   intentional borders can trigger those findings.
