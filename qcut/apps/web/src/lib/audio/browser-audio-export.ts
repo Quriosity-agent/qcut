@@ -42,6 +42,7 @@ import {
 	measureDuckingLevels,
 	resolveExportAudioMix,
 } from "./browser-audio-mix-export";
+import type { RenderCache } from "@/lib/export/export-reuse-cache";
 import { exportProfiler } from "@/lib/export/export-profiler";
 
 /**
@@ -66,16 +67,18 @@ function dropLeadingFrames({
 	frames,
 	length,
 }: {
-	context: OfflineAudioContext;
+	context?: OfflineAudioContext;
 	buffer: AudioBuffer;
 	frames: number;
 	length: number;
 }): AudioBuffer {
-	const aligned = context.createBuffer(
-		buffer.numberOfChannels,
-		length,
-		buffer.sampleRate
-	);
+	const aligned =
+		context?.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate) ??
+		new AudioBuffer({
+			length,
+			numberOfChannels: buffer.numberOfChannels,
+			sampleRate: buffer.sampleRate,
+		});
 	for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
 		aligned.copyToChannel(
 			buffer.getChannelData(channel).subarray(frames, frames + length),
@@ -522,6 +525,7 @@ export async function renderBrowserTimelineAudio({
 	audioMix,
 	stemBusId,
 	range,
+	reuse,
 }: {
 	tracks: TimelineTrack[];
 	mediaItems: MediaItem[];
@@ -531,6 +535,7 @@ export async function renderBrowserTimelineAudio({
 	audioMix?: ProjectAudioMixSettings;
 	stemBusId?: string;
 	range?: { startTime: number; endTime: number };
+	reuse?: { cache: RenderCache; audioKey: string };
 }): Promise<AudioBuffer | null> {
 	const clips = exportProfiler.timeSync("audio-collect", () =>
 		collectBrowserAudioExportClips({ tracks, mediaItems })
@@ -551,6 +556,28 @@ export async function renderBrowserTimelineAudio({
 	const latencyFrames =
 		(CLIP_DYNAMICS_STAGES + (mix ? exportAudioMixStages(mix) : 0)) *
 		stageFrames;
+	// Cut after the full bus graph so sidechains, reverb tails and lookahead at the in-point survive.
+	const start = range ? Math.round(range.startTime * sampleRate) : 0;
+	const end = range
+		? Math.min(frames, Math.round(range.endTime * sampleRate))
+		: frames;
+	if (start < 0 || end <= start)
+		throw new Error("The audio range lies outside the timeline.");
+	const key = JSON.stringify([
+		reuse?.audioKey,
+		sampleRate,
+		latencyFrames,
+		stemBusId,
+	]);
+	const previous = reuse?.cache.read({ key })?.audio;
+	if (previous && previous.length === frames + latencyFrames) {
+		exportProfiler.count("reused-mix-samples", end - start);
+		return dropLeadingFrames({
+			buffer: previous,
+			frames: latencyFrames + start,
+			length: end - start,
+		});
+	}
 	const context = new OfflineAudioContext(
 		2,
 		frames + latencyFrames,
@@ -602,13 +629,7 @@ export async function renderBrowserTimelineAudio({
 	const rendered = await exportProfiler.time("audio-offline-render", () =>
 		context.startRendering()
 	);
-	// Cut after the full bus graph so sidechains, reverb tails and lookahead at the in-point survive.
-	const start = range ? Math.round(range.startTime * sampleRate) : 0;
-	const end = range
-		? Math.min(frames, Math.round(range.endTime * sampleRate))
-		: frames;
-	if (start < 0 || end <= start)
-		throw new Error("The audio range lies outside the timeline.");
+	if (reuse) reuse.cache.write({ key, audio: rendered });
 	return dropLeadingFrames({
 		context,
 		buffer: rendered,
