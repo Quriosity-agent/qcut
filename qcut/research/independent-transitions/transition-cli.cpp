@@ -159,9 +159,10 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
       if (ProjectedEffect::supports(preset))
         return action(ProjectedEffect(width, height, preset, token));
 #endif
-      if (preset != "camera-flash-fall") throw std::invalid_argument("Unsupported tween clock");
+      const auto tracks = preset == "camera-screen-spin" ? 3 : preset == "camera-flash-fall" ? 5 : 0;
+      if (!tracks) throw std::invalid_argument("Unsupported tween clock");
       const auto at = token.find('@');
-      clock = camera::TweenClock::parse(token.substr(0, at), 5);
+      clock = camera::TweenClock::parse(token.substr(0, at), tracks);
       if (at == token.npos)
         return action(CameraEffect(width, height, preset, intervals, {}, clock));
       token.remove_prefix(at + 1);
@@ -212,7 +213,7 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   if (SpinBlur::supports(id)) return action(SpinBlur(width, height, id));
   if (FlashGate::supports(id)) return action(FlashGate(width, height, id));
   if (SplitMotion::supports(id)) return action(SplitMotion(width, height, id));
-  if (DepthEffect::supports(id)) return action(DepthEffect(width, height, id));
+  if (DepthEffect::supports(id)) return action(DepthEffect(width, height, id, intervals));
 #ifdef QCUT_METAL_PARTICLES
   if (id == "particle-field") return action(ParticleField(width, height));
 #endif
