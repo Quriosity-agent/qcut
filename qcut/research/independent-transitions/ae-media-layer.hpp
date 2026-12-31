@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-animated-window.hpp"
+#include "ae-adaptive-pan.hpp"
 #include "ae-archive.hpp"
 #include "ae-keyframes.hpp"
 #include "ae-layer-filter.hpp"
@@ -16,7 +17,8 @@ struct AspectVariant {
 };
 
 struct PlateMotion {
-  AnimatedValue scale, angle, saturation, offsetX, panX, panY;
+  AnimatedValue scale, angle, saturation, offsetX;
+  PanTrack panX, panY;
   float x, y;
   float width = 1, height = 1;
   bool clamp = false;
@@ -49,8 +51,10 @@ struct MediaLayer {
       if (p.clock == "video-pts") p.video->readSeekTable(archive);
       p.clock = "video";
     }
-    if (p.source == "motion" || p.source == "pan") {
-      const bool pan = p.source == "pan";
+    const bool offsets = p.source == "offset-pan";
+    if (p.source == "motion" || p.source == "pan" || offsets) {
+      const bool pan = p.source != "motion";
+      checkMedia(!offsets || p.crop == "fit-adaptive");
       checkMedia(p.texture >= 0);
       archive.record(p.source);
       auto& motion = p.motion.emplace();
@@ -68,8 +72,11 @@ struct MediaLayer {
       }
       if (pan) {
         archive.record(motion.clamp);
-        motion.panX.read(archive, -16, 16);
-        motion.panY.read(archive, -16, 16);
+        const bool legacy = !offsets && p.crop == "fit-adaptive" &&
+                            archive.preset() == "ae-swipe-open" &&
+                            archive.version() == "10dba108ec7358e5da62b4983cbb6ead";
+        motion.panX.read(archive, offsets, legacy);
+        motion.panY.read(archive, offsets, legacy);
       }
     }
     if (p.source == "filtered") p.filter.parse(archive, p.source);
