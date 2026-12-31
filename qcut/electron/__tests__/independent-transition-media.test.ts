@@ -327,18 +327,18 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	]);
 	expect(mediaPreviewKey({ id: "forward-cards" })).toEqual([
 		"forward-cards",
-		"straight-fxaa-v3",
+		"straight-fxaa-v4",
 	]);
 	expect(mediaPreviewKey({ id: "card-trail" })).toEqual([
 		"card-trail",
-		"tilted-extent-v1",
+		"tilted-extent-v2",
 	]);
 	for (const id of [
 		"camera-screen-spin",
 		"camera-tile-rise",
 		"camera-space-collage",
 	]) {
-		expect(mediaPreviewKey({ id })).toEqual([id, "scatter-layout-v2"]);
+		expect(mediaPreviewKey({ id })).toEqual([id, "scatter-layout-v3"]);
 	}
 	for (const id of [
 		"camera-roll",
@@ -346,7 +346,19 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"camera-crane",
 		"camera-pivot",
 	]) {
-		expect(mediaPreviewKey({ id })).toEqual([id, "projected-sampling-v3"]);
+		expect(mediaPreviewKey({ id })).toEqual([id, "projected-sampling-v4"]);
+	}
+	for (const [id, version] of [
+		["camera-page-glint", "panel-visibility-v1"],
+		["box-open", "panel-visibility-v1"],
+		["card-push", "panel-visibility-v1"],
+		["square-tumble", "panel-visibility-v1"],
+		["dissolving-cubes", "panel-visibility-v1"],
+		["ring-pulse", "ring-clock-v1"],
+		["stagger-pan", "stagger-clock-v1"],
+		["radial-scan", "radial-coverage-v1"],
+	]) {
+		expect(mediaPreviewKey({ id })).toEqual([id, version]);
 	}
 	for (const id of ["camera-photo-flip", "camera-film-drop"]) {
 		expect(mediaPreviewKey({ id })).toEqual([id, "script-clock-v2"]);
@@ -357,14 +369,14 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	]);
 	expect(mediaPreviewKey({ id: "camera-flash-fall" })).toEqual([
 		"camera-flash-fall",
-		"film-grain-v3",
+		"film-grain-v4",
 	]);
 	expect(mediaPreviewKey({ id: "camera-tunnel" })).toEqual([
 		"camera-tunnel",
-		"tunnel-clock-v3",
+		"tunnel-clock-v4",
 	]);
 	for (const id of ["camera-panel-slice", "camera-spring"]) {
-		expect(mediaPreviewKey({ id })).toEqual([id, "projected-tiles-v2"]);
+		expect(mediaPreviewKey({ id })).toEqual([id, "projected-tiles-v3"]);
 	}
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
 	expect(mediaPreviewKey({ id: "static-flash" })).toBe("static-flash");
@@ -498,14 +510,14 @@ it.runIf(process.platform === "darwin")(
 				["seq-paper-drop", "rgba8-q4-texel"],
 				["ae-shake-dolly", "travel-shutter-v1"],
 				["ae-pop-flash", "travel-shutter-v1"],
-				["seq-flip-rush", "viewport-grade-v1"],
+				["seq-flip-rush", "viewport-grade-v2"],
 				["seq-thermal", "filtered-sequence-v2"],
-				["seq-convergence", "sequence-clock-v3"],
-				["seq-gold-dust", "sequence-clock-v3"],
-				["seq-spring-flare", "filtered-sequence-v2"],
-				["ae-window-stack", "filtered-fxaa-v2"],
-				["ae-window-drift", "filtered-fxaa-v2"],
-				["ae-curtain-grid", "filtered-fxaa-v2"],
+				["seq-convergence", "sequence-clock-v4"],
+				["seq-gold-dust", "sequence-clock-v4"],
+				["seq-spring-flare", "filtered-sequence-v3"],
+				["ae-window-stack", "filtered-fxaa-v3"],
+				["ae-window-drift", "filtered-fxaa-v3"],
+				["ae-curtain-grid", "filtered-fxaa-v3"],
 				["ae-click", "gaussian-grid-v1"],
 				["ae-memory-slide", "slide-chain-v1"],
 				["seq-snow-glitch", "filtered-plate-v1"],
@@ -514,14 +526,24 @@ it.runIf(process.platform === "darwin")(
 				["ae-rectangle-spread", "rectangle-clock-v1"],
 				["ae-gear-fade", "filtered-composite-v1"],
 				["ae-glitch-scan", "filtered-composite-v1"],
-				["ae-comic-sheet", "filtered-composite-v1"],
+				["seq-lightning", "lightning-gate-v1"],
+				["ae-horizontal-flip", "projected-shutter-v1"],
+				["ae-fusion-iris", "aperture-sampling-v2"],
+				["ae-glitter-points", "aperture-sampling-v2"],
+				["ae-comic-sheet", "comic-visibility-v1"],
+				["ae-screen-orbit", "orbit-projection-v1"],
+				["ae-liquid", "liquid-clock-v1"],
+				["ae-sliding-film", "sliding-clock-v1"],
+				["ae-ripple-prism", "prism-coverage-v1"],
+				["ae-tech-screen", "screen-sampling-v1"],
+				["ae-ring-dispersion", "dispersion-sampling-v1"],
 				["ae-instant-camera", "window-path-v1"],
 				["ae-flipping-flash", "window-path-v1"],
 				["ae-trending-stickers", "window-path-v1"],
-				["ae-carousel-click", "window-silhouette-v2"],
-				["ae-swipe-open", "window-extent-v1"],
+				["ae-carousel-click", "window-silhouette-v3"],
+				["ae-swipe-open", "window-extent-v2"],
 				["ae-instant-photo", "photo-shutter-v1"],
-				["ae-dust-dissolve", "particle-raster-v2"],
+				["ae-dust-dissolve", "particle-raster-v3"],
 				["ae-graffiti-curtain", "split-plate-v1"],
 				["ae-paper-unfold", "split-plate-v1"],
 				["ae-paper-curl", "split-plate-v1"],
