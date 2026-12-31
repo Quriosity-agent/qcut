@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-archive.hpp"
+#include "sequence-pipeline.hpp"
 #include "ae-blend.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-gaussian.hpp"
@@ -191,7 +192,7 @@ class GoldDust {
       const float base = std::clamp(std::nearbyint(c + grain), 0.f, 255.f);
       const float u = .5f + (x / image.width - .5f) * 135 / 136;
       const float v = .5f + (y / image.height - .5f) * 135 / 136;
-      const auto plate = atlas.size.sample(atlas.pixels, u, v);
+      const auto plate = sequence::sample(atlas.size, atlas.pixels, u, v);
       return ae::composite({base, 0, 0, float(a[i + 3])}, plate, strength, ae::BlendMode::Overlay);
     });
   }
@@ -207,7 +208,7 @@ class GoldDust {
       auto c = readColor(a, i);
       const float luma = (.3f * c[0] + .588235f * c[1] + .111765f * c[2]) * 255 / std::max(1.f, c[3]);
       if (luma > 255.00255f || luma <= 0 || bright != (luma > cutoff)) return Color{};
-      const float mask = image.sampleXY(a, x, v * image.height)[3] / 255;
+      const float mask = sequence::sampleXY(image, a, x, v * image.height)[3] / 255;
       for (int k = 0; k < 3; ++k) c[k] = std::min(255.f, c[k] * 255 / std::max(1.f, c[3]));
       for (float& channel : c) channel *= alpha * mask;
       return c;
@@ -216,7 +217,7 @@ class GoldDust {
     ae::parallelPass(image, work_, [&](float x, float y, std::size_t i) {
       const float dy = (map_[i] * (2.f / 255) - 1) * shift * image.width;
       const float sample = y - dy;
-      return sample < 0 || sample > image.height ? Color{} : image.sampleXY(layer_, x, sample);
+      return sample < 0 || sample > image.height ? Color{} : sequence::sampleXY(image, layer_, x, sample);
     });
     const float size = value(bright ? brightSize : darkSize, t);
     ae::Turbulence turbulence{size, float(t * 2), 3.5f, .25f, true, 10, false, bright ? .02f : 0};
