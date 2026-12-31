@@ -33,10 +33,10 @@ int main() {
   for (std::size_t i = 0; i < source.size(); ++i) source[i] = (17 * i + 29) % 251;
   PanShutter::Trajectory poses;
   poses.fill({.5f, .5f, 1});
-  if (!PanShutter::metal(size, source, output, poses, 8)) return 1;
+  if (!PanShutter::metal(size, source, output, poses, 8, 8, true)) return 1;
   if (output != source) return 2;
   poses.fill({1.5f, .5f, 1});
-  if (!PanShutter::metal(size, source, output, poses, 64)) return 3;
+  if (!PanShutter::metal(size, source, output, poses, 64, 64, true)) return 3;
   for (std::size_t y = 0; y < size.height; ++y) {
     for (std::size_t x = 0; x < size.width; ++x) {
       const auto row = y * size.width;
@@ -45,10 +45,19 @@ int main() {
     }
   }
   for (unsigned i = 0; i < poses.size(); ++i) poses[i] = {.5f + .02f * i, .5f, 1};
-  if (!PanShutter::metal(size, source, output, poses, 64)) return 5;
+  if (!PanShutter::metal(size, source, output, poses, 64, 64, true)) return 5;
   if (output == source) return 6;
   std::vector<uint8_t> repeated(source.size());
-  if (!PanShutter::metal(size, source, repeated, poses, 64) || repeated != output) return 7;
+  if (!PanShutter::metal(size, source, repeated, poses, 64, 64, true) || repeated != output) return 7;
+  for (unsigned i = 0; i < poses.size(); ++i) poses[i] = {.5f + .0125f * i, .5f, 1};
+  if (!PanShutter::metal(size, source, output, poses, 64, 35.949f, false)) return 60;
+  if (!PanShutter::metal(size, source, repeated, poses, 55, 55, false) || output != repeated)
+    return 61;
+  if (!PanShutter::metal(size, source, output, poses, 24, 12, true)) return 62;
+  if (!PanShutter::metal(size, source, repeated, poses, 20, 20, true) || output != repeated)
+    return 63;
+  if (!PanShutter::metal(size, source, repeated, poses, 20, 20, false) || output == repeated)
+    return 64;
   if (!metalCenteredZoom(size, source, output, 0, .5f) || output != source) return 8;
 
   const float pivot = 1 - 8.5f / size.height;
