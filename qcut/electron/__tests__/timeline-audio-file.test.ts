@@ -120,6 +120,20 @@ describe("a joined clip's own sound in the native export", () => {
 		expect(fields(settings())).toEqual({});
 	});
 
+	it("applies the plosive cut once before the joined clip envelope", () => {
+		const repair = { dePlosive: { enabled: true, amount: 85 } };
+		const cut = fields(settings({ repair, volumeDb: -6 }));
+		expect(cut.audioEnvelope).toMatch(/^highpass=f=156:[^,]+,volume=0.501/);
+		expect(cut.audioEffectsNotApplied).toBeUndefined();
+		expect(
+			fields(
+				settings({
+					repair,
+					limiter: { enabled: true, ceilingDb: -1, releaseMs: 75 },
+				})
+			).audioEffectsNotApplied
+		).toBe(true);
+	});
 	it("mutes a disabled clip", () => {
 		expect(
 			fields(settings({ enabled: false, volumeDb: -60 }), { volume: 0 })
