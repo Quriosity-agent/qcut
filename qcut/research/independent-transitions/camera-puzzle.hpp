@@ -124,15 +124,14 @@ inline auto tunnelBoxes(double ms, const TunnelClock& clock = {}) {
 
 struct PanelLayout {
   Vec eye, target;
-  float pitch;
-  double wave;
+  double pitch, wave;
 };
 
 inline PanelLayout panelLayout(double ms) {
   const auto ease = [](double t) { return .5 - .5 * std::cos(std::numbers::pi * t); };
   const double tilt = ease(ranked(ms, 200, 400, 4)) - ease(phaseAt(ms, 1400, 400));
   return {{float(5 * tilt), float(5 * tilt), float(10 + 3 * tilt)},
-          {0, 0, float(2.5 * tilt)}, float(-std::numbers::pi * .5 * tilt),
+          {0, 0, float(2.5 * tilt)}, -std::numbers::pi * .5 * tilt,
           ease(ranked(ms, 600, 800, 3))};
 }
 
@@ -143,7 +142,7 @@ inline void panelTiles(const PanelLayout& layout, Place place) {
     const float z = t == 1 ? 0 : 5 * std::sin(2 * std::numbers::pi * t);
     for (int row = 0; row < 8; ++row) {
       const Vec center{1.25f * (col - 3.5f), 1.25f * (3.5f - row), z};
-      place(col, row, center.pitch(layout.pitch));
+      place(col, row, center);
     }
   }
 }
@@ -152,27 +151,45 @@ inline Scene panelSlice(Pixels a, double ms) {
   const auto layout = panelLayout(ms);
   Scene scene(layout.eye - layout.target, Composite::Premultiplied, 255, false, 384);
   panelTiles(layout, [&](int col, int row, Vec center) {
-    tileBox(scene, a, center - layout.target, X * .625f, Y.pitch(layout.pitch) * .625f,
-            Z.pitch(layout.pitch) * .01f, .125f, col, row, layout.wave);
+    tileBox(scene, a, center.pitch(layout.pitch) - layout.target, X * .625f,
+            Y.pitch(layout.pitch) * .625f, Z.pitch(layout.pitch) * .01f, .125f, col, row, layout.wave);
   });
   return scene;
 }
 
 #ifdef QCUT_METAL_BOX
-inline auto panelBoxes(double ms) {
+inline depth::BoxView panelView(depth::OrbitCamera& camera, double p) {
+  const double ms = std::round(p * 1e6) * .002;
+  const double pending = ms <= 1410 ? 1 - easedSine(ranked(ms, 1400, 400, 0)) : 1;
+  const auto aim = [&](Vec eye, float target) {
+    const float z = 2 * eye.z - target;
+    auto view = camera.aim({eye.x, eye.y, z - eye.z});
+    view.eye = eye;
+    return view;
+  };
+  aim({float(5 * pending), float(5 * pending), float(10 + 3 * pending)}, 2.5 * pending);
+  const auto pose = panelLayout(ms);
+  return aim(pose.eye, pose.target.z);
+}
+
+inline auto panelBoxes(const depth::BoxView& view, double ms) {
   const auto layout = panelLayout(ms);
-  auto view = depth::OrbitCamera{}.aim(layout.eye - layout.target);
-  view.eye = layout.eye;
   std::array<depth::BoxInstance, 64> boxes;
-  int index = 0;
-  const depth::Axes axes{X * 1.25f, Y.pitch(layout.pitch) * 1.25f, Z.pitch(layout.pitch) * .02f};
+  const auto axes = depth::pitchAxes(layout.pitch);
+  const depth::Axes size{X * 1.25f, axes.y * 1.25f, axes.z * .02f};
   panelTiles(layout, [&](int col, int row, Vec center) {
-    auto& box = boxes[index++];
-    box = view.project(center, axes);
+    auto& box = boxes[8 * row + col];
+    box = view.project(axes.x * center.x + axes.y * center.y + axes.z * center.z, size);
     box.uv = {col * .125f, (7 - row) * .125f, .125f, .125f};
     box.amount = layout.wave;
   });
+  depth::sortBackToFront(boxes);
   return boxes;
+}
+
+inline auto panelBoxes(double ms) {
+  depth::OrbitCamera camera;
+  return panelBoxes(panelView(camera, ms / 2000), ms);
 }
 
 inline auto springBoxes(double ms) {
