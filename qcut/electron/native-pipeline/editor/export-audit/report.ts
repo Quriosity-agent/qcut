@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { inspectStreams } from "../../../ffmpeg/export-inspection.js";
+import { inspectFileStreams } from "../../../ffmpeg/export-inspection.js";
 import { probeVideoFile } from "../../../ffmpeg/probe.js";
 import type { CLIResult, CLIRunOptions } from "../../cli/cli-runner/types.js";
 import type { EditorApiClient } from "../editor-api-client.js";
@@ -115,7 +115,7 @@ export async function auditExport({
 			? range.startTime
 			: (opts.startTime ?? 0);
 	const probe = await probeVideoFile(file);
-	const { artifact, duration, warnings } = inspectStreams({
+	const { artifact, duration, warnings } = await inspectFileStreams({
 		probe,
 		target,
 		plannedDuration: target.duration,
