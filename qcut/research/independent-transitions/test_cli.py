@@ -167,6 +167,25 @@ class TransitionCliTests(unittest.TestCase):
         self.assertEqual(first, decoded(0))
         self.render("--seed", "1", error="does not support a camera layout seed")
 
+    def test_camera_draws_replay_without_the_native_runtime(self):
+        preset = "camera-screen-spin"
+        seed = 4294967295
+        self.render("--seed", str(seed), "--duration", "1", preset=preset)
+        first = self.output.read_bytes()
+        values = []
+        for _ in range(96):
+            seed = (seed * 1664525 + 1013904223) % 2**32
+            values.append(str(seed / 2**32))
+        draws = ",".join(values)
+        result = self.render("--layout-draws", draws, "--duration", "1", "--force", preset=preset)
+        self.assertEqual(result["layoutDrawCount"], 96)
+        self.assertEqual(result["presetId"], preset)
+        self.assertEqual(first, self.output.read_bytes())
+        self.render("--layout-draws", draws, "--seed", "0", "--force", preset=preset,
+                    error="cannot be combined")
+        self.render("--layout-draws", draws, "--force", error="does not support")
+        self.assertEqual(first, self.output.read_bytes())
+
     def test_tunnel_clock_replays_without_the_native_runtime(self):
         clock = "20:1,150:2"
         result = self.render("--tunnel-clock", clock, "--duration", "1", preset="camera-tunnel")
