@@ -1,5 +1,8 @@
 import type { TrackedLeg, TrackedLegFrame } from "@qcut/editor-core";
-import type { StabilizedSourceTransform } from "@/lib/stabilization/stabilization-plan";
+import {
+	stabilizedFrameMatrix,
+	type StabilizedSourceTransform,
+} from "@/lib/stabilization/stabilization-plan";
 import { describe, expect, it } from "vitest";
 import { warpTrackedLegs } from "../tracked-leg-warp";
 
@@ -50,6 +53,37 @@ function draw({
 }
 
 describe("warpTrackedLegs", () => {
+	it.each([
+		{ edge: "left", x: 0.1, ankleY: 0.85 },
+		{ edge: "bottom", x: 0.22, ankleY: 1.1 },
+	])("keeps the other hip's lift when stabilization clips the $edge edge", ({
+		x,
+		ankleY,
+	}) => {
+		const right = createLeg({ x: 0.5 });
+		const left = createLeg({ x });
+		left.ankle.y = ankleY;
+		const size = { width: 200, height: 240 };
+		const matrix = stabilizedFrameMatrix({
+			...size,
+			cropScale: 0.9,
+			frame: { translationX: 0, translationY: 0, rotation: 0, scale: 1 },
+		});
+		const options = {
+			slim: 100,
+			lengthen: 100,
+			transform: { ...size, matrix },
+		};
+		const single = draw({ ...options, frame: { time: 0, right } });
+		const pair = draw({ ...options, frame: { time: 0, left, right } });
+		const hip = {
+			x: size.width / 2,
+			y: Math.round(right.hip.y * size.height * matrix[3] + matrix[5]),
+		};
+		const lift = single.sample(hip)[1] - hip.y;
+		expect(lift).toBeGreaterThan(0);
+		expect(pair.sample(hip)[1] - hip.y).toBe(lift);
+	});
 	it("rotates the displacement vectors and samples earlier rows without feedback", () => {
 		const normal = draw();
 		const rotated = draw({
