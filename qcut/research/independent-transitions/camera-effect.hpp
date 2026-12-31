@@ -215,6 +215,14 @@ class CameraEffect {
     if (mode_ == ScreenSpin) view = spin_.at(p, clock_);
     if (mode_ == SpaceCollage) view = collage_.at(p);
 #ifdef QCUT_METAL_BOX
+    if (mode_ == SawGlitch && opaque) {
+      const auto box = camera::Glitch::at(tick / 1e6 * 2000).box();
+      if (raster_.render(image_, a, b, out, {&box, 1}, depth::BoxRaster::Material::Saw)) return;
+    }
+    if (mode_ == Mosaic && opaque) {
+      const auto boxes = camera::mosaicBoxes(tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Mosaic)) return;
+    }
     if (mode_ == Orbit && opaque) {
       const auto pose = motion_.at(p, camera::columnView);
       const auto boxes = camera::columnBoxes(pose, tick / 1e6 * 2000);
@@ -321,7 +329,7 @@ class CameraEffect {
     }
     if (mode_ == Flame)
       return camera::blueFlame(image_, a, b, out, surface_, post_, ms);
-    if (mode_ == SawGlitch) return camera::Glitch::at(ms).render(image_, a, b, out, surface_);
+    if (mode_ == SawGlitch) return camera::Glitch::at(tick / 1e6 * 2000).render(image_, a, b, out, surface_);
     if (mode_ == GlassFlip) return camera::glassFlip(image_, a, b, out, surface_, post_, ms);
     if (mode_ == Ripple)
       return camera::ripple(image_, a, b, out, surface_, post_, ms);
