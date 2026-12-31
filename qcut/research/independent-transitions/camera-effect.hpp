@@ -260,6 +260,7 @@ class CameraEffect {
     if (mode_ == Ripple)
       return camera::ripple(image_, a, b, out, surface_, post_, ms);
     auto scene = build(a, b, tick, view);
+    scene.useProjectedOutput();
     if (mode_ == Blocks || mode_ == Tunnel || mode_ == Spring || mode_ == Slices)
       return scene.draw(image_, out, surface_, opaque);
     if (mode_ == FlashFall) return camera::expose(scene, image_, surface_, out, opaque, ms);
