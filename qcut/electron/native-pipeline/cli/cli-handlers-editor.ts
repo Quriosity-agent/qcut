@@ -229,6 +229,9 @@ export async function handleEditorCommand(
 	//                in session mode, skip after first successful check
 	const shouldSkipHealth =
 		options.command === "editor:health" ||
+		(options.command === "editor:export:check" &&
+			!options.projectId &&
+			!options.comparePreview) ||
 		options.command === "editor:transition-lab:list" ||
 		options.command.startsWith("editor:jianying-transition:") ||
 		options.command.startsWith("editor:jianying-import:") ||
