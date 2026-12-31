@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, open, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	hasExpectedMagic,
@@ -27,15 +27,6 @@ async function requireRealFolder({ path }: { path: string }): Promise<void> {
 		throw new Error("Sticker cache folder must not be behind a link");
 }
 
-async function createRealFolder({ path }: { path: string }): Promise<void> {
-	try {
-		await mkdir(path, { mode: 0o700 });
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-	}
-	await requireRealFolder({ path });
-}
-
 function isExpected({
 	bytes,
 	file: { asset, mimeType },
@@ -55,24 +46,10 @@ function isExpected({
  * `root` must be an existing canonical path.
  */
 export function createFileCache({ root }: { root: string }): FileCache {
-	const filesFolder = join(root, "files");
-
-	function folderOf({ file }: { file: ReleaseFile }): string {
-		return join(filesFolder, file.asset.sha256.slice(0, 2));
-	}
-
+	// Only the application controls the parent of root. A writable subfolder
+	// could be replaced with a symlink between checking it and opening a file.
 	function pathOf({ file }: { file: ReleaseFile }): string {
-		return join(folderOf({ file }), file.asset.sha256);
-	}
-
-	/**
-	 * Checks each level from the root down. This has to run right before every
-	 * write, rename and removal, because a linked folder would redirect it.
-	 */
-	async function checkFolders({ file }: { file: ReleaseFile }): Promise<void> {
-		await requireRealFolder({ path: root });
-		await createRealFolder({ path: filesFolder });
-		await createRealFolder({ path: folderOf({ file }) });
+		return join(root, file.asset.sha256);
 	}
 
 	return {
@@ -103,18 +80,17 @@ export function createFileCache({ root }: { root: string }): FileCache {
 				throw new ReleaseGalleryError({ code: "integrity" });
 			const path = pathOf({ file });
 			const temporaryPath = `${path}.${randomUUID()}.tmp`;
-			await checkFolders({ file });
+			await requireRealFolder({ path: root });
+			const temporary = await open(temporaryPath, "wx", 0o600);
 			try {
-				await writeFile(temporaryPath, bytes, { flag: "wx", mode: 0o600 });
-				await checkFolders({ file });
+				try {
+					await temporary.writeFile(bytes);
+				} finally {
+					await temporary.close();
+				}
 				await rename(temporaryPath, path);
 			} catch (error) {
-				try {
-					await checkFolders({ file });
-					await rm(temporaryPath, { force: true });
-				} catch {
-					// The first failure is the one worth reporting.
-				}
+				await unlink(temporaryPath).catch(() => {});
 				throw error;
 			}
 		},
