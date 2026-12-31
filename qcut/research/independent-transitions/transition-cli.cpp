@@ -152,6 +152,9 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
       return action(CameraEffect(width, height, preset, intervals,
                                  camera::ScatterStream::defaultSeed, clock));
     }
+    if (token.starts_with("d") && CameraEffect::usesLayout(preset))
+      return action(CameraEffect(width, height, preset, intervals,
+                                 camera::ScatterStream::replay(token.substr(1))));
     std::uint32_t seed = 0;
     const auto end = token.data() + token.size();
     const auto result = std::from_chars(token.data(), end, seed);
