@@ -66,9 +66,12 @@ class CameraEffect {
   };
   Sampler image_;
   Mode mode_;
+  std::uint32_t layoutSeed_;
   AEInputs inputs_;
 #ifdef QCUT_METAL_BOX
   camera::RebuildTrack rebuild_;
+  camera::CollageTrack collage_;
+  camera::ScreenSpinTrack spin_;
   camera::GlassTrack glass_;
   camera::CollapseTrack collapse_;
   camera::VoxelTrack voxel_;
@@ -112,11 +115,11 @@ class CameraEffect {
     const float ms = tick * .002;
     switch (mode_) {
       case TileRise:
-        return camera::tileRise(a, ms);
+        return camera::tileRise(a, tick * .002, layoutSeed_);
       case SpaceCollage:
-        return camera::spaceCollage(a, ms);
+        return camera::spaceCollage(a, tick * .002, layoutSeed_);
       case ScreenSpin:
-        return camera::screenSpin(a, b, tick * .0025);
+        return camera::screenSpin(a, b, tick * .0025, layoutSeed_);
       case PolyCube:
         return camera::polyCube(a, b, ms);
       case FlashFall:
@@ -169,13 +172,19 @@ class CameraEffect {
 
  public:
   CameraEffect(std::size_t w, std::size_t h, std::string_view id,
-               [[maybe_unused]] std::size_t intervals = 0)
-      : image_(w, h), mode_(lookup(id))
+               [[maybe_unused]] std::size_t intervals = 0,
+               std::uint32_t layoutSeed = camera::ScatterStream::defaultSeed)
+      : image_(w, h), mode_(lookup(id)), layoutSeed_(layoutSeed)
 #ifdef QCUT_METAL_BOX
-        , rebuild_(intervals), glass_(intervals), collapse_(intervals), voxel_(intervals)
+        , rebuild_(intervals), collage_(intervals), spin_(intervals), glass_(intervals),
+          collapse_(intervals), voxel_(intervals)
 #endif
   {
     if (mode_ == Invalid) throw std::invalid_argument("Unsupported camera effect");
+  }
+  static bool usesLayout(std::string_view id) {
+    const auto mode = lookup(id);
+    return mode == TileRise || mode == SpaceCollage || mode == ScreenSpin;
   }
   static bool supports(std::string_view id) { return lookup(id) != Invalid; }
 
@@ -185,6 +194,21 @@ class CameraEffect {
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
 #ifdef QCUT_METAL_BOX
+    if (mode_ == ScreenSpin && opaque) {
+      const auto planes = camera::screenSpinPlanes(spin_.at(p), tick * .0025, layoutSeed_);
+      if (raster_.render(image_, a, b, out, planes, depth::BoxRaster::Material::Planes)) return;
+    }
+    if (mode_ == SpaceCollage && opaque) {
+      const double time = tick * .002;
+      const auto boxes = camera::collageBoxes(collage_.at(p), time, layoutSeed_);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Tiles,
+                         camera::collageBoxLens(time)))
+        return;
+    }
+    if (mode_ == TileRise && opaque) {
+      const auto boxes = camera::tileRiseBoxes(tick * .002, layoutSeed_);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Tiles)) return;
+    }
     if (mode_ == Collapse && opaque) {
       const auto boxes = camera::collapseBoxes(collapse_.at(p), tick * .0018);
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Collapse)) return;
@@ -242,7 +266,7 @@ class CameraEffect {
       });
       if (mode_ == PolyCube) return camera::prism(image_, surface_, out, post_, ms);
       const auto lens =
-          mode_ == SpaceCollage ? camera::collageLens(ms) : camera::puzzleLens(mode_ == Panels, ms);
+          mode_ == SpaceCollage ? camera::collageLens(tick * .002) : camera::puzzleLens(mode_ == Panels, ms);
       return camera::applyLens(image_, surface_, out, post_, lens);
     }
     // The folded panels are open on both sides, even with opaque input.
