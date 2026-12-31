@@ -96,9 +96,12 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
       if (!plane.intersect(x - .5f * w, y - .5f * h, dx, dy, px, py)) return readColor(dst, index);
       u = pose.anchorX + px * sx;
       v = pose.anchorY + py * sy;
-    } else if (pose.localPadding) {
+    }
+    // Half-open cards expand their diagonal in local space, including the
+    // reverse side of a tilted card.
+    if (pose.halfOpen || (!projected && pose.localPadding)) {
       undoLocalPadding(u, v);
-    } else if ((pose.degrees != 0 || pose.expanded) && det != 0) {
+    } else if (!projected && (pose.degrees != 0 || pose.expanded) && det != 0) {
       // Invert the expanded plane around the fixed vertex opposite the diagonal.
       const Real anchor = u <= v ? -4.5 : 5.5;
       const Real du = u - anchor, dv = v + anchor - 1;
