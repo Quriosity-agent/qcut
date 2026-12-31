@@ -50,6 +50,8 @@ vi.mock("mediabunny", () => {
 		VideoSampleSource: MockVideoSampleSource,
 		VideoSample: MockVideoSample,
 		AudioBufferSource: MockAudioBufferSource,
+		EncodedAudioPacketSource: class {},
+		NullTarget: class {},
 	};
 });
 
@@ -556,10 +558,10 @@ describe("ExportEngineMuxer", () => {
 		// mediabunny turns the negative start into an edit list that skips the
 		// priming, so the first real sample plays at zero.
 		expect(mockAudioSourceCtor).toHaveBeenCalledWith(
-			{ codec: "aac", bitrate: 128_000 },
+			{ codec: "aac", bitrate: 128_000, onEncodedPacket: expect.any(Function) },
 			{ startTimestamp: -2112 / 48_000 }
 		);
-		expect(mockAddAudioTrack).toHaveBeenCalledOnce();
+		expect(mockAddAudioTrack).toHaveBeenCalledTimes(2);
 		expect(mockAdd).toHaveBeenCalledWith(audio);
 	});
 
@@ -589,7 +591,7 @@ describe("ExportEngineMuxer", () => {
 
 		expect(mockAudioSourceCtor).toHaveBeenCalledWith(
 			{ codec: "aac", bitrate: 128_000 },
-			{ startTimestamp: -0 }
+			{ startTimestamp: 0 }
 		);
 		expect(warn).toHaveBeenCalledWith(
 			expect.stringContaining("AAC encoder priming not measured"),
