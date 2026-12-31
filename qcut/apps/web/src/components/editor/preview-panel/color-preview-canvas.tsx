@@ -22,6 +22,7 @@ import {
 	independentBodyVideoApplies,
 	independentBodyVideoCapability,
 	independentBodyVideoFrameIndex,
+	independentBodyVideoSourceTime,
 } from "@/lib/portrait/independent-body-video";
 import { portraitPreviewSourceKey } from "@/lib/portrait/portrait-preview-source-key";
 import { createPortraitSourcePreRollReader } from "@/lib/portrait/portrait-source-preroll";
@@ -230,9 +231,11 @@ export function ColorPreviewCanvas({
 		// Tracked legs run locally during playback. Other independent edits still need the paused IPC path.
 		const independent = portraitAdjustments?.engine === "independent";
 		const sceneFilter = renderedLayers.some(mayUseSceneMask);
+		const waitForSeek =
+			sceneFilter || Boolean(independent && portraitAdjustments?.trackedLegs);
 		// Switching stabilization can bind mid-seek, before the first canvas frame.
 		if (
-			sceneFilter &&
+			waitForSeek &&
 			((source instanceof HTMLVideoElement && source.seeking) ||
 				(source instanceof HTMLCanvasElement &&
 					source.dataset.stabilizedSourceId !== undefined &&
@@ -269,9 +272,9 @@ export function ColorPreviewCanvas({
 			if (canvas.height !== height) canvas.height = height;
 		};
 		const readyToDraw = () => {
-			if (sceneFilter && pendingSeek.current === source) return false;
+			if (waitForSeek && pendingSeek.current === source) return false;
 			if (source instanceof HTMLVideoElement) {
-				return source.readyState >= 2 && !(sceneFilter && source.seeking);
+				return source.readyState >= 2 && !(waitForSeek && source.seeking);
 			}
 			return !(source instanceof HTMLImageElement) || source.complete;
 		};
@@ -329,6 +332,17 @@ export function ColorPreviewCanvas({
 								})
 							: undefined;
 					const clip = bodyVideoClipRef.current;
+					// A proxy starts at its own zero and a paused enhancement can be an image.
+					const legTimeSeconds =
+						clip && framePortrait?.trackedLegs
+							? independentBodyVideoSourceTime({
+									clip,
+									frame: independentBodyVideoFrameIndex({
+										clip,
+										timelineTime: clip.timelineTime,
+									}),
+								})
+							: undefined;
 					const independentBodyVideo =
 						clip &&
 						source instanceof HTMLVideoElement &&
@@ -373,6 +387,7 @@ export function ColorPreviewCanvas({
 							sourceKey,
 							timestampSeconds,
 							portraitAdjustments: adjustments,
+							legTimeSeconds,
 							readPortraitSourcePreRoll,
 							independentBodyVideo: adjustments
 								? independentBodyVideo
@@ -476,7 +491,7 @@ export function ColorPreviewCanvas({
 		observer.observe(parent);
 		const redraw = () => void draw();
 		const onSeeking = () => {
-			if (!sceneFilter) return;
+			if (!waitForSeek) return;
 			pendingSeek.current = source;
 			abandonFrame();
 		};
