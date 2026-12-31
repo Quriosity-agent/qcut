@@ -36,6 +36,25 @@ const {
 
 let spawnMode: "success" | "hang" = "success";
 
+vi.mock("../ffmpeg/export-inspection.js", () => ({
+	inspectExport: vi.fn(async ({ outputPath }: { outputPath: string }) => {
+		const duration = outputPath.endsWith("export-range.mp4") ? 2 : 5;
+		return {
+			artifact: {
+				width: 1920,
+				height: 1080,
+				rotation: 0,
+				fps: 30,
+				frameCount: duration * 30,
+				videoDuration: duration,
+				audioStreamCount: 1,
+			},
+			duration,
+			warnings: [],
+		};
+	}),
+}));
+
 vi.mock("node:child_process", () => {
 	const mod = { spawn: (...args: unknown[]) => mockSpawn(...args) };
 	return { ...mod, default: mod };
@@ -1077,6 +1096,14 @@ describe("Claude export trigger", () => {
 			);
 			expect(getExportJobStatus(result.jobId)).toMatchObject({
 				engine: "renderer-muxer",
+				plannedDuration: runtimeTimeline.duration,
+				duration: 5,
+				artifact: {
+					width: 1920,
+					height: 1080,
+					frameCount: 150,
+					audioStreamCount: 1,
+				},
 				fileSize: 4096,
 				status: "completed",
 			});
