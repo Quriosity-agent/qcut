@@ -117,6 +117,7 @@ export const useStickerLabReleaseStore = create<StickerLabReleaseState>()(
 		// An answer belongs to the visit and the category that asked for it.
 		let visit = 0;
 		let listing = 0;
+		let accessGeneration = 0;
 
 		/** Ends the visit. Only stickers still on their way are remembered. */
 		const leave = ({
@@ -124,8 +125,9 @@ export const useStickerLabReleaseStore = create<StickerLabReleaseState>()(
 			status,
 		}: Pick<StickerLabReleaseState, "failure" | "status">) => {
 			visit += 1;
-			const running = Object.entries(get().jobs).filter(([, job]) =>
-				isRunning({ job })
+			if (status === "locked") accessGeneration += 1;
+			const running = Object.entries(get().jobs).filter(
+				([, job]) => status === "closed" && isRunning({ job })
 			);
 			set({
 				...EMPTY_GALLERY,
@@ -217,14 +219,23 @@ export const useStickerLabReleaseStore = create<StickerLabReleaseState>()(
 			addSticker: async ({ itemId, onImport }) => {
 				const { jobs, status } = get();
 				if (status !== "open" || isRunning({ job: jobs[itemId] })) return;
-				const clickedIn = { projectId: activeProjectId(), visit };
+				const clickedIn = {
+					projectId: activeProjectId(),
+					visit,
+					accessGeneration,
+				};
+				const lostAccess = () =>
+					clickedIn.accessGeneration !== accessGeneration;
 				setJob({ itemId, job: { status: "downloading", percent: null } });
 				const result = await request({
 					itemId,
-					onPercent: (percent) =>
-						setJob({ itemId, job: { status: "downloading", percent } }),
+					onPercent: (percent) => {
+						if (lostAccess()) return;
+						setJob({ itemId, job: { status: "downloading", percent } });
+					},
 					run: (release) => release.download({ itemId }),
 				});
+				if (lostAccess()) return;
 				if (!result.ok) {
 					if (ACCESS_LOST_CODES.has(result.code)) {
 						// The card has nothing to explain. A newer visit made its own check.
@@ -252,8 +263,9 @@ export const useStickerLabReleaseStore = create<StickerLabReleaseState>()(
 					await onImport(
 						buildStickerLabReleaseImport({ selection: result.value })
 					);
-					setJob({ itemId });
+					if (!lostAccess()) setJob({ itemId });
 				} catch {
+					if (lostAccess()) return;
 					setJob({
 						itemId,
 						job: { status: "failed", message: "无法添加到时间线，请重试" },
