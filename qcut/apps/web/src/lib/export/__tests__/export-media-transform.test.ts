@@ -1,3 +1,4 @@
+import { videoFitBox } from "@/lib/media/media-object-fit-bounds";
 import { describe, expect, it, vi } from "vitest";
 import {
 	drawWithMediaTransform,
@@ -42,6 +43,43 @@ function createRecordingContext() {
 const BOUNDS = { x: 100, y: 50, width: 400, height: 300 };
 
 describe("drawWithMediaTransform", () => {
+	it.each([
+		90, -90, 270, -270, 450,
+	])("fits the full local video before a %i degree cover rotation", async (rotation) => {
+		const { calls, ctx } = createRecordingContext();
+		const box = videoFitBox({
+			width: 1080,
+			height: 1920,
+			rotation,
+			fitMode: "cover",
+		});
+		await drawWithMediaTransform({
+			ctx,
+			visual: { ...IDENTITY, rotation },
+			bounds: box,
+			canvasSize: box,
+			draw: vi.fn(),
+		});
+		expect(calls).toContainEqual(["translate", 540, 960]);
+		expect(calls).toContainEqual(["rect", -420, 420, 1920, 1080]);
+	});
+
+	it.each([
+		{ rotation: 90, fitMode: "contain" as const },
+		{ rotation: 90, fitMode: "fill" as const },
+		{ rotation: 90, animatedRotation: true },
+		{ rotation: 89.9 },
+		{ rotation: 180 },
+	])("keeps the original crop box for $rotation degrees with $fitMode", (options) => {
+		expect(videoFitBox({ width: 640, height: 360, ...options })).toEqual({
+			x: 0,
+			y: 0,
+			width: 640,
+			height: 360,
+			transpose: null,
+		});
+	});
+
 	it("applies a crop even when the outer transform is identity", async () => {
 		const { calls, ctx } = createRecordingContext();
 		const visual = {
