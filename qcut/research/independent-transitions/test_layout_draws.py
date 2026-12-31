@@ -72,6 +72,12 @@ int main() {
   rejects([&] { top.next(); });
   check("camera-screen-spin", 96);
   check("camera-tile-rise", 102);
+  check("camera-flash-fall", 94);
+  for (auto seed : {0U, 27U, 0xffffffffU}) {
+    const ScatterStream random(seed);
+    auto sequential = random;
+    for (int i = 0; i < 2400; ++i) assert(random.at(i) == sequential.next());
+  }
   ScatterStream stream(0xffffffff);
   const auto reference = stream;
   camera::collageRanks(stream);
