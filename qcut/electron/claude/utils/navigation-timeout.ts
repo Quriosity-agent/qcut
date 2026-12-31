@@ -1,8 +1,10 @@
-/** Allow open confirmations to travel back through IPC and HTTP even on a slow volume. */
+const MAX_PROJECT_WAIT_MS = 300_000;
+
+/** Allow creation and open confirmations to travel back through IPC and HTTP. */
 export function navigationTimeouts({ timeoutMs }: { timeoutMs?: unknown }) {
 	const renderer =
 		typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0
-			? Math.min(300_000, Math.ceil(timeoutMs))
+			? Math.min(MAX_PROJECT_WAIT_MS, Math.ceil(timeoutMs))
 			: 20_000;
 	return {
 		renderer,
@@ -14,3 +16,7 @@ export function navigationTimeouts({ timeoutMs }: { timeoutMs?: unknown }) {
 }
 
 export const NAVIGATION_TIMEOUT_MS = navigationTimeouts({}).http;
+// The socket deadline is selected before the request body is available.
+export const PROJECT_REQUEST_TIMEOUT_MS = navigationTimeouts({
+	timeoutMs: MAX_PROJECT_WAIT_MS,
+}).client;
