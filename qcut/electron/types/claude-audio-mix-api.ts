@@ -157,6 +157,14 @@ export interface ClaudeMixLoudness {
 	 * Audio graph (the preview and the muxer engine).
 	 */
 	engine?: "native" | "browser";
+	renderStats?: {
+		reuseRequested: boolean;
+		reusedSamples: number;
+		prepareMs: number;
+		mixMs: number;
+		measureMs: number;
+		writeMs?: number;
+	};
 	/**
 	 * The stretch measured, snapped to frames; absent for the whole mix. The
 	 * true-peak check below still describes the whole export.
@@ -173,7 +181,12 @@ export interface ClaudeMixLoudness {
 export type ClaudeAudioMixRequest = { projectId: string } & (
 	| { action: "get" }
 	/** Render the mix as an export would and measure it. */
-	| { action: "measure-loudness" }
+	| {
+			action: "measure-loudness";
+			range?: { startTime?: number; endTime?: number };
+			reuseRender?: boolean;
+			wavPath?: string;
+	  }
 	/** Write one WAV per bus (and one for tracks feeding the master) into `outputDir`. */
 	| { action: "render-stems"; outputDir: string; fileNamePrefix?: string }
 	| { action: "set-track"; trackId: string; patch: ClaudeTrackAudioPatch }
@@ -187,6 +200,12 @@ export type ClaudeAudioMixRequest = { projectId: string } & (
 	| { action: "remove-bus"; busId: string }
 );
 
+export interface ClaudeRenderedMixAudio {
+	samples: number;
+	sampleRate: number;
+	channels: number;
+}
+
 export interface ClaudeAudioMixResponse {
 	success: boolean;
 	error?: string;
@@ -198,6 +217,7 @@ export interface ClaudeAudioMixResponse {
 	/** Tracks a removed bus sent back to the master. */
 	reroutedTrackIds?: string[];
 	loudness?: ClaudeMixLoudness;
+	audio?: ClaudeRenderedMixAudio;
 	stems?: ClaudeMixStem[];
 }
 
