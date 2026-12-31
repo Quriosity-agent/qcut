@@ -134,12 +134,20 @@ describe("timeline batch deadlines", () => {
 		expect(requestFromMain).toHaveBeenCalledTimes(2);
 	});
 
-	it("lets a batch CLI request outlive the ordinary 30-second client timeout", async () => {
+	it.each([
+		"batch-add",
+		"batch-update",
+		"batch-delete",
+	])("lets %s outlive the ordinary 30-second client timeout", async (action) => {
 		const fetchMock = setupDelayedFetch({ delayMs: 35_000 });
 		const client = new EditorApiClient({ skipCapabilityCheck: true });
 		const pending = handleTimelineEditingCommand(
 			client,
-			batchOptions(),
+			{
+				...batchOptions(),
+				command: `editor:timeline:${action}`,
+				updates: '[{"elementId":"clip","startTime":2}]',
+			},
 			() => {}
 		);
 		await vi.advanceTimersByTimeAsync(35_000);
