@@ -28,7 +28,11 @@ import {
 	ensureEditorProjectReady,
 	resolveActiveProjectId,
 } from "./editor-project-readiness.js";
-import { MEDIA_RENAME_CLIENT_TIMEOUT_MS } from "../../claude/handlers/claude-media-deadlines.js";
+import {
+	MEDIA_RENAME_CLIENT_TIMEOUT_MS,
+	MEDIA_IMPORT_BATCH,
+	MEDIA_IMPORT_CLIENT_TIMEOUT_MS,
+} from "../../claude/handlers/claude-media-deadlines.js";
 import { mediaRefresh } from "./editor-handlers-media-refresh.js";
 import { mediaReplace } from "./editor-handlers-media-replace.js";
 import { appendImportedMedia } from "./editor-media-append.js";
@@ -297,10 +301,10 @@ async function mediaBatchImport(
 				error: "--sources must contain at least one file path",
 			};
 		}
-		if (paths.length > 20) {
+		if (paths.length > MEDIA_IMPORT_BATCH) {
 			return {
 				success: false,
-				error: `Batch limit exceeded: ${paths.length} items (max 20)`,
+				error: `Batch limit exceeded: ${paths.length} items (max ${MEDIA_IMPORT_BATCH})`,
 			};
 		}
 		const missing = paths.filter((p) => !fs.existsSync(p));
@@ -313,7 +317,8 @@ async function mediaBatchImport(
 		const items = paths.map((p) => ({ path: p }));
 		const data = await client.post(
 			`/api/claude/media/${opts.projectId}/batch-import`,
-			{ items }
+			{ items },
+			{ timeout: opts.timeoutMs ?? MEDIA_IMPORT_CLIENT_TIMEOUT_MS }
 		);
 		return withAppendedMedia({ client, projectId, opts, imported: data });
 	}
@@ -332,10 +337,10 @@ async function mediaBatchImport(
 	if (!Array.isArray(items)) {
 		return { success: false, error: "--items must be a JSON array" };
 	}
-	if (items.length > 20) {
+	if (items.length > MEDIA_IMPORT_BATCH) {
 		return {
 			success: false,
-			error: `Batch limit exceeded: ${items.length} items (max 20)`,
+			error: `Batch limit exceeded: ${items.length} items (max ${MEDIA_IMPORT_BATCH})`,
 		};
 	}
 
@@ -350,7 +355,8 @@ async function mediaBatchImport(
 
 	const data = await client.post(
 		`/api/claude/media/${opts.projectId}/batch-import`,
-		{ items: normalizedItems }
+		{ items: normalizedItems },
+		{ timeout: opts.timeoutMs ?? MEDIA_IMPORT_CLIENT_TIMEOUT_MS }
 	);
 	return withAppendedMedia({ client, projectId, opts, imported: data });
 }
