@@ -180,8 +180,7 @@ export function setupBatchHandlers({
 				const needsMediaSync = elements.some(
 					(element) =>
 						sharedUtils.normalizeClaudeElementType({ type: element?.type }) ===
-							"media" &&
-						!sharedUtils.resolveMediaIdForBatchElement({ element })
+							"media" && !sharedUtils.resolveMediaIdForBatchElement({ element })
 				);
 				if (needsMediaSync) {
 					await syncProjectMediaIfNeeded({ projectId });
