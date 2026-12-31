@@ -604,7 +604,7 @@ async function projectCreate(
 		try {
 			await client.patch(
 				`/api/claude/project/${encodeURIComponent(projectId)}/settings`,
-				settings
+				{ ...settings, name }
 			);
 		} catch (error) {
 			// The project exists by now, so hand back its id with the failure.
