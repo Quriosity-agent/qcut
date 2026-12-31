@@ -45,6 +45,32 @@ void projection() {
   } catch (const std::invalid_argument&) {}
 }
 
+void screenSpin() {
+  const auto slow = TweenClock::parse("0:4,2:6", 3);
+  const auto steady = camera::spinCamera(1250);
+  const auto shifted = camera::spinCamera(1250, slow);
+  assert(shifted.t < steady.t && shifted.eye.x < steady.eye.x);
+  camera::ScreenSpinTrack sequential(48), seek(48);
+  for (int i = 1; i < 48; ++i) {
+    const double p = i / 48.;
+    const auto transform = sequential.at(p, slow).project({}, {}).clip;
+    if (i % 5) continue;
+    assert(seek.at(p, slow).project({}, {}).clip == transform);
+    seek.at(.0625, slow);
+    assert(seek.at(p, slow).project({}, {}).clip == transform);
+  }
+  const auto offset = TweenClock::parse("2:6", 3);
+  const auto first = [&](double ms, const TweenClock& clock) {
+    float x = 0;
+    camera::spinPanels(ms, 43, [&](auto point, auto, auto, int, int, bool) {
+      if (!x) x = point.x;
+    }, clock);
+    return x;
+  };
+  assert(first(625, {}) == first(625, offset));
+  assert(first(1875, {}) != first(1875, offset));
+}
+
 void seek() {
   const auto stalled = TweenClock::parse("2:6", 5);
   camera::GrainTrack grain;
@@ -84,6 +110,7 @@ void seek() {
 
 int main() {
   projection();
+  screenSpin();
   seek();
 }
 """)
