@@ -40,6 +40,7 @@ inline Scene spring(Pixels a, Pixels b, float ms) {
   const float k =
       ms <= 1400 ? sine(ranked(ms, 200, 200, 4)) : std::cos(pi * .5f * progress(ms, 1400, 400));
   Scene scene({5 * k, 0, 10 + 5 * k});
+  scene.useSnappedFilteredMix();
   for (int i = 0; i < 5; i++) {
     scene.box(a, {6.f * i - 12, 0, -20}, X * 3, Y * 15, Z * .01f, .2f, .2f * i);
   }
@@ -106,6 +107,7 @@ inline Scene orbit(Pixels a, double ms) {
   // contributes at most three front faces per cell.
   Scene scene({float(r * h), float(2 * h), float(r * std::cos(t))}, Composite::Replace, 0, false,
               300, depth::DepthTest::LessEqual);
+  scene.useSnappedFilteredMix();
   const float yaw = arc(0, 1800) * pi;
   const Vec dx = X.yaw(yaw) * .5f, dy = Y * .5f, dz = Z.yaw(yaw) * 2;
   for (int j = 0; j < 10; ++j)
@@ -258,6 +260,7 @@ inline Scene crane(Pixels a, float ms) {
   };
   std::array<Panel, 9> patches{};
   const float phase = circular(phaseAt(ms, 600, 400));
+  if (phase > 0 && phase < 1) scene.useSnappedFilteredMix();
   const float angle = phase == 1 ? 0 : phase * 2 * pi;
   constexpr float half = 5.f / 3;
   constexpr int open[] = {5, 1, 6, 3, 0, 4, 7, 2, 8};
