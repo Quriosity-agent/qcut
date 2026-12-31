@@ -276,6 +276,12 @@ class Composition {
     archive_.record(duration_, trim_, group_.base, layers, textures);
     checkMedia(duration_ > 0 && duration_ <= 60 && trim_ >= 0 && trim_ < duration_ &&
                textures >= 0 && textures <= (group_.base == "graph" ? static_cast<int>(TextureUsage{}.size()) : 10));
+    // Earlier packs for this composition omitted the 10 µs end trim.
+    // It selects the opposite side of the easing interval at the film rewind.
+    if (archive_.preset() == "ae-sliding-film" && archive_.version() == "078e7d146770d27b34055c56ae547eea" &&
+        group_.base == "graph" && duration_ == 2 && trim_ == 0 && layers == 11 && textures == 1) {
+      trim_ = 1e-5;
+    }
     const float aspect = float(width) / height;
     TextureUsage used{};
     if (group_.base == "graph") {
