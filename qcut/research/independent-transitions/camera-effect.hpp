@@ -12,6 +12,7 @@
 #include "camera-blocks.hpp"
 #ifdef QCUT_METAL_BOX
 #include "camera-grid.hpp"
+#include "camera-solids.hpp"
 #include "camera-poly-boxes.hpp"
 #endif
 
@@ -76,6 +77,7 @@ class CameraEffect {
   camera::CollageTrack collage_;
   camera::ScreenSpinTrack spin_;
 #ifdef QCUT_METAL_BOX
+  depth::OrbitHistory motion_;
   camera::RebuildTrack rebuild_;
   camera::GlassTrack glass_;
   camera::CollapseTrack collapse_;
@@ -124,7 +126,7 @@ class CameraEffect {
       case SpaceCollage:
         return camera::spaceCollage(a, tick * .002, layout_, view);
       case ScreenSpin:
-        return camera::screenSpin(a, b, tick * .0025, layout_, view);
+        return camera::screenSpin(a, b, tick * .0025, layout_, view, clock_);
       case PolyCube:
         return camera::polyCube(a, b, ms);
       case Tunnel:
@@ -182,7 +184,7 @@ class CameraEffect {
         flashFrames_(intervals >= 2 ? intervals : 48), clock_(clock),
         collage_(intervals), spin_(intervals)
 #ifdef QCUT_METAL_BOX
-        , rebuild_(intervals), glass_(intervals),
+        , motion_(intervals), rebuild_(intervals), glass_(intervals),
           collapse_(intervals), voxel_(intervals)
 #endif
   {
@@ -210,9 +212,35 @@ class CameraEffect {
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
     depth::BoxView view{};
-    if (mode_ == ScreenSpin) view = spin_.at(p);
+    if (mode_ == ScreenSpin) view = spin_.at(p, clock_);
     if (mode_ == SpaceCollage) view = collage_.at(p);
 #ifdef QCUT_METAL_BOX
+    if (mode_ == Orbit && opaque) {
+      const auto pose = motion_.at(p, camera::columnView);
+      const auto boxes = camera::columnBoxes(pose, tick / 1e6 * 2000);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Columns)) return;
+    }
+    if (mode_ == Pivot && opaque) {
+      const auto box = camera::pivotBox(tick * .0008);
+      if (raster_.render(image_, a, b, out, {&box, 1}, depth::BoxRaster::Material::Pivot)) return;
+    }
+    if (mode_ == Roll && opaque) {
+      const auto box = camera::rollingBox(motion_.at(p, camera::rollView), tick * .002);
+      if (raster_.render(image_, a, b, out, {&box, 1}, depth::BoxRaster::Material::Rolling)) return;
+    }
+    if (mode_ == Blocks && opaque) {
+      const auto boxes = camera::blockBoxes(motion_.at(p, camera::blockView), tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Blocks)) return;
+    }
+    if (mode_ == Crane && opaque) {
+      const auto planes = camera::foldedPlanes(motion_.at(p, camera::foldedView), tick * .0018);
+      if (raster_.render(image_, a, b, out, planes, depth::BoxRaster::Material::Folded)) return;
+    }
+    if (mode_ == PageGlint && opaque) {
+      const auto pose = motion_.at(p, camera::glintView);
+      const auto boxes = camera::glintBoxes(pose, tick / 1e6 * 1500);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Glint)) return;
+    }
     if (mode_ == PolyCube && opaque) {
       const auto boxes = camera::polyBoxes(tick * .002);
       surface_.resize(depth::Scene::extent * depth::Scene::extent * 4);
@@ -225,7 +253,7 @@ class CameraEffect {
     }
     if (mode_ == Panels && opaque) {
       const double time = tick * .002;
-      const auto boxes = camera::panelBoxes(time);
+      const auto boxes = camera::panelBoxes(motion_.at(p, camera::panelView), time);
       const auto settings = camera::puzzleLens(true, time);
       const depth::BoxLens lens{settings.redX, -settings.redY, settings.blur, settings.amount,
                                 settings.light, unsigned(settings.taps)};
@@ -240,7 +268,7 @@ class CameraEffect {
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
     }
     if (mode_ == ScreenSpin && opaque) {
-      const auto planes = camera::screenSpinPlanes(view, tick * .0025, layout_);
+      const auto planes = camera::screenSpinPlanes(view, tick * .0025, layout_, clock_);
       if (raster_.render(image_, a, b, out, planes, depth::BoxRaster::Material::Planes)) return;
     }
     if (mode_ == SpaceCollage && opaque) {
