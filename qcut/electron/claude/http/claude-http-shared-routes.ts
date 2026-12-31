@@ -143,6 +143,7 @@ import {
 	clearOperationLog,
 } from "../claude-operation-log.js";
 import { generatePersonaPlex } from "../handlers/claude-personaplex-handler.js";
+import { timelineSummary } from "./timeline-summary.js";
 import { findTimelineOverlaps } from "./timeline-overlap-diagnostic.js";
 import { describeRefusedMove } from "./timeline-move-refusal.js";
 import { readColorLabelField } from "./timeline-color-request.js";
@@ -1312,6 +1313,8 @@ export function registerSharedRoutes(
 		});
 		const format = req.query.format || "json";
 		if (format === "md") return timelineToMarkdown(timeline);
+		if (format === "summary")
+			return timelineSummary({ timeline, fields: req.query.fields });
 
 		// The alpha report is extra: a listing that fails leaves it out.
 		const reported = await withMediaElementAlpha({
