@@ -18,7 +18,8 @@ struct Surface {
 };
 
 vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]],
-                         constant Box* boxes [[buffer(0)]], constant uint& grid [[buffer(1)]]) {
+                         constant Box* boxes [[buffer(0)]], constant uint& grid [[buffer(1)]],
+                         constant uint& planes [[buffer(2)]]) {
   // Keep the face diagonals stable. Depth ties on a shared edge go to the first triangle.
   constexpr uint corner[] = {0, 2, 1, 2, 3, 1};
   uint c = corner[index % 6], face = index / 6;
@@ -36,14 +37,18 @@ vertex Surface boxVertex(uint index [[vertex_id]], uint instance [[instance_id]]
   float4 clip = boxes[instance].clip * float4(p, 1);
   if (!grid) clip.y = -clip.y;
   clip.z = (clip.z + clip.w) * .5f;
-  return {clip, tex + .5f, instance, face};
+  float2 uv = tex + .5f;
+  // Plane meshes carry the crop on the vertices, before perspective interpolation.
+  if (planes) uv = fma(uv, boxes[instance].uv.zw, boxes[instance].uv.xy);
+  return {clip, uv, instance, face};
 }
 
 fragment float4 boxColor(Surface in [[stage_in]], texture2d<float> a [[texture(0)]],
                          texture2d<float> b [[texture(1)]], constant Box* boxes [[buffer(0)]],
-                         constant uint& pages [[buffer(1)]]) {
+                         constant uint& pages [[buffer(1)]], constant uint& planes [[buffer(2)]]) {
   Box box = boxes[in.instance];
-  float2 uv = fma(in.uv * float2(1, -1), box.uv.zw, float2(box.uv.x, 1 - box.uv.y));
+  float2 uv = planes ? float2(in.uv.x, 1 - in.uv.y)
+                     : fma(in.uv * float2(1, -1), box.uv.zw, float2(box.uv.x, 1 - box.uv.y));
   float4 left = a.sample(linear, uv);
   float4 right = b.sample(linear, uv);
   if (!pages) return mix(left, right, box.material.x);
@@ -131,17 +136,22 @@ kernel void separateColors(texture2d<float> src [[texture(0)]],
   dst.write(c, xy);
 }
 
+struct BlurSettings {
+  float redX, redY, radius, strength, highlight;
+  uint taps;
+};
+
 kernel void softenHighlights(texture2d<float> src [[texture(0)]],
                              texture2d<float, access::write> dst [[texture(1)]],
-                             constant float4& lens [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {
+                             constant BlurSettings& lens [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {
   if (xy.x >= dst.get_width() || xy.y >= dst.get_height()) return;
   float2 uv = (float2(xy) + .5f) / float(dst.get_width());
   float4 sum = 0, peak = 0;
   float total = 0;
-  for (uint i = 0; i < 10; ++i) {
-    float t = float(i) / 10;
-    float angle = float(i) * 6.28318f / 10;
-    float2 delta = float2(cos(angle), sin(angle)) * sqrt(t) * (lens.z / 512);
+  for (uint i = 0; i < lens.taps; ++i) {
+    float t = float(i) / lens.taps;
+    float angle = float(i) * 6.28318f / lens.taps;
+    float2 delta = float2(cos(angle), sin(angle)) * sqrt(t) * (lens.radius / 512);
     float4 color = src.sample(linear, uv + delta);
     float luma = dot(color.rgb, float3(.299f, .587f, .114f));
     float weight = fma(pow(luma, 9.f), 539.45f, .4f);
@@ -150,7 +160,7 @@ kernel void softenHighlights(texture2d<float> src [[texture(0)]],
     total += weight;
   }
   float4 mean = saturate(sum / total);
-  dst.write(mix(src.sample(linear, uv), mix(mean, peak, mean), lens.w), xy);
+  dst.write(mix(src.sample(linear, uv), mix(mean, peak, mean * lens.highlight), lens.strength), xy);
 }
 
 kernel void resolveBoxes(texture2d<float> src [[texture(0)]],
@@ -229,6 +239,7 @@ struct BoxRaster::Frames {
   bool draw(id<MTLCommandBuffer> cmd, const Pipelines& gpu, std::span<const BoxInstance> boxes,
             Material material, id<MTLRenderPipelineState> pipeline) {
     const bool card = material == Material::Glass;
+    const unsigned planes = material == Material::Planes;
     const unsigned grid = material == Material::Collapse || material == Material::Voxel;
     const unsigned wipe = material == Material::Pages || material == Material::Voxel;
     const bool transparent = card || material == Material::Collapse;
@@ -256,10 +267,14 @@ struct BoxRaster::Frames {
     if (!card) {
       [encoder setVertexBytes:&grid length:sizeof(grid) atIndex:1];
       [encoder setFragmentBytes:&wipe length:sizeof(wipe) atIndex:1];
+      [encoder setVertexBytes:&planes length:sizeof(planes) atIndex:2];
+      if (!grid) [encoder setFragmentBytes:&planes length:sizeof(planes) atIndex:2];
     }
     [encoder setFragmentTexture:left atIndex:0];
     [encoder setFragmentTexture:right atIndex:1];
-    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:card ? 6 : 36
+    // The double-sided plane is face four. A second coplanar face can win rounded depth ties.
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:planes ? 24 : 0
+                vertexCount:(card || planes) ? 6 : 36
               instanceCount:boxes.size()];
     [encoder endEncoding];
     return true;
@@ -272,6 +287,8 @@ BoxRaster::~BoxRaster() = default;
 bool BoxRaster::render(const Sampler& image, Pixels a, Pixels b, Output out,
                        std::span<const BoxInstance> boxes, Material mode, BoxLens lens) {
   if (mode == Material::Glass && boxes.size() != 1) return false;
+  static_assert(sizeof(BoxLens) == 24);
+  if (lens.taps == 0 || lens.taps > 64) return false;
   if (boxes.empty() || boxes.size_bytes() > 4096) return false;
   @autoreleasepool {
     static Pipelines gpu;
