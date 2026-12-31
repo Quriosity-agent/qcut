@@ -83,8 +83,12 @@ inline void tunnelTiles(double ms, Place place, const TunnelClock& clock = {}) {
       tile.z = layer ? -200 + 175 * tunnelPath(t) : -5 + 21 * tunnelPath(t);
     }
     auto order = tiles;
-    std::stable_sort(order.begin(), order.end(),
-                     [](const Tile& p, const Tile& q) { return p.z < q.z; });
+    // Delay order governs tween sampling only. Coplanar faces are submitted
+    // in the grid's original creation order, including at the end of a seek.
+    std::sort(order.begin(), order.end(), [](const Tile& p, const Tile& q) {
+      if (p.z != q.z) return p.z < q.z;
+      return p.x != q.x ? p.x < q.x : p.y < q.y;
+    });
     for (const auto& [x, y, delay, z] : order) {
       place(x, y, Vec{x - 4.5f, y - 4.5f, z}, layer);
     }
