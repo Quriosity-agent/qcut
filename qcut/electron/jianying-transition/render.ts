@@ -1,3 +1,4 @@
+import { bindCameraLayout } from "../native-pipeline/transitions/camera-layout.js";
 import { constants, createReadStream, createWriteStream } from "node:fs";
 import { access, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import os from "node:os";
@@ -349,7 +350,13 @@ function planCut(spec: JianyingTimelineTransitionSpec) {
 		presetId: transition.id,
 		packageHash: transition.metadataMd5,
 	});
-	return { spec, transition, preset };
+	return {
+		spec,
+		transition,
+		preset: preset
+			? bindCameraLayout({ preset, layoutSeed: spec.layoutSeed })
+			: undefined,
+	};
 }
 
 async function applyTimelineTransition({
