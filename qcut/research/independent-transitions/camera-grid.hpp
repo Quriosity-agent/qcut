@@ -43,10 +43,7 @@ auto projectGrid(const depth::BoxView& view, depth::Axes axes, float blend, floa
       }
     }
   }
-  // Equal-depth faces retain insertion order, including during a center crossing.
-  std::stable_sort(boxes.begin(), boxes.end(), [](const auto& a, const auto& b) {
-    return a.clip[3][3] > b.clip[3][3];
-  });
+  depth::sortBackToFront(boxes);
   return boxes;
 }
 
