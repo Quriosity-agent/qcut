@@ -24,6 +24,7 @@ inline Scene blocks(Pixels a, Pixels b, float ms) {
                   .04f * ease(1240, 30);
   const float aim = target * z / blockFocus(ms);
   Scene scene({0, -aim, z}, Composite::Straight, 0, false, 97);
+  scene.useSnappedFilteredMix();
   scene.add(a, {0, -aim, -2.6f * (1 - fall(0, 200))}, X * 10, Y * 10);
   scene.setBlend(Composite::Replace);
   auto batch = [&](int gx, int gy, Vec move, float pitch, float roll, float scale, float gain) {
