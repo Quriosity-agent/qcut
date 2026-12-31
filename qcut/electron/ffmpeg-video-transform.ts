@@ -26,6 +26,7 @@ import {
 	composePreparedVisualLayers,
 	type PreparedVisualLayer,
 } from "./ffmpeg/visual-layer-compositor";
+import { videoFitBox } from "./ffmpeg/video-fit-box";
 import { buildVideoFitFilter } from "./ffmpeg/video-fit-filter";
 import {
 	buildVideoEnhancementFilter,
@@ -1573,10 +1574,17 @@ function buildSegmentFilters({
 	steps.push(...timedSource.filterSteps);
 	let current = timedSource.outputLabel;
 
-	const enhancementFilter = buildVideoEnhancementFilter({
-		enhancements: visual.enhancements,
+	const fitBox = videoFitBox({
 		width,
 		height,
+		rotation: visual.rotation,
+		fitMode: visual.fitMode,
+		animatedRotation: Boolean(visual.keyframes?.rotation?.length),
+	});
+	const enhancementFilter = buildVideoEnhancementFilter({
+		enhancements: visual.enhancements,
+		width: fitBox.width,
+		height: fitBox.height,
 		fps,
 	});
 	if (enhancementFilter) {
@@ -1586,7 +1594,7 @@ function buildSegmentFilters({
 	}
 	const fitted = `video_${segmentIndex}_fitted`;
 	steps.push(
-		`[${current}]${buildVideoFitFilter({ fitMode: visual.fitMode, width, height })},setsar=1,format=rgba[${fitted}]`
+		`[${current}]${buildVideoFitFilter({ fitMode: visual.fitMode, width: fitBox.width, height: fitBox.height })},setsar=1,format=rgba[${fitted}]`
 	);
 	current = fitted;
 	const chromaGraph = buildChromaKeyFilterGraph({
@@ -1614,8 +1622,8 @@ function buildSegmentFilters({
 			const staticMask = buildStaticGradeMask({
 				masks: colorGradeMasks(visual),
 				invert: visual.color.mask.invert,
-				width,
-				height,
+				width: fitBox.width,
+				height: fitBox.height,
 				coverage: (params) => buildSingleMaskExpression({ ...params, fps }),
 			});
 			if (staticMask) {
@@ -1676,13 +1684,13 @@ function buildSegmentFilters({
 		currentLabel: current,
 		freezeDuration,
 		fps,
-		height,
+		height: fitBox.height,
 		segmentIndex,
 		source,
 		sourceDuration,
 		speedDuration,
 		speedSamples,
-		width,
+		width: fitBox.width,
 	});
 	steps.push(...effectPersonGraph.filterSteps);
 	current = effectPersonGraph.outputLabel;
@@ -1690,10 +1698,10 @@ function buildSegmentFilters({
 		currentLabel: current,
 		duration,
 		fps,
-		height,
+		height: fitBox.height,
 		segmentIndex,
 		source,
-		width,
+		width: fitBox.width,
 	});
 	steps.push(...effectCompositeGraph.filterSteps);
 	current = effectCompositeGraph.outputLabel;
@@ -1701,10 +1709,10 @@ function buildSegmentFilters({
 		currentLabel: current,
 		duration,
 		fps,
-		height,
+		height: fitBox.height,
 		segmentIndex,
 		source,
-		width,
+		width: fitBox.width,
 	});
 	steps.push(...effectOverlayGraph.filterSteps);
 	current = effectOverlayGraph.outputLabel;
@@ -1712,10 +1720,10 @@ function buildSegmentFilters({
 		currentLabel: current,
 		duration,
 		fps,
-		height,
+		height: fitBox.height,
 		segmentIndex,
 		source,
-		width,
+		width: fitBox.width,
 	});
 	steps.push(...effectDistortionGraph.filterSteps);
 	current = effectDistortionGraph.outputLabel;
@@ -1723,10 +1731,10 @@ function buildSegmentFilters({
 		currentLabel: current,
 		duration,
 		fps,
-		height,
+		height: fitBox.height,
 		segmentIndex,
 		source,
-		width,
+		width: fitBox.width,
 	});
 	steps.push(...effectProceduralGraph.filterSteps);
 	current = effectProceduralGraph.outputLabel;
@@ -1861,7 +1869,7 @@ function buildSegmentFilters({
 			`[${padded}]zoompan=` +
 				`z='2*max(0.5,(${effectZoomMotion.scale})*(${effectAudioScale}))':` +
 				`x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':` +
-				`d=1:s=${width}x${height}:fps=${fps},format=rgba[${zoomed}]`
+				`d=1:s=${fitBox.width}x${fitBox.height}:fps=${fps},format=rgba[${zoomed}]`
 		);
 		current = zoomed;
 	}
@@ -1892,13 +1900,18 @@ function buildSegmentFilters({
 		fallback: visual.rotation,
 		timeVariable: "t",
 	});
-	if (
+	const effectRotates = hasEffectMotionProperty({
+		program: source.effectRenderProgram,
+		property: "rotation",
+	});
+	if (fitBox.transpose && !effectRotates) {
+		const rotated = `video_${segmentIndex}_rotated`;
+		steps.push(`[${current}]transpose=${fitBox.transpose}[${rotated}]`);
+		current = rotated;
+	} else if (
 		visual.rotation !== 0 ||
 		(visual.keyframes?.rotation?.length ?? 0) > 0 ||
-		hasEffectMotionProperty({
-			program: source.effectRenderProgram,
-			property: "rotation",
-		})
+		effectRotates
 	) {
 		const rotated = `video_${segmentIndex}_rotated`;
 		steps.push(
