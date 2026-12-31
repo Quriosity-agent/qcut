@@ -31,8 +31,11 @@ class VatPanels {
     const float distribution = .0625f / (pi * denom * denom);
     const float smith = .5f / (std::sqrt(.9375f*v*v + .0625f) + v);
     const float specular = distribution * smith / (4*v + .001f);
+    // The dielectric term clamps reflectance to .02 even with the authored zero.
+    constexpr float dielectric = .16f * .02f * .02f;
     for (int c = 0; c < 3; ++c) {
-      const float base = rgb[c] / 255, f0 = base * .25f;
+      const float base = rgb[c] / 255;
+      const float f0 = base * .25f + .75f * dielectric;
       const float f = f0 + (1-f0) * fresnel;
       const float energy = 1 + .5f*f0*(1-f0)*(1-.75f*edge)/(1-(1-f0)*(1-f0)*20/21);
       const float lit = 3 * 255 * (base * diffuse + f * specular * energy);
@@ -86,10 +89,12 @@ class VatPanels {
         const auto& p = rects[j];
         if (p.depth <= depth || x < p.left || y <= p.top || x >= p.right || y > p.bottom) continue;
         depth = p.depth;
-        const auto source = texture(image, p.source, {(x-p.x)*p.dx, (y-p.y)*p.dy});
+        const auto source = rgba8::sampleBytesXY(image, p.source, (x-p.x)*p.dx * image.width,
+                                                 (y-p.y)*p.dy * image.height);
         const auto lit = shade(source, (2*x-image.width)/image.height, 2*y/image.height-1, strength);
         result = mixColor(result, lit, lit[3] / 255);
       }
+      for (auto& value : result) value = rgba8::toByte(value / 255);
       return result;
     });
     fxaa(image, scratch, out);
