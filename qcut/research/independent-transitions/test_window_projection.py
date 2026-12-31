@@ -73,6 +73,14 @@ void screens() {
   overlay.overlay = 1;
   assert(renderer.renderScreens(image, red, blue, out, {&overlay, 1}));
   assert(at(32, 32) == 255 && out[3] == 0);
+  // At this tilt, column 45 lies on the right edge.
+  // Expanding before projection puts its pixel centers outside the card.
+  assert(at(45, 32) == 255);
+  overlay.localPadding = 1;
+  overlay.white = 1;
+  assert(renderer.renderScreens(image, red, blue, out, {&overlay, 1}));
+  assert(at(44, 32) == 255 && at(45, 32) == 0);
+  assert(out[4 * (32 * w + 44)] == 255);
   draw();
   assert(out == saved);
   card.full = 1;
