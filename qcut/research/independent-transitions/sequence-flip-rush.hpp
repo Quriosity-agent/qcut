@@ -149,11 +149,9 @@ class FlipRush {
   }
 
   void backing(const Sampler& s, Pixels src, Pixels lut, double t) {
-    const float gain = -key(flip::brightness, t);
+    buildViewportGrade(s, b, lut, 0, key(flip::brightness, t));
     parallelPass(s, a, [&](float x, float y, std::size_t) {
-      auto color = texture(image, src, {x / s.width, y / s.height});
-      if (gain < .01f) return color;
-      return gradeAtlas(lut, color, 0, -gain);
+      return sampleViewportGrade(s, b, texture(image, src, {x / s.width, y / s.height}));
     });
     const float amount = key(flip::softness, t);
     GaussianBlur::fullResolution(s, a, b, amount, scratch);
