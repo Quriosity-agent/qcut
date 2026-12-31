@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.31.1] - 2026-12-30
+
+### Fixed
+
+- On Mac, 16 standard transitions now use the matching Transition Lab renderer at their default settings. Preview and export keep custom settings when you edit a preset. Three presets need Metal support and three need locally installed media. (#577)
+- Page turns, dissolves and animated masks now follow the reference timing more closely. Improved antialiasing reduces bright edges on translucent cards. QCut refreshes affected cached previews automatically. (#577)
+
 ## [2026.12.29.3] - 2026-12-29
 
 ### Added
