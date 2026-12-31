@@ -22,6 +22,7 @@ export interface FileInfo {
 	isDirectory: boolean;
 	modifiedAt: number;
 	createdAt: number;
+	changedAt?: number;
 }
 
 export interface SaveBlobResult {
