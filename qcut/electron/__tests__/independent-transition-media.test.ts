@@ -348,13 +348,17 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	]) {
 		expect(mediaPreviewKey({ id })).toEqual([id, "projected-sampling-v3"]);
 	}
-	for (const id of [
-		"camera-photo-flip",
-		"camera-film-drop",
-		"camera-flash-fall",
-	]) {
+	for (const id of ["camera-photo-flip", "camera-film-drop"]) {
 		expect(mediaPreviewKey({ id })).toEqual([id, "script-clock-v2"]);
 	}
+	expect(mediaPreviewKey({ id: "camera-poly-cube" })).toEqual([
+		"camera-poly-cube",
+		"thin-panels-v4",
+	]);
+	expect(mediaPreviewKey({ id: "camera-flash-fall" })).toEqual([
+		"camera-flash-fall",
+		"film-grain-v3",
+	]);
 	expect(mediaPreviewKey({ id: "camera-tunnel" })).toEqual([
 		"camera-tunnel",
 		"tunnel-clock-v3",
