@@ -1,5 +1,6 @@
 #include "ae-window-projection.hpp"
 #include "ae-metal.hpp"
+#include <type_traits>
 
 namespace qcut::transitions::ae {
 namespace {
@@ -25,7 +26,7 @@ kernel void rounded(texture2d<float,access::read> src [[texture(0)]],
   dst.write(src.read(pos)*weight,pos);
 }
 
-// Barycentric ray/triangle intersection. The panels stay parallel to the image plane.
+// Barycentric coordinates relative to the first vertex.
 float2 hit(float3 start, float3 b, float3 c, float3 ray) {
  const float3 u=b-start, v=c-start, d=cross(ray,v);
  const float det=dot(u,d);
@@ -60,16 +61,79 @@ fragment float4 panelFragment(Vertex in [[stage_in]],constant Camera& p [[buffer
   if(any(uv<0)||any(uv>1))return base;
   return normal(base,layer);
 }
+
+struct Screen {
+  float4x4 view, projection;
+  float4 crop, transform;
+  float opacity, reveal;
+  uint full, second;
+};
+
+kernel void cropScreen(texture2d<float> src [[texture(0)]],
+                       texture2d<float, access::write> dst [[texture(1)]],
+                       constant Screen& p [[buffer(0)]], uint2 xy [[thread_position_in_grid]]) {
+  const uint2 size(dst.get_width(), dst.get_height());
+  if (any(xy >= size)) return;
+  constexpr sampler mirror(coord::normalized, address::mirrored_repeat, filter::linear);
+  const float2 uv = (float2(xy) + .5f) / float2(size);
+  const float2 d = float2(uv.x, 1 - uv.y) - p.crop.xy;
+  const float c = p.transform.x, s = p.transform.y, ratio = p.transform.w;
+  const float2 crop = p.crop.zw + float2(c*d.x - s*d.y/ratio, c*d.y + s*d.x*ratio) / p.transform.z;
+  dst.write(src.sample(mirror, float2(crop.x, 1 - crop.y)), xy);
+}
+
+float2 panelUV(float2 uv, constant Screen& p) {
+  const float4 camera = p.projection * float4(uv * 2 - 1, 0, 1);
+  const float3 ray = fast::normalize(camera.xyz / camera.w);
+  const float3 dx = p.view[0].xyz, dy = p.view[1].xyz;
+  const float3 low = (p.view * float4(-10,-10,0,1)).xyz;
+  const float3 high = (p.view * float4(10,10,0,1)).xyz;
+  const float3 left = (p.view * float4(-10,10,0,1)).xyz;
+  const float3 right = (p.view * float4(10,-10,0,1)).xyz;
+  const float3 xPad(1e-5f, 0, 0), yPad(0, 1e-5f, 0);
+  // Padding is in camera space for these panels, unlike the local-space
+  // expansion in project(). Test the front winding of each two-sided card.
+  const float orientation = dot(cross(dx, dy), ray);
+  if (abs(orientation) * 400 <= 1e-7f) return -1;
+  const bool flip = orientation > 0;
+  const float2 a = flip ? hit(low, left + yPad, right + xPad, ray).yx
+                        : hit(low, right + xPad, left + yPad, ray);
+  const float2 b = flip ? hit(left - xPad, high, right - yPad, ray).yx
+                        : hit(left - xPad, right - yPad, high, ray);
+  if (a.x + a.y <= 1)
+    return float2(-4.5f) * (1 - a.x - a.y) + float2(5.5f, -4.5f) * a.x + float2(-4.5f, 5.5f) * a.y;
+  if (b.y < 0) return -1;
+  return float2(-4.5f, 5.5f) * (1 - b.x - b.y) + float2(5.5f, -4.5f) * b.x + float2(5.5f) * b.y;
+}
+
+fragment float4 screenFragment(Vertex in [[stage_in]],constant Screen& p [[buffer(0)]],
+                                texture2d<float> src [[texture(0)]],
+                                texture2d<float, access::read> prev [[texture(1)]],
+                                constant uint& first [[buffer(1)]]) {
+  const float4 back = first ? float4(0,0,0,1) : prev.read(uint2(in.position.xy));
+  const float2 uv = panelUV(in.uv,p);
+  if (!all(uv >= 0 && uv <= 1)) return back;
+  const float depth = p.view[3].z + dot(2*uv-1, float2(p.view[0].z,p.view[1].z));
+  if (depth >= 0) return back;
+  const float4 layer = src.sample(linear,float2(uv.x,1-uv.y)) * p.opacity;
+  return p.full ? mix(layer, back, p.reveal) : normal(back, layer);
+}
+
 )";
 
 struct PanelGPU : Compute {
-  id<MTLComputePipelineState> mask;
-  id<MTLRenderPipelineState> card;
+  id<MTLComputePipelineState> mask, crop;
+  id<MTLRenderPipelineState> card, screen;
   PanelGPU()
       : Compute(windowShaders),
-        mask(compile(@"rounded")),
-        card(raster(@"panelVertex", @"panelFragment")) {}
+        mask(compile(@"rounded")), crop(compile(@"cropScreen")),
+        card(raster(@"panelVertex", @"panelFragment")),
+        screen(raster(@"panelVertex", @"screenFragment")) {}
 };
+const PanelGPU& panelPipelines() {
+  static const PanelGPU gpu;
+  return gpu;
+}
 }  // namespace
 
 struct PanelRenderer::Textures {
@@ -94,10 +158,24 @@ struct PanelRenderer::Textures {
 
 bool PanelRenderer::render(const Sampler& size, Pixels a, Pixels b, Output out,
                            std::span<const OrbitPanel> panels) {
+  return compose(size, a, b, out, panels);
+}
+
+bool PanelRenderer::renderScreens(const Sampler& size, Pixels a, Pixels b, Output out,
+                                   std::span<const ScreenPanel> panels) {
+  return compose(size, a, b, out, panels);
+}
+
+template <class Layer>
+bool PanelRenderer::compose(const Sampler& size, Pixels a, Pixels b, Output out,
+                            std::span<const Layer> panels) {
+  constexpr bool screen = std::is_same_v<Layer, ScreenPanel>;
   size.validate(a, b, out, 0);
   @autoreleasepool {
-    static const PanelGPU gpu;
-    if (!gpu.mask || !gpu.card || panels.empty()) return false;
+    const auto& gpu = panelPipelines();
+    auto preparePipeline = screen ? gpu.crop : gpu.mask;
+    auto compositePipeline = screen ? gpu.screen : gpu.card;
+    if (!preparePipeline || !compositePipeline || panels.empty()) return false;
     if (textures_.use_count() != 1 || textures_->a.width != size.width ||
         textures_->a.height != size.height)
       textures_ = std::make_shared<Textures>(gpu.device, size);
@@ -108,25 +186,33 @@ bool PanelRenderer::render(const Sampler& size, Pixels a, Pixels b, Output out,
     auto command = [gpu.queue commandBuffer];
     unsigned first = 1;
     for (const auto& panel : panels) {
-      const PanelCamera camera(size, panel);
+      const auto camera = [&] {
+        if constexpr (screen) return panel;
+        else return PanelCamera(size, panel);
+      }();
       auto src = panel.second ? f.b : f.a;
-      auto mask = [command computeCommandEncoder];
-      if (!mask) throw std::runtime_error("Cannot encode panel mask");
-      [mask setComputePipelineState:gpu.mask];
-      [mask setTexture:src atIndex:0];
-      [mask setTexture:f.rounded atIndex:1];
-      [mask setBytes:&camera length:sizeof(camera) atIndex:0];
-      Compute::dispatch(mask, size.width, size.height);
+      bool prepare = true;
+      if constexpr (screen) prepare = !panel.full;
+      if (prepare) {
+        auto mask = [command computeCommandEncoder];
+        if (!mask) throw std::runtime_error("Cannot prepare panel");
+        [mask setComputePipelineState:preparePipeline];
+        [mask setTexture:src atIndex:0];
+        [mask setTexture:f.rounded atIndex:1];
+        [mask setBytes:&camera length:sizeof(camera) atIndex:0];
+        Compute::dispatch(mask, size.width, size.height);
+        src = f.rounded;
+      }
       auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
       pass.colorAttachments[0].texture = f.next;
       pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
       pass.colorAttachments[0].storeAction = MTLStoreActionStore;
       auto enc = [command renderCommandEncoderWithDescriptor:pass];
       if (!enc) throw std::runtime_error("Cannot encode projected panel");
-      [enc setRenderPipelineState:gpu.card];
+      [enc setRenderPipelineState:compositePipeline];
       [enc setFragmentBytes:&camera length:sizeof(camera) atIndex:0];
       [enc setFragmentBytes:&first length:sizeof(first) atIndex:1];
-      [enc setFragmentTexture:f.rounded atIndex:0];
+      [enc setFragmentTexture:src atIndex:0];
       [enc setFragmentTexture:f.prev atIndex:1];
       [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
       [enc endEncoding];
