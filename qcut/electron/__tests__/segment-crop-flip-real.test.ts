@@ -156,6 +156,18 @@ describe.skipIf(!ffmpegRuns)("joined clip crop and flip", () => {
 		]);
 	});
 
+	it("covers both edges after a quarter turn", () => {
+		expectLevels(
+			firstFrame("turned.mov", { ...IDENTITY, rotationDegrees: 90 }),
+			[
+				[0.05, 0.2, WHITE],
+				[0.05, 0.8, BLACK],
+				[0.95, 0.2, GREY],
+				[0.95, 0.8, GREY],
+			]
+		);
+	});
+
 	it("mirrors left to right", () => {
 		expectLevels(
 			firstFrame("hflip.mov", { ...IDENTITY, flipHorizontal: true }),
