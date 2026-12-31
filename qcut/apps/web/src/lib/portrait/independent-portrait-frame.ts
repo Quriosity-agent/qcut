@@ -61,6 +61,7 @@ export async function renderIndependentPortraitFrame({
 	source,
 	adjustments,
 	timestampSeconds,
+	legTimeSeconds = timestampSeconds,
 	readSourceEvidence,
 	bodyVideo,
 	signal,
@@ -68,13 +69,18 @@ export async function renderIndependentPortraitFrame({
 	source: ImageData;
 	adjustments: MediaPortraitAdjustments;
 	timestampSeconds?: number;
+	legTimeSeconds?: number;
 	readSourceEvidence?: IndependentPortraitSourceEvidenceReader;
 	bodyVideo?: IndependentBodyVideoFrame;
 	signal?: AbortSignal;
 }): Promise<ImageData> {
 	signal?.throwIfAborted();
 	if (localLegsOnly({ adjustments }))
-		return applyTrackedLegs({ source, adjustments, timestampSeconds });
+		return applyTrackedLegs({
+			source,
+			adjustments,
+			timestampSeconds: legTimeSeconds,
+		});
 	const converted = independentPortraitRequest({ adjustments });
 	if ("issue" in converted)
 		throw new Error(
@@ -129,7 +135,7 @@ export async function renderIndependentPortraitFrame({
 	return applyTrackedLegs({
 		source: new ImageData(output, width, height),
 		adjustments,
-		timestampSeconds,
+		timestampSeconds: legTimeSeconds,
 	});
 }
 
