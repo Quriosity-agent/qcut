@@ -114,6 +114,47 @@ describe("browser audio export", () => {
 		).toEqual([]);
 	});
 
+	it("skips permanently silent camera audio before reading its file", async () => {
+		const muted = mediaElement({
+			audio: { ...DEFAULT_MEDIA_AUDIO_SETTINGS, volumeDb: -60 },
+		});
+		const disabled = mediaElement({
+			audio: { ...DEFAULT_MEDIA_AUDIO_SETTINGS, enabled: false },
+		});
+		const legacy = { ...mediaElement(), audio: undefined, volume: 0 };
+		const video = mediaItem({ id: "original", type: "video" });
+		const read = vi.spyOn(video.file, "arrayBuffer");
+		const result = await renderBrowserTimelineAudio({
+			tracks: [muted, disabled, legacy].map((element) => track({ element })),
+			mediaItems: [video],
+			totalDuration: 4,
+			fps: 30,
+		});
+		expect(result).toBeNull();
+		expect(read).not.toHaveBeenCalled();
+	});
+
+	it("keeps audio that starts at the silence floor but has volume automation", () => {
+		const element = mediaElement({
+			audio: {
+				...DEFAULT_MEDIA_AUDIO_SETTINGS,
+				volumeDb: -60,
+				keyframes: {
+					volumeDb: [
+						{ id: "off", frame: 0, value: -60, easing: "linear" },
+						{ id: "on", frame: 20, value: 0, easing: "linear" },
+					],
+				},
+			},
+		});
+		const clips = collectBrowserAudioExportClips({
+			tracks: [track({ element })],
+			mediaItems: [mediaItem({ id: "original" })],
+		});
+		expect(clips).toHaveLength(1);
+		expect(clips[0].element.audio?.keyframes?.volumeDb?.[1].value).toBe(0);
+	});
+
 	it("treats a video with no audio track as a silent timeline", async () => {
 		vi.mocked(decodeBrowserAudioSource).mockResolvedValue(null);
 		vi.stubGlobal("OfflineAudioContext", class {});
