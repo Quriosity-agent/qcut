@@ -3,6 +3,10 @@
 #include <stdexcept>
 #include "ae-flip-tracks.hpp"
 #include "ae-card-projection.hpp"
+#include "ae-raster.hpp"
+#include "rgba-sample.hpp"
+#include "ae-panel-rotation.hpp"
+#include "ae-shutter-projection.hpp"
 #include "ae-blur.hpp"
 #include "ae-fading-zoom.hpp"
 #include "ae-archive.hpp"
@@ -36,6 +40,35 @@ class FlipRush {
     const float w = s.width, h = s.height;
     const auto p = flip::location.at(t).value(), r = flip::location.at(t - .033333).value();
     const auto q = flip::orientation.at(t).value(), o = flip::previousDirection(t - .033333);
+    // The native uniform stays at zero throughout composition frame 36.
+    const float border = t < 37. / 30 ? 0 : 1;
+#ifdef QCUT_METAL_AE_MOTION
+    ShutterProjection shutter;
+    shutter.taps = 20;
+    shutter.dither = .3f;
+    shutter.border = border;
+    const float distance = shutter.setLens(s, s, 39.6);
+    const double aspect = double(s.width) / s.height;
+    for (unsigned i = 0; i < shutter.frames.size(); ++i) {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+      const float f = i / 5.f, g = (5 - i) / 5.f;
+      const auto mix = [&](float newer, float older) { return older * f + newer * g; };
+      const float x = mix(p[0], r[0]), y = mix(p[1], r[1]);
+      const float scale = mix(key(flip::scale, t), key(flip::scale, t - .033333)) / 100;
+      using Quaternion = panel::Rotation3D::Quaternion;
+      const auto pose = Quaternion::axis({1, 0, 0}, mix(q[0], o[0])) *
+                        Quaternion::axis({0, 1, 0}, -mix(q[1], o[1])) *
+                        Quaternion::axis({0, 0, 1}, -mix(q[2], o[2]));
+      const auto pitch = Quaternion::axis(pose.rotation().x, f * key(flip::pitch, t - .033333));
+      const auto basis = (pitch * pose).rotation();
+      const auto right = basis.x * scale * float(aspect), up = basis.y * scale;
+      shutter.frames[i] = {{right.x, right.y, right.z}, {up.x, up.y, up.z},
+                           {float((x / 640. - 1) * aspect), float(1 - y / 640.), -distance}};
+    }
+    if (shutter.metal(s, source, s, dst, background)) return;
+#endif
     const auto at = [&](float f) {
       auto angle = [&](int k) { return float(std::lerp(q[k], o[k], double(f))) * radians; };
       const float scale = .01f * std::lerp(key(flip::scale, t), key(flip::scale, t - .033333), f);
@@ -47,24 +80,25 @@ class FlipRush {
                    w * x, h * y, 1 / (w * scale), 1 / (h * scale)};
     };
     const std::array planes{at(0), at(.2f), at(.4f), at(.6f), at(.8f), at(1)};
-    const float invWidth = 1 / w, invHeight = 1 / h;
-    // The native uniform stays at zero throughout composition frame 36.
-    const float border = t < 37. / 30 ? 0 : 1;
+    const RasterGrid grid(s);
     parallelPass(s, dst, [&](float x, float y, std::size_t i) {
       std::array<UV, 6> path;
       for (int k = 0; k < 6; ++k) path[k] = planes[k].at(x - w * .5f, y - h * .5f);
-      const float seedX = x * invWidth;
-      const float seedY = (1 - y * invHeight) * 13.517f;
+      const auto seed = grid.seed(std::size_t(x), std::size_t(y), false);
+      const float seedY = seed.v * 13.517f;
       Color pixel{};
       for (int j = 0; j < 20; ++j) {
         // The exposure kernel scales V before multiplying by the tap index.
-        const float noise = jitterFromSeed((j + seedX) * 13.517f, j * seedY);
+        const float noise = jitterFromSeed((j + seed.u) * 13.517f, j * seedY);
         const float phase = 5 * (j / 19.f + .015f * noise);
         const int lo = std::clamp(int(phase), 0, 4);
         const auto a = path[lo], b = path[lo + 1];
-        const float u = std::lerp(a.u, b.u, phase - lo), v = std::lerp(a.v, b.v, phase - lo);
-        if (u >= -border && v >= -border && u <= 1 + border && v <= 1 + border)
-          accumulate(pixel, texture(s, source, {mirror(u), mirror(v)}));
+        const float u = a.u + (b.u - a.u) * (phase - lo);
+        const float v = a.v + (b.v - a.v) * (phase - lo);
+        if (u < -border || v < -border || u > 1 + border || v > 1 + border) continue;
+        // Only the two tiles adjacent to the plane are visible.
+        const auto reflect = [](float c) { return std::min(std::abs(c), 2 - c); };
+        rgba::accumulateFiltered(s, source, reflect(u), reflect(v), pixel);
       }
       for (auto& c : pixel) c *= .05f;
       return normal(readColor(background, i), pixel);
