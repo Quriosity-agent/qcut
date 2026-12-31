@@ -1,3 +1,4 @@
+#include <cstring>
 #include "ae-inputs.hpp"
 #include "metal-surfaces.hpp"
 #include "axis-motion.hpp"
@@ -8,7 +9,7 @@ namespace qcut::transitions {
 namespace {
 
 struct RadialGPU final : ae::Compute {
-  id<MTLRenderPipelineState> zoom, iris, doors, slide;
+  id<MTLRenderPipelineState> zoom, iris, doors, slide, scan;
 
   RadialGPU()
       : Compute(@R"(
@@ -48,6 +49,16 @@ fragment float4 slideHorizontal(Vertex v [[stage_in]], texture2d<float> a [[text
   bool incoming = left ? u > 1 : u < 0;
   float2 uv = float2(fract(u), v.uv.y);
   return float4((incoming ? b.sample(linear, uv) : a.sample(linear, uv)).rgb, 1);
+}
+
+fragment uint scanMask(Vertex v [[stage_in]], constant float2& size [[buffer(0)]],
+                       constant float& t [[buffer(1)]]) {
+  const float2 radius = fma(v.uv, size, -.5f * size);
+  const float2 axis(0, -.5f * size.y);
+  const float cosine = dot(axis, radius) / (length(axis) * length(radius));
+  const float arc = acos(cosine) * 57.2957795131f;
+  const float degrees = v.uv.x > .5f ? 360 - arc : arc;
+  return degrees < t * 360;
 }
 
 fragment float4 closeIris(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
@@ -105,13 +116,20 @@ fragment float4 radial(Vertex v [[stage_in]], texture2d<float> a [[texture(0)]],
 )"),
         zoom(raster(@"corner", @"radial")), iris(raster(@"irisCorner", @"closeIris")),
         doors(raster(@"corner", @"openStage")),
-        slide(raster(@"slideCorner", @"slideHorizontal")) {}
+        slide(raster(@"slideCorner", @"slideHorizontal")),
+        scan(raster(@"corner", @"scanMask", nil, MTLPixelFormatInvalid, 1,
+                    ae::MetalBlend::Replace, MTLPixelFormatR8Uint)) {}
 };
+
+const RadialGPU& radialGPU() {
+  static const RadialGPU gpu;
+  return gpu;
+}
 
 bool renderPass(const Sampler& grid, Pixels a, Pixels b, Output out, float t,
                 id<MTLRenderPipelineState> RadialGPU::*shader) {
   @autoreleasepool {
-    static const RadialGPU gpu;
+    const auto& gpu = radialGPU();
     const auto pipeline = gpu.*shader;
     AEInputs inputs;
     if (pipeline == gpu.slide) inputs.prepare(a, b);
@@ -127,6 +145,48 @@ bool renderRadialMetal(const Sampler& grid, Pixels a, Pixels b, Output out, floa
 
 bool renderStageMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
   return renderPass(grid, a, b, out, t, &RadialGPU::doors);
+}
+
+bool renderScanMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
+  @autoreleasepool {
+    const auto& gpu = radialGPU();
+    if (!gpu.scan || !ae::supportsSharedTextures(gpu.device)) return false;
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Uint
+                                                                   width:grid.width
+                                                                  height:grid.height
+                                                               mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget;
+    desc.storageMode = MTLStorageModeShared;
+    auto target = [gpu.device newTextureWithDescriptor:desc];
+    auto command = [gpu.queue commandBuffer];
+    if (!target || !command) return false;
+    auto encoder = ae::targetEncoder(command, target);
+    if (!encoder) return false;
+    const float size[]{float(grid.width), float(grid.height)};
+    [encoder setRenderPipelineState:gpu.scan];
+    [encoder setFragmentBytes:size length:sizeof(size) atIndex:0];
+    [encoder setFragmentBytes:&t length:sizeof(t) atIndex:1];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+    [encoder endEncoding];
+    if (!ae::Compute::complete(command)) return false;
+
+    // Only coverage needs the rasterizer. Each contiguous run reads one
+    // original image, including alpha, without uploading either input.
+    std::vector<std::uint8_t> mask(grid.width * grid.height);
+    [target getBytes:mask.data() bytesPerRow:grid.width
+          fromRegion:MTLRegionMake2D(0, 0, grid.width, grid.height) mipmapLevel:0];
+    size_t start = 0;
+    while (start < mask.size()) {
+      const auto source = mask[start] ? b : a;
+      const auto change = static_cast<const std::uint8_t*>(
+          std::memchr(mask.data() + start, !mask[start], mask.size() - start));
+      const size_t end = change ? change - mask.data() : mask.size();
+      if (source.data() != out.data())
+        std::copy_n(source.data() + 4 * start, 4 * (end - start), out.data() + 4 * start);
+      start = end;
+    }
+    return true;
+  }
 }
 
 bool renderIrisMetal(const Sampler& grid, Pixels a, Pixels b, Output out, float t) {
