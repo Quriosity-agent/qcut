@@ -56,6 +56,23 @@ void sample() {
   assert(tail[0] == 16 && tail[1] == -25);
 }
 
+void coplanarOrder() {
+  int count = 0, previous = -1;
+  float depth = -1000;
+  camera::tunnelTiles(1333.334, [&](int x, int y, camera::Vec pos, int layer) {
+    assert(layer == (count < 100));
+    const int index = x * 10 + y;
+    if (count % 100) {
+      assert(depth <= pos.z);
+      if (depth == pos.z) assert(previous < index);
+    }
+    previous = index;
+    depth = pos.z;
+    ++count;
+  }, TunnelClock::parse("47:2,141:3,158:4"));
+  assert(count == 200);
+}
+
 void seek() {
   using Frame = std::vector<std::uint8_t>;
   constexpr int w = 128, h = 72;
@@ -80,6 +97,7 @@ void seek() {
 int main() {
   syntax();
   sample();
+  coplanarOrder();
   seek();
 }
 """
