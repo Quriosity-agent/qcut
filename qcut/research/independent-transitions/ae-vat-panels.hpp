@@ -62,7 +62,7 @@ class VatPanels {
             std::vector<std::uint8_t>& scratch) const {
     struct Rect {
       Pixels source;
-      float x, y, dx, dy, depth;
+      float dx, dy, depth;
       float left, top, right, bottom;
     };
     std::array<Rect, 6> rects{};
@@ -72,10 +72,14 @@ class VatPanels {
     for (int j = 0; j < count_; ++j) {
       const auto& p = panels_[row*count_ + j];
       const float scale = .5f / (tangent * (2-p.z));
-      const float x = (.5f + scale*p.left)*image.width, y = (.5f - scale*p.top)*image.height;
-      const float w = image.width*scale*(p.right-p.left), h = image.height*scale*(p.top-p.bottom);
-      const auto snap = [](float v) { return std::nearbyint(v * 256) / 256; };
-      rects[j] = {p.second ? b : a, x, y, 1/w, 1/h, p.z, snap(x), snap(y), snap(x+w), snap(y+h)};
+      // Coverage and interpolated UVs share the same 8-bit subpixel grid.
+      const auto project = [&](float v, float extent) {
+        return std::nearbyint((.5f + scale*v)*extent*256) / 256;
+      };
+      const float left = project(p.left, image.width), right = project(p.right, image.width);
+      const float top = project(-p.top, image.height), bottom = project(-p.bottom, image.height);
+      rects[j] = {p.second ? b : a, right > left ? 1/(right-left) : 0,
+                  bottom > top ? 1/(bottom-top) : 0, p.z, left, top, right, bottom};
     }
     // Front-facing mesh triangles are submitted before the reverse faces.
     std::stable_partition(rects.begin(), rects.begin()+count_,
@@ -89,8 +93,10 @@ class VatPanels {
         const auto& p = rects[j];
         if (p.depth <= depth || x < p.left || y <= p.top || x >= p.right || y > p.bottom) continue;
         depth = p.depth;
-        const auto source = rgba8::sampleBytesXY(image, p.source, (x-p.x)*p.dx * image.width,
-                                                 (y-p.y)*p.dy * image.height);
+        // Y runs downward. The included bottom edge lands at v=1 and repeats row zero.
+        const float u = (x-p.left)*p.dx;
+        const float v = y == p.bottom ? 0.f : (y-p.top)*p.dy;
+        const auto source = rgba8::sampleBytesXY(image, p.source, u*image.width, v*image.height);
         const auto lit = shade(source, (2*x-image.width)/image.height, 2*y/image.height-1, strength);
         result = mixColor(result, lit, lit[3] / 255);
       }
