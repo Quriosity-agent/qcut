@@ -39,15 +39,14 @@ inline void tileBox(Scene& scene, Pixels a, Vec pos, Vec dx, Vec dy, Vec dz, flo
   add(dz * -1, dx * -1, dy);
 }
 
-inline float tunnelPath(double t) {
+inline double tunnelPath(double t) {
   if (t < .45) return t * t * t / (.45 * .45);
   const double d = (1 - t) / .55;
   return 1 - .55 * d * d * d * d;
 }
 
-inline Scene tunnel(Pixels a, Pixels b, double ms) {
-  Scene scene({0, 0, 10}, Composite::Premultiplied, 255, false, 1200);
-  constexpr float nearZ = 10 - .1f;
+template <typename Place>
+inline void tunnelTiles(double ms, Place place) {
   struct Tile {
     int x, y;
     double delay;
@@ -64,38 +63,117 @@ inline Scene tunnel(Pixels a, Pixels b, double ms) {
   for (int layer = 1; layer >= 0; --layer) {
     for (int i = 0; i < 100; ++i) {
       auto& tile = tiles[i];
-      tile.z = layer == 0 ? -5 + 21 * tunnelPath(ranked(ms, tile.delay, 1000, i + 100))
-                          : -200 + 175 * tunnelPath(ranked(ms, tile.delay + 600, 500, i));
+      // Each cell registers the outgoing tween first, then the incoming one.
+      const int index = 2 * (tile.x * 10 + tile.y) + layer;
+      const double t = scriptTween(ms, tile.delay + 600 * layer, layer ? 500 : 1000,
+                                   layer ? i : i + 100, index);
+      tile.z = layer ? -200 + 175 * tunnelPath(t) : -5 + 21 * tunnelPath(t);
     }
     auto order = tiles;
     std::stable_sort(order.begin(), order.end(),
                      [](const Tile& p, const Tile& q) { return p.z < q.z; });
     for (const auto& [x, y, delay, z] : order) {
-      const Vec pos{x - 4.5f, y - 4.5f, z};
-      const Vec sx = X * .5f, sy = Y * .5f, sz = Z * (layer ? 25 : 5);
-      tileBox(scene, layer ? b : a, pos, sx, sy, sz, .1f, x, 9 - y, 1, nearZ);
+      place(x, y, Vec{x - 4.5f, y - 4.5f, z}, layer);
     }
   }
+}
+
+inline Scene tunnel(Pixels a, Pixels b, double ms) {
+  Scene scene({0, 0, 10}, Composite::Premultiplied, 255, false, 1200);
+  // Keep both reconstructed endpoints inside the near plane after float rounding.
+  const float nearZ = std::nextafter(10 - .1f, 0.f);
+  tunnelTiles(ms, [&](int x, int y, Vec pos, int layer) {
+    tileBox(scene, layer ? b : a, pos, X * .5f, Y * .5f, Z * (layer ? 25 : 5), .1f, x, 9 - y,
+            1, nearZ);
+  });
   return scene;
 }
 
-inline Scene panelSlice(Pixels a, double ms) {
-  const float tilt = sine(ranked(ms, 200, 400, 4)) - sine(phaseAt(ms, 1400, 400));
-  const float pitch = -pi * .5f * tilt;
-  const float wave = sine(ranked(ms, 600, 800, 3));
-  const Vec target{0, 0, 2.5f * tilt};
-  Scene scene({5 * tilt, 5 * tilt, 10 + .5f * tilt}, Composite::Premultiplied, 255, false, 384);
+#ifdef QCUT_METAL_BOX
+inline auto tunnelBoxes(double ms) {
+  const depth::BoxView view{{0, 0, 10}};
+  std::array<depth::BoxInstance, 200> boxes;
+  int index = 0;
+  tunnelTiles(ms, [&](int x, int y, Vec pos, int layer) {
+    auto& box = boxes[index++];
+    box = view.project(pos, {X, Y, Z * (layer ? 50 : 10)});
+    box.uv = {x / 10.f, y / 10.f, .1f, .1f};
+    box.amount = layer;
+  });
+  return boxes;
+}
+#endif
+
+struct PanelLayout {
+  Vec eye, target;
+  float pitch;
+  double wave;
+};
+
+inline PanelLayout panelLayout(double ms) {
+  const auto ease = [](double t) { return .5 - .5 * std::cos(std::numbers::pi * t); };
+  const double tilt = ease(ranked(ms, 200, 400, 4)) - ease(phaseAt(ms, 1400, 400));
+  return {{float(5 * tilt), float(5 * tilt), float(10 + 3 * tilt)},
+          {0, 0, float(2.5 * tilt)}, float(-std::numbers::pi * .5 * tilt),
+          ease(ranked(ms, 600, 800, 3))};
+}
+
+template <typename Place>
+inline void panelTiles(const PanelLayout& layout, Place place) {
   for (int col = 0; col < 8; ++col) {
-    const float t = std::clamp((wave - .08f * col) / .44f, 0.f, 1.f);
-    const float z = 5 * std::sin(2 * pi * t);
+    const double t = std::clamp((layout.wave - .08 * col) / .44, 0., 1.);
+    const float z = t == 1 ? 0 : 5 * std::sin(2 * std::numbers::pi * t);
     for (int row = 0; row < 8; ++row) {
       const Vec center{1.25f * (col - 3.5f), 1.25f * (3.5f - row), z};
-      tileBox(scene, a, center.pitch(pitch) - target, X * .625f, Y.pitch(pitch) * .625f,
-              Z.pitch(pitch) * .01f, .125f, col, row, wave);
+      place(col, row, center.pitch(layout.pitch));
     }
   }
+}
+
+inline Scene panelSlice(Pixels a, double ms) {
+  const auto layout = panelLayout(ms);
+  Scene scene(layout.eye - layout.target, Composite::Premultiplied, 255, false, 384);
+  panelTiles(layout, [&](int col, int row, Vec center) {
+    tileBox(scene, a, center - layout.target, X * .625f, Y.pitch(layout.pitch) * .625f,
+            Z.pitch(layout.pitch) * .01f, .125f, col, row, layout.wave);
+  });
   return scene;
 }
+
+#ifdef QCUT_METAL_BOX
+inline auto panelBoxes(double ms) {
+  const auto layout = panelLayout(ms);
+  auto view = depth::OrbitCamera{}.aim(layout.eye - layout.target);
+  view.eye = layout.eye;
+  std::array<depth::BoxInstance, 64> boxes;
+  int index = 0;
+  const depth::Axes axes{X * 1.25f, Y.pitch(layout.pitch) * 1.25f, Z.pitch(layout.pitch) * .02f};
+  panelTiles(layout, [&](int col, int row, Vec center) {
+    auto& box = boxes[index++];
+    box = view.project(center, axes);
+    box.uv = {col * .125f, (7 - row) * .125f, .125f, .125f};
+    box.amount = layout.wave;
+  });
+  return boxes;
+}
+
+inline auto springBoxes(double ms) {
+  const auto layout = springLayout(ms);
+  const auto view = depth::OrbitCamera{}.aim(layout.eye);
+  std::array<depth::BoxInstance, 10> boxes;
+  for (int i = 0; i < 5; ++i) {
+    auto& back = boxes[i];
+    back = view.project({6.f * i - 12, 0, -20}, {X * 6, Y * 30, Z * .02f});
+    back.uv = {i / 5.f, 0, .2f, 1};
+    back.amount = 0;
+    auto& front = boxes[i + 5];
+    front = view.project({2.f * i - 4, layout.heights[i], 0}, {X * 2, Y * 10, Z * .02f});
+    front.uv = back.uv;
+    front.amount = 1;
+  }
+  return boxes;
+}
+#endif
 
 inline std::array<Vec, 3> rebuildEyes(double ms) {
   const auto lift = [](double h) {
