@@ -102,7 +102,7 @@ export function installedMediaIds() {
 // Both preview caches also store built-in effects with unchanged package hashes.
 const hostPreviewVersions = new Map([
 	["window-surround", "projected-panels-v1"],
-	["camera-crane", "snapped-mix-v1"],
+	["camera-crane", "projected-sampling-v3"],
 	["camera-orbit", "snapped-mix-v1"],
 	["spiral-push", "precise-angle-v1"],
 	["dissolve", "normalized-dissolve-v1"],
@@ -121,8 +121,8 @@ const hostPreviewVersions = new Map([
 	["camera-collapse", "grid-depth-v1"],
 	["camera-voxel", "grid-depth-v1"],
 	["camera-saw-glitch", "face-coverage-v2"],
-	["camera-roll", "script-clock-v2"],
-	["camera-tunnel", "projected-tiles-v2"],
+	["camera-roll", "projected-sampling-v3"],
+	["camera-tunnel", "tunnel-clock-v3"],
 	["camera-flash-fall", "script-clock-v2"],
 	["camera-poly-cube", "prism-light-v3"],
 	["camera-panel-slice", "projected-tiles-v2"],
@@ -130,12 +130,12 @@ const hostPreviewVersions = new Map([
 	["camera-screen-spin", "scatter-layout-v2"],
 	["camera-tile-rise", "scatter-layout-v2"],
 	["camera-ripple", "displacement-noise-v1"],
-	["camera-pivot", "snapped-mix-v1"],
+	["camera-pivot", "projected-sampling-v3"],
 	["camera-blinds", "snapped-mix-v1"],
 	["camera-slices", "snapped-mix-v1"],
 	["camera-fly", "snapped-mix-v1"],
 	["camera-steps", "snapped-mix-v1"],
-	["camera-blocks", "snapped-mix-v1"],
+	["camera-blocks", "projected-sampling-v3"],
 	["camera-spring", "projected-tiles-v2"],
 	["camera-photo-flip", "script-clock-v2"],
 	["camera-film-drop", "script-clock-v2"],
@@ -260,15 +260,17 @@ for (const id of [
 
 for (const id of [
 	"seq-box-zoom",
-	"seq-convergence",
 	"seq-freeze-panels",
-	"seq-gold-dust",
 	"seq-hologram",
 	"seq-peel",
 	"seq-spring-flare",
 	"seq-thermal",
 ]) {
 	mediaPreviewVersions.set(id, "filtered-sequence-v2");
+}
+
+for (const id of ["seq-convergence", "seq-gold-dust"]) {
+	mediaPreviewVersions.set(id, "sequence-clock-v3");
 }
 
 for (const id of ["ae-window-drift", "ae-window-stack", "ae-curtain-grid"]) {
