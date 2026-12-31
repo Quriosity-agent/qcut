@@ -98,6 +98,7 @@ import type {
 	ClaudeUndoRedoResponse,
 } from "../claude/handlers/claude-transaction-handler.js";
 import { navigationTimeouts } from "../claude/utils/navigation-timeout.js";
+import { audioMixTimeouts } from "../claude/utils/audio-mix-timeout.js";
 import type { ClaudeConsoleEntry } from "../claude/handlers/claude-console-handler.js";
 import type {
 	AgentPointerResult,
@@ -389,11 +390,7 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 			requestFromMain(
 				"audio-mix-operation",
 				{ request },
-				// Main waits up to an hour for a mix render (a job, not a request).
-				request.action === "measure-loudness" ||
-					request.action === "render-stems"
-					? { timeoutMs: 3_605_000 }
-					: {}
+				{ timeoutMs: audioMixTimeouts(request).utility }
 			) as Promise<ClaudeAudioMixResponse>,
 		/** Starts a transactional timeline mutation. */
 		beginTransaction: (request) =>
@@ -894,9 +891,14 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	// ==========================================================================
 	router.post("/api/claude/project/create", async (req) => {
 		const name = req.body?.name as string | undefined;
+		const budgets = navigationTimeouts({ timeoutMs: req.body?.timeoutMs });
 		return await withTimeout(
-			requestFromMain("project:create", { name: name || "New Project" }),
-			10_000,
+			requestFromMain(
+				"project:create",
+				{ name: name || "New Project", timeoutMs: budgets.renderer },
+				{ timeoutMs: budgets.utility }
+			),
+			budgets.utility,
 			"Create project timed out"
 		);
 	});
