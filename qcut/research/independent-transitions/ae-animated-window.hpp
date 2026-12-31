@@ -128,7 +128,8 @@ struct AnimatedWindow {
     height.read(archive, 0, 32);
     degrees.read(archive, -36000, 36000, true);
     radius.read(archive, 0, 256);
-    feather.read(archive, 0, 256);
+    const bool offsetFeather = inner && halfOpen;
+    feather.read(archive, 0, 256, false, AnimatedValue::Spatial::None, offsetFeather);
     for (auto* channel : {&opacity, &left, &top, &right, &bottom}) channel->read(archive, 0, 1);
     if (inner && anchorX == .5f && anchorY == .5f && !path && !parentPath && !parentScale &&
         !mirror && !tilt && !localPadding && !halfOpen)
@@ -146,10 +147,29 @@ struct AnimatedWindow {
       center = straightWindowCenter(cx, cy);
   }
 
+  Point<2> originAt(double t) const {
+    if (center) return center->at(t).value();
+    const Point<2> origin{cx.value(t), cy.value(t)};
+    if (!halfOpen || inner || cx.animated() == cy.animated()) return origin;
+    // The half-open cards use a 1280-unit square composition. Even a stationary
+    // spatial segment goes through the exporter's distance solver, which can
+    // extrapolate past its last knot and nudge a pixel-centred edge.
+    for (const auto& key : (cx.animated() ? cx : cy).segments()) {
+      if (t < key.start || t >= key.end || key.hold || key.from != key.to) continue;
+      constexpr double units = 1280;
+      Point<2> p{origin[0] * units, origin[1] * units};
+      p[cy.animated() ? 1 : 0] = key.from[0] * units;
+      const MotionPath<2, true> path(p, p, p, p);
+      const auto point = path.sample(key.easing.sample((t - key.start) / (key.end - key.start)));
+      return {point[0] / units, point[1] / units};
+    }
+    return origin;
+  }
+
   template <typename Real>
   WindowPlacement<Real> placement(const Sampler& size, double t, Real angle, float alpha,
                                   bool backing) const {
-    const auto origin = center ? center->at(t).value() : Point<2>{cx.value(t), cy.value(t)};
+    const auto origin = originAt(t);
     WindowPlacement<Real> pose{Real(origin[0]), Real(origin[1]), Real(width.value(t)),
                                Real(height.value(t)), angle, radius.at(t), feather.at(t),
                                alpha, inner, mirror};
