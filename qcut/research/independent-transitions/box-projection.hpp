@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include "perspective.hpp"
@@ -14,6 +15,14 @@ struct BoxInstance {
   float dispersion = 0, grain = 0, rotateFloorTriangle = 0;
 };
 static_assert(sizeof(BoxInstance) == 96);
+
+template <std::size_t Count>
+void sortBackToFront(std::array<BoxInstance, Count>& boxes) {
+  // Equal depths keep creation order across the entire scene, before batching.
+  std::stable_sort(boxes.begin(), boxes.end(), [](const auto& a, const auto& b) {
+    return a.clip[3][3] > b.clip[3][3];
+  });
+}
 
 struct Axes {
   Vec x = X, y = Y, z = Z;
