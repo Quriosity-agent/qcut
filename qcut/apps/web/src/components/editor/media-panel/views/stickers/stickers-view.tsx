@@ -22,6 +22,8 @@ import {
 } from "./components/local-sticker-reference-panel";
 import { buildPrivateStickerCategoryViews } from "./components/private-sticker-category-views";
 import { StickerCatalogGrid } from "./components/sticker-catalog-grid";
+import { StickerReleaseGallery } from "./components/sticker-release-gallery";
+import { StickerReleaseSidebar } from "./components/sticker-release-sidebar";
 import { StickerShapeLibrary } from "./components/sticker-shape-library";
 import {
 	StickerSidebar,
@@ -236,6 +238,12 @@ export function StickersView() {
 								}
 							: null
 					}
+					releaseGallery={
+						<StickerReleaseSidebar
+							isActive={mode === "release-gallery"}
+							onOpen={() => selectMode({ mode: "release-gallery" })}
+						/>
+					}
 					selectedCategory={selectedCategory}
 					onSelectCategory={selectCategory}
 					onSelectMode={selectMode}
@@ -276,6 +284,8 @@ export function StickersView() {
 						<AIStickerGenerator onAddGeneratedSticker={handleStickerUpload} />
 					) : mode === "shapes" ? (
 						<StickerShapeLibrary onSelect={handleLocalReferenceSelect} />
+					) : mode === "release-gallery" ? (
+						<StickerReleaseGallery onSelect={handleLocalReferenceSelect} />
 					) : mode === "reference-lab" ? (
 						<LocalStickerReferencePanel
 							catalog={localStickerCatalog.catalog}

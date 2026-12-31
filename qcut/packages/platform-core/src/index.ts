@@ -100,6 +100,15 @@ export type {
 	LocalStickerLabWarning,
 	LocalStickerLabDiscovery,
 	LocalStickerLabReadResult,
+	StickerLabReleaseErrorCode,
+	StickerLabReleaseResult,
+	StickerLabReleaseCategory,
+	StickerLabReleaseGallery,
+	StickerLabReleaseItem,
+	StickerLabReleaseFile,
+	StickerLabReleaseSelection,
+	StickerLabReleaseProgress,
+	StickerLabReleaseAPI,
 	PlatformStickerLabAPI,
 } from "./types/sticker-lab-api.js";
 

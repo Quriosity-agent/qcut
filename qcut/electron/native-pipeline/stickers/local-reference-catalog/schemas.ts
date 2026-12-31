@@ -3,13 +3,13 @@ import { MAX_LOCAL_REFERENCE_ASSET_BYTES } from "./limits.js";
 import { localStickerMediaTimeToTicks } from "./media-time.js";
 
 const RESOURCE_ID_PATTERN = /^\d+$/;
-const SHA256_PATTERN = /^[a-f0-9]{64}$/;
+export const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 const URL_SCHEME_PATTERN = /(?:https?|s3|gs|file):\/\//i;
 const URL_FIELD_PATTERN = /(?:^|[_-])(?:url|uri)(?:$|[_-])/i;
 const RUNTIME_RESOURCE_PREFIX = "$resource:";
 const RUNTIME_PRIMARY_SOURCE = "$primary";
 
-const sourceKindSchema = z.enum([
+export const sourceKindSchema = z.enum([
 	"static-image",
 	"atlas-animation",
 	"png-sequence",
@@ -31,12 +31,12 @@ const animatedPlaybackSchema = z
 	})
 	.strict();
 
-const playbackSchema = z.discriminatedUnion("kind", [
+export const playbackSchema = z.discriminatedUnion("kind", [
 	staticPlaybackSchema,
 	animatedPlaybackSchema,
 ]);
 
-const fileNameSchema = z
+export const fileNameSchema = z
 	.string()
 	.trim()
 	.min(1)
@@ -45,7 +45,7 @@ const fileNameSchema = z
 		message: "fileName must not contain path separators",
 	});
 
-const runtimeResourceNameSchema = z
+export const runtimeResourceNameSchema = z
 	.string()
 	.trim()
 	.min(1)
@@ -67,7 +67,10 @@ const runtimeResourceNameSchema = z
 		message: "resourceName must not use a reserved runtime source",
 	});
 
-const runtimeResourceMimeTypeSchema = z.enum(["image/png", "video/webm"]);
+export const runtimeResourceMimeTypeSchema = z.enum([
+	"image/png",
+	"video/webm",
+]);
 
 const runtimeRepeatSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("infinite") }).strict(),
@@ -474,7 +477,7 @@ type LocalStickerRuntimeDescriptor = Exclude<
 	{ kind: "direct-gif" }
 >;
 
-const localRuntimeDescriptorSchema = runtimeDescriptorSchema.refine(
+export const localRuntimeDescriptorSchema = runtimeDescriptorSchema.refine(
 	(descriptor): descriptor is LocalStickerRuntimeDescriptor =>
 		descriptor.kind !== "direct-gif",
 	{
@@ -531,7 +534,7 @@ function descriptorSourceRequirements({
 	}
 }
 
-function validateRuntimePackage({
+export function validateRuntimePackage({
 	context,
 	fileName,
 	mimeType,
@@ -541,7 +544,13 @@ function validateRuntimePackage({
 	context: z.RefinementCtx;
 	fileName: string;
 	mimeType: "image/gif" | "image/png";
-	runtimePackage: z.infer<typeof localRuntimePackageSchema>;
+	runtimePackage: {
+		descriptor: LocalStickerRuntimeDescriptor;
+		resources: Pick<
+			z.infer<typeof localRuntimeResourceSchema>,
+			"mimeType" | "resourceName"
+		>[];
+	};
 	sourceKind: z.infer<typeof sourceKindSchema>;
 }): void {
 	if (

@@ -268,20 +268,36 @@ export async function discoverLocalStickerReferenceCatalogs(): Promise<LocalStic
 	}
 }
 
+/** The limits every internal reference carries, wherever it was loaded from. */
+export function restrictedReferenceMetadata({
+	batchId,
+	checksumSha256,
+	itemId,
+}: Pick<
+	StickerReferenceUsageMetadata,
+	"batchId" | "checksumSha256" | "itemId"
+>): StickerReferenceUsageMetadata {
+	return {
+		referenceOnly: true,
+		usage: "internal-reference-only",
+		redistribution: "prohibited",
+		batchId,
+		itemId,
+		checksumSha256,
+	};
+}
+
 export function buildStickerReferenceUsageMetadata({
 	reference,
 }: {
 	reference: StickerLabReference;
 }): StickerReferenceUsageMetadata | null {
 	if (isLocalBridgeStickerReference(reference)) {
-		return {
-			referenceOnly: true,
-			usage: "internal-reference-only",
-			redistribution: "prohibited",
+		return restrictedReferenceMetadata({
 			batchId: reference.asset.batchId,
 			itemId: reference.id,
 			checksumSha256: reference.asset.checksumSha256,
-		};
+		});
 	}
 	if (!("asset" in reference) || reference.asset.kind !== "supabase-storage") {
 		return null;
@@ -290,14 +306,11 @@ export function buildStickerReferenceUsageMetadata({
 		reference.asset.objectKey
 	);
 	if (!privateBatchMatch?.[1]) return null;
-	return {
-		referenceOnly: true,
-		usage: "internal-reference-only",
-		redistribution: "prohibited",
+	return restrictedReferenceMetadata({
 		batchId: privateBatchMatch[1],
 		itemId: reference.id,
 		checksumSha256: reference.asset.checksumSha256,
-	};
+	});
 }
 
 /** Any reference whose artwork lives in the private Supabase bucket. */
@@ -324,7 +337,8 @@ export const PRIVATE_REFERENCE_PROVENANCE: RemoteStickerProvenance = {
 		"Captured Jianying sticker previews for allow-listed internal parity reference",
 };
 
-function ownedFile({
+/** Copies the bytes, so the file does not share a buffer with its source. */
+export function ownedFile({
 	bytes,
 	fileName,
 	mimeType,

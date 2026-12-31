@@ -9,7 +9,7 @@ import {
 	Sparkles,
 	type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
 	STICKER_CATEGORIES,
 	type StickerCategoryId,
@@ -23,6 +23,7 @@ export type StickerPanelMode =
 	| "library"
 	| "reference-lab"
 	| "recent"
+	| "release-gallery"
 	| "shapes"
 	| "store";
 
@@ -43,6 +44,8 @@ interface StickerSidebarProps {
 	mode: StickerPanelMode;
 	/** Lab navigation model; null hides both lab sections (not configured). */
 	referenceLab: StickerLabSidebarProps | null;
+	/** Internal gallery section, above the library so it needs no scrolling. */
+	releaseGallery?: ReactNode;
 	selectedCategory: StickerCategoryId;
 	onSelectCategory: ({ category }: { category: StickerCategoryId }) => void;
 	onSelectMode: ({ mode }: { mode: StickerPanelMode }) => void;
@@ -55,7 +58,7 @@ const AUXILIARY_MODE_ITEMS = [
 
 const AI_MODE_ITEM = { id: "ai", label: "AI生成", icon: Sparkles } as const;
 
-function navigationButtonClass({ active }: { active: boolean }): string {
+export function navigationButtonClass({ active }: { active: boolean }): string {
 	return cn(
 		"flex h-8 w-full items-center gap-2 rounded px-2 text-left text-[11px] transition-colors",
 		active
@@ -272,6 +275,7 @@ function LabSection({
 export function StickerSidebar({
 	mode,
 	referenceLab,
+	releaseGallery,
 	selectedCategory,
 	onSelectCategory,
 	onSelectMode,
@@ -304,6 +308,7 @@ export function StickerSidebar({
 					/>
 				))}
 			</div>
+			{releaseGallery}
 
 			<div className="py-2">
 				<button

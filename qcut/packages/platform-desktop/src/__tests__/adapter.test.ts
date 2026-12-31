@@ -92,4 +92,56 @@ describe("desktop Sticker Lab adapter", () => {
 			resourceName,
 		});
 	});
+
+	it("passes the release gallery through the preload API", async () => {
+		const opened = { ok: true, value: { categories: [], itemCount: 0 } };
+		const items = { ok: true, value: [] };
+		const failed = { ok: false, code: "interrupted" };
+		const unsubscribe = vi.fn();
+		const preload = {
+			isConfigured: vi.fn().mockResolvedValue(true),
+			open: vi.fn().mockResolvedValue(opened),
+			listItems: vi.fn().mockResolvedValue(items),
+			download: vi.fn().mockResolvedValue(failed),
+			onProgress: vi.fn(() => unsubscribe),
+		};
+		Object.defineProperty(window, "electronAPI", {
+			configurable: true,
+			value: { stickerLab: { release: preload } },
+		});
+		const { release } = createDesktopAdapter().stickerLab;
+		if (!release) throw new Error("Missing Sticker Lab release adapter");
+		const onProgress = vi.fn();
+
+		await expect(release.isConfigured()).resolves.toBe(true);
+		await expect(release.open()).resolves.toBe(opened);
+		await expect(
+			release.listItems({ categoryId: "test-shapes" })
+		).resolves.toBe(items);
+		await expect(release.download({ itemId: "123" })).resolves.toBe(failed);
+		expect(release.onProgress(onProgress)).toBe(unsubscribe);
+
+		expect(preload.open).toHaveBeenCalledOnce();
+		expect(preload.listItems).toHaveBeenCalledWith({
+			categoryId: "test-shapes",
+		});
+		expect(preload.download).toHaveBeenCalledWith({ itemId: "123" });
+		expect(preload.onProgress).toHaveBeenCalledWith(onProgress);
+	});
+
+	it("reports no release gallery when the preload does not offer one", async () => {
+		Object.defineProperty(window, "electronAPI", {
+			configurable: true,
+			value: {
+				stickerLab: {
+					discoverLocalReferences: vi.fn(),
+					readLocalReference: vi.fn(),
+				},
+			},
+		});
+
+		await expect(
+			createDesktopAdapter().stickerLab.release?.isConfigured()
+		).resolves.toBe(false);
+	});
 });

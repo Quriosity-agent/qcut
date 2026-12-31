@@ -24,6 +24,7 @@ import { registerReleaseNotesHandlers } from "./release-notes-handlers.js";
 import { registerWallpaperHandlers } from "./wallpaper-handlers.js";
 import { registerAppMaintenanceHandlers } from "./app-maintenance-handlers.js";
 import { registerStickerLabHandlers } from "./sticker-lab-handlers.js";
+import { registerStickerLabReleaseHandlers } from "./sticker-lab-release-handlers.js";
 import { registerQcutAudioRuntimeHandlers } from "./qcut-audio-runtime-handlers.js";
 import { registerPlanarTrackingStorageHandlers } from "./planar-tracking-storage-handlers.js";
 import { registerJianyingCoverHandlers } from "./jianying-cover-handlers.js";
@@ -44,6 +45,7 @@ export function registerMainIpcHandlers(deps: MainIpcDeps): void {
 	registerWallpaperHandlers();
 	registerAppMaintenanceHandlers();
 	registerStickerLabHandlers();
+	registerStickerLabReleaseHandlers();
 	registerQcutAudioRuntimeHandlers();
 	registerPlanarTrackingStorageHandlers();
 	registerJianyingCoverHandlers(deps);
