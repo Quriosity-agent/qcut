@@ -1,3 +1,4 @@
+import { bindCameraLayout } from "./camera-layout.js";
 import path from "node:path";
 import { getFFmpegPath } from "../../ffmpeg/paths.js";
 import { validateFilterLabMediaFiles } from "../cli/filter-lab-media-command.js";
@@ -16,6 +17,7 @@ import {
 } from "./transition-media.js";
 
 interface IndependentRenderRequest {
+	layoutSeed?: number;
 	presetId?: string;
 	inputA: string;
 	inputB: string;
@@ -55,6 +57,10 @@ export async function renderIndependentTransition({
 	});
 	if (!preset)
 		throw new Error(`Unknown independent transition: ${request.presetId}`);
+	const hostPreset = bindCameraLayout({
+		preset,
+		layoutSeed: request.layoutSeed,
+	});
 	if (path.extname(outputPath).toLowerCase() !== ".mp4") {
 		throw new Error("Use an .mp4 output for independent transitions.");
 	}
@@ -124,7 +130,7 @@ export async function renderIndependentTransition({
 				outputPath: encoded,
 				source: {
 					kind: "pair",
-					preset,
+					preset: hostPreset,
 					frames,
 					inputA: decoder({ inputPath: inputA }),
 					inputB: decoder({ inputPath: inputB }),
@@ -151,6 +157,9 @@ export async function renderIndependentTransition({
 	return {
 		backend: "independent",
 		presetId: preset.id,
+		...(request.layoutSeed === undefined
+			? {}
+			: { layoutSeed: request.layoutSeed }),
 		compiled,
 		audio: false,
 		outputPath,
