@@ -26,9 +26,14 @@ describe("editor project readiness", () => {
 		});
 
 		expect(result.opened).toBe(true);
-		expect(post).toHaveBeenCalledWith("/api/claude/navigator/open", {
-			projectId: "promo",
-		});
+		expect(post).toHaveBeenCalledWith(
+			"/api/claude/navigator/open",
+			{
+				projectId: "promo",
+				timeoutMs: 200,
+			},
+			{ timeout: 10200 }
+		);
 		expect(get).toHaveBeenCalledWith("/api/claude/media/promo");
 		expect(get).toHaveBeenCalledWith("/api/claude/timeline/promo");
 	});
