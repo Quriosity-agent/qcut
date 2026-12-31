@@ -31,6 +31,10 @@ import {
 	probeVideoFile,
 } from "./ffmpeg/utils";
 
+import {
+	canCopyPicture,
+	copyFallbackAudio,
+} from "./ffmpeg/copy-compatibility.js";
 import { buildFFmpegArgs } from "./ffmpeg-args-builder.js";
 import { prepareAssFontsDirectory } from "./claude/handlers/claude-export-handler/ass-fonts-dir.js";
 import { handleWordFilterCut } from "./ffmpeg-export-word-filter.js";
@@ -196,6 +200,24 @@ export function setupExportHandler(tempManager: TempManager): void {
 					`[FFmpeg] Audio stream probe unavailable; retaining input: ${unverifiedPath}`
 				);
 			}
+			const copySources = options.videoSources ?? [];
+			if (effectiveUseDirectCopy && copySources.length === 0) {
+				throw new Error("Direct copy requires at least one video source");
+			}
+			const probes = effectiveUseDirectCopy
+				? await Promise.all(copySources.map(({ path }) => probeVideoFile(path)))
+				: [];
+			const copyMismatch =
+				effectiveUseDirectCopy &&
+				!canCopyPicture({ probes, width, height, fps });
+			const normalize =
+				options.optimizationStrategy === "video-normalization" || copyMismatch;
+			const normalizedAudio =
+				copyMismatch &&
+				options.includeEmbeddedAudio !== false &&
+				audioFiles.length === 0
+					? copyFallbackAudio({ sources: copySources, probes })
+					: audioFiles;
 			const validatedOptions = { ...options, audioFiles };
 			// RIFE has to finish before the graph is built: each "neural" source is
 			// swapped for a lossless intermediate covering exactly its read window.
@@ -271,6 +293,7 @@ export function setupExportHandler(tempManager: TempManager): void {
 						assFontsDirectory,
 						textRasterLayers,
 						useDirectCopy: effectiveUseDirectCopy,
+						includeEmbeddedAudio: options.includeEmbeddedAudio,
 						videoSources,
 						videoTransitions: options.videoTransitions,
 						stickerFilterChain,
@@ -283,12 +306,6 @@ export function setupExportHandler(tempManager: TempManager): void {
 						trimEnd: options.trimEnd,
 						backgroundColor: options.backgroundColor,
 					});
-
-				// Mode 1.5 builds its own args; defer until after Mode 1.5 branch when needed
-				let args: string[] | null =
-					options.optimizationStrategy === "video-normalization"
-						? null
-						: buildArgs();
 
 				// Use async IIFE to handle validation properly
 				(async () => {
@@ -309,7 +326,7 @@ export function setupExportHandler(tempManager: TempManager): void {
 					// =============================================================================
 					// MODE 1.5: Video Normalization with FFmpeg Padding
 					// =============================================================================
-					if (options.optimizationStrategy === "video-normalization") {
+					if (normalize) {
 						await handleMode1_5(
 							validatedOptions,
 							ffmpegPath,
@@ -318,7 +335,7 @@ export function setupExportHandler(tempManager: TempManager): void {
 							width,
 							height,
 							fps,
-							audioFiles,
+							normalizedAudio,
 							event,
 							resolve,
 							reject
@@ -341,64 +358,7 @@ export function setupExportHandler(tempManager: TempManager): void {
 						return;
 					}
 
-					// Continue with existing mode validations (Mode 1, 2)
-					if (effectiveUseDirectCopy) {
-						// MODE 1: Direct copy - validate video sources
-						if (!options.videoSources || options.videoSources.length === 0) {
-							reject(
-								new Error(
-									"Direct copy mode requested but no video sources provided."
-								)
-							);
-							return;
-						}
-
-						// Validate each video source file exists
-						for (const video of options.videoSources) {
-							if (!fs.existsSync(video.path)) {
-								reject(new Error(`Video source not found: ${video.path}`));
-								return;
-							}
-						}
-
-						// Validate codec compatibility for concat (only if multiple videos)
-						if (options.videoSources.length > 1) {
-							try {
-								const probeResults = await Promise.all(
-									options.videoSources.map((video: VideoSource) =>
-										probeVideoFile(video.path)
-									)
-								);
-
-								const reference = probeResults[0];
-								for (let i = 1; i < probeResults.length; i++) {
-									const current = probeResults[i];
-
-									if (
-										reference.codec !== current.codec ||
-										reference.width !== current.width ||
-										reference.height !== current.height ||
-										reference.pix_fmt !== current.pix_fmt ||
-										reference.fps !== current.fps
-									) {
-										reject(
-											new Error(
-												"Video codec mismatch detected - direct copy requires identical encoding."
-											)
-										);
-										return;
-									}
-								}
-							} catch (probeError: any) {
-								reject(
-									new Error(
-										`Failed to validate video compatibility: ${probeError.message}`
-									)
-								);
-								return;
-							}
-						}
-					} else if (options.useVideoInput && options.videoInputPath) {
+					if (options.useVideoInput && options.videoInputPath) {
 						// MODE 2: Direct video input with filters
 						console.log(
 							"⚡ [MODE 2 VALIDATION] Validating video input file..."
@@ -418,10 +378,7 @@ export function setupExportHandler(tempManager: TempManager): void {
 						);
 					}
 
-					// Build args if we haven't built yet (Mode 1 or Mode 2)
-					if (!args) {
-						args = buildArgs();
-					}
+					const args = buildArgs();
 
 					// Ensure output directory exists
 					const outputDirPath: string = path.dirname(outputFile);
