@@ -3,6 +3,7 @@
 #include "ae-archive.hpp"
 #include "sequence-convergence-motion.hpp"
 #include "ae-layers.hpp"
+#include "ae-fxaa.hpp"
 #include "ae-transform.hpp"
 #include "sequence-color-cube.hpp"
 #include "sequence-light-blur.hpp"
@@ -398,7 +399,7 @@ class Convergence {
         return sequence::sample(image, b, {u, v});
       });
     }
-    sequenceLightPass<4096>(image, out, [&](float x, float y, std::size_t i) {
+    sequenceLightPass<4096>(image, field_, [&](float x, float y, std::size_t i) {
       const float u = x / image.width, v = y / image.height;
       auto c = readColor(next_, i);
       if (fill > 0 && c[3] < 255) {
@@ -414,6 +415,7 @@ class Convergence {
       c[3] = 255;
       return c;
     });
+    ae::fxaa<720, 1280>(image, field_, out);
   }
 };
 }  // namespace qcut::transitions
