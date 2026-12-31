@@ -90,9 +90,20 @@ void screens() {
   assert(!renderer.renderScreens(image, red, blue, out, {}));
 }
 
+void filmEdges() {
+  const Sampler size(320, 105);
+  std::vector<std::uint8_t> edge(size.width);
+  assert(ae::projectedFilmEdge(size, 1280, 421, edge));
+  assert(edge[0] && edge[29] && !edge[30] && !edge[31] && edge[32]);
+  assert(edge[93] && !edge[94] && !edge[95] && !edge[96]);
+  assert(!ae::projectedFilmEdge(Sampler(320, 106), 1280, 421, edge));
+  assert(!ae::projectedFilmEdge(size, 1280, 421, {}));
+}
+
 int main() {
   if (!MTLCreateSystemDefaultDevice()) return 77;
   // Opaque native reference at 90%. Allow isolated rounding differences, not missing scanlines.
+  filmEdges();
   screens();
   check(640, 360, 133307, 8);
   check(1080, 1920, 1195987, 20);
