@@ -505,7 +505,10 @@ export interface ProjectSettings {
 
 export interface ProjectStats {
 	totalDuration: number;
+	/** Placements on the timeline, including repeated uses of the same source. */
 	mediaCount: { video: number; audio: number; image: number };
+	libraryMediaCount?: ProjectStats["mediaCount"];
+	subtitleCount?: number;
 	trackCount: number;
 	elementCount: number;
 	lastModified: number;
