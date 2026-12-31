@@ -3,6 +3,7 @@
 
 #include "camera-scatter-stream.hpp"
 #include "camera-puzzle.hpp"
+#include "box-projection.hpp"
 
 namespace qcut::transitions::camera {
 
@@ -55,26 +56,33 @@ inline auto risingTiles(double ms, std::uint32_t seed) {
   return tiles;
 }
 
+inline auto tileRiseProjection(const RisingTile& tile) {
+  const depth::BoxView view{{0, 0, 18.5f}};
+  const float s = tile.size;
+  // Apply the group's translation before the view matrix to retain depth rounding.
+  return view.project(tile.center - Z, {X * s, Y * s, Z * s});
+}
+
 inline Scene tileRise(Pixels a, double ms, std::uint32_t seed = ScatterStream::defaultSeed) {
   Scene scene({0, 0, 19.5f}, Composite::Replace, 255, false, 216);
   scene.useSnappedFilteredMix();
+  scene.useRasterDepth();
   for (const auto& tile : risingTiles(ms, seed)) {
     const float s = tile.size * .5f;
-    tileBox(scene, a, tile.center, X * s, Y * s, Z * s, 1.f / 6, tile.col, tile.row, tile.blend);
+    const auto box = tileRiseProjection(tile);
+    scene.box(a, tile.center, X * s, Y * s, Z * s, 1.f / 6, tile.col / 6.f, tile.blend,
+              1.f / 6, tile.row / 6.f, &box.clip);
   }
   return scene;
 }
 
 #ifdef QCUT_METAL_BOX
 inline auto tileRiseBoxes(double ms, std::uint32_t seed = ScatterStream::defaultSeed) {
-  const depth::BoxView view{{0, 0, 18.5f}};
   std::array<depth::BoxInstance, 36> boxes;
   int index = 0;
   for (const auto& tile : risingTiles(ms, seed)) {
     auto& box = boxes[index++];
-    const float s = tile.size;
-    // Apply the group's translation before the view matrix to retain depth rounding.
-    box = view.project(tile.center - Z, {X * s, Y * s, Z * s});
+    box = tileRiseProjection(tile);
     box.uv = {tile.col / 6.f, (5 - tile.row) / 6.f, 1.f / 6, 1.f / 6};
     box.amount = tile.blend;
   }
