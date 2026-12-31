@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2026.12.31.2] - 2026-12-31
+
+### Added
+
+- Browse sticker thumbnails in Sticker Lab with authorized access. Select a sticker to download its files, verify them and reuse the cached copy on later visits.
+
+### Improved
+
+- The editor and CLI can reuse a portrait worker between compatible effects after resetting its tracking state. Face tracking now reports startup and frame processing separately.
+- Sticker Lab discards pending imports when access is lost and announces download progress to screen readers.
+
 ## [2026.12.31.1] - 2026-12-30
 
 ### Fixed
