@@ -637,6 +637,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			"gif-quality": { type: "string" },
 			"profile-path": { type: "string" },
 			"no-sequential-decode": { type: "boolean", default: false },
+			"reuse-render": { type: "boolean", default: false },
 			"peak-correction": { type: "string" },
 			"exclude-tracks": { type: "string" },
 			"keep-temp": { type: "boolean", default: false },
@@ -1446,6 +1447,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			? { "profile-path": values["profile-path"] as string }
 			: {}),
 		...(values["no-sequential-decode"] ? { "no-sequential-decode": true } : {}),
+		...(values["reuse-render"] ? { "reuse-render": true } : {}),
 		...(values["peak-correction"]
 			? { "peak-correction": values["peak-correction"] as string }
 			: {}),
