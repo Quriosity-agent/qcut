@@ -97,11 +97,7 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
       u = pose.anchorX + px * sx;
       v = pose.anchorY + py * sy;
     } else if (pose.localPadding) {
-      // These quads expand before the model transform, relative to their own diagonal.
-      constexpr float pad = (10.000009f - 10.f) / 20.f;
-      const Real anchor = u <= v ? -4.5 : 5.5;
-      u -= pad * (u - anchor);
-      v -= pad * (v + anchor - 1);
+      undoLocalPadding(u, v);
     } else if ((pose.degrees != 0 || pose.expanded) && det != 0) {
       // Invert the expanded plane around the fixed vertex opposite the diagonal.
       const Real anchor = u <= v ? -4.5 : 5.5;
