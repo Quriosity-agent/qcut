@@ -89,6 +89,24 @@ void verifyGridTrack(int frames, double duration, Layout layout) {
 
 void transforms() {
   using namespace qcut::transitions::camera;
+  for (const auto seed : {0U, 27U, 2026U, 0xffffffffU}) {
+    const auto middle = tileRiseBoxes(1000, seed);
+    const auto end = tileRiseBoxes(2000, seed);
+    std::array<bool, 36> covered{};
+    const auto repeated = tileRiseBoxes(1000, seed);
+    for (std::size_t i = 0; i < middle.size(); ++i) {
+      assert(middle[i].clip == repeated[i].clip);
+      assert(middle[i].uv == repeated[i].uv);
+      assert(middle[i].amount == repeated[i].amount);
+      if (i) assert(middle[i - 1].clip[3][3] >= middle[i].clip[3][3]);
+      const int x = std::lround(end[i].uv[0] * 6), y = std::lround(end[i].uv[1] * 6);
+      assert(x >= 0 && x < 6 && y >= 0 && y < 6);
+      assert(!covered[6 * y + x]);
+      covered[6 * y + x] = true;
+      assert(end[i].clip[3][3] == 19.5f);
+      assert(end[i].amount == 1);
+    }
+  }
   assert(depth::pagePhase(310, 0, 1400) < depth::pagePhase(310, 1, 1400));
   assert(depth::pagePhase(311, 0, 1400) > depth::pagePhase(311, 1, 1400));
   const auto pages = depth::unfoldBoxes(750);
@@ -152,11 +170,52 @@ void verifyGPU() {
   const Sampler image(129, 73);
   auto a = ramp(129, 73, false), b = ramp(129, 73, true);
   Bytes direct(a.size()), actual(a.size());
+  {
+    const auto defaults = camera::rebuildLens(1100);
+    assert(defaults.taps == 10 && defaults.highlight == 1);
+    const auto lens = camera::collageBoxLens(1100);
+    assert(lens.taps == 12 && lens.highlight == .35f && lens.radius == 9.5f);
+    assert(camera::collageBoxLens(1111).strength == 0);
+    // Round the uniform before the shader gain. Fusing both steps moves red by one ULP.
+    assert(camera::collageBoxLens(1000).redX == 0x1.709e84p-7f);
+
+    camera::CollageTrack poses(48);
+    CameraEffect collage(129, 73, "camera-space-collage", 48);
+    for (double p : {.5, .25, .5}) {
+      const double ms = std::round(p * 1e6) * .002;
+      const auto tiles = camera::collageBoxes(poses.at(p), ms, 27);
+      const auto settings = camera::collageBoxLens(ms);
+      assert(raster.render(image, a, b, direct, tiles, BoxRaster::Material::Tiles, settings));
+      collage.render(a, b, actual, p);
+      assert(actual == direct);
+      if (p != .5) continue;
+      auto other = settings;
+      other.taps = defaults.taps;
+      assert(raster.render(image, a, b, direct, tiles, BoxRaster::Material::Tiles, other));
+      assert(actual != direct);
+      other = settings;
+      other.highlight = defaults.highlight;
+      assert(raster.render(image, a, b, direct, tiles, BoxRaster::Material::Tiles, other));
+      assert(actual != direct);
+    }
+  }
+
+  {
+    camera::ScreenSpinTrack poses(48);
+    CameraEffect spin(129, 73, "camera-screen-spin", 48, 0);
+    for (double p : {.5, .125, .75, .5}) {
+      const auto panels = camera::screenSpinPlanes(poses.at(p), std::round(p * 1e6) * .0025, 0);
+      assert(raster.render(image, a, b, direct, panels, BoxRaster::Material::Planes));
+      spin.render(a, b, actual, p);
+      assert(actual == direct);
+    }
+  }
   assert(!raster.render(image, a, b, direct, {}, BoxRaster::Material::Tiles));
   std::array<BoxInstance, 43> tooMany;
   assert(!raster.render(image, a, b, direct, tooMany, BoxRaster::Material::Tiles));
 
   CameraEffect mosaic(129, 73, "camera-rebuild", 48);
+  CameraEffect rising(129, 73, "camera-tile-rise", 48, 2026);
   DepthEffect pages(129, 73, "book-unfold");
   CameraEffect glass(129, 73, "camera-glass-flip", 48);
   CameraEffect collapse(129, 73, "camera-collapse", 48), voxel(129, 73, "camera-voxel", 48);
@@ -184,6 +243,10 @@ void verifyGPU() {
     if (p == .5) assert(actual[3] == 255);
 
     const auto tick = std::round(p * 1e6);
+    const auto tiles = camera::tileRiseBoxes(tick * .002, 2026);
+    assert(raster.render(image, a, b, direct, tiles, BoxRaster::Material::Tiles));
+    rising.render(a, b, actual, p);
+    assert(actual == direct);
     const auto pile = camera::collapseBoxes(fall.at(p), tick * .0018);
     assert(raster.render(image, a, b, direct, pile, BoxRaster::Material::Collapse));
     collapse.render(a, b, actual, p);
@@ -208,6 +271,8 @@ int main() {
   CameraEffect mosaic(129, 73, "camera-rebuild", 48);
   DepthEffect unfold(129, 73, "book-unfold");
   frames(mosaic);
+  CameraEffect rising(129, 73, "camera-tile-rise", 48, 2026);
+  frames(rising);
   frames(unfold);
   CameraEffect glass(129, 73, "camera-glass-flip", 48);
   frames(glass);
@@ -216,7 +281,7 @@ int main() {
   frames(voxel);
 #if defined(FAKE_GPU)
   // Endpoints and frames with translucent input never reach the opaque pipeline.
-  assert(depth::attempts == 15);
+  assert(depth::attempts == 18);
 #endif
 }
 """
@@ -241,7 +306,7 @@ class BoxRasterTests(unittest.TestCase):
             if metal and run.returncode == 77:
                 self.skipTest("Shared Metal textures unavailable")
             run.check_returncode()
-            self.assertEqual(len(run.stdout), 10 * 129 * 73 * 4)
+            self.assertEqual(len(run.stdout), 12 * 129 * 73 * 4)
             return run.stdout
 
     def test_clocks_seek_and_failed_gpu(self):
