@@ -162,6 +162,7 @@ import {
 	requestMoyinStatus,
 	requestMoyinExport,
 } from "../claude/handlers/claude-moyin-handler.js";
+import type { PreviewFrameTarget } from "../types/preview-frame-target.js";
 import { captureScreenshot } from "../claude/handlers/claude-screenshot-handler.js";
 import {
 	requestCreateProject,
@@ -1060,8 +1061,15 @@ async function handleWindowRequest({
 		}
 
 		case "screenshot:capture": {
-			const req = data as { fileName?: string; windowId?: number };
-			return captureScreenshot(windowFor(req), { fileName: req.fileName });
+			const req = data as {
+				fileName?: string;
+				windowId?: number;
+				preview?: PreviewFrameTarget;
+			};
+			return captureScreenshot(windowFor(req), {
+				fileName: req.fileName,
+				preview: req.preview,
+			});
 		}
 
 		case "switch-panel": {
