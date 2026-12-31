@@ -498,7 +498,12 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 			f(
 				"--layout-draws",
 				"string",
-				"Replay independent camera layout draws instead of --seed. Comma-separated values in [0,1). Use 96 for screen-spin, 102 for tile-rise, all comparison and depth draws for space-collage, or two per interior frame for flash-fall."
+				"Replay independent camera layout draws instead of --seed. Comma-separated values in [0,1). Use 96 for screen-spin, 102 for tile-rise, all comparison and depth draws for space-collage, or one per active flash or motion callback for flash-fall (two per interior frame without delays)."
+			),
+			f(
+				"--tween-clock",
+				"string",
+				"Replay independent tween registration times as increasing zero-based index:elapsed-ms pairs. Use indices 0–6 for ring-pulse, 0–5 for stagger-pan, 0–4 for camera-flash-fall, 0–2 for camera-screen-spin or 0–199 for camera-tunnel. Flash fall and screen spin also accept a seed or recorded draws."
 			),
 			f(
 				"--tunnel-clock",
