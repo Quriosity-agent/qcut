@@ -28,7 +28,10 @@ import { timelineRequiresRendererColorKeyframeExport } from "../../types/color-k
 import { clipSettingsRendererReasons } from "../../types/clip-settings-export-policy.js";
 import { mediaOverlayRendererReason } from "../../types/media-overlay-export-policy.js";
 import { assertProjectIsOpen } from "./claude-http-project-scope.js";
-import { answerBatchImport } from "./claude-http-batch-import-editor.js";
+import {
+	answerBatchImport,
+	remainingImportWaitMs,
+} from "./claude-http-batch-import-editor.js";
 import {
 	captionStyleWarnings,
 	normalizeCaptionStyleInput,
@@ -1255,18 +1258,14 @@ export function registerSharedRoutes(
 		await assertProjectIsOpen({ accessor, projectId: req.params.projectId });
 		if (!Array.isArray(req.body?.items))
 			throw new HttpError(400, "Missing 'items' array in request body");
-		const startedAt = Date.now();
+		const copyStartedAt = Date.now();
 		const copied = await batchImportMedia(req.params.projectId, req.body.items);
-		// The editor loads what was copied before this answers, so an
-		// add-element right after finds the media, and each file comes back
-		// with its length, size and rate; the copy's time counts against the
-		// same wait.
 		const result = await answerBatchImport({
 			accessor,
 			projectId: req.params.projectId,
 			results: copied,
 			probe: withImportedMediaProbes,
-			startedAt,
+			waitMs: remainingImportWaitMs({ copyStartedAt }),
 		});
 		logOperation({
 			stage: 1,
