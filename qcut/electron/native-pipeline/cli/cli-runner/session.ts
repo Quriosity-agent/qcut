@@ -24,6 +24,7 @@
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { parseLayoutSeed } from "../../transitions/camera-seed.js";
+import { parseTunnelClock } from "../../transitions/tunnel-clock.js";
 import type { CLIRunOptions, CLIResult, ProgressFn } from "./types.js";
 import type { CLIPipelineRunner } from "./runner.js";
 import {
@@ -309,6 +310,7 @@ function parseSessionArgs({
 			"output-dir": { type: "string", short: "o" },
 			engine: { type: "string" },
 			preset: { type: "string" },
+			"tunnel-clock": { type: "string" },
 			seed: { type: "string" },
 			"input-a": { type: "string" },
 			"input-b": { type: "string" },
@@ -456,6 +458,8 @@ function parseSessionArgs({
 		if (typeof values.preset === "string") result.preset = values.preset;
 		if (command === "transition-render" && values.seed !== undefined)
 			result.seed = parseLayoutSeed({ value: values.seed });
+		if (command === "transition-render" && values["tunnel-clock"] !== undefined)
+			result.tunnelClock = parseTunnelClock({ value: values["tunnel-clock"] });
 		if (typeof values["input-a"] === "string")
 			result.inputA = values["input-a"];
 		if (typeof values["input-b"] === "string")
