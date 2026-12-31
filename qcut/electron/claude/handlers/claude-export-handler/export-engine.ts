@@ -63,6 +63,7 @@ import type {
 	VideoSource,
 	VideoTransition,
 } from "../../../ffmpeg/types.js";
+import { videoFitBox } from "../../../ffmpeg/video-fit-box.js";
 import { buildVideoFitFilter } from "../../../ffmpeg/video-fit-filter.js";
 import { buildDurationPreservingFrameInterpolationFilter } from "../../../ffmpeg/frame-interpolation-filter.js";
 import { resolveNeuralInterpolationSegment } from "./export-neural-segment.js";
@@ -1167,10 +1168,16 @@ export function buildExportSegmentScaleFilter({
 	segment: ExportSegment;
 	settings: Pick<ResolvedExportSettings, "width" | "height" | "fps">;
 }): string {
-	const fit = `${buildVideoFitFilter({
+	const fitBox = videoFitBox({
 		fitMode: segment.fitMode,
+		rotation: segment.transform?.rotationDegrees,
 		width: settings.width,
 		height: settings.height,
+	});
+	const fit = `${buildVideoFitFilter({
+		fitMode: segment.fitMode,
+		width: fitBox.width,
+		height: fitBox.height,
 	})},setsar=1`;
 	const frameInterpolationFilter =
 		buildDurationPreservingFrameInterpolationFilter({
@@ -1196,6 +1203,7 @@ export function buildExportSegmentScaleFilter({
 		segment.transform === undefined
 			? ""
 			: buildSegmentTransformFilter({
+					fitBox,
 					transform: segment.transform,
 					width: settings.width,
 					height: settings.height,
