@@ -107,6 +107,7 @@ describe("editor:project:create with settings", () => {
 			},
 		});
 		expect(patch).toHaveBeenCalledWith("/api/claude/project/p-new/settings", {
+			name: "Door",
 			width: 1280,
 			height: 720,
 			fps: 24,
