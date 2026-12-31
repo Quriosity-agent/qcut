@@ -1,5 +1,6 @@
 #pragma once
 
+#include "camera-clock.hpp"
 #include "camera-collage.hpp"
 #include "camera-tile-rise.hpp"
 #include "orbit-camera.hpp"
@@ -18,8 +19,8 @@ struct SpinCamera {
   double t;
 };
 
-inline SpinCamera spinCamera(double ms) {
-  const double t = spinEase(phaseAt(ms - .001, 0, 2500));
+inline SpinCamera spinCamera(double ms, const TweenClock& clock = {}) {
+  const double t = spinEase(clock.phase(ms, 0, 2500, 1, 0));
   const double theta = t * std::numbers::pi * .5;
   return {{float(15 * std::sin(theta)), 0, float(15 * std::cos(theta))}, t};
 }
@@ -33,9 +34,9 @@ inline depth::Axes spinAxes(double pitch, double yaw, double roll) {
 }
 
 template <typename Place>
-inline void spinPanels(double ms, ScatterStream stream, Place place) {
-  // The three tweens start one microsecond apart. Round only at the scene graph boundary.
-  const double s = spinEase(phaseAt(ms - .002, 0, 1250)) - spinEase(phaseAt(ms - .003, 1250, 1250));
+inline void spinPanels(double ms, ScatterStream stream, Place place, const TweenClock& clock = {}) {
+  const double s = ms <= 1260 ? spinEase(clock.phase(ms, 0, 1250, 2, 1))
+                              : 1 - spinEase(clock.phase(ms, 1250, 1250, 0, 2));
   constexpr double pi = std::numbers::pi;
   const Vec normals[] = {Z, X, Z * -1, X * -1, Y, Y * -1};
   const depth::Axes groups[] = {{}, spinAxes(0, -pi * .5, 0), spinAxes(0, pi, 0),
@@ -58,24 +59,36 @@ inline void spinPanels(double ms, ScatterStream stream, Place place) {
   }
 }
 
-inline depth::BoxView screenSpinView(depth::OrbitCamera& camera, double p) {
-  const auto [eye, t] = spinCamera(std::round(p * 1e6) * .0025);
+inline depth::BoxView screenSpinView(depth::OrbitCamera& camera, double p,
+                                     const TweenClock& clock = {}) {
+  const auto [eye, t] = spinCamera(std::round(p * 1e6) * .0025, clock);
   // The look-at target is reflected through the float eye before the direction is formed.
   const Vec reflected{float(2. * eye.x - 5 * t), 0, float(2. * eye.z - 5 * (1 - t))};
   const auto view = camera.aim(reflected - eye, depth::RotationPath::ScriptYaw);
   return {eye, view.axes};
 }
 
-using ScreenSpinTrack = depth::OrbitTrack<screenSpinView>;
+class ScreenSpinTrack {
+  depth::OrbitHistory history_;
+
+ public:
+  explicit ScreenSpinTrack(std::size_t intervals) : history_(intervals) {}
+  depth::BoxView at(double p, const TweenClock& clock = {}) {
+    return history_.at(p, [&](depth::OrbitCamera& camera, double t) {
+      return screenSpinView(camera, t, clock);
+    });
+  }
+};
 
 inline Scene screenSpin(Pixels a, Pixels b, double ms,
                          const ScatterStream& layout = ScatterStream::defaultSeed,
-                         std::optional<depth::BoxView> view = std::nullopt) {
+                         std::optional<depth::BoxView> view = std::nullopt,
+                         const TweenClock& clock = {}) {
   if (!view) {
     depth::OrbitCamera camera;
-    view = screenSpinView(camera, ms / 2500);
+    view = screenSpinView(camera, ms / 2500, clock);
   }
-  const auto [eye, t] = spinCamera(ms);
+  const auto [eye, t] = spinCamera(ms, clock);
   const Vec target{float(5 * t), 0, float(5 * (1 - t))};
   Scene scene(eye - target, Composite::Replace, 255);
   scene.useSnappedFilteredMix();
@@ -84,12 +97,13 @@ inline Scene screenSpin(Pixels a, Pixels b, double ms,
     const auto plane = view->project(point, {dx * 5, dy * 5, {}});
     scene.add(mirror ? b : a, point - target, dx * 2.5f, dy * 2.5f, mirror ? -.5f : .5f,
               mirror ? 1 - col * .5f : col * .5f, 1, true, .5f, row * .5f, {&plane.clip});
-  });
+  }, clock);
   return scene;
 }
 
 #ifdef QCUT_METAL_BOX
-inline auto screenSpinPlanes(const depth::BoxView& view, double ms, const ScatterStream& layout) {
+inline auto screenSpinPlanes(const depth::BoxView& view, double ms, const ScatterStream& layout,
+                             const TweenClock& clock = {}) {
   std::array<depth::BoxInstance, 24> planes;
   int index = 0;
   spinPanels(ms, layout, [&](Vec point, Vec dx, Vec dy, int col, int row, bool mirror) {
@@ -97,7 +111,7 @@ inline auto screenSpinPlanes(const depth::BoxView& view, double ms, const Scatte
     plane = view.project(point, {dx * 5, dy * 5, {}});
     plane.uv = {mirror ? 1 - col * .5f : col * .5f, (1 - row) * .5f, mirror ? -.5f : .5f, .5f};
     plane.amount = mirror ? 1 : 0;
-  });
+  }, clock);
   return planes;
 }
 #endif
