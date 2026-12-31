@@ -13,9 +13,8 @@ struct RisingTile {
   float size, blend;
 };
 
-inline auto risingTiles(double ms, std::uint32_t seed) {
+inline auto risingTiles(double ms, ScatterStream stream) {
   constexpr int count = 36;
-  ScatterStream stream(seed);
   int order[count];
   const auto ring = [](int cell) {
     const int x = 2 * (cell % 6) - 5, y = 2 * (cell / 6) - 5;
@@ -63,11 +62,11 @@ inline auto tileRiseProjection(const RisingTile& tile) {
   return view.project(tile.center - Z, {X * s, Y * s, Z * s});
 }
 
-inline Scene tileRise(Pixels a, double ms, std::uint32_t seed = ScatterStream::defaultSeed) {
+inline Scene tileRise(Pixels a, double ms, const ScatterStream& layout = ScatterStream::defaultSeed) {
   Scene scene({0, 0, 19.5f}, Composite::Replace, 255, false, 216);
   scene.useSnappedFilteredMix();
   scene.useRasterDepth();
-  for (const auto& tile : risingTiles(ms, seed)) {
+  for (const auto& tile : risingTiles(ms, layout)) {
     const float s = tile.size * .5f;
     const auto box = tileRiseProjection(tile);
     scene.box(a, tile.center, X * s, Y * s, Z * s, 1.f / 6, tile.col / 6.f, tile.blend,
@@ -77,10 +76,10 @@ inline Scene tileRise(Pixels a, double ms, std::uint32_t seed = ScatterStream::d
 }
 
 #ifdef QCUT_METAL_BOX
-inline auto tileRiseBoxes(double ms, std::uint32_t seed = ScatterStream::defaultSeed) {
+inline auto tileRiseBoxes(double ms, const ScatterStream& layout = ScatterStream::defaultSeed) {
   std::array<depth::BoxInstance, 36> boxes;
   int index = 0;
-  for (const auto& tile : risingTiles(ms, seed)) {
+  for (const auto& tile : risingTiles(ms, layout)) {
     auto& box = boxes[index++];
     box = tileRiseProjection(tile);
     box.uv = {tile.col / 6.f, (5 - tile.row) / 6.f, 1.f / 6, 1.f / 6};
