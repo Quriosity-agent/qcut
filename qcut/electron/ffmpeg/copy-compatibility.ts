@@ -28,6 +28,10 @@ export function canCopyPicture({
 				!probe.rotation &&
 				probe.codec === first.codec &&
 				probe.pix_fmt === first.pix_fmt &&
+				probe.sourceColor?.space === first.sourceColor?.space &&
+				probe.sourceColor?.range === first.sourceColor?.range &&
+				probe.sourceColor?.primaries === first.sourceColor?.primaries &&
+				probe.sourceColor?.transfer === first.sourceColor?.transfer &&
 				probe.timeBase === first.timeBase &&
 				probe.hasAudio === first.hasAudio &&
 				matchesRate({ rate: probe.fps, fps }) &&
