@@ -52,13 +52,23 @@ export const EXPORT_START_HTTP_TIMEOUT_MS =
 export const MEDIA_RENAME_CLIENT_TIMEOUT_MS = 115_000;
 export const MEDIA_REFRESH_CLIENT_TIMEOUT_MS = 125_000;
 
+// Copying camera originals to an external drive can take minutes before
+// the editor and metadata probe can even begin.
+export const MEDIA_IMPORT_BATCH = 20;
+export const MEDIA_IMPORT_HTTP_TIMEOUT_MS =
+	60_000 + MEDIA_IMPORT_BATCH * 20_000;
+export const MEDIA_IMPORT_CLIENT_TIMEOUT_MS =
+	MEDIA_IMPORT_HTTP_TIMEOUT_MS + UTILITY_BRIDGE_MARGIN_MS;
+const MEDIA_IMPORT_ROUTE_PATTERN =
+	/^\/api\/claude\/media\/[^/]+\/batch-import$/;
+
 const MEDIA_RENAME_ROUTE_PATTERN =
 	/^\/api\/claude\/media\/[^/]+\/[^/]+\/rename$/;
 const MEDIA_REFRESH_ROUTE_PATTERN = /^\/api\/claude\/media\/[^/]+\/refresh$/;
 const EXPORT_START_ROUTE_PATTERN = /^\/api\/claude\/export\/[^/]+\/start$/;
 
 /**
- * The time one HTTP request needs when it is for a rename, a refresh or an
+ * The time one HTTP request needs for a batch import, rename, refresh or
  * export start; nothing for any other route. A server gives the request at
  * least this.
  */
@@ -67,6 +77,8 @@ export function mediaRouteHttpTimeoutMs({
 }: {
 	path: string;
 }): number | undefined {
+	if (MEDIA_IMPORT_ROUTE_PATTERN.test(path))
+		return MEDIA_IMPORT_HTTP_TIMEOUT_MS;
 	if (MEDIA_REFRESH_ROUTE_PATTERN.test(path)) {
 		return MEDIA_REFRESH_HTTP_TIMEOUT_MS;
 	}
