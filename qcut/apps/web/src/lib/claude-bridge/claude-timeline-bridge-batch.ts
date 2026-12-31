@@ -176,9 +176,17 @@ export function setupBatchHandlers({
 					return;
 				}
 
-				// Sync media from disk so newly-imported files are discoverable
-				await syncProjectMediaIfNeeded({ projectId });
-				assertTimelineProjectActive({ projectId });
+				// A rescan may take longer than the write deadline on external disks.
+				const needsMediaSync = elements.some(
+					(element) =>
+						sharedUtils.normalizeClaudeElementType({ type: element?.type }) ===
+							"media" &&
+						!sharedUtils.resolveMediaIdForBatchElement({ element })
+				);
+				if (needsMediaSync) {
+					await syncProjectMediaIfNeeded({ projectId });
+					assertTimelineProjectActive({ projectId });
+				}
 
 				const timelineStore = useTimelineStore.getState();
 				const tracksById = new Map(
