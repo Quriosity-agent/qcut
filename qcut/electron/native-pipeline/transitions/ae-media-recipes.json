@@ -11538,7 +11538,6 @@
 		"id": "ae-liquid",
 		"resourceId": "7538635503805959486",
 		"packageHash": "4f3d7423079853528cb5b026ec8badc2",
-		"trim": 1e-5,
 		"seconds": 1.24,
 		"graph": [
 			{
