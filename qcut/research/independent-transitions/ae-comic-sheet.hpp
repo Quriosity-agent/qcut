@@ -1,37 +1,24 @@
 #pragma once
 #include "ae-blend.hpp"
 #include "ae-card-projection.hpp"
+#include "ae-corner-pin.hpp"
 #include "ae-drop-shadow.hpp"
 #include "ae-halftone.hpp"
 #include "ae-keyframes.hpp"
 
 namespace qcut::transitions::ae {
 class ComicSheet {
-  struct Quad {
-    UV a, b, c, d;
-    bool includeBoundary;
-    bool contains(UV p) const {
-      const auto side = [&](UV first, UV next) {
-        const float u = (p.u - first.u) * (next.v - first.v);
-        const float v = (p.v - first.v) * (next.u - first.u);
-        return includeBoundary ? u >= v : u > v;
-      };
-      return side(a, b) && side(b, c) && side(c, d) && side(d, a);
-    }
-  };
   static constexpr float rim = 1.f / 96, edge = 1 - rim;
-  // Coordinates start at the lower left. The lower-right matte includes its rim
-  // when the border falls exactly on a pixel center.
-  static constexpr std::array<Quad, 6> panels{
-      {{{.519380355f, .393866022f}, {edge, .337432615f}, {edge, rim}, {.478280115f, rim}, true},
-       {{rim, .463799699f}, {.504901663f, .396425152f}, {.462780945f, rim}, {rim, rim}, false},
-       {{rim, edge}, {.522118783f, edge}, {.462480442f, .414571651f}, {rim, .475264827f}, false},
-       {{.537824392f, edge}, {edge, edge}, {edge, .715284467f}, {.500458233f, .645734334f}, false},
-       {{.766683666f, .668969099f}, {edge, .699848262f}, {edge, .349381502f}, {.748979433f, .378832881f}, false},
+  inline static const std::array<CornerPin, 6> panels{
+      {{{.519380355f, .393866022f}, {edge, .337432615f}, {edge, rim}, {.478280115f, rim}},
+       {{rim, .463799699f}, {.504901663f, .396425152f}, {.462780945f, rim}, {rim, rim}},
+       {{rim, edge}, {.522118783f, edge}, {.462480442f, .414571651f}, {rim, .475264827f}},
+       {{.537824392f, edge}, {edge, edge}, {edge, .715284467f}, {.500458233f, .645734334f}},
+       {{.766683666f, .668969099f}, {edge, .699848262f}, {edge, .349381502f}, {.748979433f, .378832881f}},
        {{.499686186f, .631759302f},
         {.752360042f, .667062108f},
         {.734742435f, .379779196f},
-        {.47595427f, .412016042f}, false}}};
+        {.47595427f, .412016042f}}}};
   static constexpr std::array<Color, 6> ink{{{255, 198, 44, 255},
                                              {255, 56, 75, 255},
                                              {27, 124, 255, 255},
@@ -40,6 +27,7 @@ class ComicSheet {
                                              {52, 255, 71, 255}}};
   using Buffer = std::vector<std::uint8_t>;
   Buffer left_, right_, sheet_, work_, mask_, labels_, shadows_;
+  std::vector<float> dotRadius_;
   size_t width_ = 0, height_ = 0;
   bool closing_ = false;
 
@@ -52,17 +40,19 @@ class ComicSheet {
   }
 
   static float curve(double time, double start, double end, float from, float to, double v1 = 0,
-                     double v2 = 1) {
+                     double v2 = 1, double x1 = 1. / 3, double x2 = 2. / 3) {
     if (time <= start) return from;
     if (time >= end) return to;
     return std::lerp(from, to,
-                     float(Easing{1. / 3, v1, 2. / 3, v2}.sample(phase(time, start, end))));
+                     float(Easing{x1, v1, x2, v2}.sample(phase(time, start, end))));
   }
 
   static float openMask(double t) {
     if (t < 4) return curve(t, 0, 4, 3, 2.32, 0, .43529412);
     if (t < 5) return curve(t, 4, 5, 2.32, 2.003, .30283911, .67449468);
-    if (t < 7) return curve(t, 5, 7, 2.003, 1.43, .36015771, .69982548);
+    // Rounding the authored X handles to thirds changes the exact midpoint branch.
+    if (t < 7)
+      return curve(t, 5, 7, 2.003, 1.43, .360157715, .69982548, .333333334, .666666667);
     return curve(t, 7, 10, 1.43, 1, .6, 1);
   }
   static float closeMask(double t) {
@@ -105,20 +95,60 @@ class ComicSheet {
             a - b - 25.668666939 * (b - c)};
   }
 
+  void screen(const Sampler& s) {
+    constexpr float frequency = 199, degrees = -30;
+    dotRadius_.resize(s.width * s.height);
+#ifdef QCUT_METAL_AE_WINDOW
+    // The inset and the backing sheet use opposite framebuffer origins. The
+    // interpolated phase precedes a hard threshold, so a single ULP can flip a dot.
+    std::vector<float> inset(dotRadius_.size());
+    if (projectedDotRadius(s, frequency, degrees, true, dotRadius_) &&
+        projectedDotRadius(s, frequency, degrees, false, inset)) {
+      for (size_t i = 0; i < labels_.size(); ++i)
+        if (labels_[i] == 5) dotRadius_[i] = inset[i];
+      return;
+    }
+#endif
+    const DotScreen dots(frequency, degrees);
+    parallelRows<16384, 4096>(s, [&](size_t begin, size_t end) {
+      for (size_t y = begin; y < end; ++y)
+        for (size_t x = 0; x < s.width; ++x)
+          dotRadius_[y * s.width + x] = dots.radius(s, x + .5f, y + .5f);
+    });
+  }
+
+  void labelPanels(const Sampler& s) {
+    labels_.resize(s.width * s.height);
+#ifdef QCUT_METAL_AE_WINDOW
+    if (projectedPanelLabels(s, panels, labels_)) return;
+#endif
+    const double dx = CornerPin::step(s.width), dy = CornerPin::step(s.height);
+    parallelRows<16384, 4096>(s, [&](size_t begin, size_t end) {
+      for (size_t y = begin; y < end; ++y) {
+        const float v = (s.height - y - .5) * dy;
+        for (size_t x = 0; x < s.width; ++x) {
+          const UV p{float((x + .5) * dx), v};
+          size_t j = 0;
+          while (j < panels.size() && !panels[j].contains(p)) ++j;
+          labels_[y * s.width + x] = static_cast<uint8_t>(j);
+        }
+      }
+    });
+  }
+
   void layout(const Sampler& s, bool closing) {
     // The hard mattes and both short shadows stay in the paper's local space.
     if (width_ == s.width && height_ == s.height && closing_ == closing) return;
     const size_t area = s.width * s.height;
     for (auto* p : {&left_, &right_, &sheet_, &mask_}) p->resize(area * 4);
-    labels_.resize(area);
     shadows_.resize(area);
     work_.resize(area * 4);
-    parallelPass(s, sheet_, [&](float x, float y, size_t i) {
-      // Subtract in pixel space so opposite edges agree at half-pixel ties.
-      const UV p{x / s.width, (s.height - y) / s.height};
-      size_t j = 0;
-      while (j < panels.size() && !panels[j].contains(p)) ++j;
-      labels_[i / 4] = static_cast<uint8_t>(j);
+    if (width_ != s.width || height_ != s.height) {
+      labelPanels(s);
+      screen(s);
+    }
+    parallelPass(s, sheet_, [&](float, float, size_t i) {
+      const unsigned j = labels_[i / 4];
       storeColor(mask_, i, {0, 0, 0, j == (closing ? 3 : 1) ? 255.f : 0.f});
       return Color{0, 0, 0, j < panels.size() ? 255.f : 0.f};
     });
@@ -133,15 +163,19 @@ class ComicSheet {
 
   void compose(const Sampler& s, Pixels a, Pixels b, double t) {
     layout(s, t >= 50);
-    comicDots(s, a, left_, work_, 199, -30, 0, true, .5, true);
-    comicDots(s, b, right_, work_, 199, -30, 0, true, .5, true);
-    parallelPass(s, sheet_, [&](float, float, size_t i) {
+    const auto reduced = dotReduction(s, .5f);
+    reduceForDots(s, a, reduced, left_, true);
+    reduceForDots(s, b, reduced, right_, true);
+    parallelPass(s, sheet_, [&](float x, float y, size_t i) {
       const unsigned j = labels_[i / 4];
       if (j == panels.size()) return Color{0, 0, 0, float(shadows_[i / 4])};
       const auto& layer = j == 1 || j == 2 || j == 4 ? left_ : right_;
-      const float a = layer[i + 3];
-      if (!layer[i]) return Color{0, 0, 0, a};
-      return Color{ink[j][0] * a / 255, ink[j][1] * a / 255, ink[j][2] * a / 255, a};
+      const auto sample = reduced.sampleXY(layer, x * reduced.width / s.width,
+                                            y * reduced.height / s.height);
+      const float alpha = std::nearbyint(sample[3]);
+      // Unpremultiply before the dot product. Zero-width smoothstep leaves exact ties black.
+      if (dotLuma(sample) + dotRadius_[i / 4] <= .9f) return Color{0, 0, 0, alpha};
+      return Color{ink[j][0] * alpha / 255, ink[j][1] * alpha / 255, ink[j][2] * alpha / 255, alpha};
     });
   }
 
