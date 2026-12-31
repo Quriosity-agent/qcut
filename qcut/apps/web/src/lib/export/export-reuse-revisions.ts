@@ -16,7 +16,7 @@ interface Inputs {
 	projectId: string;
 	tracks: TimelineTrack[];
 	mediaItems: MediaItem[];
-	settings: ExportSettings;
+	settings?: ExportSettings;
 	projectCanvas?: { width: number; height: number };
 	audioMix?: ProjectAudioMixSettings;
 	totalDuration: number;
@@ -108,10 +108,12 @@ export async function buildReuseRevisions({
 	const sources = new Map(mediaItems.map((item) => [item.id, item]));
 	const clips = collectBrowserAudioExportClips({ tracks, mediaItems });
 	const ids = new Set(clips.map((clip) => clip.mediaItem.id));
-	for (const track of tracks)
-		for (const element of track.elements) {
-			if (element.type === "media" && !element.hidden) ids.add(element.mediaId);
-		}
+	if (settings)
+		for (const track of tracks)
+			for (const element of track.elements) {
+				if (element.type === "media" && !element.hidden)
+					ids.add(element.mediaId);
+			}
 	const revisions = await Promise.all(
 		[...ids].map((id) => {
 			const item = sources.get(id);
@@ -155,7 +157,7 @@ export async function buildReuseRevisions({
 			]),
 		],
 	});
-	if (!canReusePicture({ tracks })) return { audioKey };
+	if (!settings || !canReusePicture({ tracks })) return { audioKey };
 	const dimensions = [
 		settings.width,
 		settings.height,
