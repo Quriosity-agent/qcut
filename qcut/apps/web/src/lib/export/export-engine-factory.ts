@@ -350,7 +350,11 @@ export class ExportEngineFactory {
 				reason: "unsupported-format",
 			});
 		}
-		if (requiresStickerRuntimeExport || requiresRestrictedLocalMp4Engine) {
+		if (
+			settings.range ||
+			requiresStickerRuntimeExport ||
+			requiresRestrictedLocalMp4Engine
+		) {
 			selectedEngineType = ExportEngineType.MUXER;
 		}
 		if (
@@ -558,7 +562,7 @@ export class ExportEngineFactory {
 						totalDuration
 					);
 				} catch (error) {
-					if (standardMp4) {
+					if (standardMp4 || settings.range) {
 						throw new Error(
 							"Standard MP4 encoder could not initialize; export stopped to preserve timeline timing and audio.",
 							{ cause: error }
