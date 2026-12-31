@@ -493,7 +493,12 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 			f(
 				"--seed",
 				"number",
-				"Replay a 32-bit layout seed for independent camera-screen-spin, camera-tile-rise or camera-space-collage"
+				"Replay a 32-bit layout seed for independent camera-screen-spin, camera-tile-rise, camera-space-collage or camera-flash-fall"
+			),
+			f(
+				"--layout-draws",
+				"string",
+				"Replay independent camera layout draws instead of --seed. Comma-separated values in [0,1). Use 96 for screen-spin, 102 for tile-rise, all comparison and depth draws for space-collage, or two per interior frame for flash-fall."
 			),
 			f(
 				"--tunnel-clock",
