@@ -9,7 +9,10 @@ export function getTimelineElementDuration({
 	fps?: number;
 }): number {
 	if (element.type === "media") return getMediaTimelineDuration(element, fps);
-	return Math.max(0, element.duration - element.trimStart - element.trimEnd);
+	return Math.max(
+		0,
+		element.duration - (element.trimStart ?? 0) - (element.trimEnd ?? 0)
+	);
 }
 
 export function getTimelineElementEndTime({
@@ -33,10 +36,8 @@ export function getTimelineDuration({
 	let duration = 0;
 	for (const track of tracks) {
 		for (const element of track.elements) {
-			duration = Math.max(
-				duration,
-				getTimelineElementEndTime({ element, fps })
-			);
+			const end = getTimelineElementEndTime({ element, fps });
+			if (Number.isFinite(end) && end > duration) duration = end;
 		}
 	}
 	return duration;
