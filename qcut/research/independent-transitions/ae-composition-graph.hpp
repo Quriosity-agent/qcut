@@ -154,6 +154,7 @@ class CompositionGraph {
     bool alpha = false, invert = false;
   };
   std::vector<Node> nodes_;
+  std::optional<ApertureShadows> shadows_;
   std::optional<Graph::Plan> plan_;
   std::array<std::vector<std::uint8_t>, Graph::surfaces> frames_;
   std::vector<std::uint8_t> crop_, scratch_;
@@ -197,6 +198,16 @@ class CompositionGraph {
   }
 
  public:
+  void readShadows(MediaArchive& archive) {
+    if (!archive.hasNextTexture()) return;
+    for (const auto& node : nodes_) {
+      if ((node.op == "circle-bokeh" || node.op == "adaptive-bokeh") && node.dark > 0) {
+        shadows_.emplace(archive);
+        return;
+      }
+    }
+  }
+
   void read(MediaArchive& archive, int count, int textures, float aspect,
             std::span<bool> used) {
     checkMedia(count > 0 && count <= 24);
@@ -772,7 +783,7 @@ class CompositionGraph {
       } else if (node.radiance) {
         node.radiance->draw(image, back, target, local, scratch_, crop_);
       } else if (node.op == "circle-bokeh" || node.op == "adaptive-bokeh") {
-        CircleBokeh bokeh;
+        CircleBokeh bokeh(shadows_ ? &*shadows_ : nullptr);
         const auto drawDisk = node.op == "adaptive-bokeh" ? &CircleBokeh::adaptive : &CircleBokeh::draw;
         (bokeh.*drawDisk)(image, back, target, node.amount.at(local), node.quality,
                           node.region, node.light, node.dark, scratch_, crop_);
