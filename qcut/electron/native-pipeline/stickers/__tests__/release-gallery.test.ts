@@ -9,6 +9,7 @@ import {
 	createRelease,
 	createTemporaryFolder,
 	packIndex,
+	sha256,
 } from "./fixtures/release-gallery";
 
 const ignoreProgress = { onProgress: () => undefined };
@@ -216,8 +217,7 @@ describe("Private sticker release gallery", () => {
 			itemId: "9003",
 			...ignoreProgress,
 		});
-		const sha256 = primary.checksumSha256;
-		await truncate(join(cacheRoot, "files", sha256.slice(0, 2), sha256), 3);
+		await truncate(join(cacheRoot, primary.checksumSha256), 3);
 
 		const [listed] = await gallery.listItems({ categoryId: "202" });
 		expect(listed.cached).toBe(false);
@@ -433,18 +433,25 @@ describe("Private sticker release gallery", () => {
 		expect(await readdir(outside)).toEqual(["keep"]);
 	});
 
-	it("refuses to store a sticker through a folder that became a link", async () => {
+	it("ignores a symlink in place of a legacy shard directory", async () => {
 		const { gallery } = setup();
 		await gallery.open(ignoreProgress);
 		const outside = join(folder.path, "outside");
 		await mkdir(outside);
 		await symlink(outside, join(cacheRoot, "files"));
+		await gallery.download({ itemId: "9001", ...ignoreProgress });
+		expect(await readdir(outside)).toEqual([]);
+	});
+
+	it("reports a blocked cache entry without revealing the cache path", async () => {
+		const { gallery, files } = setup();
+		await gallery.open(ignoreProgress);
+		await mkdir(join(cacheRoot, sha256({ bytes: files.gif })));
 		const error = await gallery
 			.download({ itemId: "9001", ...ignoreProgress })
 			.catch((reason: unknown) => reason);
 		expect(error).toMatchObject({ code: "storage" });
 		expect(String(error)).not.toContain(folder.path);
-		expect(await readdir(outside)).toEqual([]);
 	});
 
 	it("reports an unknown sticker", async () => {
