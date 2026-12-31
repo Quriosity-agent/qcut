@@ -10,6 +10,7 @@ const scatterPresets = new Set([
 	"camera-screen-spin",
 	"camera-space-collage",
 	"camera-tile-rise",
+	"camera-flash-fall",
 ]);
 
 // The transition UUID survives proxy regeneration, trimming and changing export FPS.
