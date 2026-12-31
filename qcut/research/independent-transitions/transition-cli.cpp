@@ -143,6 +143,17 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
                 std::size_t intervals = 0) {
   [[maybe_unused]] const double step = intervals ? 1. / intervals : 0;
   using namespace qcut::transitions;
+  // Each timeline cut carries its own seed in the private host protocol.
+  if (const auto split = id.find('@'); split != std::string_view::npos) {
+    const auto preset = id.substr(0, split);
+    const auto token = id.substr(split + 1);
+    std::uint32_t seed = 0;
+    const auto end = token.data() + token.size();
+    const auto result = std::from_chars(token.data(), end, seed);
+    if (!CameraEffect::usesLayout(preset) || result.ec != std::errc{} || result.ptr != end)
+      throw std::invalid_argument("Invalid camera layout seed");
+    return action(CameraEffect(width, height, preset, intervals, seed));
+  }
   if (id == "move-left") return action(MoveLeft(width, height));
   if (ae::FocusPush::supports(id)) return action(ae::FocusPush(width, height, id));
   if (id == "twister") return action(ae::Twist(width, height));
