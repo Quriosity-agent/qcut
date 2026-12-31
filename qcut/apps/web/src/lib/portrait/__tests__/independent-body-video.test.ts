@@ -209,6 +209,31 @@ describe("independent body video clip frames", () => {
 	it("names the clip by its element, media, timing and edit, not by its timeline position", async () => {
 		const identity = await independentBodyVideoClipIdentity({ clip });
 		expect(identity).toMatch(/^[a-f0-9]{64}$/);
+		const trackedLegs = {
+			slim: 80,
+			lengthen: 65,
+			frames: [
+				{
+					time: 0.01,
+					left: {
+						hip: { x: 0.45, y: 0.3, radius: 0.11 },
+						knee: { x: 0.48, y: 0.56, radius: 0.09 },
+						ankle: { x: 0.51, y: 0.85, radius: 0.05 },
+						confidence: 1,
+					},
+				},
+			],
+		};
+		expect(
+			await independentBodyVideoClipIdentity({
+				clip: {
+					...clip,
+					element: element({
+						portraitAdjustments: { ...bodyEdit, trackedLegs },
+					}),
+				},
+			})
+		).toBe(identity);
 		expect(
 			await independentBodyVideoClipIdentity({
 				clip: { ...clip, element: element({ startTime: 7 }) },
