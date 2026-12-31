@@ -12,6 +12,7 @@ using depth::quintic;
 
 inline Scene filmDrop(Pixels a, Pixels b, float ms) {
   Scene scene({0, 0, 10}, Composite::Straight);
+  scene.useSnappedFilteredMix();
   scene.add(b, {0, 0, -20}, X * 15, Y * 15, 1, 0, 0);
   const float t = quintic(ranked(ms, 400, 1600, 0));
   scene.add(a, {0, -30 * t, 0}, X.roll(-.2f * t) * 5, Y.roll(-.2f * t) * 5);
@@ -35,6 +36,7 @@ inline Scene photoFlip(Pixels a, Pixels b, float ms) {
   if (ms < 1000) distance = std::exp2(-10 * ranked(ms, 0, 1000, 2));
   if (ms > 1010) distance = std::exp2(10 * progress(ms, 1000, 1000) - 10);
   Scene scene({0, 0, 15 - 5 * distance}, Composite::Straight);
+  scene.useSnappedFilteredMix();
   if (!locksPitch(angle))
     scene.add(reverse ? b : a, {}, X * 5, Y.pitch(reverse ? -angle : angle) * 5);
   return scene;
