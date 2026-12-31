@@ -66,6 +66,47 @@ afterEach(() => {
 });
 
 describe("independent portrait export preflight", () => {
+	it("requires no desktop model for track-only legs but still checks mixed edits", async () => {
+		const trackedLegs = {
+			slim: 80,
+			lengthen: 65,
+			frames: [
+				{
+					time: 0.01,
+					left: {
+						hip: { x: 0.45, y: 0.3, radius: 0.11 },
+						knee: { x: 0.48, y: 0.56, radius: 0.09 },
+						ankle: { x: 0.51, y: 0.85, radius: 0.05 },
+						confidence: 1,
+					},
+				},
+			],
+		};
+		const prepare = (
+			values: typeof independent.values | Record<string, never>
+		) =>
+			prepareIndependentPortraitExport({
+				tracks: tracks({
+					elements: [
+						clip({
+							name: "motion",
+							portraitAdjustments: { ...independent, values, trackedLegs },
+						}),
+					],
+				}),
+				width: 1080,
+				height: 1920,
+			});
+		await expect(prepare({})).resolves.toEqual({ clips: 1 });
+		expect(inspectIndependent).not.toHaveBeenCalled();
+		inspectIndependent.mockResolvedValueOnce({
+			available: false,
+			message: "missing runtime",
+		});
+		await expect(prepare(independent.values)).rejects.toThrow(
+			"missing runtime"
+		);
+	});
 	it.each([
 		{ bodyVideo: true },
 		{
