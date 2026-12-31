@@ -24,6 +24,7 @@ import type {
 
 interface Shot {
 	seed?: boolean;
+	stabilization?: number;
 	source: string;
 	track: string;
 	start: number;
@@ -186,6 +187,31 @@ test("tracked leg strengths on trimmed video agree between preview and renderer 
 		const elementId = element.id;
 		console.log("adjust", shot.start);
 		await seek({ page, frame: shot.sample, fps });
+		if (shot.stabilization) {
+			await page.evaluate(
+				({ trackId, elementId, stabilization }) => {
+					const timeline = (
+						window as unknown as CompositeEvidenceWindow
+					).__timelineStore.getState();
+					timeline.updateMediaElement(trackId, elementId, {
+						enhancements: {
+							stabilization,
+							denoise: 0,
+							clarity: 0,
+							upscale: 1,
+							relight: 0,
+							beauty: 0,
+						},
+					});
+				},
+				{ trackId: track.id, elementId, stabilization: shot.stabilization }
+			);
+			await expect(page.getByTestId("stabilized-video-canvas")).toHaveAttribute(
+				"data-source-time",
+				/[0-9]/,
+				{ timeout: 180000 }
+			);
+		}
 		await run(
 			"editor:timeline:select",
 			...pid,
