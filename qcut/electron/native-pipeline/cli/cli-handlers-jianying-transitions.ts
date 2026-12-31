@@ -164,6 +164,10 @@ export async function handleTransitionRender(
 	const transition = resolveRenderPreset({ independent, value });
 	if (!independent && options.seed !== undefined)
 		throw new Error("--seed requires the independent transition engine.");
+	if (!independent && options.tunnelClock !== undefined)
+		throw new Error(
+			"--tunnel-clock requires the independent transition engine."
+		);
 	const inputA = path.resolve(
 		requireOption({ value: options.inputA, flag: "--input-a" })
 	);
@@ -180,6 +184,9 @@ export async function handleTransitionRender(
 	const request = {
 		presetId: transition.id,
 		...(options.seed === undefined ? {} : { layoutSeed: options.seed }),
+		...(options.tunnelClock === undefined
+			? {}
+			: { tunnelClock: options.tunnelClock }),
 		inputA,
 		inputB,
 		outputPath,
