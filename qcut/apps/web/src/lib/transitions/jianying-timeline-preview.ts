@@ -1,3 +1,4 @@
+import { cameraLayoutForCut } from "../../../../../electron/native-pipeline/transitions/camera-layout";
 import {
 	INDEPENDENT_TRANSITIONS,
 	isStandardTransitionAlias,
@@ -401,6 +402,7 @@ export function resolveJianyingTimelinePreviewCandidate({
 			});
 			const request: JianyingTimelinePreviewRequest = {
 				...identity,
+				...cameraLayoutForCut(transition),
 				inputA,
 				inputB,
 				// At 24 fps the minimum 0.1 s cut rounds to two frames, below the IPC duration floor.
