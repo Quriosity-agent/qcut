@@ -6,10 +6,17 @@
 
 namespace qcut::transitions::ae {
 
+#ifdef QCUT_METAL_FXAA
+bool metalFxaa(const Sampler& image, Pixels input, Output out, unsigned width, unsigned height);
+#endif
+
 // Some materials keep the authored FXAA texel size even when the input is resized.
 template<unsigned referenceWidth = 0, unsigned referenceHeight = 0>
 inline void fxaa(const Sampler& image, Pixels input, Output out) {
   static_assert((referenceWidth == 0) == (referenceHeight == 0));
+#ifdef QCUT_METAL_FXAA
+  if (metalFxaa(image, input, out, referenceWidth, referenceHeight)) return;
+#endif
   constexpr bool fixedViewport = referenceWidth != 0;
   const float dxScale = fixedViewport ? float(image.width) / referenceWidth : 1.f;
   const float dyScale = fixedViewport ? float(image.height) / referenceHeight : 1.f;
