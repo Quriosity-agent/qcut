@@ -10,11 +10,11 @@
 namespace qcut::transitions::camera {
 using depth::quintic;
 
-inline Scene filmDrop(Pixels a, Pixels b, float ms) {
+inline Scene filmDrop(Pixels a, Pixels b, double ms) {
   Scene scene({0, 0, 10}, Composite::Straight);
   scene.useSnappedFilteredMix();
   scene.add(b, {0, 0, -20}, X * 15, Y * 15, 1, 0, 0);
-  const float t = quintic(ranked(ms, 400, 1600, 0));
+  const float t = quintic(scriptTween(ms, 400, 1600, 0, 3));
   scene.add(a, {0, -30 * t, 0}, X.roll(-.2f * t) * 5, Y.roll(-.2f * t) * 5);
   return scene;
 }
@@ -28,13 +28,13 @@ inline Color develop(Color c, float film, float flash) {
   return c;
 }
 
-inline Scene photoFlip(Pixels a, Pixels b, float ms) {
-  const float t = ranked(ms, 0, 2000, 1);
+inline Scene photoFlip(Pixels a, Pixels b, double ms) {
+  const double t = scriptTween(ms, 0, 2000, 1, 0);
   const bool reverse = t >= .5f;
-  const float angle = std::exp2(20 * std::min(t, 1 - t) - 11) * pi;
+  const float angle = std::exp2(20 * std::min(t, 1 - t) - 11) * std::numbers::pi;
   float distance = 0;
-  if (ms < 1000) distance = std::exp2(-10 * ranked(ms, 0, 1000, 2));
-  if (ms > 1010) distance = std::exp2(10 * progress(ms, 1000, 1000) - 10);
+  if (ms < 1000) distance = std::exp2(-10 * scriptTween(ms, 0, 1000, 2, 1));
+  if (ms > 1010) distance = std::exp2(10 * scriptTween(ms, 1000, 1000, 0, 2) - 10);
   Scene scene({0, 0, 15 - 5 * distance}, Composite::Straight);
   scene.useSnappedFilteredMix();
   if (!locksPitch(angle))
@@ -65,7 +65,7 @@ inline Scene flashFall(Pixels a, Pixels b, double ms) {
   Scene scene({0, 0, 10}, Composite::Straight);
   scene.box(b, {0, 0, -20}, X * 15, Y * 15, Z * .0005f, 1, 0, 0);
   scene.setBlend(Composite::Replace);
-  const float t = quintic(ranked(ms, 400, 1600, 0));
+  const float t = quintic(scriptTween(ms, 400, 1600, 0, 3));
   auto rotate = [&](Vec v) { return v.roll(pi * .25f * t).pitch(pi * .5f * t); };
   scene.box(a, {0, -40 * t, -5 * t}, rotate(X) * 5, rotate(Y) * 5, rotate(Z) * .0005f);
   return scene;
