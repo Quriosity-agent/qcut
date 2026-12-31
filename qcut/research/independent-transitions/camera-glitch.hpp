@@ -31,8 +31,11 @@ struct Glitch {
       for (auto& value : values) value *= 43758.5453123f;
       return values;
     }();
-    const float x = u * frequency * 6 + 12.37f + .8f * time;
-    const float y = v * frequency * 6 + 45.19f + .8f * time;
+    // Metal folds time into the seed first. Rounding the full frequency
+    // separately matters when a grazing face occupies only one scanline.
+    const float step = frequency * 6;
+    const float x = std::fma(u, step, std::fma(.8f, time, 12.37f));
+    const float y = std::fma(v, step, std::fma(.8f, time, 45.19f));
     const int i = int(x) - 12 + 24 * (int(y) - 45);
     const float s = smoothStep(0, 1, x - int(x)), t = smoothStep(0, 1, y - int(y));
     // With h the unwrapped hashes, the shader's noise is mix(a, b, s) + (c - a) * t * (1 - s)
