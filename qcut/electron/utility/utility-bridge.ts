@@ -1300,7 +1300,9 @@ export function startUtilityProcess(): void {
 	const utilityPath = path.join(__dirname, "utility-process.js");
 	logger.info(`[UtilityBridge] Forking utility process: ${utilityPath}`);
 
-	const child = utilityProcess.fork(utilityPath);
+	const child = utilityProcess.fork(utilityPath, [], {
+		env: { ...process.env, QCUT_EDITOR_DOCUMENTS: app.getPath("documents") },
+	});
 	utilityChild = child;
 
 	// Handle messages from utility process
