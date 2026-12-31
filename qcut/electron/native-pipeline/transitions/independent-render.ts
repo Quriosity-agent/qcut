@@ -18,6 +18,7 @@ import {
 
 interface IndependentRenderRequest {
 	layoutSeed?: number;
+	tunnelClock?: string;
 	presetId?: string;
 	inputA: string;
 	inputB: string;
@@ -60,6 +61,7 @@ export async function renderIndependentTransition({
 	const hostPreset = bindCameraLayout({
 		preset,
 		layoutSeed: request.layoutSeed,
+		tunnelClock: request.tunnelClock,
 	});
 	if (path.extname(outputPath).toLowerCase() !== ".mp4") {
 		throw new Error("Use an .mp4 output for independent transitions.");
@@ -160,6 +162,9 @@ export async function renderIndependentTransition({
 		...(request.layoutSeed === undefined
 			? {}
 			: { layoutSeed: request.layoutSeed }),
+		...(request.tunnelClock === undefined
+			? {}
+			: { tunnelClock: request.tunnelClock }),
 		compiled,
 		audio: false,
 		outputPath,
