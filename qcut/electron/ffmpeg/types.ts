@@ -601,6 +601,8 @@ export interface TextRasterLayer {
  * Contains all parameters needed for FFmpeg video generation
  */
 export interface ExportOptions {
+	/** False when the renderer has supplied the entire mix or the user excluded audio. */
+	includeEmbeddedAudio?: boolean;
 	/** Unique identifier for the export session */
 	sessionId: string;
 	/** Output video width in pixels */
@@ -878,6 +880,9 @@ export interface ExtractAudioResult {
  * Video stream properties extracted from ffprobe
  */
 export interface VideoProbeResult {
+	rotation?: number;
+	averageFps?: string;
+	timeBase?: string;
 	path: string;
 	codec: string;
 	width: number;
