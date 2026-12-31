@@ -47,6 +47,37 @@ function draw({
 }
 
 describe("warpTrackedLegs", () => {
+	it("blends coverage without bleeding hidden colors into translucent edges", () => {
+		const width = 200;
+		const height = 240;
+		const data = new Uint8ClampedArray(width * height * 4);
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				const visible = y < 130 && (x + y) % 2 === 0;
+				data.set(
+					visible ? [255, 0, 0, 180] : [0, 255, 0, 0],
+					(x + y * width) * 4
+				);
+			}
+		}
+		warpTrackedLegs({
+			pixels: { width, height, data } as ImageData,
+			frame: { time: 0, left: createLeg() },
+			slim: 80,
+			lengthen: 80,
+		});
+		let blended = 0;
+		for (let i = 0; i < data.length; i += 4) {
+			if (data[i + 3] <= 0 || data[i + 3] >= 180) continue;
+			blended++;
+			expect([...data.subarray(i, i + 3)]).toEqual([255, 0, 0]);
+		}
+		expect(blended).toBeGreaterThan(100);
+		const transparent = (71 + 144 * width) * 4;
+		expect([...data.subarray(transparent, transparent + 4)]).toEqual([
+			0, 0, 0, 0,
+		]);
+	});
 	it("keeps the source upright through extreme bends at maximum intensity", () => {
 		const left = {
 			...createLeg(),
