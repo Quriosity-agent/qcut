@@ -19,6 +19,14 @@ export function shouldExportVideoClipAudio({
 	audioMix?: ProjectAudioMixSettings;
 }): boolean {
 	if (optimizationStrategy !== "direct-copy") return true;
+	if (
+		tracks.some(
+			(track) =>
+				track.type === "media" &&
+				(track.muted || track.hidden || track.audioCrossfades?.length)
+		)
+	)
+		return true;
 	const hasAudioTracks = tracks.some(
 		(track) =>
 			track.type === "audio" &&
