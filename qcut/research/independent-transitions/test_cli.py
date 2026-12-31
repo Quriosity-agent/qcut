@@ -186,6 +186,41 @@ class TransitionCliTests(unittest.TestCase):
         self.render("--layout-draws", draws, "--force", error="does not support")
         self.assertEqual(first, self.output.read_bytes())
 
+    def test_clock_replays_the_same_screen_layout_at_shifted_times(self):
+        preset = "camera-screen-spin"
+        clock = "0:4,2:6"
+        args = ("--duration", "1", "--layout-draws", ",".join(["0.25"] * 96))
+        self.render(*args, preset=preset)
+        initial = self.output.read_bytes()
+        result = self.render(*args, "--tween-clock", clock, "--force", preset=preset)
+        self.assertEqual(result["layoutDrawCount"], 96)
+        self.assertEqual(result["tweenClock"], clock)
+        self.assertEqual(result["presetId"], preset)
+        replay = self.output.read_bytes()
+        self.assertNotEqual(initial, replay)
+        self.render(*args, "--tween-clock", "3:1", "--force", preset=preset, error="indices")
+        self.assertEqual(replay, self.output.read_bytes())
+
+    def test_tween_clock_combines_with_grain_and_preserves_existing_export(self):
+        preset = "camera-flash-fall"
+        args = ("--seed", "43", "--duration", "1")
+        self.render(*args, preset=preset)
+        initial = self.output.read_bytes()
+        clock = "1:1,4:2"
+        replay = (*args, "--tween-clock", clock, "--force")
+        result = self.render(*replay, preset=preset)
+        self.assertEqual(result["tweenClock"], clock)
+        self.assertEqual(result["layoutSeed"], 43)
+        expected = self.output.read_bytes()
+        self.assertNotEqual(initial, expected)
+        self.render(*replay, preset=preset)
+        self.assertEqual(expected, self.output.read_bytes())
+        self.render("--tween-clock", "5:1", "--force", preset=preset, error="indices")
+        self.render("--tween-clock", clock, "--force", error="does not support")
+        self.render("--tunnel-clock", clock, "--tween-clock", clock, "--force",
+                    preset="camera-tunnel", error="Use only one")
+        self.assertEqual(expected, self.output.read_bytes())
+
     def test_tunnel_clock_replays_without_the_native_runtime(self):
         clock = "20:1,150:2"
         result = self.render("--tunnel-clock", clock, "--duration", "1", preset="camera-tunnel")
