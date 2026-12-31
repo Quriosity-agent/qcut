@@ -124,6 +124,11 @@ void solidTransforms() {
   assert(saw.warp > 0 && saw.time > 0 && saw.mix > 0);
   assert(saw.warp == float(.9 * easedQuad(2.199 / 950)));
   assert(Glitch::at(2000).warp == 0 && Glitch::at(2000).mix == 1);
+  const Glitch lattice{0, .82f, 1, 0, 0, 0};
+  auto adjacent = lattice;
+  adjacent.frequency = std::nextafter(lattice.frequency, 1.f);
+  assert(lattice.frequency * 6 == adjacent.frequency * 6);
+  assert(lattice.box().uv == adjacent.box().uv);
   const auto columns = columnBoxes({{0, 0, 12}}, 2000);
   assert(columns.size() == 100 && columns.size() * sizeof(BoxInstance) > 4096);
   for (std::size_t i = 0; i < columns.size(); ++i) {
