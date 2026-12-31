@@ -168,6 +168,10 @@ export async function handleTransitionRender(
 		throw new Error(
 			"--layout-draws requires the independent transition engine."
 		);
+	if (!independent && options.tweenClock !== undefined)
+		throw new Error(
+			"--tween-clock requires the independent transition engine."
+		);
 	if (!independent && options.tunnelClock !== undefined)
 		throw new Error(
 			"--tunnel-clock requires the independent transition engine."
@@ -191,6 +195,9 @@ export async function handleTransitionRender(
 		...(options.layoutDraws === undefined
 			? {}
 			: { layoutDraws: options.layoutDraws }),
+		...(options.tweenClock === undefined
+			? {}
+			: { tweenClock: options.tweenClock }),
 		...(options.tunnelClock === undefined
 			? {}
 			: { tunnelClock: options.tunnelClock }),
