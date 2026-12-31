@@ -175,6 +175,8 @@ export interface PreviewStateSnapshot {
 	activeVideoMediaIds: string[];
 	nativeCompositionStatus: "idle" | "rendering" | "ready" | "error";
 	lastPresentedAt: number | null;
+	paintedTime?: number | null;
+	captureBounds?: { x: number; y: number; width: number; height: number };
 	videos: PreviewVideoStateSnapshot[];
 }
 
@@ -187,6 +189,8 @@ export interface PreviewVideoStateSnapshot {
 	currentTime: number;
 	presentedFrames: number;
 	presentedAt: number | null;
+	presentedTimelineTime?: number | null;
+	seeking?: boolean;
 	error: string | null;
 }
 
