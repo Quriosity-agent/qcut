@@ -274,7 +274,11 @@ export class CLIExportEngine extends ExportEngine {
 		this.exportAnalysis = analyzeTimelineForExport(
 			this.tracks,
 			this.mediaItems,
-			undefined,
+			{
+				width: this.canvas.width,
+				height: this.canvas.height,
+				fps: this.getFrameRate(),
+			},
 			overlayStickersCount
 		);
 		debugLog("[CLIExportEngine] 📊 Export Analysis:", this.exportAnalysis);
@@ -313,7 +317,7 @@ export class CLIExportEngine extends ExportEngine {
 					`[CLIExportEngine] Trim: ${videoInput.trimStart}s - ${videoInput.trimEnd}s`
 				);
 				progressCallback?.(15, "Preparing video with filters...");
-			} else if (this.exportAnalysis?.canUseDirectCopy) {
+			} else if (this.exportAnalysis?.optimizationStrategy === "direct-copy") {
 				debugLog("[CLIExportEngine] ⚡ MODE 1: Using direct video copy");
 				progressCallback?.(15, "Preparing direct video copy...");
 			} else if (
@@ -433,6 +437,11 @@ export class CLIExportEngine extends ExportEngine {
 			requestedIncludeAudio: this.audioOptions.includeAudio,
 		});
 
+		const mixClipAudio = shouldExportVideoClipAudio({
+			optimizationStrategy: this.exportAnalysis?.optimizationStrategy,
+			tracks: this.tracks,
+			audioMix: useProjectStore.getState().activeProject?.audioMix,
+		});
 		let audioFiles: AudioFileInput[] = [];
 		let audioReactiveAnalysisFiles: AudioFileInput[] = [];
 		if (includeAudio || hasAudioReactiveEffects) {
@@ -458,11 +467,7 @@ export class CLIExportEngine extends ExportEngine {
 				sessionId: this.sessionId,
 				tracks,
 				fps: this.getFrameRate(),
-				includeEmbeddedVideoAudio: shouldExportVideoClipAudio({
-					optimizationStrategy: this.exportAnalysis?.optimizationStrategy,
-					tracks,
-					audioMix: useProjectStore.getState().activeProject?.audioMix,
-				}),
+				includeEmbeddedVideoAudio: mixClipAudio,
 			});
 			audioReactiveAnalysisFiles = preparedAudioFiles;
 			if (includeAudio) {
@@ -974,6 +979,7 @@ export class CLIExportEngine extends ExportEngine {
 		}
 
 		const exportOptions = buildExportOptions({
+			includeEmbeddedAudio: includeAudio && !mixClipAudio,
 			sessionId: this.sessionId,
 			canvasWidth: this.canvas.width,
 			canvasHeight: this.canvas.height,
