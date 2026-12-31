@@ -946,7 +946,7 @@ async function ensureDirectory({
 }
 
 /** Spawn an FFmpeg process and stream progress updates. */
-async function runFFmpegCommand({
+export async function runFFmpegCommand({
 	args,
 	estimatedDuration,
 	onProgress,
