@@ -12,6 +12,7 @@
  */
 
 import { parseArgs } from "node:util";
+import { parseLayoutSeed } from "../transitions/camera-seed.js";
 import os from "node:os";
 import path from "node:path";
 import { initRegistry } from "../init.js";
@@ -976,7 +977,12 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 				: parseInt(values["max-tokens"] as string, 10)
 			: undefined,
 		cfg: values.cfg ? parseFloat(values.cfg as string) : undefined,
-		seed: values.seed ? parseInt(values.seed as string, 10) : undefined,
+		seed:
+			command === "transition-render" && values.seed !== undefined
+				? parseLayoutSeed({ value: values.seed })
+				: values.seed
+					? parseInt(values.seed as string, 10)
+					: undefined,
 		voice: values.voice as string | undefined,
 		stability: values.stability
 			? parseFloat(values.stability as string)
