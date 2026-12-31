@@ -14,6 +14,7 @@
  */
 
 import fs from "node:fs";
+import { MEDIA_IMPORT_CLIENT_TIMEOUT_MS } from "../../claude/handlers/claude-media-deadlines.js";
 import type { CLIResult, CLIRunOptions } from "../cli/cli-runner/types.js";
 import type {
 	BatchImportResult,
@@ -143,7 +144,8 @@ export async function importSource({
 }): Promise<{ mediaFile?: BatchImportResult["mediaFile"]; error?: string }> {
 	const [result] = await client.post<BatchImportResult[]>(
 		`/api/claude/media/${project}/batch-import`,
-		{ items: [{ path: source }] }
+		{ items: [{ path: source }] },
+		{ timeout: MEDIA_IMPORT_CLIENT_TIMEOUT_MS }
 	);
 	if (!result?.success || !result.mediaFile) {
 		return {
