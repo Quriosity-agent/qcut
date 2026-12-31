@@ -83,15 +83,7 @@ struct TiltShutter {
 #endif
 
   static void accumulateTap(const Sampler& image, Pixels src, UV uv, Color& sum) {
-    const float px = std::nearbyint(uv.u * image.width * 256) / 256;
-    const float py = std::nearbyint(uv.v * image.height * 256) / 256;
-    const auto pixel = rgba::sampleXY(src, image.width, image.height, px, py);
-#if defined(__clang__) && __clang_major__ >= 16
-    const auto fixed = __builtin_elementwise_floor(pixel * 16.f + .5f);
-    for (unsigned c = 0; c < 4; ++c) sum[c] += fixed[c] / 16;
-#else
-    for (unsigned c = 0; c < 4; ++c) sum[c] += rgba8::filteredByte(pixel[c]);
-#endif
+    rgba::accumulateFiltered(image, src, uv.u, uv.v, sum);
   }
 
   void draw(const Sampler& image, Pixels src, Output dst, double time, std::vector<std::uint8_t>& scratch) const {
