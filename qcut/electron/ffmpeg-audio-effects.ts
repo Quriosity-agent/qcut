@@ -1,3 +1,4 @@
+import { plosiveCutoffHz } from "./types/clip-low-cut.js";
 import type { AudioChannelMode, AudioSettings } from "./ffmpeg/audio-settings";
 import { calculateReverbDecay } from "./ffmpeg/audio-effect-values";
 import {
@@ -78,6 +79,15 @@ export function buildAudioEnvelopeFilter({
 	return `volume='(${gain})*(${fadeIn})*(${fadeOut})':eval=frame`;
 }
 
+export function plosiveFilter({
+	audio,
+}: {
+	audio?: Pick<AudioSettings, "repair">;
+}) {
+	const cutoff = plosiveCutoffHz({ repair: audio?.repair });
+	return cutoff > 0 ? `highpass=f=${cutoff}:p=2:t=q:w=0.70710678` : undefined;
+}
+
 export function buildAudioEffectTransforms({
 	audio,
 	fps = 30,
@@ -101,6 +111,8 @@ export function buildAudioEffectTransforms({
 				channelMode: audio.channelMode ?? "stereo",
 			})
 		);
+		const lowCut = plosiveFilter({ audio });
+		if (lowCut) transforms.push(lowCut);
 	}
 	if (
 		includesPrePitch &&
