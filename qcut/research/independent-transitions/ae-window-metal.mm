@@ -66,7 +66,7 @@ struct Screen {
   float4x4 view, projection;
   float4 crop, transform;
   float opacity, reveal;
-  uint full, second;
+  uint full, second, overlay;
 };
 
 kernel void cropScreen(texture2d<float> src [[texture(0)]],
@@ -122,7 +122,7 @@ fragment float4 screenFragment(Vertex in [[stage_in]],constant Screen& p [[buffe
                                 texture2d<float> src [[texture(0)]],
                                 texture2d<float, access::read> prev [[texture(1)]],
                                 constant uint& first [[buffer(1)]]) {
-  const float4 back = first ? float4(0,0,0,1) : prev.read(uint2(in.position.xy));
+  const float4 back = first ? float4(0,0,0,p.overlay ? 0.f : 1.f) : prev.read(uint2(in.position.xy));
   const float2 uv = panelUV(in.uv,p);
   if (!all(uv >= 0 && uv <= 1)) return back;
   const float depth = p.view[3].z + dot(2*uv-1, float2(p.view[0].z,p.view[1].z));
@@ -204,7 +204,7 @@ bool PanelRenderer::compose(const Sampler& size, Pixels a, Pixels b, Output out,
       }();
       auto src = panel.second ? f.b : f.a;
       bool prepare = true;
-      if constexpr (screen) prepare = !panel.full;
+      if constexpr (screen) prepare = !panel.full && !panel.overlay;
       if (prepare) {
         auto mask = [command computeCommandEncoder];
         if (!mask) throw std::runtime_error("Cannot prepare panel");
