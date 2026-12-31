@@ -1,3 +1,4 @@
+#include "projected-tween.hpp"
 #include "ae-metal.hpp"
 #include <mutex>
 #include "projected-materials.hpp"
@@ -39,7 +40,8 @@ const Material* lookup(std::string_view id) {
 NSString* const kernels = @R"(
 struct Stage {
   uint backdrop, mesh, envelope;
-  float clock, scale, gain;
+  float clock, scale, gain, phase;
+  uint useAspect;
 };
 
 struct Field {
@@ -180,6 +182,7 @@ struct Pipelines : ae::Compute {
 
 struct ProjectedEffect::Frames {
   unsigned preset;
+  camera::TweenClock clock;
   id<MTLTexture> left, right, surface, result;
   bool prepare(id<MTLDevice> device, const Sampler& image) {
     if (left && right && surface && result) return true;
@@ -213,6 +216,13 @@ ProjectedEffect::ProjectedEffect(std::size_t width, std::size_t height, std::str
 
 ProjectedEffect::~ProjectedEffect() = default;
 
+ProjectedEffect::ProjectedEffect(std::size_t w, std::size_t h, std::string_view id,
+                                 std::string_view schedule) : ProjectedEffect(w, h, id) {
+  const auto count = projected::trackCount(presets[frames_->preset].id);
+  if (!count) throw std::invalid_argument("Unsupported projected tween clock");
+  frames_->clock = camera::TweenClock::parse(schedule, count);
+}
+
 void ProjectedEffect::render(Pixels a, Pixels b, Output out, double progress) {
   if (ae::copyEndpoint(image_, a, b, out, progress)) return;
   inputs_.prepare(a, b);
@@ -226,7 +236,7 @@ void ProjectedEffect::render(Pixels a, Pixels b, Output out, double progress) {
     const auto pitch = image_.width * 4;
     [f.left replaceRegion:area mipmapLevel:0 withBytes:a.data() bytesPerRow:pitch];
     [f.right replaceRegion:area mipmapLevel:0 withBytes:b.data() bytesPerRow:pitch];
-    const Stage stage = presets[f.preset].sample(progress);
+    const Stage stage = projected::sampleStage(presets[f.preset], progress, f.clock);
     auto cmd = [gpu.queue commandBuffer];
     auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = f.surface;
