@@ -63,6 +63,28 @@ afterEach(() => {
 });
 
 describe("Claude preview state", () => {
+	it("waits for the active overlay to paint even after a cached image has decoded", () => {
+		mountPreview({ presentedFrames: 1 });
+		const image = document.createElement("img");
+		image.src = "blob:test-frame";
+		image.dataset.canvasCompositionPreview = "ready";
+		image.dataset.timeSeconds = "3.5";
+		Object.defineProperties(image, {
+			complete: { value: true },
+			naturalWidth: { value: 1080 },
+		});
+		document.querySelector('[data-testid="preview-canvas"]')?.append(image);
+		expect(buildState().ready).toBe(false);
+		image.dataset.paintedSource = image.src;
+		expect(buildState()).toMatchObject({
+			ready: true,
+			composition: "canvas",
+			paintedTime: 3.5,
+		});
+		image.src = "blob:replacement";
+		expect(buildState().ready).toBe(false);
+	});
+
 	it("reports ready only after an active video has presented a frame", () => {
 		mountPreview({ presentedFrames: 1 });
 
