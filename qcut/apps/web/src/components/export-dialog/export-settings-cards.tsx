@@ -132,6 +132,7 @@ export interface FormatCardProps {
 }
 
 export interface DetailsCardProps {
+	engineType?: ExportEngineSelection;
 	resolution: { label: string } | undefined;
 	estimatedSize: string;
 	timelineDuration: number;
@@ -415,7 +416,7 @@ export function FrameRateCard({
 // EngineCard
 // ---------------------------------------------------------------------------
 
-const ENGINE_LABELS: Record<string, string> = {
+const ENGINE_LABELS: Record<ExportEngineSelection, string> = {
 	auto: "Automatic",
 	standard: "Standard",
 	ffmpeg: "FFmpeg WASM",
@@ -553,6 +554,7 @@ export function FormatCard({
 // ---------------------------------------------------------------------------
 
 export function DetailsCard({
+	engineType = "auto",
 	resolution,
 	estimatedSize,
 	timelineDuration,
@@ -592,9 +594,13 @@ export function DetailsCard({
 					<span className="text-muted-foreground">Frame rate</span>
 					<span className="font-medium">{frameRate} fps</span>
 				</div>
-				{engineRecommendation && (
+				<div className="flex justify-between gap-2">
+					<span className="text-muted-foreground">Selected engine</span>
+					<span className="font-medium">{ENGINE_LABELS[engineType]}</span>
+				</div>
+				{engineType === "auto" && engineRecommendation && (
 					<div className="col-span-2 text-blue-600 dark:text-blue-400">
-						Engine: {engineRecommendation}
+						Recommended engine · {engineRecommendation}
 					</div>
 				)}
 			</div>
