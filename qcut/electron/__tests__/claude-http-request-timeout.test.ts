@@ -85,6 +85,23 @@ describe("the time one HTTP request has", () => {
 		}
 	});
 
+	it("keeps both sockets alive for a long project creation or open", () => {
+		for (const path of [
+			"/api/claude/project/create",
+			"/api/claude/project/p/settings",
+			"/api/claude/navigator/open",
+		]) {
+			for (const usualMs of [MAIN_SERVER_MS, UTILITY_SERVER_MS, 400_000]) {
+				expect(httpRequestTimeoutMs({ path, usualMs })).toBe(
+					Math.max(310_000, usualMs)
+				);
+				expect(httpRequestTimeoutMs({ path: path + "/extra", usualMs })).toBe(
+					usualMs
+				);
+			}
+		}
+	});
+
 	it("leaves every other route as it was", () => {
 		for (const usualMs of [MAIN_SERVER_MS, UTILITY_SERVER_MS]) {
 			for (const path of [
