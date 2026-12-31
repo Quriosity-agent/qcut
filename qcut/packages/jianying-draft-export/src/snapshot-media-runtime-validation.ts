@@ -70,6 +70,7 @@ import type {
 } from "@qcut/editor-core";
 import {
 	MEDIA_PORTRAIT_ADJUSTMENT_KEYS,
+	normalizeTrackedLegs,
 	MEDIA_PORTRAIT_MAKEUP_CATEGORIES,
 	MEDIA_PORTRAIT_SKIN_TONE_RESOURCE_IDS,
 } from "@qcut/editor-core";
@@ -853,6 +854,7 @@ const MEDIA_PORTRAIT_ADJUSTMENT_CONTAINER_KEYS =
 			manualBody: true,
 			manualRetouch: true,
 			skinToneResourceId: true,
+			trackedLegs: true,
 			values: true,
 		},
 	});
@@ -2113,6 +2115,28 @@ export function validateMediaElement({
 				path: `${portraitPath}.engine`,
 				message: "Expected native or independent.",
 			});
+		}
+		if (portraitAdjustments.trackedLegs !== undefined) {
+			const track = normalizeTrackedLegs({
+				trackedLegs: portraitAdjustments.trackedLegs,
+			});
+			const trackPath = `${portraitPath}.trackedLegs`;
+			if (!track)
+				throw validationIssue({
+					path: trackPath,
+					message: "Invalid tracked leg settings.",
+				});
+			if (
+				portraitAdjustments.enabled === true &&
+				engine === "independent" &&
+				(track.slim > 0 || track.lengthen > 0)
+			) {
+				throw validationIssue({
+					path: trackPath,
+					message:
+						"JianYing drafts cannot represent tracked legs. Export video in QCut or disable the leg adjustments.",
+				});
+			}
 		}
 		const bodyVideoProfile = portraitAdjustments.bodyVideoProfile;
 		if (
