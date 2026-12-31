@@ -156,14 +156,17 @@ function invalidField({ index }: { index: ReleaseIndex }): string | undefined {
 			return `packs.${position}.name`;
 	}
 	const ids = new Set<string>();
-	const labels = new Map<string, string>();
+	const categories = new Map<string, ReleaseItem>();
 	for (const [position, item] of items.entries()) {
 		const { categoryId, categoryLabel, id } = item;
 		if (ids.has(id)) return `items.${position}.id`;
 		ids.add(id);
-		if ((labels.get(categoryId) ?? categoryLabel) !== categoryLabel)
+		const category = categories.get(categoryId);
+		if (category && category.origin !== item.origin)
+			return `items.${position}.categoryId`;
+		if (category && category.categoryLabel !== categoryLabel)
 			return `items.${position}.categoryLabel`;
-		labels.set(categoryId, categoryLabel);
+		categories.set(categoryId, item);
 		const field = invalidItemField({ item, packs });
 		if (field) return `items.${position}.${field}`;
 	}
