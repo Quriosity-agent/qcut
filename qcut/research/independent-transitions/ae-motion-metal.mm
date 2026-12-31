@@ -110,8 +110,8 @@ fragment float4 ringPrismFrame(Varying pixel [[stage_in]], texture2d<float> imag
   float4 sum = 0, weights = 0;
   for (uint i = 0; i <= uint(taps); ++i) {
     float t = i / taps;
-    float4 tint = float4(t < .333333f ? 1.f : 0.f, saturate(t * 9),
-                         saturate((t - .666666f) * 9), 1.f);
+    float4 tint = float4(t < 1.f / 3.f ? 1.f : 0.f, saturate(t * 9),
+                         saturate((t - 2.f / 3.f) * 9), 1.f);
     sum += tint * image.sample(linear, .5f + delta * mix(p.y, 1.f, t));
     weights += tint;
   }
