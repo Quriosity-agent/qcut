@@ -358,6 +358,7 @@ export interface CLIRunOptions {
 	items?: string;
 	preset?: string;
 	tunnelClock?: string;
+	tweenClock?: string;
 	layoutDraws?: number[];
 	threshold?: number;
 	timestamps?: string;
