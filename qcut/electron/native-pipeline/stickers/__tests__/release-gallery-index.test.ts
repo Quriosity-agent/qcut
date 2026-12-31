@@ -109,6 +109,13 @@ describe("Private sticker release index", () => {
 			},
 		],
 		[
+			"items.1.categoryId",
+			({ items }) => {
+				items[1].categoryId = items[0].categoryId;
+				items[1].categoryLabel = items[0].categoryLabel;
+			},
+		],
+		[
 			"items.2.categoryLabel",
 			({ items }) => {
 				items[2].categoryLabel = "另一个名称";
