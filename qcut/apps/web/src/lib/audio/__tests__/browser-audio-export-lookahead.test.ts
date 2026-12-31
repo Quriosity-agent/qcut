@@ -198,6 +198,26 @@ describe("browser audio export dynamics lookahead", () => {
 		}
 	});
 
+	it("cuts samples after processing the same history and lookahead as a full mix", async () => {
+		const lengths: number[] = [];
+		stubOfflineContext({ lengths });
+		const audio = await renderBrowserTimelineAudio({
+			tracks: [track],
+			mediaItems: [mediaItem],
+			totalDuration: 2,
+			fps: 30,
+			range: { startTime: 11 / 30, endTime: 14 / 30 },
+		});
+		expect(lengths).toEqual([96000 + LOOKAHEAD_FRAMES]);
+		expect(audio?.length).toBe(4800);
+		for (const channel of [0, 1]) {
+			const samples = audio?.getChannelData(channel);
+			const first = channel * 1_000_000 + LOOKAHEAD_FRAMES + 11 * 1600;
+			expect(samples?.[0]).toBe(first);
+			expect(samples?.[4799]).toBe(first + 4799);
+		}
+	});
+
 	it("keeps the original fade-out when only the start of a clip is mixed", async () => {
 		const gains: ReturnType<typeof audioNode>[] = [];
 		const sources: ReturnType<typeof audioNode>[] = [];
