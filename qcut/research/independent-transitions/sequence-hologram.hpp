@@ -1,5 +1,6 @@
 #pragma once
 #include "ae-archive.hpp"
+#include "sequence-pipeline.hpp"
 #include "ae-blur.hpp"
 #include "ae-turbulence.hpp"
 #include "hologram-glow.hpp"
@@ -102,7 +103,7 @@ class Hologram {
     ae::parallelPass(im, dst, [&](float x, float y, std::size_t i) {
       auto c = tint(readColor(src, i), first, amount);
       const float shift = (2 * scans_[i / 4] / 255.f - 1) * delta;
-      auto other = ae::quantize(ae::texture(im, src, {x / im.width + shift, y / im.height}));
+      auto other = ae::quantize(sequence::sample(im, src, {x / im.width + shift, y / im.height}));
       if (colorShift) other = tint(other, first, amount);
       for (int j = 0; j < 3; ++j) c[j] += other[j] * (1 - c[j] / 255);
       c = ae::quantize(c);
@@ -146,7 +147,7 @@ class Hologram {
 
     const float scale = std::min(im.width, im.height) / 1080.f;
     ae::parallelPass(im, tmp_, [&](float x, float y, std::size_t i) {
-      const auto top = ae::texture(im, subject_,
+      const auto top = sequence::sample(im, subject_,
                                    {(x - p.dx * scale) / im.width, (y - p.dy * scale) / im.height});
       const auto c = readColor(base_, i);
       const float mix = p.black * luma(top) / (top[3] + .0255f);
