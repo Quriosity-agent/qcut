@@ -69,6 +69,12 @@ void screens() {
   card.view[14] = -1;
   draw();
   assert(out == saved);
+  auto overlay = card;
+  overlay.overlay = 1;
+  assert(renderer.renderScreens(image, red, blue, out, {&overlay, 1}));
+  assert(at(32, 32) == 255 && out[3] == 0);
+  draw();
+  assert(out == saved);
   card.full = 1;
   card.reveal = .75f;
   draw();
