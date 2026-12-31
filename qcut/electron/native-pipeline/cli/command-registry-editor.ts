@@ -517,6 +517,16 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 				{ short: "-f" }
 			),
 			f("--mode", "string", "Export mode (alias of --output-format)"),
+			f(
+				"--summary",
+				"boolean",
+				"Read-only trackSummaries with clip timing, sources and text. Omits grades, mix and assets."
+			),
+			f(
+				"--fields",
+				"string",
+				"Comma-separated clip fields, e.g. id,startTime,endTime,content. Implies --summary."
+			),
 		],
 		[
 			"qcut editor timeline export --json | jq '.data.data.tracks | length'",
@@ -860,7 +870,31 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 	),
 	"editor:timeline:seek": ed("editor:timeline:seek", "Seek to time", [
 		PID,
-		f("--time", "number", "Seek time in seconds", { required: true }),
+		f(
+			"--time",
+			"number",
+			"Seek time in seconds. With --wait-ready, select the containing frame."
+		),
+		f(
+			"--frame",
+			"number",
+			"Zero-based project frame. Pauses and waits for the preview."
+		),
+		f(
+			"--wait-ready",
+			"boolean",
+			"Pause and wait until the requested frame is visible."
+		),
+		f(
+			"--timeout-ms",
+			"number",
+			"Preview readiness deadline in milliseconds (default 15000)"
+		),
+		f(
+			"--output",
+			"string",
+			"Capture only the visible preview to this PNG. Implies --wait-ready."
+		),
 	]),
 	"editor:timeline:info": ed("editor:timeline:info", "Get timeline state", [
 		PID_ACTIVE,
