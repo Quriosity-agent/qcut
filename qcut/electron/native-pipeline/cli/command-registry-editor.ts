@@ -1242,6 +1242,11 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 		}),
 		f("--verify-frames", "string", "Extract frames at comma-separated seconds"),
 		f(
+			"--reuse-render",
+			"boolean",
+			"Reuse unchanged muxer picture sections and mixed audio in memory for repeated exports of this project. Use --profile-path to see reuse counts."
+		),
+		f(
 			"--start-time",
 			"number",
 			"Export from here, in timeline seconds, snapped to frames (native MP4/MOV and muxer MP4, default 0)"
