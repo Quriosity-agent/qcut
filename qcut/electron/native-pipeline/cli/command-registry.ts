@@ -495,6 +495,11 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 				"number",
 				"Replay a 32-bit layout seed for independent camera-screen-spin, camera-tile-rise or camera-space-collage"
 			),
+			f(
+				"--tunnel-clock",
+				"string",
+				"Replay camera-tunnel startup in the independent engine. Use increasing zero-based tile:elapsed-ms pairs, e.g. 20:1,150:2"
+			),
 			f("--fps", "number", "Output frame rate"),
 			f("--width", "number", "Output width"),
 			f("--height", "number", "Output height"),
