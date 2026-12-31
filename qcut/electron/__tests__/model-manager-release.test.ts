@@ -3,6 +3,7 @@ import {
 	accessFailure,
 	authorizedAssetId,
 	downloadArguments,
+	ModelAccessError,
 } from "../model-manager/release";
 
 const asset = {
@@ -145,6 +146,79 @@ describe("Private sticker release authorization", () => {
 			"repos/Quriosity-agent/qcut-stickers",
 			"repos/Quriosity-agent/qcut-stickers/releases/tags/test",
 		]);
+	});
+
+	const denied = new ModelAccessError("Access denied", { failure: "denied" });
+	const releaseDenied = () =>
+		vi.fn().mockResolvedValueOnce(stickers).mockRejectedValueOnce(denied);
+
+	it("reports a missing release only after confirming continued repository access", async () => {
+		const query = releaseDenied().mockResolvedValueOnce(stickers);
+		const { signal } = new AbortController();
+		await expect(
+			authorizedAssetId({ asset, query, source: "stickers", signal })
+		).rejects.toMatchObject({ failure: "release-missing" });
+		const endpoint = "repos/" + stickers.full_name;
+		expect(query.mock.calls).toEqual([
+			[{ endpoint, signal }],
+			[{ endpoint: endpoint + "/releases/tags/test", signal }],
+			[{ endpoint, signal }],
+		]);
+	});
+
+	it.each([
+		"denied",
+		"signed-out",
+		"offline",
+	] as const)("propagates %s from the repository recheck", async (failure) => {
+		const error = new ModelAccessError("Access unavailable", { failure });
+		const query = releaseDenied().mockRejectedValueOnce(error);
+		await expect(
+			authorizedAssetId({ asset, query, source: "stickers" })
+		).rejects.toBe(error);
+		expect(query).toHaveBeenCalledTimes(3);
+	});
+
+	it.each([
+		{ permissions: { pull: false } },
+		{ id: repo.id },
+	])("denies access when the rechecked repository changes %j", async (override) => {
+		const query = releaseDenied().mockResolvedValueOnce({
+			...stickers,
+			...override,
+		});
+		await expect(
+			authorizedAssetId({ asset, query, source: "stickers" })
+		).rejects.toMatchObject({ failure: "denied" });
+		expect(query).toHaveBeenCalledTimes(3);
+	});
+
+	it("does not recheck an offline release lookup", async () => {
+		const error = new ModelAccessError("Offline", { failure: "offline" });
+		const query = vi
+			.fn()
+			.mockResolvedValueOnce(stickers)
+			.mockRejectedValueOnce(error);
+		await expect(
+			authorizedAssetId({ asset, query, source: "stickers" })
+		).rejects.toBe(error);
+		expect(query).toHaveBeenCalledTimes(2);
+	});
+
+	it("honors cancellation during a repository recheck", async () => {
+		const controller = new AbortController();
+		const query = releaseDenied().mockImplementationOnce(async () => {
+			controller.abort();
+			return stickers;
+		});
+		await expect(
+			authorizedAssetId({
+				asset,
+				query,
+				source: "stickers",
+				signal: controller.signal,
+			})
+		).rejects.toMatchObject({ name: "AbortError" });
 	});
 
 	it.each([
