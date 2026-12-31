@@ -7,6 +7,7 @@ import { claudeLog } from "../../utils/logger.js";
 import * as path from "node:path";
 import * as fsPromises from "node:fs/promises";
 import { logOperation } from "../../claude-operation-log.js";
+import { inspectExport } from "../../../ffmpeg/export-inspection.js";
 import { emitClaudeEvent } from "../claude-events-handler.js";
 import type {
 	ClaudeTimeline,
@@ -438,6 +439,7 @@ export async function startRendererExportJob({
 	const now = Date.now();
 	const newJob: ExportJobInternal = {
 		engine: "renderer-muxer",
+		plannedDuration: timeline.duration,
 		jobId,
 		outputPath,
 		presetId: rendererSettings.presetId,
@@ -482,7 +484,15 @@ export async function startRendererExportJob({
 					"Renderer MP4 export did not produce a non-empty file."
 				);
 			}
+			const inspection = await inspectExport({
+				outputPath,
+				target: rendererSettings,
+				plannedDuration: newJob.plannedDuration,
+			});
 			newJob.fileSize = outputStats.size;
+			newJob.duration = inspection.duration;
+			newJob.artifact = inspection.artifact;
+			if (inspection.warnings.length > 0) newJob.warnings = inspection.warnings;
 			updateJobProgress({ jobId, progress: 1 });
 		} catch (error) {
 			newJob.completedAt = Date.now();
@@ -782,7 +792,8 @@ export function applyProgressEvent(payload: ProgressEventPayload): void {
 
 		updateJobProgress({
 			jobId: payload.jobId,
-			progress: payload.progress,
+			// An encoder can reach 100% before the container is closed and inspected.
+			progress: Math.min(payload.progress, 0.999),
 			currentFrame: payload.currentFrame,
 			totalFrames: payload.totalFrames,
 			fps: payload.fps,
