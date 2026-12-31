@@ -59,19 +59,6 @@ inline void spinPanels(double ms, std::uint32_t seed, Place place) {
   }
 }
 
-inline Scene screenSpin(Pixels a, Pixels b, double ms, std::uint32_t seed = ScatterStream::defaultSeed) {
-  const auto [eye, t] = spinCamera(ms);
-  const Vec target{float(5 * t), 0, float(5 * (1 - t))};
-  Scene scene(eye - target, Composite::Replace, 255);
-  scene.useSnappedFilteredMix();
-  spinPanels(ms, seed, [&](Vec point, Vec dx, Vec dy, int col, int row, bool mirror) {
-    scene.add(mirror ? b : a, point - target, dx * 2.5f, dy * 2.5f, mirror ? -.5f : .5f,
-              mirror ? 1 - col * .5f : col * .5f, 1, true, .5f, row * .5f);
-  });
-  return scene;
-}
-
-#ifdef QCUT_METAL_BOX
 inline depth::BoxView screenSpinView(depth::OrbitCamera& camera, double p) {
   const auto [eye, t] = spinCamera(std::round(p * 1e6) * .0025);
   // The look-at target is reflected through the float eye before the direction is formed.
@@ -82,6 +69,27 @@ inline depth::BoxView screenSpinView(depth::OrbitCamera& camera, double p) {
 
 using ScreenSpinTrack = depth::OrbitTrack<screenSpinView>;
 
+inline Scene screenSpin(Pixels a, Pixels b, double ms,
+                         std::uint32_t seed = ScatterStream::defaultSeed,
+                         std::optional<depth::BoxView> view = std::nullopt) {
+  if (!view) {
+    depth::OrbitCamera camera;
+    view = screenSpinView(camera, ms / 2500);
+  }
+  const auto [eye, t] = spinCamera(ms);
+  const Vec target{float(5 * t), 0, float(5 * (1 - t))};
+  Scene scene(eye - target, Composite::Replace, 255);
+  scene.useSnappedFilteredMix();
+  scene.useRasterDepth();
+  spinPanels(ms, seed, [&](Vec point, Vec dx, Vec dy, int col, int row, bool mirror) {
+    const auto plane = view->project(point, {dx * 5, dy * 5, {}});
+    scene.add(mirror ? b : a, point - target, dx * 2.5f, dy * 2.5f, mirror ? -.5f : .5f,
+              mirror ? 1 - col * .5f : col * .5f, 1, true, .5f, row * .5f, {&plane.clip});
+  });
+  return scene;
+}
+
+#ifdef QCUT_METAL_BOX
 inline auto screenSpinPlanes(const depth::BoxView& view, double ms, std::uint32_t seed) {
   std::array<depth::BoxInstance, 24> planes;
   int index = 0;
