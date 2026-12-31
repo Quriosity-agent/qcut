@@ -2,6 +2,7 @@
 
 #include "ae-layers.hpp"
 #include "sampling-rgba8.hpp"
+#include <vector>
 
 namespace qcut::transitions::ae {
 
@@ -18,16 +19,21 @@ inline void fxaa(const Sampler& image, Pixels input, Output out) {
     // across the quarter-gradient threshold on a dark transparent edge.
     return level > 0 ? level * (1.f / std::sqrt(level)) : 0.f;
   };
-  parallelPass(image, out, [&](float x, float y, std::size_t i) {
+  const auto shade = [&](float x, float y, std::size_t i, std::span<const float> levels,
+                         std::size_t origin) {
     const auto original = readColor(input, i);
+    const auto index = [&](int dx, int dy) {
+      const auto col = std::clamp(int(x) + dx, 0, int(image.width) - 1);
+      const auto row = std::clamp(int(y) + dy, 0, int(image.height) - 1);
+      return row * image.width + col;
+    };
     const auto at = [&](int dx, int dy) {
       if constexpr (fixedViewport)
         return luma(rgba8::sampleBytesXY(image, input, x + dx * dxScale, y + dy * dyScale));
-      const auto col = std::clamp(int(x) + dx, 0, int(image.width) - 1);
-      const auto row = std::clamp(int(y) + dy, 0, int(image.height) - 1);
-      return luma(readColor(input, (row * image.width + col) * 4));
+      return levels[index(dx, dy) - origin];
     };
-    const float c = luma(original), n = at(0,-1), s = at(0,1), w = at(-1,0), e = at(1,0);
+    const float c = fixedViewport ? luma(original) : levels[i / 4 - origin];
+    const float n = at(0,-1), s = at(0,1), w = at(-1,0), e = at(1,0);
     const auto [low, high] = std::minmax({c, n, s, w, e});
     const float contrast = high - low;
     if (contrast < std::max(.0312f, high * .125f)) return original;
@@ -48,12 +54,19 @@ inline void fxaa(const Sampler& image, Pixels input, Output out) {
       End hit{};
       for (float step : {1.f, 1.f, 2.f, 2.f, 2.f, 4.f, 8.f}) {
         hit.distance += step;
-        const float u = x + (nx/2 + (alongX ? direction * hit.distance : 0)) * dxScale;
-        const float v = y + (ny/2 + (alongX ? 0 : direction * hit.distance)) * dyScale;
-        if constexpr (fixedViewport)
+        if constexpr (fixedViewport) {
+          const float u = x + (nx/2 + (alongX ? direction * hit.distance : 0)) * dxScale;
+          const float v = y + (ny/2 + (alongX ? 0 : direction * hit.distance)) * dyScale;
           hit.delta = luma(rgba8::sampleBytesXY(image, input, u, v)) - mid;
-        else
-          hit.delta = luma(image.sampleXY(input, u, v)) - mid;
+        } else {
+          // Whole steps along a screen-space edge, exactly half a pixel across it.
+          // Interpolate RGB before the nonlinear luminance transform.
+          const int distance = int(direction * hit.distance);
+          const int dx = alongX ? distance : 0, dy = alongX ? 0 : distance;
+          const auto a = readColor(input, 4 * index(dx, dy));
+          const auto b = readColor(input, 4 * index(dx + int(nx), dy + int(ny)));
+          hit.delta = luma(mixColor(a, b, .5f)) - mid;
+        }
         if (std::abs(hit.delta) >= threshold) break;
       }
       return hit;
@@ -71,11 +84,33 @@ inline void fxaa(const Sampler& image, Pixels input, Output out) {
       return pixel;
     }
     const float shift = std::nearbyint(256 * amount) / 256;
-    auto result = mixColor(original, readColor(input, (std::clamp(int(y+ny), 0, int(image.height)-1)
-        * image.width + std::clamp(int(x+nx), 0, int(image.width)-1)) * 4), shift);
+    auto result = mixColor(original, readColor(input, 4 * index(int(nx), int(ny))), shift);
     for (auto& value : result) value = rgba8::toByte(rgba8::filtered(value));
     return result;
-  });
+  };
+  if constexpr (fixedViewport) {
+    parallelPass(image, out, [&](float x, float y, std::size_t i) { return shade(x, y, i, {}, 0); });
+  } else {
+    // Screen-space neighbors share texels. A one-row halo keeps each tile independent.
+    constexpr std::size_t tilePixels = 16384;
+    parallelRows<tilePixels, 4096>(image, [&](std::size_t begin, std::size_t end) {
+      std::vector<float> levels;
+      // Serial backends pass all rows at once. Bound scratch space there too.
+      const auto rows = std::max<std::size_t>(1, tilePixels / image.width);
+      for (auto top = begin; top < end; top += rows) {
+        const auto bottom = std::min(end, top + rows);
+        const auto origin = (top ? top - 1 : 0) * image.width;
+        const auto limit = std::min(image.height, bottom + 1) * image.width;
+        levels.resize(limit - origin);
+        for (auto k = origin; k < limit; ++k)
+          levels[k - origin] = luma(readColor(input, k * 4));
+        auto pixel = [&](float x, float y, std::size_t i) {
+          return shade(x, y, i, levels, origin);
+        };
+        passRows(image, out, pixel, top, bottom);
+      }
+    });
+  }
 }
 
 }  // namespace qcut::transitions::ae
