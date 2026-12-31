@@ -69,11 +69,25 @@ inline void prismGlow(const Sampler& surface, Output frame, Output temp, float g
   });
 }
 
+inline float prismStrength(float ms) {
+  const auto ramp = [&](float a, float b) { return std::clamp((ms - a) / (b - a), 0.f, 1.f); };
+  return std::clamp(
+      .58f * ramp(120, 620) + .24f * ramp(620, 1280) - .82f * ramp(1280, 1860), 0.f, .82f);
+}
+
+inline void finishPrism(const Sampler& image, Output frame, Output out,
+                        Output scratch, float ms) {
+  const auto ramp = [&](float a, float b) { return std::clamp((ms - a) / (b - a), 0.f, 1.f); };
+  const float glow = .46f * ramp(380, 960) + .26f * ramp(960, 1360) - .72f * ramp(1360, 1740);
+  if (glow > 0) {
+    prismGlow(Sampler(Scene::extent, Scene::extent), frame, scratch, glow);
+  }
+  projectSquare(image, frame, out);
+}
+
 inline void prism(const Sampler& image, Output input, Output out, std::vector<std::uint8_t>& post,
                   float ms) {
-  const auto ramp = [&](float a, float b) { return std::clamp((ms - a) / (b - a), 0.f, 1.f); };
-  const float m = std::clamp(
-      .58f * ramp(120, 620) + .24f * ramp(620, 1280) - .82f * ramp(1280, 1860), 0.f, .82f);
+  const float m = prismStrength(ms);
   if (m == 0) return projectSquare(image, input, out);
   const float zoom = 2 * m * m;
   const float start = std::max(.01f, 1.2f * m), end = std::max(.01f, .8f * m);
@@ -103,7 +117,6 @@ inline void prism(const Sampler& image, Output input, Output out, std::vector<st
   // Normalize the neutral and dispersed samples separately before mixing.
   for (auto& t : taps)
     for (int k = 0; k < 4; ++k) t.w[k] = std::lerp(t.p / total, t.w[k] / sum[k], hue);
-  const float glow = .46f * ramp(380, 960) + .26f * ramp(960, 1360) - .72f * ramp(1360, 1740);
   auto uv = [](float x) { return Scene::extent * (1 - std::abs(1 - std::abs(x))); };
   const Sampler square(Scene::extent, Scene::extent);
   post.resize(input.size());
@@ -118,7 +131,6 @@ inline void prism(const Sampler& image, Output input, Output out, std::vector<st
 
     return result;
   });
-  if (glow > 0) prismGlow(square, post, input, glow);
-  projectSquare(image, post, out);
+  finishPrism(image, post, out, input, ms);
 }
 }  // namespace qcut::transitions::camera
