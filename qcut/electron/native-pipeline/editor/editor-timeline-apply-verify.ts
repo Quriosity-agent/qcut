@@ -74,7 +74,7 @@ const TEXT_VERIFY_KEYS = [
 ] as const;
 
 const MEDIA_VERIFY_KEYS = [
-	"colorLabel",
+	"audio",
 	"volume",
 	"audioFadeIn",
 	"audioFadeOut",
@@ -108,6 +108,30 @@ const MEDIA_VERIFY_KEYS = [
 	"color",
 	"adjustments",
 ] as const;
+
+export function timelineVerificationKeys({
+	elementType,
+}: {
+	elementType: unknown;
+}): readonly string[] {
+	const common = [
+		"startTime",
+		"endTime",
+		"duration",
+		"trimStart",
+		"trimEnd",
+		"colorLabel",
+	];
+	if (elementType === "text" || elementType === "captions")
+		return [...common, ...TEXT_VERIFY_KEYS];
+	if (typeof elementType === "string" && MEDIA_FAMILY_TYPES.has(elementType))
+		return [...common, ...MEDIA_VERIFY_KEYS];
+	if (elementType === "sticker") return [...common, ...STICKER_VERIFY_KEYS];
+	if (elementType === "adjustment")
+		return [...common, ...ADJUSTMENT_VERIFY_KEYS];
+	if (elementType === "markdown") return [...common, "content"];
+	return common;
+}
 
 const STICKER_VERIFY_KEYS = [
 	"stickerId",
@@ -281,7 +305,9 @@ function actualReadBackValue({
 		return isRecord(sourcePreset) ? stringValue(sourcePreset, "id") : undefined;
 	}
 	if (key === "crop") return cropSides({ crop: actual.crop });
-	return actual[key] ?? (actual.style as JsonRecord | undefined)?.[key];
+	if (key === "text" && actual.text === undefined) return actual.content;
+	if (Object.hasOwn(actual, key)) return actual[key];
+	return (actual.style as JsonRecord | undefined)?.[key];
 }
 
 export function verifyManifest({
@@ -366,27 +392,8 @@ export function verifyManifest({
 			issues.push(`element '${alias}' is missing`);
 			continue;
 		}
-		const verifiesText =
-			expected.type === "text" || expected.type === "captions";
-		const verifiesMedia =
-			expected.type === "media" ||
-			expected.type === "video" ||
-			expected.type === "audio" ||
-			expected.type === "image";
-		// `endTime` is where the clip ends on the timeline whatever its trims
-		// and speed, so a length that went wrong on the way in shows up here
-		// even when the trimmed `duration` happens to read back consistently.
-		const verificationKeys = [
-			"startTime",
-			"endTime",
-			"duration",
-			"trimStart",
-			"trimEnd",
-			...(verifiesText ? TEXT_VERIFY_KEYS : []),
-			...(verifiesMedia ? MEDIA_VERIFY_KEYS : []),
-			...(expected.type === "sticker" ? STICKER_VERIFY_KEYS : []),
-			...(expected.type === "adjustment" ? ADJUSTMENT_VERIFY_KEYS : []),
-		] as const;
+		const elementType = expected.type ?? actual.type;
+		const verificationKeys = timelineVerificationKeys({ elementType });
 		for (const key of verificationKeys) {
 			const expectedValue = expectedReadBackValue({ expected, key });
 			if (expectedValue === undefined) continue;
