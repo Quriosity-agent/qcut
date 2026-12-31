@@ -48,6 +48,36 @@ describe("video visual export analysis", () => {
 		expect(result.optimizationStrategy).toBe("direct-copy");
 	});
 
+	it.each([
+		{ width: 3840, height: 2160, fps: 30 },
+		{ width: 1920, height: 1080, fps: 30000 / 1001 },
+		{ width: 1920, height: 1080, fps: undefined },
+		{ width: 1080, height: 1920, fps: 30 },
+	])("normalizes single inputs outside the requested output ($width × $height @ $fps)", (properties) => {
+		const { tracks, media } = inputs();
+		const result = analyzeTimelineForExport(
+			tracks,
+			[{ ...media[0], ...properties }],
+			{ width: 1920, height: 1080, fps: 30 }
+		);
+		expect(result.optimizationStrategy).toBe("video-normalization");
+	});
+
+	it("distinguishes fractional rate rounding from a requested integer rate", () => {
+		const { tracks, media } = inputs();
+		const clip = tracks[0].elements[0];
+		tracks[0].elements.push({ ...clip, id: "clip-2", startTime: 2 });
+		const fractional = [{ ...media[0], fps: 29.97 }];
+		expect(
+			analyzeTimelineForExport(tracks, fractional, { fps: 30000 / 1001 })
+				.optimizationStrategy
+		).toBe("direct-copy");
+		expect(
+			analyzeTimelineForExport(tracks, fractional, { fps: 30 })
+				.optimizationStrategy
+		).toBe("video-normalization");
+	});
+
 	it("routes transformed video through the filter pipeline", () => {
 		const { tracks, media } = inputs({ x: 80, flipHorizontal: true });
 		const result = analyzeTimelineForExport(tracks, media, {
