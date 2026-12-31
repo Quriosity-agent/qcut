@@ -566,6 +566,7 @@ export interface ExportJobRequest {
 	profilePath?: string;
 	/** Debug: force the renderer's per-frame seek path (baseline profiling). */
 	disableSequentialDecode?: boolean;
+	reuseRender?: boolean;
 	/**
 	 * Native exports with the master limiter on: how encoding pushing the true
 	 * peak over the ceiling is handled ("local" by default).
