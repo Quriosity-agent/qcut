@@ -19,6 +19,8 @@ import {
 	calculateFrameTime,
 	calculateTotalFrames,
 } from "./export-engine-utils";
+import { projectRenderCache } from "./export-reuse-cache";
+import type { createSectionWriter } from "./export-reuse-picture";
 import { exportProfiler } from "./export-profiler";
 import { reportExportFrameProgress } from "./export-progress-reporter";
 import { assertCanvasClipTransitionsRenderable } from "./export-clip-transitions";
@@ -85,6 +87,7 @@ export class ExportEngineMuxer extends ExportEngine {
 		this.isExporting = true;
 		this.abortController = new AbortController();
 		let yuvConverter: CanvasYuvConverter | null = null;
+		let writer: ReturnType<typeof createSectionWriter> | undefined;
 
 		try {
 			progressCallback?.(0, "Initializing WebCodecs encoder...");
@@ -169,17 +172,63 @@ export class ExportEngineMuxer extends ExportEngine {
 			// canvas frames can mix BT.601- and BT.709-coded frames under one
 			// tag; pre-converted I420 keeps the tags truthful for the whole
 			// stream. "no-preference" works on real hardware and simulators.
-			const videoSource = new VideoSampleSource({
-				codec: "avc",
-				bitrate: videoBitrate,
-				hardwareAcceleration: "no-preference",
-			});
+			const project = useProjectStore.getState().activeProject;
+			const cache =
+				this.settings.reuseRender && project?.id
+					? projectRenderCache({ projectId: project.id })
+					: undefined;
+			const keys =
+				cache && project
+					? await exportProfiler.time("reuse-inputs", async () => {
+							const { buildReuseRevisions } = await import(
+								"./export-reuse-revisions"
+							);
+							return buildReuseRevisions({
+								projectId: project.id,
+								tracks: this.tracks,
+								mediaItems: this.mediaItems,
+								settings: this.settings,
+								projectCanvas: this.projectCanvas,
+								audioMix: project.audioMix,
+								totalDuration: this.totalDuration,
+								fps,
+							});
+						})
+					: undefined;
+			if (
+				cache &&
+				keys?.pictureKey &&
+				independentPortrait.clips === 0 &&
+				clipTransitions.jianyingTransitions.length === 0 &&
+				clipTransitions.canvasTransitions.length === 0
+			) {
+				const { createSectionWriter } = await import("./export-reuse-picture");
+				writer = createSectionWriter({
+					cache,
+					pictureKey: keys.pictureKey,
+					bitrate: videoBitrate,
+					fps,
+					firstFrame,
+					duration,
+					totalFrames,
+					signal: this.abortController.signal,
+				});
+			}
+			const videoSource = writer
+				? undefined
+				: new VideoSampleSource({
+						codec: "avc",
+						bitrate: videoBitrate,
+						hardwareAcceleration: "no-preference",
+					});
 			// No `frameRate` here: mediabunny would snap every sample's duration
 			// to 1/fps and make the track's timescale the frame rate, so the
 			// last frame could not stop at the timeline's end. Our timestamps
 			// already sit on the frame grid, and the default 57600 timescale
 			// holds both a frame and that remainder exactly.
-			output.addVideoTrack(videoSource);
+			const track = writer?.target ?? videoSource;
+			if (!track) throw new Error("No output video track");
+			output.addVideoTrack(track);
 			yuvConverter = createCanvasYuvConverter({
 				width: this.canvas.width,
 				height: this.canvas.height,
@@ -194,7 +243,10 @@ export class ExportEngineMuxer extends ExportEngine {
 							totalDuration: this.totalDuration,
 							...(range ? { range } : {}),
 							fps,
-							audioMix: useProjectStore.getState().activeProject?.audioMix,
+							audioMix: project?.audioMix,
+							...(cache && keys
+								? { reuse: { cache, audioKey: keys.audioKey } }
+								: {}),
 						})
 					)
 				: null;
@@ -245,6 +297,21 @@ export class ExportEngineMuxer extends ExportEngine {
 					throw new Error("Export cancelled by user");
 				}
 
+				if (writer && writer.atBoundary({ frame })) {
+					if (pendingEncode) {
+						await pendingEncode;
+						pendingEncode = null;
+					}
+					const reused = await writer.begin({ frame });
+					if (reused > 0) {
+						frame += reused - 1;
+						progressCallback?.(
+							2 + ((frame + 1) / totalFrames) * 90,
+							`Reused frames through ${frame + 1}/${totalFrames}`
+						);
+						continue;
+					}
+				}
 				const currentTime = calculateFrameTime({
 					frameIndex: firstFrame + frame,
 					frameRate: fps,
@@ -302,7 +369,10 @@ export class ExportEngineMuxer extends ExportEngine {
 					colorSpace: EXPORT_VIDEO_COLOR_SPACE,
 				});
 				const encodePromise = withTimeout(
-					videoSource.add(sample).then(() => sample.close()),
+					(writer
+						? writer.add({ sample, frame })
+						: videoSource!.add(sample)
+					).finally(() => sample.close()),
 					10_000,
 					`Encoder stalled at frame ${frame + 1}/${totalFrames}`
 				);
@@ -390,6 +460,7 @@ export class ExportEngineMuxer extends ExportEngine {
 			console.error("[ExportEngineMuxer] Export failed:", error);
 			throw error;
 		} finally {
+			await writer?.dispose();
 			yuvConverter?.dispose();
 			yuvConverter = null;
 			this.activeOutput = null;
