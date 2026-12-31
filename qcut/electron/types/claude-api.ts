@@ -58,7 +58,11 @@ export interface MediaFile {
 	size: number;
 	/** Seconds; for video, the length of the video stream. */
 	duration?: number;
+	/** Encoded raster before the display matrix, retained for existing clients. */
 	dimensions?: { width: number; height: number };
+	/** CCW degrees, matching ffprobe display-matrix side data. */
+	rotation?: number;
+	displayDimensions?: { width: number; height: number };
 	/** Frames per second, for video. */
 	fps?: number;
 	/** Video codec and pixel format, as ffprobe names them. */
