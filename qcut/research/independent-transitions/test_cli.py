@@ -167,6 +167,19 @@ class TransitionCliTests(unittest.TestCase):
         self.assertEqual(first, decoded(0))
         self.render("--seed", "1", error="does not support a camera layout seed")
 
+    def test_tunnel_clock_replays_without_the_native_runtime(self):
+        clock = "20:1,150:2"
+        result = self.render("--tunnel-clock", clock, "--duration", "1", preset="camera-tunnel")
+        self.assertEqual(result["tunnelClock"], clock)
+        self.assertEqual(result["presetId"], "camera-tunnel")
+        first = self.output.read_bytes()
+        self.render("--tunnel-clock", clock, "--duration", "1", "--force", preset="camera-tunnel")
+        self.assertEqual(first, self.output.read_bytes())
+        self.render("--tunnel-clock", clock, "--force", error="requires camera-tunnel")
+        self.render("--tunnel-clock", clock, "--seed", "0", "--force", preset="camera-tunnel",
+                    error="without --seed")
+        self.assertEqual(first, self.output.read_bytes())
+
     def test_invalid_requests_do_not_fall_back(self):
         self.cli("list", "--engine", "typo", error="--engine")
         self.render(preset="jianying-local-0000000000000000000", error="Unknown independent")
