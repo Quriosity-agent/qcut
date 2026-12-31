@@ -483,7 +483,8 @@ function isTrackCompatibleWithElementType({
  * on a long programme takes well over the single-request 5 s.
  */
 function batchRequestTimeoutMs({ count }: { count: number }): number {
-	return TIMELINE_REQUEST_TIMEOUT_MS + 1_000 * Math.max(0, count);
+	// Even a small patch can queue behind the initial media decode.
+	return TIMELINE_ADD_ELEMENT_TIMEOUT_MS + 1_000 * Math.max(0, count);
 }
 
 type RendererOutcome<T> =
