@@ -95,12 +95,9 @@ async function metadata({
 		return JSON.parse(stdout);
 	} catch (error) {
 		signal?.throwIfAborted();
-		const failure = accessFailure({ error });
-		// The release is only looked up in a repository this account can read.
-		const isRelease = endpoint.includes("/releases/");
 		// gh error output can contain temporary asset URLs and authentication details.
 		throw new ModelAccessError(accessMessage({ source }), {
-			failure: failure === "denied" && isRelease ? "release-missing" : failure,
+			failure: accessFailure({ error }),
 		});
 	}
 }
@@ -143,30 +140,46 @@ export async function authorizedAssetId({
 	}) => Promise<unknown>;
 	signal?: AbortSignal;
 }) {
-	signal?.throwIfAborted();
 	const { name, id, label } = repositories[source];
 	const apiRoot = "repos/" + name;
 	const lookup = query ?? ((request) => metadata({ ...request, source }));
-	const repo = await lookup({ endpoint: apiRoot, signal });
-	signal?.throwIfAborted();
-	if (
-		!isRecord(repo) ||
-		repo.id !== id ||
-		repo.full_name !== name ||
-		repo.visibility !== "private" ||
-		repo.private !== true ||
-		repo.fork !== false ||
-		!isRecord(repo.permissions) ||
-		repo.permissions.pull !== true
-	) {
-		throw new ModelAccessError(
-			`${label} repository identity, private visibility or read permission check failed.`
-		);
+	async function requireRepositoryAccess() {
+		signal?.throwIfAborted();
+		const repo = await lookup({ endpoint: apiRoot, signal });
+		signal?.throwIfAborted();
+		if (
+			!isRecord(repo) ||
+			repo.id !== id ||
+			repo.full_name !== name ||
+			repo.visibility !== "private" ||
+			repo.private !== true ||
+			repo.fork !== false ||
+			!isRecord(repo.permissions) ||
+			repo.permissions.pull !== true
+		) {
+			throw new ModelAccessError(
+				`${label} repository identity, private visibility or read permission check failed.`,
+				{ failure: "denied" }
+			);
+		}
 	}
-	const release = await lookup({
-		signal,
-		endpoint: apiRoot + "/releases/tags/" + encodeURIComponent(asset.tag),
-	});
+
+	await requireRepositoryAccess();
+	let release: unknown;
+	try {
+		release = await lookup({
+			signal,
+			endpoint: apiRoot + "/releases/tags/" + encodeURIComponent(asset.tag),
+		});
+	} catch (error) {
+		if (!(error instanceof ModelAccessError) || error.failure !== "denied")
+			throw error;
+		// Private releases can return 404 if access was revoked between requests.
+		await requireRepositoryAccess();
+		throw new ModelAccessError(accessMessage({ source }), {
+			failure: "release-missing",
+		});
+	}
 	signal?.throwIfAborted();
 	if (
 		!isRecord(release) ||
