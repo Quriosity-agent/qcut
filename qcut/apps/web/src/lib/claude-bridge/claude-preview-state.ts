@@ -222,7 +222,10 @@ export function buildPreviewStateSnapshot({
 			)
 		) ||
 		Boolean(
-			composition && (!composition.complete || !composition.naturalWidth)
+			composition &&
+				(!composition.complete ||
+					!composition.naturalWidth ||
+					composition.dataset.paintedSource !== composition.src)
 		);
 	const hasNativeError = Boolean(
 		canvas?.querySelector(
@@ -264,9 +267,16 @@ export function buildPreviewStateSnapshot({
 	return {
 		panelMounted: Boolean(panel),
 		canvasMounted: Boolean(canvas),
-		paintedTime: surface
-			? numberAttribute({ element: surface, name: "data-qcut-painted-time" })
-			: null,
+		composition: composition
+			? composition.dataset.canvasCompositionPreview
+				? "canvas"
+				: "native"
+			: "dom",
+		paintedTime: composition
+			? numberAttribute({ element: composition, name: "data-time-seconds" })
+			: surface
+				? numberAttribute({ element: surface, name: "data-qcut-painted-time" })
+				: null,
 		captureBounds:
 			bounds && bounds.width > 0 && bounds.height > 0
 				? {
