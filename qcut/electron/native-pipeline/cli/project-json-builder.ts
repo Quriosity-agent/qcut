@@ -94,6 +94,7 @@ export async function buildProjectJSONMinimal(
 	const now = new Date().toISOString();
 	const defaultName = "Untitled Project";
 	const settingsName = str(settings.name, defaultName);
+	const timelineMedia = parseMediaCounts(stats.mediaCount);
 	const resolvedName =
 		settingsName === defaultName && projectMeta
 			? str(projectMeta.name, defaultName)
@@ -113,8 +114,12 @@ export async function buildProjectJSONMinimal(
 			outputFormat: str(settings.exportFormat ?? settings.outputFormat, "mp4"),
 		},
 		counts: {
-			media: parseMediaCounts(stats.mediaCount),
-			subtitles: 0, // TODO: wire up caption count from timeline
+			media: timelineMedia,
+			timelineMedia,
+			...(stats.libraryMediaCount
+				? { libraryMedia: parseMediaCounts(stats.libraryMediaCount) }
+				: {}),
+			subtitles: num(stats.subtitleCount, 0),
 			generated: 0, // TODO: wire up AI-generated media count
 			tracks: num(stats.trackCount, 0),
 			elements: num(stats.elementCount, 0),
