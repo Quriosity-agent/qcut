@@ -2,8 +2,47 @@
 
 import unittest
 
+from cpp_probe import run_cpp_probe
 from import_time_prism import CURVES, curves
 from test_ae_media import A, B, MediaFixture, np
+
+
+class PrismGridTests(unittest.TestCase):
+    def test_resolve_before_channel_offsets_and_use_portrait_shutter(self):
+        run_cpp_probe(r"""
+#include "ae-time-prism.hpp"
+#include <cassert>
+using namespace qcut::transitions;
+
+int main() {
+  ae::TimePrism prism;
+  const Sampler frame(90, 13);
+  auto pixels = [](const Sampler& grid) { return 4 * grid.width * grid.height; };
+  ae::TimePrism::Buffer plate(pixels(prism.square)), viewport(pixels(frame));
+  for (int y = 0; y < 720; ++y) {
+    for (int x = 0; x < 720; ++x) {
+      // White column 45 survives an 8:1 resolve. A single-pixel comb
+      // between sample centers must not leak into the shifted channels.
+      float value = x / 8 == 45 || x % 8 == 0 ? 255 : 0;
+      storeColor(plate, 4 * (720 * y + x), {value, value, value, 255});
+    }
+  }
+  prism.separate(frame, plate, viewport, 1.);
+  assert(viewport[4 * 45] == 255 && plate[4 * 45 + 1] == 255);
+  for (int x = 0; x < 90; ++x) {
+    const float u = (x + .5f) / 90, offset = .064f * u * (1-u) * 90;
+    for (int c = 0; c < 3; ++c) {
+      const float weight = std::max(0.f, 1 - std::abs(x + (1 - c) * offset - 45));
+      assert(std::abs(plate[x * 4 + c] - 255 * weight) <= 1);
+    }
+    assert(plate[x * 4 + 3] == 255);
+  }
+
+  ae::TimePrism::Buffer src(pixels(frame), 97), work(pixels(prism.portrait) + 4);
+  prism.plane(frame, src, viewport, work, true);
+  assert(work[4 * 720 * 1280 - 1] == 97 && work[4 * 720 * 1280] == 0);
+}
+""")
 
 
 class TimePrismTests(MediaFixture):

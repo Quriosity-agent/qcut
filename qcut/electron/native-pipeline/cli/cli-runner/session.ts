@@ -23,6 +23,12 @@
 
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+import { parseLayoutSeed } from "../../transitions/camera-seed.js";
+import {
+	parseTunnelClock,
+	parseTweenClock,
+} from "../../transitions/tunnel-clock.js";
+import { parseLayoutDraws } from "../../transitions/layout-draws.js";
 import type { CLIRunOptions, CLIResult, ProgressFn } from "./types.js";
 import type { CLIPipelineRunner } from "./runner.js";
 import {
@@ -308,6 +314,10 @@ function parseSessionArgs({
 			"output-dir": { type: "string", short: "o" },
 			engine: { type: "string" },
 			preset: { type: "string" },
+			"tunnel-clock": { type: "string" },
+			"tween-clock": { type: "string" },
+			"layout-draws": { type: "string" },
+			seed: { type: "string" },
 			"input-a": { type: "string" },
 			"input-b": { type: "string" },
 			output: { type: "string" },
@@ -455,6 +465,14 @@ function parseSessionArgs({
 			result.keyframeIndexes = values["keyframe-indexes"] as string[];
 		if (typeof values.engine === "string") result.engine = values.engine;
 		if (typeof values.preset === "string") result.preset = values.preset;
+		if (command === "transition-render" && values.seed !== undefined)
+			result.seed = parseLayoutSeed({ value: values.seed });
+		if (command === "transition-render" && values["layout-draws"] !== undefined)
+			result.layoutDraws = parseLayoutDraws({ value: values["layout-draws"] });
+		if (command === "transition-render" && values["tween-clock"] !== undefined)
+			result.tweenClock = parseTweenClock({ value: values["tween-clock"] });
+		if (command === "transition-render" && values["tunnel-clock"] !== undefined)
+			result.tunnelClock = parseTunnelClock({ value: values["tunnel-clock"] });
 		if (typeof values["input-a"] === "string")
 			result.inputA = values["input-a"];
 		if (typeof values["input-b"] === "string")

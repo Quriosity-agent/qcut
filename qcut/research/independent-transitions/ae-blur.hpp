@@ -2,17 +2,22 @@
 
 #include "ae-transform.hpp"
 #include "ae-layers.hpp"
+#include <limits>
 #include <vector>
 
 namespace qcut::transitions::ae {
 
 inline float fraction(float x) { return x - std::floor(x); }
 
-inline float jitter(float u, float v) {
-  const float x = fraction(13.517f * u);
-  const float y = fraction(13.517f * v);
+inline float jitterFromSeed(float u, float v) {
+  const float x = fraction(u);
+  const float y = fraction(v);
   const float bias = x * (y + 22.541f) + y * (x + 22.541f);
   return fraction(((x + bias) + (y + bias)) * (y + bias)) - 0.5f;
+}
+
+inline float jitter(float u, float v) {
+  return jitterFromSeed(13.517f * u, 13.517f * v);
 }
 
 inline void accumulate(Color& sum, Color sample) {
@@ -61,21 +66,40 @@ inline void gammaBlurAxis(const Sampler& image, Pixels source, Output out, int r
     for (std::size_t i = 0; i < lut.size(); ++i) lut[i] = std::pow(i / 65280.f, 2.2f);
     return lut;
   }();
-  parallelPass(image, out, [&](float u, float v, std::size_t index) {
-    const int x = int(vertical ? v : u);
-    const auto row = index - stride * x;
-    Color sum{};
-    for (const auto tap : taps) {
-      const auto left = row + stride * std::clamp(x + tap.left, 0, width - 1);
-      const auto right = row + stride * std::clamp(x + tap.left + 1, 0, width - 1);
-      for (unsigned c = 0; c < 4; ++c) {
-        const int lo = source[left + c], hi = source[right + c];
-        sum[c] += gamma[lo * 256 + (hi - lo) * tap.fraction] * tap.weight;
+  parallelRows<16384, 4096>(image, [&](std::size_t begin, std::size_t end) {
+    // Walk each tap across a cache-sized run. Keep tap order per pixel and
+    // split horizontal runs where clamped texels stop advancing together.
+    constexpr int span = 64;
+    for (int y = int(begin); y < int(end); ++y) {
+      for (int x = 0; x < int(image.width); x += span) {
+        const int count = std::min(span, int(image.width) - x);
+        const auto origin = 4 * (vertical ? std::size_t(x) : y * image.width);
+        std::array<Color, span> colors{};
+        for (const auto tap : taps) {
+          for (int i = 0; i < count;) {
+            const int pos = (vertical ? y : x + i) + tap.left;
+            const auto a = origin + stride * std::clamp(pos, 0, width - 1);
+            const auto b = origin + stride * std::clamp(pos + 1, 0, width - 1);
+            int run = count;
+            if (!vertical)
+              run = pos >= 0 && pos < width - 1 ? std::min(count - i, width - 1 - pos) : 1;
+            for (int j = 0; j < run; ++j) {
+              for (int k = 0; k < 4; ++k) {
+                const int lo = source[a + 4 * j + k], hi = source[b + 4 * j + k];
+                colors[i + j][k] += gamma[lo * 256 + (hi - lo) * tap.fraction] * tap.weight;
+              }
+            }
+            i += run;
+          }
+        }
+        for (int i = 0; i < count; ++i) {
+          auto& color = colors[i];
+          for (auto& v : color) v = 255 * std::pow(v / total, 1 / 2.2f);
+          for (int k = 0; k < 3; ++k) color[k] = std::min(color[k], color[3]);
+          storeColor(out, (y * image.width + x + i) * 4, color);
+        }
       }
     }
-    for (auto& v : sum) v = 255 * std::pow(v / total, 1 / 2.2f);
-    for (unsigned c = 0; c < 3; ++c) sum[c] = std::min(sum[c], sum[3]);
-    return sum;
   });
 }
 
@@ -98,28 +122,44 @@ inline void horizontal(const Sampler& image, Pixels source, Output out, int radi
   gammaBlurAxis(image, source, out, radius, expanded, false);
 }
 
-inline void angular(const Sampler& image, Pixels source, Output out, float amount) {
+inline void angular(const Sampler& image, Pixels source, Output out, float amount,
+                    float outerRadius = std::numeric_limits<float>::infinity()) {
   const float w = image.width, h = image.height;
   const float density = amount * 7.9f * 1.56f * w / 720;
   const float sweep = amount * 1.7775f * radians;
-  for (std::size_t y = 0; y < image.height; ++y) {
-    for (std::size_t x = 0; x < image.width; ++x) {
-      const float dx = x + 0.5f - w / 2, dy = y + 0.5f - h / 2;
-      const float radius = std::hypot(dx / w, dy / h);
-      const int steps = 1 + int(std::ceil(density * radius));
-      const int count = std::min(steps, 1000);
-      Color sum{};
-      for (int i = 0; i < count; ++i) {
-        const float angle = sweep * (0.5f - float(i) / steps);
-        const float c = std::cos(angle), s = std::sin(angle);
-        const auto tap = texture(image, source, {0.5f + (c * dx - s * dy) / w,
-                                 0.5f + (s * dx + c * dy) / h});
-        for (unsigned k = 0; k < 4; ++k) sum[k] += tap[k];
-      }
-      for (float& v : sum) v /= count;
-      storeColor(out, 4 * (y * image.width + x), sum);
-    }
+  // Every pixel on a ring uses the same angles. Limit the shared table to
+  // the sample cap, leaving larger rings on the original step denominator.
+  struct Basis {
+    float c, s;
+  };
+  const auto rotation = [&](int steps, int i) {
+    const float angle = sweep * (0.5f - float(i) / steps);
+    return Basis{std::cos(angle), std::sin(angle)};
+  };
+  constexpr int cap = 1000;
+  // The farthest pixel center is within half a normalized frame diagonal.
+  const int rings = std::clamp(1 + int(std::ceil(density * std::hypot(.5f, .5f))), 1, cap);
+  std::vector<Basis> table;
+  table.reserve(rings * (rings + 1) / 2);
+  for (int steps = 1; steps <= rings; ++steps) {
+    for (int i = 0; i < steps; ++i) table.push_back(rotation(steps, i));
   }
+  parallelPass(image, out, [&](float x, float y, std::size_t) {
+    const float dx = x - w / 2, dy = y - h / 2;
+    if (dx * dx + dy * dy > outerRadius * outerRadius) return Color{};
+    const float radius = std::hypot(dx / w, dy / h);
+    const int steps = 1 + int(std::ceil(density * radius));
+    const int count = std::min(steps, cap);
+    Color sum{};
+    for (int i = 0; i < count; ++i) {
+      const auto [c, s] = steps <= rings ? table[(steps - 1) * steps / 2 + i] : rotation(steps, i);
+      const auto tap =
+          texture(image, source, {0.5f + (c * dx - s * dy) / w, 0.5f + (s * dx + c * dy) / h});
+      accumulate(sum, tap);
+    }
+    for (float& v : sum) v /= count;
+    return sum;
+  });
 }
 
 }  // namespace qcut::transitions::ae

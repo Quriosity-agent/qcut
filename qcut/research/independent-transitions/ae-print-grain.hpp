@@ -5,6 +5,8 @@
 namespace qcut::transitions::ae {
 
 #ifdef QCUT_METAL_AE_MOTION
+bool metalConvergenceGrain(const Sampler&, std::span<std::array<float, 2>>, float seed);
+bool metalParticleGrain(const Sampler&, std::span<float>, float power);
 bool metalPaperGrain(const Sampler&, Pixels, Output, const std::array<float, 4>&);
 #endif
 
@@ -20,8 +22,10 @@ class PrintGrain {
     float a = hash(x, .1031f), b = hash(y, .1030f), c = hash(x, .0973f);
     float q;
     if constexpr (foldSpacing) {
-      q = std::fma(b, c + 33.33f + seed, a * (b + 33.33f + seed));
-      q = std::fma(c, a + 33.33f + seed, q);
+      // Sum the seed before hashing. Fractional seeds cross exponent boundaries.
+      const float bias = 33.33f + seed;
+      q = std::fma(b, c + bias, a * (b + bias));
+      q = std::fma(c, a + bias, q);
     } else {
       q = a * (b + 33.33f + seed) + b * (c + 33.33f + seed) + c * (a + 33.33f + seed);
     }
@@ -47,6 +51,32 @@ class PrintGrain {
   static float octave(float u, float v, float cells, float seed) {
     return .6f * noise<foldSpacing>(u * cells, v * cells, 500 / cells, seed) +
            .4f * noise<foldSpacing>(u * cells, v * cells, 300 / cells, seed);
+  }
+
+  static std::array<float, 2> displacementScale(const Sampler& image) {
+    // The two frequencies round differently before snapping to the noise lattice.
+    const float aspect = float(image.width) / image.height;
+    const auto scale = [aspect](float f) { return (aspect * f) * (1.f / f); };
+    return {scale(500), scale(300)};
+  }
+
+  static float displacement(const std::array<float, 2>& scale, float u, float v, float seed) {
+    const auto layer = [&](float count) {
+      return .6f * noise<true>(u * scale[0] * count, v * count, 500 / count, seed) +
+             .4f * noise<true>(u * scale[1] * count, v * count, 300 / count, seed);
+    };
+    return (255 * .88f) * std::lerp(layer(512), layer(1024), 1.f / 11);
+  }
+
+  static float particle(float u, float v, float power) {
+    const float cells = std::exp2(std::floor(power));
+    const auto grain = [&](float seed) {
+      return std::lerp(octave<true>(u, v, cells, seed),
+                       octave<true>(u, v, 2 * cells, seed), frac(power));
+    };
+    const float red = grain(0);
+    const float gray = (.42f * red + 1.414f * grain(2) + .18f * grain(4)) / 2.014f;
+    return 4 * std::lerp(gray, red, .6f);
   }
 
   static void draw(const Sampler& im, Pixels src, Output dst, float strength) {

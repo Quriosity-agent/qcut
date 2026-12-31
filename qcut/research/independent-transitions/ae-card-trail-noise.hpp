@@ -32,16 +32,79 @@ class CardTrailNoise {
     auto a = grad(34.532f + .3973f), b = grad((34.532f + 4.412f) + .3973f);
     return {2 * std::lerp(a.u, b.u, t) - 1, 2 * std::lerp(a.v, b.v, t) - 1};
   }
-  static float value(float x, float y) {
-    const float u = frac(x), v = frac(y), xx = std::floor(x), yy = std::floor(y);
-    auto dot = [&](float dx, float dy) {
-      const auto d = gradient(xx + dx, yy + dy);
-      return d.u * (u - dx) + d.v * (v - dy);
-    };
-    const float f = smoothStep(0, 1, u);
-    return std::lerp(std::lerp(dot(0, 0), dot(1, 0), f), std::lerp(dot(0, 1), dot(1, 1), f),
-                     smoothStep(0, 1, v));
+  struct Axis {
+    std::vector<ae::Turbulence::Cell> cells;
+    std::vector<int> knots;
+
+    void prepare(std::vector<float>& positions, float extent, auto advance) {
+      cells.clear();
+      knots.clear();
+      for (float& value : positions) {
+        const float p = value * extent / 100;
+        const int first = int(std::floor(p));
+        const float f = p - first;
+        if (knots.empty() || first > knots.back()) knots.push_back(first);
+        if (first == knots.back()) knots.push_back(first + 1);
+        cells.push_back({int(knots.size() - 2), f, smoothStep(0, 1, f)});
+        value = advance(value);
+      }
+    }
+  };
+
+  struct Octave {
+    Axis x, y;
+    std::vector<ae::UV> gradients;
+
+    void prepare(std::vector<float>& u, std::vector<float>& v, float width, float height) {
+      constexpr float step = 1 / .7f;
+      const float aspect = height / width, inverse = width / height;
+      const float dy = -step / height;
+      x.prepare(u, width, [](float p) { return p * step; });
+      // Sub-octaves rotate in square coordinates, even at zero degrees.
+      y.prepare(v, height, [&](float p) { return std::fma(p, step, dy) * aspect * inverse; });
+      gradients.clear();
+      gradients.reserve(x.knots.size() * y.knots.size());
+      for (int j : y.knots)
+        for (int i : x.knots) gradients.push_back(gradient(i, j));
+    }
+
+    float sample(std::size_t col, std::size_t row) const {
+      const auto [x0, u, a] = x.cells[col];
+      const auto [y0, v, b] = y.cells[row];
+      const auto stride = x.knots.size();
+      const auto* base = gradients.data() + y0 * stride + x0;
+      const auto pair = [&](const ae::UV* p, float dy) {
+        return std::lerp(p[0].u * u + p[0].v * dy, p[1].u * (u - 1) + p[1].v * dy, a);
+      };
+      return std::lerp(pair(base, v), pair(base + stride, v - 1), b);
+    }
+  };
+
+  std::array<Octave, 10> layers_;
+  std::vector<float> u_, v_;
+
+  void generate(const Sampler& field, float offset) {
+    u_.resize(field.width);
+    v_.resize(field.height);
+    for (std::size_t x = 0; x < field.width; ++x)
+      u_[x] = (x + .5f) / field.width * 2 - 10;
+    // Traverse texture rows bottom-up so both knot streams stay increasing.
+    for (std::size_t y = 0; y < field.height; ++y)
+      v_[y] = (1 - (field.height - y - .5f) / field.height - offset) / 8 - 10;
+    const auto side = std::min(field.width, field.height);
+    for (auto& layer : layers_) layer.prepare(u_, v_, 720.f * field.width / side, 720.f * field.height / side);
+    ae::parallelPass(field, noise_, [&](float x, float y, std::size_t) {
+      float total = 0, weight = 1, norm = 0;
+      for (const auto& layer : layers_) {
+        total += weight * layer.sample(std::size_t(x), field.height - 1 - std::size_t(y));
+        norm += weight;
+        weight *= .7f;
+      }
+      const float shade = 255 * (.5f + 11 * (total / norm * .5f - .07f));
+      return Color{shade, shade, shade, 255};
+    });
   }
+
 
  public:
   void draw(const Sampler& image, Output dst, double t) {
@@ -49,21 +112,7 @@ class CardTrailNoise {
     const Sampler field(std::max<std::size_t>(1, image.width / 4),
                         std::max<std::size_t>(1, image.height / 4));
     noise_.resize(4 * field.width * field.height);
-    const float ax = 720.f * field.width / std::min(field.width, field.height);
-    const float ay = 720.f * field.height / std::min(field.width, field.height);
-    ae::parallelPass(field, noise_, [&](float x, float y, std::size_t) {
-      float u = x / field.width * 2 - 10, v = (1 - y / field.height - offset) / 8 - 10;
-      float total = 0, w = 1, norm = 0;
-      for (int i = 0; i < 10; i++) {
-        total += w * value(u * ax / 100, v * ay / 100);
-        norm += w;
-        w *= .7f;
-        u *= 1 / .7f;
-        v = (v - 1 / ay) * (1 / .7f);
-      }
-      const float shade = 255 * (.5f + 11 * (total / norm * .5f - .07f));
-      return Color{shade, shade, shade, 255};
-    });
+    generate(field, offset);
     ae::parallelPass(image, dst, [&](float x, float y, std::size_t) {
       // The wipe samples the upscaled noise after an RGBA8 resolve.
       auto c = ae::texture(field, noise_, {x / image.width, y / image.height});

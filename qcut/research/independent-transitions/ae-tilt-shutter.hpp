@@ -3,6 +3,8 @@
 #include "ae-animated-value.hpp"
 #include "ae-layers.hpp"
 #include "ae-motion.hpp"
+#include "ae-shutter-projection.hpp"
+#include "rgba-sample.hpp"
 
 namespace qcut::transitions::ae {
 
@@ -80,6 +82,10 @@ struct TiltShutter {
                     const std::array<Plane, 6>& planes, unsigned taps);
 #endif
 
+  static void accumulateTap(const Sampler& image, Pixels src, UV uv, Color& sum) {
+    rgba::accumulateFiltered(image, src, uv.u, uv.v, sum);
+  }
+
   void draw(const Sampler& image, Pixels src, Output dst, double time, std::vector<std::uint8_t>& scratch) const {
     const float zoom = scale.at(time), priorZoom = previousScale.at(time);
     const float angle = pitch.at(time), priorAngle = previousPitch.at(time);
@@ -107,33 +113,65 @@ struct TiltShutter {
     const float ratio = placement ? 1.f : .5f + .5f * std::pow(1.f - aperture, 3.f);
     const Sampler reduced{std::size_t(image.width * ratio + .5f), std::size_t(image.height * ratio + .5f)};
     if (!placement) scratch.resize(reduced.width * reduced.height * 4);
+    const auto taps = placement ? samples : (aperture < .001f ? 1u : std::min(50u, samples));
+    const auto expand = [&](bool bottomUp) {
+      parallelPass(image, dst, [&](float x, float y, std::size_t) {
+        const float v = y / image.height;
+        return samplePlate(reduced, scratch, {x / image.width, bottomUp ? 1 - v : v});
+      });
+    };
+#ifdef QCUT_METAL_AE_MOTION
+    if (!placement) {
+      ShutterProjection shutter;
+      shutter.taps = taps;
+      const float distance = shutter.setLens(image, reduced, fov);
+      const float aspect = float(image.width) / image.height;
+      for (unsigned i = 0; i < shutter.frames.size(); ++i) {
+        const double t = 1. + center + aperture * double(i) / 5;
+        const float size = priorZoom * float(1 - t) + zoom * float(t);
+        const float theta = radians * (priorAngle * float(1 - t) + angle * float(t));
+        const float s = std::sin(.5f * theta), c = std::cos(.5f * theta);
+        shutter.frames[i] = {{size * aspect, 0, 0}, {0, size * (1 - 2 * s * s), size * (2 * s * c)},
+                             {0, 0, -distance}};
+      }
+      if (shutter.metalBottomUp(image, src, reduced, scratch)) return expand(true);
+    }
+#endif
     // The projection uses the rounded intermediate aspect, the pose uses the full canvas.
     const float fit = float(reduced.width * image.height) / (reduced.height * image.width);
+    const bool still = !placement && (taps == 1 || (priorZoom == zoom && priorAngle == angle));
     const RasterGrid grid(reduced);
     Shutter shutter;
-    shutter.taps = samples;
+    shutter.taps = taps;
     parallelPass(reduced, placement ? dst : Output(scratch), [&](float x, float y, std::size_t) {
-      const auto seed = grid.seed(std::size_t(x), std::size_t(y), true);
-      const UV point{.5f + (x / reduced.width - .5f) * fit, y / reduced.height};
+      // Projected cards interpolate from the bottom edge before applying jitter.
+      const auto seed = grid.seed(std::size_t(x), std::size_t(y), placement.has_value());
+      const UV point = placement ? UV{.5f + (x / reduced.width - .5f) * fit, y / reduced.height}
+                                 : UV{.5f + (seed.u - .5f) * fit, 1 - seed.v};
+      if (still) {
+        const UV uv = planes.front().map(point);
+        return uv.inside() ? rgba8::sampleBytesXY(image, src, uv.u * image.width, uv.v * image.height) : Color{};
+      }
       std::array<UV, 6> trajectory;
       for (unsigned i = 0; i < planes.size(); ++i) trajectory[i] = planes[i].map(point);
       Color sum{};
-      for (unsigned k = 0; k < samples; ++k) {
+      for (unsigned k = 0; k < taps; ++k) {
         const float t = shutter.phase(seed, k);
         const int lo = std::clamp(int(t), 0, 4);
         const auto a = trajectory[lo], b = trajectory[lo + 1];
         const UV uv{a.u + (b.u - a.u) * (t - lo), a.v + (b.v - a.v) * (t - lo)};
         if (!uv.inside()) continue;
-        const auto sample = texture(image, src, uv);
-        for (unsigned c = 0; c < 4; ++c) sum[c] += sample[c];
+        if (placement) {
+          const auto color = texture(image, src, uv);
+          for (unsigned c = 0; c < 4; ++c) sum[c] += color[c];
+          continue;
+        }
+        accumulateTap(image, src, uv, sum);
       }
-      for (auto& c : sum) c /= samples;
+      for (auto& c : sum) c /= taps;
       return sum;
     });
-    if (placement) return;
-    parallelPass(image, dst, [&](float x, float y, std::size_t) {
-      return texture(reduced, scratch, {x / image.width, y / image.height});
-    });
+    if (!placement) expand(false);
   }
 };
 

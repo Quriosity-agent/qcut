@@ -2,7 +2,71 @@
 
 import unittest
 
+from cpp_probe import run_cpp_probe
 from test_ae_media import MediaFixture, np
+
+
+class BoxSamplingTests(unittest.TestCase):
+    def test_sparse_canvas_glow_and_guarded_screen(self):
+        run_cpp_probe(r"""
+#include "sequence-box-zoom.hpp"
+#include <cassert>
+using namespace qcut::transitions;
+
+void checkAxis(std::size_t source, std::size_t target) {
+  const Sampler axis(source, 1);
+  const auto visible = sequence::boxCanvasAxis(source, target);
+  assert(visible.size() == std::min(source, 2 * target));
+  std::vector<std::uint8_t> full(4 * source);
+  for (std::size_t i = 0; i < full.size(); ++i)
+    full[i] = (i * 79 + i / 7) % 251;
+
+  std::vector<std::uint8_t> sparse(4 * source, 255);
+  for (std::size_t i = 0; i < visible.size(); ++i) {
+    const auto x = visible[i];
+    assert(x < source && (!i || visible[i - 1] < x));
+    storeColor(sparse, 4 * x, readColor(full, 4 * x));
+  }
+  for (std::size_t i = 0; i < target; ++i) {
+    const float u = (i + .5f) / target;
+    assert(sequence::sample(axis, full, u, .5f) == sequence::sample(axis, sparse, u, .5f));
+  }
+}
+
+int main() {
+  for (std::size_t source : {720, 1280}) {
+    for (std::size_t width = 1; width <= source / 2 + 1; ++width) checkAxis(source, width);
+    for (std::size_t width : {719, 720, 721, 1080, 1280, 1920, 3840}) checkAxis(source, width);
+  }
+
+  for (int i = 0; i <= 255 * 16; ++i) {
+    const float value = i / 16.f;
+    const float linear = std::pow(value / 255, 2.4f);
+    assert(sequence::linearGlow(value) == linear);
+    if (i % 16 == 8) {
+      const float encoded = 255 * std::pow(linear, 1.f / 2.4f);
+      assert(std::nearbyint(sequence::encodedGlow(linear)) == std::nearbyint(encoded));
+    }
+  }
+  // Nearest-even iris coordinates and half-up sprite coordinates differ at ties.
+  for (int i = 0; i < 256; ++i) {
+    const float half = 1 + (i + .5f) / 256;
+    const float snapped = 1 + (i + i % 2) / 256.f;
+    assert(sequence::boxIrisPixel(half / 4, 4) == snapped);
+    assert(sequence::boxIrisPixel(-half / 4, 4) == snapped);
+    assert(sequence::boxIrisPixel(2 - half / 4, 4) == snapped);
+    assert(sequence::boxPlatePixel(half) == 1 + (i + 1) / 256.f);
+  }
+  using sequence::screenBoxPlate;
+  constexpr Color clear{}, base{17, 194, 28, 255}, dot{3.75f, 2.125f, .5625f, 255};
+  assert((screenBoxPlate(base, dot, 1) == Color{20, 194, 28, 255}));
+  assert(screenBoxPlate(base, dot, 0) == base);
+  assert(screenBoxPlate(base, clear, 1) == base);
+  assert(screenBoxPlate(clear, dot, 1) == clear);
+  const Color matte{0, 64, 128, 128}, light{128, 128, 0, 128};
+  assert((screenBoxPlate(matte, light, .5f) == Color{32, 80, 128, 128}));
+}
+""")
 
 
 @unittest.skipIf(np is None, "Requires NumPy and Pillow")

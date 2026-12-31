@@ -490,6 +490,26 @@ const CORE_COMMANDS: Record<string, CommandDef> = {
 			f("--input-b", "string", "Video after the cut", { required: true }),
 			f("--output", "string", "Output MP4 path"),
 			f("--duration", "number", "Transition duration in seconds"),
+			f(
+				"--seed",
+				"number",
+				"Replay a 32-bit layout seed for independent camera-screen-spin, camera-tile-rise, camera-space-collage or camera-flash-fall"
+			),
+			f(
+				"--layout-draws",
+				"string",
+				"Replay independent camera layout draws instead of --seed. Comma-separated values in [0,1). Use 96 for screen-spin, 102 for tile-rise, all comparison and depth draws for space-collage, or one per active flash or motion callback for flash-fall (two per interior frame without delays)."
+			),
+			f(
+				"--tween-clock",
+				"string",
+				"Replay independent tween registration times as increasing zero-based index:elapsed-ms pairs. Use indices 0–6 for ring-pulse, 0–5 for stagger-pan, 0–4 for camera-flash-fall, 0–2 for camera-screen-spin or 0–199 for camera-tunnel. Flash fall and screen spin also accept a seed or recorded draws."
+			),
+			f(
+				"--tunnel-clock",
+				"string",
+				"Replay camera-tunnel startup in the independent engine. Use increasing zero-based tile:elapsed-ms pairs, e.g. 20:1,150:2"
+			),
 			f("--fps", "number", "Output frame rate"),
 			f("--width", "number", "Output width"),
 			f("--height", "number", "Output height"),

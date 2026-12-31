@@ -2,6 +2,7 @@
 
 #include "ae-archive.hpp"
 #include "ae-transform.hpp"
+#include "sequence-gaussian.hpp"
 
 namespace qcut::transitions {
 
@@ -19,39 +20,24 @@ class Thermal {
     return (.2989f * c[0] + .587f * c[1] + .114f * c[2]) / 255;
   }
 
-  static void spread(const Sampler& input, Pixels pixels, const Sampler& output, Output dst, bool horizontal) {
-    constexpr float weights[] = {20, 19, 17, 15, 13, 11, 8, 5, 2};
-    const float dx = horizontal ? 1.75f / output.width : 0;
-    const float dy = horizontal ? 0 : 1.75f / output.height;
-    ae::parallelPass(output, dst, [&](float x, float y, std::size_t) {
-      const float u = x / output.width, v = y / output.height;
-      Color sum{};
-      for (int i = -8; i <= 8; ++i) {
-        const auto tap = ae::texture(input, pixels, {u + i * dx, v + i * dy});
-        for (int k = 0; k < 4; ++k) sum[k] += weights[std::abs(i)] * tap[k];
-      }
-      for (auto& c : sum) c /= 200;
-      return sum;
-    });
-  }
-
   void palette(const Sampler& image, Output out, Texture& lut, float amount) {
     const Sampler low(std::max(1, int(image.width * .7)), std::max(1, int(image.height * .7)));
     ping_.resize(low.width * low.height * 4);
     pong_.resize(ping_.size());
-    spread(image, base_, low, ping_, false);
-    spread(low, ping_, low, pong_, true);
-    spread(low, pong_, low, ping_, false);
-    spread(low, ping_, low, pong_, true);
+    SequenceGaussian::spread(image, base_, low, ping_, 1.75f, false);
+    SequenceGaussian::spread(low, ping_, low, pong_, 1.75f, true);
+    SequenceGaussian::spread(low, pong_, low, ping_, 1.75f, false);
+    SequenceGaussian::spread(low, ping_, low, pong_, 1.75f, true);
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
-      auto sample = ae::texture(low, pong_, {x / image.width, y / image.height});
-      return mixColor(readColor(base_, i), ae::texture(lut.size, lut.pixels, {luma(sample), .5f}), amount);
+      const auto sample = sequence::sample(low, pong_, x / image.width, y / image.height);
+      const auto tint = sequence::sample(lut.size, lut.pixels, luma(sample), .5f);
+      return mixColor(readColor(base_, i), tint, amount);
     });
   }
 
   static Color mark(Color base, Texture& plate, ae::UV uv, float fade) {
     if (uv.u < 0 || uv.v < 0 || uv.u > 1 || uv.v > 1) return base;
-    auto ink = ae::texture(plate.size, plate.pixels, uv);
+    auto ink = sequence::sample(plate.size, plate.pixels, uv);
     for (auto& c : ink) c *= fade;
     // The authored pass fades RGBA, then interpolates all four channels by the faded alpha.
     return mixColor(base, ink, ink[3] / 255);
@@ -103,7 +89,9 @@ class Thermal {
       const float u = x / image.width, v = y / image.height;
       auto c = mark(readColor(base_, i), scale_, {.5f + (u - .95f) / (width * .4f),
                                                  .5f + (v - .5f) / .4f}, fade);
-      return mark(c, strip, {.5f + (u - .5f) / .95f, (v - .991f + height) / (.95f * height)}, fade);
+      // Fusing the inverse scale and translation preserves edge coverage at the strip boundary.
+      const float stripU = std::fma(u - .5f, 1.f / .95f, .5f);
+      return mark(c, strip, {stripU, (v - .991f + height) / (.95f * height)}, fade);
     });
   }
 };

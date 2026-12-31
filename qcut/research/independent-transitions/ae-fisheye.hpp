@@ -5,18 +5,69 @@
 
 namespace qcut::transitions::ae {
 
+struct FisheyePlane {
+  static constexpr int columns = 101, rows = 51;
+
+  struct Vertex {
+    float x, y, weight;
+  };
+  std::array<std::array<Vertex, columns + 1>, rows + 1> vertices{};
+  std::array<std::array<bool, columns>, rows> descending{};
+
+  // Cut equal fractions off the remaining edge. Rounding each cut to float
+  // matters because the shorter of the two cell diagonals wins the split.
+  template <int N>
+  static std::array<float, N + 1> subdivide(float from = -1, float to = 1) {
+    std::array<float, N + 1> result{};
+    result.front() = from;
+    result.back() = to;
+    for (int i = 1; i < N; ++i) {
+      const float fraction = 1.f / (N + 1 - i);
+      const volatile float step = (to - result[i - 1]) * fraction;  // No FMA.
+      result[i] = result[i - 1] + step;
+    }
+    return result;
+  }
+
+  static double lengthSquared(const Vertex& a, const Vertex& b) {
+    const double x = double(a.x) - b.x, y = double(a.y) - b.y;
+    return x * x + y * y;
+  }
+
+  FisheyePlane() {
+    const auto x = subdivide<columns>();
+    const auto y = subdivide<rows>();
+    constexpr float pi = 3.1415925f;
+    // The four outside edges follow the perimeter. Interior columns run
+    // bottom to top, and screen coordinates reverse the model's Y axis.
+    for (int i = 0; i <= columns; ++i) {
+      const auto column = subdivide<rows>(x[i], -x[columns - i]);
+      for (int j = 0; j <= rows; ++j) {
+        const float u = column[rows - j], v = i == 0 ? y[j] : -y[rows - j];
+        vertices[j][i] = {u, v, std::sin((.5f + .5f * u) * pi) * std::sin((.5f - .5f * v) * pi)};
+      }
+    }
+    for (int j = 0; j < rows; ++j) {
+      const auto& top = vertices[j];
+      const auto& bottom = vertices[j + 1];
+      for (int i = 0; i < columns; ++i)
+        descending[j][i] = lengthSquared(top[i], bottom[i + 1]) < lengthSquared(top[i + 1], bottom[i]);
+    }
+  }
+};
+
 inline void fisheye(const Sampler& image, Pixels src, Output out, float amount) {
-  constexpr int columns = 101, rows = 51;
-  const float gain = std::clamp(amount, -1.f, 1.f) * (amount > 0 ? .9f : .75f);
+  static const FisheyePlane plane;
+  constexpr int columns = FisheyePlane::columns, rows = FisheyePlane::rows;
+  const float gain = std::abs(amount) <= .0001f ? 0.f :
+      std::clamp(amount, -1.f, 1.f) * (amount > 0 ? .9f : .75f);
   std::array<std::array<MeshVertex, columns + 1>, rows + 1> grid;
   for (int j = 0; j <= rows; ++j) {
-    const float v = float(j) / rows - .5f;
-    const float weight = gain * std::cos(3.14159265f * v);
     for (int i = 0; i <= columns; ++i) {
-      const float u = float(i) / columns - .5f;
-      const float scale = 1 + weight * std::cos(3.14159265f * u);
-      grid[j][i] = {(.5f + scale * u) * image.width, (.5f + scale * v) * image.height,
-                    .5f + .9998f * u, .5f + .9998f * v};
+      const auto& p = plane.vertices[j][i];
+      const float scale = .5f * (1 + gain * p.weight);
+      grid[j][i] = {(.5f + scale * p.x) * image.width, (.5f + scale * p.y) * image.height,
+                    .5f + .4999f * p.x, .5f + .4999f * p.y};
     }
   }
 
@@ -26,8 +77,13 @@ inline void fisheye(const Sampler& image, Pixels src, Output out, float amount) 
       const auto& top = grid[j - 1];
       const auto& bottom = grid[j];
       for (int i = 1; i <= columns; ++i) {
-        rasterTriangle(image, out, top[i - 1], top[i], bottom[i - 1], sample, begin, end);
-        rasterTriangle(image, out, top[i], bottom[i], bottom[i - 1], sample, begin, end);
+        if (plane.descending[j - 1][i - 1]) {
+          rasterTriangle(image, out, top[i - 1], top[i], bottom[i], sample, begin, end);
+          rasterTriangle(image, out, top[i - 1], bottom[i], bottom[i - 1], sample, begin, end);
+        } else {
+          rasterTriangle(image, out, top[i - 1], top[i], bottom[i - 1], sample, begin, end);
+          rasterTriangle(image, out, top[i], bottom[i], bottom[i - 1], sample, begin, end);
+        }
       }
     }
   });

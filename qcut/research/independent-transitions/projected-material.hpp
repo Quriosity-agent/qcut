@@ -17,9 +17,10 @@ struct Stage {
   Backdrop backdrop;
   Mesh mesh;
   Envelope envelope;
-  float clock, scale = 0, gain = 1;
+  float clock, scale = 0, gain = 1, phase = 0;
+  unsigned useAspect = 1;
 };
-static_assert(sizeof(Stage) == 24);
+static_assert(sizeof(Stage) == 32);
 
 struct Material {
   std::string_view id;

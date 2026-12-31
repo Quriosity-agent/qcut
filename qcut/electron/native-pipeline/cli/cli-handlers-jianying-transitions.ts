@@ -162,6 +162,20 @@ export async function handleTransitionRender(
 				(process.platform === "darwin" &&
 					STANDARD_LAB_PRESETS.some(({ id }) => id === value))));
 	const transition = resolveRenderPreset({ independent, value });
+	if (!independent && options.seed !== undefined)
+		throw new Error("--seed requires the independent transition engine.");
+	if (!independent && options.layoutDraws !== undefined)
+		throw new Error(
+			"--layout-draws requires the independent transition engine."
+		);
+	if (!independent && options.tweenClock !== undefined)
+		throw new Error(
+			"--tween-clock requires the independent transition engine."
+		);
+	if (!independent && options.tunnelClock !== undefined)
+		throw new Error(
+			"--tunnel-clock requires the independent transition engine."
+		);
 	const inputA = path.resolve(
 		requireOption({ value: options.inputA, flag: "--input-a" })
 	);
@@ -177,6 +191,16 @@ export async function handleTransitionRender(
 	);
 	const request = {
 		presetId: transition.id,
+		...(options.seed === undefined ? {} : { layoutSeed: options.seed }),
+		...(options.layoutDraws === undefined
+			? {}
+			: { layoutDraws: options.layoutDraws }),
+		...(options.tweenClock === undefined
+			? {}
+			: { tweenClock: options.tweenClock }),
+		...(options.tunnelClock === undefined
+			? {}
+			: { tunnelClock: options.tunnelClock }),
 		inputA,
 		inputB,
 		outputPath,

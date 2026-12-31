@@ -3,49 +3,18 @@
 #include "ae-animated-value.hpp"
 #include "ae-blend.hpp"
 #include "ae-layers.hpp"
+#include "ae-panel-rotation.hpp"
 #include "ae-transform.hpp"
 #include <numbers>
+#ifdef QCUT_METAL_AE_WINDOW
+#include "ae-window-projection.hpp"
+#endif
 
 namespace qcut::transitions::ae {
 
 class Orbit {
-  struct Vector {
-    float x, y, z;
-    Vector operator*(float k) const { return {x*k, y*k, z*k}; }
-    Vector operator+(Vector v) const { return {x+v.x, y+v.y, z+v.z}; }
-  };
-
-  struct Rotation3D {
-    Vector x, y, z;
-    Vector apply(Vector v) const { return x*v.x + y*v.y + z*v.z; }
-    Rotation3D append(const Rotation3D& r) const { return {apply(r.x), apply(r.y), apply(r.z)}; }
-
-    // AE spin is an additional rotation about the panel's oriented normal.
-    struct Quaternion {
-      float x, y, z, w;
-
-      static Quaternion axis(Vector axis, double degrees) {
-        const float angle = float(degrees * (std::numbers::pi / 180)) * .5f;
-        const float scale = std::sin(angle);
-        return {axis.x * scale, axis.y * scale, axis.z * scale, std::cos(angle)};
-      }
-      Quaternion operator*(Quaternion q) const {
-        return {w*q.x + x*q.w + y*q.z - z*q.y, w*q.y - x*q.z + y*q.w + z*q.x,
-                w*q.z + x*q.y - y*q.x + z*q.w, w*q.w - x*q.x - y*q.y - z*q.z};
-      }
-      Rotation3D rotation() const {
-        return {{1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)},
-                {2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)},
-                {2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)}};
-      }
-    };
-
-    static Rotation3D euler(float pitch, float yaw, float roll, float spin = 0) {
-      const auto basis = Quaternion::axis({1, 0, 0}, pitch) * Quaternion::axis({0, 1, 0}, yaw)
-                       * Quaternion::axis({0, 0, 1}, roll);
-      return (Quaternion::axis(basis.rotation().z, spin) * basis).rotation();
-    }
-  };
+  using Vector = panel::Vector;
+  using Rotation3D = panel::Rotation3D;
 
   struct Panel {
     bool second, full;
@@ -68,6 +37,7 @@ class Orbit {
   };
 
   static constexpr float halfCanvas = 540;
+  static constexpr double canvas = halfCanvas * 2;
   static constexpr float padding = halfCanvas * 1e-5f;
 
   struct Plane {
@@ -127,15 +97,20 @@ class Orbit {
     }
   };
 
+  static constexpr int maxPanels = 32;
   std::vector<Panel> panels_;
   AnimatedValue depth_, pitch_, yaw_, ring_;
-  float tilt_, distance_, fov_;
+  float tilt_, fov_;
+  double distance_;
+#ifdef QCUT_METAL_AE_WINDOW
+  mutable PanelRenderer renderer_;
+#endif
 
  public:
   void read(MediaArchive& archive) {
     int count;
     archive.record(count, tilt_, distance_, fov_);
-    checkMedia(count > 0 && count <= 32 && std::abs(tilt_) <= 360 &&
+    checkMedia(count > 0 && count <= maxPanels && std::abs(tilt_) <= 360 &&
                distance_ > 0 && distance_ <= 16384 && fov_ >= 1 && fov_ <= 160);
     depth_.read(archive, 0, 16384, false, AnimatedValue::Spatial::Depth);
     for (auto* a : {&pitch_, &yaw_, &ring_}) a->read(archive, -36000, 36000, true);
@@ -145,30 +120,62 @@ class Orbit {
 
   void draw(const Sampler& image, Pixels a, Pixels b, Output out, double t) const {
     const float aspect = float(image.width) / image.height;
-    // Rotate the ring within the tilted parent before applying camera motion.
-    const auto parent = Rotation3D::euler(pitch_.at(t), yaw_.at(t), tilt_)
-        .append(Rotation3D::euler(0, ring_.at(t), 0));
-    const float depth = depth_.at(t) + distance_;
+    // The tilt belongs to the ring's local orientation. Composing it with
+    // the camera first changes coverage when a panel fills the viewport.
+    const auto camera = Rotation3D::euler(pitch_.at(t), yaw_.at(t), 0);
+    using Q = Rotation3D::Quaternion;
+    const auto tilt = Q::axis({0, 0, 1}, tilt_);
+    const auto ring = Q::axis(tilt.rotation().y, ring_.at(t)) * tilt;
+    const auto parent = camera.append(ring.rotation());
+    const float depth = float((double(depth_.at(t)) + distance_) / halfCanvas);
+    // Each transform writes a float translation, even when the camera and
+    // ring anchors cancel. Rounding at both nodes determines edge ownership.
+    const auto cameraPivot = camera.apply({1, 1, 0}) + Vector{0, 0, depth};
+    const auto ringCenter = camera.apply({-1, -1, 0}) + cameraPivot;
+    const auto origin = parent.apply({1, 1, 0}) + ringCenter;
+    const float focal = 1 / std::tan(fov_ / 360 * std::numbers::pi_v<float>);
     std::vector<Plane> planes;
     planes.reserve(panels_.size());
+#ifdef QCUT_METAL_AE_WINDOW
+    std::array<ScreenPanel, maxPanels> screens;
+    const auto projection = inversePanelProjection(focal, aspect);
+#endif
     for (const auto& p : panels_) {
       const float opacity = p.opacity.at(t), hidden = p.hide.at(t);
       if (hidden >= 1 || (!p.full && opacity == 0)) continue;
-      const auto basis = parent.append(Rotation3D::euler(p.pitch.at(t), p.yaw.at(t), p.roll.at(t), p.spin.at(t)));
-      const auto local = parent.apply(p.center * (1.f / halfCanvas));
-      const auto center = (local + Vector{0, 0, depth / halfCanvas}) * halfCanvas;
-      // Principal cards cover the viewport at the design camera distance.
-      // Surrounding cards retain their physical dimensions as the aspect changes.
-      constexpr float cover = 2.329f;
-      const float scale = p.scale.at(t) * (p.full ? cover : 1.f);
-      const auto right = basis.x * (p.width * scale * (p.full ? aspect : 1.f));
-      const auto down = basis.y * (p.height * scale);
-      planes.push_back({p, image, p.second ? b : a, center,
-                        right + Vector{padding * .1f, 0, 0}, down + Vector{0, padding * .1f, 0},
-                        opacity, hidden,
-                        std::cos(p.angle*radians), std::sin(p.angle*radians), aspect});
+      const auto basis = Rotation3D::euler(p.pitch.at(t), p.yaw.at(t), p.roll.at(t), p.spin.at(t));
+      // The two parent anchors meet at the corner of the design canvas.
+      const Vector local{float(double(p.center.x) / halfCanvas - 1),
+                         float(double(p.center.y) / halfCanvas - 1),
+                         float(double(p.center.z) / halfCanvas)};
+      const auto center = parent.apply(local) + origin;
+      // The track stores scale as float percent before applying viewport coverage.
+      const double scale = float(p.scale.value(t) * 100) * (p.full ? 2.329 : 1.) / 100;
+      const double width = p.full ? double(image.width) / image.height : 1.;
+      const auto right = parent.apply(basis.x * float(p.width * scale * width / canvas));
+      const auto down = parent.apply(basis.y * float(p.height * scale / canvas));
+      const float c = std::cos(p.angle * radians), d = std::sin(p.angle * radians);
+#ifdef QCUT_METAL_AE_WINDOW
+      auto& screen = screens[planes.size()];
+      screen.view = {right.x, -right.y, -right.z, 0, -down.x, down.y, down.z, 0,
+                     0, 0, 1, 0, center.x, -center.y, -center.z, 1};
+      screen.projection = projection;
+      screen.crop = {p.x, p.y, p.pivotX, p.pivotY};
+      screen.transform = {c, d, p.zoom, aspect};
+      screen.opacity = opacity;
+      screen.reveal = hidden > .5f ? hidden : 0;
+      screen.full = p.full;
+      screen.second = p.second;
+#endif
+      planes.push_back({p, image, p.second ? b : a, center * halfCanvas,
+                        right * canvas + Vector{padding * .1f, 0, 0},
+                        down * canvas + Vector{0, padding * .1f, 0},
+                        opacity, hidden, c, d, aspect});
     }
-    const float factor = 2 * std::tan(fov_ * radians / 2) / image.height;
+#ifdef QCUT_METAL_AE_WINDOW
+    if (renderer_.renderScreens(image, a, b, out, {screens.data(), planes.size()})) return;
+#endif
+    const double factor = 2. / double(focal) / image.height;
     parallelPass(image, out, [&](float x, float y, std::size_t) {
       x = (x - image.width * .5f) * factor;
       y = (y - image.height * .5f) * factor;

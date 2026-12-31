@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { INDEPENDENT_TRANSITIONS } from "../../../../../../electron/native-pipeline/transitions/independent-presets";
+import type { JianyingTimelineRenderRequest } from "@/types/electron";
+import { extractVideoTransitions } from "@/lib/export-cli/sources/video-transitions";
+import {
+	applyJianyingTimelineTransitions,
+	partitionJianyingTransitions,
+} from "@/lib/export/export-engine-cli-jianying";
 import type { MediaItem } from "@/stores/media/media-store-types";
 import type {
 	ClipTransition,
@@ -192,5 +199,87 @@ describe("Jianying timeline transition preview", () => {
 		expect(
 			resolveJianyingTimelinePreviewDimensions({ width: 639, height: 359 })
 		).toEqual({ width: 640, height: 360 });
+	});
+});
+
+describe("timeline layout across preview and export", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it.each([
+		"camera-tile-rise",
+		"camera-space-collage",
+		"camera-screen-spin",
+		"page-turn",
+	])("restores the %s layout from the saved transition ID", async (presetId) => {
+		const preset = INDEPENDENT_TRANSITIONS.find(({ id }) => id === presetId);
+		if (!preset) throw new Error("Missing independent preset");
+		const renderTimeline = vi.fn(
+			async ({ outputPath, transitions }: JianyingTimelineRenderRequest) => ({
+				outputPath,
+				transitionCount: transitions.length,
+			})
+		);
+		vi.stubGlobal("electronAPI", {
+			platform: "darwin",
+			jianyingTransitions: { renderTimeline },
+		});
+
+		const { tracks, mediaItems } = timeline({
+			packageHash: preset.packageHash,
+		});
+		const clip = tracks[0].transitions?.[0];
+		if (!clip) throw new Error("Missing fixture");
+		clip.presetId = preset.nativeId;
+
+		function preview({ tracks }: { tracks: TimelineTrack[] }) {
+			const candidate = resolveJianyingTimelinePreviewCandidate({
+				tracks,
+				mediaItems,
+				currentTime: 2,
+				fps: 24,
+				canvasSize: { width: 1920, height: 1080 },
+				resolveMediaPath: ({ mediaItem }) => mediaItem.name,
+			});
+			if (!candidate) throw new Error("Missing preview");
+			return candidate.request;
+		}
+
+		const saved = JSON.stringify(tracks);
+		const before = preview({ tracks });
+		const restored: TimelineTrack[] = JSON.parse(saved);
+		const reopened = preview({ tracks: restored });
+		const { jianyingTransitions } = partitionJianyingTransitions({
+			transitions: extractVideoTransitions({
+				tracks: restored,
+				mediaItems,
+				fps: 30,
+			}),
+		});
+		await applyJianyingTimelineTransitions({
+			inputPath: "/tmp/project.mp4",
+			transitions: jianyingTransitions,
+			tracks: restored,
+			fps: 30,
+			width: 3840,
+			height: 2160,
+		});
+		const exported = renderTimeline.mock.calls[0][0].transitions[0];
+		expect(exported.presetId).toBe(preset.nativeId);
+		clip.id = "transition-copy";
+		const copy = preview({ tracks });
+
+		if (presetId === "page-turn") {
+			for (const request of [before, reopened, exported, copy]) {
+				expect(request).not.toHaveProperty("layoutSeed");
+			}
+			return;
+		}
+		// Pin the saved cut's layout even if all render paths change together.
+		expect(before.layoutSeed).toBe(2981213218);
+		expect(reopened.layoutSeed).toBe(before.layoutSeed);
+		expect(exported.layoutSeed).toBe(before.layoutSeed);
+		expect(copy.layoutSeed).toBe(2726738716);
 	});
 });

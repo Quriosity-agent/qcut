@@ -1,5 +1,6 @@
 #pragma once
 
+#include "camera-clock.hpp"
 #include "camera-optics.hpp"
 #include "sampling-rgba8.hpp"
 #ifdef QCUT_METAL_BOX
@@ -10,10 +11,11 @@
 namespace qcut::transitions::camera {
 using depth::quintic;
 
-inline Scene filmDrop(Pixels a, Pixels b, float ms) {
+inline Scene filmDrop(Pixels a, Pixels b, double ms) {
   Scene scene({0, 0, 10}, Composite::Straight);
+  scene.useSnappedFilteredMix();
   scene.add(b, {0, 0, -20}, X * 15, Y * 15, 1, 0, 0);
-  const float t = quintic(ranked(ms, 400, 1600, 0));
+  const float t = quintic(scriptTween(ms, 400, 1600, 0, 3));
   scene.add(a, {0, -30 * t, 0}, X.roll(-.2f * t) * 5, Y.roll(-.2f * t) * 5);
   return scene;
 }
@@ -27,14 +29,15 @@ inline Color develop(Color c, float film, float flash) {
   return c;
 }
 
-inline Scene photoFlip(Pixels a, Pixels b, float ms) {
-  const float t = ranked(ms, 0, 2000, 1);
+inline Scene photoFlip(Pixels a, Pixels b, double ms) {
+  const double t = scriptTween(ms, 0, 2000, 1, 0);
   const bool reverse = t >= .5f;
-  const float angle = std::exp2(20 * std::min(t, 1 - t) - 11) * pi;
+  const float angle = std::exp2(20 * std::min(t, 1 - t) - 11) * std::numbers::pi;
   float distance = 0;
-  if (ms < 1000) distance = std::exp2(-10 * ranked(ms, 0, 1000, 2));
-  if (ms > 1010) distance = std::exp2(10 * progress(ms, 1000, 1000) - 10);
+  if (ms < 1000) distance = std::exp2(-10 * scriptTween(ms, 0, 1000, 2, 1));
+  if (ms > 1010) distance = std::exp2(10 * scriptTween(ms, 1000, 1000, 0, 2) - 10);
   Scene scene({0, 0, 15 - 5 * distance}, Composite::Straight);
+  scene.useSnappedFilteredMix();
   if (!locksPitch(angle))
     scene.add(reverse ? b : a, {}, X * 5, Y.pitch(reverse ? -angle : angle) * 5);
   return scene;
@@ -59,41 +62,15 @@ inline Color glint(Color c, float u, float center) {
   return c;
 }
 
-inline Scene flashFall(Pixels a, Pixels b, double ms) {
+inline Scene flashFall(Pixels a, Pixels b, double ms, const TweenClock& clock = {}) {
   Scene scene({0, 0, 10}, Composite::Straight);
   scene.box(b, {0, 0, -20}, X * 15, Y * 15, Z * .0005f, 1, 0, 0);
   scene.setBlend(Composite::Replace);
-  const float t = quintic(ranked(ms, 400, 1600, 0));
-  auto rotate = [&](Vec v) { return v.roll(pi * .25f * t).pitch(pi * .5f * t); };
+  const float t = quintic(clock.phase(ms, 400, 1600, 0, 3));
+  const float spin = quintic(clock.phase(ms, 400, 1600, 1, 4));
+  auto rotate = [&](Vec v) { return v.roll(pi * .25f * spin).pitch(pi * .5f * spin); };
   scene.box(a, {0, -40 * t, -5 * t}, rotate(X) * 5, rotate(Y) * 5, rotate(Z) * .0005f);
   return scene;
-}
-
-inline void expose(const Scene& scene, const Sampler& image, std::vector<std::uint8_t>& surface,
-                   Output out, bool opaque, double ms) {
-  const float pulse = ms <= 310 ? ranked(ms, 200, 100, 3) : 1 - phaseAt(ms, 300, 100);
-  const float gain = 1 + 2 * pulse * pulse * pulse * pulse * pulse;
-  const float film = ranked(ms, 200, 200, 4);
-  // A seek must reproduce the same grain even when frames arrive out of order.
-  const auto seed = std::uint32_t(ms * 500);
-  auto random = [&](float u, float v) {
-    auto n = seed ^ (std::uint32_t(std::abs(u) * 65536) * 0x9e3779b1u) ^
-             std::uint32_t(std::abs(v) * 65536);
-    n ^= n >> 16;
-    n *= 0x7feb352du;
-    n ^= n >> 15;
-    n *= 0x846ca68bu;
-    return (n ^ (n >> 16)) * 0x1p-32f;
-  };
-  scene.draw(image, out, surface, opaque, [&](const depth::Face& f, float u, float v) {
-    const float x = u * image.width, y = v * image.height;
-    if (f.gain == 0) return Scene::sample(image, f.pixels, x, y);
-    // Grain lands on the filtered value; the store rounds their sum once.
-    auto c = rgba8::texel(Scene::sampleLinear(image, f.pixels, x, y));
-    const float add = film * (30.6f * random(u, v) + (random(u, 0) >= .998f ? 45.9f : 0));
-    for (int i = 0; i < 3; ++i) c[i] = std::min(255.f, c[i] * gain + add);
-    return c;
-  });
 }
 
 inline constexpr float glassExposure = 1.12690114f;

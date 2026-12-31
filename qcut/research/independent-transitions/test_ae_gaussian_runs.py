@@ -40,12 +40,13 @@ class Pass {
   bool vertical_;
 
  public:
-  Pass(Kind kind, bool vertical, double taps, double radius) : kind_(kind), vertical_(vertical) {
+  Pass(Kind kind, bool vertical, double taps, double radius, double falloff = 3.125)
+      : kind_(kind), vertical_(vertical) {
     for (int i = 1; i <= taps; ++i) {
       // Taps snap to 1/256 pixel. They keep clear of half a step, so no case depends on a tie.
       const double t = i / taps, steps = t * radius * 256;
       assert(std::abs(steps - std::floor(steps) - .5) > .002);
-      taps_.push_back({std::nearbyint(steps), std::exp(-3.125 * t * t)});
+      taps_.push_back({std::nearbyint(steps), std::exp(-falloff * t * t)});
     }
   }
 
@@ -194,7 +195,21 @@ void shifts(Kind kind, bool vertical) {
                       whole.output.begin() + y * width * 4));
 }
 
+void directional(bool vertical) {
+  const Sampler full(270, 174);
+  GaussianBlur blur(full, amount, true);
+  const auto src = noisy(270, 174);
+  Frame out(src.size()), reduced(4*135*87), filtered(reduced.size());
+  blur.filter(full, src, out, reduced, filtered, amount, 1, .5f, 0, vertical);
+  // Directions use UV distance for falloff but sample encoded RGBA like glow.
+  const double uvScale = vertical ? 1. : 174./270;
+  const Pass pass(Kind::glow, vertical, usualTaps, 87*.06, 4.5*uvScale*uvScale);
+  assert(matches(pass, blur.size, reduced, filtered));
+}
+
 int main() {
+  directional(false);
+  directional(true);
   for (Kind kind : {Kind::matte, Kind::glow, Kind::footage}) {
     runs(kind);
     for (bool vertical : {false, true}) shifts(kind, vertical);

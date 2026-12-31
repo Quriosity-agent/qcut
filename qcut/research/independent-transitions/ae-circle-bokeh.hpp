@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ae-aperture-shadows.hpp"
 #include "ae-layers.hpp"
 #include "ae-transform.hpp"
 #include <vector>
@@ -7,6 +8,7 @@
 namespace qcut::transitions::ae {
 
 class CircleBokeh {
+  const ApertureShadows* shadows_;
   struct Tap { float x, y, region; };
   std::vector<Tap> taps_;
   float radius_, exposure_;
@@ -36,9 +38,10 @@ class CircleBokeh {
     const float step = 2.5f - 1.5f * amount / 80;
     const int core = std::ceil(3.14159265f * radius * radius * .8f / step);
     const int edge = std::ceil(6.28318531f * radius / step);
-    for (int j = 0; j < core; ++j) {
+    // The spiral includes the center and one sample on the outer radius.
+    for (int j = 0; j <= core; ++j) {
       const float angle = 2.39996323f * j;
-      const float t = radius * std::sqrt((j + .5f) / core);
+      const float t = j == 0 ? 0 : radius * std::sqrt(float(j) / core);
       taps_.push_back({t * std::cos(angle), t * std::sin(angle), region});
     }
     for (int j = 0; j < edge; ++j) {
@@ -73,9 +76,10 @@ class CircleBokeh {
         for (unsigned c = 0; c < 4; ++c) color[c] += (left[c] + right[c]) * weights[i];
       }
       for (float& c : color) c /= total;
-      if (!vertical) {
+      if (!vertical && dark > 0) {
         const float luma = .299f * color[0] + .587f * color[1] + .114f * color[2];
         const float weight = dark * exposure_;
+        if (shadows_) return shadows_->shade(image, x, y, color, luma, weight);
         for (int c = 0; c < 3; ++c) {
           color[c] += 127.5f * weight * shadowDelta(color[c] / 255);
           color[c] *= 1 - .08966f * weight * luma / 255;
@@ -85,8 +89,10 @@ class CircleBokeh {
     });
   }
 
-  Color highlight(const Sampler& image, Pixels src, float x, float y, float light) const {
-    Color peaks{}, numerator{}, total{.0001f,.0001f,.0001f,.0001f};
+  Color highlight(const Sampler& image, Pixels src, float x, float y, float light,
+                  float initialWeight = .0001f) const {
+    Color peaks{}, numerator{}, total;
+    total.fill(initialWeight);
     for (auto t : taps_) {
       const auto sample = image.sampleXY(src, x + t.x, y + t.y);
       for (unsigned c = 0; c < 4; ++c) {
@@ -106,9 +112,13 @@ class CircleBokeh {
 
 #ifdef QCUT_METAL_AE_APERTURE
   bool metal(const Sampler& size, Pixels src, Output dst, float light) const;
+  bool metalDisk(const Sampler& size, const Sampler& target, Pixels src, Output dst, float light,
+                 float centerWeight) const;
 #endif
 
  public:
+  explicit CircleBokeh(const ApertureShadows* shadows = nullptr) : shadows_(shadows) {}
+
   void adaptive(const Sampler& image, Pixels src, Output dst, float amount, float quality,
                 float region, float light, float dark, std::vector<std::uint8_t>& scratch,
                 std::vector<std::uint8_t>& reduced) {
@@ -125,58 +135,78 @@ class CircleBokeh {
     radius_ = std::min(39.f, float(std::ceil(15.4 * scale * ratio * std::pow(exposure_, .35))));
     scratch.resize(small.width * small.height * 4);
     reduced.resize(scratch.size());
-    auto resize = [](const Sampler& from, Pixels data, const Sampler& to, Output canvas) {
-      parallelPass(to, canvas, [&](float x, float y, std::size_t) {
-        return texture(from, data, {x / to.width, y / to.height});
-      });
-    };
-    resize(image, src, small, scratch);
+    resampleViewport(image, src, small, scratch);
     prefilter(small, scratch, reduced, true, dark);
     prefilter(small, reduced, scratch, false, dark);
-    addAperture(amount * scale * ratio, amount, region);
+    // Tiny discs bypass only the highlight pass. The prefilter still runs.
+    const float radius = amount * scale * ratio;
+    if (radius < .1f) {
+      resampleViewport(small, scratch, image, dst);
+      return;
+    }
+    addAperture(radius, amount, region);
 #ifdef QCUT_METAL_AE_APERTURE
     if (metal(small, scratch, reduced, light)) {
-      resize(small, reduced, image, dst);
+      resampleViewport(small, reduced, image, dst);
       return;
     }
 #endif
     parallelPass(small, reduced, [&](float x, float y, std::size_t) {
       return highlight(small, scratch, x, y, light);
     });
-    resize(small, reduced, image, dst);
+    resampleViewport(small, reduced, image, dst);
   }
 
   void draw(const Sampler& image, Pixels src, Output dst, float amount, float quality,
             float region, float light, float dark, std::vector<std::uint8_t>& scratch,
             std::vector<std::uint8_t>& reduced) {
+    drawDisk(image, src, dst, amount, quality, region, light, dark, scratch, reduced, nullptr);
+  }
+
+  void drawDisk(const Sampler& image, Pixels src, Output dst, float amount, float quality,
+                float region, float light, float dark, std::vector<std::uint8_t>& scratch,
+                std::vector<std::uint8_t>& reduced, const Sampler* viewport) {
     taps_.clear();
     reduced_ = false;
     exposure_ = amount / 79;
     const float strength = std::pow(exposure_, .35f);
     if (strength < .01f) {
+      if (viewport && (viewport->width != image.width || viewport->height != image.height)) {
+        reduced.resize(viewport->width * viewport->height * 4);
+        resampleViewport(image, src, *viewport, reduced);
+        resampleViewport(*viewport, reduced, image, dst);
+        return;
+      }
       std::copy(src.begin(), src.end(), dst.begin());
       return;
     }
     radius_ = 22 * aperture * strength;
     const float ratio = 1 - (.7f - .1f * quality) * strength;
     auto reduce = [&](std::size_t n) { return std::max(std::size_t{1}, std::size_t(n * ratio)); };
-    const Sampler small{reduce(image.width), reduce(image.height)};
+    // A fixed composition viewport has a black center tap, even for translucent plates.
+    const Sampler target = viewport ? *viewport : Sampler{reduce(image.width), reduce(image.height)};
+    const float centerWeight = viewport ? .4f : .0001f;
     scratch.resize(dst.size());
     prefilter(image, src, dst, true, dark);
     prefilter(image, dst, scratch, false, dark);
-    reduced.resize(small.width * small.height * 4);
+    reduced.resize(target.width * target.height * 4);
     addDisk(strength, quality, region);
     const float radius = 82.5f * aperture * exposure_ * std::min(image.width, image.height) / 720;
     for (auto& t : taps_) {
       t.x *= radius;
       t.y *= radius;
     }
-    parallelPass(small, reduced, [&](float x, float y, std::size_t) {
-      return highlight(image, scratch, x * image.width / small.width, y * image.height / small.height, light);
+#ifdef QCUT_METAL_AE_APERTURE
+    if (viewport && metalDisk(image, target, scratch, reduced, light, centerWeight)) {
+      resampleViewport(target, reduced, image, dst);
+      return;
+    }
+#endif
+    parallelPass(target, reduced, [&](float x, float y, std::size_t) {
+      return highlight(image, scratch, x * image.width / target.width, y * image.height / target.height,
+                       light, centerWeight);
     });
-    parallelPass(image, dst, [&](float x, float y, std::size_t) {
-      return texture(small, reduced, {x / image.width, y / image.height});
-    });
+    resampleViewport(target, reduced, image, dst);
   }
 };
 

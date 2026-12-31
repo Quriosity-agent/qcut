@@ -1,6 +1,8 @@
 #pragma once
 
+#include "box-projection.hpp"
 #include "depth-effect.hpp"
+#include "camera-tween.hpp"
 
 namespace qcut::transitions::camera {
 using depth::Composite;
@@ -18,15 +20,6 @@ inline bool locksPitch(float pitch) {
   return std::abs(std::sin(pitch)) >= .999f;
 }
 
-// At seek, one family holds the initial pose for 10 ms. The other samples
-// pending tweens in descending delay order, with stable ties in creation order.
-inline double phaseAt(double ms, double delay, double duration) {
-  return ms <= delay + 10 ? 0 : std::min(1., (ms - delay) / duration);
-}
-inline double ranked(double ms, double delay, double duration, int rank) {
-  return ms <= delay + 10 ? (2 + .04 * rank) / duration : phaseAt(ms, delay, duration);
-}
-
 inline float quad(float t) {
   const float a = std::min(t, 1 - t);
   return t < .5f ? 2 * a * a : 1 - 2 * a * a;
@@ -36,19 +29,31 @@ inline float cubic(float t) {
   return t < .5f ? 4 * a * a * a : 1 - 4 * a * a * a;
 }
 
-inline Scene spring(Pixels a, Pixels b, float ms) {
-  const float k =
-      ms <= 1400 ? sine(ranked(ms, 200, 200, 4)) : std::cos(pi * .5f * progress(ms, 1400, 400));
-  Scene scene({5 * k, 0, 10 + 5 * k});
-  for (int i = 0; i < 5; i++) {
+struct SpringLayout {
+  Vec eye;
+  std::array<float, 5> heights;
+};
+
+inline SpringLayout springLayout(double ms) {
+  constexpr double pi = std::numbers::pi;
+  const double k = ms <= 1400 ? .5 - .5 * std::cos(pi * ranked(ms, 200, 200, 4))
+                              : std::cos(pi * .5 * phaseAt(ms, 1400, 400));
+  SpringLayout layout{{float(5 * k), 0, float(10 + 5 * k)}, {}};
+  for (int i = 0; i < 5; ++i) {
+    const double t = .7 * ranked(ms, 100 + 60 * i, 700, 5 - i + (i < 2));
+    layout.heights[i] = 10.f + float(-10.78 + 13.78 * std::exp(-4 * t) * std::cos(9.5 * t));
+  }
+  return layout;
+}
+
+inline Scene spring(Pixels a, Pixels b, double ms) {
+  const auto layout = springLayout(ms);
+  Scene scene(layout.eye);
+  scene.useSnappedFilteredMix();
+  for (int i = 0; i < 5; ++i)
     scene.box(a, {6.f * i - 12, 0, -20}, X * 3, Y * 15, Z * .01f, .2f, .2f * i);
-  }
-  for (int i = 0; i < 5; i++) {
-    const float t = .7f * ranked(ms, 100 + 60 * i, 700, 5 - i + (i < 2));
-    const float y = -.78f + 13.78f * std::exp(-4 * t) * std::cos(9.5f * t);
-    const float x = 2.f * i - 4;
-    scene.box(b, {x, y, 0}, X, Y * 5, Z * .01f, .2f, .2f * i);
-  }
+  for (int i = 0; i < 5; ++i)
+    scene.box(b, {2.f * i - 4, layout.heights[i], 0}, X, Y * 5, Z * .01f, .2f, .2f * i);
   return scene;
 }
 
@@ -70,8 +75,10 @@ inline Scene steps(Pixels a, Pixels b, float ms) {
 
 inline Scene pivot(Pixels a, float ms) {
   const float d = ms <= 400 ? quad(phaseAt(ms, 50, 350)) : 1 - quad(phaseAt(ms, 400, 350));
-  Scene scene({0, 0, 15 + 4 * d}, Composite::Replace, 0);
+  const depth::BoxView view{{0, 0, 15 + 4 * d}};
+  Scene scene(view.eye, Composite::Replace, 0);
   scene.useSnappedFilteredMix();
+  scene.useRasterDepth();
   // The original quaternion to Euler conversion locks pitch near a quarter turn.
   const float pitch = quad(phaseAt(ms, 50, 266.7)) * pi * .5f;
   const float yaw = quad(phaseAt(ms, 316.7, 266.7)) * pi * .5f;
@@ -82,14 +89,18 @@ inline Scene pivot(Pixels a, float ms) {
                .roll(std::cos(roll) > .999f ? 0 : roll) *
            5;
   };
-  scene.box(a, {}, spin(X), spin(Y), spin(Z), 1, 0, quad(phaseAt(ms, 50, 700)));
+  const Vec x = spin(X), y = spin(Y), z = spin(Z);
+  const auto box = view.project({}, {x * 2, y * 2, z * 2});
+  scene.box(a, {}, x, y, z, 1, 0, quad(phaseAt(ms, 50, 700)), 1, 0, &box.clip);
   return scene;
 }
 
-inline Scene roll(Pixels a, float ms) {
-  const float d = ms <= 1000 ? quad(ranked(ms, 50, 950, 3)) : 1 - quad(progress(ms, 1000, 950));
+inline Scene roll(Pixels a, double ms) {
+  const float d = ms <= 1000 ? quad(scriptTween(ms, 50, 950, 3, 1))
+                             : 1 - quad(scriptTween(ms, 1000, 950, 0, 2));
   Scene scene({5 * d, 5 * d, 15 + 10 * d}, Composite::Replace);
-  const float angle = quad(ranked(ms, 50, 1900, 2)) * 2 * std::numbers::pi;
+  scene.useSnappedFilteredMix();
+  const float angle = quad(scriptTween(ms, 50, 1900, 2, 0)) * 2 * std::numbers::pi;
   auto spin = [&](Vec axis) { return axis.roll(angle).yaw(angle) * 5; };
   scene.box(a, {}, spin(X), spin(Y), spin(Z));
   return scene;
@@ -106,6 +117,7 @@ inline Scene orbit(Pixels a, double ms) {
   // contributes at most three front faces per cell.
   Scene scene({float(r * h), float(2 * h), float(r * std::cos(t))}, Composite::Replace, 0, false,
               300, depth::DepthTest::LessEqual);
+  scene.useSnappedFilteredMix();
   const float yaw = arc(0, 1800) * pi;
   const Vec dx = X.yaw(yaw) * .5f, dy = Y * .5f, dz = Z.yaw(yaw) * 2;
   for (int j = 0; j < 10; ++j)
@@ -241,6 +253,12 @@ inline Vec foldedAxis(Vec axis, float pitch, float roll, float t) {
   return axis + v.cross(v.cross(axis) + axis * q) * (2 / (v.dot(v) + q * q));
 }
 
+inline constexpr int craneOpen[] = {5, 1, 6, 3, 0, 4, 7, 2, 8};
+inline constexpr int craneClose[] = {0, 6, 1, 4, 8, 5, 2, 7, 3};
+inline constexpr Vec craneDestination[] = {{-3, 2, 3}, {0, 4, 0},    {3, 2, 3},  {-3, -2, 3}, {0, 0, 4},
+                         {3, -2, 3}, {-3, -2, -3}, {0, -4, 0}, {3, -2, -3}};
+inline constexpr int cranePitch[] = {1, 1, 1, -1, 0, -1, 1, -1, 1};
+
 inline Scene crane(Pixels a, float ms) {
   const float lift = ms <= 600 ? sine(phaseAt(ms, 200, 400)) : 1 - sine(phaseAt(ms, 1400, 400));
   // Fuse explicitly, in the order of clang's default contraction on ARM. One
@@ -258,19 +276,15 @@ inline Scene crane(Pixels a, float ms) {
   };
   std::array<Panel, 9> patches{};
   const float phase = circular(phaseAt(ms, 600, 400));
+  scene.useSnappedFilteredMix();
   const float angle = phase == 1 ? 0 : phase * 2 * pi;
   constexpr float half = 5.f / 3;
-  constexpr int open[] = {5, 1, 6, 3, 0, 4, 7, 2, 8};
-  constexpr int close[] = {0, 6, 1, 4, 8, 5, 2, 7, 3};
-  constexpr Vec end[] = {{-3, 2, 3}, {0, 4, 0},    {3, 2, 3},  {-3, -2, 3}, {0, 0, 4},
-                         {3, -2, 3}, {-3, -2, -3}, {0, -4, 0}, {3, -2, -3}};
   for (int i = 0; i < 9; i++) {
     const float x = i % 3 - 1, y = 1 - i / 3;
-    const float t = ms < 1000 ? sine(phaseAt(ms, 200 + 40 * close[i], 400))
-                              : 1 - sine(phaseAt(ms, 1000 + 40 * open[i], 400));
-    const Vec pos = Vec{x, y, 0} * (2 * half * (1 - t)) + end[i] * t;
-    constexpr int pitchSign[] = {1, 1, 1, -1, 0, -1, 1, -1, 1};
-    const float pitch = pitchSign[i] * pi * .25f;
+    const float t = ms < 1000 ? sine(phaseAt(ms, 200 + 40 * craneClose[i], 400))
+                              : 1 - sine(phaseAt(ms, 1000 + 40 * craneOpen[i], 400));
+    const Vec pos = Vec{x, y, 0} * (2 * half * (1 - t)) + craneDestination[i] * t;
+    const float pitch = cranePitch[i] * pi * .25f;
     const float roll = (y < 0 ? x : -x) * pi * .125f;
     auto turn = [&](Vec axis) { return foldedAxis(axis, pitch, roll, t); };
     auto rotate = [&](Vec axis) {
@@ -295,8 +309,9 @@ inline Scene crane(Pixels a, float ms) {
   return scene;
 }
 
-inline Scene mosaic(Pixels a, Pixels b, double ms) {
-  // Four cells enter per wave. The reveal order stays fixed across seeks.
+// Four cells enter per wave. The reveal order stays fixed across seeks.
+template <class Ease, class Place>
+inline void mosaicTiles(double ms, Ease ease, Place place) {
   constexpr int group[] = {
       6, 12, 1, 10, 2, 8, 14, 4,
       10, 4, 14, 8, 0, 6, 12, 2,
@@ -307,8 +322,38 @@ inline Scene mosaic(Pixels a, Pixels b, double ms) {
       11, 5, 15, 3, 9, 0, 13, 7,
       1, 9, 5, 11, 7, 3, 13, 15,
   };
+  for (int i = 0; i < 64; ++i) {
+    const auto phase = ease(ranked(ms, 50, 1750, i + 64));
+    place(i, -6 * phase, 1, 1 - phase, false);
+  }
+  for (int i = 0; i < 64; ++i) {
+    const auto phase = ease(ranked(ms, 200 + 40 * group[i], 900, 4 * (15 - group[i])));
+    place(i, 0, phase, phase, true);
+  }
+}
+
+#ifdef QCUT_METAL_BOX
+inline auto mosaicBoxes(double ms) {
+  const depth::BoxView view{{0, 0, 10}};
+  std::array<depth::BoxInstance, 128> boxes;
+  const auto add = [&](int i, float z, float scale, float gain, bool incoming) {
+    const int x = i % 8, y = i / 8;
+    const Vec center{(x - 3.5f) * 1.25f, (3.5f - y) * 1.25f, z};
+    auto& box = boxes[i + (incoming ? 64 : 0)];
+    box = view.project(center, {X * (1.25f * scale), Y * (1.25f * scale), Z * (.01f * scale)});
+    box.uv = {x * .125f, (7 - y) * .125f, .125f, .125f};
+    box.amount = incoming;
+    box.dispersion = gain;
+  };
+  mosaicTiles(ms, easedSine, add);
+  return boxes;
+}
+#endif
+
+inline Scene mosaic(Pixels a, Pixels b, double ms) {
   Scene scene({0, 0, 10}, Composite::Premultiplied, 255, false, 768);
-  auto add = [&](Pixels src, int i, float z, float scale, float gain) {
+  auto add = [&](int i, float z, float scale, float gain, bool incoming) {
+    const auto src = incoming ? b : a;
     if (gain <= .0001f) return;
     const int x = i % 8, y = i / 8;
     const Vec origin{(x - 3.5f) * 1.25f, (3.5f - y) * 1.25f, z};
@@ -324,14 +369,7 @@ inline Scene mosaic(Pixels a, Pixels b, double ms) {
     face(dz, dx, dy);
     face(dz * -1, dx * -1, dy);
   };
-  for (int i = 0; i < 64; ++i) {
-    const float phase = sine(ranked(ms, 50, 1750, i + 64));
-    add(a, i, -6 * phase, 1, 1 - phase);
-  }
-  for (int i = 0; i < 64; ++i) {
-    const float phase = sine(ranked(ms, 200 + 40 * group[i], 900, 4 * (15 - group[i])));
-    add(b, i, 0, phase, phase);
-  }
+  mosaicTiles(ms, sine, add);
   return scene;
 }
 }  // namespace qcut::transitions::camera

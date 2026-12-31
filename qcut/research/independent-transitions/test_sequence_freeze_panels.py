@@ -52,6 +52,41 @@ class FreezePanelsTests(MediaFixture):
         np.testing.assert_allclose(frames[9, 80, 65], (0, 0, 230, 255), atol=1)
         np.testing.assert_allclose(frames[9, 80, 20], (55, 0, 0, 255), atol=1)
 
+    def test_rotated_film_leading_edge(self):
+        from PIL import Image
+
+        film = self.resource.parent / "seq" / "film1"
+        first = Image.new("RGBA", (8, 8), (0, 255, 0, 255))
+        for path in film.glob("*.png"):
+            first.save(path)
+        self.build(replace=True)
+        frame = self.coded_frames(19, w=256, h=144)[1]
+        # The rotated first row crosses the outer edge before the next tile.
+        np.testing.assert_allclose(frame[63, [13, 21], 1], (70, 136), atol=1)
+        np.testing.assert_allclose(frame[62, [56, 60], 1], (78, 0), atol=1)
+
+    def test_shadow_follows_source_image_orientation(self):
+        from PIL import Image
+
+        shadow = Image.new("RGBA", (8, 8))
+        shadow.paste((0, 0, 0, 255), (0, 0, 8, 4))
+        shadow.save(self.resource.parent / "image" / "shadow1.png")
+        self.build(replace=True)
+        frame = self.coded_frames(19, w=256, h=144)[3]
+        self.assertEqual(tuple(frame[58, [45, 195], 0]), (35, 11))
+
+    def test_single_motion_blur_pass(self):
+        from PIL import Image
+
+        strip = Image.new("RGBA", (256, 256), (0, 0, 0, 255))
+        strip.paste((0, 255, 0, 255), (0, 0, 128, 256))
+        for path in (self.resource.parent / "seq" / "film3").glob("*.png"):
+            strip.save(path)
+        self.build(replace=True)
+        frame = self.coded_frames(19, w=256, h=144)[8]
+        np.testing.assert_allclose(frame[15:20, 12, 1], (250, 221, 158, 81, 25), atol=1)
+        np.testing.assert_allclose(frame[14:19, 56, 1], (210, 134, 57, 13, 1), atol=1)
+
     def test_incomplete_film(self):
         (self.resource.parent / "seq" / "film3" / "film3_1.png").unlink()
         with self.assertRaises(FileNotFoundError):

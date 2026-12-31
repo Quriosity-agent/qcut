@@ -62,8 +62,9 @@ inline void edgeFilter(const Sampler& image, Pixels src, Output dst) {
 
 enum class LensAxis { Horizontal, Diagonal };
 
-inline void radialLens(const Sampler& image, Pixels src, Output dst, float fov, bool inverse,
-                       std::vector<std::uint8_t>& scratch, UV center = {.5f, .5f}, LensAxis axis = LensAxis::Horizontal) {
+template<class Sample>
+void radialLensPass(const Sampler& image, Output dst, float fov, bool inverse,
+                    std::vector<std::uint8_t>& scratch, UV center, LensAxis axis, Sample sample) {
   const double f = fov / 180.;
   const bool diagonal = axis == LensAxis::Diagonal;
   const float axisScale = diagonal ? float(image.width * image.width) /
@@ -81,9 +82,15 @@ inline void radialLens(const Sampler& image, Pixels src, Output dst, float fov, 
     const float scale = inverse ? 1 + linear * std::sqrt(r2) + curve * r2 : 1 - curve * r2;
     if (scale <= 0) return Color{};
     const UV uv{center.u + u / scale, center.v + v / scale};
-    return uv.inside() ? samplePlate(image, src, uv) : Color{};
+    return uv.inside() ? sample(uv) : Color{};
   });
   edgeFilter(image, scratch, dst);
+}
+
+inline void radialLens(const Sampler& image, Pixels src, Output dst, float fov, bool inverse,
+                       std::vector<std::uint8_t>& scratch, UV center = {.5f, .5f}, LensAxis axis = LensAxis::Horizontal) {
+  radialLensPass(image, dst, fov, inverse, scratch, center, axis,
+                 [&](UV uv) { return samplePlate(image, src, uv); });
 }
 
 inline void channelShake(const Sampler& image, Pixels src, Output dst, double time,

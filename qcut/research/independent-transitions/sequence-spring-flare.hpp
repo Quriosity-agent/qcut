@@ -1,7 +1,8 @@
 #pragma once
 
 #include "ae-archive.hpp"
-#include "ae-transform.hpp"
+#include "sequence-gaussian.hpp"
+#include "sequence-pipeline.hpp"
 #include "spring-light.hpp"
 #include <optional>
 
@@ -12,22 +13,6 @@ class SpringFlare {
   std::optional<Texture> tint_;
   SpringLight light_;
   std::vector<std::uint8_t> frame_, scratch_;
-  static void blur(const Sampler& image, Pixels src, Output out, float size, bool vertical) {
-    constexpr int weights[]{20, 19, 17, 15, 13, 11, 8, 5, 2};
-    ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
-      Color color{};
-      float w = 0;
-      for (int j = -8; j <= 8; ++j) {
-        const int a = weights[std::abs(j)];
-        const auto c =
-            image.sampleXY(src, x + (vertical ? 0 : j * size), y + (vertical ? j * size : 0));
-        w += a;
-        for (int k = 0; k < 4; ++k) color[k] += a * c[k];
-      }
-      for (float& c : color) c /= w;
-      return color;
-    });
-  }
 
  public:
   SpringFlare(ae::MediaArchive& archive, const Texture& bloom) : sparks_(archive.readTexture()) {
@@ -56,16 +41,16 @@ class SpringFlare {
         std::max(0.f, pulse - .75f) * 11.25f * std::min(image.width, image.height) / 720;
     if (radius > 0) {
       scratch_.resize(out.size());
-      blur(image, frame_, scratch_, radius, false);
-      blur(image, scratch_, frame_, radius, true);
+      SequenceGaussian::spread(image, frame_, image, scratch_, radius, true);
+      SequenceGaussian::spread(image, scratch_, image, frame_, radius, false);
     }
     light_.render(image, frame_, a, b, p, pulse, tint_ ? archive.fetch(*tint_, 0) : Pixels{});
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
       auto c = readColor(frame_, i);
 
       const ae::UV uv{.5f + (x - .5f * image.width) / size, .5f + (y - .5f * image.height) / size};
-      const auto f = ae::texture(bloom.size, plate, uv),
-                 s = ae::texture(sparks_.size, particle, uv);
+      const auto f = sequence::sample(bloom.size, plate, uv),
+                 s = sequence::sample(sparks_.size, particle, uv);
       for (int j = 0; j < 3; ++j) c[j] += s[j] * (1 - c[j] / 255) + f[j];
       return c;
     });

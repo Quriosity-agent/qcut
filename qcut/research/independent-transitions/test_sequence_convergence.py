@@ -1,4 +1,4 @@
-"""Convergence uses all four motion fields on the same 60-frame clock."""
+"""Check each luminance band and the independent composition clock."""
 
 import unittest
 from unittest.mock import patch
@@ -8,7 +8,7 @@ from test_ae_media import MediaFixture, np
 
 @unittest.skipIf(np is None, "Requires NumPy and Pillow")
 class ConvergenceTests(MediaFixture):
-    def plates(self, count=60):
+    def plates(self, count=60, *, transparent=False):
         from PIL import Image
 
         self.recipe = dict(id="seq-unit", mode="convergence", frames=60,
@@ -17,7 +17,9 @@ class ConvergenceTests(MediaFixture):
         for key in ("seq/in", "mp4", "image"):
             (root / key).mkdir(parents=True)
         for i in range(60):
-            Image.new("RGB", (720, 720), (i, 0, 0)).save(root / f"seq/in/in_{i:02}.png")
+            spark = (Image.new("RGBA", (720, 720)) if transparent
+                     else Image.new("RGB", (720, 720), (i, 0, 0)))
+            spark.save(root / f"seq/in/in_{i:02}.png")
         for key, side in (("filter", 512), ("mask", 500), ("dark", 1080)):
             if key == "filter":
                 y, x = np.indices((side, side))
@@ -97,7 +99,7 @@ class ConvergenceTests(MediaFixture):
     def test_background_uses_incoming_grain_and_independent_clock(self):
         from PIL import Image
 
-        flow = self.plates()
+        flow = self.plates(transparent=True)
         black = np.zeros((36, 64, 4), np.uint8)
         black[..., 3] = 255
         ramp = black.copy()
@@ -105,10 +107,13 @@ class ConvergenceTests(MediaFixture):
         masked = self.render_frames(black, ramp, preset="seq-unit", n=41)
         path = self.resource.parent / "image/mask.png"
         Image.new("RGB", (500, 500), "white").save(path)
-        with patch("ae_video.decode_video", side_effect=flow):
-            self.build(replace=True)
-        filled = self.render_frames(black, ramp, preset="seq-unit", n=41)
 
+        def rerender():
+            with patch("ae_video.decode_video", side_effect=flow):
+                self.build(replace=True)
+            return self.render_frames(black, ramp, preset="seq-unit", n=41)
+
+        filled = rerender()
         # Tick 23/89 lands strictly between samples 10 and 11.
         np.testing.assert_array_equal(masked[:11], filled[:11])
         self.assertGreater(int(filled[11, ..., 2].sum()), int(masked[11, ..., 2].sum()))
@@ -117,6 +122,17 @@ class ConvergenceTests(MediaFixture):
         column = filled[15, :, 57, 2]
         self.assertGreater(np.ptp(column), 0)
         self.assertTrue(np.all((column >= 86) & (column <= 99)))
+
+        # Sample 15 uses spark 22. Only its coverage changes, leaving foreground RGB intact.
+        spark = self.resource.parent / "seq/in/in_22.png"
+        Image.new("RGBA", (720, 720), (0, 0, 0, 128)).save(spark)
+        half = rerender()
+        np.testing.assert_allclose(half[15, :, 57, 2], column * (127 / 255), atol=1)
+        Image.new("RGB", (720, 720), "black").save(spark)
+        opaque = rerender()
+        np.testing.assert_array_equal(opaque[15], masked[15])
+        np.testing.assert_array_equal(opaque[:15], filled[:15])
+        np.testing.assert_array_equal(opaque[16:], filled[16:])
 
     def test_outgoing_grain_uses_cut_cadence(self):
         self.plates()
@@ -130,6 +146,17 @@ class ConvergenceTests(MediaFixture):
         full = render(41)
         np.testing.assert_array_equal(full[:-1], render(40))
         self.assertFalse(np.array_equal(full[6], render(21)[3]))
+
+    def test_displaced_edges_follow_the_individual_band_clocks(self):
+        self.plates()
+        y, x = np.indices((40, 64))
+        source = np.stack((4 * x, 5 * y, 2 * x + y, np.full_like(x, 255)), axis=-1).astype(np.uint8)
+        frames = self.render_frames(source, source[:, ::-1], preset="seq-unit", n=25)
+
+        # Opposing ramps distinguish which side owns each moving edge.
+        self.assertLess(int(frames[8, 33, 60, 1]), 60)
+        self.assertLess(int(frames[12, 24, 26, 1]), 110)
+        self.assertGreater(int(frames[14, 21, 0, 0]), 200)
 
     def test_luminance_band_spread(self):
         self.plates()

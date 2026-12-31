@@ -2,12 +2,16 @@
 #include "ae-graph-motion.hpp"
 #include "ae-tilt-shutter.hpp"
 #include "ae-pan-shutter.hpp"
+#include "ae-print-grain.hpp"
 #include "ae-split-slide.hpp"
 #include "ae-fading-zoom.hpp"
 #include "ae-stretch-shutter.hpp"
 #include "ae-gaussian.hpp"
 #include "ae-ring-optics.hpp"
 #include "ae-metal-blur.hpp"
+#include "ae-metal-shutter.hpp"
+#include "ae-shutter-projection.hpp"
+#include <type_traits>
 
 namespace qcut::transitions::ae {
 namespace {
@@ -15,11 +19,14 @@ NSString* const motionSource = @R"(
 struct Varying { float4 point [[position]]; float2 uv; };
 struct Settings { float offsets[6]; uint taps; float zoomAmount; };
 
-vertex Varying fullFrame(uint id [[vertex_id]]) {
+Varying planeVertex(uint id, float vertical) {
   uint n = id ^ 1;
   float2 uv(float(n & 1), float(n / 2));
-  return {float4(uv * 2 - 1, 0, 1), uv};
+  return {float4((uv * 2 - 1) * float2(1, vertical), 0, 1), uv};
 }
+
+vertex Varying fullFrame(uint id [[vertex_id]]) { return planeVertex(id, 1); }
+vertex Varying grainFrame(uint id [[vertex_id]]) { return planeVertex(id, -1); }
 
 float2 grainGradient(float2 cell, float seed) {
   float3 p = fract(cell.xyx * float3(.1031f, .103f, .0973f));
@@ -42,6 +49,41 @@ float paperOctave(float2 uv, float count, float seed) {
   float a = paperNoise(uv * count, 500.f / count, seed);
   float b = paperNoise(uv * count, 300.f / count, seed);
   return mix(a,b,.4f);
+}
+
+// Keep the two lattice scales separate. Rounding the coordinate before the
+// noise lookup can move the displaced particles by several pixels.
+float particleOctave(float2 uv, float count, float seed) {
+  float a = paperNoise(uv * 500.f / (500.f / count), 500.f / count, seed);
+  float b = paperNoise(uv * 300.f / (300.f / count), 300.f / count, seed);
+  return mix(a, b, .4f);
+}
+
+fragment float2 convergenceNoise(Varying pixel [[stage_in]], constant float4& p [[buffer(0)]]) {
+  float2 a500 = pixel.uv * float2(p.x, 1.f) * 512.f;
+  float2 b300 = pixel.uv * float2(p.y, 1.f) * 512.f;
+  float2 dye;
+  for (int k = 0; k < 2; ++k) {
+    float seed = p.z + float(k * 2);
+    float a = mix(paperNoise(a500, 500.f / 512, seed), paperNoise(b300, 300.f / 512, seed), .4f);
+    float b = mix(paperNoise(a500 * 2, 500.f / 1024, seed), paperNoise(b300 * 2, 300.f / 1024, seed), .4f);
+    dye[k] = mix(a, b, 1.f / 11);
+  }
+  return dye * (255.f * .88f);
+}
+
+fragment float particleNoise(Varying pixel [[stage_in]], constant float2& params [[buffer(0)]]) {
+  float2 uv = pixel.uv * float2(params.x, 1);
+  float count = exp2(floor(params.y));
+  float3 dye;
+  for (int k = 0; k < 3; ++k) {
+    float seed = float(k * 2);
+    float low = particleOctave(uv, count, seed);
+    float high = particleOctave(uv, 2 * count, seed);
+    dye[k] = mix(low, high, fract(params.y));
+  }
+  float grey = dot(dye, float3(.42f, 1.414f, .18f) / 2.014f);
+  return 4 * mix(grey, dye.r, .6f);
 }
 
 fragment float4 paperFrame(Varying pixel [[stage_in]], texture2d<float> image [[texture(0)]],
@@ -84,8 +126,8 @@ fragment float4 ringPrismFrame(Varying pixel [[stage_in]], texture2d<float> imag
   float4 sum = 0, weights = 0;
   for (uint i = 0; i <= uint(taps); ++i) {
     float t = i / taps;
-    float4 tint = float4(t < .333333f ? 1.f : 0.f, saturate(t * 9),
-                         saturate((t - .666666f) * 9), 1.f);
+    float4 tint = float4(t < 1.f / 3.f ? 1.f : 0.f, saturate(t * 9),
+                         saturate((t - 2.f / 3.f) * 9), 1.f);
     sum += tint * image.sample(linear, .5f + delta * mix(p.y, 1.f, t));
     weights += tint;
   }
@@ -224,7 +266,7 @@ fragment float4 fadingFrame(Varying pixel [[stage_in]], texture2d<float> image [
 }
 
 struct Pose { float cx, cy, inverseScale; };
-struct Pan { Pose frames[11]; uint taps; };
+struct Pan { Pose frames[11]; uint maximum; float minimum; uint dither; };
 
 struct SplitSettings { float2 taps[53]; float scale, pan, count; uint crop; };
 
@@ -255,19 +297,22 @@ fragment float4 panFrame(Varying pixel [[stage_in]], texture2d<float> image [[te
     trajectory[i] = (point - float2(pose.cx, pose.cy)) * pose.inverseScale + .5f;
   }
   float4 sum = 0;
-  for (uint k = 0; k < pan.taps; ++k) {
-    const float t = exposurePhase(pixel.uv, k, pan.taps) * 10;
+  const float travel = length(trajectory[10] - trajectory[0]);
+  const uint taps = uint(mix(pan.minimum, float(pan.maximum), smoothstep(0.f, .2f, travel)));
+  for (uint k = 0; k < taps; ++k) {
+    const float phase = pan.dither ? exposurePhase(pixel.uv, k, taps) : float(k) / (taps - 1);
+    const float t = phase * 10;
     const int lo = clamp(int(t), 0, 9);
     const float2 uv = mix(trajectory[lo], trajectory[lo + 1], t - lo);
     sum += image.sample(linear, mirrorFold(uv));
   }
-  return sum / pan.taps;
+  return sum / taps;
 }
 )";
 
 struct MotionGPU : Compute {
   id<MTLRenderPipelineState> pipeline;
-  id<MTLRenderPipelineState> tilt;
+  id<MTLRenderPipelineState> tilt, projected;
   id<MTLRenderPipelineState> pan;
   id<MTLRenderPipelineState> slide;
   id<MTLRenderPipelineState> zoom;
@@ -278,8 +323,10 @@ struct MotionGPU : Compute {
   id<MTLRenderPipelineState> gamma;
   id<MTLRenderPipelineState> gaussian;
   id<MTLRenderPipelineState> grain;
-  MotionGPU() : Compute(withBlur(motionSource)), pipeline(raster(@"fullFrame", @"blurFrame")),
-                tilt(raster(@"fullFrame", @"tiltFrame")), pan(raster(@"fullFrame", @"panFrame")),
+  id<MTLRenderPipelineState> particleGrain, convergenceGrain;
+  MotionGPU() : Compute(withBlur(withProjectedShutter(motionSource))), pipeline(raster(@"fullFrame", @"blurFrame")),
+                tilt(raster(@"fullFrame", @"tiltFrame")),
+                projected(raster(@"grainFrame", @"shutterFrame")), pan(raster(@"fullFrame", @"panFrame")),
                 slide(raster(@"fullFrame", @"splitSlideFrame")),
                 zoom(raster(@"fullFrame", @"centeredZoomFrame")),
                 stretch(raster(@"fullFrame", @"stretchFrame")),
@@ -288,7 +335,11 @@ struct MotionGPU : Compute {
                 ringPrism(raster(@"fullFrame", @"ringPrismFrame")),
                 gamma(raster(@"fullFrame", @"gammaFrame")),
                 gaussian(raster(@"fullFrame", @"gaussianFrame")),
-                grain(raster(@"fullFrame", @"paperFrame")) {}
+                grain(raster(@"fullFrame", @"paperFrame")),
+                particleGrain(raster(@"grainFrame", @"particleNoise", nil, MTLPixelFormatInvalid,
+                                     1, MetalBlend::Replace, MTLPixelFormatR32Float)),
+                convergenceGrain(raster(@"grainFrame", @"convergenceNoise", nil, MTLPixelFormatInvalid,
+                                        1, MetalBlend::Replace, MTLPixelFormatRG32Float)) {}
 };
 
 const MotionGPU& motionGPU() {
@@ -296,23 +347,56 @@ const MotionGPU& motionGPU() {
   return gpu;
 }
 
-template<class Parameters>
-bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& params,
-                id<MTLRenderPipelineState> MotionGPU::*passType, const Parameters* second = nullptr) {
+// The lattice and projected shutter interpolate UV from the bottom edge.
+// Flipping the varying before jitter changes the sample phase.
+template<class T>
+void invertRows(std::span<T> out, std::size_t stride, std::size_t height) {
+  const auto row = [&](std::size_t y) { return out.begin() + y * stride; };
+  for (std::size_t y = 0; y < height / 2; ++y)
+    std::swap_ranges(row(y), row(y + 1), row(height - y - 1));
+}
+
+template<class Parameters, class T>
+bool motionPass(const Sampler& image, Pixels src, std::span<T> out, const Parameters& params,
+                id<MTLRenderPipelineState> MotionGPU::*passType, const Parameters* second = nullptr,
+                const Sampler* inputSize = nullptr, Pixels background = {}) {
   @autoreleasepool {
     const auto& gpu = motionGPU();
     auto pipeline = gpu.*passType;
     if (!pipeline) return false;
-    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+    constexpr bool color = std::is_same_v<T, std::uint8_t>;
+    constexpr bool pair = std::is_same_v<T, std::array<float, 2>>;
+    static_assert(color || pair || std::is_same_v<T, float>);
+    if constexpr (!color) {
+      if (second || !src.empty() || out.size() != image.width * image.height) return false;
+    }
+    constexpr auto field = pair ? MTLPixelFormatRG32Float : MTLPixelFormatR32Float;
+    constexpr auto format = color ? MTLPixelFormatRGBA8Unorm : field;
+    const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
                                                                   width:image.width height:image.height mipmapped:NO];
-    desc.usage = MTLTextureUsageShaderRead;
-    if (second) desc.usage |= MTLTextureUsageRenderTarget;
-    auto input = [gpu.device newTextureWithDescriptor:desc];
+    id<MTLTexture> input = nil, base = nil;
+    if constexpr (color) {
+      desc.usage = MTLTextureUsageShaderRead;
+      if (!background.empty()) {
+        base = [gpu.device newTextureWithDescriptor:desc];
+        if (!base) return false;
+        [base replaceRegion:region mipmapLevel:0 withBytes:background.data() bytesPerRow:image.width * 4];
+      }
+      const auto& source = inputSize ? *inputSize : image;
+      desc.width = source.width;
+      desc.height = source.height;
+      if (second) desc.usage |= MTLTextureUsageRenderTarget;
+      input = [gpu.device newTextureWithDescriptor:desc];
+      if (!input) return false;
+      [input replaceRegion:MTLRegionMake2D(0, 0, source.width, source.height)
+               mipmapLevel:0 withBytes:src.data() bytesPerRow:source.width * 4];
+      desc.width = image.width;
+      desc.height = image.height;
+    }
     if (!second) desc.usage = MTLTextureUsageRenderTarget;
     auto result = [gpu.device newTextureWithDescriptor:desc];
-    if (!input || !result) return false;
-    const auto region = MTLRegionMake2D(0, 0, image.width, image.height);
-    [input replaceRegion:region mipmapLevel:0 withBytes:src.data() bytesPerRow:image.width * 4];
+    if (!result) return false;
     auto command = [gpu.queue commandBuffer];
     const auto encode = [&](id<MTLTexture> from, id<MTLTexture> to, const Parameters& settings) {
       auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -321,7 +405,9 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
       auto enc = [command renderCommandEncoderWithDescriptor:pass];
       if (!enc) return false;
       [enc setRenderPipelineState:pipeline];
-      [enc setFragmentTexture:from atIndex:0];
+      if (from) [enc setFragmentTexture:from atIndex:0];
+      if constexpr (std::is_same_v<Parameters, ShutterProjection>)
+        [enc setFragmentTexture:(base ? base : from) atIndex:1];
       [enc setFragmentBytes:&settings length:sizeof(settings) atIndex:0];
       [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
       [enc endEncoding];
@@ -331,11 +417,23 @@ bool motionPass(const Sampler& image, Pixels src, Output out, const Parameters& 
     if (second && !encode(result, input, *second)) return false;
     if (!Compute::complete(command)) return false;
     auto finalTexture = second ? input : result;
-    [finalTexture getBytes:out.data() bytesPerRow:image.width * 4 fromRegion:region mipmapLevel:0];
+    const auto stride = image.width * (color ? 4 : sizeof(T));
+    [finalTexture getBytes:out.data() bytesPerRow:stride fromRegion:region mipmapLevel:0];
+    if constexpr (!color) invertRows(out, image.width, image.height);
     return true;
   }
 }
 }  // namespace
+
+bool metalParticleGrain(const Sampler& image, std::span<float> noise, float power) {
+  const std::array params{float(image.width) / image.height, power};
+  return motionPass(image, {}, noise, params, &MotionGPU::particleGrain);
+}
+
+bool metalConvergenceGrain(const Sampler& image, std::span<std::array<float, 2>> noise, float seed) {
+  const auto [x, y] = PrintGrain::displacementScale(image);
+  return motionPass(image, {}, noise, std::array{x, y, seed, 0.f}, &MotionGPU::convergenceGrain);
+}
 
 bool metalPaperGrain(const Sampler& image, Pixels src, Output dst, const std::array<float, 4>& params) {
   return motionPass(image, src, dst, params, &MotionGPU::grain);
@@ -385,6 +483,25 @@ bool MotionBlur::metal(const Sampler& image, Pixels src, Output out) const {
   return motionPass(image, src, out, *this, &MotionGPU::pipeline);
 }
 
+bool ShutterProjection::metal(const Sampler& image, Pixels src, const Sampler& reduced, Output out,
+                              Pixels background) const {
+  if (!metalBottomUp(image, src, reduced, out, background)) return false;
+  invertRows(out, reduced.width * 4, reduced.height);
+  return true;
+}
+
+bool ShutterProjection::metalBottomUp(const Sampler& image, Pixels src, const Sampler& reduced,
+                                      Output out, Pixels background) const {
+  static_assert(sizeof(ShutterProjection) == 368);
+  if (src.size() != image.width * image.height * 4 || out.size() != reduced.width * reduced.height * 4 ||
+      (!background.empty() && background.size() != out.size()) || taps < 1 || taps > 64)
+    return false;
+  auto params = *this;
+  params.composite = !background.empty();
+  return motionPass<ShutterProjection>(reduced, src, out, params, &MotionGPU::projected, nullptr,
+                                       &image, background);
+}
+
 bool TiltShutter::metal(const Sampler& image, Pixels src, Output out,
                         const std::array<Plane, 6>& planes, unsigned taps) {
   struct Tilt {
@@ -409,13 +526,15 @@ bool SplitSlide::metal(const Sampler& image, Pixels source, Output out, float sc
 }
 
 bool PanShutter::metal(const Sampler& image, Pixels src, Output out,
-                       const Trajectory& poses, unsigned taps) {
+                       const Trajectory& poses, unsigned maximum, float minimum, bool dither) {
   struct Pan {
     Trajectory poses;
-    unsigned taps;
+    unsigned maximum;
+    float minimum;
+    unsigned dither;
   };
-  static_assert(sizeof(Pan) == 136);
-  return motionPass(image, src, out, Pan{poses, taps}, &MotionGPU::pan);
+  static_assert(sizeof(Pan) == 144);
+  return motionPass(image, src, out, Pan{poses, maximum, minimum, dither}, &MotionGPU::pan);
 }
 
 }  // namespace qcut::transitions::ae

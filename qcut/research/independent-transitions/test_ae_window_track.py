@@ -34,6 +34,7 @@ struct Card {
   double lead = .125;  // The parent starts this much earlier and stops this much later.
   double width = cardWidth, height = cardHeight;
   Spot parentStop = parentTo;
+  bool stationary = false, hold = false;
 };
 
 void line(std::ostream& out, std::initializer_list<double> numbers) {
@@ -41,13 +42,13 @@ void line(std::ostream& out, std::initializer_list<double> numbers) {
   out << '\n';
 }
 
-void keys(std::ostream& out, double begin, double end, double first, double last, const Easing& e) {
+void keys(std::ostream& out, double begin, double end, double first, double last, const Easing& e, bool hold = false) {
   line(out, {2, first});
-  line(out, {begin, first, 0, e.x1, e.y1, e.x2, e.y2});
+  line(out, {begin, first, double(hold), e.x1, e.y1, e.x2, e.y2});
   line(out, {end, last, 0, e.x1, e.y1, e.x2, e.y2});
 }
 
-AnimatedWindow load(const Card& card) {
+AnimatedWindow load(const Card& card, bool animateFeather = false, bool hold = false) {
   const double begin = start - card.lead, end = stop + card.lead;
   const Spot a = parentFrom, b = card.parentStop;
   std::ostringstream body;
@@ -57,12 +58,18 @@ AnimatedWindow load(const Card& card) {
   line(body, {begin, end, .25, .25, .75, .75, a[0], a[1], a[0], a[1], b[0], b[1], b[0], b[1]});
   keys(body, begin, end, scaleFrom, scaleTo, {.25, .25, .75, .75});
   for (bool across : {true, false}) {
-    if (across == card.across) keys(body, start, stop, from, to, card.curve);
+    if (card.stationary) {
+      constexpr double resting = 1403.506864377 / 1280;
+      if (across == card.across) keys(body, start, stop, resting, resting, card.curve, card.hold);
+      else line(body, {0, .5});
+    } else if (across == card.across) keys(body, start, stop, from, to, card.curve);
     else line(body, {0, still});
   }
-  // The last five are the opacity and a crop that keeps everything.
-  for (double value : {card.width, card.height, card.degrees, card.radius, card.feather,
-                       1., 0., 0., 1., 1.}) line(body, {0, value});
+  for (double value : {card.width, card.height, card.degrees, card.radius}) line(body, {0, value});
+  if (animateFeather) keys(body, start, stop, card.feather, card.feather, card.curve, hold);
+  else line(body, {0, card.feather});
+  // Opacity and a crop that keeps everything.
+  for (double value : {1., 0., 0., 1., 1.}) line(body, {0, value});
   const std::string text = body.str();
   std::ostringstream head;
   head << "QCUTAE1 ae-probe " << std::string(32, '0') << ' ' << 128 + text.size();
@@ -191,6 +198,43 @@ void endpoints(Card card) {
   for (double t : {stop, 3.}) assert(rests(t, to, parentTo, scaleTo));
 }
 
+void stationaryEdge(Card card) {
+  card.flags |= 512;
+  card.stationary = true;
+  card.curve = {.166667, .166667, .833333, .833333};
+  const auto window = load(card);
+  const double nearEnd = stop - (stop - start) / 50000;
+  const Spot rest = card.across ? Spot{1403.506864377 / 1280, .5} : Spot{.5, 1403.506864377 / 1280};
+  const Spot pinned = window.originAt(nearEnd);
+  // Native design-plane coordinates just before the stationary key ends.
+  assert(pinned[card.across ? 0 : 1] * 1280 == 1403.515625);
+  assert(pinned[card.across ? 1 : 0] * 1280 == 639.984375);
+  for (double t : {0., stop, 3.}) assert(window.originAt(t) == rest);
+  card.hold = true;
+  assert(load(card).originAt(nearEnd) == rest);
+  card.hold = false;
+  card.flags |= 1;
+  assert(matches(load(card).originAt(nearEnd)[card.across ? 0 : 1], 1403.506864377 / 1280));
+}
+
+void featherOffset(Card card) {
+  card.flags |= 1 | 512;  // Inset mask with half-open edges.
+  card.feather = 5;
+  card.curve = {.25, .5, .75, .5};
+  const auto window = load(card, true);
+  const double mid = (start + stop) / 2;
+  assert(window.feather.at(0) == 5 && window.feather.at(stop) == 5);
+  assert(std::abs(window.feather.at(mid) - 5.375) < 1e-5);
+  assert(load(card, true, true).feather.at(mid) == 5);
+  for (int flag : {1, 512}) {
+    Card other = card;
+    other.flags &= ~flag;
+    assert(load(other, true).feather.at(mid) == 5);
+  }
+  card.curve = {.25, .25, .75, .75};
+  assert(load(card, true).feather.at(mid) == 5);
+}
+
 void controls(const Card& family) {
   Card inner = family, maskless = family, mirrored = family, turned = family;
   inner.flags |= 1;
@@ -228,6 +272,8 @@ int main(int argc, char** argv) {
   else if (name == "inset") inset(card);
   else if (name == "boundary") boundary(card);
   else if (name == "endpoints") endpoints(card);
+  else if (name == "stationary") stationaryEdge(card);
+  else if (name == "feather") featherOffset(card);
   else if (name == "controls") controls(card);
   else if (name == "seeking") seeking(card);
   else return 2;
@@ -248,7 +294,7 @@ class WindowTrackTests(unittest.TestCase):
             )
             media = {**os.environ, "QCUT_TRANSITION_MEDIA_ROOT": directory}
             for name in ("padding", "child path", "inset", "boundary", "endpoints", "controls",
-                         "seeking"):
+                         "feather", "stationary", "seeking"):
                 for axis in ("cx", "cy"):
                     with self.subTest(name, axis=axis):
                         run = subprocess.run([binary, name, axis], cwd=directory, env=media,

@@ -5,7 +5,7 @@
 namespace qcut::transitions::ae {
 namespace {
 NSString* const diskSource = @R"(
-struct Disk { uint count; float light; };
+struct Disk { uint count; float light, centerWeight; };
 
 kernel void resolveDisk(texture2d<float> source [[texture(0)]],
                         texture2d<float, access::write> result [[texture(1)]],
@@ -14,11 +14,12 @@ kernel void resolveDisk(texture2d<float> source [[texture(0)]],
                         uint2 index [[thread_position_in_grid]]) {
   const uint2 size(result.get_width(), result.get_height());
   if (any(index >= size)) return;
-  const float2 point = float2(index) + .5f;
-  float4 peak = 0, sum = 0, total = .0001f;
+  const float2 sourceSize(source.get_width(), source.get_height());
+  const float2 point = (float2(index) + .5f) * (sourceSize / float2(size));
+  float4 peak = 0, sum = 0, total = disk.centerWeight;
   for (uint i = 0; i < disk.count; ++i) {
     const float3 tap = taps[i];
-    const float4 color = source.sample(linear, (point + tap.xy) / float2(size));
+    const float4 color = source.sample(linear, (point + tap.xy) / sourceSize);
     peak = max(peak, color * (.7f + .3f * tap.z));
     const float4 cube = color * color * color;
     const float4 weight = (.4f + 539.45f * cube * cube * cube) * tap.z;
@@ -37,6 +38,11 @@ struct DiskGPU : Compute {
 }  // namespace
 
 bool CircleBokeh::metal(const Sampler& size, Pixels src, Output dst, float light) const {
+  return metalDisk(size, size, src, dst, light, .0001f);
+}
+
+bool CircleBokeh::metalDisk(const Sampler& size, const Sampler& target, Pixels src, Output dst,
+                            float light, float centerWeight) const {
   static_assert(sizeof(Tap) == 12);
   @autoreleasepool {
     static const DiskGPU gpu;
@@ -45,6 +51,8 @@ bool CircleBokeh::metal(const Sampler& size, Pixels src, Output dst, float light
                                                                   width:size.width height:size.height mipmapped:NO];
     desc.usage = MTLTextureUsageShaderRead;
     auto input = [gpu.device newTextureWithDescriptor:desc];
+    desc.width = target.width;
+    desc.height = target.height;
     desc.usage = MTLTextureUsageShaderWrite;
     auto output = [gpu.device newTextureWithDescriptor:desc];
     auto taps = [gpu.device newBufferWithBytes:taps_.data() length:taps_.size() * sizeof(Tap)
@@ -55,15 +63,17 @@ bool CircleBokeh::metal(const Sampler& size, Pixels src, Output dst, float light
     auto command = [gpu.queue commandBuffer];
     auto encoder = [command computeCommandEncoder];
     if (!encoder) return false;
-    const struct { unsigned count; float light; } disk{unsigned(taps_.size()), light};
+    const struct { unsigned count; float light, centerWeight; } disk{
+        unsigned(taps_.size()), light, centerWeight};
     [encoder setComputePipelineState:gpu.resolve];
     [encoder setTexture:input atIndex:0];
     [encoder setTexture:output atIndex:1];
     [encoder setBytes:&disk length:sizeof(disk) atIndex:0];
     [encoder setBuffer:taps offset:0 atIndex:1];
-    Compute::dispatch(encoder, size.width, size.height);
+    Compute::dispatch(encoder, target.width, target.height);
     if (!Compute::complete(command)) throw std::runtime_error("Cannot render disk aperture");
-    [output getBytes:dst.data() bytesPerRow:size.width * 4 fromRegion:region mipmapLevel:0];
+    const auto canvas = MTLRegionMake2D(0, 0, target.width, target.height);
+    [output getBytes:dst.data() bytesPerRow:target.width * 4 fromRegion:canvas mipmapLevel:0];
     return true;
   }
 }

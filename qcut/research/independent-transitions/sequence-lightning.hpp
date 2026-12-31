@@ -2,29 +2,38 @@
 
 #include "ae-archive.hpp"
 #include "ae-blend.hpp"
+#include "sequence-pipeline.hpp"
 #include "ae-transform.hpp"
 #include "sequence-curve.hpp"
+#include "sequence-lightning-field.hpp"
 
 namespace qcut::transitions {
 
+inline float lightningGate(double tick) {
+  // Tangent speeds are per second. The authoring clock guards the mean rate
+  // before normalizing the handles, even for a full-range gate.
+  constexpr double rate = 30. / 12 + .0001;
+  constexpr double out = .167715979584394, in = .408727294452398;
+  constexpr ae::Easing ease{out, 1.5 * out / rate, 1 - in, 1 - 1.62672708400115 * in / rate};
+  return 255 * (1.0001 - sequenceCurve((tick - 20) / 12, ease));
+}
+
+inline Color lightningComposite(Color c, const Color& halo, const Color& glow, float gain) {
+  for (int j = 0; j < 3; ++j) {
+    // The screen pass has zero opacity. Both complements still round
+    // before the additive bolt, which can land on a half byte.
+    const float base = 1 - (1 - c[j] / 255);
+    const float lit = std::fma(halo[j] / 255, gain, base);
+    c[j] = sequence::toByte(std::min(1.f, lit + glow[j] / 255) * (halo[3] / 255));
+  }
+  c[3] = 255;
+  return c;
+}
+
 class Lightning {
   using Texture = ae::MediaArchive::Texture;
-  static float field(float x, float y, int kind, float time) {
-    const float u = std::floor(x), v = std::floor(y);
-    const auto lattice = [&](float a, float b) {
-      const auto phase = [&](float k, float l) { return std::sin(std::fma(l, b, k * a)); };
-      if (kind == 2)
-        return .5f * std::abs(std::cos(358.5453123f * phase(62.9899f, 78.2331f)) +
-                               std::cos(598.5453129f * phase(52.9893f, 48.2339f)));
-      const float rate = phase(62.9898f, 78.233f);
-      const float k = (kind == 0 ? 45918.5453123f : 4598.5453123f) * rate;
-      const float l = kind == 3 ? 498.5453123f * rate + 5.3f * time : k + 10 * (kind ? time : 1);
-      return .5f * (std::cos(k) + std::cos(l));
-    };
-    const float p = smoothStep(0, 1, x - u), q = smoothStep(0, 1, y - v);
-    return std::lerp(std::lerp(lattice(u, v), lattice(u + 1, v), p),
-                     std::lerp(lattice(u, v + 1), lattice(u + 1, v + 1), p), q);
-  }
+  LightningField shutter_{LightningField::Pass::Shutter}, warp_{LightningField::Pass::Warp};
+  LightningField mask_{LightningField::Pass::Mask}, grain_{LightningField::Pass::Grain};
 
   using Frame = std::vector<std::uint8_t>;
   Frame work_, scratch_, edges_, light_;
@@ -43,17 +52,22 @@ class Lightning {
       total += 2 * weights[k];
     }
     ae::parallelPass(dst, output, [&](float x, float y, std::size_t) {
-      x *= float(src.width) / dst.width;
-      y *= float(src.height) / dst.height;
-      Color result = src.sampleXY(input, x, y);
+      const float u = x / dst.width * src.width;
+      const float v = (dst.height - y) / dst.height * src.height;
+      auto sample = [&](float x, float y) {
+        const float sx = std::floor(x * 256 + .5f) / 256;
+        const float sy = std::floor(y * 256 + .5f) / 256;
+        return sequence::texel(src.sampleXY(input, sx, src.height - sy));
+      };
+      Color result = sample(u, v);
       for (int k = 1; k <= n; ++k) {
-        const float s = std::nearbyint(step * k * 256) / 256;
+        const float s = step * k;
         const float dx = vertical ? 0 : s, dy = vertical ? s : 0;
-        const auto left = src.sampleXY(input, x - dx, y - dy);
-        const auto right = src.sampleXY(input, x + dx, y + dy);
+        const auto left = sample(u - dx, v - dy);
+        const auto right = sample(u + dx, v + dy);
         for (int c = 0; c < 4; ++c) result[c] += weights[k] * (left[c] + right[c]);
       }
-      for (float& value : result) value /= total;
+      for (float& value : result) value = sequence::toByte((value / total) / 255);
       return result;
     });
   }
@@ -62,9 +76,10 @@ class Lightning {
     ae::parallelPass(plane, out, [&](float x, float y, std::size_t i) {
       auto center = readColor(src, i);
       float best = luma(center);
+      if (!dilate && best == 0) return center;
       for (int a : {-1, 0, 1}) {
         for (int b : {-1, 0, 1}) {
-          auto c = plane.sampleXY(src, x + a * dx, y + b * dy);
+          auto c = sequence::sampleXY(plane, src, x + a * dx, y + b * dy);
           float level = luma(c);
           if (dilate ? level > best : level < best) {
             best = level;
@@ -72,13 +87,14 @@ class Lightning {
           }
         }
       }
-      return center;
+      return sequence::toBytes(center);
     });
   }
 
   void illuminate(const Sampler& image, const Sampler& plane, Pixels a, Pixels b, float alpha,
                   double t) {
-    const float progress = t / 69;
+    warp_.prepare(plane, t / 69);
+    grain_.prepare(image, t / 69);
     const int count = 4 * plane.width * plane.height;
     edges_.resize(count);
     light_.resize(count);
@@ -86,7 +102,7 @@ class Lightning {
     work_.resize(a.size());
     const float unit = float(std::max(image.width, image.height)) / 1280;
     const float sx = unit * plane.width / image.width, sy = unit * plane.height / image.height;
-    const float low = 255 * (1.0001f - sequenceCurve((t - 20) / 12, {.16771598, .10062556, .5912727, .734052}));
+    const float low = lightningGate(t);
     const float high = 255 * (1 - sequenceCurve((t - 41) / 22, {.4953713, 0, .5344734, 1}));
     ae::parallelPass(image, work_, [&](float, float, std::size_t i) {
       return mixColor(readColor(a, i), readColor(b, i), alpha);
@@ -101,7 +117,10 @@ class Lightning {
     ae::parallelPass(plane, scratch_, [&](float x, float y, std::size_t i) {
       auto c = readColor(edges_, i);
       const auto border = [&](int a, int b) {
-        return luma(plane.sampleXY(edges_, x + a * 2 * sx, y + b * 2 * sy));
+        // The Sobel kernel uses the full coefficients. The low/high gates
+        // and the morphology passes use the three-decimal luma above.
+        const auto c = sequence::sampleXY(plane, edges_, x + a * 2 * sx, y + b * 2 * sy);
+        return .298912f * c[0] + .586611f * c[1] + .114478f * c[2];
       };
       const float v = luma(c);
       if (v >= 70 && v < high) {
@@ -116,20 +135,19 @@ class Lightning {
     morphology(plane, edges_, scratch_, plane.width / 960.f, sy, false);
     const auto distort = [&](Pixels source, float x, float y, float a, float b, float scale) {
       const float u = x / plane.width, v = 1 - y / plane.height;
-      const float dx = field((u - .503f) * a + .503f, (v - .503f) * a + .503f, 1, progress);
-      const float dy = field((u - .5f) * b + .5f, (v - .5f) * b + .5f, 1, progress);
-      return ae::texture(plane, source, {ae::mirror(u + dx * scale * sx / plane.width),
-                                         ae::mirror(1 - v - dy * scale * sy / plane.height)});
+      const float dx = warp_((u - .503f) * a + .503f, (v - .503f) * a + .503f);
+      const float dy = warp_((u - .5f) * b + .5f, (v - .5f) * b + .5f);
+      return sequence::sample(plane, source, {ae::mirror(u + dx * scale * sx / plane.width),
+                                               ae::mirror(1 - v - dy * scale * sy / plane.height)});
     };
     ae::parallelPass(plane, edges_, [&](float x, float y, std::size_t) {
-      return distort(scratch_, x, y, 36.4f, 40.4f, 19.2f);
+      return sequence::toBytes(distort(scratch_, x, y, 36.4f, 40.4f, 19.2f));
     });
     ae::parallelPass(plane, light_, [&](float x, float y, std::size_t) {
       const auto c = distort(edges_, x, y, 550, 500, 1.024f);
-      const float gain = smoothStep(.1f, .55f, field(x / plane.width * 30, (1 - y / plane.height) * 30,
-                                                    2, progress));
+      const float gain = smoothStep(.1f, .55f, mask_(x / plane.width * 30, (1 - y / plane.height) * 30));
       const float v = luma(c) * gain;
-      return Color{v * .3980695f, v * .7516162f, v * .9781964f, c[3]};
+      return sequence::toBytes(Color{v * .3980695f, v * .7516162f, v * .9781964f, c[3]});
     });
     soften(plane, plane, light_, scratch_, 15, 2 * sx, false);
     soften(plane, plane, scratch_, edges_, 15, 2 * sy, true);
@@ -162,28 +180,28 @@ class Lightning {
     const float angle = -200 * ae::radians * p;
     ae::parallelPass(image, out, [&](float x, float y, std::size_t i) {
       const float u = x / image.width, v = 1 - y / image.height;
-      auto c = mixColor(readColor(a, i), readColor(b, i), alpha);
-      if (shift > 0) {
-        const float h = field((u - .503f) * 16.4f + .503f, (v - .503f) * 16.4f + .503f, 0, p);
-        const float k = field((u - .5f) * 20.4f + .5f, (v - .5f) * 20.4f + .5f, 0, p);
+      Color c;
+      if (shift == 0) {
+        c = ae::quantize(mixColor(readColor(a, i), readColor(b, i), alpha));
+      } else {
+        const float h = shutter_((u - .503f) * 16.4f + .503f, (v - .503f) * 16.4f + .503f);
+        const float k = shutter_((u - .5f) * 20.4f + .5f, (v - .5f) * 20.4f + .5f);
         const float dx = (h * std::cos(angle) - k * std::sin(angle)) * .01f * shift * extent;
         const float dy = (h * std::sin(angle) + k * std::cos(angle)) * .01f * shift * extent;
         const ae::UV pos{ae::mirror((x + dx) / image.width), ae::mirror((y - dy) / image.height)};
-        c = mixColor(ae::texture(image, a, pos), ae::texture(image, b, pos), alpha);
+        const auto ca = sequence::sample(image, a, pos), cb = sequence::sample(image, b, pos);
+        for (int j = 0; j < 4; ++j)
+          c[j] = sequence::toByte(rgba8::mix(ca[j] / 255, cb[j] / 255, alpha));
       }
-      c = ae::quantize(c);
-      const auto glow = ae::texture(atlas.size, plate,
-                                   {.5f + (x - image.width * .5f) / extent,
-                                    .5f + (y - image.height * .5f) / extent});
-      if (active) {
-        const auto halo = ae::texture(plane, light_, {u, 1 - v});
-        const float gain = 1 + .2f * field(u * 700.3f, v * 813.4f, 3, p);
-        for (int j = 0; j < 3; ++j) c[j] += halo[j] * gain;
-        c[3] = halo[3];
-      }
-      for (int j = 0; j < 3; ++j) c[j] = std::min(255.f, c[j] + glow[j]) * (c[3] / 255);
-      c[3] = 255;
-      return c;
+      const auto glow = sequence::sample(atlas.size, plate,
+                                         {.5f + (x - image.width * .5f) / extent,
+                                          .5f + (y - image.height * .5f) / extent});
+      const auto halo = active ? sequence::sample(plane, light_, {u, 1 - v}) : Color{0, 0, 0, c[3]};
+      // Grain uses the final upright row origin, unlike both displacement passes.
+      const float gain = halo[0] + halo[1] + halo[2] > 0
+                             ? 1 + .2f * grain_(u * 700.3f, (1 - v) * 813.4f)
+                             : 1;
+      return lightningComposite(c, halo, glow, gain);
     });
   }
 };

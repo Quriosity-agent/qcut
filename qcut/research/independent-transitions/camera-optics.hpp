@@ -1,6 +1,7 @@
 #pragma once
 
 #include "camera-scenes.hpp"
+#include "projected-pass.hpp"
 
 namespace qcut::transitions::camera {
 inline void splitChannels(Pixels input, std::vector<std::uint8_t>& post, float dx, float dy,
@@ -21,10 +22,6 @@ inline void splitChannels(Pixels input, std::vector<std::uint8_t>& post, float d
 }
 
 inline void projectSquare(const Sampler& image, Pixels input, Output out) {
-  constexpr int side = Scene::extent;
-  const Sampler surface(side, side);
-  ae::parallelPass(image, out, [&](float x, float y, std::size_t) {
-    return Scene::sample(surface, input, x * side / image.width, y * side / image.height);
-  });
+  depth::projectSquare<Scene::extent>(image, input, out);
 }
 }  // namespace qcut::transitions::camera

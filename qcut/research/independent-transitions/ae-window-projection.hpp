@@ -12,6 +12,17 @@ struct OrbitPanel {
   bool inner, second;
 };
 
+inline std::array<float, 16> inversePanelProjection(float focal, float aspect) {
+  // Near and far clip distances are .1 and 1000.
+  std::array<float, 16> matrix{};
+  matrix[0] = 1 / (focal / aspect);
+  matrix[5] = 1 / focal;
+  matrix[11] = -4.9995f;
+  matrix[14] = -1;
+  matrix[15] = (1000.f + .1f) / (2 * 1000 * .1f);
+  return matrix;
+}
+
 struct alignas(16) PanelCamera {
   std::array<float, 16> view{}, projection{};
   float radius, feather;
@@ -32,21 +43,31 @@ struct alignas(16) PanelCamera {
     view[12] = (float(640 + panel.position[0]) - 640) * aspect / 640;
     view[14] = -float(distance) - float(float(panel.position[1]) * aspect / 640);
     view[15] = 1;
-    // Inverse perspective, with the near and far planes at .1 and 1000.
-    projection[0] = 1 / (focal / float(aspect));
-    projection[5] = 1 / focal;
-    projection[11] = -4.9995f;
-    projection[14] = -1;
-    projection[15] = (1000.f + .1f) / (2 * 1000 * .1f);
+    projection = inversePanelProjection(focal, float(aspect));
   }
 };
 
 #ifdef QCUT_METAL_AE_WINDOW
+struct alignas(16) ScreenPanel {
+  std::array<float, 16> view{}, projection{};
+  std::array<float, 4> crop{}, transform{};
+  float opacity = 1, reveal = 0;
+  unsigned full = 0, second = 0, overlay = 0;
+  unsigned localPadding = 0, white = 0;
+};
+static_assert(sizeof(ScreenPanel) == 192);
+
+bool projectedFilmEdge(const Sampler& size, float width, float height, Output coverage);
+
 class PanelRenderer {
   struct Textures;
   std::shared_ptr<Textures> textures_;
 
+  template <class Layer>
+  bool compose(const Sampler&, Pixels, Pixels, Output, std::span<const Layer>);
+
  public:
+  bool renderScreens(const Sampler&, Pixels, Pixels, Output, std::span<const ScreenPanel>);
   bool render(const Sampler&, Pixels, Pixels, Output, std::span<const OrbitPanel>);
 };
 #endif

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -81,7 +82,33 @@ static void checkRim() {
   assert(at(87, 77) == white(72, 81));
 }
 
+// The 8-to-9 step puts the first half-texel tap at the quarter-gradient threshold.
+static void checkDarkEdge() {
+  const Sampler image(65, 3);
+  Frame input(image.width * image.height * 4), out(input.size());
+  for (std::size_t i = image.width; i < image.width * image.height; ++i) {
+    const float gray = i % image.width < 33 ? 8 : 9;
+    storeColor(input, 4 * i, {gray, gray, gray, 255});
+  }
+  ae::fxaa(image, input, out);
+  assert(readColor(out, 4 * 32) == (Color{0, 0, 0, 14}));
+  assert(out[4 * 25 + 3] == 13 && out[4 * 33 + 3] == 12);
+  std::fill(input.begin(), input.end(), 0);
+  ae::fxaa(image, input, out);
+  assert(out == input);
+}
+
+static void checkDiagonalPadding() {
+  float x = 1.f - 1.e-6f, y = .8f;
+  ae::undoLocalPadding(x, y);
+  assert(x > 1 && y < .8f);
+  double u = 1.e-6, v = .2;
+  ae::undoLocalPadding(u, v);
+  assert(u < 0 && v > .2);
+}
+
 int main() {
+  checkDiagonalPadding();
   constexpr int width = 320, height = 180, pixels = width * height;
   ae::ForwardCards cards(width, height, 1. / 40);
   Frame a(pixels * 4), b(a.size()), out(a.size());
@@ -122,21 +149,32 @@ int main() {
   assert(out == a);
   checkCut();
   checkRim();
+  checkDarkEdge();
 }
 """
 
 
 class ForwardCardTests(unittest.TestCase):
-    def test_projection_depth_order_and_seek_at_cut(self):
+    def run_probe(self, *flags):
         compiler = shlex.split(os.environ.get("CXX") or "c++")
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "cards-probe"
             subprocess.run(
                 [*compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
-                 "-I", Path(__file__).resolve().parent, "-x", "c++", "-", "-o", binary],
+                 *flags, "-I", Path(__file__).resolve().parent, "-x", "c++", "-", "-o", binary],
                 input=PROBE, text=True, check=True, timeout=90,
             )
             subprocess.run([binary], check=True, timeout=30)
+
+    def test_projection_depth_order_and_seek_at_cut(self):
+        self.run_probe()
+
+    @unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
+    def test_metal_cards_and_cut_fxaa(self):
+        root = Path(__file__).resolve().parent
+        self.run_probe("-DQCUT_METAL_AE_WINDOW", "-DQCUT_METAL_FXAA", "-fobjc-arc",
+                       "-framework", "Metal", "-framework", "Foundation",
+                       root / "ae-window-metal.mm", root / "ae-fxaa-metal.mm")
 
 
 if __name__ == "__main__":

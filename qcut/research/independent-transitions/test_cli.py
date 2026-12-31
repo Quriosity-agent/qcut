@@ -150,6 +150,90 @@ class TransitionCliTests(unittest.TestCase):
                 self.assertEqual(metadata["presetId"], "move-left")
                 self.assertEqual(self.output.read_bytes(), expected)
 
+    def test_seeded_camera_layout_replays_in_video(self):
+        preset = "camera-screen-spin"
+        def decoded(seed):
+            result = self.render("--seed", str(seed), "--duration", "1", "--force", preset=preset)
+            self.assertEqual(result["presetId"], preset)
+            self.assertEqual(result["layoutSeed"], seed)
+            return subprocess.check_output([
+                "ffmpeg", "-nostdin", "-v", "error", "-i", self.output,
+                "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+            ], timeout=30)
+
+        first = decoded(0)
+        self.assertEqual(len(first), WIDTH * HEIGHT * FPS * 2 * 3)
+        self.assertNotEqual(first, decoded(4294967295))
+        self.assertEqual(first, decoded(0))
+        self.render("--seed", "1", error="does not support a camera layout seed")
+
+    def test_camera_draws_replay_without_the_native_runtime(self):
+        preset = "camera-screen-spin"
+        seed = 4294967295
+        self.render("--seed", str(seed), "--duration", "1", preset=preset)
+        first = self.output.read_bytes()
+        values = []
+        for _ in range(96):
+            seed = (seed * 1664525 + 1013904223) % 2**32
+            values.append(str(seed / 2**32))
+        draws = ",".join(values)
+        result = self.render("--layout-draws", draws, "--duration", "1", "--force", preset=preset)
+        self.assertEqual(result["layoutDrawCount"], 96)
+        self.assertEqual(result["presetId"], preset)
+        self.assertEqual(first, self.output.read_bytes())
+        self.render("--layout-draws", draws, "--seed", "0", "--force", preset=preset,
+                    error="cannot be combined")
+        self.render("--layout-draws", draws, "--force", error="does not support")
+        self.assertEqual(first, self.output.read_bytes())
+
+    def test_clock_replays_the_same_screen_layout_at_shifted_times(self):
+        preset = "camera-screen-spin"
+        clock = "0:4,2:6"
+        args = ("--duration", "1", "--layout-draws", ",".join(["0.25"] * 96))
+        self.render(*args, preset=preset)
+        initial = self.output.read_bytes()
+        result = self.render(*args, "--tween-clock", clock, "--force", preset=preset)
+        self.assertEqual(result["layoutDrawCount"], 96)
+        self.assertEqual(result["tweenClock"], clock)
+        self.assertEqual(result["presetId"], preset)
+        replay = self.output.read_bytes()
+        self.assertNotEqual(initial, replay)
+        self.render(*args, "--tween-clock", "3:1", "--force", preset=preset, error="indices")
+        self.assertEqual(replay, self.output.read_bytes())
+
+    def test_tween_clock_combines_with_grain_and_preserves_existing_export(self):
+        preset = "camera-flash-fall"
+        args = ("--seed", "43", "--duration", "1")
+        self.render(*args, preset=preset)
+        initial = self.output.read_bytes()
+        clock = "1:1,4:2"
+        replay = (*args, "--tween-clock", clock, "--force")
+        result = self.render(*replay, preset=preset)
+        self.assertEqual(result["tweenClock"], clock)
+        self.assertEqual(result["layoutSeed"], 43)
+        expected = self.output.read_bytes()
+        self.assertNotEqual(initial, expected)
+        self.render(*replay, preset=preset)
+        self.assertEqual(expected, self.output.read_bytes())
+        self.render("--tween-clock", "5:1", "--force", preset=preset, error="indices")
+        self.render("--tween-clock", clock, "--force", error="does not support")
+        self.render("--tunnel-clock", clock, "--tween-clock", clock, "--force",
+                    preset="camera-tunnel", error="Use only one")
+        self.assertEqual(expected, self.output.read_bytes())
+
+    def test_tunnel_clock_replays_without_the_native_runtime(self):
+        clock = "20:1,150:2"
+        result = self.render("--tunnel-clock", clock, "--duration", "1", preset="camera-tunnel")
+        self.assertEqual(result["tunnelClock"], clock)
+        self.assertEqual(result["presetId"], "camera-tunnel")
+        first = self.output.read_bytes()
+        self.render("--tunnel-clock", clock, "--duration", "1", "--force", preset="camera-tunnel")
+        self.assertEqual(first, self.output.read_bytes())
+        self.render("--tunnel-clock", clock, "--force", error="requires camera-tunnel")
+        self.render("--tunnel-clock", clock, "--seed", "0", "--force", preset="camera-tunnel",
+                    error="without --seed")
+        self.assertEqual(first, self.output.read_bytes())
+
     def test_invalid_requests_do_not_fall_back(self):
         self.cli("list", "--engine", "typo", error="--engine")
         self.render(preset="jianying-local-0000000000000000000", error="Unknown independent")
