@@ -446,6 +446,9 @@ describe.skipIf(!existsSync(ffmpeg))(
 				range: RANGE,
 			});
 			expect(getExportJobStatus("export_limited-range")).toMatchObject({
+				currentFrame: (RANGE.end - RANGE.start) * FPS,
+				totalFrames: (RANGE.end - RANGE.start) * FPS,
+				estimatedTimeRemaining: 0,
 				duration: RANGE.end - RANGE.start,
 				plannedDuration: RANGE.end - RANGE.start,
 				artifact: {
