@@ -1244,7 +1244,7 @@ export const EDITOR_COMMANDS: Record<string, CommandDef> = {
 		f(
 			"--start-time",
 			"number",
-			"Export from here, in timeline seconds, as it plays in the full export (native MP4/MOV exports; default 0)"
+			"Export from here, in timeline seconds, snapped to frames (native MP4/MOV and muxer MP4, default 0)"
 		),
 		f(
 			"--end-time",
