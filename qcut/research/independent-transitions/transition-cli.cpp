@@ -146,21 +146,36 @@ void withEffect(std::string_view id, std::size_t width, std::size_t height, Acti
   // Each cut carries its own layout seed or startup timing in the host protocol.
   if (const auto split = id.find('@'); split != std::string_view::npos) {
     const auto preset = id.substr(0, split);
-    const auto token = id.substr(split + 1);
+    auto token = id.substr(split + 1);
     if (preset == "camera-tunnel") {
       const auto clock = camera::TunnelClock::parse(token);
       return action(CameraEffect(width, height, preset, intervals,
                                  camera::ScatterStream::defaultSeed, clock));
     }
-    if (token.starts_with("d") && CameraEffect::usesLayout(preset))
+    camera::TweenClock clock;
+    if (token.starts_with("t")) {
+      token.remove_prefix(1);
+#ifdef QCUT_METAL_PROJECTED
+      if (ProjectedEffect::supports(preset))
+        return action(ProjectedEffect(width, height, preset, token));
+#endif
+      if (preset != "camera-flash-fall") throw std::invalid_argument("Unsupported tween clock");
+      const auto at = token.find('@');
+      clock = camera::TweenClock::parse(token.substr(0, at), 5);
+      if (at == token.npos)
+        return action(CameraEffect(width, height, preset, intervals, {}, clock));
+      token.remove_prefix(at + 1);
+    }
+    if (!CameraEffect::usesLayout(preset)) throw std::invalid_argument("Invalid camera layout");
+    if (token.starts_with("d"))
       return action(CameraEffect(width, height, preset, intervals,
-                                 camera::ScatterStream::replay(token.substr(1))));
+                                 camera::ScatterStream::replay(token.substr(1)), clock));
     std::uint32_t seed = 0;
     const auto end = token.data() + token.size();
     const auto result = std::from_chars(token.data(), end, seed);
-    if (!CameraEffect::usesLayout(preset) || result.ec != std::errc{} || result.ptr != end)
+    if (result.ec != std::errc{} || result.ptr != end)
       throw std::invalid_argument("Invalid camera layout seed");
-    return action(CameraEffect(width, height, preset, intervals, seed));
+    return action(CameraEffect(width, height, preset, intervals, seed, clock));
   }
   if (id == "move-left") return action(MoveLeft(width, height));
   if (ae::FocusPush::supports(id)) return action(ae::FocusPush(width, height, id));
