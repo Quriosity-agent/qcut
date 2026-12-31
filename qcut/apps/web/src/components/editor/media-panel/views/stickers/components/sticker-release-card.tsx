@@ -11,10 +11,7 @@ import {
 } from "lucide-react";
 import type { StickerLabReleaseImport } from "@/lib/stickers/sticker-lab-release";
 import { cn } from "@/lib/utils";
-import {
-	useStickerLabReleaseStore,
-	type StickerLabReleaseJob,
-} from "@/stores/sticker-lab-release-store";
+import { useStickerLabReleaseStore } from "@/stores/sticker-lab-release-store";
 import { clickOnSpace } from "./click-on-space";
 
 function formatSize({ bytes }: { bytes: number }): string {
@@ -22,17 +19,6 @@ function formatSize({ bytes }: { bytes: number }): string {
 	return kilobytes < 1024
 		? `${Math.max(1, Math.round(kilobytes))} KB`
 		: `${(kilobytes / 1024).toFixed(1)} MB`;
-}
-
-function runningLabel({
-	isCached,
-	job,
-}: {
-	isCached: boolean;
-	job: StickerLabReleaseJob;
-}): string {
-	if (job.status !== "downloading" || isCached) return "添加中";
-	return job.percent === null ? "下载中" : `${job.percent}%`;
 }
 
 function CardBadge({
@@ -83,6 +69,10 @@ export function StickerReleaseCard({
 	const isAnimated = playback.kind === "animated";
 	const failure = job?.status === "failed" ? job.message : null;
 	const runningJob = job && job.status !== "failed" ? job : null;
+	const downloading = job?.status === "downloading" && !isCached;
+	const phase = downloading ? "下载中" : "添加中";
+	const progress =
+		downloading && job.percent !== null ? `${job.percent}%` : null;
 	const errorId = `sticker-release-error-${id}`;
 	const description = [
 		displayName,
@@ -135,12 +125,15 @@ export function StickerReleaseCard({
 				{runningJob ? (
 					<span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-background/50 text-[10px] tabular-nums">
 						<Loader2 className="size-5 animate-spin" aria-hidden="true" />
-						{runningLabel({ isCached, job: runningJob })}
+						{progress ?? phase}
 					</span>
 				) : (
 					<CardBadge hasFailed={failure !== null} isCached={isCached} />
 				)}
 			</button>
+			<span className="sr-only" role="status">
+				{runningJob && [displayName, phase, progress].filter(Boolean).join(" ")}
+			</span>
 			<p className="mt-1 truncate text-[10px] text-muted-foreground">
 				{displayName}
 			</p>
