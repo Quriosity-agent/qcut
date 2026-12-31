@@ -1,6 +1,7 @@
 #pragma once
 #include "camera-puzzle.hpp"
 #include "camera-scatter-stream.hpp"
+#include "orbit-camera.hpp"
 #include <numbers>
 
 namespace qcut::transitions::camera {
@@ -90,10 +91,27 @@ inline void collageTiles(double ms, std::uint32_t seed, Place place) {
   }
 }
 
-inline Scene spaceCollage(Pixels a, double ms, std::uint32_t seed = ScatterStream::defaultSeed) {
-  Scene scene(collageEyes(ms).back(), Composite::Premultiplied, 255, false, 216);
+inline depth::BoxView collageView(depth::OrbitCamera& camera, double p) {
+  const auto eyes = collageEyes(std::round(p * 1e6) * .002);
+  camera.aim(eyes[0]);
+  return camera.aim(eyes[1]);
+}
+
+using CollageTrack = depth::OrbitTrack<collageView>;
+
+inline Scene spaceCollage(Pixels a, double ms,
+                         std::uint32_t seed = ScatterStream::defaultSeed,
+                         std::optional<depth::BoxView> view = std::nullopt) {
+  if (!view) {
+    depth::OrbitCamera camera;
+    view = collageView(camera, ms / 2000);
+  }
+  Scene scene(view->eye, Composite::Premultiplied, 255, false, 216);
+  scene.useSnappedFilteredMix();
+  scene.useRasterDepth();
   collageTiles(ms, seed, [&](int col, int row, Vec center, float fade) {
-    tileBox(scene, a, center, X, Y, Z * .005f, 1.f / 6, col, row, fade);
+    const auto box = view->project(center, {X * 2, Y * 2, Z * .01f});
+    scene.box(a, center, X, Y, Z * .005f, 1.f / 6, col / 6.f, fade, 1.f / 6, row / 6.f, &box.clip);
   });
   return scene;
 }
@@ -107,14 +125,6 @@ inline Lens collageLens(double ms) {
 }
 
 #ifdef QCUT_METAL_BOX
-inline depth::BoxView collageView(depth::OrbitCamera& camera, double p) {
-  const auto eyes = collageEyes(std::round(p * 1e6) * .002);
-  camera.aim(eyes[0]);
-  return camera.aim(eyes[1]);
-}
-
-using CollageTrack = depth::OrbitTrack<collageView>;
-
 inline auto collageBoxes(const depth::BoxView& view, double ms, std::uint32_t seed = ScatterStream::defaultSeed) {
   std::array<depth::BoxInstance, 36> boxes;
   collageTiles(ms, seed, [&](int col, int row, Vec center, float fade) {
