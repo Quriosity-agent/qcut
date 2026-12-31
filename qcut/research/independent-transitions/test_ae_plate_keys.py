@@ -89,6 +89,14 @@ class PlateKeyTests(MediaFixture):
         mixed = self.apply("blend", mode="darker-color", opacity=.5)
         self.assertEqual(mixed, (90, 20, 100, 255))
 
+    def test_darker_color_compares_close_rec601_luminance(self):
+        # The red plate has luma 38.160 and the green plate 38.155.
+        red, green = (120, 0, 20, 255), (0, 65, 0, 255)
+        self.recipe["graph"] = [dict(id="art", op="blend", mode="darker-color")]
+        self.build()
+        for pair in ((red, green), (green, red)):
+            self.assertEqual(self.render(n=5, colors=pair)[2], green)
+
     def test_scaled_cover_can_clip_instead_of_smearing(self):
         plate = np.full((4, 4, 4), B, np.uint8)
         layer = dict(source="image", asset="plate", scale=.5, crop="cover-clip")
