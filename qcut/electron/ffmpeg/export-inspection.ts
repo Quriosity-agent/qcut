@@ -1,6 +1,6 @@
 import type { ExportArtifact } from "../types/claude-api.js";
 import type { VideoProbeResult } from "./types.js";
-import { probeVideoFile } from "./probe.js";
+import { probeMediaDurationMs, probeVideoFile } from "./probe.js";
 
 type PictureTarget = { width: number; height: number; fps: number };
 interface Inspection {
@@ -22,7 +22,7 @@ export function inspectStreams({
 	plannedDuration,
 }: {
 	probe: VideoProbeResult;
-	target: PictureTarget;
+	target: Partial<PictureTarget>;
 	plannedDuration?: number;
 }): Inspection {
 	const {
@@ -66,13 +66,20 @@ export function inspectStreams({
 		audioEndOffset,
 	};
 	const warnings: string[] = [];
-	const tolerance = 1 / target.fps + 0.00001;
-	if (width !== target.width || height !== target.height || rotation !== 0) {
+	const tolerance = 1 / (target.fps ?? fps ?? 30) + 0.00001;
+	if (
+		(target.width !== undefined && width !== target.width) ||
+		(target.height !== undefined && height !== target.height) ||
+		rotation !== 0
+	) {
 		warnings.push(
-			`Encoded picture is ${width}x${height} with rotation ${rotation}°. Requested ${target.width}x${target.height} upright.`
+			`Encoded picture is ${width}x${height} with rotation ${rotation}°. Requested ${target.width ?? width}x${target.height ?? height} upright.`
 		);
 	}
-	if (fps === undefined || Math.abs(fps - target.fps) >= 0.001) {
+	if (
+		target.fps !== undefined &&
+		(fps === undefined || Math.abs(fps - target.fps) >= 0.001)
+	) {
 		warnings.push(
 			`Measured frame rate ${fps?.toFixed(3) ?? "unavailable"}. Requested ${target.fps} fps.`
 		);
@@ -111,10 +118,17 @@ export async function inspectExport({
 	plannedDuration,
 }: {
 	outputPath: string;
-	target: PictureTarget;
+	target: PictureTarget & { format?: string };
 	plannedDuration?: number;
 }): Promise<Inspection> {
 	try {
+		if (target.format === "mp3") {
+			const duration =
+				(await probeMediaDurationMs({ mediaPath: outputPath })) / 1000;
+			if (!Number.isFinite(duration) || duration <= 0)
+				throw new Error("No positive MP3 duration");
+			return { duration, warnings: [] };
+		}
 		return inspectStreams({
 			probe: await probeVideoFile(outputPath),
 			target,
