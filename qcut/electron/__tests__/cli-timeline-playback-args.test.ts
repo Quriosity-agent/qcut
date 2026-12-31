@@ -8,6 +8,27 @@ describe("CLI timeline playback args", () => {
 		expect(opts.projectId).toBe("p1");
 	});
 
+	it("preserves a zero frame number and optional capture path", () => {
+		expect(
+			parseCliArgs([
+				"editor:timeline:seek",
+				"--frame",
+				"0",
+				"--output",
+				"still.png",
+			])
+		).toMatchObject({ seekFrame: 0, output: "still.png" });
+	});
+	it("routes a requested field projection to the summary path", () => {
+		expect(
+			parseCliArgs([
+				"editor:timeline:export",
+				"--summary",
+				"--fields",
+				"id,startTime",
+			])
+		).toMatchObject({ timelineSummary: true, timelineFields: "id,startTime" });
+	});
 	it("parses --time into seekTime for editor:timeline:seek", () => {
 		const opts = parseCliArgs([
 			"editor:timeline:seek",
