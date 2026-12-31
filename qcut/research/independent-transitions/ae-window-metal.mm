@@ -264,4 +264,68 @@ bool PanelRenderer::compose(const Sampler& size, Pixels a, Pixels b, Output out,
     return true;
   }
 }
+
+// Restrict the draw to one row. On a quarter turn the two triangles can
+// disagree on the sign of a varying that lands exactly on a texel center.
+namespace {
+struct FilmEdgeGPU : Compute {
+  id<MTLRenderPipelineState> pipeline;
+
+  FilmEdgeGPU()
+      : Compute(@R"(
+struct Boundary {
+  float4 position [[position]];
+  float edge;
+};
+
+vertex Boundary filmVertex(uint index [[vertex_id]], constant float4& extent [[buffer(0)]]) {
+  const uint i = index ^ 1;
+  const float2 uv(i & 1, i / 2);
+  const float2 point = (uv - .5f) * extent.xy * 1.25f;
+  const float angle = extent.z * (M_PI_F / 180.f);
+  const float edge = dot(float2(cos(angle), sin(angle)), point) / extent.y + .5f;
+  return {float4(2 * uv.x - 1, 1 - 2 * uv.y, 0, 1), edge};
+}
+
+fragment float filmFragment(Boundary in [[stage_in]]) {
+  return in.edge >= 0 && in.edge <= 1 ? 1.f : 0.f;
+}
+)"),
+        pipeline(raster(@"filmVertex", @"filmFragment", nil, MTLPixelFormatInvalid, 1,
+                        MetalBlend::Replace, MTLPixelFormatR8Unorm)) {}
+};
+}  // namespace
+
+bool projectedFilmEdge(const Sampler& size, float width, float height, Output coverage) {
+  if (size.height % 10 != 5 || coverage.size() != size.width) return false;
+  @autoreleasepool {
+    static const FilmEdgeGPU gpu;
+    if (!gpu.pipeline) return false;
+    auto desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
+                                                                   width:size.width
+                                                                  height:size.height
+                                                               mipmapped:NO];
+    desc.usage = MTLTextureUsageRenderTarget;
+    auto target = [gpu.device newTextureWithDescriptor:desc];
+    auto command = [gpu.queue commandBuffer];
+    if (!target || !command) return false;
+    auto pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = target;
+    pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    auto encoder = [command renderCommandEncoderWithDescriptor:pass];
+    if (!encoder) return false;
+    const std::array<float, 4> extent{width, height, -90.f, 0};
+    const auto y = size.height - 1 - size.height / 10;
+    [encoder setRenderPipelineState:gpu.pipeline];
+    [encoder setVertexBytes:extent.data() length:sizeof(extent) atIndex:0];
+    [encoder setScissorRect:MTLScissorRect{0, y, size.width, 1}];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+    [encoder endEncoding];
+    if (!Compute::complete(command)) return false;
+    [target getBytes:coverage.data() bytesPerRow:size.width
+          fromRegion:MTLRegionMake2D(0, y, size.width, 1) mipmapLevel:0];
+    return true;
+  }
+}
 }  // namespace qcut::transitions::ae
