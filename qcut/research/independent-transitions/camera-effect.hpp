@@ -68,10 +68,10 @@ class CameraEffect {
   Mode mode_;
   std::uint32_t layoutSeed_;
   AEInputs inputs_;
-#ifdef QCUT_METAL_BOX
-  camera::RebuildTrack rebuild_;
   camera::CollageTrack collage_;
   camera::ScreenSpinTrack spin_;
+#ifdef QCUT_METAL_BOX
+  camera::RebuildTrack rebuild_;
   camera::GlassTrack glass_;
   camera::CollapseTrack collapse_;
   camera::VoxelTrack voxel_;
@@ -111,33 +111,33 @@ class CameraEffect {
     return Invalid;
   }
 
-  depth::Scene build(Pixels a, Pixels b, double tick) const {
+  depth::Scene build(Pixels a, Pixels b, double tick, const depth::BoxView& view) const {
     const float ms = tick * .002;
     switch (mode_) {
       case TileRise:
         return camera::tileRise(a, tick * .002, layoutSeed_);
       case SpaceCollage:
-        return camera::spaceCollage(a, tick * .002, layoutSeed_);
+        return camera::spaceCollage(a, tick * .002, layoutSeed_, view);
       case ScreenSpin:
-        return camera::screenSpin(a, b, tick * .0025, layoutSeed_);
+        return camera::screenSpin(a, b, tick * .0025, layoutSeed_, view);
       case PolyCube:
         return camera::polyCube(a, b, ms);
       case FlashFall:
         return camera::flashFall(a, b, ms);
       case Tunnel:
-        return camera::tunnel(a, b, ms);
+        return camera::tunnel(a, b, tick * .002);
       case Panels:
         return camera::panelSlice(a, tick / 1e6 * 2000);
       case Rebuild:
         return camera::rebuild(a, tick / 1e6 * 2000);
       case Spring:
-        return camera::spring(a, b, ms);
+        return camera::spring(a, b, tick * .002);
       case Steps:
         return camera::steps(a, b, ms);
       case Pivot:
         return camera::pivot(a, tick * .0008);
       case Roll:
-        return camera::roll(a, ms);
+        return camera::roll(a, tick * .002);
       case Orbit:
         return camera::orbit(a, tick / 1e6 * 2000);
       case Fly:
@@ -160,9 +160,9 @@ class CameraEffect {
       case Collapse:
         return camera::collapse(a, tick * .0018);
       case FilmDrop:
-        return camera::filmDrop(a, b, ms);
+        return camera::filmDrop(a, b, tick * .002);
       case PhotoFlip:
-        return camera::photoFlip(a, b, ms);
+        return camera::photoFlip(a, b, tick * .002);
       case PageGlint:
         return camera::pageGlint(a, b, tick / 1e6 * 1500);
       default:
@@ -172,11 +172,12 @@ class CameraEffect {
 
  public:
   CameraEffect(std::size_t w, std::size_t h, std::string_view id,
-               [[maybe_unused]] std::size_t intervals = 0,
+               std::size_t intervals = 0,
                std::uint32_t layoutSeed = camera::ScatterStream::defaultSeed)
-      : image_(w, h), mode_(lookup(id)), layoutSeed_(layoutSeed)
+      : image_(w, h), mode_(lookup(id)), layoutSeed_(layoutSeed),
+        collage_(intervals), spin_(intervals)
 #ifdef QCUT_METAL_BOX
-        , rebuild_(intervals), collage_(intervals), spin_(intervals), glass_(intervals),
+        , rebuild_(intervals), glass_(intervals),
           collapse_(intervals), voxel_(intervals)
 #endif
   {
@@ -193,14 +194,33 @@ class CameraEffect {
     const bool opaque = inputs_.prepare(a, b);
     const double tick = std::round(p * 1e6);
     const float ms = tick * .002;
+    depth::BoxView view{};
+    if (mode_ == ScreenSpin) view = spin_.at(p);
+    if (mode_ == SpaceCollage) view = collage_.at(p);
 #ifdef QCUT_METAL_BOX
+    if (mode_ == Panels && opaque) {
+      const double time = tick * .002;
+      const auto boxes = camera::panelBoxes(time);
+      const auto settings = camera::puzzleLens(true, time);
+      const depth::BoxLens lens{settings.redX, -settings.redY, settings.blur, settings.amount,
+                                settings.light, unsigned(settings.taps)};
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid, lens)) return;
+    }
+    if (mode_ == Spring && opaque) {
+      const auto boxes = camera::springBoxes(tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
+    }
+    if (mode_ == Tunnel && opaque) {
+      const auto boxes = camera::tunnelBoxes(tick * .002);
+      if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
+    }
     if (mode_ == ScreenSpin && opaque) {
-      const auto planes = camera::screenSpinPlanes(spin_.at(p), tick * .0025, layoutSeed_);
+      const auto planes = camera::screenSpinPlanes(view, tick * .0025, layoutSeed_);
       if (raster_.render(image_, a, b, out, planes, depth::BoxRaster::Material::Planes)) return;
     }
     if (mode_ == SpaceCollage && opaque) {
       const double time = tick * .002;
-      const auto boxes = camera::collageBoxes(collage_.at(p), time, layoutSeed_);
+      const auto boxes = camera::collageBoxes(view, time, layoutSeed_);
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::Tiles,
                          camera::collageBoxLens(time)))
         return;
@@ -237,22 +257,22 @@ class CameraEffect {
     if (mode_ == GlassFlip) return camera::glassFlip(image_, a, b, out, surface_, post_, ms);
     if (mode_ == Ripple)
       return camera::ripple(image_, a, b, out, surface_, post_, ms);
-    auto scene = build(a, b, tick);
+    auto scene = build(a, b, tick, view);
     if (mode_ == Blocks || mode_ == Tunnel || mode_ == Spring || mode_ == Slices)
       return scene.draw(image_, out, surface_, opaque);
     if (mode_ == FlashFall) return camera::expose(scene, image_, surface_, out, opaque, ms);
     // Five columns of ten cubes precede the wipe at the 500 ms delay.
     const float wipe = depth::sine(camera::ranked(ms, 500, 1000, 50));
     const float threshold = (1 - depth::sine(depth::progress(ms, 600, 800))) * 1.914f;
-    const float radius = 1.5f * camera::quad(depth::progress(ms, 200, 1600));
-    const float time = ms * .005f;
+    const float radius = 1.5f * camera::quad(camera::scriptTween(tick * .002, 200, 1600, 1, 3));
+    const float time = 10 * camera::scriptTween(tick * .002, 0, 2000, 4, 4);
     const float amplitude = std::sin(time * 20) * 255;
     auto sample = [&](Pixels src, float u, float v) {
       return scene.texture(image_, src, u * image_.width, v * image_.height);
     };
-    const float flash = ms <= 310 ? camera::quintic(camera::ranked(ms, 200, 100, 2))
-                                  : 1 - camera::quintic(depth::progress(ms, 300, 100));
-    const float film = camera::quintic(camera::ranked(ms, 200, 200, 3));
+    const float flash = ms <= 310 ? camera::quintic(camera::scriptTween(tick * .002, 200, 100, 2, 0))
+                                  : 1 - camera::quintic(camera::scriptTween(tick * .002, 300, 100, 1, 1));
+    const float film = camera::quintic(camera::scriptTween(tick * .002, 200, 200, 3, 2));
     const float gain = mode_ == Collapse ? camera::collapseGain(tick * .0018) : 1;
     const float glint = camera::quad(camera::phaseAt(tick / 1e6 * 1500, 1300, 200));
     if (mode_ == PolyCube || mode_ == Panels || mode_ == Rebuild || mode_ == SpaceCollage) {
