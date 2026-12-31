@@ -372,7 +372,11 @@ export function warpTrackedLegs({
 			const x = point?.x ?? gridX;
 			const y = point?.y ?? gridY;
 			const index = row * cols + col;
-			const edge = ease({ value: Math.min(x, width - x) / (width * 0.06) });
+			// A hard cutoff at the crop boundary would engage the fold limiter
+			// for the entire grid, weakening the other leg as it crosses the edge.
+			const edge = ease({
+				value: Math.min(x, width - x, gridX, width - gridX) / (width * 0.06),
+			});
 			let shift = 0;
 			let horizontal = 0;
 			if (lift) {
@@ -380,7 +384,11 @@ export function warpTrackedLegs({
 					shift = Math.max(shift, rise({ leg, x, y, lengthen: lift, height }));
 				}
 				shift *=
-					edge * ease({ value: (height - y) / (shift * 2.25 + 3 * step) });
+					edge *
+					ease({
+						value:
+							Math.min(height - y, height - gridY) / (shift * 2.25 + 3 * step),
+					});
 			}
 			// Coincident legs must not double the pull. Opposing sides cancel.
 			if (pull) {
