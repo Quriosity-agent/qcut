@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
+import { copyFile } from "node:fs/promises";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { executeExportJob } from "../claude/handlers/claude-export-handler/export-engine";
+import { dispatchRendererExport } from "../claude/handlers/claude-export-handler/renderer-range";
 import {
 	exportJobs,
 	getExportJobStatus,
@@ -460,6 +462,68 @@ describe.skipIf(!existsSync(ffmpeg))(
 				audioValidation: { status: "passed" },
 			});
 			expectRangeMatchesFull({ full, range });
+		}, 240_000);
+
+		it("selects the same frames and samples after a full transition pass", async () => {
+			const full = await exportTimeline({
+				name: "renderer-source",
+				segments,
+				audioFiles: music,
+			});
+			const range = path.join(directory, "post-transition.mp4");
+			const dispatch = vi.fn(
+				async ({
+					outputPath,
+					range: window,
+				}: {
+					outputPath: string;
+					range?: unknown;
+				}) => {
+					expect(window).toBeUndefined();
+					await copyFile(full, outputPath);
+				}
+			);
+			await dispatchRendererExport({
+				dispatch,
+				request: {
+					projectId: "post",
+					filename: "post-transition.mp4",
+					outputPath: range,
+					quality: "720p",
+					format: "mp4",
+					width: WIDTH,
+					height: HEIGHT,
+					frameRate: FPS,
+					range: { startTime: RANGE.start, endTime: RANGE.end },
+				},
+				timeline: {
+					width: WIDTH,
+					height: HEIGHT,
+					fps: FPS,
+					name: "post",
+					duration: 2 * CLIP_SECONDS,
+					tracks: [
+						{
+							name: "video",
+							type: "media",
+							index: 0,
+							elements: [],
+							transitions: [
+								{
+									type: "fade",
+									fromElementId: "first",
+									toElementId: "second",
+									presetId: "fade",
+									duration: 0.5,
+								},
+							],
+						},
+					],
+				},
+			});
+			expect(dispatch).toHaveBeenCalledTimes(1);
+			expectRangeMatchesFull({ full, range });
+			expect(existsSync(dispatch.mock.calls[0][0].outputPath)).toBe(false);
 		}, 240_000);
 
 		it("matches the full export over the range with no mix", async () => {
