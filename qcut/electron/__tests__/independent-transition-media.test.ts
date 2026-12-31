@@ -342,13 +342,24 @@ it("expires revised host previews without flushing unrelated presets", () => {
 	}
 	for (const id of [
 		"camera-roll",
+		"camera-blocks",
+		"camera-crane",
+		"camera-pivot",
+	]) {
+		expect(mediaPreviewKey({ id })).toEqual([id, "projected-sampling-v3"]);
+	}
+	for (const id of [
 		"camera-photo-flip",
 		"camera-film-drop",
 		"camera-flash-fall",
 	]) {
 		expect(mediaPreviewKey({ id })).toEqual([id, "script-clock-v2"]);
 	}
-	for (const id of ["camera-tunnel", "camera-panel-slice", "camera-spring"]) {
+	expect(mediaPreviewKey({ id: "camera-tunnel" })).toEqual([
+		"camera-tunnel",
+		"tunnel-clock-v3",
+	]);
+	for (const id of ["camera-panel-slice", "camera-spring"]) {
 		expect(mediaPreviewKey({ id })).toEqual([id, "projected-tiles-v2"]);
 	}
 	expect(mediaPreviewKey({ id: "circle-mask" })).toBe("circle-mask");
@@ -485,8 +496,8 @@ it.runIf(process.platform === "darwin")(
 				["ae-pop-flash", "travel-shutter-v1"],
 				["seq-flip-rush", "viewport-grade-v1"],
 				["seq-thermal", "filtered-sequence-v2"],
-				["seq-convergence", "filtered-sequence-v2"],
-				["seq-gold-dust", "filtered-sequence-v2"],
+				["seq-convergence", "sequence-clock-v3"],
+				["seq-gold-dust", "sequence-clock-v3"],
 				["seq-spring-flare", "filtered-sequence-v2"],
 				["ae-window-stack", "filtered-fxaa-v2"],
 				["ae-window-drift", "filtered-fxaa-v2"],
