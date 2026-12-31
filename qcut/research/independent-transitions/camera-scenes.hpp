@@ -1,5 +1,6 @@
 #pragma once
 
+#include "box-projection.hpp"
 #include "depth-effect.hpp"
 
 namespace qcut::transitions::camera {
@@ -90,8 +91,10 @@ inline Scene steps(Pixels a, Pixels b, float ms) {
 
 inline Scene pivot(Pixels a, float ms) {
   const float d = ms <= 400 ? quad(phaseAt(ms, 50, 350)) : 1 - quad(phaseAt(ms, 400, 350));
-  Scene scene({0, 0, 15 + 4 * d}, Composite::Replace, 0);
+  const depth::BoxView view{{0, 0, 15 + 4 * d}};
+  Scene scene(view.eye, Composite::Replace, 0);
   scene.useSnappedFilteredMix();
+  scene.useRasterDepth();
   // The original quaternion to Euler conversion locks pitch near a quarter turn.
   const float pitch = quad(phaseAt(ms, 50, 266.7)) * pi * .5f;
   const float yaw = quad(phaseAt(ms, 316.7, 266.7)) * pi * .5f;
@@ -102,7 +105,9 @@ inline Scene pivot(Pixels a, float ms) {
                .roll(std::cos(roll) > .999f ? 0 : roll) *
            5;
   };
-  scene.box(a, {}, spin(X), spin(Y), spin(Z), 1, 0, quad(phaseAt(ms, 50, 700)));
+  const Vec x = spin(X), y = spin(Y), z = spin(Z);
+  const auto box = view.project({}, {x * 2, y * 2, z * 2});
+  scene.box(a, {}, x, y, z, 1, 0, quad(phaseAt(ms, 50, 700)), 1, 0, &box.clip);
   return scene;
 }
 
@@ -110,6 +115,7 @@ inline Scene roll(Pixels a, double ms) {
   const float d = ms <= 1000 ? quad(scriptTween(ms, 50, 950, 3, 1))
                              : 1 - quad(scriptTween(ms, 1000, 950, 0, 2));
   Scene scene({5 * d, 5 * d, 15 + 10 * d}, Composite::Replace);
+  scene.useSnappedFilteredMix();
   const float angle = quad(scriptTween(ms, 50, 1900, 2, 0)) * 2 * std::numbers::pi;
   auto spin = [&](Vec axis) { return axis.roll(angle).yaw(angle) * 5; };
   scene.box(a, {}, spin(X), spin(Y), spin(Z));
@@ -280,7 +286,7 @@ inline Scene crane(Pixels a, float ms) {
   };
   std::array<Panel, 9> patches{};
   const float phase = circular(phaseAt(ms, 600, 400));
-  if (phase > 0 && phase < 1) scene.useSnappedFilteredMix();
+  scene.useSnappedFilteredMix();
   const float angle = phase == 1 ? 0 : phase * 2 * pi;
   constexpr float half = 5.f / 3;
   constexpr int open[] = {5, 1, 6, 3, 0, 4, 7, 2, 8};
