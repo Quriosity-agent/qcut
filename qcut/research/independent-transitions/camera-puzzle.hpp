@@ -1,5 +1,6 @@
 #pragma once
 
+#include "camera-clock.hpp"
 #include "camera-optics.hpp"
 #include "sampling-rgba8.hpp"
 #include <limits>
@@ -46,7 +47,7 @@ inline double tunnelPath(double t) {
 }
 
 template <typename Place>
-inline void tunnelTiles(double ms, Place place) {
+inline void tunnelTiles(double ms, Place place, const TunnelClock& clock = {}) {
   struct Tile {
     int x, y;
     double delay;
@@ -56,7 +57,7 @@ inline void tunnelTiles(double ms, Place place) {
   for (int i = 0; i < 100; ++i) {
     const int x = i / 10, y = i % 10;
     const double dx = x - 4.5, dy = y - 4.5;
-    tiles[i] = {x, y, 400 * (1 - std::sqrt((dx * dx + dy * dy) / 40.5)), 0};
+    tiles[i] = {x, y, 400 * (1 - std::sqrt(dx * dx + dy * dy) / std::sqrt(40.5)), 0};
   }
   std::stable_sort(tiles.begin(), tiles.end(),
                    [](const Tile& p, const Tile& q) { return p.delay > q.delay; });
@@ -65,8 +66,19 @@ inline void tunnelTiles(double ms, Place place) {
       auto& tile = tiles[i];
       // Each cell registers the outgoing tween first, then the incoming one.
       const int index = 2 * (tile.x * 10 + tile.y) + layer;
-      const double t = scriptTween(ms, tile.delay + 600 * layer, layer ? 500 : 1000,
-                                   layer ? i : i + 100, index);
+      const double delay = tile.delay + 600 * layer;
+      const double duration = layer ? 500 : 1000;
+      // Seek samples pending tweens by rank and completed tweens at end + 2 ms.
+      const int rank = layer ? i : i + 100;
+      const double elapsed = ms <= delay + 10 ? 2 + .04 * rank
+                           : ms >= delay + duration ? duration + 2 : ms - delay;
+      const double age = elapsed - clock.startMs(index);
+      if (age < 0) {
+        // The incoming mesh starts at -26 before the first tween update.
+        tile.z = layer ? -26 : -5;
+        continue;
+      }
+      const double t = std::min(1., age / duration);
       tile.z = layer ? -200 + 175 * tunnelPath(t) : -5 + 21 * tunnelPath(t);
     }
     auto order = tiles;
@@ -78,19 +90,19 @@ inline void tunnelTiles(double ms, Place place) {
   }
 }
 
-inline Scene tunnel(Pixels a, Pixels b, double ms) {
+inline Scene tunnel(Pixels a, Pixels b, double ms, const TunnelClock& clock = {}) {
   Scene scene({0, 0, 10}, Composite::Premultiplied, 255, false, 1200);
   // Keep both reconstructed endpoints inside the near plane after float rounding.
   const float nearZ = std::nextafter(10 - .1f, 0.f);
   tunnelTiles(ms, [&](int x, int y, Vec pos, int layer) {
     tileBox(scene, layer ? b : a, pos, X * .5f, Y * .5f, Z * (layer ? 25 : 5), .1f, x, 9 - y,
             1, nearZ);
-  });
+  }, clock);
   return scene;
 }
 
 #ifdef QCUT_METAL_BOX
-inline auto tunnelBoxes(double ms) {
+inline auto tunnelBoxes(double ms, const TunnelClock& clock = {}) {
   const depth::BoxView view{{0, 0, 10}};
   std::array<depth::BoxInstance, 200> boxes;
   int index = 0;
@@ -99,7 +111,7 @@ inline auto tunnelBoxes(double ms) {
     box = view.project(pos, {X, Y, Z * (layer ? 50 : 10)});
     box.uv = {x / 10.f, y / 10.f, .1f, .1f};
     box.amount = layer;
-  });
+  }, clock);
   return boxes;
 }
 #endif
