@@ -132,6 +132,12 @@ void fractionalCameraSamples() {
   };
   checkSums("camera-panel-slice", 22, {450188, 563884, 398633}, 60);
   checkSums("camera-poly-cube", 37, {1500155, 1492548, 2144831}, 160);
+  checkSums("camera-film-drop", 16, {2926682, 2424704, 1956768}, 100);
+  checkSums("camera-photo-flip", 4, {1787722, 1724224, 1246914}, 50);
+  checkSums("camera-blocks", 30, {1775142, 1778060, 2569487}, 100);
+  checkSums("camera-spring", 40, {2174764, 2130796, 2624960}, 8);
+  checkSums("camera-crane", 26, {479726, 441869, 657518}, 100);
+  checkSums("camera-orbit", 1, {2591795, 2561087, 1307618}, 8);
   // Both plates are visible here. Rounding each picture to a whole byte before the material
   // mixes them moves at least one of these sums by more than a thousand.
   checkSums("camera-pivot", 36, {2024114, 1971922, 2800878}, 200);
