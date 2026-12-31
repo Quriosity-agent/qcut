@@ -804,9 +804,26 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 	router.post("/api/claude/screenshot/capture", async (req) => {
 		const fileName =
 			typeof req.body?.fileName === "string" ? req.body.fileName : undefined;
+		const preview = req.body?.preview;
+		if (
+			preview !== undefined &&
+			(!preview ||
+				typeof preview.projectId !== "string" ||
+				!preview.projectId.trim() ||
+				!Number.isFinite(preview.time) ||
+				preview.time < 0)
+		) {
+			throw new HttpError(
+				400,
+				"A preview capture requires a project id and a non-negative target time"
+			);
+		}
 		return await withTimeout(
 			requestFromMain("screenshot:capture", {
 				fileName,
+				...(preview
+					? { preview: { projectId: preview.projectId, time: preview.time } }
+					: {}),
 				...captureWindowScope({ windowId: req.body?.windowId }),
 			}),
 			10_000,
