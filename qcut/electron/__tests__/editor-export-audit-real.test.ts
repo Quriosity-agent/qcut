@@ -6,7 +6,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CLIPipelineRunner } from "../native-pipeline/cli/cli-runner.js";
 import { parseCliArgs } from "../native-pipeline/cli/cli.js";
 import { comparePictures } from "../native-pipeline/editor/export-audit/preview.js";
-import { inspectExport } from "../ffmpeg/export-inspection.js";
+import {
+	inspectExport,
+	inspectFileStreams,
+} from "../ffmpeg/export-inspection.js";
+import { probeVideoFile } from "../ffmpeg/probe.js";
 import { getFFmpegPath } from "../ffmpeg/paths.js";
 
 const ffmpeg = getFFmpegPath();
@@ -74,18 +78,68 @@ describe.skipIf(!available)("local render QA with a real decoder", () => {
 		expect(receipt.duration).toBeLessThan(1.1);
 		expect(receipt.artifact).toBeUndefined();
 	}, 30000);
-	function check({ args }: { args: string[] }) {
+	function check({ args, file = input }: { args: string[]; file?: string }) {
 		return new CLIPipelineRunner().run(
-			parseCliArgs([
-				"editor:export:check",
-				"--input",
-				input,
-				"--json",
-				...args,
-			]),
+			parseCliArgs(["editor:export:check", "--input", file, "--json", ...args]),
 			vi.fn()
 		);
 	}
+	function trimLastFrame({ jitter }: { jitter: boolean }) {
+		const file = join(directory, jitter ? "jitter.mp4" : "partial.mp4");
+		const duration = "duration='if(eq(N,29),DURATION/2,DURATION)'";
+		const shift = jitter ? ":ts='if(eq(N,13),TS+DURATION/4,TS)'" : "";
+		execFileSync(
+			ffmpeg,
+			[
+				"-nostdin",
+				"-v",
+				"error",
+				"-i",
+				input,
+				"-an",
+				"-c:v",
+				"copy",
+				"-bsf:v",
+				`setts=${duration}${shift}`,
+				file,
+			],
+			{ windowsHide: true, timeout: 20_000 }
+		);
+		return file;
+	}
+	it("uses presentation times for a partial last frame in both receipts and offline checks", async () => {
+		const file = trimLastFrame({ jitter: false });
+		const receipt = await inspectExport({
+			outputPath: file,
+			target: { width: 90, height: 160, fps: 30 },
+		});
+		expect(receipt.warnings).toEqual([]);
+		expect(receipt.artifact?.fps).toBe(30);
+		expect(receipt.artifact?.averageFps).toBeCloseTo(1800 / 59, 4);
+		const result = await check({
+			file,
+			args: ["--fps", "30", "--verify-frames", "0.565,0.98"],
+		});
+		expect(result.success, result.error).toBe(true);
+		expect(result.data).toMatchObject({
+			artifact: { fps: 30, frameCount: 30 },
+			audit: { failures: [] },
+			verification: { frames: [{ frame: 16 }, { frame: 29 }] },
+		});
+	}, 30_000);
+	it("rejects interior timing changes even when a file claims the expected rate", async () => {
+		const file = trimLastFrame({ jitter: true });
+		const probe = await probeVideoFile(file);
+		const result = await inspectFileStreams({
+			probe: { ...probe, fps: "30/1" },
+			target: { fps: 30 },
+		});
+		expect(result.artifact?.fps).toBeCloseTo(1800 / 59, 4);
+		expect(result.warnings.join()).toContain("Measured frame rate");
+		const offline = await check({ file, args: ["--fps", "30"] });
+		expect(offline.success).toBe(false);
+		expect(offline.error).toContain("Unexpected frame rate");
+	}, 30_000);
 	it("works offline, finds non-black frames with black edges, extracts the containing frame and measures loudness", async () => {
 		const result = await check({
 			args: [
