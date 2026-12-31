@@ -1,3 +1,4 @@
+import { videoFitBox } from "@/lib/media/media-object-fit-bounds";
 import { replayCanvasHistory } from "./independent-canvas-replay";
 import { independentCanvasLayers } from "./independent-canvas-layers";
 import { prepareCaptionLayout } from "@qcut/editor-core";
@@ -1192,18 +1193,28 @@ async function renderVideoAttempt(
 			});
 		}
 		const resolvedSource = source;
-		const { x, y, width, height } = calculateElementBounds(
-			element,
-			sourceWidth,
-			sourceHeight,
-			canvas.width,
-			canvas.height
-		);
 		const visual = resolveMediaKeyframes({
-			element: element as MediaElement,
+			element: mediaElement,
 			currentTime: element.startTime + timeOffset,
 			fps: context.fps,
 		});
+		const fitBox = videoFitBox({
+			width: canvas.width,
+			height: canvas.height,
+			fitMode: visual.fitMode,
+			rotation: visual.rotation,
+			animatedRotation: Boolean(mediaElement.keyframes?.rotation?.length),
+		});
+		const bounds = calculateElementBounds(
+			element,
+			sourceWidth,
+			sourceHeight,
+			fitBox.width,
+			fitBox.height
+		);
+		const { width, height } = bounds;
+		const x = bounds.x + fitBox.x;
+		const y = bounds.y + fitBox.y;
 		const layer = beginMediaTransitionLayer({
 			context,
 			transitionState,
@@ -1265,7 +1276,7 @@ async function renderVideoAttempt(
 							ctx,
 							visual: drawVisual,
 							bounds: { x, y, width, height },
-							canvasSize: canvas,
+							canvasSize: fitBox,
 							draw: () =>
 								drawColorGradedSourceStack({
 									context: ctx,
