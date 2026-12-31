@@ -5,6 +5,7 @@ import { useProjectStore } from "@/stores/project-store";
 import { clearAutoSaveTimer } from "@/stores/timeline/timeline-store-autosave";
 import { useTimelineStore } from "@/stores/timeline/timeline-store";
 import { setupBatchHandlers } from "../claude-timeline-bridge-batch";
+import { syncProjectFolder } from "@/lib/project/project-folder-sync";
 import type {
 	ClaudeTimelineBridgeAPI,
 	ClaudeTimelineBridgeSharedUtils,
@@ -55,6 +56,7 @@ const mainTrack: TimelineTrack = {
 
 describe("batch-add laid end to end", () => {
 	beforeEach(() => {
+		vi.mocked(syncProjectFolder).mockClear();
 		useTimelineStore.setState({
 			_tracks: [mainTrack],
 			tracks: [mainTrack],
@@ -107,6 +109,7 @@ describe("batch-add laid end to end", () => {
 			})),
 		});
 		expect(sendResponse.mock.calls[0]?.[1].failedCount).toBe(0);
+		expect(syncProjectFolder).not.toHaveBeenCalled();
 		const clips = useTimelineStore.getState().tracks[0]?.elements ?? [];
 		expect(clips.map((clip) => clip.name)).toEqual([
 			"Close-up.mp4",
@@ -114,6 +117,23 @@ describe("batch-add laid end to end", () => {
 			"Source",
 			"Cut",
 		]);
+	});
+
+	it("scans once when multiple sources are not yet in the editor", async () => {
+		const { batchHandler, sendResponse } = setupHandler();
+		await batchHandler({
+			requestId: "missing",
+			projectId: "project-1",
+			elements: ["First", "Second"].map((sourceName) => ({
+				type: "media",
+				sourceName,
+				trackId: "main",
+				startTime: "end",
+				durationFrames: 24,
+			})),
+		});
+		expect(syncProjectFolder).toHaveBeenCalledExactlyOnceWith("project-1");
+		expect(sendResponse.mock.calls[0]?.[1].failedCount).toBe(2);
 	});
 
 	it.each([
