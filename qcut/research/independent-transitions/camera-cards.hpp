@@ -1,5 +1,6 @@
 #pragma once
 
+#include "camera-clock.hpp"
 #include "camera-optics.hpp"
 #include "sampling-rgba8.hpp"
 #ifdef QCUT_METAL_BOX
@@ -61,12 +62,13 @@ inline Color glint(Color c, float u, float center) {
   return c;
 }
 
-inline Scene flashFall(Pixels a, Pixels b, double ms) {
+inline Scene flashFall(Pixels a, Pixels b, double ms, const TweenClock& clock = {}) {
   Scene scene({0, 0, 10}, Composite::Straight);
   scene.box(b, {0, 0, -20}, X * 15, Y * 15, Z * .0005f, 1, 0, 0);
   scene.setBlend(Composite::Replace);
-  const float t = quintic(scriptTween(ms, 400, 1600, 0, 3));
-  auto rotate = [&](Vec v) { return v.roll(pi * .25f * t).pitch(pi * .5f * t); };
+  const float t = quintic(clock.phase(ms, 400, 1600, 0, 3));
+  const float spin = quintic(clock.phase(ms, 400, 1600, 1, 4));
+  auto rotate = [&](Vec v) { return v.roll(pi * .25f * spin).pitch(pi * .5f * spin); };
   scene.box(a, {0, -40 * t, -5 * t}, rotate(X) * 5, rotate(Y) * 5, rotate(Z) * .0005f);
   return scene;
 }
