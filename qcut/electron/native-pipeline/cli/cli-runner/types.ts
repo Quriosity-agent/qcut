@@ -582,6 +582,9 @@ export interface CLIRunOptions {
 	engine?: string;
 	/** Comma-separated timestamps to extract and inspect after export. */
 	verifyFrames?: string;
+	exportAudit?: boolean;
+	audioReference?: string;
+	comparePreview?: boolean;
 	/** Track name used by editor:track:create/update. */
 	trackName?: string;
 	/** Declarative editor timeline manifest (inline JSON, @file, or stdin). */
