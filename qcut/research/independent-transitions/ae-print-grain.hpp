@@ -5,6 +5,7 @@
 namespace qcut::transitions::ae {
 
 #ifdef QCUT_METAL_AE_MOTION
+bool metalConvergenceGrain(const Sampler&, std::span<std::array<float, 2>>, float seed);
 bool metalParticleGrain(const Sampler&, std::span<float>, float power);
 bool metalPaperGrain(const Sampler&, Pixels, Output, const std::array<float, 4>&);
 #endif
@@ -21,8 +22,10 @@ class PrintGrain {
     float a = hash(x, .1031f), b = hash(y, .1030f), c = hash(x, .0973f);
     float q;
     if constexpr (foldSpacing) {
-      q = std::fma(b, c + 33.33f + seed, a * (b + 33.33f + seed));
-      q = std::fma(c, a + 33.33f + seed, q);
+      // Sum the seed before hashing. Fractional seeds cross exponent boundaries.
+      const float bias = 33.33f + seed;
+      q = std::fma(b, c + bias, a * (b + bias));
+      q = std::fma(c, a + bias, q);
     } else {
       q = a * (b + 33.33f + seed) + b * (c + 33.33f + seed) + c * (a + 33.33f + seed);
     }
@@ -50,6 +53,21 @@ class PrintGrain {
            .4f * noise<foldSpacing>(u * cells, v * cells, 300 / cells, seed);
   }
 
+  static std::array<float, 2> displacementScale(const Sampler& image) {
+    // The two frequencies round differently before snapping to the noise lattice.
+    const float aspect = float(image.width) / image.height;
+    const auto scale = [aspect](float f) { return (aspect * f) * (1.f / f); };
+    return {scale(500), scale(300)};
+  }
+
+  static float displacement(const std::array<float, 2>& scale, float u, float v, float seed) {
+    const auto layer = [&](float count) {
+      return .6f * noise<true>(u * scale[0] * count, v * count, 500 / count, seed) +
+             .4f * noise<true>(u * scale[1] * count, v * count, 300 / count, seed);
+    };
+    return (255 * .88f) * std::lerp(layer(512), layer(1024), 1.f / 11);
+  }
+
   static float particle(float u, float v, float power) {
     const float cells = std::exp2(std::floor(power));
     const auto grain = [&](float seed) {
@@ -69,7 +87,6 @@ class PrintGrain {
     }
     const float power = 2 / scale, cells = std::exp2(std::floor(power));
 #ifdef QCUT_METAL_AE_MOTION
-bool metalParticleGrain(const Sampler&, std::span<float>, float power);
     if (metalPaperGrain(im, src, dst, {strength, cells, frac(power), saturation})) return;
 #endif
     parallelPass(im, dst, [&](float x, float y, std::size_t i) {
