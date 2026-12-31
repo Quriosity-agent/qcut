@@ -58,6 +58,17 @@ inline Scene blocks(Pixels a, Pixels b, float ms) {
 }
 
 #ifdef QCUT_METAL_BOX
+// Pending distance tweens run before the first look-at. With none pending,
+// that look-at still sees the previous frame's distance. The completed
+// tweens then move the eye again before the second look-at.
+inline float blockStartDistance(double ms, float previous) {
+  if (ms <= 1110) return 20;
+  if (ms <= 1145) return 19;
+  if (ms <= 1215) return 20.33f;
+  if (ms <= 1250) return 19.96f;
+  return previous > 0 ? previous : 20;
+}
+
 inline depth::BoxView blockView(depth::OrbitCamera& camera, double p) {
   const double ms = std::round(p * 1e6) * .002;
   const auto ease = [&](double delay, double span) { return easedQuad(phaseAt(ms, delay, span)); };
@@ -65,11 +76,10 @@ inline depth::BoxView blockView(depth::OrbitCamera& camera, double p) {
   const double progress = ease(200, 800) - ease(1000, 800);
   const float z = 19 + fall * fall + 1.33 * ease(1135, 70) - .37 * ease(1205, 35) +
                   .04 * ease(1240, 30);
-  const float aim = blockFocus(ms);
-  camera.aim({0, -12, aim}, depth::RotationPath::KeyedEuler);
-  auto view = camera.aim({0, float(-12 * progress), aim}, depth::RotationPath::KeyedEuler);
-  view.eye = {0, 0, z};
-  return view;
+  const float initial = blockStartDistance(ms, camera.eye().z);
+  camera.aim({0, -12, initial}, depth::RotationPath::KeyedEuler);
+  camera.aim({0, float(-12 * progress), blockFocus(ms)}, depth::RotationPath::KeyedEuler);
+  return camera.move({0, 0, z});
 }
 
 inline auto blockBoxes(const depth::BoxView& view, double ms) {
@@ -88,7 +98,7 @@ inline auto blockBoxes(const depth::BoxView& view, double ms) {
     const depth::Axes group{axes.x * scale, axes.y * scale, axes.z * scale};
     for (int i = 0; i < 4; ++i) {
       const int x = i % 2, y = i / 2;
-      const Vec pos = center + group.x * (5.f * x - 2.5f) + group.y * (2.5f - 5.f * y);
+      const Vec pos = group.x * (5.f * x - 2.5f) + group.y * (2.5f - 5.f * y) + center;
       auto& box = boxes[1 + 4 * (2 * row + col) + i];
       box = view.project(pos, group);
       box.uv = {(2 * col + x) * .25f, (3 - 2 * row - y) * .25f, .25f, .25f};
