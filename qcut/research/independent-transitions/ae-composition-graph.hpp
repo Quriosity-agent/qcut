@@ -22,6 +22,7 @@
 #include "ae-comic-sheet.hpp"
 #include "ae-arc-shutter.hpp"
 #include "ae-gaussian.hpp"
+#include "ae-streak-filter.hpp"
 #include "ae-deep-glow.hpp"
 #include "ae-shadow-highlights.hpp"
 #include "ae-spectral-glow.hpp"
@@ -795,9 +796,16 @@ class CompositionGraph {
         } else {
           GaussianBlur blur(image, amount, node.op == "directional-blur");
           crop_.resize(blur.size.width * blur.size.height * 4);
-          scratch_.resize(crop_.size());
-          blur.filter(image, back, target, crop_, scratch_, amount, node.strength,
-                      node.quality, node.dither, node.verticalAxis, node.op == "gaussian-blur");
+          // A single direction samples the reduced plate directly into the output camera.
+          if (node.op == "directional-blur" && node.strength == 1 &&
+              node.quality == .5f && node.dither == 0) {
+            streakSource(image, back, blur.size, crop_);
+            streakFilter(image, blur.size, crop_, image, target, amount, node.verticalAxis);
+          } else {
+            scratch_.resize(crop_.size());
+            blur.filter(image, back, target, crop_, scratch_, amount, node.strength,
+                        node.quality, node.dither, node.verticalAxis, node.op == "gaussian-blur");
+          }
         }
       } else if (node.flicker) {
         node.flicker->apply(image, back, target, local);
