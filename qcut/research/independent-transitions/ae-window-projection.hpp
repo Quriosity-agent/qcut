@@ -52,9 +52,9 @@ struct alignas(16) ScreenPanel {
   std::array<float, 16> view{}, projection{};
   std::array<float, 4> crop{}, transform{};
   float opacity = 1, reveal = 0;
-  unsigned full = 0, second = 0;
+  unsigned full = 0, second = 0, overlay = 0;
 };
-static_assert(sizeof(ScreenPanel) == 176);
+static_assert(sizeof(ScreenPanel) == 192);
 
 class PanelRenderer {
   struct Textures;
