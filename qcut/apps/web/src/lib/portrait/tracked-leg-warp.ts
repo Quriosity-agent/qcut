@@ -1,7 +1,9 @@
 import type { StabilizedSourceTransform } from "@/lib/stabilization/stabilization-plan";
 import { legWarpTransform } from "./tracked-leg-transform";
 import type { TrackedLegFrame } from "@qcut/editor-core";
-import slimField from "../../../../../research/independent-beauty/research/manual_body_slim_field.json";
+import slimField from "../../../../../research/independent-beauty/research/manual_body_slim_field.json" with {
+	type: "json",
+};
 
 type Leg = NonNullable<TrackedLegFrame["left"]>;
 type Point = Leg["hip"];
