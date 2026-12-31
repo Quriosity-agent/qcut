@@ -17,6 +17,8 @@ vi.mock("electron-log", () => ({
 import {
 	EXPORT_START_HTTP_TIMEOUT_MS,
 	MEDIA_REFRESH_HTTP_TIMEOUT_MS,
+	MEDIA_IMPORT_HTTP_TIMEOUT_MS,
+	MEDIA_IMPORT_CLIENT_TIMEOUT_MS,
 	MEDIA_REFRESH_TIMEOUT_MS,
 	MEDIA_RENAME_HTTP_TIMEOUT_MS,
 	MEDIA_RENAME_TIMEOUT_MS,
@@ -63,6 +65,18 @@ describe("the time one HTTP request has", () => {
 		).toBe(EXPORT_START_HTTP_TIMEOUT_MS);
 	});
 
+	it("reserves a copy budget on both servers only for batch imports", () => {
+		for (const usualMs of [MAIN_SERVER_MS, UTILITY_SERVER_MS]) {
+			const path = "/api/claude/media/p/batch-import";
+			const wait = httpRequestTimeoutMs({ path, usualMs });
+			expect(wait).toBe(MEDIA_IMPORT_HTTP_TIMEOUT_MS);
+			expect(wait).toBeGreaterThan(usualMs);
+			expect(wait).toBeLessThan(MEDIA_IMPORT_CLIENT_TIMEOUT_MS);
+			expect(httpRequestTimeoutMs({ path: path + "/extra", usualMs })).toBe(
+				usualMs
+			);
+		}
+	});
 	it("never gives a route less than the server's usual time", () => {
 		for (const path of [REFRESH, RENAME, EXPORT_START]) {
 			expect(httpRequestTimeoutMs({ path, usualMs: UTILITY_SERVER_MS })).toBe(
