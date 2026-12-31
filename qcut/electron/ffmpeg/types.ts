@@ -881,6 +881,13 @@ export interface ExtractAudioResult {
  */
 export interface VideoProbeResult {
 	rotation?: number;
+	frameCount?: number;
+	containerDuration?: number;
+	videoStart?: number;
+	videoDuration?: number;
+	audioStreamCount?: number;
+	audioStart?: number;
+	audioDuration?: number;
 	averageFps?: string;
 	timeBase?: string;
 	path: string;
