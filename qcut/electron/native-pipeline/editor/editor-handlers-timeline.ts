@@ -30,6 +30,7 @@ import {
 	elementFilter,
 } from "./editor-handlers-element-grade.js";
 import { jsonPending } from "../cli/json-output.js";
+import { seekPresentedFrame } from "./editor-frame-seek.js";
 import { timelineApplyManifest } from "./editor-timeline-apply.js";
 import {
 	readColorOption,
@@ -370,6 +371,31 @@ async function timelineExport(
 
 	const query: Record<string, string> = {};
 	const fmt = opts.outputFormat ?? opts.mode;
+	if (
+		opts.timelineSummary ||
+		opts.timelineFields !== undefined ||
+		fmt === "summary"
+	) {
+		if (fmt && fmt !== "json" && fmt !== "summary") {
+			return { success: false, error: "Timeline summaries require JSON" };
+		}
+		const summary = await client.get<{ format?: string }>(
+			`/api/claude/timeline/${encodeURIComponent(projectId)}`,
+			{
+				format: "summary",
+				...(opts.timelineFields !== undefined
+					? { fields: opts.timelineFields }
+					: {}),
+			}
+		);
+		if (summary.format !== "qcut-timeline-summary") {
+			return {
+				success: false,
+				error: "This editor does not support timeline summaries",
+			};
+		}
+		return { success: true, data: summary };
+	}
 	if (fmt) query.format = fmt;
 
 	const data = await client.get(
@@ -865,6 +891,14 @@ async function timelineSeek(
 		opts.seekTime ?? opts.startTime
 	);
 	if (timeError) return { success: false, error: timeError };
+	if (opts.seekFrame !== undefined || opts.waitReady || opts.output) {
+		return seekPresentedFrame({
+			client,
+			projectId: opts.projectId,
+			opts,
+			seconds: seekTime,
+		});
+	}
 	if (seekTime === undefined) {
 		return { success: false, error: "Missing --time" };
 	}
