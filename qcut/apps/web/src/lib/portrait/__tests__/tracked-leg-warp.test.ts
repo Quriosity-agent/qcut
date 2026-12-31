@@ -22,12 +22,14 @@ function draw({
 	lengthen = 80,
 	scale = 1,
 	transform,
+	source,
 }: {
 	frame?: TrackedLegFrame;
 	slim?: number;
 	lengthen?: number;
 	scale?: number;
 	transform?: StabilizedSourceTransform;
+	source?: Uint8ClampedArray;
 } = {}) {
 	const width = 200 * scale;
 	const height = 240 * scale;
@@ -42,7 +44,7 @@ function draw({
 		}
 	}
 	const pixels = { width, height, data } as ImageData;
-	warpTrackedLegs({ pixels, frame, slim, lengthen, transform });
+	warpTrackedLegs({ pixels, frame, slim, lengthen, transform, source });
 	return {
 		data,
 		sample: ({ x, y }: { x: number; y: number }) => {
@@ -86,13 +88,18 @@ describe("warpTrackedLegs", () => {
 	});
 	it("rotates the displacement vectors and samples earlier rows without feedback", () => {
 		const normal = draw();
-		const rotated = draw({
-			transform: {
-				width: 400,
-				height: 480,
-				matrix: [0, 1, -1, 0, 440, 40],
-			},
-		});
+		const transform: StabilizedSourceTransform = {
+			width: 400,
+			height: 480,
+			matrix: [0, 1, -1, 0, 440, 40],
+		};
+		const rotated = draw({ transform });
+		const original = draw({ slim: 0, lengthen: 0 }).data;
+		const source = original.slice();
+		const separate = draw({ transform, source });
+		expect(separate.data.buffer).not.toStrictEqual(original.buffer);
+		expect(separate.data.buffer).toStrictEqual(rotated.data.buffer);
+		expect(source.buffer).toStrictEqual(original.buffer);
 		for (const [x, y] of [
 			[70, 96],
 			[71, 144],
