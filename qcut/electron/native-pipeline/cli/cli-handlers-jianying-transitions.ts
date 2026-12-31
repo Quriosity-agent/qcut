@@ -162,6 +162,8 @@ export async function handleTransitionRender(
 				(process.platform === "darwin" &&
 					STANDARD_LAB_PRESETS.some(({ id }) => id === value))));
 	const transition = resolveRenderPreset({ independent, value });
+	if (!independent && options.seed !== undefined)
+		throw new Error("--seed requires the independent transition engine.");
 	const inputA = path.resolve(
 		requireOption({ value: options.inputA, flag: "--input-a" })
 	);
@@ -177,6 +179,7 @@ export async function handleTransitionRender(
 	);
 	const request = {
 		presetId: transition.id,
+		...(options.seed === undefined ? {} : { layoutSeed: options.seed }),
 		inputA,
 		inputB,
 		outputPath,
