@@ -81,6 +81,22 @@ static void checkRim() {
   assert(at(87, 77) == white(72, 81));
 }
 
+// The 8-to-9 step puts the first half-texel tap at the quarter-gradient threshold.
+static void checkDarkEdge() {
+  const Sampler image(65, 3);
+  Frame input(image.width * image.height * 4), out(input.size());
+  for (std::size_t i = image.width; i < image.width * image.height; ++i) {
+    const float gray = i % image.width < 33 ? 8 : 9;
+    storeColor(input, 4 * i, {gray, gray, gray, 255});
+  }
+  ae::fxaa(image, input, out);
+  assert(readColor(out, 4 * 32) == (Color{0, 0, 0, 14}));
+  assert(out[4 * 25 + 3] == 13 && out[4 * 33 + 3] == 12);
+  std::fill(input.begin(), input.end(), 0);
+  ae::fxaa(image, input, out);
+  assert(out == input);
+}
+
 int main() {
   constexpr int width = 320, height = 180, pixels = width * height;
   ae::ForwardCards cards(width, height, 1. / 40);
@@ -122,6 +138,7 @@ int main() {
   assert(out == a);
   checkCut();
   checkRim();
+  checkDarkEdge();
 }
 """
 
