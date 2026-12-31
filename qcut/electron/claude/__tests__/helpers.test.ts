@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockGetPath, mockHomedir } = vi.hoisted(() => ({
 	mockGetPath: vi.fn(),
@@ -19,7 +19,9 @@ vi.mock("os", () => ({
 import { getProjectPath } from "../utils/helpers";
 
 describe("claude helpers getProjectPath", () => {
+	afterEach(() => vi.unstubAllEnvs());
 	beforeEach(() => {
+		vi.stubEnv("QCUT_EDITOR_DOCUMENTS", undefined);
 		mockGetPath.mockReset();
 		mockHomedir.mockReset();
 		mockGetPath.mockReturnValue("/mock/Documents");
@@ -35,6 +37,17 @@ describe("claude helpers getProjectPath", () => {
 		);
 	});
 
+	it("keeps utility process projects in the editor documents folder", () => {
+		const documents = path.resolve("external", "Documents");
+		vi.stubEnv("QCUT_EDITOR_DOCUMENTS", documents);
+		mockGetPath.mockImplementation(() => {
+			throw new Error("utility");
+		});
+		expect(getProjectPath("portrait")).toBe(
+			path.join(documents, "QCut", "Projects", "portrait")
+		);
+		expect(mockHomedir).not.toHaveBeenCalled();
+	});
 	it("falls back to homedir Documents when app.getPath throws", () => {
 		mockGetPath.mockImplementation(() => {
 			throw new Error("app.getPath unavailable");
