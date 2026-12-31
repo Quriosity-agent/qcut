@@ -74,6 +74,55 @@ class FilmTests(MediaFixture):
         self.assertGreater(self.frames(clear, bar, blur, width=32, height=64)[4, 23, 16, 3], 0)
         self.frames(clear, bar, blur, width=1, height=1)
 
+    def test_single_direction_filters_at_output_pixel_centers(self):
+        # The 32-pixel input becomes a 16-texel plate with one red texel at 6.5.
+        plate = np.zeros((32, 32, 4), np.uint8)
+        plate[:, :, 3] = 255
+        plate[:, 12:14, 0] = 255
+        count = 39.6
+        offsets = np.arange(-39, 40) / count
+        weights = np.exp(-4.5 * offsets ** 2)
+        centers = (np.arange(8, 18) + .5) / 2
+        taps = np.rint((centers[:, None] + offsets * 1.6) * 256) / 256
+        red = np.maximum(0, 1 - np.abs(taps - 6.5)) * 255
+        expected = np.rint(red @ weights / weights.sum())
+
+        for vertical in (False, True):
+            blur = dict(id="smear", op="directional-blur", amount=100, vertical=vertical)
+            self.recipe["graph"] = [blur]
+            self.build(replace=True)
+            source = plate.transpose(1, 0, 2) if vertical else plate
+            frame = self.render_frames(source, source, n=3)[1]
+            line = frame[:, 16, 0] if vertical else frame[16, :, 0]
+            np.testing.assert_allclose(line[8:18], expected, atol=1)
+
+    def test_legacy_film_composition_trim_is_versioned(self):
+        from PIL import Image
+
+        # The last node switches on at 1.25 s. The ten microsecond trim places
+        # tick 10/16 just to its left. A custom pack keeps its own clock.
+        graph = [dict(id="p0", op="layers", layers=[dict(source="image", asset="test")])]
+        graph.extend(dict(id=f"p{i}", op="negative", inputs=[f"p{i-1}"])
+                     for i in range(1, 11))
+        graph[-1]["start"] = 1.25
+        version = "078e7d146770d27b34055c56ae547eea"
+
+        def sample(name, digest, trim):
+            folder = self.root / "123" / digest / "AmazingFeature" / "resource" / "seq" / "test"
+            folder.mkdir(parents=True, exist_ok=True)
+            Image.new("RGBA", (2, 2), (255, 0, 0, 255)).save(folder / "00.png")
+            self.recipe.update(id=name, packageHash=digest, graph=graph, seconds=2, trim=trim)
+            self.build(replace=True)
+            return self.render(preset=name, n=16)[10]
+
+        film = "ae-sliding-film"
+        trimmed = sample(film, version, 1e-5)
+        untrimmed = sample("ae-unit", version, 0)
+        self.assertNotEqual(trimmed, untrimmed)
+        self.assertEqual(sample(film, version, 0), trimmed)
+        self.assertEqual(sample(film, "a" * 32, 0), untrimmed)
+        self.assertEqual(sample(film, version, .01), trimmed)
+
     def test_invalid_film_options(self):
         for node in (dict(op="window", parentScale=-1), dict(op="window", bridgeAtStop=1),
                      dict(op="directional-blur", amount=201), dict(op="negative", inputs=["A", "B"])):
