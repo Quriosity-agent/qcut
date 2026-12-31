@@ -163,26 +163,28 @@ class GoldDust {
     });
   }
 
+  void prepareNoise(const Sampler& image, std::size_t pixels) {
+    if (noiseWidth_ == image.width && noise_.size() == pixels) return;
+    noise_.resize(pixels);
+    noiseWidth_ = image.width;
+    constexpr float power = 2 / .21f;
+#ifdef QCUT_METAL_AE_MOTION
+    if (ae::metalParticleGrain(image, noise_, power)) return;
+#endif
+    ae::parallelRows<4096>(image, [&](std::size_t begin, std::size_t end) {
+      for (auto row = begin; row < end; ++row) {
+        for (std::size_t column = 0; column < image.width; ++column) {
+          const float x = column + .5f, y = row + .5f;
+          const float u = x / image.height, v = 1 - y / image.height;
+          noise_[row * image.width + column] = ae::PrintGrain::particle(u, v, power);
+        }
+      }
+    });
+  }
+
   void displacement(const Sampler& image, const Texture& atlas, Pixels a, double t) {
     const auto pixels = image.width * image.height;
-    if (noiseWidth_ != image.width || noise_.size() != pixels) {
-      noise_.resize(pixels);
-      noiseWidth_ = image.width;
-      ae::parallelRows<4096>(image, [&](std::size_t begin, std::size_t end) {
-        for (auto row = begin; row < end; ++row) {
-          for (std::size_t column = 0; column < image.width; ++column) {
-            const float x = column + .5f, y = row + .5f;
-            const float u = x / image.height, v = 1 - y / image.height;
-            const auto grain = [&](float seed) {
-              return std::lerp(ae::PrintGrain::octave<true>(u, v, 512, seed),
-                               ae::PrintGrain::octave<true>(u, v, 1024, seed), 2 / .21f - 9);
-            };
-            const float r = grain(0), gray = (.42f * r + 1.414f * grain(2) + .18f * grain(4)) / 2.014f;
-            noise_[row * image.width + column] = 4 * std::lerp(gray, r, .6f);
-          }
-        }
-      });
-    }
+    prepareNoise(image, pixels);
     const float gain = std::exp2(value(exposure, t) / 2.2f);
     const float strength = value(opacity, t) / 100;
     map_.resize(pixels * 4);
@@ -219,7 +221,8 @@ class GoldDust {
     ae::parallelPass(image, work_, [&](float x, float y, std::size_t i) {
       const float dy = (map_[i] * (2.f / 255) - 1) * shift * image.width;
       const float sample = y - dy;
-      return sample < 0 || sample > image.height ? Color{} : sequence::sampleXY(image, layer_, x, sample);
+      if (sample < 0 || sample > image.height) return Color{};
+      return sequence::toBytes(sequence::sampleXY(image, layer_, x, sample));
     });
     const float size = value(bright ? brightSize : darkSize, t);
     ae::Turbulence turbulence{size, phase * 4, 3.5f, .25f, true, 10, false, bright ? .02f : 0};
