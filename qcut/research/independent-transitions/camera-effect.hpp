@@ -67,6 +67,7 @@ class CameraEffect {
   Sampler image_;
   Mode mode_;
   std::uint32_t layoutSeed_;
+  camera::TunnelClock tunnelClock_;
   AEInputs inputs_;
   camera::CollageTrack collage_;
   camera::ScreenSpinTrack spin_;
@@ -125,7 +126,7 @@ class CameraEffect {
       case FlashFall:
         return camera::flashFall(a, b, ms);
       case Tunnel:
-        return camera::tunnel(a, b, tick * .002);
+        return camera::tunnel(a, b, tick * .002, tunnelClock_);
       case Panels:
         return camera::panelSlice(a, tick / 1e6 * 2000);
       case Rebuild:
@@ -173,8 +174,9 @@ class CameraEffect {
  public:
   CameraEffect(std::size_t w, std::size_t h, std::string_view id,
                std::size_t intervals = 0,
-               std::uint32_t layoutSeed = camera::ScatterStream::defaultSeed)
-      : image_(w, h), mode_(lookup(id)), layoutSeed_(layoutSeed),
+               std::uint32_t layoutSeed = camera::ScatterStream::defaultSeed,
+               const camera::TunnelClock& clock = {})
+      : image_(w, h), mode_(lookup(id)), layoutSeed_(layoutSeed), tunnelClock_(clock),
         collage_(intervals), spin_(intervals)
 #ifdef QCUT_METAL_BOX
         , rebuild_(intervals), glass_(intervals),
@@ -211,7 +213,7 @@ class CameraEffect {
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
     }
     if (mode_ == Tunnel && opaque) {
-      const auto boxes = camera::tunnelBoxes(tick * .002);
+      const auto boxes = camera::tunnelBoxes(tick * .002, tunnelClock_);
       if (raster_.render(image_, a, b, out, boxes, depth::BoxRaster::Material::TileGrid)) return;
     }
     if (mode_ == ScreenSpin && opaque) {
