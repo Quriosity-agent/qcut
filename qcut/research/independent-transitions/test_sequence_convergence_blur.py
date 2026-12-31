@@ -87,7 +87,24 @@ void lutFiltering() {
   assert(sequenceColorCube<true>(lut, c, 0) == c);
 }
 
+void glowTransfer() {
+  const auto check = [](float y) {
+    const float reference = 255 * std::pow(y, 1.f / 2.4f);
+    assert(std::nearbyint(Blur::encodedGlow(y)) == std::nearbyint(reference));
+  };
+  for (int i = 0; i <= 524288; ++i) check(i / 524288.f);
+  for (int i = 0; i < 255; ++i) {
+    const float half = std::pow((i + .5f) / 255, 2.4f);
+    check(std::nextafter(half, 0.f));
+    check(half);
+    check(std::nextafter(half, 1.f));
+  }
+  assert(Blur::encodedGlow(-.01f) == 0);
+  assert(Blur::encodedGlow(1.01f) == 255);
+}
+
 int main() {
+  glowTransfer();
   lutFiltering();
   clocks();
   initialHighlight();
