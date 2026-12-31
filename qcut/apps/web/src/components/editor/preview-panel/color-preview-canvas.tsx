@@ -1,3 +1,4 @@
+import { playbackLegAdjustments } from "@/lib/portrait/tracked-leg-render";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type {
@@ -226,9 +227,7 @@ export function ColorPreviewCanvas({
 			});
 		let cancelled = false;
 		const abortController = new AbortController();
-		// The independent engine needs seconds per frame, so moving
-		// sources show the original while the timeline plays and process the
-		// frame once paused. A seek or play abandons the frame in progress.
+		// Tracked legs run locally during playback. Other independent edits still need the paused IPC path.
 		const independent = portraitAdjustments?.engine === "independent";
 		const sceneFilter = renderedLayers.some(mayUseSceneMask);
 		// Switching stabilization can bind mid-seek, before the first canvas frame.
@@ -294,7 +293,7 @@ export function ColorPreviewCanvas({
 					if (frameSignal.aborted || !readyToDraw()) return;
 					const framePortrait =
 						independent && movingSource && usePlaybackStore.getState().isPlaying
-							? undefined
+							? playbackLegAdjustments({ adjustments: portraitAdjustments })
 							: portraitAdjustments;
 					const sourceKey = getSourceKey();
 					if (source instanceof HTMLVideoElement)
