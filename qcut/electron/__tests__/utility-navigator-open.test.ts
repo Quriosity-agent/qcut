@@ -24,7 +24,11 @@ import {
 
 const TOKEN = "navigator-open-test-token";
 let port = 0;
-const calls: Array<{ channel: string; options?: { timeoutMs?: number } }> = [];
+const calls: Array<{
+	channel: string;
+	data?: unknown;
+	options?: { timeoutMs?: number };
+}> = [];
 
 async function freePort(): Promise<number> {
 	const server = createServer();
@@ -42,9 +46,11 @@ describe("utility navigator open", () => {
 		startUtilityHttpServer({
 			port,
 			appVersion: "0.0.0-test",
-			requestFromMain: (channel, _data, options) => {
-				calls.push({ channel, options });
+			requestFromMain: (channel, data, options) => {
+				calls.push({ channel, data, options });
 				if (channel !== "navigate-to-project") return Promise.resolve({});
+				if ((data as { projectId: string }).projectId === "external-volume")
+					return Promise.resolve({ navigated: true });
 				// A project that takes 11 s to load, as a large one can.
 				return new Promise((resolve) =>
 					setTimeout(
@@ -93,5 +99,28 @@ describe("utility navigator open", () => {
 		);
 		expect(source).not.toContain("claude-navigator-handler");
 		expect(source).toContain("../claude/utils/navigation-timeout.js");
+	});
+
+	it("passes an extended deadline through the utility bridge for slow disks", async () => {
+		const response = await fetch(
+			`http://127.0.0.1:${port}/api/claude/navigator/open`,
+			{
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${TOKEN}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({
+					projectId: "external-volume",
+					timeoutMs: 50_000,
+				}),
+			}
+		);
+		expect(response.ok).toBe(true);
+		expect(calls.at(-1)).toMatchObject({
+			channel: "navigate-to-project",
+			data: { timeoutMs: 50_000 },
+			options: { timeoutMs: 57_000 },
+		});
 	});
 });
