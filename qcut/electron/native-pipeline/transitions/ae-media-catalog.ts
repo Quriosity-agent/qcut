@@ -102,8 +102,8 @@ export function installedMediaIds() {
 // Both preview caches also store built-in effects with unchanged package hashes.
 const hostPreviewVersions = new Map([
 	["window-surround", "projected-panels-v1"],
-	["camera-crane", "folded-panels-v1"],
-	["camera-orbit", "coplanar-depth-v1"],
+	["camera-crane", "snapped-mix-v1"],
+	["camera-orbit", "snapped-mix-v1"],
 	["spiral-push", "precise-angle-v1"],
 	["dissolve", "normalized-dissolve-v1"],
 	["overlay", "additive-contrast-v1"],
@@ -132,6 +132,10 @@ const hostPreviewVersions = new Map([
 	["camera-slices", "snapped-mix-v1"],
 	["camera-fly", "snapped-mix-v1"],
 	["camera-steps", "snapped-mix-v1"],
+	["camera-blocks", "snapped-mix-v1"],
+	["camera-spring", "snapped-mix-v1"],
+	["camera-photo-flip", "snapped-mix-v1"],
+	["camera-film-drop", "snapped-mix-v1"],
 	["camera-shutters", "raster-depth-v1"],
 	["soft-memory", "streak-sampling-v1"],
 	["wave-slide-right", "streak-sampling-v2"],
@@ -239,6 +243,8 @@ for (const { id, graph, layers } of recipes) {
 		graph?.some((node) => "layers" in node && node.layers?.some(isSplitPlate))
 	)
 		mediaPreviewVersions.set(id, "split-plate-v1");
+	if (graph?.some(({ op }) => op === "pan-shutter"))
+		mediaPreviewVersions.set(id, "travel-shutter-v1");
 }
 
 for (const id of [
@@ -249,6 +255,7 @@ for (const id of [
 	mediaPreviewVersions.set(id, "window-path-v1");
 }
 
+mediaPreviewVersions.set("seq-flip-rush", "viewport-grade-v1");
 mediaPreviewVersions.set("ae-rectangle-spread", "rectangle-clock-v1");
 mediaPreviewVersions.set("ae-instant-photo", "photo-shutter-v1");
 mediaPreviewVersions.set("ae-dust-dissolve", "particle-raster-v1");
