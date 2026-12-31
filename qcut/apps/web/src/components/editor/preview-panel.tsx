@@ -101,6 +101,10 @@ import {
 import { useCanvasCompositionPlan } from "@/hooks/preview/use-canvas-composition-plan";
 import { usePlaybackHealthPreviewQuality } from "@/hooks/preview/use-playback-health-preview-quality";
 import { useCachedPreviewFrame } from "@/hooks/preview/use-cached-preview-frame";
+import {
+	markCompositionPainted,
+	usePreviewCaptureSurface,
+} from "@/hooks/preview/use-preview-capture-surface";
 import { buildPreviewFrameCacheIdentity } from "@/lib/preview/preview-quality";
 import { hasCurrentVideoFrames } from "@/lib/preview/preview-frame-cache-readiness";
 import { useMaskEditorStore } from "@/stores/editor/mask-editor-store";
@@ -130,20 +134,6 @@ function getPreviewElementDuration(element: TimelineElement): number {
 	return element.type === "media"
 		? getMediaTimelineDuration(element)
 		: element.duration - element.trimStart - element.trimEnd;
-}
-
-function markCompositionPainted({
-	currentTarget: image,
-}: {
-	currentTarget: HTMLImageElement;
-}) {
-	const url = image.src;
-	requestAnimationFrame(() =>
-		requestAnimationFrame(() => {
-			if (image.isConnected && image.src === url)
-				image.dataset.paintedSource = url;
-		})
-	);
 }
 
 /** Main preview panel component for video playback, MCP apps, and element overlays. */
@@ -201,21 +191,10 @@ export function PreviewPanel() {
 			state.isRotating
 	);
 	const previewRef = useRef<HTMLDivElement>(null);
-	const previewCaptureRef = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		const surface = previewCaptureRef.current;
-		if (!surface || isPlaying || !activeProject?.id) return;
-		// The first animation callback precedes paint, including text-only changes.
-		let callback = requestAnimationFrame(() => {
-			callback = requestAnimationFrame(() => {
-				surface.dataset.qcutPaintedTime = String(displayTime);
-			});
-		});
-		return () => {
-			cancelAnimationFrame(callback);
-			surface.removeAttribute("data-qcut-painted-time");
-		};
-	}, [displayTime, isPlaying, activeProject?.id]);
+	const { previewCaptureRef, bindCaptureSurface } = usePreviewCaptureSurface({
+		projectId: activeProject?.id,
+		pausedTime: isPlaying ? null : displayTime,
+	});
 	const containerRef = useRef<HTMLDivElement>(null);
 	const lastSeekEventTimeRef = useRef<number | null>(null);
 
@@ -1329,7 +1308,7 @@ export function PreviewPanel() {
 							onDrop={stickerDropHandlers.onDrop}
 						>
 							<div
-								ref={previewCaptureRef}
+								ref={bindCaptureSurface}
 								className="absolute inset-0 overflow-hidden"
 								data-testid="preview-capture-surface"
 								data-smooth-time-reason={smoothTimeNeed.reason ?? "none"}
