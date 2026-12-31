@@ -455,6 +455,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			time: { type: "string" },
 			frame: { type: "string" },
 			summary: { type: "boolean" },
+			"if-revision": { type: "string" },
 			fields: { type: "string" },
 			at: { type: "string" },
 			"snap-frames": { type: "boolean", default: false },
@@ -1155,6 +1156,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		// parseFloat would read "15oops" as 15.
 		seekFrame: parseStrictCliNumber({ value: values.frame }),
 		timelineSummary: values.summary === true,
+		ifRevision: values["if-revision"] as string | undefined,
 		timelineFields: values.fields as string | undefined,
 		seekTime: values.time
 			? (parseFiniteCliNumber({ value: values.time }) ??
