@@ -68,8 +68,6 @@ import type {
 	ClaudeSelectionItem,
 	ClaudeSplitResponse,
 	ProjectStats,
-	ClaudeBatchUpdateResponse,
-	ClaudeBatchDeleteResponse,
 	ClaudeArrangeResponse,
 	ClaudeTrackOperationResponse,
 	BatchCutResponse,
@@ -372,17 +370,6 @@ export function startUtilityHttpServer(config: UtilityHttpConfig): void {
 		/** Returns recent notification bridge history entries. */
 		getNotificationsHistory: (limit) =>
 			requestFromMain("notifications:history", { limit }) as Promise<string[]>,
-		/** Applies a batch of element updates through the bridge. */
-		batchUpdateElements: (updates) =>
-			requestFromMain("batch-update-elements", {
-				updates,
-			}) as Promise<ClaudeBatchUpdateResponse>,
-		/** Deletes multiple elements through the bridge. */
-		batchDeleteElements: (elements, ripple) =>
-			requestFromMain("batch-delete-elements", {
-				elements,
-				ripple,
-			}) as Promise<ClaudeBatchDeleteResponse>,
 		/** Applies automatic arrangement to the timeline. */
 		arrangeTimeline: (data) =>
 			requestFromMain("arrange-timeline", {
