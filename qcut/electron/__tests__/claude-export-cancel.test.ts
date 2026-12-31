@@ -35,6 +35,29 @@ function job(overrides: Partial<ExportJobInternal> = {}): ExportJobInternal {
 	};
 }
 
+it("finishes on the measured frame count even if progress messages ended early", () => {
+	const result = job({
+		engine: "renderer-muxer",
+		currentFrame: 166,
+		totalFrames: 182,
+		artifact: {
+			width: 1080,
+			height: 1920,
+			rotation: 0,
+			frameCount: 180,
+			audioStreamCount: 1,
+		},
+	});
+	exportJobs.set(result.jobId, result);
+	updateJobProgress({ jobId: result.jobId, progress: 1 });
+	expect(getExportJobStatus(result.jobId)).toMatchObject({
+		status: "completed",
+		currentFrame: 180,
+		totalFrames: 180,
+		estimatedTimeRemaining: 0,
+	});
+});
+
 /** Cancelling a native export: who can be stopped, and what the job says after. */
 describe("cancelExportJob", () => {
 	beforeEach(() => clearExportJobsForTests());
