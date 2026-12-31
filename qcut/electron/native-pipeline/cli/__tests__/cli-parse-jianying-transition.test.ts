@@ -16,6 +16,27 @@ describe("Transition Lab CLI registration", () => {
 		);
 	});
 
+	it.each([
+		"0",
+		"27",
+		"4294967295",
+	])("preserves camera seed %s in CLI and session mode", (seed) => {
+		const line = `transition render --engine independent --preset camera-screen-spin --seed ${seed}`;
+		expect(parseCliArgs(line.split(" ")).seed).toBe(Number(seed));
+		expect(parseSessionLine(line, {})?.seed).toBe(Number(seed));
+		expect(getCommandFlag("transition-render", "--seed")).toBeDefined();
+	});
+	it.each([
+		"-1",
+		"1.5",
+		"1suffix",
+		"4294967296",
+	])("rejects invalid camera seed %s", (seed) => {
+		const line = `transition render --seed=${seed}`;
+		expect(() => parseCliArgs(line.split(" "))).toThrow();
+		expect(() => parseSessionLine(line, {})).toThrow();
+	});
+
 	it("parses the grouped render command", () => {
 		const options = parseCliArgs([
 			"transition",
