@@ -13,6 +13,7 @@
 
 import { parseArgs } from "node:util";
 import { parseLayoutSeed } from "../transitions/camera-seed.js";
+import { parseTunnelClock } from "../transitions/tunnel-clock.js";
 import os from "node:os";
 import path from "node:path";
 import { initRegistry } from "../init.js";
@@ -469,6 +470,7 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 			cuts: { type: "string" },
 			items: { type: "string" },
 			preset: { type: "string" },
+			"tunnel-clock": { type: "string" },
 			threshold: { type: "string" },
 			timestamps: { type: "string" },
 			host: { type: "string" },
@@ -1177,6 +1179,9 @@ export function parseCliArgs(argv: string[]): CLIRunOptions {
 		cuts: values.cuts as string | undefined,
 		items: values.items as string | undefined,
 		preset: values.preset as string | undefined,
+		...(command === "transition-render" && values["tunnel-clock"] !== undefined
+			? { tunnelClock: parseTunnelClock({ value: values["tunnel-clock"] }) }
+			: {}),
 		threshold:
 			(values["scene-threshold"] ?? values.threshold)
 				? Number.isNaN(
