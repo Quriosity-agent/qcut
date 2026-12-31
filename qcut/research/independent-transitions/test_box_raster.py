@@ -213,6 +213,12 @@ void verifyGPU() {
   assert(!raster.render(image, a, b, direct, {}, BoxRaster::Material::Tiles));
   std::array<BoxInstance, 43> tooMany;
   assert(!raster.render(image, a, b, direct, tooMany, BoxRaster::Material::Tiles));
+  CameraEffect tunnel(129, 73, "camera-tunnel", 48);
+  const auto tunnelGrid = camera::tunnelBoxes(875);
+  assert(tunnelGrid.size() == 200);
+  assert(raster.render(image, a, b, direct, tunnelGrid, BoxRaster::Material::TileGrid));
+  tunnel.render(a, b, actual, 21. / 48);
+  assert(actual == direct);
 
   CameraEffect mosaic(129, 73, "camera-rebuild", 48);
   CameraEffect rising(129, 73, "camera-tile-rise", 48, 2026);
@@ -261,6 +267,9 @@ void verifyGPU() {
 #endif
 
 int main() {
+  assert(std::abs(camera::scriptTween(0, 200, 100, 2, 0) - .02079) < 1e-9);
+  assert(std::abs(camera::scriptTween(500, 200, 1000, 0, 199) - .2998) < 1e-9);
+  assert(camera::scriptTween(1200, 200, 1000, 0, 199) == 1);
 #if defined(QCUT_METAL_BOX)
   transforms();
 #if !defined(FAKE_GPU)
@@ -273,15 +282,23 @@ int main() {
   frames(mosaic);
   CameraEffect rising(129, 73, "camera-tile-rise", 48, 2026);
   frames(rising);
+  CameraEffect spin(129, 73, "camera-screen-spin", 48, 0);
+  CameraEffect collage(129, 73, "camera-space-collage", 48, 2026);
+  frames(spin);
+  frames(collage);
   frames(unfold);
   CameraEffect glass(129, 73, "camera-glass-flip", 48);
   frames(glass);
   CameraEffect collapse(129, 73, "camera-collapse", 48), voxel(129, 73, "camera-voxel", 48);
   frames(collapse);
   frames(voxel);
+  for (const auto id : {"camera-spring", "camera-panel-slice", "camera-tunnel"}) {
+    CameraEffect grid(129, 73, id, 48);
+    frames(grid);
+  }
 #if defined(FAKE_GPU)
   // Endpoints and frames with translucent input never reach the opaque pipeline.
-  assert(depth::attempts == 18);
+  assert(depth::attempts == 33);
 #endif
 }
 """
@@ -306,7 +323,7 @@ class BoxRasterTests(unittest.TestCase):
             if metal and run.returncode == 77:
                 self.skipTest("Shared Metal textures unavailable")
             run.check_returncode()
-            self.assertEqual(len(run.stdout), 12 * 129 * 73 * 4)
+            self.assertEqual(len(run.stdout), 22 * 129 * 73 * 4)
             return run.stdout
 
     def test_clocks_seek_and_failed_gpu(self):
