@@ -275,6 +275,10 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		"camera-slices",
 		"camera-fly",
 		"camera-steps",
+		"camera-blocks",
+		"camera-spring",
+		"camera-photo-flip",
+		"camera-film-drop",
 		"camera-shutters",
 		"soft-memory",
 		"wave-slide-right",
@@ -303,6 +307,8 @@ it("expires revised host previews without flushing unrelated presets", () => {
 		}
 	}
 	for (const [id, previous] of [
+		["camera-crane", "folded-panels-v1"],
+		["camera-orbit", "coplanar-depth-v1"],
 		["camera-rebuild", "orbit-depth-v1"],
 		["camera-poly-cube", "prism-light-v1"],
 		["camera-poly-cube", "prism-light-v2"],
@@ -458,6 +464,9 @@ it.runIf(process.platform === "darwin")(
 				["seq-ice-crystal", "filtered-plate-v1"],
 				["seq-light-sweep", "filtered-plate-v1"],
 				["seq-paper-drop", "rgba8-q4-texel"],
+				["ae-shake-dolly", "travel-shutter-v1"],
+				["ae-pop-flash", "travel-shutter-v1"],
+				["seq-flip-rush", "viewport-grade-v1"],
 				["ae-click", "gaussian-grid-v1"],
 				["ae-memory-slide", "slide-chain-v1"],
 				["seq-snow-glitch", "filtered-plate-v1"],
