@@ -10,6 +10,7 @@ struct BoxLens {
   float redX = 0, redY = 0, radius = 0, strength = 0;
   float highlight = 1;
   unsigned taps = 10;
+  float prism = 0;
 };
 
 class BoxRaster {
