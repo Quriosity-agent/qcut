@@ -78,6 +78,19 @@ class FlipRushTests(MediaFixture):
         self.assertGreater(bright[15][1] - dark[15][1], 100)
         self.assertEqual(dark[-4:], bright[-4:])
 
+    def test_reduced_viewport_interpolates_across_grade_slices(self):
+        y, x = np.mgrid[:17, :289]
+        identity = np.stack((x % 17, y, x // 17), axis=-1)
+        self.table(level=np.rint(identity * (255 / 16)).astype(np.uint8))
+        gray = (10, 10, 10, 255)
+
+        def corner(width):
+            return self.render("seq-unit", n=11, width=width, height=80, colors=(gray, gray))[4]
+
+        # At 70% resolution the two widths land on opposite sides of a green slice seam.
+        np.testing.assert_allclose(corner(256), (28, 25, 55, 255), atol=1)
+        np.testing.assert_allclose(corner(288), gray, atol=1)
+
     def test_short_atlas_rejected(self):
         def probe(width):
             self.table(width=width)
