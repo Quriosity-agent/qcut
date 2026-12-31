@@ -535,7 +535,11 @@ export async function renderBrowserTimelineAudio({
 	audioMix?: ProjectAudioMixSettings;
 	stemBusId?: string;
 	range?: { startTime: number; endTime: number };
-	reuse?: { cache: RenderCache; audioKey: string };
+	reuse?: {
+		cache: RenderCache;
+		audioKey: string;
+		onReuse?: (samples: number) => void;
+	};
 }): Promise<AudioBuffer | null> {
 	const clips = exportProfiler.timeSync("audio-collect", () =>
 		collectBrowserAudioExportClips({ tracks, mediaItems })
@@ -571,6 +575,7 @@ export async function renderBrowserTimelineAudio({
 	]);
 	const previous = reuse?.cache.read({ key })?.audio;
 	if (previous && previous.length === frames + latencyFrames) {
+		reuse?.onReuse?.(end - start);
 		exportProfiler.count("reused-mix-samples", end - start);
 		return dropLeadingFrames({
 			buffer: previous,
