@@ -22,6 +22,7 @@ COPY packages packages
 COPY electron electron
 COPY scripts scripts
 COPY tsconfig.json ./
+COPY research/independent-beauty/research/manual_body_slim_field.json research/independent-beauty/research/
 
 # Single install + TS compile pass
 RUN bun install --frozen-lockfile
