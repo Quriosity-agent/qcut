@@ -176,6 +176,41 @@ class FilmTests(MediaFixture):
         with self.assertRaises(ValueError):
             self.frames(clear, card, projected | dict(fov=151))
 
+    def test_adaptive_return_uses_one_time_inverse(self):
+        from PIL import Image
+
+        digest = "10dba108ec7358e5da62b4983cbb6ead"
+        # A single stationary excursion, split at its peak in earlier archives.
+        plain = [[0, 0, [1 / 6, 0, 5 / 6, -.4]], [1, 0]]
+        split = [[0, 0, [3 / 19, 0, 12 / 19, 1]],
+                 [19 / 27, -.4 * 4 / 9, [7 / 16, 0, 13 / 16, .25]], [1, 0]]
+
+        def render(motion, *, name="ae-unit", version=digest, crop="fit-adaptive"):
+            directory = self.root / "123" / version / "AmazingFeature" / "resource" / "seq" / "test"
+            directory.mkdir(parents=True, exist_ok=True)
+            grid = np.zeros((48, 48, 4), np.uint8)
+            grid[:, ::2] = A
+            Image.fromarray(grid).save(directory / "00.png")
+            plate = dict(source="image", asset="test", crop=crop, scale=.56, motion=motion)
+            self.recipe.update(id=name, packageHash=version, graph=[dict(id="cursor", op="layers", layers=[plate])])
+            self.build(replace=True)
+            self.render(preset=name, n=17, width=128, height=96)
+            return (self.root / (name + ".rgba")).read_bytes()
+
+        corrected = render(dict(panX=plain, panOffsets=True))
+        legacy = dict(panX=split)
+        self.assertEqual(render(legacy, name="ae-swipe-open"), corrected)
+        self.assertNotEqual(render(legacy), corrected)
+        self.assertNotEqual(render(legacy, name="ae-swipe-open", version="b" * 32), corrected)
+        altered = [split[0], [19 / 27, -.4 * 4 / 9, [7 / 16, 0, 13 / 16, .5]], split[2]]
+        self.assertNotEqual(render(dict(panX=altered), name="ae-swipe-open"), corrected)
+        for motion, crop in ((dict(panX=plain), "fit-adaptive"),
+                             (dict(panX=plain, panOffsets=True), "fit"),
+                             (dict(panX=plain, panOffsets=1), "fit-adaptive"),
+                             (dict(panOffsets=True), "fit-adaptive")):
+            with self.subTest(motion=motion, crop=crop), self.assertRaises(ValueError):
+                render(motion, crop=crop)
+
     def test_adaptive_plate_uses_mean_dimension(self):
         from PIL import Image
 
