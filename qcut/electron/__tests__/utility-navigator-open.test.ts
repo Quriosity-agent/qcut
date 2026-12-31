@@ -123,4 +123,31 @@ describe("utility navigator open", () => {
 			options: { timeoutMs: 57_000 },
 		});
 	});
+
+	it.each([
+		{ requested: 180_000, expected: 180_000 },
+		{ requested: 900_000, expected: 300_000 },
+		{ requested: -1, expected: 20_000 },
+	])("budgets create and scaffold work before opening ($requested ms)", async ({
+		requested,
+		expected,
+	}) => {
+		const response = await fetch(
+			`http://127.0.0.1:${port}/api/claude/project/create`,
+			{
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${TOKEN}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ name: "Test", timeoutMs: requested }),
+			}
+		);
+		expect(response.ok).toBe(true);
+		expect(calls.at(-1)).toEqual({
+			channel: "project:create",
+			data: { name: "Test", timeoutMs: expected },
+			options: { timeoutMs: expected + 7_000 },
+		});
+	});
 });
