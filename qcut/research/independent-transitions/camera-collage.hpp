@@ -70,13 +70,19 @@ inline std::array<Vec, 2> collageEyes(double ms) {
   return {rise, fall};
 }
 
-template <typename Place>
-inline void collageTiles(double ms, std::uint32_t seed, Place place) {
-  ScatterStream stream(seed);
-  int order[36], rank[36];
+inline auto collageRanks(ScatterStream& stream) {
+  int order[36];
+  std::array<int, 36> rank;
   for (int i = 0; i < 36; ++i) order[i] = i;
   shuffleCollage(stream, order, 36);
   for (int i = 0; i < 36; ++i) rank[order[i]] = i;
+  stream.requireRemaining(36);
+  return rank;
+}
+
+template <typename Place>
+inline void collageTiles(double ms, ScatterStream stream, Place place) {
+  const auto rank = collageRanks(stream);
 
   const double settle = ms >= 1800 ? 0 : std::cos(phaseAt(ms, 1400, 400) * std::numbers::pi * .5);
   const float fade = collageEase(ranked(ms, 200, 1200, 75));
@@ -100,7 +106,7 @@ inline depth::BoxView collageView(depth::OrbitCamera& camera, double p) {
 using CollageTrack = depth::OrbitTrack<collageView>;
 
 inline Scene spaceCollage(Pixels a, double ms,
-                         std::uint32_t seed = ScatterStream::defaultSeed,
+                         const ScatterStream& layout = ScatterStream::defaultSeed,
                          std::optional<depth::BoxView> view = std::nullopt) {
   if (!view) {
     depth::OrbitCamera camera;
@@ -109,7 +115,7 @@ inline Scene spaceCollage(Pixels a, double ms,
   Scene scene(view->eye, Composite::Premultiplied, 255, false, 216);
   scene.useSnappedFilteredMix();
   scene.useRasterDepth();
-  collageTiles(ms, seed, [&](int col, int row, Vec center, float fade) {
+  collageTiles(ms, layout, [&](int col, int row, Vec center, float fade) {
     const auto box = view->project(center, {X * 2, Y * 2, Z * .01f});
     scene.box(a, center, X, Y, Z * .005f, 1.f / 6, col / 6.f, fade, 1.f / 6, row / 6.f, &box.clip);
   });
@@ -125,9 +131,9 @@ inline Lens collageLens(double ms) {
 }
 
 #ifdef QCUT_METAL_BOX
-inline auto collageBoxes(const depth::BoxView& view, double ms, std::uint32_t seed = ScatterStream::defaultSeed) {
+inline auto collageBoxes(const depth::BoxView& view, double ms, const ScatterStream& layout = ScatterStream::defaultSeed) {
   std::array<depth::BoxInstance, 36> boxes;
-  collageTiles(ms, seed, [&](int col, int row, Vec center, float fade) {
+  collageTiles(ms, layout, [&](int col, int row, Vec center, float fade) {
     auto& box = boxes[row * 6 + col];
     box = view.project(center, {X * 2, Y * 2, Z * .01f});
     box.uv = {col / 6.f, (5 - row) / 6.f, 1.f / 6, 1.f / 6};
