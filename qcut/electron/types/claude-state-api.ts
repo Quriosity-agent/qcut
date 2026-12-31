@@ -70,7 +70,10 @@ export interface TimelineSelectionSnapshotItem {
 export interface PlayheadStateSnapshot {
 	currentTime: number;
 	isPlaying: boolean;
+	/** Legacy seekable edit range. Use contentDuration for the cut length. */
 	duration: number;
+	contentDuration?: number;
+	editRangeDuration?: number;
 	speed: number;
 }
 
