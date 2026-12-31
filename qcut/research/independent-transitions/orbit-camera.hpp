@@ -52,6 +52,7 @@ inline Axes keyedAxes(float x, float y, float z, float w) {
 
 class OrbitCamera {
   Vec scale_{1, 1, 1};
+  BoxView pose_{};
 
   static float length(Vec v) {
 #ifdef __clang__
@@ -109,6 +110,13 @@ class OrbitCamera {
   }
 
  public:
+  Vec eye() const { return pose_.eye; }
+
+  BoxView move(Vec eye) {
+    pose_.eye = eye;
+    return pose_;
+  }
+
   BoxView aim(Vec eye, RotationPath path = RotationPath::Direct) {
 #ifdef __clang__
 #pragma clang fp contract(off)
@@ -132,7 +140,8 @@ class OrbitCamera {
     const float sz = length(z);
     const auto axes = rotation(x, y, unit(z, sz), path);
     scale_ = {length(axes.x * sx), length(axes.y * sy), length(axes.z * sz)};
-    return {eye, axes};
+    pose_ = {eye, axes};
+    return pose_;
   }
 };
 
