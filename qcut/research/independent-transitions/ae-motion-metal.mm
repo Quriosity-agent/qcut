@@ -224,7 +224,7 @@ fragment float4 fadingFrame(Varying pixel [[stage_in]], texture2d<float> image [
 }
 
 struct Pose { float cx, cy, inverseScale; };
-struct Pan { Pose frames[11]; uint taps; };
+struct Pan { Pose frames[11]; uint maximum; float minimum; uint dither; };
 
 struct SplitSettings { float2 taps[53]; float scale, pan, count; uint crop; };
 
@@ -255,13 +255,16 @@ fragment float4 panFrame(Varying pixel [[stage_in]], texture2d<float> image [[te
     trajectory[i] = (point - float2(pose.cx, pose.cy)) * pose.inverseScale + .5f;
   }
   float4 sum = 0;
-  for (uint k = 0; k < pan.taps; ++k) {
-    const float t = exposurePhase(pixel.uv, k, pan.taps) * 10;
+  const float travel = length(trajectory[10] - trajectory[0]);
+  const uint taps = uint(mix(pan.minimum, float(pan.maximum), smoothstep(0.f, .2f, travel)));
+  for (uint k = 0; k < taps; ++k) {
+    const float phase = pan.dither ? exposurePhase(pixel.uv, k, taps) : float(k) / (taps - 1);
+    const float t = phase * 10;
     const int lo = clamp(int(t), 0, 9);
     const float2 uv = mix(trajectory[lo], trajectory[lo + 1], t - lo);
     sum += image.sample(linear, mirrorFold(uv));
   }
-  return sum / pan.taps;
+  return sum / taps;
 }
 )";
 
@@ -409,13 +412,15 @@ bool SplitSlide::metal(const Sampler& image, Pixels source, Output out, float sc
 }
 
 bool PanShutter::metal(const Sampler& image, Pixels src, Output out,
-                       const Trajectory& poses, unsigned taps) {
+                       const Trajectory& poses, unsigned maximum, float minimum, bool dither) {
   struct Pan {
     Trajectory poses;
-    unsigned taps;
+    unsigned maximum;
+    float minimum;
+    unsigned dither;
   };
-  static_assert(sizeof(Pan) == 136);
-  return motionPass(image, src, out, Pan{poses, taps}, &MotionGPU::pan);
+  static_assert(sizeof(Pan) == 144);
+  return motionPass(image, src, out, Pan{poses, maximum, minimum, dither}, &MotionGPU::pan);
 }
 
 }  // namespace qcut::transitions::ae
