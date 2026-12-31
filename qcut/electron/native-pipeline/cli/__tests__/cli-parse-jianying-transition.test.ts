@@ -43,6 +43,15 @@ describe("Transition Lab CLI registration", () => {
 		expect(() => parseSessionLine(line, {})).toThrow();
 	});
 
+	it("keeps clock jumps separate from the seeded film grain", () => {
+		const line =
+			"transition render --engine independent --preset camera-flash-fall --seed 43 --tween-clock 1:1,4:2";
+		const expected = { tweenClock: "1:1,4:2", seed: 43 };
+		expect(parseCliArgs(line.split(" "))).toMatchObject(expected);
+		expect(parseSessionLine(line, {})).toMatchObject(expected);
+		expect(getCommandFlag("transition-render", "--tween-clock")).toBeDefined();
+	});
+
 	it("keeps startup timing in regular and session renders", () => {
 		const clock = "0:1,50:3,199:60000";
 		const line = `transition render --engine independent --preset camera-tunnel --tunnel-clock ${clock}`;
@@ -65,9 +74,11 @@ describe("Transition Lab CLI registration", () => {
 		"0:1@3",
 		"-1:1",
 	])("rejects invalid camera startup %s", (clock) => {
-		const line = `transition render --tunnel-clock=${clock}`;
-		expect(() => parseCliArgs(line.split(" "))).toThrow();
-		expect(() => parseSessionLine(line, {})).toThrow();
+		for (const flag of ["--tunnel-clock", "--tween-clock"]) {
+			const line = `transition render ${flag}=${clock}`;
+			expect(() => parseCliArgs(line.split(" "))).toThrow();
+			expect(() => parseSessionLine(line, {})).toThrow();
+		}
 	});
 
 	it.each([
