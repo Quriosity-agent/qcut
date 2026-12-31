@@ -56,69 +56,6 @@ export interface ExportCanvasOptions {
 	fps?: number;
 }
 
-type CanvasSettingSource = "export-settings" | "media-fallback" | "default";
-
-interface ResolvedCanvasSettings {
-	width: number;
-	height: number;
-	fps: number;
-	source: CanvasSettingSource;
-}
-
-function resolveExportCanvasSettings(params: {
-	exportSettings?: ExportCanvasOptions | null;
-	fallbackWidth?: number | null;
-	fallbackHeight?: number | null;
-	fallbackFps?: number | null;
-}): ResolvedCanvasSettings {
-	const { exportSettings, fallbackWidth, fallbackHeight, fallbackFps } = params;
-
-	const exportWidth = exportSettings?.width;
-	const exportHeight = exportSettings?.height;
-	const exportFps = exportSettings?.fps;
-
-	const hasExportDimensions =
-		typeof exportWidth === "number" &&
-		exportWidth > 0 &&
-		typeof exportHeight === "number" &&
-		exportHeight > 0;
-	const hasExportFps = typeof exportFps === "number" && exportFps > 0;
-
-	// Use clear conditional logic instead of nested ternaries
-	let resolvedWidth = 1280;
-	let resolvedHeight = 720;
-	let source: CanvasSettingSource = "default";
-
-	if (hasExportDimensions) {
-		resolvedWidth = exportWidth!;
-		resolvedHeight = exportHeight!;
-		source = "export-settings";
-	} else if (
-		typeof fallbackWidth === "number" &&
-		fallbackWidth > 0 &&
-		typeof fallbackHeight === "number" &&
-		fallbackHeight > 0
-	) {
-		resolvedWidth = fallbackWidth;
-		resolvedHeight = fallbackHeight;
-		source = "media-fallback";
-	}
-
-	let resolvedFps = 30;
-	if (hasExportFps) {
-		resolvedFps = exportFps!;
-	} else if (typeof fallbackFps === "number" && fallbackFps > 0) {
-		resolvedFps = fallbackFps;
-	}
-
-	return {
-		width: resolvedWidth,
-		height: resolvedHeight,
-		fps: resolvedFps,
-		source,
-	};
-}
-
 /**
  * Video metadata used to determine when normalization is required.
  */
@@ -150,7 +87,11 @@ function extractVideoProperties(
 
 	const selectPositiveNumber = (candidates: unknown[]): number | undefined => {
 		for (const candidate of candidates) {
-			if (typeof candidate === "number" && candidate > 0) {
+			if (
+				typeof candidate === "number" &&
+				Number.isFinite(candidate) &&
+				candidate > 0
+			) {
 				return candidate;
 			}
 		}
@@ -202,89 +143,38 @@ function extractVideoProperties(
 	};
 }
 
-/**
- * Checks if all videos match the target export properties.
- *
- * WHY this check is critical:
- * - Mode 1 direct copy requires identical video properties
- * - Mismatches cause FFmpeg concat demuxer to fail
- * - Mode 1.5 normalization can fix mismatches (5-7x faster than Mode 3)
- *
- * Edge cases handled:
- * - Missing metadata: Returns false (triggers normalization)
- * - FPS tolerance: Uses 0.1 fps tolerance for floating point comparison
- * - Null properties: Treats as mismatch to ensure safe fallback
- *
- * @param videoElements - Array of video elements from timeline
- * @param mediaItemsMap - Map of media items for fast lookup
- * @param targetWidth - Export target width
- * @param targetHeight - Export target height
- * @param targetFps - Export target fps
- * @returns true if all videos match export settings, false if normalization needed
- */
-function checkVideoPropertiesMatch(
-	videoElements: MediaElement[],
-	mediaItemsMap: Map<string, MediaItem>,
-	targetWidth: number,
-	targetHeight: number,
-	targetFps: number
-): boolean {
-	console.log("🔍 [MODE 1.5 DETECTION] Checking video properties...");
-	console.log(
-		`🔍 [MODE 1.5 DETECTION] Target: ${targetWidth}x${targetHeight} @ ${targetFps}fps`
-	);
-
-	// Edge case: No videos to check
-	if (videoElements.length === 0) {
-		console.log("⚠️ [MODE 1.5 DETECTION] No video elements to check");
-		return true; // No videos = no mismatches
-	}
-
-	// Check each video against export settings
-	for (let i = 0; i < videoElements.length; i++) {
-		const props = extractVideoProperties(videoElements[i], mediaItemsMap);
-
-		// Missing metadata = needs normalization
-		if (!props) {
-			console.log(
-				`⚠️ [MODE 1.5 DETECTION] Video ${i}: No properties found - triggering normalization`
-			);
-			return false;
-		}
-
-		console.log(
-			`🔍 [MODE 1.5 DETECTION] Video ${i}: ${props.width}x${props.height} @ ${props.fps}fps`
+/** Nominal 29.97/59.94 and integer rates require different presentation timestamps. */
+function matchesCopyTarget({
+	elements,
+	media,
+	target,
+}: {
+	elements: MediaElement[];
+	media: Map<string, MediaItem>;
+	target?: ExportCanvasOptions;
+}): boolean {
+	if (!target && elements.length === 1) return true;
+	const first = extractVideoProperties(elements[0], media);
+	if (!first) return false;
+	const {
+		width = first.width,
+		height = first.height,
+		fps = first.fps,
+	} = target ?? {};
+	return elements.every((element) => {
+		const props = extractVideoProperties(element, media);
+		return (
+			props !== null &&
+			props.width === width &&
+			props.height === height &&
+			Math.abs(props.fps - fps) < 0.001 &&
+			(!props.codec || !first.codec || props.codec === first.codec) &&
+			(!props.pixelFormat ||
+				!first.pixelFormat ||
+				props.pixelFormat === first.pixelFormat) &&
+			!(element.trimStart > 0 || element.trimEnd > 0)
 		);
-
-		// Resolution must match exactly
-		if (props.width !== targetWidth || props.height !== targetHeight) {
-			console.log(
-				`⚠️ [MODE 1.5 DETECTION] Video ${i} resolution mismatch - normalization needed`
-			);
-			console.log(
-				`   Expected: ${targetWidth}x${targetHeight}, Got: ${props.width}x${props.height}`
-			);
-			return false;
-		}
-
-		// FPS comparison with tolerance (floating point safety)
-		const fpsTolerance = 0.1;
-		const fpsDiff = Math.abs(props.fps - targetFps);
-		if (fpsDiff > fpsTolerance) {
-			console.log(
-				`⚠️ [MODE 1.5 DETECTION] Video ${i} FPS mismatch - normalization needed`
-			);
-			console.log(
-				`   Expected: ${targetFps}fps, Got: ${props.fps}fps, Diff: ${fpsDiff.toFixed(2)}fps`
-			);
-			return false;
-		}
-	}
-
-	console.log(
-		"✅ [MODE 1.5 DETECTION] All videos match export settings - can use direct copy"
-	);
-	return true;
+	});
 }
 
 /**
@@ -472,66 +362,13 @@ export function analyzeTimelineForExport(
 			"🧩 [MODE DETECTION] Layered media detected - using composite strategy"
 		);
 	} else if (canUseDirectCopy) {
-		console.log(
-			`🎯 [MODE DETECTION] Direct copy eligible - ${videoElementCount} video(s), checking requirements...`
-		);
-
-		// For multiple videos, we need to check if they have matching properties
-		if (videoElementCount > 1) {
-			console.log(
-				"🔍 [MODE DETECTION] Multiple sequential videos detected - checking properties for Mode 1 vs Mode 1.5..."
-			);
-
-			// Get export canvas settings (use export settings or first video as fallback)
-			const firstVideo = videoElements[0];
-			const firstMediaItem = mediaItemsMap.get(firstVideo.mediaId);
-
-			const canvasSettings = resolveExportCanvasSettings({
-				exportSettings: exportCanvas,
-				fallbackWidth: firstMediaItem?.width,
-				fallbackHeight: firstMediaItem?.height,
-				fallbackFps: firstMediaItem?.fps,
-			});
-			const targetWidth = canvasSettings.width;
-			const targetHeight = canvasSettings.height;
-			const targetFps = canvasSettings.fps;
-
-			console.log(
-				`🔍 [MODE DETECTION] Using target: ${targetWidth}x${targetHeight} @ ${targetFps}fps (source: ${canvasSettings.source})`
-			);
-
-			// Check if all videos match the export settings
-			const videosMatch = checkVideoPropertiesMatch(
-				videoElements,
-				mediaItemsMap,
-				targetWidth,
-				targetHeight,
-				targetFps
-			);
-
-			if (videosMatch) {
-				// Mode 1: All videos match, can use direct copy
-				optimizationStrategy = "direct-copy";
-				console.log(
-					"✅ [MODE DETECTION] All videos match export settings - using Mode 1: Direct copy (15-48x speedup)"
-				);
-			} else {
-				// Mode 1.5: Videos need normalization
-				optimizationStrategy = "video-normalization";
-				console.log(
-					"⚡ [MODE DETECTION] Videos have different properties - using Mode 1.5: Video normalization (5-7x speedup)"
-				);
-				console.log(
-					"🎬 [MODE 1.5] Videos will be normalized to match export canvas before concatenation"
-				);
-			}
-		} else {
-			// Single video - always use direct copy (Mode 1)
-			optimizationStrategy = "direct-copy";
-			console.log(
-				"✅ [MODE DETECTION] Single video - using Mode 1: Direct copy (15-48x speedup)"
-			);
-		}
+		optimizationStrategy = matchesCopyTarget({
+			elements: videoElements,
+			media: mediaItemsMap,
+			target: exportCanvas,
+		})
+			? "direct-copy"
+			: "video-normalization";
 	} else {
 		// Mode 2: Direct video with FFmpeg filters (text/stickers/effects)
 		// This is now the fallback for any timeline that passes validation
@@ -579,7 +416,7 @@ export function analyzeTimelineForExport(
 				: "Video processing - using FFmpeg filters";
 	} else if (optimizationStrategy === "video-normalization") {
 		reason =
-			"Multiple videos with different properties - using FFmpeg normalization";
+			"Source or timing differs from export target - using FFmpeg normalization";
 	}
 
 	// Log localPath validation for debugging
