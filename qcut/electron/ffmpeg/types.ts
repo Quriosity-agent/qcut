@@ -8,6 +8,7 @@
 import type { ClipTransition } from "@qcut/editor-core";
 import type { AudioSettings } from "./audio-settings";
 import type { VideoColorSettings } from "./color-settings";
+import type { SourceColorProbe } from "../claude/handlers/claude-export-handler/source-color";
 
 /**
  * Audio file configuration for FFmpeg video export
@@ -880,6 +881,7 @@ export interface ExtractAudioResult {
  * Video stream properties extracted from ffprobe
  */
 export interface VideoProbeResult {
+	sourceColor?: SourceColorProbe;
 	rotation?: number;
 	frameCount?: number;
 	containerDuration?: number;
