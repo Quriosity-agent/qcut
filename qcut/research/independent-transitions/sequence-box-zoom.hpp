@@ -12,6 +12,10 @@ namespace qcut::transitions {
 
 namespace sequence {
 
+inline float boxPlatePixel(float position) {
+  return std::floor(position * 256 + .5f) / 256;
+}
+
 // Both shutter and bokeh render to the portrait canvas. A small preview
 // only reads two adjacent texels per output coordinate on each sparse axis.
 inline std::vector<std::size_t> boxCanvasAxis(std::size_t source, std::size_t target) {
@@ -22,7 +26,7 @@ inline std::vector<std::size_t> boxCanvasAxis(std::size_t source, std::size_t ta
   }
   for (std::size_t i = 0; i < target; ++i) {
     const float position = (i + .5f) / target * source;
-    axis[2 * i] = std::size_t(std::floor(position * 256 + .5f) / 256 - .5f);
+    axis[2 * i] = std::size_t(boxPlatePixel(position) - .5f);
     axis[2 * i + 1] = axis[2 * i] + 1;
   }
   return axis;
@@ -38,6 +42,13 @@ inline Color screenBoxPlate(Color c, Color dot, float opacity) {
     c[k] = sequence::toByte(alpha * (1 - (1 - base) * (1 - color * opacity * coverage)));
   }
   return c;
+}
+
+inline float boxIrisPixel(float uv, float extent) {
+  // The iris taps reach less than one canvas beyond either edge.
+  // Resolve texture ties before reversing the bottom-up row coordinate.
+  const float phase = std::abs(uv);
+  return std::nearbyint(std::min(phase, 2 - phase) * extent * 256) / 256;
 }
 
 }  // namespace sequence
@@ -181,7 +192,6 @@ class BoxZoom {
     }
     return taps;
   }
-  static float reflect(float x, float n) { return n - std::abs(n - std::abs(x)); }
   void bokeh(const Sampler& size, Buffer& pixels, float amount, float gain) {
     const float a = amount / 79, intensity = std::pow(a, .35f);
     const auto resize = [&](std::size_t n) { return std::size_t(n * (1 - .63f * intensity)); };
@@ -191,17 +201,17 @@ class BoxZoom {
     small_.resize(target.width * target.height * 4);
 
     ae::parallelPass(target, small_, [&](float x, float y, std::size_t) {
-      x = x * canvas.width / target.width;
-      y = y * canvas.height / target.height;
+      const float u = x / target.width;
+      const float v = (target.height - y) / target.height;
       Color sum{}, weight{.4f, .4f, .4f, .4f}, peak{};
       float lum = -1;
       for (auto tap : taps) {
-        auto c =
-            sequence::sampleXY(canvas, canvas_, reflect(x + tap.u, canvas.width),
-                               reflect(y + tap.v, canvas.height));
-        float v = .299f * c[0] + .587f * c[1] + .114f * c[2];
-        if (v >= lum) {
-          lum = v;
+        const float sx = sequence::boxIrisPixel(std::fma(tap.u, 1.f / canvas.width, u), canvas.width);
+        const float sy = sequence::boxIrisPixel(std::fma(-tap.v, 1.f / canvas.height, v), canvas.height);
+        const auto c = sequence::texel(canvas.sampleXY(canvas_, sx, canvas.height - sy));
+        const float luma = .299f * c[0] + .587f * c[1] + .114f * c[2];
+        if (luma >= lum) {
+          lum = luma;
           peak = c;
         }
         for (int k = 0; k < 4; ++k) {
