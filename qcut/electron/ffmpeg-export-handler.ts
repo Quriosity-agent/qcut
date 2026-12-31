@@ -338,7 +338,8 @@ export function setupExportHandler(tempManager: TempManager): void {
 							normalizedAudio,
 							event,
 							resolve,
-							reject
+							reject,
+							{ probes }
 						);
 						return;
 					}
