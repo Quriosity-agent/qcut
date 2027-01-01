@@ -50,7 +50,7 @@ void tiltedCard() {
   assert(alpha(1606, 1005) == 0 && alpha(1606, 1004) == 255);
 }
 
-void videoPlate() {
+void fractionalCoverage(bool keyed) {
   constexpr int w = 65, h = 65, center = 4 * (w * (h / 2) + w / 2);
   const Sampler image(w, h);
   std::vector<std::uint8_t> front(4 * w * h), back(front.size()), scratch;
@@ -61,7 +61,8 @@ void videoPlate() {
   ae::WindowPose pose;
   pose.cx += .25f / w;
   pose.horizontalFov = 39.6;
-  pose.videoPlate = true;
+  pose.videoPlate = !keyed;
+  pose.softKey = pose.bottomTexture = keyed;
   ae::renderWindow(image, front, back, pose, scratch);
   assert(back[center] == 255 && back[center + 1] == 9 && back[center + 3] == 255);
   assert(back[0] == 255 && back[3] == 255);
@@ -174,7 +175,8 @@ int main() {
   filmEdges();
   comicPanels();
   tiltedCard();
-  videoPlate();
+  fractionalCoverage(false);
+  fractionalCoverage(true);
   screens();
   check(640, 360, 133307, 8);
   check(1080, 1920, 1195987, 20);
