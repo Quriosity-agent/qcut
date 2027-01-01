@@ -17,6 +17,21 @@ class FisheyeTests(MediaFixture):
         self.render(width=width, height=height, n=5)
         return np.fromfile(self.root / "ae-unit.rgba", np.uint8).reshape(5, height, width, 4)
 
+    def test_inflated_plate_keeps_local_padding_through_a_background_pass(self):
+        # The rightmost centre is 5e-7 inside the unpadded extent.
+        for plate, expected in (
+            (dict(op="inflate", inputs=["A"], amount=1), B),
+            (dict(op="layers", base="A"), A),
+        ):
+            with self.subTest(source=plate["op"]):
+                self.recipe["graph"] = [
+                    dict(id="plate", **plate),
+                    dict(id="back", op="layers", base="B"),
+                    dict(id="card", op="window", inputs=["back", "plate"], pose=dict(cx=.4375005)),
+                ]
+                self.build(replace=True)
+                self.assertEqual(tuple(self.frames(8, 32)[2, 1, 7]), expected)
+
     def test_signed_lens_preserves_center_and_border_coverage(self):
         self.recipe["graph"] = [
             dict(id="plate", op="layers", layers=[dict(source="image", asset="test")]),
