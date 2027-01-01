@@ -176,6 +176,21 @@ function resolvePackagedStagedBinary({
 	}
 }
 
+export function isPackagedFFmpegPath({
+	ffmpegPath,
+}: {
+	ffmpegPath: string;
+}): boolean {
+	if (!process.resourcesPath) return false;
+	const binaryName = getBinaryName({
+		platform: process.platform,
+		tool: "ffmpeg",
+	});
+	return (
+		resolvePackagedStagedBinary({ binaryName }).resolvedPath === ffmpegPath
+	);
+}
+
 /**
  * Returns platform-specific paths where FFmpeg might be installed.
  */
