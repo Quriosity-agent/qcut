@@ -128,7 +128,11 @@ class PhotoLayerTests(MediaFixture):
         self.build(replace=True)
         curved = self.render_frames(plate, plate, n=5)[2]
         self.assertTrue(np.all(curved[..., 3] == 255))
-        np.testing.assert_allclose(curved[0, 0], (43, 146, 128, 255), atol=2)
+        # Alternating rows and columns expose the asymmetric UV inset at each corner.
+        np.testing.assert_array_equal(curved[[0, 0, -1, -1], [0, -1, 0, -1]], [
+            (42, 145, 128, 255), (219, 142, 128, 255),
+            (42, 110, 128, 255), (219, 113, 128, 255),
+        ])
         for sample in (plate[:1, :1], plate[:3, :5]):
             pixels = self.render_frames(sample, sample, n=5)
             self.assertTrue(np.all(pixels[:, :, :, 3] == 255))
