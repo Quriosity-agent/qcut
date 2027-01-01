@@ -78,7 +78,7 @@ export function detectScenesWithFFmpeg(
 				videoPath,
 				"-filter:v",
 				`select='gt(scene,${clampedThreshold})',showinfo`,
-				"-vsync",
+				"-fps_mode",
 				"vfr",
 				"-f",
 				"null",
