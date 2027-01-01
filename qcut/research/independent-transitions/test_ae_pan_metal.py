@@ -84,6 +84,22 @@ bool checkParticle(const Sampler& grid, Style style) {
   return true;
 }
 
+bool checkScatterOrigins() {
+  const Sampler layer(7, 1080), grid(7, 367);
+  std::vector<uint8_t> src(layer.width * layer.height * 4), noise(grid.width * grid.height * 4);
+  auto band = noise, footage = noise;
+  // At this scanline the two texture origins resolve a subtexel tie differently.
+  std::fill_n(src.begin() + 619 * 7 * 4, 7 * 4, 255);
+  if (!metalConvergenceScatter(grid, noise, layer, src, band, {}, 1.f) ||
+      !metalConvergenceScatter(grid, noise, layer, src, footage, {}, 1.f, ScatterInput::Footage))
+    return false;
+  for (std::size_t i = 0; i < band.size(); ++i) {
+    const bool lit = i / (4 * grid.width) == 210;
+    if (band[i] != (lit ? 243 : 0) || footage[i] != (lit ? 244 : 0)) return false;
+  }
+  return true;
+}
+
 bool checkScatter(const Sampler& grid) {
   const Sampler layer(19, 11);
   std::vector<std::uint8_t> src(4 * layer.width * layer.height), noise(4 * grid.width * grid.height);
@@ -198,6 +214,7 @@ int main() {
     if ([MTLCreateSystemDefaultDevice() supportsFamily:MTLGPUFamilyApple1]) {
       if (!checkRadialPhase()) return 80;
       if (!checkPlateOrigin()) return 51;
+      if (!checkScatterOrigins()) return 52;
     }
   }
   const Sampler size{65, 37};
