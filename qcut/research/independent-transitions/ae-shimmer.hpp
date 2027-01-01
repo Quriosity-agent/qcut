@@ -51,11 +51,15 @@ struct Shimmer {
     }
   };
 
+  using PackedResiduals = std::vector<std::array<float, 16>>;
+
   // Combine fractional Gaussian taps sharing an input texel.
   static std::vector<float> weights(float spacing, float phase, int radius = 50,
-                                    float sigma = 25, float centerWeight = 1) {
+                                    float sigma = 25, float centerWeight = 1,
+                                    PackedResiduals* residuals = nullptr) {
     const int span = int(std::ceil(spacing * radius + phase));
     std::vector<float> taps(2 * span + 1);
+    if (residuals) residuals->assign(taps.size(), {});
     float sum = 0;
     for (int i = -radius; i <= radius; ++i) {
       const float weight = i == 0 ? centerWeight : std::exp(-.5f * i * i / (sigma * sigma));
@@ -64,9 +68,22 @@ struct Shimmer {
       const float part = weight * (offset - left);
       taps[span + left] += weight - part;
       if (part) taps[span + left + 1] += part;
+      // The leading byte rounds to 1/16 at each sample. With 1/256 offsets,
+      // the lost fraction repeats every 16 levels of adjacent byte difference.
+      if (residuals && part) {
+        auto& correction = (*residuals)[span + left];
+        for (int delta = 1; delta < 16; ++delta) {
+          const float value = (offset - left) * delta;
+          correction[delta] += weight * (rgba8::filteredByte(value) - value);
+        }
+      }
       sum += weight;
     }
     for (auto& value : taps) value /= sum;
+    if (residuals) {
+      for (auto& correction : *residuals)
+        for (auto& value : correction) value /= sum;
+    }
     return taps;
   }
 
