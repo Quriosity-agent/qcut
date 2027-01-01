@@ -1,6 +1,10 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { getBundledTargetKey, resolveBundledToolPath } from "./runtime.js";
+import {
+	getBundledTargetKey,
+	parseBundledToolVersion,
+	resolveBundledToolPath,
+} from "./runtime.js";
 import type { CapCutGuiVisualToolReport } from "./gui-visual-evidence-contract.js";
 import { describeVisualFile } from "./visual-files.js";
 
@@ -51,26 +55,17 @@ async function resolveGuiVisualTool({
 		maxBuffer: MAXIMUM_OUTPUT_BYTES,
 		timeout: TIMEOUT_MILLISECONDS,
 	});
-	const banner = `${stdout}\n${stderr}`
-		.split(/\r?\n/u)
-		.map((line) => line.trim())
-		.find(Boolean);
-	const versionPattern = new RegExp(
-		`^${tool} version n?8\\.1\\.2(?:[-+\\s]|$)`,
-		"iu"
-	);
-	if (!banner || !versionPattern.test(banner)) {
-		throw new Error(
-			`GUI visual extraction requires bundled ${tool} 8.1.2; received ${banner ?? "an empty banner"}.`
-		);
-	}
+	const version = parseBundledToolVersion({
+		tool,
+		toolPath: path,
+		stdout,
+		stderr,
+	});
 	return {
 		path,
 		report: {
-			banner,
+			...version,
 			binary: await describeVisualFile({ path }),
-			path,
-			version: "8.1.2",
 		},
 	};
 }
