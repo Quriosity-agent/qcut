@@ -87,6 +87,46 @@ describe("timeline transition operations", () => {
 		};
 	}
 
+	it("explains incompatible camera layouts before writing history", () => {
+		const spec = { ...recordedCut(), engine: "qcut" as const };
+		expect(() => useTimelineStore.getState().addTransition(spec)).toThrow(
+			/camera layout.*jianying-local/i
+		);
+		expect(useTimelineStore.getState().history).toHaveLength(0);
+	});
+
+	it("validates flash draws at project FPS before saving a cut or trim", () => {
+		const preset = INDEPENDENT_TRANSITIONS.find(
+			({ id }) => id === "camera-flash-fall"
+		);
+		if (!preset) throw new Error("Missing flash preset");
+		const spec = {
+			...recordedCut(),
+			presetId: preset.nativeId,
+			packageHash: preset.packageHash,
+			cameraLayout: {
+				tweenClock: "2:2,3:350",
+				layoutDraws: Array.from({ length: 46 }, () => 0.25),
+			},
+		};
+		expect(() => useTimelineStore.getState().addTransition(spec)).toThrow(
+			/expected 47/
+		);
+		expect(useTimelineStore.getState().history).toHaveLength(0);
+		spec.cameraLayout.layoutDraws.push(0.25);
+		const transitionId = useTimelineStore.getState().addTransition(spec);
+		if (!transitionId) throw new Error("Cut not created");
+		const before = useTimelineStore.getState();
+		before.updateTransition({
+			trackId: spec.trackId,
+			transitionId,
+			videoMediaIds: VIDEO_MEDIA_IDS,
+			updates: { duration: 0.5 },
+		});
+		expect(useTimelineStore.getState().tracks).toBe(before.tracks);
+		expect(useTimelineStore.getState().history).toBe(before.history);
+	});
+
 	it("detaches scatter draws, preserves them on trims and forgets them on replacement", () => {
 		const spec = recordedCut();
 		const transitionId = useTimelineStore.getState().addTransition(spec);
