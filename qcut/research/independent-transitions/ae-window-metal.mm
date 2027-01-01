@@ -10,10 +10,19 @@ NSString* const windowShaders = @R"(
 struct Camera { float4x4 view, projection; float radius, feather; };
 struct Vertex { float4 position [[position]]; float2 uv; };
 
-vertex Vertex panelVertex(uint id [[vertex_id]]) {
+float2 panelTexCoord(uint id) {
   const uint i = id ^ 1;
-  const float2 uv = float2(i & 1, i / 2);
+  return float2(i & 1, i / 2);
+}
+
+vertex Vertex panelVertex(uint id [[vertex_id]]) {
+  const float2 uv = panelTexCoord(id);
   return {float4(2 * uv - 1, 0, 1), uv};
+}
+
+vertex Vertex bottomVertex(uint id [[vertex_id]]) {
+  const float2 uv = panelTexCoord(id);
+  return {float4((2 * uv - 1) * float2(1, -1), 0, 1), uv};
 }
 
 kernel void rounded(texture2d<float,access::read> src [[texture(0)]],
@@ -153,7 +162,10 @@ fragment float4 screenFragment(Vertex in [[stage_in]], constant Screen& p [[buff
                                constant uint& first [[buffer(1)]]) {
   const float4 back = first ? float4(0, 0, 0, p.overlay ? 0.f : 1.f) : prev.read(uint2(in.position.xy));
   float2 uv = p.localPadding ? panelUV<true>(in.uv, p) : panelUV<false>(in.uv, p);
-  if (p.mirror) uv = abs(fract((uv - 1) * .5f) * 2 - 1);
+  if (p.mirror) {
+    const float2 d = uv - 1;
+    uv = abs(d - 2 * floor(d / 2) - 1);
+  }
   if (!all(uv >= 0 && uv <= 1)) return back;
   const float depth = p.view[3].z + dot(2 * uv - 1, float2(p.view[0].z, p.view[1].z));
   if (depth >= 0) return back;
@@ -166,12 +178,13 @@ fragment float4 screenFragment(Vertex in [[stage_in]], constant Screen& p [[buff
 
 struct PanelGPU : Compute {
   id<MTLComputePipelineState> mask, crop;
-  id<MTLRenderPipelineState> card, screen;
+  id<MTLRenderPipelineState> card, screen, bottomScreen;
   PanelGPU()
       : Compute(windowShaders),
         mask(compile(@"rounded")), crop(compile(@"cropScreen")),
         card(raster(@"panelVertex", @"panelFragment")),
-        screen(raster(@"panelVertex", @"screenFragment")) {}
+        screen(raster(@"panelVertex", @"screenFragment")),
+        bottomScreen(raster(@"bottomVertex", @"screenFragment")) {}
 };
 const PanelGPU& panelPipelines() {
   static const PanelGPU gpu;
@@ -199,6 +212,14 @@ struct PanelRenderer::Textures {
   }
 };
 
+template <class Element>
+static void flipPaperRows(const Sampler& size, std::span<Element> output, size_t stride) {
+  for (size_t y = 0; y < size.height / 2; ++y) {
+    auto row = output.begin() + y * stride;
+    std::swap_ranges(row, row + stride, output.begin() + (size.height - 1 - y) * stride);
+  }
+}
+
 bool PanelRenderer::render(const Sampler& size, Pixels a, Pixels b, Output out,
                            std::span<const OrbitPanel> panels) {
   return compose(size, a, b, out, panels);
@@ -211,19 +232,20 @@ bool PanelRenderer::renderOver(const Sampler& size, Pixels front, Output back, S
 }
 
 bool PanelRenderer::renderScreens(const Sampler& size, Pixels a, Pixels b, Output out,
-                                   std::span<const ScreenPanel> panels) {
-  return compose(size, a, b, out, panels);
+                                   std::span<const ScreenPanel> panels, bool bottomUp) {
+  return compose(size, a, b, out, panels, false, bottomUp);
 }
 
 template <class Layer>
 bool PanelRenderer::compose(const Sampler& size, Pixels a, Pixels b, Output out,
-                            std::span<const Layer> panels, bool over) {
+                            std::span<const Layer> panels, bool over, bool bottomUp) {
   constexpr bool screen = std::is_same_v<Layer, ScreenPanel>;
   size.validate(a, b, out, 0);
   @autoreleasepool {
     const auto& gpu = panelPipelines();
     auto preparePipeline = screen ? gpu.crop : gpu.mask;
     auto compositePipeline = screen ? gpu.screen : gpu.card;
+    if (bottomUp) compositePipeline = gpu.bottomScreen;
     if (!preparePipeline || !compositePipeline || panels.empty()) return false;
     if (textures_.use_count() != 1 || textures_->a.width != size.width ||
         textures_->a.height != size.height)
@@ -271,6 +293,8 @@ bool PanelRenderer::compose(const Sampler& size, Pixels a, Pixels b, Output out,
     }
     if (!Compute::complete(command)) throw std::runtime_error("Panel rendering failed");
     [f.prev getBytes:out.data() bytesPerRow:size.width * 4 fromRegion:region mipmapLevel:0];
+    // Flipping the interpolated UV instead shifts a few taps across ink boundaries.
+    if (bottomUp) flipPaperRows(size, out, 4 * size.width);
     return true;
   }
 }
@@ -461,12 +485,7 @@ bool renderPaper(const Sampler& size, const Paper& paper, std::span<const Corner
     if (!Compute::complete(command)) return false;
     [texture getBytes:output.data() bytesPerRow:size.width * sizeof(Element)
            fromRegion:MTLRegionMake2D(0, 0, size.width, size.height) mipmapLevel:0];
-    if (paper.invert) {
-      for (size_t y = 0; y < size.height / 2; ++y) {
-        auto row = output.begin() + y * size.width;
-        std::swap_ranges(row, row + size.width, output.begin() + (size.height - 1 - y) * size.width);
-      }
-    }
+    if (paper.invert) flipPaperRows(size, output, size.width);
     return true;
   }
 }
