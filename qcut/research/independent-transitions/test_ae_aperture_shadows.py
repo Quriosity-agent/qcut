@@ -1,8 +1,11 @@
 """Synthetic material and boundary tests for the adaptive aperture."""
 
+import shutil
+import struct
+import sys
 import unittest
 
-from import_ae_media import compile_pack
+from import_ae_media import HEADER_SIZE, compile_pack
 from test_ae_media import MediaFixture, np
 
 
@@ -45,6 +48,76 @@ class ApertureShadowTests(MediaFixture):
         self.material(noise=255)
         self.build(replace=True)
         self.assertEqual(white(), (255,) * 4)
+
+    def staged_graph(self, name):
+        self.binary = shutil.copy2(self.binary, self.root / "qcut-transition-host")
+        self.env = {"HOME": str(self.root)}
+        self.recipe["id"] = name
+        self.material(noise=255)
+        bundle = self.root / "transition-graphs"
+        private = self.root / "Library/Application Support/QCut/TransitionMedia/v1"
+        graph = compile_pack(self.recipe, None, bundle)
+        pack = compile_pack(self.recipe, self.root, private)
+        return graph, pack
+
+    def midpoint(self):
+        return self.render(preset=self.recipe["id"], n=3, width=32, height=18,
+                           colors=((255,) * 4,) * 2)[1]
+
+    @unittest.skipUnless(sys.platform == "darwin", "Requires bundled graph lookup")
+    def test_imported_iris_maps_override_only_their_matching_bundle(self):
+        graph, pack = self.staged_graph("ae-fusion-iris")
+        self.assertEqual(self.midpoint(), (255,) * 4)
+        self.env["QCUT_TRANSITION_MEDIA_ROOT"] = str(graph.parent)
+        fallback = self.midpoint()
+        self.assertLess(fallback[0], 255)
+        self.env = {}
+        self.assertEqual(self.midpoint(), fallback)
+        self.env = {"HOME": str(self.root)}
+        target = pack.rename(self.root / pack.name)
+        pack.symlink_to(target)
+        self.assertEqual(self.midpoint(), fallback)
+        pack.unlink()
+        self.assertEqual(self.midpoint(), fallback)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Requires bundled graph lookup")
+    def test_unrelated_graph_keeps_bundle_priority(self):
+        self.staged_graph("ae-unit")
+        self.assertLess(self.midpoint()[0], 255)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Requires bundled graph lookup")
+    def test_incompatible_or_corrupt_iris_maps_fall_back_to_bundle(self):
+        graph, pack = self.staged_graph("ae-fusion-iris")
+        data = pack.read_bytes()
+        pack.unlink()
+        fallback = self.midpoint()
+        curve = graph.stat().st_size
+        grain = curve + 16 + struct.unpack_from("<I", data, curve + 12)[0]
+
+        def resized(raw):
+            fields = raw[:HEADER_SIZE].split()[:3]
+            header = b" ".join([*fields, str(len(raw)).encode()])
+            return header.ljust(HEADER_SIZE - 1) + b"\n" + raw[HEADER_SIZE:]
+
+        extra = bytearray(data + b"x")
+        struct.pack_into("<I", extra, grain + 12, len(extra) - grain - 16)
+        variants = {
+            "stale version": data.replace(b"a" * 32, b"b" * 32, 1),
+            "different graph": data[:HEADER_SIZE] + b"2" + data[HEADER_SIZE + 1:],
+            "noncanonical header": data[:125] + b"\t" + data[126:],
+            "wrong shape": data[:curve] + struct.pack("<I", 32) + data[curve + 4:],
+            "corrupt curve": data[:curve + 16] + b"!" + data[curve + 17:],
+            "corrupt grain": data[:grain + 16] + b"!" + data[grain + 17:],
+            "missing grain": resized(data[:grain]),
+            "truncated": resized(data[:-1]),
+            "trailing file": resized(data + b"x"),
+            "trailing compressed stream": resized(extra),
+        }
+        for case, raw in variants.items():
+            with self.subTest(case=case):
+                self.assertNotEqual(raw, data)
+                pack.write_bytes(raw)
+                self.assertEqual(self.midpoint(), fallback)
 
     def test_subpixel_discs_bypass_only_the_highlights(self):
         image = np.zeros((72, 72, 4), np.uint8)
