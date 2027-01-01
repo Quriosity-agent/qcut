@@ -7,6 +7,7 @@
 #include "ae-gaussian.hpp"
 #include "ae-composition-clock.hpp"
 #include "ae-composition-graph.hpp"
+#include "ae-shutter-projection.hpp"
 #include "sampling-rgba8.hpp"
 #include <cstring>
 
@@ -131,6 +132,33 @@ class Composition {
     });
   }
 
+#ifdef QCUT_METAL_AE_MOTION
+  bool projectOverlay(const MediaLayer& layer, const Sampler& texture, Pixels data,
+                      Output out, double time) const {
+    const auto& motion = layer.motion;
+    const double aspect = double(image_.width) / image_.height;
+    const double distance = aspect / std::tan(39.6 * std::numbers::pi / 360);
+    const float fovy = std::atan(1 / distance) * 360 / std::numbers::pi;
+    const float angle = fovy * std::numbers::pi / 360;
+    ShutterProjection camera;
+    camera.projection = inversePanelProjection(std::cos(angle) / std::sin(angle), float(aspect));
+    camera.twoSided = 1;
+    camera.taps = 1;
+    const float width = motion ? motion->width : 1, height = motion ? motion->height : 1;
+    const float scale = motion ? motion->scale.at(time) : 1;
+    const float half = motion ? motion->angle.at(time) * std::numbers::pi / 360 : 0;
+    const float z = std::sin(half), cosine = 1 - 2 * z * z, sine = 2 * z * std::cos(half);
+    // Parent translation rounds in the 1080-unit design square before projection.
+    const float x = motion ? (motion->panX.at(time) + .5) * 1080 : 540;
+    const float y = motion ? (motion->panY.at(time) + .5) * 1080 : 540;
+    auto& frame = camera.frames.front();
+    frame.right = {scale * cosine * width * float(aspect), -scale * sine * width * float(aspect), 0, 0};
+    frame.up = {scale * sine * height, scale * cosine * height, 0, 0};
+    frame.center = {float((x / 540. - 1) * aspect), float(1 - y / 540.), -float(distance), 1};
+    return camera.metal(texture, data, image_, out, out);
+  }
+#endif
+
   void draw(const MediaLayer& layer, Pixels a, Pixels b, Output out, double time, const MediaGroup& group) {
     const bool isolated = group.base == "clear" && group.layers.size() == 1;
     const float opacity = layer.opacity(time);
@@ -204,6 +232,10 @@ class Composition {
       if (layer.crop == "split") checkMedia(size->width % 2 == 0);
       data = fetch(layer, time);
     }
+#ifdef QCUT_METAL_AE_MOTION
+    if (!isolated && opacity == 1 && layer.cameraOverlay(time) &&
+        projectOverlay(layer, *size, data, out, time)) return;
+#endif
     const LayerMapping mapping(layer, image_, *size, time);
     const bool clip = layer.crop == "fit" || layer.crop == "fit-adaptive" || layer.crop == "cover-clip" || layer.motion.has_value();
     // A projected video can sample RGB under zero alpha next to a covered texel.
