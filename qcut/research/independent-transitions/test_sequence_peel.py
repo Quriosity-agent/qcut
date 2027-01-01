@@ -8,7 +8,8 @@ from test_ae_media import A, B, MediaFixture, np
 
 @unittest.skipIf(np is None, "Requires NumPy and Pillow")
 class PeelTests(MediaFixture):
-    def mesh(self, *, mask=255, mask_region=None, width=1080, reverse=False, invalid=False):
+    def mesh(self, *, mask=255, mask_region=None, width=1080, reverse=False, invalid=False,
+             tangent=None, normal_width=1024):
         from PIL import Image
 
         self.recipe = dict(id="seq-unit", mode="peel", frames=83,
@@ -20,9 +21,19 @@ class PeelTests(MediaFixture):
             image.paste(255, mask_region)
         image.save(folder / "shadowMask.png")
 
+        if tangent is not None:
+            texture = self.resource.parent / "effects/LumiVAT/texture"
+            texture.mkdir(parents=True, exist_ok=True)
+            normal = Image.new("RGB", (normal_width, 1024), (128, 128, 255))
+            normal.paste((128, 255, 128), (0, 512, normal_width, 1024))
+            normal.save(texture / "Fabric_006_NORM.jpg")
+
         def poses():
-            vertices = np.zeros((3178, 3, 8), dtype="<f4")
-            vertices[..., 6:] = .5
+            vertices = np.zeros((3178, 3, 8 if tangent is None else 11), dtype="<f4")
+            vertices[..., 6:8] = .5
+            if tangent is not None:
+                vertices[..., 7] = .25
+                vertices[..., 8:] = tangent
             triangle = np.array([(-.18, -.25), (.18, -.25), (0, .22)])
             for index in range(83):
                 vertices[:2, :, :3] = 0
@@ -37,7 +48,7 @@ class PeelTests(MediaFixture):
                 if index == 62:
                     vertices[0, :, :2] = triangle
                     vertices[0, 2, 2] = .7
-                yield vertices.view(np.uint8).reshape(3178, 24, 4)
+                yield vertices.view(np.uint8).reshape(3178, -1, 4)
 
         with patch("import_ae_peel.peel_frames", return_value=poses()):
             self.build(replace=True)
@@ -93,6 +104,21 @@ class PeelTests(MediaFixture):
         np.testing.assert_array_equal(cropped, expected)
         self.assertLess(cropped[85, 80, 2], cropped[85, 79, 2])
         self.assertLess(cropped[85, 80, 2], cropped[86, 80, 2])
+
+    def test_fabric_uses_interpolated_basis_and_flipped_atlas_v(self):
+        self.mesh(tangent=(1, 0, 0))
+        forward = self.pixels()
+        self.mesh(tangent=(-1, 0, 0))
+        reversed_basis = self.pixels()
+        for index in (4, 6):
+            self.assertGreater(int(forward[index, 45, 80, 1]) - int(reversed_basis[index, 45, 80, 1]), 8)
+        np.testing.assert_array_equal(forward[..., 3], reversed_basis[..., 3])
+
+    def test_reject_incomplete_fabric_basis_and_texture(self):
+        self.mesh(tangent=(0, 0, 1))
+        self.probe_failure("seq-unit")
+        with self.assertRaisesRegex(ValueError, "normal texture dimensions"):
+            self.mesh(tangent=(1, 0, 0), normal_width=1000)
 
     def test_reject_bad_normals_and_shadow_dimensions(self):
         self.mesh(invalid=True)
