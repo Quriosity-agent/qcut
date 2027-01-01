@@ -86,6 +86,20 @@ class PrintTests(MediaFixture):
             np.testing.assert_array_equal(clipped[height // 2, width // 2], B)
             self.assertFalse(np.array_equal(clipped[0, 0], B))
 
+    def test_print_projection_returns_rows_in_canvas_order(self):
+        self.recipe["graph"] = [
+            dict(id="ink", op="print-dots", inputs=["A"], frequency=3),
+            dict(id="card", op="window", inputs=["ink", "B"], mirror=True,
+                 pose=dict(width=1, height=1)),
+            dict(id="grain", op="print-grain", inputs=["card"], amount=0),
+        ]
+        self.build()
+        for height, width in ((11, 17), (17, 11)):
+            y, x = np.indices((height, width), dtype=np.uint8)
+            source = np.stack((13 * x, 11 * y, x + y, np.full_like(y, 255)), axis=-1)
+            output = self.render_frames(source, source, n=3)[1]
+            np.testing.assert_array_equal(output, source)
+
     def test_half_width_uses_output_dimensions_at_both_aspects(self):
         tile = np.full((3, 3, 4), 255, np.uint8)
         for w, h in ((16, 8), (8, 16)):
