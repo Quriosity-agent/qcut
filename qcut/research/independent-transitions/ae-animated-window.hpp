@@ -89,6 +89,7 @@ struct AnimatedWindow {
   std::optional<Track<2>> parentPath;
   float parentX = .5f, parentY = .5f;
   bool bridgeAtStop = false, localPadding = false, halfOpen = false;
+  bool softKey = false;
   float anchorX = .5f, anchorY = .5f;
   bool inner = false, mirror = false, portraitCard = false;
 
@@ -218,6 +219,7 @@ struct AnimatedWindow {
     pose.localPadding = localPadding || portraitCard;
     if (portraitCard) pose.horizontalFov = 39.6;
     pose.halfOpen = halfOpen;
+    pose.softKey = softKey && !backing;
     if (path) {
       const auto position = path->at(t).value();
       // Parent translation and the child path share one rasterization.
