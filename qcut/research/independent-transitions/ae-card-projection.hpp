@@ -39,6 +39,13 @@ class CardProjection {
     }
   }
 
+  // CPU intersection uses screen-down Y and positive depth. The camera looks down -Z.
+  void cameraAxes(float width, float height, std::array<float, 4>& right,
+                  std::array<float, 4>& up) const {
+    right = {rightX_ * width, -rightY_ * width, -rightZ_ * width, 0};
+    up = {-downX_ * height, downY_ * height, downZ_ * height, 0};
+  }
+
   // x,y are offsets from the optical center. dx,dy are offsets from the card pivot.
   bool intersect(float x, float y, float dx, float dy, float& px, float& py) const {
     const float u = x / focal_, v = y / focal_;
