@@ -85,7 +85,7 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
     src = scratch;
   }
 #ifdef QCUT_METAL_AE_WINDOW
-  if (pose.horizontalFov > 0 && !projected && !pose.mirror) {
+  if (pose.horizontalFov > 0 && !projected && (!pose.mirror || pose.parentCamera)) {
     const float aspect = w / h;
     const double distance = (double(size.width) / size.height) /
                             std::tan(pose.horizontalFov * std::numbers::pi / 360);
@@ -100,14 +100,20 @@ inline void renderWindow(const Sampler& size, Pixels src, Output dst,
       const float angle = fovy * std::numbers::pi / 360;
       focal = std::cos(angle) / std::sin(angle);
       const auto& camera = *pose.parentCamera;
-      panel.view[0] = camera.width * aspect;
-      panel.view[5] = camera.height;
+      // Retain the half-angle quaternion rounding before applying the clip aspect.
+      const float half = pose.degrees * std::numbers::pi / 360;
+      const float z = std::sin(half), cosine = 1 - 2 * z * z, sine = 2 * z * std::cos(half);
+      panel.view[0] = camera.width * cosine * aspect;
+      panel.view[1] = -camera.width * sine * aspect;
+      panel.view[4] = camera.height * sine;
+      panel.view[5] = camera.height * cosine;
       panel.view[12] = camera.x;
       panel.view[13] = camera.y;
     }
     panel.projection = inversePanelProjection(focal, aspect);
     panel.overlay = panel.full = 1;
     panel.localPadding = pose.localPadding;
+    panel.mirror = pose.mirror;
     // Project the pre-masked surface before compositing it over the existing wall.
     PanelRenderer renderer;
     std::vector<std::uint8_t> card(src.size());
