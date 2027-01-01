@@ -1,3 +1,4 @@
+import { readCameraLayout } from "../../../../../electron/native-pipeline/transitions/camera-layout";
 import { generateUUID } from "@/lib/utils";
 import { getTimelineElementDuration } from "@/lib/timeline";
 import { resolveVideoTransitionPair } from "@/lib/transitions/video-transition-eligibility";
@@ -69,6 +70,7 @@ export function createTransitionOps(
 			presetId,
 			engine = "qcut",
 			packageHash,
+			cameraLayout,
 			type,
 			duration,
 			direction,
@@ -119,6 +121,12 @@ export function createTransitionOps(
 			});
 			if (nextDuration === null) return null;
 
+			if (cameraLayout !== undefined && engine !== "jianying-local")
+				return null;
+			const replay =
+				cameraLayout === undefined
+					? undefined
+					: readCameraLayout({ presetId, packageHash, cameraLayout });
 			const id = existing?.id ?? generateUUID();
 			const transition: ClipTransition = {
 				id,
@@ -127,6 +135,7 @@ export function createTransitionOps(
 				presetId,
 				engine,
 				packageHash: engine === "jianying-local" ? packageHash : undefined,
+				...(replay ? { cameraLayout: replay } : {}),
 				type,
 				duration: nextDuration,
 				direction,
@@ -214,6 +223,10 @@ export function createTransitionOps(
 				maxDuration,
 			});
 			if (nextDuration === null) return;
+			const samePackage =
+				engine === existing.engine &&
+				packageHash === existing.packageHash &&
+				(updates.presetId ?? existing.presetId) === existing.presetId;
 
 			get().pushHistory();
 			deps.updateTracksAndSave(
@@ -226,6 +239,7 @@ export function createTransitionOps(
 										? {
 												...transition,
 												...updates,
+												...(samePackage ? {} : { cameraLayout: undefined }),
 												engine,
 												packageHash,
 												duration: nextDuration,
