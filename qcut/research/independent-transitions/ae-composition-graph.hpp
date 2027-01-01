@@ -768,13 +768,18 @@ class CompositionGraph {
           return result;
         });
       } else if (node.op == "luma-cut") {
-        const float threshold = node.amount.at(local);
+        const float threshold = node.amount.at(local) / 255;
         parallelPass(image, target, [&](float, float, std::size_t i) {
           auto c = readColor(back, i);
           if (!c[3]) return Color{};
-          for (int k = 0; k < 3; ++k) c[k] *= 255 / c[3];
-          const float brightness = .3f * c[0] + (150.f * c[1] + 28.5f * c[2]) / 255;
-          return brightness > threshold && brightness <= 255 ? Color{} : c;
+          const float r = c[0] / c[3], g = c[1] / c[3], b = c[2] / c[3];
+          const float luma = .3f * r + (150.f / 255) * g + (28.5f / 255) * b;
+          // Even at zero softness the extraction ramp spans 1e-5 in normalized light.
+          const auto ramp = [luma](float edge) {
+            return std::clamp((luma - edge) / 1e-5f, 0.f, 1.f);
+          };
+          const float keep = 1 - ramp(threshold) * (1 - ramp(1));
+          return Color{255 * r * keep, 255 * g * keep, 255 * b * keep, c[3] * keep};
         });
       } else if (node.op == "unsharp") {
         std::copy(back.begin(), back.end(), target.begin());
