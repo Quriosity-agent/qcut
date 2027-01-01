@@ -33,6 +33,29 @@ PROBE = r"""
     note.render(a, b, out, .525);
     assert(out == saved);
   }
+
+  constexpr int width = 256, height = 144;
+  StickyNote note(width, height);
+  Frame a(4 * width * height), b(a.size()), out(a.size());
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      int i = (y * width + x) * 4;
+      a[i] = b[i] = (13 * x + 3 * y) % 256;
+      a[i+1] = b[i+1] = y * 255 / height;
+      a[i+2] = a[i+3] = b[i+3] = 255;
+      b[i+2] = x * 255 / width;
+    }
+  }
+
+  // Native samples on a striped ramp isolate the two paper edges and post-cut optics.
+  auto verify = [&](int frame, int x, int y, Color expected) {
+    note.render(a, b, out, frame / 26.);
+    for (int k = 0; k < 4; ++k)
+      assert(std::abs(out[4 * (y * width + x) + k] - expected[k]) <= 3);
+  };
+  verify(9, 127, 117, {42, 155, 255, 255});
+  verify(14, 177, 122, {202, 160, 253, 255});
+  verify(19, 47, 49, {156, 94, 64, 255});
 """
 
 
