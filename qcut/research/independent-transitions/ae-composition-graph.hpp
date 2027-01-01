@@ -169,6 +169,17 @@ class CompositionGraph {
   ChannelGlow channelGlow_;
   SpectralGlow spectral_;
 
+  // A transformed image and its normal over are one render pass. Referencing the
+  // original group elsewhere still requires an independently quantized surface.
+  static bool canDrawOver(const Node& plate, const Node& mix) {
+    return plate.op == "layers" && plate.group.base == "clear" &&
+           plate.group.layers.size() == 1 && plate.group.layers.front().frameOverlay() &&
+           plate.start <= mix.start && plate.stop >= mix.stop &&
+           plate.origin == mix.origin && plate.rate == mix.rate &&
+           mix.blend == BlendMode::Normal && mix.mode == "none" &&
+           !mix.amount.animated() && mix.amount.value(0) == 1;
+  }
+
   static void expose(const Sampler& image, const Sampler& size, Pixels back, Output target,
                      float amount, bool clip) {
     const float gain = std::exp2(amount / 2.2f);
@@ -212,6 +223,7 @@ class CompositionGraph {
             std::span<bool> used) {
     checkMedia(count > 0 && count <= 24);
     Graph graph;
+    std::optional<Graph> fused;
     auto output = Graph::a;
     // The original seven-node calendar pack omitted the incoming glow before the crossfade.
     struct Stage { std::string_view op; std::size_t back, front; };
@@ -230,7 +242,7 @@ class CompositionGraph {
       archive.record(node.op, a.index, b.index, matte, node.start, node.stop, node.origin, node.rate);
       checkMedia(matte >= -1 && node.start >= 0 && node.stop >= node.start && node.stop <= 60 &&
                  std::abs(node.origin) <= 60 && std::abs(node.rate) <= 32);
-      bool masked = false;
+      bool masked = false, direct = false;
       if (node.op == "layers") {
         int n;
         auto& base = node.group.base;
@@ -429,6 +441,13 @@ class CompositionGraph {
         node.alpha = node.mode.ends_with("alpha");
         node.invert = node.mode.starts_with("inverse-");
         node.amount.read(archive, 0, 1);
+        if (b.index >= 2 && b.index - 2 < std::size_t(i) && canDrawOver(nodes_[b.index - 2], node)) {
+          node.group = nodes_[b.index - 2].group;
+          node.group.base = "A";
+          node.op = "layers";
+          direct = true;
+          if (!fused) fused = graph;
+        }
       } else if (node.op == "flicker") {
         checkMedia(a.index == b.index);
         node.flicker.emplace().read(archive);
@@ -589,7 +608,12 @@ class CompositionGraph {
                          node.rate == 1 && node.blend == BlendMode::Normal;
       }
       const Operation op{nodes_.size() - 1, masked};
-      output = matte < 0 ? graph.add(op, a, b) : graph.addMasked(op, a, b, {std::size_t(matte)});
+      const auto append = [&](Graph& target, Graph::Image front) {
+        return matte < 0 ? target.add(op, a, front)
+                         : target.addMasked(op, a, front, {std::size_t(matte)});
+      };
+      output = append(graph, b);
+      if (fused) append(*fused, direct ? a : b);
     }
     if (legacyCalendar && layers == 6 && nodes_[0].group.base == "white" &&
         nodes_[3].group.base == "clear" && nodes_[4].group.base == "clear") {
@@ -600,6 +624,8 @@ class CompositionGraph {
     }
     plan_ = graph.compile(output);
     checkMedia(plan_->steps().size() == nodes_.size());
+    // Validate all original dependencies before pruning redundant plate draws.
+    if (fused) plan_ = fused->compile(output);
   }
 
 #ifdef QCUT_METAL_SLIDE_CHAIN
