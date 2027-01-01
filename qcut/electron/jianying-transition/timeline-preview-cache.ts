@@ -236,6 +236,20 @@ async function createTimelinePreviewSource({
 	}
 }
 
+function previewCamera({
+	request,
+}: {
+	request: JianyingTimelinePreviewRequest;
+}) {
+	const preset = resolveIndependentTimelinePreset(request);
+	const bound = bindTimelineCamera({
+		preset,
+		settings: request,
+		frames: Math.round(request.duration * request.fps),
+	});
+	return { preset, bound };
+}
+
 async function buildCacheKey({
 	request,
 	inputAIdentity,
@@ -245,8 +259,7 @@ async function buildCacheKey({
 	inputAIdentity: SourceIdentity;
 	inputBIdentity: SourceIdentity;
 }): Promise<string> {
-	const preset = resolveIndependentTimelinePreset(request);
-	const bound = bindTimelineCamera({ preset, settings: request });
+	const { preset, bound } = previewCamera({ request });
 	return createHash("sha256")
 		.update(
 			JSON.stringify({
@@ -281,10 +294,7 @@ async function renderTimelinePreviewArtifact({
 	}
 	// CLI-applied cuts can prefetch before any catalog card creates the cache.
 	await fs.promises.mkdir(path.dirname(outputPath), { recursive: true });
-	const preset = bindTimelineCamera({
-		preset: resolveIndependentTimelinePreset(request),
-		settings: request,
-	});
+	const { bound: preset } = previewCamera({ request });
 	const partialPath = `${outputPath}.partial.mp4`;
 	const { width, height, fps } = request;
 	const frames = Math.round(request.duration * fps);
