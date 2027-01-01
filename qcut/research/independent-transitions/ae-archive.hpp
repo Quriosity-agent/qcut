@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "ae-warp-uv.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -84,7 +85,7 @@ class MediaArchive {
       const auto graph = bundle / file;
       if (std::filesystem::exists(std::filesystem::symlink_status(graph))) {
         open(id, graph);
-        if (id == "ae-fusion-iris") preferShadowMaps(file);
+        if (id == "ae-fusion-iris" || supportsWarpUV()) preferExtendedGraph(file);
         return;
       }
     }
@@ -121,8 +122,8 @@ class MediaArchive {
     return std::string_view(bytes.data(), bytes.size()) == header + "\n";
   }
 
-  // Only the two optional shadow maps may extend the bundled graph.
-  void preferShadowMaps(const std::string& file) {
+  // A local extension must share the entire bundled graph prefix.
+  void preferExtendedGraph(const std::string& file) {
     try {
       MediaArchive local;
       local.open(preset_, homeMedia(file));
@@ -134,11 +135,15 @@ class MediaArchive {
       file_.seekg(128);
       if (prefix != graph) return;
 
-      for (const Sampler size : {Sampler{64, 1}, Sampler{256, 256}}) {
-        auto map = local.readTexture();
-        checkMedia(map.frames.size() == 1 && map.size.width == size.width &&
-                   map.size.height == size.height);
-        local.fetch(map, 0, true);
+      if (supportsWarpUV()) {
+        local.readWarpUV();
+      } else {
+        for (const Sampler size : {Sampler{64, 1}, Sampler{256, 256}}) {
+          auto map = local.readTexture();
+          checkMedia(map.frames.size() == 1 && map.size.width == size.width &&
+                     map.size.height == size.height);
+          local.fetch(map, 0, true);
+        }
       }
       local.finishIndex();
       local.file_.seekg(128);
@@ -154,6 +159,18 @@ class MediaArchive {
  public:
   std::string_view preset() const { return preset_; }
   std::string_view version() const { return version_; }
+
+  bool supportsWarpUV() const {
+    return (preset_ == "ae-wave-blur" && version_ == "5fccfea14ae04ad513185fa97ba181c3") ||
+           (preset_ == "ae-swipe-open" && version_ == "10dba108ec7358e5da62b4983cbb6ead");
+  }
+
+  WarpUV readWarpUV() {
+    auto texture = readTexture();
+    checkMedia(texture.frames.size() == 1 && texture.size.width == WarpUV::width &&
+               texture.size.height == WarpUV::height);
+    return WarpUV(fetch(texture, 0, true));
+  }
 
   Texture readTexture() {
     const auto width = readUint(), height = readUint(), count = readUint();
