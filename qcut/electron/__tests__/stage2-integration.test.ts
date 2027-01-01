@@ -314,7 +314,7 @@ describe.skipIf(!HAS_TEST_VIDEO)(
 						TEST_VIDEO,
 						"-filter:v",
 						"select='gt(scene,0.3)',showinfo",
-						"-vsync",
+						"-fps_mode",
 						"vfr",
 						"-f",
 						"null",
