@@ -1,8 +1,10 @@
 #pragma once
 
 #include "ae-layers.hpp"
+#include "ae-raster.hpp"
 #include "ae-transform.hpp"
 #include "sampling-rgba8.hpp"
+#include <optional>
 
 namespace qcut::transitions::ae {
 
@@ -57,7 +59,7 @@ struct Turbulence {
     std::vector<Cell> cells;
 
     Axis(int length, float extent, float pitch, int octave, bool vertical, float aspect,
-         float offset = 0, bool foldFrequency = false) {
+         float offset = 0, const RasterGrid* raster = nullptr) {
       // Recover the integer plane width before folding the two reciprocals.
       // Multiplying by inverse aspect instead moves the high octaves at HD sizes.
       const float width = std::round(length / aspect);
@@ -65,12 +67,22 @@ struct Turbulence {
       const float scale = vertical ? width * (100 * ((1.f / length) * rate)) : 100 * rate;
       // In the dust field the final octave scale and lattice frequency multiply
       // before the coordinate. Rounding that product later moves packed byte carries.
-      const bool fold = foldFrequency && octave > 0;
+      const bool fold = raster && octave > 0;
       const float frequency = extent * .01f;
       const int steps = fold ? octave - 1 : octave;
+      const auto position = [&](int i) {
+        if (!raster) {
+          const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
+          return std::fma(uv - offset, 1 / pitch, -10.f);
+        }
+        // A bottom-up pass centers the corrected aspect before zoom. An ULP
+        // at the first octave can carry the packed low byte into the high byte.
+        const float uv = vertical ? raster->rows.at(length - 1 - i)[0] : raster->columns.at(i)[0];
+        const float centered = std::fma(uv - offset, aspect, -.5f) + .5f;
+        return std::fma(centered, (1 / pitch) / aspect, -10.f);
+      };
       for (int i = 0; i < length; ++i) {
-        const float uv = vertical ? 1 - (length - i - .5f) / length : (i + .5f) / length;
-        float p = std::fma(uv - offset, 1 / pitch, -10);
+        float p = position(i);
         for (int k = 0; k < steps; ++k) {
           const float centered = std::fma(p, aspect, -.5f);
           p = (centered + .5f) * scale;
@@ -94,11 +106,11 @@ struct Turbulence {
     std::vector<std::array<Pair, 2>> field;
 
     Octave(const Sampler& plane, float pitch, float evolution, int level, float gain,
-           Gradient sampleGradient = gradient, float offsetY = 0, bool foldFrequency = false)
+           Gradient sampleGradient = gradient, float offsetY = 0, const RasterGrid* raster = nullptr)
         : x(plane.width, 720.f * plane.width / std::min(plane.width, plane.height), pitch,
-            level, false, 1, 0, foldFrequency),
+            level, false, 1, 0, raster),
           y(plane.height, 720.f * plane.height / std::min(plane.width, plane.height), pitch,
-            level, true, float(plane.height) / plane.width, offsetY, foldFrequency),
+            level, true, float(plane.height) / plane.width, offsetY, raster),
           weight(gain) {
       field.resize(x.coordinates.size() * y.coordinates.size());
       auto fill = [&](std::size_t row) {
@@ -146,11 +158,14 @@ struct Turbulence {
     const float levels = std::clamp(complexity, 1.f, 10.f);
     std::vector<Octave> octaves;
     const bool unit = accumulation == Accumulation::Unit;
+    std::optional<RasterGrid> raster;
+    if (foldFrequency) raster.emplace(plane);
     float norm = 0, weight = 1;
     for (int i = 0; i < levels; ++i) {
       const float gain = std::min(1.f, levels - i) * (unit ? weight : std::pow(.6f, float(i)));
       weight *= .6f;
-      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY, foldFrequency);
+      octaves.emplace_back(plane, pitch, evolution, i, gain, sampleGradient, offsetY,
+                           raster ? &*raster : nullptr);
       norm += gain;
     }
     const float reciprocal = 1 / norm;
