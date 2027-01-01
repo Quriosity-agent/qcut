@@ -218,23 +218,47 @@ class GoldDust {
       const float v = .5f + (y / image.height - .5f) * 135 / 136;
       const auto plate = projected_.empty() ? sequence::sample(atlas.size, atlas.pixels, u, v)
                                             : Color{255 * projected_[i / 4], 0, 0, 255};
+      if (a[i + 3] == 255 && plate[3] == 255) {
+        // Blend in normalized light before quantizing the displacement.
+        const float back = base / 255, front = plate[0] / 255;
+        const float lit = back <= .5f ? 2 * back * front : 1 - 2 * (1 - back) * (1 - front);
+        return Color{255 * rgba8::mix(back, lit, strength), 0, 0, 255};
+      }
       return ae::composite({base, 0, 0, float(a[i + 3])}, plate, strength, ae::BlendMode::Overlay);
     });
   }
 
   void particles(const Sampler& image, Pixels a, Output out, double t, bool bright) {
-    const float cutoff = value(bright ? black : white, t);
+    const float low = bright ? value(black, t) / 255 : 0;
+    const float high = bright ? 1 : value(white, t) / 255;
     const float y0 = value(bright ? brightY : darkY, t) / 1080;
     const float scale = value(bright ? brightScale : darkScale, t) / 100;
     const float alpha = bright ? 1 : value(fade, t) / 100;
+    // Axis-aligned form of the two expanded shutter triangles. A tiny shift
+    // here can decide coverage of a whole row before the particle scatter.
+    constexpr float seam = 1e-5f;
+    const float inverseHeight = 1.f / image.height;
+    const float invX = 1 / (float(image.width) / image.height + seam / 20);
+    const float invY = 1 / (scale + seam / 20);
+    const float diagonal = (invX + invY) * (seam / 4);
     ae::parallelPass(image, layer_, [&](float x, float y, std::size_t i) {
-      const float v = .5f + (y / image.height - y0) / scale;
-      if (v < 0 || v > 1) return Color{};
+      const float dx = (x - .5f * image.width) * inverseHeight;
+      const float dy = y * inverseHeight - y0;
+      const float bias = dx * invX - dy * invY <= diagonal ? seam / 4 : -seam / 4;
+      const float u = .5f + (dx - bias) * invX;
+      const float v = .5f + (dy + bias) * invY;
+      if (v < 0 || v > 1 || u < 0 || u > 1) return Color{};
       auto c = readColor(a, i);
-      const float luma = (.3f * c[0] + .588235f * c[1] + .111765f * c[2]) * 255 / std::max(1.f, c[3]);
-      if (luma > 255.00255f || luma <= 0 || bright != (luma > cutoff)) return Color{};
-      const float mask = sequence::sampleXY(image, a, x, v * image.height)[3] / 255;
-      for (int k = 0; k < 3; ++k) c[k] = std::min(255.f, c[k] * 255 / std::max(1.f, c[3]));
+      const float invAlpha = 1 / std::max(.0255f, c[3]);
+      const float luma = .3f * (c[0] * invAlpha) + (150.f / 255) * (c[1] * invAlpha) +
+                         (28.5f / 255) * (c[2] * invAlpha);
+      // Even the hardest luma key has a normalized 1e-5 transition on both edges.
+      const auto edge = [&](float field) { return std::clamp((luma - field) * 1e5f, 0.f, 1.f); };
+      const float key = edge(low) * (1 - edge(high));
+      if (key <= 0) return Color{};
+      const float mask = sequence::sample(image, a, u, v)[3] / 255;
+      for (int k = 0; k < 3; ++k) c[k] = std::min(255.f, c[k] * invAlpha * key * 255);
+      c[3] *= key;
       for (float& channel : c) channel *= alpha * mask;
       return c;
     });
