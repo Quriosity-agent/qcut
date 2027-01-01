@@ -326,7 +326,7 @@ fragment float4 panFrame(Varying pixel [[stage_in]], texture2d<float> image [[te
 
 struct MotionGPU : Compute {
   id<MTLRenderPipelineState> pipeline, radial;
-  id<MTLRenderPipelineState> tilt, projected;
+  id<MTLRenderPipelineState> tilt, projected, overlay;
   id<MTLRenderPipelineState> pan;
   id<MTLRenderPipelineState> slide;
   id<MTLRenderPipelineState> zoom;
@@ -341,7 +341,9 @@ struct MotionGPU : Compute {
   MotionGPU() : Compute(withBlur(withProjectedShutter(motionSource))), pipeline(raster(@"fullFrame", @"blurFrame")),
                 radial(raster(@"grainFrame", @"blurFrame")),
                 tilt(raster(@"fullFrame", @"tiltFrame")),
-                projected(raster(@"grainFrame", @"shutterFrame")), pan(raster(@"fullFrame", @"panFrame")),
+                projected(raster(@"grainFrame", @"shutterFrame")),
+                overlay(raster(@"fullFrame", @"projectedOverlay")),
+                pan(raster(@"fullFrame", @"panFrame")),
                 slide(raster(@"fullFrame", @"splitSlideFrame")),
                 zoom(raster(@"fullFrame", @"centeredZoomFrame")),
                 stretch(raster(@"fullFrame", @"stretchFrame")),
@@ -520,23 +522,38 @@ bool ShutterProjection::metalRed(const Sampler& plate, Pixels src, const Sampler
   return motionPass<ShutterProjection>(image, src, out, *this, &MotionGPU::red, nullptr, &plate);
 }
 
+static bool projectFrame(const ShutterProjection& camera, const Sampler& image, Pixels src,
+                         const Sampler& reduced, Output out, Pixels background, bool bottomUp) {
+  static_assert(sizeof(ShutterProjection) == 368);
+  if (src.size() != image.width * image.height * 4 || out.size() != reduced.width * reduced.height * 4 ||
+      (!background.empty() && background.size() != out.size()) || camera.taps < 1 || camera.taps > 64)
+    return false;
+  if (!bottomUp && camera.taps == 1 && camera.twoSided && !camera.border && !background.empty()) {
+    // Match the uploaded plate's orientation before interpolation. Reflecting v
+    // in the shader changes the filtering weights on narrow paper edges.
+    std::vector<std::uint8_t> plate(src.size());
+    const auto stride = image.width * 4;
+    for (std::size_t y = 0; y < image.height; ++y)
+      std::copy_n(src.data() + y * stride, stride, plate.data() + (image.height - 1 - y) * stride);
+    return motionPass<ShutterProjection>(reduced, plate, out, camera, &MotionGPU::overlay, nullptr,
+                                         &image, background);
+  }
+  auto params = camera;
+  params.composite = !background.empty();
+  if (!motionPass<ShutterProjection>(reduced, src, out, params, &MotionGPU::projected, nullptr,
+                                     &image, background)) return false;
+  if (!bottomUp) invertRows(out, reduced.width * 4, reduced.height);
+  return true;
+}
+
 bool ShutterProjection::metal(const Sampler& image, Pixels src, const Sampler& reduced, Output out,
                               Pixels background) const {
-  if (!metalBottomUp(image, src, reduced, out, background)) return false;
-  invertRows(out, reduced.width * 4, reduced.height);
-  return true;
+  return projectFrame(*this, image, src, reduced, out, background, false);
 }
 
 bool ShutterProjection::metalBottomUp(const Sampler& image, Pixels src, const Sampler& reduced,
                                       Output out, Pixels background) const {
-  static_assert(sizeof(ShutterProjection) == 368);
-  if (src.size() != image.width * image.height * 4 || out.size() != reduced.width * reduced.height * 4 ||
-      (!background.empty() && background.size() != out.size()) || taps < 1 || taps > 64)
-    return false;
-  auto params = *this;
-  params.composite = !background.empty();
-  return motionPass<ShutterProjection>(reduced, src, out, params, &MotionGPU::projected, nullptr,
-                                       &image, background);
+  return projectFrame(*this, image, src, reduced, out, background, true);
 }
 
 bool TiltShutter::metal(const Sampler& image, Pixels src, Output out,
