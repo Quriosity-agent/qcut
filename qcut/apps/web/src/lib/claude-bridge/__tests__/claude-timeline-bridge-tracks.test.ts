@@ -53,8 +53,10 @@ function mediaElement({
  */
 function makeTransitionStore({
 	secondClipStart = 5,
+	fps = 30,
 }: {
 	secondClipStart?: number;
+	fps?: number;
 } = {}) {
 	const track: TimelineTrack = {
 		id: "track-1",
@@ -90,12 +92,15 @@ function makeTransitionStore({
 				: (partial as object)
 		);
 	};
-	const deps = {
+	const deps: OperationDeps = {
+		getProjectFps: () => fps,
+		autoSaveTimeline: vi.fn(),
+		updateTracks: vi.fn(),
 		updateTracksAndSave: vi.fn((tracks: TimelineTrack[]) => {
 			state._tracks = tracks;
 			state.tracks = tracks;
 		}),
-	} as unknown as OperationDeps;
+	};
 	const ops = createTransitionOps(get, set as never, deps) as unknown as Pick<
 		TimelineStore,
 		"addTransition"
@@ -202,18 +207,20 @@ describe("Claude track bridge transitions", () => {
 		}
 	});
 
-	it("forwards a recorded camera through timeline apply", () => {
-		const preset = INDEPENDENT_TRANSITIONS.find(
-			({ id }) => id === "camera-screen-spin"
-		);
-		if (!preset) throw new Error("Missing scatter preset");
-		const { state, store } = makeTransitionStore();
+	function applyRecording({
+		id,
+		fps,
+		cameraLayout,
+	}: {
+		id: string;
+		fps: number;
+		cameraLayout: NonNullable<ClipTransition["cameraLayout"]>;
+	}) {
+		const preset = INDEPENDENT_TRANSITIONS.find((entry) => entry.id === id);
+		if (!preset) throw new Error(`Missing camera preset ${id}`);
+		const { state, store } = makeTransitionStore({ fps });
 		storeMocks.getState.mockReturnValue(store);
 		const { trackHandler, sendResponse } = setupHandler();
-		const cameraLayout = {
-			layoutDraws: Array.from({ length: 96 }, (_, i) => i / 96),
-			tweenClock: "1:1",
-		};
 		trackHandler(
 			addTransitionRequest({
 				transition: {
@@ -225,10 +232,44 @@ describe("Claude track bridge transitions", () => {
 				},
 			})
 		);
-		expect(sendResponse.mock.calls.at(-1)?.[1]).toMatchObject({
-			success: true,
+		return { response: sendResponse.mock.calls.at(-1)?.[1], state };
+	}
+
+	it("forwards a recorded camera through timeline apply", () => {
+		const cameraLayout = {
+			layoutDraws: Array.from({ length: 96 }, (_, i) => i / 96),
+			tweenClock: "1:1",
+		};
+		const { state, response } = applyRecording({
+			id: "camera-screen-spin",
+			fps: 30,
+			cameraLayout,
 		});
+		expect(response).toMatchObject({ success: true });
 		expect(state.tracks[0].transitions?.[0]).toMatchObject({ cameraLayout });
+	});
+
+	const flashRecording = {
+		id: "camera-flash-fall",
+		cameraLayout: { layoutDraws: Array.from({ length: 46 }, (_, i) => i / 46) },
+	};
+
+	it("applies a one-second 24 fps recording at the project rate", () => {
+		const { state, response } = applyRecording({ ...flashRecording, fps: 24 });
+		expect(response).toMatchObject({ success: true });
+		expect(state.tracks[0].transitions?.[0]).toMatchObject({
+			cameraLayout: flashRecording.cameraLayout,
+		});
+	});
+
+	it("rejects a 24 fps recording at 30 fps before mutating the timeline", () => {
+		const { state, response } = applyRecording({ ...flashRecording, fps: 30 });
+		expect(response).toMatchObject({
+			success: false,
+			error: expect.stringContaining("expected 58, got 46"),
+		});
+		expect(state.tracks[0].transitions).toHaveLength(0);
+		expect(state.pushHistory).not.toHaveBeenCalled();
 	});
 
 	it("persists engine and packageHash for jianying-local transitions", () => {
