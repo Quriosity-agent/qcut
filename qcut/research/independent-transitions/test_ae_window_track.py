@@ -284,7 +284,7 @@ void anchoredStrip(bool known) {
   line(data, {1});
   line(data, {0, 1, .6, 0, .3, 1, .5, .5, .5, .5, -.5, .5, -.5, .5});
   line(data, {0, .6});
-  keys(data, 0, 1, 1.5, .75, {.4, 0, .6, 1});
+  keys(data, 0, 1, .5, .75, {.4, 0, .6, 1});
   for (double value : {.5, 1., .75, 0., 45., 0., 1., 0., 0., 1., 1.})
     line(data, {0, value});
   const auto card = decode(data.str(), "ae-carousel-click",
@@ -293,7 +293,10 @@ void anchoredStrip(bool known) {
   for (const auto size : {Sampler{180, 320}, Sampler{256, 144}}) {
     const auto p = card.placement(size, 1, 0.f, 1, false);
     assert(p.parentCamera.has_value() == known);
+    assert(p.bottomUp == known && p.bottomTexture == known);
     if (!known) continue;
+    const auto lead = card.placement(size, -1, 0.f, 1, false);
+    assert(lead.bottomUp && !lead.bottomTexture);
     // Parent anchor at 1280, child at 320 and uniform parent scale of 60%.
     assert(matches(p.parentCamera->x, -.9 * size.width / size.height));
     assert(matches(p.parentCamera->y, 0));
