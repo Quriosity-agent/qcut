@@ -34,6 +34,22 @@ void check(int w, int h, int expected, int tolerance) {
   assert(out == saved);
 }
 
+void tiltedCard() {
+  constexpr int w = 1920, h = 1080;
+  const Sampler image(w, h);
+  std::vector<std::uint8_t> front(4 * w * h, 255), back(front.size()), scratch;
+  ae::WindowPose pose;
+  pose.halfOpen = pose.inner = true;
+  pose.width = pose.height = .915165663f;
+  pose.yaw = -13.465518f;
+  ae::renderWindow(image, front, back, pose, scratch);
+  const auto alpha = [&](int x, int y) { return back[4 * (y * w + x) + 3]; };
+  // The leading and trailing edges move in opposite directions under yaw.
+  assert(alpha(975, 46) == 255 && alpha(975, 45) == 0);
+  assert(alpha(1606, 74) == 0 && alpha(1606, 75) == 255);
+  assert(alpha(1606, 1005) == 0 && alpha(1606, 1004) == 255);
+}
+
 void videoPlate() {
   constexpr int w = 65, h = 65, center = 4 * (w * (h / 2) + w / 2);
   const Sampler image(w, h);
@@ -157,6 +173,7 @@ int main() {
   // Opaque native reference at 90%. Allow isolated rounding differences, not missing scanlines.
   filmEdges();
   comicPanels();
+  tiltedCard();
   videoPlate();
   screens();
   check(640, 360, 133307, 8);
