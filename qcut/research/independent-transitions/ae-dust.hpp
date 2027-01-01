@@ -2,6 +2,10 @@
 #include "ae-turbulence.hpp"
 
 namespace qcut::transitions::ae {
+#ifdef QCUT_METAL_PARTICLES
+bool metalDustField(Output out);
+#endif
+
 class Dust {
   static Turbulence::Pair gradient(float i, float j, float variant, float) {
     const float phase = Turbulence::phaseSeed(i, j);
@@ -26,7 +30,10 @@ class Dust {
     Sampler plane{side, side};
     std::vector<std::uint8_t> data;
     Noise() : data(plane.width * plane.height * 4) {
-      Turbulence{1, 0, 1, 1, false, 8}.displacement(plane, data, gradient);
+#ifdef QCUT_METAL_PARTICLES
+      if (metalDustField(data)) return;
+#endif
+      Turbulence{1, 0, 1, 1, false, 8}.displacement(plane, data, gradient, true);
     }
 
     // The flow map tiles across the seam, even when the input and matte clamp.
