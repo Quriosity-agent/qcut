@@ -38,10 +38,21 @@ struct MediaLayer {
   float scale, minAspect, shift;
   int stretch, mirror;
   std::array<double, 3> times{}, zoom{};
+  bool projectedSequence = false;
+
+  bool plainOverlay() const {
+    return source == "image" && blend == BlendMode::Normal &&
+           filter.kind == LayerFilter::Kind::None && postScale == 1 && unmultUpper == 0;
+  }
 
   bool frameOverlay() const {
-    return crop == "frame" && source == "image" && blend == BlendMode::Normal &&
-           filter.kind == LayerFilter::Kind::None && postScale == 1 && unmultUpper == 0;
+    return projectedSequence || (crop == "frame" && plainOverlay());
+  }
+
+  bool fullFrameImage() const {
+    return crop == "stretch" && !motion && !video && plainOverlay() && variants.empty() &&
+           from == 1 && to == 1 && scale == 1 && shift == 0 && !mirror &&
+           zoom == std::array<double, 3>{1, 1, 1};
   }
 
   static MediaLayer parse(MediaArchive& archive, int textures) {
@@ -227,6 +238,8 @@ struct LayerMapping {
     if (layer.crop == "frame") {
       sx = 1 / (scale * layer.motion->width);
       sy = 1 / (scale * layer.motion->height);
+    }
+    if (layer.crop == "frame" || layer.projectedSequence) {
       // The two triangles expand by 1e-5 camera units over a span of ten tiles.
       constexpr float pad = 1e-5f / 20;
       padX = pad * sx / aspect;
