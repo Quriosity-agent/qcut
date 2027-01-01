@@ -100,6 +100,7 @@
 		"resourceId": "7433711910723260979",
 		"packageHash": "0c8847f22daf619139445aed001e7926",
 		"seconds": 2,
+		"trim": 1e-5,
 		"base": "B",
 		"layers": [
 			{
@@ -521,6 +522,7 @@
 		"resourceId": "7503130912905907518",
 		"packageHash": "60b965b1fe43c91ae5f8cb19b82b5b49",
 		"seconds": 2,
+		"trim": 1e-5,
 		"base": "A",
 		"layers": [
 			{
@@ -660,6 +662,7 @@
 		"resourceId": "7445177785405936165",
 		"packageHash": "3982224ea3c1b93e9d6aab2f3039dc78",
 		"seconds": 2,
+		"trim": 1e-5,
 		"base": "clear",
 		"layers": [
 			{
@@ -685,6 +688,7 @@
 		"resourceId": "7462198817211814426",
 		"packageHash": "ecd91f7ebaa7817d7eab538a50147fb4",
 		"seconds": 2,
+		"trim": 1e-5,
 		"base": "A",
 		"layers": [
 			{
@@ -1120,6 +1124,7 @@
 		"resourceId": "7450031573958660646",
 		"packageHash": "5e528175496005ab698956e2ae692828",
 		"seconds": 2,
+		"trim": 1e-5,
 		"base": "B",
 		"layers": [
 			{
@@ -1473,6 +1478,7 @@
 		"resourceId": "7550647310003227914",
 		"packageHash": "a18b2d22ce9aad16e7bcda2aaa545bad",
 		"seconds": 2,
+		"trim": 1e-5,
 		"base": "B",
 		"layers": [
 			{
@@ -1504,6 +1510,7 @@
 		"resourceId": "7488560223632772388",
 		"packageHash": "4a19d6f52952af27b8659301d2117ff1",
 		"seconds": 2.0,
+		"trim": 1e-5,
 		"base": "clear",
 		"layers": [
 			{
@@ -1612,6 +1619,7 @@
 		"resourceId": "7577327289717755174",
 		"packageHash": "7ba26ad8966b6d9ea6bc7dd11a054f4d",
 		"seconds": 1.33333333333333,
+		"trim": 1e-5,
 		"base": "B",
 		"layers": [
 			{
@@ -2107,6 +2115,7 @@
 		"resourceId": "7505434785620315416",
 		"packageHash": "50518261bb49e9e6016f793a5202a9ac",
 		"seconds": 2.0,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "result",
@@ -2133,6 +2142,7 @@
 		"resourceId": "7434412782285509157",
 		"packageHash": "bf524dbf29c34b7b354bc6ffb2452465",
 		"seconds": 2.0,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "lit",
@@ -2269,6 +2279,7 @@
 		"resourceId": "7504268215955033369",
 		"packageHash": "bcf909eb0ce0783f8c468249437826e9",
 		"seconds": 2.0,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "clear",
@@ -2378,6 +2389,7 @@
 		"resourceId": "7504235831272607000",
 		"packageHash": "14946b828b451a76fa6097e1411e0b47",
 		"seconds": 2.0,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "clear",
@@ -3514,6 +3526,7 @@
 		"resourceId": "7530928523872210200",
 		"packageHash": "c4f5962187c0edf92214b5b37d4e02ea",
 		"seconds": 1.5,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "cut",
@@ -5443,6 +5456,7 @@
 		"resourceId": "7524262836520963382",
 		"packageHash": "57db151e13d45720fcac6203ba5c2e13",
 		"seconds": 2.0,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "clear",
@@ -10008,6 +10022,7 @@
 		"resourceId": "7478726861044976958",
 		"packageHash": "de0dad6d7c18e4a6f341848c30c415f4",
 		"seconds": 2.0,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "pan",
@@ -11673,6 +11688,7 @@
 		"resourceId": "7372506069328728585",
 		"packageHash": "6f518181222498a1e61dda76fc633fe7",
 		"seconds": 0.9,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "empty",
@@ -18730,6 +18746,7 @@
 		"resourceId": "7384745397022888488",
 		"packageHash": "9707db1d42ce6957c5a603fb97cdfc09",
 		"seconds": 1.033333,
+		"trim": 1e-5,
 		"graph": [
 			{
 				"id": "opening",
