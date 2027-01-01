@@ -1,15 +1,9 @@
 """Run the Metal motion and grain passes directly so a shader failure cannot hide behind CPU fallback."""
 
-import os
-from pathlib import Path
-import shlex
-import subprocess
-import sys
-import tempfile
 import unittest
 
+from cpp_probe import run_metal_probe
 
-ROOT = Path(__file__).resolve().parent
 
 PROBE = r"""
 #include "ae-centered-zoom.hpp"
@@ -299,19 +293,6 @@ int main() {
 """
 
 
-@unittest.skipUnless(sys.platform == "darwin", "Metal requires macOS")
 class PanMetalTests(unittest.TestCase):
     def test_identity_reflection_and_repeatability(self):
-        compiler = shlex.split(os.environ.get("CXX") or "c++")
-        with tempfile.TemporaryDirectory() as folder:
-            binary = Path(folder) / "pan"
-            subprocess.run([
-                *compiler, "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror",
-                "-I", ROOT, "-DQCUT_METAL_AE_MOTION", "-fobjc-arc", "-framework",
-                "Metal", "-framework", "Foundation", ROOT / "ae-motion-metal.mm",
-                "-x", "objective-c++", "-", "-o", binary,
-            ], input=PROBE, text=True, check=True, timeout=90)
-            result = subprocess.run([binary], timeout=30)
-            if result.returncode == 77:
-                self.skipTest("Metal device unavailable")
-            result.check_returncode()
+        run_metal_probe(PROBE, implementation="ae-motion-metal.mm", feature="AE_MOTION")
