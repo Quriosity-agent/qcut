@@ -41,6 +41,23 @@ class FrameOverlayTests(MediaFixture):
         self.overlay.update(origin=0, opacity=.75)
         self.assertEqual(tuple(self.frame()[0, 1]), (2, 21, 200, 255))
 
+    def sequence(self, **first):
+        paper = dict(source="image", asset="test", crop="stretch")
+        self.plate["layers"] = [{**paper, "stop": .25, **first}, dict(paper, start=.25)]
+
+    def test_exclusive_full_frame_images_keep_sampler_precision(self):
+        self.sequence()
+        self.assertEqual(tuple(self.frame()[0, 1]), (2, 21, 200, 255))
+        keep = dict(id="keep", op="blend", inputs=["plate", "overlay"], opacity=0)
+        self.assertEqual(tuple(self.frame(keep)[0, 1]), (2, 2, 2, 2))
+
+    def test_overlapping_or_transformed_images_keep_separate_surface(self):
+        for first in (dict(stop=.3), dict(scale=2), dict(motion={"scale": 1}),
+                      dict(fade=[0, .2, 0, 1]), dict(crop="cover")):
+            with self.subTest(first=first):
+                self.sequence(**first)
+                self.assertEqual(tuple(self.frame()[0, 1]), (2, 22, 200, 255))
+
     def test_placement_respects_the_frame_diagonal(self):
         self.motion.update(width=.5, panX=-.007812)
         image = self.frame(width=64, height=32, color=A)
