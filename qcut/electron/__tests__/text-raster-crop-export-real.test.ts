@@ -75,7 +75,7 @@ describe.skipIf(!(existsSync(ffmpegPath) && existsSync(ffprobePath)))(
 				binary: ffmpegPath,
 				args: ["-version"],
 			}).toString();
-			expect(version).toContain("8.1.2");
+			expect(version).toMatch(/^ffmpeg version n?9\.1(?:[-+\s]|$)/);
 
 			const basePath = path.join(fixtureRoot, "base.mp4");
 			const framePattern = path.join(fixtureRoot, "crop-%05d.png");
