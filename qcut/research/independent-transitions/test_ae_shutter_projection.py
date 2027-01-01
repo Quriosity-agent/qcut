@@ -72,6 +72,21 @@ void checkFrame() {
                       flipped.begin() + row * (size.height - 1 - y)));
   }
 
+  // A reversed card shows its mirrored back only on a two-sided shutter.
+  for (auto& p : camera.frames) p.right[0] = -aspect;
+  assert(camera.metal(size, input, size, out));
+  assert(std::all_of(out.begin(), out.end(), [](auto v) { return v == 0; }));
+  camera.twoSided = 1;
+  assert(camera.metal(size, input, size, out));
+  for (unsigned y = 0; y < size.height; ++y) {
+    for (unsigned x = 0; x < size.width; ++x) {
+      assert(readColor(out, 4 * (y * size.width + x)) ==
+             readColor(input, 4 * (y * size.width + size.width - 1 - x)));
+    }
+  }
+  for (auto& p : camera.frames) p.right[0] = aspect;
+  camera.twoSided = 0;
+
   // Move the layer right by two columns. Mirroring should fill only one additional tile.
   for (auto& p : camera.frames) p.center[0] = aspect * .5f;
   for (float border : {0.f, 1.f}) {
