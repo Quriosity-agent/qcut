@@ -5,7 +5,8 @@
 namespace qcut::transitions::ae {
 
 #ifdef QCUT_METAL_AE_TWIST
-bool metalInflate(const Sampler& image, Pixels src, Output out, float strength);
+bool metalInflate(const Sampler& image, Pixels src, Output out, float strength,
+                  const WarpUV& texture);
 #endif
 
 struct Inflate {
@@ -18,10 +19,11 @@ struct Inflate {
     return x + std::copysign(lift, x);
   }
 
-  static void draw(const Sampler& image, Pixels src, Output out, float strength) {
+  static void draw(const Sampler& image, Pixels src, Output out, float strength,
+                   const WarpUV& texture = {}) {
     if (strength <= .0001f) strength = 0;
 #ifdef QCUT_METAL_AE_TWIST
-    if (metalInflate(image, src, out, strength)) return;
+    if (metalInflate(image, src, out, strength, texture)) return;
 #endif
     const auto project = [&](const FisheyePlane::Vertex& p) {
       return UV{.5f + .5f * axis(p.x, p.y, strength),
@@ -29,7 +31,7 @@ struct Inflate {
     };
     warpPlane(image, out, project, [&](float u, float v) {
       return samplePlate(image, src, {u, v});
-    });
+    }, texture);
   }
 };
 
