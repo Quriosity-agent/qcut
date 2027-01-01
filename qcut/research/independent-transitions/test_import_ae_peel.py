@@ -68,6 +68,33 @@ class PeelImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Nonfinite"):
             next(peel_frames(self.root))
 
+    def test_rotated_tangent_and_degenerate_basis(self):
+        from import_ae_peel import peel_frames
+
+        self.atlas("lookup", np.zeros((830, 1024, 4), dtype="<f2"))
+        self.atlas("pos", np.zeros((179, 512, 3), dtype="<f2"))
+        rotation = np.zeros((179, 512, 4), dtype="<f2")
+        self.atlas("col", rotation)
+        self.atlas("rot", rotation)
+        with self.assertRaisesRegex(ValueError, "basis"):
+            next(peel_frames(self.root, material=True))
+        rotation[0, 0] = [2 ** -.5, 0, 0, 2 ** -.5]
+        self.atlas("rot", rotation)
+        pose = next(peel_frames(self.root, material=True))
+        self.assertEqual(pose.shape, (3178, 33, 4))
+        vertex = pose.view("<f4")[0, :, 0]
+        np.testing.assert_allclose(vertex[3:6], [0, 0, 1], atol=.001)
+        np.testing.assert_allclose(vertex[8:11], [-1, 0, 0], atol=.001)
+
+    def test_external_normal_texture_alias(self):
+        from import_ae_peel import normal_texture
+
+        self.assertIsNone(normal_texture(self.root))
+        path = self.folder / "texture/Fabric_006_NORM.jpg"
+        path.symlink_to(self.mesh)
+        with self.assertRaisesRegex(ValueError, "path"):
+            normal_texture(self.root)
+
     def test_invalid_vertex_address_and_truncation(self):
         from import_ae_peel import peel_frames
 
